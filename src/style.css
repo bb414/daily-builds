@@ -109,6 +109,7 @@ h1 .value { color: var(--terracotta); display: inline-block; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 26px; }
 .hero-scene { margin: 0; position: relative; align-self: end; }
 .hero-scene svg { display: block; width: 100%; height: auto; }
+@media (min-width: 981px) { .hero-scene svg { width: 112%; margin-left: -6%; } }
 .hero-scene text { font-family: var(--mono); }
 
 /* Headline figures: plant labels pushed into a strip of soil. */
@@ -449,6 +450,12 @@ details > summary:hover { color: var(--terracotta-dk); }
 .pill .dotv.scale { background: var(--sage); }
 .pill .dotv.extend { background: var(--twine); }
 .pill .dotv.stop { background: var(--terracotta); }
+.ev-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; grid-template-areas: 'rule verdict' 'trays verdict'; gap: 0 18px; align-items: start; }
+.ev-rule { grid-area: rule; min-width: 0; }
+.ev-trays { grid-area: trays; min-width: 0; }
+.ev-verdict { grid-area: verdict; min-width: 0; }
+.steps { margin: 6px 0 10px; padding-left: 22px; }
+.steps li { margin: 6px 0; }
 .verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 24px; align-items: center; }
 .interval { position: relative; height: 84px; margin: 8px 8px 4px; }
 .interval .scale-line { position: absolute; left: 0; right: 0; top: 46px; height: 2px; background: #cdb989; }
@@ -505,6 +512,7 @@ footer a { color: var(--sage-lt); }
   .hero-scene { max-width: 640px; }
   .labels-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-2, .grid-3-2, .grid-2-3 { grid-template-columns: 1fr; }
+  .ev-grid { grid-template-columns: 1fr; grid-template-rows: auto; grid-template-areas: 'rule' 'verdict' 'trays'; }
   .charter .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .charter .money { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

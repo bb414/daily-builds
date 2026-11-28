@@ -124,6 +124,7 @@ h1 .value { color: var(--terracotta); display: inline-block; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 26px; }
 .hero-scene { margin: 0; position: relative; align-self: end; }
 .hero-scene svg { display: block; width: 100%; height: auto; }
+@media (min-width: 981px) { .hero-scene svg { width: 112%; margin-left: -6%; } }
 .hero-scene text { font-family: var(--mono); }
 
 /* Headline figures: plant labels pushed into a strip of soil. */
@@ -464,6 +465,12 @@ details > summary:hover { color: var(--terracotta-dk); }
 .pill .dotv.scale { background: var(--sage); }
 .pill .dotv.extend { background: var(--twine); }
 .pill .dotv.stop { background: var(--terracotta); }
+.ev-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; grid-template-areas: 'rule verdict' 'trays verdict'; gap: 0 18px; align-items: start; }
+.ev-rule { grid-area: rule; min-width: 0; }
+.ev-trays { grid-area: trays; min-width: 0; }
+.ev-verdict { grid-area: verdict; min-width: 0; }
+.steps { margin: 6px 0 10px; padding-left: 22px; }
+.steps li { margin: 6px 0; }
 .verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 24px; align-items: center; }
 .interval { position: relative; height: 84px; margin: 8px 8px 4px; }
 .interval .scale-line { position: absolute; left: 0; right: 0; top: 46px; height: 2px; background: #cdb989; }
@@ -520,6 +527,7 @@ footer a { color: var(--sage-lt); }
   .hero-scene { max-width: 640px; }
   .labels-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-2, .grid-3-2, .grid-2-3 { grid-template-columns: 1fr; }
+  .ev-grid { grid-template-columns: 1fr; grid-template-rows: auto; grid-template-areas: 'rule' 'verdict' 'trays'; }
   .charter .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .charter .money { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -3669,6 +3677,7 @@ var PoV = (function () {
     }
     if (state.typeOpen) h += typeForm();
     h += importReport();
+    if (!p.ideas.length && !state.lastRead) h += startCard();
     h += '</div><div>';
     h += '<div class="packet sage"><div class="band sage"><span>Your own form</span><span>template</span></div><h3>Ask the right questions</h3>' +
       '<p class="sub">Paste these questions into your own form so every export comes in clean, or start from the template spreadsheet.</p>' +
@@ -3745,8 +3754,17 @@ var PoV = (function () {
     }
     return h + '</div>';
   }
+  function startCard() {
+    return '<div class="packet glassy" style="margin-top:16px"><div class="band"><span>Getting started</span><span>three steps</span></div><h3>From a survey to a short list</h3><ol class="steps">' +
+      '<li><b>Ask.</b> Paste the form questions (right) into your own form, or use any survey you already ran: the columns are matched by meaning.</li>' +
+      '<li><b>Export.</b> Download the responses as CSV and drop the file in the seed tray, or copy the rows from a spreadsheet and paste them.</li>' +
+      '<li><b>Check and score.</b> Merge the near-duplicates, fill the gaps the checks list, then go to Plant labels.</li></ol>' +
+      '<p class="small">No export to hand? Try it with the invented bakery\'s files:</p><div class="row"><button type="button" class="btn btn-tag" data-act="try-file" data-name="kettlewick-ideas-form.csv">Read the survey export</button>' +
+      '<button type="button" class="btn btn-tag" data-act="try-file" data-name="kettlewick-shop-workshop.csv">Read the messy workshop export</button></div></div>';
+  }
   function workshopCard() {
     var n = state.project.ideas.filter(function (x) { return x.status === 'idea'; }).length;
+    if (!n) return '';
     return '<div class="packet"><div class="band soil"><span>Several people\'s estimates</span><span>workshop</span></div><h3>Ask everyone, then combine</h3>' +
       '<p class="sub">Hand everyone the estimates sheet for these ' + n + ' ideas and read their sheets back. Each range becomes the lowest low to the highest high, the likely figure the middle one, ease scores the middle score, and big disagreements are listed to talk through.</p>' +
       '<div class="row" data-drop="ratings"><button type="button" class="btn btn-tag" data-act="dl-ratings-sheet">Estimates sheet (.csv)</button><button type="button" class="btn btn-tag" data-act="choose-ratings">Read people\'s sheets</button></div></div>';
@@ -3989,9 +4007,9 @@ var PoV = (function () {
     var xl = x(Math.min(st.effortLine, maxE)), yl = y(Math.min(st.valueLine, topV));
     s += '<rect x="' + L + '" y="' + T + '" width="' + (xl - L) + '" height="' + (yl - T) + '" fill="#e5ecdc"/><rect x="' + xl + '" y="' + T + '" width="' + (W - R - xl) + '" height="' + (yl - T) + '" fill="#d9e6dc"/>';
     s += '<rect x="' + L + '" y="' + yl + '" width="' + (xl - L) + '" height="' + (H - B - yl) + '" fill="#fbf7ec"/><rect x="' + xl + '" y="' + yl + '" width="' + (W - R - xl) + '" height="' + (H - B - yl) + '" fill="#f6dccb" opacity=".6"/>';
-    var fs = W < 520 ? 10.5 : 12;
-    s += '<text x="' + (L + 6) + '" y="' + (T + 16) + '" font-size="' + fs + '" fill="#536f4b">Quick wins: sow now</text>';
-    s += '<text x="' + (W - R - 6) + '" y="' + (T + 16) + '" font-size="' + fs + '" fill="#24594b" text-anchor="end">Big bets: plan the bed</text>';
+    var fs = W < 520 ? 10.5 : 12, narrow = W < 560;
+    s += '<text x="' + (L + 6) + '" y="' + (T + 16) + '" font-size="' + fs + '" fill="#536f4b">' + (narrow ? 'Quick wins' : 'Quick wins: sow now') + '</text>';
+    s += '<text x="' + (W - R - 6) + '" y="' + (T + 16) + '" font-size="' + fs + '" fill="#24594b" text-anchor="end">' + (narrow ? 'Big bets' : 'Big bets: plan the bed') + '</text>';
     s += '<text x="' + (L + 6) + '" y="' + (H - B - 8) + '" font-size="' + fs + '" fill="#8f7140">Fill-ins</text>';
     s += '<text x="' + (W - R - 6) + '" y="' + (H - B - 8) + '" font-size="' + fs + '" fill="#96421f" text-anchor="end">Not now</text>';
     for (var t = 0; t <= 4; t++) {
@@ -4004,15 +4022,28 @@ var PoV = (function () {
     s += '<line x1="' + xl + '" x2="' + xl + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#8f7140" stroke-width="1.5" stroke-dasharray="5 4"/>';
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yl + '" y2="' + yl + '" stroke="#8f7140" stroke-width="1.5" stroke-dasharray="5 4"/>';
     s += '<line x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#5d5044"/><line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="#5d5044"/>';
-    var seen = {};
+    var seen = {}, boxes = [], dots = [];
     pts.forEach(function (p) {
       var key = p.effort + ':' + Math.round(p.expected / (topV / 30));
       var k = seen[key] || 0;
       seen[key] = k + 1;
-      var cx = x(p.effort) + (k % 3) * 9 - (k > 0 ? 9 : 0), cy = y(p.expected) - Math.floor(k / 3) * 9;
-      var col = chosen[p.id] ? '#bf5f38' : p.status !== 'idea' ? '#24594b' : '#8aa27e';
-      s += '<g><title>' + esc(p.id + ' ' + p.title + ': ' + gbp(p.expected) + ' a year, ' + p.effort + ' people-weeks, score ' + p.priority) + '</title><circle cx="' + cx + '" cy="' + cy + '" r="' + (chosen[p.id] ? 8 : 6.5) + '" fill="' + col + '" stroke="#fffdf7" stroke-width="2"/>';
-      s += '<text x="' + (cx + 10) + '" y="' + (cy + 4) + '" font-size="11" fill="#2a221b">' + esc(p.id) + '</text></g>';
+      dots.push({ p: p, cx: x(p.effort) + (k % 3) * 9 - (k > 0 ? 9 : 0), cy: y(p.expected) - Math.floor(k / 3) * 9 });
+    });
+    // Labels go on in order of importance (proposed and piloted first, then by rank) and are skipped where they would collide.
+    var order = dots.slice().sort(function (a, b) { return (chosen[b.p.id] ? 2 : b.p.status !== 'idea' ? 1 : 0) - (chosen[a.p.id] ? 2 : a.p.status !== 'idea' ? 1 : 0) || a.p.rank - b.p.rank; });
+    var labelled = {};
+    order.forEach(function (d) {
+      var bx = { x: d.cx + 9, y: d.cy - 7, w: 26, h: 13 };
+      if (bx.x + bx.w > W - R) bx.x = d.cx - 9 - bx.w;
+      var hit = boxes.some(function (o) { return bx.x < o.x + o.w && o.x < bx.x + bx.w && bx.y < o.y + o.h && o.y < bx.y + bx.h; }) ||
+        dots.some(function (o) { return o !== d && Math.abs(o.cx - (bx.x + bx.w / 2)) < bx.w / 2 + 5 && Math.abs(o.cy - d.cy) < 9; });
+      if (!hit) { boxes.push(bx); labelled[d.p.id] = bx; }
+    });
+    dots.forEach(function (d) {
+      var p = d.p, col = chosen[p.id] ? '#bf5f38' : p.status !== 'idea' ? '#24594b' : '#8aa27e', lb = labelled[p.id];
+      s += '<g><title>' + esc(p.id + ' ' + p.title + ': ' + gbp(p.expected) + ' a year, ' + p.effort + ' people-weeks, score ' + p.priority) + '</title><circle cx="' + d.cx + '" cy="' + d.cy + '" r="' + (chosen[p.id] ? 8 : 6.5) + '" fill="' + col + '" stroke="#fffdf7" stroke-width="2"/>';
+      if (lb) s += '<text x="' + (lb.x + 1) + '" y="' + (d.cy + 4) + '" font-size="11" fill="#2a221b">' + esc(p.id) + '</text>';
+      s += '</g>';
     });
     s += '</svg>';
     return s;
@@ -4036,7 +4067,8 @@ var PoV = (function () {
     h += '<div class="totals"><div class="gauge"><div class="gk">People-weeks</div><div class="gv">' + pf.weeks + ' of ' + cap + '</div><div class="meter"><i style="width:' + (cap ? Math.min(100, pf.weeks / cap * 100) : 0) + '%"></i></div></div>' +
       '<div class="gauge"><div class="gk">Spend</div><div class="gv">' + gbp(pf.spend) + ' of ' + gbp(bud) + '</div><div class="meter"><i style="width:' + (bud ? Math.min(100, pf.spend / bud * 100) : 0) + '%"></i></div></div>' +
       '<div class="gauge"><div class="gk">Pilots</div><div class="gv">' + pf.chosen.length + ' of ' + r.maxPilots + '</div><div class="meter"><i style="width:' + (r.maxPilots ? pf.chosen.length / r.maxPilots * 100 : 0) + '%"></i></div></div></div>';
-    if (!pf.chosen.length) h += '<p class="sub">No pilot fits this round. Check the capacity and budget, or the reasons below.</p>';
+    if (!p.ideas.length) h += '<p class="sub">No ideas in the tray yet, so there is nothing to choose from. <button type="button" class="btn btn-plain" data-act="go" data-view="ideas">Bring some in</button></p>';
+    else if (!pf.chosen.length) h += '<p class="sub">No pilot fits this round. Check the capacity and budget, or the reasons below.</p>';
     else {
       h += '<p class="small">Out of ' + pf.searched + ' eligible ideas, this is the combination with the highest ' + (r.objective === 'value' ? 'total likely value' : 'total score') + ' that fits (' + M.fmtInt(pf.nodes) + ' combinations weighed by an exact search' + (pf.proven ? '' : ', stopped early') + ').</p>';
       h += '<div class="pots">';
@@ -4048,8 +4080,8 @@ var PoV = (function () {
       h += '</div>';
     }
     pf.messages.forEach(function (msg) { h += '<div class="alert info">' + esc(msg) + '</div>'; });
-    var more = M.whatMore(p, a.scored);
-    if (more.length) {
+    var more = p.ideas.length ? M.whatMore(p, a.scored) : [];
+    if (more.some(function (w) { return w.added.length || w.dropped.length; })) {
       h += '<h4>What a little more would buy</h4><ul class="plain more">';
       more.forEach(function (w) { h += '<li class="' + (w.change < 0 ? 'less' : w.added.length ? 'gain' : '') + '">' + esc(w.text) + '</li>'; });
       h += '</ul>';
@@ -4149,11 +4181,12 @@ var PoV = (function () {
     });
     h += '</div>';
     var pl = M.findPilot(p, state.pilot), v = a.verdicts[state.pilot];
-    h += '<div class="grid grid-2-3"><div>';
+    h += '<div class="ev-grid"><div class="ev-rule">';
     h += '<div class="packet sage"><div class="band sage"><span>The agreed rule</span><span>' + esc(pl.ideaId) + '</span></div><p><b>' + esc(pl.title) + '</b>, owned by ' + esc(pl.owner) + '. Started ' + esc(M.dateShort(M.fromIso(pl.start))) + ', review ' + esc(M.dateText(M.fromIso(pl.review))) + (pl.extensions ? ' (extended once)' : '') + '.</p>' +
       (pl.measure === 'sales' ? '<p class="small">Scale if the ' + pl.level + '% interval for extra sales is all at or above <b>' + esc(penny(pl.salesMinimum)) + '</b> a site a day and adoption reaches ' + pl.adoptionMin + '% of ' + pl.pilotUsers + ' users. Stop if it is all below. Otherwise extend once.</p>' :
       '<p class="small">Scale if the ' + pl.level + '% interval for the time saving is all at or above <b>' + pl.minimum + '%</b>, adoption reaches ' + pl.adoptionMin + '% of ' + pl.pilotUsers + ' users and mistakes rise by no more than ' + M.tenths(pl.errorGuard) + ' per 100. Stop if it is all below. Otherwise extend once.</p>') +
       '<p class="small muted">Agreed on ' + esc(M.dateShort(M.fromIso(pl.agreedOn))) + '; these figures cannot be changed now.</p></div>';
+    h += '</div><div class="ev-trays">';
     if (pl.measure === 'sales') {
       h += evidenceTray(pl, 'saleslog', 'Sales log', 'Daily sales for each pilot site before and during the pilot: a date, a site and the sales in pounds, with a group column if comparison sites are included.', 'sales-log-template.csv');
       h += evidenceTray(pl, 'usage', 'Usage export', 'From the tool\'s admin page: a date and a user on each row, with a count if it has one.', 'usage-template.csv');
@@ -4162,10 +4195,10 @@ var PoV = (function () {
       h += evidenceTray(pl, 'usage', 'Usage export', 'From the tool\'s admin page: a date and a user on each row, with a count if it has one.', 'usage-template.csv');
       h += evidenceTray(pl, 'errorlog', 'Mistakes log (optional)', 'Only if mistakes are not in the time log: tasks checked and mistakes found, by week and phase.', '');
     }
-    h += '</div><div>';
+    h += dueCard();
+    h += '</div><div class="ev-verdict">';
     h += verdictCard(pl, v);
     h += '</div></div>';
-    h += '<div class="grid grid-2">' + dueCard() + '<div></div></div>';
     h += logCard();
     return h;
   }
@@ -4300,7 +4333,7 @@ var PoV = (function () {
       s += '<line x1="' + x(mean) + '" x2="' + x(mean) + '" y1="' + (r[2] - 13) + '" y2="' + (r[2] + 13) + '" stroke="#bf5f38" stroke-width="3"/>';
     });
     var step = maxM > 40 ? 10 : 5;
-    for (var t = 0; t <= maxM; t += step) s += '<text x="' + x(t * 60) + '" y="' + (H - 6) + '" font-size="11" text-anchor="middle" fill="#5d5044">' + t + ' min</text>';
+    for (var t = 0; t <= maxM; t += step) s += '<text x="' + x(t * 60) + '" y="' + (H - 6) + '" font-size="11" text-anchor="' + (t + step > maxM ? 'end' : t === 0 ? 'start' : 'middle') + '" fill="#5d5044">' + t + ' min</text>';
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - 20) + '" y2="' + (H - 20) + '" stroke="#cdb989"/>';
     return s + '</svg>';
   }
@@ -4318,7 +4351,7 @@ var PoV = (function () {
       s += '<text x="0" y="' + (r[2] + 4) + '" font-size="11.5" fill="#2a221b">' + r[0] + '</text>';
       r[1].forEach(function (p, i) { s += '<circle cx="' + x(p).toFixed(1) + '" cy="' + (r[2] + ((i * 37) % 13) - 6) + '" r="2.8" fill="' + r[3] + '" opacity=".55"/>'; });
     });
-    for (var t = 0; t <= top; t += stepP) s += '<text x="' + x(t) + '" y="' + (H - 6) + '" font-size="11" text-anchor="middle" fill="#5d5044">' + esc(gbp(t)) + '</text>';
+    for (var t = 0; t <= top; t += stepP) s += '<text x="' + x(t) + '" y="' + (H - 6) + '" font-size="11" text-anchor="' + (t + stepP > top ? 'end' : t === 0 ? 'start' : 'middle') + '" fill="#5d5044">' + esc(gbp(t)) + '</text>';
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - 20) + '" y2="' + (H - 20) + '" stroke="#cdb989"/>';
     return s + '</svg>';
   }
@@ -4469,6 +4502,7 @@ var PoV = (function () {
       case 'sample': loadProject(SAMPLES.projects.kettlewick, 'kettlewick'); toast('Back to the bakery sample.'); break;
       case 'student': loadProject(SAMPLES.projects.marrowby, 'marrowby'); toast('Loaded the student workshop sample.'); break;
       case 'try-messy': state.sample = 'kettlewick'; readIdeasText(SAMPLES.files['kettlewick-shop-workshop.csv'], 'kettlewick-shop-workshop.csv'); break;
+      case 'try-file': readIdeasText(SAMPLES.files[el.getAttribute('data-name')], el.getAttribute('data-name')); break;
       case 'choose-ideas': $('file-ideas').click(); break;
       case 'toggle-paste': state.pasteOpen = !state.pasteOpen; renderView(); if (state.pasteOpen && $('paste-box')) $('paste-box').focus(); break;
       case 'toggle-type': state.typeOpen = !state.typeOpen; renderView(); if (state.typeOpen && $('t-title')) $('t-title').focus(); break;
