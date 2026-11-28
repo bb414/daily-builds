@@ -32,8 +32,14 @@ class CompanionTest(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def read(self, *parts):
+        """A written file's text. Every CSV must start with a byte order mark (so spreadsheets read it as UTF-8),
+        which is checked and then dropped so the rest compares with the model's text."""
         with open(os.path.join(self.tmp, *parts), encoding='utf-8', newline='') as fh:
-            return fh.read()
+            text = fh.read()
+        if parts[-1].endswith('.csv'):
+            self.assertTrue(text.startswith('\ufeff'), parts[-1] + ' should start with a byte order mark')
+            text = text[1:]
+        return text
 
     def test_merge_a_folder_of_department_exports(self):
         out = os.path.join(self.tmp, 'merged')
@@ -176,6 +182,17 @@ class CompanionTest(unittest.TestCase):
         self.assertIn('no agreed pilot matches', by['notes.csv']['error'])
         code, text = run('logs', folder, '--project', self.project, '-o', os.path.join(self.tmp, 'logs.csv'))
         self.assertEqual(len(list(csv.reader(io.StringIO(self.read('logs.csv'))))), 4)
+
+    def test_utf16_and_byte_order_marks_are_read_as_the_browser_reads_them(self):
+        text = 'Idea\tCost of a mistake (\u00a3)\nCaf\u00e9 orders\t\u00a320\n'
+        for name, raw in (('utf16le.txt', b'\xff\xfe' + text.encode('utf-16-le')), ('utf16be.txt', b'\xfe\xff' + text.encode('utf-16-be')),
+                          ('bom.csv', b'\xef\xbb\xbf' + text.encode('utf-8'))):
+            path = os.path.join(self.tmp, name)
+            with open(path, 'wb') as fh:
+                fh.write(raw)
+            self.assertEqual(jobs.read_text(path), text, name)
+        # Bytes Windows-1252 leaves undefined stand for themselves, as in a browser.
+        self.assertEqual(jobs.decode_bytes(b'a\x81\xa3'), 'a\x81\u00a3')
 
     def test_old_spreadsheet_encoding_is_read(self):
         path = os.path.join(self.tmp, 'old.csv')

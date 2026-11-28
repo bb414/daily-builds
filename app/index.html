@@ -567,14 +567,26 @@ footer a { color: var(--sage-lt); }
 @media print {
   @page { size: A4; margin: 14mm; }
   body { background: #fff !important; }
-  .glasshouse, .bench-edge, .banner, .toolbar, footer, .toast, .no-print, .view:not(.printing) { display: none !important; }
+  .glasshouse, .bench-edge, .banner, .toolbar, footer, .toast, .no-print { display: none !important; }
   main { background: #fff !important; }
   .wrap { padding: 0; max-width: none; }
-  .view.printing { display: block !important; }
-  .view.printing > *:not(.charters) { display: none !important; }
+  /* The Print charters button prints the charters alone, one to a page; the browser's own Print prints the view open now. */
+  body.print-charters .view { display: none !important; }
+  body.print-charters #view-pilots { display: block !important; }
+  body.print-charters #view-pilots > *:not(.charters) { display: none !important; }
+  .rank, .charter, .plant-label, .interval, .stat { break-inside: avoid; }
+  .table-wrap { max-height: none !important; overflow: visible !important; }
+  table { font-size: 10.5px; }
   .charters .charter { box-shadow: none; border: 1px solid #999; page-break-after: always; break-after: page; margin: 0; }
   .charters .charter:last-child { page-break-after: auto; break-after: auto; }
   .charter .edit, .charter .no-print { display: none !important; }
+  /* One charter to an A4 page: the wide-screen grids, slightly tighter type. */
+  .charters .charter { padding: 14px 18px; font-size: 13px; }
+  .charter .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 13px; }
+  .charter .money { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .charter .rule { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .charter li, .charter .rule > div { font-size: 13px; }
+  .charter h4 { margin-top: 10px; }
 }
 </style>
 </head>
@@ -691,23 +703,14 @@ var PoV = (function () {
     while (b > a && isWs(s[b - 1])) b--;
     return s.slice(a, b);
   }
+  var WS_RUN = /[ \t\r\n\f\v\u00a0\ufeff]+/g, UPPER = /[A-Z]/, UPPER_RUN = /[A-Z]+/g;
   function squash(s) {
-    var out = '', sp = false;
-    for (var i = 0; i < s.length; i++) {
-      var c = s[i];
-      if (isWs(c)) { if (out.length) sp = true; continue; }
-      if (sp) { out += ' '; sp = false; }
-      out += c;
-    }
-    return out;
+    // Trim, then turn each run of white space inside into one space.
+    return trim(s).replace(WS_RUN, ' ');
   }
   function lowerAscii(s) {
-    var out = '';
-    for (var i = 0; i < s.length; i++) {
-      var c = s.charCodeAt(i);
-      out += (c >= 65 && c <= 90) ? String.fromCharCode(c + 32) : s[i];
-    }
-    return out;
+    // Lower-case A to Z only, leaving every other character as it is (unlike toLowerCase on the whole string).
+    return UPPER.test(s) ? s.replace(UPPER_RUN, function (m) { return m.toLowerCase(); }) : s;
   }
   function has(s, part) { return s.indexOf(part) >= 0; }
   function startsWith(s, part) { return s.slice(0, part.length) === part; }
@@ -883,9 +886,10 @@ var PoV = (function () {
     return '';
   }
 
-  function parseRecords(text, delim, limit) {
+  function parseRecords(text, delim, limit, info) {
     // Quote-aware CSV reader. Returns [{cells, rec}] where rec counts records from 1, as a spreadsheet would number rows.
-    var out = [], row = [], field = '', q = false, i = 0, n = text.length, rec = 1, wasQuoted = false;
+    // info (optional) gets unclosed: the row where a quote mark opened and was never closed (0 when all are closed).
+    var out = [], row = [], field = '', q = false, i = 0, n = text.length, rec = 1, wasQuoted = false, qRec = 0;
     while (i < n) {
       var c = text[i];
       if (q) {
@@ -895,7 +899,7 @@ var PoV = (function () {
         }
         field += c; i++; continue;
       }
-      if (c === '"' && field === '' && !wasQuoted) { q = true; wasQuoted = true; i++; continue; }
+      if (c === '"' && field === '' && !wasQuoted) { q = true; wasQuoted = true; qRec = rec; i++; continue; }
       if (c === delim) { row.push(field); field = ''; wasQuoted = false; i++; continue; }
       if (c === '\r' || c === '\n') {
         row.push(field); field = ''; wasQuoted = false;
@@ -909,7 +913,11 @@ var PoV = (function () {
       field += c; i++;
     }
     if (field !== '' || row.length || wasQuoted) { row.push(field); out.push({ cells: row, rec: rec }); }
+    if (info) info.unclosed = q ? qRec : 0;
     return out;
+  }
+  function unclosedText(rec) {
+    return 'A quote mark opened on row ' + rec + ' is never closed, so everything after it was read as one cell; check that row in the file.';
   }
   function blankRow(cells) {
     for (var i = 0; i < cells.length; i++) if (trim(cells[i]) !== '') return false;
@@ -933,14 +941,15 @@ var PoV = (function () {
   }
   function readTable(text) {
     // Returns {error, delim, headerRec, headers, rows: [{cells, rec}], blank}
-    var res = { error: '', delim: ',', headerRec: 0, headers: [], rows: [], blank: 0 };
+    var res = { error: '', delim: ',', headerRec: 0, headers: [], rows: [], blank: 0, unclosed: 0 };
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
     var bin = looksBinary(text);
     if (bin) { res.error = bin; return res; }
     if (trim(text) === '') { res.error = 'The file is empty.'; return res; }
     var delim = detectDelimiter(text);
-    var recs = parseRecords(text, delim, 0);
+    var info = { unclosed: 0 }, recs = parseRecords(text, delim, 0, info);
     res.delim = delim;
+    res.unclosed = info.unclosed;
     // The header is the first of the opening rows that is nearly as wide as the widest of them (skips title lines).
     var maxw = 0, seen = 0, i, k;
     for (i = 0; i < recs.length && seen < 10; i++) {
@@ -969,7 +978,7 @@ var PoV = (function () {
   }
   function csvCell(v) {
     var s = v === null || v === undefined ? '' : String(v);
-    if (s && (s[0] === '=' || s[0] === '+' || s[0] === '@' || s[0] === '\t' || s[0] === '\r')) s = "'" + s;
+    if (s && (s[0] === '=' || s[0] === '+' || s[0] === '@' || s[0] === '\t' || s[0] === '\r' || (s[0] === '-' && s.length > 1 && !/^-[0-9][0-9.,]*%?$/.test(s)))) s = "'" + s;
     if (has(s, ',') || has(s, '"') || has(s, '\n') || has(s, '\r')) s = '"' + s.split('"').join('""') + '"';
     return s;
   }
@@ -1142,6 +1151,7 @@ var PoV = (function () {
 
   function replaceWord(s, word, rep) {
     // Replace whole-word occurrences (bounded by start, end or a non-letter).
+    if (s.indexOf(word) < 0) return s;
     var out = '', i = 0, n = word.length;
     while (i < s.length) {
       if (s.slice(i, i + n) === word) {
@@ -1165,10 +1175,12 @@ var PoV = (function () {
   }
   function cleanAnswer(raw) {
     var s = ' ' + lowerAscii(squash(raw)) + ' ';
+    // A comma followed by one or two digits is a decimal comma ("12,5"); one followed by three is a thousands separator.
+    s = s.replace(/([0-9]),([0-9]{1,2})(?![0-9])/g, '$1.$2');
     s = s.split('\u2013').join('-').split('\u2014').join('-').split('\u00a3').join(' ');
     var i;
     for (i = 0; i < NUM_WORDS.length; i++) s = replaceWord(s, NUM_WORDS[i][0], NUM_WORDS[i][1]);
-    for (i = 0; i < FILLERS.length; i++) s = s.split(FILLERS[i]).join(' ');
+    for (i = 0; i < FILLERS.length; i++) if (s.indexOf(FILLERS[i]) >= 0) s = s.split(FILLERS[i]).join(' ');
     return squash(s);
   }
   function rangeOf(s) {
@@ -1455,6 +1467,7 @@ var PoV = (function () {
     var t = readTable(text);
     var res = { name: fileName || 'pasted table', error: t.error, headers: t.headers, mapping: [], rows: t.rows.length, blank: t.blank, ideas: [], messages: [], extras: [] };
     if (t.error) return res;
+    if (t.unclosed) res.messages.push({ row: t.unclosed, field: '', level: 'error', text: unclosedText(t.unclosed) });
     var mapping = mapColumns(t.headers, t.rows);
     if (override) {
       for (var c = 0; c < mapping.length; c++) {
@@ -1563,20 +1576,24 @@ var PoV = (function () {
     }
     return n + 1;
   }
+  var MAX_IDEAS = 5000;
   function addIdeas(project, read, date) {
     // Adds the ideas from readIdeas to the project. Rows already in it (same person, name, description and date) are not added twice,
     // so next quarter's export can be read on top of this one. Returns {added, repeats, messages}.
-    var keys = Object.create(null), i, out = { added: [], repeats: 0, messages: [] };
+    var keys = Object.create(null), i, out = { added: [], repeats: 0, capped: 0, messages: [] };
     for (i = 0; i < project.ideas.length; i++) keys[ideaKey(project.ideas[i])] = project.ideas[i].id;
     var n = nextNumber(project);
     for (i = 0; i < read.ideas.length; i++) {
       var idea = read.ideas[i], key = ideaKey(idea);
       if (keys[key]) { out.repeats++; out.messages.push(idea.source + ' repeats ' + keys[key] + ' word for word, so it was not added again.'); continue; }
+      if (project.ideas.length >= MAX_IDEAS) { out.capped++; continue; }
       idea.n = n; idea.id = 'I' + pad(n, 2); n++;
       keys[key] = idea.id;
       project.ideas.push(idea);
       out.added.push(idea.id);
     }
+    if (out.capped) out.messages.push('The tray holds up to ' + fmtInt(MAX_IDEAS) + ' ideas, so ' + plural(out.capped, 'more idea') + ' from ' + read.name +
+      (out.capped === 1 ? ' was' : ' were') + ' not added. Shortlist the ideas first, or split the file across projects.');
     project.imports.push({ name: read.name, date: date || '', rows: read.rows, added: out.added.length, repeats: out.repeats,
       problems: read.messages.filter(function (m) { return m.level === 'error'; }).length });
     return out;
@@ -1584,6 +1601,12 @@ var PoV = (function () {
   function findIdea(project, id) {
     for (var i = 0; i < project.ideas.length; i++) if (project.ideas[i].id === id) return project.ideas[i];
     return null;
+  }
+  function ideaIndex(project) {
+    // ID to idea, keeping the first idea with each ID (as findIdea does), for loops over every idea.
+    var out = Object.create(null);
+    for (var i = 0; i < project.ideas.length; i++) if (!(project.ideas[i].id in out)) out[project.ideas[i].id] = project.ideas[i];
+    return out;
   }
   function findPilot(project, id) {
     for (var i = 0; i < project.pilots.length; i++) if (project.pilots[i].ideaId === id) return project.pilots[i];
@@ -1624,16 +1647,18 @@ var PoV = (function () {
   function findDuplicates(project) {
     // Near-duplicates: ideas sharing most of their key words, or a good share of them within the same team.
     var ideas = project.ideas.filter(function (x) { return x.status !== 'merged'; });
-    var kw = [], tw = [], index = Object.create(null), i, j, k;
+    var kw = [], tw = [], index = Object.create(null), groups = Object.create(null), i, j, k;
     for (i = 0; i < ideas.length; i++) {
       kw.push(keyWords(ideas[i].title + ' ' + ideas[i].process));
       tw.push(keyWords(ideas[i].title));
+      var gk = kw[i].join(' ');
+      if (gk) { if (!groups[gk]) groups[gk] = []; groups[gk].push(i); }
       for (k = 0; k < kw[i].length; k++) {
         if (!index[kw[i][k]]) index[kw[i][k]] = [];
         index[kw[i][k]].push(i);
       }
     }
-    var limit = Math.max(50, idiv(ideas.length, 20));
+    var limit = Math.max(200, idiv(ideas.length, 10));
     var not = {}, out = [];
     for (i = 0; i < project.notDuplicates.length; i++) not[project.notDuplicates[i]] = true;
     for (i = 0; i < ideas.length; i++) {
@@ -1643,6 +1668,8 @@ var PoV = (function () {
         if (list.length > limit) continue;
         for (var q = 0; q < list.length; q++) if (list[q] > i) cand[list[q]] = true;
       }
+      var group = groups[kw[i].join(' ')];
+      if (group && group[0] === i) for (k = 1; k < group.length; k++) cand[group[k]] = true;
       var cs = [];
       for (var key in cand) if (Object.prototype.hasOwnProperty.call(cand, key)) cs.push(parseInt(key, 10));
       cs.sort(function (a, b) { return a - b; });
@@ -1917,19 +1944,25 @@ var PoV = (function () {
     dfs(0, 0, 0, 0);
     return { obj: best.obj, pick: best.pick, nodes: nodes, proven: !cut };
   }
-  function choosePortfolio(project, scored, explain) {
+  function choosePortfolio(project, scored, explain, cache) {
     // explain === false skips the reasons for the ideas left out (used for what-ifs); everything else is the same.
-    var r = project.round, i, j;
+    // cache (optional) keeps each idea's eligibility between calls that change only the capacity, budget or places.
+    var r = project.round, i, j, ideas = null;
     var res = { chosen: [], left: [], weeks: 0, spend: 0, obj: 0, nodes: 0, proven: true, searched: 0, messages: [], objective: r.objective };
     var objOf = function (s) { return r.objective === 'value' ? s.expected : s.priority; };
     var elig = [], forced = [];
     for (i = 0; i < scored.length; i++) {
       var s = scored[i], why = '';
-      if (s.status !== 'idea') why = s.status === 'parked' ? 'parked by you' : 'already piloted (' + statusText(s.status) + ')';
+      if (cache && s.id in cache) why = cache[s.id];
+      else if (s.status !== 'idea') why = s.status === 'parked' ? 'parked by you' : 'already piloted (' + statusText(s.status) + ')';
       else if (!s.complete) why = 'cannot be valued yet: it needs ' + missingText(s.missing.filter(function (k) { return k === 'volume' || k === 'minutes'; }));
       else if (r.excluded.indexOf(s.id) >= 0) why = 'left out by you';
       else if (s.governance && !r.includeFlagged) why = 'needs a governance review before it can be piloted, and this round leaves those out';
-      else why = notWorth(charterFor(s, findIdea(project, s.id), project));
+      else {
+        if (!ideas) ideas = ideaIndex(project);
+        why = notWorth(charterFor(s, ideas[s.id] || null, project));
+      }
+      if (cache) cache[s.id] = why;
       if (why) { res.left.push({ id: s.id, title: s.title, why: why, eligible: false }); continue; }
       var item = { id: s.id, title: s.title, obj: objOf(s), weeks: s.effort, spend: s.spend, rank: s.rank };
       if (r.pinned.indexOf(s.id) >= 0) forced.push(item); else elig.push(item);
@@ -1999,7 +2032,7 @@ var PoV = (function () {
   }
   function whatMore(project, scored) {
     // What a little more (or less) capacity would change: each what-if re-runs the exact search on a changed round.
-    var r = project.round, base = choosePortfolio(project, scored, false), byId = Object.create(null), i;
+    var r = project.round, cache = Object.create(null), base = choosePortfolio(project, scored, false, cache), byId = Object.create(null), i;
     for (i = 0; i < scored.length; i++) byId[scored[i].id] = scored[i];
     var cases = [['weeks', 4, 'With 4 more people-weeks'], ['budget', 100000, 'With \u00a31,000 more budget'], ['places', 1, 'With one more pilot place'], ['weeks', -4, 'With 4 fewer people-weeks']];
     var out = [], baseIds = base.chosen.map(function (c) { return c.id; });
@@ -2008,7 +2041,7 @@ var PoV = (function () {
       if (cs[0] === 'weeks') r.capacity = Math.max(0, r.capacity + cs[1]);
       else if (cs[0] === 'budget') r.budget = r.budget + cs[1];
       else r.maxPilots = r.maxPilots + cs[1];
-      var alt = choosePortfolio(project, scored, false);
+      var alt = choosePortfolio(project, scored, false, cache);
       r.capacity = saved.capacity; r.budget = saved.budget; r.maxPilots = saved.maxPilots;
       if (cs[1] < 0 && saved.capacity === 0) continue;
       var ids = alt.chosen.map(function (c) { return c.id; });
@@ -2336,8 +2369,8 @@ var PoV = (function () {
   function phaseOf(raw) {
     var s = lowerAscii(squash(raw));
     if (!s) return '';
-    var before = ['before', 'baseline', 'pre', 'without', 'old way', 'manual', 'control', 'current', 'no ai', 'by hand'];
-    var after = ['after', 'pilot', 'with', 'post', 'trial', 'new way', 'ai', 'test'];
+    var before = ['before', 'baseline', 'pre', 'without', 'old', 'manual', 'control', 'current', 'no ai', 'by hand', 'usual', 'normal', 'existing', 'as is', 'as-is'];
+    var after = ['after', 'pilot', 'during', 'in pilot', 'with', 'post', 'trial', 'new', 'ai', 'test', 'live', 'assisted'];
     for (var i = 0; i < before.length; i++) if (startsWith(s, before[i])) return 'before';
     for (i = 0; i < after.length; i++) if (startsWith(s, after[i])) return 'after';
     return '?';
@@ -2360,6 +2393,7 @@ var PoV = (function () {
     var t = readTable(text), res = { name: fileName || 'time log', error: t.error, rows: t.rows.length, before: [], after: [], errBefore: null, errAfter: null,
       messages: [], excluded: [], hasErrors: false, columns: {}, people: { before: [], after: [] } };
     if (t.error) return res;
+    if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
     var cols = mapLog(t.headers, TL_RULES);
     res.columns = {};
     for (var key in cols) if (Object.prototype.hasOwnProperty.call(cols, key)) res.columns[key] = t.headers[cols[key]];
@@ -2435,6 +2469,7 @@ var PoV = (function () {
   function readErrorLog(text, charter, fileName) {
     var t = readTable(text), res = { name: fileName || 'mistakes log', error: t.error, rows: t.rows.length, before: null, after: null, messages: [] };
     if (t.error) return res;
+    if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
     var cols = mapLog(t.headers, EL_RULES);
     if (cols.checked === undefined || cols.errors === undefined) { res.error = 'A mistakes log needs a count of tasks checked and a count of mistakes.'; return res; }
     var startDay = fromIso(charter.start), b = { tasks: 0, errors: 0 }, a = { tasks: 0, errors: 0 };
@@ -2463,6 +2498,7 @@ var PoV = (function () {
   function readUsage(text, charter, fileName) {
     var t = readTable(text), res = { name: fileName || 'usage export', error: t.error, rows: t.rows.length, users: 0, active: 0, adoption: null, weeks: [], windowEnd: '', messages: [], uses: 0 };
     if (t.error) return res;
+    if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
     var cols = mapLog(t.headers, US_RULES);
     if (cols.date === undefined || cols.user === undefined) { res.error = 'A usage export needs a date column and a user column.'; return res; }
     var d = charterDates(charter), events = [], last = null, users = Object.create(null), i;
@@ -2517,6 +2553,7 @@ var PoV = (function () {
     var t = readTable(text), res = { name: fileName || 'sales log', error: t.error, rows: t.rows.length, pilotBefore: [], pilotAfter: [], controlBefore: [], controlAfter: [],
       hasControl: false, closed: 0, messages: [], sites: { pilot: [], control: [] } };
     if (t.error) return res;
+    if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
     var cols = mapLog(t.headers, SL_RULES);
     if (cols.amount === undefined || cols.date === undefined) { res.error = 'A sales log needs a date column and a sales column (in pounds).'; return res; }
     var startDay = fromIso(charter.start);
@@ -2838,6 +2875,7 @@ var PoV = (function () {
     // One row per person per idea. Returns {name, error, rows, ratings: [{id, rater, values: {field: tri}, ease: {key: n}}], messages}.
     var t = readTable(text), res = { name: fileName || 'estimates', error: t.error, rows: t.rows.length, ratings: [], messages: [] };
     if (t.error) return res;
+    if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
     // The ID column is found by its exact header first, because "idea" itself contains the letters "id".
     var ID_HEADS = ['id', 'idea id', 'ref', 'idea ref', 'reference', 'idea number', '#'], idCol = -1, heads = t.headers.slice(), k;
     for (k = 0; k < heads.length; k++) if (ID_HEADS.indexOf(lowerAscii(squash(heads[k]))) >= 0) { idCol = k; heads[k] = ''; break; }
@@ -2886,9 +2924,9 @@ var PoV = (function () {
       if (!byIdea[r.id]) { byIdea[r.id] = []; order.push(r.id); }
       byIdea[r.id].push(r);
     }
-    var out = [];
+    var out = [], ideas = ideaIndex(project);
     for (i = 0; i < order.length; i++) {
-      var id = order[i], rs = byIdea[id], idea = findIdea(project, id), row = { id: id, title: idea.title, raters: [], fields: [], flags: [] };
+      var id = order[i], rs = byIdea[id], idea = ideas[id], row = { id: id, title: idea.title, raters: [], fields: [], flags: [] };
       for (k = 0; k < rs.length; k++) if (row.raters.indexOf(rs[k].rater) < 0) row.raters.push(rs[k].rater);
       for (k = 0; k < RT_FIELDS.length; k++) {
         var f = RT_FIELDS[k][0], got = [];
@@ -3305,7 +3343,7 @@ var PoV = (function () {
     fmtInt: fmtInt, gbp: gbp, gbpPence: gbpPence, decimal: decimal, tenths: tenths, pctBp: pctBp, minutesText: minutesText, secondsText: secondsText, monthsText: monthsText, ordinal: ordinal, plural: plural, listText: listText,
     daysFromCivil: daysFromCivil, civilFromDays: civilFromDays, iso: iso, fromIso: fromIso, weekday: weekday, dateText: dateText, dateShort: dateShort,
     parseWhen: parseWhen, parseClock: parseClock,
-    parseRecords: parseRecords, detectDelimiter: detectDelimiter, readTable: readTable, toCsv: toCsv, csvCell: csvCell,
+    parseRecords: parseRecords, detectDelimiter: detectDelimiter, phaseOf: phaseOf, MAX_IDEAS: MAX_IDEAS, readTable: readTable, toCsv: toCsv, csvCell: csvCell,
     formQuestions: formQuestions, templateCsv: templateCsv, fieldLabel: fieldLabel, mapColumns: mapColumns, headerScore: headerScore,
     readVolume: readVolume, readMinutes: readMinutes, readShare: readShare, readRate: readRate, readMoney: readMoney, yesNo: yesNo, normaliseDept: normaliseDept,
     splitMulti: splitMulti, whereCategory: whereCategory, normaliseRow: normaliseRow, readIdeas: readIdeas, newIdea: newIdea,
@@ -3352,6 +3390,8 @@ var PoV = (function () {
     toast.timer = setTimeout(function () { t.classList.remove('show'); }, 4200);
   }
   function download(name, text, mime) {
+    // A CSV starts with a byte order mark so that spreadsheets open it as UTF-8 (pound signs and accents intact).
+    if (/\.csv$/i.test(name)) text = '\ufeff' + text;
     try {
       var blob = new Blob([text], { type: (mime || 'text/plain') + ';charset=utf-8' });
       var url = URL.createObjectURL(blob);
@@ -3379,15 +3419,29 @@ var PoV = (function () {
       else fallback();
     } catch (e) { fallback(); }
   }
+  function decodeBytes(buf) {
+    // UTF-8 (with or without a byte order mark), UTF-16 with a byte order mark, and otherwise Windows-1252, which is
+    // what older spreadsheets save a CSV in. The companion's read_text does the same.
+    var b = new Uint8Array(buf), label = 'utf-8';
+    if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) label = 'utf-16le';
+    else if (b.length >= 2 && b[0] === 0xfe && b[1] === 0xff) label = 'utf-16be';
+    try { return new TextDecoder(label, { fatal: label === 'utf-8' }).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); }
+  }
   function readFile(file, cb) {
     var r = new FileReader();
-    r.onload = function () { cb(String(r.result || '')); };
+    r.onload = function () { var text; try { text = decodeBytes(r.result); } catch (e) { text = ''; } cb(text); };
     r.onerror = function () { toast('Could not read ' + file.name + '.'); };
-    r.readAsText(file);
+    r.readAsArrayBuffer(file);
   }
   function saveLocal() {
     if (state.sample) return;
-    try { localStorage.setItem(STORE, M.projectJson(state.project, state.today)); } catch (e) { /* storage is only a convenience */ }
+    try { localStorage.setItem(STORE, M.projectJson(state.project, state.today)); } catch (e) {
+      // Storage is only a convenience, but a copy that could not be updated must not come back as if it were current.
+      try { localStorage.removeItem(STORE); } catch (e2) { /* nothing more to do */ }
+      var b = $('banner');
+      b.hidden = false;
+      b.innerHTML = '<p>This project is too big to keep in this browser between visits, so <b>use Save project</b> to keep a copy before you close the page.</p>';
+    }
   }
   function loadLocal() {
     try { return localStorage.getItem(STORE); } catch (e) { return null; }
@@ -3397,6 +3451,13 @@ var PoV = (function () {
   function pct(bp) { return M.pctBp(bp); }
   function penny(p) { return M.gbpPence(p); }
   function result(measure, x) { return measure === 'sales' ? penny(x) + ' a site a day' : pct(x) + ' less time a task'; }
+  function msgList(items, cls) {
+    // At most 200 lines of messages on the page; a file with thousands of bad rows says how many more there are.
+    var h = '', shown = items.slice(0, 200);
+    shown.forEach(function (x) { h += '<li class="' + cls(x) + '">' + esc(typeof x === 'string' ? x : x.text) + '</li>'; });
+    if (items.length > shown.length) h += '<li>... and ' + M.fmtInt(items.length - shown.length) + ' more like these.</li>';
+    return h;
+  }
   function shortTitle(t, n) { return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '...' : t; }
   function orgName() { return state.project.settings.org || (state.sample ? 'Sample' : 'Your organisation'); }
   function fileStem() {
@@ -3601,7 +3662,7 @@ var PoV = (function () {
     html += label('In the tray', p.ideas.length ? p.ideas.length + '<small>ideas</small>' : 'None<small>yet</small>',
       p.ideas.length ? submitted + ' submitted by ' + Object.keys(people).length + ' people in ' + Object.keys(teams).length + ' teams; ' + merged + ' merged as duplicates.' : 'Drop in a survey export or type an idea to start.', '');
     html += label('Proposed pilots', drafts.length + '<small>for ' + esc(shortTitle(p.round.name, 16)) + '</small>',
-      drafts.length ? 'Worth about ' + gbp(draftValue) + ' a year if the estimates hold; ' + a.portfolio.weeks + ' of ' + p.round.capacity + ' people-weeks.' : 'Nothing fits the round yet.', '');
+      drafts.length ? 'Likely worth ' + gbp(draftValue) + ' a year if the estimates hold; ' + a.portfolio.weeks + ' of ' + p.round.capacity + ' people-weeks.' : 'Nothing fits the round yet.', '');
     var u = under[0], uv = u ? a.verdicts[u.ideaId] : null;
     html += label('Under glass', under.length + '<small>running</small>',
       u ? esc(shortTitle(u.title, 34)) + ': the rule says <b>' + esc(verdictWord(uv.verdict).toLowerCase()) + '</b>' + (due.length && due[0].overdue ? '; review overdue.' : '.') : 'No pilot agreed yet.', due.length && due[0].overdue ? 'warn' : '');
@@ -3644,6 +3705,7 @@ var PoV = (function () {
       tab.setAttribute('aria-selected', v === state.view ? 'true' : 'false');
       tab.tabIndex = v === state.view ? 0 : -1;
     });
+    document.body.classList.remove('print-charters');
     var fn = { ideas: renderIdeas, score: renderScore, pilots: renderPilots, evidence: renderEvidence, how: renderHow }[state.view];
     $('view-' + state.view).innerHTML = fn();
     afterRender();
@@ -3733,12 +3795,12 @@ var PoV = (function () {
     else {
       h += '<p><b>' + res.rows + '</b> rows read' + (res.blank ? ', ' + res.blank + ' blank rows skipped' : '') + '. ' + (r.added ? '<b>' + r.added + '</b> ideas added' : 'No new ideas added') +
         (r.repeats ? ', ' + r.repeats + ' already in the tray word for word' : '') + '.' + (r.fresh ? ' A fresh project was started for your file.' : '') + '</p>';
+      if (r.capped) h += '<div class="alert">The tray holds up to ' + M.fmtInt(M.MAX_IDEAS) + ' ideas, so ' + M.plural(r.capped, 'more idea') + (r.capped === 1 ? ' was' : ' were') + ' not added. Shortlist the ideas first, or split the file across projects.</div>';
     }
     var errs = res.messages.filter(function (x) { return x.level === 'error'; }), notes = res.messages.filter(function (x) { return x.level !== 'error'; });
     if (res.messages.length || (r.repeatMsgs && r.repeatMsgs.length)) {
       h += '<details' + (errs.length ? ' open' : '') + '><summary>' + errs.length + ' problems and ' + notes.length + ' notes</summary><ul class="msgs">';
-      res.messages.forEach(function (x) { h += '<li class="' + (x.level === 'error' ? 'error' : '') + '">' + esc(x.text) + '</li>'; });
-      (r.repeatMsgs || []).forEach(function (x) { h += '<li>' + esc(x) + '</li>'; });
+      h += msgList(res.messages.concat(r.repeatMsgs || []), function (x) { return x.level === 'error' ? 'error' : ''; });
       h += '</ul></details>';
     }
     if (res.mapping && res.mapping.length) {
@@ -4212,7 +4274,7 @@ var PoV = (function () {
       if (r && kind === 'usage' && !r.error) rep += '<p>' + r.users + ' users in the export, ' + r.active + ' active in the two weeks to ' + esc(M.dateShort(M.fromIso(r.windowEnd))) + '.</p>';
       if (r && kind === 'saleslog' && !r.error) rep += '<p>' + r.rows + ' rows: ' + r.pilotBefore.length + ' pilot site-days before and ' + r.pilotAfter.length + ' during' +
         (r.hasControl ? ', with ' + (r.controlBefore.length + r.controlAfter.length) + ' comparison site-days' : ', no comparison sites') + '.</p>';
-      if (msgs.length) rep += '<details style="text-align:left"><summary style="color:var(--sage-lt)">What could not be used (' + msgs.length + ')</summary><ul class="msgs" style="background:var(--cream);color:var(--ink);border-radius:6px">' + msgs.map(function (x) { return '<li class="' + (/left out/.test(x) ? 'error' : '') + '">' + esc(x) + '</li>'; }).join('') + '</ul></details>';
+      if (msgs.length) rep += '<details style="text-align:left"><summary style="color:var(--sage-lt)">What could not be used (' + msgs.length + ')</summary><ul class="msgs" style="background:var(--cream);color:var(--ink);border-radius:6px">' + msgList(msgs, function (x) { return /left out/.test(x) ? 'error' : ''; }) + '</ul></details>';
     }
     return '<div class="tray small" style="margin-bottom:14px" data-drop="' + kind + '"><p class="tray-t">' + esc(title) + '</p><p>' + esc(text) + '</p>' + rep +
       '<div class="row"><button type="button" class="btn btn-glass btn-small" data-act="choose-evidence" data-kind="' + kind + '">' + (ev ? 'Replace' : 'Choose a file') + '</button>' +
@@ -4383,7 +4445,7 @@ var PoV = (function () {
     var st = state.project.settings, h = head('How it works', 'From seed packet to planting out', 'What the tool does at each stage, the sums behind every number, and what it cannot tell you.');
     h += '<div class="packet"><div class="how">';
     h += '<section><h3>1. Reading the ideas</h3><p>Each column of a forms export is matched to a question by the words in its header (for example "how many times", "minutes", "go wrong", "who owns") and by what is in it (email addresses, dates). You can change any match. Answers are tidied: ranges such as 200-300 keep their low and high, "50 a week" becomes about 217 a month, "2 hours" becomes 120 minutes, "1 in 50" becomes 2 per 100, and every answer that cannot be read is listed with its row.</p>' +
-      '<p>Near-duplicates are ideas that share most of the key words of the shorter one (at least three, and 60%, or 40% within the same team). Merging keeps the first idea\'s wording, fills its gaps from the second, widens the ranges to cover both and records everyone who raised it.</p></section>';
+      '<p>A project holds up to ' + M.fmtInt(M.MAX_IDEAS) + ' ideas. Near-duplicates are ideas that share most of the key words of the shorter one (at least three, and 60%, or 40% within the same team), or whose short names share most of their words. Merging keeps the first idea\'s wording, fills its gaps from the second, widens the ranges to cover both and records everyone who raised it.</p></section>';
     h += '<section><h3>2. Value from three estimates</h3><p>Low, likely and high values are worked out separately; where only one number was given, low and high are ' + st.spread + '% either side.</p>' +
       '<span class="formula">time a month  = tasks \u00d7 minutes \u00d7 share saved \u00f7 60 \u00d7 loaded hourly cost\nmistakes      = tasks \u00d7 mistake rate \u00d7 share prevented \u00d7 cost of a mistake\nvalue a year  = 12 \u00d7 (time + mistakes + extra sales)\nexpected      = (low + 4 \u00d7 likely + high) \u00f7 6</span>' +
       '<p>The low figure combines every low estimate, so it is a floor rather than a typical bad case.</p></section>';
@@ -4417,21 +4479,28 @@ var PoV = (function () {
 
   // ------------------------------------------------------------------ actions
 
+  function readBig(text, name, fn) {
+    // A file over a megabyte takes a moment to read: say so first, and let the page show it before the work starts.
+    if (text.length < 1000000) { fn(); return; }
+    toast('Reading ' + name + ' (' + M.fmtInt(Math.round(text.length / 1048576)) + ' MB)...');
+    setTimeout(fn, 60);
+  }
   function readIdeasText(text, name, override) {
     if (state.sample) { freshProject(); state.lastRead = null; }
     var fresh = state.project.ideas.length === 0;
     var res = M.readIdeas(text, name, override || null);
     var info = { res: res, text: text, name: name, added: 0, repeats: 0, addedIds: [], fresh: fresh && !override, sampleRows: [] };
-    try { info.sampleRows = M.readTable(text).rows.slice(0, 8).map(function (r) { return r.cells.map(function (c) { return M.squash(c); }); }); } catch (e) { info.sampleRows = []; }
+    try { info.sampleRows = M.readTable(text.slice(0, 200000)).rows.slice(0, 8).map(function (r) { return r.cells.map(function (c) { return M.squash(c); }); }); } catch (e) { info.sampleRows = []; }
     if (!res.error) {
       var out = M.addIdeas(state.project, res, todayIso());
-      info.added = out.added.length; info.repeats = out.repeats; info.addedIds = out.added; info.repeatMsgs = out.messages;
+      info.added = out.added.length; info.repeats = out.repeats; info.addedIds = out.added; info.repeatMsgs = out.messages; info.capped = out.capped;
       if (!state.project.settings.org && /kettlewick/i.test(name)) state.project.settings.org = 'Kettlewick Bakehouse';
     }
     state.lastRead = info;
     state.view = 'ideas';
     refresh();
-    toast(res.error ? 'Could not read ' + name + ': ' + res.error : 'Read ' + name + ': ' + info.added + ' ideas added' + (res.messages.length ? ', ' + res.messages.length + ' notes.' : '.'));
+    toast(res.error ? 'Could not read ' + name + ': ' + res.error : 'Read ' + name + ': ' + M.plural(info.added, 'idea') + ' added' + (info.capped ? ' (the tray is full: ' + M.fmtInt(info.capped) + ' more were left out)' : '') +
+      (res.messages.length ? ', ' + M.plural(res.messages.length, 'note') + '.' : '.'));
     var rep = $('import-report');
     if (rep) rep.scrollIntoView({ block: 'nearest' });
   }
@@ -4441,8 +4510,9 @@ var PoV = (function () {
     var override = [];
     document.querySelectorAll('[data-map]').forEach(function (sel) { override[parseInt(sel.getAttribute('data-map'), 10)] = sel.value; });
     // Take back what the last reading of this file added, then read it again with the chosen columns.
-    var ids = r.addedIds || [];
-    state.project.ideas = state.project.ideas.filter(function (x) { return ids.indexOf(x.id) < 0 || x.status !== 'idea'; });
+    var ids = Object.create(null);
+    (r.addedIds || []).forEach(function (id) { ids[id] = true; });
+    state.project.ideas = state.project.ideas.filter(function (x) { return !ids[x.id] || x.status !== 'idea'; });
     for (var i = state.project.imports.length - 1; i >= 0; i--) if (state.project.imports[i].name === r.name) { state.project.imports.splice(i, 1); break; }
     state.sample = '';
     readIdeasText(r.text, r.name, override);
@@ -4497,7 +4567,7 @@ var PoV = (function () {
   function act(el) {
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id'), p = state.project;
     switch (a) {
-      case 'go': state.view = el.getAttribute('data-view'); refresh(); window.scrollTo(0, $('main').offsetTop); break;
+      case 'go': state.view = el.getAttribute('data-view'); renderView(); window.scrollTo(0, $('main').offsetTop); break;
       case 'own': startOwn(); break;
       case 'sample': loadProject(SAMPLES.projects.kettlewick, 'kettlewick'); toast('Back to the bakery sample.'); break;
       case 'student': loadProject(SAMPLES.projects.marrowby, 'marrowby'); toast('Loaded the student workshop sample.'); break;
@@ -4592,10 +4662,8 @@ var PoV = (function () {
   function allCharters() { return state.analysis.drafts.concat(state.project.pilots); }
   function printCharters() {
     if (state.view !== 'pilots') { state.view = 'pilots'; refresh(); }
-    var v = $('view-pilots');
-    v.classList.add('printing');
-    try { window.print(); } catch (e) { toast('Printing is blocked here; download the Markdown instead.'); }
-    setTimeout(function () { v.classList.remove('printing'); }, 500);
+    document.body.classList.add('print-charters');
+    try { window.print(); } catch (e) { document.body.classList.remove('print-charters'); toast('Printing is blocked here; download the Markdown instead.'); }
   }
   function decideNow() {
     var p = state.project, pl = M.findPilot(p, state.pilot), v = state.analysis.verdicts[state.pilot];
@@ -4639,13 +4707,13 @@ var PoV = (function () {
       var el = e.target.closest('[data-act]');
       if (el) { act(el); return; }
       var tab = e.target.closest('.tab');
-      if (tab) { state.view = tab.getAttribute('data-view'); state.confirm = null; refresh(); }
+      if (tab) { state.view = tab.getAttribute('data-view'); state.confirm = null; renderView(); }
     });
     $('tabs').addEventListener('keydown', function (e) {
       var order = ['ideas', 'score', 'pilots', 'evidence', 'how'], i = order.indexOf(state.view);
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         i = (i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length;
-        state.view = order[i]; refresh(); $('tab-' + order[i]).focus(); e.preventDefault();
+        state.view = order[i]; state.confirm = null; renderView(); $('tab-' + order[i]).focus(); e.preventDefault();
       }
     });
     document.addEventListener('change', function (e) {
@@ -4697,7 +4765,7 @@ var PoV = (function () {
       var next = function () {
         var f = files.shift();
         if (!f) return;
-        readFile(f, function (text) { readIdeasText(text, f.name); next(); });
+        readFile(f, function (text) { readBig(text, f.name, function () { readIdeasText(text, f.name); next(); }); });
       };
       next();
     });
@@ -4716,6 +4784,7 @@ var PoV = (function () {
       this.value = '';
       if (f) readFile(f, function (text) { if (loadProject(text, '')) toast('Opened ' + f.name + '.'); });
     });
+    window.addEventListener('afterprint', function () { document.body.classList.remove('print-charters'); });
     $('hero-own').addEventListener('click', startOwn);
     $('hero-open').addEventListener('click', function () { $('file-project').click(); });
     $('open-project').addEventListener('click', function () { $('file-project').click(); });
@@ -4742,7 +4811,7 @@ var PoV = (function () {
       t.classList.remove('over');
       var kind = t.getAttribute('data-drop'), files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
       if (kind === 'ideas') {
-        var next = function () { var f = files.shift(); if (f) readFile(f, function (text) { readIdeasText(text, f.name); next(); }); };
+        var next = function () { var f = files.shift(); if (f) readFile(f, function (text) { readBig(text, f.name, function () { readIdeasText(text, f.name); next(); }); }); };
         next();
       } else if (kind === 'ratings') readRatingsFiles(files);
       else if (files[0]) readFile(files[0], function (text) { onEvidenceText(text, files[0].name, kind); });

@@ -39,6 +39,9 @@ def write(path, text):
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)
+    # A CSV starts with a byte order mark so that spreadsheets open it as UTF-8, as the browser's downloads do.
+    if path.lower().endswith('.csv'):
+        text = '\ufeff' + text
     with open(path, 'w', encoding='utf-8', newline='') as fh:
         fh.write(text)
     print('Wrote ' + path)
@@ -81,6 +84,8 @@ def cmd_read(a):
         for x in res['messages']:
             if x['level'] == 'error':
                 print('    ' + x['text'])
+        if add['capped']:
+            print('    ' + add['messages'][-1])
     m.take_snapshot(p, m.analyse(p), today_day(a.today))
     write(a.output, m.project_json(p, today_day(a.today)))
     return 0
@@ -187,6 +192,8 @@ def cmd_changes(a):
                 continue
             add = m.add_ideas(p, res, m.iso(today))
             print('%s: %d new ideas added, %d already in the project.' % (path, len(add['added']), add['repeats']))
+            if add['capped']:
+                print('    ' + add['messages'][-1])
     an = m.analyse(p)
     ch = m.changes_since(p, an)
     if not ch:

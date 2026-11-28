@@ -369,7 +369,9 @@ def looks_binary(text):
     return ''
 
 
-def parse_records(text, delim, limit):
+def parse_records(text, delim, limit, info=None):
+    """Quote-aware CSV reader. info (optional) gets unclosed: the row where a quote mark opened and was never closed."""
+    q_rec = 0
     out = []
     row = []
     field = []
@@ -395,6 +397,7 @@ def parse_records(text, delim, limit):
         if c == '"' and not field and not was_quoted:
             q = True
             was_quoted = True
+            q_rec = rec
             i += 1
             continue
         if c == delim:
@@ -421,7 +424,13 @@ def parse_records(text, delim, limit):
     if field or row or was_quoted:
         row.append(''.join(field))
         out.append({'cells': row, 'rec': rec})
+    if info is not None:
+        info['unclosed'] = q_rec if q else 0
     return out
+
+
+def unclosed_text(rec):
+    return 'A quote mark opened on row ' + str(rec) + ' is never closed, so everything after it was read as one cell; check that row in the file.'
 
 
 def blank_row(cells):
@@ -453,7 +462,7 @@ def detect_delimiter(text):
 
 
 def read_table(text):
-    res = {'error': '', 'delim': ',', 'headerRec': 0, 'headers': [], 'rows': [], 'blank': 0}
+    res = {'error': '', 'delim': ',', 'headerRec': 0, 'headers': [], 'rows': [], 'blank': 0, 'unclosed': 0}
     if text[:1] == '\ufeff':
         text = text[1:]
     b = looks_binary(text)
@@ -464,7 +473,9 @@ def read_table(text):
         res['error'] = 'The file is empty.'
         return res
     delim = detect_delimiter(text)
-    recs = parse_records(text, delim, 0)
+    info = {'unclosed': 0}
+    recs = parse_records(text, delim, 0, info)
+    res['unclosed'] = info['unclosed']
     res['delim'] = delim
     maxw, seen = 0, 0
     for r in recs:
@@ -500,9 +511,12 @@ def read_table(text):
     return res
 
 
+_RX_PLAIN_NEGATIVE = re.compile(r'-[0-9][0-9.,]*%?\Z')
+
+
 def csv_cell(v):
     s = '' if v is None else (v if isinstance(v, str) else str(v))
-    if s and s[0] in ('=', '+', '@', '\t', '\r'):
+    if s and (s[0] in ('=', '+', '@', '\t', '\r') or (s[0] == '-' and len(s) > 1 and not _RX_PLAIN_NEGATIVE.match(s))):
         s = "'" + s
     if ',' in s or '"' in s or '\n' in s or '\r' in s:
         s = '"' + s.replace('"', '""') + '"'
@@ -702,6 +716,8 @@ def _is_az(c):
 
 
 def replace_word(s, word, rep):
+    if word not in s:
+        return s
     out = []
     i = 0
     n = len(word)
@@ -733,8 +749,12 @@ def number_tokens(s):
     return out
 
 
+_RX_DECIMAL_COMMA = re.compile(r'([0-9]),([0-9]{1,2})(?![0-9])')
+
+
 def clean_answer(raw):
     s = ' ' + lower_ascii(squash(raw)) + ' '
+    s = _RX_DECIMAL_COMMA.sub(r'\1.\2', s)
     s = s.replace('\u2013', '-').replace('\u2014', '-').replace('\u00a3', ' ')
     for w, r in NUM_WORDS:
         s = replace_word(s, w, r)
@@ -1160,6 +1180,8 @@ def read_ideas(text, file_name=None, override=None):
            'blank': t['blank'], 'ideas': [], 'messages': [], 'extras': []}
     if t['error']:
         return res
+    if t['unclosed']:
+        res['messages'].append({'row': t['unclosed'], 'field': '', 'level': 'error', 'text': unclosed_text(t['unclosed'])})
     mapping = map_columns(t['headers'], t['rows'])
     if override:
         for c in range(len(mapping)):
@@ -1288,9 +1310,12 @@ def next_number(project):
     return n + 1
 
 
+MAX_IDEAS = 5000
+
+
 def add_ideas(project, read, date=''):
     keys = {}
-    out = {'added': [], 'repeats': 0, 'messages': []}
+    out = {'added': [], 'repeats': 0, 'capped': 0, 'messages': []}
     for x in project['ideas']:
         keys[idea_key(x)] = x['id']
     n = next_number(project)
@@ -1300,14 +1325,28 @@ def add_ideas(project, read, date=''):
             out['repeats'] += 1
             out['messages'].append(idea['source'] + ' repeats ' + keys[key] + ' word for word, so it was not added again.')
             continue
+        if len(project['ideas']) >= MAX_IDEAS:
+            out['capped'] += 1
+            continue
         idea['n'] = n
         idea['id'] = 'I' + pad(n, 2)
         n += 1
         keys[key] = idea['id']
         project['ideas'].append(idea)
         out['added'].append(idea['id'])
+    if out['capped']:
+        out['messages'].append('The tray holds up to ' + fmt_int(MAX_IDEAS) + ' ideas, so ' + plural(out['capped'], 'more idea') + ' from ' + read['name'] +
+                               (' was' if out['capped'] == 1 else ' were') + ' not added. Shortlist the ideas first, or split the file across projects.')
     project['imports'].append({'name': read['name'], 'date': date or '', 'rows': read['rows'], 'added': len(out['added']), 'repeats': out['repeats'],
                                'problems': sum(1 for m in read['messages'] if m['level'] == 'error')})
+    return out
+
+
+def idea_index(project):
+    """ID to idea, keeping the first idea with each ID (as find_idea does), for loops over every idea."""
+    out = {}
+    for idea in project['ideas']:
+        out.setdefault(idea['id'], idea)
     return out
 
 
@@ -1374,13 +1413,16 @@ def pair_key(a, b):
 
 def find_duplicates(project):
     ideas = [x for x in project['ideas'] if x['status'] != 'merged']
-    kw, tw, index = [], [], {}
+    kw, tw, index, groups = [], [], {}, {}
     for i, x in enumerate(ideas):
         kw.append(key_words(x['title'] + ' ' + x['process']))
         tw.append(key_words(x['title']))
+        gk = ' '.join(kw[i])
+        if gk:
+            groups.setdefault(gk, []).append(i)
         for w in kw[i]:
             index.setdefault(w, []).append(i)
-    limit = max(50, len(ideas) // 20)
+    limit = max(200, len(ideas) // 10)
     nots = set(project['notDuplicates'])
     out = []
     for i in range(len(ideas)):
@@ -1392,6 +1434,9 @@ def find_duplicates(project):
             for q in lst:
                 if q > i:
                     cand.add(q)
+        group = groups.get(' '.join(kw[i]))
+        if group and group[0] == i:
+            cand.update(group[1:])
         for j in sorted(cand):
             a, b = ideas[i], ideas[j]
             if pair_key(a['id'], b['id']) in nots:
@@ -1739,7 +1784,8 @@ _RX_TIME_WARN = re.compile(r'time-saving|task time')
 
 def what_more(project, scored):
     r = project['round']
-    base = choose_portfolio(project, scored, explain=False)
+    cache = {}
+    base = choose_portfolio(project, scored, explain=False, cache=cache)
     by_id = {s['id']: s for s in scored}
     cases = [['weeks', 4, 'With 4 more people-weeks'], ['budget', 100000, 'With \u00a31,000 more budget'], ['places', 1, 'With one more pilot place'],
              ['weeks', -4, 'With 4 fewer people-weeks']]
@@ -1753,7 +1799,7 @@ def what_more(project, scored):
             r['budget'] = r['budget'] + change
         else:
             r['maxPilots'] = r['maxPilots'] + change
-        alt = choose_portfolio(project, scored, explain=False)
+        alt = choose_portfolio(project, scored, explain=False, cache=cache)
         r['capacity'], r['budget'], r['maxPilots'] = saved
         if change < 0 and saved[0] == 0:
             continue
@@ -1837,10 +1883,12 @@ def status_text(st):
     return {'pilot': 'under glass', 'scaled': 'planted out', 'stopped': 'composted', 'parked': 'parked'}.get(st, 'idea')
 
 
-def choose_portfolio(project, scored, explain=True):
+def choose_portfolio(project, scored, explain=True, cache=None):
     """The pilots to run this round. explain=False skips the reasons for the ideas left out (the companion's sensitivity
-    job calls this many times); the browser always explains."""
+    job calls this many times). cache (optional) keeps each idea's eligibility between calls that change only the
+    capacity, budget or places."""
     r = project['round']
+    ideas = None
     res = {'chosen': [], 'left': [], 'weeks': 0, 'spend': 0, 'obj': 0, 'nodes': 0, 'proven': True, 'searched': 0, 'messages': [], 'objective': r['objective']}
 
     def obj_of(s):
@@ -1848,7 +1896,9 @@ def choose_portfolio(project, scored, explain=True):
     elig, forced = [], []
     for s in scored:
         why = ''
-        if s['status'] != 'idea':
+        if cache is not None and s['id'] in cache:
+            why = cache[s['id']]
+        elif s['status'] != 'idea':
             why = 'parked by you' if s['status'] == 'parked' else 'already piloted (' + status_text(s['status']) + ')'
         elif not s['complete']:
             why = 'cannot be valued yet: it needs ' + missing_text([k for k in s['missing'] if k in ('volume', 'minutes')])
@@ -1857,7 +1907,11 @@ def choose_portfolio(project, scored, explain=True):
         elif s['governance'] and not r['includeFlagged']:
             why = 'needs a governance review before it can be piloted, and this round leaves those out'
         else:
-            why = not_worth(charter_for(s, find_idea(project, s['id']), project))
+            if ideas is None:
+                ideas = idea_index(project)
+            why = not_worth(charter_for(s, ideas.get(s['id']), project))
+        if cache is not None:
+            cache[s['id']] = why
         if why:
             res['left'].append({'id': s['id'], 'title': s['title'], 'why': why, 'eligible': False})
             continue
@@ -2280,10 +2334,10 @@ def phase_of(raw):
     s = lower_ascii(squash(raw))
     if not s:
         return ''
-    for b in ['before', 'baseline', 'pre', 'without', 'old way', 'manual', 'control', 'current', 'no ai', 'by hand']:
+    for b in ['before', 'baseline', 'pre', 'without', 'old', 'manual', 'control', 'current', 'no ai', 'by hand', 'usual', 'normal', 'existing', 'as is', 'as-is']:
         if starts_with(s, b):
             return 'before'
-    for a in ['after', 'pilot', 'with', 'post', 'trial', 'new way', 'ai', 'test']:
+    for a in ['after', 'pilot', 'during', 'in pilot', 'with', 'post', 'trial', 'new', 'ai', 'test', 'live', 'assisted']:
         if starts_with(s, a):
             return 'after'
     return '?'
@@ -2318,6 +2372,8 @@ def read_time_log(text, charter, file_name=None):
            'messages': [], 'excluded': [], 'hasErrors': False, 'columns': {}, 'people': {'before': [], 'after': []}}
     if t['error']:
         return res
+    if t['unclosed']:
+        res['messages'].append(unclosed_text(t['unclosed']))
     cols = map_log(t['headers'], TL_RULES)
     res['columns'] = {k: t['headers'][v] for k, v in cols.items()}
     if 'duration' not in cols and ('start' not in cols or 'end' not in cols):
@@ -2432,6 +2488,8 @@ def read_error_log(text, charter, file_name=None):
     res = {'name': file_name or 'mistakes log', 'error': t['error'], 'rows': len(t['rows']), 'before': None, 'after': None, 'messages': []}
     if t['error']:
         return res
+    if t['unclosed']:
+        res['messages'].append(unclosed_text(t['unclosed']))
     cols = map_log(t['headers'], EL_RULES)
     if 'checked' not in cols or 'errors' not in cols:
         res['error'] = 'A mistakes log needs a count of tasks checked and a count of mistakes.'
@@ -2479,6 +2537,8 @@ def read_usage(text, charter, file_name=None):
            'windowEnd': '', 'messages': [], 'uses': 0}
     if t['error']:
         return res
+    if t['unclosed']:
+        res['messages'].append(unclosed_text(t['unclosed']))
     cols = map_log(t['headers'], US_RULES)
     if 'date' not in cols or 'user' not in cols:
         res['error'] = 'A usage export needs a date column and a user column.'
@@ -2567,6 +2627,8 @@ def read_sales_log(text, charter, file_name=None):
            'hasControl': False, 'closed': 0, 'messages': [], 'sites': {'pilot': [], 'control': []}}
     if t['error']:
         return res
+    if t['unclosed']:
+        res['messages'].append(unclosed_text(t['unclosed']))
     cols = map_log(t['headers'], SL_RULES)
     if 'amount' not in cols or 'date' not in cols:
         res['error'] = 'A sales log needs a date column and a sales column (in pounds).'
@@ -3022,6 +3084,8 @@ def read_ratings(text, project, file_name=None):
     res = {'name': file_name or 'estimates', 'error': t['error'], 'rows': len(t['rows']), 'ratings': [], 'messages': []}
     if t['error']:
         return res
+    if t['unclosed']:
+        res['messages'].append(unclosed_text(t['unclosed']))
     id_heads = ['id', 'idea id', 'ref', 'idea ref', 'reference', 'idea number', '#']
     heads = list(t['headers'])
     id_col = -1
@@ -3107,9 +3171,10 @@ def combine_ratings(project, ratings):
             order.append(r['id'])
         by_idea[r['id']].append(r)
     out = []
+    ideas = idea_index(project)
     for ident in order:
         rs = by_idea[ident]
-        idea = find_idea(project, ident)
+        idea = ideas[ident]
         row = {'id': ident, 'title': idea['title'], 'raters': [], 'fields': [], 'flags': []}
         for r in rs:
             if r['rater'] not in row['raters']:

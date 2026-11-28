@@ -307,3 +307,72 @@ test('an empty project and an empty file do not break anything', () => {
   assert.match(M.readIdeas('', 'x.csv').error, /empty/);
   assert.match(M.readIdeas('Colour,Size\nred,big\n', 'x.csv').error, /which column holds the ideas/);
 });
+
+// Loop 6 audit: each of these was a bug found by feeding the model odd, malformed and very large files.
+
+test('audit: "during" and other everyday phase words are understood', () => {
+  for (const w of ['During', 'during pilot', 'In pilot', 'Live', 'AI-assisted', 'new process', 'Pilot', 'after']) assert.equal(M.phaseOf(w), 'after', w);
+  for (const w of ['Before', 'Baseline', 'old way', 'Usual', 'normal', 'existing process', 'as is', 'without']) assert.equal(M.phaseOf(w), 'before', w);
+  assert.equal(M.phaseOf('lunchtime'), '?');
+  const p = M.readProject(data('sample-project.json')).project;
+  const log = M.readTimeLog('Phase,Minutes\n' + 'before,10\nduring,6\n'.repeat(5), M.findPilot(p, 'I19'), 'x.csv');
+  assert.equal(log.before.length, 5);
+  assert.equal(log.after.length, 5, 'rows marked "during" count as during the pilot');
+});
+
+test('audit: a quote mark that is never closed is reported, not silently swallowing the rest of the file', () => {
+  const r = M.readIdeas('Idea,Team\n"Open quote,Shops\nNext idea,HR\n', 'q.csv');
+  assert.equal(r.ideas.length, 1);
+  assert.match(r.messages[0].text, /quote mark opened on row 2 is never closed/);
+  assert.equal(r.messages[0].level, 'error');
+  assert.equal(M.readTable('a,b\n"x,y\n').unclosed, 2);
+  assert.equal(M.readTable('a,b\n"x",y\n').unclosed, 0);
+  const p = M.readProject(data('sample-project.json')).project;
+  assert.match(M.readTimeLog('Phase,Minutes\nbefore,"5\nduring,4\n', M.findPilot(p, 'I19'), 'q.csv').messages[0], /never closed/);
+});
+
+test('audit: a decimal comma is a decimal point; three digits after a comma are thousands', () => {
+  same(M.readMinutes('12,5').v, [null, 125, null]);
+  same(M.readVolume('1,250').v, [null, 1250, null]);
+  same(M.readMoney('\u00a31,50', false, 10000000).v, [null, 150, null]);
+  same(M.readVolume('1,5k').v, [null, 1500, null]);
+});
+
+test('audit: CSV cells that a spreadsheet could run as formulas are made text, plain negative numbers are not', () => {
+  assert.equal(M.toCsv([['-3', '-4.1%', '-cmd', '-', '-2+3', '=1', '@x', '+1', 'ok']]), "-3,-4.1%,'-cmd,-,'-2+3,'=1,'@x,'+1,ok\r\n");
+});
+
+test('audit: the tray holds at most MAX_IDEAS ideas and says how many more were left out', () => {
+  assert.equal(M.MAX_IDEAS, 5000);
+  let text = 'Idea,Team\n';
+  for (let i = 0; i < 5003; i++) text += 'Idea number ' + i + ',Shops\n';
+  const p = M.newProject();
+  const add = M.addIdeas(p, M.readIdeas(text, 'big.csv'), '2026-11-28');
+  assert.equal(add.added.length, 5000);
+  assert.equal(add.capped, 3);
+  assert.match(add.messages[add.messages.length - 1], /holds up to 5,000 ideas, so 3 more ideas from big\.csv were not added/);
+  const again = M.addIdeas(p, M.readIdeas('Idea,Team\nOne more,HR\n', 'one.csv'), '2026-11-28');
+  assert.equal(again.capped, 1);
+  assert.match(again.messages[0], /1 more idea from one\.csv was not added/);
+});
+
+test('audit: an idea sent in by many people is still found as a duplicate', () => {
+  for (const [n, copies] of [[300, 60], [2600, 2500]]) {
+    let t = 'Idea,Your name,Team,What task would AI help with\n';
+    for (let i = 0; i < n; i++) t += i < copies ? 'Chatbot for the website,Person ' + i + ',Shops,Answer customer questions about opening hours allergens and cake orders\n' : 'Idea ' + i + ' rota,Person ' + i + ',HR,Plan the rota number ' + i + ' for shop ' + (i % 10) + '\n';
+    const p = M.newProject();
+    M.addIdeas(p, M.readIdeas(t, 'popular.csv'), '2026-11-28');
+    const d = M.findDuplicates(p);
+    assert.ok(d.length >= copies - 1 || d.length === 500, n + ' ideas: ' + d.length + ' pairs');
+    same(d.slice(0, 2).map((x) => x.a + '-' + x.b), ['I01-I02', 'I01-I03']);
+  }
+});
+
+test('audit: the what-ifs reuse each idea\'s eligibility and give the same plans as a fresh search', () => {
+  const p = M.readProject(data('sample-project.json')).project;
+  const a = M.analyse(p);
+  const cache = Object.create(null);
+  same(M.choosePortfolio(p, a.scored, false, cache), plain(M.choosePortfolio(p, a.scored, false)));
+  same(M.choosePortfolio(p, a.scored, false, cache), plain(M.choosePortfolio(p, a.scored, false)), 'a filled cache gives the same plan');
+  assert.equal(Object.keys(cache).length, a.scored.length);
+});

@@ -25,18 +25,18 @@ Open `app/index.html` in any modern browser (double-click it; nothing is install
 
 **What goes in**
 
-- **Your survey export**: the CSV (or TSV) a forms tool or spreadsheet exports. Long question text as headers, ticked answers joined by semicolons, free text with commas, quotes and line breaks, timestamps, a byte order mark, blank rows, extra or reordered questions are all fine. Columns are matched by what the header means and what the answers look like, and you can change any match by hand.
+- **Your survey export**: the CSV (or TSV) a forms tool or spreadsheet exports. Long question text as headers, ticked answers joined by semicolons, free text with commas, quotes and line breaks, timestamps, a byte order mark, blank rows, extra or reordered questions are all fine, and so are files saved by older spreadsheets (Windows-1252), "Unicode text" (UTF-16) and decimal commas ("12,5"). A project holds up to 5,000 ideas; a bigger file is read up to that point and says how many were left out. Columns are matched by what the header means and what the answers look like, and you can change any match by hand.
 - **A table pasted from a spreadsheet**, with its header row, or **ideas typed in** one at a time during a workshop.
 - **Several people's estimates**: download the estimates sheet for your ideas, hand it round, and read the filled-in sheets back. Each range becomes the lowest low to the highest high, the likely figure is the middle one, ease scores are the middle score, and any estimate where people differ by three times or more is listed to talk through.
-- **Pilot evidence**: a time log (a date or a before/pilot column, and minutes, a duration such as 4:35 or start and finish times, optionally a mistake column), the AI tool's usage export (a date and a user per row, with a count if it has one), and optionally a separate mistakes log. For an idea whose value is extra sales, a daily sales log instead (a date, a site and the sales in pounds, with a pilot or comparison column if other sites are included).
+- **Pilot evidence**: a time log (a date or a phase column such as before, during or pilot, and minutes, a duration such as 4:35 or start and finish times, optionally a mistake column), the AI tool's usage export (a date and a user per row, with a count if it has one), and optionally a separate mistakes log. For an idea whose value is extra sales, a daily sales log instead (a date, a site and the sales in pounds, with a pilot or comparison column if other sites are included).
 
 Answers are read the way people write them: "200-300" keeps its range, "50 a week" becomes 217 a month, "2 hours" becomes 120 minutes, "1 in 50" becomes 2 mistakes per 100, "Not sure" about personal data counts as a flag until checked. Every answer that cannot be read is listed with its row and the reason.
 
-**Templates**: the Seed packets view gives you the form questions to paste into your own form (so every export comes in clean), an ideas template CSV, a time-log template and a usage template. Copies are in `data/templates/`.
+**Templates**: the Seed packets view gives you the form questions to paste into your own form (so every export comes in clean) and an ideas template CSV; the Planting out view gives a time-log, usage and sales-log template. Copies are in `data/templates/`.
 
 **What you get back**
 
-- the register of ideas, the scored register and the portfolio as CSV;
+- the register of ideas, the scored register and the portfolio as CSV (UTF-8 with a byte order mark, so Excel and LibreOffice show pound signs and accents correctly; any cell that a spreadsheet could run as a formula is written as text);
 - printable charters (one per page) and the same charters as Markdown to paste;
 - an `.ics` calendar with each pilot's baseline start, start and review date;
 - the decision log as CSV;
@@ -49,7 +49,7 @@ The sample is an invented bakery and confectionery chain, Kettlewick Bakehouse, 
 - **Reading:** 29 ideas read in July from 19 people in 7 teams; 3 problems in the workshop file reported row by row; 4 near-duplicates found across the two files ("Predict how much bread each shop needs" against "Tomorrow's order from today's leftovers", and three more) and merged, leaving 25.
 - **Next quarter:** the project was saved on 14 August when the first charters were agreed. In November the survey's export (which, like most forms tools, holds every response so far) was read on top: its 22 July responses were recognised and skipped, and 4 new ideas added, making 29. The app opens on what changed since that save: the new ideas (the highest, "Fridge temperature log summaries", ranks 6th), the order pilot's decision, the till prompts entering the plan and the email pilot's overdue review.
 - **Scoring:** "Tomorrow's order from today's leftovers" ranks first (score 73, likely £14,724 a year, £5,616 to £29,210), mostly from about 900 staff hours a year. "Allergen questions at the counter" is second (65) but held back by data that lives mostly on paper and needs a governance review because customers would see it.
-- **The plan for Spring 2027:** with 16 people-weeks, £6,000 and at most three pilots, and the till upsell prompts pinned in by the operations director, the exact search adds Staff handbook questions and Replying to online reviews (15 people-weeks, £1,300). The till prompts get a sales charter: the bar is £1.68 of extra sales a site a day against a likely £2.36. Ten ideas are ruled out because they could not pay back their own scale-up within 12 months even at their likely estimate, and each of the others left out says why (Allergen questions does not fit beside the pinned pilot; Supplier invoice matching would mean dropping two pilots for a lower total).
+- **The plan for Spring 2027:** with 16 people-weeks, £6,000 and at most three pilots, and the till upsell prompts pinned in by the operations director, the exact search adds Staff handbook questions and Replying to online reviews (15 people-weeks, £1,300). The till prompts get a sales charter: the bar is £1.68 of extra sales a site a day against a likely £2.36. Thirteen ideas are ruled out because they could not pay back their own scale-up within 12 months even at their likely estimate, and each of the others left out says why (Allergen questions does not fit beside the pinned pilot; Supplier invoice matching would mean dropping two pilots for a lower total).
 - **A sales log to try:** `data/example-upsell-sales-log.csv` is an invented daily add-on sales log for the till prompts, from four pilot shops and three comparison shops. Agree the charter, add the log on the Planting out view and the rule says extend: £2.81 a site a day after allowing for the comparison shops (£0.87 to £4.63), against the £1.68 minimum.
 - **Before agreeing:** each draft charter is checked in plain English. "Replying to online reviews" needs 138 timings each side to tell its 60% target from its 48% minimum, but at about 90 tasks a month two weeks of baseline gives about 42, so the check says to make the baseline 7 weeks (and to book the governance review, since customers would see the replies). Under the plan, "What a little more would buy" says 4 more people-weeks would swap in Supplier invoice matching for the reviews pilot (+£6,972 a year likely), while £1,000 more budget or a fourth pilot place would change nothing.
 - **Two pilots already run:** the order pilot was agreed on 14 August 2026 with a minimum worthwhile saving of 12% and a target of 60%. Its time log (54 timings before, 112 during, two outliers and two unreadable rows left out) shows a 49% saving with a 90% interval of 45% to 53%, adoption of 100% and fewer mistakes: **scale**, logged on 27 October. The customer email pilot shows 17% (3% to 29%) against a 13% minimum, with mistakes looking up: **extend**, and its review is 19 days overdue.
@@ -86,18 +86,18 @@ node --test tests/*.test.js                 # the browser model, loaded from app
 python -m unittest discover -s tests        # Python model, companion, agreement with the browser, the app in Chromium, repository checks
 ```
 
-The agreement tests run the browser model in Node and the Python package on the same inputs (the sample, 60 seeded random projects with messy exports, pilots and evidence, awkward answers and dates, damaged project files) and require identical results and byte-identical files. The browser tests need Playwright for Python and skip cleanly without it; the agreement tests skip without Node.
+The agreement tests run the browser model in Node and the Python package on the same inputs (the sample, 60 seeded random projects with messy exports, pilots and evidence, awkward answers and dates, damaged project files, empty, malformed and oddly formatted files, a full tray of 5,000 ideas and an idea sent in by thousands of people) and require identical results and byte-identical files. Both versions were also checked by hand on 50,000-row idea exports, time logs, usage exports and sales logs. The browser tests need Playwright for Python and skip cleanly without it; the agreement tests skip without Node.
 
 ## Which language does what
 
 | Part | Language | Lines (roughly) |
 |---|---|---|
-| Model: reading, checks, scoring, portfolio search, charters, evidence, files (`src/model.js`) | JavaScript | 2,200 |
-| Interface: views, the hand-drawn bench, charts, uploads and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 1,900 |
-| The same model, mirrored (`companion/proofofvalue/model.py`) | Python | 3,000 |
-| Companion jobs: folder merge, reviews due, report, sensitivity, time-log folders, command line | Python | 740 |
-| Tests | JavaScript, Python | 1,600 |
-| Sample generator and app builder (`tools/`) | Python | 490 |
+| Model: reading, checks, scoring, portfolio search, charters, evidence, files (`src/model.js`) | JavaScript | 2,700 |
+| Interface: views, the hand-drawn bench, charts, uploads and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,140 |
+| The same model, mirrored (`companion/proofofvalue/model.py`) | Python | 3,730 |
+| Companion jobs: folder merge, reviews due, report, sensitivity, time-log folders, workshop sheets, command line | Python | 890 |
+| Tests | JavaScript, Python | 2,070 |
+| Sample generator and app builder (`tools/`) | Python | 580 |
 
 `tools/build_app.py` assembles `app/index.html` from `src/` (fonts embedded as base64, the sample data included); `--check` fails if the built file is out of date.
 
@@ -116,7 +116,11 @@ The agreement tests run the browser model in Node and the Python package on the 
 - A before-and-after pilot cannot rule out other changes in the same weeks (the season, a new menu, a keen manager). The charter asks for timings across people, sites and days to limit this.
 - A sales pilot without comparison sites credits the season to the tool; the verdict says so. Extra sales count at one margin set for the whole project.
 - Governance flags (personal data, customers see it, decisions about people) are prompts to check, not a classification under any law and not legal advice.
+- A project holds up to 5,000 ideas so the page stays quick; the portfolio search looks at the 60 best-scoring eligible ideas. Evidence files of 50,000 rows are fine.
+- A duration such as "0:45" is read as minutes and seconds unless the column header says hours; a log that mixes "1:05:00" and "0:45" in one column should say which it means.
+- The payback shown on a charter counts the pilot as well as the scale-up, so it is longer than the payback limit used for the minimum worthwhile result, which counts only the cost still to come when the pilot ends.
 
 ## What could come next
 
-- A shared workshop mode where several people score the same ideas and the spread of their estimates becomes the range.
+- Read an Excel workbook (.xlsx) directly instead of asking for a CSV export, and merge all copies of a popular idea in one step.
+- Track the value actually delivered after scaling, so next year's estimates can be checked against this year's results.

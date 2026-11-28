@@ -312,6 +312,49 @@ class NextQuarterTest(unittest.TestCase):
         self.assertEqual((imports[-1]['added'], imports[-1]['repeats']), (4, 22))
 
 
+class AuditTest(unittest.TestCase):
+    """Loop 6: each test here is a bug found by feeding the model odd, malformed and very large files."""
+
+    def test_during_and_other_phase_words(self):
+        for w in ('During', 'during pilot', 'In pilot', 'Live', 'AI-assisted', 'new process', 'Pilot', 'after'):
+            self.assertEqual(m.phase_of(w), 'after', w)
+        for w in ('Before', 'Baseline', 'old way', 'Usual', 'normal', 'existing process', 'as is', 'without'):
+            self.assertEqual(m.phase_of(w), 'before', w)
+        log = m.read_time_log('Phase,Minutes\n' + 'before,10\nduring,6\n' * 5, m.find_pilot(sample(), 'I19'), 'x.csv')
+        self.assertEqual((len(log['before']), len(log['after'])), (5, 5))
+
+    def test_unclosed_quote_is_reported(self):
+        r = m.read_ideas('Idea,Team\n"Open quote,Shops\nNext idea,HR\n', 'q.csv')
+        self.assertEqual(len(r['ideas']), 1)
+        self.assertIn('quote mark opened on row 2 is never closed', r['messages'][0]['text'])
+        self.assertEqual(m.read_table('a,b\n"x,y\n')['unclosed'], 2)
+        self.assertEqual(m.read_table('a,b\n"x",y\n')['unclosed'], 0)
+
+    def test_decimal_comma(self):
+        self.assertEqual(m.read_minutes('12,5')['v'], [None, 125, None])
+        self.assertEqual(m.read_volume('1,250')['v'], [None, 1250, None])
+        self.assertEqual(m.read_money('\u00a31,50', False, 10000000)['v'], [None, 150, None])
+
+    def test_csv_cells_that_could_run_as_formulas(self):
+        self.assertEqual(m.to_csv([['-3', '-4.1%', '-cmd', '-', '-2+3', '=1', '@x', '+1', 'ok']]), "-3,-4.1%,'-cmd,-,'-2+3,'=1,'@x,'+1,ok\r\n")
+
+    def test_the_tray_holds_at_most_5000_ideas(self):
+        text = 'Idea,Team\n' + ''.join('Idea number %d,Shops\n' % i for i in range(5003))
+        p = m.new_project()
+        add = m.add_ideas(p, m.read_ideas(text, 'big.csv'), '2026-11-28')
+        self.assertEqual((len(add['added']), add['capped']), (5000, 3))
+        self.assertIn('3 more ideas from big.csv were not added', add['messages'][-1])
+        self.assertEqual(len(m.analyse(p)['scored']), 5000)
+
+    def test_what_if_cache_gives_the_same_plans(self):
+        p = sample()
+        a = m.analyse(p)
+        cache = {}
+        first = m.choose_portfolio(p, a['scored'], explain=False, cache=cache)
+        self.assertEqual(first, m.choose_portfolio(p, a['scored'], explain=False))
+        self.assertEqual(m.choose_portfolio(p, a['scored'], explain=False, cache=cache), first)
+
+
 class ProjectFileTest(unittest.TestCase):
     def test_round_trip_is_byte_identical(self):
         text = h.sample_text('sample-project.json')

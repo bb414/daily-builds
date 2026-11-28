@@ -79,7 +79,12 @@ class AppTest(unittest.TestCase):
         path = os.path.join(self.tmp.name, info.value.suggested_filename)
         info.value.save_as(path)
         with open(path, encoding='utf-8', newline='') as fh:
-            return info.value.suggested_filename, fh.read(), path
+            text = fh.read()
+        if path.endswith('.csv'):
+            # Every CSV download starts with a byte order mark so spreadsheets read it as UTF-8; the rest is the model's text.
+            self.assertTrue(text.startswith('\ufeff'), info.value.suggested_filename + ' should start with a byte order mark')
+            text = text[1:]
+        return info.value.suggested_filename, text, path
 
     def file(self, name, text, binary=None):
         path = os.path.join(self.tmp.name, name)
@@ -279,6 +284,73 @@ class AppTest(unittest.TestCase):
         page.set_input_files('#file-ratings', [os.path.join(h.DATA, 'marrowby-estimates', n + '.csv') for n in ('aisha', 'tom')])
         page.click('[data-act="confirm-yes"]')
         page.wait_for_function("document.querySelector('#ratings-report').textContent.indexOf('2 people, 12 estimates') >= 0")
+
+    # ---- Loop 6 audit: each of these was a bug found with odd, malformed or very large files.
+
+    def test_printing_from_the_browser_menu_is_not_blank(self):
+        page = self.open()
+        self.tab(page, 'pilots')
+        visible = "[...document.querySelectorAll('%s')].filter(e => e.offsetParent !== null).length"
+        page.emulate_media(media='print')
+        self.assertEqual(page.evaluate(visible % '.charter'), 5, 'the browser\'s own Print shows the open view')
+        self.assertEqual(page.evaluate(visible % '#view-pilots .view-head'), 1)
+        page.emulate_media(media='screen')
+        page.evaluate('window.print = function () {}')
+        page.click('[data-act="print"]')
+        page.emulate_media(media='print')
+        self.assertEqual(page.evaluate(visible % '.charter'), 5)
+        self.assertEqual(page.evaluate(visible % '#view-pilots .view-head'), 0, 'Print charters prints the charters alone')
+        page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        self.assertEqual(page.evaluate(visible % '#view-pilots .view-head'), 1)
+
+    def test_old_spreadsheet_and_utf16_files(self):
+        page = self.open()
+        page.click('#hero-own')
+        text = 'Idea,Cost of a mistake (\u00a3)\nCaf\u00e9 orders,\u00a320\n'
+        page.set_input_files('#file-ideas', self.file('old.csv', '', binary=text.encode('cp1252')))
+        page.wait_for_selector('#import-report')
+        self.assertIn('1 idea added', page.inner_text('#toast'))
+        page.set_input_files('#file-ideas', self.file('unicode.txt', '', binary=b'\xff\xfe' + 'Idea\tTeam\nNa\u00efve rota\tShops\n'.encode('utf-16-le')))
+        page.wait_for_function("document.querySelector('#toast').textContent.indexOf('unicode.txt') >= 0")
+        name, csv_text, _ = self.download(page, '[data-act="dl-register"]')
+        self.assertIn('Caf\u00e9 orders', csv_text)
+        self.assertIn('Na\u00efve rota', csv_text)
+        self.assertIn(',20.00,', csv_text, 'the pound sign from the old file was read as money')
+
+    def test_a_huge_export_fills_the_tray_and_the_page_stays_quick(self):
+        import time
+        page = self.open()
+        page.click('#hero-own')
+        rows = ''.join('Idea %d about %s,Shops,%d,%d\n' % (i, ('rotas', 'orders', 'labels', 'emails')[i % 4], i % 300 + 1, i % 40 + 1) for i in range(6000))
+        page.set_input_files('#file-ideas', self.file('huge.csv', 'Idea,Team,Times per month,Minutes each\n' + rows))
+        page.wait_for_selector('#import-report .alert')
+        self.assertIn('holds up to 5,000 ideas, so 1,000 more ideas were not added', page.inner_text('#import-report'))
+        self.assertIn('5000 ideas', page.inner_text('#tab-s-ideas'))
+        for view in ('score', 'pilots', 'ideas'):
+            start = time.time()
+            self.tab(page, view)
+            self.assertLess(time.time() - start, 3, 'switching to %s should not re-work the analysis' % view)
+
+    def test_thousands_of_bad_rows_are_summarised(self):
+        page = self.open()
+        self.tab(page, 'evidence')
+        page.click('[data-act="choose-evidence"][data-kind="timelog"]')
+        log = 'Phase,Minutes\n' + 'before,5\nduring,4\n' * 10 + 'before,ages\n' * 450
+        page.set_input_files('#file-evidence', self.file('bad.csv', log))
+        page.wait_for_function("document.querySelector('#toast').textContent.indexOf('bad.csv') >= 0")
+        self.assertIn('... and 250 more like these.', page.text_content('#view-evidence'))
+        self.assertLess(page.evaluate("document.querySelectorAll('#view-evidence ul.msgs li').length"), 260)
+
+    def test_a_full_browser_store_does_not_leave_an_old_copy(self):
+        self.context.add_init_script("""(() => {
+          const real = Storage.prototype.setItem;
+          try { real.call(window.localStorage, 'proof-of-value-project', '{"stale": true}'); } catch (e) {}
+          Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); };
+        })()""")
+        page = self.open()
+        page.click('#hero-own')
+        self.assertIn('too big to keep in this browser', page.inner_text('#banner'))
+        self.assertIsNone(page.evaluate("localStorage.getItem('proof-of-value-project')"), 'the old copy was removed')
 
     def test_inside_a_frame(self):
         frame_page = self.file('frame.html', '<!doctype html><title>frame</title><iframe src="%s" style="width:1100px;height:900px" sandbox="allow-scripts allow-downloads"></iframe>' % URL)

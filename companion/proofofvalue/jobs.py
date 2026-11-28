@@ -14,13 +14,23 @@ _RX_PILOT_IN_NAME = re.compile(r'(?:^|[^A-Za-z0-9])(I[0-9]{1,6})(?:[^0-9]|$)')
 
 
 def read_text(path):
-    """A file's text as the browser would read it: UTF-8, falling back to Windows-1252 for old spreadsheet exports."""
+    """A file's text as the browser reads it: UTF-8 (a byte order mark is dropped), UTF-16 with a byte order mark,
+    and otherwise Windows-1252, which older spreadsheets save a CSV in."""
     with open(path, 'rb') as fh:
         raw = fh.read()
+    return decode_bytes(raw)
+
+
+def decode_bytes(raw):
+    if raw[:2] == b'\xff\xfe':
+        return raw[2:].decode('utf-16-le', errors='replace')
+    if raw[:2] == b'\xfe\xff':
+        return raw[2:].decode('utf-16-be', errors='replace')
     try:
-        return raw.decode('utf-8')
+        return raw.decode('utf-8-sig')
     except UnicodeDecodeError:
-        return raw.decode('cp1252', errors='replace')
+        # As browsers do, the five bytes Windows-1252 leaves undefined stand for themselves.
+        return ''.join(chr(b) if b in (0x81, 0x8d, 0x8f, 0x90, 0x9d) else bytes([b]).decode('cp1252') for b in raw)
 
 
 def list_tables(folder):

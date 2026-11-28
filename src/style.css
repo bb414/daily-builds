@@ -552,12 +552,24 @@ footer a { color: var(--sage-lt); }
 @media print {
   @page { size: A4; margin: 14mm; }
   body { background: #fff !important; }
-  .glasshouse, .bench-edge, .banner, .toolbar, footer, .toast, .no-print, .view:not(.printing) { display: none !important; }
+  .glasshouse, .bench-edge, .banner, .toolbar, footer, .toast, .no-print { display: none !important; }
   main { background: #fff !important; }
   .wrap { padding: 0; max-width: none; }
-  .view.printing { display: block !important; }
-  .view.printing > *:not(.charters) { display: none !important; }
+  /* The Print charters button prints the charters alone, one to a page; the browser's own Print prints the view open now. */
+  body.print-charters .view { display: none !important; }
+  body.print-charters #view-pilots { display: block !important; }
+  body.print-charters #view-pilots > *:not(.charters) { display: none !important; }
+  .rank, .charter, .plant-label, .interval, .stat { break-inside: avoid; }
+  .table-wrap { max-height: none !important; overflow: visible !important; }
+  table { font-size: 10.5px; }
   .charters .charter { box-shadow: none; border: 1px solid #999; page-break-after: always; break-after: page; margin: 0; }
   .charters .charter:last-child { page-break-after: auto; break-after: auto; }
   .charter .edit, .charter .no-print { display: none !important; }
+  /* One charter to an A4 page: the wide-screen grids, slightly tighter type. */
+  .charters .charter { padding: 14px 18px; font-size: 13px; }
+  .charter .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 13px; }
+  .charter .money { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .charter .rule { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .charter li, .charter .rule > div { font-size: 13px; }
+  .charter h4 { margin-top: 10px; }
 }

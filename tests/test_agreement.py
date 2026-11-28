@@ -320,6 +320,44 @@ class AgreementTest(unittest.TestCase):
                 {'op': 'templates'}]
         self.compare(jobs, 'csv')
 
+    def test_odd_and_malformed_inputs(self):
+        hdr = 'Idea,Team,Times per month,Minutes each,How much could AI save?,Mistakes per 100,Who owns the data,Where the data lives'
+        odd = ['', '\ufeff', hdr, hdr + '\r\n\r\n,,,\r\n', 'Ideas\nChatbot\nMinutes\n', 'Idea;Team;Times per month;Minutes each\nOrder;Shops;300;12,5\n',
+               'sep=;\nIdea;Team\nOrder;Shops\n', hdr + '\n"Order,Shops,300,25\nRota,HR,43,90\n', hdr + '\n"Order\nforecast",Shops,300,25,Half,6,C,"one\nsystem"\n',
+               hdr + '\nCaf\u00e9 \U0001F35E\u200d,Sh\u00f6ps,\u0661\u0662,25,\u00bd,6,\u05d3,x\n', hdr + '\rOrder,Shops,300,25,Half,6,C,x\r',
+               'Idea,Idea,Team,Team\nA,B,Shops,HR\n', hdr + '\n=HYPERLINK("x"),+Shops,@300,-25+3,Half,6,=1+1,-\n',
+               hdr + '\nBig,Shops,99999999999999999999,1e308,500%,-5,S,x\n', ',,,,\n,,,,\n', '<html><table><tr><td>Idea</td></tr></table></html>',
+               hdr + '\nOrder\x00,Shops\n', 'Idea\n' + 'x' * 200000 + '\n']
+        jobs = [{'op': 'build', 'files': [{'text': t, 'name': 'odd-%d.csv' % i}], 'stamp': '2026-11-28'} for i, t in enumerate(odd)]
+        base = json.loads(h.sample_text('sample-project.json'))['pilots'][1]
+        tl = 'Date,Phase,Minutes\n'
+        logs = ['', tl, tl + '2026-09-01,before,5\n2026-10-01,during,4\n', tl + '2026-09-01,before,5\n2026-10-01,during,5\n' * 30,
+                tl + '2026-09-01,before,0\n2026-10-01,during,-4\n' * 30, tl + '2026-09-01,before,999999\n2026-10-01,during,1\n' * 30,
+                tl + '2026-09-01,before,ages\n2026-10-01,during,a while\n' * 30, 'Person,Minutes\nA,5\n', 'Phase,Duration\n' + 'before,1:05:00\nduring,0:45\n' * 30,
+                'Phase,Minutes\n' + 'Usual,9\nDuring,"5\n' * 3]
+        for t in logs:
+            c = dict(base, evidence={'timelog': {'name': 't', 'text': t}, 'usage': {'name': 'u', 'text': t}, 'errorlog': {'name': 'e', 'text': t}})
+            jobs.append({'op': 'judge', 'charter': c})
+            s = dict(base, measure='sales', salesTarget=5000, salesMinimum=2000, margin=50, evidence={'saleslog': {'name': 's', 'text': t}})
+            jobs.append({'op': 'judge', 'charter': s})
+        self.compare(jobs, 'odd inputs')
+
+    def test_a_full_tray(self):
+        text = 'Idea,Team,Times per month,Minutes each\n' + ''.join('Idea %d about the %s,Shops,%d,%d\n' % (i, ('rota', 'orders', 'labels')[i % 3], i % 400 + 1, i % 50 + 1) for i in range(5004))
+        self.compare([{'op': 'build', 'files': [{'text': text, 'name': 'big.csv'}], 'later': [{'text': 'Idea,Team\nOne more,HR\n', 'name': 'one.csv'}], 'stamp': '2026-11-28'}], 'a full tray')
+
+    def test_popular_ideas_sent_in_by_many_people(self):
+        def export(n, copies):
+            rows = ['Idea,Your name,Team,What task would AI help with,Times per month,Minutes each']
+            for i in range(n):
+                if i < copies:
+                    rows.append('Chatbot for the website,Person %d,Shops,Answer customer questions about opening hours allergens and cake orders on the website,100,5' % i)
+                else:
+                    rows.append('Idea %d rota,Person %d,HR,Plan the rota number %d for shop %d,100,5' % (i, i, i, i % 10))
+            return '\n'.join(rows) + '\n'
+        self.compare([{'op': 'build', 'files': [{'text': export(300, 60), 'name': 'popular.csv'}], 'stamp': '2026-11-28'},
+                      {'op': 'build', 'files': [{'text': export(2600, 2500), 'name': 'copies.csv'}], 'stamp': '2026-11-28'}], 'popular ideas')
+
     def test_damaged_project_files(self):
         base = json.loads(h.sample_text('sample-project.json'))
         variants = ['', 'null', '[]', '{}', '{"app": "other"}', 'not json', '{"ideas": "x"}', '\ufeff' + h.sample_text('sample-project.json')]

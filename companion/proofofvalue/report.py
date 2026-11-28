@@ -36,6 +36,12 @@ footer{font-size:12.5px;color:#5d5044;margin-top:30px}
 """
 
 
+
+def _day(text):
+    """An ISO date as "9 Nov 2026", as the rest of the report writes dates; anything else is shown as it is."""
+    day = m.from_iso(text) if text else None
+    return m.date_short(day) if day is not None else (text or '')
+
 def e(s):
     return html.escape('' if s is None else str(s), quote=True)
 
@@ -114,7 +120,7 @@ def report_html(project, today, title=''):
     out.append('<header><div class="in"><div class="kicker">Proof of value \u00b7 portfolio report \u00b7 %s</div><h1>%s</h1><div>AI ideas, pilots and decisions as of %s. Estimates, not promises.</div></div></header>' % (
         e(m.date_short(today)), e(title or org), e(m.date_text(today))))
     out.append('<div class="page">')
-    out.append('<div class="figs"><div class="fig"><b>%d</b><span>ideas in the tray</span></div><div class="fig"><b>%d</b><span>pilots proposed for %s, worth about %s a year</span></div>'
+    out.append('<div class="figs"><div class="fig"><b>%d</b><span>ideas in the tray</span></div><div class="fig"><b>%d</b><span>pilots proposed for %s, likely worth %s a year</span></div>'
                '<div class="fig"><b>%d</b><span>pilots under glass</span></div><div class="fig"><b>%d / %d</b><span>scaled / stopped</span></div></div>' % (
                    len(project['ideas']), len(an['drafts']), e(project['round']['name']), e(m.gbp(draft_value)), len(under), len(scaled), len(stopped)))
     ch = m.changes_since(project, an)
@@ -143,7 +149,7 @@ def report_html(project, today, title=''):
         out.append('<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>%s %s</b><span class="stamp %s">%s</span></div>' % (
             e(p['ideaId']), e(p['title']), v['verdict'], e(m.VERDICT_WORDS[v['verdict']])))
         out.append('<div class="note">Owner %s; agreed %s; started %s; review %s; status %s.</div>' % (
-            e(p['owner']), e(p['agreedOn']), e(p['start']), e(p['review']), e(m.status_text({'agreed': 'pilot'}.get(p['status'], p['status'])))))
+            e(p['owner']), e(_day(p['agreedOn'])), e(_day(p['start'])), e(_day(p['review'])), e(m.status_text({'agreed': 'pilot'}.get(p['status'], p['status'])))))
         if v['saving']:
             out.append(interval_bar(p, v['saving']))
         out.append('<ul>' + ''.join('<li>%s</li>' % e(r) for r in v['reasons']) + '</ul>')

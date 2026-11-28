@@ -26,6 +26,8 @@
     toast.timer = setTimeout(function () { t.classList.remove('show'); }, 4200);
   }
   function download(name, text, mime) {
+    // A CSV starts with a byte order mark so that spreadsheets open it as UTF-8 (pound signs and accents intact).
+    if (/\.csv$/i.test(name)) text = '\ufeff' + text;
     try {
       var blob = new Blob([text], { type: (mime || 'text/plain') + ';charset=utf-8' });
       var url = URL.createObjectURL(blob);
@@ -53,15 +55,29 @@
       else fallback();
     } catch (e) { fallback(); }
   }
+  function decodeBytes(buf) {
+    // UTF-8 (with or without a byte order mark), UTF-16 with a byte order mark, and otherwise Windows-1252, which is
+    // what older spreadsheets save a CSV in. The companion's read_text does the same.
+    var b = new Uint8Array(buf), label = 'utf-8';
+    if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) label = 'utf-16le';
+    else if (b.length >= 2 && b[0] === 0xfe && b[1] === 0xff) label = 'utf-16be';
+    try { return new TextDecoder(label, { fatal: label === 'utf-8' }).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); }
+  }
   function readFile(file, cb) {
     var r = new FileReader();
-    r.onload = function () { cb(String(r.result || '')); };
+    r.onload = function () { var text; try { text = decodeBytes(r.result); } catch (e) { text = ''; } cb(text); };
     r.onerror = function () { toast('Could not read ' + file.name + '.'); };
-    r.readAsText(file);
+    r.readAsArrayBuffer(file);
   }
   function saveLocal() {
     if (state.sample) return;
-    try { localStorage.setItem(STORE, M.projectJson(state.project, state.today)); } catch (e) { /* storage is only a convenience */ }
+    try { localStorage.setItem(STORE, M.projectJson(state.project, state.today)); } catch (e) {
+      // Storage is only a convenience, but a copy that could not be updated must not come back as if it were current.
+      try { localStorage.removeItem(STORE); } catch (e2) { /* nothing more to do */ }
+      var b = $('banner');
+      b.hidden = false;
+      b.innerHTML = '<p>This project is too big to keep in this browser between visits, so <b>use Save project</b> to keep a copy before you close the page.</p>';
+    }
   }
   function loadLocal() {
     try { return localStorage.getItem(STORE); } catch (e) { return null; }
@@ -71,6 +87,13 @@
   function pct(bp) { return M.pctBp(bp); }
   function penny(p) { return M.gbpPence(p); }
   function result(measure, x) { return measure === 'sales' ? penny(x) + ' a site a day' : pct(x) + ' less time a task'; }
+  function msgList(items, cls) {
+    // At most 200 lines of messages on the page; a file with thousands of bad rows says how many more there are.
+    var h = '', shown = items.slice(0, 200);
+    shown.forEach(function (x) { h += '<li class="' + cls(x) + '">' + esc(typeof x === 'string' ? x : x.text) + '</li>'; });
+    if (items.length > shown.length) h += '<li>... and ' + M.fmtInt(items.length - shown.length) + ' more like these.</li>';
+    return h;
+  }
   function shortTitle(t, n) { return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '...' : t; }
   function orgName() { return state.project.settings.org || (state.sample ? 'Sample' : 'Your organisation'); }
   function fileStem() {
@@ -275,7 +298,7 @@
     html += label('In the tray', p.ideas.length ? p.ideas.length + '<small>ideas</small>' : 'None<small>yet</small>',
       p.ideas.length ? submitted + ' submitted by ' + Object.keys(people).length + ' people in ' + Object.keys(teams).length + ' teams; ' + merged + ' merged as duplicates.' : 'Drop in a survey export or type an idea to start.', '');
     html += label('Proposed pilots', drafts.length + '<small>for ' + esc(shortTitle(p.round.name, 16)) + '</small>',
-      drafts.length ? 'Worth about ' + gbp(draftValue) + ' a year if the estimates hold; ' + a.portfolio.weeks + ' of ' + p.round.capacity + ' people-weeks.' : 'Nothing fits the round yet.', '');
+      drafts.length ? 'Likely worth ' + gbp(draftValue) + ' a year if the estimates hold; ' + a.portfolio.weeks + ' of ' + p.round.capacity + ' people-weeks.' : 'Nothing fits the round yet.', '');
     var u = under[0], uv = u ? a.verdicts[u.ideaId] : null;
     html += label('Under glass', under.length + '<small>running</small>',
       u ? esc(shortTitle(u.title, 34)) + ': the rule says <b>' + esc(verdictWord(uv.verdict).toLowerCase()) + '</b>' + (due.length && due[0].overdue ? '; review overdue.' : '.') : 'No pilot agreed yet.', due.length && due[0].overdue ? 'warn' : '');
@@ -318,6 +341,7 @@
       tab.setAttribute('aria-selected', v === state.view ? 'true' : 'false');
       tab.tabIndex = v === state.view ? 0 : -1;
     });
+    document.body.classList.remove('print-charters');
     var fn = { ideas: renderIdeas, score: renderScore, pilots: renderPilots, evidence: renderEvidence, how: renderHow }[state.view];
     $('view-' + state.view).innerHTML = fn();
     afterRender();
@@ -407,12 +431,12 @@
     else {
       h += '<p><b>' + res.rows + '</b> rows read' + (res.blank ? ', ' + res.blank + ' blank rows skipped' : '') + '. ' + (r.added ? '<b>' + r.added + '</b> ideas added' : 'No new ideas added') +
         (r.repeats ? ', ' + r.repeats + ' already in the tray word for word' : '') + '.' + (r.fresh ? ' A fresh project was started for your file.' : '') + '</p>';
+      if (r.capped) h += '<div class="alert">The tray holds up to ' + M.fmtInt(M.MAX_IDEAS) + ' ideas, so ' + M.plural(r.capped, 'more idea') + (r.capped === 1 ? ' was' : ' were') + ' not added. Shortlist the ideas first, or split the file across projects.</div>';
     }
     var errs = res.messages.filter(function (x) { return x.level === 'error'; }), notes = res.messages.filter(function (x) { return x.level !== 'error'; });
     if (res.messages.length || (r.repeatMsgs && r.repeatMsgs.length)) {
       h += '<details' + (errs.length ? ' open' : '') + '><summary>' + errs.length + ' problems and ' + notes.length + ' notes</summary><ul class="msgs">';
-      res.messages.forEach(function (x) { h += '<li class="' + (x.level === 'error' ? 'error' : '') + '">' + esc(x.text) + '</li>'; });
-      (r.repeatMsgs || []).forEach(function (x) { h += '<li>' + esc(x) + '</li>'; });
+      h += msgList(res.messages.concat(r.repeatMsgs || []), function (x) { return x.level === 'error' ? 'error' : ''; });
       h += '</ul></details>';
     }
     if (res.mapping && res.mapping.length) {
@@ -886,7 +910,7 @@
       if (r && kind === 'usage' && !r.error) rep += '<p>' + r.users + ' users in the export, ' + r.active + ' active in the two weeks to ' + esc(M.dateShort(M.fromIso(r.windowEnd))) + '.</p>';
       if (r && kind === 'saleslog' && !r.error) rep += '<p>' + r.rows + ' rows: ' + r.pilotBefore.length + ' pilot site-days before and ' + r.pilotAfter.length + ' during' +
         (r.hasControl ? ', with ' + (r.controlBefore.length + r.controlAfter.length) + ' comparison site-days' : ', no comparison sites') + '.</p>';
-      if (msgs.length) rep += '<details style="text-align:left"><summary style="color:var(--sage-lt)">What could not be used (' + msgs.length + ')</summary><ul class="msgs" style="background:var(--cream);color:var(--ink);border-radius:6px">' + msgs.map(function (x) { return '<li class="' + (/left out/.test(x) ? 'error' : '') + '">' + esc(x) + '</li>'; }).join('') + '</ul></details>';
+      if (msgs.length) rep += '<details style="text-align:left"><summary style="color:var(--sage-lt)">What could not be used (' + msgs.length + ')</summary><ul class="msgs" style="background:var(--cream);color:var(--ink);border-radius:6px">' + msgList(msgs, function (x) { return /left out/.test(x) ? 'error' : ''; }) + '</ul></details>';
     }
     return '<div class="tray small" style="margin-bottom:14px" data-drop="' + kind + '"><p class="tray-t">' + esc(title) + '</p><p>' + esc(text) + '</p>' + rep +
       '<div class="row"><button type="button" class="btn btn-glass btn-small" data-act="choose-evidence" data-kind="' + kind + '">' + (ev ? 'Replace' : 'Choose a file') + '</button>' +
@@ -1057,7 +1081,7 @@
     var st = state.project.settings, h = head('How it works', 'From seed packet to planting out', 'What the tool does at each stage, the sums behind every number, and what it cannot tell you.');
     h += '<div class="packet"><div class="how">';
     h += '<section><h3>1. Reading the ideas</h3><p>Each column of a forms export is matched to a question by the words in its header (for example "how many times", "minutes", "go wrong", "who owns") and by what is in it (email addresses, dates). You can change any match. Answers are tidied: ranges such as 200-300 keep their low and high, "50 a week" becomes about 217 a month, "2 hours" becomes 120 minutes, "1 in 50" becomes 2 per 100, and every answer that cannot be read is listed with its row.</p>' +
-      '<p>Near-duplicates are ideas that share most of the key words of the shorter one (at least three, and 60%, or 40% within the same team). Merging keeps the first idea\'s wording, fills its gaps from the second, widens the ranges to cover both and records everyone who raised it.</p></section>';
+      '<p>A project holds up to ' + M.fmtInt(M.MAX_IDEAS) + ' ideas. Near-duplicates are ideas that share most of the key words of the shorter one (at least three, and 60%, or 40% within the same team), or whose short names share most of their words. Merging keeps the first idea\'s wording, fills its gaps from the second, widens the ranges to cover both and records everyone who raised it.</p></section>';
     h += '<section><h3>2. Value from three estimates</h3><p>Low, likely and high values are worked out separately; where only one number was given, low and high are ' + st.spread + '% either side.</p>' +
       '<span class="formula">time a month  = tasks \u00d7 minutes \u00d7 share saved \u00f7 60 \u00d7 loaded hourly cost\nmistakes      = tasks \u00d7 mistake rate \u00d7 share prevented \u00d7 cost of a mistake\nvalue a year  = 12 \u00d7 (time + mistakes + extra sales)\nexpected      = (low + 4 \u00d7 likely + high) \u00f7 6</span>' +
       '<p>The low figure combines every low estimate, so it is a floor rather than a typical bad case.</p></section>';
@@ -1091,21 +1115,28 @@
 
   // ------------------------------------------------------------------ actions
 
+  function readBig(text, name, fn) {
+    // A file over a megabyte takes a moment to read: say so first, and let the page show it before the work starts.
+    if (text.length < 1000000) { fn(); return; }
+    toast('Reading ' + name + ' (' + M.fmtInt(Math.round(text.length / 1048576)) + ' MB)...');
+    setTimeout(fn, 60);
+  }
   function readIdeasText(text, name, override) {
     if (state.sample) { freshProject(); state.lastRead = null; }
     var fresh = state.project.ideas.length === 0;
     var res = M.readIdeas(text, name, override || null);
     var info = { res: res, text: text, name: name, added: 0, repeats: 0, addedIds: [], fresh: fresh && !override, sampleRows: [] };
-    try { info.sampleRows = M.readTable(text).rows.slice(0, 8).map(function (r) { return r.cells.map(function (c) { return M.squash(c); }); }); } catch (e) { info.sampleRows = []; }
+    try { info.sampleRows = M.readTable(text.slice(0, 200000)).rows.slice(0, 8).map(function (r) { return r.cells.map(function (c) { return M.squash(c); }); }); } catch (e) { info.sampleRows = []; }
     if (!res.error) {
       var out = M.addIdeas(state.project, res, todayIso());
-      info.added = out.added.length; info.repeats = out.repeats; info.addedIds = out.added; info.repeatMsgs = out.messages;
+      info.added = out.added.length; info.repeats = out.repeats; info.addedIds = out.added; info.repeatMsgs = out.messages; info.capped = out.capped;
       if (!state.project.settings.org && /kettlewick/i.test(name)) state.project.settings.org = 'Kettlewick Bakehouse';
     }
     state.lastRead = info;
     state.view = 'ideas';
     refresh();
-    toast(res.error ? 'Could not read ' + name + ': ' + res.error : 'Read ' + name + ': ' + info.added + ' ideas added' + (res.messages.length ? ', ' + res.messages.length + ' notes.' : '.'));
+    toast(res.error ? 'Could not read ' + name + ': ' + res.error : 'Read ' + name + ': ' + M.plural(info.added, 'idea') + ' added' + (info.capped ? ' (the tray is full: ' + M.fmtInt(info.capped) + ' more were left out)' : '') +
+      (res.messages.length ? ', ' + M.plural(res.messages.length, 'note') + '.' : '.'));
     var rep = $('import-report');
     if (rep) rep.scrollIntoView({ block: 'nearest' });
   }
@@ -1115,8 +1146,9 @@
     var override = [];
     document.querySelectorAll('[data-map]').forEach(function (sel) { override[parseInt(sel.getAttribute('data-map'), 10)] = sel.value; });
     // Take back what the last reading of this file added, then read it again with the chosen columns.
-    var ids = r.addedIds || [];
-    state.project.ideas = state.project.ideas.filter(function (x) { return ids.indexOf(x.id) < 0 || x.status !== 'idea'; });
+    var ids = Object.create(null);
+    (r.addedIds || []).forEach(function (id) { ids[id] = true; });
+    state.project.ideas = state.project.ideas.filter(function (x) { return !ids[x.id] || x.status !== 'idea'; });
     for (var i = state.project.imports.length - 1; i >= 0; i--) if (state.project.imports[i].name === r.name) { state.project.imports.splice(i, 1); break; }
     state.sample = '';
     readIdeasText(r.text, r.name, override);
@@ -1171,7 +1203,7 @@
   function act(el) {
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id'), p = state.project;
     switch (a) {
-      case 'go': state.view = el.getAttribute('data-view'); refresh(); window.scrollTo(0, $('main').offsetTop); break;
+      case 'go': state.view = el.getAttribute('data-view'); renderView(); window.scrollTo(0, $('main').offsetTop); break;
       case 'own': startOwn(); break;
       case 'sample': loadProject(SAMPLES.projects.kettlewick, 'kettlewick'); toast('Back to the bakery sample.'); break;
       case 'student': loadProject(SAMPLES.projects.marrowby, 'marrowby'); toast('Loaded the student workshop sample.'); break;
@@ -1266,10 +1298,8 @@
   function allCharters() { return state.analysis.drafts.concat(state.project.pilots); }
   function printCharters() {
     if (state.view !== 'pilots') { state.view = 'pilots'; refresh(); }
-    var v = $('view-pilots');
-    v.classList.add('printing');
-    try { window.print(); } catch (e) { toast('Printing is blocked here; download the Markdown instead.'); }
-    setTimeout(function () { v.classList.remove('printing'); }, 500);
+    document.body.classList.add('print-charters');
+    try { window.print(); } catch (e) { document.body.classList.remove('print-charters'); toast('Printing is blocked here; download the Markdown instead.'); }
   }
   function decideNow() {
     var p = state.project, pl = M.findPilot(p, state.pilot), v = state.analysis.verdicts[state.pilot];
@@ -1313,13 +1343,13 @@
       var el = e.target.closest('[data-act]');
       if (el) { act(el); return; }
       var tab = e.target.closest('.tab');
-      if (tab) { state.view = tab.getAttribute('data-view'); state.confirm = null; refresh(); }
+      if (tab) { state.view = tab.getAttribute('data-view'); state.confirm = null; renderView(); }
     });
     $('tabs').addEventListener('keydown', function (e) {
       var order = ['ideas', 'score', 'pilots', 'evidence', 'how'], i = order.indexOf(state.view);
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         i = (i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length;
-        state.view = order[i]; refresh(); $('tab-' + order[i]).focus(); e.preventDefault();
+        state.view = order[i]; state.confirm = null; renderView(); $('tab-' + order[i]).focus(); e.preventDefault();
       }
     });
     document.addEventListener('change', function (e) {
@@ -1371,7 +1401,7 @@
       var next = function () {
         var f = files.shift();
         if (!f) return;
-        readFile(f, function (text) { readIdeasText(text, f.name); next(); });
+        readFile(f, function (text) { readBig(text, f.name, function () { readIdeasText(text, f.name); next(); }); });
       };
       next();
     });
@@ -1390,6 +1420,7 @@
       this.value = '';
       if (f) readFile(f, function (text) { if (loadProject(text, '')) toast('Opened ' + f.name + '.'); });
     });
+    window.addEventListener('afterprint', function () { document.body.classList.remove('print-charters'); });
     $('hero-own').addEventListener('click', startOwn);
     $('hero-open').addEventListener('click', function () { $('file-project').click(); });
     $('open-project').addEventListener('click', function () { $('file-project').click(); });
@@ -1416,7 +1447,7 @@
       t.classList.remove('over');
       var kind = t.getAttribute('data-drop'), files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
       if (kind === 'ideas') {
-        var next = function () { var f = files.shift(); if (f) readFile(f, function (text) { readIdeasText(text, f.name); next(); }); };
+        var next = function () { var f = files.shift(); if (f) readFile(f, function (text) { readBig(text, f.name, function () { readIdeasText(text, f.name); next(); }); }); };
         next();
       } else if (kind === 'ratings') readRatingsFiles(files);
       else if (files[0]) readFile(files[0], function (text) { onEvidenceText(text, files[0].name, kind); });
