@@ -117,6 +117,12 @@ def report_html(project, today, title=''):
     out.append('<div class="figs"><div class="fig"><b>%d</b><span>ideas in the tray</span></div><div class="fig"><b>%d</b><span>pilots proposed for %s, worth about %s a year</span></div>'
                '<div class="fig"><b>%d</b><span>pilots under glass</span></div><div class="fig"><b>%d / %d</b><span>scaled / stopped</span></div></div>' % (
                    len(project['ideas']), len(an['drafts']), e(project['round']['name']), e(m.gbp(draft_value)), len(under), len(scaled), len(stopped)))
+    ch = m.changes_since(project, an)
+    if ch:
+        out.append('<h2>What changed since %s</h2><ul>' % e(m.date_short(m.from_iso(ch['since']))))
+        for t in m.changes_text(ch):
+            out.append('<li>%s</li>' % e(t))
+        out.append('</ul>')
     out.append('<h2>Reviews due</h2>')
     due = m.reviews_due(project, today, 90)
     if not due:

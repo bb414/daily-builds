@@ -6,6 +6,7 @@
     python -m proofofvalue plan PROJECT [-o OUTDIR]                          choose the pilots and write charters, .ics and CSVs
     python -m proofofvalue judge PROJECT [--pilot ID] [--timelog F | --sales F] [--usage F] [--errors F] [--decide VERDICT --by NAME --note TEXT]
     python -m proofofvalue due PROJECT [--days N] [--today YYYY-MM-DD]       reviews due soon (exit code 3 when any is overdue)
+    python -m proofofvalue changes PROJECT [--read EXPORT...] [--save]       what changed since the last checkpoint (next quarter's re-check)
     python -m proofofvalue report PROJECT [-o report.html]                   a quarterly portfolio report as one HTML page
     python -m proofofvalue sensitivity PROJECT [-o sensitivity.csv]          which single estimate would flip each choice
     python -m proofofvalue logs FOLDER --project PROJECT [-o logs.csv]       analyse a folder of pilot time logs
@@ -56,6 +57,7 @@ def cmd_merge(a):
         raise SystemExit('%s is not a folder' % a.folder)
     res = jobs.merge_folder(a.folder, org=a.org, date=m.iso(today_day(a.today)), auto_merge=a.merge)
     out = a.output
+    m.take_snapshot(res['project'], m.analyse(res['project']), today_day(a.today))
     write(os.path.join(out, 'project.json'), m.project_json(res['project'], today_day(a.today)))
     write(os.path.join(out, 'register.csv'), m.register_csv(res['project']))
     report = jobs.merge_report(res)
@@ -78,6 +80,7 @@ def cmd_read(a):
         for x in res['messages']:
             if x['level'] == 'error':
                 print('    ' + x['text'])
+    m.take_snapshot(p, m.analyse(p), today_day(a.today))
     write(a.output, m.project_json(p, today_day(a.today)))
     return 0
 
@@ -164,6 +167,33 @@ def cmd_due(a):
     return 3 if overdue else 0
 
 
+def cmd_changes(a):
+    p = load_project(a.project)
+    today = today_day(a.today)
+    if a.read:
+        for path in a.read:
+            res = m.read_ideas(jobs.read_text(path), os.path.basename(path))
+            if res['error']:
+                print('%s: %s' % (path, res['error']), file=sys.stderr)
+                continue
+            add = m.add_ideas(p, res, m.iso(today))
+            print('%s: %d new ideas added, %d already in the project.' % (path, len(add['added']), add['repeats']))
+    an = m.analyse(p)
+    ch = m.changes_since(p, an)
+    if not ch:
+        print('This project has no checkpoint yet; save it (or use --save) and the next run will compare with it.')
+    else:
+        print('What changed since %s:' % m.date_text(m.from_iso(ch['since'])))
+        for t in m.changes_text(ch):
+            print('  - ' + t)
+    print(jobs.due_text(p, today, 14), end='')
+    if a.save or a.read:
+        if a.save:
+            m.take_snapshot(p, an, today)
+        write(a.output or a.project, m.project_json(p, today))
+    return 0
+
+
 def cmd_report(a):
     p = load_project(a.project)
     write(a.output, report_html(p, today_day(a.today), a.title))
@@ -247,6 +277,13 @@ def main(argv=None):
     s.add_argument('project')
     s.add_argument('--days', type=int, default=30)
     s.set_defaults(fn=cmd_due)
+
+    s = sub.add_parser('changes', help='what changed since the last checkpoint, optionally after reading new exports on top')
+    s.add_argument('project')
+    s.add_argument('--read', nargs='*', help='exports to read on top (repeats are skipped)')
+    s.add_argument('--save', action='store_true', help='set a new checkpoint after reporting')
+    s.add_argument('-o', '--output', help='where to save the project (defaults to the project file)')
+    s.set_defaults(fn=cmd_changes)
 
     s = sub.add_parser('report', help='a quarterly portfolio report as HTML')
     s.add_argument('project')

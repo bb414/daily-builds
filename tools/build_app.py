@@ -29,7 +29,7 @@ FONTS = [
 # Files the app carries: the two sample projects, the raw exports behind them (to try the import on) and the templates.
 SAMPLES = {
     'projects': {'kettlewick': 'sample-project.json', 'marrowby': 'marrowby-project.json'},
-    'files': ['kettlewick-ideas-form.csv', 'kettlewick-shop-workshop.csv', 'marrowby-workshop.tsv', 'pilot-order-timelog.csv', 'pilot-order-usage.csv',
+    'files': ['kettlewick-ideas-form.csv', 'kettlewick-shop-workshop.csv', 'kettlewick-ideas-november.csv', 'marrowby-workshop.tsv', 'pilot-order-timelog.csv', 'pilot-order-usage.csv',
               'pilot-replies-timelog.csv', 'pilot-replies-usage.csv'],
     'templates': ['templates/ideas-template.csv', 'templates/form-questions.txt', 'templates/time-log-template.csv', 'templates/usage-template.csv',
                   'templates/sales-log-template.csv'],

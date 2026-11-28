@@ -1266,7 +1266,7 @@ def default_round():
 
 def new_project():
     return {'app': APP, 'version': VERSION, 'saved': '', 'settings': default_settings(), 'round': default_round(), 'ideas': [], 'notDuplicates': [],
-            'pilots': [], 'decisions': [], 'imports': []}
+            'pilots': [], 'decisions': [], 'imports': [], 'snapshot': None}
 
 
 def idea_key(idea):
@@ -2882,6 +2882,93 @@ def decide(project, ident, verdict, date, by, note):
     return entry
 
 
+# ------------------------------------------------------------------ next quarter: what changed since the last save
+
+
+def take_snapshot(project, analysis, day):
+    ranks = [{'id': s['id'], 'title': s['title'], 'rank': s['rank'], 'score': s['priority'], 'value': s['expected'], 'status': s['status']} for s in analysis['scored']]
+    plan = [c['id'] for c in analysis['portfolio']['chosen']]
+    project['snapshot'] = {'date': iso(day), 'ideas': len(project['ideas']), 'decisions': len(project['decisions']), 'ranks': ranks, 'plan': plan}
+    return project['snapshot']
+
+
+def changes_since(project, analysis):
+    snap = project.get('snapshot')
+    if not snap:
+        return None
+    prev = {r['id']: r for r in snap['ranks']}
+    out = {'since': snap['date'], 'newIdeas': [], 'moved': [], 'gone': [], 'planIn': [], 'planOut': [], 'decided': [], 'statusChanged': []}
+    now = set(s['id'] for s in analysis['scored'])
+    pos_now = {}
+    for s in analysis['scored']:
+        if s['id'] in prev:
+            pos_now[s['id']] = len(pos_now) + 1
+    old = sorted([r for r in snap['ranks'] if r['id'] in now], key=lambda r: (r['rank'], r['id']))
+    pos_prev = {r['id']: i + 1 for i, r in enumerate(old)}
+    for s in analysis['scored']:
+        p = prev.get(s['id'])
+        if not p:
+            out['newIdeas'].append({'id': s['id'], 'title': s['title'], 'rank': s['rank'], 'score': s['priority'], 'value': s['expected']})
+            continue
+        if abs(pos_prev[s['id']] - pos_now[s['id']]) >= 3:
+            out['moved'].append({'id': s['id'], 'title': s['title'], 'from': p['rank'], 'to': s['rank'], 'score': s['priority'], 'was': p['score']})
+        if p['status'] != s['status']:
+            out['statusChanged'].append({'id': s['id'], 'title': s['title'], 'from': p['status'], 'to': s['status']})
+    for r in snap['ranks']:
+        if r['id'] not in now:
+            out['gone'].append({'id': r['id'], 'title': r['title']})
+    out['moved'].sort(key=lambda a: (-abs(a['from'] - a['to']), a['to']))
+    chosen = [c['id'] for c in analysis['portfolio']['chosen']]
+    for ident in chosen:
+        if ident not in snap['plan']:
+            out['planIn'].append({'id': ident, 'title': analysis['byId'][ident]['title']})
+    for ident in snap['plan']:
+        if ident in chosen:
+            continue
+        sc = analysis['byId'].get(ident)
+        why = ('now ' + status_text(sc['status']) if sc['status'] != 'idea' else 'no longer in the best plan') if sc else 'no longer in the tray'
+        out['planOut'].append({'id': ident, 'title': sc['title'] if sc else ident, 'why': why})
+    for d in project['decisions']:
+        if d['date'] > snap['date']:
+            out['decided'].append({'id': d['ideaId'], 'title': d['title'], 'verdict': d['verdict'], 'date': d['date']})
+    return out
+
+
+def changes_text(ch):
+    if not ch:
+        return []
+    o = []
+    since = ch['since'] if from_iso(ch['since']) is None else date_short(from_iso(ch['since']))
+
+    def names(lst, n):
+        t = [x['title'] + ' (' + x['id'] + ')' for x in lst[:n]]
+        if len(lst) > n:
+            t.append(plural(len(lst) - n, 'more'))
+        return list_text(t)
+    if not (ch['newIdeas'] or ch['moved'] or ch['gone'] or ch['planIn'] or ch['planOut'] or ch['decided'] or ch['statusChanged']):
+        return ['Nothing has changed since the save on ' + since + '.']
+    if ch['newIdeas']:
+        best = sorted(ch['newIdeas'], key=lambda a: a['rank'])[0]
+        o.append(plural(len(ch['newIdeas']), 'new idea') + ' since ' + since + ': ' + names(ch['newIdeas'], 4) + '. The highest, ' + best['title'] + ', ranks ' +
+                 ordinal(best['rank']) + '.')
+    for d in ch['decided']:
+        o.append(d['title'] + ' was decided on ' + date_short(from_iso(d['date'])) + ': ' + VERDICT_WORDS[d['verdict']].lower() + '.')
+    for sc in ch['statusChanged']:
+        if sc['to'] in ('scaled', 'stopped') or (sc['to'] == 'pilot' and sc['from'] == 'idea'):
+            if any(x['id'] == sc['id'] for x in ch['decided']):
+                continue
+            o.append(sc['title'] + ' is now ' + status_text(sc['to']) + ' (it was ' + status_text(sc['from']) + ').')
+    if ch['moved']:
+        o.append('Moved most: ' + '; '.join(x['title'] + ' from ' + ordinal(x['from']) + ' to ' + ordinal(x['to']) for x in ch['moved'][:3]) + '.')
+    if ch['planIn']:
+        o.append('Now in the plan: ' + names(ch['planIn'], 4) + '.')
+    if ch['planOut']:
+        o.append('Out of the plan: ' + '; '.join(x['title'] + ' (' + x['why'] + ')' for x in ch['planOut'][:4]) + '.')
+    if ch['gone']:
+        o.append('No longer in the tray (merged or removed): ' + names(ch['gone'], 4) + '.')
+    return o
+
+
 def reviews_due(project, today, days):
     out = []
     for p in project['pilots']:
@@ -3262,7 +3349,24 @@ def clean_project(raw):
         p['imports'].append({'name': as_str(im.get('name')), 'date': as_str(im.get('date')), 'rows': as_int(im.get('rows'), 0, 0, 10 ** 9),
                              'added': as_int(im.get('added'), 0, 0, 10 ** 9), 'repeats': as_int(im.get('repeats'), 0, 0, 10 ** 9),
                              'problems': as_int(im.get('problems'), 0, 0, 10 ** 9)})
+    p['snapshot'] = clean_snapshot(raw.get('snapshot'))
     return {'project': p, 'messages': msgs}
+
+
+def clean_snapshot(x):
+    if not isinstance(x, dict) or from_iso(as_str(x.get('date'))) is None or not isinstance(x.get('ranks'), list):
+        return None
+    out = {'date': as_str(x.get('date')), 'ideas': as_int(x.get('ideas'), 0, 0, 10 ** 9), 'decisions': as_int(x.get('decisions'), 0, 0, 10 ** 9), 'ranks': [], 'plan': []}
+    seen = set()
+    for r in x['ranks'][:100000]:
+        if not isinstance(r, dict) or not _RX_PILOT_ID.match(as_str(r.get('id'))) or r.get('id') in seen:
+            continue
+        seen.add(r['id'])
+        out['ranks'].append({'id': as_str(r.get('id')), 'title': as_str(r.get('title')), 'rank': as_int(r.get('rank'), 0, 0, 10 ** 9),
+                             'score': as_int(r.get('score'), 0, 0, 100), 'value': as_int(r.get('value'), 0, 0, 10 ** 15),
+                             'status': r.get('status') if _in(r.get('status'), ['idea', 'pilot', 'scaled', 'stopped', 'parked']) else 'idea'})
+    out['plan'] = [i for i in as_list(x.get('plan')) if _RX_PILOT_ID.match(i)]
+    return out
 
 
 def _no_constants(name):

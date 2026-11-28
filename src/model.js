@@ -898,7 +898,8 @@ var PoV = (function () {
     return { name: 'Next round', start: '', capacity: 16, budget: 600000, maxPilots: 3, objective: 'score', includeFlagged: true, pinned: [], excluded: [] };
   }
   function newProject() {
-    return { app: APP, version: VERSION, saved: '', settings: defaultSettings(), round: defaultRound(), ideas: [], notDuplicates: [], pilots: [], decisions: [], imports: [] };
+    return { app: APP, version: VERSION, saved: '', settings: defaultSettings(), round: defaultRound(), ideas: [], notDuplicates: [], pilots: [], decisions: [], imports: [],
+      snapshot: null };
   }
   function ideaKey(idea) {
     return lowerAscii(squash((idea.raisedBy[0] || '') + '|' + idea.title + '|' + idea.process + '|' + idea.submitted));
@@ -2077,6 +2078,89 @@ var PoV = (function () {
     }
     return entry;
   }
+  // ------------------------------------------------------------------ next quarter: what changed since the last save
+
+  function takeSnapshot(project, analysis, day) {
+    // A checkpoint of the ranking and the plan, kept in the project file so the next reading can say what moved.
+    var ranks = [], plan = [], i;
+    for (i = 0; i < analysis.scored.length; i++) {
+      var s = analysis.scored[i];
+      ranks.push({ id: s.id, title: s.title, rank: s.rank, score: s.priority, value: s.expected, status: s.status });
+    }
+    for (i = 0; i < analysis.portfolio.chosen.length; i++) plan.push(analysis.portfolio.chosen[i].id);
+    project.snapshot = { date: iso(day), ideas: project.ideas.length, decisions: project.decisions.length, ranks: ranks, plan: plan };
+    return project.snapshot;
+  }
+  function changesSince(project, analysis) {
+    var snap = project.snapshot;
+    if (!snap) return null;
+    var prev = Object.create(null), i, out = { since: snap.date, newIdeas: [], moved: [], gone: [], planIn: [], planOut: [], decided: [], statusChanged: [] };
+    for (i = 0; i < snap.ranks.length; i++) prev[snap.ranks[i].id] = snap.ranks[i];
+    var now = Object.create(null), posNow = Object.create(null), posPrev = Object.create(null), k = 0;
+    for (i = 0; i < analysis.scored.length; i++) {
+      now[analysis.scored[i].id] = true;
+      if (prev[analysis.scored[i].id]) { k++; posNow[analysis.scored[i].id] = k; }
+    }
+    // Rank moves are measured among the ideas that were there before, so new ideas above do not count as moves.
+    var old = snap.ranks.filter(function (r) { return now[r.id]; }).sort(function (a, b) { return a.rank - b.rank || cmpStr(a.id, b.id); });
+    for (i = 0; i < old.length; i++) posPrev[old[i].id] = i + 1;
+    for (i = 0; i < analysis.scored.length; i++) {
+      var s = analysis.scored[i], p = prev[s.id];
+      if (!p) { out.newIdeas.push({ id: s.id, title: s.title, rank: s.rank, score: s.priority, value: s.expected }); continue; }
+      if (Math.abs(posPrev[s.id] - posNow[s.id]) >= 3) out.moved.push({ id: s.id, title: s.title, from: p.rank, to: s.rank, score: s.priority, was: p.score });
+      if (p.status !== s.status) out.statusChanged.push({ id: s.id, title: s.title, from: p.status, to: s.status });
+    }
+    for (i = 0; i < snap.ranks.length; i++) if (!now[snap.ranks[i].id]) out.gone.push({ id: snap.ranks[i].id, title: snap.ranks[i].title });
+    out.moved.sort(function (a, b) { return Math.abs(b.from - b.to) - Math.abs(a.from - a.to) || a.to - b.to; });
+    var chosen = [];
+    for (i = 0; i < analysis.portfolio.chosen.length; i++) chosen.push(analysis.portfolio.chosen[i].id);
+    for (i = 0; i < chosen.length; i++) if (snap.plan.indexOf(chosen[i]) < 0) out.planIn.push({ id: chosen[i], title: analysis.byId[chosen[i]].title });
+    for (i = 0; i < snap.plan.length; i++) {
+      var id = snap.plan[i];
+      if (chosen.indexOf(id) >= 0) continue;
+      var sc = analysis.byId[id];
+      out.planOut.push({ id: id, title: sc ? sc.title : id, why: sc ? (sc.status !== 'idea' ? 'now ' + statusText(sc.status) : 'no longer in the best plan') : 'no longer in the tray' });
+    }
+    for (i = 0; i < project.decisions.length; i++) {
+      var d = project.decisions[i];
+      if (cmpStr(d.date, snap.date) > 0) out.decided.push({ id: d.ideaId, title: d.title, verdict: d.verdict, date: d.date });
+    }
+    return out;
+  }
+  function changesText(ch) {
+    // Plain sentences for the card in the app and the companion's report.
+    if (!ch) return [];
+    var o = [], since = fromIso(ch.since) === null ? ch.since : dateShort(fromIso(ch.since));
+    var names = function (list, n) {
+      var t = list.slice(0, n).map(function (x) { return x.title + ' (' + x.id + ')'; });
+      if (list.length > n) t.push(plural(list.length - n, 'more'));
+      return listText(t);
+    };
+    if (!ch.newIdeas.length && !ch.moved.length && !ch.gone.length && !ch.planIn.length && !ch.planOut.length && !ch.decided.length && !ch.statusChanged.length) {
+      return ['Nothing has changed since the save on ' + since + '.'];
+    }
+    if (ch.newIdeas.length) {
+      var best = ch.newIdeas.slice().sort(function (a, b) { return a.rank - b.rank; })[0];
+      o.push(plural(ch.newIdeas.length, 'new idea') + ' since ' + since + ': ' + names(ch.newIdeas, 4) + '. The highest, ' + best.title + ', ranks ' + ordinal(best.rank) + '.');
+    }
+    for (var i = 0; i < ch.decided.length; i++) {
+      var d = ch.decided[i];
+      o.push(d.title + ' was decided on ' + dateShort(fromIso(d.date)) + ': ' + VERDICT_WORDS[d.verdict].toLowerCase() + '.');
+    }
+    for (i = 0; i < ch.statusChanged.length; i++) {
+      var sc = ch.statusChanged[i];
+      if (sc.to === 'scaled' || sc.to === 'stopped' || (sc.to === 'pilot' && sc.from === 'idea')) {
+        if (ch.decided.some(function (x) { return x.id === sc.id; })) continue;
+        o.push(sc.title + ' is now ' + statusText(sc.to) + ' (it was ' + statusText(sc.from) + ').');
+      }
+    }
+    if (ch.moved.length) o.push('Moved most: ' + ch.moved.slice(0, 3).map(function (m) { return m.title + ' from ' + ordinal(m.from) + ' to ' + ordinal(m.to); }).join('; ') + '.');
+    if (ch.planIn.length) o.push('Now in the plan: ' + names(ch.planIn, 4) + '.');
+    if (ch.planOut.length) o.push('Out of the plan: ' + ch.planOut.slice(0, 4).map(function (x) { return x.title + ' (' + x.why + ')'; }).join('; ') + '.');
+    if (ch.gone.length) o.push('No longer in the tray (merged or removed): ' + names(ch.gone, 4) + '.');
+    return o;
+  }
+
   function reviewsDue(project, today, days) {
     var out = [];
     for (var i = 0; i < project.pilots.length; i++) {
@@ -2264,6 +2348,19 @@ var PoV = (function () {
       verdict: ['scale', 'extend', 'stop'].indexOf(x.verdict) >= 0 ? x.verdict : 'extend', ruleSaid: ['scale', 'extend', 'stop', 'waiting'].indexOf(x.ruleSaid) >= 0 ? x.ruleSaid : 'waiting',
       measure: x.measure === 'sales' ? 'sales' : 'time', saving: n(x.saving), low: n(x.low), high: n(x.high), adoption: n(x.adoption), errorChange: n(x.errorChange), by: asStr(x.by), reasons: asStr(x.reasons), note: asStr(x.note) };
   }
+  function cleanSnapshot(x) {
+    if (!isObj(x) || fromIso(asStr(x.date)) === null || !Array.isArray(x.ranks)) return null;
+    var out = { date: asStr(x.date), ideas: asInt(x.ideas, 0, 0, 1e9), decisions: asInt(x.decisions, 0, 0, 1e9), ranks: [], plan: [] }, seen = Object.create(null);
+    for (var i = 0; i < x.ranks.length && i < 100000; i++) {
+      var r = x.ranks[i];
+      if (!isObj(r) || !/^I[0-9]{1,6}$/.test(asStr(r.id)) || seen[r.id]) continue;
+      seen[r.id] = true;
+      out.ranks.push({ id: asStr(r.id), title: asStr(r.title), rank: asInt(r.rank, 0, 0, 1e9), score: asInt(r.score, 0, 0, 100), value: asInt(r.value, 0, 0, 1e15),
+        status: ['idea', 'pilot', 'scaled', 'stopped', 'parked'].indexOf(r.status) >= 0 ? r.status : 'idea' });
+    }
+    out.plan = asList(x.plan).filter(function (id) { return /^I[0-9]{1,6}$/.test(id); });
+    return out;
+  }
   function cleanProject(raw) {
     var msgs = [], p = newProject(), i;
     if (!isObj(raw)) return { project: p, messages: ['This is not a project file.'] };
@@ -2328,6 +2425,7 @@ var PoV = (function () {
       if (!isObj(im)) continue;
       p.imports.push({ name: asStr(im.name), date: asStr(im.date), rows: asInt(im.rows, 0, 0, 1e9), added: asInt(im.added, 0, 0, 1e9), repeats: asInt(im.repeats, 0, 0, 1e9), problems: asInt(im.problems, 0, 0, 1e9) });
     }
+    p.snapshot = cleanSnapshot(raw.snapshot);
     return { project: p, messages: msgs };
   }
   function readProject(text) {
@@ -2355,7 +2453,7 @@ var PoV = (function () {
     searchBest: searchBest, choosePortfolio: choosePortfolio, charterFor: charterFor, charterDates: charterDates, charterMarkdown: charterMarkdown,
     chartersMarkdown: chartersMarkdown, icsFile: icsFile, readDuration: readDuration, readTimeLog: readTimeLog, readErrorLog: readErrorLog, readUsage: readUsage, readSalesLog: readSalesLog, bootstrapGain: bootstrapGain,
     fnv1a: fnv1a, mulberry32: mulberry32, bootstrapSaving: bootstrapSaving, errorChange: errorChange, judgePilot: judgePilot, valueAtScale: valueAtScale,
-    agreePilot: agreePilot, decide: decide, reviewsDue: reviewsDue, analyse: analyse,
+    agreePilot: agreePilot, decide: decide, reviewsDue: reviewsDue, analyse: analyse, takeSnapshot: takeSnapshot, changesSince: changesSince, changesText: changesText,
     registerCsv: registerCsv, scoredCsv: scoredCsv, portfolioCsv: portfolioCsv, decisionsCsv: decisionsCsv,
     projectJson: projectJson, cleanProject: cleanProject, readProject: readProject
   };

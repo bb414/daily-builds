@@ -203,6 +203,11 @@ def fuzz_job(seed):
             else:
                 ev = {'timelog': {'name': 'log.csv', 'text': fuzz_timelog(seed * 7 + k, '2026-09-07', rng.random() < 0.5)}, 'errorlog': None, 'usage': use, 'saleslog': None}
             job['evidence'].append({'id': i, 'evidence': ev})
+    if rng.random() < 0.6:
+        job['snapshot'] = rng.choice(['2026-08-14', '2026-11-01'])
+        job['later'] = [{'name': 'later.csv', 'text': fuzz_export(seed * 13 + 5)}] if rng.random() < 0.7 else []
+        if rng.random() < 0.3:
+            job['settings']['weights'] = {'value': rng.randint(0, 80), 'ease': rng.randint(0, 50), 'speed': rng.randint(0, 40)}
     job['decide'] = []
     if agree and rng.random() < 0.6:
         job['decide'].append({'id': agree[0], 'verdict': rng.choice(['scale', 'extend', 'stop']), 'date': '2026-10-27', 'by': 'Ann', 'note': rng.choice(['', 'because, "reasons"'])})

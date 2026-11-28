@@ -1457,6 +1457,225 @@
       "mergedFrom": [],
       "status": "idea",
       "set": {}
+    },
+    {
+      "id": "I30",
+      "n": 30,
+      "title": "Fridge temperature log summaries",
+      "dept": "Production",
+      "process": "Every fridge and freezer is checked twice a day and written on a sheet; the technical manager reads the sheets on Friday to spot problems for the food safety file.",
+      "submitted": "2026-11-03",
+      "raisedBy": [
+        "Lena Varga"
+      ],
+      "email": "lena.varga@kettlewick.example",
+      "site": "The Bakehouse",
+      "help": [
+        "Summarise or read documents",
+        "Spot patterns or problems"
+      ],
+      "volume": [
+        null,
+        600,
+        null
+      ],
+      "minutes": [
+        null,
+        20,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        10,
+        null
+      ],
+      "errCost": [
+        null,
+        15000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Technical manager",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Lena Varga",
+      "notes": "Site: The Bakehouse",
+      "source": "kettlewick-ideas-november.csv row 24",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I31",
+      "n": 31,
+      "title": "Cake collection reminders",
+      "dept": "Customer service",
+      "process": "Text customers the day before their celebration cake is ready, so fewer cakes are left uncollected.",
+      "submitted": "2026-11-04",
+      "raisedBy": [
+        "Femi Adeyemi"
+      ],
+      "email": "femi.adeyemi@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Draft or write text"
+      ],
+      "volume": [
+        null,
+        260,
+        null
+      ],
+      "minutes": [
+        null,
+        20,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        30,
+        null
+      ],
+      "errCost": [
+        null,
+        2800,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Customer service lead",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Customer records"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "no",
+      "owner": "",
+      "notes": "About 8 cakes a month are never collected. | Site: Head office",
+      "source": "kettlewick-ideas-november.csv row 25",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I32",
+      "n": 32,
+      "title": "Supplier price change alerts",
+      "dept": "Finance",
+      "process": "Flour, butter and packaging prices change without much warning. I compare each new price list with the last one by hand to update recipe costs.",
+      "submitted": "2026-11-09",
+      "raisedBy": [
+        "Aileen Ward"
+      ],
+      "email": "aileen.ward@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Pull details out of documents or forms",
+        "Spot patterns or problems"
+      ],
+      "volume": [
+        null,
+        20,
+        null
+      ],
+      "minutes": [
+        null,
+        350,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        80,
+        null
+      ],
+      "errCost": [
+        null,
+        12000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Aileen Ward",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Accounts",
+        "Email"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Aileen Ward",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-november.csv row 26",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I33",
+      "n": 33,
+      "title": "Shift handover notes",
+      "dept": "Shops",
+      "process": "At the end of each shift we write what ran out, what was wasted and any customer issues in a notebook for the next shift; half of it never gets read.",
+      "submitted": "2026-11-12",
+      "raisedBy": [
+        "Sian Holloway"
+      ],
+      "email": "sian.holloway@kettlewick.example",
+      "site": "Abbey Parade",
+      "help": [
+        "Summarise or read documents"
+      ],
+      "volume": [
+        null,
+        300,
+        null
+      ],
+      "minutes": [
+        null,
+        50,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Shop managers",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Sian Holloway",
+      "notes": "Site: Abbey Parade",
+      "source": "kettlewick-ideas-november.csv row 27",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
     }
   ],
   "notDuplicates": [],
@@ -1619,6 +1838,226 @@
       "added": 7,
       "repeats": 0,
       "problems": 3
+    },
+    {
+      "name": "kettlewick-ideas-november.csv",
+      "date": "2026-11-27",
+      "rows": 26,
+      "added": 4,
+      "repeats": 22,
+      "problems": 0
     }
-  ]
+  ],
+  "snapshot": {
+    "date": "2026-08-14",
+    "ideas": 25,
+    "decisions": 0,
+    "ranks": [
+      {
+        "id": "I01",
+        "title": "Tomorrow's order from today's leftovers",
+        "rank": 1,
+        "score": 73,
+        "value": 1562040,
+        "status": "pilot"
+      },
+      {
+        "id": "I03",
+        "title": "Allergen questions at the counter",
+        "rank": 2,
+        "score": 65,
+        "value": 1788206,
+        "status": "idea"
+      },
+      {
+        "id": "I09",
+        "title": "Supplier invoice matching",
+        "rank": 3,
+        "score": 56,
+        "value": 1004526,
+        "status": "idea"
+      },
+      {
+        "id": "I14",
+        "title": "Staff handbook questions",
+        "rank": 4,
+        "score": 53,
+        "value": 392520,
+        "status": "idea"
+      },
+      {
+        "id": "I19",
+        "title": "Draft replies to customer emails",
+        "rank": 5,
+        "score": 50,
+        "value": 681450,
+        "status": "pilot"
+      },
+      {
+        "id": "I15",
+        "title": "New starter training quiz",
+        "rank": 6,
+        "score": 49,
+        "value": 151946,
+        "status": "idea"
+      },
+      {
+        "id": "I07",
+        "title": "Label checks against recipe sheets",
+        "rank": 7,
+        "score": 48,
+        "value": 704160,
+        "status": "idea"
+      },
+      {
+        "id": "I17",
+        "title": "Replying to online reviews",
+        "rank": 8,
+        "score": 46,
+        "value": 235250,
+        "status": "idea"
+      },
+      {
+        "id": "I05",
+        "title": "Till upsell prompts",
+        "rank": 9,
+        "score": 45,
+        "value": 510000,
+        "status": "idea"
+      },
+      {
+        "id": "I16",
+        "title": "Social posts from the day's specials",
+        "rank": 10,
+        "score": 44,
+        "value": 677336,
+        "status": "idea"
+      },
+      {
+        "id": "I04",
+        "title": "Cake orders into the production sheet",
+        "rank": 11,
+        "score": 42,
+        "value": 641732,
+        "status": "idea"
+      },
+      {
+        "id": "I27",
+        "title": "Delivery van route planning",
+        "rank": 12,
+        "score": 41,
+        "value": 432180,
+        "status": "idea"
+      },
+      {
+        "id": "I18",
+        "title": "Loyalty offers by what people buy",
+        "rank": 13,
+        "score": 40,
+        "value": 366540,
+        "status": "idea"
+      },
+      {
+        "id": "I12",
+        "title": "Chasing late wholesale payments",
+        "rank": 14,
+        "score": 40,
+        "value": 242834,
+        "status": "idea"
+      },
+      {
+        "id": "I21",
+        "title": "Complaint tagging and trends",
+        "rank": 15,
+        "score": 40,
+        "value": 118626,
+        "status": "idea"
+      },
+      {
+        "id": "I02",
+        "title": "Rota builder from footfall",
+        "rank": 16,
+        "score": 39,
+        "value": 561416,
+        "status": "idea"
+      },
+      {
+        "id": "I20",
+        "title": "Phone order notes",
+        "rank": 17,
+        "score": 35,
+        "value": 509962,
+        "status": "idea"
+      },
+      {
+        "id": "I10",
+        "title": "Weekly cash forecast",
+        "rank": 18,
+        "score": 35,
+        "value": 129408,
+        "status": "idea"
+      },
+      {
+        "id": "I22",
+        "title": "Refund decision helper",
+        "rank": 19,
+        "score": 33,
+        "value": 23506,
+        "status": "idea"
+      },
+      {
+        "id": "I13",
+        "title": "Shortlisting seasonal applications",
+        "rank": 20,
+        "score": 32,
+        "value": 42534,
+        "status": "idea"
+      },
+      {
+        "id": "I11",
+        "title": "Expense receipts from photos",
+        "rank": 21,
+        "score": 31,
+        "value": 215160,
+        "status": "idea"
+      },
+      {
+        "id": "I06",
+        "title": "Production plan from shop orders",
+        "rank": 22,
+        "score": 30,
+        "value": 229284,
+        "status": "idea"
+      },
+      {
+        "id": "I28",
+        "title": "Stock-take counts from photos",
+        "rank": 23,
+        "score": 30,
+        "value": 208422,
+        "status": "idea"
+      },
+      {
+        "id": "I29",
+        "title": "Wedding cake quotes",
+        "rank": 24,
+        "score": 26,
+        "value": 135972,
+        "status": "idea"
+      },
+      {
+        "id": "I08",
+        "title": "Oven fault early warning",
+        "rank": 25,
+        "score": 27,
+        "value": 0,
+        "status": "idea"
+      }
+    ],
+    "plan": [
+      "I09",
+      "I14",
+      "I17"
+    ]
+  }
 }

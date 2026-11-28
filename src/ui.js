@@ -286,7 +286,7 @@
     var b = $('banner');
     if (state.sample === 'kettlewick') {
       b.hidden = false;
-      b.innerHTML = '<p>You are looking at an <b>invented</b> ten-shop bakery chain: 29 staff ideas from a survey and a messy shop workshop export, merged, scored and planned, with two pilots run and one already decided. Everything here is made up.</p>' +
+      b.innerHTML = '<p>You are looking at an <b>invented</b> ten-shop bakery chain: staff ideas from a July survey, a messy shop workshop export and November\'s survey, merged, scored and planned, with two pilots run and one already decided. Everything here is made up.</p>' +
         '<div class="row"><button type="button" class="btn btn-terracotta btn-small" data-act="own">Use your own ideas</button><button type="button" class="btn btn-glass btn-small" data-act="try-messy">Read the messy export again</button></div>';
     } else if (state.sample === 'marrowby') {
       b.hidden = false;
@@ -339,6 +339,7 @@
   function renderIdeas() {
     var p = state.project, a = state.analysis, h = '';
     h += head('Stage 1', 'Seed packets', 'Bring in the ideas your staff submitted: a forms tool\'s CSV export, a table pasted from a spreadsheet, or ideas typed in. Columns are matched by what their headers mean and what is in them; you can change any match by hand. Then merge near-duplicates and see what each idea still needs before it can be scored.');
+    h += changesCard();
     h += '<div class="grid grid-3-2"><div>';
     h += '<div class="tray" id="tray-ideas" data-drop="ideas"><p class="tray-t">Drop your survey export here</p><p>CSV or TSV from any forms tool or spreadsheet. Long question headers, ticked lists joined by semicolons, UK or ISO dates, blank rows and extra questions are all fine.</p>' +
       '<div class="row"><button type="button" class="btn btn-terracotta" data-act="choose-ideas">Choose files</button><button type="button" class="btn btn-glass" data-act="toggle-paste">Paste a table</button><button type="button" class="btn btn-glass" data-act="toggle-type">Type an idea</button></div></div>';
@@ -357,6 +358,20 @@
     h += checksCard();
     h += '</div></div>';
     h += registerCard();
+    return h;
+  }
+  function changesCard() {
+    var p = state.project, ch = M.changesSince(p, state.analysis);
+    if (!ch) return '';
+    var lines = M.changesText(ch), due = M.reviewsDue(p, state.today, 14);
+    var h = '<div class="packet glassy" id="changes"><div class="band"><span>Since the last save</span><span>' + esc(M.dateShort(M.fromIso(ch.since))) + '</span></div>';
+    h += '<h3>What changed since ' + esc(M.dateText(M.fromIso(ch.since))) + '</h3><ul class="plain changes">';
+    lines.forEach(function (t) { h += '<li>' + esc(t) + '</li>'; });
+    due.forEach(function (d) {
+      h += '<li class="' + (d.overdue ? 'due' : '') + '">' + esc(d.title) + ': review ' + (d.overdue ? esc((-d.daysAway) + ' days overdue') : d.daysAway === 0 ? 'today' : 'in ' + d.daysAway + ' days') +
+        ' (' + esc(M.dateShort(M.fromIso(d.review))) + '). <button type="button" class="btn btn-plain btn-small" data-act="go-evidence" data-id="' + d.ideaId + '">Judge it</button></li>';
+    });
+    h += '</ul><p class="note">Saving the project sets a new checkpoint. Read next quarter\'s export on top of a saved project and only the new responses are added.</p></div>';
     return h;
   }
   function typeForm() {
@@ -1274,7 +1289,11 @@
     $('hero-open').addEventListener('click', function () { $('file-project').click(); });
     $('open-project').addEventListener('click', function () { $('file-project').click(); });
     $('hero-student').addEventListener('click', function () { loadProject(SAMPLES.projects.marrowby, 'marrowby'); toast('Loaded the student workshop sample.'); });
-    $('save-project').addEventListener('click', function () { download(fileStem() + '-project.json', M.projectJson(state.project, state.today), 'application/json'); });
+    $('save-project').addEventListener('click', function () {
+      M.takeSnapshot(state.project, state.analysis, state.today);
+      download(fileStem() + '-project.json', M.projectJson(state.project, state.today), 'application/json');
+      renderView();
+    });
     $('new-project').addEventListener('click', startOwn);
     // Drag and drop onto any tray.
     document.addEventListener('dragover', function (e) {

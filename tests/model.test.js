@@ -130,7 +130,7 @@ test('near-duplicates across the two exports, and merging widens the ranges', ()
 test('the sample project: ranking, the plan, charters and the two verdicts', () => {
   const p = M.readProject(data('sample-project.json')).project;
   const a = M.analyse(p);
-  assert.equal(a.scored.length, 25);
+  assert.equal(a.scored.length, 29);
   assert.equal(a.scored[0].id, 'I01');
   assert.equal(a.scored[a.scored.length - 1].id, 'I08', 'ideas that cannot be valued go last');
   same(a.portfolio.chosen.map((c) => c.id), ['I14', 'I17', 'I05'], 'the pinned sales pilot and the two best that fit beside it');

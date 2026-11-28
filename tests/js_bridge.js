@@ -51,14 +51,18 @@ function run(job) {
       if (job.round) for (const k of Object.keys(job.round)) p.round[k] = job.round[k];
       const agreed = [];
       for (const ag of job.agree || []) { const a0 = M.analyse(p); agreed.push(M.agreePilot(p, a0, ag.id, ag.date)); }
+      if (job.snapshot) M.takeSnapshot(p, M.analyse(p), M.fromIso(job.snapshot));
       for (const ev of job.evidence || []) { const pl = M.findPilot(p, ev.id); if (pl) pl.evidence = ev.evidence; }
       const decided = [];
       for (const d of job.decide || []) decided.push(M.decide(p, d.id, d.verdict, d.date, d.by, d.note));
+      const later = [];
+      for (const f of job.later || []) later.push(M.addIdeas(p, M.readIdeas(f.text, f.name, null), '2026-11-27'));
       const a = M.analyse(p);
+      const changes = M.changesSince(p, a);
       const stamp = M.fromIso(job.stamp || '2026-11-28');
       const charters = a.drafts.concat(p.pilots);
       return plain({
-        reads, merges, agreed, decided, analysis: { scored: a.scored, portfolio: a.portfolio, drafts: a.drafts, verdicts: a.verdicts, duplicates: a.duplicates, missing: a.missing },
+        reads, merges, agreed, decided, later, changes, changesText: M.changesText(changes), analysis: { scored: a.scored, portfolio: a.portfolio, drafts: a.drafts, verdicts: a.verdicts, duplicates: a.duplicates, missing: a.missing },
         files: {
           register: M.registerCsv(p), scored: M.scoredCsv(a), portfolio: M.portfolioCsv(a), decisions: M.decisionsCsv(p),
           charters: M.chartersMarkdown(charters, p.settings.org), ics: M.icsFile(charters, stamp), project: M.projectJson(p, stamp)

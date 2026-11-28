@@ -98,12 +98,29 @@ class CompanionTest(unittest.TestCase):
         p = m.read_project(self.read('other.json'))['project']
         self.assertEqual(m.find_pilot(p, 'I19')['evidence']['timelog']['name'], 'pilot-order-timelog.csv')
 
+    def test_changes_reads_next_quarter_on_top(self):
+        code, text = run('--today', '2026-11-28', 'changes', self.project)
+        self.assertIn('What changed since Fri 14 Aug 2026', text)
+        self.assertIn('4 new ideas', text)
+        self.assertIn('19 days overdue', text)
+        later = os.path.join(self.tmp, 'later.csv')
+        with open(later, 'w', encoding='utf-8') as fh:
+            fh.write('Idea,Team,Times a month,Minutes each\nLabel printer queue,Production,90,6\n')
+        code, text = run('--today', '2026-12-01', 'changes', self.project, '--read', os.path.join(h.DATA, 'kettlewick-ideas-november.csv'), later, '--save')
+        self.assertIn('0 new ideas added, 26 already in the project', text)
+        self.assertIn('1 new ideas added', text)
+        self.assertIn('5 new ideas since 14 Aug 2026', text)
+        p = m.read_project(self.read('project.json'))['project']
+        self.assertEqual(p['snapshot']['date'], '2026-12-01')
+        code, text = run('--today', '2026-12-02', 'changes', self.project)
+        self.assertIn('Nothing has changed since the save on 1 Dec 2026', text)
+
     def test_report_is_one_self_contained_page(self):
         out = os.path.join(self.tmp, 'report.html')
         run('--today', '2026-11-28', 'report', self.project, '-o', out)
         page = self.read('report.html')
         self.assertTrue(page.startswith('<!doctype html>'))
-        for text in ('Reviews due', 'Pilots and their evidence', 'The plan for Spring 2027', 'Every idea, ranked', 'Decision log', '<svg'):
+        for text in ('What changed since 14 Aug 2026', 'Reviews due', 'Pilots and their evidence', 'The plan for Spring 2027', 'Every idea, ranked', 'Decision log', '<svg'):
             self.assertIn(text, page)
         self.assertNotIn('http://', page.replace('http://www.w3.org/2000/svg', ''))
         self.assertNotIn('https://', page)

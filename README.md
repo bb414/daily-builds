@@ -39,13 +39,14 @@ Answers are read the way people write them: "200-300" keeps its range, "50 a wee
 - printable charters (one per page) and the same charters as Markdown to paste;
 - an `.ics` calendar with each pilot's baseline start, start and review date;
 - the decision log as CSV;
-- a project file (JSON) to reopen next quarter. Read the next survey export on top of it and only the new responses are added.
+- a project file (JSON) to reopen next quarter. Saving sets a checkpoint; read the next survey export on top and only the new responses are added, and the app says what changed since the checkpoint (new ideas and where they rank, real rank moves, the plan, decisions and reviews due).
 
 ## A worked example (the sample data)
 
 The sample is an invented bakery and confectionery chain, Kettlewick Bakehouse, with ten shops, a bakehouse and a head office. Staff sent in 22 ideas through a survey and 8 more rows came from a messy shop workshop export (byte order mark, UK dates, other column wording and order, extra questions, blank rows, one empty response, "loads" as a number, "last Tuesday" as a date).
 
-- **Reading:** 29 ideas read from 19 people in 7 teams; 3 problems in the workshop file reported row by row; 4 near-duplicates found across the two files ("Predict how much bread each shop needs" against "Tomorrow's order from today's leftovers", and three more) and merged, leaving 25.
+- **Reading:** 29 ideas read in July from 19 people in 7 teams; 3 problems in the workshop file reported row by row; 4 near-duplicates found across the two files ("Predict how much bread each shop needs" against "Tomorrow's order from today's leftovers", and three more) and merged, leaving 25.
+- **Next quarter:** the project was saved on 14 August when the first charters were agreed. In November the survey's export (which, like most forms tools, holds every response so far) was read on top: its 22 July responses were recognised and skipped, and 4 new ideas added, making 29. The app opens on what changed since that save: the new ideas (the highest, "Fridge temperature log summaries", ranks 6th), the order pilot's decision, the till prompts entering the plan and the email pilot's overdue review.
 - **Scoring:** "Tomorrow's order from today's leftovers" ranks first (score 73, likely £14,724 a year, £5,616 to £29,210), mostly from about 900 staff hours a year. "Allergen questions at the counter" is second (65) but held back by data that lives mostly on paper and needs a governance review because customers would see it.
 - **The plan for Spring 2027:** with 16 people-weeks, £6,000 and at most three pilots, and the till upsell prompts pinned in by the operations director, the exact search adds Staff handbook questions and Replying to online reviews (15 people-weeks, £1,300). The till prompts get a sales charter: the bar is £1.68 of extra sales a site a day against a likely £2.36. Ten ideas are ruled out because they could not pay back their own scale-up within 12 months even at their likely estimate, and each of the others left out says why (Allergen questions does not fit beside the pinned pilot; Supplier invoice matching would mean dropping two pilots for a lower total).
 - **A sales log to try:** `data/example-upsell-sales-log.csv` is an invented daily add-on sales log for the till prompts, from four pilot shops and three comparison shops. Agree the charter, add the log on the Planting out view and the rule says extend: £2.81 a site a day after allowing for the comparison shops (£0.87 to £4.63), against the £1.68 minimum.
@@ -63,6 +64,7 @@ This build sits on the first of the priority research themes in the brief: **AI 
 ```
 python -m proofofvalue merge ../data/exports --org "Kettlewick Bakehouse" --merge -o merged
 python -m proofofvalue --today 2026-11-28 due ../data/sample-project.json --days 30
+python -m proofofvalue --today 2026-11-28 changes ../data/sample-project.json --read ../data/kettlewick-ideas-november.csv
 python -m proofofvalue plan ../data/sample-project.json -o plan
 python -m proofofvalue judge ../data/sample-project.json --pilot I19
 python -m proofofvalue --today 2026-11-28 report ../data/sample-project.json -o report.html

@@ -94,7 +94,7 @@ class AppTest(unittest.TestCase):
     def test_sample_loads_worked_through(self):
         page = self.open()
         head = page.inner_text('#headline').lower()
-        self.assertIn('25', head)
+        self.assertIn('29', head)
         self.assertIn('proposed pilots', head)
         self.assertIn('the rule says extend', head)
         self.assertIn('% less time a task', head)
@@ -102,8 +102,8 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.locator('#bench svg').count(), 1)
         self.assertIn('Allergen', page.inner_text('#bench'))
         self.tab(page, 'score')
-        self.assertEqual(page.locator('.rank-card').count(), 25)
-        self.assertEqual(page.locator('#matrix svg circle').count(), 24)
+        self.assertEqual(page.locator('.rank-card').count(), 29)
+        self.assertEqual(page.locator('#matrix svg circle').count(), 28)
         self.tab(page, 'pilots')
         self.assertEqual(page.locator('.charter').count(), 5)
         self.tab(page, 'evidence')
@@ -112,6 +112,14 @@ class AppTest(unittest.TestCase):
         self.assertIn('Decided: Scale', page.inner_text('#view-evidence'))
         self.tab(page, 'how')
         self.assertIn('What it cannot tell you', page.inner_text('#view-how'))
+
+    def test_what_changed_and_a_new_checkpoint(self):
+        page = self.open()
+        card = page.inner_text('#changes')
+        self.assertIn('4 new ideas since 14 Aug 2026', card)
+        self.assertIn('19 days overdue', card)
+        self.download(page, '#save-project')
+        self.assertIn('Nothing has changed since the save on 28 Nov 2026', page.inner_text('#changes'))
 
     def test_upload_the_messy_export_and_a_bad_file(self):
         page = self.open()
@@ -231,7 +239,10 @@ class AppTest(unittest.TestCase):
         self.assertTrue(text.startswith('Date,Person,Phase,Minutes'))
         name, text, path = self.download(page, '#save-project')
         self.assertTrue(name.endswith('-project.json'))
-        self.assertEqual(text, h.sample_text('sample-project.json'))
+        saved = json.loads(text)
+        self.assertEqual(saved['snapshot']['date'], '2026-11-28', 'saving sets a new checkpoint')
+        saved['snapshot'] = json.loads(h.sample_text('sample-project.json'))['snapshot']
+        self.assertEqual(json.dumps(saved, indent=2, ensure_ascii=False) + '\n', h.sample_text('sample-project.json'))
 
     def test_save_and_reopen(self):
         page = self.open()

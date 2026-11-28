@@ -64,16 +64,20 @@ def run_python(job):
         agreed = []
         for ag in job.get('agree') or []:
             agreed.append(m.agree_pilot(p, m.analyse(p), ag['id'], ag['date']))
+        if job.get('snapshot'):
+            m.take_snapshot(p, m.analyse(p), m.from_iso(job['snapshot']))
         for ev in job.get('evidence') or []:
             pl = m.find_pilot(p, ev['id'])
             if pl:
                 pl['evidence'] = ev['evidence']
         decided = [m.decide(p, d['id'], d['verdict'], d['date'], d['by'], d['note']) for d in job.get('decide') or []]
+        later = [m.add_ideas(p, m.read_ideas(f['text'], f.get('name'), None), '2026-11-27') for f in job.get('later') or []]
         a = m.analyse(p)
+        changes = m.changes_since(p, a)
         stamp = m.from_iso(job.get('stamp') or '2026-11-28')
         charters = a['drafts'] + p['pilots']
         return plain({
-            'reads': reads, 'merges': merges, 'agreed': agreed, 'decided': decided,
+            'reads': reads, 'merges': merges, 'agreed': agreed, 'decided': decided, 'later': later, 'changes': changes, 'changesText': m.changes_text(changes),
             'analysis': {'scored': a['scored'], 'portfolio': a['portfolio'], 'drafts': a['drafts'], 'verdicts': a['verdicts'], 'duplicates': a['duplicates'],
                          'missing': a['missing']},
             'files': {'register': m.register_csv(p), 'scored': m.scored_csv(a), 'portfolio': m.portfolio_csv(a), 'decisions': m.decisions_csv(p),

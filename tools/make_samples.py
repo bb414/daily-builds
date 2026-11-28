@@ -124,6 +124,25 @@ MAIN = [
      'Yes', 'Yes', 'Yes', '', ''),
 ]
 
+# November: the survey was opened again. A forms tool's export is cumulative, so the July rows come back with four new ones.
+NOVEMBER = [
+    ('2026-11-03 10:22:41', 'Lena Varga', 'Production', 'The Bakehouse', 'Fridge temperature log summaries',
+     'Every fridge and freezer is checked twice a day and written on a sheet; the technical manager reads the sheets on Friday to spot problems for the food safety file.',
+     'Summarise or read documents; Spot patterns or problems', '600', '2', 'Half or more', '1', '150', '', 'Technical manager', 'Mostly on paper', 'None',
+     'No', 'No', 'No', 'Lena Varga', ''),
+    ('2026-11-04 15:10:09', 'Femi Adeyemi', 'Customer service', 'Head office', 'Cake collection reminders',
+     'Text customers the day before their celebration cake is ready, so fewer cakes are left uncollected.',
+     'Draft or write text', '260', '2', 'Half or more', '3', '28', '', 'Customer service lead', 'In one system', 'Customer records', 'Yes', 'Yes', 'No', '',
+     'About 8 cakes a month are never collected.'),
+    ('2026-11-09 09:41:57', 'Aileen Ward', 'Finance', 'Head office', 'Supplier price change alerts',
+     'Flour, butter and packaging prices change without much warning. I compare each new price list with the last one by hand to update recipe costs.',
+     'Pull details out of documents or forms; Spot patterns or problems', '20', '35', 'Half or more', '8', '120', '', 'Aileen Ward', 'Spread across spreadsheets or emails',
+     'Accounts; Email', 'No', 'No', 'No', 'Aileen Ward', ''),
+    ('2026-11-12 18:05:30', 'Sian Holloway', 'Shops', 'Abbey Parade', 'Shift handover notes',
+     'At the end of each shift we write what ran out, what was wasted and any customer issues in a notebook for the next shift; half of it never gets read.',
+     'Summarise or read documents', '300', '5', 'About a quarter to a half', '', '', '', 'Shop managers', 'Mostly on paper', 'None', 'No', 'No', 'No', 'Sian Holloway', ''),
+]
+
 # The shop workshop export: other wording, other order, extra questions, UK dates.
 MESSY_HEAD = ['Date submitted', 'Which shop are you based at?', 'Name', 'Team / department', 'Idea', 'Describe the task as it is done today',
               'Tasks per month (approx)', 'Mins per task', 'Time AI could save', 'Mistakes per 100', 'Cost of a mistake (\u00a3)', 'Extra sales per month (\u00a3)',
@@ -345,6 +364,8 @@ def tune_pilots(p):
     a = m.analyse(p)
     m.agree_pilot(p, a, 'I01', '2026-08-14')
     m.agree_pilot(p, a, 'I19', '2026-08-14')
+    # The project was saved after the charters were agreed: that save is the checkpoint the next quarter is compared with.
+    m.take_snapshot(p, m.analyse(p), m.from_iso('2026-08-14'))
     pa, pb = m.find_pilot(p, 'I01'), m.find_pilot(p, 'I19')
     da, db = m.charter_dates(pa), m.charter_dates(pb)
     for seed in range(1, 400):
@@ -383,6 +404,9 @@ def main():
         for key in ('timelog', 'usage'):
             write(pl['evidence'][key]['name'], pl['evidence'][key]['text'])
     m.decide(p, 'I01', 'scale', '2026-10-27', 'Rhona Patel', 'Roll out to all ten shops from November; keep the time log going in two shops for a month.')
+    november = main_export(MAIN + NOVEMBER)
+    write('kettlewick-ideas-november.csv', november)
+    m.add_ideas(p, m.read_ideas(november, 'kettlewick-ideas-november.csv'), '2026-11-27')
     # The operations director pinned the till prompts into the round: a sales pilot, judged on a daily sales log.
     p['round'].update({'name': 'Spring 2027', 'start': '2027-01-11', 'capacity': 16, 'budget': 600000, 'maxPilots': 3, 'pinned': ['I05']})
     write('sample-project.json', m.project_json(p, m.from_iso('2026-11-28')))

@@ -256,6 +256,34 @@ class CharterAndEvidenceTest(unittest.TestCase):
         self.assertTrue(any(str(e['SUMMARY']).startswith('Review: Draft replies to customer emails') for e in events))
 
 
+class NextQuarterTest(unittest.TestCase):
+    def test_changes_since_the_august_checkpoint(self):
+        p = sample()
+        an = m.analyse(p)
+        ch = m.changes_since(p, an)
+        self.assertEqual(ch['since'], '2026-08-14')
+        self.assertEqual([x['id'] for x in ch['newIdeas']], ['I30', 'I31', 'I32', 'I33'])
+        self.assertEqual(ch['moved'], [], 'new ideas pushing others down are not counted as moves')
+        self.assertEqual([x['id'] for x in ch['decided']], ['I01'])
+        text = m.changes_text(ch)
+        self.assertTrue(text[0].startswith('4 new ideas since 14 Aug 2026'))
+        m.take_snapshot(p, an, m.from_iso('2026-11-28'))
+        self.assertEqual(m.changes_text(m.changes_since(p, m.analyse(p))), ['Nothing has changed since the save on 28 Nov 2026.'])
+
+    def test_a_real_move_is_reported(self):
+        p = sample()
+        m.take_snapshot(p, m.analyse(p), m.from_iso('2026-11-28'))
+        m.find_idea(p, 'I27')['volume'] = [None, 400, None]
+        ch = m.changes_since(p, m.analyse(p))
+        self.assertEqual(ch['moved'][0]['id'], 'I27')
+        self.assertLess(ch['moved'][0]['to'], ch['moved'][0]['from'])
+
+    def test_the_november_export_adds_only_new_responses(self):
+        imports = sample()['imports']
+        self.assertEqual(imports[-1]['name'], 'kettlewick-ideas-november.csv')
+        self.assertEqual((imports[-1]['added'], imports[-1]['repeats']), (4, 22))
+
+
 class ProjectFileTest(unittest.TestCase):
     def test_round_trip_is_byte_identical(self):
         text = h.sample_text('sample-project.json')
