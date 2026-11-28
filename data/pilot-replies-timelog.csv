@@ -1,0 +1,93 @@
+Logged at,Agent,Phase,Email type,Duration (mm:ss),Needed correcting?
+2026-09-13 12:51,Ines Barros,Baseline,Complaint,7:52,No
+2026-09-17 13:23,Grace Okafor,Baseline,Wholesale,5:25,No
+2026-09-14 12:26,Nadia Costa,Baseline,Allergen question,3:28,No
+2026-09-15 13:56,Nadia Costa,Baseline,Allergen question,5:42,No
+2026-09-12 10:33,Nadia Costa,Baseline,Wholesale,5:47,No
+2026-09-17 10:37,Nadia Costa,Baseline,Other,8:32,No
+2026-09-08 09:58,Rosa Quint,Baseline,Wholesale,19:36,No
+2026-09-18 13:08,Grace Okafor,Baseline,Order query,3:03,No
+2026-09-11 10:49,Ines Barros,Baseline,Complaint,11:36,No
+2026-09-13 12:00,Will Hartley,Baseline,Allergen question,6:13,No
+2026-09-08 10:41,Will Hartley,Baseline,Order query,8:49,No
+2026-09-11 11:06,Nadia Costa,Baseline,Allergen question,6:22,No
+2026-09-14 13:39,Femi Adeyemi,Baseline,Wholesale,3:27,
+2026-09-11 13:55,Nadia Costa,Baseline,Other,3:57,No
+2026-09-17 10:24,Femi Adeyemi,Baseline,Allergen question,8:25,No
+2026-09-11 15:27,Grace Okafor,Baseline,Allergen question,7:35,No
+2026-09-08 11:07,Ines Barros,Baseline,Order query,11:00,No
+2026-09-09 10:02,Ines Barros,Baseline,Other,7:25,No
+2026-09-13 15:31,Nadia Costa,Baseline,Wholesale,2:16,No
+2026-09-30 11:20,Nadia Costa,Pilot,Complaint,ten mins?,No
+2026-09-17 15:46,Grace Okafor,Baseline,Allergen question,6:15,No
+2026-09-10 13:59,Will Hartley,Baseline,Order query,6:45,No
+2026-09-10 15:20,Ines Barros,Baseline,Allergen question,6:35,No
+2026-09-17 14:16,Grace Okafor,Baseline,Complaint,6:33,No
+2026-09-20 15:22,Rosa Quint,Baseline,Complaint,5:07,Yes
+2026-09-13 15:34,Ines Barros,Baseline,Other,8:30,No
+2026-09-15 09:37,Nadia Costa,Baseline,Complaint,7:42,No
+2026-09-11 09:21,Femi Adeyemi,Baseline,Allergen question,8:14,No
+2026-09-11 13:33,Will Hartley,Baseline,Order query,7:38,
+2026-09-20 09:56,Ines Barros,Baseline,Order query,6:29,No
+2026-09-11 12:24,Rosa Quint,Baseline,Wholesale,5:00,No
+2026-09-14 13:42,Grace Okafor,Baseline,Allergen question,4:25,No
+2026-09-07 09:42,Nadia Costa,Baseline,Complaint,5:28,No
+2026-09-10 10:58,Grace Okafor,Baseline,Other,3:23,No
+2026-09-07 09:35,Grace Okafor,Baseline,Wholesale,9:41,No
+2026-09-16 11:56,Nadia Costa,Baseline,Complaint,4:50,No
+2026-09-20 12:34,Nadia Costa,Baseline,Wholesale,6:32,No
+2026-09-20 11:09,Femi Adeyemi,Baseline,Other,7:14,No
+2026-09-10 10:01,Will Hartley,Baseline,Order query,10:39,No
+2026-09-16 11:58,Ines Barros,Baseline,Other,3:52,No
+2026-09-10 10:05,Femi Adeyemi,Baseline,Order query,1:57:12,No
+2026-09-18 15:25,Nadia Costa,Baseline,Wholesale,5:38,No
+2026-09-19 09:36,Nadia Costa,Baseline,Order query,5:23,
+2026-09-09 13:33,Nadia Costa,Baseline,Complaint,3:14,No
+2026-09-11 13:50,Grace Okafor,Baseline,Wholesale,8:01,No
+2026-09-15 12:42,Ines Barros,Baseline,Complaint,5:01,No
+2026-10-16 11:05,Nadia Costa,Pilot,Other,11:15,No
+2026-10-27 09:39,Grace Okafor,Pilot,Allergen question,3:31,No
+2026-10-26 13:29,Nadia Costa,Pilot,Wholesale,7:33,No
+2026-10-24 09:20,Grace Okafor,Pilot,Wholesale,3:12,No
+2026-10-29 12:39,Grace Okafor,Pilot,Allergen question,5:31,No
+2026-10-26 10:26,Ines Barros,Pilot,Complaint,2:04,No
+2026-10-15 10:33,Grace Okafor,Pilot,Other,3:46,No
+2026-10-23 14:46,Femi Adeyemi,Pilot,Complaint,5:00,No
+2026-10-27 11:45,Femi Adeyemi,Pilot,Order query,6:09,No
+2026-10-12 09:17,Nadia Costa,Pilot,Order query,4:31,No
+2026-10-16 11:38,Grace Okafor,Pilot,Other,5:50,No
+2026-10-27 13:03,Ines Barros,Pilot,Other,8:44,
+2026-10-22 13:19,Nadia Costa,Pilot,Allergen question,2:08,No
+2026-10-27 15:41,Grace Okafor,Pilot,Other,2:44,No
+2026-10-26 12:46,Grace Okafor,Pilot,Wholesale,5:00,No
+2026-10-14 10:16,Grace Okafor,Pilot,Wholesale,6:47,No
+2026-10-18 14:34,Femi Adeyemi,Pilot,Wholesale,6:12,No
+2026-10-26 15:08,Grace Okafor,Pilot,Order query,3:50,Yes
+2026-10-25 10:13,Grace Okafor,Pilot,Wholesale,7:59,No
+2026-10-28 09:53,Grace Okafor,Pilot,Complaint,6:05,No
+2026-10-29 09:14,Femi Adeyemi,Pilot,Other,4:05,No
+2026-10-28 09:43,Nadia Costa,Pilot,Wholesale,6:28,No
+2026-10-13 14:00,Grace Okafor,Pilot,Wholesale,3:47,
+2026-10-19 13:49,Femi Adeyemi,Pilot,Allergen question,3:04,No
+2026-10-19 10:31,Femi Adeyemi,Pilot,Allergen question,4:45,No
+2026-10-31 15:39,Grace Okafor,Pilot,Allergen question,6:39,No
+2026-10-25 11:54,Femi Adeyemi,Pilot,Allergen question,4:13,No
+2026-10-23 09:06,Nadia Costa,Pilot,Complaint,4:38,No
+2026-10-20 12:21,Grace Okafor,Pilot,Allergen question,14:09,No
+2026-10-30 09:49,Grace Okafor,Pilot,Allergen question,3:50,No
+2026-10-13 13:26,Femi Adeyemi,Pilot,Order query,3:59,No
+2026-10-25 13:37,Ines Barros,Pilot,Wholesale,8:55,No
+2026-10-25 14:01,Grace Okafor,Pilot,Complaint,9:26,No
+2026-10-12 14:03,Nadia Costa,Pilot,Complaint,2:47,No
+2026-10-24 13:55,Grace Okafor,Pilot,Allergen question,6:57,No
+2026-10-30 15:36,Ines Barros,Pilot,Allergen question,4:39,No
+2026-10-22 15:25,Nadia Costa,Pilot,Order query,13:57,Yes
+2026-10-15 13:10,Nadia Costa,Pilot,Wholesale,3:53,No
+2026-10-19 15:17,Grace Okafor,Pilot,Allergen question,5:12,No
+2026-10-31 11:30,Grace Okafor,Pilot,Wholesale,5:20,No
+2026-10-24 10:44,Femi Adeyemi,Pilot,Order query,6:51,No
+2026-10-18 10:53,Grace Okafor,Pilot,Allergen question,3:34,No
+2026-10-19 12:19,Ines Barros,Pilot,Order query,3:12,No
+2026-10-28 14:03,Femi Adeyemi,Pilot,Allergen question,1:58,No
+2026-10-16 14:14,Grace Okafor,Pilot,Allergen question,5:00,No
+2026-10-31 13:56,Nadia Costa,Pilot,Other,6:23,No

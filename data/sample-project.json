@@ -1,0 +1,1610 @@
+{
+  "app": "proof-of-value",
+  "version": 1,
+  "saved": "2026-11-28",
+  "settings": {
+    "org": "Kettlewick Bakehouse",
+    "weights": {
+      "value": 50,
+      "ease": 30,
+      "speed": 20
+    },
+    "easeWeights": {
+      "data": 30,
+      "integration": 25,
+      "skills": 20,
+      "change": 25
+    },
+    "fullMarks": 2000000,
+    "hourly": [
+      [
+        "Shops",
+        1420
+      ],
+      [
+        "Production",
+        1560
+      ],
+      [
+        "Finance",
+        2350
+      ],
+      [
+        "HR",
+        2200
+      ],
+      [
+        "Marketing",
+        2100
+      ],
+      [
+        "Customer service",
+        1640
+      ],
+      [
+        "Other",
+        1800
+      ]
+    ],
+    "weekCost": 90000,
+    "spread": 25,
+    "prevent": [
+      25,
+      50,
+      75
+    ],
+    "governanceWeeks": 3,
+    "riskPenalty": 0,
+    "valueLine": 1000000,
+    "effortLine": 6,
+    "pilotWeeks": 6,
+    "baselineWeeks": 2,
+    "extendWeeks": 4,
+    "cv": 40,
+    "level": 90,
+    "paybackLimit": 12,
+    "adoptionMin": 60,
+    "errorGuard": 10,
+    "toolCost": 30000,
+    "connectCost": 40000,
+    "userCost": 1200,
+    "systemRunCost": 2500
+  },
+  "round": {
+    "name": "Spring 2027",
+    "start": "2027-01-11",
+    "capacity": 16,
+    "budget": 600000,
+    "maxPilots": 3,
+    "objective": "score",
+    "includeFlagged": true,
+    "pinned": [],
+    "excluded": []
+  },
+  "ideas": [
+    {
+      "id": "I01",
+      "n": 1,
+      "title": "Tomorrow's order from today's leftovers",
+      "dept": "Shops",
+      "process": "Every evening the shop manager counts what is left on the shelves, writes it on the waste sheet, then works out tomorrow's order for the bakehouse from memory and last week's sheet. On busy days the order is a guess.",
+      "submitted": "2026-07-14",
+      "raisedBy": [
+        "Joanne Pike",
+        "Ravi Shah"
+      ],
+      "email": "joanne.pike@kettlewick.example",
+      "site": "Market Street",
+      "help": [
+        "Forecast or plan",
+        "Pull details out of documents or forms"
+      ],
+      "volume": [
+        null,
+        300,
+        null
+      ],
+      "minutes": [
+        200,
+        250,
+        300
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        50,
+        60,
+        60
+      ],
+      "errCost": [
+        1500,
+        1800,
+        1800
+      ],
+      "revenue": null,
+      "dataOwner": "Callum Reid (area manager)",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Till and sales",
+        "Ordering and stock"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Joanne Pike",
+      "notes": "Happy to trial it at Market Street first. | Site: Market Street | Site: Mill Lane | How did you hear about this survey?: Shop meeting | Would you like feedback on your idea?: Yes",
+      "source": "kettlewick-ideas-form.csv row 2",
+      "mergedFrom": [
+        "I23 Predict how much bread each shop needs"
+      ],
+      "status": "scaled",
+      "set": {
+        "pilotUsers": 5,
+        "start": "2026-09-07"
+      }
+    },
+    {
+      "id": "I02",
+      "n": 2,
+      "title": "Rota builder from footfall",
+      "dept": "Shops",
+      "process": "Building the weekly rota for each shop from the footfall counts and who is available. Area managers lose most of Monday morning to it.",
+      "submitted": "2026-07-14",
+      "raisedBy": [
+        "Callum Reid"
+      ],
+      "email": "callum.reid@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Forecast or plan"
+      ],
+      "volume": [
+        null,
+        43,
+        null
+      ],
+      "minutes": [
+        null,
+        900,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": [
+        null,
+        100,
+        null
+      ],
+      "errCost": [
+        null,
+        4500,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "HR",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Rota and payroll",
+        "Till and sales"
+      ],
+      "customer": "no",
+      "personal": "yes",
+      "people": "yes",
+      "owner": "",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 3",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I03",
+      "n": 3,
+      "title": "Allergen questions at the counter",
+      "dept": "Production",
+      "process": "Customers ask whether a product contains nuts, sesame or gluten. Staff check the allergen folder behind the counter, which is slow when there's a queue, and new starters are nervous about \"getting it wrong\".",
+      "submitted": "2026-07-14",
+      "raisedBy": [
+        "Dev Malhotra"
+      ],
+      "email": "dev.malhotra@kettlewick.example",
+      "site": "The Bakehouse",
+      "help": [
+        "Answer questions"
+      ],
+      "volume": [
+        null,
+        1200,
+        null
+      ],
+      "minutes": [
+        null,
+        30,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        5,
+        null
+      ],
+      "errCost": [
+        null,
+        25000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Technical manager",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [
+        "Production or job sheets"
+      ],
+      "customer": "yes",
+      "personal": "no",
+      "people": "no",
+      "owner": "Dev Malhotra",
+      "notes": "Must never guess: a wrong answer could make someone ill. | Site: The Bakehouse",
+      "source": "kettlewick-ideas-form.csv row 4",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I04",
+      "n": 4,
+      "title": "Cake orders into the production sheet",
+      "dept": "Shops",
+      "process": "Celebration cake orders come in by phone, email and on paper slips in the shop. Someone at the bakehouse retypes them into the production sheet each morning, and details (names to pipe, dates, \"no nuts please\") get lost.",
+      "submitted": "2026-07-14",
+      "raisedBy": [
+        "Sian Holloway"
+      ],
+      "email": "sian.holloway@kettlewick.example",
+      "site": "Abbey Parade",
+      "help": [
+        "Pull details out of documents or forms",
+        "Turn speech into notes"
+      ],
+      "volume": [
+        null,
+        260,
+        null
+      ],
+      "minutes": [
+        null,
+        80,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        40,
+        null
+      ],
+      "errCost": [
+        null,
+        3500,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Bakehouse office",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Email",
+        "Production or job sheets"
+      ],
+      "customer": "no",
+      "personal": "yes",
+      "people": "no",
+      "owner": "Sian Holloway",
+      "notes": "Site: Abbey Parade",
+      "source": "kettlewick-ideas-form.csv row 5",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I05",
+      "n": 5,
+      "title": "Till upsell prompts",
+      "dept": "Shops",
+      "process": "Suggest an add-on at the till (a coffee with a pastry before 10am, a card with a cake) from what is already in the basket.",
+      "submitted": "2026-07-15",
+      "raisedBy": [
+        "Ravi Shah"
+      ],
+      "email": "ravi.shah@kettlewick.example",
+      "site": "Mill Lane",
+      "help": [
+        "Spot patterns or problems"
+      ],
+      "volume": [
+        null,
+        18000,
+        null
+      ],
+      "minutes": null,
+      "share": null,
+      "errRate": null,
+      "errCost": null,
+      "revenue": [
+        50000,
+        85000,
+        120000
+      ],
+      "dataOwner": "Callum Reid",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Till and sales"
+      ],
+      "customer": "yes",
+      "personal": "no",
+      "people": "no",
+      "owner": "",
+      "notes": "Site: Mill Lane",
+      "source": "kettlewick-ideas-form.csv row 6",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I06",
+      "n": 6,
+      "title": "Production plan from shop orders",
+      "dept": "Production",
+      "process": "The night bakery turns the ten shop orders into batch sizes and an oven schedule by hand on a whiteboard at 10pm.",
+      "submitted": "2026-07-15",
+      "raisedBy": [
+        "Marek Novak"
+      ],
+      "email": "marek.novak@kettlewick.example",
+      "site": "The Bakehouse",
+      "help": [
+        "Forecast or plan"
+      ],
+      "volume": [
+        null,
+        30,
+        null
+      ],
+      "minutes": [
+        null,
+        450,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": [
+        null,
+        50,
+        null
+      ],
+      "errCost": [
+        null,
+        6000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Production manager",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [
+        "Ordering and stock",
+        "Production or job sheets"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Marek Novak",
+      "notes": "Site: The Bakehouse",
+      "source": "kettlewick-ideas-form.csv row 7",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {
+        "feasData": 2
+      }
+    },
+    {
+      "id": "I07",
+      "n": 7,
+      "title": "Label checks against recipe sheets",
+      "dept": "Production",
+      "process": "Before a new or changed product goes out we check the printed label (ingredients, allergens in bold, weight) against the recipe sheet by eye. Two people sign it off.",
+      "submitted": "2026-07-16",
+      "raisedBy": [
+        "Dev Malhotra",
+        "Lena Varga"
+      ],
+      "email": "dev.malhotra@kettlewick.example",
+      "site": "The Bakehouse",
+      "help": [
+        "Summarise or read documents",
+        "Check images or photos"
+      ],
+      "volume": [
+        50,
+        60,
+        70
+      ],
+      "minutes": [
+        null,
+        200,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        20,
+        30,
+        30
+      ],
+      "errCost": [
+        null,
+        40000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Technical manager",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Production or job sheets"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Dev Malhotra",
+      "notes": "Site: The Bakehouse | Site: The Bakehouse | How did you hear about this survey?: Staff newsletter | Would you like feedback on your idea?: Yes",
+      "source": "kettlewick-ideas-form.csv row 8",
+      "mergedFrom": [
+        "I24 Check labels match the recipe"
+      ],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I08",
+      "n": 8,
+      "title": "Oven fault early warning",
+      "dept": "Production",
+      "process": "Spot when an oven is starting to run hot or slow from the temperature logs, before a whole batch is ruined.",
+      "submitted": "2026-07-16",
+      "raisedBy": [
+        "Lena Varga"
+      ],
+      "email": "lena.varga@kettlewick.example",
+      "site": "The Bakehouse",
+      "help": [
+        "Spot patterns or problems"
+      ],
+      "volume": null,
+      "minutes": null,
+      "share": [
+        10,
+        30,
+        60
+      ],
+      "errRate": [
+        null,
+        20,
+        null
+      ],
+      "errCost": [
+        null,
+        30000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "",
+      "dataWhere": "unknown",
+      "dataWhereText": "Not sure",
+      "systems": [],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "",
+      "notes": "No idea how often, it just happens. | Site: The Bakehouse",
+      "source": "kettlewick-ideas-form.csv row 9",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I09",
+      "n": 9,
+      "title": "Supplier invoice matching",
+      "dept": "Finance",
+      "process": "Matching supplier invoices to delivery notes and purchase orders before paying. Flour, dairy and packaging invoices arrive as PDFs, emails and paper.",
+      "submitted": "2026-07-17",
+      "raisedBy": [
+        "Aileen Ward"
+      ],
+      "email": "aileen.ward@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Pull details out of documents or forms"
+      ],
+      "volume": [
+        null,
+        420,
+        null
+      ],
+      "minutes": [
+        null,
+        60,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        20,
+        null
+      ],
+      "errCost": [
+        null,
+        4000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Aileen Ward (finance manager)",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Accounts",
+        "Email"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Aileen Ward",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 10",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {
+        "feasIntegration": 3
+      }
+    },
+    {
+      "id": "I10",
+      "n": 10,
+      "title": "Weekly cash forecast",
+      "dept": "Finance",
+      "process": "Every Friday I build a 13-week cash forecast from the bank balance, wage dates and supplier payment runs.",
+      "submitted": "2026-07-17",
+      "raisedBy": [
+        "Aileen Ward"
+      ],
+      "email": "aileen.ward@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Forecast or plan"
+      ],
+      "volume": [
+        null,
+        4,
+        null
+      ],
+      "minutes": [
+        null,
+        1800,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Finance manager",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Accounts"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Aileen Ward",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 11",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I11",
+      "n": 11,
+      "title": "Expense receipts from photos",
+      "dept": "Finance",
+      "process": "Shop managers photograph petty-cash receipts and I type them into the accounts, one by one.",
+      "submitted": "2026-07-17",
+      "raisedBy": [
+        "Hamid Rahimi"
+      ],
+      "email": "hamid.rahimi@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Pull details out of documents or forms",
+        "Check images or photos"
+      ],
+      "volume": [
+        null,
+        150,
+        null
+      ],
+      "minutes": [
+        null,
+        40,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        30,
+        null
+      ],
+      "errCost": [
+        null,
+        1000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Finance",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [
+        "Accounts"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 12",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I12",
+      "n": 12,
+      "title": "Chasing late wholesale payments",
+      "dept": "Finance",
+      "process": "Draft polite reminder emails to the cafes and farm shops that buy wholesale and pay late.",
+      "submitted": "2026-07-18",
+      "raisedBy": [
+        "Hamid Rahimi"
+      ],
+      "email": "hamid.rahimi@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Draft or write text"
+      ],
+      "volume": [
+        null,
+        80,
+        null
+      ],
+      "minutes": [
+        null,
+        100,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Finance",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Accounts",
+        "Email"
+      ],
+      "customer": "yes",
+      "personal": "unsure",
+      "people": "no",
+      "owner": "",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 13",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I13",
+      "n": 13,
+      "title": "Shortlisting seasonal applications",
+      "dept": "HR",
+      "process": "At Christmas we get 300+ applications for temporary shop staff. Shortlisting by reading every CV takes days.",
+      "submitted": "2026-07-20",
+      "raisedBy": [
+        "Priya Ashdown"
+      ],
+      "email": "priya.ashdown@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Summarise or read documents",
+        "Sort, tag or route things"
+      ],
+      "volume": [
+        null,
+        25,
+        null
+      ],
+      "minutes": [
+        null,
+        60,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "HR manager",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Email"
+      ],
+      "customer": "no",
+      "personal": "yes",
+      "people": "yes",
+      "owner": "Priya Ashdown",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 14",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I14",
+      "n": 14,
+      "title": "Staff handbook questions",
+      "dept": "HR",
+      "process": "Answer staff questions about holiday, sick pay, uniform and shift swaps from the staff handbook, any time of day.",
+      "submitted": "2026-07-20",
+      "raisedBy": [
+        "Priya Ashdown",
+        "Kofi Mensah"
+      ],
+      "email": "priya.ashdown@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Answer questions"
+      ],
+      "volume": [
+        null,
+        200,
+        null
+      ],
+      "minutes": [
+        null,
+        50,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        50,
+        null
+      ],
+      "errCost": [
+        null,
+        1500,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "HR manager",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Priya Ashdown",
+      "notes": "Site: Head office | Site: Harbour Row | How did you hear about this survey?: Shop meeting | Would you like feedback on your idea?: No",
+      "source": "kettlewick-ideas-form.csv row 15",
+      "mergedFrom": [
+        "I25 HR FAQ bot"
+      ],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I15",
+      "n": 15,
+      "title": "New starter training quiz",
+      "dept": "HR",
+      "process": "Turn the food hygiene and allergen training into short quizzes for new starters, and mark them.",
+      "submitted": "2026-07-21",
+      "raisedBy": [
+        "Owen Pryce"
+      ],
+      "email": "owen.pryce@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Draft or write text"
+      ],
+      "volume": [
+        null,
+        15,
+        null
+      ],
+      "minutes": [
+        null,
+        600,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "HR",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 16",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I16",
+      "n": 16,
+      "title": "Social posts from the day's specials",
+      "dept": "Marketing",
+      "process": "Write the morning Instagram and Facebook posts from the specials board photo each shop sends in.",
+      "submitted": "2026-07-21",
+      "raisedBy": [
+        "Ellie Brandt"
+      ],
+      "email": "ellie.brandt@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Draft or write text",
+        "Check images or photos"
+      ],
+      "volume": [
+        null,
+        120,
+        null
+      ],
+      "minutes": [
+        null,
+        150,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        20,
+        null
+      ],
+      "errCost": [
+        null,
+        500,
+        null
+      ],
+      "revenue": [
+        null,
+        30000,
+        null
+      ],
+      "dataOwner": "Marketing",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Website or online shop"
+      ],
+      "customer": "yes",
+      "personal": "no",
+      "people": "no",
+      "owner": "Ellie Brandt",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 17",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I17",
+      "n": 17,
+      "title": "Replying to online reviews",
+      "dept": "Marketing",
+      "process": "Draft replies to online reviews, especially the unhappy ones, in our own voice.",
+      "submitted": "2026-07-21",
+      "raisedBy": [
+        "Ellie Brandt"
+      ],
+      "email": "ellie.brandt@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Draft or write text"
+      ],
+      "volume": [
+        null,
+        90,
+        null
+      ],
+      "minutes": [
+        null,
+        80,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        30,
+        null
+      ],
+      "errCost": [
+        null,
+        2000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Marketing",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "no",
+      "owner": "Ellie Brandt",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 18",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I18",
+      "n": 18,
+      "title": "Loyalty offers by what people buy",
+      "dept": "Marketing",
+      "process": "Pick which loyalty members get which offer each month, based on what they buy.",
+      "submitted": "2026-07-22",
+      "raisedBy": [
+        "Tasha Moore"
+      ],
+      "email": "tasha.moore@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Sort, tag or route things",
+        "Spot patterns or problems"
+      ],
+      "volume": [
+        null,
+        1,
+        null
+      ],
+      "minutes": [
+        null,
+        2400,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": [
+        30000,
+        55000,
+        80000
+      ],
+      "dataOwner": "Marketing",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Customer records",
+        "Email"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "unsure",
+      "owner": "",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 19",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I19",
+      "n": 19,
+      "title": "Draft replies to customer emails",
+      "dept": "Customer service",
+      "process": "The info@ inbox gets order queries, complaints and allergen questions. We type every reply from scratch, or hunt for an old one to copy and paste.",
+      "submitted": "2026-07-22",
+      "raisedBy": [
+        "Grace Okafor",
+        "Nadia Costa"
+      ],
+      "email": "grace.okafor@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Draft or write text",
+        "Sort, tag or route things"
+      ],
+      "volume": [
+        null,
+        650,
+        null
+      ],
+      "minutes": [
+        50,
+        60,
+        60
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": [
+        null,
+        40,
+        null
+      ],
+      "errCost": [
+        null,
+        1200,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Customer service lead",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Email",
+        "Customer records"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "no",
+      "owner": "Grace Okafor",
+      "notes": "Replies must still be checked by a person before they go. | Site: Head office | Site: Head office | How did you hear about this survey?: Staff newsletter | Would you like feedback on your idea?: Yes",
+      "source": "kettlewick-ideas-form.csv row 20",
+      "mergedFrom": [
+        "I26 Suggested replies for the info@ inbox"
+      ],
+      "status": "pilot",
+      "set": {
+        "pilotUsers": 6,
+        "start": "2026-09-21"
+      }
+    },
+    {
+      "id": "I20",
+      "n": 20,
+      "title": "Phone order notes",
+      "dept": "Customer service",
+      "process": "Take notes from phone orders automatically so the order slip is right first time.",
+      "submitted": "2026-07-23",
+      "raisedBy": [
+        "Grace Okafor"
+      ],
+      "email": "grace.okafor@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Turn speech into notes"
+      ],
+      "volume": [
+        null,
+        300,
+        null
+      ],
+      "minutes": [
+        null,
+        50,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": [
+        null,
+        60,
+        null
+      ],
+      "errCost": [
+        null,
+        2500,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Customer service lead",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [
+        "Production or job sheets"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "no",
+      "owner": "",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 21",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I21",
+      "n": 21,
+      "title": "Complaint tagging and trends",
+      "dept": "Customer service",
+      "process": "Tag every complaint by product, shop and cause, and give a monthly summary of what is going wrong.",
+      "submitted": "2026-07-23",
+      "raisedBy": [
+        "Femi Adeyemi"
+      ],
+      "email": "femi.adeyemi@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Sort, tag or route things",
+        "Summarise or read documents"
+      ],
+      "volume": [
+        null,
+        140,
+        null
+      ],
+      "minutes": [
+        null,
+        40,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Customer service lead",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Email"
+      ],
+      "customer": "no",
+      "personal": "yes",
+      "people": "no",
+      "owner": "Grace Okafor",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 22",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I22",
+      "n": 22,
+      "title": "Refund decision helper",
+      "dept": "Customer service",
+      "process": "Suggest whether to refund, replace or apologise for each complaint, so it is the same answer in every shop.",
+      "submitted": "2026-07-24",
+      "raisedBy": [
+        "Femi Adeyemi"
+      ],
+      "email": "femi.adeyemi@kettlewick.example",
+      "site": "Head office",
+      "help": [
+        "Sort, tag or route things"
+      ],
+      "volume": [
+        null,
+        140,
+        null
+      ],
+      "minutes": [
+        null,
+        30,
+        null
+      ],
+      "share": [
+        5,
+        15,
+        25
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Customer service lead",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Email",
+        "Till and sales"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "yes",
+      "owner": "",
+      "notes": "Site: Head office",
+      "source": "kettlewick-ideas-form.csv row 23",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I27",
+      "n": 27,
+      "title": "Delivery van route planning",
+      "dept": "Operations",
+      "process": "Planning the morning van routes to the ten shops and the wholesale drops. It lives in the driver's head and a printed map.",
+      "submitted": "2026-07-30",
+      "raisedBy": [
+        "Tom Ferrier"
+      ],
+      "email": "",
+      "site": "Head office",
+      "help": [],
+      "volume": [
+        null,
+        26,
+        null
+      ],
+      "minutes": [
+        null,
+        1200,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "",
+      "dataWhere": "paper",
+      "dataWhereText": "on paper / in the driver's head",
+      "systems": [],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Tom Ferrier",
+      "notes": "Site: Head office | How did you hear about this survey?: Shop meeting | Would you like feedback on your idea?: Yes",
+      "source": "kettlewick-shop-workshop.csv row 8",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I28",
+      "n": 28,
+      "title": "Stock-take counts from photos",
+      "dept": "Shops",
+      "process": "Monthly stock-take: count every shelf and the back store by hand. Could AI count from photos?",
+      "submitted": "",
+      "raisedBy": [
+        "Megan Doyle"
+      ],
+      "email": "",
+      "site": "Riverside",
+      "help": [],
+      "volume": [
+        null,
+        10,
+        null
+      ],
+      "minutes": [
+        null,
+        1800,
+        null
+      ],
+      "share": [
+        10,
+        30,
+        60
+      ],
+      "errRate": [
+        null,
+        80,
+        null
+      ],
+      "errCost": [
+        2000,
+        3000,
+        4000
+      ],
+      "revenue": null,
+      "dataOwner": "",
+      "dataWhere": "unknown",
+      "dataWhereText": "Not sure",
+      "systems": [
+        "Ordering and stock"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "",
+      "notes": "Takes the whole evening, twice if the numbers don't add up | Site: Riverside | How did you hear about this survey?: Shop meeting | Would you like feedback on your idea?: No",
+      "source": "kettlewick-shop-workshop.csv row 9",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I29",
+      "n": 29,
+      "title": "Wedding cake quotes",
+      "dept": "Customer service",
+      "process": "Write up wedding cake quotes from the tasting notes, with \"the usual\" options priced in.",
+      "submitted": "2026-07-31",
+      "raisedBy": [
+        "Nadia Costa"
+      ],
+      "email": "",
+      "site": "Head office",
+      "help": [],
+      "volume": [
+        null,
+        12,
+        null
+      ],
+      "minutes": [
+        null,
+        450,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        50,
+        null
+      ],
+      "errCost": [
+        null,
+        5000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Cake team",
+      "dataWhere": "paper",
+      "dataWhereText": "notebook",
+      "systems": [
+        "Email"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "no",
+      "owner": "Nadia Costa",
+      "notes": "Site: Head office | How did you hear about this survey?: Staff newsletter | Would you like feedback on your idea?: Yes",
+      "source": "kettlewick-shop-workshop.csv row 11",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    }
+  ],
+  "notDuplicates": [],
+  "pilots": [
+    {
+      "ideaId": "I01",
+      "title": "Tomorrow's order from today's leftovers",
+      "dept": "Shops",
+      "process": "Every evening the shop manager counts what is left on the shelves, writes it on the waste sheet, then works out tomorrow's order for the bakehouse from memory and last week's sheet. On busy days the order is a guess.",
+      "owner": "Joanne Pike",
+      "status": "scaled",
+      "agreedOn": "2026-08-14",
+      "start": "2026-09-07",
+      "weeks": 6,
+      "baselineWeeks": 2,
+      "extensions": 0,
+      "extendWeeks": 4,
+      "review": "2026-10-26",
+      "volume": 300,
+      "minutes": 250,
+      "hourly": 1420,
+      "errRate": 60,
+      "errCost": 1800,
+      "users": 12,
+      "pilotUsers": 5,
+      "target": 60,
+      "minimum": 12,
+      "adoptionMin": 60,
+      "errorGuard": 10,
+      "level": 90,
+      "cv": 40,
+      "samples": 20,
+      "effort": 8,
+      "spend": 110000,
+      "pilotCost": 830000,
+      "scaleCost": 200000,
+      "runCost": 19400,
+      "annual": [
+        561600,
+        1472400,
+        2921040
+      ],
+      "monthly": 122700,
+      "payback": 100,
+      "flags": [],
+      "reason": "1st, score 73. Worth about £15,620 a year (£5,616 to £29,210), mostly from staff time (about 900 hours a year); held back by the AI skills needed (2 out of 5); first value in about 8 weeks.",
+      "warnings": [],
+      "evidence": {
+        "timelog": {
+          "name": "pilot-order-timelog.csv",
+          "text": "Date,Shop,Manager,Started,Finished,Mistake found next morning?,Notes\r\n24/08/2026,Market Street,Joanne Pike,20:45,21:05,No,\r\n24/08/2026,Mill Lane,Ravi Shah,20:11,20:38,No,\r\n24/08/2026,Harbour Row,Kofi Mensah,20:07,20:28,No,\r\n24/08/2026,Abbey Parade,Sian Holloway,20:11,20:34,No,\r\n25/08/2026,Market Street,Joanne Pike,20:09,20:47,No,\r\n25/08/2026,Mill Lane,Ravi Shah,20:00,20:22,No,\r\n25/08/2026,Harbour Row,Kofi Mensah,20:11,20:34,No,\r\n25/08/2026,Abbey Parade,Sian Holloway,20:01,20:21,No,\r\n26/08/2026,Market Street,Joanne Pike,20:36,20:57,No,\r\n26/08/2026,Mill Lane,Ravi Shah,20:43,21:15,Yes,\r\n26/08/2026,Harbour Row,Kofi Mensah,20:26,21:00,No,\r\n29/08/2026,Mill Lane,Ravi Shah,20:05,23:01,No,forgot to stop the timer\r\n26/08/2026,Abbey Parade,Sian Holloway,20:08,20:34,Yes,\r\n27/08/2026,Market Street,Joanne Pike,20:02,20:28,No,\r\n27/08/2026,Mill Lane,Ravi Shah,20:16,20:33,No,\r\n27/08/2026,Harbour Row,Kofi Mensah,20:47,21:26,No,\r\n27/08/2026,Abbey Parade,Sian Holloway,20:27,21:03,No,\r\n28/08/2026,Market Street,Joanne Pike,20:01,20:17,No,\r\n28/08/2026,Harbour Row,Kofi Mensah,20:42,21:02,No,\r\n28/08/2026,Abbey Parade,Sian Holloway,20:09,20:28,No,\r\n29/08/2026,Market Street,Joanne Pike,20:16,21:08,No,\r\n29/08/2026,Mill Lane,Ravi Shah,20:07,20:39,No,\r\n29/08/2026,Harbour Row,Kofi Mensah,20:04,20:34,No,\r\n29/08/2026,Abbey Parade,Sian Holloway,20:37,20:54,No,\r\n30/08/2026,Market Street,Joanne Pike,20:09,20:33,Yes,\r\n30/08/2026,Mill Lane,Ravi Shah,20:37,20:55,Yes,\r\n30/08/2026,Harbour Row,Kofi Mensah,20:16,20:40,No,\r\n30/08/2026,Abbey Parade,Sian Holloway,20:31,21:01,No,\r\n31/08/2026,Market Street,Joanne Pike,20:30,20:53,No,\r\n31/09/2026,Market Street,Joanne Pike,20:10,20:22,No,date typed wrong\r\n31/08/2026,Mill Lane,Ravi Shah,20:29,20:48,No,\r\n31/08/2026,Harbour Row,Kofi Mensah,20:32,21:17,No,\r\n31/08/2026,Abbey Parade,Sian Holloway,20:45,21:01,No,\r\n01/09/2026,Market Street,Joanne Pike,20:29,20:58,No,\r\n01/09/2026,Mill Lane,Ravi Shah,20:30,20:49,No,\r\n01/09/2026,Harbour Row,Kofi Mensah,20:04,20:42,No,\r\n01/09/2026,Abbey Parade,Sian Holloway,20:30,20:45,Yes,\r\n02/09/2026,Market Street,Joanne Pike,20:35,21:04,No,\r\n02/09/2026,Mill Lane,Ravi Shah,20:35,21:08,No,\r\n02/09/2026,Harbour Row,Kofi Mensah,20:12,20:32,No,\r\n02/09/2026,Abbey Parade,Sian Holloway,20:44,21:01,No,\r\n03/09/2026,Market Street,Joanne Pike,20:45,21:05,No,\r\n03/09/2026,Mill Lane,Ravi Shah,20:04,20:28,No,\r\n03/09/2026,Harbour Row,Kofi Mensah,20:24,21:00,No,\r\n03/09/2026,Abbey Parade,Sian Holloway,20:14,20:41,No,\r\n04/09/2026,Market Street,Joanne Pike,20:25,20:52,No,\r\n04/09/2026,Mill Lane,Ravi Shah,20:22,20:45,Yes,\r\n04/09/2026,Harbour Row,Kofi Mensah,20:23,20:56,No,\r\n04/09/2026,Abbey Parade,Sian Holloway,20:31,21:14,Yes,\r\n05/09/2026,Market Street,Joanne Pike,20:18,20:48,No,\r\n05/09/2026,Mill Lane,Ravi Shah,20:41,21:08,No,\r\n05/09/2026,Harbour Row,Kofi Mensah,20:17,20:46,No,\r\n06/09/2026,Market Street,Joanne Pike,20:03,20:31,Yes,\r\n06/09/2026,Mill Lane,Ravi Shah,20:39,21:05,No,\r\n06/09/2026,Harbour Row,Kofi Mensah,20:31,20:54,No,\r\n06/09/2026,Abbey Parade,Sian Holloway,20:50,21:09,No,\r\n21/09/2026,Market Street,Joanne Pike,20:21,20:37,No,\r\n21/09/2026,Mill Lane,Ravi Shah,20:25,20:42,No,\r\n21/09/2026,Harbour Row,Kofi Mensah,20:20,20:33,No,\r\n21/09/2026,Abbey Parade,Sian Holloway,20:07,20:21,No,\r\n27/09/2026,Harbour Row,Kofi Mensah,20:40,20:41,No,\r\n22/09/2026,Market Street,Joanne Pike,20:08,20:23,No,\r\n22/09/2026,Mill Lane,Ravi Shah,20:08,20:26,No,\r\n22/09/2026,Harbour Row,Kofi Mensah,20:29,20:43,No,\r\n22/09/2026,Abbey Parade,Sian Holloway,20:16,20:26,No,\r\n23/09/2026,Market Street,Joanne Pike,20:00,20:16,No,\r\n23/09/2026,Mill Lane,Ravi Shah,20:04,20:16,No,\r\n23/09/2026,Harbour Row,Kofi Mensah,20:46,21:02,No,\r\n23/09/2026,Abbey Parade,Sian Holloway,20:24,20:38,No,\r\n24/09/2026,Market Street,Joanne Pike,20:28,20:38,No,\r\n24/09/2026,Mill Lane,Ravi Shah,20:39,20:54,No,\r\n24/09/2026,Harbour Row,Kofi Mensah,20:05,20:17,No,\r\n24/09/2026,Abbey Parade,Sian Holloway,20:46,20:59,No,\r\n25/09/2026,Market Street,Joanne Pike,20:34,20:45,No,\r\n02/10/2026,Mill Lane,Ravi Shah,20:15,??,No,phone died\r\n25/09/2026,Mill Lane,Ravi Shah,20:13,20:21,No,\r\n25/09/2026,Harbour Row,Kofi Mensah,20:32,20:45,No,\r\n25/09/2026,Abbey Parade,Sian Holloway,20:16,20:24,No,\r\n26/09/2026,Market Street,Joanne Pike,20:22,20:32,No,\r\n26/09/2026,Mill Lane,Ravi Shah,20:13,20:21,No,\r\n26/09/2026,Harbour Row,Kofi Mensah,20:43,21:03,No,\r\n26/09/2026,Abbey Parade,Sian Holloway,20:26,20:34,No,\r\n27/09/2026,Market Street,Joanne Pike,20:22,20:33,No,\r\n27/09/2026,Mill Lane,Ravi Shah,20:18,20:34,No,\r\n27/09/2026,Harbour Row,Kofi Mensah,20:14,20:23,No,\r\n27/09/2026,Abbey Parade,Sian Holloway,20:09,20:22,No,\r\n28/09/2026,Market Street,Joanne Pike,20:23,20:34,No,\r\n28/09/2026,Mill Lane,Ravi Shah,20:50,21:03,No,\r\n28/09/2026,Harbour Row,Kofi Mensah,20:24,20:47,No,\r\n28/09/2026,Abbey Parade,Sian Holloway,20:44,20:52,No,\r\n29/09/2026,Market Street,Joanne Pike,20:03,20:17,No,\r\n29/09/2026,Mill Lane,Ravi Shah,20:28,20:42,No,\r\n29/09/2026,Harbour Row,Kofi Mensah,20:48,21:11,Yes,\r\n29/09/2026,Abbey Parade,Sian Holloway,20:13,20:28,No,\r\n30/09/2026,Market Street,Joanne Pike,20:50,21:07,No,\r\n30/09/2026,Mill Lane,Ravi Shah,20:13,20:23,No,\r\n30/09/2026,Harbour Row,Kofi Mensah,20:49,20:58,No,\r\n30/09/2026,Abbey Parade,Sian Holloway,20:27,20:37,No,\r\n01/10/2026,Market Street,Joanne Pike,20:41,20:54,No,\r\n01/10/2026,Mill Lane,Ravi Shah,20:44,21:02,No,\r\n01/10/2026,Harbour Row,Kofi Mensah,20:46,20:55,No,\r\n01/10/2026,Abbey Parade,Sian Holloway,20:27,20:43,No,\r\n02/10/2026,Market Street,Joanne Pike,20:07,20:20,No,\r\n02/10/2026,Mill Lane,Ravi Shah,20:06,20:17,No,\r\n02/10/2026,Harbour Row,Kofi Mensah,20:39,20:54,No,\r\n02/10/2026,Abbey Parade,Sian Holloway,20:24,20:35,No,\r\n03/10/2026,Market Street,Joanne Pike,20:16,20:26,No,\r\n03/10/2026,Mill Lane,Ravi Shah,20:30,20:45,No,\r\n03/10/2026,Harbour Row,Kofi Mensah,20:28,20:46,No,\r\n03/10/2026,Abbey Parade,Sian Holloway,20:16,20:35,No,\r\n04/10/2026,Market Street,Joanne Pike,20:29,20:45,No,\r\n04/10/2026,Mill Lane,Ravi Shah,20:13,20:35,No,\r\n04/10/2026,Harbour Row,Kofi Mensah,20:18,20:31,No,\r\n04/10/2026,Abbey Parade,Sian Holloway,20:07,20:20,No,\r\n05/10/2026,Market Street,Joanne Pike,20:22,20:42,No,\r\n05/10/2026,Mill Lane,Ravi Shah,20:15,20:26,No,\r\n05/10/2026,Harbour Row,Kofi Mensah,20:39,20:57,No,\r\n05/10/2026,Abbey Parade,Sian Holloway,20:03,20:15,No,\r\n06/10/2026,Market Street,Joanne Pike,20:21,20:35,No,\r\n06/10/2026,Mill Lane,Ravi Shah,20:26,20:38,No,\r\n06/10/2026,Harbour Row,Kofi Mensah,20:03,20:16,No,\r\n06/10/2026,Abbey Parade,Sian Holloway,20:46,21:01,No,\r\n07/10/2026,Market Street,Joanne Pike,20:18,20:26,No,\r\n07/10/2026,Mill Lane,Ravi Shah,20:21,20:36,No,\r\n07/10/2026,Harbour Row,Kofi Mensah,20:09,20:21,No,\r\n07/10/2026,Abbey Parade,Sian Holloway,20:25,20:36,Yes,\r\n08/10/2026,Market Street,Joanne Pike,20:20,20:32,No,\r\n08/10/2026,Mill Lane,Ravi Shah,20:31,20:46,No,\r\n08/10/2026,Harbour Row,Kofi Mensah,20:28,20:41,No,\r\n08/10/2026,Abbey Parade,Sian Holloway,20:15,20:32,No,\r\n09/10/2026,Market Street,Joanne Pike,20:15,20:25,No,\r\n09/10/2026,Mill Lane,Ravi Shah,20:25,20:38,No,\r\n09/10/2026,Harbour Row,Kofi Mensah,20:40,20:51,No,\r\n09/10/2026,Abbey Parade,Sian Holloway,20:29,20:43,No,\r\n10/10/2026,Market Street,Joanne Pike,20:38,20:50,No,\r\n10/10/2026,Mill Lane,Ravi Shah,20:35,20:46,No,\r\n10/10/2026,Harbour Row,Kofi Mensah,20:49,20:57,No,\r\n10/10/2026,Abbey Parade,Sian Holloway,20:21,20:28,No,\r\n11/10/2026,Market Street,Joanne Pike,20:32,20:48,No,\r\n11/10/2026,Mill Lane,Ravi Shah,20:01,20:10,No,\r\n11/10/2026,Harbour Row,Kofi Mensah,20:48,20:59,No,\r\n11/10/2026,Abbey Parade,Sian Holloway,20:46,21:08,Yes,\r\n12/10/2026,Market Street,Joanne Pike,20:09,20:21,No,\r\n12/10/2026,Mill Lane,Ravi Shah,20:17,20:31,No,\r\n12/10/2026,Harbour Row,Kofi Mensah,20:00,20:13,No,\r\n12/10/2026,Abbey Parade,Sian Holloway,20:44,20:54,No,\r\n13/10/2026,Market Street,Joanne Pike,20:32,20:45,No,\r\n13/10/2026,Mill Lane,Ravi Shah,20:31,20:52,No,\r\n13/10/2026,Harbour Row,Kofi Mensah,20:17,20:26,No,\r\n13/10/2026,Abbey Parade,Sian Holloway,20:11,20:24,No,\r\n14/10/2026,Market Street,Joanne Pike,20:21,20:34,No,\r\n14/10/2026,Mill Lane,Ravi Shah,20:07,20:17,No,\r\n14/10/2026,Harbour Row,Kofi Mensah,20:25,20:39,No,\r\n14/10/2026,Abbey Parade,Sian Holloway,20:04,20:23,No,\r\n15/10/2026,Market Street,Joanne Pike,20:28,20:38,No,\r\n15/10/2026,Mill Lane,Ravi Shah,20:19,20:36,Yes,\r\n15/10/2026,Harbour Row,Kofi Mensah,20:16,20:33,No,\r\n15/10/2026,Abbey Parade,Sian Holloway,20:29,20:39,No,\r\n16/10/2026,Market Street,Joanne Pike,20:09,20:20,No,\r\n16/10/2026,Mill Lane,Ravi Shah,20:30,20:40,No,\r\n16/10/2026,Harbour Row,Kofi Mensah,20:43,21:02,No,\r\n16/10/2026,Abbey Parade,Sian Holloway,20:17,20:29,No,\r\n17/10/2026,Market Street,Joanne Pike,20:28,20:36,No,\r\n17/10/2026,Mill Lane,Ravi Shah,20:19,20:37,No,\r\n17/10/2026,Harbour Row,Kofi Mensah,20:16,20:32,No,\r\n17/10/2026,Abbey Parade,Sian Holloway,20:41,20:47,No,\r\n18/10/2026,Market Street,Joanne Pike,20:09,20:27,No,\r\n18/10/2026,Mill Lane,Ravi Shah,20:22,20:33,No,\r\n18/10/2026,Harbour Row,Kofi Mensah,20:40,20:55,No,\r\n18/10/2026,Abbey Parade,Sian Holloway,20:41,20:56,No,\r\n"
+        },
+        "errorlog": null,
+        "usage": {
+          "name": "pilot-order-usage.csv",
+          "text": "Timestamp,User email,Workspace,Action\r\n2026-09-07T19:40:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-07T21:44:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-07T21:08:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-07T20:06:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-07T19:25:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-07T21:13:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-07T21:52:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-07T20:33:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-07T21:09:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-08T20:14:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-08T21:31:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-08T21:45:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-08T21:06:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-08T20:08:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-08T19:14:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-09T20:02:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-09T20:29:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-09T20:22:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-09T20:41:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-09T20:06:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-10T19:32:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-10T19:22:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-10T19:00:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-10T20:01:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-10T20:35:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-10T21:19:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-10T21:51:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-10T19:03:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-11T20:09:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-11T20:08:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-11T21:32:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-11T20:41:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-11T20:29:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-11T19:25:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-12T21:01:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-12T19:39:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-12T19:22:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-12T21:51:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-12T21:03:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-12T19:39:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-12T20:59:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-12T21:31:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-13T21:19:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-13T19:30:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-13T20:47:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-13T20:54:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-13T19:05:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-13T21:36:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-13T20:35:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-14T20:49:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-14T20:40:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-14T19:25:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-14T20:04:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-14T20:20:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-14T19:54:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-14T21:59:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-15T20:30:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-15T21:04:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-15T21:22:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-15T19:20:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-15T19:01:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-15T20:43:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-15T21:23:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-15T20:12:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-15T20:29:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-15T20:29:00Z,callum.reid@kettlewick.example,Shop ordering,submit_order\r\n2026-09-15T21:11:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-16T21:11:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-16T21:03:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-16T20:57:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-16T20:29:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-16T20:08:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-16T19:00:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-17T19:31:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-17T20:42:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-17T19:51:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-17T20:56:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-17T21:07:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-17T19:41:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-18T19:05:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-18T21:32:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-18T20:25:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-18T20:30:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-18T21:16:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-18T21:57:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-18T20:51:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-18T20:47:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-18T19:23:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-18T19:01:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-18T19:40:00Z,callum.reid@kettlewick.example,Shop ordering,submit_order\r\n2026-09-19T20:13:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-19T21:33:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-19T21:40:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-19T21:46:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-19T21:52:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-19T21:35:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-19T20:06:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-20T19:41:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-20T20:53:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-20T20:09:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-20T22:00:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-20T20:31:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-20T20:48:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-20T19:11:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-20T21:57:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-20T21:40:00Z,callum.reid@kettlewick.example,Shop ordering,submit_order\r\n2026-09-21T21:22:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-21T21:36:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-21T21:10:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-21T20:03:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-21T20:36:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-21T21:52:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-21T21:00:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-21T20:43:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-21T19:35:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-22T20:41:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-22T21:26:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-23T19:45:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-23T21:03:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-23T19:42:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-23T21:59:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-23T19:51:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-23T19:54:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-24T21:35:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-09-24T21:53:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-24T19:30:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-24T19:44:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-24T21:55:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-25T20:18:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-25T19:21:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-25T19:31:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-25T20:22:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-25T21:15:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-25T20:42:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-25T19:16:00Z,callum.reid@kettlewick.example,Shop ordering,edit_order\r\n2026-09-25T20:27:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-26T21:46:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-26T21:13:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-26T20:12:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-26T21:23:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-26T21:53:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-26T21:34:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-26T19:30:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-26T19:20:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-26T20:01:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-27T21:07:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-27T19:19:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-28T19:05:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-28T21:46:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-28T21:17:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-28T21:06:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-28T19:18:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-28T21:20:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-28T20:56:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-28T19:50:00Z,callum.reid@kettlewick.example,Shop ordering,submit_order\r\n2026-09-28T21:25:00Z,callum.reid@kettlewick.example,Shop ordering,edit_order\r\n2026-09-29T21:31:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-29T20:13:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-29T21:56:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-29T19:02:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-09-29T21:12:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-09-29T22:00:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-09-29T19:24:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-30T20:50:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-09-30T20:59:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-30T21:11:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-30T20:47:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-09-30T20:13:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-09-30T19:17:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-01T20:57:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-01T21:06:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-01T21:09:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-01T19:27:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-01T22:00:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-02T21:23:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-02T21:01:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-02T19:22:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-02T19:17:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-02T20:46:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-03T21:03:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-03T21:23:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-03T19:20:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-03T19:05:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-03T19:55:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-03T19:10:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-03T19:24:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-03T21:07:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-03T21:37:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-03T19:47:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-04T21:31:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-04T20:20:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-04T20:28:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-04T20:45:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-04T19:29:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-04T20:22:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-04T19:32:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-05T21:27:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-05T20:20:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-05T20:27:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-05T19:46:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-05T21:25:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-05T21:48:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-05T20:24:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-05T20:56:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-05T21:44:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-05T19:35:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-06T21:35:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-06T19:15:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-06T20:12:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-06T20:46:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-06T21:13:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-06T20:29:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-06T20:51:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-07T19:01:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-07T19:31:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-07T21:07:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-07T21:54:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-07T19:14:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-07T19:21:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-07T20:26:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-08T19:20:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-08T19:21:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-08T20:29:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-08T19:34:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-08T19:42:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-08T19:21:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-09T21:34:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-09T20:32:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-09T20:06:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-09T21:06:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-09T19:31:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-09T20:43:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-10T20:01:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-10T19:52:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-10T21:35:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-10T19:37:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-10T21:51:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-10T20:58:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-10T21:44:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-10T21:57:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-11T20:18:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-11T20:41:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-11T20:33:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-11T20:35:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-12T19:11:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-12T19:59:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-12T20:21:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-12T21:35:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-12T20:58:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-12T19:34:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-12T20:52:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-12T19:24:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-12T20:48:00Z,callum.reid@kettlewick.example,Shop ordering,submit_order\r\n2026-10-13T21:25:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-13T19:29:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-13T19:53:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-13T20:55:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-13T19:14:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-13T21:20:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-13T20:59:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-14T19:32:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-14T20:00:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-14T20:47:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-14T19:15:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-14T20:18:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-15T19:43:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-15T22:00:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-15T20:12:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-15T20:40:00Z,ravi.shah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-15T19:45:00Z,ravi.shah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-15T21:10:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-15T19:09:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-16T19:50:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-16T19:48:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-16T20:30:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-16T20:26:00Z,kofi.mensah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-16T21:35:00Z,sian.holloway@kettlewick.example,Shop ordering,edit_order\r\n2026-10-16T20:05:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-16T19:48:00Z,callum.reid@kettlewick.example,Shop ordering,submit_order\r\n2026-10-17T20:22:00Z,joanne.pike@kettlewick.example,Shop ordering,submit_order\r\n2026-10-17T21:11:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-17T19:47:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-17T22:00:00Z,callum.reid@kettlewick.example,Shop ordering,submit_order\r\n2026-10-17T20:55:00Z,callum.reid@kettlewick.example,Shop ordering,edit_order\r\n2026-10-17T19:36:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-18T21:01:00Z,joanne.pike@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-18T19:21:00Z,joanne.pike@kettlewick.example,Shop ordering,edit_order\r\n2026-10-18T20:00:00Z,ravi.shah@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-18T19:09:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-18T19:07:00Z,kofi.mensah@kettlewick.example,Shop ordering,submit_order\r\n2026-10-18T19:32:00Z,kofi.mensah@kettlewick.example,Shop ordering,edit_order\r\n2026-10-18T21:50:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-18T21:11:00Z,sian.holloway@kettlewick.example,Shop ordering,submit_order\r\n2026-10-18T19:49:00Z,sian.holloway@kettlewick.example,Shop ordering,suggest_order\r\n2026-10-18T21:33:00Z,callum.reid@kettlewick.example,Shop ordering,suggest_order\r\n"
+        }
+      }
+    },
+    {
+      "ideaId": "I19",
+      "title": "Draft replies to customer emails",
+      "dept": "Customer service",
+      "process": "The info@ inbox gets order queries, complaints and allergen questions. We type every reply from scratch, or hunt for an old one to copy and paste.",
+      "owner": "Grace Okafor",
+      "status": "agreed",
+      "agreedOn": "2026-08-14",
+      "start": "2026-09-21",
+      "weeks": 6,
+      "baselineWeeks": 2,
+      "extensions": 0,
+      "extendWeeks": 4,
+      "review": "2026-11-09",
+      "volume": 650,
+      "minutes": 60,
+      "hourly": 1640,
+      "errRate": 40,
+      "errCost": 1200,
+      "users": 6,
+      "pilotUsers": 6,
+      "target": 35,
+      "minimum": 13,
+      "adoptionMin": 60,
+      "errorGuard": 10,
+      "level": 90,
+      "cv": 40,
+      "samples": 41,
+      "effort": 7,
+      "spend": 110000,
+      "pilotCost": 740000,
+      "scaleCost": 200000,
+      "runCost": 12200,
+      "annual": [
+        200028,
+        634920,
+        1348992
+      ],
+      "monthly": 52910,
+      "payback": 231,
+      "flags": [
+        "uses personal data",
+        "customers would see it"
+      ],
+      "reason": "6th, score 50. Worth about £6,815 a year (£2,000 to £13,490), mostly from staff time (about 273 hours a year); straightforward to set up (ease 65 out of 100); first value in about 11 weeks. Needs a governance review first: uses personal data and customers would see it. Behind Staff handbook questions (53) mainly on ease (84 against 65 out of 100).",
+      "warnings": [],
+      "evidence": {
+        "timelog": {
+          "name": "pilot-replies-timelog.csv",
+          "text": "Logged at,Agent,Phase,Email type,Duration (mm:ss),Needed correcting?\r\n2026-09-13 12:51,Ines Barros,Baseline,Complaint,7:52,No\r\n2026-09-17 13:23,Grace Okafor,Baseline,Wholesale,5:25,No\r\n2026-09-14 12:26,Nadia Costa,Baseline,Allergen question,3:28,No\r\n2026-09-15 13:56,Nadia Costa,Baseline,Allergen question,5:42,No\r\n2026-09-12 10:33,Nadia Costa,Baseline,Wholesale,5:47,No\r\n2026-09-17 10:37,Nadia Costa,Baseline,Other,8:32,No\r\n2026-09-08 09:58,Rosa Quint,Baseline,Wholesale,19:36,No\r\n2026-09-18 13:08,Grace Okafor,Baseline,Order query,3:03,No\r\n2026-09-11 10:49,Ines Barros,Baseline,Complaint,11:36,No\r\n2026-09-13 12:00,Will Hartley,Baseline,Allergen question,6:13,No\r\n2026-09-08 10:41,Will Hartley,Baseline,Order query,8:49,No\r\n2026-09-11 11:06,Nadia Costa,Baseline,Allergen question,6:22,No\r\n2026-09-14 13:39,Femi Adeyemi,Baseline,Wholesale,3:27,\r\n2026-09-11 13:55,Nadia Costa,Baseline,Other,3:57,No\r\n2026-09-17 10:24,Femi Adeyemi,Baseline,Allergen question,8:25,No\r\n2026-09-11 15:27,Grace Okafor,Baseline,Allergen question,7:35,No\r\n2026-09-08 11:07,Ines Barros,Baseline,Order query,11:00,No\r\n2026-09-09 10:02,Ines Barros,Baseline,Other,7:25,No\r\n2026-09-13 15:31,Nadia Costa,Baseline,Wholesale,2:16,No\r\n2026-09-30 11:20,Nadia Costa,Pilot,Complaint,ten mins?,No\r\n2026-09-17 15:46,Grace Okafor,Baseline,Allergen question,6:15,No\r\n2026-09-10 13:59,Will Hartley,Baseline,Order query,6:45,No\r\n2026-09-10 15:20,Ines Barros,Baseline,Allergen question,6:35,No\r\n2026-09-17 14:16,Grace Okafor,Baseline,Complaint,6:33,No\r\n2026-09-20 15:22,Rosa Quint,Baseline,Complaint,5:07,Yes\r\n2026-09-13 15:34,Ines Barros,Baseline,Other,8:30,No\r\n2026-09-15 09:37,Nadia Costa,Baseline,Complaint,7:42,No\r\n2026-09-11 09:21,Femi Adeyemi,Baseline,Allergen question,8:14,No\r\n2026-09-11 13:33,Will Hartley,Baseline,Order query,7:38,\r\n2026-09-20 09:56,Ines Barros,Baseline,Order query,6:29,No\r\n2026-09-11 12:24,Rosa Quint,Baseline,Wholesale,5:00,No\r\n2026-09-14 13:42,Grace Okafor,Baseline,Allergen question,4:25,No\r\n2026-09-07 09:42,Nadia Costa,Baseline,Complaint,5:28,No\r\n2026-09-10 10:58,Grace Okafor,Baseline,Other,3:23,No\r\n2026-09-07 09:35,Grace Okafor,Baseline,Wholesale,9:41,No\r\n2026-09-16 11:56,Nadia Costa,Baseline,Complaint,4:50,No\r\n2026-09-20 12:34,Nadia Costa,Baseline,Wholesale,6:32,No\r\n2026-09-20 11:09,Femi Adeyemi,Baseline,Other,7:14,No\r\n2026-09-10 10:01,Will Hartley,Baseline,Order query,10:39,No\r\n2026-09-16 11:58,Ines Barros,Baseline,Other,3:52,No\r\n2026-09-10 10:05,Femi Adeyemi,Baseline,Order query,1:57:12,No\r\n2026-09-18 15:25,Nadia Costa,Baseline,Wholesale,5:38,No\r\n2026-09-19 09:36,Nadia Costa,Baseline,Order query,5:23,\r\n2026-09-09 13:33,Nadia Costa,Baseline,Complaint,3:14,No\r\n2026-09-11 13:50,Grace Okafor,Baseline,Wholesale,8:01,No\r\n2026-09-15 12:42,Ines Barros,Baseline,Complaint,5:01,No\r\n2026-10-16 11:05,Nadia Costa,Pilot,Other,11:15,No\r\n2026-10-27 09:39,Grace Okafor,Pilot,Allergen question,3:31,No\r\n2026-10-26 13:29,Nadia Costa,Pilot,Wholesale,7:33,No\r\n2026-10-24 09:20,Grace Okafor,Pilot,Wholesale,3:12,No\r\n2026-10-29 12:39,Grace Okafor,Pilot,Allergen question,5:31,No\r\n2026-10-26 10:26,Ines Barros,Pilot,Complaint,2:04,No\r\n2026-10-15 10:33,Grace Okafor,Pilot,Other,3:46,No\r\n2026-10-23 14:46,Femi Adeyemi,Pilot,Complaint,5:00,No\r\n2026-10-27 11:45,Femi Adeyemi,Pilot,Order query,6:09,No\r\n2026-10-12 09:17,Nadia Costa,Pilot,Order query,4:31,No\r\n2026-10-16 11:38,Grace Okafor,Pilot,Other,5:50,No\r\n2026-10-27 13:03,Ines Barros,Pilot,Other,8:44,\r\n2026-10-22 13:19,Nadia Costa,Pilot,Allergen question,2:08,No\r\n2026-10-27 15:41,Grace Okafor,Pilot,Other,2:44,No\r\n2026-10-26 12:46,Grace Okafor,Pilot,Wholesale,5:00,No\r\n2026-10-14 10:16,Grace Okafor,Pilot,Wholesale,6:47,No\r\n2026-10-18 14:34,Femi Adeyemi,Pilot,Wholesale,6:12,No\r\n2026-10-26 15:08,Grace Okafor,Pilot,Order query,3:50,Yes\r\n2026-10-25 10:13,Grace Okafor,Pilot,Wholesale,7:59,No\r\n2026-10-28 09:53,Grace Okafor,Pilot,Complaint,6:05,No\r\n2026-10-29 09:14,Femi Adeyemi,Pilot,Other,4:05,No\r\n2026-10-28 09:43,Nadia Costa,Pilot,Wholesale,6:28,No\r\n2026-10-13 14:00,Grace Okafor,Pilot,Wholesale,3:47,\r\n2026-10-19 13:49,Femi Adeyemi,Pilot,Allergen question,3:04,No\r\n2026-10-19 10:31,Femi Adeyemi,Pilot,Allergen question,4:45,No\r\n2026-10-31 15:39,Grace Okafor,Pilot,Allergen question,6:39,No\r\n2026-10-25 11:54,Femi Adeyemi,Pilot,Allergen question,4:13,No\r\n2026-10-23 09:06,Nadia Costa,Pilot,Complaint,4:38,No\r\n2026-10-20 12:21,Grace Okafor,Pilot,Allergen question,14:09,No\r\n2026-10-30 09:49,Grace Okafor,Pilot,Allergen question,3:50,No\r\n2026-10-13 13:26,Femi Adeyemi,Pilot,Order query,3:59,No\r\n2026-10-25 13:37,Ines Barros,Pilot,Wholesale,8:55,No\r\n2026-10-25 14:01,Grace Okafor,Pilot,Complaint,9:26,No\r\n2026-10-12 14:03,Nadia Costa,Pilot,Complaint,2:47,No\r\n2026-10-24 13:55,Grace Okafor,Pilot,Allergen question,6:57,No\r\n2026-10-30 15:36,Ines Barros,Pilot,Allergen question,4:39,No\r\n2026-10-22 15:25,Nadia Costa,Pilot,Order query,13:57,Yes\r\n2026-10-15 13:10,Nadia Costa,Pilot,Wholesale,3:53,No\r\n2026-10-19 15:17,Grace Okafor,Pilot,Allergen question,5:12,No\r\n2026-10-31 11:30,Grace Okafor,Pilot,Wholesale,5:20,No\r\n2026-10-24 10:44,Femi Adeyemi,Pilot,Order query,6:51,No\r\n2026-10-18 10:53,Grace Okafor,Pilot,Allergen question,3:34,No\r\n2026-10-19 12:19,Ines Barros,Pilot,Order query,3:12,No\r\n2026-10-28 14:03,Femi Adeyemi,Pilot,Allergen question,1:58,No\r\n2026-10-16 14:14,Grace Okafor,Pilot,Allergen question,5:00,No\r\n2026-10-31 13:56,Nadia Costa,Pilot,Other,6:23,No\r\n"
+        },
+        "errorlog": null,
+        "usage": {
+          "name": "pilot-replies-usage.csv",
+          "text": "Date,User,Sessions\r\n21/09/2026,Nadia Costa,1\r\n22/09/2026,Grace Okafor,9\r\n22/09/2026,Femi Adeyemi,9\r\n22/09/2026,Ines Barros,2\r\n23/09/2026,Nadia Costa,6\r\n23/09/2026,Ines Barros,3\r\n24/09/2026,Grace Okafor,3\r\n24/09/2026,Nadia Costa,9\r\n24/09/2026,Ines Barros,8\r\n25/09/2026,Grace Okafor,8\r\n25/09/2026,Nadia Costa,2\r\n25/09/2026,Femi Adeyemi,7\r\n25/09/2026,Ines Barros,8\r\n28/09/2026,Grace Okafor,8\r\n,Grace Okafor,4\r\n28/09/2026,Femi Adeyemi,9\r\n28/09/2026,Ines Barros,2\r\n29/09/2026,Grace Okafor,8\r\n29/09/2026,Nadia Costa,8\r\n29/09/2026,Femi Adeyemi,2\r\n29/09/2026,Ines Barros,5\r\n30/09/2026,Grace Okafor,1\r\n30/09/2026,Nadia Costa,6\r\n30/09/2026,Ines Barros,8\r\n01/10/2026,Grace Okafor,7\r\n01/10/2026,Nadia Costa,6\r\n02/10/2026,Ines Barros,7\r\n05/10/2026,Grace Okafor,6\r\n05/10/2026,Nadia Costa,1\r\n05/10/2026,Femi Adeyemi,9\r\n05/10/2026,Ines Barros,9\r\n06/10/2026,Grace Okafor,6\r\n06/10/2026,Nadia Costa,7\r\n06/10/2026,Femi Adeyemi,5\r\n06/10/2026,Ines Barros,8\r\n07/10/2026,Nadia Costa,8\r\n07/10/2026,Femi Adeyemi,5\r\n07/10/2026,Ines Barros,5\r\n08/10/2026,Grace Okafor,2\r\n08/10/2026,Femi Adeyemi,6\r\n09/10/2026,Grace Okafor,3\r\n09/10/2026,Nadia Costa,9\r\n09/10/2026,Femi Adeyemi,9\r\n09/10/2026,Ines Barros,6\r\n12/10/2026,Grace Okafor,3\r\n12/10/2026,Nadia Costa,2\r\n12/10/2026,Ines Barros,7\r\n13/10/2026,Grace Okafor,9\r\n13/10/2026,Nadia Costa,7\r\n13/10/2026,Femi Adeyemi,6\r\n13/10/2026,Ines Barros,1\r\n14/10/2026,Grace Okafor,4\r\n14/10/2026,Nadia Costa,8\r\n14/10/2026,Femi Adeyemi,7\r\n14/10/2026,Ines Barros,6\r\n15/10/2026,Grace Okafor,7\r\n15/10/2026,Femi Adeyemi,6\r\n15/10/2026,Ines Barros,2\r\n16/10/2026,Grace Okafor,6\r\n16/10/2026,Nadia Costa,3\r\n16/10/2026,Femi Adeyemi,8\r\n19/10/2026,Grace Okafor,8\r\n19/10/2026,Femi Adeyemi,4\r\n19/10/2026,Ines Barros,8\r\n20/10/2026,Grace Okafor,5\r\n20/10/2026,Nadia Costa,7\r\n20/10/2026,Femi Adeyemi,9\r\n20/10/2026,Ines Barros,5\r\n21/10/2026,Nadia Costa,6\r\n22/10/2026,Grace Okafor,6\r\n22/10/2026,Nadia Costa,4\r\n22/10/2026,Ines Barros,4\r\n23/10/2026,Nadia Costa,1\r\n26/10/2026,Nadia Costa,6\r\n26/10/2026,Femi Adeyemi,4\r\n26/10/2026,Ines Barros,3\r\n27/10/2026,Grace Okafor,4\r\n27/10/2026,Nadia Costa,4\r\n27/10/2026,Ines Barros,7\r\n28/10/2026,Grace Okafor,5\r\n28/10/2026,Nadia Costa,5\r\n29/10/2026,Grace Okafor,4\r\n29/10/2026,Nadia Costa,4\r\n29/10/2026,Ines Barros,6\r\n30/10/2026,Grace Okafor,3\r\n30/10/2026,Nadia Costa,7\r\n30/10/2026,Femi Adeyemi,6\r\n30/10/2026,Ines Barros,6\r\n"
+        }
+      }
+    }
+  ],
+  "decisions": [
+    {
+      "date": "2026-10-27",
+      "ideaId": "I01",
+      "title": "Tomorrow's order from today's leftovers",
+      "verdict": "scale",
+      "ruleSaid": "scale",
+      "saving": 4942,
+      "low": 4520,
+      "high": 5334,
+      "adoption": 100,
+      "errorChange": -112,
+      "by": "Rhona Patel",
+      "reasons": "The time saving clears the bar: the 90% interval runs from 45% to 53% (central 49%), all at or above the minimum worthwhile 12%. Adoption is 100% of the 5 pilot users, against 60% needed. Mistakes went from 14.8 to 3.6 per 100 tasks, within the guardrail of 1.",
+      "note": "Roll out to all ten shops from November; keep the time log going in two shops for a month."
+    }
+  ],
+  "imports": [
+    {
+      "name": "kettlewick-ideas-form.csv",
+      "date": "2026-07-27",
+      "rows": 22,
+      "added": 22,
+      "repeats": 0,
+      "problems": 0
+    },
+    {
+      "name": "kettlewick-shop-workshop.csv",
+      "date": "2026-07-31",
+      "rows": 8,
+      "added": 7,
+      "repeats": 0,
+      "problems": 3
+    }
+  ]
+}

@@ -1,0 +1,251 @@
+// Tests of the browser model, loaded from the MODEL block in app/index.html (or src/model.js before the first build).
+// Run with: node --test tests/
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+function loadModel() {
+  const appPath = path.join(root, 'app', 'index.html');
+  let source;
+  if (fs.existsSync(appPath)) {
+    const html = fs.readFileSync(appPath, 'utf8');
+    source = html.slice(html.indexOf('/* MODEL START */'), html.indexOf('/* MODEL END */') + 15);
+  } else source = fs.readFileSync(path.join(root, 'src', 'model.js'), 'utf8');
+  const box = { module: { exports: {} } };
+  vm.createContext(box);
+  vm.runInContext(source, box);
+  return box.module.exports;
+}
+const M = loadModel();
+const data = (name) => fs.readFileSync(path.join(root, 'data', name), 'utf8');
+const plain = (x) => JSON.parse(JSON.stringify(x));
+// Values made inside the model's sandbox have their own Array prototype, so compare them as JSON.
+const same = (actual, expected, msg) => assert.deepEqual(plain(actual), expected, msg);
+
+test('dates: civil days round trip and UK, ISO, text and serial dates', () => {
+  for (let d = -800; d < 30000; d += 37) assert.equal(M.fromIso(M.iso(d)), d);
+  assert.equal(M.iso(M.parseWhen('29/07/2026 14:05').day), '2026-07-29');
+  assert.equal(M.parseWhen('29/07/2026 14:05').secs, 14 * 3600 + 5 * 60);
+  assert.equal(M.iso(M.parseWhen('2026-07-14 08:41:12').day), '2026-07-14');
+  assert.equal(M.iso(M.parseWhen('Tue 14 Jul 2026').day), '2026-07-14');
+  assert.equal(M.iso(M.parseWhen('07/29/2026').day), '2026-07-29', 'a month-first date is read when the day cannot be a month');
+  assert.equal(M.iso(M.parseWhen('46217').day), '2026-07-14', 'spreadsheet serial numbers');
+  assert.equal(M.parseWhen('31/09/2026'), null, 'an impossible date is refused');
+  assert.equal(M.parseWhen('last Tuesday'), null);
+  assert.equal(M.parseClock('9:05 pm'), 21 * 3600 + 300);
+  assert.equal(M.dateText(M.fromIso('2026-11-28')), 'Sat 28 Nov 2026');
+});
+
+test('CSV: quotes, commas, line breaks, byte order mark, blank rows, title lines and delimiters', () => {
+  const t = M.readTable('\ufeffSurvey responses\n\nName,Idea,Notes\n"Smith, Jo","Say ""hello""","line one\nline two"\n,,\nA,B,C\n');
+  assert.equal(t.error, '');
+  same(t.headers, ['Name', 'Idea', 'Notes']);
+  assert.equal(t.rows.length, 2);
+  same(t.rows[0].cells, ['Smith, Jo', 'Say "hello"', 'line one\nline two']);
+  assert.equal(t.blank, 1);
+  assert.equal(M.detectDelimiter('a;b;c\n1;2;3\n'), ';');
+  assert.equal(M.detectDelimiter('Idea\tTeam\tNotes, more\nx\ty\tz\n'), '\t');
+  assert.match(M.readTable('PK\u0003\u0004rubbish').error, /workbook/);
+  assert.match(M.readTable('').error, /empty/);
+  assert.equal(M.toCsv([['=SUM(A1)', 'a,b', 'say "hi"']]), "'=SUM(A1),\"a,b\",\"say \"\"hi\"\"\"\r\n");
+});
+
+test('answers: ranges, units, bands, rates and money are read, and unreadable ones are reported', () => {
+  same(M.readVolume('200-300').v, [200, 250, 300]);
+  same(M.readVolume('about 50 a week').v, [null, 217, null]);
+  same(M.readVolume('10 a day').v, [null, 300, null]);
+  same(M.readVolume('300 a year').v, [null, 25, null]);
+  same(M.readVolume('1,200').v, [null, 1200, null]);
+  assert.equal(M.readVolume('loads').err, 'not a number');
+  same(M.readMinutes('2 hours').v, [null, 1200, null]);
+  same(M.readMinutes('90 seconds').v, [null, 15, null]);
+  same(M.readMinutes('1h 30m').v, [null, 900, null]);
+  same(M.readMinutes('20-30').v, [200, 250, 300]);
+  same(M.readMinutes('half an hour').v, [null, 300, null]);
+  same(M.readShare('Half or more').v, [40, 60, 80]);
+  same(M.readShare('About a quarter to a half').v, [20, 35, 50]);
+  same(M.readShare('40%').v, [null, 40, null]);
+  same(M.readRate('1 in 50').v, [null, 20, null]);
+  same(M.readRate('2%').v, [null, 20, null]);
+  same(M.readRate('never').v, [0, 0, 0]);
+  same(M.readMoney('\u00a320-\u00a340', false, 10000000).v, [2000, 3000, 4000]);
+  same(M.readMoney('\u00a31.2k', false, 10000000).v, [null, 120000, null]);
+  assert.equal(M.readMoney('no', true, 1000000000).v, null);
+  assert.equal(M.yesNo('Yes - goes to the couple'), 'yes');
+  assert.equal(M.yesNo('Not sure'), 'unsure');
+  assert.equal(M.normaliseDept('Customer services'), 'Customer service');
+  assert.equal(M.normaliseDept('Shop floor'), 'Shops');
+  assert.equal(M.normaliseDept('Logistics / vans'), 'Operations');
+  same(M.splitMulti('Draft or write text, Sort, tag or route things', M.HELP_OPTIONS), ['Draft or write text', 'Sort, tag or route things']);
+});
+
+test('the survey export: every column found by its meaning', () => {
+  const r = M.readIdeas(data('kettlewick-ideas-form.csv'), 'form.csv');
+  assert.equal(r.error, '');
+  assert.equal(r.ideas.length, 22);
+  const fields = r.mapping.map((x) => x.field).filter(Boolean).sort();
+  same(fields, plain(M.FIELD_KEYS).sort());
+  const first = r.ideas[0];
+  assert.equal(first.title, "Tomorrow's order from today's leftovers");
+  same(first.help, ['Forecast or plan', 'Pull details out of documents or forms']);
+  same(first.systems, ['Till and sales', 'Ordering and stock']);
+});
+
+test('the messy export: reordered columns, UK dates, extra questions, blank rows and plain messages', () => {
+  const r = M.readIdeas(data('kettlewick-shop-workshop.csv'), 'messy.csv');
+  assert.equal(r.error, '');
+  assert.equal(r.ideas.length, 7);
+  assert.equal(r.blank, 3);
+  const texts = r.messages.map((x) => x.text).join('\n');
+  assert.match(texts, /"loads" could not be read \(not a number\)/);
+  assert.match(texts, /"last Tuesday" is not a date/);
+  assert.match(texts, /Row 10 has no idea in it/);
+  assert.match(texts, /read as a daily figure/);
+  const vans = r.ideas.find((x) => /van route/.test(x.title));
+  same(vans.minutes, [null, 1200, null]);
+  assert.equal(vans.dept, 'Operations');
+  assert.match(vans.notes, /How did you hear about this survey\?: Shop meeting/);
+});
+
+test('near-duplicates across the two exports, and merging widens the ranges', () => {
+  const p = M.newProject();
+  M.addIdeas(p, M.readIdeas(data('kettlewick-ideas-form.csv'), 'a.csv'), '2026-07-27');
+  M.addIdeas(p, M.readIdeas(data('kettlewick-shop-workshop.csv'), 'b.csv'), '2026-07-31');
+  const pairs = M.findDuplicates(p).map((d) => d.a + '-' + d.b);
+  same(pairs, ['I01-I23', 'I07-I24', 'I14-I25', 'I19-I26']);
+  const msg = M.mergeIdeas(p, 'I01', 'I23');
+  assert.match(msg, /Merged I23 into I01 \(now raised by 2 people\)/);
+  same(M.findIdea(p, 'I01').minutes, [200, 250, 300]);
+  assert.equal(M.findIdea(p, 'I23'), null);
+  // Reading the same export again adds nothing.
+  const again = M.addIdeas(p, M.readIdeas(data('kettlewick-ideas-form.csv'), 'a.csv'), '2026-08-01');
+  assert.equal(again.added.length, 0);
+  assert.equal(again.repeats, 22);
+});
+
+test('the sample project: ranking, the plan, charters and the two verdicts', () => {
+  const p = M.readProject(data('sample-project.json')).project;
+  const a = M.analyse(p);
+  assert.equal(a.scored.length, 25);
+  assert.equal(a.scored[0].id, 'I01');
+  assert.equal(a.scored[a.scored.length - 1].id, 'I08', 'ideas that cannot be valued go last');
+  same(a.portfolio.chosen.map((c) => c.id), ['I05', 'I14', 'I17']);
+  assert.ok(a.portfolio.proven);
+  assert.ok(a.portfolio.weeks <= p.round.capacity && a.portfolio.spend <= p.round.budget);
+  assert.equal(a.verdicts.I01.verdict, 'scale');
+  assert.equal(a.verdicts.I19.verdict, 'extend');
+  const s = a.verdicts.I01.saving;
+  assert.ok(s.lo <= s.point && s.point <= s.hi);
+  assert.ok(s.lo >= M.findPilot(p, 'I01').minimum * 100);
+  const due = M.reviewsDue(p, M.fromIso('2026-11-28'), 30);
+  assert.equal(due.length, 1);
+  assert.ok(due[0].overdue);
+  for (const l of a.portfolio.left) assert.ok(l.why.length > 10, 'every idea left out says why');
+});
+
+test('portfolio search is exact: it matches brute force on small random cases', () => {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let k = 0; k < 60; k++) {
+    const n = 2 + Math.floor(rnd() * 9), items = [];
+    for (let i = 0; i < n; i++) items.push({ obj: Math.floor(rnd() * 90), weeks: 1 + Math.floor(rnd() * 8), spend: Math.floor(rnd() * 5) * 10000 });
+    items.sort((a, b) => b.obj - a.obj);
+    const cap = 4 + Math.floor(rnd() * 14), bud = Math.floor(rnd() * 6) * 10000, maxN = 1 + Math.floor(rnd() * 4);
+    let best = 0;
+    for (let mask = 0; mask < (1 << n); mask++) {
+      let o = 0, w = 0, s = 0, c = 0;
+      for (let i = 0; i < n; i++) if (mask & (1 << i)) { o += items[i].obj; w += items[i].weeks; s += items[i].spend; c++; }
+      if (w <= cap && s <= bud && c <= maxN && o > best) best = o;
+    }
+    assert.equal(M.searchBest(items, cap, bud, maxN).obj, best);
+  }
+});
+
+test('charters: minimum worthwhile, sample size and the Markdown and calendar files', () => {
+  const p = M.readProject(data('sample-project.json')).project;
+  const a = M.analyse(p);
+  const c = a.drafts[1];
+  assert.equal(c.ideaId, 'I14');
+  assert.ok(c.minimum >= 5 && c.minimum <= c.target);
+  assert.ok(c.samples >= 20);
+  const md = M.charterMarkdown(c, p.settings.org);
+  assert.match(md, /^# Pilot charter: Staff handbook questions\n/);
+  assert.match(md, /## Stop, extend or scale/);
+  assert.match(md, /Estimates, not promises/);
+  const ics = M.icsFile(a.drafts.concat(p.pilots), M.fromIso('2026-11-28'));
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+  for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line, 'utf8') <= 75, 'folded at 75 octets');
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 3 * (a.drafts.length + p.pilots.length));
+});
+
+test('the bootstrap is seeded: the same timings always give the same interval', () => {
+  const before = [], after = [];
+  for (let i = 0; i < 40; i++) { before.push(300 + (i * 37) % 120); after.push(220 + (i * 53) % 100); }
+  const x = M.bootstrapSaving(before, after, 90, 12345), y = M.bootstrapSaving(before, after, 90, 12345);
+  same(plain(x), plain(y));
+  assert.ok(x.lo < x.point && x.point < x.hi);
+  const wide = M.bootstrapSaving(before, after, 95, 12345);
+  assert.ok(wide.lo <= x.lo && wide.hi >= x.hi, 'a 95% interval is at least as wide as a 90% one');
+  const rng = M.mulberry32(1);
+  same([rng(), rng(), rng()], [2693262067, 11749833, 2265367787]);
+});
+
+test('time logs: start and finish times, phases from dates, outliers and unreadable rows', () => {
+  const charter = { ideaId: 'I99', start: '2026-09-07', weeks: 6, extendWeeks: 4, extensions: 0, baselineWeeks: 2, review: '2026-10-26', pilotUsers: 2 };
+  const text = 'Date,Started,Finished,Mistake?\n01/09/2026,20:00,20:25,no\n02/09/2026,20:00,20:27,yes\n03/09/2026,20:00,23:59,no\n' +
+    '08/09/2026,20:00,20:11,no\n09/09/2026,20:00,20:12,no\n10/09/2026,20:00,??,no\n31/09/2026,20:00,20:10,no\n';
+  const r = M.readTimeLog(text, charter, 'log.csv');
+  assert.equal(r.error, '');
+  same(r.before, [1500, 1620]);
+  same(r.after, [660, 720]);
+  assert.equal(r.excluded.length, 1);
+  assert.match(r.messages.join('\n'), /start or finish time could not be read/);
+  assert.match(r.messages.join('\n'), /"31\/09\/2026" could not be read/);
+  same(plain(r.errBefore), { tasks: 2, errors: 1 });
+  assert.equal(M.readDuration('4:35', 'min'), 275);
+  assert.equal(M.readDuration('1:02:03', 'min'), 3723);
+  assert.equal(M.readDuration('4m 30s', 'min'), 270);
+  assert.equal(M.readDuration('4.5', 'min'), 270);
+  assert.equal(M.readDuration('90', 'sec'), 90);
+});
+
+test('decisions: logging moves the pilot on and an extension moves the review', () => {
+  const p = M.readProject(data('sample-project.json')).project;
+  const before = M.findPilot(p, 'I19').review;
+  const e = M.decide(p, 'I19', 'extend', '2026-11-28', 'Grace Okafor', '');
+  assert.equal(e.ruleSaid, 'extend');
+  assert.equal(M.findPilot(p, 'I19').extensions, 1);
+  assert.equal(M.fromIso(M.findPilot(p, 'I19').review) - M.fromIso(before), 28);
+  assert.equal(M.analyse(p).verdicts.I19.final, true, 'after one extension the next review is final');
+  const csv = M.decisionsCsv(p);
+  assert.equal(csv.split('\r\n').length, 4);
+});
+
+test('project files: a saved project reopens to the same bytes, and bad files are refused plainly', () => {
+  const text = data('sample-project.json');
+  const r = M.readProject(text);
+  same(r.messages, []);
+  assert.equal(M.projectJson(r.project, M.fromIso('2026-11-28')), text);
+  assert.equal(M.readProject('not json').project, null);
+  assert.equal(M.readProject('[1,2]').project, null);
+  const odd = M.readProject(JSON.stringify({ app: 'proof-of-value', ideas: [{ id: 'bad' }, { id: 'I01', title: 'x', volume: [5, 'a', 9] }, [1]], pilots: [{ ideaId: 'I01' }] }));
+  assert.equal(odd.project.ideas.length, 1);
+  assert.equal(odd.project.ideas[0].volume, null);
+  assert.ok(odd.messages.some((x) => /without a proper ID/.test(x)));
+  assert.ok(odd.messages.some((x) => /no readable start date/.test(x)));
+});
+
+test('an empty project and an empty file do not break anything', () => {
+  const p = M.newProject();
+  const a = M.analyse(p);
+  assert.equal(a.scored.length, 0);
+  assert.equal(a.portfolio.chosen.length, 0);
+  assert.equal(M.registerCsv(p).split('\r\n').length, 2);
+  assert.match(M.readIdeas('', 'x.csv').error, /empty/);
+  assert.match(M.readIdeas('Colour,Size\nred,big\n', 'x.csv').error, /which column holds the ideas/);
+});

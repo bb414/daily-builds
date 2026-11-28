@@ -1,0 +1,290 @@
+"""Drive the browser app in headless Chromium: the sample, uploads (good and bad), merging, agreeing a charter, evidence and
+a decision, every download opened and checked, reopening a saved project, a frame, a phone and labels.
+
+Skipped cleanly when Playwright or its browser is not installed.
+"""
+
+import csv
+import io
+import json
+import os
+import tempfile
+import unittest
+
+import helpers as h
+
+m = h.m
+APP = os.path.join(h.ROOT, 'app', 'index.html')
+URL = 'file://' + APP
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover - depends on the machine
+    sync_playwright = None
+
+UNLABELLED = """() => [...document.querySelectorAll('main input, main select, main textarea, main button, nav button, header button')]
+  .filter(el => el.offsetParent !== null && el.type !== 'hidden')
+  .filter(el => {
+    if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return false;
+    if (el.labels && el.labels.length && [...el.labels].some(l => l.textContent.trim())) return false;
+    if (el.tagName === 'BUTTON' && el.textContent.trim()) return false;
+    return true;
+  }).map(el => el.outerHTML.slice(0, 120))"""
+
+
+@unittest.skipIf(sync_playwright is None, 'Playwright for Python is not installed')
+class AppTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch()
+        except Exception as exc:  # pragma: no cover - depends on the machine
+            cls.pw.stop()
+            raise unittest.SkipTest('Chromium could not start: %s' % exc)
+        cls.tmp = tempfile.TemporaryDirectory()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.context = self.browser.new_context(accept_downloads=True)
+        self.errors, self.requests = [], []
+
+    def tearDown(self):
+        self.context.close()
+        self.assertEqual(self.errors, [], 'the page reported errors')
+        self.assertEqual(self.requests, [], 'the page tried to reach the network')
+
+    def watch(self, page):
+        page.on('pageerror', lambda e: self.errors.append(str(e)))
+        page.on('console', lambda msg: self.errors.append(msg.text) if msg.type == 'error' else None)
+        page.on('request', lambda r: self.requests.append(r.url) if not r.url.startswith(('file:', 'data:', 'blob:')) else None)
+
+    def open(self, width=1280, height=900, url=URL):
+        page = self.context.new_page()
+        page.set_viewport_size({'width': width, 'height': height})
+        self.watch(page)
+        page.goto(url)
+        if url == URL:
+            page.wait_for_selector('#headline .plant-label')
+        return page
+
+    def download(self, page, selector):
+        with page.expect_download() as info:
+            page.click(selector)
+        path = os.path.join(self.tmp.name, info.value.suggested_filename)
+        info.value.save_as(path)
+        with open(path, encoding='utf-8', newline='') as fh:
+            return info.value.suggested_filename, fh.read(), path
+
+    def file(self, name, text, binary=None):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, 'wb') as fh:
+            fh.write(binary if binary is not None else text.encode('utf-8'))
+        return path
+
+    def tab(self, page, view):
+        page.click('#tab-' + view)
+        page.wait_for_selector('#view-%s:not([hidden])' % view)
+
+    def test_sample_loads_worked_through(self):
+        page = self.open()
+        head = page.inner_text('#headline').lower()
+        self.assertIn('25', head)
+        self.assertIn('proposed pilots', head)
+        self.assertIn('the rule says extend', head)
+        self.assertIn('% less time a task', head)
+        self.assertIn('invented', page.inner_text('#banner'))
+        self.assertEqual(page.locator('#bench svg').count(), 1)
+        self.assertIn('Allergen', page.inner_text('#bench'))
+        self.tab(page, 'score')
+        self.assertEqual(page.locator('.rank-card').count(), 25)
+        self.assertEqual(page.locator('#matrix svg circle').count(), 24)
+        self.tab(page, 'pilots')
+        self.assertEqual(page.locator('.charter').count(), 5)
+        self.tab(page, 'evidence')
+        self.assertIn('EXTEND', page.inner_text('#view-evidence .verdict .stamp').upper())
+        page.click('[data-act="pick-pilot"][data-id="I01"]')
+        self.assertIn('Decided: Scale', page.inner_text('#view-evidence'))
+        self.tab(page, 'how')
+        self.assertIn('What it cannot tell you', page.inner_text('#view-how'))
+
+    def test_upload_the_messy_export_and_a_bad_file(self):
+        page = self.open()
+        page.click('#hero-own')
+        self.assertEqual(page.inner_text('#tab-s-ideas'), '0 ideas, 0 possible duplicates')
+        page.set_input_files('#file-ideas', self.file('kettlewick-shop-workshop.csv', h.sample_text('kettlewick-shop-workshop.csv')))
+        page.wait_for_selector('#import-report')
+        report = page.inner_text('#import-report')
+        self.assertIn('7 ideas added', report)
+        self.assertIn('"loads" could not be read', page.inner_text('#import-report'))
+        page.set_input_files('#file-ideas', self.file('book.xlsx', '', binary=b'PK\x03\x04\x14\x00\x06\x00binary stuff'))
+        page.wait_for_selector('#import-report .alert')
+        self.assertIn('spreadsheet workbook', page.inner_text('#import-report .alert'))
+        page.set_input_files('#file-ideas', self.file('colours.csv', 'Colour,Size\nred,big\n'))
+        page.wait_for_selector('#import-report .alert')
+        self.assertIn('Choose the idea column by hand', page.inner_text('#import-report'))
+        # Choose the column by hand and read it again.
+        page.select_option('#map-0', 'title')
+        page.click('[data-act="reread"]')
+        page.wait_for_selector('#import-report')
+        self.assertIn('1 ideas added', page.inner_text('#import-report'))
+        self.assertIn('8 ideas', page.inner_text('#tab-s-ideas'))
+
+    def test_paste_a_table_type_an_idea_and_merge(self):
+        page = self.open()
+        page.click('[data-act="toggle-paste"]')
+        page.fill('#paste-box', h.sample_text('kettlewick-ideas-form.csv'))
+        page.click('[data-act="read-paste"]')
+        page.wait_for_selector('#import-report')
+        page.set_input_files('#file-ideas', self.file('workshop.csv', h.sample_text('kettlewick-shop-workshop.csv')))
+        page.wait_for_function("document.querySelector('#tab-s-ideas').textContent.indexOf('29 ideas') === 0")
+        self.assertIn('4 possible duplicates', page.inner_text('#tab-s-ideas'))
+        page.click('[data-act="merge"][data-drop="I23"]')
+        self.assertIn('3 possible duplicates', page.inner_text('#tab-s-ideas'))
+        page.click('[data-act="not-dup"][data-b="I24"]')
+        self.assertIn('2 possible duplicates', page.inner_text('#tab-s-ideas'))
+        page.click('[data-act="toggle-type"]')
+        page.fill('#t-title', 'Check the float at close')
+        page.fill('#t-dept', 'Shops')
+        page.fill('#t-volume', '300')
+        page.fill('#t-minutes', '10')
+        page.click('[data-act="add-typed"]')
+        self.assertIn('29 ideas', page.inner_text('#tab-s-ideas'))
+        self.assertIn('Check the float at close', page.inner_text('#view-ideas'))
+
+    def test_workings_settings_and_a_charter_agreed(self):
+        page = self.open()
+        self.tab(page, 'score')
+        page.click('[data-act="workings"][data-id="I09"]')
+        page.wait_for_selector('#rank-I09 .workings')
+        page.fill('[data-tri="volume"][data-i="1"][data-id="I09"]', '2000')
+        page.dispatch_event('[data-tri="volume"][data-i="1"][data-id="I09"]', 'change')
+        self.assertIn('2,000 tasks', page.inner_text('#rank-I09 .calc'))
+        page.fill('#w-value', '80')
+        page.dispatch_event('#w-value', 'change')
+        self.assertIn('value \u00d7 80', page.inner_text('#view-score'))
+        self.tab(page, 'pilots')
+        first = page.locator('[data-act="agree"]').first
+        ident = first.get_attribute('data-id')
+        first.click()
+        page.wait_for_selector('.confirm')
+        page.click('[data-act="confirm-yes"]')
+        page.wait_for_selector('#charter-%s .lock' % ident)
+        self.assertIn('Criteria fixed', page.inner_text('#charter-' + ident))
+
+    def test_evidence_upload_and_a_decision(self):
+        page = self.open()
+        self.tab(page, 'evidence')
+        page.click('[data-act="remove-evidence"][data-kind="timelog"]')
+        self.assertIn('waiting for evidence', page.inner_text('#view-evidence').lower())
+        page.click('[data-act="choose-evidence"][data-kind="timelog"]')
+        page.set_input_files('#file-evidence', self.file('replies.csv', h.sample_text('pilot-replies-timelog.csv')))
+        page.wait_for_selector('#view-evidence .verdict .stamp.extend')
+        page.select_option('#dec-v', 'scale')
+        page.click('[data-act="decide"]')
+        self.assertIn('add a note', page.inner_text('#toast'))
+        page.fill('#dec-n', 'The team wants it; we accept the risk on mistakes.')
+        page.fill('#dec-b', 'Rhona Patel')
+        page.click('[data-act="decide"]')
+        page.click('[data-act="confirm-yes"]')
+        page.wait_for_selector('text=Decided: Scale')
+        name, text, _ = self.download(page, '[data-act="dl-decisions"]')
+        rows = list(csv.reader(io.StringIO(text)))
+        self.assertEqual(rows[0][:4], ['Date', 'ID', 'Pilot', 'Decision'])
+        self.assertEqual(rows[-1][3], 'Scale')
+        self.assertEqual(rows[-1][4], 'Extend')
+        self.assertIn('we accept the risk', rows[-1][-1])
+
+    def test_every_download(self):
+        page = self.open()
+        p = m.read_project(h.sample_text('sample-project.json'))['project']
+        an = m.analyse(p)
+        name, text, _ = self.download(page, '[data-act="dl-register"]')
+        self.assertEqual(text, m.register_csv(p))
+        name, text, _ = self.download(page, '[data-act="dl-template"]')
+        self.assertEqual(text, h.sample_text('templates/ideas-template.csv'))
+        self.assertEqual(len(m.read_ideas(text, name)['ideas']), 1)
+        name, text, _ = self.download(page, '[data-act="dl-questions"]')
+        self.assertIn('Who owns or looks after the data it would need? *', text)
+        self.tab(page, 'score')
+        name, text, _ = self.download(page, '[data-act="dl-scored"]')
+        self.assertEqual(text, m.scored_csv(an))
+        self.tab(page, 'pilots')
+        name, text, _ = self.download(page, '[data-act="dl-portfolio"]')
+        self.assertEqual(text, m.portfolio_csv(an))
+        name, text, _ = self.download(page, '[data-act="dl-md"]')
+        self.assertEqual(text, m.charters_markdown(an['drafts'] + p['pilots'], p['settings']['org']))
+        name, text, _ = self.download(page, '.packet [data-act="dl-ics"]')
+        self.assertEqual(text, m.ics_file(an['drafts'] + p['pilots'], m.from_iso('2026-11-28')))
+        try:
+            import icalendar
+            self.assertEqual(len(icalendar.Calendar.from_ical(text).walk('VEVENT')), 15)
+        except ImportError:
+            pass
+        self.tab(page, 'evidence')
+        name, text, _ = self.download(page, '[data-act="dl-template-file"][data-name="time-log-template.csv"]')
+        self.assertTrue(text.startswith('Date,Person,Phase,Minutes'))
+        name, text, path = self.download(page, '#save-project')
+        self.assertTrue(name.endswith('-project.json'))
+        self.assertEqual(text, h.sample_text('sample-project.json'))
+
+    def test_save_and_reopen(self):
+        page = self.open()
+        page.click('#hero-own')
+        page.set_input_files('#file-ideas', self.file('m.tsv', h.sample_text('marrowby-workshop.tsv')))
+        page.wait_for_selector('#import-report')
+        name, text, path = self.download(page, '#save-project')
+        saved = json.loads(text)
+        self.assertEqual(len(saved['ideas']), 9)
+        page.click('[data-act="sample"]') if page.locator('[data-act="sample"]').count() else page.click('#hero-student')
+        page.set_input_files('#file-project', path)
+        page.wait_for_function("document.querySelector('#tab-s-ideas').textContent.indexOf('9 ideas') === 0")
+        self.assertIn('Project:', page.inner_text('#proj-name'))
+        page.set_input_files('#file-project', self.file('bad.json', '{"not": "a project"'))
+        page.wait_for_function("document.querySelector('#toast').textContent.indexOf('not a project file') >= 0")
+
+    def test_student_sample(self):
+        page = self.open()
+        page.click('#hero-student')
+        self.assertIn('Marrowby Garden Centre', page.inner_text('#proj-name'))
+        self.assertIn('9 ideas', page.inner_text('#tab-s-ideas'))
+
+    def test_inside_a_frame(self):
+        frame_page = self.file('frame.html', '<!doctype html><title>frame</title><iframe src="%s" style="width:1100px;height:900px" sandbox="allow-scripts allow-downloads"></iframe>' % URL)
+        page = self.open(url='file://' + frame_page)
+        frame = page.frames[1]
+        frame.wait_for_selector('#headline .plant-label')
+        self.assertIn('Proof', frame.inner_text('h1'))
+        frame.click('#tab-score')
+        frame.wait_for_selector('.rank-card')
+
+    def test_phone_width_has_no_sideways_scroll(self):
+        page = self.open(width=390, height=844)
+        for view in ('ideas', 'score', 'pilots', 'evidence', 'how'):
+            self.tab(page, view)
+            width = page.evaluate('document.documentElement.scrollWidth')
+            self.assertLessEqual(width, 390, 'the %s view scrolls sideways on a phone' % view)
+        page.click('#tab-score')
+        page.click('[data-act="workings"][data-id="I01"]')
+        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390)
+
+    def test_every_control_is_labelled(self):
+        page = self.open()
+        for view in ('ideas', 'score', 'pilots', 'evidence', 'how'):
+            self.tab(page, view)
+            if view == 'ideas':
+                page.click('[data-act="toggle-paste"]')
+                page.click('[data-act="toggle-type"]')
+            if view == 'score':
+                page.click('[data-act="workings"][data-id="I01"]')
+                page.click('#view-score details summary')
+            self.assertEqual(page.evaluate(UNLABELLED), [], 'unlabelled controls on the %s view' % view)
+
+
+if __name__ == '__main__':
+    unittest.main()

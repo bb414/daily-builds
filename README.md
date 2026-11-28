@@ -1,0 +1,114 @@
+# Proof of value
+
+**Turn your staff's AI ideas into a short list of pilots, agree the baseline and the stop-or-scale rule before each one starts, then judge it against them.**
+
+Proof of value is a working tool for the person who has to decide which AI ideas get piloted and whether a pilot earned the right to grow: an AI or innovation lead in a small or mid-sized firm, a consultant running an AI opportunity workshop, a student consulting team assessing a local business, or the owner of a ten-shop chain. It takes the ideas staff submit through a survey, scores them in the open, picks the pilots that fit the people and money you have, writes a one-page charter for each that fixes what will be measured and what counts as success, and then reads the pilot's own time logs and usage export to say scale, extend or stop, with an honest interval and the reasons.
+
+It runs entirely in the browser (one HTML file, offline) and has a Python companion for folders of exports, quarterly reports and the "what would change this decision" questions.
+
+![The first screen: a greenhouse potting bench with the top ideas as seed packets, proposed pilots in terracotta pots and one pilot under a glass cloche](docs/01-first-screen.png)
+
+## Who it is for and the job
+
+AI strategy is often written after the pilots, and pilots stall because nobody agreed up front what a good result would look like: the benefit is "hard to measure", the return is unclear, and the pilot drifts on. This tool makes the team agree three things before anything starts (the baseline to measure, the success criteria, and the rule for stopping, extending or scaling) and then holds the pilot to them.
+
+The job comes in four stages, one view each:
+
+1. **Seed packets (ideas and checks).** Read the survey export, match its columns, tidy every answer, flag near-duplicates and ideas missing what scoring needs.
+2. **Plant labels (score and rank).** Value from low, likely and high estimates; ease; time to first value; governance flags; a value against effort matrix and a ranked register with a reason for every rank.
+3. **Under glass (pilots and charters).** An exact search for the best set of pilots within the round's people-weeks, budget and number of pilots, a reason for every idea left out, and a printable charter per pilot with review dates for your calendar.
+4. **Planting out (evidence and decision).** The time log, mistakes and usage export judged against the agreed rule, the value at scale from what was measured, and a decision log.
+
+## Using it on your own ideas
+
+Open `app/index.html` in any modern browser (double-click it; nothing is installed and nothing is uploaded). It opens on an invented sample; press **Use your own ideas** for an empty project.
+
+**What goes in**
+
+- **Your survey export**: the CSV (or TSV) a forms tool or spreadsheet exports. Long question text as headers, ticked answers joined by semicolons, free text with commas, quotes and line breaks, timestamps, a byte order mark, blank rows, extra or reordered questions are all fine. Columns are matched by what the header means and what the answers look like, and you can change any match by hand.
+- **A table pasted from a spreadsheet**, with its header row, or **ideas typed in** one at a time during a workshop.
+- **Pilot evidence**: a time log (a date or a before/pilot column, and minutes, a duration such as 4:35 or start and finish times, optionally a mistake column), the AI tool's usage export (a date and a user per row, with a count if it has one), and optionally a separate mistakes log.
+
+Answers are read the way people write them: "200-300" keeps its range, "50 a week" becomes 217 a month, "2 hours" becomes 120 minutes, "1 in 50" becomes 2 mistakes per 100, "Not sure" about personal data counts as a flag until checked. Every answer that cannot be read is listed with its row and the reason.
+
+**Templates**: the Seed packets view gives you the form questions to paste into your own form (so every export comes in clean), an ideas template CSV, a time-log template and a usage template. Copies are in `data/templates/`.
+
+**What you get back**
+
+- the register of ideas, the scored register and the portfolio as CSV;
+- printable charters (one per page) and the same charters as Markdown to paste;
+- an `.ics` calendar with each pilot's baseline start, start and review date;
+- the decision log as CSV;
+- a project file (JSON) to reopen next quarter. Read the next survey export on top of it and only the new responses are added.
+
+## A worked example (the sample data)
+
+The sample is an invented bakery and confectionery chain, Kettlewick Bakehouse, with ten shops, a bakehouse and a head office. Staff sent in 22 ideas through a survey and 8 more rows came from a messy shop workshop export (byte order mark, UK dates, other column wording and order, extra questions, blank rows, one empty response, "loads" as a number, "last Tuesday" as a date).
+
+- **Reading:** 29 ideas read from 19 people in 7 teams; 3 problems in the workshop file reported row by row; 4 near-duplicates found across the two files ("Predict how much bread each shop needs" against "Tomorrow's order from today's leftovers", and three more) and merged, leaving 25.
+- **Scoring:** "Tomorrow's order from today's leftovers" ranks first (score 73, likely £14,724 a year, £5,616 to £29,210), mostly from about 900 staff hours a year. "Allergen questions at the counter" is second (65) but held back by data that lives mostly on paper and needs a governance review because customers would see it.
+- **The plan for Spring 2027:** with 16 people-weeks, £6,000 and at most three pilots, the exact search picks Till upsell prompts, Staff handbook questions and Replying to online reviews (15 people-weeks, £1,300). Ten ideas are ruled out because they could not pay back their own scale-up within 12 months even at their likely estimate, and each of the others left out says what fitting it in would cost.
+- **Two pilots already run:** the order pilot was agreed on 14 August 2026 with a minimum worthwhile saving of 12% and a target of 60%. Its time log (54 timings before, 112 during, two outliers and two unreadable rows left out) shows a 49% saving with a 90% interval of 45% to 53%, adoption of 100% and fewer mistakes: **scale**, logged on 27 October. The customer email pilot shows 17% (3% to 29%) against a 13% minimum, with mistakes looking up: **extend**, and its review is 19 days overdue.
+
+## Why it matters
+
+This build sits on the first of the priority research themes in the brief: **AI adoption and scaling beyond the pilot**. Interviews with senior executives found that strategy often follows the pilots and that unclear ROI, hard-to-measure benefits and long timescales stop pilots scaling. Earlier builds simulated that problem (Pilot purgatory, Missing minutes); this one is the tool a team would actually use to avoid it: the business case is built from the team's own numbers, the bar is set before the result is known, and the evidence is read honestly, including when it is not enough to decide.
+
+## Opening the app and running the companion
+
+- **App:** open `app/index.html`. It works offline, inside a frame and on a phone.
+- **Companion:** Python 3.9 or later, standard library only. From the `companion` folder:
+
+```
+python -m proofofvalue merge ../data/exports --org "Kettlewick Bakehouse" --merge -o merged
+python -m proofofvalue --today 2026-11-28 due ../data/sample-project.json --days 30
+python -m proofofvalue plan ../data/sample-project.json -o plan
+python -m proofofvalue judge ../data/sample-project.json --pilot I19
+python -m proofofvalue --today 2026-11-28 report ../data/sample-project.json -o report.html
+python -m proofofvalue sensitivity ../data/sample-project.json -o sensitivity.csv
+python -m proofofvalue logs ../data/timelogs --project ../data/sample-project.json -o logs.csv
+```
+
+`due` exits with code 3 when a review is overdue, so it can run as a weekly job. `judge --decide extend --by NAME` logs a decision into the project file; going against the agreed rule needs `--note`.
+
+## Tests
+
+```
+node --test tests/*.test.js                 # the browser model, loaded from app/index.html
+python -m unittest discover -s tests        # Python model, companion, agreement with the browser, the app in Chromium, repository checks
+```
+
+The agreement tests run the browser model in Node and the Python package on the same inputs (the sample, 60 seeded random projects with messy exports, pilots and evidence, awkward answers and dates, damaged project files) and require identical results and byte-identical files. The browser tests need Playwright for Python and skip cleanly without it; the agreement tests skip without Node.
+
+## Which language does what
+
+| Part | Language | Lines (roughly) |
+|---|---|---|
+| Model: reading, checks, scoring, portfolio search, charters, evidence, files (`src/model.js`) | JavaScript | 2,200 |
+| Interface: views, the hand-drawn bench, charts, uploads and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 1,900 |
+| The same model, mirrored (`companion/proofofvalue/model.py`) | Python | 3,000 |
+| Companion jobs: folder merge, reviews due, report, sensitivity, time-log folders, command line | Python | 740 |
+| Tests | JavaScript, Python | 1,600 |
+| Sample generator and app builder (`tools/`) | Python | 490 |
+
+`tools/build_app.py` assembles `app/index.html` from `src/` (fonts embedded as base64, the sample data included); `--check` fails if the built file is out of date.
+
+## How it works
+
+- **Columns** are matched by scoring each header against phrases for each question ("how many times", "minutes", "go wrong", "who owns") and by the shape of the answers (emails, dates). Answers are normalised into three-point estimates held in whole units: tasks a month, tenths of a minute, percentages, mistakes per thousand and pence.
+- **Value** for the low, likely and high cases is time saved times the team's loaded hourly cost, plus mistakes avoided times their cost, plus any extra sales; the expected value is (low + 4 x likely + high) / 6. **Ease** is four 1 to 5 scores (data, systems, skills, change) worked out from the answers and editable. **Speed** counts set-up, the pilot and any governance review. The score weights the three (50/30/20 by default).
+- **The plan** is an exact branch-and-bound search over every combination that fits; an idea is only eligible if its likely saving clears its own minimum worthwhile result.
+- **The minimum worthwhile result** is the time saving at which scaling up pays back its own cost and running costs within the payback limit. The number of timings asked for is enough to show the saving clears it if it is near the target.
+- **The verdict** compares a 90% interval for the saving (a bootstrap with a seeded random number generator, mirrored exactly in Python) with the minimum: scale if the whole interval clears it and adoption and mistakes are within the agreed limits, stop if it is all below, otherwise extend once.
+
+## Limitations
+
+- The estimates are only as good as the people giving them. The tool makes them visible, comparable and checkable later; it does not make them right.
+- A before-and-after pilot cannot rule out other changes in the same weeks (the season, a new menu, a keen manager). The charter asks for timings across people, sites and days to limit this.
+- The evidence stage judges time saved and mistakes; an idea whose value is extra sales gets a charter that measures time, which does not fit it.
+- Governance flags (personal data, customers see it, decisions about people) are prompts to check, not a classification under any law and not legal advice.
+
+## What could come next
+
+- Sales pilots: a daily sales log judged against a minimum extra-sales figure, for ideas whose value is revenue.
+- A shared workshop mode where several people score the same ideas and the spread of their estimates becomes the range.

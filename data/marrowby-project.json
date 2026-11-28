@@ -1,0 +1,543 @@
+{
+  "app": "proof-of-value",
+  "version": 1,
+  "saved": "2026-11-28",
+  "settings": {
+    "org": "Marrowby Garden Centre",
+    "weights": {
+      "value": 50,
+      "ease": 30,
+      "speed": 20
+    },
+    "easeWeights": {
+      "data": 30,
+      "integration": 25,
+      "skills": 20,
+      "change": 25
+    },
+    "fullMarks": 2000000,
+    "hourly": [
+      [
+        "Shops",
+        1250
+      ],
+      [
+        "Buying",
+        1600
+      ],
+      [
+        "Cafe",
+        1200
+      ],
+      [
+        "Marketing",
+        1500
+      ],
+      [
+        "Office",
+        1500
+      ],
+      [
+        "Events",
+        1350
+      ],
+      [
+        "Other",
+        1300
+      ]
+    ],
+    "weekCost": 90000,
+    "spread": 25,
+    "prevent": [
+      25,
+      50,
+      75
+    ],
+    "governanceWeeks": 3,
+    "riskPenalty": 0,
+    "valueLine": 1000000,
+    "effortLine": 6,
+    "pilotWeeks": 6,
+    "baselineWeeks": 2,
+    "extendWeeks": 4,
+    "cv": 40,
+    "level": 90,
+    "paybackLimit": 12,
+    "adoptionMin": 60,
+    "errorGuard": 10,
+    "toolCost": 30000,
+    "connectCost": 40000,
+    "userCost": 1200,
+    "systemRunCost": 2500
+  },
+  "round": {
+    "name": "First pilots",
+    "start": "2027-02-01",
+    "capacity": 8,
+    "budget": 250000,
+    "maxPilots": 2,
+    "objective": "score",
+    "includeFlagged": true,
+    "pinned": [],
+    "excluded": []
+  },
+  "ideas": [
+    {
+      "id": "I01",
+      "n": 1,
+      "title": "Plant care answers",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        600,
+        null
+      ],
+      "minutes": [
+        null,
+        30,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Shop manager",
+      "dataWhere": "unknown",
+      "dataWhereText": "Not sure",
+      "systems": [],
+      "customer": "yes",
+      "personal": "no",
+      "people": "no",
+      "owner": "Alice (shop manager)",
+      "notes": "Area: Shop floor | What happens now: Customers ask staff how to look after a plant they are buying; staff look it up on their phones.",
+      "source": "marrowby-workshop.tsv row 2",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I02",
+      "n": 2,
+      "title": "Reorder from the till",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        4,
+        null
+      ],
+      "minutes": [
+        null,
+        1500,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": [
+        null,
+        80,
+        null
+      ],
+      "errCost": [
+        null,
+        6000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Buyer",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Till and sales",
+        "Ordering and stock"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Graham (buyer)",
+      "notes": "Area: Buying | What happens now: The buyer walks the beds each week and writes the reorder list by hand.",
+      "source": "marrowby-workshop.tsv row 3",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I03",
+      "n": 3,
+      "title": "Cafe waste forecast",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        30,
+        null
+      ],
+      "minutes": [
+        null,
+        200,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": [
+        null,
+        120,
+        null
+      ],
+      "errCost": [
+        null,
+        1500,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Cafe manager",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Till and sales"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Zara (cafe)",
+      "notes": "Area: Cafe | What happens now: The cafe guesses how many scones and sandwiches to make each morning.",
+      "source": "marrowby-workshop.tsv row 4",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I04",
+      "n": 4,
+      "title": "Social media posts",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        8,
+        null
+      ],
+      "minutes": [
+        null,
+        450,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Owner",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Website or online shop"
+      ],
+      "customer": "yes",
+      "personal": "no",
+      "people": "no",
+      "owner": "",
+      "notes": "Area: Marketing | What happens now: Write the weekly posts about what is in flower.",
+      "source": "marrowby-workshop.tsv row 5",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I05",
+      "n": 5,
+      "title": "Supplier invoices",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        90,
+        null
+      ],
+      "minutes": [
+        null,
+        50,
+        null
+      ],
+      "share": [
+        40,
+        60,
+        80
+      ],
+      "errRate": [
+        null,
+        30,
+        null
+      ],
+      "errCost": [
+        null,
+        2000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Bookkeeper",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [
+        "Accounts"
+      ],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "Pat (bookkeeper)",
+      "notes": "Area: Office | What happens now: Type supplier invoices into the accounts.",
+      "source": "marrowby-workshop.tsv row 6",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I06",
+      "n": 6,
+      "title": "Staff rota",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        4,
+        null
+      ],
+      "minutes": [
+        null,
+        1200,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Owner",
+      "dataWhere": "several",
+      "dataWhereText": "Spread across spreadsheets or emails",
+      "systems": [
+        "Rota and payroll"
+      ],
+      "customer": "no",
+      "personal": "yes",
+      "people": "yes",
+      "owner": "",
+      "notes": "Area: Office | What happens now: Build the weekend rota around the volunteers and part-timers.",
+      "source": "marrowby-workshop.tsv row 7",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I07",
+      "n": 7,
+      "title": "Event bookings",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        60,
+        null
+      ],
+      "minutes": [
+        null,
+        100,
+        null
+      ],
+      "share": [
+        20,
+        35,
+        50
+      ],
+      "errRate": [
+        null,
+        50,
+        null
+      ],
+      "errCost": [
+        null,
+        3000,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Events lead",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Email",
+        "Website or online shop"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "no",
+      "owner": "Sam (events)",
+      "notes": "Area: Events | What happens now: Answer emails about the workshops and Christmas wreath evenings and take bookings.",
+      "source": "marrowby-workshop.tsv row 8",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I08",
+      "n": 8,
+      "title": "Plant photo labels",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        200,
+        null
+      ],
+      "minutes": [
+        null,
+        20,
+        null
+      ],
+      "share": [
+        5,
+        15,
+        25
+      ],
+      "errRate": [
+        null,
+        20,
+        null
+      ],
+      "errCost": [
+        null,
+        500,
+        null
+      ],
+      "revenue": null,
+      "dataOwner": "Shop manager",
+      "dataWhere": "paper",
+      "dataWhereText": "Mostly on paper",
+      "systems": [],
+      "customer": "no",
+      "personal": "no",
+      "people": "no",
+      "owner": "",
+      "notes": "Area: Shop floor | What happens now: Print and write care labels for new stock.",
+      "source": "marrowby-workshop.tsv row 9",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    },
+    {
+      "id": "I09",
+      "n": 9,
+      "title": "Loyalty card offers",
+      "dept": "",
+      "process": "",
+      "submitted": "",
+      "raisedBy": [],
+      "email": "",
+      "site": "",
+      "help": [],
+      "volume": [
+        null,
+        1,
+        null
+      ],
+      "minutes": [
+        null,
+        1800,
+        null
+      ],
+      "share": [
+        10,
+        30,
+        60
+      ],
+      "errRate": null,
+      "errCost": null,
+      "revenue": null,
+      "dataOwner": "Owner",
+      "dataWhere": "one",
+      "dataWhereText": "In one system",
+      "systems": [
+        "Customer records",
+        "Email"
+      ],
+      "customer": "yes",
+      "personal": "yes",
+      "people": "unsure",
+      "owner": "",
+      "notes": "Area: Marketing | What happens now: Choose which members get which seasonal offer.",
+      "source": "marrowby-workshop.tsv row 10",
+      "mergedFrom": [],
+      "status": "idea",
+      "set": {}
+    }
+  ],
+  "notDuplicates": [],
+  "pilots": [],
+  "decisions": [],
+  "imports": [
+    {
+      "name": "marrowby-workshop.tsv",
+      "date": "2026-11-21",
+      "rows": 9,
+      "added": 9,
+      "repeats": 0,
+      "problems": 0
+    }
+  ]
+}

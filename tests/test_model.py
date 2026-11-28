@@ -1,0 +1,251 @@
+"""Unit tests of the Python model: reading, checks, scoring, the plan, charters, evidence and project files."""
+
+import json
+import unittest
+
+import helpers as h
+
+m = h.m
+
+
+def sample():
+    return m.read_project(h.sample_text('sample-project.json'))['project']
+
+
+class ReadingTest(unittest.TestCase):
+    def test_survey_export_columns_by_meaning(self):
+        r = m.read_ideas(h.sample_text('kettlewick-ideas-form.csv'), 'form.csv')
+        self.assertEqual(r['error'], '')
+        self.assertEqual(len(r['ideas']), 22)
+        self.assertEqual(sorted(x['field'] for x in r['mapping'] if x['field']), sorted(m.FIELD_KEYS))
+        third = r['ideas'][2]
+        self.assertEqual(third['volume'], [None, 1200, None])
+        self.assertEqual(third['errRate'], [None, 5, None], '"1 in 200" is half a mistake per 100')
+        self.assertEqual(third['dept'], 'Production', '"Bakehouse" is the production team')
+        self.assertIn('"getting it wrong"', third['process'], 'quotes inside a quoted field survive')
+
+    def test_messy_export(self):
+        r = m.read_ideas(h.sample_text('kettlewick-shop-workshop.csv'), 'messy.csv')
+        self.assertEqual(len(r['ideas']), 7)
+        self.assertEqual(r['blank'], 3)
+        errors = [x['text'] for x in r['messages'] if x['level'] == 'error']
+        self.assertEqual(len(errors), 3)
+        stock = [x for x in r['ideas'] if 'Stock-take' in x['title']][0]
+        self.assertEqual(stock['submitted'], '')
+        self.assertIn('\n', h.sample_text('kettlewick-shop-workshop.csv'))
+        self.assertEqual(stock['process'], 'Monthly stock-take: count every shelf and the back store by hand. Could AI count from photos?')
+        self.assertEqual(stock['errCost'], [2000, 3000, 4000])
+
+    def test_student_table_pasted_from_a_spreadsheet(self):
+        r = m.read_ideas(h.sample_text('marrowby-workshop.tsv'), 'pasted table')
+        self.assertEqual(r['error'], '')
+        self.assertEqual(len(r['ideas']), 9)
+        fields = {x['header']: x['field'] for x in r['mapping']}
+        self.assertEqual(fields['Times per month'], 'volume')
+        self.assertEqual(fields['Share AI could save'], 'share')
+        self.assertEqual(fields['Owner'], 'owner')
+
+    def test_columns_chosen_by_hand(self):
+        text = 'Colour,Thing,How often\nred,Check the till,30\n'
+        self.assertIn('which column holds the ideas', m.read_ideas(text, 'x.csv')['error'])
+        r = m.read_ideas(text, 'x.csv', ['', 'title', 'volume'])
+        self.assertEqual(r['error'], '')
+        self.assertEqual(r['ideas'][0]['title'], 'Check the till')
+        self.assertEqual(r['ideas'][0]['volume'], [None, 30, None])
+        r2 = m.read_ideas(text, 'x.csv', ['title', 'title', ''])
+        self.assertTrue(any('Two columns were set' in x['text'] for x in r2['messages']))
+
+    def test_answers(self):
+        self.assertEqual(m.read_volume('about 50 a week')['v'], [None, 217, None])
+        self.assertEqual(m.read_volume('twice a day')['v'], [None, 60, None])
+        self.assertEqual(m.read_volume('5 to 10')['v'], [5, 8, 10])
+        self.assertEqual(m.read_volume('7 or 8')['v'], [7, 8, 8])
+        self.assertEqual(m.read_minutes('1.25 hrs')['v'], [None, 750, None])
+        self.assertEqual(m.read_minutes('3-4 mins')['v'], [30, 35, 40])
+        self.assertEqual(m.read_minutes('ages')['err'], 'not a number')
+        self.assertEqual(m.read_share('150%')['err'], 'more than 100%')
+        self.assertEqual(m.read_rate('3 out of 40')['v'], [None, 75, None])
+        self.assertEqual(m.read_money('about \u00a3300', False, 10000000)['v'], [None, 30000, None])
+        self.assertEqual(m.read_money('dunno', False, 10000000)['err'], 'not an amount')
+        self.assertEqual(m.yes_no('N/A'), 'unsure')
+        self.assertEqual(m.where_category("in the driver's head"), 'paper')
+
+    def test_reading_the_same_export_twice_adds_nothing(self):
+        p = m.new_project()
+        m.add_ideas(p, m.read_ideas(h.sample_text('kettlewick-ideas-form.csv'), 'a.csv'), '2026-07-27')
+        again = m.add_ideas(p, m.read_ideas(h.sample_text('kettlewick-ideas-form.csv'), 'a.csv'), '2026-10-01')
+        self.assertEqual(again['added'], [])
+        self.assertEqual(again['repeats'], 22)
+        self.assertEqual(len(p['imports']), 2)
+
+
+class ScoringTest(unittest.TestCase):
+    def test_value_sums_for_the_order_idea(self):
+        p = sample()
+        s = m.score_idea(m.find_idea(p, 'I01'), p['settings'])
+        # 300 tasks x 25 minutes x 60% saved = 4,500 minutes a month; at 14.20 an hour that is 1,065 pounds a month.
+        self.assertEqual(s['drivers']['volume'], [225, 300, 375])
+        self.assertEqual(s['drivers']['minutes'], [200, 250, 300])
+        self.assertEqual(s['drivers']['share'], [40, 60, 80])
+        self.assertEqual(s['monthly']['time'][1], 106500)
+        self.assertEqual(s['hoursYear'][1], 900)
+        self.assertEqual(s['expected'], m.round_div(s['annual'][0] + 4 * s['annual'][1] + s['annual'][2], 6))
+        self.assertFalse(s['governance'])
+
+    def test_flags_and_not_sure_answers(self):
+        idea = m.new_idea()
+        idea.update({'id': 'I01', 'n': 1, 'title': 'x', 'personal': 'unsure', 'people': 'yes'})
+        flags = m.risk_flags(idea)
+        self.assertEqual([f['key'] for f in flags], ['personal', 'people'])
+        self.assertIn('counted until checked', flags[0]['text'])
+
+    def test_ranking_puts_unvalued_ideas_last_and_explains(self):
+        an = m.analyse(sample())
+        self.assertEqual(an['scored'][-1]['id'], 'I08')
+        self.assertIn('Not ranked with the others yet', an['scored'][-1]['reason'])
+        self.assertIn('Behind', an['scored'][1]['reason'])
+        ranks = [s['priority'] for s in an['scored'] if s['complete']]
+        self.assertEqual(ranks, sorted(ranks, reverse=True))
+
+    def test_weights_change_the_order(self):
+        p = sample()
+        p['settings']['weights'] = {'value': 100, 'ease': 0, 'speed': 0}
+        an = m.analyse(p)
+        values = [s['valueScore'] for s in an['scored'] if s['complete']]
+        self.assertEqual(values, sorted(values, reverse=True))
+
+
+class PlanTest(unittest.TestCase):
+    def test_sample_plan(self):
+        p = sample()
+        an = m.analyse(p)
+        pf = an['portfolio']
+        self.assertEqual([c['id'] for c in pf['chosen']], ['I05', 'I14', 'I17'])
+        self.assertLessEqual(pf['weeks'], 16)
+        self.assertTrue(pf['proven'])
+        why = {x['id']: x['why'] for x in pf['left']}
+        self.assertIn('already piloted', why['I01'])
+        self.assertIn('not worth piloting as estimated', why['I15'])
+        self.assertIn('fitting it in means dropping', why['I03'])
+
+    def test_pins_and_exclusions(self):
+        p = sample()
+        p['round']['pinned'] = ['I03']
+        p['round']['excluded'] = ['I05']
+        an = m.analyse(p)
+        ids = [c['id'] for c in an['portfolio']['chosen']]
+        self.assertIn('I03', ids)
+        self.assertNotIn('I05', ids)
+        self.assertEqual({x['id']: x['why'] for x in an['portfolio']['left']}['I05'], 'left out by you')
+
+    def test_flagged_ideas_can_be_left_out(self):
+        p = sample()
+        p['round']['includeFlagged'] = False
+        an = m.analyse(p)
+        for c in an['portfolio']['chosen']:
+            self.assertFalse(an['byId'][c['id']]['governance'])
+
+    def test_search_matches_brute_force(self):
+        import itertools
+        import random
+        rng = random.Random(3)
+        for _ in range(80):
+            items = [{'obj': rng.randint(0, 90), 'weeks': rng.randint(1, 8), 'spend': rng.randint(0, 4) * 10000} for _ in range(rng.randint(0, 9))]
+            items.sort(key=lambda x: -x['obj'])
+            cap, bud, mx = rng.randint(0, 18), rng.randint(0, 5) * 10000, rng.randint(0, 4)
+            best = 0
+            for k in range(0, len(items) + 1):
+                for combo in itertools.combinations(items, k):
+                    if len(combo) <= mx and sum(c['weeks'] for c in combo) <= cap and sum(c['spend'] for c in combo) <= bud:
+                        best = max(best, sum(c['obj'] for c in combo))
+            self.assertEqual(m.search_best(items, cap, bud, mx)['obj'], best)
+
+
+class CharterAndEvidenceTest(unittest.TestCase):
+    def test_charter_numbers(self):
+        p = sample()
+        an = m.analyse(p)
+        c = an['drafts'][1]
+        self.assertEqual(c['ideaId'], 'I14')
+        # The sample size gives power to show the saving clears the minimum if it is near the target.
+        gap = max(5, c['target'] - c['minimum'])
+        self.assertEqual(c['samples'], max(20, m.ceil_div(1237 * 40 * 40, 100 * gap * gap)))
+        self.assertEqual(c['review'], m.iso(m.from_iso(c['start']) + 7 * c['weeks'] + 7))
+        md = m.charter_markdown(c, 'Kettlewick Bakehouse')
+        self.assertTrue(md.startswith('# Pilot charter: Staff handbook questions\n'))
+        self.assertIn('**Kettlewick Bakehouse** \u00b7 HR \u00b7 Idea I14 \u00b7 Draft, not yet agreed', md)
+
+    def test_verdicts_on_the_sample(self):
+        p = sample()
+        a = m.judge_pilot(m.find_pilot(p, 'I01'))
+        b = m.judge_pilot(m.find_pilot(p, 'I19'))
+        self.assertEqual(a['verdict'], 'scale')
+        self.assertEqual(b['verdict'], 'extend')
+        self.assertGreaterEqual(a['saving']['lo'], m.find_pilot(p, 'I01')['minimum'] * 100)
+        self.assertLess(b['saving']['lo'], m.find_pilot(p, 'I19')['minimum'] * 100)
+        self.assertGreater(b['saving']['hi'], m.find_pilot(p, 'I19')['minimum'] * 100)
+        self.assertEqual(len(a['log']['excluded']), 2)
+        self.assertTrue(any('31/09/2026' in x for x in a['log']['messages']))
+        self.assertGreater(a['value']['netPoint'], 0)
+
+    def test_stop_when_mistakes_are_clearly_up(self):
+        p = sample()
+        pl = m.find_pilot(p, 'I19')
+        rows = ['Date,Phase,Minutes,Mistake?']
+        for i in range(60):
+            rows.append('2026-09-1%d,Baseline,6,%s' % (i % 9, 'yes' if i < 2 else 'no'))
+            rows.append('2026-10-1%d,Pilot,4,%s' % (i % 9, 'yes' if i < 20 else 'no'))
+        pl['evidence'] = {'timelog': {'name': 'x.csv', 'text': '\n'.join(rows)}, 'errorlog': None, 'usage': None}
+        v = m.judge_pilot(pl)
+        self.assertEqual(v['verdict'], 'stop')
+        self.assertIn('Mistakes are clearly up', v['reasons'][0])
+
+    def test_final_review_after_an_extension(self):
+        p = sample()
+        m.decide(p, 'I19', 'extend', '2026-11-28', 'Grace', '')
+        v = m.judge_pilot(m.find_pilot(p, 'I19'))
+        self.assertIn(v['verdict'], ('scale', 'stop'))
+        self.assertIn('after the one extension', v['reasons'][0])
+
+    def test_mistakes_log_and_usage_export(self):
+        c = {'ideaId': 'I02', 'start': '2026-09-07', 'weeks': 6, 'extendWeeks': 4, 'extensions': 0, 'baselineWeeks': 2, 'review': '2026-10-26', 'pilotUsers': 4}
+        el = m.read_error_log('Week commencing,Phase,Orders checked,Mistakes\n31/08/2026,Before,120,9\n14/09/2026,,100,3\nbad,row,x,y\n', c)
+        self.assertEqual(el['before'], {'tasks': 120, 'errors': 9})
+        self.assertEqual(el['after'], {'tasks': 100, 'errors': 3})
+        self.assertEqual(len(el['messages']), 1)
+        us = m.read_usage('Date,User,Uses\n2026-10-10,ann,2\n2026-10-15,bo,1\n2026-09-08,cat,4\n2026-10-15,ann,0\n,dev,1\n', c)
+        self.assertEqual(us['users'], 3)
+        self.assertEqual(us['active'], 2)
+        self.assertEqual(us['adoption'], 50)
+        self.assertEqual(len(us['messages']), 1)
+
+    def test_ics_is_valid_for_a_calendar_reader(self):
+        try:
+            import icalendar
+        except ImportError:
+            self.skipTest('the icalendar library is not installed')
+        p = sample()
+        an = m.analyse(p)
+        cal = icalendar.Calendar.from_ical(m.ics_file(an['drafts'] + p['pilots'], m.from_iso('2026-11-28')))
+        events = [e for e in cal.walk('VEVENT')]
+        self.assertEqual(len(events), 15)
+        self.assertTrue(any(str(e['SUMMARY']).startswith('Review: Draft replies to customer emails') for e in events))
+
+
+class ProjectFileTest(unittest.TestCase):
+    def test_round_trip_is_byte_identical(self):
+        text = h.sample_text('sample-project.json')
+        r = m.read_project(text)
+        self.assertEqual(r['messages'], [])
+        self.assertEqual(m.project_json(r['project'], m.from_iso('2026-11-28')), text)
+
+    def test_damaged_files(self):
+        self.assertIsNone(m.read_project('{oops')['project'])
+        self.assertIsNone(m.read_project('NaN')['project'])
+        r = m.read_project(json.dumps({'app': 'x', 'ideas': [{'id': 'I3', 'process': 'counting the float at close'}]}))
+        self.assertIn('not saved by Proof of value', r['messages'][0])
+        self.assertEqual(r['project']['ideas'][0]['title'], 'counting the float at close')
+
+
+if __name__ == '__main__':
+    unittest.main()

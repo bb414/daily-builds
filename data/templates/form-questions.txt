@@ -1,0 +1,37 @@
+AI ideas: questions to paste into your own form
+
+Keep the wording close to this and Proof of value will recognise every column of the export by itself.
+Questions marked * are the ones scoring needs. Multiple-choice answers can be ticked more than once where it says so.
+
+1. Your name
+2. Which team are you in? *
+3. Which site are you based at?
+4. Give your idea a short name *
+5. What task or process would AI help with? Describe what happens today. *
+6. What kind of help do you have in mind? (tick all that apply)
+   Options: Draft or write text; Summarise or read documents; Answer questions; Pull details out of documents or forms; Sort, tag or route things; Forecast or plan; Spot patterns or problems; Check images or photos; Turn speech into notes; Something else
+7. Roughly how many times a month is this task done (across the whole business)? *
+   A number, a range such as 200-300, or "50 a week" are all fine.
+8. Roughly how many minutes does it take each time? *
+   A number of minutes; "2 hours" or "90 seconds" are fine too.
+9. How much of that time could AI save?
+   Options: A little (under a quarter); About a quarter to a half; Half or more; Not sure
+10. How often does it go wrong today? (mistakes per 100 times) *
+   For example 2, "2 in 100" or "1 in 50". Leave blank if you have no idea.
+11. Roughly what does one mistake cost to put right? (£)
+12. Could it bring in extra sales? If so, roughly how much a month (£)?
+13. Who owns or looks after the data it would need? *
+14. Where does that data live today?
+   Options: In one system; Spread across spreadsheets or emails; Mostly on paper; Not sure
+15. Which systems would it need to work with? (tick all that apply)
+   Options: Till and sales; Ordering and stock; Accounts; Rota and payroll; Email; Website or online shop; Production or job sheets; Customer records; None
+16. Would customers see it or talk to it?
+   Options: Yes; No; Not sure
+17. Would it use personal information about customers or staff?
+   Options: Yes; No; Not sure
+18. Would it help make decisions about people (for example hiring, rotas, pay or refunds)?
+   Options: Yes; No; Not sure
+19. Who would be willing to run a small pilot?
+20. Anything else we should know?
+
+Most forms tools add a timestamp column to the export on their own; keep it.

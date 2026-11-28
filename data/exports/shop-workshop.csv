@@ -1,0 +1,13 @@
+﻿Date submitted,Which shop are you based at?,Name,Team / department,Idea,Describe the task as it is done today,Tasks per month (approx),Mins per task,Time AI could save,Mistakes per 100,Cost of a mistake (£),Extra sales per month (£),Data owner,Where the data is kept,Systems involved,Customer facing?,Personal data?,Decides things about people?,Pilot lead,How did you hear about this survey?,Would you like feedback on your idea?,Anything else
+29/07/2026 14:05,Mill Lane,Ravi Shah,Shop,Predict how much bread each shop needs,At close the manager counts the leftovers onto the waste sheet and guesses tomorrow's order. We bake too much on quiet days and run out of sourdough by 11 on Saturdays. Something that looks at what sold and suggests the order would save the evening count.,10 a day,20-30,most,5,£15,,Callum Reid,till system,Till and sales; Ordering and stock,no,no,no,Ravi Shah,Shop meeting,Yes,
+29/07/2026 14:20,The Bakehouse,Lena Varga,Bakery,Check labels match the recipe,"Checking the printed label against the recipe sheet by eye for every new product: ingredients, allergens, weight.",50-70,about 20,half,2 in 100,400,,Technical manager,spreadsheets,Production or job sheets,No,No,No,,Staff newsletter,Yes,
+
+29/07/2026 14:31,Harbour Row,Kofi Mensah,Shop floor,HR FAQ bot,"Staff keep asking about holiday, sick pay and shift swaps; a bot could answer from the staff handbook.",loads,,,,,,,,,No,No,No,,Shop meeting,No,
+30/07/2026 09:02,Head office,Nadia Costa,Customer services,Suggested replies for the info@ inbox,Suggest replies to customer emails in the info@ inbox so we are not typing them from scratch.,150 a week,5,quarter to half,,,,Customer service lead,one system,Email,Yes,yes,No,,Staff newsletter,Yes,
+,,,,,,,,,,,,,,,,,,,,,
+30/07/2026 10:47,Head office,Tom Ferrier,Logistics / vans,Delivery van route planning,Planning the morning van routes to the ten shops and the wholesale drops. It lives in the driver's head and a printed map.,26,2 hours,About a quarter to a half,,,,,on paper / in the driver's head,None,No,No,No,Tom Ferrier,Shop meeting,Yes,
+last Tuesday,Riverside,Megan Doyle,Shops,Stock-take counts from photos,"Monthly stock-take: count every shelf and the back store by hand.
+Could AI count from photos?",10,180,not sure,8,£20-£40,,,Not sure,Ordering and stock,No,No,No,,Shop meeting,No,"Takes the whole evening, twice if the numbers don't add up"
+31/07/2026 08:15,Castle Street,Ben,,,,,,,,,,,,,,,,,Staff newsletter,,
+31/07/2026 12:30,Head office,Nadia Costa,Customer service,Wedding cake quotes,"Write up wedding cake quotes from the tasting notes, with ""the usual"" options priced in.",12,45,Half or more,1 in 20,£50,,Cake team,notebook,Email,Yes - goes to the couple,Yes,No,Nadia Costa,Staff newsletter,Yes,
+

@@ -1,0 +1,269 @@
+"""Command line for Proof of value.
+
+    python -m proofofvalue merge FOLDER [--org NAME] [--merge] [-o OUTDIR]   read a folder of form exports into one project
+    python -m proofofvalue read FILE... [-o project.json]                   read exports (or a pasted table saved as .tsv) into a project
+    python -m proofofvalue score PROJECT [-o scored.csv]                     rank every idea with its reasons
+    python -m proofofvalue plan PROJECT [-o OUTDIR]                          choose the pilots and write charters, .ics and CSVs
+    python -m proofofvalue judge PROJECT [--pilot ID] [--timelog F] [--usage F] [--errors F] [--decide VERDICT --by NAME --note TEXT]
+    python -m proofofvalue due PROJECT [--days N] [--today YYYY-MM-DD]       reviews due soon (exit code 3 when any is overdue)
+    python -m proofofvalue report PROJECT [-o report.html]                   a quarterly portfolio report as one HTML page
+    python -m proofofvalue sensitivity PROJECT [-o sensitivity.csv]          which single estimate would flip each choice
+    python -m proofofvalue logs FOLDER --project PROJECT [-o logs.csv]       analyse a folder of pilot time logs
+
+Everything is read and written locally; nothing is sent anywhere.
+"""
+
+import argparse
+import datetime
+import os
+import sys
+
+from . import model as m
+from . import jobs
+from .report import report_html
+
+
+def today_day(text=None):
+    if text:
+        d = m.from_iso(text)
+        if d is None:
+            raise SystemExit('--today must be a date like 2026-11-28')
+        return d
+    t = datetime.date.today()
+    return m.days_from_civil(t.year, t.month, t.day)
+
+
+def write(path, text):
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='') as fh:
+        fh.write(text)
+    print('Wrote ' + path)
+
+
+def load_project(path):
+    r = m.read_project(jobs.read_text(path))
+    if not r['project']:
+        raise SystemExit('%s: %s' % (path, ' '.join(r['messages'])))
+    for msg in r['messages']:
+        print('Note: ' + msg, file=sys.stderr)
+    return r['project']
+
+
+def cmd_merge(a):
+    if not os.path.isdir(a.folder):
+        raise SystemExit('%s is not a folder' % a.folder)
+    res = jobs.merge_folder(a.folder, org=a.org, date=m.iso(today_day(a.today)), auto_merge=a.merge)
+    out = a.output
+    write(os.path.join(out, 'project.json'), m.project_json(res['project'], today_day(a.today)))
+    write(os.path.join(out, 'register.csv'), m.register_csv(res['project']))
+    report = jobs.merge_report(res)
+    write(os.path.join(out, 'merge-report.txt'), report)
+    print(report, end='')
+    return 0
+
+
+def cmd_read(a):
+    p = m.new_project()
+    p['settings']['org'] = a.org
+    for path in a.files:
+        res = m.read_ideas(jobs.read_text(path), os.path.basename(path))
+        if res['error']:
+            print('%s: %s' % (path, res['error']), file=sys.stderr)
+            continue
+        add = m.add_ideas(p, res, m.iso(today_day(a.today)))
+        print('%s: %d rows, %d ideas added, %d repeats, %d problems' % (path, res['rows'], len(add['added']), add['repeats'],
+                                                                         sum(1 for x in res['messages'] if x['level'] == 'error')))
+        for x in res['messages']:
+            if x['level'] == 'error':
+                print('    ' + x['text'])
+    write(a.output, m.project_json(p, today_day(a.today)))
+    return 0
+
+
+def cmd_score(a):
+    p = load_project(a.project)
+    an = m.analyse(p)
+    if a.output:
+        write(a.output, m.scored_csv(an))
+    for s in an['scored'][:a.top]:
+        print('%3d. %-5s %-42s score %3d  %s a year likely  %s' % (s['rank'], s['id'], s['title'][:42], s['priority'], m.gbp(s['annual'][1]),
+                                                                  'governance review' if s['governance'] else ''))
+    return 0
+
+
+def cmd_plan(a):
+    p = load_project(a.project)
+    if a.start:
+        if m.from_iso(a.start) is None:
+            raise SystemExit('--start must be a date like 2027-01-11')
+        p['round']['start'] = a.start
+    if a.capacity is not None:
+        p['round']['capacity'] = a.capacity
+    if a.budget is not None:
+        p['round']['budget'] = a.budget * 100
+    an = m.analyse(p)
+    pf = an['portfolio']
+    stem = a.output
+    charters = an['drafts'] + p['pilots']
+    write(os.path.join(stem, 'portfolio.csv'), m.portfolio_csv(an))
+    write(os.path.join(stem, 'charters.md'), m.charters_markdown(charters, p['settings']['org']))
+    write(os.path.join(stem, 'pilot-reviews.ics'), m.ics_file(charters, today_day(a.today)))
+    print('%d pilots for %s: %d of %d people-weeks, %s of %s (%s combinations searched%s).' % (
+        len(pf['chosen']), p['round']['name'], pf['weeks'], p['round']['capacity'], m.gbp(pf['spend']), m.gbp(p['round']['budget']),
+        m.fmt_int(pf['nodes']), '' if pf['proven'] else '; stopped early'))
+    for c in an['drafts']:
+        print('  %s %-40s minimum worthwhile %d%%, target %d%%, %d timings each side, payback %s' % (
+            c['ideaId'], c['title'][:40], c['minimum'], c['target'], c['samples'], m.months_text(c['payback'])))
+    for x in pf['left'][:a.top]:
+        print('  left out %s %s: %s' % (x['id'], x['title'], x['why']))
+    return 0
+
+
+def cmd_judge(a):
+    p = load_project(a.project)
+    ident = a.pilot
+    if not ident:
+        waiting = [x for x in p['pilots'] if x['status'] == 'agreed']
+        if not waiting:
+            raise SystemExit('No pilot is waiting for a verdict; name one with --pilot.')
+        ident = waiting[0]['ideaId']
+    pl = m.find_pilot(p, ident)
+    if not pl:
+        raise SystemExit('No agreed pilot %s in this project.' % ident)
+    for key, path in (('timelog', a.timelog), ('usage', a.usage), ('errorlog', a.errors)):
+        if path:
+            pl['evidence'][key] = {'name': os.path.basename(path), 'text': jobs.read_text(path)}
+    v = m.judge_pilot(pl)
+    print('%s %s: %s' % (pl['ideaId'], pl['title'], m.VERDICT_WORDS[v['verdict']].upper()))
+    for r in v['reasons']:
+        print('  ' + r)
+    for c in v['cautions']:
+        print('  Caution: ' + c)
+    if v['log']:
+        for msg in v['log']['messages'][:a.top]:
+            print('  ' + msg)
+    if a.decide:
+        if pl['status'] != 'agreed':
+            raise SystemExit('This pilot has already been decided.')
+        if a.decide != v['verdict'] and not (a.note or '').strip():
+            raise SystemExit('Logging "%s" goes against the agreed rule (%s): add --note saying why.' % (a.decide, v['verdict']))
+        m.decide(p, ident, a.decide, m.iso(today_day(a.today)), a.by or '', a.note or '')
+        print('Logged: %s.' % m.VERDICT_WORDS[a.decide])
+    if a.decide or a.timelog or a.usage or a.errors:
+        write(a.output or a.project, m.project_json(p, today_day(a.today)))
+    return 0
+
+
+def cmd_due(a):
+    p = load_project(a.project)
+    today = today_day(a.today)
+    print(jobs.due_text(p, today, a.days), end='')
+    overdue = [r for r in m.reviews_due(p, today, a.days) if r['overdue']]
+    return 3 if overdue else 0
+
+
+def cmd_report(a):
+    p = load_project(a.project)
+    write(a.output, report_html(p, today_day(a.today), a.title))
+    return 0
+
+
+def cmd_sensitivity(a):
+    p = load_project(a.project)
+    res = jobs.sensitivity(p, a.limit)
+    if a.output:
+        write(a.output, jobs.sensitivity_csv(res))
+    print(jobs.sensitivity_text(res), end='')
+    return 0
+
+
+def cmd_logs(a):
+    p = load_project(a.project)
+    rows = jobs.logs_folder(a.folder, p, a.pilot or '')
+    if a.output:
+        write(a.output, jobs.logs_csv(rows))
+    for r in rows:
+        if r['error']:
+            print('%s: %s' % (r['file'], r['error']))
+            continue
+        s = r['saving']
+        print('%s (%s %s): %d before, %d during, %d outliers left out; saving %s (%s to %s): %s' % (
+            r['file'], r['pilot'], r['title'], r['nBefore'], r['nAfter'], r['excluded'], m.pct_bp(s['point']) if s else '-',
+            m.pct_bp(s['lo']) if s else '-', m.pct_bp(s['hi']) if s else '-', m.VERDICT_WORDS.get(r['verdict'], 'no verdict')))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog='proofofvalue', description='Score staff AI ideas, choose pilots, agree the stop-or-scale rule up front and judge the evidence.')
+    ap.add_argument('--today', help='treat this date (YYYY-MM-DD) as today')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+
+    s = sub.add_parser('merge', help='read a folder of form exports into one project')
+    s.add_argument('folder')
+    s.add_argument('--org', default='')
+    s.add_argument('--merge', action='store_true', help='merge each near-duplicate into the earlier idea')
+    s.add_argument('-o', '--output', default='merged')
+    s.set_defaults(fn=cmd_merge)
+
+    s = sub.add_parser('read', help='read exports into a new project file')
+    s.add_argument('files', nargs='+')
+    s.add_argument('--org', default='')
+    s.add_argument('-o', '--output', default='project.json')
+    s.set_defaults(fn=cmd_read)
+
+    s = sub.add_parser('score', help='rank every idea')
+    s.add_argument('project')
+    s.add_argument('-o', '--output')
+    s.add_argument('--top', type=int, default=30)
+    s.set_defaults(fn=cmd_score)
+
+    s = sub.add_parser('plan', help='choose pilots and write charters, review dates and the portfolio')
+    s.add_argument('project')
+    s.add_argument('--start')
+    s.add_argument('--capacity', type=int)
+    s.add_argument('--budget', type=int, help='pounds')
+    s.add_argument('--top', type=int, default=10)
+    s.add_argument('-o', '--output', default='plan')
+    s.set_defaults(fn=cmd_plan)
+
+    s = sub.add_parser('judge', help="judge a pilot's evidence against its agreed rule, and optionally log the decision")
+    s.add_argument('project')
+    s.add_argument('--pilot')
+    s.add_argument('--timelog')
+    s.add_argument('--usage')
+    s.add_argument('--errors')
+    s.add_argument('--decide', choices=['scale', 'extend', 'stop'])
+    s.add_argument('--by')
+    s.add_argument('--note')
+    s.add_argument('--top', type=int, default=12)
+    s.add_argument('-o', '--output', help='where to save the updated project (defaults to the project file)')
+    s.set_defaults(fn=cmd_judge)
+
+    s = sub.add_parser('due', help='reviews due in the next N days')
+    s.add_argument('project')
+    s.add_argument('--days', type=int, default=30)
+    s.set_defaults(fn=cmd_due)
+
+    s = sub.add_parser('report', help='a quarterly portfolio report as HTML')
+    s.add_argument('project')
+    s.add_argument('--title', default='')
+    s.add_argument('-o', '--output', default='portfolio-report.html')
+    s.set_defaults(fn=cmd_report)
+
+    s = sub.add_parser('sensitivity', help='which single estimate would flip each choice')
+    s.add_argument('project')
+    s.add_argument('--limit', type=int, default=12)
+    s.add_argument('-o', '--output')
+    s.set_defaults(fn=cmd_sensitivity)
+
+    s = sub.add_parser('logs', help='analyse a folder of pilot time logs')
+    s.add_argument('folder')
+    s.add_argument('--project', required=True)
+    s.add_argument('--pilot')
+    s.add_argument('-o', '--output')
+    s.set_defaults(fn=cmd_logs)
+
+    a = ap.parse_args(argv)
+    return a.fn(a)

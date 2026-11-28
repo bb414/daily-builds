@@ -1,0 +1,157 @@
+"""The Python companion's command line: every command run on the sample data in a temporary folder, its files opened and checked."""
+
+import contextlib
+import csv
+import io
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+import helpers as h
+from proofofvalue import cli, jobs
+
+m = h.m
+
+
+def run(*args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = cli.main(list(args))
+    return code, out.getvalue()
+
+
+class CompanionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.project = os.path.join(self.tmp, 'project.json')
+        shutil.copy(os.path.join(h.DATA, 'sample-project.json'), self.project)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def read(self, *parts):
+        with open(os.path.join(self.tmp, *parts), encoding='utf-8', newline='') as fh:
+            return fh.read()
+
+    def test_merge_a_folder_of_department_exports(self):
+        out = os.path.join(self.tmp, 'merged')
+        code, text = run('--today', '2026-11-28', 'merge', os.path.join(h.DATA, 'exports'), '--org', 'Kettlewick Bakehouse', '--merge', '-o', out)
+        self.assertEqual(code, 0)
+        p = m.read_project(self.read('merged', 'project.json'))['project']
+        self.assertEqual(len(p['ideas']), 25, '29 ideas from three files, four near-duplicates merged across files')
+        self.assertEqual(sum(len(x['mergedFrom']) for x in p['ideas']), 4)
+        self.assertIn('Near-duplicates merged', text)
+        rows = list(csv.reader(io.StringIO(self.read('merged', 'register.csv'))))
+        self.assertEqual(len(rows), 26)
+        self.assertIn('"loads" could not be read', self.read('merged', 'merge-report.txt'))
+
+    def test_merge_without_merging_lists_the_pairs(self):
+        res = jobs.merge_folder(os.path.join(h.DATA, 'exports'))
+        self.assertEqual(len(res['duplicates']), 4)
+        self.assertEqual(res['merged'], [])
+        self.assertIn('Possible near-duplicates', jobs.merge_report(res))
+
+    def test_read_files_into_a_project(self):
+        out = os.path.join(self.tmp, 'new.json')
+        code, text = run('--today', '2026-11-28', 'read', os.path.join(h.DATA, 'marrowby-workshop.tsv'), '-o', out)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(m.read_project(self.read('new.json'))['project']['ideas']), 9)
+
+    def test_score_and_plan(self):
+        code, text = run('score', self.project, '-o', os.path.join(self.tmp, 'scored.csv'))
+        self.assertIn("1. I01   Tomorrow's order", text)
+        an = m.analyse(m.read_project(self.read('project.json'))['project'])
+        self.assertEqual(self.read('scored.csv'), m.scored_csv(an))
+        code, text = run('--today', '2026-11-28', 'plan', self.project, '-o', os.path.join(self.tmp, 'plan'))
+        self.assertIn('3 pilots for Spring 2027', text)
+        self.assertTrue(self.read('plan', 'charters.md').startswith('# Pilot charter: Till upsell prompts'))
+        self.assertTrue(self.read('plan', 'pilot-reviews.ics').startswith('BEGIN:VCALENDAR\r\n'))
+        rows = list(csv.reader(io.StringIO(self.read('plan', 'portfolio.csv'))))
+        self.assertEqual(sum(1 for r in rows[1:] if r[3] == 'yes'), 3)
+
+    def test_due_exits_three_when_a_review_is_overdue(self):
+        code, text = run('--today', '2026-11-28', 'due', self.project, '--days', '30')
+        self.assertEqual(code, 3)
+        self.assertIn('19 days overdue', text)
+        code, text = run('--today', '2026-11-01', 'due', self.project, '--days', '5')
+        self.assertEqual(code, 0)
+        self.assertIn('No pilot reviews due', text)
+
+    def test_judge_and_log_a_decision(self):
+        code, text = run('--today', '2026-11-28', 'judge', self.project, '--pilot', 'I19')
+        self.assertIn('EXTEND', text)
+        with self.assertRaises(SystemExit) as ctx:
+            run('--today', '2026-11-28', 'judge', self.project, '--pilot', 'I19', '--decide', 'scale')
+        self.assertIn('goes against the agreed rule', str(ctx.exception))
+        code, text = run('--today', '2026-11-28', 'judge', self.project, '--pilot', 'I19', '--decide', 'extend', '--by', 'Grace Okafor')
+        p = m.read_project(self.read('project.json'))['project']
+        self.assertEqual(p['decisions'][-1]['verdict'], 'extend')
+        self.assertEqual(m.find_pilot(p, 'I19')['review'], '2026-12-07')
+
+    def test_judge_with_new_evidence_files(self):
+        code, text = run('--today', '2026-11-28', 'judge', self.project, '--pilot', 'I19', '--timelog', os.path.join(h.DATA, 'pilot-order-timelog.csv'),
+                         '-o', os.path.join(self.tmp, 'other.json'))
+        self.assertIn('I19 Draft replies', text)
+        p = m.read_project(self.read('other.json'))['project']
+        self.assertEqual(m.find_pilot(p, 'I19')['evidence']['timelog']['name'], 'pilot-order-timelog.csv')
+
+    def test_report_is_one_self_contained_page(self):
+        out = os.path.join(self.tmp, 'report.html')
+        run('--today', '2026-11-28', 'report', self.project, '-o', out)
+        page = self.read('report.html')
+        self.assertTrue(page.startswith('<!doctype html>'))
+        for text in ('Reviews due', 'Pilots and their evidence', 'The plan for Spring 2027', 'Every idea, ranked', 'Decision log', '<svg'):
+            self.assertIn(text, page)
+        self.assertNotIn('http://', page.replace('http://www.w3.org/2000/svg', ''))
+        self.assertNotIn('https://', page)
+
+    def test_sensitivity(self):
+        res = jobs.sensitivity(m.read_project(self.read('project.json'))['project'], limit=5)
+        self.assertEqual([r['id'] for r in res['ideas']][:3], ['I05', 'I14', 'I17'])
+        for r in res['ideas']:
+            for c in r['cells']:
+                if c['flipsAt'] is not None:
+                    self.assertNotEqual(c['flipsAt'], 100)
+        self.assertEqual([p['verdict'] for p in res['pilots']], ['scale', 'extend'])
+        code, text = run('sensitivity', self.project, '--limit', '4', '-o', os.path.join(self.tmp, 'sens.csv'))
+        self.assertIn('Which single estimate would change the plan', text)
+        rows = list(csv.reader(io.StringIO(self.read('sens.csv'))))
+        self.assertEqual(rows[0][0], 'ID')
+
+    def test_sensitivity_flip_point_really_flips(self):
+        p = m.read_project(self.read('project.json'))['project']
+        res = jobs.sensitivity(p, limit=4)
+        for r in res['ideas']:
+            c = r['closest']
+            if c is None:
+                continue
+            flipped = jobs._scaled(p, r['id'], c['driver'], c['flipsAt'])
+            self.assertNotEqual(jobs.in_plan(flipped, r['id']), r['inPlan'])
+
+    def test_logs_folder(self):
+        folder = os.path.join(self.tmp, 'logs')
+        shutil.copytree(os.path.join(h.DATA, 'timelogs'), folder)
+        with open(os.path.join(folder, 'notes.csv'), 'w', encoding='utf-8') as fh:
+            fh.write('a,b\n1,2\n')
+        rows = jobs.logs_folder(folder, m.read_project(self.read('project.json'))['project'])
+        by = {r['file']: r for r in rows}
+        self.assertEqual(by['I01-order-timelog.csv']['verdict'], 'scale')
+        self.assertEqual(by['I19-replies-timelog.csv']['verdict'], 'extend')
+        self.assertIn('no agreed pilot matches', by['notes.csv']['error'])
+        code, text = run('logs', folder, '--project', self.project, '-o', os.path.join(self.tmp, 'logs.csv'))
+        self.assertEqual(len(list(csv.reader(io.StringIO(self.read('logs.csv'))))), 4)
+
+    def test_old_spreadsheet_encoding_is_read(self):
+        path = os.path.join(self.tmp, 'old.csv')
+        with open(path, 'wb') as fh:
+            fh.write('Idea,Cost of a mistake (\u00a3)\nCaf\u00e9 orders,\u00a320\n'.encode('cp1252'))
+        text = jobs.read_text(path)
+        r = m.read_ideas(text, 'old.csv')
+        self.assertEqual(r['ideas'][0]['title'], 'Caf\u00e9 orders')
+        self.assertEqual(r['ideas'][0]['errCost'], [None, 2000, None])
+
+
+if __name__ == '__main__':
+    unittest.main()

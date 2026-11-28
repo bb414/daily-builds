@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof of value: AI ideas to pilots you can judge</title>
+<meta name="description" content="Collect your team's AI ideas from a survey export, score them in the open, choose pilots within your capacity, agree the baseline and the stop-or-scale rule before each one starts, then judge the evidence against it. Runs in your browser; nothing is uploaded.">
+<style>
+/*FONTS*/
+/*STYLE*/
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the potting bench</a>
+
+<header class="glasshouse" id="top">
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <p class="kicker"><span class="tag">Seed tray 01</span><span>AI ideas to pilots</span><span class="dot" aria-hidden="true"></span><span id="kicker-org">your own survey</span></p>
+      <h1>Proof <span class="of">of</span> <span class="value">value</span></h1>
+      <p class="lede">Gather your team's AI ideas, score them in the open, agree the baseline and the stop-or-scale rule before each pilot starts, then judge the pilot against it.</p>
+      <ul class="stamps" aria-label="About this tool">
+        <li class="stamp-main">Estimates, not promises</li>
+        <li>Runs on your device</li>
+        <li>Not legal advice</li>
+      </ul>
+      <div class="hero-actions">
+        <button type="button" class="btn btn-terracotta" id="hero-own">Use your own ideas</button>
+        <button type="button" class="btn btn-glass" id="hero-open">Open a saved project</button>
+        <button type="button" class="btn btn-plain" id="hero-student">Try a student workshop</button>
+      </div>
+    </div>
+    <figure class="hero-scene" aria-hidden="true" id="bench"></figure>
+  </div>
+  <div class="soil-strip">
+    <div class="labels-row" id="headline" aria-label="Headline figures"></div>
+  </div>
+</header>
+
+<nav class="bench-edge" aria-label="Stages of the job">
+  <div class="tabs" role="tablist" id="tabs">
+    <button type="button" class="tab" role="tab" id="tab-ideas" aria-controls="view-ideas" aria-selected="true" data-view="ideas"><span class="tab-n">1</span><span class="tab-t">Seed packets</span><span class="tab-s" id="tab-s-ideas">Ideas and checks</span></button>
+    <button type="button" class="tab" role="tab" id="tab-score" aria-controls="view-score" aria-selected="false" data-view="score"><span class="tab-n">2</span><span class="tab-t">Plant labels</span><span class="tab-s" id="tab-s-score">Score and rank</span></button>
+    <button type="button" class="tab" role="tab" id="tab-pilots" aria-controls="view-pilots" aria-selected="false" data-view="pilots"><span class="tab-n">3</span><span class="tab-t">Under glass</span><span class="tab-s" id="tab-s-pilots">Pilots and charters</span></button>
+    <button type="button" class="tab" role="tab" id="tab-evidence" aria-controls="view-evidence" aria-selected="false" data-view="evidence"><span class="tab-n">4</span><span class="tab-t">Planting out</span><span class="tab-s" id="tab-s-evidence">Evidence and decision</span></button>
+    <button type="button" class="tab" role="tab" id="tab-how" aria-controls="view-how" aria-selected="false" data-view="how"><span class="tab-n">5</span><span class="tab-t">How it works</span><span class="tab-s">And its limits</span></button>
+  </div>
+</nav>
+
+<main id="main">
+  <div class="wrap">
+    <div class="banner" id="banner" hidden></div>
+    <div class="toolbar no-print">
+      <span class="proj" id="proj-name"></span>
+      <button type="button" class="btn btn-tag" id="save-project">Save project</button>
+      <button type="button" class="btn btn-tag" id="open-project">Open project</button>
+      <button type="button" class="btn btn-tag" id="new-project">Start an empty project</button>
+    </div>
+    <div id="confirm-slot"></div>
+    <section class="view" id="view-ideas" role="tabpanel" aria-labelledby="tab-ideas"></section>
+    <section class="view" id="view-score" role="tabpanel" aria-labelledby="tab-score" hidden></section>
+    <section class="view" id="view-pilots" role="tabpanel" aria-labelledby="tab-pilots" hidden></section>
+    <section class="view" id="view-evidence" role="tabpanel" aria-labelledby="tab-evidence" hidden></section>
+    <section class="view" id="view-how" role="tabpanel" aria-labelledby="tab-how" hidden></section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Proof of value: everything stays in this browser tab; nothing is uploaded or sent anywhere.</span>
+    <span>Estimates, not promises. Governance flags are prompts to check, not legal advice.</span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file-ideas" accept=".csv,.tsv,.txt,text/csv,text/plain" multiple hidden aria-label="Choose idea exports">
+<input type="file" id="file-project" accept=".json,application/json" hidden aria-label="Choose a project file">
+<input type="file" id="file-evidence" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden aria-label="Choose an evidence file">
+
+<script>
+var SAMPLES = /*SAMPLES*/;
+/*MODEL*/
+/*UI*/
+</script>
+</body>
+</html>
