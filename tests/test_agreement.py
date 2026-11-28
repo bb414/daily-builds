@@ -268,6 +268,25 @@ class AgreementTest(unittest.TestCase):
             jobs.append({'op': 'readIdeas', 'text': text, 'name': 'x.csv', 'override': override})
         self.compare(jobs, 'overrides')
 
+    def test_workshop_estimates(self):
+        sheets = [{'name': n + '.csv', 'text': h.sample_text('marrowby-estimates/%s.csv' % n)} for n in ('aisha', 'tom', 'mei', 'kacper')]
+        base = m.new_project()
+        m.add_ideas(base, m.read_ideas(h.sample_text('marrowby-workshop.tsv'), 'm.tsv'), '2026-11-21')
+        jobs = [{'op': 'ratings', 'project': m.project_json(base, None), 'sheets': sheets}]
+        rng = random.Random(21)
+        bakery = h.sample_text('sample-project.json')
+        ideas = [x['title'] for x in m.read_project(bakery)['project']['ideas']]
+        for k in range(10):
+            head = ['Idea ID', 'Idea', 'Rater', 'Times a month', 'Mins each', 'Time saved', 'Mistakes per 100', 'Cost of a mistake GBP', 'Data readiness (1-5)', 'Change']
+            rows = [head]
+            for _ in range(rng.randint(1, 40)):
+                t = rng.choice(ideas)
+                rows.append([rng.choice(['', 'I%02d' % rng.randint(1, 35), 'I7']), rng.choice([t, t.lower(), t + ' idea', 'Unknown thing', '']), rng.choice(['A', 'B', 'C', 'D', '']),
+                             rng.choice(VOLUMES), rng.choice(MINUTES), rng.choice(SHARES), rng.choice(RATES), rng.choice(MONEY), rng.choice(['1', '3', '5', '6', 'x', '']),
+                             rng.choice(['2', '4', ''])])
+            jobs.append({'op': 'ratings', 'project': bakery, 'sheets': [{'name': 's%d.csv' % k, 'text': m.to_csv(rows)}]})
+        self.compare(jobs, 'workshop estimates')
+
     def test_answer_readers_on_awkward_values(self):
         values = sorted(set(VOLUMES + MINUTES + SHARES + RATES + MONEY + YESNO + WHERE + TEAMS + [
             '', ' ', '\u00a0', '200\u2014300', '200\u2013300', '\u00a3', '1,2,3', '1.2.3', '-5', '5-', 'one hundred', 'a dozen', 'a couple of hours',

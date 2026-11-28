@@ -101,6 +101,13 @@ def run_python(job):
         return plain({'table': m.read_table(job['text']), 'csv': m.to_csv(job.get('rows') or [])})
     if op == 'judge':
         return plain(m.judge_pilot(job['charter']))
+    if op == 'ratings':
+        p = m.read_project(job['project'])['project']
+        template = m.ratings_template(p)
+        reads = [m.read_ratings(sh['text'], p, sh['name']) for sh in job['sheets']]
+        allr = [x for r in reads for x in r['ratings']]
+        summary = m.combine_ratings(p, allr)
+        return plain({'template': template, 'reads': reads, 'summary': summary, 'csv': m.ratings_csv(summary), 'analysis': m.analyse(p)['scored'], 'project': m.project_json(p, None)})
     if op == 'templates':
         return {'template': m.template_csv(), 'questions': m.form_questions()}
     raise ValueError('Unknown op ' + op)

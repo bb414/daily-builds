@@ -93,6 +93,7 @@
     state.lastRead = null;
     state.confirm = null;
     state.decisionDraft = {};
+    state.ratingsSummary = null;
     refresh();
     if (r.messages.length && !sample) toast(r.messages.join(' '));
     return true;
@@ -290,8 +291,8 @@
         '<div class="row"><button type="button" class="btn btn-terracotta btn-small" data-act="own">Use your own ideas</button><button type="button" class="btn btn-glass btn-small" data-act="try-messy">Read the messy export again</button></div>';
     } else if (state.sample === 'marrowby') {
       b.hidden = false;
-      b.innerHTML = '<p>You are looking at an <b>invented</b> student consulting team\'s workshop for a garden centre: nine ideas typed into a spreadsheet and pasted in, scored and planned for a first round of pilots.</p>' +
-        '<div class="row"><button type="button" class="btn btn-terracotta btn-small" data-act="own">Use your own ideas</button><button type="button" class="btn btn-glass btn-small" data-act="sample">Back to the bakery sample</button></div>';
+      b.innerHTML = '<p>You are looking at an <b>invented</b> student consulting team\'s workshop for a garden centre: nine ideas typed into a spreadsheet and pasted in, four students\' estimate sheets combined, scored and planned for a first round of pilots.</p>' +
+        '<div class="row"><button type="button" class="btn btn-terracotta btn-small" data-act="own">Use your own ideas</button><button type="button" class="btn btn-glass btn-small" data-act="try-ratings">Combine the four sheets again</button><button type="button" class="btn btn-glass btn-small" data-act="sample">Back to the bakery sample</button></div>';
     } else {
       b.hidden = true;
       b.innerHTML = '';
@@ -355,8 +356,10 @@
       '<p class="sub">Paste these questions into your own form so every export comes in clean, or start from the template spreadsheet.</p>' +
       '<div class="row"><button type="button" class="btn btn-tag" data-act="copy-questions">Copy the form questions</button><button type="button" class="btn btn-tag" data-act="dl-questions">Questions (.txt)</button><button type="button" class="btn btn-tag" data-act="dl-template">Template (.csv)</button></div>' +
       '<p class="note" style="margin-top:10px">Scoring needs, for each idea: how many times a month the task is done, minutes each time, who owns the data and today\'s mistake rate.</p></div>';
+    h += workshopCard();
     h += checksCard();
     h += '</div></div>';
+    h += ratingsSummaryCard();
     h += registerCard();
     return h;
   }
@@ -423,6 +426,58 @@
       h += '</tbody></table></div><div class="row" style="margin-top:10px"><button type="button" class="btn btn-sage" data-act="reread">Read again with these columns</button></div></details>';
     }
     return h + '</div>';
+  }
+  function workshopCard() {
+    var n = state.project.ideas.filter(function (x) { return x.status === 'idea'; }).length;
+    return '<div class="packet"><div class="band soil"><span>Several people\'s estimates</span><span>workshop</span></div><h3>Ask everyone, then combine</h3>' +
+      '<p class="sub">Hand everyone the estimates sheet for these ' + n + ' ideas and read their sheets back. Each range becomes the lowest low to the highest high, the likely figure the middle one, ease scores the middle score, and big disagreements are listed to talk through.</p>' +
+      '<div class="row" data-drop="ratings"><button type="button" class="btn btn-tag" data-act="dl-ratings-sheet">Estimates sheet (.csv)</button><button type="button" class="btn btn-tag" data-act="choose-ratings">Read people\'s sheets</button></div></div>';
+  }
+  function ratingsSummaryCard() {
+    var rs = state.ratingsSummary;
+    if (!rs) return '';
+    var people = {}, flags = 0;
+    rs.summary.forEach(function (r) { r.raters.forEach(function (x) { people[x] = 1; }); flags += r.flags.length; });
+    var h = '<div class="packet sage" id="ratings-report"><div class="band sage"><span>Estimates combined</span><span>' + rs.summary.length + ' ideas</span></div>';
+    h += '<div class="row spread"><h3>' + M.plural(Object.keys(people).length, 'person', 'people') + ', ' + M.plural(rs.count, 'estimate') + ', ' + M.plural(flags, 'disagreement') + ' to talk through</h3><button type="button" class="btn btn-tag" data-act="dl-ratings">Combined estimates (.csv)</button></div>';
+    if (rs.messages.length) h += '<details><summary>' + rs.messages.length + ' entries could not be used</summary><ul class="msgs">' + rs.messages.map(function (m) { return '<li class="error">' + esc(m) + '</li>'; }).join('') + '</ul></details>';
+    h += '<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>Idea</th><th>People</th><th>Talk it through</th></tr></thead><tbody>';
+    rs.summary.forEach(function (r) {
+      h += '<tr><td><span class="t">' + esc(r.title) + '</span><br><span class="s">' + esc(r.id) + '</span></td><td>' + esc(r.raters.join(', ')) + '</td><td>' + (r.flags.length ? r.flags.map(esc).join('<br>') : '<span class="muted">close enough</span>') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+  function readRatingsFiles(files) {
+    var got = [], left = files.length;
+    if (!left) return;
+    files.forEach(function (f, i) {
+      readFile(f, function (text) {
+        got[i] = { name: f.name, text: text };
+        left--;
+        if (!left) combineSheets(got);
+      });
+    });
+  }
+  function combineSheets(sheets) {
+    var p = state.project, ratings = [], messages = [], errors = [];
+    sheets.forEach(function (sh) {
+      var r = M.readRatings(sh.text, p, sh.name);
+      if (r.error) { errors.push(sh.name + ': ' + r.error); return; }
+      r.ratings.forEach(function (x) { ratings.push(x); });
+      r.messages.forEach(function (m) { messages.push(sh.name + ', ' + m); });
+    });
+    if (!ratings.length) { toast(errors.length ? errors.join(' ') : 'No estimates could be read from those sheets.'); return; }
+    var people = {}, ideas = {};
+    ratings.forEach(function (x) { people[x.rater] = 1; ideas[x.id] = 1; });
+    ask('Combine ' + M.plural(ratings.length, 'estimate') + ' from ' + M.plural(Object.keys(people).length, 'person', 'people') + ' for ' + M.plural(Object.keys(ideas).length, 'idea') + '? Their figures replace those ideas\' current low, likely and high.', 'Combine them', function () {
+      if (state.sample) { state.sample = ''; state.today = realToday(); }
+      var summary = M.combineRatings(p, ratings);
+      state.ratingsSummary = { summary: summary, count: ratings.length, messages: errors.concat(messages) };
+      refresh();
+      var el = $('ratings-report');
+      if (el) el.scrollIntoView({ block: 'nearest' });
+      toast('Combined the estimates.');
+    });
   }
   function checksCard() {
     var a = state.analysis, p = state.project, h = '<div class="packet"><div class="band terracotta"><span>Checks</span><span>' + a.duplicates.length + ' + ' + a.missing.length + '</span></div><h3>Before you score</h3>';
@@ -1100,6 +1155,14 @@
       case 'copy-questions': copyText(SAMPLES.templates['form-questions.txt'], 'the form questions'); break;
       case 'dl-questions': download('form-questions.txt', SAMPLES.templates['form-questions.txt'], 'text/plain'); break;
       case 'dl-template': download('ideas-template.csv', SAMPLES.templates['ideas-template.csv'], 'text/csv'); break;
+      case 'dl-ratings-sheet': download(fileStem() + '-estimates-sheet.csv', M.ratingsTemplate(p), 'text/csv'); break;
+      case 'choose-ratings': $('file-ratings').click(); break;
+      case 'dl-ratings': download(fileStem() + '-combined-estimates.csv', M.ratingsCsv(state.ratingsSummary.summary), 'text/csv'); break;
+      case 'try-ratings': {
+        var names = ['aisha', 'tom', 'mei', 'kacper'];
+        combineSheets(names.map(function (n) { return { name: n + '.csv', text: SAMPLES.files['marrowby-estimates/' + n + '.csv'] }; }));
+        break;
+      }
       case 'dl-template-file': download(el.getAttribute('data-name'), SAMPLES.templates[el.getAttribute('data-name')], 'text/csv'); break;
       case 'merge': { var msg = M.mergeIdeas(p, el.getAttribute('data-keep'), el.getAttribute('data-drop')); refresh(); toast(msg); break; }
       case 'not-dup': p.notDuplicates.push(M.pairKey(el.getAttribute('data-a'), el.getAttribute('data-b'))); refresh(); toast('Kept both as separate ideas.'); break;
@@ -1275,6 +1338,11 @@
       };
       next();
     });
+    $('file-ratings').addEventListener('change', function () {
+      var files = Array.prototype.slice.call(this.files || []);
+      this.value = '';
+      readRatingsFiles(files);
+    });
     $('file-evidence').addEventListener('change', function () {
       var f = this.files && this.files[0], kind = state.evidenceKind || 'timelog';
       this.value = '';
@@ -1313,7 +1381,8 @@
       if (kind === 'ideas') {
         var next = function () { var f = files.shift(); if (f) readFile(f, function (text) { readIdeasText(text, f.name); next(); }); };
         next();
-      } else if (files[0]) readFile(files[0], function (text) { onEvidenceText(text, files[0].name, kind); });
+      } else if (kind === 'ratings') readRatingsFiles(files);
+      else if (files[0]) readFile(files[0], function (text) { onEvidenceText(text, files[0].name, kind); });
     });
     var resizeTimer = null;
     window.addEventListener('resize', function () {

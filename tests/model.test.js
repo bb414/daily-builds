@@ -213,6 +213,34 @@ test('sales pilots: extra sales at their margin, a sales charter and a differenc
   assert.equal(r.messages.length, 4);
 });
 
+test('workshop estimates: the sheet, reading it back, lowest low, middle likely, highest high and disagreements', () => {
+  const p = M.newProject();
+  M.addIdeas(p, M.readIdeas(data('marrowby-workshop.tsv'), 'm.tsv'), '2026-11-21');
+  const sheet = M.ratingsTemplate(p);
+  assert.equal(sheet.split('\r\n')[0].split(',').slice(0, 3).join(','), 'Idea ID,Idea,Rater');
+  assert.equal(sheet.split('\r\n').length, 11);
+  const all = [];
+  for (const n of ['aisha', 'tom', 'mei', 'kacper']) {
+    const r = M.readRatings(data('marrowby-estimates/' + n + '.csv'), p, n + '.csv');
+    assert.equal(r.error, '');
+    r.ratings.forEach((x) => all.push(x));
+  }
+  assert.equal(all.length, 23);
+  const summary = M.combineRatings(p, all);
+  const plant = summary.find((r) => r.id === 'I01');
+  same(plant.raters, ['Aisha', 'Tom', 'Mei', 'Kacper']);
+  same(M.findIdea(p, 'I01').minutes, [20, 40, 100], 'two to ten minutes, likely four (the middle of 3 and 5)');
+  same(M.findIdea(p, 'I01').volume, [500, 600, 800]);
+  assert.equal(M.findIdea(p, 'I01').set.feasData, 2);
+  assert.equal(plant.flags.length, 1);
+  assert.match(plant.flags[0], /Minutes each: the likely figures run from 2 min to 10 min/);
+  same(M.findIdea(p, 'I06').minutes, [null, 1200, null], 'an idea nobody estimated keeps its own figures');
+  // Matching by a close name, and a sheet with nothing to match.
+  assert.equal(M.matchIdea(p, '', 'cafe waste forecasting').id, 'I03');
+  assert.match(M.readRatings('Colour,Size\nred,big\n', p, 'x.csv').error, /idea ID or idea name/);
+  assert.match(M.ratingsCsv(summary), /Plant care answers,Minutes each,4,Aisha: 3 min; Tom: 2 min; Mei: 5 min; Kacper: 10 min,2 min,4 min,10 min,yes/);
+});
+
 test('the bootstrap is seeded: the same timings always give the same interval', () => {
   const before = [], after = [];
   for (let i = 0; i < 40; i++) { before.push(300 + (i * 37) % 120); after.push(220 + (i * 53) % 100); }

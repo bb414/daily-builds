@@ -2882,6 +2882,210 @@ def decide(project, ident, verdict, date, by, note):
     return entry
 
 
+# ------------------------------------------------------------------ workshop estimates from several people
+
+RT_FIELDS = [['volume', 'Times a month'], ['minutes', 'Minutes each'], ['share', 'Time AI could save %'], ['errRate', 'Mistakes per 100'],
+             ['errCost', 'Cost of a mistake GBP'], ['revenue', 'Extra sales GBP a month']]
+RT_EASE = [['feasData', 'Data readiness (1-5)'], ['feasIntegration', 'Connecting systems (1-5)'], ['feasSkills', 'AI skills needed (1-5)'], ['feasChange', 'Change for staff (1-5)']]
+RT_RULES = [
+    ['title', ['idea', 'title', 'name of the idea'], ['rater']],
+    ['rater', ['rater', 'your name', 'estimated by', 'person', 'name', 'who'], ['idea']],
+    ['volume', ['times a month', 'per month', 'volume', 'how many times', 'tasks a month'], ['minute', 'mistake', 'sales', '\u00a3', 'gbp']],
+    ['minutes', ['minutes each', 'minutes', 'mins', 'how long'], ['save']],
+    ['share', ['could save', 'time saved', 'saving', 'share', 'save'], []],
+    ['errRate', ['mistakes per', 'mistake rate', 'errors per', 'go wrong'], ['cost']],
+    ['errCost', ['cost of a mistake', 'cost per mistake', 'mistake cost', 'put right'], []],
+    ['revenue', ['extra sales', 'sales', 'revenue'], []],
+    ['feasData', ['data readiness', 'data ready', 'data'], ['owner']],
+    ['feasIntegration', ['connecting systems', 'systems', 'integration'], []],
+    ['feasSkills', ['skills', 'ai skills', 'how hard'], []],
+    ['feasChange', ['change for staff', 'change'], []],
+]
+_RX_SCORE = re.compile(r'[1-5]\Z')
+
+
+def ratings_template(project):
+    head = ['Idea ID', 'Idea', 'Rater'] + [f[1] for f in RT_FIELDS] + [f[1] for f in RT_EASE]
+    rows = [head]
+    for x in project['ideas']:
+        if x['status'] != 'idea':
+            continue
+        rows.append([x['id'], x['title'], ''] + [''] * (len(RT_FIELDS) + len(RT_EASE)))
+    return to_csv(rows)
+
+
+def match_idea(project, ident, title):
+    if ident:
+        by_id = find_idea(project, ident)
+        if by_id:
+            return by_id
+    t = lower_ascii(squash(title))
+    if not t:
+        return None
+    for x in project['ideas']:
+        if lower_ascii(x['title']) == t:
+            return x
+    kw = key_words(title)
+    best, best_share = None, 0
+    for x in project['ideas']:
+        other = key_words(x['title'])
+        o = overlap(kw, other)
+        short = min(len(kw), len(other))
+        sh = len(o['shared'])
+        if sh >= 2 and 100 * sh >= 60 * short and 100 * sh > best_share * short:
+            best = x
+            best_share = (100 * sh) // short
+    return best
+
+
+def read_ratings(text, project, file_name=None):
+    t = read_table(text)
+    res = {'name': file_name or 'estimates', 'error': t['error'], 'rows': len(t['rows']), 'ratings': [], 'messages': []}
+    if t['error']:
+        return res
+    id_heads = ['id', 'idea id', 'ref', 'idea ref', 'reference', 'idea number', '#']
+    heads = list(t['headers'])
+    id_col = -1
+    for k in range(len(heads)):
+        if lower_ascii(squash(heads[k])) in id_heads:
+            id_col = k
+            heads[k] = ''
+            break
+    cols = map_log(heads, RT_RULES)
+    if id_col >= 0:
+        cols['id'] = id_col
+    if 'id' not in cols and 'title' not in cols:
+        res['error'] = 'An estimates sheet needs an idea ID or idea name column.'
+        return res
+    if not any(f[0] in cols for f in RT_FIELDS) and not any(f[0] in cols for f in RT_EASE):
+        res['error'] = 'No estimate columns were found (times a month, minutes each and so on).'
+        return res
+    readers = {'volume': read_volume, 'minutes': read_minutes, 'share': read_share, 'errRate': read_rate,
+               'errCost': lambda v: read_money(v, False, 10000000), 'revenue': lambda v: read_money(v, True, 1000000000)}
+    for rec in t['rows']:
+        cl = rec['cells']
+
+        def get(key):
+            if key not in cols:
+                return ''
+            return cl[cols[key]] if cols[key] < len(cl) else ''
+        id_text = squash(get('id'))
+        idea = match_idea(project, id_text if _RX_PILOT_ID.match(id_text) else '', get('title'))
+        if not idea:
+            res['messages'].append('Row %d: no idea in the project matches "%s", so it was left out.' % (rec['rec'], id_text or squash(get('title'))))
+            continue
+        rater = squash(get('rater')) or 'Row %d' % rec['rec']
+        values, ease, n = {}, {}, 0
+        for f, label in RT_FIELDS:
+            raw = squash(get(f))
+            if f not in cols or not raw:
+                continue
+            got = readers[f](raw)
+            if got.get('err') or not got['v']:
+                if got.get('err'):
+                    res['messages'].append('Row %d, %s: "%s" could not be read (%s).' % (rec['rec'], label, raw, got['err']))
+                continue
+            values[f] = got['v']
+            n += 1
+        for e, label in RT_EASE:
+            raw_e = squash(get(e))
+            if e not in cols or not raw_e:
+                continue
+            if _RX_SCORE.match(raw_e):
+                ease[e] = int(raw_e)
+                n += 1
+            else:
+                res['messages'].append('Row %d, %s: "%s" is not a score from 1 to 5.' % (rec['rec'], label, raw_e))
+        if not n:
+            continue
+        res['ratings'].append({'id': idea['id'], 'rater': rater, 'values': values, 'ease': ease})
+    return res
+
+
+def median_int(xs):
+    s = sorted(xs)
+    n = len(s)
+    return s[n // 2] if n % 2 else round_div(s[n // 2 - 1] + s[n // 2], 2)
+
+
+def field_text(f, v):
+    if f == 'minutes':
+        return tenths(v) + ' min'
+    if f == 'share':
+        return '%d%%' % v
+    if f == 'errRate':
+        return tenths(v) + ' per 100'
+    if f in ('errCost', 'revenue'):
+        return gbp(v)
+    return fmt_int(v)
+
+
+def combine_ratings(project, ratings):
+    by_idea, order = {}, []
+    for r in ratings:
+        if r['id'] not in by_idea:
+            by_idea[r['id']] = []
+            order.append(r['id'])
+        by_idea[r['id']].append(r)
+    out = []
+    for ident in order:
+        rs = by_idea[ident]
+        idea = find_idea(project, ident)
+        row = {'id': ident, 'title': idea['title'], 'raters': [], 'fields': [], 'flags': []}
+        for r in rs:
+            if r['rater'] not in row['raters']:
+                row['raters'].append(r['rater'])
+        for f, label in RT_FIELDS:
+            got = [{'rater': r['rater'], 'v': r['values'][f]} for r in rs if f in r['values']]
+            if not got:
+                continue
+            los = [g['v'][1] if g['v'][0] is None else g['v'][0] for g in got]
+            mids = [g['v'][1] for g in got]
+            his = [g['v'][1] if g['v'][2] is None else g['v'][2] for g in got]
+            lo, mid, hi = min(los), median_int(mids), max(his)
+            if len(got) == 1:
+                combined = list(got[0]['v'])
+            elif lo == mid == hi:
+                combined = [None, mid, None]
+            else:
+                combined = [lo, mid, hi]
+            idea[f] = combined
+            min_mid, max_mid = min(mids), max(mids)
+            wide = len(got) >= 2 and (max_mid >= 3 * min_mid if min_mid > 0 else max_mid > 0)
+            row['fields'].append({'field': f, 'label': label, 'people': [[g['rater'], g['v'][1]] for g in got], 'combined': combined, 'wide': wide})
+            if wide:
+                row['flags'].append(label + ': the likely figures run from ' + field_text(f, min_mid) + ' to ' + field_text(f, max_mid) + ' (' +
+                                    ', '.join(g['rater'] + ' ' + field_text(f, g['v'][1]) for g in got) + ')')
+        for e, label in RT_EASE:
+            who = [[r['rater'], r['ease'][e]] for r in rs if e in r['ease']]
+            if not who:
+                continue
+            scores = [w[1] for w in who]
+            med = median_int(scores)
+            idea['set'][e] = med
+            spread = max(scores) - min(scores) >= 3
+            row['fields'].append({'field': e, 'label': label, 'people': who, 'combined': [None, med, None], 'wide': spread})
+            if spread:
+                row['flags'].append(label + ': scores run from %d to %d (' % (min(scores), max(scores)) + ', '.join('%s %d' % (w[0], w[1]) for w in who) + ')')
+        out.append(row)
+    return out
+
+
+def ratings_csv(summary):
+    rows = [['Idea ID', 'Idea', 'Estimate', 'People', 'Each person (likely)', 'Combined low', 'Combined likely', 'Combined high', 'Talk it through']]
+    for r in summary:
+        for f in r['fields']:
+            ease = f['field'][:4] == 'feas'
+
+            def show(v):
+                if v is None:
+                    return ''
+                return str(v) if ease else field_text(f['field'], v)
+            rows.append([r['id'], r['title'], f['label'], len(f['people']), '; '.join(p[0] + ': ' + show(p[1]) for p in f['people']),
+                         show(f['combined'][0]), show(f['combined'][1]), show(f['combined'][2]), 'yes' if f['wide'] else ''])
+    return to_csv(rows)
+
+
 # ------------------------------------------------------------------ next quarter: what changed since the last save
 
 

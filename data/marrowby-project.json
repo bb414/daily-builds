@@ -95,19 +95,19 @@
       "site": "",
       "help": [],
       "volume": [
-        null,
+        500,
         600,
-        null
+        800
       ],
       "minutes": [
-        null,
-        30,
-        null
+        20,
+        40,
+        100
       ],
       "share": [
         40,
-        60,
-        80
+        50,
+        60
       ],
       "errRate": null,
       "errCost": null,
@@ -124,7 +124,10 @@
       "source": "marrowby-workshop.tsv row 2",
       "mergedFrom": [],
       "status": "idea",
-      "set": {}
+      "set": {
+        "feasData": 2,
+        "feasChange": 4
+      }
     },
     {
       "id": "I02",
@@ -143,24 +146,24 @@
         null
       ],
       "minutes": [
-        null,
+        1200,
         1500,
-        null
+        1800
       ],
       "share": [
-        20,
-        35,
-        50
+        25,
+        30,
+        35
       ],
       "errRate": [
-        null,
+        60,
         80,
-        null
+        100
       ],
       "errCost": [
-        null,
         6000,
-        null
+        6000,
+        8000
       ],
       "revenue": null,
       "dataOwner": "Buyer",
@@ -178,7 +181,10 @@
       "source": "marrowby-workshop.tsv row 3",
       "mergedFrom": [],
       "status": "idea",
-      "set": {}
+      "set": {
+        "feasData": 4,
+        "feasChange": 3
+      }
     },
     {
       "id": "I03",
@@ -192,29 +198,29 @@
       "site": "",
       "help": [],
       "volume": [
-        null,
+        26,
         30,
-        null
+        30
       ],
       "minutes": [
-        null,
+        150,
         200,
-        null
+        250
       ],
       "share": [
-        20,
-        35,
-        50
+        30,
+        33,
+        40
       ],
       "errRate": [
-        null,
+        100,
         120,
-        null
+        150
       ],
       "errCost": [
-        null,
+        1200,
         1500,
-        null
+        2000
       ],
       "revenue": null,
       "dataOwner": "Cafe manager",
@@ -231,7 +237,10 @@
       "source": "marrowby-workshop.tsv row 4",
       "mergedFrom": [],
       "status": "idea",
-      "set": {}
+      "set": {
+        "feasData": 4,
+        "feasChange": 3
+      }
     },
     {
       "id": "I04",
@@ -250,14 +259,14 @@
         null
       ],
       "minutes": [
-        null,
+        400,
         450,
-        null
+        600
       ],
       "share": [
-        40,
-        60,
-        80
+        50,
+        55,
+        60
       ],
       "errRate": null,
       "errCost": null,
@@ -276,7 +285,10 @@
       "source": "marrowby-workshop.tsv row 5",
       "mergedFrom": [],
       "status": "idea",
-      "set": {}
+      "set": {
+        "feasData": 3,
+        "feasChange": 4
+      }
     },
     {
       "id": "I05",
@@ -290,29 +302,29 @@
       "site": "",
       "help": [],
       "volume": [
-        null,
         90,
-        null
+        90,
+        120
       ],
       "minutes": [
-        null,
+        40,
         50,
-        null
+        60
       ],
       "share": [
-        40,
+        50,
         60,
-        80
+        60
       ],
       "errRate": [
-        null,
+        20,
         30,
-        null
+        30
       ],
       "errCost": [
-        null,
         2000,
-        null
+        2000,
+        2500
       ],
       "revenue": null,
       "dataOwner": "Bookkeeper",
@@ -329,7 +341,10 @@
       "source": "marrowby-workshop.tsv row 6",
       "mergedFrom": [],
       "status": "idea",
-      "set": {}
+      "set": {
+        "feasData": 2,
+        "feasChange": 4
+      }
     },
     {
       "id": "I06",
@@ -388,19 +403,19 @@
       "site": "",
       "help": [],
       "volume": [
-        null,
+        50,
         60,
-        null
+        60
       ],
       "minutes": [
-        null,
         100,
-        null
+        100,
+        120
       ],
       "share": [
-        20,
-        35,
-        50
+        30,
+        30,
+        35
       ],
       "errRate": [
         null,
@@ -408,9 +423,9 @@
         null
       ],
       "errCost": [
-        null,
         3000,
-        null
+        3000,
+        4000
       ],
       "revenue": null,
       "dataOwner": "Events lead",
@@ -428,7 +443,10 @@
       "source": "marrowby-workshop.tsv row 8",
       "mergedFrom": [],
       "status": "idea",
-      "set": {}
+      "set": {
+        "feasData": 4,
+        "feasChange": 3
+      }
     },
     {
       "id": "I08",

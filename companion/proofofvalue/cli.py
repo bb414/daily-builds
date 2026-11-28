@@ -7,6 +7,7 @@
     python -m proofofvalue judge PROJECT [--pilot ID] [--timelog F | --sales F] [--usage F] [--errors F] [--decide VERDICT --by NAME --note TEXT]
     python -m proofofvalue due PROJECT [--days N] [--today YYYY-MM-DD]       reviews due soon (exit code 3 when any is overdue)
     python -m proofofvalue changes PROJECT [--read EXPORT...] [--save]       what changed since the last checkpoint (next quarter's re-check)
+    python -m proofofvalue workshop FOLDER --project PROJECT [--sheet FILE]  combine several people's estimate sheets
     python -m proofofvalue report PROJECT [-o report.html]                   a quarterly portfolio report as one HTML page
     python -m proofofvalue sensitivity PROJECT [-o sensitivity.csv]          which single estimate would flip each choice
     python -m proofofvalue logs FOLDER --project PROJECT [-o logs.csv]       analyse a folder of pilot time logs
@@ -194,6 +195,40 @@ def cmd_changes(a):
     return 0
 
 
+def cmd_workshop(a):
+    p = load_project(a.project)
+    if a.sheet:
+        write(a.sheet, m.ratings_template(p))
+        if not a.folder:
+            return 0
+    if not a.folder or not os.path.isdir(a.folder):
+        raise SystemExit('Give a folder of filled-in estimate sheets (or --sheet FILE for a blank one).')
+    ratings = []
+    for path in jobs.list_tables(a.folder):
+        r = m.read_ratings(jobs.read_text(path), p, os.path.basename(path))
+        if r['error']:
+            print('%s: %s' % (os.path.basename(path), r['error']))
+            continue
+        print('%s: %s%s' % (os.path.basename(path), m.plural(len(r['ratings']), 'estimate'), '' if not r['messages'] else ', %s could not be used' % m.plural(len(r['messages']), 'entry', 'entries')))
+        for msg in r['messages']:
+            print('    ' + msg)
+        ratings.extend(r['ratings'])
+    if not ratings:
+        raise SystemExit('No estimates could be read.')
+    summary = m.combine_ratings(p, ratings)
+    flags = [(r, f) for r in summary for f in r['flags']]
+    people = sorted(set(x['rater'] for x in ratings))
+    print('Combined %s from %s for %s; %s to talk through.' % (m.plural(len(ratings), 'estimate'), m.plural(len(people), 'person', 'people'), m.plural(len(summary), 'idea'),
+                                                             m.plural(len(flags), 'disagreement')))
+    for r, f in flags:
+        print('  %s %s: %s' % (r['id'], r['title'], f))
+    out = a.output or os.path.dirname(os.path.abspath(a.project))
+    write(os.path.join(out, 'combined-estimates.csv'), m.ratings_csv(summary))
+    m.take_snapshot(p, m.analyse(p), today_day(a.today))
+    write(os.path.join(out, 'project-with-estimates.json'), m.project_json(p, today_day(a.today)))
+    return 0
+
+
 def cmd_report(a):
     p = load_project(a.project)
     write(a.output, report_html(p, today_day(a.today), a.title))
@@ -284,6 +319,13 @@ def main(argv=None):
     s.add_argument('--save', action='store_true', help='set a new checkpoint after reporting')
     s.add_argument('-o', '--output', help='where to save the project (defaults to the project file)')
     s.set_defaults(fn=cmd_changes)
+
+    s = sub.add_parser('workshop', help="combine a folder of people's estimate sheets into the project")
+    s.add_argument('folder', nargs='?')
+    s.add_argument('--project', required=True)
+    s.add_argument('--sheet', help='write a blank estimates sheet for the project\'s ideas to this file')
+    s.add_argument('-o', '--output', help='folder for the combined estimates and the updated project')
+    s.set_defaults(fn=cmd_workshop)
 
     s = sub.add_parser('report', help='a quarterly portfolio report as HTML')
     s.add_argument('project')

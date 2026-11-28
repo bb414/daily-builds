@@ -1,0 +1,7 @@
+Idea ID,Idea,Rater,Times a month,Minutes each,Time AI could save %,Mistakes per 100,Cost of a mistake GBP,Extra sales GBP a month,Data readiness (1-5),Change for staff (1-5)
+,Plant care answers,Tom,500,2,40%,,,,2,5
+,Reorder from the till,Tom,4,120,25%,10,60,,4,3
+,Cafe waste forecast,Tom,30,15,40%,15,12,,4,2
+,Social media posts,Tom,8,60,50%,,,,3,4
+,Supplier invoices,Tom,120,6,50%,3,25,,1,4
+,Event bookings,Tom,60,12,30%,5,30,,4,3

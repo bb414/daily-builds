@@ -77,6 +77,14 @@ function run(job) {
     case 'search': return M.searchBest(job.items, job.cap, job.budget, job.maxN);
     case 'csv': return { table: M.readTable(job.text), csv: M.toCsv(job.rows || []) };
     case 'judge': return plain(M.judgePilot(job.charter));
+    case 'ratings': {
+      const p = M.readProject(job.project).project;
+      const reads = job.sheets.map((sh) => M.readRatings(sh.text, p, sh.name));
+      const all = [];
+      reads.forEach((r) => r.ratings.forEach((x) => all.push(x)));
+      const summary = M.combineRatings(p, all);
+      return plain({ template: M.ratingsTemplate(p), reads, summary, csv: M.ratingsCsv(summary), analysis: M.analyse(p).scored, project: M.projectJson(p, null) });
+    }
     case 'templates': return { template: M.templateCsv(), questions: M.formQuestions() };
     default: throw new Error('Unknown op ' + job.op);
   }

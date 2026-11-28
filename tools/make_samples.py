@@ -203,6 +203,32 @@ STUDENT = [
      'Yes', 'Yes', 'Not sure', ''],
 ]
 
+# Four student consultants each estimated the garden centre's ideas on the estimates sheet (one sheet each).
+STUDENTS = ['Aisha', 'Tom', 'Mei', 'Kacper']
+STUDENT_GUESSES = {
+    'Plant care answers': [('600', '3', '50%', '', '', '', '2', '4'), ('500', '2', '40%', '', '', '', '2', '5'), ('800', '5', '60%', '', '', '', '3', '4'), ('600', '10', '50%', '', '', '', '2', '4')],
+    'Reorder from the till': [('4', '150', '30%', '8', '60', '', '4', '3'), ('4', '120', '25%', '10', '60', '', '4', '3'), ('4', '180', '35%', '6', '80', '', '5', '3'), ('', '', '', '', '', '', '', '')],
+    'Cafe waste forecast': [('30', '20', '30%', '12', '15', '', '4', '3'), ('30', '15', '40%', '15', '12', '', '4', '2'), ('30', '25', '35%', '10', '20', '', '3', '3'), ('26', '20', '30%', '12', '15', '', '4', '3')],
+    'Social media posts': [('8', '45', '60%', '', '', '', '3', '4'), ('8', '60', '50%', '', '', '', '3', '4'), ('8', '40', 'half', '', '', '', '3', '5'), ('8', '45', '60%', '', '', '', '3', '4')],
+    'Supplier invoices': [('90', '5', '60%', '3', '20', '', '2', '4'), ('120', '6', '50%', '3', '25', '', '1', '4'), ('90', '5', '60%', 'lots', '20', '', '2', '4'), ('90', '4', '60%', '2', '20', '', '2', '4')],
+    'Event bookings': [('60', '10', '30%', '5', '30', '', '4', '3'), ('60', '12', '30%', '5', '30', '', '4', '3'), ('60', '10', '35%', '5', '40', '', '4', '3'), ('50', '10', '30%', '5', '30', '', '6', '3')],
+}
+
+
+def estimates_sheet(student_index):
+    head = ['Idea ID', 'Idea', 'Rater', 'Times a month', 'Minutes each', 'Time AI could save %', 'Mistakes per 100', 'Cost of a mistake GBP',
+            'Extra sales GBP a month', 'Data readiness (1-5)', 'Change for staff (1-5)']
+    rows = [head]
+    for title, guesses in STUDENT_GUESSES.items():
+        g = guesses[student_index]
+        if not any(g):
+            continue
+        rows.append(['', title, STUDENTS[student_index]] + list(g[:6]) + [g[6], g[7]])
+    if student_index == 2:
+        rows.append(['', 'Gift card upsell', 'Mei', '40', '', '', '', '', '200', '', ''])
+    return m.to_csv(rows)
+
+
 TIMELOG_TEMPLATE = 'Date,Person,Phase,Minutes,Mistake?,Notes\r\n2026-09-01,Sam Example,Before,24.5,No,\r\n2026-09-15,Sam Example,Pilot,11,No,used the suggestion\r\n'
 USAGE_TEMPLATE = 'Date,User,Uses\r\n2026-09-15,sam@example.org,3\r\n2026-09-15,alex@example.org,1\r\n'
 SALES_TEMPLATE = 'Date,Shop,Group,Add-on sales (\u00a3)\r\n2026-09-01,High Street,Pilot,42.50\r\n2026-09-01,Station Road,Comparison,38.10\r\n'
@@ -417,6 +443,12 @@ def main():
     sp['settings']['org'] = 'Marrowby Garden Centre'
     sp['settings']['hourly'] = [['Shops', 1250], ['Buying', 1600], ['Cafe', 1200], ['Marketing', 1500], ['Office', 1500], ['Events', 1350], ['Other', 1300]]
     m.add_ideas(sp, m.read_ideas(student, 'marrowby-workshop.tsv'), '2026-11-21')
+    ratings = []
+    for k in range(len(STUDENTS)):
+        sheet = estimates_sheet(k)
+        write('marrowby-estimates/%s.csv' % STUDENTS[k].lower(), sheet)
+        ratings.extend(m.read_ratings(sheet, sp, STUDENTS[k].lower() + '.csv')['ratings'])
+    m.combine_ratings(sp, ratings)
     sp['round'].update({'name': 'First pilots', 'start': '2027-02-01', 'capacity': 8, 'budget': 250000, 'maxPilots': 2})
     write('marrowby-project.json', m.project_json(sp, m.from_iso('2026-11-28')))
 

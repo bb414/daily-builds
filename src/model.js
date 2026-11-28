@@ -2078,6 +2078,155 @@ var PoV = (function () {
     }
     return entry;
   }
+  // ------------------------------------------------------------------ workshop estimates from several people
+
+  var RT_FIELDS = [['volume', 'Times a month'], ['minutes', 'Minutes each'], ['share', 'Time AI could save %'], ['errRate', 'Mistakes per 100'],
+    ['errCost', 'Cost of a mistake GBP'], ['revenue', 'Extra sales GBP a month']];
+  var RT_EASE = [['feasData', 'Data readiness (1-5)'], ['feasIntegration', 'Connecting systems (1-5)'], ['feasSkills', 'AI skills needed (1-5)'], ['feasChange', 'Change for staff (1-5)']];
+  var RT_RULES = [
+    ['title', ['idea', 'title', 'name of the idea'], ['rater']],
+    ['rater', ['rater', 'your name', 'estimated by', 'person', 'name', 'who'], ['idea']],
+    ['volume', ['times a month', 'per month', 'volume', 'how many times', 'tasks a month'], ['minute', 'mistake', 'sales', '\u00a3', 'gbp']],
+    ['minutes', ['minutes each', 'minutes', 'mins', 'how long'], ['save']],
+    ['share', ['could save', 'time saved', 'saving', 'share', 'save'], []],
+    ['errRate', ['mistakes per', 'mistake rate', 'errors per', 'go wrong'], ['cost']],
+    ['errCost', ['cost of a mistake', 'cost per mistake', 'mistake cost', 'put right'], []],
+    ['revenue', ['extra sales', 'sales', 'revenue'], []],
+    ['feasData', ['data readiness', 'data ready', 'data'], ['owner']],
+    ['feasIntegration', ['connecting systems', 'systems', 'integration'], []],
+    ['feasSkills', ['skills', 'ai skills', 'how hard'], []],
+    ['feasChange', ['change for staff', 'change'], []]
+  ];
+  function ratingsTemplate(project) {
+    var head = ['Idea ID', 'Idea', 'Rater'].concat(RT_FIELDS.map(function (f) { return f[1]; })).concat(RT_EASE.map(function (f) { return f[1]; }));
+    var rows = [head];
+    for (var i = 0; i < project.ideas.length; i++) {
+      var x = project.ideas[i];
+      if (x.status !== 'idea') continue;
+      var row = [x.id, x.title, ''];
+      for (var k = 0; k < RT_FIELDS.length + RT_EASE.length; k++) row.push('');
+      rows.push(row);
+    }
+    return toCsv(rows);
+  }
+  function matchIdea(project, id, title) {
+    if (id) { var byId = findIdea(project, id); if (byId) return byId; }
+    var t = lowerAscii(squash(title));
+    if (!t) return null;
+    for (var i = 0; i < project.ideas.length; i++) if (lowerAscii(project.ideas[i].title) === t) return project.ideas[i];
+    var kw = keyWords(title), best = null, bestShare = 0;
+    for (i = 0; i < project.ideas.length; i++) {
+      var other = keyWords(project.ideas[i].title), o = overlap(kw, other), short = Math.min(kw.length, other.length);
+      if (o.shared.length >= 2 && 100 * o.shared.length >= 60 * short && 100 * o.shared.length > bestShare * short) { best = project.ideas[i]; bestShare = idiv(100 * o.shared.length, short); }
+    }
+    return best;
+  }
+  function readRatings(text, project, fileName) {
+    // One row per person per idea. Returns {name, error, rows, ratings: [{id, rater, values: {field: tri}, ease: {key: n}}], messages}.
+    var t = readTable(text), res = { name: fileName || 'estimates', error: t.error, rows: t.rows.length, ratings: [], messages: [] };
+    if (t.error) return res;
+    // The ID column is found by its exact header first, because "idea" itself contains the letters "id".
+    var ID_HEADS = ['id', 'idea id', 'ref', 'idea ref', 'reference', 'idea number', '#'], idCol = -1, heads = t.headers.slice(), k;
+    for (k = 0; k < heads.length; k++) if (ID_HEADS.indexOf(lowerAscii(squash(heads[k]))) >= 0) { idCol = k; heads[k] = ''; break; }
+    var cols = mapLog(heads, RT_RULES);
+    if (idCol >= 0) cols.id = idCol;
+    if (cols.id === undefined && cols.title === undefined) { res.error = 'An estimates sheet needs an idea ID or idea name column.'; return res; }
+    var anyField = false;
+    for (k = 0; k < RT_FIELDS.length; k++) if (cols[RT_FIELDS[k][0]] !== undefined) anyField = true;
+    for (k = 0; k < RT_EASE.length; k++) if (cols[RT_EASE[k][0]] !== undefined) anyField = true;
+    if (!anyField) { res.error = 'No estimate columns were found (times a month, minutes each and so on).'; return res; }
+    var readers = { volume: readVolume, minutes: readMinutes, share: readShare, errRate: readRate,
+      errCost: function (v) { return readMoney(v, false, 10000000); }, revenue: function (v) { return readMoney(v, true, 1000000000); } };
+    for (var r = 0; r < t.rows.length; r++) {
+      var rec = t.rows[r], get = function (key) { return cols[key] === undefined ? '' : (rec.cells[cols[key]] === undefined ? '' : rec.cells[cols[key]]); };
+      var idText = squash(get('id')), idea = matchIdea(project, /^I[0-9]{1,6}$/.test(idText) ? idText : '', get('title'));
+      if (!idea) { res.messages.push('Row ' + rec.rec + ': no idea in the project matches "' + (idText || squash(get('title'))) + '", so it was left out.'); continue; }
+      var rater = squash(get('rater')) || 'Row ' + rec.rec, values = {}, ease = {}, n = 0;
+      for (k = 0; k < RT_FIELDS.length; k++) {
+        var f = RT_FIELDS[k][0], raw = squash(get(f));
+        if (cols[f] === undefined || !raw) continue;
+        var got = readers[f](raw);
+        if (got.err || !got.v) { if (got.err) res.messages.push('Row ' + rec.rec + ', ' + RT_FIELDS[k][1] + ': "' + raw + '" could not be read (' + got.err + ').'); continue; }
+        values[f] = got.v; n++;
+      }
+      for (k = 0; k < RT_EASE.length; k++) {
+        var e = RT_EASE[k][0], rawE = squash(get(e));
+        if (cols[e] === undefined || !rawE) continue;
+        if (/^[1-5]$/.test(rawE)) { ease[e] = parseInt(rawE, 10); n++; }
+        else res.messages.push('Row ' + rec.rec + ', ' + RT_EASE[k][1] + ': "' + rawE + '" is not a score from 1 to 5.');
+      }
+      if (!n) continue;
+      res.ratings.push({ id: idea.id, rater: rater, values: values, ease: ease });
+    }
+    return res;
+  }
+  function medianInt(xs) {
+    var s = xs.slice().sort(function (a, b) { return a - b; }), n = s.length;
+    return n % 2 ? s[idiv(n, 2)] : roundDiv(s[n / 2 - 1] + s[n / 2], 2);
+  }
+  function combineRatings(project, ratings) {
+    // Lowest low, middle likely and highest high across everyone who estimated; ease scores are the middle score.
+    // Returns one summary row per idea with every person's figures and the disagreements worth talking through.
+    var byIdea = Object.create(null), order = [], i, k;
+    for (i = 0; i < ratings.length; i++) {
+      var r = ratings[i];
+      if (!byIdea[r.id]) { byIdea[r.id] = []; order.push(r.id); }
+      byIdea[r.id].push(r);
+    }
+    var out = [];
+    for (i = 0; i < order.length; i++) {
+      var id = order[i], rs = byIdea[id], idea = findIdea(project, id), row = { id: id, title: idea.title, raters: [], fields: [], flags: [] };
+      for (k = 0; k < rs.length; k++) if (row.raters.indexOf(rs[k].rater) < 0) row.raters.push(rs[k].rater);
+      for (k = 0; k < RT_FIELDS.length; k++) {
+        var f = RT_FIELDS[k][0], got = [];
+        for (var j = 0; j < rs.length; j++) if (rs[j].values[f]) got.push({ rater: rs[j].rater, v: rs[j].values[f] });
+        if (!got.length) continue;
+        var los = got.map(function (g) { return g.v[0] === null ? g.v[1] : g.v[0]; }), mids = got.map(function (g) { return g.v[1]; });
+        var his = got.map(function (g) { return g.v[2] === null ? g.v[1] : g.v[2]; });
+        var lo = Math.min.apply(null, los), mid = medianInt(mids), hi = Math.max.apply(null, his);
+        var combined = got.length === 1 ? got[0].v.slice() : (lo === mid && mid === hi ? [null, mid, null] : [lo, mid, hi]);
+        idea[f] = combined;
+        var minMid = Math.min.apply(null, mids), maxMid = Math.max.apply(null, mids);
+        var wide = got.length >= 2 && (minMid > 0 ? maxMid >= 3 * minMid : maxMid > 0);
+        row.fields.push({ field: f, label: RT_FIELDS[k][1], people: got.map(function (g) { return [g.rater, g.v[1]]; }), combined: combined, wide: wide });
+        if (wide) row.flags.push(RT_FIELDS[k][1] + ': the likely figures run from ' + fieldText(f, minMid) + ' to ' + fieldText(f, maxMid) + ' (' +
+          got.map(function (g) { return g.rater + ' ' + fieldText(f, g.v[1]); }).join(', ') + ')');
+      }
+      for (k = 0; k < RT_EASE.length; k++) {
+        var e = RT_EASE[k][0], scores = [], who = [];
+        for (j = 0; j < rs.length; j++) if (rs[j].ease[e] !== undefined) { scores.push(rs[j].ease[e]); who.push([rs[j].rater, rs[j].ease[e]]); }
+        if (!scores.length) continue;
+        var med = medianInt(scores);
+        idea.set[e] = med;
+        var spread = Math.max.apply(null, scores) - Math.min.apply(null, scores) >= 3;
+        row.fields.push({ field: e, label: RT_EASE[k][1], people: who, combined: [null, med, null], wide: spread });
+        if (spread) row.flags.push(RT_EASE[k][1] + ': scores run from ' + Math.min.apply(null, scores) + ' to ' + Math.max.apply(null, scores) + ' (' + who.map(function (w) { return w[0] + ' ' + w[1]; }).join(', ') + ')');
+      }
+      out.push(row);
+    }
+    return out;
+  }
+  function fieldText(f, v) {
+    if (f === 'minutes') return tenths(v) + ' min';
+    if (f === 'share') return v + '%';
+    if (f === 'errRate') return tenths(v) + ' per 100';
+    if (f === 'errCost' || f === 'revenue') return gbp(v);
+    return fmtInt(v);
+  }
+  function ratingsCsv(summary) {
+    var rows = [['Idea ID', 'Idea', 'Estimate', 'People', 'Each person (likely)', 'Combined low', 'Combined likely', 'Combined high', 'Talk it through']];
+    for (var i = 0; i < summary.length; i++) {
+      var r = summary[i];
+      for (var k = 0; k < r.fields.length; k++) {
+        var f = r.fields[k], ease = f.field.slice(0, 4) === 'feas';
+        var show = function (v) { return v === null ? '' : ease ? String(v) : fieldText(f.field, v); };
+        rows.push([r.id, r.title, f.label, f.people.length, f.people.map(function (p) { return p[0] + ': ' + show(p[1]); }).join('; '),
+          show(f.combined[0]), show(f.combined[1]), show(f.combined[2]), f.wide ? 'yes' : '']);
+      }
+    }
+    return toCsv(rows);
+  }
+
   // ------------------------------------------------------------------ next quarter: what changed since the last save
 
   function takeSnapshot(project, analysis, day) {
@@ -2453,6 +2602,7 @@ var PoV = (function () {
     searchBest: searchBest, choosePortfolio: choosePortfolio, charterFor: charterFor, charterDates: charterDates, charterMarkdown: charterMarkdown,
     chartersMarkdown: chartersMarkdown, icsFile: icsFile, readDuration: readDuration, readTimeLog: readTimeLog, readErrorLog: readErrorLog, readUsage: readUsage, readSalesLog: readSalesLog, bootstrapGain: bootstrapGain,
     fnv1a: fnv1a, mulberry32: mulberry32, bootstrapSaving: bootstrapSaving, errorChange: errorChange, judgePilot: judgePilot, valueAtScale: valueAtScale,
+    ratingsTemplate: ratingsTemplate, readRatings: readRatings, combineRatings: combineRatings, ratingsCsv: ratingsCsv, matchIdea: matchIdea,
     agreePilot: agreePilot, decide: decide, reviewsDue: reviewsDue, analyse: analyse, takeSnapshot: takeSnapshot, changesSince: changesSince, changesText: changesText,
     registerCsv: registerCsv, scoredCsv: scoredCsv, portfolioCsv: portfolioCsv, decisionsCsv: decisionsCsv,
     projectJson: projectJson, cleanProject: cleanProject, readProject: readProject

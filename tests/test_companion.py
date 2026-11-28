@@ -115,6 +115,22 @@ class CompanionTest(unittest.TestCase):
         code, text = run('--today', '2026-12-02', 'changes', self.project)
         self.assertIn('Nothing has changed since the save on 1 Dec 2026', text)
 
+    def test_workshop_combines_a_folder_of_sheets(self):
+        project = os.path.join(self.tmp, 'marrowby.json')
+        base = m.new_project()
+        m.add_ideas(base, m.read_ideas(h.sample_text('marrowby-workshop.tsv'), 'm.tsv'), '2026-11-21')
+        with open(project, 'w', encoding='utf-8') as fh:
+            fh.write(m.project_json(base, m.from_iso('2026-11-21')))
+        code, text = run('--today', '2026-11-28', 'workshop', os.path.join(h.DATA, 'marrowby-estimates'), '--project', project, '-o', self.tmp,
+                         '--sheet', os.path.join(self.tmp, 'sheet.csv'))
+        self.assertIn('Combined 23 estimates from 4 people for 6 ideas; 1 disagreement to talk through.', text)
+        self.assertIn('mei.csv: 6 estimates, 2 entries could not be used', text)
+        p = m.read_project(self.read('project-with-estimates.json'))['project']
+        self.assertEqual(m.find_idea(p, 'I01')['minutes'], [20, 40, 100])
+        rows = list(csv.reader(io.StringIO(self.read('combined-estimates.csv'))))
+        self.assertEqual(rows[0][0], 'Idea ID')
+        self.assertEqual(self.read('sheet.csv').count('\r\n'), 10)
+
     def test_report_is_one_self_contained_page(self):
         out = os.path.join(self.tmp, 'report.html')
         run('--today', '2026-11-28', 'report', self.project, '-o', out)

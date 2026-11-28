@@ -27,6 +27,7 @@ Open `app/index.html` in any modern browser (double-click it; nothing is install
 
 - **Your survey export**: the CSV (or TSV) a forms tool or spreadsheet exports. Long question text as headers, ticked answers joined by semicolons, free text with commas, quotes and line breaks, timestamps, a byte order mark, blank rows, extra or reordered questions are all fine. Columns are matched by what the header means and what the answers look like, and you can change any match by hand.
 - **A table pasted from a spreadsheet**, with its header row, or **ideas typed in** one at a time during a workshop.
+- **Several people's estimates**: download the estimates sheet for your ideas, hand it round, and read the filled-in sheets back. Each range becomes the lowest low to the highest high, the likely figure is the middle one, ease scores are the middle score, and any estimate where people differ by three times or more is listed to talk through.
 - **Pilot evidence**: a time log (a date or a before/pilot column, and minutes, a duration such as 4:35 or start and finish times, optionally a mistake column), the AI tool's usage export (a date and a user per row, with a count if it has one), and optionally a separate mistakes log. For an idea whose value is extra sales, a daily sales log instead (a date, a site and the sales in pounds, with a pilot or comparison column if other sites are included).
 
 Answers are read the way people write them: "200-300" keeps its range, "50 a week" becomes 217 a month, "2 hours" becomes 120 minutes, "1 in 50" becomes 2 mistakes per 100, "Not sure" about personal data counts as a flag until checked. Every answer that cannot be read is listed with its row and the reason.
@@ -52,6 +53,8 @@ The sample is an invented bakery and confectionery chain, Kettlewick Bakehouse, 
 - **A sales log to try:** `data/example-upsell-sales-log.csv` is an invented daily add-on sales log for the till prompts, from four pilot shops and three comparison shops. Agree the charter, add the log on the Planting out view and the rule says extend: £2.81 a site a day after allowing for the comparison shops (£0.87 to £4.63), against the £1.68 minimum.
 - **Two pilots already run:** the order pilot was agreed on 14 August 2026 with a minimum worthwhile saving of 12% and a target of 60%. Its time log (54 timings before, 112 during, two outliers and two unreadable rows left out) shows a 49% saving with a 90% interval of 45% to 53%, adoption of 100% and fewer mistakes: **scale**, logged on 27 October. The customer email pilot shows 17% (3% to 29%) against a 13% minimum, with mistakes looking up: **extend**, and its review is 19 days overdue.
 
+**The student workshop sample.** An invented student consulting team ran a workshop for Marrowby Garden Centre: nine ideas typed into a spreadsheet and pasted in, then four students each filled in the estimates sheet (`data/marrowby-estimates/`). Combining them reads 23 estimates (two entries are reported as unreadable and one row names an idea that is not in the list), and flags one disagreement to talk through: minutes per plant-care question, from 2 (Tom) to 10 (Kacper); the combined range is 2 to 10 with 4 likely. With 8 people-weeks and £2,500 the plan is one pilot, "Plant care answers".
+
 ## Why it matters
 
 This build sits on the first of the priority research themes in the brief: **AI adoption and scaling beyond the pilot**. Interviews with senior executives found that strategy often follows the pilots and that unclear ROI, hard-to-measure benefits and long timescales stop pilots scaling. Earlier builds simulated that problem (Pilot purgatory, Missing minutes); this one is the tool a team would actually use to avoid it: the business case is built from the team's own numbers, the bar is set before the result is known, and the evidence is read honestly, including when it is not enough to decide.
@@ -70,6 +73,7 @@ python -m proofofvalue judge ../data/sample-project.json --pilot I19
 python -m proofofvalue --today 2026-11-28 report ../data/sample-project.json -o report.html
 python -m proofofvalue sensitivity ../data/sample-project.json -o sensitivity.csv
 python -m proofofvalue logs ../data/timelogs --project ../data/sample-project.json -o logs.csv
+python -m proofofvalue workshop ../data/marrowby-estimates --project ../data/marrowby-project.json -o workshop
 ```
 
 `due` exits with code 3 when a review is overdue, so it can run as a weekly job. `judge --decide extend --by NAME` logs a decision into the project file; going against the agreed rule needs `--note`.

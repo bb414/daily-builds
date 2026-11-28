@@ -259,11 +259,24 @@ class AppTest(unittest.TestCase):
         page.set_input_files('#file-project', self.file('bad.json', '{"not": "a project"'))
         page.wait_for_function("document.querySelector('#toast').textContent.indexOf('not a project file') >= 0")
 
-    def test_student_sample(self):
+    def test_student_sample_and_estimate_sheets(self):
         page = self.open()
         page.click('#hero-student')
         self.assertIn('Marrowby Garden Centre', page.inner_text('#proj-name'))
         self.assertIn('9 ideas', page.inner_text('#tab-s-ideas'))
+        name, text, _ = self.download(page, '[data-act="dl-ratings-sheet"]')
+        self.assertTrue(text.startswith('Idea ID,Idea,Rater,'))
+        page.click('[data-act="try-ratings"]')
+        page.click('[data-act="confirm-yes"]')
+        page.wait_for_selector('#ratings-report')
+        report = page.inner_text('#ratings-report')
+        self.assertIn('4 people, 23 estimates, 1 disagreement to talk through', report)
+        self.assertIn('Minutes each: the likely figures run from 2 min to 10 min', report)
+        name, text, _ = self.download(page, '[data-act="dl-ratings"]')
+        self.assertIn('Plant care answers,Minutes each,4,', text)
+        page.set_input_files('#file-ratings', [os.path.join(h.DATA, 'marrowby-estimates', n + '.csv') for n in ('aisha', 'tom')])
+        page.click('[data-act="confirm-yes"]')
+        page.wait_for_function("document.querySelector('#ratings-report').textContent.indexOf('2 people, 12 estimates') >= 0")
 
     def test_inside_a_frame(self):
         frame_page = self.file('frame.html', '<!doctype html><title>frame</title><iframe src="%s" style="width:1100px;height:900px" sandbox="allow-scripts allow-downloads"></iframe>' % URL)
