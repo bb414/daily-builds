@@ -162,6 +162,7 @@ def report_html(project, today, title=''):
         out.append('<tr><td>%s %s</td><td class="n">%d</td><td class="n">%d</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td></tr>' % (
             e(c['ideaId']), e(c['title']), s['priority'], c['effort'], e(m.gbp(c['annual'][1])), e(bar), e(m.months_text(c['payback']))))
     out.append('</table>')
+    out.append('<ul>' + ''.join('<li>%s</li>' % e(w['text']) for w in m.what_more(project, an['scored'])) + '</ul>')
     out.append('<h2>Value against effort</h2>' + matrix_svg(an, st))
     out.append('<p class="note">Orange: proposed pilots. Dark green: already piloted. Light green: other ideas. Dashed lines: %s a year and %d people-weeks.</p>' % (
         e(m.gbp(st['valueLine'])), st['effortLine']))

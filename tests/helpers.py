@@ -83,6 +83,8 @@ def run_python(job):
             'files': {'register': m.register_csv(p), 'scored': m.scored_csv(a), 'portfolio': m.portfolio_csv(a), 'decisions': m.decisions_csv(p),
                       'charters': m.charters_markdown(charters, p['settings']['org']), 'ics': m.ics_file(charters, stamp), 'project': m.project_json(p, stamp)},
             'due': m.reviews_due(p, stamp, 60),
+            'whatMore': m.what_more(p, a['scored']),
+            'checks': [m.charter_checks(c, stamp) for c in a['drafts'] + p['pilots']],
         })
     if op == 'readProject':
         r = m.read_project(job['text'])

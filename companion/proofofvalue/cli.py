@@ -118,8 +118,16 @@ def cmd_plan(a):
         len(pf['chosen']), p['round']['name'], pf['weeks'], p['round']['capacity'], m.gbp(pf['spend']), m.gbp(p['round']['budget']),
         m.fmt_int(pf['nodes']), '' if pf['proven'] else '; stopped early'))
     for c in an['drafts']:
-        print('  %s %-40s minimum worthwhile %d%%, target %d%%, %d timings each side, payback %s' % (
-            c['ideaId'], c['title'][:40], c['minimum'], c['target'], c['samples'], m.months_text(c['payback'])))
+        if c['measure'] == 'sales':
+            print('  %s %-40s minimum worthwhile %s a site a day, target %s, %d site-days each side, payback %s' % (
+                c['ideaId'], c['title'][:40], m.gbp_pence(c['salesMinimum']), m.gbp_pence(c['salesTarget']), c['samples'], m.months_text(c['payback'])))
+        else:
+            print('  %s %-40s minimum worthwhile %d%%, target %d%%, %d timings each side, payback %s' % (
+                c['ideaId'], c['title'][:40], c['minimum'], c['target'], c['samples'], m.months_text(c['payback'])))
+        for k in m.charter_checks(c, today_day(a.today)):
+            print('      %s %s' % ('fix:' if k['level'] == 'fix' else 'note:', k['text']))
+    for w in m.what_more(p, an['scored']):
+        print('  ' + w['text'])
     for x in pf['left'][:a.top]:
         print('  left out %s %s: %s' % (x['id'], x['title'], x['why']))
     return 0

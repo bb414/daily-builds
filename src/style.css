@@ -415,6 +415,14 @@ details > summary:hover { color: var(--terracotta-dk); }
 .charter .warn { color: var(--terracotta-dk); }
 .charter-stamp { position: absolute; right: 22px; top: 18px; }
 .lock { font-family: var(--mono); font-size: 12px; color: var(--sage-dk); }
+.preflight { border: 2px dashed var(--twine); border-radius: 8px; padding: 10px 14px; margin: 12px 0 4px; background: var(--cream-2); }
+.preflight li, .more li { padding: 5px 0 5px 24px; position: relative; font-size: 14px; }
+.preflight li::before, .more li::before { position: absolute; left: 2px; top: 5px; font-family: var(--mono); font-weight: 500; }
+.preflight li.fix::before { content: '!'; color: var(--terracotta-dk); background: var(--terracotta-wash); border-radius: 50%; width: 16px; height: 16px; text-align: center; line-height: 16px; font-size: 12px; }
+.preflight li.note::before { content: 'i'; color: var(--sage-dk); background: var(--sage-wash); border-radius: 50%; width: 16px; height: 16px; text-align: center; line-height: 16px; font-size: 12px; }
+.more li::before { content: '\2192'; color: var(--ink-faint); }
+.more li.gain::before { content: '+'; color: var(--sage-dk); }
+.more li.less::before { content: '\2212'; color: var(--terracotta-dk); }
 
 /* Verdict stamps */
 .stamp {

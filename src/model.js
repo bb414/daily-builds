@@ -1267,7 +1267,8 @@ var PoV = (function () {
     dfs(0, 0, 0, 0);
     return { obj: best.obj, pick: best.pick, nodes: nodes, proven: !cut };
   }
-  function choosePortfolio(project, scored) {
+  function choosePortfolio(project, scored, explain) {
+    // explain === false skips the reasons for the ideas left out (used for what-ifs); everything else is the same.
     var r = project.round, i, j;
     var res = { chosen: [], left: [], weeks: 0, spend: 0, obj: 0, nodes: 0, proven: true, searched: 0, messages: [], objective: r.objective };
     var objOf = function (s) { return r.objective === 'value' ? s.expected : s.priority; };
@@ -1311,6 +1312,7 @@ var PoV = (function () {
     for (i = 0; i < elig.length; i++) {
       var it = elig[i];
       if (inPlan[it.id]) continue;
+      if (explain === false) { res.left.push({ id: it.id, title: it.title, why: '', eligible: true }); continue; }
       var w;
       if (it.weeks > r.capacity) w = 'needs ' + it.weeks + ' people-weeks, more than the whole round (' + r.capacity + ')';
       else if (it.spend > r.budget) w = 'needs ' + gbp(it.spend) + ', more than the whole budget (' + gbp(r.budget) + ')';
@@ -1344,6 +1346,67 @@ var PoV = (function () {
     if (c.target < c.minimum) return 'not worth piloting as estimated: the likely saving (' + c.target + '%) is below the ' + c.minimum + '% it needs to pay back';
     if (c.payback === null) return 'not worth piloting as estimated: running it at scale would cost more than its likely value';
     return '';
+  }
+  function whatMore(project, scored) {
+    // What a little more (or less) capacity would change: each what-if re-runs the exact search on a changed round.
+    var r = project.round, base = choosePortfolio(project, scored, false), byId = Object.create(null), i;
+    for (i = 0; i < scored.length; i++) byId[scored[i].id] = scored[i];
+    var cases = [['weeks', 4, 'With 4 more people-weeks'], ['budget', 100000, 'With \u00a31,000 more budget'], ['places', 1, 'With one more pilot place'], ['weeks', -4, 'With 4 fewer people-weeks']];
+    var out = [], baseIds = base.chosen.map(function (c) { return c.id; });
+    for (var k = 0; k < cases.length; k++) {
+      var cs = cases[k], saved = { capacity: r.capacity, budget: r.budget, maxPilots: r.maxPilots };
+      if (cs[0] === 'weeks') r.capacity = Math.max(0, r.capacity + cs[1]);
+      else if (cs[0] === 'budget') r.budget = r.budget + cs[1];
+      else r.maxPilots = r.maxPilots + cs[1];
+      var alt = choosePortfolio(project, scored, false);
+      r.capacity = saved.capacity; r.budget = saved.budget; r.maxPilots = saved.maxPilots;
+      if (cs[1] < 0 && saved.capacity === 0) continue;
+      var ids = alt.chosen.map(function (c) { return c.id; });
+      var added = ids.filter(function (x) { return baseIds.indexOf(x) < 0; }), dropped = baseIds.filter(function (x) { return ids.indexOf(x) < 0; });
+      var value = 0;
+      for (i = 0; i < added.length; i++) value += byId[added[i]].annual[1];
+      for (i = 0; i < dropped.length; i++) value -= byId[dropped[i]].annual[1];
+      var text;
+      if (!added.length && !dropped.length) text = cs[2] + ': the plan would not change.';
+      else {
+        var parts = [];
+        if (added.length) parts.push('add ' + listText(added.map(function (x) { return byId[x].title; })));
+        if (dropped.length) parts.push((cs[1] < 0 ? 'lose ' : 'drop ') + listText(dropped.map(function (x) { return byId[x].title; })));
+        text = cs[2] + ': ' + parts.join(' and ') + ' (' + (alt.obj - base.obj >= 0 ? '+' : '') + fmtInt(alt.obj - base.obj) + (r.objective === 'value' ? ' pence' : ' points') +
+          ', ' + (value >= 0 ? '+' : '-') + gbp(Math.abs(value)) + ' a year likely).';
+      }
+      out.push({ kind: cs[0], change: cs[1], added: added, dropped: dropped, objDelta: alt.obj - base.obj, valueDelta: value, text: text });
+    }
+    return out;
+  }
+  function charterChecks(c, today) {
+    // Plain-English checks on a charter before it is agreed, so the pilot can actually be judged when it ends.
+    var out = [], d = charterDates(c);
+    var add = function (level, text) { out.push({ level: level, text: text }); };
+    if (!c.owner || c.owner === 'To be agreed') add('fix', 'Name an owner: someone has to keep the log going and bring the evidence to the review.');
+    if (c.measure === 'sales') {
+      if (c.baselineWeeks < 2) add('fix', 'A sales baseline shorter than two weeks catches too few trading days; make it at least two weeks.');
+    } else if (c.volume > 0) {
+      var perWeek = c.volume * 7, inBase = idiv(perWeek * c.baselineWeeks, 30), inPilot = idiv(perWeek * c.weeks, 30);
+      if (inBase < c.samples) {
+        var weeksNeeded = ceilDiv(c.samples * 30, perWeek);
+        add('fix', 'At about ' + fmtInt(c.volume) + ' tasks a month, ' + plural(c.baselineWeeks, 'week') + ' of baseline gives about ' + fmtInt(inBase) + ' tasks to time, fewer than the ' +
+          c.samples + ' needed. Make the baseline ' + plural(weeksNeeded, 'week') + ', or accept a wider interval.');
+      }
+      if (inPilot < c.samples) add('fix', 'At about ' + fmtInt(c.volume) + ' tasks a month, the ' + c.weeks + '-week pilot gives about ' + fmtInt(inPilot) + ' tasks to time, fewer than the ' +
+        c.samples + ' needed. Run it for ' + plural(ceilDiv(c.samples * 30, perWeek), 'week') + '.');
+    } else add('fix', 'There is no task volume, so the number of timings cannot be checked.');
+    if (c.pilotUsers < 3) add('note', 'With ' + plural(c.pilotUsers, 'pilot user') + ', adoption can only be ' + (c.pilotUsers === 1 ? '0% or 100%' : '0%, 50% or 100%') + '; one person\'s holiday decides it.');
+    if (d) {
+      if (today !== null && today !== undefined && d.baselineStart < today && c.status === 'draft') {
+        var next = today + (7 - weekday(today)) % 7 + 7 * c.baselineWeeks;
+        add('fix', 'The baseline would have started on ' + dateShort(d.baselineStart) + ', which has passed. Start the pilot on ' + dateText(next) + ' or later.');
+      }
+      if (weekday(d.start) >= 5) add('note', 'The pilot starts on a ' + (weekday(d.start) === 5 ? 'Saturday' : 'Sunday') + '; a Monday start keeps the weeks clean.');
+    }
+    if (c.flags.length) add('fix', 'Book the governance review before the baseline starts (' + listText(c.flags) + ').');
+    if (c.measure !== 'sales' && c.target - c.minimum < 10 && c.target >= c.minimum) add('note', 'The target is only ' + (c.target - c.minimum) + ' points above the minimum, so even a pilot that goes as hoped may end up being extended.');
+    return out;
   }
   function statusText(st) {
     return st === 'pilot' ? 'under glass' : st === 'scaled' ? 'planted out' : st === 'stopped' ? 'composted' : st === 'parked' ? 'parked' : 'idea';
@@ -2599,7 +2662,7 @@ var PoV = (function () {
     defaultSettings: defaultSettings, defaultRound: defaultRound, newProject: newProject, addIdeas: addIdeas, findIdea: findIdea, findPilot: findPilot,
     keyWords: keyWords, findDuplicates: findDuplicates, mergeIdeas: mergeIdeas, missingFor: missingFor, missingText: missingText, pairKey: pairKey,
     hourlyFor: hourlyFor, spreadTri: spreadTri, scoreIdea: scoreIdea, scoreAll: scoreAll, riskFlags: riskFlags, statusText: statusText,
-    searchBest: searchBest, choosePortfolio: choosePortfolio, charterFor: charterFor, charterDates: charterDates, charterMarkdown: charterMarkdown,
+    searchBest: searchBest, choosePortfolio: choosePortfolio, whatMore: whatMore, charterChecks: charterChecks, charterFor: charterFor, charterDates: charterDates, charterMarkdown: charterMarkdown,
     chartersMarkdown: chartersMarkdown, icsFile: icsFile, readDuration: readDuration, readTimeLog: readTimeLog, readErrorLog: readErrorLog, readUsage: readUsage, readSalesLog: readSalesLog, bootstrapGain: bootstrapGain,
     fnv1a: fnv1a, mulberry32: mulberry32, bootstrapSaving: bootstrapSaving, errorChange: errorChange, judgePilot: judgePilot, valueAtScale: valueAtScale,
     ratingsTemplate: ratingsTemplate, readRatings: readRatings, combineRatings: combineRatings, ratingsCsv: ratingsCsv, matchIdea: matchIdea,

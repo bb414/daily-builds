@@ -1737,6 +1737,85 @@ def search_best(items, cap, budget, max_n):
 _RX_TIME_WARN = re.compile(r'time-saving|task time')
 
 
+def what_more(project, scored):
+    r = project['round']
+    base = choose_portfolio(project, scored, explain=False)
+    by_id = {s['id']: s for s in scored}
+    cases = [['weeks', 4, 'With 4 more people-weeks'], ['budget', 100000, 'With \u00a31,000 more budget'], ['places', 1, 'With one more pilot place'],
+             ['weeks', -4, 'With 4 fewer people-weeks']]
+    out = []
+    base_ids = [c['id'] for c in base['chosen']]
+    for kind, change, label in cases:
+        saved = (r['capacity'], r['budget'], r['maxPilots'])
+        if kind == 'weeks':
+            r['capacity'] = max(0, r['capacity'] + change)
+        elif kind == 'budget':
+            r['budget'] = r['budget'] + change
+        else:
+            r['maxPilots'] = r['maxPilots'] + change
+        alt = choose_portfolio(project, scored, explain=False)
+        r['capacity'], r['budget'], r['maxPilots'] = saved
+        if change < 0 and saved[0] == 0:
+            continue
+        ids = [c['id'] for c in alt['chosen']]
+        added = [x for x in ids if x not in base_ids]
+        dropped = [x for x in base_ids if x not in ids]
+        value = sum(by_id[x]['annual'][1] for x in added) - sum(by_id[x]['annual'][1] for x in dropped)
+        if not added and not dropped:
+            text = label + ': the plan would not change.'
+        else:
+            parts = []
+            if added:
+                parts.append('add ' + list_text([by_id[x]['title'] for x in added]))
+            if dropped:
+                parts.append(('lose ' if change < 0 else 'drop ') + list_text([by_id[x]['title'] for x in dropped]))
+            delta = alt['obj'] - base['obj']
+            text = label + ': ' + ' and '.join(parts) + ' (' + ('+' if delta >= 0 else '') + fmt_int(delta) + (' pence' if r['objective'] == 'value' else ' points') + \
+                ', ' + ('+' if value >= 0 else '-') + gbp(abs(value)) + ' a year likely).'
+        out.append({'kind': kind, 'change': change, 'added': added, 'dropped': dropped, 'objDelta': alt['obj'] - base['obj'], 'valueDelta': value, 'text': text})
+    return out
+
+
+def charter_checks(c, today):
+    out = []
+    d = charter_dates(c)
+
+    def add(level, text):
+        out.append({'level': level, 'text': text})
+    if not c['owner'] or c['owner'] == 'To be agreed':
+        add('fix', 'Name an owner: someone has to keep the log going and bring the evidence to the review.')
+    if c['measure'] == 'sales':
+        if c['baselineWeeks'] < 2:
+            add('fix', 'A sales baseline shorter than two weeks catches too few trading days; make it at least two weeks.')
+    elif c['volume'] > 0:
+        per_week = c['volume'] * 7
+        in_base = (per_week * c['baselineWeeks']) // 30
+        in_pilot = (per_week * c['weeks']) // 30
+        if in_base < c['samples']:
+            weeks_needed = ceil_div(c['samples'] * 30, per_week)
+            add('fix', 'At about ' + fmt_int(c['volume']) + ' tasks a month, ' + plural(c['baselineWeeks'], 'week') + ' of baseline gives about ' + fmt_int(in_base) +
+                ' tasks to time, fewer than the %d needed. Make the baseline ' % c['samples'] + plural(weeks_needed, 'week') + ', or accept a wider interval.')
+        if in_pilot < c['samples']:
+            add('fix', 'At about ' + fmt_int(c['volume']) + ' tasks a month, the %d-week pilot gives about ' % c['weeks'] + fmt_int(in_pilot) +
+                ' tasks to time, fewer than the %d needed. Run it for ' % c['samples'] + plural(ceil_div(c['samples'] * 30, per_week), 'week') + '.')
+    else:
+        add('fix', 'There is no task volume, so the number of timings cannot be checked.')
+    if c['pilotUsers'] < 3:
+        add('note', 'With ' + plural(c['pilotUsers'], 'pilot user') + ', adoption can only be ' + ('0% or 100%' if c['pilotUsers'] == 1 else '0%, 50% or 100%') +
+            "; one person's holiday decides it.")
+    if d:
+        if today is not None and d['baselineStart'] < today and c['status'] == 'draft':
+            nxt = today + (7 - weekday(today)) % 7 + 7 * c['baselineWeeks']
+            add('fix', 'The baseline would have started on ' + date_short(d['baselineStart']) + ', which has passed. Start the pilot on ' + date_text(nxt) + ' or later.')
+        if weekday(d['start']) >= 5:
+            add('note', 'The pilot starts on a ' + ('Saturday' if weekday(d['start']) == 5 else 'Sunday') + '; a Monday start keeps the weeks clean.')
+    if c['flags']:
+        add('fix', 'Book the governance review before the baseline starts (' + list_text(c['flags']) + ').')
+    if c['measure'] != 'sales' and c['target'] - c['minimum'] < 10 and c['target'] >= c['minimum']:
+        add('note', 'The target is only %d points above the minimum, so even a pilot that goes as hoped may end up being extended.' % (c['target'] - c['minimum']))
+    return out
+
+
 def not_worth(c):
     if c['measure'] == 'sales':
         if c['salesMinimum'] > c['salesTarget']:

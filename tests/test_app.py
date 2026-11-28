@@ -106,6 +106,8 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.locator('#matrix svg circle').count(), 28)
         self.tab(page, 'pilots')
         self.assertEqual(page.locator('.charter').count(), 5)
+        self.assertIn('With 4 more people-weeks: add Supplier invoice matching', page.inner_text('#view-pilots'))
+        self.assertIn('Make the baseline 7 weeks', page.inner_text('#charter-I17 .preflight'))
         self.tab(page, 'evidence')
         self.assertIn('EXTEND', page.inner_text('#view-evidence .verdict .stamp').upper())
         page.click('[data-act="pick-pilot"][data-id="I01"]')

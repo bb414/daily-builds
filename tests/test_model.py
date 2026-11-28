@@ -139,6 +139,34 @@ class PlanTest(unittest.TestCase):
         self.assertNotIn('I05', ids)
         self.assertEqual({x['id']: x['why'] for x in an['portfolio']['left']}['I05'], 'left out by you')
 
+    def test_what_more_would_buy(self):
+        p = sample()
+        an = m.analyse(p)
+        more = {(w['kind'], w['change']): w for w in m.what_more(p, an['scored'])}
+        self.assertEqual(more[('weeks', 4)]['added'], ['I09'])
+        self.assertEqual(more[('weeks', 4)]['dropped'], ['I17'])
+        self.assertTrue(more[('weeks', 4)]['text'].startswith('With 4 more people-weeks: add Supplier invoice matching and drop Replying to online reviews'))
+        self.assertEqual(more[('budget', 100000)]['text'], 'With \u00a31,000 more budget: the plan would not change.')
+        self.assertEqual(more[('weeks', -4)]['dropped'], ['I17'])
+        self.assertEqual(p['round']['capacity'], 16, 'the what-ifs leave the round as it was')
+
+    def test_charter_checks(self):
+        p = sample()
+        an = m.analyse(p)
+        by = {c['ideaId']: c for c in an['drafts']}
+        checks = [k['text'] for k in m.charter_checks(by['I17'], m.from_iso('2026-11-28'))]
+        self.assertIn('At about 90 tasks a month, 2 weeks of baseline gives about 42 tasks to time, fewer than the 138 needed. Make the baseline 7 weeks, or accept a wider interval.', checks)
+        self.assertTrue(any(t.startswith('Book the governance review') for t in checks))
+        self.assertEqual(m.charter_checks(by['I14'], m.from_iso('2026-11-28')), [])
+        late = [k['text'] for k in m.charter_checks(by['I14'], m.from_iso('2027-01-05'))]
+        self.assertEqual(late, ['The baseline would have started on 28 Dec 2026, which has passed. Start the pilot on Mon 25 Jan 2027 or later.'])
+        c = dict(by['I14'])
+        c['pilotUsers'] = 2
+        c['owner'] = 'To be agreed'
+        texts = [k['text'] for k in m.charter_checks(c, m.from_iso('2026-11-28'))]
+        self.assertTrue(texts[0].startswith('Name an owner'))
+        self.assertIn('With 2 pilot users, adoption can only be 0%, 50% or 100%', texts[1])
+
     def test_flagged_ideas_can_be_left_out(self):
         p = sample()
         p['round']['includeFlagged'] = False

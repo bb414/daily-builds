@@ -67,7 +67,9 @@ function run(job) {
           register: M.registerCsv(p), scored: M.scoredCsv(a), portfolio: M.portfolioCsv(a), decisions: M.decisionsCsv(p),
           charters: M.chartersMarkdown(charters, p.settings.org), ics: M.icsFile(charters, stamp), project: M.projectJson(p, stamp)
         },
-        due: M.reviewsDue(p, stamp, 60)
+        due: M.reviewsDue(p, stamp, 60),
+        whatMore: M.whatMore(p, a.scored),
+        checks: a.drafts.concat(p.pilots).map((c) => M.charterChecks(c, stamp))
       });
     }
     case 'readProject': { const r = M.readProject(job.text); return plain({ messages: r.messages, json: r.project ? M.projectJson(r.project, null) : null }); }

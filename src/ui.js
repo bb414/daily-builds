@@ -730,6 +730,12 @@
       h += '</div>';
     }
     pf.messages.forEach(function (msg) { h += '<div class="alert info">' + esc(msg) + '</div>'; });
+    var more = M.whatMore(p, a.scored);
+    if (more.length) {
+      h += '<h4>What a little more would buy</h4><ul class="plain more">';
+      more.forEach(function (w) { h += '<li class="' + (w.change < 0 ? 'less' : w.added.length ? 'gain' : '') + '">' + esc(w.text) + '</li>'; });
+      h += '</ul>';
+    }
     h += '<details style="margin-top:10px"><summary>Why the others were left out (' + pf.left.length + ')</summary><ul class="plain left-list" style="margin-top:8px">';
     pf.left.forEach(function (l) {
       var pinned = r.pinned.indexOf(l.id) >= 0, excl = r.excluded.indexOf(l.id) >= 0;
@@ -785,6 +791,11 @@
       '<div>Likely value<b>' + gbp(c.annual[1]) + '</b>a year (' + gbp(c.annual[0]) + ' to ' + gbp(c.annual[2]) + ')</div><div>Payback<b>' + (c.payback === null ? 'never' : M.tenths(c.payback) + ' mo') + '</b>pilot and scale-up</div></div>';
     h += '<h4>Governance</h4><p class="small">' + (c.flags.length ? '<span class="warn">Needs a governance review before the start: ' + esc(M.listText(c.flags)) + '.</span> A prompt to check, not legal advice.' : 'No governance flags were raised in the answers.') + '</p>';
     if (c.warnings.length) h += '<div class="alert">' + c.warnings.map(esc).join('<br>') + '</div>';
+    if (draft) {
+      var checks = M.charterChecks(c, state.today);
+      h += '<div class="preflight no-print"><b>Checks before agreeing</b>' + (checks.length ? '<ul class="plain">' + checks.map(function (k) { return '<li class="' + k.level + '">' + esc(k.text) + '</li>'; }).join('') + '</ul>' :
+        '<p class="small" style="margin:4px 0 0">Nothing to fix: enough tasks to time, an owner, a start date ahead and no governance flags.</p>') + '</div>';
+    }
     h += '<div class="ch-foot"><span>Estimates, not promises.</span><span class="no-print row">';
     if (draft) h += '<button type="button" class="btn btn-sage btn-small" data-act="agree" data-id="' + c.ideaId + '">Agree this charter</button>';
     else if (c.status === 'agreed') h += '<span class="lock">Criteria fixed since ' + esc(M.dateShort(M.fromIso(c.agreedOn))) + '</span><button type="button" class="btn btn-plain btn-small" data-act="go-evidence" data-id="' + c.ideaId + '">Judge the evidence' + (v ? ' (rule says ' + esc(verdictWord(v.verdict).toLowerCase()) + ')' : '') + '</button><button type="button" class="btn btn-plain btn-small" data-act="withdraw" data-id="' + c.ideaId + '">Withdraw</button>';
