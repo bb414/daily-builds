@@ -66,7 +66,8 @@ class CompanionTest(unittest.TestCase):
         self.assertEqual(self.read('scored.csv'), m.scored_csv(an))
         code, text = run('--today', '2026-11-28', 'plan', self.project, '-o', os.path.join(self.tmp, 'plan'))
         self.assertIn('3 pilots for Spring 2027', text)
-        self.assertTrue(self.read('plan', 'charters.md').startswith('# Pilot charter: Till upsell prompts'))
+        self.assertTrue(self.read('plan', 'charters.md').startswith('# Pilot charter: Staff handbook questions'))
+        self.assertIn('extra sales a site a day', self.read('plan', 'charters.md'))
         self.assertTrue(self.read('plan', 'pilot-reviews.ics').startswith('BEGIN:VCALENDAR\r\n'))
         rows = list(csv.reader(io.StringIO(self.read('plan', 'portfolio.csv'))))
         self.assertEqual(sum(1 for r in rows[1:] if r[3] == 'yes'), 3)
@@ -109,7 +110,7 @@ class CompanionTest(unittest.TestCase):
 
     def test_sensitivity(self):
         res = jobs.sensitivity(m.read_project(self.read('project.json'))['project'], limit=5)
-        self.assertEqual([r['id'] for r in res['ideas']][:3], ['I05', 'I14', 'I17'])
+        self.assertEqual([r['id'] for r in res['ideas']][:3], ['I14', 'I17', 'I05'])
         for r in res['ideas']:
             for c in r['cells']:
                 if c['flipsAt'] is not None:

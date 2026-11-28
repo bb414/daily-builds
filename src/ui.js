@@ -69,6 +69,8 @@
   function gbp(p) { return M.gbp(p); }
   function money(p) { return gbp(p); }
   function pct(bp) { return M.pctBp(bp); }
+  function penny(p) { return M.gbpPence(p); }
+  function result(measure, x) { return measure === 'sales' ? penny(x) + ' a site a day' : pct(x) + ' less time a task'; }
   function shortTitle(t, n) { return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '...' : t; }
   function orgName() { return state.project.settings.org || (state.sample ? 'Sample' : 'Your organisation'); }
   function fileStem() {
@@ -278,7 +280,7 @@
       u ? esc(shortTitle(u.title, 34)) + ': the rule says <b>' + esc(verdictWord(uv.verdict).toLowerCase()) + '</b>' + (due.length && due[0].overdue ? '; review overdue.' : '.') : 'No pilot agreed yet.', due.length && due[0].overdue ? 'warn' : '');
     var sc = scaled[0], sv = sc ? a.verdicts[sc.ideaId] : null;
     html += label('Planted out', scaled.length + '<small>scaled</small>',
-      sc && sv && sv.saving ? esc(shortTitle(sc.title, 34)) + ': ' + pct(sv.saving.point) + ' less time a task (' + pct(sv.saving.lo) + ' to ' + pct(sv.saving.hi) + ').' : 'Nothing judged and scaled yet.', '');
+      sc && sv && sv.saving ? esc(shortTitle(sc.title, 34)) + ': ' + esc(result(sc.measure, sv.saving.point)) + ' (' + esc(sc.measure === 'sales' ? penny(sv.saving.lo) + ' to ' + penny(sv.saving.hi) : pct(sv.saving.lo) + ' to ' + pct(sv.saving.hi)) + ').' : 'Nothing judged and scaled yet.', '');
     $('headline').innerHTML = html;
     $('proj-name').innerHTML = (state.sample ? 'Sample: ' : 'Project: ') + '<b>' + esc(orgName()) + '</b>' + (state.sample ? ' (invented), as if today were ' + esc(M.dateText(state.today)) : '');
     var b = $('banner');
@@ -497,6 +499,7 @@
       num('s-gov', 'Governance review adds', st.governanceWeeks, 'governanceWeeks', 'weeks') + num('s-pen', 'Points off per flag', st.riskPenalty, 'riskPenalty') +
       num('s-weeks', 'Pilot length', st.pilotWeeks, 'pilotWeeks', 'weeks') + num('s-pay', 'Payback limit', st.paybackLimit, 'paybackLimit', 'months') +
       num('s-user', 'Licence per user', M.idiv(st.userCost, 100), 'userCost', '\u00a3 a month') + num('s-vline', 'Matrix value line', M.idiv(st.valueLine, 100), 'valueLine', '\u00a3 a year') +
+      num('s-margin', 'Margin on extra sales', st.margin, 'margin', '%') +
       num('e-data', 'Ease weight: data', ew.data, 'easeWeights.data') + num('e-int', 'Ease weight: systems', ew.integration, 'easeWeights.integration') +
       num('e-skill', 'Ease weight: skills', ew.skills, 'easeWeights.skills') + num('e-change', 'Ease weight: change', ew.change, 'easeWeights.change') + '</div>';
     h += '<h4>Loaded hourly cost by team</h4><p class="note">Wage plus employer costs; time saved is valued at these rates.</p><div class="form-grid">';
@@ -566,9 +569,9 @@
       setNum('runCost', 'Running cost at scale', s.runCost, '\u00a3 a month', true) + setNum('users', 'Users at full scale', s.users, 'people', false) + '</div>';
     var lines = [];
     var mid = function (t) { return t ? t[1] : 0; };
-    if (d.volume && d.minutes) lines.push('Time:    ' + M.fmtInt(mid(d.volume)) + ' tasks \u00d7 ' + M.tenths(mid(d.minutes)) + ' min \u00d7 ' + d.share[1] + '% saved = ' + M.fmtInt(s.hoursYear[1]) + ' hours a year at ' + M.gbp(d.hourly).replace('\u00a3', '\u00a3') + (d.hourly % 100 ? '.' + M.decimal(d.hourly, 2).split('.')[1] : '') + ' an hour = ' + gbp(s.monthly.time[1] * 12) + ' a year');
+    if (d.volume && d.minutes) lines.push('Time:    ' + M.fmtInt(mid(d.volume)) + ' tasks \u00d7 ' + M.tenths(mid(d.minutes)) + ' min \u00d7 ' + d.share[1] + '% saved = ' + M.fmtInt(s.hoursYear[1]) + ' hours a year at ' + penny(d.hourly) + ' an hour = ' + gbp(s.monthly.time[1] * 12) + ' a year');
     if (d.volume && d.errRate && d.errCost) lines.push('Mistakes: ' + M.fmtInt(mid(d.volume)) + ' tasks \u00d7 ' + M.tenths(mid(d.errRate)) + ' per 100 \u00d7 ' + d.prevent[1] + '% prevented = ' + M.fmtInt(s.mistakesYear[1]) + ' a year at ' + gbp(mid(d.errCost)) + ' = ' + gbp(s.monthly.errors[1] * 12) + ' a year');
-    if (d.revenue) lines.push('Sales:   ' + gbp(mid(d.revenue)) + ' a month = ' + gbp(s.monthly.revenue[1] * 12) + ' a year');
+    if (d.revenue) lines.push('Sales:   ' + gbp(mid(d.revenue)) + ' a month at a ' + st.margin + '% margin = ' + gbp(s.monthly.revenue[1] * 12) + ' a year');
     lines.push('Value:   low ' + gbp(s.annual[0]) + ', likely ' + gbp(s.annual[1]) + ', high ' + gbp(s.annual[2]) + '; expected (low + 4 \u00d7 likely + high) \u00f7 6 = ' + gbp(s.expected) + ' \u2192 value score ' + s.valueScore);
     lines.push('Ease:    data ' + s.ease.data + ', systems ' + s.ease.integration + ', skills ' + s.ease.skills + ', change ' + s.ease.change + ' \u2192 ease score ' + s.easeScore);
     lines.push('Speed:   ' + s.setupWeeks + ' weeks to set up + ' + st.pilotWeeks + ' week pilot' + (s.governance ? ' + ' + st.governanceWeeks + ' weeks governance review' : '') + ' = ' + s.ttv + ' weeks \u2192 speed score ' + s.speedScore);
@@ -692,17 +695,22 @@
       h += '<div class="edit no-print"><div class="form-grid">' +
         '<div class="field"><label for="co-' + c.ideaId + '">Owner</label><input type="text" id="co-' + c.ideaId + '" value="' + esc(idea.owner) + '" placeholder="' + esc(c.owner) + '" data-idea-text="owner" data-id="' + c.ideaId + '"></div>' +
         '<div class="field"><label for="cs-' + c.ideaId + '">Start</label><input type="date" id="cs-' + c.ideaId + '" value="' + esc(idea.set.start || '') + '" data-setdate="start" data-id="' + c.ideaId + '"></div>' +
-        charterNum(c, idea, 'weeks', 'Weeks') + charterNum(c, idea, 'pilotUsers', 'Pilot users') + charterNum(c, idea, 'target', 'Target %') + charterNum(c, idea, 'minimum', 'Minimum worthwhile %') + charterNum(c, idea, 'adoptionMin', 'Adoption needed %') +
+        charterNum(c, idea, 'weeks', 'Weeks') + charterNum(c, idea, 'pilotUsers', c.measure === 'sales' ? 'Pilot sites' : 'Pilot users') +
+        (c.measure === 'sales' ? '<div class="field"><label for="cm-' + c.ideaId + '">Minimum extra sales a site a day <span class="hint">\u00a3</span></label><input type="number" min="0" step="0.01" id="cm-' + c.ideaId + '" value="' +
+          (idea.set.salesMinimum === undefined ? '' : M.decimal(idea.set.salesMinimum, 2)) + '" placeholder="' + M.decimal(c.salesMinimum, 2) + '" data-setnum="salesMinimum" data-pence="1" data-id="' + c.ideaId + '"></div>' :
+          charterNum(c, idea, 'target', 'Target %') + charterNum(c, idea, 'minimum', 'Minimum worthwhile %')) + charterNum(c, idea, 'adoptionMin', 'Adoption needed %') +
+        '<div class="field"><label for="ms-' + c.ideaId + '">Judge it on</label><select id="ms-' + c.ideaId + '" data-measure="' + c.ideaId + '"><option value="time"' + (c.measure === 'time' ? ' selected' : '') + '>time saved per task</option><option value="sales"' + (c.measure === 'sales' ? ' selected' : '') + '>extra sales a day</option></select></div>' +
         '</div></div>';
     }
-    h += '<h4>Baseline to measure before starting</h4><ul><li><b>What:</b> minutes per task from start to finish, mistakes per 100 tasks, and weekly active users once the tool starts.</li>' +
+    if (c.measure === 'sales') h += salesCharterMiddle(c);
+    else h += '<h4>Baseline to measure before starting</h4><ul><li><b>What:</b> minutes per task from start to finish, mistakes per 100 tasks, and weekly active users once the tool starts.</li>' +
       '<li><b>How:</b> time each task with the time-log template for the ' + c.baselineWeeks + ' weeks before the start, across people, sites and days; keep logging the same way during the pilot.</li>' +
       '<li><b>How many:</b> at least <b>' + c.samples + '</b> timed tasks before and ' + c.samples + ' during, enough to show the saving clears ' + c.minimum + '% if it is near the ' + c.target + '% target.</li>' +
       '<li><b>Estimate to check:</b> about ' + esc(M.minutesText(c.minutes)) + ' a task, ' + M.fmtInt(c.volume) + ' tasks a month, ' + M.tenths(c.errRate) + ' mistakes per 100.</li></ul>';
-    h += '<h4>Success criteria and the rule, agreed up front</h4><div class="rule"><div class="r-scale"><b>Scale</b>The whole ' + c.level + '% interval for the time saving at or above <b style="display:inline;font-family:var(--mono);font-size:14px">' + c.minimum + '%</b>, adoption at least ' + c.adoptionMin + '% of ' + c.pilotUsers + ' users, mistakes up by no more than ' + M.tenths(c.errorGuard) + ' per 100.</div>' +
+    if (c.measure !== 'sales') h += '<h4>Success criteria and the rule, agreed up front</h4><div class="rule"><div class="r-scale"><b>Scale</b>The whole ' + c.level + '% interval for the time saving at or above <b style="display:inline;font-family:var(--mono);font-size:14px">' + c.minimum + '%</b>, adoption at least ' + c.adoptionMin + '% of ' + c.pilotUsers + ' users, mistakes up by no more than ' + M.tenths(c.errorGuard) + ' per 100.</div>' +
       '<div class="r-extend"><b>Extend</b>Anything in between: ' + c.extendWeeks + ' more weeks, once. Then scale only if the central estimate clears ' + c.minimum + '% with the interval above zero.</div>' +
       '<div class="r-stop"><b>Stop</b>The whole interval below ' + c.minimum + '%, or mistakes clearly up by more than the guardrail.</div></div>';
-    h += '<p class="small" style="margin-top:8px">Target ' + c.target + '% less time a task; minimum worthwhile ' + c.minimum + '%, below which scaling up does not pay back its own cost within ' + state.project.settings.paybackLimit + ' months.</p>';
+    if (c.measure !== 'sales') h += '<p class="small" style="margin-top:8px">Target ' + c.target + '% less time a task; minimum worthwhile ' + c.minimum + '%, below which scaling up does not pay back its own cost within ' + state.project.settings.paybackLimit + ' months.</p>';
     h += '<h4>Cost, value and payback</h4><div class="money"><div>Pilot cost<b>' + gbp(c.pilotCost) + '</b></div><div>Cost to scale<b>' + gbp(c.scaleCost) + '</b></div><div>Running at scale<b>' + gbp(c.runCost) + '</b>a month</div>' +
       '<div>Likely value<b>' + gbp(c.annual[1]) + '</b>a year (' + gbp(c.annual[0]) + ' to ' + gbp(c.annual[2]) + ')</div><div>Payback<b>' + (c.payback === null ? 'never' : M.tenths(c.payback) + ' mo') + '</b>pilot and scale-up</div></div>';
     h += '<h4>Governance</h4><p class="small">' + (c.flags.length ? '<span class="warn">Needs a governance review before the start: ' + esc(M.listText(c.flags)) + '.</span> A prompt to check, not legal advice.' : 'No governance flags were raised in the answers.') + '</p>';
@@ -712,6 +720,17 @@
     else if (c.status === 'agreed') h += '<span class="lock">Criteria fixed since ' + esc(M.dateShort(M.fromIso(c.agreedOn))) + '</span><button type="button" class="btn btn-plain btn-small" data-act="go-evidence" data-id="' + c.ideaId + '">Judge the evidence' + (v ? ' (rule says ' + esc(verdictWord(v.verdict).toLowerCase()) + ')' : '') + '</button><button type="button" class="btn btn-plain btn-small" data-act="withdraw" data-id="' + c.ideaId + '">Withdraw</button>';
     h += '<button type="button" class="btn btn-plain btn-small" data-act="copy-one" data-id="' + c.ideaId + '">Copy Markdown</button></span></div>';
     return h + '</article>';
+  }
+  function salesCharterMiddle(c) {
+    var h = '<h4>Baseline to measure before starting</h4><ul><li><b>What:</b> sales of the lines it affects (or add-on sales) for each pilot site each trading day, and weekly active users once the tool starts.</li>' +
+      '<li><b>How:</b> log each day\'s sales with the sales-log template for the ' + c.baselineWeeks + ' weeks before the start and during the pilot. Log a few sites outside the pilot too, so a busy season is not mistaken for the tool.</li>' +
+      '<li><b>How many:</b> at least <b>' + c.samples + '</b> site-days before and ' + c.samples + ' during (14 trading days in each of ' + c.pilotUsers + ' pilot sites).</li>' +
+      '<li><b>Estimate to check:</b> about ' + esc(penny(c.salesTarget)) + ' of extra sales a site a day, ' + gbp(c.salesTarget * c.users * 30) + ' a month across ' + c.users + ' sites.</li></ul>';
+    h += '<h4>Success criteria and the rule, agreed up front</h4><div class="rule"><div class="r-scale"><b>Scale</b>The whole ' + c.level + '% interval for extra sales at or above <b style="display:inline;font-family:var(--mono);font-size:14px">' + esc(penny(c.salesMinimum)) + '</b> a site a day, and adoption at least ' + c.adoptionMin + '% of ' + c.pilotUsers + ' users.</div>' +
+      '<div class="r-extend"><b>Extend</b>Anything in between: ' + c.extendWeeks + ' more weeks, once. Then scale only if the central estimate clears ' + esc(penny(c.salesMinimum)) + ' with the interval above zero.</div>' +
+      '<div class="r-stop"><b>Stop</b>The whole interval below ' + esc(penny(c.salesMinimum)) + ' a site a day.</div></div>';
+    h += '<p class="small" style="margin-top:8px">Target ' + esc(penny(c.salesTarget)) + ' more sales a site a day; minimum worthwhile ' + esc(penny(c.salesMinimum)) + ', below which, at a ' + c.margin + '% margin, scaling up does not pay back its own cost within ' + state.project.settings.paybackLimit + ' months. With comparison sites in the log, the gain is the change in the pilot sites less the change in the others.</p>';
+    return h;
   }
   function charterNum(c, idea, key, label) {
     var cur = idea.set[key];
@@ -733,11 +752,17 @@
     var pl = M.findPilot(p, state.pilot), v = a.verdicts[state.pilot];
     h += '<div class="grid grid-2-3"><div>';
     h += '<div class="packet sage"><div class="band sage"><span>The agreed rule</span><span>' + esc(pl.ideaId) + '</span></div><p><b>' + esc(pl.title) + '</b>, owned by ' + esc(pl.owner) + '. Started ' + esc(M.dateShort(M.fromIso(pl.start))) + ', review ' + esc(M.dateText(M.fromIso(pl.review))) + (pl.extensions ? ' (extended once)' : '') + '.</p>' +
-      '<p class="small">Scale if the ' + pl.level + '% interval for the time saving is all at or above <b>' + pl.minimum + '%</b>, adoption reaches ' + pl.adoptionMin + '% of ' + pl.pilotUsers + ' users and mistakes rise by no more than ' + M.tenths(pl.errorGuard) + ' per 100. Stop if it is all below. Otherwise extend once.</p>' +
+      (pl.measure === 'sales' ? '<p class="small">Scale if the ' + pl.level + '% interval for extra sales is all at or above <b>' + esc(penny(pl.salesMinimum)) + '</b> a site a day and adoption reaches ' + pl.adoptionMin + '% of ' + pl.pilotUsers + ' users. Stop if it is all below. Otherwise extend once.</p>' :
+      '<p class="small">Scale if the ' + pl.level + '% interval for the time saving is all at or above <b>' + pl.minimum + '%</b>, adoption reaches ' + pl.adoptionMin + '% of ' + pl.pilotUsers + ' users and mistakes rise by no more than ' + M.tenths(pl.errorGuard) + ' per 100. Stop if it is all below. Otherwise extend once.</p>') +
       '<p class="small muted">Agreed on ' + esc(M.dateShort(M.fromIso(pl.agreedOn))) + '; these figures cannot be changed now.</p></div>';
-    h += evidenceTray(pl, 'timelog', 'Time log', 'Timings before and during the pilot: a date or a phase column, and minutes, a duration or start and finish times.', 'time-log-template.csv');
-    h += evidenceTray(pl, 'usage', 'Usage export', 'From the tool\'s admin page: a date and a user on each row, with a count if it has one.', 'usage-template.csv');
-    h += evidenceTray(pl, 'errorlog', 'Mistakes log (optional)', 'Only if mistakes are not in the time log: tasks checked and mistakes found, by week and phase.', '');
+    if (pl.measure === 'sales') {
+      h += evidenceTray(pl, 'saleslog', 'Sales log', 'Daily sales for each pilot site before and during the pilot: a date, a site and the sales in pounds, with a group column if comparison sites are included.', 'sales-log-template.csv');
+      h += evidenceTray(pl, 'usage', 'Usage export', 'From the tool\'s admin page: a date and a user on each row, with a count if it has one.', 'usage-template.csv');
+    } else {
+      h += evidenceTray(pl, 'timelog', 'Time log', 'Timings before and during the pilot: a date or a phase column, and minutes, a duration or start and finish times.', 'time-log-template.csv');
+      h += evidenceTray(pl, 'usage', 'Usage export', 'From the tool\'s admin page: a date and a user on each row, with a count if it has one.', 'usage-template.csv');
+      h += evidenceTray(pl, 'errorlog', 'Mistakes log (optional)', 'Only if mistakes are not in the time log: tasks checked and mistakes found, by week and phase.', '');
+    }
     h += '</div><div>';
     h += verdictCard(pl, v);
     h += '</div></div>';
@@ -748,11 +773,13 @@
   function evidenceTray(pl, kind, title, text, template) {
     var ev = pl.evidence[kind], v = state.analysis.verdicts[pl.ideaId], rep = '';
     if (ev) {
-      var r = kind === 'timelog' ? v.log : kind === 'usage' ? v.usage : v.errLog, msgs = r ? r.messages : [];
+      var r = kind === 'timelog' ? v.log : kind === 'usage' ? v.usage : kind === 'saleslog' ? v.sales : v.errLog, msgs = r ? r.messages : [];
       rep = '<p class="file-name">' + esc(ev.name) + '</p>';
       if (r && r.error) rep += '<div class="alert" style="color:var(--ink)">' + esc(r.error) + '</div>';
       if (r && kind === 'timelog' && !r.error) rep += '<p>' + r.rows + ' rows: ' + r.before.length + ' timings before and ' + r.after.length + ' during were used; ' + msgs.length + ' notes.</p>';
       if (r && kind === 'usage' && !r.error) rep += '<p>' + r.users + ' users in the export, ' + r.active + ' active in the two weeks to ' + esc(M.dateShort(M.fromIso(r.windowEnd))) + '.</p>';
+      if (r && kind === 'saleslog' && !r.error) rep += '<p>' + r.rows + ' rows: ' + r.pilotBefore.length + ' pilot site-days before and ' + r.pilotAfter.length + ' during' +
+        (r.hasControl ? ', with ' + (r.controlBefore.length + r.controlAfter.length) + ' comparison site-days' : ', no comparison sites') + '.</p>';
       if (msgs.length) rep += '<details style="text-align:left"><summary style="color:var(--sage-lt)">What could not be used (' + msgs.length + ')</summary><ul class="msgs" style="background:var(--cream);color:var(--ink);border-radius:6px">' + msgs.map(function (x) { return '<li class="' + (/left out/.test(x) ? 'error' : '') + '">' + esc(x) + '</li>'; }).join('') + '</ul></details>';
     }
     return '<div class="tray small" style="margin-bottom:14px" data-drop="' + kind + '"><p class="tray-t">' + esc(title) + '</p><p>' + esc(text) + '</p>' + rep +
@@ -778,7 +805,8 @@
     v.reasons.forEach(function (r) { h += '<p>' + esc(r) + '</p>'; });
     h += '</div></div>';
     if (v.cautions.length) h += '<div class="alert info">' + v.cautions.map(esc).join('<br>') + '</div>';
-    if (v.saving) {
+    if (v.saving && pl.measure === 'sales') h += salesEvidence(pl, v);
+    else if (v.saving) {
       var t = v.time, s = v.saving;
       h += '<h4>Time saving, with its ' + pl.level + '% interval</h4>' + intervalChart(pl, s);
       h += '<p class="note">From ' + t.nBefore + ' timings before and ' + t.nAfter + ' during, resampled ' + M.fmtInt(s.B) + ' times with a fixed seed so the same files always give the same interval.</p>';
@@ -799,10 +827,42 @@
         '<div class="fact"><div class="fk">Net a year</div><div class="fv">' + gbp(val.annualPoint) + '</div><div class="fs">' + gbp(val.annualLow) + ' at the low end</div></div>' +
         '<div class="fact"><div class="fk">Payback on scaling</div><div class="fv">' + (val.paybackPoint === null ? 'never' : M.tenths(val.paybackPoint) + ' mo') + '</div><div class="fs">' + gbp(val.scaleCost) + ' to scale; ' + (val.paybackLow === null ? 'never' : M.tenths(val.paybackLow) + ' mo') + ' at the low end</div></div>' +
         '<div class="fact"><div class="fk">Running cost</div><div class="fv">' + gbp(val.runCost) + '</div><div class="fs">a month; ' + val.adoption + '% adoption' + (val.adoptionAssumed ? ' assumed' : ' as measured') + '</div></div></div>';
-      h += '<p class="note">Time value: ' + M.fmtInt(pl.volume) + ' tasks a month \u00d7 the measured minutes saved \u00d7 adoption at ' + gbp(pl.hourly) + (pl.hourly % 100 ? '' : '') + ' an hour; mistakes avoided ' + gbp(val.errors) + ' a month at ' + gbp(pl.errCost) + ' each.</p>';
+      h += '<p class="note">Time value: ' + M.fmtInt(pl.volume) + ' tasks a month \u00d7 the measured minutes saved \u00d7 adoption at ' + penny(pl.hourly) + ' an hour; mistakes avoided ' + gbp(val.errors) + ' a month at ' + gbp(pl.errCost) + ' each.</p>';
     }
     h += decisionForm(pl, v);
     return h + '</div>';
+  }
+  function salesInterval(pl, s) {
+    var lo = Math.min(0, s.lo, pl.salesMinimum), hi = Math.max(s.hi, pl.salesTarget, pl.salesMinimum);
+    var pad = Math.max(50, Math.round((hi - lo) * 0.12));
+    lo -= pad; hi += pad;
+    var step = (hi - lo) > 2000 ? 500 : (hi - lo) > 800 ? 200 : 100;
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    var x = function (v) { return (v - lo) / (hi - lo) * 100; };
+    var h = '<div class="interval" role="img" aria-label="Extra sales ' + esc(penny(s.point)) + ' a site a day, interval ' + esc(penny(s.lo)) + ' to ' + esc(penny(s.hi)) + ', minimum worthwhile ' + esc(penny(pl.salesMinimum)) + '">';
+    h += '<div class="scale-line"></div>';
+    for (var t = lo; t <= hi; t += step) h += '<span class="tick" style="left:' + x(t) + '%">' + esc(penny(t).replace('.00', '')) + '</span>';
+    h += '<div class="mark" style="left:' + x(pl.salesMinimum) + '%"><span>minimum ' + esc(penny(pl.salesMinimum)) + '</span></div>';
+    h += '<div class="mark target" style="left:' + x(pl.salesTarget) + '%"><span>target ' + esc(penny(pl.salesTarget)) + '</span></div>';
+    h += '<div class="ci" style="left:' + x(s.lo) + '%;width:' + Math.max(0.6, x(s.hi) - x(s.lo)) + '%"></div><div class="pt" style="left:' + x(s.point) + '%"></div></div>';
+    return h;
+  }
+  function salesEvidence(pl, v) {
+    var t = v.time, s = v.saving, val = v.value;
+    var h = '<h4>Extra sales a site a day, with the ' + pl.level + '% interval</h4>' + salesInterval(pl, s);
+    h += '<p class="note">From ' + t.nBefore + ' pilot site-days before and ' + t.nAfter + ' during' + (t.controlChange !== null ? ', less the change in the comparison sites over the same weeks' : '') +
+      ', resampled ' + M.fmtInt(s.B) + ' times with a fixed seed.</p>';
+    h += '<div class="facts-row"><div class="fact"><div class="fk">Before</div><div class="fv">' + esc(penny(t.meanBefore)) + '</div><div class="fs">mean sales a pilot site a day</div></div>' +
+      '<div class="fact"><div class="fk">During</div><div class="fv">' + esc(penny(t.meanAfter)) + '</div><div class="fs">mean sales a pilot site a day</div></div>' +
+      '<div class="fact"><div class="fk">Comparison sites</div><div class="fv">' + (t.controlChange === null ? 'none' : esc((t.controlChange >= 0 ? '+' : '') + penny(t.controlChange))) + '</div><div class="fs">' + (t.controlChange === null ? 'season not allowed for' : 'their change over the same weeks') + '</div></div>' +
+      '<div class="fact"><div class="fk">Adoption</div><div class="fv">' + (v.usage && !v.usage.error ? v.usage.adoption + '%' : 'n/a') + '</div><div class="fs">' + (v.usage && !v.usage.error ? v.usage.active + ' of ' + pl.pilotUsers + ' active, last two weeks' : 'no usage export') + '</div></div></div>';
+    h += '<h4>Every trading day, before and during</h4><div class="chart" id="dotstrip" role="img" aria-label="Daily sales in the pilot sites before and during the pilot"></div>';
+    h += '<h4>Value at scale, from the measured gain</h4><div class="facts-row"><div class="fact"><div class="fk">Net a month</div><div class="fv">' + gbp(val.netPoint) + '</div><div class="fs">' + gbp(val.netLow) + ' at the low end</div></div>' +
+      '<div class="fact"><div class="fk">Net a year</div><div class="fv">' + gbp(val.annualPoint) + '</div><div class="fs">' + gbp(val.annualLow) + ' at the low end</div></div>' +
+      '<div class="fact"><div class="fk">Payback on scaling</div><div class="fv">' + (val.paybackPoint === null ? 'never' : M.tenths(val.paybackPoint) + ' mo') + '</div><div class="fs">' + gbp(val.scaleCost) + ' to scale</div></div>' +
+      '<div class="fact"><div class="fk">Running cost</div><div class="fv">' + gbp(val.runCost) + '</div><div class="fs">a month; ' + val.adoption + '% adoption' + (val.adoptionAssumed ? ' assumed' : ' as measured') + '</div></div></div>';
+    h += '<p class="note">Profit from extra sales: the gain a site a day \u00d7 ' + pl.users + ' sites \u00d7 30 days \u00d7 adoption \u00d7 a ' + pl.margin + '% margin, less the running cost.</p>';
+    return h;
   }
   function decisionForm(pl, v) {
     if (pl.status !== 'agreed') {
@@ -821,7 +881,9 @@
   }
   function dotStrip(width) {
     var v = state.analysis.verdicts[state.pilot];
-    if (!v || !v.log || !v.saving) return '';
+    if (!v || !v.saving) return '';
+    if (v.measure === 'sales') return salesStrip(v, width);
+    if (!v.log) return '';
     var W = Math.max(280, width), H = 120, L = 70, R = 14;
     var all = v.log.before.concat(v.log.after), maxS = 60;
     all.forEach(function (x) { if (x > maxS) maxS = x; });
@@ -843,6 +905,24 @@
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - 20) + '" y2="' + (H - 20) + '" stroke="#cdb989"/>';
     return s + '</svg>';
   }
+  function salesStrip(v, width) {
+    var W = Math.max(280, width), H = 160, L = 92, R = 14, lg = v.sales;
+    var rows = [['Pilot, before', lg.pilotBefore, 26, '#8f7140'], ['Pilot, during', lg.pilotAfter, 60, '#3b7a64']];
+    if (lg.hasControl) rows.push(['Others, before', lg.controlBefore, 94, '#b9a173'], ['Others, during', lg.controlAfter, 120, '#8aa27e']);
+    var maxP = 100;
+    rows.forEach(function (r) { r[1].forEach(function (p) { if (p > maxP) maxP = p; }); });
+    var stepP = maxP > 20000 ? 5000 : maxP > 8000 ? 2000 : 1000;
+    var top = Math.ceil(maxP / stepP) * stepP;
+    var x = function (p) { return L + (W - L - R) * p / top; };
+    var s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">';
+    rows.forEach(function (r) {
+      s += '<text x="0" y="' + (r[2] + 4) + '" font-size="11.5" fill="#2a221b">' + r[0] + '</text>';
+      r[1].forEach(function (p, i) { s += '<circle cx="' + x(p).toFixed(1) + '" cy="' + (r[2] + ((i * 37) % 13) - 6) + '" r="2.8" fill="' + r[3] + '" opacity=".55"/>'; });
+    });
+    for (var t = 0; t <= top; t += stepP) s += '<text x="' + x(t) + '" y="' + (H - 6) + '" font-size="11" text-anchor="middle" fill="#5d5044">' + esc(gbp(t)) + '</text>';
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - 20) + '" y2="' + (H - 20) + '" stroke="#cdb989"/>';
+    return s + '</svg>';
+  }
   function dueCard() {
     var due = M.reviewsDue(state.project, state.today, 60);
     var h = '<div class="packet"><div class="band soil"><span>Reviews due</span><span>next 60 days</span></div>';
@@ -856,10 +936,10 @@
   function logCard() {
     var ds = state.project.decisions, h = '<div class="packet"><div class="band soil"><span>Decision log</span><span>' + ds.length + ' decisions</span></div><div class="row spread"><h3>What was decided, and why</h3><button type="button" class="btn btn-tag" data-act="dl-decisions">Decision log (.csv)</button></div>';
     if (!ds.length) return h + '<p class="sub">No decisions logged yet.</p></div>';
-    h += '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Pilot</th><th>Decision</th><th class="n">Saving</th><th class="n">Interval</th><th class="n">Adoption</th><th>By</th><th>Reasons and note</th></tr></thead><tbody>';
+    h += '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Pilot</th><th>Decision</th><th class="n">Result</th><th class="n">Interval</th><th class="n">Adoption</th><th>By</th><th>Reasons and note</th></tr></thead><tbody>';
     ds.slice().reverse().forEach(function (d) {
       h += '<tr><td class="mono">' + esc(d.date) + '</td><td><span class="t">' + esc(d.title) + '</span><br><span class="s">' + esc(d.ideaId) + '</span></td><td><span class="stamp mini ' + d.verdict + '">' + esc(verdictWord(d.verdict)) + '</span>' +
-        (d.verdict !== d.ruleSaid ? '<br><span class="s">rule said ' + esc(verdictWord(d.ruleSaid).toLowerCase()) + '</span>' : '') + '</td><td class="n">' + (d.saving === null ? '' : pct(d.saving)) + '</td><td class="n">' + (d.low === null ? '' : pct(d.low) + ' to ' + pct(d.high)) + '</td>' +
+        (d.verdict !== d.ruleSaid ? '<br><span class="s">rule said ' + esc(verdictWord(d.ruleSaid).toLowerCase()) + '</span>' : '') + '</td><td class="n">' + (d.saving === null ? '' : d.measure === 'sales' ? esc(penny(d.saving)) + '/day' : pct(d.saving)) + '</td><td class="n">' + (d.low === null ? '' : d.measure === 'sales' ? esc(penny(d.low) + ' to ' + penny(d.high)) : pct(d.low) + ' to ' + pct(d.high)) + '</td>' +
         '<td class="n">' + (d.adoption === null ? '' : d.adoption + '%') + '</td><td>' + esc(d.by) + '</td><td class="small">' + esc(d.reasons) + (d.note ? '<br><b>Note:</b> ' + esc(d.note) : '') + '</td></tr>';
     });
     return h + '</tbody></table></div></div>';
@@ -880,10 +960,11 @@
     h += '<section><h3>4. Choosing the pilots</h3><p>An exact branch-and-bound search tries every combination of eligible ideas that fits the people-weeks, the budget and the number of pilots, and keeps the one with the highest total score (or likely value). An idea is only eligible if it could clear its own bar: its likely saving must be at least the minimum worthwhile result. Each idea left out says why, and for the close ones what fitting it in would cost.</p></section>';
     h += '<section><h3>5. The charter, agreed first</h3><p>The minimum worthwhile result is the time saving at which scaling up pays back its own cost and running costs within ' + st.paybackLimit + ' months, after counting the mistakes avoided and extra sales at their likely values. The number of timings asked for is enough to show the saving clears that minimum, at the chosen confidence, if it is really near the target and task times vary by about ' + st.cv + '%.</p>' +
       '<span class="formula">timings = ' + 'K \u00d7 cv\u00b2 \u00f7 (target \u2212 minimum)\u00b2, at least 20\nK = 9.02, 12.37 or 15.70 for 80%, 90% or 95%</span></section>';
+    h += '<section><h3>Sales pilots</h3><p>An idea whose value is mostly extra sales gets a sales charter instead: the bar is extra sales a site a day, worked out so that, at a ' + st.margin + '% margin, scaling up pays back its cost within the payback limit. The evidence is a daily sales log. When it includes sites outside the pilot, the gain is the change in the pilot sites less the change in the others over the same weeks (a difference in differences), so a busy season is not credited to the tool.</p></section>';
     h += '<section><h3>6. Judging the evidence</h3><p>The saving is 1 \u2212 (mean time during \u00f7 mean time before). Its interval comes from resampling both sets of timings up to 2,000 times with a seeded random number generator, so the same files always give the same answer, in the browser and in the Python companion alike. Timings more than four times, or under a quarter of, the median of their period are left out and listed. The change in mistakes uses a normal approximation; adoption is the share of pilot users active in the last two weeks of the usage export.</p></section>';
     h += '<section><h3>7. Files you take away</h3><p>The register, scored register, portfolio and decision log as CSV; charters printed (one per page) or as Markdown to paste; review dates as an .ics calendar; and the project as a JSON file to reopen next quarter, read the next survey export on top of (repeats are skipped) and check which reviews are due.</p></section>';
     h += '<section><h3>8. The Python companion</h3><p>The same model in standard-library Python, proved to give identical results and files, plus jobs the browser does not do: merging a folder of department exports, a quarterly portfolio report as HTML, the reviews due in the next N days, a sensitivity table showing which single estimate would flip each choice, and a summary of a folder of pilot time logs.</p></section>';
-    h += '<section><h3>What it cannot tell you</h3><p>The estimates are only as good as the people giving them; the tool makes them visible and comparable, not right. A before-and-after pilot cannot rule out other changes over the same weeks (a new menu, the season, a keen manager). The time-log rule assumes the pilot\'s value is mostly time saved; ideas whose value is sales need a sales comparison. Governance flags are prompts, not legal advice.</p></section>';
+    h += '<section><h3>What it cannot tell you</h3><p>The estimates are only as good as the people giving them; the tool makes them visible and comparable, not right. A before-and-after pilot cannot rule out other changes over the same weeks (a new menu, the season, a keen manager). A sales pilot is only as good as its comparison sites: without them, a good season looks like the tool working. Governance flags are prompts, not legal advice.</p></section>';
     h += '</div></div>';
     return h;
   }
@@ -958,6 +1039,7 @@
     if (key === 'pilotWeeks' && val < 1) val = 1;
     if (key === 'paybackLimit' && val < 1) val = 1;
     if (key === 'spread') val = Math.min(90, val);
+    if (key === 'margin') val = Math.min(100, val);
     var parts = key.split('.');
     if (parts.length === 2) st[parts[0]][parts[1]] = Math.min(1000, val);
     else st[key] = val;
@@ -1105,7 +1187,7 @@
     pl.evidence[kind] = { name: name, text: text };
     refresh();
     var v = state.analysis.verdicts[pl.ideaId];
-    var r = kind === 'timelog' ? v.log : kind === 'usage' ? v.usage : v.errLog;
+    var r = kind === 'timelog' ? v.log : kind === 'usage' ? v.usage : kind === 'saleslog' ? v.sales : v.errLog;
     toast(r && r.error ? 'Could not use ' + name + ': ' + r.error : 'Read ' + name + '. The rule now says: ' + verdictWord(v.verdict).toLowerCase() + '.');
   }
 
@@ -1139,6 +1221,7 @@
         if (key === 'weeks' && i2.set.weeks === 0) i2.set.weeks = 1;
         refresh(); return;
       }
+      if (el.hasAttribute('data-measure')) { var im = M.findIdea(p, el.getAttribute('data-measure')); im.set.measure = el.value === 'sales' ? 'sales' : 'time'; refresh(); return; }
       if (el.hasAttribute('data-setdate')) { var i3 = M.findIdea(p, el.getAttribute('data-id')); if (M.fromIso(el.value) === null) delete i3.set.start; else i3.set.start = el.value; refresh(); return; }
       if (el.hasAttribute('data-idea-text')) { var i4 = M.findIdea(p, el.getAttribute('data-id')); i4[el.getAttribute('data-idea-text')] = M.squash(el.value); refresh(); return; }
       if (el.hasAttribute('data-round')) {

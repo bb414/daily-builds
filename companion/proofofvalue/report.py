@@ -79,6 +79,16 @@ def matrix_svg(an, settings):
 
 
 def interval_bar(p, s):
+    if p['measure'] == 'sales':
+        lo = min(0, s['lo'], p['salesMinimum']) - 50
+        hi = max(s['hi'], p['salesTarget'], p['salesMinimum']) + 50
+
+        def xs(v):
+            return (v - lo) * 100.0 / (hi - lo)
+        return ('<div class="bar"><div class="ci" style="left:%.1f%%;width:%.1f%%"></div><div class="mn" style="left:%.1f%%" title="minimum"></div>'
+                '<div class="pt" style="left:%.1f%%"></div></div><div class="note">Extra sales a site a day: interval %s to %s, central %s; minimum worthwhile %s, target %s.</div>') % (
+            xs(s['lo']), max(0.5, xs(s['hi']) - xs(s['lo'])), xs(p['salesMinimum']), xs(s['point']), e(m.gbp_pence(s['lo'])), e(m.gbp_pence(s['hi'])),
+            e(m.gbp_pence(s['point'])), e(m.gbp_pence(p['salesMinimum'])), e(m.gbp_pence(p['salesTarget'])))
     lo = min(0, s['lo'] // 100, p['minimum']) - 5
     hi = max(s['hi'] // 100 + 1, p['target'], p['minimum']) + 5
 
@@ -142,8 +152,9 @@ def report_html(project, today, title=''):
     out.append('<table><tr><th>Pilot</th><th class="n">Score</th><th class="n">People-weeks</th><th class="n">Likely value a year</th><th class="n">Minimum worthwhile</th><th class="n">Payback</th></tr>')
     for c in an['drafts']:
         s = an['byId'][c['ideaId']]
-        out.append('<tr><td>%s %s</td><td class="n">%d</td><td class="n">%d</td><td class="n">%s</td><td class="n">%d%%</td><td class="n">%s</td></tr>' % (
-            e(c['ideaId']), e(c['title']), s['priority'], c['effort'], e(m.gbp(c['annual'][1])), c['minimum'], e(m.months_text(c['payback']))))
+        bar = m.gbp_pence(c['salesMinimum']) + ' a site a day' if c['measure'] == 'sales' else '%d%% less time' % c['minimum']
+        out.append('<tr><td>%s %s</td><td class="n">%d</td><td class="n">%d</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td></tr>' % (
+            e(c['ideaId']), e(c['title']), s['priority'], c['effort'], e(m.gbp(c['annual'][1])), e(bar), e(m.months_text(c['payback']))))
     out.append('</table>')
     out.append('<h2>Value against effort</h2>' + matrix_svg(an, st))
     out.append('<p class="note">Orange: proposed pilots. Dark green: already piloted. Light green: other ideas. Dashed lines: %s a year and %d people-weeks.</p>' % (

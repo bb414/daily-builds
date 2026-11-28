@@ -159,6 +159,10 @@ def fmt_int(n):
     return ('-' if neg else '') + s + out
 
 
+def gbp_pence(p):
+    return ('-' if p < 0 else '') + '\u00a3' + decimal(abs(p), 2)
+
+
 def gbp(p):
     v = round_div(abs(p), 100)
     return ('-' if p < 0 and v > 0 else '') + '\u00a3' + fmt_int(v)
@@ -1222,7 +1226,7 @@ def read_ideas(text, file_name=None, override=None):
 # ------------------------------------------------------------------ the project
 
 SET_KEYS = ['feasData', 'feasIntegration', 'feasSkills', 'feasChange', 'effort', 'spend', 'runCost', 'scaleCost', 'users', 'pilotUsers', 'prevent',
-            'hourly', 'start', 'weeks', 'target', 'minimum', 'adoptionMin']
+            'hourly', 'start', 'weeks', 'target', 'minimum', 'adoptionMin', 'measure', 'salesMinimum']
 
 
 def default_settings():
@@ -1251,6 +1255,7 @@ def default_settings():
         'connectCost': 40000,
         'userCost': 1200,
         'systemRunCost': 2500,
+        'margin': 50,
     }
 
 
@@ -1574,7 +1579,7 @@ def score_idea(idea, settings):
             err_avoided[k] = round_div(volume[k] * err_rate[k] * prevent[k], 10000)
             err[k] = round_div(err_avoided[k] * err_cost[k], 10)
         if revenue:
-            rev[k] = revenue[k]
+            rev[k] = round_div(revenue[k] * settings['margin'], 100)
     s['monthly'] = {'time': time, 'errors': err, 'revenue': rev, 'total': [time[0] + err[0] + rev[0], time[1] + err[1] + rev[1], time[2] + err[2] + rev[2]]}
     s['hoursYear'] = [round_div(min_saved[0], 5), round_div(min_saved[1], 5), round_div(min_saved[2], 5)]
     s['mistakesYear'] = [round_div(err_avoided[0] * 12, 10), round_div(err_avoided[1] * 12, 10), round_div(err_avoided[2] * 12, 10)]
@@ -1729,7 +1734,17 @@ def search_best(items, cap, budget, max_n):
     return {'obj': state['best_obj'], 'pick': state['best_pick'], 'nodes': state['nodes'], 'proven': not state['cut']}
 
 
+_RX_TIME_WARN = re.compile(r'time-saving|task time')
+
+
 def not_worth(c):
+    if c['measure'] == 'sales':
+        if c['salesMinimum'] > c['salesTarget']:
+            return 'not worth piloting as estimated: the likely extra sales (' + gbp_pence(c['salesTarget']) + ' a site a day) are below the ' + \
+                gbp_pence(c['salesMinimum']) + ' it needs to pay back'
+        if c['payback'] is None:
+            return 'not worth piloting as estimated: running it at scale would cost more than its likely value'
+        return ''
     if c['minimum'] >= 100:
         return 'not worth piloting as estimated: even saving all the time would not pay back scaling it up'
     if c['target'] < c['minimum']:
@@ -1868,9 +1883,10 @@ def charter_for(s, idea, project):
         'volume': dr['volume'][1] if dr['volume'] else 0, 'minutes': dr['minutes'][1] if dr['minutes'] else 0, 'hourly': dr['hourly'],
         'errRate': dr['errRate'][1] if dr['errRate'] else 0, 'errCost': dr['errCost'][1] if dr['errCost'] else 0,
         'users': s['users'], 'pilotUsers': 0, 'target': dr['share'][1], 'minimum': 0, 'adoptionMin': set_val(idea, 'adoptionMin', st['adoptionMin']),
-        'errorGuard': st['errorGuard'], 'level': st['level'], 'cv': st['cv'], 'samples': 0, 'effort': s['effort'], 'spend': s['spend'], 'pilotCost': 0, 'scaleCost': 0,
+        'errorGuard': st['errorGuard'], 'level': st['level'], 'cv': st['cv'], 'measure': set_val(idea, 'measure', 'sales' if s['mainDriver'] == 'revenue' else 'time'),
+        'salesTarget': 0, 'salesMinimum': 0, 'margin': st['margin'], 'samples': 0, 'effort': s['effort'], 'spend': s['spend'], 'pilotCost': 0, 'scaleCost': 0,
         'runCost': s['runCost'], 'annual': list(s['annual']), 'monthly': s['monthly']['total'][1], 'payback': None, 'flags': [f['text'] for f in s['flags']],
-        'reason': s['reason'], 'warnings': [], 'evidence': {'timelog': None, 'errorlog': None, 'usage': None},
+        'reason': s['reason'], 'warnings': [], 'evidence': {'timelog': None, 'errorlog': None, 'usage': None, 'saleslog': None},
     }
     c['pilotUsers'] = max(1, set_val(idea, 'pilotUsers', s['users'] if s['users'] <= 4 else ceil_div(s['users'], 3)))
     c['pilotCost'] = s['effort'] * st['weekCost'] + s['spend']
@@ -1887,12 +1903,27 @@ def charter_for(s, idea, project):
         m = clamp(ceil_div(need * 60000, denom), 5, 100)
     c['minimum'] = set_val(idea, 'minimum', m)
     c['target'] = set_val(idea, 'target', c['target'])
-    if c['minimum'] >= 100:
-        c['warnings'].append('Even saving all the time would not pay back within %d months.' % st['paybackLimit'])
-    elif c['target'] < c['minimum']:
-        c['warnings'].append('The likely saving (%d%%) is below the minimum worthwhile result (%d%%): think again before starting.' % (c['target'], c['minimum']))
-    gap = max(5, c['target'] - c['minimum'])
-    c['samples'] = max(20, ceil_div(power_k(c['level']) * c['cv'] * c['cv'], 100 * gap * gap))
+    if c['measure'] == 'sales':
+        units = max(1, c['users']) * 30
+        c['salesTarget'] = round_div(dr['revenue'][1], units) if dr['revenue'] else 0
+        need_sales = c['runCost'] + ceil_div(c['scaleCost'], max(1, st['paybackLimit'])) - s['monthly']['time'][1] - s['monthly']['errors'][1]
+        if need_sales <= 0:
+            c['salesMinimum'] = 0
+        else:
+            c['salesMinimum'] = ceil_div(need_sales * 100, c['margin'] * units) if c['margin'] > 0 else 1000000000
+        c['salesMinimum'] = set_val(idea, 'salesMinimum', c['salesMinimum'])
+        c['warnings'] = [w for w in c['warnings'] if not _RX_TIME_WARN.search(w)]
+        if c['salesMinimum'] > c['salesTarget']:
+            c['warnings'].append('The likely extra sales (' + gbp_pence(c['salesTarget']) + ' a site a day) are below the ' + gbp_pence(c['salesMinimum']) +
+                                 ' needed to pay back scaling up: think again before starting.')
+        c['samples'] = 14 * c['pilotUsers']
+    else:
+        if c['minimum'] >= 100:
+            c['warnings'].append('Even saving all the time would not pay back within %d months.' % st['paybackLimit'])
+        elif c['target'] < c['minimum']:
+            c['warnings'].append('The likely saving (%d%%) is below the minimum worthwhile result (%d%%): think again before starting.' % (c['target'], c['minimum']))
+        gap = max(5, c['target'] - c['minimum'])
+        c['samples'] = max(20, ceil_div(power_k(c['level']) * c['cv'] * c['cv'], 100 * gap * gap))
     net = c['monthly'] - c['runCost']
     c['payback'] = ceil_div(10 * (c['pilotCost'] + c['scaleCost']), net) if net > 0 else None
     if net <= 0:
@@ -1944,6 +1975,17 @@ def charter_markdown(c, org=''):
     o.append('')
     o.append('## Baseline to measure before starting')
     o.append('')
+    if c['measure'] == 'sales':
+        o.extend(sales_criteria(c))
+    else:
+        _time_criteria(c, o)
+    o.append('')
+    o.append('## Cost, value and payback')
+    _charter_tail(c, o)
+    return '\n'.join(o) + '\n'
+
+
+def _time_criteria(c, o):
     o.append('- **What:** minutes per task from start to finish, mistakes found per 100 tasks, and weekly active users of the tool once it starts.')
     o.append('- **How:** time each task with the time-log template (date, person, minutes, mistake yes or no) for the ' + plural(c['baselineWeeks'], 'week') +
              ' before the start, spread across people, sites and days of the week. Keep logging the same way during the pilot.')
@@ -1965,8 +2007,9 @@ def charter_markdown(c, org=''):
     o.append('- **Stop** if the whole interval is below %d%%, or mistakes are clearly up (the whole interval for the change above the guardrail).' % c['minimum'])
     o.append('- **Extend** by ' + plural(c['extendWeeks'], 'week') + ' otherwise, once only. At the next review, scale if the central estimate clears %d%% with the interval above zero, adoption is met and mistakes are within the guardrail; otherwise stop.' % c['minimum'])
     o.append('- Timings more than four times, or under a quarter of, the median of their period are left out and listed.')
-    o.append('')
-    o.append('## Cost, value and payback')
+
+
+def _charter_tail(c, o):
     o.append('')
     o.append('| | |')
     o.append('|---|---|')
@@ -1990,7 +2033,30 @@ def charter_markdown(c, org=''):
             o.append('- ' + w)
     o.append('')
     o.append('_Estimates, not promises._')
-    return '\n'.join(o) + '\n'
+
+
+def sales_criteria(c):
+    o = []
+    pc = gbp_pence
+    o.append('- **What:** sales of the lines it affects (or add-on sales) for each pilot site each trading day, and weekly active users of the tool once it starts.')
+    o.append("- **How:** record each day's sales for the " + plural(c['baselineWeeks'], 'week') + ' before the start and during the pilot with the sales-log template. If you can, log the same days for a few sites that are not in the pilot, so a busy or quiet season is not mistaken for the tool.')
+    o.append('- **How many:** at least %d site-days before and %d during (14 trading days in each of the %d pilot sites).' % (c['samples'], c['samples'], c['pilotUsers']))
+    o.append('- **Estimate to check:** about ' + pc(c['salesTarget']) + ' of extra sales a site a day (' + gbp(c['salesTarget'] * c['users'] * 30) + ' a month across %d sites).' % c['users'])
+    o.append('')
+    o.append('## Success criteria, agreed before the start')
+    o.append('')
+    o.append('- **Target:** ' + pc(c['salesTarget']) + ' more sales a site a day.')
+    o.append('- **Minimum worthwhile result:** ' + pc(c['salesMinimum']) + ' more a site a day. Below this, at a %d%% margin, scaling up does not pay back its cost and running costs within the payback limit.' % c['margin'])
+    o.append('- **Adoption:** at least %d%% of the %d pilot users active in the last two weeks.' % (c['adoptionMin'], c['pilotUsers']))
+    o.append('')
+    o.append('## Stop, extend or scale')
+    o.append('')
+    o.append('- **Scale** if the whole %d%% interval for the extra sales a site a day is at or above ' % c['level'] + pc(c['salesMinimum']) + ' and adoption reaches %d%%.' % c['adoptionMin'])
+    o.append('- **Stop** if the whole interval is below ' + pc(c['salesMinimum']) + '.')
+    o.append('- **Extend** by ' + plural(c['extendWeeks'], 'week') + ' otherwise, once only. At the next review, scale if the central estimate clears ' + pc(c['salesMinimum']) +
+             ' with the interval above zero and adoption is met; otherwise stop.')
+    o.append('- With sites outside the pilot in the log, the extra sales are the change in the pilot sites less the change in the others over the same weeks. Days with no sales (closed) are left out.')
+    return o
 
 
 def charters_markdown(lst, org=''):
@@ -2029,12 +2095,17 @@ def ics_file(charters, stamp_day):
         d = charter_dates(c)
         if not d:
             continue
-        evs = [['baseline', d['baselineStart'], 'Baseline starts: ' + c['title'], 'Start timing %d tasks with the time-log template before the pilot begins.' % c['samples']],
-               ['start', d['start'], 'Pilot starts: ' + c['title'], 'Owner: ' + c['owner'] + '. Target %d%% less time; minimum worthwhile %d%%.' % (c['target'], c['minimum'])]]
+        sales = c['measure'] == 'sales'
+        bar = gbp_pence(c['salesMinimum']) + ' a site a day' if sales else '%d%%' % c['minimum']
+        evs = [['baseline', d['baselineStart'], 'Baseline starts: ' + c['title'],
+                'Start logging daily sales in the pilot sites (and a few others) with the sales-log template.' if sales else
+                'Start timing %d tasks with the time-log template before the pilot begins.' % c['samples']],
+               ['start', d['start'], 'Pilot starts: ' + c['title'], 'Owner: ' + c['owner'] + '. ' +
+                ('Target ' + gbp_pence(c['salesTarget']) + ' more sales a site a day' if sales else 'Target %d%% less time' % c['target']) + '; minimum worthwhile ' + bar + '.']]
         if d['review'] is not None:
             evs.append(['review', d['review'], 'Review: ' + c['title'] + ' (scale, extend or stop)',
-                        'Judge the pilot against the rule agreed up front: scale if the whole %d%% interval is at or above %d%%, stop if it is all below, otherwise extend once.'
-                        % (c['level'], c['minimum'])])
+                        'Judge the pilot against the rule agreed up front: scale if the whole %d%% interval is at or above ' % c['level'] + bar +
+                        ', stop if it is all below, otherwise extend once.'])
         for kind, day, summary, desc in evs:
             lines.append('BEGIN:VEVENT')
             lines.append('UID:' + c['ideaId'] + '-' + kind + '-' + iso(day) + '@proof-of-value')
@@ -2390,6 +2461,184 @@ def read_usage(text, charter, file_name=None):
     return res
 
 
+SL_RULES = [
+    ['amount', ['add-on sales', 'sales', 'takings', 'revenue', 'turnover', 'amount', 'value', 'total', '\u00a3', 'gbp'], ['count', 'qty', 'quantity', 'items', 'transactions', 'number of']],
+    ['date', ['date', 'trading day', 'day', 'when'], []],
+    ['group', ['group', 'pilot site', 'in the pilot', 'pilot?', 'arm', 'condition', 'control', 'trial'], []],
+    ['site', ['shop', 'site', 'branch', 'store', 'till', 'location'], []],
+]
+
+
+def group_of(raw):
+    s = lower_ascii(squash(raw))
+    if not s:
+        return ''
+    for p in ['pilot', 'yes', 'y', 'trial', 'test', 'with', 'ai', 'treatment']:
+        if s == p or starts_with(s, p + ' '):
+            return 'pilot'
+    for p in ['control', 'no', 'n', 'comparison', 'without', 'not', 'other', 'rest']:
+        if s == p or starts_with(s, p + ' '):
+            return 'control'
+    return '?'
+
+
+def read_sales_log(text, charter, file_name=None):
+    t = read_table(text)
+    res = {'name': file_name or 'sales log', 'error': t['error'], 'rows': len(t['rows']), 'pilotBefore': [], 'pilotAfter': [], 'controlBefore': [], 'controlAfter': [],
+           'hasControl': False, 'closed': 0, 'messages': [], 'sites': {'pilot': [], 'control': []}}
+    if t['error']:
+        return res
+    cols = map_log(t['headers'], SL_RULES)
+    if 'amount' not in cols or 'date' not in cols:
+        res['error'] = 'A sales log needs a date column and a sales column (in pounds).'
+        return res
+    start_day = from_iso(charter['start'])
+    if start_day is None:
+        res['error'] = 'The pilot has no start date, so before and during cannot be told apart.'
+        return res
+    for rec in t['rows']:
+        cl = rec['cells']
+
+        def get(k):
+            if k not in cols:
+                return ''
+            return cl[cols[k]] if cols[k] < len(cl) else ''
+        w = parse_when(get('date'))
+        if not w:
+            res['messages'].append('Row %d: the date "%s" could not be read, so it was left out.' % (rec['rec'], squash(get('date'))))
+            continue
+        mv = read_money(get('amount'), False, 1000000000)
+        if mv['v'] is not None and mv['v'][1] == 0:
+            res['closed'] += 1
+            continue
+        if mv['v'] is None or mv.get('err') or mv['v'][0] is not None:
+            res['messages'].append('Row %d: the sales figure "%s" could not be read, so it was left out.' % (rec['rec'], squash(get('amount'))))
+            continue
+        amount = mv['v'][1]
+        g = 'pilot' if 'group' not in cols else group_of(get('group'))
+        if g in ('', '?'):
+            res['messages'].append('Row %d: "%s" is neither a pilot site nor a comparison site, so it was left out.' % (rec['rec'], squash(get('group'))))
+            continue
+        after = w['day'] >= start_day
+        if g == 'pilot':
+            lst = res['pilotAfter'] if after else res['pilotBefore']
+        else:
+            lst = res['controlAfter'] if after else res['controlBefore']
+        lst.append(amount)
+        site = squash(get('site'))
+        if site and site not in res['sites'][g]:
+            res['sites'][g].append(site)
+    if res['closed']:
+        res['messages'].append(plural(res['closed'], 'day') + ' with no sales (closed) ' + ('was' if res['closed'] == 1 else 'were') + ' left out.')
+    res['hasControl'] = len(res['controlBefore']) >= 2 and len(res['controlAfter']) >= 2
+    if not res['hasControl'] and (res['controlBefore'] or res['controlAfter']):
+        res['messages'].append('Too few days from comparison sites before and during, so they were not used.')
+    return res
+
+
+def mean_of(xs):
+    t = 0
+    for x in xs:
+        t += x
+    return t / len(xs)
+
+
+def bootstrap_gain(groups, level, seed):
+    def stat(ms):
+        return ms[0] - ms[1] if len(ms) == 2 else (ms[0] - ms[1]) - (ms[2] - ms[3])
+    total = sum(len(g) for g in groups)
+    point = stat([mean_of(g) for g in groups])
+    big_b = clamp(4000000 // total, 200, 2000)
+    rng = Mulberry32(seed)
+    stats = []
+    for _ in range(big_b):
+        ms = []
+        for xs in groups:
+            n = len(xs)
+            t = 0
+            for _i in range(n):
+                t += xs[(rng() * n) >> 32]
+            ms.append(t / n)
+        stats.append(stat(ms))
+    stats.sort()
+    lo = ((100 - level) * big_b) // 200
+    hi = big_b - 1 - lo
+    return {'point': rnd(point), 'lo': rnd(stats[lo]), 'hi': rnd(stats[hi]), 'B': big_b, 'seed': seed}
+
+
+def judge_sales(c, v):
+    ev = c.get('evidence') or {}
+    if not ev.get('saleslog'):
+        v['reasons'].append('No sales log yet: add the daily sales from before and during the pilot.')
+        return v
+    log = read_sales_log(ev['saleslog']['text'], c, ev['saleslog']['name'])
+    v['sales'] = log
+    if log['error']:
+        v['reasons'].append('The sales log could not be used: ' + log['error'])
+        return v
+    if len(log['pilotBefore']) < 2 or len(log['pilotAfter']) < 2:
+        v['reasons'].append('The sales log needs at least two trading days from pilot sites before and two during (it has %d and %d).' % (len(log['pilotBefore']), len(log['pilotAfter'])))
+        return v
+    groups = [log['pilotAfter'], log['pilotBefore'], log['controlAfter'], log['controlBefore']] if log['hasControl'] else [log['pilotAfter'], log['pilotBefore']]
+    v['time'] = {'nBefore': len(log['pilotBefore']), 'nAfter': len(log['pilotAfter']), 'meanBefore': rnd(mean_of(log['pilotBefore'])), 'meanAfter': rnd(mean_of(log['pilotAfter'])),
+                 'controlChange': rnd(mean_of(log['controlAfter']) - mean_of(log['controlBefore'])) if log['hasControl'] else None}
+    s = bootstrap_gain(groups, c['level'], fnv1a(c['ideaId'] + '|' + c['start'] + '|sales'))
+    v['saving'] = s
+    if ev.get('usage'):
+        us = read_usage(ev['usage']['text'], c, ev['usage']['name'])
+        v['usage'] = us
+        if us['error']:
+            v['cautions'].append('The usage export could not be used: ' + us['error'])
+    adoption = v['usage']['adoption'] if v['usage'] and not v['usage']['error'] else None
+    adopt_ok = adoption is None or adoption >= c['adoptionMin']
+    m = c['salesMinimum']
+    if adoption is None:
+        v['cautions'].append("Adoption was not measured: add the tool's usage export before scaling.")
+    if not log['hasControl']:
+        v['cautions'].append("No comparison sites in the log, so a change in the season or the weather counts as the tool's doing.")
+    if min(len(log['pilotBefore']), len(log['pilotAfter'])) < c['samples']:
+        v['cautions'].append('Fewer site-days than the charter asked for (%d before and %d during, against %d each), so the interval is wider.' % (
+            len(log['pilotBefore']), len(log['pilotAfter']), c['samples']))
+    span = 'the %d%% interval for extra sales runs from ' % c['level'] + gbp_pence(s['lo']) + ' to ' + gbp_pence(s['hi']) + ' a site a day (central ' + gbp_pence(s['point']) + ')'
+    if s['hi'] < m:
+        v['verdict'] = 'stop'
+        v['reasons'].append('The extra sales are too small to be worth it: ' + span + ', all below the minimum worthwhile ' + gbp_pence(m) + '.')
+    elif s['lo'] >= m and adopt_ok:
+        v['verdict'] = 'scale'
+        v['reasons'].append('The extra sales clear the bar: ' + span + ', all at or above the minimum worthwhile ' + gbp_pence(m) + '.')
+        if adoption is not None:
+            v['reasons'].append('Adoption is %d%% of the %d pilot users, against %d%% needed.' % (adoption, c['pilotUsers'], c['adoptionMin']))
+    elif v['final']:
+        ok = s['point'] >= m and s['lo'] > 0 and adopt_ok
+        v['verdict'] = 'scale' if ok else 'stop'
+        v['reasons'].append('This is the review after the one extension, so the rule decides on what there is: ' + span + '.')
+        if ok:
+            v['reasons'].append('The central estimate clears ' + gbp_pence(m) + ' and the interval is above zero.')
+        elif s['point'] < m:
+            v['reasons'].append('The central estimate is below the minimum worthwhile ' + gbp_pence(m) + '.')
+        elif not adopt_ok:
+            v['reasons'].append('Adoption is %d%%, short of %d%%.' % (adoption, c['adoptionMin']))
+        else:
+            v['reasons'].append('The interval reaches zero, so extra sales are not shown.')
+    else:
+        v['verdict'] = 'extend'
+        if s['lo'] < m:
+            v['reasons'].append('Not settled yet: ' + span + ', which straddles the minimum worthwhile ' + gbp_pence(m) + '.')
+            gap = abs(s['point'] - m)
+            nn = min(len(log['pilotBefore']), len(log['pilotAfter']))
+            if gap > 0:
+                v['more'] = max(0, ceil_div(nn * (s['hi'] - s['lo']) * (s['hi'] - s['lo']), 4 * gap * gap) - nn)
+                v['reasons'].append('The central estimate is so close to the minimum that more days are unlikely to settle it soon.' if v['more'] > 20 * nn else
+                                    'Roughly ' + fmt_int(v['more']) + ' more site-days in each period would narrow the interval enough to decide, if the gain holds.')
+            else:
+                v['reasons'].append('The central estimate sits exactly on the minimum, so more days may not settle it.')
+        if not adopt_ok:
+            v['reasons'].append('Adoption is %d%% of the %d pilot users, short of the %d%% agreed.' % (adoption, c['pilotUsers'], c['adoptionMin']))
+        v['reasons'].append('Extend by ' + plural(c['extendWeeks'], 'week') + ', once, and judge again.')
+    v['value'] = value_at_scale(c, v, adoption)
+    return v
+
+
 def fnv1a(s):
     h = 0x811c9dc5
     data = s.encode('utf-16-le')
@@ -2458,8 +2707,10 @@ def error_change(eb, ea, level):
 
 
 def judge_pilot(c):
-    v = {'verdict': 'waiting', 'reasons': [], 'cautions': [], 'time': None, 'errors': None, 'usage': None, 'log': None, 'errLog': None, 'saving': None, 'more': 0,
-         'value': None, 'final': c['extensions'] >= 1}
+    v = {'verdict': 'waiting', 'measure': c['measure'], 'reasons': [], 'cautions': [], 'time': None, 'errors': None, 'usage': None, 'log': None, 'errLog': None, 'sales': None,
+         'saving': None, 'more': 0, 'value': None, 'final': c['extensions'] >= 1}
+    if c['measure'] == 'sales':
+        return judge_sales(c, v)
     ev = c.get('evidence') or {}
     if not ev.get('timelog'):
         v['reasons'].append('No time log yet: add the timings from before and during the pilot.')
@@ -2545,7 +2796,8 @@ def judge_pilot(c):
             if gap > 0:
                 needed = ceil_div(nn * (s['hi'] - s['lo']) * (s['hi'] - s['lo']), 4 * gap * gap)
                 v['more'] = max(0, needed - nn)
-                v['reasons'].append('Roughly ' + fmt_int(v['more']) + ' more timings in each period would narrow the interval enough to decide, if the saving holds.')
+                v['reasons'].append('The central estimate is so close to the minimum that more timings are unlikely to settle it soon.' if v['more'] > 20 * nn else
+                                    'Roughly ' + fmt_int(v['more']) + ' more timings in each period would narrow the interval enough to decide, if the saving holds.')
             else:
                 v['reasons'].append('The central estimate sits exactly on the minimum, so more timings may not settle it.')
         if not adopt_ok:
@@ -2562,15 +2814,17 @@ def value_at_scale(c, v, adoption):
     mean_b = v['time']['meanBefore']
     adopt = 100 if adoption is None else min(100, adoption)
 
-    def f(sbp):
-        return rnd(float(mean_b) * c['volume'] * sbp * adopt * c['hourly'] / 3600000000)
+    def f(x):
+        if c['measure'] == 'sales':
+            return rnd(float(x) * c['users'] * 30 * adopt * c['margin'] / 10000)
+        return rnd(float(mean_b) * c['volume'] * x * adopt * c['hourly'] / 3600000000)
     err_monthly = 0
     if v['errors'] is not None:
         err_monthly = rnd(float(v['errors']['before'] - v['errors']['after']) * c['volume'] * adopt * c['errCost'] / 100000)
-    out = {'adoption': adopt, 'adoptionAssumed': adoption is None, 'timePoint': f(v['saving']['point']), 'timeLow': f(v['saving']['lo']), 'errors': err_monthly,
+    out = {'adoption': adopt, 'adoptionAssumed': adoption is None, 'gainPoint': f(v['saving']['point']), 'gainLow': f(v['saving']['lo']), 'errors': err_monthly,
            'runCost': c['runCost'], 'scaleCost': c['scaleCost'], 'pilotCost': c['pilotCost']}
-    out['netPoint'] = out['timePoint'] + err_monthly - c['runCost']
-    out['netLow'] = out['timeLow'] + err_monthly - c['runCost']
+    out['netPoint'] = out['gainPoint'] + err_monthly - c['runCost']
+    out['netLow'] = out['gainLow'] + err_monthly - c['runCost']
     out['paybackPoint'] = ceil_div(10 * c['scaleCost'], out['netPoint']) if out['netPoint'] > 0 else None
     out['paybackLow'] = ceil_div(10 * c['scaleCost'], out['netLow']) if out['netLow'] > 0 else None
     out['annualPoint'] = 12 * out['netPoint']
@@ -2606,7 +2860,7 @@ def decide(project, ident, verdict, date, by, note):
         return None
     j = judge_pilot(p)
     sv = j['saving']
-    entry = {'date': date, 'ideaId': ident, 'title': p['title'], 'verdict': verdict, 'ruleSaid': j['verdict'],
+    entry = {'date': date, 'ideaId': ident, 'title': p['title'], 'verdict': verdict, 'ruleSaid': j['verdict'], 'measure': p['measure'],
              'saving': sv['point'] if sv else None, 'low': sv['lo'] if sv else None, 'high': sv['hi'] if sv else None,
              'adoption': j['usage']['adoption'] if j['usage'] and not j['usage']['error'] else None,
              'errorChange': j['errors']['diff'] if j['errors'] else None, 'by': by, 'reasons': ' '.join(j['reasons']), 'note': note}
@@ -2724,14 +2978,16 @@ def portfolio_csv(analysis):
 
 
 def decisions_csv(project):
-    rows = [['Date', 'ID', 'Pilot', 'Decision', 'The rule said', 'Time saving %', 'Interval low %', 'Interval high %', 'Adoption %', 'Mistakes change per 100',
+    rows = [['Date', 'ID', 'Pilot', 'Decision', 'The rule said', 'Measure', 'Result', 'Interval low', 'Interval high', 'Unit', 'Adoption %', 'Mistakes change per 100',
              'Decided by', 'Reasons', 'Note']]
 
     def pc(x):
         return '' if x is None else decimal(x, 2)
     for d in project['decisions']:
+        sales = d['measure'] == 'sales'
         rows.append([d['date'], d['ideaId'], d['title'], VERDICT_WORDS.get(d['verdict'], d['verdict']), VERDICT_WORDS.get(d['ruleSaid'], d['ruleSaid']),
-                     pc(d['saving']), pc(d['low']), pc(d['high']), '' if d['adoption'] is None else d['adoption'],
+                     'extra sales' if sales else 'time saved', pc(d['saving']), pc(d['low']), pc(d['high']),
+                     '' if d['saving'] is None else ('GBP a site a day' if sales else '% less time a task'), '' if d['adoption'] is None else d['adoption'],
                      '' if d['errorChange'] is None else tenths(d['errorChange']), d['by'], d['reasons'], d['note']])
     return to_csv(rows)
 
@@ -2833,6 +3089,9 @@ def clean_idea(x, msgs):
         elif key == 'start':
             if from_iso(as_str(v)) is not None:
                 d['set']['start'] = as_str(v)
+        elif key == 'measure':
+            if v in ('time', 'sales') and isinstance(v, str):
+                d['set']['measure'] = v
         elif key in ('feasData', 'feasIntegration', 'feasSkills', 'feasChange'):
             f = as_int(v, None, 1, 5)
             if f is not None:
@@ -2892,6 +3151,10 @@ def clean_pilot(x, msgs):
     c['errorGuard'] = as_int(x.get('errorGuard'), 10, 0, 1000)
     c['level'] = int(x.get('level')) if is_int(x.get('level')) and x.get('level') in (80, 90, 95) else 90
     c['cv'] = as_int(x.get('cv'), 40, 1, 500)
+    c['measure'] = 'sales' if x.get('measure') == 'sales' else 'time'
+    c['salesTarget'] = as_int(x.get('salesTarget'), 0, 0, 1000000000)
+    c['salesMinimum'] = as_int(x.get('salesMinimum'), 0, 0, 1000000000)
+    c['margin'] = as_int(x.get('margin'), 50, 0, 100)
     c['samples'] = as_int(x.get('samples'), 20, 2, 1000000)
     c['effort'] = as_int(x.get('effort'), 1, 0, 10000)
     c['spend'] = as_int(x.get('spend'), 0, 0, 1000000000)
@@ -2906,7 +3169,8 @@ def clean_pilot(x, msgs):
     c['reason'] = as_str(x.get('reason'))
     c['warnings'] = as_list(x.get('warnings'))
     ev = x.get('evidence') if isinstance(x.get('evidence'), dict) else {}
-    c['evidence'] = {'timelog': clean_evidence(ev.get('timelog')), 'errorlog': clean_evidence(ev.get('errorlog')), 'usage': clean_evidence(ev.get('usage'))}
+    c['evidence'] = {'timelog': clean_evidence(ev.get('timelog')), 'errorlog': clean_evidence(ev.get('errorlog')), 'usage': clean_evidence(ev.get('usage')),
+                     'saleslog': clean_evidence(ev.get('saleslog'))}
     return c
 
 
@@ -2916,7 +3180,7 @@ def clean_decision(x):
     return {'date': '' if from_iso(as_str(x.get('date'))) is None else as_str(x.get('date')), 'ideaId': as_str(x.get('ideaId')), 'title': as_str(x.get('title')),
             'verdict': x.get('verdict') if _in(x.get('verdict'), ['scale', 'extend', 'stop']) else 'extend',
             'ruleSaid': x.get('ruleSaid') if _in(x.get('ruleSaid'), ['scale', 'extend', 'stop', 'waiting']) else 'waiting',
-            'saving': n(x.get('saving')), 'low': n(x.get('low')), 'high': n(x.get('high')), 'adoption': n(x.get('adoption')), 'errorChange': n(x.get('errorChange')),
+            'measure': 'sales' if x.get('measure') == 'sales' else 'time', 'saving': n(x.get('saving')), 'low': n(x.get('low')), 'high': n(x.get('high')), 'adoption': n(x.get('adoption')), 'errorChange': n(x.get('errorChange')),
             'by': as_str(x.get('by')), 'reasons': as_str(x.get('reasons')), 'note': as_str(x.get('note'))}
 
 
@@ -2948,7 +3212,8 @@ def clean_project(raw):
         d['hourly'] = hl
     ints = [['fullMarks', 1, 10 ** 12], ['weekCost', 0, 10 ** 9], ['spread', 0, 90], ['governanceWeeks', 0, 52], ['riskPenalty', 0, 100], ['valueLine', 0, 10 ** 12],
             ['effortLine', 0, 1000], ['pilotWeeks', 1, 104], ['baselineWeeks', 0, 52], ['extendWeeks', 1, 52], ['cv', 1, 500], ['paybackLimit', 1, 120],
-            ['adoptionMin', 0, 100], ['errorGuard', 0, 1000], ['toolCost', 0, 10 ** 9], ['connectCost', 0, 10 ** 9], ['userCost', 0, 10 ** 9], ['systemRunCost', 0, 10 ** 9]]
+            ['adoptionMin', 0, 100], ['errorGuard', 0, 1000], ['toolCost', 0, 10 ** 9], ['connectCost', 0, 10 ** 9], ['userCost', 0, 10 ** 9], ['systemRunCost', 0, 10 ** 9],
+            ['margin', 0, 100]]
     for k, lo, hi in ints:
         d[k] = as_int(s.get(k), d[k], lo, hi)
     d['level'] = int(s.get('level')) if is_int(s.get('level')) and s.get('level') in (80, 90, 95) else 90

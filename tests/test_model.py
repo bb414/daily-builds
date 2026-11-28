@@ -120,13 +120,14 @@ class PlanTest(unittest.TestCase):
         p = sample()
         an = m.analyse(p)
         pf = an['portfolio']
-        self.assertEqual([c['id'] for c in pf['chosen']], ['I05', 'I14', 'I17'])
+        self.assertEqual([c['id'] for c in pf['chosen']], ['I14', 'I17', 'I05'])
         self.assertLessEqual(pf['weeks'], 16)
         self.assertTrue(pf['proven'])
         why = {x['id']: x['why'] for x in pf['left']}
         self.assertIn('already piloted', why['I01'])
         self.assertIn('not worth piloting as estimated', why['I15'])
-        self.assertIn('fitting it in means dropping', why['I03'])
+        self.assertIn('does not fit next to the pinned ideas', why['I03'])
+        self.assertIn('fitting it in means dropping', why['I09'])
 
     def test_pins_and_exclusions(self):
         p = sample()
@@ -165,7 +166,7 @@ class CharterAndEvidenceTest(unittest.TestCase):
     def test_charter_numbers(self):
         p = sample()
         an = m.analyse(p)
-        c = an['drafts'][1]
+        c = an['drafts'][0]
         self.assertEqual(c['ideaId'], 'I14')
         # The sample size gives power to show the saving clears the minimum if it is near the target.
         gap = max(5, c['target'] - c['minimum'])
@@ -187,6 +188,29 @@ class CharterAndEvidenceTest(unittest.TestCase):
         self.assertEqual(len(a['log']['excluded']), 2)
         self.assertTrue(any('31/09/2026' in x for x in a['log']['messages']))
         self.assertGreater(a['value']['netPoint'], 0)
+
+    def test_sales_pilot(self):
+        p = sample()
+        an = m.analyse(p)
+        c = [x for x in an['drafts'] if x['ideaId'] == 'I05'][0]
+        self.assertEqual(c['measure'], 'sales')
+        self.assertEqual(c['samples'], 14 * c['pilotUsers'])
+        m.agree_pilot(p, an, 'I05', '2026-12-01')
+        pl = m.find_pilot(p, 'I05')
+        pl['evidence']['saleslog'] = {'name': 's.csv', 'text': h.sample_text('example-upsell-sales-log.csv')}
+        v = m.judge_pilot(pl)
+        self.assertEqual(v['measure'], 'sales')
+        self.assertIn(v['verdict'], ('scale', 'extend', 'stop'))
+        # The difference in differences: the pilot sites' change less the comparison sites' change.
+        lg = v['sales']
+        did = (m.mean_of(lg['pilotAfter']) - m.mean_of(lg['pilotBefore'])) - (m.mean_of(lg['controlAfter']) - m.mean_of(lg['controlBefore']))
+        self.assertEqual(v['saving']['point'], m.rnd(did))
+        self.assertEqual(v['time']['controlChange'], m.rnd(m.mean_of(lg['controlAfter']) - m.mean_of(lg['controlBefore'])))
+        md = m.charter_markdown(pl, 'Kettlewick Bakehouse')
+        self.assertIn('**Minimum worthwhile result:** ' + m.gbp_pence(pl['salesMinimum']) + ' more a site a day', md)
+        e = m.decide(p, 'I05', v['verdict'], '2027-03-01', 'Rhona', '')
+        self.assertEqual(e['measure'], 'sales')
+        self.assertIn('GBP a site a day', m.decisions_csv(p))
 
     def test_stop_when_mistakes_are_clearly_up(self):
         p = sample()

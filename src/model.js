@@ -104,6 +104,7 @@ var PoV = (function () {
     while (s.length > 3) { out = ',' + s.slice(-3) + out; s = s.slice(0, -3); }
     return (neg ? '-' : '') + s + out;
   }
+  function gbpPence(p) { return (p < 0 ? '-' : '') + '\u00a3' + decimal(Math.abs(p), 2); }
   function gbp(p) {
     var v = roundDiv(Math.abs(p), 100);
     return (p < 0 && v > 0 ? '-' : '') + '\u00a3' + fmtInt(v);
@@ -862,7 +863,7 @@ var PoV = (function () {
   // ------------------------------------------------------------------ the project
 
   var SET_KEYS = ['feasData', 'feasIntegration', 'feasSkills', 'feasChange', 'effort', 'spend', 'runCost', 'scaleCost', 'users', 'pilotUsers', 'prevent',
-    'hourly', 'start', 'weeks', 'target', 'minimum', 'adoptionMin'];
+    'hourly', 'start', 'weeks', 'target', 'minimum', 'adoptionMin', 'measure', 'salesMinimum'];
 
   function defaultSettings() {
     return {
@@ -889,7 +890,8 @@ var PoV = (function () {
       toolCost: 30000,
       connectCost: 40000,
       userCost: 1200,
-      systemRunCost: 2500
+      systemRunCost: 2500,
+      margin: 50
     };
   }
   function defaultRound() {
@@ -1144,7 +1146,7 @@ var PoV = (function () {
         errAvoided[k] = roundDiv(volume[k] * errRate[k] * prevent[k], 10000);
         err[k] = roundDiv(errAvoided[k] * errCost[k], 10);
       }
-      if (revenue) rev[k] = revenue[k];
+      if (revenue) rev[k] = roundDiv(revenue[k] * settings.margin, 100);
     }
     s.monthly = { time: time, errors: err, revenue: rev, total: [time[0] + err[0] + rev[0], time[1] + err[1] + rev[1], time[2] + err[2] + rev[2]] };
     s.hoursYear = [roundDiv(minSaved[0], 5), roundDiv(minSaved[1], 5), roundDiv(minSaved[2], 5)];
@@ -1332,6 +1334,11 @@ var PoV = (function () {
   }
   function notWorth(c) {
     // A pilot is only worth running if it can clear its own bar when the estimate is right.
+    if (c.measure === 'sales') {
+      if (c.salesMinimum > c.salesTarget) return 'not worth piloting as estimated: the likely extra sales (' + gbpPence(c.salesTarget) + ' a site a day) are below the ' + gbpPence(c.salesMinimum) + ' it needs to pay back';
+      if (c.payback === null) return 'not worth piloting as estimated: running it at scale would cost more than its likely value';
+      return '';
+    }
     if (c.minimum >= 100) return 'not worth piloting as estimated: even saving all the time would not pay back scaling it up';
     if (c.target < c.minimum) return 'not worth piloting as estimated: the likely saving (' + c.target + '%) is below the ' + c.minimum + '% it needs to pay back';
     if (c.payback === null) return 'not worth piloting as estimated: running it at scale would cost more than its likely value';
@@ -1359,9 +1366,10 @@ var PoV = (function () {
       volume: s.drivers.volume ? s.drivers.volume[1] : 0, minutes: s.drivers.minutes ? s.drivers.minutes[1] : 0, hourly: s.drivers.hourly,
       errRate: s.drivers.errRate ? s.drivers.errRate[1] : 0, errCost: s.drivers.errCost ? s.drivers.errCost[1] : 0,
       users: s.users, pilotUsers: 0, target: s.drivers.share[1], minimum: 0, adoptionMin: setVal(idea, 'adoptionMin', st.adoptionMin),
-      errorGuard: st.errorGuard, level: st.level, cv: st.cv, samples: 0, effort: s.effort, spend: s.spend, pilotCost: 0, scaleCost: 0,
+      errorGuard: st.errorGuard, level: st.level, cv: st.cv, measure: setVal(idea, 'measure', s.mainDriver === 'revenue' ? 'sales' : 'time'), salesTarget: 0,
+      salesMinimum: 0, margin: st.margin, samples: 0, effort: s.effort, spend: s.spend, pilotCost: 0, scaleCost: 0,
       runCost: s.runCost, annual: s.annual.slice(), monthly: s.monthly.total[1], payback: null, flags: s.flags.map(function (f) { return f.text; }),
-      reason: s.reason, warnings: [], evidence: { timelog: null, errorlog: null, usage: null }
+      reason: s.reason, warnings: [], evidence: { timelog: null, errorlog: null, usage: null, saleslog: null }
     };
     c.pilotUsers = Math.max(1, setVal(idea, 'pilotUsers', s.users <= 4 ? s.users : ceilDiv(s.users, 3)));
     c.pilotCost = s.effort * st.weekCost + s.spend;
@@ -1375,11 +1383,23 @@ var PoV = (function () {
     else m = clamp(ceilDiv(need * 60000, denom), 5, 100);
     c.minimum = setVal(idea, 'minimum', m);
     c.target = setVal(idea, 'target', c.target);
-    if (c.minimum >= 100) c.warnings.push('Even saving all the time would not pay back within ' + st.paybackLimit + ' months.');
-    else if (c.target < c.minimum) c.warnings.push('The likely saving (' + c.target + '%) is below the minimum worthwhile result (' + c.minimum + '%): think again before starting.');
-    // Enough timings to show the saving clears the minimum if it is really near the target.
-    var gap = Math.max(5, c.target - c.minimum);
-    c.samples = Math.max(20, ceilDiv(powerK(c.level) * c.cv * c.cv, 100 * gap * gap));
+    if (c.measure === 'sales') {
+      // A sales pilot: extra sales a day for each of the sites (or tills, or people) it would cover at full scale.
+      var units = Math.max(1, c.users) * 30;
+      c.salesTarget = s.drivers.revenue ? roundDiv(s.drivers.revenue[1], units) : 0;
+      var needSales = c.runCost + ceilDiv(c.scaleCost, Math.max(1, st.paybackLimit)) - s.monthly.time[1] - s.monthly.errors[1];
+      c.salesMinimum = needSales <= 0 ? 0 : (c.margin > 0 ? ceilDiv(needSales * 100, c.margin * units) : 1000000000);
+      c.salesMinimum = setVal(idea, 'salesMinimum', c.salesMinimum);
+      c.warnings = c.warnings.filter(function (w) { return !/time-saving|task time/.test(w); });
+      if (c.salesMinimum > c.salesTarget) c.warnings.push('The likely extra sales (' + gbpPence(c.salesTarget) + ' a site a day) are below the ' + gbpPence(c.salesMinimum) + ' needed to pay back scaling up: think again before starting.');
+      c.samples = 14 * c.pilotUsers;
+    } else {
+      if (c.minimum >= 100) c.warnings.push('Even saving all the time would not pay back within ' + st.paybackLimit + ' months.');
+      else if (c.target < c.minimum) c.warnings.push('The likely saving (' + c.target + '%) is below the minimum worthwhile result (' + c.minimum + '%): think again before starting.');
+      // Enough timings to show the saving clears the minimum if it is really near the target.
+      var gap = Math.max(5, c.target - c.minimum);
+      c.samples = Math.max(20, ceilDiv(powerK(c.level) * c.cv * c.cv, 100 * gap * gap));
+    }
     var net = c.monthly - c.runCost;
     c.payback = net > 0 ? ceilDiv(10 * (c.pilotCost + c.scaleCost), net) : null;
     if (net <= 0) c.warnings.push('At the likely estimate the running cost is more than the value, so it never pays back.');
@@ -1418,6 +1438,10 @@ var PoV = (function () {
     o.push('');
     o.push('## Baseline to measure before starting');
     o.push('');
+    if (c.measure === 'sales') {
+      var sales = salesCriteria(c);
+      for (var si = 0; si < sales.length; si++) o.push(sales[si]);
+    } else {
     o.push('- **What:** minutes per task from start to finish, mistakes found per 100 tasks, and weekly active users of the tool once it starts.');
     o.push('- **How:** time each task with the time-log template (date, person, minutes, mistake yes or no) for the ' + plural(c.baselineWeeks, 'week') +
       ' before the start, spread across people, sites and days of the week. Keep logging the same way during the pilot.');
@@ -1440,6 +1464,7 @@ var PoV = (function () {
     o.push('- **Extend** by ' + plural(c.extendWeeks, 'week') + ' otherwise, once only. At the next review, scale if the central estimate clears ' + c.minimum +
       '% with the interval above zero, adoption is met and mistakes are within the guardrail; otherwise stop.');
     o.push('- Timings more than four times, or under a quarter of, the median of their period are left out and listed.');
+    }
     o.push('');
     o.push('## Cost, value and payback');
     o.push('');
@@ -1464,6 +1489,28 @@ var PoV = (function () {
     o.push('');
     o.push('_Estimates, not promises._');
     return o.join('\n') + '\n';
+  }
+  function salesCriteria(c) {
+    var o = [], pc = function (p) { return gbpPence(p); };
+    o.push('- **What:** sales of the lines it affects (or add-on sales) for each pilot site each trading day, and weekly active users of the tool once it starts.');
+    o.push('- **How:** record each day\'s sales for the ' + plural(c.baselineWeeks, 'week') + ' before the start and during the pilot with the sales-log template. If you can, log the same days for a few sites that are not in the pilot, so a busy or quiet season is not mistaken for the tool.');
+    o.push('- **How many:** at least ' + c.samples + ' site-days before and ' + c.samples + ' during (14 trading days in each of the ' + c.pilotUsers + ' pilot sites).');
+    o.push('- **Estimate to check:** about ' + pc(c.salesTarget) + ' of extra sales a site a day (' + gbp(c.salesTarget * c.users * 30) + ' a month across ' + c.users + ' sites).');
+    o.push('');
+    o.push('## Success criteria, agreed before the start');
+    o.push('');
+    o.push('- **Target:** ' + pc(c.salesTarget) + ' more sales a site a day.');
+    o.push('- **Minimum worthwhile result:** ' + pc(c.salesMinimum) + ' more a site a day. Below this, at a ' + c.margin + '% margin, scaling up does not pay back its cost and running costs within the payback limit.');
+    o.push('- **Adoption:** at least ' + c.adoptionMin + '% of the ' + c.pilotUsers + ' pilot users active in the last two weeks.');
+    o.push('');
+    o.push('## Stop, extend or scale');
+    o.push('');
+    o.push('- **Scale** if the whole ' + c.level + '% interval for the extra sales a site a day is at or above ' + pc(c.salesMinimum) + ' and adoption reaches ' + c.adoptionMin + '%.');
+    o.push('- **Stop** if the whole interval is below ' + pc(c.salesMinimum) + '.');
+    o.push('- **Extend** by ' + plural(c.extendWeeks, 'week') + ' otherwise, once only. At the next review, scale if the central estimate clears ' + pc(c.salesMinimum) +
+      ' with the interval above zero and adoption is met; otherwise stop.');
+    o.push('- With sites outside the pilot in the log, the extra sales are the change in the pilot sites less the change in the others over the same weeks. Days with no sales (closed) are left out.');
+    return o;
   }
   function mdCell(s) { return String(s).split('|').join('\\|'); }
   function chartersMarkdown(list, org) {
@@ -1492,10 +1539,13 @@ var PoV = (function () {
     for (var i = 0; i < charters.length; i++) {
       var c = charters[i], d = charterDates(c);
       if (!d) continue;
-      var evs = [['baseline', d.baselineStart, 'Baseline starts: ' + c.title, 'Start timing ' + c.samples + ' tasks with the time-log template before the pilot begins.'],
-        ['start', d.start, 'Pilot starts: ' + c.title, 'Owner: ' + c.owner + '. Target ' + c.target + '% less time; minimum worthwhile ' + c.minimum + '%.']];
+      var sales = c.measure === 'sales', bar = sales ? gbpPence(c.salesMinimum) + ' a site a day' : c.minimum + '%';
+      var evs = [['baseline', d.baselineStart, 'Baseline starts: ' + c.title, sales ? 'Start logging daily sales in the pilot sites (and a few others) with the sales-log template.' :
+        'Start timing ' + c.samples + ' tasks with the time-log template before the pilot begins.'],
+        ['start', d.start, 'Pilot starts: ' + c.title, 'Owner: ' + c.owner + '. ' + (sales ? 'Target ' + gbpPence(c.salesTarget) + ' more sales a site a day' : 'Target ' + c.target + '% less time') +
+          '; minimum worthwhile ' + bar + '.']];
       if (d.review !== null) evs.push(['review', d.review, 'Review: ' + c.title + ' (scale, extend or stop)', 'Judge the pilot against the rule agreed up front: scale if the whole ' + c.level +
-        '% interval is at or above ' + c.minimum + '%, stop if it is all below, otherwise extend once.']);
+        '% interval is at or above ' + bar + ', stop if it is all below, otherwise extend once.']);
       for (var k = 0; k < evs.length; k++) {
         var e = evs[k];
         L.push('BEGIN:VEVENT');
@@ -1735,6 +1785,124 @@ var PoV = (function () {
     return res;
   }
 
+  var SL_RULES = [
+    ['amount', ['add-on sales', 'sales', 'takings', 'revenue', 'turnover', 'amount', 'value', 'total', '\u00a3', 'gbp'], ['count', 'qty', 'quantity', 'items', 'transactions', 'number of']],
+    ['date', ['date', 'trading day', 'day', 'when'], []],
+    ['group', ['group', 'pilot site', 'in the pilot', 'pilot?', 'arm', 'condition', 'control', 'trial'], []],
+    ['site', ['shop', 'site', 'branch', 'store', 'till', 'location'], []]
+  ];
+  function groupOf(raw) {
+    var s = lowerAscii(squash(raw));
+    if (!s) return '';
+    var pilot = ['pilot', 'yes', 'y', 'trial', 'test', 'with', 'ai', 'treatment'], control = ['control', 'no', 'n', 'comparison', 'without', 'not', 'other', 'rest'];
+    for (var i = 0; i < pilot.length; i++) if (s === pilot[i] || startsWith(s, pilot[i] + ' ')) return 'pilot';
+    for (i = 0; i < control.length; i++) if (s === control[i] || startsWith(s, control[i] + ' ')) return 'control';
+    return '?';
+  }
+  function readSalesLog(text, charter, fileName) {
+    var t = readTable(text), res = { name: fileName || 'sales log', error: t.error, rows: t.rows.length, pilotBefore: [], pilotAfter: [], controlBefore: [], controlAfter: [],
+      hasControl: false, closed: 0, messages: [], sites: { pilot: [], control: [] } };
+    if (t.error) return res;
+    var cols = mapLog(t.headers, SL_RULES);
+    if (cols.amount === undefined || cols.date === undefined) { res.error = 'A sales log needs a date column and a sales column (in pounds).'; return res; }
+    var startDay = fromIso(charter.start);
+    if (startDay === null) { res.error = 'The pilot has no start date, so before and during cannot be told apart.'; return res; }
+    for (var r = 0; r < t.rows.length; r++) {
+      var rec = t.rows[r], get = function (k) { return cols[k] === undefined ? '' : (rec.cells[cols[k]] === undefined ? '' : rec.cells[cols[k]]); };
+      var w = parseWhen(get('date'));
+      if (!w) { res.messages.push('Row ' + rec.rec + ': the date "' + squash(get('date')) + '" could not be read, so it was left out.'); continue; }
+      var mv = readMoney(get('amount'), false, 1000000000);
+      if (mv.v !== null && mv.v[1] === 0) { res.closed++; continue; }
+      if (mv.v === null || mv.err || mv.v[0] !== null) { res.messages.push('Row ' + rec.rec + ': the sales figure "' + squash(get('amount')) + '" could not be read, so it was left out.'); continue; }
+      var amount = mv.v[1];
+      var g = cols.group === undefined ? 'pilot' : groupOf(get('group'));
+      if (g === '' || g === '?') { res.messages.push('Row ' + rec.rec + ': "' + squash(get('group')) + '" is neither a pilot site nor a comparison site, so it was left out.'); continue; }
+      var after = w.day >= startDay;
+      var list = g === 'pilot' ? (after ? res.pilotAfter : res.pilotBefore) : (after ? res.controlAfter : res.controlBefore);
+      list.push(amount);
+      var site = squash(get('site')), sl = res.sites[g];
+      if (site && sl.indexOf(site) < 0) sl.push(site);
+    }
+    if (res.closed) res.messages.push(plural(res.closed, 'day') + ' with no sales (closed) ' + (res.closed === 1 ? 'was' : 'were') + ' left out.');
+    res.hasControl = res.controlBefore.length >= 2 && res.controlAfter.length >= 2;
+    if (!res.hasControl && (res.controlBefore.length || res.controlAfter.length)) res.messages.push('Too few days from comparison sites before and during, so they were not used.');
+    return res;
+  }
+  function meanOf(xs) { var s = 0; for (var i = 0; i < xs.length; i++) s += xs[i]; return s / xs.length; }
+  function bootstrapGain(groups, level, seed) {
+    // groups: [pilotAfter, pilotBefore] or [pilotAfter, pilotBefore, controlAfter, controlBefore]; the gain is the change in the
+    // pilot sites less the change in the comparison sites, in pence a site a day.
+    var stat = function (ms) { return ms.length === 2 ? ms[0] - ms[1] : (ms[0] - ms[1]) - (ms[2] - ms[3]); };
+    var total = 0, g, i;
+    for (g = 0; g < groups.length; g++) total += groups[g].length;
+    var point = stat(groups.map(meanOf));
+    var B = clamp(idiv(4000000, total), 200, 2000), rng = mulberry32(seed), stats = [];
+    for (var b = 0; b < B; b++) {
+      var ms = [];
+      for (g = 0; g < groups.length; g++) {
+        var xs = groups[g], n = xs.length, sum = 0;
+        for (i = 0; i < n; i++) sum += xs[Math.floor(rng() * n / 4294967296)];
+        ms.push(sum / n);
+      }
+      stats.push(stat(ms));
+    }
+    stats.sort(function (p, q) { return p - q; });
+    var lo = idiv((100 - level) * B, 200), hi = B - 1 - lo;
+    return { point: rnd(point), lo: rnd(stats[lo]), hi: rnd(stats[hi]), B: B, seed: seed };
+  }
+  function judgeSales(c, v) {
+    var ev = c.evidence || {};
+    if (!ev.saleslog) { v.reasons.push('No sales log yet: add the daily sales from before and during the pilot.'); return v; }
+    var log = readSalesLog(ev.saleslog.text, c, ev.saleslog.name);
+    v.sales = log;
+    if (log.error) { v.reasons.push('The sales log could not be used: ' + log.error); return v; }
+    if (log.pilotBefore.length < 2 || log.pilotAfter.length < 2) { v.reasons.push('The sales log needs at least two trading days from pilot sites before and two during (it has ' + log.pilotBefore.length + ' and ' + log.pilotAfter.length + ').'); return v; }
+    var groups = log.hasControl ? [log.pilotAfter, log.pilotBefore, log.controlAfter, log.controlBefore] : [log.pilotAfter, log.pilotBefore];
+    v.time = { nBefore: log.pilotBefore.length, nAfter: log.pilotAfter.length, meanBefore: rnd(meanOf(log.pilotBefore)), meanAfter: rnd(meanOf(log.pilotAfter)),
+      controlChange: log.hasControl ? rnd(meanOf(log.controlAfter) - meanOf(log.controlBefore)) : null };
+    var s = bootstrapGain(groups, c.level, fnv1a(c.ideaId + '|' + c.start + '|sales'));
+    v.saving = s;
+    if (ev.usage) {
+      var us = readUsage(ev.usage.text, c, ev.usage.name);
+      v.usage = us;
+      if (us.error) v.cautions.push('The usage export could not be used: ' + us.error);
+    }
+    var adoption = v.usage && !v.usage.error ? v.usage.adoption : null, adoptOk = adoption === null || adoption >= c.adoptionMin, m = c.salesMinimum;
+    if (adoption === null) v.cautions.push('Adoption was not measured: add the tool\'s usage export before scaling.');
+    if (!log.hasControl) v.cautions.push('No comparison sites in the log, so a change in the season or the weather counts as the tool\'s doing.');
+    if (Math.min(log.pilotBefore.length, log.pilotAfter.length) < c.samples) v.cautions.push('Fewer site-days than the charter asked for (' + log.pilotBefore.length + ' before and ' + log.pilotAfter.length + ' during, against ' + c.samples + ' each), so the interval is wider.');
+    var span = 'the ' + c.level + '% interval for extra sales runs from ' + gbpPence(s.lo) + ' to ' + gbpPence(s.hi) + ' a site a day (central ' + gbpPence(s.point) + ')';
+    if (s.hi < m) {
+      v.verdict = 'stop';
+      v.reasons.push('The extra sales are too small to be worth it: ' + span + ', all below the minimum worthwhile ' + gbpPence(m) + '.');
+    } else if (s.lo >= m && adoptOk) {
+      v.verdict = 'scale';
+      v.reasons.push('The extra sales clear the bar: ' + span + ', all at or above the minimum worthwhile ' + gbpPence(m) + '.');
+      if (adoption !== null) v.reasons.push('Adoption is ' + adoption + '% of the ' + c.pilotUsers + ' pilot users, against ' + c.adoptionMin + '% needed.');
+    } else if (v.final) {
+      var ok = s.point >= m && s.lo > 0 && adoptOk;
+      v.verdict = ok ? 'scale' : 'stop';
+      v.reasons.push('This is the review after the one extension, so the rule decides on what there is: ' + span + '.');
+      v.reasons.push(ok ? 'The central estimate clears ' + gbpPence(m) + ' and the interval is above zero.' : (s.point < m ? 'The central estimate is below the minimum worthwhile ' + gbpPence(m) + '.' :
+        !adoptOk ? 'Adoption is ' + adoption + '%, short of ' + c.adoptionMin + '%.' : 'The interval reaches zero, so extra sales are not shown.'));
+    } else {
+      v.verdict = 'extend';
+      if (s.lo < m) {
+        v.reasons.push('Not settled yet: ' + span + ', which straddles the minimum worthwhile ' + gbpPence(m) + '.');
+        var gap = Math.abs(s.point - m), nn = Math.min(log.pilotBefore.length, log.pilotAfter.length);
+        if (gap > 0) {
+          v.more = Math.max(0, ceilDiv(nn * (s.hi - s.lo) * (s.hi - s.lo), 4 * gap * gap) - nn);
+          v.reasons.push(v.more > 20 * nn ? 'The central estimate is so close to the minimum that more days are unlikely to settle it soon.' :
+            'Roughly ' + fmtInt(v.more) + ' more site-days in each period would narrow the interval enough to decide, if the gain holds.');
+        } else v.reasons.push('The central estimate sits exactly on the minimum, so more days may not settle it.');
+      }
+      if (!adoptOk) v.reasons.push('Adoption is ' + adoption + '% of the ' + c.pilotUsers + ' pilot users, short of the ' + c.adoptionMin + '% agreed.');
+      v.reasons.push('Extend by ' + plural(c.extendWeeks, 'week') + ', once, and judge again.');
+    }
+    v.value = valueAtScale(c, v, adoption);
+    return v;
+  }
+
   // Seeded bootstrap, mirrored exactly in Python.
   function fnv1a(s) {
     var h = 0x811c9dc5;
@@ -1779,7 +1947,9 @@ var PoV = (function () {
   }
   function judgePilot(c) {
     // The verdict against the rule agreed in the charter. c is a frozen (or draft) charter with its evidence texts.
-    var v = { verdict: 'waiting', reasons: [], cautions: [], time: null, errors: null, usage: null, log: null, errLog: null, saving: null, more: 0, value: null, final: c.extensions >= 1 };
+    var v = { verdict: 'waiting', measure: c.measure, reasons: [], cautions: [], time: null, errors: null, usage: null, log: null, errLog: null, sales: null, saving: null, more: 0,
+      value: null, final: c.extensions >= 1 };
+    if (c.measure === 'sales') return judgeSales(c, v);
     var ev = c.evidence || {};
     if (!ev.timelog) { v.reasons.push('No time log yet: add the timings from before and during the pilot.'); return v; }
     var log = readTimeLog(ev.timelog.text, c, ev.timelog.name);
@@ -1844,7 +2014,8 @@ var PoV = (function () {
         if (gap > 0) {
           var needed = ceilDiv(nn * (s.hi - s.lo) * (s.hi - s.lo), 4 * gap * gap);
           v.more = Math.max(0, needed - nn);
-          v.reasons.push('Roughly ' + fmtInt(v.more) + ' more timings in each period would narrow the interval enough to decide, if the saving holds.');
+          v.reasons.push(v.more > 20 * nn ? 'The central estimate is so close to the minimum that more timings are unlikely to settle it soon.' :
+            'Roughly ' + fmtInt(v.more) + ' more timings in each period would narrow the interval enough to decide, if the saving holds.');
         } else v.reasons.push('The central estimate sits exactly on the minimum, so more timings may not settle it.');
       }
       if (!adoptOk) v.reasons.push('Adoption is ' + adoption + '% of the ' + c.pilotUsers + ' pilot users, short of the ' + c.adoptionMin + '% agreed.');
@@ -1857,13 +2028,14 @@ var PoV = (function () {
   }
   function valueAtScale(c, v, adoption) {
     var meanB = v.time.meanBefore, adopt = adoption === null ? 100 : Math.min(100, adoption);
-    var f = function (sbp) { return rnd(meanB * c.volume * sbp * adopt * c.hourly / 3600000000); };
+    var f = c.measure === 'sales' ? function (gain) { return rnd(gain * c.users * 30 * adopt * c.margin / 10000); } :
+      function (sbp) { return rnd(meanB * c.volume * sbp * adopt * c.hourly / 3600000000); };
     var errMonthly = 0;
     if (v.errors !== null) errMonthly = rnd((v.errors.before - v.errors.after) * c.volume * adopt * c.errCost / 100000);
-    var out = { adoption: adopt, adoptionAssumed: adoption === null, timePoint: f(v.saving.point), timeLow: f(v.saving.lo), errors: errMonthly, runCost: c.runCost,
+    var out = { adoption: adopt, adoptionAssumed: adoption === null, gainPoint: f(v.saving.point), gainLow: f(v.saving.lo), errors: errMonthly, runCost: c.runCost,
       scaleCost: c.scaleCost, pilotCost: c.pilotCost };
-    out.netPoint = out.timePoint + errMonthly - c.runCost;
-    out.netLow = out.timeLow + errMonthly - c.runCost;
+    out.netPoint = out.gainPoint + errMonthly - c.runCost;
+    out.netLow = out.gainLow + errMonthly - c.runCost;
     out.paybackPoint = out.netPoint > 0 ? ceilDiv(10 * c.scaleCost, out.netPoint) : null;
     out.paybackLow = out.netLow > 0 ? ceilDiv(10 * c.scaleCost, out.netLow) : null;
     out.annualPoint = 12 * out.netPoint;
@@ -1890,7 +2062,7 @@ var PoV = (function () {
     var p = findPilot(project, id);
     if (!p) return null;
     var j = judgePilot(p);
-    var entry = { date: date, ideaId: id, title: p.title, verdict: verdict, ruleSaid: j.verdict,
+    var entry = { date: date, ideaId: id, title: p.title, verdict: verdict, ruleSaid: j.verdict, measure: p.measure,
       saving: j.saving ? j.saving.point : null, low: j.saving ? j.saving.lo : null, high: j.saving ? j.saving.hi : null,
       adoption: j.usage && !j.usage.error ? j.usage.adoption : null, errorChange: j.errors ? j.errors.diff : null,
       by: by, reasons: j.reasons.join(' '), note: note };
@@ -1984,11 +2156,12 @@ var PoV = (function () {
     return toCsv(rows);
   }
   function decisionsCsv(project) {
-    var rows = [['Date', 'ID', 'Pilot', 'Decision', 'The rule said', 'Time saving %', 'Interval low %', 'Interval high %', 'Adoption %', 'Mistakes change per 100', 'Decided by', 'Reasons', 'Note']];
+    var rows = [['Date', 'ID', 'Pilot', 'Decision', 'The rule said', 'Measure', 'Result', 'Interval low', 'Interval high', 'Unit', 'Adoption %', 'Mistakes change per 100', 'Decided by', 'Reasons', 'Note']];
     for (var i = 0; i < project.decisions.length; i++) {
       var d = project.decisions[i];
       var pc = function (x) { return x === null ? '' : decimal(x, 2); };
-      rows.push([d.date, d.ideaId, d.title, VERDICT_WORDS[d.verdict] || d.verdict, VERDICT_WORDS[d.ruleSaid] || d.ruleSaid, pc(d.saving), pc(d.low), pc(d.high),
+      rows.push([d.date, d.ideaId, d.title, VERDICT_WORDS[d.verdict] || d.verdict, VERDICT_WORDS[d.ruleSaid] || d.ruleSaid, d.measure === 'sales' ? 'extra sales' : 'time saved',
+        pc(d.saving), pc(d.low), pc(d.high), d.saving === null ? '' : d.measure === 'sales' ? 'GBP a site a day' : '% less time a task',
         d.adoption === null ? '' : d.adoption, d.errorChange === null ? '' : tenths(d.errorChange), d.by, d.reasons, d.note]);
     }
     return toCsv(rows);
@@ -2044,6 +2217,7 @@ var PoV = (function () {
       if (v === undefined || v === null) continue;
       if (key === 'prevent') { var tv = asTri(v, 100); if (tv && tv[0] !== null && tv[2] !== null) d.set.prevent = tv; }
       else if (key === 'start') { if (fromIso(asStr(v)) !== null) d.set.start = asStr(v); }
+      else if (key === 'measure') { if (v === 'time' || v === 'sales') d.set.measure = v; }
       else if (key === 'feasData' || key === 'feasIntegration' || key === 'feasSkills' || key === 'feasChange') { var f = asInt(v, null, 1, 5); if (f !== null) d.set[key] = f; }
       else { var n = asInt(v, null, 0, 1000000000); if (n !== null) d.set[key] = n; }
     }
@@ -2071,6 +2245,8 @@ var PoV = (function () {
     c.users = asInt(x.users, 1, 1, 1000000); c.pilotUsers = asInt(x.pilotUsers, 1, 1, 1000000);
     c.target = asInt(x.target, 30, 0, 100); c.minimum = asInt(x.minimum, 10, 1, 100); c.adoptionMin = asInt(x.adoptionMin, 60, 0, 100);
     c.errorGuard = asInt(x.errorGuard, 10, 0, 1000); c.level = [80, 90, 95].indexOf(x.level) >= 0 ? x.level : 90; c.cv = asInt(x.cv, 40, 1, 500);
+    c.measure = x.measure === 'sales' ? 'sales' : 'time'; c.salesTarget = asInt(x.salesTarget, 0, 0, 1000000000); c.salesMinimum = asInt(x.salesMinimum, 0, 0, 1000000000);
+    c.margin = asInt(x.margin, 50, 0, 100);
     c.samples = asInt(x.samples, 20, 2, 1000000); c.effort = asInt(x.effort, 1, 0, 10000); c.spend = asInt(x.spend, 0, 0, 1000000000);
     c.pilotCost = asInt(x.pilotCost, 0, 0, 1000000000000); c.scaleCost = asInt(x.scaleCost, 0, 0, 1000000000000); c.runCost = asInt(x.runCost, 0, 0, 1000000000000);
     var an = Array.isArray(x.annual) && x.annual.length === 3 ? x.annual : [0, 0, 0];
@@ -2079,14 +2255,14 @@ var PoV = (function () {
     c.payback = x.payback === null ? null : asInt(x.payback, null, 0, 1e9);
     c.flags = asList(x.flags); c.reason = asStr(x.reason); c.warnings = asList(x.warnings);
     var ev = isObj(x.evidence) ? x.evidence : {};
-    c.evidence = { timelog: cleanEvidence(ev.timelog), errorlog: cleanEvidence(ev.errorlog), usage: cleanEvidence(ev.usage) };
+    c.evidence = { timelog: cleanEvidence(ev.timelog), errorlog: cleanEvidence(ev.errorlog), usage: cleanEvidence(ev.usage), saleslog: cleanEvidence(ev.saleslog) };
     return c;
   }
   function cleanDecision(x) {
     var n = function (v) { return v === null || v === undefined ? null : asInt(v, null, -1000000, 1000000); };
     return { date: fromIso(asStr(x.date)) === null ? '' : asStr(x.date), ideaId: asStr(x.ideaId), title: asStr(x.title),
       verdict: ['scale', 'extend', 'stop'].indexOf(x.verdict) >= 0 ? x.verdict : 'extend', ruleSaid: ['scale', 'extend', 'stop', 'waiting'].indexOf(x.ruleSaid) >= 0 ? x.ruleSaid : 'waiting',
-      saving: n(x.saving), low: n(x.low), high: n(x.high), adoption: n(x.adoption), errorChange: n(x.errorChange), by: asStr(x.by), reasons: asStr(x.reasons), note: asStr(x.note) };
+      measure: x.measure === 'sales' ? 'sales' : 'time', saving: n(x.saving), low: n(x.low), high: n(x.high), adoption: n(x.adoption), errorChange: n(x.errorChange), by: asStr(x.by), reasons: asStr(x.reasons), note: asStr(x.note) };
   }
   function cleanProject(raw) {
     var msgs = [], p = newProject(), i;
@@ -2112,7 +2288,8 @@ var PoV = (function () {
     }
     var ints = [['fullMarks', 1, 1e12], ['weekCost', 0, 1e9], ['spread', 0, 90], ['governanceWeeks', 0, 52], ['riskPenalty', 0, 100], ['valueLine', 0, 1e12],
       ['effortLine', 0, 1000], ['pilotWeeks', 1, 104], ['baselineWeeks', 0, 52], ['extendWeeks', 1, 52], ['cv', 1, 500], ['paybackLimit', 1, 120],
-      ['adoptionMin', 0, 100], ['errorGuard', 0, 1000], ['toolCost', 0, 1e9], ['connectCost', 0, 1e9], ['userCost', 0, 1e9], ['systemRunCost', 0, 1e9]];
+      ['adoptionMin', 0, 100], ['errorGuard', 0, 1000], ['toolCost', 0, 1e9], ['connectCost', 0, 1e9], ['userCost', 0, 1e9], ['systemRunCost', 0, 1e9],
+      ['margin', 0, 100]];
     for (i = 0; i < ints.length; i++) d[ints[i][0]] = asInt(s[ints[i][0]], d[ints[i][0]], ints[i][1], ints[i][2]);
     d.level = [80, 90, 95].indexOf(s.level) >= 0 ? s.level : 90;
     var pv = asTri(s.prevent, 100);
@@ -2165,7 +2342,7 @@ var PoV = (function () {
     APP: APP, VERSION: VERSION, FIELDS: FIELDS, FIELD_KEYS: FIELD_KEYS, HELP_OPTIONS: HELP_OPTIONS, SHARE_OPTIONS: SHARE_OPTIONS, WHERE_OPTIONS: WHERE_OPTIONS,
     SYSTEM_OPTIONS: SYSTEM_OPTIONS, YESNO_OPTIONS: YESNO_OPTIONS, SET_KEYS: SET_KEYS, VERDICT_WORDS: VERDICT_WORDS,
     idiv: idiv, roundDiv: roundDiv, ceilDiv: ceilDiv, rnd: rnd, clamp: clamp, trim: trim, squash: squash, lowerAscii: lowerAscii, cmpStr: cmpStr, words: words,
-    fmtInt: fmtInt, gbp: gbp, decimal: decimal, tenths: tenths, pctBp: pctBp, minutesText: minutesText, secondsText: secondsText, monthsText: monthsText, ordinal: ordinal, plural: plural, listText: listText,
+    fmtInt: fmtInt, gbp: gbp, gbpPence: gbpPence, decimal: decimal, tenths: tenths, pctBp: pctBp, minutesText: minutesText, secondsText: secondsText, monthsText: monthsText, ordinal: ordinal, plural: plural, listText: listText,
     daysFromCivil: daysFromCivil, civilFromDays: civilFromDays, iso: iso, fromIso: fromIso, weekday: weekday, dateText: dateText, dateShort: dateShort,
     parseWhen: parseWhen, parseClock: parseClock,
     parseRecords: parseRecords, detectDelimiter: detectDelimiter, readTable: readTable, toCsv: toCsv, csvCell: csvCell,
@@ -2176,7 +2353,7 @@ var PoV = (function () {
     keyWords: keyWords, findDuplicates: findDuplicates, mergeIdeas: mergeIdeas, missingFor: missingFor, missingText: missingText, pairKey: pairKey,
     hourlyFor: hourlyFor, spreadTri: spreadTri, scoreIdea: scoreIdea, scoreAll: scoreAll, riskFlags: riskFlags, statusText: statusText,
     searchBest: searchBest, choosePortfolio: choosePortfolio, charterFor: charterFor, charterDates: charterDates, charterMarkdown: charterMarkdown,
-    chartersMarkdown: chartersMarkdown, icsFile: icsFile, readDuration: readDuration, readTimeLog: readTimeLog, readErrorLog: readErrorLog, readUsage: readUsage,
+    chartersMarkdown: chartersMarkdown, icsFile: icsFile, readDuration: readDuration, readTimeLog: readTimeLog, readErrorLog: readErrorLog, readUsage: readUsage, readSalesLog: readSalesLog, bootstrapGain: bootstrapGain,
     fnv1a: fnv1a, mulberry32: mulberry32, bootstrapSaving: bootstrapSaving, errorChange: errorChange, judgePilot: judgePilot, valueAtScale: valueAtScale,
     agreePilot: agreePilot, decide: decide, reviewsDue: reviewsDue, analyse: analyse,
     registerCsv: registerCsv, scoredCsv: scoredCsv, portfolioCsv: portfolioCsv, decisionsCsv: decisionsCsv,

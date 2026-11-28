@@ -186,6 +186,8 @@ STUDENT = [
 
 TIMELOG_TEMPLATE = 'Date,Person,Phase,Minutes,Mistake?,Notes\r\n2026-09-01,Sam Example,Before,24.5,No,\r\n2026-09-15,Sam Example,Pilot,11,No,used the suggestion\r\n'
 USAGE_TEMPLATE = 'Date,User,Uses\r\n2026-09-15,sam@example.org,3\r\n2026-09-15,alex@example.org,1\r\n'
+SALES_TEMPLATE = 'Date,Shop,Group,Add-on sales (\u00a3)\r\n2026-09-01,High Street,Pilot,42.50\r\n2026-09-01,Station Road,Comparison,38.10\r\n'
+SHOPS = ['Market Street', 'Mill Lane', 'Harbour Row', 'Abbey Parade', 'Castle Street', 'Riverside', 'Station Road']
 
 PILOT_SHOPS = ['Market Street', 'Mill Lane', 'Harbour Row', 'Abbey Parade']
 MANAGERS = {'Market Street': 'Joanne Pike', 'Mill Lane': 'Ravi Shah', 'Harbour Row': 'Kofi Mensah', 'Abbey Parade': 'Sian Holloway'}
@@ -297,6 +299,26 @@ def replies_usage(rng, start, end_day):
     return m.to_csv(rows)
 
 
+def upsell_sales_log(rng, start, end_day):
+    """An example daily add-on sales log for the till upsell idea once it is agreed: four pilot shops and three comparison shops,
+    two weeks before and six during, with closed days and a couple of unreadable rows."""
+    rows = [['Date', 'Shop', 'Group', 'Add-on sales (\u00a3)']]
+    for d in range(start - 21, end_day + 1):
+        c = m.civil_from_days(d)
+        season = 1.0 + 0.10 * (1 if d >= start else 0)
+        for k, shop in enumerate(SHOPS):
+            pilot = k < 4
+            if m.weekday(d) == 6 and k % 3 == 0:
+                rows.append(['%02d/%02d/%04d' % (c[2], c[1], c[0]), shop, 'Pilot' if pilot else 'Comparison', '0'])
+                continue
+            base = 44.0 + 3 * k
+            amount = rng.gauss(base * season + (4.5 if pilot and d >= start else 0), 5.0)
+            rows.append(['%02d/%02d/%04d' % (c[2], c[1], c[0]), shop, 'Pilot' if pilot else 'Comparison', '\u00a3%.2f' % max(0.5, amount)])
+    rows.insert(30, ['%02d/%02d/%04d' % tuple(reversed(m.civil_from_days(start + 3))), 'Mill Lane', 'Pilot', 'till down'])
+    rows.insert(80, ['31/02/2027', 'Riverside', 'Comparison', '\u00a340.00'])
+    return m.to_csv(rows)
+
+
 def build_project(main_text, messy_text):
     p = m.new_project()
     p['settings']['org'] = ORG
@@ -361,7 +383,8 @@ def main():
         for key in ('timelog', 'usage'):
             write(pl['evidence'][key]['name'], pl['evidence'][key]['text'])
     m.decide(p, 'I01', 'scale', '2026-10-27', 'Rhona Patel', 'Roll out to all ten shops from November; keep the time log going in two shops for a month.')
-    p['round'].update({'name': 'Spring 2027', 'start': '2027-01-11', 'capacity': 16, 'budget': 600000, 'maxPilots': 3})
+    # The operations director pinned the till prompts into the round: a sales pilot, judged on a daily sales log.
+    p['round'].update({'name': 'Spring 2027', 'start': '2027-01-11', 'capacity': 16, 'budget': 600000, 'maxPilots': 3, 'pinned': ['I05']})
     write('sample-project.json', m.project_json(p, m.from_iso('2026-11-28')))
 
     student = '\r\n'.join('\t'.join(r) for r in STUDENT) + '\r\n'
@@ -385,6 +408,11 @@ def main():
     write('templates/form-questions.txt', m.form_questions())
     write('templates/time-log-template.csv', TIMELOG_TEMPLATE)
     write('templates/usage-template.csv', USAGE_TEMPLATE)
+    write('templates/sales-log-template.csv', SALES_TEMPLATE)
+    an = m.analyse(p)
+    up = m.charter_for(an['byId']['I05'], m.find_idea(p, 'I05'), p)
+    d = m.charter_dates(up)
+    write('example-upsell-sales-log.csv', upsell_sales_log(random.Random(2027), d['start'], d['end']))
     print('Wrote the sample data (pilot seed %d).' % seed)
 
 

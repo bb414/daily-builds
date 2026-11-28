@@ -133,7 +133,7 @@ test('the sample project: ranking, the plan, charters and the two verdicts', () 
   assert.equal(a.scored.length, 25);
   assert.equal(a.scored[0].id, 'I01');
   assert.equal(a.scored[a.scored.length - 1].id, 'I08', 'ideas that cannot be valued go last');
-  same(a.portfolio.chosen.map((c) => c.id), ['I05', 'I14', 'I17']);
+  same(a.portfolio.chosen.map((c) => c.id), ['I14', 'I17', 'I05'], 'the pinned sales pilot and the two best that fit beside it');
   assert.ok(a.portfolio.proven);
   assert.ok(a.portfolio.weeks <= p.round.capacity && a.portfolio.spend <= p.round.budget);
   assert.equal(a.verdicts.I01.verdict, 'scale');
@@ -168,7 +168,7 @@ test('portfolio search is exact: it matches brute force on small random cases', 
 test('charters: minimum worthwhile, sample size and the Markdown and calendar files', () => {
   const p = M.readProject(data('sample-project.json')).project;
   const a = M.analyse(p);
-  const c = a.drafts[1];
+  const c = a.drafts[0];
   assert.equal(c.ideaId, 'I14');
   assert.ok(c.minimum >= 5 && c.minimum <= c.target);
   assert.ok(c.samples >= 20);
@@ -181,6 +181,36 @@ test('charters: minimum worthwhile, sample size and the Markdown and calendar fi
   assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
   for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line, 'utf8') <= 75, 'folded at 75 octets');
   assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 3 * (a.drafts.length + p.pilots.length));
+});
+
+test('sales pilots: extra sales at their margin, a sales charter and a difference-in-differences verdict', () => {
+  const p = M.readProject(data('sample-project.json')).project;
+  const a = M.analyse(p);
+  const c = a.drafts.find((x) => x.ideaId === 'I05');
+  assert.equal(c.measure, 'sales');
+  assert.equal(c.salesTarget, 236, '850 pounds a month across 12 sites is 2.36 a site a day');
+  assert.ok(c.salesMinimum > 0 && c.salesMinimum <= c.salesTarget);
+  assert.match(M.charterMarkdown(c, ''), /extra sales a site a day/);
+  const s = a.scored.find((x) => x.id === 'I05');
+  assert.equal(s.monthly.revenue[1], 42500, 'extra sales count at a 50% margin');
+  M.agreePilot(p, a, 'I05', '2026-12-01');
+  const pl = M.findPilot(p, 'I05');
+  pl.evidence.saleslog = { name: 'sales.csv', text: data('example-upsell-sales-log.csv') };
+  const v = M.judgePilot(pl);
+  assert.equal(v.sales.hasControl, true);
+  assert.equal(v.sales.closed, 27);
+  assert.ok(v.saving.lo <= v.saving.point && v.saving.point <= v.saving.hi);
+  assert.match(v.reasons[0], /a site a day/);
+  // Without comparison sites the same log is judged on the pilot sites alone, with a caution.
+  const lines = data('example-upsell-sales-log.csv').split('\r\n').filter((l, i) => i === 0 || /Pilot/.test(l));
+  pl.evidence.saleslog = { name: 'pilot-only.csv', text: lines.join('\r\n') };
+  const v2 = M.judgePilot(pl);
+  assert.equal(v2.sales.hasControl, false);
+  assert.ok(v2.cautions.some((x) => /No comparison sites/.test(x)));
+  const r = M.readSalesLog('Date,Shop,Group,Sales\n2026-01-01,A,Pilot,\u00a312.50\n2026-01-02,A,Pilot,0\n2026-01-03,B,Maybe,10\nbad,A,Pilot,5\n2026-01-04,A,Pilot,20-30\n', { start: '2026-01-02' });
+  same(r.pilotBefore, [1250]);
+  assert.equal(r.closed, 1);
+  assert.equal(r.messages.length, 4);
 });
 
 test('the bootstrap is seeded: the same timings always give the same interval', () => {

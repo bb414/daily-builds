@@ -197,6 +197,18 @@ def sensitivity(project, limit=12):
         if not v['saving']:
             continue
         s = v['saving']
+        if p['measure'] == 'sales':
+            mm = p['salesMinimum']
+            f = m.gbp_pence
+            if v['verdict'] == 'scale':
+                text = 'Scales while the minimum worthwhile extra sales stay at or below %s a site a day (it is %s).' % (f(s['lo']), f(mm))
+            elif v['verdict'] == 'stop':
+                text = 'Stops unless the high end of the interval rises above %s a site a day (it is %s).' % (f(mm), f(s['hi']))
+            else:
+                text = 'Would scale if the low end of the interval rose by %s to reach %s a site a day; would stop if the high end fell by %s.' % (
+                    f(mm - s['lo']), f(mm), f(s['hi'] - mm))
+            pilots.append({'id': p['ideaId'], 'title': p['title'], 'verdict': v['verdict'], 'text': text})
+            continue
         mm = p['minimum'] * 100
         if v['verdict'] == 'scale':
             text = 'Scales while the minimum worthwhile result stays at or below %s (it is %d%%); the low end of the interval has %s to spare.' % (
@@ -252,7 +264,7 @@ def logs_folder(folder, project, pilot_id=''):
         mt = _RX_PILOT_IN_NAME.search(name)
         ident = pilot_id or (mt.group(1) if mt else '')
         p = m.find_pilot(project, ident) if ident else None
-        row = {'file': name, 'pilot': ident, 'title': p['title'] if p else '', 'error': '', 'rowsRead': 0, 'nBefore': 0, 'nAfter': 0, 'excluded': 0,
+        row = {'file': name, 'pilot': ident, 'title': p['title'] if p else '', 'measure': 'time', 'error': '', 'rowsRead': 0, 'nBefore': 0, 'nAfter': 0, 'excluded': 0,
                'meanBefore': None, 'meanAfter': None, 'saving': None, 'verdict': '', 'messages': []}
         if not p:
             row['error'] = 'no agreed pilot matches this file (name it with the idea ID, for example I07-timelog.csv)'
@@ -260,14 +272,18 @@ def logs_folder(folder, project, pilot_id=''):
             continue
         c = copy.deepcopy(p)
         c['evidence'] = dict(c['evidence'])
-        c['evidence']['timelog'] = {'name': name, 'text': read_text(path)}
+        c['evidence']['saleslog' if c['measure'] == 'sales' else 'timelog'] = {'name': name, 'text': read_text(path)}
         v = m.judge_pilot(c)
-        log = v['log']
+        log = v['sales'] if c['measure'] == 'sales' else v['log']
         if log is None or log['error']:
             row['error'] = log['error'] if log else v['reasons'][0]
             rows.append(row)
             continue
-        row.update({'rowsRead': log['rows'], 'nBefore': len(log['before']), 'nAfter': len(log['after']), 'excluded': len(log['excluded']), 'messages': log['messages']})
+        if c['measure'] == 'sales':
+            row.update({'rowsRead': log['rows'], 'nBefore': len(log['pilotBefore']), 'nAfter': len(log['pilotAfter']), 'excluded': log['closed'], 'messages': log['messages'],
+                        'measure': 'sales'})
+        else:
+            row.update({'rowsRead': log['rows'], 'nBefore': len(log['before']), 'nAfter': len(log['after']), 'excluded': len(log['excluded']), 'messages': log['messages']})
         if v['time']:
             row['meanBefore'] = v['time']['meanBefore']
             row['meanAfter'] = v['time']['meanAfter']
@@ -278,12 +294,19 @@ def logs_folder(folder, project, pilot_id=''):
 
 
 def logs_csv(rows):
-    out = [['File', 'Pilot', 'Title', 'Rows', 'Timings before', 'Timings during', 'Outliers left out', 'Mean before (m:ss)', 'Mean during (m:ss)',
-            'Saving %', 'Interval low %', 'Interval high %', 'Verdict with this log', 'Problem']]
+    out = [['File', 'Pilot', 'Title', 'Measure', 'Rows', 'Before (timings or site-days)', 'During', 'Left out (outliers or closed days)', 'Mean before', 'Mean during',
+            'Result', 'Interval low', 'Interval high', 'Unit', 'Verdict with this log', 'Problem']]
     for r in rows:
         s = r['saving']
-        out.append([r['file'], r['pilot'], r['title'], r['rowsRead'], r['nBefore'], r['nAfter'], r['excluded'],
-                    '' if r['meanBefore'] is None else m.seconds_text(r['meanBefore']), '' if r['meanAfter'] is None else m.seconds_text(r['meanAfter']),
+        sales = r['measure'] == 'sales'
+
+        def mean(x):
+            if x is None:
+                return ''
+            return m.decimal(x, 2) if sales else m.seconds_text(x)
+        out.append([r['file'], r['pilot'], r['title'], 'extra sales' if sales else 'time saved', r['rowsRead'], r['nBefore'], r['nAfter'], r['excluded'],
+                    mean(r['meanBefore']), mean(r['meanAfter']),
                     '' if not s else m.decimal(s['point'], 2), '' if not s else m.decimal(s['lo'], 2), '' if not s else m.decimal(s['hi'], 2),
+                    '' if not s else ('GBP a site a day' if sales else '% less time a task'),
                     m.VERDICT_WORDS.get(r['verdict'], '') if r['verdict'] else '', r['error']])
     return m.to_csv(out)

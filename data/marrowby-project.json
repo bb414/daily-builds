@@ -68,7 +68,8 @@
     "toolCost": 30000,
     "connectCost": 40000,
     "userCost": 1200,
-    "systemRunCost": 2500
+    "systemRunCost": 2500,
+    "margin": 50
   },
   "round": {
     "name": "First pilots",

@@ -27,7 +27,7 @@ Open `app/index.html` in any modern browser (double-click it; nothing is install
 
 - **Your survey export**: the CSV (or TSV) a forms tool or spreadsheet exports. Long question text as headers, ticked answers joined by semicolons, free text with commas, quotes and line breaks, timestamps, a byte order mark, blank rows, extra or reordered questions are all fine. Columns are matched by what the header means and what the answers look like, and you can change any match by hand.
 - **A table pasted from a spreadsheet**, with its header row, or **ideas typed in** one at a time during a workshop.
-- **Pilot evidence**: a time log (a date or a before/pilot column, and minutes, a duration such as 4:35 or start and finish times, optionally a mistake column), the AI tool's usage export (a date and a user per row, with a count if it has one), and optionally a separate mistakes log.
+- **Pilot evidence**: a time log (a date or a before/pilot column, and minutes, a duration such as 4:35 or start and finish times, optionally a mistake column), the AI tool's usage export (a date and a user per row, with a count if it has one), and optionally a separate mistakes log. For an idea whose value is extra sales, a daily sales log instead (a date, a site and the sales in pounds, with a pilot or comparison column if other sites are included).
 
 Answers are read the way people write them: "200-300" keeps its range, "50 a week" becomes 217 a month, "2 hours" becomes 120 minutes, "1 in 50" becomes 2 mistakes per 100, "Not sure" about personal data counts as a flag until checked. Every answer that cannot be read is listed with its row and the reason.
 
@@ -47,7 +47,8 @@ The sample is an invented bakery and confectionery chain, Kettlewick Bakehouse, 
 
 - **Reading:** 29 ideas read from 19 people in 7 teams; 3 problems in the workshop file reported row by row; 4 near-duplicates found across the two files ("Predict how much bread each shop needs" against "Tomorrow's order from today's leftovers", and three more) and merged, leaving 25.
 - **Scoring:** "Tomorrow's order from today's leftovers" ranks first (score 73, likely £14,724 a year, £5,616 to £29,210), mostly from about 900 staff hours a year. "Allergen questions at the counter" is second (65) but held back by data that lives mostly on paper and needs a governance review because customers would see it.
-- **The plan for Spring 2027:** with 16 people-weeks, £6,000 and at most three pilots, the exact search picks Till upsell prompts, Staff handbook questions and Replying to online reviews (15 people-weeks, £1,300). Ten ideas are ruled out because they could not pay back their own scale-up within 12 months even at their likely estimate, and each of the others left out says what fitting it in would cost.
+- **The plan for Spring 2027:** with 16 people-weeks, £6,000 and at most three pilots, and the till upsell prompts pinned in by the operations director, the exact search adds Staff handbook questions and Replying to online reviews (15 people-weeks, £1,300). The till prompts get a sales charter: the bar is £1.68 of extra sales a site a day against a likely £2.36. Ten ideas are ruled out because they could not pay back their own scale-up within 12 months even at their likely estimate, and each of the others left out says why (Allergen questions does not fit beside the pinned pilot; Supplier invoice matching would mean dropping two pilots for a lower total).
+- **A sales log to try:** `data/example-upsell-sales-log.csv` is an invented daily add-on sales log for the till prompts, from four pilot shops and three comparison shops. Agree the charter, add the log on the Planting out view and the rule says extend: £2.81 a site a day after allowing for the comparison shops (£0.87 to £4.63), against the £1.68 minimum.
 - **Two pilots already run:** the order pilot was agreed on 14 August 2026 with a minimum worthwhile saving of 12% and a target of 60%. Its time log (54 timings before, 112 during, two outliers and two unreadable rows left out) shows a 49% saving with a 90% interval of 45% to 53%, adoption of 100% and fewer mistakes: **scale**, logged on 27 October. The customer email pilot shows 17% (3% to 29%) against a 13% minimum, with mistakes looking up: **extend**, and its review is 19 days overdue.
 
 ## Why it matters
@@ -96,19 +97,19 @@ The agreement tests run the browser model in Node and the Python package on the 
 ## How it works
 
 - **Columns** are matched by scoring each header against phrases for each question ("how many times", "minutes", "go wrong", "who owns") and by the shape of the answers (emails, dates). Answers are normalised into three-point estimates held in whole units: tasks a month, tenths of a minute, percentages, mistakes per thousand and pence.
-- **Value** for the low, likely and high cases is time saved times the team's loaded hourly cost, plus mistakes avoided times their cost, plus any extra sales; the expected value is (low + 4 x likely + high) / 6. **Ease** is four 1 to 5 scores (data, systems, skills, change) worked out from the answers and editable. **Speed** counts set-up, the pilot and any governance review. The score weights the three (50/30/20 by default).
+- **Value** for the low, likely and high cases is time saved times the team's loaded hourly cost, plus mistakes avoided times their cost, plus any extra sales at the profit margin; the expected value is (low + 4 x likely + high) / 6. **Ease** is four 1 to 5 scores (data, systems, skills, change) worked out from the answers and editable. **Speed** counts set-up, the pilot and any governance review. The score weights the three (50/30/20 by default).
 - **The plan** is an exact branch-and-bound search over every combination that fits; an idea is only eligible if its likely saving clears its own minimum worthwhile result.
 - **The minimum worthwhile result** is the time saving at which scaling up pays back its own cost and running costs within the payback limit. The number of timings asked for is enough to show the saving clears it if it is near the target.
 - **The verdict** compares a 90% interval for the saving (a bootstrap with a seeded random number generator, mirrored exactly in Python) with the minimum: scale if the whole interval clears it and adoption and mistakes are within the agreed limits, stop if it is all below, otherwise extend once.
+- **Sales pilots** are set and judged in extra sales a site a day. The minimum is the gain at which, at the project's margin (50% by default), scaling up pays back; with comparison sites in the log the gain is a difference in differences (the pilot sites' change less the others'), bootstrapped the same way.
 
 ## Limitations
 
 - The estimates are only as good as the people giving them. The tool makes them visible, comparable and checkable later; it does not make them right.
 - A before-and-after pilot cannot rule out other changes in the same weeks (the season, a new menu, a keen manager). The charter asks for timings across people, sites and days to limit this.
-- The evidence stage judges time saved and mistakes; an idea whose value is extra sales gets a charter that measures time, which does not fit it.
+- A sales pilot without comparison sites credits the season to the tool; the verdict says so. Extra sales count at one margin set for the whole project.
 - Governance flags (personal data, customers see it, decisions about people) are prompts to check, not a classification under any law and not legal advice.
 
 ## What could come next
 
-- Sales pilots: a daily sales log judged against a minimum extra-sales figure, for ideas whose value is revenue.
 - A shared workshop mode where several people score the same ideas and the spread of their estimates becomes the range.

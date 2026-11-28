@@ -131,6 +131,22 @@ def fuzz_timelog(seed, start_iso, with_phase):
     return m.to_csv(rows)
 
 
+def fuzz_saleslog(seed, start_iso):
+    rng = random.Random(seed)
+    start = m.from_iso(start_iso)
+    control = rng.random() < 0.6
+    rows = [['Date', 'Shop'] + (['Group'] if control or rng.random() < 0.3 else []) + ['Takings (\u00a3)']]
+    with_group = len(rows[0]) == 4
+    for d in range(start - rng.randint(3, 20), start + rng.randint(3, 45)):
+        c = m.civil_from_days(d)
+        for shop in range(rng.randint(1, 5)):
+            amount = rng.choice(['%.2f' % rng.uniform(5, 300), '\u00a3%.2f' % rng.uniform(5, 300), '%d' % rng.randint(1, 400), '0', '', 'shut', '1,250.50'])
+            grp = rng.choice(['Pilot', 'Pilot', 'Comparison', 'control', 'yes', 'no', 'maybe']) if with_group else None
+            date = rng.choice(['%02d/%02d/%04d' % (c[2], c[1], c[0]), '%04d-%02d-%02d' % tuple(c)]) if rng.random() > 0.02 else '32/13/2026'
+            rows.append([date, 'S%d' % shop] + ([grp] if with_group else []) + [amount])
+    return m.to_csv(rows)
+
+
 def fuzz_usage(seed, start_iso):
     rng = random.Random(seed)
     start = m.from_iso(start_iso)
@@ -175,11 +191,18 @@ def fuzz_job(seed):
     job['edits'] = edits
     agree = [i for i in rng.sample(live, min(len(live), rng.randint(0, 3)))]
     job['agree'] = [{'id': i, 'date': '2026-08-14'} for i in agree]
+    sales_ids = [i for i in agree if rng.random() < 0.4]
+    for i in sales_ids:
+        job['edits'].append({'id': i, 'set': {'measure': 'sales'}, 'fields': {'revenue': [None, rng.randint(1000, 500000), None]}})
     job['evidence'] = []
     for k, i in enumerate(agree):
         if rng.random() < 0.85:
-            job['evidence'].append({'id': i, 'evidence': {'timelog': {'name': 'log.csv', 'text': fuzz_timelog(seed * 7 + k, '2026-09-07', rng.random() < 0.5)},
-                                                          'errorlog': None, 'usage': {'name': 'use.csv', 'text': fuzz_usage(seed * 3 + k, '2026-09-07')} if rng.random() < 0.6 else None}})
+            use = {'name': 'use.csv', 'text': fuzz_usage(seed * 3 + k, '2026-09-07')} if rng.random() < 0.6 else None
+            if i in sales_ids:
+                ev = {'timelog': None, 'errorlog': None, 'usage': use, 'saleslog': {'name': 'sales.csv', 'text': fuzz_saleslog(seed * 11 + k, '2026-09-07')}}
+            else:
+                ev = {'timelog': {'name': 'log.csv', 'text': fuzz_timelog(seed * 7 + k, '2026-09-07', rng.random() < 0.5)}, 'errorlog': None, 'usage': use, 'saleslog': None}
+            job['evidence'].append({'id': i, 'evidence': ev})
     job['decide'] = []
     if agree and rng.random() < 0.6:
         job['decide'].append({'id': agree[0], 'verdict': rng.choice(['scale', 'extend', 'stop']), 'date': '2026-10-27', 'by': 'Ann', 'note': rng.choice(['', 'because, "reasons"'])})
@@ -208,7 +231,22 @@ class AgreementTest(unittest.TestCase):
                                         {'name': 'kettlewick-shop-workshop.csv', 'text': h.sample_text('kettlewick-shop-workshop.csv')}],
                'merges': [['I01', 'I23'], ['I07', 'I24'], ['I14', 'I25'], ['I19', 'I26']], 'round': {'start': '2027-01-11'}}
         student = {'op': 'build', 'project': h.sample_text('marrowby-project.json')}
-        self.compare([job, student, {'op': 'readIdeas', 'text': h.sample_text('marrowby-workshop.tsv'), 'name': 'm.tsv'}], 'sample exports')
+        sales = {'op': 'build', 'project': h.sample_text('sample-project.json'), 'agree': [{'id': 'I05', 'date': '2026-12-01'}],
+                 'evidence': [{'id': 'I05', 'evidence': {'timelog': None, 'errorlog': None, 'usage': None,
+                                                         'saleslog': {'name': 's.csv', 'text': h.sample_text('example-upsell-sales-log.csv')}}}],
+                 'decide': [{'id': 'I05', 'verdict': 'extend', 'date': '2027-03-01', 'by': 'R', 'note': ''}]}
+        strong = ['Date,Shop,Group,Sales']
+        rng = random.Random(9)
+        for d in range(m.from_iso('2027-01-11') - 21, m.from_iso('2027-01-11') + 42):
+            for shop in range(6):
+                lift = 900 if shop < 3 and d >= m.from_iso('2027-01-11') else 0
+                strong.append('%s,S%d,%s,%.2f' % (m.iso(d), shop, 'Pilot' if shop < 3 else 'Comparison', (4000 + lift + rng.randint(-300, 300)) / 100))
+        strong_job = json.loads(json.dumps(sales))
+        strong_job['evidence'][0]['evidence']['saleslog'] = {'name': 'strong.csv', 'text': '\n'.join(strong) + '\n'}
+        strong_job['evidence'][0]['evidence']['usage'] = {'name': 'u.csv', 'text': 'Date,User\n2027-02-15,a\n2027-02-16,b\n2027-02-17,c\n2027-02-18,d\n'}
+        strong_job['decide'] = []
+        self.assertEqual(h.run_python(strong_job)['analysis']['verdicts']['I05']['verdict'], 'scale')
+        self.compare([job, student, sales, strong_job, {'op': 'readIdeas', 'text': h.sample_text('marrowby-workshop.tsv'), 'name': 'm.tsv'}], 'sample exports')
 
     def test_random_projects(self):
         jobs = [fuzz_job(seed) for seed in range(1, 61)]

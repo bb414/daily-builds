@@ -4,7 +4,7 @@
     python -m proofofvalue read FILE... [-o project.json]                   read exports (or a pasted table saved as .tsv) into a project
     python -m proofofvalue score PROJECT [-o scored.csv]                     rank every idea with its reasons
     python -m proofofvalue plan PROJECT [-o OUTDIR]                          choose the pilots and write charters, .ics and CSVs
-    python -m proofofvalue judge PROJECT [--pilot ID] [--timelog F] [--usage F] [--errors F] [--decide VERDICT --by NAME --note TEXT]
+    python -m proofofvalue judge PROJECT [--pilot ID] [--timelog F | --sales F] [--usage F] [--errors F] [--decide VERDICT --by NAME --note TEXT]
     python -m proofofvalue due PROJECT [--days N] [--today YYYY-MM-DD]       reviews due soon (exit code 3 when any is overdue)
     python -m proofofvalue report PROJECT [-o report.html]                   a quarterly portfolio report as one HTML page
     python -m proofofvalue sensitivity PROJECT [-o sensitivity.csv]          which single estimate would flip each choice
@@ -132,7 +132,7 @@ def cmd_judge(a):
     pl = m.find_pilot(p, ident)
     if not pl:
         raise SystemExit('No agreed pilot %s in this project.' % ident)
-    for key, path in (('timelog', a.timelog), ('usage', a.usage), ('errorlog', a.errors)):
+    for key, path in (('timelog', a.timelog), ('usage', a.usage), ('errorlog', a.errors), ('saleslog', a.sales)):
         if path:
             pl['evidence'][key] = {'name': os.path.basename(path), 'text': jobs.read_text(path)}
     v = m.judge_pilot(pl)
@@ -151,7 +151,7 @@ def cmd_judge(a):
             raise SystemExit('Logging "%s" goes against the agreed rule (%s): add --note saying why.' % (a.decide, v['verdict']))
         m.decide(p, ident, a.decide, m.iso(today_day(a.today)), a.by or '', a.note or '')
         print('Logged: %s.' % m.VERDICT_WORDS[a.decide])
-    if a.decide or a.timelog or a.usage or a.errors:
+    if a.decide or a.timelog or a.usage or a.errors or a.sales:
         write(a.output or a.project, m.project_json(p, today_day(a.today)))
     return 0
 
@@ -189,9 +189,10 @@ def cmd_logs(a):
             print('%s: %s' % (r['file'], r['error']))
             continue
         s = r['saving']
-        print('%s (%s %s): %d before, %d during, %d outliers left out; saving %s (%s to %s): %s' % (
-            r['file'], r['pilot'], r['title'], r['nBefore'], r['nAfter'], r['excluded'], m.pct_bp(s['point']) if s else '-',
-            m.pct_bp(s['lo']) if s else '-', m.pct_bp(s['hi']) if s else '-', m.VERDICT_WORDS.get(r['verdict'], 'no verdict')))
+        f = m.gbp_pence if r['measure'] == 'sales' else m.pct_bp
+        print('%s (%s %s): %d before, %d during, %d left out; %s %s (%s to %s): %s' % (
+            r['file'], r['pilot'], r['title'], r['nBefore'], r['nAfter'], r['excluded'], 'extra sales a site a day' if r['measure'] == 'sales' else 'saving',
+            f(s['point']) if s else '-', f(s['lo']) if s else '-', f(s['hi']) if s else '-', m.VERDICT_WORDS.get(r['verdict'], 'no verdict')))
     return 0
 
 
@@ -234,6 +235,7 @@ def main(argv=None):
     s.add_argument('--timelog')
     s.add_argument('--usage')
     s.add_argument('--errors')
+    s.add_argument('--sales', help='a daily sales log, for a pilot judged on extra sales')
     s.add_argument('--decide', choices=['scale', 'extend', 'stop'])
     s.add_argument('--by')
     s.add_argument('--note')
