@@ -3,7 +3,6 @@
 import contextlib
 import csv
 import io
-import json
 import os
 import shutil
 import tempfile
@@ -104,6 +103,18 @@ class CompanionTest(unittest.TestCase):
         p = m.read_project(self.read('other.json'))['project']
         self.assertEqual(m.find_pilot(p, 'I19')['evidence']['timelog']['name'], 'pilot-order-timelog.csv')
 
+    def test_reading_or_judging_never_changes_the_project_unless_asked(self):
+        with open(self.project, 'rb') as fh:
+            original = fh.read()
+        code, text = run('--today', '2026-11-28', 'changes', self.project, '--read', os.path.join(h.DATA, 'kettlewick-ideas-november.csv'))
+        self.assertIn('Not saved: add --save', text)
+        code, text = run('--today', '2026-11-28', 'judge', self.project, '--pilot', 'I19', '--timelog', os.path.join(h.DATA, 'pilot-replies-timelog.csv'))
+        self.assertIn('Not saved: add --save', text)
+        with open(self.project, 'rb') as fh:
+            self.assertEqual(fh.read(), original, 'the project file is untouched')
+        code, text = run('--today', '2026-11-28', 'judge', self.project, '--pilot', 'I19', '--timelog', os.path.join(h.DATA, 'pilot-replies-timelog.csv'), '--save')
+        self.assertIn('Wrote ' + self.project, text)
+
     def test_changes_reads_next_quarter_on_top(self):
         code, text = run('--today', '2026-11-28', 'changes', self.project)
         self.assertIn('What changed since Fri 14 Aug 2026', text)
@@ -114,7 +125,7 @@ class CompanionTest(unittest.TestCase):
             fh.write('Idea,Team,Times a month,Minutes each\nLabel printer queue,Production,90,6\n')
         code, text = run('--today', '2026-12-01', 'changes', self.project, '--read', os.path.join(h.DATA, 'kettlewick-ideas-november.csv'), later, '--save')
         self.assertIn('0 new ideas added, 26 already in the project', text)
-        self.assertIn('1 new ideas added', text)
+        self.assertIn('1 new idea added', text)
         self.assertIn('5 new ideas since 14 Aug 2026', text)
         p = m.read_project(self.read('project.json'))['project']
         self.assertEqual(p['snapshot']['date'], '2026-12-01')

@@ -358,6 +358,26 @@ class AgreementTest(unittest.TestCase):
         self.compare([{'op': 'build', 'files': [{'text': export(300, 60), 'name': 'popular.csv'}], 'stamp': '2026-11-28'},
                       {'op': 'build', 'files': [{'text': export(2600, 2500), 'name': 'copies.csv'}], 'stamp': '2026-11-28'}], 'popular ideas')
 
+    def test_review_findings(self):
+        """Loop 7: the cases the independent review found, run through both versions."""
+        practice = ('Your idea,Your name,Which part of the practice do you work in?,What happens today?,Which kinds of AI help would suit it?,Times a month,Minutes each,'
+                    'How much could AI save?,Where is that data held today?,Would clients see the output or talk to it?,Who would be willing to lead a small pilot?\n'
+                    'Read receipts and code them to the ledger,Ann Lee,Bookkeeping,Typing receipts into the ledger,Pull details out of documents or forms,900,4,Half or more,In one system,No,Ann Lee\n'
+                    'Reading receipts and coding them,Ann Lee,Bookkeeping,Sorry if this is a duplicate,Pull details out of documents or forms,800,5,Half or more,In one system,No,\n'
+                    'Year-end pack,Ola Ade,Partners,Pulling the year-end pack together,Draft or write text,6,240,About a quarter to a half,Spread across spreadsheets or emails,Yes,\n'
+                    'Payroll queries,Sam Fox,Payroll,Answering staff payroll questions,Answer questions,120,8,Half or more,In one system,No,Sam Fox\n')
+        jobs = [
+            {'op': 'build', 'project': h.sample_text('sample-project.json'), 'agree': [{'id': 'I14', 'date': '2026-11-28'}, {'id': 'I17', 'date': '2026-11-28'}, {'id': 'I05', 'date': '2026-11-28'}],
+             'stamp': '2026-11-28'},
+            {'op': 'build', 'files': [{'text': practice, 'name': 'practice.csv'}], 'merges': [['I01', 'I02']], 'later': [{'text': practice, 'name': 'practice.csv'}],
+             'settings': {'hourly': [['Partners', 9000], ['Finance', 2350], ['Other', 1800]]}, 'round': {'start': '2027-02-01'}, 'snapshot': '2027-01-25', 'stamp': '2027-01-25'},
+        ]
+        pl = json.loads(h.sample_text('sample-project.json'))['pilots'][1]
+        jobs.append({'op': 'judge', 'charter': dict(pl, evidence={'timelog': {'name': 't', 'text': 'Date,Phase,Minutes\n32/12/2026,before,5\n' * 3 + '2026-10-01,during,4\n' * 3}})})
+        self.compare(jobs, 'review findings')
+        res = h.run_python(jobs[1])
+        self.assertEqual(res['later'][0]['added'], [], 'merged rows are not added back')
+
     def test_damaged_project_files(self):
         base = json.loads(h.sample_text('sample-project.json'))
         variants = ['', 'null', '[]', '{}', '{"app": "other"}', 'not json', '{"ideas": "x"}', '\ufeff' + h.sample_text('sample-project.json')]

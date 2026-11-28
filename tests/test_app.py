@@ -147,7 +147,7 @@ class AppTest(unittest.TestCase):
         page.select_option('#map-0', 'title')
         page.click('[data-act="reread"]')
         page.wait_for_selector('#import-report')
-        self.assertIn('1 ideas added', page.inner_text('#import-report'))
+        self.assertIn('1 idea added', page.inner_text('#import-report'))
         self.assertIn('8 ideas', page.inner_text('#tab-s-ideas'))
 
     def test_paste_a_table_type_an_idea_and_merge(self):
@@ -208,6 +208,7 @@ class AppTest(unittest.TestCase):
         page.click('[data-act="decide"]')
         page.click('[data-act="confirm-yes"]')
         page.wait_for_selector('text=Decided: Scale')
+        self.assertIn('None running now; 2 pilots already decided', page.inner_text('#headline'), 'review 17: the headline after the last running pilot is decided')
         name, text, _ = self.download(page, '[data-act="dl-decisions"]')
         rows = list(csv.reader(io.StringIO(text)))
         self.assertEqual(rows[0][:4], ['Date', 'ID', 'Pilot', 'Decision'])
@@ -238,7 +239,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(text, m.ics_file(an['drafts'] + p['pilots'], m.from_iso('2026-11-28')))
         try:
             import icalendar
-            self.assertEqual(len(icalendar.Calendar.from_ical(text).walk('VEVENT')), 15)
+            self.assertEqual(len(icalendar.Calendar.from_ical(text).walk('VEVENT')), 10, 'only what is still to come')
         except ImportError:
             pass
         self.tab(page, 'evidence')
@@ -262,14 +263,14 @@ class AppTest(unittest.TestCase):
         page.click('[data-act="sample"]') if page.locator('[data-act="sample"]').count() else page.click('#hero-student')
         page.set_input_files('#file-project', path)
         page.wait_for_function("document.querySelector('#tab-s-ideas').textContent.indexOf('9 ideas') === 0")
-        self.assertIn('Project:', page.inner_text('#proj-name'))
+        self.assertIn('Your project', page.inner_text('#proj-name'))
         page.set_input_files('#file-project', self.file('bad.json', '{"not": "a project"'))
         page.wait_for_function("document.querySelector('#toast').textContent.indexOf('not a project file') >= 0")
 
     def test_student_sample_and_estimate_sheets(self):
         page = self.open()
         page.click('#hero-student')
-        self.assertIn('Marrowby Garden Centre', page.inner_text('#proj-name'))
+        self.assertEqual(page.input_value('#org-name'), 'Marrowby Garden Centre')
         self.assertIn('9 ideas', page.inner_text('#tab-s-ideas'))
         name, text, _ = self.download(page, '[data-act="dl-ratings-sheet"]')
         self.assertTrue(text.startswith('Idea ID,Idea,Rater,'))
@@ -325,7 +326,7 @@ class AppTest(unittest.TestCase):
         page.set_input_files('#file-ideas', self.file('huge.csv', 'Idea,Team,Times per month,Minutes each\n' + rows))
         page.wait_for_selector('#import-report .alert')
         self.assertIn('holds up to 5,000 ideas, so 1,000 more ideas were not added', page.inner_text('#import-report'))
-        self.assertIn('5000 ideas', page.inner_text('#tab-s-ideas'))
+        self.assertIn('5,000 ideas', page.inner_text('#tab-s-ideas'))
         for view in ('score', 'pilots', 'ideas'):
             start = time.time()
             self.tab(page, view)
@@ -351,6 +352,102 @@ class AppTest(unittest.TestCase):
         page.click('#hero-own')
         self.assertIn('too big to keep in this browser', page.inner_text('#banner'))
         self.assertIsNone(page.evaluate("localStorage.getItem('proof-of-value-project')"), 'the old copy was removed')
+
+    # ---- Loop 7: the independent review's findings in the browser.
+
+    def test_review_agreeing_pilots_fills_the_round_and_no_more(self):
+        page = self.open()
+        self.tab(page, 'pilots')
+        for _ in range(3):
+            page.click('.charter [data-act="agree"]')
+            page.click('[data-act="confirm-yes"]')
+            page.wait_for_timeout(150)
+        gauges = page.inner_text('.totals')
+        self.assertIn('15 of 16', gauges)
+        self.assertIn('3 of 3', gauges)
+        self.assertIn('already agreed', gauges)
+        self.assertEqual(page.locator('.pot-card').count(), 0, 'nothing more is proposed once the round is full')
+
+    def test_review_organisation_name_and_columns_on_a_phone(self):
+        page = self.open(width=390, height=844)
+        page.click('#hero-own')
+        page.fill('#org-name', 'Hartwell & Pike Accountants')
+        page.press('#org-name', 'Tab')
+        self.assertEqual(page.inner_text('#kicker-org').lower(), 'hartwell & pike accountants')
+        text = ('Your idea,Which part of the practice do you work in?,Would clients see the output?,Times a month,Minutes each\n'
+                'Client onboarding pack,Partners,Yes,20,30\nReceipt coding,Bookkeeping,No,900,4\n')
+        page.set_input_files('#file-ideas', self.file('practice.csv', text))
+        page.wait_for_selector('#import-report')
+        report = page.inner_text('#import-report')
+        self.assertIn('Check the columns', report)
+        self.assertIn('No column was matched to "Personal data"', report)
+        self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390, 'the column chooser fits a phone')
+        self.assertGreater(page.evaluate("document.querySelector('#map-0').getBoundingClientRect().width"), 200, 'the choices are readable')
+        self.assertIn('Partners has no rate of its own', page.inner_text('#view-ideas'))
+        name, _, _ = self.download(page, '#save-project')
+        self.assertTrue(name.startswith('hartwell-pike-accountants'), name)
+
+    def test_review_merge_any_two_by_hand(self):
+        page = self.open()
+        page.click('#hero-own')
+        page.set_input_files('#file-ideas', self.file('two.csv', 'Idea,Team\nChase late payers,Finance\nCredit control emails,Finance\n'))
+        page.wait_for_selector('#import-report')
+        page.click('.hand-merge summary')
+        page.select_option('#mh-keep', 'I01')
+        page.select_option('#mh-drop', 'I02')
+        page.click('[data-act="merge-hand"]')
+        page.click('[data-act="confirm-yes"]')
+        page.wait_for_function("document.querySelector('#tab-s-ideas').textContent.indexOf('1 idea,') === 0")
+
+    def test_review_chart_labels_do_not_collide_on_a_phone(self):
+        page = self.open(width=390, height=844)
+        self.tab(page, 'score')
+        labelled = page.evaluate("[...document.querySelectorAll('#matrix text')].map(t => t.textContent)")
+        for pid in ('I14', 'I17', 'I05'):
+            self.assertIn(pid, labelled, 'every proposed pilot is labelled on the matrix')
+        overlap = """(sel) => { const b = [...document.querySelectorAll(sel)].filter(e => e.getBoundingClientRect().width > 0).map(e => e.getBoundingClientRect());
+          let n = 0; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+            if (b[i].left < b[j].right - 1 && b[j].left < b[i].right - 1 && b[i].top < b[j].bottom - 1 && b[j].top < b[i].bottom - 1) n++; } return n; }"""
+        self.assertEqual(page.evaluate(overlap, '#matrix text'), 0, 'no two matrix labels overlap')
+        self.tab(page, 'evidence')
+        self.assertEqual(page.evaluate(overlap, '#dotstrip text'), 0, 'no two dot-strip labels overlap')
+        self.assertEqual(page.evaluate(overlap, '.interval .tick, .interval .mark span'), 0, 'interval labels stay apart')
+        crossing = page.evaluate("""() => { const m = document.querySelector('.interval .mark.min span').getBoundingClientRect(), t = document.querySelector('.interval .mark.target').getBoundingClientRect();
+          return t.left > m.left && t.left < m.right && t.top < m.bottom; }""")
+        self.assertFalse(crossing, 'the target line does not cut through the minimum label')
+
+    def test_review_text_contrast(self):
+        page = self.open()
+        script = """() => {
+          const lum = (c) => { const v = c.match(/[0-9.]+/g).slice(0, 3).map(Number).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+            return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+          const bg = (el) => { for (; el; el = el.parentElement) { const c = getComputedStyle(el).backgroundColor; if (c && !/rgba[(].*, 0[)]$/.test(c) && c !== 'transparent') return c; } return 'rgb(255, 255, 255)'; };
+          const out = {};
+          for (const sel of ['.hint', '.small.muted', '.rank-body .rt .meta', 'td .s', '.chip.twine', '.btn-terracotta', '.stamp.mini small', '.gauge .gs']) {
+            const el = [...document.querySelectorAll(sel)].find(e => e.getBoundingClientRect().width > 0);
+            if (!el) continue;
+            const a = lum(getComputedStyle(el).color), b = lum(bg(el));
+            out[sel] = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          }
+          return out; }"""
+        ratios = {}
+        for view in ('ideas', 'score', 'pilots', 'evidence'):
+            self.tab(page, view)
+            for sel, ratio in page.evaluate(script).items():
+                ratios[sel] = min(ratio, ratios.get(sel, 99))
+        self.assertGreaterEqual(len(ratios), 6, 'the styles checked are on the page')
+        for sel, ratio in ratios.items():
+            self.assertGreaterEqual(ratio, 4.5, '%s has a contrast of %.2f' % (sel, ratio))
+
+    def test_review_sandboxed_frame_is_not_called_too_big(self):
+        frame_page = self.file('frame2.html', '<!doctype html><title>frame</title><iframe src="%s" style="width:1100px;height:900px" sandbox="allow-scripts allow-downloads"></iframe>' % URL)
+        page = self.open(url='file://' + frame_page)
+        frame = page.frames[1]
+        frame.wait_for_selector('#headline .plant-label')
+        frame.click('#hero-own')
+        frame.wait_for_timeout(200)
+        self.assertNotIn('too big', frame.inner_text('#banner') if frame.is_visible('#banner') else '')
+        self.assertTrue(frame.is_visible('#store-note'), 'it says plainly that projects are not kept here')
 
     def test_inside_a_frame(self):
         frame_page = self.file('frame.html', '<!doctype html><title>frame</title><iframe src="%s" style="width:1100px;height:900px" sandbox="allow-scripts allow-downloads"></iframe>' % URL)

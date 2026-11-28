@@ -614,12 +614,14 @@ RULES = [
     ['submitted', ['timestamp', 'submitted', 'submission', 'completion time', 'start time', 'date'], ['update', 'review', 'pilot']],
     ['email', ['email', 'e-mail'], []],
     ['name', ['your name', 'full name', 'name'], ['idea', 'short name', 'system', 'tool', 'who owns', 'who would', 'owner', 'looks after', 'process', 'task', 'pilot']],
-    ['dept', ['which team', 'your team', 'team', 'department', 'dept', 'part of the business', 'business area', 'function'], ['who would', 'pilot', 'help']],
+    ['dept', ['which team', 'your team', 'team', 'department', 'dept', 'part of the business', 'part of the practice', 'part of the organisation', 'part of the firm',
+              'part of the company', 'business area', 'area do you work', 'do you work in', 'service line', 'function'], ['who would', 'pilot', 'help']],
     ['site', ['which shop', 'which site', 'based at', 'site', 'branch', 'location', 'store'], ['data']],
     ['title', ['idea name', 'short name', 'name your idea', 'idea title', 'give your idea', 'your idea', 'title', 'idea'], ['describe', 'anything else', 'how did you hear', 'pilot']],
     ['process', ['what task', 'which task', 'what process', 'what happens today', 'describe', 'problem', 'process', 'task'],
      ['how many', 'minutes', 'mins', 'how long', 'who would', 'owns', 'systems', 'data', 'per month', 'per task', 'save']],
-    ['help', ['kind of help', 'type of help', 'type of ai', 'what could ai do', 'how could ai help', 'kind of ai', 'ai could do'], []],
+    ['help', ['kind of help', 'type of help', 'type of ai', 'what could ai do', 'how could ai help', 'kind of ai', 'ai could do', 'kinds of help', 'kinds of ai',
+              'types of help', 'types of ai', 'sort of help', 'what help', 'ai help'], []],
     ['volume', ['how many times', 'times a month', 'times per month', 'tasks per month', 'tasks per', 'per month', 'a month', 'volume', 'how often is', 'how often do', 'frequency'],
      ['minute', 'mins', 'how long', '\u00a3', 'cost', 'mistake', 'error', 'wrong', 'sales', 'revenue']],
     ['minutes', ['how many minutes', 'minutes', 'mins', 'how long', 'time taken', 'duration', 'time per task', 'time each'], ['save', 'saving']],
@@ -628,12 +630,18 @@ RULES = [
     ['errCost', ['cost to put right', 'cost of a mistake', 'cost per mistake', 'cost per error', 'put right', 'mistake cost', 'error cost', 'cost to fix'], []],
     ['revenue', ['extra sales', 'more sales', 'bring in', 'revenue', 'sales'], ['till and sales']],
     ['dataOwner', ['who owns', 'owns the data', 'data owner', 'looks after the data', 'who looks after', 'responsible for the data'], []],
-    ['dataWhere', ['where does', 'data live', 'where the data', 'where is the data', 'data kept', 'kept today', 'stored', 'data is held'], []],
+    ['dataWhere', ['where does', 'data live', 'where the data', 'where is the data', 'where is that data', 'data kept', 'kept today', 'stored', 'data is held',
+                   'data held', 'is held', 'held today', 'kept'], []],
     ['systems', ['which systems', 'systems', 'software', 'work with', 'connect to', 'integrat'], []],
-    ['customer', ['customers see', 'customer-facing', 'customer facing', 'talk to it', 'customers use', 'customers interact'], []],
-    ['personal', ['personal information', 'personal data', 'personal details', 'about customers or staff', 'personal'], []],
-    ['people', ['decisions about people', 'decide about people', 'about people', 'decisions about staff', 'hiring'], []],
-    ['owner', ['run a small pilot', 'willing to run', 'run a pilot', 'lead the pilot', 'pilot owner', 'pilot lead', 'who would lead', 'who would run', 'owner'], ['data']],
+    ['customer', ['customers see', 'customer-facing', 'customer facing', 'talk to it', 'customers use', 'customers interact', 'clients see', 'client-facing',
+                  'client facing', 'clients use', 'would clients', 'would customers', 'would patients', 'would members', 'would students', 'would the public',
+                  'public see', 'patients see', 'students see', 'members see', 'see the output'], ['personal', 'decision']],
+    ['personal', ['personal information', 'personal data', 'personal details', 'about customers or staff', 'personal', 'confidential', 'sensitive',
+                  'special category', 'client data', 'patient data'], []],
+    ['people', ['decisions about people', 'decide about people', 'about people', 'decisions about staff', 'hiring', 'decisions about clients',
+                'decisions about customers', 'decisions about individuals', 'decisions about', 'decide things about', 'who gets'], []],
+    ['owner', ['run a small pilot', 'willing to run', 'run a pilot', 'lead the pilot', 'pilot owner', 'pilot lead', 'who would lead', 'who would run', 'owner',
+               'willing to lead', 'lead a small pilot', 'lead a pilot', 'champion', 'would lead', 'be willing'], ['data']],
     ['notes', ['anything else', 'other comments', 'comments', 'notes', 'other information'], []],
 ]
 
@@ -1025,7 +1033,19 @@ def title_case(s):
 
 
 def normalise_dept(raw):
+    """The team name as it was typed, tidied: spaces squashed, and a capital first letter when it was typed all in lower case."""
     t = squash(raw)
+    if not t:
+        return ''
+    c = ord(t[0])
+    if lower_ascii(t) == t and 97 <= c <= 122:
+        t = chr(c - 32) + t[1:]
+    return t
+
+
+def team_group(dept):
+    """The kind of team a name belongs to, used only for default rates, team sizes and counting teams."""
+    t = squash(dept or '')
     if not t:
         return ''
     wl = ' ' + ' '.join(words(t)) + ' '
@@ -1033,7 +1053,13 @@ def normalise_dept(raw):
         for a in aliases:
             if ' ' + a + ' ' in wl:
                 return name
-    return title_case(t)
+    return ''
+
+
+def same_team(a, b):
+    if not a or not b:
+        return False
+    return (team_group(a) or lower_ascii(squash(a))) == (team_group(b) or lower_ascii(squash(b)))
 
 
 _RX_MULTI = re.compile(r'[;|\n]')
@@ -1240,9 +1266,34 @@ def read_ideas(text, file_name=None, override=None):
             res['messages'].append({'row': rec['rec'], 'field': nt['field'], 'level': nt['level'],
                                     'text': 'Row %d, "%s": %s.' % (rec['rec'], short_header(header), nt['text'])})
         res['ideas'].append(idea)
+    if res['ideas']:
+        # Questions that scoring or the governance flags rely on: say plainly when none of the columns answers them.
+        for wk, consequence in WATCH:
+            if wk not in mapped:
+                res['messages'].append({'row': 0, 'field': wk, 'level': 'error', 'text': 'No column was matched to "' + field_label(wk) + '", so ' + consequence +
+                                        '. If your form asked it, choose that column under Which column is which.'})
+                continue
+            if all(x[wk] is None or x[wk] == '' for x in res['ideas']):
+                res['messages'].append({'row': 0, 'field': wk, 'level': 'error', 'text': 'The "' + short_header(t['headers'][mapped[wk]]) +
+                                        '" column is empty in every row, so ' + consequence + '.'})
+        for mp in mapping:
+            if mp['field'] or not looks_like_question(mp['header']):
+                continue
+            res['messages'].append({'row': 0, 'field': '', 'level': 'note', 'text': 'The column "' + short_header(mp['header']) +
+                                    "\" was not matched to any question, so its answers are kept only in each idea's notes. If it answers one of the questions, choose it under Which column is which."})
     if not res['ideas'] and not res['error']:
         res['error'] = 'No ideas could be read from this file.'
     return res
+
+
+WATCH = [['dept', 'every idea has no team and is valued at the default hourly rate'], ['volume', 'no idea can be valued until it has how many times a month'],
+         ['minutes', 'no idea can be valued until it has minutes per task'], ['customer', 'no idea is flagged for customers or clients seeing it'],
+         ['personal', 'no idea is flagged for using personal data'], ['people', 'no idea is flagged for helping make decisions about people']]
+
+
+def looks_like_question(h):
+    s = squash(h)
+    return s != '' and (s[-1] == '?' or len(s.split(' ')) >= 5)
 
 
 # ------------------------------------------------------------------ the project
@@ -1278,6 +1329,7 @@ def default_settings():
         'userCost': 1200,
         'systemRunCost': 2500,
         'margin': 50,
+        'longestWeeks': 12,
     }
 
 
@@ -1288,7 +1340,7 @@ def default_round():
 
 def new_project():
     return {'app': APP, 'version': VERSION, 'saved': '', 'settings': default_settings(), 'round': default_round(), 'ideas': [], 'notDuplicates': [],
-            'pilots': [], 'decisions': [], 'imports': [], 'snapshot': None}
+            'mergedKeys': [], 'pilots': [], 'decisions': [], 'imports': [], 'snapshot': None}
 
 
 def idea_key(idea):
@@ -1318,12 +1370,19 @@ def add_ideas(project, read, date=''):
     out = {'added': [], 'repeats': 0, 'capped': 0, 'messages': []}
     for x in project['ideas']:
         keys[idea_key(x)] = x['id']
+    # Rows merged into another idea are remembered, so reading the same export again does not bring them back.
+    merged = set()
+    for mk in project['mergedKeys']:
+        if not keys.get(mk['key']):
+            keys[mk['key']] = mk['id']
+            merged.add(mk['key'])
     n = next_number(project)
     for idea in read['ideas']:
         key = idea_key(idea)
         if keys.get(key):
             out['repeats'] += 1
-            out['messages'].append(idea['source'] + ' repeats ' + keys[key] + ' word for word, so it was not added again.')
+            out['messages'].append(idea['source'] + (' was merged into ' + keys[key] + ' before' if key in merged else ' repeats ' + keys[key] + ' word for word') +
+                                   ', so it was not added again.')
             continue
         if len(project['ideas']) >= MAX_IDEAS:
             out['capped'] += 1
@@ -1375,17 +1434,25 @@ STOP = ['a', 'an', 'the', 'and', 'or', 'of', 'to', 'for', 'in', 'on', 'at', 'by'
 STOP_SET = set(STOP)
 
 
+CONSONANTS = 'bcdfghjklmnpqrstvwxyz'
+
+
 def stem(w):
-    n = utf16_len(w)
-    if n > 5 and w[-3:] == 'ing':
-        return w[:-3]
-    if n > 4 and w[-2:] == 'ed':
-        return w[:-2]
-    if n > 4 and w[-3:] == 'ies':
-        return w[:-3] + 'y'
-    if n > 3 and w[-1:] == 's' and w[-2:] != 'ss':
-        return w[:-1]
-    return w
+    """A light stemmer: "code", "codes", "coded" and "coding" all become "cod"; "plan" and "planning" both "plan"."""
+    s = w
+    if utf16_len(s) > 5 and s[-3:] == 'ing':
+        s = s[:-3]
+    elif utf16_len(s) > 4 and s[-2:] == 'ed' and s[-3:] != 'eed':
+        s = s[:-2]
+    elif utf16_len(s) > 4 and s[-3:] == 'ies':
+        return s[:-3] + 'y'
+    elif utf16_len(s) > 3 and s[-1:] == 's' and s[-2:] not in ('ss', 'us', 'is'):
+        s = s[:-1]
+    if utf16_len(s) > 3 and s[-1:] == 'e':
+        s = s[:-1]
+    if utf16_len(s) > 3 and s[-1:] in CONSONANTS and s[-1:] != '' and s[-1:] == s[-2:-1]:
+        s = s[:-1]
+    return s
 
 
 def key_words(text):
@@ -1443,7 +1510,7 @@ def find_duplicates(project):
                 continue
             al = overlap(kw[i], kw[j])
             tt = overlap(tw[i], tw[j])
-            same = a['dept'] != '' and a['dept'] == b['dept']
+            same = same_team(a['dept'], b['dept'])
             sh = len(al['shared'])
             short = min(len(kw[i]), len(kw[j]))
             sim = (100 * sh) // short if short else 0
@@ -1477,6 +1544,7 @@ def merge_ideas(project, keep_id, drop_id):
     if not keep or not drop or keep is drop:
         return ''
     filled = []
+    keep_key, drop_key, mk = idea_key(keep), idea_key(drop), project['mergedKeys']
     for p in drop['raisedBy']:
         if p not in keep['raisedBy']:
             keep['raisedBy'].append(p)
@@ -1499,6 +1567,14 @@ def merge_ideas(project, keep_id, drop_id):
         keep[k] = merge_tri(keep[k], drop[k])
     keep['mergedFrom'].append(drop['id'] + ' ' + drop['title'])
     keep['mergedFrom'].extend(drop['mergedFrom'])
+    # Remember both rows as they were read, so next quarter's export does not add them back.
+    for x in mk:
+        if x['id'] == drop['id']:
+            x['id'] = keep['id']
+    if idea_key(keep) != keep_key and not any(x['key'] == keep_key for x in mk):
+        mk.append({'key': keep_key, 'id': keep['id']})
+    if not any(x['key'] == drop_key for x in mk):
+        mk.append({'key': drop_key, 'id': keep['id']})
     project['ideas'] = [x for x in project['ideas'] if x['id'] != drop['id']]
     r = project['round']
     r['pinned'] = [x for x in r['pinned'] if x != drop['id']]
@@ -1529,19 +1605,30 @@ def missing_text(keys):
 USERS = [['Shops', 12], ['Production', 8], ['Customer service', 6]]
 
 
-def hourly_for(settings, dept):
-    other = 1800
+def rate_for(settings, dept):
+    """The team's own rate ('own'), else the rate for its kind of team ('like'), else the default ('default')."""
+    other, low, group, like = 1800, lower_ascii(squash(dept or '')), team_group(dept), None
     for name, v in settings['hourly']:
-        if name == dept:
-            return v
         if name == 'Other':
             other = v
-    return other
+            continue
+        if low and lower_ascii(name) == low:
+            return {'pence': v, 'source': 'own', 'like': ''}
+        if group and name == group and like is None:
+            like = v
+    if like is not None:
+        return {'pence': like, 'source': 'like', 'like': group}
+    return {'pence': other, 'source': 'default', 'like': ''}
+
+
+def hourly_for(settings, dept):
+    return rate_for(settings, dept)['pence']
 
 
 def users_for(dept):
+    g = team_group(dept)
     for name, v in USERS:
-        if name == dept:
+        if name == g:
             return v
     return 4
 
@@ -1639,7 +1726,7 @@ def score_idea(idea, settings):
     nsys = len(idea['systems'])
     integ = 5 if nsys == 0 else 4 if nsys == 1 else 3 if nsys == 2 else 2 if nsys == 3 else 1
     sk = skill_score(idea['help'])
-    ch = 4 - (1 if idea['dept'] in ('Shops', 'Production') else 0) - (1 if idea['customer'] in ('yes', 'unsure') else 0)
+    ch = 4 - (1 if team_group(idea['dept']) in ('Shops', 'Production') else 0) - (1 if idea['customer'] in ('yes', 'unsure') else 0)
     s['easeFrom'] = {'data': d, 'integration': integ, 'skills': sk, 'change': ch}
     s['ease'] = {'data': clamp(set_val(idea, 'feasData', d), 1, 5), 'integration': clamp(set_val(idea, 'feasIntegration', integ), 1, 5),
                  'skills': clamp(set_val(idea, 'feasSkills', sk), 1, 5), 'change': clamp(set_val(idea, 'feasChange', ch), 1, 5)}
@@ -1664,7 +1751,7 @@ def score_idea(idea, settings):
     s['priority'] = clamp(base - settings['riskPenalty'] * len(s['flags']), 0, 100)
     hi_v = s['expected'] >= settings['valueLine']
     lo_e = s['effort'] <= settings['effortLine']
-    s['quadrant'] = ('Quick win' if lo_e else 'Big bet') if hi_v else ('Fill-in' if lo_e else 'Not now')
+    s['quadrant'] = ('Quick win' if lo_e else 'Big bet') if hi_v else ('Fill-in' if lo_e else 'Hard going')
     m = s['monthly']
     s['mainDriver'] = 'time' if m['time'][1] >= m['errors'][1] and m['time'][1] >= m['revenue'][1] else ('errors' if m['errors'][1] >= m['revenue'][1] else 'revenue')
     return s
@@ -1691,7 +1778,7 @@ def reason_for(s, prev, settings):
     if not s['complete']:
         return 'Not ranked with the others yet: it needs ' + missing_text([k for k in s['missing'] if k in ('volume', 'minutes')]) + \
             ' before it can be valued. Fill these in and it takes its place.'
-    parts = ['Worth about ' + gbp(s['expected']) + ' a year (' + gbp(s['annual'][0]) + ' to ' + gbp(s['annual'][2]) + '), mostly from ' + driver_text(s)]
+    parts = ['Expected ' + gbp(s['expected']) + ' a year (likely ' + gbp(s['annual'][1]) + ', range ' + gbp(s['annual'][0]) + ' to ' + gbp(s['annual'][2]) + '), mostly from ' + driver_text(s)]
     low = None
     for key, label in EASE_LABELS:
         v = s['ease'][key]
@@ -1822,9 +1909,11 @@ def what_more(project, scored):
     return out
 
 
-def charter_checks(c, today):
+def charter_checks(c, today, longest=None):
     out = []
     d = charter_dates(c)
+    if longest is None:
+        longest = 12
 
     def add(level, text):
         out.append({'level': level, 'text': text})
@@ -1833,6 +1922,10 @@ def charter_checks(c, today):
     if c['measure'] == 'sales':
         if c['baselineWeeks'] < 2:
             add('fix', 'A sales baseline shorter than two weeks catches too few trading days; make it at least two weeks.')
+    elif c['volume'] > 0 and weeks_to_time(c) > longest:
+        add('fix', 'At about ' + fmt_int(c['volume']) + ' tasks a month it would take ' + plural(weeks_to_time(c), 'week') + ' to time the ' + fmt_int(c['samples']) +
+            ' tasks needed, before the pilot and again during it, longer than the ' + plural(longest, 'week') +
+            ' this project allows. Pilot it on a busier task, judge it another way, or accept a much wider interval.')
     elif c['volume'] > 0:
         per_week = c['volume'] * 7
         in_base = (per_week * c['baselineWeeks']) // 30
@@ -1862,7 +1955,12 @@ def charter_checks(c, today):
     return out
 
 
-def not_worth(c):
+def weeks_to_time(c):
+    """Weeks of tasks needed to time the charter's sample before the pilot (and as many again during it); 0 when unknown."""
+    return 0 if c['measure'] == 'sales' or not c['volume'] > 0 or not c['samples'] > 0 else ceil_div(c['samples'] * 30, c['volume'] * 7)
+
+
+def not_worth(c, settings=None):
     if c['measure'] == 'sales':
         if c['salesMinimum'] > c['salesTarget']:
             return 'not worth piloting as estimated: the likely extra sales (' + gbp_pence(c['salesTarget']) + ' a site a day) are below the ' + \
@@ -1876,6 +1974,12 @@ def not_worth(c):
         return 'not worth piloting as estimated: the likely saving (%d%%) is below the %d%% it needs to pay back' % (c['target'], c['minimum'])
     if c['payback'] is None:
         return 'not worth piloting as estimated: running it at scale would cost more than its likely value'
+    longest = settings['longestWeeks'] if settings else 12
+    wk = weeks_to_time(c)
+    if wk > longest:
+        return 'cannot be measured in a sensible time: at about ' + fmt_int(c['volume']) + ' tasks a month it would take ' + plural(wk, 'week') + ' to time the ' + \
+            fmt_int(c['samples']) + ' tasks needed, before the pilot and again during it (this project allows ' + plural(longest, 'week') + \
+            '); pilot it on a busier task or judge it another way'
     return ''
 
 
@@ -1889,7 +1993,8 @@ def choose_portfolio(project, scored, explain=True, cache=None):
     capacity, budget or places."""
     r = project['round']
     ideas = None
-    res = {'chosen': [], 'left': [], 'weeks': 0, 'spend': 0, 'obj': 0, 'nodes': 0, 'proven': True, 'searched': 0, 'messages': [], 'objective': r['objective']}
+    res = {'chosen': [], 'left': [], 'weeks': 0, 'spend': 0, 'obj': 0, 'nodes': 0, 'proven': True, 'searched': 0, 'messages': [], 'objective': r['objective'],
+           'committed': [], 'committedWeeks': 0, 'committedSpend': 0}
 
     def obj_of(s):
         return s['expected'] if r['objective'] == 'value' else s['priority']
@@ -1909,7 +2014,7 @@ def choose_portfolio(project, scored, explain=True, cache=None):
         else:
             if ideas is None:
                 ideas = idea_index(project)
-            why = not_worth(charter_for(s, ideas.get(s['id']), project))
+            why = not_worth(charter_for(s, ideas.get(s['id']), project), project['settings'])
         if cache is not None:
             cache[s['id']] = why
         if why:
@@ -1926,8 +2031,27 @@ def choose_portfolio(project, scored, explain=True, cache=None):
             res['left'].append({'id': it['id'], 'title': it['title'], 'why': 'outside the %d best-scoring ideas the search looks at' % SEARCH_MAX, 'eligible': False})
         res['messages'].append('Only the %d best-scoring eligible ideas were searched.' % SEARCH_MAX)
         elig = elig[:SEARCH_MAX]
+    # Pilots already agreed for this round (starting on or after its start; any agreed pilot when the round has no start)
+    # use up its people-weeks, budget and places before anything else is chosen.
     cap_left, bud_left, slots = r['capacity'], r['budget'], r['maxPilots']
     fixed = []
+    r_start = from_iso(r['start'])
+    for pl in project['pilots']:
+        ps = from_iso(pl['start'])
+        if (pl['status'] != 'agreed') if r_start is None else (ps is None or ps < r_start):
+            continue
+        res['committed'].append({'id': pl['ideaId'], 'title': pl['title'], 'weeks': pl['effort'], 'spend': pl['spend'], 'status': pl['status']})
+        res['committedWeeks'] += pl['effort']
+        res['committedSpend'] += pl['spend']
+        cap_left -= pl['effort']
+        bud_left -= pl['spend']
+        slots -= 1
+    if cap_left < 0 or bud_left < 0 or slots < 0:
+        res['messages'].append('The pilots already agreed for this round use ' + plural(res['committedWeeks'], 'people-week') + ', ' + gbp(res['committedSpend']) + ' and ' +
+                               plural(len(res['committed']), 'place') + ', more than the round allows, so nothing more can be added.')
+        cap_left, bud_left, slots = max(0, cap_left), max(0, bud_left), max(0, slots)
+    after = 'the pilots already agreed' if res['committed'] else ''
+    # Pinned ideas go in next, in rank order, while they fit.
     forced.sort(key=lambda a: a['rank'])
     for f in forced:
         if slots > 0 and f['weeks'] <= cap_left and f['spend'] <= bud_left:
@@ -1936,7 +2060,10 @@ def choose_portfolio(project, scored, explain=True, cache=None):
             bud_left -= f['spend']
             slots -= 1
         else:
-            res['left'].append({'id': f['id'], 'title': f['title'], 'why': 'pinned by you, but it does not fit alongside the earlier pinned ideas', 'eligible': False})
+            res['left'].append({'id': f['id'], 'title': f['title'], 'why': 'pinned by you, but it does not fit alongside ' + (after + ' and ' if after else '') +
+                                'the earlier pinned ideas', 'eligible': False})
+    if fixed:
+        after = after + ' and the pinned ideas' if after else 'the pinned ideas'
     fixed_obj = sum(f['obj'] for f in fixed)
     best = search_best(elig, cap_left, bud_left, slots)
     res['nodes'] = best['nodes']
@@ -1970,10 +2097,10 @@ def choose_portfolio(project, scored, explain=True, cache=None):
             w = 'needs %d people-weeks, more than the whole round (%d)' % (it['weeks'], r['capacity'])
         elif it['spend'] > r['budget']:
             w = 'needs ' + gbp(it['spend']) + ', more than the whole budget (' + gbp(r['budget']) + ')'
-        elif r['maxPilots'] - len(fixed) <= 0:
-            w = 'no pilot places left after the pinned ideas'
+        elif slots <= 0:
+            w = 'no pilot places left after ' + after if after else 'the round has no pilot places'
         elif it['weeks'] > cap_left or it['spend'] > bud_left:
-            w = 'does not fit next to the pinned ideas'
+            w = 'does not fit next to ' + after
         else:
             rest = [x for x in elig if x is not it]
             alt = search_best(rest, cap_left - it['weeks'], bud_left - it['spend'], slots - 1)
@@ -2226,7 +2353,7 @@ def ics_file(charters, stamp_day):
     stamp = iso(stamp_day).replace('-', '') + 'T000000Z'
     for c in charters:
         d = charter_dates(c)
-        if not d:
+        if not d or c['status'] in ('scaled', 'stopped'):
             continue
         sales = c['measure'] == 'sales'
         bar = gbp_pence(c['salesMinimum']) + ' a site a day' if sales else '%d%%' % c['minimum']
@@ -2240,6 +2367,11 @@ def ics_file(charters, stamp_day):
                         'Judge the pilot against the rule agreed up front: scale if the whole %d%% interval is at or above ' % c['level'] + bar +
                         ', stop if it is all below, otherwise extend once.'])
         for kind, day, summary, desc in evs:
+            if day < stamp_day:
+                # A review that is overdue goes in on the day the file is made; anything else already past is left out.
+                if kind != 'review' or c['status'] != 'agreed':
+                    continue
+                kind, day, summary = 'review', stamp_day, 'Overdue review: ' + c['title'] + ' (due ' + date_short(day) + ')'
             lines.append('BEGIN:VEVENT')
             lines.append('UID:' + c['ideaId'] + '-' + kind + '-' + iso(day) + '@proof-of-value')
             lines.append('DTSTAMP:' + stamp)
@@ -2435,6 +2567,9 @@ def read_time_log(text, charter, file_name=None):
         if why:
             res['messages'].append('Row %d: %s, so it was left out.' % (rec['rec'], why))
             continue
+        if 'date' in cols and squash(cell('date')) and not parse_when(cell('date')):
+            res['messages'].append('Row %d: the date "%s" could not be read; the phase column said %s the pilot, so the row still counts.' %
+                                   (rec['rec'], squash(cell('date')), 'before' if ph == 'before' else 'during'))
         ec = {'v': 0, 'blank': True}
         if res['hasErrors']:
             ec = count_of(cell('errors'))
@@ -3648,7 +3783,7 @@ def clean_project(raw):
     ints = [['fullMarks', 1, 10 ** 12], ['weekCost', 0, 10 ** 9], ['spread', 0, 90], ['governanceWeeks', 0, 52], ['riskPenalty', 0, 100], ['valueLine', 0, 10 ** 12],
             ['effortLine', 0, 1000], ['pilotWeeks', 1, 104], ['baselineWeeks', 0, 52], ['extendWeeks', 1, 52], ['cv', 1, 500], ['paybackLimit', 1, 120],
             ['adoptionMin', 0, 100], ['errorGuard', 0, 1000], ['toolCost', 0, 10 ** 9], ['connectCost', 0, 10 ** 9], ['userCost', 0, 10 ** 9], ['systemRunCost', 0, 10 ** 9],
-            ['margin', 0, 100]]
+            ['margin', 0, 100], ['longestWeeks', 2, 104]]
     for k, lo, hi in ints:
         d[k] = as_int(s.get(k), d[k], lo, hi)
     d['level'] = int(s.get('level')) if is_int(s.get('level')) and s.get('level') in (80, 90, 95) else 90
@@ -3679,6 +3814,10 @@ def clean_project(raw):
     rd['pinned'] = [i for i in as_list(r.get('pinned')) if i in seen]
     rd['excluded'] = [i for i in as_list(r.get('excluded')) if i in seen]
     p['notDuplicates'] = as_list(raw.get('notDuplicates'))
+    for mkx in raw.get('mergedKeys') if isinstance(raw.get('mergedKeys'), list) else []:
+        if isinstance(mkx, dict) and isinstance(mkx.get('key'), str) and mkx['key'] and isinstance(mkx.get('id'), str) and _RX_ID.match(mkx['id']) and \
+                not any(z['key'] == mkx['key'] for z in p['mergedKeys']):
+            p['mergedKeys'].append({'key': mkx['key'], 'id': mkx['id']})
     pseen = set()
     for x in raw.get('pilots') if isinstance(raw.get('pilots'), list) else []:
         if not isinstance(x, dict):

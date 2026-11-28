@@ -405,12 +405,14 @@ var PoV = (function () {
     ['submitted', ['timestamp', 'submitted', 'submission', 'completion time', 'start time', 'date'], ['update', 'review', 'pilot']],
     ['email', ['email', 'e-mail'], []],
     ['name', ['your name', 'full name', 'name'], ['idea', 'short name', 'system', 'tool', 'who owns', 'who would', 'owner', 'looks after', 'process', 'task', 'pilot']],
-    ['dept', ['which team', 'your team', 'team', 'department', 'dept', 'part of the business', 'business area', 'function'], ['who would', 'pilot', 'help']],
+    ['dept', ['which team', 'your team', 'team', 'department', 'dept', 'part of the business', 'part of the practice', 'part of the organisation', 'part of the firm',
+              'part of the company', 'business area', 'area do you work', 'do you work in', 'service line', 'function'], ['who would', 'pilot', 'help']],
     ['site', ['which shop', 'which site', 'based at', 'site', 'branch', 'location', 'store'], ['data']],
     ['title', ['idea name', 'short name', 'name your idea', 'idea title', 'give your idea', 'your idea', 'title', 'idea'], ['describe', 'anything else', 'how did you hear', 'pilot']],
     ['process', ['what task', 'which task', 'what process', 'what happens today', 'describe', 'problem', 'process', 'task'],
       ['how many', 'minutes', 'mins', 'how long', 'who would', 'owns', 'systems', 'data', 'per month', 'per task', 'save']],
-    ['help', ['kind of help', 'type of help', 'type of ai', 'what could ai do', 'how could ai help', 'kind of ai', 'ai could do'], []],
+    ['help', ['kind of help', 'type of help', 'type of ai', 'what could ai do', 'how could ai help', 'kind of ai', 'ai could do', 'kinds of help', 'kinds of ai',
+              'types of help', 'types of ai', 'sort of help', 'what help', 'ai help'], []],
     ['volume', ['how many times', 'times a month', 'times per month', 'tasks per month', 'tasks per', 'per month', 'a month', 'volume', 'how often is', 'how often do', 'frequency'],
       ['minute', 'mins', 'how long', '\u00a3', 'cost', 'mistake', 'error', 'wrong', 'sales', 'revenue']],
     ['minutes', ['how many minutes', 'minutes', 'mins', 'how long', 'time taken', 'duration', 'time per task', 'time each'], ['save', 'saving']],
@@ -419,12 +421,18 @@ var PoV = (function () {
     ['errCost', ['cost to put right', 'cost of a mistake', 'cost per mistake', 'cost per error', 'put right', 'mistake cost', 'error cost', 'cost to fix'], []],
     ['revenue', ['extra sales', 'more sales', 'bring in', 'revenue', 'sales'], ['till and sales']],
     ['dataOwner', ['who owns', 'owns the data', 'data owner', 'looks after the data', 'who looks after', 'responsible for the data'], []],
-    ['dataWhere', ['where does', 'data live', 'where the data', 'where is the data', 'data kept', 'kept today', 'stored', 'data is held'], []],
+    ['dataWhere', ['where does', 'data live', 'where the data', 'where is the data', 'where is that data', 'data kept', 'kept today', 'stored', 'data is held',
+                   'data held', 'is held', 'held today', 'kept'], []],
     ['systems', ['which systems', 'systems', 'software', 'work with', 'connect to', 'integrat'], []],
-    ['customer', ['customers see', 'customer-facing', 'customer facing', 'talk to it', 'customers use', 'customers interact'], []],
-    ['personal', ['personal information', 'personal data', 'personal details', 'about customers or staff', 'personal'], []],
-    ['people', ['decisions about people', 'decide about people', 'about people', 'decisions about staff', 'hiring'], []],
-    ['owner', ['run a small pilot', 'willing to run', 'run a pilot', 'lead the pilot', 'pilot owner', 'pilot lead', 'who would lead', 'who would run', 'owner'], ['data']],
+    ['customer', ['customers see', 'customer-facing', 'customer facing', 'talk to it', 'customers use', 'customers interact', 'clients see', 'client-facing',
+                  'client facing', 'clients use', 'would clients', 'would customers', 'would patients', 'would members', 'would students', 'would the public',
+                  'public see', 'patients see', 'students see', 'members see', 'see the output'], ['personal', 'decision']],
+    ['personal', ['personal information', 'personal data', 'personal details', 'about customers or staff', 'personal', 'confidential', 'sensitive',
+                  'special category', 'client data', 'patient data'], []],
+    ['people', ['decisions about people', 'decide about people', 'about people', 'decisions about staff', 'hiring', 'decisions about clients',
+                'decisions about customers', 'decisions about individuals', 'decisions about', 'decide things about', 'who gets'], []],
+    ['owner', ['run a small pilot', 'willing to run', 'run a pilot', 'lead the pilot', 'pilot owner', 'pilot lead', 'who would lead', 'who would run', 'owner',
+               'willing to lead', 'lead a small pilot', 'lead a pilot', 'champion', 'would lead', 'be willing'], ['data']],
     ['notes', ['anything else', 'other comments', 'comments', 'notes', 'other information'], []]
   ];
 
@@ -691,13 +699,27 @@ var PoV = (function () {
     return out.join(' ');
   }
   function normaliseDept(raw) {
+    // The team name as it was typed, tidied: spaces squashed, and a capital first letter when it was typed all in lower case.
     var t = squash(raw);
+    if (!t) return '';
+    var c = t.charCodeAt(0);
+    if (lowerAscii(t) === t && c >= 97 && c <= 122) t = String.fromCharCode(c - 32) + t.slice(1);
+    return t;
+  }
+  function teamGroup(dept) {
+    // The kind of team a name belongs to ("Bookkeeping" is a finance team), used only for default rates, team sizes and
+    // counting teams; the name people typed is what is shown and saved.
+    var t = squash(dept || '');
     if (!t) return '';
     var wl = ' ' + words(t).join(' ') + ' ';
     for (var i = 0; i < DEPTS.length; i++) {
       for (var k = 0; k < DEPTS[i][1].length; k++) if (has(wl, ' ' + DEPTS[i][1][k] + ' ')) return DEPTS[i][0];
     }
-    return titleCase(t);
+    return '';
+  }
+  function sameTeam(a, b) {
+    if (!a || !b) return false;
+    return (teamGroup(a) || lowerAscii(squash(a))) === (teamGroup(b) || lowerAscii(squash(b)));
   }
   function splitMulti(raw, options) {
     var s = squash(raw);
@@ -853,8 +875,33 @@ var PoV = (function () {
       }
       res.ideas.push(out.idea);
     }
+    if (res.ideas.length) {
+      // Questions that scoring or the governance flags rely on: say plainly when none of the columns answers them.
+      for (var wi = 0; wi < WATCH.length; wi++) {
+        var wk = WATCH[wi][0];
+        if (mapped[wk] === undefined) {
+          res.messages.push({ row: 0, field: wk, level: 'error', text: 'No column was matched to "' + fieldLabel(wk) + '", so ' + WATCH[wi][1] +
+            '. If your form asked it, choose that column under Which column is which.' });
+          continue;
+        }
+        var allBlank = true;
+        for (var q = 0; q < res.ideas.length; q++) { var fv = res.ideas[q][wk]; if (fv !== null && fv !== '') { allBlank = false; break; } }
+        if (allBlank) res.messages.push({ row: 0, field: wk, level: 'error', text: 'The "' + shortHeader(t.headers[mapped[wk]]) + '" column is empty in every row, so ' + WATCH[wi][1] + '.' });
+      }
+      for (c = 0; c < mapping.length; c++) {
+        if (mapping[c].field || !looksLikeQuestion(mapping[c].header)) continue;
+        res.messages.push({ row: 0, field: '', level: 'note', text: 'The column "' + shortHeader(mapping[c].header) + '" was not matched to any question, so its answers are kept only in each idea\'s notes. If it answers one of the questions, choose it under Which column is which.' });
+      }
+    }
     if (!res.ideas.length && !res.error) res.error = 'No ideas could be read from this file.';
     return res;
+  }
+  var WATCH = [['dept', 'every idea has no team and is valued at the default hourly rate'], ['volume', 'no idea can be valued until it has how many times a month'],
+    ['minutes', 'no idea can be valued until it has minutes per task'], ['customer', 'no idea is flagged for customers or clients seeing it'],
+    ['personal', 'no idea is flagged for using personal data'], ['people', 'no idea is flagged for helping make decisions about people']];
+  function looksLikeQuestion(h) {
+    var s = squash(h);
+    return s !== '' && (s[s.length - 1] === '?' || s.split(' ').length >= 5);
   }
   function shortHeader(h) {
     var w = squash(h).split(' ');
@@ -892,15 +939,16 @@ var PoV = (function () {
       connectCost: 40000,
       userCost: 1200,
       systemRunCost: 2500,
-      margin: 50
+      margin: 50,
+      longestWeeks: 12
     };
   }
   function defaultRound() {
     return { name: 'Next round', start: '', capacity: 16, budget: 600000, maxPilots: 3, objective: 'score', includeFlagged: true, pinned: [], excluded: [] };
   }
   function newProject() {
-    return { app: APP, version: VERSION, saved: '', settings: defaultSettings(), round: defaultRound(), ideas: [], notDuplicates: [], pilots: [], decisions: [], imports: [],
-      snapshot: null };
+    return { app: APP, version: VERSION, saved: '', settings: defaultSettings(), round: defaultRound(), ideas: [], notDuplicates: [], mergedKeys: [], pilots: [], decisions: [],
+      imports: [], snapshot: null };
   }
   function ideaKey(idea) {
     return lowerAscii(squash((idea.raisedBy[0] || '') + '|' + idea.title + '|' + idea.process + '|' + idea.submitted));
@@ -920,10 +968,17 @@ var PoV = (function () {
     // so next quarter's export can be read on top of this one. Returns {added, repeats, messages}.
     var keys = Object.create(null), i, out = { added: [], repeats: 0, capped: 0, messages: [] };
     for (i = 0; i < project.ideas.length; i++) keys[ideaKey(project.ideas[i])] = project.ideas[i].id;
+    // Rows merged into another idea are remembered, so reading the same export again does not bring them back.
+    var merged = Object.create(null);
+    for (i = 0; i < project.mergedKeys.length; i++) if (!keys[project.mergedKeys[i].key]) { keys[project.mergedKeys[i].key] = project.mergedKeys[i].id; merged[project.mergedKeys[i].key] = true; }
     var n = nextNumber(project);
     for (i = 0; i < read.ideas.length; i++) {
       var idea = read.ideas[i], key = ideaKey(idea);
-      if (keys[key]) { out.repeats++; out.messages.push(idea.source + ' repeats ' + keys[key] + ' word for word, so it was not added again.'); continue; }
+      if (keys[key]) {
+        out.repeats++;
+        out.messages.push(idea.source + (merged[key] ? ' was merged into ' + keys[key] + ' before' : ' repeats ' + keys[key] + ' word for word') + ', so it was not added again.');
+        continue;
+      }
       if (project.ideas.length >= MAX_IDEAS) { out.capped++; continue; }
       idea.n = n; idea.id = 'I' + pad(n, 2); n++;
       keys[key] = idea.id;
@@ -959,12 +1014,17 @@ var PoV = (function () {
     'ai', 'help', 'helps', 'tool', 'automatically', 'auto', 'each', 'every', 'all', 'any', 'some', 'more', 'less', 'much', 'many', 'time', 'times',
     'then', 'than', 'when', 'what', 'which', 'who', 'how', 'out', 'up', 'not', 'no', 'just', 'also', 'one', 'by', 'via', 'per', 'day', 'week', 'month',
     'today', 'currently', 'now', 'way', 'lot', 'lots', 'need', 'needs', 'someone', 'staff', 'team', 'there', 'about', 'if', 'but', 'over', 'way'];
+  var CONSONANTS = 'bcdfghjklmnpqrstvwxyz';
   function stem(w) {
-    if (w.length > 5 && w.slice(-3) === 'ing') return w.slice(0, -3);
-    if (w.length > 4 && w.slice(-2) === 'ed') return w.slice(0, -2);
-    if (w.length > 4 && w.slice(-3) === 'ies') return w.slice(0, -3) + 'y';
-    if (w.length > 3 && w.slice(-1) === 's' && w.slice(-2) !== 'ss') return w.slice(0, -1);
-    return w;
+    // A light stemmer: "code", "codes", "coded" and "coding" all become "cod"; "plan" and "planning" both "plan".
+    var s = w;
+    if (s.length > 5 && s.slice(-3) === 'ing') s = s.slice(0, -3);
+    else if (s.length > 4 && s.slice(-2) === 'ed' && s.slice(-3) !== 'eed') s = s.slice(0, -2);
+    else if (s.length > 4 && s.slice(-3) === 'ies') return s.slice(0, -3) + 'y';
+    else if (s.length > 3 && s.slice(-1) === 's' && s.slice(-2) !== 'ss' && s.slice(-2) !== 'us' && s.slice(-2) !== 'is') s = s.slice(0, -1);
+    if (s.length > 3 && s[s.length - 1] === 'e') s = s.slice(0, -1);
+    if (s.length > 3 && s[s.length - 1] === s[s.length - 2] && CONSONANTS.indexOf(s[s.length - 1]) >= 0) s = s.slice(0, -1);
+    return s;
   }
   function keyWords(text) {
     var ws = words(text), out = [];
@@ -1016,7 +1076,7 @@ var PoV = (function () {
         var a = ideas[i], b = ideas[j];
         if (not[pairKey(a.id, b.id)]) continue;
         var all = overlap(kw[i], kw[j]), tt = overlap(tw[i], tw[j]);
-        var same = a.dept !== '' && a.dept === b.dept;
+        var same = sameTeam(a.dept, b.dept);
         // Overlap: shared key words as a share of the shorter description's key words.
         var sh = all.shared.length, short = Math.min(kw[i].length, kw[j].length);
         var sim = short ? idiv(100 * sh, short) : 0;
@@ -1044,7 +1104,7 @@ var PoV = (function () {
     // and records who raised it. Returns a sentence saying what happened.
     var keep = findIdea(project, keepId), drop = findIdea(project, dropId);
     if (!keep || !drop || keep === drop) return '';
-    var i, filled = [];
+    var i, filled = [], keepKey = ideaKey(keep), dropKey = ideaKey(drop), mk = project.mergedKeys;
     for (i = 0; i < drop.raisedBy.length; i++) if (keep.raisedBy.indexOf(drop.raisedBy[i]) < 0) keep.raisedBy.push(drop.raisedBy[i]);
     var texts = ['dept', 'process', 'submitted', 'email', 'site', 'dataOwner', 'dataWhereText', 'dataWhere', 'customer', 'personal', 'people', 'owner'];
     for (i = 0; i < texts.length; i++) if (!keep[texts[i]] && drop[texts[i]]) { keep[texts[i]] = drop[texts[i]]; filled.push(texts[i]); }
@@ -1065,6 +1125,11 @@ var PoV = (function () {
     }
     keep.mergedFrom.push(drop.id + ' ' + drop.title);
     for (i = 0; i < drop.mergedFrom.length; i++) keep.mergedFrom.push(drop.mergedFrom[i]);
+    // Remember both rows as they were read, so next quarter's export does not add them back.
+    for (i = 0; i < mk.length; i++) if (mk[i].id === drop.id) mk[i].id = keep.id;
+    var known = function (k) { return mk.some(function (x) { return x.key === k; }); };
+    if (ideaKey(keep) !== keepKey && !known(keepKey)) mk.push({ key: keepKey, id: keep.id });
+    if (!known(dropKey)) mk.push({ key: dropKey, id: keep.id });
     project.ideas = project.ideas.filter(function (x) { return x.id !== drop.id; });
     var r = project.round;
     r.pinned = r.pinned.filter(function (x) { return x !== drop.id; });
@@ -1091,16 +1156,22 @@ var PoV = (function () {
   // ------------------------------------------------------------------ scoring
 
   var USERS = [['Shops', 12], ['Production', 8], ['Customer service', 6]];
-  function hourlyFor(settings, dept) {
-    var other = 1800;
+  function rateFor(settings, dept) {
+    // {pence, source, like}: the team's own rate ('own'), else the rate for its kind of team ('like'), else the default ('default').
+    var other = 1800, low = lowerAscii(squash(dept || '')), group = teamGroup(dept), like = null;
     for (var i = 0; i < settings.hourly.length; i++) {
-      if (settings.hourly[i][0] === dept) return settings.hourly[i][1];
-      if (settings.hourly[i][0] === 'Other') other = settings.hourly[i][1];
+      var name = settings.hourly[i][0];
+      if (name === 'Other') { other = settings.hourly[i][1]; continue; }
+      if (low && lowerAscii(name) === low) return { pence: settings.hourly[i][1], source: 'own', like: '' };
+      if (group && name === group && like === null) like = settings.hourly[i][1];
     }
-    return other;
+    if (like !== null) return { pence: like, source: 'like', like: group };
+    return { pence: other, source: 'default', like: '' };
   }
+  function hourlyFor(settings, dept) { return rateFor(settings, dept).pence; }
   function usersFor(dept) {
-    for (var i = 0; i < USERS.length; i++) if (USERS[i][0] === dept) return USERS[i][1];
+    var g = teamGroup(dept);
+    for (var i = 0; i < USERS.length; i++) if (USERS[i][0] === g) return USERS[i][1];
     return 4;
   }
   function spreadTri(t, spread, cap) {
@@ -1176,7 +1247,7 @@ var PoV = (function () {
     if (!idea.dataOwner && d > 1) d -= 1;
     var nsys = idea.systems.length, integ = nsys === 0 ? 5 : nsys === 1 ? 4 : nsys === 2 ? 3 : nsys === 3 ? 2 : 1;
     var sk = skillScore(idea.help);
-    var ch = 4 - (idea.dept === 'Shops' || idea.dept === 'Production' ? 1 : 0) - (idea.customer === 'yes' || idea.customer === 'unsure' ? 1 : 0);
+    var grp = teamGroup(idea.dept), ch = 4 - (grp === 'Shops' || grp === 'Production' ? 1 : 0) - (idea.customer === 'yes' || idea.customer === 'unsure' ? 1 : 0);
     s.easeFrom = { data: d, integration: integ, skills: sk, change: ch };
     s.ease = { data: clamp(setVal(idea, 'feasData', d), 1, 5), integration: clamp(setVal(idea, 'feasIntegration', integ), 1, 5),
       skills: clamp(setVal(idea, 'feasSkills', sk), 1, 5), change: clamp(setVal(idea, 'feasChange', ch), 1, 5) };
@@ -1198,7 +1269,7 @@ var PoV = (function () {
     var base = wSum > 0 ? roundDiv(w.value * s.valueScore + w.ease * s.easeScore + w.speed * s.speedScore, wSum) : 0;
     s.priority = clamp(base - settings.riskPenalty * s.flags.length, 0, 100);
     var hiV = s.expected >= settings.valueLine, loE = s.effort <= settings.effortLine;
-    s.quadrant = hiV ? (loE ? 'Quick win' : 'Big bet') : (loE ? 'Fill-in' : 'Not now');
+    s.quadrant = hiV ? (loE ? 'Quick win' : 'Big bet') : (loE ? 'Fill-in' : 'Hard going');
     s.mainDriver = s.monthly.time[1] >= s.monthly.errors[1] && s.monthly.time[1] >= s.monthly.revenue[1] ? 'time' : (s.monthly.errors[1] >= s.monthly.revenue[1] ? 'errors' : 'revenue');
     return s;
   }
@@ -1216,7 +1287,7 @@ var PoV = (function () {
     if (!s.complete) return 'Not ranked with the others yet: it needs ' + missingText(s.missing.filter(function (k) { return k === 'volume' || k === 'minutes'; })) +
       ' before it can be valued. Fill these in and it takes its place.';
     var parts = [];
-    parts.push('Worth about ' + gbp(s.expected) + ' a year (' + gbp(s.annual[0]) + ' to ' + gbp(s.annual[2]) + '), mostly from ' + driverText(s));
+    parts.push('Expected ' + gbp(s.expected) + ' a year (likely ' + gbp(s.annual[1]) + ', range ' + gbp(s.annual[0]) + ' to ' + gbp(s.annual[2]) + '), mostly from ' + driverText(s));
     var low = null;
     for (var i = 0; i < EASE_LABELS.length; i++) {
       var v = s.ease[EASE_LABELS[i][0]];
@@ -1286,7 +1357,8 @@ var PoV = (function () {
     // explain === false skips the reasons for the ideas left out (used for what-ifs); everything else is the same.
     // cache (optional) keeps each idea's eligibility between calls that change only the capacity, budget or places.
     var r = project.round, i, j, ideas = null;
-    var res = { chosen: [], left: [], weeks: 0, spend: 0, obj: 0, nodes: 0, proven: true, searched: 0, messages: [], objective: r.objective };
+    var res = { chosen: [], left: [], weeks: 0, spend: 0, obj: 0, nodes: 0, proven: true, searched: 0, messages: [], objective: r.objective, committed: [], committedWeeks: 0,
+      committedSpend: 0 };
     var objOf = function (s) { return r.objective === 'value' ? s.expected : s.priority; };
     var elig = [], forced = [];
     for (i = 0; i < scored.length; i++) {
@@ -1298,7 +1370,7 @@ var PoV = (function () {
       else if (s.governance && !r.includeFlagged) why = 'needs a governance review before it can be piloted, and this round leaves those out';
       else {
         if (!ideas) ideas = ideaIndex(project);
-        why = notWorth(charterFor(s, ideas[s.id] || null, project));
+        why = notWorth(charterFor(s, ideas[s.id] || null, project), project.settings);
       }
       if (cache) cache[s.id] = why;
       if (why) { res.left.push({ id: s.id, title: s.title, why: why, eligible: false }); continue; }
@@ -1311,14 +1383,30 @@ var PoV = (function () {
       res.messages.push('Only the ' + SEARCH_MAX + ' best-scoring eligible ideas were searched.');
       elig = elig.slice(0, SEARCH_MAX);
     }
-    // Pinned ideas go in first, in rank order, while they fit.
-    var capLeft = r.capacity, budLeft = r.budget, slots = r.maxPilots, fixed = [];
+    // Pilots already agreed for this round (starting on or after its start; any agreed pilot when the round has no start)
+    // use up its people-weeks, budget and places before anything else is chosen.
+    var capLeft = r.capacity, budLeft = r.budget, slots = r.maxPilots, fixed = [], rStart = fromIso(r.start);
+    for (i = 0; i < project.pilots.length; i++) {
+      var pl = project.pilots[i], ps = fromIso(pl.start);
+      if (rStart === null ? pl.status !== 'agreed' : (ps === null || ps < rStart)) continue;
+      res.committed.push({ id: pl.ideaId, title: pl.title, weeks: pl.effort, spend: pl.spend, status: pl.status });
+      res.committedWeeks += pl.effort; res.committedSpend += pl.spend;
+      capLeft -= pl.effort; budLeft -= pl.spend; slots--;
+    }
+    if (capLeft < 0 || budLeft < 0 || slots < 0) {
+      res.messages.push('The pilots already agreed for this round use ' + plural(res.committedWeeks, 'people-week') + ', ' + gbp(res.committedSpend) + ' and ' +
+        plural(res.committed.length, 'place') + ', more than the round allows, so nothing more can be added.');
+      capLeft = Math.max(0, capLeft); budLeft = Math.max(0, budLeft); slots = Math.max(0, slots);
+    }
+    var after = res.committed.length ? 'the pilots already agreed' : '';
+    // Pinned ideas go in next, in rank order, while they fit.
     forced.sort(function (a, b) { return a.rank - b.rank; });
     for (i = 0; i < forced.length; i++) {
       var f = forced[i];
       if (slots > 0 && f.weeks <= capLeft && f.spend <= budLeft) { fixed.push(f); capLeft -= f.weeks; budLeft -= f.spend; slots--; }
-      else res.left.push({ id: f.id, title: f.title, why: 'pinned by you, but it does not fit alongside the earlier pinned ideas', eligible: false });
+      else res.left.push({ id: f.id, title: f.title, why: 'pinned by you, but it does not fit alongside ' + (after ? after + ' and ' : '') + 'the earlier pinned ideas', eligible: false });
     }
+    if (fixed.length) after = after ? after + ' and the pinned ideas' : 'the pinned ideas';
     var fixedObj = 0;
     for (i = 0; i < fixed.length; i++) fixedObj += fixed[i].obj;
     var best = searchBest(elig, capLeft, budLeft, slots);
@@ -1337,8 +1425,8 @@ var PoV = (function () {
       var w;
       if (it.weeks > r.capacity) w = 'needs ' + it.weeks + ' people-weeks, more than the whole round (' + r.capacity + ')';
       else if (it.spend > r.budget) w = 'needs ' + gbp(it.spend) + ', more than the whole budget (' + gbp(r.budget) + ')';
-      else if (r.maxPilots - fixed.length <= 0) w = 'no pilot places left after the pinned ideas';
-      else if (it.weeks > capLeft || it.spend > budLeft) w = 'does not fit next to the pinned ideas';
+      else if (slots <= 0) w = after ? 'no pilot places left after ' + after : 'the round has no pilot places';
+      else if (it.weeks > capLeft || it.spend > budLeft) w = 'does not fit next to ' + after;
       else {
         var rest = elig.filter(function (x) { return x !== it; });
         var alt = searchBest(rest, capLeft - it.weeks, budLeft - it.spend, slots - 1);
@@ -1356,8 +1444,12 @@ var PoV = (function () {
     res.left.sort(function (a, b) { return order[a.id] - order[b.id]; });
     return res;
   }
-  function notWorth(c) {
-    // A pilot is only worth running if it can clear its own bar when the estimate is right.
+  function weeksToTime(c) {
+    // Weeks of tasks needed to time the charter's sample before the pilot (and as many again during it); 0 when unknown.
+    return c.measure === 'sales' || !(c.volume > 0) || !(c.samples > 0) ? 0 : ceilDiv(c.samples * 30, c.volume * 7);
+  }
+  function notWorth(c, settings) {
+    // A pilot is only worth running if it can clear its own bar when the estimate is right, and be measured in a sensible time.
     if (c.measure === 'sales') {
       if (c.salesMinimum > c.salesTarget) return 'not worth piloting as estimated: the likely extra sales (' + gbpPence(c.salesTarget) + ' a site a day) are below the ' + gbpPence(c.salesMinimum) + ' it needs to pay back';
       if (c.payback === null) return 'not worth piloting as estimated: running it at scale would cost more than its likely value';
@@ -1366,6 +1458,9 @@ var PoV = (function () {
     if (c.minimum >= 100) return 'not worth piloting as estimated: even saving all the time would not pay back scaling it up';
     if (c.target < c.minimum) return 'not worth piloting as estimated: the likely saving (' + c.target + '%) is below the ' + c.minimum + '% it needs to pay back';
     if (c.payback === null) return 'not worth piloting as estimated: running it at scale would cost more than its likely value';
+    var longest = settings ? settings.longestWeeks : 12, wk = weeksToTime(c);
+    if (wk > longest) return 'cannot be measured in a sensible time: at about ' + fmtInt(c.volume) + ' tasks a month it would take ' + plural(wk, 'week') + ' to time the ' +
+      fmtInt(c.samples) + ' tasks needed, before the pilot and again during it (this project allows ' + plural(longest, 'week') + '); pilot it on a busier task or judge it another way';
     return '';
   }
   function whatMore(project, scored) {
@@ -1400,13 +1495,17 @@ var PoV = (function () {
     }
     return out;
   }
-  function charterChecks(c, today) {
+  function charterChecks(c, today, longest) {
     // Plain-English checks on a charter before it is agreed, so the pilot can actually be judged when it ends.
     var out = [], d = charterDates(c);
+    if (longest === undefined || longest === null) longest = 12;
     var add = function (level, text) { out.push({ level: level, text: text }); };
     if (!c.owner || c.owner === 'To be agreed') add('fix', 'Name an owner: someone has to keep the log going and bring the evidence to the review.');
     if (c.measure === 'sales') {
       if (c.baselineWeeks < 2) add('fix', 'A sales baseline shorter than two weeks catches too few trading days; make it at least two weeks.');
+    } else if (c.volume > 0 && weeksToTime(c) > longest) {
+      add('fix', 'At about ' + fmtInt(c.volume) + ' tasks a month it would take ' + plural(weeksToTime(c), 'week') + ' to time the ' + fmtInt(c.samples) +
+        ' tasks needed, before the pilot and again during it, longer than the ' + plural(longest, 'week') + ' this project allows. Pilot it on a busier task, judge it another way, or accept a much wider interval.');
     } else if (c.volume > 0) {
       var perWeek = c.volume * 7, inBase = idiv(perWeek * c.baselineWeeks, 30), inPilot = idiv(perWeek * c.weeks, 30);
       if (inBase < c.samples) {
@@ -1623,7 +1722,7 @@ var PoV = (function () {
     var stamp = iso(stampDay).split('-').join('') + 'T000000Z';
     for (var i = 0; i < charters.length; i++) {
       var c = charters[i], d = charterDates(c);
-      if (!d) continue;
+      if (!d || c.status === 'scaled' || c.status === 'stopped') continue;
       var sales = c.measure === 'sales', bar = sales ? gbpPence(c.salesMinimum) + ' a site a day' : c.minimum + '%';
       var evs = [['baseline', d.baselineStart, 'Baseline starts: ' + c.title, sales ? 'Start logging daily sales in the pilot sites (and a few others) with the sales-log template.' :
         'Start timing ' + c.samples + ' tasks with the time-log template before the pilot begins.'],
@@ -1633,6 +1732,11 @@ var PoV = (function () {
         '% interval is at or above ' + bar + ', stop if it is all below, otherwise extend once.']);
       for (var k = 0; k < evs.length; k++) {
         var e = evs[k];
+        if (e[1] < stampDay) {
+          // A review that is overdue goes in on the day the file is made; anything else already past is left out.
+          if (e[0] !== 'review' || c.status !== 'agreed') continue;
+          e = ['review', stampDay, 'Overdue review: ' + c.title + ' (due ' + dateShort(e[1]) + ')', e[3]];
+        }
         L.push('BEGIN:VEVENT');
         L.push('UID:' + c.ideaId + '-' + e[0] + '-' + iso(e[1]) + '@proof-of-value');
         L.push('DTSTAMP:' + stamp);
@@ -1766,6 +1870,9 @@ var PoV = (function () {
         else ph = w.day < startDay ? 'before' : 'after';
       }
       if (why) { res.messages.push('Row ' + rec.rec + ': ' + why + ', so it was left out.'); continue; }
+      if (cols.date !== undefined && squash(cell(rec, 'date')) && !parseWhen(cell(rec, 'date'))) {
+        res.messages.push('Row ' + rec.rec + ': the date "' + squash(cell(rec, 'date')) + '" could not be read; the phase column said ' + (ph === 'before' ? 'before' : 'during') + ' the pilot, so the row still counts.');
+      }
       var ec = { v: 0, blank: true };
       if (res.hasErrors) {
         ec = countOf(cell(rec, 'errors'));
@@ -2624,7 +2731,7 @@ var PoV = (function () {
     var ints = [['fullMarks', 1, 1e12], ['weekCost', 0, 1e9], ['spread', 0, 90], ['governanceWeeks', 0, 52], ['riskPenalty', 0, 100], ['valueLine', 0, 1e12],
       ['effortLine', 0, 1000], ['pilotWeeks', 1, 104], ['baselineWeeks', 0, 52], ['extendWeeks', 1, 52], ['cv', 1, 500], ['paybackLimit', 1, 120],
       ['adoptionMin', 0, 100], ['errorGuard', 0, 1000], ['toolCost', 0, 1e9], ['connectCost', 0, 1e9], ['userCost', 0, 1e9], ['systemRunCost', 0, 1e9],
-      ['margin', 0, 100]];
+      ['margin', 0, 100], ['longestWeeks', 2, 104]];
     for (i = 0; i < ints.length; i++) d[ints[i][0]] = asInt(s[ints[i][0]], d[ints[i][0]], ints[i][1], ints[i][2]);
     d.level = [80, 90, 95].indexOf(s.level) >= 0 ? s.level : 90;
     var pv = asTri(s.prevent, 100);
@@ -2647,6 +2754,11 @@ var PoV = (function () {
     rd.pinned = asList(r.pinned).filter(function (id) { return seen[id]; });
     rd.excluded = asList(r.excluded).filter(function (id) { return seen[id]; });
     p.notDuplicates = asList(raw.notDuplicates);
+    var mks = Array.isArray(raw.mergedKeys) ? raw.mergedKeys : [];
+    for (i = 0; i < mks.length; i++) {
+      var mkx = mks[i];
+      if (isObj(mkx) && typeof mkx.key === 'string' && mkx.key && typeof mkx.id === 'string' && /^I[0-9]+$/.test(mkx.id) && !p.mergedKeys.some(function (z) { return z.key === mkx.key; })) p.mergedKeys.push({ key: mkx.key, id: mkx.id });
+    }
     var pilots = Array.isArray(raw.pilots) ? raw.pilots : [], pseen = {};
     for (i = 0; i < pilots.length; i++) {
       if (!isObj(pilots[i])) continue;
@@ -2683,7 +2795,7 @@ var PoV = (function () {
     parseWhen: parseWhen, parseClock: parseClock,
     parseRecords: parseRecords, detectDelimiter: detectDelimiter, phaseOf: phaseOf, MAX_IDEAS: MAX_IDEAS, readTable: readTable, toCsv: toCsv, csvCell: csvCell,
     formQuestions: formQuestions, templateCsv: templateCsv, fieldLabel: fieldLabel, mapColumns: mapColumns, headerScore: headerScore,
-    readVolume: readVolume, readMinutes: readMinutes, readShare: readShare, readRate: readRate, readMoney: readMoney, yesNo: yesNo, normaliseDept: normaliseDept,
+    readVolume: readVolume, readMinutes: readMinutes, readShare: readShare, readRate: readRate, readMoney: readMoney, yesNo: yesNo, normaliseDept: normaliseDept, teamGroup: teamGroup, sameTeam: sameTeam, rateFor: rateFor, weeksToTime: weeksToTime, looksLikeQuestion: looksLikeQuestion,
     splitMulti: splitMulti, whereCategory: whereCategory, normaliseRow: normaliseRow, readIdeas: readIdeas, newIdea: newIdea,
     defaultSettings: defaultSettings, defaultRound: defaultRound, newProject: newProject, addIdeas: addIdeas, findIdea: findIdea, findPilot: findPilot,
     keyWords: keyWords, findDuplicates: findDuplicates, mergeIdeas: mergeIdeas, missingFor: missingFor, missingText: missingText, pairKey: pairKey,

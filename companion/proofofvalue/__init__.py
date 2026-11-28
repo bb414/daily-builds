@@ -3,5 +3,7 @@
 The model module mirrors the browser app's model exactly; the other modules add jobs the app does not do.
 """
 
-from .model import *  # noqa: F401,F403
-from .model import APP, VERSION  # noqa: F401
+from . import model
+from .model import APP, VERSION
+
+__all__ = ['model', 'APP', 'VERSION']

@@ -82,7 +82,8 @@ def merge_report(result):
         if f['error']:
             out.append('%s: could not be read: %s' % (f['name'], f['error']))
             continue
-        out.append('%s: %d rows, %d ideas added, %d repeats skipped, %d problems.' % (f['name'], f['rows'], f['added'], f['repeats'], len(f['problems'])))
+        out.append('%s: %s, %s added, %s skipped, %s.' % (f['name'], m.plural(f['rows'], 'row'), m.plural(f['added'], 'idea'), m.plural(f['repeats'], 'repeat'),
+                                                         m.plural(len(f['problems']), 'problem')))
         for x in f['problems']:
             out.append('    ' + x)
         for x in f['repeatMessages']:

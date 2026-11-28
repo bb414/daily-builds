@@ -21,7 +21,8 @@ class ReadingTest(unittest.TestCase):
         third = r['ideas'][2]
         self.assertEqual(third['volume'], [None, 1200, None])
         self.assertEqual(third['errRate'], [None, 5, None], '"1 in 200" is half a mistake per 100')
-        self.assertEqual(third['dept'], 'Production', '"Bakehouse" is the production team')
+        self.assertEqual(third['dept'], 'Bakehouse', 'team names are kept as typed')
+        self.assertEqual(m.team_group(third['dept']), 'Production', '"Bakehouse" counts as a production team')
         self.assertIn('"getting it wrong"', third['process'], 'quotes inside a quoted field survive')
 
     def test_messy_export(self):
@@ -280,8 +281,9 @@ class CharterAndEvidenceTest(unittest.TestCase):
         an = m.analyse(p)
         cal = icalendar.Calendar.from_ical(m.ics_file(an['drafts'] + p['pilots'], m.from_iso('2026-11-28')))
         events = [e for e in cal.walk('VEVENT')]
-        self.assertEqual(len(events), 15)
-        self.assertTrue(any(str(e['SUMMARY']).startswith('Review: Draft replies to customer emails') for e in events))
+        self.assertEqual(len(events), 10, 'three events for each draft and the overdue review; nothing for the decided pilot')
+        self.assertTrue(any(str(e['SUMMARY']).startswith('Overdue review: Draft replies to customer emails') for e in events))
+        self.assertTrue(all(e.decoded('DTSTART') >= __import__('datetime').date(2026, 11, 28) for e in events), 'nothing in the past')
 
 
 class NextQuarterTest(unittest.TestCase):
@@ -372,3 +374,42 @@ class ProjectFileTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReviewTest(unittest.TestCase):
+    """Loop 7: the independent review's findings, one test each (the agreement tests check the browser gives the same)."""
+
+    def test_agreed_pilots_use_up_the_round(self):
+        p = sample()
+        a = m.analyse(p)
+        for _ in range(6):
+            if not a['drafts']:
+                break
+            m.agree_pilot(p, a, a['drafts'][0]['ideaId'], '2026-11-28')
+            a = m.analyse(p)
+            pf = a['portfolio']
+            self.assertLessEqual(pf['weeks'] + pf['committedWeeks'], p['round']['capacity'])
+            self.assertLessEqual(len(pf['chosen']) + len(pf['committed']), p['round']['maxPilots'])
+        self.assertEqual(len(a['portfolio']['committed']), 3)
+        self.assertEqual(a['portfolio']['chosen'], [])
+
+    def test_merged_rows_are_not_new_next_quarter(self):
+        p = m.new_project()
+        text = 'Idea,Your name,Team,What task today\nChase clients,Ann Lee,Bookkeeping,Emailing clients\nChasing clients,Bob Hale,Bookkeeping,Emailing clients again\n'
+        m.add_ideas(p, m.read_ideas(text, 'q1.csv'), '2027-01-25')
+        m.merge_ideas(p, 'I01', 'I02')
+        again = m.read_project(m.project_json(p, m.from_iso('2027-01-25')))['project']
+        add = m.add_ideas(again, m.read_ideas(text, 'q1.csv'), '2027-04-25')
+        self.assertEqual((len(add['added']), add['repeats']), (0, 2))
+
+    def test_rates_say_where_they_come_from(self):
+        s = m.default_settings()
+        self.assertEqual(m.rate_for(s, 'Payroll'), {'pence': 2350, 'source': 'like', 'like': 'Finance'})
+        self.assertEqual(m.rate_for(s, 'Tax')['source'], 'default')
+
+    def test_a_task_too_rare_to_time_is_left_out(self):
+        p = m.new_project()
+        p['round']['start'] = '2027-02-01'
+        m.add_ideas(p, m.read_ideas('Idea,Team,Times a month,Minutes each,How much could AI save?\nYear-end pack,Partners,6,240,About a quarter to a half\n', 'x.csv'), '2027-01-01')
+        left = m.analyse(p)['portfolio']['left'][0]
+        self.assertTrue(left['why'].startswith('cannot be measured in a sensible time'))

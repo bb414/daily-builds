@@ -71,9 +71,13 @@
   }
   function saveLocal() {
     if (state.sample) return;
-    try { localStorage.setItem(STORE, M.projectJson(state.project, state.today)); } catch (e) {
+    var store;
+    try { store = window.localStorage; if (!store) throw new Error('no storage'); } catch (e) { $('store-note').hidden = false; return; }
+    try { store.setItem(STORE, M.projectJson(state.project, state.today)); } catch (e) {
       // Storage is only a convenience, but a copy that could not be updated must not come back as if it were current.
-      try { localStorage.removeItem(STORE); } catch (e2) { /* nothing more to do */ }
+      try { store.removeItem(STORE); } catch (e2) { /* nothing more to do */ }
+      var full = e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
+      if (!full) { $('store-note').hidden = false; return; }
       var b = $('banner');
       b.hidden = false;
       b.innerHTML = '<p>This project is too big to keep in this browser between visits, so <b>use Save project</b> to keep a copy before you close the page.</p>';
@@ -286,7 +290,7 @@
     p.ideas.forEach(function (x) {
       merged += x.mergedFrom.length;
       x.raisedBy.forEach(function (n) { people[n.toLowerCase()] = 1; });
-      if (x.dept) teams[x.dept] = 1;
+      if (x.dept) teams[M.teamGroup(x.dept) || x.dept.toLowerCase()] = 1;
     });
     submitted = p.ideas.length + merged;
     var drafts = a.drafts, draftValue = 0;
@@ -298,15 +302,18 @@
     html += label('In the tray', p.ideas.length ? p.ideas.length + '<small>ideas</small>' : 'None<small>yet</small>',
       p.ideas.length ? submitted + ' submitted by ' + Object.keys(people).length + ' people in ' + Object.keys(teams).length + ' teams; ' + merged + ' merged as duplicates.' : 'Drop in a survey export or type an idea to start.', '');
     html += label('Proposed pilots', drafts.length + '<small>for ' + esc(shortTitle(p.round.name, 16)) + '</small>',
-      drafts.length ? 'Likely worth ' + gbp(draftValue) + ' a year if the estimates hold; ' + a.portfolio.weeks + ' of ' + p.round.capacity + ' people-weeks.' : 'Nothing fits the round yet.', '');
+      drafts.length ? 'Likely worth ' + gbp(draftValue) + ' a year if the estimates hold; ' + (a.portfolio.weeks + a.portfolio.committedWeeks) + ' of ' + p.round.capacity + ' people-weeks.' : 'Nothing fits the round yet.', '');
     var u = under[0], uv = u ? a.verdicts[u.ideaId] : null;
     html += label('Under glass', under.length + '<small>running</small>',
-      u ? esc(shortTitle(u.title, 34)) + ': the rule says <b>' + esc(verdictWord(uv.verdict).toLowerCase()) + '</b>' + (due.length && due[0].overdue ? '; review overdue.' : '.') : 'No pilot agreed yet.', due.length && due[0].overdue ? 'warn' : '');
+      u ? esc(shortTitle(u.title, 34)) + ': the rule says <b>' + esc(verdictWord(uv.verdict).toLowerCase()) + '</b>' + (due.length && due[0].overdue ? '; review overdue.' : '.') :
+        p.pilots.length ? 'None running now; ' + M.plural(p.pilots.length, 'pilot') + ' already decided.' : 'No pilot agreed yet.', due.length && due[0].overdue ? 'warn' : '');
     var sc = scaled[0], sv = sc ? a.verdicts[sc.ideaId] : null;
     html += label('Planted out', scaled.length + '<small>scaled</small>',
       sc && sv && sv.saving ? esc(shortTitle(sc.title, 34)) + ': ' + esc(result(sc.measure, sv.saving.point)) + ' (' + esc(sc.measure === 'sales' ? penny(sv.saving.lo) + ' to ' + penny(sv.saving.hi) : pct(sv.saving.lo) + ' to ' + pct(sv.saving.hi)) + ').' : 'Nothing judged and scaled yet.', '');
     $('headline').innerHTML = html;
-    $('proj-name').innerHTML = (state.sample ? 'Sample: ' : 'Project: ') + '<b>' + esc(orgName()) + '</b>' + (state.sample ? ' (invented), as if today were ' + esc(M.dateText(state.today)) : '');
+    $('proj-name').innerHTML = state.sample ? 'Sample (invented), as if today were ' + esc(M.dateText(state.today)) : 'Your project';
+    var on = $('org-name');
+    if (document.activeElement !== on) on.value = p.settings.org;
     var b = $('banner');
     if (state.sample === 'kettlewick') {
       b.hidden = false;
@@ -320,7 +327,7 @@
       b.hidden = true;
       b.innerHTML = '';
     }
-    $('tab-s-ideas').textContent = p.ideas.length + ' ideas, ' + a.duplicates.length + ' possible duplicates';
+    $('tab-s-ideas').textContent = M.plural(p.ideas.length, 'idea') + ', ' + M.plural(a.duplicates.length, 'possible duplicate');
     $('tab-s-score').textContent = a.scored.length ? 'Top: ' + shortTitle(a.scored[0].title, 18) : 'Score and rank';
     $('tab-s-pilots').textContent = a.drafts.length + ' proposed, ' + under.length + ' under glass';
     var ev = state.pilot ? a.verdicts[state.pilot] : null;
@@ -429,23 +436,30 @@
     var res = r.res, h = '<div class="packet" style="margin-top:16px" id="import-report"><div class="band ' + (res.error ? 'terracotta' : '') + '"><span>What was read</span><span>' + esc(res.name) + '</span></div>';
     if (res.error) h += '<div class="alert">' + esc(res.error) + '</div>';
     else {
-      h += '<p><b>' + res.rows + '</b> rows read' + (res.blank ? ', ' + res.blank + ' blank rows skipped' : '') + '. ' + (r.added ? '<b>' + r.added + '</b> ideas added' : 'No new ideas added') +
-        (r.repeats ? ', ' + r.repeats + ' already in the tray word for word' : '') + '.' + (r.fresh ? ' A fresh project was started for your file.' : '') + '</p>';
+      h += '<p><b>' + M.fmtInt(res.rows) + '</b> ' + (res.rows === 1 ? 'row' : 'rows') + ' read' + (res.blank ? ', ' + M.plural(res.blank, 'blank row') + ' skipped' : '') + '. ' +
+        (r.added ? '<b>' + M.fmtInt(r.added) + '</b> ' + (r.added === 1 ? 'idea' : 'ideas') + ' added' : 'No new ideas added') +
+        (r.repeats ? ', ' + M.fmtInt(r.repeats) + ' already in the tray' : '') + '.' + (r.fresh ? ' A fresh project was started for your file.' : '') + '</p>';
       if (r.capped) h += '<div class="alert">The tray holds up to ' + M.fmtInt(M.MAX_IDEAS) + ' ideas, so ' + M.plural(r.capped, 'more idea') + (r.capped === 1 ? ' was' : ' were') + ' not added. Shortlist the ideas first, or split the file across projects.</div>';
     }
     var errs = res.messages.filter(function (x) { return x.level === 'error'; }), notes = res.messages.filter(function (x) { return x.level !== 'error'; });
+    // Questions that were not found, or are empty in every row, are said up front, with the way to fix them.
+    var gaps = res.messages.filter(function (x) { return x.row === 0 && /^No column was matched|column is empty in every row|was not matched to any question/.test(x.text); });
+    if (gaps.length && !res.error) {
+      h += '<div class="alert"><b>Check the columns.</b><ul class="plain gaps">' + gaps.map(function (x) { return '<li>' + esc(x.text.replace(/ If (your form asked it|it answers one of the questions), choose (that column|it) under Which column is which\./, '')) + '</li>'; }).join('') +
+        '</ul>Open <b>Which column is which</b> below to choose the right columns, then read the file again.</div>';
+    }
     if (res.messages.length || (r.repeatMsgs && r.repeatMsgs.length)) {
-      h += '<details' + (errs.length ? ' open' : '') + '><summary>' + errs.length + ' problems and ' + notes.length + ' notes</summary><ul class="msgs">';
+      h += '<details' + (errs.length ? ' open' : '') + '><summary>' + M.plural(errs.length, 'problem') + ' and ' + M.plural(notes.length, 'note') + '</summary><ul class="msgs">';
       h += msgList(res.messages.concat(r.repeatMsgs || []), function (x) { return x.level === 'error' ? 'error' : ''; });
       h += '</ul></details>';
     }
     if (res.mapping && res.mapping.length) {
-      h += '<details' + (res.error ? ' open' : '') + ' style="margin-top:10px"><summary>Which column is which (change any of them)</summary>';
-      h += '<div class="table-wrap" style="margin-top:8px;max-height:360px"><table><thead><tr><th>Column in your file</th><th>First answer</th><th>Read as</th></tr></thead><tbody>';
+      h += '<details' + (res.error || gaps.length ? ' open' : '') + ' style="margin-top:10px"><summary>Which column is which (change any of them)</summary>';
+      h += '<div class="table-wrap map-wrap" style="margin-top:8px;max-height:360px"><table class="map-table"><thead><tr><th>Column in your file</th><th>First answer</th><th>Read as</th></tr></thead><tbody>';
       res.mapping.forEach(function (mp, i) {
         var first = '';
         for (var k = 0; k < r.sampleRows.length; k++) if (r.sampleRows[k][i]) { first = r.sampleRows[k][i]; break; }
-        h += '<tr><td>' + esc(shortTitle(mp.header || '(no header)', 70)) + '</td><td class="s">' + esc(shortTitle(first, 40)) + '</td><td><label class="visually-hidden" for="map-' + i + '">Read column ' + (i + 1) + ' as</label><select id="map-' + i + '" data-map="' + i + '">' +
+        h += '<tr><td class="mh">' + esc(shortTitle(mp.header || '(no header)', 70)) + '</td><td class="s">' + esc(shortTitle(first, 40)) + '</td><td><label class="visually-hidden" for="map-' + i + '">Read column ' + (i + 1) + ' as</label><select id="map-' + i + '" data-map="' + i + '">' +
           FIELD_CHOICES.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === mp.field ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select></td></tr>';
       });
       h += '</tbody></table></div><div class="row" style="margin-top:10px"><button type="button" class="btn btn-sage" data-act="reread">Read again with these columns</button></div></details>';
@@ -474,7 +488,7 @@
     rs.summary.forEach(function (r) { r.raters.forEach(function (x) { people[x] = 1; }); flags += r.flags.length; });
     var h = '<div class="packet sage" id="ratings-report"><div class="band sage"><span>Estimates combined</span><span>' + rs.summary.length + ' ideas</span></div>';
     h += '<div class="row spread"><h3>' + M.plural(Object.keys(people).length, 'person', 'people') + ', ' + M.plural(rs.count, 'estimate') + ', ' + M.plural(flags, 'disagreement') + ' to talk through</h3><button type="button" class="btn btn-tag" data-act="dl-ratings">Combined estimates (.csv)</button></div>';
-    if (rs.messages.length) h += '<details><summary>' + rs.messages.length + ' entries could not be used</summary><ul class="msgs">' + rs.messages.map(function (m) { return '<li class="error">' + esc(m) + '</li>'; }).join('') + '</ul></details>';
+    if (rs.messages.length) h += '<details><summary>' + M.plural(rs.messages.length, 'entry', 'entries') + ' could not be used</summary><ul class="msgs">' + rs.messages.map(function (m) { return '<li class="error">' + esc(m) + '</li>'; }).join('') + '</ul></details>';
     h += '<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>Idea</th><th>People</th><th>Talk it through</th></tr></thead><tbody>';
     rs.summary.forEach(function (r) {
       h += '<tr><td><span class="t">' + esc(r.title) + '</span><br><span class="s">' + esc(r.id) + '</span></td><td>' + esc(r.raters.join(', ')) + '</td><td>' + (r.flags.length ? r.flags.map(esc).join('<br>') : '<span class="muted">close enough</span>') + '</td></tr>';
@@ -524,13 +538,25 @@
         '<p class="small" style="margin:0 0 6px">' + esc(d.why) + '.</p><div class="row"><button type="button" class="btn btn-sage btn-small" data-act="merge" data-keep="' + d.a + '" data-drop="' + d.b + '">Merge ' + d.b + ' into ' + d.a + '</button>' +
         '<button type="button" class="btn btn-plain btn-small" data-act="not-dup" data-a="' + d.a + '" data-b="' + d.b + '">Not the same idea</button></div></div>';
     });
-    if (a.duplicates.length > 12) h += '<p class="note">And ' + (a.duplicates.length - 12) + ' more pairs.</p>';
+    if (a.duplicates.length > 12) h += '<p class="note">And ' + M.plural(a.duplicates.length - 12, 'more pair') + '.</p>';
+    var live = p.ideas.filter(function (x) { return x.status === 'idea' || x.status === 'parked'; });
+    if (live.length > 1) {
+      var opts = live.map(function (x) { return '<option value="' + x.id + '">' + esc(x.id + ' ' + shortTitle(x.title, 38)) + '</option>'; }).join('');
+      h += '<details class="hand-merge"><summary>Merge two ideas by hand</summary><p class="note">For a pair the checks did not spot. The first keeps its wording; the second\'s answers fill its gaps and widen its ranges.</p><div class="form-grid">' +
+        '<div class="field"><label for="mh-keep">Keep</label><select id="mh-keep">' + opts + '</select></div><div class="field"><label for="mh-drop">Merge into it</label><select id="mh-drop">' + opts + '</select></div></div>' +
+        '<div class="row" style="margin-top:8px"><button type="button" class="btn btn-sage btn-small" data-act="merge-hand">Merge</button></div></details>';
+    }
+    var fallback = {};
+    p.ideas.forEach(function (x) { if (x.dept && M.rateFor(p.settings, x.dept).source === 'default') fallback[x.dept] = 1; });
+    var fb = Object.keys(fallback).sort();
+    if (fb.length) h += '<h4>Hourly rates</h4><p class="note">' + esc(M.listText(fb)) + (fb.length === 1 ? ' has' : ' have') + ' no rate of ' + (fb.length === 1 ? 'its' : 'their') + ' own, so ' + (fb.length === 1 ? 'it uses' : 'they use') +
+      ' the default of ' + esc(penny(M.rateFor(p.settings, '').pence)) + ' an hour. <button type="button" class="btn btn-plain btn-small" data-act="go" data-view="score">Set team rates</button></p>';
     h += '<h4>Missing what scoring needs</h4>';
     if (!a.missing.length) h += '<p class="note">Every idea has its volume, minutes, data owner and mistake rate.</p>';
     else {
       h += '<ul class="msgs" style="max-height:240px">';
       a.missing.slice(0, 40).forEach(function (x) {
-        h += '<li class="' + (x.missing.indexOf('volume') >= 0 || x.missing.indexOf('minutes') >= 0 ? 'error' : '') + '"><b>' + esc(x.id) + '</b> ' + esc(x.title) + ': no ' + esc(M.missingText(x.missing)) + '. <button type="button" class="btn btn-plain btn-small" data-act="workings" data-id="' + x.id + '">Fill in</button></li>';
+        h += '<li class="' + (x.missing.indexOf('volume') >= 0 || x.missing.indexOf('minutes') >= 0 ? 'error' : '') + '"><b>' + esc(x.id) + '</b> ' + esc(x.title) + ': needs ' + esc(M.missingText(x.missing)) + '. <button type="button" class="btn btn-plain btn-small" data-act="workings" data-id="' + x.id + '">Fill in</button></li>';
       });
       h += '</ul>';
     }
@@ -538,9 +564,9 @@
   }
   function triText(t, kind) {
     if (!t) return '<span class="muted">none</span>';
-    var f = function (x) { return x === null ? '' : kind === 'min' ? M.tenths(x) : kind === 'rate' ? M.tenths(x) : kind === 'gbp' ? gbp(x) : M.fmtInt(x); };
-    if (t[0] === null && t[2] === null) return f(t[1]);
-    return f(t[0]) + '-' + f(t[2]);
+    var f = function (x) { return kind === 'min' ? M.tenths(x) : kind === 'rate' ? M.tenths(x) : kind === 'gbp' ? gbp(x) : M.fmtInt(x); };
+    var lo = t[0] === null ? t[1] : t[0], hi = t[2] === null ? t[1] : t[2];
+    return lo === hi ? f(lo) : f(lo) + ' to ' + f(hi);
   }
   function registerCard() {
     var p = state.project, h = '<div class="packet"><div class="band soil"><span>The tray</span><span>' + p.ideas.length + ' ideas</span></div>';
@@ -606,9 +632,17 @@
       num('s-margin', 'Margin on extra sales', st.margin, 'margin', '%') +
       num('e-data', 'Ease weight: data', ew.data, 'easeWeights.data') + num('e-int', 'Ease weight: systems', ew.integration, 'easeWeights.integration') +
       num('e-skill', 'Ease weight: skills', ew.skills, 'easeWeights.skills') + num('e-change', 'Ease weight: change', ew.change, 'easeWeights.change') + '</div>';
-    h += '<h4>Loaded hourly cost by team</h4><p class="note">Wage plus employer costs; time saved is valued at these rates.</p><div class="form-grid">';
+    h += num('s-longest', 'Longest baseline or pilot', st.longestWeeks, 'longestWeeks', 'weeks') + '</div>';
+    h += '<h4>Loaded hourly cost by team</h4><p class="note">Wage plus employer costs; time saved is valued at these rates. A team without its own rate uses the rate for its kind of team, or the default (Other).</p><div class="form-grid">';
     st.hourly.forEach(function (row, i) {
-      h += '<div class="field"><label for="hr-' + i + '">' + esc(row[0]) + ' <span class="hint">\u00a3 an hour</span></label><input type="number" id="hr-' + i + '" step="0.1" min="0" value="' + M.decimal(row[1], 2) + '" data-hourly="' + i + '"></div>';
+      h += '<div class="field"><label for="hr-' + i + '">' + esc(row[0] === 'Other' ? 'Other (default)' : row[0]) + ' <span class="hint">\u00a3 an hour</span></label><input type="number" id="hr-' + i + '" step="0.1" min="0" value="' + M.decimal(row[1], 2) + '" data-hourly="' + i + '"></div>';
+    });
+    var own = {}, extra = [];
+    st.hourly.forEach(function (row) { own[row[0].toLowerCase()] = 1; });
+    state.project.ideas.forEach(function (x) { if (x.dept && !own[x.dept.toLowerCase()]) { own[x.dept.toLowerCase()] = 1; extra.push(x.dept); } });
+    extra.sort().forEach(function (t, i) {
+      var rf = M.rateFor(st, t);
+      h += '<div class="field"><label for="ht-' + i + '">' + esc(t) + ' <span class="hint">' + (rf.source === 'like' ? 'uses the ' + esc(rf.like) + ' rate' : 'uses the default') + '</span></label><input type="number" id="ht-' + i + '" step="0.1" min="0" placeholder="' + M.decimal(rf.pence, 2) + '" data-team-rate="' + esc(t) + '"></div>';
     });
     h += '</div></details></div>';
     return h;
@@ -670,7 +704,8 @@
     h += '<div class="form-grid" style="margin-top:10px">' + easeSel('data', 'feasData', 'Data readiness (1-5)') + easeSel('integration', 'feasIntegration', 'Connecting systems (1-5)') +
       easeSel('skills', 'feasSkills', 'AI skills needed (1-5)') + easeSel('change', 'feasChange', 'Change for staff (1-5)') +
       setNum('effort', 'Pilot effort', s.effortFrom, 'people-weeks', false) + setNum('spend', 'Pilot spend', s.spend, '\u00a3', true) +
-      setNum('runCost', 'Running cost at scale', s.runCost, '\u00a3 a month', true) + setNum('users', 'Users at full scale', s.users, 'people', false) + '</div>';
+      setNum('runCost', 'Running cost at scale', s.runCost, '\u00a3 a month', true) + setNum('users', 'Users at full scale', s.users, 'people', false) +
+      setNum('hourly', 'Hourly cost for this idea', d.hourly, '\u00a3 an hour', true) + '</div>';
     var lines = [];
     var mid = function (t) { return t ? t[1] : 0; };
     if (d.volume && d.minutes) lines.push('Time:    ' + M.fmtInt(mid(d.volume)) + ' tasks \u00d7 ' + M.tenths(mid(d.minutes)) + ' min \u00d7 ' + d.share[1] + '% saved = ' + M.fmtInt(s.hoursYear[1]) + ' hours a year at ' + penny(d.hourly) + ' an hour = ' + gbp(s.monthly.time[1] * 12) + ' a year');
@@ -709,7 +744,7 @@
     s += '<text x="' + (L + 6) + '" y="' + (T + 16) + '" font-size="' + fs + '" fill="#536f4b">' + (narrow ? 'Quick wins' : 'Quick wins: sow now') + '</text>';
     s += '<text x="' + (W - R - 6) + '" y="' + (T + 16) + '" font-size="' + fs + '" fill="#24594b" text-anchor="end">' + (narrow ? 'Big bets' : 'Big bets: plan the bed') + '</text>';
     s += '<text x="' + (L + 6) + '" y="' + (H - B - 8) + '" font-size="' + fs + '" fill="#8f7140">Fill-ins</text>';
-    s += '<text x="' + (W - R - 6) + '" y="' + (H - B - 8) + '" font-size="' + fs + '" fill="#96421f" text-anchor="end">Not now</text>';
+    s += '<text x="' + (W - R - 6) + '" y="' + (H - B - 8) + '" font-size="' + fs + '" fill="#96421f" text-anchor="end">Hard going</text>';
     for (var t = 0; t <= 4; t++) {
       var v = topV * t / 4, yy = y(v);
       s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#cdb989" stroke-width="1" stroke-dasharray="2 4"/>';
@@ -720,7 +755,10 @@
     s += '<line x1="' + xl + '" x2="' + xl + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#8f7140" stroke-width="1.5" stroke-dasharray="5 4"/>';
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yl + '" y2="' + yl + '" stroke="#8f7140" stroke-width="1.5" stroke-dasharray="5 4"/>';
     s += '<line x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#5d5044"/><line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="#5d5044"/>';
-    var seen = {}, boxes = [], dots = [];
+    var cw = fs * 0.56, qw = function (t) { return t.length * cw + 4; };
+    var qa = narrow ? 'Quick wins' : 'Quick wins: sow now', qb = narrow ? 'Big bets' : 'Big bets: plan the bed';
+    var seen = {}, dots = [], boxes = [{ x: L + 4, y: T + 4, w: qw(qa), h: fs + 4 }, { x: W - R - 4 - qw(qb), y: T + 4, w: qw(qb), h: fs + 4 },
+      { x: L + 4, y: H - B - 8 - fs, w: qw('Fill-ins'), h: fs + 4 }, { x: W - R - 4 - qw('Hard going'), y: H - B - 8 - fs, w: qw('Hard going'), h: fs + 4 }];
     pts.forEach(function (p) {
       var key = p.effort + ':' + Math.round(p.expected / (topV / 30));
       var k = seen[key] || 0;
@@ -731,16 +769,22 @@
     var order = dots.slice().sort(function (a, b) { return (chosen[b.p.id] ? 2 : b.p.status !== 'idea' ? 1 : 0) - (chosen[a.p.id] ? 2 : a.p.status !== 'idea' ? 1 : 0) || a.p.rank - b.p.rank; });
     var labelled = {};
     order.forEach(function (d) {
-      var bx = { x: d.cx + 9, y: d.cy - 7, w: 26, h: 13 };
-      if (bx.x + bx.w > W - R) bx.x = d.cx - 9 - bx.w;
-      var hit = boxes.some(function (o) { return bx.x < o.x + o.w && o.x < bx.x + bx.w && bx.y < o.y + o.h && o.y < bx.y + bx.h; }) ||
-        dots.some(function (o) { return o !== d && Math.abs(o.cx - (bx.x + bx.w / 2)) < bx.w / 2 + 5 && Math.abs(o.cy - d.cy) < 9; });
-      if (!hit) { boxes.push(bx); labelled[d.p.id] = bx; }
+      // Try right, left, above and below the dot; a proposed pilot takes the least crowded place if none is clear.
+      var lw = d.p.id.length * 6.6 + 2, tries = [[d.cx + 9, d.cy - 7], [d.cx - 9 - lw, d.cy - 7], [d.cx - lw / 2, d.cy - 22], [d.cx - lw / 2, d.cy + 9]], best = null, bestHits = 1e9;
+      for (var q = 0; q < tries.length; q++) {
+        var bx = { x: tries[q][0], y: tries[q][1], w: lw, h: 13 };
+        if (bx.x < L + 1 || bx.x + bx.w > W - R || bx.y < T || bx.y + bx.h > H - B) continue;
+        var hits = boxes.filter(function (o) { return bx.x < o.x + o.w && o.x < bx.x + bx.w && bx.y < o.y + o.h && o.y < bx.y + bx.h; }).length +
+          dots.filter(function (o) { return o !== d && o.cx + 6 > bx.x && o.cx - 6 < bx.x + bx.w && o.cy + 6 > bx.y && o.cy - 6 < bx.y + bx.h; }).length;
+        if (!hits) { best = bx; break; }
+        if (chosen[d.p.id] && hits < bestHits) { bestHits = hits; best = bx; }
+      }
+      if (best && (chosen[d.p.id] || !bestHits || bestHits === 1e9)) { boxes.push(best); labelled[d.p.id] = best; }
     });
     dots.forEach(function (d) {
       var p = d.p, col = chosen[p.id] ? '#bf5f38' : p.status !== 'idea' ? '#24594b' : '#8aa27e', lb = labelled[p.id];
       s += '<g><title>' + esc(p.id + ' ' + p.title + ': ' + gbp(p.expected) + ' a year, ' + p.effort + ' people-weeks, score ' + p.priority) + '</title><circle cx="' + d.cx + '" cy="' + d.cy + '" r="' + (chosen[p.id] ? 8 : 6.5) + '" fill="' + col + '" stroke="#fffdf7" stroke-width="2"/>';
-      if (lb) s += '<text x="' + (lb.x + 1) + '" y="' + (d.cy + 4) + '" font-size="11" fill="#2a221b">' + esc(p.id) + '</text>';
+      if (lb) s += '<text x="' + (lb.x + 1) + '" y="' + (lb.y + 10.5) + '" font-size="11" fill="#2a221b" paint-order="stroke" stroke="#fffdf7" stroke-width="3">' + esc(p.id) + '</text>';
       s += '</g>';
     });
     s += '</svg>';
@@ -761,18 +805,23 @@
       '<div class="field"><label for="r-obj">Choose for the best</label><select id="r-obj" data-round="objective"><option value="score"' + (r.objective === 'score' ? ' selected' : '') + '>total score</option><option value="value"' + (r.objective === 'value' ? ' selected' : '') + '>total likely value</option></select></div>' +
       '<div class="field wide"><label class="check"><input type="checkbox" data-round="includeFlagged"' + (r.includeFlagged ? ' checked' : '') + '> Include ideas that need a governance review</label></div></div></div>';
     h += '<div class="packet"><div class="band"><span>The plan</span><span>' + (pf.proven ? 'proven best' : 'best found') + '</span></div>';
-    var cap = r.capacity, bud = r.budget;
-    h += '<div class="totals"><div class="gauge"><div class="gk">People-weeks</div><div class="gv">' + pf.weeks + ' of ' + cap + '</div><div class="meter"><i style="width:' + (cap ? Math.min(100, pf.weeks / cap * 100) : 0) + '%"></i></div></div>' +
-      '<div class="gauge"><div class="gk">Spend</div><div class="gv">' + gbp(pf.spend) + ' of ' + gbp(bud) + '</div><div class="meter"><i style="width:' + (bud ? Math.min(100, pf.spend / bud * 100) : 0) + '%"></i></div></div>' +
-      '<div class="gauge"><div class="gk">Pilots</div><div class="gv">' + pf.chosen.length + ' of ' + r.maxPilots + '</div><div class="meter"><i style="width:' + (r.maxPilots ? pf.chosen.length / r.maxPilots * 100 : 0) + '%"></i></div></div></div>';
+    var cap = r.capacity, bud = r.budget, nc = pf.committed.length;
+    var gauge = function (label, used, agreed, total, text, sub) {
+      return '<div class="gauge"><div class="gk">' + label + '</div><div class="gv">' + text + '</div><div class="meter">' + (agreed ? '<b style="width:' + (total ? Math.min(100, agreed / total * 100) : 0) + '%"></b>' : '') +
+        '<i style="width:' + (total ? Math.min(100, used / total * 100) : 0) + '%"></i></div>' + (sub ? '<div class="gs">' + sub + '</div>' : '') + '</div>';
+    };
+    h += '<div class="totals">' + gauge('People-weeks', pf.weeks + pf.committedWeeks, pf.committedWeeks, cap, (pf.weeks + pf.committedWeeks) + ' of ' + cap, nc ? pf.committedWeeks + ' already agreed' : 'staff time') +
+      gauge('Spend from the budget', pf.spend + pf.committedSpend, pf.committedSpend, bud, gbp(pf.spend + pf.committedSpend) + ' of ' + gbp(bud), nc ? gbp(pf.committedSpend) + ' already agreed' : 'not counting staff time') +
+      gauge('Pilots', pf.chosen.length + nc, nc, r.maxPilots, (pf.chosen.length + nc) + ' of ' + r.maxPilots, nc ? nc + ' already agreed' : '') + '</div>';
+    if (nc) h += '<p class="small">Already agreed for this round: ' + pf.committed.map(function (c) { return '<b>' + esc(c.id) + '</b> ' + esc(c.title) + ' (' + c.weeks + ' people-weeks, ' + gbp(c.spend) + ')'; }).join('; ') + '. The plan fills what is left.</p>';
     if (!p.ideas.length) h += '<p class="sub">No ideas in the tray yet, so there is nothing to choose from. <button type="button" class="btn btn-plain" data-act="go" data-view="ideas">Bring some in</button></p>';
-    else if (!pf.chosen.length) h += '<p class="sub">No pilot fits this round. Check the capacity and budget, or the reasons below.</p>';
+    else if (!pf.chosen.length) h += '<p class="sub">' + (nc ? 'Nothing more fits this round beside the pilots already agreed.' : 'No pilot fits this round. Check the capacity and budget, or the reasons below.') + '</p>';
     else {
-      h += '<p class="small">Out of ' + pf.searched + ' eligible ideas, this is the combination with the highest ' + (r.objective === 'value' ? 'total likely value' : 'total score') + ' that fits (' + M.fmtInt(pf.nodes) + ' combinations weighed by an exact search' + (pf.proven ? '' : ', stopped early') + ').</p>';
+      h += '<p class="small">Out of ' + M.plural(pf.searched, 'eligible idea') + ', this is the combination with the highest ' + (r.objective === 'value' ? 'total likely value' : 'total score') + ' that fits (' + M.plural(pf.nodes, 'combination') + ' weighed by an exact search' + (pf.proven ? '' : ', stopped early') + ').</p>';
       h += '<div class="pots">';
       pf.chosen.forEach(function (c) {
         var s = a.byId[c.id];
-        h += '<div class="pot-card"><svg viewBox="0 0 110 96" aria-hidden="true">' + seedling(55, 50, 14 + s.priority * 0.36, false) + pot(55, 58, 40, '') + '</svg><p class="pt">' + esc(c.title) + '</p><p class="pm">' + esc(c.id) + ' \u00b7 score ' + s.priority + ' \u00b7 ' + c.weeks + ' people-weeks \u00b7 ' + gbp(c.spend) + '</p>' +
+        h += '<div class="pot-card"><svg viewBox="0 0 110 96" aria-hidden="true">' + seedling(55, 50, 14 + s.priority * 0.36, false) + pot(55, 58, 40, '') + '</svg><p class="pt">' + esc(c.title) + '</p><p class="pm">' + esc(c.id) + ' \u00b7 score ' + s.priority + ' \u00b7 ' + c.weeks + ' people-weeks \u00b7 ' + gbp(c.spend) + ' to spend</p>' +
           '<div class="row" style="justify-content:center"><button type="button" class="btn btn-plain btn-small" data-act="pin" data-id="' + c.id + '">' + (r.pinned.indexOf(c.id) >= 0 ? 'Unpin' : 'Pin') + '</button><button type="button" class="btn btn-plain btn-small" data-act="exclude" data-id="' + c.id + '">Leave out</button></div></div>';
       });
       h += '</div>';
@@ -835,12 +884,12 @@
       '<div class="r-extend"><b>Extend</b>Anything in between: ' + c.extendWeeks + ' more weeks, once. Then scale only if the central estimate clears ' + c.minimum + '% with the interval above zero.</div>' +
       '<div class="r-stop"><b>Stop</b>The whole interval below ' + c.minimum + '%, or mistakes clearly up by more than the guardrail.</div></div>';
     if (c.measure !== 'sales') h += '<p class="small" style="margin-top:8px">Target ' + c.target + '% less time a task; minimum worthwhile ' + c.minimum + '%, below which scaling up does not pay back its own cost within ' + state.project.settings.paybackLimit + ' months.</p>';
-    h += '<h4>Cost, value and payback</h4><div class="money"><div>Pilot cost<b>' + gbp(c.pilotCost) + '</b></div><div>Cost to scale<b>' + gbp(c.scaleCost) + '</b></div><div>Running at scale<b>' + gbp(c.runCost) + '</b>a month</div>' +
+    h += '<h4>Cost, value and payback</h4><div class="money"><div>Pilot cost<b>' + gbp(c.pilotCost) + '</b>' + gbp(c.pilotCost - c.spend) + ' staff time + ' + gbp(c.spend) + ' to spend</div><div>Cost to scale<b>' + gbp(c.scaleCost) + '</b></div><div>Running at scale<b>' + gbp(c.runCost) + '</b>a month</div>' +
       '<div>Likely value<b>' + gbp(c.annual[1]) + '</b>a year (' + gbp(c.annual[0]) + ' to ' + gbp(c.annual[2]) + ')</div><div>Payback<b>' + (c.payback === null ? 'never' : M.tenths(c.payback) + ' mo') + '</b>pilot and scale-up</div></div>';
     h += '<h4>Governance</h4><p class="small">' + (c.flags.length ? '<span class="warn">Needs a governance review before the start: ' + esc(M.listText(c.flags)) + '.</span> A prompt to check, not legal advice.' : 'No governance flags were raised in the answers.') + '</p>';
     if (c.warnings.length) h += '<div class="alert">' + c.warnings.map(esc).join('<br>') + '</div>';
     if (draft) {
-      var checks = M.charterChecks(c, state.today);
+      var checks = M.charterChecks(c, state.today, state.project.settings.longestWeeks);
       h += '<div class="preflight no-print"><b>Checks before agreeing</b>' + (checks.length ? '<ul class="plain">' + checks.map(function (k) { return '<li class="' + k.level + '">' + esc(k.text) + '</li>'; }).join('') + '</ul>' :
         '<p class="small" style="margin:4px 0 0">Nothing to fix: enough tasks to time, an owner, a start date ahead and no governance flags.</p>') + '</div>';
     }
@@ -906,7 +955,7 @@
       var r = kind === 'timelog' ? v.log : kind === 'usage' ? v.usage : kind === 'saleslog' ? v.sales : v.errLog, msgs = r ? r.messages : [];
       rep = '<p class="file-name">' + esc(ev.name) + '</p>';
       if (r && r.error) rep += '<div class="alert" style="color:var(--ink)">' + esc(r.error) + '</div>';
-      if (r && kind === 'timelog' && !r.error) rep += '<p>' + r.rows + ' rows: ' + r.before.length + ' timings before and ' + r.after.length + ' during were used; ' + msgs.length + ' notes.</p>';
+      if (r && kind === 'timelog' && !r.error) rep += '<p>' + M.plural(r.rows, 'row') + ': ' + r.before.length + ' timings before and ' + r.after.length + ' during were used; ' + M.plural(msgs.length, 'note') + '.</p>';
       if (r && kind === 'usage' && !r.error) rep += '<p>' + r.users + ' users in the export, ' + r.active + ' active in the two weeks to ' + esc(M.dateShort(M.fromIso(r.windowEnd))) + '.</p>';
       if (r && kind === 'saleslog' && !r.error) rep += '<p>' + r.rows + ' rows: ' + r.pilotBefore.length + ' pilot site-days before and ' + r.pilotAfter.length + ' during' +
         (r.hasControl ? ', with ' + (r.controlBefore.length + r.controlAfter.length) + ' comparison site-days' : ', no comparison sites') + '.</p>';
@@ -923,8 +972,8 @@
     var x = function (v) { return (v - lo) / (hi - lo) * 100; };
     var h = '<div class="interval" role="img" aria-label="Time saving ' + pct(s.point) + ', interval ' + pct(s.lo) + ' to ' + pct(s.hi) + ', minimum worthwhile ' + pl.minimum + '%, target ' + pl.target + '%">';
     h += '<div class="scale-line"></div>';
-    for (var t = lo; t <= hi; t += (hi - lo > 80 ? 20 : 10)) h += '<span class="tick" style="left:' + x(t) + '%">' + t + '%</span>';
-    h += '<div class="mark" style="left:' + x(pl.minimum) + '%"><span>minimum ' + pl.minimum + '%</span></div>';
+    for (var t = lo; t <= hi; t += (hi - lo > 80 ? 20 : 10)) h += '<span class="tick' + ((t - lo) % ((hi - lo > 80 ? 20 : 10) * 2) ? ' odd' : '') + '" style="left:' + x(t) + '%">' + t + '%</span>';
+    h += '<div class="mark min" style="left:' + x(pl.minimum) + '%"><span>minimum ' + pl.minimum + '%</span></div>';
     h += '<div class="mark target" style="left:' + x(pl.target) + '%"><span>target ' + pl.target + '%</span></div>';
     h += '<div class="ci" style="left:' + x(s.lo / 100) + '%;width:' + Math.max(0.6, x(s.hi / 100) - x(s.lo / 100)) + '%"></div><div class="pt" style="left:' + x(s.point / 100) + '%"></div></div>';
     return h;
@@ -957,7 +1006,7 @@
         '<div class="fact"><div class="fk">Net a year</div><div class="fv">' + gbp(val.annualPoint) + '</div><div class="fs">' + gbp(val.annualLow) + ' at the low end</div></div>' +
         '<div class="fact"><div class="fk">Payback on scaling</div><div class="fv">' + (val.paybackPoint === null ? 'never' : M.tenths(val.paybackPoint) + ' mo') + '</div><div class="fs">' + gbp(val.scaleCost) + ' to scale; ' + (val.paybackLow === null ? 'never' : M.tenths(val.paybackLow) + ' mo') + ' at the low end</div></div>' +
         '<div class="fact"><div class="fk">Running cost</div><div class="fv">' + gbp(val.runCost) + '</div><div class="fs">a month; ' + val.adoption + '% adoption' + (val.adoptionAssumed ? ' assumed' : ' as measured') + '</div></div></div>';
-      h += '<p class="note">Time value: ' + M.fmtInt(pl.volume) + ' tasks a month \u00d7 the measured minutes saved \u00d7 adoption at ' + penny(pl.hourly) + ' an hour; mistakes avoided ' + gbp(val.errors) + ' a month at ' + gbp(pl.errCost) + ' each.</p>';
+      h += '<p class="note">Time value: ' + M.fmtInt(pl.volume) + ' tasks a month \u00d7 the measured minutes saved \u00d7 adoption at ' + penny(pl.hourly) + ' an hour; ' + (val.errors < 0 ? 'extra mistakes cost ' + gbp(-val.errors) : 'mistakes avoided ' + gbp(val.errors)) + ' a month at ' + gbp(pl.errCost) + ' each.</p>';
     }
     h += decisionForm(pl, v);
     return h + '</div>';
@@ -971,8 +1020,8 @@
     var x = function (v) { return (v - lo) / (hi - lo) * 100; };
     var h = '<div class="interval" role="img" aria-label="Extra sales ' + esc(penny(s.point)) + ' a site a day, interval ' + esc(penny(s.lo)) + ' to ' + esc(penny(s.hi)) + ', minimum worthwhile ' + esc(penny(pl.salesMinimum)) + '">';
     h += '<div class="scale-line"></div>';
-    for (var t = lo; t <= hi; t += step) h += '<span class="tick" style="left:' + x(t) + '%">' + esc(penny(t).replace('.00', '')) + '</span>';
-    h += '<div class="mark" style="left:' + x(pl.salesMinimum) + '%"><span>minimum ' + esc(penny(pl.salesMinimum)) + '</span></div>';
+    for (var t = lo; t <= hi; t += step) h += '<span class="tick' + ((t - lo) % (step * 2) ? ' odd' : '') + '" style="left:' + x(t) + '%">' + esc(penny(t).replace('.00', '')) + '</span>';
+    h += '<div class="mark min" style="left:' + x(pl.salesMinimum) + '%"><span>minimum ' + esc(penny(pl.salesMinimum)) + '</span></div>';
     h += '<div class="mark target" style="left:' + x(pl.salesTarget) + '%"><span>target ' + esc(penny(pl.salesTarget)) + '</span></div>';
     h += '<div class="ci" style="left:' + x(s.lo) + '%;width:' + Math.max(0.6, x(s.hi) - x(s.lo)) + '%"></div><div class="pt" style="left:' + x(s.point) + '%"></div></div>';
     return h;
@@ -1009,12 +1058,17 @@
       '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-sage" data-act="decide">Log this decision</button></div></div>';
     return h;
   }
+  function tickStep(span, maxTicks, steps) {
+    // The smallest step from the list that keeps the labels at least their own width apart.
+    for (var i = 0; i < steps.length; i++) if (span / steps[i] <= Math.max(1, maxTicks)) return steps[i];
+    return steps[steps.length - 1];
+  }
   function dotStrip(width) {
     var v = state.analysis.verdicts[state.pilot];
     if (!v || !v.saving) return '';
     if (v.measure === 'sales') return salesStrip(v, width);
     if (!v.log) return '';
-    var W = Math.max(280, width), H = 120, L = 70, R = 14;
+    var W = Math.max(280, width), H = 120, L = 70, R = 28;
     var all = v.log.before.concat(v.log.after), maxS = 60;
     all.forEach(function (x) { if (x > maxS) maxS = x; });
     var maxM = Math.ceil(maxS / 60 / 5) * 5;
@@ -1030,18 +1084,18 @@
       var mean = r === rows[0] ? v.time.meanBefore : v.time.meanAfter;
       s += '<line x1="' + x(mean) + '" x2="' + x(mean) + '" y1="' + (r[2] - 13) + '" y2="' + (r[2] + 13) + '" stroke="#bf5f38" stroke-width="3"/>';
     });
-    var step = maxM > 40 ? 10 : 5;
-    for (var t = 0; t <= maxM; t += step) s += '<text x="' + x(t * 60) + '" y="' + (H - 6) + '" font-size="11" text-anchor="' + (t + step > maxM ? 'end' : t === 0 ? 'start' : 'middle') + '" fill="#5d5044">' + t + ' min</text>';
+    var step = tickStep(maxM, (W - L - R) / 58, [1, 2, 5, 10, 15, 20, 30, 60, 120, 240]);
+    for (var t = 0; t <= maxM; t += step) s += '<text x="' + x(t * 60) + '" y="' + (H - 6) + '" font-size="11" text-anchor="middle" fill="#5d5044">' + t + ' min</text>';
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - 20) + '" y2="' + (H - 20) + '" stroke="#cdb989"/>';
     return s + '</svg>';
   }
   function salesStrip(v, width) {
-    var W = Math.max(280, width), H = 160, L = 92, R = 14, lg = v.sales;
+    var W = Math.max(280, width), H = 160, L = 92, R = 34, lg = v.sales;
     var rows = [['Pilot, before', lg.pilotBefore, 26, '#8f7140'], ['Pilot, during', lg.pilotAfter, 60, '#3b7a64']];
     if (lg.hasControl) rows.push(['Others, before', lg.controlBefore, 94, '#b9a173'], ['Others, during', lg.controlAfter, 120, '#8aa27e']);
     var maxP = 100;
     rows.forEach(function (r) { r[1].forEach(function (p) { if (p > maxP) maxP = p; }); });
-    var stepP = maxP > 20000 ? 5000 : maxP > 8000 ? 2000 : 1000;
+    var top0 = Math.ceil(maxP / 1000) * 1000, stepP = 1000 * tickStep(top0 / 1000, (W - L - R) / 64, [1, 2, 5, 10, 20, 50, 100, 200, 500]);
     var top = Math.ceil(maxP / stepP) * stepP;
     var x = function (p) { return L + (W - L - R) * p / top; };
     var s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">';
@@ -1049,7 +1103,7 @@
       s += '<text x="0" y="' + (r[2] + 4) + '" font-size="11.5" fill="#2a221b">' + r[0] + '</text>';
       r[1].forEach(function (p, i) { s += '<circle cx="' + x(p).toFixed(1) + '" cy="' + (r[2] + ((i * 37) % 13) - 6) + '" r="2.8" fill="' + r[3] + '" opacity=".55"/>'; });
     });
-    for (var t = 0; t <= top; t += stepP) s += '<text x="' + x(t) + '" y="' + (H - 6) + '" font-size="11" text-anchor="' + (t + stepP > top ? 'end' : t === 0 ? 'start' : 'middle') + '" fill="#5d5044">' + esc(gbp(t)) + '</text>';
+    for (var t = 0; t <= top; t += stepP) s += '<text x="' + x(t) + '" y="' + (H - 6) + '" font-size="11" text-anchor="middle" fill="#5d5044">' + esc(gbp(t)) + '</text>';
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - 20) + '" y2="' + (H - 20) + '" stroke="#cdb989"/>';
     return s + '</svg>';
   }
@@ -1064,7 +1118,7 @@
     return h + '</ul><div class="row" style="margin-top:8px"><button type="button" class="btn btn-tag" data-act="dl-ics">Review dates (.ics)</button></div></div>';
   }
   function logCard() {
-    var ds = state.project.decisions, h = '<div class="packet"><div class="band soil"><span>Decision log</span><span>' + ds.length + ' decisions</span></div><div class="row spread"><h3>What was decided, and why</h3><button type="button" class="btn btn-tag" data-act="dl-decisions">Decision log (.csv)</button></div>';
+    var ds = state.project.decisions, h = '<div class="packet"><div class="band soil"><span>Decision log</span><span>' + M.plural(ds.length, 'decision') + '</span></div><div class="row spread"><h3>What was decided, and why</h3><button type="button" class="btn btn-tag" data-act="dl-decisions">Decision log (.csv)</button></div>';
     if (!ds.length) return h + '<p class="sub">No decisions logged yet.</p></div>';
     h += '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Pilot</th><th>Decision</th><th class="n">Result</th><th class="n">Interval</th><th class="n">Adoption</th><th>By</th><th>Reasons and note</th></tr></thead><tbody>';
     ds.slice().reverse().forEach(function (d) {
@@ -1130,7 +1184,6 @@
     if (!res.error) {
       var out = M.addIdeas(state.project, res, todayIso());
       info.added = out.added.length; info.repeats = out.repeats; info.addedIds = out.added; info.repeatMsgs = out.messages; info.capped = out.capped;
-      if (!state.project.settings.org && /kettlewick/i.test(name)) state.project.settings.org = 'Kettlewick Bakehouse';
     }
     state.lastRead = info;
     state.view = 'ideas';
@@ -1234,6 +1287,12 @@
       }
       case 'dl-template-file': download(el.getAttribute('data-name'), SAMPLES.templates[el.getAttribute('data-name')], 'text/csv'); break;
       case 'merge': { var msg = M.mergeIdeas(p, el.getAttribute('data-keep'), el.getAttribute('data-drop')); refresh(); toast(msg); break; }
+      case 'merge-hand': {
+        var kh = $('mh-keep').value, dh = $('mh-drop').value;
+        if (!kh || !dh || kh === dh) { toast('Choose two different ideas to merge.'); break; }
+        ask('Merge ' + dh + ' into ' + kh + '? ' + dh + ' is removed from the tray; its answers fill ' + kh + '\'s gaps.', 'Merge them', function () { var mm = M.mergeIdeas(state.project, kh, dh); refresh(); toast(mm); });
+        break;
+      }
       case 'not-dup': p.notDuplicates.push(M.pairKey(el.getAttribute('data-a'), el.getAttribute('data-b'))); refresh(); toast('Kept both as separate ideas.'); break;
       case 'workings':
         state.open[id] = !state.open[id];
@@ -1355,6 +1414,11 @@
     document.addEventListener('change', function (e) {
       var el = e.target, p = state.project;
       if (el.hasAttribute('data-setting')) { setSetting(el.getAttribute('data-setting'), el.value); refresh(); return; }
+      if (el.hasAttribute('data-team-rate')) {
+        var tv = parseFloat(el.value), team = el.getAttribute('data-team-rate');
+        if (isFinite(tv) && tv >= 0) { var oth = p.settings.hourly.length - 1; p.settings.hourly.splice(Math.max(0, oth), 0, [team, Math.min(50000, M.rnd(tv * 100))]); }
+        refresh(); return;
+      }
       if (el.hasAttribute('data-hourly')) { var v = parseFloat(el.value); if (isFinite(v) && v >= 0) p.settings.hourly[parseInt(el.getAttribute('data-hourly'), 10)][1] = Math.min(50000, M.rnd(v * 100)); refresh(); return; }
       if (el.hasAttribute('data-tri')) { setTri(el.getAttribute('data-id'), el.getAttribute('data-tri'), parseInt(el.getAttribute('data-i'), 10), el.value); refresh(); return; }
       if (el.hasAttribute('data-set')) { var idea = M.findIdea(p, el.getAttribute('data-id')); if (el.value === '') delete idea.set[el.getAttribute('data-set')]; else idea.set[el.getAttribute('data-set')] = parseInt(el.value, 10); refresh(); return; }
@@ -1421,6 +1485,7 @@
       if (f) readFile(f, function (text) { if (loadProject(text, '')) toast('Opened ' + f.name + '.'); });
     });
     window.addEventListener('afterprint', function () { document.body.classList.remove('print-charters'); });
+    $('org-name').addEventListener('change', function () { state.project.settings.org = M.squash(this.value).slice(0, 80); refresh(); });
     $('hero-own').addEventListener('click', startOwn);
     $('hero-open').addEventListener('click', function () { $('file-project').click(); });
     $('open-project').addEventListener('click', function () { $('file-project').click(); });

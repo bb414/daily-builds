@@ -69,7 +69,8 @@
     "connectCost": 40000,
     "userCost": 1200,
     "systemRunCost": 2500,
-    "margin": 50
+    "margin": 50,
+    "longestWeeks": 12
   },
   "round": {
     "name": "Spring 2027",
@@ -212,7 +213,7 @@
       "id": "I03",
       "n": 3,
       "title": "Allergen questions at the counter",
-      "dept": "Production",
+      "dept": "Bakehouse",
       "process": "Customers ask whether a product contains nuts, sesame or gluten. Staff check the allergen folder behind the counter, which is slow when there's a queue, and new starters are nervous about \"getting it wrong\".",
       "submitted": "2026-07-14",
       "raisedBy": [
@@ -1307,7 +1308,7 @@
       "id": "I27",
       "n": 27,
       "title": "Delivery van route planning",
-      "dept": "Operations",
+      "dept": "Logistics / vans",
       "process": "Planning the morning van routes to the ten shops and the wholesale drops. It lives in the driver's head and a printed map.",
       "submitted": "2026-07-30",
       "raisedBy": [
@@ -1679,6 +1680,24 @@
     }
   ],
   "notDuplicates": [],
+  "mergedKeys": [
+    {
+      "key": "ravi shah|predict how much bread each shop needs|at close the manager counts the leftovers onto the waste sheet and guesses tomorrow's order. we bake too much on quiet days and run out of sourdough by 11 on saturdays. something that looks at what sold and suggests the order would save the evening count.|2026-07-29",
+      "id": "I01"
+    },
+    {
+      "key": "lena varga|check labels match the recipe|checking the printed label against the recipe sheet by eye for every new product: ingredients, allergens, weight.|2026-07-29",
+      "id": "I07"
+    },
+    {
+      "key": "kofi mensah|hr faq bot|staff keep asking about holiday, sick pay and shift swaps; a bot could answer from the staff handbook.|2026-07-29",
+      "id": "I14"
+    },
+    {
+      "key": "nadia costa|suggested replies for the info@ inbox|suggest replies to customer emails in the info@ inbox so we are not typing them from scratch.|2026-07-30",
+      "id": "I19"
+    }
+  ],
   "pilots": [
     {
       "ideaId": "I01",
@@ -1725,7 +1744,7 @@
       "monthly": 122700,
       "payback": 100,
       "flags": [],
-      "reason": "1st, score 73. Worth about £15,620 a year (£5,616 to £29,210), mostly from staff time (about 900 hours a year); held back by the AI skills needed (2 out of 5); first value in about 8 weeks.",
+      "reason": "1st, score 73. Expected £15,620 a year (likely £14,724, range £5,616 to £29,210), mostly from staff time (about 900 hours a year); held back by the AI skills needed (2 out of 5); first value in about 8 weeks.",
       "warnings": [],
       "evidence": {
         "timelog": {
@@ -1788,7 +1807,7 @@
         "uses personal data",
         "customers would see it"
       ],
-      "reason": "5th, score 50. Worth about £6,815 a year (£2,000 to £13,490), mostly from staff time (about 273 hours a year); straightforward to set up (ease 65 out of 100); first value in about 11 weeks. Needs a governance review first: uses personal data and customers would see it. Behind Staff handbook questions (53) mainly on ease (84 against 65 out of 100).",
+      "reason": "5th, score 50. Expected £6,815 a year (likely £6,349, range £2,000 to £13,490), mostly from staff time (about 273 hours a year); straightforward to set up (ease 65 out of 100); first value in about 11 weeks. Needs a governance review first: uses personal data and customers would see it. Behind Staff handbook questions (53) mainly on ease (84 against 65 out of 100).",
       "warnings": [],
       "evidence": {
         "timelog": {
@@ -2054,10 +2073,6 @@
         "status": "idea"
       }
     ],
-    "plan": [
-      "I09",
-      "I14",
-      "I17"
-    ]
+    "plan": []
   }
 }

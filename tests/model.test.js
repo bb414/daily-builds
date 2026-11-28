@@ -77,9 +77,11 @@ test('answers: ranges, units, bands, rates and money are read, and unreadable on
   assert.equal(M.readMoney('no', true, 1000000000).v, null);
   assert.equal(M.yesNo('Yes - goes to the couple'), 'yes');
   assert.equal(M.yesNo('Not sure'), 'unsure');
-  assert.equal(M.normaliseDept('Customer services'), 'Customer service');
-  assert.equal(M.normaliseDept('Shop floor'), 'Shops');
-  assert.equal(M.normaliseDept('Logistics / vans'), 'Operations');
+  assert.equal(M.normaliseDept('Customer services'), 'Customer services', 'team names are kept as typed');
+  assert.equal(M.normaliseDept('shop floor'), 'Shop floor');
+  assert.equal(M.teamGroup('Customer services'), 'Customer service', 'but counted with their kind of team');
+  assert.equal(M.teamGroup('Shop floor'), 'Shops');
+  assert.equal(M.teamGroup('Logistics / vans'), 'Operations');
   same(M.splitMulti('Draft or write text, Sort, tag or route things', M.HELP_OPTIONS), ['Draft or write text', 'Sort, tag or route things']);
 });
 
@@ -107,7 +109,8 @@ test('the messy export: reordered columns, UK dates, extra questions, blank rows
   assert.match(texts, /read as a daily figure/);
   const vans = r.ideas.find((x) => /van route/.test(x.title));
   same(vans.minutes, [null, 1200, null]);
-  assert.equal(vans.dept, 'Operations');
+  assert.equal(vans.dept, 'Logistics / vans');
+  assert.equal(M.teamGroup(vans.dept), 'Operations');
   assert.match(vans.notes, /How did you hear about this survey\?: Shop meeting/);
 });
 
@@ -180,7 +183,10 @@ test('charters: minimum worthwhile, sample size and the Markdown and calendar fi
   assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
   assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
   for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line, 'utf8') <= 75, 'folded at 75 octets');
-  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 3 * (a.drafts.length + p.pilots.length));
+  // Only what is still to come: the three drafts' events and the email pilot's overdue review (the scaled pilot has none).
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 3 * a.drafts.length + 1);
+  assert.match(ics, /SUMMARY:Overdue review: Draft replies to customer emails \(due 9 Nov 2026\)/);
+  assert.doesNotMatch(ics, /Tomorrow's order/);
 });
 
 test('sales pilots: extra sales at their margin, a sales charter and a difference-in-differences verdict', () => {
@@ -375,4 +381,95 @@ test('audit: the what-ifs reuse each idea\'s eligibility and give the same plans
   same(M.choosePortfolio(p, a.scored, false, cache), plain(M.choosePortfolio(p, a.scored, false)));
   same(M.choosePortfolio(p, a.scored, false, cache), plain(M.choosePortfolio(p, a.scored, false)), 'a filled cache gives the same plan');
   assert.equal(Object.keys(cache).length, a.scored.length);
+});
+
+// Loop 7: the independent review's findings, one test each.
+
+test('review 1: pilots already agreed for a round use up its people-weeks, budget and places', () => {
+  const p = M.readProject(data('sample-project.json')).project;
+  let a = M.analyse(p);
+  const total = (pf) => pf.weeks + pf.committedWeeks;
+  for (let k = 0; k < 6 && a.drafts.length; k++) {
+    M.agreePilot(p, a, a.drafts[0].ideaId, '2026-11-28');
+    a = M.analyse(p);
+    assert.ok(total(a.portfolio) <= p.round.capacity, 'never more people-weeks than the round has');
+    assert.ok(a.portfolio.spend + a.portfolio.committedSpend <= p.round.budget);
+    assert.ok(a.portfolio.chosen.length + a.portfolio.committed.length <= p.round.maxPilots, 'never more pilots than places');
+  }
+  assert.equal(a.portfolio.committed.length, 3);
+  assert.equal(a.portfolio.chosen.length, 0);
+  assert.match(a.portfolio.left.find((l) => l.eligible).why, /after the pilots already agreed|next to the pilots already agreed/);
+});
+
+test('review 2: an idea merged into another stays recognised when the same export is read again', () => {
+  const p = M.newProject();
+  const text = 'Idea,Your name,Team,What task today\nChase clients for missing records,Ann Lee,Bookkeeping,Emailing clients for missing receipts\nChasing clients for missing records,Bob Hale,Bookkeeping,Emailing clients for the receipts they have not sent\n';
+  M.addIdeas(p, M.readIdeas(text, 'q1.csv'), '2027-01-25');
+  M.mergeIdeas(p, 'I01', 'I02');
+  const again = M.readProject(M.projectJson(p, M.fromIso('2027-01-25'))).project;
+  const add = M.addIdeas(again, M.readIdeas(text, 'q1.csv'), '2027-04-25');
+  assert.equal(add.added.length, 0);
+  assert.equal(add.repeats, 2);
+  assert.match(add.messages[1], /was merged into I01 before/);
+});
+
+test('review 4: other wordings of the questions are matched, and missing ones are said plainly', () => {
+  const h = 'Your idea,Which part of the practice do you work in?,Which kinds of AI help would suit it?,Where is that data held today?,Would clients see the output or talk to it?,Who would be willing to lead a small pilot?,Times a month,Minutes each';
+  const r = M.readIdeas(h + '\nClient onboarding pack,Tax,Draft or write text,In one system,Yes,Priya,20,30\n', 'practice.csv');
+  const by = {};
+  r.mapping.forEach((x) => { by[x.header] = x.field; });
+  same([by['Which part of the practice do you work in?'], by['Which kinds of AI help would suit it?'], by['Where is that data held today?'],
+    by['Would clients see the output or talk to it?'], by['Who would be willing to lead a small pilot?']], ['dept', 'help', 'dataWhere', 'customer', 'owner']);
+  assert.equal(r.ideas[0].customer, 'yes');
+  const texts = r.messages.map((x) => x.text);
+  assert.ok(texts.some((t) => /No column was matched to "Personal data", so no idea is flagged for using personal data/.test(t)));
+  assert.ok(texts.some((t) => /No column was matched to "Decisions about people"/.test(t)));
+  const blank = M.readIdeas('Idea,Team,Would customers see it?\nA,Tax,\nB,Tax,\n', 'blank.csv');
+  assert.ok(blank.messages.some((x) => x.level === 'error' && /column is empty in every row, so no idea is flagged for customers/.test(x.text)));
+  const extra = M.readIdeas('Idea,Team,What is your favourite biscuit?\nA,Tax,Custard cream\n', 'extra.csv');
+  assert.ok(extra.messages.some((x) => /"What is your favourite biscuit\?" was not matched to any question/.test(x.text)));
+});
+
+test('review 5: team names are kept, rates come from the team, its kind of team or the default, and say which', () => {
+  const s = M.defaultSettings();
+  same(M.rateFor(s, 'Bookkeeping'), { pence: 2350, source: 'like', like: 'Finance' });
+  same(M.rateFor(s, 'Partners'), { pence: 1800, source: 'default', like: '' });
+  s.hourly.splice(s.hourly.length - 1, 0, ['Partners', 9000]);
+  same(M.rateFor(s, 'partners'), { pence: 9000, source: 'own', like: '' });
+  const p = M.newProject();
+  M.addIdeas(p, M.readIdeas('Idea,Team,Times a month,Minutes each\nBank reconciliations,Bookkeeping,40,30\n', 'x.csv'), '2027-01-01');
+  assert.equal(p.ideas[0].dept, 'Bookkeeping');
+  p.ideas[0].set.hourly = 4000;
+  assert.equal(M.analyse(p).scored[0].drivers.hourly, 4000, 'one idea can have its own rate');
+});
+
+test('review 6: "coding" and "code" share a stem, so the obvious duplicate is found', () => {
+  assert.equal(M.keyWords('Read receipts and code them to the ledger').join(' '), 'read receipt cod ledger');
+  const p = M.newProject();
+  M.addIdeas(p, M.readIdeas('Idea,Your name,Team\nRead receipts and code them to the ledger,Ann Lee,Bookkeeping\nReading receipts and coding them,Ann Lee,Bookkeeping\n', 'x.csv'), '2027-01-01');
+  assert.equal(M.findDuplicates(p).length, 1);
+});
+
+test('review 7: an idea that cannot be measured in a sensible time is left out of the plan, in step with its charter check', () => {
+  const p = M.newProject();
+  p.round.start = '2027-02-01';
+  M.addIdeas(p, M.readIdeas('Idea,Team,Times a month,Minutes each,How much could AI save?\nYear-end pack,Partners,6,240,About a quarter to a half\nInvoice coding,Bookkeeping,900,6,Half or more\n', 'x.csv'), '2027-01-01');
+  const a = M.analyse(p);
+  const left = a.portfolio.left.find((l) => l.id === 'I01');
+  assert.match(left.why, /^cannot be measured in a sensible time: at about 6 tasks a month it would take \d+ weeks/);
+  const c = M.charterFor(a.byId.I01, p.ideas[0], p);
+  assert.match(M.charterChecks(c, M.fromIso('2027-01-01'), 12).map((k) => k.text).join(' '), /longer than the 12 weeks this project allows/);
+});
+
+test('review 9: an unreadable date is reported even when the phase column decides the period', () => {
+  const pl = M.findPilot(M.readProject(data('sample-project.json')).project, 'I19');
+  const log = M.readTimeLog('Date,Phase,Minutes\n32/12/2026,before,5\n2026-10-01,during,4\n', pl, 'x.csv');
+  assert.equal(log.before.length, 1);
+  assert.match(log.messages[0], /Row 2: the date "32\/12\/2026" could not be read; the phase column said before the pilot, so the row still counts/);
+});
+
+test('review 17: the reason names the expected and the likely value', () => {
+  const a = M.analyse(M.readProject(data('sample-project.json')).project);
+  assert.match(a.scored[0].reason, /Expected \u00a315,620 a year \(likely \u00a314,724, range \u00a35,616 to \u00a329,210\)/);
+  assert.ok(a.scored.every((s) => s.quadrant !== 'Not now'));
 });
