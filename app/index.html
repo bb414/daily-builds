@@ -858,8 +858,22 @@ var PoV = (function () {
   var RX_SERIAL = /^([0-9]{5})(?:\.([0-9]+))?$/;
   var RX_CLOCK = /^([0-9]{1,2})[:.]([0-9]{2})(?:[:.]([0-9]{2}))? ?(am|pm)?$/;
 
-  function parseWhen(text) {
-    // A date with an optional time: ISO, UK (or US when the day cannot be a month), "14 Jul 2026", or a spreadsheet serial number.
+  function dateOrder(rows, col) {
+    // 'mdy' when some dates in a column only make sense month first (3/14/2027) and none only day first; otherwise 'dmy'.
+    if (col === undefined || col === null) return 'dmy';
+    var mdy = false;
+    for (var r = 0; r < rows.length; r++) {
+      var m = RX_DMY.exec(lowerAscii(squash(rows[r].cells[col] || '')));
+      if (!m) continue;
+      var a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+      if (a > 12 && b <= 12) return 'dmy';
+      if (b > 12 && a <= 12) mdy = true;
+    }
+    return mdy ? 'mdy' : 'dmy';
+  }
+  var MDY_NOTE = 'The dates are read month first (as in 3/14/2027), because some of them only make sense that way.';
+  function parseWhen(text, order) {
+    // A date with an optional time: ISO, UK (or US when the day cannot be a month, or the column is month first), "14 Jul 2026", or a spreadsheet serial number.
     var s = lowerAscii(squash(text || ''));
     if (!s) return null;
     var m = RX_ISO.exec(s), y, mo, d, secs = null;
@@ -869,7 +883,7 @@ var PoV = (function () {
     } else if ((m = RX_DMY.exec(s))) {
       d = parseInt(m[1], 10); mo = parseInt(m[2], 10); y = parseInt(m[3], 10);
       if (m[3].length === 2) y += 2000;
-      if (mo > 12 && d <= 12) { var t = d; d = mo; mo = t; }
+      if (order === 'mdy' ? d <= 12 : mo > 12 && d <= 12) { var t = d; d = mo; mo = t; }
       if (m[4] !== undefined && m[4] !== '') secs = clockSecs(parseInt(m[4], 10), parseInt(m[5], 10), m[6] ? parseInt(m[6], 10) : 0, m[7] || '');
     } else if ((m = RX_TEXT.exec(s))) {
       d = parseInt(m[1], 10); mo = monthIndex(m[2]); y = parseInt(m[3], 10);
@@ -1098,7 +1112,8 @@ var PoV = (function () {
     ['volume', ['how many times', 'times a month', 'times per month', 'tasks per month', 'tasks per', 'per month', 'a month', 'volume', 'how often is', 'how often do', 'frequency'],
       ['minute', 'mins', 'how long', '\u00a3', 'cost', 'mistake', 'error', 'wrong', 'sales', 'revenue']],
     ['minutes', ['how many minutes', 'minutes', 'mins', 'how long', 'time taken', 'duration', 'time per task', 'time each'], ['save', 'saving']],
-    ['share', ['how much of that time', 'could ai save', 'could it save', 'time saved', 'saving', 'save'], []],
+    ['share', ['how much of that time', 'could ai save', 'could it save', 'time saved', 'saving', 'save', 'how much of that', 'take off you', 'could ai take',
+               'free up'], []],
     ['errRate', ['go wrong', 'mistakes per', 'errors per', 'error rate', 'mistake rate', 'how often', 'mistakes', 'errors'], ['cost', '\u00a3', 'put right', 'fix']],
     ['errCost', ['cost to put right', 'cost of a mistake', 'cost per mistake', 'cost per error', 'put right', 'mistake cost', 'error cost', 'cost to fix'], []],
     ['revenue', ['extra sales', 'more sales', 'bring in', 'revenue', 'sales'], ['till and sales']],
@@ -1108,13 +1123,15 @@ var PoV = (function () {
     ['systems', ['which systems', 'systems', 'software', 'work with', 'connect to', 'integrat'], []],
     ['customer', ['customers see', 'customer-facing', 'customer facing', 'talk to it', 'customers use', 'customers interact', 'clients see', 'client-facing',
                   'client facing', 'clients use', 'would clients', 'would customers', 'would patients', 'would members', 'would students', 'would the public',
-                  'public see', 'patients see', 'students see', 'members see', 'see the output'], ['personal', 'decision']],
+                  'public see', 'patients see', 'students see', 'members see', 'see the output', 'tenants see', 'residents see', 'would tenants',
+                  'would residents', 'service users', 'would parents', 'would pupils', 'would guests', 'guests see'], ['personal', 'decision']],
     ['personal', ['personal information', 'personal data', 'personal details', 'about customers or staff', 'personal', 'confidential', 'sensitive',
                   'special category', 'client data', 'patient data'], []],
     ['people', ['decisions about people', 'decide about people', 'about people', 'decisions about staff', 'hiring', 'decisions about clients',
                 'decisions about customers', 'decisions about individuals', 'decisions about', 'decide things about', 'who gets'], []],
     ['owner', ['run a small pilot', 'willing to run', 'run a pilot', 'lead the pilot', 'pilot owner', 'pilot lead', 'who would lead', 'who would run', 'owner',
-               'willing to lead', 'lead a small pilot', 'lead a pilot', 'champion', 'would lead', 'be willing'], ['data']],
+               'willing to lead', 'lead a small pilot', 'lead a pilot', 'champion', 'would lead', 'be willing', 'help test', 'test it', 'try it out', 'volunteer'],
+     ['data']],
     ['notes', ['anything else', 'other comments', 'comments', 'notes', 'other information'], []]
   ];
 
@@ -1231,9 +1248,14 @@ var PoV = (function () {
     return [lo, roundDiv(lo + hi, 2), hi];
   }
 
+  var FREQ_WORDS = [['daily', '1 a day'], ['every day', '1 a day'], ['each day', '1 a day'], ['every working day', '1 a day'], ['weekly', '1 a week'],
+    ['every week', '1 a week'], ['each week', '1 a week'], ['fortnightly', '26 a year'], ['every two weeks', '26 a year'], ['monthly', '1 a month'],
+    ['every month', '1 a month'], ['each month', '1 a month'], ['quarterly', '4 a year'], ['every quarter', '4 a year'], ['yearly', '1 a year'],
+    ['annually', '1 a year'], ['every year', '1 a year']];
   function readVolume(raw) {
-    var s = cleanAnswer(raw);
+    var s = cleanAnswer(raw), said = '';
     if (!s) return { v: null };
+    for (var fi = 0; fi < FREQ_WORDS.length; fi++) if (s === FREQ_WORDS[fi][0]) { said = s; s = FREQ_WORDS[fi][1]; break; }
     if (UNKNOWN_WORDS.indexOf(s) >= 0 || ZERO_WORDS.indexOf(s) >= 0) return { v: null, err: 'no number given' };
     var r = rangeOf(s);
     if (r === null) return { v: null, err: 'not a number' };
@@ -1252,6 +1274,8 @@ var PoV = (function () {
     if (unit === 'day') note = 'read as a daily figure and multiplied by 30';
     if (unit === 'week') note = 'read as a weekly figure and multiplied by 52 then divided by 12';
     if (unit === 'year') note = 'read as a yearly figure and divided by 12';
+    if (said) note = 'read "' + said + '" as ' + s + (note ? ', ' + note : '');
+    if (hi === 0 && (r.length > 1 ? r[1] : r[0]) > 0) return { v: null, err: 'fewer than one a month, which rounds to none; give a monthly figure' };
     var capped = false;
     if (hi > 1000000) { hi = 1000000; capped = true; }
     if (lo > hi) lo = hi;
@@ -1275,13 +1299,19 @@ var PoV = (function () {
     if (r === null) return { v: null, err: 'not a number' };
     if (r === 'many') return { v: null, err: 'more than one number' };
     var unit = 'min';
-    if (/[0-9. ](?:h|hr|hrs|hour|hours)\b/.test(s + ' ') && !/min/.test(s)) unit = 'hour';
+    if (/[0-9. ](?:day|days)\b/.test(s + ' ') && !/min|hour/.test(s)) unit = 'day';
+    else if (/[0-9. ](?:week|weeks|wk|wks)\b/.test(s + ' ') && !/min|hour/.test(s)) unit = 'week';
+    else if (/[0-9. ](?:h|hr|hrs|hour|hours)\b/.test(s + ' ') && !/min/.test(s)) unit = 'hour';
     else if (/[0-9. ](?:s|sec|secs|second|seconds)\b/.test(s + ' ') && !/min/.test(s)) unit = 'sec';
     var conv = function (v) {
+      if (unit === 'day') return rnd(v * 4500);
+      if (unit === 'week') return rnd(v * 22500);
       if (unit === 'hour') return rnd(v * 60 * 10);
       if (unit === 'sec') return rnd(v * 10 / 60);
       return rnd(v * 10);
     };
+    if (unit === 'day') note = 'read as working days of 7.5 hours';
+    if (unit === 'week') note = 'read as working weeks of 37.5 hours';
     if (unit === 'hour') note = 'read as hours';
     if (unit === 'sec') note = 'read as seconds';
     var lo = conv(r[0]), hi = conv(r.length > 1 ? r[1] : r[0]), capped = false;
@@ -1294,7 +1324,7 @@ var PoV = (function () {
     ['half or more', [40, 60, 80]], ['more than half', [40, 60, 80]], ['over half', [40, 60, 80]], ['most', [40, 60, 80]],
     ['quarter to a half', [20, 35, 50]], ['quarter to half', [20, 35, 50]],
     ['under a quarter', [5, 15, 25]], ['less than a quarter', [5, 15, 25]], ['a little', [5, 15, 25]], ['little', [5, 15, 25]], ['small', [5, 15, 25]],
-    ['nearly all', [60, 80, 95]], ['almost all', [60, 80, 95]], ['all of it', [60, 80, 95]],
+    ['nearly all', [60, 80, 95]], ['almost all', [60, 80, 95]], ['all of it', [60, 80, 95]], ['a lot', [40, 60, 80]], ['lots', [40, 60, 80]],
     ['a quarter', [20, 35, 50]], ['some', [20, 35, 50]],
     ['not sure', [10, 30, 60]], ["don't know", [10, 30, 60]], ['dont know', [10, 30, 60]], ['unsure', [10, 30, 60]],
     ['half', [null, 50, null]]
@@ -1316,12 +1346,14 @@ var PoV = (function () {
     }
     return { v: null, err: 'not a share of time' };
   }
+  var RARE_WORDS = ['rarely', 'very rarely', 'hardly ever', 'almost never', 'seldom', 'not often'];
   function readRate(raw) {
     // Mistakes per hundred tasks, held per thousand.
     var s = cleanAnswer(raw);
     if (!s) return { v: null };
     if (ZERO_WORDS.indexOf(s) >= 0) return { v: [0, 0, 0] };
     if (UNKNOWN_WORDS.indexOf(s) >= 0) return { v: null, err: 'no number given' };
+    if (RARE_WORDS.indexOf(s) >= 0) return { v: [0, 10, 20], note: 'read "' + s + '" as about 1 in 100 (0 to 2)' };
     var m = /^([0-9]+(?:\.[0-9]+)?) ?(?:in|out of|per|\/) ?([0-9]+(?:,[0-9]{3})*)$/.exec(s);
     if (m) {
       var a = parseFloat(m[1]), b = parseFloat(m[2].split(',').join(''));
@@ -1460,12 +1492,22 @@ var PoV = (function () {
     while (t && ',.;:'.indexOf(t[t.length - 1]) >= 0) t = t.slice(0, -1);
     return t + (w.length > 7 ? '...' : '');
   }
-  function normaliseRow(cells) {
+  var RX_OWNER_YES = /^(?:y|yes|yep|yeah|sure|me|happy to(?: help)?|i would|i will|i can|willing)(?:[ ,-]+(?:me|happy to help|i would|i will|i can|definitely|please|of course))*$/;
+  var RX_OWNER_NO = /^(?:n|no|nope|no thanks|not me|not really|none|-)$/;
+  function ownerFrom(raw, name) {
+    // "Yes", "Me" or "Happy to" in the pilot question means the person who sent the idea in; "No" means nobody yet.
+    var t = squash(raw), s = lowerAscii(t);
+    while (s && '.!'.indexOf(s[s.length - 1]) >= 0) s = s.slice(0, -1);
+    if (RX_OWNER_YES.test(s)) return name;
+    if (RX_OWNER_NO.test(s)) return '';
+    return t;
+  }
+  function normaliseRow(cells, order) {
     // cells: {fieldKey: raw text}. Returns {idea, notes: [{field, text, level}]}.
     var idea = newIdea(), notes = [];
     var get = function (k) { return cells[k] === undefined ? '' : cells[k]; };
     var note = function (k, text, level) { notes.push({ field: k, text: text, level: level || 'error' }); };
-    var w = parseWhen(get('submitted'));
+    var w = parseWhen(get('submitted'), order);
     if (w) idea.submitted = iso(w.day);
     else if (squash(get('submitted'))) note('submitted', '"' + squash(get('submitted')) + '" is not a date, so the submission date is blank');
     var name = squash(get('name'));
@@ -1499,7 +1541,7 @@ var PoV = (function () {
     idea.customer = yesNo(get('customer'));
     idea.personal = yesNo(get('personal'));
     idea.people = yesNo(get('people'));
-    idea.owner = squash(get('owner'));
+    idea.owner = ownerFrom(get('owner'), name);
     idea.notes = squash(get('notes'));
     return { idea: idea, notes: notes };
   }
@@ -1531,13 +1573,15 @@ var PoV = (function () {
       res.error = 'Could not tell which column holds the ideas themselves. Choose the idea column by hand.';
       return res;
     }
+    var dOrder = dateOrder(t.rows, mapped.submitted);
+    if (dOrder === 'mdy') res.messages.push({ row: 0, field: 'submitted', level: 'note', text: MDY_NOTE });
     for (var r = 0; r < t.rows.length; r++) {
       var rec = t.rows[r], cells = {};
       for (var key in mapped) if (Object.prototype.hasOwnProperty.call(mapped, key)) cells[key] = rec.cells[mapped[key]] === undefined ? '' : rec.cells[mapped[key]];
       if (rec.cells.length > t.headers.length) {
         res.messages.push({ row: rec.rec, field: '', level: 'note', text: 'Row ' + rec.rec + ' has ' + (rec.cells.length - t.headers.length) + ' more cells than the header; the extra cells were ignored.' });
       }
-      var out = normaliseRow(cells);
+      var out = normaliseRow(cells, dOrder);
       if (!out.idea.title && !out.idea.process) {
         res.messages.push({ row: rec.rec, field: '', level: 'error', text: 'Row ' + rec.rec + ' has no idea in it (no name or description), so it was skipped.' });
         continue;
@@ -2438,11 +2482,13 @@ var PoV = (function () {
   // ------------------------------------------------------------------ evidence: time logs, mistakes and usage
 
   var TL_RULES = [
-    ['duration', ['time taken', 'duration', 'minutes', 'mins', 'seconds', 'secs', 'elapsed', 'how long', 'length'], []],
+    ['duration', ['time taken', 'duration', 'minutes', 'mins', 'seconds', 'secs', 'elapsed', 'how long', 'length', 'time spent', 'spent', 'hours', 'hrs',
+                  'h:mm', 'mm:ss', 'time on task', 'task time'], []],
     ['date', ['date', 'day', 'when', 'logged'], ['update']],
     ['start', ['started', 'start time', 'start', 'from', 'began', 'clock in'], []],
     ['end', ['finished', 'end time', 'finish', 'end', 'stopped', 'until', 'clock out'], []],
-    ['phase', ['phase', 'period', 'stage', 'baseline or pilot', 'before or after', 'condition', 'with ai', 'group', 'trial'], []],
+    ['phase', ['phase', 'period', 'stage', 'baseline or pilot', 'before or after', 'condition', 'with ai', 'group', 'trial', 'ai used', 'used ai', 'using ai',
+               'used the ai'], []],
     ['errors', ['mistake', 'error', 'correction', 'wrong', 'redo', 'rework', 'needed fixing', 'needed correcting'], []],
     ['person', ['staff', 'user', 'person', 'who', 'name', 'initials', 'logged by', 'colleague'], []],
     ['site', ['shop', 'site', 'branch', 'location', 'store'], []]
@@ -2490,9 +2536,20 @@ var PoV = (function () {
     }
     return null;
   }
-  function phaseOf(raw) {
+  function isAiColumn(header) {
+    // A column such as "With AI?" or "AI used" answered yes or no: yes means during the pilot.
+    var w = words(header);
+    return w.indexOf('ai') >= 0 && (w.indexOf('with') >= 0 || w.indexOf('using') >= 0 || w.indexOf('used') >= 0 || w.indexOf('use') >= 0 || w.indexOf('assisted') >= 0);
+  }
+  function phaseOf(raw, ai) {
     var s = lowerAscii(squash(raw));
     if (!s) return '';
+    if (ai) {
+      var t = s;
+      while (t && '.!?'.indexOf(t[t.length - 1]) >= 0) t = t.slice(0, -1);
+      if (t === 'y' || startsWith(t, 'yes') || t === 'true' || t === '1') return 'after';
+      if (t === 'n' || t === 'no' || startsWith(t, 'no ') || t === 'false' || t === '0') return 'before';
+    }
     var before = ['before', 'baseline', 'pre', 'without', 'old', 'manual', 'control', 'current', 'no ai', 'by hand', 'usual', 'normal', 'existing', 'as is', 'as-is'];
     var after = ['after', 'pilot', 'during', 'in pilot', 'with', 'post', 'trial', 'new', 'ai', 'test', 'live', 'assisted'];
     for (var i = 0; i < before.length; i++) if (startsWith(s, before[i])) return 'before';
@@ -2527,6 +2584,8 @@ var PoV = (function () {
     }
     if (cols.phase === undefined && cols.date === undefined) { res.error = 'Could not tell before from during the pilot: add a "Phase" column (before or pilot) or a "Date" column.'; return res; }
     var startDay = fromIso(charter.start), unit = cols.duration !== undefined ? durationUnit(t.headers[cols.duration]) : 'min';
+    var dOrder = dateOrder(t.rows, cols.date), aiPhase = cols.phase !== undefined && isAiColumn(t.headers[cols.phase]);
+    if (dOrder === 'mdy') res.messages.push(MDY_NOTE);
     if (cols.phase === undefined && startDay === null) { res.error = 'This log has no phase column and the pilot has no start date, so before and after cannot be told apart.'; return res; }
     res.hasErrors = cols.errors !== undefined;
     var eb = { tasks: 0, errors: 0 }, ea = { tasks: 0, errors: 0 }, blankErr = 0, rows = [];
@@ -2543,16 +2602,16 @@ var PoV = (function () {
       } else why = 'there is no time in it';
       if (secs !== null && secs <= 0) { why = 'the time is zero'; secs = null; }
       if (secs !== null && secs > 86400) { why = 'the time is longer than a day'; secs = null; }
-      var ph = cols.phase !== undefined ? phaseOf(cell(rec, 'phase')) : '';
+      var ph = cols.phase !== undefined ? phaseOf(cell(rec, 'phase'), aiPhase) : '';
       if (ph === '?') { if (!why) why = 'the phase "' + squash(cell(rec, 'phase')) + '" is neither before nor during the pilot'; ph = ''; }
       if (!ph && !why) {
-        var w = parseWhen(cell(rec, 'date'));
+        var w = parseWhen(cell(rec, 'date'), dOrder);
         if (!w) why = cols.date === undefined ? 'there is no phase' : 'the date "' + squash(cell(rec, 'date')) + '" could not be read';
         else if (startDay === null) why = 'the pilot has no start date to compare the date with';
         else ph = w.day < startDay ? 'before' : 'after';
       }
       if (why) { res.messages.push('Row ' + rec.rec + ': ' + why + ', so it was left out.'); continue; }
-      if (cols.date !== undefined && squash(cell(rec, 'date')) && !parseWhen(cell(rec, 'date'))) {
+      if (cols.date !== undefined && squash(cell(rec, 'date')) && !parseWhen(cell(rec, 'date'), dOrder)) {
         res.messages.push('Row ' + rec.rec + ': the date "' + squash(cell(rec, 'date')) + '" could not be read; the phase column said ' + (ph === 'before' ? 'before' : 'during') + ' the pilot, so the row still counts.');
       }
       var ec = { v: 0, blank: true };
@@ -2597,7 +2656,9 @@ var PoV = (function () {
     var t = readTable(text), res = { name: fileName || 'mistakes log', error: t.error, rows: t.rows.length, before: null, after: null, messages: [] };
     if (t.error) return res;
     if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
-    var cols = mapLog(t.headers, EL_RULES);
+    var cols = mapLog(t.headers, EL_RULES), aiPhase = cols.phase !== undefined && isAiColumn(t.headers[cols.phase]);
+    var dOrder = dateOrder(t.rows, cols.date);
+    if (dOrder === 'mdy') res.messages.push(MDY_NOTE);
     if (cols.checked === undefined || cols.errors === undefined) { res.error = 'A mistakes log needs a count of tasks checked and a count of mistakes.'; return res; }
     var startDay = fromIso(charter.start), b = { tasks: 0, errors: 0 }, a = { tasks: 0, errors: 0 };
     for (var r = 0; r < t.rows.length; r++) {
@@ -2605,9 +2666,9 @@ var PoV = (function () {
       var n = /^[0-9]{1,7}$/.test(squash(get('checked'))) ? parseInt(squash(get('checked')), 10) : null;
       var e = /^[0-9]{1,7}$/.test(squash(get('errors'))) ? parseInt(squash(get('errors')), 10) : null;
       if (n === null || e === null || e > n) { res.messages.push('Row ' + rec.rec + ': the counts could not be read (or there are more mistakes than tasks), so it was left out.'); continue; }
-      var ph = cols.phase !== undefined ? phaseOf(get('phase')) : '';
+      var ph = cols.phase !== undefined ? phaseOf(get('phase'), aiPhase) : '';
       if (!ph || ph === '?') {
-        var w = parseWhen(get('date'));
+        var w = parseWhen(get('date'), dOrder);
         if (w && startDay !== null) ph = w.day < startDay ? 'before' : 'after';
         else { res.messages.push('Row ' + rec.rec + ': could not tell whether it is before or during the pilot, so it was left out.'); continue; }
       }
@@ -2627,11 +2688,13 @@ var PoV = (function () {
     if (t.error) return res;
     if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
     var cols = mapLog(t.headers, US_RULES);
+    var dOrder = dateOrder(t.rows, cols.date);
+    if (dOrder === 'mdy') res.messages.push(MDY_NOTE);
     if (cols.date === undefined || cols.user === undefined) { res.error = 'A usage export needs a date column and a user column.'; return res; }
     var d = charterDates(charter), events = [], last = null, users = Object.create(null), i;
     for (var r = 0; r < t.rows.length; r++) {
       var rec = t.rows[r], get = function (k) { return cols[k] === undefined ? '' : (rec.cells[cols[k]] || ''); };
-      var w = parseWhen(get('date')), u = lowerAscii(squash(get('user')));
+      var w = parseWhen(get('date'), dOrder), u = lowerAscii(squash(get('user')));
       var cnt = cols.count === undefined ? 1 : (/^[0-9]{1,6}$/.test(squash(get('count'))) ? parseInt(squash(get('count')), 10) : null);
       if (!w || !u || cnt === null) { res.messages.push('Row ' + rec.rec + ': the date, user or count could not be read, so it was left out.'); continue; }
       if (cnt === 0) continue;
@@ -2682,12 +2745,14 @@ var PoV = (function () {
     if (t.error) return res;
     if (t.unclosed) res.messages.push(unclosedText(t.unclosed));
     var cols = mapLog(t.headers, SL_RULES);
+    var dOrder = dateOrder(t.rows, cols.date);
+    if (dOrder === 'mdy') res.messages.push(MDY_NOTE);
     if (cols.amount === undefined || cols.date === undefined) { res.error = 'A sales log needs a date column and a sales column (in pounds).'; return res; }
     var startDay = fromIso(charter.start);
     if (startDay === null) { res.error = 'The pilot has no start date, so before and during cannot be told apart.'; return res; }
     for (var r = 0; r < t.rows.length; r++) {
       var rec = t.rows[r], get = function (k) { return cols[k] === undefined ? '' : (rec.cells[cols[k]] === undefined ? '' : rec.cells[cols[k]]); };
-      var w = parseWhen(get('date'));
+      var w = parseWhen(get('date'), dOrder);
       if (!w) { res.messages.push('Row ' + rec.rec + ': the date "' + squash(get('date')) + '" could not be read, so it was left out.'); continue; }
       var mv = readMoney(get('amount'), false, 1000000000);
       if (mv.v !== null && mv.v[1] === 0) { res.closed++; continue; }
@@ -2773,7 +2838,7 @@ var PoV = (function () {
           v.reasons.push(v.more > 20 * nn ? 'The central estimate is so close to the minimum that more days are unlikely to settle it soon.' :
             'Roughly ' + fmtInt(v.more) + ' more site-days in each period would narrow the interval enough to decide, if the gain holds.');
         } else v.reasons.push('The central estimate sits exactly on the minimum, so more days may not settle it.');
-      }
+      } else v.reasons.push('The extra sales clear the bar: ' + span + ', all at or above the minimum worthwhile ' + gbpPence(m) + '; but:');
       if (!adoptOk) v.reasons.push('Adoption is ' + adoption + '% of the ' + c.pilotUsers + ' pilot users, short of the ' + c.adoptionMin + '% agreed.');
       v.reasons.push('Extend by ' + plural(c.extendWeeks, 'week') + ', once, and judge again.');
     }
@@ -2895,7 +2960,7 @@ var PoV = (function () {
           v.reasons.push(v.more > 20 * nn ? 'The central estimate is so close to the minimum that more timings are unlikely to settle it soon.' :
             'Roughly ' + fmtInt(v.more) + ' more timings in each period would narrow the interval enough to decide, if the saving holds.');
         } else v.reasons.push('The central estimate sits exactly on the minimum, so more timings may not settle it.');
-      }
+      } else v.reasons.push('The time saving clears the bar: ' + span + ', all at or above the minimum worthwhile ' + c.minimum + '%; but:');
       if (!adoptOk) v.reasons.push('Adoption is ' + adoption + '% of the ' + c.pilotUsers + ' pilot users, short of the ' + c.adoptionMin + '% agreed.');
       if (!notWorse) v.reasons.push('Mistakes look up: ' + perHundred(v.errors.before) + ' per 100 before against ' + perHundred(v.errors.after) + ' during, more than the guardrail of ' +
         perHundred(g) + ' allows, though not clearly (the change could be anywhere from ' + perHundred(v.errors.lo) + ' to ' + perHundred(v.errors.hi) + ' per 100).');
@@ -3841,6 +3906,8 @@ var PoV = (function () {
     views.forEach(function (v) {
       var el = $('view-' + v), tab = $('tab-' + v);
       el.hidden = v !== state.view;
+      // Hidden views are emptied, so the page holds one view at a time and its charts are drawn only when seen.
+      if (v !== state.view) el.innerHTML = '';
       tab.setAttribute('aria-selected', v === state.view ? 'true' : 'false');
       tab.tabIndex = v === state.view ? 0 : -1;
     });
@@ -4037,9 +4104,11 @@ var PoV = (function () {
     if (a.duplicates.length > 12) h += '<p class="note">And ' + M.plural(a.duplicates.length - 12, 'more pair') + '.</p>';
     var live = p.ideas.filter(function (x) { return x.status === 'idea' || x.status === 'parked'; });
     if (live.length > 1) {
-      var opts = live.map(function (x) { return '<option value="' + x.id + '">' + esc(x.id + ' ' + shortTitle(x.title, 38)) + '</option>'; }).join('');
+      // A long tray gets two ID boxes rather than two lists of every idea, which would slow the page down.
+      var opts = live.length > 200 ? '' : live.map(function (x) { return '<option value="' + x.id + '">' + esc(x.id + ' ' + shortTitle(x.title, 38)) + '</option>'; }).join('');
+      var pick = function (id) { return opts ? '<select id="' + id + '">' + opts + '</select>' : '<input type="text" id="' + id + '" placeholder="an ID such as I07" autocomplete="off">'; };
       h += '<details class="hand-merge"><summary>Merge two ideas by hand</summary><p class="note">For a pair the checks did not spot. The first keeps its wording; the second\'s answers fill its gaps and widen its ranges.</p><div class="form-grid">' +
-        '<div class="field"><label for="mh-keep">Keep</label><select id="mh-keep">' + opts + '</select></div><div class="field"><label for="mh-drop">Merge into it</label><select id="mh-drop">' + opts + '</select></div></div>' +
+        '<div class="field"><label for="mh-keep">Keep</label>' + pick('mh-keep') + '</div><div class="field"><label for="mh-drop">Merge into it</label>' + pick('mh-drop') + '</div></div>' +
         '<div class="row" style="margin-top:8px"><button type="button" class="btn btn-sage btn-small" data-act="merge-hand">Merge</button></div></details>';
     }
     var fallback = {};
@@ -4262,7 +4331,7 @@ var PoV = (function () {
       dots.push({ p: p, cx: x(p.effort) + (k % 3) * 9 - (k > 0 ? 9 : 0), cy: y(p.expected) - Math.floor(k / 3) * 9 });
     });
     // Labels go on in order of importance (proposed and piloted first, then by rank) and are skipped where they would collide.
-    var order = dots.slice().sort(function (a, b) { return (chosen[b.p.id] ? 2 : b.p.status !== 'idea' ? 1 : 0) - (chosen[a.p.id] ? 2 : a.p.status !== 'idea' ? 1 : 0) || a.p.rank - b.p.rank; });
+    var order = dots.slice().sort(function (a, b) { return (chosen[b.p.id] ? 2 : b.p.status !== 'idea' ? 1 : 0) - (chosen[a.p.id] ? 2 : a.p.status !== 'idea' ? 1 : 0) || a.p.rank - b.p.rank; }).slice(0, 150);
     var labelled = {};
     order.forEach(function (d) {
       // Try right, left, above and below the dot; a proposed pilot takes the least crowded place if none is clear.
@@ -4323,6 +4392,12 @@ var PoV = (function () {
       h += '</div>';
     }
     pf.messages.forEach(function (msg) { h += '<div class="alert info">' + esc(msg) + '</div>'; });
+    // Two proposed pilots that look like the same idea would count the same work twice.
+    var inPlan = {};
+    pf.chosen.forEach(function (c) { inPlan[c.id] = 1; });
+    a.duplicates.filter(function (d) { return inPlan[d.a] && inPlan[d.b]; }).forEach(function (d) {
+      h += '<div class="alert">' + esc(d.a) + ' and ' + esc(d.b) + ' look like the same idea, so the plan may count the same work twice. Merge them under Seed packets before agreeing either. <button type="button" class="btn btn-plain btn-small" data-act="go" data-view="ideas">Go to the checks</button></div>';
+    });
     var more = p.ideas.length ? M.whatMore(p, a.scored) : [];
     if (more.some(function (w) { return w.added.length || w.dropped.length; })) {
       h += '<h4>What a little more would buy</h4><ul class="plain more">';
@@ -4330,11 +4405,12 @@ var PoV = (function () {
       h += '</ul>';
     }
     h += '<details style="margin-top:10px"><summary>Why the others were left out (' + pf.left.length + ')</summary><ul class="plain left-list" style="margin-top:8px">';
-    pf.left.forEach(function (l) {
+    pf.left.slice(0, 300).forEach(function (l) {
       var pinned = r.pinned.indexOf(l.id) >= 0, excl = r.excluded.indexOf(l.id) >= 0;
       h += '<li><div><b>' + esc(l.id) + '</b> ' + esc(l.title) + '<div class="why">' + esc(l.why) + '</div></div><div class="row">' +
         (excl ? '<button type="button" class="btn btn-plain btn-small" data-act="exclude" data-id="' + l.id + '">Put back</button>' : l.eligible || pinned ? '<button type="button" class="btn btn-plain btn-small" data-act="pin" data-id="' + l.id + '">' + (pinned ? 'Unpin' : 'Pin it in') + '</button>' : '') + '</div></li>';
     });
+    if (pf.left.length > 300) h += '<li class="note">... and ' + M.fmtInt(pf.left.length - 300) + ' more; the portfolio CSV lists every idea and why.</li>';
     h += '</ul></details><div class="row" style="margin-top:12px"><button type="button" class="btn btn-tag" data-act="dl-portfolio">Portfolio (.csv)</button></div></div></div>';
 
     // Charters
@@ -4784,8 +4860,9 @@ var PoV = (function () {
       case 'dl-template-file': download(el.getAttribute('data-name'), SAMPLES.templates[el.getAttribute('data-name')], 'text/csv'); break;
       case 'merge': { var msg = M.mergeIdeas(p, el.getAttribute('data-keep'), el.getAttribute('data-drop')); refresh(); toast(msg); break; }
       case 'merge-hand': {
-        var kh = $('mh-keep').value, dh = $('mh-drop').value;
+        var kh = M.squash($('mh-keep').value).toUpperCase(), dh = M.squash($('mh-drop').value).toUpperCase();
         if (!kh || !dh || kh === dh) { toast('Choose two different ideas to merge.'); break; }
+        if (!M.findIdea(p, kh) || !M.findIdea(p, dh)) { toast('There is no idea ' + (M.findIdea(p, kh) ? dh : kh) + ' in the tray.'); break; }
         ask('Merge ' + dh + ' into ' + kh + '? ' + dh + ' is removed from the tray; its answers fill ' + kh + '\'s gaps.', 'Merge them', function () { var mm = M.mergeIdeas(state.project, kh, dh); refresh(); toast(mm); });
         break;
       }

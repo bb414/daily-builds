@@ -345,6 +345,8 @@
     views.forEach(function (v) {
       var el = $('view-' + v), tab = $('tab-' + v);
       el.hidden = v !== state.view;
+      // Hidden views are emptied, so the page holds one view at a time and its charts are drawn only when seen.
+      if (v !== state.view) el.innerHTML = '';
       tab.setAttribute('aria-selected', v === state.view ? 'true' : 'false');
       tab.tabIndex = v === state.view ? 0 : -1;
     });
@@ -541,9 +543,11 @@
     if (a.duplicates.length > 12) h += '<p class="note">And ' + M.plural(a.duplicates.length - 12, 'more pair') + '.</p>';
     var live = p.ideas.filter(function (x) { return x.status === 'idea' || x.status === 'parked'; });
     if (live.length > 1) {
-      var opts = live.map(function (x) { return '<option value="' + x.id + '">' + esc(x.id + ' ' + shortTitle(x.title, 38)) + '</option>'; }).join('');
+      // A long tray gets two ID boxes rather than two lists of every idea, which would slow the page down.
+      var opts = live.length > 200 ? '' : live.map(function (x) { return '<option value="' + x.id + '">' + esc(x.id + ' ' + shortTitle(x.title, 38)) + '</option>'; }).join('');
+      var pick = function (id) { return opts ? '<select id="' + id + '">' + opts + '</select>' : '<input type="text" id="' + id + '" placeholder="an ID such as I07" autocomplete="off">'; };
       h += '<details class="hand-merge"><summary>Merge two ideas by hand</summary><p class="note">For a pair the checks did not spot. The first keeps its wording; the second\'s answers fill its gaps and widen its ranges.</p><div class="form-grid">' +
-        '<div class="field"><label for="mh-keep">Keep</label><select id="mh-keep">' + opts + '</select></div><div class="field"><label for="mh-drop">Merge into it</label><select id="mh-drop">' + opts + '</select></div></div>' +
+        '<div class="field"><label for="mh-keep">Keep</label>' + pick('mh-keep') + '</div><div class="field"><label for="mh-drop">Merge into it</label>' + pick('mh-drop') + '</div></div>' +
         '<div class="row" style="margin-top:8px"><button type="button" class="btn btn-sage btn-small" data-act="merge-hand">Merge</button></div></details>';
     }
     var fallback = {};
@@ -766,7 +770,7 @@
       dots.push({ p: p, cx: x(p.effort) + (k % 3) * 9 - (k > 0 ? 9 : 0), cy: y(p.expected) - Math.floor(k / 3) * 9 });
     });
     // Labels go on in order of importance (proposed and piloted first, then by rank) and are skipped where they would collide.
-    var order = dots.slice().sort(function (a, b) { return (chosen[b.p.id] ? 2 : b.p.status !== 'idea' ? 1 : 0) - (chosen[a.p.id] ? 2 : a.p.status !== 'idea' ? 1 : 0) || a.p.rank - b.p.rank; });
+    var order = dots.slice().sort(function (a, b) { return (chosen[b.p.id] ? 2 : b.p.status !== 'idea' ? 1 : 0) - (chosen[a.p.id] ? 2 : a.p.status !== 'idea' ? 1 : 0) || a.p.rank - b.p.rank; }).slice(0, 150);
     var labelled = {};
     order.forEach(function (d) {
       // Try right, left, above and below the dot; a proposed pilot takes the least crowded place if none is clear.
@@ -827,6 +831,12 @@
       h += '</div>';
     }
     pf.messages.forEach(function (msg) { h += '<div class="alert info">' + esc(msg) + '</div>'; });
+    // Two proposed pilots that look like the same idea would count the same work twice.
+    var inPlan = {};
+    pf.chosen.forEach(function (c) { inPlan[c.id] = 1; });
+    a.duplicates.filter(function (d) { return inPlan[d.a] && inPlan[d.b]; }).forEach(function (d) {
+      h += '<div class="alert">' + esc(d.a) + ' and ' + esc(d.b) + ' look like the same idea, so the plan may count the same work twice. Merge them under Seed packets before agreeing either. <button type="button" class="btn btn-plain btn-small" data-act="go" data-view="ideas">Go to the checks</button></div>';
+    });
     var more = p.ideas.length ? M.whatMore(p, a.scored) : [];
     if (more.some(function (w) { return w.added.length || w.dropped.length; })) {
       h += '<h4>What a little more would buy</h4><ul class="plain more">';
@@ -834,11 +844,12 @@
       h += '</ul>';
     }
     h += '<details style="margin-top:10px"><summary>Why the others were left out (' + pf.left.length + ')</summary><ul class="plain left-list" style="margin-top:8px">';
-    pf.left.forEach(function (l) {
+    pf.left.slice(0, 300).forEach(function (l) {
       var pinned = r.pinned.indexOf(l.id) >= 0, excl = r.excluded.indexOf(l.id) >= 0;
       h += '<li><div><b>' + esc(l.id) + '</b> ' + esc(l.title) + '<div class="why">' + esc(l.why) + '</div></div><div class="row">' +
         (excl ? '<button type="button" class="btn btn-plain btn-small" data-act="exclude" data-id="' + l.id + '">Put back</button>' : l.eligible || pinned ? '<button type="button" class="btn btn-plain btn-small" data-act="pin" data-id="' + l.id + '">' + (pinned ? 'Unpin' : 'Pin it in') + '</button>' : '') + '</div></li>';
     });
+    if (pf.left.length > 300) h += '<li class="note">... and ' + M.fmtInt(pf.left.length - 300) + ' more; the portfolio CSV lists every idea and why.</li>';
     h += '</ul></details><div class="row" style="margin-top:12px"><button type="button" class="btn btn-tag" data-act="dl-portfolio">Portfolio (.csv)</button></div></div></div>';
 
     // Charters
@@ -1288,8 +1299,9 @@
       case 'dl-template-file': download(el.getAttribute('data-name'), SAMPLES.templates[el.getAttribute('data-name')], 'text/csv'); break;
       case 'merge': { var msg = M.mergeIdeas(p, el.getAttribute('data-keep'), el.getAttribute('data-drop')); refresh(); toast(msg); break; }
       case 'merge-hand': {
-        var kh = $('mh-keep').value, dh = $('mh-drop').value;
+        var kh = M.squash($('mh-keep').value).toUpperCase(), dh = M.squash($('mh-drop').value).toUpperCase();
         if (!kh || !dh || kh === dh) { toast('Choose two different ideas to merge.'); break; }
+        if (!M.findIdea(p, kh) || !M.findIdea(p, dh)) { toast('There is no idea ' + (M.findIdea(p, kh) ? dh : kh) + ' in the tray.'); break; }
         ask('Merge ' + dh + ' into ' + kh + '? ' + dh + ' is removed from the tray; its answers fill ' + kh + '\'s gaps.', 'Merge them', function () { var mm = M.mergeIdeas(state.project, kh, dh); refresh(); toast(mm); });
         break;
       }

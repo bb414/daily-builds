@@ -473,3 +473,45 @@ test('review 17: the reason names the expected and the likely value', () => {
   assert.match(a.scored[0].reason, /Expected \u00a315,620 a year \(likely \u00a314,724, range \u00a35,616 to \u00a329,210\)/);
   assert.ok(a.scored.every((s) => s.quadrant !== 'Not now'));
 });
+
+// Loop 8: a third kind of organisation (an invented housing co-operative): its forms export, timesheet log and usage export.
+
+const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
+
+test('a housing co-operative\'s export: tenants, month-first dates, "monthly", "2 days", "rarely" and "a lot"', () => {
+  const r = M.readIdeas(fixture('coop-ideas.csv'), 'coop-ideas.csv');
+  assert.equal(r.ideas.length, 9);
+  const by = {};
+  r.mapping.forEach((x) => { by[x.header] = x.field; });
+  assert.equal(by['Would tenants see it or talk to it?'], 'customer');
+  assert.equal(by['How much of that could AI take off you?'], 'share');
+  assert.equal(by['Happy to help test it?'], 'owner');
+  assert.ok(r.messages.some((m) => /read month first/.test(m.text)));
+  assert.equal(r.ideas[0].submitted, '2027-01-14');
+  const t = (title) => r.ideas.find((x) => x.title.indexOf(title) === 0);
+  same(t('Board pack').volume, [null, 1, null], '"monthly" is once a month');
+  same(t('Newsletter').minutes, [null, 9000, null], '"2 days" is two working days of 7.5 hours');
+  assert.equal(t('Newsletter').volume, null, '"4 a year" rounds to none, so it is reported rather than valued at nothing');
+  same(t('Viewing slots').errRate, [0, 10, 20], '"rarely" is about 1 in 100');
+  same(t('Viewing slots').share, [40, 60, 80], '"a lot" is half or more');
+  assert.equal(M.normaliseRow({ title: 'x', name: 'Ann Lee', owner: 'Yes - me' }).idea.owner, 'Ann Lee');
+  assert.equal(M.normaliseRow({ title: 'x', name: 'Ann Lee', owner: 'No' }).idea.owner, '');
+  assert.equal(M.normaliseRow({ title: 'x', name: 'Ann Lee', owner: 'Noel Hart' }).idea.owner, 'Noel Hart', 'a name starting with "No" stays a name');
+});
+
+test('a timesheet with a yes/no "With AI?" column and h:mm times, and a usage export with last-active dates', () => {
+  const p = M.newProject();
+  p.round.start = '2027-03-01';
+  M.addIdeas(p, M.readIdeas(fixture('coop-ideas.csv'), 'coop-ideas.csv'), '2027-01-20');
+  const a = M.analyse(p), c = M.charterFor(a.byId.I01, p.ideas[0], p);
+  c.status = 'agreed'; c.start = '2027-03-01';
+  c.evidence = { timelog: { name: 't', text: fixture('coop-timelog.csv') }, usage: { name: 'u', text: fixture('coop-usage.csv') }, errorlog: null, saleslog: null };
+  const v = M.judgePilot(c);
+  assert.equal(v.log.columns.duration, 'Time spent (h:mm)');
+  same([v.log.before.length, v.log.after.length], [18, 18]);
+  assert.equal(v.verdict, 'extend');
+  assert.match(v.reasons[0], /^The time saving clears the bar/);
+  assert.match(v.reasons[1], /^Adoption is 50% of the 4 pilot users/);
+  assert.equal(M.parseWhen('3/4/2027', 'mdy').day, M.fromIso('2027-03-04'));
+  assert.equal(M.parseWhen('3/4/2027').day, M.fromIso('2027-04-03'), 'day first unless the column says otherwise');
+});

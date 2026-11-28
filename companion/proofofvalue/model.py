@@ -302,7 +302,27 @@ def _g(m, i):
     return v if v is not None else ''
 
 
-def parse_when(text):
+def date_order(rows, col):
+    """'mdy' when some dates in a column only make sense month first (3/14/2027) and none only day first; otherwise 'dmy'."""
+    if col is None:
+        return 'dmy'
+    mdy = False
+    for r in rows:
+        m = RX_DMY.match(lower_ascii(squash(r['cells'][col] if col < len(r['cells']) else '')))
+        if not m:
+            continue
+        a, b = int(m.group(1)), int(m.group(2))
+        if a > 12 and b <= 12:
+            return 'dmy'
+        if b > 12 and a <= 12:
+            mdy = True
+    return 'mdy' if mdy else 'dmy'
+
+
+MDY_NOTE = 'The dates are read month first (as in 3/14/2027), because some of them only make sense that way.'
+
+
+def parse_when(text, order=None):
     s = lower_ascii(squash(text or ''))
     if not s:
         return None
@@ -318,7 +338,7 @@ def parse_when(text):
             d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
             if len(m.group(3)) == 2:
                 y += 2000
-            if mo > 12 and d <= 12:
+            if (d <= 12) if order == 'mdy' else (mo > 12 and d <= 12):
                 d, mo = mo, d
             if _g(m, 4) != '':
                 secs = clock_secs(int(m.group(4)), int(m.group(5)), int(m.group(6)) if _g(m, 6) else 0, _g(m, 7))
@@ -625,7 +645,8 @@ RULES = [
     ['volume', ['how many times', 'times a month', 'times per month', 'tasks per month', 'tasks per', 'per month', 'a month', 'volume', 'how often is', 'how often do', 'frequency'],
      ['minute', 'mins', 'how long', '\u00a3', 'cost', 'mistake', 'error', 'wrong', 'sales', 'revenue']],
     ['minutes', ['how many minutes', 'minutes', 'mins', 'how long', 'time taken', 'duration', 'time per task', 'time each'], ['save', 'saving']],
-    ['share', ['how much of that time', 'could ai save', 'could it save', 'time saved', 'saving', 'save'], []],
+    ['share', ['how much of that time', 'could ai save', 'could it save', 'time saved', 'saving', 'save', 'how much of that', 'take off you', 'could ai take',
+               'free up'], []],
     ['errRate', ['go wrong', 'mistakes per', 'errors per', 'error rate', 'mistake rate', 'how often', 'mistakes', 'errors'], ['cost', '\u00a3', 'put right', 'fix']],
     ['errCost', ['cost to put right', 'cost of a mistake', 'cost per mistake', 'cost per error', 'put right', 'mistake cost', 'error cost', 'cost to fix'], []],
     ['revenue', ['extra sales', 'more sales', 'bring in', 'revenue', 'sales'], ['till and sales']],
@@ -635,13 +656,15 @@ RULES = [
     ['systems', ['which systems', 'systems', 'software', 'work with', 'connect to', 'integrat'], []],
     ['customer', ['customers see', 'customer-facing', 'customer facing', 'talk to it', 'customers use', 'customers interact', 'clients see', 'client-facing',
                   'client facing', 'clients use', 'would clients', 'would customers', 'would patients', 'would members', 'would students', 'would the public',
-                  'public see', 'patients see', 'students see', 'members see', 'see the output'], ['personal', 'decision']],
+                  'public see', 'patients see', 'students see', 'members see', 'see the output', 'tenants see', 'residents see', 'would tenants',
+                  'would residents', 'service users', 'would parents', 'would pupils', 'would guests', 'guests see'], ['personal', 'decision']],
     ['personal', ['personal information', 'personal data', 'personal details', 'about customers or staff', 'personal', 'confidential', 'sensitive',
                   'special category', 'client data', 'patient data'], []],
     ['people', ['decisions about people', 'decide about people', 'about people', 'decisions about staff', 'hiring', 'decisions about clients',
                 'decisions about customers', 'decisions about individuals', 'decisions about', 'decide things about', 'who gets'], []],
     ['owner', ['run a small pilot', 'willing to run', 'run a pilot', 'lead the pilot', 'pilot owner', 'pilot lead', 'who would lead', 'who would run', 'owner',
-               'willing to lead', 'lead a small pilot', 'lead a pilot', 'champion', 'would lead', 'be willing'], ['data']],
+               'willing to lead', 'lead a small pilot', 'lead a pilot', 'champion', 'would lead', 'be willing', 'help test', 'test it', 'try it out', 'volunteer'],
+     ['data']],
     ['notes', ['anything else', 'other comments', 'comments', 'notes', 'other information'], []],
 ]
 
@@ -799,10 +822,21 @@ _RX_WEEK = re.compile(r'(?:a|per|each|every) ?week|weekly|\bpw\b|a wk|per wk', r
 _RX_YEAR = re.compile(r'(?:a|per|each|every) ?year|annual|yearly|\bpa\b|a yr|per yr', re.ASCII)
 
 
+FREQ_WORDS = [['daily', '1 a day'], ['every day', '1 a day'], ['each day', '1 a day'], ['every working day', '1 a day'], ['weekly', '1 a week'],
+              ['every week', '1 a week'], ['each week', '1 a week'], ['fortnightly', '26 a year'], ['every two weeks', '26 a year'], ['monthly', '1 a month'],
+              ['every month', '1 a month'], ['each month', '1 a month'], ['quarterly', '4 a year'], ['every quarter', '4 a year'], ['yearly', '1 a year'],
+              ['annually', '1 a year'], ['every year', '1 a year']]
+
+
 def read_volume(raw):
     s = clean_answer(raw)
+    said = ''
     if not s:
         return {'v': None}
+    for word, rep in FREQ_WORDS:
+        if s == word:
+            said, s = s, rep
+            break
     if s in UNKNOWN_WORDS or s in ZERO_WORDS:
         return {'v': None, 'err': 'no number given'}
     r = range_of(s)
@@ -835,6 +869,10 @@ def read_volume(raw):
         note = 'read as a weekly figure and multiplied by 52 then divided by 12'
     if unit == 'year':
         note = 'read as a yearly figure and divided by 12'
+    if said:
+        note = 'read "' + said + '" as ' + s + (', ' + note if note else '')
+    if hi == 0 and (r[1] if len(r) > 1 else r[0]) > 0:
+        return {'v': None, 'err': 'fewer than one a month, which rounds to none; give a monthly figure'}
     capped = False
     if hi > 1000000:
         hi = 1000000
@@ -851,6 +889,8 @@ _RX_AMIN = re.compile(r'(?:a|1) (?:min|minute)\Z')
 _RX_HM = re.compile(r'([0-9]+(?:\.[0-9]+)?) ?(?:h|hr|hrs|hour|hours) ?(?:and )?([0-9]+) ?(?:m|min|mins|minute|minutes)?\Z')
 _RX_HOURS = re.compile(r'[0-9. ](?:h|hr|hrs|hour|hours)\b', re.ASCII)
 _RX_SECS = re.compile(r'[0-9. ](?:s|sec|secs|second|seconds)\b', re.ASCII)
+_RX_DAYS = re.compile(r'[0-9. ](?:day|days)\b', re.ASCII)
+_RX_WEEKS = re.compile(r'[0-9. ](?:week|weeks|wk|wks)\b', re.ASCII)
 
 
 def read_minutes(raw):
@@ -883,17 +923,29 @@ def read_minutes(raw):
     if r == 'many':
         return {'v': None, 'err': 'more than one number'}
     unit = 'min'
-    if _RX_HOURS.search(s + ' ') and 'min' not in s:
+    if _RX_DAYS.search(s + ' ') and 'min' not in s and 'hour' not in s:
+        unit = 'day'
+    elif _RX_WEEKS.search(s + ' ') and 'min' not in s and 'hour' not in s:
+        unit = 'week'
+    elif _RX_HOURS.search(s + ' ') and 'min' not in s:
         unit = 'hour'
     elif _RX_SECS.search(s + ' ') and 'min' not in s:
         unit = 'sec'
 
     def conv(v):
+        if unit == 'day':
+            return rnd(v * 4500)
+        if unit == 'week':
+            return rnd(v * 22500)
         if unit == 'hour':
             return rnd(v * 60 * 10)
         if unit == 'sec':
             return rnd(v * 10 / 60)
         return rnd(v * 10)
+    if unit == 'day':
+        note = 'read as working days of 7.5 hours'
+    if unit == 'week':
+        note = 'read as working weeks of 37.5 hours'
     if unit == 'hour':
         note = 'read as hours'
     if unit == 'sec':
@@ -915,7 +967,7 @@ SHARE_BANDS = [
     ['half or more', [40, 60, 80]], ['more than half', [40, 60, 80]], ['over half', [40, 60, 80]], ['most', [40, 60, 80]],
     ['quarter to a half', [20, 35, 50]], ['quarter to half', [20, 35, 50]],
     ['under a quarter', [5, 15, 25]], ['less than a quarter', [5, 15, 25]], ['a little', [5, 15, 25]], ['little', [5, 15, 25]], ['small', [5, 15, 25]],
-    ['nearly all', [60, 80, 95]], ['almost all', [60, 80, 95]], ['all of it', [60, 80, 95]],
+    ['nearly all', [60, 80, 95]], ['almost all', [60, 80, 95]], ['all of it', [60, 80, 95]], ['a lot', [40, 60, 80]], ['lots', [40, 60, 80]],
     ['a quarter', [20, 35, 50]], ['some', [20, 35, 50]],
     ['not sure', [10, 30, 60]], ["don't know", [10, 30, 60]], ['dont know', [10, 30, 60]], ['unsure', [10, 30, 60]],
     ['half', [None, 50, None]],
@@ -942,6 +994,9 @@ def read_share(raw):
 _RX_RATE = re.compile(r'([0-9]+(?:\.[0-9]+)?) ?(?:in|out of|per|/) ?([0-9]+(?:,[0-9]{3})*)\Z')
 
 
+RARE_WORDS = ['rarely', 'very rarely', 'hardly ever', 'almost never', 'seldom', 'not often']
+
+
 def read_rate(raw):
     s = clean_answer(raw)
     if not s:
@@ -950,6 +1005,8 @@ def read_rate(raw):
         return {'v': [0, 0, 0]}
     if s in UNKNOWN_WORDS:
         return {'v': None, 'err': 'no number given'}
+    if s in RARE_WORDS:
+        return {'v': [0, 10, 20], 'note': 'read "' + s + '" as about 1 in 100 (0 to 2)'}
     m = _RX_RATE.match(s)
     if m:
         a = float(m.group(1))
@@ -1140,7 +1197,24 @@ def title_from(process):
     return t + ('...' if len(w) > 7 else '')
 
 
-def normalise_row(cells):
+_RX_OWNER_YES = re.compile(r'(?:y|yes|yep|yeah|sure|me|happy to(?: help)?|i would|i will|i can|willing)(?:[ ,-]+(?:me|happy to help|i would|i will|i can|definitely|please|of course))*\Z')
+_RX_OWNER_NO = re.compile(r'(?:n|no|nope|no thanks|not me|not really|none|-)\Z')
+
+
+def owner_from(raw, name):
+    """"Yes", "Me" or "Happy to" in the pilot question means the person who sent the idea in; "No" means nobody yet."""
+    t = squash(raw)
+    s = lower_ascii(t)
+    while s and s[-1] in '.!':
+        s = s[:-1]
+    if _RX_OWNER_YES.match(s):
+        return name
+    if _RX_OWNER_NO.match(s):
+        return ''
+    return t
+
+
+def normalise_row(cells, order=None):
     idea = new_idea()
     notes = []
 
@@ -1149,7 +1223,7 @@ def normalise_row(cells):
 
     def note(k, text, level='error'):
         notes.append({'field': k, 'text': text, 'level': level})
-    w = parse_when(get('submitted'))
+    w = parse_when(get('submitted'), order)
     if w:
         idea['submitted'] = iso(w['day'])
     elif squash(get('submitted')):
@@ -1190,7 +1264,7 @@ def normalise_row(cells):
     idea['customer'] = yes_no(get('customer'))
     idea['personal'] = yes_no(get('personal'))
     idea['people'] = yes_no(get('people'))
-    idea['owner'] = squash(get('owner'))
+    idea['owner'] = owner_from(get('owner'), name)
     idea['notes'] = squash(get('notes'))
     return {'idea': idea, 'notes': notes}
 
@@ -1235,6 +1309,9 @@ def read_ideas(text, file_name=None, override=None):
         res['error'] = 'Could not tell which column holds the ideas themselves. Choose the idea column by hand.'
         return res
     nh = len(t['headers'])
+    d_order = date_order(t['rows'], mapped.get('submitted'))
+    if d_order == 'mdy':
+        res['messages'].append({'row': 0, 'field': 'submitted', 'level': 'note', 'text': MDY_NOTE})
     for rec in t['rows']:
         cl = rec['cells']
         cells = {}
@@ -1243,7 +1320,7 @@ def read_ideas(text, file_name=None, override=None):
         if len(cl) > nh:
             res['messages'].append({'row': rec['rec'], 'field': '', 'level': 'note',
                                     'text': 'Row %d has %d more cells than the header; the extra cells were ignored.' % (rec['rec'], len(cl) - nh)})
-        out = normalise_row(cells)
+        out = normalise_row(cells, d_order)
         idea = out['idea']
         if not idea['title'] and not idea['process']:
             res['messages'].append({'row': rec['rec'], 'field': '', 'level': 'error',
@@ -2387,11 +2464,13 @@ def ics_file(charters, stamp_day):
 # ------------------------------------------------------------------ evidence: time logs, mistakes and usage
 
 TL_RULES = [
-    ['duration', ['time taken', 'duration', 'minutes', 'mins', 'seconds', 'secs', 'elapsed', 'how long', 'length'], []],
+    ['duration', ['time taken', 'duration', 'minutes', 'mins', 'seconds', 'secs', 'elapsed', 'how long', 'length', 'time spent', 'spent', 'hours', 'hrs',
+                  'h:mm', 'mm:ss', 'time on task', 'task time'], []],
     ['date', ['date', 'day', 'when', 'logged'], ['update']],
     ['start', ['started', 'start time', 'start', 'from', 'began', 'clock in'], []],
     ['end', ['finished', 'end time', 'finish', 'end', 'stopped', 'until', 'clock out'], []],
-    ['phase', ['phase', 'period', 'stage', 'baseline or pilot', 'before or after', 'condition', 'with ai', 'group', 'trial'], []],
+    ['phase', ['phase', 'period', 'stage', 'baseline or pilot', 'before or after', 'condition', 'with ai', 'group', 'trial', 'ai used', 'used ai', 'using ai',
+               'used the ai'], []],
     ['errors', ['mistake', 'error', 'correction', 'wrong', 'redo', 'rework', 'needed fixing', 'needed correcting'], []],
     ['person', ['staff', 'user', 'person', 'who', 'name', 'initials', 'logged by', 'colleague'], []],
     ['site', ['shop', 'site', 'branch', 'location', 'store'], []],
@@ -2462,10 +2541,24 @@ def read_duration(raw, unit):
     return None
 
 
-def phase_of(raw):
+def is_ai_column(header):
+    """A column such as "With AI?" or "AI used" answered yes or no: yes means during the pilot."""
+    w = words(header)
+    return 'ai' in w and any(x in w for x in ('with', 'using', 'used', 'use', 'assisted'))
+
+
+def phase_of(raw, ai=False):
     s = lower_ascii(squash(raw))
     if not s:
         return ''
+    if ai:
+        t = s
+        while t and t[-1] in '.!?':
+            t = t[:-1]
+        if t in ('y', 'true', '1') or starts_with(t, 'yes'):
+            return 'after'
+        if t in ('n', 'no', 'false', '0') or starts_with(t, 'no '):
+            return 'before'
     for b in ['before', 'baseline', 'pre', 'without', 'old', 'manual', 'control', 'current', 'no ai', 'by hand', 'usual', 'normal', 'existing', 'as is', 'as-is']:
         if starts_with(s, b):
             return 'before'
@@ -2516,6 +2609,10 @@ def read_time_log(text, charter, file_name=None):
         return res
     start_day = from_iso(charter['start'])
     unit = duration_unit(t['headers'][cols['duration']]) if 'duration' in cols else 'min'
+    d_order = date_order(t['rows'], cols.get('date'))
+    ai_phase = 'phase' in cols and is_ai_column(t['headers'][cols['phase']])
+    if d_order == 'mdy':
+        res['messages'].append(MDY_NOTE)
     if 'phase' not in cols and start_day is None:
         res['error'] = 'This log has no phase column and the pilot has no start date, so before and after cannot be told apart.'
         return res
@@ -2551,13 +2648,13 @@ def read_time_log(text, charter, file_name=None):
         if secs is not None and secs > 86400:
             why = 'the time is longer than a day'
             secs = None
-        ph = phase_of(cell('phase')) if 'phase' in cols else ''
+        ph = phase_of(cell('phase'), ai_phase) if 'phase' in cols else ''
         if ph == '?':
             if not why:
                 why = 'the phase "' + squash(cell('phase')) + '" is neither before nor during the pilot'
             ph = ''
         if not ph and not why:
-            w = parse_when(cell('date'))
+            w = parse_when(cell('date'), d_order)
             if not w:
                 why = 'there is no phase' if 'date' not in cols else 'the date "' + squash(cell('date')) + '" could not be read'
             elif start_day is None:
@@ -2567,7 +2664,7 @@ def read_time_log(text, charter, file_name=None):
         if why:
             res['messages'].append('Row %d: %s, so it was left out.' % (rec['rec'], why))
             continue
-        if 'date' in cols and squash(cell('date')) and not parse_when(cell('date')):
+        if 'date' in cols and squash(cell('date')) and not parse_when(cell('date'), d_order):
             res['messages'].append('Row %d: the date "%s" could not be read; the phase column said %s the pilot, so the row still counts.' %
                                    (rec['rec'], squash(cell('date')), 'before' if ph == 'before' else 'during'))
         ec = {'v': 0, 'blank': True}
@@ -2626,6 +2723,10 @@ def read_error_log(text, charter, file_name=None):
     if t['unclosed']:
         res['messages'].append(unclosed_text(t['unclosed']))
     cols = map_log(t['headers'], EL_RULES)
+    ai_phase = 'phase' in cols and is_ai_column(t['headers'][cols['phase']])
+    d_order = date_order(t['rows'], cols.get('date'))
+    if d_order == 'mdy':
+        res['messages'].append(MDY_NOTE)
     if 'checked' not in cols or 'errors' not in cols:
         res['error'] = 'A mistakes log needs a count of tasks checked and a count of mistakes.'
         return res
@@ -2643,9 +2744,9 @@ def read_error_log(text, charter, file_name=None):
         if n is None or e is None or e > n:
             res['messages'].append('Row %d: the counts could not be read (or there are more mistakes than tasks), so it was left out.' % rec['rec'])
             continue
-        ph = phase_of(get('phase')) if 'phase' in cols else ''
+        ph = phase_of(get('phase'), ai_phase) if 'phase' in cols else ''
         if not ph or ph == '?':
-            w = parse_when(get('date'))
+            w = parse_when(get('date'), d_order)
             if w and start_day is not None:
                 ph = 'before' if w['day'] < start_day else 'after'
             else:
@@ -2675,6 +2776,9 @@ def read_usage(text, charter, file_name=None):
     if t['unclosed']:
         res['messages'].append(unclosed_text(t['unclosed']))
     cols = map_log(t['headers'], US_RULES)
+    d_order = date_order(t['rows'], cols.get('date'))
+    if d_order == 'mdy':
+        res['messages'].append(MDY_NOTE)
     if 'date' not in cols or 'user' not in cols:
         res['error'] = 'A usage export needs a date column and a user column.'
         return res
@@ -2689,7 +2793,7 @@ def read_usage(text, charter, file_name=None):
             if k not in cols:
                 return ''
             return cl[cols[k]] if cols[k] < len(cl) else ''
-        w = parse_when(get('date'))
+        w = parse_when(get('date'), d_order)
         u = lower_ascii(squash(get('user')))
         if 'count' not in cols:
             cnt = 1
@@ -2765,6 +2869,9 @@ def read_sales_log(text, charter, file_name=None):
     if t['unclosed']:
         res['messages'].append(unclosed_text(t['unclosed']))
     cols = map_log(t['headers'], SL_RULES)
+    d_order = date_order(t['rows'], cols.get('date'))
+    if d_order == 'mdy':
+        res['messages'].append(MDY_NOTE)
     if 'amount' not in cols or 'date' not in cols:
         res['error'] = 'A sales log needs a date column and a sales column (in pounds).'
         return res
@@ -2779,7 +2886,7 @@ def read_sales_log(text, charter, file_name=None):
             if k not in cols:
                 return ''
             return cl[cols[k]] if cols[k] < len(cl) else ''
-        w = parse_when(get('date'))
+        w = parse_when(get('date'), d_order)
         if not w:
             res['messages'].append('Row %d: the date "%s" could not be read, so it was left out.' % (rec['rec'], squash(get('date'))))
             continue
@@ -2908,6 +3015,8 @@ def judge_sales(c, v):
                                     'Roughly ' + fmt_int(v['more']) + ' more site-days in each period would narrow the interval enough to decide, if the gain holds.')
             else:
                 v['reasons'].append('The central estimate sits exactly on the minimum, so more days may not settle it.')
+        else:
+            v['reasons'].append('The extra sales clear the bar: ' + span + ', all at or above the minimum worthwhile ' + gbp_pence(m) + '; but:')
         if not adopt_ok:
             v['reasons'].append('Adoption is %d%% of the %d pilot users, short of the %d%% agreed.' % (adoption, c['pilotUsers'], c['adoptionMin']))
         v['reasons'].append('Extend by ' + plural(c['extendWeeks'], 'week') + ', once, and judge again.')
@@ -3076,6 +3185,8 @@ def judge_pilot(c):
                                     'Roughly ' + fmt_int(v['more']) + ' more timings in each period would narrow the interval enough to decide, if the saving holds.')
             else:
                 v['reasons'].append('The central estimate sits exactly on the minimum, so more timings may not settle it.')
+        else:
+            v['reasons'].append('The time saving clears the bar: ' + span + ', all at or above the minimum worthwhile %d%%; but:' % c['minimum'])
         if not adopt_ok:
             v['reasons'].append('Adoption is %d%% of the %d pilot users, short of the %d%% agreed.' % (adoption, c['pilotUsers'], c['adoptionMin']))
         if not not_worse:

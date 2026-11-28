@@ -449,6 +449,21 @@ class AppTest(unittest.TestCase):
         self.assertNotIn('too big', frame.inner_text('#banner') if frame.is_visible('#banner') else '')
         self.assertTrue(frame.is_visible('#store-note'), 'it says plainly that projects are not kept here')
 
+    def test_a_housing_cooperative_end_to_end(self):
+        """Loop 8: a third kind of organisation's export read in the browser; two proposed pilots that look alike are pointed out."""
+        page = self.open()
+        page.click('#hero-own')
+        with open(os.path.join(h.ROOT, 'tests', 'fixtures', 'coop-ideas.csv'), encoding='utf-8', newline='') as fh:
+            page.set_input_files('#file-ideas', self.file('coop-ideas.csv', fh.read()))
+        page.wait_for_selector('#import-report')
+        report = page.inner_text('#import-report')
+        self.assertIn('9 ideas added', report)
+        self.assertNotIn('Check the columns', report, 'every question this form asked was found')
+        self.assertIn('read month first', report)
+        self.tab(page, 'pilots')
+        self.assertIn('look like the same idea', page.inner_text('#view-pilots'))
+        self.assertLess(page.evaluate("document.getElementsByTagName('*').length"), 4000, 'hidden views are emptied')
+
     def test_inside_a_frame(self):
         frame_page = self.file('frame.html', '<!doctype html><title>frame</title><iframe src="%s" style="width:1100px;height:900px" sandbox="allow-scripts allow-downloads"></iframe>' % URL)
         page = self.open(url='file://' + frame_page)

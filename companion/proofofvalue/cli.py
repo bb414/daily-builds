@@ -126,6 +126,10 @@ def cmd_plan(a):
         print('  already agreed for this round: ' + '; '.join('%s %s (%d people-weeks, %s)' % (c['id'], c['title'], c['weeks'], m.gbp(c['spend'])) for c in pf['committed']))
     for msg in pf['messages']:
         print('  ' + msg)
+    chosen = set(c['id'] for c in pf['chosen'])
+    for d in an['duplicates']:
+        if d['a'] in chosen and d['b'] in chosen:
+            print('  Warning: %s and %s look like the same idea, so the plan may count the same work twice; merge them first.' % (d['a'], d['b']))
     for c in an['drafts']:
         if c['measure'] == 'sales':
             print('  %s %-40s minimum worthwhile %s a site a day, target %s, %d site-days each side, payback %s' % (

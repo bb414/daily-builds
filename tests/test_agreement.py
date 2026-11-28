@@ -6,6 +6,7 @@ random exports, projects and pilot logs, so the two versions are checked well be
 """
 
 import json
+import os
 import random
 import unittest
 
@@ -377,6 +378,19 @@ class AgreementTest(unittest.TestCase):
         self.compare(jobs, 'review findings')
         res = h.run_python(jobs[1])
         self.assertEqual(res['later'][0]['added'], [], 'merged rows are not added back')
+
+    def test_a_housing_cooperative(self):
+        """Loop 8: a third kind of organisation, read and judged the same way by both versions."""
+        fx = lambda n: open(os.path.join(h.ROOT, 'tests', 'fixtures', n), encoding='utf-8', newline='').read()
+        ideas, timelog, usage = fx('coop-ideas.csv'), fx('coop-timelog.csv'), fx('coop-usage.csv')
+        jobs = [{'op': 'readIdeas', 'text': ideas, 'name': 'coop-ideas.csv'},
+                {'op': 'build', 'files': [{'text': ideas, 'name': 'coop-ideas.csv'}], 'merges': [['I01', 'I09']], 'round': {'start': '2027-03-01'},
+                 'agree': [{'id': 'I01', 'date': '2027-01-20'}], 'evidence': [{'id': 'I01', 'evidence': {'timelog': {'name': 't', 'text': timelog},
+                                                                                                     'usage': {'name': 'u', 'text': usage}, 'errorlog': None, 'saleslog': None}}],
+                 'stamp': '2027-04-20'},
+                {'op': 'parseWhen', 'values': ['3/4/2027', '13/4/2027', '4/13/2027', '1/14/27 9:02:11']},
+                {'op': 'readers', 'values': ['monthly', 'fortnightly', '4 a year', '2 days', '3 weeks', 'rarely', 'a lot', '1,5 hrs']}]
+        self.compare(jobs, 'housing co-operative')
 
     def test_damaged_project_files(self):
         base = json.loads(h.sample_text('sample-project.json'))

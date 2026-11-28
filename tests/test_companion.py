@@ -115,6 +115,12 @@ class CompanionTest(unittest.TestCase):
         code, text = run('--today', '2026-11-28', 'judge', self.project, '--pilot', 'I19', '--timelog', os.path.join(h.DATA, 'pilot-replies-timelog.csv'), '--save')
         self.assertIn('Wrote ' + self.project, text)
 
+    def test_plan_warns_about_two_pilots_that_look_alike(self):
+        out = os.path.join(self.tmp, 'coop.json')
+        run('--today', '2027-01-20', 'read', os.path.join(h.ROOT, 'tests', 'fixtures', 'coop-ideas.csv'), '-o', out)
+        code, text = run('--today', '2027-01-20', 'plan', out, '--start', '2027-03-01', '-o', os.path.join(self.tmp, 'coop-plan'))
+        self.assertIn('I01 and I09 look like the same idea', text)
+
     def test_changes_reads_next_quarter_on_top(self):
         code, text = run('--today', '2026-11-28', 'changes', self.project)
         self.assertIn('What changed since Fri 14 Aug 2026', text)
