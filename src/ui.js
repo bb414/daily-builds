@@ -24,6 +24,8 @@
     toast.timer = setTimeout(function () { t.classList.remove('show'); }, 2800);
   }
   function download(name, text, type) {
+    // a byte order mark lets Excel read accents and curly apostrophes in a CSV correctly
+    if (type === 'text/csv' && text.charCodeAt(0) !== 0xFEFF) text = '\uFEFF' + text;
     var blob = new Blob([text], { type: (type || 'text/plain') + ';charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');

@@ -57,12 +57,12 @@ def cli(*args, check=None):
 
 
 def sample_state():
-    with open(SAMPLE, encoding="utf-8") as f:
+    with open(SAMPLE, encoding="utf-8-sig") as f:
         return M.run_all(M.load_project(f.read()))
 
 
 def read_str(path):
-    with open(path, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:
         return f.read()
 
 
@@ -204,7 +204,7 @@ class TestReadingFiles(TempDir):
         self.assertIn("t.xlsx is a XLSX file", proc.stderr)
 
     def test_utf16_teams_read_like_utf8(self):
-        with open(TEAMS, encoding="utf-8") as f:
+        with open(TEAMS, encoding="utf-8-sig") as f:
             text = f.read()
         le = self.write("teams-utf16.csv", b"\xff\xfe" + text.encode("utf-16-le"))
         a = J.check(teams=TEAMS, judges=JUDGES)["state"]["teams"]
@@ -233,9 +233,17 @@ class TestCheck(TempDir):
         self.assertTrue(any(i["level"] == "error" and "has no team name" in i["message"] for g in r["groups"] for i in g["issues"]))
         self.assertEqual(r["groups"][0]["file"], "messy-teams-export.csv")
 
+    def test_csv_files_carry_a_byte_order_mark_for_excel(self):
+        out = self.path("bom")
+        J.draw(project=SAMPLE, out=out, stamp="20261201T090000Z")
+        with open(os.path.join(out, "order-of-play.csv"), "rb") as f:
+            self.assertTrue(f.read().startswith(b"\xef\xbb\xbf"))
+        with open(os.path.join(out, "everything.ics"), "rb") as f:
+            self.assertTrue(f.read().startswith(b"BEGIN:VCALENDAR"))
+
     def test_column_choices_on_the_command_line(self):
         path = os.path.join(self.tmp, "crews.csv")
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, "w", encoding="utf-8-sig") as f:
             f.write("Crew,Where from,Person A,Person B\nOwls,X Uni,Ana Silva,Ben Ode\nHawks,Y Uni,Cy Ng,Di Ray\n")
         bad = J.check(teams=path, judges=JUDGES)
         self.assertEqual(bad["exit_code"], 1)
@@ -275,13 +283,13 @@ class TestCheck(TempDir):
 # ----------------------------------------------------------------------
 class TestDraw(TempDir):
     def test_reproduces_the_apps_draw(self):
-        with open(SAMPLE, encoding="utf-8") as f:
+        with open(SAMPLE, encoding="utf-8-sig") as f:
             saved = json.load(f)
         r = J.draw(project=SAMPLE, out=self.path("out"), stamp=STAMP)
         self.assertEqual(r["draw"]["seed"], saved["format"]["seed"])
         self.assertEqual(r["draw"]["cells"], saved["draw"]["cells"])
         self.assertEqual(r["draw"]["panels"], saved["draw"]["panels"])
-        with open(self.path("out", "project.json"), encoding="utf-8") as f:
+        with open(self.path("out", "project.json"), encoding="utf-8-sig") as f:
             text = f.read()
         p = M.load_project(text)
         self.assertEqual(p["draw"]["cells"], saved["draw"]["cells"])
@@ -304,13 +312,13 @@ class TestDraw(TempDir):
                 base = os.path.join(out, kind, slugs[x["id"]])
                 with self.subTest(base):
                     self.assertEqual(assert_valid_ics(self, base + ".ics"), len(events(st, x["id"])))
-                    with open(base + ".txt", encoding="utf-8") as f:
+                    with open(base + ".txt", encoding="utf-8-sig") as f:
                         self.assertEqual(f.read(), (M.team_itinerary if kind == "teams" else M.judge_itinerary)(st, x["id"]) + "\n")
         self.assertTrue(os.path.isfile(os.path.join(out, "teams", "hawthorn-and-co.txt")))
         self.assertTrue(os.path.isfile(os.path.join(out, "judges", "dr-ruth-calloway.ics")))
-        with open(os.path.join(out, "order-of-play.csv"), encoding="utf-8", newline="") as f:
+        with open(os.path.join(out, "order-of-play.csv"), encoding="utf-8-sig", newline="") as f:
             self.assertEqual(f.read(), M.order_of_play_csv(st))
-        with open(os.path.join(out, "mail-merge-judges.csv"), encoding="utf-8", newline="") as f:
+        with open(os.path.join(out, "mail-merge-judges.csv"), encoding="utf-8-sig", newline="") as f:
             self.assertEqual(f.read(), M.mail_merge(st, "judges"))
 
     def test_reproducible_output(self):
@@ -419,7 +427,7 @@ class TestCollect(TempDir):
                                 {"teams": r["state"]["teams"], "judges": r["state"]["judges"], "rubric": r["state"]["format"]["rubric"]})["entries"]
         self.assertEqual(len(dup), len(set((e["judgeId"], e["teamId"], e["round"]) for e in helen)))
         self.assertEqual(dup[0]["files"], ["01-helen-achterberg.csv", "05-helen-again.csv"])
-        with open(self.path("merged.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("merged.csv"), encoding="utf-8-sig", newline="") as f:
             merged = f.read()
         self.assertIn("Tom Okonjo,Granite,Heats,,,,,,7/10,10,,06-grid.csv", merged)
         self.assertIn("Sunita Rao,Juniper,Heats,,,,,,41,50,,06-grid.csv", merged)
@@ -428,7 +436,7 @@ class TestCollect(TempDir):
         self.assertEqual(len(granite), 1)
         self.assertAlmostEqual(granite[0]["pct"], 70.0)
         # The chase list: what the draw expects but nobody sent, with emails, rooms and times
-        with open(self.path("chase.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("chase.csv"), encoding="utf-8-sig", newline="") as f:
             chase = f.read()
         self.assertTrue(chase.startswith("Judge,Email,Team,Round,Room,Time\r\n"))
         self.assertEqual(len(r["chase"]), len(st["missing"]) + len(st.get("finalMissing") or []))
@@ -474,9 +482,9 @@ class TestResults(TempDir):
             self.assertIn("the tie was settled by", text)
         self.assertEqual(len(doc["outliers"]), len(st["heatResults"]["outliers"]))
         self.assertEqual(len(doc["missing"]), len(st["missing"]) + len(st.get("finalMissing") or []))
-        with open(self.path("r.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("r.csv"), encoding="utf-8-sig", newline="") as f:
             self.assertEqual(f.read(), M.results_csv(st, "heats"))
-        with open(self.path("r-final.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("r-final.csv"), encoding="utf-8-sig", newline="") as f:
             self.assertEqual(f.read(), M.results_csv(st, "final"))
         md = read_str(self.path("r.md"))
         self.assertIn("| Place | Team | Room |", md)
@@ -586,7 +594,7 @@ class TestFeedback(TempDir):
         self.assertEqual(sorted(p["file"] for p in r["pages"]), pages)
         index, parsed = assert_self_contained_html(self, self.path("fb", "index.html"))
         self.assertEqual(sorted(a["href"] for tag, a in parsed.tags if tag == "a"), pages)
-        with open(self.path("fb", "feedback.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("fb", "feedback.csv"), encoding="utf-8-sig", newline="") as f:
             self.assertEqual(f.read(), M.mail_merge(st, "feedback"))
         judge_names = [j["name"] for j in st["judges"]]
         for p in r["pages"]:
@@ -630,7 +638,7 @@ class TestStress(TempDir):
         for row in a["rows"]:
             self.assertTrue(0 <= row["exact"] <= 1 and 0 <= row["bestThrough"] <= 1 and 0 <= row["leftOut"] <= 4)
         self.assertNotEqual(J.stress(SAMPLE, runs=20, seed=2)["rows"], a["rows"])
-        with open(self.path("s.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("s.csv"), encoding="utf-8-sig", newline="") as f:
             self.assertEqual(f.read(), S.to_csv(a))
         self.assertIn("invented competitions", a["reading"])
 
@@ -679,7 +687,7 @@ class TestRepair(TempDir):
     @unittest.skipUnless(NODE, "node is not on PATH")
     def test_matches_the_apps_repair(self):
         r = J.repair(SAMPLE, SCENARIO, out=self.path("out"), stamp=STAMP)
-        with open(SAMPLE, encoding="utf-8") as f:
+        with open(SAMPLE, encoding="utf-8-sig") as f:
             proj = M.load_project(f.read())
         steps = [["withdrawTeam", "t-tidewater"], ["setJudgeChange", "j-priya-natarajan", {"absent": True}], ["setJudgeChange", "j-tom-okonjo", {"until": 870}]]
         js_project = node_call("chain", proj, steps)
@@ -697,7 +705,7 @@ class TestRepair(TempDir):
         self.assertIn("Please join the Room C panel", ruth[0])
         self.assertIn("nobody free could take their place", ruth[0])
         # messages.csv parses back: one row per person, the app's messages
-        with open(self.path("out", "messages.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("out", "messages.csv"), encoding="utf-8-sig", newline="") as f:
             rows = list(csv.reader(f))
         self.assertEqual(rows[0], ["Name", "Email", "Message"])
         self.assertEqual(rows[1:], [[t["name"], t["email"], t["message"]] for t in js["tell"]])
@@ -706,10 +714,10 @@ class TestRepair(TempDir):
         self.assertTrue(p["draw"]["shapeLocked"])
         self.assertEqual([w["teamId"] for w in p["dayOf"]["withdrawn"]], ["t-tidewater"])
         st = M.run_all(p)
-        with open(self.path("out", "order-of-play.csv"), encoding="utf-8", newline="") as f:
+        with open(self.path("out", "order-of-play.csv"), encoding="utf-8-sig", newline="") as f:
             self.assertEqual(f.read(), M.order_of_play_csv(st))
         for slug in ("james-whitlock", "dr-ruth-calloway", "grace-mwangi", "priya-natarajan", "tom-okonjo"):
-            with open(self.path("out", "judges", slug + ".txt"), encoding="utf-8") as f:
+            with open(self.path("out", "judges", slug + ".txt"), encoding="utf-8-sig") as f:
                 self.assertEqual(f.read(), M.judge_itinerary(st, "j-" + slug.replace("dr-", "")) + "\n")
             assert_valid_ics(self, self.path("out", "judges", slug + ".ics"))
         self.assertIn("No heats panels.", read_str(self.path("out", "judges", "priya-natarajan.txt")))
@@ -749,7 +757,7 @@ class TestRepair(TempDir):
         self.assertEqual(r["project"]["dayOf"]["judges"], [{"judgeId": "j-helen-achterberg", "absent": False, "from": 810, "until": 960}])
         r = J.repair(SAMPLE, [("withdraw", "Granite"), ("restore", "Granite")])
         self.assertEqual(r["project"]["dayOf"]["withdrawn"], [])
-        with open(SAMPLE, encoding="utf-8") as f:
+        with open(SAMPLE, encoding="utf-8-sig") as f:
             self.assertEqual(r["repair"]["draw"]["cells"], json.load(f)["draw"]["cells"])
         self.assertEqual(r["repair"]["changes"], [])
         self.assertIn("Granite restored.", r["applied"])
@@ -792,7 +800,7 @@ class TestRepair(TempDir):
             if teams_here and None in panels[1]:
                 could = [n for n in idle if not any((by_name[n], t) in conflicted for t in teams_here)]
                 self.assertEqual(could, [], "an empty seat in %s while %s could sit there" % (st["format"]["rooms"][room], could))
-        with open(SAMPLE, encoding="utf-8") as f:
+        with open(SAMPLE, encoding="utf-8-sig") as f:
             proj = M.load_project(f.read())
         steps = [["withdrawTeam", "t-lighthouse-strategy"], ["withdrawTeam", "t-juniper"], ["withdrawTeam", "t-hawthorn-and-co"],
                  ["setJudgeChange", "j-priya-natarajan", {"absent": True}], ["setJudgeChange", "j-felix-brandt", {"absent": True}],

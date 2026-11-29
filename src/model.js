@@ -24,7 +24,8 @@
     return clean(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
   function key(s) {
-    return fold(s).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+    // letters and digits in any script, so team names in Chinese, Czech or Arabic all count
+    return fold(s).replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   }
   // Team names: "Team Kestrel", "kestrel" and "The Kestrel team" all match.
   function teamKey(s) {
@@ -1232,7 +1233,7 @@
     var ctx = drawContext(teams, judges, conflicts, format, drawShape(draw, teams, format));
     var problems = [];
     var stats = { conflicts: 0, unavailable: 0, doubleBooked: 0, emptySeats: 0, noChair: 0, sameOrg: 0, sameInst: 0, components: 0, judgesUsed: 0, moving: 0 };
-    if (!teams.length) return { problems: [{ level: 'error', kind: 'empty', message: 'Load the teams first.' }], stats: stats, ctx: ctx, penalty: 0 };
+    if (!teams.length) return { problems: [{ level: 'error', kind: 'empty', message: 'Load the teams first.' }], stats: stats, ctx: ctx, penalty: 0, stale: true };
     if (!drawFits(draw, ctx)) return { problems: [{ level: 'error', kind: 'stale', message: 'The teams, rooms or timings have changed since this draw was made. Make a new draw.' }], stats: stats, ctx: ctx, penalty: 0, stale: true };
     var st = drawToState(draw, ctx);
     var tm = ctx.timing;
@@ -1303,12 +1304,15 @@
     var comp = linkage(st, ctx);
     stats.components = comp.count;
     if (ctx.nSessions <= 1 && ctx.nRooms > 1) {
-      problems.push({ level: 'warn', kind: 'link', message: 'Each panel stays in one room all session, so the results cannot tell a tough panel from a strong room. Let panels change rooms at the break (Draw settings: "Panels rotate at each break") so the scores can be compared fairly across rooms.' });
+      problems.push({ level: 'warn', kind: 'link', message: 'Each panel stays in one room all day, so the results cannot tell a tough panel from a strong room. Add a break and let panels change rooms at it (in the draw settings, \u201cPanels change rooms: at each break\u201d) so the scores can be compared fairly across rooms.' });
     } else if (comp.count > 1) {
       problems.push({ level: 'warn', kind: 'link', message: 'The rooms split into ' + comp.count + ' groups that never share a judge (' + comp.groups.map(function (g) { return g.map(function (r) { return format.rooms[r]; }).join(' and '); }).join('; ') + '), so judges\u2019 tendencies cannot be compared across them. Move one judge between groups at the break.' });
     } else if (ctx.nRooms > 1) {
       problems.push({ level: 'ok', kind: 'link', message: 'Every room is linked to every other through judges who change rooms (' + plural(stats.moving, 'judge') + ' move), so tough and lenient judges can be allowed for across the whole competition.' });
     }
+    var span = tm.end - tm.slots[0].start;
+    if (tm.end > 1440) problems.push({ level: 'error', kind: 'too-long', message: 'The heats would run for ' + plural(Math.round(span / 60), 'hour') + ' and past midnight: ' + plural(ctx.nSlots, 'slot') + ' in each of ' + plural(ctx.nRooms, 'room') + '. Add rooms, shorten the slots or split the heats across two days.' });
+    else if (tm.end > 1320) problems.push({ level: 'warn', kind: 'too-long', message: 'The heats finish at ' + fmtClock(tm.end) + ', late in the evening. Add rooms or shorten the slots if that is too late.' });
     if (stats.sameInst) problems.push({ level: 'info', kind: 'inst', message: plural(stats.sameInst, 'pair') + ' of teams from the same institution share a room. Unavoidable when one institution sends more teams than there are rooms.' });
     if (!problems.some(function (p) { return p.level === 'error'; })) {
       problems.unshift({ level: 'ok', kind: 'clean', message: 'No judge hears a team they have a conflict with, nobody is double-booked and everyone is scheduled inside the times they gave.' });
@@ -1361,7 +1365,7 @@
         var panel = (draw.panels[r] && draw.panels[r][s.index] || []);
         panel.forEach(function (jid, seat) {
           if (!jid || !byJudge[jid]) return;
-          byJudge[jid].push({ room: format.rooms[r], roomIndex: r, session: s.index, start: s.start, end: s.end, chair: seat === 0 && jById[jid].chair, teams: s.slots.map(function (k2) { return { teamId: draw.cells[r][k2], start: timing.slots[k2].start, end: timing.slots[k2].end }; }).filter(function (x) { return x.teamId; }) });
+          byJudge[jid].push({ room: format.rooms[r], roomIndex: r, session: s.index, start: s.start, end: s.end, chair: seat === 0 && jById[jid].chair, teams: s.slots.map(function (k2) { return { teamId: draw.cells[r][k2], start: timing.slots[k2].start, end: timing.slots[k2].end }; }).filter(function (x) { return x.teamId && tById[x.teamId]; }) });
         });
       });
     }

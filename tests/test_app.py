@@ -48,8 +48,11 @@ class AppTest(unittest.TestCase):
         with page.expect_download() as info:
             page.click(selector)
         path = info.value.path()
-        with open(path, encoding="utf-8") as f:
-            return info.value.suggested_filename, f.read()
+        with open(path, "rb") as f:
+            raw = f.read()
+        if info.value.suggested_filename.endswith(".csv"):
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"), "CSV downloads carry a byte order mark for Excel")
+        return info.value.suggested_filename, raw.decode("utf-8-sig")
 
     def test_opens_on_the_worked_sample_without_errors_or_requests(self):
         page, errors, requests = self.open()
@@ -118,6 +121,20 @@ class AppTest(unittest.TestCase):
         self.assertIn("Read 6 teams (one row per person)", report)
         self.assertIn("spelt differently", page.inner_text("#report-teams") + (page.click('[data-more="teams"]') or "") + page.inner_text("#report-teams"))
         self.assertNotIn("Attending", page.inner_text("#teams-table"))
+        self.assertEqual(errors, [])
+
+    def test_an_unreadable_teams_file_over_a_worked_project(self):
+        page, errors, _ = self.open()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "broken.csv")
+            with open(path, "wb") as f:
+                f.write(b"\x00\x01 not, a, sign-up\nexport\n")
+            page.set_input_files("#file-teams", path)
+            page.wait_for_timeout(200)
+        for view in ["draw", "scores", "results", "papers", "signups"]:
+            page.click("#tab-" + view)
+            page.wait_for_timeout(100)
+        self.assertIn("Could not find a team name column", page.inner_text("#report-teams"))
         self.assertEqual(errors, [])
 
     def test_a_workbook_is_refused_with_advice(self):

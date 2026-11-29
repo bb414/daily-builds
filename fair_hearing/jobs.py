@@ -69,10 +69,13 @@ def read_text(path):
 
 
 def write_text(path, text):
+    """Write a file. CSV files get a byte order mark so Excel reads accents and curly
+    apostrophes correctly; the app and this companion read either way."""
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="") as f:
+    encoding = "utf-8-sig" if path.lower().endswith(".csv") else "utf-8"
+    with open(path, "w", encoding=encoding, newline="") as f:
         f.write(text)
     return path
 

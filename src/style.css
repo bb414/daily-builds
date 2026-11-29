@@ -424,7 +424,8 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   .pr-meta { font-family: var(--mono); font-size: 9pt; color: #333; margin-bottom: 10pt; }
   .pr-page table { width: 100%; border-collapse: collapse; font-size: 10pt; }
   .pr-page th, .pr-page td { border: 1px solid #555; padding: 4pt 6pt; text-align: left; vertical-align: top; }
-  .pr-page th { background: #eee; font-family: var(--mono); font-size: 8pt; text-transform: uppercase; }
+  .pr-page th { background: #eee; font-family: var(--mono); font-size: 8pt; text-transform: uppercase; white-space: normal; }
+  .pr-page table { table-layout: fixed; }
   .pr-box { height: 26pt; }
   .pr-comments { height: 70pt; }
   .pr-sign { margin-top: 14pt; font-size: 9pt; }

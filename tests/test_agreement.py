@@ -621,6 +621,39 @@ class TestJudges(Agreement):
             cases.append(call("loadProject", json.dumps(p), label="loadProject with team columns %r" % (proj_cols,)))
         self.agree(cases)
 
+    def test_names_in_any_script_and_unreadable_team_files(self):
+        uni = ("Team name,Members,University\n\u017dlu\u0165ou\u010dk\u00fd k\u016f\u0148,\"Ji\u0159\u00ed Nov\u00e1k; Zo\u00eb \u00c5ngstr\u00f6m\",Uniwersytet \u0141\u00f3dzki\n"
+               "\u4e2d\u6587\u961f,\"\u674e\u534e, \u738b\u82b3\",\u5317\u4eac\u5927\u5b66\n\u00c9quipe \u00c9t\u00e9_2,\"A B; C D\",X\n")
+        cases = [call("key", x) for x in ["\u4e2d\u6587\u961f", "\u017dlu\u0165ou\u010dk\u00fd k\u016f\u0148", "snake_case_name", "\u0141\u00f3d\u017a", "\u0391\u03b8\u03ae\u03bd\u03b1 2026", "a\u0301b", "\uff21\uff22\uff23"]]
+        cases.append(call("importTeams", uni))
+        sample = json.loads(open(os.path.join(ROOT, "data", "sample-project.json"), encoding="utf-8").read())
+        for text in ["", "   \n", "Team name,University\n", "\u0000\u0001PK garbage"]:
+            p = json.loads(json.dumps(sample))
+            p["sources"]["teams"] = text
+            cases.append(call("runAll", p, drop=["ctx", "state"], label="runAll with unreadable teams %r" % text[:10]))
+        self.agree(cases)
+
+    def test_heats_that_run_too_late(self):
+        sample = json.loads(open(os.path.join(ROOT, "data", "sample-project.json"), encoding="utf-8").read())
+        cases = []
+        for rooms, start in ((["Room A"], 780), (["Room A", "Room B"], 780), (["Room A"], 540), (["Room A", "Room B", "Room C"], 1200)):
+            p = json.loads(json.dumps(sample))
+            p["format"]["rooms"] = rooms
+            p["format"]["heats"]["start"] = start
+            p["draw"] = None
+            cases.append(call("runAll", p, drop=["ctx", "state"], label="runAll %d rooms from %d" % (len(rooms), start)))
+        self.agree(cases)
+        # and with a draw, the warning itself
+        for rooms, start, kind in ((["Room A"], 1000, "error"), (["Room A"], 780, "warn"), (["Room A", "Room B", "Room C"], 1200, "warn")):
+            p = json.loads(json.dumps(sample))
+            p["format"]["rooms"] = rooms
+            p["format"]["heats"]["start"] = start
+            st = M.run_all(p)
+            p["draw"] = M.make_draw(st["teams"], st["judges"], st["conflicts"], st["format"])
+            info = M.run_all(p)["drawInfo"]
+            self.assertTrue(any(x["kind"] == "too-long" and x["level"] == kind for x in info["problems"]))
+            self.agree([call("describeDraw", p["draw"], st["teams"], st["judges"], st["conflicts"], st["format"], drop=["ctx", "state"])])
+
     def test_judges(self):
         cases = [call("importJudges", fixture(n), label="importJudges " + n) for n in ("judges-panel.csv", "judges-pasted.csv")]
         cases.append(call("importJudges", project("dev-project.json")["sources"]["judges"], label="importJudges dev-project"))

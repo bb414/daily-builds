@@ -289,7 +289,8 @@ def _utf16_back(s, end, units):
 _NBSP_RE = re.compile("[\u00a0\u2007\u202f]")
 _WS_RUN_RE = re.compile(_S + "+")
 _COMBINING_RE = re.compile("[\u0300-\u036f]")
-_NON_ALNUM_RE = re.compile("[^a-z0-9]+")
+# letters and digits in any script (Python's \w less the underscore), as the JS \p{L}\p{N}
+_NON_ALNUM_RE = re.compile(r"(?:[^\w]|_)+")
 
 
 def clean(s):
@@ -1918,7 +1919,7 @@ def describe_draw(draw, teams, judges, conflicts, format):
     problems = []
     stats = {"conflicts": 0, "unavailable": 0, "doubleBooked": 0, "emptySeats": 0, "noChair": 0, "sameOrg": 0, "sameInst": 0, "components": 0, "judgesUsed": 0, "moving": 0}
     if not teams:
-        return {"problems": [{"level": "error", "kind": "empty", "message": "Load the teams first."}], "stats": stats, "ctx": ctx, "penalty": 0}
+        return {"problems": [{"level": "error", "kind": "empty", "message": "Load the teams first."}], "stats": stats, "ctx": ctx, "penalty": 0, "stale": True}
     if not draw_fits(draw, ctx):
         return {"problems": [{"level": "error", "kind": "stale", "message": "The teams, rooms or timings have changed since this draw was made. Make a new draw."}], "stats": stats, "ctx": ctx, "penalty": 0, "stale": True}
     st = draw_to_state(draw, ctx)
@@ -2002,12 +2003,17 @@ def describe_draw(draw, teams, judges, conflicts, format):
     comp = linkage(st, ctx)
     stats["components"] = comp["count"]
     if ctx["nSessions"] <= 1 and ctx["nRooms"] > 1:
-        problems.append({"level": "warn", "kind": "link", "message": 'Each panel stays in one room all session, so the results cannot tell a tough panel from a strong room. Let panels change rooms at the break (Draw settings: "Panels rotate at each break") so the scores can be compared fairly across rooms.'})
+        problems.append({"level": "warn", "kind": "link", "message": 'Each panel stays in one room all day, so the results cannot tell a tough panel from a strong room. Add a break and let panels change rooms at it (in the draw settings, \u201cPanels change rooms: at each break\u201d) so the scores can be compared fairly across rooms.'})
     elif comp["count"] > 1:
         groups = "; ".join(" and ".join(rooms[r] for r in g) for g in comp["groups"])
         problems.append({"level": "warn", "kind": "link", "message": "The rooms split into " + str(comp["count"]) + " groups that never share a judge (" + groups + "), so judges\u2019 tendencies cannot be compared across them. Move one judge between groups at the break."})
     elif ctx["nRooms"] > 1:
         problems.append({"level": "ok", "kind": "link", "message": "Every room is linked to every other through judges who change rooms (" + plural(stats["moving"], "judge") + " move), so tough and lenient judges can be allowed for across the whole competition."})
+    span = tm["end"] - tm["slots"][0]["start"]
+    if tm["end"] > 1440:
+        problems.append({"level": "error", "kind": "too-long", "message": "The heats would run for " + plural(js_round(span / 60), "hour") + " and past midnight: " + plural(ctx["nSlots"], "slot") + " in each of " + plural(ctx["nRooms"], "room") + ". Add rooms, shorten the slots or split the heats across two days."})
+    elif tm["end"] > 1320:
+        problems.append({"level": "warn", "kind": "too-long", "message": "The heats finish at " + fmt_clock(tm["end"]) + ", late in the evening. Add rooms or shorten the slots if that is too late."})
     if stats["sameInst"]:
         problems.append({"level": "info", "kind": "inst", "message": plural(stats["sameInst"], "pair") + " of teams from the same institution share a room. Unavoidable when one institution sends more teams than there are rooms."})
     if not any(p["level"] == "error" for p in problems):
@@ -2082,7 +2088,7 @@ def heat_schedule(draw, teams, judges, format):
                 by_judge[jid].append({
                     "room": format["rooms"][r], "roomIndex": r, "session": s["index"], "start": s["start"], "end": s["end"],
                     "chair": seat == 0 and j_by_id[jid]["chair"],
-                    "teams": [x for x in ({"teamId": draw["cells"][r][k2], "start": timing["slots"][k2]["start"], "end": timing["slots"][k2]["end"]} for k2 in s["slots"]) if js_truthy(x["teamId"])],
+                    "teams": [x for x in ({"teamId": draw["cells"][r][k2], "start": timing["slots"][k2]["start"], "end": timing["slots"][k2]["end"]} for k2 in s["slots"]) if js_truthy(x["teamId"]) and x["teamId"] in t_by_id],
                 })
     for j in js_keys(by_judge):
         by_judge[j] = sorted(by_judge[j], key=lambda a: a["start"])
