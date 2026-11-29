@@ -73,6 +73,8 @@
   }
   function round1(x) { return Math.round(x * 10) / 10; }
   function fmt1(x) { return (Math.round(x * 10) / 10).toFixed(1); }
+  // "+2.7", "\u22129.7", and "0.0" (never "\u22120.0")
+  function signed1(x) { var t = fmt1(Math.abs(x)); return t === '0.0' ? '0.0' : (x >= 0 ? '+' : '\u2212') + t; }
 
   // ------------------------------------------------------------------
   // Delimited text (CSV, TSV, semicolons, pasted spreadsheet cells)
@@ -2284,7 +2286,7 @@
 
   // Why a team's adjusted score differs from its plain average, in words.
   function explainTeam(teamRes, res, judgesById) {
-    var parts = teamRes.judges.map(function (x) { return (judgesById[x.judgeId] ? judgesById[x.judgeId].name : x.judgeId) + ' ' + (x.severity >= 0 ? '+' : '\u2212') + fmt1(Math.abs(x.severity)); });
+    var parts = teamRes.judges.map(function (x) { return (judgesById[x.judgeId] ? judgesById[x.judgeId].name : x.judgeId) + ' ' + signed1(x.severity); });
     var avgSev = 0;
     teamRes.judges.forEach(function (x) { avgSev += x.severity; });
     avgSev = teamRes.judges.length ? avgSev / teamRes.judges.length : 0;
@@ -2666,7 +2668,7 @@
     if (!fb) return '';
     if (!fb.scored) return fb.team.name + ': no scores were recorded for this team.';
     var lines = ['Feedback for ' + fb.team.name + ', ' + f.eventName + (f.date ? ' (' + longDate(f.date) + ')' : ''), ''];
-    lines.push('You presented in ' + (fb.room || 'the heats') + ' to ' + plural(fb.judges, 'judge') + '. You placed ' + fb.place + ' of ' + fb.of + ' in the heats' + (fb.through ? ' and went through to the final' + (fb.finalPlace ? ', finishing ' + ordinal(fb.finalPlace) : '') : '') + '.');
+    lines.push('You presented in ' + (fb.room || 'the heats') + ' to ' + plural(fb.judges, 'judge') + '. You placed ' + ordinal(fb.place) + ' of ' + fb.of + ' in the heats' + (fb.through ? ' and went through to the final' + (fb.finalPlace ? ', finishing ' + ordinal(fb.finalPlace) : '') : '') + '.');
     lines.push('');
     lines.push('Your marks against the median team:');
     fb.criteria.forEach(function (c) {
@@ -2710,7 +2712,7 @@
 
   return {
     VERSION: VERSION, RUBRICS: RUBRICS, METHODS: METHODS, TEAM_TEMPLATE: TEAM_TEMPLATE, JUDGE_TEMPLATE: JUDGE_TEMPLATE,
-    clean: clean, key: key, teamKey: teamKey, personKey: personKey, levenshtein: levenshtein, plural: plural, listText: listText, fmt1: fmt1, round1: round1,
+    clean: clean, key: key, teamKey: teamKey, personKey: personKey, levenshtein: levenshtein, plural: plural, listText: listText, fmt1: fmt1, signed1: signed1, round1: round1,
     parseDelimited: parseDelimited, sniffDelimiter: sniffDelimiter, matchHeaders: matchHeaders,
     parseClock: parseClock, fmtClock: fmtClock, parseWindow: parseWindow, parseStamp: parseStamp, parseDate: parseDate, longDate: longDate, dayOfWeek: dayOfWeek,
     defaultFormat: defaultFormat, normaliseFormat: normaliseFormat,

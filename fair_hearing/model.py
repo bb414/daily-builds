@@ -3356,8 +3356,14 @@ def series_csv(series):
 
 
 # Why a team's adjusted score differs from its plain average, in words.
+def signed1(x):
+    """"+2.7", "\u22129.7", and "0.0" (never "\u22120.0")."""
+    t = fmt1(abs(x))
+    return "0.0" if t == "0.0" else ("+" if x >= 0 else "\u2212") + t
+
+
 def explain_team(team_res, res, judges_by_id):
-    parts = [(judges_by_id[x["judgeId"]]["name"] if judges_by_id.get(x["judgeId"]) else x["judgeId"]) + " " + ("+" if x["severity"] >= 0 else "\u2212") + fmt1(abs(x["severity"])) for x in team_res["judges"]]
+    parts = [(judges_by_id[x["judgeId"]]["name"] if judges_by_id.get(x["judgeId"]) else x["judgeId"]) + " " + signed1(x["severity"]) for x in team_res["judges"]]
     avg_sev = 0
     for x in team_res["judges"]:
         avg_sev += x["severity"]
@@ -3880,7 +3886,7 @@ def feedback_text(state, team_id):
     if not fb["scored"]:
         return fb["team"]["name"] + ": no scores were recorded for this team."
     lines = ["Feedback for " + fb["team"]["name"] + ", " + f["eventName"] + ((" (" + long_date(f["date"]) + ")") if f["date"] else ""), ""]
-    lines.append("You presented in " + (fb["room"] or "the heats") + " to " + plural(fb["judges"], "judge") + ". You placed " + str(fb["place"]) + " of " + str(fb["of"]) + " in the heats"
+    lines.append("You presented in " + (fb["room"] or "the heats") + " to " + plural(fb["judges"], "judge") + ". You placed " + ordinal(fb["place"]) + " of " + str(fb["of"]) + " in the heats"
                  + ((" and went through to the final" + ((", finishing " + ordinal(fb["finalPlace"])) if fb["finalPlace"] else "")) if fb["through"] else "") + ".")
     lines.append("")
     lines.append("Your marks against the median team:")

@@ -57,7 +57,7 @@ def _inputs(p, scores=True):
 
 def build_parser():
     ap = argparse.ArgumentParser(prog="python -m fair_hearing", description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="command", metavar="<command>")
+    sub = ap.add_subparsers(dest="command", metavar="<command>", help=argparse.SUPPRESS)
     fmt = argparse.RawDescriptionHelpFormatter
 
     p = sub.add_parser("check", help="list every issue in the inputs", formatter_class=fmt, description=(

@@ -349,14 +349,14 @@
     var f = S.project.format;
     f.heats.breaks = f.heats.breaks || [];
     $('#breaks-list').innerHTML = f.heats.breaks.map(function (b, i) {
-      return '<div class="list-row"><label>After slot <input type="number" min="1" max="40" value="' + esc(b.afterSlot) + '" data-break="' + i + '" data-k="afterSlot"></label><label>Minutes <input type="number" min="0" max="240" value="' + esc(b.minutes) + '" data-break="' + i + '" data-k="minutes"></label><label class="wide">Label <input type="text" value="' + esc(b.label) + '" data-break="' + i + '" data-k="label"></label><button type="button" class="x" data-rmbreak="' + i + '" aria-label="Remove this break">&times;</button></div>';
+      return '<div class="list-row break-row-form"><label>After slot <input type="number" min="1" max="40" value="' + esc(b.afterSlot) + '" data-break="' + i + '" data-k="afterSlot"></label><label>Minutes <input type="number" min="0" max="240" value="' + esc(b.minutes) + '" data-break="' + i + '" data-k="minutes"></label><label>Label <input type="text" value="' + esc(b.label) + '" data-break="' + i + '" data-k="label"></label><button type="button" class="x" data-rmbreak="' + i + '" aria-label="Remove this break">&times;</button></div>';
     }).join('') || '<p class="help">No breaks: panels cannot change rooms without one.</p>';
   }
   function renderItems() {
     var f = S.project.format;
     f.items = f.items || [];
     $('#items-list').innerHTML = f.items.map(function (it, i) {
-      return '<div class="list-row"><label>Time <input type="time" value="' + esc(clock(it.time)) + '" data-item="' + i + '" data-k="time"></label><label class="wide" style="grid-column: span 2">What <input type="text" value="' + esc(it.label) + '" data-item="' + i + '" data-k="label"></label><button type="button" class="x" data-rmitem="' + i + '" aria-label="Remove this item">&times;</button></div>';
+      return '<div class="list-row item-row-form"><label>Time <input type="time" value="' + esc(clock(it.time)) + '" data-item="' + i + '" data-k="time"></label><label>What <input type="text" value="' + esc(it.label) + '" data-item="' + i + '" data-k="label"></label><button type="button" class="x" data-rmitem="' + i + '" aria-label="Remove ' + esc(it.label) + '">&times;</button></div>';
     }).join('');
   }
   var INST_COLOURS = ['#2f4cd6', '#ff4f9e', '#ffd23f', '#6b3aa6', '#0a8f66', '#e0701a', '#1d1b33', '#58b7e8'];
@@ -650,7 +650,7 @@
       else svg += '<text x="' + (labelW) + '" y="' + (y + 4) + '" font-size="12" text-anchor="end" style="font-family:var(--text)">' + esc(j.name.length > 20 ? j.name.slice(0, 19) + '…' : j.name) + '</text>';
       svg += '<line x1="' + X(j.lo) + '" x2="' + X(j.hi) + '" y1="' + y + '" y2="' + y + '" stroke="' + col + '" stroke-width="3" stroke-linecap="round" opacity=".45"/>';
       svg += '<circle cx="' + X(j.severity) + '" cy="' + y + '" r="6.5" fill="' + col + '"/><circle cx="' + (X(j.severity) + 2) + '" cy="' + (y + 2) + '" r="6.5" fill="none" stroke="#ffd23f" stroke-width="2"/>';
-      svg += '<text x="' + (j.severity < 0 ? X(j.hi) + 8 : X(j.lo) - 8) + '" y="' + (y + 4) + '" font-size="11" text-anchor="' + (j.severity < 0 ? 'start' : 'end') + '">' + (j.severity >= 0 ? '+' : '−') + fmt1(Math.abs(j.severity)) + '</text>';
+      svg += '<text x="' + (j.severity < 0 ? X(j.hi) + 8 : X(j.lo) - 8) + '" y="' + (y + 4) + '" font-size="11" text-anchor="' + (j.severity < 0 ? 'start' : 'end') + '">' + FH.signed1(j.severity) + '</text>';
     });
     svg += '</svg>';
     var tough = js[0], soft = js[js.length - 1];
@@ -730,7 +730,7 @@
     var P = function (v) { return ((v - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
     var lastIn = -1;
     ranked.forEach(function (t, i) { if (d.through.indexOf(t.teamId) >= 0) lastIn = i; });
-    var h = '<h3>Heats standings <span class="h-sub">' + esc(METHOD_SHORT[method]) + '; click a team for the reasons</span></h3><div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th class="num" title="How often the team goes through if the judging is re-run 200 times">Chance through</th><th></th></tr></thead><tbody>';
+    var h = '<h3>Heats standings <span class="h-sub">' + esc(METHOD_SHORT[method]) + '; click a team for the reasons</span></h3><div class="table-wrap"><table class="standings-table"><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th class="num" title="How often the team goes through if the judging is re-run 200 times">Chance through</th><th></th></tr></thead><tbody>';
     ranked.forEach(function (t, i) {
       var through = d.through.indexOf(t.teamId) >= 0;
       var flagged = d.closeCalls.some(function (c) { return c.inId === t.teamId || c.outId === t.teamId; });
@@ -741,11 +741,11 @@
         '<span style="position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;left:' + P(v) + ';background:' + (through ? '#2f4cd6' : '#fbf8f1') + ';border:2.5px solid ' + (through ? '#1d1b33' : '#47445e') + ';box-shadow:2px 2px 0 ' + (through ? '#ff4f9e' : 'transparent') + '"></span></div>';
       var shift = method !== 'raw' && method !== 'ranks' ? v - t.raw : 0;
       h += '<tr class="standing-row' + (S.selTeam === t.teamId ? ' sel' : '') + (i === lastIn ? ' cut' : '') + '" data-team="' + esc(t.teamId) + '" tabindex="0" aria-label="' + esc(t.name + ', place ' + (i + 1)) + '">' +
-        '<td class="num place">' + (i + 1) + '</td><td><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.8rem">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
-        '<td class="bar-cell">' + bar + '</td><td class="num"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + '" style="font-size:.75rem">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
+        '<td class="num place">' + (i + 1) + '</td><td class="team-cell"><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.8rem">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
+        '<td class="bar-cell">' + bar + '</td><td class="num score-cell"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + '" style="font-size:.75rem">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
         (method !== 'raw' ? '<td class="num hide-phone">' + fmt1(t.raw) + '</td>' : '') + '<td class="num hide-phone">' + t.n + '</td>' +
         '<td class="num chance">' + chanceCell(ch.through[t.teamId], ch.runs) + '</td>' +
-        '<td>' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp pink">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
+        '<td class="tags-cell">' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp pink">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
     });
     h += '</tbody></table></div><div class="legend"><span><i style="background:#2f4cd6"></i>through</span><span><i style="background:#fbf8f1"></i>not through</span>' + (method !== 'ranks' ? '<span><i style="background:#2f4cd6;opacity:.45;height:4px"></i>typical judging noise either way</span>' : '') + (method === 'adjusted' ? '<span><i style="width:2px;background:#1d1b33"></i>plain average</span>' : '') + '</div>';
     $('#standings').innerHTML = h;
@@ -787,7 +787,7 @@
           '<td class="num"><strong>' + fmt1(t.strength) + '</strong><br><span class="muted" style="font-size:.75rem">&plusmn; ' + fmt1(t.se) + '</span></td><td>' + (i < top ? '<span class="tag-stamp through">Selected</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     var hardest = sr.rounds.filter(function (r) { return r.difficulty != null; }).slice().sort(function (p, q) { return q.difficulty - p.difficulty; });
-    if (hardest.length > 1) h += '<p style="font-size:.9rem;margin-top:10px">Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + (j.tendency >= 0 ? '+' : '−') + fmt1(Math.abs(j.tendency)); }).join(', ')) + '.</p>';
+    if (hardest.length > 1) h += '<p style="font-size:.9rem;margin-top:10px">Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + FH.signed1(j.tendency); }).join(', ')) + '.</p>';
     h += '<div class="row-actions"><button type="button" class="btn btn-small" id="series-csv">Download the series table (CSV)</button></div>';
     el.innerHTML = h;
   }
@@ -833,7 +833,7 @@
     var h = '<h3>' + esc(tr.name) + ' <span class="h-sub">why it sits where it does</span></h3>';
     h += '<div class="explain">' + esc(FH.explainTeam(tr, res, jb)) + '</div>';
     h += '<div class="table-wrap"><table><thead><tr><th>Judge</th><th class="num">Sheet</th><th class="num">Their tendency</th><th class="num">Sheet without it</th></tr></thead><tbody>' + tr.judges.map(function (x) {
-      return '<tr><td>' + esc(jb[x.judgeId].name) + '</td><td class="num">' + fmt1(x.pct) + '</td><td class="num">' + (x.severity >= 0 ? '+' : '−') + fmt1(Math.abs(x.severity)) + '</td><td class="num">' + fmt1(x.pct - x.severity) + '</td></tr>';
+      return '<tr><td>' + esc(jb[x.judgeId].name) + '</td><td class="num">' + fmt1(x.pct) + '</td><td class="num">' + FH.signed1(x.severity) + '</td><td class="num">' + fmt1(x.pct - x.severity) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
     if (fb && fb.scored) {
       h += '<p class="muted" style="margin:12px 0 4px">Marks against the median team</p><div class="crit-bars">' + fb.criteria.map(function (c) {

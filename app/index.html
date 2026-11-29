@@ -47,6 +47,8 @@
   --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.11  0 0 0 0 0.1  0 0 0 0 0.2  0 0 0 .09 0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.card:empty { display: none; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
@@ -197,6 +199,8 @@ legend { font-weight: 700; font-size: .92rem; padding: 0 6px; }
 .help { font-size: .82rem; color: var(--muted); margin: -6px 0 10px; }
 .list-row { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 6px; align-items: end; margin-bottom: 6px; }
 .list-row label { margin: 0; font-size: .76rem; font-weight: 700; }
+.list-row.break-row-form { grid-template-columns: 74px 74px minmax(0, 1fr) 40px; }
+.list-row.item-row-form { grid-template-columns: 122px minmax(0, 1fr) 40px; }
 .list-row .x { border: 2px solid var(--ink); background: var(--card); border-radius: 6px; width: 40px; height: 40px; cursor: pointer; font-weight: 700; }
 .list-row .x:hover { background: var(--pink-soft); }
 .crit-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px 40px; gap: 8px; align-items: end; margin-bottom: 8px; }
@@ -320,7 +324,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 .board td .c.missing { background: repeating-linear-gradient(45deg, var(--pink-soft) 0 4px, transparent 4px 8px); border: 1.5px dashed var(--pink-ink); color: var(--pink-ink); }
 .board td .c.flag { box-shadow: inset 0 0 0 2.5px var(--pink-ink); }
 .board td .c.excluded { text-decoration: line-through; opacity: .6; }
-.board td.rowname { text-align: left; font-family: var(--text); white-space: nowrap; padding-right: 8px; font-size: .82rem; }
+.board td.rowname { text-align: left; font-family: var(--text); white-space: nowrap; padding-right: 8px; font-size: .82rem; position: sticky; left: 0; background: var(--card); z-index: 1; }
 
 /* results */
 .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
@@ -381,6 +385,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   .hero-art { max-width: 560px; }
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .draw-layout { grid-template-columns: minmax(0, 1fr); }
+  .draw-main { order: -1; }
   .settings { position: static; max-height: none; }
 }
 @media (max-width: 700px) {
@@ -401,8 +406,19 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   .grid-2 { grid-template-columns: 1fr; }
   .card { padding: 14px 14px; }
   .inline-form { grid-template-columns: 1fr; }
-  .list-row { grid-template-columns: 1fr 1fr; }
-  .list-row .wide { grid-column: 1 / -1; }
+  .standings-table thead { display: none; }
+  .standings-table tr { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "place team score" ". bar chance" ". tags tags"; column-gap: 8px; padding: 10px 0; border-bottom: 1.5px solid var(--paper-3); }
+  .standings-table td { border: 0; padding: 0; }
+  .standings-table td.place { grid-area: place; }
+  .standings-table td.team-cell { grid-area: team; }
+  .standings-table td.score-cell { grid-area: score; }
+  .standings-table td.bar-cell { grid-area: bar; min-width: 0; align-self: center; }
+  .standings-table td.chance { grid-area: chance; min-width: 0; }
+  .standings-table td.tags-cell { grid-area: tags; }
+  .standings-table td.tags-cell:empty { display: none; }
+  .standings-table .hide-phone { display: none; }
+  .standings-table .standing-row.cut { border-bottom: 3px solid var(--pink-ink); }
+  .standings-table .standing-row.cut td { border-bottom: 0; }
   .verdict { grid-template-columns: 1fr; }
   .papers { grid-template-columns: 1fr; }
   .how-grid { grid-template-columns: 1fr; }
@@ -521,6 +537,11 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
         <path d="M8 362 L592 362 L600 384 L0 384 Z" fill="#ff4f9e"/>
         <rect x="0" y="384" width="600" height="66" fill="#2f4cd6"/>
         <rect x="0" y="384" width="600" height="66" fill="url(#dots-pink)" opacity=".35"/>
+        <text x="300" y="428" text-anchor="middle" font-family="Fragment Mono, monospace" font-size="17" letter-spacing="7" fill="#ffd23f">JUDGES &#183; PANEL B</text>
+        <g transform="translate(26 330) rotate(-3)">
+          <rect width="66" height="34" rx="5" fill="#1d1b33"/>
+          <text x="33" y="23" text-anchor="middle" font-family="Fragment Mono, monospace" font-size="16" fill="#ff4f9e">2:00</text>
+        </g>
         <!-- judges, from behind, holding up marks -->
         <g>
           <line x1="150" y1="300" x2="150" y2="250" stroke="#1d1b33" stroke-width="5"/>
@@ -1156,6 +1177,8 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   }
   function round1(x) { return Math.round(x * 10) / 10; }
   function fmt1(x) { return (Math.round(x * 10) / 10).toFixed(1); }
+  // "+2.7", "\u22129.7", and "0.0" (never "\u22120.0")
+  function signed1(x) { var t = fmt1(Math.abs(x)); return t === '0.0' ? '0.0' : (x >= 0 ? '+' : '\u2212') + t; }
 
   // ------------------------------------------------------------------
   // Delimited text (CSV, TSV, semicolons, pasted spreadsheet cells)
@@ -3367,7 +3390,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 
   // Why a team's adjusted score differs from its plain average, in words.
   function explainTeam(teamRes, res, judgesById) {
-    var parts = teamRes.judges.map(function (x) { return (judgesById[x.judgeId] ? judgesById[x.judgeId].name : x.judgeId) + ' ' + (x.severity >= 0 ? '+' : '\u2212') + fmt1(Math.abs(x.severity)); });
+    var parts = teamRes.judges.map(function (x) { return (judgesById[x.judgeId] ? judgesById[x.judgeId].name : x.judgeId) + ' ' + signed1(x.severity); });
     var avgSev = 0;
     teamRes.judges.forEach(function (x) { avgSev += x.severity; });
     avgSev = teamRes.judges.length ? avgSev / teamRes.judges.length : 0;
@@ -3749,7 +3772,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     if (!fb) return '';
     if (!fb.scored) return fb.team.name + ': no scores were recorded for this team.';
     var lines = ['Feedback for ' + fb.team.name + ', ' + f.eventName + (f.date ? ' (' + longDate(f.date) + ')' : ''), ''];
-    lines.push('You presented in ' + (fb.room || 'the heats') + ' to ' + plural(fb.judges, 'judge') + '. You placed ' + fb.place + ' of ' + fb.of + ' in the heats' + (fb.through ? ' and went through to the final' + (fb.finalPlace ? ', finishing ' + ordinal(fb.finalPlace) : '') : '') + '.');
+    lines.push('You presented in ' + (fb.room || 'the heats') + ' to ' + plural(fb.judges, 'judge') + '. You placed ' + ordinal(fb.place) + ' of ' + fb.of + ' in the heats' + (fb.through ? ' and went through to the final' + (fb.finalPlace ? ', finishing ' + ordinal(fb.finalPlace) : '') : '') + '.');
     lines.push('');
     lines.push('Your marks against the median team:');
     fb.criteria.forEach(function (c) {
@@ -3793,7 +3816,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 
   return {
     VERSION: VERSION, RUBRICS: RUBRICS, METHODS: METHODS, TEAM_TEMPLATE: TEAM_TEMPLATE, JUDGE_TEMPLATE: JUDGE_TEMPLATE,
-    clean: clean, key: key, teamKey: teamKey, personKey: personKey, levenshtein: levenshtein, plural: plural, listText: listText, fmt1: fmt1, round1: round1,
+    clean: clean, key: key, teamKey: teamKey, personKey: personKey, levenshtein: levenshtein, plural: plural, listText: listText, fmt1: fmt1, signed1: signed1, round1: round1,
     parseDelimited: parseDelimited, sniffDelimiter: sniffDelimiter, matchHeaders: matchHeaders,
     parseClock: parseClock, fmtClock: fmtClock, parseWindow: parseWindow, parseStamp: parseStamp, parseDate: parseDate, longDate: longDate, dayOfWeek: dayOfWeek,
     defaultFormat: defaultFormat, normaliseFormat: normaliseFormat,
@@ -4165,14 +4188,14 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     var f = S.project.format;
     f.heats.breaks = f.heats.breaks || [];
     $('#breaks-list').innerHTML = f.heats.breaks.map(function (b, i) {
-      return '<div class="list-row"><label>After slot <input type="number" min="1" max="40" value="' + esc(b.afterSlot) + '" data-break="' + i + '" data-k="afterSlot"></label><label>Minutes <input type="number" min="0" max="240" value="' + esc(b.minutes) + '" data-break="' + i + '" data-k="minutes"></label><label class="wide">Label <input type="text" value="' + esc(b.label) + '" data-break="' + i + '" data-k="label"></label><button type="button" class="x" data-rmbreak="' + i + '" aria-label="Remove this break">&times;</button></div>';
+      return '<div class="list-row break-row-form"><label>After slot <input type="number" min="1" max="40" value="' + esc(b.afterSlot) + '" data-break="' + i + '" data-k="afterSlot"></label><label>Minutes <input type="number" min="0" max="240" value="' + esc(b.minutes) + '" data-break="' + i + '" data-k="minutes"></label><label>Label <input type="text" value="' + esc(b.label) + '" data-break="' + i + '" data-k="label"></label><button type="button" class="x" data-rmbreak="' + i + '" aria-label="Remove this break">&times;</button></div>';
     }).join('') || '<p class="help">No breaks: panels cannot change rooms without one.</p>';
   }
   function renderItems() {
     var f = S.project.format;
     f.items = f.items || [];
     $('#items-list').innerHTML = f.items.map(function (it, i) {
-      return '<div class="list-row"><label>Time <input type="time" value="' + esc(clock(it.time)) + '" data-item="' + i + '" data-k="time"></label><label class="wide" style="grid-column: span 2">What <input type="text" value="' + esc(it.label) + '" data-item="' + i + '" data-k="label"></label><button type="button" class="x" data-rmitem="' + i + '" aria-label="Remove this item">&times;</button></div>';
+      return '<div class="list-row item-row-form"><label>Time <input type="time" value="' + esc(clock(it.time)) + '" data-item="' + i + '" data-k="time"></label><label>What <input type="text" value="' + esc(it.label) + '" data-item="' + i + '" data-k="label"></label><button type="button" class="x" data-rmitem="' + i + '" aria-label="Remove ' + esc(it.label) + '">&times;</button></div>';
     }).join('');
   }
   var INST_COLOURS = ['#2f4cd6', '#ff4f9e', '#ffd23f', '#6b3aa6', '#0a8f66', '#e0701a', '#1d1b33', '#58b7e8'];
@@ -4466,7 +4489,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       else svg += '<text x="' + (labelW) + '" y="' + (y + 4) + '" font-size="12" text-anchor="end" style="font-family:var(--text)">' + esc(j.name.length > 20 ? j.name.slice(0, 19) + '…' : j.name) + '</text>';
       svg += '<line x1="' + X(j.lo) + '" x2="' + X(j.hi) + '" y1="' + y + '" y2="' + y + '" stroke="' + col + '" stroke-width="3" stroke-linecap="round" opacity=".45"/>';
       svg += '<circle cx="' + X(j.severity) + '" cy="' + y + '" r="6.5" fill="' + col + '"/><circle cx="' + (X(j.severity) + 2) + '" cy="' + (y + 2) + '" r="6.5" fill="none" stroke="#ffd23f" stroke-width="2"/>';
-      svg += '<text x="' + (j.severity < 0 ? X(j.hi) + 8 : X(j.lo) - 8) + '" y="' + (y + 4) + '" font-size="11" text-anchor="' + (j.severity < 0 ? 'start' : 'end') + '">' + (j.severity >= 0 ? '+' : '−') + fmt1(Math.abs(j.severity)) + '</text>';
+      svg += '<text x="' + (j.severity < 0 ? X(j.hi) + 8 : X(j.lo) - 8) + '" y="' + (y + 4) + '" font-size="11" text-anchor="' + (j.severity < 0 ? 'start' : 'end') + '">' + FH.signed1(j.severity) + '</text>';
     });
     svg += '</svg>';
     var tough = js[0], soft = js[js.length - 1];
@@ -4546,7 +4569,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     var P = function (v) { return ((v - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
     var lastIn = -1;
     ranked.forEach(function (t, i) { if (d.through.indexOf(t.teamId) >= 0) lastIn = i; });
-    var h = '<h3>Heats standings <span class="h-sub">' + esc(METHOD_SHORT[method]) + '; click a team for the reasons</span></h3><div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th class="num" title="How often the team goes through if the judging is re-run 200 times">Chance through</th><th></th></tr></thead><tbody>';
+    var h = '<h3>Heats standings <span class="h-sub">' + esc(METHOD_SHORT[method]) + '; click a team for the reasons</span></h3><div class="table-wrap"><table class="standings-table"><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th class="num" title="How often the team goes through if the judging is re-run 200 times">Chance through</th><th></th></tr></thead><tbody>';
     ranked.forEach(function (t, i) {
       var through = d.through.indexOf(t.teamId) >= 0;
       var flagged = d.closeCalls.some(function (c) { return c.inId === t.teamId || c.outId === t.teamId; });
@@ -4557,11 +4580,11 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
         '<span style="position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;left:' + P(v) + ';background:' + (through ? '#2f4cd6' : '#fbf8f1') + ';border:2.5px solid ' + (through ? '#1d1b33' : '#47445e') + ';box-shadow:2px 2px 0 ' + (through ? '#ff4f9e' : 'transparent') + '"></span></div>';
       var shift = method !== 'raw' && method !== 'ranks' ? v - t.raw : 0;
       h += '<tr class="standing-row' + (S.selTeam === t.teamId ? ' sel' : '') + (i === lastIn ? ' cut' : '') + '" data-team="' + esc(t.teamId) + '" tabindex="0" aria-label="' + esc(t.name + ', place ' + (i + 1)) + '">' +
-        '<td class="num place">' + (i + 1) + '</td><td><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.8rem">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
-        '<td class="bar-cell">' + bar + '</td><td class="num"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + '" style="font-size:.75rem">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
+        '<td class="num place">' + (i + 1) + '</td><td class="team-cell"><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.8rem">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
+        '<td class="bar-cell">' + bar + '</td><td class="num score-cell"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + '" style="font-size:.75rem">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
         (method !== 'raw' ? '<td class="num hide-phone">' + fmt1(t.raw) + '</td>' : '') + '<td class="num hide-phone">' + t.n + '</td>' +
         '<td class="num chance">' + chanceCell(ch.through[t.teamId], ch.runs) + '</td>' +
-        '<td>' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp pink">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
+        '<td class="tags-cell">' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp pink">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
     });
     h += '</tbody></table></div><div class="legend"><span><i style="background:#2f4cd6"></i>through</span><span><i style="background:#fbf8f1"></i>not through</span>' + (method !== 'ranks' ? '<span><i style="background:#2f4cd6;opacity:.45;height:4px"></i>typical judging noise either way</span>' : '') + (method === 'adjusted' ? '<span><i style="width:2px;background:#1d1b33"></i>plain average</span>' : '') + '</div>';
     $('#standings').innerHTML = h;
@@ -4603,7 +4626,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
           '<td class="num"><strong>' + fmt1(t.strength) + '</strong><br><span class="muted" style="font-size:.75rem">&plusmn; ' + fmt1(t.se) + '</span></td><td>' + (i < top ? '<span class="tag-stamp through">Selected</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     var hardest = sr.rounds.filter(function (r) { return r.difficulty != null; }).slice().sort(function (p, q) { return q.difficulty - p.difficulty; });
-    if (hardest.length > 1) h += '<p style="font-size:.9rem;margin-top:10px">Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + (j.tendency >= 0 ? '+' : '−') + fmt1(Math.abs(j.tendency)); }).join(', ')) + '.</p>';
+    if (hardest.length > 1) h += '<p style="font-size:.9rem;margin-top:10px">Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + FH.signed1(j.tendency); }).join(', ')) + '.</p>';
     h += '<div class="row-actions"><button type="button" class="btn btn-small" id="series-csv">Download the series table (CSV)</button></div>';
     el.innerHTML = h;
   }
@@ -4649,7 +4672,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     var h = '<h3>' + esc(tr.name) + ' <span class="h-sub">why it sits where it does</span></h3>';
     h += '<div class="explain">' + esc(FH.explainTeam(tr, res, jb)) + '</div>';
     h += '<div class="table-wrap"><table><thead><tr><th>Judge</th><th class="num">Sheet</th><th class="num">Their tendency</th><th class="num">Sheet without it</th></tr></thead><tbody>' + tr.judges.map(function (x) {
-      return '<tr><td>' + esc(jb[x.judgeId].name) + '</td><td class="num">' + fmt1(x.pct) + '</td><td class="num">' + (x.severity >= 0 ? '+' : '−') + fmt1(Math.abs(x.severity)) + '</td><td class="num">' + fmt1(x.pct - x.severity) + '</td></tr>';
+      return '<tr><td>' + esc(jb[x.judgeId].name) + '</td><td class="num">' + fmt1(x.pct) + '</td><td class="num">' + FH.signed1(x.severity) + '</td><td class="num">' + fmt1(x.pct - x.severity) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
     if (fb && fb.scored) {
       h += '<p class="muted" style="margin:12px 0 4px">Marks against the median team</p><div class="crit-bars">' + fb.criteria.map(function (c) {
