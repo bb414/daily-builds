@@ -59,7 +59,7 @@ class AppTest(unittest.TestCase):
         figures = page.inner_text("#figures")
         self.assertIn("18", figures)
         self.assertIn("Juniper", figures)
-        self.assertIn("Kestrel Partners went through only once tough judges were allowed for", figures)
+        self.assertIn("Kestrel Partners went through only once tough and lenient judges were allowed for", figures)
         self.assertTrue(page.is_visible("#view-results"))
         self.assertIn("tie at the cut", page.inner_text("#results-verdict").lower())
         for view in ["signups", "draw", "scores", "results", "papers", "how"]:

@@ -1,0 +1,18 @@
+{
+  "eventName": "Spring Pitch Night",
+  "date": "2027-03-06",
+  "rooms": ["North", "South"],
+  "panelSize": 3,
+  "heats": {
+    "start": "18:30",
+    "present": 8,
+    "questions": 5,
+    "changeover": 2,
+    "breaks": [{"afterSlot": 3, "minutes": 15, "label": "Pizza"}],
+    "rotate": "breaks"
+  },
+  "final": {"enabled": true, "room": "Main hall", "gap": 20, "panelSize": 5},
+  "advance": {"mode": "overall", "count": 3},
+  "rubric": "pitch",
+  "tieBreak": "delivery"
+}

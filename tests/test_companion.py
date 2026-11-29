@@ -7,7 +7,6 @@ folders; the inputs are the shipped samples in data/.
     python3 -m unittest discover -s tests -p "test_*.py" -v
 """
 
-import copy
 import csv
 import html.parser
 import io
@@ -296,6 +295,39 @@ class TestDraw(TempDir):
         self.assertEqual(p["format"]["seed"], saved["format"]["seed"])
         self.assertEqual(text, M.save_project(r["project"]))
 
+    def test_keeps_a_saved_draw_unless_asked(self):
+        # A draw moved by hand in the app is kept, so the handouts match what people were sent.
+        with open(SAMPLE, encoding="utf-8-sig") as f:
+            saved = json.load(f)
+        cells = saved["draw"]["cells"]
+        cells[0][0], cells[1][0] = cells[1][0], cells[0][0]
+        moved = self.write("moved.json", json.dumps(saved))
+        r = J.draw(project=moved, date="2026-12-05")
+        self.assertTrue(r["kept"])
+        self.assertEqual(r["draw"]["cells"], cells)
+        self.assertIn("Kept the draw saved in the project", R.draw_text(r))
+        again = J.draw(project=moved, redraw=True)
+        self.assertFalse(again["kept"])
+        self.assertNotEqual(again["draw"]["cells"], cells)
+        self.assertFalse(J.draw(project=moved, rooms="Room A,Room B,Room C")["kept"])
+        self.assertTrue(J.draw(project=moved, team_columns=[], judge_columns=[])["kept"])  # as the command line passes them
+        proc = cli("draw", "--project", moved, check=0)
+        self.assertIn("Kept the draw saved in the project", proc.stdout)
+        # A saved draw that no longer fits is refused rather than quietly replaced.
+        saved["format"]["rooms"] = ["Room A"]
+        shrunk = self.write("shrunk.json", json.dumps(saved))
+        with self.assertRaises(J.JobError) as cm:
+            J.draw(project=shrunk)
+        self.assertIn("--redraw", str(cm.exception))
+
+    def test_breaks_flag(self):
+        r = J.draw(teams=TEAMS, judges=JUDGES, breaks=["2:15:Coffee", "4:30"])
+        self.assertEqual(r["state"]["format"]["heats"]["breaks"], [{"afterSlot": 2, "minutes": 15, "label": "Coffee"}, {"afterSlot": 4, "minutes": 30, "label": "Break"}])
+        for bad in ("two:15", "3", "0:10", "3:-5"):
+            with self.subTest(bad):
+                with self.assertRaises(J.JobError):
+                    J.draw(teams=TEAMS, judges=JUDGES, breaks=[bad])
+
     def test_files_and_calendars(self):
         out = self.path("out")
         r = J.draw(project=SAMPLE, out=out, stamp=STAMP)
@@ -370,7 +402,7 @@ class TestDraw(TempDir):
     def test_subprocess(self):
         proc = cli("draw", "--project", SAMPLE, "--out", self.path("out"), "--stamp", STAMP, check=0)
         self.assertIn("Order of play", proc.stdout)
-        self.assertIn("Seed 7, penalty", proc.stdout)
+        self.assertIn("(seed 7, penalty 960)", proc.stdout)
         self.assertIn("Wrote 67 files.", proc.stdout)
         assert_valid_ics(self, self.path("out", "everything.ics"))
         proc = cli("draw", "--teams", TEAMS, "--judges", JUDGES, "--date", "not a date", check=2)
@@ -568,6 +600,19 @@ class TestResults(TempDir):
         self.assertNotEqual([s["teamId"] for s in by_method["raw"]["standings"]], [s["teamId"] for s in by_method["adjusted"]["standings"]])
         with self.assertRaises(J.JobError):
             J.results(SAMPLE, method="best")
+
+    def test_scores_from_files(self):
+        # The sample's own sheet, given as a file with --scores, gives the same standings.
+        with open(SAMPLE, encoding="utf-8-sig") as f:
+            saved = json.load(f)
+        sheet = self.write("sheet.csv", saved["sources"]["scores"][0]["text"])
+        given = J.results(SAMPLE, scores=[sheet], runs=0)["doc"]
+        own = J.results(SAMPLE, runs=0)["doc"]
+        self.assertEqual([s["teamId"] for s in given["standings"]], [s["teamId"] for s in own["standings"]])
+        r = J.feedback(SAMPLE, self.path("fb"), scores=[sheet])
+        self.assertEqual(len(r["pages"]), 18)
+        with self.assertRaises(J.JobError):
+            J.results(SAMPLE, scores=[self.path("nowhere.csv")])
 
     def test_no_scores(self):
         doc = J.results(os.path.join(HERE, "fixtures", "dev-project.json"))["doc"]

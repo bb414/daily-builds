@@ -190,7 +190,10 @@ def draw_text(result):
     f = st["format"]
     tried = result["tried"]
     out = ["%s%s" % (f["eventName"], (", " + M.long_date(f["date"])) if f["date"] else "")]
-    if len(tried) == 1:
+    if result.get("kept"):
+        out.append(wrap("Kept the draw saved in the project (seed %s, penalty %s), so these files match what people may already have. Add --redraw to make a new one."
+                        % (result["draw"].get("seed"), "{:,}".format(result["draw"].get("penalty") or 0))))
+    elif len(tried) == 1:
         out.append("Seed %d, penalty %s." % (result["draw"]["seed"], "{:,}".format(result["draw"]["penalty"])))
     else:
         sp = result["spread"]

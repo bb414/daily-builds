@@ -364,6 +364,17 @@ def levenshtein(a, b, cap):
     return prev[len(b)]
 
 
+def free_text(frm, until):
+    """ "free 12:00 to 15:00", "free from 14:30", "free until 15:00", "free all day" """
+    if frm <= 0 and until >= 1440:
+        return "free all day"
+    if until >= 1440:
+        return "free from " + fmt_clock(frm)
+    if frm <= 0:
+        return "free until " + fmt_clock(until)
+    return "free " + fmt_clock(frm) + " to " + fmt_clock(until)
+
+
 def plural(n, one, many=None):
     return js_str(n) + " " + (one if n == 1 else (many or one + "s"))
 
@@ -831,6 +842,12 @@ def normalise_format(f):
     for k in ("present", "questions", "changeover"):
         out["heats"][k] = max(0, js_floor(js_or(js_num(out["heats"][k]), 0)))
         out["final"][k] = max(0, js_floor(js_or(js_num(out["final"][k]), 0)))
+    # A start time may be written as a clock time ("13:00", "1pm") in a format file
+    hs = out["heats"]["start"]
+    hs = parse_clock(hs) if isinstance(hs, str) else js_num(hs)
+    out["heats"]["start"] = d["heats"]["start"] if hs is None or hs != hs else js_floor(max(0, min(1439, hs)))
+    gp = js_num(out["final"]["gap"])
+    out["final"]["gap"] = d["final"]["gap"] if gp != gp else js_floor(max(0, min(600, gp)))
     if out["heats"]["present"] + out["heats"]["questions"] + out["heats"]["changeover"] <= 0:
         out["heats"]["present"] = 15
     if out["final"]["present"] + out["final"]["questions"] + out["final"]["changeover"] <= 0:
@@ -840,7 +857,11 @@ def normalise_format(f):
                "minutes": max(0, js_floor(js_or(js_num(_get(b, "minutes")), 0))),
                "label": js_or(clean(_get(b, "label")), "Break")} for b in breaks]
     out["heats"]["breaks"] = sorted(breaks, key=functools.cmp_to_key(lambda a, b: a["afterSlot"] - b["afterSlot"]))
-    rubric = out["rubric"] if js_truthy(out["rubric"]) else []
+    rubric = out["rubric"]
+    if isinstance(rubric, str):
+        rubric = RUBRICS[key(rubric)]["criteria"] if key(rubric) in RUBRICS else []
+    if not isinstance(rubric, list):
+        rubric = []
     out["rubric"] = [{"id": js_or(clean(_get(c, "id")), "c" + str(i + 1)),
                       "name": js_or(clean(_get(c, "name")), "Criterion " + str(i + 1)),
                       "weight": max(0, js_or(js_num(_get(c, "weight")), 0)),
@@ -1959,7 +1980,7 @@ def describe_draw(draw, teams, judges, conflicts, format):
                 J = judges[j]
                 if not ctx["availSession"][j][s]:
                     stats["unavailable"] += 1
-                    problems.append({"level": "error", "kind": "unavailable", "message": J["name"] + " is on the " + rooms[r] + " panel" + label + " but " + (J["dayChange"] if js_truthy(J.get("dayChange")) else "is only free " + fmt_clock(J["from"]) + " to " + fmt_clock(J["until"])) + "."})
+                    problems.append({"level": "error", "kind": "unavailable", "message": J["name"] + " is on the " + rooms[r] + " panel" + label + " but " + (J["dayChange"] if js_truthy(J.get("dayChange")) else "is only " + free_text(J["from"], J["until"])) + "."})
                 for k in sess["slots"]:
                     t = st["cells"][r][k]
                     if t >= 0 and ctx["conflict"][j][t]:
@@ -1995,7 +2016,7 @@ def describe_draw(draw, teams, judges, conflicts, format):
                 continue
             if not ctx["availSlot"][t][k]:
                 stats["unavailable"] += 1
-                problems.append({"level": "error", "kind": "team-time", "message": teams[t]["name"] + " presents at " + fmt_clock(tm["slots"][k]["start"]) + " but is only free " + fmt_clock(teams[t]["earliest"]) + " to " + fmt_clock(teams[t]["latest"]) + "."})
+                problems.append({"level": "error", "kind": "team-time", "message": teams[t]["name"] + " presents at " + fmt_clock(tm["slots"][k]["start"]) + " but is only " + free_text(teams[t]["earliest"], teams[t]["latest"]) + "."})
             for k2 in range(k + 1, ctx["nSlots"]):
                 t2 = st["cells"][r2][k2]
                 if t2 >= 0 and ctx["inst"][t] >= 0 and ctx["inst"][t] == ctx["inst"][t2]:
@@ -2336,6 +2357,9 @@ def repair_draw(project):
                 + ". You will hear " + list_text(names) + ".")
         if c["from"] and c["from"] in j_by_id and not js_truthy(j_by_id[c["from"]].get("dayChange")):
             say(c["from"], "You are no longer needed on the " + c["room"] + " panel from " + fmt_clock(c["start"]) + " (" + c["why"] + ").")
+        elif c["from"] and c["from"] in j_by_id and js_truthy(j_by_id[c["from"]].get("dayChange")) and j_by_id[c["from"]]["dayChange"] != "cannot come":
+            you = re.sub(r" and leaves", " and leave", re.sub(r"^leaves", "leave", re.sub(r"^arrives", "arrive", j_by_id[c["from"]]["dayChange"], count=1), count=1), count=1)
+            say(c["from"], "Because you " + you + ", you are no longer on the " + c["room"] + " panel from " + fmt_clock(c["start"]) + " to " + fmt_clock(c["end"]) + ": panels sit for a whole session.")
     # panels left a judge short: tell the judges who remain
     short_done = set()
     for c in changes:
@@ -2373,8 +2397,26 @@ def make_final(finalist_ids, teams, judges, conflicts, format, heats_end, opts=N
     opts = opts if js_truthy(opts) else {}
     seed = (opts["seed"] if opts.get("seed") is not None else format["seed"]) + 7919
     rng = make_rng(to_uint32(seed))
-    order = shuffle(rng, list(finalist_ids))
-    timing = final_timing(format, len(order), heats_end)
+    lots = shuffle(rng, list(finalist_ids))
+    timing = final_timing(format, len(lots), heats_end)
+    # Lots decide the order, except that a finalist who must leave early (or arrive late) is
+    # given a slot inside their times when one is left.
+    t_avail = {t["id"]: t for t in teams}
+    order, left, time_problems = [], list(lots), []
+    for slot in timing["slots"]:
+        fits = [i for i in left if i not in t_avail or (t_avail[i]["earliest"] <= slot["start"] and t_avail[i]["latest"] >= slot["end"])]
+        if fits:
+            pick = fits[0]
+            for i in fits:
+                if i in t_avail and pick in t_avail and t_avail[i]["latest"] < t_avail[pick]["latest"]:
+                    pick = i
+        else:
+            pick = left[0]
+            tp = t_avail.get(pick)
+            if tp:
+                time_problems.append(tp["name"] + " presents in the final at " + fmt_clock(slot["start"]) + " but is only " + free_text(tp["earliest"], tp["latest"]) + ". Move the final earlier or agree a time with them.")
+        order.append(pick)
+        left.remove(pick)
     cmap = {}
     for c in conflicts:
         if not js_truthy(c.get("dismissed")):
@@ -2427,8 +2469,10 @@ def make_final(finalist_ids, teams, judges, conflicts, format, heats_end, opts=N
             if c:
                 recusals.append({"judgeId": jid, "teamId": tid, "reason": "; ".join(c["reasons"])})
     problems = []
+    for m in time_problems:
+        problems.append({"level": "error", "message": m})
     if len(chosen) < want:
-        problems.append({"level": "warn", "message": "Only " + plural(len(chosen), "judge") + " free for the whole final (" + fmt_clock(start) + " to " + fmt_clock(end) + "); the panel should have " + _to_string(want) + "."})
+        problems.append({"level": "warn" if chosen else "error", "message": ("Only " + plural(len(chosen), "judge") if chosen else "No judge is") + " free for the whole final (" + fmt_clock(start) + " to " + fmt_clock(end) + "); the panel should have " + _to_string(want) + ". Move the final earlier, shorten it, or ask judges to stay."})
     for rc in recusals:
         j = next((x for x in judges if x["id"] == rc["judgeId"]), None)
         t = next((x for x in teams if x["id"] == rc["teamId"]), None)
@@ -3586,9 +3630,9 @@ def score_template(state):
 
 
 TEAM_TEMPLATE = ("Timestamp,Team name,University,Team lead email,Member 1 name,Member 1 email,Member 2 name,Member 2 email,Member 3 name,Member 3 email,Member 4 name,Member 4 email,Any timing constraints?\r\n"
-                 "28/11/2026 14:03,Example Team,Example University,lead@example.ac.uk,First Member,first@example.ac.uk,Second Member,second@example.ac.uk,Third Member,,,,not before 11:00\r\n")
+                 "28/11/2026 14:03,Example Team,Example University,lead@university.example,First Member,first@university.example,Second Member,second@university.example,Third Member,,,,not before 11:00\r\n")
 JUDGE_TEMPLATE = ("Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\r\n"
-                  'Example Judge,Example Advisory,judge@example.com,Chair,12:00,17:30,"Example Team; Example University",2\r\n')
+                  'Example Judge,Example Advisory,judge@advisory.example,Chair,12:00,17:30,"Example Team; Example University",2\r\n')
 
 
 def order_of_play_csv(state):
@@ -3861,9 +3905,9 @@ def feedback_for(state, team_id):
         mine = tr["criteria"].get(c["id"])
         if mine is None:
             label = ""
-        elif mine >= q3 and mine > med:
+        elif mine >= q3 and mine - med >= c["max"] / 10:
             label = "strength"
-        elif mine <= q1 and mine < med:
+        elif mine <= q1 and med - mine >= c["max"] / 10:
             label = "to work on"
         else:
             label = ""

@@ -6,8 +6,9 @@ interest, makes the draw, reads score sheets and ranks teams while allowing for
 tough and lenient judges.
 
 The command line, python -m fair_hearing, adds the companion's own jobs: check,
-draw (with a folder of itineraries and calendars per person), collect, results,
-feedback and stress. Run python -m fair_hearing --help for details.
+draw (with a folder of itineraries and calendars per person), stress, collect,
+results, feedback, repair (changes on the day) and series (several rounds).
+Run python -m fair_hearing --help for details.
 """
 
 from . import model

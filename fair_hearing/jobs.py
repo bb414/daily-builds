@@ -172,7 +172,7 @@ def check(project=None, teams=None, judges=None, scores=None, team_columns=None,
     st = M.run_all(p)
     groups = [{"file": names["teams"], "issues": st["issues"]["teams"]},
               {"file": names["judges"], "issues": st["issues"]["judges"]},
-              {"file": "Conflicts of interest", "issues": st["issues"]["conflicts"]}]
+              {"file": "Declared conflicts (as written in the sign-ups)", "issues": st["issues"]["conflicts"]}]
     for sf in st["scoreFiles"]:
         groups.append({"file": "%s (%s layout, %s)" % (sf["name"], sf["layout"], M.plural(sf["count"], "sheet")), "issues": sf["issues"]})
     if st["scoreFiles"]:
@@ -201,7 +201,22 @@ def _merge(base, over):
     return out
 
 
-def make_format(base, format_path=None, event=None, date=None, rooms=None, start=None, panel=None, seed=None):
+def parse_breaks(values):
+    """--break AFTER:MINUTES[:LABEL], such as 3:20:Tea (a 20-minute tea break after the third slot)."""
+    out = []
+    for v in values:
+        parts = v.split(":", 2)
+        try:
+            after, minutes = int(parts[0]), int(parts[1])
+        except (ValueError, IndexError):
+            raise JobError('Could not read --break "%s". Write it as AFTER:MINUTES[:LABEL], such as 3:20:Tea for a 20-minute break after the third slot.' % v) from None
+        if after < 1 or minutes < 1:
+            raise JobError('--break "%s": the slot and the minutes must both be 1 or more.' % v)
+        out.append({"afterSlot": after, "minutes": minutes, "label": M.clean(parts[2]) if len(parts) > 2 and M.clean(parts[2]) else "Break"})
+    return out
+
+
+def make_format(base, format_path=None, event=None, date=None, rooms=None, start=None, panel=None, seed=None, breaks=None):
     fmt = copy.deepcopy(base)
     if format_path:
         try:
@@ -231,6 +246,8 @@ def make_format(base, format_path=None, event=None, date=None, rooms=None, start
         fmt["panelSize"] = panel
     if seed is not None:
         fmt["seed"] = seed
+    if breaks is not None:
+        fmt["heats"] = dict(fmt.get("heats") or {}, breaks=parse_breaks(breaks))
     return M.normalise_format(fmt)
 
 
@@ -239,31 +256,44 @@ def utc_stamp():
 
 
 def draw(project=None, teams=None, judges=None, scores=None, format_path=None, event=None, date=None, rooms=None, start=None,
-         panel=None, seed=None, tries=1, out=None, stamp=None, team_columns=None, judge_columns=None):
-    """Make the draw (trying several seeds if asked) and write everything the day needs."""
+         panel=None, seed=None, tries=1, out=None, stamp=None, team_columns=None, judge_columns=None, breaks=None, redraw=False):
+    """Make the draw (trying several seeds if asked) and write everything the day needs.
+    A project that already has a draw keeps it (so the files match what people were sent), unless
+    --redraw is given or a setting that changes the draw is: teams, judges, --format, --rooms,
+    --start, --panel, --break, --seed or --tries."""
     p, names = build_project(project, teams, judges, scores, team_columns, judge_columns)
     if tries is None or tries < 1:
         raise JobError("--tries must be 1 or more.")
-    p["format"] = make_format(p["format"] if project else M.default_format(), format_path, event, date, rooms, start, panel, seed)
-    pins = (p.get("draw") or {}).get("pins")
-    st0 = M.run_all(dict(p, draw=None))
-    if not st0["teams"]:
-        raise JobError("No teams were read, so there is nothing to draw. Run the check command to see why.")
-    first = st0["format"]["seed"]
+    changes_draw = any(x is not None for x in (teams, judges, format_path, rooms, start, panel, seed, breaks)) or bool(team_columns or judge_columns) or tries > 1
+    keep = bool(project and p.get("draw") and not redraw and not changes_draw)
+    p["format"] = make_format(p["format"] if project else M.default_format(), format_path, event, date, rooms, start, panel, seed, breaks)
     tried = []
-    for i in range(tries):
-        s = (first + i) % 4294967296
-        opts = {"seed": s}
-        if pins:
-            opts["pins"] = pins
-        tried.append(M.make_draw(st0["teams"], st0["judges"], st0["conflicts"], st0["format"], opts))
-    best = tried[0]
-    for d in tried[1:]:
-        if d["penalty"] < best["penalty"]:
-            best = d
-    p["format"]["seed"] = best["seed"]
-    p["draw"] = best
-    st = M.run_all(p)
+    if keep:
+        st = M.run_all(p)
+        if not st["teams"]:
+            raise JobError("No teams were read, so there is nothing to draw. Run the check command to see why.")
+        if not st["drawInfo"] or st["drawInfo"].get("stale") or not st["schedule"]:
+            raise JobError("The draw saved in %s no longer fits its teams, judges or rooms. Add --redraw to make a new one." % os.path.basename(project))
+        best = p["draw"]
+    else:
+        pins = (p.get("draw") or {}).get("pins")
+        st0 = M.run_all(dict(p, draw=None))
+        if not st0["teams"]:
+            raise JobError("No teams were read, so there is nothing to draw. Run the check command to see why.")
+        first = st0["format"]["seed"]
+        for i in range(tries):
+            s = (first + i) % 4294967296
+            opts = {"seed": s}
+            if pins:
+                opts["pins"] = pins
+            tried.append(M.make_draw(st0["teams"], st0["judges"], st0["conflicts"], st0["format"], opts))
+        best = tried[0]
+        for d in tried[1:]:
+            if d["penalty"] < best["penalty"]:
+                best = d
+        p["format"]["seed"] = best["seed"]
+        p["draw"] = best
+        st = M.run_all(p)
     stamp = stamp or utc_stamp()
     written = []
     warnings = []
@@ -288,8 +318,8 @@ def draw(project=None, teams=None, judges=None, scores=None, format_path=None, e
                 written.append(write_text(base + ".txt", itinerary(st, x["id"]) + "\n"))
                 if f["date"]:
                     written.append(write_text(base + ".ics", M.make_ics(events(st, x["id"]), ics_opts)))
-    penalties = sorted(d["penalty"] for d in tried)
-    return {"state": st, "project": p, "draw": best, "tried": [{"seed": d["seed"], "penalty": d["penalty"], "iterations": d["iterations"]} for d in tried],
+    penalties = sorted(d["penalty"] for d in tried) or [best.get("penalty", 0)]
+    return {"state": st, "project": p, "draw": best, "kept": keep, "tried": [{"seed": d["seed"], "penalty": d["penalty"], "iterations": d["iterations"]} for d in tried],
             "spread": {"lowest": penalties[0], "highest": penalties[-1], "median": penalties[len(penalties) // 2]},
             "written": written, "warnings": warnings, "stamp": stamp, "names": names}
 
@@ -534,10 +564,11 @@ def _with_chance_column(csv_text, ranked, counts, runs, heading):
     return M.to_csv(out)
 
 
-def results(project, method=None, csv=None, markdown=None, html=None, runs=200):
+def results(project, method=None, csv=None, markdown=None, html=None, runs=200, scores=None):
     """Standings, the decision in words, judge tendencies, sheets to check and the final.
-    runs: how many times to re-run the judging for the chances (0 skips them)."""
-    p = load_project_file(project)
+    runs: how many times to re-run the judging for the chances (0 skips them).
+    scores: a sheet or folder of sheets to use instead of the project's own."""
+    p, _ = build_project(project, scores=scores)
     if method:
         if method not in M.METHODS:
             raise JobError("--method must be one of: %s." % ", ".join(M.METHODS))
@@ -574,9 +605,9 @@ def results(project, method=None, csv=None, markdown=None, html=None, runs=200):
     return {"state": st, "doc": doc, "written": written, "chances": chances, "finalChances": final_chances}
 
 
-def feedback(project, out, named=False):
+def feedback(project, out, named=False, scores=None):
     """One printable page per team, an index and a mail-merge file."""
-    p = load_project_file(project)
+    p, _ = build_project(project, scores=scores)
     if named:
         p["format"]["anonymiseJudges"] = False
     st = M.run_all(p)

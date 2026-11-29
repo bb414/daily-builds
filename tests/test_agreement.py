@@ -362,6 +362,7 @@ class TestTextHelpers(Agreement):
         cases = [call("levenshtein", a, b, c) for a, b, c in pairs]
         cases += [call("plural", n, "judge") for n in (0, 1, 2, 1.5, 21)] + [call("plural", 3, "person", "people"), call("plural", 1, "person", "people"), call("plural", 2, "x", "")]
         cases += [call("listText", items) for items in ([], ["a"], ["a", "b"], ["a", "b", "c"], ["Room A", "Room B", "Room C", "Room D"])]
+        cases += [call("freeText", a, b) for a, b in ((0, 1440), (600, 1440), (0, 870), (840, 960), (565, 1439))]
         self.agree(cases)
 
     def test_rounding(self):
@@ -511,8 +512,14 @@ class TestFormat(Agreement):
                {"final": {"present": -5, "questions": "x", "changeover": None, "panelSize": 40}, "advance": {"count": 0, "perRoom": -2, "mode": "per-room"}},
                {"rubric": [{"name": "Only a name"}, {"id": "x", "weight": "30", "max": "5"}, {"id": "y", "weight": -1, "max": 0.5}]},
                {"rubric": []}, {"teamSize": {"min": 1}}, {"heats": "nonsense", "final": None, "advance": []},
-               project("dev-project.json")["format"], project("small-project.json")["format"], {"seed": 2.5, "shrink": 0}]
-        self.agree([call("normaliseFormat", f) for f in odd])
+               project("dev-project.json")["format"], project("small-project.json")["format"], {"seed": 2.5, "shrink": 0},
+               {"heats": {"start": "1.30pm"}, "final": {"gap": "45"}}, {"heats": {"start": "teatime"}, "final": {"gap": "soon"}},
+               {"heats": {"start": 5000.7}, "final": {"gap": -10}}, {"heats": {"start": True}, "final": {"gap": 1e9}}, {"heats": {"start": "9:05"}},
+               {"rubric": "pitch"}, {"rubric": "Moot"}, {"rubric": "  hackathon "}, {"rubric": "no such scheme"}, {"rubric": 7}]
+        results = self.agree([call("normaliseFormat", f) for f in odd])
+        self.assertEqual((results[-10]["heats"]["start"], results[-10]["final"]["gap"]), (810, 45))
+        self.assertEqual((results[-9]["heats"]["start"], results[-9]["final"]["gap"]), (780, 30))
+        self.assertEqual([c["id"] for c in results[-5]["rubric"]], [c["id"] for c in M.RUBRICS["pitch"]["criteria"]])
 
     def test_timing(self):
         cases = []
@@ -626,7 +633,8 @@ class TestJudges(Agreement):
                "\u4e2d\u6587\u961f,\"\u674e\u534e, \u738b\u82b3\",\u5317\u4eac\u5927\u5b66\n\u00c9quipe \u00c9t\u00e9_2,\"A B; C D\",X\n")
         cases = [call("key", x) for x in ["\u4e2d\u6587\u961f", "\u017dlu\u0165ou\u010dk\u00fd k\u016f\u0148", "snake_case_name", "\u0141\u00f3d\u017a", "\u0391\u03b8\u03ae\u03bd\u03b1 2026", "a\u0301b", "\uff21\uff22\uff23"]]
         cases.append(call("importTeams", uni))
-        sample = json.loads(open(os.path.join(ROOT, "data", "sample-project.json"), encoding="utf-8").read())
+        with open(os.path.join(ROOT, "data", "sample-project.json"), encoding="utf-8") as f:
+            sample = json.load(f)
         for text in ["", "   \n", "Team name,University\n", "\u0000\u0001PK garbage"]:
             p = json.loads(json.dumps(sample))
             p["sources"]["teams"] = text
@@ -634,7 +642,8 @@ class TestJudges(Agreement):
         self.agree(cases)
 
     def test_heats_that_run_too_late(self):
-        sample = json.loads(open(os.path.join(ROOT, "data", "sample-project.json"), encoding="utf-8").read())
+        with open(os.path.join(ROOT, "data", "sample-project.json"), encoding="utf-8") as f:
+            sample = json.load(f)
         cases = []
         for rooms, start in ((["Room A"], 780), (["Room A", "Room B"], 780), (["Room A"], 540), (["Room A", "Room B", "Room C"], 1200)):
             p = json.loads(json.dumps(sample))
@@ -822,7 +831,25 @@ class TestFinal(Agreement):
         ]
         for seed in range(6):
             cases.append(call("makeFinal", fin, st["teams"], st["judges"], st["conflicts"], st["format"], end, {"seed": seed}))
-        self.agree(cases)
+        # A finalist who must leave early is given the first slot; one who cannot make any slot is reported.
+        timed = json.loads(json.dumps(st["teams"]))
+        for t in timed:
+            if t["id"] == "t-granite":
+                t["latest"] = end + 60
+            if t["id"] == "t-tidewater":
+                t["latest"] = end - 60
+        for seed in range(4):
+            cases.append(call("makeFinal", fin, timed, st["judges"], st["conflicts"], st["format"], end, {"seed": seed}))
+        # Nobody free for the whole final
+        early = json.loads(json.dumps(st["judges"]))
+        for j in early:
+            j["until"] = end
+        cases.append(call("makeFinal", fin, st["teams"], early, st["conflicts"], st["format"], end))
+        results = self.agree(cases)
+        js = results[-5]
+        self.assertEqual(js["order"][0] if "order" in js else js["lots"][0], "t-granite")
+        self.assertTrue(any("Tidewater" in p["message"] and "final at" in p["message"] for p in js["problems"]))
+        self.assertTrue(any("No judge is free" in p["message"] for p in results[-1]["problems"]))
 
 
 # ----------------------------------------------------------------------

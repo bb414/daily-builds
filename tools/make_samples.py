@@ -44,8 +44,6 @@ Analysts fifth. Ember drew Imogen in both rounds it played and missed the
 easy round 2; Ashdown Analysts drew Bethany twice, once in round 2.
 """
 
-import json
-import math
 import os
 import random
 import sys
@@ -150,6 +148,29 @@ def make_entrants(rng):
     foxglove = [t for t in teams if t["name"] == "Foxglove"][0]
     foxglove["members"][1] = "Daniel Mwangi"
     return teams
+
+
+# Settings for "python -m fair_hearing draw --format": any of these may be left out,
+# and the rest come from the project (or the defaults).
+FORMAT_EXAMPLE = """{
+  "eventName": "Spring Pitch Night",
+  "date": "2027-03-06",
+  "rooms": ["North", "South"],
+  "panelSize": 3,
+  "heats": {
+    "start": "18:30",
+    "present": 8,
+    "questions": 5,
+    "changeover": 2,
+    "breaks": [{"afterSlot": 3, "minutes": 15, "label": "Pizza"}],
+    "rotate": "breaks"
+  },
+  "final": {"enabled": true, "room": "Main hall", "gap": 20, "panelSize": 5},
+  "advance": {"mode": "overall", "count": 3},
+  "rubric": "pitch",
+  "tieBreak": "delivery"
+}
+"""
 
 
 def write(path, text):
@@ -524,6 +545,7 @@ def main():
     # Templates
     write(os.path.join(DATA, "templates", "teams-template.csv"), M.TEAM_TEMPLATE)
     write(os.path.join(DATA, "templates", "judges-template.csv"), M.JUDGE_TEMPLATE)
+    write(os.path.join(DATA, "templates", "format-example.json"), FORMAT_EXAMPLE)
 
     # Three practice rounds, for "python -m fair_hearing series" and the app's Across rounds panel.
     folder = os.path.join(DATA, "series")

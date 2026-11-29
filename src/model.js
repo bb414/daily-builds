@@ -67,6 +67,13 @@
     }
     return prev[b.length];
   }
+  // "free 12:00 to 15:00", "free from 14:30", "free until 15:00", "free all day"
+  function freeText(from, until) {
+    if (from <= 0 && until >= 1440) return 'free all day';
+    if (until >= 1440) return 'free from ' + fmtClock(from);
+    if (from <= 0) return 'free until ' + fmtClock(until);
+    return 'free ' + fmtClock(from) + ' to ' + fmtClock(until);
+  }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
   function listText(items) {
     if (items.length <= 1) return items.join('');
@@ -386,12 +393,19 @@
       out.heats[k] = Math.max(0, Math.floor(+out.heats[k] || 0));
       out.final[k] = Math.max(0, Math.floor(+out.final[k] || 0));
     });
+    // A start time may be written as a clock time ("13:00", "1pm") in a format file
+    var hs = typeof out.heats.start === 'string' ? parseClock(out.heats.start) : +out.heats.start;
+    out.heats.start = hs == null || isNaN(hs) ? d.heats.start : Math.floor(Math.max(0, Math.min(1439, hs)));
+    var gp = +out.final.gap;
+    out.final.gap = isNaN(gp) ? d.final.gap : Math.floor(Math.max(0, Math.min(600, gp)));
     if (out.heats.present + out.heats.questions + out.heats.changeover <= 0) out.heats.present = 15;
     if (out.final.present + out.final.questions + out.final.changeover <= 0) out.final.present = 15;
     out.heats.breaks = (out.heats.breaks || []).map(function (b) {
       return { afterSlot: Math.max(1, Math.floor(+b.afterSlot || 1)), minutes: Math.max(0, Math.floor(+b.minutes || 0)), label: clean(b.label) || 'Break' };
     }).sort(function (a, b) { return a.afterSlot - b.afterSlot; });
-    out.rubric = (out.rubric || []).map(function (c, i) {
+    if (typeof out.rubric === 'string') out.rubric = RUBRICS[key(out.rubric)] ? RUBRICS[key(out.rubric)].criteria : [];
+    if (!Array.isArray(out.rubric)) out.rubric = [];
+    out.rubric = out.rubric.map(function (c, i) {
       return { id: clean(c.id) || ('c' + (i + 1)), name: clean(c.name) || ('Criterion ' + (i + 1)), weight: Math.max(0, +c.weight || 0), max: Math.max(1, +c.max || 10) };
     });
     if (!out.rubric.length) out.rubric = d.rubric;
@@ -1264,7 +1278,7 @@
           loads[j]++;
           roomsOf[j][r] = true;
           var J = judges[j];
-          if (!ctx.availSession[j][s]) { stats.unavailable++; problems.push({ level: 'error', kind: 'unavailable', message: J.name + ' is on the ' + format.rooms[r] + ' panel' + label + ' but ' + (J.dayChange ? J.dayChange : 'is only free ' + fmtClock(J.from) + ' to ' + fmtClock(J.until)) + '.' }); }
+          if (!ctx.availSession[j][s]) { stats.unavailable++; problems.push({ level: 'error', kind: 'unavailable', message: J.name + ' is on the ' + format.rooms[r] + ' panel' + label + ' but ' + (J.dayChange ? J.dayChange : 'is only ' + freeText(J.from, J.until)) + '.' }); }
           sess.slots.forEach(function (k) {
             var t = st.cells[r][k];
             if (t >= 0 && ctx.conflict[j][t]) {
@@ -1294,7 +1308,7 @@
       for (var k = 0; k < ctx.nSlots; k++) {
         var t = st.cells[r2][k];
         if (t < 0) continue;
-        if (!ctx.availSlot[t][k]) { stats.unavailable++; problems.push({ level: 'error', kind: 'team-time', message: teams[t].name + ' presents at ' + fmtClock(tm.slots[k].start) + ' but is only free ' + fmtClock(teams[t].earliest) + ' to ' + fmtClock(teams[t].latest) + '.' }); }
+        if (!ctx.availSlot[t][k]) { stats.unavailable++; problems.push({ level: 'error', kind: 'team-time', message: teams[t].name + ' presents at ' + fmtClock(tm.slots[k].start) + ' but is only ' + freeText(teams[t].earliest, teams[t].latest) + '.' }); }
         for (var k2 = k + 1; k2 < ctx.nSlots; k2++) {
           var t2 = st.cells[r2][k2];
           if (t2 >= 0 && ctx.inst[t] >= 0 && ctx.inst[t] === ctx.inst[t2]) stats.sameInst++;
@@ -1518,6 +1532,7 @@
         say(c.to, 'Please join the ' + c.room + ' panel from ' + fmtClock(c.start) + ' to ' + fmtClock(c.end) + (c.from ? ', in place of ' + (jById[c.from] ? jById[c.from].name : 'another judge') : '') + '. You will hear ' + listText(teams) + '.');
       }
       if (c.from && jById[c.from] && !jById[c.from].dayChange) say(c.from, 'You are no longer needed on the ' + c.room + ' panel from ' + fmtClock(c.start) + ' (' + c.why + ').');
+      else if (c.from && jById[c.from] && jById[c.from].dayChange && jById[c.from].dayChange !== 'cannot come') say(c.from, 'Because you ' + jById[c.from].dayChange.replace(/^arrives/, 'arrive').replace(/^leaves/, 'leave').replace(/ and leaves/, ' and leave') + ', you are no longer on the ' + c.room + ' panel from ' + fmtClock(c.start) + ' to ' + fmtClock(c.end) + ': panels sit for a whole session.');
     });
     // panels left a judge short: tell the judges who remain
     var shortDone = {};
@@ -1552,8 +1567,27 @@
     opts = opts || {};
     var seed = (opts.seed != null ? opts.seed : format.seed) + 7919;
     var rng = makeRng(seed >>> 0);
-    var order = shuffle(rng, finalistIds.slice());
-    var timing = finalTiming(format, order.length, heatsEnd);
+    var lots = shuffle(rng, finalistIds.slice());
+    var timing = finalTiming(format, lots.length, heatsEnd);
+    // Lots decide the order, except that a finalist who must leave early (or arrive late) is
+    // given a slot inside their times when one is left.
+    var tAvail = {};
+    teams.forEach(function (t) { tAvail[t.id] = t; });
+    var order = [], left = lots.slice(), timeProblems = [];
+    timing.slots.forEach(function (slot) {
+      var fits = left.filter(function (id) { var t = tAvail[id]; return !t || (t.earliest <= slot.start && t.latest >= slot.end); });
+      var pick;
+      if (fits.length) {
+        pick = fits[0];
+        fits.forEach(function (id) { if (tAvail[id] && tAvail[pick] && tAvail[id].latest < tAvail[pick].latest) pick = id; });
+      } else {
+        pick = left[0];
+        var tp = tAvail[pick];
+        if (tp) timeProblems.push(tp.name + ' presents in the final at ' + fmtClock(slot.start) + ' but is only ' + freeText(tp.earliest, tp.latest) + '. Move the final earlier or agree a time with them.');
+      }
+      order.push(pick);
+      left.splice(left.indexOf(pick), 1);
+    });
     var cmap = {};
     conflicts.forEach(function (c) { if (!c.dismissed) cmap[c.judgeId + '|' + c.teamId] = c; });
     var start = timing.start, end = timing.end;
@@ -1596,7 +1630,8 @@
       });
     });
     var problems = [];
-    if (chosen.length < want) problems.push({ level: 'warn', message: 'Only ' + plural(chosen.length, 'judge') + ' free for the whole final (' + fmtClock(start) + ' to ' + fmtClock(end) + '); the panel should have ' + want + '.' });
+    timeProblems.forEach(function (m) { problems.push({ level: 'error', message: m }); });
+    if (chosen.length < want) problems.push({ level: chosen.length ? 'warn' : 'error', message: (chosen.length ? 'Only ' + plural(chosen.length, 'judge') : 'No judge is') + ' free for the whole final (' + fmtClock(start) + ' to ' + fmtClock(end) + '); the panel should have ' + want + '. Move the final earlier, shorten it, or ask judges to stay.' });
     recusals.forEach(function (rc) {
       var j = judges.filter(function (x) { return x.id === rc.judgeId; })[0], t = teams.filter(function (x) { return x.id === rc.teamId; })[0];
       problems.push({ level: 'warn', message: j.name + ' sits on the final panel but must not score ' + t.name + ' (' + rc.reason + '). Their scores for the other finalists still count.' });
@@ -2453,9 +2488,9 @@
     return toCSV(rows);
   }
   var TEAM_TEMPLATE = 'Timestamp,Team name,University,Team lead email,Member 1 name,Member 1 email,Member 2 name,Member 2 email,Member 3 name,Member 3 email,Member 4 name,Member 4 email,Any timing constraints?\r\n' +
-    '28/11/2026 14:03,Example Team,Example University,lead@example.ac.uk,First Member,first@example.ac.uk,Second Member,second@example.ac.uk,Third Member,,,,not before 11:00\r\n';
+    '28/11/2026 14:03,Example Team,Example University,lead@university.example,First Member,first@university.example,Second Member,second@university.example,Third Member,,,,not before 11:00\r\n';
   var JUDGE_TEMPLATE = 'Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\r\n' +
-    'Example Judge,Example Advisory,judge@example.com,Chair,12:00,17:30,"Example Team; Example University",2\r\n';
+    'Example Judge,Example Advisory,judge@advisory.example,Chair,12:00,17:30,"Example Team; Example University",2\r\n';
 
   function orderOfPlayCSV(state) {
     var rows = [['Round', 'Start', 'End', 'Room', 'Team', 'Institution', 'Panel']];
@@ -2651,7 +2686,8 @@
       var q1 = vals.length ? vals[Math.floor((vals.length - 1) * 0.25)] : null;
       var q3 = vals.length ? vals[Math.ceil((vals.length - 1) * 0.75)] : null;
       var mine = tr.criteria[c.id];
-      var label = mine == null ? '' : (mine >= q3 && mine > med ? 'strength' : mine <= q1 && mine < med ? 'to work on' : '');
+      var margin = c.max / 10;
+      var label = mine == null ? '' : (mine >= q3 && mine - med >= margin ? 'strength' : mine <= q1 && med - mine >= margin ? 'to work on' : '');
       return { id: c.id, name: c.name, max: c.max, mine: mine, median: med, label: label };
     });
     var ranked = rankBy(res, f.method, f.tieBreak);
@@ -2716,7 +2752,7 @@
 
   return {
     VERSION: VERSION, RUBRICS: RUBRICS, METHODS: METHODS, TEAM_TEMPLATE: TEAM_TEMPLATE, JUDGE_TEMPLATE: JUDGE_TEMPLATE,
-    clean: clean, key: key, teamKey: teamKey, personKey: personKey, levenshtein: levenshtein, plural: plural, listText: listText, fmt1: fmt1, signed1: signed1, round1: round1,
+    clean: clean, key: key, teamKey: teamKey, personKey: personKey, levenshtein: levenshtein, plural: plural, listText: listText, fmt1: fmt1, signed1: signed1, freeText: freeText, round1: round1,
     parseDelimited: parseDelimited, sniffDelimiter: sniffDelimiter, matchHeaders: matchHeaders,
     parseClock: parseClock, fmtClock: fmtClock, parseWindow: parseWindow, parseStamp: parseStamp, parseDate: parseDate, longDate: longDate, dayOfWeek: dayOfWeek,
     defaultFormat: defaultFormat, normaliseFormat: normaliseFormat,

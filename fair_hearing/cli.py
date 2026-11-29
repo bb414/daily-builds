@@ -75,7 +75,8 @@ def build_parser():
         "print the draw's problems in words and the order of play, and (with --out) write: project.json\n"
         "(open it in the app), order-of-play.csv, everything.ics, conflict-register.csv, score-template.csv,\n"
         "mail-merge-teams.csv, mail-merge-judges.csv, and teams/<name>.txt and .ics and judges/<name>.txt\n"
-        "and .ics for every person."),
+        "and .ics for every person. A project that already has a draw keeps it (so the files match what\n"
+        "people were sent) unless you add --redraw or change something the draw depends on."),
         epilog="examples:\n  python -m fair_hearing draw --project day.json --out handouts\n"
                "  python -m fair_hearing draw --teams t.csv --judges j.csv --event \"Winter Case Challenge\" \\\n"
                "      --date 5/12/2026 --rooms \"Room A,Room B,Room C\" --start 13:00 --tries 20 --out handouts")
@@ -89,6 +90,9 @@ def build_parser():
     g.add_argument("--panel", type=int, metavar="N", help="judges on each heats panel")
     g.add_argument("--seed", type=int, metavar="N", help="the seed for the draw (the same seed always gives the same draw)")
     g.add_argument("--tries", type=int, default=1, metavar="N", help="try seeds SEED to SEED+N-1 and keep the lowest penalty (default 1)")
+    g.add_argument("--break", dest="breaks", action="append", metavar="AFTER:MINUTES[:LABEL]",
+                   help="a break in the heats, such as 3:20:Tea after the third slot (repeat for more; replaces the project's breaks)")
+    g.add_argument("--redraw", action="store_true", help="make a new draw even though the project already has one (otherwise it is kept)")
     g = p.add_argument_group("output")
     g.add_argument("--out", metavar="DIR", help="the folder to write everything into")
     g.add_argument("--stamp", metavar="20261201T090000Z", help="DTSTAMP for the calendars, so output is reproducible (default: now, in UTC)")
@@ -112,6 +116,7 @@ def build_parser():
         "worth checking, missing sheets and the final. Optionally write a CSV, Markdown or a printable HTML page."),
         epilog="example:\n  python -m fair_hearing results --project day.json --html results.html --csv results.csv")
     p.add_argument("--project", required=True, metavar="FILE.json", help="a project with score sheets")
+    p.add_argument("--scores", nargs="+", metavar="FILE_OR_FOLDER", help="score sheets to use instead of the project's own (files, or folders of .csv, .tsv and .txt files)")
     p.add_argument("--method", choices=list(M.METHODS), help="how to rank: %s (default: the project's)" % "; ".join("%s = %s" % (k, v.lower()) for k, v in M.METHODS.items()))
     p.add_argument("--csv", metavar="OUT.csv", help="the heats results as CSV (and OUT-final.csv for the final, if there is one)")
     p.add_argument("--markdown", metavar="OUT.md", help="the report as Markdown")
@@ -126,6 +131,7 @@ def build_parser():
         "mail merge. Judges are shown as Judge 1, Judge 2 and so on unless --named (or the project says so)."),
         epilog="example:\n  python -m fair_hearing feedback --project day.json --out feedback")
     p.add_argument("--project", required=True, metavar="FILE.json", help="a project with score sheets")
+    p.add_argument("--scores", nargs="+", metavar="FILE_OR_FOLDER", help="score sheets to use instead of the project's own (files, or folders of .csv, .tsv and .txt files)")
     p.add_argument("--out", required=True, metavar="DIR", help="the folder to write the pages into")
     p.add_argument("--named", action="store_true", help="show judges' names with their comments")
 
@@ -201,7 +207,8 @@ def main(argv=None):
             return r["exit_code"]
         if args.command == "draw":
             r = J.draw(args.project, args.teams, args.judges, args.scores, args.format_path, args.event, args.date, args.rooms, args.start,
-                       args.panel, args.seed, args.tries, args.out, args.stamp, team_columns=args.team_column, judge_columns=args.judge_column)
+                       args.panel, args.seed, args.tries, args.out, args.stamp, team_columns=args.team_column, judge_columns=args.judge_column,
+                       breaks=args.breaks, redraw=args.redraw)
             print(R.draw_text(r))
             return 0
         if args.command == "collect":
@@ -213,13 +220,13 @@ def main(argv=None):
                 print(R.collect_text(r), file=sys.stderr)
             return 0
         if args.command == "results":
-            r = J.results(args.project, args.method, args.csv, args.markdown, args.html, args.runs)
+            r = J.results(args.project, args.method, args.csv, args.markdown, args.html, args.runs, scores=args.scores)
             print(R.results_text(r["doc"]))
             if r["written"]:
                 print("\nWrote " + M.list_text(r["written"]) + ".")
             return 0
         if args.command == "feedback":
-            r = J.feedback(args.project, args.out, args.named)
+            r = J.feedback(args.project, args.out, args.named, scores=args.scores)
             print("Wrote %s, an index (%s) and %s." % (M.plural(len(r["pages"]), "feedback page"), r["index"], r["csv"]))
             return 0
         if args.command == "repair":

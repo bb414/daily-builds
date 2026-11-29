@@ -66,21 +66,22 @@ For a consulting interviewer, it is also a neat piece of operations design: a co
 ```bash
 python -m fair_hearing check --teams data/winter-case-challenge-teams.csv --judges data/winter-case-challenge-judges.csv
 python -m fair_hearing draw --teams data/winter-case-challenge-teams.csv --judges data/winter-case-challenge-judges.csv \
-    --event "Winter Case Challenge" --date 2026-12-05 --rooms "Room A,Room B,Room C" --start 13:00 --tries 20 --out my-draw
+    --event "Winter Case Challenge" --date 2026-12-05 --rooms "Room A,Room B,Room C" --start 13:00 \
+    --break 3:20:Tea --tries 20 --out out/my-draw
 python -m fair_hearing stress --project data/sample-project.json --runs 300
-python -m fair_hearing repair --project data/sample-project.json --withdraw Tidewater --absent "Priya Natarajan" --out mended
-python -m fair_hearing collect data/score-sheets --project data/sample-project.json --out merged.csv --chase chase-list.csv
-python -m fair_hearing results --project data/sample-project.json --html results.html
-python -m fair_hearing feedback --project data/sample-project.json --out feedback
-python -m fair_hearing series data/series/round-1.json data/series/round-2.json data/series/round-3.json --top 4 --html series.html
+python -m fair_hearing repair --project data/sample-project.json --withdraw Tidewater --absent "Priya Natarajan" --out out/mended
+python -m fair_hearing collect data/score-sheets --project data/sample-project.json --out out/merged.csv --chase out/chase-list.csv
+python -m fair_hearing results --project data/sample-project.json --html out/results.html
+python -m fair_hearing feedback --project data/sample-project.json --out out/feedback
+python -m fair_hearing series data/series/round-1.json data/series/round-2.json data/series/round-3.json --top 4 --html out/series.html
 ```
 
 - `check` lists every problem in the files and exits with code 1 if anything must be fixed, so it can sit in a checklist the week before. `--team-column "team=Crew"` says which heading holds a field when it is not recognised.
-- `draw` writes `project.json` (open it in the app), the order of play, a calendar for the whole day, the conflict register, a score template, mail-merge files, and a folder with an itinerary and a calendar file for every team and every judge. `--tries 20` tries twenty seeds and keeps the best draw. (Breaks, the final and other settings come from a project file or `--format FORMAT.json`.)
+- `draw` writes `project.json` (open it in the app), the order of play, a calendar for the whole day, the conflict register, a score template, mail-merge files, and a folder with an itinerary and a calendar file for every team and every judge. `--tries 20` tries twenty seeds and keeps the best draw; `--break 3:20:Tea` adds a 20-minute tea break after the third slot. Everything else (timings, the final, how many go through, the marking scheme) comes from a project file or `--format FORMAT.json`: see [`data/templates/format-example.json`](data/templates/format-example.json), where any setting can be left out and `"rubric"` can name a ready-made scheme (`case`, `pitch`, `moot` or `hackathon`). Given a project that already has a draw, `draw` keeps it, so the files match anything already sent, unless you add `--redraw` or change something the draw depends on.
 - `stress` invents hundreds of competitions on your draw (team strengths, judges' tendencies and sheet noise you can set) and reports how often each method picks exactly the right teams, compared with keeping fixed panels all day.
 - `repair` records changes on the day (`--withdraw`, `--absent`, `--leaves "Name=15:00"`, `--arrives "Name=14:00"`, `--restore`, `--clear`), mends the draw and writes the messages to send, the mended project and fresh itineraries for the people affected.
 - `collect` merges a folder of judges' own score files, in any mix of layouts, into one file the app reads, and writes the list of sheets still to chase.
-- `results` prints the standings, each team's chance of going through and the decision in words; `--html` writes a printable report with a chart of judges' tendencies.
+- `results` prints the standings, each team's chance of going through and the decision in words; `--html` writes a printable report with a chart of judges' tendencies. `--scores` (here and in `feedback`) reads sheets from files or folders instead of the ones saved in the project.
 - `feedback` writes one printable feedback page per team plus an index and a mail-merge file.
 - `series` combines several rounds into one table, allowing for each judge and for how hard each round was, and shows what plain averaging would have chosen instead.
 
@@ -112,12 +113,12 @@ python -m fair_hearing series data/series/round-1.json data/series/round-2.json 
 
 | Part | Language | Lines (roughly) |
 |---|---|---|
-| Model: reading files, conflicts, the draw and its repair, score sheets, fair results, chances, series, exports (`src/model.js`) | JavaScript | 2,740 |
-| Interface: six views, charts, uploads, printing and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,400 |
-| The same model, mirrored (`fair_hearing/model.py`) | Python | 4,000 |
-| Companion jobs: check, draw folders, stress, repair, collect, results, feedback and series reports, command line (`fair_hearing/`) | Python | 1,840 |
-| Tests: agreement between the two models, the model, the companion and the app in a browser (`tests/`) | Python, JavaScript | 3,240 |
-| Sample generator, app builder and screenshots (`tools/`) | Python | 750 |
+| Model: reading files, conflicts, the draw and its repair, score sheets, fair results, chances, series, exports (`src/model.js`) | JavaScript | 2,770 |
+| Interface: six views, charts, uploads, printing and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,420 |
+| The same model, mirrored (`fair_hearing/model.py`) | Python | 4,050 |
+| Companion jobs: check, draw folders, stress, repair, collect, results, feedback and series reports, command line (`fair_hearing/`) | Python | 1,880 |
+| Tests: agreement between the two models, the model, the companion and the app in a browser (`tests/`) | Python, JavaScript | 3,310 |
+| Sample generator, app builder and screenshots (`tools/`) | Python | 770 |
 
 `tools/build_app.py` assembles `app/index.html` from `src/`, with the fonts embedded as base64 and the sample projects included; `--check` fails if the built file is out of date. `tools/make_samples.py` makes every file in `data/` from fixed seeds.
 
@@ -141,6 +142,7 @@ python -m fair_hearing series data/series/round-1.json data/series/round-2.json 
 - How much the adjustment helps depends on how different the judges are compared with how much a single sheet wobbles. The companion's `stress` command shows this for your own draw: on the sample, with judges' tendencies spread by 4 points and sheets wobbling by 6, the fair score picks exactly the right four teams in 22% of invented competitions against 20% for the plain average, and keeping fixed panels all day does about as well (25%). When judges differ more, rotation and adjustment pay off more. With three judges per team, no method is certain, which is why the chance of going through is shown.
 - The chance of going through assumes the fitted strengths and tendencies are right and only the sheet noise varies, so it describes how settled the decision is, not a probability that a team "deserved" to go through.
 - It assumes a judge's tendency is the same for every team. A judge who is harsh only on, say, technical pitches is not modelled.
+- Panels sit for a whole session, between breaks. A judge who arrives after a session starts or leaves before it ends is taken off that session's panel rather than swapped in mid-session, and the message to them says so.
 - Timing notes are read with patterns, not understanding. Unusual notes are flagged and treated as free all day, so check them.
 - It cannot fix a marking scheme that rewards the wrong things, and it is a tool for organisers, not a substitute for the judges' own discussion.
 

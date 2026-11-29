@@ -162,6 +162,7 @@
     var o = S.out;
     $('#sub-signups').textContent = o.teams.length ? plural(o.teams.length, 'team') + ', ' + plural(o.judges.length, 'judge') : 'Teams and judges';
     var bad = o.drawInfo ? o.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).length : 0;
+    if (o.final) bad += o.final.problems.filter(function (p) { return p.level === 'error'; }).length;
     $('#sub-draw').textContent = !S.project.draw ? 'Rooms, times, panels' : bad ? plural(bad, 'problem') + ' to fix' : 'No clashes';
     var exp = expectedCount();
     $('#sub-scores').textContent = o.heatResults && o.heatResults.n ? o.heatResults.n + ' of ' + exp + ' sheets in' : 'Read and check';
@@ -216,10 +217,13 @@
     var o = S.out;
     var d = o.decision;
     if (!d) return '';
+    var ONLY = { adjusted: 'once tough and lenient judges were allowed for', raw: 'on the plain average of the marks', z: 'once each judge\u2019s marks were standardised', ranks: 'on the judges\u2019 rankings' };
     var only = d.disputed.filter(function (x) { return x.under.length === 1 && x.under[0] === d.method && d.through.indexOf(x.teamId) >= 0; });
-    if (only.length) return esc(teamName(only[0].teamId)) + ' went through only once tough judges were allowed for.';
+    if (only.length) return esc(teamName(only[0].teamId)) + ' went through only ' + ONLY[d.method] + '.';
     if (d.closeCalls.length) return 'The last place was too close to call.';
-    return 'Every method agrees on who goes through.';
+    var split = d.disputed.length;
+    if (split) return 'The ways of scoring disagree about ' + plural(split, 'team') + ': see the comparison.';
+    return 'Every way of scoring agrees on who goes through.';
   }
   var GO_LABEL = { signups: 'See the sign-ups', draw: 'See the draw', scores: 'See the score sheets', results: 'See the results' };
   function ticket(label, no, big, text, view, alert) {
@@ -278,11 +282,11 @@
     $('#judges-count').textContent = o.judges.length ? plural(o.judges.length, 'judge') : '';
     $('#teams-table').innerHTML = o.teams.length ? '<table><thead><tr><th>Team</th><th>Institution</th><th>Members</th><th>Times</th></tr></thead><tbody>' + o.teams.map(function (t) {
       var times = t.earliest > 0 || t.latest < 1440 ? (t.earliest > 0 ? 'from ' + clock(t.earliest) : '') + (t.earliest > 0 && t.latest < 1440 ? ', ' : '') + (t.latest < 1440 ? 'until ' + clock(t.latest) : '') : 'any time';
-      return '<tr><td><strong>' + esc(t.name) + '</strong>' + (t.email ? '<br><span class="muted mono" style="font-size:.75rem">' + esc(t.email) + '</span>' : '') + '</td><td>' + esc(t.institution || '–') + '</td><td style="font-size:.86rem">' + esc(t.members.map(function (m) { return m.name; }).join(', ')) + ' <span class="muted">(' + t.members.length + ')</span></td><td class="mono" style="font-size:.8rem">' + esc(times) + '</td></tr>';
+      return '<tr><td><strong>' + esc(t.name) + '</strong>' + (t.email ? '<br><span class="muted mono addr">' + esc(t.email) + '</span>' : '') + '</td><td>' + esc(t.institution || '–') + '</td><td style="font-size:.86rem">' + esc(t.members.map(function (m) { return m.name; }).join(', ')) + ' <span class="muted">(' + t.members.length + ')</span></td><td class="mono times-cell">' + esc(times) + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">No teams yet. Drop a sign-up export above.</p>';
     $('#judges-table').innerHTML = o.judges.length ? '<table><thead><tr><th>Judge</th><th>Organisation</th><th>Times</th><th class="num">Max</th></tr></thead><tbody>' + o.judges.map(function (j) {
       var times = j.from > 0 || j.until < 1440 ? clock(j.from > 0 ? j.from : 0) + '–' + clock(j.until < 1440 ? j.until : 1439) : 'any time';
-      return '<tr><td><strong>' + esc(j.name) + '</strong>' + (j.chair ? ' <span class="chip chair">chair</span>' : '') + (j.conflictsText ? '<br><span class="muted" style="font-size:.8rem">Declared: ' + esc(j.conflictsText) + '</span>' : '') + '</td><td>' + esc(j.organisation || '–') + '</td><td class="mono" style="font-size:.8rem">' + esc(times) + '</td><td class="num">' + (j.maxSessions < 99 ? j.maxSessions : '–') + '</td></tr>';
+      return '<tr><td><strong>' + esc(j.name) + '</strong>' + (j.chair ? ' <span class="chip chair">chair</span>' : '') + (j.conflictsText ? '<br><span class="muted" style="font-size:.8rem">Declared: ' + esc(j.conflictsText) + '</span>' : '') + '</td><td>' + esc(j.organisation || '–') + '</td><td class="mono times-cell">' + esc(times) + '</td><td class="num">' + (j.maxSessions < 99 ? j.maxSessions : '–') + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">No judges yet. Drop the judges list above.</p>';
   }
   var COL_LABELS = {
@@ -372,7 +376,8 @@
       return;
     }
     if (!S.project.draw || !o.drawInfo) { checks.innerHTML = '<h3>Checks</h3><p>No draw yet.</p>'; return; }
-    checks.innerHTML = '<h3>Checks</h3>' + issuesHtml(o.drawInfo.problems, 'draw', 8);
+    var finalErr = o.final ? o.final.problems.filter(function (p) { return p.level === 'error'; }) : [];
+    checks.innerHTML = '<h3>Checks</h3>' + issuesHtml(o.drawInfo.problems.concat(finalErr.map(function (p) { return { level: p.level, message: 'The final: ' + p.message }; })), 'draw', 8);
     if (o.drawInfo.stale || !o.schedule) { $('#order-of-play').innerHTML = ''; return; }
     // the order of play
     var sched = o.schedule, tm = sched.timing;
@@ -499,6 +504,11 @@
     return tell;
   }
   function snapshot() { S.undo = JSON.parse(JSON.stringify(S.project)); }
+  // An empty card is hidden (display: none), so give it something to hold before measuring it.
+  function cardWidth(el) {
+    if (!el.firstChild) el.innerHTML = '&nbsp;';
+    return el.clientWidth;
+  }
   function renderLinkage() {
     var o = S.out, el = $('#linkage');
     var st = o.drawInfo.state, ctx = o.drawInfo.ctx;
@@ -507,7 +517,7 @@
     var roomsOf = {};
     for (var s = 0; s < ctx.nSessions; s++) for (var r = 0; r < nR; r++) st.panels[r][s].forEach(function (j) { if (j >= 0) { roomsOf[j] = roomsOf[j] || []; if (roomsOf[j].indexOf(r) < 0) roomsOf[j].push(r); } });
     var movers = Object.keys(roomsOf).filter(function (j) { return roomsOf[j].length > 1; });
-    var w = Math.max(300, el.clientWidth - 44);
+    var w = Math.max(300, cardWidth(el) - 44);
     var narrow = w < 520;
     var hgt = narrow ? 210 : 190;
     var cx = function (r) { return 50 + (w - 100) * (nR === 1 ? 0.5 : r / (nR - 1)); };
@@ -630,7 +640,7 @@
     var res = o.heatResults;
     if (!res || !res.n) { el.innerHTML = '<h3>Tough and lenient judges</h3><p class="muted">Each judge&rsquo;s tendency appears once their sheets are in.</p>'; return; }
     var js = res.judges.slice().sort(function (a, b) { return a.severity - b.severity; });
-    var w = Math.max(280, el.clientWidth - 44);
+    var w = Math.max(280, cardWidth(el) - 44);
     var narrow = w < 520;
     var labelW = narrow ? 0 : 150;
     var rowH = narrow ? 44 : 30;
@@ -757,9 +767,11 @@
     renderFinalResults();
     renderSeries();
   }
+  function sameRound(a, b) { return JSON.stringify(a.sources.scores) === JSON.stringify(b.sources.scores) && JSON.stringify(a.sources.teams) === JSON.stringify(b.sources.teams); }
   function seriesProjects() {
     var list = S.series.map(function (x) { return x.project; });
-    if ($('#series-include') && $('#series-include').checked && S.out.heatResults && S.out.heatResults.n) list.push(S.project);
+    S.seriesSelf = S.series.filter(function (x) { return sameRound(x.project, S.project); })[0] || null;
+    if ($('#series-include') && $('#series-include').checked && S.out.heatResults && S.out.heatResults.n && !S.seriesSelf) list.push(S.project);
     return list;
   }
   function renderSeries() {
@@ -775,7 +787,8 @@
     var key = JSON.stringify([S.series.map(function (x) { return x.name; }), $('#series-include').checked, top, S.out.format.shrink, S.out.heatResults ? S.out.heatResults.n : 0]);
     if (!S.seriesCache || S.seriesCache.key !== key) S.seriesCache = { key: key, value: FH.seriesResults(projects, { top: top, shrink: S.out.format.shrink }) };
     var sr = S.seriesCache.value;
-    var h = '<ul class="issues" style="margin-top:10px">' + files + ($('#series-include').checked ? '<li class="issue info"><span class="tag">Round ' + projects.length + '</span><span>This competition (' + esc(S.out.format.eventName) + ')</span></li>' : '') + '</ul>';
+    var h = '<ul class="issues" style="margin-top:10px">' + files + ($('#series-include').checked && !S.seriesSelf ? '<li class="issue info"><span class="tag">Round ' + projects.length + '</span><span>This competition (' + esc(S.out.format.eventName) + ')</span></li>' : '') + '</ul>';
+    if ($('#series-include').checked && S.seriesSelf) h += '<p class="muted" style="font-size:.88rem">' + esc(S.seriesSelf.name) + ' is this competition, so it is counted once.</p>';
     h += issuesHtml(sr.problems.map(function (m) { return { level: 'warn', message: m }; }), 'series', 3);
     if (!sr.teams.length) { el.innerHTML = h; return; }
     if (sr.cut) {
@@ -799,8 +812,12 @@
       readFile(file, function (text, err) {
         if (err) toast(err);
         else {
-          try { S.series.push({ name: file.name, project: FH.loadProject(text) }); }
-          catch (e) { toast(file.name + ': ' + e.message); }
+          try {
+            var pr = FH.loadProject(text);
+            var twin = S.series.filter(function (x) { return sameRound(x.project, pr); })[0];
+            if (twin) toast(file.name + ' is the same round as ' + twin.name + ', so it was not added again');
+            else S.series.push({ name: file.name, project: pr });
+          } catch (e) { toast(file.name + ': ' + e.message); }
         }
         left -= 1;
         if (!left) { S.seriesCache = null; renderSeries(); }

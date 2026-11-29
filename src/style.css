@@ -226,6 +226,8 @@ legend { font-weight: 700; font-size: .92rem; padding: 0 6px; }
 
 /* tables */
 .table-wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.addr { font-size: .75rem; overflow-wrap: anywhere; }
+.times-cell { font-size: .8rem; white-space: nowrap; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1.5px solid var(--paper-3); vertical-align: top; }
 th { font-family: var(--mono); font-weight: 400; font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-2); border-bottom: 2px solid var(--ink); white-space: nowrap; }
