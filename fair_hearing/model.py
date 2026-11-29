@@ -495,14 +495,20 @@ def is_blank_row(r):
 
 
 # Find which header names a file uses for each field we care about.
-def match_headers(headers, fields):
+def match_headers(headers, fields, strict=None):
+    """strict["exact"]: fields matched only by an exact heading; strict["start"]: fields whose
+    one-word names must start the heading."""
     mp = {}
     used = set()
+    exact = (strict or {}).get("exact") or []
+    start = (strict or {}).get("start") or []
     keys = [key(h) for h in headers]
     # pass 1: exact matches; pass 2: the header contains a synonym (longest synonym wins)
     for pas in (1, 2):
         for f in fields:
             if mp.get(f) is not None:
+                continue
+            if pas == 2 and f in exact:
                 continue
             best_idx, best_len = -1, 0
             for idx, hk in enumerate(keys):
@@ -512,12 +518,39 @@ def match_headers(headers, fields):
                 for syn in fields[f]:
                     if pas == 1 and hk == syn and len(syn) > best_len:
                         best_idx, best_len = idx, len(syn)
-                    if pas == 2 and len(syn) >= 4 and (" " + syn + " ") in padded and len(syn) > best_len:
-                        best_idx, best_len = idx, len(syn)
+                    if pas == 2 and len(syn) >= 4 and len(syn) > best_len:
+                        at = padded.find(" " + syn + " ")
+                        if at >= 0 and (at == 0 or " " in syn or f not in start):
+                            best_idx, best_len = idx, len(syn)
             if best_idx >= 0:
                 mp[f] = best_idx
                 used.add(best_idx)
     return mp
+
+
+def apply_columns(mp, headers, columns):
+    """A person can say which heading holds which field: {"team": "Squad", "institution": "(none)"}."""
+    out = dict(mp)
+    notes = []
+    for f in list((columns or {}).keys()):
+        want = columns[f]
+        if want is None or want == "":
+            continue
+        if want == "(none)":
+            out.pop(f, None)
+            continue
+        idx = -1
+        for i, h in enumerate(headers):
+            if idx < 0 and key(h) == key(want):
+                idx = i
+        if idx < 0:
+            notes.append('The column "' + want + '" chosen for ' + f + " is not in this file.")
+            continue
+        for g in list(out.keys()):
+            if out[g] == idx:
+                del out[g]
+        out[f] = idx
+    return {"map": out, "notes": notes}
 
 
 # ----------------------------------------------------------------------
@@ -823,23 +856,28 @@ def normalise_format(f):
 # ----------------------------------------------------------------------
 TEAM_FIELDS = {
     "timestamp": ["timestamp", "submitted", "submitted at", "submission date", "completion time", "start time", "date submitted", "created", "created at", "response date", "date"],
-    "team": ["team name", "team", "name of team", "name of your team", "group name", "group", "team or group name", "your team name", "team title", "team name if known"],
+    "team": ["team name", "team", "name of team", "name of your team", "group name", "group", "team or group name", "your team name", "team title", "team name if known",
+             "what is your team called", "squad", "squad name", "entry name", "startup name", "venture name", "business name", "company name", "project name", "project title", "team or project name", "team project name"],
     "institution": ["university", "institution", "uni", "college", "school", "society", "organisation", "organization", "affiliation", "university or institution", "where do you study", "home university", "university college", "which university do you attend", "institution name"],
-    "members": ["members", "team members", "member names", "names of team members", "names of all team members", "participants", "team member names", "full names of team members", "who is in your team"],
+    "members": ["members", "team members", "member names", "names of team members", "names of all team members", "participants", "team member names", "full names of team members", "who is in your team",
+                "people", "names", "members names", "team members names", "student names", "names of students", "who is in the team"],
     "email": ["email", "email address", "e mail", "contact email", "team email", "lead email", "captain email", "your email", "email address of team lead", "contact email address"],
     "contact": ["team lead", "captain", "lead", "contact", "contact name", "your name", "lead contact", "team captain", "team leader", "name of team lead", "lead name"],
     "availability": ["availability", "available", "constraints", "timing constraints", "time constraints", "any timing constraints", "timing", "not available", "unavailable", "any constraints on timing", "when can you present"],
     "earliest": ["earliest", "not before", "available from", "arrival time", "earliest start"],
     "latest": ["latest", "must finish by", "available until", "leave by", "latest finish"],
     "notes": ["notes", "comments", "anything else", "additional information", "other information", "access needs", "anything we should know"],
-    "person": ["name", "full name", "student name", "participant name", "attendee name", "participant", "attendee"],
+    "person": ["name", "full name", "student name", "participant name", "attendee name", "participant", "attendee", "your name", "your full name", "name of attendee", "participant full name", "student full name"],
     "first": ["first name", "forename", "given name", "first"],
     "last": ["last name", "surname", "family name", "last"],
     "year": ["year", "year of study", "study year", "current year of study"],
     "course": ["course", "degree", "programme", "program", "subject", "degree programme"],
 }
-ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
-_MC1_RE = _re(r"(?:team )?(?:member|participant|student|teammate|person)s? ?(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six)(?: s)?(?: (" + _DOT + r"*))?")
+TEAM_STRICT = {"exact": ["person", "first", "last", "year"], "start": []}
+JUDGE_STRICT = {"exact": [], "start": ["name"]}
+SCORE_STRICT = {"exact": [], "start": ["judge"]}
+ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6}
+_MC1_RE = _re(r"(?:team )?(?:member|participant|student|teammate|person)s? ?(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six|[a-f])(?: s)?(?: (" + _DOT + r"*))?")
 _MC2_RE = _re(r"(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth)(?: st| nd| rd| th)? (?:team )?(?:member|participant|student|teammate)(?: s)?(?: (" + _DOT + r"*))?")
 _MC3_RE = _re(r"(?:name|full name|email|email address)(?: of)? (?:team )?(?:member|participant) ?(\d+)()")
 _DIGITS_RE = _re(r"\d+")
@@ -856,6 +894,8 @@ def member_column(h):
     if not m:
         return None
     g1 = m.group(1)
+    if len(g1) == 1 and g1 in "abcdef" and (m.group(2) or "").startswith("mail"):
+        return None
     n = int(g1) if _DIGITS_RE.fullmatch(g1) else ORDINALS.get(g1)
     if not n:
         return None
@@ -902,11 +942,36 @@ def split_people(text):
     return out
 
 
-def header_row_index(rows, fields, need):
+# Two team names that are probably the same team typed differently.
+def similar_team_key(a, b):
+    if len(a) < 4 or len(b) < 4:
+        return False
+    if a + "s" == b or b + "s" == a or a + "es" == b or b + "es" == a:
+        return True
+    n = min(len(a), len(b))
+    cap = 2 if n >= 10 else (1 if n >= 5 else 0)
+    return cap > 0 and levenshtein(a, b, cap) <= cap
+
+
+# The spelling most rows use (ties: the first seen).
+def common_name(recs):
+    count = {}
+    best = recs[0]["name"]
+    for x in recs:
+        count[x["name"]] = count.get(x["name"], 0) + 1
+    for x in recs:
+        if count[x["name"]] > count[best]:
+            best = x["name"]
+    return best
+
+
+def header_row_index(rows, fields, need, strict=None, columns=None):
     for i in range(min(len(rows), 12)):
         if is_blank_row(rows[i]):
             continue
-        mp = match_headers(rows[i], fields)
+        if columns and columns.get(need) and columns.get(need) != "(none)" and any(key(h) == key(columns[need]) for h in rows[i]):
+            return i
+        mp = match_headers(rows[i], fields, strict)
         n = len(mp)
         member_cols = sum(1 for h in rows[i] if member_column(h))
         if mp.get(need) is not None or (need == "team" and member_cols >= 2 and n >= 1):
@@ -922,14 +987,22 @@ def import_teams(text, opts=None):
     rows = parsed["rows"]
     if not rows or all(is_blank_row(r) for r in rows):
         return {"teams": [], "issues": [{"level": "error", "message": "The file is empty."}], "layout": "none", "columns": {}}
-    hi = header_row_index(rows, TEAM_FIELDS, "team")
+    columns = _get(opts, "columns") or {}
+    hi = header_row_index(rows, TEAM_FIELDS, "team", TEAM_STRICT, columns)
     if hi < 0:
-        return {"teams": [], "issues": [{"level": "error", "message": 'Could not find a team name column. The first row should be headings such as "Team name", "University" and "Member 1 name". Download the template to see the layout.'}], "layout": "none", "columns": {}}
+        first_row = next(r for r in rows if not is_blank_row(r))
+        return {"teams": [], "issues": [{"level": "error", "message": 'Could not find a team name column. The first row should be headings such as "Team name", "University" and "Member 1 name". Choose the team name column below, or download the template to see the layout.'}], "layout": "none", "columns": {}, "headers": [clean(h) for h in first_row]}
     headers = rows[hi]
-    mp = match_headers(headers, TEAM_FIELDS)
+    applied = apply_columns(match_headers(headers, TEAM_FIELDS, TEAM_STRICT), headers, columns)
+    mp = applied["map"]
+    for n_ in applied["notes"]:
+        issues.append({"level": "warn", "message": n_})
+    if mp.get("team") is None:
+        return {"teams": [], "issues": issues + [{"level": "error", "message": "No column is set for the team name. Choose it below."}], "layout": "none", "columns": mp, "headers": [clean(h) for h in headers]}
+    taken_cols = set(mp.values())
     member_cols = {}
     for idx, h in enumerate(headers):
-        if mp.get("team") == idx:
+        if idx in taken_cols:
             continue
         mc = member_column(h)
         if mc and mc["what"] != "other":
@@ -974,7 +1047,10 @@ def import_teams(text, opts=None):
             "earliest": cell(row, "earliest"), "latest": cell(row, "latest"), "notes": cell(row, "notes"), "members": [],
         }
         if layout == "person-per-row":
-            pname = cell(row, "person") or clean(cell(row, "first") + " " + cell(row, "last"))
+            if mp.get("first") is not None and mp.get("last") is not None:
+                pname = clean(cell(row, "first") + " " + cell(row, "last"))
+            else:
+                pname = cell(row, "person") or clean(cell(row, "first") + " " + cell(row, "last"))
             if pname:
                 rec["members"].append({"name": pname, "email": rec["email"]})
         else:
@@ -997,12 +1073,38 @@ def import_teams(text, opts=None):
             by_key[k] = []
             order.append(k)
         by_key[k].append(rec)
+    if layout == "person-per-row":
+        # A lone row whose team name is a near-miss for a bigger team ("Hawk" for "Hawks") joins it.
+        for k in list(order):
+            if k not in by_key or len(by_key[k]) >= js_num(team_size["min"]):
+                continue
+            best, best_n = None, 0
+            for k2 in order:
+                if k2 == k or k2 not in by_key or len(by_key[k2]) <= len(by_key[k]):
+                    continue
+                if similar_team_key(k, k2) and len(by_key[k2]) > best_n:
+                    best, best_n = k2, len(by_key[k2])
+            if best is None:
+                continue
+            group = by_key[k]
+            issues.append({"level": "info", "line": group[0]["line"], "message": 'Read "' + group[0]["name"] + '" (row' + ("s " if len(group) > 1 else " ") + ", ".join(js_str(x["line"]) for x in group) + ") as " + common_name(by_key[best]) + ": it looks like the same team spelt differently."})
+            by_key[best] = sorted(by_key[best] + group, key=lambda x: x["line"])
+            del by_key[k]
+        order = [k for k in order if k in by_key]
     teams = []
     taken = {}
     for k in order:
         recs = by_key[k]
         if layout == "person-per-row":
+            canonical = common_name(recs)
+            spellings = []
+            for x in recs:
+                if x["name"] != canonical and x["name"] not in spellings and team_key(x["name"]) == k:
+                    spellings.append(x["name"])
+            if spellings:
+                issues.append({"level": "info", "message": "Rows for " + canonical + " also spell it " + list_text(['"' + x + '"' for x in spellings]) + "; all read as " + canonical + "."})
             team = recs[0]
+            team["name"] = canonical
             members = []
             seen = {}
             for rr in recs:
@@ -1073,7 +1175,7 @@ def import_teams(text, opts=None):
             issues.append({"level": "warn", "message": nm + " is listed in " + list_text([t["name"] for t in who[mk]]) + ". Check which team they are really in."})
     if blank_team == 0 and not teams:
         issues.append({"level": "error", "message": "No teams found under the headings."})
-    return {"teams": teams, "issues": issues, "layout": layout, "columns": mp, "delimiter": parsed["delimiter"], "rowsRead": len(data_rows)}
+    return {"teams": teams, "issues": issues, "layout": layout, "columns": mp, "headers": [clean(h) for h in headers], "memberColumns": len(member_nums), "delimiter": parsed["delimiter"], "rowsRead": len(data_rows)}
 
 
 # ----------------------------------------------------------------------
@@ -1101,20 +1203,24 @@ def yesish(v):
     return bool(_YESISH_RE.match(key(v)))
 
 
-def import_judges(text):
+def import_judges(text, opts=None):
+    opts = opts if js_truthy(opts) else {}
     issues = []
     parsed = parse_delimited(text)
     rows = parsed["rows"]
     if not rows or all(is_blank_row(r) for r in rows):
         return {"judges": [], "issues": [{"level": "error", "message": "The judges list is empty."}]}
-    hi = header_row_index(rows, JUDGE_FIELDS, "name")
+    hi = header_row_index(rows, JUDGE_FIELDS, "name", JUDGE_STRICT, _get(opts, "columns") or {})
     if hi < 0:
         # A plain pasted list: "Name, Organisation" or one name per line.
         mp = {"name": 0, "organisation": 1}
         start_row = 0
         issues.append({"level": "info", "message": "No headings found, so the first column is read as names and the second (if any) as organisations."})
     else:
-        mp = match_headers(rows[hi], JUDGE_FIELDS)
+        applied = apply_columns(match_headers(rows[hi], JUDGE_FIELDS, JUDGE_STRICT), rows[hi], _get(opts, "columns") or {})
+        mp = applied["map"]
+        for n_ in applied["notes"]:
+            issues.append({"level": "warn", "message": n_})
         start_row = hi + 1
 
     def cell(row, f):
@@ -1167,7 +1273,8 @@ def import_judges(text):
         issues.append({"level": "error", "message": "No judges found."})
     if judges and not any(j["chair"] for j in judges):
         issues.append({"level": "info", "message": 'Nobody is marked as able to chair a panel, so panels are built without a named chair. Add a "Role" column with "chair" to mark them.'})
-    return {"judges": judges, "issues": issues}
+    judge_headers = [clean(h) for h in rows[hi]] if hi >= 0 else []
+    return {"judges": judges, "issues": issues, "columns": mp, "headers": judge_headers}
 
 
 # ----------------------------------------------------------------------
@@ -2129,7 +2236,7 @@ def import_scores(text, ctx):
     for i in range(min(len(rows), 12)):
         if is_blank_row(rows[i]):
             continue
-        m = match_headers(rows[i], SCORE_FIELDS)
+        m = match_headers(rows[i], SCORE_FIELDS, SCORE_STRICT)
         # matrix: first cell blank or "Team", the other headings are judges' names
         judge_hits = sum(1 for h in rows[i][1:] if clean(h) and match_by_name(h, judges, person_key))
         jcol_is_name = (m.get("judge") is not None and m["judge"] > 0 and clean(rows[i][m["judge"]]) != ""
@@ -2812,7 +2919,7 @@ def make_ics(events, opts=None):
 # The whole pipeline, from a saved project to everything the app shows
 # ----------------------------------------------------------------------
 def empty_project():
-    return {"app": "fair-hearing", "version": VERSION, "format": default_format(), "sources": {"teams": "", "judges": "", "scores": []},
+    return {"app": "fair-hearing", "version": VERSION, "format": default_format(), "sources": {"teams": "", "judges": "", "scores": [], "teamsColumns": {}, "judgesColumns": {}},
             "conflicts": {"add": [], "dismiss": []}, "draw": None, "final": {"panel": [], "finalists": None}, "savedAt": ""}
 
 
@@ -2821,14 +2928,16 @@ def run_all(project):
     format = normalise_format(p.get("format"))
     out = {"format": format, "issues": {"teams": [], "judges": [], "conflicts": [], "scores": [], "draw": []}}
     sources = p["sources"]
-    ti = import_teams(sources["teams"], {"teamSize": format["teamSize"]}) if js_truthy(sources.get("teams")) else {"teams": [], "issues": []}
-    ji = import_judges(sources["judges"]) if js_truthy(sources.get("judges")) else {"judges": [], "issues": []}
+    ti = import_teams(sources["teams"], {"teamSize": format["teamSize"], "columns": sources.get("teamsColumns")}) if js_truthy(sources.get("teams")) else {"teams": [], "issues": [], "columns": {}, "headers": []}
+    ji = import_judges(sources["judges"], {"columns": sources.get("judgesColumns")}) if js_truthy(sources.get("judges")) else {"judges": [], "issues": [], "columns": {}, "headers": []}
     out["teams"] = ti["teams"]
     out["issues"]["teams"] = ti["issues"]
     if "layout" in ti:
         out["teamLayout"] = ti["layout"]
+    out["teamColumns"] = {"columns": ti.get("columns") or {}, "headers": ti.get("headers") or []}
     out["judges"] = ji["judges"]
     out["issues"]["judges"] = ji["issues"]
+    out["judgeColumns"] = {"columns": ji.get("columns") or {}, "headers": ji.get("headers") or []}
     cf = find_conflicts(out["teams"], out["judges"], {"sameInstitution": format["sameInstitutionConflict"], "manual": p.get("conflicts")})
     out["conflicts"] = cf["conflicts"]
     out["issues"]["conflicts"] = cf["issues"]
@@ -3295,6 +3404,10 @@ def _reject_constant(name):
     raise ValueError("not JSON: " + name)
 
 
+def _string_values(c):
+    return {k: v for k, v in c.items() if isinstance(v, str)} if isinstance(c, dict) else {}
+
+
 def load_project(text):
     try:
         raw = _to_string(text)
@@ -3314,6 +3427,8 @@ def load_project(text):
         "teams": _to_string(js_or(_get(src, "teams"), "")),
         "judges": _to_string(js_or(_get(src, "judges"), "")),
         "scores": [{"name": _to_string(js_or(_get(f, "name"), "scores.csv")), "text": _to_string(js_or(_get(f, "text"), ""))} for f in js_or(_get(src, "scores"), [])],
+        "teamsColumns": _string_values(_get(src, "teamsColumns")),
+        "judgesColumns": _string_values(_get(src, "judgesColumns")),
     }
     conflicts = js_or(p.get("conflicts"), {})
     e["conflicts"] = {"add": list(js_or(_get(conflicts, "add"), [])), "dismiss": list(js_or(_get(conflicts, "dismiss"), []))}

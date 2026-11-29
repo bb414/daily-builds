@@ -221,6 +221,21 @@ class TestCheck(TempDir):
         self.assertTrue(any(i["level"] == "error" and "has no team name" in i["message"] for g in r["groups"] for i in g["issues"]))
         self.assertEqual(r["groups"][0]["file"], "messy-teams-export.csv")
 
+    def test_column_choices_on_the_command_line(self):
+        path = os.path.join(self.tmp, "crews.csv")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("Crew,Where from,Person A,Person B\nOwls,X Uni,Ana Silva,Ben Ode\nHawks,Y Uni,Cy Ng,Di Ray\n")
+        bad = J.check(teams=path, judges=JUDGES)
+        self.assertEqual(bad["exit_code"], 1)
+        good = J.check(teams=path, judges=JUDGES, team_columns=["team=Crew", "institution=Where from"])
+        self.assertEqual(good["exit_code"], 0)
+        self.assertIn("2 teams", good["summary"])
+        out = cli("check", "--teams", path, "--judges", JUDGES, "--team-column", "team=Crew", check=0)
+        self.assertIn("0 to fix", out.stdout)
+        with self.assertRaises(J.JobError):
+            J.parse_column_choices(["no equals sign"])
+        self.assertEqual(J.parse_column_choices(["institution="]), {"institution": "(none)"})
+
     def test_subprocess(self):
         ok = cli("check", "--project", SAMPLE, check=0)
         self.assertIn("Note  Team Copperleaf signed up 2 times", ok.stdout)

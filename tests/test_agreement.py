@@ -578,6 +578,44 @@ INLINE_JUDGES = [
 
 
 class TestJudges(Agreement):
+    def test_messier_signups_and_column_choices(self):
+        eventbrite = ("Order #,Order Date,First Name,Last Name,Email,Ticket Type,Attendee Status,What is your team called?,University\n"
+                      "1001,20/11/2026 10:00,Ana,Silva,ana@x.example,Competitor,Attending,Owls,X Uni\n"
+                      "1001,20/11/2026 10:00,Ben,Ode,ben@x.example,Competitor,Attending,Owls,X Uni\n"
+                      "1002,20/11/2026 11:00,Cy,Ng,cy@y.example,Competitor,Attending,Hawks,Y Uni\n"
+                      "1003,20/11/2026 11:30,Di,Ray,di@y.example,Competitor,Attending,Hawk,Y Uni\n"
+                      "1004,20/11/2026 12:00,Ed,Fox,ed@y.example,Competitor,Attending,the hawks,Y Uni\n"
+                      "1005,20/11/2026 12:30,Flo,Kay,flo@z.example,Competitor,Attending,Kestrel Partner,Z Uni\n"
+                      "1006,20/11/2026 12:40,Gil,May,gil@z.example,Competitor,Attending,Kestrel Partners,Z Uni\n"
+                      "1007,20/11/2026 12:50,Hal,Roe,hal@z.example,Competitor,Attending,Kestrel Partners,Z Uni\n")
+        odd = "Crew,Where from,Person A,Person B,Person C e-mail\nOwls,X,Ana,Ben,c@x.example\nHawks,Y,Cy,Di,\n"
+        cases = [
+            call("importTeams", eventbrite),
+            call("importTeams", "Group,Uni,People\nOwls,X,\"A, B, C\"\n"),
+            call("importTeams", "Squad,College,Student 1,Student 2\nOwls,X,A,B\n"),
+            call("importTeams", "Project name,Members\nRoboBin,\"A; B\"\n"),
+            call("importTeams", odd),
+            call("importTeams", odd, {"columns": {"team": "Crew", "institution": "Where from"}}),
+            call("importTeams", odd, {"columns": {"team": "Not there"}}),
+            call("importTeams", "Team name,University\nOwls,X\n", {"columns": {"team": "(none)"}}),
+            call("importTeams", "Team name,University,Notes\nOwls,X,n\n", {"columns": {"institution": "(none)", "notes": "University"}}),
+            call("importJudges", "Judge,Firm,Team name\nAnn Rinder,Fern,Owls\n"),
+            call("importJudges", "Who,Firm\nAnn Rinder,Fern\n", {"columns": {"name": "Who", "organisation": "Firm"}}),
+            call("importJudges", "Name (as on the programme),Firm\nAnn Rinder,Fern\n"),
+            call("matchHeaders", ["Attendee Status", "First Name", "Team name"], {"person": ["attendee"], "team": ["team name"]}, {"exact": ["person"], "start": []}),
+            call("matchHeaders", ["Team name", "Name of judge"], {"name": ["name"]}, {"exact": [], "start": ["name"]}),
+            call("applyColumns", {"team": 0, "institution": 1}, ["Team", "Uni", "Other"], {"institution": "Other", "team": "(none)", "x": ""}),
+            call("memberColumn", "Person A"), call("memberColumn", "Member e-mail"), call("memberColumn", "Participant b email"),
+            call("similarTeamKey", "hawk", "hawks"), call("similarTeamKey", "a", "b"), call("similarTeamKey", "kestrel partner", "kestrel partners"),
+            call("similarTeamKey", "owls", "owl"), call("similarTeamKey", "lantern", "lanterns"), call("similarTeamKey", "granite", "grenite"),
+        ]
+        for proj_cols in ({"team": "Team name"}, {"team": "(none)"}, []):
+            p = project("small-project.json")
+            p["sources"]["teamsColumns"] = proj_cols
+            cases.append(call("runAll", p, drop=["ctx", "state"], label="runAll with team columns %r" % (proj_cols,)))
+            cases.append(call("loadProject", json.dumps(p), label="loadProject with team columns %r" % (proj_cols,)))
+        self.agree(cases)
+
     def test_judges(self):
         cases = [call("importJudges", fixture(n), label="importJudges " + n) for n in ("judges-panel.csv", "judges-pasted.csv")]
         cases.append(call("importJudges", project("dev-project.json")["sources"]["judges"], label="importJudges dev-project"))

@@ -89,6 +89,34 @@ test('imports a single members column with names and emails', () => {
   assert.deepEqual(r.teams[1].members.map((m) => m.name), ['Cy', 'Di']);
 });
 
+test('a ticketing export: first and last names, and the team name typed four ways', () => {
+  const r = FH.importTeams(read('data/ticketing-attendees-export.csv'));
+  assert.equal(r.layout, 'person-per-row');
+  assert.equal(r.teams.length, 6);
+  r.teams.forEach((t) => {
+    assert.ok(t.members.length >= 3, t.name);
+    t.members.forEach((m) => assert.ok(!/Attending|Competitor/.test(m.name), 'status columns are not names'));
+  });
+  assert.ok(r.issues.some((i) => /spelt differently/.test(i.message)));
+  assert.ok(r.issues.some((i) => /also spell it/.test(i.message)));
+  assert.ok(!FH.similarTeamKey('a', 'b'), 'Team A and Team B stay apart');
+});
+
+test('a person can choose which heading holds which field', () => {
+  const text = 'Crew,Where from,Person A,Person B\nOwls,X Uni,Ana Silva,Ben Ode\nHawks,Y Uni,Cy Ng,Di Ray\n';
+  const auto = FH.importTeams(text);
+  assert.equal(auto.teams.length, 0);
+  assert.deepEqual(auto.headers, ['Crew', 'Where from', 'Person A', 'Person B']);
+  const chosen = FH.importTeams(text, { columns: { team: 'Crew', institution: 'Where from' } });
+  assert.deepEqual(chosen.teams.map((t) => [t.name, t.institution, t.members.length]), [['Owls', 'X Uni', 2], ['Hawks', 'Y Uni', 2]]);
+  const off = FH.importTeams('Team name,University\nOwls,X\n', { columns: { institution: '(none)' } });
+  assert.equal(off.teams[0].institution, '');
+  const p = FH.emptyProject();
+  p.sources.teams = text;
+  p.sources.teamsColumns = { team: 'Crew' };
+  assert.equal(FH.runAll(FH.loadProject(FH.saveProject(p))).teams.length, 2, 'choices are saved with the project');
+});
+
 test('refuses a file with no team column, with a helpful message', () => {
   const r = FH.importTeams('Name,Score\nA,1\n');
   assert.equal(r.teams.length, 0);

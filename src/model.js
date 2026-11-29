@@ -140,26 +140,51 @@
   function isBlankRow(r) { return r.every(function (c) { return clean(c) === ''; }); }
 
   // Find which header names a file uses for each field we care about.
-  function matchHeaders(headers, fields) {
+  // strict.exact: fields matched only by an exact heading; strict.start: fields whose
+  // one-word names must start the heading ("Name (as on the programme)" but not "Team name").
+  function matchHeaders(headers, fields, strict) {
     var map = {};
     var used = {};
+    var exact = (strict && strict.exact) || [], start = (strict && strict.start) || [];
     var keys = headers.map(function (h) { return key(h); });
     // pass 1: exact matches; pass 2: the header contains a synonym (longest synonym wins)
     [1, 2].forEach(function (pass) {
       Object.keys(fields).forEach(function (f) {
         if (map[f] != null) return;
+        if (pass === 2 && exact.indexOf(f) >= 0) return;
         var bestIdx = -1, bestLen = 0;
         keys.forEach(function (hk, idx) {
           if (used[idx] || !hk) return;
           fields[f].forEach(function (syn) {
             if (pass === 1 && hk === syn && syn.length > bestLen) { bestIdx = idx; bestLen = syn.length; }
-            if (pass === 2 && syn.length >= 4 && (' ' + hk + ' ').indexOf(' ' + syn + ' ') >= 0 && syn.length > bestLen) { bestIdx = idx; bestLen = syn.length; }
+            if (pass === 2 && syn.length >= 4 && syn.length > bestLen) {
+              var at = (' ' + hk + ' ').indexOf(' ' + syn + ' ');
+              if (at >= 0 && (at === 0 || syn.indexOf(' ') >= 0 || start.indexOf(f) < 0)) { bestIdx = idx; bestLen = syn.length; }
+            }
           });
         });
         if (bestIdx >= 0) { map[f] = bestIdx; used[bestIdx] = true; }
       });
     });
     return map;
+  }
+
+  // A person can say which heading holds which field: {team: 'Squad', institution: '(none)'}.
+  function applyColumns(map, headers, columns) {
+    var out = {};
+    Object.keys(map).forEach(function (f) { out[f] = map[f]; });
+    var notes = [];
+    Object.keys(columns || {}).forEach(function (f) {
+      var want = columns[f];
+      if (want == null || want === '') return;
+      if (want === '(none)') { delete out[f]; return; }
+      var idx = -1;
+      headers.forEach(function (h, i) { if (idx < 0 && key(h) === key(want)) idx = i; });
+      if (idx < 0) { notes.push('The column "' + want + '" chosen for ' + f + ' is not in this file.'); return; }
+      Object.keys(out).forEach(function (g) { if (out[g] === idx) delete out[g]; });
+      out[f] = idx;
+    });
+    return { map: out, notes: notes };
   }
 
   // ------------------------------------------------------------------
@@ -377,29 +402,35 @@
   // ------------------------------------------------------------------
   var TEAM_FIELDS = {
     timestamp: ['timestamp', 'submitted', 'submitted at', 'submission date', 'completion time', 'start time', 'date submitted', 'created', 'created at', 'response date', 'date'],
-    team: ['team name', 'team', 'name of team', 'name of your team', 'group name', 'group', 'team or group name', 'your team name', 'team title', 'team name if known'],
+    team: ['team name', 'team', 'name of team', 'name of your team', 'group name', 'group', 'team or group name', 'your team name', 'team title', 'team name if known',
+      'what is your team called', 'squad', 'squad name', 'entry name', 'startup name', 'venture name', 'business name', 'company name', 'project name', 'project title', 'team or project name', 'team project name'],
     institution: ['university', 'institution', 'uni', 'college', 'school', 'society', 'organisation', 'organization', 'affiliation', 'university or institution', 'where do you study', 'home university', 'university college', 'which university do you attend', 'institution name'],
-    members: ['members', 'team members', 'member names', 'names of team members', 'names of all team members', 'participants', 'team member names', 'full names of team members', 'who is in your team'],
+    members: ['members', 'team members', 'member names', 'names of team members', 'names of all team members', 'participants', 'team member names', 'full names of team members', 'who is in your team',
+      'people', 'names', 'members names', 'team members names', 'student names', 'names of students', 'who is in the team'],
     email: ['email', 'email address', 'e mail', 'contact email', 'team email', 'lead email', 'captain email', 'your email', 'email address of team lead', 'contact email address'],
     contact: ['team lead', 'captain', 'lead', 'contact', 'contact name', 'your name', 'lead contact', 'team captain', 'team leader', 'name of team lead', 'lead name'],
     availability: ['availability', 'available', 'constraints', 'timing constraints', 'time constraints', 'any timing constraints', 'timing', 'not available', 'unavailable', 'any constraints on timing', 'when can you present'],
     earliest: ['earliest', 'not before', 'available from', 'arrival time', 'earliest start'],
     latest: ['latest', 'must finish by', 'available until', 'leave by', 'latest finish'],
     notes: ['notes', 'comments', 'anything else', 'additional information', 'other information', 'access needs', 'anything we should know'],
-    person: ['name', 'full name', 'student name', 'participant name', 'attendee name', 'participant', 'attendee'],
+    person: ['name', 'full name', 'student name', 'participant name', 'attendee name', 'participant', 'attendee', 'your name', 'your full name', 'name of attendee', 'participant full name', 'student full name'],
     first: ['first name', 'forename', 'given name', 'first'],
     last: ['last name', 'surname', 'family name', 'last'],
     year: ['year', 'year of study', 'study year', 'current year of study'],
     course: ['course', 'degree', 'programme', 'program', 'subject', 'degree programme']
   };
-  var ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  var TEAM_STRICT = { exact: ['person', 'first', 'last', 'year'], start: [] };
+  var JUDGE_STRICT = { exact: [], start: ['name'] };
+  var SCORE_STRICT = { exact: [], start: ['judge'] };
+  var ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 };
   // "Member 2 name", "Team member 3 - email", "Second member's full name", "Participant 4"
   function memberColumn(h) {
     var k = key(h);
-    var m = /^(?:team )?(?:member|participant|student|teammate|person)s? ?(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six)(?: s)?(?: (.*))?$/.exec(k) ||
+    var m = /^(?:team )?(?:member|participant|student|teammate|person)s? ?(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six|[a-f])(?: s)?(?: (.*))?$/.exec(k) ||
       /^(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth)(?: st| nd| rd| th)? (?:team )?(?:member|participant|student|teammate)(?: s)?(?: (.*))?$/.exec(k) ||
       /^(?:name|full name|email|email address)(?: of)? (?:team )?(?:member|participant) ?(\d+)()$/.exec(k);
     if (!m) return null;
+    if (m[1].length === 1 && /^[a-f]$/.test(m[1]) && /^mail/.test(m[2] || '')) return null;
     var n = /^\d+$/.test(m[1]) ? +m[1] : ORDINALS[m[1]];
     if (!n) return null;
     var rest = m[2] || '';
@@ -426,10 +457,26 @@
     });
     return out;
   }
-  function headerRowIndex(rows, fields, need) {
+  // Two team names that are probably the same team typed differently.
+  function similarTeamKey(a, b) {
+    if (a.length < 4 || b.length < 4) return false;
+    if (a + 's' === b || b + 's' === a || a + 'es' === b || b + 'es' === a) return true;
+    var n = Math.min(a.length, b.length);
+    var cap = n >= 10 ? 2 : n >= 5 ? 1 : 0;
+    return cap > 0 && levenshtein(a, b, cap) <= cap;
+  }
+  // The spelling most rows use (ties: the first seen).
+  function commonName(recs) {
+    var count = {}, best = recs[0].name;
+    recs.forEach(function (x) { count[x.name] = (count[x.name] || 0) + 1; });
+    recs.forEach(function (x) { if (count[x.name] > count[best]) best = x.name; });
+    return best;
+  }
+  function headerRowIndex(rows, fields, need, strict, columns) {
     for (var i = 0; i < Math.min(rows.length, 12); i++) {
       if (isBlankRow(rows[i])) continue;
-      var map = matchHeaders(rows[i], fields);
+      if (columns && columns[need] && columns[need] !== '(none)' && rows[i].some(function (h) { return key(h) === key(columns[need]); })) return i;
+      var map = matchHeaders(rows[i], fields, strict);
       var n = Object.keys(map).length;
       var memberCols = rows[i].filter(function (h) { return memberColumn(h); }).length;
       if (map[need] != null || (need === 'team' && memberCols >= 2 && n >= 1)) return i;
@@ -446,15 +493,23 @@
     if (!rows.length || rows.every(isBlankRow)) {
       return { teams: [], issues: [{ level: 'error', message: 'The file is empty.' }], layout: 'none', columns: {} };
     }
-    var hi = headerRowIndex(rows, TEAM_FIELDS, 'team');
+    var hi = headerRowIndex(rows, TEAM_FIELDS, 'team', TEAM_STRICT, opts.columns);
     if (hi < 0) {
-      return { teams: [], issues: [{ level: 'error', message: 'Could not find a team name column. The first row should be headings such as "Team name", "University" and "Member 1 name". Download the template to see the layout.' }], layout: 'none', columns: {} };
+      var firstRow = rows.filter(function (r) { return !isBlankRow(r); })[0];
+      return { teams: [], issues: [{ level: 'error', message: 'Could not find a team name column. The first row should be headings such as "Team name", "University" and "Member 1 name". Choose the team name column below, or download the template to see the layout.' }], layout: 'none', columns: {}, headers: firstRow.map(clean) };
     }
     var headers = rows[hi];
-    var map = matchHeaders(headers, TEAM_FIELDS);
+    var applied = applyColumns(matchHeaders(headers, TEAM_FIELDS, TEAM_STRICT), headers, opts.columns);
+    var map = applied.map;
+    applied.notes.forEach(function (n) { issues.push({ level: 'warn', message: n }); });
+    if (map.team == null) {
+      return { teams: [], issues: issues.concat([{ level: 'error', message: 'No column is set for the team name. Choose it below.' }]), layout: 'none', columns: map, headers: headers.map(clean) };
+    }
+    var takenCols = {};
+    Object.keys(map).forEach(function (f) { takenCols[map[f]] = true; });
     var memberCols = {};
     headers.forEach(function (h, idx) {
-      if (map.team === idx) return;
+      if (takenCols[idx]) return;
       var mc = memberColumn(h);
       if (mc && mc.what !== 'other') {
         memberCols[mc.n] = memberCols[mc.n] || {};
@@ -499,7 +554,7 @@
         earliest: cell(row, 'earliest'), latest: cell(row, 'latest'), notes: cell(row, 'notes'), members: []
       };
       if (layout === 'person-per-row') {
-        var pname = cell(row, 'person') || clean(cell(row, 'first') + ' ' + cell(row, 'last'));
+        var pname = map.first != null && map.last != null ? clean(cell(row, 'first') + ' ' + cell(row, 'last')) : (cell(row, 'person') || clean(cell(row, 'first') + ' ' + cell(row, 'last')));
         if (pname) rec.members.push({ name: pname, email: rec.email });
       } else {
         memberNums.forEach(function (n) {
@@ -516,13 +571,34 @@
       if (!byKey[k]) { byKey[k] = []; order.push(k); }
       byKey[k].push(rec);
     });
+    if (layout === 'person-per-row') {
+      // A lone row whose team name is a near-miss for a bigger team ("Hawk" for "Hawks") joins it.
+      order.slice().forEach(function (k) {
+        if (!byKey[k] || byKey[k].length >= teamSize.min) return;
+        var best = null, bestN = 0;
+        order.forEach(function (k2) {
+          if (k2 === k || !byKey[k2] || byKey[k2].length <= byKey[k].length) return;
+          if (similarTeamKey(k, k2) && byKey[k2].length > bestN) { best = k2; bestN = byKey[k2].length; }
+        });
+        if (!best) return;
+        issues.push({ level: 'info', line: byKey[k][0].line, message: 'Read "' + byKey[k][0].name + '" (row' + (byKey[k].length > 1 ? 's ' : ' ') + byKey[k].map(function (x) { return x.line; }).join(', ') + ') as ' + commonName(byKey[best]) + ': it looks like the same team spelt differently.' });
+        byKey[best] = byKey[best].concat(byKey[k]).sort(function (a, b) { return a.line - b.line; });
+        delete byKey[k];
+      });
+      order = order.filter(function (k) { return !!byKey[k]; });
+    }
     var teams = [];
     var taken = {};
     order.forEach(function (k) {
       var recs = byKey[k];
       var team;
       if (layout === 'person-per-row') {
+        var canonical = commonName(recs);
+        var spellings = [];
+        recs.forEach(function (x) { if (x.name !== canonical && spellings.indexOf(x.name) < 0 && teamKey(x.name) === k) spellings.push(x.name); });
+        if (spellings.length) issues.push({ level: 'info', message: 'Rows for ' + canonical + ' also spell it ' + listText(spellings.map(function (x) { return '"' + x + '"'; })) + '; all read as ' + canonical + '.' });
         team = recs[0];
+        team.name = canonical;
         var members = [];
         var seen = {};
         recs.forEach(function (rr) {
@@ -582,7 +658,7 @@
       }
     });
     if (blankTeam === 0 && !teams.length) issues.push({ level: 'error', message: 'No teams found under the headings.' });
-    return { teams: teams, issues: issues, layout: layout, columns: map, delimiter: parsed.delimiter, rowsRead: dataRows.length };
+    return { teams: teams, issues: issues, layout: layout, columns: map, headers: headers.map(clean), memberColumns: memberNums.length, delimiter: parsed.delimiter, rowsRead: dataRows.length };
   }
 
   // ------------------------------------------------------------------
@@ -601,12 +677,13 @@
     notes: ['notes', 'comments']
   };
   function yesish(v) { return /^(y|yes|true|1|x|chair|lead|senior|experienced|ok|happy)/.test(key(v)); }
-  function importJudges(text) {
+  function importJudges(text, opts) {
+    opts = opts || {};
     var issues = [];
     var parsed = parseDelimited(text);
     var rows = parsed.rows;
     if (!rows.length || rows.every(isBlankRow)) return { judges: [], issues: [{ level: 'error', message: 'The judges list is empty.' }] };
-    var hi = headerRowIndex(rows, JUDGE_FIELDS, 'name');
+    var hi = headerRowIndex(rows, JUDGE_FIELDS, 'name', JUDGE_STRICT, opts.columns);
     var map;
     var startRow;
     if (hi < 0) {
@@ -614,7 +691,12 @@
       map = { name: 0, organisation: 1 };
       startRow = 0;
       issues.push({ level: 'info', message: 'No headings found, so the first column is read as names and the second (if any) as organisations.' });
-    } else { map = matchHeaders(rows[hi], JUDGE_FIELDS); startRow = hi + 1; }
+    } else {
+      var applied = applyColumns(matchHeaders(rows[hi], JUDGE_FIELDS, JUDGE_STRICT), rows[hi], opts.columns);
+      map = applied.map;
+      applied.notes.forEach(function (n) { issues.push({ level: 'warn', message: n }); });
+      startRow = hi + 1;
+    }
     function cell(row, f) { return map[f] != null ? clean(row[map[f]]) : ''; }
     var judges = [], taken = {}, seen = {};
     for (var r = startRow; r < rows.length; r++) {
@@ -642,8 +724,9 @@
       });
     }
     if (!judges.length) issues.push({ level: 'error', message: 'No judges found.' });
+    var judgeHeaders = hi >= 0 ? rows[hi].map(clean) : [];
     if (judges.length && !judges.some(function (j) { return j.chair; })) issues.push({ level: 'info', message: 'Nobody is marked as able to chair a panel, so panels are built without a named chair. Add a "Role" column with "chair" to mark them.' });
-    return { judges: judges, issues: issues };
+    return { judges: judges, issues: issues, columns: map, headers: judgeHeaders };
   }
 
   // ------------------------------------------------------------------
@@ -1410,7 +1493,7 @@
     var hi = -1, map = null;
     for (var i = 0; i < Math.min(rows.length, 12); i++) {
       if (isBlankRow(rows[i])) continue;
-      var m = matchHeaders(rows[i], SCORE_FIELDS);
+      var m = matchHeaders(rows[i], SCORE_FIELDS, SCORE_STRICT);
       // matrix: first cell blank or "Team", the other headings are judges' names
       var judgeHits = rows[i].slice(1).filter(function (h) { return clean(h) && matchByName(h, judges, personKey); }).length;
       var jcolIsName = m.judge != null && m.judge > 0 && clean(rows[i][m.judge]) !== '' && matchByName(rows[i][m.judge], judges, personKey) !== null;
@@ -1911,16 +1994,18 @@
   // The whole pipeline, from a saved project to everything the app shows
   // ------------------------------------------------------------------
   function emptyProject() {
-    return { app: 'fair-hearing', version: VERSION, format: defaultFormat(), sources: { teams: '', judges: '', scores: [] }, conflicts: { add: [], dismiss: [] }, draw: null, final: { panel: [], finalists: null }, savedAt: '' };
+    return { app: 'fair-hearing', version: VERSION, format: defaultFormat(), sources: { teams: '', judges: '', scores: [], teamsColumns: {}, judgesColumns: {} }, conflicts: { add: [], dismiss: [] }, draw: null, final: { panel: [], finalists: null }, savedAt: '' };
   }
   function runAll(project) {
     var p = project || emptyProject();
     var format = normaliseFormat(p.format);
     var out = { format: format, issues: { teams: [], judges: [], conflicts: [], scores: [], draw: [] } };
-    var ti = p.sources.teams ? importTeams(p.sources.teams, { teamSize: format.teamSize }) : { teams: [], issues: [] };
-    var ji = p.sources.judges ? importJudges(p.sources.judges) : { judges: [], issues: [] };
+    var ti = p.sources.teams ? importTeams(p.sources.teams, { teamSize: format.teamSize, columns: p.sources.teamsColumns }) : { teams: [], issues: [], columns: {}, headers: [] };
+    var ji = p.sources.judges ? importJudges(p.sources.judges, { columns: p.sources.judgesColumns }) : { judges: [], issues: [], columns: {}, headers: [] };
     out.teams = ti.teams; out.issues.teams = ti.issues; out.teamLayout = ti.layout;
+    out.teamColumns = { columns: ti.columns || {}, headers: ti.headers || [] };
     out.judges = ji.judges; out.issues.judges = ji.issues;
+    out.judgeColumns = { columns: ji.columns || {}, headers: ji.headers || [] };
     var cf = findConflicts(out.teams, out.judges, { sameInstitution: format.sameInstitutionConflict, manual: p.conflicts });
     out.conflicts = cf.conflicts; out.issues.conflicts = cf.issues;
     out.draw = p.draw || null;
@@ -2246,7 +2331,9 @@
     if (p.version > VERSION) throw new Error('This project was saved by a newer version of Fair hearing.');
     var e = emptyProject();
     e.format = normaliseFormat(p.format);
-    e.sources = { teams: String((p.sources || {}).teams || ''), judges: String((p.sources || {}).judges || ''), scores: ((p.sources || {}).scores || []).map(function (f) { return { name: String(f.name || 'scores.csv'), text: String(f.text || '') }; }) };
+    var src = p.sources || {};
+    var cols = function (c) { var o = {}; Object.keys(c && typeof c === 'object' && !Array.isArray(c) ? c : {}).forEach(function (k) { if (typeof c[k] === 'string') o[k] = c[k]; }); return o; };
+    e.sources = { teams: String(src.teams || ''), judges: String(src.judges || ''), scores: (src.scores || []).map(function (f) { return { name: String(f.name || 'scores.csv'), text: String(f.text || '') }; }), teamsColumns: cols(src.teamsColumns), judgesColumns: cols(src.judgesColumns) };
     e.conflicts = { add: ((p.conflicts || {}).add || []).slice(), dismiss: ((p.conflicts || {}).dismiss || []).slice() };
     e.draw = p.draw || null;
     e.final = { panel: ((p.final || {}).panel || []).slice(), finalists: (p.final || {}).finalists || null };
@@ -2260,7 +2347,7 @@
     parseDelimited: parseDelimited, sniffDelimiter: sniffDelimiter, matchHeaders: matchHeaders,
     parseClock: parseClock, fmtClock: fmtClock, parseWindow: parseWindow, parseStamp: parseStamp, parseDate: parseDate, longDate: longDate, dayOfWeek: dayOfWeek,
     defaultFormat: defaultFormat, normaliseFormat: normaliseFormat,
-    importTeams: importTeams, importJudges: importJudges, memberColumn: memberColumn, splitPeople: splitPeople,
+    importTeams: importTeams, importJudges: importJudges, applyColumns: applyColumns, TEAM_FIELDS: TEAM_FIELDS, JUDGE_FIELDS: JUDGE_FIELDS, similarTeamKey: similarTeamKey, memberColumn: memberColumn, splitPeople: splitPeople,
     emailDomain: emailDomain, sameOrg: sameOrg, findConflicts: findConflicts,
     makeRng: makeRng, randInt: randInt, shuffle: shuffle,
     heatTiming: heatTiming, finalTiming: finalTiming, drawContext: drawContext, penalty: penalty, makeDraw: makeDraw, describeDraw: describeDraw, drawToState: drawToState, drawFits: drawFits, heatSchedule: heatSchedule,

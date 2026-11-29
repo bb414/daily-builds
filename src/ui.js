@@ -81,7 +81,7 @@
   // ------------------------------------------------------------------
   // State
   // ------------------------------------------------------------------
-  var S = { project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {} };
+  var S = { project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {}, openCols: {} };
 
   function sampleProject() {
     return FH.loadProject($('#sample-project').textContent);
@@ -248,9 +248,9 @@
   function renderSignups() {
     var o = S.out;
     var tLines = o.teams.length ? '<p class="summary-line">Read ' + plural(o.teams.length, 'team') + ' (' + (o.teamLayout === 'person-per-row' ? 'one row per person' : 'one row per team') + ').</p>' : '';
-    $('#report-teams').innerHTML = tLines + issuesHtml(o.issues.teams, 'teams');
+    $('#report-teams').innerHTML = tLines + columnsHtml('teams') + issuesHtml(o.issues.teams, 'teams');
     var jLines = o.judges.length ? '<p class="summary-line">Read ' + plural(o.judges.length, 'judge') + ', ' + o.judges.filter(function (j) { return j.chair; }).length + ' able to chair.</p>' : '';
-    $('#report-judges').innerHTML = jLines + issuesHtml(o.issues.judges, 'judges');
+    $('#report-judges').innerHTML = jLines + columnsHtml('judges') + issuesHtml(o.issues.judges, 'judges');
     var tb = byId(o.teams), jb = byId(o.judges);
     var live = o.conflicts.filter(function (c) { return !c.dismissed; }).length;
     $('#conflict-count').textContent = o.conflicts.length ? live + ' apply' + (o.conflicts.length > live ? ', ' + (o.conflicts.length - live) + ' dismissed' : '') : '';
@@ -277,8 +277,32 @@
       return '<tr><td><strong>' + esc(j.name) + '</strong>' + (j.chair ? ' <span class="chip chair">chair</span>' : '') + (j.conflictsText ? '<br><span class="muted" style="font-size:.8rem">Declared: ' + esc(j.conflictsText) + '</span>' : '') + '</td><td>' + esc(j.organisation || '–') + '</td><td class="mono" style="font-size:.8rem">' + esc(times) + '</td><td class="num">' + (j.maxSessions < 99 ? j.maxSessions : '–') + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">No judges yet. Drop the judges list above.</p>';
   }
-  function setSource(which, text, label) {
+  var COL_LABELS = {
+    teams: { team: 'Team name', institution: 'Institution', members: 'Members (a list in one cell)', person: 'Person (one row each)', first: 'First name', last: 'Last name', email: 'Email', contact: 'Team lead', availability: 'Timing notes', timestamp: 'Submitted at' },
+    judges: { name: 'Name', organisation: 'Organisation', email: 'Email', role: 'Role or chair', availability: 'Availability', from: 'Free from', until: 'Free until', conflicts: 'Declared conflicts', maxSessions: 'Most sessions' }
+  };
+  // Which heading each field was read from, and a way to choose another.
+  function columnsHtml(which) {
+    var info = which === 'teams' ? S.out.teamColumns : S.out.judgeColumns;
+    if (!info || !info.headers.length) return '';
+    var labels = COL_LABELS[which];
+    var chosen = S.project.sources[which + 'Columns'] || {};
+    var found = Object.keys(labels).filter(function (f) { return info.columns[f] != null; });
+    var missingTeam = which === 'teams' && info.columns.team == null;
+    var summary = found.map(function (f) { return labels[f] + ' \u2190 \u201c' + info.headers[info.columns[f]] + '\u201d'; }).join(' \u00b7 ');
+    var touched = Object.keys(chosen).some(function (f) { return chosen[f]; });
+    var h = '<details class="cols"' + (missingTeam || S.openCols[which] ? ' open' : '') + ' data-cols="' + which + '"><summary><span class="cols-title">' + (missingTeam ? 'Choose the team name column' : 'Columns read') + (touched ? ' (some chosen by hand)' : '') + '</span>' + (summary ? '<span class="cols-sum">' + esc(summary) + '</span>' : '') + '</summary><div class="cols-grid">';
+    h += Object.keys(labels).map(function (f) {
+      var auto = info.columns[f] != null && !chosen[f] ? 'automatic: ' + info.headers[info.columns[f]] : 'automatic';
+      return '<label>' + esc(labels[f]) + '<select data-col="' + which + '" data-field="' + f + '"><option value="">' + esc(auto) + '</option><option value="(none)"' + (chosen[f] === '(none)' ? ' selected' : '') + '>do not use</option>' +
+        info.headers.filter(function (x) { return x; }).map(function (x) { return '<option value="' + esc(x) + '"' + (chosen[f] === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>';
+    }).join('');
+    h += '</div>' + (touched ? '<button type="button" class="link-btn" data-resetcols="' + which + '">Go back to reading the columns automatically</button>' : '') + '</details>';
+    return h;
+  }
+  function setSource(which, text, label, keepColumns) {
     S.project.sources[which] = text;
+    if (!keepColumns && (which === 'teams' || which === 'judges')) S.project.sources[which + 'Columns'] = {};
     if (which === 'teams' || which === 'judges') {
       // keep conflict overrides only for people who still exist
       S.project.final = { panel: [], finalists: null };
@@ -909,8 +933,9 @@
     });
     // global clicks
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-go],[data-act],[data-more],[data-download],[data-dismiss],[data-unadd],[data-rmbreak],[data-rmitem],[data-rmcrit],[data-rmscore],[data-cell],[data-mode],[data-method],[data-dl],[data-print],[data-copy],#toggle-panels,#unpin-all,#final-auto,.standing-row');
+      var t = e.target.closest('[data-resetcols],[data-go],[data-act],[data-more],[data-download],[data-dismiss],[data-unadd],[data-rmbreak],[data-rmitem],[data-rmcrit],[data-rmscore],[data-cell],[data-mode],[data-method],[data-dl],[data-print],[data-copy],#toggle-panels,#unpin-all,#final-auto,.standing-row');
       if (!t) return;
+      if (t.hasAttribute('data-resetcols')) { var rw = t.getAttribute('data-resetcols'); S.project.sources[rw + 'Columns'] = {}; S.openCols[rw] = true; changed(); return; }
       if (t.hasAttribute('data-go')) { show(t.getAttribute('data-go'), true); return; }
       if (t.hasAttribute('data-more')) { var k = t.getAttribute('data-more'); S.more[k] = !S.more[k]; renderAll(); return; }
       if (t.hasAttribute('data-download')) { doDownload(t.getAttribute('data-download')); return; }
@@ -978,8 +1003,8 @@
       zone.addEventListener('dragleave', function () { zone.classList.remove('over'); });
       zone.addEventListener('drop', function (e) { e.preventDefault(); zone.classList.remove('over'); takeFiles(p[1], Array.prototype.slice.call(e.dataTransfer.files)); });
     });
-    $('#read-teams').addEventListener('click', function () { setSource('teams', $('#paste-teams').value, 'the pasted teams'); });
-    $('#read-judges').addEventListener('click', function () { setSource('judges', $('#paste-judges').value, 'the pasted judges'); });
+    $('#read-teams').addEventListener('click', function () { setSource('teams', $('#paste-teams').value, 'the pasted teams', true); });
+    $('#read-judges').addEventListener('click', function () { setSource('judges', $('#paste-judges').value, 'the pasted judges', true); });
     $('#read-scores').addEventListener('click', function () {
       var txt = $('#paste-scores').value;
       if (!txt.trim()) { toast('Paste a score sheet first'); return; }
@@ -992,6 +1017,21 @@
       S.project.sources.scores.push({ name: 'messy-scores.csv', text: MESSY_SCORES });
       changed(); toast('Added a messy hand-typed sheet: see what it made of it');
     });
+    // column choices
+    $('#view-signups').addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t.hasAttribute('data-col')) return;
+      var which = t.getAttribute('data-col'), field = t.getAttribute('data-field');
+      var cols = S.project.sources[which + 'Columns'] = S.project.sources[which + 'Columns'] || {};
+      if (t.value) cols[field] = t.value; else delete cols[field];
+      S.openCols[which] = true;
+      changed();
+      toast(t.value === '(none)' ? COL_LABELS[which][field] + ' is not read from any column now' : t.value ? 'Reading ' + COL_LABELS[which][field].toLowerCase() + ' from \u201c' + t.value + '\u201d' : 'Reading ' + COL_LABELS[which][field].toLowerCase() + ' automatically');
+    });
+    $('#view-signups').addEventListener('toggle', function (e) {
+      var d = e.target;
+      if (d.hasAttribute && d.hasAttribute('data-cols')) S.openCols[d.getAttribute('data-cols')] = d.open;
+    }, true);
     // conflicts
     $('#f-same-inst').addEventListener('change', function () { S.project.format.sameInstitutionConflict = this.checked; changed(); });
     $('#add-conflict').addEventListener('submit', function (e) {

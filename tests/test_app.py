@@ -91,6 +91,35 @@ class AppTest(unittest.TestCase):
         self.assertIn("No judge hears a team they have a conflict with", page.inner_text("#draw-checks"))
         self.assertEqual(errors, [])
 
+    def test_choosing_the_team_column_by_hand(self):
+        page, errors, _ = self.open()
+        page.click("#hero-own")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "crews.csv")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("Crew,Where from,Person A,Person B\nOwls,X Uni,Ana Silva,Ben Ode\nHawks,Y Uni,Cy Ng,Di Ray\n")
+            page.set_input_files("#file-teams", path)
+            page.wait_for_timeout(200)
+        self.assertIn("Choose the team name column", page.inner_text("#report-teams"))
+        page.select_option('select[data-col="teams"][data-field="team"]', "Crew")
+        page.wait_for_timeout(200)
+        self.assertIn("Read 2 teams", page.inner_text("#report-teams"))
+        page.select_option('select[data-col="teams"][data-field="institution"]', "Where from")
+        page.wait_for_timeout(200)
+        self.assertIn("X Uni", page.inner_text("#teams-table"))
+        self.assertEqual(errors, [])
+
+    def test_a_ticketing_export_with_spelling_variants(self):
+        page, errors, _ = self.open()
+        page.click("#hero-own")
+        page.set_input_files("#file-teams", os.path.join(DATA, "ticketing-attendees-export.csv"))
+        page.wait_for_timeout(200)
+        report = page.inner_text("#report-teams")
+        self.assertIn("Read 6 teams (one row per person)", report)
+        self.assertIn("spelt differently", page.inner_text("#report-teams") + (page.click('[data-more="teams"]') or "") + page.inner_text("#report-teams"))
+        self.assertNotIn("Attending", page.inner_text("#teams-table"))
+        self.assertEqual(errors, [])
+
     def test_a_workbook_is_refused_with_advice(self):
         page, _, _ = self.open()
         with tempfile.TemporaryDirectory() as tmp:

@@ -13,6 +13,8 @@ It writes into data/:
 - winter-case-challenge-scores.csv    the judges' score-sheet form responses (heats and final)
 - messy-teams-export.csv              a Microsoft-Forms-style export, one row per person, with
                                       a byte order mark, semicolons and other mess
+- ticketing-attendees-export.csv      a ticketing site's attendee export, one row per ticket, with the
+                                      team name typed differently by each member
 - messy-scores.csv                    a hand-typed score sheet with typos and slips
 - score-sheets/*.csv                  one file per judge, in four different layouts, for the
                                       companion's "collect" command
@@ -348,6 +350,28 @@ def main():
         lines.append("")
     lines.append("%d;28/11/2026 11:15;28/11/2026 11:16;late.person@students.example;anonymous;Late Person;Eastwold University;;2;" % rid)
     write(os.path.join(DATA, "messy-teams-export.csv"), "﻿" + "\r\n".join(lines) + "\r\n")
+
+    # A ticketing-site attendee export: one row per ticket, first and last names in separate
+    # columns, the team name as a free-text question typed differently by each member.
+    trng = random.Random(SEED + 3)
+    head = ["Order #", "Order Date", "First Name", "Last Name", "Email", "Ticket Type", "Attendee Status",
+            "What is your team called?", "Which university do you attend?", "Dietary requirements"]
+    out = [head]
+    order_no = 4101
+    for t in teams[6:12]:
+        for i, m in enumerate(t["members"]):
+            first, last = m.split(" ", 1)
+            typed = t["name"]
+            if i == 1:
+                typed = typed.lower()
+            elif i == 2 and len(typed) > 6:
+                typed = typed[:-1]  # a dropped last letter
+            elif i == 3:
+                typed = "Team " + typed
+            out.append([order_no, "2%d/11/2026 %02d:%02d" % (trng.randint(0, 6), trng.randint(8, 21), trng.randint(0, 59)), first, last,
+                        email(m, t["dom"]), "Competitor", "Attending", typed, t["inst"], trng.choice(["", "", "Vegetarian", "None"])])
+            order_no += 1
+    write(os.path.join(DATA, "ticketing-attendees-export.csv"), M.to_csv(out))
 
     # A messy score sheet typed by hand after the event.
     mess = [["Judge", "Team", "Total", "Out of", "Notes"]]

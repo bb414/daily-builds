@@ -31,6 +31,12 @@ def _inputs(p, scores=True):
     g.add_argument("--project", metavar="FILE.json", help="a project saved by the app (Save project)")
     g.add_argument("--teams", metavar="CSV", help="the sign-up export: one row per team or one row per person")
     g.add_argument("--judges", metavar="CSV", help="the judges list: names, organisations, availability, conflicts")
+    g.add_argument("--team-column", action="append", default=[], metavar="FIELD=HEADING",
+                   help='say which heading holds a field when it is not recognised, e.g. --team-column "team=Crew"; '
+                        'fields: team, institution, members, person, first, last, email, contact, availability, timestamp; '
+                        'use FIELD= (nothing after =) to ignore a column')
+    g.add_argument("--judge-column", action="append", default=[], metavar="FIELD=HEADING",
+                   help='the same for the judges list; fields: name, organisation, email, role, availability, from, until, conflicts, maxSessions')
     if scores:
         g.add_argument("--scores", nargs="+", metavar="FILE_OR_FOLDER",
                        help="score sheets: files, or folders of .csv, .tsv and .txt files (these replace any in the project)")
@@ -136,12 +142,12 @@ def main(argv=None):
         return 2
     try:
         if args.command == "check":
-            r = J.check(args.project, args.teams, args.judges, args.scores)
+            r = J.check(args.project, args.teams, args.judges, args.scores, args.team_column, args.judge_column)
             print(R.check_text(r))
             return r["exit_code"]
         if args.command == "draw":
             r = J.draw(args.project, args.teams, args.judges, args.scores, args.format_path, args.event, args.date, args.rooms, args.start,
-                       args.panel, args.seed, args.tries, args.out, args.stamp)
+                       args.panel, args.seed, args.tries, args.out, args.stamp, team_columns=args.team_column, judge_columns=args.judge_column)
             print(R.draw_text(r))
             return 0
         if args.command == "collect":

@@ -193,6 +193,16 @@ legend { font-weight: 700; font-size: .92rem; padding: 0 6px; }
 .inline-form { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 10px; align-items: end; margin-top: 14px; padding-top: 14px; border-top: 2px dashed var(--paper-3); }
 .inline-form label { margin: 0; }
 
+/* column choices */
+.cols { border: 1.5px dashed var(--ink-2); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; background: var(--card); }
+.cols summary { cursor: pointer; display: grid; gap: 2px; }
+.cols-title { font-weight: 700; font-size: .9rem; }
+.cols-sum { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); line-height: 1.5; }
+.cols[open] .cols-sum { display: none; }
+.cols-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; margin-top: 10px; }
+.cols-grid label { font-size: .8rem; margin-bottom: 8px; }
+.cols-grid select { min-height: 34px; padding: 4px 26px 4px 8px; font-size: .82rem; }
+
 /* reports and issue lists */
 .report { margin-top: 12px; }
 .summary-line { font-family: var(--mono); font-size: .85rem; padding: 8px 10px; background: var(--paper-2); border-radius: 6px; margin-bottom: 8px; }

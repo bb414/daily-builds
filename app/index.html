@@ -210,6 +210,16 @@ legend { font-weight: 700; font-size: .92rem; padding: 0 6px; }
 .inline-form { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 10px; align-items: end; margin-top: 14px; padding-top: 14px; border-top: 2px dashed var(--paper-3); }
 .inline-form label { margin: 0; }
 
+/* column choices */
+.cols { border: 1.5px dashed var(--ink-2); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; background: var(--card); }
+.cols summary { cursor: pointer; display: grid; gap: 2px; }
+.cols-title { font-weight: 700; font-size: .9rem; }
+.cols-sum { font-family: var(--mono); font-size: .72rem; color: var(--ink-2); line-height: 1.5; }
+.cols[open] .cols-sum { display: none; }
+.cols-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; margin-top: 10px; }
+.cols-grid label { font-size: .8rem; margin-bottom: 8px; }
+.cols-grid select { min-height: 34px; padding: 4px 26px 4px 8px; font-size: .82rem; }
+
 /* reports and issue lists */
 .report { margin-top: 12px; }
 .summary-line { font-family: var(--mono); font-size: .85rem; padding: 8px 10px; background: var(--paper-2); border-radius: 6px; margin-bottom: 8px; }
@@ -952,7 +962,9 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
         "name": "winter-case-challenge-scores.csv",
         "text": "Timestamp,Your name,Round,Which team are you scoring?,Problem structuring (1-10),Analysis and evidence (1-10),Recommendation (1-10),Delivery and slides (1-10),Handling questions (1-10),Comments for the team\r\n05/12/2026 13:31:48,Felix Brandt,Heats,Quarry Analytics,5,6,7,6,9,Handled tough questions calmly and with evidence. Hard to follow the thread in the middle section.\r\n05/12/2026 13:27:03,Grace Mwangi,Heats,Oakmoor,7,7,6,7,7,Clear issue tree up front made the logic easy to follow. The recommendation hedged; pick one option and defend it.\r\n05/12/2026 13:27:57,Helen Achterberg,Heats,Meridian,6,7,5,6,5,\"Market sizing was sourced and sanity-checked from two directions. Answers in Q&A drifted; answer first, then explain.\"\r\n05/12/2026 13:28:31,James Whitlock,Heats,Quarry Analytics,7,7,7,8,9,Handled tough questions calmly and with evidence. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 13:29:59,Lena Marsh,Heats,Oakmoor,7,7,6,7,9,\"Excellent answers in Q&A, conceding the right points. The recommendation hedged; pick one option and defend it.\"\r\n05/12/2026 13:29:06,Marcus Feld,Heats,Meridian,7,8,8,7,8,\"The recommendation was specific, costed and tied back to the client's goal. Slides were too dense to read from the back of the room.\"\r\n05/12/2026 13:33:24,Oliver Grant,Heats,Oakmoor,6,6,7,7,5,\"The recommendation was specific, costed and tied back to the client's goal. Struggled when challenged on the cost assumptions.\"\r\n05/12/2026 13:28:36,Priya Natarajan,Heats,Meridian,8,7,7,7,6,Clear issue tree up front made the logic easy to follow. Struggled when challenged on the cost assumptions.\r\n05/12/2026 13:29:47,Tom Okonjo,Heats,Quarry Analytics,6,7,7,9,7,\"Confident delivery and clean, readable slides. The structure jumped between issues; state the framework at the start.\"\r\n05/12/2026 13:57:18,Felix Brandt,Heats,Granite,9,9,6,4,9,Clear issue tree up front made the logic easy to follow. The recommendation hedged; pick one option and defend it.\r\n05/12/2026 13:59:10,Grace Mwangi,Heats,Ironbridge,5,4,5,4,4,\"Well structured: every slide answered the question on the one before. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 14:03:28,Helen Achterberg,Heats,Foxglove,5,5,6,6,5,\"A decisive recommendation with a sensible phased roll-out. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 13:57:59,Felix Brandt,Heats,Granite,9,9,6,8,9,Clear issue tree up front made the logic easy to follow. The recommendation hedged; pick one option and defend it. (Corrected sheet: delivery mark typed wrongly.)\r\n05/12/2026 13:56:42,James Whitlock,Heats,Granite,8,8,8,9,8,Strong storytelling and well-paced hand-overs between speakers. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 14:03:22,Lena Marsh,Heats,Ironbridge,5,4,6,6,4,\"The recommendation was specific, costed and tied back to the client's goal. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 13:57:24,Marcus Feld,Heats,Foxglove,6,9,7,9,7,Strong storytelling and well-paced hand-overs between speakers. Hard to follow the thread in the middle section.\r\n05/12/2026 14:04:42,Oliver Grant,Heats,Ironbridge,4,5,4,3,3,Market sizing was sourced and sanity-checked from two directions. Ran over time and rushed the conclusion.\r\n05/12/2026 14:02:54,Priya Natarajan,Heats,Foxglove,7,7,7,7,6,\"Well structured: every slide answered the question on the one before. Answers in Q&A drifted; answer first, then explain.\"\r\n05/12/2026 14:25:40,Felix Brandt,Heats,Saltmarsh,6,7,7,7,6,\"The recommendation was specific, costed and tied back to the client's goal. Answers in Q&A drifted; answer first, then explain.\"\r\n05/12/2026 14:30:15,Grace Mwangi,Heats,Bluebell Advisory,3,6,4,6,5,Strong storytelling and well-paced hand-overs between speakers. Hard to follow the thread in the middle section.\r\n05/12/2026 14:28:11,Helen Achterberg,Heats,Kestrel Partners,6,6,7,7,7,\"A decisive recommendation with a sensible phased roll-out. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 14:33:23,James Whitlock,Heats,Saltmarsh,8,8,8,7,7,Clear issue tree up front made the logic easy to follow. Ran over time and rushed the conclusion.\r\n05/12/2026 14:32:56,Lena Marsh,Heats,Bluebell Advisory,5,8,6,8,7,Strong storytelling and well-paced hand-overs between speakers. The structure jumped between issues; state the framework at the start.\r\n05/12/2026 14:30:37,Marcus Feld,Heats,Kestrel Partners,7,7,7,7,8,\"Handled tough questions calmly and with evidence. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 14:30:20,Oliver Grant,Heats,Bluebell Advisory,3,6,5,8,6,\"Confident delivery and clean, readable slides. Hard to follow the thread in the middle section.\"\r\n05/12/2026 14:25:00,Priya Natarajan,Heats,Kestrel Partners,7,8,6,7,6,\"Good use of the case data, with the key numbers pulled out clearly. Answers in Q&A drifted; answer first, then explain.\"\r\n05/12/2026 14:31:35,Tom Okonjo,Heats,Saltmarsh,6,6,7,6,5,\"The recommendation was specific, costed and tied back to the client's goal. Struggled when challenged on the cost assumptions.\"\r\n05/12/2026 15:15:48,Ade Bankole,Heats,Tidewater,6,6,5,7,6,\"Confident delivery and clean, readable slides. Implementation risks were not addressed.\"\r\n05/12/2026 15:22:35,Felix Brandt,Heats,Tidewater,7,8,7,9,8,\"Confident delivery and clean, readable slides. Implementation risks were not addressed.\"\r\n05/12/2026 15:21:03,Grace Mwangi,Heats,Copperleaf,5,9,6,8,5,\"Good use of the case data, with the key numbers pulled out clearly. Struggled when challenged on the cost assumptions.\"\r\n05/12/2026 15:15:59,Helen Achterberg,Heats,Tidewater,5,1,1,1,6,Strong storytelling and well-paced hand-overs between speakers. Implementation risks were not addressed.\r\n05/12/2026 15:19:00,Oliver Grant,Heats,Lighthouse Strategy,5,3,4,4,5,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 15:19:04,Priya Natarajan,Heats,Lighthouse Strategy,7,3,4,4,6,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 15:18:28,Dr Ruth Calloway,Heats,Copperleaf,6,7,7,8,6,\"Strong storytelling and well-paced hand-overs between speakers. Answers in Q&A drifted; answer first, then explain.\"\r\n05/12/2026 15:20:10,Sunita Rao,Heats,Lighthouse Strategy,6,4,4,5,4,\"Well structured: every slide answered the question on the one before. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 15:22:11,Tom Okonjo,Heats,Copperleaf,5,9,6,9,7,Strong storytelling and well-paced hand-overs between speakers. Hard to follow the thread in the middle section.\r\n05/12/2026 15:45:07,Ade Bankole,Heats,Harbourlight,5,6,7,7,6,A decisive recommendation with a sensible phased roll-out. The structure jumped between issues; state the framework at the start.\r\n05/12/2026 15:50:35,Felix Brandt,Heats,Harbourlight,7,6,9,7,7,A decisive recommendation with a sensible phased roll-out. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 15:47:31,Grace Mwangi,Heats,Northstar,5,6,6,6,7,\"Excellent answers in Q&A, conceding the right points. The structure jumped between issues; state the framework at the start.\"\r\n05/12/2026 15:49:57,Helen Achterberg,Heats,Harbourlight,4,6,8,6,6,A decisive recommendation with a sensible phased roll-out. The structure jumped between issues; state the framework at the start.\r\n05/12/2026 15:54:39,Oliver Grant,Heats,Juniper,9,7,7,7,6,\"Clear issue tree up front made the logic easy to follow. Answers in Q&A drifted; answer first, then explain.\"\r\n05/12/2026 15:48:31,Priya Natarajan,Heats,Juniper,9,8,6,6,7,Clear issue tree up front made the logic easy to follow. Slides were too dense to read from the back of the room.\r\n05/12/2026 15:51:12,Dr Ruth Calloway,Heats,Northstar,6,7,6,7,5,\"Confident delivery and clean, readable slides. Struggled when challenged on the cost assumptions.\"\r\n05/12/2026 15:52:44,Sunita Rao,Heats,Juniper,8,8,6,9,8,Strong storytelling and well-paced hand-overs between speakers. The recommendation hedged; pick one option and defend it.\r\n05/12/2026 15:49:32,Tom Okonjo,Heats,Northstar,7,7,6,7,7,Well structured: every slide answered the question on the one before. Implementation risks were not addressed.\r\n05/12/2026 16:23:20,Ade Bankole,Heats,Wren Consulting,7,6,5,6,8,\"Excellent answers in Q&A, conceding the right points. The recommendation hedged; pick one option and defend it.\"\r\n05/12/2026 16:15:33,Felix Brandt,Heats,Wren Consulting,7,5,7,8,8,\"Excellent answers in Q&A, conceding the right points. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 16:17:30,Grace Mwangi,Heats,Lantern,5,7,6,7,7,\"Excellent answers in Q&A, conceding the right points. The structure jumped between issues; state the framework at the start.\"\r\n05/12/2026 16:16:12,Helen Achterberg,Heats,Wren Consulting,5,6,6,5,6,A decisive recommendation with a sensible phased roll-out. Slides were too dense to read from the back of the room.\r\n05/12/2026 16:17:46,Oliver Grant,Heats,Hawthorn and Co,7,7,7,7,10,\"Excellent answers in Q&A, conceding the right points. The analysis stayed descriptive; push to the 'so what'.\"\r\n05/12/2026 16:19:59,Priya Natarajan,Heats,Hawthorn and Co,8,8,7,7,8,Well structured: every slide answered the question on the one before. Slides were too dense to read from the back of the room.\r\n05/12/2026 16:15:37,Dr Ruth Calloway,Heats,Lantern,6,7,6,6,9,\"Excellent answers in Q&A, conceding the right points. Slides were too dense to read from the back of the room.\"\r\n05/12/2026 16:20:06,Sunita Rao,Heats,Hawthorn and Co,8,5,8,8,9,Handled tough questions calmly and with evidence. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 16:22:47,Tom Okonjo,Heats,Lantern,5,6,6,7,7,\"Excellent answers in Q&A, conceding the right points. The structure jumped between issues; state the framework at the start.\"\r\n05/12/2026 17:21:53,Helen Achterberg,Final,Kestrel Partners,6,6,6,6,7,\"Handled tough questions calmly and with evidence. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 17:17:55,Dr Ruth Calloway,Final,Kestrel Partners,7,7,5,8,7,Strong storytelling and well-paced hand-overs between speakers. Implementation risks were not addressed.\r\n05/12/2026 17:22:45,Oliver Grant,Final,Kestrel Partners,7,8,6,8,6,\"Confident delivery and clean, readable slides. Answers in Q&A drifted; answer first, then explain.\"\r\n05/12/2026 17:16:13,Grace Mwangi,Final,Kestrel Partners,7,6,7,7,7,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 17:15:56,Ade Bankole,Final,Kestrel Partners,7,7,6,7,8,Handled tough questions calmly and with evidence. Implementation risks were not addressed.\r\n05/12/2026 17:41:00,Helen Achterberg,Final,Juniper,7,6,6,6,6,Well structured: every slide answered the question on the one before. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 17:46:45,Dr Ruth Calloway,Final,Juniper,9,7,8,8,7,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 17:44:09,Oliver Grant,Final,Juniper,9,9,8,7,7,Well structured: every slide answered the question on the one before. Ran over time and rushed the conclusion.\r\n05/12/2026 17:49:13,Grace Mwangi,Final,Juniper,8,8,7,6,7,Clear issue tree up front made the logic easy to follow. Ran over time and rushed the conclusion.\r\n05/12/2026 17:42:34,Ade Bankole,Final,Juniper,9,6,7,7,7,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 18:12:28,Helen Achterberg,Final,Granite,6,7,6,7,7,Handled tough questions calmly and with evidence. The recommendation hedged; pick one option and defend it.\r\n05/12/2026 18:13:43,Dr Ruth Calloway,Final,Granite,9,8,7,8,9,Clear issue tree up front made the logic easy to follow. Implementation risks were not addressed.\r\n05/12/2026 18:11:40,Oliver Grant,Final,Granite,7,8,5,6,8,\"Excellent answers in Q&A, conceding the right points. The recommendation hedged; pick one option and defend it.\"\r\n05/12/2026 18:12:52,Grace Mwangi,Final,Granite,8,7,6,8,8,Well structured: every slide answered the question on the one before. The recommendation hedged; pick one option and defend it.\r\n05/12/2026 18:06:20,Ade Bankole,Final,Granite,8,7,7,7,8,\"Well structured: every slide answered the question on the one before. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 18:36:36,Helen Achterberg,Final,Hawthorn and Co,7,7,7,6,8,\"Excellent answers in Q&A, conceding the right points. Ran over time and rushed the conclusion.\"\r\n05/12/2026 18:31:08,Dr Ruth Calloway,Final,Hawthorn and Co,7,6,8,8,8,\"The recommendation was specific, costed and tied back to the client's goal. Some numbers were not sourced, so the business case felt fragile.\"\r\n05/12/2026 18:34:50,Oliver Grant,Final,Hawthorn and Co,7,8,7,6,8,\"Excellent answers in Q&A, conceding the right points. Slides were too dense to read from the back of the room.\"\r\n05/12/2026 18:33:19,Grace Mwangi,Final,Hawthorn and Co,7,7,7,7,8,Handled tough questions calmly and with evidence. The analysis stayed descriptive; push to the 'so what'.\r\n05/12/2026 18:31:15,Ade Bankole,Final,Hawthorn and Co,6,8,7,8,7,\"Confident delivery and clean, readable slides. Hard to follow the thread in the middle section.\"\r\n"
       }
-    ]
+    ],
+    "teamsColumns": {},
+    "judgesColumns": {}
   },
   "conflicts": {
     "add": [],
@@ -1181,26 +1193,51 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   function isBlankRow(r) { return r.every(function (c) { return clean(c) === ''; }); }
 
   // Find which header names a file uses for each field we care about.
-  function matchHeaders(headers, fields) {
+  // strict.exact: fields matched only by an exact heading; strict.start: fields whose
+  // one-word names must start the heading ("Name (as on the programme)" but not "Team name").
+  function matchHeaders(headers, fields, strict) {
     var map = {};
     var used = {};
+    var exact = (strict && strict.exact) || [], start = (strict && strict.start) || [];
     var keys = headers.map(function (h) { return key(h); });
     // pass 1: exact matches; pass 2: the header contains a synonym (longest synonym wins)
     [1, 2].forEach(function (pass) {
       Object.keys(fields).forEach(function (f) {
         if (map[f] != null) return;
+        if (pass === 2 && exact.indexOf(f) >= 0) return;
         var bestIdx = -1, bestLen = 0;
         keys.forEach(function (hk, idx) {
           if (used[idx] || !hk) return;
           fields[f].forEach(function (syn) {
             if (pass === 1 && hk === syn && syn.length > bestLen) { bestIdx = idx; bestLen = syn.length; }
-            if (pass === 2 && syn.length >= 4 && (' ' + hk + ' ').indexOf(' ' + syn + ' ') >= 0 && syn.length > bestLen) { bestIdx = idx; bestLen = syn.length; }
+            if (pass === 2 && syn.length >= 4 && syn.length > bestLen) {
+              var at = (' ' + hk + ' ').indexOf(' ' + syn + ' ');
+              if (at >= 0 && (at === 0 || syn.indexOf(' ') >= 0 || start.indexOf(f) < 0)) { bestIdx = idx; bestLen = syn.length; }
+            }
           });
         });
         if (bestIdx >= 0) { map[f] = bestIdx; used[bestIdx] = true; }
       });
     });
     return map;
+  }
+
+  // A person can say which heading holds which field: {team: 'Squad', institution: '(none)'}.
+  function applyColumns(map, headers, columns) {
+    var out = {};
+    Object.keys(map).forEach(function (f) { out[f] = map[f]; });
+    var notes = [];
+    Object.keys(columns || {}).forEach(function (f) {
+      var want = columns[f];
+      if (want == null || want === '') return;
+      if (want === '(none)') { delete out[f]; return; }
+      var idx = -1;
+      headers.forEach(function (h, i) { if (idx < 0 && key(h) === key(want)) idx = i; });
+      if (idx < 0) { notes.push('The column "' + want + '" chosen for ' + f + ' is not in this file.'); return; }
+      Object.keys(out).forEach(function (g) { if (out[g] === idx) delete out[g]; });
+      out[f] = idx;
+    });
+    return { map: out, notes: notes };
   }
 
   // ------------------------------------------------------------------
@@ -1418,29 +1455,35 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   // ------------------------------------------------------------------
   var TEAM_FIELDS = {
     timestamp: ['timestamp', 'submitted', 'submitted at', 'submission date', 'completion time', 'start time', 'date submitted', 'created', 'created at', 'response date', 'date'],
-    team: ['team name', 'team', 'name of team', 'name of your team', 'group name', 'group', 'team or group name', 'your team name', 'team title', 'team name if known'],
+    team: ['team name', 'team', 'name of team', 'name of your team', 'group name', 'group', 'team or group name', 'your team name', 'team title', 'team name if known',
+      'what is your team called', 'squad', 'squad name', 'entry name', 'startup name', 'venture name', 'business name', 'company name', 'project name', 'project title', 'team or project name', 'team project name'],
     institution: ['university', 'institution', 'uni', 'college', 'school', 'society', 'organisation', 'organization', 'affiliation', 'university or institution', 'where do you study', 'home university', 'university college', 'which university do you attend', 'institution name'],
-    members: ['members', 'team members', 'member names', 'names of team members', 'names of all team members', 'participants', 'team member names', 'full names of team members', 'who is in your team'],
+    members: ['members', 'team members', 'member names', 'names of team members', 'names of all team members', 'participants', 'team member names', 'full names of team members', 'who is in your team',
+      'people', 'names', 'members names', 'team members names', 'student names', 'names of students', 'who is in the team'],
     email: ['email', 'email address', 'e mail', 'contact email', 'team email', 'lead email', 'captain email', 'your email', 'email address of team lead', 'contact email address'],
     contact: ['team lead', 'captain', 'lead', 'contact', 'contact name', 'your name', 'lead contact', 'team captain', 'team leader', 'name of team lead', 'lead name'],
     availability: ['availability', 'available', 'constraints', 'timing constraints', 'time constraints', 'any timing constraints', 'timing', 'not available', 'unavailable', 'any constraints on timing', 'when can you present'],
     earliest: ['earliest', 'not before', 'available from', 'arrival time', 'earliest start'],
     latest: ['latest', 'must finish by', 'available until', 'leave by', 'latest finish'],
     notes: ['notes', 'comments', 'anything else', 'additional information', 'other information', 'access needs', 'anything we should know'],
-    person: ['name', 'full name', 'student name', 'participant name', 'attendee name', 'participant', 'attendee'],
+    person: ['name', 'full name', 'student name', 'participant name', 'attendee name', 'participant', 'attendee', 'your name', 'your full name', 'name of attendee', 'participant full name', 'student full name'],
     first: ['first name', 'forename', 'given name', 'first'],
     last: ['last name', 'surname', 'family name', 'last'],
     year: ['year', 'year of study', 'study year', 'current year of study'],
     course: ['course', 'degree', 'programme', 'program', 'subject', 'degree programme']
   };
-  var ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  var TEAM_STRICT = { exact: ['person', 'first', 'last', 'year'], start: [] };
+  var JUDGE_STRICT = { exact: [], start: ['name'] };
+  var SCORE_STRICT = { exact: [], start: ['judge'] };
+  var ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 };
   // "Member 2 name", "Team member 3 - email", "Second member's full name", "Participant 4"
   function memberColumn(h) {
     var k = key(h);
-    var m = /^(?:team )?(?:member|participant|student|teammate|person)s? ?(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six)(?: s)?(?: (.*))?$/.exec(k) ||
+    var m = /^(?:team )?(?:member|participant|student|teammate|person)s? ?(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth|one|two|three|four|five|six|[a-f])(?: s)?(?: (.*))?$/.exec(k) ||
       /^(\d+|first|second|third|fourth|fifth|sixth|seventh|eighth)(?: st| nd| rd| th)? (?:team )?(?:member|participant|student|teammate)(?: s)?(?: (.*))?$/.exec(k) ||
       /^(?:name|full name|email|email address)(?: of)? (?:team )?(?:member|participant) ?(\d+)()$/.exec(k);
     if (!m) return null;
+    if (m[1].length === 1 && /^[a-f]$/.test(m[1]) && /^mail/.test(m[2] || '')) return null;
     var n = /^\d+$/.test(m[1]) ? +m[1] : ORDINALS[m[1]];
     if (!n) return null;
     var rest = m[2] || '';
@@ -1467,10 +1510,26 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     });
     return out;
   }
-  function headerRowIndex(rows, fields, need) {
+  // Two team names that are probably the same team typed differently.
+  function similarTeamKey(a, b) {
+    if (a.length < 4 || b.length < 4) return false;
+    if (a + 's' === b || b + 's' === a || a + 'es' === b || b + 'es' === a) return true;
+    var n = Math.min(a.length, b.length);
+    var cap = n >= 10 ? 2 : n >= 5 ? 1 : 0;
+    return cap > 0 && levenshtein(a, b, cap) <= cap;
+  }
+  // The spelling most rows use (ties: the first seen).
+  function commonName(recs) {
+    var count = {}, best = recs[0].name;
+    recs.forEach(function (x) { count[x.name] = (count[x.name] || 0) + 1; });
+    recs.forEach(function (x) { if (count[x.name] > count[best]) best = x.name; });
+    return best;
+  }
+  function headerRowIndex(rows, fields, need, strict, columns) {
     for (var i = 0; i < Math.min(rows.length, 12); i++) {
       if (isBlankRow(rows[i])) continue;
-      var map = matchHeaders(rows[i], fields);
+      if (columns && columns[need] && columns[need] !== '(none)' && rows[i].some(function (h) { return key(h) === key(columns[need]); })) return i;
+      var map = matchHeaders(rows[i], fields, strict);
       var n = Object.keys(map).length;
       var memberCols = rows[i].filter(function (h) { return memberColumn(h); }).length;
       if (map[need] != null || (need === 'team' && memberCols >= 2 && n >= 1)) return i;
@@ -1487,15 +1546,23 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     if (!rows.length || rows.every(isBlankRow)) {
       return { teams: [], issues: [{ level: 'error', message: 'The file is empty.' }], layout: 'none', columns: {} };
     }
-    var hi = headerRowIndex(rows, TEAM_FIELDS, 'team');
+    var hi = headerRowIndex(rows, TEAM_FIELDS, 'team', TEAM_STRICT, opts.columns);
     if (hi < 0) {
-      return { teams: [], issues: [{ level: 'error', message: 'Could not find a team name column. The first row should be headings such as "Team name", "University" and "Member 1 name". Download the template to see the layout.' }], layout: 'none', columns: {} };
+      var firstRow = rows.filter(function (r) { return !isBlankRow(r); })[0];
+      return { teams: [], issues: [{ level: 'error', message: 'Could not find a team name column. The first row should be headings such as "Team name", "University" and "Member 1 name". Choose the team name column below, or download the template to see the layout.' }], layout: 'none', columns: {}, headers: firstRow.map(clean) };
     }
     var headers = rows[hi];
-    var map = matchHeaders(headers, TEAM_FIELDS);
+    var applied = applyColumns(matchHeaders(headers, TEAM_FIELDS, TEAM_STRICT), headers, opts.columns);
+    var map = applied.map;
+    applied.notes.forEach(function (n) { issues.push({ level: 'warn', message: n }); });
+    if (map.team == null) {
+      return { teams: [], issues: issues.concat([{ level: 'error', message: 'No column is set for the team name. Choose it below.' }]), layout: 'none', columns: map, headers: headers.map(clean) };
+    }
+    var takenCols = {};
+    Object.keys(map).forEach(function (f) { takenCols[map[f]] = true; });
     var memberCols = {};
     headers.forEach(function (h, idx) {
-      if (map.team === idx) return;
+      if (takenCols[idx]) return;
       var mc = memberColumn(h);
       if (mc && mc.what !== 'other') {
         memberCols[mc.n] = memberCols[mc.n] || {};
@@ -1540,7 +1607,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
         earliest: cell(row, 'earliest'), latest: cell(row, 'latest'), notes: cell(row, 'notes'), members: []
       };
       if (layout === 'person-per-row') {
-        var pname = cell(row, 'person') || clean(cell(row, 'first') + ' ' + cell(row, 'last'));
+        var pname = map.first != null && map.last != null ? clean(cell(row, 'first') + ' ' + cell(row, 'last')) : (cell(row, 'person') || clean(cell(row, 'first') + ' ' + cell(row, 'last')));
         if (pname) rec.members.push({ name: pname, email: rec.email });
       } else {
         memberNums.forEach(function (n) {
@@ -1557,13 +1624,34 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       if (!byKey[k]) { byKey[k] = []; order.push(k); }
       byKey[k].push(rec);
     });
+    if (layout === 'person-per-row') {
+      // A lone row whose team name is a near-miss for a bigger team ("Hawk" for "Hawks") joins it.
+      order.slice().forEach(function (k) {
+        if (!byKey[k] || byKey[k].length >= teamSize.min) return;
+        var best = null, bestN = 0;
+        order.forEach(function (k2) {
+          if (k2 === k || !byKey[k2] || byKey[k2].length <= byKey[k].length) return;
+          if (similarTeamKey(k, k2) && byKey[k2].length > bestN) { best = k2; bestN = byKey[k2].length; }
+        });
+        if (!best) return;
+        issues.push({ level: 'info', line: byKey[k][0].line, message: 'Read "' + byKey[k][0].name + '" (row' + (byKey[k].length > 1 ? 's ' : ' ') + byKey[k].map(function (x) { return x.line; }).join(', ') + ') as ' + commonName(byKey[best]) + ': it looks like the same team spelt differently.' });
+        byKey[best] = byKey[best].concat(byKey[k]).sort(function (a, b) { return a.line - b.line; });
+        delete byKey[k];
+      });
+      order = order.filter(function (k) { return !!byKey[k]; });
+    }
     var teams = [];
     var taken = {};
     order.forEach(function (k) {
       var recs = byKey[k];
       var team;
       if (layout === 'person-per-row') {
+        var canonical = commonName(recs);
+        var spellings = [];
+        recs.forEach(function (x) { if (x.name !== canonical && spellings.indexOf(x.name) < 0 && teamKey(x.name) === k) spellings.push(x.name); });
+        if (spellings.length) issues.push({ level: 'info', message: 'Rows for ' + canonical + ' also spell it ' + listText(spellings.map(function (x) { return '"' + x + '"'; })) + '; all read as ' + canonical + '.' });
         team = recs[0];
+        team.name = canonical;
         var members = [];
         var seen = {};
         recs.forEach(function (rr) {
@@ -1623,7 +1711,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       }
     });
     if (blankTeam === 0 && !teams.length) issues.push({ level: 'error', message: 'No teams found under the headings.' });
-    return { teams: teams, issues: issues, layout: layout, columns: map, delimiter: parsed.delimiter, rowsRead: dataRows.length };
+    return { teams: teams, issues: issues, layout: layout, columns: map, headers: headers.map(clean), memberColumns: memberNums.length, delimiter: parsed.delimiter, rowsRead: dataRows.length };
   }
 
   // ------------------------------------------------------------------
@@ -1642,12 +1730,13 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     notes: ['notes', 'comments']
   };
   function yesish(v) { return /^(y|yes|true|1|x|chair|lead|senior|experienced|ok|happy)/.test(key(v)); }
-  function importJudges(text) {
+  function importJudges(text, opts) {
+    opts = opts || {};
     var issues = [];
     var parsed = parseDelimited(text);
     var rows = parsed.rows;
     if (!rows.length || rows.every(isBlankRow)) return { judges: [], issues: [{ level: 'error', message: 'The judges list is empty.' }] };
-    var hi = headerRowIndex(rows, JUDGE_FIELDS, 'name');
+    var hi = headerRowIndex(rows, JUDGE_FIELDS, 'name', JUDGE_STRICT, opts.columns);
     var map;
     var startRow;
     if (hi < 0) {
@@ -1655,7 +1744,12 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       map = { name: 0, organisation: 1 };
       startRow = 0;
       issues.push({ level: 'info', message: 'No headings found, so the first column is read as names and the second (if any) as organisations.' });
-    } else { map = matchHeaders(rows[hi], JUDGE_FIELDS); startRow = hi + 1; }
+    } else {
+      var applied = applyColumns(matchHeaders(rows[hi], JUDGE_FIELDS, JUDGE_STRICT), rows[hi], opts.columns);
+      map = applied.map;
+      applied.notes.forEach(function (n) { issues.push({ level: 'warn', message: n }); });
+      startRow = hi + 1;
+    }
     function cell(row, f) { return map[f] != null ? clean(row[map[f]]) : ''; }
     var judges = [], taken = {}, seen = {};
     for (var r = startRow; r < rows.length; r++) {
@@ -1683,8 +1777,9 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       });
     }
     if (!judges.length) issues.push({ level: 'error', message: 'No judges found.' });
+    var judgeHeaders = hi >= 0 ? rows[hi].map(clean) : [];
     if (judges.length && !judges.some(function (j) { return j.chair; })) issues.push({ level: 'info', message: 'Nobody is marked as able to chair a panel, so panels are built without a named chair. Add a "Role" column with "chair" to mark them.' });
-    return { judges: judges, issues: issues };
+    return { judges: judges, issues: issues, columns: map, headers: judgeHeaders };
   }
 
   // ------------------------------------------------------------------
@@ -2451,7 +2546,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     var hi = -1, map = null;
     for (var i = 0; i < Math.min(rows.length, 12); i++) {
       if (isBlankRow(rows[i])) continue;
-      var m = matchHeaders(rows[i], SCORE_FIELDS);
+      var m = matchHeaders(rows[i], SCORE_FIELDS, SCORE_STRICT);
       // matrix: first cell blank or "Team", the other headings are judges' names
       var judgeHits = rows[i].slice(1).filter(function (h) { return clean(h) && matchByName(h, judges, personKey); }).length;
       var jcolIsName = m.judge != null && m.judge > 0 && clean(rows[i][m.judge]) !== '' && matchByName(rows[i][m.judge], judges, personKey) !== null;
@@ -2952,16 +3047,18 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   // The whole pipeline, from a saved project to everything the app shows
   // ------------------------------------------------------------------
   function emptyProject() {
-    return { app: 'fair-hearing', version: VERSION, format: defaultFormat(), sources: { teams: '', judges: '', scores: [] }, conflicts: { add: [], dismiss: [] }, draw: null, final: { panel: [], finalists: null }, savedAt: '' };
+    return { app: 'fair-hearing', version: VERSION, format: defaultFormat(), sources: { teams: '', judges: '', scores: [], teamsColumns: {}, judgesColumns: {} }, conflicts: { add: [], dismiss: [] }, draw: null, final: { panel: [], finalists: null }, savedAt: '' };
   }
   function runAll(project) {
     var p = project || emptyProject();
     var format = normaliseFormat(p.format);
     var out = { format: format, issues: { teams: [], judges: [], conflicts: [], scores: [], draw: [] } };
-    var ti = p.sources.teams ? importTeams(p.sources.teams, { teamSize: format.teamSize }) : { teams: [], issues: [] };
-    var ji = p.sources.judges ? importJudges(p.sources.judges) : { judges: [], issues: [] };
+    var ti = p.sources.teams ? importTeams(p.sources.teams, { teamSize: format.teamSize, columns: p.sources.teamsColumns }) : { teams: [], issues: [], columns: {}, headers: [] };
+    var ji = p.sources.judges ? importJudges(p.sources.judges, { columns: p.sources.judgesColumns }) : { judges: [], issues: [], columns: {}, headers: [] };
     out.teams = ti.teams; out.issues.teams = ti.issues; out.teamLayout = ti.layout;
+    out.teamColumns = { columns: ti.columns || {}, headers: ti.headers || [] };
     out.judges = ji.judges; out.issues.judges = ji.issues;
+    out.judgeColumns = { columns: ji.columns || {}, headers: ji.headers || [] };
     var cf = findConflicts(out.teams, out.judges, { sameInstitution: format.sameInstitutionConflict, manual: p.conflicts });
     out.conflicts = cf.conflicts; out.issues.conflicts = cf.issues;
     out.draw = p.draw || null;
@@ -3287,7 +3384,9 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     if (p.version > VERSION) throw new Error('This project was saved by a newer version of Fair hearing.');
     var e = emptyProject();
     e.format = normaliseFormat(p.format);
-    e.sources = { teams: String((p.sources || {}).teams || ''), judges: String((p.sources || {}).judges || ''), scores: ((p.sources || {}).scores || []).map(function (f) { return { name: String(f.name || 'scores.csv'), text: String(f.text || '') }; }) };
+    var src = p.sources || {};
+    var cols = function (c) { var o = {}; Object.keys(c && typeof c === 'object' && !Array.isArray(c) ? c : {}).forEach(function (k) { if (typeof c[k] === 'string') o[k] = c[k]; }); return o; };
+    e.sources = { teams: String(src.teams || ''), judges: String(src.judges || ''), scores: (src.scores || []).map(function (f) { return { name: String(f.name || 'scores.csv'), text: String(f.text || '') }; }), teamsColumns: cols(src.teamsColumns), judgesColumns: cols(src.judgesColumns) };
     e.conflicts = { add: ((p.conflicts || {}).add || []).slice(), dismiss: ((p.conflicts || {}).dismiss || []).slice() };
     e.draw = p.draw || null;
     e.final = { panel: ((p.final || {}).panel || []).slice(), finalists: (p.final || {}).finalists || null };
@@ -3301,7 +3400,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     parseDelimited: parseDelimited, sniffDelimiter: sniffDelimiter, matchHeaders: matchHeaders,
     parseClock: parseClock, fmtClock: fmtClock, parseWindow: parseWindow, parseStamp: parseStamp, parseDate: parseDate, longDate: longDate, dayOfWeek: dayOfWeek,
     defaultFormat: defaultFormat, normaliseFormat: normaliseFormat,
-    importTeams: importTeams, importJudges: importJudges, memberColumn: memberColumn, splitPeople: splitPeople,
+    importTeams: importTeams, importJudges: importJudges, applyColumns: applyColumns, TEAM_FIELDS: TEAM_FIELDS, JUDGE_FIELDS: JUDGE_FIELDS, similarTeamKey: similarTeamKey, memberColumn: memberColumn, splitPeople: splitPeople,
     emailDomain: emailDomain, sameOrg: sameOrg, findConflicts: findConflicts,
     makeRng: makeRng, randInt: randInt, shuffle: shuffle,
     heatTiming: heatTiming, finalTiming: finalTiming, drawContext: drawContext, penalty: penalty, makeDraw: makeDraw, describeDraw: describeDraw, drawToState: drawToState, drawFits: drawFits, heatSchedule: heatSchedule,
@@ -3401,7 +3500,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   // ------------------------------------------------------------------
   // State
   // ------------------------------------------------------------------
-  var S = { project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {} };
+  var S = { project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {}, openCols: {} };
 
   function sampleProject() {
     return FH.loadProject($('#sample-project').textContent);
@@ -3568,9 +3667,9 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   function renderSignups() {
     var o = S.out;
     var tLines = o.teams.length ? '<p class="summary-line">Read ' + plural(o.teams.length, 'team') + ' (' + (o.teamLayout === 'person-per-row' ? 'one row per person' : 'one row per team') + ').</p>' : '';
-    $('#report-teams').innerHTML = tLines + issuesHtml(o.issues.teams, 'teams');
+    $('#report-teams').innerHTML = tLines + columnsHtml('teams') + issuesHtml(o.issues.teams, 'teams');
     var jLines = o.judges.length ? '<p class="summary-line">Read ' + plural(o.judges.length, 'judge') + ', ' + o.judges.filter(function (j) { return j.chair; }).length + ' able to chair.</p>' : '';
-    $('#report-judges').innerHTML = jLines + issuesHtml(o.issues.judges, 'judges');
+    $('#report-judges').innerHTML = jLines + columnsHtml('judges') + issuesHtml(o.issues.judges, 'judges');
     var tb = byId(o.teams), jb = byId(o.judges);
     var live = o.conflicts.filter(function (c) { return !c.dismissed; }).length;
     $('#conflict-count').textContent = o.conflicts.length ? live + ' apply' + (o.conflicts.length > live ? ', ' + (o.conflicts.length - live) + ' dismissed' : '') : '';
@@ -3597,8 +3696,32 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       return '<tr><td><strong>' + esc(j.name) + '</strong>' + (j.chair ? ' <span class="chip chair">chair</span>' : '') + (j.conflictsText ? '<br><span class="muted" style="font-size:.8rem">Declared: ' + esc(j.conflictsText) + '</span>' : '') + '</td><td>' + esc(j.organisation || '–') + '</td><td class="mono" style="font-size:.8rem">' + esc(times) + '</td><td class="num">' + (j.maxSessions < 99 ? j.maxSessions : '–') + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">No judges yet. Drop the judges list above.</p>';
   }
-  function setSource(which, text, label) {
+  var COL_LABELS = {
+    teams: { team: 'Team name', institution: 'Institution', members: 'Members (a list in one cell)', person: 'Person (one row each)', first: 'First name', last: 'Last name', email: 'Email', contact: 'Team lead', availability: 'Timing notes', timestamp: 'Submitted at' },
+    judges: { name: 'Name', organisation: 'Organisation', email: 'Email', role: 'Role or chair', availability: 'Availability', from: 'Free from', until: 'Free until', conflicts: 'Declared conflicts', maxSessions: 'Most sessions' }
+  };
+  // Which heading each field was read from, and a way to choose another.
+  function columnsHtml(which) {
+    var info = which === 'teams' ? S.out.teamColumns : S.out.judgeColumns;
+    if (!info || !info.headers.length) return '';
+    var labels = COL_LABELS[which];
+    var chosen = S.project.sources[which + 'Columns'] || {};
+    var found = Object.keys(labels).filter(function (f) { return info.columns[f] != null; });
+    var missingTeam = which === 'teams' && info.columns.team == null;
+    var summary = found.map(function (f) { return labels[f] + ' \u2190 \u201c' + info.headers[info.columns[f]] + '\u201d'; }).join(' \u00b7 ');
+    var touched = Object.keys(chosen).some(function (f) { return chosen[f]; });
+    var h = '<details class="cols"' + (missingTeam || S.openCols[which] ? ' open' : '') + ' data-cols="' + which + '"><summary><span class="cols-title">' + (missingTeam ? 'Choose the team name column' : 'Columns read') + (touched ? ' (some chosen by hand)' : '') + '</span>' + (summary ? '<span class="cols-sum">' + esc(summary) + '</span>' : '') + '</summary><div class="cols-grid">';
+    h += Object.keys(labels).map(function (f) {
+      var auto = info.columns[f] != null && !chosen[f] ? 'automatic: ' + info.headers[info.columns[f]] : 'automatic';
+      return '<label>' + esc(labels[f]) + '<select data-col="' + which + '" data-field="' + f + '"><option value="">' + esc(auto) + '</option><option value="(none)"' + (chosen[f] === '(none)' ? ' selected' : '') + '>do not use</option>' +
+        info.headers.filter(function (x) { return x; }).map(function (x) { return '<option value="' + esc(x) + '"' + (chosen[f] === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>';
+    }).join('');
+    h += '</div>' + (touched ? '<button type="button" class="link-btn" data-resetcols="' + which + '">Go back to reading the columns automatically</button>' : '') + '</details>';
+    return h;
+  }
+  function setSource(which, text, label, keepColumns) {
     S.project.sources[which] = text;
+    if (!keepColumns && (which === 'teams' || which === 'judges')) S.project.sources[which + 'Columns'] = {};
     if (which === 'teams' || which === 'judges') {
       // keep conflict overrides only for people who still exist
       S.project.final = { panel: [], finalists: null };
@@ -4229,8 +4352,9 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     });
     // global clicks
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-go],[data-act],[data-more],[data-download],[data-dismiss],[data-unadd],[data-rmbreak],[data-rmitem],[data-rmcrit],[data-rmscore],[data-cell],[data-mode],[data-method],[data-dl],[data-print],[data-copy],#toggle-panels,#unpin-all,#final-auto,.standing-row');
+      var t = e.target.closest('[data-resetcols],[data-go],[data-act],[data-more],[data-download],[data-dismiss],[data-unadd],[data-rmbreak],[data-rmitem],[data-rmcrit],[data-rmscore],[data-cell],[data-mode],[data-method],[data-dl],[data-print],[data-copy],#toggle-panels,#unpin-all,#final-auto,.standing-row');
       if (!t) return;
+      if (t.hasAttribute('data-resetcols')) { var rw = t.getAttribute('data-resetcols'); S.project.sources[rw + 'Columns'] = {}; S.openCols[rw] = true; changed(); return; }
       if (t.hasAttribute('data-go')) { show(t.getAttribute('data-go'), true); return; }
       if (t.hasAttribute('data-more')) { var k = t.getAttribute('data-more'); S.more[k] = !S.more[k]; renderAll(); return; }
       if (t.hasAttribute('data-download')) { doDownload(t.getAttribute('data-download')); return; }
@@ -4298,8 +4422,8 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       zone.addEventListener('dragleave', function () { zone.classList.remove('over'); });
       zone.addEventListener('drop', function (e) { e.preventDefault(); zone.classList.remove('over'); takeFiles(p[1], Array.prototype.slice.call(e.dataTransfer.files)); });
     });
-    $('#read-teams').addEventListener('click', function () { setSource('teams', $('#paste-teams').value, 'the pasted teams'); });
-    $('#read-judges').addEventListener('click', function () { setSource('judges', $('#paste-judges').value, 'the pasted judges'); });
+    $('#read-teams').addEventListener('click', function () { setSource('teams', $('#paste-teams').value, 'the pasted teams', true); });
+    $('#read-judges').addEventListener('click', function () { setSource('judges', $('#paste-judges').value, 'the pasted judges', true); });
     $('#read-scores').addEventListener('click', function () {
       var txt = $('#paste-scores').value;
       if (!txt.trim()) { toast('Paste a score sheet first'); return; }
@@ -4312,6 +4436,21 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       S.project.sources.scores.push({ name: 'messy-scores.csv', text: MESSY_SCORES });
       changed(); toast('Added a messy hand-typed sheet: see what it made of it');
     });
+    // column choices
+    $('#view-signups').addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t.hasAttribute('data-col')) return;
+      var which = t.getAttribute('data-col'), field = t.getAttribute('data-field');
+      var cols = S.project.sources[which + 'Columns'] = S.project.sources[which + 'Columns'] || {};
+      if (t.value) cols[field] = t.value; else delete cols[field];
+      S.openCols[which] = true;
+      changed();
+      toast(t.value === '(none)' ? COL_LABELS[which][field] + ' is not read from any column now' : t.value ? 'Reading ' + COL_LABELS[which][field].toLowerCase() + ' from \u201c' + t.value + '\u201d' : 'Reading ' + COL_LABELS[which][field].toLowerCase() + ' automatically');
+    });
+    $('#view-signups').addEventListener('toggle', function (e) {
+      var d = e.target;
+      if (d.hasAttribute && d.hasAttribute('data-cols')) S.openCols[d.getAttribute('data-cols')] = d.open;
+    }, true);
     // conflicts
     $('#f-same-inst').addEventListener('change', function () { S.project.format.sameInstitutionConflict = this.checked; changed(); });
     $('#add-conflict').addEventListener('submit', function (e) {

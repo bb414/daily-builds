@@ -99,9 +99,21 @@ def load_project_file(path):
         raise JobError("%s: %s" % (os.path.basename(path), e)) from None
 
 
-def build_project(project=None, teams=None, judges=None, scores=None):
+def parse_column_choices(pairs):
+    """["team=Crew", "institution="] into {"team": "Crew", "institution": "(none)"}, as the app stores them."""
+    out = {}
+    for pair in pairs or []:
+        if "=" not in pair:
+            raise JobError('Column choices look like FIELD=HEADING, for example "team=Crew"; got "%s".' % pair)
+        field, heading = pair.split("=", 1)
+        out[field.strip()] = heading.strip() or "(none)"
+    return out
+
+
+def build_project(project=None, teams=None, judges=None, scores=None, team_columns=None, judge_columns=None):
     """A project from a saved project file, or from a teams and a judges CSV.
-    Teams, judges or scores given alongside a project replace the project's own."""
+    Teams, judges or scores given alongside a project replace the project's own.
+    Column choices (FIELD=HEADING) override the automatic reading of headings."""
     names = {"teams": "Teams", "judges": "Judges"}
     if project:
         p = load_project_file(project)
@@ -118,6 +130,10 @@ def build_project(project=None, teams=None, judges=None, scores=None):
         names["judges"] = os.path.basename(judges)
     if scores:
         p["sources"]["scores"] = [{"name": os.path.basename(f), "text": read_text(f)} for f in sheet_files(scores)]
+    if team_columns:
+        p["sources"]["teamsColumns"] = dict(p["sources"].get("teamsColumns") or {}, **parse_column_choices(team_columns))
+    if judge_columns:
+        p["sources"]["judgesColumns"] = dict(p["sources"].get("judgesColumns") or {}, **parse_column_choices(judge_columns))
     return p, names
 
 
@@ -146,9 +162,9 @@ def _count_levels(groups):
 # ----------------------------------------------------------------------
 # check
 # ----------------------------------------------------------------------
-def check(project=None, teams=None, judges=None, scores=None):
+def check(project=None, teams=None, judges=None, scores=None, team_columns=None, judge_columns=None):
     """Read everything and report every issue, grouped by file."""
-    p, names = build_project(project, teams, judges, scores)
+    p, names = build_project(project, teams, judges, scores, team_columns, judge_columns)
     st = M.run_all(p)
     groups = [{"file": names["teams"], "issues": st["issues"]["teams"]},
               {"file": names["judges"], "issues": st["issues"]["judges"]},
@@ -219,9 +235,9 @@ def utc_stamp():
 
 
 def draw(project=None, teams=None, judges=None, scores=None, format_path=None, event=None, date=None, rooms=None, start=None,
-         panel=None, seed=None, tries=1, out=None, stamp=None):
+         panel=None, seed=None, tries=1, out=None, stamp=None, team_columns=None, judge_columns=None):
     """Make the draw (trying several seeds if asked) and write everything the day needs."""
-    p, names = build_project(project, teams, judges, scores)
+    p, names = build_project(project, teams, judges, scores, team_columns, judge_columns)
     if tries is None or tries < 1:
         raise JobError("--tries must be 1 or more.")
     p["format"] = make_format(p["format"] if project else M.default_format(), format_path, event, date, rooms, start, panel, seed)
