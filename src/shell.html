@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fair hearing</title>
+<meta name="description" content="Run a judged case or pitch competition from the sign-up export to the results: a conflict-free draw, score sheets, fair results that allow for tough and lenient judges, and feedback for every team. Works offline; nothing leaves your device.">
+<style>
+{{FONTS}}
+{{STYLE}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the tool</a>
+
+<header class="hero" id="top">
+  <div class="hero-inner">
+    <div class="hero-text">
+      <p class="kicker"><span class="kicker-tag">Programme no. 01</span><span>Competition day</span><span class="dot" aria-hidden="true"></span><span>From sign-up sheet to results</span></p>
+      <h1 class="title"><span class="title-a">Fair</span> <span class="title-b">hearing</span></h1>
+      <p class="lede">Run a case or pitch competition from the sign-up export to the results: draw the heats, keep conflicted judges off the panels, read the score sheets and rank every team fairly, even when some judges mark harder than others.</p>
+      <ul class="stamps" aria-label="About this tool">
+        <li class="stamp">Runs on your device</li>
+        <li class="stamp">Nothing is uploaded</li>
+        <li class="stamp stamp-pink">Sample: an invented competition</li>
+      </ul>
+      <div class="hero-actions">
+        <button type="button" class="btn btn-primary" id="hero-own">Use your own sign-ups</button>
+        <button type="button" class="btn btn-ghost" id="hero-open">Open a saved project</button>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 600 450" class="scene" role="presentation" focusable="false">
+        <defs>
+          <pattern id="dots-pink" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="2" fill="#ff4f9e"/></pattern>
+          <pattern id="dots-blue" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#2f4cd6"/></pattern>
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="2.4" height="7" fill="#2f4cd6"/></pattern>
+          <clipPath id="spot"><circle cx="318" cy="196" r="178"/></clipPath>
+        </defs>
+        <!-- spotlight and halftone -->
+        <circle cx="318" cy="196" r="178" fill="#ffd23f"/>
+        <rect x="120" y="190" width="240" height="190" fill="url(#dots-pink)" opacity=".55" clip-path="url(#spot)"/>
+        <!-- clock -->
+        <g transform="translate(78 78)">
+          <circle r="38" fill="#f6f1e6" stroke="#1d1b33" stroke-width="4"/>
+          <circle r="38" fill="none" stroke="#ff4f9e" stroke-width="4" transform="translate(3 2)" style="mix-blend-mode:multiply" opacity=".8"/>
+          <g stroke="#1d1b33" stroke-width="3" stroke-linecap="round">
+            <line x1="0" y1="-30" x2="0" y2="-25"/><line x1="30" y1="0" x2="25" y2="0"/><line x1="0" y1="30" x2="0" y2="25"/><line x1="-30" y1="0" x2="-25" y2="0"/>
+            <line x1="0" y1="0" x2="10" y2="-15" stroke-width="5"/><line x1="0" y1="0" x2="0" y2="26" stroke="#2f4cd6"/>
+          </g>
+          <circle r="4" fill="#1d1b33"/>
+        </g>
+        <!-- room sign -->
+        <g transform="translate(470 12)">
+          <line x1="22" y1="0" x2="30" y2="30" stroke="#1d1b33" stroke-width="2.5"/>
+          <line x1="88" y1="0" x2="80" y2="30" stroke="#1d1b33" stroke-width="2.5"/>
+          <rect x="4" y="30" width="104" height="42" rx="5" fill="#2f4cd6"/>
+          <rect x="8" y="34" width="104" height="42" rx="5" fill="#ff4f9e" style="mix-blend-mode:multiply" opacity=".55"/>
+          <text x="56" y="58" text-anchor="middle" font-family="Fragment Mono, monospace" font-size="17" fill="#f6f1e6" letter-spacing="2">ROOM B</text>
+        </g>
+        <!-- screen -->
+        <g>
+          <line x1="250" y1="222" x2="236" y2="300" stroke="#1d1b33" stroke-width="4"/>
+          <line x1="404" y1="222" x2="418" y2="300" stroke="#1d1b33" stroke-width="4"/>
+          <rect x="196" y="58" width="262" height="168" rx="4" fill="#f6f1e6" stroke="#1d1b33" stroke-width="4"/>
+          <rect x="214" y="76" width="130" height="12" rx="3" fill="#1d1b33"/>
+          <rect x="214" y="94" width="88" height="7" rx="3" fill="#2f4cd6" opacity=".55"/>
+          <g>
+            <rect x="226" y="164" width="30" height="44" fill="#2f4cd6"/>
+            <rect x="268" y="146" width="30" height="62" fill="#2f4cd6"/>
+            <rect x="310" y="126" width="30" height="82" fill="#2f4cd6"/>
+            <rect x="352" y="104" width="30" height="104" fill="#ff4f9e" style="mix-blend-mode:multiply"/>
+            <rect x="356" y="100" width="30" height="104" fill="url(#hatch)" opacity=".5"/>
+          </g>
+          <path d="M222 150 L300 122 L352 106 L404 82" fill="none" stroke="#ff4f9e" stroke-width="5" stroke-linecap="round" style="mix-blend-mode:multiply"/>
+          <path d="M392 78 L408 80 L400 94" fill="none" stroke="#ff4f9e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="214" y1="210" x2="440" y2="210" stroke="#1d1b33" stroke-width="2"/>
+          <text x="440" y="96" text-anchor="end" font-family="Fragment Mono, monospace" font-size="11" fill="#1d1b33">GO</text>
+        </g>
+        <!-- presenters -->
+        <g>
+          <path d="M96 300 Q98 236 128 230 Q158 236 160 300 Z" fill="#2f4cd6"/>
+          <circle cx="128" cy="206" r="20" fill="#2f4cd6"/>
+          <path d="M146 246 L196 196" stroke="#2f4cd6" stroke-width="11" stroke-linecap="round"/>
+          <path d="M150 300 Q153 248 178 243 Q203 248 206 300 Z" fill="#ff4f9e" style="mix-blend-mode:multiply"/>
+          <circle cx="178" cy="222" r="17" fill="#ff4f9e" style="mix-blend-mode:multiply"/>
+          <path d="M62 300 Q64 252 86 247 Q108 252 110 300 Z" fill="#ff4f9e" style="mix-blend-mode:multiply" opacity=".85"/>
+          <circle cx="86" cy="228" r="16" fill="#ff4f9e" style="mix-blend-mode:multiply" opacity=".85"/>
+          <rect x="70" y="262" width="26" height="18" rx="2" fill="#f6f1e6" stroke="#1d1b33" stroke-width="2"/>
+        </g>
+        <!-- stage edge -->
+        <path d="M20 300 L580 300 L600 322 L0 322 Z" fill="#1d1b33"/>
+        <path d="M24 304 L578 304" stroke="#ffd23f" stroke-width="2" stroke-dasharray="10 8"/>
+        <!-- judges' table -->
+        <path d="M8 362 L592 362 L600 384 L0 384 Z" fill="#ff4f9e"/>
+        <rect x="0" y="384" width="600" height="66" fill="#2f4cd6"/>
+        <rect x="0" y="384" width="600" height="66" fill="url(#dots-pink)" opacity=".35"/>
+        <!-- judges, from behind, holding up marks -->
+        <g>
+          <line x1="150" y1="300" x2="150" y2="250" stroke="#1d1b33" stroke-width="5"/>
+          <circle cx="150" cy="232" r="25" fill="#f6f1e6" stroke="#1d1b33" stroke-width="4"/>
+          <text x="150" y="243" text-anchor="middle" font-family="Syne, sans-serif" font-weight="800" font-size="30" fill="#2f4cd6">7</text>
+          <path d="M104 368 Q106 318 140 312 Q172 318 176 368 Z" fill="#1d1b33"/>
+          <circle cx="140" cy="300" r="19" fill="#1d1b33"/>
+        </g>
+        <g>
+          <line x1="312" y1="292" x2="312" y2="240" stroke="#1d1b33" stroke-width="5"/>
+          <circle cx="312" cy="222" r="25" fill="#f6f1e6" stroke="#1d1b33" stroke-width="4"/>
+          <text x="312" y="233" text-anchor="middle" font-family="Syne, sans-serif" font-weight="800" font-size="30" fill="#2f4cd6">8</text>
+          <path d="M266 368 Q268 316 302 310 Q336 316 338 368 Z" fill="#2f4cd6" style="mix-blend-mode:multiply"/>
+          <path d="M266 368 Q268 316 302 310 Q336 316 338 368 Z" fill="url(#hatch)" opacity=".35"/>
+          <circle cx="302" cy="296" r="19" fill="#1d1b33"/>
+        </g>
+        <g>
+          <line x1="452" y1="300" x2="452" y2="252" stroke="#1d1b33" stroke-width="5"/>
+          <circle cx="452" cy="234" r="25" fill="#ff4f9e" stroke="#1d1b33" stroke-width="4"/>
+          <text x="452" y="245" text-anchor="middle" font-family="Syne, sans-serif" font-weight="800" font-size="30" fill="#1d1b33">4</text>
+          <path d="M408 368 Q410 318 444 312 Q476 318 480 368 Z" fill="#1d1b33"/>
+          <circle cx="444" cy="300" r="19" fill="#1d1b33"/>
+          <text x="452" y="196" text-anchor="middle" font-family="Fragment Mono, monospace" font-size="12" fill="#1d1b33">tough marker?</text>
+        </g>
+        <!-- recused tent card at the empty place -->
+        <g transform="translate(512 326) rotate(-4)">
+          <path d="M0 40 L14 0 L76 0 L62 40 Z" fill="#f6f1e6" stroke="#1d1b33" stroke-width="3"/>
+          <text x="38" y="25" text-anchor="middle" font-family="Fragment Mono, monospace" font-size="10.5" fill="#d0185f" transform="skewX(-12)" letter-spacing="1">RECUSED</text>
+        </g>
+        <!-- sparkles -->
+        <g fill="#ff4f9e">
+          <path d="M520 150 l5 12 l12 5 l-12 5 l-5 12 l-5 -12 l-12 -5 l12 -5 Z"/>
+          <path d="M36 170 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3 Z" fill="#2f4cd6"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+</header>
+
+<section class="figures" id="figures" aria-label="At a glance"></section>
+
+<div class="toolbar" id="toolbar">
+  <div class="toolbar-inner">
+    <p class="project-name" id="project-name"></p>
+    <div class="toolbar-actions">
+      <button type="button" class="btn btn-small" id="save-project">Save project</button>
+      <button type="button" class="btn btn-small btn-ghost" id="open-project-btn">Open project</button>
+      <button type="button" class="btn btn-small btn-ghost" id="new-project">Start afresh</button>
+    </div>
+  </div>
+</div>
+
+<nav class="tabs" aria-label="Views">
+  <div class="tabs-inner" role="tablist" id="tablist">
+    <button type="button" role="tab" id="tab-signups" aria-controls="view-signups" data-view="signups"><span class="tab-no">1</span><span class="tab-label">Sign-ups</span><span class="tab-sub" id="sub-signups">Teams and judges</span></button>
+    <button type="button" role="tab" id="tab-draw" aria-controls="view-draw" data-view="draw"><span class="tab-no">2</span><span class="tab-label">The draw</span><span class="tab-sub" id="sub-draw">Rooms, times, panels</span></button>
+    <button type="button" role="tab" id="tab-scores" aria-controls="view-scores" data-view="scores"><span class="tab-no">3</span><span class="tab-label">Score sheets</span><span class="tab-sub" id="sub-scores">Read and check</span></button>
+    <button type="button" role="tab" id="tab-results" aria-controls="view-results" data-view="results"><span class="tab-no">4</span><span class="tab-label">Results</span><span class="tab-sub" id="sub-results">Fair standings</span></button>
+    <button type="button" role="tab" id="tab-papers" aria-controls="view-papers" data-view="papers"><span class="tab-no">5</span><span class="tab-label">Take away</span><span class="tab-sub" id="sub-papers">Print, send, save</span></button>
+    <button type="button" role="tab" id="tab-how" aria-controls="view-how" data-view="how"><span class="tab-no">?</span><span class="tab-label">How it works</span><span class="tab-sub">And its limits</span></button>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+  <div id="notice"></div>
+
+  <!-- 1. Sign-ups -->
+  <section class="view" id="view-signups" role="tabpanel" aria-labelledby="tab-signups" hidden>
+    <div class="view-head">
+      <h2>Sign-ups <span class="h-sub">who is competing and who is judging</span></h2>
+      <p>Drop in the export from your sign-up form (Google Forms, Microsoft Forms, your union or ticketing site) and your judges list. One row per team or one row per person both work. Fair hearing reads what it can and tells you plainly what it could not.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card card-blue import-card" id="import-teams">
+        <h3><span class="h-icon" aria-hidden="true">T</span>Teams</h3>
+        <label class="drop" id="drop-teams">
+          <input type="file" id="file-teams" accept=".csv,.tsv,.txt,text/csv,text/plain" class="sr-file">
+          <span class="drop-big">Drop the sign-up export here</span>
+          <span class="drop-small">or choose a CSV or TSV file</span>
+        </label>
+        <details class="paste">
+          <summary>Paste or edit the text instead</summary>
+          <label for="paste-teams" class="sr-only">Teams as text</label>
+          <textarea id="paste-teams" rows="7" spellcheck="false" placeholder="Team name,University,Member 1 name,Member 1 email,..."></textarea>
+          <div class="row-actions"><button type="button" class="btn btn-small" id="read-teams">Read this text</button></div>
+        </details>
+        <div class="row-actions">
+          <button type="button" class="link-btn" data-download="teams-template">Download the teams template</button>
+          <button type="button" class="link-btn" id="try-messy">Try a messy export</button>
+        </div>
+        <div class="report" id="report-teams" aria-live="polite"></div>
+      </div>
+      <div class="card card-pink import-card" id="import-judges">
+        <h3><span class="h-icon" aria-hidden="true">J</span>Judges</h3>
+        <label class="drop" id="drop-judges">
+          <input type="file" id="file-judges" accept=".csv,.tsv,.txt,text/csv,text/plain" class="sr-file">
+          <span class="drop-big">Drop the judges list here</span>
+          <span class="drop-small">name, organisation, role, times, declared conflicts</span>
+        </label>
+        <details class="paste">
+          <summary>Paste or edit the text instead</summary>
+          <label for="paste-judges" class="sr-only">Judges as text</label>
+          <textarea id="paste-judges" rows="7" spellcheck="false" placeholder="Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest"></textarea>
+          <div class="row-actions"><button type="button" class="btn btn-small" id="read-judges">Read this text</button></div>
+        </details>
+        <div class="row-actions">
+          <button type="button" class="link-btn" data-download="judges-template">Download the judges template</button>
+        </div>
+        <div class="report" id="report-judges" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h3>Conflicts of interest <span class="h-sub" id="conflict-count"></span></h3>
+        <label class="check"><input type="checkbox" id="f-same-inst"> Treat judges from a team&rsquo;s own institution as conflicted</label>
+      </div>
+      <p class="muted">Found from what judges declared, shared institutions, shared email domains and judges who appear in a team. Conflicted judges are kept off every panel that hears that team. Dismiss any that do not apply, or add one by hand.</p>
+      <div id="conflict-list"></div>
+      <form class="inline-form" id="add-conflict">
+        <label>Judge <select id="ac-judge"></select></label>
+        <label>Team <select id="ac-team"></select></label>
+        <label class="grow">Why <input type="text" id="ac-reason" placeholder="e.g. supervised this team&rsquo;s project"></label>
+        <button type="submit" class="btn btn-small">Add conflict</button>
+      </form>
+    </div>
+    <div class="grid-2">
+      <div class="card"><h3>Teams <span class="h-sub" id="teams-count"></span></h3><div class="table-wrap" id="teams-table"></div></div>
+      <div class="card"><h3>Judges <span class="h-sub" id="judges-count"></span></h3><div class="table-wrap" id="judges-table"></div></div>
+    </div>
+  </section>
+
+  <!-- 2. The draw -->
+  <section class="view" id="view-draw" role="tabpanel" aria-labelledby="tab-draw" hidden>
+    <div class="view-head">
+      <h2>The draw <span class="h-sub">rooms, times and panels</span></h2>
+      <p>Set out the day, then make the draw: every team gets a room and a time, every room gets a panel, and nobody hears a team they are connected to. Panels change rooms at the break so that tough and lenient judges can be compared across rooms later.</p>
+    </div>
+    <div class="draw-layout">
+      <form class="card card-yellow settings" id="draw-settings" onsubmit="return false">
+        <h3>The day</h3>
+        <label>Competition name <input type="text" id="f-event"></label>
+        <label>Date <input type="date" id="f-date"></label>
+        <label>Rooms <input type="text" id="f-rooms" aria-describedby="rooms-help"></label>
+        <p class="help" id="rooms-help">Separate rooms with commas.</p>
+        <div class="field-row">
+          <label>Judges per panel <input type="number" min="1" max="9" id="f-panel"></label>
+          <label>Heats start <input type="time" id="f-start"></label>
+        </div>
+        <div class="field-row three">
+          <label>Present (min) <input type="number" min="0" max="120" id="f-present"></label>
+          <label>Questions (min) <input type="number" min="0" max="120" id="f-questions"></label>
+          <label>Scoring and change (min) <input type="number" min="0" max="120" id="f-changeover"></label>
+        </div>
+        <fieldset>
+          <legend>Breaks</legend>
+          <div id="breaks-list"></div>
+          <button type="button" class="link-btn" id="add-break">Add a break</button>
+        </fieldset>
+        <label>Panels change rooms
+          <select id="f-rotate">
+            <option value="breaks">at each break (recommended)</option>
+            <option value="every">every few slots</option>
+            <option value="never">never: one panel per room all day</option>
+          </select>
+        </label>
+        <label id="rotate-every-wrap">Every how many slots <input type="number" min="1" max="20" id="f-rotate-every"></label>
+        <fieldset>
+          <legend>Other times on the programme</legend>
+          <div id="items-list"></div>
+          <button type="button" class="link-btn" id="add-item">Add a programme item</button>
+        </fieldset>
+        <h3 class="sub-h">The final</h3>
+        <label class="check"><input type="checkbox" id="f-final-enabled"> Hold a final after the heats</label>
+        <div id="final-fields">
+          <label>Final room <input type="text" id="f-final-room"></label>
+          <div class="field-row">
+            <label>Judges on the final panel <input type="number" min="1" max="15" id="f-final-panel"></label>
+            <label>Gap after heats (min) <input type="number" min="0" max="240" id="f-final-gap"></label>
+          </div>
+          <div class="field-row three">
+            <label>Present <input type="number" min="0" max="120" id="f-final-present"></label>
+            <label>Questions <input type="number" min="0" max="120" id="f-final-questions"></label>
+            <label>Change <input type="number" min="0" max="120" id="f-final-changeover"></label>
+          </div>
+        </div>
+        <div class="draw-buttons">
+          <button type="button" class="btn btn-primary" id="make-draw">Make the draw</button>
+          <button type="button" class="btn btn-ghost" id="redraw">Try another draw</button>
+        </div>
+        <p class="help" id="draw-seed"></p>
+      </form>
+      <div class="draw-main">
+        <div class="card" id="draw-checks"></div>
+        <div class="card card-flat" id="order-of-play"></div>
+        <div class="card" id="linkage"></div>
+        <div class="card card-pink" id="final-card"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Score sheets -->
+  <section class="view" id="view-scores" role="tabpanel" aria-labelledby="tab-scores" hidden>
+    <div class="view-head">
+      <h2>Score sheets <span class="h-sub">read, check and chase</span></h2>
+      <p>Drop in the judges&rsquo; score sheets: a form&rsquo;s response export, one file per judge, a long list of criterion marks, or a grid of totals. Or type paper sheets in below. Fair hearing matches names, drops duplicates, flags marks that look mistyped and lists the sheets still missing.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card card-blue">
+        <h3>Bring in score sheets</h3>
+        <label class="drop" id="drop-scores">
+          <input type="file" id="file-scores" multiple accept=".csv,.tsv,.txt,text/csv,text/plain" class="sr-file">
+          <span class="drop-big">Drop score sheets here</span>
+          <span class="drop-small">one file or several at once</span>
+        </label>
+        <details class="paste">
+          <summary>Paste a sheet instead</summary>
+          <label for="paste-scores" class="sr-only">Score sheet as text</label>
+          <textarea id="paste-scores" rows="6" spellcheck="false" placeholder="Judge,Team,Problem structuring,Analysis and evidence,..."></textarea>
+          <div class="row-actions"><button type="button" class="btn btn-small" id="read-scores">Add this sheet</button></div>
+        </details>
+        <div class="row-actions"><button type="button" class="link-btn" data-download="score-template">Download a score template for this draw</button><button type="button" class="link-btn" id="try-messy-scores">Try a messy sheet</button></div>
+        <div id="score-files"></div>
+      </div>
+      <div class="card card-pink">
+        <h3>Type in a paper sheet</h3>
+        <form id="type-sheet" class="type-sheet" onsubmit="return false">
+          <div class="field-row">
+            <label>Judge <select id="ts-judge"></select></label>
+            <label>Team <select id="ts-team"></select></label>
+          </div>
+          <label>Round <select id="ts-round"><option value="Heats">Heats</option><option value="Final">Final</option></select></label>
+          <div id="ts-marks" class="ts-marks"></div>
+          <label>Comments for the team <textarea id="ts-comment" rows="2"></textarea></label>
+          <button type="submit" class="btn btn-small" id="ts-add">Add this sheet</button>
+        </form>
+      </div>
+    </div>
+    <div class="card" id="score-checks"></div>
+    <div class="card card-flat" id="score-board"></div>
+    <div class="grid-2">
+      <div class="card" id="tendencies"></div>
+      <div class="card card-yellow" id="rubric-card">
+        <h3>The marking scheme</h3>
+        <label>Start from <select id="f-rubric-template">
+          <option value="">Keep the current scheme</option>
+          <option value="case">Case competition</option>
+          <option value="pitch">Pitch competition</option>
+          <option value="moot">Moot</option>
+          <option value="hackathon">Hackathon</option>
+        </select></label>
+        <div id="rubric-list"></div>
+        <button type="button" class="link-btn" id="add-criterion">Add a criterion</button>
+        <p class="help">Each judge&rsquo;s sheet becomes a percentage: every mark is divided by its maximum and weighted.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Results -->
+  <section class="view" id="view-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+    <div class="view-head">
+      <h2>Results <span class="h-sub">fair standings and who goes through</span></h2>
+      <p>Different rooms heard different judges, and some judges mark harder than others. The fair score takes each judge&rsquo;s tendency out, learned from the teams they heard in common with other judges. The plain average is shown beside it, so you can see exactly what changed and why.</p>
+    </div>
+    <div class="card card-yellow results-controls" id="results-controls">
+      <div class="seg" role="radiogroup" aria-label="Rank teams by" id="method-seg"></div>
+      <div class="controls-row">
+        <label>Who goes through
+          <select id="f-adv-mode"><option value="overall">the best overall</option><option value="per-room">the best in each room, then the best of the rest</option></select>
+        </label>
+        <label>How many <input type="number" min="1" max="64" id="f-adv-count"></label>
+        <label id="perroom-wrap">From each room <input type="number" min="0" max="10" id="f-adv-perroom"></label>
+        <label>Ties broken by <select id="f-tiebreak"></select></label>
+        <label>Trust in a judge&rsquo;s pattern
+          <select id="f-shrink"><option value="0">Full from the first mark</option><option value="1">Light caution</option><option value="2">Some caution (default)</option><option value="4">More caution</option><option value="8">A lot of caution</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="f-exclude"> Leave out marks from conflicted judges</label>
+      </div>
+    </div>
+    <div id="results-verdict"></div>
+    <div class="card card-flat" id="standings"></div>
+    <div class="grid-2">
+      <div class="card" id="team-detail"></div>
+      <div class="card" id="method-compare"></div>
+    </div>
+    <div class="card card-pink" id="final-results"></div>
+  </section>
+
+  <!-- 5. Take away -->
+  <section class="view" id="view-papers" role="tabpanel" aria-labelledby="tab-papers" hidden>
+    <div class="view-head">
+      <h2>Take away <span class="h-sub">print it, send it, save it</span></h2>
+      <p>Everything the day needs, ready to print, paste or import: the order of play, calendars and itineraries for every team and judge, blank score sheets, the conflict register, results and feedback for every team.</p>
+    </div>
+    <div class="papers" id="papers"></div>
+  </section>
+
+  <!-- 6. How it works -->
+  <section class="view prose" id="view-how" role="tabpanel" aria-labelledby="tab-how" hidden>
+    <div class="view-head">
+      <h2>How it works <span class="h-sub">and its limits</span></h2>
+    </div>
+    <div class="how-grid">
+      <article class="card">
+        <h3>1. Reading your files</h3>
+        <p>Sign-up exports are read whatever their layout: one row per team with &ldquo;Member 1&rdquo;, &ldquo;Member 2&rdquo; columns, a single &ldquo;Members&rdquo; column, or one row per person with a team column. Commas, semicolons and tabs, quoted fields, a byte order mark, blank rows, extra and reordered columns are all handled. If a team signed up twice, the latest submission is kept. Timing notes such as &ldquo;not before 2pm&rdquo; or &ldquo;must leave by 4pm (train)&rdquo; become times the draw respects. Anything that cannot be read is listed with its row number.</p>
+      </article>
+      <article class="card">
+        <h3>2. Conflicts of interest</h3>
+        <p>A judge is kept away from a team when they declared a connection with it, one of its members or its institution; when they work or study at the team&rsquo;s institution; when they share an institutional email domain with a member (personal webmail does not count); or when they are listed in the team. You can dismiss any of these or add your own, and the conflict register records how each was handled.</p>
+      </article>
+      <article class="card">
+        <h3>3. The draw</h3>
+        <p>Teams are dealt into rooms so that each institution&rsquo;s teams are spread out, then a seeded search swaps teams and judges until nothing breaks a hard rule (a conflict, a judge or team outside their times, a judge in two places, a judge over their session limit) and the softer aims are met: full panels, a chair on every panel, colleagues from one firm split up, and every room linked to every other by judges who move at the break. The same seed always gives the same draw, so you can share it and reproduce it.</p>
+      </article>
+      <article class="card">
+        <h3>4. Fair scores</h3>
+        <p>Each sheet becomes a percentage. The fair score fits every mark as <em>team strength + judge tendency + noise</em>, using all the teams each judge heard. Because judges move rooms, a tough panel can be told apart from a strong room. A judge&rsquo;s tendency is trusted gradually: with few marks it is pulled towards zero (&ldquo;trust in a judge&rsquo;s pattern&rdquo;). The plain average, each judge&rsquo;s standardised marks and each judge&rsquo;s ranking are shown alongside, so you can see where the methods agree.</p>
+      </article>
+      <article class="card">
+        <h3>5. Close calls and checks</h3>
+        <p>The typical judging noise for each team is estimated from how far marks stray from the model. When the last team through and the first left out are closer than that, the result is marked too close to call, so you can hold a judges&rsquo; conference or apply your tie-break. A sheet far below or above what the team&rsquo;s other judges and that judge&rsquo;s usual pattern suggest is flagged for checking: it is usually a typing slip.</p>
+      </article>
+      <article class="card">
+        <h3>6. Limits</h3>
+        <p>The fair score needs judges who heard teams in more than one room; with fixed panels it can only compare teams within a room. It assumes a judge&rsquo;s tendency is the same for every team (not, say, harsher only on technical pitches). It cannot fix a marking scheme that rewards the wrong things, and with three judges per team any ranking has real uncertainty, which is why close calls are shown rather than hidden. It is a tool for organisers, not a substitute for the judges&rsquo; own discussion.</p>
+      </article>
+      <article class="card card-blue">
+        <h3>Your data</h3>
+        <p>Everything happens in this page, on your device. Nothing you load is sent anywhere, and the page makes no network requests. Projects are saved as a file you keep; this browser may also keep a copy for convenience if it allows. The sample competition, its universities, firms, people, marks and comments are all invented.</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p><strong>Fair hearing</strong> runs entirely in your browser. Sample data is invented. Fonts: Syne, Atkinson Hyperlegible and Fragment Mono, under the SIL Open Font License.</p>
+</footer>
+
+<div id="print-area"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="open-project" accept=".json,application/json" class="sr-file" tabindex="-1" aria-hidden="true">
+<script type="application/json" id="sample-project">{{SAMPLE}}</script>
+<script type="application/json" id="messy-samples">{{MESSY}}</script>
+<script>
+{{MODEL}}
+</script>
+<script>
+{{UI}}
+</script>
+</body>
+</html>

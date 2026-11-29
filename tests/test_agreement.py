@@ -857,6 +857,25 @@ class TestResults(Agreement):
         cases.append(call("computeResults", [], base, label="computeResults no data"))
         self.agree(cases)
 
+    def test_tied_close_calls(self):
+        def team(tid, adjusted, raw, analysis):
+            return {"teamId": tid, "name": tid.title(), "n": 3, "raw": raw, "z": adjusted, "adjusted": adjusted, "ranks": adjusted, "se": 2.5, "shift": 0,
+                    "judges": [], "criteria": {"analysis": analysis, "delivery": None}, "component": 0}
+        base = [team("alpha", 80, 80, 8), team("bravo", 75, 75, 7), team("charlie", 70, 70, 7), team("delta", 60, 61, 7)]
+        cases = []
+        for label, fifth in (("tie-break", team("echo", 60, 62, 6)), ("plain average", team("echo", 60, 59, 7)), ("name", team("echo", 60, 61, 7)),
+                             ("missing criterion", team("echo", 60, 61, None)), ("within 1e-9", team("echo", 60 - 5e-10, 61, 7)), ("close, not tied", team("echo", 59.5, 61, 7))):
+            res = {"teams": base + [fifth], "grandSd": 9.0}
+            for tb in ("analysis", "", "delivery"):
+                for method in ("adjusted", "ranks"):
+                    ctx = {"method": method, "advance": {"mode": "overall", "count": 4, "perRoom": 1}, "tieBreak": tb}
+                    cases.append(call("decideAdvance", res, ctx, label="tied close call: %s, tieBreak %r, %s" % (label, tb, method)))
+                    cases.append(call("decideAdvance", res, dict(ctx, advance={"mode": "per-room", "count": 4, "perRoom": 1}, roomOf={"alpha": "A", "delta": "B", "echo": "B"}),
+                                      label="tied close call per room: %s, tieBreak %r, %s" % (label, tb, method)))
+        res = self.agree(cases)
+        settled = set(cc["resolvedBy"] for r in res for cc in r["closeCalls"])
+        self.assertTrue({"tieBreak", "raw", "name", ""} <= settled, settled)
+
     def test_rank_and_advance(self):
         cases = []
         for name in ("with_heats", "full", "per_room"):
@@ -887,7 +906,7 @@ class TestResults(Agreement):
 EXPORT_STEPS = [
     [["toCSV"]], [["scoreTemplate"]], [["orderOfPlayCSV"]], [["resultsCSV", "heats"]], [["resultsCSV", "final"]], [["resultsCSV"]],
     [["conflictRegisterCSV"]], [["announcement"]], [["eventsForAll"]], [["eventsForAll"], ["makeICS", {"name": "Winter Case Challenge", "stamp": "20261205T090000Z"}]],
-    [["eventsForAll"], ["makeICS"]],
+    [["eventsForAll"], ["makeICS"]], [["mailMerge", "teams"]], [["mailMerge", "judges"]], [["mailMerge", "feedback"]], [["mailMerge", "nobody"]],
 ]
 
 

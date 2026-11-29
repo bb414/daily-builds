@@ -2019,26 +2019,32 @@
     });
     return toCSV(rows);
   }
+  // Lines of an itinerary, in time order (stable, so ties keep the order they were added).
+  function timeOrdered(entries) {
+    return entries.slice().sort(function (a, b) { return a.t - b.t; }).map(function (e) { return e.s; });
+  }
   function teamItinerary(state, teamId) {
     var f = state.format;
     var t = state.teams.filter(function (x) { return x.id === teamId; })[0];
     if (!t) return '';
     var jById = {};
     state.judges.forEach(function (j) { jById[j.id] = j; });
-    var lines = [t.name + ': your timings for ' + f.eventName + (f.date ? ', ' + longDate(f.date) : '')];
-    (f.items || []).forEach(function (it) { lines.push(fmtClock(it.time) + '  ' + it.label); });
+    var entries = [];
+    (f.items || []).forEach(function (it) { entries.push({ t: it.time, s: fmtClock(it.time) + '  ' + it.label }); });
     var row = state.schedule && state.schedule.byTeam[teamId];
     if (row) {
-      lines.push(fmtClock(row.start) + '  You present in ' + row.room + ' (' + f.heats.present + ' minutes, then ' + f.heats.questions + ' minutes of questions). Please be outside ' + row.room + ' by ' + fmtClock(row.start - 10) + '.');
-      if (f.showPanelToTeams && row.panel.length) lines.push('       Your panel: ' + row.panel.map(function (j) { return jById[j].name; }).join(', ') + '.');
+      var line = fmtClock(row.start) + '  You present in ' + row.room + ' (' + f.heats.present + ' minutes, then ' + f.heats.questions + ' minutes of questions). Please be outside ' + row.room + ' by ' + fmtClock(row.start - 10) + '.';
+      if (f.showPanelToTeams && row.panel.length) line += '\n       Your panel: ' + row.panel.map(function (j) { return jById[j].name; }).join(', ') + '.';
+      entries.push({ t: row.start, s: line });
     }
     if (state.final && state.final.order.indexOf(teamId) >= 0) {
       var k = state.final.order.indexOf(teamId);
-      lines.push(fmtClock(state.final.timing.slots[k].start) + '  Final in ' + state.final.room + ' (you present ' + ordinal(k + 1) + ' of ' + state.final.order.length + ').');
+      entries.push({ t: state.final.timing.slots[k].start, s: fmtClock(state.final.timing.slots[k].start) + '  Final in ' + state.final.room + ' (you present ' + ordinal(k + 1) + ' of ' + state.final.order.length + ').' });
     } else if (f.final.enabled && state.schedule) {
-      lines.push(fmtClock(state.schedule.timing.end + 5) + '  Finalists announced.');
+      entries.push({ t: state.schedule.timing.end + 5, s: fmtClock(state.schedule.timing.end + 5) + '  Finalists announced.' });
     }
-    return lines.join('\n');
+    if (!row) entries.push({ t: 1440, s: 'Your presentation time is not set yet.' });
+    return [t.name + ': your timings for ' + f.eventName + (f.date ? ', ' + longDate(f.date) : '')].concat(timeOrdered(entries)).join('\n');
   }
   function judgeItinerary(state, judgeId) {
     var f = state.format;
@@ -2046,18 +2052,31 @@
     if (!j) return '';
     var tById = {};
     state.teams.forEach(function (t) { tById[t.id] = t; });
-    var lines = [j.name + ': your judging for ' + f.eventName + (f.date ? ', ' + longDate(f.date) : '')];
+    var entries = [];
+    (f.items || []).forEach(function (it) { entries.push({ t: it.time, s: fmtClock(it.time) + '  ' + it.label }); });
     var sess = state.schedule ? state.schedule.byJudge[judgeId] || [] : [];
-    if (!sess.length) lines.push('No heats panels.');
     sess.forEach(function (s) {
-      lines.push(fmtClock(s.start) + ' to ' + fmtClock(s.end) + '  ' + s.room + (s.chair ? ' (you chair this panel)' : '') + ':');
-      s.teams.forEach(function (x) { lines.push('       ' + fmtClock(x.start) + '  ' + tById[x.teamId].name); });
+      var line = fmtClock(s.start) + ' to ' + fmtClock(s.end) + '  ' + s.room + (s.chair ? ' (you chair this panel)' : '') + ':';
+      s.teams.forEach(function (x) { line += '\n       ' + fmtClock(x.start) + '  ' + tById[x.teamId].name; });
+      entries.push({ t: s.start, s: line });
     });
     if (state.final && state.final.panel.indexOf(judgeId) >= 0) {
-      lines.push(fmtClock(state.final.timing.start) + ' to ' + fmtClock(state.final.timing.end) + '  Final panel in ' + state.final.room + '.');
-      state.final.recusals.filter(function (r) { return r.judgeId === judgeId; }).forEach(function (r) { lines.push('       Do not score ' + tById[r.teamId].name + ' (conflict of interest).'); });
+      var fl = fmtClock(state.final.timing.start) + ' to ' + fmtClock(state.final.timing.end) + '  Final panel in ' + state.final.room + '.';
+      state.final.recusals.filter(function (r) { return r.judgeId === judgeId; }).forEach(function (r) { fl += '\n       Do not score ' + tById[r.teamId].name + ' (conflict of interest).'; });
+      entries.push({ t: state.final.timing.start, s: fl });
     }
-    return lines.join('\n');
+    var lines = [j.name + ': your judging for ' + f.eventName + (f.date ? ', ' + longDate(f.date) : '')];
+    if (!sess.length) lines.push('No heats panels.');
+    return lines.concat(timeOrdered(entries)).join('\n');
+  }
+  // One row per person, ready for a mail merge (Gmail, Outlook or Word).
+  function mailMerge(state, kind) {
+    var f = state.format;
+    var rows = [['Name', 'Email', 'Subject', 'Message']];
+    if (kind === 'teams') state.teams.forEach(function (t) { rows.push([t.name, t.email, f.eventName + ': your timings', teamItinerary(state, t.id)]); });
+    if (kind === 'judges') state.judges.forEach(function (j) { rows.push([j.name, j.email, f.eventName + ': your judging', judgeItinerary(state, j.id)]); });
+    if (kind === 'feedback') state.teams.forEach(function (t) { rows.push([t.name, t.email, f.eventName + ': feedback from your judges', feedbackText(state, t.id)]); });
+    return toCSV(rows);
   }
   function ordinal(n) {
     var words = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
@@ -2249,7 +2268,7 @@
     computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam,
     toCSV: toCSV, csvCell: csvCell, makeICS: makeICS, icsFold: icsFold,
     emptyProject: emptyProject, runAll: runAll, scoreTemplate: scoreTemplate, orderOfPlayCSV: orderOfPlayCSV,
-    teamItinerary: teamItinerary, judgeItinerary: judgeItinerary, eventsForTeam: eventsForTeam, eventsForJudge: eventsForJudge, eventsForAll: eventsForAll,
+    teamItinerary: teamItinerary, judgeItinerary: judgeItinerary, mailMerge: mailMerge, eventsForTeam: eventsForTeam, eventsForJudge: eventsForJudge, eventsForAll: eventsForAll,
     resultsCSV: resultsCSV, conflictRegisterCSV: conflictRegisterCSV, announcement: announcement, feedbackFor: feedbackFor, feedbackText: feedbackText,
     saveProject: saveProject, loadProject: loadProject
   };

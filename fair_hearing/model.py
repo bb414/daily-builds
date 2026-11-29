@@ -2952,28 +2952,38 @@ def _event_title(f):
     return f["eventName"] + ((", " + long_date(f["date"])) if f["date"] else "")
 
 
+# Lines of an itinerary, in time order (stable, so ties keep the order they were added).
+def time_ordered(entries):
+    ordered = sorted(entries, key=functools.cmp_to_key(lambda a, b: js_num(a["t"]) - js_num(b["t"])))
+    return [e["s"] for e in ordered]
+
+
 def team_itinerary(state, team_id):
     f = state["format"]
     t = next((x for x in state["teams"] if x["id"] == team_id), None)
     if not t:
         return ""
     j_by_id = {j["id"]: j for j in state["judges"]}
-    lines = [t["name"] + ": your timings for " + _event_title(f)]
+    entries = []
     for it in js_or(f.get("items"), []):
-        lines.append(fmt_clock(it.get("time")) + "  " + _cat(it, "label"))
+        entries.append({"t": it.get("time"), "s": fmt_clock(it.get("time")) + "  " + _cat(it, "label")})
     sched = state.get("schedule")
     row = sched["byTeam"].get(team_id) if sched else None
     if row:
-        lines.append(fmt_clock(row["start"]) + "  You present in " + row["room"] + " (" + _to_string(f["heats"]["present"]) + " minutes, then " + _to_string(f["heats"]["questions"]) + " minutes of questions). Please be outside " + row["room"] + " by " + fmt_clock(row["start"] - 10) + ".")
+        line = fmt_clock(row["start"]) + "  You present in " + row["room"] + " (" + _to_string(f["heats"]["present"]) + " minutes, then " + _to_string(f["heats"]["questions"]) + " minutes of questions). Please be outside " + row["room"] + " by " + fmt_clock(row["start"] - 10) + "."
         if js_truthy(f["showPanelToTeams"]) and row["panel"]:
-            lines.append("       Your panel: " + ", ".join(j_by_id[j]["name"] for j in row["panel"]) + ".")
+            line += "\n       Your panel: " + ", ".join(j_by_id[j]["name"] for j in row["panel"]) + "."
+        entries.append({"t": row["start"], "s": line})
     final = state.get("final")
     if final and team_id in final["order"]:
         k = final["order"].index(team_id)
-        lines.append(fmt_clock(final["timing"]["slots"][k]["start"]) + "  Final in " + final["room"] + " (you present " + ordinal(k + 1) + " of " + str(len(final["order"])) + ").")
+        start = final["timing"]["slots"][k]["start"]
+        entries.append({"t": start, "s": fmt_clock(start) + "  Final in " + final["room"] + " (you present " + ordinal(k + 1) + " of " + str(len(final["order"])) + ")."})
     elif js_truthy(f["final"]["enabled"]) and sched:
-        lines.append(fmt_clock(sched["timing"]["end"] + 5) + "  Finalists announced.")
-    return "\n".join(lines)
+        entries.append({"t": sched["timing"]["end"] + 5, "s": fmt_clock(sched["timing"]["end"] + 5) + "  Finalists announced."})
+    if not row:
+        entries.append({"t": 1440, "s": "Your presentation time is not set yet."})
+    return "\n".join([t["name"] + ": your timings for " + _event_title(f)] + time_ordered(entries))
 
 
 def judge_itinerary(state, judge_id):
@@ -2982,22 +2992,43 @@ def judge_itinerary(state, judge_id):
     if not j:
         return ""
     t_by_id = {t["id"]: t for t in state["teams"]}
-    lines = [j["name"] + ": your judging for " + _event_title(f)]
+    entries = []
+    for it in js_or(f.get("items"), []):
+        entries.append({"t": it.get("time"), "s": fmt_clock(it.get("time")) + "  " + _cat(it, "label")})
     sched = state.get("schedule")
     sess = (sched["byJudge"].get(judge_id) or []) if sched else []
-    if not sess:
-        lines.append("No heats panels.")
     for s in sess:
-        lines.append(fmt_clock(s["start"]) + " to " + fmt_clock(s["end"]) + "  " + s["room"] + (" (you chair this panel)" if s["chair"] else "") + ":")
+        line = fmt_clock(s["start"]) + " to " + fmt_clock(s["end"]) + "  " + s["room"] + (" (you chair this panel)" if s["chair"] else "") + ":"
         for x in s["teams"]:
-            lines.append("       " + fmt_clock(x["start"]) + "  " + t_by_id[x["teamId"]]["name"])
+            line += "\n       " + fmt_clock(x["start"]) + "  " + t_by_id[x["teamId"]]["name"]
+        entries.append({"t": s["start"], "s": line})
     final = state.get("final")
     if final and judge_id in final["panel"]:
-        lines.append(fmt_clock(final["timing"]["start"]) + " to " + fmt_clock(final["timing"]["end"]) + "  Final panel in " + final["room"] + ".")
+        fl = fmt_clock(final["timing"]["start"]) + " to " + fmt_clock(final["timing"]["end"]) + "  Final panel in " + final["room"] + "."
         for r in final["recusals"]:
             if r["judgeId"] == judge_id:
-                lines.append("       Do not score " + t_by_id[r["teamId"]]["name"] + " (conflict of interest).")
-    return "\n".join(lines)
+                fl += "\n       Do not score " + t_by_id[r["teamId"]]["name"] + " (conflict of interest)."
+        entries.append({"t": final["timing"]["start"], "s": fl})
+    lines = [j["name"] + ": your judging for " + _event_title(f)]
+    if not sess:
+        lines.append("No heats panels.")
+    return "\n".join(lines + time_ordered(entries))
+
+
+# One row per person, ready for a mail merge (Gmail, Outlook or Word).
+def mail_merge(state, kind):
+    f = state["format"]
+    rows = [["Name", "Email", "Subject", "Message"]]
+    if kind == "teams":
+        for t in state["teams"]:
+            rows.append([t["name"], t["email"], f["eventName"] + ": your timings", team_itinerary(state, t["id"])])
+    if kind == "judges":
+        for j in state["judges"]:
+            rows.append([j["name"], j["email"], f["eventName"] + ": your judging", judge_itinerary(state, j["id"])])
+    if kind == "feedback":
+        for t in state["teams"]:
+            rows.append([t["name"], t["email"], f["eventName"] + ": feedback from your judges", feedback_text(state, t["id"])])
+    return to_csv(rows)
 
 
 _ORDINAL_WORDS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]

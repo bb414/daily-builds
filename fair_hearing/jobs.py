@@ -1,0 +1,443 @@
+"""The companion's jobs: one function per command.
+
+Each function takes plain arguments, writes any files it was asked to write and
+returns a dict that the command line prints (through fair_hearing.report) and
+the tests check. All parsing and all the maths go through fair_hearing.model,
+so the answers are the ones the app gives.
+"""
+
+import codecs
+import copy
+import json
+import os
+import re
+import time
+
+from . import model as M
+from . import report as R
+from . import stress as S
+
+
+class JobError(Exception):
+    """A problem with the inputs, explained for a person."""
+
+
+LEVELS = ("error", "warn", "info")
+SHEET_EXTENSIONS = (".csv", ".tsv", ".txt")
+_REFUSED_RE = re.compile(r"\.(xlsx|xlsm|xls|numbers|ods|pdf|docx?)$", re.I)
+
+
+# ----------------------------------------------------------------------
+# Reading files the way the app does
+# ----------------------------------------------------------------------
+def _c1_controls(err):
+    # Browsers' windows-1252 maps the five unused bytes to the C1 controls of the same value.
+    return "".join(chr(b) for b in err.object[err.start:err.end]), err.end
+
+
+codecs.register_error("fair-hearing-c1", _c1_controls)
+
+
+def read_text(path):
+    """Read a CSV or text file as the app reads a dropped file: UTF-16 with a byte
+    order mark, else strict UTF-8 (a byte order mark is dropped), else Windows-1252.
+    Workbooks and other binary files are refused with advice."""
+    name = os.path.basename(path)
+    if _REFUSED_RE.search(name):
+        raise JobError("%s is a %s file. Save or export it as CSV first (in Excel or Sheets: File, then Save as or Download, then CSV), then try again."
+                       % (name, name.rsplit(".", 1)[-1].upper()))
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        raise JobError("Could not read %s (%s)." % (path, e.strerror or e)) from None
+    if data[:2] == b"\xff\xfe":
+        text = data[2:].decode("utf-16-le", errors="replace")
+    elif data[:2] == b"\xfe\xff":
+        text = data[2:].decode("utf-16-be", errors="replace")
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp1252", errors="fair-hearing-c1")
+    if data[:2] == b"PK":
+        raise JobError(name + " looks like a spreadsheet workbook, not a CSV. Save it as CSV first, then try again.")
+    if text.count("\x00") > 10:
+        raise JobError(name + " does not look like a text file. Export it as CSV first.")
+    return text.replace("\x00", "")
+
+
+def write_text(path, text):
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    return path
+
+
+def sheet_files(paths):
+    """Files to read as score sheets: files as given, folders as every .csv, .tsv
+    and .txt inside them, sorted by file name."""
+    out = []
+    for p in paths or []:
+        if os.path.isdir(p):
+            names = sorted(n for n in os.listdir(p) if n.lower().endswith(SHEET_EXTENSIONS) and os.path.isfile(os.path.join(p, n)))
+            out.extend(os.path.join(p, n) for n in names)
+        elif os.path.isfile(p):
+            out.append(p)
+        else:
+            raise JobError("There is no file or folder called %s." % p)
+    return out
+
+
+def load_project_file(path):
+    text = read_text(path)
+    try:
+        return M.load_project(text)
+    except ValueError as e:
+        raise JobError("%s: %s" % (os.path.basename(path), e)) from None
+
+
+def build_project(project=None, teams=None, judges=None, scores=None):
+    """A project from a saved project file, or from a teams and a judges CSV.
+    Teams, judges or scores given alongside a project replace the project's own."""
+    names = {"teams": "Teams", "judges": "Judges"}
+    if project:
+        p = load_project_file(project)
+        names = {"teams": "Teams (in %s)" % os.path.basename(project), "judges": "Judges (in %s)" % os.path.basename(project)}
+    elif not (teams and judges):
+        raise JobError("Give either --project FILE.json (saved by the app), or both --teams and --judges.")
+    else:
+        p = M.empty_project()
+    if teams:
+        p["sources"]["teams"] = read_text(teams)
+        names["teams"] = os.path.basename(teams)
+    if judges:
+        p["sources"]["judges"] = read_text(judges)
+        names["judges"] = os.path.basename(judges)
+    if scores:
+        p["sources"]["scores"] = [{"name": os.path.basename(f), "text": read_text(f)} for f in sheet_files(scores)]
+    return p, names
+
+
+def slugs_for(people):
+    """File names for people: model.key(name) with hyphens, unique."""
+    taken, out = set(), {}
+    for x in people:
+        base = M.key(x["name"]).replace(" ", "-") or x["id"]
+        slug, n = base, 2
+        while slug in taken:
+            slug, n = "%s-%d" % (base, n), n + 1
+        taken.add(slug)
+        out[x["id"]] = slug
+    return out
+
+
+def _count_levels(groups):
+    counts = {"error": 0, "warn": 0, "info": 0}
+    for g in groups:
+        for i in g["issues"]:
+            if i["level"] in counts:
+                counts[i["level"]] += 1
+    return counts
+
+
+# ----------------------------------------------------------------------
+# check
+# ----------------------------------------------------------------------
+def check(project=None, teams=None, judges=None, scores=None):
+    """Read everything and report every issue, grouped by file."""
+    p, names = build_project(project, teams, judges, scores)
+    st = M.run_all(p)
+    groups = [{"file": names["teams"], "issues": st["issues"]["teams"]},
+              {"file": names["judges"], "issues": st["issues"]["judges"]},
+              {"file": "Conflicts of interest", "issues": st["issues"]["conflicts"]}]
+    for sf in st["scoreFiles"]:
+        groups.append({"file": "%s (%s layout, %s)" % (sf["name"], sf["layout"], M.plural(sf["count"], "sheet")), "issues": sf["issues"]})
+    if st["scoreFiles"]:
+        groups.append({"file": "Score sheets checked together", "issues": st["issues"]["scores"]})
+    if st["drawInfo"]:
+        groups.append({"file": "The draw", "issues": [x for x in st["drawInfo"]["problems"] if x["level"] in LEVELS]})
+    jn = {j["id"]: j["name"] for j in st["judges"]}
+    tn = {t["id"]: t["name"] for t in st["teams"]}
+    conflicts = [{"judge": jn[c["judgeId"]], "team": tn[c["teamId"]], "reasons": c["reasons"], "sources": c["sources"], "dismissed": c["dismissed"]}
+                 for c in st["conflicts"]]
+    counts = _count_levels(groups)
+    live = sum(1 for c in conflicts if not c["dismissed"])
+    summary = "%s and %s read; %s%s; %d to fix, %d to check, %s." % (
+        M.plural(len(st["teams"]), "team"), M.plural(len(st["judges"]), "judge"), M.plural(live, "conflict") + " of interest",
+        (" (and %d dismissed)" % (len(conflicts) - live)) if len(conflicts) > live else "", counts["error"], counts["warn"], M.plural(counts["info"], "note"))
+    return {"state": st, "groups": groups, "conflicts": conflicts, "counts": counts, "summary": summary, "exit_code": 1 if counts["error"] else 0}
+
+
+# ----------------------------------------------------------------------
+# draw
+# ----------------------------------------------------------------------
+def _merge(base, over):
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def make_format(base, format_path=None, event=None, date=None, rooms=None, start=None, panel=None, seed=None):
+    fmt = copy.deepcopy(base)
+    if format_path:
+        try:
+            partial = json.loads(read_text(format_path))
+        except ValueError:
+            raise JobError("%s is not valid JSON." % os.path.basename(format_path)) from None
+        if not isinstance(partial, dict):
+            raise JobError("%s should hold a JSON object of format settings, such as {\"rooms\": [\"Room A\"]}." % os.path.basename(format_path))
+        fmt = _merge(fmt, partial)
+    if event is not None:
+        fmt["eventName"] = event
+    if date is not None:
+        iso = M.parse_date(date)
+        if not iso:
+            raise JobError('Could not read the date "%s". Write it as 2026-12-05 or 5/12/2026.' % date)
+        fmt["date"] = iso
+    if rooms is not None:
+        fmt["rooms"] = [r for r in (M.clean(x) for x in rooms.split(",")) if r]
+        if not fmt["rooms"]:
+            raise JobError("--rooms needs at least one room name, such as \"Room A,Room B\".")
+    if start is not None:
+        mins = M.parse_clock(start)
+        if mins is None:
+            raise JobError('Could not read the start time "%s". Write it as 13:00 or 1pm.' % start)
+        fmt["heats"] = dict(fmt.get("heats") or {}, start=mins)
+    if panel is not None:
+        fmt["panelSize"] = panel
+    if seed is not None:
+        fmt["seed"] = seed
+    return M.normalise_format(fmt)
+
+
+def utc_stamp():
+    return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+
+
+def draw(project=None, teams=None, judges=None, scores=None, format_path=None, event=None, date=None, rooms=None, start=None,
+         panel=None, seed=None, tries=1, out=None, stamp=None):
+    """Make the draw (trying several seeds if asked) and write everything the day needs."""
+    p, names = build_project(project, teams, judges, scores)
+    if tries is None or tries < 1:
+        raise JobError("--tries must be 1 or more.")
+    p["format"] = make_format(p["format"] if project else M.default_format(), format_path, event, date, rooms, start, panel, seed)
+    pins = (p.get("draw") or {}).get("pins")
+    st0 = M.run_all(dict(p, draw=None))
+    if not st0["teams"]:
+        raise JobError("No teams were read, so there is nothing to draw. Run the check command to see why.")
+    first = st0["format"]["seed"]
+    tried = []
+    for i in range(tries):
+        s = (first + i) % 4294967296
+        opts = {"seed": s}
+        if pins:
+            opts["pins"] = pins
+        tried.append(M.make_draw(st0["teams"], st0["judges"], st0["conflicts"], st0["format"], opts))
+    best = tried[0]
+    for d in tried[1:]:
+        if d["penalty"] < best["penalty"]:
+            best = d
+    p["format"]["seed"] = best["seed"]
+    p["draw"] = best
+    st = M.run_all(p)
+    stamp = stamp or utc_stamp()
+    written = []
+    warnings = []
+    if out:
+        f = st["format"]
+        written.append(write_text(os.path.join(out, "project.json"), M.save_project(p)))
+        written.append(write_text(os.path.join(out, "order-of-play.csv"), M.order_of_play_csv(st)))
+        written.append(write_text(os.path.join(out, "conflict-register.csv"), M.conflict_register_csv(st)))
+        written.append(write_text(os.path.join(out, "score-template.csv"), M.score_template(st)))
+        written.append(write_text(os.path.join(out, "mail-merge-teams.csv"), M.mail_merge(st, "teams")))
+        written.append(write_text(os.path.join(out, "mail-merge-judges.csv"), M.mail_merge(st, "judges")))
+        ics_opts = {"name": f["eventName"], "stamp": stamp}
+        if f["date"]:
+            written.append(write_text(os.path.join(out, "everything.ics"), M.make_ics(M.events_for_all(st), ics_opts)))
+        else:
+            warnings.append("No date is set, so no calendar (.ics) files were written. Add --date 2026-12-05 to make them.")
+        for kind, people, itinerary, events in (("teams", st["teams"], M.team_itinerary, M.events_for_team),
+                                                ("judges", st["judges"], M.judge_itinerary, M.events_for_judge)):
+            slugs = slugs_for(people)
+            for x in people:
+                base = os.path.join(out, kind, slugs[x["id"]])
+                written.append(write_text(base + ".txt", itinerary(st, x["id"]) + "\n"))
+                if f["date"]:
+                    written.append(write_text(base + ".ics", M.make_ics(events(st, x["id"]), ics_opts)))
+    penalties = sorted(d["penalty"] for d in tried)
+    return {"state": st, "project": p, "draw": best, "tried": [{"seed": d["seed"], "penalty": d["penalty"], "iterations": d["iterations"]} for d in tried],
+            "spread": {"lowest": penalties[0], "highest": penalties[-1], "median": penalties[len(penalties) // 2]},
+            "written": written, "warnings": warnings, "stamp": stamp, "names": names}
+
+
+# ----------------------------------------------------------------------
+# collect
+# ----------------------------------------------------------------------
+def _kept_index(entries, idxs):
+    # the entry the model keeps when one judge sends several sheets for a team (checkScores)
+    cur = idxs[0]
+    for i in idxs[1:]:
+        e, c = entries[i], entries[cur]
+        newer = (e["stamp"] >= c["stamp"]) if (e["stamp"] is not None and c["stamp"] is not None) else True
+        if newer:
+            cur = i
+    return cur
+
+
+def collect(folder, project, out=None, chase=None, save_project=None):
+    """Read a folder of score sheets in any layouts and merge them into one file the app reads."""
+    p = load_project_file(project)
+    st = M.run_all(p)
+    if not os.path.isdir(folder):
+        raise JobError("There is no folder called %s." % folder)
+    files = sheet_files([folder])
+    if not files:
+        raise JobError("There are no .csv, .tsv or .txt files in %s." % folder)
+    ctx = {"teams": st["teams"], "judges": st["judges"], "rubric": st["format"]["rubric"]}
+    per_file, entries, sources = [], [], []
+    for path in files:
+        name = os.path.basename(path)
+        try:
+            text = read_text(path)
+        except JobError as e:
+            per_file.append({"file": name, "layout": "none", "sheets": 0, "issues": [{"level": "error", "message": str(e)}]})
+            continue
+        r = M.import_scores(text, ctx)
+        per_file.append({"file": name, "layout": r["layout"], "sheets": len(r["entries"]), "issues": r["issues"]})
+        for e in r["entries"]:
+            entries.append(e)
+            sources.append(name)
+    jn = {j["id"]: j["name"] for j in st["judges"]}
+    tn = {t["id"]: t["name"] for t in st["teams"]}
+    groups = {}
+    for i, e in enumerate(entries):
+        groups.setdefault((e["judgeId"], e["teamId"], e["round"]), []).append(i)
+    kept = {k: _kept_index(entries, idxs) for k, idxs in groups.items()}
+    duplicates = []
+    for k, idxs in groups.items():
+        in_files = []
+        for i in idxs:
+            if sources[i] not in in_files:
+                in_files.append(sources[i])
+        if len(in_files) > 1:
+            duplicates.append({"judge": jn[k[0]], "team": tn[k[1]], "round": k[2], "files": in_files, "kept": sources[kept[k]]})
+    # Rows in reading order, except that the sheet the model would keep goes last in its group,
+    # so the app (which keeps the last of several sheets) keeps the same one.
+    order = []
+    for i, e in enumerate(entries):
+        k = (e["judgeId"], e["teamId"], e["round"])
+        idxs = groups[k]
+        if len(idxs) > 1 and i == kept[k] and i != idxs[-1]:
+            continue
+        order.append(i)
+        if len(idxs) > 1 and i == idxs[-1] and kept[k] != i:
+            order.append(kept[k])
+    rubric = st["format"]["rubric"]
+    max_total = 0
+    for c in rubric:
+        max_total += c["max"]
+    rows = [["Judge", "Team", "Round"] + [c["name"] for c in rubric] + ["Total", "Out of", "Comments", "Source file"]]
+    for i in order:
+        e = entries[i]
+        out_of = e.get("outOf")
+        total = e["total"]
+        if total is None:
+            total_cell = ""
+        elif out_of and out_of != max_total:
+            # written as a fraction so the app reads it on its own scale
+            total_cell = M.js_str(total) + "/" + M.js_str(out_of)
+        else:
+            total_cell = total
+        rows.append([jn[e["judgeId"]], tn[e["teamId"]], "Final" if e["round"] == "final" else "Heats"]
+                    + [e["scores"].get(c["id"], "") if e["scores"].get(c["id"]) is not None else "" for c in rubric]
+                    + [total_cell, out_of if out_of else "", e["comment"], sources[i]])
+    merged = M.to_csv(rows)
+    merged_name = os.path.basename(out) if out else "merged-scores.csv"
+    p2 = copy.deepcopy(p)
+    p2["sources"]["scores"] = [{"name": merged_name, "text": merged}]
+    st2 = M.run_all(p2)
+    emails = {j["id"]: j["email"] for j in st2["judges"]}
+    chase_rows = []
+    for m in st2["missing"]:
+        chase_rows.append({"judge": jn.get(m["judgeId"], m["judgeId"]), "email": emails.get(m["judgeId"], ""), "team": tn.get(m["teamId"], m["teamId"]),
+                           "round": "Heats", "room": m["info"].get("room", ""), "time": M.fmt_clock(m["info"].get("start"))})
+    final = st2.get("final")
+    for m in st2.get("finalMissing") or []:
+        k = final["order"].index(m["teamId"]) if final and m["teamId"] in final["order"] else -1
+        chase_rows.append({"judge": jn.get(m["judgeId"], m["judgeId"]), "email": emails.get(m["judgeId"], ""), "team": tn.get(m["teamId"], m["teamId"]),
+                           "round": "Final", "room": m["info"].get("room", ""), "time": M.fmt_clock(final["timing"]["slots"][k]["start"]) if k >= 0 else ""})
+    chase_csv = M.to_csv([["Judge", "Email", "Team", "Round", "Room", "Time"]] + [[c["judge"], c["email"], c["team"], c["round"], c["room"], c["time"]] for c in chase_rows])
+    written = []
+    if out:
+        written.append(write_text(out, merged))
+    if chase:
+        written.append(write_text(chase, chase_csv))
+    if save_project:
+        written.append(write_text(save_project, M.save_project(p2)))
+    return {"files": per_file, "duplicates": duplicates, "merged": merged, "sheets": len(entries), "chase": chase_rows, "chase_csv": chase_csv,
+            "state": st2, "project": p2, "written": written}
+
+
+# ----------------------------------------------------------------------
+# results and feedback
+# ----------------------------------------------------------------------
+def results(project, method=None, csv=None, markdown=None, html=None):
+    """Standings, the decision in words, judge tendencies, sheets to check and the final."""
+    p = load_project_file(project)
+    if method:
+        if method not in M.METHODS:
+            raise JobError("--method must be one of: %s." % ", ".join(M.METHODS))
+        p["format"]["method"] = method
+    st = M.run_all(p)
+    doc = R.results_document(st)
+    written = []
+    if csv:
+        written.append(write_text(csv, M.results_csv(st, "heats")))
+        if st.get("finalResults") and st["finalResults"]["n"]:
+            stem, ext = os.path.splitext(csv)
+            written.append(write_text(stem + "-final" + (ext or ".csv"), M.results_csv(st, "final")))
+    if markdown:
+        written.append(write_text(markdown, R.results_markdown(doc)))
+    if html:
+        written.append(write_text(html, R.results_html(doc)))
+    return {"state": st, "doc": doc, "written": written}
+
+
+def feedback(project, out, named=False):
+    """One printable page per team, an index and a mail-merge file."""
+    p = load_project_file(project)
+    if named:
+        p["format"]["anonymiseJudges"] = False
+    st = M.run_all(p)
+    slugs = slugs_for(st["teams"])
+    pages = []
+    for t in st["teams"]:
+        fb = M.feedback_for(st, t["id"])
+        path = os.path.join(out, slugs[t["id"]] + ".html")
+        write_text(path, R.feedback_page(st, fb))
+        pages.append({"teamId": t["id"], "name": t["name"], "file": slugs[t["id"]] + ".html", "path": path,
+                      "place": fb["place"] if fb and fb.get("scored") else None, "scored": bool(fb and fb.get("scored"))})
+    index = write_text(os.path.join(out, "index.html"), R.feedback_index(st, pages))
+    csv_path = write_text(os.path.join(out, "feedback.csv"), M.mail_merge(st, "feedback"))
+    return {"state": st, "pages": pages, "index": index, "csv": csv_path, "named": not st["format"]["anonymiseJudges"]}
+
+
+# ----------------------------------------------------------------------
+# stress
+# ----------------------------------------------------------------------
+def stress(project, runs=300, spread=4.0, noise=6.0, strength_sd=8.0, seed=1, csv=None):
+    """Test the draw's design with invented competitions."""
+    p = load_project_file(project)
+    st = M.run_all(p)
+    if not st["schedule"]:
+        raise JobError("The project has no usable draw yet. Make one first (the draw command, or The draw in the app).")
+    if runs < 1:
+        raise JobError("--runs must be 1 or more.")
+    result = S.run(st, runs=runs, spread=spread, noise=noise, strength_sd=strength_sd, seed=seed)
+    if csv:
+        result["written"] = [write_text(csv, S.to_csv(result))]
+    return result

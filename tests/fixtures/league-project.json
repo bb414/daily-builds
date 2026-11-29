@@ -1,0 +1,104 @@
+{
+  "app": "fair-hearing",
+  "version": 1,
+  "format": {
+    "eventName": "Spring Pitch League",
+    "date": "2027-02-20",
+    "rooms": [
+      "Red",
+      "Green",
+      "Blue",
+      "Gold"
+    ],
+    "panelSize": 2,
+    "teamSize": {
+      "min": 2,
+      "max": 5
+    },
+    "sameInstitutionConflict": true,
+    "heats": {
+      "start": 780,
+      "present": 5,
+      "questions": 2,
+      "changeover": 1,
+      "breaks": [
+        {
+          "afterSlot": 3,
+          "minutes": 10,
+          "label": "Tea"
+        }
+      ],
+      "rotate": "breaks",
+      "rotateEvery": 3
+    },
+    "final": {
+      "enabled": true,
+      "gap": 10,
+      "present": 4,
+      "questions": 2,
+      "changeover": 1,
+      "panelSize": 3,
+      "room": "Great Hall"
+    },
+    "advance": {
+      "mode": "overall",
+      "count": 4,
+      "perRoom": 1
+    },
+    "rubric": [
+      {
+        "id": "structure",
+        "name": "Problem structuring",
+        "weight": 20,
+        "max": 10
+      },
+      {
+        "id": "analysis",
+        "name": "Analysis and evidence",
+        "weight": 25,
+        "max": 10
+      },
+      {
+        "id": "recommendation",
+        "name": "Recommendation",
+        "weight": 25,
+        "max": 10
+      },
+      {
+        "id": "delivery",
+        "name": "Delivery and slides",
+        "weight": 15,
+        "max": 10
+      },
+      {
+        "id": "questions",
+        "name": "Handling questions",
+        "weight": 15,
+        "max": 10
+      }
+    ],
+    "method": "adjusted",
+    "shrink": 2,
+    "excludeConflicted": true,
+    "tieBreak": "",
+    "items": [],
+    "seed": 4,
+    "showPanelToTeams": false,
+    "anonymiseJudges": true
+  },
+  "sources": {
+    "teams": "Team name,University,Member 1 name,Member 1 email,Member 2 name\r\nAlder,Northgate University,Alder Lead,alder@students.example,Alder Second\r\nBirch,Southmoor College,Birch Lead,birch@students.example,Birch Second\r\nCedar,Westmere University,Cedar Lead,cedar@students.example,Cedar Second\r\nDamson,Eastbrook Institute,Damson Lead,damson@students.example,Damson Second\r\nElm,Northgate University,Elm Lead,elm@students.example,Elm Second\r\nFir,Southmoor College,Fir Lead,fir@students.example,Fir Second\r\nGorse,Westmere University,Gorse Lead,gorse@students.example,Gorse Second\r\nHazel,Eastbrook Institute,Hazel Lead,hazel@students.example,Hazel Second\r\nIvy,Northgate University,Ivy Lead,ivy@students.example,Ivy Second\r\nJuniper,Southmoor College,Juniper Lead,juniper@students.example,Juniper Second\r\nLarch,Westmere University,Larch Lead,larch@students.example,Larch Second\r\nMaple,Eastbrook Institute,Maple Lead,maple@students.example,Maple Second\r\nNettle,Northgate University,Nettle Lead,nettle@students.example,Nettle Second\r\nOak,Southmoor College,Oak Lead,oak@students.example,Oak Second\r\nPoplar,Westmere University,Poplar Lead,poplar@students.example,Poplar Second\r\nQuince,Eastbrook Institute,Quince Lead,quince@students.example,Quince Second\r\nRowan,Northgate University,Rowan Lead,rowan@students.example,Rowan Second\r\nSpruce,Southmoor College,Spruce Lead,spruce@students.example,Spruce Second\r\nTeasel,Westmere University,Teasel Lead,teasel@students.example,Teasel Second\r\nUpas,Eastbrook Institute,Upas Lead,upas@students.example,Upas Second\r\nVetch,Northgate University,Vetch Lead,vetch@students.example,Vetch Second\r\nWillow,Southmoor College,Willow Lead,willow@students.example,Willow Second\r\nYew,Westmere University,Yew Lead,yew@students.example,Yew Second\r\nZelkova,Eastbrook Institute,Zelkova Lead,zelkova@students.example,Zelkova Second\r\n",
+    "judges": "Name,Organisation,Email,Role,Available from,Available until\r\nAda Ash,Ashgrove Partners,ada@ashgrove.example,Chair,12:00,19:00\r\nBen Beech,Beechwood Capital,ben@beechwood.example,,12:00,19:00\r\nCleo Cork,Corkhill Advisory,cleo@corkhill.example,Chair,12:00,19:00\r\nDev Dogwood,Dogwood Labs,dev@dogwood.example,,12:00,19:00\r\nEve Elder,Ashgrove Partners,eve@ashgrove.example,,12:00,19:00\r\nFinn Frond,Frondbury Trust,finn@frondbury.example,Chair,12:00,19:00\r\nGail Gale,Galeforce Ventures,gail@galeforce.example,,12:00,19:00\r\nHal Holly,Hollyhock LLP,hal@hollyhock.example,,12:00,19:00\r\nIsla Iris,Irisfield Health,isla@irisfield.example,Chair,12:00,19:00\r\nJo Jasmine,Jasmine Street Studio,jo@jasmine.example,,12:00,19:00\r\nKit Kelp,Kelp and Partners,kit@kelp.example,,12:00,19:00\r\nLia Lotus,Lotus Digital,lia@lotus.example,,12:00,19:00\r\n",
+    "scores": []
+  },
+  "conflicts": {
+    "add": [],
+    "dismiss": []
+  },
+  "draw": null,
+  "final": {
+    "panel": [],
+    "finalists": null
+  },
+  "savedAt": ""
+}

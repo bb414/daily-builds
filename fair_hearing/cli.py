@@ -1,0 +1,172 @@
+"""The command line: python -m fair_hearing <command>.
+
+Each command calls one function in fair_hearing.jobs and prints the result
+with fair_hearing.report. Run any command with --help for its options.
+"""
+
+import argparse
+import sys
+
+from . import jobs as J
+from . import model as M
+from . import report as R
+
+DESCRIPTION = """\
+Fair hearing companion: the same model as the browser app, on the command line.
+
+Commands, in the order you would use them:
+  check     read the sign-up export, the judges list and any score sheets, and list every issue
+  draw      make the draw and write the order of play, calendars and one itinerary per person
+  stress    before the day, test how well the draw lets the results allow for tough judges
+  collect   merge a folder of judges' score sheets (any layouts) into one file the app reads
+  results   standings, who goes through and why, judge tendencies and sheets to check
+  feedback  one printable feedback page per team
+
+Run "python -m fair_hearing <command> --help" for each command's options.
+"""
+
+
+def _inputs(p, scores=True):
+    g = p.add_argument_group("inputs (a project file, or a teams and a judges CSV)")
+    g.add_argument("--project", metavar="FILE.json", help="a project saved by the app (Save project)")
+    g.add_argument("--teams", metavar="CSV", help="the sign-up export: one row per team or one row per person")
+    g.add_argument("--judges", metavar="CSV", help="the judges list: names, organisations, availability, conflicts")
+    if scores:
+        g.add_argument("--scores", nargs="+", metavar="FILE_OR_FOLDER",
+                       help="score sheets: files, or folders of .csv, .tsv and .txt files (these replace any in the project)")
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(prog="python -m fair_hearing", description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="command", metavar="<command>")
+    fmt = argparse.RawDescriptionHelpFormatter
+
+    p = sub.add_parser("check", help="list every issue in the inputs", formatter_class=fmt, description=(
+        "Read the teams, the judges and any score sheets exactly as the app does, and list every issue,\n"
+        "grouped by file: Fix (an error), Check (a warning) and Note. Then list the conflicts of interest\n"
+        "found and a one-line summary. Exits with 1 if anything needs fixing, otherwise 0.\n\n"
+        "Files may be UTF-8 (with or without a byte order mark), UTF-16 or Windows-1252. Excel workbooks\n"
+        "are refused: save them as CSV first."),
+        epilog="examples:\n  python -m fair_hearing check --teams signups.csv --judges judges.csv\n"
+               "  python -m fair_hearing check --project day.fairhearing.json --scores sheets/")
+    _inputs(p)
+
+    p = sub.add_parser("draw", help="make the draw and write every file the day needs", formatter_class=fmt, description=(
+        "Make a conflict-free draw of teams into rooms and slots with judge panels, exactly as the app does,\n"
+        "print the draw's problems in words and the order of play, and (with --out) write: project.json\n"
+        "(open it in the app), order-of-play.csv, everything.ics, conflict-register.csv, score-template.csv,\n"
+        "mail-merge-teams.csv, mail-merge-judges.csv, and teams/<name>.txt and .ics and judges/<name>.txt\n"
+        "and .ics for every person."),
+        epilog="examples:\n  python -m fair_hearing draw --project day.json --out handouts\n"
+               "  python -m fair_hearing draw --teams t.csv --judges j.csv --event \"Winter Case Challenge\" \\\n"
+               "      --date 5/12/2026 --rooms \"Room A,Room B,Room C\" --start 13:00 --tries 20 --out handouts")
+    _inputs(p)
+    g = p.add_argument_group("format")
+    g.add_argument("--format", dest="format_path", metavar="FORMAT.json", help="format settings as JSON, merged over the project's (or the defaults)")
+    g.add_argument("--event", help="the event name")
+    g.add_argument("--date", help="the date, UK or ISO (5/12/2026 or 2026-12-05)")
+    g.add_argument("--rooms", metavar='"Room A,Room B"', help="the heat rooms, separated by commas")
+    g.add_argument("--start", metavar="13:00", help="when the first heat starts")
+    g.add_argument("--panel", type=int, metavar="N", help="judges on each heats panel")
+    g.add_argument("--seed", type=int, metavar="N", help="the seed for the draw (the same seed always gives the same draw)")
+    g.add_argument("--tries", type=int, default=1, metavar="N", help="try seeds SEED to SEED+N-1 and keep the lowest penalty (default 1)")
+    g = p.add_argument_group("output")
+    g.add_argument("--out", metavar="DIR", help="the folder to write everything into")
+    g.add_argument("--stamp", metavar="20261201T090000Z", help="DTSTAMP for the calendars, so output is reproducible (default: now, in UTC)")
+
+    p = sub.add_parser("collect", help="merge a folder of score sheets into one file the app reads", formatter_class=fmt, description=(
+        "Read every .csv, .tsv and .txt file in FOLDER (sorted by name) as score sheets in any layout: one\n"
+        "column per criterion, one row per criterion, totals, or a team-by-judge grid. Report each file, any\n"
+        "judge and team that appear in more than one file, and the chase list of sheets the draw expects but\n"
+        "nobody sent. The merged file has the columns Judge, Team, Round, one per criterion, Total, Out of,\n"
+        "Comments and Source file. Without --out it goes to standard output and the report to standard error."),
+        epilog="example:\n  python -m fair_hearing collect sheets/ --project day.json --out merged.csv --chase chase.csv --save-project day-scored.json")
+    p.add_argument("folder", metavar="FOLDER", help="the folder of score sheets")
+    p.add_argument("--project", required=True, metavar="FILE.json", help="the project the sheets belong to (for teams, judges, rubric and draw)")
+    p.add_argument("--out", metavar="CSV", help="where to write the merged sheet")
+    p.add_argument("--chase", metavar="CSV", help="where to write the chase list (Judge, Email, Team, Round, Room, Time)")
+    p.add_argument("--save-project", metavar="FILE.json", help="write the project with the merged sheet as its only score file")
+
+    p = sub.add_parser("results", help="standings, the decision in words, judge tendencies", formatter_class=fmt, description=(
+        "Print the heats standings, who goes through and why (close calls, ties and how they were settled,\n"
+        "and teams that go through only under some methods), each judge's tendency with a range, sheets\n"
+        "worth checking, missing sheets and the final. Optionally write a CSV, Markdown or a printable HTML page."),
+        epilog="example:\n  python -m fair_hearing results --project day.json --html results.html --csv results.csv")
+    p.add_argument("--project", required=True, metavar="FILE.json", help="a project with score sheets")
+    p.add_argument("--method", choices=list(M.METHODS), help="how to rank: %s (default: the project's)" % "; ".join("%s = %s" % (k, v.lower()) for k, v in M.METHODS.items()))
+    p.add_argument("--csv", metavar="OUT.csv", help="the heats results as CSV (and OUT-final.csv for the final, if there is one)")
+    p.add_argument("--markdown", metavar="OUT.md", help="the report as Markdown")
+    p.add_argument("--html", metavar="OUT.html", help="the report as one self-contained, printable HTML page")
+
+    p = sub.add_parser("feedback", help="one printable feedback page per team", formatter_class=fmt, description=(
+        "Write DIR/<team>.html for every team (its place, its marks against the median team, strengths,\n"
+        "what to work on and its judges' comments), DIR/index.html linking them, and DIR/feedback.csv for a\n"
+        "mail merge. Judges are shown as Judge 1, Judge 2 and so on unless --named (or the project says so)."),
+        epilog="example:\n  python -m fair_hearing feedback --project day.json --out feedback")
+    p.add_argument("--project", required=True, metavar="FILE.json", help="a project with score sheets")
+    p.add_argument("--out", required=True, metavar="DIR", help="the folder to write the pages into")
+    p.add_argument("--named", action="store_true", help="show judges' names with their comments")
+
+    p = sub.add_parser("stress", help="test the draw's design with invented competitions", formatter_class=fmt, description=(
+        "Before the day: invent competitions on this draw (true team strengths, judges' tendencies and noise\n"
+        "on every sheet), rank them as the app would and count how often the truly best teams go through,\n"
+        "for each ranking method, with the panels as drawn and with fixed panels (every room keeps its\n"
+        "first panel all day). The same seed always gives the same table."),
+        epilog="example:\n  python -m fair_hearing stress --project day.json --runs 300 --csv stress.csv")
+    p.add_argument("--project", required=True, metavar="FILE.json", help="a project with a draw")
+    p.add_argument("--runs", type=int, default=300, help="how many competitions to invent (default 300)")
+    p.add_argument("--spread", type=float, default=4.0, help="standard deviation of judges' tendencies, in points (default 4)")
+    p.add_argument("--noise", type=float, default=6.0, help="standard deviation of the noise on each sheet, in points (default 6)")
+    p.add_argument("--strength-sd", type=float, default=8.0, help="standard deviation of true team strengths around 65 (default 8)")
+    p.add_argument("--seed", type=int, default=1, help="the random seed (default 1)")
+    p.add_argument("--csv", metavar="OUT.csv", help="write the table as CSV")
+    return ap
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    if not args.command:
+        ap.print_help()
+        return 2
+    try:
+        if args.command == "check":
+            r = J.check(args.project, args.teams, args.judges, args.scores)
+            print(R.check_text(r))
+            return r["exit_code"]
+        if args.command == "draw":
+            r = J.draw(args.project, args.teams, args.judges, args.scores, args.format_path, args.event, args.date, args.rooms, args.start,
+                       args.panel, args.seed, args.tries, args.out, args.stamp)
+            print(R.draw_text(r))
+            return 0
+        if args.command == "collect":
+            r = J.collect(args.folder, args.project, args.out, args.chase, args.save_project)
+            if args.out:
+                print(R.collect_text(r))
+            else:
+                sys.stdout.write(r["merged"])
+                print(R.collect_text(r), file=sys.stderr)
+            return 0
+        if args.command == "results":
+            r = J.results(args.project, args.method, args.csv, args.markdown, args.html)
+            print(R.results_text(r["doc"]))
+            if r["written"]:
+                print("\nWrote " + M.list_text(r["written"]) + ".")
+            return 0
+        if args.command == "feedback":
+            r = J.feedback(args.project, args.out, args.named)
+            print("Wrote %s, an index (%s) and %s." % (M.plural(len(r["pages"]), "feedback page"), r["index"], r["csv"]))
+            return 0
+        if args.command == "stress":
+            r = J.stress(args.project, args.runs, args.spread, args.noise, args.strength_sd, args.seed, args.csv)
+            print(R.stress_text(r))
+            return 0
+    except J.JobError as e:
+        print("fair_hearing: %s" % e, file=sys.stderr)
+        return 2
+    return 2
