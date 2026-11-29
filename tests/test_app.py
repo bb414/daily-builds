@@ -1,0 +1,197 @@
+"""Drive the browser app in headless Chromium: views, uploads, edits, downloads, frames, phone width.
+
+    python -m unittest tests.test_app
+
+Skipped when Playwright for Python is not installed.
+"""
+
+import json
+import os
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app", "index.html")
+DATA = os.path.join(ROOT, "data")
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright for Python is not installed")
+class AppTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def open(self, width=1280, url=None):
+        ctx = self.browser.new_context(viewport={"width": width, "height": 900}, accept_downloads=True)
+        page = ctx.new_page()
+        errors, requests = [], []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("request", lambda r: requests.append(r.url) if not r.url.startswith(("file:", "data:", "blob:")) else None)
+        page.goto(url or "file://" + APP)
+        page.wait_for_timeout(300)
+        self.addCleanup(ctx.close)
+        return page, errors, requests
+
+    def download(self, page, selector):
+        with page.expect_download() as info:
+            page.click(selector)
+        path = info.value.path()
+        with open(path, encoding="utf-8") as f:
+            return info.value.suggested_filename, f.read()
+
+    def test_opens_on_the_worked_sample_without_errors_or_requests(self):
+        page, errors, requests = self.open()
+        figures = page.inner_text("#figures")
+        self.assertIn("18", figures)
+        self.assertIn("Juniper", figures)
+        self.assertIn("Kestrel Partners went through only once tough judges were allowed for", figures)
+        self.assertTrue(page.is_visible("#view-results"))
+        self.assertIn("tie at the cut", page.inner_text("#results-verdict").lower())
+        for view in ["signups", "draw", "scores", "results", "papers", "how"]:
+            page.click("#tab-" + view)
+            self.assertTrue(page.is_visible("#view-" + view), view)
+        self.assertEqual(errors, [])
+        self.assertEqual(requests, [])
+
+    def test_keyboard_moves_between_tabs(self):
+        page, errors, _ = self.open()
+        page.focus("#tab-results")
+        page.keyboard.press("ArrowRight")
+        self.assertEqual(page.get_attribute("#tab-papers", "aria-selected"), "true")
+        page.keyboard.press("Home")
+        self.assertEqual(page.get_attribute("#tab-signups", "aria-selected"), "true")
+        self.assertEqual(errors, [])
+
+    def test_own_files_from_upload_to_draw(self):
+        page, errors, _ = self.open()
+        page.click("#hero-own")
+        self.assertTrue(page.is_visible("#view-signups"))
+        self.assertIn("0", page.inner_text("#figures"))
+        page.set_input_files("#file-teams", os.path.join(DATA, "messy-teams-export.csv"))
+        page.wait_for_timeout(200)
+        report = page.inner_text("#report-teams")
+        self.assertIn("Read 6 teams (one row per person)", report)
+        self.assertIn("no team name", report)
+        page.set_input_files("#file-judges", os.path.join(DATA, "winter-case-challenge-judges.csv"))
+        page.wait_for_timeout(200)
+        page.click("#tab-draw")
+        self.assertGreaterEqual(page.locator("#order-of-play .slot:not(.empty)").count(), 6)
+        self.assertIn("No judge hears a team they have a conflict with", page.inner_text("#draw-checks"))
+        self.assertEqual(errors, [])
+
+    def test_a_workbook_is_refused_with_advice(self):
+        page, _, _ = self.open()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "teams.xlsx")
+            with open(path, "wb") as f:
+                f.write(b"PK\x03\x04 not really a workbook")
+            page.set_input_files("#file-teams", path)
+            page.wait_for_timeout(200)
+        self.assertIn("Save or export it as CSV first", page.inner_text("#report-teams"))
+
+    def test_swapping_two_teams_rechecks_the_draw(self):
+        page, errors, _ = self.open()
+        page.click("#tab-draw")
+        first = page.locator('[data-cell="0,0"] .t-name').inner_text()
+        second = page.locator('[data-cell="1,1"] .t-name').inner_text()
+        page.click('[data-cell="0,0"]')
+        page.click('[data-cell="1,1"]')
+        page.wait_for_timeout(100)
+        self.assertEqual(page.locator('[data-cell="0,0"] .t-name').inner_text(), second)
+        self.assertEqual(page.locator('[data-cell="1,1"] .t-name').inner_text(), first)
+        self.assertIn("Swapped", page.inner_text("#toast"))
+        self.assertEqual(errors, [])
+
+    def test_downloads_and_project_round_trip(self):
+        page, errors, _ = self.open()
+        page.click("#tab-papers")
+        name, text = self.download(page, '[data-dl="oop"]')
+        self.assertTrue(name.endswith("order-of-play.csv"))
+        self.assertTrue(text.startswith("Round,Start,End,Room,Team,Institution,Panel"))
+        self.assertEqual(text.count("\nHeats,"), 18)
+        name, ics = self.download(page, '[data-dl="ics-all"]')
+        self.assertTrue(ics.startswith("BEGIN:VCALENDAR"))
+        name, merge = self.download(page, '[data-dl="merge-feedback"]')
+        self.assertIn("Feedback for Juniper", merge)
+        name, project = self.download(page, "#save-project")
+        saved = json.loads(project)
+        self.assertEqual(saved["app"], "fair-hearing")
+        # change something, then reopen the saved file and get the sample back
+        page.click("#new-project")
+        page.wait_for_timeout(100)
+        self.assertNotIn("Juniper", page.inner_text("#figures"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "saved.fairhearing.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(project)
+            page.set_input_files("#open-project", path)
+            page.wait_for_timeout(300)
+        self.assertIn("Juniper", page.inner_text("#figures"))
+        self.assertEqual(errors, [])
+
+    def test_typing_in_a_paper_sheet(self):
+        page, errors, _ = self.open()
+        page.click("#tab-scores")
+        page.select_option("#ts-judge", "j-tom-okonjo")
+        page.select_option("#ts-team", "t-granite")
+        for i, box in enumerate(page.locator("[data-mark]").all()):
+            box.fill(str(6 + i % 3))
+        page.fill("#ts-comment", "Typed in from the paper sheet.")
+        page.click("#ts-add")
+        page.wait_for_timeout(200)
+        self.assertIn("Typed in", page.inner_text("#score-files"))
+        self.assertNotIn("Missing: Tom Okonjo", page.inner_text("#score-checks"))
+        self.assertEqual(errors, [])
+
+    def test_changing_the_method_changes_who_goes_through(self):
+        page, errors, _ = self.open()
+        page.click('[data-method="raw"]')
+        page.wait_for_timeout(100)
+        verdict = page.inner_text("#results-verdict")
+        self.assertIn("Quarry Analytics", verdict)
+        self.assertEqual(errors, [])
+
+    def test_works_inside_a_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host = os.path.join(tmp, "host.html")
+            with open(host, "w", encoding="utf-8") as f:
+                f.write('<!doctype html><title>Host</title><iframe src="file://%s" style="width:1100px;height:800px"></iframe>' % APP)
+            page, errors, requests = self.open(url="file://" + host)
+            frame = page.frames[1]
+            frame.wait_for_selector("#figures .ticket")
+            self.assertIn("Juniper", frame.inner_text("#figures"))
+            frame.click("#tab-papers")
+            with page.expect_download() as info:
+                frame.click('[data-dl="oop"]')
+            self.assertTrue(info.value.suggested_filename.endswith(".csv"))
+            frame.click("#hero-own")
+            frame.set_input_files("#file-teams", os.path.join(DATA, "winter-case-challenge-teams.csv"))
+            frame.wait_for_timeout(200)
+            self.assertIn("Read 18 teams", frame.inner_text("#report-teams"))
+            self.assertEqual(errors, [])
+            self.assertEqual(requests, [])
+
+    def test_phone_width_has_no_sideways_scroll(self):
+        page, errors, _ = self.open(width=390)
+        for view in ["results", "signups", "draw", "scores", "papers", "how"]:
+            page.click("#tab-" + view)
+            page.wait_for_timeout(100)
+            width = page.evaluate("document.documentElement.scrollWidth")
+            self.assertLessEqual(width, 390, view)
+        self.assertEqual(errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

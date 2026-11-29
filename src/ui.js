@@ -213,9 +213,10 @@
     if (d.closeCalls.length) return 'The last place was too close to call.';
     return 'Every method agrees on who goes through.';
   }
+  var GO_LABEL = { signups: 'See the sign-ups', draw: 'See the draw', scores: 'See the score sheets', results: 'See the results' };
   function ticket(label, no, big, text, view, alert) {
     return '<div class="ticket' + (alert ? ' alert' : '') + '"><div class="ticket-label"><span>' + esc(label) + '</span><span class="no">No. ' + no + '</span></div>' +
-      '<div class="ticket-big">' + big + '</div><p>' + text + '</p><div class="go"><button type="button" class="link-btn" data-go="' + view + '">Open ' + esc(label.toLowerCase()) + '</button></div></div>';
+      '<div class="ticket-big">' + big + '</div><p>' + text + '</p><div class="go"><button type="button" class="link-btn" data-go="' + view + '">' + esc(GO_LABEL[view]) + '</button></div></div>';
   }
 
   // ------------------------------------------------------------------
@@ -225,7 +226,7 @@
   function issuesHtml(list, key, limit) {
     if (!list.length) return '';
     limit = limit || 6;
-    var order = { error: 0, warn: 1, info: 2, ok: 3 };
+    var order = { error: 0, warn: 1, ok: 2, info: 3 };
     var sorted = list.slice().sort(function (a, b) { return order[a.level] - order[b.level]; });
     var all = S.more[key];
     var shown = all ? sorted : sorted.slice(0, limit);
@@ -269,7 +270,7 @@
     $('#judges-count').textContent = o.judges.length ? plural(o.judges.length, 'judge') : '';
     $('#teams-table').innerHTML = o.teams.length ? '<table><thead><tr><th>Team</th><th>Institution</th><th>Members</th><th>Times</th></tr></thead><tbody>' + o.teams.map(function (t) {
       var times = t.earliest > 0 || t.latest < 1440 ? (t.earliest > 0 ? 'from ' + clock(t.earliest) : '') + (t.earliest > 0 && t.latest < 1440 ? ', ' : '') + (t.latest < 1440 ? 'until ' + clock(t.latest) : '') : 'any time';
-      return '<tr><td><strong>' + esc(t.name) + '</strong>' + (t.email ? '<br><span class="muted mono" style="font-size:.75rem">' + esc(t.email) + '</span>' : '') + '</td><td>' + esc(t.institution || '–') + '</td><td><span class="chips">' + t.members.map(function (m) { return '<span class="chip">' + esc(m.name) + '</span>'; }).join('') + '</span></td><td class="mono" style="font-size:.8rem">' + esc(times) + '</td></tr>';
+      return '<tr><td><strong>' + esc(t.name) + '</strong>' + (t.email ? '<br><span class="muted mono" style="font-size:.75rem">' + esc(t.email) + '</span>' : '') + '</td><td>' + esc(t.institution || '–') + '</td><td style="font-size:.86rem">' + esc(t.members.map(function (m) { return m.name; }).join(', ')) + ' <span class="muted">(' + t.members.length + ')</span></td><td class="mono" style="font-size:.8rem">' + esc(times) + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">No teams yet. Drop a sign-up export above.</p>';
     $('#judges-table').innerHTML = o.judges.length ? '<table><thead><tr><th>Judge</th><th>Organisation</th><th>Times</th><th class="num">Max</th></tr></thead><tbody>' + o.judges.map(function (j) {
       var times = j.from > 0 || j.until < 1440 ? clock(j.from > 0 ? j.from : 0) + '–' + clock(j.until < 1440 ? j.until : 1439) : 'any time';
@@ -478,7 +479,7 @@
   function fillRubric() {
     var f = S.project.format;
     $('#rubric-list').innerHTML = (f.rubric || []).map(function (c, i) {
-      return '<div class="list-row"><label class="wide" style="grid-column: span 2">Criterion <input type="text" value="' + esc(c.name) + '" data-crit="' + i + '" data-k="name"></label><label>Weight <input type="number" min="0" max="100" value="' + esc(c.weight) + '" data-crit="' + i + '" data-k="weight"></label><button type="button" class="x" data-rmcrit="' + i + '" aria-label="Remove ' + esc(c.name) + '">&times;</button><label>Out of <input type="number" min="1" max="100" value="' + esc(c.max) + '" data-crit="' + i + '" data-k="max"></label></div>';
+      return '<div class="crit-row"><label>Criterion <input type="text" value="' + esc(c.name) + '" data-crit="' + i + '" data-k="name"></label><label>Weight <input type="number" min="0" max="100" value="' + esc(c.weight) + '" data-crit="' + i + '" data-k="weight"></label><label>Out of <input type="number" min="1" max="100" value="' + esc(c.max) + '" data-crit="' + i + '" data-k="max"></label><button type="button" class="x" data-rmcrit="' + i + '" aria-label="Remove ' + esc(c.name) + '">&times;</button></div>';
     }).join('');
   }
   function renderScores() {
@@ -580,7 +581,7 @@
   // ------------------------------------------------------------------
   // 4. Results
   // ------------------------------------------------------------------
-  var METHOD_SHORT = { adjusted: 'Fair score', raw: 'Plain average', z: 'Standardised', ranks: 'Judges’ rankings' };
+  var METHOD_SHORT = { adjusted: 'Fair score', raw: 'Plain average', z: 'Standardised', ranks: 'Rankings' };
   function fillResultsForm() {
     var f = S.out.format;
     $('#method-seg').innerHTML = Object.keys(FH.METHODS).map(function (m) {
@@ -676,9 +677,9 @@
     var fb = FH.feedbackFor(o, tr.teamId);
     var h = '<h3>' + esc(tr.name) + ' <span class="h-sub">why it sits where it does</span></h3>';
     h += '<div class="explain">' + esc(FH.explainTeam(tr, res, jb)) + '</div>';
-    h += '<table><thead><tr><th>Judge</th><th class="num">Sheet</th><th class="num">Their tendency</th><th class="num">Sheet without it</th></tr></thead><tbody>' + tr.judges.map(function (x) {
+    h += '<div class="table-wrap"><table><thead><tr><th>Judge</th><th class="num">Sheet</th><th class="num">Their tendency</th><th class="num">Sheet without it</th></tr></thead><tbody>' + tr.judges.map(function (x) {
       return '<tr><td>' + esc(jb[x.judgeId].name) + '</td><td class="num">' + fmt1(x.pct) + '</td><td class="num">' + (x.severity >= 0 ? '+' : '−') + fmt1(Math.abs(x.severity)) + '</td><td class="num">' + fmt1(x.pct - x.severity) + '</td></tr>';
-    }).join('') + '</tbody></table>';
+    }).join('') + '</tbody></table></div>';
     if (fb && fb.scored) {
       h += '<p class="muted" style="margin:12px 0 4px">Marks against the median team</p><div class="crit-bars">' + fb.criteria.map(function (c) {
         if (c.mine == null) return '';
@@ -741,7 +742,13 @@
       cards.push('<div class="card paper-card"><h3><span class="icon-badge" aria-hidden="true">' + badge + '</span>' + esc(title) + '</h3><p class="what">' + what + '</p>' + (body || '') + '<div class="acts">' + acts + '</div></div>');
     }
     var dis = have ? '' : ' disabled';
-    card('OOP', 'Order of play', 'Every heat and the final by time and room, with panels. For the organisers&rsquo; desk and the noticeboard.', '',
+    var tbP = byId(o.teams), jbP = byId(o.judges);
+    var oopPrev = have ? '<table class="mini"><tbody>' + o.schedule.rows.filter(function (r) { return r.teamId; }).slice(0, 4).map(function (r) { return '<tr><td class="mono">' + clock(r.start) + '</td><td>' + esc(r.room) + '</td><td>' + esc(tbP[r.teamId].name) + '</td></tr>'; }).join('') + '<tr><td colspan="3" class="muted">and ' + (o.schedule.rows.filter(function (r) { return r.teamId; }).length - 4) + ' more' + (o.final ? ', then the final' : '') + '</td></tr></tbody></table>' : '';
+    var sheetCount = 0;
+    if (have) o.judges.forEach(function (j) { sheetCount += (o.schedule.byJudge[j.id] || []).length; });
+    var ssPrev = have ? '<p class="summary-line">' + plural(sheetCount, 'printed sheet') + ' for the heats (one per judge per session)' + (o.final ? ' and ' + plural(o.final.panel.length, 'sheet') + ' for the final' : '') + ', each with ' + plural(f.rubric.length, 'criterion', 'criteria') + ' and space for comments.</p>' : '';
+    var crPrev = o.conflicts.length ? '<table class="mini"><tbody>' + o.conflicts.slice(0, 3).map(function (c) { return '<tr><td>' + esc(jbP[c.judgeId].name) + '</td><td>' + esc(tbP[c.teamId].name) + '</td><td class="muted">' + esc(c.dismissed ? 'dismissed' : c.sources[0]) + '</td></tr>'; }).join('') + (o.conflicts.length > 3 ? '<tr><td colspan="3" class="muted">and ' + (o.conflicts.length - 3) + ' more</td></tr>' : '') + '</tbody></table>' : '';
+    card('OOP', 'Order of play', 'Every heat and the final by time and room, with panels. For the organisers&rsquo; desk and the noticeboard.', oopPrev,
       '<button type="button" class="btn btn-small" data-dl="oop"' + dis + '>CSV</button><button type="button" class="btn btn-small" data-print="oop"' + dis + '>Print</button><button type="button" class="btn btn-small" data-dl="ics-all"' + (have && f.date ? '' : ' disabled') + '>Calendar (.ics)</button><button type="button" class="btn btn-small btn-ghost" data-print="doors"' + dis + '>Door signs</button>');
     card('TM', 'Team itineraries', 'When and where each team presents, ready to paste into an email, or as a calendar file. ' + (f.showPanelToTeams ? 'Panels are shown.' : 'Panels are not shown to teams.'),
       '<label class="sr-only" for="pp-team">Team</label><select id="pp-team">' + teamOpts(tSel) + '</select><pre>' + esc(have && tSel ? FH.teamItinerary(o, tSel) : 'Make the draw first.') + '</pre><label class="check"><input type="checkbox" id="f-show-panel"' + (f.showPanelToTeams ? ' checked' : '') + '> Show each team its panel</label>',
@@ -749,9 +756,9 @@
     card('JD', 'Judge itineraries', 'Each judge&rsquo;s rooms, times and teams, whether they chair, and who they must not score in the final.',
       '<label class="sr-only" for="pp-judge">Judge</label><select id="pp-judge">' + judgeOpts + '</select><pre>' + esc(have && jSel ? FH.judgeItinerary(o, jSel) : 'Make the draw first.') + '</pre>',
       '<button type="button" class="btn btn-small" data-copy="judge"' + dis + '>Copy</button><button type="button" class="btn btn-small" data-dl="ics-judge"' + (have && f.date ? '' : ' disabled') + '>.ics</button><button type="button" class="btn btn-small" data-dl="merge-judges"' + dis + '>Mail merge CSV (all)</button><button type="button" class="btn btn-small btn-ghost" data-print="judges"' + dis + '>Print all</button>');
-    card('SS', 'Score sheets', 'Printed sheets for every judge and session, with their teams and the marking scheme filled in, or a CSV with one row per sheet expected, to fill in and drop back in.', '',
+    card('SS', 'Score sheets', 'Printed sheets for every judge and session, with their teams and the marking scheme filled in, or a CSV with one row per sheet expected, to fill in and drop back in.', ssPrev,
       '<button type="button" class="btn btn-small" data-print="sheets"' + dis + '>Print blank sheets</button><button type="button" class="btn btn-small" data-dl="score-template">Score template CSV</button>');
-    card('CR', 'Conflict register', 'Every conflict of interest, why it applies, who found it and how it was handled. Keep it with the competition records.', '',
+    card('CR', 'Conflict register', 'Every conflict of interest, why it applies, who found it and how it was handled. Keep it with the competition records.', crPrev,
       '<button type="button" class="btn btn-small" data-dl="conflicts"' + (o.conflicts.length ? '' : ' disabled') + '>CSV</button><button type="button" class="btn btn-small" data-print="conflicts"' + (o.conflicts.length ? '' : ' disabled') + '>Print</button>');
     var ann = FH.announcement(o);
     card('RS', 'Results', 'Standings with every method side by side, and an announcement ready to paste into the group chat or newsletter.',
