@@ -1,0 +1,103 @@
+{
+ "app": "fair-hearing",
+ "version": 1,
+ "format": {
+  "eventName": "Winter Case Challenge",
+  "date": "2026-12-05",
+  "rooms": [
+   "Room A",
+   "Room B",
+   "Room C"
+  ],
+  "panelSize": 3,
+  "teamSize": {
+   "min": 2,
+   "max": 5
+  },
+  "sameInstitutionConflict": true,
+  "heats": {
+   "start": 780,
+   "present": 15,
+   "questions": 10,
+   "changeover": 5,
+   "breaks": [
+    {
+     "afterSlot": 3,
+     "minutes": 20,
+     "label": "Tea"
+    }
+   ],
+   "rotate": "breaks",
+   "rotateEvery": 3
+  },
+  "final": {
+   "enabled": true,
+   "gap": 30,
+   "present": 15,
+   "questions": 10,
+   "changeover": 5,
+   "panelSize": 5,
+   "room": "Main hall"
+  },
+  "advance": {
+   "mode": "overall",
+   "count": 4,
+   "perRoom": 1
+  },
+  "rubric": [
+   {
+    "id": "structure",
+    "name": "Problem structuring",
+    "weight": 20,
+    "max": 10
+   },
+   {
+    "id": "analysis",
+    "name": "Analysis and evidence",
+    "weight": 25,
+    "max": 10
+   },
+   {
+    "id": "recommendation",
+    "name": "Recommendation",
+    "weight": 25,
+    "max": 10
+   },
+   {
+    "id": "delivery",
+    "name": "Delivery and slides",
+    "weight": 15,
+    "max": 10
+   },
+   {
+    "id": "questions",
+    "name": "Handling questions",
+    "weight": 15,
+    "max": 10
+   }
+  ],
+  "method": "adjusted",
+  "shrink": 3,
+  "excludeConflicted": true,
+  "tieBreak": "",
+  "items": [],
+  "seed": 1,
+  "showPanelToTeams": false,
+  "anonymiseJudges": true
+ },
+ "sources": {
+  "teams": "Timestamp,Team name,University,Team lead email,Team member 1 - full name,Team member 1 - university email,Team member 2 - full name,Team member 2 - university email,Team member 3 - full name,Team member 3 - university email,Any timing constraints on the day?\r\n16/11/2026 09:11,Kestrel Partners,Ashcombe University,p3@students.ashcombe-uni.example,Person 0,a3@students.ashcombe-uni.example,Person 1,,Person 2,,\r\n16/11/2026 09:12,Northstar,Ashcombe University,p6@students.ashcombe-uni.example,Person 3,a6@students.ashcombe-uni.example,Person 4,,Person 5,,\r\n16/11/2026 09:13,Lighthouse Strategy,Ashcombe University,p9@students.ashcombe-uni.example,Person 6,a9@students.ashcombe-uni.example,Person 7,,Person 8,,\r\n16/11/2026 09:14,Quarry Analytics,Ashcombe University,p12@students.ashcombe-uni.example,Person 9,a12@students.ashcombe-uni.example,Person 10,,Person 11,,\r\n16/11/2026 09:15,Bluebell Advisory,Brackenfield University,p15@students.brackenfield.example,Person 12,a15@students.brackenfield.example,Person 13,,Person 14,,\r\n16/11/2026 09:16,Granite,Brackenfield University,p18@students.brackenfield.example,Person 15,a18@students.brackenfield.example,Person 16,,Person 17,,\r\n16/11/2026 09:17,Hawthorn and Co,Brackenfield University,p21@students.brackenfield.example,Person 18,a21@students.brackenfield.example,Person 19,,Person 20,,\r\n16/11/2026 09:18,Copperleaf,Calderbrook College,p24@students.calderbrook.example,Person 21,a24@students.calderbrook.example,Person 22,,Person 23,,\r\n16/11/2026 09:19,Meridian,Calderbrook College,p27@students.calderbrook.example,Person 24,a27@students.calderbrook.example,Person 25,,Person 26,,\r\n16/11/2026 09:20,Tidewater,Calderbrook College,p30@students.calderbrook.example,Person 27,a30@students.calderbrook.example,Person 28,,Person 29,,not before 14:00\r\n16/11/2026 09:21,Foxglove,Dunmere Business School,p33@students.dunmere-bs.example,Person 30,a33@students.dunmere-bs.example,Person 31,,Person 32,,\r\n16/11/2026 09:22,Ironbridge,Dunmere Business School,p36@students.dunmere-bs.example,Person 33,a36@students.dunmere-bs.example,Person 34,,Person 35,,\r\n16/11/2026 09:23,Lantern,Dunmere Business School,p39@students.dunmere-bs.example,Person 36,a39@students.dunmere-bs.example,Person 37,,Person 38,,\r\n16/11/2026 09:24,Saltmarsh,Eastwold University,p42@students.eastwold.example,Person 39,a42@students.eastwold.example,Person 40,,Person 41,,must leave by 4pm\r\n16/11/2026 09:25,Wren Consulting,Eastwold University,p45@students.eastwold.example,Person 42,a45@students.eastwold.example,Person 43,,Person 44,,\r\n16/11/2026 09:26,Juniper,Eastwold University,p48@students.eastwold.example,Person 45,a48@students.eastwold.example,Person 46,,Person 47,,\r\n16/11/2026 09:27,Harbourlight,Fernhill University,p51@students.fernhill.example,Person 48,a51@students.fernhill.example,Person 49,,Person 50,,\r\n16/11/2026 09:28,Oakmoor,Fernhill University,p54@students.fernhill.example,Person 51,a54@students.fernhill.example,Person 52,,Person 53,,\r\n17/11/2026 10:00,Copperleaf,Calderbrook College,x@students.calderbrook.example,Q,,R,,,,\r\n",
+  "judges": "Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\r\nHelen Achterberg,Larchmont Advisory,helen@larchmont.example,Chair,12:00,19:00,,\r\nTom Okonjo,Larchmont Advisory,tom@larchmont.example,,12:00,19:00,,\r\nSunita Rao,Pemberton Vale LLP,s@pv.example,Chair,12:00,19:00,Brackenfield University (alumna),\r\nMarcus Feld,Pemberton Vale LLP,m@pv.example,,12:00,15:00,,\r\nDr Ruth Calloway,Ashcombe University,ruth@ashcombe-uni.example,Chair,12:00,19:00,,\r\nJames Whitlock,Northlight Strategy,j@northlight.example,Experienced,12:00,19:00,Kestrel Partners (mentor this term),\r\nAde Bankole,Quarry Lane Capital,a@ql.example,,14:30,19:00,,\r\nLena Marsh,Northlight Strategy,l@northlight.example,,12:00,19:00,,1\r\nOliver Grant,Hollin Health Trust,oliver@gmail.com,Chair,12:00,19:00,,\r\nPriya Natarajan,Coldharbour Ventures,p@ch.example,,12:00,19:00,,\r\nFelix Brandt,Seabrook Consulting,f@sb.example,,12:00,19:00,,\r\nGrace Mwangi,Seabrook Consulting,g@sb.example,Chair,12:00,19:00,Person 5 (my brother),\r\n",
+  "scores": []
+ },
+ "conflicts": {
+  "add": [],
+  "dismiss": []
+ },
+ "draw": null,
+ "final": {
+  "panel": [],
+  "finalists": null
+ },
+ "savedAt": ""
+}

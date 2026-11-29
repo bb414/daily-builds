@@ -1,0 +1,94 @@
+{
+ "app": "fair-hearing",
+ "version": 1,
+ "format": {
+  "eventName": "Spring Pitch Night",
+  "date": "2027-03-11",
+  "rooms": [
+   "Studio 1",
+   "Studio 2",
+   "Studio 3",
+   "Studio 4"
+  ],
+  "panelSize": 2,
+  "teamSize": {
+   "min": 2,
+   "max": 4
+  },
+  "sameInstitutionConflict": true,
+  "heats": {
+   "start": 780,
+   "present": 10,
+   "questions": 5,
+   "changeover": 5,
+   "breaks": [],
+   "rotate": "never",
+   "rotateEvery": 3
+  },
+  "final": {
+   "enabled": true,
+   "gap": 20,
+   "present": 10,
+   "questions": 5,
+   "changeover": 5,
+   "panelSize": 3,
+   "room": "Main stage"
+  },
+  "advance": {
+   "mode": "per-room",
+   "count": 3,
+   "perRoom": 1
+  },
+  "rubric": [
+   {
+    "id": "problem",
+    "name": "Problem and customer",
+    "weight": 30,
+    "max": 10
+   },
+   {
+    "id": "solution",
+    "name": "Solution and product",
+    "weight": 40,
+    "max": 10
+   },
+   {
+    "id": "pitch",
+    "name": "Pitch and questions",
+    "weight": 30,
+    "max": 5
+   }
+  ],
+  "method": "adjusted",
+  "shrink": 2,
+  "excludeConflicted": true,
+  "tieBreak": "solution",
+  "items": [],
+  "seed": 3,
+  "showPanelToTeams": true,
+  "anonymiseJudges": false
+ },
+ "sources": {
+  "teams": "Team name,University,Member 1 name,Member 1 email,Member 2 name,Member 2 email,Earliest,Latest\r\nAlder,Northgate University,Ann Alder,ann@students.northgate.example,Abe Alder,,,\r\nBirch,Northgate University,Bea Birch,,Bo Birch,,14:00,\r\nCedar,Southmoor College,Cy Cedar,,Cal Cedar,,,15:00\r\nDamson,Southmoor College,Di Damson,,Dan Damson,,,\r\nElm,Westmere University,Em Elm,em@students.westmere.example,Ed Elm,,,\r\nFir,Westmere University,Fi Fir,,Fred Fir,,13:30,\r\nGorse,,Gil Gorse,,Gus Gorse,,,\r\n",
+  "judges": "Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\r\nIris Ivory,Northgate University,iris@northgate.example,Chair,12:00,19:00,,\r\nJon Jade,Harbour Partners,jon@harbour.example,,12:00,14:00,Cedar,\r\nKay Khaki,Harbour Partners,kay@harbour.example,Chair,13:00,19:00,,1\r\nLev Lime,Southmoor College,lev@southmoor.example,,12:00,19:00,,\r\nMo Mauve,Freelance,mo@gmail.com,,12:00,19:00,Gil Gorse,\r\n",
+  "scores": []
+ },
+ "conflicts": {
+  "add": [
+   {
+    "judgeId": "j-lev-lime",
+    "teamId": "t-alder",
+    "reason": "Former colleague"
+   }
+  ],
+  "dismiss": [
+   "j-iris-ivory|t-alder"
+  ]
+ },
+ "draw": null,
+ "final": {
+  "panel": [],
+  "finalists": null
+ },
+ "savedAt": ""
+}

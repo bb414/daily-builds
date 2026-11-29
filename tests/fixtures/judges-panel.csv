@@ -1,0 +1,11 @@
+Name,Firm,Email,Can chair?,Availability,Arrives,Leaves,Conflicts,Max panels,Notes
+Helen Achterberg,Larchmont Advisory,Helen Achterberg <helen@larchmont.example>,Yes,,12:00,19:00,None,,
+Tom Okonjo,Larchmont Advisory,tom@larchmont.example,no,afternoon,,,,2 please,
+Dr Sunita Rao,Pemberton Vale LLP,s@pv.example,Partner,not before 13:30,,,"Brackenfield University (alumna); Kestrel",,
+Sunita Rao,Pemberton Vale LLP,s@pv.example,,,,,,,Duplicate entry
+,Somewhere,,,,,,,,
+Marcus Feld,Pemberton Vale LLP,m@pv.example,First time judge,must leave by 15:00,,,,1,
+Prof. Ruth Calloway,Ashcombe University,ruth@ashcombe-uni.example,Happy to chair,,12:00,,n/a,,
+Ade Bankole,Quarry Lane Capital,a@ql.example,Senior associate,whenever,,,,,
+Lena Marsh,Northlight Strategy,l@northlight.example,Head of renewables,,,,Ben Bennett and Quarry Analytics,3,
+Oliver Grant,Hollin Health Trust,oliver@gmail.com,x,10:00-13:00,,,"Northstar, my old team",,

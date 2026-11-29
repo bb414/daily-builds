@@ -1,0 +1,13 @@
+Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions
+Helen Achterberg,Larchmont Advisory,helen.achterberg@larchmont-advisory.example,Chair,12:00,19:00,,
+Tom Okonjo,Larchmont Advisory,tom.okonjo@larchmont-advisory.example,,12:00,19:00,,
+Sunita Rao,Pemberton Vale LLP,sunita.rao@pemberton-vale.example,Chair,12:00,19:00,Brackenfield University (alumna),
+Marcus Feld,Pemberton Vale LLP,marcus.feld@pemberton-vale.example,,12:00,15:00,,
+Dr Ruth Calloway,Ashcombe University,ruth.calloway@ashcombe-uni.example,Chair,12:00,19:00,,
+James Whitlock,Northlight Strategy,james.whitlock@northlight.example,Experienced,12:00,19:00,Kestrel Partners (mentor this term),
+Ade Bankole,Quarry Lane Capital,ade.bankole@quarrylane.example,,14:30,19:00,,
+Lena Marsh,Northlight Strategy,lena.marsh@northlight.example,,12:00,19:00,,1
+Oliver Grant,Hollin Health Trust,oliver.grant@gmail.com,Chair,12:00,19:00,,
+Priya Natarajan,Coldharbour Ventures,priya.natarajan@coldharbour.example,,12:00,19:00,,
+Felix Brandt,Seabrook Consulting,felix.brandt@seabrook.example,,12:00,19:00,,
+Grace Mwangi,Seabrook Consulting,grace.mwangi@seabrook.example,Chair,12:00,19:00,Daniel Mwangi (my brother),
