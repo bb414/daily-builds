@@ -1,0 +1,166 @@
+{
+  "app": "fair-hearing",
+  "version": 1,
+  "format": {
+    "eventName": "Autumn case series: round 2",
+    "date": "2026-10-21",
+    "rooms": [
+      "Seminar Room 1",
+      "Seminar Room 2"
+    ],
+    "panelSize": 2,
+    "teamSize": {
+      "min": 2,
+      "max": 5
+    },
+    "sameInstitutionConflict": true,
+    "heats": {
+      "start": 1110,
+      "present": 12,
+      "questions": 8,
+      "changeover": 5,
+      "breaks": [
+        {
+          "afterSlot": 2,
+          "minutes": 10,
+          "label": "Break"
+        }
+      ],
+      "rotate": "breaks",
+      "rotateEvery": 2
+    },
+    "final": {
+      "enabled": false,
+      "gap": 30,
+      "present": 15,
+      "questions": 10,
+      "changeover": 5,
+      "panelSize": 5,
+      "room": "Main hall"
+    },
+    "advance": {
+      "mode": "overall",
+      "count": 4,
+      "perRoom": 1
+    },
+    "rubric": [
+      {
+        "id": "structure",
+        "name": "Problem structuring",
+        "weight": 20,
+        "max": 10
+      },
+      {
+        "id": "analysis",
+        "name": "Analysis and evidence",
+        "weight": 25,
+        "max": 10
+      },
+      {
+        "id": "recommendation",
+        "name": "Recommendation",
+        "weight": 25,
+        "max": 10
+      },
+      {
+        "id": "delivery",
+        "name": "Delivery and slides",
+        "weight": 15,
+        "max": 10
+      },
+      {
+        "id": "questions",
+        "name": "Handling questions",
+        "weight": 15,
+        "max": 10
+      }
+    ],
+    "method": "adjusted",
+    "shrink": 2,
+    "excludeConflicted": true,
+    "tieBreak": "",
+    "items": [
+      {
+        "time": 1095,
+        "label": "Welcome and case briefing"
+      },
+      {
+        "time": 1225,
+        "label": "Feedback and pizza"
+      }
+    ],
+    "seed": 23,
+    "showPanelToTeams": false,
+    "anonymiseJudges": true
+  },
+  "sources": {
+    "teams": "Timestamp,Team name,University,Team member 1 - full name,Team member 1 - university email,Team member 2 - full name,Team member 2 - university email,Team member 3 - full name,Team member 3 - university email\r\n18/10/2026 12:35:20,Hollybush Advisory,Larkhill College,Sofia Grant,sofia.grant@students.larkhill.example,Anya Ortiz,anya.ortiz@students.larkhill.example,Mei Ortiz,mei.ortiz@students.larkhill.example\r\n18/10/2026 14:18:00,Cobalt Strategy,Marlowe University,Dev Xu,dev.xu@students.marlowe-uni.example,Rosa Zielinski,rosa.zielinski@students.marlowe-uni.example,Hana Brennan,hana.brennan@students.marlowe-uni.example\r\n18/10/2026 11:06:46,Driftwood Partners,Larkhill College,Aled Underwood,aled.underwood@students.larkhill.example,Anya Quigley,anya.quigley@students.larkhill.example,Yara Brennan,yara.brennan@students.larkhill.example\r\n15/10/2026 18:13:15,Blackthorn,Larkhill College,Lucia Mensah,lucia.mensah@students.larkhill.example,Ella Tran,ella.tran@students.larkhill.example,Vera Novak,vera.novak@students.larkhill.example\r\n19/10/2026 20:13:23,Gatehouse,Kingsmere University,Bilal Thomas,bilal.thomas@students.kingsmere.example,Harvey Costa,harvey.costa@students.kingsmere.example,Callum Rahman,callum.rahman@students.kingsmere.example\r\n15/10/2026 13:32:09,Ashdown Analysts,Kingsmere University,Umar Horvath,umar.horvath@students.kingsmere.example,Will Jones,will.jones@students.kingsmere.example,Jakub Brennan,jakub.brennan@students.kingsmere.example\r\n15/10/2026 12:09:01,Fernbrook,Marlowe University,Hana Yilmaz,hana.yilmaz@students.marlowe-uni.example,George Achebe,george.achebe@students.marlowe-uni.example,Esme Vance,esme.vance@students.marlowe-uni.example\r\n",
+    "judges": "Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\r\nImogen Hartley,Brightwater Consulting,imogen.hartley@brightwater.example,Chair,18:00,21:30,,\r\nSamir Qureshi,Ostwick Partners,samir.qureshi@ostwick.example,Chair,18:00,21:30,,\r\nBethany Cole,Halden Partners,bethany.cole@halden.example,,18:00,21:30,,\r\nTomasz Wrobel,Northgate Analytics,tomasz.wrobel@northgate-analytics.example,,18:00,21:30,,\r\nCallum Fraser,Larkhill College,callum.fraser@larkhill.example,,18:00,21:30,,\r\nOwain Price,Marlowe University,owain.price@marlowe-uni.example,Chair,18:00,21:30,,\r\n",
+    "scores": [
+      {
+        "name": "round-2-scores.csv",
+        "text": "Timestamp,Judge,Team,Problem structuring,Analysis and evidence,Recommendation,Delivery and slides,Handling questions,Comments\r\n21/10/2026 18:51:37,Tomasz Wrobel,Driftwood Partners,6,5,8,6,6,A decisive recommendation with a sensible phased roll-out. The analysis stayed descriptive; push to the 'so what'.\r\n21/10/2026 18:51:48,Owain Price,Driftwood Partners,7,6,7,6,6,\"Well structured: every slide answered the question on the one before. Some numbers were not sourced, so the business case felt fragile.\"\r\n21/10/2026 18:58:05,Bethany Cole,Fernbrook,9,8,8,10,9,\"Confident delivery and clean, readable slides. Some numbers were not sourced, so the business case felt fragile.\"\r\n21/10/2026 18:58:23,Samir Qureshi,Fernbrook,8,7,8,9,7,\"Strong storytelling and well-paced hand-overs between speakers. Some numbers were not sourced, so the business case felt fragile.\"\r\n21/10/2026 19:18:20,Tomasz Wrobel,Blackthorn,5,7,6,5,6,Market sizing was sourced and sanity-checked from two directions. Ran over time and rushed the conclusion.\r\n21/10/2026 19:18:26,Bethany Cole,Hollybush Advisory,7,6,6,8,7,\"Confident delivery and clean, readable slides. The analysis stayed descriptive; push to the 'so what'.\"\r\n21/10/2026 19:23:41,Owain Price,Blackthorn,6,6,5,5,6,Clear issue tree up front made the logic easy to follow. Slides were too dense to read from the back of the room.\r\n21/10/2026 19:25:26,Samir Qureshi,Hollybush Advisory,7,6,6,5,6,Clear issue tree up front made the logic easy to follow. Slides were too dense to read from the back of the room.\r\n21/10/2026 19:51:46,Tomasz Wrobel,Gatehouse,8,9,7,8,7,\"Market sizing was sourced and sanity-checked from two directions. Answers in Q&A drifted; answer first, then explain.\"\r\n21/10/2026 19:53:39,Bethany Cole,Ashdown Analysts,7,8,8,8,8,A decisive recommendation with a sensible phased roll-out. Hard to follow the thread in the middle section.\r\n21/10/2026 19:56:04,Imogen Hartley,Gatehouse,6,8,7,6,5,\"Good use of the case data, with the key numbers pulled out clearly. Struggled when challenged on the cost assumptions.\"\r\n21/10/2026 19:57:17,Owain Price,Ashdown Analysts,6,8,8,7,8,\"The recommendation was specific, costed and tied back to the client's goal. Hard to follow the thread in the middle section.\"\r\n21/10/2026 20:17:47,Imogen Hartley,Cobalt Strategy,6,7,5,7,7,\"Excellent answers in Q&A, conceding the right points. The recommendation hedged; pick one option and defend it.\"\r\n21/10/2026 20:19:10,Tomasz Wrobel,Cobalt Strategy,8,8,7,7,9,Handled tough questions calmly and with evidence. Slides were too dense to read from the back of the room.\r\n"
+      }
+    ],
+    "teamsColumns": {},
+    "judgesColumns": {}
+  },
+  "conflicts": {
+    "add": [],
+    "dismiss": []
+  },
+  "draw": {
+    "cells": [
+      [
+        "t-fernbrook",
+        "t-hollybush-advisory",
+        "t-ashdown-analysts",
+        null
+      ],
+      [
+        "t-driftwood-partners",
+        "t-blackthorn",
+        "t-gatehouse",
+        "t-cobalt-strategy"
+      ]
+    ],
+    "panels": [
+      [
+        [
+          "j-samir-qureshi",
+          "j-bethany-cole"
+        ],
+        [
+          "j-owain-price",
+          "j-bethany-cole"
+        ]
+      ],
+      [
+        [
+          "j-tomasz-wrobel",
+          "j-owain-price"
+        ],
+        [
+          "j-tomasz-wrobel",
+          "j-imogen-hartley"
+        ]
+      ]
+    ],
+    "seed": 23,
+    "penalty": 480,
+    "iterations": 3100,
+    "pins": {
+      "cells": [],
+      "seats": []
+    }
+  },
+  "final": {
+    "panel": [],
+    "finalists": null
+  },
+  "dayOf": {
+    "withdrawn": [],
+    "judges": []
+  },
+  "savedAt": "2026-10-21T21:15:00"
+}

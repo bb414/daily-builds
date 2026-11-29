@@ -3167,6 +3167,194 @@ def advance_chances(res, ctx, runs=None, seed=None):
     return out
 
 
+# ----------------------------------------------------------------------
+# Across rounds: a series of practice rounds or a league, combined
+# ----------------------------------------------------------------------
+# Each project is one round. Teams and judges are matched by name across rounds. Every heat
+# sheet is fitted as team strength + judge tendency + round difficulty, so a judge who sits in
+# several rounds is measured once, and a harder case in one round counts against nobody.
+def series_results(projects, opts=None):
+    opts = opts if js_truthy(opts) else {}
+    lam = opts["shrink"] if opts.get("shrink") is not None else 2
+    rounds, data = [], []
+    team_names, team_order, judge_names, judge_order = {}, [], {}, []
+    for r, p in enumerate(projects):
+        st = run_all(p)
+        tb = {t["id"]: t for t in st["teams"]}
+        jb = {j["id"]: j for j in st["judges"]}
+        n = 0
+        for x in (st.get("scored") or []):
+            if js_truthy(x.get("excluded")) or x["round"] != "heats":
+                continue
+            tk, jk = team_key(tb[x["teamId"]]["name"]), person_key(jb[x["judgeId"]]["name"])
+            if team_names.get(tk) is None:
+                team_order.append(tk)
+            team_names[tk] = tb[x["teamId"]]["name"]
+            if judge_names.get(jk) is None:
+                judge_order.append(jk)
+            judge_names[jk] = jb[x["judgeId"]]["name"]
+            data.append({"r": r, "t": tk, "j": jk, "y": x["pct"]})
+            n += 1
+        f = st["format"]
+        rounds.append({"index": r, "label": clean(f["eventName"]) + ((", " + long_date(f["date"])) if f["date"] else ""), "sheets": n,
+                       "teams": len(st["teams"]), "judges": len(st["judges"])})
+    out = {"rounds": rounds, "teams": [], "judges": [], "sigma": 0, "problems": [], "n": len(data)}
+    if not data:
+        out["problems"].append("None of these rounds has heat score sheets yet.")
+        return out
+    t_idx = {k: i for i, k in enumerate(team_order)}
+    j_idx = {k: i for i, k in enumerate(judge_order)}
+    nT, nJ, nR, N = len(team_order), len(judge_order), len(projects), len(data)
+    ti = [t_idx[d["t"]] for d in data]
+    ji = [j_idx[d["j"]] for d in data]
+    ri = [d["r"] for d in data]
+    y = [d["y"] for d in data]
+    n_team, n_judge, n_round = [0] * nT, [0] * nJ, [0] * nR
+    a, b, c = [0] * nT, [0] * nJ, [0] * nR
+    for i in range(N):
+        n_team[ti[i]] += 1
+        n_judge[ji[i]] += 1
+        n_round[ri[i]] += 1
+    first = -1
+    for r in range(nR):
+        if n_round[r] and first < 0:
+            first = r
+    it = 0
+    while it < 5000:
+        change = 0
+        s_a = [0] * nT
+        for i in range(N):
+            s_a[ti[i]] += y[i] - b[ji[i]] - c[ri[i]]
+        for t in range(nT):
+            na = s_a[t] / n_team[t]
+            if abs(na - a[t]) > change:
+                change = abs(na - a[t])
+            a[t] = na
+        s_b = [0] * nJ
+        for i in range(N):
+            s_b[ji[i]] += y[i] - a[ti[i]] - c[ri[i]]
+        for j in range(nJ):
+            nb = s_b[j] / (n_judge[j] + lam)
+            if abs(nb - b[j]) > change:
+                change = abs(nb - b[j])
+            b[j] = nb
+        s_c = [0] * nR
+        for i in range(N):
+            s_c[ri[i]] += y[i] - a[ti[i]] - b[ji[i]]
+        for r in range(nR):
+            if r == first or not n_round[r]:
+                continue
+            nc = s_c[r] / n_round[r]
+            if abs(nc - c[r]) > change:
+                change = abs(nc - c[r])
+            c[r] = nc
+        if change < 1e-10:
+            break
+        it += 1
+    rss = 0
+    for i in range(N):
+        e = y[i] - a[ti[i]] - b[ji[i]] - c[ri[i]]
+        rss += e * e
+    used = sum(1 for r in range(nR) if n_round[r])
+    df = N - nT - nJ - (used - 1) + 1
+    sigma = math.sqrt(rss / df) if df > 0 else 0
+    if not (sigma > 0):
+        sigma = 1
+    out["sigma"] = sigma
+    out["iterations"] = it
+    # rounds linked through shared teams or judges?
+    parent = list(range(nR))
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+    seen_t, seen_j = {}, {}
+    for i in range(N):
+        for k, m in (("t" + str(ti[i]), seen_t), ("j" + str(ji[i]), seen_j)):
+            if k not in m:
+                m[k] = ri[i]
+            else:
+                x, z = find(m[k]), find(ri[i])
+                if x != z:
+                    parent[x] = z
+    roots = set(find(r) for r in range(nR) if n_round[r])
+    if len(roots) > 1:
+        out["problems"].append("Some rounds share no team and no judge with the others, so how hard each round was cannot be told apart from how strong its teams were. Their scores are compared as they stand.")
+    for rr, rd in enumerate(rounds):
+        rd["difficulty"] = (0 - c[rr]) if n_round[rr] else None
+    for t in range(nT):
+        per = {}
+        for i in range(N):
+            if ti[i] == t:
+                k = ri[i]
+                if k not in per:
+                    per[k] = {"sum": 0.0, "raw": 0.0, "n": 0}
+                per[k]["sum"] += y[i] - b[ji[i]] - c[ri[i]]
+                per[k]["raw"] += y[i]
+                per[k]["n"] += 1
+        by_round = []
+        plain_sum, played = 0.0, 0
+        for r in range(nR):
+            pr = per.get(r)
+            by_round.append({"score": pr["sum"] / pr["n"], "plain": pr["raw"] / pr["n"], "n": pr["n"]} if pr else None)
+            if pr:
+                plain_sum += pr["raw"] / pr["n"]
+                played += 1
+        out["teams"].append({"key": team_order[t], "name": team_names[team_order[t]], "strength": a[t], "se": sigma / math.sqrt(n_team[t]), "n": n_team[t],
+                             "roundsPlayed": played, "byRound": by_round, "plain": plain_sum / played})
+
+    def by_strength(p_, q):
+        d = q["strength"] - p_["strength"]
+        if abs(d) > 1e-9:
+            return d
+        return -1 if p_["name"] < q["name"] else (1 if p_["name"] > q["name"] else 0)
+    out["teams"] = sorted(out["teams"], key=functools.cmp_to_key(by_strength))
+    for j in range(nJ):
+        rs = []
+        for i in range(N):
+            if ji[i] == j and ri[i] not in rs:
+                rs.append(ri[i])
+        half = 1.96 * sigma / math.sqrt(n_judge[j] + lam)
+        out["judges"].append({"key": judge_order[j], "name": judge_names[judge_order[j]], "tendency": b[j], "lo": b[j] - half, "hi": b[j] + half,
+                              "n": n_judge[j], "rounds": len(rs)})
+
+    def by_tendency(p_, q):
+        d = p_["tendency"] - q["tendency"]
+        if js_truthy(d):
+            return d
+        return -1 if p_["name"] < q["name"] else (1 if p_["name"] > q["name"] else 0)
+    out["judges"] = sorted(out["judges"], key=functools.cmp_to_key(by_tendency))
+    top = js_or(opts.get("top"), 0)
+    if top > 0 and len(out["teams"]) > top:
+        last_in, first_out = out["teams"][top - 1], out["teams"][top]
+        gap = last_in["strength"] - first_out["strength"]
+        noise = math.sqrt(last_in["se"] * last_in["se"] + first_out["se"] * first_out["se"])
+        out["cut"] = {"top": top, "inName": last_in["name"], "outName": first_out["name"], "gap": gap, "noise": noise, "close": gap < noise}
+        # what the plain average of each team's round averages would have picked
+
+        def by_plain(p_, q):
+            d2 = q["plain"] - p_["plain"]
+            if abs(d2) > 1e-9:
+                return d2
+            return -1 if p_["name"] < q["name"] else (1 if p_["name"] > q["name"] else 0)
+        plain_sorted = sorted(out["teams"], key=functools.cmp_to_key(by_plain))
+        fit_top = [x["name"] for x in out["teams"][:top]]
+        plain_top = [x["name"] for x in plain_sorted[:top]]
+        out["cut"]["plainIn"] = [n for n in plain_top if n not in fit_top]
+        out["cut"]["plainOut"] = [n for n in fit_top if n not in plain_top]
+    return out
+
+
+def series_csv(series):
+    rows = [["Place", "Team", "Rounds played", "Sheets", "Strength across rounds", "Typical noise (+/-)"]
+            + ["Round " + str(r["index"] + 1) + ": " + r["label"] for r in series["rounds"]]]
+    for i, t in enumerate(series["teams"]):
+        rows.append([i + 1, t["name"], t["roundsPlayed"], t["n"], round1(t["strength"]), round1(t["se"])]
+                    + [round1(x["score"]) if x else "" for x in t["byRound"]])
+    return to_csv(rows)
+
+
 # Why a team's adjusted score differs from its plain average, in words.
 def explain_team(team_res, res, judges_by_id):
     parts = [(judges_by_id[x["judgeId"]]["name"] if judges_by_id.get(x["judgeId"]) else x["judgeId"]) + " " + ("+" if x["severity"] >= 0 else "\u2212") + fmt1(abs(x["severity"])) for x in team_res["judges"]]

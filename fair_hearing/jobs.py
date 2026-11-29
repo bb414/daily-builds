@@ -8,6 +8,7 @@ so the answers are the ones the app gives.
 
 import codecs
 import copy
+import functools
 import json
 import os
 import re
@@ -587,6 +588,70 @@ def feedback(project, out, named=False):
     index = write_text(os.path.join(out, "index.html"), R.feedback_index(st, pages))
     csv_path = write_text(os.path.join(out, "feedback.csv"), M.mail_merge(st, "feedback"))
     return {"state": st, "pages": pages, "index": index, "csv": csv_path, "named": not st["format"]["anonymiseJudges"]}
+
+
+# ----------------------------------------------------------------------
+# series: several rounds together
+# ----------------------------------------------------------------------
+def plain_round_averages(projects):
+    """For comparison with model.series_results: each team's plain average in each round
+    (the same heat sheets the series uses, with no allowance for judges or for how hard
+    the round was), and the average of those round averages, best first."""
+    teams = {}
+    order = []
+    for r, p in enumerate(projects):
+        st = M.run_all(p)
+        names = {t["id"]: t["name"] for t in st["teams"]}
+        for x in st.get("scored") or []:
+            if M.js_truthy(x.get("excluded")) or x["round"] != "heats":
+                continue
+            key = M.team_key(names[x["teamId"]])
+            if key not in teams:
+                teams[key] = {"key": key, "name": names[x["teamId"]], "sums": {}, "counts": {}}
+                order.append(key)
+            t = teams[key]
+            t["name"] = names[x["teamId"]]
+            t["sums"][r] = t["sums"].get(r, 0) + x["pct"]
+            t["counts"][r] = t["counts"].get(r, 0) + 1
+    out = []
+    for key in order:
+        t = teams[key]
+        by_round = [t["sums"][r] / t["counts"][r] if r in t["counts"] else None for r in range(len(projects))]
+        played = [v for v in by_round if v is not None]
+        total = 0
+        for v in played:
+            total += v
+        out.append({"key": key, "name": t["name"], "byRound": by_round, "roundsPlayed": len(played), "average": total / len(played)})
+
+    def best_first(p_, q):
+        d = q["average"] - p_["average"]
+        if abs(d) > 1e-9:
+            return -1 if d < 0 else 1
+        return -1 if p_["name"] < q["name"] else (1 if p_["name"] > q["name"] else 0)
+    return sorted(out, key=functools.cmp_to_key(best_first))
+
+
+def series(rounds, top=4, shrink=2.0, csv=None, markdown=None, html=None):
+    """Rank teams across several rounds, allowing for each judge's tendency and for how
+    hard each round was, as the app's Across rounds panel does."""
+    if not rounds:
+        raise JobError("Give at least one round: a project file saved by the app for each.")
+    if top is None or top < 1:
+        raise JobError("--top must be 1 or more.")
+    if shrink is None or not shrink >= 0:
+        raise JobError("--shrink must be 0 or more.")
+    projects = [load_project_file(path) for path in rounds]
+    sr = M.series_results(projects, {"top": top, "shrink": shrink})
+    plain = plain_round_averages(projects)
+    doc = R.series_document(sr, plain, top, shrink, [os.path.basename(path) for path in rounds])
+    written = []
+    if csv:
+        written.append(write_text(csv, M.series_csv(sr)))
+    if markdown:
+        written.append(write_text(markdown, R.series_markdown(doc)))
+    if html:
+        written.append(write_text(html, R.series_html(doc)))
+    return {"series": sr, "plain": plain, "doc": doc, "written": written}
 
 
 # ----------------------------------------------------------------------

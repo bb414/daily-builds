@@ -19,10 +19,29 @@ It writes into data/:
 - score-sheets/*.csv                  one file per judge, in four different layouts, for the
                                       companion's "collect" command
 - sample-project.json                 the project the app opens with
+- series/round-1.json, round-2.json, round-3.json
+                                      three practice rounds of the Autumn case series, for the
+                                      companion's "series" command and the app's Across rounds panel
 
 The heats scores depend on the draw and the final scores on who went through,
 so the script uses the companion package to make the draw and the results,
 exactly as the app would.
+
+The practice rounds: eight teams from three universities, three Wednesday
+evenings (14, 21 and 28 October 2026), two rooms, panels of two, a ten-minute
+break after slot 2 at which the panels change. Each round lists six judges
+from a pool of eight: Imogen Hartley, Samir Qureshi, Bethany Cole and Tomasz
+Wrobel are invited every week, Mireille Laurent only to round 1 and Owain Price
+only to round 2. Imogen marks hard and Bethany generously. Ember misses round 2.
+Round 2's case was easier and round 3's clearly harder. Five of the six judges
+sit in each round: the draw keeps one free, because linking all four panels of
+the evening into one comparison takes three judges who sit both halves.
+
+SERIES_SCORE_SEED is chosen so that fitting the rounds together changes the
+top four. Averaging each team's plain round averages puts Ashdown Analysts
+fourth and Ember fifth; the series ranking puts Ember fourth and Ashdown
+Analysts fifth. Ember drew Imogen in both rounds it played and missed the
+easy round 2; Ashdown Analysts drew Bethany twice, once in round 2.
 """
 
 import json
@@ -40,6 +59,8 @@ from fair_hearing import model as M  # noqa: E402
 DATA = os.path.join(ROOT, "data")
 SEED = 20261205
 SCORE_SEED = 20261231  # chosen so the sample shows the adjustment changing a finalist
+SERIES_SEED = 20261014
+SERIES_SCORE_SEED = 16  # chosen so the series ranking changes who is in the top four (see above)
 
 INSTITUTIONS = [
     ("Ashcombe University", "ashcombe-uni.example", 4),
@@ -200,6 +221,115 @@ def sheet_rows(rng, state, quality, flair, tendency, pairs, round_name, stamp_da
         stamp = "%s %02d:%02d:%02d" % (stamp_day, minute // 60, minute % 60, rng.randint(0, 59))
         rows.append({"stamp": stamp, "judge": jid, "team": tid, "marks": marks, "comment": comment, "round": round_name})
     return rows
+
+
+SERIES_TEAM_NAMES = ["Ashdown Analysts", "Blackthorn", "Cobalt Strategy", "Driftwood Partners",
+                     "Ember", "Fernbrook", "Gatehouse", "Hollybush Advisory"]
+SERIES_INSTITUTIONS = [
+    ("Kingsmere University", "kingsmere.example", 3),
+    ("Larkhill College", "larkhill.example", 3),
+    ("Marlowe University", "marlowe-uni.example", 2),
+]
+SERIES_DATES = ["2026-10-14", "2026-10-21", "2026-10-28"]
+# How much easier (+) or harder (-) each round's case was, in marks out of 100.
+SERIES_CASE = [0.0, 4.0, -9.0]
+SERIES_ABSENT = {1: "Ember"}  # round index (from 0) -> the team that missed it
+# Judges: name, organisation, email domain, role, true tendency, the rounds they sat (from 0)
+SERIES_JUDGES = [
+    ("Imogen Hartley", "Brightwater Consulting", "brightwater.example", "Chair", -7.0, (0, 1, 2)),
+    ("Samir Qureshi", "Ostwick Partners", "ostwick.example", "Chair", 0.5, (0, 1, 2)),
+    ("Bethany Cole", "Halden Partners", "halden.example", "", 6.5, (0, 1, 2)),
+    ("Tomasz Wrobel", "Northgate Analytics", "northgate-analytics.example", "", 1.0, (0, 1, 2)),
+    ("Adaeze Nwankwo", "Ferrybridge Capital", "ferrybridge.example", "Chair", -1.5, (0, 2)),
+    ("Callum Fraser", "Larkhill College", "larkhill.example", "", 2.0, (1, 2)),
+    ("Mireille Laurent", "Brightwater Consulting", "brightwater.example", "", -2.5, (0,)),
+    ("Owain Price", "Marlowe University", "marlowe-uni.example", "Chair", 0.0, (1,)),
+]
+
+
+def series_rounds(seed=SERIES_SEED, score_seed=SERIES_SCORE_SEED):
+    """The three practice rounds as projects, each with its draw and heat score sheet."""
+    rng = random.Random(seed)
+    used = set(j[0] for j in SERIES_JUDGES)
+    names = SERIES_TEAM_NAMES[:]
+    rng.shuffle(names)
+    teams, i = [], 0
+    for inst, dom, n in SERIES_INSTITUTIONS:
+        for _ in range(n):
+            teams.append({"name": names[i], "inst": inst, "dom": "students." + dom, "members": people(rng, 3, used)})
+            i += 1
+    rng.shuffle(teams)
+    srng = random.Random(score_seed)
+    strength = {t["name"]: srng.gauss(64, 8) for t in teams}
+    rubric = M.default_format()["rubric"]
+    flair = {t["name"]: {c["id"]: srng.gauss(0, 5) for c in rubric} for t in teams}
+    tendency = {j[0]: j[4] for j in SERIES_JUDGES}
+    projects = []
+    for r, date in enumerate(SERIES_DATES):
+        y, mo, d = date.split("-")
+        day = "%s/%s/%s" % (d, mo, y)
+        here = [t for t in teams if t["name"] != SERIES_ABSENT.get(r)]
+        head = ["Timestamp", "Team name", "University"]
+        for k in range(1, 4):
+            head += ["Team member %d - full name" % k, "Team member %d - university email" % k]
+        rows = [head]
+        for t in here:
+            stamp = "%02d/%s/%s %02d:%02d:%02d" % (int(d) - rng.randint(2, 6), mo, y, rng.randint(9, 21), rng.randint(0, 59), rng.randint(0, 59))
+            row = [stamp, t["name"], t["inst"]]
+            for m in t["members"]:
+                row += [m, email(m, t["dom"])]
+            rows.append(row)
+        teams_text = M.to_csv(rows)
+        jrows = [["Name", "Organisation", "Email", "Role", "Available from", "Available until", "Conflicts of interest", "Max sessions"]]
+        for name, org, dom, role, _, sat in SERIES_JUDGES:
+            if r in sat:
+                jrows.append([name, org, email(name, dom), role, "18:00", "21:30", "", ""])
+        judges_text = M.to_csv(jrows)
+        fmt = M.default_format()
+        fmt.update({
+            "eventName": "Autumn case series: round %d" % (r + 1),
+            "date": date,
+            "rooms": ["Seminar Room 1", "Seminar Room 2"],
+            "panelSize": 2,
+            "seed": rng.randint(1, 999),
+            "items": [{"time": 1095, "label": "Welcome and case briefing"}, {"time": 1225, "label": "Feedback and pizza"}],
+        })
+        fmt["heats"] = {"start": 1110, "present": 12, "questions": 8, "changeover": 5,
+                        "breaks": [{"afterSlot": 2, "minutes": 10, "label": "Break"}], "rotate": "breaks", "rotateEvery": 2}
+        fmt["final"] = dict(fmt["final"], enabled=False)
+        project = M.empty_project()
+        project["format"] = fmt
+        project["sources"]["teams"] = teams_text
+        project["sources"]["judges"] = judges_text
+        state = M.run_all(project)
+        project["draw"] = M.make_draw(state["teams"], state["judges"], state["conflicts"], state["format"])
+        state = M.run_all(project)
+        jname = {j["id"]: j["name"] for j in state["judges"]}
+        tname = {t["id"]: t["name"] for t in state["teams"]}
+        pairs = []
+        for row in state["schedule"]["rows"]:
+            if row["teamId"]:
+                for jid in row["panel"]:
+                    pairs.append((row["start"], jname[jid], tname[row["teamId"]]))
+        pairs.sort()
+        sheets = []
+        for start, judge, team in pairs:
+            marks = {}
+            for c in rubric:
+                v = strength[team] + flair[team][c["id"]] + tendency[judge] + SERIES_CASE[r] + srng.gauss(0, 6)
+                marks[c["id"]] = int(clamp(round(v / 10.0), 1, 10))
+            best = max(rubric, key=lambda c: (marks[c["id"]], c["id"]))["id"]
+            worst = min(rubric, key=lambda c: (marks[c["id"]], c["id"]))["id"]
+            minute = start + 21 + srng.randint(0, 9)
+            stamp = "%s %02d:%02d:%02d" % (day, minute // 60, minute % 60, srng.randint(0, 59))
+            sheets.append([stamp, judge, team] + [marks[c["id"]] for c in rubric] +
+                          [srng.choice(STRENGTH[best]) + " " + srng.choice(WEAKNESS[worst])])
+        sheets.sort(key=lambda row: row[0])  # in the order the form received them
+        out = [["Timestamp", "Judge", "Team"] + [c["name"] for c in rubric] + ["Comments"]] + sheets
+        project["sources"]["scores"] = [{"name": "round-%d-scores.csv" % (r + 1), "text": M.to_csv(out)}]
+        project["savedAt"] = date + "T21:15:00"
+        projects.append(project)
+    return projects
 
 
 def main():
@@ -394,6 +524,11 @@ def main():
     # Templates
     write(os.path.join(DATA, "templates", "teams-template.csv"), M.TEAM_TEMPLATE)
     write(os.path.join(DATA, "templates", "judges-template.csv"), M.JUDGE_TEMPLATE)
+
+    # Three practice rounds, for "python -m fair_hearing series" and the app's Across rounds panel.
+    folder = os.path.join(DATA, "series")
+    for k, p in enumerate(series_rounds()):
+        write(os.path.join(folder, "round-%d.json" % (k + 1)), M.save_project(p) + "\n")
     print("Wrote sample files to", DATA)
     print("Dropped sheet (shows as missing):", jname[dropped["judge"]], "for", tname[dropped["team"]])
 

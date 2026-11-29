@@ -2148,6 +2148,140 @@
     return out;
   }
 
+  // ------------------------------------------------------------------
+  // Across rounds: a series of practice rounds or a league, combined
+  // ------------------------------------------------------------------
+  // Each project is one round. Teams and judges are matched by name across rounds. Every heat
+  // sheet is fitted as team strength + judge tendency + round difficulty, so a judge who sits in
+  // several rounds is measured once, and a harder case in one round counts against nobody.
+  function seriesResults(projects, opts) {
+    opts = opts || {};
+    var lam = opts.shrink != null ? opts.shrink : 2;
+    var rounds = [], data = [];
+    var teamNames = {}, teamOrder = [], judgeNames = {}, judgeOrder = [];
+    projects.forEach(function (p, r) {
+      var st = runAll(p);
+      var tb = {}, jb = {};
+      st.teams.forEach(function (t) { tb[t.id] = t; });
+      st.judges.forEach(function (j) { jb[j.id] = j; });
+      var n = 0;
+      (st.scored || []).forEach(function (x) {
+        if (x.excluded || x.round !== 'heats') return;
+        var tk = teamKey(tb[x.teamId].name), jk = personKey(jb[x.judgeId].name);
+        if (teamNames[tk] == null) teamOrder.push(tk);
+        teamNames[tk] = tb[x.teamId].name;
+        if (judgeNames[jk] == null) judgeOrder.push(jk);
+        judgeNames[jk] = jb[x.judgeId].name;
+        data.push({ r: r, t: tk, j: jk, y: x.pct });
+        n++;
+      });
+      rounds.push({ index: r, label: clean(st.format.eventName) + (st.format.date ? ', ' + longDate(st.format.date) : ''), sheets: n, teams: st.teams.length, judges: st.judges.length });
+    });
+    var out = { rounds: rounds, teams: [], judges: [], sigma: 0, problems: [], n: data.length };
+    if (!data.length) { out.problems.push('None of these rounds has heat score sheets yet.'); return out; }
+    var tIdx = {}, jIdx = {};
+    teamOrder.forEach(function (k, i) { tIdx[k] = i; });
+    judgeOrder.forEach(function (k, i) { jIdx[k] = i; });
+    var nT = teamOrder.length, nJ = judgeOrder.length, nR = projects.length, N = data.length;
+    var ti = data.map(function (d) { return tIdx[d.t]; }), ji = data.map(function (d) { return jIdx[d.j]; }), ri = data.map(function (d) { return d.r; }), y = data.map(function (d) { return d.y; });
+    var nTeam = [], nJudge = [], nRound = [], a = [], b = [], c = [];
+    var i, t, j, r;
+    for (t = 0; t < nT; t++) { nTeam.push(0); a.push(0); }
+    for (j = 0; j < nJ; j++) { nJudge.push(0); b.push(0); }
+    for (r = 0; r < nR; r++) { nRound.push(0); c.push(0); }
+    for (i = 0; i < N; i++) { nTeam[ti[i]]++; nJudge[ji[i]]++; nRound[ri[i]]++; }
+    var first = -1;
+    for (r = 0; r < nR; r++) if (nRound[r] && first < 0) first = r;
+    var iter;
+    for (iter = 0; iter < 5000; iter++) {
+      var change = 0, sA = [], sB = [], sC = [];
+      for (t = 0; t < nT; t++) sA.push(0);
+      for (i = 0; i < N; i++) sA[ti[i]] += y[i] - b[ji[i]] - c[ri[i]];
+      for (t = 0; t < nT; t++) { var na = sA[t] / nTeam[t]; if (Math.abs(na - a[t]) > change) change = Math.abs(na - a[t]); a[t] = na; }
+      for (j = 0; j < nJ; j++) sB.push(0);
+      for (i = 0; i < N; i++) sB[ji[i]] += y[i] - a[ti[i]] - c[ri[i]];
+      for (j = 0; j < nJ; j++) { var nb = sB[j] / (nJudge[j] + lam); if (Math.abs(nb - b[j]) > change) change = Math.abs(nb - b[j]); b[j] = nb; }
+      for (r = 0; r < nR; r++) sC.push(0);
+      for (i = 0; i < N; i++) sC[ri[i]] += y[i] - a[ti[i]] - b[ji[i]];
+      for (r = 0; r < nR; r++) {
+        if (r === first || !nRound[r]) continue;
+        var nc = sC[r] / nRound[r];
+        if (Math.abs(nc - c[r]) > change) change = Math.abs(nc - c[r]);
+        c[r] = nc;
+      }
+      if (change < 1e-10) break;
+    }
+    var rss = 0;
+    for (i = 0; i < N; i++) { var e = y[i] - a[ti[i]] - b[ji[i]] - c[ri[i]]; rss += e * e; }
+    var used = 0;
+    for (r = 0; r < nR; r++) if (nRound[r]) used++;
+    var df = N - nT - nJ - (used - 1) + 1;
+    var sigma = df > 0 ? Math.sqrt(rss / df) : 0;
+    if (!(sigma > 0)) sigma = 1;
+    out.sigma = sigma;
+    out.iterations = iter;
+    // rounds linked through shared teams or judges?
+    var parent = [];
+    for (r = 0; r < nR; r++) parent.push(r);
+    function find(x) { while (parent[x] !== x) x = parent[x]; return x; }
+    var seenT = {}, seenJ = {};
+    for (i = 0; i < N; i++) {
+      [['t' + ti[i], seenT], ['j' + ji[i], seenJ]].forEach(function (pair) {
+        var k = pair[0], m = pair[1];
+        if (m[k] == null) m[k] = ri[i];
+        else { var x = find(m[k]), z = find(ri[i]); if (x !== z) parent[x] = z; }
+      });
+    }
+    var roots = {};
+    for (r = 0; r < nR; r++) if (nRound[r]) roots[find(r)] = true;
+    if (Object.keys(roots).length > 1) out.problems.push('Some rounds share no team and no judge with the others, so how hard each round was cannot be told apart from how strong its teams were. Their scores are compared as they stand.');
+    rounds.forEach(function (rd, rr) { rd.difficulty = nRound[rr] ? 0 - c[rr] : null; });
+    for (t = 0; t < nT; t++) {
+      var per = {};
+      for (i = 0; i < N; i++) if (ti[i] === t) {
+        var key2 = String(ri[i]);
+        if (!per[key2]) per[key2] = { sum: 0, raw: 0, n: 0 };
+        per[key2].sum += y[i] - b[ji[i]] - c[ri[i]];
+        per[key2].raw += y[i];
+        per[key2].n++;
+      }
+      var byRound = [], plainSum = 0, played = 0;
+      for (r = 0; r < nR; r++) {
+        var pr = per[String(r)];
+        byRound.push(pr ? { score: pr.sum / pr.n, plain: pr.raw / pr.n, n: pr.n } : null);
+        if (pr) { plainSum += pr.raw / pr.n; played++; }
+      }
+      out.teams.push({ key: teamOrder[t], name: teamNames[teamOrder[t]], strength: a[t], se: sigma / Math.sqrt(nTeam[t]), n: nTeam[t], roundsPlayed: played, byRound: byRound, plain: plainSum / played });
+    }
+    out.teams.sort(function (p, q) { var d = q.strength - p.strength; if (Math.abs(d) > 1e-9) return d; return p.name < q.name ? -1 : p.name > q.name ? 1 : 0; });
+    for (j = 0; j < nJ; j++) {
+      var rs = [];
+      for (i = 0; i < N; i++) if (ji[i] === j && rs.indexOf(ri[i]) < 0) rs.push(ri[i]);
+      var half = 1.96 * sigma / Math.sqrt(nJudge[j] + lam);
+      out.judges.push({ key: judgeOrder[j], name: judgeNames[judgeOrder[j]], tendency: b[j], lo: b[j] - half, hi: b[j] + half, n: nJudge[j], rounds: rs.length });
+    }
+    out.judges.sort(function (p, q) { return p.tendency - q.tendency || (p.name < q.name ? -1 : p.name > q.name ? 1 : 0); });
+    var top = opts.top || 0;
+    if (top > 0 && out.teams.length > top) {
+      var lastIn = out.teams[top - 1], firstOut = out.teams[top];
+      var gap = lastIn.strength - firstOut.strength, noise = Math.sqrt(lastIn.se * lastIn.se + firstOut.se * firstOut.se);
+      out.cut = { top: top, inName: lastIn.name, outName: firstOut.name, gap: gap, noise: noise, close: gap < noise };
+      // what the plain average of each team's round averages would have picked
+      var byPlain = out.teams.slice().sort(function (p, q) { var d2 = q.plain - p.plain; if (Math.abs(d2) > 1e-9) return d2; return p.name < q.name ? -1 : p.name > q.name ? 1 : 0; });
+      var fitTop = out.teams.slice(0, top).map(function (x) { return x.name; }), plainTop = byPlain.slice(0, top).map(function (x) { return x.name; });
+      out.cut.plainIn = plainTop.filter(function (n) { return fitTop.indexOf(n) < 0; });
+      out.cut.plainOut = fitTop.filter(function (n) { return plainTop.indexOf(n) < 0; });
+    }
+    return out;
+  }
+  function seriesCSV(series) {
+    var rows = [['Place', 'Team', 'Rounds played', 'Sheets', 'Strength across rounds', 'Typical noise (+/-)'].concat(series.rounds.map(function (r) { return 'Round ' + (r.index + 1) + ': ' + r.label; }))];
+    series.teams.forEach(function (t, i) {
+      rows.push([i + 1, t.name, t.roundsPlayed, t.n, round1(t.strength), round1(t.se)].concat(t.byRound.map(function (x) { return x ? round1(x.score) : ''; })));
+    });
+    return toCSV(rows);
+  }
+
   // Why a team's adjusted score differs from its plain average, in words.
   function explainTeam(teamRes, res, judgesById) {
     var parts = teamRes.judges.map(function (x) { return (judgesById[x.judgeId] ? judgesById[x.judgeId].name : x.judgeId) + ' ' + (x.severity >= 0 ? '+' : '\u2212') + fmt1(Math.abs(x.severity)); });
@@ -2585,7 +2719,7 @@
     makeRng: makeRng, randInt: randInt, shuffle: shuffle,
     heatTiming: heatTiming, finalTiming: finalTiming, drawContext: drawContext, penalty: penalty, makeDraw: makeDraw, describeDraw: describeDraw, drawToState: drawToState, drawFits: drawFits, heatSchedule: heatSchedule,
     makeFinal: makeFinal, applyDayOf: applyDayOf, repairDraw: repairDraw, withdrawTeam: withdrawTeam, restoreTeam: restoreTeam, setJudgeChange: setJudgeChange, drawShape: drawShape, parseScore: parseScore, importScores: importScores, checkScores: checkScores,
-    computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam, advanceChances: advanceChances, normal12: normal12,
+    computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam, advanceChances: advanceChances, normal12: normal12, seriesResults: seriesResults, seriesCSV: seriesCSV,
     toCSV: toCSV, csvCell: csvCell, makeICS: makeICS, icsFold: icsFold,
     emptyProject: emptyProject, runAll: runAll, scoreTemplate: scoreTemplate, orderOfPlayCSV: orderOfPlayCSV,
     teamItinerary: teamItinerary, judgeItinerary: judgeItinerary, mailMerge: mailMerge, eventsForTeam: eventsForTeam, eventsForJudge: eventsForJudge, eventsForAll: eventsForAll,

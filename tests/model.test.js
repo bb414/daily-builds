@@ -330,6 +330,29 @@ test('how sure: re-running the judging gives each team a chance of going through
   assert.ok(Math.abs(sum / 5000) < 0.05 && Math.abs(sq / 5000 - 1) < 0.06, 'roughly standard normal');
 });
 
+test('across rounds: round difficulty is separated from team strength', () => {
+  const A = sample();
+  const st = FH.runAll(A);
+  const tb = Object.fromEntries(st.teams.map((t) => [t.id, t])), jb = Object.fromEntries(st.judges.map((j) => [j.id, j]));
+  // round two: the same sheets, every one 5 points more generous (an easier case)
+  const rows = [['Judge', 'Team', 'Total', 'Out of']].concat(st.scored.filter((x) => x.round === 'heats' && !x.excluded)
+    .map((x) => [jb[x.judgeId].name, tb[x.teamId].name, Math.round((x.pct + 5) * 1e6) / 1e6, 100]));
+  const B = JSON.parse(JSON.stringify(A));
+  B.sources.scores = [{ name: 'b.csv', text: FH.toCSV(rows) }];
+  B.format.eventName = 'Round two';
+  const s = FH.seriesResults([A, B], { top: 4 });
+  assert.equal(s.rounds.length, 2);
+  assert.ok(Math.abs(s.rounds[1].difficulty + 5) < 1e-6, 'round two was 5 points easier');
+  assert.equal(s.rounds[0].difficulty, 0);
+  s.teams.forEach((t) => { assert.ok(Math.abs(t.byRound[0].score - t.byRound[1].score) < 1e-6, t.name); });
+  assert.equal(s.cut.close, true, 'the tied place stays too close to call');
+  assert.deepEqual(s.problems, []);
+  const csv = FH.parseDelimited(FH.seriesCSV(s)).rows;
+  assert.equal(csv[0][0], 'Place');
+  assert.equal(csv.length - 1 - (csv[csv.length - 1].length === 1 ? 1 : 0), 18);
+  assert.deepEqual(FH.seriesResults([FH.emptyProject()]).problems, ['None of these rounds has heat score sheets yet.']);
+});
+
 test('explanations say how the judges moved a team', () => {
   const st = FH.runAll(sample());
   const k = st.heatResults.teams.find((t) => t.teamId === 't-kestrel-partners');

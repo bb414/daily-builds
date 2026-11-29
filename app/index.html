@@ -333,7 +333,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 .verdict p { margin: 0 0 4px; }
 .standing-row { cursor: pointer; }
 .standing-row.sel { background: var(--yellow-soft); }
-.standing-row.cut td { border-bottom: 3px solid var(--pink-ink); }
+.standing-row.cut td, .cut-row td { border-bottom: 3px solid var(--pink-ink); }
 .bar-cell { min-width: 160px; }
 .place { font-family: var(--display); font-weight: 800; font-size: 1.15rem; }
 .shift.up { color: var(--green); }
@@ -807,6 +807,18 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       <div class="card" id="method-compare"></div>
     </div>
     <div class="card card-pink" id="final-results"></div>
+    <div class="card card-blue" id="series-card">
+      <h3>Across rounds <span class="h-sub">a term of practice rounds, or a league</span></h3>
+      <p class="muted">Running a series of rounds to pick the team you send to an outside competition? Add each round&rsquo;s project file. Teams and judges are matched by name, and every sheet is fitted as team strength + judge tendency + how hard that round&rsquo;s case was, so a judge who sat in several rounds is measured once and nobody is penalised for drawing the hardest case.</p>
+      <div class="row-actions">
+        <label class="btn btn-small" for="series-files" style="margin:0">Add rounds (project files)</label>
+        <input type="file" id="series-files" multiple accept=".json,application/json" class="sr-file">
+        <button type="button" class="link-btn" id="series-sample">Try three sample rounds</button>
+        <label class="check" style="margin:0"><input type="checkbox" id="series-include" checked> Include this competition as the latest round</label>
+        <label style="margin:0;display:flex;gap:8px;align-items:center">Selecting <input type="number" id="series-top" min="1" max="30" value="4" style="width:72px"></label>
+      </div>
+      <div id="series-out"></div>
+    </div>
   </section>
 
   <!-- 5. Take away -->
@@ -1060,9 +1072,14 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     "panel": [],
     "finalists": null
   },
+  "dayOf": {
+    "withdrawn": [],
+    "judges": []
+  },
   "savedAt": "2026-12-05T18:40:00"
 }</script>
 <script type="application/json" id="messy-samples">{"teams": "\ufeffID;Start time;Completion time;Email;Name;Full name;Which university do you attend?;Team name;Year of study;Anything we should know?\n1;28/11/2026 10:01;28/11/2026 10:03;ines.nwosu@students.brackenfield.example;anonymous;Ines Nwosu;Brackenfield University;Harbourlight;2;\n2;28/11/2026 10:02;28/11/2026 10:04;eoin.patel@students.brackenfield.example;anonymous;Eoin Patel;Brackenfield University;Harbourlight;2;\n3;28/11/2026 10:03;28/11/2026 10:05;ella.doyle@students.brackenfield.example;anonymous;Ella Doyle;Brackenfield University;Harbourlight;Final;\"Vegetarian; prefers afternoon\"\n4;28/11/2026 10:04;28/11/2026 10:06;will.fontaine@students.brackenfield.example;anonymous;Will Fontaine;Brackenfield University;team harbourlight;2;\n\n5;28/11/2026 10:05;28/11/2026 10:07;vera.abbott@students.calderbrook.example;anonymous;Vera Abbott;Calderbrook College;Lighthouse Strategy;2;\n6;28/11/2026 10:06;28/11/2026 10:08;nia.nwosu@students.calderbrook.example;anonymous;Nia Nwosu;Calderbrook College;Lighthouse Strategy;Final;\n7;28/11/2026 10:07;28/11/2026 10:09;amira.achebe@students.calderbrook.example;anonymous;Amira Achebe;Calderbrook College;Lighthouse Strategy;3;\n\n8;28/11/2026 10:08;28/11/2026 10:10;yusuf.novak@students.brackenfield.example;anonymous;Yusuf Novak;Brackenfield University;team granite;3;\n9;28/11/2026 10:09;28/11/2026 10:11;marek.brennan@students.brackenfield.example;anonymous;Marek Brennan;Brackenfield University;Granite;3;\n10;28/11/2026 10:10;28/11/2026 10:12;olivia.moreau@students.brackenfield.example;anonymous;Olivia Moreau;Brackenfield University;Granite;2;\n11;28/11/2026 10:11;28/11/2026 10:13;rosa.costa@students.brackenfield.example;anonymous;Rosa Costa;Brackenfield University;Granite;2;\n\n12;28/11/2026 10:12;28/11/2026 10:14;freya.mensah@students.calderbrook.example;anonymous;Freya Mensah;Calderbrook College;team northstar;2;\n13;28/11/2026 10:13;28/11/2026 10:15;george.khan@students.calderbrook.example;anonymous;George Khan;Calderbrook College;Northstar;Final;\n14;28/11/2026 10:14;28/11/2026 10:16;anya.wright@students.calderbrook.example;anonymous;Anya Wright;Calderbrook College;Northstar;Final;\n15;28/11/2026 10:15;28/11/2026 10:17;pavel.kowalski@students.calderbrook.example;anonymous;Pavel Kowalski;Calderbrook College;Northstar;3;\n\n16;28/11/2026 10:16;28/11/2026 10:18;priya.brennan@students.eastwold.example;anonymous;Priya Brennan;Eastwold University;team foxglove;Final;\n17;28/11/2026 10:17;28/11/2026 10:19;daniel.mwangi@students.eastwold.example;anonymous;Daniel Mwangi;Eastwold University;Foxglove;2;\n18;28/11/2026 10:18;28/11/2026 10:20;ines.dvorak@students.eastwold.example;anonymous;Ines Dvorak;Eastwold University;Foxglove;Final;\n\n19;28/11/2026 10:19;28/11/2026 10:21;sofia.grant@students.ashcombe-uni.example;anonymous;Sofia Grant;Ashcombe University;Bluebell Advisory;Final;\n20;28/11/2026 10:20;28/11/2026 10:22;theo.yilmaz@students.ashcombe-uni.example;anonymous;Theo Yilmaz;Ashcombe University;team bluebell advisory;Final;\n21;28/11/2026 10:21;28/11/2026 10:23;farah.ellis@students.ashcombe-uni.example;anonymous;Farah Ellis;Ashcombe University;Bluebell Advisory;2;\n\n22;28/11/2026 11:15;28/11/2026 11:16;late.person@students.example;anonymous;Late Person;Eastwold University;;2;\n", "scores": "Judge,Team,Total,Out of,Notes\nFelix Brandt,Quarry Analytics,32.5,50,\nGrace Mwangi,OAKMOOR,33.8,50,\nAchterberg,Meridian,29.2,50,\nJames Whitlock,Quarry Analyticss,37.2,50,\nLena Marsh,Oakmoor,\"41,5\",50,\n,,,,\nMarcus Feld,Meridian,n/a,50,\nOliver Grant,Oakmoor,62,50,\nSomeone Else,Meridian,35.2,50,\nTom Okonjo,Quarry Analytics,thirty,50,\nFelix Brandt,Granite,37.5,50,\nGrace Mwangi,Ironbridge,22.2,50,\nHelen Achterberg,Foxglove,27,50,\n"}</script>
+<script type="application/json" id="series-samples">[{"name": "round-1.json", "text": "{\n  \"app\": \"fair-hearing\",\n  \"version\": 1,\n  \"format\": {\n    \"eventName\": \"Autumn case series: round 1\",\n    \"date\": \"2026-10-14\",\n    \"rooms\": [\n      \"Seminar Room 1\",\n      \"Seminar Room 2\"\n    ],\n    \"panelSize\": 2,\n    \"teamSize\": {\n      \"min\": 2,\n      \"max\": 5\n    },\n    \"sameInstitutionConflict\": true,\n    \"heats\": {\n      \"start\": 1110,\n      \"present\": 12,\n      \"questions\": 8,\n      \"changeover\": 5,\n      \"breaks\": [\n        {\n          \"afterSlot\": 2,\n          \"minutes\": 10,\n          \"label\": \"Break\"\n        }\n      ],\n      \"rotate\": \"breaks\",\n      \"rotateEvery\": 2\n    },\n    \"final\": {\n      \"enabled\": false,\n      \"gap\": 30,\n      \"present\": 15,\n      \"questions\": 10,\n      \"changeover\": 5,\n      \"panelSize\": 5,\n      \"room\": \"Main hall\"\n    },\n    \"advance\": {\n      \"mode\": \"overall\",\n      \"count\": 4,\n      \"perRoom\": 1\n    },\n    \"rubric\": [\n      {\n        \"id\": \"structure\",\n        \"name\": \"Problem structuring\",\n        \"weight\": 20,\n        \"max\": 10\n      },\n      {\n        \"id\": \"analysis\",\n        \"name\": \"Analysis and evidence\",\n        \"weight\": 25,\n        \"max\": 10\n      },\n      {\n        \"id\": \"recommendation\",\n        \"name\": \"Recommendation\",\n        \"weight\": 25,\n        \"max\": 10\n      },\n      {\n        \"id\": \"delivery\",\n        \"name\": \"Delivery and slides\",\n        \"weight\": 15,\n        \"max\": 10\n      },\n      {\n        \"id\": \"questions\",\n        \"name\": \"Handling questions\",\n        \"weight\": 15,\n        \"max\": 10\n      }\n    ],\n    \"method\": \"adjusted\",\n    \"shrink\": 2,\n    \"excludeConflicted\": true,\n    \"tieBreak\": \"\",\n    \"items\": [\n      {\n        \"time\": 1095,\n        \"label\": \"Welcome and case briefing\"\n      },\n      {\n        \"time\": 1225,\n        \"label\": \"Feedback and pizza\"\n      }\n    ],\n    \"seed\": 763,\n    \"showPanelToTeams\": false,\n    \"anonymiseJudges\": true\n  },\n  \"sources\": {\n    \"teams\": \"Timestamp,Team name,University,Team member 1 - full name,Team member 1 - university email,Team member 2 - full name,Team member 2 - university email,Team member 3 - full name,Team member 3 - university email\\r\\n10/10/2026 20:08:03,Hollybush Advisory,Larkhill College,Sofia Grant,sofia.grant@students.larkhill.example,Anya Ortiz,anya.ortiz@students.larkhill.example,Mei Ortiz,mei.ortiz@students.larkhill.example\\r\\n11/10/2026 09:18:33,Cobalt Strategy,Marlowe University,Dev Xu,dev.xu@students.marlowe-uni.example,Rosa Zielinski,rosa.zielinski@students.marlowe-uni.example,Hana Brennan,hana.brennan@students.marlowe-uni.example\\r\\n08/10/2026 09:00:53,Driftwood Partners,Larkhill College,Aled Underwood,aled.underwood@students.larkhill.example,Anya Quigley,anya.quigley@students.larkhill.example,Yara Brennan,yara.brennan@students.larkhill.example\\r\\n10/10/2026 10:23:34,Ember,Kingsmere University,Priya Doyle,priya.doyle@students.kingsmere.example,Ursula Costa,ursula.costa@students.kingsmere.example,Viktor Underwood,viktor.underwood@students.kingsmere.example\\r\\n09/10/2026 20:06:51,Blackthorn,Larkhill College,Lucia Mensah,lucia.mensah@students.larkhill.example,Ella Tran,ella.tran@students.larkhill.example,Vera Novak,vera.novak@students.larkhill.example\\r\\n10/10/2026 09:16:00,Gatehouse,Kingsmere University,Bilal Thomas,bilal.thomas@students.kingsmere.example,Harvey Costa,harvey.costa@students.kingsmere.example,Callum Rahman,callum.rahman@students.kingsmere.example\\r\\n12/10/2026 21:36:30,Ashdown Analysts,Kingsmere University,Umar Horvath,umar.horvath@students.kingsmere.example,Will Jones,will.jones@students.kingsmere.example,Jakub Brennan,jakub.brennan@students.kingsmere.example\\r\\n12/10/2026 12:00:53,Fernbrook,Marlowe University,Hana Yilmaz,hana.yilmaz@students.marlowe-uni.example,George Achebe,george.achebe@students.marlowe-uni.example,Esme Vance,esme.vance@students.marlowe-uni.example\\r\\n\",\n    \"judges\": \"Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\\r\\nImogen Hartley,Brightwater Consulting,imogen.hartley@brightwater.example,Chair,18:00,21:30,,\\r\\nSamir Qureshi,Ostwick Partners,samir.qureshi@ostwick.example,Chair,18:00,21:30,,\\r\\nBethany Cole,Halden Partners,bethany.cole@halden.example,,18:00,21:30,,\\r\\nTomasz Wrobel,Northgate Analytics,tomasz.wrobel@northgate-analytics.example,,18:00,21:30,,\\r\\nAdaeze Nwankwo,Ferrybridge Capital,adaeze.nwankwo@ferrybridge.example,Chair,18:00,21:30,,\\r\\nMireille Laurent,Brightwater Consulting,mireille.laurent@brightwater.example,,18:00,21:30,,\\r\\n\",\n    \"scores\": [\n      {\n        \"name\": \"round-1-scores.csv\",\n        \"text\": \"Timestamp,Judge,Team,Problem structuring,Analysis and evidence,Recommendation,Delivery and slides,Handling questions,Comments\\r\\n14/10/2026 18:51:09,Adaeze Nwankwo,Driftwood Partners,6,4,6,5,5,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\\r\\n14/10/2026 18:51:15,Tomasz Wrobel,Gatehouse,7,9,8,7,7,Market sizing was sourced and sanity-checked from two directions. Slides were too dense to read from the back of the room.\\r\\n14/10/2026 18:52:47,Samir Qureshi,Gatehouse,7,8,7,7,7,Market sizing was sourced and sanity-checked from two directions. Ran over time and rushed the conclusion.\\r\\n14/10/2026 19:00:20,Mireille Laurent,Driftwood Partners,5,5,6,6,5,\\\"The recommendation was specific, costed and tied back to the client's goal. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n14/10/2026 19:18:55,Tomasz Wrobel,Cobalt Strategy,7,7,6,8,9,\\\"Excellent answers in Q&A, conceding the right points. The recommendation hedged; pick one option and defend it.\\\"\\r\\n14/10/2026 19:18:56,Samir Qureshi,Cobalt Strategy,7,8,6,8,9,Handled tough questions calmly and with evidence. Implementation risks were not addressed.\\r\\n14/10/2026 19:23:16,Adaeze Nwankwo,Fernbrook,8,8,7,8,6,\\\"Clear issue tree up front made the logic easy to follow. Answers in Q&A drifted; answer first, then explain.\\\"\\r\\n14/10/2026 19:24:24,Mireille Laurent,Fernbrook,8,8,7,7,6,\\\"Clear issue tree up front made the logic easy to follow. Answers in Q&A drifted; answer first, then explain.\\\"\\r\\n14/10/2026 19:55:47,Adaeze Nwankwo,Blackthorn,4,5,4,4,6,\\\"Excellent answers in Q&A, conceding the right points. Slides were too dense to read from the back of the room.\\\"\\r\\n14/10/2026 19:56:34,Mireille Laurent,Hollybush Advisory,6,5,4,6,6,Clear issue tree up front made the logic easy to follow. The recommendation hedged; pick one option and defend it.\\r\\n14/10/2026 19:58:13,Samir Qureshi,Hollybush Advisory,6,6,5,6,6,Clear issue tree up front made the logic easy to follow. The recommendation hedged; pick one option and defend it.\\r\\n14/10/2026 19:58:35,Imogen Hartley,Blackthorn,4,4,4,3,4,Clear issue tree up front made the logic easy to follow. Slides were too dense to read from the back of the room.\\r\\n14/10/2026 20:16:09,Adaeze Nwankwo,Ember,6,7,7,6,8,Handled tough questions calmly and with evidence. Slides were too dense to read from the back of the room.\\r\\n14/10/2026 20:18:02,Samir Qureshi,Ashdown Analysts,6,6,4,7,6,\\\"Confident delivery and clean, readable slides. The recommendation hedged; pick one option and defend it.\\\"\\r\\n14/10/2026 20:19:01,Mireille Laurent,Ashdown Analysts,5,6,6,7,7,Handled tough questions calmly and with evidence. Hard to follow the thread in the middle section.\\r\\n14/10/2026 20:20:32,Imogen Hartley,Ember,6,5,7,7,6,\\\"A decisive recommendation with a sensible phased roll-out. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n\"\n      }\n    ],\n    \"teamsColumns\": {},\n    \"judgesColumns\": {}\n  },\n  \"conflicts\": {\n    \"add\": [],\n    \"dismiss\": []\n  },\n  \"draw\": {\n    \"cells\": [\n      [\n        \"t-driftwood-partners\",\n        \"t-fernbrook\",\n        \"t-blackthorn\",\n        \"t-ember\"\n      ],\n      [\n        \"t-gatehouse\",\n        \"t-cobalt-strategy\",\n        \"t-hollybush-advisory\",\n        \"t-ashdown-analysts\"\n      ]\n    ],\n    \"panels\": [\n      [\n        [\n          \"j-mireille-laurent\",\n          \"j-adaeze-nwankwo\"\n        ],\n        [\n          \"j-imogen-hartley\",\n          \"j-adaeze-nwankwo\"\n        ]\n      ],\n      [\n        [\n          \"j-tomasz-wrobel\",\n          \"j-samir-qureshi\"\n        ],\n        [\n          \"j-samir-qureshi\",\n          \"j-mireille-laurent\"\n        ]\n      ]\n    ],\n    \"seed\": 763,\n    \"penalty\": 540,\n    \"iterations\": 3038,\n    \"pins\": {\n      \"cells\": [],\n      \"seats\": []\n    }\n  },\n  \"final\": {\n    \"panel\": [],\n    \"finalists\": null\n  },\n  \"dayOf\": {\n    \"withdrawn\": [],\n    \"judges\": []\n  },\n  \"savedAt\": \"2026-10-14T21:15:00\"\n}\n"}, {"name": "round-2.json", "text": "{\n  \"app\": \"fair-hearing\",\n  \"version\": 1,\n  \"format\": {\n    \"eventName\": \"Autumn case series: round 2\",\n    \"date\": \"2026-10-21\",\n    \"rooms\": [\n      \"Seminar Room 1\",\n      \"Seminar Room 2\"\n    ],\n    \"panelSize\": 2,\n    \"teamSize\": {\n      \"min\": 2,\n      \"max\": 5\n    },\n    \"sameInstitutionConflict\": true,\n    \"heats\": {\n      \"start\": 1110,\n      \"present\": 12,\n      \"questions\": 8,\n      \"changeover\": 5,\n      \"breaks\": [\n        {\n          \"afterSlot\": 2,\n          \"minutes\": 10,\n          \"label\": \"Break\"\n        }\n      ],\n      \"rotate\": \"breaks\",\n      \"rotateEvery\": 2\n    },\n    \"final\": {\n      \"enabled\": false,\n      \"gap\": 30,\n      \"present\": 15,\n      \"questions\": 10,\n      \"changeover\": 5,\n      \"panelSize\": 5,\n      \"room\": \"Main hall\"\n    },\n    \"advance\": {\n      \"mode\": \"overall\",\n      \"count\": 4,\n      \"perRoom\": 1\n    },\n    \"rubric\": [\n      {\n        \"id\": \"structure\",\n        \"name\": \"Problem structuring\",\n        \"weight\": 20,\n        \"max\": 10\n      },\n      {\n        \"id\": \"analysis\",\n        \"name\": \"Analysis and evidence\",\n        \"weight\": 25,\n        \"max\": 10\n      },\n      {\n        \"id\": \"recommendation\",\n        \"name\": \"Recommendation\",\n        \"weight\": 25,\n        \"max\": 10\n      },\n      {\n        \"id\": \"delivery\",\n        \"name\": \"Delivery and slides\",\n        \"weight\": 15,\n        \"max\": 10\n      },\n      {\n        \"id\": \"questions\",\n        \"name\": \"Handling questions\",\n        \"weight\": 15,\n        \"max\": 10\n      }\n    ],\n    \"method\": \"adjusted\",\n    \"shrink\": 2,\n    \"excludeConflicted\": true,\n    \"tieBreak\": \"\",\n    \"items\": [\n      {\n        \"time\": 1095,\n        \"label\": \"Welcome and case briefing\"\n      },\n      {\n        \"time\": 1225,\n        \"label\": \"Feedback and pizza\"\n      }\n    ],\n    \"seed\": 23,\n    \"showPanelToTeams\": false,\n    \"anonymiseJudges\": true\n  },\n  \"sources\": {\n    \"teams\": \"Timestamp,Team name,University,Team member 1 - full name,Team member 1 - university email,Team member 2 - full name,Team member 2 - university email,Team member 3 - full name,Team member 3 - university email\\r\\n18/10/2026 12:35:20,Hollybush Advisory,Larkhill College,Sofia Grant,sofia.grant@students.larkhill.example,Anya Ortiz,anya.ortiz@students.larkhill.example,Mei Ortiz,mei.ortiz@students.larkhill.example\\r\\n18/10/2026 14:18:00,Cobalt Strategy,Marlowe University,Dev Xu,dev.xu@students.marlowe-uni.example,Rosa Zielinski,rosa.zielinski@students.marlowe-uni.example,Hana Brennan,hana.brennan@students.marlowe-uni.example\\r\\n18/10/2026 11:06:46,Driftwood Partners,Larkhill College,Aled Underwood,aled.underwood@students.larkhill.example,Anya Quigley,anya.quigley@students.larkhill.example,Yara Brennan,yara.brennan@students.larkhill.example\\r\\n15/10/2026 18:13:15,Blackthorn,Larkhill College,Lucia Mensah,lucia.mensah@students.larkhill.example,Ella Tran,ella.tran@students.larkhill.example,Vera Novak,vera.novak@students.larkhill.example\\r\\n19/10/2026 20:13:23,Gatehouse,Kingsmere University,Bilal Thomas,bilal.thomas@students.kingsmere.example,Harvey Costa,harvey.costa@students.kingsmere.example,Callum Rahman,callum.rahman@students.kingsmere.example\\r\\n15/10/2026 13:32:09,Ashdown Analysts,Kingsmere University,Umar Horvath,umar.horvath@students.kingsmere.example,Will Jones,will.jones@students.kingsmere.example,Jakub Brennan,jakub.brennan@students.kingsmere.example\\r\\n15/10/2026 12:09:01,Fernbrook,Marlowe University,Hana Yilmaz,hana.yilmaz@students.marlowe-uni.example,George Achebe,george.achebe@students.marlowe-uni.example,Esme Vance,esme.vance@students.marlowe-uni.example\\r\\n\",\n    \"judges\": \"Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\\r\\nImogen Hartley,Brightwater Consulting,imogen.hartley@brightwater.example,Chair,18:00,21:30,,\\r\\nSamir Qureshi,Ostwick Partners,samir.qureshi@ostwick.example,Chair,18:00,21:30,,\\r\\nBethany Cole,Halden Partners,bethany.cole@halden.example,,18:00,21:30,,\\r\\nTomasz Wrobel,Northgate Analytics,tomasz.wrobel@northgate-analytics.example,,18:00,21:30,,\\r\\nCallum Fraser,Larkhill College,callum.fraser@larkhill.example,,18:00,21:30,,\\r\\nOwain Price,Marlowe University,owain.price@marlowe-uni.example,Chair,18:00,21:30,,\\r\\n\",\n    \"scores\": [\n      {\n        \"name\": \"round-2-scores.csv\",\n        \"text\": \"Timestamp,Judge,Team,Problem structuring,Analysis and evidence,Recommendation,Delivery and slides,Handling questions,Comments\\r\\n21/10/2026 18:51:37,Tomasz Wrobel,Driftwood Partners,6,5,8,6,6,A decisive recommendation with a sensible phased roll-out. The analysis stayed descriptive; push to the 'so what'.\\r\\n21/10/2026 18:51:48,Owain Price,Driftwood Partners,7,6,7,6,6,\\\"Well structured: every slide answered the question on the one before. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n21/10/2026 18:58:05,Bethany Cole,Fernbrook,9,8,8,10,9,\\\"Confident delivery and clean, readable slides. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n21/10/2026 18:58:23,Samir Qureshi,Fernbrook,8,7,8,9,7,\\\"Strong storytelling and well-paced hand-overs between speakers. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n21/10/2026 19:18:20,Tomasz Wrobel,Blackthorn,5,7,6,5,6,Market sizing was sourced and sanity-checked from two directions. Ran over time and rushed the conclusion.\\r\\n21/10/2026 19:18:26,Bethany Cole,Hollybush Advisory,7,6,6,8,7,\\\"Confident delivery and clean, readable slides. The analysis stayed descriptive; push to the 'so what'.\\\"\\r\\n21/10/2026 19:23:41,Owain Price,Blackthorn,6,6,5,5,6,Clear issue tree up front made the logic easy to follow. Slides were too dense to read from the back of the room.\\r\\n21/10/2026 19:25:26,Samir Qureshi,Hollybush Advisory,7,6,6,5,6,Clear issue tree up front made the logic easy to follow. Slides were too dense to read from the back of the room.\\r\\n21/10/2026 19:51:46,Tomasz Wrobel,Gatehouse,8,9,7,8,7,\\\"Market sizing was sourced and sanity-checked from two directions. Answers in Q&A drifted; answer first, then explain.\\\"\\r\\n21/10/2026 19:53:39,Bethany Cole,Ashdown Analysts,7,8,8,8,8,A decisive recommendation with a sensible phased roll-out. Hard to follow the thread in the middle section.\\r\\n21/10/2026 19:56:04,Imogen Hartley,Gatehouse,6,8,7,6,5,\\\"Good use of the case data, with the key numbers pulled out clearly. Struggled when challenged on the cost assumptions.\\\"\\r\\n21/10/2026 19:57:17,Owain Price,Ashdown Analysts,6,8,8,7,8,\\\"The recommendation was specific, costed and tied back to the client's goal. Hard to follow the thread in the middle section.\\\"\\r\\n21/10/2026 20:17:47,Imogen Hartley,Cobalt Strategy,6,7,5,7,7,\\\"Excellent answers in Q&A, conceding the right points. The recommendation hedged; pick one option and defend it.\\\"\\r\\n21/10/2026 20:19:10,Tomasz Wrobel,Cobalt Strategy,8,8,7,7,9,Handled tough questions calmly and with evidence. Slides were too dense to read from the back of the room.\\r\\n\"\n      }\n    ],\n    \"teamsColumns\": {},\n    \"judgesColumns\": {}\n  },\n  \"conflicts\": {\n    \"add\": [],\n    \"dismiss\": []\n  },\n  \"draw\": {\n    \"cells\": [\n      [\n        \"t-fernbrook\",\n        \"t-hollybush-advisory\",\n        \"t-ashdown-analysts\",\n        null\n      ],\n      [\n        \"t-driftwood-partners\",\n        \"t-blackthorn\",\n        \"t-gatehouse\",\n        \"t-cobalt-strategy\"\n      ]\n    ],\n    \"panels\": [\n      [\n        [\n          \"j-samir-qureshi\",\n          \"j-bethany-cole\"\n        ],\n        [\n          \"j-owain-price\",\n          \"j-bethany-cole\"\n        ]\n      ],\n      [\n        [\n          \"j-tomasz-wrobel\",\n          \"j-owain-price\"\n        ],\n        [\n          \"j-tomasz-wrobel\",\n          \"j-imogen-hartley\"\n        ]\n      ]\n    ],\n    \"seed\": 23,\n    \"penalty\": 480,\n    \"iterations\": 3100,\n    \"pins\": {\n      \"cells\": [],\n      \"seats\": []\n    }\n  },\n  \"final\": {\n    \"panel\": [],\n    \"finalists\": null\n  },\n  \"dayOf\": {\n    \"withdrawn\": [],\n    \"judges\": []\n  },\n  \"savedAt\": \"2026-10-21T21:15:00\"\n}\n"}, {"name": "round-3.json", "text": "{\n  \"app\": \"fair-hearing\",\n  \"version\": 1,\n  \"format\": {\n    \"eventName\": \"Autumn case series: round 3\",\n    \"date\": \"2026-10-28\",\n    \"rooms\": [\n      \"Seminar Room 1\",\n      \"Seminar Room 2\"\n    ],\n    \"panelSize\": 2,\n    \"teamSize\": {\n      \"min\": 2,\n      \"max\": 5\n    },\n    \"sameInstitutionConflict\": true,\n    \"heats\": {\n      \"start\": 1110,\n      \"present\": 12,\n      \"questions\": 8,\n      \"changeover\": 5,\n      \"breaks\": [\n        {\n          \"afterSlot\": 2,\n          \"minutes\": 10,\n          \"label\": \"Break\"\n        }\n      ],\n      \"rotate\": \"breaks\",\n      \"rotateEvery\": 2\n    },\n    \"final\": {\n      \"enabled\": false,\n      \"gap\": 30,\n      \"present\": 15,\n      \"questions\": 10,\n      \"changeover\": 5,\n      \"panelSize\": 5,\n      \"room\": \"Main hall\"\n    },\n    \"advance\": {\n      \"mode\": \"overall\",\n      \"count\": 4,\n      \"perRoom\": 1\n    },\n    \"rubric\": [\n      {\n        \"id\": \"structure\",\n        \"name\": \"Problem structuring\",\n        \"weight\": 20,\n        \"max\": 10\n      },\n      {\n        \"id\": \"analysis\",\n        \"name\": \"Analysis and evidence\",\n        \"weight\": 25,\n        \"max\": 10\n      },\n      {\n        \"id\": \"recommendation\",\n        \"name\": \"Recommendation\",\n        \"weight\": 25,\n        \"max\": 10\n      },\n      {\n        \"id\": \"delivery\",\n        \"name\": \"Delivery and slides\",\n        \"weight\": 15,\n        \"max\": 10\n      },\n      {\n        \"id\": \"questions\",\n        \"name\": \"Handling questions\",\n        \"weight\": 15,\n        \"max\": 10\n      }\n    ],\n    \"method\": \"adjusted\",\n    \"shrink\": 2,\n    \"excludeConflicted\": true,\n    \"tieBreak\": \"\",\n    \"items\": [\n      {\n        \"time\": 1095,\n        \"label\": \"Welcome and case briefing\"\n      },\n      {\n        \"time\": 1225,\n        \"label\": \"Feedback and pizza\"\n      }\n    ],\n    \"seed\": 506,\n    \"showPanelToTeams\": false,\n    \"anonymiseJudges\": true\n  },\n  \"sources\": {\n    \"teams\": \"Timestamp,Team name,University,Team member 1 - full name,Team member 1 - university email,Team member 2 - full name,Team member 2 - university email,Team member 3 - full name,Team member 3 - university email\\r\\n23/10/2026 21:37:33,Hollybush Advisory,Larkhill College,Sofia Grant,sofia.grant@students.larkhill.example,Anya Ortiz,anya.ortiz@students.larkhill.example,Mei Ortiz,mei.ortiz@students.larkhill.example\\r\\n23/10/2026 16:39:29,Cobalt Strategy,Marlowe University,Dev Xu,dev.xu@students.marlowe-uni.example,Rosa Zielinski,rosa.zielinski@students.marlowe-uni.example,Hana Brennan,hana.brennan@students.marlowe-uni.example\\r\\n26/10/2026 16:55:46,Driftwood Partners,Larkhill College,Aled Underwood,aled.underwood@students.larkhill.example,Anya Quigley,anya.quigley@students.larkhill.example,Yara Brennan,yara.brennan@students.larkhill.example\\r\\n23/10/2026 21:19:16,Ember,Kingsmere University,Priya Doyle,priya.doyle@students.kingsmere.example,Ursula Costa,ursula.costa@students.kingsmere.example,Viktor Underwood,viktor.underwood@students.kingsmere.example\\r\\n25/10/2026 21:51:18,Blackthorn,Larkhill College,Lucia Mensah,lucia.mensah@students.larkhill.example,Ella Tran,ella.tran@students.larkhill.example,Vera Novak,vera.novak@students.larkhill.example\\r\\n26/10/2026 21:50:25,Gatehouse,Kingsmere University,Bilal Thomas,bilal.thomas@students.kingsmere.example,Harvey Costa,harvey.costa@students.kingsmere.example,Callum Rahman,callum.rahman@students.kingsmere.example\\r\\n23/10/2026 14:23:50,Ashdown Analysts,Kingsmere University,Umar Horvath,umar.horvath@students.kingsmere.example,Will Jones,will.jones@students.kingsmere.example,Jakub Brennan,jakub.brennan@students.kingsmere.example\\r\\n22/10/2026 11:27:26,Fernbrook,Marlowe University,Hana Yilmaz,hana.yilmaz@students.marlowe-uni.example,George Achebe,george.achebe@students.marlowe-uni.example,Esme Vance,esme.vance@students.marlowe-uni.example\\r\\n\",\n    \"judges\": \"Name,Organisation,Email,Role,Available from,Available until,Conflicts of interest,Max sessions\\r\\nImogen Hartley,Brightwater Consulting,imogen.hartley@brightwater.example,Chair,18:00,21:30,,\\r\\nSamir Qureshi,Ostwick Partners,samir.qureshi@ostwick.example,Chair,18:00,21:30,,\\r\\nBethany Cole,Halden Partners,bethany.cole@halden.example,,18:00,21:30,,\\r\\nTomasz Wrobel,Northgate Analytics,tomasz.wrobel@northgate-analytics.example,,18:00,21:30,,\\r\\nAdaeze Nwankwo,Ferrybridge Capital,adaeze.nwankwo@ferrybridge.example,Chair,18:00,21:30,,\\r\\nCallum Fraser,Larkhill College,callum.fraser@larkhill.example,,18:00,21:30,,\\r\\n\",\n    \"scores\": [\n      {\n        \"name\": \"round-3-scores.csv\",\n        \"text\": \"Timestamp,Judge,Team,Problem structuring,Analysis and evidence,Recommendation,Delivery and slides,Handling questions,Comments\\r\\n28/10/2026 18:53:11,Imogen Hartley,Blackthorn,3,5,4,3,4,\\\"Good use of the case data, with the key numbers pulled out clearly. Ran over time and rushed the conclusion.\\\"\\r\\n28/10/2026 18:54:06,Adaeze Nwankwo,Driftwood Partners,4,4,5,4,5,A decisive recommendation with a sensible phased roll-out. The analysis stayed descriptive; push to the 'so what'.\\r\\n28/10/2026 18:57:05,Tomasz Wrobel,Driftwood Partners,6,4,5,4,4,Well structured: every slide answered the question on the one before. The analysis stayed descriptive; push to the 'so what'.\\r\\n28/10/2026 18:57:55,Bethany Cole,Blackthorn,4,5,4,5,4,\\\"Confident delivery and clean, readable slides. Struggled when challenged on the cost assumptions.\\\"\\r\\n28/10/2026 19:20:26,Tomasz Wrobel,Gatehouse,8,6,6,6,6,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\\r\\n28/10/2026 19:23:01,Adaeze Nwankwo,Gatehouse,7,7,6,5,5,Clear issue tree up front made the logic easy to follow. Ran over time and rushed the conclusion.\\r\\n28/10/2026 19:23:08,Imogen Hartley,Cobalt Strategy,5,6,5,6,5,\\\"Confident delivery and clean, readable slides. Struggled when challenged on the cost assumptions.\\\"\\r\\n28/10/2026 19:25:05,Bethany Cole,Cobalt Strategy,7,9,6,6,8,Market sizing was sourced and sanity-checked from two directions. Slides were too dense to read from the back of the room.\\r\\n28/10/2026 19:54:56,Adaeze Nwankwo,Hollybush Advisory,6,4,5,6,4,\\\"Clear issue tree up front made the logic easy to follow. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n28/10/2026 19:55:40,Imogen Hartley,Ember,5,5,6,5,7,Handled tough questions calmly and with evidence. The analysis stayed descriptive; push to the 'so what'.\\r\\n28/10/2026 19:57:17,Bethany Cole,Hollybush Advisory,6,5,5,6,6,Clear issue tree up front made the logic easy to follow. The analysis stayed descriptive; push to the 'so what'.\\r\\n28/10/2026 19:59:18,Callum Fraser,Ember,6,6,6,7,7,Handled tough questions calmly and with evidence. The analysis stayed descriptive; push to the 'so what'.\\r\\n28/10/2026 20:17:56,Bethany Cole,Ashdown Analysts,6,6,6,6,8,\\\"Handled tough questions calmly and with evidence. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n28/10/2026 20:18:12,Callum Fraser,Fernbrook,6,6,6,7,7,\\\"Handled tough questions calmly and with evidence. Some numbers were not sourced, so the business case felt fragile.\\\"\\r\\n28/10/2026 20:18:27,Imogen Hartley,Fernbrook,6,6,5,6,6,Well structured: every slide answered the question on the one before. The recommendation hedged; pick one option and defend it.\\r\\n28/10/2026 20:19:22,Adaeze Nwankwo,Ashdown Analysts,5,6,5,7,6,\\\"Confident delivery and clean, readable slides. Implementation risks were not addressed.\\\"\\r\\n\"\n      }\n    ],\n    \"teamsColumns\": {},\n    \"judgesColumns\": {}\n  },\n  \"conflicts\": {\n    \"add\": [],\n    \"dismiss\": []\n  },\n  \"draw\": {\n    \"cells\": [\n      [\n        \"t-driftwood-partners\",\n        \"t-gatehouse\",\n        \"t-ember\",\n        \"t-fernbrook\"\n      ],\n      [\n        \"t-blackthorn\",\n        \"t-cobalt-strategy\",\n        \"t-hollybush-advisory\",\n        \"t-ashdown-analysts\"\n      ]\n    ],\n    \"panels\": [\n      [\n        [\n          \"j-adaeze-nwankwo\",\n          \"j-tomasz-wrobel\"\n        ],\n        [\n          \"j-imogen-hartley\",\n          \"j-callum-fraser\"\n        ]\n      ],\n      [\n        [\n          \"j-imogen-hartley\",\n          \"j-bethany-cole\"\n        ],\n        [\n          \"j-adaeze-nwankwo\",\n          \"j-bethany-cole\"\n        ]\n      ]\n    ],\n    \"seed\": 506,\n    \"penalty\": 540,\n    \"iterations\": 3023,\n    \"pins\": {\n      \"cells\": [],\n      \"seats\": []\n    }\n  },\n  \"final\": {\n    \"panel\": [],\n    \"finalists\": null\n  },\n  \"dayOf\": {\n    \"withdrawn\": [],\n    \"judges\": []\n  },\n  \"savedAt\": \"2026-10-28T21:15:00\"\n}\n"}]</script>
 <script>
 /* MODEL START */
 /*
@@ -3214,6 +3231,140 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     return out;
   }
 
+  // ------------------------------------------------------------------
+  // Across rounds: a series of practice rounds or a league, combined
+  // ------------------------------------------------------------------
+  // Each project is one round. Teams and judges are matched by name across rounds. Every heat
+  // sheet is fitted as team strength + judge tendency + round difficulty, so a judge who sits in
+  // several rounds is measured once, and a harder case in one round counts against nobody.
+  function seriesResults(projects, opts) {
+    opts = opts || {};
+    var lam = opts.shrink != null ? opts.shrink : 2;
+    var rounds = [], data = [];
+    var teamNames = {}, teamOrder = [], judgeNames = {}, judgeOrder = [];
+    projects.forEach(function (p, r) {
+      var st = runAll(p);
+      var tb = {}, jb = {};
+      st.teams.forEach(function (t) { tb[t.id] = t; });
+      st.judges.forEach(function (j) { jb[j.id] = j; });
+      var n = 0;
+      (st.scored || []).forEach(function (x) {
+        if (x.excluded || x.round !== 'heats') return;
+        var tk = teamKey(tb[x.teamId].name), jk = personKey(jb[x.judgeId].name);
+        if (teamNames[tk] == null) teamOrder.push(tk);
+        teamNames[tk] = tb[x.teamId].name;
+        if (judgeNames[jk] == null) judgeOrder.push(jk);
+        judgeNames[jk] = jb[x.judgeId].name;
+        data.push({ r: r, t: tk, j: jk, y: x.pct });
+        n++;
+      });
+      rounds.push({ index: r, label: clean(st.format.eventName) + (st.format.date ? ', ' + longDate(st.format.date) : ''), sheets: n, teams: st.teams.length, judges: st.judges.length });
+    });
+    var out = { rounds: rounds, teams: [], judges: [], sigma: 0, problems: [], n: data.length };
+    if (!data.length) { out.problems.push('None of these rounds has heat score sheets yet.'); return out; }
+    var tIdx = {}, jIdx = {};
+    teamOrder.forEach(function (k, i) { tIdx[k] = i; });
+    judgeOrder.forEach(function (k, i) { jIdx[k] = i; });
+    var nT = teamOrder.length, nJ = judgeOrder.length, nR = projects.length, N = data.length;
+    var ti = data.map(function (d) { return tIdx[d.t]; }), ji = data.map(function (d) { return jIdx[d.j]; }), ri = data.map(function (d) { return d.r; }), y = data.map(function (d) { return d.y; });
+    var nTeam = [], nJudge = [], nRound = [], a = [], b = [], c = [];
+    var i, t, j, r;
+    for (t = 0; t < nT; t++) { nTeam.push(0); a.push(0); }
+    for (j = 0; j < nJ; j++) { nJudge.push(0); b.push(0); }
+    for (r = 0; r < nR; r++) { nRound.push(0); c.push(0); }
+    for (i = 0; i < N; i++) { nTeam[ti[i]]++; nJudge[ji[i]]++; nRound[ri[i]]++; }
+    var first = -1;
+    for (r = 0; r < nR; r++) if (nRound[r] && first < 0) first = r;
+    var iter;
+    for (iter = 0; iter < 5000; iter++) {
+      var change = 0, sA = [], sB = [], sC = [];
+      for (t = 0; t < nT; t++) sA.push(0);
+      for (i = 0; i < N; i++) sA[ti[i]] += y[i] - b[ji[i]] - c[ri[i]];
+      for (t = 0; t < nT; t++) { var na = sA[t] / nTeam[t]; if (Math.abs(na - a[t]) > change) change = Math.abs(na - a[t]); a[t] = na; }
+      for (j = 0; j < nJ; j++) sB.push(0);
+      for (i = 0; i < N; i++) sB[ji[i]] += y[i] - a[ti[i]] - c[ri[i]];
+      for (j = 0; j < nJ; j++) { var nb = sB[j] / (nJudge[j] + lam); if (Math.abs(nb - b[j]) > change) change = Math.abs(nb - b[j]); b[j] = nb; }
+      for (r = 0; r < nR; r++) sC.push(0);
+      for (i = 0; i < N; i++) sC[ri[i]] += y[i] - a[ti[i]] - b[ji[i]];
+      for (r = 0; r < nR; r++) {
+        if (r === first || !nRound[r]) continue;
+        var nc = sC[r] / nRound[r];
+        if (Math.abs(nc - c[r]) > change) change = Math.abs(nc - c[r]);
+        c[r] = nc;
+      }
+      if (change < 1e-10) break;
+    }
+    var rss = 0;
+    for (i = 0; i < N; i++) { var e = y[i] - a[ti[i]] - b[ji[i]] - c[ri[i]]; rss += e * e; }
+    var used = 0;
+    for (r = 0; r < nR; r++) if (nRound[r]) used++;
+    var df = N - nT - nJ - (used - 1) + 1;
+    var sigma = df > 0 ? Math.sqrt(rss / df) : 0;
+    if (!(sigma > 0)) sigma = 1;
+    out.sigma = sigma;
+    out.iterations = iter;
+    // rounds linked through shared teams or judges?
+    var parent = [];
+    for (r = 0; r < nR; r++) parent.push(r);
+    function find(x) { while (parent[x] !== x) x = parent[x]; return x; }
+    var seenT = {}, seenJ = {};
+    for (i = 0; i < N; i++) {
+      [['t' + ti[i], seenT], ['j' + ji[i], seenJ]].forEach(function (pair) {
+        var k = pair[0], m = pair[1];
+        if (m[k] == null) m[k] = ri[i];
+        else { var x = find(m[k]), z = find(ri[i]); if (x !== z) parent[x] = z; }
+      });
+    }
+    var roots = {};
+    for (r = 0; r < nR; r++) if (nRound[r]) roots[find(r)] = true;
+    if (Object.keys(roots).length > 1) out.problems.push('Some rounds share no team and no judge with the others, so how hard each round was cannot be told apart from how strong its teams were. Their scores are compared as they stand.');
+    rounds.forEach(function (rd, rr) { rd.difficulty = nRound[rr] ? 0 - c[rr] : null; });
+    for (t = 0; t < nT; t++) {
+      var per = {};
+      for (i = 0; i < N; i++) if (ti[i] === t) {
+        var key2 = String(ri[i]);
+        if (!per[key2]) per[key2] = { sum: 0, raw: 0, n: 0 };
+        per[key2].sum += y[i] - b[ji[i]] - c[ri[i]];
+        per[key2].raw += y[i];
+        per[key2].n++;
+      }
+      var byRound = [], plainSum = 0, played = 0;
+      for (r = 0; r < nR; r++) {
+        var pr = per[String(r)];
+        byRound.push(pr ? { score: pr.sum / pr.n, plain: pr.raw / pr.n, n: pr.n } : null);
+        if (pr) { plainSum += pr.raw / pr.n; played++; }
+      }
+      out.teams.push({ key: teamOrder[t], name: teamNames[teamOrder[t]], strength: a[t], se: sigma / Math.sqrt(nTeam[t]), n: nTeam[t], roundsPlayed: played, byRound: byRound, plain: plainSum / played });
+    }
+    out.teams.sort(function (p, q) { var d = q.strength - p.strength; if (Math.abs(d) > 1e-9) return d; return p.name < q.name ? -1 : p.name > q.name ? 1 : 0; });
+    for (j = 0; j < nJ; j++) {
+      var rs = [];
+      for (i = 0; i < N; i++) if (ji[i] === j && rs.indexOf(ri[i]) < 0) rs.push(ri[i]);
+      var half = 1.96 * sigma / Math.sqrt(nJudge[j] + lam);
+      out.judges.push({ key: judgeOrder[j], name: judgeNames[judgeOrder[j]], tendency: b[j], lo: b[j] - half, hi: b[j] + half, n: nJudge[j], rounds: rs.length });
+    }
+    out.judges.sort(function (p, q) { return p.tendency - q.tendency || (p.name < q.name ? -1 : p.name > q.name ? 1 : 0); });
+    var top = opts.top || 0;
+    if (top > 0 && out.teams.length > top) {
+      var lastIn = out.teams[top - 1], firstOut = out.teams[top];
+      var gap = lastIn.strength - firstOut.strength, noise = Math.sqrt(lastIn.se * lastIn.se + firstOut.se * firstOut.se);
+      out.cut = { top: top, inName: lastIn.name, outName: firstOut.name, gap: gap, noise: noise, close: gap < noise };
+      // what the plain average of each team's round averages would have picked
+      var byPlain = out.teams.slice().sort(function (p, q) { var d2 = q.plain - p.plain; if (Math.abs(d2) > 1e-9) return d2; return p.name < q.name ? -1 : p.name > q.name ? 1 : 0; });
+      var fitTop = out.teams.slice(0, top).map(function (x) { return x.name; }), plainTop = byPlain.slice(0, top).map(function (x) { return x.name; });
+      out.cut.plainIn = plainTop.filter(function (n) { return fitTop.indexOf(n) < 0; });
+      out.cut.plainOut = fitTop.filter(function (n) { return plainTop.indexOf(n) < 0; });
+    }
+    return out;
+  }
+  function seriesCSV(series) {
+    var rows = [['Place', 'Team', 'Rounds played', 'Sheets', 'Strength across rounds', 'Typical noise (+/-)'].concat(series.rounds.map(function (r) { return 'Round ' + (r.index + 1) + ': ' + r.label; }))];
+    series.teams.forEach(function (t, i) {
+      rows.push([i + 1, t.name, t.roundsPlayed, t.n, round1(t.strength), round1(t.se)].concat(t.byRound.map(function (x) { return x ? round1(x.score) : ''; })));
+    });
+    return toCSV(rows);
+  }
+
   // Why a team's adjusted score differs from its plain average, in words.
   function explainTeam(teamRes, res, judgesById) {
     var parts = teamRes.judges.map(function (x) { return (judgesById[x.judgeId] ? judgesById[x.judgeId].name : x.judgeId) + ' ' + (x.severity >= 0 ? '+' : '\u2212') + fmt1(Math.abs(x.severity)); });
@@ -3651,7 +3802,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     makeRng: makeRng, randInt: randInt, shuffle: shuffle,
     heatTiming: heatTiming, finalTiming: finalTiming, drawContext: drawContext, penalty: penalty, makeDraw: makeDraw, describeDraw: describeDraw, drawToState: drawToState, drawFits: drawFits, heatSchedule: heatSchedule,
     makeFinal: makeFinal, applyDayOf: applyDayOf, repairDraw: repairDraw, withdrawTeam: withdrawTeam, restoreTeam: restoreTeam, setJudgeChange: setJudgeChange, drawShape: drawShape, parseScore: parseScore, importScores: importScores, checkScores: checkScores,
-    computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam, advanceChances: advanceChances, normal12: normal12,
+    computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam, advanceChances: advanceChances, normal12: normal12, seriesResults: seriesResults, seriesCSV: seriesCSV,
     toCSV: toCSV, csvCell: csvCell, makeICS: makeICS, icsFold: icsFold,
     emptyProject: emptyProject, runAll: runAll, scoreTemplate: scoreTemplate, orderOfPlayCSV: orderOfPlayCSV,
     teamItinerary: teamItinerary, judgeItinerary: judgeItinerary, mailMerge: mailMerge, eventsForTeam: eventsForTeam, eventsForJudge: eventsForJudge, eventsForAll: eventsForAll,
@@ -3746,7 +3897,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   // ------------------------------------------------------------------
   // State
   // ------------------------------------------------------------------
-  var S = { project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {}, openCols: {} };
+  var S = { series: [], project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {}, openCols: {} };
 
   function sampleProject() {
     return FH.loadProject($('#sample-project').textContent);
@@ -4418,6 +4569,57 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     renderTeamDetail();
     renderMethodCompare(ranked);
     renderFinalResults();
+    renderSeries();
+  }
+  function seriesProjects() {
+    var list = S.series.map(function (x) { return x.project; });
+    if ($('#series-include') && $('#series-include').checked && S.out.heatResults && S.out.heatResults.n) list.push(S.project);
+    return list;
+  }
+  function renderSeries() {
+    var el = $('#series-out');
+    if (!el) return;
+    var files = S.series.map(function (x, i) { return '<li class="issue info"><span class="tag">Round ' + (i + 1) + '</span><span>' + esc(x.name) + ' <button type="button" class="link-btn" data-rmseries="' + i + '">Remove</button></span></li>'; }).join('');
+    var projects = seriesProjects();
+    if (projects.length < 2) {
+      el.innerHTML = (files ? '<ul class="issues" style="margin-top:10px">' + files + '</ul>' : '') + '<p class="muted" style="margin-top:10px">Add at least one earlier round to see the series.</p>';
+      return;
+    }
+    var top = Math.max(1, parseInt($('#series-top').value, 10) || 4);
+    var key = JSON.stringify([S.series.map(function (x) { return x.name; }), $('#series-include').checked, top, S.out.format.shrink, S.out.heatResults ? S.out.heatResults.n : 0]);
+    if (!S.seriesCache || S.seriesCache.key !== key) S.seriesCache = { key: key, value: FH.seriesResults(projects, { top: top, shrink: S.out.format.shrink }) };
+    var sr = S.seriesCache.value;
+    var h = '<ul class="issues" style="margin-top:10px">' + files + ($('#series-include').checked ? '<li class="issue info"><span class="tag">Round ' + projects.length + '</span><span>This competition (' + esc(S.out.format.eventName) + ')</span></li>' : '') + '</ul>';
+    h += issuesHtml(sr.problems.map(function (m) { return { level: 'warn', message: m }; }), 'series', 3);
+    if (!sr.teams.length) { el.innerHTML = h; return; }
+    if (sr.cut) {
+      h += '<div class="explain">' + (sr.cut.close ? '<strong>Too close to call for the last place:</strong> ' + esc(sr.cut.inName) + ' is ' + fmt1(sr.cut.gap) + ' points ahead of ' + esc(sr.cut.outName) + ' across the series, within the ' + fmt1(sr.cut.noise) + ' points of judging noise. A deciding round, or the judges&rsquo; view, should settle it.' : 'The top ' + sr.cut.top + ' are clear: ' + esc(sr.cut.inName) + ' is ' + fmt1(sr.cut.gap) + ' points ahead of ' + esc(sr.cut.outName) + ', more than the ' + fmt1(sr.cut.noise) + ' points of judging noise.') +
+        (sr.cut.plainIn && sr.cut.plainIn.length ? ' <strong>What the fitting changed:</strong> averaging each team&rsquo;s plain round averages would have selected ' + esc(listText(sr.cut.plainIn)) + ' instead of ' + esc(listText(sr.cut.plainOut)) + '.' : ' Plain averages of each round would have picked the same teams.') + '</div>';
+    }
+    h += '<div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th>' + sr.rounds.map(function (r) { return '<th class="num" title="' + esc(r.label) + '">R' + (r.index + 1) + '</th>'; }).join('') + '<th class="num">Across rounds</th><th></th></tr></thead><tbody>' +
+      sr.teams.map(function (t, i) {
+        return '<tr' + (i === top - 1 ? ' class="cut-row"' : '') + '><td class="num place">' + (i + 1) + '</td><td><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.78rem">' + plural(t.roundsPlayed, 'round') + ', ' + plural(t.n, 'sheet') + '</span></td>' +
+          t.byRound.map(function (x) { return '<td class="num">' + (x ? fmt1(x.score) : '<span class="muted">–</span>') + '</td>'; }).join('') +
+          '<td class="num"><strong>' + fmt1(t.strength) + '</strong><br><span class="muted" style="font-size:.75rem">&plusmn; ' + fmt1(t.se) + '</span></td><td>' + (i < top ? '<span class="tag-stamp through">Selected</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    var hardest = sr.rounds.filter(function (r) { return r.difficulty != null; }).slice().sort(function (p, q) { return q.difficulty - p.difficulty; });
+    if (hardest.length > 1) h += '<p style="font-size:.9rem;margin-top:10px">Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + (j.tendency >= 0 ? '+' : '−') + fmt1(Math.abs(j.tendency)); }).join(', ')) + '.</p>';
+    h += '<div class="row-actions"><button type="button" class="btn btn-small" id="series-csv">Download the series table (CSV)</button></div>';
+    el.innerHTML = h;
+  }
+  function addSeriesFiles(files) {
+    var left = files.length;
+    files.forEach(function (file) {
+      readFile(file, function (text, err) {
+        if (err) toast(err);
+        else {
+          try { S.series.push({ name: file.name, project: FH.loadProject(text) }); }
+          catch (e) { toast(file.name + ': ' + e.message); }
+        }
+        left -= 1;
+        if (!left) { S.seriesCache = null; renderSeries(); }
+      });
+    });
   }
   // Chances from re-running the judging, cached because they take a moment to compute.
   function chancesFor(res, round) {
@@ -4929,6 +5131,24 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       var c = S.project.format.rubric[+t.getAttribute('data-crit')], k = t.getAttribute('data-k');
       c[k] = k === 'name' ? (t.value || c.name) : Math.max(k === 'max' ? 1 : 0, num(t.value, c[k]));
       changed();
+    });
+    // across rounds
+    $('#series-files').addEventListener('change', function () { addSeriesFiles(Array.prototype.slice.call(this.files)); this.value = ''; });
+    $('#series-include').addEventListener('change', function () { S.seriesCache = null; renderSeries(); });
+    $('#series-top').addEventListener('change', function () { S.seriesCache = null; renderSeries(); });
+    $('#series-sample').addEventListener('click', function () {
+      var samples = [];
+      try { samples = JSON.parse($('#series-samples').textContent); } catch (e) { samples = []; }
+      if (!samples.length) { toast('No sample rounds in this copy'); return; }
+      S.series = samples.map(function (x) { return { name: x.name, project: FH.loadProject(x.text) }; });
+      $('#series-include').checked = false;
+      S.seriesCache = null; renderSeries();
+      toast('Loaded ' + plural(S.series.length, 'sample round'));
+    });
+    $('#series-card').addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.hasAttribute('data-rmseries')) { S.series.splice(+t.getAttribute('data-rmseries'), 1); S.seriesCache = null; renderSeries(); }
+      if (t.id === 'series-csv' && S.seriesCache) download(slug('series') + '.csv', FH.seriesCSV(S.seriesCache.value), 'text/csv');
     });
     // take away
     $('#papers').addEventListener('change', function (e) {

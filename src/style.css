@@ -316,7 +316,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 .verdict p { margin: 0 0 4px; }
 .standing-row { cursor: pointer; }
 .standing-row.sel { background: var(--yellow-soft); }
-.standing-row.cut td { border-bottom: 3px solid var(--pink-ink); }
+.standing-row.cut td, .cut-row td { border-bottom: 3px solid var(--pink-ink); }
 .bar-cell { min-width: 160px; }
 .place { font-family: var(--display); font-weight: 800; font-size: 1.15rem; }
 .shift.up { color: var(--green); }

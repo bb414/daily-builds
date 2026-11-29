@@ -192,6 +192,22 @@ class AppTest(unittest.TestCase):
         self.assertIn("Priya Natarajan", page.inner_text("#order-of-play"))
         self.assertEqual(errors, [])
 
+    def test_series_across_rounds(self):
+        page, errors, _ = self.open()
+        page.click("#series-sample")
+        page.wait_for_timeout(300)
+        out = page.inner_text("#series-out")
+        self.assertIn("Fernbrook", out)
+        self.assertIn("would have selected Ashdown Analysts instead of Ember", out)
+        self.assertIn("Hardest round", out)
+        with page.expect_download() as info:
+            page.click("#series-csv")
+        self.assertTrue(info.value.suggested_filename.endswith(".csv"))
+        page.check("#series-include")
+        page.wait_for_timeout(300)
+        self.assertIn("This competition", page.inner_text("#series-out"))
+        self.assertEqual(errors, [])
+
     def test_typing_in_a_paper_sheet(self):
         page, errors, _ = self.open()
         page.click("#tab-scores")

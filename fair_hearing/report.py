@@ -86,6 +86,8 @@ th, td { padding: 6px 8px; border-bottom: 1px solid var(--paper-2); text-align: 
 th { font: 600 .72rem/1.2 var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 2px solid var(--ink); }
 .num { text-align: right; white-space: nowrap; }
 tr.through td { background: var(--yellow-soft); }
+tr.cut td { border-bottom: 3px solid var(--pink); }
+.explain { background: var(--paper); border-left: 4px solid var(--blue); border-radius: 0 6px 6px 0; padding: 10px 14px; }
 .tag { display: inline-block; padding: 1px 9px; border-radius: 999px; font: 600 .72rem/1.6 var(--mono); text-transform: uppercase; letter-spacing: .04em;
   background: var(--blue); color: #fff; white-space: nowrap; }
 .tag.pink { background: var(--pink); color: var(--ink); }
@@ -577,6 +579,184 @@ def feedback_index(state, pages):
         rows.append([p["place"] if p["place"] else "", Raw("<a href=\"%s\">%s</a>" % (esc(p["file"]), esc(p["name"])))])
     body = "<section><p>One page per team: print each one, or save it as a PDF to send.</p>%s</section>" % html_table(["Heats place", "Team"], rows, right=(0,))
     return page("Feedback for every team", body, kicker)
+
+
+# ----------------------------------------------------------------------
+# series: several rounds together
+# ----------------------------------------------------------------------
+DASH = "\u2013"  # a round the team missed, as in the app
+PLUS_MINUS = "\u00b1"
+
+
+def _reading(lo, hi):
+    return "tougher than the field" if hi < 0 else ("more generous than the field" if lo > 0 else "within the normal range")
+
+
+def series_cut_sentence(cut):
+    """The app's sentence about the last place in the top, word for word."""
+    if cut["close"]:
+        return ("Too close to call for the last place: %s is %s points ahead of %s across the series, within the %s points of judging noise. "
+                "A deciding round, or the judges\u2019 view, should settle it." % (cut["inName"], M.fmt1(cut["gap"]), cut["outName"], M.fmt1(cut["noise"])))
+    return "The top %s are clear: %s is %s points ahead of %s, more than the %s points of judging noise." % (
+        M.js_str(cut["top"]), cut["inName"], M.fmt1(cut["gap"]), cut["outName"], M.fmt1(cut["noise"]))
+
+
+def series_document(sr, plain, top, shrink, files=None):
+    """Everything the series report says, as plain data. sr comes from model.series_results
+    and plain from jobs.plain_round_averages."""
+    files = files or []
+    marked = [r for r in sr["rounds"] if r.get("difficulty") is not None]  # left out when nothing is marked
+    hardest_first = sorted(marked, key=lambda r: -r["difficulty"])  # as the app sorts them
+    easiest = hardest_first[-1] if hardest_first else None
+    doc = {"title": "Series results", "top": top, "shrink": shrink, "n": sr["n"], "sigma": sr["sigma"], "rounds": [], "hardest": "",
+           "standings": [], "cut": "", "plain": [], "plainNote": "", "judges": [], "problems": list(sr["problems"]), "linkNote": ""}
+    doc["kicker"] = "Across %s" % M.plural(len(sr["rounds"]), "round")
+    doc["lede"] = ("%s and %s. Each team's strength across the rounds allows for each judge's tendency and for how hard each round was; "
+                   "the top %s are selected." % (M.plural(len(sr["rounds"]), "round"), M.plural(sr["n"], "heat score sheet"), M.js_str(top)))
+    if sr["n"]:
+        doc["lede"] += " Typical judging noise on one sheet: %s points." % M.fmt1(sr["sigma"])
+    for r in sr["rounds"]:
+        if r.get("difficulty") is None:
+            against = "no heat score sheets"
+        elif r is easiest:
+            against = "the easiest" if len(marked) > 1 else "the only round marked"
+        else:
+            against = "%s points harder" % M.fmt1(r["difficulty"] - easiest["difficulty"])
+        doc["rounds"].append({"round": r["index"] + 1, "label": r["label"], "file": files[r["index"]] if r["index"] < len(files) else "",
+                              "sheets": r["sheets"], "teams": r["teams"], "judges": r["judges"], "difficulty": r.get("difficulty"), "against": against})
+    if len(hardest_first) > 1:
+        h = hardest_first[0]
+        doc["hardest"] = "Hardest round: %s (%s points harder than %s)." % (h["label"], M.fmt1(abs(h["difficulty"] - easiest["difficulty"])), easiest["label"])
+    place_of = {}
+    for i, t in enumerate(sr["teams"]):
+        place_of[t["key"]] = i + 1
+        doc["standings"].append({"place": i + 1, "team": t["name"], "byRound": [x["score"] if x else None for x in t["byRound"]], "strength": t["strength"],
+                                 "se": t["se"], "n": t["n"], "roundsPlayed": t["roundsPlayed"], "selected": i < top})
+    if sr.get("cut"):
+        doc["cut"] = series_cut_sentence(sr["cut"])
+    elif sr["teams"]:
+        doc["cut"] = "There %s %s, so every team is in the top %s." % ("is" if len(sr["teams"]) == 1 else "are", M.plural(len(sr["teams"]), "team"), M.js_str(top))
+    for i, t in enumerate(plain[:top]):
+        doc["plain"].append({"place": i + 1, "team": t["name"], "average": t["average"], "roundsPlayed": t["roundsPlayed"], "seriesPlace": place_of.get(t["key"])})
+    if sr["teams"]:
+        series_top = [t["name"] for t in sr["teams"][:top]]
+        plain_top = [t["name"] for t in plain[:top]]
+        gained = [n for n in plain_top if n not in series_top]
+        lost = [n for n in series_top if n not in plain_top]
+        if len(sr["teams"]) <= top:
+            doc["plainNote"] = "Every team is in the top %s either way." % M.js_str(top)
+        elif gained:
+            doc["plainNote"] = "Plain averaging would have selected %s instead of %s." % (M.list_text(gained), M.list_text(lost))
+        elif plain_top != series_top:
+            doc["plainNote"] = "Plain averaging selects the same top %s, in a different order." % M.js_str(top)
+        else:
+            doc["plainNote"] = "Plain averaging selects the same top %s, in the same order." % M.js_str(top)
+    for j in sr["judges"]:
+        doc["judges"].append({"name": j["name"], "tendency": j["tendency"], "severity": j["tendency"], "lo": j["lo"], "hi": j["hi"], "n": j["n"],
+                              "rounds": j["rounds"], "reading": _reading(j["lo"], j["hi"])})
+    if not doc["problems"]:
+        doc["linkNote"] = ("None. The rounds are linked through shared teams and judges, so how hard each round was can be told apart from how strong its teams were."
+                           if len(marked) > 1 else "None.")
+    return doc
+
+
+def _series_round_rows(doc):
+    return [[r["round"], r["label"], r["sheets"], r["teams"], r["judges"], r["against"]] for r in doc["rounds"]]
+
+
+SERIES_ROUND_HEAD = ["Round", "Event", "Sheets", "Teams", "Judges", "Against the easiest"]
+
+
+def _series_rows(doc):
+    rounds = len(doc["rounds"])
+    head = ["Place", "Team"] + ["R%d" % (k + 1) for k in range(rounds)] + ["Across rounds", "Sheets", "Selected"]
+    rows = []
+    for s in doc["standings"]:
+        rows.append([s["place"], s["team"]] + [M.fmt1(v) if v is not None else DASH for v in s["byRound"]] +
+                    ["%s %s %s" % (M.fmt1(s["strength"]), PLUS_MINUS, M.fmt1(s["se"])), s["n"], "Yes" if s["selected"] else ""])
+    return head, rows, tuple([0] + list(range(2, rounds + 4)))
+
+
+PLAIN_HEAD = ["Place", "Team", "Average of round averages", "Rounds", "Series place"]
+
+
+def _plain_rows(doc):
+    return [[p["place"], p["team"], M.fmt1(p["average"]), p["roundsPlayed"], p["seriesPlace"]] for p in doc["plain"]]
+
+
+def _plain_intro(doc):
+    return ("Where the top %s would be if each team's plain round averages were simply averaged, with no allowance for "
+            "judges or for how hard each round was:" % M.js_str(doc["top"]))
+
+
+SERIES_JUDGE_HEAD = ["Judge", "Tendency", "Range", "Sheets", "Rounds sat", "Reading"]
+
+
+def _series_judge_rows(doc):
+    return [[j["name"], signed(j["tendency"]), "%s to %s" % (signed(j["lo"]), signed(j["hi"])), j["n"], j["rounds"], j["reading"]] for j in doc["judges"]]
+
+
+def series_text(doc):
+    out = [doc["title"] + " (" + doc["kicker"][0].lower() + doc["kicker"][1:] + ")", wrap(doc["lede"]), ""]
+    out += ["Rounds", text_table(SERIES_ROUND_HEAD, _series_round_rows(doc), right=(0, 2, 3, 4))]
+    if doc["hardest"]:
+        out.append(wrap(doc["hardest"]))
+    if doc["standings"]:
+        head, rows, right = _series_rows(doc)
+        out += ["", "Across the rounds (each round's score allows for its judges and how hard it was)", text_table(head, rows, right)]
+        if doc["cut"]:
+            out.append(wrap(doc["cut"]))
+        out += ["", "Plain averaging, for comparison", wrap(_plain_intro(doc)), text_table(PLAIN_HEAD, _plain_rows(doc), right=(0, 2, 3, 4)), wrap(doc["plainNote"])]
+    if doc["judges"]:
+        out += ["", "Judges across the series, toughest first (points above or below the field, with a 95% range)",
+                text_table(SERIES_JUDGE_HEAD, _series_judge_rows(doc), right=(1, 3, 4))]
+    out += ["", "Problems"] + ([wrap(s, "  ") for s in doc["problems"]] or [wrap(doc["linkNote"], "  ")])
+    return "\n".join(out)
+
+
+def series_markdown(doc):
+    out = ["# " + doc["title"], "", doc["kicker"], "", doc["lede"], ""]
+    out += ["## Rounds", "", md_table(SERIES_ROUND_HEAD, _series_round_rows(doc), right=(0, 2, 3, 4)), ""]
+    if doc["hardest"]:
+        out += [doc["hardest"], ""]
+    if doc["standings"]:
+        head, rows, right = _series_rows(doc)
+        out += ["## Across the rounds", "", "Each round's score allows for its judges and how hard the round was.", "", md_table(head, rows, right), ""]
+        if doc["cut"]:
+            out += [doc["cut"], ""]
+        out += ["## Plain averaging, for comparison", "", _plain_intro(doc), "", md_table(PLAIN_HEAD, _plain_rows(doc), right=(0, 2, 3, 4)), "", doc["plainNote"], ""]
+    if doc["judges"]:
+        out += ["## Judges across the series", "", "Toughest first: points above or below the field, with a 95% range.", "",
+                md_table(SERIES_JUDGE_HEAD, _series_judge_rows(doc), right=(1, 3, 4)), ""]
+    out += ["## Problems", ""] + (["- " + s for s in doc["problems"]] or [doc["linkNote"]]) + [""]
+    return "\n".join(out)
+
+
+def series_html(doc):
+    body = ["<p class=\"lede\">%s</p>" % esc(doc["lede"])]
+    body.append("<section><h2>Rounds</h2>%s%s</section>" % (html_table(SERIES_ROUND_HEAD, _series_round_rows(doc), right=(0, 2, 3, 4)),
+                                                           ("<p style=\"margin-top:10px\">%s</p>" % esc(doc["hardest"])) if doc["hardest"] else ""))
+    if doc["standings"]:
+        head, rows, right = _series_rows(doc)
+        rows = [r[:-1] + [Raw("<span class=\"tag yellow\">Selected</span>") if r[-1] else ""] for r in rows]
+        classes = {}
+        for i, s in enumerate(doc["standings"]):
+            if s["selected"]:
+                classes[i] = "through cut" if i == doc["top"] - 1 else "through"
+        body.append("<section><h2>Across the rounds</h2><p class=\"muted\">Each round's score allows for its judges and how hard the round was. "
+                    "A dash is a round the team missed.</p>%s%s</section>"
+                    % (("<p class=\"explain\">%s</p>" % esc(doc["cut"])) if doc["cut"] else "", html_table(head, rows, right, classes)))
+        body.append("<section class=\"pink\"><h2>Plain averaging, for comparison</h2><p>%s</p>%s<p style=\"margin-top:10px\"><strong>%s</strong></p></section>"
+                    % (esc(_plain_intro(doc)), html_table(PLAIN_HEAD, _plain_rows(doc), right=(0, 2, 3, 4)), esc(doc["plainNote"])))
+    if doc["judges"]:
+        body.append("<section><h2>Judges across the series</h2><p class=\"muted\">Toughest first: each judge's marking against the field, in points, "
+                    "with a 95%% range. The series ranking allows for these.</p>%s%s</section>"
+                    % (judge_chart_svg(doc["judges"]), html_table(SERIES_JUDGE_HEAD, _series_judge_rows(doc), right=(1, 3, 4))))
+    if doc["problems"]:
+        body.append("<section class=\"yellow\"><h2>Problems</h2><ul class=\"plain\">%s</ul></section>" % "".join("<li>%s</li>" % esc(s) for s in doc["problems"]))
+    else:
+        body.append("<section class=\"yellow\"><h2>Problems</h2><p>%s</p></section>" % esc(doc["linkNote"]))
+    return page(doc["title"], "\n".join(body), kicker=doc["kicker"])
 
 
 # ----------------------------------------------------------------------

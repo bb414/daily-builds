@@ -44,6 +44,13 @@ def font_css():
     return "\n".join(out)
 
 
+def series_samples():
+    folder = os.path.join(ROOT, "data", "series")
+    if not os.path.isdir(folder):
+        return []
+    return [{"name": name, "text": read(folder, name)} for name in sorted(os.listdir(folder)) if name.endswith(".json")]
+
+
 def build():
     shell = read(SRC, "shell.html")
     sample = read(ROOT, "data", "sample-project.json").strip()
@@ -55,6 +62,7 @@ def build():
         "{{MODEL}}": read(SRC, "model.js"),
         "{{UI}}": read(SRC, "ui.js"),
         "{{SAMPLE}}": sample,
+        "{{SERIES}}": json.dumps(series_samples()).replace("</", "<\\/"),
         "{{MESSY}}": json.dumps({
             "teams": read(ROOT, "data", "messy-teams-export.csv"),
             "scores": read(ROOT, "data", "messy-scores.csv"),

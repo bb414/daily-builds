@@ -23,6 +23,8 @@ Commands, in the order you would use them:
   feedback  one printable feedback page per team
   repair    on the day: a team withdraws or a judge cannot come, arrives late or leaves early;
             mend the draw and write the messages to send
+  series    after several rounds: one ranking across them, allowing for each judge and for how
+            hard each round was, with the top teams selected
 
 Run "python -m fair_hearing <command> --help" for each command's options.
 """
@@ -161,6 +163,23 @@ def build_parser():
     g = p.add_argument_group("output")
     g.add_argument("--out", metavar="DIR", help="write project.json (the mended project), messages.csv, order-of-play.csv and fresh itineraries for the people affected")
     g.add_argument("--stamp", metavar="20261205T120000Z", help="DTSTAMP for the calendars, so output is reproducible (default: now, in UTC)")
+
+    p = sub.add_parser("series", help="rank teams across several rounds and select the top", formatter_class=fmt, description=(
+        "Fit all the rounds' heat score sheets together, as the app's Across rounds panel does: each team's\n"
+        "strength, each judge's tendency and how hard each round was, so a team is not helped by an easy round\n"
+        "or a generous judge, nor hurt by missing a round. Teams and judges are matched across rounds by name.\n"
+        "Prints the rounds and how much harder each was than the easiest, the series table with the top\n"
+        "selected and whether the last place is clear, the judges toughest first, any linking problem, and,\n"
+        "for comparison, the top that simply averaging each team's plain round averages would have picked."),
+        epilog="example:\n  python -m fair_hearing series round-1.json round-2.json round-3.json --top 4 --html series.html --csv series.csv")
+    p.add_argument("rounds", nargs="+", metavar="ROUND.json", help="each round's project file (saved by the app), in the order they were held")
+    p.add_argument("--top", type=int, default=4, metavar="N", help="how many teams to select (default 4)")
+    p.add_argument("--shrink", type=float, default=2.0, metavar="K",
+                   help="how strongly a judge's tendency is pulled towards none until they have marked enough sheets, "
+                        "as the app's shrink setting (default 2; 0 turns it off)")
+    p.add_argument("--csv", metavar="OUT.csv", help="the series table as CSV (the app's Download the series table)")
+    p.add_argument("--markdown", metavar="OUT.md", help="the report as Markdown")
+    p.add_argument("--html", metavar="OUT.html", help="the report as one self-contained, printable HTML page")
     return ap
 
 
@@ -207,6 +226,12 @@ def main(argv=None):
             r = J.repair(args.project, args.ops, args.out, args.stamp)
             print(R.repair_text(r))
             return r["exit_code"]
+        if args.command == "series":
+            r = J.series(args.rounds, args.top, args.shrink, args.csv, args.markdown, args.html)
+            print(R.series_text(r["doc"]))
+            if r["written"]:
+                print("\nWrote " + M.list_text(r["written"]) + ".")
+            return 0
         if args.command == "stress":
             r = J.stress(args.project, args.runs, args.spread, args.noise, args.strength_sd, args.seed, args.csv)
             print(R.stress_text(r))

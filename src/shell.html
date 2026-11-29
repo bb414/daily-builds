@@ -381,6 +381,18 @@
       <div class="card" id="method-compare"></div>
     </div>
     <div class="card card-pink" id="final-results"></div>
+    <div class="card card-blue" id="series-card">
+      <h3>Across rounds <span class="h-sub">a term of practice rounds, or a league</span></h3>
+      <p class="muted">Running a series of rounds to pick the team you send to an outside competition? Add each round&rsquo;s project file. Teams and judges are matched by name, and every sheet is fitted as team strength + judge tendency + how hard that round&rsquo;s case was, so a judge who sat in several rounds is measured once and nobody is penalised for drawing the hardest case.</p>
+      <div class="row-actions">
+        <label class="btn btn-small" for="series-files" style="margin:0">Add rounds (project files)</label>
+        <input type="file" id="series-files" multiple accept=".json,application/json" class="sr-file">
+        <button type="button" class="link-btn" id="series-sample">Try three sample rounds</button>
+        <label class="check" style="margin:0"><input type="checkbox" id="series-include" checked> Include this competition as the latest round</label>
+        <label style="margin:0;display:flex;gap:8px;align-items:center">Selecting <input type="number" id="series-top" min="1" max="30" value="4" style="width:72px"></label>
+      </div>
+      <div id="series-out"></div>
+    </div>
   </section>
 
   <!-- 5. Take away -->
@@ -439,6 +451,7 @@
 <input type="file" id="open-project" accept=".json,application/json" class="sr-file" tabindex="-1" aria-hidden="true">
 <script type="application/json" id="sample-project">{{SAMPLE}}</script>
 <script type="application/json" id="messy-samples">{{MESSY}}</script>
+<script type="application/json" id="series-samples">{{SERIES}}</script>
 <script>
 {{MODEL}}
 </script>

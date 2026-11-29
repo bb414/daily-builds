@@ -1252,6 +1252,78 @@ class TestChances(Agreement):
         self.assertEqual(sum(res[0]["through"].values()), 50 * 4)
 
 
+def series_round(base, name, shift=5, drop_team=None, withdraw=None):
+    """A copy of a round whose heat sheets are re-entered as totals out of 100, shift points higher."""
+    st = M.run_all(base)
+    tb = {t["id"]: t for t in st["teams"]}
+    jb = {j["id"]: j for j in st["judges"]}
+    rows = [["Judge", "Team", "Total", "Out of"]]
+    for x in st["scored"]:
+        if x["round"] == "heats" and not x["excluded"] and tb[x["teamId"]]["name"] != drop_team:
+            rows.append([jb[x["judgeId"]]["name"], tb[x["teamId"]]["name"], M.js_round((x["pct"] + shift) * 1e6) / 1e6, 100])
+    p = json.loads(json.dumps(base))
+    p["sources"]["scores"] = [{"name": name + ".csv", "text": M.to_csv(rows)}]
+    p["format"]["eventName"] = name
+    p["format"]["date"] = ""
+    if withdraw:
+        p = M.withdraw_team(p, withdraw)
+    return p
+
+
+@unittest.skipUnless(os.path.exists(SAMPLE), "data/sample-project.json has not been made yet (run python3 tools/make_samples.py)")
+class TestSeries(Agreement):
+    def test_series(self):
+        a = sample_project()
+        b = series_round(a, "Round two", 5)
+        c = series_round(a, "Round three", -7, drop_team="Granite")
+        d = series_round(a, "Round four", 2, withdraw="t-juniper")
+        no_scores = json.loads(json.dumps(a))
+        no_scores["sources"]["scores"] = []
+        no_scores["format"]["eventName"] = "Not marked yet"
+        other = json.loads(json.dumps(big_project()).replace("Juniper", "Jacaranda").replace("juniper", "jacaranda"))  # share nothing with the sample
+        cases = [
+            call("seriesResults", [a], label="series: the sample alone"),
+            call("seriesResults", [a], {"top": 4}, label="series: the sample alone, top 4"),
+            call("seriesResults", [a, b], {"top": 4}, label="series: the sample and a copy 5 points higher"),
+            call("seriesResults", [a, b, c], {"top": 4}, label="series: three rounds, a team missing one"),
+            call("seriesResults", [a, d, c], {"top": 4, "shrink": 0}, label="series: a withdrawal, shrink 0"),
+            call("seriesResults", [a, b, c], {"top": 1, "shrink": 4}, label="series: top 1, shrink 4"),
+            call("seriesResults", [a, b, c], {"top": 30}, label="series: top more than the teams"),
+            call("seriesResults", [a, no_scores, b], {"top": 4}, label="series: a round with no scores"),
+            call("seriesResults", [a, other], {"top": 4}, label="series: rounds that share nothing"),
+            call("seriesResults", [no_scores], label="series: nothing marked"),
+            call("seriesResults", [M.empty_project()]), call("seriesResults", [], {"top": 4}),
+        ]
+        cases += [call("chain", ps, [["seriesResults", {"top": 4}], ["seriesCSV"]], label="seriesCSV %d" % n) for n, ps in enumerate(([a], [a, b, c], [a, no_scores, b], [a, other]))]
+        res = self.agree(cases)
+        self.assertTrue(abs(res[2]["rounds"][1]["difficulty"] + 5) < 1e-6)
+        self.assertEqual(res[2]["rounds"][0]["difficulty"], 0)
+        self.assertTrue(res[8]["problems"])
+        self.assertIsNone(res[7]["rounds"][1]["difficulty"])
+
+    def test_sample_rounds(self):
+        folder = os.path.join(ROOT, "data", "series")
+        if not os.path.isdir(folder):
+            self.skipTest("no data/series folder (run python3 tools/make_samples.py)")
+        texts = []
+        for name in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                texts.append(f.read())
+        ps = [M.load_project(t) for t in texts]
+        cases = [call("chain", t, [["loadProject"], ["runAll"]], label="series sample %d: loadProject then runAll" % (k + 1)) for k, t in enumerate(texts)]
+        cases += [call("seriesResults", ps, {"top": k, "shrink": s}, label="series sample, top %d, shrink %d" % (k, s)) for k, s in ((4, 2), (1, 0), (6, 4), (9, 2))]
+        cases.append(call("chain", ps, [["seriesResults", {"top": 4}], ["seriesCSV"]], label="series sample CSV"))
+        res = self.agree(cases)
+        sr = res[3]
+        self.assertEqual([r["sheets"] for r in sr["rounds"]], [16, 14, 16])
+        self.assertEqual(sr["problems"], [])
+        hardest = max(sr["rounds"], key=lambda r: r["difficulty"])
+        self.assertEqual(hardest["index"], 2)
+        for st in res[:3]:
+            self.assertFalse(st["format"]["final"]["enabled"])
+            self.assertFalse([x for k in st["issues"] for x in st["issues"][k] if x.get("level") == "error"])
+
+
 @unittest.skipUnless(os.path.exists(SAMPLE), "data/sample-project.json has not been made yet (run python3 tools/make_samples.py)")
 class TestSampleProject(Agreement):
     def test_sample_run_all(self):

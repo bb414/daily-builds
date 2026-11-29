@@ -822,10 +822,170 @@ class TestRepair(TempDir):
         self.assertIn("Nobody needs telling.", ok.stdout)
 
 
+SERIES = [os.path.join(DATA, "series", "round-%d.json" % k) for k in (1, 2, 3)]
+
+
+def series_projects(paths=SERIES):
+    return [M.load_project(read_str(p)) for p in paths]
+
+
+@unittest.skipUnless(all(os.path.exists(p) for p in SERIES), "data/series has not been made yet (run python3 tools/make_samples.py)")
+class TestSeries(TempDir):
+    def test_report_and_files(self):
+        r = J.series(SERIES, top=4, csv=self.path("s.csv"), markdown=self.path("s.md"), html=self.path("s.html"))
+        sr, doc = r["series"], r["doc"]
+        self.assertEqual(sr, M.series_results(series_projects(), {"top": 4, "shrink": 2}))
+        self.assertEqual(r["written"], [self.path("s.csv"), self.path("s.md"), self.path("s.html")])
+        # the rounds, and how much harder each was than the easiest
+        self.assertEqual([x["sheets"] for x in doc["rounds"]], [16, 14, 16])
+        self.assertEqual([x["teams"] for x in doc["rounds"]], [8, 7, 8])
+        self.assertEqual(doc["rounds"][1]["against"], "the easiest")
+        easiest = sr["rounds"][1]["difficulty"]
+        for k in (0, 2):
+            self.assertEqual(doc["rounds"][k]["against"], "%s points harder" % M.fmt1(sr["rounds"][k]["difficulty"] - easiest))
+        self.assertGreater(sr["rounds"][2]["difficulty"], sr["rounds"][0]["difficulty"] + 5)
+        self.assertEqual(doc["hardest"], "Hardest round: %s (%s points harder than %s)." % (
+            sr["rounds"][2]["label"], M.fmt1(sr["rounds"][2]["difficulty"] - easiest), sr["rounds"][1]["label"]))
+        # the series table
+        self.assertEqual([s["team"] for s in doc["standings"]], [t["name"] for t in sr["teams"]])
+        self.assertEqual([s["selected"] for s in doc["standings"]], [True] * 4 + [False] * 4)
+        ember = next(s for s in doc["standings"] if s["team"] == "Ember")
+        self.assertIsNone(ember["byRound"][1])
+        self.assertEqual(ember["roundsPlayed"], 2)
+        cut = sr["cut"]
+        self.assertFalse(cut["close"])
+        self.assertEqual(doc["cut"], "The top 4 are clear: %s is %s points ahead of %s, more than the %s points of judging noise."
+                         % (cut["inName"], M.fmt1(cut["gap"]), cut["outName"], M.fmt1(cut["noise"])))
+        # plain averaging, worked out here from the round files
+        plain = {}
+        for k, p in enumerate(series_projects()):
+            st = M.run_all(p)
+            names = {t["id"]: t["name"] for t in st["teams"]}
+            for x in st["scored"]:
+                if x["round"] == "heats" and not x.get("excluded"):
+                    plain.setdefault(names[x["teamId"]], {}).setdefault(k, []).append(x["pct"])
+        means = {n: sum(sum(v) / len(v) for v in rs.values()) / len(rs) for n, rs in plain.items()}
+        expect = sorted(means, key=lambda n: (-means[n], n))[:4]
+        self.assertEqual([x["team"] for x in doc["plain"]], expect)
+        for x in doc["plain"]:
+            self.assertAlmostEqual(x["average"], means[x["team"]], places=9)
+        self.assertEqual(expect[3], "Ashdown Analysts")
+        self.assertEqual(doc["plain"][3]["seriesPlace"], 5)
+        self.assertEqual(doc["plainNote"], "Plain averaging would have selected Ashdown Analysts instead of Ember.")
+        # judges, toughest first
+        self.assertEqual([j["name"] for j in doc["judges"]], [j["name"] for j in sorted(sr["judges"], key=lambda j: j["tendency"])])
+        self.assertEqual(doc["judges"][0]["name"], "Imogen Hartley")
+        self.assertEqual(doc["judges"][-1]["name"], "Bethany Cole")
+        self.assertEqual(doc["judges"][0]["reading"], "tougher than the field")
+        self.assertEqual(doc["judges"][-1]["reading"], "more generous than the field")
+        self.assertEqual({j["name"]: j["rounds"] for j in doc["judges"]}["Imogen Hartley"], 3)
+        self.assertEqual(doc["problems"], [])
+        self.assertIn("The rounds are linked", doc["linkNote"])
+        # what is printed and written
+        text = R.series_text(doc)
+        for phrase in ("Rounds", "Against the easiest", "Across the rounds", "Plain averaging, for comparison", "Judges across the series, toughest first",
+                       doc["plainNote"], "13.1 points harder", "Rounds sat"):
+            self.assertIn(phrase, text)
+        ember_line = next(ln for ln in text.split("\n") if "  Ember  " in ln)
+        self.assertIn("\u2013", ember_line)
+        self.assertIn("\u00b1", ember_line)
+        self.assertEqual(read_str(self.path("s.csv")), M.series_csv(sr))
+        md = read_str(self.path("s.md"))
+        self.assertIn("| Place | Team | R1 | R2 | R3 | Across rounds | Sheets | Selected |", md)
+        self.assertIn(doc["plainNote"], md)
+        page, parsed = assert_self_contained_html(self, self.path("s.html"))
+        self.assertIn("<svg", page)
+        self.assertEqual(sum(1 for tag, _ in parsed.tags if tag == "circle"), len(sr["judges"]))
+        self.assertEqual(page.count(">Selected</span>"), 4)
+        self.assertIn("A dash is a round the team missed.", page)
+        for colour in ("#f4efe4", "#1d1b33", "#2f4cd6", "#ff4f9e", "#ffd23f"):
+            self.assertIn(colour, page)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_matches_the_app(self):
+        r = J.series(SERIES, top=4, shrink=2)
+        ps = json.loads(json.dumps(series_projects()))
+        js = node_call("seriesResults", ps, {"top": 4, "shrink": 2})
+        self.assertEqual(json.loads(json.dumps(r["series"])), js)
+        self.assertEqual(M.series_csv(r["series"]), node_call("chain", ps, [["seriesResults", {"top": 4}], ["seriesCSV"]]))
+
+    def test_top_and_shrink(self):
+        sr = J.series(SERIES, top=2)["series"]
+        cut = sr["cut"]
+        self.assertTrue(cut["close"])  # Gatehouse and Cobalt Strategy are within the noise
+        doc = J.series(SERIES, top=2)["doc"]
+        self.assertEqual(doc["cut"], "Too close to call for the last place: %s is %s points ahead of %s across the series, within the %s points of judging noise. "
+                         "A deciding round, or the judges\u2019 view, should settle it." % (cut["inName"], M.fmt1(cut["gap"]), cut["outName"], M.fmt1(cut["noise"])))
+        self.assertEqual(doc["plainNote"], "Plain averaging selects the same top 2, in the same order.")
+        one = J.series(SERIES, top=1)["doc"]
+        self.assertEqual(sum(s["selected"] for s in one["standings"]), 1)
+        self.assertEqual(len(one["plain"]), 1)
+        for top in (8, 30):
+            doc = J.series(SERIES, top=top)["doc"]
+            self.assertNotIn("cut", J.series(SERIES, top=top)["series"])
+            self.assertEqual(doc["cut"], "There are 8 teams, so every team is in the top %d." % top)
+            self.assertEqual(doc["plainNote"], "Every team is in the top %d either way." % top)
+            self.assertTrue(all(s["selected"] for s in doc["standings"]))
+        ps = series_projects()
+        for shrink in (0, 4):
+            self.assertEqual(J.series(SERIES, shrink=shrink)["series"], M.series_results(ps, {"top": 4, "shrink": shrink}))
+        loose = {j["name"]: j["tendency"] for j in J.series(SERIES, shrink=0)["series"]["judges"]}
+        tight = {j["name"]: j["tendency"] for j in J.series(SERIES, shrink=4)["series"]["judges"]}
+        self.assertGreater(abs(loose["Imogen Hartley"]), abs(tight["Imogen Hartley"]))
+        for bad in ({"top": 0}, {"shrink": -1}):
+            with self.assertRaises(J.JobError):
+                J.series(SERIES, **bad)
+        with self.assertRaises(J.JobError):
+            J.series([])
+        with self.assertRaises(J.JobError):
+            J.series([self.path("nowhere.json")])
+        with self.assertRaises(J.JobError):
+            J.series([TEAMS])
+
+    def test_one_round_and_rounds_that_share_nothing(self):
+        doc = J.series([SERIES[0]])["doc"]
+        self.assertEqual(doc["rounds"][0]["against"], "the only round marked")
+        self.assertEqual(doc["hardest"], "")
+        self.assertEqual(doc["linkNote"], "None.")
+        r = J.series([SAMPLE, SERIES[0]])
+        self.assertEqual(r["series"]["problems"], ["Some rounds share no team and no judge with the others, so how hard each round was cannot be told apart "
+                                                   "from how strong its teams were. Their scores are compared as they stand."])
+        text = R.series_text(r["doc"])
+        self.assertIn("Some rounds share no team and no judge", text)
+        self.assertNotIn("The rounds are linked", text)
+        self.write("x.html", R.series_html(r["doc"]))
+        page, _ = assert_self_contained_html(self, self.path("x.html"))
+        self.assertIn("Some rounds share no team and no judge", page)
+
+    def test_no_scores(self):
+        r = J.series([DEV, DEV])
+        doc = r["doc"]
+        self.assertEqual(r["series"]["problems"], ["None of these rounds has heat score sheets yet."])
+        self.assertEqual([x["against"] for x in doc["rounds"]], ["no heat score sheets"] * 2)
+        self.assertEqual((doc["standings"], doc["plain"], doc["judges"], doc["cut"]), ([], [], [], ""))
+        text = R.series_text(doc)
+        self.assertIn("None of these rounds has heat score sheets yet.", text)
+        self.assertNotIn("Across the rounds", text)
+        self.write("x.html", R.series_html(doc))
+        assert_self_contained_html(self, self.path("x.html"))
+        self.assertIn("None of these rounds", R.series_markdown(doc))
+
+    def test_subprocess(self):
+        proc = cli(*(["series"] + SERIES + ["--top", "4", "--html", self.path("s.html"), "--csv", self.path("s.csv")]), check=0)
+        for phrase in ("Series results (across 3 rounds)", "Hardest round: Autumn case series: round 3", "The top 4 are clear: Ember is",
+                       "Plain averaging would have selected Ashdown Analysts instead of Ember.", "Imogen Hartley", "Wrote "):
+            self.assertIn(phrase, proc.stdout)
+        assert_self_contained_html(self, self.path("s.html"))
+        self.assertTrue(read_str(self.path("s.csv")).startswith("Place,Team,Rounds played,Sheets,Strength across rounds"))
+        bad = cli("series", SERIES[0], "--top", "0", check=2)
+        self.assertIn("fair_hearing: --top must be 1 or more.", bad.stderr)
+        self.assertEqual(cli("series", check=2).returncode, 2)
+
+
 class TestHelp(unittest.TestCase):
     def test_help_for_every_command(self):
         top = cli("--help", check=0)
-        for command in ("check", "draw", "stress", "collect", "results", "feedback", "repair"):
+        for command in ("check", "draw", "stress", "collect", "results", "feedback", "repair", "series"):
             self.assertIn(command, top.stdout)
             with self.subTest(command):
                 proc = cli(command, "--help", check=0)

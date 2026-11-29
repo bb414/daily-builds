@@ -81,7 +81,7 @@
   // ------------------------------------------------------------------
   // State
   // ------------------------------------------------------------------
-  var S = { project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {}, openCols: {} };
+  var S = { series: [], project: null, out: null, view: 'results', isSample: true, selTeam: null, pick: null, mode: 'swap', editPanels: false, more: {}, openCols: {} };
 
   function sampleProject() {
     return FH.loadProject($('#sample-project').textContent);
@@ -753,6 +753,57 @@
     renderTeamDetail();
     renderMethodCompare(ranked);
     renderFinalResults();
+    renderSeries();
+  }
+  function seriesProjects() {
+    var list = S.series.map(function (x) { return x.project; });
+    if ($('#series-include') && $('#series-include').checked && S.out.heatResults && S.out.heatResults.n) list.push(S.project);
+    return list;
+  }
+  function renderSeries() {
+    var el = $('#series-out');
+    if (!el) return;
+    var files = S.series.map(function (x, i) { return '<li class="issue info"><span class="tag">Round ' + (i + 1) + '</span><span>' + esc(x.name) + ' <button type="button" class="link-btn" data-rmseries="' + i + '">Remove</button></span></li>'; }).join('');
+    var projects = seriesProjects();
+    if (projects.length < 2) {
+      el.innerHTML = (files ? '<ul class="issues" style="margin-top:10px">' + files + '</ul>' : '') + '<p class="muted" style="margin-top:10px">Add at least one earlier round to see the series.</p>';
+      return;
+    }
+    var top = Math.max(1, parseInt($('#series-top').value, 10) || 4);
+    var key = JSON.stringify([S.series.map(function (x) { return x.name; }), $('#series-include').checked, top, S.out.format.shrink, S.out.heatResults ? S.out.heatResults.n : 0]);
+    if (!S.seriesCache || S.seriesCache.key !== key) S.seriesCache = { key: key, value: FH.seriesResults(projects, { top: top, shrink: S.out.format.shrink }) };
+    var sr = S.seriesCache.value;
+    var h = '<ul class="issues" style="margin-top:10px">' + files + ($('#series-include').checked ? '<li class="issue info"><span class="tag">Round ' + projects.length + '</span><span>This competition (' + esc(S.out.format.eventName) + ')</span></li>' : '') + '</ul>';
+    h += issuesHtml(sr.problems.map(function (m) { return { level: 'warn', message: m }; }), 'series', 3);
+    if (!sr.teams.length) { el.innerHTML = h; return; }
+    if (sr.cut) {
+      h += '<div class="explain">' + (sr.cut.close ? '<strong>Too close to call for the last place:</strong> ' + esc(sr.cut.inName) + ' is ' + fmt1(sr.cut.gap) + ' points ahead of ' + esc(sr.cut.outName) + ' across the series, within the ' + fmt1(sr.cut.noise) + ' points of judging noise. A deciding round, or the judges&rsquo; view, should settle it.' : 'The top ' + sr.cut.top + ' are clear: ' + esc(sr.cut.inName) + ' is ' + fmt1(sr.cut.gap) + ' points ahead of ' + esc(sr.cut.outName) + ', more than the ' + fmt1(sr.cut.noise) + ' points of judging noise.') +
+        (sr.cut.plainIn && sr.cut.plainIn.length ? ' <strong>What the fitting changed:</strong> averaging each team&rsquo;s plain round averages would have selected ' + esc(listText(sr.cut.plainIn)) + ' instead of ' + esc(listText(sr.cut.plainOut)) + '.' : ' Plain averages of each round would have picked the same teams.') + '</div>';
+    }
+    h += '<div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th>' + sr.rounds.map(function (r) { return '<th class="num" title="' + esc(r.label) + '">R' + (r.index + 1) + '</th>'; }).join('') + '<th class="num">Across rounds</th><th></th></tr></thead><tbody>' +
+      sr.teams.map(function (t, i) {
+        return '<tr' + (i === top - 1 ? ' class="cut-row"' : '') + '><td class="num place">' + (i + 1) + '</td><td><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.78rem">' + plural(t.roundsPlayed, 'round') + ', ' + plural(t.n, 'sheet') + '</span></td>' +
+          t.byRound.map(function (x) { return '<td class="num">' + (x ? fmt1(x.score) : '<span class="muted">–</span>') + '</td>'; }).join('') +
+          '<td class="num"><strong>' + fmt1(t.strength) + '</strong><br><span class="muted" style="font-size:.75rem">&plusmn; ' + fmt1(t.se) + '</span></td><td>' + (i < top ? '<span class="tag-stamp through">Selected</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    var hardest = sr.rounds.filter(function (r) { return r.difficulty != null; }).slice().sort(function (p, q) { return q.difficulty - p.difficulty; });
+    if (hardest.length > 1) h += '<p style="font-size:.9rem;margin-top:10px">Hardest round: ' + esc(hardest[0].label) + ' (' + fmt1(Math.abs(hardest[0].difficulty - hardest[hardest.length - 1].difficulty)) + ' points harder than ' + esc(hardest[hardest.length - 1].label) + '). Judges across the series, toughest first: ' + esc(sr.judges.map(function (j) { return j.name + ' ' + (j.tendency >= 0 ? '+' : '−') + fmt1(Math.abs(j.tendency)); }).join(', ')) + '.</p>';
+    h += '<div class="row-actions"><button type="button" class="btn btn-small" id="series-csv">Download the series table (CSV)</button></div>';
+    el.innerHTML = h;
+  }
+  function addSeriesFiles(files) {
+    var left = files.length;
+    files.forEach(function (file) {
+      readFile(file, function (text, err) {
+        if (err) toast(err);
+        else {
+          try { S.series.push({ name: file.name, project: FH.loadProject(text) }); }
+          catch (e) { toast(file.name + ': ' + e.message); }
+        }
+        left -= 1;
+        if (!left) { S.seriesCache = null; renderSeries(); }
+      });
+    });
   }
   // Chances from re-running the judging, cached because they take a moment to compute.
   function chancesFor(res, round) {
@@ -1264,6 +1315,24 @@
       var c = S.project.format.rubric[+t.getAttribute('data-crit')], k = t.getAttribute('data-k');
       c[k] = k === 'name' ? (t.value || c.name) : Math.max(k === 'max' ? 1 : 0, num(t.value, c[k]));
       changed();
+    });
+    // across rounds
+    $('#series-files').addEventListener('change', function () { addSeriesFiles(Array.prototype.slice.call(this.files)); this.value = ''; });
+    $('#series-include').addEventListener('change', function () { S.seriesCache = null; renderSeries(); });
+    $('#series-top').addEventListener('change', function () { S.seriesCache = null; renderSeries(); });
+    $('#series-sample').addEventListener('click', function () {
+      var samples = [];
+      try { samples = JSON.parse($('#series-samples').textContent); } catch (e) { samples = []; }
+      if (!samples.length) { toast('No sample rounds in this copy'); return; }
+      S.series = samples.map(function (x) { return { name: x.name, project: FH.loadProject(x.text) }; });
+      $('#series-include').checked = false;
+      S.seriesCache = null; renderSeries();
+      toast('Loaded ' + plural(S.series.length, 'sample round'));
+    });
+    $('#series-card').addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.hasAttribute('data-rmseries')) { S.series.splice(+t.getAttribute('data-rmseries'), 1); S.seriesCache = null; renderSeries(); }
+      if (t.id === 'series-csv' && S.seriesCache) download(slug('series') + '.csv', FH.seriesCSV(S.seriesCache.value), 'text/csv');
     });
     // take away
     $('#papers').addEventListener('change', function (e) {
