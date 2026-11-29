@@ -323,6 +323,51 @@ test('explanations say how the judges moved a team', () => {
   assert.match(text, /fair score is 71\.0/);
 });
 
+test('on the day: a withdrawal moves nobody else, and an absent judge is replaced', () => {
+  let p = sample();
+  const before = JSON.stringify(p.draw.cells);
+  p = FH.withdrawTeam(p, 't-tidewater');
+  const after = FH.runAll(p);
+  assert.equal(after.drawInfo.stale, undefined, 'the draw stays valid');
+  assert.equal(after.teams.length, 17);
+  assert.deepEqual(after.withdrawn.map((t) => t.name), ['Tidewater']);
+  assert.equal(JSON.stringify(p.draw.cells).replace('"t-tidewater"', 'null'), before.replace('"t-tidewater"', 'null'));
+  assert.ok(after.scoreFiles[0].issues.some((i) => /Marks for Tidewater were left out/.test(i.message)));
+  p = FH.setJudgeChange(p, 'j-priya-natarajan', { absent: true });
+  assert.ok(FH.runAll(p).drawInfo.problems.some((x) => /Priya Natarajan is on the .* panel .* but cannot come/.test(x.message)));
+  const r = FH.repairDraw(p);
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.changes.length, 2);
+  r.changes.forEach((c) => { assert.equal(c.from, 'j-priya-natarajan'); assert.ok(c.to); assert.equal(c.why, 'cannot come'); });
+  // nothing else moved
+  const changed = new Set(r.changes.map((c) => c.roomIndex + ',' + c.session + ',' + c.seat));
+  p.draw.panels.forEach((rp, ri) => rp.forEach((panel, si) => panel.forEach((j, i) => { if (!changed.has(ri + ',' + si + ',' + i)) assert.equal(r.draw.panels[ri][si][i], j); })));
+  assert.deepEqual(r.draw.cells, p.draw.cells);
+  assert.equal(r.tell.length, 2);
+  assert.match(r.tell[0].message, /Please join the Room . panel from/);
+});
+
+test('on the day: a seat nobody can fill, a team put back, and undoing a judge change', () => {
+  let p = sample();
+  p = FH.setJudgeChange(p, 'j-priya-natarajan', { absent: true });
+  p = FH.setJudgeChange(p, 'j-tom-okonjo', { until: 870 });
+  const r = FH.repairDraw(p);
+  assert.equal(r.changes.filter((c) => !c.to).length, 1, 'nobody free can take the seat');
+  assert.ok(r.tell.some((t) => /nobody free could take their place/.test(t.message)));
+  assert.equal(r.problems.length, 1);
+  p = FH.withdrawTeam(sample(), 't-juniper');
+  p = FH.restoreTeam(p, 't-juniper');
+  assert.deepEqual(p.draw.cells, sample().draw.cells, 'back in the same slot');
+  p = FH.setJudgeChange(sample(), 'j-felix-brandt', { from: 900 });
+  p = FH.setJudgeChange(p, 'j-felix-brandt', null);
+  assert.deepEqual(p.dayOf.judges, []);
+  let all = sample();
+  FH.runAll(all).teams.forEach((t) => { all = FH.withdrawTeam(all, t.id); });
+  assert.deepEqual(FH.repairDraw(all).problems, ['Every team has withdrawn, so there is nothing to draw.']);
+  const saved = FH.loadProject(FH.saveProject(FH.withdrawTeam(sample(), 't-oakmoor')));
+  assert.deepEqual(saved.dayOf.withdrawn.map((w) => w.teamId), ['t-oakmoor']);
+});
+
 test('CSV output quotes and defuses formulas', () => {
   assert.equal(FH.csvCell('=SUM(A1)'), "'=SUM(A1)");
   assert.equal(FH.csvCell('-5'), '-5');

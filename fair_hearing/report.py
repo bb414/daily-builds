@@ -217,6 +217,47 @@ def draw_text(result):
     return "\n".join(out)
 
 
+def repair_text(result):
+    r, names = result["repair"], result["names"]
+    out = ["Changes on the day"]
+    out += ["  " + a for a in result["applied"]] or ["  None given: checking the draw as it stands."]
+    if not result["repaired"]:
+        out += ["", "Problems"] + [wrap(x, "  ") for x in r["problems"]]
+        return "\n".join(out)
+    given = [c for c in r["changes"] if c["to"]]
+    emptied = [c for c in r["changes"] if not c["to"] and c["why"] != M.NO_TEAMS_WHY]
+    stood_down = {}
+    for c in r["changes"]:
+        if not c["to"] and c["why"] == M.NO_TEAMS_WHY:
+            stood_down.setdefault((c["room"], c["start"], c["end"]), []).append(names.get(c["from"], c["from"]))
+    out += ["", "Seats given"]
+    out += [wrap("%s, %s to %s: %s%s." % (c["room"], M.fmt_clock(c["start"]), M.fmt_clock(c["end"]), names.get(c["to"], c["to"]),
+                                          (" in place of %s (%s)" % (names.get(c["from"], c["from"]), c["why"] or "moved")) if c["from"] else " (a seat that was empty)"), "  ")
+            for c in given] or ["  None."]
+    out += ["", "Seats left empty"]
+    out += [wrap("%s, %s to %s: %s %s, and nobody free could take the seat." % (c["room"], M.fmt_clock(c["start"]), M.fmt_clock(c["end"]),
+                                                                              names.get(c["from"], c["from"]), c["why"] or "has gone"), "  ")
+            for c in emptied] or ["  None."]
+    if stood_down:
+        out += ["", "Panels stood down (no teams left to hear)"]
+        out += [wrap("%s, %s to %s: %s no longer needed." % (room, M.fmt_clock(start), M.fmt_clock(end), M.list_text(who) + (" is" if len(who) == 1 else " are")), "  ")
+                for (room, start, end), who in stood_down.items()]
+    out += ["", "Teams moved"]
+    out += ["  %s now presents in %s at %s." % (names.get(m["teamId"], m["teamId"]), m["room"], M.fmt_clock(m["start"])) for m in r["moves"]] or ["  None."]
+    out += ["", "Messages to send"]
+    for m in result["messages"]:
+        out.append("  To %s%s:" % (m["name"], (" <%s>" % m["email"]) if m["email"] else " (no email address)"))
+        for para in m["message"].split("\n\n"):
+            out.append(wrap(para, "    "))
+    if not result["messages"]:
+        out.append("  Nobody needs telling.")
+    out += ["", "Problems remaining"]
+    out += [wrap(x, "  ") for x in r["problems"]] or ["  None: no judge hears a team they have a conflict with, nobody is double-booked and everyone is inside their times."]
+    if result["written"]:
+        out += ["", "Wrote %s." % M.plural(len(result["written"]), "file")]
+    return "\n".join(out)
+
+
 def collect_text(result):
     out = ["Score sheets read"]
     out.append(text_table(["File", "Layout", "Sheets", "To fix", "To check"],

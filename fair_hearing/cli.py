@@ -21,9 +21,20 @@ Commands, in the order you would use them:
   collect   merge a folder of judges' score sheets (any layouts) into one file the app reads
   results   standings, who goes through and why, judge tendencies and sheets to check
   feedback  one printable feedback page per team
+  repair    on the day: a team withdraws or a judge cannot come, arrives late or leaves early;
+            mend the draw and write the messages to send
 
 Run "python -m fair_hearing <command> --help" for each command's options.
 """
+
+
+class _InOrder(argparse.Action):
+    """Collects repeated options of several kinds into one list, in the order given."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        ops = list(getattr(namespace, self.dest, None) or [])
+        ops.append((self.const, values))
+        setattr(namespace, self.dest, ops)
 
 
 def _inputs(p, scores=True):
@@ -126,6 +137,27 @@ def build_parser():
     p.add_argument("--strength-sd", type=float, default=8.0, help="standard deviation of true team strengths around 65 (default 8)")
     p.add_argument("--seed", type=int, default=1, help="the random seed (default 1)")
     p.add_argument("--csv", metavar="OUT.csv", help="write the table as CSV")
+
+    p = sub.add_parser("repair", help="changes on the day: mend the draw and say who to tell", formatter_class=fmt, description=(
+        "On the day: apply withdrawals and judges' changes in the order given, then mend the draw as the\n"
+        "app does: every team and judge stays where they are, judges who can no longer sit are taken off,\n"
+        "and empty seats are filled by judges who are free. Prints the seats given, seats left empty, teams\n"
+        "moved and the messages to send. Names are matched as on score sheets (Team Kestrel, Dr Ruth Calloway\n"
+        "and small slips are fine); a name that could mean more than one person is refused. Exits with 1 if\n"
+        "problems remain after the repair (such as a seat nobody free can fill), otherwise 0."),
+        epilog='example:\n  python -m fair_hearing repair --project day.json --withdraw Tidewater --absent "Priya Natarajan" \\\n'
+               '      --leaves "Tom Okonjo=14:30" --out changes --stamp 20261205T120000Z')
+    p.add_argument("--project", required=True, metavar="FILE.json", help="a project with a draw")
+    g = p.add_argument_group("changes (repeat any of them; they are applied in the order given)")
+    g.add_argument("--withdraw", dest="ops", action=_InOrder, const="withdraw", metavar="TEAM", help="a team that has withdrawn")
+    g.add_argument("--restore", dest="ops", action=_InOrder, const="restore", metavar="TEAM", help="a withdrawn team that is back after all")
+    g.add_argument("--absent", dest="ops", action=_InOrder, const="absent", metavar="JUDGE", help="a judge who cannot come")
+    g.add_argument("--leaves", dest="ops", action=_InOrder, const="leaves", metavar='"JUDGE=15:00"', help="a judge who has to leave early")
+    g.add_argument("--arrives", dest="ops", action=_InOrder, const="arrives", metavar='"JUDGE=14:00"', help="a judge who arrives late")
+    g.add_argument("--clear", dest="ops", action=_InOrder, const="clear", metavar="JUDGE", help="forget any change for a judge (back to their usual times)")
+    g = p.add_argument_group("output")
+    g.add_argument("--out", metavar="DIR", help="write project.json (the mended project), messages.csv, order-of-play.csv and fresh itineraries for the people affected")
+    g.add_argument("--stamp", metavar="20261205T120000Z", help="DTSTAMP for the calendars, so output is reproducible (default: now, in UTC)")
     return ap
 
 
@@ -168,6 +200,10 @@ def main(argv=None):
             r = J.feedback(args.project, args.out, args.named)
             print("Wrote %s, an index (%s) and %s." % (M.plural(len(r["pages"]), "feedback page"), r["index"], r["csv"]))
             return 0
+        if args.command == "repair":
+            r = J.repair(args.project, args.ops, args.out, args.stamp)
+            print(R.repair_text(r))
+            return r["exit_code"]
         if args.command == "stress":
             r = J.stress(args.project, args.runs, args.spread, args.noise, args.strength_sd, args.seed, args.csv)
             print(R.stress_text(r))

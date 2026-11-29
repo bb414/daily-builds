@@ -291,6 +291,125 @@ def draw(project=None, teams=None, judges=None, scores=None, format_path=None, e
 
 
 # ----------------------------------------------------------------------
+# repair (changes on the day)
+# ----------------------------------------------------------------------
+def _closest(name, people, key_fn, n=4):
+    k = key_fn(name)
+    ranked = sorted(people, key=lambda x: (M.levenshtein(k, key_fn(x["name"]), 99), x["name"]))
+    return [x["name"] for x in ranked[:n]]
+
+
+def find_person(name, people, key_fn, what):
+    """Match a name the way score sheets are matched: an id or exact name, then the same
+    key (Team Kestrel, Dr Ruth Calloway), then a unique close spelling. Refuse when unsure."""
+    for x in people:
+        if x["id"] == name or x["name"] == name:
+            return x
+    found = M.match_by_name(name, people, key_fn)
+    if found:
+        return found
+    near = _closest(name, people, key_fn)
+    if not near:
+        raise JobError('There is no %s called "%s".' % (what, name))
+    options = ", ".join('"%s"' % x for x in near[:-1]) + (" or " if len(near) > 1 else "") + '"%s"' % near[-1]
+    raise JobError('Not sure which %s "%s" means. The nearest names are %s; use the name as it appears in the project.' % (what, name, options))
+
+
+def _split_time(value, flag):
+    if "=" not in value:
+        raise JobError('%s needs a judge and a time, such as "Tom Okonjo=15:00".' % flag)
+    name, _, when = value.rpartition("=")
+    mins = M.parse_clock(when)
+    if mins is None or not M.clean(name):
+        raise JobError('Could not read %s "%s". Write it as "Tom Okonjo=15:00".' % (flag, value))
+    return M.clean(name), mins
+
+
+def _current_change(p, judge_id):
+    for c in (p.get("dayOf") or {}).get("judges") or []:
+        if isinstance(c, dict) and c.get("judgeId") == judge_id and not c.get("absent"):
+            return c
+    return {}
+
+
+def repair(project, ops, out=None, stamp=None):
+    """Apply changes on the day in the order given, then mend the draw with model.repair_draw.
+    ops: a list of (kind, value) with kind withdraw, restore, absent, leaves, arrives or clear."""
+    p = load_project_file(project)
+    applied = []
+    for kind, value in ops or []:
+        st = M.run_all(p)
+        if kind in ("withdraw", "restore"):
+            t = find_person(value, st["teams"] + st["withdrawn"], M.team_key, "team")
+            out_now = any(x["id"] == t["id"] for x in st["withdrawn"])
+            if kind == "withdraw":
+                applied.append(("%s had already withdrawn." if out_now else "%s withdrawn.") % t["name"])
+                p = M.withdraw_team(p, t["id"])
+            else:
+                applied.append(("%s restored." if out_now else "%s had not withdrawn, so there was nothing to restore.") % t["name"])
+                p = M.restore_team(p, t["id"])
+            continue
+        if kind in ("leaves", "arrives"):
+            name, mins = _split_time(value, "--" + kind)
+        else:
+            name, mins = value, None
+        j = find_person(name, st["judges"], M.person_key, "judge")
+        if kind == "absent":
+            p = M.set_judge_change(p, j["id"], {"absent": True})
+            applied.append("%s cannot come." % j["name"])
+        elif kind == "clear":
+            p = M.set_judge_change(p, j["id"], None)
+            applied.append("%s: changes cleared." % j["name"])
+        else:
+            c = dict(_current_change(p, j["id"]))
+            c["until" if kind == "leaves" else "from"] = mins
+            p = M.set_judge_change(p, j["id"], {"from": c.get("from"), "until": c.get("until")})
+            applied.append("%s %s %s." % (j["name"], "leaves at" if kind == "leaves" else "arrives at", M.fmt_clock(mins)))
+    result = M.repair_draw(p)
+    # model.repair_draw hands back the project's own draw when it could not repair (no draw, no teams, too few slots)
+    repaired = result.get("draw") is not p.get("draw")
+    if repaired:
+        p = dict(p, draw=result["draw"])
+    st = M.run_all(p)
+    names = {j["id"]: j["name"] for j in st["judges"]}
+    names.update({t["id"]: t["name"] for t in st["teams"] + st["withdrawn"]})
+    # one row per person to tell
+    people, order = {}, []
+    for t in result["tell"]:
+        k = (t["kind"], t["id"])
+        if k not in people:
+            people[k] = dict(t)
+            order.append(k)
+        else:
+            people[k]["message"] += "\n\n" + t["message"]
+    messages = [people[k] for k in order]
+    written = []
+    if out and repaired:
+        stamp = stamp or utc_stamp()
+        f = st["format"]
+        written.append(write_text(os.path.join(out, "project.json"), M.save_project(p)))
+        written.append(write_text(os.path.join(out, "messages.csv"), M.to_csv([["Name", "Email", "Message"]] + [[m["name"], m["email"], m["message"]] for m in messages])))
+        written.append(write_text(os.path.join(out, "order-of-play.csv"), M.order_of_play_csv(st)))
+        judges_hit = set(m["id"] for m in messages if m["kind"] == "judge")
+        for c in result["changes"]:
+            judges_hit.update(x for x in (c["from"], c["to"]) if x)
+        teams_hit = set(m["id"] for m in messages if m["kind"] == "team")
+        ics_opts = {"name": f["eventName"], "stamp": stamp}
+        for kind, people_list, hit, itinerary, events in (("judges", st["judges"], judges_hit, M.judge_itinerary, M.events_for_judge),
+                                                          ("teams", st["teams"], teams_hit, M.team_itinerary, M.events_for_team)):
+            slugs = slugs_for(people_list)
+            for x in people_list:
+                if x["id"] not in hit:
+                    continue
+                base = os.path.join(out, kind, slugs[x["id"]])
+                written.append(write_text(base + ".txt", itinerary(st, x["id"]) + "\n"))
+                if f["date"]:
+                    written.append(write_text(base + ".ics", M.make_ics(events(st, x["id"]), ics_opts)))
+    return {"state": st, "project": p, "applied": applied, "repair": result, "repaired": repaired, "messages": messages, "names": names,
+            "problems": result["problems"], "written": written, "exit_code": 1 if result["problems"] else 0}
+
+
+# ----------------------------------------------------------------------
 # collect
 # ----------------------------------------------------------------------
 def _kept_index(entries, idxs):

@@ -294,6 +294,14 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 .oop-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 12px; }
 .oop-scroll { overflow-x: auto; padding-bottom: 6px; }
 
+.day-form { margin-top: 6px; }
+.day-form .btn { margin-top: 4px; }
+.tell { margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--paper-3); }
+.tell h4 { font-family: var(--display); margin: 0; }
+.tell-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.tell-list li { background: var(--paper); border: 1.5px solid var(--ink); border-radius: 6px; padding: 8px 10px; }
+.tell-list p { margin: 0 0 4px; font-size: .92rem; }
+
 /* charts */
 .chart { width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -702,6 +710,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       </form>
       <div class="draw-main">
         <div class="card" id="draw-checks"></div>
+        <div class="card card-pink" id="day-of"></div>
         <div class="card card-flat" id="order-of-play"></div>
         <div class="card" id="linkage"></div>
         <div class="card card-pink" id="final-card"></div>
@@ -1934,9 +1943,16 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   // ------------------------------------------------------------------
   var W = { hard: 1000000, seat: 100000, link: 20000, chair: 5000, bal: 3000, org: 400, gap: 200, inst: 60, load: 30 };
 
-  function drawContext(teams, judges, conflicts, format) {
-    var nRooms = Math.max(1, Math.min(format.rooms.length, teams.length || 1));
-    var nSlots = Math.max(1, Math.ceil(teams.length / nRooms));
+  // A draw repaired on the day keeps its own rooms and slots, even if fewer teams are left.
+  function drawShape(draw, teams, format) {
+    if (!draw || !draw.shapeLocked || !draw.cells || !draw.cells.length || !draw.cells[0].length) return null;
+    var nRooms = draw.cells.length, nSlots = draw.cells[0].length;
+    if (nRooms > format.rooms.length || nRooms * nSlots < teams.length) return null;
+    return { nRooms: nRooms, nSlots: nSlots };
+  }
+  function drawContext(teams, judges, conflicts, format, shape) {
+    var nRooms = shape ? shape.nRooms : Math.max(1, Math.min(format.rooms.length, teams.length || 1));
+    var nSlots = shape ? shape.nSlots : Math.max(1, Math.ceil(teams.length / nRooms));
     var timing = heatTiming(format, nSlots);
     var instIds = {}, orgIds = {};
     var inst = teams.map(function (t) {
@@ -1979,9 +1995,12 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       for (r = 0; r < ctx.nRooms; r++) {
         var panel = st.panels[r][s];
         var hasChair = false, filled = 0;
+        // a room with no teams in this session needs no panel then
+        var busy = false;
+        for (var q0 = 0; q0 < ks.length; q0++) if (st.cells[r][ks[q0]] >= 0) { busy = true; break; }
         for (i = 0; i < panel.length; i++) {
           j = panel[i];
-          if (j < 0) { seat++; continue; }
+          if (j < 0) { if (busy) seat++; continue; }
           filled++;
           seen[j]++;
           loads[j]++;
@@ -1996,7 +2015,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
             if (j2 >= 0 && ctx.org[j] >= 0 && ctx.org[j] === ctx.org[j2]) org++;
           }
         }
-        if (ctx.anyChair && filled > 0 && !hasChair) chair++;
+        if (ctx.anyChair && busy && filled > 0 && !hasChair) chair++;
       }
       for (j = 0; j < nJ; j++) if (seen[j] > 1) hard += seen[j] - 1;
     }
@@ -2255,7 +2274,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 
   function makeDraw(teams, judges, conflicts, format, opts) {
     opts = opts || {};
-    var ctx = drawContext(teams, judges, conflicts, format);
+    var ctx = drawContext(teams, judges, conflicts, format, opts.shape || null);
     if (!teams.length) return { cells: [], panels: [], seed: format.seed, penalty: 0, iterations: 0, pins: { cells: [], seats: [] } };
     var seed = opts.seed != null ? opts.seed : format.seed;
     var res = searchDraw(ctx, seed, opts.pins);
@@ -2264,12 +2283,13 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     d.penalty = res.penalty;
     d.iterations = res.iterations;
     d.pins = opts.pins || { cells: [], seats: [] };
+    if (opts.shape) d.shapeLocked = true;
     return d;
   }
 
   // Everything a person needs to know about a draw, in words.
   function describeDraw(draw, teams, judges, conflicts, format) {
-    var ctx = drawContext(teams, judges, conflicts, format);
+    var ctx = drawContext(teams, judges, conflicts, format, drawShape(draw, teams, format));
     var problems = [];
     var stats = { conflicts: 0, unavailable: 0, doubleBooked: 0, emptySeats: 0, noChair: 0, sameOrg: 0, sameInst: 0, components: 0, judgesUsed: 0, moving: 0 };
     if (!teams.length) return { problems: [{ level: 'error', kind: 'empty', message: 'Load the teams first.' }], stats: stats, ctx: ctx, penalty: 0 };
@@ -2283,19 +2303,27 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       var seen = judges.map(function () { return []; });
       var sess = tm.sessions[s];
       var label = ctx.nSessions > 1 ? ' in session ' + (s + 1) + ' (' + fmtClock(sess.start) + ' to ' + fmtClock(sess.end) + ')' : '';
+      // free: available then, and not already at their session limit elsewhere
       var free = 0;
-      judges.forEach(function (j, ji) { if (ctx.availSession[ji][s]) free++; });
+      judges.forEach(function (j, ji) {
+        if (!ctx.availSession[ji][s]) return;
+        var elsewhere = 0;
+        for (var s2 = 0; s2 < ctx.nSessions; s2++) if (s2 !== s) for (var r3 = 0; r3 < ctx.nRooms; r3++) if (st.panels[r3][s2].indexOf(ji) >= 0) elsewhere++;
+        if (elsewhere < ctx.maxSessions[ji]) free++;
+      });
       var empty = 0;
+      var activeRooms = 0;
       for (var r = 0; r < ctx.nRooms; r++) {
         var panel = st.panels[r][s];
         var filled = panel.filter(function (j) { return j >= 0; });
-        empty += panel.length - filled.length;
+        var hasTeams = sess.slots.some(function (k) { return st.cells[r][k] >= 0; });
+        if (hasTeams) { activeRooms++; empty += panel.length - filled.length; }
         filled.forEach(function (j) {
           seen[j].push(r);
           loads[j]++;
           roomsOf[j][r] = true;
           var J = judges[j];
-          if (!ctx.availSession[j][s]) { stats.unavailable++; problems.push({ level: 'error', kind: 'unavailable', message: J.name + ' is on the ' + format.rooms[r] + ' panel' + label + ' but is only free ' + fmtClock(J.from) + ' to ' + fmtClock(J.until) + '.' }); }
+          if (!ctx.availSession[j][s]) { stats.unavailable++; problems.push({ level: 'error', kind: 'unavailable', message: J.name + ' is on the ' + format.rooms[r] + ' panel' + label + ' but ' + (J.dayChange ? J.dayChange : 'is only free ' + fmtClock(J.from) + ' to ' + fmtClock(J.until)) + '.' }); }
           sess.slots.forEach(function (k) {
             var t = st.cells[r][k];
             if (t >= 0 && ctx.conflict[j][t]) {
@@ -2312,7 +2340,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       seen.forEach(function (rs, j) { if (rs.length > 1) { stats.doubleBooked++; problems.push({ level: 'error', kind: 'double', message: judges[j].name + ' is on ' + rs.length + ' panels at once' + label + '.' }); } });
       if (empty) {
         stats.emptySeats += empty;
-        var need = ctx.nRooms * ctx.P;
+        var need = activeRooms * ctx.P;
         problems.push({ level: free < need ? 'error' : 'warn', kind: 'seats', message: plural(empty, 'panel seat') + ' left empty' + label + ': ' + plural(need, 'seat') + ' to fill and ' + plural(free, 'judge') + ' free then' + (free >= need ? ', but conflicts of interest rule some of them out' : '') + '. Add judges, shrink the panels or use fewer rooms.' });
       }
     }
@@ -2400,6 +2428,177 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     Object.keys(byJudge).forEach(function (j) { byJudge[j].sort(function (a, b) { return a.start - b.start; }); });
     rows.sort(function (a, b) { return a.start - b.start || a.roomIndex - b.roomIndex; });
     return { timing: timing, rows: rows, byTeam: byTeam, byJudge: byJudge };
+  }
+
+  // ------------------------------------------------------------------
+  // On the day: withdrawals, judges who cannot come, arrive late or leave early
+  // ------------------------------------------------------------------
+  function dayChangeText(c) {
+    if (c.absent) return 'cannot come';
+    var parts = [];
+    if (c.from != null) parts.push('arrives at ' + fmtClock(c.from));
+    if (c.until != null) parts.push('leaves at ' + fmtClock(c.until));
+    return parts.join(' and ');
+  }
+  function applyDayOf(teams, judges, dayOf) {
+    dayOf = dayOf || {};
+    var gone = {};
+    (dayOf.withdrawn || []).forEach(function (w) { gone[w.teamId] = true; });
+    var changesById = {};
+    (dayOf.judges || []).forEach(function (c) { changesById[c.judgeId] = c; });
+    var adjusted = judges.map(function (j) {
+      var c = changesById[j.id];
+      if (!c) return j;
+      var copy = {};
+      Object.keys(j).forEach(function (k) { copy[k] = j[k]; });
+      if (c.absent) { copy.from = 1440; copy.until = 1440; }
+      else {
+        if (c.from != null) copy.from = Math.max(copy.from, c.from);
+        if (c.until != null) copy.until = Math.min(copy.until, c.until);
+      }
+      copy.dayChange = dayChangeText(c);
+      return copy;
+    });
+    return {
+      teams: teams.filter(function (t) { return !gone[t.id]; }),
+      withdrawn: teams.filter(function (t) { return gone[t.id]; }),
+      judges: adjusted
+    };
+  }
+  // These return a changed copy of the project; the original is left alone.
+  function withdrawTeam(project, teamId) {
+    var p = JSON.parse(JSON.stringify(project));
+    p.dayOf = p.dayOf || { withdrawn: [], judges: [] };
+    if (p.dayOf.withdrawn.some(function (w) { return w.teamId === teamId; })) return p;
+    var at = { teamId: teamId, room: null, slot: null };
+    if (p.draw && p.draw.cells) {
+      p.draw.cells.forEach(function (row, r) { row.forEach(function (id, k) { if (id === teamId) { at.room = r; at.slot = k; row[k] = null; } }); });
+      p.draw.shapeLocked = true;
+      if (p.draw.pins) p.draw.pins.cells = (p.draw.pins.cells || []).filter(function (x) { return x.teamId !== teamId; });
+    }
+    p.dayOf.withdrawn.push(at);
+    return p;
+  }
+  function restoreTeam(project, teamId) {
+    var p = JSON.parse(JSON.stringify(project));
+    p.dayOf = p.dayOf || { withdrawn: [], judges: [] };
+    var w = p.dayOf.withdrawn.filter(function (x) { return x.teamId === teamId; })[0];
+    if (!w) return p;
+    p.dayOf.withdrawn = p.dayOf.withdrawn.filter(function (x) { return x.teamId !== teamId; });
+    if (p.draw && p.draw.cells && w.room != null && p.draw.cells[w.room] && p.draw.cells[w.room][w.slot] === null) p.draw.cells[w.room][w.slot] = teamId;
+    return p;
+  }
+  // change: { absent: true } or { from: minutes, until: minutes }, or null to clear
+  function setJudgeChange(project, judgeId, change) {
+    var p = JSON.parse(JSON.stringify(project));
+    p.dayOf = p.dayOf || { withdrawn: [], judges: [] };
+    p.dayOf.judges = p.dayOf.judges.filter(function (c) { return c.judgeId !== judgeId; });
+    if (change) p.dayOf.judges.push({ judgeId: judgeId, absent: !!change.absent, from: change.from != null ? change.from : null, until: change.until != null ? change.until : null });
+    return p;
+  }
+  // Mend the draw after changes on the day: keep every team and judge where they are, clear
+  // the seats judges can no longer fill, and fill the empty seats. Says who needs telling.
+  function repairDraw(project) {
+    var st = runAll(project);
+    var f = st.format;
+    var old = project.draw;
+    if (!old || !old.cells || !old.cells.length || !old.cells[0].length) return { draw: old, changes: [], moves: [], tell: [], problems: ['There is no draw to repair yet.'] };
+    if (!st.teams.length) return { draw: old, changes: [], moves: [], tell: [], problems: ['Every team has withdrawn, so there is nothing to draw.'] };
+    var nRooms = Math.min(old.cells.length, f.rooms.length), nSlots = old.cells[0].length;
+    if (nRooms * nSlots < st.teams.length) return { draw: old, changes: [], moves: [], tell: [], problems: ['There are more teams than slots in this draw. Make a new draw instead.'] };
+    var timing = heatTiming(f, nSlots);
+    var tIds = {}, tById = {}, jById = {};
+    st.teams.forEach(function (t) { tIds[t.id] = true; tById[t.id] = t; });
+    st.withdrawn.forEach(function (t) { tById[t.id] = t; });
+    st.judges.forEach(function (j) { jById[j.id] = j; });
+    var cmap = {};
+    st.conflicts.forEach(function (c) { if (!c.dismissed) cmap[c.judgeId + '|' + c.teamId] = true; });
+    var pins = { cells: [], seats: [] };
+    var removedAt = {};
+    var r, k, s, i;
+    for (r = 0; r < nRooms; r++) for (k = 0; k < nSlots; k++) {
+      var tid = old.cells[r][k];
+      if (tid && tIds[tid]) pins.cells.push({ room: r, slot: k, teamId: tid });
+    }
+    var sessions = timing.sessions;
+    var noTeamsWhy = 'there are no teams left to hear in that room then';
+    for (r = 0; r < nRooms; r++) for (s = 0; s < sessions.length; s++) {
+      var panel = (old.panels[r] && old.panels[r][s]) || [];
+      var emptied = !sessions[s].slots.some(function (kk) { var t3 = old.cells[r][kk]; return t3 && tIds[t3]; });
+      for (i = 0; i < f.panelSize; i++) {
+        var jid = panel[i] || null;
+        if (!jid) continue;
+        var j = jById[jid], sess = sessions[s];
+        var why = '';
+        if (emptied) why = noTeamsWhy;
+        else if (!j) why = 'is no longer on the judges list';
+        else if (!(j.from <= sess.start && j.until >= sess.end)) why = j.dayChange ? j.dayChange : 'is not free then';
+        else if (sess.slots.some(function (kk) { var t2 = old.cells[r][kk]; return t2 && tIds[t2] && cmap[jid + '|' + t2]; })) why = 'has a conflict with a team in this room';
+        if (why) removedAt[r + ',' + s + ',' + i] = { judgeId: jid, why: why };
+        else pins.seats.push({ room: r, session: s, seat: i, judgeId: jid });
+      }
+    }
+    var d = makeDraw(st.teams, st.judges, st.conflicts, f, { seed: old.seed, pins: pins, shape: { nRooms: nRooms, nSlots: nSlots } });
+    // a room with nobody left to hear in a session needs no panel then
+    for (r = 0; r < nRooms; r++) for (s = 0; s < sessions.length; s++) {
+      if (sessions[s].slots.some(function (kk) { return !!d.cells[r][kk]; })) continue;
+      for (i = 0; i < f.panelSize; i++) {
+        if (!d.panels[r][s][i]) continue;
+        if (!removedAt[r + ',' + s + ',' + i]) removedAt[r + ',' + s + ',' + i] = { judgeId: d.panels[r][s][i], why: noTeamsWhy };
+        d.panels[r][s][i] = null;
+      }
+    }
+    // keep the organiser's own pins, not the repair's
+    var userPins = old.pins || { cells: [], seats: [] };
+    d.pins = { cells: (userPins.cells || []).filter(function (p) { return tIds[p.teamId]; }), seats: (userPins.seats || []).filter(function (p) { return !removedAt[p.room + ',' + p.session + ',' + p.seat]; }) };
+    var changes = [], moves = [];
+    for (r = 0; r < nRooms; r++) for (s = 0; s < sessions.length; s++) for (i = 0; i < f.panelSize; i++) {
+      var a = (old.panels[r] && old.panels[r][s] && old.panels[r][s][i]) || null;
+      var b = d.panels[r][s][i] || null;
+      if (a !== b) changes.push({ room: f.rooms[r], roomIndex: r, session: s, start: sessions[s].start, end: sessions[s].end, seat: i, from: a, to: b, why: removedAt[r + ',' + s + ',' + i] ? removedAt[r + ',' + s + ',' + i].why : '' });
+    }
+    for (r = 0; r < nRooms; r++) for (k = 0; k < nSlots; k++) {
+      var ta = old.cells[r][k] || null, tb = d.cells[r][k] || null;
+      if (ta !== tb && tb) moves.push({ teamId: tb, room: f.rooms[r], start: timing.slots[k].start });
+    }
+    // who needs telling: one message per judge, every change to them in it
+    var tell = [];
+    var said = {}, sayOrder = [];
+    function say(jid, sentence) {
+      if (!said[jid]) { said[jid] = []; sayOrder.push(jid); }
+      if (said[jid].indexOf(sentence) < 0) said[jid].push(sentence);
+    }
+    changes.forEach(function (c) {
+      if (c.to) {
+        var teams = sessions[c.session].slots.map(function (kk) { return d.cells[c.roomIndex][kk]; }).filter(Boolean).map(function (t) { return tById[t].name; });
+        say(c.to, 'Please join the ' + c.room + ' panel from ' + fmtClock(c.start) + ' to ' + fmtClock(c.end) + (c.from ? ', in place of ' + (jById[c.from] ? jById[c.from].name : 'another judge') : '') + '. You will hear ' + listText(teams) + '.');
+      }
+      if (c.from && jById[c.from] && !jById[c.from].dayChange) say(c.from, 'You are no longer needed on the ' + c.room + ' panel from ' + fmtClock(c.start) + ' (' + c.why + ').');
+    });
+    // panels left a judge short: tell the judges who remain
+    var shortDone = {};
+    changes.forEach(function (c) {
+      if (c.to || !c.why || c.why === noTeamsWhy) return;
+      var pk = c.roomIndex + ',' + c.session;
+      if (shortDone[pk]) return;
+      shortDone[pk] = true;
+      var members = d.panels[c.roomIndex][c.session].filter(function (x) { return !!x; });
+      var gone = c.from && jById[c.from] ? jById[c.from].name + ' ' + (jById[c.from].dayChange || 'is not available') : 'A judge cannot sit';
+      members.forEach(function (jid) {
+        say(jid, gone + ' and nobody free could take their place, so the ' + c.room + ' panel from ' + fmtClock(c.start) + ' will be ' + listText(members.map(function (x) { return jById[x].name; })) + '.');
+      });
+    });
+    sayOrder.forEach(function (jid) {
+      var j = jById[jid];
+      tell.push({ kind: 'judge', id: jid, name: j.name, email: j.email, message: j.name + ': a change to your judging for ' + f.eventName + '. ' + said[jid].join(' ') });
+    });
+    moves.forEach(function (m) {
+      var t = tById[m.teamId];
+      tell.push({ kind: 'team', id: m.teamId, name: t.name, email: t.email, message: t.name + ': you now present in ' + m.room + ' at ' + fmtClock(m.start) + '. Please be outside by ' + fmtClock(m.start - 10) + '.' });
+    });
+    var st2 = runAll(Object.assign({}, project, { draw: d }));
+    var problems = st2.drawInfo ? st2.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).map(function (p) { return p.message; }) : [];
+    return { draw: d, changes: changes, moves: moves, tell: tell, problems: problems };
   }
 
   // ------------------------------------------------------------------
@@ -2577,8 +2776,13 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       if (personKey(j.name) !== personKey(name)) matchedLoose['j|' + clean(name)] = j.name;
       return j;
     }
+    var withdrawnHit = {};
     function findTeam(name, line) {
       var t = matchByName(name, teams, teamKey);
+      if (!t && ctx.withdrawn && ctx.withdrawn.length) {
+        var w = matchByName(name, ctx.withdrawn, teamKey);
+        if (w) { withdrawnHit[w.name] = (withdrawnHit[w.name] || 0) + 1; return null; }
+      }
       if (!t) { unknownT[clean(name)] = (unknownT[clean(name)] || []).concat([line]); return null; }
       if (teamKey(t.name) !== teamKey(name)) matchedLoose['t|' + clean(name)] = t.name;
       return t;
@@ -2662,6 +2866,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       entries.push(e2);
     }
     Object.keys(unknownJ).forEach(function (n) { issues.push({ level: 'error', message: '"' + n + '" (row' + (unknownJ[n].length > 1 ? 's ' : ' ') + unknownJ[n].join(', ') + ') is not on the judges list, so ' + (unknownJ[n].length > 1 ? 'those rows were' : 'that row was') + ' left out. Fix the name or add the judge.' }); });
+    Object.keys(withdrawnHit).forEach(function (n) { issues.push({ level: 'info', message: 'Marks for ' + n + ' were left out: the team has withdrawn.' }); });
     Object.keys(unknownT).forEach(function (n) { issues.push({ level: 'error', message: '"' + n + '" (row' + (unknownT[n].length > 1 ? 's ' : ' ') + unknownT[n].join(', ') + ') does not match any team, so ' + (unknownT[n].length > 1 ? 'those rows were' : 'that row was') + ' left out.' }); });
     Object.keys(matchedLoose).forEach(function (k) { issues.push({ level: 'info', message: 'Read "' + k.slice(2) + '" as ' + matchedLoose[k] + '.' }); });
     return { entries: entries, issues: issues, layout: layout, rowsRead: rows.length - hi - 1 };
@@ -3047,7 +3252,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
   // The whole pipeline, from a saved project to everything the app shows
   // ------------------------------------------------------------------
   function emptyProject() {
-    return { app: 'fair-hearing', version: VERSION, format: defaultFormat(), sources: { teams: '', judges: '', scores: [], teamsColumns: {}, judgesColumns: {} }, conflicts: { add: [], dismiss: [] }, draw: null, final: { panel: [], finalists: null }, savedAt: '' };
+    return { app: 'fair-hearing', version: VERSION, format: defaultFormat(), sources: { teams: '', judges: '', scores: [], teamsColumns: {}, judgesColumns: {} }, conflicts: { add: [], dismiss: [] }, draw: null, final: { panel: [], finalists: null }, dayOf: { withdrawn: [], judges: [] }, savedAt: '' };
   }
   function runAll(project) {
     var p = project || emptyProject();
@@ -3059,6 +3264,8 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     out.teamColumns = { columns: ti.columns || {}, headers: ti.headers || [] };
     out.judges = ji.judges; out.issues.judges = ji.issues;
     out.judgeColumns = { columns: ji.columns || {}, headers: ji.headers || [] };
+    var day = applyDayOf(out.teams, out.judges, p.dayOf);
+    out.teams = day.teams; out.withdrawn = day.withdrawn; out.judges = day.judges;
     var cf = findConflicts(out.teams, out.judges, { sameInstitution: format.sameInstitutionConflict, manual: p.conflicts });
     out.conflicts = cf.conflicts; out.issues.conflicts = cf.issues;
     out.draw = p.draw || null;
@@ -3070,7 +3277,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     out.roomOf = roomOf;
     // scores
     var entries = [];
-    var sctx = { teams: out.teams, judges: out.judges, rubric: format.rubric };
+    var sctx = { teams: out.teams, judges: out.judges, rubric: format.rubric, withdrawn: out.withdrawn };
     out.scoreFiles = (p.sources.scores || []).map(function (f) {
       var r = importScores(f.text, sctx);
       entries = entries.concat(r.entries);
@@ -3390,6 +3597,11 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     e.conflicts = { add: ((p.conflicts || {}).add || []).slice(), dismiss: ((p.conflicts || {}).dismiss || []).slice() };
     e.draw = p.draw || null;
     e.final = { panel: ((p.final || {}).panel || []).slice(), finalists: (p.final || {}).finalists || null };
+    var day = p.dayOf && typeof p.dayOf === 'object' ? p.dayOf : {};
+    e.dayOf = {
+      withdrawn: (Array.isArray(day.withdrawn) ? day.withdrawn : []).filter(function (w) { return w && typeof w.teamId === 'string'; }).map(function (w) { return { teamId: w.teamId, room: typeof w.room === 'number' ? w.room : null, slot: typeof w.slot === 'number' ? w.slot : null }; }),
+      judges: (Array.isArray(day.judges) ? day.judges : []).filter(function (c) { return c && typeof c.judgeId === 'string'; }).map(function (c) { return { judgeId: c.judgeId, absent: !!c.absent, from: typeof c.from === 'number' ? c.from : null, until: typeof c.until === 'number' ? c.until : null }; })
+    };
     e.savedAt = p.savedAt || '';
     return e;
   }
@@ -3404,7 +3616,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     emailDomain: emailDomain, sameOrg: sameOrg, findConflicts: findConflicts,
     makeRng: makeRng, randInt: randInt, shuffle: shuffle,
     heatTiming: heatTiming, finalTiming: finalTiming, drawContext: drawContext, penalty: penalty, makeDraw: makeDraw, describeDraw: describeDraw, drawToState: drawToState, drawFits: drawFits, heatSchedule: heatSchedule,
-    makeFinal: makeFinal, parseScore: parseScore, importScores: importScores, checkScores: checkScores,
+    makeFinal: makeFinal, applyDayOf: applyDayOf, repairDraw: repairDraw, withdrawTeam: withdrawTeam, restoreTeam: restoreTeam, setJudgeChange: setJudgeChange, drawShape: drawShape, parseScore: parseScore, importScores: importScores, checkScores: checkScores,
     computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam,
     toCSV: toCSV, csvCell: csvCell, makeICS: makeICS, icsFold: icsFold,
     emptyProject: emptyProject, runAll: runAll, scoreTemplate: scoreTemplate, orderOfPlayCSV: orderOfPlayCSV,
@@ -3526,12 +3738,18 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     var o = S.out;
     if (!o.teams.length || !o.judges.length) return;
     if (!S.project.draw || (o.drawInfo && o.drawInfo.stale)) {
+      if (S.project.draw && hasDayChanges()) return;
       var had = !!S.project.draw;
       var pins = S.project.draw && S.project.draw.pins;
       S.project.draw = FH.makeDraw(o.teams, o.judges, o.conflicts, o.format, { pins: pins });
       recompute();
       if (had) toast('The teams, rooms or timings changed, so the draw was made again');
     }
+  }
+
+  function hasDayChanges() {
+    var d = S.project.dayOf || {};
+    return !!((d.withdrawn && d.withdrawn.length) || (d.judges && d.judges.length));
   }
 
   // ------------------------------------------------------------------
@@ -3685,7 +3903,7 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     $('#conflict-list').innerHTML = cl + issuesHtml(o.issues.conflicts, 'conflicts', 3);
     $('#ac-judge').innerHTML = o.judges.map(function (j) { return '<option value="' + esc(j.id) + '">' + esc(j.name) + '</option>'; }).join('');
     $('#ac-team').innerHTML = o.teams.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('');
-    $('#teams-count').textContent = o.teams.length ? plural(o.teams.length, 'team') : '';
+    $('#teams-count').textContent = o.teams.length ? plural(o.teams.length, 'team') + (o.withdrawn && o.withdrawn.length ? ' (' + listText(o.withdrawn.map(function (t) { return t.name; })) + ' withdrawn on the day)' : '') : '';
     $('#judges-count').textContent = o.judges.length ? plural(o.judges.length, 'judge') : '';
     $('#teams-table').innerHTML = o.teams.length ? '<table><thead><tr><th>Team</th><th>Institution</th><th>Members</th><th>Times</th></tr></thead><tbody>' + o.teams.map(function (t) {
       var times = t.earliest > 0 || t.latest < 1440 ? (t.earliest > 0 ? 'from ' + clock(t.earliest) : '') + (t.earliest > 0 && t.latest < 1440 ? ', ' : '') + (t.latest < 1440 ? 'until ' + clock(t.latest) : '') : 'any time';
@@ -3859,7 +4077,57 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     $('#order-of-play').innerHTML = h;
     renderLinkage();
     renderFinalCard();
+    renderDayOf();
   }
+  function renderDayOf() {
+    var o = S.out, el = $('#day-of');
+    if (!el) return;
+    if (!S.project.draw || !o.schedule) { el.innerHTML = ''; return; }
+    var day = S.project.dayOf || { withdrawn: [], judges: [] };
+    var jb = byId(o.judges);
+    var keepT = $('#day-team-sel') ? $('#day-team-sel').value : '', keepJ = $('#day-judge-sel') ? $('#day-judge-sel').value : '';
+    var keepWhat = $('#day-judge-what') ? $('#day-judge-what').value : 'absent', keepTime = $('#day-judge-time') ? $('#day-judge-time').value : '15:00';
+    var h = '<h3>On the day <span class="h-sub">withdrawals, late and absent judges</span></h3>';
+    h += '<p class="muted">Record a change and the draw is mended at once: everyone else stays exactly where they are, empty seats go to free judges with no conflict, and you get the messages to send.</p>';
+    h += '<div class="grid-2 day-forms"><form id="day-team" class="day-form"><label>A team has withdrawn <select id="day-team-sel">' + o.teams.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === keepT ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></label><button type="submit" class="btn btn-small">Withdraw this team</button></form>';
+    h += '<form id="day-judge" class="day-form"><div class="field-row"><label>A judge <select id="day-judge-sel">' + o.judges.map(function (j) { return '<option value="' + esc(j.id) + '"' + (j.id === keepJ ? ' selected' : '') + '>' + esc(j.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label>who <select id="day-judge-what"><option value="absent"' + (keepWhat === 'absent' ? ' selected' : '') + '>cannot come</option><option value="until"' + (keepWhat === 'until' ? ' selected' : '') + '>must leave at</option><option value="from"' + (keepWhat === 'from' ? ' selected' : '') + '>arrives late, at</option></select></label></div>' +
+      '<label id="day-time-wrap"' + (keepWhat === 'absent' ? ' hidden' : '') + '>Time <input type="time" id="day-judge-time" value="' + esc(keepTime) + '"></label><button type="submit" class="btn btn-small">Record and mend the draw</button></form></div>';
+    var items = [];
+    (day.withdrawn || []).forEach(function (w) {
+      var t = (o.withdrawn || []).filter(function (x) { return x.id === w.teamId; })[0];
+      if (!t) return;
+      var where = w.room != null && o.schedule.timing.slots[w.slot] ? ' (was ' + (o.format.rooms[w.room] || '') + ', ' + clock(o.schedule.timing.slots[w.slot].start) + ')' : '';
+      items.push('<li class="issue warn"><span class="tag">Out</span><span>' + esc(t.name) + ' has withdrawn' + esc(where) + '. <button type="button" class="link-btn" data-restore="' + esc(t.id) + '">Put them back</button></span></li>');
+    });
+    (day.judges || []).forEach(function (c) {
+      var j = jb[c.judgeId];
+      if (!j) return;
+      items.push('<li class="issue warn"><span class="tag">Judge</span><span>' + esc(j.name) + ' ' + esc(j.dayChange || '') + '. <button type="button" class="link-btn" data-clearjudge="' + esc(j.id) + '">Clear this</button></span></li>');
+    });
+    if (items.length) h += '<p class="summary-line" style="margin-top:12px">Changes today</p><ul class="issues">' + items.join('') + '</ul>';
+    var rep = S.lastRepair;
+    if (rep && rep.tell && rep.tell.length) {
+      h += '<div class="tell"><div class="card-head"><h4>Who to tell</h4><span class="row-actions" style="margin:0"><button type="button" class="btn btn-small" data-copytell="all">Copy all</button>' + (S.undo ? '<button type="button" class="btn btn-small btn-ghost" id="day-undo">Undo the last change</button>' : '') + '</span></div><ul class="tell-list">' +
+        rep.tell.map(function (t, i) { return '<li><p>' + esc(t.message) + '</p><span class="muted mono" style="font-size:.75rem">' + esc(t.email || 'no email') + '</span> <button type="button" class="link-btn" data-copytell="' + i + '">Copy</button></li>'; }).join('') + '</ul></div>';
+    }
+    if (rep && rep.done) {
+      h += '<p class="summary-line" style="margin-top:12px">' + esc(rep.done) + (S.undo && !(rep.tell && rep.tell.length) ? ' <button type="button" class="link-btn" id="day-undo">Undo</button>' : '') + '</p>';
+    }
+    el.innerHTML = h;
+  }
+  function tellForWithdrawal(before, teamId) {
+    var o = S.out, sched = o.schedule, tell = [];
+    var row = sched && sched.byTeam[teamId];
+    if (!row) return tell;
+    var jb = byId(o.judges);
+    row.panel.forEach(function (jid) {
+      var j = jb[jid];
+      if (j) tell.push({ kind: 'judge', id: jid, name: j.name, email: j.email, message: j.name + ': ' + teamName(teamId) + ' has withdrawn, so there is no presentation in ' + row.room + ' at ' + clock(row.start) + '. The rest of your panel is unchanged.' });
+    });
+    return tell;
+  }
+  function snapshot() { S.undo = JSON.parse(JSON.stringify(S.project)); }
   function renderLinkage() {
     var o = S.out, el = $('#linkage');
     var st = o.drawInfo.state, ctx = o.drawInfo.ctx;
@@ -4528,6 +4796,59 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
       S.project.final.panel = chosen;
       changed();
     });
+    // on the day
+    $('#day-of').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = e.target;
+      if (f.id === 'day-team') {
+        var tid = $('#day-team-sel').value;
+        if (!tid) return;
+        var tell = tellForWithdrawal(S.project, tid);
+        snapshot();
+        S.project = FH.withdrawTeam(S.project, tid);
+        S.lastRepair = { tell: tell, done: teamName(tid) + ' withdrawn. Nobody else moves.' };
+        changed({ autoDraw: false });
+        toast(teamName(tid) + ' withdrawn; nobody else moves');
+      }
+      if (f.id === 'day-judge') {
+        var jid = $('#day-judge-sel').value, what = $('#day-judge-what').value;
+        var t = FH.parseClock($('#day-judge-time').value);
+        if (what !== 'absent' && t == null) { toast('Give a time'); return; }
+        var change = what === 'absent' ? { absent: true } : what === 'until' ? { until: t } : { from: t };
+        snapshot();
+        S.project = FH.setJudgeChange(S.project, jid, change);
+        mend('Recorded: ' + judgeName(jid) + ' ' + (what === 'absent' ? 'cannot come' : what === 'until' ? 'must leave at ' + clock(t) : 'arrives at ' + clock(t)));
+      }
+    });
+    $('#day-of').addEventListener('change', function (e) {
+      if (e.target.id === 'day-judge-what') $('#day-time-wrap').hidden = e.target.value === 'absent';
+    });
+    $('#day-of').addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.hasAttribute('data-restore')) {
+        var tid = t.getAttribute('data-restore');
+        snapshot();
+        S.project = FH.restoreTeam(S.project, tid);
+        recompute();
+        if (S.out.drawInfo && S.out.drawInfo.stale) mend(teamName(tid) + ' is back in');
+        else { S.lastRepair = { tell: [], done: teamName(tid) + ' is back in their old slot.' }; changed({ autoDraw: false }); }
+      }
+      if (t.hasAttribute('data-clearjudge')) {
+        var jid = t.getAttribute('data-clearjudge');
+        snapshot();
+        S.project = FH.setJudgeChange(S.project, jid, null);
+        S.lastRepair = { tell: [], done: judgeName(jid) + ' is free again. Their old seats stay with the judges who took them; use Edit panels to bring them back.' };
+        changed({ autoDraw: false });
+      }
+      if (t.id === 'day-undo' && S.undo) {
+        S.project = S.undo; S.undo = null; S.lastRepair = null;
+        changed({ autoDraw: false }); toast('Undone');
+      }
+      if (t.hasAttribute('data-copytell') && S.lastRepair) {
+        var w = t.getAttribute('data-copytell');
+        copyText(w === 'all' ? S.lastRepair.tell.map(function (x) { return x.message; }).join('\n\n') : S.lastRepair.tell[+w].message, w === 'all' ? 'every message' : 'the message');
+      }
+    });
     // scores
     $('#ts-judge').addEventListener('change', function () { renderScores(); });
     $('#type-sheet').addEventListener('submit', function (e) { e.preventDefault(); addTypedSheet(); });
@@ -4563,12 +4884,22 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
     window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (S.view === 'draw' && S.out.drawInfo && S.out.schedule) renderLinkage(); if (S.view === 'scores') renderTendencies(); }, 150); });
     window.addEventListener('afterprint', function () { $('#print-area').innerHTML = ''; });
   }
+  function mend(what) {
+    var r = FH.repairDraw(S.project);
+    if (r.draw) S.project.draw = r.draw;
+    var filled = (r.changes || []).filter(function (c) { return c.to; }).length, empty = (r.changes || []).filter(function (c) { return !c.to; }).length;
+    r.done = what + '. ' + (r.changes && r.changes.length ? (filled ? plural(filled, 'seat') + ' given to free judges' : '') + (filled && empty ? '; ' : '') + (empty ? plural(empty, 'seat') + ' left empty: nobody free without a conflict' : '') + '.' : 'No panel needed to change.');
+    S.lastRepair = r;
+    changed({ autoDraw: false });
+    var bad = S.out.drawInfo ? S.out.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).length : 0;
+    toast(what + (r.changes && r.changes.length ? ': ' + plural(r.changes.length, 'seat') + ' changed' : '') + (bad ? ', ' + plural(bad, 'problem') + ' left' : ''));
+  }
   function redraw(seed) {
     var o = S.out;
     if (!o.teams.length || !o.judges.length) { toast('Load the teams and judges first'); show('signups', true); return; }
     S.project.format.seed = seed;
     S.project.draw = FH.makeDraw(o.teams, o.judges, o.conflicts, FH.normaliseFormat(S.project.format), { seed: seed, pins: S.project.draw && S.project.draw.pins });
-    S.pick = null;
+    S.pick = null; S.lastRepair = null; S.undo = null;
     changed({ autoDraw: false });
     var bad = S.out.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).length;
     toast(bad ? 'Draw ' + seed + ' made, with ' + plural(bad, 'problem') + ' left: see the checks' : 'Draw ' + seed + ' made: no clashes');

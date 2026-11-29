@@ -8,6 +8,7 @@ folders; the inputs are the shipped samples in data/.
 """
 
 import copy
+import csv
 import html.parser
 import json
 import math
@@ -112,7 +113,8 @@ def assert_valid_ics(tc, path):
         elif stack and stack[-1] == "VEVENT":
             fields.add(ln.split(":", 1)[0].split(";", 1)[0])
     tc.assertEqual(stack, [], name + " has unclosed blocks")
-    tc.assertIn("DTSTAMP:" + STAMP, text)
+    if events:
+        tc.assertIn("DTSTAMP:" + STAMP, text)
     return events
 
 
@@ -591,10 +593,170 @@ class TestStress(TempDir):
         self.assertTrue(os.path.isfile(self.path("s.csv")))
 
 
+# ----------------------------------------------------------------------
+# repair (changes on the day)
+# ----------------------------------------------------------------------
+NODE = shutil.which("node")
+SCENARIO = [("withdraw", "Tidewater"), ("absent", "Priya Natarajan"), ("leaves", "Tom Okonjo=14:30")]
+
+
+def node_call(fn, *args):
+    proc = subprocess.run([NODE, os.path.join(HERE, "js_bridge.js")], input=json.dumps({"fn": fn, "args": list(args)}),
+                          capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(proc.stdout)
+
+
+class TestRepair(TempDir):
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_matches_the_apps_repair(self):
+        r = J.repair(SAMPLE, SCENARIO, out=self.path("out"), stamp=STAMP)
+        with open(SAMPLE, encoding="utf-8") as f:
+            proj = M.load_project(f.read())
+        steps = [["withdrawTeam", "t-tidewater"], ["setJudgeChange", "j-priya-natarajan", {"absent": True}], ["setJudgeChange", "j-tom-okonjo", {"until": 870}]]
+        js_project = node_call("chain", proj, steps)
+        js = node_call("repairDraw", js_project)
+        self.assertEqual(r["repair"]["draw"]["cells"], js["draw"]["cells"])
+        self.assertEqual(r["repair"]["draw"]["panels"], js["draw"]["panels"])
+        self.assertEqual(r["repair"]["tell"], js["tell"])
+        self.assertEqual(r["repair"]["changes"], js["changes"])
+        self.assertEqual(r["problems"], js["problems"])
+        self.assertEqual(r["project"]["dayOf"], js_project["dayOf"])
+        self.assertEqual(r["exit_code"], 1)  # one Room B seat in session 2 nobody free can fill
+        # one message per judge: Dr Ruth Calloway joins Room C and sits on the Room B panel left a judge short
+        ruth = [t["message"] for t in r["repair"]["tell"] if t["id"] == "j-ruth-calloway"]
+        self.assertEqual(len(ruth), 1)
+        self.assertIn("Please join the Room C panel", ruth[0])
+        self.assertIn("nobody free could take their place", ruth[0])
+        # messages.csv parses back: one row per person, the app's messages
+        with open(self.path("out", "messages.csv"), encoding="utf-8", newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0], ["Name", "Email", "Message"])
+        self.assertEqual(rows[1:], [[t["name"], t["email"], t["message"]] for t in js["tell"]])
+        p = M.load_project(read_str(self.path("out", "project.json")))
+        self.assertEqual(p["draw"]["panels"], js["draw"]["panels"])
+        self.assertTrue(p["draw"]["shapeLocked"])
+        self.assertEqual([w["teamId"] for w in p["dayOf"]["withdrawn"]], ["t-tidewater"])
+        st = M.run_all(p)
+        with open(self.path("out", "order-of-play.csv"), encoding="utf-8", newline="") as f:
+            self.assertEqual(f.read(), M.order_of_play_csv(st))
+        for slug in ("james-whitlock", "dr-ruth-calloway", "grace-mwangi", "priya-natarajan", "tom-okonjo"):
+            with open(self.path("out", "judges", slug + ".txt"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), M.judge_itinerary(st, "j-" + slug.replace("dr-", "")) + "\n")
+            assert_valid_ics(self, self.path("out", "judges", slug + ".ics"))
+        self.assertIn("No heats panels.", read_str(self.path("out", "judges", "priya-natarajan.txt")))
+
+    def test_names_are_matched_forgivingly(self):
+        for name in ("Tidewater", "team tidewater", "The Tidewater Team", "Tidewatr", "t-tidewater"):
+            with self.subTest(name):
+                r = J.repair(SAMPLE, [("withdraw", name)])
+                self.assertEqual([w["teamId"] for w in r["project"]["dayOf"]["withdrawn"]], ["t-tidewater"])
+                self.assertEqual(r["exit_code"], 0)
+        for name in ("Ruth Calloway", "Dr Ruth Calloway", "calloway", "Prof Ruth Caloway"):
+            with self.subTest(name):
+                r = J.repair(SAMPLE, [("absent", name)])
+                self.assertEqual(r["project"]["dayOf"]["judges"][0]["judgeId"], "j-ruth-calloway")
+
+    def test_unknown_or_unclear_names_are_refused(self):
+        with self.assertRaises(J.JobError) as e:
+            J.repair(SAMPLE, [("absent", "Nobody Known")])
+        self.assertIn('Not sure which judge "Nobody Known" means', str(e.exception))
+        with self.assertRaises(J.JobError) as e:
+            J.repair(SAMPLE, [("withdraw", "Copper")])
+        self.assertIn('"Copperleaf"', str(e.exception))
+        for bad in (("leaves", "Tom Okonjo"), ("leaves", "Tom Okonjo=teatime"), ("arrives", "=14:00")):
+            with self.subTest(bad):
+                with self.assertRaises(J.JobError):
+                    J.repair(SAMPLE, [bad])
+        proc = cli("repair", "--project", SAMPLE, "--absent", "Professor Nobody", check=2)
+        self.assertIn("Not sure which judge", proc.stderr)
+        self.assertIn("nearest names", proc.stderr)
+
+    def test_order_and_combinations(self):
+        r = J.repair(SAMPLE, [("absent", "Tom Okonjo"), ("clear", "Tom Okonjo")])
+        self.assertEqual(r["project"]["dayOf"]["judges"], [])
+        r = J.repair(SAMPLE, [("clear", "Tom Okonjo"), ("absent", "Tom Okonjo")])
+        self.assertEqual(r["project"]["dayOf"]["judges"], [{"judgeId": "j-tom-okonjo", "absent": True, "from": None, "until": None}])
+        r = J.repair(SAMPLE, [("arrives", "Helen Achterberg=13:30"), ("leaves", "Helen Achterberg=4pm")])
+        self.assertEqual(r["project"]["dayOf"]["judges"], [{"judgeId": "j-helen-achterberg", "absent": False, "from": 810, "until": 960}])
+        r = J.repair(SAMPLE, [("withdraw", "Granite"), ("restore", "Granite")])
+        self.assertEqual(r["project"]["dayOf"]["withdrawn"], [])
+        with open(SAMPLE, encoding="utf-8") as f:
+            self.assertEqual(r["repair"]["draw"]["cells"], json.load(f)["draw"]["cells"])
+        self.assertEqual(r["repair"]["changes"], [])
+        self.assertIn("Granite restored.", r["applied"])
+        self.assertIn("had not withdrawn", J.repair(SAMPLE, [("restore", "Juniper")])["applied"][0])
+
+    def test_room_with_no_teams_left(self):
+        ops = [("withdraw", "Lighthouse Strategy"), ("withdraw", "Juniper"), ("withdraw", "Hawthorn and Co"), ("absent", "Priya Natarajan")]
+        r = J.repair(SAMPLE, ops)
+        text = R.repair_text(r)
+        self.assertIn("Panels stood down (no teams left to hear)", text)
+        # a room with no teams is checked first, so Priya Natarajan's seat is stood down too
+        self.assertIn("Room A, 14:50 to 16:20: Priya Natarajan, Sunita Rao and Oliver Grant are no longer needed.", text)
+        self.assertNotIn("You will hear .", text)
+        self.assertTrue(all(x is None for x in r["repair"]["draw"]["panels"][0][1]))
+        everyone = [("withdraw", t["name"]) for t in sample_state()["teams"]]
+        r = J.repair(SAMPLE, everyone)
+        self.assertEqual(r["problems"], ["Every team has withdrawn, so there is nothing to draw."])
+        self.assertEqual(r["exit_code"], 1)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_judges_freed_by_an_emptied_room_are_reseated(self):
+        ops = [("withdraw", "Lighthouse Strategy"), ("withdraw", "Juniper"), ("withdraw", "Hawthorn and Co"), ("absent", "Priya Natarajan"),
+               ("absent", "Felix Brandt"), ("absent", "Ade Bankole"), ("leaves", "Tom Okonjo=14:30"), ("leaves", "Helen Achterberg=14:30")]
+        r = J.repair(SAMPLE, ops)
+        rep = r["repair"]
+        names = r["names"]
+        room_c = [names.get(x) for x in rep["draw"]["panels"][2][1]]
+        self.assertIn("Oliver Grant", room_c)
+        self.assertTrue(any(c["to"] == "j-oliver-grant" and c["room"] == "Room C" for c in rep["changes"]))
+        self.assertTrue(all(x is None for x in rep["draw"]["panels"][0][1]), "Room A has no teams after the break")
+        seated = set(x for room in rep["draw"]["panels"] for x in room[1] if x)
+        st = r["state"]
+        sess = st["schedule"]["timing"]["sessions"][1]
+        loads = {j["id"]: sum(1 for room in rep["draw"]["panels"] for p in room if j["id"] in p) for j in st["judges"]}
+        idle = [j["name"] for j in st["judges"] if j["id"] not in seated and j["from"] <= sess["start"] and j["until"] >= sess["end"] and loads[j["id"]] < j["maxSessions"]]
+        conflicted = set((c["judgeId"], c["teamId"]) for c in st["conflicts"] if not c["dismissed"])
+        by_name = {j["name"]: j["id"] for j in st["judges"]}
+        for room, panels in enumerate(rep["draw"]["panels"]):
+            teams_here = [rep["draw"]["cells"][room][k] for k in sess["slots"] if rep["draw"]["cells"][room][k]]
+            if teams_here and None in panels[1]:
+                could = [n for n in idle if not any((by_name[n], t) in conflicted for t in teams_here)]
+                self.assertEqual(could, [], "an empty seat in %s while %s could sit there" % (st["format"]["rooms"][room], could))
+        with open(SAMPLE, encoding="utf-8") as f:
+            proj = M.load_project(f.read())
+        steps = [["withdrawTeam", "t-lighthouse-strategy"], ["withdrawTeam", "t-juniper"], ["withdrawTeam", "t-hawthorn-and-co"],
+                 ["setJudgeChange", "j-priya-natarajan", {"absent": True}], ["setJudgeChange", "j-felix-brandt", {"absent": True}],
+                 ["setJudgeChange", "j-ade-bankole", {"absent": True}], ["setJudgeChange", "j-tom-okonjo", {"until": 870}],
+                 ["setJudgeChange", "j-helen-achterberg", {"until": 870}], ["repairDraw"]]
+        js = node_call("chain", proj, steps)
+        self.assertEqual((rep["draw"]["cells"], rep["draw"]["panels"], rep["tell"], rep["problems"]), (js["draw"]["cells"], js["draw"]["panels"], js["tell"], js["problems"]))
+        text = R.repair_text(r)
+        self.assertIn("Panels stood down (no teams left to hear)", text)
+
+    def test_no_draw(self):
+        r = J.repair(DEV, [("withdraw", "Granite")], out=self.path("out"))
+        self.assertEqual(r["exit_code"], 1)
+        self.assertEqual(r["problems"], ["There is no draw to repair yet."])
+        self.assertFalse(os.path.exists(self.path("out")))
+        self.assertIn("There is no draw to repair yet.", R.repair_text(r))
+
+    def test_subprocess(self):
+        args = ["repair", "--project", SAMPLE]
+        for kind, value in SCENARIO:
+            args += ["--" + kind, value]
+        proc = cli(*(args + ["--out", self.path("out"), "--stamp", STAMP]), check=1)
+        for phrase in ("Seats given", "Seats left empty", "Messages to send", "To Grace Mwangi <", "Problems remaining", "Wrote 13 files."):
+            self.assertIn(phrase, proc.stdout)
+        self.assertTrue(os.path.isfile(self.path("out", "messages.csv")))
+        ok = cli("repair", "--project", SAMPLE, "--withdraw", "Tidewater", check=0)
+        self.assertIn("Nobody needs telling.", ok.stdout)
+
+
 class TestHelp(unittest.TestCase):
     def test_help_for_every_command(self):
         top = cli("--help", check=0)
-        for command in ("check", "draw", "stress", "collect", "results", "feedback"):
+        for command in ("check", "draw", "stress", "collect", "results", "feedback", "repair"):
             self.assertIn(command, top.stdout)
             with self.subTest(command):
                 proc = cli(command, "--help", check=0)

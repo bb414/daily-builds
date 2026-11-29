@@ -544,7 +544,7 @@ def apply_columns(mp, headers, columns):
             if idx < 0 and key(h) == key(want):
                 idx = i
         if idx < 0:
-            notes.append('The column "' + want + '" chosen for ' + f + " is not in this file.")
+            notes.append('The column "' + _to_string(want) + '" chosen for ' + _to_string(f) + " is not in this file.")
             continue
         for g in list(out.keys()):
             if out[g] == idx:
@@ -1464,9 +1464,20 @@ def final_timing(format, n_finalists, heats_end):
 W = {"hard": 1000000, "seat": 100000, "link": 20000, "chair": 5000, "bal": 3000, "org": 400, "gap": 200, "inst": 60, "load": 30}
 
 
-def draw_context(teams, judges, conflicts, format):
-    n_rooms = max(1, min(len(format["rooms"]), len(teams) or 1))
-    n_slots = max(1, -(-len(teams) // n_rooms))
+# A draw repaired on the day keeps its own rooms and slots, even if fewer teams are left.
+def draw_shape(draw, teams, format):
+    if (not js_truthy(draw) or not js_truthy(_get(draw, "shapeLocked")) or not js_truthy(_get(draw, "cells"))
+            or not len(draw["cells"]) or not len(draw["cells"][0])):
+        return None
+    n_rooms, n_slots = len(draw["cells"]), len(draw["cells"][0])
+    if n_rooms > len(format["rooms"]) or n_rooms * n_slots < len(teams):
+        return None
+    return {"nRooms": n_rooms, "nSlots": n_slots}
+
+
+def draw_context(teams, judges, conflicts, format, shape=None):
+    n_rooms = shape["nRooms"] if shape else max(1, min(len(format["rooms"]), len(teams) or 1))
+    n_slots = shape["nSlots"] if shape else max(1, -(-len(teams) // n_rooms))
     timing = heat_timing(format, n_slots)
     inst_ids, org_ids = {}, {}
 
@@ -1512,11 +1523,18 @@ def _penalty_fn(ctx):
                 row = cells[r]
                 has_chair = False
                 filled = 0
+                # a room with no teams in this session needs no panel then
+                busy = False
+                for k in ks:
+                    if row[k] >= 0:
+                        busy = True
+                        break
                 n_panel = len(panel)
                 for i in range(n_panel):
                     j = panel[i]
                     if j < 0:
-                        seat += 1
+                        if busy:
+                            seat += 1
                         continue
                     filled += 1
                     seen[j] += 1
@@ -1536,7 +1554,7 @@ def _penalty_fn(ctx):
                             j2 = panel[i2]
                             if j2 >= 0 and org_of[j2] == oj:
                                 org += 1
-                if any_chair and filled > 0 and not has_chair:
+                if any_chair and busy and filled > 0 and not has_chair:
                     chair += 1
             for j in judges_range:
                 if seen[j] > 1:
@@ -1879,7 +1897,7 @@ def draw_fits(draw, ctx):
 
 def make_draw(teams, judges, conflicts, format, opts=None):
     opts = opts if js_truthy(opts) else {}
-    ctx = draw_context(teams, judges, conflicts, format)
+    ctx = draw_context(teams, judges, conflicts, format, js_or(opts.get("shape"), None))
     if not teams:
         return {"cells": [], "panels": [], "seed": format["seed"], "penalty": 0, "iterations": 0, "pins": {"cells": [], "seats": []}}
     seed = opts["seed"] if opts.get("seed") is not None else format["seed"]
@@ -1889,12 +1907,14 @@ def make_draw(teams, judges, conflicts, format, opts=None):
     d["penalty"] = res["penalty"]
     d["iterations"] = res["iterations"]
     d["pins"] = js_or(opts.get("pins"), {"cells": [], "seats": []})
+    if js_truthy(opts.get("shape")):
+        d["shapeLocked"] = True
     return d
 
 
 # Everything a person needs to know about a draw, in words.
 def describe_draw(draw, teams, judges, conflicts, format):
-    ctx = draw_context(teams, judges, conflicts, format)
+    ctx = draw_context(teams, judges, conflicts, format, draw_shape(draw, teams, format))
     problems = []
     stats = {"conflicts": 0, "unavailable": 0, "doubleBooked": 0, "emptySeats": 0, "noChair": 0, "sameOrg": 0, "sameInst": 0, "components": 0, "judgesUsed": 0, "moving": 0}
     if not teams:
@@ -1910,12 +1930,27 @@ def describe_draw(draw, teams, judges, conflicts, format):
         seen = [[] for _ in judges]
         sess = tm["sessions"][s]
         label = (" in session " + str(s + 1) + " (" + fmt_clock(sess["start"]) + " to " + fmt_clock(sess["end"]) + ")") if ctx["nSessions"] > 1 else ""
-        free = sum(1 for ji in range(len(judges)) if ctx["availSession"][ji][s])
+        # free: available then, and not already at their session limit elsewhere
+        free = 0
+        for ji in range(len(judges)):
+            if not ctx["availSession"][ji][s]:
+                continue
+            elsewhere = 0
+            for s2 in range(ctx["nSessions"]):
+                if s2 != s:
+                    for r3 in range(ctx["nRooms"]):
+                        if ji in st["panels"][r3][s2]:
+                            elsewhere += 1
+            if elsewhere < ctx["maxSessions"][ji]:
+                free += 1
         empty = 0
+        active_rooms = 0
         for r in range(ctx["nRooms"]):
             panel = st["panels"][r][s]
             filled = [j for j in panel if j >= 0]
-            empty += len(panel) - len(filled)
+            if any(st["cells"][r][k] >= 0 for k in sess["slots"]):
+                active_rooms += 1
+                empty += len(panel) - len(filled)
             for j in filled:
                 seen[j].append(r)
                 loads[j] += 1
@@ -1923,7 +1958,7 @@ def describe_draw(draw, teams, judges, conflicts, format):
                 J = judges[j]
                 if not ctx["availSession"][j][s]:
                     stats["unavailable"] += 1
-                    problems.append({"level": "error", "kind": "unavailable", "message": J["name"] + " is on the " + rooms[r] + " panel" + label + " but is only free " + fmt_clock(J["from"]) + " to " + fmt_clock(J["until"]) + "."})
+                    problems.append({"level": "error", "kind": "unavailable", "message": J["name"] + " is on the " + rooms[r] + " panel" + label + " but " + (J["dayChange"] if js_truthy(J.get("dayChange")) else "is only free " + fmt_clock(J["from"]) + " to " + fmt_clock(J["until"])) + "."})
                 for k in sess["slots"]:
                     t = st["cells"][r][k]
                     if t >= 0 and ctx["conflict"][j][t]:
@@ -1943,7 +1978,7 @@ def describe_draw(draw, teams, judges, conflicts, format):
                 problems.append({"level": "error", "kind": "double", "message": judges[j]["name"] + " is on " + str(len(rs)) + " panels at once" + label + "."})
         if empty:
             stats["emptySeats"] += empty
-            need = ctx["nRooms"] * ctx["P"]
+            need = active_rooms * ctx["P"]
             problems.append({"level": "error" if free < need else "warn", "kind": "seats", "message": plural(empty, "panel seat") + " left empty" + label + ": " + plural(need, "seat") + " to fill and " + plural(free, "judge") + " free then" + (", but conflicts of interest rule some of them out" if free >= need else "") + ". Add judges, shrink the panels or use fewer rooms."})
     for j, J in enumerate(judges):
         if loads[j] > ctx["maxSessions"][j]:
@@ -2053,6 +2088,276 @@ def heat_schedule(draw, teams, judges, format):
         by_judge[j] = sorted(by_judge[j], key=lambda a: a["start"])
     rows.sort(key=lambda a: (a["start"], a["roomIndex"]))
     return {"timing": timing, "rows": rows, "byTeam": by_team, "byJudge": by_judge}
+
+
+# ----------------------------------------------------------------------
+# On the day: withdrawals, judges who cannot come, arrive late or leave early
+# ----------------------------------------------------------------------
+def _math_max(a, b):
+    # Math.max: numbers, and NaN if either is not one
+    x, y = js_num(a), js_num(b)
+    if x != x or y != y:
+        return _NAN
+    return x if x >= y else y
+
+
+def _math_min(a, b):
+    x, y = js_num(a), js_num(b)
+    if x != x or y != y:
+        return _NAN
+    return x if x <= y else y
+
+
+def _js_index(lst, i):
+    # lst[i] for a number i, as JavaScript reads an array (None when out of range)
+    if not isinstance(lst, list) or not _is_num(i) or not float(i).is_integer() or not 0 <= i < len(lst):
+        return None
+    return lst[int(i)]
+
+
+def day_change_text(c):
+    if js_truthy(_get(c, "absent")):
+        return "cannot come"
+    parts = []
+    if _get(c, "from") is not None:
+        parts.append("arrives at " + fmt_clock(c["from"]))
+    if _get(c, "until") is not None:
+        parts.append("leaves at " + fmt_clock(c["until"]))
+    return " and ".join(parts)
+
+
+def apply_day_of(teams, judges, day_of):
+    day_of = js_or(day_of, {})
+    gone = set()
+    for w in js_or(_get(day_of, "withdrawn"), []):
+        gone.add(_get(w, "teamId"))
+    changes_by_id = {}
+    for c in js_or(_get(day_of, "judges"), []):
+        changes_by_id[_get(c, "judgeId")] = c
+    adjusted = []
+    for j in judges:
+        c = changes_by_id.get(j["id"])
+        if not js_truthy(c):
+            adjusted.append(j)
+            continue
+        copy_ = dict(j)
+        if js_truthy(_get(c, "absent")):
+            copy_["from"] = 1440
+            copy_["until"] = 1440
+        else:
+            if _get(c, "from") is not None:
+                copy_["from"] = _math_max(copy_["from"], c["from"])
+            if _get(c, "until") is not None:
+                copy_["until"] = _math_min(copy_["until"], c["until"])
+        copy_["dayChange"] = day_change_text(c)
+        adjusted.append(copy_)
+    return {"teams": [t for t in teams if t["id"] not in gone], "withdrawn": [t for t in teams if t["id"] in gone], "judges": adjusted}
+
+
+def _day_of_of(p):
+    # p.dayOf = p.dayOf || {withdrawn: [], judges: []}
+    if not js_truthy(p.get("dayOf")):
+        p["dayOf"] = {"withdrawn": [], "judges": []}
+    return p["dayOf"]
+
+
+# These return a changed copy of the project; the original is left alone.
+def withdraw_team(project, team_id):
+    p = _json_copy(project)
+    day = _day_of_of(p)
+    if any(_get(w, "teamId") == team_id for w in day["withdrawn"]):
+        return p
+    at = {"teamId": team_id, "room": None, "slot": None}
+    draw = p.get("draw")
+    if js_truthy(draw) and js_truthy(_get(draw, "cells")):
+        for r, row in enumerate(draw["cells"]):
+            for k, id_ in enumerate(row):
+                if id_ == team_id:
+                    at["room"], at["slot"] = r, k
+                    row[k] = None
+        draw["shapeLocked"] = True
+        if js_truthy(draw.get("pins")):
+            draw["pins"]["cells"] = [x for x in js_or(_get(draw["pins"], "cells"), []) if _get(x, "teamId") != team_id]
+    day["withdrawn"].append(at)
+    return p
+
+
+def restore_team(project, team_id):
+    p = _json_copy(project)
+    day = _day_of_of(p)
+    w = next((x for x in day["withdrawn"] if _get(x, "teamId") == team_id), None)
+    if w is None:
+        return p
+    day["withdrawn"] = [x for x in day["withdrawn"] if _get(x, "teamId") != team_id]
+    draw = p.get("draw")
+    room, slot = _get(w, "room"), _get(w, "slot")
+    if js_truthy(draw) and js_truthy(_get(draw, "cells")) and room is not None:
+        row = _js_index(draw["cells"], room)
+        if js_truthy(row) and isinstance(row, list) and _is_num(slot) and float(slot).is_integer() and 0 <= slot < len(row) and row[int(slot)] is None:
+            row[int(slot)] = team_id
+    return p
+
+
+# change: {"absent": True} or {"from": minutes, "until": minutes}, or None to clear
+def set_judge_change(project, judge_id, change):
+    p = _json_copy(project)
+    day = _day_of_of(p)
+    day["judges"] = [c for c in day["judges"] if _get(c, "judgeId") != judge_id]
+    if js_truthy(change):
+        day["judges"].append({"judgeId": judge_id, "absent": js_truthy(_get(change, "absent")),
+                              "from": change["from"] if _get(change, "from") is not None else None,
+                              "until": change["until"] if _get(change, "until") is not None else None})
+    return p
+
+
+NO_TEAMS_WHY = "there are no teams left to hear in that room then"
+
+
+def _seat_key(r, s, i):
+    return _to_string(r) + "," + _to_string(s) + "," + _to_string(i)
+
+
+# Mend the draw after changes on the day: keep every team and judge where they are, clear
+# the seats judges can no longer fill, and fill the empty seats. Says who needs telling.
+def repair_draw(project):
+    st = run_all(project)
+    f = st["format"]
+    old = project.get("draw")
+
+    def early(message):
+        out = {"draw": old} if "draw" in project else {}  # an undefined draw is left out of the JSON
+        out.update({"changes": [], "moves": [], "tell": [], "problems": [message]})
+        return out
+    if not js_truthy(old) or not js_truthy(_get(old, "cells")) or not len(old["cells"]) or not js_truthy(old["cells"][0]) or not len(old["cells"][0]):
+        return early("There is no draw to repair yet.")
+    if not st["teams"]:
+        return early("Every team has withdrawn, so there is nothing to draw.")
+    n_rooms, n_slots = min(len(old["cells"]), len(f["rooms"])), len(old["cells"][0])
+    if n_rooms * n_slots < len(st["teams"]):
+        return early("There are more teams than slots in this draw. Make a new draw instead.")
+    timing = heat_timing(f, n_slots)
+    t_ids, t_by_id, j_by_id = set(), {}, {}
+    for t in st["teams"]:
+        t_ids.add(t["id"])
+        t_by_id[t["id"]] = t
+    for t in st["withdrawn"]:
+        t_by_id[t["id"]] = t
+    for j in st["judges"]:
+        j_by_id[j["id"]] = j
+    cmap = set(c["judgeId"] + "|" + c["teamId"] for c in st["conflicts"] if not c["dismissed"])
+    pins = {"cells": [], "seats": []}
+    removed_at = {}
+    old_cells, old_panels = old["cells"], old.get("panels")
+    for r in range(n_rooms):
+        for k in range(n_slots):
+            tid = _at(old_cells[r], k)
+            if js_truthy(tid) and tid in t_ids:
+                pins["cells"].append({"room": r, "slot": k, "teamId": tid})
+    sessions = timing["sessions"]
+
+    def old_panel(r, s):
+        pr = _at(old_panels, r)
+        return (_at(pr, s) if js_truthy(pr) else None) or []
+    for r in range(n_rooms):
+        for s in range(len(sessions)):
+            panel = old_panel(r, s)
+            emptied = not any(js_truthy(t3) and t3 in t_ids for t3 in (_at(old_cells[r], kk) for kk in sessions[s]["slots"]))
+            for i in range(f["panelSize"]):
+                jid = js_or(_at(panel, i), None)
+                if not js_truthy(jid):
+                    continue
+                j, sess = j_by_id.get(jid), sessions[s]
+                why = ""
+                if emptied:
+                    why = NO_TEAMS_WHY
+                elif not j:
+                    why = "is no longer on the judges list"
+                elif not (j["from"] <= sess["start"] and j["until"] >= sess["end"]):
+                    why = j["dayChange"] if js_truthy(j.get("dayChange")) else "is not free then"
+                elif any(js_truthy(t2) and t2 in t_ids and (jid + "|" + t2) in cmap for t2 in (_at(old_cells[r], kk) for kk in sess["slots"])):
+                    why = "has a conflict with a team in this room"
+                if why:
+                    removed_at[_seat_key(r, s, i)] = {"judgeId": jid, "why": why}
+                else:
+                    pins["seats"].append({"room": r, "session": s, "seat": i, "judgeId": jid})
+    d = make_draw(st["teams"], st["judges"], st["conflicts"], f, {"seed": _get(old, "seed"), "pins": pins, "shape": {"nRooms": n_rooms, "nSlots": n_slots}})
+    # a room with nobody left to hear in a session needs no panel then
+    for r in range(n_rooms):
+        for s in range(len(sessions)):
+            if any(js_truthy(d["cells"][r][kk]) for kk in sessions[s]["slots"]):
+                continue
+            for i in range(f["panelSize"]):
+                if not js_truthy(d["panels"][r][s][i]):
+                    continue
+                k = _seat_key(r, s, i)
+                if k not in removed_at:
+                    removed_at[k] = {"judgeId": d["panels"][r][s][i], "why": NO_TEAMS_WHY}
+                d["panels"][r][s][i] = None
+    # keep the organiser's own pins, not the repair's
+    user_pins = js_or(_get(old, "pins"), {"cells": [], "seats": []})
+    d["pins"] = {"cells": [x for x in js_or(_get(user_pins, "cells"), []) if _get(x, "teamId") in t_ids],
+                 "seats": [x for x in js_or(_get(user_pins, "seats"), []) if _seat_key(_get(x, "room"), _get(x, "session"), _get(x, "seat")) not in removed_at]}
+    changes, moves = [], []
+    for r in range(n_rooms):
+        for s in range(len(sessions)):
+            for i in range(f["panelSize"]):
+                a = js_or(_at(old_panel(r, s), i), None)
+                b = js_or(d["panels"][r][s][i], None)
+                if a != b:
+                    k = _seat_key(r, s, i)
+                    changes.append({"room": f["rooms"][r], "roomIndex": r, "session": s, "start": sessions[s]["start"], "end": sessions[s]["end"], "seat": i,
+                                    "from": a, "to": b, "why": removed_at[k]["why"] if k in removed_at else ""})
+    for r in range(n_rooms):
+        for k in range(n_slots):
+            ta, tb = js_or(_at(old_cells[r], k), None), js_or(d["cells"][r][k], None)
+            if ta != tb and js_truthy(tb):
+                moves.append({"teamId": tb, "room": f["rooms"][r], "start": timing["slots"][k]["start"]})
+    # who needs telling: one message per judge, every change to them in it
+    tell = []
+    said, say_order = {}, []
+
+    def say(jid, sentence):
+        if jid not in said:
+            said[jid] = []
+            say_order.append(jid)
+        if sentence not in said[jid]:
+            said[jid].append(sentence)
+    for c in changes:
+        if c["to"]:
+            names = [t_by_id[t]["name"] for t in (d["cells"][c["roomIndex"]][kk] for kk in sessions[c["session"]]["slots"]) if js_truthy(t)]
+            say(c["to"], "Please join the " + c["room"] + " panel from " + fmt_clock(c["start"]) + " to " + fmt_clock(c["end"])
+                + ((", in place of " + (j_by_id[c["from"]]["name"] if c["from"] in j_by_id else "another judge")) if c["from"] else "")
+                + ". You will hear " + list_text(names) + ".")
+        if c["from"] and c["from"] in j_by_id and not js_truthy(j_by_id[c["from"]].get("dayChange")):
+            say(c["from"], "You are no longer needed on the " + c["room"] + " panel from " + fmt_clock(c["start"]) + " (" + c["why"] + ").")
+    # panels left a judge short: tell the judges who remain
+    short_done = set()
+    for c in changes:
+        if c["to"] or not c["why"] or c["why"] == NO_TEAMS_WHY:
+            continue
+        pk = (c["roomIndex"], c["session"])
+        if pk in short_done:
+            continue
+        short_done.add(pk)
+        members = [x for x in d["panels"][c["roomIndex"]][c["session"]] if js_truthy(x)]
+        if c["from"] and c["from"] in j_by_id:
+            gone = j_by_id[c["from"]]["name"] + " " + (j_by_id[c["from"]].get("dayChange") or "is not available")
+        else:
+            gone = "A judge cannot sit"
+        for jid in members:
+            say(jid, gone + " and nobody free could take their place, so the " + c["room"] + " panel from " + fmt_clock(c["start"])
+                + " will be " + list_text([j_by_id[m]["name"] for m in members]) + ".")
+    for jid in say_order:
+        j = j_by_id[jid]
+        tell.append({"kind": "judge", "id": jid, "name": j["name"], "email": j["email"],
+                     "message": j["name"] + ": a change to your judging for " + f["eventName"] + ". " + " ".join(said[jid])})
+    for m in moves:
+        t = t_by_id[m["teamId"]]
+        tell.append({"kind": "team", "id": m["teamId"], "name": t["name"], "email": t["email"],
+                     "message": t["name"] + ": you now present in " + m["room"] + " at " + fmt_clock(m["start"]) + ". Please be outside by " + fmt_clock(m["start"] - 10) + "."})
+    st2 = run_all(dict(project, draw=d))
+    problems = [x["message"] for x in st2["drawInfo"]["problems"] if x["level"] == "error"] if st2["drawInfo"] else []
+    return {"draw": d, "changes": changes, "moves": moves, "tell": tell, "problems": problems}
 
 
 # ----------------------------------------------------------------------
@@ -2284,8 +2589,15 @@ def import_scores(text, ctx):
             matched_loose["j|" + clean(name)] = j["name"]
         return j
 
+    withdrawn_hit = {}
+
     def find_team(name, line):
         t = match_by_name(name, teams, team_key)
+        if not t and js_truthy(ctx.get("withdrawn")) and len(ctx["withdrawn"]):
+            w = match_by_name(name, ctx["withdrawn"], team_key)
+            if w:
+                withdrawn_hit[w["name"]] = withdrawn_hit.get(w["name"], 0) + 1
+                return None
         if not t:
             unknown_t.setdefault(clean(name), []).append(line)
             return None
@@ -2406,6 +2718,8 @@ def import_scores(text, ctx):
     for n in js_keys(unknown_j):
         many = len(unknown_j[n]) > 1
         issues.append({"level": "error", "message": '"' + n + '" ' + rows_text(unknown_j[n]) + " is not on the judges list, so " + ("those rows were" if many else "that row was") + " left out. Fix the name or add the judge."})
+    for n in js_keys(withdrawn_hit):
+        issues.append({"level": "info", "message": "Marks for " + n + " were left out: the team has withdrawn."})
     for n in js_keys(unknown_t):
         many = len(unknown_t[n]) > 1
         issues.append({"level": "error", "message": '"' + n + '" ' + rows_text(unknown_t[n]) + " does not match any team, so " + ("those rows were" if many else "that row was") + " left out."})
@@ -2920,7 +3234,7 @@ def make_ics(events, opts=None):
 # ----------------------------------------------------------------------
 def empty_project():
     return {"app": "fair-hearing", "version": VERSION, "format": default_format(), "sources": {"teams": "", "judges": "", "scores": [], "teamsColumns": {}, "judgesColumns": {}},
-            "conflicts": {"add": [], "dismiss": []}, "draw": None, "final": {"panel": [], "finalists": None}, "savedAt": ""}
+            "conflicts": {"add": [], "dismiss": []}, "draw": None, "final": {"panel": [], "finalists": None}, "dayOf": {"withdrawn": [], "judges": []}, "savedAt": ""}
 
 
 def run_all(project):
@@ -2938,6 +3252,10 @@ def run_all(project):
     out["judges"] = ji["judges"]
     out["issues"]["judges"] = ji["issues"]
     out["judgeColumns"] = {"columns": ji.get("columns") or {}, "headers": ji.get("headers") or []}
+    day = apply_day_of(out["teams"], out["judges"], p.get("dayOf"))
+    out["teams"] = day["teams"]
+    out["withdrawn"] = day["withdrawn"]
+    out["judges"] = day["judges"]
     cf = find_conflicts(out["teams"], out["judges"], {"sameInstitution": format["sameInstitutionConflict"], "manual": p.get("conflicts")})
     out["conflicts"] = cf["conflicts"]
     out["issues"]["conflicts"] = cf["issues"]
@@ -2952,7 +3270,7 @@ def run_all(project):
     out["roomOf"] = room_of
     # scores
     entries = []
-    sctx = {"teams": out["teams"], "judges": out["judges"], "rubric": format["rubric"]}
+    sctx = {"teams": out["teams"], "judges": out["judges"], "rubric": format["rubric"], "withdrawn": out["withdrawn"]}
     score_files = []
     for f in js_or(sources.get("scores"), []):
         r = import_scores(f.get("text"), sctx)
@@ -3435,5 +3753,16 @@ def load_project(text):
     e["draw"] = js_or(p.get("draw"), None)
     final = js_or(p.get("final"), {})
     e["final"] = {"panel": list(js_or(_get(final, "panel"), [])), "finalists": js_or(_get(final, "finalists"), None)}
+    raw_day = p.get("dayOf")
+    day = raw_day if (js_truthy(raw_day) and isinstance(raw_day, (dict, list))) else {}
+    withdrawn = _get(day, "withdrawn")
+    judges = _get(day, "judges")
+    e["dayOf"] = {
+        "withdrawn": [{"teamId": w["teamId"], "room": w.get("room") if _is_num(w.get("room")) else None, "slot": w.get("slot") if _is_num(w.get("slot")) else None}
+                      for w in (withdrawn if isinstance(withdrawn, list) else []) if isinstance(w, dict) and isinstance(w.get("teamId"), str)],
+        "judges": [{"judgeId": c["judgeId"], "absent": js_truthy(c.get("absent")), "from": c.get("from") if _is_num(c.get("from")) else None,
+                    "until": c.get("until") if _is_num(c.get("until")) else None}
+                   for c in (judges if isinstance(judges, list) else []) if isinstance(c, dict) and isinstance(c.get("judgeId"), str)],
+    }
     e["savedAt"] = js_or(p.get("savedAt"), "")
     return e

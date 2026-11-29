@@ -170,6 +170,28 @@ class AppTest(unittest.TestCase):
         self.assertIn("Juniper", page.inner_text("#figures"))
         self.assertEqual(errors, [])
 
+    def test_on_the_day_changes_mend_the_draw(self):
+        page, errors, _ = self.open()
+        page.click("#tab-draw")
+        page.select_option("#day-team-sel", "t-tidewater")
+        page.click("#day-team button[type=submit]")
+        page.wait_for_timeout(150)
+        self.assertIn("Tidewater has withdrawn", page.inner_text("#day-of"))
+        self.assertEqual(page.locator('#order-of-play .slot:not(.empty)').count(), 17)
+        page.select_option("#day-judge-sel", "j-priya-natarajan")
+        page.select_option("#day-judge-what", "absent")
+        page.click("#day-judge button[type=submit]")
+        page.wait_for_timeout(200)
+        day = page.inner_text("#day-of")
+        self.assertIn("Who to tell", day)
+        self.assertIn("Please join the", day)
+        self.assertNotIn("Priya Natarajan", page.inner_text("#order-of-play"))
+        self.assertIn("No judge hears a team they have a conflict with", page.inner_text("#draw-checks"))
+        page.click("#day-undo")
+        page.wait_for_timeout(150)
+        self.assertIn("Priya Natarajan", page.inner_text("#order-of-play"))
+        self.assertEqual(errors, [])
+
     def test_typing_in_a_paper_sheet(self):
         page, errors, _ = self.open()
         page.click("#tab-scores")

@@ -107,12 +107,18 @@
     var o = S.out;
     if (!o.teams.length || !o.judges.length) return;
     if (!S.project.draw || (o.drawInfo && o.drawInfo.stale)) {
+      if (S.project.draw && hasDayChanges()) return;
       var had = !!S.project.draw;
       var pins = S.project.draw && S.project.draw.pins;
       S.project.draw = FH.makeDraw(o.teams, o.judges, o.conflicts, o.format, { pins: pins });
       recompute();
       if (had) toast('The teams, rooms or timings changed, so the draw was made again');
     }
+  }
+
+  function hasDayChanges() {
+    var d = S.project.dayOf || {};
+    return !!((d.withdrawn && d.withdrawn.length) || (d.judges && d.judges.length));
   }
 
   // ------------------------------------------------------------------
@@ -266,7 +272,7 @@
     $('#conflict-list').innerHTML = cl + issuesHtml(o.issues.conflicts, 'conflicts', 3);
     $('#ac-judge').innerHTML = o.judges.map(function (j) { return '<option value="' + esc(j.id) + '">' + esc(j.name) + '</option>'; }).join('');
     $('#ac-team').innerHTML = o.teams.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('');
-    $('#teams-count').textContent = o.teams.length ? plural(o.teams.length, 'team') : '';
+    $('#teams-count').textContent = o.teams.length ? plural(o.teams.length, 'team') + (o.withdrawn && o.withdrawn.length ? ' (' + listText(o.withdrawn.map(function (t) { return t.name; })) + ' withdrawn on the day)' : '') : '';
     $('#judges-count').textContent = o.judges.length ? plural(o.judges.length, 'judge') : '';
     $('#teams-table').innerHTML = o.teams.length ? '<table><thead><tr><th>Team</th><th>Institution</th><th>Members</th><th>Times</th></tr></thead><tbody>' + o.teams.map(function (t) {
       var times = t.earliest > 0 || t.latest < 1440 ? (t.earliest > 0 ? 'from ' + clock(t.earliest) : '') + (t.earliest > 0 && t.latest < 1440 ? ', ' : '') + (t.latest < 1440 ? 'until ' + clock(t.latest) : '') : 'any time';
@@ -440,7 +446,57 @@
     $('#order-of-play').innerHTML = h;
     renderLinkage();
     renderFinalCard();
+    renderDayOf();
   }
+  function renderDayOf() {
+    var o = S.out, el = $('#day-of');
+    if (!el) return;
+    if (!S.project.draw || !o.schedule) { el.innerHTML = ''; return; }
+    var day = S.project.dayOf || { withdrawn: [], judges: [] };
+    var jb = byId(o.judges);
+    var keepT = $('#day-team-sel') ? $('#day-team-sel').value : '', keepJ = $('#day-judge-sel') ? $('#day-judge-sel').value : '';
+    var keepWhat = $('#day-judge-what') ? $('#day-judge-what').value : 'absent', keepTime = $('#day-judge-time') ? $('#day-judge-time').value : '15:00';
+    var h = '<h3>On the day <span class="h-sub">withdrawals, late and absent judges</span></h3>';
+    h += '<p class="muted">Record a change and the draw is mended at once: everyone else stays exactly where they are, empty seats go to free judges with no conflict, and you get the messages to send.</p>';
+    h += '<div class="grid-2 day-forms"><form id="day-team" class="day-form"><label>A team has withdrawn <select id="day-team-sel">' + o.teams.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === keepT ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></label><button type="submit" class="btn btn-small">Withdraw this team</button></form>';
+    h += '<form id="day-judge" class="day-form"><div class="field-row"><label>A judge <select id="day-judge-sel">' + o.judges.map(function (j) { return '<option value="' + esc(j.id) + '"' + (j.id === keepJ ? ' selected' : '') + '>' + esc(j.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label>who <select id="day-judge-what"><option value="absent"' + (keepWhat === 'absent' ? ' selected' : '') + '>cannot come</option><option value="until"' + (keepWhat === 'until' ? ' selected' : '') + '>must leave at</option><option value="from"' + (keepWhat === 'from' ? ' selected' : '') + '>arrives late, at</option></select></label></div>' +
+      '<label id="day-time-wrap"' + (keepWhat === 'absent' ? ' hidden' : '') + '>Time <input type="time" id="day-judge-time" value="' + esc(keepTime) + '"></label><button type="submit" class="btn btn-small">Record and mend the draw</button></form></div>';
+    var items = [];
+    (day.withdrawn || []).forEach(function (w) {
+      var t = (o.withdrawn || []).filter(function (x) { return x.id === w.teamId; })[0];
+      if (!t) return;
+      var where = w.room != null && o.schedule.timing.slots[w.slot] ? ' (was ' + (o.format.rooms[w.room] || '') + ', ' + clock(o.schedule.timing.slots[w.slot].start) + ')' : '';
+      items.push('<li class="issue warn"><span class="tag">Out</span><span>' + esc(t.name) + ' has withdrawn' + esc(where) + '. <button type="button" class="link-btn" data-restore="' + esc(t.id) + '">Put them back</button></span></li>');
+    });
+    (day.judges || []).forEach(function (c) {
+      var j = jb[c.judgeId];
+      if (!j) return;
+      items.push('<li class="issue warn"><span class="tag">Judge</span><span>' + esc(j.name) + ' ' + esc(j.dayChange || '') + '. <button type="button" class="link-btn" data-clearjudge="' + esc(j.id) + '">Clear this</button></span></li>');
+    });
+    if (items.length) h += '<p class="summary-line" style="margin-top:12px">Changes today</p><ul class="issues">' + items.join('') + '</ul>';
+    var rep = S.lastRepair;
+    if (rep && rep.tell && rep.tell.length) {
+      h += '<div class="tell"><div class="card-head"><h4>Who to tell</h4><span class="row-actions" style="margin:0"><button type="button" class="btn btn-small" data-copytell="all">Copy all</button>' + (S.undo ? '<button type="button" class="btn btn-small btn-ghost" id="day-undo">Undo the last change</button>' : '') + '</span></div><ul class="tell-list">' +
+        rep.tell.map(function (t, i) { return '<li><p>' + esc(t.message) + '</p><span class="muted mono" style="font-size:.75rem">' + esc(t.email || 'no email') + '</span> <button type="button" class="link-btn" data-copytell="' + i + '">Copy</button></li>'; }).join('') + '</ul></div>';
+    }
+    if (rep && rep.done) {
+      h += '<p class="summary-line" style="margin-top:12px">' + esc(rep.done) + (S.undo && !(rep.tell && rep.tell.length) ? ' <button type="button" class="link-btn" id="day-undo">Undo</button>' : '') + '</p>';
+    }
+    el.innerHTML = h;
+  }
+  function tellForWithdrawal(before, teamId) {
+    var o = S.out, sched = o.schedule, tell = [];
+    var row = sched && sched.byTeam[teamId];
+    if (!row) return tell;
+    var jb = byId(o.judges);
+    row.panel.forEach(function (jid) {
+      var j = jb[jid];
+      if (j) tell.push({ kind: 'judge', id: jid, name: j.name, email: j.email, message: j.name + ': ' + teamName(teamId) + ' has withdrawn, so there is no presentation in ' + row.room + ' at ' + clock(row.start) + '. The rest of your panel is unchanged.' });
+    });
+    return tell;
+  }
+  function snapshot() { S.undo = JSON.parse(JSON.stringify(S.project)); }
   function renderLinkage() {
     var o = S.out, el = $('#linkage');
     var st = o.drawInfo.state, ctx = o.drawInfo.ctx;
@@ -1109,6 +1165,59 @@
       S.project.final.panel = chosen;
       changed();
     });
+    // on the day
+    $('#day-of').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = e.target;
+      if (f.id === 'day-team') {
+        var tid = $('#day-team-sel').value;
+        if (!tid) return;
+        var tell = tellForWithdrawal(S.project, tid);
+        snapshot();
+        S.project = FH.withdrawTeam(S.project, tid);
+        S.lastRepair = { tell: tell, done: teamName(tid) + ' withdrawn. Nobody else moves.' };
+        changed({ autoDraw: false });
+        toast(teamName(tid) + ' withdrawn; nobody else moves');
+      }
+      if (f.id === 'day-judge') {
+        var jid = $('#day-judge-sel').value, what = $('#day-judge-what').value;
+        var t = FH.parseClock($('#day-judge-time').value);
+        if (what !== 'absent' && t == null) { toast('Give a time'); return; }
+        var change = what === 'absent' ? { absent: true } : what === 'until' ? { until: t } : { from: t };
+        snapshot();
+        S.project = FH.setJudgeChange(S.project, jid, change);
+        mend('Recorded: ' + judgeName(jid) + ' ' + (what === 'absent' ? 'cannot come' : what === 'until' ? 'must leave at ' + clock(t) : 'arrives at ' + clock(t)));
+      }
+    });
+    $('#day-of').addEventListener('change', function (e) {
+      if (e.target.id === 'day-judge-what') $('#day-time-wrap').hidden = e.target.value === 'absent';
+    });
+    $('#day-of').addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.hasAttribute('data-restore')) {
+        var tid = t.getAttribute('data-restore');
+        snapshot();
+        S.project = FH.restoreTeam(S.project, tid);
+        recompute();
+        if (S.out.drawInfo && S.out.drawInfo.stale) mend(teamName(tid) + ' is back in');
+        else { S.lastRepair = { tell: [], done: teamName(tid) + ' is back in their old slot.' }; changed({ autoDraw: false }); }
+      }
+      if (t.hasAttribute('data-clearjudge')) {
+        var jid = t.getAttribute('data-clearjudge');
+        snapshot();
+        S.project = FH.setJudgeChange(S.project, jid, null);
+        S.lastRepair = { tell: [], done: judgeName(jid) + ' is free again. Their old seats stay with the judges who took them; use Edit panels to bring them back.' };
+        changed({ autoDraw: false });
+      }
+      if (t.id === 'day-undo' && S.undo) {
+        S.project = S.undo; S.undo = null; S.lastRepair = null;
+        changed({ autoDraw: false }); toast('Undone');
+      }
+      if (t.hasAttribute('data-copytell') && S.lastRepair) {
+        var w = t.getAttribute('data-copytell');
+        copyText(w === 'all' ? S.lastRepair.tell.map(function (x) { return x.message; }).join('\n\n') : S.lastRepair.tell[+w].message, w === 'all' ? 'every message' : 'the message');
+      }
+    });
     // scores
     $('#ts-judge').addEventListener('change', function () { renderScores(); });
     $('#type-sheet').addEventListener('submit', function (e) { e.preventDefault(); addTypedSheet(); });
@@ -1144,12 +1253,22 @@
     window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (S.view === 'draw' && S.out.drawInfo && S.out.schedule) renderLinkage(); if (S.view === 'scores') renderTendencies(); }, 150); });
     window.addEventListener('afterprint', function () { $('#print-area').innerHTML = ''; });
   }
+  function mend(what) {
+    var r = FH.repairDraw(S.project);
+    if (r.draw) S.project.draw = r.draw;
+    var filled = (r.changes || []).filter(function (c) { return c.to; }).length, empty = (r.changes || []).filter(function (c) { return !c.to; }).length;
+    r.done = what + '. ' + (r.changes && r.changes.length ? (filled ? plural(filled, 'seat') + ' given to free judges' : '') + (filled && empty ? '; ' : '') + (empty ? plural(empty, 'seat') + ' left empty: nobody free without a conflict' : '') + '.' : 'No panel needed to change.');
+    S.lastRepair = r;
+    changed({ autoDraw: false });
+    var bad = S.out.drawInfo ? S.out.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).length : 0;
+    toast(what + (r.changes && r.changes.length ? ': ' + plural(r.changes.length, 'seat') + ' changed' : '') + (bad ? ', ' + plural(bad, 'problem') + ' left' : ''));
+  }
   function redraw(seed) {
     var o = S.out;
     if (!o.teams.length || !o.judges.length) { toast('Load the teams and judges first'); show('signups', true); return; }
     S.project.format.seed = seed;
     S.project.draw = FH.makeDraw(o.teams, o.judges, o.conflicts, FH.normaliseFormat(S.project.format), { seed: seed, pins: S.project.draw && S.project.draw.pins });
-    S.pick = null;
+    S.pick = null; S.lastRepair = null; S.undo = null;
     changed({ autoDraw: false });
     var bad = S.out.drawInfo.problems.filter(function (p) { return p.level === 'error'; }).length;
     toast(bad ? 'Draw ' + seed + ' made, with ' + plural(bad, 'problem') + ' left: see the checks' : 'Draw ' + seed + ' made: no clashes');

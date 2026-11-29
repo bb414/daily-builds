@@ -1081,6 +1081,143 @@ class TestProjectFiles(Agreement):
 # ----------------------------------------------------------------------
 # The shipped sample project (made by tools/make_samples.py)
 # ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+# On the day: withdrawals, judges' changes and repairing the draw
+# ----------------------------------------------------------------------
+JS_OPS = {"withdraw": "withdrawTeam", "change": "setJudgeChange", "restore": "restoreTeam"}
+
+
+def sample_project():
+    with open(SAMPLE, encoding="utf-8") as f:
+        return M.load_project(f.read())
+
+
+def day_scenario(name, project, ops):
+    """Cases for a sequence of day-of changes. Each step is compared on the same input in both
+    languages; the next step starts from the Python result (already checked to agree)."""
+    cases = []
+    p = json.loads(json.dumps(project))
+    for n, op in enumerate(ops):
+        label = "%s step %d %s" % (name, n + 1, " ".join(M.js_str(x) if not isinstance(x, (dict, str)) else (x if isinstance(x, str) else json.dumps(x)) for x in op))
+        if op[0] == "repair":
+            cases.append(call("repairDraw", p, label=label))
+            r = M.repair_draw(json.loads(json.dumps(p)))
+            if "draw" in r:
+                p = dict(p, draw=json.loads(json.dumps(r["draw"])))
+        else:
+            fn = JS_OPS[op[0]]
+            cases.append(call(fn, p, *op[1:], label=label))
+            p = getattr(M, py_name(fn))(json.loads(json.dumps(p)), *json.loads(json.dumps(list(op[1:]))))
+        cases.append(call("runAll", p, drop=["ctx", "state"], label=label + ", then runAll"))
+        cases.append(call("saveProject", p, label=label + ", then saveProject"))
+    return cases, p
+
+
+@unittest.skipUnless(os.path.exists(SAMPLE), "data/sample-project.json has not been made yet (run python3 tools/make_samples.py)")
+class TestDayOf(Agreement):
+    def test_withdrawals_and_judge_changes(self):
+        base = sample_project()
+        cases = []
+        scenarios = [
+            ("brief scenario", [("withdraw", "t-tidewater"), ("change", "j-priya-natarajan", {"absent": True}), ("change", "j-tom-okonjo", {"until": 870}), ("repair",)]),
+            ("late arrivals", [("change", "j-helen-achterberg", {"from": 840}), ("change", "j-felix-brandt", {"from": 900, "until": 1000}), ("repair",),
+                               ("change", "j-helen-achterberg", None), ("repair",)]),
+            ("everyone leaves early", [("change", "j-oliver-grant", {"until": 840}), ("change", "j-grace-mwangi", {"until": 840}), ("change", "j-ade-bankole", {"absent": True}),
+                                       ("change", "j-lena-marsh", {"absent": True}), ("repair",)]),
+            ("withdraw and restore, slot free", [("withdraw", "t-granite"), ("withdraw", "t-granite"), ("repair",), ("restore", "t-granite"), ("repair",), ("restore", "t-granite")]),
+            ("odd changes", [("change", "j-tom-okonjo", {}), ("change", "j-sunita-rao", {"absent": False, "from": None, "until": 960}), ("change", "j-nobody", {"absent": True}),
+                             ("change", "j-marcus-feld", True), ("withdraw", "t-nobody"), ("restore", "t-never-withdrawn"), ("repair",)]),
+            ("a room left with no teams", [("withdraw", "t-lighthouse-strategy"), ("withdraw", "t-juniper"), ("withdraw", "t-hawthorn-and-co"),
+                                          ("change", "j-priya-natarajan", {"absent": True}), ("repair",), ("restore", "t-juniper"), ("repair",)]),
+            ("emptied room frees judges", [("withdraw", "t-lighthouse-strategy"), ("withdraw", "t-juniper"), ("withdraw", "t-hawthorn-and-co"),
+                                          ("change", "j-tom-okonjo", {"until": 870}), ("change", "j-felix-brandt", {"absent": True}),
+                                          ("change", "j-helen-achterberg", {"until": 870}), ("change", "j-ade-bankole", {"absent": True}),
+                                          ("change", "j-priya-natarajan", {"absent": True}), ("repair",)]),
+            ("three withdrawals", [("withdraw", "t-kestrel-partners"), ("withdraw", "t-northstar"), ("withdraw", "t-lantern"), ("change", "j-james-whitlock", {"absent": True}), ("repair",),
+                                   ("restore", "t-northstar"), ("repair",)]),
+        ]
+        for name, ops in scenarios:
+            c, _ = day_scenario(name, base, ops)
+            cases += c
+        # A team comes back but its old slot has been taken (as if dragged there in the app): the repair places it.
+        p = M.withdraw_team(base, "t-meridian")
+        w = p["dayOf"]["withdrawn"][0]
+        mover = next(t for row in p["draw"]["cells"] for t in row if t and t != "t-meridian")
+        for row in p["draw"]["cells"]:
+            for k, t in enumerate(row):
+                if t == mover:
+                    row[k] = None
+        p["draw"]["cells"][w["room"]][w["slot"]] = mover
+        c, last = day_scenario("restore into a taken slot", p, [("restore", "t-meridian"), ("repair",)])
+        cases += c
+        self.assertTrue(any(row.count("t-meridian") for row in last["draw"]["cells"]))
+        # A judge with a new conflict, and a judge no longer on the list
+        conflicted = json.loads(json.dumps(base))
+        row = M.run_all(base)["schedule"]["rows"][0]
+        conflicted["conflicts"]["add"].append({"judgeId": row["panel"][0], "teamId": row["teamId"], "reason": "Met the team at a careers fair"})
+        conflicted["sources"]["judges"] = "\r\n".join(x for x in conflicted["sources"]["judges"].split("\r\n") if not x.startswith("Lena Marsh"))
+        c, _ = day_scenario("conflict and a judge removed", conflicted, [("repair",)])
+        cases += c
+        self.agree(cases)
+
+    def test_sample_draw_unchanged_by_the_busy_rule(self):
+        # Empty seats in rooms with no teams no longer count; the shipped sample's draw must not move.
+        st = M.run_all(sample_project())
+        with open(SAMPLE, encoding="utf-8") as f:
+            saved = json.load(f)["draw"]
+        res = self.agree([call("makeDraw", st["teams"], st["judges"], st["conflicts"], st["format"], label="makeDraw for the sample")])
+        for d in (res[0], M.make_draw(st["teams"], st["judges"], st["conflicts"], st["format"])):
+            self.assertEqual((d["cells"], d["panels"], d["penalty"]), (saved["cells"], saved["panels"], saved["penalty"]))
+
+    def test_edges(self):
+        base = sample_project()
+        st = M.run_all(base)
+        gone = M.withdraw_team(M.withdraw_team(base, "t-tidewater"), "t-granite")
+        gst = M.run_all(gone)
+        two_rooms = json.loads(json.dumps(gone))
+        two_rooms["format"]["rooms"] = ["Room A", "Room B"]
+        no_draw_key = {k: v for k, v in base.items() if k != "draw"}
+        everyone = json.loads(json.dumps(base))
+        for t in st["teams"]:
+            everyone = M.withdraw_team(everyone, t["id"])
+        cases = [
+            call("describeDraw", gone["draw"], gst["teams"], gst["judges"], gst["conflicts"], gst["format"], label="describeDraw on a shape-locked draw with fewer teams"),
+            call("describeDraw", gone["draw"], gst["teams"], gst["judges"], gst["conflicts"], M.normalise_format(two_rooms["format"]), label="describeDraw when the shape no longer fits"),
+            call("drawShape", gone["draw"], gst["teams"], gst["format"]), call("drawShape", base["draw"], st["teams"], st["format"]),
+            call("drawShape", gone["draw"], st["teams"] + st["teams"], st["format"]), call("drawShape", None, [], st["format"]),
+            call("drawShape", dict(gone["draw"], cells=[]), [], st["format"]), call("drawShape", dict(gone["draw"], cells=[[]]), [], st["format"]),
+            call("drawContext", gst["teams"], gst["judges"], gst["conflicts"], gst["format"], {"nRooms": 3, "nSlots": 6}),
+            call("makeDraw", gst["teams"], gst["judges"], gst["conflicts"], gst["format"], {"seed": 3, "shape": {"nRooms": 3, "nSlots": 7}}, label="makeDraw with a shape"),
+            call("makeDraw", gst["teams"], gst["judges"], gst["conflicts"], gst["format"], {"seed": 3, "shape": None}),
+            call("applyDayOf", st["teams"], st["judges"], {"withdrawn": [{"teamId": "t-granite"}, {"teamId": "t-nobody"}], "judges": [
+                {"judgeId": "j-tom-okonjo", "absent": False, "from": 800, "until": None}, {"judgeId": "j-tom-okonjo", "absent": False, "from": None, "until": 900},
+                {"judgeId": "j-helen-achterberg", "absent": True, "from": 700, "until": 800}, {"judgeId": "j-grace-mwangi", "absent": False, "from": 600, "until": 2000},
+                {"judgeId": "j-lena-marsh", "absent": False, "from": None, "until": None}]}),
+            call("applyDayOf", st["teams"], st["judges"], None), call("applyDayOf", st["teams"], st["judges"], {}),
+            call("repairDraw", two_rooms, label="repairDraw with more teams than slots"),
+            call("repairDraw", project("dev-project.json"), label="repairDraw with no draw"),
+            call("repairDraw", no_draw_key, label="repairDraw with no draw key"),
+            call("repairDraw", everyone, label="repairDraw with every team withdrawn"),
+            call("runAll", everyone, drop=["ctx", "state"], label="runAll with every team withdrawn"),
+            call("withdrawTeam", dict(base, dayOf=None), "t-granite"), call("setJudgeChange", {k: v for k, v in base.items() if k != "dayOf"}, "j-tom-okonjo", {"absent": True}),
+            call("restoreTeam", dict(gone, draw=None), "t-granite"),
+            call("withdrawTeam", dict(base, draw=dict(base["draw"], pins={"cells": [{"teamId": "t-granite", "room": 0, "slot": 1}, {"teamId": "t-juniper", "room": 0, "slot": 0}], "seats": []})), "t-granite"),
+        ]
+        odd = ['null', '[]', '"x"', '5', '{"withdrawn": "x", "judges": {}}',
+               '{"withdrawn": [null, 5, {"teamId": 5}, {"teamId": "t-a", "room": "1", "slot": 2.5}, {"teamId": "t-b"}], "judges": [{"judgeId": "j-a", "absent": "yes", "from": "720", "until": 900}, {"judgeId": 3}, ["j-x"], {"judgeId": "j-b", "from": 1.5}]}']
+        for d in odd:
+            text = json.dumps(dict(base, dayOf=None)).replace('"dayOf": null', '"dayOf": ' + d)
+            cases.append(call("loadProject", text, label="loadProject with dayOf " + d[:40]))
+        # score sheets for withdrawn teams are left out, with a note
+        ctx = {"teams": gst["teams"], "judges": gst["judges"], "rubric": gst["format"]["rubric"], "withdrawn": gst["withdrawn"]}
+        for name in ("scores-wide.csv", "scores-matrix.csv", "scores-long.csv"):
+            cases.append(call("importScores", fixture(name), ctx, label="importScores %s with withdrawn teams" % name))
+        cases.append(call("importScores", "Judge,Team,Total\r\nHelen Achterberg,Granite,40\r\nTom Okonjo,granit,41\r\nTom Okonjo,Tidewater,30\r\nTom Okonjo,Nowhere,30\r\n", ctx))
+        cases.append(call("importScores", base["sources"]["scores"][0]["text"], ctx, label="importScores the sample's sheet with two teams withdrawn"))
+        cases.append(call("importScores", base["sources"]["scores"][0]["text"], dict(ctx, withdrawn=[]), label="importScores with an empty withdrawn list"))
+        self.agree(cases)
+
+
 @unittest.skipUnless(os.path.exists(SAMPLE), "data/sample-project.json has not been made yet (run python3 tools/make_samples.py)")
 class TestSampleProject(Agreement):
     def test_sample_run_all(self):

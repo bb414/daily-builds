@@ -277,6 +277,14 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 .oop-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 12px; }
 .oop-scroll { overflow-x: auto; padding-bottom: 6px; }
 
+.day-form { margin-top: 6px; }
+.day-form .btn { margin-top: 4px; }
+.tell { margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--paper-3); }
+.tell h4 { font-family: var(--display); margin: 0; }
+.tell-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.tell-list li { background: var(--paper); border: 1.5px solid var(--ink); border-radius: 6px; padding: 8px 10px; }
+.tell-list p { margin: 0 0 4px; font-size: .92rem; }
+
 /* charts */
 .chart { width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
