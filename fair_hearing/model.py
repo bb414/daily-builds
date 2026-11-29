@@ -3132,6 +3132,41 @@ def decide_advance_simple(res, ctx):
     return through
 
 
+def normal12(rng):
+    """A rough standard normal: the sum of twelve uniforms, less 6."""
+    total = 0
+    for _ in range(12):
+        total += rng() / 4294967296
+    return total - 6
+
+
+def advance_chances(res, ctx, runs=None, seed=None):
+    """How often each team goes through (and comes first) if the same judges marked again,
+    with their fitted tendencies and the disagreement seen (sigma)."""
+    runs = js_or(runs, 200)
+    out = {"runs": runs, "through": {}, "first": {}, "sigma": res["sigma"]}
+    if not js_truthy(res) or not res["n"]:
+        return out
+    rng = make_rng(to_uint32(1 if seed is None else seed))
+    pairs = []
+    for t in res["teams"]:
+        out["through"][t["teamId"]] = 0
+        out["first"][t["teamId"]] = 0
+        for x in t["judges"]:
+            pairs.append({"judgeId": x["judgeId"], "teamId": t["teamId"], "fit": t["adjusted"] + x["severity"]})
+    rctx = {"teams": ctx["teams"], "judges": ctx["judges"], "rubric": [], "shrink": ctx.get("shrink"), "round": res["round"]}
+    dctx = {"method": js_or(ctx.get("method"), "adjusted"), "advance": ctx.get("advance"), "roomOf": js_or(ctx.get("roomOf"), {}), "tieBreak": ""}
+    for _ in range(runs):
+        # comment and line are only copied into the results, never used in the sums
+        scored = [{"judgeId": p_["judgeId"], "teamId": p_["teamId"], "round": res["round"], "scores": {}, "pct": p_["fit"] + res["sigma"] * normal12(rng),
+                   "excluded": False, "comment": None, "line": None} for p_ in pairs]
+        r2 = compute_results(scored, rctx)
+        for id_ in decide_advance_simple(r2, dctx):
+            out["through"][id_] += 1
+        out["first"][rank_by(r2, dctx["method"], "")[0]["teamId"]] += 1
+    return out
+
+
 # Why a team's adjusted score differs from its plain average, in words.
 def explain_team(team_res, res, judges_by_id):
     parts = [(judges_by_id[x["judgeId"]]["name"] if judges_by_id.get(x["judgeId"]) else x["judgeId"]) + " " + ("+" if x["severity"] >= 0 else "\u2212") + fmt1(abs(x["severity"])) for x in team_res["judges"]]

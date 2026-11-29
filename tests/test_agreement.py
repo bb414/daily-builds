@@ -66,7 +66,12 @@ def _chain(value, steps):
     return v
 
 
-PY_EXTRA = {"rngSequence": _rng_sequence, "randIntSequence": _rand_int_sequence, "shuffleSeeded": _shuffle_seeded, "chain": _chain}
+def _normal12_sequence(seed, n):
+    rng = M.make_rng(seed)
+    return [M.normal12(rng) for _ in range(n)]
+
+
+PY_EXTRA = {"normal12Sequence": _normal12_sequence, "rngSequence": _rng_sequence, "randIntSequence": _rand_int_sequence, "shuffleSeeded": _shuffle_seeded, "chain": _chain}
 
 
 def node(calls):
@@ -1216,6 +1221,35 @@ class TestDayOf(Agreement):
         cases.append(call("importScores", base["sources"]["scores"][0]["text"], ctx, label="importScores the sample's sheet with two teams withdrawn"))
         cases.append(call("importScores", base["sources"]["scores"][0]["text"], dict(ctx, withdrawn=[]), label="importScores with an empty withdrawn list"))
         self.agree(cases)
+
+
+@unittest.skipUnless(os.path.exists(SAMPLE), "data/sample-project.json has not been made yet (run python3 tools/make_samples.py)")
+class TestChances(Agreement):
+    def test_normal12(self):
+        res = self.agree([call("normal12Sequence", seed, 40) for seed in (1, 7, 20261205, 0, 4294967295)])
+        self.assertEqual(res[0], _normal12_sequence(1, 40))
+
+    def test_advance_chances(self):
+        st = M.run_all(sample_project())
+        f = st["format"]
+        base = {"teams": st["teams"], "judges": st["judges"], "shrink": f["shrink"], "roomOf": st["roomOf"]}
+        cases = []
+        for method in ("adjusted", "raw"):
+            for adv in ({"mode": "overall", "count": 4, "perRoom": 1}, {"mode": "per-room", "count": 4, "perRoom": 1}):
+                for seed in (1, 7):
+                    cases.append(call("advanceChances", st["heatResults"], dict(base, method=method, advance=adv), 50, seed,
+                                      label="advanceChances heats %s %s seed %d" % (method, adv["mode"], seed)))
+        for seed in (1, 7):
+            cases.append(call("advanceChances", st["finalResults"], dict(base, method="adjusted", advance={"mode": "overall", "count": 1, "perRoom": 0}), 50, seed,
+                              label="advanceChances final seed %d" % seed))
+        empty = M.compute_results([], {"teams": st["teams"], "judges": st["judges"], "rubric": f["rubric"]})
+        cases.append(call("advanceChances", empty, base, 50, 1, label="advanceChances on an empty result"))
+        cases.append(call("advanceChances", st["heatResults"], {"teams": st["teams"], "judges": st["judges"]}, 0, None, label="advanceChances with defaults (200 runs)"))
+        cases.append(call("advanceChances", st["heatResults"], dict(base, method="ranks", advance={"mode": "overall", "count": 6, "perRoom": 0}), 30, 3,
+                          label="advanceChances ranks, six through"))
+        res = self.agree(cases)
+        self.assertEqual(res[-2]["runs"], 200)
+        self.assertEqual(sum(res[0]["through"].values()), 50 * 4)
 
 
 @unittest.skipUnless(os.path.exists(SAMPLE), "data/sample-project.json has not been made yet (run python3 tools/make_samples.py)")

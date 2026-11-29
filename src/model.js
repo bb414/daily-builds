@@ -2118,6 +2118,36 @@
     return through;
   }
 
+  // How sure can we be? Re-run the judging: keep every team's fitted strength and every judge's
+  // tendency, give each sheet fresh noise of the size seen on the day, and see who goes through.
+  // Normals are sums of twelve seeded uniforms, so JavaScript and Python agree exactly.
+  function normal12(rng) {
+    var sum = 0;
+    for (var i = 0; i < 12; i++) sum += rng() / 4294967296;
+    return sum - 6;
+  }
+  function advanceChances(res, ctx, runs, seed) {
+    runs = runs || 200;
+    var out = { runs: runs, through: {}, first: {}, sigma: res.sigma };
+    if (!res || !res.n) return out;
+    var rng = makeRng((seed == null ? 1 : seed) >>> 0);
+    var pairs = [];
+    res.teams.forEach(function (t) {
+      out.through[t.teamId] = 0;
+      out.first[t.teamId] = 0;
+      t.judges.forEach(function (x) { pairs.push({ judgeId: x.judgeId, teamId: t.teamId, fit: t.adjusted + x.severity }); });
+    });
+    var rctx = { teams: ctx.teams, judges: ctx.judges, rubric: [], shrink: ctx.shrink, round: res.round };
+    var dctx = { method: ctx.method || 'adjusted', advance: ctx.advance, roomOf: ctx.roomOf || {}, tieBreak: '' };
+    for (var run = 0; run < runs; run++) {
+      var scored = pairs.map(function (p) { return { judgeId: p.judgeId, teamId: p.teamId, round: res.round, scores: {}, pct: p.fit + res.sigma * normal12(rng), excluded: false }; });
+      var r2 = computeResults(scored, rctx);
+      decideAdvanceSimple(r2, dctx).forEach(function (id) { out.through[id]++; });
+      out.first[rankBy(r2, dctx.method, '')[0].teamId]++;
+    }
+    return out;
+  }
+
   // Why a team's adjusted score differs from its plain average, in words.
   function explainTeam(teamRes, res, judgesById) {
     var parts = teamRes.judges.map(function (x) { return (judgesById[x.judgeId] ? judgesById[x.judgeId].name : x.judgeId) + ' ' + (x.severity >= 0 ? '+' : '\u2212') + fmt1(Math.abs(x.severity)); });
@@ -2555,7 +2585,7 @@
     makeRng: makeRng, randInt: randInt, shuffle: shuffle,
     heatTiming: heatTiming, finalTiming: finalTiming, drawContext: drawContext, penalty: penalty, makeDraw: makeDraw, describeDraw: describeDraw, drawToState: drawToState, drawFits: drawFits, heatSchedule: heatSchedule,
     makeFinal: makeFinal, applyDayOf: applyDayOf, repairDraw: repairDraw, withdrawTeam: withdrawTeam, restoreTeam: restoreTeam, setJudgeChange: setJudgeChange, drawShape: drawShape, parseScore: parseScore, importScores: importScores, checkScores: checkScores,
-    computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam,
+    computeResults: computeResults, rankBy: rankBy, decideAdvance: decideAdvance, explainTeam: explainTeam, advanceChances: advanceChances, normal12: normal12,
     toCSV: toCSV, csvCell: csvCell, makeICS: makeICS, icsFold: icsFold,
     emptyProject: emptyProject, runAll: runAll, scoreTemplate: scoreTemplate, orderOfPlayCSV: orderOfPlayCSV,
     teamItinerary: teamItinerary, judgeItinerary: judgeItinerary, mailMerge: mailMerge, eventsForTeam: eventsForTeam, eventsForJudge: eventsForJudge, eventsForAll: eventsForAll,

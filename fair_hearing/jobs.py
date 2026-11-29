@@ -520,26 +520,54 @@ def collect(folder, project, out=None, chase=None, save_project=None):
 # ----------------------------------------------------------------------
 # results and feedback
 # ----------------------------------------------------------------------
-def results(project, method=None, csv=None, markdown=None, html=None):
-    """Standings, the decision in words, judge tendencies, sheets to check and the final."""
+def _with_chance_column(csv_text, ranked, counts, runs, heading):
+    """The app's results CSV with a chance column (whole percentages) after its decision column."""
+    rows = M.parse_delimited(csv_text)["rows"]
+    at = 10  # Place, Team, Room, Judges, four scores, noise, then "Goes through" or "Result"
+    out = [rows[0][:at] + [heading] + rows[0][at:]]
+    for row, t in zip(rows[1:], ranked):
+        out.append(row[:at] + [M.js_round(counts[t["teamId"]] / runs * 100)] + row[at:])
+    return M.to_csv(out)
+
+
+def results(project, method=None, csv=None, markdown=None, html=None, runs=200):
+    """Standings, the decision in words, judge tendencies, sheets to check and the final.
+    runs: how many times to re-run the judging for the chances (0 skips them)."""
     p = load_project_file(project)
     if method:
         if method not in M.METHODS:
             raise JobError("--method must be one of: %s." % ", ".join(M.METHODS))
         p["format"]["method"] = method
+    if runs is None or runs < 0:
+        raise JobError("--runs must be 0 or more.")
     st = M.run_all(p)
-    doc = R.results_document(st)
+    f = st["format"]
+    chances = final_chances = None
+    has_final = bool(st.get("finalResults") and st["finalResults"]["n"])
+    if runs and st["heatResults"]["n"]:
+        # as the app does: seed 1, and the final decided as "one winner"
+        ctx = {"teams": st["teams"], "judges": st["judges"], "shrink": f["shrink"], "method": f["method"], "advance": f["advance"], "roomOf": st["roomOf"]}
+        chances = M.advance_chances(st["heatResults"], ctx, runs, 1)
+        if has_final:
+            final_chances = M.advance_chances(st["finalResults"], dict(ctx, advance={"mode": "overall", "count": 1, "perRoom": 0}), runs, 1)
+    doc = R.results_document(st, chances, final_chances)
     written = []
     if csv:
-        written.append(write_text(csv, M.results_csv(st, "heats")))
-        if st.get("finalResults") and st["finalResults"]["n"]:
+        heats_csv = M.results_csv(st, "heats")
+        if chances:
+            heats_csv = _with_chance_column(heats_csv, M.rank_by(st["heatResults"], f["method"], f["tieBreak"]), chances["through"], runs, "Chance through (%)")
+        written.append(write_text(csv, heats_csv))
+        if has_final:
+            final_csv = M.results_csv(st, "final")
+            if final_chances:
+                final_csv = _with_chance_column(final_csv, M.rank_by(st["finalResults"], f["method"], f["tieBreak"]), final_chances["first"], runs, "Chance of winning (%)")
             stem, ext = os.path.splitext(csv)
-            written.append(write_text(stem + "-final" + (ext or ".csv"), M.results_csv(st, "final")))
+            written.append(write_text(stem + "-final" + (ext or ".csv"), final_csv))
     if markdown:
         written.append(write_text(markdown, R.results_markdown(doc)))
     if html:
         written.append(write_text(html, R.results_html(doc)))
-    return {"state": st, "doc": doc, "written": written}
+    return {"state": st, "doc": doc, "written": written, "chances": chances, "finalChances": final_chances}
 
 
 def feedback(project, out, named=False):

@@ -114,6 +114,9 @@ def build_parser():
     p.add_argument("--csv", metavar="OUT.csv", help="the heats results as CSV (and OUT-final.csv for the final, if there is one)")
     p.add_argument("--markdown", metavar="OUT.md", help="the report as Markdown")
     p.add_argument("--html", metavar="OUT.html", help="the report as one self-contained, printable HTML page")
+    p.add_argument("--runs", type=int, default=200, metavar="N",
+                   help="re-run the judging N times (same judges, their usual tendencies, today's disagreement) for each team's chance "
+                        "of going through and of winning the final, as the app does (default 200; 0 skips it)")
 
     p = sub.add_parser("feedback", help="one printable feedback page per team", formatter_class=fmt, description=(
         "Write DIR/<team>.html for every team (its place, its marks against the median team, strengths,\n"
@@ -191,7 +194,7 @@ def main(argv=None):
                 print(R.collect_text(r), file=sys.stderr)
             return 0
         if args.command == "results":
-            r = J.results(args.project, args.method, args.csv, args.markdown, args.html)
+            r = J.results(args.project, args.method, args.csv, args.markdown, args.html, args.runs)
             print(R.results_text(r["doc"]))
             if r["written"]:
                 print("\nWrote " + M.list_text(r["written"]) + ".")

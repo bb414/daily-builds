@@ -10,6 +10,7 @@ folders; the inputs are the shipped samples in data/.
 import copy
 import csv
 import html.parser
+import io
 import json
 import math
 import os
@@ -37,6 +38,15 @@ from fair_hearing import jobs as J  # noqa: E402
 from fair_hearing import model as M  # noqa: E402
 from fair_hearing import report as R  # noqa: E402
 from fair_hearing import stress as S  # noqa: E402
+
+
+NODE = shutil.which("node")
+
+
+def node_call(fn, *args):
+    proc = subprocess.run([NODE, os.path.join(HERE, "js_bridge.js")], input=json.dumps({"fn": fn, "args": list(args)}),
+                          capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(proc.stdout)
 
 
 def cli(*args, check=None):
@@ -454,7 +464,7 @@ class TestCollect(TempDir):
 # ----------------------------------------------------------------------
 class TestResults(TempDir):
     def test_report_and_files(self):
-        r = J.results(SAMPLE, csv=self.path("r.csv"), markdown=self.path("r.md"), html=self.path("r.html"))
+        r = J.results(SAMPLE, csv=self.path("r.csv"), markdown=self.path("r.md"), html=self.path("r.html"), runs=0)
         st, doc = r["state"], r["doc"]
         self.assertEqual(set(s["teamId"] for s in doc["standings"] if s["through"]), set(st["decision"]["through"]))
         text = R.results_text(doc)
@@ -475,6 +485,72 @@ class TestResults(TempDir):
         self.assertEqual(sum(1 for tag, _ in parsed.tags if tag == "circle"), len(st["heatResults"]["judges"]))
         for colour in ("#f4efe4", "#1d1b33", "#2f4cd6", "#ff4f9e", "#ffd23f"):
             self.assertIn(colour, html_text)
+
+    def test_chances(self):
+        r = J.results(SAMPLE, csv=self.path("r.csv"), markdown=self.path("r.md"), html=self.path("r.html"))
+        st, doc = r["state"], r["doc"]
+        f = st["format"]
+        ctx = {"teams": st["teams"], "judges": st["judges"], "shrink": f["shrink"], "method": f["method"], "advance": f["advance"], "roomOf": st["roomOf"]}
+        heats = M.advance_chances(st["heatResults"], ctx, 200, 1)
+        final = M.advance_chances(st["finalResults"], dict(ctx, advance={"mode": "overall", "count": 1, "perRoom": 0}), 200, 1)
+        self.assertEqual((r["chances"], r["finalChances"]), (heats, final))
+        for row in doc["standings"]:
+            self.assertEqual(row["chance"], M.js_round(heats["through"][row["teamId"]] / 2))
+        # the How sure sentence, worded as in the app
+        through = st["decision"]["through"]
+        last_in = sorted(through, key=lambda t: heats["through"][t])[0]
+        sure = [x for x in doc["decision"] if x.startswith("How sure: ")]
+        self.assertEqual(len(sure), 1)
+        name = {t["id"]: t["name"] for t in st["teams"]}
+        self.assertIn("but %s only %d%% of the time" % (name[last_in], M.js_round(heats["through"][last_in] / 2)), sure[0])
+        self.assertTrue(sure[0].endswith("Treat that place as open." if heats["through"][last_in] / 200 < 0.6 else "The result is fairly settled."))
+        solid = [name[t] for t in through if heats["through"][t] / 200 >= 0.9]
+        if solid:
+            self.assertIn(M.list_text(solid) + " would go through in at least 9 runs out of 10", sure[0])
+        text = R.results_text(doc)
+        for phrase in ("Chance through", "Chance of winning", sure[0][:60]):
+            self.assertIn(phrase, text)
+        md, page = read_str(self.path("r.md")), read_str(self.path("r.html"))
+        for out in (md, page):
+            self.assertIn("Chance through", out)
+            self.assertIn("Chance of winning", out)
+            self.assertIn("How sure: if the same judges marked again", out)
+        assert_self_contained_html(self, self.path("r.html"))
+        rows = list(csv.reader(io.StringIO(read_str(self.path("r.csv")), newline="")))
+        at = rows[0].index("Chance through (%)")
+        self.assertEqual(rows[0][at - 1], "Goes through")
+        ranked = M.rank_by(st["heatResults"], f["method"], f["tieBreak"])
+        self.assertEqual([int(x[at]) for x in rows[1:]], [M.js_round(heats["through"][t["teamId"]] / 2) for t in ranked])
+        without = [x[:at] + x[at + 1:] for x in rows]
+        self.assertEqual(M.to_csv(without), M.results_csv(st, "heats"))
+        frows = list(csv.reader(io.StringIO(read_str(self.path("r-final.csv")), newline="")))
+        self.assertIn("Chance of winning (%)", frows[0])
+        at_f = frows[0].index("Chance of winning (%)")
+        self.assertEqual([int(x[at_f]) for x in frows[1:]], [M.js_round(final["first"][t["teamId"]] / 2) for t in M.rank_by(st["finalResults"], f["method"], f["tieBreak"])])
+        # --runs 0 leaves the chances out
+        off = J.results(SAMPLE, runs=0)
+        self.assertIsNone(off["chances"])
+        self.assertFalse(any(x.startswith("How sure") for x in off["doc"]["decision"]))
+        self.assertNotIn("Chance", R.results_text(off["doc"]))
+        with self.assertRaises(J.JobError):
+            J.results(SAMPLE, runs=-1)
+
+    @unittest.skipUnless(NODE, "node is not on PATH")
+    def test_chances_match_the_app(self):
+        r = J.results(SAMPLE)
+        st = r["state"]
+        f = st["format"]
+        ctx = {"teams": st["teams"], "judges": st["judges"], "shrink": f["shrink"], "method": f["method"], "advance": f["advance"], "roomOf": st["roomOf"]}
+        js = node_call("advanceChances", json.loads(json.dumps(st["heatResults"])), json.loads(json.dumps(ctx)), 200, 1)
+        self.assertEqual(r["chances"]["through"], js["through"])
+        self.assertEqual(r["chances"]["first"], js["first"])
+
+    def test_chances_subprocess(self):
+        proc = cli("results", "--project", SAMPLE, "--runs", "20", check=0)
+        self.assertIn("Chance through", proc.stdout)
+        self.assertIn("How sure:", proc.stdout)
+        proc = cli("results", "--project", SAMPLE, "--runs", "0", check=0)
+        self.assertNotIn("Chance through", proc.stdout)
 
     def test_methods(self):
         by_method = {m: J.results(SAMPLE, method=m)["doc"] for m in M.METHODS}
@@ -596,14 +672,7 @@ class TestStress(TempDir):
 # ----------------------------------------------------------------------
 # repair (changes on the day)
 # ----------------------------------------------------------------------
-NODE = shutil.which("node")
 SCENARIO = [("withdraw", "Tidewater"), ("absent", "Priya Natarajan"), ("leaves", "Tom Okonjo=14:30")]
-
-
-def node_call(fn, *args):
-    proc = subprocess.run([NODE, os.path.join(HERE, "js_bridge.js")], input=json.dumps({"fn": fn, "args": list(args)}),
-                          capture_output=True, text=True, encoding="utf-8", check=True)
-    return json.loads(proc.stdout)
 
 
 class TestRepair(TempDir):

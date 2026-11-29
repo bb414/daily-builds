@@ -314,6 +314,22 @@ test('close calls, ties and per-room advancement', () => {
   assert.equal(noTie.closeCalls[0].resolvedBy, 'name', 'nothing but the name separates the tied teams');
 });
 
+test('how sure: re-running the judging gives each team a chance of going through', () => {
+  const st = FH.runAll(sample());
+  const ctx = { teams: st.teams, judges: st.judges, shrink: st.format.shrink, method: 'adjusted', advance: st.format.advance, roomOf: st.roomOf };
+  const a = FH.advanceChances(st.heatResults, ctx, 100, 1);
+  const b = FH.advanceChances(st.heatResults, ctx, 100, 1);
+  assert.deepEqual(a, b, 'the same seed gives the same chances');
+  const total = Object.values(a.through).reduce((x, y) => x + y, 0);
+  assert.equal(total, 100 * 4, 'four places each run');
+  assert.ok(a.through['t-granite'] > 80, 'the clear leader nearly always goes through');
+  assert.ok(a.through['t-kestrel-partners'] < 60, 'the tied place is far from settled');
+  const rng = FH.makeRng(9);
+  let sum = 0, sq = 0;
+  for (let i = 0; i < 5000; i++) { const z = FH.normal12(rng); sum += z; sq += z * z; }
+  assert.ok(Math.abs(sum / 5000) < 0.05 && Math.abs(sq / 5000 - 1) < 0.06, 'roughly standard normal');
+});
+
 test('explanations say how the judges moved a team', () => {
   const st = FH.runAll(sample());
   const k = st.heatResults.teams.find((t) => t.teamId === 't-kestrel-partners');

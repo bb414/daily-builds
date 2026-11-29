@@ -32,6 +32,11 @@ var EXTRA = {
     for (var i = 0; i < (times || 1); i++) out.push(FH.shuffle(rng, arr));
     return out;
   },
+  normal12Sequence: function (seed, n) {
+    var rng = FH.makeRng(seed), out = [];
+    for (var i = 0; i < n; i++) out.push(FH.normal12(rng));
+    return out;
+  },
   // chain(value, [["runAll"], ["eventsForTeam", "t-x"], ["makeICS", {}]]):
   // each step calls fn(previous result, ...extra args)
   chain: function (value, steps) {

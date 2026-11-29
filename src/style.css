@@ -321,6 +321,10 @@ tbody tr:hover { background: rgba(255,210,63,.18); }
 .place { font-family: var(--display); font-weight: 800; font-size: 1.15rem; }
 .shift.up { color: var(--green); }
 .shift.down { color: var(--pink-ink); }
+.chance { min-width: 84px; }
+.chance-num { display: block; }
+.chance-track { display: block; margin: 3px 0 0 auto; width: 64px; height: 5px; background: var(--paper-2); border-radius: 3px; overflow: hidden; }
+.chance-track span { display: block; height: 100%; background: var(--pink); }
 .method-grid td, .method-grid th { text-align: center; }
 .method-grid td:first-child, .method-grid th:first-child { text-align: left; }
 .tick { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: #fff; font-size: .8rem; font-weight: 700; }

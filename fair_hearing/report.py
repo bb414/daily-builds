@@ -304,8 +304,28 @@ def _settled_by(cc, state, names):
     return "%s and %s are tied, and the tie was settled by %s: %s goes through." % (names[cc["inId"]], names[cc["outId"]], how, names[cc["inId"]])
 
 
-def results_document(state):
-    """Everything the results report says, as plain data."""
+def _pct(n, runs):
+    return "%d%%" % M.js_round(n / runs * 100)
+
+
+def how_sure(dec, ranked, chances, names):
+    """The app's "How sure" sentence, from model.advance_chances."""
+    ch, runs = chances["through"], chances["runs"]
+    last_in = sorted(dec["through"], key=lambda t: ch[t])[0] if dec["through"] else None
+    out = [t for t in ranked if t["teamId"] not in dec["through"]]
+    best_out = sorted(out, key=lambda t: -ch[t["teamId"]])[0] if out else None
+    if not last_in or not best_out:
+        return ""
+    solid = [t for t in dec["through"] if ch[t] / runs >= 0.9]
+    return ("How sure: if the same judges marked again, with their usual tendencies and the disagreement seen today, "
+            + ((M.list_text([names[t] for t in solid]) + " would go through in at least 9 runs out of 10, but ") if solid else "")
+            + names[last_in] + " only " + _pct(ch[last_in], runs) + " of the time, and " + best_out["name"] + " " + _pct(ch[best_out["teamId"]], runs) + ". "
+            + ("Treat that place as open." if ch[last_in] / runs < 0.6 else "The result is fairly settled."))
+
+
+def results_document(state, chances=None, final_chances=None):
+    """Everything the results report says, as plain data. chances and final_chances come from
+    model.advance_chances, as in the app (left out when not worked out)."""
     f = state["format"]
     method = f["method"]
     names = {t["id"]: t["name"] for t in state["teams"]}
@@ -313,15 +333,18 @@ def results_document(state):
     res = state["heatResults"]
     dec = state.get("decision")
     doc = {"event": f["eventName"], "date": M.long_date(f["date"]) if f["date"] else "", "method": method, "methodName": M.METHODS.get(method, method),
-           "n": res["n"] if res else 0, "standings": [], "decision": [], "judges": [], "outliers": [], "missing": [], "final": [], "finalNote": ""}
+           "n": res["n"] if res else 0, "standings": [], "decision": [], "judges": [], "outliers": [], "missing": [], "final": [], "finalNote": "",
+           "chances": bool(chances), "finalChances": bool(final_chances), "runs": (chances or final_chances or {}).get("runs", 0)}
     if not res or not res["n"]:
         doc["decision"].append("No heats scores yet, so nobody has gone through.")
     else:
         through = dec["through"] if dec else []
-        for i, t in enumerate(M.rank_by(res, method, f["tieBreak"])):
+        ranked = M.rank_by(res, method, f["tieBreak"])
+        for i, t in enumerate(ranked):
             doc["standings"].append({"place": i + 1, "team": t["name"], "teamId": t["teamId"], "room": state["roomOf"].get(t["teamId"], ""),
                                      "score": t[method] if method in t else t["adjusted"], "fair": t["adjusted"], "raw": t["raw"], "judges": t["n"],
-                                     "through": t["teamId"] in through, "reason": dec["reasons"].get(t["teamId"], "") if dec else ""})
+                                     "through": t["teamId"] in through, "reason": dec["reasons"].get(t["teamId"], "") if dec else "",
+                                     "chance": M.js_round(chances["through"][t["teamId"]] / chances["runs"] * 100) if chances else None})
         if dec:
             doc["decision"].append("Going through (%s): %s." % (method_phrase(method), M.list_text([names[x] for x in dec["through"]])))
             for cc in dec["closeCalls"]:
@@ -331,6 +354,9 @@ def results_document(state):
                     unit = "percentile points" if method == "ranks" else "points"
                     doc["decision"].append("Close call: only %s %s separate %s (last through) from %s (first left out), less than the typical judging noise of %s, so the order of those two is not certain."
                                            % (M.fmt1(cc["gap"]), unit, names[cc["inId"]], names[cc["outId"]], M.fmt1(cc["noise"])))
+            sure = how_sure(dec, ranked, chances, names) if chances else ""
+            if sure:
+                doc["decision"].append(sure)
             for d in dec["disputed"]:
                 yes = [method_phrase(m) for m in d["under"]]
                 no = [method_phrase(m) for m in M.METHODS if m not in d["under"]]
@@ -352,7 +378,8 @@ def results_document(state):
     if fr and fr["n"]:
         for i, t in enumerate(M.rank_by(fr, method, f["tieBreak"])):
             place = "Winners" if i == 0 else M.ordinal(i + 1)[0].upper() + M.ordinal(i + 1)[1:] + " place"
-            doc["final"].append({"place": place, "team": t["name"], "fair": t["adjusted"], "raw": t["raw"], "judges": t["n"]})
+            doc["final"].append({"place": place, "team": t["name"], "fair": t["adjusted"], "raw": t["raw"], "judges": t["n"],
+                                 "chance": M.js_round(final_chances["first"][t["teamId"]] / final_chances["runs"] * 100) if final_chances else None})
     elif state.get("final"):
         doc["finalNote"] = "Finalists, in the order they present: %s. No final scores yet." % M.list_text([names[x] for x in state["final"]["order"]])
     return doc
@@ -365,10 +392,13 @@ def _standings_rows(doc):
         r = [s["place"], s["team"], s["room"], M.fmt1(s["fair"]), M.fmt1(s["raw"])]
         if extra:
             r.append(M.fmt1(s["score"]))
-        r += [s["judges"], "Yes" if s["through"] else ""]
+        r.append(s["judges"])
+        if doc["chances"]:
+            r.append("%d%%" % s["chance"])
+        r.append("Yes" if s["through"] else "")
         rows.append(r)
-    head = ["Place", "Team", "Room", "Fair score", "Plain average"] + ([doc["methodName"]] if extra else []) + ["Judges", "Through"]
-    right = (0, 3, 4, 5, 6) if extra else (0, 3, 4, 5)
+    head = ["Place", "Team", "Room", "Fair score", "Plain average"] + ([doc["methodName"]] if extra else []) + ["Judges"] + (["Chance through"] if doc["chances"] else []) + ["Through"]
+    right = tuple([0] + list(range(3, len(head) - 1)))
     return head, rows, right
 
 
@@ -377,7 +407,12 @@ def _judge_rows(doc):
 
 
 def _final_rows(doc):
-    return [[x["place"], x["team"], M.fmt1(x["fair"]), M.fmt1(x["raw"]), x["judges"]] for x in doc["final"]]
+    return [[x["place"], x["team"], M.fmt1(x["fair"]), M.fmt1(x["raw"]), x["judges"]] + (["%d%%" % x["chance"]] if doc["finalChances"] else []) for x in doc["final"]]
+
+
+def _final_head(doc):
+    head = ["Place", "Team", "Fair score", "Plain average", "Judges"] + (["Chance of winning"] if doc["finalChances"] else [])
+    return head, tuple(range(2, len(head)))
 
 
 def results_text(doc):
@@ -394,7 +429,7 @@ def results_text(doc):
     out += ["", "Sheets to check"] + ([wrap(s, "  ") for s in doc["outliers"]] or ["  None stand out."])
     out += ["", "Missing sheets"] + ([wrap(s, "  ") for s in doc["missing"]] or ["  None."])
     if doc["final"]:
-        out += ["", "The final", text_table(["Place", "Team", "Fair score", "Plain average", "Judges"], _final_rows(doc), right=(2, 3, 4))]
+        out += ["", "The final", text_table(_final_head(doc)[0], _final_rows(doc), right=_final_head(doc)[1])]
     elif doc["finalNote"]:
         out += ["", "The final", wrap(doc["finalNote"], "  ")]
     return "\n".join(out)
@@ -416,7 +451,7 @@ def results_markdown(doc):
     out += ["## Sheets to check", ""] + (["- " + s for s in doc["outliers"]] or ["None stand out."]) + [""]
     out += ["## Missing sheets", ""] + (["- " + s for s in doc["missing"]] or ["None."]) + [""]
     if doc["final"]:
-        out += ["## The final", "", md_table(["Place", "Team", "Fair score", "Plain average", "Judges"], _final_rows(doc), right=(2, 3, 4)), ""]
+        out += ["## The final", "", md_table(_final_head(doc)[0], _final_rows(doc), right=_final_head(doc)[1]), ""]
     elif doc["finalNote"]:
         out += ["## The final", "", doc["finalNote"], ""]
     return "\n".join(out)
@@ -478,7 +513,7 @@ def results_html(doc):
                 % ("<ul class=\"plain\">%s</ul>" % "".join("<li>%s</li>" % esc(s) for s in doc["outliers"]) if doc["outliers"] else "<p>None stand out.</p>",
                    "<ul class=\"plain\">%s</ul>" % "".join("<li>%s</li>" % esc(s) for s in doc["missing"]) if doc["missing"] else "<p>None.</p>"))
     if doc["final"]:
-        body.append("<section class=\"pink\"><h2>The final</h2>%s</section>" % html_table(["Place", "Team", "Fair score", "Plain average", "Judges"], _final_rows(doc), right=(2, 3, 4)))
+        body.append("<section class=\"pink\"><h2>The final</h2>%s</section>" % html_table(_final_head(doc)[0], _final_rows(doc), right=_final_head(doc)[1]))
     elif doc["finalNote"]:
         body.append("<section class=\"pink\"><h2>The final</h2><p>%s</p></section>" % esc(doc["finalNote"]))
     return page(doc["event"] + " results", "\n".join(body), kicker=doc["date"] or "Results")

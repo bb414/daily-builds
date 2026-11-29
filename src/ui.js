@@ -710,7 +710,17 @@
         parts.push('<p><strong>Too close to call:</strong> ' + esc(a.name) + ' (last through) is ' + fmt1(c.gap) + ' points ahead of ' + esc(b.name) + ', less than the ' + fmt1(c.noise) + ' points of judging noise between them. Consider a judges&rsquo; conference before announcing.</p>');
       }
     });
-    var stamp = d.closeCalls.length ? (d.closeCalls[0].tied ? 'Tie at the cut' : 'Too close to call') : 'Clear cut';
+    var ch = chancesFor(res, 'heats');
+    var lastIn = d.through.slice().sort(function (a, b) { return ch.through[a] - ch.through[b]; })[0];
+    var bestOut = ranked.filter(function (t) { return d.through.indexOf(t.teamId) < 0; }).sort(function (a, b) { return ch.through[b.teamId] - ch.through[a.teamId]; })[0];
+    if (lastIn && bestOut) {
+      var solid = d.through.filter(function (id) { return ch.through[id] / ch.runs >= 0.9; });
+      parts.push('<p><strong>How sure:</strong> if the same judges marked again, with their usual tendencies and the disagreement seen today, ' +
+        (solid.length ? esc(listText(solid.map(teamName))) + ' would go through in at least 9 runs out of 10, but ' : '') +
+        esc(teamName(lastIn)) + ' only ' + pct(ch.through[lastIn], ch.runs) + ' of the time, and ' + esc(bestOut.name) + ' ' + pct(ch.through[bestOut.teamId], ch.runs) + '. ' +
+        (ch.through[lastIn] / ch.runs < 0.6 ? 'Treat that place as open.' : 'The result is fairly settled.') + '</p>');
+    }
+    var stamp = d.closeCalls.length ? (d.closeCalls[0].tied ? 'Tie at the cut' : 'Too close to call') : (lastIn && ch.through[lastIn] / ch.runs < 0.6 ? 'Not settled' : 'Clear cut');
     $('#results-verdict').innerHTML = '<div class="verdict' + (d.closeCalls.length ? '' : ' calm') + '"><div class="big-stamp">' + stamp + '</div><div>' + parts.join('') + '</div></div>';
     // standings
     var vals = ranked.map(function (t) { return t[method]; });
@@ -720,7 +730,7 @@
     var P = function (v) { return ((v - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
     var lastIn = -1;
     ranked.forEach(function (t, i) { if (d.through.indexOf(t.teamId) >= 0) lastIn = i; });
-    var h = '<h3>Heats standings <span class="h-sub">' + esc(METHOD_SHORT[method]) + '; click a team for the reasons</span></h3><div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th></th></tr></thead><tbody>';
+    var h = '<h3>Heats standings <span class="h-sub">' + esc(METHOD_SHORT[method]) + '; click a team for the reasons</span></h3><div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Team</th><th class="bar-cell">' + esc(METHOD_SHORT[method]) + (method === 'ranks' ? ' (percentile)' : ' &plusmn; noise') + '</th><th class="num">Score</th>' + (method !== 'raw' ? '<th class="num hide-phone">Plain</th>' : '') + '<th class="num hide-phone">Judges</th><th class="num" title="How often the team goes through if the judging is re-run 200 times">Chance through</th><th></th></tr></thead><tbody>';
     ranked.forEach(function (t, i) {
       var through = d.through.indexOf(t.teamId) >= 0;
       var flagged = d.closeCalls.some(function (c) { return c.inId === t.teamId || c.outId === t.teamId; });
@@ -734,6 +744,7 @@
         '<td class="num place">' + (i + 1) + '</td><td><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.8rem">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
         '<td class="bar-cell">' + bar + '</td><td class="num"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + '" style="font-size:.75rem">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
         (method !== 'raw' ? '<td class="num hide-phone">' + fmt1(t.raw) + '</td>' : '') + '<td class="num hide-phone">' + t.n + '</td>' +
+        '<td class="num chance">' + chanceCell(ch.through[t.teamId], ch.runs) + '</td>' +
         '<td>' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp pink">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
     });
     h += '</tbody></table></div><div class="legend"><span><i style="background:#2f4cd6"></i>through</span><span><i style="background:#fbf8f1"></i>not through</span>' + (method !== 'ranks' ? '<span><i style="background:#2f4cd6;opacity:.45;height:4px"></i>typical judging noise either way</span>' : '') + (method === 'adjusted' ? '<span><i style="width:2px;background:#1d1b33"></i>plain average</span>' : '') + '</div>';
@@ -743,6 +754,19 @@
     renderMethodCompare(ranked);
     renderFinalResults();
   }
+  // Chances from re-running the judging, cached because they take a moment to compute.
+  function chancesFor(res, round) {
+    var o = S.out, f = o.format;
+    var adv = round === 'final' ? { mode: 'overall', count: 1, perRoom: 0 } : f.advance;
+    var keyStr = JSON.stringify([round, res.teams.map(function (t) { return [t.teamId, t.adjusted, t.judges.map(function (x) { return x.severity; })]; }), res.sigma, f.method, adv, f.shrink]);
+    S.chanceCache = S.chanceCache || {};
+    if (S.chanceCache[round] && S.chanceCache[round].key === keyStr) return S.chanceCache[round].value;
+    var value = FH.advanceChances(res, { teams: o.teams, judges: o.judges, shrink: f.shrink, method: f.method, advance: adv, roomOf: o.roomOf }, 200, 1);
+    S.chanceCache[round] = { key: keyStr, value: value };
+    return value;
+  }
+  function pct(n, runs) { return Math.round(n / runs * 100) + '%'; }
+  function chanceCell(n, runs) { return '<span class="chance-num">' + pct(n, runs) + '</span><span class="chance-track" aria-hidden="true"><span style="width:' + (n / runs * 100).toFixed(1) + '%"></span></span>'; }
   function fillResultsFormLight() {
     var f = S.out.format;
     $$('#method-seg button').forEach(function (b) { b.setAttribute('aria-checked', b.getAttribute('data-method') === f.method ? 'true' : 'false'); });
@@ -792,15 +816,16 @@
     }
     var ranked = FH.rankBy(fr, f.method, f.tieBreak);
     var w = ranked[0];
-    var rosette = '<svg class="rosette" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(50 46)">' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(function (a, i) { return '<ellipse rx="12" ry="30" transform="rotate(' + a + ')" fill="' + (i % 2 ? '#ff4f9e' : '#2f4cd6') + '" opacity=".9"/>'; }).join('') + '<circle r="22" fill="#ffd23f" stroke="#1d1b33" stroke-width="3"/><text y="8" text-anchor="middle" font-family="Syne" font-weight="800" font-size="22" fill="#1d1b33">1st</text></g><path d="M38 70 L30 98 L42 90 L48 99 L50 72 Z M62 70 L70 98 L58 90 L52 99 L50 72 Z" fill="#1d1b33"/></svg>';
+    var rosette = '<svg class="rosette" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(50 46)">' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(function (a, i) { return '<ellipse rx="12" ry="30" transform="rotate(' + a + ')" fill="' + (i % 2 ? '#ff4f9e' : '#2f4cd6') + '" opacity=".9"/>'; }).join('') + '<circle r="22" fill="#ffd23f" stroke="#1d1b33" stroke-width="3"/><text y="8" text-anchor="middle" font-family="Syne" font-weight="800" font-size="15" fill="#1d1b33">1st</text></g><path d="M38 70 L30 98 L42 90 L48 99 L50 72 Z M62 70 L70 98 L58 90 L52 99 L50 72 Z" fill="#1d1b33"/></svg>';
+    var fch = chancesFor(fr, 'final');
     var h = '<div class="winner">' + rosette + '<div><p class="mono" style="margin:0;font-size:.8rem;text-transform:uppercase;letter-spacing:.12em">Winners of the final</p><h3>' + esc(w.name) + '</h3><p style="margin:0">' + esc(byId(o.teams)[w.teamId].institution || '') + ' &middot; fair score ' + fmt1(w[f.method]) + ' from ' + plural(w.n, 'judge') + '</p></div></div>';
-    h += '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th class="num">#</th><th>Team</th><th class="num">' + esc(METHOD_SHORT[f.method]) + '</th><th class="num">Plain</th><th class="num">Judges</th></tr></thead><tbody>' + ranked.map(function (t, i) {
-      return '<tr><td class="num place">' + (i + 1) + '</td><td>' + esc(t.name) + '</td><td class="num">' + fmt1(t[f.method]) + '</td><td class="num">' + fmt1(t.raw) + '</td><td class="num">' + t.n + '</td></tr>';
+    h += '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th class="num">#</th><th>Team</th><th class="num">' + esc(METHOD_SHORT[f.method]) + '</th><th class="num">Plain</th><th class="num">Judges</th><th class="num">Chance of winning</th></tr></thead><tbody>' + ranked.map(function (t, i) {
+      return '<tr><td class="num place">' + (i + 1) + '</td><td>' + esc(t.name) + '</td><td class="num">' + fmt1(t[f.method]) + '</td><td class="num">' + fmt1(t.raw) + '</td><td class="num">' + t.n + '</td><td class="num chance">' + chanceCell(fch.first[t.teamId], fch.runs) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
     if (ranked.length > 1) {
       var gap = ranked[0][f.method] - ranked[1][f.method];
       var noise = Math.sqrt(ranked[0].se * ranked[0].se + ranked[1].se * ranked[1].se);
-      h += '<p style="margin-top:10px">' + (gap < noise ? '<strong>Close:</strong> the winners are ' + fmt1(gap) + ' points ahead, within the ' + fmt1(noise) + ' points of judging noise. Every finalist was heard by the same panel, so the final panel&rsquo;s own discussion should settle it.' : 'The winners are ' + fmt1(gap) + ' points clear, more than the ' + fmt1(noise) + ' points of judging noise.') + '</p>';
+      h += '<p style="margin-top:10px">Re-running the final&rsquo;s judging 200 times, ' + esc(w.name) + ' win ' + pct(fch.first[w.teamId], fch.runs) + ' of the time. ' + (gap < noise ? '<strong>Close:</strong> the winners are ' + fmt1(gap) + ' points ahead, within the ' + fmt1(noise) + ' points of judging noise. Every finalist was heard by the same panel, so the final panel&rsquo;s own discussion should settle it.' : 'The winners are ' + fmt1(gap) + ' points clear, more than the ' + fmt1(noise) + ' points of judging noise.') + '</p>';
     }
     el.innerHTML = h;
   }
