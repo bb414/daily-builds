@@ -16,6 +16,8 @@ import os
 import random
 import re
 import sys
+import zipfile
+from xml.sax.saxutils import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -406,12 +408,145 @@ def templates():
             write_csv("samples/templates/history-template.csv", history)]
 
 
+# ---------------------------------------------------------------------------
+# Spreadsheet and zip versions: what people actually download from Excel,
+# Microsoft Forms and an iPhone's "Export chat"
+# ---------------------------------------------------------------------------
+
+def col_letter(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def xlsx_bytes(sheets, date_cols=None):
+    """A minimal but genuine .xlsx: shared strings, a date style, and any hidden sheets.
+
+    sheets: list of (name, rows, hidden). Cells that are int/float are written as numbers;
+    columns listed in date_cols (sheet name -> set of column indexes) get a date-time style."""
+    date_cols = date_cols or {}
+    strings, index = [], {}
+
+    def sid(text):
+        if text not in index:
+            index[text] = len(strings)
+            strings.append(text)
+        return index[text]
+
+    sheet_xml = []
+    for name, rows, hidden in sheets:
+        out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+               '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>']
+        for r, row in enumerate(rows):
+            cells = []
+            for c, v in enumerate(row):
+                ref = "%s%d" % (col_letter(c), r + 1)
+                if v is None or v == "":
+                    continue
+                if isinstance(v, (int, float)):
+                    style = ' s="1"' if c in date_cols.get(name, ()) else ""
+                    cells.append('<c r="%s"%s><v>%s</v></c>' % (ref, style, repr(v) if isinstance(v, float) else str(v)))
+                elif r == 0 and c == 0 and name == "Lookups":
+                    cells.append('<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, escape(v)))
+                else:
+                    cells.append('<c r="%s" t="s"><v>%d</v></c>' % (ref, sid(v)))
+            out.append('<row r="%d">%s</row>' % (r + 1, "".join(cells)))
+        out.append("</sheetData></worksheet>")
+        sheet_xml.append("".join(out))
+    sst = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+           '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="%d" uniqueCount="%d">' % (len(strings), len(strings))]
+    for t in strings:
+        sp = ' xml:space="preserve"' if t != t.strip() else ""
+        sst.append("<si><t%s>%s</t></si>" % (sp, escape(t)))
+    sst.append("</sst>")
+    styles = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+              '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+              '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/></numFmts>'
+              '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>')
+    wb = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>']
+    rels = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">']
+    for i, (name, rows, hidden) in enumerate(sheets):
+        wb.append('<sheet name="%s" sheetId="%d"%s r:id="rId%d"/>' % (escape(name), i + 1, ' state="hidden"' if hidden else "", i + 1))
+        rels.append('<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet%d.xml"/>' % (i + 1, i + 1))
+    n = len(sheets)
+    rels.append('<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>' % (n + 1))
+    rels.append('<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' % (n + 2))
+    wb.append("</sheets></workbook>")
+    rels.append("</Relationships>")
+    ctypes = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+              '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+              '<Default Extension="xml" ContentType="application/xml"/>'
+              '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+              + "".join('<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' % (i + 1) for i in range(n))
+              + '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+              '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')
+    root_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                 '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                 '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+    parts = [("[Content_Types].xml", ctypes), ("_rels/.rels", root_rels), ("xl/workbook.xml", "".join(wb)),
+             ("xl/_rels/workbook.xml.rels", "".join(rels)), ("xl/sharedStrings.xml", "".join(sst)), ("xl/styles.xml", styles)]
+    parts += [("xl/worksheets/sheet%d.xml" % (i + 1), x) for i, x in enumerate(sheet_xml)]
+    return zip_bytes(parts)
+
+
+def zip_bytes(parts):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in parts:
+            info = zipfile.ZipInfo(name, date_time=(2026, 11, 30, 18, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, text.encode("utf-8"))
+    return buf.getvalue()
+
+
+def excel_serial(y, mo, d, h=0, mi=0, s=0):
+    import datetime
+    base = datetime.datetime(1899, 12, 30)
+    delta = datetime.datetime(y, mo, d, h, mi, s) - base
+    return round(delta.days + delta.seconds / 86400, 8)
+
+
+def squad_register_xlsx(phone_list):
+    """The club's registration spreadsheet: a title row, different headers, phones stored as numbers."""
+    rows = [["Corvid Park RFC registrations 2026/27", "", "", "", "", ""],
+            ["Player", "Playing position(s)", "Front row?", "Ability (1-5)", "Team", "Phone"]]
+    for (name, pos, fr, rating, team, nick, role, kick, status), ph in zip(SQUAD, phone_list):
+        digits = int(re.sub(r"\D", "", ph)[-10:])
+        rows.append([name, pos, "Y" if fr == "Yes" else "", int(rating) if rating else "", team, digits])
+    lookups = [["Teams"], ["1st XV"], ["2nd XV"]]
+    return "samples/squad-register.xlsx", xlsx_bytes([("Registrations", rows, False), ("Lookups", lookups, True)])
+
+
+def forms_xlsx():
+    """A Microsoft Forms style export: Start and Completion times stored as Excel dates."""
+    rows = [["ID", "Start time", "Completion time", "Email", "Name", "Are you available for Sat 5 Dec?", "Anything we should know?"],
+            [1, excel_serial(2026, 12, 1, 8, 13, 10), excel_serial(2026, 12, 1, 8, 14, 52), "anonymous", "Dom Achterberg", "No", "Stag do"],
+            [2, excel_serial(2026, 12, 2, 12, 39, 0), excel_serial(2026, 12, 2, 12, 40, 3), "anonymous", "Max Delaney", "No", "Double booked, sorry"],
+            [3, excel_serial(2026, 12, 2, 21, 15, 2), excel_serial(2026, 12, 2, 21, 16, 30), "anonymous", "Lewis Penhaligon", "Maybe", ""],
+            [4, excel_serial(2026, 12, 3, 17, 54, 0), excel_serial(2026, 12, 3, 17, 55, 10), "anonymous", "Arthur Penrose", "Yes", "Bench only please"]]
+    return "samples/messy/forms-export.xlsx", xlsx_bytes([("Form1", rows, False)], {"Form1": {1, 2}})
+
+
+def iphone_zip(chat_text):
+    """What an iPhone's Export chat (Without media) actually produces: a .zip holding _chat.txt."""
+    return "samples/messy/whatsapp-iphone-export.zip", zip_bytes([("_chat.txt", chat_text)])
+
+
 def build():
     rng = random.Random(SEED)
     phone_list = phones(rng)
     files = [squad_csv(phone_list), whatsapp_chat(rng, phone_list), form_csv(), history_csv(rng),
              messy_squad(phone_list), messy_android(), messy_teamapp(), messy_list()]
     files += templates()
+    texts = dict(files)
+    files += [squad_register_xlsx(phone_list), forms_xlsx(), iphone_zip(texts["samples/whatsapp-chat.txt"])]
     return files
 
 
@@ -440,6 +575,22 @@ def main():
     stale = []
     for rel, text in files:
         path = os.path.join(ROOT, rel)
+        if isinstance(text, bytes):
+            # Zipped files are compared by their contents, since compressors differ between machines.
+            same = False
+            if os.path.exists(path):
+                try:
+                    with zipfile.ZipFile(path) as old_z, zipfile.ZipFile(io.BytesIO(text)) as new_z:
+                        same = old_z.namelist() == new_z.namelist() and all(old_z.read(n) == new_z.read(n) for n in new_z.namelist())
+                except zipfile.BadZipFile:
+                    same = False
+            if not same:
+                stale.append(rel)
+                if not args.check:
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "wb") as f:
+                        f.write(text)
+            continue
         old = open(path, encoding="utf-8", newline="").read() if os.path.exists(path) else None
         if old != text:
             stale.append(rel)
