@@ -3,6 +3,7 @@
 import copy
 import itertools
 import json
+import os
 import random
 import unittest
 
@@ -850,6 +851,62 @@ class AuditFixTests(unittest.TestCase):
         st['settings']['training'] = 'prefer'
         r = M.run(st)
         self.assertTrue(any('did not train this week' in v for v in r['selection']['spareReasons'].values()))
+
+
+class LoopSevenTests(unittest.TestCase):
+    """Loop 7: replies, hour-only timestamps, manual conditions, benches for later teams and the outside audit."""
+
+    def status(self, text):
+        return M.classify_text(text, {'format': 'union15'})
+
+    def test_replies(self):
+        cases = {'In. What time are we meeting?': 'in', 'Out, stag do in Bristol': 'out', 'stag do in Bristol': 'out', 'can only do the 2nds': 'in',
+                 '2nds only': 'in', 'happy to sit on the bench': 'in', "can't sit on the bench": 'out', 'what time is KO?': None, 'Count me in': 'in'}
+        for text, want in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.status(text)['status'], want)
+        self.assertEqual(self.status("in, won't get there till 2ish")['conds'].get('late'), '14:00')
+        self.assertTrue(self.status("in but can't do 80")['conds'].get('bench'))
+        self.assertTrue(self.status('out, calf strain')['conds'].get('injured'))
+        self.assertEqual(self.status('happy is in')['about'], '')  # "happy" is not a name
+
+    def test_hour_only_timestamps(self):
+        self.assertEqual([M.parse_stamp(t, 'dmy') for t in ('03/12/2026 9am', '03/12/2026 9 p.m.', '03/12/2026 21')],
+                         ['2026-12-03T09:00', '2026-12-03T21:00', '2026-12-03T00:00'])
+
+    def test_manual_conditions(self):
+        players = support.sample_run()['squad']['players']
+        sources = support.sample_run()['sources']
+        av = M.build_availability(players, sources, {'manualConds': {'tom-hadley': {'bench': True}, 'finn-galloway': {'late': None}, 'gus-hollins': {'bench': False}}})['avail']
+        self.assertEqual((av['tom-hadley']['conds'].get('bench'), 'late' in av['finn-galloway']['conds'], 'bench' in av['gus-hollins']['conds']), (True, False, False))
+        made = M.make_project(dict(support.sample_state(), manualConds={'tom-hadley': {'bench': True}}))
+        self.assertEqual(M.read_project(json.dumps(made))['project']['manualConds'], {'tom-hadley': {'bench': True}})
+
+    def test_benches_wait_for_later_teams(self):
+        st = support.sample_state()
+        st['manual'] = {p['id']: 'out' for p in support.sample_run()['squad']['players'][20:42]}
+        sel = M.run(st)['selection']
+        decision = [d for d in sel['decisions'] if d['kind'] == 'bench-for-starters']
+        self.assertEqual(len(decision), 1)
+        self.assertIn('so the 2nd XV can start 15 first', decision[0]['text'])
+        self.assertEqual(len([s for s in sel['teams'][1]['starters'] if s['id']]), 15)
+        plan = M.plan_benches(M.get_format('union15'), M.default_settings(), 0)
+        self.assertTrue(plan['decisions'][0]['text'].startswith('No front-row players are available'))
+
+    def test_outside_audit(self):
+        folder = os.path.join(support.ROOT, 'tests', 'data', 'harrowgate')
+        if not os.path.isdir(folder):
+            self.skipTest('the outside audit files are not in tests/data')
+        with open(os.path.join(folder, 'harrowgate-squad.csv'), encoding='utf-8', newline='') as f:
+            squad = f.read()
+        with open(os.path.join(folder, 'WhatsApp Chat with Harrowgate Vale Seniors.txt'), encoding='utf-8', newline='') as f:
+            chat = f.read()
+        r = M.run({'settings': M.default_settings(), 'squadText': squad, 'sources': [{'label': 'chat', 'kind': 'whatsapp', 'filename': 'chat.txt', 'text': chat}],
+                   'fixtures': [{'date': '2026-12-05'}], 'manual': {}, 'matchFixes': {}, 'locks': {}, 'history': []})
+        names = {p['id']: p['name'] for p in r['squad']['players']}
+        teams = r['selection']['teams']
+        self.assertEqual([len([s for s in t['starters'] if s['id']]) for t in teams], [15, 15])
+        self.assertIn('Jordan Pike', [names[s['id']] for t in teams for s in t['starters'] if s['id']])
 
 
 class JavaScriptBehaviourTests(unittest.TestCase):

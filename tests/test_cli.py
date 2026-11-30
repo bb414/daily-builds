@@ -69,7 +69,8 @@ def read_raw(path):
 
 
 def read_csv(path):
-    with open(path, encoding='utf-8', newline='') as f:
+    """A CSV the tool wrote (with its byte order mark) or any other."""
+    with open(path, encoding='utf-8-sig', newline='') as f:
         return list(csv.reader(f))
 
 
@@ -879,7 +880,7 @@ class AuditTests(unittest.TestCase):
         code, stdout, stderr = self.timed('merge', '--squad', self.squad, self.chat)
         self.assertEqual(code, 0)
         self.assertEqual(len(list(csv.reader(io.StringIO(stdout)))), 2001)
-        self.assertIn('Read 4445 replies from 1 file: 1111 in, 667 out, 222 maybe', stderr)
+        self.assertIn('Read 5000 replies from 1 file: 1111 in, 667 out, 222 maybe', stderr)
         code, stdout, _ = self.timed('chase', '--squad', self.squad, '--replies', self.chat)
         self.assertEqual(code, 0)
         self.assertNotIn('Still need to hear from', stdout)
@@ -901,6 +902,93 @@ class AuditTests(unittest.TestCase):
         self.assertIn('Register: 4 sessions', stdout)
         code, stdout, _ = self.timed('check', '--squad', self.squad, '--sheet', self.sheet)
         self.assertEqual(code, cli.EXIT_INPUT)  # the sample sheet's players are not in this squad
+
+
+HARROWGATE = os.path.join(ROOT, 'tests', 'data', 'harrowgate')
+
+
+def odd_headers_squad():
+    """The sample squad with headers the tool does not recognise for positions, front row and team."""
+    rows = M.parse_csv(read_file(SQUAD))
+    head = rows[0]
+    rename = {'Positions': 'Spot', 'Front row trained': 'Can prop', 'Usual team': 'Turns out for'}
+    return M.to_csv([[rename.get(h, h) for h in head]] + rows[1:])
+
+
+class ColumnsAndCsvTests(CliTestCase):
+    def test_warning_and_columns_option(self):
+        squad = self.write('odd.csv', odd_headers_squad())
+        code, stdout, stderr = run_cli('squad', '--squad', squad, '--check')
+        self.assertEqual(code, 0)
+        warning = stderr.replace('\n  ', ' ')
+        self.assertIn('Warning: no positions and no front-row trained players were found in', warning)
+        self.assertIn('Columns not used: Spot, Can prop, Turns out for', warning)
+        self.assertIn('--columns "positions=Plays,fr=Scrum trained?"', warning)
+        code, stdout, stderr = run_cli('squad', '--squad', squad, '--check', '--columns', 'positions=spot, fr=CAN PROP ,team=Turns out for')
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertIn('Spot (positions), Can prop (fr)', stdout.replace('\n  ', ' '))
+        self.assertRegex(stdout, r'Tom Hadley +LH > TH +trained')
+        out = self.path('week')
+        code, stdout, stderr = run_cli('pick', '--squad', squad, '--columns', 'positions=Spot,fr=Can prop,team=Turns out for', '--replies', CHAT, '--replies', FORM,
+                                       '--out', out, *FIXTURES)
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertIn('23 named (15 starting, 8 replacements), 6 front-row trained', stdout)
+        expected = run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, *FIXTURES)[1]
+        self.assertEqual(stdout.split('\nWrote ')[0].rstrip('\n'), expected.split('\nNo red cards')[0].rstrip('\n'))  # the same picks
+        for argv in (['season', '--squad', squad, SEASON], ['chase', '--squad', squad, '--replies', CHAT], ['training', '--squad', squad, '--register', REGISTER],
+                     ['ahead', '--squad', squad, '--form', AHEAD_FORM, '--no-fail']):
+            with self.subTest(command=argv[0]):
+                self.assertIn('Warning: no positions', run_cli(*argv)[2])
+                self.assertEqual(run_cli(*argv, '--columns', 'positions=Spot,fr=Can prop')[2], '')
+
+    def test_columns_errors(self):
+        squad = self.write('odd.csv', odd_headers_squad())
+        cases = [(['squad', '--squad', squad, '--check', '--columns', 'posn=Spot'], '"posn" in --columns is not a squad field. Use one of: name, first'),
+                 (['squad', '--squad', squad, '--check', '--columns', 'positions=Where'], 'Could not find a column headed "Where"'),
+                 (['squad', '--squad', squad, '--check', '--columns', 'positions'], 'needs a field and a header'),
+                 (['pick', '--columns', 'positions=Spot', '--project', squad], '--columns goes with --squad'),
+                 (['squad', '--squad', squad, '--check', '--columns', 'name=Spot,positions=Spot'], 'no column the tool reads as the player')]
+        for argv, message in cases:
+            with self.subTest(argv=argv):
+                code, _, stderr = run_cli(*argv)
+                self.assertEqual(code, cli.EXIT_INPUT)
+                self.assertIn(message, stderr.replace('\n  ', ' '))
+
+    def test_csv_files_carry_a_byte_order_mark(self):
+        out = self.path('week')
+        self.assertEqual(run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--out', out, *FIXTURES)[0], 0)
+        with open(os.path.join(out, 'team-sheets.csv'), 'rb') as f:
+            data = f.read()
+        self.assertTrue(data.startswith(b'\xef\xbb\xbf') and not data.startswith(b'\xef\xbb\xbf\xef\xbb\xbf'))
+        with open(os.path.join(out, '1st-xv-message.txt'), 'rb') as f:
+            self.assertFalse(f.read().startswith(b'\xef\xbb\xbf'))
+        merged = self.path('availability.csv')
+        self.assertEqual(run_cli('merge', '--squad', SQUAD, CHAT, '--out', merged)[0], 0)
+        with open(merged, 'rb') as f:
+            self.assertTrue(f.read().startswith(b'\xef\xbb\xbfPlayer,'))
+        code, stdout, _ = run_cli('merge', '--squad', SQUAD, CHAT)
+        self.assertTrue(stdout.startswith('Player,'))
+        # The tool reads its own files back, and squad lists with or without the mark.
+        self.assertEqual(run_cli('change', '--squad', SQUAD, '--sent', os.path.join(out, 'team-sheets.csv'), '--replies', CHAT)[0], 0)
+        accented = self.write('accents.csv', '\ufeffName,Positions,Front row trained\r\nSe\u00e1n \u00d3 Br\u00edain,Hooker,Yes\r\nTom Hadley,Prop,Yes\r\n')
+        code, stdout, _ = run_cli('squad', '--squad', accented, '--check')
+        self.assertIn('Se\u00e1n \u00d3 Br\u00edain', stdout)
+        self.assertNotIn('\ufeff', stdout)
+        written = self.path('squad-out.csv')
+        self.assertEqual(run_cli('squad', '--from-replies', CHAT, '--squad', accented, '--out', written)[0], 0)
+        self.assertEqual(read_csv(written)[1][0], 'Se\u00e1n \u00d3 Br\u00edain')
+
+    @unittest.skipUnless(os.path.isdir(HARROWGATE), 'the outside audit files are not in tests/data')
+    def test_outside_audit_squad_and_chat(self):
+        squad = os.path.join(HARROWGATE, 'harrowgate-squad.csv')
+        chat = os.path.join(HARROWGATE, 'WhatsApp Chat with Harrowgate Vale Seniors.txt')
+        code, stdout, stderr = run_cli('pick', '--squad', squad, '--replies', chat, '--date', '2026-12-05', '--no-fail')
+        self.assertEqual(stderr, '')
+        self.assertIn('16 named (15 starting, 1 replacement)', stdout)  # Scott Dyer asked for the bench
+        self.assertIn('15 named (15 starting, 0 replacements)', stdout)
+        self.assertRegex(stdout, r'\n +\d+  Jordan Pike  ')
+        self.assertRegex(stdout, r'\n +3  Lewis Carne +Tighthead prop')  # "can only do the 2nds"
+        self.assertIn('Named 16 rather than 22 for the 1st XV, so the 2nd XV can start 15 first', stdout.replace('\n    ', ' '))
 
 
 class ModuleEntryTests(unittest.TestCase):

@@ -1425,3 +1425,140 @@ class AuditParity(ParityCase):
         cache = {}
         M.build_availability(self.players, sources, {'cache': cache})
         self.assertEqual(sorted(cache), ['Hads', 'Kofi Mensah', 'Tom Hadley'])
+
+
+STRANGER = os.path.join(ROOT, 'tests', 'data', 'harrowgate')  # an outside auditor's squad list and chat
+LOOP7_TEXTS = ['In. What time are we meeting?', 'Yes. What time?', 'no. why?', 'Out - where are we playing?', 'what time is KO?',
+               "Won't get there till 2ish", "won't be there until 3pm but in", "cant get there before 2", "can't do 80", "not right for 80, happy on the bench",
+               'not fit for the full 80', 'can only do the 2nds', '2nds only', 'just the 1sts', "can't do 2nds, only 1sts", 'happy to sit on the bench',
+               'bench is fine', 'only bench', "can't sit on the bench", 'Out, stag do in Bristol \U0001F37B', 'stag do in Bristol', 'Count me in', 'in for that one',
+               'In', 'in \U0001F44D', 'still in', 'me in', 'in mate', 'in but late', 'in though', 'in again', 'back in the country Friday, in',
+               'calf strain sorry', "groin's gone, out", 'ribs still sore, out', 'thumb broken', 'tweaked my achilles, maybe', 'quad strain',
+               'Happy to play 2nds', 'available for the 2nds', 'can do 1sts', 'happy is in', 'only just made it back, in', 'late til 3', 'in, here til 5',
+               'bench please', 'late but in', 'back from injury, in', 'fit and in', 'count me out', 'out of town but in', 'in town till late, out']
+
+
+@unittest.skipUnless(NODE, SKIP)
+class LoopSevenParity(ParityCase):
+    """Loop 7: squad headers, replies, hour-only timestamps, benches for later teams, maybes sent, manual conditions."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = support.sample_state()
+        cls.players = js(job('readSquad', cls.base['squadText']))['players']
+
+    def test_squad_headers(self):
+        texts = [M.to_csv([['Player name', 'Plays', 'Scrum trained?', 'Normally plays for', 'C / VC'], ['Tom Hadley', 'Hooker', 'Y', '1s', 'C']]),
+                 M.to_csv([['Name', 'Best position', 'Can scrum', 'Usual side', 'C or VC'], ['Tom Hadley', 'Loose head', 'yes', '2nd XV', 'VC']]),
+                 M.to_csv([['Name', 'Position(s)', 'FR qualified', 'Plays for'], ['Tom Hadley', 'Prop', 'N', '1sts']])]
+        if os.path.exists(STRANGER):
+            with open(os.path.join(STRANGER, 'harrowgate-squad.csv'), encoding='utf-8', newline='') as f:
+                texts.append(f.read())
+        self.assertSameCalls([job('readSquad', t) for t in texts])
+
+    def test_replies(self):
+        jobs = [job('classifyText', t, o) for t in LOOP7_TEXTS for o in (None, {'format': 'union15'}, {'proxy': False})]
+        self.assertSameCalls(jobs)
+        got = dict(zip(LOOP7_TEXTS, [r['status'] for r in js([job('classifyText', t) for t in LOOP7_TEXTS])]))
+        self.assertEqual((got['In. What time are we meeting?'], got['stag do in Bristol'], got['can only do the 2nds'], got['happy to sit on the bench']),
+                         ('in', 'out', 'in', 'in'))  # a stag do is a reason to be out, and its "in" is not a yes
+
+    def test_hour_only_stamps(self):
+        stamps = ['03/12/2026 9am', '12/3/2026 9 PM', '03/12/2026 9.a.m.', '03/12/2026 9 p.m', '03/12/2026 21', '03/12/2026 9 am 10:15', '3am/12/2026']
+        self.assertSameCalls([job('parseStamp', s, o) for s in stamps for o in ('dmy', 'mdy')])
+
+    def test_benches_for_later_teams(self):
+        three = dict(M.default_settings(), teams=[{'label': '1st XV', 'bench': 8}, {'label': '2nd XV', 'bench': 8}, {'label': '3rd XV', 'bench': 5}])
+        states = {'three teams': dict(copy.deepcopy(self.base), settings=three),
+                  'three teams, fieldAll off': dict(copy.deepcopy(self.base), settings=dict(three, fieldAll=False)),
+                  'few players': dict(copy.deepcopy(self.base), manual={p['id']: 'out' for p in self.players[20:42]}),
+                  'no front row': dict(copy.deepcopy(self.base), manual={p['id']: 'out' for p in self.players if p['fr']})}
+        if os.path.exists(STRANGER):
+            with open(os.path.join(STRANGER, 'harrowgate-squad.csv'), encoding='utf-8', newline='') as f:
+                squad = f.read()
+            with open(os.path.join(STRANGER, 'WhatsApp Chat with Harrowgate Vale Seniors.txt'), encoding='utf-8', newline='') as f:
+                chat = f.read()
+            states['Harrowgate Vale'] = {'club': 'Harrowgate Vale RFC', 'settings': M.default_settings(), 'squadText': squad,
+                                         'sources': [{'label': 'WhatsApp chat', 'kind': 'whatsapp', 'filename': 'chat.txt', 'text': chat}],
+                                         'fixtures': [{'date': '2026-12-05'}, {'date': '2026-12-05'}], 'manual': {}, 'matchFixes': {}, 'locks': {}, 'history': []}
+        names = list(states)
+        results = dict(zip(names, js([job('run', states[k]) for k in names])))
+        for name in names:
+            with self.subTest(scenario=name):
+                self.assertSame(M.run(copy.deepcopy(states[name])), results[name], name)
+        self.assertIn('bench-for-starters', [d['kind'] for d in results['few players']['selection']['decisions']])
+        self.assertSameCalls([job('planBenches', js(job('getFormat', 'union15')), M.default_settings(), n) for n in (0, 1, 2, 3, 5)])
+        if 'Harrowgate Vale' in results:
+            teams = results['Harrowgate Vale']['selection']['teams']
+            by = {p['id']: p['name'] for p in results['Harrowgate Vale']['squad']['players']}
+            self.assertEqual([len([s for s in t['starters'] if s['id']]) for t in teams], [15, 15])
+            self.assertEqual([len(t['bench']) for t in teams], [1, 0])  # the 1st XV names 16: a bench-only player on its bench
+            self.assertIn('Jordan Pike', [by.get(s['id']) for t in teams for s in t['starters']])
+
+    def test_sent_maybes_and_manual_conditions(self):
+        sent = js(job('snapshot', js(job('run', self.base))['selection']))
+        conds = {'tom-hadley': {'bench': True}, 'josh-ellery': {'team': 1}, 'sam-okoro': {'late': '14:00'}, 'finn-galloway': {'late': None, 'lift': True},
+                 'gus-hollins': {'bench': False}, 'max-delaney': {'notTeam': 0}}
+        states = {'maybe after sending': dict(copy.deepcopy(self.base), sent=sent, manual={'jonny-akande': 'maybe', 'seb-lowther': 'maybe'}, reasons={}),
+                  'maybe after sending, never': dict(copy.deepcopy(self.base), sent=sent, manual={'jonny-akande': 'maybe'}, reasons={},
+                                                     settings=dict(M.default_settings(), maybes='never')),
+                  'manual conditions': dict(copy.deepcopy(self.base), manualConds=conds),
+                  'manual conditions after sending': dict(copy.deepcopy(self.base), manualConds=conds, sent=sent, reasons={})}
+        names = list(states)
+        results = dict(zip(names, js([job('run', states[k]) for k in names])))
+        for name in names:
+            with self.subTest(scenario=name):
+                self.assertSame(M.run(copy.deepcopy(states[name])), results[name], name)
+        av = results['manual conditions']['availability']['avail']
+        self.assertEqual((av['tom-hadley']['conds'].get('bench'), av['finn-galloway']['conds'].get('late'), av['finn-galloway']['conds'].get('lift')), (True, None, True))
+        made = js(job('makeProject', states['manual conditions']))
+        self.assertSame(py('makeProject', states['manual conditions']), made, 'makeProject')
+        self.assertSameCalls([job('readProject', json.dumps(made)), job('readProject', json.dumps(dict(made, manualConds=None)))])
+
+
+@unittest.skipUnless(NODE, SKIP)
+class LoopSevenBParity(ParityCase):
+    """Loop 7b: a narrower negation, "the 2s", front-row players sent as maybes, bench-only players and the bounded name search."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = support.sample_state()
+        cls.players = js(job('readSquad', cls.base['squadText']))['players']
+
+    def test_harrowgate_replies(self):
+        texts = ['Can only do the 2nds this week, not played for a month', 'in for the 2s', 'in for the 1s', 'only the 3s', "can only do the 2nds, can't do 1sts",
+                 'not around but can do the 2nds', 'just the 2nds, not this week', 'happy on the bench, not fit for 80', 'not made it to training, in for 2nds']
+        jobs = [job('classifyText', t, o) for t in texts for o in (None, {'format': 'union15'})]
+        self.assertSameCalls(jobs)
+        first, second = js(jobs[0]), js(jobs[2])
+        self.assertEqual((first['status'], first['conds'].get('team'), first['conds'].get('teamSoft')), ('in', 1, None))
+        self.assertEqual((second['status'], second['conds'].get('team'), second['conds'].get('teamSoft')), ('in', 1, None))
+
+    def test_sent_maybe_front_row_player(self):
+        sent = js(job('snapshot', js(job('run', self.base))['selection']))
+        states = {'sent prop now a maybe': dict(copy.deepcopy(self.base), sent=sent, manual={'tom-hadley': 'maybe'}, reasons={}),
+                  'two sent props now maybes': dict(copy.deepcopy(self.base), sent=sent, manual={'tom-hadley': 'maybe', 'george-tranter': 'maybe'}, reasons={}),
+                  'sent props maybes, never': dict(copy.deepcopy(self.base), sent=sent, manual={'tom-hadley': 'maybe', 'george-tranter': 'maybe'}, reasons={},
+                                                   settings=dict(M.default_settings(), maybes='never'))}
+        names = list(states)
+        results = dict(zip(names, js([job('run', states[k]) for k in names])))
+        for name in names:
+            with self.subTest(scenario=name):
+                self.assertSame(M.run(copy.deepcopy(states[name])), results[name], name)
+
+    def test_bench_only_players_and_room(self):
+        out = {p['id']: 'out' for p in self.players[20:42]}
+        conds = {'gus-hollins': {'bench': True}, 'finn-galloway': {'bench': True}, 'lewis-penhaligon': {'bench': True}}
+        states = {'few players, bench only': dict(copy.deepcopy(self.base), manual=out, manualConds=conds),
+                  'few players, bench only, fieldAll off': dict(copy.deepcopy(self.base), manual=out, manualConds=conds,
+                                                                settings=dict(M.default_settings(), fieldAll=False))}
+        names = list(states)
+        results = dict(zip(names, js([job('run', states[k]) for k in names])))
+        for name in names:
+            with self.subTest(scenario=name):
+                self.assertSame(M.run(copy.deepcopy(states[name])), results[name], name)
+
+    def test_close_spellings(self):
+        names = ['Tom Hadlee', 'Tom Hadly', 'Tmo Hadley', 'Kofi Mensha', 'Kofy Mensah', 'Rhys Pengely', 'Callum Strachen', 'Sione Vakee', 'Hadely', 'Mensha', 'Seb Lowthr',
+                 'Jonny Akandee', 'Ade Ogunlye', 'Stuart Gilies', 'Tom Hadleyyy', 'Xx Yy', 'Okonjo', 'Matt Okonjoo', 'Isaac Mwalle', 'Liam Corigan']
+        self.assertSameCalls([job('matchName', n, self.players) for n in names] + [job('editDistance', a, b) for a in ('hadley', 'mensah', 'ab') for b in ('hadlee', 'ba', '', 'hadely')])

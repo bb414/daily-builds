@@ -497,6 +497,7 @@ _RE_STAMP_DATE = jsre(r'\d{1,4}[\/.\-]\d{1,2}[\/.\-]\d{2,4}')
 _RE_STAMP_TIME = jsre(r'(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*([ap]\.?\s?m\.?)?', 'i')
 _RE_STAMP_SPLIT = jsre(r'[\/.\-\s]')
 _RE_STAMP_AMPM = jsre(r'[\s.]')
+_RE_STAMP_HOUR = jsre(r'\b(\d{1,2})\s*([ap])\.?\s?m\b\.?', 'i')
 
 
 def stamp_order(cells):
@@ -520,6 +521,10 @@ def parse_stamp(text, order=None):
     rest = _RE_STAMP_DATE.sub(' ', t, count=1)
     m = _RE_STAMP_TIME.search(rest)
     tm = parse_time(m.group(1) + ':' + m.group(2) + (_RE_STAMP_AMPM.sub('', m.group(3)) if m.group(3) else '')) if m else -1
+    if not m:
+        hm = _RE_STAMP_HOUR.search(rest)
+        if hm:
+            tm = parse_time(hm.group(1) + hm.group(2) + 'm')
     return d + 'T' + (fmt_time(tm) if tm >= 0 else '00:00')
 
 
@@ -959,14 +964,16 @@ SQUAD_COLUMNS = {
     'name': ['name', 'player', 'player name', 'full name', 'fullname', 'member', 'member name', 'players'],
     'first': ['first name', 'firstname', 'forename', 'given name', 'first'],
     'last': ['last name', 'lastname', 'surname', 'family name', 'last'],
-    'positions': ['positions', 'position', 'pos', 'preferred positions', 'playing position', 'positions played', 'primary position', 'main position', 'position 1'],
+    'positions': ['positions', 'position', 'pos', 'preferred positions', 'playing position', 'positions played', 'primary position', 'main position', 'position 1',
+                  'plays', 'plays at', 'best position', 'usual position', 'positions s', 'position s'],
     'positions2': ['secondary position', 'secondary positions', 'other positions', 'position 2', 'second position', 'can also play', 'cover'],
-    'fr': ['front row', 'front row trained', 'fr', 'fr trained', 'front row qualified', 'can play front row', 'front row capable', 'front row cover'],
+    'fr': ['front row', 'front row trained', 'fr', 'fr trained', 'front row qualified', 'can play front row', 'front row capable', 'front row cover',
+           'scrum trained', 'scrummage trained', 'can scrum', 'trained to scrum', 'fr qualified'],
     'rating': ['rating', 'grade', 'ability', 'level', 'score', 'standard'],
-    'team': ['team', 'usual team', 'squad', 'preferred team', 'xv', 'side', 'normal team'],
+    'team': ['team', 'usual team', 'squad', 'preferred team', 'xv', 'side', 'normal team', 'normally plays for', 'plays for', 'usually plays for', 'usual side', 'normal side'],
     'aliases': ['nickname', 'nicknames', 'known as', 'aliases', 'alias', 'whatsapp name', 'display name', 'also known as', 'goes by'],
     'phone': ['phone', 'mobile', 'mobile number', 'phone number', 'tel', 'telephone', 'whatsapp', 'whatsapp number', 'contact number'],
-    'role': ['role', 'captain', 'captaincy', 'leadership'],
+    'role': ['role', 'captain', 'captaincy', 'leadership', 'c vc', 'c or vc', 'captain or vice'],
     'kicker': ['kicker', 'goal kicker', 'goalkicker', 'kicks', 'place kicker'],
     'status': ['status', 'injury', 'injured', 'fitness', 'availability status', 'injury status'],
     'until': ['injured until', 'out until', 'unavailable until', 'back on', 'return date', 'expected return'],
@@ -1195,6 +1202,30 @@ def edit_distance(a, b):
     return d[n][m]
 
 
+@functools.lru_cache(maxsize=1 << 16)
+def bounded_distance(a, b, mx):
+    """The edit distance when it is at most mx; mx + 1 as soon as the two are clearly further apart."""
+    if abs(len(a) - len(b)) > mx:
+        return mx + 1
+    n, m = len(a), len(b)
+    prev2, prev = None, list(range(m + 1))
+    for i in range(1, n + 1):
+        cur = [i]
+        row_min = i
+        for j in range(1, m + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            v = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if prev2 is not None and i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                v = min(v, prev2[j - 2] + 1)
+            cur.append(v)
+            if v < row_min:
+                row_min = v
+        if row_min > mx:
+            return mx + 1
+        prev2, prev = prev, cur
+    return prev[m]
+
+
 _RE_SENDER_TILDE = jsre(r'^~\s*')
 _RE_SENDER_PARENS = jsre(r'\((?:[^)]*)\)')
 _RE_SENDER_SQUARE = jsre(r'\[[^\]]*\]')
@@ -1296,7 +1327,7 @@ def match_name(raw, players, extra_aliases=None):
             allowed = max(1, max(len(key), len(nm)) // 6)
             if abs(len(key) - len(nm)) > min(allowed, 2):
                 continue
-            d = edit_distance(key, nm)
+            d = bounded_distance(key, nm, min(allowed, 2))
             if d <= allowed and d < 3:
                 if d < best:
                     best, best_ids = d, [p['id']]
@@ -1320,7 +1351,7 @@ MAYBE_RE = jsre(r"""\b(maybe|possibly|might|50 ?\/ ?50|fifty fifty|tbc|tbd|not s
 NEUTRAL_RE = jsre(r"""\b(no worries|no problem|no probs|no bother|no prob|can'?t wait|cant wait|no idea what time|nice one|well done|good luck|cheers|thanks|thank you|ta|haha|lol|what time|where is|where's|whats the|what's the|address|postcode|kit|socks|shorts)\b""", 'i')
 CALL_RE = jsre(r"""\b(availability|avail|who'?s (?:in|out|available|playing|free)|who is (?:in|available|playing|free)|let me know if you(?:'re| are)? (?:in|available|free)|reply (?:in|with in)|in or out|in\/out|selection|team sheet|teamsheet|poll)\b""", 'i')
 # Words that start a sentence but are not names: "Sorry can't make it" is the sender's own answer.
-PROXY_STOP = jsre(r'^(it|that|he|she|they|there|here|what|who|where|everyone|everybody|someone|anyone|nobody|this|today|tomorrow|tonight|saturday|sat|sunday|friday|thursday|game|match|kick|ko|team|squad|my|i|im|ill|bus|minibus|coach|weather|pitch|training|kit|the|a|an|our|your|his|her|its|thats|whats|whos|lets|mine|ours|dad|mum|wife|missus|work|sorry|actually|also|and|just|still|now|unfortunately|gutted|honestly|sadly|think|probably|prob|maybe|deffo|defo|definitely|def|mate|lads|boys|guys|yeah|yes|no|nah|nope|ok|okay|sure|cheers|thanks|afraid|really|totally|likely|gonna|cant|wont|will|might|hopefully|apologies|annoyingly|again|last|next|so|well|but|oh|ah|haha|lol|ffs|bad|news|update|change|plan|turns|looks|seems|unless|if|when|then|which|everything|nothing|something|all|both|neither|either)$')
+PROXY_STOP = jsre(r'^(in|out|available|unavailable|happy|only|bench|late|back|fit|count|it|that|he|she|they|there|here|what|who|where|everyone|everybody|someone|anyone|nobody|this|today|tomorrow|tonight|saturday|sat|sunday|friday|thursday|game|match|kick|ko|team|squad|my|i|im|ill|bus|minibus|coach|weather|pitch|training|kit|the|a|an|our|your|his|her|its|thats|whats|whos|lets|mine|ours|dad|mum|wife|missus|work|sorry|actually|also|and|just|still|now|unfortunately|gutted|honestly|sadly|think|probably|prob|maybe|deffo|defo|definitely|def|mate|lads|boys|guys|yeah|yes|no|nah|nope|ok|okay|sure|cheers|thanks|afraid|really|totally|likely|gonna|cant|wont|will|might|hopefully|apologies|annoyingly|again|last|next|so|well|but|oh|ah|haha|lol|ffs|bad|news|update|change|plan|turns|looks|seems|unless|if|when|then|which|everything|nothing|something|all|both|neither|either)$')
 QUESTION_FIRST_PERSON = jsre(r"""\b(i|i'm|im|i am|i'll|ill|i can|i can't|i cant|me|my)\b""", 'i')
 
 _RE_TEAM_1 = jsre(r'\b(1sts?|1s|firsts|first team|1st xv|1st team|first xv|1xv)\b')
@@ -1372,15 +1403,25 @@ _RE_PROBABLY = jsre(r'probably|prob|likely')
 _RE_ONLY_JUST = jsre(r'\b(only|just)\b')
 _RE_BUT = jsre(r'\bbut\b')
 _RE_BENCH = jsre(r'\b(bench|impact sub|off the bench|on the bench|half a game|half the game|40 mins?|forty minutes|20 mins?|not (?:the )?full (?:game|80)|not 80|last (?:20|half))\b')
-_RE_FOR_TEAM = jsre(r'\bfor (?:the )?(1sts?|2nds?|3rds?|firsts|seconds|thirds)\b')
+_RE_FOR_TEAM = jsre(r'\bfor (?:the )?(1sts?|2nds?|3rds?|1s|2s|3s|firsts|seconds|thirds)\b')
 _RE_NEG_TEAM = jsre(r"\b(?:not|can'?t do|cannot do|no|not for)\s+(?:the\s+)?(1sts?|firsts|2nds?|seconds|3rds?|thirds)\b")
-_RE_LATE_TIME = jsre(r'\b(?:late|arrive|arriving|arrival|get there|be there|there|turn up|from|after|by|until|till)\b[^0-9]{0,12}(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)')
+_RE_LATE_TIME = jsre(r'\b(?:late|arrive|arriving|arrival|get there|be there|there|turn up|from|after|by|until|till|til)\b[^0-9]{0,12}(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)')
 _RE_LATE_WORD = jsre(r'\blate\b|\barriv|\bget there (?:for|at|by)|\bbe there (?:for|at|by)\b|\bafter \d|\bfrom \d')
 _RE_LIFT = jsre(r'\b(lift|ride|car ?share|no car|need a seat|pick me up)\b')
 _RE_EARLY = jsre(r'\b(leave early|leaving early|have to leave|must leave|need to leave|gone by|away by)\b')
 _RE_OFFER = jsre(r"""\b(?:can|happy to|could|will|i'?ll)\s+(?:also\s+)?(?:play|cover|do|fill in at|slot in at|go)\s+(?:at\s+)?([a-z0-9 \-\/]+?)(?:\s+if\b|[.,!]|$)""")
 _RE_OFFER_FILLER = jsre(r'\b(too|as well|aswell|also|again|anywhere|if needed|at a push|this week|on saturday|sat)\b')
-_RE_INJURY_WORD = jsre(r'\b(injur|crock|knock|hamstring|hammy|ankle|knee|shoulder|concuss)\w*')
+_RE_INJURY_WORD = jsre(r'\b(injur|crock|knock|hamstring|hammy|ankle|knee|shoulder|concuss|calf|groin|wrist|ribs?|thumb|finger|achilles|quad|sprain|strain|torn|broken|fracture)\w*')
+_RE_LEAD_STATUS = jsre(r'^(in|out|yes|yep|yeah|no|nope|maybe|available|unavailable)\b\s*[.!,;:\-]')
+_RE_WONT_GET_THERE = jsre(r"\b(?:won'?t|wont|will not|can'?t|cant|cannot)\s+(?:be|get)\s+(?:there|down|in)\s+(?=(?:til|till|until|before)\b)")
+_RE_NOT_80 = jsre(r"\b(?:can'?t|cant|cannot|won'?t) do (?:the )?(?:full )?80\b|\bnot (?:fit|right|up) (?:for|to) (?:the )?(?:full )?80\b")
+_RE_NEGATED = jsre(r"\b(can'?t|cannot|won'?t|unavailable|out)\b|\bnot (?:available|avail|coming|playing|in|make|able|free|around|this)\b")
+_RE_ONLY_TEAM_YES = jsre(r'\b(only|just|can do|happy to play|available for)\b')
+_RE_BENCH_YES = jsre(r'\b(happy (?:to (?:sit on|be on|start on|come off)|on|off) the bench|bench is fine|fine (?:on|from) the bench|can (?:sit on|do) the bench|bench only|only (?:the )?bench)\b')
+_RE_ANSWER_IN_1 = jsre(r"(^|[.!,;:\-]\s*|\b(?:i'?m|im|i am|count me|put me|yes|yeah|yep|yup|aye|me|still)\s+)in\b")
+_RE_ANSWER_IN_2 = jsre(r'\bin\s*(?:[.!,;:]|$)')
+_RE_ANSWER_IN_3 = jsre(r'\bin (?:for|please|mate|lads|boys|pal|again|but|though|tho)\b')
+_RE_BARE_IN = jsre(r'\bin\b')
 
 
 def _late_time(x):
@@ -1409,10 +1450,20 @@ def classify_text(text, opts=None):
         if _RE_PROXY_REST.search(rest) or neg:
             res['about'] = px.group(1)
             t = "can't " + rest if neg else rest
-    is_question = '?' in t and not QUESTION_FIRST_PERSON.search(t)
+    # A question is chatter unless it is in the first person or starts with an answer ("In. What time?").
+    lead_status = bool(_RE_LEAD_STATUS.search(t))
+    is_question = '?' in t and not QUESTION_FIRST_PERSON.search(t) and not lead_status
     if is_question and not res['about']:
         return res
     tt = strip_neutral(t)
+    # "Won't get there till 2ish" is a late arrival, and "can only do the 2nds" or "happy on the bench" is a yes.
+    tt = _RE_WONT_GET_THERE.sub(' late ', tt)
+    tt = _RE_NOT_80.sub(' bench ', tt)
+    negated = bool(_RE_NEGATED.search(tt))
+    if not negated and team_mention(t) and _RE_ONLY_TEAM_YES.search(t):
+        tt = 'in ' + tt
+    if not negated and _RE_BENCH_YES.search(tt):
+        tt = 'in ' + tt
     # Negations that flip meaning.
     tt = _RE_NOT_CERTAIN.sub(' maybe ', _RE_NOT_SURE.sub(' maybe ', _RE_NOT_OUT.sub(' in ', tt)))
     tt = _RE_NEGATED_IN.sub(' out ', tt)
@@ -1423,7 +1474,13 @@ def classify_text(text, opts=None):
     m_in, m_out, m_weak, m_maybe = IN_RE.search(tt), OUT_STRONG_RE.search(tt), OUT_WEAK_RE.search(tt), MAYBE_RE.search(tt)
     # "in" inside "in the morning", "in town" are not replies.
     if m_in and _RE_IS_IN.search(m_in.group(0)):
-        m_in = IN_RE.search(_RE_IN_PHRASE.sub(' ', tt))
+        # A bare "in" is an answer at the start, after punctuation, at the end or after "I'm" or "yes";
+        # "stag do in Bristol" is not.
+        answer_in = bool(_RE_ANSWER_IN_1.search(js_trim(tt)) or _RE_ANSWER_IN_2.search(js_trim(tt)) or _RE_ANSWER_IN_3.search(tt))
+        only_in = _RE_IN_PHRASE.sub(' ', tt)
+        if not answer_in:
+            only_in = _RE_BARE_IN.sub(' ', only_in)
+        m_in = IN_RE.search(only_in)
     # "out" used for "find out", "sort out", "work out" or "out of".
     if m_out and _RE_IS_OUT.search(m_out.group(0)):
         m_out = OUT_STRONG_RE.search(_RE_OUT_OF.sub(' ', _RE_PHRASAL_OUT.sub(' ', tt)))
@@ -1473,7 +1530,7 @@ def classify_text(text, opts=None):
     # Conditions that ride along with the answer.
     conds = res['conds']
     if res['status'] in ('in', 'maybe'):
-        if _RE_BENCH.search(t):
+        if _RE_BENCH.search(tt):
             conds['bench'] = True
         if teams:
             only_team = bool(_RE_ONLY_JUST.search(t)) or bool(_RE_FOR_TEAM.search(t))
@@ -1490,8 +1547,8 @@ def classify_text(text, opts=None):
                 if not only_team:
                     conds['teamSoft'] = True
         # The JavaScript counts {0,12} in UTF-16 code units, so match on those.
-        lm = _RE_LATE_TIME.search(to_units(t))
-        if _RE_LATE_WORD.search(t):
+        lm = _RE_LATE_TIME.search(to_units(tt))
+        if _RE_LATE_WORD.search(tt):
             conds['late'] = _late_time(_RE_WS.sub('', lm.group(1))) if lm else 'yes'
         if _RE_LIFT.search(t):
             conds['lift'] = True
@@ -1828,6 +1885,7 @@ def _by_when_then_seq(a, b):
 def build_availability(players, sources, opts=None):
     opts = opts or {}
     manual = _dict(opts.get('manual'))
+    manual_conds = _dict(opts.get('manualConds'))
     match_fixes = _dict(opts.get('matchFixes'))
     by_player, unmatched, seq, conflicts = {}, [], 0, []
     # A cache can be passed in by the caller and kept while the squad list and name fixes stay the same.
@@ -1892,6 +1950,14 @@ def build_availability(players, sources, opts=None):
                 conds['injured'] = True
         if js_truthy(manual.get(p['id'])):
             status, by = manual[p['id']], 'you'
+        # Conditions set by hand (bench only, one team only, arriving late) replace what the reply said.
+        mc = manual_conds.get(p['id'])
+        if isinstance(mc, dict):
+            for k in js_keys(mc):
+                if mc[k] is None or mc[k] is False:
+                    conds.pop(k, None)
+                else:
+                    conds[k] = mc[k]
         avail[p['id']] = {'status': status, 'by': by, 'entry': decided, 'history': lst, 'conds': conds}
     counts = {'in': 0, 'out': 0, 'maybe': 0, 'unclear': 0, 'none': 0}
     for p in players:
@@ -2073,6 +2139,7 @@ def default_settings():
         'fairWindow': 6,       # weekends of history used for fairness
         'maybes': 'short',     # 'short' | 'include' | 'never'
         'protectScrums': True,  # plan benches so every team can contest scrums (Law 3.8)
+        'fieldAll': True,      # let every team start before the higher teams fill their benches
         'frPriority': 'top',   # 'top' keeps the higher teams' benches full; 'most' names the most players
         'usualTeamPull': 10,
     }
@@ -2213,7 +2280,7 @@ def plan_benches(fmt, settings, fr_avail):
                 cut_text.append('named ' + str(fmt['starters'] + b) + ' rather than ' + str(fmt['starters'] + asked[i]) + ' for the ' + js_string(teams[i]['label']))
             left -= min(left, need(b))
         short = ['the ' + js_string(t['label']) for k, t in enumerate(teams) if res['frCap'][k] < 3]
-        res['decisions'].append({'kind': 'fr-short', 'text': 'Only ' + plural(fr_avail, 'front-row player is', 'front-row players are') + ' available, which is not enough for every team to put out a trained front row of three, so the higher teams take them first'
+        res['decisions'].append({'kind': 'fr-short', 'text': ('Only ' + plural(fr_avail, 'front-row player is', 'front-row players are') if fr_avail else 'No front-row players are') + ' available, which is not enough for every team to put out a trained front row of three, so the higher teams take them first'
                                  + (' (' + list_text(cut_text) + ')' if cut_text else '') + '. '
                                  + ('Scrums for ' + list_text(short) + ' would be uncontested unless more front-row players reply.' if short else '')})
         return res
@@ -2271,7 +2338,8 @@ def pick_teams(players, availability, settings=None, history=None, opts=None):
             return maybes != 'never'
         return False
     # Front-row players across the club this week, and how many each team may name.
-    fr_pool = [p for p in players if p['fr'] and all_eligible(p) and (avail[p['id']]['status'] == 'in' or maybes == 'include')]
+    sent_all = opts.get('sticky') if isinstance(opts.get('sticky'), dict) else {}
+    fr_pool = [p for p in players if p['fr'] and all_eligible(p) and (avail[p['id']]['status'] == 'in' or maybes == 'include' or js_truthy(sent_all.get(p['id'])))]
     plan = plan_benches(fmt, settings, len(fr_pool))
     decisions = decisions + plan['decisions']
     by_id = {p['id']: p for p in players}
@@ -2311,7 +2379,28 @@ def pick_teams(players, availability, settings=None, history=None, opts=None):
         def locked_here(p):
             lk = locks.get(p['id'])
             return bool(lk) and lk.get('team') == ti and lk.get('slot') != 'not'
-        eligible = [p for p in eligible if locked_here(p) or avail[p['id']]['status'] == 'in' or use_maybes]
+        sticky = opts.get('sticky') if isinstance(opts.get('sticky'), dict) else {}
+
+        def sent_here(p):
+            # A maybe who was in the team as sent keeps their chance to stay in it.
+            st = sticky.get(p['id'])
+            return isinstance(st, dict) and st.get('team') == ti and not isinstance(st.get('team'), bool)
+        eligible = [p for p in eligible if locked_here(p) or sent_here(p) or avail[p['id']]['status'] == 'in' or use_maybes]
+        # Every later team should be able to start before this one fills its bench.
+        if settings.get('fieldAll') is not False and ti < n_teams - 1:
+            # Players who asked for the bench cannot fill a starting place, but can sit on this bench.
+            pool = [p for p in players if not taken.get(p['id']) and all_eligible(p) and (avail[p['id']]['status'] == 'in' or use_maybes)]
+            bench_only = len([p for p in pool if js_truthy((avail[p['id']].get('conds') or {}).get('bench'))])
+            remaining = len(pool)
+            later_starters = (n_teams - ti - 1) * fmt['starters']
+            room = max(0, remaining - bench_only - later_starters - fmt['starters']) + bench_only
+            if room < bench_size:
+                decisions.append({'team': ti, 'kind': 'bench-for-starters', 'text': 'Named ' + js_string(fmt['starters'] + room) + ' rather than ' + js_string(fmt['starters'] + bench_size)
+                                  + ' for the ' + js_string(team['label']) + ', so ' + list_text(['the ' + js_string(x['label']) for x in settings['teams'][ti + 1:]])
+                                  + ' can start ' + js_string(fmt['starters']) + ' first: ' + plural(remaining, 'player is', 'players are') + ' available for '
+                                  + js_string(n_teams - ti) + ' teams.'})
+                bench_size = room
+                needed = fmt['starters'] + bench_size
 
         def soft_elsewhere(p):
             c = avail[p['id']].get('conds') or {}
@@ -2380,8 +2469,11 @@ def pick_teams(players, availability, settings=None, history=None, opts=None):
             moved = [p for r, p in enumerate(got) if p and p['fr'] and not open_slots[r]['pos'].get('fr')]
             if fmt['frontRowLaw'] and js_truthy(settings.get('protectScrums')) and len(moved) > max(0, fr_slack):
                 moved_names = [p['name'] for p in moved]
-                got = solve(True)
-                decisions.append({'team': ti, 'kind': 'fr-kept', 'text': 'Did not start ' + list_text(moved_names) + ' away from the front row for the ' + js_string(team['label']) + ': ' + ('they are' if len(moved_names) == 1 else 'they are all') + ' front-row trained and ' + ('needed so the later teams can contest scrums.' if ti < n_teams - 1 else 'needed as front-row cover on the bench.')})
+                kept = solve(True)
+                # Keep front-row players back only when that leaves no starting place empty.
+                if len([x for x in kept if x]) >= len([x for x in got if x]) and (ti < n_teams - 1 or bench_size > 0):
+                    got = kept
+                    decisions.append({'team': ti, 'kind': 'fr-kept', 'text': 'Did not start ' + list_text(moved_names) + ' away from the front row for the ' + js_string(team['label']) + ': ' + ('they are' if len(moved_names) == 1 else 'they are all') + ' front-row trained and ' + ('needed so the later teams can contest scrums.' if ti < n_teams - 1 else 'needed as front-row cover on the bench.')})
             for r, s in enumerate(open_slots):
                 if got[r]:
                     s['id'] = got[r]['id']
@@ -2624,6 +2716,14 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
                 # Front-row players kept on a bench for cover could not have played elsewhere.
                 if pl and not pl['start'] and js_truthy(q.get('fr')) and not js_truthy(s['pos'].get('fr')) and fmt['frontRowLaw']:
                     continue
+                # Players who asked for the bench or another team were never in the running.
+                qc = a.get('conds') or {}
+                if js_truthy(qc.get('bench')):
+                    continue
+                if qc.get('team') is not None and not js_truthy(qc.get('teamSoft')) and qc.get('team') != t['index']:
+                    continue
+                if qc.get('notTeam') == t['index'] and qc.get('notTeam') is not None:
+                    continue
                 sp = score_parts(q, s['n'], ctx)
                 if sp and sp['fit'] >= 60:
                     rivals.append({'q': q, 'sp': sp})
@@ -2669,7 +2769,7 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
         else:
             bits.append('no recognised position')
         if c0.get('bench'):
-            bits.append('bench only, and the benches were full')
+            bits.append('bench only, and there was no room on a bench')
         if js_truthy(c0.get('late')):
             bits.append('arriving late' + (' (' + js_string(c0['late']) + ')' if c0['late'] != 'yes' else ''))
         trs = opts['training']['byId'].get(pid) if js_truthy(opts.get('training')) else None
@@ -3781,7 +3881,7 @@ def make_project(state):
         src['fixtureColumn'] = s.get('fixtureColumn')
         sources.append(src)
     out['sources'] = sources
-    for key, empty in (('fixtures', []), ('manual', {}), ('matchFixes', {}), ('locks', {}), ('sent', None), ('reasons', {}), ('fixtureListText', ''), ('trainingText', ''), ('aheadText', ''), ('history', [])):
+    for key, empty in (('fixtures', []), ('manual', {}), ('manualConds', {}), ('matchFixes', {}), ('locks', {}), ('sent', None), ('reasons', {}), ('fixtureListText', ''), ('trainingText', ''), ('aheadText', ''), ('history', [])):
         out[key] = state[key] if js_truthy(state.get(key)) else empty
     return out
 
@@ -3819,6 +3919,7 @@ def read_project(text):
         'squadColumns': cols if keep_cols else None,
         'sources': [x for x in sources if isinstance(x, dict) and isinstance(x.get('text'), str)] if isinstance(sources, list) else [],
         'fixtures': obj['fixtures'] if isinstance(obj.get('fixtures'), list) else [], 'manual': obj_or_empty(obj.get('manual')),
+        'manualConds': obj_or_empty(obj.get('manualConds')),
         'matchFixes': obj_or_empty(obj.get('matchFixes')), 'locks': obj_or_empty(obj.get('locks')),
         'history': obj['history'] if isinstance(obj.get('history'), list) else [],
         'sent': obj['sent'] if isinstance(obj.get('sent'), dict) and isinstance(obj['sent'].get('teams'), list) else None,
@@ -4142,7 +4243,7 @@ def run(state):
         sources.append(r)
     fixtures = state.get('fixtures')
     date = (fixtures[0].get('date') or '') if isinstance(fixtures, list) and fixtures and isinstance(fixtures[0], dict) else ''
-    availability = build_availability(squad['players'], sources, {'manual': state.get('manual'), 'matchFixes': state.get('matchFixes'), 'date': date,
+    availability = build_availability(squad['players'], sources, {'manual': state.get('manual'), 'manualConds': state.get('manualConds'), 'matchFixes': state.get('matchFixes'), 'date': date,
                                                                   'cache': state.get('matchCache')})
     training, register = None, None
     if js_truthy(state.get('trainingText')):

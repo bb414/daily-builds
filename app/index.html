@@ -1255,6 +1255,25 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return d[n][m];
   }
 
+  function boundedDistance(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var n = a.length, m = b.length, prev2 = null, prev = [], cur, i, j;
+    for (j = 0; j <= m; j++) prev.push(j);
+    for (i = 1; i <= n; i++) {
+      cur = [i];
+      var rowMin = i;
+      for (j = 1; j <= m; j++) {
+        var cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        var v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+        cur.push(v);
+        if (v < rowMin) rowMin = v;
+      }
+      if (rowMin > max) return max + 1;
+      prev2 = prev; prev = cur;
+    }
+    return prev[m];
+  }
   function cleanSenderName(raw) {
     var s = cleanCell(raw).replace(/^~\s*/, '');
     s = s.replace(/\((?:[^)]*)\)/g, ' ').replace(/\[[^\]]*\]/g, ' ');
@@ -1318,7 +1337,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       cands = players.filter(function (p) { return p.aliases.some(function (a) { return norm(a).split(' ').indexOf(f) >= 0; }); });
       if (cands.length === 1) return { id: cands[0].id, method: 'nickname in squad list', candidates: [] };
     }
-    // Close spellings of the whole name, then of a lone first name or surname.
+    // Close spellings of the whole name, then of a lone first name or surname (a bounded
+    // distance, which gives up as soon as two names are clearly too far apart).
     var best = 99, bestIds = [];
     players.forEach(function (p) {
       var names = [norm(p.name)].concat(p.aliases.map(norm));
@@ -1327,7 +1347,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         if (!nm) return;
         var allowed = Math.max(1, Math.floor(Math.max(key.length, nm.length) / 6));
         if (Math.abs(key.length - nm.length) > Math.min(allowed, 2)) return;
-        var d = editDistance(key, nm);
+        var d = boundedDistance(key, nm, Math.min(allowed, 2));
         if (d <= allowed && d < 3) {
           if (d < best) { best = d; bestIds = [p.id]; } else if (d === best && bestIds.indexOf(p.id) < 0) bestIds.push(p.id);
         }
@@ -1390,7 +1410,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     // "Won't get there till 2ish" is a late arrival, and "can only do the 2nds" or "happy on the bench" is a yes.
     tt = tt.replace(/\b(?:won'?t|wont|will not|can'?t|cant|cannot)\s+(?:be|get)\s+(?:there|down|in)\s+(?=(?:til|till|until|before)\b)/g, ' late ');
     tt = tt.replace(/\b(?:can'?t|cant|cannot|won'?t) do (?:the )?(?:full )?80\b|\bnot (?:fit|right|up) (?:for|to) (?:the )?(?:full )?80\b/g, ' bench ');
-    var negated = /\b(can'?t|cannot|won'?t|not|out|unavailable)\b/.test(tt);
+    var negated = /\b(can'?t|cannot|won'?t|unavailable|out)\b|\bnot (?:available|avail|coming|playing|in|make|able|free|around|this)\b/.test(tt);
     if (!negated && teamMention(t).length && /\b(only|just|can do|happy to play|available for)\b/.test(t)) tt = 'in ' + tt;
     if (!negated && /\b(happy (?:to (?:sit on|be on|start on|come off)|on|off) the bench|bench is fine|fine (?:on|from) the bench|can (?:sit on|do) the bench|bench only|only (?:the )?bench)\b/.test(tt)) tt = 'in ' + tt;
     // Negations that flip meaning.
@@ -1452,7 +1472,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     if (res.status === 'in' || res.status === 'maybe') {
       if (/\b(bench|impact sub|off the bench|on the bench|half a game|half the game|40 mins?|forty minutes|20 mins?|not (?:the )?full (?:game|80)|not 80|last (?:20|half))\b/.test(tt)) res.conds.bench = true;
       if (teams.length) {
-        var onlyTeam = /\b(only|just)\b/.test(t) || /\bfor (?:the )?(1sts?|2nds?|3rds?|firsts|seconds|thirds)\b/.test(t);
+        var onlyTeam = /\b(only|just)\b/.test(t) || /\bfor (?:the )?(1sts?|2nds?|3rds?|1s|2s|3s|firsts|seconds|thirds)\b/.test(t);
         var negTeam = t.match(/\b(?:not|can'?t do|cannot do|no|not for)\s+(?:the\s+)?(1sts?|firsts|2nds?|seconds|3rds?|thirds)\b/);
         if (negTeam) {
           var neg = teamMention(negTeam[1])[0];
@@ -2035,7 +2055,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       return false;
     };
     // Front-row players across the club this week, and how many each team may name.
-    var frPool = players.filter(function (p) { return p.fr && allEligible(p) && (avail[p.id].status === 'in' || settings.maybes === 'include'); });
+    var frPool = players.filter(function (p) { return p.fr && allEligible(p) && (avail[p.id].status === 'in' || settings.maybes === 'include' || (opts.sticky && own(opts.sticky, p.id))); });
     var plan = planBenches(fmt, settings, frPool.length);
     decisions = decisions.concat(plan.decisions);
 
@@ -2068,9 +2088,12 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       });
       // Every later team should be able to start before this one fills its bench.
       if (settings.fieldAll !== false && ti < nTeams - 1) {
-        var remaining = players.filter(function (p) { return !taken[p.id] && allEligible(p) && (avail[p.id].status === 'in' || useMaybes); }).length;
+        // Players who asked for the bench cannot fill a starting place, but can sit on this bench.
+        var pool = players.filter(function (p) { return !taken[p.id] && allEligible(p) && (avail[p.id].status === 'in' || useMaybes); });
+        var benchOnly = pool.filter(function (p) { return avail[p.id].conds && avail[p.id].conds.bench; }).length;
+        var remaining = pool.length;
         var laterStarters = (nTeams - ti - 1) * fmt.starters;
-        var room = Math.max(0, remaining - laterStarters - fmt.starters);
+        var room = Math.max(0, remaining - benchOnly - laterStarters - fmt.starters) + benchOnly;
         if (room < benchSize) {
           decisions.push({ team: ti, kind: 'bench-for-starters', text: 'Named ' + (fmt.starters + room) + ' rather than ' + (fmt.starters + benchSize) + ' for the ' + team.label + ', so ' + listText(settings.teams.slice(ti + 1).map(function (x) { return 'the ' + x.label; })) + ' can start ' + fmt.starters + ' first: ' + plural(remaining, 'player is', 'players are') + ' available for ' + (nTeams - ti) + ' teams.' });
           benchSize = room;

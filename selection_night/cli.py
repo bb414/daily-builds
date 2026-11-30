@@ -120,8 +120,9 @@ def _well_formed(text):
 
 
 def write_text(path, text):
+    """Writes a text file; a CSV starts with a UTF-8 byte order mark so Excel shows accented names correctly."""
     try:
-        with open(path, 'w', encoding='utf-8', newline='') as f:
+        with open(path, 'w', encoding='utf-8-sig' if path.lower().endswith('.csv') else 'utf-8', newline='') as f:
             f.write(_well_formed(text))
     except OSError as e:
         raise UserError('Cannot write "%s": %s.' % (path, e.strerror or e))
@@ -208,13 +209,89 @@ def heading(text):
 # ---------------------------------------------------------------------------
 # Reading the inputs
 # ---------------------------------------------------------------------------
-def load_squad(path, fmt_id, notes=None):
+def parse_columns(spec):
+    """--columns "positions=Plays,fr=Scrum trained?": {field: header}, with the fields named as in SQUAD_FIELDS."""
+    fields = [f for f, _ in M.SQUAD_FIELDS]
+    out = {}
+    for part in [x.strip() for x in spec.split(',') if x.strip()]:
+        field, sep, header = part.partition('=')
+        field, header = field.strip().lower(), header.strip()
+        if not sep or not field or not header:
+            raise UserError('Each part of --columns needs a field and a header, as in "positions=Plays" (not "%s").' % part)
+        if field not in fields:
+            raise UserError('"%s" in --columns is not a squad field. Use one of: %s.' % (field, ', '.join(fields)))
+        out[field] = header
+    if not out:
+        raise UserError('--columns needs at least one field, as in --columns "positions=Plays,fr=Scrum trained?".')
+    return out
+
+
+def _header_matches(cell, header):
+    a, b = M.js_trim(M.js_string(cell)).lower(), header.lower()
+    return a == b or (M.norm(cell) != '' and M.norm(cell) == M.norm(header))
+
+
+def squad_columns(text, spec, path):
+    """The column map for read_squad with --columns: the usual guesses, with the named headers in their place."""
+    wanted = parse_columns(spec)
+    rows = M.parse_csv(text)
+    auto = M.find_columns(rows, M.SQUAD_COLUMNS)
+    order = ([auto['headerRow']] if auto else []) + [r for r in range(min(len(rows), 20)) if not auto or r != auto['headerRow']]
+    for hr in order:
+        found = {}
+        for field, header in wanted.items():
+            col = next((c for c, cell in enumerate(rows[hr]) if _header_matches(cell, header)), None)
+            if col is None:
+                break
+            found[field] = col
+        else:
+            if auto and auto['headerRow'] == hr:
+                mp = dict(auto['map'])
+            else:
+                guess = M.find_columns([rows[hr]], M.SQUAD_COLUMNS)
+                mp = dict(guess['map']) if guess else {}
+            for field, col in found.items():
+                for other in [k for k, v in mp.items() if v == col and k != field]:
+                    del mp[other]
+                mp[field] = col
+            if mp.get('name') is None and mp.get('first') is None:
+                raise UserError('"%s" has no column the tool reads as the player\'s name; add one to --columns, as in "name=Player".' % path)
+            return {'map': mp, 'headerRow': hr}
+    header_row = rows[auto['headerRow']] if auto else next((r for r in rows if any(r)), [])
+    missing = [h for f, h in wanted.items() if not any(_header_matches(c, h) for c in header_row)]
+    raise UserError('Could not find a column headed %s in "%s" (--columns). Its columns are: %s.'
+                    % (M.list_text(['"%s"' % h for h in missing]), path, ', '.join(c for c in header_row if c) or 'none'))
+
+
+def load_squad(path, fmt_id, notes=None, columns=None):
+    """The squad list: (text, squad). With --columns, squad['squadColumns'] holds the map to save with the project."""
     text = read_text(path, 'squad', notes)
-    squad = M.read_squad(text, {'format': fmt_id})
+    cols = squad_columns(text, columns, path) if columns else None
+    squad = M.read_squad(text, {'format': fmt_id, 'columns': cols['map'] if cols else None, 'headerRow': cols['headerRow'] if cols else 0})
+    squad['squadColumns'] = cols
     if not squad['players']:
         why = squad['problems'][0]['text'] if squad['problems'] else 'There are no player rows under the header row.'
-        raise UserError(('No players found in "%s". ' % path) + why)
+        raise UserError(('No players found in "%s". ' % path) + why + ('' if columns else ' Name the columns with --columns, as in --columns "name=Player".'))
+    warn_squad(squad, fmt_id, path)
     return text, squad
+
+
+def warn_squad(squad, fmt_id, path):
+    """A rugby union squad with no positions or no front-row players has probably had a column missed."""
+    if not M.get_format(fmt_id)['frontRowLaw']:
+        return
+    players = squad['players']
+    missing = []
+    if not any(p['positions'] for p in players):
+        missing.append('no positions')
+    if not any(p['fr'] for p in players):
+        missing.append('no front-row trained players')
+    if not missing:
+        return
+    unused = squad.get('ignored') or []
+    print(textwrap.fill('Warning: %s were found in "%s".%s If a column holds them, name it with --columns, as in --columns "positions=Plays,fr=Scrum trained?".'
+                        % (' and '.join(missing), path, (' Columns not used: ' + ', '.join(unused) + '.') if unused else ''), width(), subsequent_indent='  '),
+          file=sys.stderr)
 
 
 REPLY_FILES = ('.txt', '.csv', '.tsv', '.xlsx', '.xlsm', '.zip')
@@ -549,6 +626,8 @@ def say_team(t, fx, fmt, by_id, training=None):
 
 
 def cmd_pick(args):
+    if args.columns and not args.squad:
+        raise UserError('--columns goes with --squad: it says which columns of the squad list hold what.')
     if args.project:
         if args.squad or args.replies:
             raise UserError('Use --project on its own, or --squad with --replies, not both.')
@@ -565,8 +644,8 @@ def cmd_pick(args):
     fmt = M.get_format(settings['format'])
     read_notes = []
     if args.squad:
-        state['squadText'] = load_squad(args.squad, settings['format'], read_notes)[0]
-        state['squadColumns'] = None
+        text, squad = load_squad(args.squad, settings['format'], read_notes, args.columns)
+        state['squadText'], state['squadColumns'] = text, squad['squadColumns']
         state['sources'] = load_sources(args.replies, settings['format'], read_notes)
     cols = state.get('squadColumns')
     use_cols = isinstance(cols, dict) and M.js_truthy(cols.get('map'))
@@ -695,7 +774,7 @@ def appearance_rows(stats, players, fmt):
 
 
 def cmd_season(args):
-    _, squad = load_squad(args.squad, args.format)
+    _, squad = load_squad(args.squad, args.format, None, args.columns)
     players = squad['players']
     fmt = M.get_format(args.format)
     history, notes = load_history(args.inputs, players)
@@ -817,7 +896,7 @@ def sheet_selection(sheet, players, availability, fmt):
 
 def cmd_check(args):
     fmt = M.get_format(args.format)
-    _, squad = load_squad(args.squad, fmt['id'])
+    _, squad = load_squad(args.squad, fmt['id'], None, args.columns)
     players = squad['players']
     sheet, problems = read_sheet(read_text(args.sheet, 'team sheet'), players, fmt, args.team)
     if not any(numbers for _, numbers in sheet):
@@ -860,7 +939,7 @@ def cmd_check(args):
 # ---------------------------------------------------------------------------
 def replies_availability(args):
     fmt = M.get_format(args.format)
-    _, squad = load_squad(args.squad, fmt['id'])
+    _, squad = load_squad(args.squad, fmt['id'], None, args.columns)
     sources = read_sources(load_sources(args.replies, fmt['id']), fmt['id'])
     date = iso_date(args.date, '--date') if args.date else ''
     return fmt, squad['players'], sources, M.build_availability(squad['players'], sources, {'date': date})
@@ -973,8 +1052,11 @@ def cmd_change(args):
         if not state.get('sent'):
             raise UserError('"%s" is a project with no teams marked as sent. Mark them as sent in the app, or use the team-sheets CSV of that week.' % args.sent)
         settings = apply_settings(state['settings'], args)
+        if args.columns and not args.squad:
+            raise UserError('--columns goes with --squad: it says which columns of the squad list hold what.')
         if args.squad:
-            state['squadText'], state['squadColumns'] = load_squad(args.squad, settings['format'], read_notes)[0], None
+            text_s, squad = load_squad(args.squad, settings['format'], read_notes, args.columns)
+            state['squadText'], state['squadColumns'] = text_s, squad['squadColumns']
         if args.replies:
             state['sources'] = load_sources(args.replies, settings['format'], read_notes)
     else:
@@ -986,11 +1068,11 @@ def cmd_change(args):
         if args.format:
             settings['format'] = args.format
         fmt = M.get_format(settings['format'])
-        squad_text, squad = load_squad(args.squad, fmt['id'], read_notes)
+        squad_text, squad = load_squad(args.squad, fmt['id'], read_notes, args.columns)
         sent, sheet_fixtures = read_sent_sheet(text, squad['players'], fmt, args.sent)
         settings['teams'] = [{'label': t['label'], 'bench': len(t['bench'])} for t in sent['teams']]
         settings = apply_settings(settings, args)
-        state = {'club': '', 'settings': settings, 'squadText': squad_text, 'sources': load_sources(args.replies, fmt['id'], read_notes),
+        state = {'club': '', 'settings': settings, 'squadText': squad_text, 'squadColumns': squad['squadColumns'], 'sources': load_sources(args.replies, fmt['id'], read_notes),
                  'fixtures': sheet_fixtures, 'manual': {}, 'matchFixes': {}, 'locks': {}, 'sent': sent, 'reasons': {}, 'history': []}
     if args.club:
         state['club'] = args.club
@@ -1081,7 +1163,7 @@ def front_row_read(p):
 
 def cmd_squad_check(args, fmt):
     notes = []
-    text, squad = load_squad(args.squad, fmt['id'], notes)
+    text, squad = load_squad(args.squad, fmt['id'], notes, args.columns)
     cols = squad['columns']
     headers = cols.get('headers') or []
     say('Read %s from %s (%s).' % (M.plural(len(squad['players']), 'player'), os.path.basename(args.squad), fmt['name']))
@@ -1120,7 +1202,9 @@ def cmd_squad(args):
     if not args.from_replies:
         raise UserError('Give reply files with --from-replies FILE ... to start or extend a squad list, or proofread one with --squad FILE --check.')
     notes = []
-    players = load_squad(args.squad, fmt['id'], notes)[1]['players'] if args.squad else []
+    if args.columns and not args.squad:
+        raise UserError('--columns goes with --squad: it says which columns of the squad list hold what.')
+    players = load_squad(args.squad, fmt['id'], notes, args.columns)[1]['players'] if args.squad else []
     sources = read_sources(load_sources(args.from_replies, fmt['id'], notes), fmt['id'])
     av = M.build_availability(players, sources, {})
     # A name that could be more than one squad player is listed for the user, not added.
@@ -1252,7 +1336,7 @@ def cmd_ahead(args):
     settings = apply_settings(M.default_settings(), args)
     fmt = M.get_format(settings['format'])
     read_notes = []
-    _, squad = load_squad(args.squad, settings['format'], read_notes)
+    _, squad = load_squad(args.squad, settings['format'], read_notes, args.columns)
     players = squad['players']
     if args.year is not None and not 1900 <= args.year <= 2200:
         raise UserError('--year must be a year such as 2026, not %d.' % args.year)
@@ -1416,7 +1500,7 @@ def training_weeks(players, register, day, stats):
 
 def cmd_training(args):
     notes = []
-    _, squad = load_squad(args.squad, args.format, notes)
+    _, squad = load_squad(args.squad, args.format, notes, args.columns)
     players = squad['players']
     date = iso_date(args.date, '--date') if args.date else ''
     register = M.read_training(read_text(args.register, 'training register', notes), {'today': date or datetime.date.today().isoformat()})
@@ -1540,6 +1624,9 @@ def build_parser():
 
     def squad_options(c, required=True):
         c.add_argument('--squad', metavar='FILE', required=required, help='the squad list, CSV or .xlsx (Name, Positions, Front row trained, Rating, Usual team, ...)')
+        c.add_argument('--columns', metavar='FIELD=HEADER,...',
+                       help='which squad columns hold what, when the headers are not recognised, as in "positions=Plays,fr=Scrum trained?,team=Normally plays for" '
+                            '(fields: ' + ', '.join(f for f, _ in M.SQUAD_FIELDS) + ')')
         c.add_argument('--format', choices=fmt_ids, default='union15' if required else None, metavar='FORMAT', help=fmt_help)
 
     c = command('pick', 'pick this week\'s squads and write the team messages, sheets and calendar',

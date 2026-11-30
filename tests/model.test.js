@@ -307,7 +307,7 @@ describe('classifyText', () => {
     ['In, can do flanker or hooker', 'in', { offers: [6, 7, 2] }], ['yes, can cover 9 and 10', 'in', { offers: [9, 10] }],
     ['in, need a lift though', 'in', { lift: true }], ['In, car share please', 'in', { lift: true }],
     ["I'm in but have to leave early", 'in', { early: true }],
-    ["Harvey's out, calf still bad", 'out', {}, 'harvey'], ['Gus is in', 'in', {}, 'gus'], ["Dave's out", 'out', {}, 'dave'],
+    ["Harvey's out, calf still bad", 'out', { injured: true }, 'harvey'], ['Gus is in', 'in', {}, 'gus'], ["Dave's out", 'out', {}, 'dave'],
     ['in. update: out now, ankle', 'out', { injured: true }], ["Out. Actually I'm in", 'in', {}], ["in, actually can't", 'out', {}],
     ['not out', 'in', {}],
     ["What time's the coach back?", null, {}], ['What time is kick off?', null, {}], ["Who's in for Saturday?", null, {}],
@@ -584,7 +584,7 @@ describe('Picking on the full sample run', () => {
   it('lists the spare players with reasons', () => {
     assert.deepEqual(BASE.selection.spareReasons, {
       'finn-galloway': 'behind James Okafor (1st XV) and Will Dunmore (2nd XV) at lock; arriving late (13:45)',
-      'gus-hollins': 'behind Jonny Akande (1st XV) and Ryan Tolley (2nd XV) at inside centre; bench only, and the benches were full',
+      'gus-hollins': 'behind Jonny Akande (1st XV) and Ryan Tolley (2nd XV) at inside centre; bench only, and there was no room on a bench',
       'lewis-penhaligon': 'replied maybe; behind Sam Okoro (1st XV) and Elliot Varley (2nd XV) at left wing',
       'joe-barrowman': 'behind Ade Ogunleye (2nd XV) at blindside flanker; asked for the 2nd XV',
       'mike-trelawny': 'behind James Okafor (1st XV) and Will Dunmore (2nd XV) at lock',
@@ -632,13 +632,17 @@ describe('Picking on the full sample run', () => {
   it('three teams share 10 front-row players by the plan', () => {
     const r = runSample((st) => { st.settings.teams = [{ label: '1st XV', bench: 8 }, { label: '2nd XV', bench: 5 }, { label: '3rd XV', bench: 3 }]; });
     const ts = r.selection.teams;
-    assert.deepEqual(ts.map((t) => t.benchSize), [3, 0, 0]);
+    assert.deepEqual(ts.map((t) => t.benchSize), [1, 0, 0], 'the 1st XV bench gives way so the 3rd XV can start more players');
     assert.match(r.selection.decisions[0].text, /named 18 rather than 23 for the 1st XV, named 15 rather than 20 for the 2nd XV and named 15 rather than 18 for the 3rd XV/);
+    assert.equal(r.selection.decisions[1].text, 'Named 16 rather than 18 for the 1st XV, so the 2nd XV and the 3rd XV can start 15 first: 46 players are available for 3 teams.');
+    assert.deepEqual(ts.map((t) => t.starters.filter((x) => x.id).length), [15, 15, 12]);
     const all = ts.flatMap(squadIds);
     assert.equal(new Set(all).size, all.length);
     assert.deepEqual(cardTitles(ts[0]), ['yellow: Bench not full']);
-    // Current behaviour: George Tranter said "In for 2nds" (a firm team choice), was not
-    // needed there and sits spare, so the 3rd XV has no tighthead. See the report.
+    // Current behaviour: George Tranter said "In for 2nds" (a firm team choice), was not needed
+    // there and sits spare, so the 3rd XV has no tighthead. The count of 46 includes him, Zach
+    // Amesbury and Joe Barrowman (2nds only) and Gus Hollins (bench only), so the 3rd XV is
+    // still three short. See the report.
     assert.equal(where(r, 'george-tranter'), 'spare');
     assert.deepEqual(cardTitles(ts[2]).slice(0, 2), ['red: Short of starters', 'red: No contested scrums']);
   });
@@ -1880,12 +1884,124 @@ describe('Saved fixes, the name cache and the long register (loops 5 and 6)', ()
     assert.deepEqual(r.availability.counts, { in: 150, out: 50, maybe: 0, unclear: 0, none: 1800 });
     assert.deepEqual(r.selection.teams.map(cardTitles), [['green: Good to go'], ['green: Good to go']]);
   });
-  it.todo('BUG 19: each new unknown sender still costs about 14 ms against 2,000 players (500 senders take about 7 s, 5,000 about 110 s); normalise the squad names once per call');
+  it.todo('BUG 19: each new unknown sender still costs about 12 ms against 2,000 players (500 senders take about 6 s); the model now uses boundedDistance, which did not change that time much');
 });
 
-describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
-  it('BUG 20 current: a timestamp with an hour but no minutes ("9am") reads as midnight', () => {
-    assert.equal(M.parseStamp('3/12/26 9am'), '2026-12-03T00:00');
+describe('Regressions: hour-only timestamps (BUG 20, fixed in the model)', () => {
+  it('"3/12/26 9am" reads as 09:00', () => {
+    assert.deepEqual(['3/12/26 9am', '3/12/26 9 a.m.', '3/12/26 12pm', '3/12/26 at 9'].map((x) => M.parseStamp(x)), ['2026-12-03T09:00', '2026-12-03T09:00', '2026-12-03T12:00', '2026-12-03T00:00']);
   });
-  it.todo('BUG 20 expected: "3/12/26 9am" reads as 09:00', () => assert.equal(M.parseStamp('3/12/26 9am'), '2026-12-03T09:00'));
+});
+
+// A second club's squad list and chat (tests/data/harrowgate), with their own wording.
+const HARROW_DIR = path.join(__dirname, 'data', 'harrowgate');
+const HARROW_SQUAD = fs.readFileSync(path.join(HARROW_DIR, 'harrowgate-squad.csv'), 'utf8');
+const HARROW_CHAT = fs.readFileSync(path.join(HARROW_DIR, 'WhatsApp Chat with Harrowgate Vale Seniors.txt'), 'utf8');
+const harrowRun = (settings) => M.run({ settings: Object.assign(M.defaultSettings(), settings || {}), squadText: HARROW_SQUAD,
+  sources: [{ label: 'WhatsApp', kind: 'whatsapp', text: HARROW_CHAT }], fixtures: [{ date: '2026-12-05' }, { date: '2026-12-05' }] });
+
+describe('Loop 7: squad headers, replies, benches and hand-set conditions', () => {
+  it('reads a squad with other header words: Player name, Known as, Plays, Scrum trained?, Grade (1-5), Normally plays for, C / VC', () => {
+    const r = M.readSquad(HARROW_SQUAD);
+    assert.deepEqual([r.players.length, r.columns.headerRow, r.ignored], [40, 2, ['Shirt']]);
+    assert.deepEqual(r.columns.map, { name: 1, positions: 3, fr: 4, rating: 5, team: 6, aliases: 2, phone: 7, role: 8, kicker: 9, status: 10 });
+    const g = (n) => r.players.find((p) => p.name === n);
+    assert.deepEqual([g('Gareth Pryce').aliases, g('Gareth Pryce').role, g('Gareth Pryce').fr, g('Gareth Pryce').rating, g('Gareth Pryce').team], [['Gaz'], 'C', true, 4, '1s']);
+    assert.deepEqual([g('Rhodri Lloyd').role, g('Rhys Beynon').kicker, g('Jordan Pike').positions.map((x) => x.n), g('Jordan Pike').frFlag], ['VC', true, [6, 7, 8, 2], true]);
+    assert.deepEqual([g('Tyler Banks').fr, g('Adam Kerr').injured, g('Adam Kerr').injuredUntil], [false, true, '2026-12-20']);
+    assert.deepEqual(r.problems.map((x) => x.row), [41, 42, 41, 42], 'Tyler Banks (prop, not trained) and Marco Rossi ("Utility forward")');
+  });
+  it('the Harrowgate chat: answers in the new forms are read', () => {
+    const r = harrowRun();
+    const a = r.availability.avail;
+    assert.deepEqual(r.availability.counts, { in: 30, out: 6, maybe: 2, unclear: 0, none: 2 });
+    assert.deepEqual(['kyle-bassett', 'scott-dyer', 'rhys-beynon', 'ben-talbot', 'steffan-watts', 'nathan-cole', 'lewis-carne'].map((id) => [a[id].status, a[id].conds]),
+      [['in', { late: '14:00' }], ['in', { bench: true }], ['in', {}], ['out', {}], ['out', { injured: true }], ['in', { team: 1 }], ['in', { team: 1 }]]);
+    assert.deepEqual(r.availability.unmatched.map((u) => [u.name, u.method]), [['+44 7700 900417', 'unknown number'], ['Dan Morris', 'no player of that name']]);
+  });
+  it('fieldAll: both Harrowgate teams start 15, Jordan Pike starts, and front-row hold-back leaves no empty place', () => {
+    const sel = harrowRun().selection;
+    assert.deepEqual(sel.teams.map((t) => [t.starters.filter((x) => x.id).length, t.bench.length]), [[15, 1], [15, 0]]);
+    assert.equal(where({ selection: sel }, 'jordan-pike').n, 7);
+    assert.ok(!sel.decisions.some((d) => d.kind === 'fr-kept'));
+    assert.equal(sel.decisions[1].text, 'Named 16 rather than 22 for the 1st XV, so the 2nd XV can start 15 first: 30 players are available for 2 teams.');
+    // Current behaviour: the extra place is counted for Scott Dyer (bench only), but a squad of 16
+    // needs a fourth front-row player (Law 3.8), so it goes to Aled Vaughan as front-row cover and
+    // Scott Dyer stays spare. See the report.
+    assert.deepEqual(sel.teams[0].bench.map((b) => [b.n, b.id, b.why]), [[16, 'aled-vaughan', 'front-row cover']]);
+    assert.deepEqual([sel.spare, sel.spareReasons['scott-dyer']], [['scott-dyer'], 'behind Dewi Hughes (1st XV) and Nathan Cole (2nd XV) at scrum-half; bench only, and there was no room on a bench']);
+    assert.equal(where({ selection: sel }, 'lewis-carne').team, 1, 'Lewis Carne, now read as in for the 2nds, plays for them');
+    for (const t of sel.teams) for (const s of t.starters) assert.notEqual(s.nextBest && s.nextBest.id, 'scott-dyer', 'a bench-only player is never the next best starter');
+    const old = harrowRun({ fieldAll: false }).selection;
+    assert.deepEqual(old.teams.map((t) => [t.starters.filter((x) => x.id).length, t.bench.length]), [[15, 7], [10, 0]], 'fieldAll false: the 1st XV fills its bench first');
+    assert.equal(old.teams[1].checks[0].text, 'Only 10 of 15 starting places are filled. Empty: 7 openside flanker, 8 number 8, 10 fly-half, 13 outside centre, 14 right wing.');
+  });
+  it('fieldAll on a 32-player squad: the 1st XV bench is cut so the 2nd XV starts 15', () => {
+    const POS = ['Loosehead', 'Hooker', 'Tighthead', 'Lock', 'Lock', 'Blindside', 'Openside', 'Number 8', 'Scrum-half', 'Fly-half', 'Left wing', 'Inside centre', 'Outside centre', 'Right wing', 'Full-back'];
+    const rows = [];
+    for (const t of ['A', 'B']) POS.forEach((pos, i) => rows.push([t + 'team P' + i + ' Smith', pos, i < 3 ? 'Yes' : '', t === 'A' ? 4 : 3]));
+    rows.push(['Extra Hooker Jones', 'Hooker', 'Yes', 3], ['Extra Wing Jones', 'Wing', '', 3]);
+    const pick = (fieldAll) => pickAllIn(squadCsv(rows), Object.assign(M.defaultSettings(), { fieldAll })).sel;
+    const on = pick(true), off = pick(false);
+    assert.equal(M.defaultSettings().fieldAll, true);
+    assert.deepEqual(on.teams.map((t) => [t.starters.filter((x) => x.id).length, t.bench.length]), [[15, 2], [15, 0]]);
+    assert.deepEqual(on.decisions.map((d) => d.kind), ['bench-cut', 'bench-for-starters']);
+    assert.equal(on.decisions[1].text, 'Named 17 rather than 18 for the 1st XV, so the 2nd XV can start 15 first: 32 players are available for 2 teams.');
+    assert.deepEqual(off.teams.map((t) => [t.starters.filter((x) => x.id).length, t.bench.length]), [[15, 3], [14, 0]]);
+    assert.deepEqual([off.decisions.map((d) => d.kind), cardTitles(off.teams[1])[0]], [['bench-cut'], 'red: Short of starters']);
+  });
+  it('the sample still picks as before: plenty of players means no bench is cut', () => {
+    assert.ok(!BASE.selection.decisions.some((d) => d.kind === 'bench-for-starters'));
+    assert.deepEqual(BASE.availability.counts, { in: 46, out: 11, maybe: 1, unclear: 0, none: 2 });
+    const tally = BASE.sources[0].replies.reduce((o, r) => { o[r.status] = (o[r.status] || 0) + 1; return o; }, {});
+    assert.deepEqual(tally, { in: 47, out: 9, maybe: 2 }, 'the 58 chat replies read as before, with no unclear');
+  });
+  it('planBenches with no front-row players at all', () => {
+    const p = M.planBenches(U15, M.defaultSettings(), 0);
+    assert.deepEqual([p.bench, p.frCap], [[8, 5], [0, 0]]);
+    assert.equal(p.decisions[0].text, 'No front-row players are available, which is not enough for every team to put out a trained front row of three, so the higher teams take them first. Scrums for the 1st XV and the 2nd XV would be uncontested unless more front-row players reply.');
+  });
+  it('a sent player who now says maybe keeps their place', () => {
+    const sent = M.snapshot(BASE.selection);
+    const sel = runSample((st) => { st.sent = clone(sent); st.manual = { 'sam-okoro': 'maybe' }; }).selection;
+    assert.deepEqual([sel.changes, sel.withdrawn], [[], []]);
+    assert.deepEqual(sel.teams[0].starters[10].parts, { fit: 100, ability: 48, fair: 0, pull: 10, maybe: -35, late: 0, total: 153, stay: 30 });
+    assert.deepEqual(cardTitles(sel.teams[0]), ['yellow: Maybes picked']);
+    assert.equal(runSample((st) => { st.manual = { 'sam-okoro': 'maybe' }; }).selection.spare.includes('sam-okoro'), true, 'not sent: a maybe waits under "short"');
+    assert.equal(runSample((st) => { st.sent = clone(sent); st.manual = { 'sam-okoro': 'maybe' }; st.settings.maybes = 'never'; }).selection.changes[0].out, 'sam-okoro', '"never" still drops him');
+  });
+  it('"next best" never names a bench-only player for a starting place', () => {
+    for (const t of BASE.selection.teams) for (const s of t.starters) if (s.nextBest) assert.ok(!BASE.availability.avail[s.nextBest.id].conds.bench, t.label + ' ' + s.n);
+    assert.equal(BASE.selection.teams[1].starters[11].reason, 'first-choice position, +14 for games missed, usual team', 'Gus Hollins (bench only) is no longer named');
+  });
+  it('manualConds: bench only, one team only, late, and null or false to clear', () => {
+    const av = M.buildAvailability(PLAYERS, [{ label: 'x', kind: 'list', replies: [{ sender: 'Gus Hollins', status: 'in', conds: { bench: true, late: '14:00' } }] }],
+      { manual: { 'tom-hadley': 'in' }, manualConds: { 'tom-hadley': { bench: true }, 'gus-hollins': { bench: false }, nobody: { bench: true } } });
+    assert.deepEqual([av.avail['tom-hadley'].conds, av.avail['gus-hollins'].conds], [{ bench: true }, { late: '14:00' }]);
+    const conds = { 'tom-hadley': { bench: true }, 'kofi-mensah': { team: 1 }, 'finn-galloway': { late: null }, 'gus-hollins': { bench: null }, 'george-tranter': { team: null }, 'josh-ellery': { late: '14:45' } };
+    const r = runSample((st) => { st.manualConds = conds; });
+    const a = r.availability.avail;
+    assert.deepEqual(Object.keys(conds).map((id) => a[id].conds), [{ bench: true }, { team: 1 }, {}, {}, {}, { late: '14:45' }]);
+    assert.deepEqual(Object.keys(conds).map((id) => { const w = where(r, id); return w === 'spare' ? w : w.team + (w.start ? ':' : ':bench:') + w.n; }),
+      ['0:bench:17', '1:3', '0:bench:19', 'spare', '1:1', '0:bench:20']);
+    const back = M.readProject(JSON.stringify(M.makeProject({ manualConds: conds }))).project;
+    assert.deepEqual(back.manualConds, conds);
+    assert.deepEqual([M.makeProject({}).manualConds, M.readProject(JSON.stringify({ app: 'selection-night', version: 1 })).project.manualConds], [{}, {}]);
+  });
+});
+
+describe('Regressions: narrower negation, "for the 2s", and sent players in the front-row plan (BUG 21 and 22, fixed in the model)', () => {
+  it('BUG 21: Lewis Carne is in for the 2nds, and "for the 2s" is as firm as "for the 2nds"', () => {
+    const st = (x) => M.classifyText(x, { format: 'union15' });
+    assert.deepEqual([st('Can only do the 2nds this week, not played for a month').status, st('Can only do the 2nds this week, not played for a month').conds], ['in', { team: 1 }]);
+    assert.deepEqual([st('in for the 2s').conds, st('in for the 2nds').conds, st('in for the 1s').conds], [{ team: 1 }, { team: 1 }, { team: 0 }]);
+    assert.deepEqual(['not played much but in', 'not available', 'definitely not', "in. Actually can't now"].map((x) => st(x).status), ['in', 'out', 'out', 'out']);
+  });
+  it('BUG 22: a sent front-row player who now says maybe stays, and the front-row plan counts him', () => {
+    const sent = M.snapshot(BASE.selection);
+    const sel = runSample((st) => { st.sent = clone(sent); st.manual = { 'dan-whitcombe': 'maybe' }; }).selection;
+    assert.deepEqual(sel.changes, []);
+    assert.equal(where({ selection: sel }, 'dan-whitcombe').n, 3);
+    assert.match(sel.decisions[0].text, /^Only 10 front-row players are available/);
+  });
 });
