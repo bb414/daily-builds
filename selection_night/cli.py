@@ -8,6 +8,7 @@ Run ``python -m selection_night --help`` for the commands:
   merge   combine several reply files into one availability CSV
   chase   print the message chasing players who have not replied
   squad   start or extend a squad list from the replies, or proofread one
+  change  repair the teams already sent after a drop-out and write the change message
 
 Squad lists, replies, season records and team sheets can be CSV or .xlsx; WhatsApp
 exports can be the .txt or the .zip the phone makes.
@@ -488,21 +489,7 @@ def cmd_pick(args):
                                                 'headerRow': cols.get('headerRow') if use_cols else 0})['players']
     if not players:
         raise UserError('No players found in the squad list of "%s".' % args.project)
-    teams = settings['teams']
-    fixtures = [dict(f) if isinstance(f, dict) else {} for f in (state.get('fixtures') or [])][:len(teams)]
-    given = {}
-    for text in args.fixture or []:
-        ti, fx = parse_fixture(text, teams)
-        given[ti] = fx
-    while len(fixtures) < len(teams):
-        fixtures.append({})
-    for ti, fx in given.items():
-        fixtures[ti] = fx
-    known = [f.get('date') for f in fixtures if f.get('date')]
-    default_date = iso_date(args.date, '--date') if args.date else (known[0] if known else next_saturday())
-    for f in fixtures:
-        if not f.get('date'):
-            f['date'] = default_date
+    fixtures, known, default_date = fill_fixtures(state.get('fixtures'), settings['teams'], args)
     state['fixtures'] = fixtures
     notes = []
     if args.history:
@@ -553,7 +540,25 @@ def cmd_pick(args):
     return EXIT_OK
 
 
-def write_pick_files(out_dir, r, state, fixtures):
+def fill_fixtures(base, teams, args):
+    """One fixture per team: those given (project or sent sheet), then --fixture, then --date or next Saturday.
+    Returns (fixtures, the dates that were known, the date used where none was)."""
+    fixtures = [dict(f) if isinstance(f, dict) else {} for f in (base or [])][:len(teams)]
+    while len(fixtures) < len(teams):
+        fixtures.append({})
+    for text in args.fixture or []:
+        ti, fx = parse_fixture(text, teams)
+        fixtures[ti] = fx
+    known = [f.get('date') for f in fixtures if f.get('date')]
+    default_date = iso_date(args.date, '--date') if args.date else (known[0] if known else next_saturday())
+    for f in fixtures:
+        if not f.get('date'):
+            f['date'] = default_date
+    return fixtures, known, default_date
+
+
+def write_pick_files(out_dir, r, state, fixtures, change_text=None):
+    """pick: a message per team and chase.txt; change: change-message.txt. Both: the CSV, calendar and printable sheets."""
     make_dir(out_dir)
     players, sel, av = r['squad']['players'], r['selection'], r['availability']
     written = []
@@ -561,17 +566,21 @@ def write_pick_files(out_dir, r, state, fixtures):
     def put(name, text):
         write_text(os.path.join(out_dir, name), text)
         written.append(name)
-    last = len(sel['teams']) - 1
-    for t in sel['teams']:
-        spare = sel['spare'][:2] if t['index'] == last else []
-        put(M.slug(t['label']) + '-message.txt', M.team_message(t, sel, players, fixtures[t['index']], {'spare': spare}) + '\n')
+    if change_text is not None:
+        put('change-message.txt', (change_text or 'No changes to the teams sent.') + '\n')
+    else:
+        last = len(sel['teams']) - 1
+        for t in sel['teams']:
+            spare = sel['spare'][:2] if t['index'] == last else []
+            put(M.slug(t['label']) + '-message.txt', M.team_message(t, sel, players, fixtures[t['index']], {'spare': spare}) + '\n')
     put('team-sheets.csv', M.to_csv(M.selection_rows(sel, players, fixtures, av)))
     events = [e for e in M.fixture_events(sel, players, fixtures) if e['date']]
     if events:
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         put('matchday.ics', M.make_ics(events, stamp))
     date = fixtures[0].get('date') if fixtures else ''
-    put('chase.txt', M.chase_message(players, av, M.fmt_date(date) if date else '', '') + '\n')
+    if change_text is None:
+        put('chase.txt', M.chase_message(players, av, M.fmt_date(date) if date else '', '') + '\n')
     put('team-sheets.html', report.team_sheets_html(sel, players, fixtures, state.get('club') or ''))
     heading('Wrote %s to %s' % (M.plural(len(written), 'file'), out_dir))
     for name in written:
@@ -817,6 +826,147 @@ def cmd_chase(args):
 
 
 # ---------------------------------------------------------------------------
+# change
+# ---------------------------------------------------------------------------
+SENT_COLUMNS = {'date': ['date', 'match date', 'fixture date'], 'team': ['team', 'xv', 'side', 'squad'], 'opponent': ['opponent', 'opposition', 'v', 'vs', 'against'],
+                'home': ['home or away', 'home away', 'h a'], 'n': ['number', 'no', 'shirt', 'shirt number', 'num', '#'], 'name': ['player', 'name', 'player name']}
+
+
+def read_sent_sheet(text, players, fmt, path):
+    """The teams as sent, from a team-sheets CSV: numbers 1 to the starters start, higher ones are replacements,
+    teams in the order they appear. Returns (snapshot, fixtures)."""
+    rows = M.parse_csv(text)
+    cols = M.find_columns(rows, SENT_COLUMNS)
+    if not cols or cols['map'].get('n') is None or cols['map'].get('name') is None:
+        raise UserError('"%s" needs Number and Player columns: use the team-sheets CSV exported by the app or by pick.' % path)
+    mp, teams, problems = cols['map'], {}, []
+    for r in range(cols['headerRow'] + 1, len(rows)):
+        row = rows[r]
+        if not any(row):
+            continue
+
+        def get(k, row=row):
+            return row[mp[k]] if mp.get(k) is not None and mp[k] < len(row) else ''
+        label = get('team') or 'Team'
+        team = teams.setdefault(label, {'starters': [], 'bench': [], 'fixture': {}})
+        fx = team['fixture']
+        if get('date') and not fx.get('date'):
+            fx['date'] = M.parse_date(get('date'), 'dmy')
+        if get('opponent') and not fx.get('opponent'):
+            fx['opponent'] = get('opponent')
+        if get('home') and not fx.get('home'):
+            fx['home'] = {'home': 'home', 'away': 'away', 'h': 'home', 'a': 'away'}.get(M.norm(get('home')), '')
+        number, name = M.js_parse_int(get('n')), get('name')
+        if number != number or number < 1 or not name or M.norm(name) in ('tbc', 'tba'):
+            continue
+        mm = M.match_name(name, players)
+        if not mm['id']:
+            problems.append('row %d, "%s" (%s)' % (r + 1, name, mm['method']))
+            continue
+        (team['starters'] if number <= fmt['starters'] else team['bench']).append({'n': number, 'id': mm['id']})
+    if problems:
+        raise UserError('Some players in the sent team sheet are not in the squad list: %s.' % '; '.join(problems))
+    if not teams:
+        raise UserError('No teams found in "%s".' % path)
+    snap = {'at': '', 'format': fmt['id'], 'teams': [{'label': label, 'starters': sorted(t['starters'], key=lambda x: x['n']), 'bench': sorted(t['bench'], key=lambda x: x['n'])}
+                                                      for label, t in teams.items()]}
+    return snap, [t['fixture'] for t in teams.values()]
+
+
+def cmd_change(args):
+    read_notes = []
+    text = read_text(args.sent, 'sent team sheet', read_notes)
+    if args.sent.lower().endswith('.json') or text.lstrip().startswith('{'):
+        res = M.read_project(text)
+        if 'error' in res:
+            raise UserError('"%s": %s' % (args.sent, res['error']))
+        state = res['project']
+        if not state.get('sent'):
+            raise UserError('"%s" is a project with no teams marked as sent. Mark them as sent in the app, or use the team-sheets CSV of that week.' % args.sent)
+        settings = apply_settings(state['settings'], args)
+        if args.squad:
+            state['squadText'], state['squadColumns'] = load_squad(args.squad, settings['format'], read_notes)[0], None
+        if args.replies:
+            state['sources'] = load_sources(args.replies, settings['format'], read_notes)
+    else:
+        if not args.squad:
+            raise UserError('Give the squad list with --squad FILE (or pass a project file as --sent).')
+        if not args.replies:
+            raise UserError('Give the latest replies with --replies FILE (a WhatsApp export, form or team-app CSV, or a list).')
+        settings = M.default_settings()
+        if args.format:
+            settings['format'] = args.format
+        fmt = M.get_format(settings['format'])
+        squad_text, squad = load_squad(args.squad, fmt['id'], read_notes)
+        sent, sheet_fixtures = read_sent_sheet(text, squad['players'], fmt, args.sent)
+        settings['teams'] = [{'label': t['label'], 'bench': len(t['bench'])} for t in sent['teams']]
+        settings = apply_settings(settings, args)
+        state = {'club': '', 'settings': settings, 'squadText': squad_text, 'sources': load_sources(args.replies, fmt['id'], read_notes),
+                 'fixtures': sheet_fixtures, 'manual': {}, 'matchFixes': {}, 'locks': {}, 'sent': sent, 'reasons': {}, 'history': []}
+    if args.club:
+        state['club'] = args.club
+    fmt = M.get_format(settings['format'])
+    cols = state.get('squadColumns')
+    use_cols = isinstance(cols, dict) and M.js_truthy(cols.get('map'))
+    players = M.read_squad(state['squadText'], {'format': fmt['id'], 'columns': cols['map'] if use_cols else None,
+                                                'headerRow': cols.get('headerRow') if use_cols else 0})['players']
+    if not players:
+        raise UserError('No players found in the squad list.')
+    manual, reasons = dict(state.get('manual') or {}), dict(state.get('reasons') or {})
+    for item in args.out_of or []:
+        name, _, reason = item.partition(':')
+        mm = M.match_name(name.strip(), players, state.get('matchFixes') or {})
+        if not mm['id'] or mm['id'] == '__ignore':
+            by_id = {p['id']: p for p in players}
+            maybe = ', '.join(by_id[i]['name'] for i in mm['candidates'] if i in by_id)
+            raise UserError('"%s" in --out-of is not a player in the squad list (%s%s).' % (name.strip(), mm['method'], ': ' + maybe if maybe else ''))
+        manual[mm['id']] = 'out'
+        if reason.strip():
+            reasons[mm['id']] = reason.strip()
+    state['manual'], state['reasons'] = manual, reasons
+    fixtures, _, _ = fill_fixtures(state.get('fixtures'), settings['teams'], args)
+    state['fixtures'] = fixtures
+    notes = []
+    if args.history:
+        extra, notes = load_history(args.history, players)
+        state['history'] = merge_history(list(state.get('history') or []), extra)
+    r = M.run(state)
+    sel, by_id = r['selection'], {p['id']: p for p in r['squad']['players']}
+    say('Squad: %s, %s' % (M.plural(len(players), 'player'), fmt['name']))
+    for n in read_notes + notes[:8]:
+        say('  ' + n)
+    sent = state['sent']
+    say('Sent: ' + ', '.join('%s (%d named)' % (t['label'], len(t['starters']) + len(t['bench'])) for t in sent['teams']))
+    if sel.get('withdrawn'):
+        say(textwrap.fill('Dropped out since: ' + ', '.join(by_id[i]['name'] + (' (' + M.js_string(reasons[i]) + ')' if reasons.get(i) else '') if i in by_id else i
+                                                           for i in sel['withdrawn']) + '.', width(), subsequent_indent='  '))
+    message = M.change_message(sel, r['squad']['players'], fixtures, reasons)
+    heading('Change message')
+    if message:
+        for line in message.split('\n'):
+            say(('  ' + line).rstrip())
+    else:
+        say('  No changes: everyone sent is still available, so the teams stand.')
+    for t in sel['teams']:
+        heading('%s checks' % t['label'])
+        for c in t['checks']:
+            say_card(c, 2)
+    if sel['decisions']:
+        heading('Decisions')
+        for d in sel['decisions']:
+            say_bullet(d['text'])
+    if args.out:
+        write_pick_files(args.out, r, state, fixtures, change_text=message)
+    reds = [t['label'] for t in sel['teams'] if any(c['level'] == 'red' for c in t['checks'])]
+    say()
+    if reds:
+        say('Red cards for %s.%s' % (M.list_text(reds), '' if args.no_fail else ' (exit code 2; add --no-fail to ignore)'))
+        return EXIT_OK if args.no_fail else EXIT_PICK_RED
+    say('No red cards.')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
 # squad
 # ---------------------------------------------------------------------------
 def positions_read(p, fmt):
@@ -957,8 +1107,23 @@ def build_parser():
     sub.required = True
 
     def command(name, help_text, description, example):
-        return sub.add_parser(name, help=help_text, description=textwrap.fill(description, 79), epilog='example:\n  ' + example,
+        return sub.add_parser(name, help=help_text, description=textwrap.fill(description, 79, break_on_hyphens=False), epilog='example:\n  ' + example,
                               formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    def selection_options(c, out_help):
+        c.add_argument('--history', metavar='FILE', action='append', help='a season record (CSV or .xlsx), team-sheet CSV, project file or folder of them, for fairness (repeatable)')
+        c.add_argument('--teams', metavar='LIST', help='teams in order with bench sizes, as in "1st XV:8,2nd XV:5" (the default)')
+        c.add_argument('--fairness', type=int, metavar='0-100', help='0 picks the strongest side, 100 shares the games most; default 40')
+        c.add_argument('--fair-window', type=int, metavar='N', help='weekends of history used for fairness; default 6')
+        c.add_argument('--maybes', choices=['short', 'include', 'never'], help='pick maybes only when short (default), always, or never')
+        c.add_argument('--fr-priority', choices=['top', 'most'], help='when front-row players are short: keep the top team\'s bench full (top, default) or name the most players (most)')
+        c.add_argument('--no-protect-scrums', action='store_true', help='do not cut benches to keep every team\'s scrums contested')
+        c.add_argument('--fixture', metavar='SPEC', action='append',
+                       help='"TEAM|YYYY-MM-DD|OPPONENT|home/away|KO HH:MM|MEET HH:MM|VENUE" (later fields optional; add "|MEET PLACE|NOTES" if wanted). Repeat per team')
+        c.add_argument('--date', metavar='DATE', help='match date for teams without a --fixture date; default next Saturday')
+        c.add_argument('--club', metavar='NAME', help='club name for the printed sheets')
+        c.add_argument('--out', metavar='DIR', help=out_help)
+        c.add_argument('--no-fail', action='store_true', help='exit 0 even when a team has a red card')
 
     def squad_options(c, required=True):
         c.add_argument('--squad', metavar='FILE', required=required, help='the squad list, CSV or .xlsx (Name, Positions, Front row trained, Rating, Usual team, ...)')
@@ -973,20 +1138,22 @@ def build_parser():
     squad_options(c, required=False)
     c.add_argument('--replies', metavar='FILE', action='append', help='a reply file or folder: WhatsApp export (.txt or .zip), form or team-app CSV or .xlsx, or a pasted list (repeatable)')
     c.add_argument('--project', metavar='FILE', help='a project file saved by the app (.json), instead of --squad and --replies')
-    c.add_argument('--history', metavar='FILE', action='append', help='a season record (CSV or .xlsx), team-sheet CSV, project file or folder of them, for fairness (repeatable)')
-    c.add_argument('--teams', metavar='LIST', help='teams in order with bench sizes, as in "1st XV:8,2nd XV:5" (the default)')
-    c.add_argument('--fairness', type=int, metavar='0-100', help='0 picks the strongest side, 100 shares the games most; default 40')
-    c.add_argument('--fair-window', type=int, metavar='N', help='weekends of history used for fairness; default 6')
-    c.add_argument('--maybes', choices=['short', 'include', 'never'], help='pick maybes only when short (default), always, or never')
-    c.add_argument('--fr-priority', choices=['top', 'most'], help='when front-row players are short: keep the top team\'s bench full (top, default) or name the most players (most)')
-    c.add_argument('--no-protect-scrums', action='store_true', help='do not cut benches to keep every team\'s scrums contested')
-    c.add_argument('--fixture', metavar='SPEC', action='append',
-                   help='"TEAM|YYYY-MM-DD|OPPONENT|home/away|KO HH:MM|MEET HH:MM|VENUE" (later fields optional; add "|MEET PLACE|NOTES" if wanted). Repeat per team')
-    c.add_argument('--date', metavar='DATE', help='match date for teams without a --fixture date; default next Saturday')
-    c.add_argument('--club', metavar='NAME', help='club name for the printed sheets')
-    c.add_argument('--out', metavar='DIR', help='folder to write the messages, CSV, calendar, chase message and printable sheets')
-    c.add_argument('--no-fail', action='store_true', help='exit 0 even when a team has a red card')
+    selection_options(c, 'folder to write the messages, CSV, calendar, chase message and printable sheets')
     c.set_defaults(func=cmd_pick)
+
+    c = command('change', 'repair the teams already sent after a drop-out and write the change message',
+                'For the Friday-night drop-out. Reads the teams as they were sent (the team-sheets CSV from the app or from pick, or a project '
+                'with teams marked as sent) and the latest replies, keeps everyone sent who is still available where they were, fills the gaps '
+                'with the fewest changes and prints the message to send, with the new referee\'s cards. Bench sizes are those sent unless '
+                '--teams is given. With --out it writes change-message.txt, team-sheets.csv, team-sheets.html and matchday.ics.',
+                'python -m selection_night change --squad squad.csv --sent week/team-sheets.csv --replies chat.txt \\\n'
+                '      --out-of "Tom Hadley:ill" --out week-changed')
+    squad_options(c, required=False)
+    c.add_argument('--sent', metavar='FILE', required=True, help='the teams as sent: team-sheets CSV (or .xlsx) from the app or pick, or a project file with a sent snapshot')
+    c.add_argument('--replies', metavar='FILE', action='append', help='a reply file or folder, as for pick (taken from the project when --sent is one)')
+    c.add_argument('--out-of', metavar='NAME[:REASON]', action='append', help='a player who has dropped out, with an optional reason, as in "Tom Hadley:ill" (repeatable)')
+    selection_options(c, 'folder to write change-message.txt, team-sheets.csv, team-sheets.html and matchday.ics')
+    c.set_defaults(func=cmd_change)
 
     c = command('season', 'merge season records and report appearances, depth and who is due a game',
                 'Merges season-record CSVs, team-sheet CSVs exported by the app and project files (later files replace the same date and '

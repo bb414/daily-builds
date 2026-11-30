@@ -365,6 +365,14 @@ def title_case(s):
     return ' '.join(_cap_first(w) if w else w for w in js_trim(_RE_WS.sub(' ', js_string(s))).split(' '))
 
 
+_RE_UNGUARD = jsre(r"^'(?=[=+@\-])")
+
+
+def unguard(s):
+    """Undoes the quote to_csv puts before a cell starting with = + @ or -, so names survive a round trip."""
+    return _RE_UNGUARD.sub('', _s(s), count=1)
+
+
 # Properties of Object.prototype: a player id equal to one of these gets a suffix in the app.
 _OBJECT_PROTOTYPE = {'constructor', '__defineGetter__', '__defineSetter__', 'hasOwnProperty', '__lookupGetter__', '__lookupSetter__',
                      'isPrototypeOf', 'propertyIsEnumerable', 'toString', 'valueOf', '__proto__', 'toLocaleString'}
@@ -1008,7 +1016,7 @@ def read_squad(text, opts=None):
             continue
 
         def get(f, row=row):
-            return (_at(row, mp[f]) or '') if mp.get(f) is not None else ''
+            return unguard(_at(row, mp[f]) or '') if mp.get(f) is not None else ''
         name = get('name')
         if not name and (get('first') or get('last')):
             name = js_trim(get('first') + ' ' + get('last'))
@@ -1595,7 +1603,7 @@ def read_reply_table(text, opts=None):
         row = rows[r]
         if not any(row):
             continue
-        name = _at(row, mp['name']) if mp.get('name') is not None else ''
+        name = unguard(_at(row, mp['name'])) if mp.get('name') is not None else ''
         if not name and mp.get('first') is not None:
             name = js_trim((_at(row, mp['first']) or '') + ' ' + ((_at(row, mp['last']) or '') if mp.get('last') is not None else ''))
         if not name:
@@ -2002,8 +2010,15 @@ def score_parts(p, pos, ctx):
     a = ctx['avail'].get(p['id']) or {}
     maybe = -35 if a.get('status') == 'maybe' else 0
     late = (-25 if ctx['forStart'] else -10) if a.get('conds') and js_truthy(a['conds'].get('late')) else 0
-    total = fit + ability + fair + pull + maybe + late
-    return {'fit': fit, 'ability': ability, 'fair': fair, 'pull': pull, 'maybe': maybe, 'late': late, 'total': total}
+    sticky = ctx.get('sticky')
+    st = sticky.get(p['id']) if isinstance(sticky, dict) else None
+    here = isinstance(st, dict) and st.get('team') == ctx['teamIndex'] and not isinstance(st.get('team'), bool)
+    stay = STAY_BONUS if here and (st.get('slot') == 'pos:' + js_string(pos) if ctx['forStart'] else st.get('slot') == 'bench') else 0
+    total = fit + ability + fair + pull + maybe + late + stay
+    parts = {'fit': fit, 'ability': ability, 'fair': fair, 'pull': pull, 'maybe': maybe, 'late': late, 'total': total}
+    if stay:
+        parts['stay'] = stay
+    return parts
 
 
 def unit_of(fmt, n):
@@ -2165,7 +2180,8 @@ def pick_teams(players, availability, settings=None, history=None, opts=None):
     for ti in range(n_teams):
         team = settings['teams'][ti]
         bench_size = plan['bench'][ti]
-        ctx = {'fmt': fmt, 'settings': settings, 'deficits': deficits, 'teamOf': team_of, 'teamIndex': ti, 'avail': avail, 'offers': offers, 'forStart': True}
+        ctx = {'fmt': fmt, 'settings': settings, 'deficits': deficits, 'teamOf': team_of, 'teamIndex': ti, 'avail': avail, 'offers': offers, 'forStart': True,
+               'sticky': opts.get('sticky') or None}
 
         def eligible_here(p):
             if taken.get(p['id']):
@@ -2455,6 +2471,8 @@ def _reason_parts(parts):
         bits.append('a maybe')
     if parts['late']:
         bits.append('arriving late')
+    if parts.get('stay'):
+        bits.append('kept from the team sent')
     return ', '.join(bits)
 
 
@@ -2514,7 +2532,8 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
                 why = 'Scrum-half cover'
             else:
                 why = ('Forward cover' if b['why'] == 'forward cover' else 'Back cover') + (', best at ' + ps['name'].lower() if ps else '')
-            b['reason'] = why + ('; covers several positions' if b['versatility'] else '') + (('; +' + js_string(b['parts']['fair']) + ' for games missed') if b['parts'] and b['parts']['fair'] else '')
+            b['reason'] = (why + ('; covers several positions' if b['versatility'] else '') + (('; +' + js_string(b['parts']['fair']) + ' for games missed') if b['parts'] and b['parts']['fair'] else '')
+                           + ('; kept from the team sent' if b['parts'] and b['parts'].get('stay') else ''))
         t['checks'] = team_checks(t, sel, players, by_id, availability, settings, fmt, opts)
     # Why each spare player was not picked.
     reasons = {}
@@ -2827,6 +2846,171 @@ def fixture_events(sel, players, fixtures):
     return events
 
 
+# ---------------------------------------------------------------------------
+# After the team has gone out: drop-outs, the smallest repair and the change message
+# ---------------------------------------------------------------------------
+def snapshot(sel, at=None):
+    """What was sent, kept so later changes can be measured against it."""
+    return {'at': at or '', 'format': sel['format'],
+            'teams': [{'label': t['label'], 'starters': [{'n': s['n'], 'id': s['id']} for s in t['starters'] if s['id']],
+                       'bench': [{'n': b['n'], 'id': b['id']} for b in t['bench']]} for t in sel['teams']]}
+
+
+def slot_map(team_like):
+    m = {}
+    for s in team_like['starters']:
+        if js_truthy(s.get('id')):
+            m[_pkey(s.get('n'))] = s['id']
+    for b in team_like['bench']:
+        m[_pkey(b.get('n'))] = b.get('id')
+    return m
+
+
+def diff_teams(sent, sel):
+    """Every slot whose player differs between what was sent and the selection now."""
+    out = []
+    for ti, t in enumerate(sel['teams']):
+        st = sent['teams'][ti] if ti < len(sent['teams']) else None
+        was, now = (slot_map(st) if js_truthy(st) else {}), slot_map(t)
+        ns = {}
+        for k in js_keys(was) + js_keys(now):
+            ns[k] = True
+        for n in sorted((js_number(k) for k in js_keys(ns)), key=functools.cmp_to_key(lambda a, b: a - b)):
+            k = js_string(n)
+            if (was.get(k) or '') != (now.get(k) or ''):
+                out.append({'team': ti, 'n': n, 'out': was.get(k) or '', 'in': now.get(k) or ''})
+    return out
+
+
+# Keeps every player who was sent and is still available in their place and fills the gaps
+# left by drop-outs with the fewest, best changes. Each player gets a bonus for staying where
+# they were sent, so one normal pick finds whether a spare, a replacement moving up from the
+# bench or a player from a lower team (whose gap is then filled in turn) is the best fix.
+STAY_BONUS = 30
+
+
+def repair_teams(players, availability, settings, history, sent, opts=None):
+    opts = opts or {}
+    avail = availability['avail']
+    sticky, withdrawn = {}, []
+    user_locks = _dict(opts.get('locks'))
+    for ti, t in enumerate(sent['teams']):
+        if ti >= len(settings['teams']):
+            continue
+        for s in t['starters']:
+            sticky[_pkey(s.get('id'))] = {'team': ti, 'slot': 'pos:' + js_string(s.get('n'))}
+        for b in t['bench']:
+            sticky[_pkey(b.get('id'))] = {'team': ti, 'slot': 'bench'}
+    for pid in js_keys(sticky):
+        a, lk = avail.get(pid), user_locks.get(pid)
+        if not a or a['status'] not in ('in', 'maybe') or (isinstance(lk, dict) and lk.get('slot') == 'out'):
+            withdrawn.append(pid)
+    sel = pick_teams(players, availability, settings, history, {'locks': user_locks, 'sticky': sticky, 'date': opts.get('date')})
+    keep_bench_numbers(sel, sent)
+    sel['sent'] = sent
+    sel['withdrawn'] = withdrawn
+    sel['changes'] = diff_teams(sent, sel)
+    return sel
+
+
+def keep_bench_numbers(sel, sent):
+    """Players who stay on a bench keep the number they were sent with; newcomers take the free ones."""
+    starters = get_format(sel['format'])['starters']
+    for ti, t in enumerate(sel['teams']):
+        st = sent['teams'][ti] if ti < len(sent['teams']) else None
+        if not js_truthy(st):
+            continue
+        was = {_pkey(b.get('id')): b.get('n') for b in st['bench']}
+        used = {}
+        for b in t['bench']:
+            if was.get(b['id']) is not None:
+                b['n'] = was[b['id']]
+                used[_pkey(b['n'])] = True
+        free = [n for n in range(starters + 1, starters + max(len(t['bench']), len(st['bench'])) + 1) if not used.get(js_string(n))]
+        for b in t['bench']:
+            if was.get(b['id']) is None:
+                if free:
+                    b['n'] = free.pop(0)
+                else:
+                    b.pop('n', None)  # free.shift() of nothing: undefined, which JSON leaves out
+        t['bench'].sort(key=functools.cmp_to_key(lambda a, b: js_number(a.get('n')) - js_number(b.get('n'))))
+
+
+def change_message(sel, players, fixtures, reasons=None):
+    """The message to send when the team changes after it has gone out."""
+    by_id = {p['id']: p for p in players}
+    fmt = get_format(sel['format'])
+    starters = fmt['starters']
+    changes = sel.get('changes') or []
+    if not changes:
+        return ''
+    sent = sel['sent']
+    where_sent, where_now = {}, {}
+    for ti, t in enumerate(sent['teams']):
+        for s in t['starters'] + t['bench']:
+            where_sent[_pkey(s.get('id'))] = {'team': ti, 'n': s.get('n')}
+    for ti, t in enumerate(sel['teams']):
+        for s in t['starters'] + t['bench']:
+            if s['id']:
+                where_now[s['id']] = {'team': ti, 'n': s.get('n')}
+
+    def name(pid):
+        return by_id[pid]['name'] if pid in by_id else pid
+    lines = []
+    for ti, t in enumerate(sel['teams']):
+        mine = [c for c in changes if c['team'] == ti]
+        if not mine:
+            continue
+        fx = _fixture(fixtures, ti)
+        if lines:
+            lines.append('')
+        lines.append('*Change to the ' + js_string(fixture_title(t, fx)) + '*')
+        outs = []
+        gone = sel.get('withdrawn') or []
+        bench_now = len(t['bench'])
+        bench_was = len(sent['teams'][ti]['bench']) if ti < len(sent['teams']) and js_truthy(sent['teams'][ti]) else 0
+        for c in mine:
+            if not c['out'] or (c['out'] in where_now and where_now[c['out']]['team'] == ti):
+                continue
+            now = where_now.get(c['out'])
+            given = _dict(reasons).get(c['out'])
+            why = given if js_truthy(given) else ''
+            if now:
+                why = 'moves to the ' + js_string(sel['teams'][now['team']]['label'])
+            elif c['out'] not in gone:
+                why = 'stood down, the bench is smaller now' if bench_now < bench_was else 'left out'
+            elif not js_truthy(why):
+                why = 'unavailable'
+            if c['out'] not in outs:
+                outs.append(c['out'])
+                lines.append('Out: ' + js_string(name(c['out'])) + ' (' + js_string(why) + ')')
+        for c in mine:
+            n = c['n']
+            if not c['in']:
+                if n > starters and n > starters + bench_now:
+                    continue
+                lines.append(js_string(n) + '. TBC')
+                continue
+            was = where_sent.get(c['in'])
+            if not was:
+                how = 'in'
+            elif was['team'] == ti:
+                wn = was['n']
+                how = ('up from the bench' if wn > starters and n <= starters else 'to the bench' if n > starters and wn <= starters
+                       else 'moves from ' + js_string(wn))
+            else:
+                how = 'from the ' + js_string(sent['teams'][was['team']]['label'])
+            pos = pos_by_n(fmt, n) if n <= starters else None
+            lines.append(js_string(n) + '. ' + js_string(name(c['in'])) + (', ' + pos['name'].lower() if pos else '') + ' (' + how + ')')
+        if bench_now < bench_was:
+            fr_n = len([s for s in t['starters'] + t['bench'] if s['id'] and s['id'] in by_id and by_id[s['id']]['fr']])
+            law = ''
+            if fmt['frontRowLaw']:
+                law = ': with ' + plural(fr_n, 'front-row player') + ', Law 3.8 allows a squad of ' + str(23 if fr_n >= 6 else 22 if fr_n == 5 else 18 if fr_n == 4 else 15) + '.'
+            lines.append('Replacements now ' + str(bench_now) + (law if fmt['frontRowLaw'] else '.'))
+    return '\n'.join(lines)
+
+
 def history_entries(sel, availability, fixtures, players):
     """Turn this week's selection into history entries (one per team)."""
     av = availability['avail']
@@ -2913,7 +3097,7 @@ def read_history(text, players, opts=None):
         if not d:
             problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ': could not read the date "' + (_at(row, mp['date']) or '') + '".'})
             continue
-        name = _at(row, mp['name']) or ''
+        name = unguard(_at(row, mp['name']) or '')
         mm = match_name(name, players, fixes)
         if mm['id'] == '__ignore':
             continue
@@ -3060,7 +3244,7 @@ def make_project(state):
         src['fixtureColumn'] = s.get('fixtureColumn')
         sources.append(src)
     out['sources'] = sources
-    for key, empty in (('fixtures', []), ('manual', {}), ('matchFixes', {}), ('locks', {}), ('history', [])):
+    for key, empty in (('fixtures', []), ('manual', {}), ('matchFixes', {}), ('locks', {}), ('sent', None), ('reasons', {}), ('history', [])):
         out[key] = state[key] if js_truthy(state.get(key)) else empty
     return out
 
@@ -3100,6 +3284,8 @@ def read_project(text):
         'fixtures': obj['fixtures'] if isinstance(obj.get('fixtures'), list) else [], 'manual': obj_or_empty(obj.get('manual')),
         'matchFixes': obj_or_empty(obj.get('matchFixes')), 'locks': obj_or_empty(obj.get('locks')),
         'history': obj['history'] if isinstance(obj.get('history'), list) else [],
+        'sent': obj['sent'] if isinstance(obj.get('sent'), dict) and isinstance(obj['sent'].get('teams'), list) else None,
+        'reasons': obj_or_empty(obj.get('reasons')),
     }}
 
 
@@ -3167,6 +3353,8 @@ _RE_FMT_BRACKETS = jsre(r'\[[^\]]*\]')
 _RE_FMT_ESCAPED = jsre(r'\\.')
 _RE_FMT_DATE_LETTERS = jsre(r'[dmyhs]', 'i')
 _RE_FMT_GENERAL = jsre(r'^(general|@)$', 'i')
+_RE_FMT_DAY_YEAR = jsre(r'[dy]', 'i')
+_RE_FMT_HOURS = jsre(r'[hs]', 'i')
 
 
 def is_date_format(code):
@@ -3188,8 +3376,8 @@ def js_parse_float(v):
     return float(m.group())
 
 
-def excel_date(v, date1904=False):
-    """Excel day numbers to 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'."""
+def excel_date(v, date1904=False, time_only=False):
+    """Excel day numbers to 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM' ('HH:MM' for a time-only cell on day 0)."""
     x = js_parse_float(v)
     if x != x or x in (_INF, -_INF) or x < 0 or x > 2958465:
         return js_string(v)
@@ -3198,6 +3386,8 @@ def excel_date(v, date1904=False):
     if secs >= 86400:
         days += 1
         secs -= 86400
+    if js_truthy(time_only) and days == 0:
+        return pad2(secs // 3600) + ':' + pad2((secs // 60) % 60)
     base = _days_from_civil(1904, 1, 1) if date1904 else _days_from_civil(1899, 12, 30)
     out = ymd(*_civil_from_days(base + days))
     if secs:
@@ -3258,7 +3448,7 @@ def xlsx_to_rows(files):
     num_fmts, xfs = {}, []
     st = get('xl/styles.xml') or ''
     for t in _X_NUMFMT.findall(st):
-        num_fmts[_pkey(xml_attr(t, 'numFmtId'))] = xml_attr(t, 'formatCode') or ''
+        num_fmts[js_string(xml_attr(t, 'numFmtId'))] = xml_attr(t, 'formatCode') or ''
     cx = _X_CELLXFS.search(st)
     if cx:
         for t in _X_XF.findall(cx.group(0)):
@@ -3270,6 +3460,17 @@ def xlsx_to_rows(files):
             return False
         fid = xfs[i]
         return fid in DATE_FMT_IDS or (num_fmts.get(_pkey(fid)) is not None and is_date_format(num_fmts[_pkey(fid)]))
+
+    # Formats with hours or minutes but no day or year ("h:mm", "[h]:mm") hold a time of day.
+    def is_time_style(s):
+        i = _index(s)
+        fid = xfs[i] if i is not None and i < len(xfs) else None
+        if fid in (18, 19, 20, 21, 45, 46, 47):
+            return True
+        code = ''
+        if num_fmts.get(_pkey(fid)) is not None:
+            code = _RE_FMT_ESCAPED.sub('', _RE_FMT_BRACKETS.sub('h', _RE_FMT_QUOTED.sub('', js_string(num_fmts[_pkey(fid)]))))
+        return bool(code) and not _RE_FMT_DAY_YEAR.search(code) and bool(_RE_FMT_HOURS.search(code))
     sheets = []
     for t in _X_SHEET.findall(wb):
         name = xml_attr(t, 'name') or 'Sheet'
@@ -3305,7 +3506,8 @@ def xlsx_to_rows(files):
                 elif typ in ('str', 'd'):
                     out = v
                 else:
-                    out = excel_date(v, date1904) if v != '' and is_date_style(js_number(s) if s is not None else None) else v
+                    style = js_number(s) if s is not None else None
+                    out = excel_date(v, date1904, is_time_style(js_number(s))) if v != '' and is_date_style(style) else v
                 while len(cells) < ci:
                     cells.append('')
                 if ci >= 0:  # cells[-1] in JavaScript sets a property, not an element
@@ -3360,17 +3562,20 @@ def new_player(name):
             'statusText': '', 'notes': '', 'row': 0}
 
 
-_RE_NUMBER_SENDER = jsre('^[\\s+\\d()\\-.~\u200e\u202a\u202c]+$')
+_RE_NUMBER_SENDER = jsre(r'^[\s+\d()\-.~]+$')
+_RE_TILDE_START = jsre(r'^~\s*')
 
 
 def names_from_replies(unmatched):
     """Names in the replies that are not in the squad yet, to start or extend a squad list."""
-    names, numbers, seen = [], [], {}
+    names, numbers, seen, seen_phone = [], [], {}, {}
     for u in unmatched or []:
-        raw = u.get('name') or ''
+        raw = clean_cell(u.get('name') or '')
         if phone_key(raw) and _RE_NUMBER_SENDER.search(raw):
-            if js_trim(raw) not in numbers:
-                numbers.append(js_trim(raw))
+            pk = phone_key(raw)
+            if not seen_phone.get(pk):
+                seen_phone[pk] = True
+                numbers.append(_RE_TILDE_START.sub('', raw, count=1))
             continue
         nm = title_case(js_trim(_RE_WS.sub(' ', _not_name_to_spaces(clean_sender_name(raw)))))
         k = norm(nm)
@@ -3398,7 +3603,11 @@ def run(state):
     fixtures = state.get('fixtures')
     date = (fixtures[0].get('date') or '') if isinstance(fixtures, list) and fixtures and isinstance(fixtures[0], dict) else ''
     availability = build_availability(squad['players'], sources, {'manual': state.get('manual'), 'matchFixes': state.get('matchFixes'), 'date': date})
-    sel = pick_teams(squad['players'], availability, settings, state.get('history') or [], {'locks': state.get('locks'), 'date': date})
+    sent = state.get('sent')
+    if isinstance(sent, dict) and js_truthy(sent.get('teams')):
+        sel = repair_teams(squad['players'], availability, settings, state.get('history') or [], sent, {'locks': state.get('locks'), 'date': date})
+    else:
+        sel = pick_teams(squad['players'], availability, settings, state.get('history') or [], {'locks': state.get('locks'), 'date': date})
     return {'squad': squad, 'sources': sources, 'availability': availability, 'selection': sel, 'settings': settings}
 
 
@@ -3434,5 +3643,5 @@ JS_API = {
     'fixtureTitle': fixture_title, 'fixtureLine': fixture_line, 'historyEntries': history_entries, 'historyRows': history_rows, 'readHistory': read_history,
     'seasonStats': season_stats, 'depthByWeek': depth_by_week, 'makeProject': make_project, 'readProject': read_project, 'run': run, 'plural': plural, 'listText': list_text,
     'chatEntry': chat_entry, 'xlsxToRows': xlsx_to_rows, 'excelDate': excel_date, 'squadToCSV': squad_to_csv, 'newPlayer': new_player,
-    'namesFromReplies': names_from_replies,
+    'namesFromReplies': names_from_replies, 'snapshot': snapshot, 'diffTeams': diff_teams, 'repairTeams': repair_teams, 'changeMessage': change_message,
 }

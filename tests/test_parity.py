@@ -802,3 +802,125 @@ class SpreadsheetParity(ParityCase):
         self.assertTrue(all(len(line.encode('utf-8')) <= 75 for line in ics.split('\r\n')))
         self.assertIn('\r\nUID:1st-xv-away-at-llanfairpwllgwyngyll-llan-2026-12-05-0@selection-night\r\n', ics)  # slug cut to 40 characters
         self.assertSameCalls([job('makeICS', events, '20261130T180000Z')])
+
+
+@unittest.skipUnless(NODE, SKIP)
+class RepairParity(ParityCase):
+    """Teams marked as sent: snapshot, repair after drop-outs, bench numbers and the change message."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = support.sample_state()
+        first = js(job('run', cls.base))
+        cls.sent = js(job('snapshot', first['selection'], '2026-12-03T21:00'))
+        teams3 = [{'label': '1st XV', 'bench': 8}, {'label': '2nd XV', 'bench': 5}, {'label': '3rd XV', 'bench': 3}]
+        three = copy.deepcopy(cls.base)
+        three['settings']['teams'] = teams3
+        three['fixtures'] = three['fixtures'] + [{'date': '2026-12-05', 'opponent': 'Ashby Quay 3rds', 'home': 'away'}]
+        sent3 = js(job('snapshot', js(job('run', three))['selection']))
+        cls.states = {
+            'sent, no changes': cls.state(),
+            'Tom Hadley withdrawn (ill)': cls.state({'tom-hadley': 'out'}, {'tom-hadley': 'ill'}),
+            'Callum Strachan withdrawn': cls.state({'callum-strachan': 'out'}),
+            'Tom Hadley and Sam Okoro withdrawn': cls.state({'tom-hadley': 'out', 'sam-okoro': 'out'}, {'sam-okoro': 'hamstring'}),
+            'withdrawal and a lock': cls.state({'tom-hadley': 'out'}, {}, {'jake-summers': {'team': 0, 'slot': 'pos:11'}, 'kofi-mensah': {'slot': 'out'}}),
+            'three teams': dict(copy.deepcopy(three), sent=sent3, manual={'tom-hadley': 'out', 'rhys-pengelly': 'out'}, reasons={'rhys-pengelly': 'work'}),
+            'three teams, no changes': dict(copy.deepcopy(three), sent=sent3, reasons={}),
+            'snapshot from fewer teams': cls.state({'tom-hadley': 'out'}, teams=teams3, fixtures=three['fixtures']),
+            'maybe and reply changes': cls.state({'josh-ellery': 'maybe', 'finn-galloway': 'in'}),
+        }
+        names = list(cls.states)
+        cls.js = dict(zip(names, js([job('run', cls.states[k]) for k in names])))
+
+    @classmethod
+    def state(cls, manual=None, reasons=None, locks=None, teams=None, fixtures=None):
+        st = copy.deepcopy(cls.base)
+        st.update(sent=copy.deepcopy(cls.sent), manual=manual or {}, reasons=reasons or {}, locks=locks or {})
+        if teams:
+            st['settings']['teams'] = teams
+        if fixtures:
+            st['fixtures'] = fixtures
+        return st
+
+    def test_runs_after_sending(self):
+        for name, st in self.states.items():
+            with self.subTest(scenario=name):
+                result = M.run(copy.deepcopy(st))
+                expected = self.js[name]
+                self.assertSame([result['selection'].get(k) for k in ('changes', 'withdrawn')],
+                                [expected['selection'].get(k) for k in ('changes', 'withdrawn')], name + ': changes')
+                self.assertSame(result, expected, name)
+        self.assertEqual(self.js['sent, no changes']['selection']['changes'], [])
+        self.assertEqual(self.js['three teams, no changes']['selection']['changes'], [])
+        self.assertTrue(self.js['Tom Hadley withdrawn (ill)']['selection']['changes'])
+
+    def test_json_text_identical(self):
+        st = self.states['Tom Hadley and Sam Okoro withdrawn']
+        self.assertEqual(M.to_json(M.run(copy.deepcopy(st))), js_text(job('run', st)))
+
+    def test_change_messages(self):
+        jobs = []
+        for name, st in self.states.items():
+            r = self.js[name]
+            sel, players = r['selection'], r['squad']['players']
+            jobs += [job('changeMessage', sel, players, st['fixtures'], st['reasons']), job('changeMessage', sel, players, [], None),
+                     job('changeMessage', sel, players, st['fixtures'], {'tom-hadley': '', 'callum-strachan': 'stag do', 'sam-okoro': 4})]
+        results = js(jobs)
+        self.assertEqual(results[0], '')
+        self.assertIn('Out: Tom Hadley (ill)', results[3])
+        self.assertSameCalls(jobs)
+
+    def test_snapshot_diff_and_repair_calls(self):
+        r = self.js['Tom Hadley withdrawn (ill)']
+        sel, players, av = r['selection'], r['squad']['players'], r['availability']
+        moved = copy.deepcopy(sel)
+        moved['teams'][0]['starters'][0]['id'] = ''
+        moved['teams'][1]['bench'] = moved['teams'][1]['bench'][:1]
+        st = self.states['withdrawal and a lock']
+        self.assertSameCalls([
+            job('snapshot', sel), job('snapshot', sel, ''), job('diffTeams', self.sent, sel), job('diffTeams', self.sent, moved),
+            job('diffTeams', {'teams': []}, sel), job('diffTeams', self.sent, {'teams': moved['teams'][:1]}),
+            job('repairTeams', players, av, st['settings'], st['history'], self.sent, {'locks': st['locks'], 'date': '2026-12-05'}),
+            job('repairTeams', players, av, st['settings'], [], self.sent),
+        ])
+
+    def test_project_keeps_sent_and_reasons(self):
+        st = self.states['Tom Hadley withdrawn (ill)']
+        made = js(job('makeProject', st))
+        self.assertSame(py('makeProject', st), made, 'makeProject')
+        self.assertSame(py('makeProject', dict(st, sent=None, reasons=None)), js(job('makeProject', dict(st, sent=None, reasons=None))), 'makeProject without sent')
+        texts = [json.dumps(made), json.dumps(dict(made, sent={'teams': 'x'})), json.dumps(dict(made, sent={'at': 'x'})), json.dumps(dict(made, reasons=[]))]
+        self.assertSameCalls([job('readProject', t) for t in texts])
+        back = js(job('readProject', texts[0]))['project']
+        self.assertSame(M.run(copy.deepcopy(back)), js(job('run', back)), 'run(read_project(make_project(state)))')
+
+
+@unittest.skipUnless(NODE, SKIP)
+class SmallFixParity(ParityCase):
+    """Loop 2's small fixes: guarded names, time-only cells and phone senders."""
+
+    def test_guarded_names_round_trip(self):
+        squad = M.to_csv([['Name', 'Positions', 'Mobile'], ['=Bob Smith', 'Lock', ''], ['-Dan Jones', 'Wing', ''], ['+44 7700 900111', 'Prop', ''], ['@Sam', 'Hooker', ''],
+                          ["'Quoted", 'Centre', ''], ['Tom Hadley', 'Prop', '+44 7700 900879']])
+        replies = M.to_csv([['Name', 'Response'], ['=Bob Smith', 'Yes'], ['-Dan Jones', 'No'], ["'-Dan Jones", 'Maybe']])
+        players = js(job('readSquad', squad))['players']
+        self.assertEqual([p['name'] for p in players][:2], ['=Bob Smith', '-Dan Jones'])
+        history = M.to_csv([['Date', 'Team', 'Number', 'Player', 'Status'], ['2026-11-28', '1st XV', '1', '=Bob Smith', 'Started'], ['2026-11-28', '1st XV', '2', '-Dan Jones', 'Started']])
+        self.assertSameCalls([job('readSquad', squad), job('readReplyTable', replies), job('readHistory', history, players), job('squadToCSV', players),
+                              job('readSquad', js(job('squadToCSV', players)))])
+
+    def test_time_only_cells(self):
+        styles = ('<styleSheet><numFmts count="4"><numFmt numFmtId="164" formatCode="h:mm"/><numFmt numFmtId="165" formatCode="[h]:mm:ss"/>'
+                  '<numFmt numFmtId="166" formatCode="dd/mm/yyyy h:mm"/><numFmt numFmtId="167" formatCode="mm:ss"/></numFmts><cellXfs count="7">'
+                  '<xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="20"/><xf numFmtId="46"/><xf numFmtId="167"/></cellXfs></styleSheet>')
+        cells = ''.join('<c r="%s1" s="%d"><v>%s</v></c>' % (col, s, v) for col, s, v in
+                        (('A', 1, '0.75'), ('B', 2, '1.5'), ('C', 3, '0.5'), ('D', 4, '0.6041666667'), ('E', 5, '0.999999'), ('F', 6, '0.0006944'), ('G', 1, '45996.75'), ('H', 4, '0')))
+        files = workbook([('Times', None, '<row r="1">%s</row>' % cells)], styles=styles)
+        jobs = [job('xlsxToRows', files)] + [job('excelDate', v, d, t) for v in ('0.75', '1.75', '0.9999999', '0', '45996.5', 'x') for d in (False, True) for t in (True, False, None)]
+        self.assertSameCalls(jobs)
+
+    def test_phone_senders(self):
+        unmatched = [{'name': '~\u202f+44 7700 900779'}, {'name': '+447700900779'}, {'name': '\u200e+44 7700 900779\u202c'}, {'name': '07700 900779'},
+                     {'name': '~ 07700 900123'}, {'name': '+1 (555) 010-9999'}, {'name': '\u202a+44 7700 900123\u202c'}, {'name': 'Danny K'}, {'name': '~ Danny K'}]
+        self.assertSameCalls([job('namesFromReplies', unmatched)])
+        self.assertEqual(js(job('namesFromReplies', unmatched))['numbers'], ['+44 7700 900779', '07700 900123', '+1 (555) 010-9999'])

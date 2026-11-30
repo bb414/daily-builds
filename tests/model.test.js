@@ -1294,28 +1294,151 @@ describe('Squad editing helpers', () => {
   });
 });
 
-describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
-  const TIME = '<row r="1"><c r="A1" s="1"><v>0.6041666667</v></c></row>';
-  const TIME_STYLES = '<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="20"/></cellXfs></styleSheet>';
-  it('BUG 12 current: a time-only cell (built-in "h:mm") becomes a date in 1899', () => {
-    assert.deepEqual(rowsOf(TIME, { styles: TIME_STYLES }), [['1899-12-30 14:30']]);
+describe('Regressions: spreadsheet times, the CSV guard and phone senders (fixed in the model)', () => {
+  const TIME = '<row r="1"><c r="A1" s="1"><v>0.6041666667</v></c><c r="B1" s="2"><v>0.5</v></c><c r="C1" s="3"><v>1.25</v></c><c r="D1" s="1"><v>46361.6041666667</v></c></row>';
+  const TIME_STYLES = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="mm:ss"/><numFmt numFmtId="165" formatCode="[h]:mm"/></numFmts>' +
+    '<cellXfs><xf numFmtId="0"/><xf numFmtId="20"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>';
+  it('BUG 12: time-only cells read as HH:MM; a day number with a time format keeps its date', () => {
+    assert.deepEqual(rowsOf(TIME, { styles: TIME_STYLES }), [['14:30', '12:00', '1899-12-31 06:00', '2026-12-05 14:30']]);
+    assert.equal(rowsOf(TIME, { styles: TIME_STYLES, date1904: true })[0][0], '14:30');
+    assert.deepEqual([M.excelDate(0.6041666667, false, true), M.excelDate(0.6041666667), M.excelDate(1.5, false, true)], ['14:30', '1899-12-30 14:30', '1899-12-31 12:00']);
   });
-  it.todo('BUG 12 expected: a time-only cell reads as "14:30"', () => {
-    assert.deepEqual(rowsOf(TIME, { styles: TIME_STYLES }), [['14:30']]);
-  });
-  it("BUG 13 current: squadToCSV's formula guard comes back as part of the name", () => {
+  it('BUG 13: the guard quote toCSV adds is removed again by readSquad, readReplyTable and readHistory', () => {
     const p = M.readSquad('Name,Nickname\n=Evil Knievel,@ek\n').players;
-    assert.deepEqual(M.readSquad(M.squadToCSV(p)).players.map((x) => [x.name, x.aliases]), [["'=Evil Knievel", ['@ek']]]);
+    assert.deepEqual(M.readSquad(M.squadToCSV(p)).players.map((x) => [x.name, x.aliases]), [['=Evil Knievel', ['@ek']]]);
+    const replies = M.readReplyTable(M.toCSV([['Name', 'Response'], ['=Evil Knievel', 'Yes'], ["'plain quote", 'No']])).replies;
+    assert.deepEqual(replies.map((x) => [x.sender, x.status]), [['=Evil Knievel', 'in'], ["'plain quote", 'out']], 'only a quote before = + @ or - is removed');
+    const hist = M.readHistory(M.toCSV(M.historyRows([{ date: '2026-12-05', team: '1st XV', opponent: 'X', starters: [{ n: 1, id: p[0].id }], bench: [] }], p)), p);
+    assert.deepEqual([hist.problems, hist.history[0].starters], [[], [{ n: 1, id: 'evil-knievel' }]]);
   });
-  it.todo('BUG 13 expected: readSquad drops the guard quote, so the name survives the round trip', () => {
-    const p = M.readSquad('Name\n=Evil Knievel\n').players;
-    assert.equal(M.readSquad(M.squadToCSV(p)).players[0].name, '=Evil Knievel');
+  it('BUG 14: namesFromReplies merges one phone number written several ways', () => {
+    assert.deepEqual(M.namesFromReplies([{ name: '+44 7700 123456' }, { name: '\u200e+44 7700 123456' }, { name: '07700 123456' }, { name: '~ +44 7700 654321' }]).numbers,
+      ['+44 7700 123456', '+44 7700 654321']);
   });
-  it('BUG 14 current: namesFromReplies lists one phone number once per written form', () => {
-    assert.deepEqual(M.namesFromReplies([{ name: '+44 7700 123456' }, { name: '\u200e+44 7700 123456' }, { name: '07700 123456' }]).numbers,
-      ['+44 7700 123456', '\u200e+44 7700 123456', '07700 123456']);
+});
+
+describe('Teams marked as sent: snapshot, diffTeams, repairTeams and changeMessage', () => {
+  const SENT = M.snapshot(BASE.selection, '2026-12-03T21:00');
+  const sentRun = (change) => runSample((st) => { st.sent = clone(SENT); if (change) change(st); });
+  const slots = (sel) => sel.teams.map((t) => t.starters.map((s) => s.n + ':' + (s.id || '-')).concat(t.bench.map((b) => b.n + ':' + b.id)));
+  it('snapshot keeps the format, the time sent and each filled slot', () => {
+    assert.deepEqual([SENT.at, SENT.format, SENT.teams.map((t) => [t.label, t.starters.length, t.bench.length])], ['2026-12-03T21:00', 'union15', [['1st XV', 15, 8], ['2nd XV', 15, 3]]]);
+    assert.deepEqual(SENT.teams[0].bench[0], { n: 16, id: 'ollie-brennan' });
+    assert.deepEqual(M.snapshot({ format: 'union15', teams: [{ label: 'X', starters: [{ n: 1, id: '' }, { n: 2, id: 'b' }], bench: [{ n: 16, id: 'c' }] }] }).teams[0],
+      { label: 'X', starters: [{ n: 2, id: 'b' }], bench: [{ n: 16, id: 'c' }] }, 'empty slots are not recorded');
+    assert.deepEqual(M.diffTeams(SENT, BASE.selection), []);
+    assert.deepEqual(M.diffTeams({ teams: [] }, { teams: [{ starters: [{ n: 1, id: 'a' }], bench: [] }] }), [{ team: 0, n: 1, out: '', in: 'a' }]);
   });
-  it.todo('BUG 14 expected: numbers are merged by phone key, without hidden marks', () => {
-    assert.deepEqual(M.namesFromReplies([{ name: '+44 7700 123456' }, { name: '\u200e+44 7700 123456' }, { name: '07700 123456' }]).numbers, ['+44 7700 123456']);
+  it('nothing changes when nothing has changed, and repeated runs stay stable', () => {
+    const r = sentRun();
+    assert.deepEqual([r.selection.changes, r.selection.withdrawn], [[], []]);
+    assert.deepEqual(slots(r.selection), slots(BASE.selection));
+    assert.equal(M.changeMessage(r.selection, PLAYERS, SAMPLE.fixtures, {}), '');
+    const again = runSample((st) => { st.sent = M.snapshot(r.selection); });
+    assert.deepEqual(again.selection.changes, []);
+  });
+
+  const TOM = sentRun((st) => { st.manual = { 'tom-hadley': 'out' }; });
+  it('Tom Hadley out: the smallest repair across both teams', () => {
+    const sel = TOM.selection;
+    assert.deepEqual(sel.withdrawn, ['tom-hadley']);
+    assert.deepEqual(sel.changes, [
+      { team: 0, n: 1, out: 'tom-hadley', in: 'callum-strachan' }, { team: 0, n: 17, out: 'callum-strachan', in: 'dan-whitcombe' },
+      { team: 1, n: 3, out: 'dan-whitcombe', in: 'euan-mcallister' }, { team: 1, n: 16, out: 'euan-mcallister', in: '' },
+      { team: 1, n: 17, out: 'zach-amesbury', in: '' }, { team: 1, n: 18, out: 'danny-kirwan', in: '' }]);
+    assert.deepEqual(sel.teams[0].bench.map((b) => b.n + ':' + b.id), ['16:ollie-brennan', '17:dan-whitcombe', '18:sione-vake', '19:fraser-kilbride',
+      '20:isaac-mwale', '21:alfie-reddan', '22:cameron-frost', '23:dev-raman'], 'everyone else keeps their bench number');
+    assert.deepEqual([sel.teams[1].starters[2].id, sel.teams[1].bench, sel.teams[1].benchSize], ['euan-mcallister', [], 0]);
+    assert.match(sel.decisions[0].text, /^Only 9 front-row players are available, so named 15 rather than 20 for the 2nd XV/);
+    assert.deepEqual(cardTitles(sel.teams[0]), ['green: Good to go']);
+    const changed = new Set(sel.changes.map((c) => c.team + ':' + c.n));
+    SENT.teams.forEach((t, ti) => t.starters.concat(t.bench).forEach((s) => {
+      if (!changed.has(ti + ':' + s.n)) assert.equal(slots(sel)[ti].includes(s.n + ':' + s.id), true, s.id + ' kept at ' + s.n);
+    }));
+  });
+  it('kept players carry the stay bonus and say so', () => {
+    const [t1] = TOM.selection.teams;
+    assert.deepEqual(t1.starters[1].parts, { fit: 100, ability: 36, fair: 0, pull: 10, maybe: 0, late: 0, total: 176, stay: 30 });
+    assert.equal(t1.starters[1].reason, 'first-choice position, usual team, kept from the team sent; next best Ollie Brennan, 124 points to 176');
+    assert.equal(t1.starters[0].parts.stay, undefined, 'Callum moved up, so no bonus at 1');
+    assert.ok(t1.starters.slice(1).every((s) => s.parts.stay === 30));
+    assert.match(t1.bench[0].reason, /; kept from the team sent$/);
+    assert.doesNotMatch(t1.bench[1].reason, /kept from the team sent/, 'Dan Whitcombe is new to the bench');
+  });
+  it('changeMessage for Tom Hadley out', () => {
+    assert.equal(M.changeMessage(TOM.selection, PLAYERS, SAMPLE.fixtures, { 'tom-hadley': 'ill' }), [
+      '*Change to the 1st XV away at Haddon Moor*', 'Out: Tom Hadley (ill)', '1. Callum Strachan, loosehead prop (up from the bench)', '17. Dan Whitcombe (from the 2nd XV)', '',
+      '*Change to the 2nd XV v Tollmere Vale 2nds (home)*', 'Out: Dan Whitcombe (moves to the 1st XV)', 'Out: Zach Amesbury (stood down, the bench is smaller now)',
+      'Out: Danny Kirwan (stood down, the bench is smaller now)', '3. Euan McAllister, tighthead prop (up from the bench)',
+      'Replacements now 0: with 3 front-row players, Law 3.8 allows a squad of 15.'].join('\n'));
+    assert.match(M.changeMessage(TOM.selection, PLAYERS, SAMPLE.fixtures), /^Out: Tom Hadley \(unavailable\)$/m, 'no reason given');
+  });
+  it('a bench player out: a spare takes the same number', () => {
+    const sel = sentRun((st) => { st.manual = { 'fraser-kilbride': 'out' }; }).selection;
+    assert.deepEqual(sel.changes, [{ team: 0, n: 19, out: 'fraser-kilbride', in: 'finn-galloway' }]);
+    assert.equal(M.changeMessage(sel, PLAYERS, SAMPLE.fixtures, { 'fraser-kilbride': 'work' }), '*Change to the 1st XV away at Haddon Moor*\nOut: Fraser Kilbride (work)\n19. Finn Galloway (in)');
+  });
+  it('a starter out with a spare at the same position: the spare comes in and nothing else moves', () => {
+    const sel = sentRun((st) => { st.manual = { 'will-dunmore': 'out' }; }).selection;
+    assert.deepEqual(sel.changes, [{ team: 1, n: 4, out: 'will-dunmore', in: 'mike-trelawny' }]);
+    assert.equal(M.changeMessage(sel, PLAYERS, SAMPLE.fixtures, {}), '*Change to the 2nd XV v Tollmere Vale 2nds (home)*\nOut: Will Dunmore (unavailable)\n4. Mike Trelawny, lock (in)');
+  });
+  it('two drop-outs', () => {
+    const sel = sentRun((st) => { st.manual = { 'tom-hadley': 'out', 'sam-okoro': 'out' }; }).selection;
+    assert.deepEqual(sel.withdrawn, ['tom-hadley', 'sam-okoro']);
+    assert.deepEqual(sel.changes.filter((c) => c.team === 0), [{ team: 0, n: 1, out: 'tom-hadley', in: 'callum-strachan' },
+      { team: 0, n: 11, out: 'sam-okoro', in: 'ibrahim-sesay' }, { team: 0, n: 17, out: 'callum-strachan', in: 'dan-whitcombe' }]);
+    const msg = M.changeMessage(sel, PLAYERS, SAMPLE.fixtures, { 'tom-hadley': 'ill', 'sam-okoro': 'family' }).split('\n');
+    assert.deepEqual(msg.slice(0, 5), ['*Change to the 1st XV away at Haddon Moor*', 'Out: Tom Hadley (ill)', 'Out: Sam Okoro (family)', '1. Callum Strachan, loosehead prop (up from the bench)', '11. Ibrahim Sesay, left wing (from the 2nd XV)']);
+    assert.ok(msg.includes('Out: Ibrahim Sesay (moves to the 1st XV)') && msg.includes('15. Jake Summers, full-back (in)') && msg.includes('14. Patrick Nolan, right wing (moves from 15)'));
+    assert.deepEqual(cardTitles(sel.teams[0]), ['green: Good to go']);
+  });
+  it('a lock set after sending wins over the sent place', () => {
+    const sel = sentRun((st) => { st.locks = { 'gus-hollins': { team: 0, slot: 'pos:12' } }; }).selection;
+    assert.deepEqual([sel.changes, sel.withdrawn], [[{ team: 0, n: 12, out: 'jonny-akande', in: 'gus-hollins' }], []]);
+    assert.ok(sel.spare.includes('jonny-akande'));
+    assert.equal(M.changeMessage(sel, PLAYERS, SAMPLE.fixtures, {}), '*Change to the 1st XV away at Haddon Moor*\nOut: Jonny Akande (left out)\n12. Gus Hollins, inside centre (in)');
+    const bench = sentRun((st) => { st.locks = { 'mike-trelawny': { team: 0, slot: 'bench' } }; }).selection;
+    assert.deepEqual(bench.changes, [{ team: 0, n: 19, out: 'fraser-kilbride', in: 'mike-trelawny' }]);
+  });
+  it('withdrawn lists sent players who are no longer in or maybe, including an "out" lock', () => {
+    assert.deepEqual(sentRun((st) => { st.locks = { 'toby-marsh': { slot: 'out' } }; st.manual = { 'patrick-nolan': 'unclear', 'liam-corrigan': 'maybe' }; }).selection.withdrawn,
+      ['toby-marsh', 'patrick-nolan']);
+  });
+  it('keepBenchNumbers: when the bench grows, kept players keep 16 to 18 and newcomers take the free numbers', () => {
+    const sel = sentRun((st) => { st.manual = { 'jack-moorcroft': 'in' }; }).selection;
+    assert.deepEqual(sel.teams[1].bench.map((b) => b.n + ':' + b.id), ['16:euan-mcallister', '17:zach-amesbury', '18:danny-kirwan', '19:jack-moorcroft', '20:gus-hollins']);
+    assert.deepEqual(sel.changes, [{ team: 1, n: 19, out: '', in: 'jack-moorcroft' }, { team: 1, n: 20, out: '', in: 'gus-hollins' }]);
+    assert.equal(M.changeMessage(sel, PLAYERS, SAMPLE.fixtures, {}), '*Change to the 2nd XV v Tollmere Vale 2nds (home)*\n19. Jack Moorcroft (in)\n20. Gus Hollins (in)');
+  });
+  it('a sent team beyond the current settings is ignored', () => {
+    const r = runSample((st) => { st.sent = clone(SENT); st.sent.teams.push({ label: '3rd XV', starters: [{ n: 1, id: 'jake-summers' }], bench: [] }); });
+    assert.deepEqual([r.selection.changes, r.selection.teams.length], [[], 2]);
+  });
+  it('makeProject and readProject keep what was sent and the reasons', () => {
+    const st = Object.assign(sampleState(), { sent: SENT, reasons: { 'tom-hadley': 'ill' } });
+    const back = M.readProject(JSON.stringify(M.makeProject(st))).project;
+    assert.deepEqual([back.sent, back.reasons], [SENT, { 'tom-hadley': 'ill' }]);
+    assert.deepEqual(M.run(Object.assign({}, back, { manual: { 'tom-hadley': 'out' } })).selection.changes, TOM.selection.changes);
+    assert.deepEqual([M.makeProject({}).sent, M.makeProject({}).reasons], [null, {}]);
+    assert.equal(M.readProject(JSON.stringify({ app: 'selection-night', version: 1, sent: { teams: 'x' } })).project.sent, null);
+  });
+});
+
+describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
+  const SENT = M.snapshot(BASE.selection);
+  const repaired = (manual) => runSample((st) => { st.sent = clone(SENT); st.manual = manual; }).selection;
+  it('BUG 15 current: the repair moves more players than it needs to', () => {
+    // Ade Ogunleye out: Zach Amesbury (level on 134 with Joe Barrowman at 6) moves up and Joe
+    // takes his bench place, though Joe straight in at 6 is one change and keeps Zach's bonus.
+    assert.deepEqual(repaired({ 'ade-ogunleye': 'out' }).changes, [{ team: 1, n: 6, out: 'ade-ogunleye', in: 'zach-amesbury' }, { team: 1, n: 17, out: 'zach-amesbury', in: 'joe-barrowman' }]);
+    // Jonny Akande out: Ibrahim Sesay leaves the 2nd XV for the 1st XV bench (5 points better than
+    // the spare Gus Hollins), so the 2nd XV changes too and Jake Summers (no position) plays full-back.
+    assert.deepEqual(repaired({ 'jonny-akande': 'out' }).changes.map((c) => c.team + ':' + c.n + ':' + c.in),
+      ['0:12:cameron-frost', '0:22:ibrahim-sesay', '1:14:patrick-nolan', '1:15:jake-summers']);
+  });
+  it.todo('BUG 15 expected: a spare who fits is used before a kept player moves', () => {
+    assert.deepEqual(repaired({ 'ade-ogunleye': 'out' }).changes, [{ team: 1, n: 6, out: 'ade-ogunleye', in: 'joe-barrowman' }]);
+    assert.ok(repaired({ 'jonny-akande': 'out' }).changes.every((c) => c.team === 0));
   });
 });

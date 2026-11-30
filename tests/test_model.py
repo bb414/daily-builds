@@ -470,6 +470,54 @@ class SpreadsheetTests(unittest.TestCase):
         self.assertEqual(found, {'names': ['Danny K', 'Ade'], 'numbers': ['+44 7700 900779']})
 
 
+class SentTeamTests(unittest.TestCase):
+    """Teams marked as sent: the repair after a drop-out and the change message."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.state = support.sample_state()
+        cls.sent = M.snapshot(support.sample_run()['selection'], '2026-12-03T21:00')
+
+    def repaired(self, manual=None, reasons=None):
+        st = dict(self.state, sent=self.sent, manual=manual or {}, reasons=reasons or {})
+        r = M.run(st)
+        return r, M.change_message(r['selection'], r['squad']['players'], st['fixtures'], st['reasons'])
+
+    def test_snapshot(self):
+        self.assertEqual([len(t['starters']) + len(t['bench']) for t in self.sent['teams']], [23, 18])
+        self.assertEqual((self.sent['at'], self.sent['format'], self.sent['teams'][0]['starters'][0]), ('2026-12-03T21:00', 'union15', {'n': 1, 'id': 'tom-hadley'}))
+
+    def test_nothing_changed(self):
+        r, message = self.repaired()
+        self.assertEqual((r['selection']['changes'], r['selection']['withdrawn'], message), ([], [], ''))
+        stay = r['selection']['teams'][0]['starters'][0]
+        self.assertEqual(stay['parts']['stay'], M.STAY_BONUS)
+        self.assertIn('kept from the team sent', stay['reason'])
+
+    def test_a_prop_drops_out(self):
+        r, message = self.repaired({'tom-hadley': 'out'}, {'tom-hadley': 'ill'})
+        sel = r['selection']
+        self.assertEqual(sel['withdrawn'], ['tom-hadley'])
+        self.assertEqual(sel['teams'][0]['starters'][0]['id'], 'callum-strachan')
+        self.assertTrue(message.startswith('*Change to the 1st XV away at Haddon Moor*\nOut: Tom Hadley (ill)\n1. Callum Strachan, loosehead prop (up from the bench)'))
+        kept = {b['id']: b['n'] for b in sel['teams'][0]['bench']}
+        self.assertEqual((kept['ollie-brennan'], kept['sione-vake']), (16, 18))  # bench numbers kept
+
+    def test_diff_teams(self):
+        sel = copy.deepcopy(support.sample_run()['selection'])
+        sel['teams'][0]['starters'][1]['id'] = 'aled-rowlands'
+        self.assertEqual(M.diff_teams(self.sent, sel), [{'team': 0, 'n': 2, 'out': 'rhys-pengelly', 'in': 'aled-rowlands'}])
+
+    def test_guarded_names_and_time_cells(self):
+        players = M.read_squad(M.to_csv([['Name'], ['-Dan Jones'], ['=Bob']]))['players']
+        self.assertEqual([p['name'] for p in players], ['-Dan Jones', '=Bob'])
+        self.assertEqual(M.unguard("'+44 7700"), '+44 7700')
+        self.assertEqual(M.unguard("'Tom"), "'Tom")
+        self.assertEqual((M.excel_date('0.75', False, True), M.excel_date('1.75', False, True)), ('18:00', '1899-12-31 18:00'))
+        found = M.names_from_replies([{'name': '~ +44 7700 900779'}, {'name': '07700 900779'}, {'name': '\u202a+44 7700 900123\u202c'}])
+        self.assertEqual(found['numbers'], ['+44 7700 900779', '+44 7700 900123'])
+
+
 class JavaScriptBehaviourTests(unittest.TestCase):
     def test_math_round(self):
         self.assertEqual([M.js_round(x) for x in (2.5, -2.5, 0.49999999999999994, 1.4, -0.6)], [3, -2, 0, 1, -1])

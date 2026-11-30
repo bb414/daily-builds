@@ -259,6 +259,23 @@ table.editor td{vertical-align:top}
   table.editor td[data-l]:not([data-l=""])::before{content:attr(data-l);display:block;font-size:.78rem;color:var(--dim);margin-bottom:2px}
 }
 
+/* weeks ahead: a row of fixture cards and the availability grid */
+.weeks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin-bottom:28px}
+.week{position:relative;border-radius:10px;padding:18px 18px 16px;background:linear-gradient(160deg,var(--locker-lit),var(--locker) 45%,var(--locker-dark));box-shadow:var(--lift);border-top:5px solid var(--kit)}
+.week.tight{border-top-color:var(--yellow)}
+.week.short{border-top-color:var(--red)}
+.week h3{font-size:1.7rem;margin-bottom:2px}
+.week .fx{font-size:.88rem;color:var(--muted);margin:0 0 12px;min-height:2.6em}
+.week .big{font:800 2.6rem/.9 var(--display);color:#fff}
+.week .big small{font:500 .9rem var(--body);color:var(--muted)}
+.week .line{font-size:.92rem;color:var(--muted);margin:6px 0 0}
+.week .verdict{margin:12px 0 0;font-weight:600;font-size:.95rem}
+.week.ok .verdict{color:#8ee2b4}.week.tight .verdict{color:var(--yellow)}.week.short .verdict{color:#ff9e95}
+table.grid td.st{text-align:center;padding:6px 4px}
+table.grid th.wk{text-align:center}
+.dot{display:inline-block;min-width:30px;padding:2px 6px;border-radius:5px;font-size:.78rem;font-weight:600}
+.dot.in{background:var(--kit-soft);color:#8ee2b4}.dot.out{background:rgba(226,72,61,.16);color:#ffa79f}.dot.maybe{background:rgba(242,194,48,.16);color:#f7d673}.dot.none{color:var(--dim)}.dot.unclear{background:var(--sky-soft);color:#a9dcf3}
+
 /* charts */
 .chart{width:100%;height:auto;display:block}
 .chart text{fill:var(--muted);font:500 12px var(--body)}
@@ -545,7 +562,8 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--dim);fon
       <button class="tab" role="tab" id="tab-replies" aria-controls="v-replies" aria-selected="true" data-view="replies"><span class="t"><b>1</b>Replies</span><span class="s" id="ts-replies">Who is in</span></button>
       <button class="tab" role="tab" id="tab-pick" aria-controls="v-pick" aria-selected="false" data-view="pick" tabindex="-1"><span class="t"><b>2</b>Pick</span><span class="s" id="ts-pick">The squads</span></button>
       <button class="tab" role="tab" id="tab-sheet" aria-controls="v-sheet" aria-selected="false" data-view="sheet" tabindex="-1"><span class="t"><b>3</b>Team sheet</span><span class="s" id="ts-sheet">Send it out</span></button>
-      <button class="tab" role="tab" id="tab-season" aria-controls="v-season" aria-selected="false" data-view="season" tabindex="-1"><span class="t"><b>4</b>Season</span><span class="s" id="ts-season">Who has played</span></button>
+      <button class="tab" role="tab" id="tab-ahead" aria-controls="v-ahead" aria-selected="false" data-view="ahead" tabindex="-1"><span class="t"><b>4</b>Weeks ahead</span><span class="s" id="ts-ahead">Can we field two teams?</span></button>
+      <button class="tab" role="tab" id="tab-season" aria-controls="v-season" aria-selected="false" data-view="season" tabindex="-1"><span class="t"><b>5</b>Season</span><span class="s" id="ts-season">Who has played</span></button>
       <button class="tab" role="tab" id="tab-how" aria-controls="v-how" aria-selected="false" data-view="how" tabindex="-1"><span class="t"><b>?</b>How it works</span><span class="s">And its limits</span></button>
     </div>
   </div>
@@ -557,6 +575,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--dim);fon
     <section class="view" id="v-replies" role="tabpanel" aria-labelledby="tab-replies"></section>
     <section class="view" id="v-pick" role="tabpanel" aria-labelledby="tab-pick" hidden></section>
     <section class="view" id="v-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden></section>
+    <section class="view" id="v-ahead" role="tabpanel" aria-labelledby="tab-ahead" hidden></section>
     <section class="view" id="v-season" role="tabpanel" aria-labelledby="tab-season" hidden></section>
     <section class="view" id="v-how" role="tabpanel" aria-labelledby="tab-how" hidden><div class="view-head"><h2>How it works</h2><p class="result">What Selection night reads, how it decides, and where it stops.</p></div>
 <div class="cols two">
@@ -600,7 +619,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--dim);fon
 <div class="print-area" id="print-area" aria-hidden="true"></div>
 <script>
 /* SAMPLE START */
-var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row trained,Rating,Usual team,Nickname,Mobile,Role,Goal kicker,Status\r\nTom Hadley,\"Loosehead, Tighthead\",Yes,4,1st XV,Hads,+44 7700 900879,,,\r\nKofi Mensah,Tighthead prop,Yes,5,1st XV,,07700 900242,,,\r\nRhys Pengelly,Hooker,Yes,4,1st XV,,07700 900698,VC,,\r\nCallum Strachan,LH prop,Yes,4,1st XV,,+44 7700 900158,,,\r\nSione Vake,Tighthead / Loosehead,Yes,4,1st XV,,07700 900440,,,\r\nAled Rowlands,Hooker,Yes,4,1st XV,,07700 900457,,,\r\nOllie Brennan,\"Hooker, Flanker\",Yes,3,2nd XV,,+44 7700 900406,,,\r\nDan Whitcombe,Prop (either side),Yes,3,2nd XV,Whitty,07700 900192,,,\r\nMarcus Ilori,Hooker,Yes,3,2nd XV,,07700 900843,,,\r\nGeorge Tranter,LH,Yes,2,2nd XV,,+44 7700 900779,,,\r\nHarvey Linden,TH,Yes,3,2nd XV,,07700 900959,,,Injured (calf)\r\nJack Moorcroft,LH / TH,Yes,2,2nd XV,,07700 900853,,,\r\nEuan McAllister,Flanker,Yes,3,2nd XV,,+44 7700 900772,,,\r\nJosh Ellery,\"Openside, Blindside\",,4,1st XV,,07700 900992,C,,\r\nMatt Okonjo,Number 8,,5,1st XV,,07700 900754,,,\r\nSeb Lowther,\"Blindside, Lock\",,4,1st XV,,+44 7700 900923,,,\r\nKieran Doherty,Back row,,3,2nd XV,,07700 900791,,,\r\nArthur Penrose,Openside,,3,2nd XV,,07700 900273,,,\r\nLuke Fenwick,\"No. 8, Flanker\",,2,2nd XV,,+44 7700 900419,,,\r\nZach Amesbury,Flanker,,3,2nd XV,,07700 900101,,,\r\nWill Ashworth,Lock,,4,1st XV,Ash,07700 900778,,,\r\nJames Okafor,\"Lock, Blindside\",,5,1st XV,,+44 7700 900311,,,\r\nFinn Galloway,Second row,,3,1st XV,,07700 900201,,,\r\nHamish Byrne,Lock,,3,2nd XV,,07700 900861,,,\r\nNathan Pryor,\"Lock, No 8\",,2,2nd XV,,+44 7700 900764,,,\r\nCharlie Vosper,Scrum-half,,4,1st XV,,07700 900971,,,\r\nAlfie Reddan,\"Scrum-half, Wing\",,3,2nd XV,,07700 900340,,,\r\nDanny Kirwan,SH,,2,2nd XV,,+44 7700 900450,,,\r\nHenry Ashcombe,\"Fly-half, Full-back\",,5,1st XV,,07700 900744,,Yes,\r\nRory Quinlan,\"Fly-half, Centre\",,3,2nd XV,,07700 900486,,Yes,\r\nTheo Barnard,10 / 12,,3,1st XV,,+44 7700 900371,,,\r\nJonny Akande,\"12, 13\",,4,1st XV,,07700 900175,,,\r\nMax Delaney,Outside centre,,4,1st XV,,07700 900930,,,\r\nEd Fairbairn,\"Centre, Wing\",,3,2nd XV,,+44 7700 900957,,,\r\nGus Hollins,Inside centre,,3,2nd XV,,07700 900693,,,\r\nRyan Tolley,Centre,,2,2nd XV,,07700 900627,,,\r\nSam Okoro,\"Wing, Full-back\",,5,1st XV,,+44 7700 900684,,,\r\nArchie Lindqvist,Wing,,4,1st XV,,07700 900737,,,\r\nToby Marsh,\"Full-back, Fly-half\",,4,1st XV,,07700 900126,,Yes,\r\nLewis Penhaligon,Wing,,3,2nd XV,,+44 7700 900174,,,\r\nDom Achterberg,Back three,,3,2nd XV,,07700 900305,,,\r\nPatrick Nolan,Wing,,2,2nd XV,,07700 900505,,,\r\nWill Dunmore,Lock,,2,2nd XV,,+44 7700 900901,,,\r\nTom Seddon,\"Wing, Centre\",,3,2nd XV,,07700 900435,,,\r\nJoe Barrowman,Flanker,,3,2nd XV,,07700 900306,,,\r\nIsaac Mwale,\"Number 8, Lock\",,3,2nd XV,,+44 7700 900290,,,\r\nCameron Frost,Centre,,3,2nd XV,,07700 900167,,,\r\nNoah Pemberton,\"Full-back, Wing\",,3,2nd XV,,07700 900978,,,\r\nOscar Lund,Fly-half,,2,2nd XV,,+44 7700 900320,,,\r\nIbrahim Sesay,Wing,,3,2nd XV,,07700 900304,,,\r\nFraser Kilbride,\"Lock, Blindside\",,3,2nd XV,,07700 900453,,,\r\nLiam Corrigan,Scrum-half,,3,2nd XV,,+44 7700 900910,,,\r\nAde Ogunleye,Back row,,2,2nd XV,,07700 900194,,,\r\nHarry Penfold,\"Centre, Fly-half\",,2,2nd XV,,07700 900364,,,\r\nMike Trelawny,Lock,,2,2nd XV,,+44 7700 900993,,,\r\nConnor Blythe,Flanker,,2,2nd XV,,07700 900893,,,\r\nElliot Varley,Wing,,2,2nd XV,,07700 900929,,,\r\nDev Raman,\"Centre, Wing\",,3,2nd XV,,+44 7700 900920,,,\r\nStuart Gillies,Number 8,,2,2nd XV,,07700 900702,,,\r\nJake Summers,,,,,,07700 900820,,,\r\n","sources":[{"label":"WhatsApp: Corvid Park RFC Squad","kind":"whatsapp","filename":"whatsapp-chat.txt","text":"[28/11/2026, 17:41:09] Corvid Park RFC Squad: \u200eMessages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them.\n[28/11/2026, 17:44:54] Josh Ellery: Great shift today lads, 4 tries away from home. Recovery session Tuesday 7pm\n[28/11/2026, 17:52:19] Matt Okonjo: \u200eimage omitted\n[28/11/2026, 18:05:17] Kofi Mensah: Who's got my boots? Left them in the away changing room\n[28/11/2026, 18:09:36] Ash: in the kit bag mate\n[29/11/2026, 10:30:08] Danny K: out tonight anyone?\n[30/11/2026, 18:02:11] Josh Ellery: Availability for Saturday 5 Dec please lads \ud83c\udfc9\n1sts away at Haddon Moor (KO 2:30, coach at 12)\n2nds home v Tollmere Vale (KO 2pm)\nReply in or out by Thursday 9pm please \ud83d\ude4f\n[30/11/2026, 18:07:04] Tom Hadley: In \ud83d\udc4d\n[30/11/2026, 18:26:33] Kofi Mensah: in\n[30/11/2026, 18:32:18] Rhys Pengelly: Yes mate\n[30/11/2026, 18:37:56] Callum S: in for sat\n[30/11/2026, 18:44:48] Sione Vake: \ud83d\udc4d\n[30/11/2026, 18:57:12] Matt Okonjo: in\n[30/11/2026, 19:09:11] Charlie Vosper: Yes \ud83d\udc4d\n[30/11/2026, 19:20:03] Aled Rowlands: Out sorry lads, brother's wedding\n[30/11/2026, 19:21:52] Matt Okonjo: What time's the coach back?\n[30/11/2026, 19:38:48] Henry Ashcombe: in\n[30/11/2026, 19:45:15] Sam Okoro: in\n[30/11/2026, 19:48:08] Ollie Brennan: In, can do flanker or hooker\n[30/11/2026, 19:53:23] Whitty: yep in\n[30/11/2026, 20:03:15] Theo Barnard: in\n[30/11/2026, 20:19:23] James Okafor: In \ud83d\udcaa\n[30/11/2026, 20:30:01] Ash: In\n[30/11/2026, 20:50:27] Kieran Doherty: Can't this week, working\n[30/11/2026, 20:56:56] Arthur Penrose: 50/50, will confirm Thurs\n[30/11/2026, 21:12:17] Jonny A: In\n[30/11/2026, 21:30:58] Max Delaney: in\n[30/11/2026, 21:37:01] Seb Lowther: yes\n[30/11/2026, 21:38:44] Kofi Mensah: \u200eimage omitted\n[30/11/2026, 22:01:17] Rhys Pengelly: Harvey's out, calf still bad\n[30/11/2026, 22:02:52] Marcus Ilori: Available\n[30/11/2026, 22:09:15] +44 7700 900779: In for 2nds\n[30/11/2026, 22:25:31] Euan McAllister: In. Can cover hooker too\n[30/11/2026, 22:46:27] Luke Fenwick: In\n[30/11/2026, 22:48:40] Zach Amesbury: In for the 2nds please\n[01/12/2026, 08:23:43] Finn Galloway: in, running late though, there by 1:45\n[01/12/2026, 12:14:27] Hamish Byrne: in\n[01/12/2026, 13:14:51] Nathan Pryor: Out, ankle still not right\n[01/12/2026, 13:54:43] Alfie Reddan: in\n[01/12/2026, 14:22:26] Ollie Brennan: Who's on kit wash this week?\n[01/12/2026, 14:42:35] Danny K: In but late, can get there for 2:15\n[01/12/2026, 14:46:24] Rory Quinlan: Out, family thing\n[01/12/2026, 15:13:20] Ed Fairbairn: Yep\n[01/12/2026, 15:21:57] Gus Hollins: in, bench only please, shoulder's still a bit sore\n[01/12/2026, 15:31:27] Ryan Tolley: Can't wait \ud83d\udd25 in\n[01/12/2026, 16:35:36] Sione Vake: This message was deleted\n[01/12/2026, 17:53:00] Archie: Out, away for the weekend\n[01/12/2026, 18:11:28] Toby Marsh: in\n[01/12/2026, 18:41:36] Lewis P: maybe, depends on work\n[01/12/2026, 19:59:21] Patrick Nolan: in, need a lift though\n[01/12/2026, 22:12:18] Josh Ellery: I'm in obviously \ud83d\ude02\n[02/12/2026, 08:33:09] Jake Summers: Count me in, new lad, happy to play anywhere\n[02/12/2026, 12:23:22] Will D: in\n[02/12/2026, 13:06:49] Josh Ellery: Training Thursday 7pm as normal, selection after\n[02/12/2026, 15:09:12] Tom Seddon: Yeah in\n[02/12/2026, 15:25:29] Joe B: in for 2nds\n[02/12/2026, 15:37:38] Toby Marsh: Haha\n[02/12/2026, 16:03:22] Isaac Mwale: available\n[02/12/2026, 16:20:12] Cam Frost: In\n[02/12/2026, 20:25:02] Noah Pemberton: Out, uni exams\n[02/12/2026, 21:07:19] Oscar: in, can play 12 too\n[02/12/2026, 22:38:20] Ibrahim Sesay: Yes\n[03/12/2026, 09:15:52] Fraser Kilbride: in\n[03/12/2026, 11:36:49] Liam C: In\n[03/12/2026, 12:19:52] Ade: \ud83d\udc4d\ud83c\udffe\n[03/12/2026, 16:03:05] Harry Penfold: in\n[03/12/2026, 17:05:12] Mike Trelawny: In. Last season before my knees go \ud83d\ude02\n[03/12/2026, 17:26:13] Elliot V: in\n[03/12/2026, 19:26:43] Dev Raman: in\n[03/12/2026, 19:30:59] Stuart Gillies: Can't, working\n[03/12/2026, 18:47:20] Theo Barnard: Sorry lads, have to pull out, called into work Saturday\n[03/12/2026, 19:02:43] Josh Ellery: No worries Theo. Still need to hear from a few\n"},{"label":"Form responses","kind":"table","filename":"form-responses.csv","text":"Timestamp,Name,Are you available for Sat 5 Dec?,Anything else?\r\n01/12/2026 08:14:52,Dom Achterberg,No,Stag do\r\n02/12/2026 12:40:03,Max Delaney,No,\"Sorry, double booked. Ignore my message in the group\"\r\n02/12/2026 21:16:30,Lewis Penhaligon,Maybe,\r\n03/12/2026 17:55:10,Arthur Penrose,Yes,Can play 2nds or 1sts\r\n03/12/2026 20:09:41,Jack Moorcroft,,\r\n"}],"historyText":"Date,Team,Opponent,Home or away,Number,Player,Status\r\n2026-10-17,1st XV,Ashby Quay,home,1,Kofi Mensah,Started\r\n2026-10-17,1st XV,Ashby Quay,home,2,Marcus Ilori,Started\r\n2026-10-17,1st XV,Ashby Quay,home,3,Sione Vake,Started\r\n2026-10-17,1st XV,Ashby Quay,home,4,Will Ashworth,Started\r\n2026-10-17,1st XV,Ashby Quay,home,5,Finn Galloway,Started\r\n2026-10-17,1st XV,Ashby Quay,home,6,Kieran Doherty,Started\r\n2026-10-17,1st XV,Ashby Quay,home,7,Joe Barrowman,Started\r\n2026-10-17,1st XV,Ashby Quay,home,8,Matt Okonjo,Started\r\n2026-10-17,1st XV,Ashby Quay,home,9,Alfie Reddan,Started\r\n2026-10-17,1st XV,Ashby Quay,home,10,Henry Ashcombe,Started\r\n2026-10-17,1st XV,Ashby Quay,home,11,Archie Lindqvist,Started\r\n2026-10-17,1st XV,Ashby Quay,home,12,Max Delaney,Started\r\n2026-10-17,1st XV,Ashby Quay,home,13,Jonny Akande,Started\r\n2026-10-17,1st XV,Ashby Quay,home,14,Ed Fairbairn,Started\r\n2026-10-17,1st XV,Ashby Quay,home,15,Toby Marsh,Started\r\n2026-10-17,1st XV,Ashby Quay,home,16,Tom Hadley,Replacement\r\n2026-10-17,1st XV,Ashby Quay,home,17,Dan Whitcombe,Replacement\r\n2026-10-17,1st XV,Ashby Quay,home,18,Jack Moorcroft,Replacement\r\n2026-10-17,1st XV,Ashby Quay,home,19,Theo Barnard,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,1,George Tranter,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,2,Ollie Brennan,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,4,Hamish Byrne,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,5,Isaac Mwale,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,6,Euan McAllister,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,7,Connor Blythe,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,8,Nathan Pryor,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,9,Liam Corrigan,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,10,Rory Quinlan,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,11,Noah Pemberton,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,12,Cameron Frost,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,13,Tom Seddon,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,14,Lewis Penhaligon,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,16,Mike Trelawny,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,17,Oscar Lund,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,18,Fraser Kilbride,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,19,Patrick Nolan,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,20,Ryan Tolley,Replacement\r\n2026-10-17,,,,,Rhys Pengelly,Unavailable\r\n2026-10-17,,,,,Callum Strachan,Unavailable\r\n2026-10-17,,,,,Aled Rowlands,Unavailable\r\n2026-10-17,,,,,Harvey Linden,No reply\r\n2026-10-17,,,,,Josh Ellery,Unavailable\r\n2026-10-17,,,,,Seb Lowther,Unavailable\r\n2026-10-17,,,,,Arthur Penrose,Unavailable\r\n2026-10-17,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-10-17,,,,,Zach Amesbury,No reply\r\n2026-10-17,,,,,James Okafor,Unavailable\r\n2026-10-17,,,,,Charlie Vosper,Unavailable\r\n2026-10-17,,,,,Danny Kirwan,Unavailable\r\n2026-10-17,,,,,Gus Hollins,Unavailable\r\n2026-10-17,,,,,Sam Okoro,Unavailable\r\n2026-10-17,,,,,Dom Achterberg,Unavailable\r\n2026-10-17,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-10-17,,,,,Ibrahim Sesay,Unavailable\r\n2026-10-17,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-10-17,,,,,Harry Penfold,No reply\r\n2026-10-17,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-10-17,,,,,Dev Raman,Unavailable\r\n2026-10-17,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-10-24,1st XV,Stoke Ferris,away,1,Kofi Mensah,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,2,Marcus Ilori,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,3,Tom Hadley,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,4,Will Ashworth,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,5,Fraser Kilbride,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,6,Josh Ellery,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,7,Joe Barrowman,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,8,Matt Okonjo,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,9,Charlie Vosper,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,10,Henry Ashcombe,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,11,Archie Lindqvist,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,12,Theo Barnard,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,13,Cameron Frost,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,14,Ibrahim Sesay,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,15,Toby Marsh,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,16,Harvey Linden,Replacement\r\n2026-10-24,1st XV,Stoke Ferris,away,17,Sione Vake,Replacement\r\n2026-10-24,1st XV,Stoke Ferris,away,18,Euan McAllister,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,1,George Tranter,Started\r\n2026-10-24,2nd XV,Brayfield,home,2,Ollie Brennan,Started\r\n2026-10-24,2nd XV,Brayfield,home,3,Jack Moorcroft,Started\r\n2026-10-24,2nd XV,Brayfield,home,4,Isaac Mwale,Started\r\n2026-10-24,2nd XV,Brayfield,home,5,Nathan Pryor,Started\r\n2026-10-24,2nd XV,Brayfield,home,6,Kieran Doherty,Started\r\n2026-10-24,2nd XV,Brayfield,home,7,Connor Blythe,Started\r\n2026-10-24,2nd XV,Brayfield,home,8,Stuart Gillies,Started\r\n2026-10-24,2nd XV,Brayfield,home,9,Danny Kirwan,Started\r\n2026-10-24,2nd XV,Brayfield,home,10,Rory Quinlan,Started\r\n2026-10-24,2nd XV,Brayfield,home,11,Lewis Penhaligon,Started\r\n2026-10-24,2nd XV,Brayfield,home,12,Ed Fairbairn,Started\r\n2026-10-24,2nd XV,Brayfield,home,13,Tom Seddon,Started\r\n2026-10-24,2nd XV,Brayfield,home,14,Elliot Varley,Started\r\n2026-10-24,2nd XV,Brayfield,home,15,Dom Achterberg,Started\r\n2026-10-24,2nd XV,Brayfield,home,16,Hamish Byrne,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,17,Oscar Lund,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,18,Mike Trelawny,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,19,Ryan Tolley,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,20,Harry Penfold,Replacement\r\n2026-10-24,,,,,Rhys Pengelly,No reply\r\n2026-10-24,,,,,Callum Strachan,Unavailable\r\n2026-10-24,,,,,Aled Rowlands,Unavailable\r\n2026-10-24,,,,,Dan Whitcombe,Unavailable\r\n2026-10-24,,,,,Seb Lowther,Unavailable\r\n2026-10-24,,,,,Arthur Penrose,Unavailable\r\n2026-10-24,,,,,Luke Fenwick,Unavailable\r\n2026-10-24,,,,,Zach Amesbury,Unavailable\r\n2026-10-24,,,,,James Okafor,Unavailable\r\n2026-10-24,,,,,Finn Galloway,Unavailable\r\n2026-10-24,,,,,Alfie Reddan,Unavailable\r\n2026-10-24,,,,,Jonny Akande,Unavailable\r\n2026-10-24,,,,,Max Delaney,Unavailable\r\n2026-10-24,,,,,Gus Hollins,Unavailable\r\n2026-10-24,,,,,Sam Okoro,Unavailable\r\n2026-10-24,,,,,Patrick Nolan,\"Available, not picked\"\r\n2026-10-24,,,,,Will Dunmore,Unavailable\r\n2026-10-24,,,,,Noah Pemberton,Unavailable\r\n2026-10-24,,,,,Liam Corrigan,Unavailable\r\n2026-10-24,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-10-24,,,,,Dev Raman,Unavailable\r\n2026-10-31,1st XV,Kingsferry,home,1,Kofi Mensah,Started\r\n2026-10-31,1st XV,Kingsferry,home,2,Aled Rowlands,Started\r\n2026-10-31,1st XV,Kingsferry,home,3,Sione Vake,Started\r\n2026-10-31,1st XV,Kingsferry,home,4,James Okafor,Started\r\n2026-10-31,1st XV,Kingsferry,home,5,Will Ashworth,Started\r\n2026-10-31,1st XV,Kingsferry,home,6,Josh Ellery,Started\r\n2026-10-31,1st XV,Kingsferry,home,7,Joe Barrowman,Started\r\n2026-10-31,1st XV,Kingsferry,home,8,Matt Okonjo,Started\r\n2026-10-31,1st XV,Kingsferry,home,9,Charlie Vosper,Started\r\n2026-10-31,1st XV,Kingsferry,home,10,Henry Ashcombe,Started\r\n2026-10-31,1st XV,Kingsferry,home,11,Noah Pemberton,Started\r\n2026-10-31,1st XV,Kingsferry,home,12,Jonny Akande,Started\r\n2026-10-31,1st XV,Kingsferry,home,13,Max Delaney,Started\r\n2026-10-31,1st XV,Kingsferry,home,14,Alfie Reddan,Started\r\n2026-10-31,1st XV,Kingsferry,home,15,Toby Marsh,Started\r\n2026-10-31,1st XV,Kingsferry,home,16,Rhys Pengelly,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,17,Harvey Linden,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,18,Ollie Brennan,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,19,Finn Galloway,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,20,Theo Barnard,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,1,Jack Moorcroft,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,2,Marcus Ilori,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,4,Hamish Byrne,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,5,Mike Trelawny,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,6,Zach Amesbury,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,7,Arthur Penrose,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,8,Kieran Doherty,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,9,Liam Corrigan,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,10,Harry Penfold,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,11,Dom Achterberg,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,12,Dev Raman,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,13,Ryan Tolley,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,14,Patrick Nolan,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,16,Euan McAllister,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,17,George Tranter,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,18,Cameron Frost,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,19,Rory Quinlan,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,20,Ed Fairbairn,Replacement\r\n2026-10-31,,,,,Tom Hadley,Unavailable\r\n2026-10-31,,,,,Callum Strachan,Unavailable\r\n2026-10-31,,,,,Dan Whitcombe,Unavailable\r\n2026-10-31,,,,,Seb Lowther,Unavailable\r\n2026-10-31,,,,,Luke Fenwick,Unavailable\r\n2026-10-31,,,,,Nathan Pryor,\"Available, not picked\"\r\n2026-10-31,,,,,Danny Kirwan,\"Available, not picked\"\r\n2026-10-31,,,,,Gus Hollins,Unavailable\r\n2026-10-31,,,,,Sam Okoro,Unavailable\r\n2026-10-31,,,,,Archie Lindqvist,Unavailable\r\n2026-10-31,,,,,Lewis Penhaligon,Unavailable\r\n2026-10-31,,,,,Will Dunmore,Unavailable\r\n2026-10-31,,,,,Tom Seddon,Unavailable\r\n2026-10-31,,,,,Isaac Mwale,No reply\r\n2026-10-31,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-10-31,,,,,Ibrahim Sesay,Unavailable\r\n2026-10-31,,,,,Fraser Kilbride,Unavailable\r\n2026-10-31,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-10-31,,,,,Connor Blythe,\"Available, not picked\"\r\n2026-10-31,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-10-31,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-11-07,1st XV,Elmswold,away,1,Tom Hadley,Started\r\n2026-11-07,1st XV,Elmswold,away,2,Aled Rowlands,Started\r\n2026-11-07,1st XV,Elmswold,away,3,Sione Vake,Started\r\n2026-11-07,1st XV,Elmswold,away,4,Seb Lowther,Started\r\n2026-11-07,1st XV,Elmswold,away,5,James Okafor,Started\r\n2026-11-07,1st XV,Elmswold,away,6,Kieran Doherty,Started\r\n2026-11-07,1st XV,Elmswold,away,7,Euan McAllister,Started\r\n2026-11-07,1st XV,Elmswold,away,8,Isaac Mwale,Started\r\n2026-11-07,1st XV,Elmswold,away,9,Charlie Vosper,Started\r\n2026-11-07,1st XV,Elmswold,away,10,Henry Ashcombe,Started\r\n2026-11-07,1st XV,Elmswold,away,11,Sam Okoro,Started\r\n2026-11-07,1st XV,Elmswold,away,12,Jonny Akande,Started\r\n2026-11-07,1st XV,Elmswold,away,13,Ed Fairbairn,Started\r\n2026-11-07,1st XV,Elmswold,away,14,Alfie Reddan,Started\r\n2026-11-07,1st XV,Elmswold,away,15,Toby Marsh,Started\r\n2026-11-07,1st XV,Elmswold,away,16,Rhys Pengelly,Replacement\r\n2026-11-07,1st XV,Elmswold,away,17,Ollie Brennan,Replacement\r\n2026-11-07,1st XV,Elmswold,away,18,Marcus Ilori,Replacement\r\n2026-11-07,1st XV,Elmswold,away,19,Finn Galloway,Replacement\r\n2026-11-07,1st XV,Elmswold,away,20,Theo Barnard,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,1,Jack Moorcroft,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,3,Harvey Linden,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,4,Fraser Kilbride,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,5,Mike Trelawny,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,6,Joe Barrowman,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,7,Zach Amesbury,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,8,Stuart Gillies,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,9,Liam Corrigan,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,10,Rory Quinlan,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,11,Tom Seddon,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,12,Cameron Frost,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,13,Dev Raman,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,14,Lewis Penhaligon,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,15,Dom Achterberg,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,16,George Tranter,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,17,Ibrahim Sesay,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,18,Connor Blythe,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,19,Arthur Penrose,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,20,Elliot Varley,Replacement\r\n2026-11-07,,,,,Kofi Mensah,Unavailable\r\n2026-11-07,,,,,Callum Strachan,Unavailable\r\n2026-11-07,,,,,Dan Whitcombe,Unavailable\r\n2026-11-07,,,,,Josh Ellery,Unavailable\r\n2026-11-07,,,,,Matt Okonjo,Unavailable\r\n2026-11-07,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-11-07,,,,,Will Ashworth,Unavailable\r\n2026-11-07,,,,,Hamish Byrne,No reply\r\n2026-11-07,,,,,Nathan Pryor,Unavailable\r\n2026-11-07,,,,,Danny Kirwan,No reply\r\n2026-11-07,,,,,Max Delaney,Unavailable\r\n2026-11-07,,,,,Gus Hollins,Unavailable\r\n2026-11-07,,,,,Ryan Tolley,\"Available, not picked\"\r\n2026-11-07,,,,,Archie Lindqvist,Unavailable\r\n2026-11-07,,,,,Patrick Nolan,\"Available, not picked\"\r\n2026-11-07,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-07,,,,,Noah Pemberton,No reply\r\n2026-11-07,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-11-07,,,,,Ade Ogunleye,Unavailable\r\n2026-11-07,,,,,Harry Penfold,\"Available, not picked\"\r\n2026-11-14,1st XV,Northcote Park,home,1,Kofi Mensah,Started\r\n2026-11-14,1st XV,Northcote Park,home,2,Rhys Pengelly,Started\r\n2026-11-14,1st XV,Northcote Park,home,3,Sione Vake,Started\r\n2026-11-14,1st XV,Northcote Park,home,4,James Okafor,Started\r\n2026-11-14,1st XV,Northcote Park,home,5,Seb Lowther,Started\r\n2026-11-14,1st XV,Northcote Park,home,6,Josh Ellery,Started\r\n2026-11-14,1st XV,Northcote Park,home,7,Euan McAllister,Started\r\n2026-11-14,1st XV,Northcote Park,home,8,Isaac Mwale,Started\r\n2026-11-14,1st XV,Northcote Park,home,9,Alfie Reddan,Started\r\n2026-11-14,1st XV,Northcote Park,home,10,Henry Ashcombe,Started\r\n2026-11-14,1st XV,Northcote Park,home,11,Archie Lindqvist,Started\r\n2026-11-14,1st XV,Northcote Park,home,12,Max Delaney,Started\r\n2026-11-14,1st XV,Northcote Park,home,13,Jonny Akande,Started\r\n2026-11-14,1st XV,Northcote Park,home,14,Dom Achterberg,Started\r\n2026-11-14,1st XV,Northcote Park,home,15,Toby Marsh,Started\r\n2026-11-14,1st XV,Northcote Park,home,16,Marcus Ilori,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,17,Dan Whitcombe,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,18,Ollie Brennan,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,19,Will Ashworth,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,20,Finn Galloway,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,21,Theo Barnard,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,1,George Tranter,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,3,Jack Moorcroft,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,4,Fraser Kilbride,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,5,Mike Trelawny,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,6,Zach Amesbury,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,7,Arthur Penrose,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,8,Kieran Doherty,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,9,Liam Corrigan,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,10,Rory Quinlan,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,11,Tom Seddon,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,12,Cameron Frost,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,13,Dev Raman,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,14,Noah Pemberton,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,16,Lewis Penhaligon,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,17,Joe Barrowman,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,18,Ibrahim Sesay,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,19,Ed Fairbairn,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,20,Patrick Nolan,Replacement\r\n2026-11-14,,,,,Tom Hadley,Unavailable\r\n2026-11-14,,,,,Callum Strachan,Unavailable\r\n2026-11-14,,,,,Aled Rowlands,Unavailable\r\n2026-11-14,,,,,Harvey Linden,Unavailable\r\n2026-11-14,,,,,Matt Okonjo,Unavailable\r\n2026-11-14,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-11-14,,,,,Hamish Byrne,Unavailable\r\n2026-11-14,,,,,Nathan Pryor,\"Available, not picked\"\r\n2026-11-14,,,,,Charlie Vosper,Unavailable\r\n2026-11-14,,,,,Danny Kirwan,\"Available, not picked\"\r\n2026-11-14,,,,,Gus Hollins,Unavailable\r\n2026-11-14,,,,,Ryan Tolley,\"Available, not picked\"\r\n2026-11-14,,,,,Sam Okoro,Unavailable\r\n2026-11-14,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-14,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-11-14,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-11-14,,,,,Harry Penfold,\"Available, not picked\"\r\n2026-11-14,,,,,Connor Blythe,\"Available, not picked\"\r\n2026-11-14,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-11-14,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-11-21,1st XV,Westbrook Vale,away,1,Kofi Mensah,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,2,Rhys Pengelly,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,3,Sione Vake,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,4,Will Ashworth,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,5,Finn Galloway,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,6,Josh Ellery,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,7,Euan McAllister,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,8,Isaac Mwale,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,9,Charlie Vosper,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,10,Henry Ashcombe,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,11,Archie Lindqvist,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,12,Jonny Akande,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,13,Cameron Frost,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,14,Lewis Penhaligon,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,15,Dom Achterberg,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,16,Aled Rowlands,Replacement\r\n2026-11-21,1st XV,Westbrook Vale,away,17,Callum Strachan,Replacement\r\n2026-11-21,1st XV,Westbrook Vale,away,18,Marcus Ilori,Replacement\r\n2026-11-21,1st XV,Westbrook Vale,away,19,Theo Barnard,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,1,Dan Whitcombe,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,2,Ollie Brennan,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,4,Hamish Byrne,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,5,Mike Trelawny,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,6,Zach Amesbury,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,7,Arthur Penrose,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,8,Kieran Doherty,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,9,Liam Corrigan,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,10,Harry Penfold,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,11,Noah Pemberton,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,12,Gus Hollins,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,13,Ed Fairbairn,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,14,Alfie Reddan,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,16,George Tranter,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,17,Joe Barrowman,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,18,Connor Blythe,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,19,Rory Quinlan,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,20,Patrick Nolan,Replacement\r\n2026-11-21,,,,,Tom Hadley,Unavailable\r\n2026-11-21,,,,,Harvey Linden,No reply\r\n2026-11-21,,,,,Jack Moorcroft,Unavailable\r\n2026-11-21,,,,,Matt Okonjo,No reply\r\n2026-11-21,,,,,Seb Lowther,Unavailable\r\n2026-11-21,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-11-21,,,,,James Okafor,No reply\r\n2026-11-21,,,,,Nathan Pryor,\"Available, not picked\"\r\n2026-11-21,,,,,Danny Kirwan,\"Available, not picked\"\r\n2026-11-21,,,,,Max Delaney,Unavailable\r\n2026-11-21,,,,,Ryan Tolley,\"Available, not picked\"\r\n2026-11-21,,,,,Sam Okoro,Unavailable\r\n2026-11-21,,,,,Toby Marsh,Unavailable\r\n2026-11-21,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-21,,,,,Tom Seddon,Unavailable\r\n2026-11-21,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-11-21,,,,,Ibrahim Sesay,Unavailable\r\n2026-11-21,,,,,Fraser Kilbride,Unavailable\r\n2026-11-21,,,,,Ade Ogunleye,No reply\r\n2026-11-21,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-11-21,,,,,Dev Raman,No reply\r\n2026-11-21,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-11-28,1st XV,Larchmont,home,1,Kofi Mensah,Started\r\n2026-11-28,1st XV,Larchmont,home,2,Rhys Pengelly,Started\r\n2026-11-28,1st XV,Larchmont,home,3,Sione Vake,Started\r\n2026-11-28,1st XV,Larchmont,home,4,Seb Lowther,Started\r\n2026-11-28,1st XV,Larchmont,home,5,Finn Galloway,Started\r\n2026-11-28,1st XV,Larchmont,home,6,Josh Ellery,Started\r\n2026-11-28,1st XV,Larchmont,home,7,Joe Barrowman,Started\r\n2026-11-28,1st XV,Larchmont,home,8,Isaac Mwale,Started\r\n2026-11-28,1st XV,Larchmont,home,9,Charlie Vosper,Started\r\n2026-11-28,1st XV,Larchmont,home,10,Henry Ashcombe,Started\r\n2026-11-28,1st XV,Larchmont,home,11,Archie Lindqvist,Started\r\n2026-11-28,1st XV,Larchmont,home,12,Max Delaney,Started\r\n2026-11-28,1st XV,Larchmont,home,13,Jonny Akande,Started\r\n2026-11-28,1st XV,Larchmont,home,14,Tom Seddon,Started\r\n2026-11-28,1st XV,Larchmont,home,15,Dom Achterberg,Started\r\n2026-11-28,1st XV,Larchmont,home,16,Callum Strachan,Replacement\r\n2026-11-28,1st XV,Larchmont,home,17,Aled Rowlands,Replacement\r\n2026-11-28,1st XV,Larchmont,home,18,Dan Whitcombe,Replacement\r\n2026-11-28,1st XV,Larchmont,home,19,Tom Hadley,Replacement\r\n2026-11-28,1st XV,Larchmont,home,20,Theo Barnard,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,1,Jack Moorcroft,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,2,Marcus Ilori,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,4,Hamish Byrne,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,5,Fraser Kilbride,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,6,Zach Amesbury,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,7,Arthur Penrose,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,8,Luke Fenwick,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,9,Liam Corrigan,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,10,Rory Quinlan,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,11,Dev Raman,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,12,Ed Fairbairn,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,13,Ryan Tolley,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,14,Ibrahim Sesay,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,15,Noah Pemberton,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,16,Euan McAllister,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,17,Ollie Brennan,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,18,Alfie Reddan,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,19,Lewis Penhaligon,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,20,Cameron Frost,Replacement\r\n2026-11-28,,,,,George Tranter,\"Available, not picked\"\r\n2026-11-28,,,,,Harvey Linden,Unavailable\r\n2026-11-28,,,,,Matt Okonjo,Unavailable\r\n2026-11-28,,,,,Kieran Doherty,Unavailable\r\n2026-11-28,,,,,Will Ashworth,No reply\r\n2026-11-28,,,,,James Okafor,Unavailable\r\n2026-11-28,,,,,Nathan Pryor,Unavailable\r\n2026-11-28,,,,,Danny Kirwan,Unavailable\r\n2026-11-28,,,,,Gus Hollins,Unavailable\r\n2026-11-28,,,,,Sam Okoro,Unavailable\r\n2026-11-28,,,,,Toby Marsh,No reply\r\n2026-11-28,,,,,Patrick Nolan,Unavailable\r\n2026-11-28,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-28,,,,,Oscar Lund,No reply\r\n2026-11-28,,,,,Ade Ogunleye,Unavailable\r\n2026-11-28,,,,,Harry Penfold,\"Available, not picked\"\r\n2026-11-28,,,,,Mike Trelawny,\"Available, not picked\"\r\n2026-11-28,,,,,Connor Blythe,\"Available, not picked\"\r\n2026-11-28,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-11-28,,,,,Stuart Gillies,\"Available, not picked\"\r\n","fixtures":[{"date":"2026-12-05","opponent":"Haddon Moor","home":"away","ko":"14:30","meet":"11:45","meetAt":"the clubhouse (coach leaves 12:00)","venue":"Haddon Moor RFC, Moor Lane","notes":"Black socks. Bring a packed lunch for the coach."},{"date":"2026-12-05","opponent":"Tollmere Vale 2nds","home":"home","ko":"14:00","meet":"12:45","meetAt":"the clubhouse","venue":"Corvid Park, pitch 1","notes":"Kit and match balls in the shed. Teas after."}]};
+var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row trained,Rating,Usual team,Nickname,Mobile,Role,Goal kicker,Status\r\nTom Hadley,\"Loosehead, Tighthead\",Yes,4,1st XV,Hads,+44 7700 900879,,,\r\nKofi Mensah,Tighthead prop,Yes,5,1st XV,,07700 900242,,,\r\nRhys Pengelly,Hooker,Yes,4,1st XV,,07700 900698,VC,,\r\nCallum Strachan,LH prop,Yes,4,1st XV,,+44 7700 900158,,,\r\nSione Vake,Tighthead / Loosehead,Yes,4,1st XV,,07700 900440,,,\r\nAled Rowlands,Hooker,Yes,4,1st XV,,07700 900457,,,\r\nOllie Brennan,\"Hooker, Flanker\",Yes,3,2nd XV,,+44 7700 900406,,,\r\nDan Whitcombe,Prop (either side),Yes,3,2nd XV,Whitty,07700 900192,,,\r\nMarcus Ilori,Hooker,Yes,3,2nd XV,,07700 900843,,,\r\nGeorge Tranter,LH,Yes,2,2nd XV,,+44 7700 900779,,,\r\nHarvey Linden,TH,Yes,3,2nd XV,,07700 900959,,,Injured (calf)\r\nJack Moorcroft,LH / TH,Yes,2,2nd XV,,07700 900853,,,\r\nEuan McAllister,Flanker,Yes,3,2nd XV,,+44 7700 900772,,,\r\nJosh Ellery,\"Openside, Blindside\",,4,1st XV,,07700 900992,C,,\r\nMatt Okonjo,Number 8,,5,1st XV,,07700 900754,,,\r\nSeb Lowther,\"Blindside, Lock\",,4,1st XV,,+44 7700 900923,,,\r\nKieran Doherty,Back row,,3,2nd XV,,07700 900791,,,\r\nArthur Penrose,Openside,,3,2nd XV,,07700 900273,,,\r\nLuke Fenwick,\"No. 8, Flanker\",,2,2nd XV,,+44 7700 900419,,,\r\nZach Amesbury,Flanker,,3,2nd XV,,07700 900101,,,\r\nWill Ashworth,Lock,,4,1st XV,Ash,07700 900778,,,\r\nJames Okafor,\"Lock, Blindside\",,5,1st XV,,+44 7700 900311,,,\r\nFinn Galloway,Second row,,3,1st XV,,07700 900201,,,\r\nHamish Byrne,Lock,,3,2nd XV,,07700 900861,,,\r\nNathan Pryor,\"Lock, No 8\",,2,2nd XV,,+44 7700 900764,,,\r\nCharlie Vosper,Scrum-half,,4,1st XV,,07700 900971,,,\r\nAlfie Reddan,\"Scrum-half, Wing\",,3,2nd XV,,07700 900340,,,\r\nDanny Kirwan,SH,,2,2nd XV,,+44 7700 900450,,,\r\nHenry Ashcombe,\"Fly-half, Full-back\",,5,1st XV,,07700 900744,,Yes,\r\nRory Quinlan,\"Fly-half, Centre\",,3,2nd XV,,07700 900486,,Yes,\r\nTheo Barnard,10 / 12,,3,1st XV,,+44 7700 900371,,,\r\nJonny Akande,\"12, 13\",,4,1st XV,,07700 900175,,,\r\nMax Delaney,Outside centre,,4,1st XV,,07700 900930,,,\r\nEd Fairbairn,\"Centre, Wing\",,3,2nd XV,,+44 7700 900957,,,\r\nGus Hollins,Inside centre,,3,2nd XV,,07700 900693,,,\r\nRyan Tolley,Centre,,2,2nd XV,,07700 900627,,,\r\nSam Okoro,\"Wing, Full-back\",,5,1st XV,,+44 7700 900684,,,\r\nArchie Lindqvist,Wing,,4,1st XV,,07700 900737,,,\r\nToby Marsh,\"Full-back, Fly-half\",,4,1st XV,,07700 900126,,Yes,\r\nLewis Penhaligon,Wing,,3,2nd XV,,+44 7700 900174,,,\r\nDom Achterberg,Back three,,3,2nd XV,,07700 900305,,,\r\nPatrick Nolan,Wing,,2,2nd XV,,07700 900505,,,\r\nWill Dunmore,Lock,,2,2nd XV,,+44 7700 900901,,,\r\nTom Seddon,\"Wing, Centre\",,3,2nd XV,,07700 900435,,,\r\nJoe Barrowman,Flanker,,3,2nd XV,,07700 900306,,,\r\nIsaac Mwale,\"Number 8, Lock\",,3,2nd XV,,+44 7700 900290,,,\r\nCameron Frost,Centre,,3,2nd XV,,07700 900167,,,\r\nNoah Pemberton,\"Full-back, Wing\",,3,2nd XV,,07700 900978,,,\r\nOscar Lund,Fly-half,,2,2nd XV,,+44 7700 900320,,,\r\nIbrahim Sesay,Wing,,3,2nd XV,,07700 900304,,,\r\nFraser Kilbride,\"Lock, Blindside\",,3,2nd XV,,07700 900453,,,\r\nLiam Corrigan,Scrum-half,,3,2nd XV,,+44 7700 900910,,,\r\nAde Ogunleye,Back row,,2,2nd XV,,07700 900194,,,\r\nHarry Penfold,\"Centre, Fly-half\",,2,2nd XV,,07700 900364,,,\r\nMike Trelawny,Lock,,2,2nd XV,,+44 7700 900993,,,\r\nConnor Blythe,Flanker,,2,2nd XV,,07700 900893,,,\r\nElliot Varley,Wing,,2,2nd XV,,07700 900929,,,\r\nDev Raman,\"Centre, Wing\",,3,2nd XV,,+44 7700 900920,,,\r\nStuart Gillies,Number 8,,2,2nd XV,,07700 900702,,,\r\nJake Summers,,,,,,07700 900820,,,\r\n","sources":[{"label":"WhatsApp: Corvid Park RFC Squad","kind":"whatsapp","filename":"whatsapp-chat.txt","text":"[28/11/2026, 17:41:09] Corvid Park RFC Squad: \u200eMessages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them.\n[28/11/2026, 17:44:54] Josh Ellery: Great shift today lads, 4 tries away from home. Recovery session Tuesday 7pm\n[28/11/2026, 17:52:19] Matt Okonjo: \u200eimage omitted\n[28/11/2026, 18:05:17] Kofi Mensah: Who's got my boots? Left them in the away changing room\n[28/11/2026, 18:09:36] Ash: in the kit bag mate\n[29/11/2026, 10:30:08] Danny K: out tonight anyone?\n[30/11/2026, 18:02:11] Josh Ellery: Availability for Saturday 5 Dec please lads \ud83c\udfc9\n1sts away at Haddon Moor (KO 2:30, coach at 12)\n2nds home v Tollmere Vale (KO 2pm)\nReply in or out by Thursday 9pm please \ud83d\ude4f\n[30/11/2026, 18:07:04] Tom Hadley: In \ud83d\udc4d\n[30/11/2026, 18:26:33] Kofi Mensah: in\n[30/11/2026, 18:32:18] Rhys Pengelly: Yes mate\n[30/11/2026, 18:37:56] Callum S: in for sat\n[30/11/2026, 18:44:48] Sione Vake: \ud83d\udc4d\n[30/11/2026, 18:57:12] Matt Okonjo: in\n[30/11/2026, 19:09:11] Charlie Vosper: Yes \ud83d\udc4d\n[30/11/2026, 19:20:03] Aled Rowlands: Out sorry lads, brother's wedding\n[30/11/2026, 19:21:52] Matt Okonjo: What time's the coach back?\n[30/11/2026, 19:38:48] Henry Ashcombe: in\n[30/11/2026, 19:45:15] Sam Okoro: in\n[30/11/2026, 19:48:08] Ollie Brennan: In, can do flanker or hooker\n[30/11/2026, 19:53:23] Whitty: yep in\n[30/11/2026, 20:03:15] Theo Barnard: in\n[30/11/2026, 20:19:23] James Okafor: In \ud83d\udcaa\n[30/11/2026, 20:30:01] Ash: In\n[30/11/2026, 20:50:27] Kieran Doherty: Can't this week, working\n[30/11/2026, 20:56:56] Arthur Penrose: 50/50, will confirm Thurs\n[30/11/2026, 21:12:17] Jonny A: In\n[30/11/2026, 21:30:58] Max Delaney: in\n[30/11/2026, 21:37:01] Seb Lowther: yes\n[30/11/2026, 21:38:44] Kofi Mensah: \u200eimage omitted\n[30/11/2026, 22:01:17] Rhys Pengelly: Harvey's out, calf still bad\n[30/11/2026, 22:02:52] Marcus Ilori: Available\n[30/11/2026, 22:09:15] +44 7700 900779: In for 2nds\n[30/11/2026, 22:25:31] Euan McAllister: In. Can cover hooker too\n[30/11/2026, 22:46:27] Luke Fenwick: In\n[30/11/2026, 22:48:40] Zach Amesbury: In for the 2nds please\n[01/12/2026, 08:23:43] Finn Galloway: in, running late though, there by 1:45\n[01/12/2026, 12:14:27] Hamish Byrne: in\n[01/12/2026, 13:14:51] Nathan Pryor: Out, ankle still not right\n[01/12/2026, 13:54:43] Alfie Reddan: in\n[01/12/2026, 14:22:26] Ollie Brennan: Who's on kit wash this week?\n[01/12/2026, 14:42:35] Danny K: In but late, can get there for 2:15\n[01/12/2026, 14:46:24] Rory Quinlan: Out, family thing\n[01/12/2026, 15:13:20] Ed Fairbairn: Yep\n[01/12/2026, 15:21:57] Gus Hollins: in, bench only please, shoulder's still a bit sore\n[01/12/2026, 15:31:27] Ryan Tolley: Can't wait \ud83d\udd25 in\n[01/12/2026, 16:35:36] Sione Vake: This message was deleted\n[01/12/2026, 17:53:00] Archie: Out, away for the weekend\n[01/12/2026, 18:11:28] Toby Marsh: in\n[01/12/2026, 18:41:36] Lewis P: maybe, depends on work\n[01/12/2026, 19:59:21] Patrick Nolan: in, need a lift though\n[01/12/2026, 22:12:18] Josh Ellery: I'm in obviously \ud83d\ude02\n[02/12/2026, 08:33:09] Jake Summers: Count me in, new lad, happy to play anywhere\n[02/12/2026, 12:23:22] Will D: in\n[02/12/2026, 13:06:49] Josh Ellery: Training Thursday 7pm as normal, selection after\n[02/12/2026, 15:09:12] Tom Seddon: Yeah in\n[02/12/2026, 15:25:29] Joe B: in for 2nds\n[02/12/2026, 15:37:38] Toby Marsh: Haha\n[02/12/2026, 16:03:22] Isaac Mwale: available\n[02/12/2026, 16:20:12] Cam Frost: In\n[02/12/2026, 20:25:02] Noah Pemberton: Out, uni exams\n[02/12/2026, 21:07:19] Oscar: in, can play 12 too\n[02/12/2026, 22:38:20] Ibrahim Sesay: Yes\n[03/12/2026, 09:15:52] Fraser Kilbride: in\n[03/12/2026, 11:36:49] Liam C: In\n[03/12/2026, 12:19:52] Ade: \ud83d\udc4d\ud83c\udffe\n[03/12/2026, 16:03:05] Harry Penfold: in\n[03/12/2026, 17:05:12] Mike Trelawny: In. Last season before my knees go \ud83d\ude02\n[03/12/2026, 17:26:13] Elliot V: in\n[03/12/2026, 19:26:43] Dev Raman: in\n[03/12/2026, 19:30:59] Stuart Gillies: Can't, working\n[03/12/2026, 18:47:20] Theo Barnard: Sorry lads, have to pull out, called into work Saturday\n[03/12/2026, 19:02:43] Josh Ellery: No worries Theo. Still need to hear from a few\n"},{"label":"Form responses","kind":"table","filename":"form-responses.csv","text":"Timestamp,Name,Are you available for Sat 5 Dec?,Anything else?\r\n01/12/2026 08:14:52,Dom Achterberg,No,Stag do\r\n02/12/2026 12:40:03,Max Delaney,No,\"Sorry, double booked. Ignore my message in the group\"\r\n02/12/2026 21:16:30,Lewis Penhaligon,Maybe,\r\n03/12/2026 17:55:10,Arthur Penrose,Yes,Can play 2nds or 1sts\r\n03/12/2026 20:09:41,Jack Moorcroft,,\r\n"}],"historyText":"Date,Team,Opponent,Home or away,Number,Player,Status\r\n2026-10-17,1st XV,Ashby Quay,home,1,Kofi Mensah,Started\r\n2026-10-17,1st XV,Ashby Quay,home,2,Marcus Ilori,Started\r\n2026-10-17,1st XV,Ashby Quay,home,3,Sione Vake,Started\r\n2026-10-17,1st XV,Ashby Quay,home,4,Will Ashworth,Started\r\n2026-10-17,1st XV,Ashby Quay,home,5,Finn Galloway,Started\r\n2026-10-17,1st XV,Ashby Quay,home,6,Kieran Doherty,Started\r\n2026-10-17,1st XV,Ashby Quay,home,7,Joe Barrowman,Started\r\n2026-10-17,1st XV,Ashby Quay,home,8,Matt Okonjo,Started\r\n2026-10-17,1st XV,Ashby Quay,home,9,Alfie Reddan,Started\r\n2026-10-17,1st XV,Ashby Quay,home,10,Henry Ashcombe,Started\r\n2026-10-17,1st XV,Ashby Quay,home,11,Archie Lindqvist,Started\r\n2026-10-17,1st XV,Ashby Quay,home,12,Max Delaney,Started\r\n2026-10-17,1st XV,Ashby Quay,home,13,Jonny Akande,Started\r\n2026-10-17,1st XV,Ashby Quay,home,14,Ed Fairbairn,Started\r\n2026-10-17,1st XV,Ashby Quay,home,15,Toby Marsh,Started\r\n2026-10-17,1st XV,Ashby Quay,home,16,Tom Hadley,Replacement\r\n2026-10-17,1st XV,Ashby Quay,home,17,Dan Whitcombe,Replacement\r\n2026-10-17,1st XV,Ashby Quay,home,18,Jack Moorcroft,Replacement\r\n2026-10-17,1st XV,Ashby Quay,home,19,Theo Barnard,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,1,George Tranter,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,2,Ollie Brennan,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,4,Hamish Byrne,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,5,Isaac Mwale,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,6,Euan McAllister,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,7,Connor Blythe,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,8,Nathan Pryor,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,9,Liam Corrigan,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,10,Rory Quinlan,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,11,Noah Pemberton,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,12,Cameron Frost,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,13,Tom Seddon,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,14,Lewis Penhaligon,Started\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,16,Mike Trelawny,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,17,Oscar Lund,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,18,Fraser Kilbride,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,19,Patrick Nolan,Replacement\r\n2026-10-17,2nd XV,Stoke Ferris 2nds,away,20,Ryan Tolley,Replacement\r\n2026-10-17,,,,,Rhys Pengelly,Unavailable\r\n2026-10-17,,,,,Callum Strachan,Unavailable\r\n2026-10-17,,,,,Aled Rowlands,Unavailable\r\n2026-10-17,,,,,Harvey Linden,No reply\r\n2026-10-17,,,,,Josh Ellery,Unavailable\r\n2026-10-17,,,,,Seb Lowther,Unavailable\r\n2026-10-17,,,,,Arthur Penrose,Unavailable\r\n2026-10-17,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-10-17,,,,,Zach Amesbury,No reply\r\n2026-10-17,,,,,James Okafor,Unavailable\r\n2026-10-17,,,,,Charlie Vosper,Unavailable\r\n2026-10-17,,,,,Danny Kirwan,Unavailable\r\n2026-10-17,,,,,Gus Hollins,Unavailable\r\n2026-10-17,,,,,Sam Okoro,Unavailable\r\n2026-10-17,,,,,Dom Achterberg,Unavailable\r\n2026-10-17,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-10-17,,,,,Ibrahim Sesay,Unavailable\r\n2026-10-17,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-10-17,,,,,Harry Penfold,No reply\r\n2026-10-17,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-10-17,,,,,Dev Raman,Unavailable\r\n2026-10-17,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-10-24,1st XV,Stoke Ferris,away,1,Kofi Mensah,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,2,Marcus Ilori,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,3,Tom Hadley,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,4,Will Ashworth,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,5,Fraser Kilbride,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,6,Josh Ellery,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,7,Joe Barrowman,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,8,Matt Okonjo,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,9,Charlie Vosper,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,10,Henry Ashcombe,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,11,Archie Lindqvist,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,12,Theo Barnard,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,13,Cameron Frost,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,14,Ibrahim Sesay,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,15,Toby Marsh,Started\r\n2026-10-24,1st XV,Stoke Ferris,away,16,Harvey Linden,Replacement\r\n2026-10-24,1st XV,Stoke Ferris,away,17,Sione Vake,Replacement\r\n2026-10-24,1st XV,Stoke Ferris,away,18,Euan McAllister,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,1,George Tranter,Started\r\n2026-10-24,2nd XV,Brayfield,home,2,Ollie Brennan,Started\r\n2026-10-24,2nd XV,Brayfield,home,3,Jack Moorcroft,Started\r\n2026-10-24,2nd XV,Brayfield,home,4,Isaac Mwale,Started\r\n2026-10-24,2nd XV,Brayfield,home,5,Nathan Pryor,Started\r\n2026-10-24,2nd XV,Brayfield,home,6,Kieran Doherty,Started\r\n2026-10-24,2nd XV,Brayfield,home,7,Connor Blythe,Started\r\n2026-10-24,2nd XV,Brayfield,home,8,Stuart Gillies,Started\r\n2026-10-24,2nd XV,Brayfield,home,9,Danny Kirwan,Started\r\n2026-10-24,2nd XV,Brayfield,home,10,Rory Quinlan,Started\r\n2026-10-24,2nd XV,Brayfield,home,11,Lewis Penhaligon,Started\r\n2026-10-24,2nd XV,Brayfield,home,12,Ed Fairbairn,Started\r\n2026-10-24,2nd XV,Brayfield,home,13,Tom Seddon,Started\r\n2026-10-24,2nd XV,Brayfield,home,14,Elliot Varley,Started\r\n2026-10-24,2nd XV,Brayfield,home,15,Dom Achterberg,Started\r\n2026-10-24,2nd XV,Brayfield,home,16,Hamish Byrne,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,17,Oscar Lund,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,18,Mike Trelawny,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,19,Ryan Tolley,Replacement\r\n2026-10-24,2nd XV,Brayfield,home,20,Harry Penfold,Replacement\r\n2026-10-24,,,,,Rhys Pengelly,No reply\r\n2026-10-24,,,,,Callum Strachan,Unavailable\r\n2026-10-24,,,,,Aled Rowlands,Unavailable\r\n2026-10-24,,,,,Dan Whitcombe,Unavailable\r\n2026-10-24,,,,,Seb Lowther,Unavailable\r\n2026-10-24,,,,,Arthur Penrose,Unavailable\r\n2026-10-24,,,,,Luke Fenwick,Unavailable\r\n2026-10-24,,,,,Zach Amesbury,Unavailable\r\n2026-10-24,,,,,James Okafor,Unavailable\r\n2026-10-24,,,,,Finn Galloway,Unavailable\r\n2026-10-24,,,,,Alfie Reddan,Unavailable\r\n2026-10-24,,,,,Jonny Akande,Unavailable\r\n2026-10-24,,,,,Max Delaney,Unavailable\r\n2026-10-24,,,,,Gus Hollins,Unavailable\r\n2026-10-24,,,,,Sam Okoro,Unavailable\r\n2026-10-24,,,,,Patrick Nolan,\"Available, not picked\"\r\n2026-10-24,,,,,Will Dunmore,Unavailable\r\n2026-10-24,,,,,Noah Pemberton,Unavailable\r\n2026-10-24,,,,,Liam Corrigan,Unavailable\r\n2026-10-24,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-10-24,,,,,Dev Raman,Unavailable\r\n2026-10-31,1st XV,Kingsferry,home,1,Kofi Mensah,Started\r\n2026-10-31,1st XV,Kingsferry,home,2,Aled Rowlands,Started\r\n2026-10-31,1st XV,Kingsferry,home,3,Sione Vake,Started\r\n2026-10-31,1st XV,Kingsferry,home,4,James Okafor,Started\r\n2026-10-31,1st XV,Kingsferry,home,5,Will Ashworth,Started\r\n2026-10-31,1st XV,Kingsferry,home,6,Josh Ellery,Started\r\n2026-10-31,1st XV,Kingsferry,home,7,Joe Barrowman,Started\r\n2026-10-31,1st XV,Kingsferry,home,8,Matt Okonjo,Started\r\n2026-10-31,1st XV,Kingsferry,home,9,Charlie Vosper,Started\r\n2026-10-31,1st XV,Kingsferry,home,10,Henry Ashcombe,Started\r\n2026-10-31,1st XV,Kingsferry,home,11,Noah Pemberton,Started\r\n2026-10-31,1st XV,Kingsferry,home,12,Jonny Akande,Started\r\n2026-10-31,1st XV,Kingsferry,home,13,Max Delaney,Started\r\n2026-10-31,1st XV,Kingsferry,home,14,Alfie Reddan,Started\r\n2026-10-31,1st XV,Kingsferry,home,15,Toby Marsh,Started\r\n2026-10-31,1st XV,Kingsferry,home,16,Rhys Pengelly,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,17,Harvey Linden,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,18,Ollie Brennan,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,19,Finn Galloway,Replacement\r\n2026-10-31,1st XV,Kingsferry,home,20,Theo Barnard,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,1,Jack Moorcroft,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,2,Marcus Ilori,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,4,Hamish Byrne,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,5,Mike Trelawny,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,6,Zach Amesbury,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,7,Arthur Penrose,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,8,Kieran Doherty,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,9,Liam Corrigan,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,10,Harry Penfold,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,11,Dom Achterberg,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,12,Dev Raman,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,13,Ryan Tolley,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,14,Patrick Nolan,Started\r\n2026-10-31,2nd XV,Elmswold 2nds,away,16,Euan McAllister,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,17,George Tranter,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,18,Cameron Frost,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,19,Rory Quinlan,Replacement\r\n2026-10-31,2nd XV,Elmswold 2nds,away,20,Ed Fairbairn,Replacement\r\n2026-10-31,,,,,Tom Hadley,Unavailable\r\n2026-10-31,,,,,Callum Strachan,Unavailable\r\n2026-10-31,,,,,Dan Whitcombe,Unavailable\r\n2026-10-31,,,,,Seb Lowther,Unavailable\r\n2026-10-31,,,,,Luke Fenwick,Unavailable\r\n2026-10-31,,,,,Nathan Pryor,\"Available, not picked\"\r\n2026-10-31,,,,,Danny Kirwan,\"Available, not picked\"\r\n2026-10-31,,,,,Gus Hollins,Unavailable\r\n2026-10-31,,,,,Sam Okoro,Unavailable\r\n2026-10-31,,,,,Archie Lindqvist,Unavailable\r\n2026-10-31,,,,,Lewis Penhaligon,Unavailable\r\n2026-10-31,,,,,Will Dunmore,Unavailable\r\n2026-10-31,,,,,Tom Seddon,Unavailable\r\n2026-10-31,,,,,Isaac Mwale,No reply\r\n2026-10-31,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-10-31,,,,,Ibrahim Sesay,Unavailable\r\n2026-10-31,,,,,Fraser Kilbride,Unavailable\r\n2026-10-31,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-10-31,,,,,Connor Blythe,\"Available, not picked\"\r\n2026-10-31,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-10-31,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-11-07,1st XV,Elmswold,away,1,Tom Hadley,Started\r\n2026-11-07,1st XV,Elmswold,away,2,Aled Rowlands,Started\r\n2026-11-07,1st XV,Elmswold,away,3,Sione Vake,Started\r\n2026-11-07,1st XV,Elmswold,away,4,Seb Lowther,Started\r\n2026-11-07,1st XV,Elmswold,away,5,James Okafor,Started\r\n2026-11-07,1st XV,Elmswold,away,6,Kieran Doherty,Started\r\n2026-11-07,1st XV,Elmswold,away,7,Euan McAllister,Started\r\n2026-11-07,1st XV,Elmswold,away,8,Isaac Mwale,Started\r\n2026-11-07,1st XV,Elmswold,away,9,Charlie Vosper,Started\r\n2026-11-07,1st XV,Elmswold,away,10,Henry Ashcombe,Started\r\n2026-11-07,1st XV,Elmswold,away,11,Sam Okoro,Started\r\n2026-11-07,1st XV,Elmswold,away,12,Jonny Akande,Started\r\n2026-11-07,1st XV,Elmswold,away,13,Ed Fairbairn,Started\r\n2026-11-07,1st XV,Elmswold,away,14,Alfie Reddan,Started\r\n2026-11-07,1st XV,Elmswold,away,15,Toby Marsh,Started\r\n2026-11-07,1st XV,Elmswold,away,16,Rhys Pengelly,Replacement\r\n2026-11-07,1st XV,Elmswold,away,17,Ollie Brennan,Replacement\r\n2026-11-07,1st XV,Elmswold,away,18,Marcus Ilori,Replacement\r\n2026-11-07,1st XV,Elmswold,away,19,Finn Galloway,Replacement\r\n2026-11-07,1st XV,Elmswold,away,20,Theo Barnard,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,1,Jack Moorcroft,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,3,Harvey Linden,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,4,Fraser Kilbride,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,5,Mike Trelawny,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,6,Joe Barrowman,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,7,Zach Amesbury,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,8,Stuart Gillies,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,9,Liam Corrigan,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,10,Rory Quinlan,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,11,Tom Seddon,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,12,Cameron Frost,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,13,Dev Raman,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,14,Lewis Penhaligon,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,15,Dom Achterberg,Started\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,16,George Tranter,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,17,Ibrahim Sesay,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,18,Connor Blythe,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,19,Arthur Penrose,Replacement\r\n2026-11-07,2nd XV,Kingsferry 2nds,home,20,Elliot Varley,Replacement\r\n2026-11-07,,,,,Kofi Mensah,Unavailable\r\n2026-11-07,,,,,Callum Strachan,Unavailable\r\n2026-11-07,,,,,Dan Whitcombe,Unavailable\r\n2026-11-07,,,,,Josh Ellery,Unavailable\r\n2026-11-07,,,,,Matt Okonjo,Unavailable\r\n2026-11-07,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-11-07,,,,,Will Ashworth,Unavailable\r\n2026-11-07,,,,,Hamish Byrne,No reply\r\n2026-11-07,,,,,Nathan Pryor,Unavailable\r\n2026-11-07,,,,,Danny Kirwan,No reply\r\n2026-11-07,,,,,Max Delaney,Unavailable\r\n2026-11-07,,,,,Gus Hollins,Unavailable\r\n2026-11-07,,,,,Ryan Tolley,\"Available, not picked\"\r\n2026-11-07,,,,,Archie Lindqvist,Unavailable\r\n2026-11-07,,,,,Patrick Nolan,\"Available, not picked\"\r\n2026-11-07,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-07,,,,,Noah Pemberton,No reply\r\n2026-11-07,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-11-07,,,,,Ade Ogunleye,Unavailable\r\n2026-11-07,,,,,Harry Penfold,\"Available, not picked\"\r\n2026-11-14,1st XV,Northcote Park,home,1,Kofi Mensah,Started\r\n2026-11-14,1st XV,Northcote Park,home,2,Rhys Pengelly,Started\r\n2026-11-14,1st XV,Northcote Park,home,3,Sione Vake,Started\r\n2026-11-14,1st XV,Northcote Park,home,4,James Okafor,Started\r\n2026-11-14,1st XV,Northcote Park,home,5,Seb Lowther,Started\r\n2026-11-14,1st XV,Northcote Park,home,6,Josh Ellery,Started\r\n2026-11-14,1st XV,Northcote Park,home,7,Euan McAllister,Started\r\n2026-11-14,1st XV,Northcote Park,home,8,Isaac Mwale,Started\r\n2026-11-14,1st XV,Northcote Park,home,9,Alfie Reddan,Started\r\n2026-11-14,1st XV,Northcote Park,home,10,Henry Ashcombe,Started\r\n2026-11-14,1st XV,Northcote Park,home,11,Archie Lindqvist,Started\r\n2026-11-14,1st XV,Northcote Park,home,12,Max Delaney,Started\r\n2026-11-14,1st XV,Northcote Park,home,13,Jonny Akande,Started\r\n2026-11-14,1st XV,Northcote Park,home,14,Dom Achterberg,Started\r\n2026-11-14,1st XV,Northcote Park,home,15,Toby Marsh,Started\r\n2026-11-14,1st XV,Northcote Park,home,16,Marcus Ilori,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,17,Dan Whitcombe,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,18,Ollie Brennan,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,19,Will Ashworth,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,20,Finn Galloway,Replacement\r\n2026-11-14,1st XV,Northcote Park,home,21,Theo Barnard,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,1,George Tranter,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,3,Jack Moorcroft,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,4,Fraser Kilbride,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,5,Mike Trelawny,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,6,Zach Amesbury,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,7,Arthur Penrose,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,8,Kieran Doherty,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,9,Liam Corrigan,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,10,Rory Quinlan,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,11,Tom Seddon,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,12,Cameron Frost,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,13,Dev Raman,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,14,Noah Pemberton,Started\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,16,Lewis Penhaligon,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,17,Joe Barrowman,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,18,Ibrahim Sesay,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,19,Ed Fairbairn,Replacement\r\n2026-11-14,2nd XV,Ashby Quay 2nds,away,20,Patrick Nolan,Replacement\r\n2026-11-14,,,,,Tom Hadley,Unavailable\r\n2026-11-14,,,,,Callum Strachan,Unavailable\r\n2026-11-14,,,,,Aled Rowlands,Unavailable\r\n2026-11-14,,,,,Harvey Linden,Unavailable\r\n2026-11-14,,,,,Matt Okonjo,Unavailable\r\n2026-11-14,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-11-14,,,,,Hamish Byrne,Unavailable\r\n2026-11-14,,,,,Nathan Pryor,\"Available, not picked\"\r\n2026-11-14,,,,,Charlie Vosper,Unavailable\r\n2026-11-14,,,,,Danny Kirwan,\"Available, not picked\"\r\n2026-11-14,,,,,Gus Hollins,Unavailable\r\n2026-11-14,,,,,Ryan Tolley,\"Available, not picked\"\r\n2026-11-14,,,,,Sam Okoro,Unavailable\r\n2026-11-14,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-14,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-11-14,,,,,Ade Ogunleye,\"Available, not picked\"\r\n2026-11-14,,,,,Harry Penfold,\"Available, not picked\"\r\n2026-11-14,,,,,Connor Blythe,\"Available, not picked\"\r\n2026-11-14,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-11-14,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-11-21,1st XV,Westbrook Vale,away,1,Kofi Mensah,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,2,Rhys Pengelly,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,3,Sione Vake,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,4,Will Ashworth,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,5,Finn Galloway,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,6,Josh Ellery,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,7,Euan McAllister,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,8,Isaac Mwale,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,9,Charlie Vosper,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,10,Henry Ashcombe,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,11,Archie Lindqvist,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,12,Jonny Akande,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,13,Cameron Frost,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,14,Lewis Penhaligon,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,15,Dom Achterberg,Started\r\n2026-11-21,1st XV,Westbrook Vale,away,16,Aled Rowlands,Replacement\r\n2026-11-21,1st XV,Westbrook Vale,away,17,Callum Strachan,Replacement\r\n2026-11-21,1st XV,Westbrook Vale,away,18,Marcus Ilori,Replacement\r\n2026-11-21,1st XV,Westbrook Vale,away,19,Theo Barnard,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,1,Dan Whitcombe,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,2,Ollie Brennan,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,4,Hamish Byrne,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,5,Mike Trelawny,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,6,Zach Amesbury,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,7,Arthur Penrose,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,8,Kieran Doherty,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,9,Liam Corrigan,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,10,Harry Penfold,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,11,Noah Pemberton,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,12,Gus Hollins,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,13,Ed Fairbairn,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,14,Alfie Reddan,Started\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,16,George Tranter,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,17,Joe Barrowman,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,18,Connor Blythe,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,19,Rory Quinlan,Replacement\r\n2026-11-21,2nd XV,Tollmere Vale 2nds,home,20,Patrick Nolan,Replacement\r\n2026-11-21,,,,,Tom Hadley,Unavailable\r\n2026-11-21,,,,,Harvey Linden,No reply\r\n2026-11-21,,,,,Jack Moorcroft,Unavailable\r\n2026-11-21,,,,,Matt Okonjo,No reply\r\n2026-11-21,,,,,Seb Lowther,Unavailable\r\n2026-11-21,,,,,Luke Fenwick,\"Available, not picked\"\r\n2026-11-21,,,,,James Okafor,No reply\r\n2026-11-21,,,,,Nathan Pryor,\"Available, not picked\"\r\n2026-11-21,,,,,Danny Kirwan,\"Available, not picked\"\r\n2026-11-21,,,,,Max Delaney,Unavailable\r\n2026-11-21,,,,,Ryan Tolley,\"Available, not picked\"\r\n2026-11-21,,,,,Sam Okoro,Unavailable\r\n2026-11-21,,,,,Toby Marsh,Unavailable\r\n2026-11-21,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-21,,,,,Tom Seddon,Unavailable\r\n2026-11-21,,,,,Oscar Lund,\"Available, not picked\"\r\n2026-11-21,,,,,Ibrahim Sesay,Unavailable\r\n2026-11-21,,,,,Fraser Kilbride,Unavailable\r\n2026-11-21,,,,,Ade Ogunleye,No reply\r\n2026-11-21,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-11-21,,,,,Dev Raman,No reply\r\n2026-11-21,,,,,Stuart Gillies,\"Available, not picked\"\r\n2026-11-28,1st XV,Larchmont,home,1,Kofi Mensah,Started\r\n2026-11-28,1st XV,Larchmont,home,2,Rhys Pengelly,Started\r\n2026-11-28,1st XV,Larchmont,home,3,Sione Vake,Started\r\n2026-11-28,1st XV,Larchmont,home,4,Seb Lowther,Started\r\n2026-11-28,1st XV,Larchmont,home,5,Finn Galloway,Started\r\n2026-11-28,1st XV,Larchmont,home,6,Josh Ellery,Started\r\n2026-11-28,1st XV,Larchmont,home,7,Joe Barrowman,Started\r\n2026-11-28,1st XV,Larchmont,home,8,Isaac Mwale,Started\r\n2026-11-28,1st XV,Larchmont,home,9,Charlie Vosper,Started\r\n2026-11-28,1st XV,Larchmont,home,10,Henry Ashcombe,Started\r\n2026-11-28,1st XV,Larchmont,home,11,Archie Lindqvist,Started\r\n2026-11-28,1st XV,Larchmont,home,12,Max Delaney,Started\r\n2026-11-28,1st XV,Larchmont,home,13,Jonny Akande,Started\r\n2026-11-28,1st XV,Larchmont,home,14,Tom Seddon,Started\r\n2026-11-28,1st XV,Larchmont,home,15,Dom Achterberg,Started\r\n2026-11-28,1st XV,Larchmont,home,16,Callum Strachan,Replacement\r\n2026-11-28,1st XV,Larchmont,home,17,Aled Rowlands,Replacement\r\n2026-11-28,1st XV,Larchmont,home,18,Dan Whitcombe,Replacement\r\n2026-11-28,1st XV,Larchmont,home,19,Tom Hadley,Replacement\r\n2026-11-28,1st XV,Larchmont,home,20,Theo Barnard,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,1,Jack Moorcroft,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,2,Marcus Ilori,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,4,Hamish Byrne,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,5,Fraser Kilbride,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,6,Zach Amesbury,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,7,Arthur Penrose,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,8,Luke Fenwick,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,9,Liam Corrigan,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,10,Rory Quinlan,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,11,Dev Raman,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,12,Ed Fairbairn,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,13,Ryan Tolley,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,14,Ibrahim Sesay,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,15,Noah Pemberton,Started\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,16,Euan McAllister,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,17,Ollie Brennan,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,18,Alfie Reddan,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,19,Lewis Penhaligon,Replacement\r\n2026-11-28,2nd XV,Northcote Park 2nds,away,20,Cameron Frost,Replacement\r\n2026-11-28,,,,,George Tranter,\"Available, not picked\"\r\n2026-11-28,,,,,Harvey Linden,Unavailable\r\n2026-11-28,,,,,Matt Okonjo,Unavailable\r\n2026-11-28,,,,,Kieran Doherty,Unavailable\r\n2026-11-28,,,,,Will Ashworth,No reply\r\n2026-11-28,,,,,James Okafor,Unavailable\r\n2026-11-28,,,,,Nathan Pryor,Unavailable\r\n2026-11-28,,,,,Danny Kirwan,Unavailable\r\n2026-11-28,,,,,Gus Hollins,Unavailable\r\n2026-11-28,,,,,Sam Okoro,Unavailable\r\n2026-11-28,,,,,Toby Marsh,No reply\r\n2026-11-28,,,,,Patrick Nolan,Unavailable\r\n2026-11-28,,,,,Will Dunmore,\"Available, not picked\"\r\n2026-11-28,,,,,Oscar Lund,No reply\r\n2026-11-28,,,,,Ade Ogunleye,Unavailable\r\n2026-11-28,,,,,Harry Penfold,\"Available, not picked\"\r\n2026-11-28,,,,,Mike Trelawny,\"Available, not picked\"\r\n2026-11-28,,,,,Connor Blythe,\"Available, not picked\"\r\n2026-11-28,,,,,Elliot Varley,\"Available, not picked\"\r\n2026-11-28,,,,,Stuart Gillies,\"Available, not picked\"\r\n","fixtureListText":"Date,Team,Opponent,H/A,KO,Venue,Competition\r\n17/10/2026,1st XV,Ashby Quay,H,14:30,Corvid Park,League\r\n17/10/2026,2nd XV,Stoke Ferris 2nds,A,14:00,Ferris Road,League\r\n05/12/2026,1st XV,Haddon Moor,A,14:30,\"Haddon Moor RFC, Moor Lane\",League\r\n05/12/2026,2nd XV,Tollmere Vale 2nds,H,14:00,\"Corvid Park, pitch 1\",League\r\n12/12/2026,1st XV,Brayfield,H,14:15,Corvid Park,League\r\n12/12/2026,2nd XV,Brayfield 2nds,A,14:00,Brayfield Rec,League\r\n19/12/2026,1st XV,Kingsferry,A,14:00,Kingsferry Sports Ground,Cup\r\n19/12/2026,2nd XV,Elmswold 2nds,H,14:00,\"Corvid Park, pitch 1\",League\r\n09/01/2027,1st XV,Northcote Park,H,14:15,Corvid Park,League\r\n09/01/2027,2nd XV,Northcote Park 2nds,A,14:00,Northcote Lane,League\r\n16/01/2027,1st XV,Larchmont,A,14:15,Larchmont Fields,League\r\n16/01/2027,2nd XV,Westbrook Vale 2nds,H,14:00,\"Corvid Park, pitch 1\",League\r\n","aheadText":"Timestamp,Name,Which Saturdays can you play? [12 Dec],Which Saturdays can you play? [19 Dec],Which Saturdays can you play? [9 Jan],Which Saturdays can you play? [16 Jan],Anything else?\r\n01/12/2026 08:00:00,Tom Hadley,Yes,Yes,Yes,Yes,\r\n02/12/2026 09:07:13,Kofi Mensah,Yes,No,Yes,Yes,Away for Christmas from the 18th\r\n03/12/2026 10:14:26,Rhys Pengelly,Yes,Yes,Yes,Yes,\r\n01/12/2026 11:21:39,Callum Strachan,Yes,Maybe,Yes,Yes,\r\n02/12/2026 12:28:52,Sione Vake,Yes,No,Yes,Yes,Away for Christmas from the 18th\r\n03/12/2026 13:35:05,Aled Rowlands,Maybe,Yes,Yes,Yes,\r\n01/12/2026 14:42:18,Ollie Brennan,Yes,No,Yes,Yes,Away for Christmas from the 18th\r\n02/12/2026 15:49:31,Dan Whitcombe,Yes,Yes,Yes,Yes,\r\n03/12/2026 16:56:44,Marcus Ilori,Yes,No,Yes,Yes,Away for Christmas from the 18th\r\n01/12/2026 17:03:57,George Tranter,Yes,No,Yes,Yes,Away for Christmas from the 18th\r\n02/12/2026 18:10:10,Harvey Linden,No,No,Yes,Yes,Back from injury in January\r\n01/12/2026 08:24:36,Euan McAllister,Yes,No,Yes,Yes,Away for Christmas from the 18th\r\n02/12/2026 09:31:49,Josh Ellery,Yes,Yes,Maybe,Yes,\r\n03/12/2026 10:38:02,Matt Okonjo,No,Yes,Maybe,Yes,\r\n01/12/2026 11:45:15,Seb Lowther,Yes,Yes,Yes,No,\r\n02/12/2026 12:52:28,Kieran Doherty,Yes,Yes,Yes,Yes,\r\n03/12/2026 13:59:41,Arthur Penrose,No,Yes,Yes,Yes,\r\n01/12/2026 14:06:54,Luke Fenwick,Yes,Yes,Yes,Yes,\r\n02/12/2026 15:13:07,Zach Amesbury,Yes,Yes,Yes,Yes,\r\n03/12/2026 16:20:20,Will Ashworth,Yes,Yes,Yes,Yes,\r\n01/12/2026 17:27:33,James Okafor,Yes,Yes,No,Yes,\r\n02/12/2026 18:34:46,Finn Galloway,Yes,Yes,Yes,Yes,\r\n03/12/2026 19:41:59,Hamish Byrne,Yes,Yes,Yes,Yes,\r\n01/12/2026 08:48:12,Nathan Pryor,Yes,Yes,Yes,Yes,\r\n02/12/2026 09:55:25,Charlie Vosper,Yes,Yes,Yes,Yes,\r\n03/12/2026 10:02:38,Alfie Reddan,Yes,Yes,No,Yes,\r\n01/12/2026 11:09:51,Danny Kirwan,Yes,Yes,Yes,No,\r\n02/12/2026 12:16:04,Henry Ashcombe,Yes,Maybe,Yes,Yes,\r\n03/12/2026 13:23:17,Rory Quinlan,Yes,Yes,Yes,Yes,\r\n01/12/2026 14:30:30,Theo Barnard,Yes,Yes,Yes,Yes,\r\n02/12/2026 15:37:43,Jonny Akande,Yes,Yes,Yes,Yes,\r\n03/12/2026 16:44:56,Max Delaney,Yes,Maybe,Yes,No,\r\n01/12/2026 17:51:09,Ed Fairbairn,Yes,Yes,Yes,Maybe,\r\n02/12/2026 18:58:22,Gus Hollins,Yes,Yes,Yes,No,\r\n03/12/2026 19:05:35,Ryan Tolley,Yes,Yes,Yes,Yes,\r\n01/12/2026 08:12:48,Sam Okoro,Maybe,Yes,Maybe,Yes,\r\n02/12/2026 09:19:01,Archie Lindqvist,Yes,Yes,No,Yes,\r\n03/12/2026 10:26:14,Toby Marsh,Yes,No,Yes,Yes,\r\n01/12/2026 11:33:27,Lewis Penhaligon,No,Maybe,No,Yes,\r\n02/12/2026 12:40:40,Dom Achterberg,Maybe,Yes,Yes,No,\r\n03/12/2026 13:47:53,Patrick Nolan,Yes,Yes,Yes,Yes,\r\n01/12/2026 14:54:06,Will Dunmore,Yes,Yes,Yes,Yes,\r\n02/12/2026 15:01:19,Tom Seddon,Yes,No,Yes,Yes,\r\n03/12/2026 16:08:32,Joe Barrowman,Yes,Yes,Maybe,No,\r\n01/12/2026 17:15:45,Isaac Mwale,Yes,Yes,Yes,Yes,\r\n02/12/2026 18:22:58,Cameron Frost,Yes,Yes,Yes,Yes,\r\n03/12/2026 19:29:11,Noah Pemberton,No,Yes,Yes,Yes,\r\n01/12/2026 08:36:24,Oscar Lund,Yes,Yes,Yes,Yes,\r\n02/12/2026 09:43:37,Ibrahim Sesay,Yes,Yes,Yes,Yes,\r\n03/12/2026 10:50:50,Fraser Kilbride,Yes,No,Yes,No,\r\n01/12/2026 11:57:03,Liam Corrigan,Yes,Yes,Maybe,Yes,\r\n02/12/2026 12:04:16,Ade Ogunleye,Yes,Yes,Yes,Yes,\r\n03/12/2026 13:11:29,Harry Penfold,Yes,Yes,Yes,Yes,\r\n01/12/2026 14:18:42,Mike Trelawny,No,Yes,No,Yes,\r\n03/12/2026 16:32:08,Elliot Varley,Yes,Yes,Yes,Yes,\r\n01/12/2026 17:39:21,Dev Raman,Maybe,Yes,Maybe,Yes,\r\n02/12/2026 18:46:34,Stuart Gillies,Yes,Yes,Yes,Yes,\r\n","fixtures":[{"date":"2026-12-05","opponent":"Haddon Moor","home":"away","ko":"14:30","meet":"11:45","meetAt":"the clubhouse (coach leaves 12:00)","venue":"Haddon Moor RFC, Moor Lane","notes":"Black socks. Bring a packed lunch for the coach."},{"date":"2026-12-05","opponent":"Tollmere Vale 2nds","home":"home","ko":"14:00","meet":"12:45","meetAt":"the clubhouse","venue":"Corvid Park, pitch 1","notes":"Kit and match balls in the shed. Teas after."}]};
 /* SAMPLE END */
 </script>
 <script>
@@ -1101,6 +1120,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var listsFR = pp.positions.some(function (p) { var ps = posByN(fmt, p.n); return ps && ps.fr; });
       var frCapable = frFlag === false ? false : (frFlag === true || listsFR);
       if (frFlag === false && listsFR) problems.push({ row: r + 1, text: name + ' lists a front-row position but is marked as not front-row trained, so they will not be picked in the front row.' });
+      if (frFlag === true && !listsFR && fmt.frontRowLaw) problems.push({ row: r + 1, text: name + ' is marked front-row trained but lists no front-row position, so they count as able to cover any front-row position. Add LH, HK or TH to be precise.' });
       var rating = parseRating(get('rating'));
       var statusText = get('status'), untilText = get('until');
       var injured = parseInjury(statusText);
@@ -1686,6 +1706,13 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   }
 
   var RANK_FIT = [100, 90, 82, 76, 70];
+  // A player marked front-row trained who lists no front-row position can cover any of them.
+  function genericFr(p, fmt) {
+    return p.frFlag === true && !p.positions.some(function (q) { var x = posByN(fmt, q.n); return x && x.fr; });
+  }
+  function coversFr(p, n, fmt, offers) {
+    return p.positions.some(function (q) { return q.n === n; }) || (offers || []).indexOf(n) >= 0 || genericFr(p, fmt);
+  }
   function fitAt(p, pos, fmt, extra) {
     var ps = posByN(fmt, pos);
     if (!ps) return null;
@@ -1693,6 +1720,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var best = -1;
     p.positions.forEach(function (q) { if (q.n === pos) best = Math.max(best, RANK_FIT[Math.min(q.rank, RANK_FIT.length - 1)]); });
     if (extra && extra.indexOf(pos) >= 0) best = Math.max(best, 82);
+    if (ps.fr && genericFr(p, fmt)) best = Math.max(best, 60);
     if (best >= 0) return best;
     var fams = p.positions.map(function (q) { var x = posByN(fmt, q.n); return x ? x.fam : ''; });
     if (extra) extra.forEach(function (n) { var x = posByN(fmt, n); if (x) fams.push(x.fam); });
@@ -1802,9 +1830,12 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var late = a.conds && a.conds.late ? (ctx.forStart ? -25 : -10) : 0;
     var st = ctx.sticky ? own(ctx.sticky, p.id) : null;
     var stay = st && st.team === ctx.teamIndex && (ctx.forStart ? st.slot === 'pos:' + pos : st.slot === 'bench') ? STAY_BONUS : 0;
-    var total = fit + ability + fair + pull + maybe + late + stay;
+    // Moving a replacement up, or a player up from a lower team, costs what staying put would have earned.
+    var move = st && !stay && ((st.team === ctx.teamIndex && st.slot === 'bench' && ctx.forStart) || st.team > ctx.teamIndex) ? -STAY_BONUS : 0;
+    var total = fit + ability + fair + pull + maybe + late + stay + move;
     var parts = { fit: fit, ability: ability, fair: fair, pull: pull, maybe: maybe, late: late, total: total };
     if (stay) parts.stay = stay;
+    if (move) parts.move = move;
     return parts;
   }
 
@@ -2052,7 +2083,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
               if (ri === roles.length) return true;
               for (var x = 0; x < all.length; x++) {
                 if (usedIdx[x]) continue;
-                var ok = roles[ri].some(function (n) { return all[x].positions.some(function (q) { return q.n === n; }) || (offers[all[x].id] || []).indexOf(n) >= 0; });
+                var ok = roles[ri].some(function (n) { return coversFr(all[x], n, fmt, offers[all[x].id]); });
                 if (ok) { usedIdx[x] = true; if (tryAssign(ri + 1, usedIdx)) return true; usedIdx[x] = false; }
               }
               return false;
@@ -2077,7 +2108,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
           // Give each chosen player the front-row role they cover, matching roles to players.
           var chosenFr = (bestSet || []).map(function (c) { return c.p; });
           var roleOf = {};
-          var canDo = function (p, n) { return p.positions.some(function (q) { return q.n === n; }) || (offers[p.id] || []).indexOf(n) >= 0; };
+          var canDo = function (p, n) { return coversFr(p, n, fmt, offers[p.id]); };
           var assignRoles = function (ri, used) {
             if (ri === cover.length) return true;
             for (var x = 0; x < chosenFr.length; x++) {
@@ -2191,6 +2222,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       if (parts.maybe) bits.push('a maybe');
       if (parts.late) bits.push('arriving late');
       if (parts.stay) bits.push('kept from the team sent');
+      if (parts.move) bits.push('moved since the team was sent');
       return bits.join(', ');
     };
     sel.teams.forEach(function (t) {
@@ -2272,7 +2304,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
           if (ri === cover.length) return true;
           for (var x = 0; x < benchFr.length; x++) {
             if (usedIdx[x] || !benchFr[x].fr) continue;
-            if (cover[ri].some(function (pn) { return benchFr[x].positions.some(function (q) { return q.n === pn; }) || ((avail[benchFr[x].id] || {}).conds && ((avail[benchFr[x].id].conds.offers || []).indexOf(pn) >= 0)); })) {
+            if (cover[ri].some(function (pn) { return coversFr(benchFr[x], pn, fmt, (avail[benchFr[x].id] || {}).conds ? avail[benchFr[x].id].conds.offers : null); })) {
               usedIdx[x] = true; if (tryRole(ri + 1)) return true; usedIdx[x] = false;
             }
           }
@@ -2280,7 +2312,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         };
         if (!tryRole(0)) {
           cover.forEach(function (role) {
-            var can = benchFr.some(function (p) { return p.fr && role.some(function (pn) { return p.positions.some(function (q) { return q.n === pn; }); }); });
+            var can = benchFr.some(function (p) { return p.fr && role.some(function (pn) { return coversFr(p, pn, fmt, null); }); });
             if (!can) missing.push(role.length === 3 ? 'any front-row position' : role.length === 2 ? 'a prop' : posByN(fmt, role[0]).name.toLowerCase());
           });
           add('red', 'Front-row replacements', 'With ' + n + ' named, the bench must be able to replace ' + (n <= 18 ? 'a prop or the hooker' : n <= 22 ? 'a prop and the hooker' : 'the loosehead, the tighthead and the hooker') + ' at the first time of asking (Law 3.8). ' + (missing.length ? 'Nobody on the bench covers ' + listText(missing) + '.' : 'The bench cannot cover these roles with different players.'), []);
@@ -2522,11 +2554,11 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       if (!st) return;
       var was = {};
       st.bench.forEach(function (b) { was[b.id] = b.n; });
-      var used = {};
-      t.bench.forEach(function (b) { if (was[b.id] != null) { b.n = was[b.id]; used[b.n] = true; } });
+      var used = {}, maxN = getFormat(sel.format).starters + t.bench.length;
+      t.bench.forEach(function (b) { if (was[b.id] != null && was[b.id] <= maxN && !used[was[b.id]]) { b.n = was[b.id]; used[b.n] = true; b.kept = true; } });
       var free = [];
-      for (var n = getFormat(sel.format).starters + 1; n <= getFormat(sel.format).starters + Math.max(t.bench.length, st.bench.length); n++) if (!used[n]) free.push(n);
-      t.bench.forEach(function (b) { if (was[b.id] == null) b.n = free.shift(); });
+      for (var n = getFormat(sel.format).starters + 1; n <= maxN; n++) if (!used[n]) free.push(n);
+      t.bench.forEach(function (b) { if (!b.kept) b.n = free.shift(); delete b.kept; });
       t.bench.sort(function (a, b) { return a.n - b.n; });
     });
   }
@@ -2580,6 +2612,183 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       }
     });
     return lines.join('\n');
+  }
+
+  // ---------------------------------------------------------------------------
+  // The season's fixture list and the weeks ahead
+  // ---------------------------------------------------------------------------
+  var FIXTURE_COLUMNS = {
+    date: ['date', 'match date', 'fixture date', 'game date', 'day', 'when'],
+    team: ['team', 'xv', 'side', 'squad', 'our team'],
+    opponent: ['opponent', 'opposition', 'opponents', 'v', 'vs', 'versus', 'against', 'fixture', 'match', 'playing'],
+    home: ['h a', 'home or away', 'home away', 'venue type', 'ha', 'home'],
+    ko: ['ko', 'kick off', 'kickoff', 'ko time', 'kick off time', 'time', 'start'],
+    meet: ['meet', 'meet time', 'meeting time'],
+    venue: ['venue', 'ground', 'location', 'address', 'pitch', 'where'],
+    competition: ['competition', 'comp', 'league', 'cup', 'type']
+  };
+  function readFixtureList(text, opts) {
+    opts = opts || {};
+    var rows = parseCSV(text), problems = [], list = [];
+    var cols = findColumns(rows, FIXTURE_COLUMNS);
+    if (!cols || cols.map.date == null || (cols.map.opponent == null && cols.map.team == null)) {
+      return { fixtures: [], problems: [{ row: 1, text: 'A fixture list needs a Date column and an Opponent (or Team) column.' }] };
+    }
+    var map = cols.map;
+    var get = function (row, f) { return map[f] != null ? unguard(row[map[f]] || '') : ''; };
+    for (var r = cols.headerRow + 1; r < rows.length; r++) {
+      var row = rows[r];
+      if (!row.some(Boolean)) continue;
+      var d = parseDate(get(row, 'date'), 'dmy', opts.year);
+      if (!d) { problems.push({ row: r + 1, text: 'Row ' + (r + 1) + ': could not read the date "' + get(row, 'date') + '".' }); continue; }
+      var ha = norm(get(row, 'home'));
+      var home = /^(h|home|at home)$/.test(ha) ? 'home' : /^(a|away|away from home)$/.test(ha) ? 'away' : '';
+      var ko = parseTime(get(row, 'ko')), meet = parseTime(get(row, 'meet'));
+      list.push({ date: d, team: get(row, 'team'), opponent: get(row, 'opponent'), home: home, ko: ko >= 0 ? fmtTime(ko) : '', meet: meet >= 0 ? fmtTime(meet) : '', venue: get(row, 'venue'), competition: get(row, 'competition') });
+    }
+    list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.team < b.team ? -1 : a.team > b.team ? 1 : 0); });
+    return { fixtures: list, problems: problems };
+  }
+  // The fixture for one team on one date (matching the team by name, or by 1sts/2nds words).
+  function fixtureFor(list, date, teamLabel, teamIndex, teams) {
+    var on = (list || []).filter(function (f) { return f.date === date; });
+    var exact = on.filter(function (f) { return norm(f.team) === norm(teamLabel); })[0];
+    if (exact) return exact;
+    var byWord = on.filter(function (f) { return f.team && teamIndexOfLabel(f.team, teams || []) === teamIndex; })[0];
+    if (byWord) return byWord;
+    return on.length === 1 && teamIndex === 0 && !on[0].team ? on[0] : null;
+  }
+  // Calendar events for a whole season: start at the meet time, or before kick-off by the usual margin.
+  function seasonEvents(list, opts) {
+    opts = opts || {};
+    var meetHome = opts.meetHome != null ? opts.meetHome : 75, meetAway = opts.meetAway != null ? opts.meetAway : 120;
+    return (list || []).filter(function (f) { return !opts.team || norm(f.team) === norm(opts.team); }).map(function (f) {
+      var ko = parseTime(f.ko || ''), meet = parseTime(f.meet || '');
+      var start = meet >= 0 ? meet : (ko >= 0 ? Math.max(0, ko - (f.home === 'away' ? meetAway : meetHome)) : -1);
+      return {
+        date: f.date, title: (opts.club ? opts.club + ' ' : '') + fixtureTitle({ label: f.team || 'Match' }, f), start: start, end: ko >= 0 ? ko + 120 : -1,
+        location: f.venue || '', description: [f.competition, ko >= 0 ? 'Kick-off ' + fmtTime(ko) : '', start >= 0 ? 'Meet ' + fmtTime(start) : ''].filter(Boolean).join('. '), alarm: opts.alarm != null ? opts.alarm : 0
+      };
+    });
+  }
+
+  // A form asking about several dates at once: one column per date (Google Forms grids export
+  // as "Question [5 Dec]"). Returns the dates and each person's answer for each.
+  function readAhead(text, opts) {
+    opts = opts || {};
+    var rows = parseCSV(text), problems = [];
+    var cols = findColumns(rows, REPLY_COLUMNS);
+    if (!cols || (cols.map.name == null && cols.map.first == null)) return { weeks: [], rows: [], problems: [{ row: 1, text: 'Could not find a name column in this file.' }] };
+    var map = cols.map, weeks = [], prev = '';
+    var year = opts.year || +String(opts.today || '2026').slice(0, 4);
+    cols.headers.forEach(function (h, c) {
+      if (c === map.name || c === map.first || c === map.last || c === map.when || c === map.note) return;
+      var m = String(h).match(/\[([^\]]+)\]\s*$/);
+      var part = m ? m[1] : h;
+      var d = parseDate(part, 'dmy', year);
+      if (!d) return;
+      if (prev && daysBetween(d, prev) > 180) d = parseDate(part, 'dmy', year + 1) || d;
+      if (prev && daysBetween(prev, d) > 300) d = parseDate(part, 'dmy', year - 1) || d;
+      prev = d;
+      weeks.push({ col: c, header: h, date: d });
+    });
+    if (!weeks.length) return { weeks: [], rows: [], problems: [{ row: 1, text: 'No column in this file names a date (for example "Sat 12 Dec" or "Which Saturdays can you play? [12 Dec]").' }] };
+    var out = [], index = Object.create(null);
+    for (var r = cols.headerRow + 1; r < rows.length; r++) {
+      var row = rows[r];
+      if (!row.some(Boolean)) continue;
+      var name = map.name != null ? unguard(row[map.name] || '') : '';
+      if (!name && map.first != null) name = ((row[map.first] || '') + ' ' + (map.last != null ? row[map.last] || '' : '')).trim();
+      if (!name) { problems.push({ row: r + 1, text: 'Row ' + (r + 1) + ' has no name, so it was skipped.' }); continue; }
+      var st = weeks.map(function (w) {
+        var cell = row[w.col] || '';
+        if (!cell) return 'none';
+        var a = appStatus(cell, opts.format);
+        if (!a.status) { problems.push({ row: r + 1, text: 'Could not tell what "' + cell + '" means for ' + name + ' on ' + fmtDate(w.date) + '.' }); return 'unclear'; }
+        return a.status;
+      });
+      var entry = { name: name, statuses: st, note: map.note != null ? row[map.note] || '' : '', row: r + 1 };
+      var k = norm(name);
+      if (index[k] != null) out[index[k]] = entry; else { index[k] = out.length; out.push(entry); }
+    }
+    return { weeks: weeks.map(function (w) { return { header: w.header, date: w.date }; }), rows: out, problems: problems };
+  }
+
+  // Week by week: who is available, how many front-row players, how many players the club usually
+  // gets back from those who have not replied, and whether every team can be named legally.
+  function aheadWeeks(players, ahead, settings, opts) {
+    opts = opts || {};
+    var fmt = getFormat(settings.format);
+    var stats = seasonStats(opts.history || [], players);
+    var rate = {};
+    stats.players.forEach(function (s) { rate[s.id] = stats.weekends ? (s.picked + s.availNotPicked) / stats.weekends : 0.5; });
+    var who = {}, unmatched = [];
+    (ahead.rows || []).forEach(function (row, i) {
+      var mm = matchName(row.name, players, opts.matchFixes || {});
+      if (mm.id === '__ignore') return;
+      if (!mm.id) { unmatched.push({ name: row.name, method: mm.method, candidates: mm.candidates }); return; }
+      who[mm.id] = row;
+    });
+    var weeks = (ahead.weeks || []).map(function (w, wi) {
+      var avail = Object.create(null), counts = { in: 0, out: 0, maybe: 0, unclear: 0, none: 0 };
+      players.forEach(function (p) {
+        var row = who[p.id];
+        var st = row ? row.statuses[wi] : 'none';
+        var conds = {};
+        if (p.injured && (!p.injuredUntil || p.injuredUntil > w.date) && st !== 'out') { st = 'out'; conds.injured = true; }
+        avail[p.id] = { status: st, by: row ? 'form' : 'none', entry: null, history: [], conds: conds };
+        counts[st] = (counts[st] || 0) + 1;
+      });
+      var availability = { avail: avail, unmatched: [], conflicts: [], counts: counts };
+      var sel = pickTeams(players, availability, settings, opts.history || [], { date: w.date });
+      var frIn = players.filter(function (p) { return p.fr && avail[p.id].status === 'in'; }).length;
+      var frMaybe = players.filter(function (p) { return p.fr && avail[p.id].status === 'maybe'; }).length;
+      var expected = counts.in + Math.round(players.reduce(function (s, p) { return s + (avail[p.id].status === 'none' ? (rate[p.id] || 0) : 0); }, 0));
+      var placesWanted = settings.teams.reduce(function (s, t) { return s + fmt.starters + (t.bench == null ? fmt.defaultBench : +t.bench); }, 0);
+      var frWanted = fmt.frontRowLaw ? settings.teams.reduce(function (s, t) { return s + frontRowNeeded(fmt.starters + (t.bench == null ? fmt.defaultBench : +t.bench)); }, 0) : 0;
+      var teams = sel.teams.map(function (t) {
+        return { label: t.label, named: t.starters.filter(function (s) { return s.id; }).length + t.bench.length, asked: fmt.starters + t.benchAsked,
+          red: t.checks.filter(function (c) { return c.level === 'red'; }).map(function (c) { return c.title; }),
+          yellow: t.checks.filter(function (c) { return c.level === 'yellow'; }).length };
+      });
+      var anyRed = teams.some(function (t) { return t.red.length; });
+      var short = teams.some(function (t) { return t.named < t.asked; });
+      var verdict = anyRed ? 'short' : short ? 'tight' : 'ok';
+      var fx = settings.teams.map(function (t, ti) { return fixtureFor(opts.fixtureList, w.date, t.label, ti, settings.teams); });
+      var bits = [];
+      var plain = { 'No contested scrums': 'no trained front row', 'Short of starters': 'short of starters', 'Front-row numbers (Law 3.8)': 'too few front-row players for a full bench', 'Front-row replacements': 'no front-row cover on the bench' };
+      var order = ['No contested scrums', 'Short of starters', 'Front-row numbers (Law 3.8)', 'Front-row replacements'];
+      teams.forEach(function (t) {
+        if (t.red.length) {
+          var reds = t.red.slice().sort(function (a, b) { return (order.indexOf(a) < 0 ? 9 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 9 : order.indexOf(b)); });
+          bits.push(t.label + ': ' + reds.slice(0, 2).map(function (r) { return plain[r] || r.toLowerCase(); }).join(', '));
+        } else if (t.named < t.asked) bits.push(t.label + ': ' + t.named + ' named of ' + t.asked);
+      });
+      return {
+        date: w.date, header: w.header, fixtures: fx, counts: counts, frIn: frIn, frMaybe: frMaybe, expected: expected,
+        placesWanted: placesWanted, frWanted: frWanted, playersShort: Math.max(0, placesWanted - counts.in), frShort: Math.max(0, frWanted - frIn),
+        teams: teams, verdict: verdict,
+        text: verdict === 'ok' ? 'Every team can be named in full' : bits.join('; ')
+      };
+    });
+    return { weeks: weeks, unmatched: unmatched, replied: Object.keys(who).length };
+  }
+
+  // A message asking for more players for a week that is short.
+  function shoutMessage(week, settings, players, ahead) {
+    var parts = [];
+    var fxText = (week.fixtures || []).map(function (f, i) { return f ? fixtureTitle({ label: settings.teams[i] ? settings.teams[i].label : '' }, f) : ''; }).filter(Boolean).join(', ');
+    parts.push('*' + fmtDate(week.date) + (fxText ? ': ' + fxText : '') + '*');
+    var asks = [];
+    if (week.playersShort) asks.push(plural(week.playersShort, 'more player'));
+    if (week.frShort) asks.push(plural(week.frShort, 'more front-row player'));
+    parts.push(asks.length ? 'We need ' + listText(asks) + ' to name every team in full. Can anyone else make it?' : 'Looking good so far. Please keep your answers up to date.');
+    var none = players.filter(function (p) {
+      var row = (ahead && ahead.rows || []).filter(function (r) { return matchName(r.name, players).id === p.id; })[0];
+      return !row;
+    });
+    if (none.length && none.length <= 15) parts.push('Not heard from: ' + none.map(function (p) { return '@' + p.first; }).join(', '));
+    return parts.join('\n');
   }
 
   // Turn this week's selection into history entries (one per team).
@@ -2759,6 +2968,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       locks: state.locks || {},
       sent: state.sent || null,
       reasons: state.reasons || {},
+      fixtureListText: state.fixtureListText || '',
+      aheadText: state.aheadText || '',
       history: state.history || []
     };
   }
@@ -2777,7 +2988,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         sources: Array.isArray(obj.sources) ? obj.sources.filter(function (x) { return x && typeof x.text === 'string'; }) : [],
         fixtures: Array.isArray(obj.fixtures) ? obj.fixtures : [], manual: obj.manual || {}, matchFixes: obj.matchFixes || {},
         locks: obj.locks || {}, history: Array.isArray(obj.history) ? obj.history : [],
-        sent: obj.sent && Array.isArray(obj.sent.teams) ? obj.sent : null, reasons: obj.reasons || {}
+        sent: obj.sent && Array.isArray(obj.sent.teams) ? obj.sent : null, reasons: obj.reasons || {},
+        fixtureListText: typeof obj.fixtureListText === 'string' ? obj.fixtureListText : '', aheadText: typeof obj.aheadText === 'string' ? obj.aheadText : ''
       }
     };
   }
@@ -2997,7 +3209,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     seasonStats: seasonStats, depthByWeek: depthByWeek, makeProject: makeProject, readProject: readProject, run: run, plural: plural, listText: listText,
     SQUAD_COLUMNS: SQUAD_COLUMNS, SQUAD_FIELDS: SQUAD_FIELDS, readZipEntries: readZipEntries, chatEntry: chatEntry, xlsxToRows: xlsxToRows, excelDate: excelDate,
     squadToCSV: squadToCSV, newPlayer: newPlayer, namesFromReplies: namesFromReplies,
-    snapshot: snapshot, diffTeams: diffTeams, repairTeams: repairTeams, changeMessage: changeMessage
+    snapshot: snapshot, diffTeams: diffTeams, repairTeams: repairTeams, changeMessage: changeMessage,
+    readFixtureList: readFixtureList, fixtureFor: fixtureFor, seasonEvents: seasonEvents, readAhead: readAhead, aheadWeeks: aheadWeeks, shoutMessage: shoutMessage
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SelectionNight = api;
@@ -3078,7 +3291,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: SAMPLE.club, isSample: true, settings: M.defaultSettings(), squadText: SAMPLE.squadText, squadName: 'squad.csv',
       sources: SAMPLE.sources.map(function (s) { return clone(s); }), fixtures: clone(SAMPLE.fixtures),
-      manual: {}, matchFixes: {}, locks: {}, history: M.readHistory(SAMPLE.historyText, players).history, sent: null, reasons: {}
+      manual: {}, matchFixes: {}, locks: {}, history: M.readHistory(SAMPLE.historyText, players).history, sent: null, reasons: {},
+      fixtureListText: SAMPLE.fixtureListText, fixtureListName: 'fixtures.csv', aheadText: SAMPLE.aheadText, aheadName: 'availability-ahead.csv'
     };
   }
   function blankState() {
@@ -3086,7 +3300,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: '', isSample: false, settings: s, squadText: '', squadName: '', sources: [],
       fixtures: s.teams.map(function () { return { date: nextSaturday(), opponent: '', home: 'home', ko: '14:30', meet: '13:15', meetAt: 'the clubhouse', venue: '', notes: '' }; }),
-      manual: {}, matchFixes: {}, locks: {}, history: [], sent: null, reasons: {}
+      manual: {}, matchFixes: {}, locks: {}, history: [], sent: null, reasons: {}, fixtureListText: '', aheadText: ''
     };
   }
   function nextSaturday() {
@@ -3105,7 +3319,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: p.club || '', isSample: false, settings: p.settings, squadText: p.squadText, squadColumns: p.squadColumns || null, squadName: p.squadName || 'squad list',
       sources: p.sources, fixtures: p.fixtures.length ? p.fixtures : blankState().fixtures, manual: p.manual, matchFixes: p.matchFixes,
-      locks: p.locks, history: p.history, sent: p.sent || null, reasons: p.reasons || {}
+      locks: p.locks, history: p.history, sent: p.sent || null, reasons: p.reasons || {},
+      fixtureListText: p.fixtureListText || '', fixtureListName: 'fixture list', aheadText: p.aheadText || '', aheadName: 'availability form'
     };
   }
   function ensureFixtures() {
@@ -3138,13 +3353,27 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var head = rows.slice(0, 6).map(function (r) { return r.join(' '); }).join(' ');
     if (rows.length > 1 && SQUAD_HINT.test(head) && !/timestamp|response|rsvp|attending/i.test(head)) return 'squad';
     if (rows.length > 1 && /\bdate\b/i.test(head) && /\bplayer\b/i.test(head) && /(number|status|started|replacement)/i.test(head)) return 'history';
+    if (rows.length > 1 && M.readAhead(t, { today: todayIso() }).weeks.length >= 2) return 'ahead';
+    if (rows.length > 1 && !M.findColumns(rows, { name: ['name', 'player', 'full name', 'your name', 'member'] }) && M.readFixtureList(t).fixtures.length) return 'fixtures';
     return 'replies';
   }
 
+  function todayIso() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function takeText(text, name, forced, note) {
     var kind = forced || guessKind(text, name);
     var msg;
-    if (kind === 'project') {
+    if (kind === 'ahead') {
+      leaveSample();
+      var ah = M.readAhead(text, { today: todayIso() });
+      state.aheadText = text; state.aheadName = name || 'availability form';
+      msg = 'Read ' + plural(ah.rows.length, 'answer') + ' about ' + plural(ah.weeks.length, 'date') + ' from ' + (name || 'the form') + '. See Weeks ahead.';
+    } else if (kind === 'fixtures') {
+      leaveSample();
+      var fl = M.readFixtureList(text);
+      state.fixtureListText = text; state.fixtureListName = name || 'fixture list';
+      msg = 'Read ' + plural(fl.fixtures.length, 'fixture') + ' from ' + (name || 'the fixture list') + '.';
+      if (fl.problems.length) msg += ' ' + plural(fl.problems.length, 'row') + ' could not be read.';
+    } else if (kind === 'project') {
       var res = M.readProject(text);
       if (res.error) { setNotice('red', res.error); return; }
       state = fromProject(res.project);
@@ -3194,7 +3423,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   function readFiles(files) {
     var list = Array.prototype.slice.call(files || []);
     if (!list.length) return;
-    var order = { project: 0, squad: 1, history: 2, replies: 3 };
+    var order = { project: 0, squad: 1, history: 2, fixtures: 3, ahead: 4, replies: 5 };
     var loaded = [];
     var left = list.length;
     var one = function () { if (--left === 0) finish(); };
@@ -3289,6 +3518,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     renderReplies();
     renderPick();
     renderSheet();
+    renderAhead();
     renderSeason();
   }
 
@@ -3320,6 +3550,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     $('ts-pick').textContent = R.selection.sent ? (R.selection.changes.length ? plural(R.selection.changes.length, 'change') + ' since sent' : 'Sent, no changes') : R.selection.teams.map(function (t) { return namedCount(t); }).join(' + ') + ' named' + (reds ? ', ' + plural(reds, 'red card') : '');
     $('ts-sheet').textContent = state.sent ? 'Sent ' + fmtWhen(state.sent.at) : 'Ready to send';
     $('ts-season').textContent = plural(uniqueDates(state.history).length, 'weekend');
+    var A = aheadResult();
+    $('ts-ahead').textContent = A && A.weeks.length ? (function () { var bad = A.weeks.filter(function (w) { return w.verdict === 'short'; }).length; return plural(A.weeks.length, 'date') + (bad ? ', ' + bad + ' short' : ', all fine'); })() : 'Can we field two teams?';
   }
 
   // ----- view 1: replies -----
@@ -3686,10 +3918,14 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     markReveal(v, 'sheet');
   }
   function fixtureForm(ti, fx) {
+    var list = M.readFixtureList(state.fixtureListText || '').fixtures;
+    var label = state.settings.teams[ti] ? state.settings.teams[ti].label : '';
+    var mine = list.filter(function (x) { return !x.team || M.norm(x.team) === M.norm(label) || (state.settings.teams.length && M.fixtureFor([x], x.date, label, ti, state.settings.teams)); });
+    var pickFx = mine.length ? '<div style="grid-column:1/-1"><label class="f" for="fx-pick">From the fixture list</label><select id="fx-pick" data-fx-pick="' + ti + '"><option value="">Pick a match</option>' + mine.map(function (x, i) { return '<option value="' + i + '"' + (x.date === fx.date && M.norm(x.opponent) === M.norm(fx.opponent || '') ? ' selected' : '') + '>' + esc(M.fmtDate(x.date, true) + ': ' + (x.home === 'away' ? 'at ' : 'v ') + x.opponent + (x.ko ? ', KO ' + x.ko : '')) + '</option>'; }).join('') + '</select></div>' : '';
     var f = function (key, label, type, extra) {
       return '<div' + (extra || '') + '><label class="f" for="fx-' + key + '">' + label + '</label><input type="' + type + '" id="fx-' + key + '" data-fx="' + key + '" value="' + esc(fx[key] || '') + '"></div>';
     };
-    return f('date', 'Date', 'date') + f('opponent', 'Opponent', 'text') +
+    return pickFx + f('date', 'Date', 'date') + f('opponent', 'Opponent', 'text') +
       '<div><label class="f" for="fx-home">Home or away</label><select id="fx-home" data-fx="home"><option value="home"' + (fx.home !== 'away' ? ' selected' : '') + '>Home</option><option value="away"' + (fx.home === 'away' ? ' selected' : '') + '>Away</option></select></div>' +
       f('ko', 'Kick-off', 'time') + f('meet', 'Meet', 'time') + f('meetAt', 'Meet at', 'text') + f('venue', 'Venue', 'text', ' style="grid-column:1/-1"') +
       '<div style="grid-column:1/-1"><label class="f" for="fx-notes">Notes for the team</label><textarea id="fx-notes" data-fx="notes" style="min-height:70px">' + esc(fx.notes || '') + '</textarea></div>';
@@ -3715,7 +3951,77 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return h;
   }
 
-  // ----- view 4: season -----
+  // ----- view 4: weeks ahead -----
+  var aheadCache = { key: '', value: null };
+  function aheadResult() {
+    if (!state.aheadText || !R.squad.players.length) return null;
+    var key = [state.aheadText.length, state.squadText.length, state.fixtureListText.length, JSON.stringify(state.settings), state.history.length, JSON.stringify(state.matchFixes)].join('|');
+    if (aheadCache.key === key && aheadCache.value) return aheadCache.value;
+    var ah = M.readAhead(state.aheadText, { today: todayIso(), format: state.settings.format });
+    var fl = M.readFixtureList(state.fixtureListText || '').fixtures;
+    var res = M.aheadWeeks(R.squad.players, ah, state.settings, { history: state.history, fixtureList: fl, matchFixes: state.matchFixes });
+    res.ahead = ah; res.fixtureList = fl;
+    aheadCache = { key: key, value: res };
+    return res;
+  }
+  function renderAhead() {
+    var v = $('v-ahead');
+    var A = aheadResult(), P = byId();
+    var fl = M.readFixtureList(state.fixtureListText || '');
+    var h = [];
+    h.push('<div class="view-head"><h2>Weeks ahead</h2><p class="result">');
+    if (!A || !A.weeks.length) h.push('Drop in a form that asks about several dates (one column per date) to see, week by week, whether every team can be named.');
+    else {
+      var bad = A.weeks.filter(function (w) { return w.verdict === 'short'; });
+      var tight = A.weeks.filter(function (w) { return w.verdict === 'tight'; });
+      h.push(bad.length ? '<strong>' + listText(bad.map(function (w) { return M.fmtDate(w.date); })) + (bad.length === 1 ? ' is' : ' are') + ' short</strong>: ' + esc(bad[0].text) + '.' : tight.length ? '<strong>Every team can be named</strong>, though ' + listText(tight.map(function (w) { return M.fmtDate(w.date); })) + (tight.length === 1 ? ' needs' : ' need') + ' a smaller bench.' : '<strong>Every team can be named in full</strong> on every date.');
+    }
+    h.push('</p></div>');
+    if (A && A.weeks.length) {
+      h.push('<div class="weeks">');
+      A.weeks.forEach(function (w, i) {
+        var fx = w.fixtures.map(function (f, ti) { return f ? esc(state.settings.teams[ti].label) + ' ' + esc(f.home === 'away' ? 'at ' + f.opponent : 'v ' + f.opponent) : ''; }).filter(Boolean).join('<br>');
+        h.push('<article class="week ' + w.verdict + '" aria-label="' + esc(M.fmtDate(w.date)) + '"><h3>' + esc(M.fmtDate(w.date)) + '</h3><p class="fx">' + (fx || 'No fixture in the list') + '</p>' +
+          '<div class="big">' + w.counts.in + ' <small>in, ' + w.frIn + ' front row</small></div>' +
+          '<p class="line">' + w.counts.maybe + ' maybe, ' + w.counts.out + ' out, ' + w.counts.none + ' not replied; usually about ' + w.expected + ' end up available</p>' +
+          '<p class="verdict">' + esc(w.verdict === 'ok' ? 'Every team in full' : w.text) + '</p>' +
+          (w.verdict !== 'ok' ? '<p style="margin-top:12px"><button class="btn btn-tape btn-small" type="button" data-shout="' + i + '">Copy a shout-out</button></p>' : '') + '</article>');
+      });
+      h.push('</div><div class="done" id="shout-done" hidden></div>');
+      // The grid of answers, front-row players first.
+      var players = R.squad.players.slice().sort(function (a, b) { return (b.fr - a.fr) || a.row - b.row; });
+      var who = {};
+      A.ahead.rows.forEach(function (r) { var m = M.matchName(r.name, R.squad.players, state.matchFixes); if (m.id) who[m.id] = r; });
+      h.push('<div class="group"><h3>Who said what</h3><div class="filters" role="group" aria-label="Show"><button type="button" class="filter' + (!ui.aheadFr ? ' on' : '') + '" data-ahead-fr="0" aria-pressed="' + !ui.aheadFr + '">Everyone</button><button type="button" class="filter' + (ui.aheadFr ? ' on' : '') + '" data-ahead-fr="1" aria-pressed="' + !!ui.aheadFr + '">Front row only</button></div>' +
+        '<div class="tablewrap"><table class="t grid"><thead><tr><th>Player</th>' + A.weeks.map(function (w) { return '<th class="wk">' + esc(M.fmtDate(w.date)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        players.filter(function (p) { return !ui.aheadFr || p.fr; }).map(function (p) {
+          var row = who[p.id];
+          return '<tr><td>' + esc(p.name) + (p.fr ? ' <span class="chip cond">FR</span>' : '') + '</td>' + A.weeks.map(function (w, wi) {
+            var st = row ? row.statuses[wi] : 'none';
+            if (p.injured && (!p.injuredUntil || p.injuredUntil > w.date) && st !== 'out') st = 'out';
+            return '<td class="st"><span class="dot ' + st + '">' + (st === 'none' ? '·' : esc(M.statusWord(st))) + '</span></td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div></div>');
+      if (A.unmatched.length) h.push('<div class="notice sky"><p>Not matched to the squad list: ' + esc(A.unmatched.map(function (u) { return u.name; }).join(', ')) + '. Fix them in the Replies view (the same choices apply), or add them to the squad.</p></div>');
+      if (A.ahead.problems.length) h.push('<div class="notice"><p>' + A.ahead.problems.slice(0, 8).map(function (p) { return esc(p.text); }).join('<br>') + '</p></div>');
+    }
+    // Sources and the season calendar
+    h.push('<div class="cols two"><div class="locker vents"><h3>Availability form</h3>' + (state.aheadText ? '<p><strong>' + esc(state.aheadName || 'Availability form') + '</strong>: ' + (A ? plural(A.ahead.rows.length, 'answer') + ' about ' + plural(A.weeks.length, 'date') : '') + '. <button class="linkish small" type="button" data-action="drop-ahead">Remove</button></p>' : '<p class="muted">A Google or Microsoft Forms export with one column per date ("Sat 12 Dec", or a grid question that exports as "Which Saturdays can you play? [12 Dec]"), answers Yes, No or Maybe.</p>') +
+      '<p style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-quiet btn-small" type="button" data-action="pick-files">Bring in a form</button><button class="btn btn-quiet btn-small" type="button" data-action="template-ahead">Template</button></p></div>');
+    h.push('<div class="locker"><h3>Fixture list</h3>' + (fl.fixtures.length ? '<p><strong>' + plural(fl.fixtures.length, 'fixture') + '</strong> from ' + esc(state.fixtureListName || 'your fixture list') + '. Pick them in the Team sheet view instead of typing.</p>' +
+      '<div class="formgrid" style="align-items:end"><div><label class="f" for="cal-team">Season calendar for</label><select id="cal-team"><option value="">Every team</option>' + uniqueTeams(fl.fixtures).map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label class="f" for="cal-home">Meet before home kick-offs</label><select id="cal-home">' + [45, 60, 75, 90].map(function (m) { return '<option value="' + m + '"' + (m === 75 ? ' selected' : '') + '>' + m + ' minutes</option>'; }).join('') + '</select></div>' +
+      '<div><label class="f" for="cal-away">Meet before away kick-offs</label><select id="cal-away">' + [60, 90, 120, 150, 180].map(function (m) { return '<option value="' + m + '"' + (m === 120 ? ' selected' : '') + '>' + m + ' minutes</option>'; }).join('') + '</select></div></div>' +
+      '<p style="margin-top:12px"><button class="btn btn-go" type="button" data-action="dl-season-ics">Download the season calendar (.ics)</button></p>' +
+      (fl.problems.length ? '<p class="hint">' + fl.problems.map(function (p) { return esc(p.text); }).join('<br>') + '</p>' : '') :
+      '<p class="muted">A CSV or .xlsx with Date, Team, Opponent, H/A, KO and Venue columns, as most league websites and club spreadsheets have them.</p>') +
+      '<p style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px"><button class="btn btn-quiet btn-small" type="button" data-action="pick-files">Bring in a fixture list</button><button class="btn btn-quiet btn-small" type="button" data-action="template-fixtures">Template</button></p></div></div>');
+    v.innerHTML = h.join('');
+    markReveal(v, 'ahead');
+  }
+  function uniqueTeams(list) { var o = []; list.forEach(function (f) { if (f.team && o.indexOf(f.team) < 0) o.push(f.team); }); return o; }
+
+  // ----- view 5: season -----
   function renderSeason() {
     var v = $('v-season');
     var players = R.squad.players;
@@ -3814,7 +4120,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   function markReveal(view, name) {
     if (!io || ui.firstRender[name] || view.hidden) return;
     ui.firstRender[name] = true;
-    var kids = view.querySelectorAll('.view-head, .stand, .group, .locker, .team, .notice');
+    var kids = view.querySelectorAll('.view-head, .stand, .group, .locker, .team, .notice, .week');
     Array.prototype.forEach.call(kids, function (k, i) {
       k.classList.add('reveal');
       k.style.setProperty('--d', Math.min(i, 6) * 45 + 'ms');
@@ -3860,8 +4166,15 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   // Events
   // ---------------------------------------------------------------------------
   doc.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-action],[data-view],[data-filter],[data-remove-source],[data-sheet-team],[data-season-sort],[data-remove-team],[data-ed-remove],[data-back-in]');
+    var t = ev.target.closest('[data-action],[data-view],[data-filter],[data-remove-source],[data-sheet-team],[data-season-sort],[data-remove-team],[data-ed-remove],[data-back-in],[data-shout],[data-ahead-fr]');
     if (!t) return;
+    if (t.hasAttribute('data-shout')) {
+      var A = aheadResult(), w = A.weeks[+t.getAttribute('data-shout')];
+      var text = M.shoutMessage(w, state.settings, R.squad.players, A.ahead);
+      copyText(text).then(function () { done('shout-done', 'Copied a shout-out for ' + M.fmtDate(w.date) + '. Paste it into the squad chat.'); }, function () { done('shout-done', text); });
+      return;
+    }
+    if (t.hasAttribute('data-ahead-fr')) { ui.aheadFr = t.getAttribute('data-ahead-fr') === '1'; renderAhead(); return; }
     if (t.hasAttribute('data-back-in')) { var bid = t.getAttribute('data-back-in'); delete state.manual[bid]; delete state.reasons[bid]; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-ed-remove')) {
       var ri = +t.getAttribute('data-ed-remove');
@@ -4005,6 +4318,19 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var text = $('change-msg').textContent;
       copyText(text).then(function () { done('change-done', 'Copied the change message. Paste it into the squad chat, then mark the changes as sent.'); }, function () { done('change-done', 'Your browser blocked copying. Select the message above and copy it by hand.'); });
     },
+    'drop-ahead': function () { state.aheadText = ''; leaveSample(); recompute(); },
+    'template-ahead': function () { download('weeks-ahead-template.csv', TEMPLATES.ahead, 'text/csv;charset=utf-8'); toast('Downloaded weeks-ahead-template.csv: one column per date, answers Yes, No or Maybe.'); },
+    'template-fixtures': function () { download('fixtures-template.csv', TEMPLATES.fixtures, 'text/csv;charset=utf-8'); toast('Downloaded fixtures-template.csv.'); },
+    'dl-season-ics': function () {
+      var fl = M.readFixtureList(state.fixtureListText || '').fixtures;
+      var team = $('cal-team').value;
+      var ev = M.seasonEvents(fl, { team: team, club: state.club, meetHome: +$('cal-home').value, meetAway: +$('cal-away').value, alarm: 1440 });
+      if (!ev.length) { toast('No fixtures for that team.'); return; }
+      var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+      var name = 'fixtures-' + slugName(team || 'all-teams') + '.ics';
+      download(name, M.makeICS(ev, stamp), 'text/calendar;charset=utf-8');
+      toast('Downloaded ' + name + ' with ' + plural(ev.length, 'match', 'matches') + '. Share it in the chat so everyone can add the season to their calendar.');
+    },
     'fr-other': function () { state.settings.frPriority = state.settings.frPriority === 'most' ? 'top' : 'most'; leaveSample(); recompute(); },
     'clear-locks': function () { state.locks = {}; leaveSample(); recompute(); toast('Back to the app\'s picks.'); },
     'add-team': function () {
@@ -4014,6 +4340,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }
   };
   var TEMPLATES = {
+    ahead: 'Timestamp,Name,Which Saturdays can you play? [12 Dec],Which Saturdays can you play? [19 Dec],Anything else?\r\n01/12/2026 19:30,Alex Example,Yes,Maybe,\r\n02/12/2026 08:10,Sam Sample,No,Yes,Away first weekend\r\n',
+    fixtures: 'Date,Team,Opponent,H/A,KO,Venue,Competition\r\n05/12/2026,1st XV,Example Park,H,14:30,Home ground,League\r\n05/12/2026,2nd XV,Example Park 2nds,A,14:00,Their ground,League\r\n',
     squad: 'Name,Positions,Front row trained,Rating,Usual team,Nickname,Mobile,Role,Goal kicker,Status\r\nAlex Example,"Hooker, Flanker",Yes,4,1st XV,Exy,07700 900000,C,,\r\nSam Sample,Fly-half / 12,,3,2nd XV,,,,Yes,Injured until 12/12/2026\r\n',
     history: 'Date,Team,Opponent,Home or away,Number,Player,Status\r\n28/11/2026,1st XV,Example Park,home,2,Alex Example,Started\r\n28/11/2026,,,,,Sam Sample,"Available, not picked"\r\n'
   };
@@ -4114,6 +4442,19 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }
     if (t.hasAttribute('data-team-label')) { state.settings.teams[+t.getAttribute('data-team-label')].label = t.value.trim() || 'Team'; ui.settingsOpen = true; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-team-bench')) { state.settings.teams[+t.getAttribute('data-team-bench')].bench = +t.value; ui.settingsOpen = true; leaveSample(); recompute(); return; }
+    if (t.hasAttribute('data-fx-pick')) {
+      if (t.value === '') return;
+      var tix = +t.getAttribute('data-fx-pick');
+      var lab = state.settings.teams[tix].label;
+      var lst = M.readFixtureList(state.fixtureListText || '').fixtures.filter(function (x) { return !x.team || M.norm(x.team) === M.norm(lab) || M.fixtureFor([x], x.date, lab, tix, state.settings.teams); });
+      var pickd = lst[+t.value];
+      var cur = state.fixtures[tix];
+      cur.date = pickd.date; cur.opponent = pickd.opponent; cur.home = pickd.home || cur.home; if (pickd.ko) cur.ko = pickd.ko; if (pickd.meet) cur.meet = pickd.meet;
+      else if (pickd.ko) { var kmin = M.parseTime(pickd.ko); cur.meet = M.fmtTime(Math.max(0, kmin - (pickd.home === 'away' ? 120 : 75))); }
+      cur.venue = pickd.venue || cur.venue;
+      leaveSample(); recompute(); toast('Filled in the ' + lab + ' fixture from the list. Check the meet time.');
+      return;
+    }
     if (t.hasAttribute('data-fx')) {
       var fx = state.fixtures[ui.sheetTeam];
       fx[t.getAttribute('data-fx')] = t.value;

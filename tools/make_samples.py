@@ -403,9 +403,78 @@ def templates():
     history = [["Date", "Team", "Opponent", "Home or away", "Number", "Player", "Status"],
                ["28/11/2026", "1st XV", "Example Park", "home", "2", "Alex Example", "Started"],
                ["28/11/2026", "", "", "", "", "Sam Sample", "Available, not picked"]]
+    fixtures = [["Date", "Team", "Opponent", "H/A", "KO", "Venue", "Competition"],
+                ["05/12/2026", "1st XV", "Example Park", "H", "14:30", "Home ground", "League"],
+                ["05/12/2026", "2nd XV", "Example Park 2nds", "A", "14:00", "Their ground", "League"]]
+    ahead = [["Timestamp", "Name", "Which Saturdays can you play? [5 Dec]", "Which Saturdays can you play? [12 Dec]", "Anything else?"],
+             ["01/12/2026 19:30", "Alex Example", "Yes", "Maybe", ""],
+             ["02/12/2026 08:10", "Sam Sample", "No", "Yes", "Away first weekend"]]
     return [write_csv("samples/templates/squad-template.csv", squad),
             write_csv("samples/templates/replies-template.csv", replies),
-            write_csv("samples/templates/history-template.csv", history)]
+            write_csv("samples/templates/history-template.csv", history),
+            write_csv("samples/templates/fixtures-template.csv", fixtures),
+            write_csv("samples/templates/weeks-ahead-template.csv", ahead)]
+
+
+# ---------------------------------------------------------------------------
+# Looking ahead: the season's fixture list and a form asking about the next four Saturdays
+# ---------------------------------------------------------------------------
+
+FIXTURE_LIST = [
+    # date, team, opponent, home/away, KO, venue, competition
+    ("2026-10-17", "1st XV", "Ashby Quay", "home", "14:30", "Corvid Park", "League"),
+    ("2026-10-17", "2nd XV", "Stoke Ferris 2nds", "away", "14:00", "Ferris Road", "League"),
+    ("2026-12-05", "1st XV", "Haddon Moor", "away", "14:30", "Haddon Moor RFC, Moor Lane", "League"),
+    ("2026-12-05", "2nd XV", "Tollmere Vale 2nds", "home", "14:00", "Corvid Park, pitch 1", "League"),
+    ("2026-12-12", "1st XV", "Brayfield", "home", "14:15", "Corvid Park", "League"),
+    ("2026-12-12", "2nd XV", "Brayfield 2nds", "away", "14:00", "Brayfield Rec", "League"),
+    ("2026-12-19", "1st XV", "Kingsferry", "away", "14:00", "Kingsferry Sports Ground", "Cup"),
+    ("2026-12-19", "2nd XV", "Elmswold 2nds", "home", "14:00", "Corvid Park, pitch 1", "League"),
+    ("2027-01-09", "1st XV", "Northcote Park", "home", "14:15", "Corvid Park", "League"),
+    ("2027-01-09", "2nd XV", "Northcote Park 2nds", "away", "14:00", "Northcote Lane", "League"),
+    ("2027-01-16", "1st XV", "Larchmont", "away", "14:15", "Larchmont Fields", "League"),
+    ("2027-01-16", "2nd XV", "Westbrook Vale 2nds", "home", "14:00", "Corvid Park, pitch 1", "League"),
+]
+AHEAD_DATES = [("12 Dec", "2026-12-12"), ("19 Dec", "2026-12-19"), ("9 Jan", "2027-01-09"), ("16 Jan", "2027-01-16")]
+
+
+def fixtures_csv():
+    rows = [["Date", "Team", "Opponent", "H/A", "KO", "Venue", "Competition"]]
+    for d, team, opp, ha, ko, venue, comp in FIXTURE_LIST:
+        y, m, dd = d.split("-")
+        rows.append(["%s/%s/%s" % (dd, m, y), team, opp, "H" if ha == "home" else "A", ko, venue, comp])
+    return write_csv("samples/fixtures.csv", rows)
+
+
+def ahead_csv(rng):
+    """A Google Forms checkbox grid export: one column per Saturday, answers Yes / No / Maybe."""
+    head = ["Timestamp", "Name"] + ["Which Saturdays can you play? [%s]" % lab for lab, _ in AHEAD_DATES] + ["Anything else?"]
+    rows = [head]
+    # Front-row players thin out over Christmas, which is the shortage the view should find.
+    christmas_away = {"Kofi Mensah", "Sione Vake", "Marcus Ilori", "George Tranter", "Ollie Brennan", "Euan McAllister"}
+    january_back = {"Harvey Linden"}
+    for i, s in enumerate(SQUAD):
+        name = s[0]
+        if name in ("Jack Moorcroft", "Connor Blythe", "Jake Summers"):
+            continue
+        cells = []
+        for lab, d in AHEAD_DATES:
+            r = rng.random()
+            if name == "Harvey Linden":
+                v = "Yes" if d >= "2027-01-01" else "No"
+            elif name in christmas_away and d == "2026-12-19":
+                v = "No"
+            elif name == "Aled Rowlands" and d == "2026-12-12":
+                v = "Maybe"
+            elif s[2] == "Yes":
+                v = "Yes" if r < 0.93 else "Maybe"
+            else:
+                v = "Yes" if r < 0.82 else ("Maybe" if r < 0.9 else "No")
+            cells.append(v)
+        when = "%02d/12/2026 %02d:%02d:%02d" % (1 + i % 3, 8 + i % 12, (i * 7) % 60, (i * 13) % 60)
+        note = "Back from injury in January" if name in january_back else ("Away for Christmas from the 18th" if name in christmas_away else "")
+        rows.append([when, name] + cells + [note])
+    return write_csv("samples/availability-ahead.csv", rows)
 
 
 # ---------------------------------------------------------------------------
@@ -545,6 +614,7 @@ def build():
     files = [squad_csv(phone_list), whatsapp_chat(rng, phone_list), form_csv(), history_csv(rng),
              messy_squad(phone_list), messy_android(), messy_teamapp(), messy_list()]
     files += templates()
+    files += [fixtures_csv(), ahead_csv(random.Random(SEED + 1))]
     texts = dict(files)
     files += [squad_register_xlsx(phone_list), forms_xlsx(), iphone_zip(texts["samples/whatsapp-chat.txt"])]
     return files
@@ -560,6 +630,8 @@ def sample_block(files):
             {"label": "Form responses", "kind": "table", "filename": "form-responses.csv", "text": texts["samples/form-responses.csv"]},
         ],
         "historyText": texts["samples/season-so-far.csv"],
+        "fixtureListText": texts["samples/fixtures.csv"],
+        "aheadText": texts["samples/availability-ahead.csv"],
         "fixtures": FIXTURES,
     }
     body = json.dumps(sample, ensure_ascii=True, indent=None, separators=(",", ":"))

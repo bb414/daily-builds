@@ -412,6 +412,77 @@ class SquadCommandTests(CliTestCase):
                 self.assertIn(message, stderr)
 
 
+class ChangeCommandTests(CliTestCase):
+    def sent_sheet(self):
+        week = self.path('week')
+        code = run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, '--out', week, *FIXTURES)[0]
+        self.assertEqual(code, 0)
+        return os.path.join(week, 'team-sheets.csv')
+
+    def test_drop_out_after_the_team_went_out(self):
+        out = self.path('changed')
+        code, stdout, stderr = run_cli('change', '--squad', SQUAD, '--sent', self.sent_sheet(), '--replies', CHAT, '--replies', FORM,
+                                       '--out-of', 'Tom Hadley:ill', '--out', out)
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertIn('Sent: 1st XV (23 named), 2nd XV (18 named)', stdout)
+        self.assertIn('Dropped out since: Tom Hadley (ill).', stdout)
+        self.assertIn('Out: Tom Hadley (ill)', stdout)
+        self.assertIn('1. Callum Strachan, loosehead prop (up from the bench)', stdout)
+        self.assertIn('1st XV checks', stdout)
+        self.assertEqual(sorted(os.listdir(out)), ['change-message.txt', 'matchday.ics', 'team-sheets.csv', 'team-sheets.html'])
+        message = read_file(os.path.join(out, 'change-message.txt'))
+        self.assertTrue(message.startswith('*Change to the 1st XV away at Haddon Moor*\nOut: Tom Hadley (ill)\n'))
+        rows = read_csv(os.path.join(out, 'team-sheets.csv'))
+        self.assertEqual(rows[1][4:7], ['1', 'Loosehead prop', 'Callum Strachan'])
+
+    def test_no_changes(self):
+        out = self.path('same')
+        code, stdout, _ = run_cli('change', '--squad', SQUAD, '--sent', self.sent_sheet(), '--replies', CHAT, '--replies', FORM, '--out', out)
+        self.assertEqual(code, 0)
+        self.assertIn('No changes: everyone sent is still available, so the teams stand.', stdout)
+        self.assertEqual(read_file(os.path.join(out, 'change-message.txt')), 'No changes to the teams sent.\n')
+
+    def test_sent_sheet_as_xlsx_and_project(self):
+        sheet = make_xlsx(self.path('sent.xlsx'), read_csv(self.sent_sheet()))
+        code, stdout, _ = run_cli('change', '--squad', SQUAD, '--sent', sheet, '--replies', CHAT, '--replies', FORM, '--out-of', 'Callum Strachan')
+        self.assertEqual(code, 0)
+        self.assertIn('Out: Callum Strachan (unavailable)', stdout)
+        state = support.sample_state()
+        state['sent'] = M.snapshot(support.sample_run()['selection'])
+        project = self.write('week.json', json.dumps(M.make_project(state)))
+        code, stdout, _ = run_cli('change', '--sent', project, '--out-of', 'Sam Okoro:hamstring', '--out-of', 'Tom Hadley')
+        self.assertEqual(code, 0)
+        self.assertIn('Out: Sam Okoro (hamstring)', stdout)
+        self.assertIn('11. Ibrahim Sesay, left wing (from the 2nd XV)', stdout)
+
+    def test_red_card_exit_code(self):
+        front_row = ['Tom Hadley', 'Kofi Mensah', 'Rhys Pengelly', 'Callum Strachan', 'Sione Vake', 'Ollie Brennan', 'Dan Whitcombe', 'Marcus Ilori', 'George Tranter']
+        args = ['change', '--squad', SQUAD, '--sent', self.sent_sheet(), '--replies', CHAT]
+        for name in front_row:
+            args += ['--out-of', name]
+        code, stdout, _ = run_cli(*args)
+        self.assertEqual(code, cli.EXIT_PICK_RED)
+        self.assertIn('RED ', stdout)
+        self.assertEqual(run_cli(*args, '--no-fail')[0], 0)
+
+    def test_change_errors(self):
+        sent = self.sent_sheet()
+        bad_sheet = self.write('bad.csv', 'Team,Number,Player\r\n1st XV,1,Bob Nobody\r\n')
+        no_sent = self.write('plain.json', json.dumps(M.make_project(support.sample_state())))
+        cases = [(['change', '--squad', SQUAD, '--sent', sent, '--replies', CHAT, '--out-of', 'Bob Nobody'], 'is not a player in the squad list'),
+                 (['change', '--squad', SQUAD, '--sent', sent, '--replies', CHAT, '--out-of', 'Tom'], 'Tom Hadley, Tom Seddon'),
+                 (['change', '--squad', SQUAD, '--sent', bad_sheet, '--replies', CHAT], 'not in the squad list'),
+                 (['change', '--squad', SQUAD, '--sent', SQUAD, '--replies', CHAT], 'needs Number and Player columns'),
+                 (['change', '--squad', SQUAD, '--sent', sent], '--replies'),
+                 (['change', '--sent', no_sent], 'no teams marked as sent'),
+                 (['change', '--squad', SQUAD, '--replies', CHAT], 'the following arguments are required: --sent')]
+        for argv, message in cases:
+            with self.subTest(argv=argv):
+                code, _, stderr = run_cli(*argv)
+                self.assertEqual(code, cli.EXIT_INPUT)
+                self.assertIn(message, stderr)
+
+
 class ModuleEntryTests(unittest.TestCase):
     def test_python_dash_m(self):
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
