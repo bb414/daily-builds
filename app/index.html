@@ -124,6 +124,12 @@ main{padding:34px 0 80px}
   box-shadow:inset 1px 1px 0 rgba(0,0,0,.4)}
 .locker h3{font-size:1.6rem;margin-bottom:10px}
 .locker + .locker{margin-top:22px}
+.cols > .locker{margin-top:0}
+.check{display:flex;gap:10px;align-items:flex-start}
+.check input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:#2fb36d}
+select.cd{display:block;margin-top:6px;min-height:36px;padding:4px 28px 4px 10px;font-size:.84rem;width:auto;border-radius:999px;color:var(--muted)}
+.done svg.stamp{animation:stamp .32s var(--ease-out) both}
+@keyframes stamp{from{opacity:0;transform:scale(1.5) rotate(-12deg)}to{opacity:1;transform:none}}
 .cols{display:grid;gap:26px}
 .cols.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cols.side{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
@@ -131,10 +137,6 @@ main{padding:34px 0 80px}
 .group > h3{font-size:1.55rem;margin-bottom:8px}
 .hint{font-size:.9rem;color:var(--muted);margin:4px 0 0}
 
-/* tape label */
-.tapelabel{display:inline-block;background:var(--tape);color:var(--ink);font:600 .98rem/1.1 var(--display);letter-spacing:.03em;
-  padding:4px 10px 3px;transform:rotate(-1.2deg);box-shadow:1px 2px 0 rgba(var(--shadow),.35);
-  clip-path:polygon(0 8%,3% 0,97% 4%,100% 0,99% 92%,96% 100%,4% 96%,0 100%)}
 
 /* chips and status */
 .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:.84rem;font-weight:500;
@@ -350,6 +352,9 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--dim);fon
   .bar .wrap{flex-wrap:nowrap;gap:8px}
   .mark{font-size:1.12rem}
   .peg select{min-height:44px}
+  .btn-small,.filter,select.st,select.cd,.bar button{min-height:44px}
+  .linkish{min-height:44px;display:inline-flex;align-items:center}
+  .peg select,.spare select{min-height:44px!important}
   .rail .wrap{position:relative}
   .rail .wrap::after{content:"";position:absolute;right:0;top:0;bottom:0;width:34px;background:linear-gradient(90deg,rgba(20,34,54,0),#142236);pointer-events:none}
   table.season thead{display:none}
@@ -457,11 +462,11 @@ footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--dim);fon
     <rect x="12" y="150" width="640" height="15" rx="2" fill="url(#g-rail)"/>
     <rect x="12" y="150" width="640" height="2" fill="#8aa1ba" opacity=".7"/>
     <g font-family="'Barlow Condensed','Arial Narrow',sans-serif" font-weight="700" font-size="14" fill="#1b2430" letter-spacing=".5">
-      <g transform="translate(44 118) rotate(-2)"><rect width="76" height="21" fill="#eeece5"/><text x="38" y="15.5" text-anchor="middle">HADLEY</text></g>
-      <g transform="translate(160 120) rotate(1.5)"><rect width="84" height="21" fill="#eeece5"/><text x="42" y="15.5" text-anchor="middle">PENGELLY</text></g>
-      <g transform="translate(282 117) rotate(-1)"><rect width="76" height="21" fill="#eeece5"/><text x="38" y="15.5" text-anchor="middle">MENSAH</text></g>
-      <g transform="translate(398 120) rotate(2)"><rect width="76" height="21" fill="#eeece5"/><text x="38" y="15.5" text-anchor="middle">VOSPER</text></g>
-      <g transform="translate(508 118) rotate(-1.5)"><rect width="92" height="21" fill="#eeece5"/><text x="46" y="15.5" text-anchor="middle">ASHCOMBE</text></g>
+      <g transform="translate(44 118) rotate(-2)"><rect width="76" height="21" fill="#eeece5"/><text x="38" y="15.5" text-anchor="middle" id="tape-0">HADLEY</text></g>
+      <g transform="translate(160 120) rotate(1.5)"><rect width="84" height="21" fill="#eeece5"/><text x="42" y="15.5" text-anchor="middle" id="tape-1">PENGELLY</text></g>
+      <g transform="translate(282 117) rotate(-1)"><rect width="76" height="21" fill="#eeece5"/><text x="38" y="15.5" text-anchor="middle" id="tape-2">MENSAH</text></g>
+      <g transform="translate(398 120) rotate(2)"><rect width="76" height="21" fill="#eeece5"/><text x="38" y="15.5" text-anchor="middle" id="tape-3">VOSPER</text></g>
+      <g transform="translate(508 118) rotate(-1.5)"><rect width="92" height="21" fill="#eeece5"/><text x="46" y="15.5" text-anchor="middle" id="tape-4">ASHCOMBE</text></g>
     </g>
     <g fill="none" stroke="#b7c6d4" stroke-width="4" stroke-linecap="round">
       <path d="M82 158q0 18 10 22"/><path d="M202 158q0 18 10 22"/><path d="M320 158q0 18 10 22"/><path d="M436 158q0 18 10 22"/><path d="M554 158q0 18 10 22"/>
@@ -768,6 +773,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var rest = t.replace(/\d{1,4}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/, ' ');
     var m = rest.match(/(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*([ap]\.?\s?m\.?)?/i);
     var tm = m ? parseTime(m[1] + ':' + m[2] + (m[3] ? m[3].replace(/[\s.]/g, '') : '')) : -1;
+    if (!m) { var hm = rest.match(/\b(\d{1,2})\s*([ap])\.?\s?m\b\.?/i); if (hm) tm = parseTime(hm[1] + hm[2] + 'm'); }
     return d + 'T' + (tm >= 0 ? fmtTime(tm) : '00:00');
   }
   function fmtTime(min) {
@@ -1091,14 +1097,14 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     name: ['name', 'player', 'player name', 'full name', 'fullname', 'member', 'member name', 'players'],
     first: ['first name', 'firstname', 'forename', 'given name', 'first'],
     last: ['last name', 'lastname', 'surname', 'family name', 'last'],
-    positions: ['positions', 'position', 'pos', 'preferred positions', 'playing position', 'positions played', 'primary position', 'main position', 'position 1'],
+    positions: ['positions', 'position', 'pos', 'preferred positions', 'playing position', 'positions played', 'primary position', 'main position', 'position 1', 'plays', 'plays at', 'best position', 'usual position', 'positions s', 'position s'],
     positions2: ['secondary position', 'secondary positions', 'other positions', 'position 2', 'second position', 'can also play', 'cover'],
-    fr: ['front row', 'front row trained', 'fr', 'fr trained', 'front row qualified', 'can play front row', 'front row capable', 'front row cover'],
+    fr: ['front row', 'front row trained', 'fr', 'fr trained', 'front row qualified', 'can play front row', 'front row capable', 'front row cover', 'scrum trained', 'scrummage trained', 'can scrum', 'trained to scrum', 'fr qualified'],
     rating: ['rating', 'grade', 'ability', 'level', 'score', 'standard'],
-    team: ['team', 'usual team', 'squad', 'preferred team', 'xv', 'side', 'normal team'],
+    team: ['team', 'usual team', 'squad', 'preferred team', 'xv', 'side', 'normal team', 'normally plays for', 'plays for', 'usually plays for', 'usual side', 'normal side'],
     aliases: ['nickname', 'nicknames', 'known as', 'aliases', 'alias', 'whatsapp name', 'display name', 'also known as', 'goes by'],
     phone: ['phone', 'mobile', 'mobile number', 'phone number', 'tel', 'telephone', 'whatsapp', 'whatsapp number', 'contact number'],
-    role: ['role', 'captain', 'captaincy', 'leadership'],
+    role: ['role', 'captain', 'captaincy', 'leadership', 'c vc', 'c or vc', 'captain or vice'],
     kicker: ['kicker', 'goal kicker', 'goalkicker', 'kicks', 'place kicker'],
     status: ['status', 'injury', 'injured', 'fitness', 'availability status', 'injury status'],
     until: ['injured until', 'out until', 'unavailable until', 'back on', 'return date', 'expected return'],
@@ -1343,7 +1349,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   var NEUTRAL_RE = /\b(no worries|no problem|no probs|no bother|no prob|can'?t wait|cant wait|no idea what time|nice one|well done|good luck|cheers|thanks|thank you|ta|haha|lol|what time|where is|where's|whats the|what's the|address|postcode|kit|socks|shorts)\b/gi;
   var CALL_RE = /\b(availability|avail|who'?s (?:in|out|available|playing|free)|who is (?:in|available|playing|free)|let me know if you(?:'re| are)? (?:in|available|free)|reply (?:in|with in)|in or out|in\/out|selection|team sheet|teamsheet|poll)\b/i;
   // Words that start a sentence but are not names: "Sorry can't make it" is the sender's own answer.
-  var PROXY_STOP = /^(it|that|he|she|they|there|here|what|who|where|everyone|everybody|someone|anyone|nobody|this|today|tomorrow|tonight|saturday|sat|sunday|friday|thursday|game|match|kick|ko|team|squad|my|i|im|ill|bus|minibus|coach|weather|pitch|training|kit|the|a|an|our|your|his|her|its|thats|whats|whos|lets|mine|ours|dad|mum|wife|missus|work|sorry|actually|also|and|just|still|now|unfortunately|gutted|honestly|sadly|think|probably|prob|maybe|deffo|defo|definitely|def|mate|lads|boys|guys|yeah|yes|no|nah|nope|ok|okay|sure|cheers|thanks|afraid|really|totally|likely|gonna|cant|wont|will|might|hopefully|apologies|annoyingly|again|last|next|so|well|but|oh|ah|haha|lol|ffs|bad|news|update|change|plan|turns|looks|seems|unless|if|when|then|which|everything|nothing|something|all|both|neither|either)$/;
+  var PROXY_STOP = /^(in|out|available|unavailable|happy|only|bench|late|back|fit|count|it|that|he|she|they|there|here|what|who|where|everyone|everybody|someone|anyone|nobody|this|today|tomorrow|tonight|saturday|sat|sunday|friday|thursday|game|match|kick|ko|team|squad|my|i|im|ill|bus|minibus|coach|weather|pitch|training|kit|the|a|an|our|your|his|her|its|thats|whats|whos|lets|mine|ours|dad|mum|wife|missus|work|sorry|actually|also|and|just|still|now|unfortunately|gutted|honestly|sadly|think|probably|prob|maybe|deffo|defo|definitely|def|mate|lads|boys|guys|yeah|yes|no|nah|nope|ok|okay|sure|cheers|thanks|afraid|really|totally|likely|gonna|cant|wont|will|might|hopefully|apologies|annoyingly|again|last|next|so|well|but|oh|ah|haha|lol|ffs|bad|news|update|change|plan|turns|looks|seems|unless|if|when|then|which|everything|nothing|something|all|both|neither|either)$/;
   var QUESTION_FIRST_PERSON = /\b(i|i'm|im|i am|i'll|ill|i can|i can't|i cant|me|my)\b/i;
 
   // Team words: "2nds", "seconds", "2s", "2nd xv", "thirds" and so on, mapped to a team index.
@@ -1376,9 +1382,17 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         t = neg ? "can't " + rest : rest;
       }
     }
-    var isQuestion = /\?/.test(t) && !QUESTION_FIRST_PERSON.test(t);
+    // A question is chatter unless it is in the first person or starts with an answer ("In. What time?").
+    var leadStatus = /^(in|out|yes|yep|yeah|no|nope|maybe|available|unavailable)\b\s*[.!,;:\-]/.test(t);
+    var isQuestion = /\?/.test(t) && !QUESTION_FIRST_PERSON.test(t) && !leadStatus;
     if (isQuestion && !res.about) return res;
     var tt = stripNeutral(t);
+    // "Won't get there till 2ish" is a late arrival, and "can only do the 2nds" or "happy on the bench" is a yes.
+    tt = tt.replace(/\b(?:won'?t|wont|will not|can'?t|cant|cannot)\s+(?:be|get)\s+(?:there|down|in)\s+(?=(?:til|till|until|before)\b)/g, ' late ');
+    tt = tt.replace(/\b(?:can'?t|cant|cannot|won'?t) do (?:the )?(?:full )?80\b|\bnot (?:fit|right|up) (?:for|to) (?:the )?(?:full )?80\b/g, ' bench ');
+    var negated = /\b(can'?t|cannot|won'?t|not|out|unavailable)\b/.test(tt);
+    if (!negated && teamMention(t).length && /\b(only|just|can do|happy to play|available for)\b/.test(t)) tt = 'in ' + tt;
+    if (!negated && /\b(happy (?:to (?:sit on|be on|start on|come off)|on|off) the bench|bench is fine|fine (?:on|from) the bench|can (?:sit on|do) the bench|bench only|only (?:the )?bench)\b/.test(tt)) tt = 'in ' + tt;
     // Negations that flip meaning.
     tt = tt.replace(/\bnot out\b/g, ' in ').replace(/\bnot sure\b/g, ' maybe ').replace(/\bnot (?:100%|a hundred percent|certain|definite)\b/g, ' maybe ');
     tt = tt.replace(/\b(?:not available|not avail|not in|not playing|not coming|not able|no can do|definitely not|defo not|deffo not|def not|not this (?:week|time|one))\b/g, ' out ');
@@ -1389,8 +1403,12 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var mIn = tt.match(IN_RE), mOut = tt.match(OUT_STRONG_RE), mWeak = tt.match(OUT_WEAK_RE), mMaybe = tt.match(MAYBE_RE);
     // "in" inside "in the morning", "in town" are not replies.
     if (mIn && /^in$/i.test(mIn[0])) {
-      var onlyIn = tt.replace(/\bin (the|a|an|my|town|london|work|bed|hospital|time|case|front|between|for a|charge|touch)\b/g, ' ').match(IN_RE);
-      mIn = onlyIn;
+      // A bare "in" is an answer at the start, after punctuation, at the end or after "I'm" or "yes";
+      // "stag do in Bristol" is not.
+      var answerIn = /(^|[.!,;:\-]\s*|\b(?:i'?m|im|i am|count me|put me|yes|yeah|yep|yup|aye|me|still)\s+)in\b/.test(tt.trim()) || /\bin\s*(?:[.!,;:]|$)/.test(tt.trim()) || /\bin (?:for|please|mate|lads|boys|pal|again|but|though|tho)\b/.test(tt);
+      var onlyIn = tt.replace(/\bin (the|a|an|my|town|london|work|bed|hospital|time|case|front|between|for a|charge|touch)\b/g, ' ');
+      if (!answerIn) onlyIn = onlyIn.replace(/\bin\b/g, ' ');
+      mIn = onlyIn.match(IN_RE);
     }
     // "out" used for "find out", "sort out", "work out" or "out of".
     if (mOut && /^out$/i.test(mOut[0])) {
@@ -1432,7 +1450,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }
     // Conditions that ride along with the answer.
     if (res.status === 'in' || res.status === 'maybe') {
-      if (/\b(bench|impact sub|off the bench|on the bench|half a game|half the game|40 mins?|forty minutes|20 mins?|not (?:the )?full (?:game|80)|not 80|last (?:20|half))\b/.test(t)) res.conds.bench = true;
+      if (/\b(bench|impact sub|off the bench|on the bench|half a game|half the game|40 mins?|forty minutes|20 mins?|not (?:the )?full (?:game|80)|not 80|last (?:20|half))\b/.test(tt)) res.conds.bench = true;
       if (teams.length) {
         var onlyTeam = /\b(only|just)\b/.test(t) || /\bfor (?:the )?(1sts?|2nds?|3rds?|firsts|seconds|thirds)\b/.test(t);
         var negTeam = t.match(/\b(?:not|can'?t do|cannot do|no|not for)\s+(?:the\s+)?(1sts?|firsts|2nds?|seconds|3rds?|thirds)\b/);
@@ -1446,8 +1464,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
           if (!onlyTeam) res.conds.teamSoft = true;
         }
       }
-      var lm = t.match(/\b(?:late|arrive|arriving|arrival|get there|be there|there|turn up|from|after|by|until|till)\b[^0-9]{0,12}(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/);
-      if (/\blate\b|\barriv|\bget there (?:for|at|by)|\bbe there (?:for|at|by)\b|\bafter \d|\bfrom \d/.test(t)) {
+      var lm = tt.match(/\b(?:late|arrive|arriving|arrival|get there|be there|there|turn up|from|after|by|until|till|til)\b[^0-9]{0,12}(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/);
+      if (/\blate\b|\barriv|\bget there (?:for|at|by)|\bbe there (?:for|at|by)\b|\bafter \d|\bfrom \d/.test(tt)) {
         res.conds.late = lm ? (function (x) { var v = parseTime(x); if (v >= 0 && v < 12 * 60 && !/am/.test(x)) v += 12 * 60; return v >= 0 ? fmtTime(v) : 'yes'; })(lm[1].replace(/\s+/g, '')) : 'yes';
       }
       if (/\b(lift|ride|car ?share|no car|need a seat|pick me up)\b/.test(t)) res.conds.lift = true;
@@ -1458,7 +1476,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         if (pp.positions.length && !pp.unread.length) res.conds.offers = pp.positions.map(function (p) { return p.n; });
       }
     }
-    if ((res.status === 'out' || res.status === 'maybe') && /\b(injur|crock|knock|hamstring|hammy|ankle|knee|shoulder|concuss)\w*/.test(t)) res.conds.injured = true;
+    if ((res.status === 'out' || res.status === 'maybe') && /\b(injur|crock|knock|hamstring|hammy|ankle|knee|shoulder|concuss|calf|groin|wrist|ribs?|thumb|finger|achilles|quad|sprain|strain|torn|broken|fracture)\w*/.test(t)) res.conds.injured = true;
     return res;
   }
 
@@ -1729,6 +1747,9 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         if (!decided || decided.status !== 'out') { status = 'out'; by = 'injury list'; conds.injured = true; }
       }
       if (own(manual, p.id)) { status = manual[p.id]; by = 'you'; }
+      // Conditions set by hand (bench only, one team only, arriving late) replace what the reply said.
+      var mc = own(opts.manualConds || {}, p.id);
+      if (mc) Object.keys(mc).forEach(function (k) { if (mc[k] === null || mc[k] === false) delete conds[k]; else conds[k] = mc[k]; });
       avail[p.id] = { status: status, by: by, entry: decided, history: list, conds: conds };
     });
     var counts = { in: 0, out: 0, maybe: 0, unclear: 0, none: 0 };
@@ -1867,6 +1888,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       fairWindow: 6,         // weekends of history used for fairness
       maybes: 'short',       // 'short' | 'include' | 'never'
       protectScrums: true,   // plan benches so every team can contest scrums (Law 3.8)
+      fieldAll: true,        // let every team start before the higher teams fill their benches
       frPriority: 'top',     // 'top' keeps the higher teams' benches full; 'most' names the most players
       usualTeamPull: 10
     };
@@ -1969,7 +1991,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         left -= Math.min(left, need(b));
       }
       var short = teams.filter(function (t, k) { return res.frCap[k] < 3; }).map(function (t) { return 'the ' + t.label; });
-      res.decisions.push({ kind: 'fr-short', text: 'Only ' + plural(frAvail, 'front-row player is', 'front-row players are') + ' available, which is not enough for every team to put out a trained front row of three, so the higher teams take them first' + (cutText.length ? ' (' + listText(cutText) + ')' : '') + '. ' + (short.length ? 'Scrums for ' + listText(short) + ' would be uncontested unless more front-row players reply.' : '') });
+      res.decisions.push({ kind: 'fr-short', text: (frAvail ? 'Only ' + plural(frAvail, 'front-row player is', 'front-row players are') : 'No front-row players are') + ' available, which is not enough for every team to put out a trained front row of three, so the higher teams take them first' + (cutText.length ? ' (' + listText(cutText) + ')' : '') + '. ' + (short.length ? 'Scrums for ' + listText(short) + ' would be uncontested unless more front-row players reply.' : '') });
       return res;
     }
     var chosen = settings.frPriority === 'most' ? bestMost : bestTop;
@@ -2040,8 +2062,21 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var lockedHere = function (p) { var lk = locks[p.id]; return lk && lk.team === ti && lk.slot !== 'not'; };
       eligible = eligible.filter(function (p) {
         if (lockedHere(p)) return true;
+        // A maybe who was in the team as sent keeps their chance to stay in it.
+        if (opts.sticky && own(opts.sticky, p.id) && opts.sticky[p.id].team === ti) return true;
         return avail[p.id].status === 'in' || useMaybes;
       });
+      // Every later team should be able to start before this one fills its bench.
+      if (settings.fieldAll !== false && ti < nTeams - 1) {
+        var remaining = players.filter(function (p) { return !taken[p.id] && allEligible(p) && (avail[p.id].status === 'in' || useMaybes); }).length;
+        var laterStarters = (nTeams - ti - 1) * fmt.starters;
+        var room = Math.max(0, remaining - laterStarters - fmt.starters);
+        if (room < benchSize) {
+          decisions.push({ team: ti, kind: 'bench-for-starters', text: 'Named ' + (fmt.starters + room) + ' rather than ' + (fmt.starters + benchSize) + ' for the ' + team.label + ', so ' + listText(settings.teams.slice(ti + 1).map(function (x) { return 'the ' + x.label; })) + ' can start ' + fmt.starters + ' first: ' + plural(remaining, 'player is', 'players are') + ' available for ' + (nTeams - ti) + ' teams.' });
+          benchSize = room;
+          needed = fmt.starters + benchSize;
+        }
+      }
       var softOther = eligible.filter(function (p) { var c = avail[p.id].conds || {}; return c.teamSoft && c.team != null && c.team !== ti && c.team < nTeams && !lockedHere(p); });
       if (softOther.length && eligible.length - softOther.length >= needed) eligible = eligible.filter(function (p) { return softOther.indexOf(p) < 0; });
 
@@ -2097,8 +2132,13 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         var frElsewhere = got.filter(function (p, r) { return p && p.fr && !openSlots[r].pos.fr; }).length;
         if (fmt.frontRowLaw && settings.protectScrums && frElsewhere > Math.max(0, frSlack)) {
           var movedNames = got.filter(function (p, r) { return p && p.fr && !openSlots[r].pos.fr; }).map(function (p) { return p.name; });
-          got = solve(true);
-          decisions.push({ team: ti, kind: 'fr-kept', text: 'Did not start ' + listText(movedNames) + ' away from the front row for the ' + team.label + ': ' + (movedNames.length === 1 ? 'they are' : 'they are all') + ' front-row trained and ' + (ti < nTeams - 1 ? 'needed so the later teams can contest scrums.' : 'needed as front-row cover on the bench.') });
+          var kept = solve(true);
+          var filled = function (arr) { return arr.filter(Boolean).length; };
+          // Keep front-row players back only when that leaves no starting place empty.
+          if (filled(kept) >= filled(got) && (ti < nTeams - 1 || benchSize > 0)) {
+            got = kept;
+            decisions.push({ team: ti, kind: 'fr-kept', text: 'Did not start ' + listText(movedNames) + ' away from the front row for the ' + team.label + ': ' + (movedNames.length === 1 ? 'they are' : 'they are all') + ' front-row trained and ' + (ti < nTeams - 1 ? 'needed so the later teams can contest scrums.' : 'needed as front-row cover on the bench.') });
+          }
         }
         openSlots.forEach(function (s, r) {
           if (got[r]) { s.id = got[r].id; s.parts = scoreParts(got[r], s.n, ctx); }
@@ -2304,8 +2344,13 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
           if (!a || (a.status !== 'in' && a.status !== 'maybe')) return false;
           if (pl && pl.team < t.index) return false;
           if (pl && pl.team === t.index && pl.start) return false;
-          // Front-row players kept on a bench for cover could not have played elsewhere.
+          // Front-row players kept on a bench for cover could not have played elsewhere, and
+          // players who asked for the bench or another team were never in the running.
           if (pl && !pl.start && q.fr && !s.pos.fr && fmt.frontRowLaw) return false;
+          var qc = a.conds || {};
+          if (qc.bench) return false;
+          if (qc.team != null && !qc.teamSoft && qc.team !== t.index) return false;
+          if (qc.notTeam === t.index) return false;
           return true;
         }).map(function (q) { return { q: q, sp: scoreParts(q, s.n, ctx) }; }).filter(function (x) { return x.sp && x.sp.fit >= 60; })
           .sort(function (a, b) { return b.sp.total - a.sp.total; });
@@ -2335,7 +2380,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         }).filter(Boolean);
         if (holders.length) bits.push('behind ' + listText(holders) + ' at ' + posByN(fmt, best.n).name.toLowerCase());
       } else bits.push('no recognised position');
-      if (a.conds && a.conds.bench) bits.push('bench only, and the benches were full');
+      if (a.conds && a.conds.bench) bits.push('bench only, and there was no room on a bench');
       if (a.conds && a.conds.late) bits.push('arriving late' + (a.conds.late !== 'yes' ? ' (' + a.conds.late + ')' : ''));
       var trs = opts.training && opts.training.byId[id];
       if (trs && trs.weekSessions > 0 && trs.week === 0 && settings.training && settings.training !== 'ignore') bits.push('did not train this week');
@@ -3127,6 +3172,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       sources: (state.sources || []).map(function (s) { return { label: s.label, kind: s.kind, filename: s.filename || '', text: s.text, since: s.since == null ? null : s.since, fixtureColumn: s.fixtureColumn == null ? null : s.fixtureColumn }; }),
       fixtures: state.fixtures || [],
       manual: state.manual || {},
+      manualConds: state.manualConds || {},
       matchFixes: state.matchFixes || {},
       locks: state.locks || {},
       sent: state.sent || null,
@@ -3150,7 +3196,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       project: {
         club: obj.club || '', settings: s, squadText: String(obj.squadText || ''), squadColumns: obj.squadColumns && obj.squadColumns.map ? obj.squadColumns : null,
         sources: Array.isArray(obj.sources) ? obj.sources.filter(function (x) { return x && typeof x.text === 'string'; }) : [],
-        fixtures: Array.isArray(obj.fixtures) ? obj.fixtures : [], manual: obj.manual || {}, matchFixes: obj.matchFixes || {},
+        fixtures: Array.isArray(obj.fixtures) ? obj.fixtures : [], manual: obj.manual || {}, manualConds: obj.manualConds || {}, matchFixes: obj.matchFixes || {},
         locks: obj.locks || {}, history: Array.isArray(obj.history) ? obj.history : [],
         sent: obj.sent && Array.isArray(obj.sent.teams) ? obj.sent : null, reasons: obj.reasons || {},
         fixtureListText: typeof obj.fixtureListText === 'string' ? obj.fixtureListText : '', trainingText: typeof obj.trainingText === 'string' ? obj.trainingText : '', aheadText: typeof obj.aheadText === 'string' ? obj.aheadText : ''
@@ -3354,7 +3400,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       return r;
     });
     var date = state.fixtures && state.fixtures[0] ? state.fixtures[0].date : '';
-    var availability = buildAvailability(squad.players, sources, { manual: state.manual, matchFixes: state.matchFixes, date: date, cache: state.matchCache });
+    var availability = buildAvailability(squad.players, sources, { manual: state.manual, manualConds: state.manualConds, matchFixes: state.matchFixes, date: date, cache: state.matchCache });
     var training = null, register = null;
     if (state.trainingText) {
       register = readTraining(state.trainingText, { today: date || state.today });
@@ -3426,6 +3472,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     toastTimer = setTimeout(function () { t.hidden = true; }, 4200);
   }
   function download(name, text, type) {
+    if (/\.csv$/i.test(name) && text.charAt(0) !== '\ufeff') text = '\ufeff' + text;
     var blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = doc.createElement('a');
@@ -3460,7 +3507,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: SAMPLE.club, isSample: true, settings: M.defaultSettings(), squadText: SAMPLE.squadText, squadName: 'squad.csv',
       sources: SAMPLE.sources.map(function (s) { return clone(s); }), fixtures: clone(SAMPLE.fixtures),
-      manual: {}, matchFixes: {}, locks: {}, history: M.readHistory(SAMPLE.historyText, players).history, sent: null, reasons: {},
+      manual: {}, manualConds: {}, matchFixes: {}, locks: {}, history: M.readHistory(SAMPLE.historyText, players).history, sent: null, reasons: {},
       fixtureListText: SAMPLE.fixtureListText, fixtureListName: 'fixtures.csv', aheadText: SAMPLE.aheadText, aheadName: 'availability-ahead.csv',
       trainingText: SAMPLE.trainingText, trainingName: 'training-register.csv'
     };
@@ -3470,7 +3517,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: '', isSample: false, settings: s, squadText: '', squadName: '', sources: [],
       fixtures: s.teams.map(function () { return { date: nextSaturday(), opponent: '', home: 'home', ko: '14:30', meet: '13:15', meetAt: 'the clubhouse', venue: '', notes: '' }; }),
-      manual: {}, matchFixes: {}, locks: {}, history: [], sent: null, reasons: {}, fixtureListText: '', aheadText: '', trainingText: ''
+      manual: {}, manualConds: {}, matchFixes: {}, locks: {}, history: [], sent: null, reasons: {}, fixtureListText: '', aheadText: '', trainingText: ''
     };
   }
   function nextSaturday() {
@@ -3488,7 +3535,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   function fromProject(p) {
     return {
       club: p.club || '', isSample: false, settings: p.settings, squadText: p.squadText, squadColumns: p.squadColumns || null, squadName: p.squadName || 'squad list',
-      sources: p.sources, fixtures: p.fixtures.length ? p.fixtures : blankState().fixtures, manual: p.manual, matchFixes: p.matchFixes,
+      sources: p.sources, fixtures: p.fixtures.length ? p.fixtures : blankState().fixtures, manual: p.manual, manualConds: p.manualConds || {}, matchFixes: p.matchFixes,
       locks: p.locks, history: p.history, sent: p.sent || null, reasons: p.reasons || {},
       fixtureListText: p.fixtureListText || '', fixtureListName: 'fixture list', aheadText: p.aheadText || '', aheadName: 'availability form',
       trainingText: p.trainingText || '', trainingName: 'training register'
@@ -3533,6 +3580,9 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     if (rows.length > 1 && looksLikeTraining(t)) return 'training';
     if (rows.length > 1 && M.readAhead(t, { today: todayIso() }).weeks.length >= 2) return 'ahead';
     if (rows.length > 1 && !M.findColumns(rows, { name: ['name', 'player', 'full name', 'your name', 'member'] }) && M.readFixtureList(t, { today: todayIso() }).fixtures.length) return 'fixtures';
+    // A list of players with columns the app does not know is still a squad list, not replies.
+    var sqCols = rows.length > 1 ? M.findColumns(rows, M.SQUAD_COLUMNS) : null;
+    if (sqCols && (sqCols.map.name != null || sqCols.map.first != null) && !/timestamp|response|rsvp|attending|availab|in or out|coming|reply|answer|going/i.test(head)) return 'squad';
     return 'replies';
   }
 
@@ -3746,14 +3796,26 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var chase = c.none + c.unclear;
     return 'From ' + plural(repliesRead(), 'reply', 'replies') + ' in ' + where + ': <strong>' + c.in + ' in, ' + (legal ? 'a legal ' : '') + listText(parts) + '</strong>' + (chase ? ', and ' + plural(chase, 'player') + ' still to chase.' : '.');
   }
-  function renderHero() { $('hero-lead').innerHTML = heroSentence(); }
+  function renderHero() {
+    $('hero-lead').innerHTML = heroSentence();
+    var fine = doc.querySelector('.hero .fine');
+    if (fine) fine.textContent = state.isSample ? 'The club, players and messages in the sample are invented. Your files stay on this device.' : 'Your files stay on this device; nothing is uploaded.';
+    // The name tapes on the pegs show this week's 1st XV front row and half-backs.
+    var t0 = R.selection.teams[0], P = byId();
+    if (t0) [1, 2, 3, 9, 10].forEach(function (n, i) {
+      var s = t0.starters.filter(function (x) { return x.n === n; })[0];
+      var el = doc.getElementById('tape-' + i);
+      if (el) el.textContent = s && s.id && P[s.id] ? (P[s.id].last || P[s.id].first).toUpperCase().slice(0, 11) : '';
+    });
+  }
 
   function renderTabs() {
     var c = R.availability.counts;
     $('ts-replies').textContent = c.in + ' in' + (c.none ? ', ' + c.none + ' to chase' : '');
     var reds = R.selection.teams.reduce(function (s, t) { return s + t.checks.filter(function (k) { return k.level === 'red'; }).length; }, 0);
     $('ts-pick').textContent = R.selection.sent ? (R.selection.changes.length ? plural(R.selection.changes.length, 'change') + ' since sent' : 'Sent, no changes') : R.selection.teams.map(function (t) { return namedCount(t); }).join(' + ') + ' named' + (reds ? ', ' + plural(reds, 'red card') : '');
-    $('ts-sheet').textContent = state.sent ? 'Sent ' + fmtWhen(state.sent.at) : 'Ready to send';
+    var toFix = R.selection.teams.reduce(function (s, t) { return s + t.checks.filter(function (k) { return k.level === 'red'; }).length + t.starters.filter(function (x) { return !x.id; }).length; }, 0);
+    $('ts-sheet').textContent = state.sent ? 'Sent ' + fmtWhen(state.sent.at) : toFix ? plural(toFix, 'thing') + ' to fix first' : 'Ready to send';
     $('ts-season').textContent = plural(uniqueDates(state.history).length, 'weekend');
     var A = aheadResult();
     $('ts-ahead').textContent = A && A.weeks.length ? (function () { var bad = A.weeks.filter(function (w) { return w.verdict === 'short'; }).length; return plural(A.weeks.length, 'date') + (bad ? ', ' + bad + ' short' : ', all fine'); })() : 'Can we field two teams?';
@@ -3793,6 +3855,14 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }
     return out.map(function (x) { return '<span class="chip cond">' + x + '</span>'; }).join(' ');
   }
+  // A condition set by hand: what the reply said, or bench only, one team only, arriving late.
+  function condSelect(p, a) {
+    var mc = state.manualConds[p.id];
+    var cur = !mc ? '' : mc.bench ? 'bench' : mc.late ? 'late' : mc.team != null ? 'team' + mc.team : 'none';
+    var opts = [['', 'As they said'], ['bench', 'Bench only'], ['late', 'Arriving late']].concat(state.settings.teams.map(function (t, i) { return ['team' + i, 'Only the ' + t.label]; })).concat([['none', 'No conditions']]);
+    return '<label class="sr" for="cd-' + esc(p.id) + '">Conditions for ' + esc(p.name) + '</label><select class="cd" id="cd-' + esc(p.id) + '" data-cond="' + esc(p.id) + '">' +
+      opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+  }
   function trainChip(p) {
     var T = R.training;
     if (!T || !T.week.length || !T.byId[p.id]) return '';
@@ -3824,7 +3894,11 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }
     h.push('<div class="cols side"><div>');
     // The next action: who to chase
-    var attention = unmatchedOnce().length + R.availability.conflicts.length + c.unclear;
+    var cols0 = R.squad.columns && R.squad.columns.map ? R.squad.columns.map : {};
+    var fmt0 = M.getFormat(state.settings.format);
+    var noPos = players.length && cols0.positions == null && !players.some(function (p) { return p.positions.length; });
+    var noFr = players.length && fmt0.frontRowLaw && !players.some(function (p) { return p.fr; });
+    var attention = (players.length ? unmatchedOnce().length : 0) + R.availability.conflicts.length + c.unclear + (noPos ? 1 : 0) + (noFr ? 1 : 0);
     h.push('<div class="stand">' +
       '<div class="fig kit">' + c.in + '<small>in</small></div>' +
       '<div class="fig">' + c.out + '<small>out</small></div>' +
@@ -3839,7 +3913,16 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }
     if (attention) {
       h.push('<div class="group"><h3>Check ' + (attention === 1 ? 'this' : 'these ' + attention) + '</h3>');
-      var um = unmatchedOnce();
+      if (noPos || noFr) {
+        var hdrs = (R.squad.columns && R.squad.columns.headers) || [];
+        var colSel = function (field, label) {
+          return '<div><label class="f" for="fixcol-' + field + '">' + label + '</label><select id="fixcol-' + field + '" data-col="' + field + '"><option value="">Not in this file</option>' +
+            hdrs.map(function (hd, i) { return hd ? '<option value="' + i + '"' + (cols0[field] === i ? ' selected' : '') + '>' + esc(hd) + '</option>' : ''; }).join('') + '</select></div>';
+        };
+        h.push('<div class="notice red"><p><strong>' + (noPos ? 'No positions were found in the squad list' : 'Nobody in the squad list is marked front-row trained') + '</strong>, so the picks below cannot be right. Pick the column' + (noPos && noFr ? 's' : '') + ' that hold' + (noPos && noFr ? '' : 's') + ' ' + (noPos ? 'positions' : '') + (noPos && noFr ? ' and ' : '') + (noFr ? 'front-row training' : '') + ', or add them under Edit players.</p><div class="formgrid" style="margin-top:8px">' +
+          (noPos ? colSel('positions', 'Positions are in') : '') + (noFr ? colSel('fr', 'Front row trained is in') : '') + colSel('team', 'Usual team is in') + '</div></div>');
+      }
+      var um = players.length ? unmatchedOnce() : [];
       um.slice(0, 10).forEach(function (u, i) {
         // Short squads list everyone; long ones the likely players and the 40 closest names.
         var pool = players.length <= 150 ? players.slice() : players.filter(function (p) { return u.candidates.indexOf(p.id) >= 0; }).concat(players.map(function (p) { return { p: p, d: M.editDistance(M.norm(u.name), M.norm(p.name)) }; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 40).map(function (x) { return x.p; }));
@@ -3888,7 +3971,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
           [['in', 'In'], ['out', 'Out'], ['maybe', 'Maybe'], ['unclear', 'Unclear'], ['none', 'No reply']].filter(function (o) { return o[0] !== 'unclear' || a.status === 'unclear'; }).map(function (o) { return '<option value="' + o[0] + '"' + (a.status === o[0] ? ' selected' : '') + '>' + o[1] + (a.by === 'you' && a.status === o[0] ? ' (set by you)' : '') + '</option>'; }).join('') + '</select>';
         h.push('<tr><td data-l="Player"><strong>' + esc(p.name) + '</strong>' + (p.role ? ' <span class="chip cond">' + p.role + '</span>' : '') + '<br><span class="small muted">' + esc(p.team || 'no usual team') + '</span></td>' +
           '<td data-l="Positions">' + posShort(p) + '</td>' +
-          '<td data-l="Reply">' + sel + '</td>' +
+          '<td data-l="Reply">' + sel + condSelect(p, a) + '</td>' +
           '<td data-l="Said" class="said">' + said + (Object.keys(a.conds || {}).length || trainChip(p) ? '<div style="margin-top:4px">' + condChips(a.conds, state.settings) + trainChip(p) + '</div>' : '') + '</td></tr>');
       });
       if (!list.length) h.push('<tr><td colspan="4" class="muted">Nobody matches.</td></tr>');
@@ -4043,6 +4126,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     if (sel.sent) h.push(changesHtml());
     if (Object.keys(state.locks).length) h.push('<p class="hint" style="margin-bottom:14px">' + plural(Object.keys(state.locks).length, 'change') + ' made by you are kept when replies change. <button class="linkish" type="button" data-action="clear-locks">Undo my changes</button></p>');
     h.push(settingsHtml());
+    h.push('<p class="hint" style="margin:-8px 0 18px">Each pick shows why: fit to the position, then the bonuses. Points add fit (100 for a first choice), rating, games missed and usual team; the next best player\'s points are shown for comparison.</p>');
     var changed = {};
     (sel.changes || []).forEach(function (c) { changed[c.team + ':' + c.n] = true; });
     h.push('<div class="teamgrid">');
@@ -4119,7 +4203,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   function settingsHtml() {
     var s = state.settings, fmt = M.getFormat(s.format);
     var h = '<details class="more" id="settings" style="margin-bottom:24px"' + (ui.settingsOpen ? ' open' : '') + '><summary>Selection settings: ' + esc(fmt.name) + ', ' + s.teams.map(function (t) { return esc(t.label); }).join(' and ') + ', fairness ' + s.fairness + '%</summary><div class="locker" style="margin-top:10px">';
-    h += '<div class="formgrid"><div><label class="f" for="set-format">Sport and format</label><select id="set-format" data-set="format">' + Object.keys(M.FORMATS).map(function (k) { return '<option value="' + k + '"' + (k === s.format ? ' selected' : '') + '>' + esc(M.FORMATS[k].name) + '</option>'; }).join('') + '</select></div>';
+    h += '<div class="formgrid"><div><label class="f" for="set-club">Club name (for printed sheets)</label><input type="text" id="set-club" value="' + esc(state.club || '') + '" data-club="1" placeholder="Your club"></div><div><label class="f" for="set-format">Sport and format</label><select id="set-format" data-set="format">' + Object.keys(M.FORMATS).map(function (k) { return '<option value="' + k + '"' + (k === s.format ? ' selected' : '') + '>' + esc(M.FORMATS[k].name) + '</option>'; }).join('') + '</select></div>';
     h += '<div><label class="f" for="set-maybes">Players who replied maybe</label><select id="set-maybes" data-set="maybes"><option value="short"' + (s.maybes === 'short' ? ' selected' : '') + '>Only when short</option><option value="include"' + (s.maybes === 'include' ? ' selected' : '') + '>Treat as available</option><option value="never"' + (s.maybes === 'never' ? ' selected' : '') + '>Never pick</option></select></div>';
     h += '<div><label class="f" for="set-window">Fairness looks back over</label><select id="set-window" data-set="fairWindow">' + [3, 4, 6, 8, 12, 99].map(function (n) { return '<option value="' + n + '"' + (+s.fairWindow === n ? ' selected' : '') + '>' + (n === 99 ? 'the whole season' : 'the last ' + n + ' weekends') + '</option>'; }).join('') + '</select></div>';
     if (state.trainingText) h += '<div><label class="f" for="set-training2">Training this week</label><select id="set-training2" data-set="training"><option value="ignore"' + (s.training === 'ignore' ? ' selected' : '') + '>Does not count</option><option value="prefer"' + (s.training === 'prefer' ? ' selected' : '') + '>Prefer players who trained</option><option value="require"' + (s.training === 'require' ? ' selected' : '') + '>No train, no play</option></select></div>';
@@ -4127,7 +4211,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     h += '</div>';
     h += '<div style="margin-top:16px"><label class="f" for="set-fair">Strongest side or share the games: <strong id="fair-val">' + s.fairness + '%</strong></label><input id="set-fair" type="range" min="0" max="100" step="10" value="' + s.fairness + '" data-set="fairness" style="width:100%;accent-color:#2fb36d;min-height:44px">' +
       '<p class="hint">At 0% the strongest available side is picked. Higher values give players who were available but left out in recent weekends a better chance of a game in their usual team (up to 12 points a missed weekend at 100%, for up to four weekends), never a promotion.</p></div>';
-    if (fmt.frontRowLaw) h += '<p style="margin-top:12px"><label><input type="checkbox" data-set="protectScrums"' + (s.protectScrums ? ' checked' : '') + '> Plan benches by World Rugby Law 3.8 front-row numbers and keep a trained front row for every team</label></p>';
+    if (fmt.frontRowLaw) h += '<p style="margin-top:12px"><label class="check"><input type="checkbox" data-set="protectScrums"' + (s.protectScrums ? ' checked' : '') + '> Plan benches by World Rugby Law 3.8 front-row numbers and keep a trained front row for every team</label></p>';
+    if (s.teams.length > 1) h += '<p style="margin-top:8px"><label class="check"><input type="checkbox" data-set="fieldAll"' + (s.fieldAll !== false ? ' checked' : '') + '> Let every team start ' + fmt.starters + ' before the higher teams fill their benches</label></p>';
     h += '<h4 style="font-size:1.25rem;margin:18px 0 8px">Teams, in the order they are picked</h4>';
     s.teams.forEach(function (t, i) {
       h += '<div class="formgrid" style="margin-bottom:10px;align-items:end"><div><label class="f" for="tl-' + i + '">Name</label><input type="text" id="tl-' + i + '" value="' + esc(t.label) + '" data-team-label="' + i + '"></div>' +
@@ -4150,6 +4235,9 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     h.push('<div class="cols side"><div>');
     var spare = ti === sel.teams.length - 1 ? sel.spare.slice(0, 2) : [];
     var text = M.teamMessage(t, sel, R.squad.players, fx, { spare: spare });
+    var reds = t.checks.filter(function (k) { return k.level === 'red'; });
+    var tbc = t.starters.filter(function (x) { return !x.id; }).length;
+    if (reds.length || tbc) h.push('<div class="notice red"><p><strong>Not ready to send.</strong> ' + esc(t.label) + (tbc ? ' has ' + plural(tbc, 'empty starting place') + ' (shown as TBC)' : '') + (tbc && reds.length ? ' and ' : '') + (reds.length ? (tbc ? '' : ' has ') + plural(reds.length, 'red card') + ': ' + esc(reds.map(function (k) { return k.title; }).join(', ')) : '') + '. Sort it out in the Pick view first.</p><p style="margin-top:8px"><button class="btn btn-quiet btn-small" type="button" data-view="pick">Go to Pick</button></p></div>');
     h.push('<div class="group"><h3>Message for the squad chat</h3><div class="msg" id="team-msg">' + esc(text) + '</div>' +
       '<p style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-go btn-big" type="button" data-action="copy-team">Copy the ' + esc(t.label) + ' message</button>' +
       (state.sent ? '' : '<button class="btn btn-quiet btn-big" type="button" data-action="mark-sent">Mark the teams as sent</button>') + '</p>' +
@@ -4164,7 +4252,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       '<li><button class="btn btn-quiet btn-small" type="button" data-action="dl-ics">Calendar (.ics)</button><span class="small muted">Each team\'s match from the meet time, with the team in the notes and a reminder two hours before.</span></li>' +
       '<li><button class="btn btn-quiet btn-small" type="button" data-action="save-project">Project file</button><span class="small muted">Everything here, to reopen next week on any device.</span></li></ul>' +
       '<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:16px"><p><strong>Done for the week?</strong> Add these teams and who was available to the season record, so fairness counts next week.</p>' +
-      '<button class="btn btn-go" type="button" data-action="save-week">Save this week to the season</button><div class="done" id="week-done" hidden></div></div></div>');
+      '<button class="btn btn-tape" type="button" data-action="save-week">Save this week to the season</button><div class="done" id="week-done" hidden></div></div></div>');
     h.push('</div></div>');
     v.innerHTML = h.join('');
     markReveal(v, 'sheet');
@@ -4283,7 +4371,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var P = byId();
     h.push('<div class="view-head"><h2>Season</h2><p class="result">');
     if (!st.weekends) h.push('No weekends recorded yet. Save a week from the Team sheet view, or bring in a season record CSV.');
-    else h.push('<strong>' + plural(st.weekends, 'weekend') + '</strong> recorded, ' + M.fmtDate(st.dates[0]) + ' to ' + M.fmtDate(st.dates[st.dates.length - 1]) + '. ' + (due.length ? listText(due.slice(0, 3).map(function (s) { return P[s.id].name; })) + (due.length > 3 ? ' and ' + (due.length - 3) + ' more' : '') + ' ' + (due.length === 1 ? 'has' : 'have') + ' been available often but picked less than half the time.' : 'Nobody has been left out repeatedly.'));
+    else h.push('<strong>' + plural(st.weekends, 'weekend') + '</strong> recorded, ' + (st.weekends === 1 ? M.fmtDate(st.dates[0]) : M.fmtDate(st.dates[0]) + ' to ' + M.fmtDate(st.dates[st.dates.length - 1])) + '. ' + (due.length ? listText(due.slice(0, 3).map(function (s) { return P[s.id].name; })) + (due.length > 3 ? ' and ' + (due.length - 3) + ' more' : '') + ' ' + (due.length === 1 ? 'has' : 'have') + ' been available often but picked less than half the time.' : 'Nobody has been left out repeatedly.'));
     h.push('</p></div>');
     if (st.weekends) {
       var used = st.players.filter(function (s) { return s.picked > 0; }).length;
@@ -4357,7 +4445,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var cx = padL + bw * i + bw * 0.16, wd = bw * 0.68;
       s += '<rect x="' + cx.toFixed(1) + '" y="' + y(x.available).toFixed(1) + '" width="' + wd.toFixed(1) + '" height="' + (y(0) - y(x.available)).toFixed(1) + '" rx="2" fill="#24405f"><title>' + esc(M.fmtDate(x.date) + ': ' + x.available + ' available, ' + x.frontRow + ' front-row trained') + '</title></rect>';
       s += '<rect x="' + cx.toFixed(1) + '" y="' + y(x.frontRow).toFixed(1) + '" width="' + wd.toFixed(1) + '" height="' + (y(0) - y(x.frontRow)).toFixed(1) + '" rx="2" fill="#2fb36d"/>';
-      s += '<text x="' + (cx + wd / 2).toFixed(1) + '" y="' + (y(x.available) - 5).toFixed(1) + '" text-anchor="middle" style="fill:#e7eef5;font-weight:600">' + x.available + '</text>';
+      s += '<text x="' + (cx + wd / 2).toFixed(1) + '" y="' + (y(x.available) + 16).toFixed(1) + '" text-anchor="middle" style="fill:#e7eef5;font-weight:600">' + x.available + '</text>';
       s += '<text x="' + (cx + wd / 2).toFixed(1) + '" y="' + (hgt - 22) + '" text-anchor="middle">' + esc(x.date.slice(8, 10) + '/' + x.date.slice(5, 7)) + '</text>';
     });
     s += '<line x1="' + padL + '" x2="' + (w - 8) + '" y1="' + y(need) + '" y2="' + y(need) + '" stroke="#f2c230" stroke-width="2" stroke-dasharray="6 4"/>';
@@ -4409,7 +4497,10 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       t.setAttribute('aria-selected', on ? 'true' : 'false');
       t.tabIndex = on ? 0 : -1;
       if (on && focus) t.focus();
+      if (on && t.scrollIntoView) { var rail = t.parentNode, tr = t.getBoundingClientRect(), rr = rail.getBoundingClientRect(); if (tr.left < rr.left || tr.right > rr.right) rail.scrollLeft += tr.left - rr.left - 16; }
     });
+    var main0 = $('views');
+    if (main0 && main0.getBoundingClientRect().top < 0) window.scrollTo({ top: main0.getBoundingClientRect().top + window.scrollY - 80, behavior: 'auto' });
     Array.prototype.forEach.call(doc.querySelectorAll('.view'), function (v) {
       var on = v.id === 'v-' + name;
       v.hidden = !on;
@@ -4464,7 +4555,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var b = $('bring');
       if (b) {
         b.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-        setNotice('kit', 'Drop your squad list and this week\'s replies below: a WhatsApp chat export, a form or team-app CSV, or paste a list. The sample is put away as soon as your squad list arrives.');
+        setNotice('kit', 'Drop your squad list and this week\'s replies into Bring in replies: a WhatsApp chat export, a form or team-app export, or paste a list. The sample is put away as soon as your own files arrive.');
         setTimeout(function () { var d = $('drop'); if (d) d.focus({ preventScroll: true }); }, reduceMotion ? 0 : 500);
       }
     },
@@ -4613,14 +4704,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     d.hidden = false;
     d.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="11" cy="11" r="10" fill="#2fb36d"/><path d="M6 11.5l3.2 3.2L16 8" stroke="#06210f" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><span>' + esc(text) + '</span>';
     if (!reduceMotion) { d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop'); }
-    if (delight && !reduceMotion) stamp();
-  }
-  // The one moment of delight: the season record gets a little stamp of approval.
-  function stamp() {
-    var shirts = doc.querySelectorAll('.scene .layer[data-depth=".1"] > g:last-child > g');
-    Array.prototype.forEach.call(shirts, function (g, i) {
-      g.animate && g.animate([{ transform: g.getAttribute('transform') }, { transform: g.getAttribute('transform') + ' translate(0 -4)' }, { transform: g.getAttribute('transform') }], { duration: 420, delay: i * 60, easing: 'cubic-bezier(.16,1,.3,1)' });
-    });
+    // The one moment of delight: saving the week stamps its tick like a referee's card going down.
+    if (delight && !reduceMotion) { var tick = d.querySelector('svg'); if (tick) { tick.classList.remove('stamp'); void tick.getBoundingClientRect(); tick.classList.add('stamp'); } }
   }
   function printSheets(indexes, ref) {
     var area = $('print-area');
@@ -4669,6 +4754,17 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var again = $(focusId); if (again) again.focus();
       return;
     }
+    if (t.hasAttribute('data-cond')) {
+      var cid = t.getAttribute('data-cond'), v = t.value;
+      if (!v) delete state.manualConds[cid];
+      else if (v === 'none') state.manualConds[cid] = { bench: null, late: null, team: null, teamSoft: null, notTeam: null, lift: null, injured: null };
+      else if (v === 'bench') state.manualConds[cid] = { bench: true };
+      else if (v === 'late') state.manualConds[cid] = { late: 'yes' };
+      else state.manualConds[cid] = { team: +v.slice(4), teamSoft: null, notTeam: null };
+      leaveSample(); recompute();
+      var again0 = $('cd-' + cid); if (again0) again0.focus();
+      return;
+    }
     if (t.hasAttribute('data-status')) {
       var id = t.getAttribute('data-status');
       // Choosing what they replied clears your change; anything else is kept as yours.
@@ -4696,7 +4792,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     if (t.hasAttribute('data-set')) {
       var k = t.getAttribute('data-set');
       ui.settingsOpen = true;
-      if (k === 'protectScrums') state.settings[k] = t.checked;
+      if (k === 'protectScrums' || k === 'fieldAll') state.settings[k] = t.checked;
       else if (k === 'fairness' || k === 'fairWindow') state.settings[k] = +t.value;
       else state.settings[k] = t.value;
       if (k === 'format') {
@@ -4706,6 +4802,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       }
       leaveSample(); recompute(); return;
     }
+    if (t.hasAttribute('data-club')) { state.club = t.value.trim(); ui.settingsOpen = true; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-team-label')) { state.settings.teams[+t.getAttribute('data-team-label')].label = t.value.trim() || 'Team'; ui.settingsOpen = true; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-team-bench')) { state.settings.teams[+t.getAttribute('data-team-bench')].bench = +t.value; ui.settingsOpen = true; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-fx-pick')) {
