@@ -1,0 +1,895 @@
+"""Command-line tool for Selection night.
+
+Run ``python -m selection_night --help`` for the commands:
+
+  pick    pick this week's squads and write the team messages, sheets and calendar
+  season  merge season records and report appearances, depth and who is due a game
+  check   check a team sheet picked by hand against the same rules as the app
+  merge   combine several reply files into one availability CSV
+  chase   print the message chasing players who have not replied
+"""
+
+import argparse
+import datetime
+import os
+import re
+import shutil
+import sys
+import textwrap
+
+from . import model as M
+from . import report
+
+EXIT_OK = 0
+EXIT_CHECK_RED = 1    # check: the hand-picked sheet has a red card
+EXIT_PICK_RED = 2     # pick: at least one team has a red card
+EXIT_INPUT = 3        # a file is missing or unreadable, no players were found, or an option is wrong
+
+LEVEL_LABELS = {'red': 'RED', 'yellow': 'YELLOW', 'info': 'INFO', 'green': 'GREEN'}
+TEAM_WORDS = ['1sts', '2nds', '3rds']
+
+
+class UserError(Exception):
+    """A problem with the user's input: reported in one line, without a stack trace."""
+
+
+# ---------------------------------------------------------------------------
+# Files
+# ---------------------------------------------------------------------------
+def read_text(path, what):
+    """Reads a text file the way a browser would (UTF-8, BOM removed), with clear errors."""
+    if not os.path.exists(path):
+        raise UserError('Cannot find the %s file "%s".' % (what, path))
+    if os.path.isdir(path):
+        raise UserError('"%s" is a folder, not a %s file.' % (path, what))
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+    except OSError as e:
+        raise UserError('Cannot read the %s file "%s": %s.' % (what, path, e.strerror or e))
+    if data[:4] == b'PK\x03\x04':
+        raise UserError('"%s" looks like an Excel or Numbers workbook. Save it as CSV (File > Save as > CSV) and try again.' % path)
+    if data[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return data.decode('utf-16')
+    if b'\x00' in data[:4096]:
+        raise UserError('"%s" is not a text file. Use a CSV, a WhatsApp chat export (.txt) or a saved project (.json).' % path)
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return data.decode('cp1252', errors='replace')
+
+
+def _well_formed(text):
+    """Lone UTF-16 halves (from slicing as JavaScript does) become U+FFFD, as a browser download would."""
+    return re.sub('[\ud800-\udfff]', '\ufffd', text)
+
+
+def write_text(path, text):
+    try:
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(_well_formed(text))
+    except OSError as e:
+        raise UserError('Cannot write "%s": %s.' % (path, e.strerror or e))
+
+
+def make_dir(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError as e:
+        raise UserError('Cannot create the folder "%s": %s.' % (path, e.strerror or e))
+    return path
+
+
+def expand_inputs(paths, exts=('.csv', '.json', '.txt')):
+    """Files as given, and the matching files inside any folders (sorted by name)."""
+    out = []
+    for path in paths:
+        if os.path.isdir(path):
+            names = sorted(n for n in os.listdir(path) if not n.startswith('.') and n.lower().endswith(exts))
+            if not names:
+                raise UserError('The folder "%s" has no %s files in it.' % (path, ', '.join(exts)))
+            out.extend(os.path.join(path, n) for n in names)
+        else:
+            out.append(path)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Output
+# ---------------------------------------------------------------------------
+class Out:
+    to_stderr = False  # merge sends its summary to standard error when the CSV goes to standard output
+
+    @classmethod
+    def line(cls, text=''):
+        print(text, file=sys.stderr if cls.to_stderr else sys.stdout)
+
+
+def say(text=''):
+    Out.line(text)
+
+
+def width():
+    return max(60, min(100, shutil.get_terminal_size((100, 24)).columns))
+
+
+def wrap(text, indent=2, hang=None):
+    hang = indent if hang is None else hang
+    return textwrap.fill(text, width(), initial_indent=' ' * indent, subsequent_indent=' ' * hang, break_on_hyphens=False)
+
+
+def say_card(card, indent=2):
+    """One referee's card: RED, YELLOW, INFO or GREEN, then the title and text, wrapped under each other."""
+    label = LEVEL_LABELS.get(card['level'], card['level'].upper())
+    say(textwrap.fill(card['title'] + ': ' + card['text'], width(), initial_indent=' ' * indent + '%-8s' % label,
+                      subsequent_indent=' ' * (indent + 8), break_on_hyphens=False))
+
+
+def say_bullet(text, indent=2):
+    say(textwrap.fill(text, width(), initial_indent=' ' * indent + '- ', subsequent_indent=' ' * (indent + 2), break_on_hyphens=False))
+
+
+def table(rows, indent=2, right=()):
+    """Aligned columns; the last column is free to run on."""
+    if not rows:
+        return
+    widths = [max(len(str(r[i])) for r in rows) for i in range(len(rows[0]) - 1)]
+    for r in rows:
+        cells = [(str(c).rjust(widths[i]) if i in right else str(c).ljust(widths[i])) for i, c in enumerate(r[:-1])]
+        start = ' ' * indent + '  '.join(cells + [''])
+        room = width() - len(start)
+        last = str(r[-1])
+        if room >= 30 and len(last) > room:
+            say(textwrap.fill(last, width(), initial_indent=start, subsequent_indent=' ' * len(start), break_on_hyphens=False))
+        else:
+            say((start + last).rstrip())
+
+
+def heading(text):
+    say()
+    say(text)
+
+
+# ---------------------------------------------------------------------------
+# Reading the inputs
+# ---------------------------------------------------------------------------
+def load_squad(path, fmt_id):
+    text = read_text(path, 'squad')
+    squad = M.read_squad(text, {'format': fmt_id})
+    if not squad['players']:
+        why = squad['problems'][0]['text'] if squad['problems'] else 'There are no player rows under the header row.'
+        raise UserError(('No players found in "%s". ' % path) + why)
+    return text, squad
+
+
+def load_sources(paths, fmt_id):
+    """Reply files as project sources, labelled as the app labels them."""
+    sources, labels = [], set()
+    for path in paths:
+        text = read_text(path, 'replies')
+        name = os.path.basename(path)
+        kind = M.read_replies(text, {'filename': name, 'format': fmt_id})['kind']
+        label = 'WhatsApp chat (' + name + ')' if kind == 'whatsapp' else name
+        base, k = label, 2
+        while label in labels:
+            label = '%s (%d)' % (base, k)
+            k += 1
+        labels.add(label)
+        sources.append({'label': label, 'kind': kind, 'filename': name, 'text': text, 'since': None, 'fixtureColumn': None})
+    return sources
+
+
+def read_sources(sources, fmt_id):
+    out = []
+    for s in sources:
+        r = M.read_replies(s['text'], {'kind': s['kind'], 'filename': s['filename'], 'format': fmt_id})
+        r['label'] = s['label']
+        out.append(r)
+    return out
+
+
+def load_project(path):
+    res = M.read_project(read_text(path, 'project'))
+    if 'error' in res:
+        raise UserError('"%s": %s' % (path, res['error']))
+    return res['project']
+
+
+def merge_history(history, entries):
+    """Later entries replace the same date and team. Team sheets record no availability,
+    so a replacement without it keeps the availability already on file."""
+    lists = ('available', 'unavailable', 'noReply')
+    index = {(h.get('date'), h.get('team') or ''): i for i, h in enumerate(history)}
+    for e in entries:
+        key = (e.get('date'), e.get('team') or '')
+        if key in index:
+            old = history[index[key]]
+            if not any(e.get(k) for k in lists) and any(old.get(k) for k in lists):
+                e = dict(e, **{k: list(old.get(k) or []) for k in lists})
+            history[index[key]] = e
+        else:
+            index[key] = len(history)
+            history.append(e)
+    history.sort(key=lambda h: M.js_string(h.get('date')))
+    return history
+
+
+def load_history(paths, players):
+    """Season records, app team-sheet CSVs or project files, merged in order. Returns (history, notes)."""
+    history, notes = [], []
+    for path in expand_inputs(paths):
+        text = read_text(path, 'season record')
+        name = os.path.basename(path)
+        if path.lower().endswith('.json') or text.lstrip().startswith('{'):
+            res = M.read_project(text)
+            if 'error' in res:
+                notes.append('Skipped %s: %s' % (name, res['error']))
+                continue
+            entries = res['project']['history']
+            if not entries:
+                notes.append('Skipped %s: the project has no season record yet.' % name)
+                continue
+        else:
+            res = M.read_history(text, players)
+            entries = res['history']
+            if not entries:
+                notes.append('Skipped %s: %s' % (name, res['problems'][0]['text'] if res['problems'] else 'no rows could be read.'))
+                continue
+            for p in res['problems']:
+                notes.append('%s: %s' % (name, p['text']))
+        merge_history(history, entries)
+    return history, notes
+
+
+# ---------------------------------------------------------------------------
+# Options
+# ---------------------------------------------------------------------------
+def parse_teams(text, fmt):
+    teams = []
+    for part in [p.strip() for p in text.split(',') if p.strip()]:
+        label, sep, bench = part.rpartition(':')
+        if not sep:
+            label, bench = part, ''
+        label = label.strip()
+        if not label:
+            raise UserError('Each team in --teams needs a name, as in "1st XV:8,2nd XV:5".')
+        team = {'label': label, 'bench': fmt['defaultBench']}
+        if bench.strip():
+            if not re.fullmatch(r'\d+', bench.strip()):
+                raise UserError('The bench size for %s in --teams must be a whole number, not "%s".' % (label, bench.strip()))
+            team['bench'] = int(bench)
+            if team['bench'] > fmt['maxBench']:
+                raise UserError('%s: %s allows at most %d replacements, not %d.' % (label, fmt['name'], fmt['maxBench'], team['bench']))
+        teams.append(team)
+    if not teams:
+        raise UserError('--teams needs at least one team, as in "1st XV:8,2nd XV:5".')
+    return teams
+
+
+def team_index(text, teams):
+    t = M.norm(text)
+    if re.fullmatch(r'\d+', t) and 1 <= int(t) <= len(teams):
+        return int(t) - 1
+    i = M.team_index_of_label(text, teams)
+    if 0 <= i < len(teams):
+        return i
+    raise UserError('"%s" is not one of the teams (%s).' % (text, ', '.join(t['label'] for t in teams)))
+
+
+def parse_fixture(text, teams):
+    """TEAM|DATE|OPPONENT|home or away|KO|MEET|VENUE|MEET AT|NOTES (later fields optional)."""
+    parts = [p.strip() for p in text.split('|')]
+    parts += [''] * (9 - len(parts))
+    if len(parts) > 9:
+        raise UserError('Too many | in --fixture "%s".' % text)
+    ti = team_index(parts[0], teams)
+    date = ''
+    if parts[1]:
+        date = M.parse_date(parts[1], 'dmy')
+        if not date:
+            raise UserError('Could not read the date "%s" in --fixture (use YYYY-MM-DD or DD/MM/YYYY).' % parts[1])
+    home = parts[3].lower()
+    home = {'': '', 'h': 'home', 'home': 'home', 'a': 'away', 'away': 'away'}.get(home)
+    if home is None:
+        raise UserError('Home or away in --fixture must be "home" or "away", not "%s".' % parts[3])
+
+    def time_of(value, words, what):
+        value = re.sub(r'^(%s)\s*:?\s*' % words, '', value, flags=re.I)
+        if not value:
+            return ''
+        v = M.parse_time(value)
+        if v < 0:
+            raise UserError('Could not read the %s time "%s" in --fixture (use HH:MM, as in 14:30).' % (what, value))
+        return M.fmt_time(v)
+    fx = {'date': date, 'opponent': parts[2], 'home': home, 'ko': time_of(parts[4], 'ko|kick-off|kick off', 'kick-off'),
+          'meet': time_of(parts[5], 'meet', 'meet'), 'meetAt': parts[7], 'venue': parts[6], 'notes': parts[8]}
+    return ti, fx
+
+
+def next_saturday(today=None):
+    today = today or datetime.date.today()
+    return (today + datetime.timedelta(days=(5 - today.weekday()) % 7 or 7)).isoformat()
+
+
+def iso_date(text, option):
+    d = M.parse_date(text, 'dmy')
+    if not d:
+        raise UserError('Could not read the date "%s" for %s (use YYYY-MM-DD or DD/MM/YYYY).' % (text, option))
+    return d
+
+
+def apply_settings(settings, args):
+    if args.format:
+        settings['format'] = args.format
+    fmt = M.get_format(settings['format'])
+    if args.teams:
+        settings['teams'] = parse_teams(args.teams, fmt)
+    if args.fairness is not None:
+        if not 0 <= args.fairness <= 100:
+            raise UserError('--fairness must be between 0 (strongest side) and 100 (share the games).')
+        settings['fairness'] = args.fairness
+    if args.fair_window is not None:
+        if args.fair_window < 1:
+            raise UserError('--fair-window must be at least 1 weekend.')
+        settings['fairWindow'] = args.fair_window
+    if args.maybes:
+        settings['maybes'] = args.maybes
+    if args.fr_priority:
+        settings['frPriority'] = args.fr_priority
+    if args.no_protect_scrums:
+        settings['protectScrums'] = False
+    return settings
+
+
+def describe_conds(conds, fmt, labels=None):
+    def team(i):
+        if labels and isinstance(i, int) and 0 <= i < len(labels):
+            return labels[i]
+        return TEAM_WORDS[i] if isinstance(i, int) and 0 <= i < len(TEAM_WORDS) else 'another team'
+    bits = []
+    if conds.get('bench'):
+        bits.append('bench only')
+    if conds.get('team') is not None:
+        bits.append(('prefers the ' if conds.get('teamSoft') else 'only the ') + team(conds['team']))
+    if conds.get('notTeam') is not None:
+        bits.append('not the ' + team(conds['notTeam']))
+    if conds.get('late'):
+        bits.append('late' + (' (' + conds['late'] + ')' if conds['late'] != 'yes' else ''))
+    if conds.get('lift'):
+        bits.append('needs a lift')
+    if conds.get('early'):
+        bits.append('leaving early')
+    if conds.get('offers'):
+        bits.append('offers ' + M.list_text([(M.pos_by_n(fmt, n) or {'name': str(n)})['name'].lower() for n in conds['offers']]))
+    if conds.get('injured'):
+        bits.append('injured')
+    return '; '.join(bits)
+
+
+def when_text(iso):
+    return iso.replace('T', ' ') if iso else ''
+
+
+# ---------------------------------------------------------------------------
+# pick
+# ---------------------------------------------------------------------------
+def say_replies(r, players):
+    av = r['availability']
+    by_id = {p['id']: p for p in players}
+    heading('Replies')
+    table([[s['label'], M.plural(len(s['replies']), 'reply', 'replies')] for s in r['sources']], 2)
+    for s in r['sources']:
+        for p in s['problems']:
+            say(wrap(s['label'] + ': ' + p['text'], 4, 6))
+    c = av['counts']
+    say('  %d in, %d out, %d maybe, %d unclear, %d no reply' % (c['in'], c['out'], c['maybe'], c['unclear'], c['none']))
+    if av['unmatched']:
+        heading('Names not matched to the squad list')
+        table([[u['name'], u['entry']['source'], u['method'] + (' (' + ', '.join(by_id[i]['name'] for i in u['candidates']) + ')' if u['candidates'] else '')]
+               for u in av['unmatched']], 2)
+    if av['conflicts']:
+        heading('Sources that disagree (the latest reply is used)')
+        table([[by_id[c['playerId']]['name'], '; '.join(e['source'] + ': ' + e['status'] for e in c['entries']), 'used ' + c['used']['status']]
+               for c in av['conflicts']], 2)
+
+
+def say_team(t, fx, fmt, by_id):
+    named = len([s for s in t['starters'] if s['id']]) + len(t['bench'])
+    fr = len([s for s in t['starters'] if s['id'] and by_id[s['id']]['fr']]) + len([b for b in t['bench'] if by_id[b['id']]['fr']])
+    title = M.fixture_title(t, fx)
+    line = M.fixture_line(fx)
+    heading(title + (': ' + line if line else ''))
+    say('  %d named (%d starting, %s)%s' % (named, len([s for s in t['starters'] if s['id']]), M.plural(len(t['bench']), 'replacement'),
+                                           ', %d front-row trained' % fr if fmt['frontRowLaw'] or fmt.get('minFrontRow') else ''))
+    rows = []
+    for s in t['starters']:
+        p = by_id.get(s['id']) if s['id'] else None
+        rows.append([s['n'], (p['name'] + (' (' + p['role'] + ')' if p['role'] else '')) if p else 'TBC', s['pos']['name']])
+    for b in t['bench']:
+        p = by_id[b['id']]
+        pos = M.pos_by_n(fmt, b['cover'])
+        rows.append([b['n'], p['name'] + (' (' + p['role'] + ')' if p['role'] else ''), 'Replacement' + (' (' + pos['name'].lower() + ')' if pos else '')])
+    table(rows, 4, right=(0,))
+    say('  Checks')
+    for c in t['checks']:
+        say_card(c, 4)
+
+
+def cmd_pick(args):
+    if args.project:
+        if args.squad or args.replies:
+            raise UserError('Use --project on its own, or --squad with --replies, not both.')
+        state = load_project(args.project)
+    else:
+        if not args.squad:
+            raise UserError('Give the squad list with --squad FILE (or a saved project with --project FILE).')
+        if not args.replies:
+            raise UserError('Give at least one replies file with --replies FILE (a WhatsApp export, form CSV, team-app CSV or list).')
+        state = {'club': '', 'settings': M.default_settings(), 'squadText': '', 'sources': [], 'fixtures': [], 'manual': {}, 'matchFixes': {}, 'locks': {}, 'history': []}
+    if args.club:
+        state['club'] = args.club
+    settings = apply_settings(state['settings'], args)
+    fmt = M.get_format(settings['format'])
+    if args.squad:
+        state['squadText'] = load_squad(args.squad, settings['format'])[0]
+        state['sources'] = load_sources(args.replies, settings['format'])
+    players = M.read_squad(state['squadText'], {'format': settings['format']})['players']
+    if not players:
+        raise UserError('No players found in the squad list of "%s".' % args.project)
+    teams = settings['teams']
+    fixtures = [dict(f) if isinstance(f, dict) else {} for f in (state.get('fixtures') or [])][:len(teams)]
+    given = {}
+    for text in args.fixture or []:
+        ti, fx = parse_fixture(text, teams)
+        given[ti] = fx
+    while len(fixtures) < len(teams):
+        fixtures.append({})
+    for ti, fx in given.items():
+        fixtures[ti] = fx
+    known = [f.get('date') for f in fixtures if f.get('date')]
+    default_date = iso_date(args.date, '--date') if args.date else (known[0] if known else next_saturday())
+    for f in fixtures:
+        if not f.get('date'):
+            f['date'] = default_date
+    state['fixtures'] = fixtures
+    notes = []
+    if args.history:
+        extra, notes = load_history(args.history, players)
+        state['history'] = merge_history(list(state.get('history') or []), extra)
+    r = M.run(state)
+    players, sel, av = r['squad']['players'], r['selection'], r['availability']
+    by_id = {p['id']: p for p in players}
+
+    say('Squad: %s, %s' % (M.plural(len(players), 'player'), fmt['name']))
+    if not known and not args.date:
+        say('Match date: %s (next Saturday; set it with --date or --fixture)' % M.fmt_date(default_date, True))
+    if state.get('history'):
+        say('Season record: %s' % M.plural(len({h['date'] for h in state['history']}), 'weekend'))
+    for n in notes[:8]:
+        say(wrap(n, 2, 4))
+    if len(notes) > 8:
+        say('  ... and %d more notes about the season record' % (len(notes) - 8))
+    squad_notes = r['squad']['problems']
+    if squad_notes:
+        heading('Squad list notes')
+        for p in squad_notes[:8]:
+            say(wrap(p['text'], 2, 4))
+        if len(squad_notes) > 8:
+            say('  ... and %d more' % (len(squad_notes) - 8))
+    say_replies(r, players)
+    for t in sel['teams']:
+        say_team(t, fixtures[t['index']], fmt, by_id)
+    if sel['decisions']:
+        heading('Decisions')
+        for d in sel['decisions']:
+            say_bullet(d['text'])
+    heading('Available but not picked (%d)' % len(sel['spare']))
+    if sel['spare']:
+        table([[by_id[i]['name'], sel['spareReasons'][i] or 'no reason recorded'] for i in sel['spare']], 2)
+    else:
+        say('  Nobody: every available player is in a squad.')
+    if args.out:
+        write_pick_files(args.out, r, state, fixtures)
+    reds = [t['label'] for t in sel['teams'] if any(c['level'] == 'red' for c in t['checks'])]
+    say()
+    if reds:
+        say('Red cards for %s.%s' % (M.list_text(reds), '' if args.no_fail else ' (exit code 2; add --no-fail to ignore)'))
+        return EXIT_OK if args.no_fail else EXIT_PICK_RED
+    say('No red cards.')
+    return EXIT_OK
+
+
+def write_pick_files(out_dir, r, state, fixtures):
+    make_dir(out_dir)
+    players, sel, av = r['squad']['players'], r['selection'], r['availability']
+    written = []
+
+    def put(name, text):
+        write_text(os.path.join(out_dir, name), text)
+        written.append(name)
+    last = len(sel['teams']) - 1
+    for t in sel['teams']:
+        spare = sel['spare'][:2] if t['index'] == last else []
+        put(M.slug(t['label']) + '-message.txt', M.team_message(t, sel, players, fixtures[t['index']], {'spare': spare}) + '\n')
+    put('team-sheets.csv', M.to_csv(M.selection_rows(sel, players, fixtures, av)))
+    events = [e for e in M.fixture_events(sel, players, fixtures) if e['date']]
+    if events:
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+        put('matchday.ics', M.make_ics(events, stamp))
+    date = fixtures[0].get('date') if fixtures else ''
+    put('chase.txt', M.chase_message(players, av, M.fmt_date(date) if date else '', '') + '\n')
+    put('team-sheets.html', report.team_sheets_html(sel, players, fixtures, state.get('club') or ''))
+    heading('Wrote %s to %s' % (M.plural(len(written), 'file'), out_dir))
+    for name in written:
+        say('  ' + name)
+
+
+# ---------------------------------------------------------------------------
+# season
+# ---------------------------------------------------------------------------
+APPEARANCE_HEADERS = ['Player', 'Usual team', 'Front row', 'Weekends recorded', 'Picked', 'Started', 'Replacement', 'Available, not picked',
+                      'Unavailable', 'No reply', 'Available (%)', 'Picked when available (%)', 'Last played', 'Left out in a row',
+                      'Most played position', 'Games by team', 'Flag']
+
+
+def appearance_rows(stats, players, fmt):
+    by_id = {p['id']: p for p in players}
+    rows = [APPEARANCE_HEADERS]
+    for s in stats['players']:
+        p = by_id[s['id']]
+        rows.append([p['name'], p['team'], 'Yes' if p['fr'] else '', s['weeks'], s['picked'], s['starts'], s['bench'], s['availNotPicked'],
+                     s['unavailable'], s['noReply'], s['availRate'], s['pickRate'], s['lastPlayed'], s['streak'],
+                     report.most_played(s, fmt), '; '.join('%s %d' % kv for kv in s['byTeam'].items()), s['flag']])
+    return rows
+
+
+def cmd_season(args):
+    _, squad = load_squad(args.squad, args.format)
+    players = squad['players']
+    fmt = M.get_format(args.format)
+    history, notes = load_history(args.inputs, players)
+    for n in notes[:12]:
+        say(wrap(n, 0, 2))
+    if len(notes) > 12:
+        say('... and %d more notes' % (len(notes) - 12))
+    if not history:
+        raise UserError('No season record found in %s.' % ', '.join('"%s"' % p for p in args.inputs))
+    stats = M.season_stats(history, players)
+    by_id = {p['id']: p for p in players}
+    dates = stats['dates']
+    if notes:
+        say()
+    say('Season record: %s, %s to %s, %s' % (M.plural(stats['weekends'], 'weekend'), M.fmt_date(dates[0], True), M.fmt_date(dates[-1], True),
+                                            M.plural(len([h for h in history if h.get('team')]), 'team sheet')))
+    used = [s for s in stats['players'] if s['picked']]
+    say('Players used: %d of %d' % (len(used), len(players)))
+    due = [s for s in stats['players'] if s['flag']]
+    due.sort(key=lambda s: (s['flag'] != 'due a game', -s['availNotPicked'], s['pickRate'], by_id[s['id']]['name']))
+    heading('Players due a game')
+    if due:
+        rows = [['Player', 'Usual team', 'Picked', 'Left out', 'Picked when available', 'Why']]
+        for s in due:
+            p = by_id[s['id']]
+            rows.append([p['name'], p['team'], s['picked'], s['availNotPicked'], '%d%%' % s['pickRate'], s['flag'][0].upper() + s['flag'][1:]])
+        table(rows, 2, right=(2, 3, 4))
+    else:
+        say('  Nobody: everyone who has been available has had a fair share of games.')
+    if args.out:
+        make_dir(args.out)
+        write_text(os.path.join(args.out, 'season-record.csv'), M.to_csv(M.history_rows(history, players)))
+        write_text(os.path.join(args.out, 'appearances.csv'), M.to_csv(appearance_rows(stats, players, fmt)))
+        write_text(os.path.join(args.out, 'season-report.html'), report.season_report_html(history, players, fmt['id'], args.club or ''))
+        heading('Wrote 3 files to %s' % args.out)
+        for name in ('season-record.csv', 'appearances.csv', 'season-report.html'):
+            say('  ' + name)
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# check
+# ---------------------------------------------------------------------------
+SHEET_COLUMNS = {'n': ['number', 'no', 'shirt', 'shirt number', 'num', '#'], 'name': ['player', 'name', 'player name'], 'team': ['team', 'xv', 'side', 'squad']}
+
+
+def read_sheet(text, players, fmt, default_label):
+    """A hand-picked sheet: returns ([(label, [(number, player id)])], problems)."""
+    rows = M.parse_csv(text)
+    cols = M.find_columns(rows, SHEET_COLUMNS)
+    if not cols or cols['map'].get('n') is None or cols['map'].get('name') is None:
+        raise UserError('The team sheet needs a Number column and a Player column (and, for several teams, a Team column).')
+    mp, teams, problems = cols['map'], {}, []
+    for r in range(cols['headerRow'] + 1, len(rows)):
+        row = rows[r]
+        if not any(row):
+            continue
+        get = lambda k: (row[mp[k]] if mp.get(k) is not None and mp[k] < len(row) else '')
+        label = get('team') or default_label
+        team = teams.setdefault(label, {'numbers': {}, 'ids': {}})
+        number = M.js_parse_int(get('n'))
+        name = get('name')
+        if number != number or number < 1:
+            problems.append('Row %d: "%s" is not a shirt number.' % (r + 1, get('n')))
+            continue
+        if not name or M.norm(name) in ('tbc', 'tba', 'tbd'):
+            continue
+        mm = M.match_name(name, players)
+        if not mm['id']:
+            problems.append('Row %d: "%s" is not in the squad list (%s).' % (r + 1, name, mm['method']))
+            continue
+        if number in team['numbers']:
+            problems.append('Row %d: %s has number %d, which is already taken in the %s.' % (r + 1, name, number, label))
+            continue
+        if mm['id'] in team['ids']:
+            problems.append('Row %d: %s is named twice in the %s.' % (r + 1, name, label))
+            continue
+        team['numbers'][number] = mm['id']
+        team['ids'][mm['id']] = number
+    out = []
+    for label, team in teams.items():
+        bench = len([n for n in team['numbers'] if n > fmt['starters']])
+        if bench > fmt['maxBench']:
+            problems.append('The %s names %d replacements; %s allows at most %d.' % (label, bench, fmt['name'], fmt['maxBench']))
+        out.append((label, sorted(team['numbers'].items())))
+    return out, problems
+
+
+def sheet_selection(sheet, players, availability, fmt):
+    """Builds the same selection structure pick_teams makes, so the app's checks run unchanged."""
+    settings = M.default_settings()
+    settings['format'] = fmt['id']
+    settings['teams'] = [{'label': label, 'bench': len([n for n, _ in picks if n > fmt['starters']])} for label, picks in sheet]
+    by_id = {p['id']: p for p in players}
+    avail = availability['avail']
+    team_of = {p['id']: M.team_index_of_label(p['team'], settings['teams']) for p in players}
+    offers = {pid: a['conds']['offers'] for pid, a in avail.items() if a.get('conds') and a['conds'].get('offers')}
+    teams = []
+    for ti, (label, picks) in enumerate(sheet):
+        ctx = {'fmt': fmt, 'settings': settings, 'deficits': {}, 'teamOf': team_of, 'teamIndex': ti, 'avail': avail, 'offers': offers, 'forStart': True}
+        numbers = dict(picks)
+        starters = []
+        for ps in fmt['positions']:
+            pid = numbers.get(ps['n'], '')
+            starters.append({'n': ps['n'], 'pos': ps, 'id': pid, 'parts': M.score_parts(by_id[pid], ps['n'], ctx) if pid else None, 'locked': True})
+        ctx = dict(ctx, forStart=False)
+        bench = []
+        for n, pid in picks:
+            if n <= fmt['starters']:
+                continue
+            bv = M.bench_value(by_id[pid], '', ctx)
+            bench.append({'id': pid, 'cover': bv['pos'] if bv else 0, 'parts': bv['parts'] if bv else None, 'versatility': bv['versatility'] if bv else 0,
+                          'locked': True, 'why': 'locked', 'n': n})
+        teams.append({'index': ti, 'label': label, 'benchSize': len(bench), 'benchAsked': len(bench), 'starters': starters, 'bench': bench, 'frCap': 99})
+    sel = {'format': fmt['id'], 'teams': teams, 'spare': [], 'decisions': [], 'deficits': {}}
+    M.explain_and_check(sel, players, availability, settings, [], {})
+    return sel
+
+
+def cmd_check(args):
+    fmt = M.get_format(args.format)
+    _, squad = load_squad(args.squad, fmt['id'])
+    players = squad['players']
+    sheet, problems = read_sheet(read_text(args.sheet, 'team sheet'), players, fmt, args.team)
+    if not sheet:
+        raise UserError('No players found in the team sheet "%s".' % args.sheet)
+    date = iso_date(args.date, '--date') if args.date else ''
+    sources = read_sources(load_sources(args.replies, fmt['id']), fmt['id']) if args.replies else []
+    availability = M.build_availability(players, sources, {'date': date})
+    if not args.replies:
+        # Without replies, assume everyone not on the injury list is available.
+        manual = {pid: 'in' for pid, a in availability['avail'].items() if a['status'] == 'none'}
+        availability = M.build_availability(players, [], {'date': date, 'manual': manual})
+        say('No replies given, so everyone not on the injury list is taken as available.')
+    sel = sheet_selection(sheet, players, availability, fmt)
+    by_id = {p['id']: p for p in players}
+    reds = 0
+    for t in sel['teams']:
+        named = len([s for s in t['starters'] if s['id']]) + len(t['bench'])
+        fr = len([i for i in [s['id'] for s in t['starters'] if s['id']] + [b['id'] for b in t['bench']] if by_id[i]['fr']])
+        heading('%s: %d named (%d starting, %s), %d front-row trained' % (t['label'], named, len([s for s in t['starters'] if s['id']]),
+                                                                          M.plural(len(t['bench']), 'replacement'), fr))
+        for c in t['checks']:
+            say_card(c)
+        reds += len([c for c in t['checks'] if c['level'] == 'red'])
+    if problems:
+        heading('Problems with the sheet')
+        for p in problems:
+            say_card({'level': 'red', 'title': 'Sheet', 'text': p})
+        reds += len(problems)
+    say()
+    if reds:
+        say('%s. Fix these before the team goes out.' % M.plural(reds, 'red card'))
+        return EXIT_CHECK_RED
+    say('No red cards: the sheet is legal.')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# merge and chase
+# ---------------------------------------------------------------------------
+def replies_availability(args):
+    fmt = M.get_format(args.format)
+    _, squad = load_squad(args.squad, fmt['id'])
+    sources = read_sources(load_sources(args.replies, fmt['id']), fmt['id'])
+    date = iso_date(args.date, '--date') if args.date else ''
+    return fmt, squad['players'], sources, M.build_availability(squad['players'], sources, {'date': date})
+
+
+def cmd_merge(args):
+    fmt, players, sources, av = replies_availability(args)
+    rows = [['Player', 'Reply', 'Source', 'When', 'Message', 'Conditions', 'Matched by']]
+    for p in players:
+        a = av['avail'][p['id']]
+        e = a['entry']
+        source = e['source'] if e and a['by'] == 'reply' else ('Squad list (injured)' if a['by'] == 'injury list' else (e['source'] if e else ''))
+        rows.append([p['name'], M.status_word(a['status']), source, when_text(e['when']) if e else '', e['text'] if e else '',
+                     describe_conds(a['conds'], fmt), e['method'] if e else ''])
+    for u in av['unmatched']:
+        e = u['entry']
+        rows.append([u['name'], M.status_word(e['status'] or 'none'), e['source'], when_text(e['when']), e['text'], describe_conds(e['conds'], fmt),
+                     'Not matched: ' + u['method']])
+    csv_text = M.to_csv(rows)
+    if args.out:
+        write_text(args.out, csv_text)
+    else:
+        sys.stdout.write(_well_formed(csv_text))
+        Out.to_stderr = True
+    by_id = {p['id']: p for p in players}
+    c = av['counts']
+    say('Read %s from %s: %d in, %d out, %d maybe, %d unclear, %d no reply.' % (
+        M.plural(sum(len(s['replies']) for s in sources), 'reply', 'replies'), M.plural(len(sources), 'file'), c['in'], c['out'], c['maybe'], c['unclear'], c['none']))
+    if args.out:
+        say('Wrote %s (%s).' % (args.out, M.plural(len(rows) - 1, 'row')))
+    heading('Conflicts between sources')
+    if av['conflicts']:
+        table([[by_id[x['playerId']]['name'], '; '.join('%s said %s' % (e['source'], e['status']) for e in x['entries']), 'using ' + x['used']['status']]
+               for x in av['conflicts']], 2)
+    else:
+        say('  None.')
+    heading('Names that could not be matched')
+    if av['unmatched']:
+        table([[u['name'], u['entry']['source'], u['method'] + (': ' + ', '.join(by_id[i]['name'] for i in u['candidates']) if u['candidates'] else '')]
+               for u in av['unmatched']], 2)
+    else:
+        say('  None.')
+    Out.to_stderr = False
+    return EXIT_OK
+
+
+def cmd_chase(args):
+    _, players, _, av = replies_availability(args)
+    date = iso_date(args.date, '--date') if args.date else ''
+    say(M.chase_message(players, av, M.fmt_date(date) if date else '', args.deadline or ''))
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# Arguments
+# ---------------------------------------------------------------------------
+class Parser(argparse.ArgumentParser):
+    """argparse with British spelling and the input-error exit code."""
+
+    def error(self, message):
+        message = message.replace('unrecognized', 'unrecognised')
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_INPUT, '%s: error: %s\n' % (self.prog, message))
+
+
+EPILOG = """exit codes:
+  0  done, no red cards
+  1  check: the sheet has at least one red card
+  2  pick: at least one team has a red card (unless --no-fail)
+  3  a file is missing or unreadable, no players were found, or an option is wrong
+
+Run "python -m selection_night COMMAND --help" for the options of each command."""
+
+
+def build_parser():
+    fmt_ids = list(M.FORMATS)
+    fmt_help = 'the game: ' + ', '.join('%s (%s)' % (k, v['name']) for k, v in M.FORMATS.items()) + '. Default union15.'
+    p = Parser(prog='python -m selection_night', formatter_class=argparse.RawDescriptionHelpFormatter, epilog=EPILOG,
+               description=textwrap.fill('Selection night: read the week\'s availability replies, match them to the squad list and pick legal, '
+                                         'fair matchday squads (World Rugby Law 3.8 front-row numbers included), all offline.', 79))
+    sub = p.add_subparsers(dest='command', metavar='COMMAND', parser_class=Parser)
+    sub.required = True
+
+    def command(name, help_text, description, example):
+        return sub.add_parser(name, help=help_text, description=textwrap.fill(description, 79), epilog='example:\n  ' + example,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    def squad_options(c, required=True):
+        c.add_argument('--squad', metavar='FILE', required=required, help='the squad list (CSV: Name, Positions, Front row trained, Rating, Usual team, ...)')
+        c.add_argument('--format', choices=fmt_ids, default='union15' if required else None, metavar='FORMAT', help=fmt_help)
+
+    c = command('pick', 'pick this week\'s squads and write the team messages, sheets and calendar',
+                'Reads the replies, picks every team in order (strongest or fairest, as set) and prints each squad with the referee\'s '
+                'cards: RED must be fixed, YELLOW is worth a look. With --out it also writes a message per team, team-sheets.csv, '
+                'matchday.ics, chase.txt and team-sheets.html (printable, with a referee\'s sheet).',
+                'python -m selection_night pick --squad squad.csv --replies chat.txt --replies form.csv \\\n'
+                '      --fixture "1st XV|2026-12-05|Haddon Moor|away|14:30|11:45|Haddon Moor RFC" --out week')
+    squad_options(c, required=False)
+    c.add_argument('--replies', metavar='FILE', action='append', help='a reply file: WhatsApp chat export, form or team-app CSV, or a pasted list (repeat for more)')
+    c.add_argument('--project', metavar='FILE', help='a project file saved by the app (.json), instead of --squad and --replies')
+    c.add_argument('--history', metavar='FILE', action='append', help='a season record CSV, team-sheet CSV, project file or folder of them, for fairness (repeatable)')
+    c.add_argument('--teams', metavar='LIST', help='teams in order with bench sizes, as in "1st XV:8,2nd XV:5" (the default)')
+    c.add_argument('--fairness', type=int, metavar='0-100', help='0 picks the strongest side, 100 shares the games most; default 40')
+    c.add_argument('--fair-window', type=int, metavar='N', help='weekends of history used for fairness; default 6')
+    c.add_argument('--maybes', choices=['short', 'include', 'never'], help='pick maybes only when short (default), always, or never')
+    c.add_argument('--fr-priority', choices=['top', 'most'], help='when front-row players are short: keep the top team\'s bench full (top, default) or name the most players (most)')
+    c.add_argument('--no-protect-scrums', action='store_true', help='do not cut benches to keep every team\'s scrums contested')
+    c.add_argument('--fixture', metavar='SPEC', action='append',
+                   help='"TEAM|YYYY-MM-DD|OPPONENT|home/away|KO HH:MM|MEET HH:MM|VENUE" (later fields optional; add "|MEET PLACE|NOTES" if wanted). Repeat per team')
+    c.add_argument('--date', metavar='DATE', help='match date for teams without a --fixture date; default next Saturday')
+    c.add_argument('--club', metavar='NAME', help='club name for the printed sheets')
+    c.add_argument('--out', metavar='DIR', help='folder to write the messages, CSV, calendar, chase message and printable sheets')
+    c.add_argument('--no-fail', action='store_true', help='exit 0 even when a team has a red card')
+    c.set_defaults(func=cmd_pick)
+
+    c = command('season', 'merge season records and report appearances, depth and who is due a game',
+                'Merges season-record CSVs, team-sheet CSVs exported by the app and project files (later files replace the same date and '
+                'team) and prints the players due a game. With --out it writes season-record.csv, appearances.csv and season-report.html.',
+                'python -m selection_night season --squad squad.csv season-so-far.csv week-sheets/ --out season')
+    squad_options(c)
+    c.add_argument('inputs', metavar='INPUT', nargs='+', help='season record CSVs, team-sheet CSVs, project files, or folders of them')
+    c.add_argument('--club', metavar='NAME', help='club name for the report')
+    c.add_argument('--out', metavar='DIR', help='folder to write season-record.csv, appearances.csv and season-report.html')
+    c.set_defaults(func=cmd_season)
+
+    c = command('check', 'check a team sheet picked by hand against the same rules as the app',
+                'Checks a hand-picked team sheet (CSV with Number and Player columns and, for several teams, a Team column; 1 to 15 start '
+                'and 16 up are replacements in union) with the app\'s own checks: Law 3.8 front-row numbers and replacement cover, untrained '
+                'players in the front row, out of position, picked but unavailable, injured, no scrum-half cover and more. Exit code 1 on a red card.',
+                'python -m selection_night check --squad squad.csv --sheet my-team.csv --replies chat.txt')
+    squad_options(c)
+    c.add_argument('--sheet', metavar='FILE', required=True, help='the team sheet CSV')
+    c.add_argument('--replies', metavar='FILE', action='append', help='reply files to check availability against (without them, everyone not injured counts as available)')
+    c.add_argument('--team', metavar='NAME', default='1st XV', help='team name when the sheet has no Team column; default "1st XV"')
+    c.add_argument('--date', metavar='DATE', help='match date, for injuries with a return date')
+    c.set_defaults(func=cmd_check)
+
+    c = command('merge', 'combine several reply files into one availability CSV',
+                'Reads chat exports, form CSVs, team-app CSVs and pasted lists, keeps each player\'s latest answer and writes one CSV '
+                '(Player, Reply, Source, When, Message, Conditions, Matched by). Prints conflicts between sources and names that could not be '
+                'matched. Without --out the CSV goes to standard output and the summary to standard error.',
+                'python -m selection_night merge --squad squad.csv chat.txt form.csv --out availability.csv')
+    squad_options(c)
+    c.add_argument('replies', metavar='REPLIES', nargs='+', help='reply files')
+    c.add_argument('--out', metavar='FILE.csv', help='where to write the availability CSV')
+    c.add_argument('--date', metavar='DATE', help='match date, for injuries with a return date')
+    c.set_defaults(func=cmd_merge)
+
+    c = command('chase', 'print the message chasing players who have not replied',
+                'Prints a message for the squad chat naming everyone who has not replied, the maybes and the unclear answers.',
+                'python -m selection_night chase --squad squad.csv --replies chat.txt --date 2026-12-05 --deadline "Thursday 9pm"')
+    squad_options(c)
+    c.add_argument('--replies', metavar='FILE', action='append', required=True, help='reply files (repeat for more)')
+    c.add_argument('--date', metavar='DATE', help='match date to mention, as in "Sat 5 Dec"')
+    c.add_argument('--deadline', metavar='TEXT', help='when replies are needed by, as in "Thursday 9pm"')
+    c.set_defaults(func=cmd_chase)
+    return p
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, 'reconfigure'):
+        try:
+            sys.stdout.reconfigure(errors='replace')
+            sys.stderr.reconfigure(errors='replace')
+        except (ValueError, OSError):
+            pass
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except UserError as e:
+        Out.to_stderr = False
+        print('Error: %s' % e, file=sys.stderr)
+        return EXIT_INPUT
+    except KeyboardInterrupt:
+        print('Stopped.', file=sys.stderr)
+        return 130
+    except BrokenPipeError:
+        # The output was piped into something that stopped reading (such as head).
+        try:
+            sys.stdout = open(os.devnull, 'w')
+        except OSError:
+            pass
+        return EXIT_OK

@@ -1,0 +1,288 @@
+"""Tests of the command-line tool, run on the sample files in a temporary folder."""
+
+import contextlib
+import csv
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import support
+from support import M, ROOT, sample_path
+
+from selection_night import cli
+
+SQUAD = sample_path('squad.csv')
+CHAT = sample_path('whatsapp-chat.txt')
+FORM = sample_path('form-responses.csv')
+SEASON = sample_path('season-so-far.csv')
+FIXTURES = ['--fixture', '1st XV|2026-12-05|Haddon Moor|away|KO 14:30|meet 11:45|Haddon Moor RFC, Moor Lane|the clubhouse|Black socks.',
+            '--fixture', '2nd XV|05/12/2026|Tollmere Vale 2nds|home|14:00|12:45|Corvid Park, pitch 1']
+
+
+def run_cli(*argv):
+    """Runs the tool in this process. Returns (exit code, standard output, standard error)."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = cli.main(list(argv))
+        except SystemExit as e:  # argparse: --help and usage errors
+            code = e.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def read_csv(path):
+    with open(path, encoding='utf-8', newline='') as f:
+        return list(csv.reader(f))
+
+
+class CliTestCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = self._tmp.name
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def path(self, *parts):
+        return os.path.join(self.tmp, *parts)
+
+    def write(self, name, text, mode='w'):
+        with open(self.path(name), mode, **({} if 'b' in mode else {'encoding': 'utf-8', 'newline': ''})) as f:
+            f.write(text)
+        return self.path(name)
+
+
+class PickTests(CliTestCase):
+    def test_pick_writes_every_file(self):
+        out = self.path('week')
+        code, stdout, stderr = run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, '--history', SEASON, '--club', 'Corvid Park RFC', '--out', out, *FIXTURES)
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertEqual(sorted(os.listdir(out)), ['1st-xv-message.txt', '2nd-xv-message.txt', 'chase.txt', 'matchday.ics', 'team-sheets.csv', 'team-sheets.html'])
+        self.assertIn('23 named (15 starting, 8 replacements), 6 front-row trained', stdout)
+        self.assertIn('18 named (15 starting, 3 replacements)', stdout)
+        self.assertIn('GREEN   Good to go', stdout)
+        self.assertIn('YELLOW  Bench not full', stdout)
+        self.assertIn('The other legal option is 22 for the 1st XV and 20 for the 2nd XV', stdout.replace('\n    ', ' '))
+        self.assertIn('Available but not picked (6)', stdout)
+        self.assertIn('46 in, 11 out, 1 maybe, 0 unclear, 2 no reply', stdout)
+        with open(os.path.join(out, '1st-xv-message.txt'), encoding='utf-8') as f:
+            message = f.read()
+        self.assertTrue(message.startswith('*1st XV away at Haddon Moor*\nSat 5 Dec, KO 2:30pm, meet 11:45am at the clubhouse\nHaddon Moor RFC, Moor Lane\n'))
+        self.assertIn('Black socks.', message)
+        with open(os.path.join(out, '2nd-xv-message.txt'), encoding='utf-8') as f:
+            self.assertIn('Travelling reserve: Finn Galloway, Gus Hollins', f.read())
+        rows = read_csv(os.path.join(out, 'team-sheets.csv'))
+        self.assertEqual(rows[0], ['Date', 'Team', 'Opponent', 'Home or away', 'Number', 'Position', 'Player', 'Role', 'Front row', 'Reply'])
+        self.assertEqual(len(rows), 1 + 23 + 18)
+        with open(os.path.join(out, 'matchday.ics'), encoding='utf-8', newline='') as f:
+            ics = f.read()
+        self.assertEqual(ics.count('BEGIN:VEVENT'), 2)
+        self.assertIn('\r\nDTSTART;TZID=Europe/London:20261205T114500\r\n', ics)
+        with open(os.path.join(out, 'chase.txt'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), 'Availability for Sat 5 Dec: please reply in or out.\nStill need to hear from: @Jack, @Connor\nCan you confirm: @Lewis\n')
+        with open(os.path.join(out, 'team-sheets.html'), encoding='utf-8') as f:
+            page = f.read()
+        self.assertEqual(page.count('<section class="sheet">'), 4)
+        self.assertIn("Referee's sheet", page)
+        self.assertIn('<p class="meta">Away at Haddon Moor', page)
+        self.assertIn('<p class="meta">v Tollmere Vale 2nds (home)', page)
+        self.assertIn('FR (HK)', page)
+        self.assertIn('@page{size:A4', page)
+
+    def test_red_card_exit_code_and_no_fail(self):
+        args = ['pick', '--squad', SQUAD, '--replies', CHAT, '--teams', '1st XV:8,2nd XV:8,3rd XV:8', '--date', '2026-12-05']
+        code, stdout, _ = run_cli(*args)
+        self.assertEqual(code, cli.EXIT_PICK_RED)
+        self.assertIn('RED ', stdout)
+        self.assertIn('Red cards for', stdout)
+        self.assertEqual(run_cli(*args, '--no-fail')[0], 0)
+
+    def test_settings_options(self):
+        code, stdout, _ = run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, '--fr-priority', 'most', '--fairness', '100',
+                                  '--maybes', 'never', '--date', '2026-12-05', '--format', 'union15')
+        self.assertEqual(code, 0)
+        self.assertIn('22 named (15 starting, 7 replacements)', stdout)
+        self.assertIn('20 named (15 starting, 5 replacements)', stdout)
+        code, stdout, _ = run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--format', 'sevens', '--teams', '1st VII,2nd VII:3', '--no-fail')
+        self.assertIn('12 named (7 starting, 5 replacements)', stdout)
+        self.assertIn('Match date:', stdout)
+
+    def test_project_file(self):
+        state = support.sample_state()
+        state['locks'] = {'kofi-mensah': {'slot': 'out'}}
+        project = self.write('week.json', json.dumps(M.make_project(state)))
+        out = self.path('from-project')
+        code, stdout, _ = run_cli('pick', '--project', project, '--out', out)
+        self.assertEqual(code, 0)
+        self.assertIn('WhatsApp: Corvid Park RFC Squad', stdout)
+        with open(os.path.join(out, '1st-xv-message.txt'), encoding='utf-8') as f:
+            self.assertNotIn('Kofi Mensah', f.read())
+        self.assertEqual(run_cli('pick', '--project', project, '--squad', SQUAD)[0], cli.EXIT_INPUT)
+
+    def test_input_errors(self):
+        empty = self.write('empty.csv', 'Name,Positions\r\n')
+        book = self.write('book.xlsx', b'PK\x03\x04rest', 'wb')
+        other = self.write('other.json', '{"app": "something else"}')
+        cases = [
+            (['pick', '--squad', self.path('missing.csv'), '--replies', CHAT], 'Cannot find the squad file'),
+            (['pick', '--squad', book, '--replies', CHAT], 'Save it as CSV'),
+            (['pick', '--squad', empty, '--replies', CHAT], 'No players found'),
+            (['pick', '--squad', self.tmp, '--replies', CHAT], 'is a folder'),
+            (['pick', '--squad', SQUAD], '--replies'),
+            (['pick', '--squad', SQUAD, '--replies', self.path('nope.txt')], 'Cannot find the replies file'),
+            (['pick', '--squad', SQUAD, '--replies', CHAT, '--teams', '1st XV:9'], 'at most 8 replacements'),
+            (['pick', '--squad', SQUAD, '--replies', CHAT, '--fairness', '140'], '--fairness'),
+            (['pick', '--squad', SQUAD, '--replies', CHAT, '--fixture', '4th XV|2026-12-05'], 'is not one of the teams'),
+            (['pick', '--squad', SQUAD, '--replies', CHAT, '--fixture', '1st XV|31/02/2026'], 'Could not read the date'),
+            (['pick', '--squad', SQUAD, '--replies', CHAT, '--fixture', '1st XV|2026-12-05|X|neutral'], 'home'),
+            (['pick', '--squad', SQUAD, '--replies', CHAT, '--fixture', '1st XV||X|home|25:99'], 'kick-off time'),
+            (['pick', '--project', other], 'was not saved by Selection night'),
+            (['season', '--squad', SQUAD, empty], 'No season record found'),
+            (['check', '--squad', SQUAD, '--sheet', SQUAD], 'Number column'),
+        ]
+        for argv, message in cases:
+            with self.subTest(argv=argv):
+                code, stdout, stderr = run_cli(*argv)
+                self.assertEqual(code, cli.EXIT_INPUT)
+                self.assertIn(message, stderr)
+                self.assertNotIn('Traceback', stderr)
+
+    def test_usage_errors_and_help(self):
+        code, _, stderr = run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--bogus')
+        self.assertEqual(code, cli.EXIT_INPUT)
+        self.assertIn('unrecognised arguments', stderr)
+        self.assertEqual(run_cli('pick', '--format', 'rugbyleague', '--squad', SQUAD)[0], cli.EXIT_INPUT)
+        self.assertEqual(run_cli()[0], cli.EXIT_INPUT)
+        for command in ([], ['pick'], ['season'], ['check'], ['merge'], ['chase']):
+            code, stdout, _ = run_cli(*command, '--help')
+            self.assertEqual(code, 0)
+            self.assertIn('usage:', stdout)
+        self.assertIn('exit codes', run_cli('--help')[1])
+
+
+class SeasonTests(CliTestCase):
+    def test_season_report_from_records_sheets_and_projects(self):
+        week = self.path('week')
+        self.assertEqual(run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, '--out', week, *FIXTURES)[0], 0)
+        folder = os.path.join(self.tmp, 'records')
+        os.makedirs(folder)
+        with open(os.path.join(folder, 'week.json'), 'w', encoding='utf-8') as f:
+            f.write(json.dumps(M.make_project(support.sample_state())))
+        out = self.path('season')
+        code, stdout, stderr = run_cli('season', '--squad', SQUAD, SEASON, os.path.join(week, 'team-sheets.csv'), folder, '--out', out, '--club', 'Corvid Park RFC')
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertIn('Season record: 8 weekends, Sat 17 Oct 2026 to Sat 5 Dec 2026', stdout)
+        self.assertIn('Players due a game', stdout)
+        self.assertIn('Will Dunmore', stdout)
+        self.assertEqual(sorted(os.listdir(out)), ['appearances.csv', 'season-record.csv', 'season-report.html'])
+        record = read_csv(os.path.join(out, 'season-record.csv'))
+        self.assertEqual(record[0], ['Date', 'Team', 'Opponent', 'Home or away', 'Number', 'Player', 'Status'])
+        self.assertIn(['2026-12-05', '1st XV', 'Haddon Moor', 'away', '1', 'Tom Hadley', 'Started'], record)
+        # The 7 weekends of the sample keep their availability lists after the project's copy replaces them.
+        self.assertIn('Available, not picked', [r[6] for r in record if r[0] == '2026-11-28'])
+        appearances = read_csv(os.path.join(out, 'appearances.csv'))
+        self.assertEqual(len(appearances), 61)
+        self.assertEqual(appearances[0][:5], ['Player', 'Usual team', 'Front row', 'Weekends recorded', 'Picked'])
+        with open(os.path.join(out, 'season-report.html'), encoding='utf-8') as f:
+            page = f.read()
+        self.assertIn('<svg', page)
+        self.assertIn('Appearances per player', page)
+        self.assertIn('Squad depth per weekend', page)
+        self.assertIn('Who is due a game', page)
+        self.assertIn('@media print', page)
+
+    def test_merge_keeps_availability_when_a_team_sheet_replaces_a_week(self):
+        history = [{'date': '2026-11-28', 'team': '1st XV', 'starters': [{'n': 1, 'id': 'a'}], 'bench': [], 'available': ['a', 'b'], 'unavailable': ['c'], 'noReply': []}]
+        sheet = [{'date': '2026-11-28', 'team': '1st XV', 'starters': [{'n': 1, 'id': 'b'}], 'bench': [], 'available': [], 'unavailable': [], 'noReply': []},
+                 {'date': '2026-10-01', 'team': '2nd XV', 'starters': [], 'bench': [], 'available': [], 'unavailable': [], 'noReply': []}]
+        merged = cli.merge_history(history, sheet)
+        self.assertEqual([h['date'] for h in merged], ['2026-10-01', '2026-11-28'])
+        self.assertEqual(merged[1]['starters'], [{'n': 1, 'id': 'b'}])
+        self.assertEqual((merged[1]['available'], merged[1]['unavailable']), (['a', 'b'], ['c']))
+
+
+class CheckTests(CliTestCase):
+    def test_app_sheet_passes(self):
+        week = self.path('week')
+        run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, '--out', week, *FIXTURES)
+        code, stdout, _ = run_cli('check', '--squad', SQUAD, '--sheet', os.path.join(week, 'team-sheets.csv'), '--replies', CHAT, '--replies', FORM)
+        self.assertEqual(code, 0)
+        self.assertIn('1st XV: 23 named (15 starting, 8 replacements), 6 front-row trained', stdout)
+        self.assertIn('GREEN   Good to go', stdout)
+        self.assertIn('No red cards', stdout)
+
+    def test_hand_picked_sheet_with_problems(self):
+        names = ['Josh Ellery', 'Rhys Pengelly', 'Kofi Mensah', 'James Okafor', 'Will Ashworth', 'Seb Lowther', 'Harvey Linden', 'Matt Okonjo',
+                 'Charlie Vosper', 'Henry Ashcombe', 'Sam Okoro', 'Jonny Akande', 'Max Delaney', 'Archie Lindqvist', 'Toby Marsh',
+                 'Tom Hadley', 'Callum Strachan', 'Sione Vake', 'Finn Galloway', 'Bob Nobody']
+        text = 'No,Player\r\n' + ''.join('%d,%s\r\n' % (i + 1, n) for i, n in enumerate(names)) + '3,Dan Whitcombe\r\nx,Kieran Doherty\r\n'
+        sheet = self.write('hand.csv', text)
+        code, stdout, _ = run_cli('check', '--squad', SQUAD, '--sheet', sheet, '--replies', CHAT)
+        self.assertEqual(code, cli.EXIT_CHECK_RED)
+        for title in ('No contested scrums', 'Front-row replacements', 'Picked but not available', 'Out of position'):
+            self.assertIn(title, stdout)
+        self.assertIn('"Bob Nobody" is not in the squad list', stdout)
+        self.assertIn('already taken', stdout)
+        self.assertIn('is not a shirt number', stdout)
+        code, stdout, _ = run_cli('check', '--squad', SQUAD, '--sheet', sheet)
+        self.assertEqual(code, cli.EXIT_CHECK_RED)
+        self.assertIn('Injured player picked: Harvey Linden', stdout)
+        self.assertIn('everyone not on the injury list is taken as available', stdout)
+
+    def test_short_sheet_and_untrained_front_row(self):
+        sheet = self.write('short.csv', 'Team,Number,Player\r\n2nd XV,1,Euan McAllister\r\n2nd XV,2,Matt Okonjo\r\n2nd XV,16,Ollie Brennan\r\n')
+        code, stdout, _ = run_cli('check', '--squad', SQUAD, '--sheet', sheet)
+        self.assertEqual(code, cli.EXIT_CHECK_RED)
+        self.assertIn('2nd XV: 3 named', stdout)
+        self.assertIn('Short of starters', stdout)
+        self.assertIn('No contested scrums', stdout)
+
+
+class MergeAndChaseTests(CliTestCase):
+    def test_merge_writes_one_availability_csv(self):
+        out = self.path('availability.csv')
+        code, stdout, _ = run_cli('merge', '--squad', SQUAD, CHAT, FORM, sample_path('messy', 'team-app-attendance.csv'), sample_path('messy', 'pasted-list.txt'), '--out', out)
+        self.assertEqual(code, 0)
+        rows = read_csv(out)
+        self.assertEqual(rows[0], ['Player', 'Reply', 'Source', 'When', 'Message', 'Conditions', 'Matched by'])
+        by_name = {r[0]: r for r in rows[1:]}
+        self.assertEqual(by_name['George Tranter'][1:4], ['In', 'WhatsApp chat (whatsapp-chat.txt)', '2026-11-30 22:09'])
+        self.assertEqual((by_name['George Tranter'][5], by_name['George Tranter'][6]), ('only the 2nds', 'phone number'))
+        self.assertEqual(by_name['Gus Hollins'][5], 'bench only')
+        self.assertEqual(by_name['Harvey Linden'][1], 'Out')
+        self.assertEqual(by_name['Unknown Person'][6], 'Not matched: no player of that name')
+        self.assertIn('Conflicts between sources', stdout)
+        self.assertIn('Max Delaney', stdout)
+        self.assertIn('Names that could not be matched', stdout)
+
+    def test_merge_to_standard_output(self):
+        code, stdout, stderr = run_cli('merge', '--squad', SQUAD, CHAT)
+        self.assertEqual(code, 0)
+        self.assertTrue(stdout.startswith('Player,Reply,Source,When,Message,Conditions,Matched by\r\n'))
+        self.assertIn('Conflicts between sources', stderr)
+
+    def test_chase(self):
+        code, stdout, _ = run_cli('chase', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, '--date', '2026-12-05', '--deadline', 'Thursday 9pm')
+        self.assertEqual(code, 0)
+        self.assertEqual(stdout, 'Availability for Sat 5 Dec: please reply in or out by Thursday 9pm.\nStill need to hear from: @Jack, @Connor\nCan you confirm: @Lewis\n')
+
+
+class ModuleEntryTests(unittest.TestCase):
+    def test_python_dash_m(self):
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        proc = subprocess.run([sys.executable, '-m', 'selection_night', 'chase', '--squad', SQUAD, '--replies', CHAT],
+                              cwd=ROOT, env=env, capture_output=True, encoding='utf-8', timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(proc.stdout.startswith('Availability: please reply in or out.'))
+        proc = subprocess.run([sys.executable, '-m', 'selection_night', 'pick', '--squad', 'missing.csv', '--replies', CHAT],
+                              cwd=ROOT, env=env, capture_output=True, encoding='utf-8', timeout=60)
+        self.assertEqual(proc.returncode, cli.EXIT_INPUT)
+        self.assertEqual(proc.stderr.strip(), 'Error: Cannot find the squad file "missing.csv".')
+
+
+if __name__ == '__main__':
+    unittest.main()
