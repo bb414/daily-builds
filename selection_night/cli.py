@@ -7,6 +7,10 @@ Run ``python -m selection_night --help`` for the commands:
   check   check a team sheet picked by hand against the same rules as the app
   merge   combine several reply files into one availability CSV
   chase   print the message chasing players who have not replied
+  squad   start or extend a squad list from the replies, or proofread one
+
+Squad lists, replies, season records and team sheets can be CSV or .xlsx; WhatsApp
+exports can be the .txt or the .zip the phone makes.
 """
 
 import argparse
@@ -36,23 +40,62 @@ class UserError(Exception):
 # ---------------------------------------------------------------------------
 # Files
 # ---------------------------------------------------------------------------
-def read_text(path, what):
-    """Reads a text file the way a browser would (UTF-8, BOM removed), with clear errors."""
+REJECTED = re.compile(r'\.(xls|numbers|ods|docx?|pdf)$', re.I)
+ZIPPED = re.compile(r'\.(zip|xlsx|xlsm)$', re.I)
+XLSX_PARTS = re.compile(r'^xl/(workbook\.xml|_rels/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets/[^/]+\.xml)$')
+READABLE = ('.csv', '.tsv', '.txt', '.json', '.xlsx', '.xlsm', '.zip')
+
+
+def read_zip(path, data, notes=None):
+    """An .xlsx workbook (first visible sheet with data, as CSV) or a zipped chat export (the chat),
+    read as the app reads them."""
+    import io
+    import zipfile
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+        names = [i.filename for i in zf.infolist() if not i.filename.endswith('/')]
+
+        def text_of(name):
+            return zf.read(name).decode('utf-8-sig', errors='replace')
+        if 'xl/workbook.xml' in names:
+            x = M.xlsx_to_rows({n: text_of(n) for n in names if XLSX_PARTS.match(n)})
+            if x['error']:
+                raise UserError('"%s": %s' % (path, x['error']))
+            if notes is not None:
+                notes.append('Read the sheet "%s" of %s.' % (x['sheetName'], os.path.basename(path)))
+            return M.to_csv(x['rows'])
+        chat = M.chat_entry(names)
+        if not chat:
+            raise UserError('"%s" has no chat (.txt) or spreadsheet inside.' % path)
+        if notes is not None:
+            notes.append('Read %s from %s.' % (chat, os.path.basename(path)))
+        return text_of(chat)
+    except zipfile.BadZipFile:
+        raise UserError('"%s" does not look like a .zip file (no directory found).' % path)
+    except (RuntimeError, NotImplementedError, zipfile.LargeZipFile, OSError) as e:
+        raise UserError('"%s" is compressed or protected in a way this tool cannot read (%s). Unzip it and use the file inside.' % (path, e))
+
+
+def read_text(path, what, notes=None):
+    """Reads an input file the way the app does: text as UTF-8 (BOM removed), an .xlsx as CSV of
+    its first visible sheet with data, and a zipped WhatsApp export as its chat. Clear errors otherwise."""
     if not os.path.exists(path):
         raise UserError('Cannot find the %s file "%s".' % (what, path))
     if os.path.isdir(path):
         raise UserError('"%s" is a folder, not a %s file.' % (path, what))
+    if REJECTED.search(path):
+        raise UserError('"%s": this tool reads .xlsx, .csv, .txt, .json and .zip files. Save the file as .xlsx or CSV and try again.' % path)
     try:
         with open(path, 'rb') as f:
             data = f.read()
     except OSError as e:
         raise UserError('Cannot read the %s file "%s": %s.' % (what, path, e.strerror or e))
-    if data[:4] == b'PK\x03\x04':
-        raise UserError('"%s" looks like an Excel or Numbers workbook. Save it as CSV (File > Save as > CSV) and try again.' % path)
+    if ZIPPED.search(path) or data[:4] == b'PK\x03\x04':
+        return read_zip(path, data, notes)
     if data[:2] in (b'\xff\xfe', b'\xfe\xff'):
         return data.decode('utf-16')
     if b'\x00' in data[:4096]:
-        raise UserError('"%s" is not a text file. Use a CSV, a WhatsApp chat export (.txt) or a saved project (.json).' % path)
+        raise UserError('"%s" is not a text file. Use a CSV, an .xlsx, a WhatsApp chat export (.txt or .zip) or a saved project (.json).' % path)
     try:
         return data.decode('utf-8-sig')
     except UnicodeDecodeError:
@@ -80,7 +123,7 @@ def make_dir(path):
     return path
 
 
-def expand_inputs(paths, exts=('.csv', '.json', '.txt')):
+def expand_inputs(paths, exts=READABLE):
     """Files as given, and the matching files inside any folders (sorted by name)."""
     out = []
     for path in paths:
@@ -153,8 +196,8 @@ def heading(text):
 # ---------------------------------------------------------------------------
 # Reading the inputs
 # ---------------------------------------------------------------------------
-def load_squad(path, fmt_id):
-    text = read_text(path, 'squad')
+def load_squad(path, fmt_id, notes=None):
+    text = read_text(path, 'squad', notes)
     squad = M.read_squad(text, {'format': fmt_id})
     if not squad['players']:
         why = squad['problems'][0]['text'] if squad['problems'] else 'There are no player rows under the header row.'
@@ -162,11 +205,15 @@ def load_squad(path, fmt_id):
     return text, squad
 
 
-def load_sources(paths, fmt_id):
-    """Reply files as project sources, labelled as the app labels them."""
+REPLY_FILES = ('.txt', '.csv', '.tsv', '.xlsx', '.xlsm', '.zip')
+HISTORY_FILES = ('.csv', '.tsv', '.json', '.xlsx', '.xlsm')
+
+
+def load_sources(paths, fmt_id, notes=None):
+    """Reply files (and folders of them) as project sources, labelled as the app labels them."""
     sources, labels = [], set()
-    for path in paths:
-        text = read_text(path, 'replies')
+    for path in expand_inputs(paths, REPLY_FILES):
+        text = read_text(path, 'replies', notes)
         name = os.path.basename(path)
         kind = M.read_replies(text, {'filename': name, 'format': fmt_id})['kind']
         label = 'WhatsApp chat (' + name + ')' if kind == 'whatsapp' else name
@@ -217,7 +264,7 @@ def merge_history(history, entries):
 def load_history(paths, players):
     """Season records, app team-sheet CSVs or project files, merged in order. Returns (history, notes)."""
     history, notes = [], []
-    for path in expand_inputs(paths):
+    for path in expand_inputs(paths, HISTORY_FILES):
         text = read_text(path, 'season record')
         name = os.path.basename(path)
         if path.lower().endswith('.json') or text.lstrip().startswith('{'):
@@ -430,10 +477,15 @@ def cmd_pick(args):
         state['club'] = args.club
     settings = apply_settings(state['settings'], args)
     fmt = M.get_format(settings['format'])
+    read_notes = []
     if args.squad:
-        state['squadText'] = load_squad(args.squad, settings['format'])[0]
-        state['sources'] = load_sources(args.replies, settings['format'])
-    players = M.read_squad(state['squadText'], {'format': settings['format']})['players']
+        state['squadText'] = load_squad(args.squad, settings['format'], read_notes)[0]
+        state['squadColumns'] = None
+        state['sources'] = load_sources(args.replies, settings['format'], read_notes)
+    cols = state.get('squadColumns')
+    use_cols = isinstance(cols, dict) and M.js_truthy(cols.get('map'))
+    players = M.read_squad(state['squadText'], {'format': settings['format'], 'columns': cols['map'] if use_cols else None,
+                                                'headerRow': cols.get('headerRow') if use_cols else 0})['players']
     if not players:
         raise UserError('No players found in the squad list of "%s".' % args.project)
     teams = settings['teams']
@@ -461,6 +513,8 @@ def cmd_pick(args):
     by_id = {p['id']: p for p in players}
 
     say('Squad: %s, %s' % (M.plural(len(players), 'player'), fmt['name']))
+    for n in read_notes:
+        say('  ' + n)
     if not known and not args.date:
         say('Match date: %s (next Saturday; set it with --date or --fixture)' % M.fmt_date(default_date, True))
     if state.get('history'):
@@ -763,6 +817,116 @@ def cmd_chase(args):
 
 
 # ---------------------------------------------------------------------------
+# squad
+# ---------------------------------------------------------------------------
+def positions_read(p, fmt):
+    """'N8 > BF/OF': first choice first, '/' between positions read at the same rank."""
+    ranks = {}
+    for q in p['positions']:
+        ranks.setdefault(q['rank'], []).append((M.pos_by_n(fmt, q['n']) or {'code': str(q['n'])})['code'])
+    return ' > '.join('/'.join(ranks[r]) for r in sorted(ranks))
+
+
+def front_row_read(p):
+    if p['frFlag'] is True:
+        return 'trained'
+    if p['frFlag'] is False:
+        return 'not trained'
+    return 'yes (front-row position listed)' if p['fr'] else ''
+
+
+def cmd_squad_check(args, fmt):
+    notes = []
+    text, squad = load_squad(args.squad, fmt['id'], notes)
+    cols = squad['columns']
+    headers = cols.get('headers') or []
+    say('Read %s from %s (%s).' % (M.plural(len(squad['players']), 'player'), os.path.basename(args.squad), fmt['name']))
+    for n in notes:
+        say('  ' + n)
+    used = ', '.join('%s (%s)' % (headers[i] if i < len(headers) else '?', field) for field, i in cols['map'].items() if i is not None)
+    say(textwrap.fill('Header row %d; columns used: %s.' % (cols['headerRow'] + 1, used), width(), subsequent_indent='  '))
+    if squad['ignored']:
+        say(textwrap.fill('Columns not used: ' + ', '.join(squad['ignored']) + '.', width(), subsequent_indent='  '))
+    heading('How each row was read (positions: first choice first, "/" for the same rank)')
+    rows = [['Row', 'Player', 'Positions', 'Front row', 'Rating', 'Team', 'As written']]
+    for p in squad['players']:
+        rows.append([p['row'], p['name'] + (' (' + p['role'] + ')' if p['role'] else ''), positions_read(p, fmt) or '-', front_row_read(p) or '-',
+                     M.js_string(p['rating']) + ('' if p['ratingGiven'] else ' (default)'), p['team'] or '-', p['posText'] or '-'])
+    table(rows, 2, right=(0,))
+    fr = [p for p in squad['players'] if p['fr']]
+    say()
+    say('Front-row trained: %d (%s).' % (len(fr), ', '.join(p['name'] for p in fr) or 'none'))
+    if squad['problems']:
+        heading('Worth checking (%d)' % len(squad['problems']))
+        for p in squad['problems']:
+            say_bullet(p['text'])
+    else:
+        say('Nothing to check: every row was read cleanly.')
+    return EXIT_OK
+
+
+def cmd_squad(args):
+    fmt = M.get_format(args.format)
+    if args.check:
+        if not args.squad:
+            raise UserError('--check needs the squad list: squad --squad FILE --check')
+        if args.from_replies:
+            raise UserError('Use --check on its own (with --squad), or --from-replies, not both.')
+        return cmd_squad_check(args, fmt)
+    if not args.from_replies:
+        raise UserError('Give reply files with --from-replies FILE ... to start or extend a squad list, or proofread one with --squad FILE --check.')
+    notes = []
+    players = load_squad(args.squad, fmt['id'], notes)[1]['players'] if args.squad else []
+    sources = read_sources(load_sources(args.from_replies, fmt['id'], notes), fmt['id'])
+    av = M.build_availability(players, sources, {})
+    # A name that could be more than one squad player is listed for the user, not added.
+    ambiguous, seen = [], set()
+    for u in av['unmatched']:
+        if u['candidates'] and M.norm(u['name']) not in seen:
+            seen.add(M.norm(u['name']))
+            ambiguous.append(u)
+    found = M.names_from_replies([u for u in av['unmatched'] if not u['candidates']])
+    out_players, added = list(players), []
+    for name in found['names']:
+        if not name or any(M.norm(p['name']) == M.norm(name) for p in out_players):
+            continue
+        p = M.new_player(name)
+        out_players.append(p)
+        added.append(p)
+    if not out_players:
+        raise UserError('No names found in the replies, so there is no squad list to write.')
+    csv_text = M.squad_to_csv(out_players)
+    if args.out:
+        write_text(args.out, csv_text)
+    else:
+        sys.stdout.write(_well_formed(csv_text))
+        Out.to_stderr = True
+    for n in notes:
+        say(n)
+    if players:
+        say('Kept the %s in %s and added %s from the replies.' % (M.plural(len(players), 'player'), os.path.basename(args.squad), M.plural(len(added), 'name')))
+    else:
+        say('Started a squad list with %s from the replies.' % M.plural(len(added), 'name'))
+    if added:
+        say(textwrap.fill('Added: ' + ', '.join(p['name'] for p in added) + '.', width(), initial_indent='  ', subsequent_indent='    '))
+        say('  Add their positions (and mark front-row trained players) before picking a team.')
+    if args.out:
+        say('Wrote %s (%s).' % (args.out, M.plural(len(out_players), 'player')))
+    if found['numbers']:
+        heading('Replies from numbers not saved as contacts (add these players by hand)')
+        first = {}
+        for u in av['unmatched']:
+            first.setdefault(M.js_trim(u['name'] or ''), u['entry'])
+        table([[n, first[n]['source'] if n in first else '', '"%s"' % (first[n]['text'] or '').replace('\n', ' ')[:60] if n in first else ''] for n in found['numbers']], 2)
+    if ambiguous:
+        by_id = {p['id']: p for p in players}
+        heading('Names that could be more than one player (not added)')
+        table([[u['name'], ', '.join(by_id[i]['name'] for i in u['candidates'] if i in by_id)] for u in ambiguous], 2)
+    Out.to_stderr = False
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
 # Arguments
 # ---------------------------------------------------------------------------
 class Parser(argparse.ArgumentParser):
@@ -797,7 +961,7 @@ def build_parser():
                               formatter_class=argparse.RawDescriptionHelpFormatter)
 
     def squad_options(c, required=True):
-        c.add_argument('--squad', metavar='FILE', required=required, help='the squad list (CSV: Name, Positions, Front row trained, Rating, Usual team, ...)')
+        c.add_argument('--squad', metavar='FILE', required=required, help='the squad list, CSV or .xlsx (Name, Positions, Front row trained, Rating, Usual team, ...)')
         c.add_argument('--format', choices=fmt_ids, default='union15' if required else None, metavar='FORMAT', help=fmt_help)
 
     c = command('pick', 'pick this week\'s squads and write the team messages, sheets and calendar',
@@ -807,9 +971,9 @@ def build_parser():
                 'python -m selection_night pick --squad squad.csv --replies chat.txt --replies form.csv \\\n'
                 '      --fixture "1st XV|2026-12-05|Haddon Moor|away|14:30|11:45|Haddon Moor RFC" --out week')
     squad_options(c, required=False)
-    c.add_argument('--replies', metavar='FILE', action='append', help='a reply file: WhatsApp chat export, form or team-app CSV, or a pasted list (repeat for more)')
+    c.add_argument('--replies', metavar='FILE', action='append', help='a reply file or folder: WhatsApp export (.txt or .zip), form or team-app CSV or .xlsx, or a pasted list (repeatable)')
     c.add_argument('--project', metavar='FILE', help='a project file saved by the app (.json), instead of --squad and --replies')
-    c.add_argument('--history', metavar='FILE', action='append', help='a season record CSV, team-sheet CSV, project file or folder of them, for fairness (repeatable)')
+    c.add_argument('--history', metavar='FILE', action='append', help='a season record (CSV or .xlsx), team-sheet CSV, project file or folder of them, for fairness (repeatable)')
     c.add_argument('--teams', metavar='LIST', help='teams in order with bench sizes, as in "1st XV:8,2nd XV:5" (the default)')
     c.add_argument('--fairness', type=int, metavar='0-100', help='0 picks the strongest side, 100 shares the games most; default 40')
     c.add_argument('--fair-window', type=int, metavar='N', help='weekends of history used for fairness; default 6')
@@ -865,6 +1029,20 @@ def build_parser():
     c.add_argument('--date', metavar='DATE', help='match date to mention, as in "Sat 5 Dec"')
     c.add_argument('--deadline', metavar='TEXT', help='when replies are needed by, as in "Thursday 9pm"')
     c.set_defaults(func=cmd_chase)
+
+    c = command('squad', 'start or extend a squad list from the replies, or proofread one',
+                'With --from-replies, reads the replies and writes a squad list: the players in --squad (if given) plus everyone who replied '
+                'but is not in it yet. Replies from phone numbers not saved as contacts are listed so you can add those players by hand, and '
+                'names that could be more than one player are listed rather than added. With --squad FILE --check, prints how every row\'s '
+                'positions, front-row flag, rating and team were read, and anything worth checking, before the season starts.',
+                'python -m selection_night squad --from-replies chat.zip form.xlsx --squad squad.csv --out squad-new.csv\n'
+                '  python -m selection_night squad --squad squad-register.xlsx --check')
+    squad_options(c, required=False)
+    c.set_defaults(format='union15')
+    c.add_argument('--from-replies', metavar='FILE', nargs='+', help='reply files or folders to take names from')
+    c.add_argument('--check', action='store_true', help='proofread the squad list given with --squad')
+    c.add_argument('--out', metavar='FILE.csv', help='where to write the squad list (default: standard output)')
+    c.set_defaults(func=cmd_squad)
     return p
 
 

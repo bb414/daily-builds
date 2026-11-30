@@ -28,12 +28,31 @@ var mod = { exports: {} };
 new Function('module', 'exports', source)(mod, mod.exports);
 var M = mod.exports;
 
+// Helpers that are not part of the model: reading a .zip as the browser app does, with the
+// model's readZipEntries and Node's zlib in place of the browser's DecompressionStream.
+var HELPERS = {
+  // { error, names, parts: { name: text } } for the entries whose names match the pattern.
+  __zipParts: function (file, pattern) {
+    var zlib = require('zlib');
+    var bytes = new Uint8Array(fs.readFileSync(file));
+    var z = M.readZipEntries(bytes);
+    var re = pattern ? new RegExp(pattern) : null, parts = {}, dec = new TextDecoder('utf-8');
+    z.entries.forEach(function (e) {
+      if (re && !re.test(e.name)) return;
+      var raw = bytes.subarray(e.dataAt, e.dataAt + e.compressedSize);
+      parts[e.name] = dec.decode(e.method === 8 ? zlib.inflateRawSync(raw) : raw);
+    });
+    return { error: z.error, names: z.entries.map(function (e) { return e.name; }), parts: parts };
+  }
+};
+
 function runJob(job) {
-  if (!job || typeof job.fn !== 'string' || typeof M[job.fn] !== 'function') {
+  var fn = job && (HELPERS[job.fn] || M[job.fn]);
+  if (!job || typeof job.fn !== 'string' || typeof fn !== 'function') {
     return { __error__: 'Unknown function: ' + (job && job.fn) };
   }
   try {
-    var out = M[job.fn].apply(null, job.args || []);
+    var out = fn.apply(null, job.args || []);
     return out === undefined ? null : out;
   } catch (e) {
     return { __error__: String(e && e.stack || e) };

@@ -218,6 +218,7 @@ table.t .num{text-align:right}
 .peg .tags{display:flex;gap:6px;align-items:center}
 .peg.locked select{border-color:rgba(242,194,48,.45)}
 .peg.empty select{border-color:var(--red);color:#ffb3ac}
+.peg.changed{background:linear-gradient(90deg,rgba(242,194,48,.08),transparent 60%)}
 .unit{font:700 1rem/1 var(--display);letter-spacing:.06em;color:var(--dim);margin:16px 0 4px}
 .benchrail{margin-top:18px;border-radius:10px;padding:14px 16px 10px;
   background:linear-gradient(180deg,rgba(199,175,135,.14),rgba(199,175,135,.05));border-top:4px solid var(--ash)}
@@ -637,6 +638,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     }).join(' ');
   }
   // Player ids are slugs of names; one that matches a built-in object property gets a suffix.
+  // Undoes the quote toCSV puts before a cell starting with = + @ or -, so names survive a round trip.
+  function unguard(s) { return String(s == null ? '' : s).replace(/^'(?=[=+@\-])/, ''); }
   function slug(s) {
     var v = norm(s).replace(/ /g, '-') || 'player';
     return v in Object.prototype ? v + '-p' : v;
@@ -1084,7 +1087,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     for (var r = cols.headerRow + 1; r < rows.length; r++) {
       var row = rows[r];
       if (!row.some(function (c) { return c; })) continue;
-      var get = function (f) { return map[f] != null ? (row[map[f]] || '') : ''; };
+      var get = function (f) { return map[f] != null ? unguard(row[map[f]] || '') : ''; };
       var name = get('name');
       if (!name && (get('first') || get('last'))) name = (get('first') + ' ' + get('last')).trim();
       else if (name && map.last != null && get('last') && name.indexOf(get('last')) < 0) name = name + ' ' + get('last');
@@ -1503,7 +1506,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     for (var r = cols.headerRow + 1; r < rows.length; r++) {
       var row = rows[r];
       if (!row.some(Boolean)) continue;
-      var name = map.name != null ? row[map.name] : '';
+      var name = map.name != null ? unguard(row[map.name]) : '';
       if (!name && map.first != null) name = ((row[map.first] || '') + ' ' + (map.last != null ? row[map.last] || '' : '')).trim();
       if (!name) { problems.push({ row: r + 1, text: 'Row ' + (r + 1) + ' has no name, so it was skipped.' }); continue; }
       var cell = row[statusCol] || '';
@@ -1797,8 +1800,12 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var a = ctx.avail[p.id] || {};
     var maybe = a.status === 'maybe' ? -35 : 0;
     var late = a.conds && a.conds.late ? (ctx.forStart ? -25 : -10) : 0;
-    var total = fit + ability + fair + pull + maybe + late;
-    return { fit: fit, ability: ability, fair: fair, pull: pull, maybe: maybe, late: late, total: total };
+    var st = ctx.sticky ? own(ctx.sticky, p.id) : null;
+    var stay = st && st.team === ctx.teamIndex && (ctx.forStart ? st.slot === 'pos:' + pos : st.slot === 'bench') ? STAY_BONUS : 0;
+    var total = fit + ability + fair + pull + maybe + late + stay;
+    var parts = { fit: fit, ability: ability, fair: fair, pull: pull, maybe: maybe, late: late, total: total };
+    if (stay) parts.stay = stay;
+    return parts;
   }
 
   function unitOf(fmt, n) { var p = posByN(fmt, n); return p ? p.unit : ''; }
@@ -1918,7 +1925,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     for (var ti = 0; ti < nTeams; ti++) {
       var team = settings.teams[ti];
       var benchSize = plan.bench[ti];
-      var ctx = { fmt: fmt, settings: settings, deficits: deficits, teamOf: teamOf, teamIndex: ti, avail: avail, offers: offers, forStart: true };
+      var ctx = { fmt: fmt, settings: settings, deficits: deficits, teamOf: teamOf, teamIndex: ti, avail: avail, offers: offers, forStart: true, sticky: opts.sticky || null };
       var eligible = players.filter(function (p) {
         if (taken[p.id]) return false;
         var lk = locks[p.id];
@@ -2183,6 +2190,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       if (parts.pull > 0) bits.push('usual team');
       if (parts.maybe) bits.push('a maybe');
       if (parts.late) bits.push('arriving late');
+      if (parts.stay) bits.push('kept from the team sent');
       return bits.join(', ');
     };
     sel.teams.forEach(function (t) {
@@ -2207,7 +2215,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       });
       t.bench.forEach(function (b) {
         var ps = posByN(fmt, b.cover);
-        b.reason = (b.why === 'locked' ? 'Put on the bench by you' : b.why === 'front-row cover' ? 'Front-row cover (' + (ps ? ps.name.toLowerCase() : '') + ')' : b.why === 'scrum-half cover' ? 'Scrum-half cover' : (b.why === 'forward cover' ? 'Forward cover' : 'Back cover') + (ps ? ', best at ' + ps.name.toLowerCase() : '')) + (b.versatility ? '; covers several positions' : '') + (b.parts && b.parts.fair ? '; +' + b.parts.fair + ' for games missed' : '');
+        b.reason = (b.why === 'locked' ? 'Put on the bench by you' : b.why === 'front-row cover' ? 'Front-row cover (' + (ps ? ps.name.toLowerCase() : '') + ')' : b.why === 'scrum-half cover' ? 'Scrum-half cover' : (b.why === 'forward cover' ? 'Forward cover' : 'Back cover') + (ps ? ', best at ' + ps.name.toLowerCase() : '')) + (b.versatility ? '; covers several positions' : '') + (b.parts && b.parts.fair ? '; +' + b.parts.fair + ' for games missed' : '') + (b.parts && b.parts.stay ? '; kept from the team sent' : '');
       });
       t.checks = teamChecks(t, sel, players, byId, availability, settings, fmt, opts);
     });
@@ -2450,6 +2458,130 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // After the team has gone out: drop-outs, the smallest repair and the change message
+  // ---------------------------------------------------------------------------
+  // What was sent, kept so later changes can be measured against it.
+  function snapshot(sel, at) {
+    return {
+      at: at || '', format: sel.format,
+      teams: sel.teams.map(function (t) {
+        return { label: t.label, starters: t.starters.filter(function (s) { return s.id; }).map(function (s) { return { n: s.n, id: s.id }; }), bench: t.bench.map(function (b) { return { n: b.n, id: b.id }; }) };
+      })
+    };
+  }
+  function slotMap(teamLike) {
+    var m = {};
+    teamLike.starters.forEach(function (s) { if (s.id) m[s.n] = s.id; });
+    teamLike.bench.forEach(function (b) { m[b.n] = b.id; });
+    return m;
+  }
+  // Every slot whose player differs between what was sent and the selection now.
+  function diffTeams(sent, sel) {
+    var out = [];
+    sel.teams.forEach(function (t, ti) {
+      var was = sent.teams[ti] ? slotMap(sent.teams[ti]) : {}, now = slotMap(t);
+      var ns = {};
+      Object.keys(was).concat(Object.keys(now)).forEach(function (k) { ns[k] = true; });
+      Object.keys(ns).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
+        if ((was[n] || '') !== (now[n] || '')) out.push({ team: ti, n: n, out: was[n] || '', in: now[n] || '' });
+      });
+    });
+    return out;
+  }
+  // Keeps every player who was sent and is still available in their place and fills the gaps
+  // left by drop-outs with the fewest, best changes. Each player gets a bonus for staying where
+  // they were sent, so one normal pick finds whether a spare, a replacement moving up from the
+  // bench or a player from a lower team (whose gap is then filled in turn) is the best fix.
+  var STAY_BONUS = 30;
+  function repairTeams(players, availability, settings, history, sent, opts) {
+    opts = opts || {};
+    var avail = availability.avail;
+    var sticky = {}, withdrawn = [];
+    var userLocks = opts.locks || {};
+    sent.teams.forEach(function (t, ti) {
+      if (ti >= settings.teams.length) return;
+      t.starters.forEach(function (s) { sticky[s.id] = { team: ti, slot: 'pos:' + s.n }; });
+      t.bench.forEach(function (b) { sticky[b.id] = { team: ti, slot: 'bench' }; });
+    });
+    Object.keys(sticky).forEach(function (id) {
+      var a = avail[id], lk = own(userLocks, id);
+      if (!a || (a.status !== 'in' && a.status !== 'maybe') || (lk && lk.slot === 'out')) withdrawn.push(id);
+    });
+    var sel = pickTeams(players, availability, settings, history, { locks: userLocks, sticky: sticky, date: opts.date });
+    keepBenchNumbers(sel, sent);
+    sel.sent = sent;
+    sel.withdrawn = withdrawn;
+    sel.changes = diffTeams(sent, sel);
+    return sel;
+  }
+  // Players who stay on a bench keep the number they were sent with; newcomers take the free ones.
+  function keepBenchNumbers(sel, sent) {
+    sel.teams.forEach(function (t, ti) {
+      var st = sent.teams[ti];
+      if (!st) return;
+      var was = {};
+      st.bench.forEach(function (b) { was[b.id] = b.n; });
+      var used = {};
+      t.bench.forEach(function (b) { if (was[b.id] != null) { b.n = was[b.id]; used[b.n] = true; } });
+      var free = [];
+      for (var n = getFormat(sel.format).starters + 1; n <= getFormat(sel.format).starters + Math.max(t.bench.length, st.bench.length); n++) if (!used[n]) free.push(n);
+      t.bench.forEach(function (b) { if (was[b.id] == null) b.n = free.shift(); });
+      t.bench.sort(function (a, b) { return a.n - b.n; });
+    });
+  }
+
+  // The message to send when the team changes after it has gone out.
+  function changeMessage(sel, players, fixtures, reasons) {
+    var byId = {};
+    players.forEach(function (p) { byId[p.id] = p; });
+    var fmt = getFormat(sel.format);
+    var changes = sel.changes || [];
+    if (!changes.length) return '';
+    var sent = sel.sent;
+    var whereSent = {}, whereNow = {};
+    sent.teams.forEach(function (t, ti) { t.starters.concat(t.bench).forEach(function (s) { whereSent[s.id] = { team: ti, n: s.n }; }); });
+    sel.teams.forEach(function (t, ti) { t.starters.concat(t.bench).forEach(function (s) { if (s.id) whereNow[s.id] = { team: ti, n: s.n }; }); });
+    var name = function (id) { return byId[id] ? byId[id].name : id; };
+    var lines = [];
+    sel.teams.forEach(function (t, ti) {
+      var mine = changes.filter(function (c) { return c.team === ti; });
+      if (!mine.length) return;
+      var fx = (fixtures || [])[ti] || {};
+      if (lines.length) lines.push('');
+      lines.push('*Change to the ' + fixtureTitle(t, fx) + '*');
+      var outs = [];
+      var gone = sel.withdrawn || [];
+      var benchNow = t.bench.length, benchWas = sent.teams[ti] ? sent.teams[ti].bench.length : 0;
+      mine.forEach(function (c) {
+        if (!c.out || whereNow[c.out] && whereNow[c.out].team === ti) return;
+        var now = whereNow[c.out];
+        var why = own(reasons || {}, c.out) ? reasons[c.out] : '';
+        if (now) why = 'moves to the ' + sel.teams[now.team].label;
+        else if (gone.indexOf(c.out) < 0) why = benchNow < benchWas ? 'stood down, the bench is smaller now' : 'left out';
+        else if (!why) why = 'unavailable';
+        if (outs.indexOf(c.out) < 0) { outs.push(c.out); lines.push('Out: ' + name(c.out) + ' (' + why + ')'); }
+      });
+      mine.forEach(function (c) {
+        if (!c.in) {
+          if (c.n > fmt.starters && c.n > fmt.starters + benchNow) return;
+          lines.push(c.n + '. TBC'); return;
+        }
+        var was = whereSent[c.in], how;
+        if (!was) how = 'in';
+        else if (was.team === ti) how = was.n > fmt.starters && c.n <= fmt.starters ? 'up from the bench' : c.n > fmt.starters && was.n <= fmt.starters ? 'to the bench' : 'moves from ' + was.n;
+        else how = 'from the ' + sent.teams[was.team].label;
+        var pos = c.n <= fmt.starters ? posByN(fmt, c.n) : null;
+        lines.push(c.n + '. ' + name(c.in) + (pos ? ', ' + pos.name.toLowerCase() : '') + ' (' + how + ')');
+      });
+      if (benchNow < benchWas) {
+        var frN = t.starters.concat(t.bench).filter(function (s) { return s.id && byId[s.id] && byId[s.id].fr; }).length;
+        lines.push('Replacements now ' + benchNow + (fmt.frontRowLaw ? ': with ' + plural(frN, 'front-row player') + ', Law 3.8 allows a squad of ' + (frN >= 6 ? 23 : frN === 5 ? 22 : frN === 4 ? 18 : 15) + '.' : '.'));
+      }
+    });
+    return lines.join('\n');
+  }
+
   // Turn this week's selection into history entries (one per team).
   function historyEntries(sel, availability, fixtures, players) {
     var avIds = players.filter(function (p) { var s = availability.avail[p.id].status; return s === 'in' || s === 'maybe'; }).map(function (p) { return p.id; });
@@ -2506,7 +2638,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       if (!row.some(Boolean)) continue;
       var d = parseDate(row[map.date] || '', 'dmy');
       if (!d) { problems.push({ row: r + 1, text: 'Row ' + (r + 1) + ': could not read the date "' + (row[map.date] || '') + '".' }); continue; }
-      var name = row[map.name] || '';
+      var name = unguard(row[map.name] || '');
       var mm = matchName(name, players, fixes);
       if (mm.id === '__ignore') continue;
       if (!mm.id) { unknown[name] = (unknown[name] || 0) + 1; continue; }
@@ -2625,6 +2757,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       manual: state.manual || {},
       matchFixes: state.matchFixes || {},
       locks: state.locks || {},
+      sent: state.sent || null,
+      reasons: state.reasons || {},
       history: state.history || []
     };
   }
@@ -2642,7 +2776,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         club: obj.club || '', settings: s, squadText: String(obj.squadText || ''), squadColumns: obj.squadColumns && obj.squadColumns.map ? obj.squadColumns : null,
         sources: Array.isArray(obj.sources) ? obj.sources.filter(function (x) { return x && typeof x.text === 'string'; }) : [],
         fixtures: Array.isArray(obj.fixtures) ? obj.fixtures : [], manual: obj.manual || {}, matchFixes: obj.matchFixes || {},
-        locks: obj.locks || {}, history: Array.isArray(obj.history) ? obj.history : []
+        locks: obj.locks || {}, history: Array.isArray(obj.history) ? obj.history : [],
+        sent: obj.sent && Array.isArray(obj.sent.teams) ? obj.sent : null, reasons: obj.reasons || {}
       }
     };
   }
@@ -2705,11 +2840,12 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return /[dmyhs]/i.test(c) && !/^(general|@)$/i.test(c);
   }
   // Excel day numbers to 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'.
-  function excelDate(v, date1904) {
+  function excelDate(v, date1904, timeOnly) {
     var x = parseFloat(v);
     if (!isFinite(x) || x < 0 || x > 2958465) return String(v);
     var days = Math.floor(x), secs = Math.round((x - days) * 86400);
     if (secs >= 86400) { days += 1; secs -= 86400; }
+    if (timeOnly && days === 0) return pad2(Math.floor(secs / 3600)) + ':' + pad2(Math.floor(secs / 60) % 60);
     var d = new Date(Date.UTC(date1904 ? 1904 : 1899, date1904 ? 0 : 11, date1904 ? 1 : 30) + days * 86400000);
     var out = ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
     if (secs) out += ' ' + pad2(Math.floor(secs / 3600)) + ':' + pad2(Math.floor(secs / 60) % 60);
@@ -2744,6 +2880,13 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       var id = xfs[s];
       return DATE_FMT_IDS.indexOf(id) >= 0 || (numFmts[id] != null && isDateFormat(numFmts[id]));
     };
+    // Formats with hours or minutes but no day or year ("h:mm", "[h]:mm") hold a time of day.
+    var isTimeStyle = function (s) {
+      var id = xfs[s];
+      if ([18, 19, 20, 21, 45, 46, 47].indexOf(id) >= 0) return true;
+      var code = numFmts[id] != null ? String(numFmts[id]).replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, 'h').replace(/\\./g, '') : '';
+      return !!code && !/[dy]/i.test(code) && /[hs]/i.test(code);
+    };
     var sheets = [];
     (wb.match(/<sheet\b[^>]*>/g) || []).forEach(function (t) {
       var name = xmlAttr(t, 'name') || 'Sheet', rid = xmlAttr(t, 'r:id'), hidden = /state="(hidden|veryHidden)"/.test(t);
@@ -2766,7 +2909,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
           else if (type === 'b') out = v === '1' ? 'TRUE' : v === '0' ? 'FALSE' : v;
           else if (type === 'e') out = '';
           else if (type === 'str' || type === 'd') out = v;
-          else out = v !== '' && isDateStyle(s != null ? +s : null) ? excelDate(v, date1904) : v;
+          else out = v !== '' && isDateStyle(s != null ? +s : null) ? excelDate(v, date1904, isTimeStyle(+s)) : v;
           while (cells.length < ci) cells.push('');
           cells[ci] = cleanCell(out);
         });
@@ -2807,11 +2950,15 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   }
   // Names in the replies that are not in the squad yet, to start or extend a squad list.
   function namesFromReplies(unmatched) {
-    var names = [], numbers = [], seen = Object.create(null);
+    var names = [], numbers = [], seen = Object.create(null), seenPhone = Object.create(null);
     (unmatched || []).forEach(function (u) {
-      var raw = u.name || '';
-      if (phoneKey(raw) && /^[\s+\d()\-.~‎‪‬]+$/.test(raw)) { if (numbers.indexOf(raw.trim()) < 0) numbers.push(raw.trim()); return; }
-      var nm = titleCase(cleanSenderName(raw).replace(/[^A-Za-zÀ-ɏ' \-]/g, ' ').replace(/\s+/g, ' ').trim());
+      var raw = cleanCell(u.name || '');
+      if (phoneKey(raw) && /^[\s+\d()\-.~]+$/.test(raw)) {
+        var pk = phoneKey(raw);
+        if (!seenPhone[pk]) { seenPhone[pk] = true; numbers.push(raw.replace(/^~\s*/, '')); }
+        return;
+      }
+      var nm = titleCase(cleanSenderName(raw).replace(/[^A-Za-z\u00C0-\u024F' \-]/g, ' ').replace(/\s+/g, ' ').trim());
       var k = norm(nm);
       if (!k || seen[k]) return;
       seen[k] = true;
@@ -2832,7 +2979,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     });
     var date = state.fixtures && state.fixtures[0] ? state.fixtures[0].date : '';
     var availability = buildAvailability(squad.players, sources, { manual: state.manual, matchFixes: state.matchFixes, date: date });
-    var sel = pickTeams(squad.players, availability, settings, state.history || [], { locks: state.locks, date: date });
+    var sel = state.sent && state.sent.teams ? repairTeams(squad.players, availability, settings, state.history || [], state.sent, { locks: state.locks, date: date })
+      : pickTeams(squad.players, availability, settings, state.history || [], { locks: state.locks, date: date });
     return { squad: squad, sources: sources, availability: availability, selection: sel, settings: settings };
   }
 
@@ -2848,7 +2996,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     fixtureTitle: fixtureTitle, fixtureLine: fixtureLine, historyEntries: historyEntries, historyRows: historyRows, readHistory: readHistory,
     seasonStats: seasonStats, depthByWeek: depthByWeek, makeProject: makeProject, readProject: readProject, run: run, plural: plural, listText: listText,
     SQUAD_COLUMNS: SQUAD_COLUMNS, SQUAD_FIELDS: SQUAD_FIELDS, readZipEntries: readZipEntries, chatEntry: chatEntry, xlsxToRows: xlsxToRows, excelDate: excelDate,
-    squadToCSV: squadToCSV, newPlayer: newPlayer, namesFromReplies: namesFromReplies
+    squadToCSV: squadToCSV, newPlayer: newPlayer, namesFromReplies: namesFromReplies,
+    snapshot: snapshot, diffTeams: diffTeams, repairTeams: repairTeams, changeMessage: changeMessage
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SelectionNight = api;
@@ -2929,7 +3078,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: SAMPLE.club, isSample: true, settings: M.defaultSettings(), squadText: SAMPLE.squadText, squadName: 'squad.csv',
       sources: SAMPLE.sources.map(function (s) { return clone(s); }), fixtures: clone(SAMPLE.fixtures),
-      manual: {}, matchFixes: {}, locks: {}, history: M.readHistory(SAMPLE.historyText, players).history
+      manual: {}, matchFixes: {}, locks: {}, history: M.readHistory(SAMPLE.historyText, players).history, sent: null, reasons: {}
     };
   }
   function blankState() {
@@ -2937,7 +3086,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: '', isSample: false, settings: s, squadText: '', squadName: '', sources: [],
       fixtures: s.teams.map(function () { return { date: nextSaturday(), opponent: '', home: 'home', ko: '14:30', meet: '13:15', meetAt: 'the clubhouse', venue: '', notes: '' }; }),
-      manual: {}, matchFixes: {}, locks: {}, history: []
+      manual: {}, matchFixes: {}, locks: {}, history: [], sent: null, reasons: {}
     };
   }
   function nextSaturday() {
@@ -2956,7 +3105,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     return {
       club: p.club || '', isSample: false, settings: p.settings, squadText: p.squadText, squadColumns: p.squadColumns || null, squadName: p.squadName || 'squad list',
       sources: p.sources, fixtures: p.fixtures.length ? p.fixtures : blankState().fixtures, manual: p.manual, matchFixes: p.matchFixes,
-      locks: p.locks, history: p.history
+      locks: p.locks, history: p.history, sent: p.sent || null, reasons: p.reasons || {}
     };
   }
   function ensureFixtures() {
@@ -3168,8 +3317,8 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var c = R.availability.counts;
     $('ts-replies').textContent = c.in + ' in' + (c.none ? ', ' + c.none + ' to chase' : '');
     var reds = R.selection.teams.reduce(function (s, t) { return s + t.checks.filter(function (k) { return k.level === 'red'; }).length; }, 0);
-    $('ts-pick').textContent = R.selection.teams.map(function (t) { return namedCount(t); }).join(' + ') + ' named' + (reds ? ', ' + plural(reds, 'red card') : '');
-    $('ts-sheet').textContent = ui.sentAll ? 'Sent' : 'Ready to send';
+    $('ts-pick').textContent = R.selection.sent ? (R.selection.changes.length ? plural(R.selection.changes.length, 'change') + ' since sent' : 'Sent, no changes') : R.selection.teams.map(function (t) { return namedCount(t); }).join(' + ') + ' named' + (reds ? ', ' + plural(reds, 'red card') : '');
+    $('ts-sheet').textContent = state.sent ? 'Sent ' + fmtWhen(state.sent.at) : 'Ready to send';
     $('ts-season').textContent = plural(uniqueDates(state.history).length, 'weekend');
   }
 
@@ -3408,8 +3557,11 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     sel.decisions.forEach(function (d) {
       h.push('<div class="notice sky"><p>' + esc(d.text) + '</p>' + (d.alternative ? '<p style="margin-top:8px"><button class="btn btn-quiet btn-small" type="button" data-action="fr-other">Use the other option</button></p>' : '') + '</div>');
     });
+    if (sel.sent) h.push(changesHtml());
     if (Object.keys(state.locks).length) h.push('<p class="hint" style="margin-bottom:14px">' + plural(Object.keys(state.locks).length, 'change') + ' made by you are kept when replies change. <button class="linkish" type="button" data-action="clear-locks">Undo my changes</button></p>');
     h.push(settingsHtml());
+    var changed = {};
+    (sel.changes || []).forEach(function (c) { changed[c.team + ':' + c.n] = true; });
     h.push('<div class="teamgrid">');
     sel.teams.forEach(function (t) {
       var fx = state.fixtures[t.index] || {};
@@ -3422,10 +3574,10 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
         h.push('<div class="unit">' + esc(u[1].charAt(0).toUpperCase() + u[1].slice(1)) + '</div><ul class="pegs">');
         slots.forEach(function (s) {
           var lk = s.id && state.locks[s.id];
-          h.push('<li class="peg' + (lk ? ' locked' : '') + (s.id ? '' : ' empty') + '">' + shirtSvg(s.n) + '<div class="who">' +
+          h.push('<li class="peg' + (lk ? ' locked' : '') + (s.id ? '' : ' empty') + (changed[t.index + ':' + s.n] ? ' changed' : '') + '">' + shirtSvg(s.n) + '<div class="who">' +
             '<label class="sr" for="slot-' + t.index + '-' + s.n + '">' + esc(s.pos.name) + ', ' + esc(t.label) + '</label>' +
             '<select id="slot-' + t.index + '-' + s.n + '" data-slot="' + t.index + ':pos:' + s.n + '" data-occ="' + esc(s.id) + '">' + slotOptions(t.index, 'pos', s.n, s.id) + '</select>' +
-            '<span class="tags">' + (s.parts && !s.parts.forced ? fitLabel(s.parts.fit) : '') + (lk ? '<span class="fit" title="Placed by you">yours</span>' : '') + '</span>' +
+            '<span class="tags">' + (changed[t.index + ':' + s.n] ? '<span class="fit flow">changed</span>' : '') + (s.parts && !s.parts.forced ? fitLabel(s.parts.fit) : '') + (lk ? '<span class="fit" title="Placed by you">yours</span>' : '') + '</span>' +
             '<span class="why">' + esc(s.pos.name) + (s.reason ? ': ' + esc(s.reason) : '') + '</span></div></li>');
         });
         h.push('</ul>');
@@ -3433,10 +3585,10 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
       h.push('<div class="benchrail"><div class="unit">Replacements (' + t.bench.length + (t.benchSize < t.benchAsked ? ' of ' + t.benchAsked + ' asked' : '') + ')</div><ul class="pegs">');
       t.bench.forEach(function (b) {
         var lk = state.locks[b.id];
-        h.push('<li class="peg' + (lk ? ' locked' : '') + '">' + shirtSvg(b.n, true) + '<div class="who">' +
+        h.push('<li class="peg' + (lk ? ' locked' : '') + (changed[t.index + ':' + b.n] ? ' changed' : '') + '">' + shirtSvg(b.n, true) + '<div class="who">' +
           '<label class="sr" for="bench-' + t.index + '-' + b.n + '">Replacement ' + b.n + ', ' + esc(t.label) + '</label>' +
           '<select id="bench-' + t.index + '-' + b.n + '" data-slot="' + t.index + ':bench:' + b.n + '" data-occ="' + esc(b.id) + '">' + slotOptions(t.index, 'bench', b.n, b.id) + '</select>' +
-          '<span class="tags">' + (P[b.id].fr ? '<span class="fit f100" title="Front-row trained">FR</span>' : '') + (lk ? '<span class="fit">yours</span>' : '') + '</span>' +
+          '<span class="tags">' + (changed[t.index + ':' + b.n] ? '<span class="fit flow">changed</span>' : '') + (P[b.id].fr ? '<span class="fit f100" title="Front-row trained">FR</span>' : '') + (lk ? '<span class="fit">yours</span>' : '') + '</span>' +
           '<span class="why">' + esc(b.reason || '') + '</span></div></li>');
       });
       if (!t.bench.length) h.push('<li class="muted small">No replacements named.</li>');
@@ -3459,6 +3611,24 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     h.push('</div>');
     v.innerHTML = h.join('');
     markReveal(v, 'pick');
+  }
+  var REASONS = ['ill', 'injured', 'work', 'family', 'travel', 'other'];
+  function changesHtml() {
+    var sel = R.selection, P = byId();
+    var msg = M.changeMessage(sel, R.squad.players, state.fixtures, state.reasons);
+    var h = '<div class="locker vents group" id="changes"><h3>Changes since the teams went out</h3><p class="muted">Sent ' + esc(fmtWhen(state.sent.at)) + '. Everyone still available keeps their place; gaps are filled with the fewest, best changes.</p>';
+    if (msg) h += '<div class="msg" id="change-msg">' + esc(msg) + '</div><p style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-go" type="button" data-action="copy-change">Copy the change message</button><button class="btn btn-quiet" type="button" data-action="resend">Mark the changes as sent</button></p><div class="done" id="change-done" hidden></div>';
+    else h += '<p><strong>No changes.</strong> The teams stand as sent.</p>';
+    var named = [];
+    sel.teams.forEach(function (t) { t.starters.forEach(function (s) { if (s.id) named.push(s.id); }); t.bench.forEach(function (b) { named.push(b.id); }); });
+    named.sort(function (a, b) { return P[a].name.localeCompare(P[b].name); });
+    h += '<div class="formgrid" style="margin-top:16px;align-items:end"><div style="grid-column:span 2"><label class="f" for="wd-who">Someone dropped out?</label><select id="wd-who"><option value="">Pick the player</option>' + named.map(function (id) { return '<option value="' + esc(id) + '">' + esc(P[id].name) + '</option>'; }).join('') + '</select></div>' +
+      '<div><label class="f" for="wd-why">Why</label><select id="wd-why">' + REASONS.map(function (r) { return '<option>' + r + '</option>'; }).join('') + '</select></div>' +
+      '<div><button class="btn btn-tape" type="button" data-action="withdraw">Take them out</button></div></div>';
+    var gone = (sel.withdrawn || []).filter(function (id) { return P[id]; });
+    if (gone.length) h += '<p class="hint" style="margin-top:12px">Out since sending: ' + gone.map(function (id) { return esc(P[id].name) + (state.reasons[id] ? ' (' + esc(state.reasons[id]) + ')' : '') + (state.manual[id] === 'out' ? ' <button class="linkish small" type="button" data-back-in="' + esc(id) + '">back in</button>' : ''); }).join(', ') + '</p>';
+    h += '<p class="hint"><button class="linkish" type="button" data-action="unsend">Pick afresh instead</button> (forgets the sent teams; your other changes stay).</p></div>';
+    return h;
   }
   function cardHtml(c) {
     return '<div class="rcard ' + c.level + '"><span class="c" aria-hidden="true"></span><div><h4>' + (c.level === 'red' ? '<span class="sr">Red card: </span>' : c.level === 'yellow' ? '<span class="sr">Yellow card: </span>' : '') + esc(c.title) + '</h4><p>' + esc(c.text) + '</p></div></div>';
@@ -3497,7 +3667,9 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     var spare = ti === sel.teams.length - 1 ? sel.spare.slice(0, 2) : [];
     var text = M.teamMessage(t, sel, R.squad.players, fx, { spare: spare });
     h.push('<div class="group"><h3>Message for the squad chat</h3><div class="msg" id="team-msg">' + esc(text) + '</div>' +
-      '<p style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-go btn-big" type="button" data-action="copy-team">Copy the ' + esc(t.label) + ' message</button></p>' +
+      '<p style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-go btn-big" type="button" data-action="copy-team">Copy the ' + esc(t.label) + ' message</button>' +
+      (state.sent ? '' : '<button class="btn btn-quiet btn-big" type="button" data-action="mark-sent">Mark the teams as sent</button>') + '</p>' +
+      (state.sent ? '<p class="hint">Teams marked as sent ' + esc(fmtWhen(state.sent.at)) + '. Drop-outs now get the smallest fix and a change message in the Pick view.</p>' : '<p class="hint">Once the teams are out, mark them as sent: later drop-outs then change as little as possible and you get a change message.</p>') +
       '<div class="done" id="team-done" hidden></div></div>');
     h.push('<div class="group"><h3>Printed sheets</h3><div class="paper" id="paper">' + paperHtml(t, fx, false) + '</div>' +
       '<p style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px"><button class="btn btn-tape" type="button" data-action="print-team">Print the team sheet</button><button class="btn btn-quiet" type="button" data-action="print-ref">Print the referee\'s sheet</button><button class="btn btn-quiet" type="button" data-action="print-all">Print every team</button></p></div>');
@@ -3688,8 +3860,9 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
   // Events
   // ---------------------------------------------------------------------------
   doc.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-action],[data-view],[data-filter],[data-remove-source],[data-sheet-team],[data-season-sort],[data-remove-team],[data-ed-remove]');
+    var t = ev.target.closest('[data-action],[data-view],[data-filter],[data-remove-source],[data-sheet-team],[data-season-sort],[data-remove-team],[data-ed-remove],[data-back-in]');
     if (!t) return;
+    if (t.hasAttribute('data-back-in')) { var bid = t.getAttribute('data-back-in'); delete state.manual[bid]; delete state.reasons[bid]; leaveSample(); recompute(); return; }
     if (t.hasAttribute('data-ed-remove')) {
       var ri = +t.getAttribute('data-ed-remove');
       var gonePlayer = R.squad.players[ri];
@@ -3747,7 +3920,7 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     'copy-team': function () {
       var text = $('team-msg').textContent;
       var label = R.selection.teams[ui.sheetTeam].label;
-      copyText(text).then(function () { done('team-done', 'Copied the ' + label + ' team. Paste it into the squad chat; *stars* turn bold in WhatsApp.'); ui.sentAll = true; renderTabs(); }, function () { done('team-done', 'Your browser blocked copying. Select the message above and copy it by hand.'); });
+      copyText(text).then(function () { done('team-done', 'Copied the ' + label + ' team. Paste it into the squad chat; *stars* turn bold in WhatsApp.' + (state.sent ? '' : ' When every team is out, mark them as sent.')); }, function () { done('team-done', 'Your browser blocked copying. Select the message above and copy it by hand.'); });
     },
     'print-team': function () { printSheets([ui.sheetTeam], false); },
     'print-ref': function () { printSheets([ui.sheetTeam], true); },
@@ -3808,6 +3981,30 @@ var SAMPLE = {"club":"Corvid Park RFC","squadText":"Name,Positions,Front row tra
     },
     'dl-squad': function () { download('squad-list.csv', M.squadToCSV(R.squad.players), 'text/csv;charset=utf-8'); toast('Downloaded squad-list.csv with ' + plural(R.squad.players.length, 'player') + '.'); },
     'cols-auto': function () { state.squadColumns = null; leaveSample(); recompute(); },
+    'mark-sent': function () {
+      var now = new Date();
+      var at = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + 'T' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      state.sent = M.snapshot(R.selection, at);
+      state.locks = {};
+      leaveSample(); recompute();
+      toast('Teams marked as sent. If someone drops out, take them out in the Pick view.');
+    },
+    'resend': function () { actions['mark-sent'](); },
+    'unsend': function () { state.sent = null; leaveSample(); recompute(); toast('Picking afresh from the latest replies.'); },
+    'withdraw': function () {
+      var who = $('wd-who').value, why = $('wd-why').value;
+      if (!who) { $('wd-who').focus(); return; }
+      state.manual[who] = 'out';
+      state.reasons[who] = why;
+      leaveSample(); recompute();
+      var c = R.selection.changes.length;
+      toast(byId()[who].name + ' is out. ' + (c ? plural(c, 'change') + ' to the teams; copy the change message.' : 'No change needed.'));
+      var box = $('changes'); if (box) box.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    },
+    'copy-change': function () {
+      var text = $('change-msg').textContent;
+      copyText(text).then(function () { done('change-done', 'Copied the change message. Paste it into the squad chat, then mark the changes as sent.'); }, function () { done('change-done', 'Your browser blocked copying. Select the message above and copy it by hand.'); });
+    },
     'fr-other': function () { state.settings.frPriority = state.settings.frPriority === 'most' ? 'top' : 'most'; leaveSample(); recompute(); },
     'clear-locks': function () { state.locks = {}; leaveSample(); recompute(); toast('Back to the app\'s picks.'); },
     'add-team': function () {

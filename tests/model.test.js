@@ -11,6 +11,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const loadModel = require('./load_model');
 
 const M = loadModel();
@@ -1047,15 +1048,274 @@ describe('Regressions: bugs found by this suite and fixed in the model', () => {
     assert.deepEqual(sq.players.map((p) => av.avail[p.id].status), ['in', 'out', 'none', 'none']);
     assert.deepEqual(av.counts, { in: 1, out: 1, maybe: 0, unclear: 0, none: 2 });
   });
+  it('BUG 11: the UID and the alarm DESCRIPTION are folded too, so every calendar line is at most 75 octets', () => {
+    const ics = M.makeICS([{ date: '2026-12-05', title: 'x'.repeat(200), alarm: 60 }]);
+    assert.ok(ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
+    const unfolded = ics.replace(/\r\n /g, '').split('\r\n');
+    assert.ok(unfolded.includes('UID:' + 'x'.repeat(40) + '-2026-12-05-0@selection-night'), 'slug cut to 40 characters');
+    assert.equal(unfolded.filter((l) => l === 'DESCRIPTION:' + 'x'.repeat(200)).length, 1, 'the alarm text');
+  });
+});
+
+// Unpacks a .zip with the model's directory reader and Node's zlib (the browser uses DecompressionStream).
+function unzip(buf) {
+  const out = {};
+  for (const e of M.readZipEntries(buf).entries) {
+    const raw = buf.subarray(e.dataAt, e.dataAt + e.compressedSize);
+    out[e.name] = (e.method === 8 ? zlib.inflateRawSync(raw) : Buffer.from(raw)).toString('utf8');
+  }
+  return out;
+}
+// Builds a small .zip: [{ name, data, store, extra }], with an optional archive comment.
+function makeZip(files, comment) {
+  const parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'utf8'), raw = Buffer.from(f.data || '', 'utf8'), extra = Buffer.alloc(f.extra || 0);
+    const body = f.store ? raw : zlib.deflateRawSync(raw), method = f.store ? 0 : 8, crc = zlib.crc32 ? zlib.crc32(raw) : 0;
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x800, 6); lh.writeUInt16LE(method, 8); lh.writeUInt32LE(crc, 14);
+    lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(extra.length, 28);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x800, 8); ch.writeUInt16LE(method, 10); ch.writeUInt32LE(crc, 16);
+    ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(offset, 42);
+    parts.push(lh, name, extra, body); central.push(ch, name);
+    offset += 30 + name.length + extra.length + body.length;
+  }
+  const cd = Buffer.concat(central), note = Buffer.from(comment || ''), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16); end.writeUInt16LE(note.length, 20);
+  return Buffer.concat([...parts, cd, end, note]);
+}
+const sampleBytes = (rel) => fs.readFileSync(path.join(ROOT, 'samples', rel));
+
+describe('Zip files and WhatsApp exports', () => {
+  it('reads the iPhone export: one deflated _chat.txt that matches whatsapp-chat.txt', () => {
+    const zip = sampleBytes('messy/whatsapp-iphone-export.zip');
+    const r = M.readZipEntries(zip);
+    assert.deepEqual(r, { error: '', entries: [{ name: '_chat.txt', method: 8, compressedSize: 1881, size: 4103, dataAt: 39 }] });
+    const text = unzip(zip)['_chat.txt'];
+    assert.equal(text, readSample('whatsapp-chat.txt'));
+    assert.equal(M.chatEntry(r.entries.map((e) => e.name)), '_chat.txt');
+    assert.equal(M.readReplies(text, { format: 'union15' }).replies.length, 58);
+  });
+  it('lists the parts of squad-register.xlsx, each inflating to its stated size', () => {
+    const xlsx = sampleBytes('squad-register.xlsx');
+    const r = M.readZipEntries(xlsx);
+    assert.equal(r.error, '');
+    assert.deepEqual(r.entries.map((e) => e.name), ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels',
+      'xl/sharedStrings.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']);
+    assert.ok(r.entries.every((e) => e.method === 8));
+    assert.deepEqual(r.entries.slice(0, 3).map((e) => e.dataAt), [49, 376, 598]);
+    const parts = unzip(xlsx);
+    for (const e of r.entries) assert.equal(Buffer.byteLength(parts[e.name]), e.size, e.name);
+    assert.match(parts['xl/workbook.xml'], /<sheet name="Lookups" sheetId="2" state="hidden"/);
+  });
+  it('reports a truncated, damaged or non-zip buffer', () => {
+    const zip = sampleBytes('squad-register.xlsx');
+    const none = 'This does not look like a .zip file (no directory found).';
+    assert.deepEqual(M.readZipEntries(zip.subarray(0, zip.length - 10)), { error: none, entries: [] });
+    assert.deepEqual(M.readZipEntries(Buffer.from('hello, this is not a zip')), { error: none, entries: [] });
+    assert.deepEqual(M.readZipEntries(new Uint8Array(0)), { error: none, entries: [] });
+    const cut = M.readZipEntries(Buffer.concat([zip.subarray(0, zip.length - 200), zip.subarray(zip.length - 22)]));
+    assert.equal(cut.error, 'The .zip directory is damaged.');
+    assert.equal(cut.entries.length, 5, 'the entries read before the damage are kept');
+  });
+  it('handles stored entries, UTF-8 names, extra fields, folders and an archive comment', () => {
+    const zip = makeZip([{ name: 'Équipe/', data: '', store: true }, { name: 'Équipe/_chat.txt', data: '[01/12/2026, 10:00:00] Tom: in\n', store: true, extra: 9 },
+      { name: '__MACOSX/Équipe/._chat.txt', data: 'junk' }, { name: 'Équipe/photo.jpg', data: 'x'.repeat(500) }], 'exported');
+    const r = M.readZipEntries(zip);
+    assert.equal(r.error, '');
+    assert.deepEqual(r.entries.map((e) => [e.name, e.method]), [['Équipe/_chat.txt', 0], ['__MACOSX/Équipe/._chat.txt', 8], ['Équipe/photo.jpg', 8]], 'the folder entry is skipped');
+    const name = M.chatEntry(r.entries.map((e) => e.name));
+    assert.equal(name, 'Équipe/_chat.txt');
+    assert.equal(unzip(zip)[name], '[01/12/2026, 10:00:00] Tom: in\n');
+    assert.equal(unzip(zip)['Équipe/photo.jpg'].length, 500);
+  });
+  it('chatEntry prefers _chat.txt, then "WhatsApp Chat with ...", and skips __MACOSX', () => {
+    const t = [
+      [['_chat.txt'], '_chat.txt'], [['notes.txt', 'x/_chat.txt'], 'x/_chat.txt'],
+      [['__MACOSX/._chat.txt', '__MACOSX/x/._WhatsApp Chat.txt', 'WhatsApp Chat with Corvid Park RFC.txt', 'IMG-001.jpg'], 'WhatsApp Chat with Corvid Park RFC.txt'],
+      [['readme.TXT', 'other.txt'], 'readme.TXT'], [['IMG.jpg'], ''], [['__MACOSX/._chat.txt'], ''], [[], '']
+    ];
+    for (const [names, want] of t) assert.equal(M.chatEntry(names), want, JSON.stringify(names));
+  });
+});
+
+// A workbook made from XML strings: sheets [{ name, xml, hidden, target }].
+function book(sheets, o) {
+  o = o || {};
+  const files = {
+    'xl/workbook.xml': '<workbook>' + (o.date1904 ? '<workbookPr date1904="1"/>' : '') + '<sheets>' + sheets.map((s, i) => '<sheet name="' + s.name + '" sheetId="' + (i + 1) + '"' + (s.hidden ? ' state="hidden"' : '') + ' r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships>' + sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Target="' + (s.target || 'worksheets/sheet' + (i + 1) + '.xml') + '"/>').join('') + '</Relationships>'
+  };
+  sheets.forEach((s, i) => { files[s.target && s.target[0] === '/' ? s.target.slice(1) : 'xl/' + (s.target || 'worksheets/sheet' + (i + 1) + '.xml')] = '<worksheet><sheetData>' + s.xml + '</sheetData></worksheet>'; });
+  if (o.shared) files['xl/sharedStrings.xml'] = '<sst>' + o.shared.map((x) => '<si>' + x + '</si>').join('') + '</sst>';
+  if (o.styles) files['xl/styles.xml'] = o.styles;
+  return files;
+}
+const rowsOf = (sheetXml, o) => M.xlsxToRows(book([{ name: 'S', xml: sheetXml }], o)).rows;
+
+describe('Spreadsheets (.xlsx)', () => {
+  it('squad-register.xlsx: the Registrations sheet, not the hidden Lookups, with digits and numbers as text', () => {
+    const r = M.xlsxToRows(unzip(sampleBytes('squad-register.xlsx')));
+    assert.deepEqual([r.error, r.sheetName, r.sheets.map((x) => [x.name, x.hidden, x.rows.length])], ['', 'Registrations', [['Registrations', false, 62], ['Lookups', true, 3]]]);
+    assert.deepEqual(r.sheets[1].rows, [['Teams'], ['1st XV'], ['2nd XV']]);
+    assert.deepEqual(r.rows[0], ['Corvid Park RFC registrations 2026/27', '', '', '', '', '']);
+    assert.deepEqual(r.rows[1], ['Player', 'Playing position(s)', 'Front row?', 'Ability (1-5)', 'Team', 'Phone']);
+    assert.deepEqual(r.rows[2], ['Tom Hadley', 'Loosehead, Tighthead', 'Y', '4', '1st XV', '7700900879']);
+    assert.deepEqual(r.rows[61], ['Jake Summers', '', '', '', '', '7700900820']);
+  });
+  it('readSquad on the converted register: 60 players, title row skipped, same details as squad.csv', () => {
+    const sq = M.readSquad(M.toCSV(M.xlsxToRows(unzip(sampleBytes('squad-register.xlsx'))).rows));
+    assert.deepEqual([sq.players.length, sq.columns.headerRow], [60, 1]);
+    assert.deepEqual(sq.columns.map, { name: 0, positions: 1, fr: 2, rating: 3, team: 4, phone: 5 });
+    assert.deepEqual(sq.problems.map((x) => x.row), [62], 'only Jake Summers, who has no position');
+    for (const p of sq.players) {
+      const q = PLAYERS.find((x) => x.name === p.name);
+      assert.deepEqual([p.positions, p.fr, p.rating, p.team, p.phone], [q.positions, q.fr, q.rating, q.team, q.phone], p.name);
+    }
+  });
+  it('forms-export.xlsx: date-time cells become "YYYY-MM-DD HH:MM" and the replies read as a form', () => {
+    const rows = M.xlsxToRows(unzip(sampleBytes('messy/forms-export.xlsx'))).rows;
+    assert.deepEqual(rows[0], ['ID', 'Start time', 'Completion time', 'Email', 'Name', 'Are you available for Sat 5 Dec?', 'Anything we should know?']);
+    assert.deepEqual(rows[1], ['1', '2026-12-01 08:13', '2026-12-01 08:14', 'anonymous', 'Dom Achterberg', 'No', 'Stag do']);
+    const r = M.readReplies(M.toCSV(rows), { filename: 'forms-export.csv', format: 'union15' });
+    assert.deepEqual(r.replies.map((x) => [x.sender, x.status, x.when]), [['Dom Achterberg', 'out', '2026-12-01T08:14'], ['Max Delaney', 'out', '2026-12-02T12:40'],
+      ['Lewis Penhaligon', 'maybe', '2026-12-02T21:16'], ['Arthur Penrose', 'in', '2026-12-03T17:55']], 'Completion time is the time');
+    assert.deepEqual(r.replies[3].conds, { bench: true }, '"Anything we should know?" is the note column');
+  });
+  it('findColumns takes exact matches in synonym order before loose ones', () => {
+    const hdr = [['Start time', 'Completion time', 'Name']];
+    assert.deepEqual(M.findColumns(hdr, { when: ['completion time', 'start time'], name: ['name'] }).map, { when: 1, name: 2 });
+    assert.deepEqual(M.findColumns(hdr, { when: ['start time', 'completion time'], name: ['name'] }).map, { when: 0, name: 2 });
+    assert.deepEqual(M.findColumns([['Name of player', 'Player']], { name: ['player', 'name'] }).map, { name: 1 });
+    assert.deepEqual(M.findColumns([['Your full name please', 'Response']], { name: ['name'], status: ['response'] }).map, { name: 0, status: 1 });
+  });
+  it('reads inline strings, booleans, error cells, formulas and plain numbers', () => {
+    assert.deepEqual(rowsOf('<row r="1"><c r="A1" t="inlineStr"><is><t>Tom</t></is></c><c r="B1" t="inlineStr"><is><r><t>Ha</t></r><r><rPr/><t>dley</t></r></is></c>' +
+      '<c r="C1" t="b"><v>1</v></c><c r="D1" t="b"><v>0</v></c><c r="E1" t="e"><v>#N/A</v></c><c r="F1" t="str"><f>A1&amp;B1</f><v>Tom Hadley</v></c>' +
+      '<c r="G1"><f>1+1</f><v>2</v></c><c r="H1"><v>0.5</v></c></row>'), [['Tom', 'Hadley', 'TRUE', 'FALSE', '', 'Tom Hadley', '2', '0.5']]);
+  });
+  it('fills sparse cells and rows, drops trailing empty rows and copes without cell references', () => {
+    assert.deepEqual(rowsOf('<row r="2"><c r="C2"><v>3</v></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>x</t></is></c><c r="E4"><v>5</v></c></row><row r="6"/><row r="7"><c r="B7"/></row>'),
+      [['', '', '', '', ''], ['', '', '3', '', ''], ['', '', '', '', ''], ['x', '', '', '', '5']]);
+    assert.deepEqual(rowsOf('<row><c><v>1</v></c><c><v>2</v></c></row><row><c><v>3</v></c></row>'), [['1', '2'], ['3', '']]);
+    assert.equal(rowsOf('<row r="1"><c r="AA1"><v>1</v></c></row>')[0].length, 27);
+  });
+  it('shared strings: rich text runs joined, phonetic (rPh) text dropped, entities decoded', () => {
+    const shared = ['<r><t xml:space="preserve">Tom </t></r><r><rPr><b/></rPr><t>Hadley</t></r><rPh sb="0" eb="1"><t>TOMU</t></rPh>',
+      '<t>Fish &amp; Chips &lt;3 &#233;&#x1F3C9; &quot;q&quot; &apos;a&apos;</t>', '<t/>'];
+    assert.deepEqual(rowsOf('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>9</v></c></row>', { shared }),
+      [['Tom Hadley', 'Fish & Chips <3 é🏉 "q" \'a\'', '', '']]);
+  });
+  it('date formats: built-in and custom date codes convert, number and text codes do not; 1904 workbooks shift', () => {
+    const codes = ['dd/mm/yyyy hh:mm', '0.00', '&quot;Day &quot;0', '[h]:mm', '[Red]#,##0', 'd mmm yyyy', '\\d0', '@', 'General'];
+    const styles = '<styleSheet><numFmts>' + codes.map((c, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + c + '"/>').join('') + '</numFmts><cellXfs><xf numFmtId="0"/>' +
+      codes.map((c, i) => '<xf numFmtId="' + (164 + i) + '"/>').join('') + '<xf numFmtId="14"/><xf numFmtId="22"/><xf numFmtId="2"/></cellXfs></styleSheet>';
+    const xml = '<row r="1">' + Array.from({ length: 14 }, (_, s) => '<c r="' + String.fromCharCode(65 + s) + '1" s="' + s + '"><v>46361.5</v></c>').join('') + '<c r="O1" s="99"><v>46361.5</v></c></row>';
+    const D = '2026-12-05 12:00', N = '46361.5';
+    // styles: 0 General, 1-9 the custom codes above, 10 id 14, 11 id 22, 12 id 2, 99 missing
+    assert.deepEqual(rowsOf(xml, { styles })[0], [N, D, N, N, D, N, D, N, N, N, D, D, N, N, N]);
+    assert.equal(rowsOf(xml, { styles, date1904: true })[0][1], '2030-12-06 12:00');
+  });
+  it('picks the first visible sheet with data, and reports workbooks it cannot read', () => {
+    const pick = (sheets) => M.xlsxToRows(book(sheets)).sheetName;
+    assert.equal(pick([{ name: 'Hidden', hidden: true, xml: '<row r="1"><c r="A1"><v>1</v></c></row>' }, { name: 'Empty', xml: '' }, { name: 'Data', xml: '<row r="1"><c r="A1"><v>2</v></c></row>' }]), 'Data');
+    assert.equal(pick([{ name: 'Only hidden', hidden: true, xml: '<row r="1"><c r="A1"><v>1</v></c></row>' }]), 'Only hidden', 'falls back to the first sheet');
+    assert.equal(pick([{ name: 'Fish &amp; Chips', xml: '<row r="1"><c r="A1"><v>1</v></c></row>' }]), 'Fish & Chips');
+    assert.deepEqual(M.xlsxToRows(book([{ name: 'Abs', target: '/xl/worksheets/a.xml', xml: '<row r="1"><c r="A1"><v>7</v></c></row>' }])).rows, [['7']], 'absolute target');
+    const slashed = Object.fromEntries(Object.entries(book([{ name: 'S', xml: '<row r="1"><c r="A1"><v>8</v></c></row>' }])).map(([k, v]) => ['/' + k, v]));
+    assert.deepEqual(M.xlsxToRows(slashed).rows, [['8']], 'part names with a leading slash');
+    assert.equal(M.xlsxToRows({}).error, 'This .xlsx has no workbook inside, so it could not be read.');
+    assert.equal(M.xlsxToRows(book([])).error, 'The workbook has no sheets with data.');
+  });
+  it('excelDate: day numbers, times, rounding to the next day and values it leaves alone', () => {
+    const t = [[0, '1899-12-30'], [61, '1900-03-01'], [46361, '2026-12-05'], [46361.5, '2026-12-05 12:00'], [46357.34247685, '2026-12-01 08:13'],
+      [46361 + 29 / 86400, '2026-12-05 00:00'], [46361 + 59.9 / 86400, '2026-12-05 00:01'], [46361 + 86399.9 / 86400, '2026-12-06'], [' 46361 ', '2026-12-05'],
+      [2958465, '9999-12-31'], [2958466, '2958466'], [-1, '-1'], ['abc', 'abc'], ['', '']];
+    for (const [v, want] of t) assert.equal(M.excelDate(v), want, String(v));
+    assert.deepEqual([M.excelDate(0, true), M.excelDate(46361, true)], ['1904-01-01', '2030-12-06']);
+  });
+});
+
+describe('Squad editing helpers', () => {
+  const KEYS = ['id', 'name', 'first', 'last', 'positions', 'posText', 'frFlag', 'fr', 'rating', 'ratingGiven', 'team', 'role', 'aliases', 'phone', 'kicker', 'injured', 'injuredUntil', 'statusText', 'notes'];
+  const same = (a, b) => a.map((p, i) => KEYS.filter((k) => JSON.stringify(p[k]) !== JSON.stringify(b[i][k])).map((k) => p.name + '.' + k)).flat();
+  it('squadToCSV round-trips the sample squad', () => {
+    const csv = M.squadToCSV(PLAYERS);
+    assert.equal(csv.split('\r\n')[0], 'Name,Positions,Front row trained,Rating,Usual team,Nickname,Mobile,Role,Goal kicker,Status,Injured until,Notes');
+    assert.equal(csv.split('\r\n')[1], 'Tom Hadley,"Loosehead, Tighthead",Yes,4,1st XV,Hads,7700900879,,,,,');
+    const back = M.readSquad(csv);
+    assert.equal(back.players.length, 60);
+    assert.deepEqual(same(PLAYERS, back.players), [], 'names, positions and ranks, front-row flags, ratings, teams, roles, nicknames and phones');
+    assert.deepEqual(back.problems, SQUAD.problems);
+  });
+  it('squadToCSV round-trips injuries, kickers and the messy export', () => {
+    const tp = M.readSquad(readSample('templates/squad-template.csv')).players;
+    assert.deepEqual(same(tp, M.readSquad(M.squadToCSV(tp)).players), []);
+    assert.equal(M.squadToCSV(tp).split('\r\n')[2], 'Sam Sample,Fly-half / 12,,3,2nd XV,,,,Yes,Injured until 12/12/2026,2026-12-12,');
+    const messy = M.readSquad(readSample('messy/squad-export-semicolons.csv')).players;
+    assert.deepEqual(same(messy, M.readSquad(M.squadToCSV(messy)).players), []);
+    const dave = M.readSquad('Name,Position,Front row\nBig Dave,Prop,no\n').players;
+    assert.deepEqual(M.readSquad(M.squadToCSV(dave)).players.map((p) => [p.frFlag, p.fr]), [[false, false]]);
+  });
+  it('newPlayer gives a blank player with the usual defaults', () => {
+    assert.deepEqual(M.newPlayer('  Big   Dave  Smith '), { id: 'big-dave-smith', name: 'Big Dave Smith', first: 'Big', last: 'Smith', aliases: [], phone: '', positions: [], posText: '',
+      frFlag: null, fr: false, rating: 3, ratingGiven: false, team: '', role: '', kicker: false, injured: false, injuredUntil: '', statusText: '', notes: '', row: 0 });
+    assert.deepEqual([M.newPlayer('').id, M.newPlayer().name, M.newPlayer('Constructor').id], ['player', '', 'constructor-p']);
+  });
+  it('namesFromReplies: phone senders apart, team tags and "~" stripped, duplicates merged', () => {
+    const r = M.namesFromReplies([{ name: '+44 7700 123456' }, { name: '~ Big Dave (2nds)' }, { name: 'big dave' }, { name: 'Zeb 🏉' }, { name: '' },
+      { name: '+44 7700 123456' }, { name: 'José Ortiz' }, { name: 'tom [1sts]' }, { name: 'Sam 3rds' }, { name: "O'Brien" }]);
+    assert.deepEqual(r, { names: ['Big Dave', 'Zeb', 'José Ortiz', 'Tom', 'Sam', "O'Brien"], numbers: ['+44 7700 123456'] });
+    assert.deepEqual(M.namesFromReplies(null), { names: [], numbers: [] });
+    const app = Object.assign(M.readReplies(readSample('messy/team-app-attendance.csv')), { label: 'Team app' });
+    assert.deepEqual(M.namesFromReplies(M.buildAvailability(PLAYERS, [app]).unmatched), { names: ['Unknown Person'], numbers: [] }, 'straight from buildAvailability');
+  });
+  it('run() uses state.squadColumns when the headers are not recognised', () => {
+    const st = { settings: M.defaultSettings(), squadText: 'Bloke,Spot,FR\nTom Hadley,Loosehead,Y\nKofi Mensah,Tighthead,Y\n', sources: [] };
+    assert.match(M.run(st).squad.problems[0].text, /^Could not find a name column/);
+    st.squadColumns = { map: { name: 0, positions: 1, fr: 2 }, headerRow: 0 };
+    assert.deepEqual(M.run(st).squad.players.map((p) => [p.id, p.positions.map((x) => x.n), p.fr]), [['tom-hadley', [1], true], ['kofi-mensah', [3], true]]);
+    const messy = M.run({ squadText: readSample('messy/squad-export-semicolons.csv'), squadColumns: { map: { first: 0, last: 1, positions: 2, fr: 3, rating: 4, team: 5, phone: 6, notes: 7 }, headerRow: 1 } });
+    assert.deepEqual([messy.squad.players.length, messy.squad.players[0].name], [60, 'Tom Hadley']);
+    assert.match(M.run({ squadText: st.squadText, squadColumns: { headerRow: 0 } }).squad.problems[0].text, /^Could not find a name column/, 'no map: detect as usual');
+  });
+  it('makeProject and readProject keep squadColumns', () => {
+    const cols = { map: { name: 0, positions: 2 }, headerRow: 2 };
+    const pr = M.makeProject({ squadText: 'x', squadColumns: cols });
+    assert.deepEqual(pr.squadColumns, cols);
+    assert.deepEqual(M.readProject(JSON.stringify(pr)).project.squadColumns, cols);
+    assert.equal(M.makeProject({}).squadColumns, null);
+    for (const bad of [undefined, { headerRow: 1 }, 'bad']) {
+      assert.equal(M.readProject(JSON.stringify({ app: 'selection-night', version: 1, squadColumns: bad })).project.squadColumns, null, JSON.stringify(bad));
+    }
+  });
 });
 
 describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
-  const LONG = { date: '2026-12-05', title: 'x'.repeat(200), alarm: 60 };
-  it('BUG 11 current: the UID and the alarm DESCRIPTION lines are not folded', () => {
-    const long = M.makeICS([LONG]).split('\r\n').filter((l) => Buffer.byteLength(l) > 75).map((l) => l.split(':')[0]);
-    assert.deepEqual(long, ['UID', 'DESCRIPTION']);
+  const TIME = '<row r="1"><c r="A1" s="1"><v>0.6041666667</v></c></row>';
+  const TIME_STYLES = '<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="20"/></cellXfs></styleSheet>';
+  it('BUG 12 current: a time-only cell (built-in "h:mm") becomes a date in 1899', () => {
+    assert.deepEqual(rowsOf(TIME, { styles: TIME_STYLES }), [['1899-12-30 14:30']]);
   });
-  it.todo('BUG 11 expected: every line of the calendar is at most 75 octets', () => {
-    assert.ok(M.makeICS([LONG]).split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
+  it.todo('BUG 12 expected: a time-only cell reads as "14:30"', () => {
+    assert.deepEqual(rowsOf(TIME, { styles: TIME_STYLES }), [['14:30']]);
+  });
+  it("BUG 13 current: squadToCSV's formula guard comes back as part of the name", () => {
+    const p = M.readSquad('Name,Nickname\n=Evil Knievel,@ek\n').players;
+    assert.deepEqual(M.readSquad(M.squadToCSV(p)).players.map((x) => [x.name, x.aliases]), [["'=Evil Knievel", ['@ek']]]);
+  });
+  it.todo('BUG 13 expected: readSquad drops the guard quote, so the name survives the round trip', () => {
+    const p = M.readSquad('Name\n=Evil Knievel\n').players;
+    assert.equal(M.readSquad(M.squadToCSV(p)).players[0].name, '=Evil Knievel');
+  });
+  it('BUG 14 current: namesFromReplies lists one phone number once per written form', () => {
+    assert.deepEqual(M.namesFromReplies([{ name: '+44 7700 123456' }, { name: '\u200e+44 7700 123456' }, { name: '07700 123456' }]).numbers,
+      ['+44 7700 123456', '\u200e+44 7700 123456', '07700 123456']);
+  });
+  it.todo('BUG 14 expected: numbers are merged by phone key, without hidden marks', () => {
+    assert.deepEqual(M.namesFromReplies([{ name: '+44 7700 123456' }, { name: '\u200e+44 7700 123456' }, { name: '07700 123456' }]).numbers, ['+44 7700 123456']);
   });
 });

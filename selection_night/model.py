@@ -50,6 +50,8 @@ def jsre(source, flags=''):
             e = source[i + 1]
             if e == 'd':
                 out.append('0-9' if in_class else '[0-9]')
+            elif e in 'DWS' and in_class:
+                raise ValueError('\\%s inside a character class is not supported: %s' % (e, source))
             elif e == 'D':
                 out.append('[^0-9]')
             elif e == 'w':
@@ -636,18 +638,27 @@ def find_columns(rows, spec):
         mp, hits, exact_name = {}, 0, False
         for field in spec:
             syn = spec[field]
-            pas = 0
-            while pas < 2 and mp.get(field) is None:
+
+            def free(c, hdr=hdr, mp=mp):
+                return bool(hdr[c]) and not any(v == c for v in mp.values())
+            # Exact matches first, in the order the synonyms are listed (so "Completion time" beats
+            # "Start time"), then any header containing one of the words.
+            for w in syn:
+                if mp.get(field) is not None:
+                    break
                 for c in range(len(hdr)):
-                    if not hdr[c] or any(v == c for v in mp.values()):
-                        continue
-                    if any((hdr[c] == w) if pas == 0 else ((' ' + w + ' ') in (' ' + hdr[c] + ' ')) for w in syn):
+                    if free(c) and hdr[c] == w:
                         mp[field] = c
                         hits += 1
-                        if field == 'name' and pas == 0:
+                        if field == 'name':
                             exact_name = True
                         break
-                pas += 1
+            for c in range(len(hdr)):
+                if mp.get(field) is not None:
+                    break
+                if free(c) and any((' ' + x + ' ') in (' ' + hdr[c] + ' ') for x in syn):
+                    mp[field] = c
+                    hits += 1
         good = hits >= 2 or (hits >= 1 and exact_name)
         if good and (best is None or hits > best['hits']):
             best = {'headerRow': r, 'map': mp, 'headers': rows[r], 'hits': hits}
@@ -1507,7 +1518,8 @@ REPLY_COLUMNS = {
     'first': ['first name', 'firstname', 'forename'],
     'last': ['last name', 'surname', 'lastname'],
     'status': ['response', 'status', 'attendance', 'rsvp', 'reply', 'answer', 'available', 'availability', 'are you available', 'can you play', 'playing', 'going', 'attending'],
-    'note': ['comment', 'comments', 'note', 'notes', 'message', 'anything else', 'additional comments', 'other', 'reason', 'details'],
+    'note': ['comment', 'comments', 'note', 'notes', 'message', 'anything else', 'anything we should know', 'anything to add', 'additional comments',
+             'additional information', 'any other comments', 'other', 'reason', 'details', 'anything', 'info', 'injuries'],
 }
 APP_STATUS = [
     [jsre(r"^(accepted|attending|going|yes|available|confirmed|in|playing|y|attending match|will attend)$"), 'in'],
@@ -2781,7 +2793,7 @@ def make_ics(events, stamp=None):
         end = ev['end'] if _ge0(ev.get('end')) else start + 180
         date = js_string(ev['date'])
         lines.append('BEGIN:VEVENT')
-        lines.append('UID:' + slug(ev.get('title')) + '-' + date + '-' + str(i) + '@selection-night')
+        lines.append(ics_fold('UID:' + u16slice(slug(ev.get('title')), 0, 40) + '-' + date + '-' + str(i) + '@selection-night'))
         lines.append('DTSTAMP:' + (stamp or '20260101T000000Z'))
         lines.append('DTSTART;TZID=Europe/London:' + ics_stamp(date, start))
         lines.append('DTEND;TZID=Europe/London:' + ics_stamp(date, min(end, 23 * 60 + 59)))
@@ -2791,7 +2803,7 @@ def make_ics(events, stamp=None):
         if js_truthy(ev.get('description')):
             lines.append(ics_fold('DESCRIPTION:' + ics_escape(ev['description'])))
         if js_truthy(ev.get('alarm')):
-            lines += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics_escape(ev.get('title')), 'TRIGGER:-PT' + js_string(ev['alarm']) + 'M', 'END:VALARM']
+            lines += ['BEGIN:VALARM', 'ACTION:DISPLAY', ics_fold('DESCRIPTION:' + ics_escape(ev.get('title'))), 'TRIGGER:-PT' + js_string(ev['alarm']) + 'M', 'END:VALARM']
         lines.append('END:VEVENT')
     lines.append('END:VCALENDAR')
     return '\r\n'.join(lines) + '\r\n'
@@ -3037,6 +3049,7 @@ def make_project(state):
     if 'settings' in state:  # JSON.stringify leaves out a missing (undefined) value
         out['settings'] = state['settings']
     out['squadText'] = state.get('squadText') or ''
+    out['squadColumns'] = state['squadColumns'] if js_truthy(state.get('squadColumns')) else None
     sources = []
     for s in state.get('sources') or []:
         src = {k: s[k] for k in ('label', 'kind') if k in s}
@@ -3077,8 +3090,12 @@ def read_project(text):
     def obj_or_empty(v):
         return v if js_truthy(v) else {}
     sources = obj.get('sources')
+    cols = obj.get('squadColumns')
+    # obj.squadColumns && obj.squadColumns.map: an object with a map (or, as in JavaScript, any array).
+    keep_cols = isinstance(cols, list) or (isinstance(cols, dict) and js_truthy(cols.get('map')))
     return {'project': {
         'club': obj['club'] if js_truthy(obj.get('club')) else '', 'settings': s, 'squadText': js_string(obj['squadText'] if js_truthy(obj.get('squadText')) else ''),
+        'squadColumns': cols if keep_cols else None,
         'sources': [x for x in sources if isinstance(x, dict) and isinstance(x.get('text'), str)] if isinstance(sources, list) else [],
         'fixtures': obj['fixtures'] if isinstance(obj.get('fixtures'), list) else [], 'manual': obj_or_empty(obj.get('manual')),
         'matchFixes': obj_or_empty(obj.get('matchFixes')), 'locks': obj_or_empty(obj.get('locks')),
@@ -3086,10 +3103,292 @@ def read_project(text):
     }}
 
 
+# ---------------------------------------------------------------------------
+# Spreadsheets (.xlsx) and zipped exports
+# ---------------------------------------------------------------------------
+# readZipEntries is not ported: Python callers open .zip and .xlsx files with zipfile and pass
+# the parts to chat_entry and xlsx_to_rows, as the app does after reading the zip itself.
+_RE_TXT_FILE = jsre(r'\.txt$', 'i')
+_RE_MACOSX = jsre(r'^__macosx\/', 'i')
+_RE_CHAT_TXT = jsre(r'(^|\/)_chat\.txt$', 'i')
+_RE_WHATSAPP = jsre(r'whatsapp', 'i')
+
+
+def chat_entry(names):
+    """The WhatsApp chat inside an export: "_chat.txt" on iPhone, "WhatsApp Chat with ....txt" elsewhere."""
+    txt = [x for x in names if _RE_TXT_FILE.search(x) and not _RE_MACOSX.search(x)]
+    return (next((x for x in txt if _RE_CHAT_TXT.search(x)), None) or next((x for x in txt if _RE_WHATSAPP.search(x)), None)
+            or (txt[0] if txt else '') or '')
+
+
+_RE_XML_ENTITY = jsre(r'&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);', 'i')
+_XML_NAMED = {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'"}
+
+
+def _xml_entity(m):
+    low = m.group(1).lower()
+    if low in _XML_NAMED:
+        return _XML_NAMED[low]
+    cp = int(low[2:], 16) if low[1] == 'x' else int(low[1:])
+    return chr(cp) if 0 < cp < 0x110000 else ''
+
+
+def xml_text(s):
+    return _RE_XML_ENTITY.sub(_xml_entity, js_string(s))
+
+
+_XML_ATTR = {}
+
+
+def xml_attr(tag, name):
+    rx = _XML_ATTR.get(name)
+    if rx is None:
+        rx = _XML_ATTR[name] = jsre('\\s' + name + '="([^"]*)"')
+    m = rx.search(tag)
+    return xml_text(m.group(1)) if m else None
+
+
+_RE_COLUMN_LETTERS = jsre(r'^([A-Z]+)')
+
+
+def col_index(ref):
+    m = _RE_COLUMN_LETTERS.search(js_string(ref) if js_truthy(ref) else '')
+    if not m:
+        return -1
+    c = 0
+    for ch in m.group(1):
+        c = c * 26 + (ord(ch) - 64)
+    return c - 1
+
+
+DATE_FMT_IDS = [14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]
+_RE_FMT_QUOTED = jsre(r'"[^"]*"')
+_RE_FMT_BRACKETS = jsre(r'\[[^\]]*\]')
+_RE_FMT_ESCAPED = jsre(r'\\.')
+_RE_FMT_DATE_LETTERS = jsre(r'[dmyhs]', 'i')
+_RE_FMT_GENERAL = jsre(r'^(general|@)$', 'i')
+
+
+def is_date_format(code):
+    c = js_string(code) if js_truthy(code) else ''
+    c = _RE_FMT_ESCAPED.sub('', _RE_FMT_BRACKETS.sub('', _RE_FMT_QUOTED.sub('', c)))
+    return bool(_RE_FMT_DATE_LETTERS.search(c)) and not _RE_FMT_GENERAL.search(c)
+
+
+_JS_FLOAT = re.compile(r'[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)')
+
+
+def js_parse_float(v):
+    """parseFloat(v)."""
+    m = _JS_FLOAT.match(('undefined' if v is None else js_string(v)).lstrip(_JS_WS_CHARS))
+    if not m:
+        return _NAN
+    if 'Infinity' in m.group():
+        return -_INF if m.group().startswith('-') else _INF
+    return float(m.group())
+
+
+def excel_date(v, date1904=False):
+    """Excel day numbers to 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'."""
+    x = js_parse_float(v)
+    if x != x or x in (_INF, -_INF) or x < 0 or x > 2958465:
+        return js_string(v)
+    days = math.floor(x)
+    secs = js_round((x - days) * 86400)
+    if secs >= 86400:
+        days += 1
+        secs -= 86400
+    base = _days_from_civil(1904, 1, 1) if date1904 else _days_from_civil(1899, 12, 30)
+    out = ymd(*_civil_from_days(base + days))
+    if secs:
+        out += ' ' + pad2(secs // 3600) + ':' + pad2((secs // 60) % 60)
+    return out
+
+
+# XML scanning patterns: [\s\S] means any character in both languages, and \b is ASCII.
+_X_DATE1904 = jsre(r'date1904="(1|true)"', 'i')
+_X_RELATIONSHIP = re.compile(r'<Relationship\b[^>]*>', re.ASCII)
+_X_LEADING_DOT = re.compile(r'^\./')
+_X_SI = re.compile(r'<si\b[\s\S]*?</si>', re.ASCII)
+_X_RPH = re.compile(r'<rPh\b[\s\S]*?</rPh>', re.ASCII)
+_X_T_RUN = re.compile(r'<t\b[^>]*>[\s\S]*?</t>|<t\b[^>]*/>', re.ASCII)
+_X_T_TEXT = re.compile(r'<t\b[^>]*>([\s\S]*?)</t>', re.ASCII)
+_X_T_TAGS = re.compile(r'^<t\b[^>]*>|</t>\Z', re.ASCII)
+_X_T_WHOLE = re.compile(r'<t\b[^>]*>[\s\S]*?</t>', re.ASCII)
+_X_NUMFMT = re.compile(r'<numFmt\b[^>]*>', re.ASCII)
+_X_CELLXFS = re.compile(r'<cellXfs\b[\s\S]*?</cellXfs>', re.ASCII)
+_X_XF = re.compile(r'<xf\b[^>]*>', re.ASCII)
+_X_SHEET = re.compile(r'<sheet\b[^>]*>', re.ASCII)
+_X_HIDDEN = jsre(r'state="(hidden|veryHidden)"')
+_X_ROW = re.compile(r'<row\b[\s\S]*?</row>|<row\b[^>]*/>', re.ASCII)
+_X_ROW_OPEN = re.compile(r'<row\b[^>]*>', re.ASCII)
+_X_CELL = re.compile(r'<c\b[^>]*/>|<c\b[^>]*>[\s\S]*?</c>', re.ASCII)
+_X_CELL_OPEN = re.compile(r'<c\b[^>]*>', re.ASCII)
+_X_VALUE = re.compile(r'<v>([\s\S]*?)</v>', re.ASCII)
+_X_INLINE = re.compile(r'<is>([\s\S]*?)</is>', re.ASCII)
+
+
+def _index(v):
+    """A JavaScript array index from a number (None when JavaScript would not find an element)."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def xlsx_to_rows(files):
+    """Reads the sheets of an .xlsx from its XML parts ({'xl/workbook.xml': text, ...})."""
+    def get(p):
+        if files.get(p) is not None:
+            return files[p]
+        return files['/' + p] if files.get('/' + p) is not None else None
+    wb = get('xl/workbook.xml')
+    if wb is None:
+        return {'error': 'This .xlsx has no workbook inside, so it could not be read.', 'sheets': [], 'rows': [], 'sheetName': ''}
+    date1904 = bool(_X_DATE1904.search(wb))
+    rels = {}
+    for t in _X_RELATIONSHIP.findall(get('xl/_rels/workbook.xml.rels') or ''):
+        target = xml_attr(t, 'Target') or ''
+        rels[_pkey(xml_attr(t, 'Id'))] = target[1:] if target[:1] == '/' else 'xl/' + _X_LEADING_DOT.sub('', target, count=1)
+    shared = []
+    for si in _X_SI.findall(get('xl/sharedStrings.xml') or ''):
+        txt = ''
+        for t in _X_T_RUN.findall(_X_RPH.sub('', si)):
+            m = _X_T_TEXT.search(t)
+            if m:
+                txt += xml_text(m.group(1))
+        shared.append(txt)
+    num_fmts, xfs = {}, []
+    st = get('xl/styles.xml') or ''
+    for t in _X_NUMFMT.findall(st):
+        num_fmts[_pkey(xml_attr(t, 'numFmtId'))] = xml_attr(t, 'formatCode') or ''
+    cx = _X_CELLXFS.search(st)
+    if cx:
+        for t in _X_XF.findall(cx.group(0)):
+            xfs.append(js_number(xml_attr(t, 'numFmtId') or 0))
+
+    def is_date_style(s):
+        i = _index(s)
+        if i is None or i >= len(xfs):
+            return False
+        fid = xfs[i]
+        return fid in DATE_FMT_IDS or (num_fmts.get(_pkey(fid)) is not None and is_date_format(num_fmts[_pkey(fid)]))
+    sheets = []
+    for t in _X_SHEET.findall(wb):
+        name = xml_attr(t, 'name') or 'Sheet'
+        hidden = bool(_X_HIDDEN.search(t))
+        path = rels.get(_pkey(xml_attr(t, 'r:id')))
+        xml = get(path) if path else None
+        if xml is None:
+            continue
+        rows = []
+        for row_xml in _X_ROW.findall(xml):
+            r_attr = xml_attr(_X_ROW_OPEN.search(row_xml).group(0), 'r')
+            ri = js_number(r_attr) - 1 if r_attr else len(rows)
+            cells = []
+            for c in _X_CELL.findall(row_xml):
+                opening = _X_CELL_OPEN.search(c).group(0)
+                ref, typ, s = xml_attr(opening, 'r'), xml_attr(opening, 't') or 'n', xml_attr(opening, 's')
+                ci = col_index(ref) if ref else len(cells)
+                vm = _X_VALUE.search(c)
+                v = xml_text(vm.group(1)) if vm else ''
+                if typ == 's':
+                    k = _index(js_number(v))
+                    out = shared[k] if k is not None and k < len(shared) else ''
+                elif typ == 'inlineStr':
+                    out = ''
+                    im = _X_INLINE.search(c)
+                    if im:
+                        for tt in _X_T_WHOLE.findall(im.group(1)):
+                            out += xml_text(_X_T_TAGS.sub('', tt))
+                elif typ == 'b':
+                    out = 'TRUE' if v == '1' else 'FALSE' if v == '0' else v
+                elif typ == 'e':
+                    out = ''
+                elif typ in ('str', 'd'):
+                    out = v
+                else:
+                    out = excel_date(v, date1904) if v != '' and is_date_style(js_number(s) if s is not None else None) else v
+                while len(cells) < ci:
+                    cells.append('')
+                if ci >= 0:  # cells[-1] in JavaScript sets a property, not an element
+                    if ci < len(cells):
+                        cells[ci] = clean_cell(out)
+                    else:
+                        cells.append(clean_cell(out))
+            while len(rows) < ri:
+                rows.append([])
+            k = _index(ri)
+            if k is not None:
+                if k < len(rows):
+                    rows[k] = cells
+                else:
+                    rows.append(cells)
+        width = max([len(r) for r in rows] + [0])
+        rows = [r + [''] * (width - len(r)) for r in rows]
+        while rows and not any(rows[-1]):
+            rows.pop()
+        sheets.append({'name': name, 'hidden': hidden, 'rows': rows})
+    first = next((s for s in sheets if not s['hidden'] and any(any(r) for r in s['rows'])), None) or (sheets[0] if sheets else None)
+    if not first:
+        return {'error': 'The workbook has no sheets with data.', 'sheets': sheets, 'rows': [], 'sheetName': ''}
+    return {'error': '', 'sheets': sheets, 'rows': first['rows'], 'sheetName': first['name']}
+
+
+# ---------------------------------------------------------------------------
+# Writing the squad list back out, after edits in the app
+# ---------------------------------------------------------------------------
+SQUAD_FIELDS = [
+    ['name', 'Name'], ['first', 'First name'], ['last', 'Surname'], ['positions', 'Positions'], ['positions2', 'More positions'],
+    ['fr', 'Front row trained'], ['rating', 'Rating'], ['team', 'Usual team'], ['aliases', 'Nickname'], ['phone', 'Mobile'],
+    ['role', 'Role'], ['kicker', 'Goal kicker'], ['status', 'Status'], ['until', 'Injured until'], ['notes', 'Notes'],
+]
+
+
+def squad_to_csv(players):
+    rows = [['Name', 'Positions', 'Front row trained', 'Rating', 'Usual team', 'Nickname', 'Mobile', 'Role', 'Goal kicker', 'Status', 'Injured until', 'Notes']]
+    for p in players:
+        rows.append([p['name'], p.get('posText') or '', 'Yes' if p.get('frFlag') is True else 'No' if p.get('frFlag') is False else '',
+                     js_string(p.get('rating')) if js_truthy(p.get('ratingGiven')) else '', p.get('team') or '', _join(p.get('aliases') or [], ', '),
+                     p.get('phone') or '', p.get('role') or '', 'Yes' if js_truthy(p.get('kicker')) else '', p.get('statusText') or '',
+                     p.get('injuredUntil') or '', p.get('notes') or ''])
+    return to_csv(rows)
+
+
+def new_player(name):
+    nm = js_trim(_RE_WS.sub(' ', js_string(name) if js_truthy(name) else ''))
+    parts = nm.split(' ')
+    return {'id': slug(nm), 'name': nm, 'first': parts[0], 'last': parts[-1] if len(parts) > 1 else '', 'aliases': [], 'phone': '', 'positions': [], 'posText': '',
+            'frFlag': None, 'fr': False, 'rating': 3, 'ratingGiven': False, 'team': '', 'role': '', 'kicker': False, 'injured': False, 'injuredUntil': '',
+            'statusText': '', 'notes': '', 'row': 0}
+
+
+_RE_NUMBER_SENDER = jsre('^[\\s+\\d()\\-.~\u200e\u202a\u202c]+$')
+
+
+def names_from_replies(unmatched):
+    """Names in the replies that are not in the squad yet, to start or extend a squad list."""
+    names, numbers, seen = [], [], {}
+    for u in unmatched or []:
+        raw = u.get('name') or ''
+        if phone_key(raw) and _RE_NUMBER_SENDER.search(raw):
+            if js_trim(raw) not in numbers:
+                numbers.append(js_trim(raw))
+            continue
+        nm = title_case(js_trim(_RE_WS.sub(' ', _not_name_to_spaces(clean_sender_name(raw)))))
+        k = norm(nm)
+        if not k or seen.get(k):
+            continue
+        seen[k] = True
+        names.append(nm)
+    return {'names': names, 'numbers': numbers}
+
+
 def run(state):
     """Everything in one call: the browser app and the tests use this."""
     settings = state['settings'] if js_truthy(state.get('settings')) else default_settings()
-    squad = read_squad(state.get('squadText') or '', {'format': settings.get('format'), 'year': state.get('year')})
+    cols = state.get('squadColumns')
+    use_cols = isinstance(cols, dict) and js_truthy(cols.get('map'))
+    squad = read_squad(state.get('squadText') or '', {'format': settings.get('format'), 'year': state.get('year'),
+                                                      'columns': cols['map'] if use_cols else None,
+                                                      'headerRow': cols.get('headerRow') if isinstance(cols, dict) else 0})
     sources = []
     for s in state.get('sources') or []:
         r = read_replies(s['text'], {'kind': None if s.get('kind') == 'auto' else s.get('kind'), 'filename': s.get('filename'), 'since': s.get('since'),
@@ -3134,4 +3433,6 @@ JS_API = {
     'teamMessage': team_message, 'chaseMessage': chase_message, 'selectionRows': selection_rows, 'statusWord': status_word, 'makeICS': make_ics, 'fixtureEvents': fixture_events,
     'fixtureTitle': fixture_title, 'fixtureLine': fixture_line, 'historyEntries': history_entries, 'historyRows': history_rows, 'readHistory': read_history,
     'seasonStats': season_stats, 'depthByWeek': depth_by_week, 'makeProject': make_project, 'readProject': read_project, 'run': run, 'plural': plural, 'listText': list_text,
+    'chatEntry': chat_entry, 'xlsxToRows': xlsx_to_rows, 'excelDate': excel_date, 'squadToCSV': squad_to_csv, 'newPlayer': new_player,
+    'namesFromReplies': names_from_replies,
 }

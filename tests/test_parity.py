@@ -81,10 +81,8 @@ def differences(a, b, path='', out=None, limit=25):
 
 
 def folded_lines(ics):
-    """Calendar lines that go through icsFold. The JavaScript writes UID and the alarm's DESCRIPTION
-    without folding (see the hand-over notes), so those two are left out of the 75-octet check."""
-    lines = ics.split('\r\n')
-    return [l for i, l in enumerate(lines) if not l.startswith('UID:') and not (i and lines[i - 1] == 'ACTION:DISPLAY')]
+    """Every calendar line: since the loop 1 fixes the UID and the alarm's DESCRIPTION are folded too."""
+    return ics.split('\r\n')
 
 
 class ParityCase(unittest.TestCase):
@@ -249,7 +247,8 @@ class VariationParity(ParityCase):
         self.assertNotIn('sam-okoro', [s['id'] for s in first['starters']] + [b['id'] for b in first['bench']])
 
 
-MESSY = sorted(glob.glob(os.path.join(ROOT, 'samples', 'messy', '*'))) + sorted(glob.glob(os.path.join(ROOT, 'samples', 'templates', '*')))
+MESSY = sorted(p for p in glob.glob(os.path.join(ROOT, 'samples', 'messy', '*')) + glob.glob(os.path.join(ROOT, 'samples', 'templates', '*'))
+               if p.endswith(('.csv', '.txt')))
 
 
 @unittest.skipUnless(NODE, SKIP)
@@ -632,3 +631,174 @@ class FixParity(ParityCase):
         self.assertSameCalls([job('readSquad', squad), job('readHistory', history, players, {'matchFixes': fixes}), job('readHistory', history, players),
                               job('historyRows', read['history'], players), job('matchName', 'constructor', players, {}),
                               job('buildAvailability', players, [{'label': 'l', 'kind': 'list', 'replies': [{'sender': 'Constructor', 'when': '', 'text': 'in', 'status': 'in', 'cue': 'in', 'conds': {}, 'about': '', 'row': 1}, {'sender': 'constructor', 'when': '', 'text': 'out', 'status': 'out', 'cue': 'out', 'conds': {}, 'about': '', 'row': 2}]}], {'manual': {'constructor-p': 'maybe'}})])
+
+
+XLSX_PATTERN = '^xl/(workbook\\.xml|_rels/workbook\\.xml\\.rels|sharedStrings\\.xml|styles\\.xml|worksheets/[^/]+\\.xml)$'
+
+
+def zip_parts(path, pattern=None):
+    """The entries of a .zip read with Python's zipfile, as the CLI reads them."""
+    import re
+    import zipfile
+    rx = re.compile(pattern) if pattern else None
+    with zipfile.ZipFile(path) as z:
+        names = [i.filename for i in z.infolist() if not i.filename.endswith('/')]
+        return {'names': names, 'parts': {n: z.read(n).decode('utf-8-sig', errors='replace') for n in names if not rx or rx.search(n)}}
+
+
+def workbook(sheets, shared=None, styles=None, date1904=False, target='worksheets/sheet%d.xml'):
+    """The XML parts of an .xlsx: sheets are (name, state, rows xml)."""
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    wb = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook %s><workbookPr%s/><sheets>' % (ns, ' date1904="1"' if date1904 else '')
+          + ''.join('<sheet name="%s" sheetId="%d"%s r:id="rId%d"/>' % (n, i + 1, ' state="%s"' % st if st else '', i + 1) for i, (n, st, _) in enumerate(sheets))
+          + '</sheets></workbook>')
+    rels = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            + ''.join('<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="%s"/>' % (i + 1, target % (i + 1))
+                      for i in range(len(sheets))) + '</Relationships>')
+    files = {'xl/workbook.xml': wb, 'xl/_rels/workbook.xml.rels': rels}
+    for i, (_, _, xml) in enumerate(sheets):
+        files['xl/worksheets/sheet%d.xml' % (i + 1)] = '<worksheet %s><sheetData>%s</sheetData></worksheet>' % (ns, xml)
+    if shared is not None:
+        files['xl/sharedStrings.xml'] = '<sst count="%d">%s</sst>' % (len(shared), ''.join(shared))
+    if styles is not None:
+        files['xl/styles.xml'] = styles
+    return files
+
+
+STYLES = ('<styleSheet><numFmts count="4"><numFmt numFmtId="164" formatCode="dd/mm/yyyy\\ hh:mm"/><numFmt numFmtId="165" formatCode="&quot;Day &quot;0"/>'
+          '<numFmt numFmtId="166" formatCode="[$-809]dd mmmm yyyy;@"/><numFmt numFmtId="167" formatCode="0.00"/></numFmts>'
+          '<cellXfs count="7"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/><xf numFmtId="167"/><xf numFmtId="22"/></cellXfs></styleSheet>')
+EDGE_ROWS = (
+    '<row r="1"><c r="A1" t="inlineStr"><is><t>Tom &amp; Jerry</t></is></c><c r="B1" t="inlineStr"><is><r><t>Ab</t></r><r><t xml:space="preserve"> cd </t></r></is></c>'
+    '<c r="C1" t="b"><v>1</v></c><c r="D1" t="b"><v>0</v></c><c r="E1" t="e"><v>#N/A</v></c><c r="F1" t="str"><f>A1&amp;"x"</f><v>Tom x</v></c>'
+    '<c r="G1" t="d"><v>2026-12-05T00:00:00</v></c><c r="H1" t="s"><v>0</v></c><c r="I1" t="s"><v>1</v></c><c r="J1" t="s"><v>2</v></c><c r="K1" t="s"><v>3</v></c><c r="L1" t="s"><v>9</v></c><c r="M1" t="s"><v>x</v></c></row>'
+    '<row r="2"/><row r="4"><c r="B4" s="1"><v>45996</v></c><c r="E4" s="2"><v>45996.6875</v></c><c s="3"><v>7</v></c><c r="AA4" s="4"><v>45996.25</v></c></row>'
+    '<row><c r="A5" s="5"><v>3.5</v></c><c r="B5" s="6"><v>45996.99999</v></c><c r="C5" t="s"><v></v></c><c r="D5"><v>12345678901</v></c><c r="1X"><v>dropped</v></c></row>'
+    '<row r="7"><c r="C7" t="n"/><c r="D7"><v>  </v></c></row><row r="9"><c r="A9" t="inlineStr"><is><t></t></is></c></row>'
+)
+EDGE_SHARED = ['<si><r><t>Ki</t></r><r><t>yo</t></r><rPh sb="0" eb="1"><t>KI</t></rPh></si>', '<si><t/></si><si><t>after the empty one</t></si>',
+               '<si><t>a&#x1F3C9;b&#65;&#0;&#x110000;</t></si>']
+
+
+@unittest.skipUnless(NODE, SKIP)
+class SpreadsheetParity(ParityCase):
+    """Workbooks and zipped chat exports: xlsx_to_rows, excel_date and chat_entry against the JavaScript."""
+
+    def test_sample_workbooks_and_zip(self):
+        for rel in ('squad-register.xlsx', os.path.join('messy', 'forms-export.xlsx'), os.path.join('messy', 'whatsapp-iphone-export.zip')):
+            path = os.path.join(ROOT, 'samples', rel)
+            with self.subTest(file=rel):
+                js_zip = js(job('__zipParts', path, XLSX_PATTERN if rel.endswith('.xlsx') else ''))
+                py_zip = zip_parts(path, XLSX_PATTERN if rel.endswith('.xlsx') else None)
+                self.assertEqual(js_zip['error'], '')
+                self.assertEqual((js_zip['names'], js_zip['parts']), (py_zip['names'], py_zip['parts']))
+                if rel.endswith('.xlsx'):
+                    rows = js(job('xlsxToRows', js_zip['parts']))
+                    self.assertSame(M.xlsx_to_rows(py_zip['parts']), rows, 'xlsxToRows')
+                    text = M.to_csv(rows['rows'])
+                    self.assertSameCalls([job('toCSV', rows['rows']), job('readSquad', text), job('readReplies', text, {'filename': os.path.basename(rel)}),
+                                          job('findColumns', rows['rows'], M.REPLY_COLUMNS), job('findColumns', rows['rows'], M.SQUAD_COLUMNS)])
+                else:
+                    self.assertSameCalls([job('chatEntry', js_zip['names'])])
+                    self.assertEqual(js_zip['parts']['_chat.txt'], support.read_sample('whatsapp-chat.txt'))
+        sheets = js(job('xlsxToRows', zip_parts(os.path.join(ROOT, 'samples', 'squad-register.xlsx'), XLSX_PATTERN)['parts']))
+        self.assertEqual((sheets['sheetName'], [s['hidden'] for s in sheets['sheets']]), ('Registrations', [False, True]))
+
+    def test_zip_files_made_here(self):
+        import tempfile
+        import zipfile
+        files = workbook([('Lookups', 'hidden', '<row r="1"><c r="A1" t="inlineStr"><is><t>secret</t></is></c></row>'), ('Players', None, EDGE_ROWS)],
+                         shared=EDGE_SHARED, styles=STYLES)
+        with tempfile.TemporaryDirectory() as tmp:
+            for method in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED):
+                path = os.path.join(tmp, 'made-%d.xlsx' % method)
+                with zipfile.ZipFile(path, 'w', method) as z:
+                    z.writestr('[Content_Types].xml', '<Types/>')
+                    for name, text in files.items():
+                        z.writestr(name, ('\ufeff' if name.endswith('styles.xml') else '') + text)
+                js_zip = js(job('__zipParts', path, XLSX_PATTERN))
+                self.assertEqual(js_zip['parts'], zip_parts(path, XLSX_PATTERN)['parts'])
+                self.assertSame(M.xlsx_to_rows(js_zip['parts']), js(job('xlsxToRows', js_zip['parts'])), 'xlsxToRows (zip method %d)' % method)
+            chat = os.path.join(tmp, 'chat.zip')
+            with zipfile.ZipFile(chat, 'w', zipfile.ZIP_DEFLATED) as z:
+                z.writestr('__MACOSX/WhatsApp Chat - Corvid/._chat.txt', 'junk')
+                z.writestr('WhatsApp Chat - Corvid/IMG-0001.jpg', 'x')
+                z.writestr('WhatsApp Chat - Corvid/_chat.txt', support.read_sample('whatsapp-chat.txt'))
+            js_zip = js(job('__zipParts', chat, ''))
+            self.assertEqual(js_zip['parts'], zip_parts(chat)['parts'])
+            self.assertSameCalls([job('chatEntry', js_zip['names'])])
+
+    def test_hand_made_workbooks(self):
+        hidden_first = [('Hidden', 'hidden', '<row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c></row>'), ('Players', None, EDGE_ROWS)]
+        all_hidden = [('One', 'veryHidden', '<row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'), ('Two', 'hidden', '')]
+        cases = [
+            workbook(hidden_first, shared=EDGE_SHARED, styles=STYLES),
+            workbook(hidden_first, shared=EDGE_SHARED, styles=STYLES, date1904=True),
+            workbook(hidden_first, shared=EDGE_SHARED, styles=STYLES, target='/xl/worksheets/sheet%d.xml'),
+            workbook(hidden_first, shared=EDGE_SHARED, styles=STYLES, target='./worksheets/sheet%d.xml'),
+            workbook(hidden_first),                          # no shared strings or styles
+            workbook(all_hidden), workbook([('Empty', None, '')]), workbook([]),
+            {'xl/styles.xml': STYLES}, {},
+            dict(workbook([('S', None, EDGE_ROWS)], shared=EDGE_SHARED, styles=STYLES.replace('<cellXfs count="7">', '<cellXfs count="7"><xf numFmtId="x"/>'))),
+            {'/' + k: v for k, v in workbook([('S', None, EDGE_ROWS)], shared=EDGE_SHARED).items()},
+        ]
+        self.assertSameCalls([job('xlsxToRows', f) for f in cases])
+
+    def test_excel_dates_and_chat_names(self):
+        values = ['0', '0.5', '1', '59', '60', '61', '45996', '45996.6875', '45996.99999', '45996.999999', '2958465', '2958466', '-1', 'abc', '', ' 12.5e1xyz',
+                  '1e5', '.5', 'Infinity', 45996, 45996.25, None]
+        jobs = [job('excelDate', v, d) for v in values for d in (False, True)]
+        names = [['_chat.txt'], ['WhatsApp Chat with Corvid.txt', 'notes.txt'], ['__MACOSX/_chat.txt', 'a/_CHAT.TXT'], ['readme.md', 'IMG.jpg'], [],
+                 ['x/y/whatsapp.TXT', 'z.txt'], ['folder/_chat.txt.bak', 'other.txt']]
+        jobs += [job('chatEntry', n) for n in names]
+        self.assertSameCalls(jobs)
+
+    def test_squad_writing(self):
+        texts = [support.read_sample('squad.csv'), support.read_sample('messy', 'squad-export-semicolons.csv'),
+                 M.to_csv(M.xlsx_to_rows(zip_parts(os.path.join(ROOT, 'samples', 'squad-register.xlsx'), XLSX_PATTERN)['parts'])['rows'])]
+        jobs = []
+        for text in texts:
+            players = js(job('readSquad', text))['players']
+            jobs.append(job('squadToCSV', players))
+            jobs.append(job('readSquad', js(job('squadToCSV', players))))
+        jobs += [job('newPlayer', n) for n in ['Tom  Hadley ', '', None, 'Constructor', 'Se\u00e1n O\u2019Brien', 'Cher', ' \u00a0 ']]
+        state = support.sample_state()
+        empty = dict(state, squadText='')
+        unmatched = [js(job('run', empty))['availability']['unmatched']]
+        messy = copy.deepcopy(state)
+        for name in ('team-app-attendance.csv', 'pasted-list.txt', 'android-chat-us-dates.txt'):
+            messy['sources'].append({'label': name, 'kind': 'auto', 'filename': name, 'text': support.read_sample('messy', name)})
+        unmatched.append(js(job('run', messy))['availability']['unmatched'])
+        unmatched.append([{'name': '+44 7700 900779'}, {'name': '\u202a+44 7700 900779\u202c'}, {'name': '~\u202fDanny K (2nds)'}, {'name': 'danny k'},
+                          {'name': '07700 900 123'}, {'name': 'Jo \U0001F3C9 Bloggs'}, {'name': ''}, {}, {'name': '12345'}, {'name': "o'neill-SMITH"}])
+        jobs += [job('namesFromReplies', u) for u in unmatched] + [job('namesFromReplies', None)]
+        self.assertSameCalls(jobs)
+
+    def test_squad_columns_and_project(self):
+        state = support.sample_state()
+        register = M.to_csv(M.xlsx_to_rows(zip_parts(os.path.join(ROOT, 'samples', 'squad-register.xlsx'), XLSX_PATTERN)['parts'])['rows'])
+        with_cols = dict(copy.deepcopy(state), squadText=register, squadColumns={'headerRow': 1, 'map': {'name': 0, 'positions': 1, 'fr': 2, 'rating': 3, 'team': 4, 'phone': 5}})
+        odd_cols = dict(copy.deepcopy(state), squadColumns={'headerRow': 0, 'map': {'name': 0, 'positions': None, 'team': 4}})
+        no_map = dict(copy.deepcopy(state), squadColumns={'headerRow': 3})
+        states = [with_cols, odd_cols, no_map]
+        for st, expected in zip(states, js([job('run', s) for s in states])):
+            self.assertSame(M.run(copy.deepcopy(st)), expected, 'run with squadColumns')
+        made = js(job('makeProject', with_cols))
+        self.assertSame(py('makeProject', with_cols), made, 'makeProject')
+        texts = [json.dumps(made), json.dumps(dict(made, squadColumns={'headerRow': 2})), json.dumps(dict(made, squadColumns=[1])), json.dumps(dict(made, squadColumns='x'))]
+        self.assertSameCalls([job('readProject', t) for t in texts])
+
+    def test_header_matching_order(self):
+        rows = [['ID', 'Start time', 'Completion time', 'Email', 'Name', 'Are you available?', 'Anything we should know?'], ['1', '2026-12-01 08:13', '2026-12-01 08:14', 'x', 'Tom', 'Yes', 'late']]
+        flipped = [[r[0], r[2], r[1]] + r[3:] for r in rows]
+        squadish = [['Players list', 'Full name', 'Player', 'Name of player', 'Position 1', 'Other positions'], ['', 'Tom Hadley', 'Tom', 'T', 'LH', 'TH']]
+        self.assertSameCalls([job('findColumns', r, spec) for r in (rows, flipped, squadish) for spec in (M.REPLY_COLUMNS, M.SQUAD_COLUMNS, M.HISTORY_COLUMNS)]
+                             + [job('readReplyTable', M.to_csv(r)) for r in (rows, flipped)])
+
+    def test_long_calendar_lines(self):
+        events = [{'date': '2026-12-05', 'title': '1st XV away at ' + 'Llanfairpwllgwyngyll ' * 6, 'start': 600, 'end': 900, 'alarm': 120},
+                  {'date': '2026-12-05', 'title': 'Caf\u00e9 \U0001F3C9 ' * 20, 'alarm': 45}, {'date': '2026-12-05', 'title': 'Constructor', 'alarm': 0}]
+        ics = js(job('makeICS', events, '20261130T180000Z'))
+        self.assertTrue(all(len(line.encode('utf-8')) <= 75 for line in ics.split('\r\n')))
+        self.assertIn('\r\nUID:1st-xv-away-at-llanfairpwllgwyngyll-llan-2026-12-05-0@selection-night\r\n', ics)  # slug cut to 40 characters
+        self.assertSameCalls([job('makeICS', events, '20261130T180000Z')])

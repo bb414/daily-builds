@@ -423,6 +423,53 @@ class FixedBehaviourTests(unittest.TestCase):
         self.assertEqual((wa['system'], [m['sender'] for m in wa['messages']]), (2, ['Tom', 'Tom']))
 
 
+class SpreadsheetTests(unittest.TestCase):
+    """Workbooks, zipped chats and writing a squad list (the browser app's spreadsheet support)."""
+
+    @staticmethod
+    def parts(*rel):
+        import re
+        import zipfile
+        pattern = re.compile(r'^xl/(workbook\.xml|_rels/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets/[^/]+\.xml)$')
+        with zipfile.ZipFile(support.sample_path(*rel)) as z:
+            return {n: z.read(n).decode('utf-8') for n in z.namelist() if pattern.match(n)}
+
+    def test_squad_register(self):
+        x = M.xlsx_to_rows(self.parts('squad-register.xlsx'))
+        self.assertEqual((x['error'], x['sheetName']), ('', 'Registrations'))
+        self.assertEqual([(s['name'], s['hidden']) for s in x['sheets']], [('Registrations', False), ('Lookups', True)])
+        squad = M.read_squad(M.to_csv(x['rows']))
+        self.assertEqual((len(squad['players']), squad['columns']['headerRow']), (60, 1))
+        tom = squad['players'][0]
+        self.assertEqual((tom['name'], tom['phone'], tom['fr'], tom['rating']), ('Tom Hadley', '7700900879', True, 4))
+
+    def test_forms_export(self):
+        x = M.xlsx_to_rows(self.parts('messy', 'forms-export.xlsx'))
+        self.assertEqual(x['rows'][1][1:3], ['2026-12-01 08:13', '2026-12-01 08:14'])
+        replies = M.read_replies(M.to_csv(x['rows']), {'filename': 'forms-export.xlsx'})['replies']
+        self.assertEqual((replies[0]['sender'], replies[0]['when'], replies[0]['status']), ('Dom Achterberg', '2026-12-01T08:14', 'out'))  # completion time
+
+    def test_excel_dates(self):
+        self.assertEqual([M.excel_date(v) for v in ('45996', '45996.6875', '61', '0.5', 'abc', '-1')],
+                         ['2025-12-05', '2025-12-05 16:30', '1900-03-01', '1899-12-30 12:00', 'abc', '-1'])
+        self.assertEqual(M.excel_date('45996', True), '2029-12-06')
+        self.assertTrue(M.is_date_format('dd/mm/yyyy') and not M.is_date_format('"Day "0') and not M.is_date_format('General'))
+
+    def test_chat_entry(self):
+        self.assertEqual(M.chat_entry(['__MACOSX/_chat.txt', 'Chat/_chat.txt', 'notes.txt']), 'Chat/_chat.txt')
+        self.assertEqual(M.chat_entry(['IMG.jpg', 'WhatsApp Chat with Corvid.txt', 'a.txt']), 'WhatsApp Chat with Corvid.txt')
+        self.assertEqual(M.chat_entry(['IMG.jpg']), '')
+
+    def test_squad_round_trip_and_new_players(self):
+        players = M.read_squad(support.read_sample('squad.csv'))['players']
+        again = M.read_squad(M.squad_to_csv(players))['players']
+        for key in ('name', 'positions', 'fr', 'rating', 'team', 'role', 'kicker', 'aliases', 'phone', 'injured'):
+            self.assertEqual([p[key] for p in again], [p[key] for p in players], key)
+        self.assertEqual(M.new_player('  Jo   Bloggs ')['id'], 'jo-bloggs')
+        found = M.names_from_replies([{'name': '+44 7700 900779'}, {'name': '~ danny k (2nds)'}, {'name': 'Danny K'}, {'name': 'Ade'}])
+        self.assertEqual(found, {'names': ['Danny K', 'Ade'], 'numbers': ['+44 7700 900779']})
+
+
 class JavaScriptBehaviourTests(unittest.TestCase):
     def test_math_round(self):
         self.assertEqual([M.js_round(x) for x in (2.5, -2.5, 0.49999999999999994, 1.4, -0.6)], [3, -2, 0, 1, -1])
