@@ -36,15 +36,17 @@ def sample_block():
     return copy.deepcopy(_BLOCK['sample'])
 
 
-def sample_state(history=None):
-    """The app's sample project, built as sampleState() in app/index.html does, from the files in samples/."""
+def sample_state(history=None, training=False):
+    """The app's sample project, built as sampleState() in app/index.html does, from the files in samples/.
+    The training register is left out unless asked for, so the older tests see the project they were written for."""
     block = sample_block()
     squad = read_sample('squad.csv')
     if history is None:
         history = M.read_history(read_sample('season-so-far.csv'), M.read_squad(squad)['players'])['history']
     sources = [{'label': s['label'], 'kind': s['kind'], 'filename': s['filename'], 'text': read_sample(s['filename'])} for s in block['sources']]
     return {'club': block['club'], 'settings': M.default_settings(), 'squadText': squad, 'sources': sources,
-            'fixtures': block['fixtures'], 'manual': {}, 'matchFixes': {}, 'locks': {}, 'history': history}
+            'fixtures': block['fixtures'], 'manual': {}, 'matchFixes': {}, 'locks': {}, 'history': history,
+            **({'trainingText': read_sample('training-register.csv')} if training else {})}
 
 
 _RUN = {}

@@ -716,7 +716,7 @@ describe('Law 3.8 helpers', () => {
     assert.deepEqual(M.planBenches(U15, three, 12).bench, [8, 0, 0]);
   });
   it('a player marked front-row trained with no front-row position can cover any front-row role', () => {
-    assert.deepEqual([1, 2, 3].map((n) => M.fitAt(BY_ID['euan-mcallister'], n, U15)), [60, 60, 60]);
+    assert.deepEqual([1, 2, 3].map((n) => M.fitAt(BY_ID['euan-mcallister'], n, U15)), [72, 72, 72], 'above the out-of-position line (70)');
     assert.equal(M.fitAt(BY_ID['euan-mcallister'], 2, U15, [2]), 82, 'an offer still scores higher');
     const pos = ['Loosehead', 'Hooker', 'Tighthead', 'Lock', 'Lock', 'Blindside', 'Openside', 'Number 8', 'Scrum-half', 'Fly-half', 'Left wing', 'Inside centre', 'Outside centre', 'Right wing', 'Full-back'];
     const rows = pos.map((p, i) => ['Starter ' + i + ' Smith', p, i < 3 ? 'Yes' : '', 3]).concat([['Bench Generic', 'Flanker', 'Yes', 3], ['Bench Wing', 'Wing', '', 3], ['Bench Nine', 'Scrum-half', '', 3]]);
@@ -1373,12 +1373,15 @@ describe('Teams marked as sent: snapshot, diffTeams, repairTeams and changeMessa
   it('kept players carry the stay bonus and say so', () => {
     const [t1] = TOM.selection.teams;
     assert.deepEqual(t1.starters[1].parts, { fit: 100, ability: 36, fair: 0, pull: 10, maybe: 0, late: 0, total: 176, stay: 30 });
-    assert.equal(t1.starters[1].reason, 'first-choice position, usual team, kept from the team sent; next best Ollie Brennan, 124 points to 176');
+    assert.equal(t1.starters[1].reason, 'first-choice position, usual team, kept from the team sent; next best Ollie Brennan, 94 points to 176', 'the rival pays the moving cost too');
     assert.equal(t1.starters[0].parts.stay, undefined, 'Callum moved up, so no bonus at 1');
     assert.ok(t1.starters.slice(1).every((s) => s.parts.stay === 30));
     assert.match(t1.bench[0].reason, /; kept from the team sent$/);
     assert.doesNotMatch(t1.bench[1].reason, /kept from the team sent/, 'Dan Whitcombe is new to the bench');
     assert.deepEqual(t1.starters[0].parts, { fit: 100, ability: 36, fair: 0, pull: 10, maybe: 0, late: 0, total: 116, move: -30 }, 'a replacement moving up pays the moving cost');
+    const euan = TOM.selection.teams[1].starters[2];
+    assert.deepEqual([euan.id, euan.parts.fit, euan.reason], ['euan-mcallister', 72, 'front-row trained, usual team, moved since the team was sent']);
+    assert.ok(!TOM.selection.teams[1].checks.find((c) => c.title === 'Out of position').ids.includes('euan-mcallister'));
     assert.match(t1.starters[0].reason, /^first-choice position, usual team, moved since the team was sent;/);
     assert.equal(t1.bench[1].parts.move, -30, 'Dan Whitcombe comes up from the 2nd XV');
   });
@@ -1534,7 +1537,7 @@ describe('The weeks ahead: readAhead, aheadWeeks and shoutMessage', () => {
     assert.deepEqual(AHEAD.weeks.map((w) => w.date), ['2026-12-12', '2026-12-19', '2027-01-09', '2027-01-16']);
     assert.equal(AHEAD.weeks[0].header, 'Which Saturdays can you play? [12 Dec]');
     assert.deepEqual([AHEAD.rows.length, AHEAD.problems], [57, []]);
-    assert.deepEqual(AHEAD.rows[1], { name: 'Kofi Mensah', statuses: ['in', 'out', 'in', 'in'], note: 'Away for Christmas from the 18th', row: 3 });
+    assert.deepEqual(AHEAD.rows[1], { name: 'Kofi Mensah', statuses: ['in', 'out', 'in', 'in'], note: 'Away for Christmas from the 18th', row: 3, when: '2026-12-02T09:07' });
     const tally = AHEAD.weeks.map((w, i) => AHEAD.rows.reduce((o, r) => { o[r.statuses[i]] = (o[r.statuses[i]] || 0) + 1; return o; }, {}));
     assert.deepEqual(tally, [{ in: 47, maybe: 4, out: 6 }, { in: 43, out: 10, maybe: 4 }, { in: 46, maybe: 6, out: 5 }, { in: 49, out: 7, maybe: 1 }]);
   });
@@ -1542,8 +1545,8 @@ describe('The weeks ahead: readAhead, aheadWeeks and shoutMessage', () => {
     const r = M.readAhead('Timestamp,Name,Sat 12 Dec,Sat 19 Dec,Notes\n01/12/2026 10:00,Tom Hadley,Yes,No,\n02/12/2026 11:00,Kofi Mensah,,Maybe,\n' +
       '03/12/2026 12:00,Tom Hadley,No,Yes,changed\n04/12/2026,Rhys Pengelly,Dunno mate,Accepted,\n,,,,\n05/12/2026,,Yes,Yes,\n', { today: '2026-11-30' });
     assert.deepEqual(r.weeks, [{ header: 'Sat 12 Dec', date: '2026-12-12' }, { header: 'Sat 19 Dec', date: '2026-12-19' }]);
-    assert.deepEqual(r.rows, [{ name: 'Tom Hadley', statuses: ['out', 'in'], note: 'changed', row: 4 }, { name: 'Kofi Mensah', statuses: ['none', 'maybe'], note: '', row: 3 },
-      { name: 'Rhys Pengelly', statuses: ['unclear', 'in'], note: '', row: 5 }]);
+    assert.deepEqual(r.rows, [{ name: 'Tom Hadley', statuses: ['out', 'in'], note: 'changed', row: 4, when: '2026-12-03T12:00' },
+      { name: 'Kofi Mensah', statuses: ['none', 'maybe'], note: '', row: 3, when: '2026-12-02T11:00' }, { name: 'Rhys Pengelly', statuses: ['unclear', 'in'], note: '', row: 5, when: '2026-12-04T00:00' }]);
     assert.deepEqual(r.problems, [{ row: 5, text: 'Could not tell what "Dunno mate" means for Rhys Pengelly on Sat 12 Dec.' }, { row: 7, text: 'Row 7 has no name, so it was skipped.' }]);
     assert.deepEqual(M.readAhead('Name,12/12/2026,2026-12-19\nTom,Yes,No\n').weeks.map((w) => w.date), ['2026-12-12', '2026-12-19']);
     assert.deepEqual(M.readAhead('First name,Surname,Sat 12 Dec\nTom,Hadley,Yes\n', { year: 2026 }).rows[0].name, 'Tom');
@@ -1560,8 +1563,8 @@ describe('The weeks ahead: readAhead, aheadWeeks and shoutMessage', () => {
     assert.deepEqual(AW.weeks.map(brief), [
       ['2026-12-12', 'tight', { in: 47, out: 6, maybe: 4, unclear: 0, none: 3 }, 10, 1, 49, 0, 1, ['23/23', '18/20']],
       ['2026-12-19', 'short', { in: 43, out: 10, maybe: 4, unclear: 0, none: 3 }, 4, 1, 45, 0, 7, ['18/23', '17/20']],
-      ['2027-01-09', 'ok', { in: 45, out: 6, maybe: 6, unclear: 0, none: 3 }, 11, 0, 47, 0, 0, ['23/23', '20/20']],
-      ['2027-01-16', 'ok', { in: 48, out: 8, maybe: 1, unclear: 0, none: 3 }, 11, 0, 50, 0, 0, ['23/23', '20/20']]]);
+      ['2027-01-09', 'ok', { in: 46, out: 5, maybe: 6, unclear: 0, none: 3 }, 12, 0, 48, 0, 0, ['23/23', '20/20']],
+      ['2027-01-16', 'ok', { in: 49, out: 7, maybe: 1, unclear: 0, none: 3 }, 12, 0, 51, 0, 0, ['23/23', '20/20']]]);
     assert.deepEqual(AW.weeks.map((w) => w.text), ['2nd XV: 18 named of 20', '1st XV: 18 named of 23; 2nd XV: no trained front row, short of starters', 'Every team can be named in full', 'Every team can be named in full']);
     assert.deepEqual(AW.weeks[1].teams[1].red, ['Short of starters', 'No contested scrums', 'Front-row numbers (Law 3.8)', 'Front-row replacements']);
     assert.deepEqual([AW.weeks[0].placesWanted, AW.weeks[0].frWanted], [43, 11]);
@@ -1574,12 +1577,14 @@ describe('The weeks ahead: readAhead, aheadWeeks and shoutMessage', () => {
     const back = Math.round(none.reduce((sum, id) => { const s = ss.players.find((x) => x.id === id); return sum + (s.picked + s.availNotPicked) / ss.weekends; }, 0));
     AW.weeks.forEach((w) => assert.equal(w.expected, w.counts.in + back, w.date));
   });
-  it('injured players are out until their return date', () => {
+  it('injured players are out until their return date; with no date, their own "in" counts', () => {
     assert.deepEqual(AHEAD.rows.find((r) => r.name === 'Harvey Linden').statuses, ['out', 'out', 'in', 'in'], 'he says he is back in January');
-    assert.deepEqual(AW.weeks.map((w) => w.frIn), [10, 4, 11, 11], 'no return date: Harvey Linden stays out even in January');
-    const healed = M.readSquad(SAMPLE.squadText.replace('Injured (calf)', 'Injured until 01/01/2027')).players;
-    assert.equal(healed.find((p) => p.id === 'harvey-linden').injuredUntil, '2027-01-01');
-    assert.deepEqual(M.aheadWeeks(healed, AHEAD, M.defaultSettings(), { history: HISTORY }).weeks.map((w) => w.frIn), [10, 4, 12, 12]);
+    assert.deepEqual(AW.weeks.map((w) => w.frIn), [10, 4, 12, 12], 'no return date on the squad list: his "in" for January counts');
+    const until = (d) => M.readSquad(SAMPLE.squadText.replace('Injured (calf)', 'Injured until ' + d)).players;
+    assert.equal(until('12/01/2027').find((p) => p.id === 'harvey-linden').injuredUntil, '2027-01-12');
+    assert.deepEqual(M.aheadWeeks(until('12/01/2027'), AHEAD, M.defaultSettings(), { history: HISTORY }).weeks.map((w) => w.frIn), [10, 4, 11, 12], 'the return date wins over his "in" for 9 Jan');
+    const maybe = M.readAhead(SAMPLE.aheadText.replace('Harvey Linden,No,No,Yes,Yes', 'Harvey Linden,No,No,Maybe,Maybe'), { today: '2026-11-30' });
+    assert.deepEqual(M.aheadWeeks(PLAYERS, maybe, M.defaultSettings(), { history: HISTORY }).weeks.map((w) => [w.frIn, w.frMaybe]), [[10, 1], [4, 1], [11, 0], [11, 0]], 'only an "in" lifts the injury');
   });
   it('aheadWeeks lists names it cannot match and skips ignored ones', () => {
     const ah = M.readAhead(SAMPLE.aheadText + '01/12/2026 08:00:00,Zebedee Quux,Yes,Yes,Yes,Yes,\n01/12/2026 08:00:00,Spam Bot,Yes,Yes,Yes,Yes,\n', { today: '2026-11-30' });
@@ -1606,21 +1611,165 @@ describe('The weeks ahead: readAhead, aheadWeeks and shoutMessage', () => {
   });
 });
 
+describe('Regressions: "next best" points and dates without a year (BUG 16 and 17, fixed in the model)', () => {
+  it('BUG 16: after a repair the next best is scored with the same stay and moving parts', () => {
+    const tom = runSample((st) => { st.sent = M.snapshot(BASE.selection); st.manual = { 'tom-hadley': 'out' }; }).selection;
+    assert.equal(tom.teams[0].starters[0].reason, 'first-choice position, usual team, moved since the team was sent; next best Sione Vake, 106 points to 116');
+    for (const sel of [tom, BASE.selection]) for (const t of sel.teams) for (const s of t.starters) if (s.nextBest) assert.ok(s.nextBest.total <= s.parts.total, t.label + ' ' + s.n);
+  });
+  it('BUG 17: a form read on 28 Dec about 2 and 9 Jan means next January', () => {
+    const late = 'Name,Sat 2 Jan,Sat 9 Jan\nTom Hadley,Yes,No\n';
+    assert.deepEqual(M.readAhead(late, { today: '2026-12-28' }).weeks.map((w) => w.date), ['2027-01-02', '2027-01-09']);
+    assert.deepEqual(M.readAhead(late).weeks.map((w) => w.date), ['2026-01-02', '2026-01-09'], 'with no today the year defaults to 2026');
+    assert.deepEqual(M.readFixtureList('Date,Opponent\n2 Jan,X\n12 Dec,Y\n12/12/2025,Z\n', { today: '2026-12-28' }).fixtures.map((f) => f.date), ['2025-12-12', '2026-12-12', '2027-01-02']);
+    assert.deepEqual(M.readFixtureList('Date,Opponent\n2 Jan,X\n').problems, [{ row: 2, text: 'Row 2: could not read the date "2 Jan".' }], 'no year and no today');
+  });
+});
+
+describe('dateNear: dates written without a year', () => {
+  const cases = [
+    ['2 Jan', '2026-12-28', 'future', '2027-01-02'], ['9 Jan', '2026-12-28', 'future', '2027-01-09'], ['2 Jan', '2026-12-28', 'none', '2027-01-02'],
+    ['2 Jan', '2026-12-28', 'past', '2027-01-02'], // within the two weeks a register may run ahead
+    ['1 Dec', '2027-01-05', 'past', '2026-12-01'], ['1 Dec', '2027-01-05', 'none', '2026-12-01'], ['Tue 1 Dec', '2026-12-03', 'past', '2026-12-01'],
+    ['19 Jan', '2027-01-05', 'past', '2027-01-19'], ['20 Jan', '2027-01-05', 'past', '2026-01-20'], ['20 Jan', '2027-01-05', 'future', '2027-01-20'],
+    ['16 Nov', '2026-12-28', 'future', '2026-11-16'], ['15 Nov', '2026-12-28', 'future', '2027-11-15'], // six weeks back is the limit
+    ['30 Jun', '2026-12-28', 'none', '2026-06-30'], ['28 Jun', '2026-12-28', 'none', '2027-06-28'], ['29 Feb', '2027-01-05', 'none', '2028-02-29'],
+    ['1 Dec 2025', '2026-12-28', 'future', '2025-12-01'], ['01/12/2030', '2026-12-28', 'past', '2030-12-01'], ['', '2026-12-28', 'none', ''], ['junk', '2026-12-28', 'none', ''],
+    ['12 Dec', '', 'none', ''], ['12/12/2026', '', 'none', '2026-12-12']
+  ];
+  for (const [text, today, lean, want] of cases) {
+    it(JSON.stringify(text) + ' on ' + (today || 'no date') + ' leaning ' + lean + ' -> ' + (want || "''"), () => assert.equal(M.dateNear(text, today, lean), want));
+  }
+});
+
+const REGISTER = M.readTraining(SAMPLE.trainingText, { today: '2026-12-05' });
+const TRAIN = M.trainingStats(PLAYERS, REGISTER, '2026-12-05');
+
+describe('Training register: readTraining and trainingStats', () => {
+  it('the SAMPLE block carries training-register.csv', () => {
+    assert.equal(SAMPLE.trainingText.replace(/\r\n/g, '\n'), readSample('training-register.csv').replace(/\r\n/g, '\n'));
+  });
+  it('readTraining reads the wide sample: 6 sessions from 17 Nov to 3 Dec 2026, one mark per player per session', () => {
+    assert.deepEqual([REGISTER.layout, REGISTER.sessions, REGISTER.marks.length, REGISTER.problems],
+      ['wide', ['2026-11-17', '2026-11-19', '2026-11-24', '2026-11-26', '2026-12-01', '2026-12-03'], 57 * 6, []]);
+    assert.deepEqual(REGISTER.marks.slice(0, 3), [{ name: 'Tom Hadley', date: '2026-11-17', present: true }, { name: 'Tom Hadley', date: '2026-11-19', present: false }, { name: 'Tom Hadley', date: '2026-11-24', present: false }]);
+    assert.deepEqual(M.readTraining(SAMPLE.trainingText).sessions, REGISTER.sessions, 'with no today the year defaults to 2026');
+    assert.deepEqual(M.readTraining('Name,Tue 1 Dec,Tue 5 Jan\nTom Hadley,Y,Y\n', { today: '2027-01-06' }).sessions, ['2026-12-01', '2027-01-05'], 'read on 6 Jan, 1 Dec is last month');
+  });
+  it('readTraining: ticks and crosses, blanks as absent, unreadable cells reported, nameless rows skipped', () => {
+    const r = M.readTraining('Name,Tue 1 Dec,Thu 3 Dec,Notes\nTom Hadley,✓,✗,\nKofi Mensah,x,,\nRhys Pengelly,maybe,Present,\n,Y,Y,\nSam Okoro,A,N,\n', { today: '2026-12-05' });
+    assert.deepEqual(r.marks.map((m) => m.name + ' ' + m.date.slice(8) + ' ' + m.present), ['Tom Hadley 01 true', 'Tom Hadley 03 false', 'Kofi Mensah 01 true', 'Kofi Mensah 03 false',
+      'Rhys Pengelly 01 false', 'Rhys Pengelly 03 true', 'Sam Okoro 01 false', 'Sam Okoro 03 false']);
+    assert.deepEqual(r.problems, [{ row: 4, text: 'Could not read "maybe" for Rhys Pengelly on Tue 1 Dec; counted as not there.' }, { row: 5, text: 'Row 5 has no name, so it was skipped.' }]);
+  });
+  it('readTraining reads a long layout: one row per player per session', () => {
+    const r = M.readTraining('Date,Player,Attended\n01/12/2026,Tom Hadley,Yes\n01/12/2026,Kofi Mensah,No\n03/12/2026,Tom Hadley,\n24/11/2026,Kofi Mensah,Y\nbad,Rhys Pengelly,Y\n03/12/2026,,Y\nTue 6 Nov,Rhys Pengelly,yes\n', { today: '2026-12-05' });
+    assert.deepEqual([r.layout, r.sessions], ['long', ['2026-11-06', '2026-11-24', '2026-12-01', '2026-12-03']]);
+    assert.deepEqual(r.marks.map((m) => [m.name, m.date, m.present]), [['Tom Hadley', '2026-12-01', true], ['Kofi Mensah', '2026-12-01', false], ['Tom Hadley', '2026-12-03', true],
+      ['Kofi Mensah', '2026-11-24', true], ['Rhys Pengelly', '2026-11-06', true]], 'a blank mark in the long layout means present');
+    assert.deepEqual(r.problems.map((x) => x.text), ['Row 6: needs a name and a readable date.', 'Row 7: needs a name and a readable date.']);
+    const st = M.trainingStats(PLAYERS, r, '2026-12-05');
+    assert.deepEqual(['tom-hadley', 'kofi-mensah', 'rhys-pengelly'].map((id) => [st.byId[id].week, st.byId[id].recent, st.byId[id].last]), [[2, 2, '2026-12-03'], [0, 1, '2026-11-24'], [0, 0, '2026-11-06']]);
+  });
+  it('readTraining reports a register with no name column or no date columns', () => {
+    assert.deepEqual(M.readTraining('Foo,Tue 1 Dec\nTom,Y\n'), { sessions: [], marks: [], problems: [{ row: 1, text: 'A training register needs a Name column.' }], layout: '' });
+    assert.deepEqual(M.readTraining('').problems[0].text, 'A training register needs a Name column.');
+    assert.deepEqual(M.readTraining('Name,Notes\nTom,hi\n').problems, [{ row: 1, text: 'No column in the register names a date (for example "Tue 1 Dec").' }]);
+  });
+  it('trainingStats: the week is the 7 days before the match, recent is 28 days', () => {
+    assert.deepEqual([TRAIN.week, TRAIN.month, TRAIN.unmatched], [['2026-12-01', '2026-12-03'], REGISTER.sessions, []]);
+    assert.deepEqual(TRAIN.byId['sam-okoro'], { week: 0, weekSessions: 2, recent: 0, recentSessions: 6, last: '' });
+    assert.deepEqual(TRAIN.byId['seb-lowther'], { week: 0, weekSessions: 2, recent: 3, recentSessions: 6, last: '2026-11-24' });
+    assert.deepEqual(TRAIN.byId['tom-hadley'], { week: 2, weekSessions: 2, recent: 4, recentSessions: 6, last: '2026-12-03' });
+    assert.deepEqual(PLAYERS.filter((p) => TRAIN.byId[p.id].week === 0).map((p) => p.id), ['harvey-linden', 'jack-moorcroft', 'seb-lowther', 'zach-amesbury', 'alfie-reddan', 'sam-okoro',
+      'ade-ogunleye', 'connor-blythe', 'stuart-gillies', 'jake-summers']);
+    assert.deepEqual(M.trainingStats(PLAYERS, REGISTER).week, TRAIN.week, 'no date: the day after the last session');
+    const later = M.trainingStats(PLAYERS, REGISTER, '2026-12-12');
+    assert.deepEqual([later.week, later.byId['tom-hadley'].weekSessions, later.byId['tom-hadley'].recent], [[], 0, 4], 'no session in the week before 12 Dec');
+  });
+  it('trainingStats lists names it cannot match once, and skips ignored ones', () => {
+    const r = M.readTraining('Name,Tue 1 Dec,Thu 3 Dec\nZebedee Quux,Y,Y\nSpam Bot,Y,Y\nTom Hadley,Y,\n', { today: '2026-12-05' });
+    const st = M.trainingStats(PLAYERS, r, '2026-12-05', { matchFixes: { 'spam bot': '__ignore' } });
+    assert.deepEqual(st.unmatched, [{ name: 'Zebedee Quux', method: 'no player of that name', candidates: [] }]);
+    assert.equal(st.byId['tom-hadley'].week, 1);
+  });
+});
+
+describe('Training in selection: run() with trainingText', () => {
+  const withTraining = (mode) => runSample((st) => { st.trainingText = SAMPLE.trainingText; st.settings.training = mode; });
+  const parts = (sel) => sel.teams.flatMap((t) => t.starters.concat(t.bench)).filter((s) => s.id && s.parts);
+  it("'ignore' (the default) changes nothing and adds no training parts", () => {
+    const r = withTraining('ignore');
+    assert.equal(M.defaultSettings().training, 'ignore');
+    assert.deepEqual(r.training.week, ['2026-12-01', '2026-12-03']);
+    assert.deepEqual(r.register.problems, []);
+    assert.deepEqual(r.selection.teams.map(squadIds), BASE.selection.teams.map(squadIds));
+    assert.ok(parts(r.selection).every((s) => s.parts.train === undefined));
+  });
+  it("'prefer': +15 for training this week, -10 for not; Sam Okoro and Seb Lowther still start for the 1st XV", () => {
+    const sel = withTraining('prefer').selection;
+    assert.ok(parts(sel).every((s) => s.parts.train === (TRAIN.byId[s.id].week > 0 ? 15 : -10)));
+    assert.equal(sel.teams[0].starters[0].reason, 'first-choice position, usual team, trained this week; next best Callum Strachan, level on 161');
+    assert.ok(squadIds(sel.teams[0]).includes('sam-okoro') && squadIds(sel.teams[0]).includes('seb-lowther'));
+    assert.deepEqual(squadIds(sel.teams[0]).filter((id) => !squadIds(BASE.selection.teams[0]).includes(id)), ['liam-corrigan'], 'Alfie Reddan (no training) off the 1st XV bench');
+  });
+  it("'require': no train, no play, unless needed, with a yellow card", () => {
+    const sel = withTraining('require').selection;
+    const [first, second] = sel.teams;
+    assert.ok(!squadIds(first).includes('sam-okoro') && !squadIds(first).includes('seb-lowther'), 'dropped from the 1st XV');
+    assert.ok(squadIds(first).every((id) => TRAIN.byId[id].week > 0), 'the whole 1st XV trained');
+    assert.deepEqual(cardTitles(first), ['green: Good to go']);
+    assert.deepEqual(parts(sel).filter((s) => s.parts.train).map((s) => [s.id, s.parts.train]), [['seb-lowther', -60], ['sam-okoro', -60], ['alfie-reddan', -60]], 'only the -60 shows; training earns nothing');
+    assert.deepEqual([second.starters[5].id, second.starters[14].id], ['seb-lowther', 'sam-okoro']);
+    assert.match(second.starters[5].reason, /^first-choice position, did not train this week;/);
+    assert.match(second.bench.find((b) => b.id === 'alfie-reddan').reason, /; did not train this week$/);
+    const card = second.checks.find((c) => c.title === 'Picked without training');
+    assert.deepEqual([card.level, card.text, card.ids], ['yellow', 'Seb Lowther, Sam Okoro and Alfie Reddan have not trained this week but are needed to fill the squad.', ['seb-lowther', 'sam-okoro', 'alfie-reddan']]);
+  });
+  it('a register with no session in the week before the match has no effect', () => {
+    const r = runSample((st) => { st.trainingText = SAMPLE.trainingText; st.settings.training = 'require'; st.fixtures[0].date = '2026-12-12'; });
+    assert.deepEqual(r.training.week, []);
+    assert.ok(parts(r.selection).every((s) => s.parts.train === undefined));
+  });
+  it('makeProject and readProject keep trainingText', () => {
+    const back = M.readProject(JSON.stringify(M.makeProject({ trainingText: SAMPLE.trainingText }))).project;
+    assert.equal(back.trainingText, SAMPLE.trainingText);
+    assert.deepEqual([M.makeProject({}).trainingText, M.readProject(JSON.stringify({ app: 'selection-night', version: 1, trainingText: 7 })).project.trainingText], ['', '']);
+  });
+});
+
+describe('readAhead and shoutMessage, loop 4 changes', () => {
+  it('readAhead keeps the newest timestamped row; with no timestamp, the later row', () => {
+    const r = M.readAhead('Timestamp,Name,Sat 12 Dec\n03/12/2026 12:00,Tom Hadley,No\n01/12/2026 10:00,Tom Hadley,Yes\n02/12/2026 09:00,Kofi Mensah,Yes\n,Kofi Mensah,No\n', { today: '2026-11-30' });
+    assert.deepEqual(r.rows, [{ name: 'Tom Hadley', statuses: ['out'], note: '', row: 2, when: '2026-12-03T12:00' }, { name: 'Kofi Mensah', statuses: ['out'], note: '', row: 5, when: '' }]);
+  });
+  const AW = M.aheadWeeks(PLAYERS, AHEAD, M.defaultSettings(), { history: HISTORY, fixtureList: FIXTURE_LIST.fixtures });
+  it('shoutMessage works per week: a blank answer for that week counts as not heard from', () => {
+    const ah = M.readAhead(SAMPLE.aheadText.replace('Tom Hadley,Yes,Yes,Yes,Yes', 'Tom Hadley,Yes,,Yes,Yes'), { today: '2026-11-30' });
+    const aw = M.aheadWeeks(PLAYERS, ah, M.defaultSettings(), { history: HISTORY, fixtureList: FIXTURE_LIST.fixtures });
+    const last = (wi) => M.shoutMessage(aw.weeks[wi], M.defaultSettings(), PLAYERS, ah).split('\n').pop();
+    assert.deepEqual([last(0), last(1)], ['Not heard from: @Jack, @Connor, @Jake', 'Not heard from: @Tom, @Jack, @Connor, @Jake']);
+  });
+  it('shoutMessage takes the user\'s name fixes', () => {
+    const ah = M.readAhead(SAMPLE.aheadText.replace('Tom Hadley,', 'Big T,'), { today: '2026-11-30' });
+    assert.equal(M.shoutMessage(AW.weeks[0], M.defaultSettings(), PLAYERS, ah).split('\n').pop(), 'Not heard from: @Tom, @Jack, @Connor, @Jake');
+    assert.equal(M.shoutMessage(AW.weeks[0], M.defaultSettings(), PLAYERS, ah, { 'big t': 'tom-hadley' }).split('\n').pop(), 'Not heard from: @Jack, @Connor, @Jake');
+  });
+  it('shoutMessage names red cards when the numbers alone are not short', () => {
+    const week = Object.assign({}, AW.weeks[0], { playersShort: 0, frShort: 0, teams: [{ label: '1st XV', red: [], named: 23, asked: 23 }, { label: '2nd XV', red: ['No contested scrums', 'Short of starters'], named: 17, asked: 20 }] });
+    assert.equal(M.shoutMessage(week, M.defaultSettings(), PLAYERS, AHEAD).split('\n')[1], 'We are short (2nd XV: no contested scrums, short of starters). Can anyone help?');
+  });
+});
+
 describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
-  const TOM = runSample((st) => { st.sent = M.snapshot(BASE.selection); st.manual = { 'tom-hadley': 'out' }; }).selection;
-  it('BUG 16 current: after a repair the "next best" points leave out the stay and moving parts', () => {
-    // Callum Strachan scores 116 at 1 (moving cost included); Sione Vake is shown at 136, as if
-    // a better player had been passed over, because the rivals are scored without them.
-    assert.equal(TOM.teams[0].starters[0].reason, 'first-choice position, usual team, moved since the team was sent; next best Sione Vake, 136 points to 116');
+  const REQUIRE = runSample((st) => { st.trainingText = SAMPLE.trainingText; st.settings.training = 'require'; }).selection;
+  it('BUG 18 current: "next best" can name a front-row player held back for the bench', () => {
+    // Seb Lowther (76 after the -60) starts at 6; Euan McAllister (134) is shown as next best, but he
+    // was kept on the bench as front-row cover (see the fr-kept decision), so he could not play there.
+    assert.equal(REQUIRE.teams[1].starters[5].reason, 'first-choice position, did not train this week; next best Euan McAllister, 134 points to 76');
+    assert.ok(REQUIRE.decisions.some((d) => d.kind === 'fr-kept' && d.team === 1));
   });
-  it.todo('BUG 16 expected: the chosen player never shows fewer points than the next best', () => {
-    for (const t of TOM.teams) for (const s of t.starters) if (s.nextBest && s.parts) assert.ok(s.nextBest.total <= s.parts.total, t.label + ' ' + s.n);
-  });
-  const LATE = 'Name,Sat 2 Jan,Sat 9 Jan\nTom Hadley,Yes,No\n';
-  it('BUG 17 current: in late December, January dates are read as the January just gone', () => {
-    assert.deepEqual(M.readAhead(LATE, { today: '2026-12-28' }).weeks.map((w) => w.date), ['2026-01-02', '2026-01-09']);
-  });
-  it.todo('BUG 17 expected: dates are the next ones on or after today', () => {
-    assert.deepEqual(M.readAhead(LATE, { today: '2026-12-28' }).weeks.map((w) => w.date), ['2027-01-02', '2027-01-09']);
+  it.todo('BUG 18 expected: the next best is someone who could have taken the place, so never more points than the pick', () => {
+    for (const t of REQUIRE.teams) for (const s of t.starters) if (s.nextBest) assert.ok(s.nextBest.total <= s.parts.total, t.label + ' ' + s.n);
   });
 });

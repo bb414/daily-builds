@@ -1181,3 +1181,151 @@ class SentChangesParity(ParityCase):
         gene = [p for p in squad['players'] if p['id'] == 'gene-rick'][0]
         fmt_jobs = [job('fitAt', gene, n, js(job('getFormat', f))) for n in (1, 2, 3, 4, 6) for f in ('union15', 'sevens')]
         self.assertSameCalls(fmt_jobs + [job('readSquad', GENERIC_SQUAD, {'format': 'sevens'}), job('readSquad', not_trained)])
+
+
+TRAINING_TEXTS = {
+    'wide, no years': M.to_csv([['Name', 'Tue 22 Dec', 'Tue 29 Dec', 'Sat 2 Jan', 'Tue 5 Jan'],
+                                ['Tom Hadley', 'Y', '\u2713', '', 'x'], ['Kofi Mensah', 'N', 'absent', 'maybe', '\u274c'],
+                                ['Hads', 'yes', '', 'P', '1'], ['Stuart Gillies', 'Y', 'Y', 'Y', 'Y'], ['', 'Y', '', '', ''],
+                                ["'=Rhys Pengelly", 'Present', 'inj', '\u2705', 'late']]),
+    'long': M.to_csv([['Date', 'Name', 'Present'], ['01/12/2026', 'Tom Hadley', 'Y'], ['Tue 1 Dec', 'Kofi Mensah', ''], ['3 Dec', 'Tom Hadley', 'no'],
+                      ['soon', 'Rhys Pengelly', 'Y'], ['03/12/2026', '', 'Y'], ['3 Dec', 'Stuart Gillies', 'Y'], ['3 Dec', 'Stuart Gillies', 'Y'],
+                      ['29 Dec', 'Callum Strachan', 'maybe'], ['', '', '']]),
+    'long, other headers': M.to_csv([['Session date', 'First name', 'Surname', 'Attended'], ['2026-12-01', 'Tom', 'Hadley', 'TRUE'],
+                                     ['2026-12-03', 'Kofi', 'Mensah', 'FALSE'], ['2026-12-03', 'Tom', '', 'yes']]),
+    'first and last names, wide': M.to_csv([['First name', 'Surname', 'Tue 1 Dec', 'Thu 3 Dec', 'Tue 1 Dec'], ['Tom', 'Hadley', 'Y', 'Y', ''], ['Kofi', '', 'n', 'y', 'y']]),
+    'title line above': 'Training register, December\r\n' + M.to_csv([['Player', '1/12', '3/12', 'Notes'], ['Tom Hadley', 'Y', 'Y', 'good'], ['Kofi Mensah', '', 'Y', '']]),
+    'no name column': M.to_csv([['Email', 'Tue 1 Dec'], ['x@example.com', 'Y']]),
+    'no date column': M.to_csv([['Name', 'Team', 'Notes'], ['Tom Hadley', '1st XV', '']]),
+    'nothing': '',
+}
+TRAINING_OPTIONS = [None, {'today': '2026-12-05'}, {'today': '2027-01-09'}, {'year': 2025}, {'today': '2026-11-30', 'year': 2030}, {'today': 'soon'}]
+NEAR_TEXTS = ['Tue 29 Dec', 'Sat 2 Jan', '31 Dec', '1 Jan', '15 Dec', '15 Nov', '28 Feb', '29 Feb', '12/12/2026', '2027-01-09', '1/12', 'soon', '', 'Sat 12 Dec [x]']
+NEAR_TODAYS = ['2027-01-03', '2026-12-28', '2026-11-30', '2027-02-20', '2026-06-15', '', None, 'soon', '2028-01-10']
+
+
+@unittest.skipUnless(NODE, SKIP)
+class TrainingParity(ParityCase):
+    """Loop 4: training registers, training in selection, dates without a year, newest form answers and shout-outs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = support.sample_state(training=True)
+        cls.register = support.read_sample('training-register.csv')
+        cls.players = js(job('readSquad', cls.base['squadText']))['players']
+
+    def policy_state(self, policy, **changes):
+        st = copy.deepcopy(self.base)
+        st['settings']['training'] = policy
+        st.update(changes)
+        return st
+
+    def test_sample_under_each_policy(self):
+        states = {p: self.policy_state(p) for p in ('ignore', 'prefer', 'require')}
+        states['require, no fixture date'] = self.policy_state('require', fixtures=[{'opponent': 'X'}])
+        states['prefer, fixture a month on'] = self.policy_state('prefer', fixtures=[dict(self.base['fixtures'][0], date='2027-01-09')] + self.base['fixtures'][1:])
+        states['prefer, with match fixes'] = self.policy_state('prefer', matchFixes={'stuart gillies': 'ade-ogunleye', 'dev raman': '__ignore'})
+        names = list(states)
+        results = dict(zip(names, js([job('run', states[k]) for k in names])))
+        for name in names:
+            with self.subTest(policy=name):
+                self.assertSame(M.run(copy.deepcopy(states[name])), results[name], name)
+        self.assertEqual(M.to_json(M.run(copy.deepcopy(states['require']))), js_text(job('run', states['require'])))
+        req = results['require']['selection']['teams'][1]
+        self.assertIn('Picked without training', [c['title'] for c in req['checks']])
+        reasons = ' '.join(s.get('reason', '') for t in results['prefer']['selection']['teams'] for s in t['starters'] + t['bench'])
+        self.assertIn('trained this week', reasons)
+        self.assertIn('did not train this week', reasons)
+        self.assertEqual(results['ignore']['training']['week'], ['2026-12-01', '2026-12-03'])
+
+    def test_repair_after_sending_with_training(self):
+        sent = js(job('snapshot', js(job('run', self.policy_state('prefer')))['selection']))
+        st = self.policy_state('require', sent=sent, manual={'jonny-akande': 'out'}, reasons={})
+        self.assertSame(M.run(copy.deepcopy(st)), js(job('run', st)), 'run after sending')
+
+    def test_registers(self):
+        texts = dict(TRAINING_TEXTS, sample=self.register, template=support.read_sample('templates/training-template.csv'))
+        self.assertSameCalls([job('readTraining', text, opts) for text in texts.values() for opts in TRAINING_OPTIONS])
+        wide = js(job('readTraining', TRAINING_TEXTS['wide, no years'], {'today': '2027-01-09'}))
+        self.assertEqual(wide['sessions'], ['2026-12-22', '2026-12-29', '2027-01-02', '2027-01-05'])
+        self.assertEqual(js(job('readTraining', TRAINING_TEXTS['long'], {'today': '2026-12-05'}))['layout'], 'long')
+
+    def test_training_stats(self):
+        jobs = []
+        for text in (self.register, TRAINING_TEXTS['wide, no years'], TRAINING_TEXTS['long'], TRAINING_TEXTS['nothing']):
+            for today in ('2026-12-05', '2027-01-09'):
+                reg = js(job('readTraining', text, {'today': today}))
+                for date in (today, '', None, '2026-12-02', '2027-03-01'):
+                    jobs.append(job('trainingStats', self.players, reg, date))
+                jobs.append(job('trainingStats', self.players, reg, today, {'matchFixes': {'stuart gillies': 'ade-ogunleye', 'hads': '__ignore'}}))
+        self.assertSameCalls(jobs)
+
+    def test_date_near(self):
+        jobs = [job('dateNear', text, today, lean) for text in NEAR_TEXTS for today in NEAR_TODAYS for lean in ('past', 'future', 'none', None)]
+        self.assertSameCalls(jobs)
+        self.assertEqual(js([job('dateNear', 'Tue 29 Dec', '2027-01-03', 'past'), job('dateNear', 'Sat 2 Jan', '2026-12-28', 'future'),
+                             job('dateNear', '15 Nov', '2026-11-30', 'future'), job('dateNear', '15 Oct', '2026-11-30', 'future'),
+                             job('dateNear', '1 Jan', '2026-06-15', 'none')]),
+                         ['2026-12-29', '2027-01-02', '2026-11-15', '2027-10-15', '2026-01-01'])
+
+    def test_fixture_lists_and_forms_with_today(self):
+        no_year = M.to_csv([['Date', 'Team', 'Opponent'], ['Sat 17 Oct', '1st XV', 'Ashby Quay'], ['Sat 2 Jan', '1st XV', 'Elmswold'], ['Sat 24 Apr', '2nd XV', 'Larchmont']])
+        jobs = [job('readFixtureList', no_year, opts) for opts in (None, {'today': '2026-11-30'}, {'today': '2027-03-01'}, {'today': '2026-11-30', 'year': 2020})]
+        jobs += [job('readFixtureList', support.read_sample('fixtures.csv'), {'today': '2026-11-30'})]
+        jobs += [job('readAhead', text, opts) for text in AHEAD_TEXTS.values() for opts in ({'today': '2026-11-30'}, {'today': '2027-01-05'}, {'today': '2026-12-20', 'year': 2024})]
+        self.assertSameCalls(jobs)
+        crossing = js(job('readAhead', AHEAD_TEXTS['into the new year'], {'today': '2027-01-05'}))
+        self.assertEqual([w['date'] for w in crossing['weeks']], ['2026-12-19', '2026-12-26', '2027-01-02', '2027-01-09'])
+
+    def test_newest_answer_by_timestamp(self):
+        form = M.to_csv([['Timestamp', 'Name', '[12 Dec]', '[19 Dec]'],
+                         ['02/12/2026 09:00:00', 'Tom Hadley', 'No', 'No'], ['01/12/2026 20:15:00', 'Tom Hadley', 'Yes', 'Yes'],
+                         ['01/12/2026', 'Kofi Mensah', 'Yes', 'Yes'], ['01/12/2026 8.05pm', 'Kofi Mensah', 'No', 'Maybe'],
+                         ['', 'Rhys Pengelly', 'Yes', 'No'], ['30/11/2026 10:00', 'Rhys Pengelly', 'No', 'No'],
+                         ['03/12/2026 10:00', 'Sam Okoro', 'No', 'No'], ['', 'Sam Okoro', 'Yes', 'Yes'],
+                         ['01.12.2026 08:00', 'Callum Strachan', 'Yes', 'Yes'], ['01.12.2026 07:30', 'Callum Strachan', 'No', 'No'],
+                         ['05/12/2026 10:00', 'Sione Vake', 'No', 'No'], ['05/12/2026 10:00', 'Sione Vake', 'Yes', 'No']])
+        self.assertSameCalls([job('readAhead', form, opts) for opts in ({'today': '2026-11-30'}, {}, {'year': 2026})])
+        rows = {r['name']: r for r in js(job('readAhead', form, {'today': '2026-11-30'}))['rows']}
+        self.assertEqual(rows['Tom Hadley']['statuses'], ['out', 'out'])  # the later timestamp, though the earlier row
+        self.assertEqual(rows['Tom Hadley']['when'], '2026-12-02T09:00')
+
+    def test_injury_override_and_shout_outs(self):
+        injured = copy.deepcopy(self.players)
+        for p in injured:
+            if p['id'] in ('tom-hadley', 'kofi-mensah', 'rhys-pengelly', 'callum-strachan'):
+                p.update(injured=True, injuredUntil='')
+            if p['id'] == 'sione-vake':
+                p.update(injured=True, injuredUntil='2026-12-15')
+        ahead = {'weeks': [{'header': 'a', 'date': '2026-12-12'}, {'header': 'b', 'date': '2026-12-19'}],
+                 'rows': [{'name': 'Tom Hadley', 'statuses': ['in', 'maybe']}, {'name': 'Kofi Mensah', 'statuses': ['none', 'in']},
+                          {'name': 'Rhys Pengelly', 'statuses': ['out', 'unclear']}, {'name': 'Sione Vake', 'statuses': ['in', 'in']},
+                          {'name': 'Big C', 'statuses': ['in', 'none']}]}
+        fixes = {'big c': 'callum-strachan'}
+        settings = M.default_settings()
+        jobs = [job('aheadWeeks', injured, ahead, settings, {'matchFixes': fixes}), job('aheadWeeks', injured, ahead, settings)]
+        self.assertSameCalls(jobs)
+        results = js(jobs)
+        five = injured[:5]
+        football = dict(settings, format='football11', teams=[{'label': 'Firsts', 'bench': 5}])
+        form = js(job('readAhead', support.read_sample('availability-ahead.csv'), {'today': '2026-11-30'}))
+        kickers = js(job('readSquad', self.base['squadText'], {'format': 'football11'}))['players']
+        fb = js(job('aheadWeeks', kickers, form, football))
+        shouts = []
+        for res in results:
+            for w in res['weeks']:
+                shouts += [job('shoutMessage', w, settings, five, ahead, fixes), job('shoutMessage', w, settings, five, ahead),
+                           job('shoutMessage', w, settings, five, ahead, None), job('shoutMessage', w, settings, five, dict(ahead, weeks=None), fixes),
+                           job('shoutMessage', w, settings, five, None, fixes), job('shoutMessage', dict(w, date='2027-05-01'), settings, five, ahead, fixes)]
+        for w in fb['weeks']:
+            shouts += [job('shoutMessage', w, football, kickers, form), job('shoutMessage', dict(w, teams=None), football, five, form)]
+        self.assertSameCalls(shouts)
+        self.assertIn('We are short (Firsts: no specialist goalkeeper). Can anyone help?', js(shouts[-2]))
+
+    def test_project_keeps_the_register(self):
+        st = dict(self.base, aheadText='a', fixtureListText='f')
+        made = js(job('makeProject', st))
+        self.assertSame(py('makeProject', st), made, 'makeProject')
+        self.assertEqual(list(made)[-4:], ['fixtureListText', 'trainingText', 'aheadText', 'history'])
+        texts = [json.dumps(made), json.dumps(dict(made, trainingText=7)), json.dumps({k: v for k, v in made.items() if k != 'trainingText'})]
+        self.assertSameCalls([job('readProject', t) for t in texts] + [job('defaultSettings')])

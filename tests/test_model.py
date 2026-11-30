@@ -599,7 +599,7 @@ class GenericFrontRowTests(unittest.TestCase):
         self.assertEqual([M.covers_fr(gene, n, self.fmt, None) for n in (1, 2, 3)], [True, True, True])
         self.assertEqual([M.covers_fr(lou, n, self.fmt, None) for n in (1, 2, 3)], [True, False, False])
         self.assertTrue(M.covers_fr(lou, 2, self.fmt, [2]))
-        self.assertEqual([M.fit_at(gene, n, self.fmt) for n in (1, 2, 3, 4)], [60, 60, 60, 100])
+        self.assertEqual([M.fit_at(gene, n, self.fmt) for n in (1, 2, 3, 4)], [72, 72, 72, 100])
 
     def test_bench_cover(self):
         t = self.run_team()
@@ -704,10 +704,116 @@ class WeeksAheadTests(unittest.TestCase):
     def test_project_keeps_the_texts(self):
         st = dict(support.sample_state(), fixtureListText='Date,Opponent\n', aheadText='Name,[12 Dec]\n')
         made = M.make_project(st)
-        self.assertEqual(list(made)[-3:], ['fixtureListText', 'aheadText', 'history'])
+        self.assertEqual(list(made)[-4:], ['fixtureListText', 'trainingText', 'aheadText', 'history'])
         back = M.read_project(json.dumps(made))['project']
         self.assertEqual((back['fixtureListText'], back['aheadText']), ('Date,Opponent\n', 'Name,[12 Dec]\n'))
         self.assertEqual(M.read_project(json.dumps(dict(made, aheadText=3)))['project']['aheadText'], '')
+
+
+class TrainingTests(unittest.TestCase):
+    """Loop 4: the training register, training in selection and dates without a year."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = support.read_sample('training-register.csv')
+        cls.players = support.sample_run()['squad']['players']
+
+    def run_policy(self, policy, **changes):
+        st = support.sample_state(training=True)
+        st['settings']['training'] = policy
+        st.update(changes)
+        return M.run(st)
+
+    def test_sample_register(self):
+        reg = M.read_training(self.text, {'today': '2026-12-05'})
+        self.assertEqual((reg['layout'], len(reg['marks']), reg['problems']), ('wide', 57 * 6, []))
+        self.assertEqual(reg['sessions'], ['2026-11-17', '2026-11-19', '2026-11-24', '2026-11-26', '2026-12-01', '2026-12-03'])
+        stats = M.training_stats(self.players, reg, '2026-12-05')
+        self.assertEqual(stats['week'], ['2026-12-01', '2026-12-03'])
+        self.assertEqual(stats['byId']['tom-hadley'], {'week': 2, 'weekSessions': 2, 'recent': 4, 'recentSessions': 6, 'last': '2026-12-03'})
+        self.assertEqual(stats['byId']['seb-lowther']['week'], 0)
+        self.assertEqual(M.training_stats(self.players, reg, '')['week'], ['2026-12-01', '2026-12-03'])  # the day after the last session
+        self.assertEqual(M.training_stats(self.players, reg, '2027-03-01')['week'], [])
+
+    def test_long_register_and_unreadable_cells(self):
+        long = M.to_csv([['Date', 'Name', 'Present'], ['01/12/2026', 'Tom Hadley', 'Y'], ['3 Dec', 'Tom Hadley', ''], ['3 Dec', 'Kofi Mensah', 'no'], ['soon', 'Rhys', 'Y']])
+        reg = M.read_training(long, {'today': '2026-12-05'})
+        self.assertEqual(reg['layout'], 'long')
+        self.assertEqual([m['present'] for m in reg['marks']], [True, True, False])  # a blank Present counts as there
+        self.assertEqual(reg['problems'], [{'row': 5, 'text': 'Row 5: needs a name and a readable date.'}])
+        wide = M.to_csv([['Name', 'Tue 1 Dec', 'Thu 3 Dec'], ['Tom Hadley', '\u2713', 'maybe'], ['Kofi Mensah', '\u274c', 'inj'], ['Nobody Known', 'Y', 'Y']])
+        reg = M.read_training(wide, {'today': '2026-12-05'})
+        self.assertEqual([m['present'] for m in reg['marks']], [True, False, False, False, True, True])
+        self.assertEqual([x['text'] for x in reg['problems']], ['Could not read "maybe" for Tom Hadley on Thu 3 Dec; counted as not there.'])
+        self.assertEqual(M.training_stats(self.players, reg, '2026-12-05')['unmatched'][0]['name'], 'Nobody Known')
+        self.assertEqual(M.read_training('Email,Tue 1 Dec\nx,Y\n')['problems'][0]['text'], 'A training register needs a Name column.')
+
+    def test_date_near(self):
+        self.assertEqual(M.date_near('Tue 29 Dec', '2027-01-03', 'past'), '2026-12-29')
+        self.assertEqual(M.date_near('Sat 2 Jan', '2026-12-28', 'future'), '2027-01-02')
+        self.assertEqual(M.date_near('15 Oct', '2026-11-30', 'future'), '2027-10-15')  # more than six weeks gone: next year's
+        self.assertEqual(M.date_near('15 Nov', '2026-11-30', 'future'), '2026-11-15')
+        self.assertEqual(M.date_near('20 Dec', '2026-12-05', 'past'), '2025-12-20')  # more than a fortnight ahead: last year's
+        self.assertEqual(M.date_near('12/12/2030', '2026-12-05', 'past'), '2030-12-12')
+        self.assertEqual((M.date_near('1 Jan', '', 'past'), M.date_near('01/01/2027', None)), ('', '2027-01-01'))
+
+    def test_scores_and_reasons_under_each_policy(self):
+        for policy, tom, seb in (('ignore', None, None), ('prefer', 15, -10), ('require', None, -60)):
+            r = self.run_policy(policy)
+            ctx = {'fmt': M.get_format('union15'), 'settings': r['settings'], 'deficits': {}, 'teamOf': {}, 'teamIndex': 0,
+                   'avail': r['availability']['avail'], 'offers': {}, 'forStart': True, 'training': r['training']}
+            by_id = {p['id']: p for p in self.players}
+            with self.subTest(policy=policy):
+                self.assertEqual(M.score_parts(by_id['tom-hadley'], 1, ctx).get('train'), tom)
+                self.assertEqual(M.score_parts(by_id['seb-lowther'], 6, ctx).get('train'), seb)
+        prefer = self.run_policy('prefer')['selection']['teams'][0]['starters'][0]
+        self.assertTrue(prefer['reason'].startswith('first-choice position, usual team, trained this week'))
+        self.assertEqual(M._reason_parts({'fit': 72, 'fair': 0, 'pull': 0, 'maybe': 0, 'late': 0, 'train': -10}), 'front-row trained, did not train this week')
+
+    def test_require_adds_a_card(self):
+        teams = self.run_policy('require')['selection']['teams']
+        cards = {c['title']: c for c in teams[1]['checks']}
+        self.assertEqual(cards['Picked without training']['text'],
+                         'Seb Lowther, Sam Okoro and Alfie Reddan have not trained this week but are needed to fill the squad.')
+        self.assertEqual(cards['Picked without training']['level'], 'yellow')
+        later = self.run_policy('require', fixtures=[{'date': '2027-03-06'}])
+        self.assertNotIn('Picked without training', [c['title'] for t in later['selection']['teams'] for c in t['checks']])
+
+    def test_project_keeps_the_register(self):
+        made = M.make_project(support.sample_state(training=True))
+        self.assertEqual(M.read_project(json.dumps(made))['project']['trainingText'], self.text)
+
+
+class FormAnswerTests(unittest.TestCase):
+    """Loop 4: the newest form answer, the injury list and the shout-outs."""
+
+    def test_newest_answer_by_timestamp(self):
+        form = M.to_csv([['Timestamp', 'Name', '[12 Dec]'], ['02/12/2026 09:00:00', 'Tom Hadley', 'No'], ['01/12/2026 20:15:00', 'Tom Hadley', 'Yes'],
+                         ['', 'Kofi Mensah', 'Yes'], ['01/12/2026 10:00', 'Kofi Mensah', 'No']])
+        rows = {r['name']: r for r in M.read_ahead(form, {'today': '2026-11-30'})['rows']}
+        self.assertEqual((rows['Tom Hadley']['statuses'], rows['Tom Hadley']['when'], rows['Tom Hadley']['row']), (['out'], '2026-12-02T09:00', 2))
+        self.assertEqual(rows['Kofi Mensah']['statuses'], ['out'])  # no timestamp to compare: the later row
+
+    def test_dates_near_today(self):
+        form = M.to_csv([['Name', 'Sat 19 Dec', 'Sat 2 Jan'], ['Tom Hadley', 'Yes', 'Yes']])
+        self.assertEqual([w['date'] for w in M.read_ahead(form, {'today': '2027-01-01'})['weeks']], ['2026-12-19', '2027-01-02'])
+        fl = M.read_fixture_list(M.to_csv([['Date', 'Opponent'], ['Sat 17 Oct', 'Ashby Quay']]), {'today': '2026-11-30'})
+        self.assertEqual(fl['fixtures'][0]['date'], '2026-10-17')
+
+    def test_injury_without_a_date_and_shout_outs(self):
+        players = support.sample_run()['squad']['players']
+        ahead = M.read_ahead(support.read_sample('availability-ahead.csv'), {'today': '2026-11-30'})
+        res = M.ahead_weeks(players, ahead, M.default_settings())
+        harvey = [r for r in ahead['rows'] if r['name'] == 'Harvey Linden'][0]
+        self.assertEqual(harvey['statuses'], ['out', 'out', 'in', 'in'])
+        self.assertEqual(M.ahead_status([p for p in players if p['id'] == 'harvey-linden'][0], harvey, 2, '2027-01-09'), ('in', {}))
+        five = players[:5]
+        small = {'weeks': ahead['weeks'], 'rows': [{'name': 'Big T', 'statuses': ['in', 'none', 'in', 'in']}, {'name': 'Kofi Mensah', 'statuses': ['none', 'in', 'in', 'in']}]}
+        week = dict(res['weeks'][0], playersShort=0, frShort=0)
+        self.assertTrue(M.shout_message(week, M.default_settings(), five, small, {'big t': 'tom-hadley'}).endswith('Not heard from: @Kofi, @Rhys, @Callum, @Sione'))
+        self.assertTrue(M.shout_message(week, M.default_settings(), five, small).endswith('Not heard from: @Tom, @Kofi, @Rhys, @Callum, @Sione'))
+        short = dict(week, teams=[{'label': 'Firsts', 'red': ['No specialist goalkeeper'], 'named': 16, 'asked': 16, 'yellow': 0}])
+        self.assertIn('\nWe are short (Firsts: no specialist goalkeeper). Can anyone help?', M.shout_message(short, M.default_settings(), five, small))
 
 
 class JavaScriptBehaviourTests(unittest.TestCase):

@@ -11,6 +11,7 @@ Run ``python -m selection_night --help`` for the commands:
   change    repair the teams already sent after a drop-out and write the change message
   ahead     look several weeks ahead from a form that asks about more than one date
   fixtures  print the season's fixture list and write it as a calendar
+  training  report training attendance from a register and who has stopped coming
 
 Squad lists, replies, season records and team sheets can be CSV or .xlsx; WhatsApp
 exports can be the .txt or the .zip the phone makes.
@@ -443,7 +444,53 @@ def say_replies(r, players):
                for c in av['conflicts']], 2)
 
 
-def say_team(t, fx, fmt, by_id):
+def training_text(training, pid):
+    """'trained 2 of 2' or 'no training this week', as the app shows it ('' when the register has no sessions that week)."""
+    if not training or not training['week'] or pid not in training['byId']:
+        return ''
+    tr = training['byId'][pid]
+    return 'trained %d of %d' % (tr['week'], tr['weekSessions']) if tr['week'] else 'no training this week'
+
+
+POLICY_WORDS = {'ignore': 'shown only; add --training-policy prefer or require to count it',
+                'prefer': 'preferred: +15 for training this week, -10 without',
+                'require': 'required: no train, no play, unless a player is needed to fill the squad'}
+
+
+def say_training(r, settings):
+    """pick and change: one line on the register and the policy, with its notes."""
+    training, register = r.get('training'), r.get('register')
+    if not training:
+        return
+    week = training['week']
+    say(wrap('Training: %s in the register; %s in the week before the match%s; %s.'
+             % (M.plural(len(register['sessions']), 'session'), M.plural(len(week), 'session'),
+                ' (' + M.list_text([M.fmt_date(d) for d in week]) + ')' if week else ', so training does not count this week',
+                POLICY_WORDS.get(settings.get('training'), M.js_string(settings.get('training')))), 0, 2))
+    for p in register['problems'][:5]:
+        say(wrap(p['text'], 2, 4))
+    if len(register['problems']) > 5:
+        say('  ... and %d more notes about the register' % (len(register['problems']) - 5))
+    if training['unmatched']:
+        say(wrap('Not in the squad list: ' + ', '.join(M.js_string(u['name']) for u in training['unmatched']) + '.', 2, 4))
+
+
+def load_training(state, settings, args, date, notes=None):
+    """pick and change: --training and --training-policy, checked before the run."""
+    if args.training_policy:
+        settings['training'] = args.training_policy
+    if args.training:
+        state['trainingText'] = read_text(args.training, 'training register', notes)
+    if state.get('trainingText'):
+        reg = M.read_training(state['trainingText'], {'today': date})
+        if not reg['sessions']:
+            why = reg['problems'][0]['text'] if reg['problems'] else 'It has no sessions.'
+            raise UserError('"%s": %s' % (args.training or 'the training register in the project', why))
+    elif settings.get('training') in ('prefer', 'require') and args.training_policy:
+        raise UserError('--training-policy %s needs a training register: add --training FILE.' % settings['training'])
+
+
+def say_team(t, fx, fmt, by_id, training=None):
     named = len([s for s in t['starters'] if s['id']]) + len(t['bench'])
     fr = len([s for s in t['starters'] if s['id'] and by_id[s['id']]['fr']]) + len([b for b in t['bench'] if by_id[b['id']]['fr']])
     title = M.fixture_title(t, fx)
@@ -454,11 +501,15 @@ def say_team(t, fx, fmt, by_id):
     rows = []
     for s in t['starters']:
         p = by_id.get(s['id']) if s['id'] else None
-        rows.append([s['n'], (p['name'] + (' (' + p['role'] + ')' if p['role'] else '')) if p else 'TBC', s['pos']['name']])
+        rows.append([s['n'], (p['name'] + (' (' + p['role'] + ')' if p['role'] else '')) if p else 'TBC', s['pos']['name'],
+                     training_text(training, s['id']) if p else ''])
     for b in t['bench']:
         p = by_id[b['id']]
         pos = M.pos_by_n(fmt, b['cover'])
-        rows.append([b['n'], p['name'] + (' (' + p['role'] + ')' if p['role'] else ''), 'Replacement' + (' (' + pos['name'].lower() + ')' if pos else '')])
+        rows.append([b['n'], p['name'] + (' (' + p['role'] + ')' if p['role'] else ''), 'Replacement' + (' (' + pos['name'].lower() + ')' if pos else ''),
+                     training_text(training, b['id'])])
+    if not any(r[-1] for r in rows):
+        rows = [r[:-1] for r in rows]
     table(rows, 4, right=(0,))
     say('  Checks')
     for c in t['checks']:
@@ -493,6 +544,7 @@ def cmd_pick(args):
         raise UserError('No players found in the squad list of "%s".' % args.project)
     fixtures, known, default_date = fill_fixtures(state.get('fixtures'), settings['teams'], args)
     state['fixtures'] = fixtures
+    load_training(state, settings, args, fixtures[0]['date'] if fixtures else '', read_notes)
     notes = []
     if args.history:
         extra, notes = load_history(args.history, players)
@@ -512,6 +564,7 @@ def cmd_pick(args):
         say(wrap(n, 2, 4))
     if len(notes) > 8:
         say('  ... and %d more notes about the season record' % (len(notes) - 8))
+    say_training(r, settings)
     squad_notes = r['squad']['problems']
     if squad_notes:
         heading('Squad list notes')
@@ -521,7 +574,7 @@ def cmd_pick(args):
             say('  ... and %d more' % (len(squad_notes) - 8))
     say_replies(r, players)
     for t in sel['teams']:
-        say_team(t, fixtures[t['index']], fmt, by_id)
+        say_team(t, fixtures[t['index']], fmt, by_id, r.get('training'))
     if sel['decisions']:
         heading('Decisions')
         for d in sel['decisions']:
@@ -928,6 +981,7 @@ def cmd_change(args):
     state['manual'], state['reasons'] = manual, reasons
     fixtures, _, _ = fill_fixtures(state.get('fixtures'), settings['teams'], args)
     state['fixtures'] = fixtures
+    load_training(state, settings, args, fixtures[0]['date'] if fixtures else '', read_notes)
     notes = []
     if args.history:
         extra, notes = load_history(args.history, players)
@@ -937,6 +991,7 @@ def cmd_change(args):
     say('Squad: %s, %s' % (M.plural(len(players), 'player'), fmt['name']))
     for n in read_notes + notes[:8]:
         say('  ' + n)
+    say_training(r, settings)
     sent = state['sent']
     say('Sent: ' + ', '.join('%s (%d named)' % (t['label'], len(t['starters']) + len(t['bench'])) for t in sent['teams']))
     if sel.get('withdrawn'):
@@ -1084,9 +1139,9 @@ def cmd_squad(args):
 VERDICT_LABELS = {'ok': 'OK', 'tight': 'TIGHT', 'short': 'SHORT'}
 
 
-def load_fixture_list(path, notes=None):
-    """The season's fixture list. Returns (fixtures, problems)."""
-    fl = M.read_fixture_list(read_text(path, 'fixture list', notes))
+def load_fixture_list(path, notes=None, today=None):
+    """The season's fixture list (dates without a year read as the nearest to today). Returns (fixtures, problems)."""
+    fl = M.read_fixture_list(read_text(path, 'fixture list', notes), {'today': today or datetime.date.today().isoformat()})
     if not fl['fixtures']:
         why = fl['problems'][0]['text'] if fl['problems'] else 'There are no fixture rows under the header row.'
         raise UserError('No fixtures found in "%s". %s' % (path, why))
@@ -1164,13 +1219,13 @@ def cmd_ahead(args):
     players = squad['players']
     if args.year is not None and not 1900 <= args.year <= 2200:
         raise UserError('--year must be a year such as 2026, not %d.' % args.year)
-    opts = {'today': datetime.date.today().isoformat(), 'format': settings['format']}
-    if args.year:
-        opts['year'] = args.year
+    today = iso_date(args.today, '--today') if args.today else datetime.date.today().isoformat()
+    # With --year the dates are read as before; otherwise each is the nearest to today, leaning to the weeks ahead.
+    opts = {'year': args.year, 'format': settings['format']} if args.year else {'today': today, 'format': settings['format']}
     ahead = M.read_ahead(read_text(args.form, 'availability form', read_notes), opts)
     if not ahead['weeks']:
         raise UserError('"%s": %s' % (args.form, ahead['problems'][0]['text']))
-    fixture_list, fixture_problems = load_fixture_list(args.fixtures, read_notes) if args.fixtures else ([], [])
+    fixture_list, fixture_problems = load_fixture_list(args.fixtures, read_notes, today) if args.fixtures else ([], [])
     history, history_notes = load_history(args.history, players) if args.history else ([], [])
     res = M.ahead_weeks(players, ahead, settings, {'history': history, 'fixtureList': fixture_list})
     weeks, teams = res['weeks'], settings['teams']
@@ -1247,7 +1302,7 @@ def minutes_text(n):
 
 def cmd_fixtures(args):
     notes = []
-    fixture_list, problems = load_fixture_list(args.fixtures, notes)
+    fixture_list, problems = load_fixture_list(args.fixtures, notes, iso_date(args.today, '--today') if args.today else None)
     for name, value in (('--meet-home', args.meet_home), ('--meet-away', args.meet_away), ('--alarm', args.alarm)):
         if value < 0:
             raise UserError('%s must be 0 or more minutes, not %d.' % (name, value))
@@ -1287,6 +1342,107 @@ def cmd_fixtures(args):
                '; a reminder ' + minutes_text(args.alarm) + ' before' if args.alarm else ''))
     else:
         say('Add --out season.ics to write the season calendar.')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# training
+# ---------------------------------------------------------------------------
+TRAINING_HEADERS = ['Player', 'Usual team', 'Trained this week', 'Sessions this week', 'Trained in the last 4 weeks', 'Sessions in the last 4 weeks',
+                    'Last trained', '1 week back', '2 weeks back', '3 weeks back', '4 weeks back', 'Flag']
+
+
+def week_back(d, day):
+    """1 for a session in the seven days before the day, 2 for the seven before that, and so on (0 if not before it)."""
+    gap = M.days_between(d, day)
+    return (gap + 6) // 7 if gap == gap and gap > 0 else 0
+
+
+def training_weeks(players, register, day, stats):
+    """Sessions attended by each player in each of the four weeks before the day."""
+    by_week = {p['id']: [set(), set(), set(), set()] for p in players}
+    held = [set(), set(), set(), set()]
+    for d in register['sessions']:
+        k = week_back(d, day)
+        if 1 <= k <= 4:
+            held[k - 1].add(d)
+    cache = {}
+    for m in register['marks']:
+        if m['name'] not in cache:
+            cache[m['name']] = M.match_name(m['name'], players, {})['id']
+        pid = cache[m['name']]
+        k = week_back(m['date'], day)
+        if m['present'] and pid in by_week and 1 <= k <= 4:
+            by_week[pid][k - 1].add(m['date'])
+    return by_week, held
+
+
+def cmd_training(args):
+    notes = []
+    _, squad = load_squad(args.squad, args.format, notes)
+    players = squad['players']
+    date = iso_date(args.date, '--date') if args.date else ''
+    register = M.read_training(read_text(args.register, 'training register', notes), {'today': date or datetime.date.today().isoformat()})
+    if not register['sessions']:
+        raise UserError('"%s": %s' % (args.register, register['problems'][0]['text'] if register['problems'] else 'It has no sessions.'))
+    stats = M.training_stats(players, register, date)
+    day = date or M.add_days(register['sessions'][-1], 1)
+    by_week, held = training_weeks(players, register, day, stats)
+    stopped = [p for p in players if by_week[p['id']][2] and by_week[p['id']][3] and not by_week[p['id']][0] and not by_week[p['id']][1] and (held[0] or held[1])]
+    week, month = stats['week'], stats['month']
+
+    say('Squad: %s' % M.plural(len(players), 'player'))
+    for n in notes:
+        say('  ' + n)
+    sessions = register['sessions']
+    say('Register: %s, %s to %s (%s)' % (M.plural(len(sessions), 'session'), M.fmt_date(sessions[0], True), M.fmt_date(sessions[-1], True),
+                                        'one row per player per session' if register['layout'] == 'long' else 'one column per session'))
+    say(wrap('Week before %s: %s%s; last four weeks: %s.' % (M.fmt_date(day, True), M.plural(len(week), 'session'),
+                                                             ' (' + M.list_text([M.fmt_date(d) for d in week]) + ')' if week else '', M.plural(len(month), 'session')), 0, 2))
+    heading('Attendance')
+    rows = [['Player', 'Usual team', 'This week', 'Last 4 weeks', 'Last trained']]
+    for p in players:
+        tr = stats['byId'][p['id']]
+        rows.append([p['name'], p['team'] or '', '%d of %d' % (tr['week'], tr['weekSessions']), '%d of %d' % (tr['recent'], tr['recentSessions']),
+                     M.fmt_date(tr['last']) if tr['last'] else 'no record'])
+    table(rows, 2)
+    heading('Stopped coming (trained three and four weeks back, not in the last two)')
+    if stopped:
+        for p in stopped:
+            last = stats['byId'][p['id']]['last']
+            say_bullet(p['name'] + (' (' + p['team'] + ')' if p['team'] else '') + ', last trained ' + M.fmt_date(last))
+    elif not held[2] or not held[3]:
+        say(wrap('Nobody can be said to have stopped yet: the register has no sessions %s back.'
+                 % ('three or four weeks' if not held[2] and not held[3] else 'three weeks' if not held[2] else 'four weeks'), 2, 2))
+    elif not held[0] and not held[1]:
+        say('  Nobody: there were no sessions in the last two weeks.')
+    else:
+        say('  Nobody.')
+    if stats['unmatched']:
+        heading('Names in the register not in the squad list (%d)' % len(stats['unmatched']))
+        by_id = {p['id']: p for p in players}
+        for u in stats['unmatched']:
+            maybe = [by_id[i]['name'] for i in u['candidates'] if i in by_id]
+            say_bullet(M.js_string(u['name']) + (' (could be ' + M.list_text(maybe) + ')' if maybe else ''))
+    if register['problems']:
+        heading('Register notes')
+        for p in register['problems'][:10]:
+            say(wrap(p['text'], 2, 4))
+        if len(register['problems']) > 10:
+            say('  ... and %d more' % (len(register['problems']) - 10))
+    if args.out:
+        out_rows = [TRAINING_HEADERS]
+        names = {p['id'] for p in stopped}
+        for p in players:
+            tr = stats['byId'][p['id']]
+            out_rows.append([p['name'], p['team'] or '', tr['week'], tr['weekSessions'], tr['recent'], tr['recentSessions'], tr['last']]
+                            + [len(x) for x in by_week[p['id']]] + ['stopped coming' if p['id'] in names else ''])
+        folder = os.path.dirname(args.out)
+        if folder:
+            make_dir(folder)
+        write_text(args.out, M.to_csv(out_rows))
+        say()
+        say('Wrote %s' % args.out)
     return EXIT_OK
 
 
@@ -1339,6 +1495,9 @@ def build_parser():
                        help='"TEAM|YYYY-MM-DD|OPPONENT|home/away|KO HH:MM|MEET HH:MM|VENUE" (later fields optional; add "|MEET PLACE|NOTES" if wanted). Repeat per team')
         c.add_argument('--date', metavar='DATE', help='match date for teams without a --fixture date; default next Saturday')
         c.add_argument('--club', metavar='NAME', help='club name for the printed sheets')
+        c.add_argument('--training', metavar='FILE', help='a training register, CSV or .xlsx: one column per session, or Date, Name and Present columns')
+        c.add_argument('--training-policy', choices=['ignore', 'prefer', 'require'],
+                       help='how training this week counts: ignore (shown only, the default), prefer (+15 for training, -10 without) or require (no train, no play)')
         c.add_argument('--out', metavar='DIR', help=out_help)
         c.add_argument('--no-fail', action='store_true', help='exit 0 even when a team has a red card')
 
@@ -1440,7 +1599,8 @@ def build_parser():
     c.add_argument('--form', metavar='FILE', required=True, help='the form export, CSV or .xlsx, with a Name column and one column per date')
     c.add_argument('--fixtures', metavar='FILE', help='the season\'s fixture list (Date, Team, Opponent, H/A, KO, Venue, Competition), to name each week\'s matches')
     settings_options(c, 'a season record, team-sheet CSV, project file or folder of them, for how often players who have not replied usually play (repeatable)')
-    c.add_argument('--year', type=int, metavar='YYYY', help='the year of the first date when the form\'s headers give none; default this year')
+    c.add_argument('--today', metavar='DATE', help='read the form as on this date: dates without a year are the nearest ones, leaning to the weeks ahead; default today')
+    c.add_argument('--year', type=int, metavar='YYYY', help='instead, give dates without a year this year (the next year once they pass the new year)')
     c.add_argument('--club', metavar='NAME', help='club name for the printable page')
     c.add_argument('--out', metavar='DIR', help='folder to write weeks-ahead.csv, shout-outs.txt and weeks-ahead.html')
     c.add_argument('--no-fail', action='store_true', help='exit 0 even when a week is short')
@@ -1457,8 +1617,21 @@ def build_parser():
     c.add_argument('--meet-home', type=int, default=75, metavar='MINUTES', help='meet this long before a home kick-off; default 75')
     c.add_argument('--meet-away', type=int, default=120, metavar='MINUTES', help='meet this long before an away kick-off; default 120')
     c.add_argument('--alarm', type=int, default=1440, metavar='MINUTES', help='reminder this long before the meet; default 1440 (a day), 0 for none')
+    c.add_argument('--today', metavar='DATE', help='dates without a year are read as the nearest to this date; default today')
     c.add_argument('--out', metavar='FILE.ics', help='where to write the season calendar')
     c.set_defaults(func=cmd_fixtures)
+
+    c = command('training', 'report training attendance from a register and who has stopped coming',
+                'Reads a training register (one row per player and one column per session marked Y, or Date, Name and Present columns) and '
+                'prints each player\'s attendance in the week before the match and over the last four weeks, the regular players who have '
+                'stopped coming (trained three and four weeks back but not in the last two) and names in the register that are not in the '
+                'squad list. With --out it writes the same as a CSV. Give the register to pick or change with --training to use it in selection.',
+                'python -m selection_night training --squad squad.csv --register training-register.csv --date 2026-12-05 --out training.csv')
+    squad_options(c)
+    c.add_argument('--register', metavar='FILE', required=True, help='the training register, CSV or .xlsx')
+    c.add_argument('--date', metavar='DATE', help='the match date: "this week" is the seven days before it; default the day after the last session')
+    c.add_argument('--out', metavar='FILE.csv', help='where to write training.csv')
+    c.set_defaults(func=cmd_training)
     return p
 
 

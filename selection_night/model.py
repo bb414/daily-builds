@@ -559,6 +559,29 @@ def days_between(a, b):
     return _NAN if da is None or db is None else db - da
 
 
+def date_near(text, today, lean=None):
+    """A date written without a year ("Tue 1 Dec") read as the one nearest to today, leaning to the
+    recent past (a training register), the coming weeks (a form about matches) or neither."""
+    if not js_truthy(today):
+        return parse_date(text, 'dmy')
+    y = js_number(u16slice(js_string(today), 0, 4))
+    best, best_score = '', 1e9
+    for yy in (y - 1, y, y + 1):
+        d = parse_date(text, 'dmy', yy)
+        if not d or d == best:
+            continue
+        diff = days_between(today, d)
+        if lean == 'past':
+            score = diff + 1000 if diff > 14 else abs(diff)
+        elif lean == 'future':
+            score = 1000 - diff if diff < -42 else abs(diff)
+        else:
+            score = abs(diff)
+        if score < best_score:
+            best_score, best = score, d
+    return best
+
+
 # ---------------------------------------------------------------------------
 # CSV
 # ---------------------------------------------------------------------------
@@ -1888,7 +1911,7 @@ def fit_at(p, pos, fmt, extra=None):
     if extra and pos in extra:
         best = max(best, 82)
     if ps.get('fr') and generic_fr(p, fmt):
-        best = max(best, 60)
+        best = max(best, 72)
     if best >= 0:
         return best
     fams = [(pos_by_n(fmt, q['n']) or {}).get('fam', '') for q in p['positions']]
@@ -2000,6 +2023,7 @@ def default_settings():
         'format': 'union15',
         'teams': [{'label': '1st XV', 'bench': 8}, {'label': '2nd XV', 'bench': 5}],
         'fairness': 40,        # 0 = strongest side, 100 = share the games
+        'training': 'ignore',  # 'ignore' | 'prefer' (+15 for training this week) | 'require' (no train, no play)
         'fairWindow': 6,       # weekends of history used for fairness
         'maybes': 'short',     # 'short' | 'include' | 'never'
         'protectScrums': True,  # plan benches so every team can contest scrums (Law 3.8)
@@ -2031,12 +2055,22 @@ def score_parts(p, pos, ctx):
     st_team = st.get('team') if isinstance(st, dict) else None
     lower = isinstance(st_team, (int, float)) and not isinstance(st_team, bool) and st_team > ctx['teamIndex']
     move = -STAY_BONUS if isinstance(st, dict) and not stay and ((here and st.get('slot') == 'bench' and ctx['forStart']) or lower) else 0
-    total = fit + ability + fair + pull + maybe + late + stay + move
+    # Training this week: a small bonus ("prefer") or "no train, no play" ("require").
+    train = 0
+    tr = ctx['training']['byId'].get(p['id']) if js_truthy(ctx.get('training')) else None
+    if js_truthy(tr) and js_number(tr.get('weekSessions')) > 0:
+        if ctx['settings'].get('training') == 'prefer':
+            train = 15 if js_number(tr.get('week')) > 0 else -10
+        elif ctx['settings'].get('training') == 'require':
+            train = 0 if js_number(tr.get('week')) > 0 else -60
+    total = fit + ability + fair + pull + maybe + late + stay + move + train
     parts = {'fit': fit, 'ability': ability, 'fair': fair, 'pull': pull, 'maybe': maybe, 'late': late, 'total': total}
     if stay:
         parts['stay'] = stay
     if move:
         parts['move'] = move
+    if train:
+        parts['train'] = train
     return parts
 
 
@@ -2200,7 +2234,7 @@ def pick_teams(players, availability, settings=None, history=None, opts=None):
         team = settings['teams'][ti]
         bench_size = plan['bench'][ti]
         ctx = {'fmt': fmt, 'settings': settings, 'deficits': deficits, 'teamOf': team_of, 'teamIndex': ti, 'avail': avail, 'offers': offers, 'forStart': True,
-               'sticky': opts.get('sticky') or None}
+               'sticky': opts.get('sticky') or None, 'training': opts['training'] if js_truthy(opts.get('training')) else None}
 
         def eligible_here(p):
             if taken.get(p['id']):
@@ -2480,8 +2514,8 @@ def _reason_parts(parts):
     if parts.get('forced'):
         return 'placed by you'
     fit = parts['fit']
-    bits = ['first-choice position' if fit >= 100 else 'listed position' if fit >= 82 else 'next to a listed position' if fit >= 60
-            else 'related position' if fit >= 45 else 'out of position']
+    bits = ['first-choice position' if fit >= 100 else 'listed position' if fit >= 82 else 'front-row trained' if fit == 72
+            else 'next to a listed position' if fit >= 60 else 'related position' if fit >= 45 else 'out of position']
     if parts['fair'] > 0:
         bits.append('+' + js_string(parts['fair']) + ' for games missed')
     if parts['pull'] > 0:
@@ -2494,10 +2528,15 @@ def _reason_parts(parts):
         bits.append('kept from the team sent')
     if parts.get('move'):
         bits.append('moved since the team was sent')
+    if js_number(parts.get('train')) > 0:
+        bits.append('trained this week')
+    if js_number(parts.get('train')) < 0:
+        bits.append('did not train this week')
     return ', '.join(bits)
 
 
 def explain_and_check(sel, players, availability, settings, history=None, opts=None):
+    opts = opts or {}
     fmt = get_format(sel['format'])
     by_id = {p['id']: p for p in players}
     avail = availability['avail']
@@ -2516,7 +2555,8 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
             a = avail.get(p['id'])
             if a and a.get('conds') and js_truthy(a['conds'].get('offers')):
                 offers[p['id']] = a['conds']['offers']
-        return {'fmt': fmt, 'settings': settings, 'deficits': sel['deficits'], 'teamOf': team_of, 'teamIndex': ti, 'avail': avail, 'offers': offers, 'forStart': start}
+        return {'fmt': fmt, 'settings': settings, 'deficits': sel['deficits'], 'teamOf': team_of, 'teamIndex': ti, 'avail': avail, 'offers': offers, 'forStart': start,
+                'sticky': opts.get('sticky') or None, 'training': opts['training'] if js_truthy(opts.get('training')) else None}
     for t in sel['teams']:
         ctx = ctx_for(t['index'], True)
         # Who else could have played each starting position?
@@ -2554,7 +2594,9 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
             else:
                 why = ('Forward cover' if b['why'] == 'forward cover' else 'Back cover') + (', best at ' + ps['name'].lower() if ps else '')
             b['reason'] = (why + ('; covers several positions' if b['versatility'] else '') + (('; +' + js_string(b['parts']['fair']) + ' for games missed') if b['parts'] and b['parts']['fair'] else '')
-                           + ('; kept from the team sent' if b['parts'] and b['parts'].get('stay') else ''))
+                           + ('; kept from the team sent' if b['parts'] and b['parts'].get('stay') else '')
+                           + ('; trained this week' if b['parts'] and js_number(b['parts'].get('train')) > 0 else '')
+                           + ('; did not train this week' if b['parts'] and js_number(b['parts'].get('train')) < 0 else ''))
         t['checks'] = team_checks(t, sel, players, by_id, availability, settings, fmt, opts)
     # Why each spare player was not picked.
     reasons = {}
@@ -2666,6 +2708,12 @@ def team_checks(t, sel, players, by_id, availability, settings, fmt, opts=None):
     forced = [i for i in squad_ids if not avail.get(i) or avail[i]['status'] not in ('in', 'maybe')]
     if forced:
         add('red', 'Picked but not available', list_text([by_id[i]['name'] + ' (' + (('no reply' if avail[i]['status'] == 'none' else js_string(avail[i]['status'])) if avail.get(i) else 'no reply') + ')' for i in forced]) + '.', forced)
+    training = (opts or {}).get('training')
+    if settings.get('training') == 'require' and js_truthy(training) and js_truthy(len(training['week'])):
+        no_train = [i for i in squad_ids if js_truthy(training['byId'].get(i)) and training['byId'][i].get('week') == 0 and not isinstance(training['byId'][i].get('week'), bool)]
+        if no_train:
+            add('yellow', 'Picked without training', list_text([by_id[i]['name'] for i in no_train]) + (' has' if len(no_train) == 1 else ' have')
+                + ' not trained this week but ' + ('is' if len(no_train) == 1 else 'are') + ' needed to fill the squad.', no_train)
     injured = [i for i in squad_ids if avail.get(i) and avail[i].get('conds') and avail[i]['conds'].get('injured')]
     if injured:
         add('red', 'Injured player picked', list_text([by_id[i]['name'] for i in injured]) + ' is on the injury list.', injured)
@@ -2926,7 +2974,7 @@ def repair_teams(players, availability, settings, history, sent, opts=None):
         a, lk = avail.get(pid), user_locks.get(pid)
         if not a or a['status'] not in ('in', 'maybe') or (isinstance(lk, dict) and lk.get('slot') == 'out'):
             withdrawn.append(pid)
-    sel = pick_teams(players, availability, settings, history, {'locks': user_locks, 'sticky': sticky, 'date': opts.get('date')})
+    sel = pick_teams(players, availability, settings, history, {'locks': user_locks, 'sticky': sticky, 'date': opts.get('date'), 'training': opts.get('training')})
     keep_bench_numbers(sel, sent)
     sel['sent'] = sent
     sel['withdrawn'] = withdrawn
@@ -3038,6 +3086,119 @@ def change_message(sel, players, fixtures, reasons=None):
 
 
 # ---------------------------------------------------------------------------
+# Training attendance: a register kept as a spreadsheet, one column per session
+# (or one row per player per session), and what it means for selection
+# ---------------------------------------------------------------------------
+TRAINING_COLUMNS = {
+    'name': ['name', 'player', 'full name', 'player name', 'member'],
+    'first': ['first name', 'firstname', 'forename'],
+    'last': ['last name', 'surname', 'lastname'],
+    'date': ['date', 'session', 'session date', 'training date', 'training'],
+    'present': ['present', 'attended', 'attendance', 'trained', 'here', 'status', 'mark'],
+}
+PRESENT_RE = jsre('^(y|yes|x|1|p|present|attended|here|trained|in|true|\u2713|\u2714|\u2705)$', 'i')
+ABSENT_RE = jsre('^(n|no|0|a|absent|away|out|false|ill|inj|injured|\u2717|\u2718|\u274c)$', 'i')
+
+
+def read_training(text, opts=None):
+    """A training register: wide (one column per session) or long (Date, Name, Present)."""
+    opts = opts or {}
+    rows, problems, marks, sessions = parse_csv(text), [], [], {}
+    cols = find_columns(rows, TRAINING_COLUMNS)
+    if not cols or (cols['map'].get('name') is None and cols['map'].get('first') is None):
+        return {'sessions': [], 'marks': [], 'problems': [{'row': 1, 'text': 'A training register needs a Name column.'}], 'layout': ''}
+    mp = cols['map']
+    year = opts['year'] if js_truthy(opts.get('year')) else js_number(u16slice(js_string(opts.get('today') if js_truthy(opts.get('today')) else '2026'), 0, 4))
+    today = opts.get('today')
+
+    def name_of(row):
+        n = unguard(_at(row, mp['name']) or '') if mp.get('name') is not None else ''
+        if not n and mp.get('first') is not None:
+            n = js_trim((_at(row, mp['first']) or '') + ' ' + ((_at(row, mp['last']) or '') if mp.get('last') is not None else ''))
+        return n
+    if mp.get('date') is not None and mp.get('present') is not None:
+        for r in range(cols['headerRow'] + 1, len(rows)):
+            row = rows[r]
+            if not any(row):
+                continue
+            nm = name_of(row)
+            cell = _at(row, mp['date']) or ''
+            d = date_near(cell, today, 'past') if js_truthy(today) else parse_date(cell, 'dmy', year)
+            v = clean_cell(_at(row, mp['present']) or '')
+            if not nm or not d:
+                problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ': needs a name and a readable date.'})
+                continue
+            sessions[d] = True
+            marks.append({'name': nm, 'date': d, 'present': True if v == '' else bool(PRESENT_RE.search(v))})
+        return {'sessions': sorted(sessions, key=_u16key), 'marks': marks, 'problems': problems, 'layout': 'long'}
+    date_cols = []
+    for c, h in enumerate(cols['headers']):
+        if c in (mp.get('name'), mp.get('first'), mp.get('last')):
+            continue
+        d = date_near(h, today, 'past') if js_truthy(today) else parse_date(h, 'dmy', year)
+        if d:
+            date_cols.append({'col': c, 'date': d})
+            sessions[d] = True
+    if not date_cols:
+        return {'sessions': [], 'marks': [], 'problems': [{'row': 1, 'text': 'No column in the register names a date (for example "Tue 1 Dec").'}], 'layout': ''}
+    for r in range(cols['headerRow'] + 1, len(rows)):
+        row = rows[r]
+        if not any(row):
+            continue
+        name = name_of(row)
+        if not name:
+            problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ' has no name, so it was skipped.'})
+            continue
+        for dc in date_cols:
+            v = clean_cell(_at(row, dc['col']) or '')
+            if not v:
+                marks.append({'name': name, 'date': dc['date'], 'present': False})
+            elif PRESENT_RE.search(v):
+                marks.append({'name': name, 'date': dc['date'], 'present': True})
+            elif ABSENT_RE.search(v):
+                marks.append({'name': name, 'date': dc['date'], 'present': False})
+            else:
+                problems.append({'row': r + 1, 'text': 'Could not read "' + v + '" for ' + name + ' on ' + fmt_date(dc['date']) + '; counted as not there.'})
+                marks.append({'name': name, 'date': dc['date'], 'present': False})
+    return {'sessions': sorted(sessions, key=_u16key), 'marks': marks, 'problems': problems, 'layout': 'wide'}
+
+
+def training_stats(players, training, date=None, opts=None):
+    """Sessions in the week before the match, and the last four weeks, for each player."""
+    opts = opts or {}
+    out, unmatched, seen_unmatched = {}, [], {}
+    sessions = training['sessions']
+    day = date if js_truthy(date) else (add_days(sessions[-1], 1) if sessions else '')
+    week = [d for d in sessions if js_truthy(day) and js_lt(d, day) and days_between(d, day) <= 7]
+    month = [d for d in sessions if js_truthy(day) and js_lt(d, day) and days_between(d, day) <= 28]
+    for p in players:
+        out[_pkey(p['id'])] = {'week': 0, 'weekSessions': len(week), 'recent': 0, 'recentSessions': len(month), 'last': ''}
+    cache = {}
+    for m in training['marks']:
+        key = _pkey(m.get('name'))
+        if key not in cache:
+            cache[key] = match_name(m.get('name'), players, opts.get('matchFixes') or {})
+        mm = cache[key]
+        if mm['id'] == '__ignore':
+            continue
+        if not mm['id']:
+            if not seen_unmatched.get(key):
+                seen_unmatched[key] = True
+                unmatched.append({'name': m.get('name'), 'method': mm['method'], 'candidates': mm['candidates']})
+            continue
+        o = out[_pkey(mm['id'])]
+        if not js_truthy(m.get('present')):
+            continue
+        if m.get('date') in week:
+            o['week'] += 1
+        if m.get('date') in month:
+            o['recent'] += 1
+        if js_lt(m.get('date'), day) and js_lt(o['last'], m.get('date')):
+            o['last'] = m['date']
+    return {'byId': js_obj(out), 'week': week, 'month': month, 'unmatched': unmatched}
+
+
+# ---------------------------------------------------------------------------
 # The season's fixture list and the weeks ahead
 # ---------------------------------------------------------------------------
 FIXTURE_COLUMNS = {
@@ -3078,7 +3239,7 @@ def read_fixture_list(text, opts=None):
         row = rows[r]
         if not any(row):
             continue
-        d = parse_date(get(row, 'date'), 'dmy', opts.get('year'))
+        d = date_near(get(row, 'date'), opts['today'], 'none') if js_truthy(opts.get('today')) else parse_date(get(row, 'date'), 'dmy', opts.get('year'))
         if not d:
             problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ': could not read the date "' + get(row, 'date') + '".'})
             continue
@@ -3126,6 +3287,7 @@ def season_events(lst, opts=None):
 
 
 _RE_GRID_HEADER = jsre(r'\[([^\]]+)\]\s*$')
+_RE_WHEN_CLOCK = jsre(r'(\d{1,2}[:.]\d{2})')
 
 
 def read_ahead(text, opts=None):
@@ -3144,12 +3306,13 @@ def read_ahead(text, opts=None):
             continue
         m = _RE_GRID_HEADER.search(js_string(h))
         part = m.group(1) if m else h
-        d = parse_date(part, 'dmy', year)
+        today = js_truthy(opts.get('today'))
+        d = date_near(part, opts['today'], 'future') if today else parse_date(part, 'dmy', year)
         if not d:
             continue
-        if prev and days_between(d, prev) > 180:
+        if not today and prev and days_between(d, prev) > 180:
             d = parse_date(part, 'dmy', year + 1) or d
-        if prev and days_between(prev, d) > 300:
+        if not today and prev and days_between(prev, d) > 300:
             d = parse_date(part, 'dmy', year - 1) or d
         prev = d
         weeks.append({'col': c, 'header': h, 'date': d})
@@ -3178,10 +3341,15 @@ def read_ahead(text, opts=None):
                 st.append('unclear')
                 continue
             st.append(a['status'])
-        entry = {'name': name, 'statuses': st, 'note': (_at(row, mp['note']) or '') if mp.get('note') is not None else '', 'row': r + 1}
+        when_text = (_at(row, mp['when']) or '') if mp.get('when') is not None else ''
+        wd, wt = parse_date(when_text, 'dmy'), _RE_WHEN_CLOCK.search(when_text)
+        entry = {'name': name, 'statuses': st, 'note': (_at(row, mp['note']) or '') if mp.get('note') is not None else '', 'row': r + 1,
+                 'when': wd + 'T' + (fmt_time(parse_time(wt.group(1))) if wt else '00:00') if wd else ''}
         k = norm(name)
+        # The newest answer counts: by timestamp when there is one, otherwise the later row.
         if index.get(k) is not None:
-            out[index[k]] = entry
+            if not (entry['when'] and out[index[k]]['when'] and js_lt(entry['when'], out[index[k]]['when'])):
+                out[index[k]] = entry
         else:
             index[k] = len(out)
             out.append(entry)
@@ -3206,7 +3374,8 @@ def ahead_status(p, row, wi, date):
     (Inline in aheadWeeks and the app's grid; a helper here so the command line can share it.)"""
     st = _at(row['statuses'], wi) if row else 'none'
     conds = {}
-    if js_truthy(p.get('injured')) and (not js_truthy(p.get('injuredUntil')) or js_lt(date, p['injuredUntil'])) and st != 'out':
+    # The injury list wins until its return date; with no date, a player's own "yes" for a later week counts.
+    if js_truthy(p.get('injured')) and (js_lt(date, p['injuredUntil']) if js_truthy(p.get('injuredUntil')) else st != 'in') and st != 'out':
         st = 'out'
         conds['injured'] = True
     return st, conds
@@ -3286,7 +3455,7 @@ def ahead_weeks(players, ahead, settings, opts=None):
     return {'weeks': weeks, 'unmatched': unmatched, 'replied': len(who)}
 
 
-def shout_message(week, settings, players, ahead=None):
+def shout_message(week, settings, players, ahead=None, match_fixes=None):
     """A message asking for more players for a week that is short."""
     parts = []
     titles = []
@@ -3301,11 +3470,22 @@ def shout_message(week, settings, players, ahead=None):
         asks.append(plural(week['playersShort'], 'more player'))
     if js_truthy(week.get('frShort')):
         asks.append(plural(week['frShort'], 'more front-row player'))
-    parts.append('We need ' + list_text(asks) + ' to name every team in full. Can anyone else make it?' if asks else 'Looking good so far. Please keep your answers up to date.')
-    # Each row's match does not depend on the player, so it is worked out once per row.
+    other = [js_string(t.get('label')) + ': ' + ', '.join(js_string(x) for x in t['red']).lower() for t in (week.get('teams') or []) if t['red']]
+    if asks:
+        parts.append('We need ' + list_text(asks) + ' to name every team in full. Can anyone else make it?')
+    elif other:
+        parts.append('We are short (' + '; '.join(other) + '). Can anyone help?')
+    else:
+        parts.append('Looking good so far. Please keep your answers up to date.')
+    wi = -1
+    if js_truthy(ahead) and js_truthy(ahead.get('weeks')):
+        wi = next((i for i, w in enumerate(ahead['weeks']) if w.get('date') == week.get('date')), -1)
+    # Each row's match does not depend on the player, so it is worked out once per row; a player's row is the first that matches.
     rows = (ahead.get('rows') if js_truthy(ahead) else None) or []
-    heard = {match_name(r.get('name'), players)['id'] for r in rows}
-    none = [p for p in players if p['id'] not in heard]
+    first_row = {}
+    for r in rows:
+        first_row.setdefault(match_name(r.get('name'), players, match_fixes or {})['id'], r)
+    none = [p for p in players if p['id'] not in first_row or (wi >= 0 and _at(first_row[p['id']]['statuses'], wi) == 'none')]
     if none and len(none) <= 15:
         parts.append('Not heard from: ' + ', '.join('@' + js_string(p['first']) for p in none))
     return '\n'.join(parts)
@@ -3544,7 +3724,7 @@ def make_project(state):
         src['fixtureColumn'] = s.get('fixtureColumn')
         sources.append(src)
     out['sources'] = sources
-    for key, empty in (('fixtures', []), ('manual', {}), ('matchFixes', {}), ('locks', {}), ('sent', None), ('reasons', {}), ('fixtureListText', ''), ('aheadText', ''), ('history', [])):
+    for key, empty in (('fixtures', []), ('manual', {}), ('matchFixes', {}), ('locks', {}), ('sent', None), ('reasons', {}), ('fixtureListText', ''), ('trainingText', ''), ('aheadText', ''), ('history', [])):
         out[key] = state[key] if js_truthy(state.get(key)) else empty
     return out
 
@@ -3587,6 +3767,7 @@ def read_project(text):
         'sent': obj['sent'] if isinstance(obj.get('sent'), dict) and isinstance(obj['sent'].get('teams'), list) else None,
         'reasons': obj_or_empty(obj.get('reasons')),
         'fixtureListText': obj['fixtureListText'] if isinstance(obj.get('fixtureListText'), str) else '',
+        'trainingText': obj['trainingText'] if isinstance(obj.get('trainingText'), str) else '',
         'aheadText': obj['aheadText'] if isinstance(obj.get('aheadText'), str) else '',
     }}
 
@@ -3905,12 +4086,16 @@ def run(state):
     fixtures = state.get('fixtures')
     date = (fixtures[0].get('date') or '') if isinstance(fixtures, list) and fixtures and isinstance(fixtures[0], dict) else ''
     availability = build_availability(squad['players'], sources, {'manual': state.get('manual'), 'matchFixes': state.get('matchFixes'), 'date': date})
+    training, register = None, None
+    if js_truthy(state.get('trainingText')):
+        register = read_training(state['trainingText'], {'today': date or state.get('today')})
+        training = training_stats(squad['players'], register, date, {'matchFixes': state.get('matchFixes')})
     sent = state.get('sent')
     if isinstance(sent, dict) and js_truthy(sent.get('teams')):
-        sel = repair_teams(squad['players'], availability, settings, state.get('history') or [], sent, {'locks': state.get('locks'), 'date': date})
+        sel = repair_teams(squad['players'], availability, settings, state.get('history') or [], sent, {'locks': state.get('locks'), 'date': date, 'training': training})
     else:
-        sel = pick_teams(squad['players'], availability, settings, state.get('history') or [], {'locks': state.get('locks'), 'date': date})
-    return {'squad': squad, 'sources': sources, 'availability': availability, 'selection': sel, 'settings': settings}
+        sel = pick_teams(squad['players'], availability, settings, state.get('history') or [], {'locks': state.get('locks'), 'date': date, 'training': training})
+    return {'squad': squad, 'sources': sources, 'availability': availability, 'selection': sel, 'settings': settings, 'training': training, 'register': register}
 
 
 def _json_ready(v):
@@ -3946,6 +4131,6 @@ JS_API = {
     'seasonStats': season_stats, 'depthByWeek': depth_by_week, 'makeProject': make_project, 'readProject': read_project, 'run': run, 'plural': plural, 'listText': list_text,
     'chatEntry': chat_entry, 'xlsxToRows': xlsx_to_rows, 'excelDate': excel_date, 'squadToCSV': squad_to_csv, 'newPlayer': new_player,
     'namesFromReplies': names_from_replies, 'snapshot': snapshot, 'diffTeams': diff_teams, 'repairTeams': repair_teams, 'changeMessage': change_message,
-    'readFixtureList': read_fixture_list, 'fixtureFor': fixture_for, 'seasonEvents': season_events, 'readAhead': read_ahead, 'aheadWeeks': ahead_weeks,
+    'dateNear': date_near, 'readTraining': read_training, 'trainingStats': training_stats, 'readFixtureList': read_fixture_list, 'fixtureFor': fixture_for, 'seasonEvents': season_events, 'readAhead': read_ahead, 'aheadWeeks': ahead_weeks,
     'shoutMessage': shout_message,
 }

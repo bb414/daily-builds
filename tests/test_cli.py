@@ -512,7 +512,8 @@ class AheadCommandTests(CliTestCase):
         self.assertEqual(len(rows), 61)  # one row per player
         by_name = {r[0]: r for r in rows[1:]}
         self.assertEqual(by_name['Kofi Mensah'][3:], ['In', 'Out', 'In', 'In', 'Away for Christmas from the 18th'])
-        self.assertEqual(by_name['Harvey Linden'][3:7], ['Out', 'Out', 'Out (injured)', 'Out (injured)'])
+        # On the injury list with no return date, but his own "yes" for January counts.
+        self.assertEqual(by_name['Harvey Linden'][3:7], ['Out', 'Out', 'In', 'In'])
         self.assertEqual(by_name['Jack Moorcroft'][3:7], ['No reply'] * 4)
         self.assertEqual([r[1] for r in rows[1:14]], ['Yes'] * 13)  # front-row players first
         shouts = read_file(os.path.join(out, 'shout-outs.txt'))
@@ -542,12 +543,12 @@ class AheadCommandTests(CliTestCase):
         self.assertIn('Date        In  Maybe  Out  No reply  Expected  Needed  Front row  Verdict', stdout)
         self.assertIn('Every team can be named in full on every date.', stdout)
         self.assertNotIn('Shout-outs', stdout)
-        # Short of a goalkeeper rather than of players: the shout-out (as in the app) only asks for players.
+        # Short of a goalkeeper rather than of players: the shout-out says what is short.
         code, stdout, _ = run_cli('ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--year', '2026', '--format', 'football11', '--teams', 'Firsts:5')
         self.assertEqual(code, cli.EXIT_PICK_RED)
         self.assertNotIn('Front row', stdout)
         self.assertIn('Firsts: no specialist goalkeeper', stdout)
-        self.assertIn('*Sat 12 Dec*\n  Looking good so far. Please keep your answers up to date.', stdout)
+        self.assertIn('*Sat 12 Dec*\n  We are short (Firsts: no specialist goalkeeper). Can anyone help?', stdout)
 
     def test_every_week_in_full_and_an_xlsx_form(self):
         rows = read_csv(AHEAD_FORM)
@@ -568,6 +569,16 @@ class AheadCommandTests(CliTestCase):
         self.assertEqual(read_csv(os.path.join(out, 'weeks-ahead.csv'))[0][3:5], ['Sat 19 Dec 2026', 'Sat 2 Jan 2027'])
         self.assertIn('Could not tell what "dunno" means for Tom Hadley on Sat 2 Jan.', stdout)
         self.assertIn('1 answer could not be read; see the form notes.', stdout)
+
+    def test_dates_nearest_to_today(self):
+        form = self.write('form.csv', 'Name,Sat 19 Dec,Sat 2 Jan\r\nTom Hadley,Yes,Yes\r\n')
+        out = self.path('ahead')
+        code, _, _ = run_cli('ahead', '--squad', SQUAD, '--form', form, '--today', '2027-01-01', '--no-fail', '--out', out)
+        self.assertEqual(code, 0)
+        self.assertEqual(read_csv(os.path.join(out, 'weeks-ahead.csv'))[0][3:5], ['Sat 19 Dec 2026', 'Sat 2 Jan 2027'])
+        code, _, stderr = run_cli('ahead', '--squad', SQUAD, '--form', form, '--today', 'soon')
+        self.assertEqual(code, cli.EXIT_INPUT)
+        self.assertIn('Could not read the date "soon" for --today', stderr)
 
     def test_ahead_errors(self):
         no_dates = self.write('replies.csv', 'Name,Response\r\nTom Hadley,Yes\r\n')
@@ -629,6 +640,12 @@ class FixturesCommandTests(CliTestCase):
         self.assertIn('Row 3: could not read the date "soon".', stdout)
         self.assertIn('DTSTART;TZID=Europe/London:20261212T123000\r\n', read_raw(ics))  # the meet time in the list
 
+    def test_dates_without_a_year(self):
+        listing = self.write('list.csv', 'Date,Team,Opponent,KO\r\nSat 19 Dec,1st XV,Kingsferry,14:00\r\nSat 9 Jan,1st XV,Northcote Park,14:15\r\n')
+        code, stdout, _ = run_cli('fixtures', '--fixtures', listing, '--today', '2026-11-30')
+        self.assertEqual(code, 0)
+        self.assertIn('2 fixtures, Sat 19 Dec 2026 to Sat 9 Jan 2027', stdout)
+
     def test_fixtures_errors(self):
         no_dates = self.write('list.csv', 'Opponent,KO\r\nBrayfield,14:00\r\n')
         cases = [(['fixtures', '--fixtures', FIXTURE_LIST, '--team', '3rd XV'], 'No fixtures for "3rd XV" in'),
@@ -637,6 +654,105 @@ class FixturesCommandTests(CliTestCase):
                  (['fixtures', '--fixtures', FIXTURE_LIST, '--meet-home', '-5'], '--meet-home must be 0 or more minutes'),
                  (['fixtures', '--fixtures', self.path('nope.csv')], 'Cannot find the fixture list file'),
                  (['fixtures'], 'the following arguments are required: --fixtures')]
+        for argv, message in cases:
+            with self.subTest(argv=argv):
+                code, _, stderr = run_cli(*argv)
+                self.assertEqual(code, cli.EXIT_INPUT)
+                self.assertIn(message, stderr)
+
+
+REGISTER = sample_path('training-register.csv')
+
+
+def four_weeks_register():
+    """Eight sessions (Tuesdays and Thursdays) up to Thu 3 Dec 2026, with someone who has stopped coming."""
+    dates = ['Tue 10 Nov', 'Thu 12 Nov', 'Tue 17 Nov', 'Thu 19 Nov', 'Tue 24 Nov', 'Thu 26 Nov', 'Tue 1 Dec', 'Thu 3 Dec']
+    return [['Name'] + dates, ['Tom Hadley', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y', 'Y'], ['Kofi Mensah', 'Y', '', '', '', 'Y', '', '', ''],
+            ['Rhys Pengelly', '', 'Y', '', '', '', '', '', 'Y'], ['Sam Okoro', 'Y', '', '', 'Y', '', '', '', ''],
+            ['Stranger Danger', 'Y', '', '', '', '', '', '', ''], ['Seb Lowther', 'Y', 'Y', 'Y', 'Y', 'maybe', '', '', '']]
+
+
+class TrainingTests(CliTestCase):
+    def test_sample_register(self):
+        out = self.path('reports', 'training.csv')
+        code, stdout, stderr = run_cli('training', '--squad', SQUAD, '--register', REGISTER, '--date', '2026-12-05', '--out', out)
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertIn('Register: 6 sessions, Tue 17 Nov 2026 to Thu 3 Dec 2026 (one column per session)', stdout)
+        self.assertIn('Week before Sat 5 Dec 2026: 2 sessions (Tue 1 Dec and Thu 3 Dec); last four weeks: 6 sessions.', stdout)
+        self.assertIn('Tom Hadley        1st XV      2 of 2     4 of 6        Thu 3 Dec', stdout)
+        self.assertIn('Seb Lowther       1st XV      0 of 2     3 of 6        Tue 24 Nov', stdout)
+        self.assertIn('the register has no sessions four weeks back', stdout)
+        rows = read_csv(out)
+        self.assertEqual(rows[0][:7], ['Player', 'Usual team', 'Trained this week', 'Sessions this week', 'Trained in the last 4 weeks',
+                                       'Sessions in the last 4 weeks', 'Last trained'])
+        self.assertEqual(rows[1], ['Tom Hadley', '1st XV', '2', '2', '4', '6', '2026-12-03', '2', '1', '1', '0', ''])
+        self.assertEqual(len(rows), 61)
+
+    def test_stopped_coming_and_names_not_in_the_squad(self):
+        register = self.write('register.csv', M.to_csv(four_weeks_register()))
+        out = self.path('training.csv')
+        code, stdout, _ = run_cli('training', '--squad', SQUAD, '--register', register, '--date', '2026-12-05', '--out', out)
+        self.assertEqual(code, 0)
+        self.assertIn('- Sam Okoro (1st XV), last trained Thu 19 Nov', stdout)
+        self.assertIn('- Seb Lowther (1st XV), last trained Thu 19 Nov', stdout)
+        self.assertNotIn('- Kofi Mensah', stdout)  # missed the third week back
+        self.assertNotIn('- Rhys Pengelly', stdout)  # trained this week
+        self.assertIn('Names in the register not in the squad list (1)', stdout)
+        self.assertIn('- Stranger Danger', stdout)
+        self.assertIn('Could not read "maybe" for Seb Lowther on Tue 24 Nov; counted as not there.', stdout)
+        flags = {r[0]: r[-1] for r in read_csv(out)[1:]}
+        self.assertEqual(sorted(k for k, v in flags.items() if v), ['Sam Okoro', 'Seb Lowther'])
+
+    def test_long_register_as_xlsx(self):
+        rows = [['Date', 'Name', 'Present'], ['01/12/2026', 'Tom Hadley', 'Y'], ['03/12/2026', 'Tom Hadley', ''], ['03/12/2026', 'Kofi Mensah', 'no'],
+                ['soon', 'Rhys Pengelly', 'Y']]
+        code, stdout, _ = run_cli('training', '--squad', SQUAD, '--register', make_xlsx(self.path('register.xlsx'), rows))
+        self.assertEqual(code, 0)
+        self.assertIn('Register: 2 sessions, Tue 1 Dec 2026 to Thu 3 Dec 2026 (one row per player per session)', stdout)
+        self.assertIn('Week before Fri 4 Dec 2026', stdout)
+        self.assertIn('Row 5: needs a name and a readable date.', stdout)
+
+    def test_pick_with_training(self):
+        base = ['pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, *FIXTURES, '--training', REGISTER]
+        code, stdout, _ = run_cli(*base, '--training-policy', 'require')
+        self.assertEqual(code, 0)
+        self.assertIn('Training: 6 sessions in the register; 2 sessions in the week before the match (Tue 1 Dec and Thu 3 Dec); required', stdout.replace('\n  ', ' '))
+        self.assertIn('Tom Hadley          Loosehead prop                trained 2 of 2', stdout)
+        self.assertIn('no training this week', stdout)
+        self.assertIn('YELLOW  Picked without training: Seb Lowther, Sam Okoro and Alfie Reddan have not trained this week', stdout.replace('\n            ', ' '))
+        code, stdout, _ = run_cli(*base)
+        self.assertEqual(code, 0)
+        self.assertIn('shown only; add --training-policy prefer or require to count it', stdout.replace('\n  ', ' '))
+        self.assertNotIn('Picked without training', stdout)
+        code, stdout, _ = run_cli('pick', '--squad', SQUAD, '--replies', CHAT, *FIXTURES)
+        self.assertNotIn('Training:', stdout)
+        self.assertNotIn('this week', stdout)
+
+    def test_project_and_change_with_training(self):
+        state = support.sample_state(training=True)
+        state['settings']['training'] = 'prefer'
+        project = self.write('week.json', json.dumps(M.make_project(state)))
+        code, stdout, _ = run_cli('pick', '--project', project)
+        self.assertEqual(code, 0)
+        self.assertIn('preferred: +15 for training this week, -10 without', stdout.replace('\n  ', ' '))
+        week = self.path('week')
+        self.assertEqual(run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, '--out', week, *FIXTURES)[0], 0)
+        code, stdout, _ = run_cli('change', '--squad', SQUAD, '--sent', os.path.join(week, 'team-sheets.csv'), '--replies', CHAT, '--replies', FORM,
+                                  '--out-of', 'Tom Hadley', '--training', REGISTER, '--training-policy', 'prefer')
+        self.assertEqual(code, 0)
+        self.assertIn('Training: 6 sessions in the register', stdout)
+        self.assertIn('Out: Tom Hadley', stdout)
+
+    def test_training_errors(self):
+        no_names = self.write('emails.csv', 'Email,Tue 1 Dec\r\nx@example.com,Y\r\n')
+        no_dates = self.write('names.csv', 'Name,Team\r\nTom Hadley,1st XV\r\n')
+        cases = [(['training', '--squad', SQUAD, '--register', no_names], 'A training register needs a Name column.'),
+                 (['training', '--squad', SQUAD, '--register', no_dates], 'No column in the register names a date'),
+                 (['training', '--squad', SQUAD, '--register', REGISTER, '--date', 'Friday'], 'Could not read the date "Friday" for --date'),
+                 (['training', '--squad', SQUAD, '--register', self.path('nope.csv')], 'Cannot find the training register file'),
+                 (['pick', '--squad', SQUAD, '--replies', CHAT, '--training', no_dates], 'No column in the register names a date'),
+                 (['pick', '--squad', SQUAD, '--replies', CHAT, '--training-policy', 'require'], 'needs a training register: add --training FILE'),
+                 (['training', '--squad', SQUAD], 'the following arguments are required: --register')]
         for argv, message in cases:
             with self.subTest(argv=argv):
                 code, _, stderr = run_cli(*argv)
