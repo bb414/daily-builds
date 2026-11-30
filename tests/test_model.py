@@ -19,7 +19,9 @@ class SampleSquadTests(unittest.TestCase):
     def test_sixty_players(self):
         self.assertEqual(len(self.R['squad']['players']), 60)
         self.assertEqual([p['text'] for p in self.R['squad']['problems']],
-                         ['Jake Summers has no position the app recognised, so they will only be picked to fill a gap.'])
+                         ['Euan McAllister is marked front-row trained but lists no front-row position, so they count as able to cover '
+                          'any front-row position. Add LH, HK or TH to be precise.',
+                          'Jake Summers has no position the app recognised, so they will only be picked to fill a gap.'])
         self.assertEqual(self.R['squad']['ignored'], [])
 
     def test_player_fields(self):
@@ -516,6 +518,196 @@ class SentTeamTests(unittest.TestCase):
         self.assertEqual((M.excel_date('0.75', False, True), M.excel_date('1.75', False, True)), ('18:00', '1899-12-31 18:00'))
         found = M.names_from_replies([{'name': '~ +44 7700 900779'}, {'name': '07700 900779'}, {'name': '\u202a+44 7700 900123\u202c'}])
         self.assertEqual(found['numbers'], ['+44 7700 900779', '+44 7700 900123'])
+
+    def test_moving_up_costs_the_stay_bonus(self):
+        r, message = self.repaired({'jonny-akande': 'out'})
+        sel = r['selection']
+        self.assertEqual([(c['team'], c['n'], c['out'], c['in']) for c in sel['changes']],
+                         [(0, 12, 'jonny-akande', 'cameron-frost'), (0, 22, 'cameron-frost', 'gus-hollins')])
+        twelve = sel['teams'][0]['starters'][11]
+        self.assertEqual((twelve['parts']['move'], 'stay' in twelve['parts']), (-M.STAY_BONUS, False))
+        self.assertTrue(twelve['reason'].startswith('first-choice position, moved since the team was sent'))
+        self.assertEqual([b['n'] for b in sel['teams'][0]['bench']], list(range(16, 24)))
+        self.assertIn('12. Cameron Frost', message)
+
+    def test_a_2nd_xv_starter_drops_out(self):
+        r, message = self.repaired({'ade-ogunleye': 'out'})
+        self.assertEqual(r['selection']['changes'], [{'team': 1, 'n': 6, 'out': 'ade-ogunleye', 'in': 'joe-barrowman'}])
+        self.assertTrue(message.startswith('*Change to the 2nd XV'))
+
+    def test_score_parts_move(self):
+        r = support.sample_run()
+        p = {x['id']: x for x in r['squad']['players']}['cameron-frost']
+        ctx = {'fmt': M.get_format('union15'), 'settings': M.default_settings(), 'deficits': {}, 'teamOf': {}, 'teamIndex': 0,
+               'avail': r['availability']['avail'], 'offers': {}, 'forStart': True}
+
+        def moved(sticky, **changes):
+            return M.score_parts(p, 12, dict(ctx, sticky={'cameron-frost': sticky}, **changes)).get('move', 0)
+        self.assertEqual(moved({'team': 0, 'slot': 'bench'}), -30)  # off the bench into the team
+        self.assertEqual(moved({'team': 1, 'slot': 'pos:12'}), -30)  # up from the 2nd XV
+        self.assertEqual(moved({'team': 0, 'slot': 'pos:12'}), 0)  # staying put earns the bonus instead
+        self.assertEqual(moved({'team': 0, 'slot': 'pos:13'}), 0)  # across the back line costs nothing
+        self.assertEqual(moved({'team': 0, 'slot': 'bench'}, forStart=False), 0)  # staying on the bench
+        self.assertEqual(moved({'team': 0, 'slot': 'pos:12'}, teamIndex=1), 0)  # down a team costs nothing
+
+    def test_bench_numbers_close_gaps(self):
+        def bench(ids_and_numbers):
+            return [{'id': i, 'n': n} for i, n in ids_and_numbers]
+        sent = {'teams': [{'bench': bench([('a', 16), ('b', 17), ('c', 18), ('d', 19), ('e', 20)])}]}
+        sel = {'format': 'union15', 'teams': [{'bench': bench([('a', 16), ('c', 17), ('e', 18), ('x', 19)])}]}
+        M.keep_bench_numbers(sel, sent)
+        # e was sent as 20, above the four-man bench, so it takes the first free number like a newcomer.
+        self.assertEqual([(b['id'], b['n']) for b in sel['teams'][0]['bench']], [('a', 16), ('e', 17), ('c', 18), ('x', 19)])
+        twice = {'teams': [{'bench': bench([('a', 16), ('b', 16), ('c', 40)])}]}
+        sel = {'format': 'union15', 'teams': [{'bench': bench([('a', 1), ('b', 2), ('c', 3)])}]}
+        M.keep_bench_numbers(sel, twice)
+        self.assertEqual([(b['id'], b['n']) for b in sel['teams'][0]['bench']], [('a', 16), ('b', 17), ('c', 18)])
+
+
+GENERIC_SQUAD = M.to_csv([['Name', 'Positions', 'Front row trained'], ['Lou Loose', 'Loosehead', 'Yes'], ['Hal Hooker', 'Hooker', ''],
+                          ['Tim Tight', 'Tighthead', ''], ['Gene Rick', 'Lock', 'Yes'], ['Lenny Lock', 'Lock', ''], ['Larry Lock', 'Lock', ''],
+                          ['Fred Flank', 'Flanker', ''], ['Frank Flank', 'Flanker', ''], ['Nate Eight', 'No. 8', ''], ['Sid Scrum', 'Scrum half', ''],
+                          ['Fly Half', 'Fly half', ''], ['Cen One', 'Centre', ''], ['Cen Two', 'Centre', ''], ['Wing One', 'Wing', ''],
+                          ['Wing Two', 'Wing', ''], ['Full Back', 'Full back', ''], ['Bob Bench', 'Flanker', ''], ['Sam Spare', 'Scrum half', '']])
+
+
+class GenericFrontRowTests(unittest.TestCase):
+    """A player marked front-row trained who lists no front-row position covers any of them."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.squad = M.read_squad(GENERIC_SQUAD)
+        cls.P = {p['id']: p for p in cls.squad['players']}
+        cls.fmt = M.get_format('union15')
+
+    def run_team(self, text=GENERIC_SQUAD, bench=3):
+        players = M.read_squad(text)['players']
+        st = {'squadText': text, 'settings': dict(M.default_settings(), teams=[{'label': '1st XV', 'bench': bench}]), 'sources': [],
+              'manual': {p['id']: 'in' for p in players}, 'fixtures': [], 'history': []}
+        return M.run(st)['selection']['teams'][0]
+
+    def test_squad_note(self):
+        self.assertEqual([x['text'] for x in self.squad['problems']],
+                         ['Gene Rick is marked front-row trained but lists no front-row position, so they count as able to cover any front-row position. '
+                          'Add LH, HK or TH to be precise.'])
+        self.assertNotIn('front-row trained', ' '.join(x['text'] for x in M.read_squad(GENERIC_SQUAD, {'format': 'sevens'})['problems']))
+
+    def test_covers_and_fit(self):
+        gene, lou = self.P['gene-rick'], self.P['lou-loose']
+        self.assertTrue(M.generic_fr(gene, self.fmt))
+        self.assertFalse(M.generic_fr(lou, self.fmt))
+        self.assertEqual([M.covers_fr(gene, n, self.fmt, None) for n in (1, 2, 3)], [True, True, True])
+        self.assertEqual([M.covers_fr(lou, n, self.fmt, None) for n in (1, 2, 3)], [True, False, False])
+        self.assertTrue(M.covers_fr(lou, 2, self.fmt, [2]))
+        self.assertEqual([M.fit_at(gene, n, self.fmt) for n in (1, 2, 3, 4)], [60, 60, 60, 100])
+
+    def test_bench_cover(self):
+        t = self.run_team()
+        self.assertEqual(([b['id'] for b in t['bench']], [c['title'] for c in t['checks']]), (['gene-rick', 'bob-bench', 'sam-spare'], ['Good to go']))
+        self.assertEqual(t['bench'][0]['why'], 'front-row cover')
+        # Without him there are only three front-row players, so Law 3.8 allows no replacements at all.
+        untrained = self.run_team(GENERIC_SQUAD.replace('Gene Rick,Lock,Yes', 'Gene Rick,Lock,No'))
+        self.assertEqual((untrained['bench'], [c['title'] for c in untrained['checks']]), ([], ['Bench not full']))
+
+
+class WeeksAheadTests(unittest.TestCase):
+    """The season's fixture list, the weeks-ahead form, the season calendar and the shout-outs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.R = support.sample_run()
+        cls.players = cls.R['squad']['players']
+        cls.history = M.read_history(support.read_sample('season-so-far.csv'), cls.players)['history']
+        cls.fixtures = M.read_fixture_list(support.read_sample('fixtures.csv'))
+        cls.ahead = M.read_ahead(support.read_sample('availability-ahead.csv'), {'today': '2026-11-30'})
+        cls.weeks = M.ahead_weeks(cls.players, cls.ahead, M.default_settings(), {'history': cls.history, 'fixtureList': cls.fixtures['fixtures']})
+
+    def test_fixture_list(self):
+        fl = self.fixtures['fixtures']
+        self.assertEqual((len(fl), self.fixtures['problems']), (12, []))
+        self.assertEqual(fl[2], {'date': '2026-12-05', 'team': '1st XV', 'opponent': 'Haddon Moor', 'home': 'away', 'ko': '14:30', 'meet': '',
+                                 'venue': 'Haddon Moor RFC, Moor Lane', 'competition': 'League'})
+        self.assertEqual([f['date'] for f in fl], sorted(f['date'] for f in fl))
+        bad = M.read_fixture_list(M.to_csv([['Date', 'Opponent', 'H/A', 'KO'], ['soon', 'Brayfield', 'H', ''], ['12/12/2026', "'=Brayfield", 'Away', '2.15pm']]))
+        self.assertEqual(bad['problems'], [{'row': 2, 'text': 'Row 2: could not read the date "soon".'}])
+        self.assertEqual({k: bad['fixtures'][0][k] for k in ('opponent', 'home', 'ko')}, {'opponent': '=Brayfield', 'home': 'away', 'ko': '14:15'})
+        self.assertEqual(M.read_fixture_list('Venue,KO\nCorvid Park,14:30\n')['problems'][0]['text'],
+                         'A fixture list needs a Date column and an Opponent (or Team) column.')
+
+    def test_fixture_for(self):
+        fl, teams = self.fixtures['fixtures'], M.default_settings()['teams']
+        self.assertEqual(M.fixture_for(fl, '2026-12-12', '2nd XV', 1, teams)['opponent'], 'Brayfield 2nds')
+        self.assertEqual(M.fixture_for([dict(fl[4], team='Firsts')], '2026-12-12', '1st XV', 0, teams)['opponent'], 'Brayfield')
+        alone = [{'date': '2026-12-26', 'team': '', 'opponent': 'Vets'}]
+        self.assertEqual(M.fixture_for(alone, '2026-12-26', 'Saturday side', 0, teams)['opponent'], 'Vets')
+        self.assertIsNone(M.fixture_for(alone, '2026-12-26', '2nd XV', 1, teams))
+        self.assertIsNone(M.fixture_for(fl, '2026-12-26', '1st XV', 0, teams))
+
+    def test_season_events_and_calendar(self):
+        fl = self.fixtures['fixtures']
+        ev = M.season_events(fl, {'club': 'Corvid Park'})
+        self.assertEqual(ev[0], {'date': '2026-10-17', 'title': 'Corvid Park 1st XV v Ashby Quay (home)', 'start': 14 * 60 + 30 - 75, 'end': 16 * 60 + 30,
+                                 'location': 'Corvid Park', 'description': 'League. Kick-off 14:30. Meet 13:15', 'alarm': 0})
+        self.assertEqual(ev[2]['start'], 14 * 60 + 30 - 120)  # away: two hours before kick-off
+        seconds = M.season_events(fl, {'team': '2nd xv', 'meetHome': 60, 'meetAway': 90, 'alarm': 1440})
+        self.assertEqual((len(seconds), seconds[0]['start'], seconds[0]['alarm']), (6, 14 * 60 - 90, 1440))
+        early = M.season_events([{'date': '2026-12-26', 'team': '', 'opponent': 'Vets', 'ko': '00:30', 'meet': ''}, {'date': '2026-12-27', 'meet': '10:00'}])
+        self.assertEqual([(e['title'], e['start'], e['end'], e['description']) for e in early],
+                         [('Match v Vets', 0, 150, 'Kick-off 00:30. Meet 00:00'), ('Match', 600, -1, 'Meet 10:00')])
+        ics = M.make_ics(ev, '20261130T120000Z')
+        self.assertEqual(ics.count('BEGIN:VEVENT'), 12)
+        self.assertIn('DTSTART;TZID=Europe/London:20261017T131500\r\n', ics)
+        self.assertNotIn('\u2014', ics)
+
+    def test_read_ahead(self):
+        self.assertEqual([w['date'] for w in self.ahead['weeks']], ['2026-12-12', '2026-12-19', '2027-01-09', '2027-01-16'])
+        self.assertEqual((len(self.ahead['rows']), self.ahead['problems']), (57, []))
+        kofi = [r for r in self.ahead['rows'] if r['name'] == 'Kofi Mensah'][0]
+        self.assertEqual((kofi['statuses'], kofi['note'], kofi['row']), (['in', 'out', 'in', 'in'], 'Away for Christmas from the 18th', 3))
+        text = M.to_csv([['Name', 'Sat 19 Dec', 'Sat 2 Jan', 'Notes'], ['Tom Hadley', 'Yes', 'dunno', ''], ['', 'Yes', '', ''],
+                         ['tom hadley', 'No', 'Maybe', 'changed'], ['Kofi Mensah', '', 'If needed', '']])
+        r = M.read_ahead(text, {'today': '2026-11-30'})
+        self.assertEqual([w['date'] for w in r['weeks']], ['2026-12-19', '2027-01-02'])
+        self.assertEqual([(x['name'], x['statuses'], x['row']) for x in r['rows']], [('tom hadley', ['out', 'maybe'], 4), ('Kofi Mensah', ['none', 'maybe'], 5)])
+        self.assertEqual([x['text'] for x in r['problems']], ['Could not tell what "dunno" means for Tom Hadley on Sat 2 Jan.', 'Row 3 has no name, so it was skipped.'])
+        self.assertEqual(M.read_ahead('Email,[12 Dec]\nx@example.com,Yes\n')['problems'][0]['text'], 'Could not find a name column in this file.')
+        self.assertTrue(M.read_ahead('Name,Response\nTom,Yes\n')['problems'][0]['text'].startswith('No column in this file names a date'))
+
+    def test_weeks(self):
+        w = self.weeks
+        self.assertEqual((w['replied'], w['unmatched']), (57, []))
+        self.assertEqual([x['verdict'] for x in w['weeks']], ['tight', 'short', 'ok', 'ok'])
+        second = w['weeks'][1]
+        self.assertEqual(second['text'], '1st XV: 18 named of 23; 2nd XV: no trained front row, short of starters')
+        self.assertEqual((second['counts'], second['frIn'], second['expected'], second['placesWanted'], second['frWanted'], second['frShort']),
+                         ({'in': 43, 'out': 10, 'maybe': 4, 'unclear': 0, 'none': 3}, 4, 45, 43, 11, 7))
+        self.assertEqual([f['opponent'] for f in second['fixtures']], ['Kingsferry', 'Elmswold 2nds'])
+        self.assertEqual(w['weeks'][2]['text'], 'Every team can be named in full')
+
+    def test_injury_overrides_the_form(self):
+        players = copy.deepcopy(self.players)
+        for p in players:
+            if p['id'] == 'tom-hadley':
+                p.update(injured=True, injuredUntil='2026-12-15')
+        w = M.ahead_weeks(players, self.ahead, M.default_settings())
+        self.assertEqual([x['counts']['out'] - y['counts']['out'] for x, y in zip(w['weeks'], self.weeks['weeks'])], [1, 0, 0, 0])
+
+    def test_shout_message(self):
+        settings = M.default_settings()
+        self.assertEqual(M.shout_message(self.weeks['weeks'][1], settings, self.players, self.ahead),
+                         '*Sat 19 Dec: 1st XV away at Kingsferry, 2nd XV v Elmswold 2nds (home)*\n'
+                         'We need 7 more front-row players to name every team in full. Can anyone else make it?\n'
+                         'Not heard from: @Jack, @Connor, @Jake')
+        quiet = dict(self.weeks['weeks'][3], playersShort=0, frShort=0, fixtures=[])
+        self.assertEqual(M.shout_message(quiet, settings, self.players, {'rows': []}), '*Sat 16 Jan*\nLooking good so far. Please keep your answers up to date.')
+
+    def test_project_keeps_the_texts(self):
+        st = dict(support.sample_state(), fixtureListText='Date,Opponent\n', aheadText='Name,[12 Dec]\n')
+        made = M.make_project(st)
+        self.assertEqual(list(made)[-3:], ['fixtureListText', 'aheadText', 'history'])
+        back = M.read_project(json.dumps(made))['project']
+        self.assertEqual((back['fixtureListText'], back['aheadText']), ('Date,Opponent\n', 'Name,[12 Dec]\n'))
+        self.assertEqual(M.read_project(json.dumps(dict(made, aheadText=3)))['project']['aheadText'], '')
 
 
 class JavaScriptBehaviourTests(unittest.TestCase):

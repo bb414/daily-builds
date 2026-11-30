@@ -61,6 +61,12 @@ def read_file(path):
         return f.read()
 
 
+def read_raw(path):
+    """A text file as written, line endings and all."""
+    with open(path, encoding='utf-8', newline='') as f:
+        return f.read()
+
+
 def read_csv(path):
     with open(path, encoding='utf-8', newline='') as f:
         return list(csv.reader(f))
@@ -476,6 +482,161 @@ class ChangeCommandTests(CliTestCase):
                  (['change', '--squad', SQUAD, '--sent', sent], '--replies'),
                  (['change', '--sent', no_sent], 'no teams marked as sent'),
                  (['change', '--squad', SQUAD, '--replies', CHAT], 'the following arguments are required: --sent')]
+        for argv, message in cases:
+            with self.subTest(argv=argv):
+                code, _, stderr = run_cli(*argv)
+                self.assertEqual(code, cli.EXIT_INPUT)
+                self.assertIn(message, stderr)
+
+
+AHEAD_FORM = sample_path('availability-ahead.csv')
+FIXTURE_LIST = sample_path('fixtures.csv')
+
+
+class AheadCommandTests(CliTestCase):
+    def test_weeks_ahead_writes_every_file(self):
+        out = self.path('ahead')
+        code, stdout, stderr = run_cli('ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--fixtures', FIXTURE_LIST, '--history', SEASON,
+                                       '--year', '2026', '--club', 'Corvid Park RFC', '--out', out)
+        self.assertEqual((code, stderr), (cli.EXIT_PICK_RED, ''))
+        self.assertIn('Form: 57 answers about 4 dates; 57 matched to the squad', stdout)
+        self.assertIn('Date        In  Maybe  Out  No reply  Expected  Needed  Front row  FR needed  Verdict', stdout)
+        self.assertIn('Sat 12 Dec  47      4    6         3        49      43         10         11  TIGHT', stdout)
+        self.assertIn('Sat 19 Dec  43      4   10         3        45      43          4         11  SHORT', stdout)
+        self.assertIn('1st XV away at Kingsferry; 2nd XV v Elmswold 2nds (home)', stdout)
+        self.assertIn('2nd XV: no trained front row, short of starters', stdout)
+        self.assertIn('Short: Sat 19 Dec cannot be named legally yet. (exit code 2; add --no-fail to ignore)', stdout)
+        self.assertEqual(sorted(os.listdir(out)), ['shout-outs.txt', 'weeks-ahead.csv', 'weeks-ahead.html'])
+        rows = read_csv(os.path.join(out, 'weeks-ahead.csv'))
+        self.assertEqual(rows[0], ['Player', 'Front row', 'Usual team', 'Sat 12 Dec 2026', 'Sat 19 Dec 2026', 'Sat 9 Jan 2027', 'Sat 16 Jan 2027', 'Note'])
+        self.assertEqual(len(rows), 61)  # one row per player
+        by_name = {r[0]: r for r in rows[1:]}
+        self.assertEqual(by_name['Kofi Mensah'][3:], ['In', 'Out', 'In', 'In', 'Away for Christmas from the 18th'])
+        self.assertEqual(by_name['Harvey Linden'][3:7], ['Out', 'Out', 'Out (injured)', 'Out (injured)'])
+        self.assertEqual(by_name['Jack Moorcroft'][3:7], ['No reply'] * 4)
+        self.assertEqual([r[1] for r in rows[1:14]], ['Yes'] * 13)  # front-row players first
+        shouts = read_file(os.path.join(out, 'shout-outs.txt'))
+        self.assertEqual(shouts.count('Can anyone else make it?'), 2)
+        self.assertTrue(shouts.startswith('*Sat 12 Dec: 1st XV v Brayfield (home), 2nd XV away at Brayfield 2nds*\n'
+                                          'We need 1 more front-row player to name every team in full.'))
+        page = read_file(os.path.join(out, 'weeks-ahead.html'))
+        self.assertIn('<title>Corvid Park RFC weeks ahead</title>', page)
+        self.assertEqual(page.count('<article class="week '), 4)
+        self.assertIn('Sat 19 Dec is short', page)
+        self.assertIn('prefers-color-scheme:dark', page)
+
+    def test_no_fail_fixtures_optional_and_settings(self):
+        code, stdout, _ = run_cli('ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--year', '2026', '--no-fail')
+        self.assertEqual(code, 0)
+        self.assertIn('half of those who have not replied are expected to be available', stdout)
+        self.assertNotIn('Kingsferry', stdout)
+        self.assertIn('Short: Sat 19 Dec cannot be named legally yet.\n', stdout)
+        code, stdout, _ = run_cli('ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--year', '2026', '--teams', '1st XV:8')
+        self.assertEqual(code, 0)
+        self.assertIn('Teams: 1st XV (8 replacements)', stdout)
+        self.assertIn('1st XV: 18 named of 23', stdout)
+        self.assertIn('Every team can be named, though Sat 19 Dec needs a smaller bench.', stdout)
+        self.assertIn('*Sat 19 Dec*\n  We need 2 more front-row players', stdout)
+        code, stdout, _ = run_cli('ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--year', '2026', '--format', 'sevens', '--teams', '7s:5')
+        self.assertEqual(code, 0)
+        self.assertIn('Date        In  Maybe  Out  No reply  Expected  Needed  Front row  Verdict', stdout)
+        self.assertIn('Every team can be named in full on every date.', stdout)
+        self.assertNotIn('Shout-outs', stdout)
+        # Short of a goalkeeper rather than of players: the shout-out (as in the app) only asks for players.
+        code, stdout, _ = run_cli('ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--year', '2026', '--format', 'football11', '--teams', 'Firsts:5')
+        self.assertEqual(code, cli.EXIT_PICK_RED)
+        self.assertNotIn('Front row', stdout)
+        self.assertIn('Firsts: no specialist goalkeeper', stdout)
+        self.assertIn('*Sat 12 Dec*\n  Looking good so far. Please keep your answers up to date.', stdout)
+
+    def test_every_week_in_full_and_an_xlsx_form(self):
+        rows = read_csv(AHEAD_FORM)
+        form = make_xlsx(self.path('form.xlsx'), [rows[0][:3]] + [r[:3] for r in rows[1:]] + [['', 'Mystery Player', 'Yes'], ['', 'Tom', 'Maybe']])
+        out = self.path('ahead')
+        code, stdout, stderr = run_cli('ahead', '--squad', SQUAD, '--form', form, '--teams', '1st XV:8', '--year', '2026', '--out', out)
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertIn('about 1 date;', stdout)
+        self.assertIn('Names in the form not matched to the squad list (2)', stdout)
+        self.assertIn('- Tom (could be Tom Hadley and Tom Seddon)', stdout)
+        self.assertEqual(read_file(os.path.join(out, 'shout-outs.txt')), 'No shout-outs needed: every team can be named in full on every date.\n')
+
+    def test_year_from_the_option(self):
+        form = self.write('form.csv', 'Name,Sat 19 Dec,Sat 2 Jan\r\nTom Hadley,Yes,dunno\r\n')
+        out = self.path('ahead')
+        code, stdout, _ = run_cli('ahead', '--squad', SQUAD, '--form', form, '--year', '2026', '--no-fail', '--out', out)
+        self.assertEqual(code, 0)
+        self.assertEqual(read_csv(os.path.join(out, 'weeks-ahead.csv'))[0][3:5], ['Sat 19 Dec 2026', 'Sat 2 Jan 2027'])
+        self.assertIn('Could not tell what "dunno" means for Tom Hadley on Sat 2 Jan.', stdout)
+        self.assertIn('1 answer could not be read; see the form notes.', stdout)
+
+    def test_ahead_errors(self):
+        no_dates = self.write('replies.csv', 'Name,Response\r\nTom Hadley,Yes\r\n')
+        no_names = self.write('emails.csv', 'Email,[12 Dec]\r\nx@example.com,Yes\r\n')
+        bad_fixtures = self.write('fixtures.csv', 'Venue,KO\r\nCorvid Park,14:30\r\n')
+        cases = [(['ahead', '--squad', SQUAD, '--form', no_dates], 'No column in this file names a date'),
+                 (['ahead', '--squad', SQUAD, '--form', no_names], 'Could not find a name column in this file.'),
+                 (['ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--fixtures', bad_fixtures], 'needs a Date column and an Opponent (or Team) column'),
+                 (['ahead', '--squad', SQUAD, '--form', self.path('missing.csv')], 'Cannot find the availability form file'),
+                 (['ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--year', '26'], '--year must be a year such as 2026'),
+                 (['ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--teams', '1st XV:9'], 'allows at most 8 replacements'),
+                 (['ahead', '--squad', SQUAD], 'the following arguments are required: --form')]
+        for argv, message in cases:
+            with self.subTest(argv=argv):
+                code, _, stderr = run_cli(*argv)
+                self.assertEqual(code, cli.EXIT_INPUT)
+                self.assertIn(message, stderr)
+
+
+class FixturesCommandTests(CliTestCase):
+    def test_season_calendar(self):
+        ics = self.path('cal', 'season.ics')
+        code, stdout, stderr = run_cli('fixtures', '--fixtures', FIXTURE_LIST, '--club', 'Corvid Park', '--out', ics)
+        self.assertEqual((code, stderr), (0, ''))
+        self.assertIn('Fixture list: 12 fixtures, Sat 17 Oct 2026 to Sat 16 Jan 2027', stdout)
+        self.assertIn('Sat 5 Dec 2026   1st XV away at Haddon Moor           14:30  12:30  League       Haddon Moor RFC, Moor Lane', stdout)
+        self.assertIn('Wrote 12 matches to', stdout)
+        text = read_raw(ics)
+        self.assertEqual(text.count('BEGIN:VEVENT'), 12)
+        self.assertIn('SUMMARY:Corvid Park 1st XV v Ashby Quay (home)\r\n', text)
+        self.assertIn('DTSTART;TZID=Europe/London:20261017T131500\r\n', text)  # 75 minutes before a home kick-off
+        self.assertIn('DTSTART;TZID=Europe/London:20261017T120000\r\n', text)  # 120 before an away one
+        self.assertIn('TRIGGER:-PT1440M\r\n', text)
+        fl = M.read_fixture_list(read_file(FIXTURE_LIST))['fixtures']
+        expected = M.make_ics(M.season_events(fl, {'club': 'Corvid Park', 'meetHome': 75, 'meetAway': 120, 'alarm': 1440}), 'STAMP')
+        self.assertEqual([l for l in text.split('\r\n') if not l.startswith('DTSTAMP')], [l for l in expected.split('\r\n') if not l.startswith('DTSTAMP')])
+
+    def test_one_team_and_margins(self):
+        ics = self.path('seconds.ics')
+        code, stdout, _ = run_cli('fixtures', '--fixtures', FIXTURE_LIST, '--team', '2nd xv', '--meet-home', '60', '--meet-away', '90', '--alarm', '0', '--out', ics)
+        self.assertEqual(code, 0)
+        self.assertIn('6 fixtures, Sat 17 Oct 2026 to Sat 16 Jan 2027 (2nd XV)', stdout)
+        text = read_raw(ics)
+        self.assertEqual(text.count('BEGIN:VEVENT'), 6)
+        self.assertNotIn('VALARM', text)
+        self.assertIn('DTSTART;TZID=Europe/London:20261017T123000\r\n', text)  # away, 90 minutes before 14:00
+        self.assertIn('DTSTART;TZID=Europe/London:20261205T130000\r\n', text)  # home, 60 minutes before 14:00
+        code, stdout, _ = run_cli('fixtures', '--fixtures', FIXTURE_LIST)
+        self.assertEqual(code, 0)
+        self.assertIn('Add --out season.ics to write the season calendar.', stdout)
+
+    def test_meet_times_bad_rows_and_xlsx(self):
+        book = make_xlsx(self.path('fixtures.xlsx'), [['Match date', 'Opposition', 'Home or away', 'Kick off', 'Meet time'],
+                                                      ['12/12/2026', 'Brayfield', 'Home', '2.15pm', '12:30'], ['soon', 'Kingsferry', 'A', '', '']])
+        ics = self.path('season.ics')
+        code, stdout, _ = run_cli('fixtures', '--fixtures', book, '--out', ics)
+        self.assertEqual(code, 0)
+        self.assertIn('Match v Brayfield (home)', stdout)
+        self.assertIn('Row 3: could not read the date "soon".', stdout)
+        self.assertIn('DTSTART;TZID=Europe/London:20261212T123000\r\n', read_raw(ics))  # the meet time in the list
+
+    def test_fixtures_errors(self):
+        no_dates = self.write('list.csv', 'Opponent,KO\r\nBrayfield,14:00\r\n')
+        cases = [(['fixtures', '--fixtures', FIXTURE_LIST, '--team', '3rd XV'], 'No fixtures for "3rd XV" in'),
+                 (['fixtures', '--fixtures', FIXTURE_LIST, '--team', '3rd XV'], '(teams in the list: 1st XV, 2nd XV)'),
+                 (['fixtures', '--fixtures', no_dates], 'needs a Date column'),
+                 (['fixtures', '--fixtures', FIXTURE_LIST, '--meet-home', '-5'], '--meet-home must be 0 or more minutes'),
+                 (['fixtures', '--fixtures', self.path('nope.csv')], 'Cannot find the fixture list file'),
+                 (['fixtures'], 'the following arguments are required: --fixtures')]
         for argv, message in cases:
             with self.subTest(argv=argv):
                 code, _, stderr = run_cli(*argv)

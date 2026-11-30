@@ -193,7 +193,7 @@ describe('Squad parsing', () => {
     assert.deepEqual(SQUAD.ignored, []);
     assert.deepEqual(SQUAD.columns.map, { name: 0, positions: 1, fr: 2, rating: 3, team: 4, aliases: 5, phone: 6, role: 7, kicker: 8, status: 9 });
   });
-  it('marks Harvey Linden injured and flags Jake Summers as having no position', () => {
+  it('marks Harvey Linden injured, flags Jake Summers (no position) and notes Euan McAllister (front-row trained, no front-row position)', () => {
     const h = BY_ID['harvey-linden'];
     assert.equal(h.injured, true);
     assert.equal(h.injuredUntil, '');
@@ -201,7 +201,8 @@ describe('Squad parsing', () => {
     assert.deepEqual(h.positions, [{ n: 3, rank: 0 }]);
     const j = BY_ID['jake-summers'];
     assert.deepEqual([j.positions, j.fr, j.rating, j.ratingGiven, j.team], [[], false, 3, false, '']);
-    assert.deepEqual(SQUAD.problems, [{ row: 61, text: 'Jake Summers has no position the app recognised, so they will only be picked to fill a gap.' }]);
+    assert.deepEqual(SQUAD.problems, [{ row: 14, text: 'Euan McAllister is marked front-row trained but lists no front-row position, so they count as able to cover any front-row position. Add LH, HK or TH to be precise.' },
+      { row: 61, text: 'Jake Summers has no position the app recognised, so they will only be picked to fill a gap.' }]);
   });
   it('reads nicknames, phones, roles and kickers', () => {
     assert.deepEqual(BY_ID['tom-hadley'].aliases, ['Hads']);
@@ -217,6 +218,7 @@ describe('Squad parsing', () => {
     assert.equal(r.players.length, 60, 'blank row skipped silently');
     assert.equal(r.players.filter((p) => p.fr).length, 13);
     assert.deepEqual(r.problems.map((p) => p.text), [
+      'Euan McAllister is marked front-row trained but lists no front-row position, so they count as able to cover any front-row position. Add LH, HK or TH to be precise.',
       'Jake Summers has no position the app recognised ("?"), so they will only be picked to fill a gap.',
       'Ryan Tolley appears twice in the squad list (rows 38 and 64); the second row was skipped.',
       'Row 65 ("TOTAL") is not a player, so it was skipped.'
@@ -236,7 +238,7 @@ describe('Squad parsing', () => {
     assert.deepEqual(r.columns.map, { name: 0, last: 1, positions: 2, fr: 3, rating: 4, team: 5, phone: 6, notes: 7 });
     assert.equal(r.players.length, 60);
     assert.deepEqual(r.players.map((p) => p.name).sort(), PLAYERS.map((p) => p.name).sort(), 'the same 60 players as squad.csv');
-    assert.deepEqual(r.problems.map((p) => p.row), [63, 64, 65], 'Jake Summers "?", the Ryan Tolley duplicate and TOTAL');
+    assert.deepEqual(r.problems.map((p) => p.row), [15, 63, 64, 65], 'Euan McAllister, Jake Summers "?", the Ryan Tolley duplicate and TOTAL');
     assert.equal(r.players.filter((p) => p.fr).length, 13);
   });
   it('findColumns scores each of the first rows and keeps the best', () => {
@@ -713,6 +715,18 @@ describe('Law 3.8 helpers', () => {
     assert.equal(M.planBenches(U15, three, 9).frCap, undefined, 'frCap is only set when there are too few');
     assert.deepEqual(M.planBenches(U15, three, 12).bench, [8, 0, 0]);
   });
+  it('a player marked front-row trained with no front-row position can cover any front-row role', () => {
+    assert.deepEqual([1, 2, 3].map((n) => M.fitAt(BY_ID['euan-mcallister'], n, U15)), [60, 60, 60]);
+    assert.equal(M.fitAt(BY_ID['euan-mcallister'], 2, U15, [2]), 82, 'an offer still scores higher');
+    const pos = ['Loosehead', 'Hooker', 'Tighthead', 'Lock', 'Lock', 'Blindside', 'Openside', 'Number 8', 'Scrum-half', 'Fly-half', 'Left wing', 'Inside centre', 'Outside centre', 'Right wing', 'Full-back'];
+    const rows = pos.map((p, i) => ['Starter ' + i + ' Smith', p, i < 3 ? 'Yes' : '', 3]).concat([['Bench Generic', 'Flanker', 'Yes', 3], ['Bench Wing', 'Wing', '', 3], ['Bench Nine', 'Scrum-half', '', 3]]);
+    const settings = Object.assign(M.defaultSettings(), { teams: [{ label: '1st XV', bench: 3 }] });
+    const { sel, players } = pickAllIn(squadCsv(rows), settings);
+    assert.deepEqual(cardTitles(sel.teams[0]), ['green: Good to go'], 'the generic front-row player covers the bench role');
+    assert.deepEqual(sel.teams[0].bench[0], Object.assign({}, sel.teams[0].bench[0], { n: 16, id: 'bench-generic', why: 'front-row cover', cover: 1 }));
+    assert.match(M.readSquad(squadCsv(rows)).problems[0].text, /^Bench Generic is marked front-row trained but lists no front-row position/);
+    assert.equal(players.find((p) => p.id === 'bench-generic').fr, true);
+  });
   it('fitAt scores listed, related and out-of-position places; untrained players cannot prop', () => {
     const f = (id, n, extra) => M.fitAt(BY_ID[id], n, U15, extra);
     assert.deepEqual([f('tom-hadley', 1), f('tom-hadley', 3), f('tom-hadley', 2), f('josh-ellery', 1)], [100, 90, 45, null]);
@@ -1170,7 +1184,7 @@ describe('Spreadsheets (.xlsx)', () => {
     const sq = M.readSquad(M.toCSV(M.xlsxToRows(unzip(sampleBytes('squad-register.xlsx'))).rows));
     assert.deepEqual([sq.players.length, sq.columns.headerRow], [60, 1]);
     assert.deepEqual(sq.columns.map, { name: 0, positions: 1, fr: 2, rating: 3, team: 4, phone: 5 });
-    assert.deepEqual(sq.problems.map((x) => x.row), [62], 'only Jake Summers, who has no position');
+    assert.deepEqual(sq.problems.map((x) => x.row), [15, 62], 'Euan McAllister and Jake Summers');
     for (const p of sq.players) {
       const q = PLAYERS.find((x) => x.name === p.name);
       assert.deepEqual([p.positions, p.fr, p.rating, p.team, p.phone], [q.positions, q.fr, q.rating, q.team, q.phone], p.name);
@@ -1364,6 +1378,9 @@ describe('Teams marked as sent: snapshot, diffTeams, repairTeams and changeMessa
     assert.ok(t1.starters.slice(1).every((s) => s.parts.stay === 30));
     assert.match(t1.bench[0].reason, /; kept from the team sent$/);
     assert.doesNotMatch(t1.bench[1].reason, /kept from the team sent/, 'Dan Whitcombe is new to the bench');
+    assert.deepEqual(t1.starters[0].parts, { fit: 100, ability: 36, fair: 0, pull: 10, maybe: 0, late: 0, total: 116, move: -30 }, 'a replacement moving up pays the moving cost');
+    assert.match(t1.starters[0].reason, /^first-choice position, usual team, moved since the team was sent;/);
+    assert.equal(t1.bench[1].parts.move, -30, 'Dan Whitcombe comes up from the 2nd XV');
   });
   it('changeMessage for Tom Hadley out', () => {
     assert.equal(M.changeMessage(TOM.selection, PLAYERS, SAMPLE.fixtures, { 'tom-hadley': 'ill' }), [
@@ -1425,20 +1442,185 @@ describe('Teams marked as sent: snapshot, diffTeams, repairTeams and changeMessa
   });
 });
 
-describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
+describe('Regressions: the smallest repair after sending (BUG 15, fixed with a moving cost)', () => {
   const SENT = M.snapshot(BASE.selection);
   const repaired = (manual) => runSample((st) => { st.sent = clone(SENT); st.manual = manual; }).selection;
-  it('BUG 15 current: the repair moves more players than it needs to', () => {
-    // Ade Ogunleye out: Zach Amesbury (level on 134 with Joe Barrowman at 6) moves up and Joe
-    // takes his bench place, though Joe straight in at 6 is one change and keeps Zach's bonus.
-    assert.deepEqual(repaired({ 'ade-ogunleye': 'out' }).changes, [{ team: 1, n: 6, out: 'ade-ogunleye', in: 'zach-amesbury' }, { team: 1, n: 17, out: 'zach-amesbury', in: 'joe-barrowman' }]);
-    // Jonny Akande out: Ibrahim Sesay leaves the 2nd XV for the 1st XV bench (5 points better than
-    // the spare Gus Hollins), so the 2nd XV changes too and Jake Summers (no position) plays full-back.
-    assert.deepEqual(repaired({ 'jonny-akande': 'out' }).changes.map((c) => c.team + ':' + c.n + ':' + c.in),
-      ['0:12:cameron-frost', '0:22:ibrahim-sesay', '1:14:patrick-nolan', '1:15:jake-summers']);
+  it('Ade Ogunleye out: the spare Joe Barrowman comes straight in at 6', () => {
+    const sel = repaired({ 'ade-ogunleye': 'out' });
+    assert.deepEqual(sel.changes, [{ team: 1, n: 6, out: 'ade-ogunleye', in: 'joe-barrowman' }]);
+    assert.deepEqual(sel.teams[1].bench.map((b) => b.n + ':' + b.id), ['16:euan-mcallister', '17:zach-amesbury', '18:danny-kirwan']);
   });
-  it.todo('BUG 15 expected: a spare who fits is used before a kept player moves', () => {
-    assert.deepEqual(repaired({ 'ade-ogunleye': 'out' }).changes, [{ team: 1, n: 6, out: 'ade-ogunleye', in: 'joe-barrowman' }]);
-    assert.ok(repaired({ 'jonny-akande': 'out' }).changes.every((c) => c.team === 0));
+  it('Jonny Akande out: Cameron Frost up to 12 and the spare Gus Hollins onto the bench; the 2nd XV untouched', () => {
+    const sel = repaired({ 'jonny-akande': 'out' });
+    assert.deepEqual(sel.changes, [{ team: 0, n: 12, out: 'jonny-akande', in: 'cameron-frost' }, { team: 0, n: 22, out: 'cameron-frost', in: 'gus-hollins' }]);
+    assert.equal(M.changeMessage(sel, PLAYERS, SAMPLE.fixtures, {}), '*Change to the 1st XV away at Haddon Moor*\nOut: Jonny Akande (unavailable)\n12. Cameron Frost, inside centre (up from the bench)\n22. Gus Hollins (in)');
+  });
+  it('James Okafor out: the spare Mike Trelawny comes in, rather than Hamish Byrne moving up from the 2nd XV', () => {
+    assert.deepEqual(repaired({ 'james-okafor': 'out' }).changes, [{ team: 0, n: 4, out: 'james-okafor', in: 'mike-trelawny' }]);
+  });
+  it('when the bench shrinks, kept players close the gap instead of keeping high numbers', () => {
+    const sentWithJack = M.snapshot(runSample((st) => { st.manual = { 'jack-moorcroft': 'in' }; }).selection);
+    assert.deepEqual(sentWithJack.teams[1].bench.map((b) => b.n + ':' + b.id), ['16:euan-mcallister', '17:jack-moorcroft', '18:zach-amesbury', '19:danny-kirwan', '20:gus-hollins']);
+    const sel = runSample((st) => { st.sent = clone(sentWithJack); st.manual = { 'jack-moorcroft': 'out' }; }).selection;
+    assert.deepEqual(sel.teams[1].bench.map((b) => b.n + ':' + b.id), ['16:euan-mcallister', '17:danny-kirwan', '18:zach-amesbury']);
+    assert.equal(M.changeMessage(sel, PLAYERS, SAMPLE.fixtures, {}), ['*Change to the 2nd XV v Tollmere Vale 2nds (home)*', 'Out: Jack Moorcroft (unavailable)',
+      'Out: Gus Hollins (stood down, the bench is smaller now)', '17. Danny Kirwan (moves from 19)', 'Replacements now 3: with 4 front-row players, Law 3.8 allows a squad of 18.'].join('\n'));
+  });
+});
+
+const FIXTURE_LIST = M.readFixtureList(SAMPLE.fixtureListText);
+const AHEAD = M.readAhead(SAMPLE.aheadText, { today: '2026-11-30' });
+
+describe('Fixture list and season calendar', () => {
+  it('the SAMPLE block carries the new files', () => {
+    const n = (x) => x.replace(/\r\n/g, '\n');
+    assert.equal(n(SAMPLE.fixtureListText), n(readSample('fixtures.csv')));
+    assert.equal(n(SAMPLE.aheadText), n(readSample('availability-ahead.csv')));
+  });
+  it('readFixtureList reads the sample: 12 fixtures sorted, H/A as home/away, kick-off times', () => {
+    const f = FIXTURE_LIST.fixtures;
+    assert.deepEqual([f.length, FIXTURE_LIST.problems], [12, []]);
+    assert.deepEqual(f.map((x) => x.date), [...f.map((x) => x.date)].sort());
+    assert.deepEqual(f[2], { date: '2026-12-05', team: '1st XV', opponent: 'Haddon Moor', home: 'away', ko: '14:30', meet: '', venue: 'Haddon Moor RFC, Moor Lane', competition: 'League' });
+    assert.deepEqual(f.filter((x) => x.date === '2026-12-19').map((x) => [x.team, x.home, x.competition]), [['1st XV', 'away', 'Cup'], ['2nd XV', 'home', 'League']]);
+    assert.deepEqual([f[10].date, f[11].team], ['2027-01-16', '2nd XV']);
+  });
+  it('readFixtureList normalises times, reads other headers and reports bad rows', () => {
+    const r = M.readFixtureList('Date,Team,Opponent,H/A,KO\n31/02/2026,1st XV,Nowhere,H,2.30pm\n05/12/2026,,Haddon Moor,Away,2pm\n,,,\n5 Dec,1st XV,Somewhere,home,14:30\n', { year: 2026 });
+    assert.deepEqual(r.problems, [{ row: 2, text: 'Row 2: could not read the date "31/02/2026".' }]);
+    assert.deepEqual(r.fixtures.map((x) => [x.date, x.team, x.opponent, x.home, x.ko]), [['2026-12-05', '', 'Haddon Moor', 'away', '14:00'], ['2026-12-05', '1st XV', 'Somewhere', 'home', '14:30']]);
+    assert.deepEqual(M.readFixtureList('Date,Opponent,Home,Kick off,Meet,Ground,Comp\n2026-12-05,Haddon Moor,a,1430,12.45pm,Moor Lane,Cup\n').fixtures,
+      [{ date: '2026-12-05', team: '', opponent: 'Haddon Moor', home: 'away', ko: '14:30', meet: '12:45', venue: 'Moor Lane', competition: 'Cup' }]);
+    const need = [{ row: 1, text: 'A fixture list needs a Date column and an Opponent (or Team) column.' }];
+    for (const bad of ['Team,Opponent\n1st XV,X\n', 'Date,Venue\n05/12/2026,X\n', '']) assert.deepEqual(M.readFixtureList(bad), { fixtures: [], problems: need }, JSON.stringify(bad));
+    assert.equal(M.readFixtureList('Date,Team\n05/12/2026,1st XV\n').fixtures.length, 1, 'a Team column is enough');
+  });
+  it('fixtureFor matches the exact team label, then 1sts/2nds words, then a single fixture with no team', () => {
+    const teams = M.defaultSettings().teams;
+    assert.equal(M.fixtureFor(FIXTURE_LIST.fixtures, '2026-12-12', '2nd XV', 1, teams).opponent, 'Brayfield 2nds');
+    assert.equal(M.fixtureFor(FIXTURE_LIST.fixtures, '2026-12-26', '1st XV', 0, teams), null);
+    const words = [{ date: '2026-12-12', team: '1sts', opponent: 'A' }, { date: '2026-12-12', team: 'Seconds', opponent: 'B' }];
+    assert.deepEqual([0, 1, 2].map((i) => (M.fixtureFor(words, '2026-12-12', ['1st XV', '2nd XV', '3rd XV'][i], i, teams) || {}).opponent || null), ['A', 'B', null]);
+    const solo = [{ date: '2026-12-12', team: '', opponent: 'Solo' }];
+    assert.deepEqual([M.fixtureFor(solo, '2026-12-12', '1st XV', 0, teams).opponent, M.fixtureFor(solo, '2026-12-12', '2nd XV', 1, teams)], ['Solo', null]);
+    assert.equal(M.fixtureFor(solo.concat([{ date: '2026-12-12', team: '', opponent: 'Two' }]), '2026-12-12', '1st XV', 0, teams), null);
+    assert.equal(M.fixtureFor(null, '2026-12-12', '1st XV', 0, teams), null);
+  });
+  it('seasonEvents: the meet time, or kick-off less 75 minutes at home and 120 away; team filter; alarm', () => {
+    const ev = M.seasonEvents(FIXTURE_LIST.fixtures);
+    assert.deepEqual(ev.slice(0, 2).map((e) => [e.title, e.start, e.end, e.description, e.alarm]), [
+      ['1st XV v Ashby Quay (home)', 795, 990, 'League. Kick-off 14:30. Meet 13:15', 0], ['2nd XV away at Stoke Ferris 2nds', 720, 960, 'League. Kick-off 14:00. Meet 12:00', 0]]);
+    const own = M.seasonEvents([{ date: '2026-12-05', team: '1st XV', opponent: 'Haddon Moor', home: 'away', ko: '14:30', meet: '11:45', venue: 'Moor Lane', competition: 'League' },
+      { date: '2026-12-05', team: '2nd XV', opponent: 'T', home: 'home', ko: '14:00' }, { date: '2026-12-06', team: '', opponent: 'X' }], { club: 'Corvid Park RFC', alarm: 90, meetHome: 60, meetAway: 150 });
+    assert.deepEqual(own.map((e) => [e.title, e.start, e.end, e.description, e.alarm]), [['Corvid Park RFC 1st XV away at Haddon Moor', 705, 990, 'League. Kick-off 14:30. Meet 11:45', 90],
+      ['Corvid Park RFC 2nd XV v T (home)', 780, 960, 'Kick-off 14:00. Meet 13:00', 90], ['Corvid Park RFC Match v X', -1, -1, '', 90]]);
+    assert.deepEqual(M.seasonEvents(FIXTURE_LIST.fixtures, { team: '2nd xv' }).length, 6);
+    assert.deepEqual(M.seasonEvents(null), []);
+  });
+  it('seasonEvents through makeICS: 12 events, alarms only when asked, every line within 75 octets', () => {
+    const ics = M.makeICS(M.seasonEvents(FIXTURE_LIST.fixtures, { club: 'Corvid Park RFC', alarm: 60 }), '20261201T090000Z');
+    const lines = ics.split('\r\n');
+    assert.equal(lines.filter((l) => l === 'BEGIN:VEVENT').length, 12);
+    assert.equal(lines.filter((l) => l === 'TRIGGER:-PT60M').length, 12);
+    for (const l of ['DTSTART;TZID=Europe/London:20261017T131500', 'DTEND;TZID=Europe/London:20261017T163000', 'SUMMARY:Corvid Park RFC 1st XV v Ashby Quay (home)',
+      'DESCRIPTION:League. Kick-off 14:30. Meet 13:15', 'LOCATION:Corvid Park\\, pitch 1', 'DTSTART;TZID=Europe/London:20270116T121500']) assert.ok(lines.includes(l), l);
+    assert.ok(lines.every((l) => Buffer.byteLength(l) <= 75));
+    assert.ok(!M.makeICS(M.seasonEvents(FIXTURE_LIST.fixtures.slice(0, 1))).includes('BEGIN:VALARM'));
+  });
+});
+
+describe('The weeks ahead: readAhead, aheadWeeks and shoutMessage', () => {
+  it('readAhead on the sample: 4 dates, the year rolling over, 57 people', () => {
+    assert.deepEqual(AHEAD.weeks.map((w) => w.date), ['2026-12-12', '2026-12-19', '2027-01-09', '2027-01-16']);
+    assert.equal(AHEAD.weeks[0].header, 'Which Saturdays can you play? [12 Dec]');
+    assert.deepEqual([AHEAD.rows.length, AHEAD.problems], [57, []]);
+    assert.deepEqual(AHEAD.rows[1], { name: 'Kofi Mensah', statuses: ['in', 'out', 'in', 'in'], note: 'Away for Christmas from the 18th', row: 3 });
+    const tally = AHEAD.weeks.map((w, i) => AHEAD.rows.reduce((o, r) => { o[r.statuses[i]] = (o[r.statuses[i]] || 0) + 1; return o; }, {}));
+    assert.deepEqual(tally, [{ in: 47, maybe: 4, out: 6 }, { in: 43, out: 10, maybe: 4 }, { in: 46, maybe: 6, out: 5 }, { in: 49, out: 7, maybe: 1 }]);
+  });
+  it('readAhead: "Sat 12 Dec" headers, a later row replaces an earlier one, blanks are none, unreadable cells unclear', () => {
+    const r = M.readAhead('Timestamp,Name,Sat 12 Dec,Sat 19 Dec,Notes\n01/12/2026 10:00,Tom Hadley,Yes,No,\n02/12/2026 11:00,Kofi Mensah,,Maybe,\n' +
+      '03/12/2026 12:00,Tom Hadley,No,Yes,changed\n04/12/2026,Rhys Pengelly,Dunno mate,Accepted,\n,,,,\n05/12/2026,,Yes,Yes,\n', { today: '2026-11-30' });
+    assert.deepEqual(r.weeks, [{ header: 'Sat 12 Dec', date: '2026-12-12' }, { header: 'Sat 19 Dec', date: '2026-12-19' }]);
+    assert.deepEqual(r.rows, [{ name: 'Tom Hadley', statuses: ['out', 'in'], note: 'changed', row: 4 }, { name: 'Kofi Mensah', statuses: ['none', 'maybe'], note: '', row: 3 },
+      { name: 'Rhys Pengelly', statuses: ['unclear', 'in'], note: '', row: 5 }]);
+    assert.deepEqual(r.problems, [{ row: 5, text: 'Could not tell what "Dunno mate" means for Rhys Pengelly on Sat 12 Dec.' }, { row: 7, text: 'Row 7 has no name, so it was skipped.' }]);
+    assert.deepEqual(M.readAhead('Name,12/12/2026,2026-12-19\nTom,Yes,No\n').weeks.map((w) => w.date), ['2026-12-12', '2026-12-19']);
+    assert.deepEqual(M.readAhead('First name,Surname,Sat 12 Dec\nTom,Hadley,Yes\n', { year: 2026 }).rows[0].name, 'Tom');
+  });
+  it('readAhead reports files with no date column or no name column', () => {
+    assert.deepEqual(M.readAhead('Name,Comments\nTom,hi\n').problems[0].text, 'No column in this file names a date (for example "Sat 12 Dec" or "Which Saturdays can you play? [12 Dec]").');
+    for (const bad of ['Foo,Bar\n1,2\n', '']) assert.deepEqual(M.readAhead(bad), { weeks: [], rows: [], problems: [{ row: 1, text: 'Could not find a name column in this file.' }] });
+  });
+
+  const AW = M.aheadWeeks(PLAYERS, AHEAD, M.defaultSettings(), { history: HISTORY, fixtureList: FIXTURE_LIST.fixtures });
+  const brief = (w) => [w.date, w.verdict, w.counts, w.frIn, w.frMaybe, w.expected, w.playersShort, w.frShort, w.teams.map((t) => t.named + '/' + t.asked)];
+  it('aheadWeeks on the sample: 12 Dec tight, 19 Dec short, 9 and 16 Jan ok', () => {
+    assert.deepEqual([AW.replied, AW.unmatched], [57, []]);
+    assert.deepEqual(AW.weeks.map(brief), [
+      ['2026-12-12', 'tight', { in: 47, out: 6, maybe: 4, unclear: 0, none: 3 }, 10, 1, 49, 0, 1, ['23/23', '18/20']],
+      ['2026-12-19', 'short', { in: 43, out: 10, maybe: 4, unclear: 0, none: 3 }, 4, 1, 45, 0, 7, ['18/23', '17/20']],
+      ['2027-01-09', 'ok', { in: 45, out: 6, maybe: 6, unclear: 0, none: 3 }, 11, 0, 47, 0, 0, ['23/23', '20/20']],
+      ['2027-01-16', 'ok', { in: 48, out: 8, maybe: 1, unclear: 0, none: 3 }, 11, 0, 50, 0, 0, ['23/23', '20/20']]]);
+    assert.deepEqual(AW.weeks.map((w) => w.text), ['2nd XV: 18 named of 20', '1st XV: 18 named of 23; 2nd XV: no trained front row, short of starters', 'Every team can be named in full', 'Every team can be named in full']);
+    assert.deepEqual(AW.weeks[1].teams[1].red, ['Short of starters', 'No contested scrums', 'Front-row numbers (Law 3.8)', 'Front-row replacements']);
+    assert.deepEqual([AW.weeks[0].placesWanted, AW.weeks[0].frWanted], [43, 11]);
+    assert.deepEqual(AW.weeks[0].fixtures.map((f) => f.opponent), ['Brayfield', 'Brayfield 2nds']);
+  });
+  it('expected = replies in plus the usual turn-out of those who have not replied', () => {
+    const ss = M.seasonStats(HISTORY, PLAYERS);
+    const none = PLAYERS.filter((p) => !AHEAD.rows.some((r) => M.matchName(r.name, PLAYERS).id === p.id)).map((p) => p.id);
+    assert.deepEqual(none, ['jack-moorcroft', 'connor-blythe', 'jake-summers']);
+    const back = Math.round(none.reduce((sum, id) => { const s = ss.players.find((x) => x.id === id); return sum + (s.picked + s.availNotPicked) / ss.weekends; }, 0));
+    AW.weeks.forEach((w) => assert.equal(w.expected, w.counts.in + back, w.date));
+  });
+  it('injured players are out until their return date', () => {
+    assert.deepEqual(AHEAD.rows.find((r) => r.name === 'Harvey Linden').statuses, ['out', 'out', 'in', 'in'], 'he says he is back in January');
+    assert.deepEqual(AW.weeks.map((w) => w.frIn), [10, 4, 11, 11], 'no return date: Harvey Linden stays out even in January');
+    const healed = M.readSquad(SAMPLE.squadText.replace('Injured (calf)', 'Injured until 01/01/2027')).players;
+    assert.equal(healed.find((p) => p.id === 'harvey-linden').injuredUntil, '2027-01-01');
+    assert.deepEqual(M.aheadWeeks(healed, AHEAD, M.defaultSettings(), { history: HISTORY }).weeks.map((w) => w.frIn), [10, 4, 12, 12]);
+  });
+  it('aheadWeeks lists names it cannot match and skips ignored ones', () => {
+    const ah = M.readAhead(SAMPLE.aheadText + '01/12/2026 08:00:00,Zebedee Quux,Yes,Yes,Yes,Yes,\n01/12/2026 08:00:00,Spam Bot,Yes,Yes,Yes,Yes,\n', { today: '2026-11-30' });
+    const aw = M.aheadWeeks(PLAYERS, ah, M.defaultSettings(), { history: HISTORY, matchFixes: { 'spam bot': '__ignore' } });
+    assert.deepEqual([aw.unmatched, aw.replied], [[{ name: 'Zebedee Quux', method: 'no player of that name', candidates: [] }], 57]);
+    assert.deepEqual(aw.weeks[0].fixtures, [null, null], 'no fixture list given');
+    assert.deepEqual(M.aheadWeeks(PLAYERS, { weeks: [], rows: [] }, M.defaultSettings(), {}), { weeks: [], unmatched: [], replied: 0 });
+  });
+  it('shoutMessage asks for what is missing and names who has not answered', () => {
+    const settings = M.defaultSettings();
+    assert.equal(M.shoutMessage(AW.weeks[0], settings, PLAYERS, AHEAD), '*Sat 12 Dec: 1st XV v Brayfield (home), 2nd XV away at Brayfield 2nds*\n' +
+      'We need 1 more front-row player to name every team in full. Can anyone else make it?\nNot heard from: @Jack, @Connor, @Jake');
+    assert.match(M.shoutMessage(AW.weeks[1], settings, PLAYERS, AHEAD), /^We need 7 more front-row players to name every team in full\./m);
+    assert.equal(M.shoutMessage(AW.weeks[2], settings, PLAYERS, AHEAD).split('\n')[1], 'Looking good so far. Please keep your answers up to date.');
+    assert.equal(M.shoutMessage(Object.assign({}, AW.weeks[0], { playersShort: 3 }), settings, PLAYERS, AHEAD).split('\n')[1],
+      'We need 3 more players and 1 more front-row player to name every team in full. Can anyone else make it?');
+    assert.equal(M.shoutMessage(Object.assign({}, AW.weeks[0], { fixtures: [null, null] }), settings, PLAYERS, { rows: [] }),
+      '*Sat 12 Dec*\nWe need 1 more front-row player to name every team in full. Can anyone else make it?', 'more than 15 not heard from: no list');
+  });
+  it('makeProject and readProject keep the fixture list and the weeks-ahead file', () => {
+    const back = M.readProject(JSON.stringify(M.makeProject({ fixtureListText: SAMPLE.fixtureListText, aheadText: SAMPLE.aheadText }))).project;
+    assert.deepEqual([back.fixtureListText, back.aheadText], [SAMPLE.fixtureListText, SAMPLE.aheadText]);
+    assert.deepEqual([M.makeProject({}).fixtureListText, M.readProject(JSON.stringify({ app: 'selection-night', version: 1, aheadText: 5 })).project.aheadText], ['', '']);
+  });
+});
+
+describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
+  const TOM = runSample((st) => { st.sent = M.snapshot(BASE.selection); st.manual = { 'tom-hadley': 'out' }; }).selection;
+  it('BUG 16 current: after a repair the "next best" points leave out the stay and moving parts', () => {
+    // Callum Strachan scores 116 at 1 (moving cost included); Sione Vake is shown at 136, as if
+    // a better player had been passed over, because the rivals are scored without them.
+    assert.equal(TOM.teams[0].starters[0].reason, 'first-choice position, usual team, moved since the team was sent; next best Sione Vake, 136 points to 116');
+  });
+  it.todo('BUG 16 expected: the chosen player never shows fewer points than the next best', () => {
+    for (const t of TOM.teams) for (const s of t.starters) if (s.nextBest && s.parts) assert.ok(s.nextBest.total <= s.parts.total, t.label + ' ' + s.n);
+  });
+  const LATE = 'Name,Sat 2 Jan,Sat 9 Jan\nTom Hadley,Yes,No\n';
+  it('BUG 17 current: in late December, January dates are read as the January just gone', () => {
+    assert.deepEqual(M.readAhead(LATE, { today: '2026-12-28' }).weeks.map((w) => w.date), ['2026-01-02', '2026-01-09']);
+  });
+  it.todo('BUG 17 expected: dates are the next ones on or after today', () => {
+    assert.deepEqual(M.readAhead(LATE, { today: '2026-12-28' }).weeks.map((w) => w.date), ['2027-01-02', '2027-01-09']);
   });
 });

@@ -1038,6 +1038,8 @@ def read_squad(text, opts=None):
         fr_capable = False if fr_flag is False else (fr_flag is True or lists_fr)
         if fr_flag is False and lists_fr:
             problems.append({'row': r + 1, 'text': name + ' lists a front-row position but is marked as not front-row trained, so they will not be picked in the front row.'})
+        if fr_flag is True and not lists_fr and fmt['frontRowLaw']:
+            problems.append({'row': r + 1, 'text': name + ' is marked front-row trained but lists no front-row position, so they count as able to cover any front-row position. Add LH, HK or TH to be precise.'})
         rating = parse_rating(get('rating'))
         status_text, until_text = get('status'), get('until')
         injured = parse_injury(status_text)
@@ -1864,6 +1866,15 @@ def front_row_cover(n):
 RANK_FIT = [100, 90, 82, 76, 70]
 
 
+def generic_fr(p, fmt):
+    """A player marked front-row trained who lists no front-row position can cover any of them."""
+    return p.get('frFlag') is True and not any(js_truthy((pos_by_n(fmt, q['n']) or {}).get('fr')) for q in p['positions'])
+
+
+def covers_fr(p, n, fmt, offers):
+    return any(q['n'] == n for q in p['positions']) or n in (offers or []) or generic_fr(p, fmt)
+
+
 def fit_at(p, pos, fmt, extra=None):
     ps = pos_by_n(fmt, pos)
     if not ps:
@@ -1876,6 +1887,8 @@ def fit_at(p, pos, fmt, extra=None):
             best = max(best, RANK_FIT[min(q['rank'], len(RANK_FIT) - 1)])
     if extra and pos in extra:
         best = max(best, 82)
+    if ps.get('fr') and generic_fr(p, fmt):
+        best = max(best, 60)
     if best >= 0:
         return best
     fams = [(pos_by_n(fmt, q['n']) or {}).get('fam', '') for q in p['positions']]
@@ -2014,10 +2027,16 @@ def score_parts(p, pos, ctx):
     st = sticky.get(p['id']) if isinstance(sticky, dict) else None
     here = isinstance(st, dict) and st.get('team') == ctx['teamIndex'] and not isinstance(st.get('team'), bool)
     stay = STAY_BONUS if here and (st.get('slot') == 'pos:' + js_string(pos) if ctx['forStart'] else st.get('slot') == 'bench') else 0
-    total = fit + ability + fair + pull + maybe + late + stay
+    # Moving a replacement up, or a player up from a lower team, costs what staying put would have earned.
+    st_team = st.get('team') if isinstance(st, dict) else None
+    lower = isinstance(st_team, (int, float)) and not isinstance(st_team, bool) and st_team > ctx['teamIndex']
+    move = -STAY_BONUS if isinstance(st, dict) and not stay and ((here and st.get('slot') == 'bench' and ctx['forStart']) or lower) else 0
+    total = fit + ability + fair + pull + maybe + late + stay + move
     parts = {'fit': fit, 'ability': ability, 'fair': fair, 'pull': pull, 'maybe': maybe, 'late': late, 'total': total}
     if stay:
         parts['stay'] = stay
+    if move:
+        parts['move'] = move
     return parts
 
 
@@ -2307,7 +2326,7 @@ def pick_teams(players, availability, settings=None, history=None, opts=None):
             return len([s for s in starters if s['id'] and by_id[s['id']]['fr']]) + len([b for b in bench if by_id[b['id']]['fr']])
 
         def can_do(p, n):
-            return any(q['n'] == n for q in p['positions']) or n in (offers.get(p['id']) or [])
+            return covers_fr(p, n, fmt, offers.get(p['id']))
         if fmt['frontRowLaw'] and bench_size > 0:
             cover = front_row_cover(squad_size)
             need = max(len(cover), front_row_needed(squad_size) - fr_in())
@@ -2401,7 +2420,7 @@ def pick_teams(players, availability, settings=None, history=None, opts=None):
             return len([b for b in bench if unit_of(fmt, b['cover']) == u])
         sh_n = 9 if fmt['id'] == 'union15' else (4 if fmt['id'] == 'sevens' else 0)
         if sh_n and bench_size - len(bench) > 0 and bench_size >= 3 and not any(any(q['n'] == sh_n for q in by_id[b['id']]['positions']) for b in bench):
-            sh_c = [{'p': p, 'v': (score_parts(p, sh_n, ctx) or {'total': -1e9})['total']} for p in bench_pool if can_do(p, sh_n)]
+            sh_c = [{'p': p, 'v': (score_parts(p, sh_n, ctx) or {'total': -1e9})['total']} for p in bench_pool if any(q['n'] == sh_n for q in p['positions']) or sh_n in (offers.get(p['id']) or [])]
             sh_c = _sorted(sh_c, _by_v_then_row)
             if sh_c:
                 first = sh_c[0]['p']
@@ -2473,6 +2492,8 @@ def _reason_parts(parts):
         bits.append('arriving late')
     if parts.get('stay'):
         bits.append('kept from the team sent')
+    if parts.get('move'):
+        bits.append('moved since the team was sent')
     return ', '.join(bits)
 
 
@@ -2597,7 +2618,7 @@ def team_checks(t, sel, players, by_id, availability, settings, fmt, opts=None):
 
             def covers(p, pn):
                 c = (avail.get(p['id']) or {}).get('conds')
-                return any(q['n'] == pn for q in p['positions']) or bool(c and pn in (c.get('offers') or []))
+                return covers_fr(p, pn, fmt, c.get('offers') if isinstance(c, dict) else None)
 
             def try_role(ri):
                 if ri == len(cover):
@@ -2614,7 +2635,7 @@ def team_checks(t, sel, players, by_id, availability, settings, fmt, opts=None):
             if not try_role(0):
                 missing = []
                 for role in cover:
-                    if not any(p['fr'] and any(any(q['n'] == pn for q in p['positions']) for pn in role) for p in bench_fr):
+                    if not any(p['fr'] and any(covers_fr(p, pn, fmt, None) for pn in role) for p in bench_fr):
                         missing.append('any front-row position' if len(role) == 3 else 'a prop' if len(role) == 2 else pos_by_n(fmt, role[0])['name'].lower())
                 add('red', 'Front-row replacements', 'With ' + str(n) + ' named, the bench must be able to replace ' + ('a prop or the hooker' if n <= 18 else 'a prop and the hooker' if n <= 22 else 'the loosehead, the tighthead and the hooker') + ' at the first time of asking (Law 3.8). ' + ('Nobody on the bench covers ' + list_text(missing) + '.' if missing else 'The bench cannot cover these roles with different players.'), [])
     elif fmt.get('minFrontRow'):
@@ -2920,15 +2941,20 @@ def keep_bench_numbers(sel, sent):
         st = sent['teams'][ti] if ti < len(sent['teams']) else None
         if not js_truthy(st):
             continue
-        was = {_pkey(b.get('id')): b.get('n') for b in st['bench']}
-        used = {}
-        for b in t['bench']:
-            if was.get(b['id']) is not None:
-                b['n'] = was[b['id']]
+        was = {}
+        for b in st['bench']:
+            was[_pkey(b.get('id'))] = b.get('n')
+        used, max_n = {}, starters + len(t['bench'])
+        kept = set()
+        for i, b in enumerate(t['bench']):
+            w = was.get(_pkey(b.get('id')))
+            if w is not None and js_number(w) <= max_n and not used.get(_pkey(w)):
+                b['n'] = w
                 used[_pkey(b['n'])] = True
-        free = [n for n in range(starters + 1, starters + max(len(t['bench']), len(st['bench'])) + 1) if not used.get(js_string(n))]
-        for b in t['bench']:
-            if was.get(b['id']) is None:
+                kept.add(i)
+        free = [n for n in range(starters + 1, max_n + 1) if not used.get(js_string(n))]
+        for i, b in enumerate(t['bench']):
+            if i not in kept:
                 if free:
                     b['n'] = free.pop(0)
                 else:
@@ -3009,6 +3035,280 @@ def change_message(sel, players, fixtures, reasons=None):
                 law = ': with ' + plural(fr_n, 'front-row player') + ', Law 3.8 allows a squad of ' + str(23 if fr_n >= 6 else 22 if fr_n == 5 else 18 if fr_n == 4 else 15) + '.'
             lines.append('Replacements now ' + str(bench_now) + (law if fmt['frontRowLaw'] else '.'))
     return '\n'.join(lines)
+
+
+# ---------------------------------------------------------------------------
+# The season's fixture list and the weeks ahead
+# ---------------------------------------------------------------------------
+FIXTURE_COLUMNS = {
+    'date': ['date', 'match date', 'fixture date', 'game date', 'day', 'when'],
+    'team': ['team', 'xv', 'side', 'squad', 'our team'],
+    'opponent': ['opponent', 'opposition', 'opponents', 'v', 'vs', 'versus', 'against', 'fixture', 'match', 'playing'],
+    'home': ['h a', 'home or away', 'home away', 'venue type', 'ha', 'home'],
+    'ko': ['ko', 'kick off', 'kickoff', 'ko time', 'kick off time', 'time', 'start'],
+    'meet': ['meet', 'meet time', 'meeting time'],
+    'venue': ['venue', 'ground', 'location', 'address', 'pitch', 'where'],
+    'competition': ['competition', 'comp', 'league', 'cup', 'type'],
+}
+_RE_HOME = jsre(r'^(h|home|at home)$')
+_RE_AWAY = jsre(r'^(a|away|away from home)$')
+
+
+def _str_cmp(a, b):
+    return -1 if js_lt(a, b) else 1 if js_lt(b, a) else 0
+
+
+def _js_max0(x):
+    """Math.max(0, x), which is NaN when x is NaN."""
+    return x if x != x else max(0, x)
+
+
+def read_fixture_list(text, opts=None):
+    """The season's fixtures from a spreadsheet: one row per match."""
+    opts = opts or {}
+    rows, problems, lst = parse_csv(text), [], []
+    cols = find_columns(rows, FIXTURE_COLUMNS)
+    if not cols or cols['map'].get('date') is None or (cols['map'].get('opponent') is None and cols['map'].get('team') is None):
+        return {'fixtures': [], 'problems': [{'row': 1, 'text': 'A fixture list needs a Date column and an Opponent (or Team) column.'}]}
+    mp = cols['map']
+
+    def get(row, f):
+        return unguard(_at(row, mp[f]) or '') if mp.get(f) is not None else ''
+    for r in range(cols['headerRow'] + 1, len(rows)):
+        row = rows[r]
+        if not any(row):
+            continue
+        d = parse_date(get(row, 'date'), 'dmy', opts.get('year'))
+        if not d:
+            problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ': could not read the date "' + get(row, 'date') + '".'})
+            continue
+        ha = norm(get(row, 'home'))
+        home = 'home' if _RE_HOME.search(ha) else 'away' if _RE_AWAY.search(ha) else ''
+        ko, meet = parse_time(get(row, 'ko')), parse_time(get(row, 'meet'))
+        lst.append({'date': d, 'team': get(row, 'team'), 'opponent': get(row, 'opponent'), 'home': home,
+                    'ko': fmt_time(ko) if ko >= 0 else '', 'meet': fmt_time(meet) if meet >= 0 else '',
+                    'venue': get(row, 'venue'), 'competition': get(row, 'competition')})
+    lst = _sorted(lst, lambda a, b: _str_cmp(a['date'], b['date']) or _str_cmp(a['team'], b['team']))
+    return {'fixtures': lst, 'problems': problems}
+
+
+def fixture_for(lst, date, team_label, team_index, teams=None):
+    """The fixture for one team on one date (matching the team by name, or by 1sts/2nds words)."""
+    on = [f for f in (lst or []) if f.get('date') == date]
+    for f in on:
+        if norm(f.get('team')) == norm(team_label):
+            return f
+    for f in on:
+        if js_truthy(f.get('team')) and team_index_of_label(f['team'], teams or []) == team_index:
+            return f
+    return on[0] if len(on) == 1 and team_index == 0 and not js_truthy(on[0].get('team')) else None
+
+
+def season_events(lst, opts=None):
+    """Calendar events for a whole season: start at the meet time, or before kick-off by the usual margin."""
+    opts = opts or {}
+    meet_home = opts['meetHome'] if opts.get('meetHome') is not None else 75
+    meet_away = opts['meetAway'] if opts.get('meetAway') is not None else 120
+    out = []
+    for f in lst or []:
+        if js_truthy(opts.get('team')) and norm(f.get('team')) != norm(opts['team']):
+            continue
+        ko, meet = parse_time(f.get('ko') or ''), parse_time(f.get('meet') or '')
+        start = meet if meet >= 0 else (_js_max0(ko - js_number(meet_away if f.get('home') == 'away' else meet_home)) if ko >= 0 else -1)
+        bits = [f.get('competition'), 'Kick-off ' + fmt_time(ko) if ko >= 0 else '', 'Meet ' + fmt_time(start) if start >= 0 else '']
+        out.append({
+            'date': f.get('date'), 'title': (js_string(opts['club']) + ' ' if js_truthy(opts.get('club')) else '') + js_string(fixture_title({'label': f.get('team') or 'Match'}, f)),
+            'start': start, 'end': ko + 120 if ko >= 0 else -1,
+            'location': f.get('venue') or '', 'description': '. '.join(js_string(x) for x in bits if js_truthy(x)),
+            'alarm': opts['alarm'] if opts.get('alarm') is not None else 0,
+        })
+    return out
+
+
+_RE_GRID_HEADER = jsre(r'\[([^\]]+)\]\s*$')
+
+
+def read_ahead(text, opts=None):
+    """A form asking about several dates at once: one column per date (Google Forms grids export
+    as "Question [5 Dec]"). Returns the dates and each person's answer for each."""
+    opts = opts or {}
+    rows, problems = parse_csv(text), []
+    cols = find_columns(rows, REPLY_COLUMNS)
+    if not cols or (cols['map'].get('name') is None and cols['map'].get('first') is None):
+        return {'weeks': [], 'rows': [], 'problems': [{'row': 1, 'text': 'Could not find a name column in this file.'}]}
+    mp, weeks, prev = cols['map'], [], ''
+    year = opts['year'] if js_truthy(opts.get('year')) else js_number(u16slice(js_string(opts.get('today') if js_truthy(opts.get('today')) else '2026'), 0, 4))
+    skip = [mp.get(k) for k in ('name', 'first', 'last', 'when', 'note')]
+    for c, h in enumerate(cols['headers']):
+        if c in skip:
+            continue
+        m = _RE_GRID_HEADER.search(js_string(h))
+        part = m.group(1) if m else h
+        d = parse_date(part, 'dmy', year)
+        if not d:
+            continue
+        if prev and days_between(d, prev) > 180:
+            d = parse_date(part, 'dmy', year + 1) or d
+        if prev and days_between(prev, d) > 300:
+            d = parse_date(part, 'dmy', year - 1) or d
+        prev = d
+        weeks.append({'col': c, 'header': h, 'date': d})
+    if not weeks:
+        return {'weeks': [], 'rows': [], 'problems': [{'row': 1, 'text': 'No column in this file names a date (for example "Sat 12 Dec" or "Which Saturdays can you play? [12 Dec]").'}]}
+    out, index = [], {}
+    for r in range(cols['headerRow'] + 1, len(rows)):
+        row = rows[r]
+        if not any(row):
+            continue
+        name = unguard(_at(row, mp['name']) or '') if mp.get('name') is not None else ''
+        if not name and mp.get('first') is not None:
+            name = js_trim((_at(row, mp['first']) or '') + ' ' + ((_at(row, mp['last']) or '') if mp.get('last') is not None else ''))
+        if not name:
+            problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ' has no name, so it was skipped.'})
+            continue
+        st = []
+        for w in weeks:
+            cell = _at(row, w['col']) or ''
+            if not cell:
+                st.append('none')
+                continue
+            a = app_status(cell, opts.get('format'))
+            if not js_truthy(a.get('status')):
+                problems.append({'row': r + 1, 'text': 'Could not tell what "' + cell + '" means for ' + name + ' on ' + fmt_date(w['date']) + '.'})
+                st.append('unclear')
+                continue
+            st.append(a['status'])
+        entry = {'name': name, 'statuses': st, 'note': (_at(row, mp['note']) or '') if mp.get('note') is not None else '', 'row': r + 1}
+        k = norm(name)
+        if index.get(k) is not None:
+            out[index[k]] = entry
+        else:
+            index[k] = len(out)
+            out.append(entry)
+    return {'weeks': [{'header': w['header'], 'date': w['date']} for w in weeks], 'rows': out, 'problems': problems}
+
+
+_AHEAD_PLAIN = {'No contested scrums': 'no trained front row', 'Short of starters': 'short of starters',
+                'Front-row numbers (Law 3.8)': 'too few front-row players for a full bench', 'Front-row replacements': 'no front-row cover on the bench'}
+_AHEAD_ORDER = ['No contested scrums', 'Short of starters', 'Front-row numbers (Law 3.8)', 'Front-row replacements']
+
+
+def _ahead_rank(title):
+    return _AHEAD_ORDER.index(title) if title in _AHEAD_ORDER else 9
+
+
+def _bench_of(fmt, t):
+    return fmt['defaultBench'] if t.get('bench') is None else js_number(t['bench'])
+
+
+def ahead_status(p, row, wi, date):
+    """One player's answer for one week of a weeks-ahead form, with an injury overriding it.
+    (Inline in aheadWeeks and the app's grid; a helper here so the command line can share it.)"""
+    st = _at(row['statuses'], wi) if row else 'none'
+    conds = {}
+    if js_truthy(p.get('injured')) and (not js_truthy(p.get('injuredUntil')) or js_lt(date, p['injuredUntil'])) and st != 'out':
+        st = 'out'
+        conds['injured'] = True
+    return st, conds
+
+
+def ahead_who(players, ahead, match_fixes=None):
+    """Which form row belongs to which player, and the names that matched nobody.
+    (Inline in aheadWeeks; a helper here so the command line can share it.)"""
+    who, unmatched = {}, []
+    for row in ahead.get('rows') or []:
+        mm = match_name(row.get('name'), players, match_fixes or {})
+        if mm['id'] == '__ignore':
+            continue
+        if not mm['id']:
+            unmatched.append({'name': row.get('name'), 'method': mm['method'], 'candidates': mm['candidates']})
+            continue
+        who[mm['id']] = row
+    return who, unmatched
+
+
+def ahead_weeks(players, ahead, settings, opts=None):
+    """Week by week: who is available, how many front-row players, how many players the club usually
+    gets back from those who have not replied, and whether every team can be named legally."""
+    opts = opts or {}
+    fmt = get_format(settings.get('format'))
+    stats = season_stats(opts.get('history') or [], players)
+    rate = {}
+    for s in stats['players']:
+        rate[s['id']] = (s['picked'] + s['availNotPicked']) / stats['weekends'] if stats['weekends'] else 0.5
+    who, unmatched = ahead_who(players, ahead, opts.get('matchFixes'))
+    weeks = []
+    for wi, w in enumerate(ahead.get('weeks') or []):
+        avail, counts = {}, {'in': 0, 'out': 0, 'maybe': 0, 'unclear': 0, 'none': 0}
+        for p in players:
+            row = who.get(p['id'])
+            st, conds = ahead_status(p, row, wi, w['date'])
+            avail[p['id']] = {'status': st, 'by': 'form' if row else 'none', 'entry': None, 'history': [], 'conds': conds}
+            counts[_pkey(st)] = (counts.get(_pkey(st)) or 0) + 1
+        availability = {'avail': avail, 'unmatched': [], 'conflicts': [], 'counts': counts}
+        sel = pick_teams(players, availability, settings, opts.get('history') or [], {'date': w['date']})
+        fr_in = len([p for p in players if p['fr'] and avail[p['id']]['status'] == 'in'])
+        fr_maybe = len([p for p in players if p['fr'] and avail[p['id']]['status'] == 'maybe'])
+        total = 0
+        for p in players:
+            total = total + ((rate.get(p['id']) or 0) if avail[p['id']]['status'] == 'none' else 0)
+        expected = counts['in'] + js_round(total)
+        places_wanted = 0
+        for t in settings['teams']:
+            places_wanted = places_wanted + fmt['starters'] + _bench_of(fmt, t)
+        fr_wanted = 0
+        if fmt['frontRowLaw']:
+            for t in settings['teams']:
+                fr_wanted = fr_wanted + front_row_needed(fmt['starters'] + _bench_of(fmt, t))
+        teams = [{'label': t['label'], 'named': len([s for s in t['starters'] if js_truthy(s.get('id'))]) + len(t['bench']), 'asked': fmt['starters'] + t['benchAsked'],
+                  'red': [c['title'] for c in t['checks'] if c['level'] == 'red'],
+                  'yellow': len([c for c in t['checks'] if c['level'] == 'yellow'])} for t in sel['teams']]
+        any_red = any(t['red'] for t in teams)
+        short = any(t['named'] < t['asked'] for t in teams)
+        verdict = 'short' if any_red else 'tight' if short else 'ok'
+        fx = [fixture_for(opts.get('fixtureList'), w['date'], t['label'], ti, settings['teams']) for ti, t in enumerate(settings['teams'])]
+        bits = []
+        for t in teams:
+            if t['red']:
+                reds = _sorted(t['red'], lambda a, b: _ahead_rank(a) - _ahead_rank(b))
+                bits.append(js_string(t['label']) + ': ' + ', '.join(_AHEAD_PLAIN.get(r) or r.lower() for r in reds[:2]))
+            elif t['named'] < t['asked']:
+                bits.append(js_string(t['label']) + ': ' + js_string(t['named']) + ' named of ' + js_string(t['asked']))
+        week = {
+            'date': w['date'], 'header': w.get('header'), 'fixtures': fx, 'counts': counts, 'frIn': fr_in, 'frMaybe': fr_maybe, 'expected': expected,
+            'placesWanted': places_wanted, 'frWanted': fr_wanted, 'playersShort': _js_max0(places_wanted - counts['in']), 'frShort': _js_max0(fr_wanted - fr_in),
+            'teams': teams, 'verdict': verdict,
+            'text': 'Every team can be named in full' if verdict == 'ok' else '; '.join(bits),
+        }
+        if 'header' not in w:  # an undefined header is left out of JSON
+            del week['header']
+        weeks.append(week)
+    return {'weeks': weeks, 'unmatched': unmatched, 'replied': len(who)}
+
+
+def shout_message(week, settings, players, ahead=None):
+    """A message asking for more players for a week that is short."""
+    parts = []
+    titles = []
+    for i, f in enumerate(week.get('fixtures') or []):
+        if js_truthy(f):
+            t = settings['teams'][i] if i < len(settings['teams']) else None
+            titles.append(fixture_title({'label': t['label'] if js_truthy(t) else ''}, f))
+    fx_text = ', '.join(js_string(x) for x in titles if js_truthy(x))
+    parts.append('*' + fmt_date(week.get('date')) + (': ' + fx_text if fx_text else '') + '*')
+    asks = []
+    if js_truthy(week.get('playersShort')):
+        asks.append(plural(week['playersShort'], 'more player'))
+    if js_truthy(week.get('frShort')):
+        asks.append(plural(week['frShort'], 'more front-row player'))
+    parts.append('We need ' + list_text(asks) + ' to name every team in full. Can anyone else make it?' if asks else 'Looking good so far. Please keep your answers up to date.')
+    # Each row's match does not depend on the player, so it is worked out once per row.
+    rows = (ahead.get('rows') if js_truthy(ahead) else None) or []
+    heard = {match_name(r.get('name'), players)['id'] for r in rows}
+    none = [p for p in players if p['id'] not in heard]
+    if none and len(none) <= 15:
+        parts.append('Not heard from: ' + ', '.join('@' + js_string(p['first']) for p in none))
+    return '\n'.join(parts)
 
 
 def history_entries(sel, availability, fixtures, players):
@@ -3244,7 +3544,7 @@ def make_project(state):
         src['fixtureColumn'] = s.get('fixtureColumn')
         sources.append(src)
     out['sources'] = sources
-    for key, empty in (('fixtures', []), ('manual', {}), ('matchFixes', {}), ('locks', {}), ('sent', None), ('reasons', {}), ('history', [])):
+    for key, empty in (('fixtures', []), ('manual', {}), ('matchFixes', {}), ('locks', {}), ('sent', None), ('reasons', {}), ('fixtureListText', ''), ('aheadText', ''), ('history', [])):
         out[key] = state[key] if js_truthy(state.get(key)) else empty
     return out
 
@@ -3286,6 +3586,8 @@ def read_project(text):
         'history': obj['history'] if isinstance(obj.get('history'), list) else [],
         'sent': obj['sent'] if isinstance(obj.get('sent'), dict) and isinstance(obj['sent'].get('teams'), list) else None,
         'reasons': obj_or_empty(obj.get('reasons')),
+        'fixtureListText': obj['fixtureListText'] if isinstance(obj.get('fixtureListText'), str) else '',
+        'aheadText': obj['aheadText'] if isinstance(obj.get('aheadText'), str) else '',
     }}
 
 
@@ -3644,4 +3946,6 @@ JS_API = {
     'seasonStats': season_stats, 'depthByWeek': depth_by_week, 'makeProject': make_project, 'readProject': read_project, 'run': run, 'plural': plural, 'listText': list_text,
     'chatEntry': chat_entry, 'xlsxToRows': xlsx_to_rows, 'excelDate': excel_date, 'squadToCSV': squad_to_csv, 'newPlayer': new_player,
     'namesFromReplies': names_from_replies, 'snapshot': snapshot, 'diffTeams': diff_teams, 'repairTeams': repair_teams, 'changeMessage': change_message,
+    'readFixtureList': read_fixture_list, 'fixtureFor': fixture_for, 'seasonEvents': season_events, 'readAhead': read_ahead, 'aheadWeeks': ahead_weeks,
+    'shoutMessage': shout_message,
 }

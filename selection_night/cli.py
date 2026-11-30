@@ -2,13 +2,15 @@
 
 Run ``python -m selection_night --help`` for the commands:
 
-  pick    pick this week's squads and write the team messages, sheets and calendar
-  season  merge season records and report appearances, depth and who is due a game
-  check   check a team sheet picked by hand against the same rules as the app
-  merge   combine several reply files into one availability CSV
-  chase   print the message chasing players who have not replied
-  squad   start or extend a squad list from the replies, or proofread one
-  change  repair the teams already sent after a drop-out and write the change message
+  pick      pick this week's squads and write the team messages, sheets and calendar
+  season    merge season records and report appearances, depth and who is due a game
+  check     check a team sheet picked by hand against the same rules as the app
+  merge     combine several reply files into one availability CSV
+  chase     print the message chasing players who have not replied
+  squad     start or extend a squad list from the replies, or proofread one
+  change    repair the teams already sent after a drop-out and write the change message
+  ahead     look several weeks ahead from a form that asks about more than one date
+  fixtures  print the season's fixture list and write it as a calendar
 
 Squad lists, replies, season records and team sheets can be CSV or .xlsx; WhatsApp
 exports can be the .txt or the .zip the phone makes.
@@ -27,7 +29,7 @@ from . import report
 
 EXIT_OK = 0
 EXIT_CHECK_RED = 1    # check: the hand-picked sheet has a red card
-EXIT_PICK_RED = 2     # pick: at least one team has a red card
+EXIT_PICK_RED = 2     # pick: at least one team has a red card; ahead: a week is short
 EXIT_INPUT = 3        # a file is missing or unreadable, no players were found, or an option is wrong
 
 LEVEL_LABELS = {'red': 'RED', 'yellow': 'YELLOW', 'info': 'INFO', 'green': 'GREEN'}
@@ -1077,6 +1079,218 @@ def cmd_squad(args):
 
 
 # ---------------------------------------------------------------------------
+# ahead and fixtures
+# ---------------------------------------------------------------------------
+VERDICT_LABELS = {'ok': 'OK', 'tight': 'TIGHT', 'short': 'SHORT'}
+
+
+def load_fixture_list(path, notes=None):
+    """The season's fixture list. Returns (fixtures, problems)."""
+    fl = M.read_fixture_list(read_text(path, 'fixture list', notes))
+    if not fl['fixtures']:
+        why = fl['problems'][0]['text'] if fl['problems'] else 'There are no fixture rows under the header row.'
+        raise UserError('No fixtures found in "%s". %s' % (path, why))
+    return fl['fixtures'], fl['problems']
+
+
+def grid_order(players):
+    """The app's grid order: front-row players first, then as in the squad list."""
+    return sorted(players, key=lambda p: (not p['fr'], p['row']))
+
+
+def ahead_grid(players, ahead, weeks):
+    """Each player's answer for each week, with an injury shown as out, as the app's grid does."""
+    who, _ = M.ahead_who(players, ahead)
+    rows = []
+    for p in grid_order(players):
+        row = who.get(p['id'])
+        cells = []
+        for wi, w in enumerate(weeks):
+            st, conds = M.ahead_status(p, row, wi, w['date'])
+            cells.append({'status': st, 'injured': bool(conds.get('injured'))})
+        rows.append({'player': p, 'cells': cells, 'note': row.get('note') or '' if row else ''})
+    return rows
+
+
+def weeks_ahead_csv(grid, weeks):
+    rows = [['Player', 'Front row', 'Usual team'] + [M.fmt_date(w['date'], True) for w in weeks] + ['Note']]
+    for g in grid:
+        p = g['player']
+        rows.append([p['name'], 'Yes' if p['fr'] else '', p['team']]
+                    + ['Out (injured)' if c['injured'] else M.status_word(c['status']) for c in g['cells']] + [g['note']])
+    return M.to_csv(rows)
+
+
+def fixtures_text(week, teams):
+    titles = [M.fixture_title(teams[i], f) for i, f in enumerate(week['fixtures']) if f and i < len(teams)]
+    return '; '.join(titles)
+
+
+def say_weeks(res, fmt, teams, fixtures_given):
+    rugby = fmt['frontRowLaw'] or bool(fmt.get('minFrontRow'))
+    law = fmt['frontRowLaw']
+    header = ['Date', 'In', 'Maybe', 'Out', 'No reply', 'Expected', 'Needed'] + (['Front row'] if rugby else []) + (['FR needed'] if law else []) + ['Verdict']
+    rows = [header]
+    for w in res['weeks']:
+        c = w['counts']
+        rows.append([M.fmt_date(w['date']), c['in'], c['maybe'], c['out'], c['none'], w['expected'], w['placesWanted']]
+                    + ([w['frIn']] if rugby else []) + ([w['frWanted']] if law else []) + [VERDICT_LABELS.get(w['verdict'], w['verdict'])])
+    widths = [max(len(str(r[i])) for r in rows) for i in range(len(header))]
+    right = set(range(1, len(header) - 1))
+    lead = 2 + widths[0] + 2
+    for k, r in enumerate(rows):
+        cells = [str(v).rjust(widths[i]) if i in right else str(v).ljust(widths[i]) for i, v in enumerate(r)]
+        say(('  ' + '  '.join(cells)).rstrip())
+        if k == 0:
+            continue
+        w = res['weeks'][k - 1]
+        notes = []
+        if fixtures_given:
+            notes.append(fixtures_text(w, teams) or 'No fixture in the list')
+        notes.append(w['text'])
+        if w['counts'].get('unclear'):
+            notes.append(M.plural(w['counts']['unclear'], 'answer') + ' could not be read; see the form notes.')
+        for n in notes:
+            say(wrap(n, lead, lead + 2))
+        if k < len(rows) - 1:
+            say()
+
+
+def cmd_ahead(args):
+    settings = apply_settings(M.default_settings(), args)
+    fmt = M.get_format(settings['format'])
+    read_notes = []
+    _, squad = load_squad(args.squad, settings['format'], read_notes)
+    players = squad['players']
+    if args.year is not None and not 1900 <= args.year <= 2200:
+        raise UserError('--year must be a year such as 2026, not %d.' % args.year)
+    opts = {'today': datetime.date.today().isoformat(), 'format': settings['format']}
+    if args.year:
+        opts['year'] = args.year
+    ahead = M.read_ahead(read_text(args.form, 'availability form', read_notes), opts)
+    if not ahead['weeks']:
+        raise UserError('"%s": %s' % (args.form, ahead['problems'][0]['text']))
+    fixture_list, fixture_problems = load_fixture_list(args.fixtures, read_notes) if args.fixtures else ([], [])
+    history, history_notes = load_history(args.history, players) if args.history else ([], [])
+    res = M.ahead_weeks(players, ahead, settings, {'history': history, 'fixtureList': fixture_list})
+    weeks, teams = res['weeks'], settings['teams']
+
+    say('Squad: %s, %s' % (M.plural(len(players), 'player'), fmt['name']))
+    for n in read_notes:
+        say('  ' + n)
+    say('Form: %s about %s; %d matched to the squad' % (M.plural(len(ahead['rows']), 'answer'), M.plural(len(weeks), 'date'), res['replied']))
+    if args.fixtures:
+        say('Fixture list: %s' % M.plural(len(fixture_list), 'fixture'))
+    if history:
+        say('Season record: %s (for how often non-repliers usually end up available)' % M.plural(len({h['date'] for h in history}), 'weekend'))
+    else:
+        say('No season record given: half of those who have not replied are expected to be available.')
+    say('Teams: ' + ', '.join('%s (%s)' % (t['label'], M.plural(fmt['defaultBench'] if t.get('bench') is None else t['bench'], 'replacement')) for t in teams))
+    for n in history_notes[:8]:
+        say(wrap(n, 2, 4))
+    heading('Weeks ahead')
+    say(wrap('Expected: those in plus the share of those not replied who usually play. Needed: places in every squad'
+             + (', and the front-row players Law 3.8 asks for.' if fmt['frontRowLaw'] else '.'), 2, 2))
+    say()
+    say_weeks(res, fmt, teams, bool(args.fixtures))
+    if res['unmatched']:
+        heading('Names in the form not matched to the squad list (%d)' % len(res['unmatched']))
+        by_id = {p['id']: p for p in players}
+        for u in res['unmatched']:
+            maybe = [by_id[i]['name'] for i in u['candidates'] if i in by_id]
+            say_bullet(u['name'] + (' (could be ' + M.list_text(maybe) + ')' if maybe else ''))
+    form_notes = ahead['problems'] + fixture_problems
+    if form_notes:
+        heading('Form and fixture list notes')
+        for p in form_notes[:10]:
+            say(wrap(p['text'], 2, 4))
+        if len(form_notes) > 10:
+            say('  ... and %d more' % (len(form_notes) - 10))
+    shouts = [M.shout_message(w, settings, players, ahead) for w in weeks if w['verdict'] != 'ok']
+    if shouts:
+        heading('Shout-outs for the weeks not yet in full')
+        for text in shouts:
+            say()
+            for line in text.split('\n'):
+                say(wrap(line, 2, 2))
+    if args.out:
+        make_dir(args.out)
+        grid = ahead_grid(players, ahead, weeks)
+        write_text(os.path.join(args.out, 'weeks-ahead.csv'), weeks_ahead_csv(grid, weeks))
+        write_text(os.path.join(args.out, 'shout-outs.txt'),
+                   ('\n\n'.join(shouts) if shouts else 'No shout-outs needed: every team can be named in full on every date.') + '\n')
+        write_text(os.path.join(args.out, 'weeks-ahead.html'),
+                   report.weeks_ahead_html(res, grid, settings, ahead['problems'] + fixture_problems, args.club or '', bool(args.fixtures)))
+        heading('Wrote 3 files to %s' % args.out)
+        for name in ('weeks-ahead.csv', 'shout-outs.txt', 'weeks-ahead.html'):
+            say('  ' + name)
+    short = [M.fmt_date(w['date']) for w in weeks if w['verdict'] == 'short']
+    tight = [M.fmt_date(w['date']) for w in weeks if w['verdict'] == 'tight']
+    say()
+    if short:
+        say('Short: %s cannot be named legally yet.%s' % (M.list_text(short), '' if args.no_fail else ' (exit code 2; add --no-fail to ignore)'))
+        return EXIT_OK if args.no_fail else EXIT_PICK_RED
+    if tight:
+        say('Every team can be named, though %s %s a smaller bench.' % (M.list_text(tight), 'needs' if len(tight) == 1 else 'need'))
+    else:
+        say('Every team can be named in full on every date.')
+    return EXIT_OK
+
+
+def minutes_text(n):
+    if n % 1440 == 0:
+        return 'a day' if n == 1440 else M.plural(n // 1440, 'day')
+    if n % 60 == 0:
+        return 'an hour' if n == 60 else M.plural(n // 60, 'hour')
+    return M.plural(n, 'minute')
+
+
+def cmd_fixtures(args):
+    notes = []
+    fixture_list, problems = load_fixture_list(args.fixtures, notes)
+    for name, value in (('--meet-home', args.meet_home), ('--meet-away', args.meet_away), ('--alarm', args.alarm)):
+        if value < 0:
+            raise UserError('%s must be 0 or more minutes, not %d.' % (name, value))
+    teams = []
+    for f in fixture_list:
+        if f['team'] and f['team'] not in teams:
+            teams.append(f['team'])
+    chosen = [f for f in fixture_list if not args.team or M.norm(f['team']) == M.norm(args.team)]
+    if not chosen:
+        raise UserError('No fixtures for "%s" in "%s"%s.' % (args.team, args.fixtures, ' (teams in the list: ' + ', '.join(teams) + ')' if teams else ''))
+    events = M.season_events(fixture_list, {'team': args.team, 'club': args.club, 'meetHome': args.meet_home, 'meetAway': args.meet_away, 'alarm': args.alarm})
+    for n in notes:
+        say(n)
+    say('Fixture list: %s, %s to %s%s' % (M.plural(len(chosen), 'fixture'), M.fmt_date(chosen[0]['date'], True), M.fmt_date(chosen[-1]['date'], True),
+                                         ' (' + chosen[0]['team'] + ')' if args.team else ''))
+    rows = [['Date', 'Fixture', 'KO', 'Meet', 'Competition', 'Venue']]
+    for f, ev in zip(chosen, events):
+        meet = M.fmt_time(ev['start']) if isinstance(ev['start'], int) and ev['start'] >= 0 else ''
+        rows.append([M.fmt_date(f['date'], True), M.fixture_title({'label': f['team'] or 'Match'}, f), f['ko'] or 'TBC', meet, f['competition'], f['venue']])
+    heading('Fixtures')
+    table(rows, 2)
+    if problems:
+        heading('Fixture list notes')
+        for p in problems[:10]:
+            say(wrap(p['text'], 2, 4))
+        if len(problems) > 10:
+            say('  ... and %d more' % (len(problems) - 10))
+    say()
+    if args.out:
+        folder = os.path.dirname(args.out)
+        if folder:
+            make_dir(folder)
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+        write_text(args.out, M.make_ics(events, stamp))
+        say('Wrote %s to %s (meet %d minutes before home kick-offs and %d before away ones, unless the list gives a meet time%s).'
+            % (M.plural(len(events), 'match', 'matches'), args.out, args.meet_home, args.meet_away,
+               '; a reminder ' + minutes_text(args.alarm) + ' before' if args.alarm else ''))
+    else:
+        say('Add --out season.ics to write the season calendar.')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
 # Arguments
 # ---------------------------------------------------------------------------
 class Parser(argparse.ArgumentParser):
@@ -1091,7 +1305,7 @@ class Parser(argparse.ArgumentParser):
 EPILOG = """exit codes:
   0  done, no red cards
   1  check: the sheet has at least one red card
-  2  pick: at least one team has a red card (unless --no-fail)
+  2  pick: at least one team has a red card; ahead: a week is short (unless --no-fail)
   3  a file is missing or unreadable, no players were found, or an option is wrong
 
 Run "python -m selection_night COMMAND --help" for the options of each command."""
@@ -1110,14 +1324,17 @@ def build_parser():
         return sub.add_parser(name, help=help_text, description=textwrap.fill(description, 79, break_on_hyphens=False), epilog='example:\n  ' + example,
                               formatter_class=argparse.RawDescriptionHelpFormatter)
 
-    def selection_options(c, out_help):
-        c.add_argument('--history', metavar='FILE', action='append', help='a season record (CSV or .xlsx), team-sheet CSV, project file or folder of them, for fairness (repeatable)')
+    def settings_options(c, history_help):
+        c.add_argument('--history', metavar='FILE', action='append', help=history_help)
         c.add_argument('--teams', metavar='LIST', help='teams in order with bench sizes, as in "1st XV:8,2nd XV:5" (the default)')
         c.add_argument('--fairness', type=int, metavar='0-100', help='0 picks the strongest side, 100 shares the games most; default 40')
         c.add_argument('--fair-window', type=int, metavar='N', help='weekends of history used for fairness; default 6')
         c.add_argument('--maybes', choices=['short', 'include', 'never'], help='pick maybes only when short (default), always, or never')
         c.add_argument('--fr-priority', choices=['top', 'most'], help='when front-row players are short: keep the top team\'s bench full (top, default) or name the most players (most)')
         c.add_argument('--no-protect-scrums', action='store_true', help='do not cut benches to keep every team\'s scrums contested')
+
+    def selection_options(c, out_help):
+        settings_options(c, 'a season record (CSV or .xlsx), team-sheet CSV, project file or folder of them, for fairness (repeatable)')
         c.add_argument('--fixture', metavar='SPEC', action='append',
                        help='"TEAM|YYYY-MM-DD|OPPONENT|home/away|KO HH:MM|MEET HH:MM|VENUE" (later fields optional; add "|MEET PLACE|NOTES" if wanted). Repeat per team')
         c.add_argument('--date', metavar='DATE', help='match date for teams without a --fixture date; default next Saturday')
@@ -1210,6 +1427,38 @@ def build_parser():
     c.add_argument('--check', action='store_true', help='proofread the squad list given with --squad')
     c.add_argument('--out', metavar='FILE.csv', help='where to write the squad list (default: standard output)')
     c.set_defaults(func=cmd_squad)
+
+    c = command('ahead', 'look several weeks ahead from a form that asks about more than one date',
+                'Reads a form with one column per date (a Google Forms grid exports as "Which Saturdays can you play? [12 Dec]") and, '
+                'week by week, counts who is in, maybe, out and not replied, the front-row players, how many usually end up available '
+                '(from the season record) and whether every team can be named in full (OK), only with a smaller bench (TIGHT) or not '
+                'legally at all (SHORT). With --out it writes weeks-ahead.csv (one row per player, one column per date), shout-outs.txt '
+                '(a message asking for players for every week that is not OK) and weeks-ahead.html (printable). Exit code 2 if a week is short.',
+                'python -m selection_night ahead --squad squad.csv --form availability-ahead.csv \\\n'
+                '      --fixtures fixtures.csv --history season-so-far.csv --out ahead')
+    squad_options(c)
+    c.add_argument('--form', metavar='FILE', required=True, help='the form export, CSV or .xlsx, with a Name column and one column per date')
+    c.add_argument('--fixtures', metavar='FILE', help='the season\'s fixture list (Date, Team, Opponent, H/A, KO, Venue, Competition), to name each week\'s matches')
+    settings_options(c, 'a season record, team-sheet CSV, project file or folder of them, for how often players who have not replied usually play (repeatable)')
+    c.add_argument('--year', type=int, metavar='YYYY', help='the year of the first date when the form\'s headers give none; default this year')
+    c.add_argument('--club', metavar='NAME', help='club name for the printable page')
+    c.add_argument('--out', metavar='DIR', help='folder to write weeks-ahead.csv, shout-outs.txt and weeks-ahead.html')
+    c.add_argument('--no-fail', action='store_true', help='exit 0 even when a week is short')
+    c.set_defaults(func=cmd_ahead)
+
+    c = command('fixtures', 'print the season\'s fixture list and write it as a calendar',
+                'Reads the fixture list (CSV or .xlsx with Date, Team, Opponent, H/A, KO, Meet, Venue and Competition columns), prints it '
+                'and, with --out, writes a calendar file for phones and email calendars. Each event starts at the meet time: the one in the '
+                'list, or the usual margin before kick-off.',
+                'python -m selection_night fixtures --fixtures fixtures.csv --team "1st XV" --club "Corvid Park" --out season.ics')
+    c.add_argument('--fixtures', metavar='FILE', required=True, help='the season\'s fixture list')
+    c.add_argument('--team', metavar='NAME', help='only this team\'s fixtures (as named in the Team column)')
+    c.add_argument('--club', metavar='NAME', help='club name to put before each event\'s title')
+    c.add_argument('--meet-home', type=int, default=75, metavar='MINUTES', help='meet this long before a home kick-off; default 75')
+    c.add_argument('--meet-away', type=int, default=120, metavar='MINUTES', help='meet this long before an away kick-off; default 120')
+    c.add_argument('--alarm', type=int, default=1440, metavar='MINUTES', help='reminder this long before the meet; default 1440 (a day), 0 for none')
+    c.add_argument('--out', metavar='FILE.ics', help='where to write the season calendar')
+    c.set_defaults(func=cmd_fixtures)
     return p
 
 

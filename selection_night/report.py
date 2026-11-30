@@ -1,6 +1,6 @@
-"""Printable HTML pages: team sheets with a referee's sheet, and the season report.
+"""Printable HTML pages: team sheets with a referee's sheet, the season report and the weeks ahead.
 
-Both pages are standalone files with inline styles and inline SVG, so they open
+All three are standalone files with inline styles and inline SVG, so they open
 in any browser, work offline and print on A4.
 """
 
@@ -310,3 +310,110 @@ def most_played(stats, fmt):
         return ''
     pos = M.pos_by_n(fmt, M.js_number(best))
     return pos['name'] if pos else 'Number ' + M.js_string(best)
+
+
+# ---------------------------------------------------------------------------
+# Weeks ahead
+# ---------------------------------------------------------------------------
+_AHEAD_CSS = """
+:root{--ok:#1d7f45;--warn:#a86a00;--bad:#c62f2f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ok:#5fcf8b;--warn:#f2bd4b;--bad:#ff8b80}}
+:root[data-theme="dark"]{--ok:#5fcf8b;--warn:#f2bd4b;--bad:#ff8b80}
+@page{size:A4;margin:12mm}
+main{max-width:1040px;margin:0 auto;padding:28px 20px 48px}
+header h1{font-size:30px;font-weight:800}
+header p{margin:6px 0 0}
+.weeks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin:22px 0 8px}
+.week{background:var(--surface);box-shadow:0 0 0 1px var(--ring);border-radius:8px;border-top:5px solid var(--ok);padding:14px 16px;break-inside:avoid}
+.week.tight{border-top-color:var(--warn)}.week.short{border-top-color:var(--bad)}
+.week h2{font-size:20px;font-weight:800}
+.badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-left:8px;vertical-align:3px;color:var(--ok)}
+.week.tight .badge{color:var(--warn)}.week.short .badge{color:var(--bad)}
+.fx{font-size:13px;color:var(--ink-2);margin:4px 0 10px;min-height:2.6em}
+.big{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-size:14px;font-weight:500;color:var(--ink-2)}
+.line{font-size:13px;color:var(--ink-2);margin:6px 0 0}
+.verdict{margin:10px 0 0;font-weight:600}
+section.card{background:var(--surface);box-shadow:0 0 0 1px var(--ring);border-radius:8px;padding:18px 18px 14px;margin-top:18px}
+section.card h2{font-size:18px;font-weight:700}
+section.card p.sub{margin:4px 0 12px;color:var(--ink-2)}
+.scroll{overflow-x:auto}
+table.grid th.wk,table.grid td.st{text-align:center;white-space:nowrap}
+table.grid td{padding:4px 8px}
+table.grid td:first-child{white-space:nowrap}
+.chip{font-size:11px;font-weight:700;color:var(--fr);margin-left:6px}
+.st .in{color:var(--ink)}.st .maybe{color:var(--warn);font-weight:600}.st .out{color:var(--bad);font-weight:600}
+.st .unclear,.st .none{color:var(--ink-2)}
+.notes li{margin:2px 0}
+@media print{:root,:root[data-theme="dark"]{--ok:#1d7f45;--warn:#a86a00;--bad:#c62f2f}
+  main{padding:0;max-width:none}.weeks{grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+  .week,section.card{box-shadow:0 0 0 1px #ccc}.week{padding:10px 12px}.big{font-size:24pt}
+  section.card{padding:10px 0 0;box-shadow:none;break-before:page;page-break-before:always}.scroll{overflow:visible}table.grid{font-size:9pt}}
+"""
+_VERDICT_WORDS = {'ok': 'In full', 'tight': 'Tight', 'short': 'Short'}
+
+
+def _week_fixtures(w, teams):
+    bits = []
+    for i, f in enumerate(w['fixtures']):
+        if f and i < len(teams):
+            opp = M.js_string(f.get('opponent') or '')
+            bits.append(esc(teams[i]['label']) + (' ' + esc('at ' + opp if f.get('home') == 'away' else 'v ' + opp) if opp else ''))
+    return '<br>'.join(bits)
+
+
+def weeks_ahead_html(res, grid, settings, problems=None, club='', fixtures_given=False):
+    """The weeks ahead as a printable page: a card per week, then everyone's answers date by date."""
+    fmt = M.get_format(settings.get('format'))
+    teams = settings['teams']
+    weeks = res['weeks']
+    title = (club + ' weeks ahead') if club else 'Weeks ahead'
+    short = [w for w in weeks if w['verdict'] == 'short']
+    tight = [w for w in weeks if w['verdict'] == 'tight']
+    if short:
+        summary = M.list_text([M.fmt_date(w['date']) for w in short]) + (' is' if len(short) == 1 else ' are') + ' short: ' + short[0]['text'] + '.'
+    elif tight:
+        summary = ('Every team can be named, though ' + M.list_text([M.fmt_date(w['date']) for w in tight])
+                   + (' needs' if len(tight) == 1 else ' need') + ' a smaller bench.')
+    else:
+        summary = 'Every team can be named in full on every date.'
+    span = M.fmt_date(weeks[0]['date'], True) + (' to ' + M.fmt_date(weeks[-1]['date'], True) if len(weeks) > 1 else '') if weeks else ''
+    parts = ['<main><header><h1>' + esc(title) + '</h1><p class="muted">' + esc(M.plural(len(weeks), 'date') + (', ' + span if span else '') + '. '
+             + M.plural(res['replied'], 'player') + ' answered the form.') + '</p><p><strong>' + esc(summary) + '</strong></p></header>']
+    parts.append('<div class="weeks">')
+    rugby = fmt['frontRowLaw'] or bool(fmt.get('minFrontRow'))
+    for w in weeks:
+        c = w['counts']
+        fx = _week_fixtures(w, teams) if fixtures_given else ''
+        need = M.plural(w['placesWanted'], 'place') + ' to fill' + (', ' + str(w['frWanted']) + ' of them front row' if w['frWanted'] else '')
+        parts.append('<article class="week ' + esc(w['verdict']) + '"><h2>' + esc(M.fmt_date(w['date'])) + '<span class="badge">'
+                     + esc(_VERDICT_WORDS.get(w['verdict'], w['verdict'])) + '</span></h2>'
+                     + ('<p class="fx">' + (fx or 'No fixture in the list') + '</p>' if fixtures_given else '')
+                     + '<div class="big">' + str(c['in']) + ' <small>in' + (', ' + str(w['frIn']) + ' front row' if rugby else '') + '</small></div>'
+                     + '<p class="line">' + esc('%d maybe, %d out, %d not replied%s; usually about %d end up available. %s.'
+                                                % (c['maybe'], c['out'], c['none'], (', %d unclear' % c['unclear']) if c.get('unclear') else '', w['expected'], need[0].upper() + need[1:]))
+                     + '</p><p class="verdict">' + esc('Every team in full' if w['verdict'] == 'ok' else w['text']) + '</p></article>')
+    parts.append('</div>')
+    head = ''.join('<th class="wk">' + esc(M.fmt_date(w['date'])) + '</th>' for w in weeks)
+    body = []
+    for g in grid:
+        p = g['player']
+        cells = []
+        for cell in g['cells']:
+            st = cell['status']
+            word = '\u00b7' if st == 'none' else ('Injured' if cell['injured'] else M.status_word(st))
+            cells.append('<td class="st"><span class="' + esc(st) + '">' + esc(word) + '</span></td>')
+        body.append('<tr><td>' + esc(p['name']) + ('<span class="chip">FR</span>' if p['fr'] and rugby else '') + '</td><td class="muted">' + esc(p['team'])
+                    + '</td>' + ''.join(cells) + '<td class="muted">' + esc(g['note']) + '</td></tr>')
+    parts.append('<section class="card"><h2>Who said what</h2><p class="sub">' + ('Front-row players first, then as in the squad list. ' if rugby else '')
+                 + 'A dot means no answer for that date; an injury on the squad list counts as out.</p><div class="scroll"><table class="grid"><thead><tr><th>Player</th>'
+                 '<th>Usual team</th>' + head + '<th>Note</th></tr></thead><tbody>' + ''.join(body) + '</tbody></table></div></section>')
+    extra = []
+    if res['unmatched']:
+        extra.append('<li>Not matched to the squad list: ' + esc(', '.join(M.js_string(u['name']) for u in res['unmatched'])) + '.</li>')
+    for p in (problems or [])[:12]:
+        extra.append('<li>' + esc(p['text']) + '</li>')
+    if extra:
+        parts.append('<section class="card"><h2>Notes</h2><ul class="notes">' + ''.join(extra) + '</ul></section>')
+    parts.append('</main>')
+    return _doc(title, '\n'.join(parts), _AHEAD_CSS)

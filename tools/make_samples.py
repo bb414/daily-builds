@@ -413,7 +413,8 @@ def templates():
             write_csv("samples/templates/replies-template.csv", replies),
             write_csv("samples/templates/history-template.csv", history),
             write_csv("samples/templates/fixtures-template.csv", fixtures),
-            write_csv("samples/templates/weeks-ahead-template.csv", ahead)]
+            write_csv("samples/templates/weeks-ahead-template.csv", ahead),
+            write_csv("samples/templates/training-template.csv", [["Name", "Tue 1 Dec", "Thu 3 Dec"], ["Alex Example", "Y", "Y"], ["Sam Sample", "", "Y"]])]
 
 
 # ---------------------------------------------------------------------------
@@ -475,6 +476,36 @@ def ahead_csv(rng):
         note = "Back from injury in January" if name in january_back else ("Away for Christmas from the 18th" if name in christmas_away else "")
         rows.append([when, name] + cells + [note])
     return write_csv("samples/availability-ahead.csv", rows)
+
+
+# ---------------------------------------------------------------------------
+# The training register: a coach's spreadsheet, one column per session
+# ---------------------------------------------------------------------------
+
+SESSIONS = [("Tue 17 Nov", "2026-11-17"), ("Thu 19 Nov", "2026-11-19"), ("Tue 24 Nov", "2026-11-24"), ("Thu 26 Nov", "2026-11-26"),
+            ("Tue 1 Dec", "2026-12-01"), ("Thu 3 Dec", "2026-12-03")]
+
+
+def training_csv(rng):
+    rows = [["Name"] + [lab for lab, _ in SESSIONS]]
+    never = {"Jake Summers", "Connor Blythe", "Jack Moorcroft"}
+    keen = {"Ryan Tolley", "Will Dunmore", "Elliot Varley", "Oscar Lund", "Gus Hollins", "Josh Ellery", "Rhys Pengelly"}
+    lapsed = {"Sam Okoro", "Seb Lowther"}  # good players who have not trained this week
+    for s in SQUAD:
+        name = s[0]
+        if name in never:
+            continue
+        cells = []
+        for lab, d in SESSIONS:
+            if name in lapsed and d >= "2026-11-29":
+                v = ""
+            elif name == "Harvey Linden":
+                v = ""
+            else:
+                v = "Y" if rng.random() < (0.9 if name in keen else 0.62) else ""
+            cells.append(v)
+        rows.append([name] + cells)
+    return write_csv("samples/training-register.csv", rows)
 
 
 # ---------------------------------------------------------------------------
@@ -614,7 +645,7 @@ def build():
     files = [squad_csv(phone_list), whatsapp_chat(rng, phone_list), form_csv(), history_csv(rng),
              messy_squad(phone_list), messy_android(), messy_teamapp(), messy_list()]
     files += templates()
-    files += [fixtures_csv(), ahead_csv(random.Random(SEED + 1))]
+    files += [fixtures_csv(), ahead_csv(random.Random(SEED + 1)), training_csv(random.Random(SEED + 2))]
     texts = dict(files)
     files += [squad_register_xlsx(phone_list), forms_xlsx(), iphone_zip(texts["samples/whatsapp-chat.txt"])]
     return files
@@ -632,6 +663,7 @@ def sample_block(files):
         "historyText": texts["samples/season-so-far.csv"],
         "fixtureListText": texts["samples/fixtures.csv"],
         "aheadText": texts["samples/availability-ahead.csv"],
+        "trainingText": texts["samples/training-register.csv"],
         "fixtures": FIXTURES,
     }
     body = json.dumps(sample, ensure_ascii=True, indent=None, separators=(",", ":"))
