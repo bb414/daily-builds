@@ -327,7 +327,13 @@ _RE_NORM_JUNK = jsre(r"[^a-z0-9' ]+")
 
 def norm(s):
     """Lower case, accents removed, emoji and punctuation turned into spaces."""
-    s = _RE_COMBINING.sub('', unicodedata.normalize('NFKD', _s(s)))
+    return _norm_text(_s(s))
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def _norm_text(s):
+    # Names are normalised over and over when matching them against a large squad, so the results are kept.
+    s = _RE_COMBINING.sub('', unicodedata.normalize('NFKD', s))
     s = _RE_QUOTES.sub("'", s.lower())
     s = _RE_NORM_JUNK.sub(' ', s).replace("'", '')
     return js_trim(_RE_WS.sub(' ', s))
@@ -485,6 +491,36 @@ def parse_time(s):
     if h > 23 or mi > 59:
         return -1
     return h * 60 + mi
+
+
+_RE_STAMP_DATE = jsre(r'\d{1,4}[\/.\-]\d{1,2}[\/.\-]\d{2,4}')
+_RE_STAMP_TIME = jsre(r'(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*([ap]\.?\s?m\.?)?', 'i')
+_RE_STAMP_SPLIT = jsre(r'[\/.\-\s]')
+_RE_STAMP_AMPM = jsre(r'[\s.]')
+
+
+def stamp_order(cells):
+    """Which way round the dates in a column of timestamps are written ('dmy' unless a day over 12 says otherwise)."""
+    for cell in cells:
+        w = _RE_STAMP_SPLIT.split(js_string(cell) if js_truthy(cell) else '')
+        if len(w) > 2 and u16len(w[0]) <= 2 and js_number(w[1]) > 12:
+            return 'mdy'
+        if len(w) > 2 and u16len(w[0]) <= 2 and js_number(w[0]) > 12:
+            return 'dmy'
+    return 'dmy'
+
+
+def parse_stamp(text, order=None):
+    """A timestamp cell such as '03/12/2026 17:55:10', '2026-12-03 17:55', '12/3/2026 5:55 PM' or
+    '03.12.2026 08:00' as 'YYYY-MM-DDTHH:MM' (or '' when there is no date)."""
+    t = clean_cell(text)
+    d = parse_date(t, order)
+    if not d:
+        return ''
+    rest = _RE_STAMP_DATE.sub(' ', t, count=1)
+    m = _RE_STAMP_TIME.search(rest)
+    tm = parse_time(m.group(1) + ':' + m.group(2) + (_RE_STAMP_AMPM.sub('', m.group(3)) if m.group(3) else '')) if m else -1
+    return d + 'T' + (fmt_time(tm) if tm >= 0 else '00:00')
 
 
 def fmt_time(minutes):
@@ -1119,16 +1155,27 @@ NICK_GROUPS = [g.split(' ') for g in [
 
 
 def nick_set(first):
-    f = norm(first)
+    return list(_nick_tuple(norm(first)))
+
+
+@functools.lru_cache(maxsize=1 << 14)
+def _nick_tuple(f):
     out = [f]
     for g in NICK_GROUPS:
         if f in g:
             for x in g:
                 if x not in out:
                     out.append(x)
-    return out
+    return tuple(out)
 
 
+@functools.lru_cache(maxsize=1 << 14)
+def _nick_members(first):
+    """nick_set as a set, for the membership tests when matching a name."""
+    return frozenset(_nick_tuple(norm(first)))
+
+
+@functools.lru_cache(maxsize=1 << 16)
 def edit_distance(a, b):
     n, m = len(a), len(b)
     if not n:
@@ -1171,7 +1218,13 @@ def match_name(raw, players, extra_aliases=None):
     if not js_truthy(raw):
         return res
     raw = js_string(raw)
-    fixes = extra_aliases if isinstance(extra_aliases, dict) else {}
+    # A saved choice only counts while that player is still in the squad (or it says "ignore").
+    fixes = {}
+    if isinstance(extra_aliases, dict) and extra_aliases:
+        ids = {p['id'] for p in players if isinstance(p.get('id'), str)}
+        for k, v in extra_aliases.items():
+            if v == '__ignore' or (isinstance(v, str) and v in ids):
+                fixes[k] = v
     ph = phone_key(raw)
     if ph and _RE_PHONE_ONLY.search(_RE_PHONE_STRIP.sub('', raw)):
         by_phone = [p for p in players if p['phone'] and p['phone'] == ph]
@@ -1196,11 +1249,11 @@ def match_name(raw, players, extra_aliases=None):
     toks = key.split(' ')
     f = toks[0]
     l = toks[-1] if len(toks) > 1 else ''
-    fset = nick_set(f)
+    fset = _nick_members(f)
     if l:
         def fits(p):
             pf, pl = norm(p['first']), norm(p['last'])
-            first_ok = pf in fset or f in nick_set(pf)
+            first_ok = pf in fset or f in _nick_members(pf)
             last_ok = bool(pl) and (pl == l or (len(l) == 1 and pl[0] == l) or (len(l) >= 3 and pl.startswith(l)))
             return first_ok and last_ok
         cands = [p for p in players if fits(p)]
@@ -1209,7 +1262,7 @@ def match_name(raw, players, extra_aliases=None):
         if len(cands) > 1:
             return {'id': '', 'method': 'more than one player fits', 'candidates': [c['id'] for c in cands]}
         # "Price" style surname-first, or "Tom 2nd row"
-        cands = [p for p in players if norm(p['last']) == f and l in nick_set(norm(p['first']))]
+        cands = [p for p in players if norm(p['last']) == f and l in _nick_members(norm(p['first']))]
         if len(cands) == 1:
             return {'id': cands[0]['id'], 'method': 'surname and first name', 'candidates': []}
     if len(toks) == 1 or not l:
@@ -1218,7 +1271,7 @@ def match_name(raw, players, extra_aliases=None):
             return {'id': cands[0]['id'], 'method': 'first name (only one in the squad)', 'candidates': []}
         if len(cands) > 1:
             return {'id': '', 'method': 'more than one player has this first name', 'candidates': [c['id'] for c in cands]}
-        cands = [p for p in players if norm(p['first']) in fset or f in nick_set(norm(p['first']))]
+        cands = [p for p in players if norm(p['first']) in fset or f in _nick_members(norm(p['first']))]
         if len(cands) == 1:
             return {'id': cands[0]['id'], 'method': 'short form of a first name', 'candidates': []}
         if len(cands) > 1:
@@ -1586,10 +1639,8 @@ def fixture_columns(headers):
     return out
 
 
-_RE_WHEN_SPLIT = jsre(r'[\/.\-\s]')
 _RE_NOTE_NEG = jsre(r"can'?t|cannot|won'?t|not")
 _RE_UNANSWERED = jsre(r'^(unanswered|no response|pending|not responded|awaiting response|invited|no reply|not replied)$', 'i')
-_RE_WHEN_TIME = jsre(r'(\d{1,2}[:.]\d{2})(?:[:.]\d{2})?\s*([ap]m)?', 'i')
 
 
 def read_reply_table(text, opts=None):
@@ -1614,15 +1665,7 @@ def read_reply_table(text, opts=None):
         status_col = chosen['col']
     if status_col is None:
         return {'replies': [], 'problems': [{'row': 1, 'text': 'Could not find a column with the answers (for example "Response", "Available?" or a column named after the match).'}], 'kind': 'table', 'fixtureColumns': fx}
-    date_order = 'dmy'
-    if mp.get('when') is not None:
-        for r0 in range(cols['headerRow'] + 1, len(rows)):
-            w0 = _RE_WHEN_SPLIT.split(_at(rows[r0], mp['when']) or '')
-            if len(w0) > 2 and u16len(w0[0]) <= 2 and js_number(w0[1]) > 12:
-                date_order = 'mdy'
-                break
-            if len(w0) > 2 and u16len(w0[0]) <= 2 and js_number(w0[0]) > 12:
-                break
+    date_order = stamp_order([_at(r0, mp['when']) for r0 in rows[cols['headerRow'] + 1:]]) if mp.get('when') is not None else 'dmy'
     fmt = opts.get('format')
     for r in range(cols['headerRow'] + 1, len(rows)):
         row = rows[r]
@@ -1652,12 +1695,7 @@ def read_reply_table(text, opts=None):
         if cell and not c['status'] and not _RE_UNANSWERED.search(norm(cell)):
             problems.append({'row': r + 1, 'text': 'Could not tell what "' + cell + '" means for ' + name + '.'})
             c['status'] = 'unclear'
-        when = ''
-        if mp.get('when') is not None and _at(row, mp['when']):
-            wt = row[mp['when']]
-            d = parse_date(wt, date_order)
-            tm = _RE_WHEN_TIME.search(wt)
-            when = d + 'T' + ((fmt_time(parse_time(tm.group(1) + (tm.group(2) or ''))) or '00:00') if tm else '00:00') if d else ''
+        when = parse_stamp(row[mp['when']], date_order) if mp.get('when') is not None and _at(row, mp['when']) else ''
         replies.append({'sender': name, 'when': when, 'text': ' / '.join(x for x in [cell, note] if x), 'status': c['status'],
                         'cue': c.get('cue') or cell, 'conds': c.get('conds') or {}, 'about': '', 'row': r + 1,
                         'noReply': not c['status'] and not note})
@@ -1792,7 +1830,8 @@ def build_availability(players, sources, opts=None):
     manual = _dict(opts.get('manual'))
     match_fixes = _dict(opts.get('matchFixes'))
     by_player, unmatched, seq, conflicts = {}, [], 0, []
-    cache = {}
+    # A cache can be passed in by the caller and kept while the squad list and name fixes stay the same.
+    cache = opts['cache'] if isinstance(opts.get('cache'), dict) else {}
 
     def match_once(name):
         key = _pkey(name)
@@ -1978,8 +2017,15 @@ def fairness_deficits(history, players, before_date, window_n):
 
 
 def hungarian(cost):
-    """Minimum-cost assignment of rows to columns (rows <= columns); returns each row's column."""
+    """Minimum-cost assignment of rows to columns; returns each row's column (-1 for a row left without one)."""
+    if not cost:
+        return []
     n, m, inf = len(cost), len(cost[0]), 1e15
+    orig_m = m
+    if n > m:
+        # More rows than columns: pad with columns nobody wants, so the search always ends.
+        cost = [list(row) + [1e12] * (n - m) for row in cost]
+        m = n
     u, v, p, way = [0] * (n + 1), [0] * (m + 1), [0] * (m + 1), [0] * (m + 1)
     for i in range(1, n + 1):
         p[0] = i
@@ -2014,7 +2060,7 @@ def hungarian(cost):
     ans = [-1] * n
     for j in range(1, m + 1):
         if p[j]:
-            ans[p[j] - 1] = j - 1
+            ans[p[j] - 1] = j - 1 if j - 1 < orig_m else -1
     return ans
 
 
@@ -2575,6 +2621,9 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
                     continue
                 if pl and pl['team'] == t['index'] and pl['start']:
                     continue
+                # Front-row players kept on a bench for cover could not have played elsewhere.
+                if pl and not pl['start'] and js_truthy(q.get('fr')) and not js_truthy(s['pos'].get('fr')) and fmt['frontRowLaw']:
+                    continue
                 sp = score_parts(q, s['n'], ctx)
                 if sp and sp['fit'] >= 60:
                     rivals.append({'q': q, 'sp': sp})
@@ -2582,7 +2631,7 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
             s['nextBest'] = {'id': rivals[0]['q']['id'], 'total': rivals[0]['sp']['total']} if rivals else None
             mine = s['parts']['total'] if s['parts'] else 0
             nb = s['nextBest']
-            s['reason'] = _reason_parts(s['parts']) + (('; next best ' + by_id[nb['id']]['name'] + (', level on ' + js_string(mine) if nb['total'] == mine else ', ' + js_string(nb['total']) + ' points to ' + js_string(mine))) if nb else '')
+            s['reason'] = _reason_parts(s['parts']) + (('; next best ' + by_id[nb['id']]['name'] + ' (' + ('level on ' + js_string(mine) if nb['total'] == mine else js_string(nb['total']) + ' to ' + js_string(mine)) + ')') if nb else '')
         for b in t['bench']:
             ps = pos_by_n(fmt, b['cover'])
             if b['why'] == 'locked':
@@ -2623,6 +2672,10 @@ def explain_and_check(sel, players, availability, settings, history=None, opts=N
             bits.append('bench only, and the benches were full')
         if js_truthy(c0.get('late')):
             bits.append('arriving late' + (' (' + js_string(c0['late']) + ')' if c0['late'] != 'yes' else ''))
+        trs = opts['training']['byId'].get(pid) if js_truthy(opts.get('training')) else None
+        if (js_truthy(trs) and js_number(trs.get('weekSessions')) > 0 and trs.get('week') == 0 and not isinstance(trs.get('week'), bool)
+                and js_truthy(settings.get('training')) and settings.get('training') != 'ignore'):
+            bits.append('did not train this week')
         if c0.get('team') is not None and not c0.get('teamSoft'):
             teams = settings['teams']
             ok = isinstance(c0['team'], int) and 0 <= c0['team'] < len(teams) and js_truthy(teams[c0['team']])
@@ -3129,7 +3182,10 @@ def read_training(text, opts=None):
                 problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ': needs a name and a readable date.'})
                 continue
             sessions[d] = True
-            marks.append({'name': nm, 'date': d, 'present': True if v == '' else bool(PRESENT_RE.search(v))})
+            # A row in a one-row-per-mark register means the player was there unless it says otherwise.
+            if v != '' and not PRESENT_RE.search(v) and not ABSENT_RE.search(v):
+                problems.append({'row': r + 1, 'text': 'Could not read "' + v + '" for ' + nm + ' on ' + fmt_date(d) + '; counted as not there.'})
+            marks.append({'name': nm, 'date': d, 'present': v == '' or bool(PRESENT_RE.search(v))})
         return {'sessions': sorted(sessions, key=_u16key), 'marks': marks, 'problems': problems, 'layout': 'long'}
     date_cols = []
     for c, h in enumerate(cols['headers']):
@@ -3287,7 +3343,6 @@ def season_events(lst, opts=None):
 
 
 _RE_GRID_HEADER = jsre(r'\[([^\]]+)\]\s*$')
-_RE_WHEN_CLOCK = jsre(r'(\d{1,2}[:.]\d{2})')
 
 
 def read_ahead(text, opts=None):
@@ -3319,6 +3374,7 @@ def read_ahead(text, opts=None):
     if not weeks:
         return {'weeks': [], 'rows': [], 'problems': [{'row': 1, 'text': 'No column in this file names a date (for example "Sat 12 Dec" or "Which Saturdays can you play? [12 Dec]").'}]}
     out, index = [], {}
+    stamp_order_ahead = stamp_order([_at(r0, mp['when']) for r0 in rows[cols['headerRow'] + 1:]]) if mp.get('when') is not None else 'dmy'
     for r in range(cols['headerRow'] + 1, len(rows)):
         row = rows[r]
         if not any(row):
@@ -3341,10 +3397,8 @@ def read_ahead(text, opts=None):
                 st.append('unclear')
                 continue
             st.append(a['status'])
-        when_text = (_at(row, mp['when']) or '') if mp.get('when') is not None else ''
-        wd, wt = parse_date(when_text, 'dmy'), _RE_WHEN_CLOCK.search(when_text)
         entry = {'name': name, 'statuses': st, 'note': (_at(row, mp['note']) or '') if mp.get('note') is not None else '', 'row': r + 1,
-                 'when': wd + 'T' + (fmt_time(parse_time(wt.group(1))) if wt else '00:00') if wd else ''}
+                 'when': parse_stamp(row[mp['when']], stamp_order_ahead) if mp.get('when') is not None and _at(row, mp['when']) else ''}
         k = norm(name)
         # The newest answer counts: by timestamp when there is one, otherwise the later row.
         if index.get(k) is not None:
@@ -3569,6 +3623,7 @@ def read_history(text, players, opts=None):
     if not cols or cols['map'].get('date') is None or cols['map'].get('name') is None:
         return {'history': [], 'problems': [{'row': 1, 'text': 'A history file needs at least Date and Player columns.'}]}
     mp, entries, fixes, unknown = cols['map'], {}, opts.get('matchFixes') or {}, {}
+    matched = {}  # the same name on many rows is matched once (matching gives the same answer each time)
     for r in range(cols['headerRow'] + 1, len(rows)):
         row = rows[r]
         if not any(row):
@@ -3578,7 +3633,9 @@ def read_history(text, players, opts=None):
             problems.append({'row': r + 1, 'text': 'Row ' + str(r + 1) + ': could not read the date "' + (_at(row, mp['date']) or '') + '".'})
             continue
         name = unguard(_at(row, mp['name']) or '')
-        mm = match_name(name, players, fixes)
+        if name not in matched:
+            matched[name] = match_name(name, players, fixes)
+        mm = matched[name]
         if mm['id'] == '__ignore':
             continue
         if not mm['id']:
@@ -4085,7 +4142,8 @@ def run(state):
         sources.append(r)
     fixtures = state.get('fixtures')
     date = (fixtures[0].get('date') or '') if isinstance(fixtures, list) and fixtures and isinstance(fixtures[0], dict) else ''
-    availability = build_availability(squad['players'], sources, {'manual': state.get('manual'), 'matchFixes': state.get('matchFixes'), 'date': date})
+    availability = build_availability(squad['players'], sources, {'manual': state.get('manual'), 'matchFixes': state.get('matchFixes'), 'date': date,
+                                                                  'cache': state.get('matchCache')})
     training, register = None, None
     if js_truthy(state.get('trainingText')):
         register = read_training(state['trainingText'], {'today': date or state.get('today')})
@@ -4131,6 +4189,6 @@ JS_API = {
     'seasonStats': season_stats, 'depthByWeek': depth_by_week, 'makeProject': make_project, 'readProject': read_project, 'run': run, 'plural': plural, 'listText': list_text,
     'chatEntry': chat_entry, 'xlsxToRows': xlsx_to_rows, 'excelDate': excel_date, 'squadToCSV': squad_to_csv, 'newPlayer': new_player,
     'namesFromReplies': names_from_replies, 'snapshot': snapshot, 'diffTeams': diff_teams, 'repairTeams': repair_teams, 'changeMessage': change_message,
-    'dateNear': date_near, 'readTraining': read_training, 'trainingStats': training_stats, 'readFixtureList': read_fixture_list, 'fixtureFor': fixture_for, 'seasonEvents': season_events, 'readAhead': read_ahead, 'aheadWeeks': ahead_weeks,
+    'parseStamp': parse_stamp, 'stampOrder': stamp_order, 'dateNear': date_near, 'readTraining': read_training, 'trainingStats': training_stats, 'readFixtureList': read_fixture_list, 'fixtureFor': fixture_for, 'seasonEvents': season_events, 'readAhead': read_ahead, 'aheadWeeks': ahead_weeks,
     'shoutMessage': shout_message,
 }

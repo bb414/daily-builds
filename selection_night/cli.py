@@ -82,7 +82,15 @@ def read_zip(path, data, notes=None):
 
 def read_text(path, what, notes=None):
     """Reads an input file the way the app does: text as UTF-8 (BOM removed), an .xlsx as CSV of
-    its first visible sheet with data, and a zipped WhatsApp export as its chat. Clear errors otherwise."""
+    its first visible sheet with data, and a zipped WhatsApp export as its chat. Clear errors otherwise,
+    including for an empty file."""
+    text = _read_text(path, what, notes)
+    if not text.strip():
+        raise UserError('The %s file "%s" is empty, so there is nothing to read.' % (what, path))
+    return text
+
+
+def _read_text(path, what, notes=None):
     if not os.path.exists(path):
         raise UserError('Cannot find the %s file "%s".' % (what, path))
     if os.path.isdir(path):
@@ -236,7 +244,29 @@ def read_sources(sources, fmt_id):
         r = M.read_replies(s['text'], {'kind': s['kind'], 'filename': s['filename'], 'format': fmt_id})
         r['label'] = s['label']
         out.append(r)
+    require_replies(sources, out)
     return out
+
+
+def has_replies(text, r):
+    """Whether a reply file gave anything to go on: a chat with messages, or at least one answer that was understood."""
+    if not text.strip():
+        return False
+    if r.get('kind') == 'whatsapp':
+        return bool(r.get('messageCount'))
+    return any(x.get('status') in ('in', 'out', 'maybe') for x in r.get('replies') or [])
+
+
+def require_replies(sources, results):
+    """Stops with a clear message when none of the reply files could be read, rather than picking from nothing."""
+    if not sources or any(has_replies(s['text'], r) for s, r in zip(sources, results)):
+        return
+    names = M.list_text(['"%s"' % (s.get('filename') or s.get('label')) for s in sources])
+    if all(not s['text'].strip() for s in sources):
+        why = 'The file is empty.' if len(sources) == 1 else 'The files are empty.'
+    else:
+        why = next((p['text'] for r in results for p in r.get('problems') or []), '') or 'There are no answers under the header row.'
+    raise UserError('No replies could be read from %s. %s' % (names, why))
 
 
 def load_project(path):
@@ -289,6 +319,8 @@ def load_history(paths, players):
             for p in res['problems']:
                 notes.append('%s: %s' % (name, p['text']))
         merge_history(history, entries)
+    if not history and notes:
+        raise UserError('No season record could be read from %s. %s' % (M.list_text(['"%s"' % p for p in paths]), notes[0].split(': ', 1)[-1]))
     return history, notes
 
 
@@ -463,10 +495,10 @@ def say_training(r, settings):
     if not training:
         return
     week = training['week']
-    say(wrap('Training: %s in the register; %s in the week before the match%s; %s.'
-             % (M.plural(len(register['sessions']), 'session'), M.plural(len(week), 'session'),
-                ' (' + M.list_text([M.fmt_date(d) for d in week]) + ')' if week else ', so training does not count this week',
-                POLICY_WORDS.get(settings.get('training'), M.js_string(settings.get('training')))), 0, 2))
+    say(wrap('Training: %s in the register, %s in the week before the match%s.'
+             % (M.plural(len(register['sessions']), 'session'), len(week),
+                ' (' + ', '.join(M.fmt_date(d) for d in week) + ')' if week else ', so training does not count this week'), 0, 2))
+    say(wrap('Training counts: ' + POLICY_WORDS.get(settings.get('training'), M.js_string(settings.get('training'))) + '.', 2, 4))
     for p in register['problems'][:5]:
         say(wrap(p['text'], 2, 4))
     if len(register['problems']) > 5:
@@ -550,6 +582,7 @@ def cmd_pick(args):
         extra, notes = load_history(args.history, players)
         state['history'] = merge_history(list(state.get('history') or []), extra)
     r = M.run(state)
+    require_replies(state.get('sources') or [], r['sources'])
     players, sel, av = r['squad']['players'], r['selection'], r['availability']
     by_id = {p['id']: p for p in players}
 
@@ -787,8 +820,9 @@ def cmd_check(args):
     _, squad = load_squad(args.squad, fmt['id'])
     players = squad['players']
     sheet, problems = read_sheet(read_text(args.sheet, 'team sheet'), players, fmt, args.team)
-    if not sheet:
-        raise UserError('No players found in the team sheet "%s".' % args.sheet)
+    if not any(numbers for _, numbers in sheet):
+        raise UserError('No players from the squad list were found on the team sheet "%s"%s' % (args.sheet, ': ' + problems[0] if problems else '.'))
+    say('Squad: %s, %s. Sheet: %s.' % (M.plural(len(players), 'player'), fmt['name'], M.list_text(['%s (%d named)' % (label, len(numbers)) for label, numbers in sheet])))
     date = iso_date(args.date, '--date') if args.date else ''
     sources = read_sources(load_sources(args.replies, fmt['id']), fmt['id']) if args.replies else []
     availability = M.build_availability(players, sources, {'date': date})
@@ -987,6 +1021,7 @@ def cmd_change(args):
         extra, notes = load_history(args.history, players)
         state['history'] = merge_history(list(state.get('history') or []), extra)
     r = M.run(state)
+    require_replies(state.get('sources') or [], r['sources'])
     sel, by_id = r['selection'], {p['id']: p for p in r['squad']['players']}
     say('Squad: %s, %s' % (M.plural(len(players), 'player'), fmt['name']))
     for n in read_notes + notes[:8]:
@@ -1030,7 +1065,9 @@ def positions_read(p, fmt):
     """'N8 > BF/OF': first choice first, '/' between positions read at the same rank."""
     ranks = {}
     for q in p['positions']:
-        ranks.setdefault(q['rank'], []).append((M.pos_by_n(fmt, q['n']) or {'code': str(q['n'])})['code'])
+        code = (M.pos_by_n(fmt, q['n']) or {'code': str(q['n'])})['code']
+        if code not in ranks.setdefault(q['rank'], []):  # both locks are 'LK'
+            ranks[q['rank']].append(code)
     return ' > '.join('/'.join(ranks[r]) for r in sorted(ranks))
 
 
@@ -1062,7 +1099,7 @@ def cmd_squad_check(args, fmt):
     table(rows, 2, right=(0,))
     fr = [p for p in squad['players'] if p['fr']]
     say()
-    say('Front-row trained: %d (%s).' % (len(fr), ', '.join(p['name'] for p in fr) or 'none'))
+    say(wrap('Front-row trained: %d (%s).' % (len(fr), ', '.join(p['name'] for p in fr) or 'none'), 0, 2))
     if squad['problems']:
         heading('Worth checking (%d)' % len(squad['problems']))
         for p in squad['problems']:

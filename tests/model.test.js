@@ -565,7 +565,7 @@ describe('Picking on the full sample run', () => {
       [16, 'ollie-brennan', 2, 'front-row cover'], [17, 'callum-strachan', 1, 'front-row cover'], [18, 'sione-vake', 3, 'front-row cover']]);
     assert.deepEqual(first.bench.map((b) => b.n), [16, 17, 18, 19, 20, 21, 22, 23]);
     assert.equal(first.bench[5].why, 'scrum-half cover');
-    assert.equal(first.starters[0].reason, 'first-choice position, usual team; next best Callum Strachan, level on 146');
+    assert.equal(first.starters[0].reason, 'first-choice position, usual team; next best Callum Strachan (level on 146)');
   });
   it('2nd XV: 18 named because only 10 front-row players are available', () => {
     assert.deepEqual([squadIds(second).length, second.benchSize, second.benchAsked], [18, 3, 5]);
@@ -746,6 +746,27 @@ describe('hungarian', () => {
     })(0, 0);
     return best;
   }
+  it('more rows than columns: the search ends and the extra rows get -1', () => {
+    assert.deepEqual([M.hungarian([[1], [2]]), M.hungarian([[5], [1], [3]]), M.hungarian([[4, 1], [2, 0], [3, 2]])], [[0, -1], [-1, 0, -1], [1, 0, -1]]);
+    const R = rng(9);
+    const best = (c) => { // brute force where some rows may stay unassigned
+      const n = c.length, m = c[0].length, used = new Array(m).fill(false);
+      let b = Infinity;
+      (function rec(i, acc, k) {
+        if (i === n) { if (acc < b) b = acc; return; }
+        for (let q = 0; q < m; q++) if (!used[q]) { used[q] = true; rec(i + 1, acc + c[i][q], k + 1); used[q] = false; }
+        if (n - i > m - k) rec(i + 1, acc, k);
+      })(0, 0, 0);
+      return b;
+    };
+    for (let t = 0; t < 200; t++) {
+      const m = 1 + Math.floor(R() * 4), n = m + Math.floor(R() * 3);
+      const c = Array.from({ length: n }, () => Array.from({ length: m }, () => Math.floor(R() * 200) - 100));
+      const a = M.hungarian(c), cols = a.filter((k) => k >= 0);
+      assert.deepEqual([cols.length, new Set(cols).size], [m, m], JSON.stringify(c));
+      assert.equal(a.reduce((sum, k, i) => sum + (k >= 0 ? c[i][k] : 0), 0), best(c), JSON.stringify(c));
+    }
+  });
   it('solves a known 3 x 3 case', () => {
     assert.deepEqual(M.hungarian([[4, 1, 3], [2, 0, 5], [3, 2, 2]]), [1, 0, 2]);
     assert.deepEqual(M.hungarian([[5, 1, 9, 9]]), [1]);
@@ -916,8 +937,7 @@ describe('Robustness', () => {
       ['fairnessDeficits', null, [], '', 6], ['planBenches', U15, M.defaultSettings(), 0], ['hungarian', [[0]]]
     ];
     for (const [fn, ...args] of calls) assert.doesNotThrow(() => M[fn](...args), fn);
-    // hungarian expects at least one row and no more rows than columns (pickTeams always pads).
-    assert.throws(() => M.hungarian([]), TypeError);
+    assert.deepEqual(M.hungarian([]), []);
     assert.deepEqual(M.classifyText(null), { status: null, cue: '', conds: {}, about: '' });
     assert.deepEqual(M.matchName(null, []), { id: '', method: '', candidates: [] });
     assert.deepEqual(M.readReplies('').replies, []);
@@ -1373,7 +1393,7 @@ describe('Teams marked as sent: snapshot, diffTeams, repairTeams and changeMessa
   it('kept players carry the stay bonus and say so', () => {
     const [t1] = TOM.selection.teams;
     assert.deepEqual(t1.starters[1].parts, { fit: 100, ability: 36, fair: 0, pull: 10, maybe: 0, late: 0, total: 176, stay: 30 });
-    assert.equal(t1.starters[1].reason, 'first-choice position, usual team, kept from the team sent; next best Ollie Brennan, 94 points to 176', 'the rival pays the moving cost too');
+    assert.equal(t1.starters[1].reason, 'first-choice position, usual team, kept from the team sent; next best Ollie Brennan (94 to 176)', 'the rival pays the moving cost too');
     assert.equal(t1.starters[0].parts.stay, undefined, 'Callum moved up, so no bonus at 1');
     assert.ok(t1.starters.slice(1).every((s) => s.parts.stay === 30));
     assert.match(t1.bench[0].reason, /; kept from the team sent$/);
@@ -1614,7 +1634,7 @@ describe('The weeks ahead: readAhead, aheadWeeks and shoutMessage', () => {
 describe('Regressions: "next best" points and dates without a year (BUG 16 and 17, fixed in the model)', () => {
   it('BUG 16: after a repair the next best is scored with the same stay and moving parts', () => {
     const tom = runSample((st) => { st.sent = M.snapshot(BASE.selection); st.manual = { 'tom-hadley': 'out' }; }).selection;
-    assert.equal(tom.teams[0].starters[0].reason, 'first-choice position, usual team, moved since the team was sent; next best Sione Vake, 106 points to 116');
+    assert.equal(tom.teams[0].starters[0].reason, 'first-choice position, usual team, moved since the team was sent; next best Sione Vake (106 to 116)');
     for (const sel of [tom, BASE.selection]) for (const t of sel.teams) for (const s of t.starters) if (s.nextBest) assert.ok(s.nextBest.total <= s.parts.total, t.label + ' ' + s.n);
   });
   it('BUG 17: a form read on 28 Dec about 2 and 9 Jan means next January', () => {
@@ -1705,13 +1725,16 @@ describe('Training in selection: run() with trainingText', () => {
     assert.deepEqual(r.register.problems, []);
     assert.deepEqual(r.selection.teams.map(squadIds), BASE.selection.teams.map(squadIds));
     assert.ok(parts(r.selection).every((s) => s.parts.train === undefined));
+    assert.deepEqual(r.selection.spareReasons, BASE.selection.spareReasons, 'no training words in the spare reasons');
   });
   it("'prefer': +15 for training this week, -10 for not; Sam Okoro and Seb Lowther still start for the 1st XV", () => {
     const sel = withTraining('prefer').selection;
     assert.ok(parts(sel).every((s) => s.parts.train === (TRAIN.byId[s.id].week > 0 ? 15 : -10)));
-    assert.equal(sel.teams[0].starters[0].reason, 'first-choice position, usual team, trained this week; next best Callum Strachan, level on 161');
+    assert.equal(sel.teams[0].starters[0].reason, 'first-choice position, usual team, trained this week; next best Callum Strachan (level on 161)');
     assert.ok(squadIds(sel.teams[0]).includes('sam-okoro') && squadIds(sel.teams[0]).includes('seb-lowther'));
     assert.deepEqual(squadIds(sel.teams[0]).filter((id) => !squadIds(BASE.selection.teams[0]).includes(id)), ['liam-corrigan'], 'Alfie Reddan (no training) off the 1st XV bench');
+    assert.deepEqual([sel.spareReasons['ade-ogunleye'], sel.spareReasons['jake-summers']], ['behind Seb Lowther (1st XV) and Joe Barrowman (2nd XV) at blindside flanker; did not train this week', 'no recognised position; did not train this week']);
+    assert.equal(sel.spareReasons['finn-galloway'], 'behind James Okafor (1st XV) and Will Dunmore (2nd XV) at lock; arriving late (13:45)', 'he trained');
   });
   it("'require': no train, no play, unless needed, with a yellow card", () => {
     const sel = withTraining('require').selection;
@@ -1725,6 +1748,7 @@ describe('Training in selection: run() with trainingText', () => {
     assert.match(second.bench.find((b) => b.id === 'alfie-reddan').reason, /; did not train this week$/);
     const card = second.checks.find((c) => c.title === 'Picked without training');
     assert.deepEqual([card.level, card.text, card.ids], ['yellow', 'Seb Lowther, Sam Okoro and Alfie Reddan have not trained this week but are needed to fill the squad.', ['seb-lowther', 'sam-okoro', 'alfie-reddan']]);
+    assert.equal(sel.spareReasons['zach-amesbury'], 'behind Seb Lowther (2nd XV) at blindside flanker; did not train this week; asked for the 2nd XV');
   });
   it('a register with no session in the week before the match has no effect', () => {
     const r = runSample((st) => { st.trainingText = SAMPLE.trainingText; st.settings.training = 'require'; st.fixtures[0].date = '2026-12-12'; });
@@ -1761,15 +1785,107 @@ describe('readAhead and shoutMessage, loop 4 changes', () => {
   });
 });
 
+describe('Regressions: "next best" leaves out front-row players held on a bench (BUG 18, fixed in the model)', () => {
+  it("under 'require', Seb Lowther's next best at 6 is Ade Ogunleye, not Euan McAllister", () => {
+    const sel = runSample((st) => { st.trainingText = SAMPLE.trainingText; st.settings.training = 'require'; }).selection;
+    assert.equal(sel.teams[1].starters[5].reason, 'first-choice position, did not train this week; next best Ade Ogunleye (level on 76)');
+    assert.ok(sel.decisions.some((d) => d.kind === 'fr-kept' && d.team === 1), 'Euan McAllister is still kept for the bench');
+    for (const t of sel.teams) for (const s of t.starters) if (s.nextBest) assert.ok(s.nextBest.total <= s.parts.total, t.label + ' ' + s.n);
+  });
+});
+
+describe('Timestamps: stampOrder and parseStamp', () => {
+  const t = [
+    ['01.12.2026 08:00', undefined, '2026-12-01T08:00'], ['03.12.2026 08.00', undefined, '2026-12-03T08:00'], ['12/1/2026 9:00 PM', 'mdy', '2026-12-01T21:00'],
+    ['12/1/2026 9:00 PM', 'dmy', '2026-01-12T21:00'], ['12/3/2026 5:55 PM', 'mdy', '2026-12-03T17:55'], ['03/12/2026 12:30 a.m.', undefined, '2026-12-03T00:30'],
+    ['3 Dec 2026 17:55', undefined, '2026-12-03T17:55'], ['Thu 3 Dec 2026, 7:05 pm', undefined, '2026-12-03T19:05'], ['2026-12-03T17:55:10', undefined, '2026-12-03T17:55'],
+    ['2026-12-03 9.15pm', undefined, '2026-12-03T21:15'], ['03/12/2026 17:55:10', undefined, '2026-12-03T17:55'], ['03/12/2026', undefined, '2026-12-03T00:00'],
+    ['junk', undefined, ''], ['', undefined, ''], [null, undefined, '']
+  ];
+  for (const [text, order, want] of t) it('parseStamp(' + JSON.stringify(text) + (order ? ', ' + order : '') + ') -> ' + (want || "''"), () => assert.equal(M.parseStamp(text, order), want));
+  it('stampOrder: day first unless a day over 12 says otherwise', () => {
+    const o = [[['01/12/2026', '02/12/2026'], 'dmy'], [['12/1/2026', '12/13/2026'], 'mdy'], [['13/12/2026', '12/13/2026'], 'dmy'], [['01.12.2026 08:00', '12.25.2026 10:00'], 'mdy'],
+      [['2026-12-13', '12/1/2026'], 'dmy'], [['3 Dec 2026'], 'dmy'], [[null, '', ' '], 'dmy'], [[], 'dmy']];
+    for (const [cells, want] of o) assert.equal(M.stampOrder(cells), want, JSON.stringify(cells));
+  });
+  it('readReplyTable picks the newest answer with dotted timestamps', () => {
+    const r = M.readReplyTable('Timestamp,Name,Available?\n01.12.2026 08:00,Tom Hadley,Yes\n02.12.2026 07:59,Tom Hadley,No\n03.12.2026 09:00,Kofi Mensah,No\n03.12.2026 08:59,Kofi Mensah,Yes\n');
+    assert.deepEqual(r.replies.map((x) => x.when), ['2026-12-01T08:00', '2026-12-02T07:59', '2026-12-03T09:00', '2026-12-03T08:59']);
+    const av = M.buildAvailability(PLAYERS, [Object.assign(r, { label: 'Form' })]);
+    assert.deepEqual([av.avail['tom-hadley'].status, av.avail['kofi-mensah'].status], ['out', 'out']);
+  });
+  it('readReplyTable picks the newest answer with 12-hour, month-first timestamps', () => {
+    const r = M.readReplyTable('Timestamp,Name,Available?\n12/1/2026 9:00 PM,Tom Hadley,Yes\n12/1/2026 10:00 AM,Tom Hadley,No\n12/13/2026 8:00 AM,Kofi Mensah,Yes\n' +
+      '12/2/2026 12:30 PM,Rhys Pengelly,No\n12/2/2026 12:30 AM,Rhys Pengelly,Yes\n');
+    assert.deepEqual(r.replies.map((x) => x.when), ['2026-12-01T21:00', '2026-12-01T10:00', '2026-12-13T08:00', '2026-12-02T12:30', '2026-12-02T00:30']);
+    const av = M.buildAvailability(PLAYERS, [Object.assign(r, { label: 'Form' })]);
+    assert.deepEqual(['tom-hadley', 'rhys-pengelly', 'kofi-mensah'].map((id) => av.avail[id].status), ['in', 'out', 'in'], '9 PM beats 10 AM; 12:30 PM beats 12:30 AM');
+  });
+  it('readAhead keeps the newest answer across dotted and 12-hour timestamps', () => {
+    assert.deepEqual(M.readAhead('Timestamp,Name,Sat 12 Dec\n12/1/2026 9:00 PM,Tom Hadley,Yes\n12/1/2026 10:00 AM,Tom Hadley,No\n12/13/2026 8:00 AM,Kofi Mensah,Yes\n', { today: '2026-11-30' }).rows
+      .map((x) => [x.name, x.statuses[0], x.when]), [['Tom Hadley', 'in', '2026-12-01T21:00'], ['Kofi Mensah', 'in', '2026-12-13T08:00']]);
+    assert.deepEqual(M.readAhead('Timestamp,Name,Sat 12 Dec\n02.12.2026 07:59,Tom Hadley,No\n01.12.2026 08:00,Tom Hadley,Yes\n', { today: '2026-11-30' }).rows
+      .map((x) => [x.statuses[0], x.row]), [['out', 2]], 'the earlier-stamped row further down does not win');
+  });
+});
+
+describe('Saved fixes, the name cache and the long register (loops 5 and 6)', () => {
+  it('matchName ignores a saved fix that points to a player no longer in the squad', () => {
+    assert.deepEqual(M.matchName('Big T', PLAYERS, { 'big t': 'gone-player' }), { id: '', method: 'no player of that name', candidates: [] });
+    assert.deepEqual(M.matchName('Tom', PLAYERS, { tom: 'removed-guy' }).candidates, ['tom-hadley', 'tom-seddon']);
+    assert.equal(M.matchName('+44 7700 123456', PLAYERS, { '44 7700 123456': 'gone' }).method, 'unknown number');
+    assert.equal(M.matchName('Big T', PLAYERS, { 'big t': '__ignore' }).id, '__ignore', '"ignore" still counts');
+    assert.equal(M.matchName('Ash', PLAYERS, { ash: 'gone-too' }).id, 'will-ashworth', 'falls back to the usual matching');
+  });
+  it('run() with a training register and stale fixes does not throw', () => {
+    const r = runSample((st) => { st.settings.training = 'require'; st.trainingText = SAMPLE.trainingText.replace('Tom Hadley,', 'Big T,'); st.matchFixes = { 'big t': 'gone-player', ash: 'gone-too' }; });
+    assert.deepEqual(r.training.unmatched.map((u) => u.name), ['Big T']);
+    assert.equal(r.training.byId['tom-hadley'].week, 0);
+    assert.equal(r.availability.avail['will-ashworth'].status, 'in');
+    assert.ok(!squadIds(r.selection.teams[0]).includes('tom-hadley'), 'no register line for him now, so he has not trained');
+  });
+  it('the long register reports an unreadable mark and counts it as absent', () => {
+    const r = M.readTraining('Date,Player,Attended\n01/12/2026,Tom Hadley,maybe\n01/12/2026,Kofi Mensah,absent\n01/12/2026,Rhys Pengelly,\n', { today: '2026-12-05' });
+    assert.deepEqual(r.marks.map((m) => m.present), [false, false, true]);
+    assert.deepEqual(r.problems, [{ row: 2, text: 'Could not read "maybe" for Tom Hadley on Tue 1 Dec; counted as not there.' }]);
+  });
+  it('buildAvailability with a shared cache gives the same results run after run', () => {
+    const cache = Object.create(null);
+    const a = runSample((st) => { st.matchCache = cache; });
+    const filled = Object.keys(cache).length;
+    const b = runSample((st) => { st.matchCache = cache; });
+    assert.ok(filled > 50);
+    assert.equal(Object.keys(cache).length, filled, 'nothing new to match the second time');
+    assert.deepEqual(b.availability, a.availability);
+    assert.deepEqual(a.availability.counts, BASE.availability.counts);
+    assert.deepEqual(b.selection.teams.map(squadIds), BASE.selection.teams.map(squadIds));
+    // The cache belongs to one squad and one set of fixes; the app starts a new one when they change.
+    const stale = runSample((st) => { st.matchCache = cache; st.matchFixes = { 'tom hadley': '__ignore' }; });
+    assert.equal(stale.availability.avail['tom-hadley'].status, 'in', 'a reused cache keeps the old match');
+  });
+  it('run() on a 2,000-player squad with a 5,000-line chat, a third of it from 100 unknown senders, takes a few seconds', () => {
+    const pos = ['Loosehead', 'Hooker', 'Tighthead', 'Lock', 'Flanker', 'Number 8', 'Scrum-half', 'Fly-half', 'Centre', 'Wing', 'Full-back'];
+    const squad = squadCsv(Array.from({ length: 2000 }, (_, i) => ['Player' + i + ' Surname' + i, pos[i % 11], i % 11 < 3 ? 'Yes' : '', 1 + (i % 5)]));
+    const lines = ['[30/11/2026, 18:00:00] Captain: Availability for Saturday please lads?'];
+    for (let i = 1; i < 5000; i++) {
+      const d = new Date(Date.UTC(2026, 10, 30, 18, 0, 0) + i * 60000);
+      const stamp = String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/2026, ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') + ':00';
+      lines.push('[' + stamp + '] ' + (i % 3 === 0 ? 'Visitor ' + (i % 100) + ' Unknown' : 'Player' + (i % 200) + ' Surname' + (i % 200)) + ': ' + (i % 4 ? 'in' : 'out'));
+    }
+    const t0 = Date.now();
+    const r = M.run({ settings: M.defaultSettings(), squadText: squad, sources: [{ label: 'chat', kind: 'whatsapp', text: lines.join('\n') }] });
+    const ms = Date.now() - t0;
+    assert.ok(ms < 5000, 'took ' + ms + ' ms');
+    assert.deepEqual([r.availability.unmatched.length, new Set(r.availability.unmatched.map((u) => u.name)).size], [1666, 100]);
+    assert.deepEqual(r.availability.counts, { in: 150, out: 50, maybe: 0, unclear: 0, none: 1800 });
+    assert.deepEqual(r.selection.teams.map(cardTitles), [['green: Good to go'], ['green: Good to go']]);
+  });
+  it.todo('BUG 19: each new unknown sender still costs about 14 ms against 2,000 players (500 senders take about 7 s, 5,000 about 110 s); normalise the squad names once per call');
+});
+
 describe('Still open (current behaviour pinned; the todo states the expected behaviour)', () => {
-  const REQUIRE = runSample((st) => { st.trainingText = SAMPLE.trainingText; st.settings.training = 'require'; }).selection;
-  it('BUG 18 current: "next best" can name a front-row player held back for the bench', () => {
-    // Seb Lowther (76 after the -60) starts at 6; Euan McAllister (134) is shown as next best, but he
-    // was kept on the bench as front-row cover (see the fr-kept decision), so he could not play there.
-    assert.equal(REQUIRE.teams[1].starters[5].reason, 'first-choice position, did not train this week; next best Euan McAllister, 134 points to 76');
-    assert.ok(REQUIRE.decisions.some((d) => d.kind === 'fr-kept' && d.team === 1));
+  it('BUG 20 current: a timestamp with an hour but no minutes ("9am") reads as midnight', () => {
+    assert.equal(M.parseStamp('3/12/26 9am'), '2026-12-03T00:00');
   });
-  it.todo('BUG 18 expected: the next best is someone who could have taken the place, so never more points than the pick', () => {
-    for (const t of REQUIRE.teams) for (const s of t.starters) if (s.nextBest) assert.ok(s.nextBest.total <= s.parts.total, t.label + ' ' + s.n);
-  });
+  it.todo('BUG 20 expected: "3/12/26 9am" reads as 09:00', () => assert.equal(M.parseStamp('3/12/26 9am'), '2026-12-03T09:00'));
 });

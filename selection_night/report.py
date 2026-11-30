@@ -45,10 +45,11 @@ _SHEET_CSS = """
 .meta{color:var(--ink-2);margin:6px 0 18px}
 .sheet td.n{width:52px;font-weight:800;font-size:17px;color:var(--accent);font-variant-numeric:tabular-nums}
 .sheet tr.split td{padding-top:14px;font-size:12px;font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--axis)}
-.fr{font-weight:700;color:var(--fr)}
+.fr{font-weight:700;color:var(--fr);white-space:nowrap}
 .foot{margin-top:18px}
 .sign{margin-top:28px;display:grid;grid-template-columns:1fr 1fr;gap:28px}
 .sign div{border-top:1px solid var(--axis);padding-top:6px;font-size:12px;color:var(--ink-2)}
+@media (max-width:600px){.sheet{margin:0 0 12px;padding:24px 16px;border-radius:0}.sheet h1{font-size:24px}.sheet td.n{width:36px}}
 @media print{.sheet{margin:0;padding:0;max-width:none;box-shadow:none;border-radius:0;break-after:page;page-break-after:always}
   .sheet:last-child{break-after:auto;page-break-after:auto}
   .sheet h1{font-size:22pt}.meta{margin:4px 0 10px}.sheet td,.sheet th{padding:3px 6px}.sheet td.n{font-size:13pt}
@@ -140,6 +141,8 @@ section.card p.sub{margin:4px 0 12px;color:var(--ink-2)}
 .key{display:inline-block;width:12px;height:12px;border-radius:3px}
 .linekey{display:inline-block;width:16px;height:2px;border-radius:1px}
 svg{display:block;width:100%;height:auto;overflow:visible}
+.scroll svg{min-width:640px}
+table.due td{white-space:nowrap}
 svg text{fill:var(--ink-2);font:12px system-ui,-apple-system,"Segoe UI",sans-serif}
 svg text.name{fill:var(--ink)}
 svg .hit{fill:transparent}
@@ -266,13 +269,13 @@ def season_report_html(history, players, fmt_id='union15', club=''):
     parts.append('<section class="card"><h2>Who is due a game</h2><p class="sub">Available at least three times and picked less than half the time, '
                  'or left out for two weekends running.</p>')
     if due:
-        parts.append('<table><thead><tr><th>Player</th><th>Usual team</th><th class="num">Picked</th><th class="num">Available, not picked</th>'
+        parts.append('<div class="scroll"><table class="due"><thead><tr><th>Player</th><th>Usual team</th><th class="num">Picked</th><th class="num">Available, not picked</th>'
                      '<th class="num">Picked when available</th><th>Last played</th><th>Why</th></tr></thead><tbody>')
         for s in due:
             parts.append('<tr><td>' + esc(s['name']) + '</td><td>' + esc(s['team']) + '</td><td class="num">' + str(s['picked']) + '</td><td class="num">'
                          + str(s['availNotPicked']) + '</td><td class="num">' + str(s['pickRate']) + '%</td><td>' + esc(M.fmt_date(s['lastPlayed']) or 'Not yet')
                          + '</td><td>' + esc(s['flag'][0].upper() + s['flag'][1:]) + '</td></tr>')
-        parts.append('</tbody></table>')
+        parts.append('</tbody></table></div>')
     else:
         parts.append('<p>Nobody is due a game: everyone who has been available has had a fair share.</p>')
     parts.append('</section>')
@@ -339,7 +342,8 @@ section.card h2{font-size:18px;font-weight:700}
 section.card p.sub{margin:4px 0 12px;color:var(--ink-2)}
 .scroll{overflow-x:auto}
 table.grid th.wk,table.grid td.st{text-align:center;white-space:nowrap}
-table.grid td{padding:4px 8px}
+table.grid td{padding:4px 8px;white-space:nowrap}
+table.grid td.note{white-space:normal;min-width:200px}
 table.grid td:first-child{white-space:nowrap}
 .chip{font-size:11px;font-weight:700;color:var(--fr);margin-left:6px}
 .st .in{color:var(--ink)}.st .maybe{color:var(--warn);font-weight:600}.st .out{color:var(--bad);font-weight:600}
@@ -404,7 +408,7 @@ def weeks_ahead_html(res, grid, settings, problems=None, club='', fixtures_given
             word = '\u00b7' if st == 'none' else ('Injured' if cell['injured'] else M.status_word(st))
             cells.append('<td class="st"><span class="' + esc(st) + '">' + esc(word) + '</span></td>')
         body.append('<tr><td>' + esc(p['name']) + ('<span class="chip">FR</span>' if p['fr'] and rugby else '') + '</td><td class="muted">' + esc(p['team'])
-                    + '</td>' + ''.join(cells) + '<td class="muted">' + esc(g['note']) + '</td></tr>')
+                    + '</td>' + ''.join(cells) + '<td class="muted note">' + esc(g['note']) + '</td></tr>')
     parts.append('<section class="card"><h2>Who said what</h2><p class="sub">' + ('Front-row players first, then as in the squad list. ' if rugby else '')
                  + 'A dot means no answer for that date; an injury on the squad list counts as out.</p><div class="scroll"><table class="grid"><thead><tr><th>Player</th>'
                  '<th>Usual team</th>' + head + '<th>Note</th></tr></thead><tbody>' + ''.join(body) + '</tbody></table></div></section>')

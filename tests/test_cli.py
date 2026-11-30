@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import support
@@ -174,7 +175,7 @@ class PickTests(CliTestCase):
             (['pick', '--squad', SQUAD, '--replies', CHAT, '--fixture', '1st XV|2026-12-05|X|neutral'], 'home'),
             (['pick', '--squad', SQUAD, '--replies', CHAT, '--fixture', '1st XV||X|home|25:99'], 'kick-off time'),
             (['pick', '--project', other], 'was not saved by Selection night'),
-            (['season', '--squad', SQUAD, empty], 'No season record found'),
+            (['season', '--squad', SQUAD, empty], 'No season record could be read from'),
             (['check', '--squad', SQUAD, '--sheet', SQUAD], 'Number column'),
         ]
         for argv, message in cases:
@@ -716,7 +717,7 @@ class TrainingTests(CliTestCase):
         base = ['pick', '--squad', SQUAD, '--replies', CHAT, '--replies', FORM, *FIXTURES, '--training', REGISTER]
         code, stdout, _ = run_cli(*base, '--training-policy', 'require')
         self.assertEqual(code, 0)
-        self.assertIn('Training: 6 sessions in the register; 2 sessions in the week before the match (Tue 1 Dec and Thu 3 Dec); required', stdout.replace('\n  ', ' '))
+        self.assertIn('Training: 6 sessions in the register, 2 in the week before the match (Tue 1 Dec, Thu 3 Dec).\n  Training counts: required', stdout)
         self.assertIn('Tom Hadley          Loosehead prop                trained 2 of 2', stdout)
         self.assertIn('no training this week', stdout)
         self.assertIn('YELLOW  Picked without training: Seb Lowther, Sam Okoro and Alfie Reddan have not trained this week', stdout.replace('\n            ', ' '))
@@ -758,6 +759,148 @@ class TrainingTests(CliTestCase):
                 code, _, stderr = run_cli(*argv)
                 self.assertEqual(code, cli.EXIT_INPUT)
                 self.assertIn(message, stderr)
+
+
+FIRST = ['Tom', 'Kofi', 'Rhys', 'Sam', 'Ed', 'Max', 'Joe', 'Ben', 'Dan', 'Will', 'Jack', 'Harry', 'Ollie', 'Alfie', 'Leo', 'Finn', 'Noah', 'Theo', 'Liam', 'Ryan']
+LAST = ['Smith', 'Jones', 'Brown', 'Taylor', 'Wilson', 'Davies', 'Evans', 'Thomas', 'Roberts', 'Walker', 'Wright', 'Hughes', 'Green', 'Hall', 'Wood',
+        'Clarke', 'Lewis', 'Jackson', 'Hill', 'Moore']
+POSITIONS = ['Loosehead', 'Hooker', 'Tighthead', 'Lock', 'Flanker', 'No. 8', 'Scrum half', 'Fly half', 'Centre', 'Wing', 'Full back']
+
+
+def big_names(n=2000):
+    """n different names: twenty first names by twenty surnames, then double-barrelled ones."""
+    return ['%s %s%s' % (FIRST[i % 20], LAST[(i // 20) % 20], '' if i < 400 else '-' + LAST[(i // 400) % 20]) for i in range(n)]
+
+
+class AuditTests(unittest.TestCase):
+    """Every command fed empty files, binary junk, a broken zip, an .xls and a CSV with only headers, and the large inputs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        tmp = cls._tmp.name
+
+        def put(name, data):
+            path = os.path.join(tmp, name)
+            with open(path, 'wb') as f:
+                f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
+            return path
+        junk = bytes((i * 151 + 7) % 256 for i in range(4000))
+        cls.bad = {'empty': put('empty.csv', b''), 'binary junk': put('junk.csv', junk), 'broken zip': put('chat.zip', b'PK\x03\x04' + junk[:200]),
+                   'old .xls': put('squad.xls', b'\xd0\xcf\x11\xe0' + junk[:500]), 'headers only': put('headers.csv', 'Name,Positions,Front row trained,Response,Date\r\n')}
+        names = big_names()
+        cls.names = names
+        squad = [['Name', 'Positions', 'Front row trained', 'Rating', 'Usual team']]
+        squad += [[n, POSITIONS[i % 11], 'Yes' if i % 11 < 3 else '', str(1 + i % 5), ['1st XV', '2nd XV', '3rd XV'][i % 3]] for i, n in enumerate(names)]
+        cls.squad = put('squad2000.csv', M.to_csv(squad))
+        words = ['in', 'out', 'maybe', "can't make it", 'in for 2nds', 'running late, in', 'yes please', 'injured sorry', 'only bench']
+        chat = ['[01/12/2026, 07:00:00] Coach Bob: Availability for Saturday please, in or out?']
+        chat += ['[%02d/12/2026, %02d:%02d:%02d] %s: %s' % (1 + i // 1200, 8 + (i // 100) % 12, i % 60, i % 60, names[(i * 7) % 2000], words[i % 9]) for i in range(5000)]
+        cls.chat = put('chat5000.txt', '\n'.join(chat) + '\n')
+        season = [['Date', 'Team', 'Number', 'Player', 'Status']]
+        for w, d in enumerate(['2026-10-03', '2026-10-10', '2026-10-17', '2026-10-24', '2026-10-31', '2026-11-07']):
+            for k in range(69):
+                season.append([d, ['1st XV', '2nd XV', '3rd XV'][k // 23], str(1 + k % 23), names[(w * 97 + k * 13) % 2000], 'Started' if k % 23 < 15 else 'Replacement'])
+        cls.season = put('season.csv', M.to_csv(season))
+        form = [['Timestamp', 'Name', 'Can you play? [12 Dec]', 'Can you play? [19 Dec]', 'Can you play? [9 Jan]']]
+        form += [['0%d/12/2026 10:%02d' % (1 + i % 5, i % 60), n, ['Yes', 'No', 'Maybe'][i % 3], ['Yes', 'Yes', 'No'][i % 3], 'Yes'] for i, n in enumerate(names)]
+        cls.form = put('form.csv', M.to_csv(form))
+        register = [['Name', 'Tue 24 Nov', 'Thu 26 Nov', 'Tue 1 Dec', 'Thu 3 Dec']] + [[n] + ['Y' if (i + k) % 3 else '' for k in range(4)] for i, n in enumerate(names)]
+        cls.register = put('register.csv', M.to_csv(register))
+        cls.week = os.path.join(tmp, 'week')
+        assert run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--date', '2026-12-05', '--out', cls.week)[0] == 0
+        cls.sheet = os.path.join(cls.week, 'team-sheets.csv')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def slots(self):
+        sheet = self.sheet
+        return {
+            'pick --squad': lambda f: ['pick', '--squad', f, '--replies', CHAT],
+            'pick --replies': lambda f: ['pick', '--squad', SQUAD, '--replies', f],
+            'pick --history': lambda f: ['pick', '--squad', SQUAD, '--replies', CHAT, '--history', f],
+            'pick --project': lambda f: ['pick', '--project', f],
+            'pick --training': lambda f: ['pick', '--squad', SQUAD, '--replies', CHAT, '--training', f],
+            'change --sent': lambda f: ['change', '--squad', SQUAD, '--sent', f, '--replies', CHAT],
+            'change --replies': lambda f: ['change', '--squad', SQUAD, '--sent', sheet, '--replies', f],
+            'season input': lambda f: ['season', '--squad', SQUAD, f],
+            'season --squad': lambda f: ['season', '--squad', f, SEASON],
+            'check --sheet': lambda f: ['check', '--squad', SQUAD, '--sheet', f],
+            'check --replies': lambda f: ['check', '--squad', SQUAD, '--sheet', sheet, '--replies', f],
+            'merge': lambda f: ['merge', '--squad', SQUAD, f],
+            'chase': lambda f: ['chase', '--squad', SQUAD, '--replies', f],
+            'squad --from-replies': lambda f: ['squad', '--from-replies', f],
+            'squad --check': lambda f: ['squad', '--squad', f, '--check'],
+            'ahead --form': lambda f: ['ahead', '--squad', SQUAD, '--form', f],
+            'ahead --fixtures': lambda f: ['ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--fixtures', f],
+            'ahead --history': lambda f: ['ahead', '--squad', SQUAD, '--form', AHEAD_FORM, '--history', f],
+            'fixtures': lambda f: ['fixtures', '--fixtures', f],
+            'training --register': lambda f: ['training', '--squad', SQUAD, '--register', f],
+            'training --squad': lambda f: ['training', '--squad', f, '--register', REGISTER],
+        }
+
+    def test_bad_files_in_every_command(self):
+        for slot, make in self.slots().items():
+            for what, path in self.bad.items():
+                with self.subTest(command=slot, file=what):
+                    started = time.time()
+                    code, stdout, stderr = run_cli(*make(path))  # an uncaught exception would fail the test here
+                    self.assertEqual(code, cli.EXIT_INPUT, stdout[-300:] + stderr)
+                    self.assertTrue(stderr.startswith('Error: ') and len(stderr.strip().splitlines()) == 1, stderr)
+                    self.assertNotIn('Traceback', stdout + stderr)
+                    self.assertLess(time.time() - started, 10)
+
+    def test_the_messages_say_what_is_wrong(self):
+        expect = {'empty': 'is empty, so there is nothing to read', 'binary junk': 'is not a text file', 'broken zip': 'does not look like a .zip file',
+                  'old .xls': 'Save the file as .xlsx or CSV'}
+        for what, message in expect.items():
+            with self.subTest(file=what):
+                self.assertIn(message, run_cli('pick', '--squad', SQUAD, '--replies', self.bad[what])[2])
+        headers = self.bad['headers only']
+        self.assertIn('No replies could be read from', run_cli('pick', '--squad', SQUAD, '--replies', headers)[2])
+        self.assertIn('No players found in', run_cli('pick', '--squad', headers, '--replies', CHAT)[2])
+        self.assertIn('No season record could be read from', run_cli('pick', '--squad', SQUAD, '--replies', CHAT, '--history', headers)[2])
+
+    def timed(self, *argv):
+        started = time.time()
+        code, stdout, stderr = run_cli(*argv)
+        self.assertLess(time.time() - started, 20, argv)
+        self.assertNotIn('Traceback', stdout + stderr)
+        return code, stdout, stderr
+
+    def test_large_squad_and_chat(self):
+        code, stdout, _ = self.timed('pick', '--squad', self.squad, '--replies', self.chat, '--date', '2026-12-05', '--teams', '1st XV:8,2nd XV:8,3rd XV:5')
+        self.assertEqual(code, 0)
+        self.assertIn('Squad: 2000 players', stdout)
+        self.assertIn('1111 in, 667 out, 222 maybe, 0 unclear, 0 no reply', stdout)
+        self.assertEqual(stdout.count('23 named (15 starting, 8 replacements)'), 2)
+        code, stdout, stderr = self.timed('merge', '--squad', self.squad, self.chat)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(list(csv.reader(io.StringIO(stdout)))), 2001)
+        self.assertIn('Read 4445 replies from 1 file: 1111 in, 667 out, 222 maybe', stderr)
+        code, stdout, _ = self.timed('chase', '--squad', self.squad, '--replies', self.chat)
+        self.assertEqual(code, 0)
+        self.assertNotIn('Still need to hear from', stdout)
+        code, stdout, stderr = self.timed('squad', '--from-replies', self.chat)
+        self.assertEqual((code, len(list(csv.reader(io.StringIO(stdout)))) - 1), (0, 2000))
+        self.assertIn('Started a squad list with 2000 names from the replies.', stderr)
+        code, stdout, _ = self.timed('squad', '--squad', self.squad, '--check')
+        self.assertEqual(code, 0)
+
+    def test_large_squad_in_the_other_commands(self):
+        code, stdout, _ = self.timed('season', '--squad', self.squad, self.season)
+        self.assertEqual(code, 0)
+        self.assertIn('Season record: 6 weekends', stdout)
+        code, stdout, _ = self.timed('ahead', '--squad', self.squad, '--form', self.form, '--today', '2026-11-30', '--teams', '1st XV:8,2nd XV:8,3rd XV:5')
+        self.assertEqual(code, 0)
+        self.assertIn('Form: 2000 answers about 3 dates; 2000 matched to the squad', stdout)
+        code, stdout, _ = self.timed('training', '--squad', self.squad, '--register', self.register, '--date', '2026-12-05')
+        self.assertEqual(code, 0)
+        self.assertIn('Register: 4 sessions', stdout)
+        code, stdout, _ = self.timed('check', '--squad', self.squad, '--sheet', self.sheet)
+        self.assertEqual(code, cli.EXIT_INPUT)  # the sample sheet's players are not in this squad
 
 
 class ModuleEntryTests(unittest.TestCase):

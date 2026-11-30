@@ -1329,3 +1329,99 @@ class TrainingParity(ParityCase):
         self.assertEqual(list(made)[-4:], ['fixtureListText', 'trainingText', 'aheadText', 'history'])
         texts = [json.dumps(made), json.dumps(dict(made, trainingText=7)), json.dumps({k: v for k, v in made.items() if k != 'trainingText'})]
         self.assertSameCalls([job('readProject', t) for t in texts] + [job('defaultSettings')])
+
+
+STAMPS = ['03/12/2026 17:55:10', '2026-12-03 17:55', '12/3/2026 5:55 PM', '03.12.2026 08:00', '3/12/2026 5.55pm', '12/13/2026 9:00 a.m.', '', 'soon',
+          '03/12/2026', '2026-12-03T17:55:00Z', '03/12/26 7:05:09 PM', '13/12/2026 23:59', ' 03-12-2026 00:00 ', '12/3/2026 12:30 AM', '12/3/2026 12:30 PM',
+          '3 Dec 2026 10:00', '03/12/2026 25:61', '1.2.2027 7.30 p. m.', '\u200e03/12/2026, 17:55']
+STAMP_COLUMNS = [[], ['03/12/2026 10:00', '13/12/2026 10:00'], ['12/3/2026 5:55 PM', '12/13/2026 9:00 AM'], ['2026-12-03 17:55', '2026-12-13 17:55'],
+                 ['', None, '5/6/2026'], ['soon', '03.12.2026', '03.13.2026'], ['123/12/2026', '1/12/2026']]
+
+
+@unittest.skipUnless(NODE, SKIP)
+class AuditParity(ParityCase):
+    """Loops 5 and 6: stale name fixes, timestamps, the long register, the assignment search, next best and spare reasons."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = support.sample_state(training=True)
+        cls.players = js(job('readSquad', cls.base['squadText']))['players']
+
+    def test_stale_name_fixes(self):
+        fixes = {'big t': 'tom-hadley', 'ghost player': 'left-the-club', 'nobody known': '__ignore', 'kofi m': 'kofi-mensah', 'old boy': 5, 'hads': None}
+        jobs = [job('matchName', name, self.players, fixes) for name in ('Big T', 'Ghost Player', 'Nobody Known', 'Kofi M', 'Old Boy', 'Hads', 'Tom')]
+        reg = js(job('readTraining', 'Name,Tue 1 Dec\nGhost Player,Y\nBig T,Y\n', {'today': '2026-12-05'}))
+        jobs += [job('trainingStats', self.players, reg, '2026-12-05', {'matchFixes': fixes})]
+        replies = M.to_csv([['Name', 'Response'], ['Ghost Player', 'Yes'], ['Big T', 'No']])
+        sources = js([job('readReplies', replies, {'filename': 'r.csv'})])
+        jobs += [job('buildAvailability', self.players, sources, {'matchFixes': fixes})]
+        self.assertSameCalls(jobs)
+        self.assertEqual(js(jobs[1])['id'], '')
+        st = dict(copy.deepcopy(self.base), matchFixes=fixes)
+        self.assertSame(M.run(copy.deepcopy(st)), js(job('run', st)), 'run with stale fixes')
+
+    def test_timestamps(self):
+        jobs = [job('parseStamp', t, order) for t in STAMPS for order in ('dmy', 'mdy', None)]
+        jobs += [job('stampOrder', col) for col in STAMP_COLUMNS]
+        us = M.to_csv([['Timestamp', 'Name', 'Response'], ['12/3/2026 5:55 PM', 'Tom Hadley', 'Yes'], ['12/3/2026 9:00 AM', 'Tom Hadley', 'No'],
+                       ['12/13/2026 10:00 AM', 'Kofi Mensah', 'Yes']])
+        dotted = M.to_csv([['Timestamp', 'Name', 'Response'], ['01.12.2026 08:00', 'Tom Hadley', 'Yes'], ['01.12.2026 07:30', 'Tom Hadley', 'No']])
+        ahead = M.to_csv([['Timestamp', 'Name', '[12 Dec]'], ['12/1/2026 8:00 PM', 'Tom Hadley', 'Yes'], ['12/1/2026 9:00 AM', 'Tom Hadley', 'No'],
+                          ['12/13/2026 9:00 AM', 'Kofi Mensah', 'No'], ['01.12.2026 08:00', 'Rhys Pengelly', 'Yes'], ['01.12.2026 07:30', 'Rhys Pengelly', 'No']])
+        jobs += [job('readReplyTable', text) for text in (us, dotted)] + [job('readReplies', us, {'filename': 'us.csv'})]
+        jobs += [job('readAhead', ahead, {'today': '2026-11-30'}), job('readAhead', ahead)]
+        self.assertSameCalls(jobs)
+        self.assertEqual(js([job('parseStamp', '12/3/2026 5:55 PM', 'mdy'), job('parseStamp', '03.12.2026 08:00', 'dmy')]),
+                         ['2026-12-03T17:55', '2026-12-03T08:00'])
+        rows = {r['name']: r['statuses'] for r in js(job('readAhead', ahead, {'today': '2026-11-30'}))['rows']}
+        self.assertEqual((rows['Tom Hadley'], rows['Rhys Pengelly']), (['in'], ['in']))  # the evening answer and the 08:00 answer win
+
+    def test_long_register_marks(self):
+        text = M.to_csv([['Date', 'Name', 'Present'], ['01/12/2026', 'Tom Hadley', ''], ['01/12/2026', 'Kofi Mensah', 'maybe'], ['01/12/2026', 'Rhys Pengelly', 'N'],
+                         ['03/12/2026', 'Tom Hadley', '\u2713'], ['03/12/2026', 'Kofi Mensah', 'late']])
+        self.assertSameCalls([job('readTraining', text, opts) for opts in (None, {'today': '2026-12-05'})])
+        self.assertEqual(len(js(job('readTraining', text))['problems']), 2)
+
+    def test_assignment_search(self):
+        rnd = random.Random(3)
+        grids = [[], [[5]], [[1, 2], [2, 1]], [[1], [2], [3]], [[4, 1], [2, 3], [1, 1]], [[0, 0], [0, 0], [0, 0], [0, 0]], [[7, 3, 9]], [[1, 1, 1], [1, 1, 1]]]
+        grids += [[[rnd.randint(0, 9) for _ in range(rnd.randint(1, 4))] for _ in range(rnd.randint(1, 6))] for _ in range(40)]
+        grids = [g for g in grids if not g or len({len(r) for r in g}) == 1]
+        self.assertSameCalls([job('hungarian', g) for g in grids])
+        self.assertEqual(js(job('hungarian', [[1], [2], [3]])), [0, -1, -1])
+
+    def test_next_best_and_spare_reasons(self):
+        states = {p: dict(copy.deepcopy(self.base), settings=dict(M.default_settings(), training=p)) for p in ('ignore', 'prefer', 'require')}
+        names = list(states)
+        results = dict(zip(names, js([job('run', states[k]) for k in names])))
+        for name in names:
+            with self.subTest(policy=name):
+                self.assertSame(M.run(copy.deepcopy(states[name])), results[name], name)
+        sel = results['ignore']['selection']
+        placed = {}
+        for t in sel['teams']:
+            for b in t['bench']:
+                placed[b['id']] = t['index']
+        fr = {p['id'] for p in self.players if p['fr']}
+        for t in sel['teams']:
+            for s in t['starters']:
+                if s.get('nextBest') and not s['pos'].get('fr'):
+                    self.assertFalse(s['nextBest']['id'] in placed and s['nextBest']['id'] in fr, s['reason'])
+        reasons = [s['reason'] for t in sel['teams'] for s in t['starters'] if s.get('nextBest')]
+        self.assertTrue(all(r.endswith(')') and ('; next best ' in r) for r in reasons))
+        self.assertTrue(any(' (level on ' in r for r in reasons) or any(' to ' in r for r in reasons))
+        spare = ' '.join(results['prefer']['selection']['spareReasons'].values())
+        self.assertIn('did not train this week', spare)
+        self.assertNotIn('did not train this week', ' '.join(sel['spareReasons'].values()))
+
+    def test_match_cache(self):
+        replies = M.to_csv([['Name', 'Response'], ['Tom Hadley', 'Yes'], ['Hads', 'No'], ['Kofi Mensah', 'Maybe']])
+        sources = js([job('readReplies', replies, {'filename': 'r.csv'})])
+        stale = {'Tom Hadley': {'id': 'kofi-mensah', 'method': 'cached', 'candidates': []}}
+        self.assertSameCalls([job('buildAvailability', self.players, sources, {'cache': {}}), job('buildAvailability', self.players, sources, {'cache': stale}),
+                              job('buildAvailability', self.players, sources, {'cache': None})])
+        st = dict(copy.deepcopy(self.base), matchCache={})
+        self.assertSame(M.run(copy.deepcopy(st)), js(job('run', self.base)), 'run with an empty cache')
+        cache = {}
+        M.build_availability(self.players, sources, {'cache': cache})
+        self.assertEqual(sorted(cache), ['Hads', 'Kofi Mensah', 'Tom Hadley'])

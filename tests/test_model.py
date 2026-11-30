@@ -816,6 +816,42 @@ class FormAnswerTests(unittest.TestCase):
         self.assertIn('\nWe are short (Firsts: no specialist goalkeeper). Can anyone help?', M.shout_message(short, M.default_settings(), five, small))
 
 
+class AuditFixTests(unittest.TestCase):
+    """Loops 5 and 6: stale name fixes, timestamps, the assignment search and the reasons."""
+
+    def test_stale_fixes_are_ignored(self):
+        players = support.sample_run()['squad']['players']
+        fixes = {'ghost player': 'left-the-club', 'big t': 'tom-hadley', 'nobody': '__ignore'}
+        self.assertEqual(M.match_name('Ghost Player', players, fixes)['id'], '')
+        self.assertEqual(M.match_name('Big T', players, fixes)['id'], 'tom-hadley')
+        self.assertEqual(M.match_name('Nobody', players, fixes)['id'], '__ignore')
+        reg = M.read_training('Name,Tue 1 Dec\nGhost Player,Y\n', {'today': '2026-12-05'})
+        self.assertEqual(M.training_stats(players, reg, '2026-12-05', {'matchFixes': fixes})['unmatched'][0]['name'], 'Ghost Player')
+
+    def test_timestamps(self):
+        self.assertEqual([M.parse_stamp(t, 'dmy') for t in ('03/12/2026 17:55:10', '2026-12-03 17:55', '03.12.2026 08:00', '3/12/2026 5.55pm', '03/12/2026', 'soon')],
+                         ['2026-12-03T17:55', '2026-12-03T17:55', '2026-12-03T08:00', '2026-12-03T17:55', '2026-12-03T00:00', ''])
+        self.assertEqual((M.parse_stamp('12/3/2026 5:55 PM', 'mdy'), M.parse_stamp('12/3/2026 12:30 AM', 'mdy')), ('2026-12-03T17:55', '2026-12-03T00:30'))
+        self.assertEqual([M.stamp_order(c) for c in (['12/3/2026', '12/13/2026'], ['3/12/2026', '13/12/2026'], [], ['2026-12-13 10:00'])],
+                         ['mdy', 'dmy', 'dmy', 'dmy'])
+        table = M.read_reply_table(M.to_csv([['Timestamp', 'Name', 'Response'], ['12/3/2026 5:55 PM', 'Tom', 'Yes'], ['12/13/2026 9:00 AM', 'Kofi', 'No']]))
+        self.assertEqual([r['when'] for r in table['replies']], ['2026-12-03T17:55', '2026-12-13T09:00'])
+
+    def test_assignment_with_more_rows_than_columns(self):
+        self.assertEqual(M.hungarian([]), [])
+        self.assertEqual(M.hungarian([[1], [2], [3]]), [0, -1, -1])
+        self.assertEqual(M.hungarian([[4, 1], [2, 3], [1, 1]]), [1, -1, 0])
+
+    def test_next_best_wording_and_spare_training(self):
+        sel = support.sample_run()['selection']
+        tom = sel['teams'][0]['starters'][0]
+        self.assertRegex(tom['reason'], r'; next best [A-Z][a-z]+ [A-Z][a-z]+ \((level on \d+|\d+ to \d+)\)$')
+        st = support.sample_state(training=True)
+        st['settings']['training'] = 'prefer'
+        r = M.run(st)
+        self.assertTrue(any('did not train this week' in v for v in r['selection']['spareReasons'].values()))
+
+
 class JavaScriptBehaviourTests(unittest.TestCase):
     def test_math_round(self):
         self.assertEqual([M.js_round(x) for x in (2.5, -2.5, 0.49999999999999994, 1.4, -0.6)], [3, -2, 0, 1, -1])
