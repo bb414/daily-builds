@@ -30,6 +30,11 @@
     return e;
   }
 
+  // Lookup tables and maps have no prototype, so keys such as "constructor"
+  // or "toString" are ordinary words rather than inherited functions.
+  function dict() { return Object.create(null); }
+  function own(obj, key) { return obj != null && Object.prototype.hasOwnProperty.call(obj, key); }
+
   // ------------------------------------------------------------------
   // Bytes and text
   // ------------------------------------------------------------------
@@ -254,7 +259,7 @@
     var count = u16(b, eocd + 10);
     var cdOff = u32(b, eocd + 16);
     if (count === 0xFFFF || cdOff === 0xFFFFFFFF) throw DeckError('zip64', 'This file is too large to open here (over 4 GB).');
-    var entries = [], byName = {}, p = cdOff;
+    var entries = [], byName = dict(), p = cdOff;
     for (var k = 0; k < count; k++) {
       if (p + 46 > b.length || u32(b, p) !== 0x02014B50) throw DeckError('zip', 'The file is damaged: part of its table of contents is unreadable.');
       var flags = u16(b, p + 8), method = u16(b, p + 10);
@@ -412,7 +417,7 @@
       var body = src.slice(lt + 1, selfClose ? j - 1 : j);
       var sp = body.search(/\s/);
       var name = sp < 0 ? body : body.slice(0, sp);
-      var attrs = {};
+      var attrs = dict();
       if (sp >= 0) {
         var re = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, m;
         var rest = body.slice(sp);
@@ -538,7 +543,7 @@
   function relsFor(zip, part) {
     var relPath = dirOf(part) + '_rels/' + part.slice(dirOf(part).length) + '.rels';
     var x = xmlPart(zip, relPath);
-    var map = {};
+    var map = dict();
     if (!x) return map;
     findAll(x.doc, 'Relationship').forEach(function (r) {
       if (r.attrs.TargetMode === 'External') return;
@@ -615,7 +620,7 @@
     var width = sz ? parseInt(sz.attrs.cx, 10) || 12192000 : 12192000;
     var height = sz ? parseInt(sz.attrs.cy, 10) || 6858000 : 6858000;
 
-    var sectionOf = {};
+    var sectionOf = dict();
     var sections = [];
     findAll(presEl, 'section').forEach(function (sec) {
       var nm = norm(sec.attrs.name || '');
@@ -731,7 +736,7 @@
     return slide;
   }
 
-  var SKIP_PH = { dt: 1, ftr: 1, sldNum: 1, hdr: 1, sldImg: 1 };
+  var SKIP_PH = setOf('dt ftr sldNum hdr sldImg');
 
   function walkShapes(node, out, slide, zip, rels, part, warnings) {
     if (!node) return;
@@ -895,7 +900,7 @@
     var lines = raw.split('\n');
     var warnings = [];
     if (!norm(raw)) throw DeckError('empty', 'There is no text to read. Paste your slide titles, one per line, or a Markdown outline.');
-    var headLevels = {};
+    var headLevels = dict();
     lines.forEach(function (l) {
       var m = /^\s{0,3}(#{1,6})\s+\S/.exec(l);
       if (m) headLevels[m[1].length] = (headLevels[m[1].length] || 0) + 1;
@@ -1036,7 +1041,11 @@
 
   function readGhostCsv(text, name) {
     var parsed = parseCsv(text);
-    var rows = parsed.rows.filter(function (r) { return r.some(function (c) { return norm(c) !== ''; }); });
+    // Keep each record's spreadsheet row number (blank rows count) for the warnings
+    var rows = [], rowNumbers = [];
+    parsed.rows.forEach(function (r, i) {
+      if (r.some(function (c) { return norm(c) !== ''; })) { rows.push(r); rowNumbers.push(i + 1); }
+    });
     if (!rows.length) throw DeckError('empty', 'The CSV file is empty.');
     var warnings = [];
     if (parsed.unclosedQuote) warnings.push({ slide: null, message: 'A quoted cell is never closed, so the last rows may have run together. Check the file in a spreadsheet.' });
@@ -1059,6 +1068,7 @@
       }
     } else {
       rows = rows.slice(1);
+      rowNumbers = rowNumbers.slice(1);
       var ignored = head.filter(function (h, i) {
         if (!h) return false;
         for (var k in col) if (col[k] === i) return false;
@@ -1072,7 +1082,7 @@
       var t = norm(cell(r, 'title'));
       var body = String(cell(r, 'body'));
       if (!t && !norm(body)) {
-        warnings.push({ slide: null, message: 'Row ' + (i + 2) + ' has no title or body, so it was skipped.' });
+        warnings.push({ slide: null, message: 'Row ' + rowNumbers[i] + ' has no title or body, so it was skipped.' });
         return;
       }
       var num = numFromString(norm(cell(r, 'n')));
@@ -1081,7 +1091,7 @@
     if (!items.length) throw DeckError('empty', 'No slides were found in the CSV.');
     var numbered = items.filter(function (it) { return it.num !== null; }).length === items.length;
     if (numbered) {
-      var seen = {};
+      var seen = dict();
       items.forEach(function (it) {
         if (seen[it.num]) warnings.push({ slide: null, message: 'Slide number ' + it.num + ' appears twice; both rows are kept in file order.' });
         seen[it.num] = true;
@@ -1095,8 +1105,8 @@
       s.titleSource = it.title ? 'outline' : 'empty';
       s.section = it.section;
       if (it.section) sectionSeen = true;
-      it.body.split(/\r?\n|;\s+|\s+\|\s+/).forEach(function (line) {
-        var b = /^(\s*)(?:[-*+\u2022]|\d+[.)])?\s*(.*)$/.exec(line);
+      it.body.split(/\r\n|\r|\n|;\s+|\s+\|\s+/).forEach(function (line) {
+        var b = /^(\s*)(?:[-*+\u2022]|\d+[.)])?\s*([\s\S]*)$/.exec(line);
         var txt = norm(b[2]);
         if (txt) s.paras.push({ text: txt, level: Math.min(8, Math.floor(b[1].length / 2)), kind: paraKind(txt, 'body') });
       });
@@ -1147,7 +1157,7 @@
   function countWords(s) { return words(s).length; }
 
   function setOf(str) {
-    var o = {};
+    var o = dict();
     str.split(/\s+/).forEach(function (w) { if (w) o[w] = true; });
     return o;
   }
@@ -1179,14 +1189,14 @@
     return out;
   }
   function uniq(arr) {
-    var seen = {}, out = [];
+    var seen = dict(), out = [];
     arr.forEach(function (x) { if (!seen[x]) { seen[x] = true; out.push(x); } });
     return out;
   }
   function jaccard(a, b) {
     var A = uniq(a), B = uniq(b);
     if (!A.length || !B.length) return 0;
-    var setB = {};
+    var setB = dict();
     B.forEach(function (x) { setB[x] = true; });
     var inter = 0;
     A.forEach(function (x) { if (setB[x]) inter++; });
@@ -1217,7 +1227,7 @@
     'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double');
   var CONJUNCTIONS = setOf('when as because if while unless since whenever so');
 
-  var VERB_FORMS = {};
+  var VERB_FORMS = dict();
   (function () {
     function add(w, base) { if (!VERB_FORMS[w]) VERB_FORMS[w] = base; }
     VERBS_STRONG.forEach(function (v) {
@@ -1311,7 +1321,6 @@
       else if (unitWord === 'pp' || unitWord === 'percentage points') unit = 'pp';
       else if (unitWord === 'bps') unit = 'bps';
       else if (unitWord === 'x') unit = 'mult';
-      if (cur && unitWord) unitWord = '';
       var plain = digits.replace(/,/g, '');
       if (unit === 'num' && !scaleWord && !dec && digits.indexOf(',') < 0 && /^(19|20)\d\d$/.test(plain)) unit = 'year';
       var tol;
@@ -1326,7 +1335,6 @@
         value: value * scale, unit: unit, scale: scale, scaleWord: scaleWord, decimals: dec.length, tol: tol * scale,
         currencyText: m[2].trim(), range: false
       });
-      if (m[0].length === 0) re.lastIndex++;
     }
     // "£3-4m", "10-15%" and "10 to 15%": the first figure takes the second's unit
     for (var i = 0; i + 1 < out.length; i++) {
@@ -1348,7 +1356,7 @@
     'sponsor sponsorship fee fees rent wage wages salary conversion retention demand volume orders visitor visitors downloads valuation ' +
     'funding loss losses breakeven capex opex tam sam som fleet bike bikes subscription subscriptions uplift penetration adoption ' +
     'utilisation utilization occupancy footfall basket aov ltv cac arpu income spend spending turnover').split(' ');
-  var ANCHORS = {};
+  var ANCHORS = dict();
   ANCHOR_WORDS.forEach(function (w) { ANCHORS[stem(w)] = true; });
 
   // Each figure with the metric it describes and any year beside it
@@ -1444,8 +1452,8 @@
   };
   var CHECK_ORDER = Object.keys(CHECKS);
   var SEV_RANK = { high: 0, medium: 1, low: 2 };
-  var STRUCTURAL = { title: 1, agenda: 1, divider: 1, close: 1, appendix: 1, summary: 1, nextsteps: 1 };
-  var CONTENTISH = { content: 1, recommendation: 1, summary: 1, nextsteps: 1 };
+  var STRUCTURAL = setOf('title agenda divider close appendix summary nextsteps');
+  var CONTENTISH = setOf('content recommendation summary nextsteps');
 
   function settingsFrom(x) {
     var s = {};
@@ -1553,10 +1561,10 @@
     var info = deck.slides.map(slideInfo);
     markRoles(deck, info, s);
     var sections = buildSections(deck, info);
-    var byN = {};
+    var byN = dict();
     info.forEach(function (x) { byN[x.n] = x; });
     var issues = [];
-    var ids = {};
+    var ids = dict();
     function add(check, severity, slide, key, message, fix, slides) {
       var id = check + '|' + (slide ? titleKey(byN[slide].title) : 'deck') + '|' + (key || '');
       if (ids[id]) return;
@@ -1718,7 +1726,9 @@
     presented.forEach(function (x, k) { if (closeIdx < 0 && x.role === 'close') closeIdx = k; });
     if (closeIdx >= 0) {
       var after = presented.slice(closeIdx + 1).filter(function (x) { return x.role !== 'close' && x.role !== 'appendix'; }).map(function (x) { return x.n; });
-      if (after.length) add('after-close', 'low', null, '', plural(after.length, 'slide') + ' (' + listSlides(after) + ')' + (after.length === 1 ? ' comes' : ' come') + ' after the closing slide but are not marked as an appendix, so they count towards the time.',
+      if (after.length) add('after-close', 'low', null, '', plural(after.length, 'slide') + ' (' + listSlides(after) + ')' +
+        (after.length === 1 ? ' comes after the closing slide but is not marked as an appendix, so it counts towards the time.'
+          : ' come after the closing slide but are not marked as an appendix, so they count towards the time.'),
         'Add an "Appendix" divider before them, or set where the appendix starts.', after);
     }
 
@@ -1764,7 +1774,7 @@
         var bf = figuresIn(b.text, 'body').filter(function (f) { return f.unit !== 'year'; });
         var best = null, bestScore = 0, bestShared = 0;
         later.forEach(function (x) {
-          var ts = {};
+          var ts = dict();
           contentStems(x.title).forEach(function (w) { ts[w] = true; });
           var shared = bs.filter(function (w) { return ts[w]; }).length;
           var score = bs.length ? shared / bs.length : 0;
@@ -1950,7 +1960,7 @@
 
   function numberChecks(info, add) {
     // The same metric quoted with different values on different slides
-    var groups = {};
+    var groups = dict();
     info.forEach(function (x) {
       if (x.hidden) return;
       x.figTitle.concat(x.figBody).forEach(function (f) {
@@ -2034,7 +2044,7 @@
     });
 
     // Two currencies, and millions written different ways
-    var currencies = {}, scales = { million: {}, billion: {} };
+    var currencies = dict(), scales = { million: dict(), billion: dict() };
     info.forEach(function (x) {
       if (x.hidden) return;
       x.figTitle.concat(x.figBody, x.figTables).forEach(function (f) {
@@ -2061,7 +2071,7 @@
     'ID URL SMS GPS LED UX UI MVP PLC LTD INC NGO GCSE A-LEVEL UCAS LLM LLMS GPT NB PS AKA ETC TBC TBD DIY CEOS II III IV VI VII VIII IX XI XII');
 
   function termChecks(info, add) {
-    var defined = {}, uses = {};
+    var defined = dict(), uses = dict();
     var allText = [];
     info.forEach(function (x) {
       if (x.hidden) return;
@@ -2090,11 +2100,11 @@
       if (defined[a] || defined[a.replace(/S$/, '')]) return;
       var ns = uniq(uses[a]).sort(function (x, y) { return x - y; });
       add('acronym', 'low', null, a, '"' + a + '" is used on ' + (ns.length === 1 ? 'slide ' : 'slides ') + listSlides(ns) + ' but never spelt out.',
-        'Spell it out the first time, for example "customer acquisition cost (' + (a === 'CAC' ? 'CAC' : a) + ')", or add it to a glossary in the appendix.', ns);
+        'Spell it out the first time it appears, with the short form in brackets after it, or add a glossary to the appendix.', ns);
     });
 
     // The same word spelt two ways (e-bike and ebike, organisation and organization)
-    var forms = {};
+    var forms = dict();
     allText.forEach(function (e) {
       if (e.notes) return;
       words(e.t).forEach(function (w) {
@@ -2103,7 +2113,7 @@
         var key = low.replace(/-/g, '').replace(/yz(e|ed|es|ing)$/, 'ys$1').replace(/iz(e|ed|es|ing|ation|ations)$/, 'is$1')
           .replace(/(colo|behavio|favo|labo|neighbo|hono|harbo)r/, '$1ur').replace(/(cent|met|theat|fib)er(s?)$/, '$1re$2');
         var surface = /[A-Z]/.test(w.slice(1)) && !/^[A-Z0-9&-]+$/.test(w) ? w : low;
-        var f = forms[key] = forms[key] || {};
+        var f = forms[key] = forms[key] || dict();
         (f[surface] = f[surface] || []).push(e.n);
       });
     });
@@ -2134,7 +2144,7 @@
 
   function planTiming(info, sections, s) {
     var rows = [];
-    var sectionStart = {};
+    var sectionStart = dict();
     sections.forEach(function (sc) { sectionStart[sc.slides[0]] = true; });
     info.forEach(function (x) {
       x.secs = slideSeconds(x, s);
@@ -2253,8 +2263,8 @@
   var SEV_LABEL = { high: 'Fix first', medium: 'Fix', low: 'Consider' };
 
   function markOf(marks, id) {
-    var m = marks && marks[id];
-    return { status: m && STATUS_LABEL[m.status] ? m.status : 'open', note: m && m.note ? String(m.note) : '' };
+    var m = own(marks, id) ? marks[id] : null;
+    return { status: m && own(STATUS_LABEL, m.status) ? m.status : 'open', note: m && m.note ? String(m.note) : '' };
   }
 
   function issuesCsv(analysis, marks) {
@@ -2275,21 +2285,29 @@
 
   var VERDICT_NOTE = { label: 'label, not a point', question: 'question, not an answer', missing: 'no title' };
 
+  // Slides by their number; numbers can skip when a slide's file is missing
+  function slidesByN(analysis) {
+    var map = dict();
+    analysis.slides.forEach(function (s) { if (!(s.n in map)) map[s.n] = s; });
+    return map;
+  }
+
   function storylineMarkdown(analysis, newTitles) {
     var out = [];
     var name = analysis.deckTitle || analysis.deckName;
     out.push('# ' + name + ': storyline');
     out.push('');
     var sm = analysis.summary;
+    var byN = slidesByN(analysis);
     out.push('Read title by title: ' + sm.actionTitles + ' of ' + sm.checkedTitles + ' content titles make a point. ' + sm.presented + ' slides presented' + (sm.appendix ? ', ' + sm.appendix + ' in the appendix' : '') + '.');
     analysis.sections.forEach(function (sc) {
-      var shown = sc.slides.filter(function (n) { var x = analysis.slides[n - 1]; return x && !x.hidden; });
+      var shown = sc.slides.filter(function (n) { var x = byN[n]; return x && !x.hidden; });
       if (!shown.length) return;
       out.push('');
       out.push('## ' + (sc.name || 'Opening'));
       out.push('');
       shown.forEach(function (n) {
-        var x = analysis.slides[n - 1];
+        var x = byN[n];
         var nt = newTitles && newTitles[n] ? norm(newTitles[n]) : '';
         var line = n + '. ' + (nt || x.title || '(no title)');
         if (!nt && VERDICT_NOTE[x.verdict]) line += ' _(' + VERDICT_NOTE[x.verdict] + ')_';
@@ -2309,7 +2327,8 @@
   }
 
   function execSummary(analysis, newTitles) {
-    var flow = analysis.storyline.flow.map(function (n) { return analysis.slides[n - 1]; });
+    var byN = slidesByN(analysis);
+    var flow = analysis.storyline.flow.map(function (n) { return byN[n]; });
     var recs = [], points = [], next = [];
     flow.forEach(function (x) {
       var t = effectiveTitle(analysis, newTitles, x.n);
@@ -2337,10 +2356,10 @@
   }
 
   function titleChanges(analysis, newTitles) {
-    var out = [];
+    var out = [], byN = slidesByN(analysis);
     Object.keys(newTitles || {}).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
       var nt = norm(newTitles[n]);
-      var x = analysis.slides[n - 1];
+      var x = byN[n];
       if (!nt || !x || nt === x.title) return;
       out.push('Slide ' + n + '\n  was: ' + (x.title || '(no title)') + '\n  now: ' + nt);
     });
@@ -2350,14 +2369,14 @@
   // Write the new titles into a copy of the .pptx; everything else is copied byte for byte
   function retitlePptx(bytes, deck, newTitles) {
     var zip = readZip(bytes);
-    var byPart = {}, skipped = [], changed = [];
+    var byPart = dict(), skipped = [], changed = [];
     deck.slides.forEach(function (sl) {
       var nt = newTitles && newTitles[sl.n] ? norm(newTitles[sl.n]) : '';
       if (!nt || nt === sl.title) return;
       if (!sl.titleEdit || !zip.byName[sl.titleEdit.part]) { skipped.push(sl.n); return; }
       (byPart[sl.titleEdit.part] = byPart[sl.titleEdit.part] || []).push({ edit: sl.titleEdit, title: nt, n: sl.n });
     });
-    var replaced = {};
+    var replaced = dict();
     Object.keys(byPart).forEach(function (part) {
       var src = decodeText(zipData(zip, part));
       var edits = byPart[part].slice().sort(function (a, b) { return b.edit.from - a.edit.from; });
@@ -2369,6 +2388,8 @@
         src = src.slice(0, e.edit.from) + xml + src.slice(e.edit.to);
         changed.push(e.n);
       });
+      // The part is written back as UTF-8, so its declaration must say so
+      src = src.replace(/^(\s*<\?xml[^>]*?\bencoding\s*=\s*["'])utf-16(?:le|be)?(["'])/i, '$1UTF-8$2');
       replaced[part] = encodeUtf8(src);
     });
     var files = zip.entries.map(function (en) {
