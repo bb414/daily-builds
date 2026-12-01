@@ -91,6 +91,7 @@
     state.compare = null;
     state.slide = null;
     state.recent = {};
+    state.fixLimit = 60;
     state.freshRows = true;
     analyse();
     renderAll();
@@ -99,7 +100,7 @@
 
   function analyse() {
     var t0 = Date.now();
-    state.analysis = G.analyse(state.deck, state.settings);
+    state.analysis = G.analyse(state.deck, state.settings, { newTitles: state.newTitles });
     state.lastAnalyseMs = Date.now() - t0;
     if (state.slide === null || !slideByN(state.slide)) {
       var first = state.analysis.issues.filter(function (it) { return it.slide; })[0];
@@ -124,7 +125,7 @@
           if (/\.json$/i.test(file.name)) { openReviewBytes(bytes, file.name); return; }
           var deck = G.readAny(bytes, file.name);
           setDeck(deck, bytes, {});
-          switchView('deck');
+          switchView('deck', { focus: true });
           toast('Read ' + file.name, plural(deck.slides.length, 'slide') + ' read. The other steps now show this deck.');
         } catch (e) { showLoadError(e, file.name); }
         finally { setBusy(false); }
@@ -252,10 +253,10 @@
         toast('Saved ' + nm + '-new-titles.pptx', 'New titles on ' + plural(res.changed.length, 'slide') + ' (' + G.listSlides(res.changed) + '); everything else is untouched. Open it in PowerPoint, Google Slides or Keynote.' + (res.skipped.length ? ' Slides ' + G.listSlides(res.skipped) + ' had no title box, so change those by hand.' : ''));
       } catch (e) { toast('Could not write the deck', e.message); }
     } else if (kind === 'rehearsals') {
-      download(nm + '-run-times.csv', '\ufeff' + G.rehearsalCsv(a, state.rehearsals), 'text/csv');
+      download(nm + '-run-times.csv', '\ufeff' + G.rehearsalCsv(a, state.rehearsals, state.newTitles), 'text/csv');
       toast('Saved ' + nm + '-run-times.csv', 'Planned seconds for each slide beside every timed run, to see where the talk is gaining or losing time.');
     } else if (kind === 'runsheet') {
-      download(nm + '-run-sheet.csv', '\ufeff' + G.runSheetCsv(a), 'text/csv');
+      download(nm + '-run-sheet.csv', '\ufeff' + G.runSheetCsv(a, state.newTitles), 'text/csv');
       toast('Saved ' + nm + '-run-sheet.csv', 'Start times, speakers and seconds per slide: print it for the rehearsal or share it with the team.');
     } else if (kind === 'review') {
       saveReview();
@@ -288,7 +289,10 @@
     } else {
       var sm = a.summary;
       out.push('<h1>' + h(title) + ': review</h1>');
-      out.push('<p>' + h(a.deckName) + '. ' + sm.actionTitles + ' of ' + sm.checkedTitles + ' content titles make a point. ' + sm.counts.high + ' to fix first, ' + sm.counts.medium + ' to fix, ' + sm.counts.low + ' to consider. About ' + G.fmtDuration(a.timing.total) + ' for a ' + G.fmtDuration(a.timing.limit) + ' slot.</p>');
+      var openBy = { high: 0, medium: 0, low: 0 };
+      a.issues.forEach(function (it) { if (markOf(it.id) === 'open') openBy[it.severity]++; });
+      var slot = G.fmtDuration(a.timing.limit);
+      out.push('<p>' + h(a.deckName) + '. ' + G.pointsWithNewTitles(a, state.newTitles) + ' of ' + sm.checkedTitles + ' content titles make a point. Still open: ' + openBy.high + ' to fix first, ' + openBy.medium + ' to fix, ' + openBy.low + ' to consider (' + countDone() + ' of ' + a.issues.length + ' dealt with). About ' + G.fmtDuration(a.timing.total) + ' for ' + G.aOrAn(slot) + ' ' + slot + ' slot.</p>');
       out.push('<h2>The storyline, title by title</h2><ol>');
       a.storyline.flow.forEach(function (n) {
         var x = slideByN(n);
@@ -331,6 +335,8 @@
   function renderHero() {
     var el = $('#heroDetail');
     if (el) el.innerHTML = G.headline(state.analysis, state.isSample);
+    var fp = $('#heroFine');
+    if (fp) fp.textContent = state.isSample ? 'The sample deck and its company are invented. Your own deck never leaves this device.' : 'Reviewing ' + state.deck.name + '. It stays on this device: nothing is uploaded.';
   }
 
   function renderNav() {
@@ -344,7 +350,7 @@
       story: labels > 0 ? plural(labels, 'label') + ' to rewrite' : 'Every title makes a point',
       slides: slidesWith.length ? plural(slidesWith.length, 'slide') + ' to fix' : 'Each slide backs its title',
       numbers: nums ? plural(nums, 'thing') + ' to check' : 'Figures agree',
-      rehearse: state.settings.mode === 'live' ? (a.timing.over > 0 ? G.fmtDuration(a.timing.over) + ' over' : G.fmtDuration(-a.timing.over) + ' to spare') : 'Sent to read',
+      rehearse: state.clock ? 'Clock running' : state.settings.mode === 'live' ? (a.timing.over > 0 ? G.fmtDuration(a.timing.over) + ' over' : G.fmtDuration(-a.timing.over) + ' to spare') : 'Sent to read',
       fixes: (a.issues.length - open.length) + ' of ' + a.issues.length + ' dealt with'
     };
     var flags = { story: labels > 0, slides: slidesWith.length > 0, numbers: nums > 0, rehearse: state.settings.mode === 'live' && a.timing.over > a.timing.limit * 0.05, fixes: open.some(function (it) { return it.severity === 'high'; }) };
@@ -519,12 +525,18 @@
     if (help.lines.length) picks += '<p class="help">Lines from this slide that already make a point:</p><div class="picks">' + help.lines.map(function (l) { return '<button type="button" class="pick" data-pick="' + h(l) + '">' + h(l) + '</button>'; }).join('') + '</div>';
     if (help.figures.length) picks += '<p class="help">Figures on this slide:</p><div class="picks">' + help.figures.map(function (f) { return '<button type="button" class="pick" data-insert="' + h(f) + '">' + h(f) + '</button>'; }).join('') + '</div>';
     return '<div class="editor opening" id="editor"><label for="titleEdit" class="sr">New title for slide ' + n + '</label>' +
-      '<textarea id="titleEdit" rows="2">' + h(cur) + '</textarea><p class="live" id="liveVerdict" aria-live="polite">' + liveVerdict(cur) + '</p>' + picks +
+      '<textarea id="titleEdit" rows="2">' + h(cur) + '</textarea><p class="live" id="liveVerdict" aria-live="polite">' + liveVerdict(cur, n) + '</p>' + picks +
       '<div class="editor-actions"><button type="button" class="btn btn-primary" data-save-title="' + n + '">Use this title</button><button type="button" class="btn btn-quiet" data-cancel-title>Cancel</button>' +
       (state.newTitles[n] ? '<button type="button" class="btn-link" data-reset-title="' + n + '">Go back to the original</button>' : '') + '</div></div>';
   }
 
-  function liveVerdict(t) {
+  function liveVerdict(t, n) {
+    var x = n ? slideByN(n) : null;
+    var keepRec = x && x.role === 'recommendation' && !/\b(recommend|recommends|recommended|recommendation|propose|proposal|should|must)\b/i.test(t) && G.countWords(t) > 0;
+    var v = liveVerdictCore(t);
+    return keepRec ? v + ' <span class="badge hi">Recommendation</span> Keep "we recommend" or "should" in it, so it still reads as the deck\'s recommendation.' : v;
+  }
+  function liveVerdictCore(t) {
     var w = G.countWords(t);
     if (!w) return '<span class="badge pen">Empty</span> Write the one sentence this slide proves.';
     var figs = G.findNumbers(t).filter(function (f) { return f.unit !== 'year'; }).length;
@@ -537,7 +549,7 @@
   var BRIEF_STATUS = {
     answered: { tick: 'ok', mark: '&#10003;', text: function (q) { return 'Answered by the title of slide ' + q.slide + '.'; } },
     buried: { tick: 'warn', mark: '!', text: function (q) { return q.appendix ? 'Only in the appendix, on slide ' + q.slide + '.' : 'Only in the body of slide ' + q.slide + ', not in a title.'; } },
-    missing: { tick: 'bad', mark: '!', text: function () { return 'No slide answers it.'; } }
+    missing: { tick: 'bad', mark: '!', text: function (q) { return 'No slide answers it.' + (q.near && q.nearWords && q.nearWords.length ? ' Slide ' + q.near + ' mentions ' + q.nearWords.map(function (w) { return '"' + w + '"'; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : ''); } }
   };
   function briefHtml() {
     var a = state.analysis, asks = a.brief.asks, has = !!state.settings.brief;
@@ -549,7 +561,7 @@
         var st = BRIEF_STATUS[q.status];
         var noNum = q.status !== 'missing' && q.needsNumber && !q.hasNumber;
         out.push('<li><span class="tick ' + (noNum && st.tick === 'ok' ? 'warn' : st.tick) + '" aria-hidden="true">' + (noNum && st.tick === 'ok' ? '!' : st.mark) + '</span><div><strong>' + h(q.text) + '</strong><span class="d">' +
-          h(st.text(q)) + (noNum ? ' It asks for a figure, but the slide gives none.' : '') + (q.slide ? ' <button type="button" class="btn-link" data-slide-goto="' + q.slide + '">See slide ' + q.slide + '</button>' : '') + '</span></div></li>');
+          h(st.text(q)) + (noNum ? ' It asks for a figure, but the slide gives none.' : '') + ((q.slide || q.near) ? ' <button type="button" class="btn-link" data-slide-goto="' + (q.slide || q.near) + '">See slide ' + (q.slide || q.near) + '</button>' : '') + '</span></div></li>');
       });
       out.push('</ul>');
     } else if (has) {
@@ -602,7 +614,7 @@
       '<ul class="slide-pick">' + a.slides.map(function (y) {
         var its = issuesFor(y.n).filter(function (it) { return markOf(it.id) === 'open'; });
         var top = its.some(function (it) { return it.severity === 'high'; }) ? 'high' : its.some(function (it) { return it.severity === 'medium'; }) ? 'medium' : 'low';
-        return '<li><button type="button" data-slide="' + y.n + '" aria-current="' + (y.n === n) + '"><span class="sn">' + y.n + '</span><span class="st">' + h(state.newTitles[y.n] || y.title || '(no title)') + '</span>' + (its.length ? '<span class="count ' + top + '">' + its.length + '<span class="sr"> issues</span></span>' : '') + '</button></li>';
+        return '<li><button type="button" data-slide="' + y.n + '" aria-current="' + (y.n === n) + '"><span class="sn">' + y.n + '</span><span class="st">' + h(state.newTitles[y.n] || y.title || '(no title)') + '</span>' + (its.length ? '<span class="count ' + top + '">' + its.length + '<span class="sr"> ' + (its.length === 1 ? 'issue' : 'issues') + '</span></span>' : '') + '</button></li>';
       }).join('') + '</ul></div>');
     out.push('<div class="reveal" style="--i:1">' + (x ? printoutHtml(x) : '<p class="empty">No slides.</p>') + '</div></div>');
     $('#view-slides').innerHTML = out.join('');
@@ -683,7 +695,8 @@
         ang = a2;
       });
       cats.slice(0, 6).forEach(function (c, i) {
-        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="#1c2436">' + h(clip(c, 16)) + ' ' + (vals[i] === null ? '' : fmtNum(vals[i])) + '</text>');
+        var shown = vals[i] === null ? '' : (tot > 0.85 && tot < 1.15 ? G.fixed(vals[i] * 100, 0) + '%' : fmtNum(vals[i]));
+        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="#1c2436">' + h(clip(c, 20)) + ' ' + shown + '</text>');
       });
       if (tot && Math.abs(tot - 100) > 1.5 && tot > 85 && tot < 115) out.push('<text x="206" y="' + (60 + Math.min(6, cats.length) * 24) + '" font-size="12" font-weight="700" fill="#c8495b">Adds to ' + fmtNum(tot) + '%</text>');
     } else {
@@ -735,7 +748,7 @@
     var verdict;
     if (clashes.length) {
       var d = clashes[0].detail;
-      verdict = d ? 'The ' + h(d.metric) + ' is <span class="pen">' + d.values.map(function (v) { return h(v.text) + ' on ' + slideWord(v.slides); }).join('</span> but <span class="pen">') + '</span>.' : h(clashes[0].message);
+      verdict = d ? 'The ' + h(d.metric) + ' figure is <span class="pen">' + d.values.map(function (v) { return h(v.text) + ' on ' + slideWord(v.slides); }).join('</span> but <span class="pen">') + '</span>.' : h(clashes[0].message);
     } else verdict = '<span class="ok">Every figure</span> quoted more than once agrees.';
     var out = [];
     out.push(head(4, 'make the numbers and words agree', verdict, 'Figures are grouped by what they measure (market, revenue, users and so on) from the words around them, so the same thing quoted two ways stands out. Rounding is allowed for: "£4bn" and "£4.2bn" agree.'));
@@ -793,11 +806,11 @@
       verdict = 'A deck sent round to read is not timed.';
       sub = 'If someone will present it after all, switch to "Presented live" on the Deck step. The estimate below assumes it is presented.';
     } else if (t.over > t.limit * 0.05) {
-      verdict = '<span class="pen">' + G.fmtDuration(t.total) + '</span> for a ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(t.over) + ' over.';
+      verdict = '<span class="pen">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(t.over) + ' over.';
     } else if (t.over > 0) {
-      verdict = '<span class="hi">' + G.fmtDuration(t.total) + '</span> for a ' + G.fmtDuration(t.limit) + ' slot: right on the limit.';
+      verdict = '<span class="hi">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: right on the limit.';
     } else {
-      verdict = '<span class="ok">' + G.fmtDuration(t.total) + '</span> for a ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(-t.over) + ' to spare.';
+      verdict = '<span class="ok">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(-t.over) + ' to spare.';
     }
     if (!sub) sub = 'Timed from the speaker notes at ' + s.wpm + ' words a minute on ' + plural(t.fromNotes, 'slide') + (t.rows.length - t.fromNotes ? '; the other ' + (t.rows.length - t.fromNotes) + ' are estimates from their words, charts and tables.' : '.') + ' Hidden and appendix slides are not counted.';
     out.push(head(5, 'fit the slot', verdict, h(sub), '<button type="button" class="btn" data-export="runsheet">Download the run sheet</button><button type="button" class="btn btn-quiet" data-export="cards">Print cue cards</button>'));
@@ -812,7 +825,8 @@
       out.push('<span class="seg-t' + (cut[r.n] ? ' cut' : '') + '" style="width:' + w.toFixed(3) + '%;background-color:' + col + '" title="Slide ' + r.n + ': ' + G.fmtDuration(r.secs) + '">' + (w > 3.2 ? r.n : '') + '</span>');
     });
     out.push('</div>');
-    if (s.mode === 'live') out.push('<span class="limit" style="left:' + (t.limit / span * 100).toFixed(2) + '%"><span>' + G.fmtTime(t.limit) + ' slot</span></span>');
+    var at = t.limit / span * 100;
+    if (s.mode === 'live') out.push('<span class="limit' + (at > 85 ? ' near-end' : '') + '" style="left:' + at.toFixed(2) + '%"><span>' + G.fmtTime(t.limit) + ' slot</span></span>');
     out.push('<div class="scale"><span>0:00</span><span>' + G.fmtTime(span) + '</span></div></div>');
     out.push('<p class="legend">' + (speakers.length ? t.speakers.map(function (sp, i) { return '<span><i style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + '"></i>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</span>'; }).join('') : '<span><i style="background:#8fa4cc"></i>Content</span><span><i style="background:#4b5570"></i>Title, agenda, dividers, close</span>') + (t.cuts.length ? '<span><i style="background:repeating-linear-gradient(-45deg,#4b5570 0 3px,#8fa4cc 3px 6px)"></i>Suggested for the appendix</span>' : '') + '</p>');
     out.push('<div class="clock reveal" id="clock">' + clockHtml() + '</div>');
@@ -820,7 +834,10 @@
     out.push('<div class="grid-2 block-gap"><div class="reveal">');
     if (t.cuts.length && s.mode === 'live') {
       var saved = t.cuts.reduce(function (acc, c) { return acc + c.secs; }, 0);
-      out.push('<div class="notes-box cutbox"><strong>To fit the slot,</strong> move ' + h(slideWord(t.cuts.map(function (c) { return c.n; }))) + ' to the appendix (' + t.cuts.map(function (c) { return '"' + h(clip(c.title || 'untitled', 40)) + '"'; }).join(', ') + '). That brings it to about ' + G.fmtDuration(t.total - saved) + '. Titles that make no point go first, then slides the executive summary does not rely on.</div>');
+      // in slide order, with any rewritten title, so each number sits beside its own title
+      var cutsIn = t.cuts.slice().sort(function (p, q) { return p.n - q.n; });
+      var andJoin = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+      out.push('<div class="notes-box cutbox"><strong>To fit the slot,</strong> move ' + (cutsIn.length === 1 ? 'slide ' : 'slides ') + andJoin(cutsIn.map(function (c) { return String(c.n); })) + ' to the appendix (' + andJoin(cutsIn.map(function (c) { return '"' + h(clip(state.newTitles[c.n] || c.title || 'untitled', 40)) + '"'; })) + '). That brings it to about ' + G.fmtDuration(t.total - saved) + '. Titles that make no point go first, then slides the executive summary does not rely on.</div>');
     }
     out.push('<h2 class="block' + (t.cuts.length ? ' block-gap' : '') + '">Run sheet</h2><div class="table-scroll"><table class="runsheet"><thead><tr><th>Starts</th><th>#</th><th>Title</th>' + (speakers.length ? '<th>Speaker</th>' : '') + '<th>Time</th></tr></thead><tbody>');
     var lastSpeaker = null;
@@ -865,7 +882,8 @@
       '<button type="button" class="btn" data-clock="pause" aria-keyshortcuts="P">' + (c.paused ? 'Resume' : 'Pause') + '</button>' +
       '<button type="button" class="btn btn-primary btn-big" data-clock="next" aria-keyshortcuts="Space ArrowRight PageDown">' + (c.idx + 1 === rows.length ? 'Finish' : 'Next slide') + '</button>' +
       '<button type="button" class="btn btn-quiet" data-clock="finish" aria-keyshortcuts="Escape">Stop and save</button>' +
-      '<button type="button" class="btn-link" data-clock="cancel">Discard this run</button></div></div>';
+      '<button type="button" class="btn-link" data-clock="cancel">Discard this run</button></div>' +
+      '<p class="clock-hint">Keys: Space, the right arrow or a clicker for the next slide; left arrow to go back; P to pause; Esc to stop and save.</p></div>';
   }
 
   var clockTimer = null;
@@ -889,7 +907,12 @@
     c.done += e;
     c.t0 = now();
   }
-  function stopClock() { if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } state.clock = null; }
+  function stopClock() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    var was = !!state.clock;
+    state.clock = null;
+    if (was && state.analysis) renderNav();
+  }
   function redrawClock(focusSel) {
     var el = $('#clock');
     if (el) el.innerHTML = clockHtml();
@@ -903,6 +926,7 @@
       if (clockTimer) clearInterval(clockTimer);
       clockTimer = setInterval(tickClock, 250);
       redrawClock('[data-clock="next"]');
+      renderNav();
       var el = $('#clock');
       if (el) el.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
       return;
@@ -972,9 +996,13 @@
     });
     if (!shown.length) out.push('<p class="empty">' + (total ? 'Nothing matches these filters.' : 'No issues found.') + '</p>');
     var folded = f.sev === 'all' && f.status !== 'done' ? shown.filter(function (it) { return it.severity === 'low' && !state.recent[it.id]; }) : [];
-    if (folded.length) shown = shown.filter(function (it) { return folded.indexOf(it) < 0; });
-    out.push('<ul class="issues stagger">' + shown.map(issueRow).join('') + '</ul>');
-    if (folded.length) out.push('<details class="fold" id="lowFold"' + (state.lowOpen ? ' open' : '') + '><summary>' + plural(folded.length, 'more thing') + ' to consider</summary><ul class="issues">' + folded.map(issueRow).join('') + '</ul></details>');
+    if (folded.length) shown = shown.filter(function (it) { return it.severity !== 'low' || state.recent[it.id] || f.sev !== 'all' || f.status === 'done'; });
+    // very big decks: draw the first rows and offer the rest, so the page stays quick
+    var limit = state.fixLimit || 60;
+    out.push('<ul class="issues stagger">' + shown.slice(0, limit).map(issueRow).join('') + '</ul>');
+    if (shown.length > limit) out.push('<p><button type="button" class="btn" data-more="fixes">Show ' + Math.min(100, shown.length - limit) + ' more of ' + (shown.length - limit) + '</button></p>');
+    if (folded.length) out.push('<details class="fold" id="lowFold"' + (state.lowOpen ? ' open' : '') + '><summary>' + plural(folded.length, 'more thing') + ' to consider</summary><ul class="issues">' + folded.slice(0, limit).map(issueRow).join('') + '</ul>' +
+      (folded.length > limit ? '<p><button type="button" class="btn" data-more="fixes">Show ' + Math.min(100, folded.length - limit) + ' more</button></p>' : '') + '</details>');
     out.push('</div><aside class="side-panel reveal" style="--i:1" id="takeaway"><h2 class="block">Take it away</h2><div class="takeaway" style="grid-template-columns:1fr">');
     var hasNew = Object.keys(state.newTitles).length > 0;
     takeawayHtml(a, hasNew, out);
@@ -1127,7 +1155,8 @@
       autosave();
       return;
     }
-    if (d.filter) { state.filters[d.filter] = d.val; state.recent = {}; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
+    if (d.more) { var y0 = window.pageYOffset; state.fixLimit = (state.fixLimit || 60) + 100; renderFixes(); window.scrollTo(0, y0); var mb = $('[data-more="fixes"]'); if (mb) mb.focus({ preventScroll: true }); return; }
+    if (d.filter) { state.filters[d.filter] = d.val; state.recent = {}; state.fixLimit = 60; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
   });
 
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
@@ -1163,7 +1192,8 @@
     if (state.newTitles[n]) toast('Title for slide ' + n + ' updated', 'It now appears in the read-across, the summary and the deck you can download from the Fix list.');
   }
   function refreshAfterTitles() {
-    renderStory(); renderNav(); renderSlides(); renderRehearse(); renderFixes(); renderHero();
+    analyse();
+    renderStory(); renderNav(); renderSlides(); renderNumbers(); renderRehearse(); renderFixes(); renderHero();
     autosave();
   }
 
@@ -1171,7 +1201,7 @@
 
   doc.addEventListener('input', function (e) {
     var t = e.target;
-    if (t.id === 'titleEdit') { $('#liveVerdict').innerHTML = liveVerdict(t.value); return; }
+    if (t.id === 'titleEdit') { $('#liveVerdict').innerHTML = liveVerdict(t.value, state.editing); return; }
     if (t.dataset && t.dataset.note) {
       var m = state.marks[t.dataset.note] || { status: 'open' };
       m.note = t.value;
@@ -1249,5 +1279,4 @@
   // ---------------------------------------------------------------- start
   loadSample('v1');
   switchView('deck', { scroll: false });
-  window.GhostDeckUI = { state: state, loadSample: loadSample, switchView: switchView };
 })();

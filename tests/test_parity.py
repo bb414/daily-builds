@@ -19,7 +19,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'companion'))
 
-from ghostdeck import dump, model  # noqa: E402
+from ghostdeck import dump, model, versions  # noqa: E402
 
 NODE = shutil.which('node')
 SAMPLES = os.path.join(ROOT, 'samples')
@@ -106,6 +106,20 @@ PROTOTYPE_WORDS_MD = (
     '## Constructor\n'
     '- toString\n'
     'Notes: constructor valueOf toString __proto__\n')
+AUDIT_OUTLINE = (
+    '## Agenda\n- Market\n- Riders\n- Plan\n- Next steps\n'
+    '## What we offer students in Brighton\n- Bikes for students\n'
+    '## What we do\n- Rent bikes\n'
+    '## Why Brighton is the best first city\n- Most students per mile\n'
+    '## Riders\n- Share 40% of riders in Brighton\n- Churn 12% among riders in Brighton\n'
+    '## Riders\n- Share 45% of the cost of rent in Leeds\n- Churn 15% among riders in Brighton\n'
+    'Notes: We will walk through the numbers on this slide and say why churn matters today.\n'
+    '## Who should run the pilot\n- The society\n'
+    '## Next steps: book the rooms by Friday\n'
+    'Notes: Agree the dates, book the rooms and tell the committee before the end of term please.\n')
+AUDIT_CSV = ('Slide no.,Title,Key points,Talking points,Description,Extra.\r\n'
+             '1,Costs rose 18% while income stayed flat,Room hire up; Catering up,Say it plainly and move on,More detail,x\r\n'
+             '2,What we offer,Bikes,,,\r\n')
 PROTOTYPE_WORDS_CSV = ('Slide,Title,Body,constructor\r\n'
                        '1,toString costs rose 10% in 2025,"valueOf; hasOwnProperty; constructor",x\r\n'
                        '2,Constructor,__proto__ and toLocaleString,y\r\n')
@@ -145,6 +159,8 @@ def synthetic_inputs():
         'image.bin': b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR',
         'utf16-outline.txt': '\ufeff# Plan\n## Costs fell 10% after the switch\n- Supplier change in March\n'.encode('utf-16-le'),
         'whitespace.md': whitespace.encode('utf-8'),
+        'audit-outline.md': AUDIT_OUTLINE.encode('utf-8'),
+        'audit-headings.csv': AUDIT_CSV.encode('utf-8'),
         'prototype-words.md': PROTOTYPE_WORDS_MD.encode('utf-8'),
         'prototype-words.csv': PROTOTYPE_WORDS_CSV.encode('utf-8'),
         'missing-slide.pptx': without_slide_relationship(os.path.join(SAMPLES, 'canva-export.pptx'), 'rId11'),
@@ -152,7 +168,23 @@ def synthetic_inputs():
         'unclosed.csv': 'Title,Body\r\nCosts rose 18%,"Room hire\r\nCatering\r\n'.encode('utf-8'),
         'lone-cr.csv': 'Title,Body\r\nCosts rose 18% while income stayed flat,"Room hire up\rCatering up Socials"\r\nIncome,\r\n'.encode('utf-8'),
         'blank-rows.csv': 'Title,Body,Speaker\r\n\r\nFirst point here,x,Ava\r\n,,Ben\r\nThird point,y,Cara\r\n'.encode('utf-8'),
+        'quarters.pptx': quarter_chart_deck(),
     }
+
+
+def quarter_chart_deck():
+    """Growth claims over quarters and over years: only years give "a year on average"."""
+    from ghostdeck.pptx_writer import build_pptx
+    chart_q = {'type': 'line', 'categories': ['Q1', 'Q2', 'Q3', 'Q4'], 'series': [{'name': 'Sales', 'values': [100, 110, 125, 150]}]}
+    chart_y = {'type': 'bar', 'categories': ['2022', '2024', '2026'], 'series': [{'name': 'Members', 'values': [80, 100, 120]}]}
+    spec = {'title': 'Quarters', 'slides': [
+        {'layout': 'content', 'title': 'Sales grew 20% over the year', 'bullets': ['Every quarter beat the last'], 'chart': chart_q},
+        {'layout': 'content', 'title': 'Membership grew 80% in four years', 'bullets': ['Two-yearly counts'], 'chart': chart_y},
+        {'layout': 'content', 'title': 'Bookings could pay back in 30 months', 'bullets': ['Payback from the model']},
+    ]}
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(build_pptx(spec, os.path.join(tmp, 'quarters.pptx')), 'rb') as f:
+            return f.read()
 
 
 @unittest.skipIf(NODE is None, 'Node.js is not installed')
@@ -257,6 +289,83 @@ class ParityTest(unittest.TestCase):
         self.assertIn('2 slides (2, 3) come after the closing slide but are not marked as an appendix, so they count towards the time.',
                       [i['message'] for i in two['issues']])
 
+    def test_audit_behaviours(self):
+        """Issue ids, wh-titles, percentages, agendas, timing floors, figure chips and CSV headings, in both languages."""
+        inputs = synthetic_inputs()
+        with tempfile.TemporaryDirectory() as tmp:
+            outs = {}
+            for name in ('audit-outline.md', 'audit-headings.csv'):
+                path = os.path.join(tmp, name)
+                with open(path, 'wb') as f:
+                    f.write(inputs[name])
+                outs[name] = self.assert_same(path, {})
+        out = outs['audit-outline.md']
+        ids = [i['id'] for i in out['issues']]
+        # two slides with the same title words, and a title of stop words only, get the slide number
+        self.assertIn('label-title|rider@5|', ids)
+        self.assertIn('label-title|rider@6|', ids)
+        self.assertIn('label-title|blank@3|', ids)
+        # "What we offer ..." names a topic; "Why Brighton is ..." makes a point
+        self.assertEqual([s['verdict'] for s in out['slides'][1:4]], ['label', 'label', 'action'])
+        self.assertFalse(model.looks_like_point('What we offer students in Brighton'))
+        self.assertTrue(model.looks_like_point('What we offer: cheaper bikes for students'))
+        # churn is quoted two ways; the shares are of different things
+        self.assertIn('figure-mismatch|deck|churn|pct', ids)
+        self.assertNotIn('figure-mismatch|deck|share|pct', ids)
+        self.assertIn('agenda-mismatch|agenda|no-sections', ids)
+        # a short note still takes 20 s on a content slide or next steps
+        self.assertEqual([(r['n'], r['secs']) for r in out['timing']['rows'] if r['fromNotes']], [(6, 20), (8, 20)])
+        self.assertEqual(out['titleHelp'][4]['help']['figures'], ['40% of riders', '12%'])
+        csv_out = outs['audit-headings.csv']
+        self.assertEqual(csv_out['deck']['warnings'][0]['message'],
+                         'Columns not used: description, extra. Columns are read when named Slide, Section, Title, Body, Notes, Source, Speaker or Chart.')
+        # a yearly rate only when the chart's categories are consecutive years
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'quarters.pptx')
+            with open(path, 'wb') as f:
+                f.write(inputs['quarters.pptx'])
+            q = self.assert_same(path, {})
+        claims = [i['message'] for i in q['issues'] if i['check'] == 'chart-claim']
+        self.assertEqual(len(claims), 2, claims)
+        self.assertIn('from Q1 to Q4 (14% a period on average)', claims[0])
+        self.assertIn('from 2022 to 2026 (22% a period on average)', claims[1])
+        self.assertTrue(any(i['message'].startswith('The title figure 30 months cannot be traced') for i in q['issues']))
+        self.assertEqual(model.a_or_an('8 min'), 'an')
+        self.assertEqual([model.a_or_an(t) for t in ('11:00', '18 min', '80 min', '10 min', '110 min', '1 min 8 s')], ['an', 'an', 'an', 'a', 'a', 'a'])
+
+    def test_version_comparison_matches(self):
+        """compareVersions and versions.compare pair slides and match issues the same way."""
+        v1, v2 = (os.path.join(SAMPLES, n) for n in ('case-deck-v1.pptx', 'case-deck-v2.pptx'))
+        with open(v1, 'rb') as f:
+            data = f.read()
+        retitled = model.retitle_pptx(data, model.read_any(data, 'v1.pptx'),
+                                      {'4': 'The UK market will be worth £420m by 2027', '11': 'Competitors have no theft cover'})['bytes']
+        script = ("const M=require(process.argv[1]);const fs=require('fs');"
+                  "const an=p=>M.analyse(M.readAny(new Uint8Array(fs.readFileSync(p)),'d.pptx'),{});"
+                  "const c=M.compareVersions(an(process.argv[2]),an(process.argv[3]));const ids=l=>l.map(i=>i.id);"
+                  "process.stdout.write(JSON.stringify([c.retitled,c.goneSlides,c.newSlides,ids(c.fixed),ids(c.added),ids(c.still)]));")
+        with tempfile.TemporaryDirectory() as tmp:
+            v1b = os.path.join(tmp, 'v1-retitled.pptx')
+            with open(v1b, 'wb') as f:
+                f.write(retitled)
+            for a, b in ((v1, v2), (v2, v1), (v1, v1), (v1, v1b)):
+                with self.subTest(before=os.path.basename(a), after=os.path.basename(b)):
+                    res = subprocess.run([NODE, '-e', script, os.path.join(ROOT, 'src', 'model.js'), a, b], capture_output=True, text=True, encoding='utf-8')
+                    self.assertEqual(res.returncode, 0, res.stderr)
+                    reviews = []
+                    for path in (a, b):
+                        with open(path, 'rb') as f:
+                            reviews.append({'name': os.path.basename(path), 'analysis': model.analyse(model.read_any(f.read(), 'd.pptx'), {})})
+                    d = versions.compare(*reviews)
+                    mine = [[{'was': o['n'], 'n': w['n'], 'from': o['title'], 'to': w['title']} for o, w in d['retitled']],
+                            [{'n': o['n'], 'title': o['title']} for o in d['removed']], [{'n': w['n'], 'title': w['title']} for w in d['added']],
+                            [i['id'] for i in d['fixed']], [i['id'] for i in d['new']], [i['id'] for i in d['open']]]
+                    self.assertEqual(json.loads(res.stdout), mine)
+                    if b == v1b:
+                        # slide 4 was retitled: its old label issue is fixed, its other issues are still open
+                        self.assertEqual([i['id'] for i in d['fixed'] if i['slide'] == 4], ['label-title|market-overview|'])
+                        self.assertTrue(any(i['slide'] == 11 and i['check'] == 'dense' for i in d['open']))
+
     def test_project_file_matches(self):
         """projectFile writes the same JSON text in both languages."""
         script = ("const M=require(process.argv[1]);const fs=require('fs');const p=process.argv[2];"
@@ -318,18 +427,25 @@ class ParityTest(unittest.TestCase):
         """The outputs that take rewritten titles agree too."""
         new_titles = {'2': 'Costs rose 18% while income stayed flat', '4': 'Market overview', '5': '',
                       '10': 'We recommend a pilot in Brighton next September', '3': 'Next steps: agree the budget by Friday'}
+        brief = VARIANTS[3]['brief']
         script = ("const M=require(process.argv[1]);const fs=require('fs');const p=process.argv[2];const nt=JSON.parse(process.argv[3]);"
-                  "const a=M.analyse(M.readAny(new Uint8Array(fs.readFileSync(p)),require('path').basename(p)),{});"
-                  "process.stdout.write(JSON.stringify([M.storylineMarkdown(a,nt),M.execSummary(a,nt),M.titleChanges(a,nt)]));")
+                  "const d=M.readAny(new Uint8Array(fs.readFileSync(p)),require('path').basename(p));const a=M.analyse(d,{});"
+                  "const b=M.analyse(d,{brief:process.argv[4],minutes:8},{newTitles:nt});"
+                  "process.stdout.write(JSON.stringify([M.storylineMarkdown(a,nt),M.execSummary(a,nt),M.titleChanges(a,nt),M.runSheetCsv(a,nt),"
+                  "M.pointsWithNewTitles(a,nt),b.brief,b.issues.map(i=>[i.id,i.message])]));")
         for path in sample_files():
             with self.subTest(sample=os.path.basename(path)):
-                res = subprocess.run([NODE, '-e', script, os.path.join(ROOT, 'src', 'model.js'), path, json.dumps(new_titles)],
+                res = subprocess.run([NODE, '-e', script, os.path.join(ROOT, 'src', 'model.js'), path, json.dumps(new_titles), brief],
                                      capture_output=True, text=True, encoding='utf-8')
                 self.assertEqual(res.returncode, 0, res.stderr)
                 with open(path, 'rb') as f:
-                    a = model.analyse(model.read_any(f.read(), os.path.basename(path)), {})
-                self.assertEqual(json.loads(res.stdout), [model.storyline_markdown(a, new_titles), model.exec_summary(a, new_titles),
-                                                          model.title_changes(a, new_titles)])
+                    deck = model.read_any(f.read(), os.path.basename(path))
+                a = model.analyse(deck, {})
+                b = model.analyse(deck, {'brief': brief, 'minutes': 8}, {'newTitles': new_titles})
+                self.assertEqual(json.loads(res.stdout), json.loads(json.dumps([
+                    model.storyline_markdown(a, new_titles), model.exec_summary(a, new_titles), model.title_changes(a, new_titles),
+                    model.run_sheet_csv(a, new_titles), model.points_with_new_titles(a, new_titles), b['brief'],
+                    [[i['id'], i['message']] for i in b['issues']]])))
 
     def test_helpers_match(self):
         """Formatting helpers agree on awkward values."""
@@ -360,14 +476,24 @@ class RehearsalParityTest(unittest.TestCase):
             {'at': '3', 'slides': [{'n': r['n'], 'secs': r['secs'] * 0.9} for r in rows if r['n'] != 7]},
             {'at': '4', 'slides': [{'n': 'bad', 'secs': 2}, {'n': 2, 'secs': 'x'}]},
         ]
+        new_titles = {'4': 'The UK market will be worth £420m by 2027', '11': ''}
         script = ("const M = require(process.argv[1]); const fs = require('fs');"
-                  "const a = M.analyse(M.readPptx(new Uint8Array(fs.readFileSync(process.argv[2])), 'v1'), {});"
-                  "const runs = JSON.parse(process.argv[3]); const out = {};"
-                  "for (let k = 1; k <= runs.length; k++) out[k] = { s: M.rehearsalSummary(a, runs.slice(0, k)), c: M.rehearsalCsv(a, runs.slice(0, k)) };"
+                  "const d = M.readPptx(new Uint8Array(fs.readFileSync(process.argv[2])), 'v1');"
+                  "const runs = JSON.parse(process.argv[3]); const nt = JSON.parse(process.argv[4]); const out = {};"
+                  "[{}, {minutes: 8}].forEach((st, v) => { const a = M.analyse(d, st);"
+                  "for (let k = 1; k <= runs.length; k++) out[v + '-' + k] = { s: M.rehearsalSummary(a, runs.slice(0, k)), c: M.rehearsalCsv(a, runs.slice(0, k), nt) }; });"
                   "process.stdout.write(JSON.stringify(out));")
-        res = subprocess.run(['node', '-e', script, os.path.join(ROOT, 'src', 'model.js'), path, json.dumps(runs)], capture_output=True, text=True, check=True)
-        py = {str(k): {'s': model.rehearsal_summary(a, runs[:k]), 'c': model.rehearsal_csv(a, runs[:k])} for k in range(1, len(runs) + 1)}
+        res = subprocess.run(['node', '-e', script, os.path.join(ROOT, 'src', 'model.js'), path, json.dumps(runs), json.dumps(new_titles)],
+                             capture_output=True, text=True, check=True)
+        deck = model.read_pptx(open(path, 'rb').read(), 'v1')
+        py = {}
+        for v, st in enumerate(({}, {'minutes': 8})):
+            a = model.analyse(deck, st)
+            for k in range(1, len(runs) + 1):
+                py['%d-%d' % (v, k)] = {'s': model.rehearsal_summary(a, runs[:k]), 'c': model.rehearsal_csv(a, runs[:k], new_titles)}
         self.assertEqual(json.loads(json.dumps(py)), json.loads(res.stdout))
+        self.assertIn('against an 8:00 slot', py['1-1']['s']['advice'])
+        self.assertIn('4,The UK market will be worth £420m by 2027,', py['0-1']['c'])
 
 
 if __name__ == '__main__':

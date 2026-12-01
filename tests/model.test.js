@@ -292,7 +292,7 @@ test('a review file round-trips with marks, new titles and the deck itself', () 
 
 test('the headline sentence and the version comparison', () => {
   const a1 = M.analyse(v1(), {}), a2 = M.analyse(v2(), {});
-  assert.equal(M.headline(a1, true), 'Read title by title, the sample case deck makes no point on <strong>5 of its 10</strong> content slides, and quotes the market as <span class="mark">£420m on slide 4</span> but <span class="mark">£450m on slide 13</span>.');
+  assert.equal(M.headline(a1, true), 'Read title by title, the sample case deck makes no point on <strong>5 of its 10</strong> content slides, and quotes the market figure as <span class="mark">£420m on slide 4</span> but <span class="mark">£450m on slide 13</span>.');
   assert.match(M.headline(a2, false), /^Read title by title, this deck makes a point on <strong>every one of its 9<\/strong>/);
   const c = M.compareVersions(a1, a2);
   assert.ok(c.fixed.length > 20);
@@ -391,8 +391,19 @@ test('the brief: questions are found and checked against the titles', () => {
   assert.ok(checks(a1).includes('brief-missing') && checks(a1).includes('brief-buried'));
   const a2 = M.analyse(v2(), { brief });
   assert.equal(a2.brief.asks.filter((q) => q.status === 'answered').length, 5);
-  assert.equal(a2.brief.asks.find((q) => /price/.test(q.text)).status, 'missing');
+  const price = a2.brief.asks.find((q) => /price/.test(q.text));
+  assert.equal(price.status, 'missing');
+  assert.deepEqual(price.nearWords, ['price'], 'a missing answer names the words the nearest slide shares');
+  assert.match(a2.issues.find((i) => i.check === 'brief-missing').message, /\(slide 17 mentions "price"\)\.$/);
   assert.deepEqual(M.analyse(v1(), {}).brief.asks, []);
   const noNumber = M.analyse(M.readOutline('## Brighton is the best city to launch first\n- Students like it\n## How we will price it\n- Cheaper than the bus'), { brief: 'How much should we charge per month for it?' });
   assert.ok(checks(noNumber).includes('brief-number') || checks(noNumber).includes('brief-missing'));
+});
+
+test('messages say what the figures are', () => {
+  const a = M.analyse(v1(), {});
+  const claim = a.issues.find((i) => i.check === 'chart-claim');
+  assert.match(claim.message, /from 2023 to 2026 \(12% a year on average\)/, 'year categories give a yearly rate');
+  const traced = a.issues.find((i) => i.check === 'title-figure' && i.slides[0] === 13);
+  assert.match(traced.message, /^The title figure 14 months cannot be traced/);
 });

@@ -174,6 +174,7 @@ class AppTest(unittest.TestCase):
     def test_rehearse_speakers_and_run_sheet(self):
         page = self.open()
         page.click('[data-view="rehearse"]')
+        self.assertIn('move slides 4 and 11 to the appendix ("Market overview" and "Competition")', page.inner_text("#view-rehearse .cutbox"))
         page.fill("#speakers2", "Ava, Ben, Cara")
         page.dispatch_event("#speakers2", "change")
         page.wait_for_selector("#view-rehearse .checks li")
@@ -279,6 +280,13 @@ class AppTest(unittest.TestCase):
         t0 = page.evaluate("performance.now()")
         page.click('[data-filter="status"][data-val="all"]')
         self.assertLess(page.evaluate("performance.now()") - t0, 2500)
+        # the fix list draws the first rows and offers the rest
+        rows = page.locator("#view-fixes ul.issues.stagger > li").count()
+        self.assertEqual(rows, 60)
+        more = page.locator('#view-fixes ul.issues.stagger ~ p [data-more="fixes"]')
+        self.assertIn("more of", more.inner_text())
+        more.click()
+        self.assertEqual(page.locator("#view-fixes ul.issues.stagger > li").count(), 160)
 
     def test_print_the_review_pack_and_cue_cards(self):
         page = self.open()

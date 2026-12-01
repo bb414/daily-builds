@@ -1199,8 +1199,8 @@
     n: /^(slide|slide ?(no|number|#)|no\.?|number|#|order|page)$/,
     section: /^(section|part|chapter|act|module|block)$/,
     title: /^((action |slide |headline )?titles?|headlines?|heading|so what|key message|message|takeaway)$/,
-    body: /^(body|content|contents|text|bullets?|points?|details?|supporting points?|evidence)$/,
-    notes: /^((speaker |presenter )?notes?|script|talk track|voiceover)$/,
+    body: /^(body|content|contents|text|bullets?|bullet points|points?|key points|main points|details?|supporting points?|evidence|description)$/,
+    notes: /^((speaker |presenter )?notes?|script|talk track|talking points|voiceover)$/,
     source: /^(sources?|data sources?|reference|references)$/,
     speaker: /^(speaker|presenter|owner|who|lead)$/,
     chart: /^(chart|visual|exhibit|graphic)$/
@@ -1216,7 +1216,7 @@
     if (!rows.length) throw DeckError('empty', 'The CSV file is empty.');
     var warnings = [];
     if (parsed.unclosedQuote) warnings.push({ slide: null, message: 'A quoted cell is never closed, so the last rows may have run together. Check the file in a spreadsheet.' });
-    var head = rows[0].map(function (h) { return norm(h).toLowerCase().replace(/[_:]+/g, ' ').replace(/\s+/g, ' ').trim(); });
+    var head = rows[0].map(function (h) { return norm(h).toLowerCase().replace(/[_:]+/g, ' ').replace(/[.]+$/, '').replace(/\s+/g, ' ').trim(); });
     var col = {};
     head.forEach(function (h, i) {
       Object.keys(CSV_COLUMNS).forEach(function (k) {
@@ -1241,7 +1241,7 @@
         for (var k in col) if (col[k] === i) return false;
         return true;
       });
-      if (ignored.length) warnings.push({ slide: null, message: 'Columns not used: ' + ignored.join(', ') + '.' });
+      if (ignored.length) warnings.push({ slide: null, message: 'Columns not used: ' + ignored.join(', ') + '. Columns are read when named Slide, Section, Title, Body, Notes, Source, Speaker or Chart.' });
     }
     function cell(r, k) { return col[k] === undefined ? '' : (r[col[k]] === undefined ? '' : r[col[k]]); }
     var items = [];
@@ -1522,6 +1522,7 @@
     'budget investment saving savings payback npv irr roi ebitda headcount staff employee employees attendance attendees ticket tickets ' +
     'sponsor sponsorship fee fees rent wage wages salary conversion retention demand volume orders visitor visitors downloads valuation ' +
     'funding loss losses breakeven capex opex tam sam som fleet bike bikes subscription subscriptions uplift penetration adoption ' +
+    'hire grant grants donation donations deposit prize ' +
     'utilisation utilization occupancy footfall basket aov ltv cac arpu income spend spending turnover').split(' ');
   var ANCHORS = dict();
   ANCHOR_WORDS.forEach(function (w) { ANCHORS[stem(w)] = true; });
@@ -1556,9 +1557,10 @@
         if (ANCHORS[st2] && d2 < best) { anchor = st2; anchorWord = after[j].w.toLowerCase(); best = d2; break; }
       }
       var years = nums.filter(function (o) { return o.unit === 'year' && sentenceOf(o.start) === sent; }).map(function (o) { return o.value; });
+      var ctx = uniq(toks.filter(function (t) { return sentenceOf(t.start) === sent && !/^\d/.test(t.w) && !STOP[t.w.toLowerCase()]; }).map(function (t) { return stem(t.w); }));
       return {
         text: num.text, value: num.value, unit: num.unit, tol: num.tol, decimals: num.decimals, scaleWord: num.scaleWord,
-        range: num.range, anchor: anchor, anchorWord: anchorWord, years: years, where: where
+        range: num.range, anchor: anchor, anchorWord: anchorWord, years: years, ctx: ctx, where: where
       };
     });
   }
@@ -1574,6 +1576,7 @@
     var m = Math.floor(s / 60), r = s % 60;
     return m + ':' + (r < 10 ? '0' : '') + r;
   }
+  function aOrAn(text) { return /^(8|1[18](?!\d))/.test(String(text)) ? 'an' : 'a'; }
   function fmtDuration(sec) {
     var s = Math.max(0, roundHalfUp(sec));
     var m = Math.floor(s / 60), r = s % 60;
@@ -1642,9 +1645,13 @@
     return s;
   }
 
+  var WH_START_RE = /^(what|how|who|why|where|when|which)\s/i;
+  var WH_POINT_RE = /\b(is|are|was|were|will|would|should|must|can|could)\b/i;
   function looksLikePoint(title) {
     var w = countWords(title);
     if (!w) return false;
+    var t = norm(title);
+    if (WH_START_RE.test(t) && t.indexOf(':') < 0 && t.indexOf(',') < 0 && !WH_POINT_RE.test(words(t).slice(2).join(' '))) return false;
     if (w >= 4 && verbEvidence(title)) return true;
     var figs = findNumbers(title).filter(function (f) { return f.unit !== 'year'; });
     return figs.length > 0 && w >= 6;
@@ -1727,8 +1734,9 @@
 
   function titleKey(t) { return contentStems(t).slice(0, 8).join('-') || 'blank'; }
 
-  function analyse(deck, settingsIn) {
+  function analyse(deck, settingsIn, opts) {
     var s = settingsFrom(settingsIn);
+    var newTitles = opts && opts.newTitles ? opts.newTitles : {};
     var info = deck.slides.map(slideInfo);
     markRoles(deck, info, s);
     var sections = buildSections(deck, info);
@@ -1736,10 +1744,11 @@
     info.forEach(function (x) { byN[x.n] = x; });
     var issues = [];
     var ids = dict();
-    var keyCache = dict();
+    var keyCount = dict();
+    info.forEach(function (x) { x.tkey = titleKey(x.title); keyCount[x.tkey] = (own(keyCount, x.tkey) ? keyCount[x.tkey] : 0) + 1; });
+    info.forEach(function (x) { if (x.tkey === 'blank' || keyCount[x.tkey] > 1) x.tkey = x.tkey + '@' + x.n; });
     function add(check, severity, slide, key, message, fix, slides, detail) {
-      if (slide && !own(keyCache, slide)) keyCache[slide] = titleKey(byN[slide].title);
-      var id = check + '|' + (slide ? keyCache[slide] : 'deck') + '|' + (key || '');
+      var id = check + '|' + (slide ? byN[slide].tkey : 'deck') + '|' + (key || '');
       if (ids[id]) return;
       ids[id] = true;
       var issue = {
@@ -1753,7 +1762,7 @@
     var flow = presented.filter(function (x) { return x.role !== 'title' && x.role !== 'agenda' && x.role !== 'divider' && x.role !== 'close' && x.role !== 'appendix'; });
 
     storylineChecks(deck, info, presented, flow, sections, s, add, byN);
-    var brief = briefChecks(deck, info, s, add);
+    var brief = briefChecks(deck, info, s, add, newTitles);
     slideChecks(info, s, add);
     numberChecks(info, add);
     termChecks(info, add);
@@ -1931,6 +1940,11 @@
     var secNames = sections.filter(function (sc) { return agenda && sc.slides[0] > agenda.n; }).map(function (sc) { return sc.name; }).filter(function (nm) {
       return nm && !DEFAULT_SECTION_RE.test(nm) && !APPENDIX_RE.test(nm) && !CLOSE_RE.test(nm);
     });
+    if (agenda && secNames.length < 2) {
+      var listed = agenda.bodyParas.filter(function (p) { return p.level === 0 && countWords(p.text) >= 1; }).length;
+      if (listed >= 3) add('agenda-mismatch', 'low', agenda.n, 'no-sections', 'The agenda lists ' + listed + ' parts, but the deck has ' + (secNames.length ? 'only one section divider' : 'no section dividers') + ' to show where each part starts.',
+        'Add a divider (or a PowerPoint section) for each agenda item, or drop the agenda.');
+    }
     if (agenda && secNames.length >= 2) {
       var items = agenda.bodyParas.filter(function (p) { return p.level === 0 && countWords(p.text) >= 1; }).map(function (p) { return p.text.replace(/^\d+[.)]\s*/, ''); });
       if (items.length >= 2) {
@@ -2015,20 +2029,26 @@
     return asks.slice(0, 20);
   }
 
-  function briefChecks(deck, info, s, add) {
+  // "a", "a" and "b", "a", "b" and "c"
+  function quoteList(ws) {
+    var q = ws.map(function (w) { return '"' + w + '"'; });
+    return q.length < 2 ? q.join('') : q.slice(0, -1).join(', ') + ' and ' + q[q.length - 1];
+  }
+
+  function briefChecks(deck, info, s, add, newTitles) {
     var asks = readBrief(s.brief);
     if (!asks.length) return { asks: [] };
-    var named = dict();
-    contentStems(deck.title || '').concat(contentStems(info[0] ? info[0].title : '')).forEach(function (w) { named[w] = true; });
     var cands = info.filter(function (x) { return (x.presented || x.inAppendix) && !x.hidden && CONTENTISH[x.role]; });
     var sets = cands.map(function (x) {
       var t = dict(), b = dict();
-      contentStems(x.title).forEach(function (w) { t[w] = true; });
+      var nt = newTitles && own(newTitles, x.n) ? norm(newTitles[x.n]) : '';
+      var title = nt || x.title;
+      contentStems(title).forEach(function (w) { t[w] = true; });
       var body = x.raw.paras.map(function (p) { return p.text; });
       x.raw.tables.forEach(function (tb) { tb.rows.forEach(function (r) { body = body.concat(r); }); });
       x.raw.charts.forEach(function (c) { body.push(c.title); c.series.forEach(function (se) { body.push(se.name); }); });
       contentStems(body.join(' ')).forEach(function (w) { b[w] = true; });
-      var figs = x.figTitle.concat(x.figBody, x.figTables).filter(function (f) { return f.unit !== 'year'; }).length + x.charts;
+      var figs = (nt ? figuresIn(nt, 'title') : x.figTitle).concat(x.figBody, x.figTables).filter(function (f) { return f.unit !== 'year'; }).length + x.charts;
       return { x: x, t: t, b: b, figs: figs };
     });
     var df = dict();
@@ -2036,9 +2056,12 @@
       var seen = dict();
       Object.keys(st.t).concat(Object.keys(st.b)).forEach(function (w) { if (!seen[w]) { seen[w] = true; df[w] = (own(df, w) ? df[w] : 0) + 1; } });
     });
+    // a word on most slides (usually the company's name) says nothing about where an answer is
+    var common = dict();
+    Object.keys(df).forEach(function (w) { if (sets.length >= 3 && df[w] * 5 >= sets.length * 3) common[w] = true; });
     var out = [];
     asks.forEach(function (q, qi) {
-      var stems = uniq(contentStems(q)).filter(function (w) { return !ASK_GENERIC[w] && !named[w]; });
+      var stems = uniq(contentStems(q)).filter(function (w) { return !ASK_GENERIC[w] && !common[w]; });
       if (!stems.length) return;
       // words found on few slides say more about where the answer is than words found everywhere
       var best = null, bestScore = 0, bestT = 0, bestAll = 0;
@@ -2051,17 +2074,23 @@
         if (st.x.inAppendix) score = score / 2;
         if (score > bestScore) { best = st; bestScore = score; bestT = tShared; bestAll = all; }
       });
-      var tc = best ? bestT / stems.length : 0, cc = best ? bestAll / stems.length : 0;
-      var status = 'missing';
-      if (best && !best.x.inAppendix && tc >= 0.5) status = 'answered';
-      else if (best && (cc >= 0.5 || (tc > 0 && cc >= 0.34))) status = 'buried';
+      // the question's own words that the nearest slide shares, as the brief wrote them
+      var said = dict();
+      words(q).forEach(function (w) { var l = w.toLowerCase(); if (STOP[l] || /^\d/.test(l) || l.length < 2) return; var k = stem(l); if (!own(said, k)) said[k] = w; });
+      var shared = best ? stems.filter(function (w) { return best.t[w] || best.b[w]; }).map(function (w) { return own(said, w) ? said[w] : w; }) : [];
+      var n = stems.length, status = 'missing';
+      if (best && !best.x.inAppendix && bestT * 2 >= n) status = 'answered';
+      else if (best && (bestAll * 2 >= n || (bestT > 0 && bestAll * 3 >= n))) status = 'buried';
       var needsNumber = NUMBER_CUE_RE.test(q);
       var hasNumber = best ? best.figs > 0 : false;
-      var item = { text: q, status: status, slide: status === 'missing' ? null : best.x.n, needsNumber: needsNumber, hasNumber: hasNumber, appendix: !!(best && best.x.inAppendix) };
+      var item = {
+        text: q, status: status, slide: status === 'missing' ? null : best.x.n, near: best ? best.x.n : null, nearWords: shared,
+        needsNumber: needsNumber, hasNumber: hasNumber, appendix: !!(best && best.x.inAppendix)
+      };
       out.push(item);
       var key = stems.slice(0, 6).join('-') || String(qi);
       if (status === 'missing') {
-        add('brief-missing', 'high', null, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it.',
+        add('brief-missing', 'high', null, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it' + (best ? ' (slide ' + best.x.n + ' mentions ' + quoteList(shared) + ').' : '.'),
           'Add a slide whose title gives the answer, or say on the summary slide why it is out of scope.');
       } else if (status === 'buried') {
         add('brief-buried', 'medium', best.x.n, key, 'The brief asks "' + clip(q, 120) + '". Slide ' + best.x.n + (best.x.inAppendix ? ' answers it, but only in the appendix.' : ' touches on it only in its body, so a reader skimming the titles never sees the answer.'),
@@ -2136,7 +2165,7 @@
       // Figures need a source
       var tableFigs = x.figTables.filter(function (f) { return f.unit !== 'year'; }).length;
       var bodyFigs = x.figBody.filter(function (f) { return f.unit !== 'year' && f.where === 'body'; }).length;
-      var hasSource = x.sources.length > 0 || /\bsources?\b/i.test(x.notes) || x.role === 'summary';
+      var hasSource = x.sources.length > 0 || /\bsources?\b/i.test(x.notes) || x.role === 'summary' || x.inAppendix;
       if (!hasSource && (x.charts > 0 || tableFigs >= 2)) {
         add('no-source', 'medium', x.n, '', 'Slide ' + x.n + ' shows ' + (x.charts ? (x.charts === 1 ? 'a chart' : x.charts + ' charts') : 'a table of figures') + ' with no source line.', 'Add "Source: ..." under the exhibit: where the data came from and when.');
       } else if (!hasSource && bodyFigs >= 3) {
@@ -2162,9 +2191,18 @@
         if (figureOnSlide(f, x)) return;
         var elsewhere = everywhere.filter(function (e) { return e.n !== x.n && sameFigure(f, e.f); }).map(function (e) { return e.n; });
         if (elsewhere.length) add('title-figure', 'low', x.n, f.text, 'The title figure ' + f.text + ' is not on slide ' + x.n + ' itself; it appears on ' + (elsewhere.length === 1 ? 'slide ' : 'slides ') + listSlides(uniq(elsewhere)) + '.', 'Show it on this slide too (a callout or the chart label), so the title is proved where it is claimed.');
-        else add('title-figure', 'medium', x.n, f.text, 'The title figure ' + f.text + ' cannot be traced: it is not in the body, a table, a chart or the notes of any slide.', 'Show where it comes from: put the number and its source on the slide.');
+        else add('title-figure', f.unit === 'num' && !f.scaleWord ? 'low' : 'medium', x.n, f.text, 'The title figure ' + figWord(f, x.title) + ' cannot be traced: it is not in the body, a table, a chart or the notes of any slide.', 'Show where it comes from: put the number and its source on the slide.');
       });
     });
+  }
+
+  // a plain number with the word after it in the title ("14 months"), so the message reads
+  function figWord(f, title) {
+    if (f.unit !== 'num' || f.scaleWord) return f.text;
+    var i = title.indexOf(f.text);
+    if (i < 0) return f.text;
+    var m = /^[ \u00a0]+([A-Za-z][A-Za-z'-]*)/.exec(title.slice(i + f.text.length));
+    return m && !STOP[m[1].toLowerCase()] ? f.text + ' ' + m[1] : f.text;
   }
 
   function sameFigure(a, b) {
@@ -2207,6 +2245,12 @@
     return false;
   }
 
+  // categories that are consecutive years, so the average step is a yearly rate
+  function yearly(change) {
+    var a = String(change.from).trim(), b = String(change.to).trim();
+    return /^\d{4}$/.test(a) && /^\d{4}$/.test(b) && parseInt(b, 10) - parseInt(a, 10) === change.steps;
+  }
+
   function chartCheck(x) {
     var t = x.title;
     if (!t || !x.raw.charts.length) return null;
@@ -2226,7 +2270,7 @@
     if (!change) return null;
     var span = change.from && change.to ? ' from ' + change.from + ' to ' + change.to : '';
     var actual = 'the chart\'s ' + (change.series ? '"' + change.series + '" ' : '') + 'figures ' + (change.change >= 0 ? 'rise ' : 'fall ') + fmtPct(Math.abs(change.change)) + span +
-      (change.cagr !== null && change.steps > 1 ? ' (' + fmtPct(Math.abs(change.cagr)) + ' a step on average)' : '');
+      (change.cagr !== null && change.steps > 1 ? ' (' + fmtPct(Math.abs(change.cagr)) + (yearly(change) ? ' a year' : ' a period') + ' on average)' : '');
     if (up && !down && change.change < 0) return { key: 'direction', message: 'The title says up, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
     if (down && !up && change.change > 0 && !mult) return { key: 'direction', message: 'The title says down, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
     if (mult) {
@@ -2274,6 +2318,7 @@
             return B.items.some(function (b) {
               if (a.n === b.n) return false;
               if (a.f.years.length && b.f.years.length && !a.f.years.some(function (y) { return b.f.years.indexOf(y) >= 0; })) return false;
+              if (a.f.unit === 'pct' && jaccard(a.f.ctx, b.f.ctx) < 0.34) return false;
               return true;
             });
           });
@@ -2423,11 +2468,14 @@
   // ------------------------------------------------------------------
   // Timing: how long each slide takes, who speaks when, what to cut
   // ------------------------------------------------------------------
-  var ROLE_SECONDS = { title: 20, agenda: 25, divider: 8, summary: 60, recommendation: 50, nextsteps: 40, close: 10, content: 40 };
+  var ROLE_SECONDS = { title: 20, agenda: 25, divider: 8, summary: 60, recommendation: 50, nextsteps: 30, close: 10, content: 40 };
 
   function slideSeconds(x, s) {
     if (!x.presented) return 0;
-    if (x.notesWords >= 15) return roundHalfUp(x.notesWords / s.wpm * 60) + 5;
+    if (x.notesWords >= 15) {
+      var fromNotes = roundHalfUp(x.notesWords / s.wpm * 60) + 5;
+      return CONTENTISH[x.role] ? Math.max(20, fromNotes) : fromNotes;
+    }
     var base = ROLE_SECONDS[x.role] !== undefined ? ROLE_SECONDS[x.role] : 40;
     return roundHalfUp(Math.min(240, base + x.words * 0.3 + 15 * (x.charts + x.tables + x.plannedCharts)));
   }
@@ -2497,10 +2545,10 @@
     var limit = timing.limit;
     if (!timing.rows.length) return;
     if (timing.total > limit * 1.05) {
-      add('over-time', 'high', null, '', 'At the pace estimated, the deck takes about ' + fmtDuration(timing.total) + ' for a ' + fmtDuration(limit) + ' slot: ' + fmtDuration(timing.total - limit) + ' over.',
+      add('over-time', 'high', null, '', 'At the pace estimated, the deck takes about ' + fmtDuration(timing.total) + ' for ' + aOrAn(fmtDuration(limit)) + ' ' + fmtDuration(limit) + ' slot: ' + fmtDuration(timing.total - limit) + ' over.',
         timing.cuts.length ? 'Move ' + (timing.cuts.length === 1 ? 'slide ' : 'slides ') + listSlides(timing.cuts.map(function (c) { return c.n; })) + ' to the appendix (titles that make no point go first, then slides the executive summary does not lean on), or cut words from the notes.' : 'Cut words from the notes or move detail to the appendix.');
     } else if (timing.total < limit * 0.6 && limit >= 300) {
-      add('under-time', 'low', null, '', 'The deck takes about ' + fmtDuration(timing.total) + ' of a ' + fmtDuration(limit) + ' slot, leaving a lot of time unused.', 'Fine if you want long questions; otherwise add the evidence a sceptic would ask for.');
+      add('under-time', 'low', null, '', 'The deck takes about ' + fmtDuration(timing.total) + ' of ' + aOrAn(fmtDuration(limit)) + ' ' + fmtDuration(limit) + ' slot, leaving a lot of time unused.', 'Fine if you want long questions; otherwise add the evidence a sceptic would ask for.');
     }
     timing.rows.forEach(function (r) {
       if (r.secs > Math.max(90, limit * 0.2) && r.role !== 'title') add('slide-hog', 'low', r.n, '', 'Slide ' + r.n + ' takes about ' + fmtDuration(r.secs) + ', ' + fmtPct(r.secs / limit * 100) + ' of the slot.', 'Split it into two slides with one point each, or trim the notes.');
@@ -2527,11 +2575,20 @@
       return { text: p.text.replace(/[.;:]+$/, ''), figures: findNumbers(p.text).filter(function (f) { return f.unit !== 'year'; }).length };
     });
     lines.sort(function (a, b) { return (b.figures - a.figures) || (countWords(a.text) - countWords(b.text)); });
+    // each figure with the words that follow it, as written ("18% of subscribers")
     var figures = [];
     sl.paras.forEach(function (p) {
-      figuresIn(p.text, 'body').forEach(function (f) {
-        if (f.unit === 'year' || !f.anchor) return;
-        var phrase = f.text + ' ' + f.anchor;
+      if (p.kind === 'source' || p.kind === 'note') return;
+      findNumbers(p.text).forEach(function (f) {
+        if (f.unit === 'year' || f.range) return;
+        var next = /^\s+([^\s,.;:()]+)(?:\s+([^\s,.;:()]+))?/.exec(p.text.slice(f.end));
+        var tail = '';
+        if (next) {
+          var w1 = next[1], w2 = next[2] || '', l1 = w1.toLowerCase(), stop2 = !w2 || STOP[w2.toLowerCase()] || /^\d/.test(w2);
+          if (/^(of|per|a|an)$/.test(l1)) tail = stop2 ? '' : ' ' + w1 + ' ' + w2;
+          else if (!STOP[l1] && !/^\d/.test(w1)) tail = ' ' + w1 + (stop2 ? '' : ' ' + w2);
+        }
+        var phrase = norm(f.text + tail);
         if (figures.indexOf(phrase) < 0) figures.push(phrase);
       });
     });
@@ -2582,6 +2639,17 @@
     return map;
   }
 
+  // Content titles that make a point once the rewritten titles are counted
+  function pointsWithNewTitles(analysis, newTitles) {
+    var k = 0;
+    analysis.slides.forEach(function (x) {
+      if (!x.presented || (x.role !== 'content' && x.role !== 'recommendation')) return;
+      var nt = newTitles && own(newTitles, x.n) ? norm(newTitles[x.n]) : '';
+      if (nt ? looksLikePoint(nt) : x.verdict === 'action') k++;
+    });
+    return k;
+  }
+
   function storylineMarkdown(analysis, newTitles) {
     var out = [];
     var name = analysis.deckTitle || analysis.deckName;
@@ -2589,7 +2657,7 @@
     out.push('');
     var sm = analysis.summary;
     var byN = slidesByN(analysis);
-    out.push('Read title by title: ' + sm.actionTitles + ' of ' + sm.checkedTitles + ' content titles make a point. ' + sm.presented + ' slides presented' + (sm.appendix ? ', ' + sm.appendix + ' in the appendix' : '') + '.');
+    out.push('Read title by title: ' + pointsWithNewTitles(analysis, newTitles) + ' of ' + sm.checkedTitles + ' content titles make a point. ' + sm.presented + ' slides presented' + (sm.appendix ? ', ' + sm.appendix + ' in the appendix' : '') + '.');
     analysis.sections.forEach(function (sc) {
       var shown = sc.slides.filter(function (n) { var x = byN[n]; return x && !x.hidden; });
       if (!shown.length) return;
@@ -2637,10 +2705,10 @@
     return lines.join('\n') + '\n';
   }
 
-  function runSheetCsv(analysis) {
+  function runSheetCsv(analysis, newTitles) {
     var lines = [csvLine(['Start', 'Slide', 'Title', 'Speaker', 'Seconds', 'Ends at', 'Timed from'])];
     analysis.timing.rows.forEach(function (r) {
-      lines.push(csvLine([fmtTime(r.start), r.n, r.title, r.speaker || '', r.secs, fmtTime(r.start + r.secs), r.fromNotes ? 'Speaker notes' : 'Estimate']));
+      lines.push(csvLine([fmtTime(r.start), r.n, effectiveTitle(analysis, newTitles, r.n), r.speaker || '', r.secs, fmtTime(r.start + r.secs), r.fromNotes ? 'Speaker notes' : 'Estimate']));
     });
     return lines.join('\r\n') + '\r\n';
   }
@@ -2920,7 +2988,7 @@
     if (notReached.length) {
       bits.push('Your last run stopped after slide ' + rows[lastTimed].n + ': ' + fmtTime(total) + ' for slides planned at ' + fmtTime(plannedTimed) + ', so ' + (notReached.length === 1 ? 'slide ' : 'slides ') + listSlides(notReached) + ' still use the estimate.');
     } else {
-      bits.push('Your last run took ' + fmtTime(total) + ' against a ' + fmtTime(t.limit) + ' slot' + (total > t.limit ? ': ' + fmtDuration(total - t.limit) + ' over.' : ': ' + fmtDuration(t.limit - total) + ' to spare.'));
+      bits.push('Your last run took ' + fmtTime(total) + ' against ' + aOrAn(fmtTime(t.limit)) + ' ' + fmtTime(t.limit) + ' slot' + (total > t.limit ? ': ' + fmtDuration(total - t.limit) + ' over.' : ': ' + fmtDuration(t.limit - total) + ' to spare.'));
     }
     var earlier = out.runs.slice(0, -1).filter(function (r) { return r.complete; });
     if (earlier.length && !notReached.length) {
@@ -2934,14 +3002,14 @@
     return out;
   }
 
-  function rehearsalCsv(analysis, runsIn) {
+  function rehearsalCsv(analysis, runsIn, newTitles) {
     var runs = cleanRuns(runsIn);
     var head = ['Slide', 'Title', 'Planned seconds'];
     runs.forEach(function (r, i) { head.push('Run ' + (i + 1) + ' seconds'); });
     var lines = [csvLine(head)];
     var per = runs.map(function (r) { var m = dict(); r.slides.forEach(function (x) { m[x.n] = (own(m, x.n) ? m[x.n] : 0) + x.secs; }); return m; });
     analysis.timing.rows.forEach(function (row) {
-      lines.push(csvLine([row.n, row.title, row.secs].concat(per.map(function (m) { return own(m, row.n) ? m[row.n] : ''; }))));
+      lines.push(csvLine([row.n, effectiveTitle(analysis, newTitles, row.n), row.secs].concat(per.map(function (m) { return own(m, row.n) ? m[row.n] : ''; }))));
     });
     var totals = ['', 'Total', analysis.timing.total];
     runs.forEach(function (r) { var t = 0; r.slides.forEach(function (x) { t += x.secs; }); totals.push(t); });
@@ -2971,7 +3039,7 @@
     var mm = a.issues.filter(function (it) { return it.check === 'figure-mismatch' && it.detail && it.detail.values.length >= 2; })[0];
     if (mm) {
       var v = mm.detail.values;
-      parts.push('quotes the ' + escapeXml(mm.detail.metric) + ' as <span class="mark">' + escapeXml(v[0].text) + ' on ' + (v[0].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[0].slides) +
+      parts.push('quotes the ' + escapeXml(mm.detail.metric) + ' figure as <span class="mark">' + escapeXml(v[0].text) + ' on ' + (v[0].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[0].slides) +
         '</span> but <span class="mark">' + escapeXml(v[1].text) + ' on ' + (v[1].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[1].slides) + '</span>');
     } else if (a.settings.mode === 'live' && a.timing.over > a.timing.limit * 0.05) {
       parts.push('runs <strong>' + fmtDuration(a.timing.over) + ' over</strong> its ' + fmtDuration(a.timing.limit) + ' slot');
@@ -3017,17 +3085,25 @@
   }
   function compareVersions(before, after) {
     var pairs = matchSlides(before.slides, after.slides);
-    var oldMatched = dict(), newMatched = dict(), oldIds = dict(), newIds = dict();
-    pairs.forEach(function (p) { oldMatched[p[0].n] = true; newMatched[p[1].n] = true; });
-    before.issues.forEach(function (it) { oldIds[it.id] = true; });
-    after.issues.forEach(function (it) { newIds[it.id] = true; });
+    var oldMatched = dict(), newMatched = dict(), oldIds = dict(), newIds = dict(), moved = dict();
+    pairs.forEach(function (p) { oldMatched[p[0].n] = true; newMatched[p[1].n] = true; moved[p[0].n] = p[1].n; });
+    // An issue on a slide is the same issue when the slide is the same slide (paired above, even if
+    // retitled) and the check and its detail match; deck-wide issues are matched by their id
+    function sig(it, map) {
+      if (!it.slide) return it.id;
+      var rest = it.id.split('|').slice(2).join('|');
+      var n = map ? (own(map, it.slide) ? map[it.slide] : 'gone' + it.slide) : it.slide;
+      return it.check + '|@' + n + '|' + rest;
+    }
+    before.issues.forEach(function (it) { oldIds[sig(it, moved)] = true; });
+    after.issues.forEach(function (it) { newIds[sig(it, null)] = true; });
     return {
       retitled: pairs.filter(function (p) { return p[0].title !== p[1].title; }).map(function (p) { return { was: p[0].n, n: p[1].n, from: p[0].title, to: p[1].title }; }),
       goneSlides: before.slides.filter(function (o) { return !oldMatched[o.n]; }).map(function (o) { return { n: o.n, title: o.title }; }),
       newSlides: after.slides.filter(function (w) { return !newMatched[w.n]; }).map(function (w) { return { n: w.n, title: w.title }; }),
-      fixed: before.issues.filter(function (it) { return !newIds[it.id]; }),
-      added: after.issues.filter(function (it) { return !oldIds[it.id]; }),
-      still: after.issues.filter(function (it) { return oldIds[it.id]; })
+      fixed: before.issues.filter(function (it) { return !newIds[sig(it, moved)]; }),
+      added: after.issues.filter(function (it) { return !oldIds[sig(it, null)]; }),
+      still: after.issues.filter(function (it) { return oldIds[sig(it, null)]; })
     };
   }
 
@@ -3042,7 +3118,7 @@
     issuesCsv: issuesCsv, storylineMarkdown: storylineMarkdown, execSummary: execSummary, runSheetCsv: runSheetCsv,
     titleChanges: titleChanges, retitlePptx: retitlePptx, projectFile: projectFile, readProject: readProject,
     templateCsv: templateCsv, listSlides: listSlides, fmtTime: fmtTime, fmtDuration: fmtDuration, fmtPct: fmtPct, fixed: fixed,
-    headline: headline, compareVersions: compareVersions, rehearsalSummary: rehearsalSummary, rehearsalCsv: rehearsalCsv,
+    headline: headline, compareVersions: compareVersions, pointsWithNewTitles: pointsWithNewTitles, aOrAn: aOrAn, rehearsalSummary: rehearsalSummary, rehearsalCsv: rehearsalCsv,
     exportPptx: exportPptx, commentPlan: commentPlan, readComments: readComments, readBrief: readBrief
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

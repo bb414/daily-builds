@@ -5,9 +5,10 @@ Slides are paired in order: two slides can pair when their normalised titles
 are identical, or the Jaccard index of the content words of their titles (or,
 for slides with some body text, of their bodies) is at least 0.5,
 and the pairing that keeps the slide order with the most similarity wins
-(identical titles count double). Issues are compared by id; an id names the
-check, the slide's title words and a detail, so it survives slides moving
-but not a slide being retitled.
+(identical titles count double). An issue on a slide is the same issue when
+it sits on the paired slide (even if that slide was retitled) and its check
+and detail match; issues about the whole deck are compared by id. This is
+compareVersions() in src/model.js.
 """
 
 from . import model
@@ -55,19 +56,31 @@ def compare(before, after):
     """What changed between two reviews (each {'name', 'analysis'})."""
     old, new = before['analysis']['slides'], after['analysis']['slides']
     pairs = match_slides(old, new)
-    old_matched = {o['n'] for o, _ in pairs}
-    new_matched = {w['n'] for _, w in pairs}
-    old_ids = {it['id'] for it in before['analysis']['issues']}
-    new_ids = {it['id'] for it in after['analysis']['issues']}
+    moved = {o['n']: w['n'] for o, w in pairs}
+    new_matched = set(moved.values())
+    old_sigs = {_signature(it, moved) for it in before['analysis']['issues']}
+    new_sigs = {_signature(it, None) for it in after['analysis']['issues']}
     return {
         'before': before, 'after': after,
         'retitled': [(o, w) for o, w in pairs if o['title'] != w['title']],
-        'removed': [o for o in old if o['n'] not in old_matched],
+        'removed': [o for o in old if o['n'] not in moved],
         'added': [w for w in new if w['n'] not in new_matched],
-        'fixed': [it for it in before['analysis']['issues'] if it['id'] not in new_ids],
-        'new': [it for it in after['analysis']['issues'] if it['id'] not in old_ids],
-        'open': [it for it in after['analysis']['issues'] if it['id'] in old_ids],
+        'fixed': [it for it in before['analysis']['issues'] if _signature(it, moved) not in new_sigs],
+        'new': [it for it in after['analysis']['issues'] if _signature(it, None) not in old_sigs],
+        'open': [it for it in after['analysis']['issues'] if _signature(it, None) in old_sigs],
     }
+
+
+def _signature(issue, moved):
+    """What makes two issues the same: the check, the (paired) slide and the detail; the id for deck-wide issues.
+
+    moved maps an old slide number to its paired new one; None means the issue is already in the new deck.
+    """
+    if not issue['slide']:
+        return issue['id']
+    rest = '|'.join(issue['id'].split('|')[2:])
+    n = issue['slide'] if moved is None else moved.get(issue['slide'], 'gone%s' % issue['slide'])
+    return '%s|@%s|%s' % (issue['check'], n, rest)
 
 
 def where(issue):

@@ -1426,13 +1426,14 @@ CSV_COLUMNS = {
     'n': _rx(r'^(slide|slide ?(no|number|#)|no\.?|number|#|order|page)$'),
     'section': _rx(r'^(section|part|chapter|act|module|block)$'),
     'title': _rx(r'^((action |slide |headline )?titles?|headlines?|heading|so what|key message|message|takeaway)$'),
-    'body': _rx(r'^(body|content|contents|text|bullets?|points?|details?|supporting points?|evidence)$'),
-    'notes': _rx(r'^((speaker |presenter )?notes?|script|talk track|voiceover)$'),
+    'body': _rx(r'^(body|content|contents|text|bullets?|bullet points|points?|key points|main points|details?|supporting points?|evidence|description)$'),
+    'notes': _rx(r'^((speaker |presenter )?notes?|script|talk track|talking points|voiceover)$'),
     'source': _rx(r'^(sources?|data sources?|reference|references)$'),
     'speaker': _rx(r'^(speaker|presenter|owner|who|lead)$'),
     'chart': _rx(r'^(chart|visual|exhibit|graphic)$'),
 }
 _HEAD_PUNCT_RE = re.compile('[_:]+')
+_HEAD_DOTS_RE = re.compile(r'[.]+\Z')
 _WS_RUN_RE = _rx(r'\s+')
 _CSV_BODY_SPLIT_RE = _rx(r'\r\n|\r|\n|;\s+|\s+\|\s+')
 _CSV_BULLET_RE = _rx(r'^(\s*)(?:[-*+\u2022]|\d+[.)])?\s*([\s\S]*)$')
@@ -1450,7 +1451,7 @@ def read_ghost_csv(text, name=''):
     warnings = []
     if parsed['unclosedQuote']:
         warnings.append({'slide': None, 'message': 'A quoted cell is never closed, so the last rows may have run together. Check the file in a spreadsheet.'})
-    head = [js_trim(_WS_RUN_RE.sub(' ', _HEAD_PUNCT_RE.sub(' ', norm(h).lower()))) for h in rows[0]]
+    head = [js_trim(_WS_RUN_RE.sub(' ', _HEAD_DOTS_RE.sub('', _HEAD_PUNCT_RE.sub(' ', norm(h).lower()), count=1))) for h in rows[0]]
     col = {}
     for i, h in enumerate(head):
         for k, rx in CSV_COLUMNS.items():
@@ -1471,7 +1472,8 @@ def read_ghost_csv(text, name=''):
         used = set(col.values())
         ignored = [h for i, h in enumerate(head) if h and i not in used]
         if ignored:
-            warnings.append({'slide': None, 'message': 'Columns not used: ' + ', '.join(ignored) + '.'})
+            warnings.append({'slide': None, 'message': 'Columns not used: ' + ', '.join(ignored)
+                             + '. Columns are read when named Slide, Section, Title, Body, Notes, Source, Speaker or Chart.'})
 
     def cell(r, k):
         i = col.get(k)
@@ -1854,6 +1856,7 @@ ANCHOR_WORDS = (
     'budget investment saving savings payback npv irr roi ebitda headcount staff employee employees attendance attendees ticket tickets '
     'sponsor sponsorship fee fees rent wage wages salary conversion retention demand volume orders visitor visitors downloads valuation '
     'funding loss losses breakeven capex opex tam sam som fleet bike bikes subscription subscriptions uplift penetration adoption '
+    'hire grant grants donation donations deposit prize '
     'utilisation utilization occupancy footfall basket aov ltv cac arpu income spend spending turnover').split(' ')
 ANCHORS = frozenset(stem(w) for w in ANCHOR_WORDS)
 _SENTENCE_END_RE = _rx(r'[.!?;](\s|$)')
@@ -1871,7 +1874,7 @@ def figures_in(text, where):
     def sentence_of(pos):
         return bisect.bisect_left(bounds, pos)
 
-    out = []
+    out, ctx_of = [], {}
     for idx, num in enumerate(nums):
         sent = sentence_of(num['start'])
         prev_end = nums[idx - 1]['end'] if idx > 0 else -1
@@ -1890,10 +1893,14 @@ def figures_in(text, where):
                 anchor, anchor_word, best = st, t[0].lower(), d
                 break
         years = [o['value'] for o in nums if o['unit'] == 'year' and sentence_of(o['start']) == sent]
+        if sent not in ctx_of:
+            # the sentence's words, to tell apart percentages of different things
+            ctx_of[sent] = uniq([stem(t[0]) for t in toks
+                                 if sentence_of(t[1]) == sent and t[0][0] not in '0123456789' and t[0].lower() not in STOP])
         out.append({
             'text': num['text'], 'value': num['value'], 'unit': num['unit'], 'tol': num['tol'], 'decimals': num['decimals'],
             'scaleWord': num['scaleWord'], 'range': num['range'], 'anchor': anchor, 'anchorWord': anchor_word,
-            'years': years, 'where': where,
+            'years': years, 'ctx': list(ctx_of[sent]), 'where': where,
         })
     return out
 
@@ -1918,6 +1925,14 @@ def fmt_time(sec):
     s = max(0, round_half_up(sec))
     m, r = s // 60, s % 60
     return '%s:%s%s' % (m, '0' if r < 10 else '', r)
+
+
+_AN_NUMBER_RE = re.compile(r'(8|1[18](?!\d))', re.ASCII)
+
+
+def a_or_an(text):
+    """The article for a number as spoken: "an 8 min slot", "an 11:00 slot", "a 10 min slot"."""
+    return 'an' if _AN_NUMBER_RE.match(js_str(text)) else 'a'
 
 
 def fmt_duration(sec):
@@ -1996,9 +2011,17 @@ def settings_from(x=None):
     return s
 
 
+_WH_START_RE = _rx(r'^(what|how|who|why|where|when|which)\s', 'i')
+_WH_POINT_RE = _rx(r'\b(is|are|was|were|will|would|should|must|can|could)\b', 'i')
+
+
 def looks_like_point(title):
     w = count_words(title)
     if not w:
+        return False
+    t = norm(title)
+    # "What we offer" names a topic; "Why Brighton is the best city" makes a point
+    if _WH_START_RE.search(t) and ':' not in t and ',' not in t and not _WH_POINT_RE.search(' '.join(words(t)[2:])):
         return False
     if w >= 4 and verb_evidence(title):
         return True
@@ -2098,17 +2121,30 @@ def _title_key(t):
     return '-'.join(content_stems(t)[:8]) or 'blank'
 
 
-def analyse(deck, settings_in=None):
-    """Review a deck: roles, verdicts, sections, issues, timing and the storyline."""
+def analyse(deck, settings_in=None, opts=None):
+    """Review a deck: roles, verdicts, sections, issues, timing and the storyline.
+
+    opts may carry 'newTitles' ({slide number: title}), which the brief check reads.
+    """
     s = settings_from(settings_in)
+    new_titles = opts['newTitles'] if isinstance(opts, dict) and _truthy(opts.get('newTitles')) else {}
     info = [_slide_info(sl) for sl in deck['slides']]
     _mark_roles(deck, info, s)
     sections = _build_sections(deck, info)
     by_n = {x['n']: x for x in info}
     issues, ids = [], set()
+    # An issue id names its slide by the title's words, made unique with the slide number when
+    # two slides share them or the title is blank
+    key_count = {}
+    for x in info:
+        x['tkey'] = _title_key(x['title'])
+        key_count[x['tkey']] = key_count.get(x['tkey'], 0) + 1
+    for x in info:
+        if x['tkey'] == 'blank' or key_count[x['tkey']] > 1:
+            x['tkey'] = x['tkey'] + '@' + js_str(x['n'])
 
     def add(check, severity, slide, key, message, fix, slides=None, detail=None):
-        iid = check + '|' + (_title_key(by_n[slide]['title']) if slide else 'deck') + '|' + (key or '')
+        iid = check + '|' + (by_n[slide]['tkey'] if slide else 'deck') + '|' + (key or '')
         if iid in ids:
             return
         ids.add(iid)
@@ -2125,7 +2161,7 @@ def analyse(deck, settings_in=None):
     flow = [x for x in presented if x['role'] not in ('title', 'agenda', 'divider', 'close', 'appendix')]
 
     _storyline_checks(deck, info, presented, flow, sections, s, add)
-    brief = _brief_checks(deck, info, s, add)
+    brief = _brief_checks(deck, info, s, add, new_titles)
     _slide_checks(info, s, add)
     _number_checks(info, add)
     _term_checks(info, add)
@@ -2307,6 +2343,12 @@ def _storyline_checks(deck, info, presented, flow, sections, s, add):
     agenda = next((x for x in presented if x['role'] == 'agenda'), None)
     sec_names = [sc['name'] for sc in sections if agenda is not None and sc['slides'][0] > agenda['n']]
     sec_names = [nm for nm in sec_names if nm and not DEFAULT_SECTION_RE.search(nm) and not APPENDIX_RE.search(nm) and not CLOSE_RE.search(nm)]
+    if agenda is not None and len(sec_names) < 2:
+        listed = sum(1 for p in agenda['bodyParas'] if p['level'] == 0 and count_words(p['text']) >= 1)
+        if listed >= 3:
+            add('agenda-mismatch', 'low', agenda['n'], 'no-sections', 'The agenda lists %d parts, but the deck has %s to show where each part starts.'
+                % (listed, 'only one section divider' if sec_names else 'no section dividers'),
+                'Add a divider (or a PowerPoint section) for each agenda item, or drop the agenda.')
     if agenda is not None and len(sec_names) >= 2:
         items = [_AGENDA_NUMBER_RE.sub('', p['text'], count=1) for p in agenda['bodyParas'] if p['level'] == 0 and count_words(p['text']) >= 1]
         if len(items) >= 2:
@@ -2399,15 +2441,21 @@ def read_brief(text):
     return asks[:20]
 
 
-def _brief_checks(deck, info, s, add):
+def quote_list(ws):
+    """"a", "a" and "b", "a", "b" and "c"."""
+    q = ['"' + w + '"' for w in ws]
+    return ''.join(q) if len(q) < 2 else ', '.join(q[:-1]) + ' and ' + q[-1]
+
+
+def _brief_checks(deck, info, s, add, new_titles):
     asks = read_brief(s['brief'])
     if not asks:
         return {'asks': []}
-    named = set(content_stems(deck.get('title') or '') + content_stems(info[0]['title'] if info else ''))
     cands = [x for x in info if (x['presented'] or x['inAppendix']) and not x['hidden'] and x['role'] in CONTENTISH]
     sets = []
     for x in cands:
-        t = set(content_stems(x['title']))
+        nt = norm(_new_title(new_titles, x['n']))
+        t = set(content_stems(nt or x['title']))
         body = [p['text'] for p in x['raw']['paras']]
         for tb in x['raw']['tables']:
             for r in tb['rows']:
@@ -2416,15 +2464,18 @@ def _brief_checks(deck, info, s, add):
             body.append(c['title'])
             body += [se['name'] for se in c['series']]
         b = set(content_stems(' '.join(body)))
-        figs = len([f for f in x['figTitle'] + x['figBody'] + x['figTables'] if f['unit'] != 'year']) + x['charts']
+        title_figs = figures_in(nt, 'title') if nt else x['figTitle']
+        figs = len([f for f in title_figs + x['figBody'] + x['figTables'] if f['unit'] != 'year']) + x['charts']
         sets.append({'x': x, 't': t, 'b': b, 'figs': figs})
     df = {}
     for st in sets:
         for w in st['t'] | st['b']:
             df[w] = df.get(w, 0) + 1
+    # a word on most slides (usually the company's name) says nothing about where an answer is
+    common = {w for w, k in df.items() if len(sets) >= 3 and k * 5 >= len(sets) * 3}
     out = []
     for qi, q in enumerate(asks):
-        stems = [w for w in uniq(content_stems(q)) if w not in _ASK_GENERIC and w not in named]
+        stems = [w for w in uniq(content_stems(q)) if w not in _ASK_GENERIC and w not in common]
         if not stems:
             continue
         best, best_score, best_t, best_all = None, 0, 0, 0
@@ -2443,20 +2494,27 @@ def _brief_checks(deck, info, s, add):
                 score = score / 2
             if score > best_score:
                 best, best_score, best_t, best_all = st, score, t_shared, all_
-        tc = best_t / len(stems) if best else 0
-        cc = best_all / len(stems) if best else 0
-        status = 'missing'
-        if best and not best['x']['inAppendix'] and tc >= 0.5:
+        # the question's own words that the nearest slide shares, as the brief wrote them
+        said = {}
+        for w in words(q):
+            lw = w.lower()
+            if lw in STOP or lw[0] in '0123456789' or len(lw) < 2:
+                continue
+            said.setdefault(stem(lw), w)
+        shared = [said.get(w, w) for w in stems if w in best['t'] or w in best['b']] if best else []
+        n, status = len(stems), 'missing'
+        if best and not best['x']['inAppendix'] and best_t * 2 >= n:
             status = 'answered'
-        elif best and (cc >= 0.5 or (tc > 0 and cc >= 0.34)):
+        elif best and (best_all * 2 >= n or (best_t > 0 and best_all * 3 >= n)):
             status = 'buried'
         needs_number = bool(_NUMBER_CUE_RE.search(q))
         has_number = best['figs'] > 0 if best else False
-        out.append({'text': q, 'status': status, 'slide': None if status == 'missing' else best['x']['n'], 'needsNumber': needs_number,
-                    'hasNumber': has_number, 'appendix': bool(best and best['x']['inAppendix'])})
+        out.append({'text': q, 'status': status, 'slide': None if status == 'missing' else best['x']['n'], 'near': best['x']['n'] if best else None,
+                    'nearWords': shared, 'needsNumber': needs_number, 'hasNumber': has_number, 'appendix': bool(best and best['x']['inAppendix'])})
         key = '-'.join(stems[:6]) or str(qi)
         if status == 'missing':
-            add('brief-missing', 'high', None, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it.',
+            add('brief-missing', 'high', None, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it'
+                + (' (slide %s mentions %s).' % (best['x']['n'], quote_list(shared)) if best else '.'),
                 'Add a slide whose title gives the answer, or say on the summary slide why it is out of scope.')
         elif status == 'buried':
             n = best['x']['n']
@@ -2568,7 +2626,7 @@ def _slide_checks(info, s, add):
         # Figures need a source
         table_figs = sum(1 for f in x['figTables'] if f['unit'] != 'year')
         body_figs = sum(1 for f in x['figBody'] if f['unit'] != 'year' and f['where'] == 'body')
-        has_source = len(x['sources']) > 0 or bool(_SOURCES_WORD_RE.search(x['notes'])) or x['role'] == 'summary'
+        has_source = len(x['sources']) > 0 or bool(_SOURCES_WORD_RE.search(x['notes'])) or x['role'] == 'summary' or x['inAppendix']
         if not has_source and (x['charts'] > 0 or table_figs >= 2):
             shown = ('a chart' if x['charts'] == 1 else '%s charts' % x['charts']) if x['charts'] else 'a table of figures'
             add('no-source', 'medium', n, '', 'Slide %s shows %s with no source line.' % (n, shown),
@@ -2602,8 +2660,19 @@ def _slide_checks(info, s, add):
                     % (f['text'], x['n'], 'slide ' if len(elsewhere) == 1 else 'slides ', list_slides(uniq(elsewhere))),
                     'Show it on this slide too (a callout or the chart label), so the title is proved where it is claimed.')
             else:
-                add('title-figure', 'medium', x['n'], f['text'], 'The title figure %s cannot be traced: it is not in the body, a table, a chart or the notes of any slide.' % f['text'],
+                add('title-figure', 'low' if f['unit'] == 'num' and not f['scaleWord'] else 'medium', x['n'], f['text'], 'The title figure %s cannot be traced: it is not in the body, a table, a chart or the notes of any slide.' % _fig_word(f, x['title']),
                     'Show where it comes from: put the number and its source on the slide.')
+
+
+def _fig_word(f, title):
+    """A plain number with the word after it in the title ("14 months"), so the message reads."""
+    if f['unit'] != 'num' or f['scaleWord']:
+        return f['text']
+    i = title.find(f['text'])
+    if i < 0:
+        return f['text']
+    m = re.match("[ \u00a0]+([A-Za-z][A-Za-z'-]*)", title[i + len(f['text']):])
+    return f['text'] + ' ' + m.group(1) if m and m.group(1).lower() not in STOP else f['text']
 
 
 def _same_figure(a, b):
@@ -2646,6 +2715,12 @@ _HALVE_RE = _rx(r'\bhalv', 'i')
 _DIRECTION_FIX = 'Check which way the data goes, and that the chart shows the series the title talks about.'
 
 
+def _yearly(change):
+    # categories that are consecutive years, so the average step is a yearly rate
+    a, b = str(change['from']).strip(), str(change['to']).strip()
+    return bool(re.match(r'^[0-9]{4}$', a)) and bool(re.match(r'^[0-9]{4}$', b)) and int(b) - int(a) == change['steps']
+
+
 def _chart_check(x):
     t = x['title']
     if not t or not x['raw']['charts']:
@@ -2672,7 +2747,8 @@ def _chart_check(x):
     span = ' from ' + change['from'] + ' to ' + change['to'] if change['from'] and change['to'] else ''
     actual = ("the chart's " + ('"' + change['series'] + '" ' if change['series'] else '') + 'figures '
               + ('rise ' if change['change'] >= 0 else 'fall ') + fmt_pct(abs(change['change'])) + span
-              + (' (' + fmt_pct(abs(change['cagr'])) + ' a step on average)' if change['cagr'] is not None and change['steps'] > 1 else ''))
+              + (' (' + fmt_pct(abs(change['cagr'])) + (' a year' if _yearly(change) else ' a period') + ' on average)'
+                 if change['cagr'] is not None and change['steps'] > 1 else ''))
     if up and not down and change['change'] < 0:
         return {'key': 'direction', 'message': 'The title says up, but ' + actual + '.', 'fix': _DIRECTION_FIX}
     if down and not up and change['change'] > 0 and not mult:
@@ -2745,6 +2821,7 @@ def _number_checks(info, add):
                 if min(lo, hi) == 0 or max(lo, hi) / min(lo, hi) > 1.5:
                     continue
                 clash = any(an != bn and not (af['years'] and bf['years'] and not any(y in bf['years'] for y in af['years']))
+                            and not (af['unit'] == 'pct' and jaccard(af['ctx'], bf['ctx']) < 0.34)
                             for af, an in a_items for bf, bn in b_items)
                 if clash:
                     pairs.append([i, j])
@@ -2912,14 +2989,15 @@ def _term_checks(info, add):
 # ----------------------------------------------------------------------
 # Timing: how long each slide takes, who speaks when, what to cut
 # ----------------------------------------------------------------------
-ROLE_SECONDS = {'title': 20, 'agenda': 25, 'divider': 8, 'summary': 60, 'recommendation': 50, 'nextsteps': 40, 'close': 10, 'content': 40}
+ROLE_SECONDS = {'title': 20, 'agenda': 25, 'divider': 8, 'summary': 60, 'recommendation': 50, 'nextsteps': 30, 'close': 10, 'content': 40}
 
 
 def _slide_seconds(x, s):
     if not x['presented']:
         return 0
     if x['notesWords'] >= 15:
-        return round_half_up(x['notesWords'] / s['wpm'] * 60) + 5
+        from_notes = round_half_up(x['notesWords'] / s['wpm'] * 60) + 5
+        return max(20, from_notes) if x['role'] in CONTENTISH else from_notes
     base = ROLE_SECONDS.get(x['role'], 40)
     return round_half_up(min(240, base + x['words'] * 0.3 + 15 * (x['charts'] + x['tables'] + x['plannedCharts'])))
 
@@ -3003,12 +3081,13 @@ def _timing_checks(info, timing, s, add):
         return
     if timing['total'] > limit * 1.05:
         cuts = timing['cuts']
-        add('over-time', 'high', None, '', 'At the pace estimated, the deck takes about %s for a %s slot: %s over.'
-            % (fmt_duration(timing['total']), fmt_duration(limit), fmt_duration(timing['total'] - limit)),
+        add('over-time', 'high', None, '', 'At the pace estimated, the deck takes about %s for %s %s slot: %s over.'
+            % (fmt_duration(timing['total']), a_or_an(fmt_duration(limit)), fmt_duration(limit), fmt_duration(timing['total'] - limit)),
             ('Move ' + ('slide ' if len(cuts) == 1 else 'slides ') + list_slides([c['n'] for c in cuts]) + ' to the appendix (titles that make no point go first, then slides the executive summary does not lean on), or cut words from the notes.')
             if cuts else 'Cut words from the notes or move detail to the appendix.')
     elif timing['total'] < limit * 0.6 and limit >= 300:
-        add('under-time', 'low', None, '', 'The deck takes about %s of a %s slot, leaving a lot of time unused.' % (fmt_duration(timing['total']), fmt_duration(limit)),
+        add('under-time', 'low', None, '', 'The deck takes about %s of %s %s slot, leaving a lot of time unused.'
+            % (fmt_duration(timing['total']), a_or_an(fmt_duration(limit)), fmt_duration(limit)),
             'Fine if you want long questions; otherwise add the evidence a sceptic would ask for.')
     for r in timing['rows']:
         if r['secs'] > max(90, limit * 0.2) and r['role'] != 'title':
@@ -3027,6 +3106,7 @@ def _timing_checks(info, timing, s, add):
 # Help rewriting a label into a point, from the slide's own words
 # ----------------------------------------------------------------------
 _LINE_END_PUNCT_RE = _rx(r'[.;:]+$')
+_FOLLOWING_WORDS_RE = _rx(r'^\s+([^\s,.;:()]+)(?:\s+([^\s,.;:()]+))?')
 
 
 def title_help(deck, n):
@@ -3041,12 +3121,24 @@ def title_help(deck, n):
              for p in sl['paras']
              if p['kind'] in ('body', 'smartart') and 5 <= count_words(p['text']) <= 24 and looks_like_point(p['text'])]
     lines.sort(key=lambda ln: (-ln['figures'], count_words(ln['text'])))
+    # each figure with the words that follow it, as written ("18% of subscribers")
     figures = []
     for p in sl['paras']:
-        for f in figures_in(p['text'], 'body'):
-            if f['unit'] == 'year' or not f['anchor']:
+        if p['kind'] in ('source', 'note'):
+            continue
+        for f in find_numbers(p['text']):
+            if f['unit'] == 'year' or f['range']:
                 continue
-            phrase = f['text'] + ' ' + f['anchor']
+            nxt = _FOLLOWING_WORDS_RE.search(p['text'][f['end']:])
+            tail = ''
+            if nxt:
+                w1, w2 = nxt.group(1), nxt.group(2) or ''
+                stop2 = not w2 or w2.lower() in STOP or w2[0] in '0123456789'
+                if w1.lower() in ('of', 'per', 'a', 'an'):
+                    tail = '' if stop2 else ' ' + w1 + ' ' + w2
+                elif w1.lower() not in STOP and w1[0] not in '0123456789':
+                    tail = ' ' + w1 + ('' if stop2 else ' ' + w2)
+            phrase = norm(f['text'] + tail)
             if phrase not in figures:
                 figures.append(phrase)
     return {'lines': [ln['text'] for ln in lines[:3]], 'figures': figures[:6]}
@@ -3128,12 +3220,24 @@ def _with_stop(t):
     return t if _END_PUNCT_RE.search(t) else t + '.'
 
 
+def points_with_new_titles(analysis, new_titles=None):
+    """Content titles that make a point once the rewritten titles are counted."""
+    k = 0
+    for x in analysis['slides']:
+        if not x['presented'] or x['role'] not in ('content', 'recommendation'):
+            continue
+        nt = norm(_new_title(new_titles, x['n']))
+        if (looks_like_point(nt) if nt else x['verdict'] == 'action'):
+            k += 1
+    return k
+
+
 def storyline_markdown(analysis, new_titles=None):
     out = ['# ' + js_str(analysis['deckTitle'] or analysis['deckName']) + ': storyline', '']
     sm = analysis['summary']
     by_n = _slides_by_n(analysis)
     out.append('Read title by title: %s of %s content titles make a point. %s slides presented%s.'
-               % (sm['actionTitles'], sm['checkedTitles'], sm['presented'], ', %s in the appendix' % sm['appendix'] if sm['appendix'] else ''))
+               % (points_with_new_titles(analysis, new_titles), sm['checkedTitles'], sm['presented'], ', %s in the appendix' % sm['appendix'] if sm['appendix'] else ''))
     for sc in analysis['sections']:
         shown = [n for n in sc['slides'] if n in by_n and not by_n[n]['hidden']]
         if not shown:
@@ -3192,10 +3296,10 @@ def exec_summary(analysis, new_titles=None):
     return '\n'.join(lines) + '\n' if lines else ''
 
 
-def run_sheet_csv(analysis):
+def run_sheet_csv(analysis, new_titles=None):
     lines = [csv_line(['Start', 'Slide', 'Title', 'Speaker', 'Seconds', 'Ends at', 'Timed from'])]
     for r in analysis['timing']['rows']:
-        lines.append(csv_line([fmt_time(r['start']), r['n'], r['title'], r.get('speaker') or '', r['secs'], fmt_time(r['start'] + r['secs']),
+        lines.append(csv_line([fmt_time(r['start']), r['n'], effective_title(analysis, new_titles, r['n']), r.get('speaker') or '', r['secs'], fmt_time(r['start'] + r['secs']),
                                'Speaker notes' if r['fromNotes'] else 'Estimate']))
     return '\r\n'.join(lines) + '\r\n'
 
@@ -3559,7 +3663,7 @@ def rehearsal_summary(analysis, runs_in):
         bits.append('Your last run stopped after slide %s: %s for slides planned at %s, so %s%s still use the estimate.'
                     % (rows[last_timed]['n'], fmt_time(total), fmt_time(planned_timed), 'slide ' if len(not_reached) == 1 else 'slides ', list_slides(not_reached)))
     else:
-        bits.append('Your last run took ' + fmt_time(total) + ' against a ' + fmt_time(t['limit']) + ' slot'
+        bits.append('Your last run took ' + fmt_time(total) + ' against ' + a_or_an(fmt_time(t['limit'])) + ' ' + fmt_time(t['limit']) + ' slot'
                     + (': ' + fmt_duration(total - t['limit']) + ' over.' if total > t['limit'] else ': ' + fmt_duration(t['limit'] - total) + ' to spare.'))
     earlier = [r for r in out['runs'][:-1] if r['complete']]
     if earlier and not not_reached:
@@ -3577,7 +3681,7 @@ def rehearsal_summary(analysis, runs_in):
     return out
 
 
-def rehearsal_csv(analysis, runs_in):
+def rehearsal_csv(analysis, runs_in, new_titles=None):
     """Planned seconds per slide beside every run."""
     runs = clean_runs(runs_in)
     head = ['Slide', 'Title', 'Planned seconds'] + ['Run %d seconds' % (i + 1) for i in range(len(runs))]
@@ -3589,7 +3693,7 @@ def rehearsal_csv(analysis, runs_in):
             m[x['n']] = m.get(x['n'], 0) + x['secs']
         per.append(m)
     for row in analysis['timing']['rows']:
-        lines.append(csv_line([row['n'], row['title'], row['secs']] + [m.get(row['n'], '') for m in per]))
+        lines.append(csv_line([row['n'], effective_title(analysis, new_titles, row['n']), row['secs']] + [m.get(row['n'], '') for m in per]))
     lines.append(csv_line(['', 'Total', analysis['timing']['total']] + [sum(x['secs'] for x in r['slides']) for r in runs]))
     return '\r\n'.join(lines) + '\r\n'
 

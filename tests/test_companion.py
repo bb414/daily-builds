@@ -81,10 +81,10 @@ class ReviewTest(CliTestCase):
         out = self.ok('review', V1)
         self.assertIn('Ghost deck review: case-deck-v1.pptx', out)
         self.assertIn('Not yet:', out)
-        self.assertIn('Issues: 4 fix first, 10 fix, 15 consider.', out)
+        self.assertIn('Issues: 4 fix first, 9 fix, 16 consider.', out)
         self.assertRegex(out, r'\n x +4  Market overview  <- label, not a point\n')
-        self.assertLess(out.index('Fix first (4)'), out.index('Fix (10)'))
-        self.assertLess(out.index('Fix (10)'), out.index('Consider (15)'))
+        self.assertLess(out.index('Fix first (4)'), out.index('Fix (9)'))
+        self.assertLess(out.index('Fix (9)'), out.index('Consider (16)'))
         self.assertIn('\nTiming\n', out)
 
     def test_markdown_csv_json_and_html(self):
@@ -155,6 +155,16 @@ class BatchTest(CliTestCase):
         self.assertIn('(7 reviewed, 1 skipped)', out)
         self.assertNotIn('all-issues.csv ', out)
 
+    def test_the_brief_file_is_not_reviewed(self):
+        folder = self.make_folder()
+        brief = os.path.join(folder, 'brief.txt')
+        shutil.copy(os.path.join(SAMPLES, 'case-brief.txt'), brief)
+        without = self.ok('batch', folder, '-o', self.path('report.html'))
+        self.assertIn('brief.txt', without)
+        out = self.ok('batch', folder, '-o', self.path('report.html'), '--brief', brief)
+        self.assertNotIn('brief.txt', out)
+        self.assertEqual(len(out.splitlines()), len(without.splitlines()) - 1)
+
     def test_empty_and_missing_folders(self):
         empty = self.path('empty')
         os.mkdir(empty)
@@ -206,6 +216,10 @@ class GateTest(CliTestCase):
         self.ok('gate', V1, '--max-high', '4')
         self.fails('gate', V1, '--max-high', '3', status=1)
         self.assertTrue(self.ok('gate', V1, '--max-high', '3', '--minutes', '15').startswith('PASS'))
+        one = self.path('one.md')
+        with open(one, 'w', encoding='utf-8') as f:
+            f.write('# Deck\n## Costs rose 18% while income stayed flat\n- Room hire TBC\n')
+        self.assertIn(': 1 fix-first issue (at most 0 allowed).', self.fails('gate', one, status=1).stdout)
 
 
 class SkeletonTest(CliTestCase):
@@ -293,10 +307,10 @@ class RetitleTest(CliTestCase):
 
 class TemplateAndErrorsTest(CliTestCase):
     def test_template(self):
-        self.assertEqual(self.ok('template'), model.template_csv().replace('\r\n', '\n'))
+        self.assertEqual(self.ok('template'), '\ufeff' + model.template_csv().replace('\r\n', '\n'))
         target = self.path('ghost-deck.csv')
         self.ok('template', '-o', target)
-        self.assertEqual(read(target), model.template_csv().encode('utf-8'))
+        self.assertEqual(read(target), b'\xef\xbb\xbf' + model.template_csv().encode('utf-8'))
         deck = load(target)
         self.assertEqual((deck['kind'], len(deck['slides'])), ('csv', 5))
 
@@ -336,9 +350,10 @@ class RehearsalsCommandTest(unittest.TestCase):
         rows = model.analyse(deck)['timing']['rows']
         def run(day, factor, stop=None):
             return {'at': '2026-12-0%dT18:00:00Z' % day, 'slides': [{'n': r['n'], 'secs': round(r['secs'] * factor)} for r in rows if stop is None or r['n'] < stop]}
+        new_titles = {'4': 'The UK market will be worth £420m by 2027'}
         for name, runs in (('ava.json', [run(1, 0.9), run(2, 1.0, 14)]), ('ben.json', [run(3, 1.1)])):
             with open(os.path.join(tmp, name), 'w', encoding='utf-8') as f:
-                f.write(model.project_file({'deck': deck, 'rehearsals': runs}))
+                f.write(model.project_file({'deck': deck, 'rehearsals': runs, 'newTitles': new_titles}))
         csv_path = os.path.join(tmp, 'runs.csv')
         res = subprocess.run([sys.executable, '-m', 'ghostdeck', 'rehearsals', os.path.join(tmp, 'ava.json'), os.path.join(tmp, 'ben.json'), '--csv', csv_path],
                              cwd=os.path.join(ROOT, 'companion'), capture_output=True, text=True)
@@ -346,8 +361,12 @@ class RehearsalsCommandTest(unittest.TestCase):
         self.assertIn('Run 2', res.stdout)
         self.assertIn('(stopped early)', res.stdout)
         self.assertIn('Your last run took', res.stdout)
+        self.assertIn('The UK market will be worth £420m by 2027', res.stdout)
+        self.assertNotIn('Market overview', res.stdout)
         with open(csv_path, encoding='utf-8') as f:
-            self.assertTrue(f.read().startswith('Slide,Title,Planned seconds,Run 1 seconds,Run 2 seconds,Run 3 seconds'))
+            runs_csv = f.read()
+        self.assertTrue(runs_csv.startswith('Slide,Title,Planned seconds,Run 1 seconds,Run 2 seconds,Run 3 seconds'))
+        self.assertIn('\n4,The UK market will be worth £420m by 2027,', runs_csv)
         none = subprocess.run([sys.executable, '-m', 'ghostdeck', 'rehearsals', os.path.join(ROOT, 'samples', 'case-deck-v1.pptx')],
                               cwd=os.path.join(ROOT, 'companion'), capture_output=True, text=True)
         self.assertEqual(none.returncode, 2)

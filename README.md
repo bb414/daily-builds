@@ -69,7 +69,7 @@ Paste the **case brief** or the client's questions on the Storyline step to chec
 
 ![A timed rehearsal run in progress: slide 4 of 18 with its own clock against the plan, the whole talk against the slot, and Back, Pause, Next slide and Stop buttons.](docs/08-rehearsal-clock.png)
 
-![The fix list: 5 to fix first, 11 to fix and 15 to consider, each with Open, Fixed and Fine buttons and a note, and the take-away panel led by the deck with the review as comments.](docs/09-fix-list.png)
+![The fix list after one title is rewritten: 5 to fix first, 9 to fix and 16 to consider, each with Open, Fixed and Fine as it is buttons and a note, and the take-away panel led by the deck with the review as comments.](docs/09-fix-list.png)
 
 ![The first screen on a phone: the headline, the sample result and the button to review your own deck, above the illustration.](docs/10-phone.png)
 
@@ -77,7 +77,7 @@ Paste the **case brief** or the client's questions on the Storyline step to chec
 
 The sample is an invented case competition deck: team 4's answer to whether "Wrenbury Wheels", an invented e-bike hire firm, should launch a student subscription. [`samples/case-deck-v1.pptx`](samples/case-deck-v1.pptx) is the first draft and [`samples/case-brief.txt`](samples/case-brief.txt) is the brief. The app opens with both loaded.
 
-On the first draft (21 slides, 18 presented, 3 in the appendix, one of them hidden), Ghost deck finds 32 issues: 5 to fix first, 12 to fix and 15 to consider.
+On the first draft (21 slides, 18 presented, 3 in the appendix, one of them hidden), Ghost deck finds 32 issues: 5 to fix first, 11 to fix and 16 to consider.
 
 - **5 of the 10 content titles are labels** ("Market overview", "Customer Segments and Their Spend", "Competition", "Key risks", "Likely challenges and our answers"), so the titles alone do not make the case.
 - **The answer comes late**: the recommendation first appears on slide 14, after 7 content slides.
@@ -86,17 +86,19 @@ On the first draft (21 slides, 18 presented, 3 in the appendix, one of them hidd
 - **The pie chart on slide 7 adds up to 93%**, and slide 16 still says "XX%".
 - **Against the brief, 3 of the 6 questions are answered in a title.** The market size and the price are only in slide bodies (slides 4 and 14), and "What should the board decide now?" has no answer at all.
 - **The talk runs 11 min 20 s for a 10 minute slot.** Moving slides 11 and 4 (both label titles) to the appendix brings it to about 8 min 55 s.
-- Smaller things: titles mixing Title Case and sentence case, "e-bike" and "ebike", "utilisation" and "utilization", "m" and "mn", a dollar figure among pounds, "CAC" never spelt out, a slide of 113 words in 10 pt with bullets three levels deep.
+- Smaller things: titles mixing Title Case and sentence case, "e-bike" and "ebike", "utilisation" and "utilization", "m" and "mn", a dollar figure among pounds, "CAC" never spelt out, a payback of "14 months" in a title that no slide shows working for, and a slide of 113 words in small type with bullets three levels deep.
 
-The deck with the review as comments carries 44 comments on 12 slides (issues that involve several slides are noted on each).
+With the brief loaded, the deck with the review as comments carries 44 comments on 12 slides (issues that involve several slides are noted on each).
 
-The team's second draft, [`samples/case-deck-v2.pptx`](samples/case-deck-v2.pptx), has an executive summary up front and all 9 content titles make a point. It is down to 5 issues and 7 min 37 s, but the brief check still catches one gap that is easy to miss: **no slide answers "What price should it charge per month?"** (the price appears only in the summary). It also notes that one summary point, partnering with the students' union, is never proved by a later slide, and that slides 14 and 15 make the same point twice.
+The team's second draft, [`samples/case-deck-v2.pptx`](samples/case-deck-v2.pptx), has an executive summary up front and all 9 content titles make a point. It is down to 5 issues and 7 min 40 s, but the brief check still catches one gap that is easy to miss: **no slide answers "What price should it charge per month?"** The £22 price appears only in the executive summary, and the one slide that mentions "price" is about theft cover. It also notes that one summary point, partnering with the students' union, is never proved by a later slide, and that slides 14 and 15 make the same point twice.
+
+**The other samples** show the formats it reads: [`samples/canva-export.pptx`](samples/canva-export.pptx) has its titles in plain text boxes, as Canva exports them; [`samples/impress-deck.odp`](samples/impress-deck.odp) is a LibreOffice Impress deck; [`samples/messy-outline.md`](samples/messy-outline.md) is a storyline typed in a hurry; [`samples/messy-ghost-deck.csv`](samples/messy-ghost-deck.csv) is a ghost deck saved from Excel in Windows-1252 with its columns out of order; and [`samples/ghost-deck-template.csv`](samples/ghost-deck-template.csv) is the blank template. [`samples/make_samples.py`](samples/make_samples.py) writes them all, the same every time.
 
 ## Why it matters
 
-This sits in the brief's **consulting toolkit** theme, and directly on "slide storylines" and "society case competitions": Benjamin founded a consulting society, and the action-title discipline is what consulting interviews and case judges test. It is a tool for the job, not a simulation: it works on the deck a team actually wrote and hands back the fixes in the deck itself.
+It is a consulting toolkit for slide storylines and case competitions. The action-title discipline is what consulting interviews, case judges and managers test, and it is usually taught by someone reading your deck over your shoulder. Ghost deck is a tool for that job, not a simulation of it: it works on the deck a team actually wrote and hands back the fixes inside the deck itself.
 
-It also touches the **human-AI interaction** theme. Decks are increasingly drafted with AI assistants, which tend to produce tidy topic labels, confident figures that drift between slides and summaries that claim more than the slides show. Ghost deck does not use AI at all: every check is a plain rule it explains, so the team can see why something was flagged and disagree with it (mark it "Fine as it is").
+It matters more now that decks are often drafted with AI assistants, which tend to produce tidy topic labels, confident figures that drift between slides and summaries that claim more than the slides show. Ghost deck does not use AI at all: every check is a plain rule it explains, so the team can see why something was flagged and disagree with it (mark it "Fine as it is").
 
 ## Open the app and run the companion
 
@@ -108,7 +110,7 @@ It also touches the **human-AI interaction** theme. Decks are increasingly draft
 cd companion
 python3 -m ghostdeck review ../samples/case-deck-v1.pptx --brief ../samples/case-brief.txt
 python3 -m ghostdeck batch ../samples -o report.html --csv all-issues.csv --brief ../samples/case-brief.txt
-python3 -m ghostdeck annotate ../samples/case-deck-v1.pptx -o reviewed.pptx
+python3 -m ghostdeck annotate ../samples/case-deck-v1.pptx -o reviewed.pptx --brief ../samples/case-brief.txt
 python3 -m ghostdeck versions ../samples/case-deck-v1.pptx ../samples/case-deck-v2.pptx
 python3 -m ghostdeck gate ../samples/case-deck-v2.pptx --max-high 0
 python3 -m ghostdeck skeleton ../samples/messy-outline.md -o ghost.pptx
@@ -118,15 +120,15 @@ python3 -m ghostdeck template -o ghost-deck-template.csv
 ```
 
 - `review`: the same review as the app, as text, Markdown, CSV, JSON or HTML.
-- `batch`: every deck in a folder (`.pptx`, `.odp`, `.md`, `.txt`, `.csv`) in one HTML report with a league table, plus one combined CSV: a society can check every team's deck against the same brief before the judges see them.
+- `batch`: every deck in a folder (`.pptx`, `.odp`, `.md`, `.txt`, `.csv`) in one HTML report with a summary table, plus one combined CSV: a society can check every team's deck against the same brief before the judges see them.
 - `annotate`: the review as comments in a copy of the deck; with `--review` it uses a review saved from the app, leaving out issues marked fixed or fine and writing in its new titles.
 - `versions`: what changed between drafts: slides added, removed and retitled, issues fixed, new and still open.
 - `gate`: exits with status 1 while the deck has fix-first issues, for a pre-submission check or a script.
 - `skeleton`: turns an outline or ghost-deck CSV into a `.pptx` with the titles already in the title boxes, sections, bullets and notes, so a team can agree the storyline before anyone draws a chart.
-- `retitle`: writes new titles from a CSV (columns Slide and New title) into a copy of the deck.
-- `rehearsals`: merges the timed runs saved in several reviews (one per presenter, say) into one table of planned, average and latest times per slide, with advice on what to trim.
+- `retitle`: writes new titles into a copy of the deck from a CSV with a Slide column and a New title (or Title) column, for example a ghost-deck CSV the team rewrote in a spreadsheet.
+- `rehearsals`: merges the timed runs kept in several review files (saved from the app with **Save the review**, one per presenter, say) into one table of planned, average and latest times per slide, with advice on what to trim.
 
-Every command takes the same settings as the app: `--minutes`, `--mode live|read`, `--wpm`, `--speakers "Ava,Ben,Cara"`, `--appendix-from auto|none|N`, `--include-hidden` and `--brief FILE`.
+`review`, `batch`, `versions`, `gate`, `annotate` and `rehearsals` take the same settings as the app: `--minutes`, `--mode live|read`, `--wpm`, `--speakers "Ava,Ben,Cara"`, `--appendix-from auto|none|N`, `--include-hidden` and `--brief FILE`. Run any command with `--help` for the rest.
 
 **The tests.**
 
@@ -135,7 +137,7 @@ node --test tests/model.test.js                       # the browser app's model,
 python3 -m unittest discover -s tests -p "test_*.py"  # companion, parity, the app in Chromium, file formats, house rules
 ```
 
-The browser tests need Playwright for Python with Chromium, and the format tests use python-pptx and LibreOffice when they are installed (see `requirements-dev.txt`); each skips cleanly when its tool is missing. `tests/test_parity.py` runs the browser app's model in Node.js and the companion on the same files (every sample, six settings combinations including two briefs, and two dozen awkward inputs) and requires identical results, down to every message.
+The browser tests need Playwright for Python with Chromium, and the format tests use python-pptx and LibreOffice when they are installed (see `requirements-dev.txt`); each skips cleanly when its tool is missing. `tests/test_parity.py` runs the browser app's model in Node.js (through `tests/parity_dump.js`) and the companion (through `companion/ghostdeck/dump.py`) on the same files, every sample with six settings combinations including two briefs and two dozen awkward inputs, and requires identical results, down to every message.
 
 **Rebuilding the page.** `app/index.html` is assembled from `src/` (the model, the interface, the styles and the page) with the fonts and samples inlined: run `python3 tools/build_app.py` after changing anything in `src/` or `samples/` (it uses Node.js to write the first screen's sentence from the sample's real result). `python3 samples/make_samples.py` regenerates the sample files, identically every time.
 
@@ -143,10 +145,10 @@ The browser tests need Playwright for Python with Chromium, and the format tests
 
 | Part | Language | Lines (about) | What it does |
 |---|---|---|---|
-| Browser app (`src/`, built into `app/index.html`) | JavaScript, HTML, CSS | 5,050 | Everything a user needs: reading decks (its own unzip, inflate and XML reader, so no libraries), all the checks, the six steps, the rehearsal clock, writing comments and titles into a `.pptx`, every export |
-| Companion (`companion/ghostdeck/`) | Python, standard library | 5,050 | The same reader and checks (proved identical by the parity tests), plus folder batches with an HTML report, version comparison, the pre-submission gate, building a deck from an outline, bulk retitling, annotating from a saved review and merging rehearsal runs |
+| Browser app (`src/`, built into `app/index.html`) | JavaScript, HTML, CSS | 5,170 | Everything a user needs: reading decks (its own unzip, inflate and XML reader, so no libraries), all the checks, the six steps, the rehearsal clock, writing comments and titles into a `.pptx`, every export |
+| Companion (`companion/ghostdeck/`) | Python, standard library | 5,090 | The same reader and checks (proved identical by the parity tests), plus folder batches with an HTML report, version comparison, the pre-submission gate, building a deck from an outline, bulk retitling, annotating from a saved review and merging rehearsal runs |
 | Samples and build (`samples/`, `tools/`) | Python | 570 | The seeded sample decks, outline, CSV and `.odp`, written with the companion's own `.pptx` writer; assembling the page |
-| Tests (`tests/`) | JavaScript, Python | 1,770 | Model tests, parity, the companion's commands, the app driven in Chromium (uploads, downloads, an iframe, a phone screen, a 300-slide deck), decks from python-pptx and LibreOffice, house rules |
+| Tests (`tests/`) | JavaScript, Python | 1,990 | Model tests, parity, the companion's commands, the app driven in Chromium (uploads, downloads, an iframe, a phone screen, a 300-slide deck), decks from python-pptx and LibreOffice, house rules |
 
 ## How it works
 
@@ -158,7 +160,7 @@ The browser tests need Playwright for Python with Chromium, and the format tests
 
 **Figures.** Every number is read with its currency, scale ("m", "bn", "million") and unit, with ranges and rounding allowed for ("£4bn" agrees with "£4.2bn"). The word it measures is the nearest of about 100 business nouns within five words (market, revenue, users, price and so on), and figures for the same measure that disagree by more than rounding, and by less than half, on different slides are a clash, unless they sit beside different years. Growth claims in titles are checked against the first and last values of the slide's chart, as total change or yearly growth.
 
-**The brief.** Each question in the brief (lines ending in a question mark, bullets, or lines starting with a task such as "Estimate" or "Recommend") is matched to the slide whose title and body share most of its words, each word weighted by how few slides it appears on. Half the question's words in a title is an answer; in a body only, it is buried. Questions about size, cost, price or payback also need a figure on that slide.
+**The brief.** Each question in the brief (lines ending in a question mark, bullets, or lines starting with a task such as "Estimate" or "Recommend") is matched to the slide whose title and body share most of its words, each word weighted by how few slides it appears on. Half the question's words in a title is an answer; in a body only, it is buried. Questions about size, cost, price or payback also need a figure on that slide. When no slide answers a question, it names the slide that comes closest and the words it shares, so you can tell a near miss from a real gap.
 
 **Timing.** A slide with speaker notes takes the notes at the speaking pace (140 words a minute unless you change it) plus five seconds; without notes it is estimated from its role, words, charts and tables. Speakers get runs of whole slides that balance their time, handing over at section breaks where that costs less than 20 seconds of balance. Over the slot, label-titled slides are suggested for the appendix first.
 
@@ -172,7 +174,7 @@ The browser tests need Playwright for Python with Chromium, and the format tests
 - The grammar is English only and deliberately simple. Some labels will pass and some points will be flagged; every flag says why, and "Fine as it is" closes it.
 - It reads text, tables and chart values, not pictures: a chart pasted as an image, or text inside an image, is invisible to it.
 - PDFs, old `.ppt` files and Keynote files cannot be read directly; export to `.pptx` first. Password-protected decks need the password removed.
-- Figures are matched to measures by nearby words, so two different measures that share a word (a "market" figure for two different markets) can be flagged as a clash; the message shows both so you can decide.
+- Figures are matched to measures by nearby words, so two different measures that share a word (a "market" figure for two different markets) can be flagged as a clash; the message shows both so you can decide. Percentages are only compared when the sentences around them share at least a third of their words, so a share of one thing and a share of another are not set against each other, but two percentages of the same thing described in quite different words can be missed.
 - Timings are estimates until you rehearse with the clock. Font sizes inherited from the slide master are not checked, only sizes set on the text itself.
 - Comments are written in PowerPoint's classic comment format, which desktop PowerPoint and LibreOffice show (PowerPoint may offer to convert them to its newer comments). Where they do not appear, for example after importing into Google Slides, use the fix list CSV instead.
 

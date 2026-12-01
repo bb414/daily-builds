@@ -240,7 +240,7 @@ def combined_csv(entries):
 
 def cmd_batch(args):
     settings = settings_of(args)
-    files = deck_files(args.folder, exclude=(args.output, args.csv))
+    files = deck_files(args.folder, exclude=(args.output, args.csv, args.brief))
     if not files:
         raise CliError(args.folder, 'no decks found (looked for %s files)' % ', '.join(DECK_EXTENSIONS))
     entries, skipped = [], []
@@ -287,7 +287,8 @@ def cmd_gate(args):
     if not blocking:
         print('PASS %s: %s.' % (entry['name'], summary))
         return 0
-    print('BLOCKED %s: %s.' % (entry['name'], '; '.join('%d %s issues (at most %d allowed)' % (counts[s], w, lim) for s, lim, w in blocking)))
+    print('BLOCKED %s: %s.' % (entry['name'], '; '.join('%d %s %s (at most %d allowed)' % (counts[s], w, 'issue' if counts[s] == 1 else 'issues', lim)
+                                                       for s, lim, w in blocking)))
     for sev, _, _ in blocking:
         for it in entry['analysis']['issues']:
             if it['severity'] == sev:
@@ -408,7 +409,8 @@ def cmd_rehearsals(args):
     reviews = [(p, load_review(p)) for p in args.reviews]
     first = reviews[0][1]
     settings = dict(first['settings'], **settings_of(args))
-    analysis = model.analyse(first['deck'], settings)
+    new_titles = first['newTitles']
+    analysis = model.analyse(first['deck'], settings, {'newTitles': new_titles})
     titles = [s['title'] for s in first['deck']['slides']]
     runs = []
     for path, rv in reviews:
@@ -436,16 +438,17 @@ def cmd_rehearsals(args):
         avg = model.fmt_time(sum(got) / len(got)) if got else '-'
         lr = last[row['n']]['actual']
         out.append('  %5s  %7s  %7s  %8s  %s' % (row['n'], model.fmt_time(row['secs']), avg, model.fmt_time(lr) if lr is not None else '-',
-                                                 model.clip(row['title'] or '(no title)', 60)))
+                                                 model.clip(model.effective_title(analysis, new_titles, row['n']) or '(no title)', 60)))
     print('\n'.join(out))
     if args.csv:
-        write_output(args.csv, model.rehearsal_csv(analysis, runs))
+        write_output(args.csv, model.rehearsal_csv(analysis, runs, new_titles))
         print('\nWrote %s.' % args.csv)
     return 0
 
 
 def cmd_template(args):
-    write_output(args.output, model.template_csv())
+    # with a byte order mark first, as the app's download has, so Excel reads it as UTF-8
+    write_output(args.output, '\ufeff' + model.template_csv())
     if args.output not in (None, '-'):
         print('Wrote %s.' % args.output)
     return 0

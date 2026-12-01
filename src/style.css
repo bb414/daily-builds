@@ -228,6 +228,7 @@ input.txt, select.txt, .stepper input {
   min-height: 42px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--edge-2); background: var(--room-2);
 }
 input.txt { width: 100%; }
+select.txt { width: 100%; max-width: 100%; text-overflow: ellipsis; }
 .stepper button { width: 42px; height: 42px; border-radius: 6px; border: 1px solid var(--edge-2); background: var(--panel); cursor: pointer; font-weight: 700; }
 
 /* the "what was read" list */
@@ -354,6 +355,7 @@ input.txt { width: 100%; }
 .timebar .seg-t.cut { background-image: repeating-linear-gradient(-45deg, rgba(16, 19, 28, 0.35) 0 4px, transparent 4px 9px); }
 .timebar .limit { position: absolute; top: -10px; bottom: -10px; width: 0; border-left: 3px solid var(--pen); }
 .timebar .limit span { position: absolute; top: -24px; left: -2px; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--pen); }
+.timebar .limit.near-end span { transform: translateX(-100%); left: -6px; }
 .timebar .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 6px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 8px 0 0; }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
@@ -387,6 +389,7 @@ input.txt { width: 100%; }
 .clock-keys .btn:not(.btn-primary) { background: #fff; color: var(--screen-ink); border-color: #b9c3d6; }
 .clock-keys .btn-primary { background: var(--screen-ink); color: var(--screen); border-color: var(--screen-ink); }
 .clock-keys .btn-link { color: #3a4560; }
+.clock-hint { grid-column: 1 / -1; margin: 0; font-size: 13.5px; color: #4d5975; }
 .runs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .run-chip { padding: 6px 12px; border-radius: 4px; background: var(--panel-2); font-size: 14.5px; }
 .run-chip.over strong { color: var(--pen); }
@@ -395,6 +398,8 @@ td .early { color: var(--mint); font-weight: 700; }
 @media (max-width: 640px) {
   .clock-run { grid-template-columns: 1fr; }
   .clock-big { font-size: 48px; }
+  .toast { left: 16px; right: 16px; max-width: none; transform: translateY(140%); }
+  .toast.show { transform: translateY(0); }
 }
 
 /* ---------- fix list ---------- */

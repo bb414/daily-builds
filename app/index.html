@@ -241,6 +241,7 @@ input.txt, select.txt, .stepper input {
   min-height: 42px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--edge-2); background: var(--room-2);
 }
 input.txt { width: 100%; }
+select.txt { width: 100%; max-width: 100%; text-overflow: ellipsis; }
 .stepper button { width: 42px; height: 42px; border-radius: 6px; border: 1px solid var(--edge-2); background: var(--panel); cursor: pointer; font-weight: 700; }
 
 /* the "what was read" list */
@@ -367,6 +368,7 @@ input.txt { width: 100%; }
 .timebar .seg-t.cut { background-image: repeating-linear-gradient(-45deg, rgba(16, 19, 28, 0.35) 0 4px, transparent 4px 9px); }
 .timebar .limit { position: absolute; top: -10px; bottom: -10px; width: 0; border-left: 3px solid var(--pen); }
 .timebar .limit span { position: absolute; top: -24px; left: -2px; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--pen); }
+.timebar .limit.near-end span { transform: translateX(-100%); left: -6px; }
 .timebar .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 6px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 8px 0 0; }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
@@ -400,6 +402,7 @@ input.txt { width: 100%; }
 .clock-keys .btn:not(.btn-primary) { background: #fff; color: var(--screen-ink); border-color: #b9c3d6; }
 .clock-keys .btn-primary { background: var(--screen-ink); color: var(--screen); border-color: var(--screen-ink); }
 .clock-keys .btn-link { color: #3a4560; }
+.clock-hint { grid-column: 1 / -1; margin: 0; font-size: 13.5px; color: #4d5975; }
 .runs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .run-chip { padding: 6px 12px; border-radius: 4px; background: var(--panel-2); font-size: 14.5px; }
 .run-chip.over strong { color: var(--pen); }
@@ -408,6 +411,8 @@ td .early { color: var(--mint); font-weight: 700; }
 @media (max-width: 640px) {
   .clock-run { grid-template-columns: 1fr; }
   .clock-big { font-size: 48px; }
+  .toast { left: 16px; right: 16px; max-width: none; transform: translateY(140%); }
+  .toast.show { transform: translateY(0); }
 }
 
 /* ---------- fix list ---------- */
@@ -565,12 +570,12 @@ html.motion .hero-copy > * { animation: hero-in 600ms var(--ease-out) both; anim
 <section class="hero" id="top">
   <div class="hero-copy">
     <h1 class="headline"><span class="ghost-word">Ghost</span> <span class="solid-word">deck</span></h1>
-    <p class="hero-detail" id="heroDetail">Read title by title, the sample case deck makes no point on <strong>5 of its 10</strong> content slides, and quotes the market as <span class="mark">£420m on slide 4</span> but <span class="mark">£450m on slide 13</span>.</p>
+    <p class="hero-detail" id="heroDetail">Read title by title, the sample case deck makes no point on <strong>5 of its 10</strong> content slides, and quotes the market figure as <span class="mark">£420m on slide 4</span> but <span class="mark">£450m on slide 13</span>.</p>
     <div class="cta-row">
       <button type="button" class="btn btn-primary btn-big" data-action="use-own">Review your own deck</button>
       <button type="button" class="btn-link" data-action="open-review">Open a saved review</button>
     </div>
-    <p class="fineprint">The sample deck and its company are invented. Your own deck never leaves this device.</p>
+    <p class="fineprint" id="heroFine">The sample deck and its company are invented. Your own deck never leaves this device.</p>
   </div>
   <div class="hero-art" aria-hidden="true">
     <svg viewBox="0 0 640 520" class="scene" focusable="false">
@@ -1953,8 +1958,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     n: /^(slide|slide ?(no|number|#)|no\.?|number|#|order|page)$/,
     section: /^(section|part|chapter|act|module|block)$/,
     title: /^((action |slide |headline )?titles?|headlines?|heading|so what|key message|message|takeaway)$/,
-    body: /^(body|content|contents|text|bullets?|points?|details?|supporting points?|evidence)$/,
-    notes: /^((speaker |presenter )?notes?|script|talk track|voiceover)$/,
+    body: /^(body|content|contents|text|bullets?|bullet points|points?|key points|main points|details?|supporting points?|evidence|description)$/,
+    notes: /^((speaker |presenter )?notes?|script|talk track|talking points|voiceover)$/,
     source: /^(sources?|data sources?|reference|references)$/,
     speaker: /^(speaker|presenter|owner|who|lead)$/,
     chart: /^(chart|visual|exhibit|graphic)$/
@@ -1970,7 +1975,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     if (!rows.length) throw DeckError('empty', 'The CSV file is empty.');
     var warnings = [];
     if (parsed.unclosedQuote) warnings.push({ slide: null, message: 'A quoted cell is never closed, so the last rows may have run together. Check the file in a spreadsheet.' });
-    var head = rows[0].map(function (h) { return norm(h).toLowerCase().replace(/[_:]+/g, ' ').replace(/\s+/g, ' ').trim(); });
+    var head = rows[0].map(function (h) { return norm(h).toLowerCase().replace(/[_:]+/g, ' ').replace(/[.]+$/, '').replace(/\s+/g, ' ').trim(); });
     var col = {};
     head.forEach(function (h, i) {
       Object.keys(CSV_COLUMNS).forEach(function (k) {
@@ -1995,7 +2000,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         for (var k in col) if (col[k] === i) return false;
         return true;
       });
-      if (ignored.length) warnings.push({ slide: null, message: 'Columns not used: ' + ignored.join(', ') + '.' });
+      if (ignored.length) warnings.push({ slide: null, message: 'Columns not used: ' + ignored.join(', ') + '. Columns are read when named Slide, Section, Title, Body, Notes, Source, Speaker or Chart.' });
     }
     function cell(r, k) { return col[k] === undefined ? '' : (r[col[k]] === undefined ? '' : r[col[k]]); }
     var items = [];
@@ -2276,6 +2281,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     'budget investment saving savings payback npv irr roi ebitda headcount staff employee employees attendance attendees ticket tickets ' +
     'sponsor sponsorship fee fees rent wage wages salary conversion retention demand volume orders visitor visitors downloads valuation ' +
     'funding loss losses breakeven capex opex tam sam som fleet bike bikes subscription subscriptions uplift penetration adoption ' +
+    'hire grant grants donation donations deposit prize ' +
     'utilisation utilization occupancy footfall basket aov ltv cac arpu income spend spending turnover').split(' ');
   var ANCHORS = dict();
   ANCHOR_WORDS.forEach(function (w) { ANCHORS[stem(w)] = true; });
@@ -2310,9 +2316,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         if (ANCHORS[st2] && d2 < best) { anchor = st2; anchorWord = after[j].w.toLowerCase(); best = d2; break; }
       }
       var years = nums.filter(function (o) { return o.unit === 'year' && sentenceOf(o.start) === sent; }).map(function (o) { return o.value; });
+      var ctx = uniq(toks.filter(function (t) { return sentenceOf(t.start) === sent && !/^\d/.test(t.w) && !STOP[t.w.toLowerCase()]; }).map(function (t) { return stem(t.w); }));
       return {
         text: num.text, value: num.value, unit: num.unit, tol: num.tol, decimals: num.decimals, scaleWord: num.scaleWord,
-        range: num.range, anchor: anchor, anchorWord: anchorWord, years: years, where: where
+        range: num.range, anchor: anchor, anchorWord: anchorWord, years: years, ctx: ctx, where: where
       };
     });
   }
@@ -2328,6 +2335,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     var m = Math.floor(s / 60), r = s % 60;
     return m + ':' + (r < 10 ? '0' : '') + r;
   }
+  function aOrAn(text) { return /^(8|1[18](?!\d))/.test(String(text)) ? 'an' : 'a'; }
   function fmtDuration(sec) {
     var s = Math.max(0, roundHalfUp(sec));
     var m = Math.floor(s / 60), r = s % 60;
@@ -2396,9 +2404,13 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     return s;
   }
 
+  var WH_START_RE = /^(what|how|who|why|where|when|which)\s/i;
+  var WH_POINT_RE = /\b(is|are|was|were|will|would|should|must|can|could)\b/i;
   function looksLikePoint(title) {
     var w = countWords(title);
     if (!w) return false;
+    var t = norm(title);
+    if (WH_START_RE.test(t) && t.indexOf(':') < 0 && t.indexOf(',') < 0 && !WH_POINT_RE.test(words(t).slice(2).join(' '))) return false;
     if (w >= 4 && verbEvidence(title)) return true;
     var figs = findNumbers(title).filter(function (f) { return f.unit !== 'year'; });
     return figs.length > 0 && w >= 6;
@@ -2481,8 +2493,9 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
 
   function titleKey(t) { return contentStems(t).slice(0, 8).join('-') || 'blank'; }
 
-  function analyse(deck, settingsIn) {
+  function analyse(deck, settingsIn, opts) {
     var s = settingsFrom(settingsIn);
+    var newTitles = opts && opts.newTitles ? opts.newTitles : {};
     var info = deck.slides.map(slideInfo);
     markRoles(deck, info, s);
     var sections = buildSections(deck, info);
@@ -2490,10 +2503,11 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     info.forEach(function (x) { byN[x.n] = x; });
     var issues = [];
     var ids = dict();
-    var keyCache = dict();
+    var keyCount = dict();
+    info.forEach(function (x) { x.tkey = titleKey(x.title); keyCount[x.tkey] = (own(keyCount, x.tkey) ? keyCount[x.tkey] : 0) + 1; });
+    info.forEach(function (x) { if (x.tkey === 'blank' || keyCount[x.tkey] > 1) x.tkey = x.tkey + '@' + x.n; });
     function add(check, severity, slide, key, message, fix, slides, detail) {
-      if (slide && !own(keyCache, slide)) keyCache[slide] = titleKey(byN[slide].title);
-      var id = check + '|' + (slide ? keyCache[slide] : 'deck') + '|' + (key || '');
+      var id = check + '|' + (slide ? byN[slide].tkey : 'deck') + '|' + (key || '');
       if (ids[id]) return;
       ids[id] = true;
       var issue = {
@@ -2507,7 +2521,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     var flow = presented.filter(function (x) { return x.role !== 'title' && x.role !== 'agenda' && x.role !== 'divider' && x.role !== 'close' && x.role !== 'appendix'; });
 
     storylineChecks(deck, info, presented, flow, sections, s, add, byN);
-    var brief = briefChecks(deck, info, s, add);
+    var brief = briefChecks(deck, info, s, add, newTitles);
     slideChecks(info, s, add);
     numberChecks(info, add);
     termChecks(info, add);
@@ -2685,6 +2699,11 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     var secNames = sections.filter(function (sc) { return agenda && sc.slides[0] > agenda.n; }).map(function (sc) { return sc.name; }).filter(function (nm) {
       return nm && !DEFAULT_SECTION_RE.test(nm) && !APPENDIX_RE.test(nm) && !CLOSE_RE.test(nm);
     });
+    if (agenda && secNames.length < 2) {
+      var listed = agenda.bodyParas.filter(function (p) { return p.level === 0 && countWords(p.text) >= 1; }).length;
+      if (listed >= 3) add('agenda-mismatch', 'low', agenda.n, 'no-sections', 'The agenda lists ' + listed + ' parts, but the deck has ' + (secNames.length ? 'only one section divider' : 'no section dividers') + ' to show where each part starts.',
+        'Add a divider (or a PowerPoint section) for each agenda item, or drop the agenda.');
+    }
     if (agenda && secNames.length >= 2) {
       var items = agenda.bodyParas.filter(function (p) { return p.level === 0 && countWords(p.text) >= 1; }).map(function (p) { return p.text.replace(/^\d+[.)]\s*/, ''); });
       if (items.length >= 2) {
@@ -2769,20 +2788,26 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     return asks.slice(0, 20);
   }
 
-  function briefChecks(deck, info, s, add) {
+  // "a", "a" and "b", "a", "b" and "c"
+  function quoteList(ws) {
+    var q = ws.map(function (w) { return '"' + w + '"'; });
+    return q.length < 2 ? q.join('') : q.slice(0, -1).join(', ') + ' and ' + q[q.length - 1];
+  }
+
+  function briefChecks(deck, info, s, add, newTitles) {
     var asks = readBrief(s.brief);
     if (!asks.length) return { asks: [] };
-    var named = dict();
-    contentStems(deck.title || '').concat(contentStems(info[0] ? info[0].title : '')).forEach(function (w) { named[w] = true; });
     var cands = info.filter(function (x) { return (x.presented || x.inAppendix) && !x.hidden && CONTENTISH[x.role]; });
     var sets = cands.map(function (x) {
       var t = dict(), b = dict();
-      contentStems(x.title).forEach(function (w) { t[w] = true; });
+      var nt = newTitles && own(newTitles, x.n) ? norm(newTitles[x.n]) : '';
+      var title = nt || x.title;
+      contentStems(title).forEach(function (w) { t[w] = true; });
       var body = x.raw.paras.map(function (p) { return p.text; });
       x.raw.tables.forEach(function (tb) { tb.rows.forEach(function (r) { body = body.concat(r); }); });
       x.raw.charts.forEach(function (c) { body.push(c.title); c.series.forEach(function (se) { body.push(se.name); }); });
       contentStems(body.join(' ')).forEach(function (w) { b[w] = true; });
-      var figs = x.figTitle.concat(x.figBody, x.figTables).filter(function (f) { return f.unit !== 'year'; }).length + x.charts;
+      var figs = (nt ? figuresIn(nt, 'title') : x.figTitle).concat(x.figBody, x.figTables).filter(function (f) { return f.unit !== 'year'; }).length + x.charts;
       return { x: x, t: t, b: b, figs: figs };
     });
     var df = dict();
@@ -2790,9 +2815,12 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       var seen = dict();
       Object.keys(st.t).concat(Object.keys(st.b)).forEach(function (w) { if (!seen[w]) { seen[w] = true; df[w] = (own(df, w) ? df[w] : 0) + 1; } });
     });
+    // a word on most slides (usually the company's name) says nothing about where an answer is
+    var common = dict();
+    Object.keys(df).forEach(function (w) { if (sets.length >= 3 && df[w] * 5 >= sets.length * 3) common[w] = true; });
     var out = [];
     asks.forEach(function (q, qi) {
-      var stems = uniq(contentStems(q)).filter(function (w) { return !ASK_GENERIC[w] && !named[w]; });
+      var stems = uniq(contentStems(q)).filter(function (w) { return !ASK_GENERIC[w] && !common[w]; });
       if (!stems.length) return;
       // words found on few slides say more about where the answer is than words found everywhere
       var best = null, bestScore = 0, bestT = 0, bestAll = 0;
@@ -2805,17 +2833,23 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         if (st.x.inAppendix) score = score / 2;
         if (score > bestScore) { best = st; bestScore = score; bestT = tShared; bestAll = all; }
       });
-      var tc = best ? bestT / stems.length : 0, cc = best ? bestAll / stems.length : 0;
-      var status = 'missing';
-      if (best && !best.x.inAppendix && tc >= 0.5) status = 'answered';
-      else if (best && (cc >= 0.5 || (tc > 0 && cc >= 0.34))) status = 'buried';
+      // the question's own words that the nearest slide shares, as the brief wrote them
+      var said = dict();
+      words(q).forEach(function (w) { var l = w.toLowerCase(); if (STOP[l] || /^\d/.test(l) || l.length < 2) return; var k = stem(l); if (!own(said, k)) said[k] = w; });
+      var shared = best ? stems.filter(function (w) { return best.t[w] || best.b[w]; }).map(function (w) { return own(said, w) ? said[w] : w; }) : [];
+      var n = stems.length, status = 'missing';
+      if (best && !best.x.inAppendix && bestT * 2 >= n) status = 'answered';
+      else if (best && (bestAll * 2 >= n || (bestT > 0 && bestAll * 3 >= n))) status = 'buried';
       var needsNumber = NUMBER_CUE_RE.test(q);
       var hasNumber = best ? best.figs > 0 : false;
-      var item = { text: q, status: status, slide: status === 'missing' ? null : best.x.n, needsNumber: needsNumber, hasNumber: hasNumber, appendix: !!(best && best.x.inAppendix) };
+      var item = {
+        text: q, status: status, slide: status === 'missing' ? null : best.x.n, near: best ? best.x.n : null, nearWords: shared,
+        needsNumber: needsNumber, hasNumber: hasNumber, appendix: !!(best && best.x.inAppendix)
+      };
       out.push(item);
       var key = stems.slice(0, 6).join('-') || String(qi);
       if (status === 'missing') {
-        add('brief-missing', 'high', null, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it.',
+        add('brief-missing', 'high', null, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it' + (best ? ' (slide ' + best.x.n + ' mentions ' + quoteList(shared) + ').' : '.'),
           'Add a slide whose title gives the answer, or say on the summary slide why it is out of scope.');
       } else if (status === 'buried') {
         add('brief-buried', 'medium', best.x.n, key, 'The brief asks "' + clip(q, 120) + '". Slide ' + best.x.n + (best.x.inAppendix ? ' answers it, but only in the appendix.' : ' touches on it only in its body, so a reader skimming the titles never sees the answer.'),
@@ -2890,7 +2924,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       // Figures need a source
       var tableFigs = x.figTables.filter(function (f) { return f.unit !== 'year'; }).length;
       var bodyFigs = x.figBody.filter(function (f) { return f.unit !== 'year' && f.where === 'body'; }).length;
-      var hasSource = x.sources.length > 0 || /\bsources?\b/i.test(x.notes) || x.role === 'summary';
+      var hasSource = x.sources.length > 0 || /\bsources?\b/i.test(x.notes) || x.role === 'summary' || x.inAppendix;
       if (!hasSource && (x.charts > 0 || tableFigs >= 2)) {
         add('no-source', 'medium', x.n, '', 'Slide ' + x.n + ' shows ' + (x.charts ? (x.charts === 1 ? 'a chart' : x.charts + ' charts') : 'a table of figures') + ' with no source line.', 'Add "Source: ..." under the exhibit: where the data came from and when.');
       } else if (!hasSource && bodyFigs >= 3) {
@@ -2916,9 +2950,18 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         if (figureOnSlide(f, x)) return;
         var elsewhere = everywhere.filter(function (e) { return e.n !== x.n && sameFigure(f, e.f); }).map(function (e) { return e.n; });
         if (elsewhere.length) add('title-figure', 'low', x.n, f.text, 'The title figure ' + f.text + ' is not on slide ' + x.n + ' itself; it appears on ' + (elsewhere.length === 1 ? 'slide ' : 'slides ') + listSlides(uniq(elsewhere)) + '.', 'Show it on this slide too (a callout or the chart label), so the title is proved where it is claimed.');
-        else add('title-figure', 'medium', x.n, f.text, 'The title figure ' + f.text + ' cannot be traced: it is not in the body, a table, a chart or the notes of any slide.', 'Show where it comes from: put the number and its source on the slide.');
+        else add('title-figure', f.unit === 'num' && !f.scaleWord ? 'low' : 'medium', x.n, f.text, 'The title figure ' + figWord(f, x.title) + ' cannot be traced: it is not in the body, a table, a chart or the notes of any slide.', 'Show where it comes from: put the number and its source on the slide.');
       });
     });
+  }
+
+  // a plain number with the word after it in the title ("14 months"), so the message reads
+  function figWord(f, title) {
+    if (f.unit !== 'num' || f.scaleWord) return f.text;
+    var i = title.indexOf(f.text);
+    if (i < 0) return f.text;
+    var m = /^[ \u00a0]+([A-Za-z][A-Za-z'-]*)/.exec(title.slice(i + f.text.length));
+    return m && !STOP[m[1].toLowerCase()] ? f.text + ' ' + m[1] : f.text;
   }
 
   function sameFigure(a, b) {
@@ -2961,6 +3004,12 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     return false;
   }
 
+  // categories that are consecutive years, so the average step is a yearly rate
+  function yearly(change) {
+    var a = String(change.from).trim(), b = String(change.to).trim();
+    return /^\d{4}$/.test(a) && /^\d{4}$/.test(b) && parseInt(b, 10) - parseInt(a, 10) === change.steps;
+  }
+
   function chartCheck(x) {
     var t = x.title;
     if (!t || !x.raw.charts.length) return null;
@@ -2980,7 +3029,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     if (!change) return null;
     var span = change.from && change.to ? ' from ' + change.from + ' to ' + change.to : '';
     var actual = 'the chart\'s ' + (change.series ? '"' + change.series + '" ' : '') + 'figures ' + (change.change >= 0 ? 'rise ' : 'fall ') + fmtPct(Math.abs(change.change)) + span +
-      (change.cagr !== null && change.steps > 1 ? ' (' + fmtPct(Math.abs(change.cagr)) + ' a step on average)' : '');
+      (change.cagr !== null && change.steps > 1 ? ' (' + fmtPct(Math.abs(change.cagr)) + (yearly(change) ? ' a year' : ' a period') + ' on average)' : '');
     if (up && !down && change.change < 0) return { key: 'direction', message: 'The title says up, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
     if (down && !up && change.change > 0 && !mult) return { key: 'direction', message: 'The title says down, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
     if (mult) {
@@ -3028,6 +3077,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
             return B.items.some(function (b) {
               if (a.n === b.n) return false;
               if (a.f.years.length && b.f.years.length && !a.f.years.some(function (y) { return b.f.years.indexOf(y) >= 0; })) return false;
+              if (a.f.unit === 'pct' && jaccard(a.f.ctx, b.f.ctx) < 0.34) return false;
               return true;
             });
           });
@@ -3177,11 +3227,14 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   // ------------------------------------------------------------------
   // Timing: how long each slide takes, who speaks when, what to cut
   // ------------------------------------------------------------------
-  var ROLE_SECONDS = { title: 20, agenda: 25, divider: 8, summary: 60, recommendation: 50, nextsteps: 40, close: 10, content: 40 };
+  var ROLE_SECONDS = { title: 20, agenda: 25, divider: 8, summary: 60, recommendation: 50, nextsteps: 30, close: 10, content: 40 };
 
   function slideSeconds(x, s) {
     if (!x.presented) return 0;
-    if (x.notesWords >= 15) return roundHalfUp(x.notesWords / s.wpm * 60) + 5;
+    if (x.notesWords >= 15) {
+      var fromNotes = roundHalfUp(x.notesWords / s.wpm * 60) + 5;
+      return CONTENTISH[x.role] ? Math.max(20, fromNotes) : fromNotes;
+    }
     var base = ROLE_SECONDS[x.role] !== undefined ? ROLE_SECONDS[x.role] : 40;
     return roundHalfUp(Math.min(240, base + x.words * 0.3 + 15 * (x.charts + x.tables + x.plannedCharts)));
   }
@@ -3251,10 +3304,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     var limit = timing.limit;
     if (!timing.rows.length) return;
     if (timing.total > limit * 1.05) {
-      add('over-time', 'high', null, '', 'At the pace estimated, the deck takes about ' + fmtDuration(timing.total) + ' for a ' + fmtDuration(limit) + ' slot: ' + fmtDuration(timing.total - limit) + ' over.',
+      add('over-time', 'high', null, '', 'At the pace estimated, the deck takes about ' + fmtDuration(timing.total) + ' for ' + aOrAn(fmtDuration(limit)) + ' ' + fmtDuration(limit) + ' slot: ' + fmtDuration(timing.total - limit) + ' over.',
         timing.cuts.length ? 'Move ' + (timing.cuts.length === 1 ? 'slide ' : 'slides ') + listSlides(timing.cuts.map(function (c) { return c.n; })) + ' to the appendix (titles that make no point go first, then slides the executive summary does not lean on), or cut words from the notes.' : 'Cut words from the notes or move detail to the appendix.');
     } else if (timing.total < limit * 0.6 && limit >= 300) {
-      add('under-time', 'low', null, '', 'The deck takes about ' + fmtDuration(timing.total) + ' of a ' + fmtDuration(limit) + ' slot, leaving a lot of time unused.', 'Fine if you want long questions; otherwise add the evidence a sceptic would ask for.');
+      add('under-time', 'low', null, '', 'The deck takes about ' + fmtDuration(timing.total) + ' of ' + aOrAn(fmtDuration(limit)) + ' ' + fmtDuration(limit) + ' slot, leaving a lot of time unused.', 'Fine if you want long questions; otherwise add the evidence a sceptic would ask for.');
     }
     timing.rows.forEach(function (r) {
       if (r.secs > Math.max(90, limit * 0.2) && r.role !== 'title') add('slide-hog', 'low', r.n, '', 'Slide ' + r.n + ' takes about ' + fmtDuration(r.secs) + ', ' + fmtPct(r.secs / limit * 100) + ' of the slot.', 'Split it into two slides with one point each, or trim the notes.');
@@ -3281,11 +3334,20 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       return { text: p.text.replace(/[.;:]+$/, ''), figures: findNumbers(p.text).filter(function (f) { return f.unit !== 'year'; }).length };
     });
     lines.sort(function (a, b) { return (b.figures - a.figures) || (countWords(a.text) - countWords(b.text)); });
+    // each figure with the words that follow it, as written ("18% of subscribers")
     var figures = [];
     sl.paras.forEach(function (p) {
-      figuresIn(p.text, 'body').forEach(function (f) {
-        if (f.unit === 'year' || !f.anchor) return;
-        var phrase = f.text + ' ' + f.anchor;
+      if (p.kind === 'source' || p.kind === 'note') return;
+      findNumbers(p.text).forEach(function (f) {
+        if (f.unit === 'year' || f.range) return;
+        var next = /^\s+([^\s,.;:()]+)(?:\s+([^\s,.;:()]+))?/.exec(p.text.slice(f.end));
+        var tail = '';
+        if (next) {
+          var w1 = next[1], w2 = next[2] || '', l1 = w1.toLowerCase(), stop2 = !w2 || STOP[w2.toLowerCase()] || /^\d/.test(w2);
+          if (/^(of|per|a|an)$/.test(l1)) tail = stop2 ? '' : ' ' + w1 + ' ' + w2;
+          else if (!STOP[l1] && !/^\d/.test(w1)) tail = ' ' + w1 + (stop2 ? '' : ' ' + w2);
+        }
+        var phrase = norm(f.text + tail);
         if (figures.indexOf(phrase) < 0) figures.push(phrase);
       });
     });
@@ -3336,6 +3398,17 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     return map;
   }
 
+  // Content titles that make a point once the rewritten titles are counted
+  function pointsWithNewTitles(analysis, newTitles) {
+    var k = 0;
+    analysis.slides.forEach(function (x) {
+      if (!x.presented || (x.role !== 'content' && x.role !== 'recommendation')) return;
+      var nt = newTitles && own(newTitles, x.n) ? norm(newTitles[x.n]) : '';
+      if (nt ? looksLikePoint(nt) : x.verdict === 'action') k++;
+    });
+    return k;
+  }
+
   function storylineMarkdown(analysis, newTitles) {
     var out = [];
     var name = analysis.deckTitle || analysis.deckName;
@@ -3343,7 +3416,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     out.push('');
     var sm = analysis.summary;
     var byN = slidesByN(analysis);
-    out.push('Read title by title: ' + sm.actionTitles + ' of ' + sm.checkedTitles + ' content titles make a point. ' + sm.presented + ' slides presented' + (sm.appendix ? ', ' + sm.appendix + ' in the appendix' : '') + '.');
+    out.push('Read title by title: ' + pointsWithNewTitles(analysis, newTitles) + ' of ' + sm.checkedTitles + ' content titles make a point. ' + sm.presented + ' slides presented' + (sm.appendix ? ', ' + sm.appendix + ' in the appendix' : '') + '.');
     analysis.sections.forEach(function (sc) {
       var shown = sc.slides.filter(function (n) { var x = byN[n]; return x && !x.hidden; });
       if (!shown.length) return;
@@ -3391,10 +3464,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     return lines.join('\n') + '\n';
   }
 
-  function runSheetCsv(analysis) {
+  function runSheetCsv(analysis, newTitles) {
     var lines = [csvLine(['Start', 'Slide', 'Title', 'Speaker', 'Seconds', 'Ends at', 'Timed from'])];
     analysis.timing.rows.forEach(function (r) {
-      lines.push(csvLine([fmtTime(r.start), r.n, r.title, r.speaker || '', r.secs, fmtTime(r.start + r.secs), r.fromNotes ? 'Speaker notes' : 'Estimate']));
+      lines.push(csvLine([fmtTime(r.start), r.n, effectiveTitle(analysis, newTitles, r.n), r.speaker || '', r.secs, fmtTime(r.start + r.secs), r.fromNotes ? 'Speaker notes' : 'Estimate']));
     });
     return lines.join('\r\n') + '\r\n';
   }
@@ -3674,7 +3747,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     if (notReached.length) {
       bits.push('Your last run stopped after slide ' + rows[lastTimed].n + ': ' + fmtTime(total) + ' for slides planned at ' + fmtTime(plannedTimed) + ', so ' + (notReached.length === 1 ? 'slide ' : 'slides ') + listSlides(notReached) + ' still use the estimate.');
     } else {
-      bits.push('Your last run took ' + fmtTime(total) + ' against a ' + fmtTime(t.limit) + ' slot' + (total > t.limit ? ': ' + fmtDuration(total - t.limit) + ' over.' : ': ' + fmtDuration(t.limit - total) + ' to spare.'));
+      bits.push('Your last run took ' + fmtTime(total) + ' against ' + aOrAn(fmtTime(t.limit)) + ' ' + fmtTime(t.limit) + ' slot' + (total > t.limit ? ': ' + fmtDuration(total - t.limit) + ' over.' : ': ' + fmtDuration(t.limit - total) + ' to spare.'));
     }
     var earlier = out.runs.slice(0, -1).filter(function (r) { return r.complete; });
     if (earlier.length && !notReached.length) {
@@ -3688,14 +3761,14 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     return out;
   }
 
-  function rehearsalCsv(analysis, runsIn) {
+  function rehearsalCsv(analysis, runsIn, newTitles) {
     var runs = cleanRuns(runsIn);
     var head = ['Slide', 'Title', 'Planned seconds'];
     runs.forEach(function (r, i) { head.push('Run ' + (i + 1) + ' seconds'); });
     var lines = [csvLine(head)];
     var per = runs.map(function (r) { var m = dict(); r.slides.forEach(function (x) { m[x.n] = (own(m, x.n) ? m[x.n] : 0) + x.secs; }); return m; });
     analysis.timing.rows.forEach(function (row) {
-      lines.push(csvLine([row.n, row.title, row.secs].concat(per.map(function (m) { return own(m, row.n) ? m[row.n] : ''; }))));
+      lines.push(csvLine([row.n, effectiveTitle(analysis, newTitles, row.n), row.secs].concat(per.map(function (m) { return own(m, row.n) ? m[row.n] : ''; }))));
     });
     var totals = ['', 'Total', analysis.timing.total];
     runs.forEach(function (r) { var t = 0; r.slides.forEach(function (x) { t += x.secs; }); totals.push(t); });
@@ -3725,7 +3798,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     var mm = a.issues.filter(function (it) { return it.check === 'figure-mismatch' && it.detail && it.detail.values.length >= 2; })[0];
     if (mm) {
       var v = mm.detail.values;
-      parts.push('quotes the ' + escapeXml(mm.detail.metric) + ' as <span class="mark">' + escapeXml(v[0].text) + ' on ' + (v[0].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[0].slides) +
+      parts.push('quotes the ' + escapeXml(mm.detail.metric) + ' figure as <span class="mark">' + escapeXml(v[0].text) + ' on ' + (v[0].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[0].slides) +
         '</span> but <span class="mark">' + escapeXml(v[1].text) + ' on ' + (v[1].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[1].slides) + '</span>');
     } else if (a.settings.mode === 'live' && a.timing.over > a.timing.limit * 0.05) {
       parts.push('runs <strong>' + fmtDuration(a.timing.over) + ' over</strong> its ' + fmtDuration(a.timing.limit) + ' slot');
@@ -3771,17 +3844,25 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   }
   function compareVersions(before, after) {
     var pairs = matchSlides(before.slides, after.slides);
-    var oldMatched = dict(), newMatched = dict(), oldIds = dict(), newIds = dict();
-    pairs.forEach(function (p) { oldMatched[p[0].n] = true; newMatched[p[1].n] = true; });
-    before.issues.forEach(function (it) { oldIds[it.id] = true; });
-    after.issues.forEach(function (it) { newIds[it.id] = true; });
+    var oldMatched = dict(), newMatched = dict(), oldIds = dict(), newIds = dict(), moved = dict();
+    pairs.forEach(function (p) { oldMatched[p[0].n] = true; newMatched[p[1].n] = true; moved[p[0].n] = p[1].n; });
+    // An issue on a slide is the same issue when the slide is the same slide (paired above, even if
+    // retitled) and the check and its detail match; deck-wide issues are matched by their id
+    function sig(it, map) {
+      if (!it.slide) return it.id;
+      var rest = it.id.split('|').slice(2).join('|');
+      var n = map ? (own(map, it.slide) ? map[it.slide] : 'gone' + it.slide) : it.slide;
+      return it.check + '|@' + n + '|' + rest;
+    }
+    before.issues.forEach(function (it) { oldIds[sig(it, moved)] = true; });
+    after.issues.forEach(function (it) { newIds[sig(it, null)] = true; });
     return {
       retitled: pairs.filter(function (p) { return p[0].title !== p[1].title; }).map(function (p) { return { was: p[0].n, n: p[1].n, from: p[0].title, to: p[1].title }; }),
       goneSlides: before.slides.filter(function (o) { return !oldMatched[o.n]; }).map(function (o) { return { n: o.n, title: o.title }; }),
       newSlides: after.slides.filter(function (w) { return !newMatched[w.n]; }).map(function (w) { return { n: w.n, title: w.title }; }),
-      fixed: before.issues.filter(function (it) { return !newIds[it.id]; }),
-      added: after.issues.filter(function (it) { return !oldIds[it.id]; }),
-      still: after.issues.filter(function (it) { return oldIds[it.id]; })
+      fixed: before.issues.filter(function (it) { return !newIds[sig(it, moved)]; }),
+      added: after.issues.filter(function (it) { return !oldIds[sig(it, null)]; }),
+      still: after.issues.filter(function (it) { return oldIds[sig(it, null)]; })
     };
   }
 
@@ -3796,7 +3877,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     issuesCsv: issuesCsv, storylineMarkdown: storylineMarkdown, execSummary: execSummary, runSheetCsv: runSheetCsv,
     titleChanges: titleChanges, retitlePptx: retitlePptx, projectFile: projectFile, readProject: readProject,
     templateCsv: templateCsv, listSlides: listSlides, fmtTime: fmtTime, fmtDuration: fmtDuration, fmtPct: fmtPct, fixed: fixed,
-    headline: headline, compareVersions: compareVersions, rehearsalSummary: rehearsalSummary, rehearsalCsv: rehearsalCsv,
+    headline: headline, compareVersions: compareVersions, pointsWithNewTitles: pointsWithNewTitles, aOrAn: aOrAn, rehearsalSummary: rehearsalSummary, rehearsalCsv: rehearsalCsv,
     exportPptx: exportPptx, commentPlan: commentPlan, readComments: readComments, readBrief: readBrief
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -3899,6 +3980,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     state.compare = null;
     state.slide = null;
     state.recent = {};
+    state.fixLimit = 60;
     state.freshRows = true;
     analyse();
     renderAll();
@@ -3907,7 +3989,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
 
   function analyse() {
     var t0 = Date.now();
-    state.analysis = G.analyse(state.deck, state.settings);
+    state.analysis = G.analyse(state.deck, state.settings, { newTitles: state.newTitles });
     state.lastAnalyseMs = Date.now() - t0;
     if (state.slide === null || !slideByN(state.slide)) {
       var first = state.analysis.issues.filter(function (it) { return it.slide; })[0];
@@ -3932,7 +4014,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
           if (/\.json$/i.test(file.name)) { openReviewBytes(bytes, file.name); return; }
           var deck = G.readAny(bytes, file.name);
           setDeck(deck, bytes, {});
-          switchView('deck');
+          switchView('deck', { focus: true });
           toast('Read ' + file.name, plural(deck.slides.length, 'slide') + ' read. The other steps now show this deck.');
         } catch (e) { showLoadError(e, file.name); }
         finally { setBusy(false); }
@@ -4060,10 +4142,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         toast('Saved ' + nm + '-new-titles.pptx', 'New titles on ' + plural(res.changed.length, 'slide') + ' (' + G.listSlides(res.changed) + '); everything else is untouched. Open it in PowerPoint, Google Slides or Keynote.' + (res.skipped.length ? ' Slides ' + G.listSlides(res.skipped) + ' had no title box, so change those by hand.' : ''));
       } catch (e) { toast('Could not write the deck', e.message); }
     } else if (kind === 'rehearsals') {
-      download(nm + '-run-times.csv', '\ufeff' + G.rehearsalCsv(a, state.rehearsals), 'text/csv');
+      download(nm + '-run-times.csv', '\ufeff' + G.rehearsalCsv(a, state.rehearsals, state.newTitles), 'text/csv');
       toast('Saved ' + nm + '-run-times.csv', 'Planned seconds for each slide beside every timed run, to see where the talk is gaining or losing time.');
     } else if (kind === 'runsheet') {
-      download(nm + '-run-sheet.csv', '\ufeff' + G.runSheetCsv(a), 'text/csv');
+      download(nm + '-run-sheet.csv', '\ufeff' + G.runSheetCsv(a, state.newTitles), 'text/csv');
       toast('Saved ' + nm + '-run-sheet.csv', 'Start times, speakers and seconds per slide: print it for the rehearsal or share it with the team.');
     } else if (kind === 'review') {
       saveReview();
@@ -4096,7 +4178,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     } else {
       var sm = a.summary;
       out.push('<h1>' + h(title) + ': review</h1>');
-      out.push('<p>' + h(a.deckName) + '. ' + sm.actionTitles + ' of ' + sm.checkedTitles + ' content titles make a point. ' + sm.counts.high + ' to fix first, ' + sm.counts.medium + ' to fix, ' + sm.counts.low + ' to consider. About ' + G.fmtDuration(a.timing.total) + ' for a ' + G.fmtDuration(a.timing.limit) + ' slot.</p>');
+      var openBy = { high: 0, medium: 0, low: 0 };
+      a.issues.forEach(function (it) { if (markOf(it.id) === 'open') openBy[it.severity]++; });
+      var slot = G.fmtDuration(a.timing.limit);
+      out.push('<p>' + h(a.deckName) + '. ' + G.pointsWithNewTitles(a, state.newTitles) + ' of ' + sm.checkedTitles + ' content titles make a point. Still open: ' + openBy.high + ' to fix first, ' + openBy.medium + ' to fix, ' + openBy.low + ' to consider (' + countDone() + ' of ' + a.issues.length + ' dealt with). About ' + G.fmtDuration(a.timing.total) + ' for ' + G.aOrAn(slot) + ' ' + slot + ' slot.</p>');
       out.push('<h2>The storyline, title by title</h2><ol>');
       a.storyline.flow.forEach(function (n) {
         var x = slideByN(n);
@@ -4139,6 +4224,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   function renderHero() {
     var el = $('#heroDetail');
     if (el) el.innerHTML = G.headline(state.analysis, state.isSample);
+    var fp = $('#heroFine');
+    if (fp) fp.textContent = state.isSample ? 'The sample deck and its company are invented. Your own deck never leaves this device.' : 'Reviewing ' + state.deck.name + '. It stays on this device: nothing is uploaded.';
   }
 
   function renderNav() {
@@ -4152,7 +4239,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       story: labels > 0 ? plural(labels, 'label') + ' to rewrite' : 'Every title makes a point',
       slides: slidesWith.length ? plural(slidesWith.length, 'slide') + ' to fix' : 'Each slide backs its title',
       numbers: nums ? plural(nums, 'thing') + ' to check' : 'Figures agree',
-      rehearse: state.settings.mode === 'live' ? (a.timing.over > 0 ? G.fmtDuration(a.timing.over) + ' over' : G.fmtDuration(-a.timing.over) + ' to spare') : 'Sent to read',
+      rehearse: state.clock ? 'Clock running' : state.settings.mode === 'live' ? (a.timing.over > 0 ? G.fmtDuration(a.timing.over) + ' over' : G.fmtDuration(-a.timing.over) + ' to spare') : 'Sent to read',
       fixes: (a.issues.length - open.length) + ' of ' + a.issues.length + ' dealt with'
     };
     var flags = { story: labels > 0, slides: slidesWith.length > 0, numbers: nums > 0, rehearse: state.settings.mode === 'live' && a.timing.over > a.timing.limit * 0.05, fixes: open.some(function (it) { return it.severity === 'high'; }) };
@@ -4327,12 +4414,18 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     if (help.lines.length) picks += '<p class="help">Lines from this slide that already make a point:</p><div class="picks">' + help.lines.map(function (l) { return '<button type="button" class="pick" data-pick="' + h(l) + '">' + h(l) + '</button>'; }).join('') + '</div>';
     if (help.figures.length) picks += '<p class="help">Figures on this slide:</p><div class="picks">' + help.figures.map(function (f) { return '<button type="button" class="pick" data-insert="' + h(f) + '">' + h(f) + '</button>'; }).join('') + '</div>';
     return '<div class="editor opening" id="editor"><label for="titleEdit" class="sr">New title for slide ' + n + '</label>' +
-      '<textarea id="titleEdit" rows="2">' + h(cur) + '</textarea><p class="live" id="liveVerdict" aria-live="polite">' + liveVerdict(cur) + '</p>' + picks +
+      '<textarea id="titleEdit" rows="2">' + h(cur) + '</textarea><p class="live" id="liveVerdict" aria-live="polite">' + liveVerdict(cur, n) + '</p>' + picks +
       '<div class="editor-actions"><button type="button" class="btn btn-primary" data-save-title="' + n + '">Use this title</button><button type="button" class="btn btn-quiet" data-cancel-title>Cancel</button>' +
       (state.newTitles[n] ? '<button type="button" class="btn-link" data-reset-title="' + n + '">Go back to the original</button>' : '') + '</div></div>';
   }
 
-  function liveVerdict(t) {
+  function liveVerdict(t, n) {
+    var x = n ? slideByN(n) : null;
+    var keepRec = x && x.role === 'recommendation' && !/\b(recommend|recommends|recommended|recommendation|propose|proposal|should|must)\b/i.test(t) && G.countWords(t) > 0;
+    var v = liveVerdictCore(t);
+    return keepRec ? v + ' <span class="badge hi">Recommendation</span> Keep "we recommend" or "should" in it, so it still reads as the deck\'s recommendation.' : v;
+  }
+  function liveVerdictCore(t) {
     var w = G.countWords(t);
     if (!w) return '<span class="badge pen">Empty</span> Write the one sentence this slide proves.';
     var figs = G.findNumbers(t).filter(function (f) { return f.unit !== 'year'; }).length;
@@ -4345,7 +4438,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   var BRIEF_STATUS = {
     answered: { tick: 'ok', mark: '&#10003;', text: function (q) { return 'Answered by the title of slide ' + q.slide + '.'; } },
     buried: { tick: 'warn', mark: '!', text: function (q) { return q.appendix ? 'Only in the appendix, on slide ' + q.slide + '.' : 'Only in the body of slide ' + q.slide + ', not in a title.'; } },
-    missing: { tick: 'bad', mark: '!', text: function () { return 'No slide answers it.'; } }
+    missing: { tick: 'bad', mark: '!', text: function (q) { return 'No slide answers it.' + (q.near && q.nearWords && q.nearWords.length ? ' Slide ' + q.near + ' mentions ' + q.nearWords.map(function (w) { return '"' + w + '"'; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : ''); } }
   };
   function briefHtml() {
     var a = state.analysis, asks = a.brief.asks, has = !!state.settings.brief;
@@ -4357,7 +4450,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         var st = BRIEF_STATUS[q.status];
         var noNum = q.status !== 'missing' && q.needsNumber && !q.hasNumber;
         out.push('<li><span class="tick ' + (noNum && st.tick === 'ok' ? 'warn' : st.tick) + '" aria-hidden="true">' + (noNum && st.tick === 'ok' ? '!' : st.mark) + '</span><div><strong>' + h(q.text) + '</strong><span class="d">' +
-          h(st.text(q)) + (noNum ? ' It asks for a figure, but the slide gives none.' : '') + (q.slide ? ' <button type="button" class="btn-link" data-slide-goto="' + q.slide + '">See slide ' + q.slide + '</button>' : '') + '</span></div></li>');
+          h(st.text(q)) + (noNum ? ' It asks for a figure, but the slide gives none.' : '') + ((q.slide || q.near) ? ' <button type="button" class="btn-link" data-slide-goto="' + (q.slide || q.near) + '">See slide ' + (q.slide || q.near) + '</button>' : '') + '</span></div></li>');
       });
       out.push('</ul>');
     } else if (has) {
@@ -4410,7 +4503,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       '<ul class="slide-pick">' + a.slides.map(function (y) {
         var its = issuesFor(y.n).filter(function (it) { return markOf(it.id) === 'open'; });
         var top = its.some(function (it) { return it.severity === 'high'; }) ? 'high' : its.some(function (it) { return it.severity === 'medium'; }) ? 'medium' : 'low';
-        return '<li><button type="button" data-slide="' + y.n + '" aria-current="' + (y.n === n) + '"><span class="sn">' + y.n + '</span><span class="st">' + h(state.newTitles[y.n] || y.title || '(no title)') + '</span>' + (its.length ? '<span class="count ' + top + '">' + its.length + '<span class="sr"> issues</span></span>' : '') + '</button></li>';
+        return '<li><button type="button" data-slide="' + y.n + '" aria-current="' + (y.n === n) + '"><span class="sn">' + y.n + '</span><span class="st">' + h(state.newTitles[y.n] || y.title || '(no title)') + '</span>' + (its.length ? '<span class="count ' + top + '">' + its.length + '<span class="sr"> ' + (its.length === 1 ? 'issue' : 'issues') + '</span></span>' : '') + '</button></li>';
       }).join('') + '</ul></div>');
     out.push('<div class="reveal" style="--i:1">' + (x ? printoutHtml(x) : '<p class="empty">No slides.</p>') + '</div></div>');
     $('#view-slides').innerHTML = out.join('');
@@ -4491,7 +4584,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         ang = a2;
       });
       cats.slice(0, 6).forEach(function (c, i) {
-        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="#1c2436">' + h(clip(c, 16)) + ' ' + (vals[i] === null ? '' : fmtNum(vals[i])) + '</text>');
+        var shown = vals[i] === null ? '' : (tot > 0.85 && tot < 1.15 ? G.fixed(vals[i] * 100, 0) + '%' : fmtNum(vals[i]));
+        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="#1c2436">' + h(clip(c, 20)) + ' ' + shown + '</text>');
       });
       if (tot && Math.abs(tot - 100) > 1.5 && tot > 85 && tot < 115) out.push('<text x="206" y="' + (60 + Math.min(6, cats.length) * 24) + '" font-size="12" font-weight="700" fill="#c8495b">Adds to ' + fmtNum(tot) + '%</text>');
     } else {
@@ -4543,7 +4637,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     var verdict;
     if (clashes.length) {
       var d = clashes[0].detail;
-      verdict = d ? 'The ' + h(d.metric) + ' is <span class="pen">' + d.values.map(function (v) { return h(v.text) + ' on ' + slideWord(v.slides); }).join('</span> but <span class="pen">') + '</span>.' : h(clashes[0].message);
+      verdict = d ? 'The ' + h(d.metric) + ' figure is <span class="pen">' + d.values.map(function (v) { return h(v.text) + ' on ' + slideWord(v.slides); }).join('</span> but <span class="pen">') + '</span>.' : h(clashes[0].message);
     } else verdict = '<span class="ok">Every figure</span> quoted more than once agrees.';
     var out = [];
     out.push(head(4, 'make the numbers and words agree', verdict, 'Figures are grouped by what they measure (market, revenue, users and so on) from the words around them, so the same thing quoted two ways stands out. Rounding is allowed for: "£4bn" and "£4.2bn" agree.'));
@@ -4601,11 +4695,11 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       verdict = 'A deck sent round to read is not timed.';
       sub = 'If someone will present it after all, switch to "Presented live" on the Deck step. The estimate below assumes it is presented.';
     } else if (t.over > t.limit * 0.05) {
-      verdict = '<span class="pen">' + G.fmtDuration(t.total) + '</span> for a ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(t.over) + ' over.';
+      verdict = '<span class="pen">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(t.over) + ' over.';
     } else if (t.over > 0) {
-      verdict = '<span class="hi">' + G.fmtDuration(t.total) + '</span> for a ' + G.fmtDuration(t.limit) + ' slot: right on the limit.';
+      verdict = '<span class="hi">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: right on the limit.';
     } else {
-      verdict = '<span class="ok">' + G.fmtDuration(t.total) + '</span> for a ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(-t.over) + ' to spare.';
+      verdict = '<span class="ok">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(-t.over) + ' to spare.';
     }
     if (!sub) sub = 'Timed from the speaker notes at ' + s.wpm + ' words a minute on ' + plural(t.fromNotes, 'slide') + (t.rows.length - t.fromNotes ? '; the other ' + (t.rows.length - t.fromNotes) + ' are estimates from their words, charts and tables.' : '.') + ' Hidden and appendix slides are not counted.';
     out.push(head(5, 'fit the slot', verdict, h(sub), '<button type="button" class="btn" data-export="runsheet">Download the run sheet</button><button type="button" class="btn btn-quiet" data-export="cards">Print cue cards</button>'));
@@ -4620,7 +4714,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       out.push('<span class="seg-t' + (cut[r.n] ? ' cut' : '') + '" style="width:' + w.toFixed(3) + '%;background-color:' + col + '" title="Slide ' + r.n + ': ' + G.fmtDuration(r.secs) + '">' + (w > 3.2 ? r.n : '') + '</span>');
     });
     out.push('</div>');
-    if (s.mode === 'live') out.push('<span class="limit" style="left:' + (t.limit / span * 100).toFixed(2) + '%"><span>' + G.fmtTime(t.limit) + ' slot</span></span>');
+    var at = t.limit / span * 100;
+    if (s.mode === 'live') out.push('<span class="limit' + (at > 85 ? ' near-end' : '') + '" style="left:' + at.toFixed(2) + '%"><span>' + G.fmtTime(t.limit) + ' slot</span></span>');
     out.push('<div class="scale"><span>0:00</span><span>' + G.fmtTime(span) + '</span></div></div>');
     out.push('<p class="legend">' + (speakers.length ? t.speakers.map(function (sp, i) { return '<span><i style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + '"></i>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</span>'; }).join('') : '<span><i style="background:#8fa4cc"></i>Content</span><span><i style="background:#4b5570"></i>Title, agenda, dividers, close</span>') + (t.cuts.length ? '<span><i style="background:repeating-linear-gradient(-45deg,#4b5570 0 3px,#8fa4cc 3px 6px)"></i>Suggested for the appendix</span>' : '') + '</p>');
     out.push('<div class="clock reveal" id="clock">' + clockHtml() + '</div>');
@@ -4628,7 +4723,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     out.push('<div class="grid-2 block-gap"><div class="reveal">');
     if (t.cuts.length && s.mode === 'live') {
       var saved = t.cuts.reduce(function (acc, c) { return acc + c.secs; }, 0);
-      out.push('<div class="notes-box cutbox"><strong>To fit the slot,</strong> move ' + h(slideWord(t.cuts.map(function (c) { return c.n; }))) + ' to the appendix (' + t.cuts.map(function (c) { return '"' + h(clip(c.title || 'untitled', 40)) + '"'; }).join(', ') + '). That brings it to about ' + G.fmtDuration(t.total - saved) + '. Titles that make no point go first, then slides the executive summary does not rely on.</div>');
+      // in slide order, with any rewritten title, so each number sits beside its own title
+      var cutsIn = t.cuts.slice().sort(function (p, q) { return p.n - q.n; });
+      var andJoin = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+      out.push('<div class="notes-box cutbox"><strong>To fit the slot,</strong> move ' + (cutsIn.length === 1 ? 'slide ' : 'slides ') + andJoin(cutsIn.map(function (c) { return String(c.n); })) + ' to the appendix (' + andJoin(cutsIn.map(function (c) { return '"' + h(clip(state.newTitles[c.n] || c.title || 'untitled', 40)) + '"'; })) + '). That brings it to about ' + G.fmtDuration(t.total - saved) + '. Titles that make no point go first, then slides the executive summary does not rely on.</div>');
     }
     out.push('<h2 class="block' + (t.cuts.length ? ' block-gap' : '') + '">Run sheet</h2><div class="table-scroll"><table class="runsheet"><thead><tr><th>Starts</th><th>#</th><th>Title</th>' + (speakers.length ? '<th>Speaker</th>' : '') + '<th>Time</th></tr></thead><tbody>');
     var lastSpeaker = null;
@@ -4673,7 +4771,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       '<button type="button" class="btn" data-clock="pause" aria-keyshortcuts="P">' + (c.paused ? 'Resume' : 'Pause') + '</button>' +
       '<button type="button" class="btn btn-primary btn-big" data-clock="next" aria-keyshortcuts="Space ArrowRight PageDown">' + (c.idx + 1 === rows.length ? 'Finish' : 'Next slide') + '</button>' +
       '<button type="button" class="btn btn-quiet" data-clock="finish" aria-keyshortcuts="Escape">Stop and save</button>' +
-      '<button type="button" class="btn-link" data-clock="cancel">Discard this run</button></div></div>';
+      '<button type="button" class="btn-link" data-clock="cancel">Discard this run</button></div>' +
+      '<p class="clock-hint">Keys: Space, the right arrow or a clicker for the next slide; left arrow to go back; P to pause; Esc to stop and save.</p></div>';
   }
 
   var clockTimer = null;
@@ -4697,7 +4796,12 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     c.done += e;
     c.t0 = now();
   }
-  function stopClock() { if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } state.clock = null; }
+  function stopClock() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    var was = !!state.clock;
+    state.clock = null;
+    if (was && state.analysis) renderNav();
+  }
   function redrawClock(focusSel) {
     var el = $('#clock');
     if (el) el.innerHTML = clockHtml();
@@ -4711,6 +4815,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       if (clockTimer) clearInterval(clockTimer);
       clockTimer = setInterval(tickClock, 250);
       redrawClock('[data-clock="next"]');
+      renderNav();
       var el = $('#clock');
       if (el) el.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
       return;
@@ -4780,9 +4885,13 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     });
     if (!shown.length) out.push('<p class="empty">' + (total ? 'Nothing matches these filters.' : 'No issues found.') + '</p>');
     var folded = f.sev === 'all' && f.status !== 'done' ? shown.filter(function (it) { return it.severity === 'low' && !state.recent[it.id]; }) : [];
-    if (folded.length) shown = shown.filter(function (it) { return folded.indexOf(it) < 0; });
-    out.push('<ul class="issues stagger">' + shown.map(issueRow).join('') + '</ul>');
-    if (folded.length) out.push('<details class="fold" id="lowFold"' + (state.lowOpen ? ' open' : '') + '><summary>' + plural(folded.length, 'more thing') + ' to consider</summary><ul class="issues">' + folded.map(issueRow).join('') + '</ul></details>');
+    if (folded.length) shown = shown.filter(function (it) { return it.severity !== 'low' || state.recent[it.id] || f.sev !== 'all' || f.status === 'done'; });
+    // very big decks: draw the first rows and offer the rest, so the page stays quick
+    var limit = state.fixLimit || 60;
+    out.push('<ul class="issues stagger">' + shown.slice(0, limit).map(issueRow).join('') + '</ul>');
+    if (shown.length > limit) out.push('<p><button type="button" class="btn" data-more="fixes">Show ' + Math.min(100, shown.length - limit) + ' more of ' + (shown.length - limit) + '</button></p>');
+    if (folded.length) out.push('<details class="fold" id="lowFold"' + (state.lowOpen ? ' open' : '') + '><summary>' + plural(folded.length, 'more thing') + ' to consider</summary><ul class="issues">' + folded.slice(0, limit).map(issueRow).join('') + '</ul>' +
+      (folded.length > limit ? '<p><button type="button" class="btn" data-more="fixes">Show ' + Math.min(100, folded.length - limit) + ' more</button></p>' : '') + '</details>');
     out.push('</div><aside class="side-panel reveal" style="--i:1" id="takeaway"><h2 class="block">Take it away</h2><div class="takeaway" style="grid-template-columns:1fr">');
     var hasNew = Object.keys(state.newTitles).length > 0;
     takeawayHtml(a, hasNew, out);
@@ -4935,7 +5044,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       autosave();
       return;
     }
-    if (d.filter) { state.filters[d.filter] = d.val; state.recent = {}; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
+    if (d.more) { var y0 = window.pageYOffset; state.fixLimit = (state.fixLimit || 60) + 100; renderFixes(); window.scrollTo(0, y0); var mb = $('[data-more="fixes"]'); if (mb) mb.focus({ preventScroll: true }); return; }
+    if (d.filter) { state.filters[d.filter] = d.val; state.recent = {}; state.fixLimit = 60; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
   });
 
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
@@ -4971,7 +5081,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     if (state.newTitles[n]) toast('Title for slide ' + n + ' updated', 'It now appears in the read-across, the summary and the deck you can download from the Fix list.');
   }
   function refreshAfterTitles() {
-    renderStory(); renderNav(); renderSlides(); renderRehearse(); renderFixes(); renderHero();
+    analyse();
+    renderStory(); renderNav(); renderSlides(); renderNumbers(); renderRehearse(); renderFixes(); renderHero();
     autosave();
   }
 
@@ -4979,7 +5090,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
 
   doc.addEventListener('input', function (e) {
     var t = e.target;
-    if (t.id === 'titleEdit') { $('#liveVerdict').innerHTML = liveVerdict(t.value); return; }
+    if (t.id === 'titleEdit') { $('#liveVerdict').innerHTML = liveVerdict(t.value, state.editing); return; }
     if (t.dataset && t.dataset.note) {
       var m = state.marks[t.dataset.note] || { status: 'open' };
       m.note = t.value;
@@ -5057,7 +5168,6 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   // ---------------------------------------------------------------- start
   loadSample('v1');
   switchView('deck', { scroll: false });
-  window.GhostDeckUI = { state: state, loadSample: loadSample, switchView: switchView };
 })();
 
 </script>
