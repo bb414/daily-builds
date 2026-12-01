@@ -324,5 +324,36 @@ class TemplateAndErrorsTest(CliTestCase):
                 self.assertIn(message, lines[0])
 
 
+class RehearsalsCommandTest(unittest.TestCase):
+    """Timed runs saved by the browser app, merged from several presenters' reviews."""
+
+    def test_rehearsals_from_two_reviews(self):
+        import tempfile
+        from ghostdeck import model
+        tmp = tempfile.mkdtemp()
+        data = open(os.path.join(ROOT, 'samples', 'case-deck-v1.pptx'), 'rb').read()
+        deck = model.read_pptx(data, 'case-deck-v1.pptx')
+        rows = model.analyse(deck)['timing']['rows']
+        def run(day, factor, stop=None):
+            return {'at': '2026-12-0%dT18:00:00Z' % day, 'slides': [{'n': r['n'], 'secs': round(r['secs'] * factor)} for r in rows if stop is None or r['n'] < stop]}
+        for name, runs in (('ava.json', [run(1, 0.9), run(2, 1.0, 14)]), ('ben.json', [run(3, 1.1)])):
+            with open(os.path.join(tmp, name), 'w', encoding='utf-8') as f:
+                f.write(model.project_file({'deck': deck, 'rehearsals': runs}))
+        csv_path = os.path.join(tmp, 'runs.csv')
+        res = subprocess.run([sys.executable, '-m', 'ghostdeck', 'rehearsals', os.path.join(tmp, 'ava.json'), os.path.join(tmp, 'ben.json'), '--csv', csv_path],
+                             cwd=os.path.join(ROOT, 'companion'), capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('Run 2', res.stdout)
+        self.assertIn('(stopped early)', res.stdout)
+        self.assertIn('Your last run took', res.stdout)
+        with open(csv_path, encoding='utf-8') as f:
+            self.assertTrue(f.read().startswith('Slide,Title,Planned seconds,Run 1 seconds,Run 2 seconds,Run 3 seconds'))
+        none = subprocess.run([sys.executable, '-m', 'ghostdeck', 'rehearsals', os.path.join(ROOT, 'samples', 'case-deck-v1.pptx')],
+                              cwd=os.path.join(ROOT, 'companion'), capture_output=True, text=True)
+        self.assertEqual(none.returncode, 2)
+        self.assertIn('not a Ghost deck review', none.stderr)
+
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -3161,7 +3161,7 @@ def project_file(state):
     out = {
         'app': APP_ID, 'version': FILE_VERSION, 'savedAt': state.get('savedAt') or '',
         'settings': settings_from(state.get('settings')), 'deck': _strip_deck(state['deck']),
-        'marks': state.get('marks') or {}, 'newTitles': state.get('newTitles') or {},
+        'marks': state.get('marks') or {}, 'newTitles': state.get('newTitles') or {}, 'rehearsals': clean_runs(state.get('rehearsals')),
         'original': bytes_to_base64(state['original']) if state.get('original') is not None else '',
     }
     return json.dumps(_json_ready(out), indent=1, ensure_ascii=False)
@@ -3189,8 +3189,111 @@ def read_project(text):
                 sl[k] = v
     return {
         'settings': settings_from(o.get('settings')), 'deck': deck, 'marks': o.get('marks') or {}, 'newTitles': o.get('newTitles') or {},
+        'rehearsals': clean_runs(o.get('rehearsals')),
         'original': base64_to_bytes(o['original']) if _truthy(o.get('original')) else None, 'savedAt': o.get('savedAt') or '',
     }
+
+
+# ----------------------------------------------------------------------
+# Rehearsals: seconds per slide from a timed run, against the plan
+# ----------------------------------------------------------------------
+def _finite(v):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def clean_runs(runs):
+    """Keep well-formed runs, with whole seconds."""
+    if not isinstance(runs, list):
+        return []
+    out = []
+    for r in runs:
+        if not isinstance(r, dict) or not isinstance(r.get('slides'), list):
+            continue
+        slides = []
+        for x in r['slides']:
+            if not isinstance(x, dict) or _finite(x.get('n')) is None or _finite(x.get('secs')) is None:
+                continue
+            n = _finite(x['n'])
+            slides.append({'n': int(n) if n.is_integer() else n, 'secs': max(0, round_half_up(_finite(x['secs'])))})
+        out.append({'at': str(r.get('at') or ''), 'slides': slides})
+    return out
+
+
+def rehearsal_summary(analysis, runs_in):
+    """Each run's total, and the last run slide by slide against the plan, with advice."""
+    runs, t = clean_runs(runs_in), analysis['timing']
+    out = {'runs': [], 'last': None, 'advice': ''}
+    last_n = t['rows'][-1]['n'] if t['rows'] else None
+    for i, run in enumerate(runs):
+        total = sum(x['secs'] for x in run['slides'])
+        complete = any(x['n'] == last_n for x in run['slides'])
+        out['runs'].append({'label': 'Run %d' % (i + 1), 'at': run['at'], 'total': total, 'over': total - t['limit'],
+                            'slides': len(run['slides']), 'complete': complete})
+    if not runs:
+        return out
+    actual = {}
+    for x in runs[-1]['slides']:
+        actual[x['n']] = actual.get(x['n'], 0) + x['secs']
+    rows = []
+    for r in t['rows']:
+        a = actual.get(r['n'])
+        rows.append({'n': r['n'], 'title': r['title'], 'planned': r['secs'], 'actual': a, 'diff': None if a is None else a - r['secs']})
+    total = out['runs'][-1]['total']
+    worst = sorted([r for r in rows if r['diff'] is not None and r['diff'] >= 15], key=lambda r: (-r['diff'], r['n']))[:3]
+    last_timed = -1
+    for i, r in enumerate(rows):
+        if r['actual'] is not None:
+            last_timed = i
+    skipped = [r['n'] for i, r in enumerate(rows) if r['actual'] is None and i < last_timed]
+    not_reached = [r['n'] for i, r in enumerate(rows) if i > last_timed]
+    planned_timed = sum(r['planned'] for r in rows if r['actual'] is not None)
+    out['last'] = {'rows': rows, 'total': total, 'planned': t['total'], 'limit': t['limit'], 'over': total - t['limit'],
+                   'worst': worst, 'skipped': skipped, 'notReached': not_reached, 'complete': not not_reached}
+    bits = []
+    if last_timed < 0:
+        out['advice'] = 'Your last run has no timed slides yet.'
+        return out
+    if not_reached:
+        bits.append('Your last run stopped after slide %s: %s for slides planned at %s, so %s%s still use the estimate.'
+                    % (rows[last_timed]['n'], fmt_time(total), fmt_time(planned_timed), 'slide ' if len(not_reached) == 1 else 'slides ', list_slides(not_reached)))
+    else:
+        bits.append('Your last run took ' + fmt_time(total) + ' against a ' + fmt_time(t['limit']) + ' slot'
+                    + (': ' + fmt_duration(total - t['limit']) + ' over.' if total > t['limit'] else ': ' + fmt_duration(t['limit'] - total) + ' to spare.'))
+    earlier = [r for r in out['runs'][:-1] if r['complete']]
+    if earlier and not not_reached:
+        prev = earlier[-1]['total']
+        if prev != total:
+            bits.append(fmt_duration(abs(prev - total)) + (' faster' if total < prev else ' slower') + ' than your last full run.')
+    marks = ', '.join('%s (+%s)' % (r['n'], fmt_duration(r['diff'])) for r in worst)
+    if worst and total > t['limit'] and not not_reached:
+        bits.append(('Slide ' if len(worst) == 1 else 'Slides ') + marks + ' ran furthest past the plan: trim those first.')
+    elif worst:
+        bits.append(('Slide ' if len(worst) == 1 else 'Slides ') + marks + ' ran longest past the plan.')
+    if skipped:
+        bits.append(('Slide ' if len(skipped) == 1 else 'Slides ') + list_slides(skipped) + (' was' if len(skipped) == 1 else ' were') + ' skipped in this run.')
+    out['advice'] = ' '.join(bits)
+    return out
+
+
+def rehearsal_csv(analysis, runs_in):
+    """Planned seconds per slide beside every run."""
+    runs = clean_runs(runs_in)
+    head = ['Slide', 'Title', 'Planned seconds'] + ['Run %d seconds' % (i + 1) for i in range(len(runs))]
+    lines = [csv_line(head)]
+    per = []
+    for r in runs:
+        m = {}
+        for x in r['slides']:
+            m[x['n']] = m.get(x['n'], 0) + x['secs']
+        per.append(m)
+    for row in analysis['timing']['rows']:
+        lines.append(csv_line([row['n'], row['title'], row['secs']] + [m.get(row['n'], '') for m in per]))
+    lines.append(csv_line(['', 'Total', analysis['timing']['total']] + [sum(x['secs'] for x in r['slides']) for r in runs]))
+    return '\r\n'.join(lines) + '\r\n'
 
 
 def template_csv():

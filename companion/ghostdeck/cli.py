@@ -359,6 +359,57 @@ def cmd_retitle(args):
     return 0
 
 
+# ----------------------------------------------------------------------
+# rehearsals: timed runs from one or more saved reviews
+# ----------------------------------------------------------------------
+def load_review(path):
+    """A saved review (.json from the browser app)."""
+    try:
+        return model.read_project(read_bytes(path))
+    except model.DeckError as e:
+        raise CliError(path, e.message) from None
+
+
+def cmd_rehearsals(args):
+    reviews = [(p, load_review(p)) for p in args.reviews]
+    first = reviews[0][1]
+    settings = dict(first['settings'], **settings_of(args))
+    analysis = model.analyse(first['deck'], settings)
+    titles = [s['title'] for s in first['deck']['slides']]
+    runs = []
+    for path, rv in reviews:
+        if [s['title'] for s in rv['deck']['slides']] != titles:
+            print('Note: %s is a review of a different version of the deck; its runs are matched by slide number.' % os.path.basename(path))
+        for r in rv['rehearsals']:
+            runs.append(dict(r, source=os.path.basename(path)))
+    runs.sort(key=lambda r: r['at'])
+    if not runs:
+        raise CliError(args.reviews[0], 'has no timed runs yet: use "Start a timed run" on the Rehearse step, then save the review')
+    summary = model.rehearsal_summary(analysis, runs)
+    out = ['Timed runs of %s (%s slot)' % (analysis['deckTitle'] or analysis['deckName'], model.fmt_time(analysis['timing']['limit'])), '']
+    for r, info in zip(runs, summary['runs']):
+        out.append('  %-7s %s  %s%s  %s' % (info['label'], model.fmt_time(info['total']).rjust(6), (r['at'][:16].replace('T', ' ') or '').ljust(16),
+                                          '' if info['complete'] else '  (stopped early)', r['source']))
+    out += ['', summary['advice'], '']
+    timed = {}
+    for r in runs:
+        for x in r['slides']:
+            timed.setdefault(x['n'], []).append(x['secs'])
+    out.append('  Slide  Planned  Average  Last run  Title')
+    last = {row['n']: row for row in summary['last']['rows']}
+    for row in analysis['timing']['rows']:
+        got = timed.get(row['n'], [])
+        avg = model.fmt_time(sum(got) / len(got)) if got else '-'
+        lr = last[row['n']]['actual']
+        out.append('  %5s  %7s  %7s  %8s  %s' % (row['n'], model.fmt_time(row['secs']), avg, model.fmt_time(lr) if lr is not None else '-',
+                                                 model.clip(row['title'] or '(no title)', 60)))
+    print('\n'.join(out))
+    if args.csv:
+        write_output(args.csv, model.rehearsal_csv(analysis, runs))
+        print('\nWrote %s.' % args.csv)
+    return 0
+
+
 def cmd_template(args):
     write_output(args.output, model.template_csv())
     if args.output not in (None, '-'):
@@ -428,6 +479,11 @@ def build_parser():
     p.add_argument('titles', metavar='TITLES.csv', help='columns Slide and New title (or Title)')
     p.add_argument('-o', '--output', metavar='FILE', required=True, help='the new .pptx to write')
     p.set_defaults(run=cmd_retitle)
+
+    p = sub.add_parser('rehearsals', parents=[settings], help='timed runs from saved reviews: totals, slide by slide, and what to trim')
+    p.add_argument('reviews', nargs='+', metavar='REVIEW.json', help='reviews saved from the browser app, e.g. one per presenter')
+    p.add_argument('--csv', metavar='FILE', help='also write planned and actual seconds per slide for every run')
+    p.set_defaults(run=cmd_rehearsals)
 
     p = sub.add_parser('template', help='write the ghost-deck CSV template')
     p.add_argument('-o', '--output', metavar='FILE', help='where to write it (default: print it)')

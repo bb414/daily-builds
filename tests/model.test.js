@@ -326,3 +326,26 @@ test('OpenDocument decks: lists, notes, a chart object, a table and hidden slide
   const notPres = M.writeZip([{ name: 'mimetype', data: M.encodeUtf8('application/vnd.oasis.opendocument.text') }, { name: 'content.xml', data: M.encodeUtf8('<x/>') }]);
   assert.throws(() => M.readAny(notPres, 'x.odt'), (e) => e.code === 'odf');
 });
+
+test('rehearsal runs: totals, the last run against the plan, and advice', () => {
+  const a = M.analyse(v1(), {});
+  const rows = a.timing.rows;
+  const full = { at: '2026-12-01T18:00:00Z', slides: rows.map((r) => ({ n: r.n, secs: r.secs + (r.n === 4 ? 40 : 0) })) };
+  const partial = { at: '2026-12-02T18:00:00Z', slides: rows.filter((r) => r.n < 10).map((r) => ({ n: r.n, secs: r.secs })) };
+  const quick = { at: '2026-12-03T18:00:00Z', slides: rows.filter((r) => r.n !== 7).map((r) => ({ n: r.n, secs: Math.round(r.secs * 0.8) })) };
+  const s1 = M.rehearsalSummary(a, [full]);
+  assert.equal(s1.last.total, a.timing.total + 40);
+  assert.match(s1.advice, /^Your last run took 12:00 against a 10:00 slot: 2 min over\. Slide 4 \(\+40 s\) ran furthest past the plan: trim those first\.$/);
+  const s2 = M.rehearsalSummary(a, [full, partial]);
+  assert.match(s2.advice, /^Your last run stopped after slide 9: 4:51 for slides planned at 4:51, so slides 10-18 still use the estimate\.$/);
+  assert.equal(s2.last.complete, false);
+  const s3 = M.rehearsalSummary(a, [full, partial, quick]);
+  assert.match(s3.advice, /faster than your last full run\. Slide 7 was skipped in this run\.$/);
+  assert.deepEqual(s3.runs.map((r) => r.complete), [true, false, true]);
+  const csv = M.rehearsalCsv(a, [full, quick]).split('\r\n');
+  assert.equal(csv[0], 'Slide,Title,Planned seconds,Run 1 seconds,Run 2 seconds');
+  assert.match(csv[csv.length - 2], /^,Total,680,720,/);
+  const p = M.readProject(M.projectFile({ deck: v1(), rehearsals: [full, { at: 'bad', slides: [{ n: 'x', secs: 1 }, { n: 2, secs: 3.6 }] }] }));
+  assert.deepEqual(p.rehearsals[1].slides, [{ n: 2, secs: 4 }]);
+  assert.deepEqual(M.rehearsalSummary(a, []).runs, []);
+});

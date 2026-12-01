@@ -170,6 +170,33 @@ class AppTest(unittest.TestCase):
         self.assertEqual(lines[0], "Start,Slide,Title,Speaker,Seconds,Ends at,Timed from")
         self.assertIn(",Ava,", lines[1])
 
+    def test_a_timed_rehearsal_run_is_kept_with_the_review(self):
+        page = self.open()
+        page.click('[data-view="rehearse"]')
+        page.click('[data-clock="start"]')
+        self.assertIn("Slide 1", page.inner_text("#clock"))
+        page.wait_for_timeout(1200)
+        page.keyboard.press("Space")
+        self.assertIn("Slide 2", page.inner_text("#clock"))
+        page.keyboard.press("ArrowLeft")
+        self.assertIn("Slide 1", page.inner_text("#clock"))
+        page.keyboard.press("PageDown")
+        page.keyboard.press("p")
+        self.assertIn("Resume", page.inner_text("#clock"))
+        page.keyboard.press("p")
+        page.wait_for_timeout(600)
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#rehearsals")
+        self.assertIn("Run 1", page.inner_text("#rehearsals"))
+        self.assertIn("still use the estimate", page.inner_text("#rehearsals"))
+        name, data = self.download(page, '[data-export="rehearsals"]')
+        self.assertTrue(data.decode("utf-8-sig").startswith("Slide,Title,Planned seconds,Run 1 seconds"))
+        name, review = self.download(page, '[data-action="save-review"]')
+        runs = json.loads(review)["rehearsals"]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["slides"][0]["n"], 1)
+        self.assertGreaterEqual(runs[0]["slides"][0]["secs"], 1)
+
     def test_settings_change_the_review(self):
         page = self.open()
         page.click('[data-set="mode"][data-val="read"]')

@@ -2604,7 +2604,7 @@
     var out = {
       app: APP_ID, version: FILE_VERSION, savedAt: state.savedAt || '',
       settings: settingsFrom(state.settings), deck: stripDeck(state.deck),
-      marks: state.marks || {}, newTitles: state.newTitles || {},
+      marks: state.marks || {}, newTitles: state.newTitles || {}, rehearsals: cleanRuns(state.rehearsals),
       original: state.original ? bytesToBase64(state.original) : ''
     };
     return JSON.stringify(out, null, 1);
@@ -2623,8 +2623,85 @@
     });
     return {
       settings: settingsFrom(o.settings), deck: o.deck, marks: o.marks || {}, newTitles: o.newTitles || {},
-      original: o.original ? base64ToBytes(o.original) : null, savedAt: o.savedAt || ''
+      rehearsals: cleanRuns(o.rehearsals), original: o.original ? base64ToBytes(o.original) : null, savedAt: o.savedAt || ''
     };
+  }
+
+  // ------------------------------------------------------------------
+  // Rehearsals: seconds per slide from a timed run, against the plan
+  // ------------------------------------------------------------------
+  function cleanRuns(runs) {
+    if (!Array.isArray(runs)) return [];
+    return runs.filter(function (r) { return r && Array.isArray(r.slides); }).map(function (r) {
+      return {
+        at: String(r.at || ''),
+        slides: r.slides.filter(function (x) { return x && isFinite(Number(x.n)) && isFinite(Number(x.secs)); })
+          .map(function (x) { return { n: Number(x.n), secs: Math.max(0, roundHalfUp(Number(x.secs))) }; })
+      };
+    });
+  }
+
+  function rehearsalSummary(analysis, runsIn) {
+    var runs = cleanRuns(runsIn), t = analysis.timing;
+    var out = { runs: [], last: null, advice: '' };
+    var lastN = t.rows.length ? t.rows[t.rows.length - 1].n : null;
+    runs.forEach(function (run, i) {
+      var total = 0;
+      run.slides.forEach(function (x) { total += x.secs; });
+      var complete = run.slides.some(function (x) { return x.n === lastN; });
+      out.runs.push({ label: 'Run ' + (i + 1), at: run.at, total: total, over: total - t.limit, slides: run.slides.length, complete: complete });
+    });
+    if (!runs.length) return out;
+    var run = runs[runs.length - 1], actual = dict();
+    run.slides.forEach(function (x) { actual[x.n] = (own(actual, x.n) ? actual[x.n] : 0) + x.secs; });
+    var rows = t.rows.map(function (r) {
+      var a = own(actual, r.n) ? actual[r.n] : null;
+      return { n: r.n, title: r.title, planned: r.secs, actual: a, diff: a === null ? null : a - r.secs };
+    });
+    var total = out.runs[out.runs.length - 1].total;
+    var worst = rows.filter(function (r) { return r.diff !== null && r.diff >= 15; }).sort(function (a, b) { return (b.diff - a.diff) || (a.n - b.n); }).slice(0, 3);
+    var lastTimed = -1;
+    rows.forEach(function (r, i) { if (r.actual !== null) lastTimed = i; });
+    var skipped = rows.filter(function (r, i) { return r.actual === null && i < lastTimed; }).map(function (r) { return r.n; });
+    var notReached = rows.filter(function (r, i) { return i > lastTimed; }).map(function (r) { return r.n; });
+    var plannedTimed = 0;
+    rows.forEach(function (r) { if (r.actual !== null) plannedTimed += r.planned; });
+    out.last = { rows: rows, total: total, planned: t.total, limit: t.limit, over: total - t.limit, worst: worst, skipped: skipped, notReached: notReached, complete: !notReached.length };
+    var bits = [];
+    if (lastTimed < 0) {
+      out.advice = 'Your last run has no timed slides yet.';
+      return out;
+    }
+    if (notReached.length) {
+      bits.push('Your last run stopped after slide ' + rows[lastTimed].n + ': ' + fmtTime(total) + ' for slides planned at ' + fmtTime(plannedTimed) + ', so ' + (notReached.length === 1 ? 'slide ' : 'slides ') + listSlides(notReached) + ' still use the estimate.');
+    } else {
+      bits.push('Your last run took ' + fmtTime(total) + ' against a ' + fmtTime(t.limit) + ' slot' + (total > t.limit ? ': ' + fmtDuration(total - t.limit) + ' over.' : ': ' + fmtDuration(t.limit - total) + ' to spare.'));
+    }
+    var earlier = out.runs.slice(0, -1).filter(function (r) { return r.complete; });
+    if (earlier.length && !notReached.length) {
+      var prev = earlier[earlier.length - 1].total;
+      if (prev !== total) bits.push(fmtDuration(Math.abs(prev - total)) + (total < prev ? ' faster' : ' slower') + ' than your last full run.');
+    }
+    if (worst.length && total > t.limit && !notReached.length) bits.push((worst.length === 1 ? 'Slide ' : 'Slides ') + worst.map(function (r) { return r.n + ' (+' + fmtDuration(r.diff) + ')'; }).join(', ') + ' ran furthest past the plan: trim those first.');
+    else if (worst.length) bits.push((worst.length === 1 ? 'Slide ' : 'Slides ') + worst.map(function (r) { return r.n + ' (+' + fmtDuration(r.diff) + ')'; }).join(', ') + ' ran longest past the plan.');
+    if (skipped.length) bits.push((skipped.length === 1 ? 'Slide ' : 'Slides ') + listSlides(skipped) + (skipped.length === 1 ? ' was' : ' were') + ' skipped in this run.');
+    out.advice = bits.join(' ');
+    return out;
+  }
+
+  function rehearsalCsv(analysis, runsIn) {
+    var runs = cleanRuns(runsIn);
+    var head = ['Slide', 'Title', 'Planned seconds'];
+    runs.forEach(function (r, i) { head.push('Run ' + (i + 1) + ' seconds'); });
+    var lines = [csvLine(head)];
+    var per = runs.map(function (r) { var m = dict(); r.slides.forEach(function (x) { m[x.n] = (own(m, x.n) ? m[x.n] : 0) + x.secs; }); return m; });
+    analysis.timing.rows.forEach(function (row) {
+      lines.push(csvLine([row.n, row.title, row.secs].concat(per.map(function (m) { return own(m, row.n) ? m[row.n] : ''; }))));
+    });
+    var totals = ['', 'Total', analysis.timing.total];
+    runs.forEach(function (r) { var t = 0; r.slides.forEach(function (x) { t += x.secs; }); totals.push(t); });
+    lines.push(csvLine(totals));
+    return lines.join('\r\n') + '\r\n';
   }
 
   function templateCsv() {
@@ -2716,7 +2793,7 @@
     issuesCsv: issuesCsv, storylineMarkdown: storylineMarkdown, execSummary: execSummary, runSheetCsv: runSheetCsv,
     titleChanges: titleChanges, retitlePptx: retitlePptx, projectFile: projectFile, readProject: readProject,
     templateCsv: templateCsv, listSlides: listSlides, fmtTime: fmtTime, fmtDuration: fmtDuration, fmtPct: fmtPct, fixed: fixed,
-    headline: headline, compareVersions: compareVersions
+    headline: headline, compareVersions: compareVersions, rehearsalSummary: rehearsalSummary, rehearsalCsv: rehearsalCsv
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GhostDeck = api;

@@ -25,7 +25,7 @@
     deck: null, bytes: null, settings: G.settingsFrom({}), marks: {}, newTitles: {}, analysis: null,
     view: 'deck', slide: null, sample: 'v1', isSample: true, editing: null, freshRows: false,
     filters: { sev: 'all', area: 'all', status: 'open' }, compare: null, loadError: null, stored: null,
-    recent: {}
+    recent: {}, rehearsals: [], clock: null
   };
 
   // ---------------------------------------------------------------- helpers
@@ -79,6 +79,8 @@
     state.isSample = !!opts.isSample;
     state.marks = opts.marks || {};
     state.newTitles = opts.newTitles || {};
+    state.rehearsals = opts.rehearsals || [];
+    stopClock();
     if (opts.settings) state.settings = G.settingsFrom(opts.settings);
     else if (state.settings.appendixFrom !== 'auto' && state.settings.appendixFrom !== 'none') state.settings.appendixFrom = 'auto';
     state.loadError = null;
@@ -130,7 +132,7 @@
   function openReviewBytes(bytes, name) {
     try {
       var p = G.readProject(bytes);
-      setDeck(p.deck, p.original, { marks: p.marks, newTitles: p.newTitles, settings: p.settings });
+      setDeck(p.deck, p.original, { marks: p.marks, newTitles: p.newTitles, settings: p.settings, rehearsals: p.rehearsals });
       setBusy(false);
       switchView('fixes');
       var done = countDone();
@@ -159,7 +161,7 @@
     if (!store || state.isSample) return;
     try {
       var keep = state.bytes && state.bytes.length < 3 * 1024 * 1024 ? state.bytes : null;
-      store.setItem(STORE_KEY, G.projectFile({ savedAt: new Date().toISOString(), settings: state.settings, deck: state.deck, marks: state.marks, newTitles: state.newTitles, original: keep }));
+      store.setItem(STORE_KEY, G.projectFile({ savedAt: new Date().toISOString(), settings: state.settings, deck: state.deck, marks: state.marks, newTitles: state.newTitles, rehearsals: state.rehearsals, original: keep }));
     } catch (e) { /* storage full or blocked: saving the review file still works */ }
   }
   function storedReview() {
@@ -237,6 +239,9 @@
         download(nm + '-new-titles.pptx', res.bytes, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
         toast('Saved ' + nm + '-new-titles.pptx', 'New titles on ' + plural(res.changed.length, 'slide') + ' (' + G.listSlides(res.changed) + '); everything else is untouched. Open it in PowerPoint, Google Slides or Keynote.' + (res.skipped.length ? ' Slides ' + G.listSlides(res.skipped) + ' had no title box, so change those by hand.' : ''));
       } catch (e) { toast('Could not write the deck', e.message); }
+    } else if (kind === 'rehearsals') {
+      download(nm + '-run-times.csv', '\ufeff' + G.rehearsalCsv(a, state.rehearsals), 'text/csv');
+      toast('Saved ' + nm + '-run-times.csv', 'Planned seconds for each slide beside every timed run, to see where the talk is gaining or losing time.');
     } else if (kind === 'runsheet') {
       download(nm + '-run-sheet.csv', '\ufeff' + G.runSheetCsv(a), 'text/csv');
       toast('Saved ' + nm + '-run-sheet.csv', 'Start times, speakers and seconds per slide: print it for the rehearsal or share it with the team.');
@@ -255,7 +260,7 @@
   function saveReview() {
     var nm = baseName();
     var keep = state.bytes && state.bytes.length < 25 * 1024 * 1024 ? state.bytes : null;
-    download(nm + '-review.json', G.projectFile({ savedAt: new Date().toISOString(), settings: state.settings, deck: state.deck, marks: state.marks, newTitles: state.newTitles, original: keep }), 'application/json');
+    download(nm + '-review.json', G.projectFile({ savedAt: new Date().toISOString(), settings: state.settings, deck: state.deck, marks: state.marks, newTitles: state.newTitles, rehearsals: state.rehearsals, original: keep }), 'application/json');
     toast('Saved ' + nm + '-review.json', 'Open it here later with "Open a review" to carry on: your marks, notes and new titles come back' + (keep ? ', and the deck itself is inside it.' : '.'));
   }
 
@@ -762,6 +767,8 @@
     if (s.mode === 'live') out.push('<span class="limit" style="left:' + (t.limit / span * 100).toFixed(2) + '%"><span>' + G.fmtTime(t.limit) + ' slot</span></span>');
     out.push('<div class="scale"><span>0:00</span><span>' + G.fmtTime(span) + '</span></div></div>');
     out.push('<p class="legend">' + (speakers.length ? t.speakers.map(function (sp, i) { return '<span><i style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + '"></i>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</span>'; }).join('') : '<span><i style="background:#8fa4cc"></i>Content</span><span><i style="background:#4b5570"></i>Title, agenda, dividers, close</span>') + (t.cuts.length ? '<span><i style="background:repeating-linear-gradient(-45deg,#4b5570 0 3px,#8fa4cc 3px 6px)"></i>Suggested for the appendix</span>' : '') + '</p>');
+    out.push('<div class="clock reveal" id="clock">' + clockHtml() + '</div>');
+    out.push(rehearsalHtml());
     out.push('<div class="grid-2 block-gap"><div class="reveal">');
     if (t.cuts.length && s.mode === 'live') {
       var saved = t.cuts.reduce(function (acc, c) { return acc + c.secs; }, 0);
@@ -785,6 +792,98 @@
     if (hogs.length) out.push('<h3 class="block block-gap">Worth a look</h3><ul class="word-list">' + hogs.map(issueLine).join('') + '</ul>');
     out.push('</div></div>');
     $('#view-rehearse').innerHTML = out.join('');
+  }
+
+  // ---------------------------------------------------------------- rehearsal clock
+  function now() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  function clockElapsed(c) { return c.paused ? 0 : (now() - c.t0) / 1000; }
+
+  function clockHtml() {
+    var c = state.clock, rows = state.analysis.timing.rows;
+    if (!c) {
+      return '<div class="clock-idle"><div><h2 class="block">Rehearse against the clock</h2><p class="help">Talk through the deck as you will on the day. Press Space, the right arrow or your slide clicker to move on; Ghost deck times each slide and compares the run with the plan.</p></div>' +
+        '<button type="button" class="btn btn-primary btn-big" data-clock="start"' + (rows.length ? '' : ' disabled') + '>Start a timed run</button></div>';
+    }
+    var row = rows[c.idx], spent = (c.acc[row.n] || 0) + clockElapsed(c), total = c.done + clockElapsed(c);
+    var limit = state.analysis.timing.limit;
+    return '<div class="clock-run" role="group" aria-label="Rehearsal clock"><div class="clock-now"><span class="clock-n">Slide ' + row.n + ' <span class="muted">(' + (c.idx + 1) + ' of ' + rows.length + ')</span></span>' +
+      '<span class="clock-title">' + h(state.newTitles[row.n] || row.title || '(no title)') + '</span>' +
+      '<span class="clock-slide" data-tick="slide">' + G.fmtTime(spent) + '</span><span class="muted"> of ' + G.fmtTime(row.secs) + ' planned' + (row.speaker ? ', ' + h(row.speaker) : '') + '</span></div>' +
+      '<div class="clock-total"><span class="muted">Whole talk</span><span class="clock-big" data-tick="total">' + G.fmtTime(total) + '</span><span class="muted">of ' + G.fmtTime(limit) + '</span>' +
+      '<span class="clock-bar"><i data-tick="bar" style="width:' + Math.min(100, total / limit * 100).toFixed(1) + '%"></i></span></div>' +
+      '<div class="clock-keys"><button type="button" class="btn" data-clock="back" aria-keyshortcuts="ArrowLeft">Back</button>' +
+      '<button type="button" class="btn" data-clock="pause" aria-keyshortcuts="P">' + (c.paused ? 'Resume' : 'Pause') + '</button>' +
+      '<button type="button" class="btn btn-primary btn-big" data-clock="next" aria-keyshortcuts="Space ArrowRight PageDown">' + (c.idx + 1 === rows.length ? 'Finish' : 'Next slide') + '</button>' +
+      '<button type="button" class="btn btn-quiet" data-clock="finish" aria-keyshortcuts="Escape">Stop and save</button>' +
+      '<button type="button" class="btn-link" data-clock="cancel">Discard this run</button></div></div>';
+  }
+
+  var clockTimer = null;
+  function tickClock() {
+    var c = state.clock;
+    if (!c) return;
+    var rows = state.analysis.timing.rows, row = rows[c.idx];
+    var spent = (c.acc[row.n] || 0) + clockElapsed(c), total = c.done + clockElapsed(c), limit = state.analysis.timing.limit;
+    var a = $('[data-tick="slide"]'), b = $('[data-tick="total"]'), bar = $('[data-tick="bar"]');
+    if (a) { a.textContent = G.fmtTime(spent); a.classList.toggle('late', spent > row.secs); }
+    if (b) { b.textContent = G.fmtTime(total); b.classList.toggle('late', total > limit); }
+    if (bar) { bar.style.width = Math.min(100, total / limit * 100).toFixed(1) + '%'; bar.classList.toggle('late', total > limit); }
+  }
+  function bank() {
+    var c = state.clock, row = state.analysis.timing.rows[c.idx], e = clockElapsed(c);
+    c.acc[row.n] = (c.acc[row.n] || 0) + e;
+    c.done += e;
+    c.t0 = now();
+  }
+  function stopClock() { if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } state.clock = null; }
+  function redrawClock(focusSel) {
+    var el = $('#clock');
+    if (el) el.innerHTML = clockHtml();
+    var f = focusSel && $(focusSel);
+    if (f) f.focus({ preventScroll: true });
+  }
+  function clockAction(what) {
+    var rows = state.analysis.timing.rows, c = state.clock;
+    if (what === 'start') {
+      state.clock = { idx: 0, t0: now(), acc: {}, done: 0, paused: false, started: new Date().toISOString() };
+      if (clockTimer) clearInterval(clockTimer);
+      clockTimer = setInterval(tickClock, 250);
+      redrawClock('[data-clock="next"]');
+      var el = $('#clock');
+      if (el) el.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+      return;
+    }
+    if (!c) return;
+    if (what === 'pause') { if (c.paused) { c.paused = false; c.t0 = now(); } else { bank(); c.paused = true; } redrawClock('[data-clock="pause"]'); return; }
+    if (what === 'next') { bank(); if (c.idx + 1 >= rows.length) { clockAction('finish'); return; } c.idx++; redrawClock('[data-clock="next"]'); return; }
+    if (what === 'back') { bank(); c.idx = Math.max(0, c.idx - 1); redrawClock('[data-clock="back"]'); return; }
+    if (what === 'cancel') { stopClock(); redrawClock('[data-clock="start"]'); toast('Run discarded', 'Nothing was saved. Start again when you are ready.'); return; }
+    if (what === 'finish') {
+      if (!c.paused) bank();
+      var slides = rows.filter(function (r) { return c.acc[r.n] > 0.5; }).map(function (r) { return { n: r.n, secs: Math.round(c.acc[r.n]) }; });
+      stopClock();
+      if (!slides.length) { redrawClock('[data-clock="start"]'); return; }
+      state.rehearsals.push({ at: c.started, slides: slides });
+      renderRehearse();
+      autosave();
+      var sum = G.rehearsalSummary(state.analysis, state.rehearsals);
+      toast('Run ' + state.rehearsals.length + ' saved: ' + G.fmtTime(sum.last.total), sum.advice);
+      var r = $('#rehearsals'); if (r) r.focus({ preventScroll: false });
+    }
+  }
+
+  function rehearsalHtml() {
+    if (!state.rehearsals.length) return '';
+    var sum = G.rehearsalSummary(state.analysis, state.rehearsals), last = sum.last;
+    var out = ['<div class="block-gap reveal" id="rehearsals" tabindex="-1"><h2 class="block">Timed runs</h2><p class="view-sub" style="margin-top:0">' + h(sum.advice) + '</p>'];
+    out.push('<div class="runs">' + sum.runs.map(function (r) { return '<span class="run-chip' + (r.over > 0 ? ' over' : '') + '">' + h(r.label) + ': <strong>' + G.fmtTime(r.total) + '</strong></span>'; }).join('') + '</div>');
+    out.push('<div class="table-scroll"><table class="runsheet"><thead><tr><th>#</th><th>Title</th><th>Planned</th><th>Last run</th><th>Difference</th></tr></thead><tbody>');
+    last.rows.forEach(function (r) {
+      var d = r.diff === null ? '<span class="muted">' + (last.notReached.indexOf(r.n) >= 0 ? 'not reached' : 'skipped') + '</span>' : '<span class="' + (r.diff >= 15 ? 'late' : r.diff <= -15 ? 'early' : '') + '">' + (r.diff > 0 ? '+' : r.diff < 0 ? '-' : '') + G.fmtTime(Math.abs(r.diff)) + '</span>';
+      out.push('<tr><td>' + r.n + '</td><td>' + h(state.newTitles[r.n] || r.title || '(no title)') + '</td><td>' + G.fmtTime(r.planned) + '</td><td>' + (r.actual === null ? '' : G.fmtTime(r.actual)) + '</td><td>' + d + '</td></tr>');
+    });
+    out.push('</tbody></table></div><p class="editor-actions" style="margin-top:14px"><button type="button" class="btn" data-export="rehearsals">Download the run times</button><button type="button" class="btn btn-quiet" data-clock="clear">Clear the runs</button></p></div>');
+    return out.join('');
   }
 
   // ---------------------------------------------------------------- 6. fix list
@@ -923,6 +1022,10 @@
       return;
     }
     if (d.export) { doExport(d.export); return; }
+    if (d.clock) {
+      if (d.clock === 'clear') { state.rehearsals = []; renderRehearse(); autosave(); toast('Runs cleared', 'The plan is back to the estimate from your notes.'); return; }
+      clockAction(d.clock); return;
+    }
     if (d.rewrite) { openEditor(Number(d.rewrite), t); return; }
     if (d.gotoRewrite) { switchView('story'); openEditor(Number(d.gotoRewrite), null); var row = $('#trow-' + d.gotoRewrite); if (row) row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); return; }
     if (d.saveTitle) { saveTitle(Number(d.saveTitle)); return; }
@@ -1016,6 +1119,10 @@
     if (t.id === 'drop' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#fileInput').click(); return; }
     if (t.id === 'titleEdit' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveTitle(state.editing); return; }
     if (t.id === 'titleEdit' && e.key === 'Escape') { var n = state.editing; state.editing = null; renderStory(); focusRewrite(n); return; }
+    if (state.clock && state.view === 'rehearse' && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
+      var map = { ' ': 'next', ArrowRight: 'next', PageDown: 'next', ArrowLeft: 'back', PageUp: 'back', p: 'pause', P: 'pause', Escape: 'finish' };
+      if (map[e.key] && !(t.tagName === 'BUTTON' && e.key === ' ' && !t.dataset.clock)) { e.preventDefault(); clockAction(map[e.key]); return; }
+    }
     if (t.classList && t.classList.contains('thumb') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End')) {
       var tabs = $all('.thumb'), i = tabs.indexOf(t);
       var j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;

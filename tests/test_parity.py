@@ -344,5 +344,29 @@ class ParityTest(unittest.TestCase):
         self.assertEqual(expected, actual)
 
 
+class RehearsalParityTest(unittest.TestCase):
+    """Rehearsal summaries and CSVs agree between the two languages."""
+
+    @unittest.skipIf(shutil.which('node') is None, 'node is not installed')
+    def test_rehearsal_summaries_agree(self):
+        path = os.path.join(SAMPLES, 'case-deck-v1.pptx')
+        a = model.analyse(model.read_pptx(open(path, 'rb').read(), 'v1'), {})
+        rows = a['timing']['rows']
+        runs = [
+            {'at': '1', 'slides': [{'n': r['n'], 'secs': r['secs'] + (40 if r['n'] == 4 else 0) + 0.4} for r in rows]},
+            {'at': '2', 'slides': [{'n': r['n'], 'secs': r['secs'] - 5} for r in rows if r['n'] != 11 and r['n'] < 16]},
+            {'at': '3', 'slides': [{'n': r['n'], 'secs': r['secs'] * 0.9} for r in rows if r['n'] != 7]},
+            {'at': '4', 'slides': [{'n': 'bad', 'secs': 2}, {'n': 2, 'secs': 'x'}]},
+        ]
+        script = ("const M = require(process.argv[1]); const fs = require('fs');"
+                  "const a = M.analyse(M.readPptx(new Uint8Array(fs.readFileSync(process.argv[2])), 'v1'), {});"
+                  "const runs = JSON.parse(process.argv[3]); const out = {};"
+                  "for (let k = 1; k <= runs.length; k++) out[k] = { s: M.rehearsalSummary(a, runs.slice(0, k)), c: M.rehearsalCsv(a, runs.slice(0, k)) };"
+                  "process.stdout.write(JSON.stringify(out));")
+        res = subprocess.run(['node', '-e', script, os.path.join(ROOT, 'src', 'model.js'), path, json.dumps(runs)], capture_output=True, text=True, check=True)
+        py = {str(k): {'s': model.rehearsal_summary(a, runs[:k]), 'c': model.rehearsal_csv(a, runs[:k])} for k in range(1, len(runs) + 1)}
+        self.assertEqual(json.loads(json.dumps(py)), json.loads(res.stdout))
+
+
 if __name__ == '__main__':
     unittest.main()
