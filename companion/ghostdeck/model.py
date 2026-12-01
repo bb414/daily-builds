@@ -3163,6 +3163,9 @@ def _one_stop(t):
     return _FINAL_STOP_RE.sub('', t, count=1) + '.'
 
 
+_NEXT_PREFIX_RE = _rx(r'^next steps?\s*[:\-]\s*', 'i')
+
+
 def exec_summary(analysis, new_titles=None):
     """A draft executive summary from the titles that make a point."""
     recs, points, nxt = [], [], []
@@ -3185,7 +3188,7 @@ def exec_summary(analysis, new_titles=None):
     lines += ['- ' + _one_stop(r) for r in recs[1:]]
     pointed = [t for t in nxt if looks_like_point(t)]
     if pointed:
-        lines.append('Next: ' + _one_stop(pointed[0]))
+        lines.append('Next: ' + _one_stop(_NEXT_PREFIX_RE.sub('', pointed[0], count=1)))
     return '\n'.join(lines) + '\n' if lines else ''
 
 

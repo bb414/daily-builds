@@ -2632,7 +2632,7 @@
     if (recs.length) lines.push(recs[0].replace(/[.]$/, '') + '.');
     points.forEach(function (p) { lines.push('- ' + p.replace(/[.]$/, '') + '.'); });
     recs.slice(1).forEach(function (r) { lines.push('- ' + r.replace(/[.]$/, '') + '.'); });
-    if (next.length && next.some(function (t) { return looksLikePoint(t); })) lines.push('Next: ' + next.filter(looksLikePoint)[0].replace(/[.]$/, '') + '.');
+    if (next.length && next.some(function (t) { return looksLikePoint(t); })) lines.push('Next: ' + next.filter(looksLikePoint)[0].replace(/^next steps?\s*[:\-]\s*/i, '').replace(/[.]$/, '') + '.');
     if (!lines.length) return '';
     return lines.join('\n') + '\n';
   }
@@ -2984,15 +2984,19 @@
   // Compare two versions of a deck (the same rules as the companion's
   // versions command): slides paired in order by title, issues by id
   // ------------------------------------------------------------------
-  function titleSimilarity(a, b) {
-    var ta = norm(a).toLowerCase(), tb = norm(b).toLowerCase();
+  // Same title scores 2; otherwise the better of title and body overlap, if at least half
+  function slideSimilarity(a, b) {
+    var ta = norm(a.title).toLowerCase(), tb = norm(b.title).toLowerCase();
     if (ta && ta === tb) return 2;
-    var j = jaccard(contentStems(a), contentStems(b));
+    var j = jaccard(contentStems(a.title), contentStems(b.title));
+    var ba = contentStems((a.body || []).map(function (p) { return p.text; }).join(' '));
+    var bb = contentStems((b.body || []).map(function (p) { return p.text; }).join(' '));
+    if (uniq(ba).length >= 4 && uniq(bb).length >= 4) j = Math.max(j, jaccard(ba, bb));
     return j >= 0.5 ? j : null;
   }
   function matchSlides(old, neu) {
     var n = old.length, m = neu.length, i, j;
-    var sim = old.map(function (o) { return neu.map(function (w) { return titleSimilarity(o.title, w.title); }); });
+    var sim = old.map(function (o) { return neu.map(function (w) { return slideSimilarity(o, w); }); });
     var best = [];
     for (i = 0; i <= n; i++) { best.push([]); for (j = 0; j <= m; j++) best[i].push(0); }
     for (i = n - 1; i >= 0; i--) {

@@ -91,7 +91,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: 14px;
   padding: 10px max(16px, calc((100vw - 1240px) / 2));
-  background: rgba(16, 19, 28, 0.94);
+  background: var(--room);
   border-bottom: 1px solid var(--edge);
 }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 800 18px/1 var(--display); letter-spacing: -0.01em; }

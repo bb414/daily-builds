@@ -2,7 +2,8 @@
 retitled, and issues fixed, new and still open.
 
 Slides are paired in order: two slides can pair when their normalised titles
-are identical or the Jaccard index of their content words is at least 0.5,
+are identical, or the Jaccard index of the content words of their titles (or,
+for slides with some body text, of their bodies) is at least 0.5,
 and the pairing that keeps the slide order with the most similarity wins
 (identical titles count double). Issues are compared by id; an id names the
 check, the slide's title words and a detail, so it survives slides moving
@@ -15,18 +16,22 @@ PRIORITIES = (('high', 'Fix first'), ('medium', 'Fix'), ('low', 'Consider'))
 
 
 def _similarity(a, b):
-    """2 for the same title, else the Jaccard index of their content words if at least 0.5, else None."""
-    ta, tb = model.norm(a).lower(), model.norm(b).lower()
+    """2 for the same title, else the better of the title and body overlap (Jaccard) if at least 0.5, else None."""
+    ta, tb = model.norm(a['title']).lower(), model.norm(b['title']).lower()
     if ta and ta == tb:
         return 2.0
-    j = model.jaccard(model.content_stems(a), model.content_stems(b))
+    j = model.jaccard(model.content_stems(a['title']), model.content_stems(b['title']))
+    ba = model.content_stems(' '.join(p['text'] for p in a.get('body') or []))
+    bb = model.content_stems(' '.join(p['text'] for p in b.get('body') or []))
+    if len(model.uniq(ba)) >= 4 and len(model.uniq(bb)) >= 4:
+        j = max(j, model.jaccard(ba, bb))
     return j if j >= 0.5 else None
 
 
 def match_slides(old, new):
     """Pairs (old slide, new slide), in order, from the best order-keeping alignment."""
     n, m = len(old), len(new)
-    sim = [[_similarity(o['title'], w['title']) for w in new] for o in old]
+    sim = [[_similarity(o, w) for w in new] for o in old]
     best = [[0.0] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
