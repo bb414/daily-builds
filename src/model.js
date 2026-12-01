@@ -1379,19 +1379,19 @@
       var nextStart = idx + 1 < nums.length ? nums[idx + 1].start : s.length + 1;
       var before = toks.filter(function (t) { return t.end <= num.start && t.start >= prevEnd && sentenceOf(t.start) === sent; });
       var after = toks.filter(function (t) { return t.start >= num.end && t.end <= nextStart && sentenceOf(t.start) === sent; });
-      var anchor = '', best = 99;
+      var anchor = '', anchorWord = '', best = 99;
       for (var i = before.length - 1, d = 1; i >= 0 && d <= 5; i--, d++) {
         var st = stem(before[i].w);
-        if (ANCHORS[st] && d < best) { anchor = st; best = d; break; }
+        if (ANCHORS[st] && d < best) { anchor = st; anchorWord = before[i].w.toLowerCase(); best = d; break; }
       }
       for (var j = 0, d2 = 1; j < after.length && d2 <= 5; j++, d2++) {
         var st2 = stem(after[j].w);
-        if (ANCHORS[st2] && d2 < best) { anchor = st2; best = d2; break; }
+        if (ANCHORS[st2] && d2 < best) { anchor = st2; anchorWord = after[j].w.toLowerCase(); best = d2; break; }
       }
       var years = nums.filter(function (o) { return o.unit === 'year' && sentenceOf(o.start) === sent; }).map(function (o) { return o.value; });
       return {
         text: num.text, value: num.value, unit: num.unit, tol: num.tol, decimals: num.decimals, scaleWord: num.scaleWord,
-        range: num.range, anchor: anchor, years: years, where: where
+        range: num.range, anchor: anchor, anchorWord: anchorWord, years: years, where: where
       };
     });
   }
@@ -1565,14 +1565,16 @@
     info.forEach(function (x) { byN[x.n] = x; });
     var issues = [];
     var ids = dict();
-    function add(check, severity, slide, key, message, fix, slides) {
+    function add(check, severity, slide, key, message, fix, slides, detail) {
       var id = check + '|' + (slide ? titleKey(byN[slide].title) : 'deck') + '|' + (key || '');
       if (ids[id]) return;
       ids[id] = true;
-      issues.push({
+      var issue = {
         id: id, check: check, area: CHECKS[check].area, label: CHECKS[check].label, severity: severity,
         slide: slide || null, slides: slides || (slide ? [slide] : []), message: message, fix: fix || ''
-      });
+      };
+      if (detail) issue.detail = detail;
+      issues.push(issue);
     }
     var presented = info.filter(function (x) { return x.presented; });
     var flow = presented.filter(function (x) { return x.role !== 'title' && x.role !== 'agenda' && x.role !== 'divider' && x.role !== 'close' && x.role !== 'appendix'; });
@@ -1601,6 +1603,7 @@
       app: APP_ID, settings: s, deckName: deck.name, deckTitle: deck.title || (info[0] ? info[0].title : ''),
       slides: info.map(publicInfo), sections: sections, issues: issues, timing: timing,
       storyline: { readAcross: readAcross, flow: flow.map(function (x) { return x.n; }) },
+      figures: figureLedger(info),
       summary: {
         slides: info.length, presented: presented.length,
         appendix: info.filter(function (x) { return x.inAppendix; }).length,
@@ -1611,6 +1614,19 @@
       },
       warnings: deck.warnings || []
     };
+  }
+
+  // Every figure that is not a year, for the ledger of what each figure measures
+  function figureLedger(info) {
+    var out = [];
+    info.forEach(function (x) {
+      if (x.hidden) return;
+      x.figTitle.concat(x.figBody, x.figTables).forEach(function (f) {
+        if (f.unit === 'year' || f.where === 'source') return;
+        out.push({ n: x.n, text: f.text, value: f.value, unit: f.unit, anchor: f.anchor, anchorWord: f.anchorWord, where: f.where });
+      });
+    });
+    return out;
   }
 
   function publicInfo(x) {
@@ -2004,9 +2020,15 @@
       });
       var slides = uniq([].concat.apply([], involved.map(function (ci) { return clusters[ci].items.map(function (it) { return it.n; }); }))).sort(function (a, b) { return a - b; });
       var inTitle = involved.some(function (ci) { return clusters[ci].items.some(function (it) { return it.f.where === 'title'; }); });
-      var word = key.split('|')[0];
+      var word = clusters[involved[0]].items[0].f.anchorWord || key.split('|')[0];
+      var detail = {
+        key: key, metric: word,
+        values: involved.map(function (ci) {
+          return { text: clusters[ci].items[0].f.text, slides: uniq(clusters[ci].items.map(function (it) { return it.n; })).sort(function (a, b) { return a - b; }) };
+        })
+      };
       add('figure-mismatch', inTitle ? 'high' : 'medium', null, key, 'The ' + word + ' figure changes across the deck: ' + parts.join(', ') + '.',
-        'Decide which is right and use it everywhere; if they are different measures (a different year or scope), say so in the wording.', slides);
+        'Decide which is right and use it everywhere; if they are different measures (a different year or scope), say so in the wording.', slides, detail);
     });
 
     // Shares that should add to 100%
@@ -2450,6 +2472,73 @@
     ].join('\r\n') + '\r\n';
   }
 
+  // ------------------------------------------------------------------
+  // The one-sentence result shown at the top of the page (HTML)
+  // ------------------------------------------------------------------
+  function headline(a, isSample) {
+    var who = isSample ? 'the sample case deck' : 'this deck';
+    var sm = a.summary, parts = [];
+    if (sm.checkedTitles && sm.labelTitles) parts.push('makes no point on <strong>' + sm.labelTitles + ' of its ' + sm.checkedTitles + '</strong> content slides');
+    else if (sm.checkedTitles) parts.push('makes a point on <strong>every one of its ' + sm.checkedTitles + '</strong> content slides');
+    var mm = a.issues.filter(function (it) { return it.check === 'figure-mismatch' && it.detail && it.detail.values.length >= 2; })[0];
+    if (mm) {
+      var v = mm.detail.values;
+      parts.push('quotes the ' + escapeXml(mm.detail.metric) + ' as <span class="mark">' + escapeXml(v[0].text) + ' on ' + (v[0].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[0].slides) +
+        '</span> but <span class="mark">' + escapeXml(v[1].text) + ' on ' + (v[1].slides.length === 1 ? 'slide ' : 'slides ') + listSlides(v[1].slides) + '</span>');
+    } else if (a.settings.mode === 'live' && a.timing.over > a.timing.limit * 0.05) {
+      parts.push('runs <strong>' + fmtDuration(a.timing.over) + ' over</strong> its ' + fmtDuration(a.timing.limit) + ' slot');
+    }
+    if (!parts.length) return 'Read title by title: ' + escapeXml(plural(sm.slides, 'slide')) + ' read from ' + escapeXml(a.deckName) + '.';
+    return 'Read title by title, ' + who + ' ' + parts.join(', and ') + '.';
+  }
+
+  // ------------------------------------------------------------------
+  // Compare two versions of a deck (the same rules as the companion's
+  // versions command): slides paired in order by title, issues by id
+  // ------------------------------------------------------------------
+  function titleSimilarity(a, b) {
+    var ta = norm(a).toLowerCase(), tb = norm(b).toLowerCase();
+    if (ta && ta === tb) return 2;
+    var j = jaccard(contentStems(a), contentStems(b));
+    return j >= 0.5 ? j : null;
+  }
+  function matchSlides(old, neu) {
+    var n = old.length, m = neu.length, i, j;
+    var sim = old.map(function (o) { return neu.map(function (w) { return titleSimilarity(o.title, w.title); }); });
+    var best = [];
+    for (i = 0; i <= n; i++) { best.push([]); for (j = 0; j <= m; j++) best[i].push(0); }
+    for (i = n - 1; i >= 0; i--) {
+      for (j = m - 1; j >= 0; j--) {
+        var score = Math.max(best[i + 1][j], best[i][j + 1]);
+        if (sim[i][j] !== null) score = Math.max(score, sim[i][j] + best[i + 1][j + 1]);
+        best[i][j] = score;
+      }
+    }
+    var pairs = [];
+    i = 0; j = 0;
+    while (i < n && j < m) {
+      if (sim[i][j] !== null && best[i][j] === sim[i][j] + best[i + 1][j + 1]) { pairs.push([old[i], neu[j]]); i++; j++; }
+      else if (best[i][j] === best[i + 1][j]) i++;
+      else j++;
+    }
+    return pairs;
+  }
+  function compareVersions(before, after) {
+    var pairs = matchSlides(before.slides, after.slides);
+    var oldMatched = dict(), newMatched = dict(), oldIds = dict(), newIds = dict();
+    pairs.forEach(function (p) { oldMatched[p[0].n] = true; newMatched[p[1].n] = true; });
+    before.issues.forEach(function (it) { oldIds[it.id] = true; });
+    after.issues.forEach(function (it) { newIds[it.id] = true; });
+    return {
+      retitled: pairs.filter(function (p) { return p[0].title !== p[1].title; }).map(function (p) { return { was: p[0].n, n: p[1].n, from: p[0].title, to: p[1].title }; }),
+      goneSlides: before.slides.filter(function (o) { return !oldMatched[o.n]; }).map(function (o) { return { n: o.n, title: o.title }; }),
+      newSlides: after.slides.filter(function (w) { return !newMatched[w.n]; }).map(function (w) { return { n: w.n, title: w.title }; }),
+      fixed: before.issues.filter(function (it) { return !newIds[it.id]; }),
+      added: after.issues.filter(function (it) { return !oldIds[it.id]; }),
+      still: after.issues.filter(function (it) { return oldIds[it.id]; })
+    };
+  }
+
   var api = {
     APP_ID: APP_ID, FILE_VERSION: FILE_VERSION, DEFAULTS: DEFAULTS, CHECKS: CHECKS,
     DeckError: DeckError, sniff: sniff, decodeText: decodeText, encodeUtf8: encodeUtf8,
@@ -2460,7 +2549,8 @@
     findNumbers: findNumbers, figuresIn: figuresIn, settingsFrom: settingsFrom, analyse: analyse, titleHelp: titleHelp,
     issuesCsv: issuesCsv, storylineMarkdown: storylineMarkdown, execSummary: execSummary, runSheetCsv: runSheetCsv,
     titleChanges: titleChanges, retitlePptx: retitlePptx, projectFile: projectFile, readProject: readProject,
-    templateCsv: templateCsv, listSlides: listSlides, fmtTime: fmtTime, fmtDuration: fmtDuration, fmtPct: fmtPct, fixed: fixed
+    templateCsv: templateCsv, listSlides: listSlides, fmtTime: fmtTime, fmtDuration: fmtDuration, fmtPct: fmtPct, fixed: fixed,
+    headline: headline, compareVersions: compareVersions
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GhostDeck = api;

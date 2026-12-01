@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost deck: read your deck title by title before it goes out</title>
+<meta name="description" content="Reviews a slide deck before it goes out: does the story hold in the titles alone, does every slide back its title, do the numbers agree, and will it fit the time slot. Runs offline; your deck never leaves this device.">
+<style>
+/*__STYLE__*/
+</style>
+</head>
+<body>
+<a class="skip" href="#views">Skip to the review</a>
+<header class="topbar">
+  <a class="brand" href="#top" aria-label="Ghost deck, back to the top">
+    <svg class="brand-mark" viewBox="0 0 32 24" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="21" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2.4"/><rect x="5" y="5" width="16" height="3" rx="1" fill="currentColor"/></svg>
+    <span>Ghost deck</span>
+  </a>
+  <span class="deck-chip" id="deckChip">case-deck-v1.pptx</span>
+  <div class="top-actions">
+    <button type="button" class="btn btn-quiet" data-action="open-review">Open a review</button>
+    <button type="button" class="btn btn-quiet" data-action="save-review">Save review</button>
+  </div>
+</header>
+
+<section class="hero" id="top">
+  <div class="hero-copy">
+    <h1 class="headline"><span class="ghost-word">Ghost</span> <span class="solid-word">deck</span></h1>
+    <p class="hero-detail" id="heroDetail">__HERO_DETAIL__</p>
+    <div class="cta-row">
+      <button type="button" class="btn btn-primary btn-big" data-action="use-own">Review your own deck</button>
+      <button type="button" class="btn-link" data-action="open-review">Open a saved review</button>
+    </div>
+    <p class="fineprint">The sample deck and its company are invented. Your own deck never leaves this device.</p>
+  </div>
+  <div class="hero-art" aria-hidden="true">
+    <svg viewBox="0 0 640 520" class="scene" focusable="false">
+      <defs>
+        <linearGradient id="beam" x1="1" y1="0" x2="0" y2="0.6">
+          <stop offset="0" stop-color="#eaf1ff" stop-opacity="0.55"/>
+          <stop offset="0.35" stop-color="#dfe9ff" stop-opacity="0.16"/>
+          <stop offset="1" stop-color="#dfe9ff" stop-opacity="0.05"/>
+        </linearGradient>
+        <linearGradient id="screenGlow" x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f3f7ff"/>
+          <stop offset="1" stop-color="#cdd9f0"/>
+        </linearGradient>
+        <linearGradient id="tableTop" x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#323a50"/>
+          <stop offset="1" stop-color="#1f2534"/>
+        </linearGradient>
+        <linearGradient id="paperLit" x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#e9eef8"/>
+          <stop offset="1" stop-color="#c3cbdb"/>
+        </linearGradient>
+        <radialGradient id="lensGlow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset="0.5" stop-color="#d6e4ff" stop-opacity="0.8"/>
+          <stop offset="1" stop-color="#d6e4ff" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <!-- Far: the back wall, the blinds and the city at night -->
+      <g class="layer layer-far" data-depth="0.08">
+        <rect x="-40" y="-40" width="720" height="600" fill="#121624"/>
+        <g opacity="0.75">
+          <rect x="452" y="70" width="150" height="190" rx="3" fill="#1a2132"/>
+          <rect x="458" y="76" width="138" height="178" fill="#171e2e"/>
+          <g fill="#2c3854">
+            <circle cx="478" cy="210" r="1.6"/><circle cx="502" cy="196" r="1.3"/><circle cx="530" cy="214" r="1.6"/>
+            <circle cx="556" cy="188" r="1.2"/><circle cx="576" cy="206" r="1.5"/><circle cx="490" cy="232" r="1.2"/>
+            <circle cx="548" cy="230" r="1.4"/><circle cx="584" cy="226" r="1.2"/><circle cx="516" cy="182" r="1.1"/>
+          </g>
+          <path d="M460 236h134v18H460zM470 214h22v22h-22zM500 200h18v36h-18zM526 222h26v14h-26zM560 206h20v30h-20z" fill="#1d2539"/>
+          <g stroke="#222b40" stroke-width="5">
+            <path d="M458 86h138M458 100h138M458 114h138M458 128h138M458 142h138M458 156h138M458 170h138"/>
+          </g>
+          <path d="M527 76v96" stroke="#2a3349" stroke-width="1"/>
+        </g>
+        <g opacity="0.7" transform="translate(372 64)">
+          <circle r="19" fill="#1c2334"/>
+          <circle r="16" fill="#202840"/>
+          <path d="M0 0V-11M0 0L8 -5" stroke="#3a4766" stroke-width="2" stroke-linecap="round"/>
+        </g>
+        <rect x="-40" y="352" width="720" height="10" fill="#161c2b"/>
+      </g>
+
+      <!-- Middle: the pull-down screen with a slide on it, lit by the projector -->
+      <g class="layer layer-mid" data-depth="0.16">
+        <polygon points="566,70 52,98 52,318 566,92" fill="url(#beam)"/>
+        <rect x="40" y="82" width="368" height="14" rx="5" fill="#2a3246"/>
+        <rect x="40" y="82" width="368" height="5" rx="2.5" fill="#3a4560"/>
+        <rect x="52" y="96" width="344" height="228" fill="url(#screenGlow)"/>
+        <rect x="52" y="96" width="5" height="228" fill="#b5c1d9" opacity="0.6"/>
+        <g class="on-screen">
+          <rect x="78" y="118" width="232" height="13" rx="3" fill="#1c2436"/>
+          <rect x="78" y="137" width="150" height="13" rx="3" fill="#1c2436"/>
+          <g fill="none" stroke="#7f8fb0" stroke-width="2" stroke-dasharray="7 5">
+            <rect x="78" y="168" width="140" height="118" rx="4"/>
+            <rect x="234" y="168" width="138" height="52" rx="4"/>
+            <rect x="234" y="234" width="138" height="52" rx="4"/>
+          </g>
+          <g fill="#a9b6d0" opacity="0.8">
+            <rect x="96" y="246" width="18" height="28"/><rect x="122" y="232" width="18" height="42"/><rect x="148" y="214" width="18" height="60"/><rect x="174" y="196" width="18" height="78"/>
+          </g>
+          <rect x="78" y="300" width="96" height="5" rx="2" fill="#8d9bb8"/>
+        </g>
+        <path d="M224 324v20" stroke="#59667f" stroke-width="2"/>
+        <circle cx="224" cy="348" r="5" fill="#3a4560"/>
+      </g>
+
+      <!-- Close: the ceiling projector and the table with marked-up printouts -->
+      <g class="layer layer-close" data-depth="0.26">
+        <g>
+          <rect x="586" y="-40" width="8" height="84" fill="#252c3d"/>
+          <rect x="586" y="-40" width="3" height="84" fill="#2f374b"/>
+          <path d="M548 44h74a8 8 0 0 1 8 8v20a8 8 0 0 1 -8 8h-74a8 8 0 0 1 -8 -8v-20a8 8 0 0 1 8 -8z" fill="#262d40"/>
+          <path d="M556 44h66a8 8 0 0 1 8 8v8h-82v-8a8 8 0 0 1 8 -8z" fill="#343d55"/>
+          <circle cx="560" cy="68" r="12" fill="#151a26"/>
+          <circle cx="560" cy="68" r="7" fill="#c9daf8"/>
+          <circle cx="560" cy="68" r="22" fill="url(#lensGlow)" opacity="0.7"/>
+          <circle cx="604" cy="68" r="2" fill="#73d9a8"/>
+        </g>
+        <path d="M-40 404L680 384V560H-40Z" fill="url(#tableTop)"/>
+        <path d="M-40 404L680 384V392L-40 412Z" fill="#46506a"/>
+        <path d="M-40 412L680 392V560H-40Z" fill="#191e2b" opacity="0.55"/>
+        <!-- contact shadows fall down and to the left, away from the projector -->
+        <ellipse cx="160" cy="462" rx="128" ry="16" fill="#080b12" opacity="0.55"/>
+        <ellipse cx="466" cy="440" rx="98" ry="12" fill="#080b12" opacity="0.55"/>
+        <ellipse cx="584" cy="448" rx="30" ry="7" fill="#080b12" opacity="0.6"/>
+        <!-- printouts -->
+        <g transform="rotate(-5 170 430)">
+          <rect x="74" y="378" width="200" height="112" rx="2" fill="#9aa5ba"/>
+          <rect x="82" y="372" width="200" height="112" rx="2" fill="#b9c3d5"/>
+          <rect x="90" y="366" width="200" height="112" rx="2" fill="url(#paperLit)"/>
+          <rect x="286" y="366" width="4" height="112" fill="#f4f7fd" opacity="0.7"/>
+          <text x="104" y="392" class="paper-title">Market overview</text>
+          <path d="M102 396 Q160 391 214 395" stroke="#ff5a6a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+          <text x="104" y="414" class="paper-note">what about it?</text>
+          <g fill="none" stroke="#9aa6bd" stroke-width="1.6" stroke-dasharray="5 4">
+            <rect x="104" y="424" width="80" height="42" rx="3"/>
+            <rect x="194" y="424" width="80" height="42" rx="3"/>
+          </g>
+          <ellipse cx="234" cy="445" rx="34" ry="17" fill="none" stroke="#ff5a6a" stroke-width="2.2" transform="rotate(-6 234 445)"/>
+          <text x="216" y="449" class="paper-fig">£450m</text>
+        </g>
+        <!-- highlighter, lit from the upper right -->
+        <g transform="rotate(-18 300 470)">
+          <rect x="246" y="462" width="96" height="14" rx="6" fill="#d6c44a"/>
+          <rect x="246" y="462" width="96" height="6" rx="3" fill="#f1e05a"/>
+          <rect x="334" y="462" width="22" height="14" rx="4" fill="#3a4258"/>
+        </g>
+        <!-- laptop, lid towards the screen -->
+        <g>
+          <path d="M394 436L540 432L548 444L388 448Z" fill="#2b3244"/>
+          <path d="M404 344L532 340L540 432L396 436Z" fill="#2a3144"/>
+          <path d="M468 342L532 340L540 432L470 434Z" fill="#38425a"/>
+          <path d="M404 344L532 340" stroke="#56627f" stroke-width="2"/>
+          <circle cx="470" cy="388" r="9" fill="none" stroke="#475271" stroke-width="2" stroke-dasharray="4 3"/>
+        </g>
+        <!-- cup, lit on its right -->
+        <g>
+          <path d="M562 404h44l-4 42a6 6 0 0 1 -6 5h-24a6 6 0 0 1 -6 -5z" fill="#2c3448"/>
+          <path d="M586 404h20l-4 42a6 6 0 0 1 -6 5h-10z" fill="#3c4762"/>
+          <ellipse cx="584" cy="404" rx="22" ry="5" fill="#46506b"/>
+          <ellipse cx="584" cy="404" rx="17" ry="3.4" fill="#1a1410"/>
+          <path d="M606 414c10 0 10 18 0 18" fill="none" stroke="#3c4762" stroke-width="4"/>
+        </g>
+        <!-- clicker -->
+        <g transform="rotate(12 344 420)">
+          <rect x="324" y="412" width="42" height="15" rx="7" fill="#232a3b"/>
+          <rect x="324" y="412" width="42" height="6" rx="3" fill="#323b52"/>
+          <circle cx="358" cy="419" r="2.4" fill="#ff5a6a"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<nav class="sorter" id="sorter" aria-label="Review steps">
+  <div class="sorter-track" role="tablist">
+    <button type="button" class="thumb" role="tab" id="tab-deck" aria-controls="view-deck" data-view="deck"><span class="thumb-n">1</span><span class="thumb-name">Deck</span><span class="thumb-state" data-state="deck">Bring it in</span></button>
+    <button type="button" class="thumb" role="tab" id="tab-story" aria-controls="view-story" data-view="story"><span class="thumb-n">2</span><span class="thumb-name">Storyline</span><span class="thumb-state" data-state="story">Titles only</span></button>
+    <button type="button" class="thumb" role="tab" id="tab-slides" aria-controls="view-slides" data-view="slides"><span class="thumb-n">3</span><span class="thumb-name">Slides</span><span class="thumb-state" data-state="slides">One by one</span></button>
+    <button type="button" class="thumb" role="tab" id="tab-numbers" aria-controls="view-numbers" data-view="numbers"><span class="thumb-n">4</span><span class="thumb-name">Numbers</span><span class="thumb-state" data-state="numbers">And words</span></button>
+    <button type="button" class="thumb" role="tab" id="tab-rehearse" aria-controls="view-rehearse" data-view="rehearse"><span class="thumb-n">5</span><span class="thumb-name">Rehearse</span><span class="thumb-state" data-state="rehearse">Against the clock</span></button>
+    <button type="button" class="thumb" role="tab" id="tab-fixes" aria-controls="view-fixes" data-view="fixes"><span class="thumb-n">6</span><span class="thumb-name">Fix list</span><span class="thumb-state" data-state="fixes">Take it away</span></button>
+  </div>
+</nav>
+
+<main id="views" tabindex="-1">
+  <noscript><p class="noscript">Ghost deck reads your deck in the browser, so it needs JavaScript switched on. Nothing you load is sent anywhere.</p></noscript>
+  <section class="view" id="view-deck" role="tabpanel" aria-labelledby="tab-deck"></section>
+  <section class="view" id="view-story" role="tabpanel" aria-labelledby="tab-story" hidden></section>
+  <section class="view" id="view-slides" role="tabpanel" aria-labelledby="tab-slides" hidden></section>
+  <section class="view" id="view-numbers" role="tabpanel" aria-labelledby="tab-numbers" hidden></section>
+  <section class="view" id="view-rehearse" role="tabpanel" aria-labelledby="tab-rehearse" hidden></section>
+  <section class="view" id="view-fixes" role="tabpanel" aria-labelledby="tab-fixes" hidden></section>
+</main>
+
+<footer class="foot">
+  <p>Ghost deck reads .pptx files from PowerPoint, Google Slides, Keynote and Canva, Markdown or plain outlines, and ghost-deck CSVs. It checks wording, numbers and timing with plain rules it explains; it does not judge whether your argument is right. Everything happens in this page; nothing is uploaded.</p>
+</footer>
+
+<div id="printPack" class="print-pack" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileInput" accept=".pptx,.csv,.tsv,.md,.txt,.json" hidden>
+<input type="file" id="reviewInput" accept=".json" hidden>
+<input type="file" id="compareInput" accept=".pptx,.csv,.tsv,.md,.txt,.json" hidden>
+
+<script>
+/*__SAMPLES__*/
+</script>
+<script>
+/*__MODEL__*/
+</script>
+<script>
+/*__UI__*/
+</script>
+</body>
+</html>
