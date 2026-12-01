@@ -169,7 +169,40 @@ def synthetic_inputs():
         'lone-cr.csv': 'Title,Body\r\nCosts rose 18% while income stayed flat,"Room hire up\rCatering up Socials"\r\nIncome,\r\n'.encode('utf-8'),
         'blank-rows.csv': 'Title,Body,Speaker\r\n\r\nFirst point here,x,Ava\r\n,,Ben\r\nThird point,y,Cara\r\n'.encode('utf-8'),
         'quarters.pptx': quarter_chart_deck(),
+        'chart-claims.pptx': chart_claims_deck(),
     }
+
+
+def chart_claims_deck():
+    """Titles that agree with their charts in different ways (slides 1 to 11) and three that do not (12 to 14)."""
+    from ghostdeck.pptx_writer import build_pptx
+    years = ['2023', '2024', '2025', '2026']
+
+    def ch(cats, vals, name, kind='line'):
+        return {'type': kind, 'categories': cats, 'series': [{'name': name, 'values': vals}]}
+    cases = [
+        ('Satisfaction rose to 81% from 74% last year', ch(years[1:], [70, 74, 81], 'Satisfied (%)')),
+        ('Market share grew from 12% to 18%', ch(years[1:], [12, 15, 18], 'Share (%)')),
+        ('Churn fell to 4% a month', ch(years[1:], [7, 6, 4], 'Monthly churn (%)')),
+        ('Revenue grew 20% to \u00a3120m', ch(years[2:], [100, 120], 'Revenue (\u00a3m)', 'bar')),
+        ('Margin rose 3 points to 18%', ch(years[2:], [15, 18], 'Margin (%)', 'bar')),
+        ('Sales grew 25% in 2026 alone', ch(years, [100, 104, 128, 160], 'Sales (\u00a3k)', 'bar')),
+        ('Bookings rose 30% but cancellations rose faster', {'type': 'bar', 'categories': years, 'series': [
+            {'name': 'Cancellations', 'values': [10, 12, 16, 20]}, {'name': 'Bookings', 'values': [100, 110, 120, 130]}]}),
+        ('Prices fell 10% while volumes grew', {'type': 'line', 'categories': years, 'series': [
+            {'name': 'Volume', 'values': [50, 55, 60, 70]}, {'name': 'Price index', 'values': [100, 96, 93, 90]}]}),
+        ('Unemployment fell from 6% to 4%', ch(years, [6, 5.5, 4.8, 4], 'Unemployment (%)')),
+        ('Repeat purchase rate fell 5 percentage points to 38%', ch(years, [45, 44, 43, 38], 'Repeat rate (%)')),
+        ('Members doubled in three years', ch(years, [40, 52, 66, 81], 'Members', 'bar')),
+        ('Revenue grew 30% to \u00a3120m', ch(years[2:], [100, 120], 'Revenue (\u00a3m)', 'bar')),
+        ('Membership fell 10% this year', ch(years, [40, 44, 48, 52], 'Members', 'bar')),
+        ('Visits tripled after the relaunch', ch(years, [100, 120, 150, 190], 'Visits', 'bar')),
+    ]
+    spec = {'title': 'Chart claims', 'slides': [
+        {'layout': 'content', 'title': t, 'chart': c, 'bullets': ['From the chart'], 'source': 'Source: test data'} for t, c in cases]}
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(build_pptx(spec, os.path.join(tmp, 'chart-claims.pptx')), 'rb') as f:
+            return f.read()
 
 
 def quarter_chart_deck():
@@ -330,6 +363,17 @@ class ParityTest(unittest.TestCase):
         self.assertIn('from Q1 to Q4 (14% a period on average)', claims[0])
         self.assertIn('from 2022 to 2026 (22% a period on average)', claims[1])
         self.assertTrue(any(i['message'].startswith('The title figure 30 months cannot be traced') for i in q['issues']))
+        # levels, points, the latest step and the series the title names all count as agreeing
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'chart-claims.pptx')
+            with open(path, 'wb') as f:
+                f.write(inputs['chart-claims.pptx'])
+            cc = self.assert_same(path, {})
+        flagged = {i['slides'][0]: i['message'] for i in cc['issues'] if i['check'] == 'chart-claim'}
+        self.assertEqual(sorted(flagged), [12, 13, 14], flagged)
+        self.assertIn('rise 90% from 2023 to 2026 (1.90 times).', flagged[14])
+        self.assertNotIn(') (', flagged[14])
+        self.assertEqual([i['slides'] for i in cc['issues'] if i['check'] == 'title-figure'], [])
         self.assertEqual(model.a_or_an('8 min'), 'an')
         self.assertEqual([model.a_or_an(t) for t in ('11:00', '18 min', '80 min', '10 min', '110 min', '1 min 8 s')], ['an', 'an', 'an', 'a', 'a', 'a'])
 

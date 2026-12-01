@@ -466,8 +466,9 @@ html.motion .allclear.pop path { animation: draw 600ms var(--ease-out) both; }
 .foot p { max-width: 80ch; margin: 0; }
 
 /* ---------- motion (only when allowed, never hiding content without JS) ---------- */
-html.motion .reveal { opacity: 0; transform: translateY(14px); }
-html.motion .reveal.in { opacity: 1; transform: none; transition: opacity 420ms var(--ease-out), transform 520ms var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms); }
+/* only blocks the script has chosen to animate (.await) start hidden; anything redrawn later is simply shown */
+html.motion .reveal.await { opacity: 0; transform: translateY(14px); }
+html.motion .reveal.await.in { opacity: 1; transform: none; transition: opacity 420ms var(--ease-out), transform 520ms var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms); }
 html.motion .view.entering .stagger > * { animation: rise 320ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 30ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 html.motion .from-drop { animation: drop-in 300ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 25ms); }
@@ -535,5 +536,5 @@ html.motion .hero-copy > * { animation: hero-in 600ms var(--ease-out) both; anim
   .print-pack .card h3 { margin: 0 0 2mm; font: 700 13pt var(--display); }
   .print-pack .card .meta { color: #555; font-size: 9pt; }
   .print-pack .card .cue { white-space: pre-wrap; font-size: 11pt; }
-  html.motion .reveal { opacity: 1 !important; transform: none !important; }
+  html.motion .reveal, html.motion .reveal.await { opacity: 1 !important; transform: none !important; }
 }

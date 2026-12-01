@@ -216,7 +216,7 @@ class AppTest(unittest.TestCase):
         page.click('[data-view="story"]')
         text = page.inner_text(".brief-block")
         self.assertIn("3 questions of 6 answered in a title", text)
-        self.assertIn("No slide answers it.", text)
+        self.assertIn("No slide uses its words.", text)
         page.click(".brief-block summary")
         page.fill("#briefBox", "1. What should the board decide now?\n2. Which city should Wrenbury launch in first?")
         page.click('[data-action="read-brief"]')
@@ -342,6 +342,35 @@ class AppTest(unittest.TestCase):
         self.assertEqual(hidden, 0)
         page.emulate_media(media="print")
         self.assertTrue(page.is_hidden(".hero"))
+
+    def test_with_motion_on_nothing_stays_hidden_after_a_click(self):
+        page = self.open(motion=True)
+        hidden_js = """(sel) => [...document.querySelectorAll(sel + ' .reveal')].filter(e => {
+            const r = e.getBoundingClientRect();
+            return r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).opacity === '0';
+        }).length"""
+
+        def settled(view):
+            page.wait_for_timeout(900)
+            self.assertEqual(page.evaluate(hidden_js, "#view-" + view), 0, view)
+
+        page.click('[data-view="fixes"]')
+        settled("fixes")
+        page.locator("#view-fixes .status button").nth(1).click()
+        settled("fixes")
+        page.click('[data-filter="status"][data-val="all"]')
+        settled("fixes")
+        page.click('[data-view="slides"]')
+        settled("slides")
+        page.locator("#view-slides [data-slide]").nth(5).click()
+        settled("slides")
+        page.click('[data-view="story"]')
+        settled("story")
+        page.locator('#view-story [data-rewrite]').first.click()
+        settled("story")
+        # scrolling down still brings the rest in
+        page.mouse.wheel(0, 2500)
+        settled("story")
 
 
 @unittest.skipIf(sync_playwright is None, "Playwright is not installed")

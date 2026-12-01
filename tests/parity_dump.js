@@ -41,7 +41,7 @@ function dump(file, settings) {
   var t = a.timing;
   out.timing = {
     rows: t.rows.map(function (r) { return { n: r.n, secs: r.secs, start: r.start, speaker: r.speaker, fromNotes: r.fromNotes }; }),
-    total: t.total, limit: t.limit, over: t.over, cuts: t.cuts, speakers: t.speakers
+    total: t.total, limit: t.limit, over: t.over, cuts: t.cuts, speakers: t.speakers, speakersFromDeck: t.speakersFromDeck
   };
   out.storyline = { readAcross: a.storyline.readAcross, flow: a.storyline.flow };
   out.summary = a.summary;

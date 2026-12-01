@@ -388,9 +388,11 @@ def cmd_annotate(args):
         raise CliError(args.deck, e.message) from None
     write_output(args.output, result['bytes'])
     print('Wrote %s: %d comments on %d slides%s.' % (args.output, result['comments'], len(result['commented']),
-                                                    ', new titles on slides ' + model.list_slides(result['changed']) if result['changed'] else ''))
+                                                    (', new title on slide ' if len(result['changed']) == 1 else ', new titles on slides ')
+                                                    + model.list_slides(result['changed']) if result['changed'] else ''))
     if result['skipped']:
-        print('Slides %s have no title box, so their new titles were not written.' % model.list_slides(result['skipped']))
+        print(('Slide %s has no title box, so its new title was not written.' if len(result['skipped']) == 1
+               else 'Slides %s have no title box, so their new titles were not written.') % model.list_slides(result['skipped']))
     return 0
 
 

@@ -46,6 +46,7 @@ def dump_bytes(data, name, settings=None):
         'timing': {
             'rows': [{k: r.get(k) for k in ('n', 'secs', 'start', 'speaker', 'fromNotes')} for r in t['rows']],
             'total': t['total'], 'limit': t['limit'], 'over': t['over'], 'cuts': t['cuts'], 'speakers': t['speakers'],
+            'speakersFromDeck': t['speakersFromDeck'],
         },
         'storyline': {'readAcross': a['storyline']['readAcross'], 'flow': a['storyline']['flow']},
         'summary': a['summary'],

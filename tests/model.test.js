@@ -407,3 +407,29 @@ test('messages say what the figures are', () => {
   const traced = a.issues.find((i) => i.check === 'title-figure' && i.slides[0] === 13);
   assert.match(traced.message, /^The title figure 14 months cannot be traced/);
 });
+
+test('plain present-tense verbs, dates, reference slides and course codes', () => {
+  for (const t of ['Most customers find us through friends', 'The council backs the scheme', 'Prices vary widely between cities',
+    'Cash runs out in March without new funding', 'Students like the flexibility more than the price', 'A swap shop costs little to run']) {
+    assert.ok(M.looksLikePoint(t), t);
+  }
+  for (const t of ['Competitors like Lime and Tier', 'Customer care team', 'Parental leave policy', 'Back office costs', 'Bike rides by month']) {
+    assert.ok(!M.looksLikePoint(t), t);
+  }
+  assert.deepEqual(M.findNumbers('Vote at the 8 December meeting, by March 31, with 40 members').map((f) => f.text), ['40']);
+  const d = M.readOutline('# Society update\n## Members rose to 140 this term\n- 140 members on 30 November\n- MN2031 students joined\n## References\n- Union handbook 2026');
+  const a = M.analyse(d, {});
+  assert.equal(a.slides.find((s) => s.title === 'References').role, 'appendix');
+  assert.ok(!a.issues.some((i) => i.check === 'acronym'), 'a course code is not an acronym');
+});
+
+test('speakers from a ghost-deck CSV, and a title figure only the summary has', () => {
+  const csv = 'Slide,Title,Notes,Speaker\n1,Our society should run a swap shop,Hello everyone,Ava\n2,Students want a swap shop on campus,We asked 214 students,\n3,The union will host it in February,The hall is booked,Ben\n';
+  const a = M.analyse(M.readGhostCsv(csv, 'team.csv'), {});
+  assert.equal(a.timing.speakersFromDeck, true);
+  assert.deepEqual(a.timing.speakers.map((s) => [s.name, s.slides]), [['Ava', [1, 2]], ['Ben', [3]]]);
+  assert.deepEqual(M.analyse(M.readGhostCsv(csv, 'team.csv'), { speakers: 'Cara' }).timing.speakers.map((s) => s.name), ['Cara']);
+  const s = M.analyse(M.readOutline('## Executive summary\n- Membership will reach 300 by June next year\n- The swap shop pays for itself\n## Membership will reach 300 by June\n- Sign-ups are steady\n## Next steps: vote on 8 December\n- Book the hall'), {});
+  const tf = s.issues.find((i) => i.check === 'title-figure');
+  assert.match(tf.message, /^The title figure 300 appears only in the executive summary/);
+});

@@ -404,8 +404,8 @@
     var guessed = a.slides.filter(function (x) { return x.titleSource === 'guessed'; }).length;
     var noTitle = a.slides.filter(function (x) { return !x.title; }).length;
     var kindText = deck.kind === 'pptx' || deck.kind === 'odp' ? 'from title boxes' : deck.kind === 'csv' ? 'from the Title column' : 'from your outline';
-    var sub = 'Titles were read ' + kindText + (guessed ? '; on ' + plural(guessed, 'slide') + ' the title was taken from the biggest text at the top' : '') + (noTitle ? '; ' + plural(noTitle, 'slide') + ' have no title' : '') + '. ' +
-      (sm.appendix ? plural(sm.appendix, 'slide') + ' sit in the appendix' + (sm.hidden ? ' and ' + sm.hidden + ' hidden' : '') + ', so they are read but not timed.' : sm.hidden ? plural(sm.hidden, 'slide') + ' hidden, so not timed.' : 'Change anything that looks wrong below.');
+    var sub = 'Titles were read ' + kindText + (guessed ? '; on ' + plural(guessed, 'slide') + ' the title was taken from the biggest text at the top' : '') + (noTitle ? '; ' + plural(noTitle, 'slide') + (noTitle === 1 ? ' has' : ' have') + ' no title' : '') + '. ' +
+      (sm.appendix ? plural(sm.appendix, 'slide') + (sm.appendix === 1 ? ' sits' : ' sit') + ' in the appendix' + (sm.hidden ? ' and ' + sm.hidden + ' ' + (sm.hidden === 1 ? 'is' : 'are') + ' hidden' : '') + ', so ' + (sm.appendix + sm.hidden === 1 ? 'it is' : 'they are') + ' read but not timed.' : sm.hidden ? plural(sm.hidden, 'slide') + (sm.hidden === 1 ? ' is' : ' are') + ' hidden, so not timed.' : 'Change anything that looks wrong below.');
     var out = [];
     out.push(head(1, 'bring in the deck', h(plural(sm.slides, 'slide')) + ' read from <span class="hi">' + h(deck.name) + '</span>', h(sub)));
     var stored = !state.isSample ? null : storedReview();
@@ -549,7 +549,7 @@
   var BRIEF_STATUS = {
     answered: { tick: 'ok', mark: '&#10003;', text: function (q) { return 'Answered by the title of slide ' + q.slide + '.'; } },
     buried: { tick: 'warn', mark: '!', text: function (q) { return q.appendix ? 'Only in the appendix, on slide ' + q.slide + '.' : 'Only in the body of slide ' + q.slide + ', not in a title.'; } },
-    missing: { tick: 'bad', mark: '!', text: function (q) { return 'No slide answers it.' + (q.near && q.nearWords && q.nearWords.length ? ' Slide ' + q.near + ' mentions ' + q.nearWords.map(function (w) { return '"' + w + '"'; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : ''); } }
+    missing: { tick: 'bad', mark: '!', text: function (q) { return q.near && q.nearWords && q.nearWords.length ? 'No slide answers it. Slide ' + q.near + ' mentions ' + q.nearWords.map(function (w) { return '"' + w + '"'; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '.' : 'No slide uses its words. Check by eye in case one answers it in other words.'; } }
   };
   function briefHtml() {
     var a = state.analysis, asks = a.brief.asks, has = !!state.settings.brief;
@@ -812,7 +812,7 @@
     } else {
       verdict = '<span class="ok">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(-t.over) + ' to spare.';
     }
-    if (!sub) sub = 'Timed from the speaker notes at ' + s.wpm + ' words a minute on ' + plural(t.fromNotes, 'slide') + (t.rows.length - t.fromNotes ? '; the other ' + (t.rows.length - t.fromNotes) + ' are estimates from their words, charts and tables.' : '.') + ' Hidden and appendix slides are not counted.';
+    if (!sub) sub = (t.fromNotes ? 'Timed from the speaker notes at ' + s.wpm + ' words a minute on ' + plural(t.fromNotes, 'slide') + (t.rows.length - t.fromNotes ? '; the other ' + (t.rows.length - t.fromNotes) + (t.rows.length - t.fromNotes === 1 ? ' is an estimate' : ' are estimates') + ' from their words, charts and tables.' : '.') : 'No slide has speaker notes, so every time is an estimate from the slide\'s words, charts and tables.') + ' Hidden and appendix slides are not counted.';
     out.push(head(5, 'fit the slot', verdict, h(sub), '<button type="button" class="btn" data-export="runsheet">Download the run sheet</button><button type="button" class="btn btn-quiet" data-export="cards">Print cue cards</button>'));
     var span = Math.max(t.total, t.limit) || 1;
     var cut = {};
@@ -847,7 +847,7 @@
       out.push('<tr class="' + (cut[r.n] ? 'cut ' : '') + (hand ? 'handover' : '') + '"><td class="clock">' + G.fmtTime(r.start) + '</td><td>' + r.n + '</td><td><span class="tt">' + h(state.newTitles[r.n] || r.title || '(no title)') + '</span></td>' + (speakers.length ? '<td>' + h(r.speaker) + '</td>' : '') + '<td class="clock">' + G.fmtTime(r.secs) + '<br><span class="est">' + (r.fromNotes ? 'from notes' : 'estimate') + '</span></td></tr>');
     });
     out.push('</tbody></table></div></div><div class="reveal" style="--i:1"><h2 class="block">Who presents what</h2>' +
-      '<div class="field"><label for="speakers2">Presenters, in speaking order</label><input class="txt" id="speakers2" value="' + h(s.speakers.join(', ')) + '" placeholder="For example: Ava, Ben, Cara"><p class="help">Separate names with commas. Slides are split into runs of about equal time, handing over at section breaks where possible.</p></div>');
+      '<div class="field"><label for="speakers2">Presenters, in speaking order</label><input class="txt" id="speakers2" value="' + h(s.speakers.join(', ')) + '" placeholder="For example: Ava, Ben, Cara"><p class="help">' + (t.speakersFromDeck ? 'Taken from the Speaker column of your file. Type names here instead to split the slides into runs of about equal time.' : 'Separate names with commas. Slides are split into runs of about equal time, handing over at section breaks where possible.') + '</p></div>');
     if (t.speakers.length > 1) {
       out.push('<ul class="checks block-gap">' + t.speakers.map(function (sp, i) {
         return '<li><span class="tick" style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + ';color:#10131c">' + (i + 1) + '</span><div><strong>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</strong><span class="d">' + slideWord(sp.slides) + (sp.handoverMidSection ? '. Takes over mid-section.' : '') + '</span></div></li>';
@@ -940,7 +940,7 @@
       if (!c.paused) bank();
       var slides = rows.filter(function (r) { return c.acc[r.n] > 0.5; }).map(function (r) { return { n: r.n, secs: Math.round(c.acc[r.n]) }; });
       stopClock();
-      if (!slides.length) { redrawClock('[data-clock="start"]'); return; }
+      if (!slides.length) { redrawClock('[data-clock="start"]'); toast('Run not saved', 'No slide was on screen for long enough to time. Start again and talk each slide through.'); return; }
       state.rehearsals.push({ at: c.started, slides: slides });
       renderRehearse();
       autosave();
@@ -1254,14 +1254,32 @@
 
   // ---------------------------------------------------------------- motion
   var io = null;
-  function observeReveals() {
-    if (reduceMotion || !('IntersectionObserver' in window)) { $all('.reveal').forEach(function (el) { el.classList.add('in'); }); return; }
+  // Blocks below the fold of the step on screen fade up as they scroll in. Only blocks marked
+  // .await start hidden, so anything drawn again after a click (a mark, a filter, a rewrite)
+  // shows at once instead of waiting for an animation that never comes.
+  function canAnimate() { return !reduceMotion && 'IntersectionObserver' in window; }
+  function observer() {
     if (!io) io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
     }, { rootMargin: '0px 0px -8% 0px' });
-    $all('.reveal:not(.in)').forEach(function (el) { io.observe(el); });
+    return io;
   }
-  function revealNow(view) { $all('.reveal', view).forEach(function (el) { if (el.getBoundingClientRect().top < window.innerHeight) el.classList.add('in'); }); observeReveals(); }
+  function observeReveals() {
+    if (!canAnimate()) return;
+    $all('.view:not([hidden]) .reveal:not(.in):not(.await)').forEach(function (el) {
+      if (el.getBoundingClientRect().top >= window.innerHeight) { el.classList.add('await'); observer().observe(el); }
+    });
+  }
+  // a step coming into view: what is on screen fades up now, the rest as it scrolls in
+  function revealNow(view) {
+    if (!canAnimate()) return;
+    var now = [];
+    $all('.reveal:not(.in)', view).forEach(function (el) {
+      el.classList.add('await');
+      if (el.getBoundingClientRect().top < window.innerHeight) now.push(el); else observer().observe(el);
+    });
+    if (now.length) { void view.offsetWidth; now.forEach(function (el) { el.classList.add('in'); }); }
+  }
 
   var layers = $all('.scene .layer');
   var ticking = false;

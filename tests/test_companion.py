@@ -391,7 +391,7 @@ class AnnotateCommandTest(unittest.TestCase):
         res = subprocess.run([sys.executable, '-m', 'ghostdeck', 'annotate', src, '-o', out, '--review', review],
                              cwd=os.path.join(ROOT, 'companion'), capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn('new titles on slides 4', res.stdout)
+        self.assertIn('new title on slide 4.', res.stdout)
         data = open(out, 'rb').read()
         comments = model.read_comments(data)
         plan = model.comment_plan(deck, a, {a['issues'][0]['id']: {'status': 'fine'}})

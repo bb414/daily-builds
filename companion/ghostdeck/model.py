@@ -1655,14 +1655,14 @@ VERBS_STRONG = (
     'soar surge jump climb slump collapse rebound drag hurt boost lift raise lower ease tighten offset justify outlast '
     'undercut miss hit dwarf matter work fail succeed help allow let need cost rise fall grow increase decrease drop '
     'cut use offer lead drive support change launch pilot test fund risk spend return target focus serve recommend propose '
-    'advise urge clash halt shift outgrow lag').split(' ')
+    'advise urge clash halt shift outgrow lag find get vary come think know say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely subscribe join like trust care back run open feel leave rank fit look start stop switch rent book visit').split(' ')
 
 # Verbs that are just as often nouns ("revenue forecast", "cost base", "trade show")
 AMBIGUOUS = _set_of(
     'need cost rise fall increase decrease drop cut use offer lead drive support change launch pilot test fund '
     'risk spend return target focus serve help work matter plan forecast price share demand report review rate value trade '
     'design model process control impact budget mix split pay win hit miss save lift ease raise lower boost slip peak stall '
-    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double')
+    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank fit look start stop switch rent book visit')
 CONJUNCTIONS = _set_of('when as because if while unless since whenever so')
 
 
@@ -1704,7 +1704,7 @@ ADJ_ED = _set_of(
 
 DETERMINERS = _set_of('the a an our their its this that these those every each most more less fewer half twice')
 PRONOUNS = _set_of('we they you it i he she customers students users people')
-COMPARATIVES = _set_of('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger')
+COMPARATIVES = _set_of('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger little much nothing')
 
 _NUMBER_TOKEN_RE = _rx(r'^[£$€]?\d')
 _LOWER_WORD_RE = _rx(r'^[a-z]+$')
@@ -1745,6 +1745,11 @@ def verb_evidence(title):
                        or nxt in PRONOUNS or nxt in CONJUNCTIONS
                        or (nxt in _FOLLOW_PREPS and (_is_number_token(nxt2) or nxt2 in DETERMINERS or nxt == 'than' or nxt in _PARTICLES)))
         subject_ok = i > 0 and (prev in PRONOUNS or (prev.endswith('s') and not _NOT_PLURAL_SUBJECT_RE.search(prev) and i + 1 < len(toks)))
+        # "like" is as often a preposition ("brands like Lime"), so it needs what a verb takes after it
+        if base == 'like':
+            if i > 0 and follower_ok:
+                return w
+            continue
         if base not in AMBIGUOUS:
             if i == 0 and not third_or_past:
                 return w
@@ -1766,7 +1771,7 @@ VAGUE = _set_of(
 
 AGENDA_RE = _rx(r"^(agenda|contents|table of contents|today'?s (agenda|discussion|session)|outline|structure|overview of (this|the|today'?s) (deck|presentation|session)|what we('ll| will) cover|plan for today|roadmap for today)\b", 'i')
 CLOSE_RE = _rx(r"^(thank you|thanks|questions|q ?& ?a|any questions|contact( us| details)?|the end|appreciate your time)\b", 'i')
-APPENDIX_RE = _rx(r'^(appendix|appendices|annex|annexes|backup|back-up|back up|supporting (analysis|material|slides|data)|additional (analysis|material|slides))\b', 'i')
+APPENDIX_RE = _rx(r'^(appendix|appendices|annex|annexes|backup|back-up|back up|supporting (analysis|material|slides|data)|additional (analysis|material|slides))\b|^(references|reference list|bibliography|works cited|sources)[:.]?$', 'i')
 SUMMARY_RE = _rx(r'^(executive summary|exec\.? summary|summary|key (messages|findings|takeaways|points)|in brief|at a glance|the answer|bottom line|our answer|in short|overview and recommendation)\b|executive summary', 'i')
 REC_RE = _rx(r'\b(recommend|recommends|recommended|recommendation|recommendations|we propose|proposal|should|must)\b', 'i')
 NEXT_RE = _rx(r"^(next steps|roadmap|implementation( plan| roadmap)?|timeline|action plan|the ask|our ask|decisions? (needed|required|for today)|how we get there|what happens next|road ?map)\b|\bnext steps\b|\bwe ask\b|\bdecision needed\b", 'i')
@@ -1792,6 +1797,12 @@ def _pow10(n):
     for _ in range(n):
         v *= 10
     return v
+
+
+# a day of the month ("31 January", "March 31") is a date, not a figure
+_MONTHS_SRC = r'(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)'
+_DAY_THEN_MONTH_RE = _rx(r'^\s+(of\s+)?' + _MONTHS_SRC + r'\b', 'i')
+_MONTH_THEN_DAY_RE = _rx(r'\b' + _MONTHS_SRC + r'\.?\s+$', 'i')
 
 
 def find_numbers(text):
@@ -1821,6 +1832,9 @@ def find_numbers(text):
         plain = digits.replace(',', '')
         if unit == 'num' and not scale_word and not dec and ',' not in digits and _YEAR_RE.search(plain):
             unit = 'year'
+        if (unit == 'num' and not scale_word and not dec and not unit_word and 1 <= value <= 31
+                and (_DAY_THEN_MONTH_RE.search(s[m.end():m.end() + 16]) or _MONTH_THEN_DAY_RE.search(s[max(0, start - 16):start]))):
+            continue
         if dec:
             tol = 0.5 / _pow10(len(dec))
         else:
@@ -1856,7 +1870,7 @@ ANCHOR_WORDS = (
     'budget investment saving savings payback npv irr roi ebitda headcount staff employee employees attendance attendees ticket tickets '
     'sponsor sponsorship fee fees rent wage wages salary conversion retention demand volume orders visitor visitors downloads valuation '
     'funding loss losses breakeven capex opex tam sam som fleet bike bikes subscription subscriptions uplift penetration adoption '
-    'hire grant grants donation donations deposit prize '
+    'hire grant grants donation donations deposit prize balance balances cash reserve reserves surplus deficit debt debts overdraft '
     'utilisation utilization occupancy footfall basket aov ltv cac arpu income spend spending turnover').split(' ')
 ANCHORS = frozenset(stem(w) for w in ANCHOR_WORDS)
 _SENTENCE_END_RE = _rx(r'[.!?;](\s|$)')
@@ -2337,7 +2351,7 @@ def _storyline_checks(deck, info, presented, flow, sections, s, add):
             add('after-close', 'low', None, '', plural(len(after), 'slide') + ' (' + list_slides(after) + ')'
                 + (' comes after the closing slide but is not marked as an appendix, so it counts towards the time.' if len(after) == 1
                    else ' come after the closing slide but are not marked as an appendix, so they count towards the time.'),
-                'Add an "Appendix" divider before them, or set where the appendix starts.', after)
+                'Add an "Appendix" divider before ' + ('it' if len(after) == 1 else 'them') + ', or set where the appendix starts.', after)
 
     # Agenda against sections
     agenda = next((x for x in presented if x['role'] == 'agenda'), None)
@@ -2382,8 +2396,11 @@ def _storyline_checks(deck, info, presented, flow, sections, s, add):
     summary = next((x for x in presented if x['role'] == 'summary'), None)
     if summary is not None:
         later = [x for x in flow if x['n'] > summary['n'] and x['title'] and x['role'] != 'summary']
-        bullets = [p for p in summary['bodyParas'] if p['level'] == 0 and count_words(p['text']) >= 4]
-        for k, b in enumerate(bullets):
+        # points are numbered as the reader counts them, short ones included
+        tops = [p for p in summary['bodyParas'] if p['level'] == 0]
+        for k, b in enumerate(tops):
+            if count_words(b['text']) < 4:
+                continue
             bs = uniq(content_stems(b['text']))
             bf = [f for f in figures_in(b['text'], 'body') if f['unit'] != 'year']
             best, best_score, best_shared = None, 0, 0
@@ -2514,7 +2531,8 @@ def _brief_checks(deck, info, s, add, new_titles):
         key = '-'.join(stems[:6]) or str(qi)
         if status == 'missing':
             add('brief-missing', 'high', None, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it'
-                + (' (slide %s mentions %s).' % (best['x']['n'], quote_list(shared)) if best else '.'),
+                + (' (slide %s mentions %s).' % (best['x']['n'], quote_list(shared)) if best
+                   else ': no slide uses its words. If one answers it in other words, mark this Fine as it is.'),
                 'Add a slide whose title gives the answer, or say on the summary slide why it is out of scope.')
         elif status == 'buried':
             n = best['x']['n']
@@ -2572,7 +2590,8 @@ def _chart_series_change(series):
     ratio = last[1] / first[1]
     return {
         'change': (ratio - 1) * 100, 'cagr': (math.pow(ratio, 1 / steps) - 1) * 100 if steps > 0 and ratio > 0 else None,
-        'ratio': ratio, 'from': _cat(series, first[0]), 'to': _cat(series, last[0]), 'first': first[1], 'last': last[1], 'steps': steps,
+        'ratio': ratio, 'from': _cat(series, first[0]), 'to': _cat(series, last[0]), 'first': first[1], 'last': last[1],
+        'prev': pts[-2][1] if len(pts) > 2 else None, 'steps': steps,
     }
 
 
@@ -2631,7 +2650,7 @@ def _slide_checks(info, s, add):
             shown = ('a chart' if x['charts'] == 1 else '%s charts' % x['charts']) if x['charts'] else 'a table of figures'
             add('no-source', 'medium', n, '', 'Slide %s shows %s with no source line.' % (n, shown),
                 'Add "Source: ..." under the exhibit: where the data came from and when.')
-        elif not has_source and body_figs >= 3:
+        elif not has_source and body_figs >= 3 and x['role'] not in ('recommendation', 'nextsteps'):
             add('no-source', 'low', n, '', 'Slide %s quotes %s figures but says nowhere where they come from.' % (n, body_figs),
                 'Add a source line, even if it is "Team analysis of the 2026 survey".')
         # The title and the chart should tell the same story
@@ -2642,13 +2661,14 @@ def _slide_checks(info, s, add):
 
     # Figures in a title should be visible on the slide
     everywhere = [(f, x['n']) for x in info if x['role'] != 'summary' for f in x['figBody'] + x['figTables']]
+    in_summary = [(f, x['n']) for x in info if x['role'] == 'summary' for f in x['figBody'] + x['figTables']]
     for x in info:
         if not x['presented'] or x['role'] in STRUCTURAL:
             continue
         for f in x['figTitle']:
             if x.get('chartClaim') and f['unit'] in ('pct', 'mult'):
                 continue
-            if f['unit'] in ('year', 'bps'):
+            if f['unit'] in ('year', 'bps', 'pp'):
                 continue
             if f['unit'] == 'num' and not f['scaleWord'] and abs(f['value']) <= 12 and not f['decimals']:
                 continue
@@ -2660,7 +2680,10 @@ def _slide_checks(info, s, add):
                     % (f['text'], x['n'], 'slide ' if len(elsewhere) == 1 else 'slides ', list_slides(uniq(elsewhere))),
                     'Show it on this slide too (a callout or the chart label), so the title is proved where it is claimed.')
             else:
-                add('title-figure', 'low' if f['unit'] == 'num' and not f['scaleWord'] else 'medium', x['n'], f['text'], 'The title figure %s cannot be traced: it is not in the body, a table, a chart or the notes of any slide.' % _fig_word(f, x['title']),
+                summary_only = any(en != x['n'] and _same_figure(f, g) for g, en in in_summary)
+                add('title-figure', 'low' if f['unit'] == 'num' and not f['scaleWord'] else 'medium', x['n'], f['text'], 'The title figure ' + _fig_word(f, x['title'])
+                    + (' appears only in the executive summary: no slide shows where it comes from.' if summary_only
+                       else ' cannot be traced: it is not in the body, a table, a chart or the notes of any slide.'),
                     'Show where it comes from: put the number and its source on the slide.')
 
 
@@ -2703,9 +2726,10 @@ def _figure_on_slide(f, x):
                     return True
             if f['unit'] == 'pct':
                 ch = _chart_series_change(ser)
-                if ch and (abs(abs(ch['change']) - abs(f['value'])) <= f['tol'] + 0.5
-                           or (ch['cagr'] is not None and abs(abs(ch['cagr']) - abs(f['value'])) <= f['tol'] + 0.5)):
-                    return True
+                if ch:
+                    ch['series'] = ser['name']
+                    if _pct_fits(abs(f['value']), f['tol'] + 0.5, ch, x['title']):
+                        return True
     return False
 
 
@@ -2730,44 +2754,72 @@ def _chart_check(x):
         return None
     pcts = [f for f in x['figTitle'] if f['unit'] == 'pct']
     mult = 2 if _DOUBLE_RE.search(t) else 3 if _TRIPLE_RE.search(t) else 0.5 if _HALVE_RE.search(t) else 0
-    change = None
+    # every line and bar series on the slide; the ones the title names are the ones it talks about
+    in_title = set(content_stems(t))
+    all_ = []
     for ch in x['raw']['charts']:
-        if change is not None:
-            break
         if ch['type'] in ('pie', 'doughnut', 'planned'):
             continue
         for ser in ch['series']:
             cc = _chart_series_change(ser)
-            if cc:
-                change = cc
-                change['series'] = ser['name']
-                break
-    if change is None:
+            if not cc:
+                continue
+            cc['series'] = ser['name']
+            cc['named'] = any(w in in_title for w in content_stems(ser['name'] or ''))
+            all_.append(cc)
+    if not all_:
         return None
+    named = [c for c in all_ if c['named']]
+    cands = named or all_
+    change = cands[0]
     span = ' from ' + change['from'] + ' to ' + change['to'] if change['from'] and change['to'] else ''
-    actual = ("the chart's " + ('"' + change['series'] + '" ' if change['series'] else '') + 'figures '
-              + ('rise ' if change['change'] >= 0 else 'fall ') + fmt_pct(abs(change['change'])) + span
-              + (' (' + fmt_pct(abs(change['cagr'])) + (' a year' if _yearly(change) else ' a period') + ' on average)'
-                 if change['cagr'] is not None and change['steps'] > 1 else ''))
-    if up and not down and change['change'] < 0:
+    base = ("the chart's " + ('"' + change['series'] + '" ' if change['series'] else '') + 'figures '
+            + ('rise ' if change['change'] >= 0 else 'fall ') + fmt_pct(abs(change['change'])) + span)
+    actual = base + (' (' + fmt_pct(abs(change['cagr'])) + (' a year' if _yearly(change) else ' a period') + ' on average)'
+                     if change['cagr'] is not None and change['steps'] > 1 else '')
+    # the way it moves is wrong only when no series the title could mean goes that way
+    if up and not down and all(c['change'] < 0 for c in cands):
         return {'key': 'direction', 'message': 'The title says up, but ' + actual + '.', 'fix': _DIRECTION_FIX}
-    if down and not up and change['change'] > 0 and not mult:
+    if down and not up and not mult and all(c['change'] > 0 for c in cands):
         return {'key': 'direction', 'message': 'The title says down, but ' + actual + '.', 'fix': _DIRECTION_FIX}
     if mult:
-        if abs(change['ratio'] - mult) / mult > 0.1:
-            said = 'doubled' if mult == 2 else 'tripled' if mult == 3 else 'halved'
-            return {'key': 'mult', 'message': 'The title says ' + said + ', but ' + actual + ' (' + fixed(change['ratio'], 2) + ' times).',
-                    'fix': 'Use the multiple the chart shows, or check the data.'}
-        return None
+        if any(abs(c['ratio'] - mult) / mult <= 0.1 for c in cands):
+            return None
+        said = 'doubled' if mult == 2 else 'tripled' if mult == 3 else 'halved'
+        return {'key': 'mult', 'message': 'The title says ' + said + ', but ' + base + ' (' + fixed(change['ratio'], 2) + ' times).',
+                'fix': 'Use the multiple the chart shows, or check the data.'}
     if not pcts:
         return None
     for f in pcts:
-        tol = f['tol'] + 0.5
-        if (abs(abs(f['value']) - abs(change['change'])) <= tol
-                or (change['cagr'] is not None and abs(abs(f['value']) - abs(change['cagr'])) <= tol)):
+        tol, v = f['tol'] + 0.5, abs(f['value'])
+        if any(_pct_fits(v, tol, c, t) for c in cands):
             return None
     return {'key': pcts[0]['text'], 'message': 'The title says ' + pcts[0]['text'] + ', but ' + actual + '.',
             'fix': 'Make the title and the chart agree: fix the figure, say whether it is total or yearly growth, or chart the series the title means.'}
+
+
+_PCT_SERIES_RE = _rx(r'%|\bper ?cent|\b(rate|share|margin|ratio)s?\b', 'i')
+
+
+def _pct_fits(v, tol, c, title):
+    """A title percentage agrees with a series when it is the total or average change; the latest
+    step, when the title names the latest period ("grew 25% in 2026"); or, for a series of
+    percentages, a level it starts or ends at ("rose to 81%") or its change in points."""
+    def near(w):
+        return abs(v - w) <= tol or abs(v - w * 100) <= tol
+    if abs(v - abs(c['change'])) <= tol:
+        return True
+    if c['cagr'] is not None and abs(v - abs(c['cagr'])) <= tol:
+        return True
+    if (c['prev'] is not None and c['prev'] != 0 and _names_period(title, c['to'])
+            and abs(v - abs((c['last'] / c['prev'] - 1) * 100)) <= tol):
+        return True
+    return bool(_PCT_SERIES_RE.search(c.get('series') or '')) and (near(c['first']) or near(c['last']) or near(abs(c['last'] - c['first'])))
+
+
+def _names_period(title, cat):
+    w = norm(js_str(cat or '')).lower()
+    return bool(w) and (' ' + w + ' ') in (' ' + ' '.join(words(title or '')).lower() + ' ')
 
 
 def _flatten(lists):
@@ -2914,6 +2966,8 @@ _NOT_LETTER_RE = re.compile('[^A-Za-z]')
 _NOT_CAPITAL_RE = re.compile('[^A-Z]')
 _TWO_CAPS_RE = _rx(r'[A-Z].*[A-Z]')
 _LETTER_DIGITS_RE = _rx(r'^[A-Z]\d+$')
+# a module or course code such as MN2031, not an acronym
+_COURSE_CODE_RE = _rx(r'^[A-Z]+\d{2,}$')
 _XS_RE = _rx(r'^X+$')
 _YZ_RE = _rx(r'yz(e|ed|es|ing)$')
 _IZ_RE = _rx(r'iz(e|ed|es|ing|ation|ations)$')
@@ -2946,7 +3000,7 @@ def _term_checks(info, add):
             continue
         for m in _ACRONYM_RE.finditer(t):
             a = m.group(2)
-            if not _TWO_CAPS_RE.search(a) or _LETTER_DIGITS_RE.search(a) or _XS_RE.search(a):
+            if not _TWO_CAPS_RE.search(a) or _LETTER_DIGITS_RE.search(a) or _COURSE_CODE_RE.search(a) or _XS_RE.search(a):
                 continue
             if a in KNOWN_ACRONYMS or a + m.group(3).upper() in KNOWN_ACRONYMS:
                 continue
@@ -3022,13 +3076,41 @@ def _plan_timing(info, sections, s):
                 break
             cuts.append({'n': x['n'], 'secs': x['secs'], 'title': x['title']})
             over -= x['secs']
-    speakers = _split_speakers(rows, s['speakers'])
+    from_deck = not s['speakers'] and any(x['presented'] and x['speaker'] for x in info)
+    speakers = _speakers_from_deck(rows, info) if from_deck else _split_speakers(rows, s['speakers'])
     clock = 0
     for r in rows:
         r['start'] = clock
         clock += r['secs']
     return {'rows': rows, 'total': total, 'limit': limit, 'over': total - limit, 'cuts': cuts, 'speakers': speakers,
-            'fromNotes': sum(1 for r in rows if r['fromNotes'])}
+            'speakersFromDeck': from_deck, 'fromNotes': sum(1 for r in rows if r['fromNotes'])}
+
+
+def _has_section_breaks(rows):
+    """A deck with section breaks after its first slide, where a handover can fall."""
+    return any(r['sectionStart'] for r in rows[1:])
+
+
+def _speakers_from_deck(rows, info):
+    """The Speaker column of a ghost-deck CSV, used when no presenters are set: a blank carries
+    on the name before it, and anyone who speaks twice is counted once with both parts."""
+    by_n = {x['n']: x['speaker'] for x in info if x['speaker']}
+    cur = next((by_n[r['n']] for r in rows if r['n'] in by_n), '')
+    sections, out, idx = _has_section_breaks(rows), [], {}
+    for j, r in enumerate(rows):
+        name = by_n.get(r['n'], cur)
+        handover = j > 0 and name != cur
+        cur = name
+        r['speaker'] = name
+        if name not in idx:
+            idx[name] = len(out)
+            out.append({'name': name, 'slides': [], 'secs': 0, 'handoverMidSection': False})
+        sp = out[idx[name]]
+        sp['slides'].append(r['n'])
+        sp['secs'] += r['secs']
+        if handover and sections and not r['sectionStart']:
+            sp['handoverMidSection'] = True
+    return out
 
 
 def _split_speakers(rows, names):
@@ -3043,7 +3125,9 @@ def _split_speakers(rows, names):
     pre = [0]
     for r in rows:
         pre.append(pre[-1] + r['secs'])
-    pen = 20
+    # handing over at a section break is worth up to 20 s of imbalance, when there are sections
+    sections = _has_section_breaks(rows)
+    pen = 20 if sections else 0
     dp = [dict() for _ in range(k + 1)]
     choice = [dict() for _ in range(k + 1)]
     for i in range(1, n + 1):
@@ -3069,7 +3153,7 @@ def _split_speakers(rows, names):
         for r in part:
             r['speaker'] = names[q]
         out.append({'name': names[q], 'slides': [r['n'] for r in part], 'secs': pre[bounds[q + 1]] - pre[bounds[q]],
-                    'handoverMidSection': q > 0 and not rows[bounds[q]]['sectionStart']})
+                    'handoverMidSection': sections and q > 0 and not rows[bounds[q]]['sectionStart']})
     return out
 
 

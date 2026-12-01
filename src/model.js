@@ -1385,13 +1385,13 @@
     'soar surge jump climb slump collapse rebound drag hurt boost lift raise lower ease tighten offset justify outlast ' +
     'undercut miss hit dwarf matter work fail succeed help allow let need cost rise fall grow increase decrease drop ' +
     'cut use offer lead drive support change launch pilot test fund risk spend return target focus serve recommend propose ' +
-    'advise urge clash halt shift outgrow lag').split(' ');
+    'advise urge clash halt shift outgrow lag find get vary come think know say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely subscribe join like trust care back run open feel leave rank fit look start stop switch rent book visit').split(' ');
 
   // Verbs that are just as often nouns ("revenue forecast", "cost base", "trade show")
   var AMBIGUOUS = setOf('need cost rise fall increase decrease drop cut use offer lead drive support change launch pilot test fund ' +
     'risk spend return target focus serve help work matter plan forecast price share demand report review rate value trade ' +
     'design model process control impact budget mix split pay win hit miss save lift ease raise lower boost slip peak stall ' +
-    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double');
+    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank fit look start stop switch rent book visit');
   var CONJUNCTIONS = setOf('when as because if while unless since whenever so');
 
   var VERB_FORMS = dict();
@@ -1417,7 +1417,7 @@
 
   var DETERMINERS = setOf('the a an our their its this that these those every each most more less fewer half twice');
   var PRONOUNS = setOf('we they you it i he she customers students users people');
-  var COMPARATIVES = setOf('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger');
+  var COMPARATIVES = setOf('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger little much nothing');
 
   function isNumberToken(w) { return /^[£$€]?\d/.test(w) || /^\d/.test(w); }
 
@@ -1437,6 +1437,8 @@
       var followerOk = DETERMINERS[next] || isNumberToken(next) || /ly$/.test(next) || COMPARATIVES[next] || PRONOUNS[next] || CONJUNCTIONS[next] ||
         (/^(by|to|from|than|up|down|back|out|off|ahead|behind|almost|nearly|over|between|at|in|after|before|around|above|below|under)$/.test(next) && (isNumberToken(nextNext) || DETERMINERS[nextNext] || next === 'than' || /^(up|down|back|out|off|ahead|behind)$/.test(next)));
       var subjectOk = i > 0 && (PRONOUNS[prev] || (/s$/.test(prev) && !/(ss|us|is|sales|news|analysis|basis)$/.test(prev) && i + 1 < toks.length));
+      // "like" is as often a preposition ("brands like Lime"), so it needs what a verb takes after it
+      if (base === 'like') { if (i > 0 && followerOk) return w; continue; }
       if (!AMBIGUOUS[base]) {
         if (i === 0 && !thirdOrPast) return w;
         if (i > 0) return w;
@@ -1456,7 +1458,7 @@
   function rx(source, flags) { return new RegExp(source, flags || ''); }
   var AGENDA_RE = rx("^(agenda|contents|table of contents|today'?s (agenda|discussion|session)|outline|structure|overview of (this|the|today'?s) (deck|presentation|session)|what we('ll| will) cover|plan for today|roadmap for today)\\b", 'i');
   var CLOSE_RE = rx("^(thank you|thanks|questions|q ?& ?a|any questions|contact( us| details)?|the end|appreciate your time)\\b", 'i');
-  var APPENDIX_RE = rx('^(appendix|appendices|annex|annexes|backup|back-up|back up|supporting (analysis|material|slides|data)|additional (analysis|material|slides))\\b', 'i');
+  var APPENDIX_RE = rx('^(appendix|appendices|annex|annexes|backup|back-up|back up|supporting (analysis|material|slides|data)|additional (analysis|material|slides))\\b|^(references|reference list|bibliography|works cited|sources)[:.]?$', 'i');
   var SUMMARY_RE = rx('^(executive summary|exec\\.? summary|summary|key (messages|findings|takeaways|points)|in brief|at a glance|the answer|bottom line|our answer|in short|overview and recommendation)\\b|executive summary', 'i');
   var REC_RE = rx('\\b(recommend|recommends|recommended|recommendation|recommendations|we propose|proposal|should|must)\\b', 'i');
   var NEXT_RE = rx("^(next steps|roadmap|implementation( plan| roadmap)?|timeline|action plan|the ask|our ask|decisions? (needed|required|for today)|how we get there|what happens next|road ?map)\\b|\\bnext steps\\b|\\bwe ask\\b|\\bdecision needed\\b", 'i');
@@ -1471,6 +1473,11 @@
   var CURRENCY = { '£': 'GBP', '$': 'USD', '€': 'EUR', 'gbp': 'GBP', 'usd': 'USD', 'eur': 'EUR', 'sgd': 'SGD', 's$': 'SGD' };
 
   function pow10(n) { var v = 1; for (var i = 0; i < n; i++) v *= 10; return v; }
+
+  // a day of the month ("31 January", "March 31") is a date, not a figure
+  var MONTHS_SRC = '(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)';
+  var DAY_THEN_MONTH_RE = new RegExp('^\\s+(of\\s+)?' + MONTHS_SRC + '\\b', 'i');
+  var MONTH_THEN_DAY_RE = new RegExp('\\b' + MONTHS_SRC + '\\.?\\s+$', 'i');
 
   function findNumbers(text) {
     var s = String(text || '');
@@ -1490,6 +1497,8 @@
       else if (unitWord === 'x') unit = 'mult';
       var plain = digits.replace(/,/g, '');
       if (unit === 'num' && !scaleWord && !dec && digits.indexOf(',') < 0 && /^(19|20)\d\d$/.test(plain)) unit = 'year';
+      if (unit === 'num' && !scaleWord && !dec && !unitWord && value >= 1 && value <= 31 &&
+        (DAY_THEN_MONTH_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 16)) || MONTH_THEN_DAY_RE.test(s.slice(Math.max(0, start - 16), start)))) continue;
       var tol;
       if (dec) tol = 0.5 / pow10(dec.length);
       else {
@@ -1522,7 +1531,7 @@
     'budget investment saving savings payback npv irr roi ebitda headcount staff employee employees attendance attendees ticket tickets ' +
     'sponsor sponsorship fee fees rent wage wages salary conversion retention demand volume orders visitor visitors downloads valuation ' +
     'funding loss losses breakeven capex opex tam sam som fleet bike bikes subscription subscriptions uplift penetration adoption ' +
-    'hire grant grants donation donations deposit prize ' +
+    'hire grant grants donation donations deposit prize balance balances cash reserve reserves surplus deficit debt debts overdraft ' +
     'utilisation utilization occupancy footfall basket aov ltv cac arpu income spend spending turnover').split(' ');
   var ANCHORS = dict();
   ANCHOR_WORDS.forEach(function (w) { ANCHORS[stem(w)] = true; });
@@ -1932,7 +1941,7 @@
       if (after.length) add('after-close', 'low', null, '', plural(after.length, 'slide') + ' (' + listSlides(after) + ')' +
         (after.length === 1 ? ' comes after the closing slide but is not marked as an appendix, so it counts towards the time.'
           : ' come after the closing slide but are not marked as an appendix, so they count towards the time.'),
-        'Add an "Appendix" divider before them, or set where the appendix starts.', after);
+        'Add an "Appendix" divider before ' + (after.length === 1 ? 'it' : 'them') + ', or set where the appendix starts.', after);
     }
 
     // Agenda against sections
@@ -1976,8 +1985,10 @@
     var summary = presented.filter(function (x) { return x.role === 'summary'; })[0];
     if (summary) {
       var later = flow.filter(function (x) { return x.n > summary.n && x.title && x.role !== 'summary'; });
-      var bullets = summary.bodyParas.filter(function (p) { return p.level === 0 && countWords(p.text) >= 4; });
-      bullets.forEach(function (b, k) {
+      // points are numbered as the reader counts them, short ones included
+      var tops = summary.bodyParas.filter(function (p) { return p.level === 0; });
+      tops.forEach(function (b, k) {
+        if (countWords(b.text) < 4) return;
         var bs = uniq(contentStems(b.text));
         var bf = figuresIn(b.text, 'body').filter(function (f) { return f.unit !== 'year'; });
         var best = null, bestScore = 0, bestShared = 0;
@@ -2090,7 +2101,7 @@
       out.push(item);
       var key = stems.slice(0, 6).join('-') || String(qi);
       if (status === 'missing') {
-        add('brief-missing', 'high', null, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it' + (best ? ' (slide ' + best.x.n + ' mentions ' + quoteList(shared) + ').' : '.'),
+        add('brief-missing', 'high', null, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it' + (best ? ' (slide ' + best.x.n + ' mentions ' + quoteList(shared) + ').' : ': no slide uses its words. If one answers it in other words, mark this Fine as it is.'),
           'Add a slide whose title gives the answer, or say on the summary slide why it is out of scope.');
       } else if (status === 'buried') {
         add('brief-buried', 'medium', best.x.n, key, 'The brief asks "' + clip(q, 120) + '". Slide ' + best.x.n + (best.x.inAppendix ? ' answers it, but only in the appendix.' : ' touches on it only in its body, so a reader skimming the titles never sees the answer.'),
@@ -2131,7 +2142,8 @@
     var ratio = last.v / first.v;
     var change = (ratio - 1) * 100;
     var cagr = steps > 0 && ratio > 0 ? (Math.pow(ratio, 1 / steps) - 1) * 100 : null;
-    return { change: change, cagr: cagr, ratio: ratio, from: series.cats[first.i] || '', to: series.cats[last.i] || '', first: first.v, last: last.v, steps: steps };
+    var prev = pts.length > 2 ? pts[pts.length - 2].v : null;
+    return { change: change, cagr: cagr, ratio: ratio, from: series.cats[first.i] || '', to: series.cats[last.i] || '', first: first.v, last: last.v, prev: prev, steps: steps };
   }
 
   function slideChecks(info, s, add) {
@@ -2168,7 +2180,8 @@
       var hasSource = x.sources.length > 0 || /\bsources?\b/i.test(x.notes) || x.role === 'summary' || x.inAppendix;
       if (!hasSource && (x.charts > 0 || tableFigs >= 2)) {
         add('no-source', 'medium', x.n, '', 'Slide ' + x.n + ' shows ' + (x.charts ? (x.charts === 1 ? 'a chart' : x.charts + ' charts') : 'a table of figures') + ' with no source line.', 'Add "Source: ..." under the exhibit: where the data came from and when.');
-      } else if (!hasSource && bodyFigs >= 3) {
+      } else if (!hasSource && bodyFigs >= 3 && x.role !== 'recommendation' && x.role !== 'nextsteps') {
+        // a recommendation or a plan quotes figures proved elsewhere, or its own targets
         add('no-source', 'low', x.n, '', 'Slide ' + x.n + ' quotes ' + bodyFigs + ' figures but says nowhere where they come from.', 'Add a source line, even if it is "Team analysis of the 2026 survey".');
       }
       // The title and the chart should tell the same story
@@ -2177,21 +2190,25 @@
     });
 
     // Figures in a title should be visible on the slide
-    var everywhere = [];
+    var everywhere = [], inSummary = [];
     info.forEach(function (x) {
-      if (x.role === 'summary') return;
-      x.figBody.concat(x.figTables).forEach(function (f) { everywhere.push({ f: f, n: x.n }); });
+      x.figBody.concat(x.figTables).forEach(function (f) { (x.role === 'summary' ? inSummary : everywhere).push({ f: f, n: x.n }); });
     });
     info.forEach(function (x) {
       if (!x.presented || STRUCTURAL[x.role]) return;
       x.figTitle.forEach(function (f) {
         if (x.chartClaim && (f.unit === 'pct' || f.unit === 'mult')) return;
-        if (f.unit === 'year' || f.unit === 'bps') return;
+        if (f.unit === 'year' || f.unit === 'bps' || f.unit === 'pp') return;
         if (f.unit === 'num' && !f.scaleWord && Math.abs(f.value) <= 12 && !f.decimals) return;
         if (figureOnSlide(f, x)) return;
         var elsewhere = everywhere.filter(function (e) { return e.n !== x.n && sameFigure(f, e.f); }).map(function (e) { return e.n; });
         if (elsewhere.length) add('title-figure', 'low', x.n, f.text, 'The title figure ' + f.text + ' is not on slide ' + x.n + ' itself; it appears on ' + (elsewhere.length === 1 ? 'slide ' : 'slides ') + listSlides(uniq(elsewhere)) + '.', 'Show it on this slide too (a callout or the chart label), so the title is proved where it is claimed.');
-        else add('title-figure', f.unit === 'num' && !f.scaleWord ? 'low' : 'medium', x.n, f.text, 'The title figure ' + figWord(f, x.title) + ' cannot be traced: it is not in the body, a table, a chart or the notes of any slide.', 'Show where it comes from: put the number and its source on the slide.');
+        else {
+          var summaryOnly = inSummary.some(function (e) { return e.n !== x.n && sameFigure(f, e.f); });
+          add('title-figure', f.unit === 'num' && !f.scaleWord ? 'low' : 'medium', x.n, f.text, 'The title figure ' + figWord(f, x.title) + (summaryOnly ?
+            ' appears only in the executive summary: no slide shows where it comes from.' :
+            ' cannot be traced: it is not in the body, a table, a chart or the notes of any slide.'), 'Show where it comes from: put the number and its source on the slide.');
+        }
       });
     });
   }
@@ -2238,7 +2255,7 @@
         }
         if (f.unit === 'pct') {
           var ch = chartSeriesChange(ser);
-          if (ch && (Math.abs(Math.abs(ch.change) - Math.abs(f.value)) <= f.tol + 0.5 || (ch.cagr !== null && Math.abs(Math.abs(ch.cagr) - Math.abs(f.value)) <= f.tol + 0.5))) return true;
+          if (ch) { ch.series = ser.name; if (pctFits(Math.abs(f.value), f.tol + 0.5, ch, x.title)) return true; }
         }
       }
     }
@@ -2258,32 +2275,57 @@
     if (!up && !down) return null;
     var pcts = x.figTitle.filter(function (f) { return f.unit === 'pct'; });
     var mult = /\bdoubl/i.test(t) ? 2 : /\btripl/i.test(t) ? 3 : /\bhalv/i.test(t) ? 0.5 : 0;
-    var chart = null, change = null;
-    for (var c = 0; c < x.raw.charts.length && !change; c++) {
-      var ch = x.raw.charts[c];
-      if (ch.type === 'pie' || ch.type === 'doughnut' || ch.type === 'planned') continue;
-      for (var sI = 0; sI < ch.series.length; sI++) {
-        var cc = chartSeriesChange(ch.series[sI]);
-        if (cc) { chart = ch; change = cc; change.series = ch.series[sI].name; break; }
-      }
-    }
-    if (!change) return null;
+    // every line and bar series on the slide; the ones the title names are the ones it talks about
+    var inTitle = dict();
+    contentStems(t).forEach(function (w) { inTitle[w] = true; });
+    var all = [];
+    x.raw.charts.forEach(function (ch) {
+      if (ch.type === 'pie' || ch.type === 'doughnut' || ch.type === 'planned') return;
+      ch.series.forEach(function (se) {
+        var cc = chartSeriesChange(se);
+        if (!cc) return;
+        cc.series = se.name;
+        cc.named = contentStems(se.name || '').some(function (w) { return inTitle[w]; });
+        all.push(cc);
+      });
+    });
+    if (!all.length) return null;
+    var named = all.filter(function (c) { return c.named; });
+    var cands = named.length ? named : all;
+    var change = cands[0];
     var span = change.from && change.to ? ' from ' + change.from + ' to ' + change.to : '';
-    var actual = 'the chart\'s ' + (change.series ? '"' + change.series + '" ' : '') + 'figures ' + (change.change >= 0 ? 'rise ' : 'fall ') + fmtPct(Math.abs(change.change)) + span +
-      (change.cagr !== null && change.steps > 1 ? ' (' + fmtPct(Math.abs(change.cagr)) + (yearly(change) ? ' a year' : ' a period') + ' on average)' : '');
-    if (up && !down && change.change < 0) return { key: 'direction', message: 'The title says up, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
-    if (down && !up && change.change > 0 && !mult) return { key: 'direction', message: 'The title says down, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
+    var base = 'the chart\'s ' + (change.series ? '"' + change.series + '" ' : '') + 'figures ' + (change.change >= 0 ? 'rise ' : 'fall ') + fmtPct(Math.abs(change.change)) + span;
+    var actual = base + (change.cagr !== null && change.steps > 1 ? ' (' + fmtPct(Math.abs(change.cagr)) + (yearly(change) ? ' a year' : ' a period') + ' on average)' : '');
+    // the way it moves is wrong only when no series the title could mean goes that way
+    if (up && !down && cands.every(function (c) { return c.change < 0; })) return { key: 'direction', message: 'The title says up, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
+    if (down && !up && !mult && cands.every(function (c) { return c.change > 0; })) return { key: 'direction', message: 'The title says down, but ' + actual + '.', fix: 'Check which way the data goes, and that the chart shows the series the title talks about.' };
     if (mult) {
-      if (Math.abs(change.ratio - mult) / mult > 0.1) return { key: 'mult', message: 'The title says ' + (mult === 2 ? 'doubled' : mult === 3 ? 'tripled' : 'halved') + ', but ' + actual + ' (' + fixed(change.ratio, 2) + ' times).', fix: 'Use the multiple the chart shows, or check the data.' };
-      return null;
+      if (cands.some(function (c) { return Math.abs(c.ratio - mult) / mult <= 0.1; })) return null;
+      return { key: 'mult', message: 'The title says ' + (mult === 2 ? 'doubled' : mult === 3 ? 'tripled' : 'halved') + ', but ' + base + ' (' + fixed(change.ratio, 2) + ' times).', fix: 'Use the multiple the chart shows, or check the data.' };
     }
     if (!pcts.length) return null;
     var ok = pcts.some(function (f) {
-      var tol = f.tol + 0.5;
-      return Math.abs(Math.abs(f.value) - Math.abs(change.change)) <= tol || (change.cagr !== null && Math.abs(Math.abs(f.value) - Math.abs(change.cagr)) <= tol);
+      var tol = f.tol + 0.5, v = Math.abs(f.value);
+      return cands.some(function (c) { return pctFits(v, tol, c, t); });
     });
     if (ok) return null;
     return { key: pcts[0].text, message: 'The title says ' + pcts[0].text + ', but ' + actual + '.', fix: 'Make the title and the chart agree: fix the figure, say whether it is total or yearly growth, or chart the series the title means.' };
+  }
+
+  // A title percentage agrees with a series when it is the total or average change; the latest
+  // step, when the title names the latest period ("grew 25% in 2026"); or, for a series of
+  // percentages, a level it starts or ends at ("rose to 81%") or its change in points.
+  var PCT_SERIES_RE = /%|\bper ?cent|\b(rate|share|margin|ratio)s?\b/i;
+  function pctFits(v, tol, c, title) {
+    var near = function (w) { return Math.abs(v - w) <= tol || Math.abs(v - w * 100) <= tol; };
+    if (Math.abs(v - Math.abs(c.change)) <= tol) return true;
+    if (c.cagr !== null && Math.abs(v - Math.abs(c.cagr)) <= tol) return true;
+    if (c.prev !== null && c.prev !== 0 && namesPeriod(title, c.to) && Math.abs(v - Math.abs((c.last / c.prev - 1) * 100)) <= tol) return true;
+    return PCT_SERIES_RE.test(c.series || '') && (near(c.first) || near(c.last) || near(Math.abs(c.last - c.first)));
+  }
+  function namesPeriod(title, cat) {
+    var w = norm(String(cat || '')).toLowerCase();
+    return !!w && (' ' + words(title || '').join(' ').toLowerCase() + ' ').indexOf(' ' + w + ' ') >= 0;
   }
 
   function numberChecks(info, add) {
@@ -2426,7 +2468,8 @@
       var wr = /(^|[^A-Za-z0-9&])([A-Z][A-Z0-9&]{1,5})(s?)(?![A-Za-z0-9&])/g;
       while ((m = wr.exec(t))) {
         var a = m[2];
-        if (!/[A-Z].*[A-Z]/.test(a) || /^[A-Z]\d+$/.test(a) || /^X+$/.test(a)) continue;
+        // a module or course code such as MN2031 is not an acronym
+        if (!/[A-Z].*[A-Z]/.test(a) || /^[A-Z]\d+$/.test(a) || /^[A-Z]+\d{2,}$/.test(a) || /^X+$/.test(a)) continue;
         if (KNOWN_ACRONYMS[a] || KNOWN_ACRONYMS[a + m[3].toUpperCase()]) continue;
         (uses[a] = uses[a] || []).push(e.n);
       }
@@ -2498,10 +2541,36 @@
       var over = total - limit;
       for (var i = 0; i < cand.length && over > 0; i++) { cuts.push({ n: cand[i].n, secs: cand[i].secs, title: cand[i].title }); over -= cand[i].secs; }
     }
-    var speakers = splitSpeakers(rows, s.speakers);
+    var fromDeck = !s.speakers.length && info.some(function (x) { return x.presented && x.speaker; });
+    var speakers = fromDeck ? speakersFromDeck(rows, info) : splitSpeakers(rows, s.speakers);
     var clock = 0;
     rows.forEach(function (r) { r.start = clock; clock += r.secs; });
-    return { rows: rows, total: total, limit: limit, over: total - limit, cuts: cuts, speakers: speakers, fromNotes: rows.filter(function (r) { return r.fromNotes; }).length };
+    return { rows: rows, total: total, limit: limit, over: total - limit, cuts: cuts, speakers: speakers, speakersFromDeck: fromDeck, fromNotes: rows.filter(function (r) { return r.fromNotes; }).length };
+  }
+
+  // a deck with section breaks after its first slide, where a handover can fall
+  function hasSectionBreaks(rows) { return rows.some(function (r, i) { return i > 0 && r.sectionStart; }); }
+
+  // The Speaker column of a ghost-deck CSV, used when no presenters are set: a blank carries
+  // on the name before it, and anyone who speaks twice is counted once with both parts.
+  function speakersFromDeck(rows, info) {
+    var byN = dict();
+    info.forEach(function (x) { if (x.speaker) byN[x.n] = x.speaker; });
+    var cur = '';
+    for (var i = 0; i < rows.length && !cur; i++) if (own(byN, rows[i].n)) cur = byN[rows[i].n];
+    var sections = hasSectionBreaks(rows), out = [], idx = dict();
+    rows.forEach(function (r, j) {
+      var name = own(byN, r.n) ? byN[r.n] : cur;
+      var handover = j > 0 && name !== cur;
+      cur = name;
+      r.speaker = name;
+      if (!own(idx, name)) { idx[name] = out.length; out.push({ name: name, slides: [], secs: 0, handoverMidSection: false }); }
+      var sp = out[idx[name]];
+      sp.slides.push(r.n);
+      sp.secs += r.secs;
+      if (handover && sections && !r.sectionStart) sp.handoverMidSection = true;
+    });
+    return out;
   }
 
   function splitSpeakers(rows, names) {
@@ -2513,7 +2582,8 @@
     }
     var n = rows.length, pre = [0];
     rows.forEach(function (r, i) { pre[i + 1] = pre[i] + r.secs; });
-    var PEN = 20;
+    // handing over at a section break is worth up to 20 s of imbalance, when there are sections
+    var sections = hasSectionBreaks(rows), PEN = sections ? 20 : 0;
     var dp = [], choice = [];
     for (var j = 0; j <= k; j++) { dp.push([]); choice.push([]); }
     for (var i = 1; i <= n; i++) dp[1][i] = pre[i];
@@ -2535,7 +2605,7 @@
     for (var q = 0; q < k; q++) {
       var part = rows.slice(bounds[q], bounds[q + 1]);
       part.forEach(function (r) { r.speaker = names[q]; });
-      out.push({ name: names[q], slides: part.map(function (r) { return r.n; }), secs: pre[bounds[q + 1]] - pre[bounds[q]], handoverMidSection: q > 0 && !rows[bounds[q]].sectionStart });
+      out.push({ name: names[q], slides: part.map(function (r) { return r.n; }), secs: pre[bounds[q + 1]] - pre[bounds[q]], handoverMidSection: sections && q > 0 && !rows[bounds[q]].sectionStart });
     }
     return out;
   }
