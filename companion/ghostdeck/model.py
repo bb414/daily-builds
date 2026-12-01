@@ -1666,21 +1666,22 @@ def figures_in(text, where):
         next_start = nums[idx + 1]['start'] if idx + 1 < len(nums) else len(s) + 1
         before = [t for t in toks if t[2] <= num['start'] and t[1] >= prev_end and sentence_of(t[1]) == sent]
         after = [t for t in toks if t[1] >= num['end'] and t[2] <= next_start and sentence_of(t[1]) == sent]
-        anchor, best = '', 99
+        anchor, anchor_word, best = '', '', 99
         for d, t in enumerate(reversed(before[-5:]), 1):
             st = stem(t[0])
             if st in ANCHORS and d < best:
-                anchor, best = st, d
+                anchor, anchor_word, best = st, t[0].lower(), d
                 break
         for d, t in enumerate(after[:5], 1):
             st = stem(t[0])
             if st in ANCHORS and d < best:
-                anchor, best = st, d
+                anchor, anchor_word, best = st, t[0].lower(), d
                 break
         years = [o['value'] for o in nums if o['unit'] == 'year' and sentence_of(o['start']) == sent]
         out.append({
             'text': num['text'], 'value': num['value'], 'unit': num['unit'], 'tol': num['tol'], 'decimals': num['decimals'],
-            'scaleWord': num['scaleWord'], 'range': num['range'], 'anchor': anchor, 'years': years, 'where': where,
+            'scaleWord': num['scaleWord'], 'range': num['range'], 'anchor': anchor, 'anchorWord': anchor_word,
+            'years': years, 'where': where,
         })
     return out
 
@@ -1890,16 +1891,19 @@ def analyse(deck, settings_in=None):
     by_n = {x['n']: x for x in info}
     issues, ids = [], set()
 
-    def add(check, severity, slide, key, message, fix, slides=None):
+    def add(check, severity, slide, key, message, fix, slides=None, detail=None):
         iid = check + '|' + (_title_key(by_n[slide]['title']) if slide else 'deck') + '|' + (key or '')
         if iid in ids:
             return
         ids.add(iid)
-        issues.append({
+        issue = {
             'id': iid, 'check': check, 'area': CHECKS[check]['area'], 'label': CHECKS[check]['label'], 'severity': severity,
             'slide': slide or None, 'slides': slides if slides is not None else ([slide] if slide else []),
             'message': message, 'fix': fix or '',
-        })
+        }
+        if detail:
+            issue['detail'] = detail
+        issues.append(issue)
 
     presented = [x for x in info if x['presented']]
     flow = [x for x in presented if x['role'] not in ('title', 'agenda', 'divider', 'close', 'appendix')]
@@ -1922,6 +1926,7 @@ def analyse(deck, settings_in=None):
         'app': APP_ID, 'settings': s, 'deckName': deck.get('name'), 'deckTitle': deck.get('title') or (info[0]['title'] if info else ''),
         'slides': [_public_info(x) for x in info], 'sections': sections, 'issues': issues, 'timing': timing,
         'storyline': {'readAcross': read_across, 'flow': [x['n'] for x in flow]},
+        'figures': _figure_ledger(info),
         'summary': {
             'slides': len(info), 'presented': len(presented),
             'appendix': sum(1 for x in info if x['inAppendix']), 'hidden': sum(1 for x in info if x['hidden']),
@@ -1934,6 +1939,20 @@ def analyse(deck, settings_in=None):
 
 
 _END_PUNCT_RE = _rx(r'[.!?]$')
+
+
+def _figure_ledger(info):
+    """Every figure that is not a year, for the ledger of what each figure measures."""
+    out = []
+    for x in info:
+        if x['hidden']:
+            continue
+        for f in x['figTitle'] + x['figBody'] + x['figTables']:
+            if f['unit'] == 'year' or f['where'] == 'source':
+                continue
+            out.append({'n': x['n'], 'text': f['text'], 'value': f['value'], 'unit': f['unit'], 'anchor': f['anchor'],
+                        'anchorWord': f['anchorWord'], 'where': f['where']})
+    return out
 
 
 def _public_info(x):
@@ -2413,8 +2432,11 @@ def _number_checks(info, add):
             parts.append(clusters[ci][0][0]['text'] + ' (' + ('slide ' if len(ns) == 1 else 'slides ') + list_slides(ns) + ')')
         slides = sorted(uniq(_flatten([n for _, n in clusters[ci]] for ci in involved)))
         in_title = any(f['where'] == 'title' for ci in involved for f, _ in clusters[ci])
-        add('figure-mismatch', 'high' if in_title else 'medium', None, key, 'The ' + key.split('|')[0] + ' figure changes across the deck: ' + ', '.join(parts) + '.',
-            'Decide which is right and use it everywhere; if they are different measures (a different year or scope), say so in the wording.', slides)
+        word = clusters[involved[0]][0][0]['anchorWord'] or key.split('|')[0]
+        detail = {'key': key, 'metric': word, 'values': [
+            {'text': clusters[ci][0][0]['text'], 'slides': sorted(uniq([n for _, n in clusters[ci]]))} for ci in involved]}
+        add('figure-mismatch', 'high' if in_title else 'medium', None, key, 'The ' + word + ' figure changes across the deck: ' + ', '.join(parts) + '.',
+            'Decide which is right and use it everywhere; if they are different measures (a different year or scope), say so in the wording.', slides, detail)
 
     # Shares that should add to 100%
     for x in info:

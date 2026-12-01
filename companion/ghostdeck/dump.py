@@ -42,13 +42,14 @@ def dump_bytes(data, name, settings=None):
     out.update({
         'slides': [{k: s[k] for k in slide_keys} for s in a['slides']],
         'sections': a['sections'],
-        'issues': [{k: it[k] for k in issue_keys} for it in a['issues']],
+        'issues': [dict({k: it[k] for k in issue_keys}, detail=it.get('detail')) for it in a['issues']],
         'timing': {
             'rows': [{k: r.get(k) for k in ('n', 'secs', 'start', 'speaker', 'fromNotes')} for r in t['rows']],
             'total': t['total'], 'limit': t['limit'], 'over': t['over'], 'cuts': t['cuts'], 'speakers': t['speakers'],
         },
         'storyline': {'readAcross': a['storyline']['readAcross'], 'flow': a['storyline']['flow']},
         'summary': a['summary'],
+        'figures': a['figures'],
         'issuesCsv': _attempt(lambda: model.issues_csv(a, {})),
         'storylineMarkdown': _attempt(lambda: model.storyline_markdown(a, {})),
         'execSummary': _attempt(lambda: model.exec_summary(a, {})),

@@ -1,0 +1,249 @@
+"""Drive the browser app in headless Chromium: every view, uploads, exports,
+saving and reopening a review, an iframe, and a phone-sized screen.
+
+Needs Playwright for Python with Chromium; skipped when it is missing.
+"""
+
+import http.server
+import json
+import os
+import shutil
+import socketserver
+import sys
+import tempfile
+import threading
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app", "index.html")
+SAMPLES = os.path.join(ROOT, "samples")
+sys.path.insert(0, os.path.join(ROOT, "companion"))
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+from ghostdeck import model  # noqa: E402
+
+VIEWS = ["deck", "story", "slides", "numbers", "rehearse", "fixes"]
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
+class AppTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def open(self, width=1280, height=900, motion=False):
+        ctx = self.browser.new_context(viewport={"width": width, "height": height}, accept_downloads=True,
+                                       reduced_motion="no-preference" if motion else "reduce")
+        page = ctx.new_page()
+        self.errors, self.requests = [], []
+        page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.on("request", lambda r: self.requests.append(r.url) if not r.url.startswith(("file:", "data:", "blob:")) else None)
+        page.goto("file://" + APP)
+        page.wait_for_selector("#view-deck .verdict")
+        self.addCleanup(ctx.close)
+        return page
+
+    def tearDown(self):
+        self.assertEqual(self.errors, [], "console errors")
+        self.assertEqual(self.requests, [], "network requests")
+
+    def download(self, page, selector):
+        with page.expect_download() as info:
+            page.click(selector)
+        path = info.value.path()
+        with open(path, "rb") as f:
+            return info.value.suggested_filename, f.read()
+
+    def test_opens_on_the_worked_sample_with_every_view_filled(self):
+        page = self.open(motion=True)
+        self.assertIn("5 of its 10", page.inner_text("#heroDetail"))
+        self.assertIn("£450m on slide 13", page.inner_text("#heroDetail"))
+        for v in VIEWS:
+            page.click('[data-view="%s"]' % v)
+            page.wait_for_timeout(120)
+            self.assertTrue(page.is_visible("#view-%s .verdict" % v), v)
+            self.assertEqual(page.get_attribute("#tab-%s" % ("story" if v == "story" else v), "aria-selected"), "true")
+        self.assertIn("1 min 20 s over", page.inner_text("#view-rehearse .verdict"))
+        self.assertIn("4 to fix first", page.inner_text("#view-fixes .verdict"))
+
+    def test_tabs_work_from_the_keyboard(self):
+        page = self.open()
+        page.focus("#tab-deck")
+        page.keyboard.press("ArrowRight")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "tab-story")
+        self.assertFalse(page.is_hidden("#view-story"))
+        page.keyboard.press("End")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "tab-fixes")
+
+    def test_upload_a_deck_and_a_bad_file(self):
+        page = self.open()
+        page.set_input_files("#fileInput", os.path.join(SAMPLES, "case-deck-v2.pptx"))
+        page.wait_for_function("document.querySelector('#deckChip').textContent.indexOf('case-deck-v2.pptx') === 0")
+        self.assertNotIn("(sample)", page.inner_text("#deckChip"))
+        page.click('[data-view="story"]')
+        self.assertIn("All 9", page.inner_text("#view-story .verdict"))
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        bad = os.path.join(tmp, "slides.pdf")
+        with open(bad, "wb") as f:
+            f.write(b"%PDF-1.7 not a deck")
+        page.set_input_files("#fileInput", bad)
+        page.wait_for_selector(".drop-error")
+        self.assertIn("export the deck as .pptx", page.inner_text(".drop-error"))
+
+    def test_paste_an_outline_and_load_each_sample(self):
+        page = self.open()
+        page.click("#pasteFold summary")
+        page.fill("#pasteBox", "# Plan\n## Costs rose 18% in 2026\n- Room hire up\n## Income\n- Membership")
+        page.click('[data-action="read-paste"]')
+        page.wait_for_function("document.querySelector('#deckChip').textContent.indexOf('pasted outline') === 0")
+        self.assertIn("2 slides read", page.inner_text("#view-deck .verdict"))
+        for key in ["v2", "outline", "csv", "v1"]:
+            page.click('[data-sample="%s"]' % key)
+            self.assertEqual(page.get_attribute('[data-sample="%s"]' % key, "aria-pressed"), "true")
+
+    def test_rewrite_a_title_and_download_the_deck_with_it(self):
+        page = self.open()
+        page.click('[data-view="story"]')
+        page.click('[data-rewrite="4"]')
+        page.fill("#titleEdit", "The UK market will be worth £420m by 2027")
+        self.assertIn("Makes a point", page.inner_text("#liveVerdict"))
+        page.click('[data-save-title="4"]')
+        self.assertIn("The UK market will be worth", page.inner_text("#trow-4"))
+        self.assertIn("4 of 10", page.inner_text("#view-story .verdict"))
+        page.click('[data-view="fixes"]')
+        name, data = self.download(page, '[data-export="pptx"]')
+        self.assertEqual(name, "case-deck-v1-new-titles.pptx")
+        deck = model.read_pptx(data, name)
+        self.assertEqual(deck["slides"][3]["title"], "The UK market will be worth £420m by 2027")
+        self.assertEqual(deck["slides"][4]["title"], "The market grew 25% a year since 2023")
+        self.assertIn("Saved case-deck-v1-new-titles.pptx", page.inner_text("#toast"))
+
+    def test_mark_issues_export_and_reopen_the_review(self):
+        page = self.open()
+        page.click('[data-view="fixes"]')
+        first = page.get_attribute(".issue", "data-issue")
+        page.click('.issue [data-s="fixed"]')
+        page.fill(".issue .note-in input", "Ava, Friday")
+        self.assertIn("1 of 29 dealt with", page.inner_text("#view-fixes .progress"))
+        name, csv_bytes = self.download(page, '[data-export="csv"]')
+        self.assertEqual(name, "case-deck-v1-fix-list.csv")
+        text = csv_bytes.decode("utf-8-sig")
+        self.assertTrue(text.startswith("Slide,Priority,Area,Check,Issue,Suggested fix,Status,Note\r\n"))
+        self.assertEqual(text.count("\r\n"), 30)
+        name, review = self.download(page, '[data-export="review"]')
+        saved = json.loads(review)
+        self.assertEqual(saved["marks"][first]["status"], "fixed")
+        # Reopen the saved review in a fresh page
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        path = os.path.join(tmp, "case-deck-v1-review.json")
+        with open(path, "wb") as f:
+            f.write(review)
+        page2 = self.open()
+        page2.set_input_files("#reviewInput", path)
+        page2.wait_for_function("document.querySelector('#view-fixes') && !document.querySelector('#view-fixes').hidden")
+        self.assertIn("1 of 29 dealt with", page2.inner_text("#view-fixes .progress"))
+        page2.click('[data-filter="status"][data-val="done"]')
+        self.assertEqual(page2.input_value(".issue .note-in input"), "Ava, Friday")
+
+    def test_rehearse_speakers_and_run_sheet(self):
+        page = self.open()
+        page.click('[data-view="rehearse"]')
+        page.fill("#speakers2", "Ava, Ben, Cara")
+        page.dispatch_event("#speakers2", "change")
+        page.wait_for_selector("#view-rehearse .checks li")
+        self.assertEqual(page.locator("#view-rehearse .checks li").count(), 3)
+        name, data = self.download(page, '[data-export="runsheet"]')
+        lines = data.decode("utf-8-sig").split("\r\n")
+        self.assertEqual(lines[0], "Start,Slide,Title,Speaker,Seconds,Ends at,Timed from")
+        self.assertIn(",Ava,", lines[1])
+
+    def test_settings_change_the_review(self):
+        page = self.open()
+        page.click('[data-set="mode"][data-val="read"]')
+        page.click('[data-view="rehearse"]')
+        self.assertIn("not timed", page.inner_text("#view-rehearse .verdict"))
+        page.click('[data-view="deck"]')
+        page.click('[data-set="mode"][data-val="live"]')
+        page.click('[data-step="minutes"][data-by="1"]')
+        page.click('[data-step="minutes"][data-by="1"]')
+        page.click('[data-view="rehearse"]')
+        self.assertIn("for a 12 min slot", page.inner_text("#view-rehearse .verdict"))
+
+    def test_compare_with_an_earlier_version(self):
+        page = self.open()
+        page.click('[data-sample="v2"]')
+        page.set_input_files("#compareInput", os.path.join(SAMPLES, "case-deck-v1.pptx"))
+        page.wait_for_selector("#compareBlock")
+        self.assertIn("fixed", page.inner_text("#compareBlock"))
+
+    def test_phone_width_has_no_sideways_scroll(self):
+        page = self.open(width=390, height=844)
+        for v in VIEWS:
+            page.click('[data-view="%s"]' % v)
+            page.wait_for_timeout(60)
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, v)
+            small = page.evaluate("""() => [...document.querySelectorAll('.btn, .out, .chip-btn, .status button, .thumb')]
+                .filter(b => b.offsetParent && b.getBoundingClientRect().height < 36).length""")
+            self.assertEqual(small, 0, v)
+
+    def test_content_is_visible_without_motion_and_when_printed(self):
+        page = self.open()
+        hidden = page.evaluate("""() => [...document.querySelectorAll('#view-deck .reveal')].filter(e => getComputedStyle(e).opacity !== '1').length""")
+        self.assertEqual(hidden, 0)
+        page.emulate_media(media="print")
+        self.assertTrue(page.is_hidden(".hero"))
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
+class FrameTest(unittest.TestCase):
+    """The portfolio site shows the app in an iframe; it must work there too."""
+
+    def test_inside_frames(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        shutil.copy(APP, os.path.join(tmp, "app.html"))
+        shutil.copy(os.path.join(SAMPLES, "case-deck-v2.pptx"), os.path.join(tmp, "case-deck-v2.pptx"))
+        with open(os.path.join(tmp, "host.html"), "w") as f:
+            f.write('<!doctype html><title>host</title><iframe id="plain" src="app.html" width="1100" height="800"></iframe>'
+                    '<iframe id="boxed" src="app.html" sandbox="allow-scripts allow-downloads" width="390" height="800"></iframe>')
+        handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=tmp, **k)  # noqa: E731
+        httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+        httpd.RequestHandlerClass.log_message = lambda *a: None
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        port = httpd.server_address[1]
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(accept_downloads=True)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            page.goto("http://127.0.0.1:%d/host.html" % port)
+            for fid in ("plain", "boxed"):
+                frame = page.frame_locator("#" + fid)
+                frame.locator("#view-deck .verdict").wait_for()
+                frame.locator("#fileInput").set_input_files(os.path.join(tmp, "case-deck-v2.pptx"))
+                frame.locator("#deckChip", has_text="case-deck-v2.pptx").wait_for(state="attached")
+                frame.locator('[data-view="fixes"]').click()
+                with page.expect_download() as info:
+                    frame.locator('[data-export="csv"]').click()
+                self.assertEqual(info.value.suggested_filename, "case-deck-v2-fix-list.csv")
+            browser.close()
+        self.assertEqual(errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

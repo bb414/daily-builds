@@ -24,7 +24,8 @@
   var state = {
     deck: null, bytes: null, settings: G.settingsFrom({}), marks: {}, newTitles: {}, analysis: null,
     view: 'deck', slide: null, sample: 'v1', isSample: true, editing: null, freshRows: false,
-    filters: { sev: 'all', area: 'all', status: 'open' }, compare: null, loadError: null, stored: null
+    filters: { sev: 'all', area: 'all', status: 'open' }, compare: null, loadError: null, stored: null,
+    recent: {}
   };
 
   // ---------------------------------------------------------------- helpers
@@ -84,6 +85,7 @@
     state.editing = null;
     state.compare = null;
     state.slide = null;
+    state.recent = {};
     state.freshRows = true;
     analyse();
     renderAll();
@@ -346,6 +348,7 @@
     if (!$('#view-' + v)) return;
     var changed = state.view !== v;
     state.view = v;
+    if (changed) { state.recent = {}; if (v === 'fixes') renderFixes(); }
     $all('.view').forEach(function (s) { s.hidden = s.id !== 'view-' + v; });
     renderNav();
     var view = $('#view-' + v);
@@ -807,7 +810,7 @@
       '<div class="grp"><span>Area</span><select class="txt" data-filter-select="area" aria-label="Area">' + [['all', 'All areas'], ['storyline', 'Storyline'], ['slide', 'Slides'], ['numbers', 'Numbers and words'], ['timing', 'Timing']].map(function (o) { return '<option value="' + o[0] + '"' + (f.area === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>');
     var shown = a.issues.filter(function (it) {
       var st = markOf(it.id);
-      if (f.status === 'open' && st !== 'open') return false;
+      if (f.status === 'open' && st !== 'open' && !state.recent[it.id]) return false;
       if (f.status === 'done' && st === 'open') return false;
       if (f.sev !== 'all' && it.severity !== f.sev) return false;
       if (f.area !== 'all' && it.area !== f.area) return false;
@@ -932,6 +935,7 @@
       var m = state.marks[d.mark] || {};
       m.status = d.s;
       state.marks[d.mark] = m;
+      state.recent[d.mark] = true;
       var after = state.analysis.issues.filter(function (it) { return markOf(it.id) === 'open'; }).length;
       if (before > 0 && after === 0) state.justCleared = true;
       var y = window.pageYOffset;
@@ -943,7 +947,7 @@
       autosave();
       return;
     }
-    if (d.filter) { state.filters[d.filter] = d.val; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
+    if (d.filter) { state.filters[d.filter] = d.val; state.recent = {}; renderFixes(); var fb = $('[data-filter="' + d.filter + '"][data-val="' + d.val + '"]'); if (fb) fb.focus({ preventScroll: true }); return; }
   });
 
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }

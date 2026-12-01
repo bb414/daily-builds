@@ -36,7 +36,7 @@ function dump(file, settings) {
   });
   out.sections = a.sections;
   out.issues = a.issues.map(function (it) {
-    return { id: it.id, check: it.check, area: it.area, label: it.label, severity: it.severity, slide: it.slide, slides: it.slides, message: it.message, fix: it.fix };
+    return { id: it.id, check: it.check, area: it.area, label: it.label, severity: it.severity, slide: it.slide, slides: it.slides, message: it.message, fix: it.fix, detail: it.detail || null };
   });
   var t = a.timing;
   out.timing = {
@@ -45,6 +45,7 @@ function dump(file, settings) {
   };
   out.storyline = { readAcross: a.storyline.readAcross, flow: a.storyline.flow };
   out.summary = a.summary;
+  out.figures = a.figures;
   out.issuesCsv = attempt(function () { return M.issuesCsv(a, {}); });
   out.storylineMarkdown = attempt(function () { return M.storylineMarkdown(a, {}); });
   out.execSummary = attempt(function () { return M.execSummary(a, {}); });
