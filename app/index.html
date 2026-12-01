@@ -3333,6 +3333,149 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   }
 
   // ------------------------------------------------------------------
+  // The review as PowerPoint comments: each open issue becomes a comment on
+  // its slide, by an author called "Ghost deck review"
+  // ------------------------------------------------------------------
+  var REL_BASE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  var CT_BASE = 'application/vnd.openxmlformats-officedocument.presentationml.';
+  var NS_P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+  var COMMENT_AUTHOR = 'Ghost deck review';
+
+  function commentPlan(deck, analysis, marks) {
+    var visible = deck.slides.filter(function (sl) { return !sl.hidden; });
+    var first = visible.length ? visible[0].n : (deck.slides[0] ? deck.slides[0].n : null);
+    var known = dict();
+    deck.slides.forEach(function (sl) { known[sl.n] = true; });
+    var per = dict(), order = [];
+    analysis.issues.forEach(function (it) {
+      if (markOf(marks, it.id).status !== 'open') return;
+      var targets = it.slide ? [it.slide] : it.slides.length ? it.slides : [first];
+      var text = SEV_LABEL[it.severity] + ': ' + it.label + '. ' + it.message + (it.fix ? ' Fix: ' + it.fix : '');
+      targets.forEach(function (n) {
+        if (n === null || !known[n]) return;
+        if (!own(per, n)) { per[n] = []; order.push(n); }
+        per[n].push(text);
+      });
+    });
+    order.sort(function (a, b) { return a - b; });
+    return order.map(function (n) { return { n: n, texts: per[n] }; });
+  }
+
+  function relsPathOf(part) { return dirOf(part) + '_rels/' + part.slice(dirOf(part).length) + '.rels'; }
+  function relTarget(fromPart, toPart) {
+    var a = dirOf(fromPart).split('/').filter(Boolean), b = toPart.split('/');
+    var i = 0;
+    while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
+    var up = [];
+    for (var k = i; k < a.length; k++) up.push('..');
+    return up.concat(b.slice(i)).join('/');
+  }
+  function freshRelId(src) {
+    var used = dict(), re = /Id="([^"]*)"/g, m;
+    while ((m = re.exec(src))) used[m[1]] = true;
+    var k = 1;
+    while (used['rIdGd' + k]) k++;
+    return 'rIdGd' + k;
+  }
+  function addRel(src, id, type, target) {
+    var rel = '<Relationship Id="' + id + '" Type="' + REL_BASE + type + '" Target="' + escapeXml(target) + '"/>';
+    var at = src.lastIndexOf('</Relationships>');
+    return at < 0 ? src : src.slice(0, at) + rel + src.slice(at);
+  }
+  function addOverride(src, part, type) {
+    if (src.indexOf('PartName="/' + part + '"') >= 0) return src;
+    var at = src.lastIndexOf('</Types>');
+    return src.slice(0, at) + '<Override PartName="/' + escapeXml(part) + '" ContentType="' + CT_BASE + type + '"/>' + src.slice(at);
+  }
+
+  // bytes: a .pptx. Returns {bytes, changed: [slide numbers given titles], commented: [slide numbers], comments, skipped}
+  function exportPptx(bytes, deck, analysis, opts) {
+    opts = opts || {};
+    var titled = { changed: [], skipped: [] };
+    var b = bytes;
+    if (opts.newTitles && Object.keys(opts.newTitles).length) { titled = retitlePptx(bytes, deck, opts.newTitles); b = titled.bytes; }
+    if (!opts.comments) return { bytes: b, changed: titled.changed, skipped: titled.skipped, commented: [], comments: 0 };
+    var zip = readZip(b);
+    var plan = commentPlan(deck, analysis, opts.marks || {});
+    var when = opts.when || '2026-01-01T00:00:00.000';
+    var changed = dict(), added = [];
+    function text(name) { return own(changed, name) ? changed[name] : decodeText(zipData(zip, name)); }
+    function put(name, src) { if (!zip.byName[name] && !own(changed, name)) added.push(name); changed[name] = src; }
+    var ct = text('[Content_Types].xml');
+    // the author
+    var authorsPart = 'ppt/commentAuthors.xml', authorId = 0, nextIdx = 1, authorsSrc;
+    var presRels = 'ppt/_rels/presentation.xml.rels';
+    if (zip.byName[authorsPart]) {
+      authorsSrc = text(authorsPart);
+      var doc = parseXml(authorsSrc), maxId = -1, mine = null;
+      findAll(doc, 'cmAuthor').forEach(function (a) {
+        var id = parseInt(a.attrs.id, 10);
+        if (!isNaN(id) && id > maxId) maxId = id;
+        if (a.attrs.name === COMMENT_AUTHOR && !mine) mine = a;
+      });
+      if (mine) { authorId = parseInt(mine.attrs.id, 10) || 0; nextIdx = (parseInt(mine.attrs.lastIdx, 10) || 0) + 1; }
+      else {
+        authorId = maxId + 1;
+        var close = authorsSrc.lastIndexOf('</');
+        authorsSrc = authorsSrc.slice(0, close) + '<p:cmAuthor xmlns:p="' + NS_P + '" id="' + authorId + '" name="' + COMMENT_AUTHOR + '" initials="GD" lastIdx="0" clrIdx="' + authorId + '"/>' + authorsSrc.slice(close);
+      }
+    } else {
+      authorsSrc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:cmAuthorLst xmlns:p="' + NS_P + '"><p:cmAuthor id="0" name="' + COMMENT_AUTHOR + '" initials="GD" lastIdx="0" clrIdx="0"/></p:cmAuthorLst>';
+      var pr = text(presRels);
+      put(presRels, addRel(pr, freshRelId(pr), 'commentAuthors', 'commentAuthors.xml'));
+      ct = addOverride(ct, authorsPart, 'commentAuthors+xml');
+    }
+    var count = 0, commented = [];
+    var used = dict();
+    zip.entries.forEach(function (e) { used[e.name] = true; });
+    plan.forEach(function (p) {
+      var sl = null;
+      deck.slides.forEach(function (x) { if (x.n === p.n) sl = x; });
+      if (!sl || !sl.part || !zip.byName[sl.part]) return;
+      var cms = p.texts.map(function (t, j) {
+        return '<p:cm authorId="' + authorId + '" dt="' + escapeXml(when) + '" idx="' + (nextIdx++) + '"><p:pos x="' + (10 + 6 * j) + '" y="' + (10 + 96 * j) + '"/><p:text>' + escapeXml(t) + '</p:text></p:cm>';
+      }).join('');
+      var relsPath = relsPathOf(sl.part);
+      var relsSrc = zip.byName[relsPath] || own(changed, relsPath) ? text(relsPath) : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+      var existing = null;
+      findAll(parseXml(relsSrc), 'Relationship').forEach(function (r) {
+        if (!existing && /\/comments$/.test(r.attrs.Type || '') && r.attrs.TargetMode !== 'External') existing = resolvePath(sl.part, r.attrs.Target || '');
+      });
+      if (existing && (zip.byName[existing] || own(changed, existing))) {
+        var cs = text(existing), at = cs.lastIndexOf('</');
+        put(existing, cs.slice(0, at) + cms.replace(/<p:cm /g, '<p:cm xmlns:p="' + NS_P + '" ') + cs.slice(at));
+      } else {
+        var k = 1;
+        while (used['ppt/comments/comment' + k + '.xml']) k++;
+        var part = 'ppt/comments/comment' + k + '.xml';
+        used[part] = true;
+        put(part, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:cmLst xmlns:p="' + NS_P + '">' + cms + '</p:cmLst>');
+        put(relsPath, addRel(relsSrc, freshRelId(relsSrc), 'comments', relTarget(sl.part, part)));
+        ct = addOverride(ct, part, 'comments+xml');
+      }
+      count += p.texts.length;
+      commented.push(p.n);
+    });
+    authorsSrc = authorsSrc.replace(new RegExp('(<p:cmAuthor[^>]*name="' + COMMENT_AUTHOR + '"[^>]*lastIdx=")\\d*(")'), '$1' + (nextIdx - 1) + '$2');
+    put(authorsPart, authorsSrc);
+    put('[Content_Types].xml', ct);
+    var files = zip.entries.map(function (en) {
+      return own(changed, en.name) ? { name: en.name, data: encodeUtf8(changed[en.name]) } : { name: en.name, entry: en, zip: zip };
+    });
+    added.forEach(function (name) { files.push({ name: name, data: encodeUtf8(changed[name]) }); });
+    return { bytes: writeZip(files), changed: titled.changed, skipped: titled.skipped, commented: commented, comments: count };
+  }
+
+  function readComments(bytes) {
+    var zip = readZip(bytes), out = [];
+    zip.entries.forEach(function (e) {
+      if (!/^ppt\/comments\/comment\d+\.xml$/.test(e.name)) return;
+      findAll(parseXml(decodeText(zipData(zip, e.name))), 'cm').forEach(function (cm) { out.push({ part: e.name, text: textOf(kid(cm, 'text')) }); });
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------
   // Project files: save a review and open it again later
   // ------------------------------------------------------------------
   function stripDeck(deck) {
@@ -3539,7 +3682,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     issuesCsv: issuesCsv, storylineMarkdown: storylineMarkdown, execSummary: execSummary, runSheetCsv: runSheetCsv,
     titleChanges: titleChanges, retitlePptx: retitlePptx, projectFile: projectFile, readProject: readProject,
     templateCsv: templateCsv, listSlides: listSlides, fmtTime: fmtTime, fmtDuration: fmtDuration, fmtPct: fmtPct, fixed: fixed,
-    headline: headline, compareVersions: compareVersions, rehearsalSummary: rehearsalSummary, rehearsalCsv: rehearsalCsv
+    headline: headline, compareVersions: compareVersions, rehearsalSummary: rehearsalSummary, rehearsalCsv: rehearsalCsv,
+    exportPptx: exportPptx, commentPlan: commentPlan, readComments: readComments
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GhostDeck = api;
@@ -3781,6 +3925,15 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         if (ok) toast('Title changes copied', 'Each slide with its old and new title, ready to paste into the deck or the team chat.');
         else { download(nm + '-title-changes.txt', ch, 'text/plain'); toast('Saved ' + nm + '-title-changes.txt', 'Copying was blocked here, so it was saved as a file.'); }
       });
+    } else if (kind === 'annotated') {
+      if (!state.bytes) { toast('Load the .pptx first', 'Comments can only be written into a .pptx you have loaded in this session.'); return; }
+      try {
+        var stamp = new Date().toISOString().replace(/Z$/, '').replace(/\.\d+$/, '.000');
+        var ann = G.exportPptx(state.bytes, state.deck, a, { newTitles: state.newTitles, marks: state.marks, comments: true, when: stamp });
+        if (!ann.comments && !ann.changed.length) { toast('Nothing to write', 'Every issue is marked as dealt with and no titles were rewritten.'); return; }
+        download(nm + '-reviewed.pptx', ann.bytes, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+        toast('Saved ' + nm + '-reviewed.pptx', plural(ann.comments, 'comment') + ' from "Ghost deck review" on ' + plural(ann.commented.length, 'slide') + (ann.changed.length ? ', and new titles on ' + G.listSlides(ann.changed) : '') + '. Open it in PowerPoint or LibreOffice and work through the comments; share it so everyone sees them.');
+      } catch (e) { toast('Could not write the deck', e.message); }
     } else if (kind === 'pptx') {
       if (!state.bytes) { toast('Load the .pptx first', 'New titles can only be written into a .pptx you have loaded in this session.'); return; }
       try {
@@ -4477,7 +4630,9 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     var hasNew = Object.keys(state.newTitles).length > 0;
     var pptxNote = state.bytes ? (hasNew ? plural(Object.keys(state.newTitles).length, 'title') + ' rewritten; everything else untouched (.pptx)' : 'Rewrite titles on the Storyline step first') :
       state.deck.kind === 'odp' ? 'Works on .pptx files: save the deck as .pptx and load that' : state.deck.kind === 'pptx' ? 'Load the .pptx again to use this' : 'Works when you load a .pptx';
-    out.push(outButton('pptx', 'Deck with the new titles', pptxNote, !state.bytes || !hasNew, 'deck', true));
+    var openCount = a.issues.filter(function (it) { return markOf(it.id) === 'open'; }).length;
+    out.push(outButton('annotated', 'Deck with the review as comments', state.bytes ? plural(openCount, 'open issue') + ' as comments on their slides' + (hasNew ? ', plus your new titles' : '') + ' (.pptx)' : pptxNote, !state.bytes, 'deck', true));
+    out.push(outButton('pptx', 'Clean deck with the new titles', state.bytes ? (hasNew ? 'Just the rewritten titles, no comments: ready to send (.pptx)' : 'Rewrite titles on the Storyline step first') : pptxNote, !state.bytes || !hasNew, 'deck'));
     out.push(outButton('csv', 'Fix list for the team', 'Every issue with status and notes, for Excel, Sheets or a tracker (.csv)', false, 'csv'));
     out.push(outButton('storyline', 'Copy the storyline', 'Titles in order with labels marked, as Markdown for the team chat', false, 'copy'));
     out.push(outButton('summary', 'Copy a draft executive summary', 'Built from the titles that make a point', false, 'copy'));

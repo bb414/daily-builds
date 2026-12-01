@@ -349,3 +349,33 @@ test('rehearsal runs: totals, the last run against the plan, and advice', () => 
   assert.deepEqual(p.rehearsals[1].slides, [{ n: 2, secs: 4 }]);
   assert.deepEqual(M.rehearsalSummary(a, []).runs, []);
 });
+
+test('the review as PowerPoint comments, on top of comments already there', () => {
+  const b = bytes('case-deck-v1.pptx');
+  const d = M.readPptx(b, 'v1.pptx');
+  const a = M.analyse(d, {});
+  const marks = {};
+  marks[a.issues[0].id] = { status: 'fixed' };
+  const plan = M.commentPlan(d, a, marks);
+  assert.equal(plan[0].n, 1, 'deck-wide issues go on the first slide');
+  assert.ok(plan.find((p) => p.n === 4).texts.some((t) => /^Fix: Same figure, different numbers\./.test(t)), 'a clash is noted on each slide it involves');
+  assert.ok(plan.find((p) => p.n === 13).texts.some((t) => /£420m \(slide 4\), £450m \(slide 13\)/.test(t)));
+  assert.ok(!plan.some((p) => p.texts.some((t) => t.indexOf(a.issues[0].message) >= 0)), 'issues marked fixed are left out');
+  const r = M.exportPptx(b, d, a, { marks, comments: true, newTitles: { 8: 'Commuting students are the biggest segment' }, when: '2026-12-01T10:00:00.000' });
+  assert.deepEqual(r.changed, [8]);
+  assert.equal(r.comments, plan.reduce((n, p) => n + p.texts.length, 0), 'one comment per issue per slide it names');
+  assert.ok(r.comments > a.issues.length, 'issues across slides are noted on each of them');
+  const again = M.readPptx(r.bytes, 'out.pptx');
+  assert.equal(again.slides[7].title, 'Commuting students are the biggest segment');
+  assert.equal(M.readComments(r.bytes).length, r.comments);
+  const z = M.readZip(r.bytes);
+  for (const e of z.entries) if (/\.(xml|rels)$/.test(e.name)) assert.ok(M.parseXml(M.decodeText(M.zipData(z, e.name))).children.length, e.name);
+  const ct = M.decodeText(M.zipData(z, '[Content_Types].xml'));
+  assert.match(ct, /PartName="\/ppt\/commentAuthors\.xml"/);
+  assert.match(ct, /PartName="\/ppt\/comments\/comment1\.xml"/);
+  const r2 = M.exportPptx(r.bytes, again, M.analyse(again, {}), { comments: true, when: '2026-12-02T10:00:00.000' });
+  const authors = M.decodeText(M.zipData(M.readZip(r2.bytes), 'ppt/commentAuthors.xml'));
+  assert.equal((authors.match(/<p:cmAuthor /g) || []).length, 1, 'the same author is reused');
+  assert.match(authors, new RegExp('lastIdx="' + (r.comments + r2.comments) + '"'));
+  assert.equal(M.readComments(r2.bytes).length, r.comments + r2.comments);
+});

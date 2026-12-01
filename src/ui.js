@@ -231,6 +231,15 @@
         if (ok) toast('Title changes copied', 'Each slide with its old and new title, ready to paste into the deck or the team chat.');
         else { download(nm + '-title-changes.txt', ch, 'text/plain'); toast('Saved ' + nm + '-title-changes.txt', 'Copying was blocked here, so it was saved as a file.'); }
       });
+    } else if (kind === 'annotated') {
+      if (!state.bytes) { toast('Load the .pptx first', 'Comments can only be written into a .pptx you have loaded in this session.'); return; }
+      try {
+        var stamp = new Date().toISOString().replace(/Z$/, '').replace(/\.\d+$/, '.000');
+        var ann = G.exportPptx(state.bytes, state.deck, a, { newTitles: state.newTitles, marks: state.marks, comments: true, when: stamp });
+        if (!ann.comments && !ann.changed.length) { toast('Nothing to write', 'Every issue is marked as dealt with and no titles were rewritten.'); return; }
+        download(nm + '-reviewed.pptx', ann.bytes, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+        toast('Saved ' + nm + '-reviewed.pptx', plural(ann.comments, 'comment') + ' from "Ghost deck review" on ' + plural(ann.commented.length, 'slide') + (ann.changed.length ? ', and new titles on ' + G.listSlides(ann.changed) : '') + '. Open it in PowerPoint or LibreOffice and work through the comments; share it so everyone sees them.');
+      } catch (e) { toast('Could not write the deck', e.message); }
     } else if (kind === 'pptx') {
       if (!state.bytes) { toast('Load the .pptx first', 'New titles can only be written into a .pptx you have loaded in this session.'); return; }
       try {
@@ -927,7 +936,9 @@
     var hasNew = Object.keys(state.newTitles).length > 0;
     var pptxNote = state.bytes ? (hasNew ? plural(Object.keys(state.newTitles).length, 'title') + ' rewritten; everything else untouched (.pptx)' : 'Rewrite titles on the Storyline step first') :
       state.deck.kind === 'odp' ? 'Works on .pptx files: save the deck as .pptx and load that' : state.deck.kind === 'pptx' ? 'Load the .pptx again to use this' : 'Works when you load a .pptx';
-    out.push(outButton('pptx', 'Deck with the new titles', pptxNote, !state.bytes || !hasNew, 'deck', true));
+    var openCount = a.issues.filter(function (it) { return markOf(it.id) === 'open'; }).length;
+    out.push(outButton('annotated', 'Deck with the review as comments', state.bytes ? plural(openCount, 'open issue') + ' as comments on their slides' + (hasNew ? ', plus your new titles' : '') + ' (.pptx)' : pptxNote, !state.bytes, 'deck', true));
+    out.push(outButton('pptx', 'Clean deck with the new titles', state.bytes ? (hasNew ? 'Just the rewritten titles, no comments: ready to send (.pptx)' : 'Rewrite titles on the Storyline step first') : pptxNote, !state.bytes || !hasNew, 'deck'));
     out.push(outButton('csv', 'Fix list for the team', 'Every issue with status and notes, for Excel, Sheets or a tracker (.csv)', false, 'csv'));
     out.push(outButton('storyline', 'Copy the storyline', 'Titles in order with labels marked, as Markdown for the team chat', false, 'copy'));
     out.push(outButton('summary', 'Copy a draft executive summary', 'Built from the titles that make a point', false, 'copy'));

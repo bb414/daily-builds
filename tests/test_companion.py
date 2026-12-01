@@ -355,5 +355,47 @@ class RehearsalsCommandTest(unittest.TestCase):
 
 
 
+class AnnotateCommandTest(unittest.TestCase):
+    """The review written into a copy of the deck as comments."""
+
+    def test_annotate_with_a_saved_review(self):
+        from ghostdeck import model
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        src = os.path.join(ROOT, 'samples', 'case-deck-v1.pptx')
+        deck = model.read_pptx(open(src, 'rb').read(), 'case-deck-v1.pptx')
+        a = model.analyse(deck)
+        review = os.path.join(tmp, 'review.json')
+        with open(review, 'w', encoding='utf-8') as f:
+            f.write(model.project_file({'deck': deck, 'marks': {a['issues'][0]['id']: {'status': 'fine'}}, 'newTitles': {'4': 'The UK market will be worth \u00a3420m by 2027'}}))
+        out = os.path.join(tmp, 'reviewed.pptx')
+        res = subprocess.run([sys.executable, '-m', 'ghostdeck', 'annotate', src, '-o', out, '--review', review],
+                             cwd=os.path.join(ROOT, 'companion'), capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('new titles on slides 4', res.stdout)
+        data = open(out, 'rb').read()
+        comments = model.read_comments(data)
+        plan = model.comment_plan(deck, a, {a['issues'][0]['id']: {'status': 'fine'}})
+        self.assertEqual(len(comments), sum(len(p['texts']) for p in plan))
+        self.assertEqual(model.read_pptx(data, 'x')['slides'][3]['title'], 'The UK market will be worth \u00a3420m by 2027')
+        try:
+            import pptx
+            self.assertEqual(len(pptx.Presentation(out).slides), 21)
+        except ImportError:
+            pass
+        soffice = shutil.which('soffice') or shutil.which('libreoffice')
+        if soffice:
+            subprocess.run([soffice, '--headless', '--convert-to', 'odp', '--outdir', tmp, out], capture_output=True, timeout=180, env=dict(os.environ, HOME=tmp))
+            odp = os.path.join(tmp, 'reviewed.odp')
+            if os.path.exists(odp):
+                with zipfile.ZipFile(odp) as z:
+                    content = z.read('content.xml').decode('utf-8')
+                import re
+                self.assertEqual(len(re.findall(r'<\w+:annotation[ >]', content)), len(comments))
+        bad = subprocess.run([sys.executable, '-m', 'ghostdeck', 'annotate', os.path.join(ROOT, 'samples', 'messy-outline.md'), '-o', out],
+                             cwd=os.path.join(ROOT, 'companion'), capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 2)
+
+
 if __name__ == '__main__':
     unittest.main()

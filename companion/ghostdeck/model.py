@@ -3133,6 +3133,187 @@ def retitle_pptx(data, deck, new_titles):
 
 
 # ----------------------------------------------------------------------
+# The review as PowerPoint comments: each open issue becomes a comment on
+# its slide, by an author called "Ghost deck review"
+# ----------------------------------------------------------------------
+REL_BASE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+CT_BASE = 'application/vnd.openxmlformats-officedocument.presentationml.'
+NS_P = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+COMMENT_AUTHOR = 'Ghost deck review'
+_REL_ID_RE = _rx(r'Id="([^"]*)"')
+_COMMENTS_TYPE_RE = _rx(r'/comments$')
+_COMMENT_PART_RE = _rx(r'^ppt/comments/comment\d+\.xml$')
+
+
+def comment_plan(deck, analysis, marks):
+    """[{n, texts}] in slide order: the open issues for each slide."""
+    visible = [sl for sl in deck['slides'] if not sl['hidden']]
+    first = visible[0]['n'] if visible else (deck['slides'][0]['n'] if deck['slides'] else None)
+    known = {sl['n'] for sl in deck['slides']}
+    per, order = {}, []
+    for it in analysis['issues']:
+        if _mark_of(marks, it['id'])['status'] != 'open':
+            continue
+        targets = [it['slide']] if it['slide'] else (it['slides'] if it['slides'] else [first])
+        text = SEV_LABEL[it['severity']] + ': ' + it['label'] + '. ' + it['message'] + (' Fix: ' + it['fix'] if it['fix'] else '')
+        for n in targets:
+            if n is None or n not in known:
+                continue
+            if n not in per:
+                per[n] = []
+                order.append(n)
+            per[n].append(text)
+    return [{'n': n, 'texts': per[n]} for n in sorted(order)]
+
+
+def _rels_path_of(part):
+    return _dir_of(part) + '_rels/' + part[len(_dir_of(part)):] + '.rels'
+
+
+def _rel_target(from_part, to_part):
+    a = [x for x in _dir_of(from_part).split('/') if x]
+    b = to_part.split('/')
+    i = 0
+    while i < len(a) and i < len(b) - 1 and a[i] == b[i]:
+        i += 1
+    return '/'.join(['..'] * (len(a) - i) + b[i:])
+
+
+def _fresh_rel_id(src):
+    used = set(_REL_ID_RE.findall(src))
+    k = 1
+    while 'rIdGd%d' % k in used:
+        k += 1
+    return 'rIdGd%d' % k
+
+
+def _add_rel(src, rid, rtype, target):
+    rel = '<Relationship Id="%s" Type="%s%s" Target="%s"/>' % (rid, REL_BASE, rtype, escape_xml(target))
+    at = src.rfind('</Relationships>')
+    return src if at < 0 else src[:at] + rel + src[at:]
+
+
+def _add_override(src, part, ctype):
+    if 'PartName="/' + part + '"' in src:
+        return src
+    at = src.rfind('</Types>')
+    return src[:at] + '<Override PartName="/%s" ContentType="%s%s"/>' % (escape_xml(part), CT_BASE, ctype) + src[at:]
+
+
+def export_pptx(data, deck, analysis, opts=None):
+    """A copy of the .pptx with new titles and, optionally, the open issues as comments."""
+    opts = opts or {}
+    titled = {'changed': [], 'skipped': []}
+    b = data
+    if opts.get('newTitles'):
+        titled = retitle_pptx(data, deck, opts['newTitles'])
+        b = titled['bytes']
+    if not opts.get('comments'):
+        return {'bytes': b, 'changed': titled['changed'], 'skipped': titled['skipped'], 'commented': [], 'comments': 0}
+    z = read_zip(b)
+    plan = comment_plan(deck, analysis, opts.get('marks') or {})
+    when = opts.get('when') or '2026-01-01T00:00:00.000'
+    changed, added = {}, []
+
+    def text(name):
+        return changed[name] if name in changed else decode_text(zip_data(z, name))
+
+    def put(name, src):
+        if name not in z['byName'] and name not in changed:
+            added.append(name)
+        changed[name] = src
+
+    ct = text('[Content_Types].xml')
+    authors_part, author_id, next_idx = 'ppt/commentAuthors.xml', 0, 1
+    pres_rels = 'ppt/_rels/presentation.xml.rels'
+    if authors_part in z['byName']:
+        authors_src = text(authors_part)
+        max_id, mine = -1, None
+        for a in find_all(parse_xml(authors_src), 'cmAuthor'):
+            aid = js_parse_int(a.attrs.get('id'))
+            if not (isinstance(aid, float) and math.isnan(aid)) and aid > max_id:
+                max_id = aid
+            if a.attrs.get('name') == COMMENT_AUTHOR and mine is None:
+                mine = a
+        if mine is not None:
+            aid, last = js_parse_int(mine.attrs.get('id')), js_parse_int(mine.attrs.get('lastIdx'))
+            author_id = 0 if isinstance(aid, float) else aid
+            next_idx = (0 if isinstance(last, float) else last) + 1
+        else:
+            author_id = max_id + 1
+            close = authors_src.rfind('</')
+            authors_src = (authors_src[:close] + '<p:cmAuthor xmlns:p="%s" id="%d" name="%s" initials="GD" lastIdx="0" clrIdx="%d"/>'
+                           % (NS_P, author_id, COMMENT_AUTHOR, author_id) + authors_src[close:])
+    else:
+        authors_src = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:cmAuthorLst xmlns:p="%s"><p:cmAuthor id="0" name="%s" '
+                       'initials="GD" lastIdx="0" clrIdx="0"/></p:cmAuthorLst>' % (NS_P, COMMENT_AUTHOR))
+        pr = text(pres_rels)
+        put(pres_rels, _add_rel(pr, _fresh_rel_id(pr), 'commentAuthors', 'commentAuthors.xml'))
+        ct = _add_override(ct, authors_part, 'commentAuthors+xml')
+    count, commented = 0, []
+    used = {e['name'] for e in z['entries']}
+    by_n = {sl['n']: sl for sl in deck['slides']}
+    for p in plan:
+        sl = by_n.get(p['n'])
+        if sl is None or not sl.get('part') or sl['part'] not in z['byName']:
+            continue
+        cms = ''
+        for j, t in enumerate(p['texts']):
+            cms += ('<p:cm authorId="%d" dt="%s" idx="%d"><p:pos x="%d" y="%d"/><p:text>%s</p:text></p:cm>'
+                    % (author_id, escape_xml(when), next_idx, 10 + 6 * j, 10 + 96 * j, escape_xml(t)))
+            next_idx += 1
+        rels_path = _rels_path_of(sl['part'])
+        if rels_path in z['byName'] or rels_path in changed:
+            rels_src = text(rels_path)
+        else:
+            rels_src = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships '
+                        'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>')
+        existing = None
+        for r in find_all(parse_xml(rels_src), 'Relationship'):
+            if existing is None and _COMMENTS_TYPE_RE.search(r.attrs.get('Type') or '') and r.attrs.get('TargetMode') != 'External':
+                existing = _resolve_path(sl['part'], r.attrs.get('Target') or '')
+        if existing and (existing in z['byName'] or existing in changed):
+            cs = text(existing)
+            at = cs.rfind('</')
+            put(existing, cs[:at] + cms.replace('<p:cm ', '<p:cm xmlns:p="%s" ' % NS_P) + cs[at:])
+        else:
+            k = 1
+            while 'ppt/comments/comment%d.xml' % k in used:
+                k += 1
+            part = 'ppt/comments/comment%d.xml' % k
+            used.add(part)
+            put(part, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:cmLst xmlns:p="%s">%s</p:cmLst>' % (NS_P, cms))
+            put(rels_path, _add_rel(rels_src, _fresh_rel_id(rels_src), 'comments', _rel_target(sl['part'], part)))
+            ct = _add_override(ct, part, 'comments+xml')
+        count += len(p['texts'])
+        commented.append(p['n'])
+    authors_src = re.sub(r'(<p:cmAuthor[^>]*name="%s"[^>]*lastIdx=")\d*(")' % re.escape(COMMENT_AUTHOR),
+                         lambda m: m.group(1) + str(next_idx - 1) + m.group(2), authors_src, count=1)
+    put(authors_part, authors_src)
+    put('[Content_Types].xml', ct)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zw:
+        for en in z['entries']:
+            body = _encode_utf8(changed[en['name']]) if en['name'] in changed else _entry_data(z, en)
+            zw.writestr(zipfile.ZipInfo(en['name'], date_time=(1980, 1, 1, 0, 0, 0)), body, zipfile.ZIP_DEFLATED)
+        for name in added:
+            zw.writestr(zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0)), _encode_utf8(changed[name]), zipfile.ZIP_DEFLATED)
+    return {'bytes': out.getvalue(), 'changed': titled['changed'], 'skipped': titled['skipped'], 'commented': commented, 'comments': count}
+
+
+def read_comments(data):
+    """Every legacy comment in a .pptx: [{part, text}]."""
+    z = read_zip(data)
+    out = []
+    for e in z['entries']:
+        if not _COMMENT_PART_RE.search(e['name']):
+            continue
+        for cm in find_all(parse_xml(decode_text(zip_data(z, e['name']))), 'cm'):
+            out.append({'part': e['name'], 'text': text_of(kid(cm, 'text'))})
+    return out
+
+
+# ----------------------------------------------------------------------
 # Project files: save a review and open it again later
 # ----------------------------------------------------------------------
 def _strip_deck(deck):

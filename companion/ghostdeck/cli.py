@@ -360,6 +360,38 @@ def cmd_retitle(args):
 
 
 # ----------------------------------------------------------------------
+# annotate: the review as comments inside a copy of the deck
+# ----------------------------------------------------------------------
+def cmd_annotate(args):
+    data, deck = load(args.deck)
+    if deck['kind'] != 'pptx':
+        raise CliError(args.deck, 'annotate needs a .pptx deck')
+    settings, marks, new_titles = settings_of(args), {}, {}
+    if args.review:
+        rv = load_review(args.review)
+        settings = dict(rv['settings'], **settings)
+        marks, new_titles = rv['marks'], {int(k): v for k, v in rv['newTitles'].items() if str(k).isdigit()}
+    if args.titles:
+        extra, problems = read_new_titles(args.titles)
+        new_titles.update(extra)
+        for p in problems:
+            print(p)
+    analysis = model.analyse(deck, settings)
+    from datetime import datetime, timezone
+    when = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000')
+    try:
+        result = model.export_pptx(data, deck, analysis, {'newTitles': new_titles, 'marks': marks, 'comments': True, 'when': when})
+    except model.DeckError as e:
+        raise CliError(args.deck, e.message) from None
+    write_output(args.output, result['bytes'])
+    print('Wrote %s: %d comments on %d slides%s.' % (args.output, result['comments'], len(result['commented']),
+                                                    ', new titles on slides ' + model.list_slides(result['changed']) if result['changed'] else ''))
+    if result['skipped']:
+        print('Slides %s have no title box, so their new titles were not written.' % model.list_slides(result['skipped']))
+    return 0
+
+
+# ----------------------------------------------------------------------
 # rehearsals: timed runs from one or more saved reviews
 # ----------------------------------------------------------------------
 def load_review(path):
@@ -479,6 +511,13 @@ def build_parser():
     p.add_argument('titles', metavar='TITLES.csv', help='columns Slide and New title (or Title)')
     p.add_argument('-o', '--output', metavar='FILE', required=True, help='the new .pptx to write')
     p.set_defaults(run=cmd_retitle)
+
+    p = sub.add_parser('annotate', parents=[settings], help='write every open issue as a comment on its slide, in a copy of the deck')
+    p.add_argument('deck', metavar='DECK')
+    p.add_argument('-o', '--output', metavar='FILE', required=True, help='the annotated .pptx to write')
+    p.add_argument('--review', metavar='REVIEW.json', help='a review saved from the browser app: issues marked fixed or fine are left out, and its new titles are written in')
+    p.add_argument('--titles', metavar='TITLES.csv', help='new titles to write in as well (columns Slide and New title)')
+    p.set_defaults(run=cmd_annotate)
 
     p = sub.add_parser('rehearsals', parents=[settings], help='timed runs from saved reviews: totals, slide by slide, and what to trim')
     p.add_argument('reviews', nargs='+', metavar='REVIEW.json', help='reviews saved from the browser app, e.g. one per presenter')

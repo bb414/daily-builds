@@ -130,6 +130,19 @@ class AppTest(unittest.TestCase):
         self.assertEqual(deck["slides"][4]["title"], "The market grew 25% a year since 2023")
         self.assertIn("Saved case-deck-v1-new-titles.pptx", page.inner_text("#toast"))
 
+    def test_download_the_deck_with_the_review_as_comments(self):
+        page = self.open()
+        page.click('[data-view="fixes"]')
+        page.click('.issue [data-s="fine"]')
+        name, data = self.download(page, '[data-export="annotated"]')
+        self.assertEqual(name, "case-deck-v1-reviewed.pptx")
+        comments = model.read_comments(data)
+        deck = model.read_pptx(open(os.path.join(SAMPLES, "case-deck-v1.pptx"), "rb").read(), "v1")
+        a = model.analyse(deck)
+        plan = model.comment_plan(deck, a, {a["issues"][0]["id"]: {"status": "fine"}})
+        self.assertEqual(len(comments), sum(len(p["texts"]) for p in plan))
+        self.assertIn("comments from", page.inner_text("#toast"))
+
     def test_mark_issues_export_and_reopen_the_review(self):
         page = self.open()
         page.click('[data-view="fixes"]')
