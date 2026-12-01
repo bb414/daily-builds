@@ -852,6 +852,8 @@
       return '<div class="clock-idle"><div><h2 class="block">Rehearse against the clock</h2><p class="help">Talk through the deck as you will on the day. Press Space, the right arrow or your slide clicker to move on; Ghost deck times each slide and compares the run with the plan.</p></div>' +
         '<button type="button" class="btn btn-primary btn-big" data-clock="start"' + (rows.length ? '' : ' disabled') + '>Start a timed run</button></div>';
     }
+    if (!rows.length) { stopClock(); return clockHtml(); }
+    if (c.idx >= rows.length) c.idx = rows.length - 1;
     var row = rows[c.idx], spent = (c.acc[row.n] || 0) + clockElapsed(c), total = c.done + clockElapsed(c);
     var limit = state.analysis.timing.limit;
     return '<div class="clock-run" role="group" aria-label="Rehearsal clock"><div class="clock-now"><span class="clock-n">Slide ' + row.n + ' <span class="muted">(' + (c.idx + 1) + ' of ' + rows.length + ')</span></span>' +
@@ -870,7 +872,8 @@
   function tickClock() {
     var c = state.clock;
     if (!c) return;
-    var rows = state.analysis.timing.rows, row = rows[c.idx];
+    var rows = state.analysis.timing.rows, row = rows[Math.min(c.idx, rows.length - 1)];
+    if (!row) return;
     var spent = (c.acc[row.n] || 0) + clockElapsed(c), total = c.done + clockElapsed(c), limit = state.analysis.timing.limit;
     var a = $('[data-tick="slide"]'), b = $('[data-tick="total"]'), bar = $('[data-tick="bar"]');
     if (a) { a.textContent = G.fmtTime(spent); a.classList.toggle('late', spent > row.secs); }
@@ -878,7 +881,10 @@
     if (bar) { bar.style.width = Math.min(100, total / limit * 100).toFixed(1) + '%'; bar.classList.toggle('late', total > limit); }
   }
   function bank() {
-    var c = state.clock, row = state.analysis.timing.rows[c.idx], e = clockElapsed(c);
+    var c = state.clock, rows = state.analysis.timing.rows, e = clockElapsed(c);
+    if (c.idx >= rows.length) c.idx = Math.max(0, rows.length - 1);
+    var row = rows[c.idx];
+    if (!row) return;
     c.acc[row.n] = (c.acc[row.n] || 0) + e;
     c.done += e;
     c.t0 = now();

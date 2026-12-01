@@ -2490,8 +2490,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     info.forEach(function (x) { byN[x.n] = x; });
     var issues = [];
     var ids = dict();
+    var keyCache = dict();
     function add(check, severity, slide, key, message, fix, slides, detail) {
-      var id = check + '|' + (slide ? titleKey(byN[slide].title) : 'deck') + '|' + (key || '');
+      if (slide && !own(keyCache, slide)) keyCache[slide] = titleKey(byN[slide].title);
+      var id = check + '|' + (slide ? keyCache[slide] : 'deck') + '|' + (key || '');
       if (ids[id]) return;
       ids[id] = true;
       var issue = {
@@ -2615,10 +2617,13 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
 
     // Two slides making the same point
     var titled = flow.filter(function (x) { return x.title && (x.role === 'content' || x.role === 'recommendation'); });
+    var stemsOf = titled.map(function (x) { return contentStems(x.title); });
+    var sizes = stemsOf.map(function (st) { return uniq(st).length; });
     for (var i = 0; i < titled.length; i++) {
+      if (sizes[i] < 3) continue;
       for (var j = i + 1; j < titled.length; j++) {
-        var a = contentStems(titled[i].title), b = contentStems(titled[j].title);
-        if (uniq(a).length >= 3 && uniq(b).length >= 3 && jaccard(a, b) >= 0.8) {
+        var a = stemsOf[i], b = stemsOf[j];
+        if (sizes[j] >= 3 && jaccard(a, b) >= 0.8) {
           add('duplicate-title', 'medium', titled[j].n, String(titled[i].n), 'Slides ' + titled[i].n + ' and ' + titled[j].n + ' have almost the same title, so the story repeats itself.',
             'Merge them, or sharpen each title to the different thing it proves.', [titled[i].n, titled[j].n]);
         }
@@ -4651,6 +4656,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       return '<div class="clock-idle"><div><h2 class="block">Rehearse against the clock</h2><p class="help">Talk through the deck as you will on the day. Press Space, the right arrow or your slide clicker to move on; Ghost deck times each slide and compares the run with the plan.</p></div>' +
         '<button type="button" class="btn btn-primary btn-big" data-clock="start"' + (rows.length ? '' : ' disabled') + '>Start a timed run</button></div>';
     }
+    if (!rows.length) { stopClock(); return clockHtml(); }
+    if (c.idx >= rows.length) c.idx = rows.length - 1;
     var row = rows[c.idx], spent = (c.acc[row.n] || 0) + clockElapsed(c), total = c.done + clockElapsed(c);
     var limit = state.analysis.timing.limit;
     return '<div class="clock-run" role="group" aria-label="Rehearsal clock"><div class="clock-now"><span class="clock-n">Slide ' + row.n + ' <span class="muted">(' + (c.idx + 1) + ' of ' + rows.length + ')</span></span>' +
@@ -4669,7 +4676,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   function tickClock() {
     var c = state.clock;
     if (!c) return;
-    var rows = state.analysis.timing.rows, row = rows[c.idx];
+    var rows = state.analysis.timing.rows, row = rows[Math.min(c.idx, rows.length - 1)];
+    if (!row) return;
     var spent = (c.acc[row.n] || 0) + clockElapsed(c), total = c.done + clockElapsed(c), limit = state.analysis.timing.limit;
     var a = $('[data-tick="slide"]'), b = $('[data-tick="total"]'), bar = $('[data-tick="bar"]');
     if (a) { a.textContent = G.fmtTime(spent); a.classList.toggle('late', spent > row.secs); }
@@ -4677,7 +4685,10 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     if (bar) { bar.style.width = Math.min(100, total / limit * 100).toFixed(1) + '%'; bar.classList.toggle('late', total > limit); }
   }
   function bank() {
-    var c = state.clock, row = state.analysis.timing.rows[c.idx], e = clockElapsed(c);
+    var c = state.clock, rows = state.analysis.timing.rows, e = clockElapsed(c);
+    if (c.idx >= rows.length) c.idx = Math.max(0, rows.length - 1);
+    var row = rows[c.idx];
+    if (!row) return;
     c.acc[row.n] = (c.acc[row.n] || 0) + e;
     c.done += e;
     c.t0 = now();

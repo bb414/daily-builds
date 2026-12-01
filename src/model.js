@@ -1736,8 +1736,10 @@
     info.forEach(function (x) { byN[x.n] = x; });
     var issues = [];
     var ids = dict();
+    var keyCache = dict();
     function add(check, severity, slide, key, message, fix, slides, detail) {
-      var id = check + '|' + (slide ? titleKey(byN[slide].title) : 'deck') + '|' + (key || '');
+      if (slide && !own(keyCache, slide)) keyCache[slide] = titleKey(byN[slide].title);
+      var id = check + '|' + (slide ? keyCache[slide] : 'deck') + '|' + (key || '');
       if (ids[id]) return;
       ids[id] = true;
       var issue = {
@@ -1861,10 +1863,13 @@
 
     // Two slides making the same point
     var titled = flow.filter(function (x) { return x.title && (x.role === 'content' || x.role === 'recommendation'); });
+    var stemsOf = titled.map(function (x) { return contentStems(x.title); });
+    var sizes = stemsOf.map(function (st) { return uniq(st).length; });
     for (var i = 0; i < titled.length; i++) {
+      if (sizes[i] < 3) continue;
       for (var j = i + 1; j < titled.length; j++) {
-        var a = contentStems(titled[i].title), b = contentStems(titled[j].title);
-        if (uniq(a).length >= 3 && uniq(b).length >= 3 && jaccard(a, b) >= 0.8) {
+        var a = stemsOf[i], b = stemsOf[j];
+        if (sizes[j] >= 3 && jaccard(a, b) >= 0.8) {
           add('duplicate-title', 'medium', titled[j].n, String(titled[i].n), 'Slides ' + titled[i].n + ' and ' + titled[j].n + ' have almost the same title, so the story repeats itself.',
             'Merge them, or sharpen each title to the different thing it proves.', [titled[i].n, titled[j].n]);
         }

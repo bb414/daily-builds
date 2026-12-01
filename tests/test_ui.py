@@ -225,6 +225,61 @@ class AppTest(unittest.TestCase):
         page.click('[data-view="story"]')
         self.assertIn("Paste the case brief", page.inner_text(".brief-block"))
 
+    def test_hostile_text_in_a_deck_is_shown_as_text(self):
+        page = self.open()
+        page.click("#pasteFold summary")
+        page.fill("#pasteBox", '## <img src=x onerror="window.__hit=1"> grew 40%\n- <script>window.__hit=2</script> \u00a3420m market\n## "Quotes" & <b>tags</b> cost \u00a31bn')
+        page.click('[data-action="read-paste"]')
+        for v in VIEWS:
+            page.click('[data-view="%s"]' % v)
+        page.click('[data-view="story"]')
+        page.click('[data-rewrite="1"]')
+        self.assertIsNone(page.evaluate("window.__hit || null"))
+        self.assertEqual(page.locator("#views img").count(), 0)
+        self.assertIn('<img src=x onerror="window.__hit=1"> grew 40%', page.inner_text("#trow-1"))
+
+    def test_settings_change_mid_rehearsal(self):
+        page = self.open()
+        page.click('[data-view="rehearse"]')
+        page.click('[data-clock="start"]')
+        for _ in range(17):
+            page.keyboard.press("ArrowRight")
+        self.assertIn("Slide 18", page.inner_text("#clock"))
+        page.click('[data-view="deck"]')
+        page.click('[data-set="mode"][data-val="read"]')
+        page.click('#view-deck details:has(#appendix) summary')
+        page.select_option("#appendix", "10")
+        page.click('[data-view="rehearse"]')
+        page.wait_for_timeout(400)
+        self.assertIn("Slide 9", page.inner_text("#clock"))
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#rehearsals")
+
+    def test_a_big_deck_stays_responsive(self):
+        sys.path.insert(0, os.path.join(ROOT, "companion"))
+        from ghostdeck.pptx_writer import build_pptx
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        slides = [{"layout": "content", "title": "Slide %d shows revenue grew %d%% in 2026" % (i, i % 40),
+                   "bullets": ["Market worth \u00a3%dm" % (400 + i), "CAC of \u00a340 per user", (1, "Detail %d" % i)],
+                   "notes": "Talk about slide %d. " % i * 12,
+                   "chart": {"type": "bar", "categories": ["2024", "2025", "2026"], "series": [{"name": "Revenue", "values": [100, 120, 140]}]} if i % 5 == 0 else None}
+                  for i in range(300)]
+        path = build_pptx({"title": "Big deck", "slides": slides}, os.path.join(tmp, "big-deck.pptx"))
+        page = self.open()
+        start = page.evaluate("performance.now()")
+        page.set_input_files("#fileInput", path)
+        page.wait_for_function("document.querySelector('#deckChip').textContent.indexOf('big-deck.pptx') === 0", timeout=60000)
+        took = page.evaluate("performance.now()") - start
+        self.assertLess(took, 15000)
+        for v in VIEWS:
+            t0 = page.evaluate("performance.now()")
+            page.click('[data-view="%s"]' % v)
+            self.assertLess(page.evaluate("performance.now()") - t0, 2500, v)
+        t0 = page.evaluate("performance.now()")
+        page.click('[data-filter="status"][data-val="all"]')
+        self.assertLess(page.evaluate("performance.now()") - t0, 2500)
+
     def test_settings_change_the_review(self):
         page = self.open()
         page.click('[data-set="mode"][data-val="read"]')
