@@ -18,6 +18,8 @@ It writes, into samples/:
   impress-deck.odp        an OpenDocument deck as LibreOffice Impress writes
                           it: nested lists, a hidden slide, a table, a chart
                           object and a title in a plain text box
+  ghost-deck-template.csv the empty layout for a ghost deck kept in a
+                          spreadsheet (the same file the app downloads)
 
 The output is the same every run (fixed dates and a fixed seed for the
 section IDs), so the tests can rely on it.
@@ -29,6 +31,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "companion"))
 
+from ghostdeck.model import template_csv  # noqa: E402
 from ghostdeck.pptx_writer import build_pptx  # noqa: E402
 
 SEED = 20261201
@@ -456,6 +459,8 @@ def main():
         f.write(OUTLINE)
     write_csv(os.path.join(out, "messy-ghost-deck.csv"))
     write_odp(os.path.join(out, "impress-deck.odp"))
+    with open(os.path.join(out, "ghost-deck-template.csv"), "w", encoding="utf-8-sig", newline="") as f:
+        f.write(template_csv())
     print("Wrote the sample decks, outline and CSV to", out)
 
 

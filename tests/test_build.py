@@ -38,7 +38,7 @@ class BuildTest(unittest.TestCase):
         code = ("import runpy, sys; sys.argv=['x']; ns = runpy.run_path(%r, run_name='lib');"
                 "import os; ns['HERE'] = %r; ns['main'].__globals__['HERE'] = %r; ns['main']()" % (script, tmp, tmp))
         subprocess.run([sys.executable, "-c", code], check=True, capture_output=True)
-        for name in ("case-deck-v1.pptx", "case-deck-v2.pptx", "canva-export.pptx", "messy-outline.md", "messy-ghost-deck.csv", "impress-deck.odp"):
+        for name in ("case-deck-v1.pptx", "case-deck-v2.pptx", "canva-export.pptx", "messy-outline.md", "messy-ghost-deck.csv", "impress-deck.odp", "ghost-deck-template.csv"):
             with open(os.path.join(tmp, name), "rb") as a, open(os.path.join(ROOT, "samples", name), "rb") as b:
                 self.assertEqual(a.read(), b.read(), name)
 
@@ -52,6 +52,22 @@ class BuildTest(unittest.TestCase):
                 text = f.read()
             self.assertNotIn(dash, text, rel)
             self.assertIsNone(banned.search(text), rel)
+
+    def test_readme_links_and_images_exist(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertTrue(readme.startswith("# Ghost deck\n\n**"), "a heading then a bold one-line hook")
+        targets = re.findall(r"\]\(([^)#]+)\)", readme)
+        self.assertGreater(len(targets), 10)
+        for t in targets:
+            if t.startswith(("http://", "https://")):
+                continue
+            self.assertTrue(os.path.exists(os.path.join(ROOT, t)), t)
+        shots = sorted(f for f in os.listdir(os.path.join(ROOT, "docs")) if f.endswith(".png"))
+        for shot in shots:
+            self.assertIn("docs/" + shot, readme, "every screenshot is shown")
+        for alt in re.findall(r"!\[([^\]]*)\]", readme):
+            self.assertGreater(len(alt), 40, "descriptive alt text")
 
     def test_no_leftovers(self):
         for rel in branch_files():
