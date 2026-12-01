@@ -114,7 +114,7 @@ class BatchTest(CliTestCase):
         folder = self.path('decks')
         os.mkdir(folder)
         for name in os.listdir(SAMPLES):
-            if name.endswith(('.pptx', '.md', '.csv')):
+            if name.endswith(('.pptx', '.odp', '.md', '.csv')):
                 shutil.copy(os.path.join(SAMPLES, name), folder)
         with open(os.path.join(folder, 'scanned.txt'), 'wb') as f:
             f.write(b'\x00\x01\x02 not text')
@@ -128,9 +128,9 @@ class BatchTest(CliTestCase):
         folder = self.make_folder()
         report_path, csv_path = self.path('report.html'), self.path('all.csv')
         out = self.ok('batch', folder, '-o', report_path, '--csv', csv_path)
-        self.assertIn('5 reviewed, 1 skipped', out)
+        self.assertIn('7 reviewed, 1 skipped', out)
         html = read(report_path).decode('utf-8')
-        for name in ('case-deck-v1.pptx', 'case-deck-v2.pptx', 'canva-export.pptx', 'messy-outline.md', 'messy-ghost-deck.csv'):
+        for name in ('case-deck-v1.pptx', 'case-deck-v2.pptx', 'canva-export.pptx', 'messy-outline.md', 'messy-ghost-deck.csv', 'impress-deck.odp'):
             self.assertIn(name, html)
             self.assertIn(name, out)
         self.assertIn('scanned.txt', html)
@@ -143,7 +143,7 @@ class BatchTest(CliTestCase):
         rows = read(csv_path).decode('utf-8').split('\r\n')
         self.assertTrue(rows[0].startswith('Deck,Slide,Priority,Area,Check,Issue'))
         total = sum(len(model.analyse(load(os.path.join(folder, n)), {})['issues'])
-                    for n in os.listdir(folder) if n.endswith(('.pptx', '.md', '.csv')) and not n.startswith('~$'))
+                    for n in os.listdir(folder) if n.endswith(('.pptx', '.odp', '.md', '.csv')) and not n.startswith('~$'))
         self.assertEqual(len([r for r in rows[1:] if r]), total)
         self.assertTrue(any(r.startswith('case-deck-v1.pptx,') for r in rows))
 
@@ -152,7 +152,7 @@ class BatchTest(CliTestCase):
         csv_path = os.path.join(folder, 'all-issues.csv')
         self.ok('batch', folder, '-o', os.path.join(folder, 'report.html'), '--csv', csv_path)
         out = self.ok('batch', folder, '-o', os.path.join(folder, 'report.html'), '--csv', csv_path)
-        self.assertIn('(5 reviewed, 1 skipped)', out)
+        self.assertIn('(7 reviewed, 1 skipped)', out)
         self.assertNotIn('all-issues.csv ', out)
 
     def test_empty_and_missing_folders(self):
