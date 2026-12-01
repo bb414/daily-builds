@@ -250,9 +250,9 @@ class AppTest(unittest.TestCase):
             page.click('[data-view="%s"]' % v)
             page.wait_for_timeout(60)
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, v)
-            small = page.evaluate("""() => [...document.querySelectorAll('.btn, .out, .chip-btn, .status button, .thumb')]
-                .filter(b => b.offsetParent && b.getBoundingClientRect().height < 36).length""")
-            self.assertEqual(small, 0, v)
+            small = page.evaluate("""() => [...document.querySelectorAll('.btn, .out, .chip-btn, .status button, .thumb, .pick, .stepper button')]
+                .filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.textContent.trim().slice(0, 30))""")
+            self.assertEqual(small, [], v)
 
     def test_content_is_visible_without_motion_and_when_printed(self):
         page = self.open()

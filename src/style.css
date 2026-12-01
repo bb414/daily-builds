@@ -19,7 +19,7 @@
   --ink: #e9eef8;
   --ink-2: #c4ccdc;
   --muted: #97a1b7;
-  --faint: #6c7690;
+  --faint: #808aa4;
   --screen: #e9f0ff;
   --screen-ink: #141a28;
   --paper: #dfe6f2;
@@ -287,6 +287,7 @@ input.txt { width: 100%; }
 .tick.bad { background: var(--pen-soft); color: var(--pen); }
 .tick.warn { background: var(--hi-soft); color: var(--hi); }
 .checks strong { display: block; }
+.checks .btn-link, .word-list .btn-link { min-height: 0; padding: 0 2px; }
 .checks span.d { color: var(--ink-2); font-size: 14.5px; }
 .side-panel { position: sticky; top: 150px; }
 
@@ -345,7 +346,9 @@ input.txt { width: 100%; }
 
 /* ---------- rehearse view ---------- */
 .clockface { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.timebar { position: relative; margin: 26px 0 8px; }
+.timebar { position: relative; margin: 44px 0 8px; }
+.cutbox { border-color: var(--pen); margin-bottom: 28px; }
+#takeaway { scroll-margin-top: 150px; }
 .timebar .track { display: flex; height: 54px; border-radius: 4px; overflow: hidden; background: var(--room-2); border: 1px solid var(--edge); }
 .timebar .seg-t { position: relative; height: 100%; border-right: 1px solid var(--room); display: grid; place-items: center; font: 700 12px var(--text); color: var(--screen-ink); min-width: 2px; overflow: hidden; }
 .timebar .seg-t.cut { background-image: repeating-linear-gradient(-45deg, rgba(16, 19, 28, 0.35) 0 4px, transparent 4px 9px); }
@@ -404,7 +407,7 @@ td .early { color: var(--mint); font-weight: 700; }
 .issues { list-style: none; margin: 0; padding: 0; }
 .issue { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 6px 16px; padding: 16px 0; border-bottom: 1px solid var(--edge); align-items: start; }
 .issue .where-col { font: 700 14px var(--display); color: var(--ink-2); }
-.issue .where-col .sev { display: block; margin-top: 4px; }
+.issue .where-col .sev { display: inline-block; margin-top: 4px; }
 .issue .what strong { display: block; font-size: 16px; }
 .issue .what p { margin: 4px 0 0; color: var(--ink-2); }
 .issue .what .fixline { color: var(--muted); font-size: 14.5px; }
@@ -505,6 +508,9 @@ html.motion .hero-copy > * { animation: hero-in 600ms var(--ease-out) both; anim
   .readacross { padding: 18px; }
   .seg button { min-height: 44px; }
   .status button { min-height: 44px; padding: 6px 12px; }
+  .btn, .chip-btn, .pick, .btn-link, .trow .acts .btn { min-height: 44px; }
+  .stepper button { width: 44px; height: 44px; }
+  .stepper input, input.txt, select.txt { min-height: 44px; }
 }
 
 /* ---------- print: the review pack and cue cards ---------- */
