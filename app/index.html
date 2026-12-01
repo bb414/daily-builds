@@ -1966,7 +1966,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     body: /^(body|content|contents|text|bullets?|bullet points|points?|key points|main points|details?|supporting points?|evidence|description)$/,
     notes: /^((speaker |presenter )?notes?|script|talk track|talking points|voiceover)$/,
     source: /^(sources?|data sources?|reference|references)$/,
-    speaker: /^(speakers?|presenters?|presented by)$/,
+    speaker: /^(speakers?|speaker\(s\)|presenters?|presenter\(s\)|presented by)$/,
     chart: /^(chart|visual|exhibit|graphic)$/
   };
 
@@ -2149,18 +2149,18 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     'soar surge jump climb slump collapse rebound drag hurt boost lift raise lower ease tighten offset justify outlast ' +
     'undercut miss hit dwarf matter work fail succeed help allow let need cost rise fall grow increase decrease drop ' +
     'cut use offer lead drive support change launch pilot test fund risk spend return target focus serve recommend propose ' +
-    'advise urge clash halt shift outgrow lag find get vary come say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely like trust care back run open feel leave rank look start stop switch rent book visit').split(' ');
+    'advise urge clash halt shift outgrow lag find get vary come say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely like know join fit subscribe trust care back run open feel leave rank look start stop switch rent book visit').split(' ');
 
   // Verbs that are just as often nouns ("revenue forecast", "cost base", "trade show")
   var AMBIGUOUS = setOf('need cost rise fall increase decrease drop cut use offer lead drive support change launch pilot test fund ' +
     'risk spend return target focus serve help work matter plan forecast price share demand report review rate value trade ' +
     'design model process control impact budget mix split pay win hit miss save lift ease raise lower boost slip peak stall ' +
-    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank look start stop switch rent book visit favour find get see');
+    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank look start stop switch rent book visit favour find get see know join fit subscribe');
   // Nouns far more often than verbs in a title ("customer care", "store visits"): a verb only with a
   // subject before and an object after ("commuters care about price", "the council backs the scheme")
-  var WEAK_VERBS = setOf('trust care back run open feel leave rank look start stop switch rent book visit favour');
+  var WEAK_VERBS = setOf('trust care back run open feel leave rank look start stop switch rent book visit favour know join fit subscribe');
   // irregular verbs whose regular past would be another word ("seed")
-  var NO_ED = setOf('see come begin get find say feel leave run');
+  var NO_ED = setOf('see come begin get find say feel leave run know');
   var CONJUNCTIONS = setOf('when as because if while unless since whenever so');
 
   var VERB_FORMS = dict();
@@ -2187,14 +2187,21 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
 
   var DETERMINERS = setOf('the a an our their its this that these those every each most more less fewer half twice');
   var PRONOUNS = setOf('we they you it i he she customers students users people');
+  // words that open a noun phrase, so a participle after them describes the noun
+  var NOUN_DETS = setOf('the a an our their its this these those every each my your his her');
+  var PEOPLE = setOf('members staff parents residents visitors buyers shoppers riders commuters graduates employees voters fans ' +
+    'attendees volunteers women men adults families children teachers students customers users people');
+  var SINGULAR_PRONOUNS = setOf('it he she this that which who everyone everybody nobody');
+  var LINKING = setOf('look feel');
   var ADVERBS = setOf('never always often still also only usually rarely seldom now just mostly mainly already');
-  var COMPARATIVES = setOf('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger little much nothing');
+  var COMPARATIVES = setOf('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger little much nothing sooner later earlier longer');
 
   function isNumberToken(w) { return /^[£$€]?\d/.test(w) || /^\d/.test(w); }
 
   function verbEvidence(title) {
     var raw = norm(title).replace(/[£$€]/g, ' $& ');
-    var toks = words(raw).map(function (w) { return w.toLowerCase(); });
+    var orig = words(raw);
+    var toks = orig.map(function (w) { return w.toLowerCase(); });
     for (var i = 0; i < toks.length; i++) {
       var w = toks[i], prev = i > 0 ? toks[i - 1] : '', next = i + 1 < toks.length ? toks[i + 1] : '';
       var nextNext = i + 2 < toks.length ? toks[i + 2] : '';
@@ -2209,18 +2216,30 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
         (/^(by|to|from|than|up|down|back|out|off|ahead|behind|almost|nearly|over|between|at|in|after|before|around|above|below|under)$/.test(next) && (isNumberToken(nextNext) || DETERMINERS[nextNext] || next === 'than' || /^(up|down|back|out|off|ahead|behind)$/.test(next)));
       var subjectOk = i > 0 && (PRONOUNS[prev] || (/s$/.test(prev) && !/(ss|us|is|sales|news|analysis|basis)$/.test(prev) && i + 1 < toks.length));
       // a past participle after "the", "our" or "a" describes a noun ("the agreed budget")
-      if (thirdOrPast && /ed$/.test(w) && DETERMINERS[prev]) continue;
+      if (thirdOrPast && /ed$/.test(w) && NOUN_DETS[prev]) continue;
       // "like" is as often a preposition ("brands like Lime"): only after people, with an object
-      if (base === 'like') { if (i > 0 && PRONOUNS[prev] && followerOk) return w; continue; }
+      if (base === 'like') { if (i > 0 && (PRONOUNS[prev] || PEOPLE[prev] || SINGULAR_PRONOUNS[prev]) && followerOk) return w; continue; }
       if (WEAK_VERBS[base]) {
         if (i === 0) continue;
+        if (thirdOrPast && /ed$/.test(w)) { if (!/^(by|of|for|to|in|on|with|and)$/.test(prev)) return w; continue; }
         var k = i - 1;
         while (k > 0 && ADVERBS[toks[k]]) k--;
         var subj = toks[k];
-        var plural = PRONOUNS[subj] || (/s$/.test(subj) && !/(ss|us|is|sales|news|analysis|basis)$/.test(subj));
-        var objectNext = DETERMINERS[next] || PRONOUNS[next] || isNumberToken(next) || /ly$/.test(next) || COMPARATIVES[next] || /^(out|up|down|back|off)$/.test(next);
-        if (thirdOrPast) { if (/s$/.test(w) && !plural && !DETERMINERS[subj] && objectNext) return w; continue; }
-        if (plural && (objectNext || /^(about|with|for|on|to|from|over|than|into|at|in)$/.test(next) || (/s$/.test(next) && !/ss$/.test(next)))) return w;
+        var plural = PRONOUNS[subj] || PEOPLE[subj] || (/s$/.test(subj) && !/(ss|us|is|sales|news|analysis|basis)$/.test(subj));
+        var objectNext = DETERMINERS[next] || PRONOUNS[next] || isNumberToken(next) || /ly$/.test(next) || COMPARATIVES[next] || /^(out|up|down|back|off|like)$/.test(next);
+        var prepNext = /^(about|with|for|on|to|from|over|than|into|at|in|by|within|across|between|under|after|before|during|until)$/.test(next);
+        // a name after a verb written in lower case ("graduates leave London")
+        var nameNext = /^[a-z]/.test(orig[i]) && i + 1 < orig.length && /^[A-Z][a-z]/.test(orig[i + 1]);
+        if (thirdOrPast) {
+          // "it feels like a club", "the council backs the scheme", "the cafe runs at a loss", "cash runs out"
+          if (!/s$/.test(w)) continue;
+          var single = SINGULAR_PRONOUNS[subj] || (!plural && !DETERMINERS[subj]);
+          var nounPhrase = SINGULAR_PRONOUNS[subj] || (k > 0 && NOUN_DETS[toks[k - 1]]);
+          if (single && (objectNext || (nounPhrase && prepNext))) return w;
+          continue;
+        }
+        // "students join for the socials", "prices look high", "young buyers trust reviews"
+        if (plural && (objectNext || prepNext || nameNext || LINKING[base] || (/s$/.test(next) && !/ss$/.test(next)))) return w;
         continue;
       }
       if (!AMBIGUOUS[base]) {
@@ -2265,6 +2284,7 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
   var MONTHS_SRC = '(Jan(uary)?|Feb(ruary)?|Mar(ch)?|Apr(il)?|May|June?|July?|Aug(ust)?|Sept?(ember)?|Oct(ober)?|Nov(ember)?|Dec(ember)?|JAN(UARY)?|FEB(RUARY)?|MAR(CH)?|APR(IL)?|MAY|JUNE?|JULY?|AUG(UST)?|SEPT?(EMBER)?|OCT(OBER)?|NOV(EMBER)?|DEC(EMBER)?)';
   var DAY_THEN_MONTH_RE = new RegExp('^\\s+(of\\s+)?' + MONTHS_SRC + '\\b');
   var MONTH_THEN_DAY_RE = new RegExp('\\b' + MONTHS_SRC + '\\.?\\s+$');
+  var THE_MONTH_RE = new RegExp('\\b[Tt]he\\s+' + MONTHS_SRC + '\\.?\\s+$');
   var DATE_END_RE = /^\s*($|[,.;:)!?]|\d{4}\b|(and|or|to|until|till|at|for|from|in|on|by|with|before|after)\b)/;
 
   function findNumbers(text) {
@@ -2287,7 +2307,8 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       if (unit === 'num' && !scaleWord && !dec && digits.indexOf(',') < 0 && /^(19|20)\d\d$/.test(plain)) unit = 'year';
       if (unit === 'num' && !scaleWord && !dec && !unitWord && value >= 1 && value <= 31 &&
         (DAY_THEN_MONTH_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 16)) ||
-          (MONTH_THEN_DAY_RE.test(s.slice(Math.max(0, start - 16), start)) && DATE_END_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 16))))) continue;
+          (MONTH_THEN_DAY_RE.test(s.slice(Math.max(0, start - 16), start)) && (DATE_END_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 16)) ||
+            THE_MONTH_RE.test(s.slice(Math.max(0, start - 20), start)))))) continue;
       var tol;
       if (dec) tol = 0.5 / pow10(dec.length);
       else {
@@ -2495,15 +2516,15 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
       else if (REC_RE.test(t)) role = 'recommendation';
       x.role = role;
     });
-    // A references slide is back matter only when nothing but closing or appendix slides
-    // follows it before the appendix; one in the middle of the talk stays a slide like any other.
+    // A references slide is back matter, unless the talk carries on after it to its ending (a
+    // recommendation, next steps or the closing slide): then it is a slide like any other.
     var startsAt = info.length;
     for (var a = 1; a < info.length; a++) {
       if ((info[a].role === 'appendix' && !REFERENCES_RE.test(info[a].title)) || (info[a].section && APPENDIX_RE.test(info[a].section))) { startsAt = a; break; }
     }
     info.forEach(function (x, i) {
       if (x.role !== 'appendix' || !REFERENCES_RE.test(x.title)) return;
-      for (var j = i + 1; j < startsAt; j++) if (!info[j].hidden && info[j].role !== 'close' && info[j].role !== 'appendix') { x.role = 'content'; return; }
+      for (var j = i + 1; j < startsAt; j++) if (!info[j].hidden && /^(close|recommendation|nextsteps|summary)$/.test(info[j].role)) { x.role = 'content'; return; }
     });
     var from = -1;
     if (s.appendixFrom === 'auto') {
@@ -3105,26 +3126,34 @@ window.GD_SAMPLES = {"v1": "UEsDBBQAAAAIAABIgV1tOSLsPwIAAA0bAAATAAAAW0NvbnRlbnRf
     if (!pcts.length) return null;
     var ok = pcts.some(function (f) { return cands.some(function (c) { return pctFits(f, c, t); }); });
     if (ok) return null;
-    return { key: pcts[0].text, message: 'The title says ' + pcts[0].text + ', but ' + actual + '.', fix: 'Make the title and the chart agree: fix the figure, say whether it is total or yearly growth, or chart the series the title means.' };
+    return { key: pcts[0].text, message: 'The title says ' + pcts[0].text + ', but ' + actual + '.', fix: 'Make the title and the chart agree: fix the figure, say whether it is total or yearly growth (or percentage points), or chart the series the title means.' };
   }
 
   // A title percentage agrees with a series when it is the total or average change; the latest
-  // step, when the title names the latest period ("grew 25% in 2026"); or, for a series of
-  // percentages, the level it starts or ends at when the title says so ("rose to 81%").
-  var PCT_SERIES_RE = /%|\bper ?cent/i;
+  // step, when the title names the latest period ("grew 25% in 2026"); for a chart of percentages,
+  // the change in points; or the level the title says the series moved to or from ("rose to
+  // 81%", "from 12% to 18%", "reaching 64%").
   function pctFits(f, c, title) {
     var v = Math.abs(f.value), tol = f.tol + 0.5;
     var near = function (w) { return Math.abs(v - w) <= tol || Math.abs(v - w * 100) <= tol; };
     if (Math.abs(v - Math.abs(c.change)) <= tol) return true;
     if (c.cagr !== null && Math.abs(v - Math.abs(c.cagr)) <= tol) return true;
     if (c.prev !== null && c.prev !== 0 && namesPeriod(title, c.to) && Math.abs(v - Math.abs((c.last / c.prev - 1) * 100)) <= tol) return true;
-    return PCT_SERIES_RE.test(c.series || '') && saysLevel(f, title) && (near(c.first) || near(c.last));
+    // a chart of percentages: "up 3%" may mean three points
+    if (isPctSeries(c) && near(Math.abs(c.last - c.first))) return true;
+    var level = saysLevel(f, title);
+    return level === 'from' ? near(c.first) : level === 'to' ? near(c.last) : false;
   }
-  // "to 81%", "from 12%", "at 18%": the figure is a level, not a change
-  var LEVEL_BEFORE_RE = /\b(to|from|at)\s+$/i;
+  function isPctSeries(c) {
+    return /%|\bper ?cent/i.test(c.series || '') || (c.first >= 0 && c.first <= 1 && c.last >= 0 && c.last <= 1);
+  }
+  // "to 81%", "to a record 34%", "reaching 64%", "now 81%" (the end); "from 12%" (the start)
+  var LEVEL_BEFORE_RE = /\b(from|to|at|reach|reaches|reached|reaching|now|hit|hits|hitting)\s+((a|an|the)\s+)?((record|new|high|low|nearly|almost|about|around|over|under|just|roughly|some|only|below|above|more than|less than|fewer than)\s+){0,2}$/i;
   function saysLevel(f, title) {
     var t = String(title || ''), i = t.indexOf(f.text);
-    return i >= 0 && LEVEL_BEFORE_RE.test(t.slice(Math.max(0, i - 8), i));
+    if (i < 0) return '';
+    var m = LEVEL_BEFORE_RE.exec(t.slice(Math.max(0, i - 40), i));
+    return m ? (m[1].toLowerCase() === 'from' ? 'from' : 'to') : '';
   }
   function namesPeriod(title, cat) {
     var w = norm(String(cat || '')).toLowerCase();

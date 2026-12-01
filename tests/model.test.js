@@ -456,3 +456,15 @@ test('a sources slide in the middle does not start the appendix', () => {
   assert.equal(by['Sources'].inAppendix, false);
   assert.equal(by['References'].inAppendix, true);
 });
+
+test('verbs that are usually nouns still read as verbs in a sentence', () => {
+  for (const t of ['Members like the new Thursday timetable', 'The tram looks like the best option', 'Few students know the hardship fund exists',
+    'Students join for the socials', 'Option B fits our budget and timeline', 'Half dropped out before week three', 'It feels like a club, not a gym',
+    'The cafe runs at a loss every winter', 'Graduates leave London within five years', 'Prices look high next to our rivals', 'Nobody likes the new logo',
+    'Most users subscribe for a single month', 'Families book later every year']) {
+    assert.ok(M.looksLikePoint(t), t);
+  }
+  assert.deepEqual(M.findNumbers('Sign the lease before the June 30 board meeting').map((f) => f.text), []);
+  const a = M.analyse(M.readOutline('## Students want a swap shop on campus\n- 72% would use it\n## Thank you\n## References\n- Union handbook\n## Survey questions\n- Q1'), {});
+  assert.ok(a.slides.filter((s) => /References|Survey/.test(s.title)).every((s) => s.inAppendix));
+});
