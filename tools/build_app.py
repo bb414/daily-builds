@@ -53,9 +53,11 @@ def hero_sentence():
     script = (
         "const M = require(process.argv[1]); const fs = require('fs');"
         "const d = M.readPptx(new Uint8Array(fs.readFileSync(process.argv[2])), 'case-deck-v1.pptx');"
-        "process.stdout.write(M.headline(M.analyse(d, {}), true));"
+        "const brief = fs.readFileSync(process.argv[3], 'utf8');"
+        "process.stdout.write(M.headline(M.analyse(d, { brief: brief }), true));"
     )
-    res = subprocess.run(["node", "-e", script, os.path.join(SRC, "model.js"), os.path.join(SAMPLES, "case-deck-v1.pptx")],
+    res = subprocess.run(["node", "-e", script, os.path.join(SRC, "model.js"), os.path.join(SAMPLES, "case-deck-v1.pptx"),
+                          os.path.join(SAMPLES, "case-brief.txt")],
                          capture_output=True, text=True, check=True)
     return res.stdout
 
@@ -70,6 +72,7 @@ def build():
         "v2": b64(os.path.join(SAMPLES, "case-deck-v2.pptx")),
         "outline": read(os.path.join(SAMPLES, "messy-outline.md")),
         "csv": b64(os.path.join(SAMPLES, "messy-ghost-deck.csv")),
+        "brief": read(os.path.join(SAMPLES, "case-brief.txt")),
     }
     sample_js = "window.GD_SAMPLES = " + json.dumps(samples, ensure_ascii=True).replace("</", "<\\/") + ";"
     page = (shell.replace("/*__STYLE__*/", css)

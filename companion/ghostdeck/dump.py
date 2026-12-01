@@ -50,6 +50,7 @@ def dump_bytes(data, name, settings=None):
         'storyline': {'readAcross': a['storyline']['readAcross'], 'flow': a['storyline']['flow']},
         'summary': a['summary'],
         'figures': a['figures'],
+        'brief': a['brief'],
         'issuesCsv': _attempt(lambda: model.issues_csv(a, {})),
         'storylineMarkdown': _attempt(lambda: model.storyline_markdown(a, {})),
         'execSummary': _attempt(lambda: model.exec_summary(a, {})),

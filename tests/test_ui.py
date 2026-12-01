@@ -75,7 +75,7 @@ class AppTest(unittest.TestCase):
             self.assertTrue(page.is_visible("#view-%s .verdict" % v), v)
             self.assertEqual(page.get_attribute("#tab-%s" % ("story" if v == "story" else v), "aria-selected"), "true")
         self.assertIn("1 min 20 s over", page.inner_text("#view-rehearse .verdict"))
-        self.assertIn("4 to fix first", page.inner_text("#view-fixes .verdict"))
+        self.assertIn("5 to fix first", page.inner_text("#view-fixes .verdict"))
 
     def test_tabs_work_from_the_keyboard(self):
         page = self.open()
@@ -138,7 +138,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(name, "case-deck-v1-reviewed.pptx")
         comments = model.read_comments(data)
         deck = model.read_pptx(open(os.path.join(SAMPLES, "case-deck-v1.pptx"), "rb").read(), "v1")
-        a = model.analyse(deck)
+        a = model.analyse(deck, {"brief": open(os.path.join(SAMPLES, "case-brief.txt"), encoding="utf-8").read()})
         plan = model.comment_plan(deck, a, {a["issues"][0]["id"]: {"status": "fine"}})
         self.assertEqual(len(comments), sum(len(p["texts"]) for p in plan))
         self.assertIn("comments from", page.inner_text("#toast"))
@@ -149,12 +149,12 @@ class AppTest(unittest.TestCase):
         first = page.get_attribute(".issue", "data-issue")
         page.click('.issue [data-s="fixed"]')
         page.fill(".issue .note-in input", "Ava, Friday")
-        self.assertIn("1 of 29 dealt with", page.inner_text("#view-fixes .progress"))
+        self.assertIn("1 of 32 dealt with", page.inner_text("#view-fixes .progress"))
         name, csv_bytes = self.download(page, '[data-export="csv"]')
         self.assertEqual(name, "case-deck-v1-fix-list.csv")
         text = csv_bytes.decode("utf-8-sig")
         self.assertTrue(text.startswith("Slide,Priority,Area,Check,Issue,Suggested fix,Status,Note\r\n"))
-        self.assertEqual(text.count("\r\n"), 30)
+        self.assertEqual(text.count("\r\n"), 33)
         name, review = self.download(page, '[data-export="review"]')
         saved = json.loads(review)
         self.assertEqual(saved["marks"][first]["status"], "fixed")
@@ -167,7 +167,7 @@ class AppTest(unittest.TestCase):
         page2 = self.open()
         page2.set_input_files("#reviewInput", path)
         page2.wait_for_function("document.querySelector('#view-fixes') && !document.querySelector('#view-fixes').hidden")
-        self.assertIn("1 of 29 dealt with", page2.inner_text("#view-fixes .progress"))
+        self.assertIn("1 of 32 dealt with", page2.inner_text("#view-fixes .progress"))
         page2.click('[data-filter="status"][data-val="done"]')
         self.assertEqual(page2.input_value(".issue .note-in input"), "Ava, Friday")
 
@@ -209,6 +209,21 @@ class AppTest(unittest.TestCase):
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["slides"][0]["n"], 1)
         self.assertGreaterEqual(runs[0]["slides"][0]["secs"], 1)
+
+    def test_check_a_deck_against_the_brief(self):
+        page = self.open()
+        page.click('[data-view="story"]')
+        text = page.inner_text(".brief-block")
+        self.assertIn("3 questions of 6 answered in a title", text)
+        self.assertIn("No slide answers it.", text)
+        page.click(".brief-block summary")
+        page.fill("#briefBox", "1. What should the board decide now?\n2. Which city should Wrenbury launch in first?")
+        page.click('[data-action="read-brief"]')
+        self.assertIn("1 question of 2 answered in a title", page.inner_text(".brief-block"))
+        page.click('[data-view="deck"]')
+        page.click('[data-sample="outline"]')
+        page.click('[data-view="story"]')
+        self.assertIn("Paste the case brief", page.inner_text(".brief-block"))
 
     def test_settings_change_the_review(self):
         page = self.open()

@@ -38,6 +38,7 @@ DEFAULTS = {
     'speakers': [],          # names, in speaking order
     'appendixFrom': 'auto',  # 'auto', 'none' or a slide number
     'includeHidden': False,
+    'brief': '',             # the case brief or the client's questions, pasted
 }
 
 
@@ -1962,6 +1963,9 @@ CHECKS = {
     'under-time': {'area': 'timing', 'label': 'Well under the slot'},
     'slide-hog': {'area': 'timing', 'label': 'One slide takes a big share of the time'},
     'notes-gap': {'area': 'timing', 'label': 'Some slides have no speaker notes'},
+    'brief-missing': {'area': 'storyline', 'label': 'A question in the brief goes unanswered'},
+    'brief-buried': {'area': 'storyline', 'label': 'An answer to the brief is buried'},
+    'brief-number': {'area': 'storyline', 'label': 'The brief asks for a number the slide does not give'},
 }
 CHECK_ORDER = list(CHECKS)
 SEV_RANK = {'high': 0, 'medium': 1, 'low': 2}
@@ -1988,6 +1992,7 @@ def settings_from(x=None):
         a = js_parse_int(s['appendixFrom'])
         s['appendixFrom'] = 'auto' if a != a or a < 1 else a
     s['includeHidden'] = _truthy(s['includeHidden'])
+    s['brief'] = _js_head('' if s['brief'] is None else js_str(s['brief']), 8000)
     return s
 
 
@@ -2120,6 +2125,7 @@ def analyse(deck, settings_in=None):
     flow = [x for x in presented if x['role'] not in ('title', 'agenda', 'divider', 'close', 'appendix')]
 
     _storyline_checks(deck, info, presented, flow, sections, s, add)
+    brief = _brief_checks(deck, info, s, add)
     _slide_checks(info, s, add)
     _number_checks(info, add)
     _term_checks(info, add)
@@ -2138,6 +2144,7 @@ def analyse(deck, settings_in=None):
         'slides': [_public_info(x) for x in info], 'sections': sections, 'issues': issues, 'timing': timing,
         'storyline': {'readAcross': read_across, 'flow': [x['n'] for x in flow]},
         'figures': _figure_ledger(info),
+        'brief': brief,
         'summary': {
             'slides': len(info), 'presented': len(presented),
             'appendix': sum(1 for x in info if x['inAppendix']), 'hidden': sum(1 for x in info if x['hidden']),
@@ -2354,6 +2361,113 @@ def _storyline_checks(deck, info, presented, flow, sections, s, add):
                 add('summary-unbacked', 'medium', summary['n'], '-'.join(bs[:6]) or js_str(k),
                     'Executive summary point %s, "%s", is not the title of any later slide, so nothing in the deck visibly proves it.' % (k + 1, clip(b['text'], 90)),
                     'Give it a slide whose title makes the same claim, or cut it from the summary.')
+
+
+# ----------------------------------------------------------------------
+# Against the brief: every question the brief asks should have a slide
+# whose title answers it
+# ----------------------------------------------------------------------
+_ASK_START_RE = _rx(r'^(recommend|assess|estimate|identify|propose|evaluate|outline|explain|describe|consider|advise|set out|analyse|analyze|determine|decide|calculate|suggest|develop|design|size|quantify|prioritise|prioritize|compare|plan|present|show)\b', 'i')
+_ASK_BULLET_RE = _rx(r'^([-*+\u2022]|\(?\d+[.)]|\(?[a-h][.)])\s+', 'i')
+_ASK_GENERIC = _set_of('what which how why when who whom should would could team please provide include presentation slide deck case '
+                       'recommend recommendation main key need consider assess identify explain describe outline discuss give make firm company client also each any '
+                       'answer question set out present show think best way now today currently')
+_NUMBER_CUE_RE = _rx(r'\b(how (large|big|much|many|long)|size|sizing|estimate|forecast|cost|costs|price|pricing|charge|revenue|budget|payback|pay back|investment|invest|return|profit|margin|market share|break ?even|npv|roi)\b', 'i')
+_ASK_Q_RE = _rx(r'[^?]*\?')
+_ASK_LEAD_RE = _rx(r'^[,;:.\s]+')
+_ASK_TAIL_RE = _rx(r'[.;:]+$')
+_NL_RE = _rx(r'\r\n?')
+
+
+def read_brief(text):
+    """The questions and tasks in a pasted brief."""
+    asks = []
+    for line in _NL_RE.sub('\n', '' if text is None else str(text)).split('\n'):
+        raw = norm(line)
+        if not raw:
+            continue
+        bullet = bool(_ASK_BULLET_RE.search(raw))
+        t = _ASK_BULLET_RE.sub('', raw, count=1)
+        if '?' in t:
+            for q in _ASK_Q_RE.findall(t):
+                q = norm(_ASK_LEAD_RE.sub('', q, count=1))
+                if count_words(q) >= 3:
+                    asks.append(q)
+            continue
+        if (bullet or _ASK_START_RE.search(t)) and count_words(t) >= 4:
+            asks.append(_ASK_TAIL_RE.sub('', t, count=1))
+    return asks[:20]
+
+
+def _brief_checks(deck, info, s, add):
+    asks = read_brief(s['brief'])
+    if not asks:
+        return {'asks': []}
+    named = set(content_stems(deck.get('title') or '') + content_stems(info[0]['title'] if info else ''))
+    cands = [x for x in info if (x['presented'] or x['inAppendix']) and not x['hidden'] and x['role'] in CONTENTISH]
+    sets = []
+    for x in cands:
+        t = set(content_stems(x['title']))
+        body = [p['text'] for p in x['raw']['paras']]
+        for tb in x['raw']['tables']:
+            for r in tb['rows']:
+                body += r
+        for c in x['raw']['charts']:
+            body.append(c['title'])
+            body += [se['name'] for se in c['series']]
+        b = set(content_stems(' '.join(body)))
+        figs = len([f for f in x['figTitle'] + x['figBody'] + x['figTables'] if f['unit'] != 'year']) + x['charts']
+        sets.append({'x': x, 't': t, 'b': b, 'figs': figs})
+    df = {}
+    for st in sets:
+        for w in st['t'] | st['b']:
+            df[w] = df.get(w, 0) + 1
+    out = []
+    for qi, q in enumerate(asks):
+        stems = [w for w in uniq(content_stems(q)) if w not in _ASK_GENERIC and w not in named]
+        if not stems:
+            continue
+        best, best_score, best_t, best_all = None, 0, 0, 0
+        for st in sets:
+            t_shared = all_ = 0
+            score = 0
+            for w in stems:
+                if w in st['t']:
+                    t_shared += 1
+                    all_ += 1
+                    score += 2 / df[w]
+                elif w in st['b']:
+                    all_ += 1
+                    score += 1 / df[w]
+            if st['x']['inAppendix']:
+                score = score / 2
+            if score > best_score:
+                best, best_score, best_t, best_all = st, score, t_shared, all_
+        tc = best_t / len(stems) if best else 0
+        cc = best_all / len(stems) if best else 0
+        status = 'missing'
+        if best and not best['x']['inAppendix'] and tc >= 0.5:
+            status = 'answered'
+        elif best and (cc >= 0.5 or (tc > 0 and cc >= 0.34)):
+            status = 'buried'
+        needs_number = bool(_NUMBER_CUE_RE.search(q))
+        has_number = best['figs'] > 0 if best else False
+        out.append({'text': q, 'status': status, 'slide': None if status == 'missing' else best['x']['n'], 'needsNumber': needs_number,
+                    'hasNumber': has_number, 'appendix': bool(best and best['x']['inAppendix'])})
+        key = '-'.join(stems[:6]) or str(qi)
+        if status == 'missing':
+            add('brief-missing', 'high', None, key, 'The brief asks "' + clip(q, 120) + '", but no slide answers it.',
+                'Add a slide whose title gives the answer, or say on the summary slide why it is out of scope.')
+        elif status == 'buried':
+            n = best['x']['n']
+            add('brief-buried', 'medium', n, key, 'The brief asks "' + clip(q, 120) + '". Slide ' + str(n)
+                + (' answers it, but only in the appendix.' if best['x']['inAppendix'] else ' touches on it only in its body, so a reader skimming the titles never sees the answer.'),
+                'Give the answer its own title, for example on slide ' + str(n) + '.')
+        if status != 'missing' and needs_number and not has_number:
+            n = best['x']['n']
+            add('brief-number', 'medium', n, key, 'The brief asks "' + clip(q, 120) + '", which needs a figure, but slide ' + str(n) + ' gives none.',
+                'Put the number on the slide, with how it was worked out and its source.')
+    return {'asks': out}
 
 
 def plural(n, w):

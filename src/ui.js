@@ -69,7 +69,7 @@
       else deck = G.readAny(b64(SAMPLES.csv), 'messy-ghost-deck.csv');
     } catch (e) { showLoadError(e); return; }
     state.sample = key;
-    setDeck(deck, bytes, { isSample: true });
+    setDeck(deck, bytes, { isSample: true, brief: key === 'v1' || key === 'v2' ? SAMPLES.brief : '' });
   }
 
   function setDeck(deck, bytes, opts) {
@@ -82,7 +82,10 @@
     state.rehearsals = opts.rehearsals || [];
     stopClock();
     if (opts.settings) state.settings = G.settingsFrom(opts.settings);
-    else if (state.settings.appendixFrom !== 'auto' && state.settings.appendixFrom !== 'none') state.settings.appendixFrom = 'auto';
+    else {
+      if (state.settings.appendixFrom !== 'auto' && state.settings.appendixFrom !== 'none') state.settings.appendixFrom = 'auto';
+      state.settings.brief = opts.brief || '';
+    }
     state.loadError = null;
     state.editing = null;
     state.compare = null;
@@ -291,7 +294,13 @@
         var x = slideByN(n);
         out.push('<li value="' + n + '">' + h(state.newTitles[n] || x.title || '(no title)') + (x.verdict === 'label' && !state.newTitles[n] ? ' <em>(label)</em>' : '') + '</li>');
       });
-      out.push('</ol><h2>Fix list</h2><table><thead><tr><th></th><th>Slide</th><th>Issue</th><th>Fix</th></tr></thead><tbody>');
+      out.push('</ol>');
+      if (a.brief.asks.length) {
+        out.push('<h2>Against the brief</h2><ol>');
+        a.brief.asks.forEach(function (q) { out.push('<li>' + h(q.text) + ' <em>(' + h(BRIEF_STATUS[q.status].text(q)) + ')</em></li>'); });
+        out.push('</ol>');
+      }
+      out.push('<h2>Fix list</h2><table><thead><tr><th></th><th>Slide</th><th>Issue</th><th>Fix</th></tr></thead><tbody>');
       a.issues.forEach(function (it) {
         var st = markOf(it.id);
         out.push('<tr><td><span class="box"></span>' + (st === 'open' ? '' : h(st === 'fixed' ? 'Fixed' : 'Fine')) + '</td><td>' + h(it.slide || (it.slides.length ? G.listSlides(it.slides) : 'Deck')) + '</td><td><strong>' + h(SEV_NAME[it.severity]) + ':</strong> ' + h(it.message) + '</td><td>' + h(it.fix) + '</td></tr>');
@@ -525,6 +534,34 @@
     return '<span class="badge hi">Still reads as a label</span> Say what about it: who does what, or what changed and by how much.';
   }
 
+  var BRIEF_STATUS = {
+    answered: { tick: 'ok', mark: '&#10003;', text: function (q) { return 'Answered by the title of slide ' + q.slide + '.'; } },
+    buried: { tick: 'warn', mark: '!', text: function (q) { return q.appendix ? 'Only in the appendix, on slide ' + q.slide + '.' : 'Only in the body of slide ' + q.slide + ', not in a title.'; } },
+    missing: { tick: 'bad', mark: '!', text: function () { return 'No slide answers it.'; } }
+  };
+  function briefHtml() {
+    var a = state.analysis, asks = a.brief.asks, has = !!state.settings.brief;
+    var out = ['<h2 class="block">Against the brief</h2>'];
+    if (asks.length) {
+      var gaps = asks.filter(function (q) { return q.status !== 'answered' || (q.needsNumber && !q.hasNumber); }).length;
+      out.push('<p class="help" style="margin-top:0">' + (gaps ? plural(asks.length - gaps, 'question') + ' of ' + asks.length + ' answered in a title.' : 'All ' + asks.length + ' questions are answered in a title.') + '</p><ul class="checks">');
+      asks.forEach(function (q) {
+        var st = BRIEF_STATUS[q.status];
+        var noNum = q.status !== 'missing' && q.needsNumber && !q.hasNumber;
+        out.push('<li><span class="tick ' + (noNum && st.tick === 'ok' ? 'warn' : st.tick) + '" aria-hidden="true">' + (noNum && st.tick === 'ok' ? '!' : st.mark) + '</span><div><strong>' + h(q.text) + '</strong><span class="d">' +
+          h(st.text(q)) + (noNum ? ' It asks for a figure, but the slide gives none.' : '') + (q.slide ? ' <button type="button" class="btn-link" data-slide-goto="' + q.slide + '">See slide ' + q.slide + '</button>' : '') + '</span></div></li>');
+      });
+      out.push('</ul>');
+    } else if (has) {
+      out.push('<p class="help" style="margin-top:0">No questions found in the brief. Put each question on its own line, ending with a question mark, or as a bullet.</p>');
+    } else {
+      out.push('<p class="help" style="margin-top:0">Paste the case brief, the client\'s questions or the judging criteria, and each question is checked for a slide whose title answers it.</p>');
+    }
+    out.push('<details class="fold"' + (has ? '' : ' open') + '><summary>' + (has ? 'Edit the brief' : 'Paste the brief') + '</summary><label class="sr" for="briefBox">Brief</label><textarea class="paste" id="briefBox" placeholder="1. How large is the market?&#10;2. Which city should we launch in first?&#10;3. What should the board decide?">' + h(state.settings.brief) + '</textarea>' +
+      '<p class="editor-actions" style="margin-top:8px"><button type="button" class="btn" data-action="read-brief">Check against this brief</button>' + (has ? '<button type="button" class="btn-link" data-action="clear-brief">Remove the brief</button>' : '') + '</p></details>');
+    return '<div class="brief-block">' + out.join('') + '</div>';
+  }
+
   function structureHtml() {
     var a = state.analysis;
     function find(check) { return a.issues.filter(function (it) { return it.check === check; }); }
@@ -536,7 +573,7 @@
       { name: 'Each point once', bad: find('duplicate-title'), ok: 'No two slides make the same point.' },
       { name: 'One title style', bad: find('title-style'), ok: 'Titles use one case and one rule for full stops.' }
     ];
-    var out = ['<h2 class="block">Structure</h2><ul class="checks">'];
+    var out = [briefHtml(), '<h2 class="block block-gap">Structure</h2><ul class="checks">'];
     rows.forEach(function (r) {
       var open = r.bad.filter(function (it) { return markOf(it.id) === 'open'; });
       var sev = open.some(function (it) { return it.severity !== 'low'; }) ? 'bad' : open.length ? 'warn' : 'ok';
@@ -1015,6 +1052,13 @@
       if (d.action === 'template') { doExport('template'); return; }
       if (d.action === 'compare') { $('#compareInput').click(); return; }
       if (d.action === 'close-compare') { state.compare = null; renderDeck(); return; }
+      if (d.action === 'read-brief' || d.action === 'clear-brief') {
+        setSetting('brief', d.action === 'clear-brief' ? '' : $('#briefBox').value);
+        var blk = $('.brief-block');
+        if (blk) { blk.scrollIntoView({ block: 'nearest' }); var hd = $('h2', blk); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); } }
+        toast(d.action === 'clear-brief' ? 'Brief removed' : 'Checked against the brief', d.action === 'clear-brief' ? 'The questions are no longer checked.' : plural(state.analysis.brief.asks.length, 'question') + ' found. Gaps are on the Fix list too.');
+        return;
+      }
       if (d.action === 'resume') { var sr = storedReview(); if (sr) openReviewBytes(G.encodeUtf8(sr.raw), sr.name); return; }
       if (d.action === 'read-paste') {
         var txt = $('#pasteBox').value;

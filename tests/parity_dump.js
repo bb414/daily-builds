@@ -46,6 +46,7 @@ function dump(file, settings) {
   out.storyline = { readAcross: a.storyline.readAcross, flow: a.storyline.flow };
   out.summary = a.summary;
   out.figures = a.figures;
+  out.brief = a.brief;
   out.issuesCsv = attempt(function () { return M.issuesCsv(a, {}); });
   out.storylineMarkdown = attempt(function () { return M.storylineMarkdown(a, {}); });
   out.execSummary = attempt(function () { return M.execSummary(a, {}); });

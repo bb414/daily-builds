@@ -28,6 +28,8 @@ VARIANTS = [
     {},
     {'mode': 'read'},
     {'minutes': 7, 'speakers': ['Ava', 'Ben', 'Cara']},
+    {'brief': open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'samples', 'case-brief.txt'), encoding='utf-8').read()},
+    {'brief': 'Questions:\n- Estimate the market size?\n- Recommend a launch city\n(a) What should we charge? And how many members will join?\nPlease present for 8 minutes.'},
     {'appendixFrom': 'none', 'includeHidden': True},
 ]
 

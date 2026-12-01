@@ -379,3 +379,20 @@ test('the review as PowerPoint comments, on top of comments already there', () =
   assert.match(authors, new RegExp('lastIdx="' + (r.comments + r2.comments) + '"'));
   assert.equal(M.readComments(r2.bytes).length, r.comments + r2.comments);
 });
+
+test('the brief: questions are found and checked against the titles', () => {
+  const brief = fs.readFileSync(path.join(SAMPLES, 'case-brief.txt'), 'utf8');
+  assert.equal(M.readBrief(brief).length, 6, 'context lines and the time limit are not questions');
+  assert.deepEqual(M.readBrief('Estimate the size of the market\nSome background text here.\n- Propose a price for students\nWhy now? And who pays?'),
+    ['Estimate the size of the market', 'Propose a price for students', 'And who pays?']);
+  const by = (a) => Object.fromEntries(a.brief.asks.map((q) => [q.text.split(' ').slice(0, 3).join(' '), q.status]));
+  const a1 = M.analyse(v1(), { brief });
+  assert.deepEqual(by(a1), { 'How large is': 'buried', 'Which city should': 'answered', 'What price should': 'buried', 'What are the': 'answered', 'How much investment': 'answered', 'What should the': 'missing' });
+  assert.ok(checks(a1).includes('brief-missing') && checks(a1).includes('brief-buried'));
+  const a2 = M.analyse(v2(), { brief });
+  assert.equal(a2.brief.asks.filter((q) => q.status === 'answered').length, 5);
+  assert.equal(a2.brief.asks.find((q) => /price/.test(q.text)).status, 'missing');
+  assert.deepEqual(M.analyse(v1(), {}).brief.asks, []);
+  const noNumber = M.analyse(M.readOutline('## Brighton is the best city to launch first\n- Students like it\n## How we will price it\n- Cheaper than the bus'), { brief: 'How much should we charge per month for it?' });
+  assert.ok(checks(noNumber).includes('brief-number') || checks(noNumber).includes('brief-missing'));
+});

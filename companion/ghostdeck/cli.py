@@ -106,6 +106,8 @@ def settings_of(args):
             s[key] = getattr(args, attr)
     if getattr(args, 'include_hidden', False):
         s['includeHidden'] = True
+    if getattr(args, 'brief', None):
+        s['brief'] = model.decode_text(read_bytes(args.brief))
     return s
 
 
@@ -474,6 +476,7 @@ def build_parser():
     g.add_argument('--speakers', help='speakers in speaking order, comma separated, e.g. "Ava,Ben,Cara"')
     g.add_argument('--appendix-from', type=_appendix_from, metavar='auto|none|N', help='where the appendix starts (default auto)')
     g.add_argument('--include-hidden', action='store_true', help='count hidden slides as presented')
+    g.add_argument('--brief', metavar='FILE', help='a text file with the case brief or the client\'s questions, to check each one is answered')
 
     parser = argparse.ArgumentParser(prog='ghostdeck', description='Review a slide deck before it goes out: storyline, slides, numbers and timing.')
     sub = parser.add_subparsers(dest='command', required=True, metavar='COMMAND')
