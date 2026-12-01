@@ -94,6 +94,26 @@ class FormatsTest(unittest.TestCase):
             if NODE:
                 self.assertEqual(json.loads(json.dumps(dump.dump(path, {}))), js_dump(path), path)
 
+    def test_csv_exports_parse_as_spreadsheets(self):
+        import csv
+        import io
+        deck = model.read_pptx(open(os.path.join(ROOT, "samples", "case-deck-v1.pptx"), "rb").read(), "v1")
+        brief = open(os.path.join(ROOT, "samples", "case-brief.txt"), encoding="utf-8").read()
+        a = model.analyse(deck, {"brief": brief, "speakers": ["Ava", "Ben"]})
+        marks = {a["issues"][0]["id"]: {"status": "fixed", "note": 'Ava: "done", 3 Dec\nchecked'}}
+        rows = list(csv.reader(io.StringIO(model.issues_csv(a, marks), newline="")))
+        self.assertEqual(len(rows), len(a["issues"]) + 1)
+        self.assertTrue(all(len(r) == 8 for r in rows))
+        self.assertEqual(rows[1][6:], ["Fixed", 'Ava: "done", 3 Dec\nchecked'])
+        run = list(csv.reader(io.StringIO(model.run_sheet_csv(a), newline="")))
+        self.assertEqual(len(run), len(a["timing"]["rows"]) + 1)
+        self.assertEqual({r[3] for r in run[1:]}, {"Ava", "Ben"})
+        runs = [{"at": "x", "slides": [{"n": r["n"], "secs": r["secs"]} for r in a["timing"]["rows"]]}]
+        times = list(csv.reader(io.StringIO(model.rehearsal_csv(a, runs), newline="")))
+        self.assertEqual(times[-1][:4], ["", "Total", str(a["timing"]["total"]), str(a["timing"]["total"])])
+        templ = list(csv.reader(io.StringIO(model.template_csv(), newline="")))
+        self.assertEqual(templ[0], ["Slide", "Section", "Title", "Body", "Notes", "Source", "Speaker"])
+
     def test_the_odp_sample(self):
         deck = model.read_any(open(os.path.join(ROOT, "samples", "impress-deck.odp"), "rb").read(), "impress-deck.odp")
         self.assertEqual(deck["kind"], "odp")

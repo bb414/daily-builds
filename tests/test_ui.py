@@ -280,6 +280,25 @@ class AppTest(unittest.TestCase):
         page.click('[data-filter="status"][data-val="all"]')
         self.assertLess(page.evaluate("performance.now()") - t0, 2500)
 
+    def test_print_the_review_pack_and_cue_cards(self):
+        page = self.open()
+        page.evaluate("window.print = () => { window.__printed = (window.__printed || 0) + 1; }")
+        page.click('[data-view="fixes"]')
+        page.click('[data-export="print"]')
+        page.wait_for_function("window.__printed === 1")
+        pack = page.inner_text("#printPack")
+        self.assertIn("The storyline, title by title", pack)
+        self.assertIn("Against the brief", pack)
+        self.assertIn("Fix list", pack)
+        page.emulate_media(media="print")
+        self.assertTrue(page.is_visible("#printPack"))
+        self.assertTrue(page.is_hidden("main"))
+        page.emulate_media(media="screen")
+        page.click('[data-view="rehearse"]')
+        page.click('[data-export="cards"]')
+        page.wait_for_function("window.__printed === 2")
+        self.assertEqual(page.locator("#printPack .card").count(), 18)
+
     def test_settings_change_the_review(self):
         page = self.open()
         page.click('[data-set="mode"][data-val="read"]')
