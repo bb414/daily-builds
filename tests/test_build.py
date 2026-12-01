@@ -38,7 +38,7 @@ class BuildTest(unittest.TestCase):
         code = ("import runpy, sys; sys.argv=['x']; ns = runpy.run_path(%r, run_name='lib');"
                 "import os; ns['HERE'] = %r; ns['main'].__globals__['HERE'] = %r; ns['main']()" % (script, tmp, tmp))
         subprocess.run([sys.executable, "-c", code], check=True, capture_output=True)
-        for name in ("case-deck-v1.pptx", "case-deck-v2.pptx", "canva-export.pptx", "messy-outline.md", "messy-ghost-deck.csv"):
+        for name in ("case-deck-v1.pptx", "case-deck-v2.pptx", "canva-export.pptx", "messy-outline.md", "messy-ghost-deck.csv", "impress-deck.odp"):
             with open(os.path.join(tmp, name), "rb") as a, open(os.path.join(ROOT, "samples", name), "rb") as b:
                 self.assertEqual(a.read(), b.read(), name)
 

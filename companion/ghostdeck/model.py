@@ -711,7 +711,10 @@ def read_pptx(data, file_name=''):
     names = z['byName']
     if 'ppt/presentation.xml' not in names:
         if 'content.xml' in names and 'mimetype' in names:
-            raise DeckError('odp', 'This is an OpenDocument presentation (.odp). Save it as .pptx (File, Save As, PowerPoint format) and load that.')
+            mime = js_trim(decode_text(zip_data(z, 'mimetype')))
+            if mime == 'application/vnd.oasis.opendocument.presentation':
+                return read_odp(z, file_name)
+            raise DeckError('odf', 'This is an OpenDocument file but not a presentation. Load a deck (.pptx or .odp), a CSV or an outline.')
         if any(e['name'].startswith('Index/') or e['name'] == 'index.apxl' for e in z['entries']):
             raise DeckError('keynote', 'This is a Keynote file. In Keynote choose File, Export To, PowerPoint, and load the .pptx.')
         if 'word/document.xml' in names:
@@ -1015,6 +1018,214 @@ def _read_notes(z, part):
             if s:
                 lines.append(s)
     return '\n'.join(lines)
+
+
+# ----------------------------------------------------------------------
+# .odp reader (LibreOffice Impress, and Google Slides' OpenDocument download)
+# ----------------------------------------------------------------------
+_ODF_LENGTH_RE = _rx(r'^\s*(-?[\d.]+)\s*(cm|mm|in|pt|pc|px)?\s*$')
+_ODF_PER_CM = {'cm': 1, 'mm': 0.1, 'in': 2.54, 'pt': 2.54 / 72, 'pc': 2.54 / 6, 'px': 2.54 / 96}
+_ODF_SHAPES_RE = _rx(r'^(custom-shape|rect|ellipse|polygon|path|text|caption)$')
+_ODF_HEX_RE = _rx(r'_([0-9a-f]{2})_', 'i')
+
+
+def _odf_length_cm(v):
+    m = _ODF_LENGTH_RE.match('' if v is None else str(v))
+    if not m:
+        return None
+    try:
+        x = float(m.group(1))
+    except ValueError:
+        return None
+    return x * _ODF_PER_CM[m.group(2) or 'cm']
+
+
+def _odf_para_text(p):
+    """Text of a text:p or text:h, with spaces, tabs and line breaks."""
+    out = []
+
+    def walk(el):
+        for c in el.children:
+            if not isinstance(c, XmlElement):
+                out.append(c)
+                continue
+            if c.local == 's':
+                k = js_parse_int(c.attrs.get('text:c'))
+                out.append(' ' * (1 if isinstance(k, float) and math.isnan(k) else max(1, min(k, 50))))
+                continue
+            if c.local in ('tab', 'line-break'):
+                out.append(' ')
+                continue
+            if c.local in ('note', 'page-number', 'date', 'time', 'bookmark-ref'):
+                continue
+            walk(c)
+    walk(p)
+    return norm(''.join(out))
+
+
+def _odf_paras(box):
+    """Paragraphs of a text box, with list depth as the bullet level."""
+    out = []
+
+    def walk(el, depth):
+        for c in el.children:
+            if not isinstance(c, XmlElement):
+                continue
+            if c.local in ('p', 'h'):
+                t = _odf_para_text(c)
+                if t:
+                    out.append({'text': t, 'level': max(0, min(8, depth)), 'size': 0})
+            elif c.local == 'list':
+                walk(c, depth + 1)
+            elif c.local in ('list-item', 'list-header', 'section'):
+                walk(c, depth)
+    walk(box, -1)
+    return out
+
+
+def _odf_chart(z, href):
+    folder = href[2:] if href.startswith('./') else href
+    if folder.endswith('/'):
+        folder = folder[:-1]
+    x = _xml_part(z, folder + '/content.xml')
+    if x is None:
+        return None
+    chart = find_first(x['doc'], 'chart')
+    if chart is None or chart.name != 'chart:chart':
+        found = [c for c in find_all(x['doc'], 'chart') if c.name == 'chart:chart']
+        chart = found[0] if found else None
+    if chart is None:
+        return None
+    cls = str(chart.attrs.get('chart:class') or '')
+    if cls.startswith('chart:'):
+        cls = cls[6:]
+    ctype = 'pie' if cls in ('circle', 'ring') else cls if cls in ('line', 'area') else 'scatter' if cls == 'scatter' else 'bar'
+    title_el = kid(chart, 'title')
+    table = find_first(chart, 'table')
+    rows = []
+    for tr in find_all(table, 'table-row'):
+        cells = []
+        for tc in kids(tr, 'table-cell'):
+            rep_n = js_parse_int(tc.attrs.get('table:number-columns-repeated'))
+            val = num_from_string(tc.attrs['office:value']) if 'office:value' in tc.attrs else None
+            txt = norm(' '.join(_odf_para_text(p) for p in find_all(tc, 'p')))
+            for _ in range(1 if isinstance(rep_n, float) and math.isnan(rep_n) else min(rep_n, 50)):
+                cells.append({'text': txt, 'value': val})
+        rows.append(cells)
+    if len(rows) < 2:
+        return None
+    head, body = rows[0], rows[1:]
+    series = []
+    for c in range(1, len(head)):
+        vals = []
+        for r in body:
+            if c < len(r):
+                vals.append(r[c]['value'] if r[c]['value'] is not None else num_from_string(r[c]['text']))
+            else:
+                vals.append(None)
+        series.append({'name': head[c]['text'], 'cats': [r[0]['text'] if r else '' for r in body], 'vals': vals})
+    title = norm(' '.join(_odf_para_text(p) for p in find_all(title_el, 'p'))) if title_el is not None else ''
+    return {'type': ctype, 'dir': '', 'title': title, 'series': series}
+
+
+def read_odp(z, file_name=''):
+    """Read an OpenDocument presentation into a deck."""
+    warnings = []
+    content = _xml_part(z, 'content.xml')
+    hidden_style = set()
+    for st in find_all(content['doc'], 'style'):
+        if st.attrs.get('style:family') != 'drawing-page':
+            continue
+        pr = kid(st, 'drawing-page-properties')
+        if pr is not None and pr.attrs.get('presentation:visibility') == 'hidden':
+            hidden_style.add(st.attrs.get('style:name'))
+    page_h = 19.05
+    styles_x = _xml_part(z, 'styles.xml')
+    pl = find_first(styles_x['doc'], 'page-layout-properties') if styles_x is not None else None
+    if pl is not None and _odf_length_cm(pl.attrs.get('fo:page-height')):
+        page_h = _odf_length_cm(pl.attrs.get('fo:page-height'))
+    title = ''
+    meta = _xml_part(z, 'meta.xml')
+    if meta is not None:
+        title = norm(text_of(find_first(meta['doc'], 'title')))
+    pres = [e for e in find_all(content['doc'], 'presentation') if e.name == 'office:presentation']
+    pages = kids(pres[0], 'page') if pres else []
+    slides = []
+    for i, pg in enumerate(pages):
+        slide = new_slide(i + 1)
+        slide['hidden'] = pg.attrs.get('draw:style-name') in hidden_style
+        master = str(pg.attrs.get('draw:master-page-name') or '').replace('_20_', ' ')
+        slide['layout'] = norm(_ODF_HEX_RE.sub(lambda m: chr(int(m.group(1), 16)), master))
+        shapes = []
+
+        def walk(el):
+            for c in el.children:
+                if not isinstance(c, XmlElement):
+                    continue
+                if c.local == 'notes':
+                    texts = ['\n'.join(p['text'] for p in _odf_paras(kid(c2, 'text-box') or c2))
+                             for c2 in find_all(c, 'frame') if c2.attrs.get('presentation:class') == 'notes']
+                    slide['notes'] = '\n'.join(t for t in texts if t)
+                    continue
+                if c.local == 'g':
+                    walk(c)
+                    continue
+                cls = c.attrs.get('presentation:class') or None
+                if cls in ('page-number', 'footer', 'date-time', 'header', 'page'):
+                    continue
+                y = _odf_length_cm(c.attrs.get('svg:y'))
+                if c.local == 'frame':
+                    obj, tbl, box, img = kid(c, 'object'), kid(c, 'table'), kid(c, 'text-box'), kid(c, 'image')
+                    if obj is not None:
+                        try:
+                            ch = _odf_chart(z, obj.attrs.get('xlink:href') or '')
+                            if ch:
+                                slide['charts'].append(ch)
+                        except Exception:
+                            warnings.append({'slide': slide['n'], 'message': 'A chart on slide %d could not be read, so its numbers were not checked.' % slide['n']})
+                        continue
+                    if tbl is not None:
+                        rows = [[norm(' '.join(_odf_para_text(p) for p in find_all(tc, 'p'))) for tc in kids(tr, 'table-cell')]
+                                for tr in kids(tbl, 'table-row') + find_all(kid(tbl, 'table-rows'), 'table-row')]
+                        if rows:
+                            slide['tables'].append({'rows': rows})
+                        continue
+                    if box is not None:
+                        shapes.append({'cls': cls, 'paras': _odf_paras(box), 'y': y})
+                        continue
+                    if img is not None:
+                        slide['images'] += 1
+                    continue
+                if _ODF_SHAPES_RE.search(c.local):
+                    paras = _odf_paras(c)
+                    if paras:
+                        shapes.append({'cls': cls, 'paras': paras, 'y': y})
+        walk(pg)
+        title_shape = next((sh for sh in shapes if sh['cls'] == 'title'), None)
+        if title_shape is not None:
+            slide['title'] = norm(' '.join(p['text'] for p in title_shape['paras']))
+            slide['titleSource'] = 'placeholder' if slide['title'] else 'empty'
+        else:
+            cands = [sh for sh in shapes
+                     if (not sh['cls'] or sh['cls'] in ('outline', 'text'))
+                     and 1 <= count_words(' '.join(p['text'] for p in sh['paras'])) <= 30
+                     and sh['y'] is not None and sh['y'] < page_h * 0.3]
+            cands = sorted(cands, key=lambda sh: sh['y'])
+            if cands:
+                title_shape = cands[0]
+                slide['title'] = norm(' '.join(p['text'] for p in title_shape['paras']))
+                slide['titleSource'] = 'guessed'
+        for sh in shapes:
+            if sh is title_shape:
+                continue
+            base = 'subtitle' if sh['cls'] == 'subtitle' else 'body'
+            for p in sh['paras']:
+                slide['paras'].append({'text': p['text'], 'level': p['level'], 'kind': _para_kind(p['text'], base)})
+        slides.append(slide)
+    if not slides:
+        raise DeckError('no-slides', 'The deck has no slides to read.')
+    return {'kind': 'odp', 'name': file_name or 'deck.odp', 'title': title, 'slides': slides,
+            'sectionSource': 'none', 'warnings': warnings, 'size': None}
 
 
 # ----------------------------------------------------------------------

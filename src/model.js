@@ -604,7 +604,11 @@
     if (kind !== 'zip') throw DeckError('not-pptx', 'This file is not a .pptx deck. Load a .pptx, a ghost-deck CSV, or paste an outline.');
     var zip = readZip(bytes);
     if (!zip.byName['ppt/presentation.xml']) {
-      if (zip.byName['content.xml'] && zip.byName['mimetype']) throw DeckError('odp', 'This is an OpenDocument presentation (.odp). Save it as .pptx (File, Save As, PowerPoint format) and load that.');
+      if (zip.byName['content.xml'] && zip.byName['mimetype']) {
+        var mime = decodeText(zipData(zip, 'mimetype')).trim();
+        if (mime === 'application/vnd.oasis.opendocument.presentation') return readOdp(zip, fileName);
+        throw DeckError('odf', 'This is an OpenDocument file but not a presentation. Load a deck (.pptx or .odp), a CSV or an outline.');
+      }
       var keynote = zip.entries.some(function (e) { return e.name.indexOf('Index/') === 0 || e.name === 'index.apxl'; });
       if (keynote) throw DeckError('keynote', 'This is a Keynote file. In Keynote choose File, Export To, PowerPoint, and load the .pptx.');
       if (zip.byName['word/document.xml']) throw DeckError('docx', 'This is a Word document, not a deck. Paste its headings as an outline instead.');
@@ -890,6 +894,168 @@
       });
     });
     return lines.join('\n');
+  }
+
+  // ------------------------------------------------------------------
+  // .odp reader (LibreOffice Impress, and Google Slides' OpenDocument download)
+  // ------------------------------------------------------------------
+  function odfLengthCm(v) {
+    var m = /^\s*(-?[\d.]+)\s*(cm|mm|in|pt|pc|px)?\s*$/.exec(String(v == null ? '' : v));
+    if (!m) return null;
+    var x = Number(m[1]);
+    var per = { cm: 1, mm: 0.1, in: 2.54, pt: 2.54 / 72, pc: 2.54 / 6, px: 2.54 / 96 }[m[2] || 'cm'];
+    return x * per;
+  }
+
+  // Text of a text:p or text:h, with spaces, tabs and line breaks
+  function odfParaText(p) {
+    var s = '';
+    (function walk(el) {
+      el.children.forEach(function (c) {
+        if (!isEl(c)) { s += c.text; return; }
+        if (c.local === 's') { var k = parseInt(c.attrs['text:c'], 10); s += new Array((isNaN(k) ? 1 : Math.max(1, Math.min(k, 50))) + 1).join(' '); return; }
+        if (c.local === 'tab' || c.local === 'line-break') { s += ' '; return; }
+        if (c.local === 'note' || c.local === 'page-number' || c.local === 'date' || c.local === 'time' || c.local === 'bookmark-ref') return;
+        walk(c);
+      });
+    })(p);
+    return norm(s);
+  }
+
+  // Paragraphs of a text box, with list depth as the bullet level
+  function odfParas(box) {
+    var out = [];
+    (function walk(el, depth) {
+      el.children.forEach(function (c) {
+        if (!isEl(c)) return;
+        if (c.local === 'p' || c.local === 'h') { var t = odfParaText(c); if (t) out.push({ text: t, level: Math.max(0, Math.min(8, depth)), size: 0 }); return; }
+        if (c.local === 'list') { walk(c, depth + 1); return; }
+        if (c.local === 'list-item' || c.local === 'list-header' || c.local === 'section') { walk(c, depth); return; }
+      });
+    })(box, -1);
+    return out;
+  }
+
+  function odfChart(zip, href) {
+    var dir = href.replace(/^\.\//, '').replace(/\/$/, '');
+    var x = xmlPart(zip, dir + '/content.xml');
+    if (!x) return null;
+    var chart = findFirst(x.doc, 'chart');
+    if (!chart || chart.name !== 'chart:chart') {
+      chart = findAll(x.doc, 'chart').filter(function (c) { return c.name === 'chart:chart'; })[0] || null;
+    }
+    if (!chart) return null;
+    var cls = String(chart.attrs['chart:class'] || '').replace(/^chart:/, '');
+    var type = cls === 'circle' || cls === 'ring' ? 'pie' : cls === 'line' || cls === 'area' ? cls : cls === 'scatter' ? 'scatter' : 'bar';
+    var titleEl = kid(chart, 'title');
+    var table = findFirst(chart, 'table');
+    var rows = [];
+    findAll(table, 'table-row').forEach(function (tr) {
+      var cells = [];
+      kids(tr, 'table-cell').forEach(function (tc) {
+        var rep = parseInt(tc.attrs['table:number-columns-repeated'], 10);
+        var val = tc.attrs['office:value'] !== undefined ? numFromString(tc.attrs['office:value']) : null;
+        var txt = norm(findAll(tc, 'p').map(odfParaText).join(' '));
+        for (var r = 0; r < (isNaN(rep) ? 1 : Math.min(rep, 50)); r++) cells.push({ text: txt, value: val });
+      });
+      rows.push(cells);
+    });
+    if (rows.length < 2) return null;
+    var head = rows[0], body = rows.slice(1);
+    var series = [];
+    for (var c = 1; c < head.length; c++) {
+      series.push({
+        name: head[c].text,
+        cats: body.map(function (r) { return r[0] ? r[0].text : ''; }),
+        vals: body.map(function (r) { return r[c] ? (r[c].value !== null ? r[c].value : numFromString(r[c].text)) : null; })
+      });
+    }
+    return { type: type, dir: '', title: titleEl ? norm(findAll(titleEl, 'p').map(odfParaText).join(' ')) : '', series: series };
+  }
+
+  function readOdp(zip, fileName) {
+    var warnings = [];
+    var content = xmlPart(zip, 'content.xml');
+    var hiddenStyle = dict();
+    findAll(content.doc, 'style').forEach(function (st) {
+      if (st.attrs['style:family'] !== 'drawing-page') return;
+      var pr = kid(st, 'drawing-page-properties');
+      if (pr && pr.attrs['presentation:visibility'] === 'hidden') hiddenStyle[st.attrs['style:name']] = true;
+    });
+    var pageH = 19.05;
+    var stylesX = xmlPart(zip, 'styles.xml');
+    var pl = stylesX ? findFirst(stylesX.doc, 'page-layout-properties') : null;
+    if (pl && odfLengthCm(pl.attrs['fo:page-height'])) pageH = odfLengthCm(pl.attrs['fo:page-height']);
+    var title = '';
+    var meta = xmlPart(zip, 'meta.xml');
+    if (meta) title = norm(textOf(findFirst(meta.doc, 'title')));
+    var pres = findAll(content.doc, 'presentation').filter(function (e) { return e.name === 'office:presentation'; })[0];
+    var pages = kids(pres, 'page');
+    var slides = pages.map(function (pg, i) {
+      var slide = newSlide(i + 1);
+      slide.hidden = !!hiddenStyle[pg.attrs['draw:style-name']];
+      slide.layout = norm(String(pg.attrs['draw:master-page-name'] || '').replace(/_20_/g, ' ').replace(/_([0-9a-f]{2})_/gi, function (m, hx) { return String.fromCharCode(parseInt(hx, 16)); }));
+      var shapes = [];
+      (function walk(el) {
+        el.children.forEach(function (c) {
+          if (!isEl(c)) return;
+          if (c.local === 'notes') {
+            slide.notes = findAll(c, 'frame').filter(function (f) { return f.attrs['presentation:class'] === 'notes'; })
+              .map(function (f) { return odfParas(kid(f, 'text-box') || f).map(function (p) { return p.text; }).join('\n'); }).filter(Boolean).join('\n');
+            return;
+          }
+          if (c.local === 'g') { walk(c); return; }
+          var cls = c.attrs['presentation:class'] || null;
+          if (cls === 'page-number' || cls === 'footer' || cls === 'date-time' || cls === 'header' || cls === 'page') return;
+          var y = odfLengthCm(c.attrs['svg:y']);
+          if (c.local === 'frame') {
+            var obj = kid(c, 'object'), tbl = kid(c, 'table'), box = kid(c, 'text-box'), img = kid(c, 'image');
+            if (obj) {
+              try {
+                var ch = odfChart(zip, obj.attrs['xlink:href'] || '');
+                if (ch) slide.charts.push(ch);
+              } catch (e) { warnings.push({ slide: slide.n, message: 'A chart on slide ' + slide.n + ' could not be read, so its numbers were not checked.' }); }
+              return;
+            }
+            if (tbl) {
+              var rows = kids(tbl, 'table-row').concat(findAll(kid(tbl, 'table-rows'), 'table-row')).map(function (tr) {
+                return kids(tr, 'table-cell').map(function (tc) { return norm(findAll(tc, 'p').map(odfParaText).join(' ')); });
+              });
+              if (rows.length) slide.tables.push({ rows: rows });
+              return;
+            }
+            if (box) { shapes.push({ cls: cls, paras: odfParas(box), y: y }); return; }
+            if (img) { slide.images++; return; }
+            return;
+          }
+          if (/^(custom-shape|rect|ellipse|polygon|path|text|caption)$/.test(c.local)) {
+            var paras = odfParas(c);
+            if (paras.length) shapes.push({ cls: cls, paras: paras, y: y });
+          }
+        });
+      })(pg);
+      var titleShape = null;
+      shapes.forEach(function (sh) { if (!titleShape && sh.cls === 'title') titleShape = sh; });
+      if (titleShape) {
+        slide.title = norm(titleShape.paras.map(function (p) { return p.text; }).join(' '));
+        slide.titleSource = slide.title ? 'placeholder' : 'empty';
+      } else {
+        var cands = shapes.filter(function (sh) {
+          var w = countWords(sh.paras.map(function (p) { return p.text; }).join(' '));
+          return (!sh.cls || sh.cls === 'outline' || sh.cls === 'text') && w >= 1 && w <= 30 && sh.y !== null && sh.y < pageH * 0.3;
+        });
+        cands.sort(function (a, b) { return a.y - b.y; });
+        if (cands.length) { titleShape = cands[0]; slide.title = norm(titleShape.paras.map(function (p) { return p.text; }).join(' ')); slide.titleSource = 'guessed'; }
+      }
+      shapes.forEach(function (sh) {
+        if (sh === titleShape) return;
+        var base = sh.cls === 'subtitle' ? 'subtitle' : 'body';
+        sh.paras.forEach(function (p) { slide.paras.push({ text: p.text, level: p.level, kind: paraKind(p.text, base) }); });
+      });
+      return slide;
+    });
+    if (!slides.length) throw DeckError('no-slides', 'The deck has no slides to read.');
+    return { kind: 'odp', name: fileName || 'deck.odp', title: title, slides: slides, sectionSource: 'none', warnings: warnings, size: null };
   }
 
   // ------------------------------------------------------------------
@@ -2544,7 +2710,7 @@
     DeckError: DeckError, sniff: sniff, decodeText: decodeText, encodeUtf8: encodeUtf8,
     bytesToBase64: bytesToBase64, base64ToBytes: base64ToBytes, inflateRaw: inflateRaw, crc32: crc32,
     readZip: readZip, zipData: zipData, writeZip: writeZip, parseXml: parseXml,
-    readPptx: readPptx, readOutline: readOutline, readGhostCsv: readGhostCsv, parseCsv: parseCsv, readAny: readAny,
+    readPptx: readPptx, readOdp: readOdp, readOutline: readOutline, readGhostCsv: readGhostCsv, parseCsv: parseCsv, readAny: readAny,
     norm: norm, words: words, countWords: countWords, stem: stem, verbEvidence: verbEvidence, looksLikePoint: looksLikePoint,
     findNumbers: findNumbers, figuresIn: figuresIn, settingsFrom: settingsFrom, analyse: analyse, titleHelp: titleHelp,
     issuesCsv: issuesCsv, storylineMarkdown: storylineMarkdown, execSummary: execSummary, runSheetCsv: runSheetCsv,

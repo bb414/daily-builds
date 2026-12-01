@@ -58,7 +58,7 @@ def first_difference(a, b, path='$'):
 
 def sample_files():
     return [os.path.join(SAMPLES, f) for f in sorted(os.listdir(SAMPLES))
-            if f.lower().endswith(('.pptx', '.md', '.txt', '.csv'))]
+            if f.lower().endswith(('.pptx', '.odp', '.md', '.txt', '.csv'))]
 
 
 def zip_bytes(parts):

@@ -55,7 +55,7 @@ test('sniffing explains files that are not decks', () => {
   const key = M.writeZip([{ name: 'Index/Document.iwa', data: new Uint8Array(3) }]);
   assert.throws(() => M.readPptx(key, 'x.key'), (e) => e.code === 'keynote');
   const odp = M.writeZip([{ name: 'mimetype', data: M.encodeUtf8('application/vnd.oasis.opendocument.presentation') }, { name: 'content.xml', data: M.encodeUtf8('<x/>') }]);
-  assert.throws(() => M.readPptx(odp, 'x.odp'), (e) => e.code === 'odp');
+  assert.throws(() => M.readPptx(odp, 'x.odp'), (e) => e.code === 'no-slides', 'an .odp is read, and an empty one says so');
   const cut = bytes('case-deck-v1.pptx').slice(0, 2000);
   assert.throws(() => M.readPptx(cut, 'cut.pptx'), (e) => e.code === 'zip');
 });
@@ -308,4 +308,21 @@ test('the template CSV reads back as a ghost deck', () => {
   assert.equal(d.kind, 'csv');
   assert.equal(d.slides.length, 5);
   assert.equal(d.slides[1].paras.length, 3);
+});
+
+test('OpenDocument decks: lists, notes, a chart object, a table and hidden slides', () => {
+  const d = M.readAny(bytes('impress-deck.odp'), 'impress-deck.odp');
+  assert.equal(d.kind, 'odp');
+  assert.equal(d.title, 'Kit and travel budget');
+  assert.equal(d.slides[1].title, 'Away travel costs rose 30% this season', 'text:s becomes a space');
+  assert.deepEqual(d.slides[1].paras.slice(0, 3).map((p) => p.level), [0, 1, 2]);
+  assert.equal(d.slides[1].paras[4].kind, 'source');
+  assert.match(d.slides[1].notes, /^Coach hire is the main driver/);
+  assert.deepEqual(d.slides[1].charts[0].series[0].vals, [2400, 3100]);
+  assert.equal(d.slides[2].tables[0].rows[3][1], '15%');
+  assert.equal(d.slides[3].titleSource, 'guessed');
+  assert.equal(d.slides[4].hidden, true);
+  assert.equal(d.slides[0].layout, 'Title and Content');
+  const notPres = M.writeZip([{ name: 'mimetype', data: M.encodeUtf8('application/vnd.oasis.opendocument.text') }, { name: 'content.xml', data: M.encodeUtf8('<x/>') }]);
+  assert.throws(() => M.readAny(notPres, 'x.odt'), (e) => e.code === 'odf');
 });

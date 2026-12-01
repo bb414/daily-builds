@@ -15,6 +15,9 @@ It writes, into samples/:
   messy-ghost-deck.csv    a spreadsheet ghost deck: Windows-1252, a BOM-less
                           header in a different order, quoted commas, blank
                           and duplicate rows
+  impress-deck.odp        an OpenDocument deck as LibreOffice Impress writes
+                          it: nested lists, a hidden slide, a table, a chart
+                          object and a title in a plain text box
 
 The output is the same every run (fixed dates and a fixed seed for the
 section IDs), so the tests can rely on it.
@@ -340,6 +343,110 @@ def write_csv(path):
         f.write(buf.getvalue().encode("cp1252"))
 
 
+ODP_NS = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+          'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
+          'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+          'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+          'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
+          'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
+          'xmlns:xlink="http://www.w3.org/1999/xlink" '
+          'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+          'xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" '
+          'xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" '
+          'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" '
+          'xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" office:version="1.3"')
+
+
+def _odp_text(items):
+    """items: list of (level, text); levels become nested text:list elements."""
+    from xml.sax.saxutils import escape
+    out = []
+    for level, t in items:
+        open_ = "<text:list><text:list-item>" * (level + 1)
+        close = "</text:list-item></text:list>" * (level + 1)
+        out.append(open_ + "<text:p>" + escape(t) + "</text:p>" + close)
+    return "".join(out)
+
+
+def _odp_frame(cls, y, inner):
+    c = ' presentation:class="%s"' % cls if cls else ""
+    return ('<draw:frame%s svg:x="2cm" svg:y="%s" svg:width="24cm" svg:height="3cm"><draw:text-box>%s</draw:text-box></draw:frame>'
+            % (c, y, inner))
+
+
+def odp_pages():
+    from xml.sax.saxutils import escape
+    pages = []
+
+    def page(name, frames, notes="", hidden=False):
+        style = "dp2" if hidden else "dp1"
+        nx = ('<presentation:notes><draw:frame presentation:class="notes" svg:y="12cm"><draw:text-box><text:p>%s</text:p>'
+              '</draw:text-box></draw:frame></presentation:notes>' % escape(notes)) if notes else ""
+        pages.append('<draw:page draw:name="%s" draw:style-name="%s" draw:master-page-name="Title_20_and_20_Content">%s%s</draw:page>'
+                     % (escape(name), style, "".join(frames), nx))
+
+    page("p1", [_odp_frame("title", "1cm", "<text:p>Rugby club: kit and travel budget</text:p>"),
+                _odp_frame("subtitle", "6cm", "<text:p>Committee meeting, January</text:p>")])
+    page("p2", [_odp_frame("title", "1cm", "<text:p>Away travel costs rose<text:s/>30% this season</text:p>"),
+                _odp_frame("outline", "5cm", _odp_text([(0, "Coach hire up from £2,400 to £3,100"), (1, "Two extra cup fixtures"),
+                                                         (2, "One overnight stay in Exeter"), (0, "Fuel surcharge added in March")])),
+                '<draw:frame svg:x="2cm" svg:y="11cm" svg:width="20cm" svg:height="6cm"><draw:object xlink:href="./Object 1"/>'
+                '<draw:image xlink:href="./ObjectReplacements/Object 1"/></draw:frame>',
+                '<draw:custom-shape svg:x="2cm" svg:y="18cm"><text:p>Source: club accounts, 2025 and 2026</text:p></draw:custom-shape>'],
+         notes="Coach hire is the main driver. The cup run added two away trips we did not budget for.")
+    page("p3", [_odp_frame("title", "1cm", "<text:p>Kit budget</text:p>"),
+                '<draw:frame svg:x="2cm" svg:y="5cm" svg:width="20cm" svg:height="5cm"><table:table><table:table-row>'
+                '<table:table-cell><text:p>Item</text:p></table:table-cell><table:table-cell><text:p>Share</text:p></table:table-cell></table:table-row>'
+                '<table:table-row><table:table-cell><text:p>Shirts</text:p></table:table-cell><table:table-cell><text:p>55%</text:p></table:table-cell></table:table-row>'
+                '<table:table-row><table:table-cell><text:p>Shorts</text:p></table:table-cell><table:table-cell><text:p>25%</text:p></table:table-cell></table:table-row>'
+                '<table:table-row><table:table-cell><text:p>Socks</text:p></table:table-cell><table:table-cell><text:p>15%</text:p></table:table-cell></table:table-row>'
+                '</table:table></draw:frame>'])
+    page("p4", [_odp_frame(None, "0.8cm", "<text:p>We should ask the union for a travel grant of £1,500</text:p>"),
+                _odp_frame(None, "6cm", _odp_text([(0, "The grant covers half the rise"), (0, "Deadline is 14 February")]))])
+    page("p5", [_odp_frame("title", "1cm", "<text:p>Old idea: sell programmes</text:p>")], hidden=True)
+    return "".join(pages)
+
+
+def write_odp(path):
+    import zipfile
+    content = ('<?xml version="1.0" encoding="UTF-8"?><office:document-content %s><office:automatic-styles>'
+               '<style:style style:name="dp1" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="visible"/></style:style>'
+               '<style:style style:name="dp2" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="hidden"/></style:style>'
+               '</office:automatic-styles><office:body><office:presentation>%s</office:presentation></office:body></office:document-content>'
+               % (ODP_NS, odp_pages()))
+    chart = ('<?xml version="1.0" encoding="UTF-8"?><office:document-content %s><office:body><office:chart>'
+             '<chart:chart chart:class="chart:bar"><chart:title><text:p>Away travel, £</text:p></chart:title>'
+             '<chart:plot-area/><table:table table:name="local-table"><table:table-header-rows><table:table-row>'
+             '<table:table-cell><text:p/></table:table-cell><table:table-cell office:value-type="string"><text:p>Travel</text:p></table:table-cell>'
+             '</table:table-row></table:table-header-rows><table:table-rows>'
+             '<table:table-row><table:table-cell office:value-type="string"><text:p>2025</text:p></table:table-cell>'
+             '<table:table-cell office:value-type="float" office:value="2400"><text:p>2400</text:p></table:table-cell></table:table-row>'
+             '<table:table-row><table:table-cell office:value-type="string"><text:p>2026</text:p></table:table-cell>'
+             '<table:table-cell office:value-type="float" office:value="3100"><text:p>3100</text:p></table:table-cell></table:table-row>'
+             '</table:table-rows></table:table></chart:chart></office:chart></office:body></office:document-content>' % ODP_NS)
+    styles = ('<?xml version="1.0" encoding="UTF-8"?><office:document-styles %s><office:automatic-styles><style:page-layout style:name="PM1">'
+              '<style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm"/></style:page-layout></office:automatic-styles>'
+              '</office:document-styles>' % ODP_NS)
+    meta = ('<?xml version="1.0" encoding="UTF-8"?><office:document-meta %s><office:meta><dc:title>Kit and travel budget</dc:title>'
+            '</office:meta></office:document-meta>' % ODP_NS)
+    manifest = ('<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
+                '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.presentation"/>'
+                '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>'
+                '<manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>'
+                '<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>'
+                '<manifest:file-entry manifest:full-path="Object 1/content.xml" manifest:media-type="text/xml"/>'
+                '<manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="application/vnd.oasis.opendocument.chart"/>'
+                '</manifest:manifest>')
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data, method in [("mimetype", "application/vnd.oasis.opendocument.presentation", zipfile.ZIP_STORED),
+                                   ("content.xml", content, zipfile.ZIP_DEFLATED), ("styles.xml", styles, zipfile.ZIP_DEFLATED),
+                                   ("meta.xml", meta, zipfile.ZIP_DEFLATED), ("Object 1/content.xml", chart, zipfile.ZIP_DEFLATED),
+                                   ("META-INF/manifest.xml", manifest, zipfile.ZIP_DEFLATED)]:
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 9, 0, 0))
+            info.compress_type = method
+            z.writestr(info, data.encode("utf-8"))
+
+
 def main():
     out = HERE
     build_pptx(v1(), os.path.join(out, "case-deck-v1.pptx"), seed=SEED)
@@ -348,6 +455,7 @@ def main():
     with open(os.path.join(out, "messy-outline.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(OUTLINE)
     write_csv(os.path.join(out, "messy-ghost-deck.csv"))
+    write_odp(os.path.join(out, "impress-deck.odp"))
     print("Wrote the sample decks, outline and CSV to", out)
 
 

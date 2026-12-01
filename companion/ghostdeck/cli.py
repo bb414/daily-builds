@@ -27,7 +27,7 @@ from .dump import dump_bytes
 from .skeleton import write_skeleton
 from .versions import PRIORITIES, where
 
-DECK_EXTENSIONS = ('.pptx', '.md', '.txt', '.csv')
+DECK_EXTENSIONS = ('.pptx', '.odp', '.md', '.txt', '.csv')
 VERDICT_LINE = {
     'ready': 'Ready to send: nothing that has to be fixed first.',
     'nearly': 'Nearly there: no blockers, but more than three issues worth fixing.',
@@ -299,7 +299,7 @@ def cmd_gate(args):
 # ----------------------------------------------------------------------
 def cmd_skeleton(args):
     _, deck = load(args.outline)
-    if deck['kind'] == 'pptx':
+    if deck['kind'] in ('pptx', 'odp'):
         raise CliError(args.outline, 'skeleton needs a Markdown or text outline or a ghost-deck CSV, not a deck')
     try:
         write_skeleton(deck, args.output)

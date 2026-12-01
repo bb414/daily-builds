@@ -374,7 +374,7 @@
     var a = state.analysis, sm = a.summary, s = state.settings, deck = state.deck;
     var guessed = a.slides.filter(function (x) { return x.titleSource === 'guessed'; }).length;
     var noTitle = a.slides.filter(function (x) { return !x.title; }).length;
-    var kindText = deck.kind === 'pptx' ? 'from title boxes' : deck.kind === 'csv' ? 'from the Title column' : 'from your outline';
+    var kindText = deck.kind === 'pptx' || deck.kind === 'odp' ? 'from title boxes' : deck.kind === 'csv' ? 'from the Title column' : 'from your outline';
     var sub = 'Titles were read ' + kindText + (guessed ? '; on ' + plural(guessed, 'slide') + ' the title was taken from the biggest text at the top' : '') + (noTitle ? '; ' + plural(noTitle, 'slide') + ' have no title' : '') + '. ' +
       (sm.appendix ? plural(sm.appendix, 'slide') + ' sit in the appendix' + (sm.hidden ? ' and ' + sm.hidden + ' hidden' : '') + ', so they are read but not timed.' : sm.hidden ? plural(sm.hidden, 'slide') + ' hidden, so not timed.' : 'Change anything that looks wrong below.');
     var out = [];
@@ -384,7 +384,7 @@
     out.push('<div class="drop' + (state.loadError ? ' error' : '') + '" id="drop" tabindex="0" role="button" aria-describedby="dropHelp" aria-label="Choose or drop a deck file">' +
       '<div><div class="drop-lines" aria-hidden="true"><span></span><span></span></div>' +
       '<p class="drop-title">Drop your deck here</p>' +
-      '<p class="help" id="dropHelp">A .pptx from PowerPoint, Google Slides (File, Download, Microsoft PowerPoint), Keynote (File, Export To, PowerPoint) or Canva (Share, Download, PPTX). A ghost-deck CSV or a Markdown outline works too.</p>' +
+      '<p class="help" id="dropHelp">A .pptx from PowerPoint, Google Slides (File, Download, Microsoft PowerPoint), Keynote (File, Export To, PowerPoint) or Canva (Share, Download, PPTX), or an .odp from LibreOffice Impress. A ghost-deck CSV or a Markdown outline works too.</p>' +
       (state.loadError ? '<p class="drop-error" role="alert">' + h(state.loadError) + '</p>' : '') +
       '<div class="drop-actions"><button type="button" class="btn btn-primary" data-action="choose-file">Choose a file</button></div></div></div>');
     out.push('<div class="alt-inputs"><button type="button" class="btn-link" data-action="template">Download the CSV template</button>' +
@@ -826,7 +826,9 @@
     }).join('') + '</ul>');
     out.push('</div><aside class="side-panel reveal" style="--i:1"><h2 class="block">Take it away</h2><div class="takeaway" style="grid-template-columns:1fr">');
     var hasNew = Object.keys(state.newTitles).length > 0;
-    out.push(outButton('pptx', 'Deck with the new titles', state.bytes ? (hasNew ? plural(Object.keys(state.newTitles).length, 'title') + ' rewritten; everything else untouched (.pptx)' : 'Rewrite titles on the Storyline step first') : 'Load your .pptx to use this', !state.bytes || !hasNew, 'deck', true));
+    var pptxNote = state.bytes ? (hasNew ? plural(Object.keys(state.newTitles).length, 'title') + ' rewritten; everything else untouched (.pptx)' : 'Rewrite titles on the Storyline step first') :
+      state.deck.kind === 'odp' ? 'Works on .pptx files: save the deck as .pptx and load that' : state.deck.kind === 'pptx' ? 'Load the .pptx again to use this' : 'Works when you load a .pptx';
+    out.push(outButton('pptx', 'Deck with the new titles', pptxNote, !state.bytes || !hasNew, 'deck', true));
     out.push(outButton('csv', 'Fix list for the team', 'Every issue with status and notes, for Excel, Sheets or a tracker (.csv)', false, 'csv'));
     out.push(outButton('storyline', 'Copy the storyline', 'Titles in order with labels marked, as Markdown for the team chat', false, 'copy'));
     out.push(outButton('summary', 'Copy a draft executive summary', 'Built from the titles that make a point', false, 'copy'));
