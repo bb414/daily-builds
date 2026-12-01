@@ -398,8 +398,6 @@ td .early { color: var(--mint); font-weight: 700; }
 @media (max-width: 640px) {
   .clock-run { grid-template-columns: 1fr; }
   .clock-big { font-size: 48px; }
-  .toast { left: 16px; right: 16px; max-width: none; transform: translateY(140%); }
-  .toast.show { transform: translateY(0); }
 }
 
 /* ---------- fix list ---------- */
@@ -461,6 +459,12 @@ html.motion .allclear.pop path { animation: draw 600ms var(--ease-out) both; }
 }
 .toast.show { transform: translate(-50%, 0); opacity: 1; transition: transform 300ms var(--ease-out), opacity 200ms var(--ease-out); }
 .toast strong { display: block; font: 700 16px var(--display); }
+/* a message, never a control: taps go through to whatever it covers */
+.toast { pointer-events: none; }
+@media (max-width: 640px) {
+  .toast { left: 16px; right: 16px; max-width: none; transform: translateY(140%); }
+  .toast.show { transform: translateY(0); }
+}
 
 .foot { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; color: var(--faint); font-size: 14px; border-top: 1px solid var(--edge); }
 .foot p { max-width: 80ch; margin: 0; }

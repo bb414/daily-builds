@@ -1429,7 +1429,7 @@ CSV_COLUMNS = {
     'body': _rx(r'^(body|content|contents|text|bullets?|bullet points|points?|key points|main points|details?|supporting points?|evidence|description)$'),
     'notes': _rx(r'^((speaker |presenter )?notes?|script|talk track|talking points|voiceover)$'),
     'source': _rx(r'^(sources?|data sources?|reference|references)$'),
-    'speaker': _rx(r'^(speaker|presenter|owner|who|lead)$'),
+    'speaker': _rx(r'^(speakers?|presenters?|presented by)$'),
     'chart': _rx(r'^(chart|visual|exhibit|graphic)$'),
 }
 _HEAD_PUNCT_RE = re.compile('[_:]+')
@@ -1655,14 +1655,19 @@ VERBS_STRONG = (
     'soar surge jump climb slump collapse rebound drag hurt boost lift raise lower ease tighten offset justify outlast '
     'undercut miss hit dwarf matter work fail succeed help allow let need cost rise fall grow increase decrease drop '
     'cut use offer lead drive support change launch pilot test fund risk spend return target focus serve recommend propose '
-    'advise urge clash halt shift outgrow lag find get vary come think know say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely subscribe join like trust care back run open feel leave rank fit look start stop switch rent book visit').split(' ')
+    'advise urge clash halt shift outgrow lag find get vary come say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely like trust care back run open feel leave rank look start stop switch rent book visit').split(' ')
 
 # Verbs that are just as often nouns ("revenue forecast", "cost base", "trade show")
 AMBIGUOUS = _set_of(
     'need cost rise fall increase decrease drop cut use offer lead drive support change launch pilot test fund '
     'risk spend return target focus serve help work matter plan forecast price share demand report review rate value trade '
     'design model process control impact budget mix split pay win hit miss save lift ease raise lower boost slip peak stall '
-    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank fit look start stop switch rent book visit')
+    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank look start stop switch rent book visit favour find get see')
+# Nouns far more often than verbs in a title ("customer care", "store visits"): a verb only with a
+# subject before and an object after ("commuters care about price", "the council backs the scheme")
+WEAK_VERBS = _set_of('trust care back run open feel leave rank look start stop switch rent book visit favour')
+# irregular verbs whose regular past would be another word ("seed")
+NO_ED = _set_of('see come begin get find say feel leave run')
 CONJUNCTIONS = _set_of('when as because if while unless since whenever so')
 
 
@@ -1681,6 +1686,8 @@ def _verb_forms():
             add(v[:-1] + 'ies', v)
         else:
             add(v + 's', v)
+        if v in NO_ED:
+            continue
         if v.endswith('e'):
             add(v + 'd', v)
         elif re.search(r'[^aeiou]y\Z', v):
@@ -1704,6 +1711,7 @@ ADJ_ED = _set_of(
 
 DETERMINERS = _set_of('the a an our their its this that these those every each most more less fewer half twice')
 PRONOUNS = _set_of('we they you it i he she customers students users people')
+ADVERBS = _set_of('never always often still also only usually rarely seldom now just mostly mainly already')
 COMPARATIVES = _set_of('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger little much nothing')
 
 _NUMBER_TOKEN_RE = _rx(r'^[£$€]?\d')
@@ -1745,9 +1753,30 @@ def verb_evidence(title):
                        or nxt in PRONOUNS or nxt in CONJUNCTIONS
                        or (nxt in _FOLLOW_PREPS and (_is_number_token(nxt2) or nxt2 in DETERMINERS or nxt == 'than' or nxt in _PARTICLES)))
         subject_ok = i > 0 and (prev in PRONOUNS or (prev.endswith('s') and not _NOT_PLURAL_SUBJECT_RE.search(prev) and i + 1 < len(toks)))
-        # "like" is as often a preposition ("brands like Lime"), so it needs what a verb takes after it
+        # a past participle after "the", "our" or "a" describes a noun ("the agreed budget")
+        if third_or_past and w.endswith('ed') and prev in DETERMINERS:
+            continue
+        # "like" is as often a preposition ("brands like Lime"): only after people, with an object
         if base == 'like':
-            if i > 0 and follower_ok:
+            if i > 0 and prev in PRONOUNS and follower_ok:
+                return w
+            continue
+        if base in WEAK_VERBS:
+            if i == 0:
+                continue
+            k = i - 1
+            while k > 0 and toks[k] in ADVERBS:
+                k -= 1
+            subj = toks[k]
+            plural = subj in PRONOUNS or (subj.endswith('s') and not _NOT_PLURAL_SUBJECT_RE.search(subj))
+            object_next = (nxt in DETERMINERS or nxt in PRONOUNS or _is_number_token(nxt) or nxt.endswith('ly') or nxt in COMPARATIVES
+                           or nxt in ('out', 'up', 'down', 'back', 'off'))
+            if third_or_past:
+                if w.endswith('s') and not plural and subj not in DETERMINERS and object_next:
+                    return w
+                continue
+            if plural and (object_next or nxt in ('about', 'with', 'for', 'on', 'to', 'from', 'over', 'than', 'into', 'at', 'in')
+                           or (nxt.endswith('s') and not nxt.endswith('ss'))):
                 return w
             continue
         if base not in AMBIGUOUS:
@@ -1771,6 +1800,7 @@ VAGUE = _set_of(
 
 AGENDA_RE = _rx(r"^(agenda|contents|table of contents|today'?s (agenda|discussion|session)|outline|structure|overview of (this|the|today'?s) (deck|presentation|session)|what we('ll| will) cover|plan for today|roadmap for today)\b", 'i')
 CLOSE_RE = _rx(r"^(thank you|thanks|questions|q ?& ?a|any questions|contact( us| details)?|the end|appreciate your time)\b", 'i')
+REFERENCES_RE = _rx(r'^(references|reference list|bibliography|works cited|sources)[:.]?$', 'i')
 APPENDIX_RE = _rx(r'^(appendix|appendices|annex|annexes|backup|back-up|back up|supporting (analysis|material|slides|data)|additional (analysis|material|slides))\b|^(references|reference list|bibliography|works cited|sources)[:.]?$', 'i')
 SUMMARY_RE = _rx(r'^(executive summary|exec\.? summary|summary|key (messages|findings|takeaways|points)|in brief|at a glance|the answer|bottom line|our answer|in short|overview and recommendation)\b|executive summary', 'i')
 REC_RE = _rx(r'\b(recommend|recommends|recommended|recommendation|recommendations|we propose|proposal|should|must)\b', 'i')
@@ -1799,10 +1829,14 @@ def _pow10(n):
     return v
 
 
-# a day of the month ("31 January", "March 31") is a date, not a figure
-_MONTHS_SRC = r'(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)'
-_DAY_THEN_MONTH_RE = _rx(r'^\s+(of\s+)?' + _MONTHS_SRC + r'\b', 'i')
-_MONTH_THEN_DAY_RE = _rx(r'\b' + _MONTHS_SRC + r'\.?\s+$', 'i')
+# A day of the month ("31 January", "March 31,") is a date, not a figure. Month names need
+# their capital ("30 may leave" is a figure), and a number before a noun stays a figure
+# ("since January 30 volunteers").
+_MONTHS_SRC = (r'(Jan(uary)?|Feb(ruary)?|Mar(ch)?|Apr(il)?|May|June?|July?|Aug(ust)?|Sept?(ember)?|Oct(ober)?|Nov(ember)?|Dec(ember)?'
+               r'|JAN(UARY)?|FEB(RUARY)?|MAR(CH)?|APR(IL)?|MAY|JUNE?|JULY?|AUG(UST)?|SEPT?(EMBER)?|OCT(OBER)?|NOV(EMBER)?|DEC(EMBER)?)')
+_DAY_THEN_MONTH_RE = _rx(r'^\s+(of\s+)?' + _MONTHS_SRC + r'\b')
+_MONTH_THEN_DAY_RE = _rx(r'\b' + _MONTHS_SRC + r'\.?\s+$')
+_DATE_END_RE = _rx(r'^\s*($|[,.;:)!?]|\d{4}\b|(and|or|to|until|till|at|for|from|in|on|by|with|before|after)\b)')
 
 
 def find_numbers(text):
@@ -1833,7 +1867,8 @@ def find_numbers(text):
         if unit == 'num' and not scale_word and not dec and ',' not in digits and _YEAR_RE.search(plain):
             unit = 'year'
         if (unit == 'num' and not scale_word and not dec and not unit_word and 1 <= value <= 31
-                and (_DAY_THEN_MONTH_RE.search(s[m.end():m.end() + 16]) or _MONTH_THEN_DAY_RE.search(s[max(0, start - 16):start]))):
+                and (_DAY_THEN_MONTH_RE.search(s[m.end():m.end() + 16])
+                     or (_MONTH_THEN_DAY_RE.search(s[max(0, start - 16):start]) and _DATE_END_RE.search(s[m.end():m.end() + 16])))):
             continue
         if dec:
             tol = 0.5 / _pow10(len(dec))
@@ -2098,6 +2133,15 @@ def _mark_roles(deck, info, s):
         else:
             role = 'content'
         x['role'] = role
+    # A references slide is back matter only when nothing but closing or appendix slides
+    # follows it before the appendix; one in the middle of the talk stays a slide like any other.
+    starts_at = next((a for a in range(1, len(info))
+                      if (info[a]['role'] == 'appendix' and not REFERENCES_RE.search(info[a]['title']))
+                      or (info[a]['section'] and APPENDIX_RE.search(info[a]['section']))), len(info))
+    for i, x in enumerate(info):
+        if x['role'] == 'appendix' and REFERENCES_RE.search(x['title']):
+            if any(not info[j]['hidden'] and info[j]['role'] not in ('close', 'appendix') for j in range(i + 1, starts_at)):
+                x['role'] = 'content'
     start = -1
     if s['appendixFrom'] == 'auto':
         start = next((k for k in range(1, len(info))
@@ -2728,7 +2772,7 @@ def _figure_on_slide(f, x):
                 ch = _chart_series_change(ser)
                 if ch:
                     ch['series'] = ser['name']
-                    if _pct_fits(abs(f['value']), f['tol'] + 0.5, ch, x['title']):
+                    if _pct_fits(f, ch, x['title']):
                         return True
     return False
 
@@ -2791,20 +2835,21 @@ def _chart_check(x):
     if not pcts:
         return None
     for f in pcts:
-        tol, v = f['tol'] + 0.5, abs(f['value'])
-        if any(_pct_fits(v, tol, c, t) for c in cands):
+        if any(_pct_fits(f, c, t) for c in cands):
             return None
     return {'key': pcts[0]['text'], 'message': 'The title says ' + pcts[0]['text'] + ', but ' + actual + '.',
             'fix': 'Make the title and the chart agree: fix the figure, say whether it is total or yearly growth, or chart the series the title means.'}
 
 
-_PCT_SERIES_RE = _rx(r'%|\bper ?cent|\b(rate|share|margin|ratio)s?\b', 'i')
+_PCT_SERIES_RE = _rx(r'%|\bper ?cent', 'i')
 
 
-def _pct_fits(v, tol, c, title):
+def _pct_fits(f, c, title):
     """A title percentage agrees with a series when it is the total or average change; the latest
     step, when the title names the latest period ("grew 25% in 2026"); or, for a series of
-    percentages, a level it starts or ends at ("rose to 81%") or its change in points."""
+    percentages, the level it starts or ends at when the title says so ("rose to 81%")."""
+    v, tol = abs(f['value']), f['tol'] + 0.5
+
     def near(w):
         return abs(v - w) <= tol or abs(v - w * 100) <= tol
     if abs(v - abs(c['change'])) <= tol:
@@ -2814,7 +2859,17 @@ def _pct_fits(v, tol, c, title):
     if (c['prev'] is not None and c['prev'] != 0 and _names_period(title, c['to'])
             and abs(v - abs((c['last'] / c['prev'] - 1) * 100)) <= tol):
         return True
-    return bool(_PCT_SERIES_RE.search(c.get('series') or '')) and (near(c['first']) or near(c['last']) or near(abs(c['last'] - c['first'])))
+    return bool(_PCT_SERIES_RE.search(c.get('series') or '')) and _says_level(f, title) and (near(c['first']) or near(c['last']))
+
+
+# "to 81%", "from 12%", "at 18%": the figure is a level, not a change
+_LEVEL_BEFORE_RE = _rx(r'\b(to|from|at)\s+$', 'i')
+
+
+def _says_level(f, title):
+    t = js_str(title or '')
+    i = t.find(f['text'])
+    return i >= 0 and bool(_LEVEL_BEFORE_RE.search(t[max(0, i - 8):i]))
 
 
 def _names_period(title, cat):

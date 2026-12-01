@@ -174,7 +174,7 @@ def synthetic_inputs():
 
 
 def chart_claims_deck():
-    """Titles that agree with their charts in different ways (slides 1 to 11) and three that do not (12 to 14)."""
+    """Titles that agree with their charts in different ways (slides 1 to 11) and six that do not (12 to 17)."""
     from ghostdeck.pptx_writer import build_pptx
     years = ['2023', '2024', '2025', '2026']
 
@@ -197,6 +197,9 @@ def chart_claims_deck():
         ('Revenue grew 30% to \u00a3120m', ch(years[2:], [100, 120], 'Revenue (\u00a3m)', 'bar')),
         ('Membership fell 10% this year', ch(years, [40, 44, 48, 52], 'Members', 'bar')),
         ('Visits tripled after the relaunch', ch(years, [100, 120, 150, 190], 'Visits', 'bar')),
+        ('Market share grew 30% in three years', ch(years, [30, 31, 33, 34], 'Share (%)')),
+        ('Exchange rate fell 10% over two years', ch(years[1:], [1.20, 1.15, 1.10], 'Exchange rate')),
+        ('Room rate rose 90% since 2023', ch(years, [90, 95, 100, 104], 'Room rate (\u00a3)')),
     ]
     spec = {'title': 'Chart claims', 'slides': [
         {'layout': 'content', 'title': t, 'chart': c, 'bullets': ['From the chart'], 'source': 'Source: test data'} for t, c in cases]}
@@ -370,7 +373,7 @@ class ParityTest(unittest.TestCase):
                 f.write(inputs['chart-claims.pptx'])
             cc = self.assert_same(path, {})
         flagged = {i['slides'][0]: i['message'] for i in cc['issues'] if i['check'] == 'chart-claim'}
-        self.assertEqual(sorted(flagged), [12, 13, 14], flagged)
+        self.assertEqual(sorted(flagged), [12, 13, 14, 15, 16, 17], flagged)
         self.assertIn('rise 90% from 2023 to 2026 (1.90 times).', flagged[14])
         self.assertNotIn(') (', flagged[14])
         self.assertEqual([i['slides'] for i in cc['issues'] if i['check'] == 'title-figure'], [])

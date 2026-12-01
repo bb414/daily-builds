@@ -433,3 +433,26 @@ test('speakers from a ghost-deck CSV, and a title figure only the summary has', 
   const tf = s.issues.find((i) => i.check === 'title-figure');
   assert.match(tf.message, /^The title figure 300 appears only in the executive summary/);
 });
+
+test('nouns that can be verbs stay labels; dates need a capital and no noun after', () => {
+  for (const t of ['A closer look at the numbers', 'Trust in the brand by age group', 'Average rents in the city centre', 'Store visits in the last year',
+    'Customer care in the first week', 'Join rate by channel', 'Know your customer process', 'Fit with our strategy and values', 'Savings run rate by month',
+    'The agreed budget for 2027', 'Our seed funding round in detail', 'Competitors like the big four banks', 'In favour of option B', 'See appendix for details']) {
+    assert.ok(!M.looksLikePoint(t), t);
+  }
+  for (const t of ['Commuters care about price above all', 'Young buyers trust reviews over adverts', 'Most users never open the app twice', 'Customers find us through friends']) {
+    assert.ok(M.looksLikePoint(t), t);
+  }
+  const kept = (t) => M.findNumbers(t).map((f) => f.text);
+  assert.deepEqual(kept('Up to 30 may leave'), ['30']);
+  assert.deepEqual(kept('Since January 30 volunteers have helped'), ['30']);
+  assert.deepEqual(kept('Decide by 31 January, or by March 31, to launch'), []);
+});
+
+test('a sources slide in the middle does not start the appendix', () => {
+  const a = M.analyse(M.readOutline('## Students want a swap shop on campus\n- 72% would use it\n## Sources\n- Our survey\n## We should run it in February\n- The hall is free\n## Thank you\n## References\n- Union handbook'), {});
+  const by = Object.fromEntries(a.slides.map((s) => [s.title, s]));
+  assert.equal(by['We should run it in February'].presented, true);
+  assert.equal(by['Sources'].inAppendix, false);
+  assert.equal(by['References'].inAppendix, true);
+});

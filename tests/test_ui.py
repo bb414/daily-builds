@@ -343,6 +343,24 @@ class AppTest(unittest.TestCase):
         page.emulate_media(media="print")
         self.assertTrue(page.is_hidden(".hero"))
 
+    def test_choosing_a_step_shows_its_top(self):
+        for width, height in ((1280, 800), (390, 844)):
+            page = self.open(width=width, height=height)
+            head_js = """(v) => {
+                const bars = document.querySelector('.topbar').offsetHeight + document.querySelector('#sorter').offsetHeight;
+                return Math.round(document.querySelector('#view-' + v + ' .view-head').getBoundingClientRect().top - bars);
+            }"""
+            for v in ("story", "slides", "fixes", "numbers"):
+                page.click('[data-view="%s"]' % v)
+                page.wait_for_timeout(120)
+                gap = page.evaluate(head_js, v)
+                self.assertTrue(-2 <= gap <= 60, (width, v, gap))
+                tab = page.evaluate("""(v) => { const t = document.querySelector('#tab-' + v).getBoundingClientRect(),
+                    s = document.querySelector('.sorter-track').getBoundingClientRect(); return t.left >= s.left - 1 && t.right <= s.right + 1; }""", v)
+                self.assertTrue(tab, (width, v))
+                page.mouse.wheel(0, 1500)
+                page.wait_for_timeout(60)
+
     def test_with_motion_on_nothing_stays_hidden_after_a_click(self):
         page = self.open(motion=True)
         hidden_js = """(sel) => [...document.querySelectorAll(sel + ' .reveal')].filter(e => {

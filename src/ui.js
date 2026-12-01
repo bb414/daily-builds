@@ -387,8 +387,17 @@
     }
     revealNow(view);
     if (opts.scroll !== false) {
-      var top = $('#sorter').getBoundingClientRect().top + window.pageYOffset - 58;
-      if (window.pageYOffset > top + 4 || opts.scroll === true) window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
+      // to the top of the step, just under the sticky bar and step tabs (measured from the
+      // steps themselves, since the tabs stick and so never move once scrolled past)
+      var bars = ($('.topbar') ? $('.topbar').offsetHeight : 0) + $('#sorter').offsetHeight;
+      var top = Math.max(0, Math.round($('#views').getBoundingClientRect().top + window.pageYOffset - bars));
+      if (Math.abs(window.pageYOffset - top) > 4) window.scrollTo({ top: top, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+    // on a phone the tabs scroll sideways: keep the current one in sight
+    var track = $('.sorter-track'), tab = $('#tab-' + v);
+    if (track && tab && track.scrollWidth > track.clientWidth) {
+      var tr = track.getBoundingClientRect(), tb = tab.getBoundingClientRect();
+      if (tb.left < tr.left || tb.right > tr.right) track.scrollTo({ left: Math.max(0, track.scrollLeft + tb.left - tr.left - 16), behavior: reduceMotion ? 'auto' : 'smooth' });
     }
     if (opts.focus) { var hd = $('.verdict', view); if (hd) { hd.tabIndex = -1; hd.focus({ preventScroll: true }); } }
   }
@@ -812,7 +821,7 @@
     } else {
       verdict = '<span class="ok">' + G.fmtDuration(t.total) + '</span> for ' + G.aOrAn(G.fmtDuration(t.limit)) + ' ' + G.fmtDuration(t.limit) + ' slot: ' + G.fmtDuration(-t.over) + ' to spare.';
     }
-    if (!sub) sub = (t.fromNotes ? 'Timed from the speaker notes at ' + s.wpm + ' words a minute on ' + plural(t.fromNotes, 'slide') + (t.rows.length - t.fromNotes ? '; the other ' + (t.rows.length - t.fromNotes) + (t.rows.length - t.fromNotes === 1 ? ' is an estimate' : ' are estimates') + ' from their words, charts and tables.' : '.') : 'No slide has speaker notes, so every time is an estimate from the slide\'s words, charts and tables.') + ' Hidden and appendix slides are not counted.';
+    if (!sub) sub = (t.fromNotes ? 'Timed from the speaker notes at ' + s.wpm + ' words a minute on ' + plural(t.fromNotes, 'slide') + (t.rows.length - t.fromNotes ? '; the other ' + (t.rows.length - t.fromNotes) + (t.rows.length - t.fromNotes === 1 ? ' is an estimate' : ' are estimates') + ' from their words, charts and tables.' : '.') : 'No slide has enough speaker notes to time from (15 words or more), so every time is an estimate from the slide\'s words, charts and tables.') + ' Hidden and appendix slides are not counted.';
     out.push(head(5, 'fit the slot', verdict, h(sub), '<button type="button" class="btn" data-export="runsheet">Download the run sheet</button><button type="button" class="btn btn-quiet" data-export="cards">Print cue cards</button>'));
     var span = Math.max(t.total, t.limit) || 1;
     var cut = {};

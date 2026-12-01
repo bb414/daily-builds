@@ -1202,7 +1202,7 @@
     body: /^(body|content|contents|text|bullets?|bullet points|points?|key points|main points|details?|supporting points?|evidence|description)$/,
     notes: /^((speaker |presenter )?notes?|script|talk track|talking points|voiceover)$/,
     source: /^(sources?|data sources?|reference|references)$/,
-    speaker: /^(speaker|presenter|owner|who|lead)$/,
+    speaker: /^(speakers?|presenters?|presented by)$/,
     chart: /^(chart|visual|exhibit|graphic)$/
   };
 
@@ -1385,13 +1385,18 @@
     'soar surge jump climb slump collapse rebound drag hurt boost lift raise lower ease tighten offset justify outlast ' +
     'undercut miss hit dwarf matter work fail succeed help allow let need cost rise fall grow increase decrease drop ' +
     'cut use offer lead drive support change launch pilot test fund risk spend return target focus serve recommend propose ' +
-    'advise urge clash halt shift outgrow lag find get vary come think know say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely subscribe join like trust care back run open feel leave rank fit look start stop switch rent book visit').split(' ');
+    'advise urge clash halt shift outgrow lag find get vary come say see seem tend agree earn belong continue begin favour enjoy avoid ignore rely like trust care back run open feel leave rank look start stop switch rent book visit').split(' ');
 
   // Verbs that are just as often nouns ("revenue forecast", "cost base", "trade show")
   var AMBIGUOUS = setOf('need cost rise fall increase decrease drop cut use offer lead drive support change launch pilot test fund ' +
     'risk spend return target focus serve help work matter plan forecast price share demand report review rate value trade ' +
     'design model process control impact budget mix split pay win hit miss save lift ease raise lower boost slip peak stall ' +
-    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank fit look start stop switch rent book visit');
+    'plateau decline surge jump slump drag show mean rebound climb lag shift halt clash double trust care back run open feel leave rank look start stop switch rent book visit favour find get see');
+  // Nouns far more often than verbs in a title ("customer care", "store visits"): a verb only with a
+  // subject before and an object after ("commuters care about price", "the council backs the scheme")
+  var WEAK_VERBS = setOf('trust care back run open feel leave rank look start stop switch rent book visit favour');
+  // irregular verbs whose regular past would be another word ("seed")
+  var NO_ED = setOf('see come begin get find say feel leave run');
   var CONJUNCTIONS = setOf('when as because if while unless since whenever so');
 
   var VERB_FORMS = dict();
@@ -1402,6 +1407,7 @@
       if (/(s|sh|ch|x|z)$/.test(v)) add(v + 'es', v);
       else if (/[^aeiou]y$/.test(v)) add(v.slice(0, -1) + 'ies', v);
       else add(v + 's', v);
+      if (NO_ED[v]) return;
       if (/e$/.test(v)) add(v + 'd', v);
       else if (/[^aeiou]y$/.test(v)) add(v.slice(0, -1) + 'ied', v);
       else if (/^(drop|slip|plan|stop|ship|step)$/.test(v)) add(v + v.slice(-1) + 'ed', v);
@@ -1417,6 +1423,7 @@
 
   var DETERMINERS = setOf('the a an our their its this that these those every each most more less fewer half twice');
   var PRONOUNS = setOf('we they you it i he she customers students users people');
+  var ADVERBS = setOf('never always often still also only usually rarely seldom now just mostly mainly already');
   var COMPARATIVES = setOf('more less fewer faster slower further higher lower better worse cheaper dearer larger smaller bigger little much nothing');
 
   function isNumberToken(w) { return /^[£$€]?\d/.test(w) || /^\d/.test(w); }
@@ -1437,8 +1444,21 @@
       var followerOk = DETERMINERS[next] || isNumberToken(next) || /ly$/.test(next) || COMPARATIVES[next] || PRONOUNS[next] || CONJUNCTIONS[next] ||
         (/^(by|to|from|than|up|down|back|out|off|ahead|behind|almost|nearly|over|between|at|in|after|before|around|above|below|under)$/.test(next) && (isNumberToken(nextNext) || DETERMINERS[nextNext] || next === 'than' || /^(up|down|back|out|off|ahead|behind)$/.test(next)));
       var subjectOk = i > 0 && (PRONOUNS[prev] || (/s$/.test(prev) && !/(ss|us|is|sales|news|analysis|basis)$/.test(prev) && i + 1 < toks.length));
-      // "like" is as often a preposition ("brands like Lime"), so it needs what a verb takes after it
-      if (base === 'like') { if (i > 0 && followerOk) return w; continue; }
+      // a past participle after "the", "our" or "a" describes a noun ("the agreed budget")
+      if (thirdOrPast && /ed$/.test(w) && DETERMINERS[prev]) continue;
+      // "like" is as often a preposition ("brands like Lime"): only after people, with an object
+      if (base === 'like') { if (i > 0 && PRONOUNS[prev] && followerOk) return w; continue; }
+      if (WEAK_VERBS[base]) {
+        if (i === 0) continue;
+        var k = i - 1;
+        while (k > 0 && ADVERBS[toks[k]]) k--;
+        var subj = toks[k];
+        var plural = PRONOUNS[subj] || (/s$/.test(subj) && !/(ss|us|is|sales|news|analysis|basis)$/.test(subj));
+        var objectNext = DETERMINERS[next] || PRONOUNS[next] || isNumberToken(next) || /ly$/.test(next) || COMPARATIVES[next] || /^(out|up|down|back|off)$/.test(next);
+        if (thirdOrPast) { if (/s$/.test(w) && !plural && !DETERMINERS[subj] && objectNext) return w; continue; }
+        if (plural && (objectNext || /^(about|with|for|on|to|from|over|than|into|at|in)$/.test(next) || (/s$/.test(next) && !/ss$/.test(next)))) return w;
+        continue;
+      }
       if (!AMBIGUOUS[base]) {
         if (i === 0 && !thirdOrPast) return w;
         if (i > 0) return w;
@@ -1458,6 +1478,7 @@
   function rx(source, flags) { return new RegExp(source, flags || ''); }
   var AGENDA_RE = rx("^(agenda|contents|table of contents|today'?s (agenda|discussion|session)|outline|structure|overview of (this|the|today'?s) (deck|presentation|session)|what we('ll| will) cover|plan for today|roadmap for today)\\b", 'i');
   var CLOSE_RE = rx("^(thank you|thanks|questions|q ?& ?a|any questions|contact( us| details)?|the end|appreciate your time)\\b", 'i');
+  var REFERENCES_RE = /^(references|reference list|bibliography|works cited|sources)[:.]?$/i;
   var APPENDIX_RE = rx('^(appendix|appendices|annex|annexes|backup|back-up|back up|supporting (analysis|material|slides|data)|additional (analysis|material|slides))\\b|^(references|reference list|bibliography|works cited|sources)[:.]?$', 'i');
   var SUMMARY_RE = rx('^(executive summary|exec\\.? summary|summary|key (messages|findings|takeaways|points)|in brief|at a glance|the answer|bottom line|our answer|in short|overview and recommendation)\\b|executive summary', 'i');
   var REC_RE = rx('\\b(recommend|recommends|recommended|recommendation|recommendations|we propose|proposal|should|must)\\b', 'i');
@@ -1474,10 +1495,13 @@
 
   function pow10(n) { var v = 1; for (var i = 0; i < n; i++) v *= 10; return v; }
 
-  // a day of the month ("31 January", "March 31") is a date, not a figure
-  var MONTHS_SRC = '(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)';
-  var DAY_THEN_MONTH_RE = new RegExp('^\\s+(of\\s+)?' + MONTHS_SRC + '\\b', 'i');
-  var MONTH_THEN_DAY_RE = new RegExp('\\b' + MONTHS_SRC + '\\.?\\s+$', 'i');
+  // A day of the month ("31 January", "March 31,") is a date, not a figure. Month names need
+  // their capital ("30 may leave" is a figure), and a number before a noun stays a figure
+  // ("since January 30 volunteers").
+  var MONTHS_SRC = '(Jan(uary)?|Feb(ruary)?|Mar(ch)?|Apr(il)?|May|June?|July?|Aug(ust)?|Sept?(ember)?|Oct(ober)?|Nov(ember)?|Dec(ember)?|JAN(UARY)?|FEB(RUARY)?|MAR(CH)?|APR(IL)?|MAY|JUNE?|JULY?|AUG(UST)?|SEPT?(EMBER)?|OCT(OBER)?|NOV(EMBER)?|DEC(EMBER)?)';
+  var DAY_THEN_MONTH_RE = new RegExp('^\\s+(of\\s+)?' + MONTHS_SRC + '\\b');
+  var MONTH_THEN_DAY_RE = new RegExp('\\b' + MONTHS_SRC + '\\.?\\s+$');
+  var DATE_END_RE = /^\s*($|[,.;:)!?]|\d{4}\b|(and|or|to|until|till|at|for|from|in|on|by|with|before|after)\b)/;
 
   function findNumbers(text) {
     var s = String(text || '');
@@ -1498,7 +1522,8 @@
       var plain = digits.replace(/,/g, '');
       if (unit === 'num' && !scaleWord && !dec && digits.indexOf(',') < 0 && /^(19|20)\d\d$/.test(plain)) unit = 'year';
       if (unit === 'num' && !scaleWord && !dec && !unitWord && value >= 1 && value <= 31 &&
-        (DAY_THEN_MONTH_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 16)) || MONTH_THEN_DAY_RE.test(s.slice(Math.max(0, start - 16), start)))) continue;
+        (DAY_THEN_MONTH_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 16)) ||
+          (MONTH_THEN_DAY_RE.test(s.slice(Math.max(0, start - 16), start)) && DATE_END_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 16))))) continue;
       var tol;
       if (dec) tol = 0.5 / pow10(dec.length);
       else {
@@ -1705,6 +1730,16 @@
       else if (NEXT_RE.test(t)) role = 'nextsteps';
       else if (REC_RE.test(t)) role = 'recommendation';
       x.role = role;
+    });
+    // A references slide is back matter only when nothing but closing or appendix slides
+    // follows it before the appendix; one in the middle of the talk stays a slide like any other.
+    var startsAt = info.length;
+    for (var a = 1; a < info.length; a++) {
+      if ((info[a].role === 'appendix' && !REFERENCES_RE.test(info[a].title)) || (info[a].section && APPENDIX_RE.test(info[a].section))) { startsAt = a; break; }
+    }
+    info.forEach(function (x, i) {
+      if (x.role !== 'appendix' || !REFERENCES_RE.test(x.title)) return;
+      for (var j = i + 1; j < startsAt; j++) if (!info[j].hidden && info[j].role !== 'close' && info[j].role !== 'appendix') { x.role = 'content'; return; }
     });
     var from = -1;
     if (s.appendixFrom === 'auto') {
@@ -2255,7 +2290,7 @@
         }
         if (f.unit === 'pct') {
           var ch = chartSeriesChange(ser);
-          if (ch) { ch.series = ser.name; if (pctFits(Math.abs(f.value), f.tol + 0.5, ch, x.title)) return true; }
+          if (ch) { ch.series = ser.name; if (pctFits(f, ch, x.title)) return true; }
         }
       }
     }
@@ -2304,24 +2339,28 @@
       return { key: 'mult', message: 'The title says ' + (mult === 2 ? 'doubled' : mult === 3 ? 'tripled' : 'halved') + ', but ' + base + ' (' + fixed(change.ratio, 2) + ' times).', fix: 'Use the multiple the chart shows, or check the data.' };
     }
     if (!pcts.length) return null;
-    var ok = pcts.some(function (f) {
-      var tol = f.tol + 0.5, v = Math.abs(f.value);
-      return cands.some(function (c) { return pctFits(v, tol, c, t); });
-    });
+    var ok = pcts.some(function (f) { return cands.some(function (c) { return pctFits(f, c, t); }); });
     if (ok) return null;
     return { key: pcts[0].text, message: 'The title says ' + pcts[0].text + ', but ' + actual + '.', fix: 'Make the title and the chart agree: fix the figure, say whether it is total or yearly growth, or chart the series the title means.' };
   }
 
   // A title percentage agrees with a series when it is the total or average change; the latest
   // step, when the title names the latest period ("grew 25% in 2026"); or, for a series of
-  // percentages, a level it starts or ends at ("rose to 81%") or its change in points.
-  var PCT_SERIES_RE = /%|\bper ?cent|\b(rate|share|margin|ratio)s?\b/i;
-  function pctFits(v, tol, c, title) {
+  // percentages, the level it starts or ends at when the title says so ("rose to 81%").
+  var PCT_SERIES_RE = /%|\bper ?cent/i;
+  function pctFits(f, c, title) {
+    var v = Math.abs(f.value), tol = f.tol + 0.5;
     var near = function (w) { return Math.abs(v - w) <= tol || Math.abs(v - w * 100) <= tol; };
     if (Math.abs(v - Math.abs(c.change)) <= tol) return true;
     if (c.cagr !== null && Math.abs(v - Math.abs(c.cagr)) <= tol) return true;
     if (c.prev !== null && c.prev !== 0 && namesPeriod(title, c.to) && Math.abs(v - Math.abs((c.last / c.prev - 1) * 100)) <= tol) return true;
-    return PCT_SERIES_RE.test(c.series || '') && (near(c.first) || near(c.last) || near(Math.abs(c.last - c.first)));
+    return PCT_SERIES_RE.test(c.series || '') && saysLevel(f, title) && (near(c.first) || near(c.last));
+  }
+  // "to 81%", "from 12%", "at 18%": the figure is a level, not a change
+  var LEVEL_BEFORE_RE = /\b(to|from|at)\s+$/i;
+  function saysLevel(f, title) {
+    var t = String(title || ''), i = t.indexOf(f.text);
+    return i >= 0 && LEVEL_BEFORE_RE.test(t.slice(Math.max(0, i - 8), i));
   }
   function namesPeriod(title, cat) {
     var w = norm(String(cat || '')).toLowerCase();
