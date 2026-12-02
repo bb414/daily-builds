@@ -1218,6 +1218,70 @@ var FinalCall = (function () {
     return p;
   }
 
+  // ------------------------------------------------------------------ re-reading a page that has changed
+  var CAT_LABEL = { deadline: 'Deadline', funding: 'Funding deadline', reference: 'References due', open: 'Applications open', interview: 'Interview', decision: 'Decision', deposit: 'Deposit', start: 'Start', other: 'Date' };
+  function dateLabel(d) {
+    var base = d.round ? d.round.label + (d.category === 'deadline' ? ' deadline' : '') : CAT_LABEL[d.category] || 'Date';
+    if (d.audience && d.audience !== 'all') base += ' (' + d.audience + ')';
+    return base;
+  }
+  function dateText(d) { var l = ttLocal(d.date); return fmtDay(l) + (d.time ? ' ' + d.time + ' ' + abbrAt(d.zone, dateInstant(d)) : ''); }
+  function sameProgramme(a, b) {
+    if (a.source && b.source && a.source.name && a.source.name === b.source.name && !/^Pasted/.test(a.source.name)) return true;
+    return similarity(a.institution, b.institution) >= 0.99 && similarity(a.title, b.title) >= 0.6;
+  }
+  function comparePrograms(oldP, newP) {
+    var changes = [];
+    var push = function (kind, text) { changes.push({ kind: kind, text: text }); };
+    var key = function (d) { return d.category + '|' + (d.round ? d.round.label : '') + '|' + (d.audience || 'all'); };
+    var olds = oldP.dates.filter(function (d) { return d.include !== false && !d.derived && d.snippet !== 'Added by you'; });
+    var news = newP.dates.filter(function (d) { return d.include !== false && !d.derived && d.snippet !== 'Added by you'; });
+    var usedNew = {};
+    olds.forEach(function (o) {
+      var match = null;
+      news.forEach(function (n, i) { if (!match && !usedNew[i] && key(n) === key(o) && n.date === o.date) { match = i; } });
+      if (match == null) news.forEach(function (n, i) { if (match == null && !usedNew[i] && key(n) === key(o)) match = i; });
+      if (match == null) { push('removed', dateLabel(o) + ' of ' + dateText(o) + ' is no longer on the page.'); return; }
+      usedNew[match] = true;
+      var n = news[match];
+      if (n.date !== o.date || (n.time || '') !== (o.time || '') || n.zone !== o.zone) push('moved', dateLabel(o) + ' moved from ' + dateText(o) + ' to ' + dateText(n) + '.');
+    });
+    news.forEach(function (n, i) { if (!usedNew[i]) push('added', 'New: ' + dateLabel(n) + ', ' + dateText(n) + '.'); });
+    var sl = function (p) { return p.documents && p.documents.statement && p.documents.statement.limit ? describeLimit(p.documents.statement.limit) : 'no limit'; };
+    if ((oldP.documents.statement || newP.documents.statement) && sl(oldP) !== sl(newP)) push('statement', 'Statement limit changed from ' + sl(oldP) + ' to ' + sl(newP) + '.');
+    var op = (oldP.prompts || []).join('\n'), np = (newP.prompts || []).join('\n');
+    if (op !== np && np) push('statement', 'The statement questions changed: ' + (newP.prompts || []).length + ' now (' + (oldP.prompts || []).length + ' before).');
+    var rr = function (p) { var r = p.references; return !r ? 'not stated' : r.none ? 'none' : (r.count == null ? '?' : r.count) + (r.academic ? ' (' + r.academic + ' academic)' : '') + (r.method ? ', ' + r.method : ''); };
+    if (rr(oldP) !== rr(newP)) push('references', 'References changed from ' + rr(oldP) + ' to ' + rr(newP) + '.');
+    DOC_TYPES.forEach(function (dt) {
+      var a = oldP.documents[dt.key], b = newP.documents[dt.key];
+      var sa = a ? a.status : 'not asked for', sb = b ? b.status : 'not asked for';
+      if (sa !== sb && dt.key !== 'statement') push('documents', dt.label + ': ' + sa + ' before, ' + sb + ' now.');
+    });
+    var fee = function (p) { var f = p.fees || {}; return f.application ? fmtMoney(f.application.amount, f.application.currency) : f.none ? 'none' : 'not stated'; };
+    if (fee(oldP) !== fee(newP)) push('fees', 'Application fee changed from ' + fee(oldP) + ' to ' + fee(newP) + '.');
+    var cls = function (p) { return p.academic ? (p.academic.minClass || '') + (p.academic.gpa ? ' GPA ' + p.academic.gpa : '') : 'not stated'; };
+    if (cls(oldP) !== cls(newP)) push('requirements', 'Degree requirement changed from ' + cls(oldP) + ' to ' + cls(newP) + '.');
+    var eng = function (p) { return p.english ? Object.keys(p.english.tests).sort().map(function (k) { return k + ' ' + p.english.tests[k].overall; }).join(', ') || 'stated' : 'not stated'; };
+    if (eng(oldP) !== eng(newP)) push('requirements', 'English requirement changed from ' + eng(oldP) + ' to ' + eng(newP) + '.');
+    if (!!oldP.rolling !== !!newP.rolling) push('dates', newP.rolling ? 'Now says it admits on a rolling basis.' : 'No longer says it admits on a rolling basis.');
+    return changes;
+  }
+  // Take the newly read page but keep what the user decided: status, notes, overrides,
+  // dates they added, and the id (so referees and drafts stay linked).
+  function applyReread(oldP, newP, todayIso) {
+    var changes = comparePrograms(oldP, newP);
+    var merged = clone(newP);
+    merged.id = oldP.id;
+    ['status', 'notes', 'audience', 'trackerDeadline', 'trackerStatusText'].forEach(function (k) { if (oldP[k] != null) merged[k] = oldP[k]; });
+    if (oldP.title && oldP.source && oldP.source.kind === 'manual') merged.title = oldP.title;
+    if (!merged.url && oldP.url) merged.url = oldP.url;
+    oldP.dates.forEach(function (d) { if (d.snippet === 'Added by you') merged.dates.push(clone(d)); });
+    merged.history = (oldP.history || []).concat(changes.length ? [{ day: todayIso, changes: changes.map(function (c) { return c.text; }) }] : []).slice(-10);
+    merged.warnings = programmeWarnings(merged);
+    return { programme: merged, changes: changes };
+  }
+
   // ------------------------------------------------------------------ the deadline that binds
   function dateInstant(d) {
     var y = parseInt(d.date.slice(0, 4), 10), m = parseInt(d.date.slice(5, 7), 10), dd = parseInt(d.date.slice(8, 10), 10);
@@ -2231,7 +2295,7 @@ var FinalCall = (function () {
     VERSION: VERSION, ZONES: ZONES, ZONE_IDS: ZONE_IDS, COUNTRIES: COUNTRIES, STATUSES: STATUSES, DOC_TYPES: DOC_TYPES, TOPICS: TOPICS,
     hash: hash, cleanText: cleanText, utf8Decode: utf8Decode, mhtmlToHtml: mhtmlToHtml, looksLikeMhtml: looksLikeMhtml, docxXmlToText: docxXmlToText, busyFromICS: busyFromICS, htmlToText: htmlToText, segment: segment, findDates: findDates, findTime: findTime, findZone: findZone,
     offsetAt: offsetAt, localToUtc: localToUtc, utcToLocal: utcToLocal, fmtDay: fmtDay, fmtTime: fmtTime, fmtInstant: fmtInstant, fmtLeft: fmtLeft,
-    readProgramme: readProgramme, newManualProgramme: newManualProgramme, programmeWarnings: programmeWarnings, bindingDeadline: bindingDeadline, dateInstant: dateInstant,
+    readProgramme: readProgramme, newManualProgramme: newManualProgramme, comparePrograms: comparePrograms, applyReread: applyReread, sameProgramme: sameProgramme, programmeWarnings: programmeWarnings, bindingDeadline: bindingDeadline, dateInstant: dateInstant,
     checkRequirements: checkRequirements, planReferees: planReferees, refereeLetters: refereeLetters, salutation: salutation,
     countWords: countWords, countChars: countChars, checkDraft: checkDraft, statementPlan: statementPlan, describeLimit: describeLimit, wordsEquivalent: wordsEquivalent, findLimits: findLimits,
     analyse: analyse, statusInfo: statusInfo, parseCSV: parseCSV, toCSV: toCSV, importTracker: importTracker, mergeTracker: mergeTracker, parseReferees: parseReferees, mapColumns: mapColumns, statusFromText: statusFromText,

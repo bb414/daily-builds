@@ -484,3 +484,22 @@ test('an exam calendar becomes busy periods, ignoring the holidays', () => {
   assert.deepEqual(allDay.periods, [{ from: '2027-03-01', to: '2027-03-02', label: 'Field trip' }]);
   assert.deepEqual(FC.busyFromICS('not a calendar').periods, []);
 });
+
+// ------------------------------------------------------------ loop 2: re-reading a changed page
+test('re-reading a changed page lists what moved and keeps your own decisions', () => {
+  const a = samplePage('aldermoor-msc-ai-for-business.html');
+  const b = read('aldermoor-msc-ai-for-business-resaved.html', fs.readFileSync(path.join(ROOT, 'data', 'messy', 'aldermoor-msc-ai-for-business-resaved.html'), 'utf8'));
+  assert.ok(FC.sameProgramme(a, b));
+  a.status = 'drafting'; a.notes = 'ask about round 1';
+  a.dates.push({ id: 'mine', date: '2027-01-20', time: '09:00', zone: 'Europe/London', category: 'interview', snippet: 'Added by you', include: true, audience: 'all' });
+  const r = FC.applyReread(a, b, '2026-12-20');
+  assert.deepEqual(r.changes.map((c) => c.kind), ['moved', 'statement', 'references']);
+  assert.match(r.changes[0].text, /Round 2 deadline moved from Thu 28 Jan 2027 12:00 GMT to Thu 4 Feb 2027 12:00 GMT/);
+  assert.equal(r.programme.id, a.id);
+  assert.equal(r.programme.status, 'drafting');
+  assert.equal(r.programme.notes, 'ask about round 1');
+  assert.ok(r.programme.dates.some((d) => d.id === 'mine'), 'dates you added are kept');
+  assert.equal(r.programme.history[0].changes.length, 3);
+  assert.deepEqual(FC.comparePrograms(a, a), []);
+  assert.equal(FC.sameProgramme(a, samplePage('lowmont-msc-management-technology.txt')), false);
+});

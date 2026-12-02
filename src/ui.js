@@ -350,6 +350,7 @@
     if (r.read && r.read.length) bits.push('<p><strong>Read ' + plural(r.read.length, 'page') + ':</strong> ' + r.read.map(function (x) { return esc(x.institution || x.name) + ' (' + plural(x.dates, 'date') + ')'; }).join(', ') + '.</p>');
     if (r.tracker) bits.push('<p><strong>Your tracker:</strong> columns read as ' + Object.keys(r.tracker.mapping).map(function (k) { return esc(k) + ' ← “' + esc(r.tracker.mapping[k]) + '”'; }).join(', ') + '. ' + (r.tracker.matched ? r.tracker.matched + ' matched to pages, ' : '') + plural(r.tracker.added, 'programme') + ' added.' + (r.tracker.ignored && r.tracker.ignored.length ? ' Not used: ' + r.tracker.ignored.map(esc).join(', ') + '.' : '') + '</p>');
     if (r.referees) bits.push('<p><strong>Referees:</strong> ' + plural(r.referees, 'referee') + ' added. See the Referees tab.</p>');
+    (r.reread || []).forEach(function (x) { bits.push('<p><strong>' + esc(x.institution) + ' was already in your plan,</strong> so the page was compared with the copy you had: ' + (x.changes.length ? '</p><ul>' + x.changes.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul><p>Your status, notes, referees and drafts are kept.</p>' : 'nothing has changed.</p>')); });
     if (r.drafts) bits.push('<p><strong>Drafts:</strong> ' + plural(r.drafts, 'Word document') + ' added as statement drafts. See the Statements tab.</p>');
     if (r.busy) bits.push('<p><strong>Busy weeks:</strong> ' + plural(r.busy, 'busy period') + ' added from your calendar. They show on the weeks chart.</p>');
     var problems = (r.problems || []);
@@ -447,6 +448,11 @@
       '<label class="field"><span>Page address</span><input type="url" id="pe-url-' + p.id + '" data-prog="' + p.id + '" data-field="url" value="' + esc(p.url) + '"></label>' +
       '</div><label class="field" style="margin-top:10px"><span>Notes</span><textarea id="pe-notes-' + p.id + '" data-prog="' + p.id + '" data-field="notes" rows="3">' + esc(p.notes) + '</textarea></label>' +
       '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn danger small" data-action="remove-prog" data-prog="' + p.id + '">Remove this programme</button></div></details>';
+    var hist = (p.history || []).slice().reverse();
+    var recheck = '<details class="fold"' + (S.openRecheck === p.id ? ' open' : '') + '><summary>Has the page changed? Paste it again to compare' + (hist.length ? ' (' + plural(hist.length, 'earlier change') + ')' : '') + '</summary>' +
+      '<p class="muted">Universities move round dates and change limits during the season. Paste the page as it is now, or drop a newly saved copy on the drop zone above, and anything that moved is listed here. Your status, notes, referees and drafts are kept.</p>' +
+      '<textarea id="recheck-' + p.id + '" rows="5" aria-label="The page as it is now"></textarea><div class="btn-row" style="margin-top:8px"><button type="button" class="btn small" data-action="recheck" data-prog="' + p.id + '">Compare and update</button></div>' +
+      (hist.length ? '<ul class="checks">' + hist.map(function (h) { return '<li><span class="lvl info">' + esc(dayName(h.day).replace(/ \d{4}$/, '')) + '</span><span>' + h.changes.map(esc).join('<br>') + '</span></li>'; }).join('') + '</ul>' : '') + '</details>';
     return '<article class="detail" aria-labelledby="dt-title"><div class="detail-head"><div><h3 class="detail-title" id="dt-title">' + esc(p.title) + '</h3><div class="detail-inst">' + esc(p.institution) + (p.country ? ', ' + esc(p.country) : '') + '</div></div>' +
       '<label class="field"><span>Status</span><select id="pe-status-' + p.id + '" data-prog="' + p.id + '" data-field="status">' + options(FC.STATUSES.map(function (s) { return [s.key, s.label]; }), p.status) + '</select></label></div>' +
       bind + '<div class="block"><h4 class="block-title">Can you apply? <small>checked against your details</small></h4>' + checks + warn + '</div>' +
@@ -454,7 +460,7 @@
       '<div class="block"><h4 class="block-title">References</h4>' + refs + '</div>' +
       '<div class="block"><h4 class="block-title">Statement</h4>' + stmt + '</div>' +
       '<div class="block"><h4 class="block-title">Documents</h4>' + docs + '</div>' +
-      '<div class="block"><h4 class="block-title">Money and the rest</h4>' + facts + edit + '</div></article>';
+      '<div class="block"><h4 class="block-title">Money and the rest</h4>' + facts + recheck + edit + '</div></article>';
   }
 
   // ---------------------------------------------------------------- 3. referees
@@ -667,6 +673,12 @@
       var bad = binaryProblem(r.name, r.text);
       if (bad) { report.problems.push(bad); return; }
       if (!r.text.trim()) { report.problems.push(r.name + ' is empty.'); return; }
+      // a newer copy of a page already in the plan is a re-read, even of the sample
+      var isPage = !r.docx && !/\.(csv|tsv|ics)$/i.test(r.name) && !/^BEGIN:VCALENDAR/.test(r.text.trim());
+      if (isPage && S.project.isSample) {
+        var probe = FC.readProgramme({ name: r.name, text: r.text }, asOfLocal, { userZone: tz });
+        if (S.project.programmes.some(function (q) { return FC.sameProgramme(q, probe); })) { addPage(r.name, r.text, report, asOfLocal, tz, added); return; }
+      }
       if (!startedOwn) startedOwn = startOwnPlanIfSample();
       if (/\.ics$/i.test(r.name) || /^BEGIN:VCALENDAR/.test(r.text.trim())) { addBusyFromICS(r.text, r.name, report); return; }
       if (r.docx != null) { report.drafts = (report.drafts || 0) + 1; addDraft(r.name.replace(/\.docx$/i, ''), r.docx, true); return; }
@@ -729,8 +741,14 @@
   }
   function addPage(name, text, report, asOfLocal, tz, added) {
     var p = FC.readProgramme({ name: name, text: text }, asOfLocal, { userZone: tz });
-    var existing = byId(p.id);
-    if (existing) { report.problems.push(name + ' was already in your plan, so it was not added twice.'); return; }
+    var existing = byId(p.id) || S.project.programmes.filter(function (q) { return FC.sameProgramme(q, p); })[0];
+    if (existing) {
+      var r = FC.applyReread(existing, p, S.a.today);
+      S.project.programmes[S.project.programmes.indexOf(existing)] = r.programme;
+      report.reread = (report.reread || []).concat([{ institution: existing.institution, changes: r.changes.map(function (c) { return c.text; }) }]);
+      added.push(existing.id);
+      return;
+    }
     S.project.programmes.push(p);
     added.push(p.id);
     report.read.push({ name: name, institution: p.institution, dates: p.dates.filter(function (d) { return d.include; }).length });
@@ -905,6 +923,19 @@
       render();
       var f = document.getElementById('pe-title-' + p.id);
       if (f) { f.closest('details').open = true; f.focus(); f.select(); }
+    },
+    'recheck': function (el) {
+      var p = byId(el.getAttribute('data-prog'));
+      var t = $('#recheck-' + p.id).value;
+      if (!t.trim()) { toast('Paste the page as it is now first.'); return; }
+      var tz = S.project.profile.timeZone || 'Europe/London';
+      var fresh = FC.readProgramme({ name: p.source ? p.source.name : 'Pasted page', text: t }, FC.utcToLocal(tz, S.a.asOfMs), { userZone: tz });
+      if (!FC.sameProgramme(p, fresh) && FC.similarity(p.institution, fresh.institution) < 0.5) { toast('That page looks like ' + esc(fresh.institution || 'a different programme') + ', not ' + esc(p.institution) + '. Nothing was changed.'); return; }
+      var r = FC.applyReread(p, fresh, S.a.today);
+      S.project.programmes[S.project.programmes.indexOf(p)] = r.programme;
+      S.openRecheck = p.id;
+      render();
+      toast(r.changes.length ? plural(r.changes.length, 'change') + ' found and applied: see the list under the page box.' : 'Nothing has changed since you last read this page.');
     },
     'add-date': function (el) {
       var p = byId(el.getAttribute('data-prog'));

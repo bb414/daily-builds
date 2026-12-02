@@ -494,6 +494,11 @@ def main():
 
     # a page saved by Chrome as "Webpage, single file" (.mhtml, quoted-printable)
     write(os.path.join(MESSY, "eastreach-saved-as-single-file.mhtml"), mhtml_of(pasted_html(), "https://www.eastreach.example.ie/pg/data-science"))
+    # the same Aldermoor page saved again a few weeks later, after the university changed it
+    resaved = (aldermoor.replace("28 January 2027", "4 February 2027")
+               .replace("no more than 1,000 words", "no more than 800 words")
+               .replace("two references, at least one of which must be academic", "two academic references"))
+    write(os.path.join(MESSY, "aldermoor-msc-ai-for-business-resaved.html"), resaved)
     # an exam timetable exported from a student portal
     write(os.path.join(SAMPLE, "exam-timetable.ics"), exam_ics())
     # a statement draft written in Word

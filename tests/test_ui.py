@@ -136,6 +136,16 @@ class AppTest(unittest.TestCase):
         self.assertIn("strathlinn-personal-statement", page.inner_text("#view-statements"))
         self.assertEqual(page.errors, [])
 
+    def test_dropping_a_newer_copy_of_a_page_shows_what_moved(self):
+        page = self.open()
+        self.import_files(page, [data("messy", "aldermoor-msc-ai-for-business-resaved.html")])
+        text = page.inner_text(".problems")
+        self.assertIn("Aldermoor University was already in your plan", text)
+        self.assertIn("Round 2 deadline moved", text)
+        self.assertIn("up to 800 words", text)
+        self.assertEqual(len(page.query_selector_all(".ticket")), 7, "updated, not added twice")
+        self.assertIn("Sample plan", page.inner_text("#plan-label"), "a re-read of a sample page is not a new plan")
+
     def test_pasting_a_page(self):
         page = self.open()
         page.click("#tab-programmes")
