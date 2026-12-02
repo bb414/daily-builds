@@ -1275,13 +1275,13 @@ def _topic(key, label, src, words):
 
 
 TOPICS = [
-    _topic('why-programme', 'Why this programme', r'why (?:do )?you want|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)', ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort']),
-    _topic('why-field', 'Why the field matters to you', r'matter to you|your interest in|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+', ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care']),
-    _topic('experience', 'Relevant experience', r'experience|prepared you|background|volunteer|internship|work (?:experience|history)|relevant (?:study|work)', ['experience', 'internship', 'worked', 'project', 'volunteer', 'led', 'team', 'built']),
-    _topic('academic', 'Academic background', r'academic (?:background|record|preparation)|coursework|modules?|relevant study|quantitative', ['dissertation', 'module', 'degree', 'studied', 'coursework', 'grade', 'research']),
-    _topic('problems', 'Problems or research interests', r'problems?|research interests?|questions? you (?:want|would)|topics? you want|work on', ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle']),
-    _topic('career', 'Career goals', r'career|after graduat|hope to do|professional goals?|future plans|do next|long-term|goals?\b', ['career', 'graduat', 'future', 'goal', 'aim', 'role', 'next']),
-    _topic('contribution', 'What you would bring', r'contribute|bring to|add to the (?:class|cohort)|diversity|community', ['contribute', 'bring', 'cohort', 'class', 'peers', 'society', 'share']),
+    _topic('why-programme', 'Why this programme', r'why (?:do )?you want|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)', ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort', 'open day', 'applied project', 'fits what i want']),
+    _topic('why-field', 'Why the field matters to you', r'matter to you|your interest in|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+', ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care', 'is why i want', 'interest in', 'why i want']),
+    _topic('experience', 'Relevant experience', r'experience|prepared you|background|volunteer|internship|work (?:experience|history)|relevant (?:study|work)', ['experience', 'internship', 'worked', 'project', 'volunteer', 'led', 'team', 'built', 'prepared me']),
+    _topic('academic', 'Academic background', r'academic (?:background|record|preparation)|coursework|modules?|relevant study|quantitative', ['dissertation', 'module', 'degree', 'studied', 'coursework', 'grade', 'research', 'first-class', 'marks']),
+    _topic('problems', 'Problems or research interests', r'problems?|research interests?|questions? you (?:want|would)|topics? you want|work on', ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle', 'want to work on', 'like to understand', 'like to explore']),
+    _topic('career', 'Career goals', r'career|after graduat|hope to do|professional goals?|future plans|do next|long-term|goals?\b', ['career', 'graduat', 'future', 'goal', 'aim', 'role', 'next', 'after graduat', 'longer term', 'long term', 'hope to work', 'hope to join']),
+    _topic('contribution', 'What you would bring', r'contribute|bring to|add to the (?:class|cohort)|diversity|community', ['contribute', 'bring', 'cohort', 'class', 'peers', 'society', 'share', 'would bring', 'study groups']),
 ]
 
 
@@ -2707,12 +2707,97 @@ def check_draft(text: Any, p: dict, all_progs: List[dict]) -> dict:
     lefts = res['leftovers']
     res['leftovers'] = [x for x in lefts if not any(y is not x and len(y['name']) > len(x['name']) and lower(x['name']) in lower(y['name']) for y in lefts)]
     res['placeholders'] = [m.group(0) for m in _PLACEHOLDER.finditer(text)]
-    lower_text = lower(text)
-    for t in TOPICS:
-        if len([w for w in t['words'] if w in lower_text]) >= 2:
-            res['topics'].append(t['key'])
+    res['topics'] = topics_in_text(text)
     res['missingTopics'] = [k for k in (p.get('topics') or []) if k not in res['topics']]
     return res
+
+
+# Plan the cut from a longer draft to one programme's limit, paragraph by paragraph.
+_PARA_BREAK = jre(r'\n\s*\n')
+_NEWLINE = jre(r'\n')
+_TP_PLACEHOLDER = jre(r'\[[^\]\n]{1,40}\]|\bX{3,}\b|\bTODO\b|\bTBC\b')
+_LAST_WORD = jre(r'\s+\S*$')
+
+
+def paragraphs_of(text: Any) -> List[str]:
+    t = sub(_C_CRLF, to_js(jstr(text)) if truthy(text) else '', '\n').strip(WS)
+    if not t:
+        return []
+    parts = (_PARA_BREAK if test(_PARA_BREAK, t) else _NEWLINE).split(t)
+    return [x for x in (trim(x) for x in parts) if x]
+
+
+def topics_in_text(text: Any) -> List[str]:
+    """A topic counts as answered when its words score 2 or more; a phrase scores 2 on its own."""
+    l = lower(text)
+    return [t['key'] for t in TOPICS if sum((2 if ' ' in w else 1) for w in t['words'] if w in l) >= 2]
+
+
+def _topic_label(k: str) -> str:
+    return next(t for t in TOPICS if t['key'] == k)['label'].lower()
+
+
+def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> dict:
+    """Which paragraphs of a draft to keep, rewrite, trim or cut to meet one programme's limit."""
+    stmt = (p.get('documents') or {}).get('statement')
+    lim = stmt.get('limit') if stmt else None
+    unit = (('characters without spaces' if lim.get('spaces') is False else 'characters') if lim.get('unit') == 'characters' else lim.get('unit')) if lim else 'words'
+    row_unit = unit
+
+    def measure_of(s):
+        return count_chars(s, True) if row_unit == 'characters' else count_chars(s, False) if row_unit == 'characters without spaces' else count_words(s)
+    paras = paragraphs_of(text)
+    asked = list(p.get('topics') or [])
+    sep = 2 if unit == 'characters' else 0
+    own = [lower(n) for n in distinctive_names(p)]
+    others: List[str] = []
+    for q in all_progs or []:
+        if q.get('id') != p.get('id'):
+            for n in distinctive_names(q):
+                if lower(n) not in own and n not in others:
+                    others.append(n)
+    covered = set()
+    rows = []
+    for i, para in enumerate(paras):
+        topics = topics_in_text(para)
+        names = [n for n in others if test(_name_re(n), para)]
+        asked_here = [k for k in topics if k in asked]
+        fresh = [k for k in asked_here if k not in covered]
+        covered.update(fresh)
+        if i == 0:
+            role, reason = 'keep', 'Opening: sets out why you are applying.'
+        elif i == len(paras) - 1 and len(paras) > 2:
+            role, reason = 'keep', 'Closing.'
+        elif fresh:
+            role, reason = 'keep', 'Answers: ' + ', '.join(_topic_label(k) for k in fresh) + '.'
+        elif asked_here:
+            role, reason = 'trim', 'Covers what an earlier paragraph already answers.'
+        else:
+            role, reason = 'cut', 'Not something this programme asks about.' if topics else 'Does not answer any of this programme\u2019s questions.'
+        if names and role == 'keep':
+            role = 'rewrite'
+            names_p = distinctive_names(p)
+            reason += ' But it is written about ' + ' and '.join(names) + ': rewrite it for ' + jstr(names_p[1] if len(names_p) > 1 else p.get('institution')) + '.'
+        rows.append({'i': i, 'measure': measure_of(para), 'words': count_words(para), 'topics': topics, 'asked': asked_here, 'role': role, 'reason': reason, 'names': names,
+                     'placeholders': [m.group(0) for m in _TP_PLACEHOLDER.finditer(para)], 'excerpt': sub(_LAST_WORD, para[:88], '', True) + '...' if len(para) > 90 else para})
+    total = sum(r['measure'] for r in rows) + max(0, len(rows) - 1) * sep
+    target = (lim['max'] * 500 if lim.get('unit') == 'pages' else lim['max']) if lim and lim.get('max') is not None else None
+    if lim and lim.get('unit') == 'pages':
+        unit = 'words'
+    cuts: List[int] = []
+    after = total
+    if target is not None and total > target:
+        def order(role):
+            return sorted((r for r in rows if r['role'] == role), key=lambda r: (-(1 if r['names'] else 0), -r['measure'], r['i']))
+        for r in order('cut') + order('trim'):
+            if after <= target:
+                break
+            cuts.append(r['i'])
+            after -= r['measure'] + sep
+        cuts.sort()
+    trim_pct = math.ceil((after - target) / after * 100) if target is not None and after > target else 0
+    return {'unit': unit, 'total': total, 'target': target, 'rows': rows, 'cuts': cuts, 'after': after, 'trimPct': trim_pct, 'missing': [k for k in asked if k not in covered],
+            'shortened': '\n\n'.join(x for i, x in enumerate(paras) if i not in cuts) + '\n'}
 
 
 def statement_plan(programmes: List[dict]) -> dict:

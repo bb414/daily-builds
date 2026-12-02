@@ -513,6 +513,34 @@ class Arrivals(unittest.TestCase):
         self.assertEqual(FC.future_date('15/01', ASOF), '2027-01-15')
 
 
+class PlanningTheCut(unittest.TestCase):
+    """Loop 4: from a master statement to each programme's limit."""
+
+    def test_master_statement_to_harbourlines_500_words(self):
+        project = built()['project']
+        h = next(p for p in project['programmes'] if 'Harbourline' in p['institution'])
+        t = FC.tailor_plan(project['drafts'][0]['text'], h, project['programmes'])
+        self.assertEqual([t['unit'], t['total'], t['target'], t['trimPct']], ['words', 784, 500, 0])
+        self.assertLessEqual(t['after'], 500)
+        self.assertEqual(t['rows'][3]['role'], 'rewrite', 'the why-Aldermoor paragraph answers why this programme but names Aldermoor')
+        self.assertEqual(t['rows'][4]['role'], 'keep', 'the problems paragraph answers a Harbourline question')
+        self.assertTrue(all(t['rows'][i]['role'] in ('cut', 'trim') for i in t['cuts']))
+        self.assertEqual(FC.count_words(t['shortened']), t['after'])
+        self.assertEqual(t['missing'], [])
+        r = next(p for p in project['programmes'] if 'Rhinemark' in p['institution'])
+        tr = FC.tailor_plan(project['drafts'][0]['text'], r, project['programmes'])
+        self.assertEqual(tr['unit'], 'characters')
+        self.assertLessEqual(tr['after'], 4000)
+        self.assertEqual(FC.count_chars(tr['shortened'].strip(), True), tr['after'])
+        self.assertEqual(FC.paragraphs_of('one\ntwo'), ['one', 'two'])
+        self.assertEqual(FC.paragraphs_of('one\n\ntwo\nmore'), ['one', 'two\nmore'])
+
+    def test_topics_score_phrases_double(self):
+        self.assertEqual(FC.topics_in_text('After graduating I hope to join a firm.'), ['career'], 'two phrases and two words')
+        self.assertEqual(FC.topics_in_text('My career.'), [], 'one word is not enough')
+        self.assertIn('\u2019s questions', FC.tailor_plan('A\n\nB\n\nC', {'id': 'x', 'topics': ['career'], 'documents': {}}, [])['rows'][1]['reason'])
+
+
 class JavaScriptParity(unittest.TestCase):
     """The helpers that make Python behave like the browser's JavaScript."""
 

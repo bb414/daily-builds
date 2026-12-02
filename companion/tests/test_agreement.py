@@ -69,6 +69,7 @@ def extras() -> dict:
     before = FC.read_programme({'name': 'aldermoor-msc-ai-for-business.html', 'text': read('data', 'sample', 'pages', 'aldermoor-msc-ai-for-business.html')}, as_of, {'userZone': 'Europe/London'})
     after = FC.read_programme({'name': 'aldermoor-msc-ai-for-business-resaved.html', 'text': read('data', 'messy', 'aldermoor-msc-ai-for-business-resaved.html')}, as_of, {'userZone': 'Europe/London'})
     before['status'] = 'drafting'
+    sample = FC.build_project(sample_inputs())['project']
     return {
         'busy': FC.busy_from_ics(read('data', 'sample', 'exam-timetable.ics')),
         'busyUtc': FC.busy_from_ics('BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270114T233000Z\nDTEND:20270115T013000Z\nSUMMARY:Online exam\nEND:VEVENT\nEND:VCALENDAR', 'Asia/Singapore'),
@@ -77,6 +78,8 @@ def extras() -> dict:
         'same': [FC.same_programme(before, after), FC.same_programme(before, before)],
         'compare': FC.compare_programs(before, after),
         'reread': FC.apply_reread(before, after, '2026-12-20'),
+        'tailor': [FC.tailor_plan(sample['drafts'][0]['text'], p, sample['programmes']) for p in sample['programmes']],
+        'paragraphs': [FC.paragraphs_of('one\ntwo'), FC.paragraphs_of('one\n\ntwo\nmore'), FC.paragraphs_of('  ')],
     }
 
 

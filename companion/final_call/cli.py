@@ -464,6 +464,33 @@ def draft_findings(c: dict, p: dict) -> List[Tuple[str, str]]:
     return [(out(k), out(v)) for k, v in lines]
 
 
+CUT_ROLES = {'keep': 'Keep', 'rewrite': 'Rewrite', 'trim': 'Trim', 'cut': 'Cut first'}
+
+
+def _and_list(numbers: List[int]) -> str:
+    text = ', '.join(str(n) for n in numbers)
+    return re.sub(r', (\d+)$', r' and \1', text)
+
+
+def cut_plan_lines(t: dict) -> List[str]:
+    """The cut plan for a draft that is over the limit, worded as in the browser app (empty when it fits)."""
+    if len(t['rows']) < 2 or t['target'] is None or t['total'] <= t['target']:
+        return []
+    if t['cuts']:
+        summary = 'Cut paragraph%s %s to reach %s %s%s.' % ('s' if len(t['cuts']) > 1 else '', _and_list([i + 1 for i in t['cuts']]), M.locale_num(t['after']), t['unit'],
+                                                           ', then trim the rest by about %d%%' % t['trimPct'] if t['trimPct'] else '')
+    else:
+        summary = 'Trim every paragraph by about %d%%.' % t['trimPct']
+    if t['missing']:
+        summary += ' Nothing in it answers: ' + ', '.join(M._topic_label(k) for k in t['missing']) + '.'
+    lines = ['Plan the cut to %s %s: %s' % (M.locale_num(t['target']), t['unit'], summary)]
+    for r in t['rows']:
+        role = 'Cut' if r['i'] in t['cuts'] else CUT_ROLES[r['role']]
+        names = ' Names %s.' % ', '.join(r['names']) if r['names'] and r['role'] != 'rewrite' else ''
+        lines.append('%d. %s: %s%s (%s)' % (r['i'] + 1, role, r['reason'], names, M.locale_num(r['measure'])))
+    return [out(l) for l in lines]
+
+
 def cmd_check_drafts(args) -> int:
     project = load_plan(args.plan)
     programmes = project['programmes']
@@ -495,6 +522,18 @@ def cmd_check_drafts(args) -> int:
                 say('    %s: %s' % (k, v))
                 md.append('- **%s:** %s' % (k, v))
             md.append('')
+            t = M.tailor_plan(d['text'], p, programmes)
+            plan = cut_plan_lines(t)
+            if plan:
+                say('    ' + plan[0])
+                for line in plan[1:]:
+                    say('      ' + line)
+                md += [plan[0], ''] + ['%s' % line for line in plan[1:]] + ['']
+            if args.cut_to:
+                name = '%s-for-%s.txt' % (os.path.splitext(d['name'])[0], slug(short_inst(p), 'programme'))
+                write_text(os.path.join(args.cut_to, name), t['shortened'])
+                say('    Wrote %s: %s %s%s.' % (os.path.join(args.cut_to, name), M.locale_num(t['after']), t['unit'],
+                                          ', paragraph%s %s cut' % ('s' if len(t['cuts']) > 1 else '', _and_list([i + 1 for i in t['cuts']])) if t['cuts'] else ', nothing cut'))
     write_text(args.out, '\n'.join(md))
     say('', 'Wrote the report to %s.' % args.out)
     return 0
@@ -605,6 +644,7 @@ def build_parser() -> Parser:
     p.add_argument('plan', metavar='PLAN', help='plan file (.json)')
     p.add_argument('drafts_dir', metavar='DRAFTS_DIR', help='folder of drafts')
     p.add_argument('--out', default='drafts-report.md', metavar='FILE', help='Markdown report to write (default drafts-report.md)')
+    p.add_argument('--cut-to', metavar='DIR', help='also write the shortened version of each draft for each programme there, as DRAFT-for-UNIVERSITY.txt (the cut plan\'s paragraphs left out)')
     p.set_defaults(func=cmd_check_drafts)
 
     p = sub.add_parser('recheck', help='compare freshly saved pages with the plan', description='Read the pages in PAGES_DIR again and say what changed since the plan was made, in the same words as the browser app: dates added, removed or moved (with their times and zones), statement limits and questions, references, documents, fees and entry requirements. Exit status 0 means no changes, 2 means changes were found.')

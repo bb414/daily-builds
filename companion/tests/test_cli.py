@@ -284,6 +284,29 @@ class SampleFlow(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('Wed 13 Jan 2027  Reply to the offer (Strathlinn University): Accept, decline or ask for more time before Fri 15 Jan 2027, 23:59 GMT.', r.stdout)
 
+    def test_check_drafts_plans_the_cut_and_writes_shortened_versions(self):
+        folder, cut = self.path('master-drafts'), self.path('cut')
+        os.makedirs(folder)
+        shutil.copy(os.path.join(SAMPLE, 'drafts', 'aldermoor-personal-statement.txt'), os.path.join(folder, 'harbourline-master.txt'))
+        shutil.copy(os.path.join(SAMPLE, 'drafts', 'aldermoor-personal-statement.txt'), os.path.join(folder, 'aldermoor-master.txt'))
+        r = run('check-drafts', self.plan, folder, '--out', self.path('cut-report.md'), '--cut-to', cut)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        harbour = r.stdout.split('harbourline-master.txt', 1)[1]
+        project = FC.load_project(read_text(self.plan))
+        h = next(p for p in project['programmes'] if p['institution'] == 'Harbourline University Singapore')
+        t = FC.tailor_plan(read('data', 'sample', 'drafts', 'aldermoor-personal-statement.txt'), h, project['programmes'])
+        for bit in ('Plan the cut to 500 words: Cut paragraphs %s to reach %d words.' % (cli._and_list([i + 1 for i in t['cuts']]), t['after']),
+                    '1. Rewrite: Opening: sets out why you are applying. But it is written about Aldermoor: rewrite it for Harbourline. (87)',
+                    '5. Keep: Answers: problems or research interests. (95)'):
+            self.assertIn(bit, harbour)
+        self.assertNotIn('Plan the cut', r.stdout.split('aldermoor-master.txt', 1)[1].split('harbourline-master.txt', 1)[0], 'no plan when the draft fits')
+        self.assertEqual(sorted(os.listdir(cut)), ['aldermoor-master-for-aldermoor.txt', 'harbourline-master-for-harbourline.txt'])
+        self.assertEqual(read_text(os.path.join(cut, 'harbourline-master-for-harbourline.txt')), t['shortened'])
+        self.assertEqual(FC.count_words(t['shortened']), t['after'])
+        self.assertIn('harbourline-master-for-harbourline.txt: %d words, paragraphs' % t['after'], r.stdout)
+        self.assertIn('aldermoor-master-for-aldermoor.txt: 784 words, nothing cut.', r.stdout)
+        self.assertIn('Plan the cut to 500 words', read_text(self.path('cut-report.md')))
+
     def test_report(self):
         out = self.path('report.html')
         r = run('report', self.plan, '-o', out)
