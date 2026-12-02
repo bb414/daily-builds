@@ -1,0 +1,20 @@
+{
+  "name": "Ishaan Varghese-Lund",
+  "timeZone": "Asia/Kolkata",
+  "homeCountry": "India",
+  "needFunding": true,
+  "aim": "last-safe",
+  "rollingDays": 28,
+  "degree": {
+    "classification": "",
+    "percent": 68,
+    "gpa": "",
+    "predicted": true,
+    "englishTaught": true,
+    "country": "India",
+    "subject": "BTech Civil Engineering"
+  },
+  "english": {"test": "IELTS", "overall": 7.0, "components": {"listening": 7.5, "reading": 7.0, "writing": 6.5, "speaking": 7.0}, "date": "2025-03-10"},
+  "tests": {},
+  "busy": [{"from": "2026-12-07", "to": "2026-12-18", "label": "End-semester exams"}]
+}
