@@ -272,7 +272,8 @@
       (items.length ? '<div class="board-foot">Choose a row to see where its date came from and what it needs. ' + (s.crunchWeeks ? plural(s.crunchWeeks, 'crunch week') + ' ahead: see the weeks below.' : '') + '</div>' : '') + '</div>';
     var limitDay = FC.isoDate.apply(null, (function () { var l = FC.utcToLocal(a.zone, a.asOfMs + 14 * 86400000); return [l.y, l.m, l.d]; })());
     var open = a.tasks.filter(function (t) { return !t.done; });
-    var soon = a.tasks.filter(function (t) { return t.day < limitDay && (!t.done || t.day >= a.today); });
+    var weekAgo = (function () { var l = FC.utcToLocal(a.zone, a.asOfMs - 14 * 86400000); return FC.isoDate(l.y, l.m, l.d); })();
+    var soon = a.tasks.filter(function (t) { return t.day < limitDay && (!t.done || t.day >= weekAgo); });
     var shown = S.showAllTasks ? a.tasks : soon;
     var todo = '<div><h3 class="section-title">' + (S.showAllTasks ? 'Everything to do' : 'Due in the next 14 days') + '</h3>' +
       (shown.length ? '<ul class="todo">' + shown.map(function (t) {
@@ -327,7 +328,7 @@
     var head = '<div class="view-head"><div><h2 class="view-title">Programmes</h2><p class="view-lead">Each programme’s page, read for its dates, references, documents, statement and entry requirements. <strong>Check anything marked for checking against the page itself.</strong></p></div></div>';
     var sampleNote = S.project.isSample ? '<div class="banner"><span>You are looking at the sample. Anything you bring in starts your own plan; the sample stays one click away.</span></div>' : '';
     var bring = '<div class="bring" id="bring">' +
-      '<div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><h3>Drop programme pages here</h3><p id="drop-help">Saved web pages (.html), text or Markdown copies, your own tracker spreadsheet (.csv) or a list of referees. Several files at once is fine.</p>' +
+      '<div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><h3>Drop programme pages here</h3><p id="drop-help">Saved web pages (.html or Chrome\u2019s single-file .mhtml), text or Markdown copies, your own tracker spreadsheet (.csv) or a list of referees. Word drafts (.docx) and an exam calendar (.ics) go to the right place too.</p>' +
       '<div class="btn-row"><button type="button" class="btn" data-action="pick-files">Choose files</button><button type="button" class="btn secondary" data-action="add-manual">Type one in</button><button type="button" class="btn-link" data-action="template">Tracker template (.csv)</button></div></div>' +
       '<div class="paste"><label for="paste-box"><h3 style="font-size:26px;margin-bottom:8px">Or paste a page</h3></label><textarea id="paste-box" placeholder="On the programme’s page, select everything (Ctrl+A or Cmd+A), copy it and paste it here. The entry requirements and how-to-apply sections matter most."></textarea>' +
       '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn" data-action="read-paste">Read this page</button></div></div></div>';
@@ -349,6 +350,8 @@
     if (r.read && r.read.length) bits.push('<p><strong>Read ' + plural(r.read.length, 'page') + ':</strong> ' + r.read.map(function (x) { return esc(x.institution || x.name) + ' (' + plural(x.dates, 'date') + ')'; }).join(', ') + '.</p>');
     if (r.tracker) bits.push('<p><strong>Your tracker:</strong> columns read as ' + Object.keys(r.tracker.mapping).map(function (k) { return esc(k) + ' ← “' + esc(r.tracker.mapping[k]) + '”'; }).join(', ') + '. ' + (r.tracker.matched ? r.tracker.matched + ' matched to pages, ' : '') + plural(r.tracker.added, 'programme') + ' added.' + (r.tracker.ignored && r.tracker.ignored.length ? ' Not used: ' + r.tracker.ignored.map(esc).join(', ') + '.' : '') + '</p>');
     if (r.referees) bits.push('<p><strong>Referees:</strong> ' + plural(r.referees, 'referee') + ' added. See the Referees tab.</p>');
+    if (r.drafts) bits.push('<p><strong>Drafts:</strong> ' + plural(r.drafts, 'Word document') + ' added as statement drafts. See the Statements tab.</p>');
+    if (r.busy) bits.push('<p><strong>Busy weeks:</strong> ' + plural(r.busy, 'busy period') + ' added from your calendar. They show on the weeks chart.</p>');
     var problems = (r.problems || []);
     var ok = !problems.length;
     return '<div class="problems' + (ok ? ' ok' : '') + '" role="status">' + bits.join('') + (problems.length ? '<p><strong>What needs a look:</strong></p><ul>' + problems.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
@@ -380,7 +383,7 @@
       '<label class="switch field" style="flex-direction:row"><input type="checkbox" id="pf-gmat" data-bind="profile.tests.gmat" data-type="bool"' + (p.tests && p.tests.gmat ? ' checked' : '') + '> I have a GMAT score</label>' +
       '<label class="field"><span>Work out time left from</span><select id="pf-asof" data-bind="asOfMode">' + options([['now', 'Right now'], ['fixed', S.project.asOf ? 'A fixed date: ' + S.project.asOf.replace('T', ' ') : 'A fixed date']], S.project.asOf ? 'fixed' : 'now') + '</select></label>' +
       '</div><p style="margin-top:14px"><strong>Busy weeks</strong> <span class="muted">(exams, travel): tasks that fall in them are flagged on the weeks chart.</span></p>' + busy +
-      '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn secondary small" data-action="add-busy">Add a busy period</button></div></details>';
+      '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn secondary small" data-action="add-busy">Add a busy period</button><button type="button" class="btn secondary small" data-action="pick-ics">Add exam dates from a calendar file (.ics)</button></div></details>';
   }
 
   var CATS = [['deadline', 'Application deadline'], ['funding', 'Funding deadline'], ['reference', 'References due'], ['open', 'Applications open'], ['interview', 'Interview'], ['decision', 'Decision'], ['deposit', 'Deposit'], ['start', 'Course starts'], ['other', 'Something else']];
@@ -640,6 +643,11 @@
     var pending = list.length, results = [];
     list.forEach(function (f, i) {
       if (f.size > 8 * 1024 * 1024) { results[i] = { name: f.name, error: f.name + ' is over 8 MB, which is too big for a programme page. Save just the page text instead.' }; if (--pending === 0) applyImports(results); return; }
+      if (/\.docx$/i.test(f.name)) {
+        readDocx(f).then(function (text) { results[i] = { name: f.name, text: text, docx: text }; }, function (err) { results[i] = { name: f.name, error: err.message }; })
+          .then(function () { if (--pending === 0) applyImports(results); });
+        return;
+      }
       var rd = new FileReader();
       rd.onload = function () { results[i] = { name: f.name, text: String(rd.result || '') }; if (--pending === 0) applyImports(results); };
       rd.onerror = function () { results[i] = { name: f.name, error: 'Could not read ' + f.name + '.' }; if (--pending === 0) applyImports(results); };
@@ -660,7 +668,9 @@
       if (bad) { report.problems.push(bad); return; }
       if (!r.text.trim()) { report.problems.push(r.name + ' is empty.'); return; }
       if (!startedOwn) startedOwn = startOwnPlanIfSample();
-      if (/\.(csv|tsv)$/i.test(r.name) || (!/\.(html?|md|markdown|txt|text)$/i.test(r.name) && FC.parseCSV(r.text).length > 2 && FC.parseCSV(r.text)[0].length > 2)) {
+      if (/\.ics$/i.test(r.name) || /^BEGIN:VCALENDAR/.test(r.text.trim())) { addBusyFromICS(r.text, r.name, report); return; }
+      if (r.docx != null) { report.drafts = (report.drafts || 0) + 1; addDraft(r.name.replace(/\.docx$/i, ''), r.docx, true); return; }
+      if (/\.(csv|tsv)$/i.test(r.name) || (!/\.(html?|mhtml|mht|md|markdown|txt|text)$/i.test(r.name) && FC.parseCSV(r.text).length > 2 && FC.parseCSV(r.text)[0].length > 2)) {
         if (classifyCsv(r.text) === 'referees') {
           var rf = FC.parseReferees(r.text);
           rf.referees.forEach(function (x) { if (!refById(x.id)) S.project.referees.push(x); });
@@ -680,6 +690,43 @@
     });
     finishImport(report, added, startedOwn);
   }
+  // A .docx is a zip: find word/document.xml and inflate it with the browser's own DecompressionStream.
+  function readDocx(file) {
+    var fail = function (msg) { return Promise.reject(new Error(msg)); };
+    if (!file.arrayBuffer) return fail(file.name + ': this browser cannot open Word files. Save it as plain text (.txt) or paste the text.');
+    return file.arrayBuffer().then(function (buf) {
+      var v = new DataView(buf), n = buf.byteLength, eocd = -1;
+      for (var i = n - 22; i >= Math.max(0, n - 70000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      if (eocd < 0) return fail(file.name + ' is not a Word document that can be read. Save it as .txt or paste the text.');
+      var count = v.getUint16(eocd + 10, true), off = v.getUint32(eocd + 16, true);
+      for (var k = 0; k < count && off + 46 <= n; k++) {
+        if (v.getUint32(off, true) !== 0x02014b50) break;
+        var method = v.getUint16(off + 10, true), csize = v.getUint32(off + 20, true);
+        var nlen = v.getUint16(off + 28, true), xlen = v.getUint16(off + 30, true), clen = v.getUint16(off + 32, true), local = v.getUint32(off + 42, true);
+        var name = new TextDecoder().decode(new Uint8Array(buf, off + 46, nlen));
+        if (name === 'word/document.xml') {
+          var start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+          var data = new Uint8Array(buf, start, csize);
+          var xml;
+          if (method === 0) xml = Promise.resolve(data);
+          else if (method === 8 && typeof DecompressionStream !== 'undefined') xml = new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+          else return fail(file.name + ': this browser cannot unpack Word files. Save it as plain text (.txt) or paste the text.');
+          return xml.then(function (bytes) { return FC.docxXmlToText(new TextDecoder('utf-8').decode(bytes)); });
+        }
+        off += 46 + nlen + xlen + clen;
+      }
+      return fail(file.name + ' has no document text inside. If it is a Word file, save it again as .docx or .txt.');
+    });
+  }
+  function addBusyFromICS(text, name, report) {
+    var b = FC.busyFromICS(text);
+    var busy = S.project.profile.busy = S.project.profile.busy || [];
+    var added = 0;
+    b.periods.forEach(function (p) { if (!busy.some(function (x) { return x.from === p.from && x.to === p.to; })) { busy.push(p); added++; } });
+    if (report) report.busy = (report.busy || 0) + added;
+    if (!b.periods.length && report) report.problems.push(name + ' has no events with dates in it.');
+    return { added: added, info: b };
+  }
   function addPage(name, text, report, asOfLocal, tz, added) {
     var p = FC.readProgramme({ name: name, text: text }, asOfLocal, { userZone: tz });
     var existing = byId(p.id);
@@ -695,7 +742,7 @@
     S.animateBoard = true;
     render();
     if (startedOwn) toast('Started your own plan. The sample is still there under Take it with you.<br><button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000);
-    else if (added.length || report.referees) toast('Added ' + [added.length ? plural(added.length, 'programme') : '', report.referees ? plural(report.referees, 'referee') : ''].filter(Boolean).join(' and ') + '.');
+    else if (added.length || report.referees || report.drafts || report.busy) toast('Added ' + [added.length ? plural(added.length, 'programme') : '', report.referees ? plural(report.referees, 'referee') : '', report.drafts ? plural(report.drafts, 'draft') : '', report.busy ? plural(report.busy, 'busy period') : ''].filter(Boolean).join(', ') + '.');
     else if (report.problems.length) toast('Nothing new was added. See the notes under the drop zone.');
     if (S.tab !== 'programmes') switchTab('programmes', { noScroll: true });
   }
@@ -730,6 +777,11 @@
     if (el.id === 'file-any') { importFiles(el.files); el.value = ''; return; }
     if (el.id === 'file-plan') { var f = el.files[0]; if (f) { var rd = new FileReader(); rd.onload = function () { openPlanText(String(rd.result), f.name); }; rd.readAsText(f); } el.value = ''; return; }
     if (el.id === 'file-draft') { addDraftFiles(el.files); el.value = ''; return; }
+    if (el.id === 'file-ics') {
+      var fi = el.files[0];
+      if (fi) { var ri = new FileReader(); ri.onload = function () { var r = addBusyFromICS(String(ri.result || ''), fi.name, null); S.openProfile = true; render(); toast(r.added ? 'Added ' + plural(r.added, 'busy period') + ' from ' + plural(r.info.used, r.info.examsOnly ? 'exam' : 'event') + ' in ' + esc(fi.name) + '.' : 'No new busy periods found in ' + esc(fi.name) + '.'); }; ri.readAsText(fi); }
+      el.value = ''; return;
+    }
     var bind = el.getAttribute('data-bind');
     if (bind === 'asOfMode') {
       if (el.value === 'now') S.project.asOf = null;
@@ -805,6 +857,7 @@
   function addDraftFiles(files) {
     var list = Array.prototype.slice.call(files || []);
     list.forEach(function (f) {
+      if (/\.docx$/i.test(f.name)) { readDocx(f).then(function (text) { addDraft(f.name.replace(/\.docx$/i, ''), text); }, function (err) { toast(esc(err.message)); }); return; }
       var rd = new FileReader();
       rd.onload = function () {
         var text = String(rd.result || '');
@@ -815,11 +868,12 @@
       rd.readAsText(f);
     });
   }
-  function addDraft(name, text) {
+  function addDraft(name, text, quiet) {
     if (!text.trim()) { toast('Paste the text of your draft first.'); return; }
     var guess = S.project.programmes.filter(function (p) { var c = FC.checkDraft(text, p, []); return c.mentionsOwn; }).map(function (p) { return p.id; });
     var d = { id: 'd' + FC.hash(name + '|' + text.slice(0, 200) + '|' + Date.now()), name: name || 'Draft', text: text, programmeIds: guess.slice(0, 1) };
     S.project.drafts.push(d);
+    if (quiet) return;
     render();
     toast('Added ' + esc(d.name) + (guess.length ? ' and linked it to ' + esc(shortInst(byId(guess[0]))) + ', which it names.' : '. Tick the programmes it is for.'));
   }
@@ -889,9 +943,14 @@
     },
     'copy-chase': function (el) { var l = letterFor(el.getAttribute('data-ref')); var c = l.chases[+el.getAttribute('data-i')]; copyText('Subject: ' + c.subject + '\n\n' + c.body, 'the reminder'); },
     'add-draft': function () { addDraft($('#new-draft-name').value.trim() || 'Draft ' + (S.project.drafts.length + 1), $('#new-draft-text').value); },
-    'pick-draft-file': function () { var inp = $('#file-draft'); if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 'file-draft'; inp.accept = '.txt,.md,.text,.markdown'; inp.multiple = true; inp.hidden = true; document.body.appendChild(inp); } inp.click(); },
+    'pick-draft-file': function () { var inp = $('#file-draft'); if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 'file-draft'; inp.accept = '.txt,.md,.text,.markdown,.docx'; inp.multiple = true; inp.hidden = true; document.body.appendChild(inp); } inp.click(); },
     'remove-draft': function (el) { var id = el.getAttribute('data-draft'); S.project.drafts = S.project.drafts.filter(function (d) { return d.id !== id; }); render(); },
     'add-busy': function () { S.project.profile.busy = S.project.profile.busy || []; var l = FC.utcToLocal(S.a.zone, S.a.asOfMs); S.project.profile.busy.push({ from: FC.isoDate(l.y, l.m, l.d), to: FC.isoDate(l.y, l.m, l.d), label: 'Exams' }); S.openProfile = true; render(); },
+    'pick-ics': function () {
+      var inp = $('#file-ics');
+      if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 'file-ics'; inp.accept = '.ics,text/calendar'; inp.hidden = true; document.body.appendChild(inp); }
+      inp.click();
+    },
     'remove-busy': function (el) { S.project.profile.busy.splice(+el.getAttribute('data-i'), 1); S.openProfile = true; render(); },
     'toggle-tasks': function () { S.showAllTasks = !S.showAllTasks; render(); },
     'copy-week': function () { copyText(FC.weekDigest(S.project, S.a, 7), 'this week'); },

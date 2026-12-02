@@ -351,6 +351,95 @@ Jordan Pell
 """
 
 
+def pasted_html():
+    return (
+        "<html><head><meta charset='utf-8'><title>MSc Data Science and Society \u2013 Eastreach University</title></head><body>"
+        "<h1>MSc Data Science and Society</h1><p>Eastreach University, Ireland</p>"
+        "<h2>Closing dates</h2><table><tr><th>Round</th><th>Deadline</th></tr>"
+        "<tr><td>First round</td><td>15 January 2027</td></tr><tr><td>Second round</td><td>15 March 2027</td></tr></table>"
+        "<p>All deadlines are 17:00 Irish time.</p>"
+        "<p>Two references are required, at least one of which must be academic. Please upload your reference letters with your application.</p>"
+        "<p>Personal statement: between 600 and 900 words. Tell us why you want to study data science, and what you would bring to the class.</p>"
+        "<p>Application fee \u20ac35. Caf\u00e9 and library access included \u2013 see campus pages.</p></body></html>"
+    )
+
+
+def mhtml_of(html, url):
+    import quopri
+    body = quopri.encodestring(html.encode("utf-8")).decode("ascii")
+    boundary = "----MultipartBoundary--FinalCallSample2026----"
+    return "\r\n".join([
+        "From: <Saved by Blink>",
+        "Snapshot-Content-Location: " + url,
+        "Subject: MSc Data Science and Society - Eastreach University",
+        "Date: Tue, 1 Dec 2026 18:04:11 -0000",
+        "MIME-Version: 1.0",
+        'Content-Type: multipart/related; type="text/html"; boundary="%s"' % boundary,
+        "", "",
+        "--" + boundary,
+        "Content-Type: text/html",
+        "Content-ID: <frame-1@mhtml.blink>",
+        "Content-Transfer-Encoding: quoted-printable",
+        "Content-Location: " + url,
+        "",
+        body.replace("\n", "\r\n"),
+        "",
+        "--" + boundary,
+        "Content-Type: text/css",
+        "Content-Transfer-Encoding: quoted-printable",
+        "Content-Location: cid:css-1@mhtml.blink",
+        "",
+        "body { font-family: sans-serif; }",
+        "",
+        "--" + boundary + "--",
+        "",
+    ])
+
+
+def exam_ics():
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sample student portal//Exams//EN"]
+    exams = [("20270112", "0930", "1130", "Exam: Business Analytics (MN301)"),
+             ("20270114", "1400", "1600", "Exam: Organisational Change (MN305)"),
+             ("20270119", "0930", "1230", "Exam: Strategy in Practice (MN310)"),
+             ("20270121", "1000", "1200", "Assessment: Operations presentation")]
+    for i, (d, s, e, title) in enumerate(exams):
+        lines += ["BEGIN:VEVENT", "UID:exam-%d@example.ac.uk" % i, "DTSTAMP:20261120T090000Z",
+                  "DTSTART;TZID=Europe/London:%sT%s00" % (d, s), "DTEND;TZID=Europe/London:%sT%s00" % (d, e),
+                  "SUMMARY:" + title, "LOCATION:Sports Hall", "END:VEVENT"]
+    lines += ["BEGIN:VEVENT", "UID:break@example.ac.uk", "DTSTAMP:20261120T090000Z", "DTSTART;VALUE=DATE:20261219",
+              "DTEND;VALUE=DATE:20270104", "SUMMARY:Winter vacation", "END:VEVENT", "END:VCALENDAR"]
+    return "\r\n".join(lines) + "\r\n"
+
+
+STRATHLINN_DOCX = [
+    "Personal statement: MSc Business Analytics",
+    "My interest in analytics began with a problem rather than a tool. Two summers ago I helped a family bakery choose between three ordering apps that promised to cut waste. None of them was still in use three months later, and nobody could say whether any of them had worked.",
+    "My degree in Business and Management has given me a grounding in operations, analytics and organisational change, with first-class marks in the quantitative modules. My dissertation studies how independent retailers adopt forecasting tools.",
+    "At Strathlinn I want to build the technical depth to match: the modules in machine learning, optimisation and data visualisation, and the applied project with an industry partner.",
+    "After graduating I hope to work as an analyst helping small firms measure whether their tools are working, and in the longer term to lead that work.",
+]
+
+
+def write_docx(path, paragraphs):
+    import zipfile
+    from xml.sax.saxutils import escape
+    body = "".join("<w:p><w:r><w:t xml:space=\"preserve\">%s</w:t></w:r></w:p>" % escape(p) for p in paragraphs)
+    document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>%s</w:body></w:document>' % body)
+    types = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+             '<Default Extension="xml" ContentType="application/xml"/>'
+             '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+    rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in [("[Content_Types].xml", types), ("_rels/.rels", rels), ("word/document.xml", document)]:
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 1, 9, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+
+
 def main():
     for name, text in PAGES:
         write(os.path.join(SAMPLE, "pages", name), text)
@@ -402,6 +491,13 @@ def main():
     ]) + "\n"
     write(os.path.join(MESSY, "page-pasted-from-browser.txt"), pasted)
     write(os.path.join(MESSY, "not-a-page.bin"), "PK\x03\x04 this is not text\x00\x01")
+
+    # a page saved by Chrome as "Webpage, single file" (.mhtml, quoted-printable)
+    write(os.path.join(MESSY, "eastreach-saved-as-single-file.mhtml"), mhtml_of(pasted_html(), "https://www.eastreach.example.ie/pg/data-science"))
+    # an exam timetable exported from a student portal
+    write(os.path.join(SAMPLE, "exam-timetable.ics"), exam_ics())
+    # a statement draft written in Word
+    write_docx(os.path.join(MESSY, "strathlinn-personal-statement.docx"), STRATHLINN_DOCX)
 
     template = "University,Programme,Deadline,Time,Time zone,Status,Application fee,Link,Notes\nExample University,MSc Example,15/01/2027,12:00,UK time,Not started,£0,https://www.example.ac.uk/apply,\n"
     write(os.path.join(ROOT, "data", "template-tracker.csv"), template)

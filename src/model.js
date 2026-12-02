@@ -251,6 +251,119 @@ var FinalCall = (function () {
     return out.join('\n');
   }
 
+  // ---------------------------------------------------------------- other file formats
+  // UTF-8 bytes to text, replacing broken sequences with U+FFFD.
+  function utf8Decode(bytes) {
+    var out = '', i = 0;
+    while (i < bytes.length) {
+      var b = bytes[i], cp = -1, need = 0;
+      if (b < 0x80) { cp = b; need = 0; }
+      else if (b >= 0xc2 && b < 0xe0) { cp = b & 0x1f; need = 1; }
+      else if (b >= 0xe0 && b < 0xf0) { cp = b & 0x0f; need = 2; }
+      else if (b >= 0xf0 && b < 0xf5) { cp = b & 0x07; need = 3; }
+      else { out += '�'; i++; continue; }
+      var ok = true;
+      for (var k = 1; k <= need; k++) {
+        var c = bytes[i + k];
+        if (c == null || (c & 0xc0) !== 0x80) { ok = false; break; }
+        cp = (cp << 6) | (c & 0x3f);
+      }
+      if (!ok || (need === 2 && cp < 0x800) || (need === 3 && (cp < 0x10000 || cp > 0x10ffff)) || (cp >= 0xd800 && cp <= 0xdfff)) { out += '�'; i++; continue; }
+      out += cp > 0xffff ? String.fromCharCode(0xd800 + ((cp - 0x10000) >> 10), 0xdc00 + ((cp - 0x10000) & 0x3ff)) : String.fromCharCode(cp);
+      i += need + 1;
+    }
+    return out;
+  }
+  function quotedPrintableBytes(s) {
+    var t = String(s).replace(/=\r?\n/g, '');
+    var bytes = [];
+    for (var i = 0; i < t.length; i++) {
+      var ch = t.charAt(i);
+      if (ch === '=' && /^[0-9A-Fa-f]{2}$/.test(t.substr(i + 1, 2))) { bytes.push(parseInt(t.substr(i + 1, 2), 16)); i += 2; continue; }
+      var enc = utf8Bytes(ch);
+      for (var j = 0; j < enc.length; j++) bytes.push(enc[j]);
+    }
+    return bytes;
+  }
+  function base64Bytes(s) {
+    var t = String(s).replace(/[^A-Za-z0-9+/]/g, '');
+    var bytes = [];
+    for (var i = 0; i + 1 < t.length; i += 4) {
+      var n = (B64.indexOf(t[i]) << 18) | (B64.indexOf(t[i + 1]) << 12) | ((i + 2 < t.length ? B64.indexOf(t[i + 2]) : 0) << 6) | (i + 3 < t.length ? B64.indexOf(t[i + 3]) : 0);
+      bytes.push((n >> 16) & 255);
+      if (i + 2 < t.length) bytes.push((n >> 8) & 255);
+      if (i + 3 < t.length) bytes.push(n & 255);
+    }
+    return bytes;
+  }
+  function mhtmlUrl(s) { var m = /^(?:Snapshot-Content-Location|Content-Location):\s*(https?:\/\/\S+)/im.exec(String(s).slice(0, 4000)); return m ? m[1] : ''; }
+  function looksLikeMhtml(s) { var head = String(s).slice(0, 3000); return /MIME-Version:/i.test(head) && /multipart\/related/i.test(head); }
+  // A page saved by Chrome or Edge as "Webpage, single file" (.mhtml): returns its HTML.
+  function mhtmlToHtml(text) {
+    var s = String(text).replace(/\r\n/g, '\n');
+    var bm = /boundary="?([^"\n;]+)"?/i.exec(s.slice(0, 4000));
+    if (!bm) return null;
+    var parts = s.split('--' + trim(bm[1]));
+    for (var i = 1; i < parts.length; i++) {
+      var part = parts[i];
+      var split = part.indexOf('\n\n');
+      if (split < 0) continue;
+      var head = part.slice(0, split), body = part.slice(split + 2);
+      if (!/Content-Type:\s*text\/html/i.test(head)) continue;
+      var enc = (/Content-Transfer-Encoding:\s*([\w-]+)/i.exec(head) || [])[1] || '';
+      if (/quoted-printable/i.test(enc)) return utf8Decode(quotedPrintableBytes(body));
+      if (/base64/i.test(enc)) return utf8Decode(base64Bytes(body));
+      return body;
+    }
+    return null;
+  }
+  // word/document.xml from a .docx: paragraphs become lines.
+  function docxXmlToText(xml) {
+    var s = String(xml);
+    s = s.replace(/<w:tab\/>/g, '\t').replace(/<w:(?:br|cr)\b[^>]*\/>/g, '\n');
+    s = s.replace(/<\/w:p>/g, '\n');
+    s = s.replace(/<w:delText[^>]*>[\s\S]*?<\/w:delText>/g, '');
+    s = s.replace(/<[^>]+>/g, '');
+    s = decodeEntities(s);
+    return s.split('\n').map(function (l) { return l.replace(/[ \t]+$/, ''); }).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '') + '\n';
+  }
+  // Exam timetables and other calendars (.ics) become busy periods.
+  function busyFromICS(text) {
+    var s = String(text || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
+    var events = [];
+    var blocks = s.split('BEGIN:VEVENT').slice(1);
+    blocks.forEach(function (b) {
+      b = b.split('END:VEVENT')[0];
+      var get = function (k) { var m = new RegExp('^' + k + '(?:;[^:\\n]*)?:(.*)$', 'm').exec(b); return m ? trim(m[1]) : ''; };
+      var st = /^(\d{4})(\d{2})(\d{2})/.exec(get('DTSTART'));
+      if (!st) return;
+      var en = /^(\d{4})(\d{2})(\d{2})/.exec(get('DTEND')) || st;
+      var from = dayNumber(+st[1], +st[2], +st[3]);
+      var to = dayNumber(+en[1], +en[2], +en[3]);
+      var endLine = (/^DTEND[^\n]*$/m.exec(b) || [''])[0];
+      if (/VALUE=DATE(?!-TIME)/.test(endLine) && to > from) to -= 1;
+      if (to < from) to = from;
+      var summary = get('SUMMARY').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\\\\/g, '\\');
+      events.push({ from: from, to: to, summary: summary });
+    });
+    var exams = events.filter(function (e) { return /exam|assessment|test|viva|presentation|deadline|submission|coursework/i.test(e.summary); });
+    var use = exams.length ? exams : events;
+    use.sort(function (a, b) { return a.from - b.from || a.to - b.to; });
+    var periods = [];
+    use.forEach(function (e) {
+      var last = periods[periods.length - 1];
+      if (last && e.from <= last.to + 3) { last.to = Math.max(last.to, e.to); last.n++; }
+      else periods.push({ from: e.from, to: e.to, n: 1, first: e.summary });
+    });
+    return {
+      events: events.length, used: use.length, examsOnly: exams.length > 0,
+      periods: periods.map(function (p) {
+        var f = fromDayNumber(p.from), t = fromDayNumber(p.to);
+        return { from: isoDate(f.y, f.m, f.d), to: isoDate(t.y, t.m, t.d), label: p.n > 1 ? (exams.length ? 'Exams' : 'Busy') + ' (' + p.n + ')' : (p.first || 'Busy').slice(0, 40) };
+      })
+    };
+  }
+
   // Split into segments (sentences, list items or table rows), each with the
   // nearest heading above it for context.
   var ABBREV = /\b(e\.g|i\.e|etc|approx|incl|excl|max|min|no|dr|prof|mr|mrs|ms|st|vs|cf|fig|dept|univ|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|a\.m|p\.m)\.$/i;
@@ -999,7 +1112,10 @@ var FinalCall = (function () {
   function readProgramme(input, asOfLocal, opts) {
     opts = opts || {};
     var raw = String(input.text == null ? '' : input.text);
-    var isHtml = input.kind === 'html' || /\.html?$/i.test(input.name || '') || looksLikeHtml(raw);
+    var mhtml = looksLikeMhtml(raw) ? mhtmlToHtml(raw) : null;
+    var savedFrom = mhtml != null ? mhtmlUrl(raw) : '';
+    if (mhtml != null) raw = mhtml;
+    var isHtml = mhtml != null || input.kind === 'html' || /\.html?$/i.test(input.name || '') || looksLikeHtml(raw);
     var meta = isHtml ? htmlMeta(raw) : { title: '', url: '' };
     var text = cleanText(isHtml ? htmlToText(raw) : raw);
     var segs = segment(text);
@@ -1044,8 +1160,8 @@ var FinalCall = (function () {
       zone: pageZone.zone,
       zoneSource: pageZone.source,
       audience: 'auto',
-      url: meta.url || (urlM ? urlM[0].replace(/[.,;]+$/, '') : ''),
-      source: { name: input.name || 'Pasted text', kind: isHtml ? 'html' : 'text', chars: text.length },
+      url: meta.url || savedFrom || (urlM ? urlM[0].replace(/[.,;]+$/, '') : ''),
+      source: { name: input.name || 'Pasted text', kind: mhtml != null ? 'mhtml' : isHtml ? 'html' : 'text', chars: text.length },
       dates: dates,
       rolling: findRolling(text),
       offerFirst: offerFirst ? { text: offerFirst.text, weeks: decision ? decision.weeks : null, weeksText: decision ? decision.text : '' } : null,
@@ -2113,7 +2229,7 @@ var FinalCall = (function () {
 
   return {
     VERSION: VERSION, ZONES: ZONES, ZONE_IDS: ZONE_IDS, COUNTRIES: COUNTRIES, STATUSES: STATUSES, DOC_TYPES: DOC_TYPES, TOPICS: TOPICS,
-    hash: hash, cleanText: cleanText, htmlToText: htmlToText, segment: segment, findDates: findDates, findTime: findTime, findZone: findZone,
+    hash: hash, cleanText: cleanText, utf8Decode: utf8Decode, mhtmlToHtml: mhtmlToHtml, looksLikeMhtml: looksLikeMhtml, docxXmlToText: docxXmlToText, busyFromICS: busyFromICS, htmlToText: htmlToText, segment: segment, findDates: findDates, findTime: findTime, findZone: findZone,
     offsetAt: offsetAt, localToUtc: localToUtc, utcToLocal: utcToLocal, fmtDay: fmtDay, fmtTime: fmtTime, fmtInstant: fmtInstant, fmtLeft: fmtLeft,
     readProgramme: readProgramme, newManualProgramme: newManualProgramme, programmeWarnings: programmeWarnings, bindingDeadline: bindingDeadline, dateInstant: dateInstant,
     checkRequirements: checkRequirements, planReferees: planReferees, refereeLetters: refereeLetters, salutation: salutation,

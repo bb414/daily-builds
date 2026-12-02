@@ -1,0 +1,226 @@
+"""Drives the real app in headless Chromium (Playwright for Python).
+
+    python3 -m unittest tests/test_ui.py      (from the project folder)
+
+Skips itself if Playwright or its browser is not installed.
+"""
+import json
+import os
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = "file://" + os.path.join(ROOT, "app", "index.html")
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+
+def data(*parts):
+    return os.path.join(ROOT, "data", *parts)
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
+class AppTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch()
+        except Exception as exc:  # pragma: no cover
+            cls.pw.stop()
+            raise unittest.SkipTest("No browser for Playwright: %s" % exc)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def open(self, width=1280, height=900, url=APP, motion="reduce"):
+        ctx = self.browser.new_context(viewport={"width": width, "height": height}, reduced_motion=motion, accept_downloads=True)
+        page = ctx.new_page()
+        page.errors = []
+        page.requests = []
+        page.on("console", lambda m: page.errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.on("request", lambda r: page.requests.append(r.url) if not r.url.startswith(("file:", "data:", "blob:")) else None)
+        page.goto(url)
+        page.wait_for_selector(".board-table")
+        self.addCleanup(ctx.close)
+        return page
+
+    def test_opens_on_the_sample_worked_through(self):
+        page = self.open()
+        self.assertIn("Wednesday 9 December at 09:00", page.inner_text("#hero-detail"))
+        self.assertIn("53 days before", page.inner_text("#hero-detail"))
+        rows = page.query_selector_all(".board-table tbody tr")
+        self.assertEqual(len(rows), 7)
+        self.assertIn("Harbourline", rows[0].inner_text())
+        self.assertIn("HARBOURLINE", page.text_content("#scene-rows"))
+        self.assertEqual(page.errors, [])
+        self.assertEqual(page.requests, [], "the app must not fetch anything")
+
+    def test_every_view_renders_and_fits_a_phone(self):
+        for width in (1280, 390):
+            page = self.open(width=width)
+            for tab in ["departures", "programmes", "referees", "statements", "documents", "pack"]:
+                page.click("#tab-" + tab)
+                self.assertTrue(page.is_visible("#view-" + tab))
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width, tab)
+            self.assertEqual(page.errors, [])
+
+    def test_keyboard_moves_between_tabs(self):
+        page = self.open()
+        page.focus("#tab-departures")
+        page.keyboard.press("ArrowRight")
+        self.assertEqual(page.evaluate("document.activeElement.id"), "tab-programmes")
+        self.assertTrue(page.is_visible("#view-programmes"))
+        page.keyboard.press("End")
+        self.assertTrue(page.is_visible("#view-pack"))
+
+    def test_board_row_opens_the_programme_and_its_source(self):
+        page = self.open()
+        page.click(".board-table tbody tr >> nth=0")
+        self.assertTrue(page.is_visible("#view-programmes"))
+        self.assertIn("MSc Applied Artificial Intelligence", page.inner_text(".detail-title"))
+        self.assertIn("This date binds you", page.inner_text(".dates-table"))
+
+    def test_changing_funding_moves_the_binding_date(self):
+        page = self.open()
+        page.uncheck("#set-funding")
+        self.assertIn("Lowmont", page.inner_text(".board-table tbody tr >> nth=0"))
+        page.check("#set-funding")
+        self.assertIn("Harbourline", page.inner_text(".board-table tbody tr >> nth=0"))
+
+    def test_ticking_a_task_is_kept_after_reload(self):
+        page = self.open()
+        task = page.get_attribute(".todo input[type=checkbox]:not(:checked)", "data-task")
+        page.click('[data-task="%s"]' % task)
+        page.wait_for_timeout(400)
+        page.reload()
+        page.wait_for_selector(".board-table")
+        self.assertTrue(page.evaluate("(id) => !!FinalCallUI.state.project.done[id]", task))
+        self.assertNotIn(task, [t.get_attribute("data-task") for t in page.query_selector_all(".todo input:not(:checked)")])
+
+    def import_files(self, page, paths):
+        page.click("#tab-programmes")
+        with page.expect_file_chooser() as fc:
+            page.click("#drop .btn >> text=Choose files")
+        fc.value.set_files(paths)
+        page.wait_for_selector(".problems")
+
+    def test_bringing_your_own_pages_starts_your_own_plan(self):
+        page = self.open()
+        self.import_files(page, [data("messy", "eastreach-saved-as-single-file.mhtml"), data("sample", "pages", "lowmont-msc-management-technology.txt")])
+        page.wait_for_timeout(200)
+        self.assertEqual(len(page.query_selector_all(".ticket")), 2)
+        self.assertIn("Read 2 pages", page.inner_text(".problems"))
+        self.assertIn("Eastreach University", page.inner_text(".tickets"))
+        self.assertIn("Your plan", page.inner_text("#plan-label"))
+        page.click("#tab-departures")
+        self.assertEqual(len(page.query_selector_all(".board-table tbody tr")), 2)
+        self.assertEqual(page.errors, [])
+
+    def test_messy_tracker_word_draft_and_exam_calendar(self):
+        page = self.open()
+        self.import_files(page, [data("messy", "tracker-excel-semicolons.csv"), data("messy", "strathlinn-personal-statement.docx"), data("sample", "exam-timetable.ics"), data("messy", "not-a-page.bin")])
+        text = page.inner_text(".problems")
+        self.assertIn("columns read as", text)
+        self.assertIn("next spring", text)
+        self.assertIn("No university or programme name", text)
+        self.assertIn("1 Word document", text)
+        self.assertIn("2 busy periods", text)
+        self.assertIn("not-a-page.bin", text)
+        page.click("#tab-statements")
+        self.assertIn("strathlinn-personal-statement", page.inner_text("#view-statements"))
+        self.assertEqual(page.errors, [])
+
+    def test_pasting_a_page(self):
+        page = self.open()
+        page.click("#tab-programmes")
+        with open(data("sample", "pages", "halvorsen-ms-technology-management.txt"), encoding="utf-8") as fh:
+            page.fill("#paste-box", fh.read())
+        page.click("text=Read this page")
+        page.wait_for_selector(".ticket")
+        self.assertIn("Halvorsen", page.inner_text(".detail-inst"))
+        self.assertIn("Priority", page.inner_text(".dates-table"))
+
+    def test_downloads_are_real_files(self):
+        page = self.open()
+        page.click("#tab-pack")
+        with page.expect_download() as dl:
+            page.click("text=Download the calendar")
+        path = dl.value.path()
+        with open(path, encoding="utf-8", newline="") as fh:
+            ics = fh.read()
+        self.assertTrue(ics.startswith("BEGIN:VCALENDAR\r\n"))
+        self.assertIn("applications.ics", page.inner_text("#stub"))
+        with page.expect_download() as dl2:
+            page.click("[data-action=dl-tracker]")
+        with open(dl2.value.path(), encoding="utf-8-sig") as fh:
+            self.assertTrue(fh.read().startswith("Institution,Programme,Status"))
+
+    def test_save_and_reopen_a_plan(self):
+        page = self.open()
+        page.click("#tab-pack")
+        with page.expect_download() as dl:
+            page.click("[data-action=save-plan] >> nth=-1")
+        saved = dl.value.path()
+        plan = json.loads(open(saved, encoding="utf-8").read())
+        self.assertEqual(plan["app"], "final-call")
+        page.click("[data-action=new-plan]")
+        self.assertEqual(len(page.query_selector_all(".board-table tbody tr")), 0)
+        with page.expect_file_chooser() as fc:
+            page.click(".top-actions >> text=Open a plan")
+        fc.value.set_files(saved)
+        page.wait_for_timeout(300)
+        page.click("#tab-departures")
+        self.assertEqual(len(page.query_selector_all(".board-table tbody tr")), 7)
+
+    def test_a_bad_plan_file_gets_a_plain_message(self):
+        page = self.open()
+        bad = os.path.join(tempfile.mkdtemp(), "plan.json")
+        with open(bad, "w") as fh:
+            fh.write('{"hello": 1}')
+        with page.expect_file_chooser() as fc:
+            page.click(".top-actions >> text=Open a plan")
+        fc.value.set_files(bad)
+        page.wait_for_timeout(300)
+        self.assertIn("not a Final call plan", page.inner_text("#toast"))
+
+    def test_works_inside_a_frame(self):
+        folder = tempfile.mkdtemp()
+        host = os.path.join(folder, "host.html")
+        with open(host, "w") as fh:
+            fh.write('<!doctype html><title>host</title><iframe id="f" src="%s" style="width:1100px;height:900px"></iframe>' % APP)
+        ctx = self.browser.new_context(viewport={"width": 1200, "height": 1000}, reduced_motion="reduce", accept_downloads=True)
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto("file://" + host)
+        frame = page.frame_locator("#f")
+        frame.locator(".board-table").wait_for()
+        frame.locator("#tab-programmes").click()
+        with page.expect_file_chooser() as fc:
+            frame.locator("#drop .btn >> text=Choose files").click()
+        fc.value.set_files(data("sample", "pages", "wealdbridge-ma-ai-policy.md"))
+        frame.locator(".ticket").first.wait_for()
+        frame.locator("#tab-pack").click()
+        with page.expect_download() as dl:
+            frame.locator("text=Download the calendar").click()
+        self.assertTrue(open(dl.value.path(), encoding="utf-8", newline="").read().startswith("BEGIN:VCALENDAR\r\n"))
+        self.assertEqual(errors, [])
+
+    def test_nothing_is_hidden_with_motion_on(self):
+        page = self.open(motion="no-preference")
+        page.wait_for_timeout(900)
+        page.mouse.wheel(0, 2400)
+        page.wait_for_timeout(900)
+        hidden = page.evaluate("""Array.from(document.querySelectorAll('.view:not([hidden]) .section, .board-table tbody tr')).filter(e => parseFloat(getComputedStyle(e).opacity) < 0.99).length""")
+        self.assertEqual(hidden, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -449,3 +449,38 @@ test('a plan file round-trips and rejects other files', () => {
   assert.throws(() => FC.loadProject('not json'), /not a Final call plan/);
   assert.throws(() => FC.loadProject('{"hello": 1}'), /no programmes/);
 });
+
+// ------------------------------------------------------------ loop 1: more file formats
+test('a page saved by Chrome as a single file (.mhtml) is read like the web page', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'data', 'messy', 'eastreach-saved-as-single-file.mhtml'), 'utf8');
+  assert.ok(FC.looksLikeMhtml(text));
+  const p = read('eastreach-saved-as-single-file.mhtml', text);
+  assert.equal(p.source.kind, 'mhtml');
+  assert.equal(p.title, 'MSc Data Science and Society');
+  assert.equal(p.institution, 'Eastreach University');
+  assert.equal(p.url, 'https://www.eastreach.example.ie/pg/data-science');
+  assert.deepEqual(p.dates.filter((d) => d.category === 'deadline').map((d) => [d.date, d.time, d.zone]), [['2027-01-15', '17:00', 'Europe/Dublin'], ['2027-03-15', '17:00', 'Europe/Dublin']]);
+  assert.deepEqual(p.fees.application, { amount: 35, currency: 'EUR' });
+});
+
+test('UTF-8 decoding replaces broken bytes instead of failing', () => {
+  assert.equal(FC.utf8Decode([0x43, 0x61, 0x66, 0xc3, 0xa9]), 'Café');
+  assert.equal(FC.utf8Decode([0x41, 0xff, 0x42]), 'A�B');
+  assert.equal(FC.utf8Decode([0xe2, 0x82]), '��');
+  assert.equal(FC.utf8Decode([0xf0, 0x9f, 0x8e, 0x93]), '🎓');
+});
+
+test('Word document XML becomes paragraphs of text', () => {
+  const xml = '<w:document><w:body><w:p><w:r><w:t>Dear</w:t></w:r><w:r><w:t xml:space="preserve"> committee,</w:t></w:r></w:p><w:p><w:r><w:t>Line&amp;two</w:t><w:tab/><w:t>tabbed</w:t></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del></w:p></w:body></w:document>';
+  assert.equal(FC.docxXmlToText(xml), 'Dear committee,\nLine&two\ttabbed\n');
+});
+
+test('an exam calendar becomes busy periods, ignoring the holidays', () => {
+  const b = FC.busyFromICS(fs.readFileSync(path.join(ROOT, 'data', 'sample', 'exam-timetable.ics'), 'utf8'));
+  assert.equal(b.events, 5);
+  assert.equal(b.examsOnly, true);
+  assert.deepEqual(b.periods, [{ from: '2027-01-12', to: '2027-01-14', label: 'Exams (2)' }, { from: '2027-01-19', to: '2027-01-21', label: 'Exams (2)' }]);
+  const allDay = FC.busyFromICS('BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20270301\nDTEND;VALUE=DATE:20270303\nSUMMARY:Field trip\nEND:VEVENT\nEND:VCALENDAR');
+  assert.deepEqual(allDay.periods, [{ from: '2027-03-01', to: '2027-03-02', label: 'Field trip' }]);
+  assert.deepEqual(FC.busyFromICS('not a calendar').periods, []);
+});
