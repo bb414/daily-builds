@@ -187,7 +187,7 @@ var FinalCall = (function () {
     var days = Math.floor(ms / DAY);
     var hours = Math.floor((ms - days * DAY) / 3600000);
     if (days >= 14) return days + ' days';
-    if (days >= 1) return days + (days === 1 ? ' day ' : ' days ') + hours + ' h';
+    if (days >= 1) return days + (days === 1 ? ' day' : ' days') + (hours ? ' ' + hours + ' h' : '');
     var mins = Math.floor((ms - hours * 3600000) / MIN);
     if (hours >= 1) return hours + ' h ' + mins + ' min';
     return mins + ' min';
@@ -1609,7 +1609,7 @@ var FinalCall = (function () {
     var docRows = DOC_TYPES.map(function (dt) {
       var cells = {};
       var any = false;
-      items.forEach(function (it) { var d = it.p.documents[dt.key]; if (d) { cells[it.p.id] = d; if (d.status !== 'not required') any = true; } });
+      items.forEach(function (it) { var d = it.p.documents[dt.key]; if (d) { cells[it.p.id] = d; if (d.status === 'required' && it.status.open) any = true; } });
       var have = project.have && project.have[dt.key];
       return { key: dt.key, label: dt.label, tailored: dt.tailored, cells: cells, needed: any, have: !!have };
     }).filter(function (r) { return Object.keys(r.cells).length; });
@@ -2081,7 +2081,7 @@ var FinalCall = (function () {
     }
     (inputs.drafts || []).forEach(function (d, i) {
       var ids = (d.programmes || []).map(function (k) { var p = findByKey(project.programmes, k); return p ? p.id : null; }).filter(Boolean);
-      project.drafts.push({ id: 'd' + hash(d.name + '|' + i), name: d.name, text: d.text, programmeIds: ids });
+      project.drafts.push({ id: 'd' + hash(d.name + '|' + i), name: String(d.name).replace(/\.(txt|md|markdown|text)$/i, ''), text: d.text, programmeIds: ids });
     });
     (inputs.done || []).forEach(function (key) {
       var parts = key.split(':');
