@@ -140,3 +140,17 @@ test('names with regular-expression characters do not break the checks', () => {
   assert.ok(Array.isArray(c.leftovers));
   assert.ok(Array.isArray(FC.tailorPlan('one\n\ntwo', a, [a, b]).rows));
 });
+
+test('a hand-edited plan with broken parts still opens and works', () => {
+  const broken = { programmes: [null, 5, { title: 'MSc Thin', dates: [{ date: 'soon' }, { date: '2027-01-10', category: 'weird', zone: 'Mars/Base' }], documents: { cv: null }, fees: [], status: 'whatever', zone: 'Nowhere' }],
+    profile: { tests: null, degree: 'first', english: null, busy: [{ from: 'x' }, { from: '2027-01-11', to: '2027-01-12' }], timeZone: 'Moon' }, referees: [{ name: 'Dr X', timeZone: 'Atlantis' }, null], drafts: [{ text: 'hello' }, 7], assignments: [], done: null };
+  const p = FC.loadProject(JSON.stringify(broken));
+  assert.equal(p.programmes.length, 1);
+  assert.equal(p.programmes[0].dates.length, 1);
+  assert.equal(p.programmes[0].dates[0].category, 'other');
+  assert.equal(p.profile.timeZone, 'Europe/London');
+  assert.equal(p.profile.busy.length, 1);
+  const a = FC.analyse(p, FC.localToUtc('Europe/London', 2026, 12, 2, 9, 0));
+  assert.equal(a.items.length, 1);
+  FC.toICS(p, a); FC.trackerCSV(p, a); FC.documentsCSV(p, a); FC.refereeLetters(a, p.profile); FC.weekDigest(p, a, 7);
+});

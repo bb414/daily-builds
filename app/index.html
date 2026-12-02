@@ -3129,14 +3129,37 @@ var FinalCall = (function () {
     if (!p || typeof p !== 'object' || !Array.isArray(p.programmes)) throw new Error('This file has no programmes in it, so it is not a Final call plan.');
     var base = newProject();
     for (var k in base) if (p[k] == null) p[k] = base[k];
-    p.profile = Object.assign(base.profile, p.profile || {});
-    p.programmes.forEach(function (q) {
-      q.dates = Array.isArray(q.dates) ? q.dates : [];
-      q.documents = q.documents || {};
-      if (!q.fees || typeof q.fees !== 'object' || Array.isArray(q.fees)) q.fees = { application: null, none: false, waiver: false, deposit: null, tuition: [], snippet: '' };
-      q.prompts = q.prompts || [];
-      q.topics = q.topics || [];
+    var obj = function (v) { return v && typeof v === 'object' && !Array.isArray(v); };
+    p.profile = Object.assign(base.profile, obj(p.profile) ? p.profile : {});
+    var fresh = newProject().profile;
+    ['degree', 'english', 'tests'].forEach(function (k) { if (!obj(p.profile[k])) p.profile[k] = fresh[k]; });
+    if (!obj(p.profile.english.components)) p.profile.english.components = {};
+    if (!Array.isArray(p.profile.busy)) p.profile.busy = [];
+    p.profile.busy = p.profile.busy.filter(function (b) { return obj(b) && /^\d{4}-\d{2}-\d{2}$/.test(b.from) && /^\d{4}-\d{2}-\d{2}$/.test(b.to); });
+    if (!zoneInfo(p.profile.timeZone)) p.profile.timeZone = 'Europe/London';
+    ['assignments', 'done', 'have', 'settings'].forEach(function (k) { if (!obj(p[k])) p[k] = base[k]; });
+    if (!Array.isArray(p.referees)) p.referees = [];
+    if (!Array.isArray(p.drafts)) p.drafts = [];
+    p.referees = p.referees.filter(obj);
+    p.referees.forEach(function (r, i) { r.id = r.id || 'r' + hash('ref|' + i + '|' + (r.name || '')); r.name = r.name == null ? 'Referee' : String(r.name); r.kind = r.kind === 'professional' ? 'professional' : 'academic'; if (!zoneInfo(r.timeZone)) r.timeZone = 'Europe/London'; });
+    p.drafts = p.drafts.filter(obj);
+    p.drafts.forEach(function (d, i) { d.id = d.id || 'd' + hash('draft|' + i); d.name = d.name == null ? 'Draft' : String(d.name); d.text = d.text == null ? '' : String(d.text); d.programmeIds = Array.isArray(d.programmeIds) ? d.programmeIds : []; });
+    p.programmes = p.programmes.filter(obj);
+    p.programmes.forEach(function (q, i) {
+      q.id = q.id || 'p' + hash('plan|' + i + '|' + (q.title || ''));
+      q.title = q.title == null ? 'Programme' : String(q.title);
+      q.institution = q.institution == null ? '' : String(q.institution);
+      if (!zoneInfo(q.zone)) q.zone = p.profile.timeZone;
+      q.dates = Array.isArray(q.dates) ? q.dates.filter(function (d) { return obj(d) && /^\d{4}-\d{2}-\d{2}$/.test(d.date || ''); }) : [];
+      q.dates.forEach(function (d, j) { d.id = d.id || q.id + '-d' + j; if (!zoneInfo(d.zone)) d.zone = q.zone; d.category = CAT_LABEL[d.category] ? d.category : 'other'; d.audience = d.audience || 'all'; d.snippet = d.snippet == null ? '' : String(d.snippet); });
+      q.documents = obj(q.documents) ? q.documents : {};
+      Object.keys(q.documents).forEach(function (k) { if (!obj(q.documents[k])) delete q.documents[k]; else q.documents[k].notes = Array.isArray(q.documents[k].notes) ? q.documents[k].notes : []; });
+      if (!obj(q.fees)) q.fees = { application: null, none: false, waiver: false, deposit: null, tuition: [], snippet: '' };
+      if (!Array.isArray(q.fees.tuition)) q.fees.tuition = [];
+      q.prompts = Array.isArray(q.prompts) ? q.prompts : [];
+      q.topics = Array.isArray(q.topics) ? q.topics : [];
       q.status = statusInfo(q.status).key;
+      q.source = obj(q.source) ? q.source : { name: 'Plan file', kind: 'manual', chars: 0 };
     });
     return p;
   }
