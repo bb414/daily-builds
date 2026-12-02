@@ -99,8 +99,9 @@ var FinalCall = (function () {
   };
   var ZONE_IDS = Object.keys(ZONES);
 
+  function own(obj, k) { return Object.prototype.hasOwnProperty.call(obj, k); }
   function zoneInfo(id) {
-    if (ZONES[id]) return ZONES[id];
+    if (own(ZONES, id)) return ZONES[id];
     var m = /^UTC([+-])(\d{1,2})(?::(\d{2}))?$/.exec(String(id || ''));
     if (m) {
       var off = (parseInt(m[2], 10) * 60 + (m[3] ? parseInt(m[3], 10) : 0)) * (m[1] === '-' ? -1 : 1);
@@ -1378,7 +1379,7 @@ var FinalCall = (function () {
   var PERCENT_FOR_CLASS = { 'First': 70, '2:1': 60, '2:2': 50, 'Third': 40 };
   function classFromProfile(deg) {
     if (!deg) return null;
-    if (deg.classification && CLASS_ORDER[deg.classification]) return deg.classification;
+    if (deg.classification && own(CLASS_ORDER, deg.classification)) return deg.classification;
     if (deg.percent != null && deg.percent !== '') { var pc = parseFloat(deg.percent); return pc >= 70 ? 'First' : pc >= 60 ? '2:1' : pc >= 50 ? '2:2' : 'Third'; }
     if (deg.gpa != null && deg.gpa !== '') { var g = parseFloat(deg.gpa); return g >= 3.7 ? 'First' : g >= 3.3 ? '2:1' : g >= 3.0 ? '2:2' : 'Third'; }
     return null;
@@ -2497,7 +2498,7 @@ var FinalCall = (function () {
       q.institution = q.institution == null ? '' : String(q.institution);
       if (!zoneInfo(q.zone)) q.zone = p.profile.timeZone;
       q.dates = Array.isArray(q.dates) ? q.dates.filter(function (d) { return obj(d) && /^\d{4}-\d{2}-\d{2}$/.test(d.date || ''); }) : [];
-      q.dates.forEach(function (d, j) { d.id = d.id || q.id + '-d' + j; if (!zoneInfo(d.zone)) d.zone = q.zone; d.category = CAT_LABEL[d.category] ? d.category : 'other'; d.audience = d.audience || 'all'; d.snippet = d.snippet == null ? '' : String(d.snippet); });
+      q.dates.forEach(function (d, j) { d.id = d.id || q.id + '-d' + j; if (!zoneInfo(d.zone)) d.zone = q.zone; d.category = own(CAT_LABEL, d.category) ? d.category : 'other'; d.audience = d.audience || 'all'; d.snippet = d.snippet == null ? '' : String(d.snippet); });
       q.documents = obj(q.documents) ? q.documents : {};
       Object.keys(q.documents).forEach(function (k) { if (!obj(q.documents[k])) delete q.documents[k]; else q.documents[k].notes = Array.isArray(q.documents[k].notes) ? q.documents[k].notes : []; });
       if (!obj(q.fees)) q.fees = { application: null, none: false, waiver: false, deposit: null, tuition: [], snippet: '' };

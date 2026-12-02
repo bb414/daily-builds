@@ -222,7 +222,7 @@ def jstr(v: Any) -> str:
 
 
 def _text(v: Any) -> str:
-    return '' if v is None else jstr(v)
+    return '' if v is None or v is UNDEFINED else jstr(v)
 
 
 _FLOAT_RE = re.compile(r'[+-]?(?:Infinity|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)')
@@ -295,6 +295,14 @@ def locale_num(x) -> str:
     return format(int(x), ',')
 
 
+def js_add(a: Any, b: Any) -> Any:
+    """a + b with JavaScript's rules (strings join; null is 0, undefined is NaN)."""
+    if isinstance(a, str) or isinstance(b, str):
+        return jstr(a) + jstr(b)
+    to_n = lambda v: NAN if v is UNDEFINED else 0 if v is None else num(v) if isinstance(v, (bool, int, float)) else NAN  # noqa: E731
+    return to_n(a) + to_n(b)
+
+
 def _min(*xs):
     return NAN if any(isnan(x) for x in xs) else min(xs)
 
@@ -322,6 +330,9 @@ def _get(obj: Any, key: Any) -> Any:
 
 def _obj(v: Any) -> dict:
     return v if isinstance(v, dict) else {}
+
+
+_o = _obj  # read a property the JavaScript way: a number or string has none of ours
 
 
 def _list(v: Any) -> list:
@@ -1274,7 +1285,7 @@ def find_limits(text: str) -> List[dict]:
 
 
 def words_equivalent(limit: Optional[dict]):
-    if not limit or limit.get('max') is None:
+    if not limit or _o(limit).get('max') is None:
         return None
     if limit.get('unit') == 'words':
         return limit['max']
@@ -1286,6 +1297,7 @@ def words_equivalent(limit: Optional[dict]):
 def describe_limit(limit: Optional[dict]) -> str:
     if not limit:
         return 'no limit given'
+    limit = _o(limit)
     unit = limit.get('unit')
     u = ('characters without spaces' if limit.get('spaces') is False else 'characters with spaces') if unit == 'characters' else jstr(unit)
     lo, hi = limit.get('min'), limit.get('max')
@@ -2162,8 +2174,8 @@ def compare_programs(old_p: dict, new_p: dict) -> List[dict]:
 
     def sl(p):
         st = docs(p).get('statement')
-        return describe_limit(st['limit']) if st and st.get('limit') else 'no limit'
-    if (docs(old_p).get('statement') or docs(new_p).get('statement')) and sl(old_p) != sl(new_p):
+        return describe_limit(st['limit']) if truthy(st) and truthy(st.get('limit')) else 'no limit'
+    if (truthy(docs(old_p).get('statement')) or truthy(docs(new_p).get('statement'))) and sl(old_p) != sl(new_p):
         push('statement', 'Statement limit changed from ' + sl(old_p) + ' to ' + sl(new_p) + '.')
     op, np_ = '\n'.join(old_p.get('prompts') or []), '\n'.join(new_p.get('prompts') or [])
     if op != np_ and np_:
@@ -2186,7 +2198,7 @@ def compare_programs(old_p: dict, new_p: dict) -> List[dict]:
 
     def fee(p):
         f = p.get('fees') or {}
-        return fmt_money(f['application']['amount'], f['application']['currency']) if f.get('application') else 'none' if f.get('none') else 'not stated'
+        return fmt_money(jget(f['application'], 'amount'), jget(f['application'], 'currency')) if truthy(f.get('application')) else 'none' if truthy(f.get('none')) else 'not stated'
     if fee(old_p) != fee(new_p):
         push('fees', 'Application fee changed from ' + fee(old_p) + ' to ' + fee(new_p) + '.')
 
@@ -2269,8 +2281,8 @@ def binding_deadline(p: dict, profile: Optional[dict], as_of_ms) -> dict:
     funding_app = [x for x in ds if (x['d'].get('category') == 'deadline' and truthy(x['d'].get('funding'))) or (x['d'].get('category') == 'funding' and x['d'].get('fundingKind') == 'application')]
     separate = [x for x in ds if x['d'].get('category') == 'funding' and x['d'].get('fundingKind') != 'application']
     derived = None
-    offer_first = p.get('offerFirst')
-    if offer_first and separate:
+    offer_first = _o(p.get('offerFirst'))
+    if truthy(p.get('offerFirst')) and separate:
         weeks = offer_first.get('weeks') if truthy(offer_first.get('weeks')) else 6
         target = _sort_by_number(separate, lambda x: x['ms'])[0]
         td = target['d']
@@ -2307,24 +2319,24 @@ def binding_deadline(p: dict, profile: Optional[dict], as_of_ms) -> dict:
         pd = pick['d']
         rnd = pd.get('round')
         res['binding'] = pick
-        if pd.get('derived'):
+        if truthy(pd.get('derived')):
             res['short'] = 'apply early enough to hold an offer before the scholarship deadline'
         elif pd.get('category') == 'funding':
             res['short'] = 'the scholarship deadline'
         elif truthy(pd.get('funding')) and need_funding:
-            res['short'] = lower(rnd['label']) + ', the last date that keeps funding' if rnd else 'the last date that keeps funding'
+            res['short'] = lower(jget(rnd, 'label')) + ', the last date that keeps funding' if truthy(rnd) else 'the last date that keeps funding'
         else:
-            res['short'] = lower(rnd['label']) + ' deadline' if rnd else 'the application deadline'
-        if pd.get('derived'):
+            res['short'] = lower(jget(rnd, 'label')) + ' deadline' if truthy(rnd) else 'the application deadline'
+        if truthy(pd.get('derived')):
             res['kind'], res['reason'] = 'funding', pd.get('note')
         elif pd.get('category') == 'funding':
             res['kind'], res['reason'] = 'funding', 'Scholarship deadline: apply by then to be considered for funding.'
         elif truthy(pd.get('funding')) and need_funding:
-            res['kind'], res['reason'] = 'funding', (jstr(rnd['label']) + ': the last' if rnd else 'The last') + ' deadline that keeps you in the running for funding.'
+            res['kind'], res['reason'] = 'funding', (jstr(jget(rnd, 'label')) + ': the last' if truthy(rnd) else 'The last') + ' deadline that keeps you in the running for funding.'
         elif pref == 'earliest' and res['earliest'] and pick is res['earliest'] and len(app_f) > 1:
-            res['kind'], res['reason'] = 'round', (jstr(rnd['label']) if rnd else 'Earliest round') + ': the earliest round still open (you chose to aim early).'
+            res['kind'], res['reason'] = 'round', (jstr(jget(rnd, 'label')) if truthy(rnd) else 'Earliest round') + ': the earliest round still open (you chose to aim early).'
         elif len(app_f) > 1:
-            res['kind'], res['reason'] = 'final', 'The last deadline still open' + (' (' + jstr(rnd['label']) + ')' if rnd else '') + '. Later rounds can fill up before it.'
+            res['kind'], res['reason'] = 'final', 'The last deadline still open' + (' (' + jstr(jget(rnd, 'label')) + ')' if truthy(rnd) else '') + '. Later rounds can fill up before it.'
         else:
             res['kind'], res['reason'] = 'deadline', 'The application deadline.'
         if not truthy(pd.get('time')):
@@ -2376,7 +2388,7 @@ _CR_COMPLETED = jre(r'complet|earned|obtained|awarded|graduated', 'i')
 
 
 def _class_words(c: str) -> str:
-    return 'a first' if c == 'First' else 'a ' + c
+    return 'a first' if c == 'First' else 'a ' + jstr(c)
 
 
 def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=None) -> List[dict]:
@@ -2386,13 +2398,14 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
     tz = profile.get('timeZone') or 'Europe/London'
     ac = p.get('academic')
     if ac:
+        ac = _o(ac)
         need = ac.get('minClass')
         have = class_from_profile(deg)
         label = 'predicted' if truthy(deg.get('predicted')) else 'achieved'
         pct = ' (' + jstr(deg['percent']) + '%)' if truthy(deg.get('percent')) else ''
-        if need and have:
+        if truthy(need) and have:
             text = 'They ask for ' + _class_words(need) + ' or equivalent; your ' + label + ' result is ' + _class_words(have) + pct + '.'
-            if CLASS_ORDER[have] >= CLASS_ORDER.get(need, NAN):
+            if CLASS_ORDER[have] >= CLASS_ORDER.get(jstr(need), NAN):  # a property key is a string in JavaScript
                 out.append({'key': 'degree', 'level': 'meets', 'title': 'Degree', 'text': text, 'snippet': ac.get('snippet')})
             else:
                 out.append({'key': 'degree', 'level': 'short', 'title': 'Degree', 'text': text + ' Ask admissions whether they would still consider you before spending the fee.', 'snippet': ac.get('snippet')})
@@ -2408,25 +2421,26 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
     if e:
         en = profile.get('english') if truthy(profile.get('english')) else {}
         waiver = e.get('waiver')
+        wv = _o(waiver)
         waived = False
         if waiver and truthy(deg.get('englishTaught')):
             c = deg.get('country') if truthy(deg.get('country')) else ''
-            if waiver.get('ukOnly'):
+            if wv.get('ukOnly'):
                 waived = c == 'United Kingdom'
-            elif waiver.get('englishMajority'):
+            elif wv.get('englishMajority'):
                 waived = c in ENGLISH_MAJORITY
             else:
                 waived = True
         etests = e.get('tests') or {}
-        tests = list(etests)
+        tests = list(etests) if isinstance(etests, dict) else []
         en_test = en.get('test')
-        if waived and truthy(deg.get('predicted')) and test(_CR_COMPLETED, jstr(waiver.get('text'))):
-            out.append({'key': 'english', 'level': 'check', 'title': 'English', 'text': 'Probably waived, but the exemption is for a completed degree and yours is still in progress. Ask admissions whether it counts before you book a test.', 'snippet': waiver.get('text')})
+        if waived and truthy(deg.get('predicted')) and test(_CR_COMPLETED, jstr(jget(wv, 'text'))):
+            out.append({'key': 'english', 'level': 'check', 'title': 'English', 'text': 'Probably waived, but the exemption is for a completed degree and yours is still in progress. Ask admissions whether it counts before you book a test.', 'snippet': wv.get('text')})
         elif waived:
             where = ' in ' + ('the UK' if deg['country'] == 'United Kingdom' else jstr(deg['country'])) if truthy(deg.get('country')) else ''
-            out.append({'key': 'english', 'level': 'meets', 'title': 'English', 'text': 'Likely waived: your degree is taught in English' + where + ' and the page says such applicants are exempt. Keep the email or page that says so.', 'snippet': waiver.get('text')})
+            out.append({'key': 'english', 'level': 'meets', 'title': 'English', 'text': 'Likely waived: your degree is taught in English' + where + ' and the page says such applicants are exempt. Keep the email or page that says so.', 'snippet': wv.get('text')})
         elif truthy(en_test) and en_test != 'none' and truthy(_get(etests, en_test)):
-            req = _get(etests, en_test)
+            req = _o(_get(etests, en_test))
             problems = []
             overall = en.get('overall')
             if req.get('overall') is not None and overall is not None and parse_float(overall) < req['overall']:
@@ -2440,6 +2454,7 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
             expired = None
             validity = e.get('validity')
             if validity and truthy(en.get('date')):
+                validity = _o(validity)
                 ed = jstr(en['date'])
                 ty, tmo, td = parse_int(ed[0:4]), parse_int(ed[5:7]), parse_int(ed[8:10])
                 years = validity.get('years')
@@ -2450,7 +2465,7 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
                     bl = utc_to_local(tz, binding_ms)
                     ref_day, ref_text = day_number(bl['y'], bl['m'], bl['d']), 'when you apply'
                 elif p.get('start'):
-                    st = p['start']
+                    st = _o(p['start'])
                     ref_day, ref_text = day_number(st.get('y'), st.get('m'), st.get('d') if truthy(st.get('d')) else 1), 'when the programme starts'
                 if ref_day is not None and expires_day < ref_day:
                     ex = from_day_number(expires_day)
@@ -2467,13 +2482,13 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
                 req_text = ' (' + jstr(req['overall']) + (' with component minimums' if comps else '') + ')' if req.get('overall') is not None else ''
                 out.append({'key': 'english', 'level': 'meets', 'title': 'English', 'text': 'Your ' + jstr(en_test) + ' ' + jstr(en.get('overall')) + ' meets what they ask' + req_text + '.', 'snippet': e.get('snippet')})
         elif truthy(en_test) and en_test != 'none':
-            listed = ', '.join(tests) if tests else 'an English requirement' + (' at ' + e['cefr'] if truthy(e.get('cefr')) else '')
+            listed = ', '.join(tests) if tests else 'an English requirement' + (' at ' + jstr(e['cefr']) if truthy(e.get('cefr')) else '')
             out.append({'key': 'english', 'level': 'check', 'title': 'English', 'text': 'They list ' + listed + '; your test is ' + jstr(en_test) + '. Check that they accept it and what score.', 'snippet': e.get('snippet')})
         elif waiver:
-            out.append({'key': 'english', 'level': 'check', 'title': 'English', 'text': 'There is an exemption, but your details do not say your degree is taught in English. Check whether it applies to you.', 'snippet': waiver.get('text')})
+            out.append({'key': 'english', 'level': 'check', 'title': 'English', 'text': 'There is an exemption, but your details do not say your degree is taught in English. Check whether it applies to you.', 'snippet': wv.get('text')})
         else:
             taught = truthy(deg.get('englishTaught'))
-            options = ' or '.join(k + (' ' + jstr(etests[k]['overall']) if truthy(etests[k].get('overall')) else '') for k in tests) if tests else 'see the page'
+            options = ' or '.join(k + (' ' + jstr(_o(etests[k]).get('overall')) if truthy(_o(etests[k]).get('overall')) else '') for k in tests) if tests else 'see the page'
             out.append({'key': 'english', 'level': 'check' if taught else 'short', 'title': 'English',
                         'text': ('Your degree is taught in English, but the page lists no exemption. Ask admissions whether it counts, or book a test: ' if taught else 'You will need a test: ') + options + '.',
                         'snippet': e.get('snippet'), 'needsTest': not taught})
@@ -2504,6 +2519,7 @@ def ref_need(p: dict) -> dict:
     r = p.get('references')
     if not r:
         return {'count': 0, 'academic': 0, 'professional': 0, 'unknown': True}
+    r = _o(r)
     return {'count': 2 if r.get('count') is None else r['count'], 'academic': r.get('academic') or 0, 'professional': r.get('professional') or 0, 'unknown': r.get('count') is None}
 
 
@@ -2513,10 +2529,10 @@ def ref_due_ms(p: dict, binding_ms, funding_bound=False):
     r = p.get('references')
     if not truthy(binding_ms):
         return None
-    due = r.get('due') if r else None
-    if due and due.get('kind') == 'offset':
-        return binding_ms if funding_bound else binding_ms + num(due.get('days')) * DAY
-    if due and due.get('kind') == 'before-submit':
+    due = _o(r).get('due') if r else None
+    if due and _o(due).get('kind') == 'offset':
+        return binding_ms if funding_bound else binding_ms + num(_o(due).get('days')) * DAY
+    if due and _o(due).get('kind') == 'before-submit':
         return binding_ms - 3 * DAY
     ref_dates = sorted(date_instant(d) for d in p['dates'] if d.get('include') is not False and d.get('category') == 'reference')
     if ref_dates:
@@ -2526,50 +2542,55 @@ def ref_due_ms(p: dict, binding_ms, funding_bound=False):
 
 def plan_referees(items: List[dict], referees: List[dict], overrides: Optional[dict] = None) -> dict:
     overrides = overrides or {}
-    load = {r['id']: 0 for r in referees}
+    load = {jstr(r['id']): 0 for r in referees}
     assign: Dict[str, list] = {}
     short: Dict[str, list] = {}
     order = _sort_by_number(items, lambda it: it.get('bindingMs') if truthy(it.get('bindingMs')) else INF)
     for it in order:
         p = it['p']
+        pid = jstr(p['id'])  # an object key is always a string in JavaScript
         need = ref_need(p)
-        ov = overrides.get(p['id'])
+        ov = overrides.get(pid)
         if truthy(ov):
-            assign[p['id']] = [i for i in _list(ov) if load.get(i) is not None]
-            for i in assign[p['id']]:
-                load[i] += 1
+            assign[pid] = [i for i in _list(ov) if load.get(jstr(i)) is not None]
+            for i in assign[pid]:
+                load[jstr(i)] += 1
         else:
             chosen: List[str] = []
 
             def by_load(kind):
                 rows = [{'r': r, 'i': next(j for j, x in enumerate(referees) if x is r)} for r in referees if (not kind or r.get('kind') == kind) and r['id'] not in chosen]
-                return sorted(rows, key=lambda a: (load[a['r']['id']], a['i']))
+                return sorted(rows, key=lambda a: (load[jstr(a['r']['id'])], a['i']))
             a = by_load('academic')
-            for i in range(min(need['academic'], len(a))):
+            i = 0
+            while i < num(need['academic']) and i < len(a):
                 chosen.append(a[i]['r']['id'])
+                i += 1
             pr = by_load('professional')
-            for j in range(min(need['professional'], len(pr))):
+            j = 0
+            while j < num(need['professional']) and j < len(pr):
                 chosen.append(pr[j]['r']['id'])
-            while len(chosen) < need['count']:
-                rest = sorted(by_load(None), key=lambda x: (0 if x['r'].get('kind') == 'academic' else 1, load[x['r']['id']], x['i']))
+                j += 1
+            while len(chosen) < num(need['count']):
+                rest = sorted(by_load(None), key=lambda x: (0 if x['r'].get('kind') == 'academic' else 1, load[jstr(x['r']['id'])], x['i']))
                 if not rest:
                     break
                 chosen.append(rest[0]['r']['id'])
-            assign[p['id']] = chosen
+            assign[pid] = chosen
             for i in chosen:
-                load[i] += 1
-        got = [r for r in (next((r for r in referees if r['id'] == i), None) for i in assign[p['id']]) if r]
+                load[jstr(i)] += 1
+        got = [r for r in (next((r for r in referees if r['id'] == i), None) for i in assign[pid]) if r]
         got_a = len([r for r in got if r.get('kind') == 'academic'])
         got_p = len([r for r in got if r.get('kind') == 'professional'])
         msgs = []
-        if len(got) < need['count']:
+        if len(got) < num(need['count']):
             msgs.append('needs ' + jstr(need['count']) + ' referee' + ('' if need['count'] == 1 else 's') + ', ' + jstr(len(got)) + ' assigned')
-        if got_a < need['academic']:
+        if got_a < num(need['academic']):
             msgs.append('needs ' + jstr(need['academic']) + ' academic, ' + jstr(got_a) + ' assigned')
-        if got_p < need['professional']:
+        if got_p < num(need['professional']):
             msgs.append('needs ' + jstr(need['professional']) + ' professional, ' + jstr(got_p) + ' assigned')
         if msgs:
-            short[p['id']] = msgs
+            short[pid] = msgs
     return {'assign': assign, 'shortfall': short, 'load': load}
 
 
@@ -2698,9 +2719,10 @@ def check_draft(text: Any, p: dict, all_progs: List[dict]) -> dict:
     res: Dict[str, Any] = {'words': count_words(text), 'chars': count_chars(text, True), 'charsNoSpaces': count_chars(text, False), 'limit': None, 'limitState': 'none', 'over': 0,
                            'leftovers': [], 'mentionsOwn': False, 'placeholders': [], 'topics': [], 'missingTopics': []}
     stmt = (p.get('documents') or {}).get('statement')
-    limit = stmt.get('limit') if stmt else None
-    if limit:
+    limit = stmt.get('limit') if truthy(stmt) else None
+    if truthy(limit):
         res['limit'] = limit
+        limit = _o(limit)
         unit = limit.get('unit')
         if unit == 'characters':
             n = res['charsNoSpaces'] if limit.get('spaces') is False else res['chars']
@@ -2768,7 +2790,8 @@ def _topic_label(k: str) -> str:
 def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> dict:
     """Which paragraphs of a draft to keep, rewrite, trim or cut to meet one programme's limit."""
     stmt = (p.get('documents') or {}).get('statement')
-    lim = stmt.get('limit') if stmt else None
+    lim = stmt.get('limit') if truthy(stmt) else None
+    lim = _o(lim) if truthy(lim) else None
     unit = (('characters without spaces' if lim.get('spaces') is False else 'characters') if lim.get('unit') == 'characters' else lim.get('unit')) if lim else 'words'
     row_unit = unit
 
@@ -2890,7 +2913,7 @@ def arrival_for(p: dict, it: dict, prof: dict, as_of_ms, tz: str, settings: dict
     """After an application is sent: when to hear, the offer's reply-by and deposit dates, its conditions and the real cost."""
     if p.get('status') not in AFTER:
         return None
-    off = p.get('offer') if truthy(p.get('offer')) else {}
+    off = _o(p.get('offer'))
     res: Dict[str, Any] = {'submittedOn': p.get('submittedOn') or None, 'expected': None, 'chase': False, 'replyByMs': None, 'depositByMs': None, 'deposit': None,
                            'tuition': None, 'scholarship': None, 'net': None, 'conditions': off.get('conditions') or '', 'conditionsState': None}
     aud = it['deadline']['audience']
@@ -2910,10 +2933,10 @@ def arrival_for(p: dict, it: dict, prof: dict, as_of_ms, tz: str, settings: dict
     if truthy(off.get('replyBy')):
         res['replyByMs'] = iso_ms(jstr(off['replyBy']), tz, 23, 59)
     od, fees = off.get('deposit'), p.get('fees') or {}
-    if truthy(od) and _amount_given(od.get('amount')):
+    if truthy(od) and _amount_given(_o(od).get('amount')):
         res['deposit'] = {'amount': num(od['amount']), 'currency': od.get('currency') or 'GBP'}
-    elif fees.get('deposit'):
-        res['deposit'] = {'amount': fees['deposit'].get('amount'), 'currency': fees['deposit'].get('currency')}
+    elif truthy(fees.get('deposit')):
+        res['deposit'] = {'amount': _o(fees['deposit']).get('amount'), 'currency': _o(fees['deposit']).get('currency')}
     if truthy(off.get('depositBy')):
         res['depositByMs'] = iso_ms(jstr(off['depositBy']), tz, 23, 59)
     else:
@@ -2921,7 +2944,7 @@ def arrival_for(p: dict, it: dict, prof: dict, as_of_ms, tz: str, settings: dict
         if dd:
             res['depositByMs'] = date_instant(dd)
     tuition = fees.get('tuition') or []
-    tu = next((t for t in tuition if t.get('audience') == aud), None) or next((t for t in tuition if t.get('audience') == 'all'), None)
+    tu = next((t for t in tuition if _o(t).get('audience') == aud), None) or next((t for t in tuition if _o(t).get('audience') == 'all'), None)
     ot = off.get('tuition')
     if truthy(ot) and _amount_given(ot.get('amount')):
         tu = {'amount': num(ot['amount']), 'currency': ot.get('currency') or (tu['currency'] if tu else 'GBP')}
@@ -3018,8 +3041,8 @@ def analyse(project: dict, now_ms=None) -> dict:
             elif td < b_theirs:
                 it['checks'].insert(0, {'key': 'tracker', 'level': 'info', 'title': 'Your tracker', 'text': 'Your own tracker aims for ' + fmt_day(tt_local(td)) + '; the latest safe date is ' + fmt_day(tt_local(b_theirs)) + ' (' + it['deadline']['short'] + '). Aiming early is fine.', 'snippet': 'From your tracker'})
         it['refNeed'] = ref_need(p)
-        it['refIds'] = plan['assign'].get(p['id']) or []
-        it['refShort'] = plan['shortfall'].get(p['id']) or []
+        it['refIds'] = plan['assign'].get(jstr(p['id'])) or []
+        it['refShort'] = plan['shortfall'].get(jstr(p['id'])) or []
         it['refDueMs'] = ref_due_ms(p, it['bindingMs'], it['deadline']['kind'] == 'funding')
         it['drafts'] = [{'draft': d, 'check': check_draft(d.get('text'), p, progs)} for d in drafts if p['id'] in (d.get('programmeIds') or [])]
         it['leftMs'] = it['bindingMs'] - as_of_ms if truthy(it['bindingMs']) else None
@@ -3027,7 +3050,7 @@ def analyse(project: dict, now_ms=None) -> dict:
 
         def add(kind, ms, title, detail=None):
             day = local_day_of(ms, tz)
-            tid = p['id'] + ':' + kind
+            tid = jstr(p['id']) + ':' + kind
             tasks.append({'id': tid, 'programmeId': p['id'], 'kind': kind, 'day': day, 'title': title, 'detail': detail or '', 'done': truthy(done.get(tid)), 'overdue': day < today_iso})
         docs = p.get('documents') or {}
         if it['status']['open'] and truthy(it['bindingMs']):
@@ -3036,13 +3059,13 @@ def analyse(project: dict, now_ms=None) -> dict:
             for rid in it['refIds']:
                 r = _find(refs, 'id', rid)
                 names.append(jget(r, 'name') if r else rid)
-            if it['refNeed']['count'] > 0 and truthy(it['refDueMs']):
+            if num(it['refNeed']['count']) > 0 and truthy(it['refDueMs']):
                 lead = 0
                 for rid in it['refIds']:
                     r = _find(refs, 'id', rid)
                     lead = _max(lead, num(r['leadDays']) if r and r.get('leadDays') is not None else 21)
                 lead = lead if truthy(lead) else 21
-                method = (p.get('references') or {}).get('method')
+                method = _o(p.get('references')).get('method')
                 add('referees', it['refDueMs'] - lead * DAY, 'Ask referees for letters' if method == 'upload' else 'Register referees in the portal',
                     jjoin(', ', names) + ' (' + jstr(lead) + " days' notice)" if names else 'No referee assigned yet')
                 add('chase', it['refDueMs'] - chase_days * DAY, 'Chase any missing references', jjoin(', ', names))
@@ -3058,14 +3081,14 @@ def analyse(project: dict, now_ms=None) -> dict:
                 if any(c['key'] == k and c['level'] == 'short' for c in it['checks']):
                     add(k, _max(as_of_ms, b - 35 * DAY), 'Book the ' + k.upper(), 'Scores take up to two weeks to reach the university.')
             stmt = docs.get('statement')
-            if stmt:
+            if truthy(stmt):
                 detail = '; '.join(('over the limit by ' + jstr(d['check']['over']) if d['check']['limitState'] == 'over' else 'still names ' + jstr(d['check']['leftovers'][0]['name']) if d['check']['leftovers'] else 'draft in hand') for d in it['drafts']) if it['drafts'] else 'No draft linked yet.'
-                add('statement', b - 3 * DAY, 'Finish the ' + (lower(DOC_BY_KEY['statement']['label']) + ' (' + describe_limit(stmt['limit']) + ')' if stmt.get('limit') else 'statement'), detail)
+                add('statement', b - 3 * DAY, 'Finish the ' + (lower(DOC_BY_KEY['statement']['label']) + ' (' + describe_limit(stmt['limit']) + ')' if truthy(stmt.get('limit')) else 'statement'), detail)
             fee = (p.get('fees') or {}).get('application')
-            add('submit', b - 1 * DAY, 'Submit the application', 'A day early, in case the portal struggles on the night.' + (' Fee: ' + fmt_money(fee['amount'], fee['currency']) + '.' if fee else ''))
+            add('submit', b - 1 * DAY, 'Submit the application', 'A day early, in case the portal struggles on the night.' + (' Fee: ' + fmt_money(jget(fee, 'amount'), jget(fee, 'currency')) + '.' if truthy(fee) else ''))
             if truthy(prof.get('needFunding')):
                 for i, f in enumerate(it['deadline']['fundingSeparate']):
-                    add('funding' + (jstr(i) if i else ''), f['ms'] - 3 * DAY, 'Funding application', 'Separate form, due ' + fmt_instant(f['ms'], tz) + ' your time.' + (' Needs an offer first.' if p.get('offerFirst') else ''))
+                    add('funding' + (jstr(i) if i else ''), f['ms'] - 3 * DAY, 'Funding application', 'Separate form, due ' + fmt_instant(f['ms'], tz) + ' your time.' + (' Needs an offer first.' if truthy(p.get('offerFirst')) else ''))
         it['arrival'] = ar = arrival_for(p, it, prof, as_of_ms, tz, settings)
         if ar:
             if ar['chase']:
@@ -3083,7 +3106,7 @@ def analyse(project: dict, now_ms=None) -> dict:
                 held = p.get('status') in ('offer', 'accepted')
                 for i, f in enumerate(it['deadline']['fundingSeparate']):
                     add('funding' + (jstr(i) if i else ''), f['ms'] - 3 * DAY, 'Funding application', 'Separate form, due ' + fmt_instant(f['ms'], tz) + ' your time.'
-                        + ((' You hold the offer it needs.' if held else ' It needs an offer first.') if p.get('offerFirst') else ''))
+                        + ((' You hold the offer it needs.' if held else ' It needs an offer first.') if truthy(p.get('offerFirst')) else ''))
         for i, d in enumerate([d for d in p['dates'] if d.get('include') is not False and d.get('category') == 'interview']):
             if it['status']['key'] in ('withdrawn', 'rejected'):
                 continue
@@ -3102,12 +3125,12 @@ def analyse(project: dict, now_ms=None) -> dict:
         for it in items:
             if not it['status']['open'] or not truthy(it['refDueMs']):
                 continue
-            if r['id'] not in (plan['assign'].get(it['p']['id']) or []):
+            if r['id'] not in (plan['assign'].get(jstr(it['p']['id'])) or []):
                 continue
             lead = num(r['leadDays']) if r.get('leadDays') is not None else 21
             reg = it['refDueMs'] - lead * DAY
-            pr = it['p'].get('references') or {}
-            due = pr.get('due') or {}
+            pr = _o(it['p'].get('references'))
+            due = _o(pr.get('due'))
             entries.append({'programmeId': it['p']['id'], 'title': jget(it['p'], 'title'), 'institution': jget(it['p'], 'institution'), 'zone': jget(it['p'], 'zone'),
                             'dueMs': it['refDueMs'], 'method': pr.get('method') or 'portal',
                             'registerByDay': local_day_of(reg, tz), 'chaseDay': local_day_of(it['refDueMs'] - chase_days * DAY, tz),
@@ -3158,7 +3181,7 @@ def analyse(project: dict, now_ms=None) -> dict:
         for it in items:
             d = (it['p'].get('documents') or {}).get(dt['key'])
             if d:
-                cells[it['p']['id']] = d
+                cells[jstr(it['p']['id'])] = d
                 if d.get('status') == 'required' and it['status']['open']:
                     anyreq = True
         have = truthy(have_all) and truthy(_get(have_all, dt['key']))
@@ -3168,7 +3191,7 @@ def analyse(project: dict, now_ms=None) -> dict:
     for it in items:
         if truthy(it['refNeed']['count']):
             rn = it['refNeed']
-            ref_row['cells'][it['p']['id']] = {'status': 'required', 'notes': [jstr(rn['count']) + (' (' + jstr(rn['academic']) + ' academic)' if truthy(rn['academic']) else '')]}
+            ref_row['cells'][jstr(it['p']['id'])] = {'status': 'required', 'notes': [jstr(rn['count']) + (' (' + jstr(rn['academic']) + ' academic)' if truthy(rn['academic']) else '')]}
             ref_row['needed'] = True
 
     # fees
@@ -3177,8 +3200,9 @@ def analyse(project: dict, now_ms=None) -> dict:
         if not it['status']['open'] and it['p'].get('status') != 'submitted':
             continue
         f = (it['p'].get('fees') or {}).get('application')
-        if f:
-            fees[f['currency']] = (fees.get(f['currency']) or 0) + f['amount']
+        if truthy(f):
+            key = jstr(jget(f, 'currency'))
+            fees[key] = js_add(fees.get(key) or 0, jget(f, 'amount'))
 
     # headline
     upcoming = _sort_by_number(bindings, lambda it: it['bindingMs'])
@@ -3625,7 +3649,7 @@ def merge_tracker(existing: List[dict], incoming: List[dict]) -> dict:
                 page_dates = [x for x in best['dates'] if x.get('include') is not False and x.get('category') in ('deadline', 'funding')]
                 if not any(x['date'] == td for x in page_dates):
                     report['differences'].append({'programmeId': best['id'], 'institution': best.get('institution'), 'tracker': td,
-                                                  'page': [x['date'] + (' (funding)' if x['category'] == 'funding' else ' (' + jstr(x['round']['label']) + ')' if x.get('round') else '') for x in page_dates]})
+                                                  'page': [x['date'] + (' (funding)' if x['category'] == 'funding' else ' (' + jstr(jget(x['round'], 'label')) + ')' if x.get('round') else '') for x in page_dates]})
             report['matched'].append({'tracker': jstr(t.get('institution')) + ' ' + jstr(t.get('title')), 'programme': best['id']})
         else:
             merged.append(t)
@@ -3777,9 +3801,9 @@ def to_ics(project: dict, a: dict) -> dict:
         theirs = utc_to_local(p.get('zone'), it['bindingMs'])
         L += ['BEGIN:VEVENT', 'UID:deadline-' + jstr(p['id']) + '@final-call', 'DTSTAMP:' + stamp, 'DTSTART:' + ics_stamp(it['bindingMs'] - 30 * MIN), 'DTEND:' + ics_stamp(it['bindingMs']),
               'SUMMARY:' + ics_escape('CLOSES: ' + jstr(jget(p, 'title')) + ' (' + jstr(jget(p, 'institution')) + ')'),
-              'DESCRIPTION:' + ics_escape(jstr(it['deadline']['reason']) + '\nTheir time: ' + fmt_day(theirs, True) + ', ' + fmt_time(theirs) + ' ' + theirs['abbr'] + '.' + ('\n' + p['url'] if p.get('url') else ''))]
-        if p.get('url'):
-            L.append('URL:' + p['url'])
+              'DESCRIPTION:' + ics_escape(jstr(it['deadline']['reason']) + '\nTheir time: ' + fmt_day(theirs, True) + ', ' + fmt_time(theirs) + ' ' + theirs['abbr'] + '.' + ('\n' + jstr(p['url']) if truthy(p.get('url')) else ''))]
+        if truthy(p.get('url')):
+            L.append('URL:' + jstr(p['url']))
         L += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics_escape('One week left: ' + jstr(jget(p, 'institution'))), 'TRIGGER:-P7D', 'END:VALARM']
         L += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics_escape('Closes tomorrow: ' + jstr(jget(p, 'institution'))), 'TRIGGER:-P1D', 'END:VALARM']
         L.append('END:VEVENT')
@@ -3816,14 +3840,14 @@ def tracker_csv(project: dict, a: dict) -> str:
             p.get('institution'), p.get('title'), it['status']['label'],
             fmt_instant(b, tz) if truthy(b) else '', fmt_instant(b, p.get('zone')) if truthy(b) else '',
             it['deadline']['reason'], fmt_left(b - a['asOfMs']) if truthy(b) else '',
-            '; '.join((jstr(x['d']['round']['label']) + ' ' if x['d'].get('round') else '') + fmt_instant(x['ms'], tz) for x in it['deadline']['alternatives']),
-            fmt_money(fees['application']['amount'], fees['application']['currency']) if fees.get('application') else ('None' if fees.get('none') else ''),
-            jstr(rn['count']) + (' (' + jstr(rn['academic']) + ' academic)' if truthy(rn['academic']) else '') if truthy(rn['count']) else ('None' if p.get('references') and p['references'].get('none') else ''),
+            '; '.join((jstr(jget(x['d']['round'], 'label')) + ' ' if truthy(x['d'].get('round')) else '') + fmt_instant(x['ms'], tz) for x in it['deadline']['alternatives']),
+            fmt_money(jget(fees['application'], 'amount'), jget(fees['application'], 'currency')) if truthy(fees.get('application')) else ('None' if truthy(fees.get('none')) else ''),
+            jstr(rn['count']) + (' (' + jstr(rn['academic']) + ' academic)' if truthy(rn['academic']) else '') if truthy(rn['count']) else ('None' if truthy(p.get('references')) and truthy(_o(p['references']).get('none')) else ''),
             '; '.join(jstr(x) for x in ref_names),
-            describe_limit(p['documents']['statement'].get('limit')) if (p.get('documents') or {}).get('statement') else '',
+            describe_limit(p['documents']['statement'].get('limit')) if truthy((p.get('documents') or {}).get('statement')) else '',
             ' | '.join(c['title'] + ': ' + jstr(c['text']) for c in it['checks'] if c['level'] not in ('meets', 'info')) or 'No problems found',
             it['next']['title'] if it['next'] else '', it['next']['day'] if it['next'] else '',
-            p.get('url') or '', p.get('notes') or '',
+            p['url'] if truthy(p.get('url')) else '', p['notes'] if truthy(p.get('notes')) else '',
         ])
     return to_csv(rows)
 
@@ -3842,14 +3866,14 @@ def documents_csv(project: dict, a: dict) -> str:
     for r in a['documents'] + [a['referencesRow']]:
         row = [r['label']]
         for p in progs:
-            c = r['cells'].get(p['id'])
+            c = r['cells'].get(jstr(p['id']))
             if not c:
                 row.append('')
                 continue
             bits = [c.get('status')]
-            if c.get('limit'):
+            if truthy(c.get('limit')):
                 bits.append(describe_limit(c['limit']))
-            if c.get('notes'):
+            if isinstance(c.get('notes'), list) and c['notes']:  # c.notes && c.notes.length
                 bits.append(jjoin(', ', c['notes']))
             row.append(jjoin('; ', bits))
         rows.append(row)
@@ -3995,8 +4019,21 @@ def serialise(project: dict, now_ms=None) -> str:
     return json.dumps(jsonable({'app': 'final-call', 'version': VERSION, 'savedAt': saved, 'project': project}), indent=2, ensure_ascii=False)
 
 
+_ISO_DAY = jre(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def _is_obj(v: Any) -> bool:
+    return isinstance(v, dict)
+
+
+def _iso_day(v: Any) -> bool:
+    """/^\\d{4}-\\d{2}-\\d{2}$/.test(v) with JavaScript's String(v), 'undefined' for a missing value."""
+    return test(_ISO_DAY, jstr(v))
+
+
 def load_project(text: Any) -> dict:
-    """Open a plan file written by the browser app or by serialise(); raises ValueError otherwise."""
+    """Open a plan file written by the browser app or by serialise(), repairing hand-edited parts
+    exactly as the browser does; raises ValueError for a file that is not a plan."""
     try:
         data = json.loads(sub(_C_BOM, jstr(text), '', True))
     except ValueError:
@@ -4009,17 +4046,70 @@ def load_project(text: Any) -> dict:
     for k in base:
         if p.get(k) is None:
             p[k] = base[k]
-    profile = dict(base['profile'])
-    profile.update(p['profile'] if isinstance(p['profile'], dict) else {})
+    profile = base['profile']
+    if _is_obj(p['profile']) and p['profile'] is not profile:
+        profile.update(p['profile'])
     p['profile'] = profile
-    for q in p['programmes']:
-        if not isinstance(q, dict):
-            raise ValueError('This plan has a programme that is not an object, so it cannot be read.')
-        q['dates'] = q['dates'] if isinstance(q.get('dates'), list) else []
-        q['documents'] = q['documents'] if truthy(q.get('documents')) else {}
-        if not isinstance(q.get('fees'), dict):
+    fresh = new_project()['profile']
+    for k in ('degree', 'english', 'tests'):
+        if not _is_obj(profile.get(k)):
+            profile[k] = fresh[k]
+    if not _is_obj(profile['english'].get('components')):
+        profile['english']['components'] = {}
+    if not isinstance(profile.get('busy'), list):
+        profile['busy'] = []
+    profile['busy'] = [b for b in profile['busy'] if _is_obj(b) and _iso_day(jget(b, 'from')) and _iso_day(jget(b, 'to'))]
+    if not zone_info(profile.get('timeZone')):
+        profile['timeZone'] = 'Europe/London'
+    for k in ('assignments', 'done', 'have', 'settings'):
+        if not _is_obj(p.get(k)):
+            p[k] = base[k]
+    if not isinstance(p.get('referees'), list):
+        p['referees'] = []
+    if not isinstance(p.get('drafts'), list):
+        p['drafts'] = []
+    p['referees'] = [r for r in p['referees'] if _is_obj(r)]
+    for i, r in enumerate(p['referees']):
+        r['id'] = r['id'] if truthy(r.get('id')) else 'r' + hash('ref|' + jstr(i) + '|' + (jstr(r['name']) if truthy(r.get('name')) else ''))
+        r['name'] = 'Referee' if r.get('name') is None else jstr(r['name'])
+        r['kind'] = 'professional' if r.get('kind') == 'professional' else 'academic'
+        if not zone_info(r.get('timeZone')):
+            r['timeZone'] = 'Europe/London'
+    p['drafts'] = [d for d in p['drafts'] if _is_obj(d)]
+    for i, d in enumerate(p['drafts']):
+        d['id'] = d['id'] if truthy(d.get('id')) else 'd' + hash('draft|' + jstr(i))
+        d['name'] = 'Draft' if d.get('name') is None else jstr(d['name'])
+        d['text'] = '' if d.get('text') is None else jstr(d['text'])
+        d['programmeIds'] = d['programmeIds'] if isinstance(d.get('programmeIds'), list) else []
+    p['programmes'] = [q for q in p['programmes'] if _is_obj(q)]
+    for i, q in enumerate(p['programmes']):
+        q['id'] = q['id'] if truthy(q.get('id')) else 'p' + hash('plan|' + jstr(i) + '|' + (jstr(q['title']) if truthy(q.get('title')) else ''))
+        q['title'] = 'Programme' if q.get('title') is None else jstr(q['title'])
+        q['institution'] = '' if q.get('institution') is None else jstr(q['institution'])
+        if not zone_info(q.get('zone')):
+            q['zone'] = profile['timeZone']
+        dates = q['dates'] if isinstance(q.get('dates'), list) else []
+        q['dates'] = [d for d in dates if _is_obj(d) and _iso_day(d['date'] if truthy(d.get('date')) else '')]
+        for j, d in enumerate(q['dates']):
+            d['id'] = d['id'] if truthy(d.get('id')) else jstr(q['id']) + '-d' + jstr(j)
+            if not zone_info(d.get('zone')):
+                d['zone'] = q['zone']
+            d['category'] = d['category'] if isinstance(d.get('category'), str) and truthy(CAT_LABEL.get(d['category'])) else 'other'
+            d['audience'] = d['audience'] if truthy(d.get('audience')) else 'all'
+            d['snippet'] = '' if d.get('snippet') is None else jstr(d['snippet'])
+        q['documents'] = q['documents'] if _is_obj(q.get('documents')) else {}
+        for k in list(q['documents']):
+            doc = q['documents'][k]
+            if not _is_obj(doc):
+                del q['documents'][k]
+            else:
+                doc['notes'] = doc['notes'] if isinstance(doc.get('notes'), list) else []
+        if not _is_obj(q.get('fees')):
             q['fees'] = _empty_fees()
-        q['prompts'] = q['prompts'] if truthy(q.get('prompts')) else []
-        q['topics'] = q['topics'] if truthy(q.get('topics')) else []
+        if not isinstance(q['fees'].get('tuition'), list):
+            q['fees']['tuition'] = []
+        q['prompts'] = q['prompts'] if isinstance(q.get('prompts'), list) else []
+        q['topics'] = q['topics'] if isinstance(q.get('topics'), list) else []
         q['status'] = status_info(q.get('status'))['key']
+        q['source'] = q['source'] if _is_obj(q.get('source')) else {'name': 'Plan file', 'kind': 'manual', 'chars': 0}
     return p

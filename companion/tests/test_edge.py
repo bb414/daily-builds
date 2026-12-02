@@ -18,6 +18,7 @@ sys.path.insert(0, COMPANION)
 sys.path.insert(0, HERE)
 
 from final_call import model as FC  # noqa: E402
+from test_agreement import BROKEN_PLAN  # noqa: E402
 from test_cli import run  # noqa: E402
 
 ASOF = {'y': 2026, 'm': 12, 'd': 2}
@@ -160,6 +161,29 @@ class EdgeCases(unittest.TestCase):
         b = read('MSc B\nC.D* [Inst] University\nDeadline: 2 March 2027.')
         self.assertIsInstance(FC.check_draft('I love A+B (Test) University and C.D* [Inst].', a, [a, b])['leftovers'], list)
         self.assertIsInstance(FC.tailor_plan('one\n\ntwo', a, [a, b])['rows'], list)
+
+    def test_a_hand_edited_plan_with_broken_parts_still_opens_and_works(self):
+        p = FC.load_project(json.dumps(BROKEN_PLAN))
+        self.assertEqual(len(p['programmes']), 1)
+        self.assertEqual(len(p['programmes'][0]['dates']), 1)
+        self.assertEqual(p['programmes'][0]['dates'][0]['category'], 'other')
+        self.assertEqual(p['profile']['timeZone'], 'Europe/London')
+        self.assertEqual(len(p['profile']['busy']), 1)
+        a = FC.analyse(p, FC.local_to_utc('Europe/London', 2026, 12, 2, 9, 0))
+        self.assertEqual(len(a['items']), 1)
+        FC.to_ics(p, a)
+        FC.tracker_csv(p, a)
+        FC.documents_csv(p, a)
+        FC.referee_letters(a, p['profile'])
+        FC.week_digest(p, a, 7)
+
+    def test_names_that_clash_with_built_in_object_properties_are_not_treated_as_real_values(self):
+        p = FC.load_project(json.dumps({'programmes': [{'title': 'MSc', 'zone': 'constructor', 'dates': [{'date': '2027-01-10', 'category': 'constructor', 'zone': 'toString'}]}],
+                                        'profile': {'timeZone': 'constructor', 'degree': {'classification': 'constructor'}}}))
+        self.assertEqual(p['programmes'][0]['zone'], 'Europe/London')
+        self.assertEqual(p['programmes'][0]['dates'][0]['category'], 'other')
+        self.assertEqual(p['programmes'][0]['dates'][0]['zone'], 'Europe/London')
+        self.assertIsNone(FC.zone_info('constructor'))
 
 
 class CommandLineEdges(unittest.TestCase):

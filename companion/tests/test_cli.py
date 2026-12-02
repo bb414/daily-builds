@@ -368,8 +368,12 @@ class BadInput(unittest.TestCase):
         self.fails(['board', os.path.join(self.tmp, 'missing.json')], 'No plan file at')
         odd = os.path.join(self.tmp, 'odd.json')
         with open(odd, 'w', encoding='utf-8') as fh:
-            fh.write('{"programmes": [{}]}')
-        self.fails(['board', odd], 'cannot work with')
+            fh.write('{"programmes": [{}, null, 5]}')
+        r = run('board', odd, '--as-of', '2026-12-02T09:00')
+        self.assertEqual(r.returncode, 0, 'a bare programme is repaired, not refused: ' + r.stderr)
+        self.assertIn('No date', r.stdout)
+        self.assertIn('  Programme  ', r.stdout)
+        self.assertNotIn(', Programme', r.stdout)
 
     def test_bad_options(self):
         self.fails(['board', 'plan.json', '--as-of', '2026-02-30'], 'use a date such as 2026-12-02')

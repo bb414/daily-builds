@@ -34,6 +34,11 @@ def zone_label(tz: str) -> str:
     return (M.zone_info(tz) or {}).get('label') or tz
 
 
+def programme_name(p: dict) -> str:
+    """University and programme title, leaving out whichever is blank (a repaired plan may have no university)."""
+    return ', '.join(x for x in (M.jstr(p.get('institution') or ''), M.jstr(p.get('title') or '')) if x)
+
+
 def sorted_items(a: dict) -> List[dict]:
     """Open programmes with a date first (soonest first), then open ones without, then the rest."""
     def rank(it):
@@ -78,7 +83,7 @@ def board_rows(a: dict) -> List[Dict[str, str]]:
             nxt = nx['title'] + (', overdue since ' if nx['overdue'] else ', by ') + no_year(M.fmt_day(M.tt_local(nx['day'])))
         else:
             nxt = 'Add the deadline'
-        rows.append({'id': p['id'], 'closes': out(yours), 'theirs': out(theirs), 'left': out(left), 'programme': out(M.jstr(p.get('institution')) + ', ' + M.jstr(p.get('title'))),
+        rows.append({'id': p['id'], 'closes': out(yours), 'theirs': out(theirs), 'left': out(left), 'programme': out(programme_name(p)),
                      'why': out(why), 'next': out(nxt), 'closed': bool(closed or not st['open'])})
     return rows
 
@@ -169,7 +174,7 @@ def arrivals_rows(a: dict) -> List[Dict[str, str]]:
         else:
             when = it['status']['label']
             what = 'Your place' + (': deposit ' + M.fmt_money(ar['deposit']['amount'], ar['deposit']['currency']) if ar['deposit'] else '') if status == 'accepted' else ''
-        rows.append({'when': out(when), 'status': it['status']['label'], 'programme': out(M.jstr(p.get('institution')) + ', ' + M.jstr(p.get('title'))), 'what': out(what)})
+        rows.append({'when': out(when), 'status': it['status']['label'], 'programme': out(programme_name(p)), 'what': out(what)})
     return rows
 
 

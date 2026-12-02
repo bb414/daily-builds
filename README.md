@@ -101,8 +101,8 @@ python3 -m final_call board plan.json            # the departures board in the t
 python3 -m final_call arrivals plan.json         # decisions, offers side by side, late-decision emails
 python3 -m final_call digest plan.json --days 7  # what is due this week, for a weekly email or cron job
 python3 -m final_call export plan.json --out exports       # calendar, CSVs, checklist, one .eml per referee and reminder
-python3 -m final_call check-drafts plan.json my-drafts/ --cut-to shortened/   # .txt, .md and Word .docx drafts
-python3 -m final_call recheck plan.json pages-saved-again/ --apply             # what changed on the pages since you last read them
+python3 -m final_call check-drafts plan.json ../data/sample/drafts --cut-to shortened   # a folder of .txt, .md or Word .docx drafts
+python3 -m final_call recheck plan.json ../data/messy --apply   # pages saved again later: what changed since you read them
 python3 -m final_call report plan.json -o report.html      # a printable report for an adviser
 ```
 

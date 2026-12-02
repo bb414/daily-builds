@@ -154,3 +154,11 @@ test('a hand-edited plan with broken parts still opens and works', () => {
   assert.equal(a.items.length, 1);
   FC.toICS(p, a); FC.trackerCSV(p, a); FC.documentsCSV(p, a); FC.refereeLetters(a, p.profile); FC.weekDigest(p, a, 7);
 });
+
+test('names that clash with built-in object properties are not treated as real values', () => {
+  const p = FC.loadProject(JSON.stringify({ programmes: [{ title: 'MSc', zone: 'constructor', dates: [{ date: '2027-01-10', category: 'constructor', zone: 'toString' }] }], profile: { timeZone: 'constructor', degree: { classification: 'constructor' } } }));
+  assert.equal(p.programmes[0].zone, 'Europe/London');
+  assert.equal(p.programmes[0].dates[0].category, 'other');
+  assert.equal(p.programmes[0].dates[0].zone, 'Europe/London');
+  assert.equal(FC.zoneInfo('constructor'), null);
+});

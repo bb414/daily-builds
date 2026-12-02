@@ -202,6 +202,13 @@ EDGE_PAGES = [('h.txt', 'MSc Applied Artificial Intelligence\nHarbourline Univer
 CLOCK_DAYS = [[2026, 3, 29], [2026, 10, 25], [2027, 3, 28], [2027, 10, 31], [2026, 3, 8], [2026, 11, 1], [2027, 3, 14], [2027, 11, 7],
               [2026, 4, 5], [2026, 10, 4], [2027, 4, 4], [2027, 10, 3], [2026, 9, 27], [2027, 9, 26]]
 CLOCK_ZONES = ['Europe/London', 'Europe/Paris', 'Europe/Helsinki', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'Pacific/Auckland', 'Asia/Singapore', 'UTC+5:30', 'AoE']
+# the hand-edited plan from the last test in tests/edge.test.js (None for null)
+BROKEN_PLAN = {
+    'programmes': [None, 5, {'title': 'MSc Thin', 'dates': [{'date': 'soon'}, {'date': '2027-01-10', 'category': 'weird', 'zone': 'Mars/Base'}],
+                             'documents': {'cv': None}, 'fees': [], 'status': 'whatever', 'zone': 'Nowhere'}],
+    'profile': {'tests': None, 'degree': 'first', 'english': None, 'busy': [{'from': 'x'}, {'from': '2027-01-11', 'to': '2027-01-12'}], 'timeZone': 'Moon'},
+    'referees': [{'name': 'Dr X', 'timeZone': 'Atlantis'}, None], 'drafts': [{'text': 'hello'}, 7], 'assignments': [], 'done': None,
+}
 EDGE_JS = '''
 const FC = require(%(model)s);
 const ASOF = { y: 2026, m: 12, d: 2 };
@@ -214,12 +221,15 @@ for (const zone of %(zones)s) for (const [y, m, d] of %(days)s) for (let mins = 
   const l = FC.utcToLocal(zone, ms);
   clocks.push([ms, l.h, l.mi, l.abbr]);
 }
-process.stdout.write(JSON.stringify({ merged, clocks, instants: pages.slice(3).map((p) => FC.dateInstant(p.dates[0])) }));
+const broken = FC.loadProject(%(broken)s);
+const brokenText = JSON.stringify(broken);
+const brokenSummary = FC.analyse(broken, FC.localToUtc('Europe/London', 2026, 12, 2, 9, 0)).summary;
+process.stdout.write(JSON.stringify({ merged, clocks, instants: pages.slice(3).map((p) => FC.dateInstant(p.dates[0])), broken: brokenText, brokenSummary }));
 '''
 
 
 def edge_cases() -> dict:
-    """The same cases in Python (merging with acronyms, every clock change)."""
+    """The same cases in Python (merging with acronyms, every clock change, the hand-edited plan)."""
     as_of = {'y': 2026, 'm': 12, 'd': 2}
     pages = [FC.read_programme({'name': n, 'text': t}, as_of, {'userZone': 'Europe/London'}) for n, t in EDGE_PAGES]
     tracker = FC.import_tracker(EDGE_TRACKER, as_of, 'Europe/London')
@@ -230,18 +240,22 @@ def edge_cases() -> dict:
                 ms = FC.local_to_utc(zone, y, m, d, mins // 60, mins % 60)
                 l = FC.utc_to_local(zone, ms)
                 clocks.append([ms, l['h'], l['mi'], l['abbr']])
-    return FC.jsonable({'merged': FC.merge_tracker(pages[:3], tracker['programmes']), 'clocks': clocks, 'instants': [FC.date_instant(p['dates'][0]) for p in pages[3:]]})
+    broken = FC.load_project(json.dumps(BROKEN_PLAN))
+    broken_text = json.dumps(FC.jsonable(FC.deep(broken, FC.from_js)), ensure_ascii=False, separators=(',', ':'))
+    broken_summary = FC.analyse(broken, FC.local_to_utc('Europe/London', 2026, 12, 2, 9, 0))['summary']
+    return FC.jsonable({'merged': FC.merge_tracker(pages[:3], tracker['programmes']), 'clocks': clocks, 'instants': [FC.date_instant(p['dates'][0]) for p in pages[3:]],
+                        'broken': broken_text, 'brokenSummary': broken_summary})
 
 
 def js_edge_cases():
     script = EDGE_JS % {'model': json.dumps(os.path.join(ROOT, 'src', 'model.js')), 'pages': json.dumps(EDGE_PAGES), 'tracker': json.dumps(EDGE_TRACKER),
-                        'zones': json.dumps(CLOCK_ZONES), 'days': json.dumps(CLOCK_DAYS)}
+                        'zones': json.dumps(CLOCK_ZONES), 'days': json.dumps(CLOCK_DAYS), 'broken': json.dumps(json.dumps(BROKEN_PLAN))}
     out = subprocess.run([shutil.which('node'), '-'], input=script, cwd=COMPANION, capture_output=True, text=True, encoding='utf-8', check=True)
     return json.loads(out.stdout)
 
 
 class EdgeAgreement(unittest.TestCase):
-    """Merging tracker rows (acronyms, two programmes at one university) and every clock change, against the JavaScript model."""
+    """Merging tracker rows (acronyms, two programmes at one university), every clock change and a repaired hand-edited plan, against the JavaScript model."""
 
     def setUp(self):
         if not shutil.which('node'):
@@ -257,6 +271,15 @@ class EdgeAgreement(unittest.TestCase):
         self.assertEqual(len(report['matched']), 3, 'Applied AI, MTE and Alpha match their pages')
         self.assertEqual(len(report['added']), 3, 'Beta and the two Other Place rows stay separate')
         self.assertEqual(len(py['clocks']), len(CLOCK_ZONES) * len(CLOCK_DAYS) * 16)
+
+    def test_a_hand_edited_plan_is_repaired_the_same_way(self):
+        js, py = js_edge_cases(), edge_cases()
+        diff = first_difference(json.loads(js['broken']), json.loads(py['broken']), 'plan')
+        self.assertEqual(diff, '', diff)
+        self.assertEqual(js['broken'], py['broken'], 'the repaired plan saves to the same text, key order included')
+        diff = first_difference(js['brokenSummary'], py['brokenSummary'], 'summary')
+        self.assertEqual(diff, '', diff)
+        self.assertEqual(py['brokenSummary']['count'], 1)
 
 
 if __name__ == '__main__':
