@@ -32,7 +32,10 @@ function dump(inputs) {
     programmes: project.programmes,
     referees: project.referees,
     drafts: project.drafts.map((d) => ({ id: d.id, name: d.name, programmeIds: d.programmeIds })),
+    offers: FC.compareOffers(a).map((o) => ({ programmeId: o.programmeId, arrival: o.arrival })),
+    chaseMails: a.items.filter((it) => it.arrival).map((it) => FC.decisionChaseEmail(it.p, it.arrival, project.profile)),
     items: a.items.map((it) => ({
+      arrival: it.arrival,
       id: it.p.id, bindingMs: it.bindingMs, kind: it.deadline.kind, short: it.deadline.short, reason: it.deadline.reason, audience: it.deadline.audience,
       alternatives: it.deadline.alternatives.map((x) => x.ms), fundingSeparate: it.deadline.fundingSeparate.map((x) => x.ms),
       checks: it.checks.map((c) => ({ key: c.key, level: c.level, text: c.text })), refIds: it.refIds, refShort: it.refShort, refDueMs: it.refDueMs,

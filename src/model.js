@@ -942,11 +942,13 @@ var FinalCall = (function () {
         if (dm) f.deposit = { amount: dm.amount, currency: dm.currency, snippet: t };
       }
       if (/tuition|fees? (?:for|20\d\d)|programme fee|course fee/i.test(t) && !/application fee/i.test(t)) {
-        var re = new RegExp('(home|uk|eu|international|overseas|non-eu|all students)?[^\u00a3\u20ac$\\d]{0,24}' + CURRENCY + '\\s?(\\d{1,3}(?:,\\d{3})+|\\d{4,6})', 'gi');
-        var tm;
+        // each amount takes the audience named between it and the amount before it
+        var re = new RegExp(CURRENCY + '\\s?(\\d{1,3}(?:,\\d{3})+|\\d{4,6})', 'g');
+        var tm, prevEnd = 0;
         while ((tm = re.exec(t)) !== null) {
-          var who = lower(tm[1] || '');
-          f.tuition.push({ audience: /international|overseas|non-eu/.test(who) ? 'international' : /home|uk|eu/.test(who) ? 'home' : 'all', amount: parseFloat(tm[3].replace(/,/g, '')), currency: normCurrency(tm[2]) });
+          var who = lower(t.slice(prevEnd, tm.index)).slice(-40);
+          prevEnd = tm.index + tm[0].length;
+          f.tuition.push({ audience: /international|overseas|non-eu/.test(who) ? 'international' : /\bhome\b|\buk\b|\beu\b/.test(who) ? 'home' : 'all', amount: parseFloat(tm[2].replace(/,/g, '')), currency: normCurrency(tm[1]) });
         }
       }
     }
@@ -1662,6 +1664,60 @@ var FinalCall = (function () {
   ];
   function statusInfo(k) { return STATUSES.filter(function (s) { return s.key === k; })[0] || STATUSES[0]; }
 
+  // ------------------------------------------------------------------ arrivals: after you apply
+  var AFTER = ['submitted', 'interview', 'offer', 'accepted', 'rejected', 'declined'];
+  function isoMs(iso, tz, hh, mi) { var l = ttLocal(iso); return localToUtc(tz, l.y, l.m, l.d, hh, mi); }
+  function arrivalFor(p, it, prof, asOfMs, tz, settings) {
+    if (AFTER.indexOf(p.status) < 0) return null;
+    var off = p.offer || {};
+    var res = { submittedOn: p.submittedOn || null, expected: null, chase: false, replyByMs: null, depositByMs: null, deposit: null, tuition: null, scholarship: null, net: null, conditions: off.conditions || '', conditionsState: null };
+    var aud = it.deadline.audience;
+    var dec = p.dates.filter(function (d) { return d.include !== false && d.category === 'decision' && (d.audience === 'all' || d.audience === aud || aud === 'all'); })
+      .map(function (d) { return { d: d, ms: dateInstant(d) }; }).sort(function (a, b) { return a.ms - b.ms; });
+    if (dec.length) res.expected = { day: localDayOf(dec[0].ms, tz), basis: 'page', text: 'the page gives this date' };
+    else if (p.submittedOn) {
+      var w = p.decisionWeeks || settings.decisionWeeks || 8;
+      var sub = ttLocal(p.submittedOn);
+      var e = fromDayNumber(dayNumber(sub.y, sub.m, sub.d) + w * 7);
+      res.expected = { day: isoDate(e.y, e.m, e.d), basis: p.decisionWeeks ? 'page' : 'assumed', weeks: w, text: p.decisionWeeks ? 'the page says about ' + w + ' weeks' : 'the page gives no time, so ' + w + ' weeks is assumed' };
+    }
+    if (res.expected && (p.status === 'submitted' || p.status === 'interview')) {
+      var ex = ttLocal(res.expected.day), now = utcToLocal(tz, asOfMs);
+      res.chase = dayNumber(ex.y, ex.m, ex.d) + 14 <= dayNumber(now.y, now.m, now.d);
+    }
+    if (off.replyBy) res.replyByMs = isoMs(off.replyBy, tz, 23, 59);
+    res.deposit = off.deposit && off.deposit.amount != null && off.deposit.amount !== '' ? { amount: +off.deposit.amount, currency: off.deposit.currency || 'GBP' } : p.fees && p.fees.deposit ? { amount: p.fees.deposit.amount, currency: p.fees.deposit.currency } : null;
+    if (off.depositBy) res.depositByMs = isoMs(off.depositBy, tz, 23, 59);
+    else { var dd = p.dates.filter(function (d) { return d.include !== false && d.category === 'deposit'; })[0]; if (dd) res.depositByMs = dateInstant(dd); }
+    var tuition = (p.fees && p.fees.tuition) || [];
+    var tu = tuition.filter(function (t) { return t.audience === aud; })[0] || tuition.filter(function (t) { return t.audience === 'all'; })[0] || null;
+    if (off.tuition && off.tuition.amount != null && off.tuition.amount !== '') tu = { amount: +off.tuition.amount, currency: off.tuition.currency || (tu ? tu.currency : 'GBP') };
+    res.tuition = tu ? { amount: tu.amount, currency: tu.currency } : null;
+    res.scholarship = off.scholarship && off.scholarship.amount ? { amount: +off.scholarship.amount, currency: off.scholarship.currency || (tu ? tu.currency : 'GBP') } : null;
+    if (res.tuition) {
+      var same = res.scholarship && res.scholarship.currency === res.tuition.currency;
+      res.net = { amount: res.tuition.amount - (same ? res.scholarship.amount : 0), currency: res.tuition.currency, mixed: !!(res.scholarship && !same) };
+    }
+    if (res.conditions) {
+      var need = classIn(res.conditions), have = classFromProfile(prof.degree);
+      res.conditionsState = need && have ? (CLASS_ORDER[have] >= CLASS_ORDER[need] ? 'on track' : 'at risk') : 'check';
+    }
+    return res;
+  }
+  function decisionChaseEmail(p, arrival, profile) {
+    var me = squash(profile && profile.name) || 'Your name';
+    var sub = arrival.submittedOn ? fmtDay(ttLocal(arrival.submittedOn), true) : 'earlier this season';
+    return {
+      subject: 'Application update: ' + p.title + (me !== 'Your name' ? ', ' + me : ''),
+      body: ['Dear Admissions team,', '', 'I applied for the ' + p.title + ' on ' + sub + '. I understand you are busy at this time of year, and I would be grateful to know when I might expect a decision, or whether you need anything else from me.', '', 'Thank you for your help.', '', 'Kind regards,', me].join('\n')
+    };
+  }
+  function compareOffers(a) {
+    return a.items.filter(function (it) { return (it.p.status === 'offer' || it.p.status === 'accepted') && it.arrival; })
+      .map(function (it) { return { programmeId: it.p.id, institution: it.p.institution, title: it.p.title, arrival: it.arrival }; })
+      .sort(function (x, y) { return (x.arrival.replyByMs || Infinity) - (y.arrival.replyByMs || Infinity); });
+  }
+
   function asOfMsOf(project, nowMs) {
     var prof = project.profile || {};
     var tz = prof.timeZone || 'Europe/London';
@@ -1737,9 +1793,17 @@ var FinalCall = (function () {
         add('submit', b - 1 * DAY, 'Submit the application', 'A day early, in case the portal struggles on the night.' + (fee ? ' Fee: ' + fmtMoney(fee.amount, fee.currency) + '.' : ''));
         if (prof.needFunding) it.deadline.fundingSeparate.forEach(function (f, i) { add('funding' + (i ? i : ''), f.ms - 3 * DAY, 'Funding application', 'Separate form, due ' + fmtInstant(f.ms, tz) + ' your time.' + (p.offerFirst ? ' Needs an offer first.' : '')); });
       }
-      if (p.status === 'offer' && p.fees && p.fees.deposit) {
-        var dep = p.dates.filter(function (d) { return d.category === 'deposit' && d.include !== false; }).map(dateInstant)[0];
-        if (dep) add('deposit', dep - 2 * DAY, 'Pay the deposit (' + fmtMoney(p.fees.deposit.amount, p.fees.deposit.currency) + ')', 'Or decline the offer so the place goes to someone else.');
+      it.arrival = arrivalFor(p, it, prof, asOfMs, tz, settings);
+      var ar = it.arrival;
+      if (ar) {
+        if (ar.chase) add('decision-chase', asOfMs, 'Ask admissions for an update', 'You expected to hear by ' + fmtDay(ttLocal(ar.expected.day)) + ' (' + ar.expected.text + ').');
+        if (p.status === 'offer') {
+          if (ar.replyByMs) add('reply', ar.replyByMs - 2 * DAY, 'Reply to the offer', 'Accept, decline or ask for more time before ' + fmtInstant(ar.replyByMs, tz) + '.');
+          else add('reply', asOfMs + 7 * DAY, 'Find the reply-by date', 'Offers usually have one: it is in the offer letter or the portal.');
+          if (ar.deposit && ar.depositByMs) add('deposit', ar.depositByMs - 2 * DAY, 'Pay the deposit (' + fmtMoney(ar.deposit.amount, ar.deposit.currency) + ')', 'Only if you are accepting this offer.');
+          if (ar.conditionsState === 'at risk') add('conditions', asOfMs + 7 * DAY, 'Talk to them about the conditions', 'The offer asks for ' + ar.conditions + ' and your predicted result is lower.');
+        }
+        if (prof.needFunding && ['submitted', 'interview', 'offer', 'accepted'].indexOf(p.status) >= 0) it.deadline.fundingSeparate.forEach(function (f, i) { add('funding' + (i ? i : ''), f.ms - 3 * DAY, 'Funding application', 'Separate form, due ' + fmtInstant(f.ms, tz) + ' your time.' + (p.offerFirst ? (p.status === 'offer' || p.status === 'accepted' ? ' You hold the offer it needs.' : ' It needs an offer first.') : '')); });
       }
       p.dates.filter(function (d) { return d.include !== false && d.category === 'interview'; }).forEach(function (d, i) {
         if (it.status.key === 'withdrawn' || it.status.key === 'rejected') return;
@@ -1838,6 +1902,9 @@ var FinalCall = (function () {
       shortChecks: shortChecks,
       draftIssues: draftIssues,
       crunchWeeks: weeks.filter(function (w) { return w.crunch; }).length,
+      offers: items.filter(function (it) { return it.p.status === 'offer' || it.p.status === 'accepted'; }).length,
+      waiting: items.filter(function (it) { return it.p.status === 'submitted' || it.p.status === 'interview'; }).length,
+      toChase: items.filter(function (it) { return it.arrival && it.arrival.chase; }).length,
       fees: fees
     };
     return {
@@ -1942,6 +2009,53 @@ var FinalCall = (function () {
     var tm = d.time ? { h: +d.time.slice(0, 2), mi: +d.time.slice(3) } : findTime(t.slice(0, d.start) + ' ' + t.slice(d.end));
     return { date: d.y ? isoDate(d.y, d.m, d.d) : null, m: d.m, d: d.d, time: tm ? pad2(tm.h) + ':' + pad2(tm.mi) : null, ambiguous: d.form === 'numeric-ambiguous', yearGuessed: !d.y };
   }
+  // "Submitted 28/11", "Offer (conditional 2:1), reply by 15/01/2027" in a tracker row
+  function dayMonthOnly(cell, opts) {
+    var m = /^\s*(\d{1,2})[\/.\-](\d{1,2})\s*$/.exec(cell);
+    if (!m) return null;
+    var a = +m[1], b = +m[2];
+    var d = opts && opts.usDates && b <= 31 && a <= 12 ? { m: a, d: b } : { m: b, d: a };
+    return d.m >= 1 && d.m <= 12 && d.d >= 1 && d.d <= 31 ? { date: null, m: d.m, d: d.d, yearGuessed: true } : null;
+  }
+  function pastDate(cell, asOfLocal, opts) {
+    var d = parseDateCell(cell, opts) || dayMonthOnly(cell, opts);
+    if (!d) return null;
+    if (!d.date || d.yearGuessed) {
+      var y = asOfLocal.y;
+      if (dayNumber(y, d.m, Math.min(d.d, 28)) > dayNumber(asOfLocal.y, asOfLocal.m, asOfLocal.d)) y -= 1;
+      return isoDate(y, d.m, d.d);
+    }
+    return d.date;
+  }
+  function futureDate(cell, asOfLocal, opts) {
+    var d = parseDateCell(cell, opts) || dayMonthOnly(cell, opts);
+    if (!d) return null;
+    if (!d.date || d.yearGuessed) {
+      var y = asOfLocal.y;
+      if (dayNumber(y, d.m, Math.min(d.d, 28)) < dayNumber(asOfLocal.y, asOfLocal.m, asOfLocal.d) - 120) y += 1;
+      return isoDate(y, d.m, d.d);
+    }
+    return d.date;
+  }
+  var DATEISH = '(\\d{1,2}[\\/.\\-]\\d{1,2}(?:[\\/.\\-]\\d{2,4})?|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]{3,9}(?:\\s+\\d{4})?|\\d{4}-\\d{2}-\\d{2})';
+  function trackerAfter(p, text, asOfLocal, us) {
+    var opts = { usDates: us };
+    var m = new RegExp('(?:submitted|applied|sent)\\s*(?:on\\s*)?' + DATEISH, 'i').exec(text);
+    if (m && AFTER.indexOf(p.status) >= 0) p.submittedOn = pastDate(m[1], asOfLocal, opts);
+    if (p.status === 'offer' || p.status === 'accepted') {
+      var off = p.offer || {};
+      var r = new RegExp('(?:reply|respond|accept|decide)\\s*(?:by|before)\\s*' + DATEISH, 'i').exec(text);
+      if (r) off.replyBy = futureDate(r[1], asOfLocal, opts);
+      var o = new RegExp('offer\\s*(?:received|made|on)?\\s*' + DATEISH, 'i').exec(text);
+      if (o) off.received = pastDate(o[1], asOfLocal, opts);
+      var c = /conditional(?:\s+on)?(?:\s+(?:a|an|achieving|getting))?\s+((?:first|2[:.]1|2[:.]2|upper second|lower second)[^,;)]*)/i.exec(text);
+      if (c) off.conditions = trim(c[1]);
+      else if (/unconditional/i.test(text)) off.conditions = '';
+      var s = /scholarship[^,;]{0,30}?((?:\u00a3|\u20ac|\$|S\$|CHF)\s?\d[\d,]*)/i.exec(text);
+      if (s) { var mm = moneyIn(s[1]); if (mm) off.scholarship = mm; }
+      p.offer = off;
+    }
+  }
   function importTracker(text, asOfLocal, userZone) {
     var rows = parseCSV(text);
     var problems = [];
@@ -1977,6 +2091,7 @@ var FinalCall = (function () {
       var p = newManualProgramme({ institution: inst, title: title || 'Programme', country: country, zone: zf ? zf.zone : null, deadline: dl ? dl.date : null, time: dl ? dl.time : null, deadlineSource: 'From your tracker: "' + dlText + '"', status: statusFromText(get('status')), notes: get('notes'), url: get('url'), fee: feeM, sourceName: 'Tracker row ' + r.line, seed: r.line }, asOfLocal, userZone);
       if (dl && dl.ambiguous && p.dates[0]) p.dates[0].ambiguous = true;
       p.trackerStatusText = get('status');
+      trackerAfter(p, get('status') + ' ' + get('notes'), asOfLocal, anyUs);
       out.push(p);
     });
     var mapping = {};
@@ -2002,6 +2117,8 @@ var FinalCall = (function () {
       });
       if (best && bestScore >= 0.5) {
         if (t.status !== 'not-started') best.status = t.status;
+        if (t.submittedOn) best.submittedOn = t.submittedOn;
+        if (t.offer) best.offer = t.offer;
         if (t.notes) best.notes = best.notes ? best.notes + '\n' + t.notes : t.notes;
         if (t.url && !best.url) best.url = t.url;
         if (!best.fees.application && t.fees.application) best.fees.application = t.fees.application;
@@ -2305,7 +2422,7 @@ var FinalCall = (function () {
     readProgramme: readProgramme, newManualProgramme: newManualProgramme, comparePrograms: comparePrograms, applyReread: applyReread, sameProgramme: sameProgramme, programmeWarnings: programmeWarnings, bindingDeadline: bindingDeadline, dateInstant: dateInstant,
     checkRequirements: checkRequirements, planReferees: planReferees, refereeLetters: refereeLetters, salutation: salutation,
     countWords: countWords, countChars: countChars, checkDraft: checkDraft, statementPlan: statementPlan, describeLimit: describeLimit, wordsEquivalent: wordsEquivalent, findLimits: findLimits,
-    analyse: analyse, statusInfo: statusInfo, parseCSV: parseCSV, toCSV: toCSV, importTracker: importTracker, mergeTracker: mergeTracker, parseReferees: parseReferees, mapColumns: mapColumns, statusFromText: statusFromText,
+    analyse: analyse, statusInfo: statusInfo, compareOffers: compareOffers, decisionChaseEmail: decisionChaseEmail, parseCSV: parseCSV, toCSV: toCSV, importTracker: importTracker, mergeTracker: mergeTracker, parseReferees: parseReferees, mapColumns: mapColumns, statusFromText: statusFromText,
     toICS: toICS, trackerCSV: trackerCSV, tasksCSV: tasksCSV, documentsCSV: documentsCSV, toEML: toEML, packMarkdown: packMarkdown, weekDigest: weekDigest,
     newProject: newProject, buildProject: buildProject, findByKey: findByKey, serialise: serialise, loadProject: loadProject, fmtMoney: fmtMoney, zoneInfo: zoneInfo, isoDate: isoDate, utf8Bytes: utf8Bytes, base64: base64, similarity: similarity
   };

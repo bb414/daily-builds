@@ -54,7 +54,7 @@ class AppTest(unittest.TestCase):
         page = self.open()
         self.assertIn("Wednesday 9 December at 09:00", page.inner_text("#hero-detail"))
         self.assertIn("53 days before", page.inner_text("#hero-detail"))
-        rows = page.query_selector_all(".board-table tbody tr")
+        rows = page.query_selector_all("#board .board-table tbody tr")
         self.assertEqual(len(rows), 7)
         self.assertIn("Harbourline", rows[0].inner_text())
         self.assertIn("HARBOURLINE", page.text_content("#scene-rows"))
@@ -64,7 +64,7 @@ class AppTest(unittest.TestCase):
     def test_every_view_renders_and_fits_a_phone(self):
         for width in (1280, 390):
             page = self.open(width=width)
-            for tab in ["departures", "programmes", "referees", "statements", "documents", "pack"]:
+            for tab in ["departures", "programmes", "referees", "statements", "documents", "arrivals", "pack"]:
                 page.click("#tab-" + tab)
                 self.assertTrue(page.is_visible("#view-" + tab))
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width, tab)
@@ -81,7 +81,7 @@ class AppTest(unittest.TestCase):
 
     def test_board_row_opens_the_programme_and_its_source(self):
         page = self.open()
-        page.click(".board-table tbody tr >> nth=0")
+        page.click("#board .board-table tbody tr >> nth=0")
         self.assertTrue(page.is_visible("#view-programmes"))
         self.assertIn("MSc Applied Artificial Intelligence", page.inner_text(".detail-title"))
         self.assertIn("This date binds you", page.inner_text(".dates-table"))
@@ -89,9 +89,9 @@ class AppTest(unittest.TestCase):
     def test_changing_funding_moves_the_binding_date(self):
         page = self.open()
         page.uncheck("#set-funding")
-        self.assertIn("Lowmont", page.inner_text(".board-table tbody tr >> nth=0"))
+        self.assertIn("Lowmont", page.inner_text("#board .board-table tbody tr >> nth=0"))
         page.check("#set-funding")
-        self.assertIn("Harbourline", page.inner_text(".board-table tbody tr >> nth=0"))
+        self.assertIn("Harbourline", page.inner_text("#board .board-table tbody tr >> nth=0"))
 
     def test_ticking_a_task_is_kept_after_reload(self):
         page = self.open()
@@ -119,7 +119,7 @@ class AppTest(unittest.TestCase):
         self.assertIn("Eastreach University", page.inner_text(".tickets"))
         self.assertIn("Your plan", page.inner_text("#plan-label"))
         page.click("#tab-departures")
-        self.assertEqual(len(page.query_selector_all(".board-table tbody tr")), 2)
+        self.assertEqual(len(page.query_selector_all("#board .board-table tbody tr")), 2)
         self.assertEqual(page.errors, [])
 
     def test_messy_tracker_word_draft_and_exam_calendar(self):
@@ -145,6 +145,20 @@ class AppTest(unittest.TestCase):
         self.assertIn("up to 800 words", text)
         self.assertEqual(len(page.query_selector_all(".ticket")), 7, "updated, not added twice")
         self.assertIn("Sample plan", page.inner_text("#plan-label"), "a re-read of a sample page is not a new plan")
+
+    def test_arrivals_tracks_the_offer_and_the_waiting(self):
+        page = self.open()
+        page.click("#tab-arrivals")
+        text = page.inner_text("#view-arrivals")
+        self.assertIn("1 offer and 1 application waiting to hear", text)
+        self.assertIn("Reply to Strathlinn by Fri 15 Jan", text)
+        self.assertIn("Conditional on 2:1 (on track)", text)
+        self.assertIn("\u00a327,450", text)
+        page.fill("#of-sch-" + page.get_attribute("[data-field='offer.scholarship.amount']", "data-prog"), "5000")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(200)
+        self.assertIn("\u00a322,450", page.inner_text("#view-arrivals"))
+        self.assertEqual(page.errors, [])
 
     def test_pasting_a_page(self):
         page = self.open()
@@ -180,13 +194,13 @@ class AppTest(unittest.TestCase):
         plan = json.loads(open(saved, encoding="utf-8").read())
         self.assertEqual(plan["app"], "final-call")
         page.click("[data-action=new-plan]")
-        self.assertEqual(len(page.query_selector_all(".board-table tbody tr")), 0)
+        self.assertEqual(len(page.query_selector_all("#board .board-table tbody tr")), 0)
         with page.expect_file_chooser() as fc:
             page.click(".top-actions >> text=Open a plan")
         fc.value.set_files(saved)
         page.wait_for_timeout(300)
         page.click("#tab-departures")
-        self.assertEqual(len(page.query_selector_all(".board-table tbody tr")), 7)
+        self.assertEqual(len(page.query_selector_all("#board .board-table tbody tr")), 7)
 
     def test_a_bad_plan_file_gets_a_plain_message(self):
         page = self.open()
@@ -211,7 +225,7 @@ class AppTest(unittest.TestCase):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto("file://" + host)
         frame = page.frame_locator("#f")
-        frame.locator(".board-table").wait_for()
+        frame.locator("#board .board-table").wait_for()
         frame.locator("#tab-programmes").click()
         with page.expect_file_chooser() as fc:
             frame.locator("#drop .btn >> text=Choose files").click()

@@ -10,6 +10,7 @@
     { key: 'referees', name: 'Referees' },
     { key: 'statements', name: 'Statements' },
     { key: 'documents', name: 'Documents' },
+    { key: 'arrivals', name: 'Arrivals' },
     { key: 'pack', name: 'Take it with you' }
   ];
   var S = { project: null, a: null, tab: 'departures', sel: null, report: null, animateBoard: true, newIds: [], openSel: false, lastTabIndex: 0, showAllTasks: false };
@@ -122,6 +123,7 @@
     $('#view-referees').innerHTML = viewReferees();
     $('#view-statements').innerHTML = viewStatements();
     $('#view-documents').innerHTML = viewDocuments();
+    $('#view-arrivals').innerHTML = viewArrivals();
     $('#view-pack').innerHTML = viewPack();
     drawWeeks();
     drawLimits();
@@ -197,6 +199,7 @@
     if (key === 'programmes') { var w = S.a.items.reduce(function (m, it) { return m + it.checks.filter(function (c) { return c.level === 'short' || c.level === 'check'; }).length; }, 0); return plural(s.count, 'programme') + (w ? ', ' + w + ' to check' : ''); }
     if (key === 'referees') return s.requests ? plural(s.requests, 'email') + ' to send' : 'no referees yet';
     if (key === 'statements') { var d = (S.project.drafts || []).length; return s.draftIssues ? plural(s.draftIssues, 'draft') + ' to fix' : d ? plural(d, 'draft') + ' checked' : 'limits and prompts'; }
+    if (key === 'arrivals') return s.offers || s.waiting ? [s.offers ? plural(s.offers, 'offer') : '', s.waiting ? s.waiting + ' waiting' : ''].filter(Boolean).join(', ') : 'offers and replies';
     if (key === 'documents') { var todo = S.a.documents.filter(function (r) { return r.needed && !r.have && !r.tailored; }).length; return todo ? todo + ' still to get' : 'checklist'; }
     return 'calendar and files';
   }
@@ -206,6 +209,7 @@
     if (key === 'programmes') return s.shortChecks > 0;
     if (key === 'referees') return s.refsLate > 0;
     if (key === 'statements') return s.draftIssues > 0;
+    if (key === 'arrivals') return s.toChase > 0;
     return false;
   }
   function renderTabs() {
@@ -454,7 +458,8 @@
       '<textarea id="recheck-' + p.id + '" rows="5" aria-label="The page as it is now"></textarea><div class="btn-row" style="margin-top:8px"><button type="button" class="btn small" data-action="recheck" data-prog="' + p.id + '">Compare and update</button></div>' +
       (hist.length ? '<ul class="checks">' + hist.map(function (h) { return '<li><span class="lvl info">' + esc(dayName(h.day).replace(/ \d{4}$/, '')) + '</span><span>' + h.changes.map(esc).join('<br>') + '</span></li>'; }).join('') + '</ul>' : '') + '</details>';
     return '<article class="detail" aria-labelledby="dt-title"><div class="detail-head"><div><h3 class="detail-title" id="dt-title">' + esc(p.title) + '</h3><div class="detail-inst">' + esc(p.institution) + (p.country ? ', ' + esc(p.country) : '') + '</div></div>' +
-      '<label class="field"><span>Status</span><select id="pe-status-' + p.id + '" data-prog="' + p.id + '" data-field="status">' + options(FC.STATUSES.map(function (s) { return [s.key, s.label]; }), p.status) + '</select></label></div>' +
+      '<div class="btn-row"><label class="field"><span>Status</span><select id="pe-status-' + p.id + '" data-prog="' + p.id + '" data-field="status">' + options(FC.STATUSES.map(function (s) { return [s.key, s.label]; }), p.status) + '</select></label>' +
+      (AFTER.indexOf(p.status) >= 0 ? '<label class="field"><span>Sent on</span><input type="date" id="pe-sent-' + p.id + '" data-prog="' + p.id + '" data-field="submittedOn" value="' + esc(p.submittedOn || '') + '"></label>' : '') + '</div></div>' +
       bind + '<div class="block"><h4 class="block-title">Can you apply? <small>checked against your details</small></h4>' + checks + warn + '</div>' +
       '<div class="block"><h4 class="block-title">Dates <small>the highlighted one binds you</small></h4>' + dates + '</div>' +
       '<div class="block"><h4 class="block-title">References</h4>' + refs + '</div>' +
@@ -600,7 +605,71 @@
     return head + table + feeHtml;
   }
 
-  // ---------------------------------------------------------------- 6. take it with you
+  // ---------------------------------------------------------------- 6. arrivals
+  var AFTER = ['submitted', 'interview', 'offer', 'accepted', 'rejected', 'declined'];
+  function viewArrivals() {
+    var a = S.a, s = a.summary;
+    var items = a.items.filter(function (it) { return it.arrival; });
+    var offers = FC.compareOffers(a);
+    var firstReply = offers.filter(function (o) { return o.arrival.replyByMs && S.project.programmes.filter(function (p) { return p.id === o.programmeId; })[0].status === 'offer'; })[0];
+    var lead = items.length ? '<strong>' + [s.offers ? plural(s.offers, 'offer') : '', s.waiting ? plural(s.waiting, 'application') + ' waiting to hear' : ''].filter(Boolean).join(' and ') + '.</strong> ' + (firstReply ? 'Reply to ' + esc(shortInst(byId(firstReply.programmeId))) + ' by ' + esc(FC.fmtDay(FC.utcToLocal(a.zone, firstReply.arrival.replyByMs)).replace(/ \d{4}$/, '')) + '.' : '') + (s.toChase ? ' <strong>' + plural(s.toChase, 'decision is', 'decisions are') + ' late: ask for an update.</strong>' : '') : 'Nothing has come back yet. When you send an application, set its status to Submitted under Programmes and this board tells you when to expect news, then helps you reply to offers in time.';
+    var head = '<div class="view-head"><div><h2 class="view-title">Arrivals</h2><p class="view-lead">' + lead + '</p></div></div>';
+    if (!items.length) return head + '<div class="empty"><h3>No replies to wait for yet</h3><p>Sent an application? Open it under Programmes and set its status to Submitted.</p></div>';
+    var rows = items.slice().sort(function (x, y) {
+      var kx = x.arrival.replyByMs || (x.arrival.expected ? FC.localToUtc(a.zone, +x.arrival.expected.day.slice(0, 4), +x.arrival.expected.day.slice(5, 7), +x.arrival.expected.day.slice(8, 10), 12, 0) : 9e15);
+      var ky = y.arrival.replyByMs || (y.arrival.expected ? FC.localToUtc(a.zone, +y.arrival.expected.day.slice(0, 4), +y.arrival.expected.day.slice(5, 7), +y.arrival.expected.day.slice(8, 10), 12, 0) : 9e15);
+      return kx - ky;
+    }).map(function (it) {
+      var p = it.p, ar = it.arrival, when, what;
+      if (p.status === 'offer') {
+        when = ar.replyByMs ? '<span>Reply by ' + esc(FC.fmtDay(FC.utcToLocal(a.zone, ar.replyByMs)).replace(/ \d{4}$/, '')) + '</span><small>' + esc(FC.fmtLeft(ar.replyByMs - a.asOfMs)) + ' left</small>' : '<span>Reply-by date?</span><small>add it below</small>';
+        what = (ar.conditions ? 'Conditional on ' + esc(ar.conditions) + ' (' + esc(ar.conditionsState) + ')' : 'Unconditional, or conditions not noted') + (ar.net ? '<br>You would pay ' + esc(FC.fmtMoney(ar.net.amount, ar.net.currency)) + ' in tuition' : '');
+      } else if (p.status === 'submitted' || p.status === 'interview') {
+        when = ar.expected ? '<span>Hear by ' + esc(dayName(ar.expected.day).replace(/ \d{4}$/, '')) + '</span><small>' + esc(ar.expected.basis === 'assumed' ? 'assumed ' + ar.expected.weeks + ' weeks' : 'from the page') + '</small>' : '<span>When sent?</span><small>add the date</small>';
+        what = ar.chase ? '<span style="color:var(--stop-board);font-weight:700">No news two weeks after it was due: ask for an update</span>' : 'Sent ' + (ar.submittedOn ? esc(dayName(ar.submittedOn).replace(/ \d{4}$/, '')) : '') + (p.status === 'interview' ? '; interview stage' : '; waiting');
+      } else {
+        when = '<span>' + esc(it.status.label) + '</span>';
+        what = p.status === 'accepted' ? 'Your place' + (ar.deposit ? ': deposit ' + esc(FC.fmtMoney(ar.deposit.amount, ar.deposit.currency)) : '') : '';
+      }
+      var chip = p.status === 'offer' || p.status === 'accepted' ? '<span class="chip departed">' + esc(it.status.label) + '</span>' : p.status === 'rejected' || p.status === 'declined' ? '<span class="chip closed">' + esc(it.status.label) + '</span>' : '<span class="chip">' + esc(it.status.label) + '</span>';
+      return '<tr tabindex="0" data-open="' + p.id + '"><td class="b-time">' + when + '</td><td>' + chip + '</td><td class="b-prog"><strong>' + esc(p.institution) + '</strong><span>' + esc(p.title) + '</span></td><td class="b-why">' + what + '</td></tr>';
+    }).join('');
+    var board = '<div class="board arrivals"><div class="board-head"><span class="board-title">Arrivals</span><span class="board-clock">' + esc(zoneCity(a.zone).replace(/^in /, '').toUpperCase()) + '</span></div><table class="board-table"><caption class="visually-hidden">Applications sent, offers and replies</caption><thead><tr><th scope="col">When</th><th scope="col">Status</th><th scope="col">Programme</th><th scope="col">What it says</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    var chase = items.filter(function (it) { return it.arrival.chase; }).map(function (it) {
+      var m = FC.decisionChaseEmail(it.p, it.arrival, S.project.profile);
+      return '<article class="letter"><h3>' + esc(shortInst(it.p)) + ': ask for an update</h3><p><strong>Subject:</strong> ' + esc(m.subject) + '</p><pre tabindex="0">' + esc(m.body) + '</pre><div class="btn-row"><button type="button" class="btn small" data-action="copy-chase-decision" data-prog="' + it.p.id + '">Copy the email</button></div></article>';
+    }).join('');
+    var forms = items.filter(function (it) { return it.p.status === 'offer' || it.p.status === 'accepted'; }).map(function (it) {
+      var p = it.p, o = p.offer || {}, ar = it.arrival;
+      var cur = ar.tuition ? ar.tuition.currency : (p.fees && p.fees.application ? p.fees.application.currency : 'GBP');
+      var curOpts = function (sel) { return options(['GBP', 'EUR', 'USD', 'CHF', 'SGD', 'CZK', 'AUD', 'CAD', 'HKD'], sel || cur); };
+      return '<div class="draft"><div class="draft-head"><h3>' + esc(p.institution) + '</h3><span class="muted">' + esc(p.title) + '</span></div><div class="field-grid">' +
+        '<label class="field"><span>Offer received</span><input type="date" id="of-rec-' + p.id + '" data-prog="' + p.id + '" data-field="offer.received" value="' + esc(o.received || '') + '"></label>' +
+        '<label class="field"><span>Reply by</span><input type="date" id="of-reply-' + p.id + '" data-prog="' + p.id + '" data-field="offer.replyBy" value="' + esc(o.replyBy || '') + '"></label>' +
+        '<label class="field"><span>Conditions (e.g. 2:1 overall)</span><input type="text" id="of-cond-' + p.id + '" data-prog="' + p.id + '" data-field="offer.conditions" value="' + esc(o.conditions || '') + '"></label>' +
+        '<label class="field"><span>Tuition for you' + (ar.tuition && !(o.tuition && o.tuition.amount) ? ' (from the page)' : '') + '</span><input type="number" min="0" id="of-tu-' + p.id + '" data-prog="' + p.id + '" data-field="offer.tuition.amount" data-type="number" value="' + esc(ar.tuition ? ar.tuition.amount : '') + '"></label>' +
+        '<label class="field"><span>Scholarship or discount</span><input type="number" min="0" id="of-sch-' + p.id + '" data-prog="' + p.id + '" data-field="offer.scholarship.amount" data-type="number" value="' + esc(o.scholarship ? o.scholarship.amount : '') + '"></label>' +
+        '<label class="field"><span>Currency</span><select id="of-cur-' + p.id + '" data-prog="' + p.id + '" data-field="offerCurrency">' + curOpts(o.scholarship && o.scholarship.currency) + '</select></label>' +
+        '<label class="field"><span>Deposit</span><input type="number" min="0" id="of-dep-' + p.id + '" data-prog="' + p.id + '" data-field="offer.deposit.amount" data-type="number" value="' + esc(ar.deposit ? ar.deposit.amount : '') + '"></label>' +
+        '<label class="field"><span>Deposit due</span><input type="date" id="of-depby-' + p.id + '" data-prog="' + p.id + '" data-field="offer.depositBy" value="' + esc(o.depositBy || (ar.depositByMs ? (function () { var l = FC.utcToLocal(a.zone, ar.depositByMs); return FC.isoDate(l.y, l.m, l.d); })() : '')) + '"></label>' +
+        '</div></div>';
+    }).join('');
+    var compare = offers.length ? '<div class="matrix-wrap"><table class="matrix"><caption class="visually-hidden">Your offers side by side</caption><thead><tr><th scope="col"></th>' + offers.map(function (o) { return '<th scope="col">' + esc(shortInst(byId(o.programmeId))) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      [['Tuition (your fee status)', function (ar) { return ar.tuition ? FC.fmtMoney(ar.tuition.amount, ar.tuition.currency) : 'Not known'; }],
+       ['Scholarship', function (ar) { return ar.scholarship ? FC.fmtMoney(ar.scholarship.amount, ar.scholarship.currency) : 'None yet'; }],
+       ['You would pay', function (ar) { return ar.net ? FC.fmtMoney(ar.net.amount, ar.net.currency) + (ar.net.mixed ? ' (scholarship in another currency, not taken off)' : '') : 'Not known'; }],
+       ['Deposit', function (ar) { return ar.deposit ? FC.fmtMoney(ar.deposit.amount, ar.deposit.currency) + (ar.depositByMs ? ' by ' + FC.fmtDay(FC.utcToLocal(a.zone, ar.depositByMs)).replace(/ \d{4}$/, '') : '') : 'None found'; }],
+       ['Reply by', function (ar) { return ar.replyByMs ? FC.fmtDay(FC.utcToLocal(a.zone, ar.replyByMs)) : 'Not noted'; }],
+       ['Conditions', function (ar) { return ar.conditions ? ar.conditions + ': ' + ar.conditionsState : 'None noted'; }]].map(function (row) {
+        return '<tr><th scope="row" style="text-align:left">' + esc(row[0]) + '</th>' + offers.map(function (o) { return '<td>' + esc(row[1](o.arrival)) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div><p class="section-lead" style="margin-top:10px">Tuition comes from each programme\u2019s page for your fee status (' + esc(S.project.profile.homeCountry ? 'home fees in ' + S.project.profile.homeCountry : 'set where you pay home fees under Your details') + '). Costs stay in their own currency because exchange rates move.</p>' : '';
+    return head + board +
+      (chase ? '<div class="section"><h3 class="section-title">Late decisions</h3><div class="letters">' + chase + '</div></div>' : '') +
+      (offers.length ? '<div class="section"><h3 class="section-title">Your offers side by side</h3>' + compare + '</div>' : '') +
+      (forms ? '<div class="section"><h3 class="section-title">Offer details</h3><p class="section-lead">From the offer letter or the portal. Reply-by and deposit dates go into your to-do list and calendar.</p>' + forms + '</div>' : '');
+  }
+
+  // ---------------------------------------------------------------- 7. take it with you
   function viewPack() {
     var a = S.a;
     var ics = FC.toICS(S.project, a);
@@ -862,6 +931,21 @@
       if (field === 'statementMax') lim.max = v === '' ? null : v;
       else { lim.unit = v === 'characters-nospace' ? 'characters' : v; lim.spaces = v === 'characters' ? true : v === 'characters-nospace' ? false : null; }
       p.documents.statement.limit = lim.max == null ? null : lim;
+    } else if (/^offer\./.test(field) || field === 'offerCurrency') {
+      p.offer = p.offer || {};
+      if (field === 'offerCurrency') { ['tuition', 'scholarship', 'deposit'].forEach(function (k) { if (p.offer[k]) p.offer[k].currency = v; }); p.offer.currency = v; }
+      else {
+        if (field === 'offer.tuition.amount' || field === 'offer.scholarship.amount' || field === 'offer.deposit.amount') {
+          var part = field.split('.')[1];
+          p.offer[part] = p.offer[part] || { amount: null, currency: p.offer.currency || ((p.fees && p.fees.tuition && p.fees.tuition[0]) ? p.fees.tuition[0].currency : 'GBP') };
+        }
+        setPath(p, field, v === '' ? null : v);
+      }
+    } else if (field === 'status') {
+      p.status = v;
+      if (AFTER.indexOf(v) >= 0 && !p.submittedOn) p.submittedOn = S.a.today;
+      if ((v === 'offer' || v === 'accepted') && !p.offer) p.offer = { received: S.a.today };
+      if (v === 'offer') toast('Offer noted: add its reply-by date under Arrivals.');
     } else if (field === 'prompts') {
       p.prompts = v.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
       p.topics = topicsFor(p.prompts);
@@ -973,6 +1057,7 @@
       var name = 'reference-request-' + r.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.eml';
       if (download(name, FC.toEML({ name: r.name, email: r.email }, l.subject, l.body), 'message/rfc822')) toast('Saved ' + esc(name) + '. Open it to get a ready-made draft in Outlook or Apple Mail, then attach your CV.');
     },
+    'copy-chase-decision': function (el) { var it = itemOf(el.getAttribute('data-prog')); var m = FC.decisionChaseEmail(it.p, it.arrival, S.project.profile); copyText('Subject: ' + m.subject + '\n\n' + m.body, 'the email'); },
     'copy-chase': function (el) { var l = letterFor(el.getAttribute('data-ref')); var c = l.chases[+el.getAttribute('data-i')]; copyText('Subject: ' + c.subject + '\n\n' + c.body, 'the reminder'); },
     'add-draft': function () { addDraft($('#new-draft-name').value.trim() || 'Draft ' + (S.project.drafts.length + 1), $('#new-draft-text').value); },
     'pick-draft-file': function () { var inp = $('#file-draft'); if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 'file-draft'; inp.accept = '.txt,.md,.text,.markdown,.docx'; inp.multiple = true; inp.hidden = true; document.body.appendChild(inp); } inp.click(); },

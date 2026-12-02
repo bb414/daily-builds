@@ -141,6 +141,7 @@ strathlinn = html_page(
 <p>A personal statement (up to 2 pages) explaining your interest in analytics and your career goals, your CV and a transcript.</p>
 <p>One reference, ideally academic. We will contact your referee by email after you submit.</p>
 <p>%s</p>
+<p>Tuition fees 2027/28: Home &pound;12,900; International &pound;27,450.</p>
 <p>The programme starts in September 2027.</p>"""
     % pick(["There is no application fee.", "There is no fee to apply."]),
     "https://www.strathlinn.example.ac.uk/pg/business-analytics",
@@ -256,7 +257,7 @@ PAGES = [
 tracker_rows = [
     ["Aldermoor", "MSc AI for Business", "10/12/2026", "Drafting", "", "https://www.aldermoor.example.ac.uk/study/msc-ai-business", "round 1 or 2? scholarship"],
     ["Rhinemark GSM", "MSc Management & Digital Transformation", "15 Jan 2027", "not started", "€80", "", "motivation letter in characters!"],
-    ["Strathlinn", "MSc Business Analytics", "30/06/2027", "", "", "", "rolling"],
+    ["Strathlinn", "MSc Business Analytics", "30/06/2027", "Offer (conditional 2:1)", "", "", "applied 12 Oct, rolling; reply by 15/01/2027"],
     ["Lowmont Inst. of Technology", "MSc Management, Technology and Economics", "16/12/2026", "In progress", "CHF 150", "", "need certified transcript"],
     ["Harbourline University", "MSc Applied AI", "31/01/2027", "Drafting", "S$50", "", "Singapore"],
     ["Halvorsen", "MS Technology Management", "01/03/2027", "", "$90", "", "3 refs"],

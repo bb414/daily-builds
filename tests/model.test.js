@@ -400,14 +400,16 @@ test('the sample worked through: the headline the app shows', () => {
   const a = FC.analyse(project);
   const s = a.summary;
   assert.equal(s.count, 7);
-  assert.equal(s.submitted, 1);
+  assert.equal(s.submitted, 2, 'Wealdbridge sent and Strathlinn already holding an offer');
+  assert.equal(s.offers, 1);
+  assert.equal(s.waiting, 1);
   assert.equal(s.first.institution, 'Harbourline University Singapore');
   assert.equal(s.first.yourDay, 'Wednesday 9 December 2026');
   assert.equal(s.first.yourTime, '09:00');
   assert.equal(s.first.theirTime, '17:00');
   assert.equal(s.first.daysBeforeCourse, 53);
   assert.equal(s.requests, 3);
-  assert.equal(s.portalEmails, 12);
+  assert.equal(s.portalEmails, 11);
 });
 
 // ------------------------------------------------------------ exports
@@ -508,4 +510,41 @@ test('calendar times in UTC are read in your own time zone', () => {
   const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270114T233000Z\nDTEND:20270115T013000Z\nSUMMARY:Online exam\nEND:VEVENT\nEND:VCALENDAR';
   assert.deepEqual(FC.busyFromICS(ics, 'Asia/Singapore').periods, [{ from: '2027-01-15', to: '2027-01-15', label: 'Online exam' }]);
   assert.deepEqual(FC.busyFromICS(ics, 'Europe/London').periods, [{ from: '2027-01-14', to: '2027-01-15', label: 'Online exam' }]);
+});
+
+// ------------------------------------------------------------ loop 3: arrivals
+test('after applying: when to hear, the offer, its reply-by date and the real cost', () => {
+  const { project } = built();
+  const a = FC.analyse(project);
+  const st = a.items.find((it) => it.p.institution.includes('Strathlinn'));
+  assert.equal(st.p.status, 'offer');
+  assert.equal(st.p.submittedOn, '2026-10-12');
+  assert.deepEqual(st.p.offer, { replyBy: '2027-01-15', conditions: '2:1' });
+  assert.equal(st.arrival.conditionsState, 'on track');
+  assert.deepEqual(st.arrival.net, { amount: 27450, currency: 'GBP', mixed: false }, 'international fee, because fees are paid as international');
+  assert.ok(st.tasks.some((t) => t.kind === 'reply' && t.day === '2027-01-13'));
+  assert.match(st.tasks.find((t) => t.kind === 'funding').detail, /You hold the offer it needs/);
+  const we = a.items.find((it) => it.p.institution.includes('Wealdbridge'));
+  assert.equal(we.p.submittedOn, '2026-11-28');
+  assert.deepEqual([we.arrival.expected.day, we.arrival.expected.basis], ['2027-01-23', 'assumed']);
+  assert.equal(we.arrival.chase, false);
+  // six weeks after the expected date with no news, it suggests asking
+  project.asOf = '2027-02-10T09:00';
+  const later = FC.analyse(project).items.find((it) => it.p.institution.includes('Wealdbridge'));
+  assert.equal(later.arrival.chase, true);
+  assert.ok(later.tasks.some((t) => t.kind === 'decision-chase'));
+  const mail = FC.decisionChaseEmail(later.p, later.arrival, project.profile);
+  assert.match(mail.body, /I applied for the MA AI Policy and Governance on Saturday 28 November 2026/);
+});
+
+test('a scholarship in a different currency is not subtracted from the fee', () => {
+  const { project } = built();
+  const p = project.programmes.find((x) => x.institution.includes('Strathlinn'));
+  p.offer.scholarship = { amount: 3000, currency: 'GBP' };
+  let st = FC.analyse(project).items.find((it) => it.p.id === p.id);
+  assert.deepEqual(st.arrival.net, { amount: 24450, currency: 'GBP', mixed: false });
+  p.offer.scholarship = { amount: 3000, currency: 'EUR' };
+  st = FC.analyse(project).items.find((it) => it.p.id === p.id);
+  assert.equal(st.arrival.net.mixed, true);
+  assert.equal(FC.compareOffers(FC.analyse(project)).length, 1);
 });
