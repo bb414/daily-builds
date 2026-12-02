@@ -183,7 +183,73 @@ def drafting(inputs: dict) -> dict:
     })
 
 
-CASES = {'sample': sample_inputs, 'messy': messy_inputs, 'second': lambda: second_inputs(True), 'secondNoFunding': lambda: second_inputs(False)}
+THIRD = ('tests', 'fixtures', 'third-applicant')
+
+
+def third_profile(need_funding) -> dict:
+    profile = json.loads(read(*THIRD, 'profile.json'))
+    if need_funding is not None:
+        profile['needFunding'] = need_funding
+    return profile
+
+
+def third_inputs(need_funding) -> dict:
+    """The third applicant (tests/fixtures/third-applicant), as thirdInputs() in tests/dump_model.js."""
+    pages = [{'name': f, 'text': read(*THIRD, 'pages', f)} for f in sorted(os.listdir(os.path.join(ROOT, *THIRD, 'pages')))]
+    return {'asOf': '2026-12-02T09:00', 'pages': pages, 'tracker': read(*THIRD, 'tracker.csv'), 'referees': read(*THIRD, 'referees.csv'), 'profile': third_profile(need_funding)}
+
+
+def third_variant_inputs(need_funding) -> dict:
+    return {'asOf': '2026-12-02T09:00', 'pages': [{'name': 'brindlewood-priority-dec15.html', 'text': read(*THIRD, 'variants', 'brindlewood-priority-dec15.html')}],
+            'profile': third_profile(need_funding)}
+
+
+# Loop 8 readings on small inputs (LOOP8_PAGES, ZONE_CSV and loop8() in tests/dump_model.js)
+LOOP8_PAGES = [
+    'MSc Test Finance\nTest University, Galway, Ireland\nApplications close 15 March 2027 at 17:00 IST.\nFAQ\nQ: How many references do I need?\nA: Two.\nHow do I apply?\n'
+    'Late applications may be considered until 30 June 2027 if places remain.',
+    'Master of Public Policy\nTest College, Ohio\nThe office is closed for the holiday on November 26, 2026.\nApplications are due February 1, 2027 at 11:59 pm central time.\n'
+    'The final closing date for all applicants is March 1, 2027.\nStatement of purpose: two pages, double-spaced. Describe the problem you want to work on.',
+    'MSc Policy\nWelcome to Test University home\nOpen evening: 20 November 2026, 6pm GMT.\nApply for the MSc by 12 February 2027 and complete the studentship form by 26 February 2027.\n'
+    'Studentship: a stipend of \u00a319,000 a year plus tuition fees \u00a311,750 (home), \u00a324,900 (international).\nApplicants with degrees from the UK, Ireland, the USA or Canada are welcome.',
+    'Master of Environmental Management\nTest University, New Zealand\nDomestic applicants may apply until 31 January 2027 for Trimester 1 and 15 June 2027 for Trimester 2.\n'
+    'International applicants: 1 November 2026 for Trimester 1 and 1 May 2027 for Trimester 2.\nThe programme starts 22 February 2027.',
+    'MSc Dates\nDay University, Netherlands\nDeadline: 15-01-2027 23:59 CET.\nScholarship deadline: 03-04-2027.\nReferences: two letters.\nUpload the letters yourself with your application.',
+    '<h1>MSc Lists</h1><p>List University, Utrecht, Netherlands</p><dl><dt>Application deadline (non-EU/EEA students):</dt><dd>15 January 2027</dd><dt>EU/EEA students</dt><dd>1 May 2027</dd></dl>',
+    # tuition audiences written after the amount, and audience headings (the last test in tests/third-applicant.test.js)
+    'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition fees 2027/28: \u00a313,950 for home students, \u00a329,400 for international students.',
+    'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition fees: GBP 13,950 (home), GBP 29,400 (overseas).',
+    'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition 2027/28: Home \u00a311,750; International \u00a324,900.',
+    'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition: \u00a39,000 per year (home) and \u00a321,000 per annum for overseas students; scholarships of \u00a35,000 for EU students.',
+    'MSc Test\nTest University home\nApplication deadline: 15 January 2027.',
+    'MSc Test\nTest University, Leeds, UK\n\nInternational applicants\nApply by 15 January 2027.\n\nHome applicants\nApply by 30 June 2027.',
+    'MSc Test\nTest University, Leeds, UK\n\nKey dates for overseas students\nApply by 15 January 2027 or 1 March 2027.',
+]
+ZONE_CSV = 'University,Programme,Deadline,Time,Time zone\n' + '\n'.join([
+    'A Uni,MSc A,15/01/2027,17:00,US Central', 'B Uni,MSc B,15/01/2027,17:00,Asia/Tokyo', 'C Uni,MSc C,15/01/2027,17:00,Singapore',
+    'D Uni,MSc D,15/01/2027,17:00,NZ time', 'E Uni,MSc E,15/01/2027,17:00,Pacific time', 'F Uni,MSc F,15/01/2027,17:00,Irish time', 'G Uni,MSc G,15/01/2027,17:00,Eastern',
+    'H Uni,MSc H,15/01/2027,17:00,Mars time', 'I Uni,MSc I,15/01/2027,17:00,(CET)', 'J Uni,MSc J,15/01/2027,17:00,los angeles', 'K Uni,MSc K,15/01/2027,17:00,Central Standard Time',
+    'L Uni,MSc L,1/2/27,,'])
+
+
+def loop8() -> dict:
+    as_of = {'y': 2026, 'm': 12, 'd': 2}
+    return FC.jsonable({
+        'times': [FC.find_time(t) for t in ['12:00 midnight CET', '12 noon', '12:00 noon', '12 a.m. midnight', 'midnight', '12.00 midnight', 'by 12 midnight on 3 May']],
+        'zones': [[FC.find_zone(t), FC.find_zone(t, {'irish': True})] for t in ['17:00 IST', '5pm IST (Irish time)', 'IST', 'Indian Standard Time', 'central time', 'Eastern time',
+                                                                              'pacific standard time', 'mountain time', 'Central European Time']],
+        'limits': [[[l, FC.words_equivalent(l)] for l in FC.find_limits(t)] for t in ['two pages, double-spaced', '(2 pages, 1.5-spaced)', '3 pages single spaced', 'up to 500 words (max)',
+                                                                                        '1,000 words, double-spaced)', 'four sides (double spaced']],
+        'dates': [FC.find_dates(t) for t in ['Trimester 1 and 15 June 2027', 'Round 2 - 9 March 2027', '1-15 April 2027', 'Intake 3 and 4 May 2027', 'Year 2 and 20 June', 'term 1 - 6 January 2027']],
+        'html': FC.html_to_text('<dl><dt>Deadline:</dt><dd>15 January 2027</dd><dt>Fee</dt> <dd class="x">EUR 100</dd></dl>'),
+        'tracker': FC.import_tracker(ZONE_CSV, as_of, 'Europe/London'),
+        'pages': [FC.read_programme({'name': 'loop8-%d%s' % (i, '.html' if text.startswith('<') else '.txt'), 'text': text}, as_of, {'userZone': 'Europe/London'}) for i, text in enumerate(LOOP8_PAGES)],
+    })
+
+
+CASES = {'sample': sample_inputs, 'messy': messy_inputs, 'second': lambda: second_inputs(True), 'secondNoFunding': lambda: second_inputs(False),
+         'third': lambda: third_inputs(True), 'thirdNoFunding': lambda: third_inputs(False), 'thirdVariant': lambda: third_variant_inputs(None),
+         'thirdVariantNoFunding': lambda: third_variant_inputs(False)}
 
 
 def js_dump():
@@ -231,6 +297,8 @@ class AgreementTest(unittest.TestCase):
         py = dump(CASES[name]())
         if name == 'second':
             py['drafting'] = drafting(CASES[name]())
+        if name == 'third':
+            py['loop8'] = loop8()
         self.assertEqual(sorted(js), sorted(py), 'the dumps have different fields')
         for field in js:
             with self.subTest(case=name, field=field):
@@ -251,6 +319,18 @@ class AgreementTest(unittest.TestCase):
 
     def test_second_applicant_without_funding(self):
         self.check_case('secondNoFunding')
+
+    def test_third_applicant_with_funding(self):
+        """Definition lists, two intakes, Irish IST, a page saved with its menus, late windows, tracker time zones, plus small loop 8 readings."""
+        self.check_case('third')
+        self.assertEqual(len(self.js['third']['items']), 6, 'five pages and one tracker-only row')
+
+    def test_third_applicant_without_funding(self):
+        self.check_case('thirdNoFunding')
+
+    def test_priority_round_still_ahead_on_its_own(self):
+        self.check_case('thirdVariant')
+        self.check_case('thirdVariantNoFunding')
 
 
 # ------------------------------------------------------------------ loop 6 cases the sample does not reach

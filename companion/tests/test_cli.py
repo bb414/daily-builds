@@ -482,13 +482,52 @@ class SecondApplicantDrafts(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.tmp, 'twins.md')))
 
 
+THIRD = os.path.join(ROOT, 'tests', 'fixtures', 'third-applicant')
+
+
+class ThirdApplicantFlow(unittest.TestCase):
+    """Referees with programme roles, tracker time zones, short names and double-spaced pages."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix='final-call-third-')
+        cls.plan = os.path.join(cls.tmp, 'plan.json')
+        cls.extract = run('extract', os.path.join(THIRD, 'pages'), '--tracker', os.path.join(THIRD, 'tracker.csv'), '--referees', os.path.join(THIRD, 'referees.csv'),
+                          '--profile', os.path.join(THIRD, 'profile.json'), '--drafts', os.path.join(THIRD, 'drafts'), '--as-of', '2026-12-02T09:00', '-o', cls.plan)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_referees_with_programme_roles_are_read_as_referees(self):
+        self.assertEqual(self.extract.returncode, 0, self.extract.stderr)
+        self.assertIn('referees.csv: 2 read (Dr Ailsa Brennock, academic; Tama Reweti-Hollis, professional)', self.extract.stdout)
+        self.assertIn('Tracker %s: 5 rows matched a page, 1 added as new programme.' % os.path.join(THIRD, 'tracker.csv'), self.extract.stdout)
+        self.assertIn('warning: More than one intake (Trimester 1, Trimester 2)', self.extract.stdout)
+        project = FC.load_project(read_text(self.plan))
+        self.assertEqual([r['name'] for r in project['referees']], ['Dr Ailsa Brennock', 'Tama Reweti-Hollis'])
+        fen = next(p for p in project['programmes'] if p['institution'] == 'Fenmoor University')
+        self.assertEqual(fen['zone'], 'Europe/London', '"UK time" in the tracker column')
+
+    def test_check_drafts_uses_the_browser_short_names_and_page_spacing(self):
+        r = run('check-drafts', self.plan, os.path.join(THIRD, 'drafts'))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for bit in ('Names Lough Carrig: yes.', 'Names Saltmarsh: yes.', 'Names Brindlewood: no.',
+                    'Length: about 1.4 pages (334 words at 250 a page, double-spaced); the limit is up to 2 pages. It fits.',
+                    'Plan the cut to 4,000 characters: Trim every paragraph by about 2%.'):
+            self.assertIn(bit, r.stdout)
+        self.assertEqual(cli.short_inst({'institution': 'University of Lough Carrig'}), 'Lough Carrig')
+        self.assertEqual(cli.short_inst({'institution': 'K\u014dwhai Coast University'}), 'K\u014dwhai Coast')
+        self.assertEqual(cli.short_inst({'institution': 'Zuiderhaven University of Applied Sciences'}), 'Zuiderhaven')
+
+
 def read_text(path: str) -> str:
     with open(path, encoding='utf-8', newline='') as fh:
         return fh.read()
 
 
 # ------------------------------------------------------------------ nothing written into the repository
-WATCHED = [COMPANION, ROOT, os.path.join(ROOT, 'data', 'sample'), os.path.join(ROOT, 'data', 'sample', 'drafts'), os.path.join(SECOND, 'drafts')]
+WATCHED = [COMPANION, ROOT, os.path.join(ROOT, 'data', 'sample'), os.path.join(ROOT, 'data', 'sample', 'drafts'), os.path.join(SECOND, 'drafts'), os.path.join(THIRD, 'drafts')]
 _BEFORE = {}
 
 

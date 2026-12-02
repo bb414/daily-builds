@@ -135,7 +135,62 @@ function drafting(inputs) {
   };
 }
 
-const CASES = { sample: sampleInputs, messy: messyInputs, second: () => secondInputs(true), secondNoFunding: () => secondInputs(false) };
+// The third applicant in tests/fixtures/third-applicant (as tests/third-applicant.test.js builds it), and its variant page alone.
+const THIRD = path.join(__dirname, 'fixtures', 'third-applicant');
+const readThird = (...p) => fs.readFileSync(path.join(THIRD, ...p), 'utf8');
+function thirdProfile(needFunding) {
+  const profile = JSON.parse(readThird('profile.json'));
+  if (needFunding != null) profile.needFunding = needFunding;
+  return profile;
+}
+function thirdInputs(needFunding) {
+  const pages = fs.readdirSync(path.join(THIRD, 'pages')).sort().map((f) => ({ name: f, text: readThird('pages', f) }));
+  return { asOf: '2026-12-02T09:00', pages, tracker: readThird('tracker.csv'), referees: readThird('referees.csv'), profile: thirdProfile(needFunding) };
+}
+function thirdVariantInputs(needFunding) {
+  return { asOf: '2026-12-02T09:00', pages: [{ name: 'brindlewood-priority-dec15.html', text: readThird('variants', 'brindlewood-priority-dec15.html') }], profile: thirdProfile(needFunding) };
+}
+
+// Loop 8 readings on small inputs: midnight, IST, lower-case US zones, spaced pages, label numbers, definition lists,
+// tracker time zones, and short pages for closures, late windows, FAQ answers, studentships, intakes and day-first dates.
+const LOOP8_PAGES = [
+  'MSc Test Finance\nTest University, Galway, Ireland\nApplications close 15 March 2027 at 17:00 IST.\nFAQ\nQ: How many references do I need?\nA: Two.\nHow do I apply?\n' +
+    'Late applications may be considered until 30 June 2027 if places remain.',
+  'Master of Public Policy\nTest College, Ohio\nThe office is closed for the holiday on November 26, 2026.\nApplications are due February 1, 2027 at 11:59 pm central time.\n' +
+    'The final closing date for all applicants is March 1, 2027.\nStatement of purpose: two pages, double-spaced. Describe the problem you want to work on.',
+  'MSc Policy\nWelcome to Test University home\nOpen evening: 20 November 2026, 6pm GMT.\nApply for the MSc by 12 February 2027 and complete the studentship form by 26 February 2027.\n' +
+    'Studentship: a stipend of \u00a319,000 a year plus tuition fees \u00a311,750 (home), \u00a324,900 (international).\nApplicants with degrees from the UK, Ireland, the USA or Canada are welcome.',
+  'Master of Environmental Management\nTest University, New Zealand\nDomestic applicants may apply until 31 January 2027 for Trimester 1 and 15 June 2027 for Trimester 2.\n' +
+    'International applicants: 1 November 2026 for Trimester 1 and 1 May 2027 for Trimester 2.\nThe programme starts 22 February 2027.',
+  'MSc Dates\nDay University, Netherlands\nDeadline: 15-01-2027 23:59 CET.\nScholarship deadline: 03-04-2027.\nReferences: two letters.\nUpload the letters yourself with your application.',
+  '<h1>MSc Lists</h1><p>List University, Utrecht, Netherlands</p><dl><dt>Application deadline (non-EU/EEA students):</dt><dd>15 January 2027</dd><dt>EU/EEA students</dt><dd>1 May 2027</dd></dl>',
+  // tuition audiences written after the amount, and audience headings (the last test in tests/third-applicant.test.js)
+  'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition fees 2027/28: \u00a313,950 for home students, \u00a329,400 for international students.',
+  'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition fees: GBP 13,950 (home), GBP 29,400 (overseas).',
+  'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition 2027/28: Home \u00a311,750; International \u00a324,900.',
+  'MSc Fee Test\nFee University, Leeds, United Kingdom\nTuition: \u00a39,000 per year (home) and \u00a321,000 per annum for overseas students; scholarships of \u00a35,000 for EU students.',
+  'MSc Test\nTest University home\nApplication deadline: 15 January 2027.',
+  'MSc Test\nTest University, Leeds, UK\n\nInternational applicants\nApply by 15 January 2027.\n\nHome applicants\nApply by 30 June 2027.',
+  'MSc Test\nTest University, Leeds, UK\n\nKey dates for overseas students\nApply by 15 January 2027 or 1 March 2027.',
+];
+const ZONE_CSV = 'University,Programme,Deadline,Time,Time zone\n' + ['A Uni,MSc A,15/01/2027,17:00,US Central', 'B Uni,MSc B,15/01/2027,17:00,Asia/Tokyo', 'C Uni,MSc C,15/01/2027,17:00,Singapore',
+  'D Uni,MSc D,15/01/2027,17:00,NZ time', 'E Uni,MSc E,15/01/2027,17:00,Pacific time', 'F Uni,MSc F,15/01/2027,17:00,Irish time', 'G Uni,MSc G,15/01/2027,17:00,Eastern',
+  'H Uni,MSc H,15/01/2027,17:00,Mars time', 'I Uni,MSc I,15/01/2027,17:00,(CET)', 'J Uni,MSc J,15/01/2027,17:00,los angeles', 'K Uni,MSc K,15/01/2027,17:00,Central Standard Time', 'L Uni,MSc L,1/2/27,,'].join('\n');
+function loop8() {
+  const asOf = { y: 2026, m: 12, d: 2 };
+  return {
+    times: ['12:00 midnight CET', '12 noon', '12:00 noon', '12 a.m. midnight', 'midnight', '12.00 midnight', 'by 12 midnight on 3 May'].map((t) => FC.findTime(t)),
+    zones: ['17:00 IST', '5pm IST (Irish time)', 'IST', 'Indian Standard Time', 'central time', 'Eastern time', 'pacific standard time', 'mountain time', 'Central European Time'].map((t) => [FC.findZone(t), FC.findZone(t, { irish: true })]),
+    limits: ['two pages, double-spaced', '(2 pages, 1.5-spaced)', '3 pages single spaced', 'up to 500 words (max)', '1,000 words, double-spaced)', 'four sides (double spaced'].map((t) => FC.findLimits(t).map((l) => [l, FC.wordsEquivalent(l)])),
+    dates: ['Trimester 1 and 15 June 2027', 'Round 2 - 9 March 2027', '1-15 April 2027', 'Intake 3 and 4 May 2027', 'Year 2 and 20 June', 'term 1 - 6 January 2027'].map((t) => FC.findDates(t)),
+    html: FC.htmlToText('<dl><dt>Deadline:</dt><dd>15 January 2027</dd><dt>Fee</dt> <dd class="x">EUR 100</dd></dl>'),
+    tracker: FC.importTracker(ZONE_CSV, asOf, 'Europe/London'),
+    pages: LOOP8_PAGES.map((text, i) => FC.readProgramme({ name: 'loop8-' + i + (text.charAt(0) === '<' ? '.html' : '.txt'), text }, asOf, { userZone: 'Europe/London' })),
+  };
+}
+
+const CASES = { sample: sampleInputs, messy: messyInputs, second: () => secondInputs(true), secondNoFunding: () => secondInputs(false),
+  third: () => thirdInputs(true), thirdNoFunding: () => thirdInputs(false), thirdVariant: () => thirdVariantInputs(null), thirdVariantNoFunding: () => thirdVariantInputs(false) };
 if (require.main === module) {
   const which = process.argv[2];
   const out = {};
@@ -143,7 +198,8 @@ if (require.main === module) {
     if (which && which !== k) continue;
     out[k] = dump(CASES[k]());
     if (k === 'second') out[k].drafting = drafting(CASES[k]());
+    if (k === 'third') out[k].loop8 = loop8();
   }
   process.stdout.write(JSON.stringify(out, null, 1));
 }
-module.exports = { dump, CASES, messyInputs, secondInputs };
+module.exports = { dump, CASES, messyInputs, secondInputs, thirdInputs };

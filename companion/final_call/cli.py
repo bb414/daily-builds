@@ -200,11 +200,6 @@ def slug(s: str, fallback: str) -> str:
     return re.sub(r'^-|-$', '', re.sub(r'[^a-z0-9]+', '-', ascii_text.lower())) or fallback
 
 
-def short_name(p: dict) -> str:
-    names = M.distinctive_names(p)
-    return out(names[1] if len(names) > 1 else (names[0] if names else p.get('title') or 'programme'))
-
-
 # ------------------------------------------------------------------ matching drafts and pages
 def match_draft(name: str, text: str, programmes: List[dict]) -> Tuple[List[dict], str]:
     """Programmes a draft is for, linked as the browser app links them (model.guess_draft_programmes):
@@ -387,7 +382,7 @@ def cmd_export(args) -> int:
         files.append((os.path.join('referees', 'reference-request-%s.eml' % who), M.to_eml(to, letter['subject'], letter['body']), 'request to %s' % out(r.get('name'))))
         for c in letter['chases']:
             it = M._item_for(a, c['programmeId'])
-            base = 'reference-reminder-%s-%s-%s' % (who, c['day'], slug(short_name(it['p']) if it else '', 'programme'))
+            base = 'reference-reminder-%s-%s-%s' % (who, c['day'], slug(short_inst(it['p']) if it else '', 'programme'))
             name, n = base + '.eml', 2
             while name in used:
                 name, n = '%s-%d.eml' % (base, n), n + 1
@@ -428,7 +423,8 @@ def draft_findings(c: dict, p: dict) -> List[Tuple[str, str]]:
             count = '%s characters %s' % (M.locale_num(c['measure']), 'without spaces' if lim.get('spaces') is False else 'with spaces')
             over_unit = 'characters'
         elif unit == 'pages':
-            count = 'about %s pages (%s words at 500 a page)' % (M.jstr(c['measure']), M.locale_num(c['words']))
+            count = 'about %s pages (%s words at %d a page%s)' % (M.jstr(c['measure']), M.locale_num(c['words']), M.words_per_page(lim),
+                                                               {250: ', double-spaced', 330: ', one-and-a-half spaced'}.get(M.words_per_page(lim), ''))
             over_unit = 'pages'
         else:
             count, over_unit = '%s words' % M.locale_num(c['measure']), 'words'
@@ -443,7 +439,7 @@ def draft_findings(c: dict, p: dict) -> List[Tuple[str, str]]:
     else:
         lines.append(('Other universities named', 'none.'))
     lines.append(('Placeholders left', ', '.join(c['placeholders']) + '. Fill them in.' if c['placeholders'] else 'none.'))
-    own = short_name(p)
+    own = short_inst(p)
     lines.append(('Names %s' % own, 'yes.' if c['mentionsOwn'] else 'no. Say why this university and this programme in particular.'))
     if p.get('topics'):
         labels = {t['key']: t['label'] for t in M.TOPICS}

@@ -174,3 +174,19 @@ test('statements: a small overage is trimmed, pages are double-spaced, and "Coas
   assert.deepEqual(sc.leftovers, [], '"Solway coast" is not "Kowhai Coast University"');
   assert.deepEqual(bc.leftovers.map((l) => l.name), ['Zuiderhaven'], 'a real leftover still is flagged');
 });
+
+test('tuition audiences written after the amount, and audience headings', () => {
+  const r = (text) => FC.readProgramme({ name: 'x.txt', text }, ASOF, {});
+  const fees = (t) => r('MSc Fee Test\nFee University, Leeds, United Kingdom\n' + t).fees.tuition.map((x) => x.audience + ':' + x.amount);
+  assert.deepEqual(fees('Tuition fees 2027/28: £13,950 for home students, £29,400 for international students.'), ['home:13950', 'international:29400']);
+  assert.deepEqual(fees('Tuition fees: GBP 13,950 (home), GBP 29,400 (overseas).'), ['home:13950', 'international:29400']);
+  assert.deepEqual(fees('Tuition 2027/28: Home £11,750; International £24,900.'), ['home:11750', 'international:24900']);
+  assert.deepEqual(r('MSc Test\nTest University home\nApplication deadline: 15 January 2027.').dates.map((d) => d.audience), ['all'], 'a logo link is not an audience');
+  const q = r('MSc Test\nTest University, Leeds, UK\n\nInternational applicants\nApply by 15 January 2027.\n\nHome applicants\nApply by 30 June 2027.');
+  assert.deepEqual(q.dates.map((d) => d.date + ':' + d.audience), ['2027-01-15:international', '2027-06-30:home']);
+});
+
+test('awards in the plural are not tuition either', () => {
+  const p = FC.readProgramme({ name: 'x.txt', text: 'MSc Fee Test\nFee University, Leeds, United Kingdom\nFees and funding: tuition £9,500 for home students. Ten scholarships of £5,000 for EU students and bursaries worth up to £2,000 are available.' }, ASOF, {});
+  assert.deepEqual(p.fees.tuition.map((x) => x.amount), [9500]);
+});

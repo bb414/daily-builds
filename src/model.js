@@ -1016,12 +1016,15 @@ var FinalCall = (function () {
         var re = new RegExp(CURRENCY + '\\s?(\\d{1,3}(?:,\\d{3})+|\\d{4,6})', 'g');
         var tm, prevEnd = 0, found = [];
         while ((tm = re.exec(t)) !== null) found.push({ index: tm.index, end: tm.index + tm[0].length, cur: tm[1], amount: tm[2] });
-        found = found.filter(function (x) { return !/^\s*(?:a year\s*|per (?:year|annum)\s*)?(?:tax-free\s*)?(?:stipend|maintenance|living|salary|bursary|scholarship|award|grant)/i.test(t.slice(x.end, x.end + 30)) && !/(?:stipend|maintenance(?: grant)?|living costs?|salary|bursary|scholarship|award|grant)(?: of)?\s*$/i.test(t.slice(Math.max(0, x.index - 30), x.index)); });
+        found = found.filter(function (x) { return !/^\s*(?:a year\s*|per (?:year|annum)\s*)?(?:tax-free\s*)?(?:stipend|maintenance|living|salary|bursary|scholarship|award|grant)/i.test(t.slice(x.end, x.end + 30)) && !/(?:stipends?|maintenance(?: grants?)?|living costs?|salary|salaries|bursary|bursaries|scholarships?|awards?|grants?)(?: (?:of|worth)(?: up to)?)?\s*$/i.test(t.slice(Math.max(0, x.index - 30), x.index)); });
         found.forEach(function (x, n) {
           var aud = function (w) { w = lower(w); return /international|overseas|non-eu/.test(w) ? 'international' : /\bhome\b|\buk\b|\beu\b|\bcitizens\b|domestic/.test(w) ? 'home' : 'all'; };
           var a = aud(columnAt(segs[i], x.index));
+          var afterTxt = t.slice(x.end, n + 1 < found.length ? found[n + 1].index : t.length).slice(0, 40);
+          // "£13,950 for home students, £29,400 for international students": a phrase hung on the amount comes first
+          if (a === 'all' && /^\s*(?:per (?:year|annum)\s*)?(?:\(|for\b)/i.test(afterTxt)) a = aud(afterTxt);
           if (a === 'all') a = aud(t.slice(prevEnd, x.index).slice(-40));
-          if (a === 'all') a = aud(t.slice(x.end, n + 1 < found.length ? found[n + 1].index : t.length).slice(0, 30));
+          if (a === 'all') a = aud(afterTxt.slice(0, 30));
           prevEnd = x.end;
           f.tuition.push({ audience: a, amount: parseFloat(x.amount.replace(/,/g, '')), currency: normCurrency(x.cur) });
         });
@@ -1148,7 +1151,8 @@ var FinalCall = (function () {
         if (aud === 'all' && raw.length === 1) aud = audienceOf(s.text.length < 160 ? s.text : before);
         // "Domestic applicants may apply until 31 January for Trimester 1 and 15 June for Trimester 2"
         if (aud === 'all' && raw.length > 1) aud = audienceOf(s.text.slice(0, raw[0].start));
-        if (aud === 'all' && s.heading) aud = audienceOf(s.heading);
+        // a heading such as "International applicants" (not a logo's "University home")
+        if (aud === 'all' && s.heading && /\b(?:applicants|students|international|overseas|domestic|non-eu|eu\/eea|citizens)\b/i.test(s.heading)) aud = audienceOf(s.heading);
         // "the final closing date for all applicants is 31 July"
         if (/\b(?:all|every|any) (?:applicants|students|candidates)\b/i.test(beforeOwn + ' ' + after.slice(0, 45))) aud = 'all';
         // "apply for the MSc by 12 February and complete the studentship form by 26 February": two kinds

@@ -58,7 +58,7 @@ class EdgeCases(unittest.TestCase):
         self.assertFalse(any(d['date'] in ('2027-02-31', '2027-02-30') for d in p['dates']))
         amb = next((d for d in p['dates'] if d['date'] == '2027-04-03'), None)
         self.assertTrue(amb and amb['ambiguous'], 'day/month order flagged')
-        self.assertTrue(any('either way round' in w for w in p['warnings']))
+        self.assertTrue(any('Read 3 April 2027 as day first' in w for w in p['warnings']))
 
     def test_page_of_nearly_a_megabyte_with_three_hundred_dates(self):
         lines = ['Round %d: %d March 2027 at 12:00 UK time. ' % (i % 9 + 1, i % 28 + 1) + 'Filler text about the programme and its modules. ' * 60 for i in range(300)]

@@ -132,13 +132,25 @@ def board_text(project: dict, a: dict, width: int = 120) -> str:
 
 
 # ------------------------------------------------------------------ arrivals: after you apply
-_GENERIC_INST = re.compile(r'(university|institute|school|college|the|graduate)\Z', re.IGNORECASE)
+_SI_GENERIC = M.jre(r'^(?:university|universit\u00e4t|institute|school|college|the|of|graduate|applied|sciences?|technology|for|and|at)$', 'i')
+_SI_BRACKETS = M.jre(r'\s*\([^)]*\)')
+_SI_SPLIT = M.jre(r'[\s,]+')
 
 
 def short_inst(p: dict) -> str:
-    """A programme's short name ('Strathlinn'), as the browser app shows it."""
-    words = [w for w in re.split(r'[\s,]+', M.jstr(p.get('institution') or p.get('title'))) if len(w) > 3 and not _GENERIC_INST.match(w)]
-    return out(words[0] if words else (p.get('institution') or p.get('title')))
+    """A programme's short name, as shortInst() in src/ui.js gives it: the first word that is not generic,
+    and when that word is short the next one too ('Strathlinn', 'Lough Carrig', 'Kowhai Coast')."""
+    full = p.get('institution') if M.truthy(p.get('institution')) else p.get('title')
+    t = [w for w in _SI_SPLIT.split(M.sub(_SI_BRACKETS, M.jstr(full), '')) if w]
+    i = 0
+    while i < len(t) and M.test(_SI_GENERIC, t[i]):
+        i += 1
+    if i >= len(t):
+        return out(full)
+    # a short first word keeps the word right after it: "Lough Carrig", "Kowhai Coast"
+    if len(t[i]) <= 6 and i + 1 < len(t) and not M.test(_SI_GENERIC, t[i + 1]) and len(t[i] + ' ' + t[i + 1]) <= 18:
+        return out(t[i] + ' ' + t[i + 1])
+    return out(t[i])
 
 
 def _expected_ms(a: dict, ar: dict):
