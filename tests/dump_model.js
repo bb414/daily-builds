@@ -269,7 +269,18 @@ function loop10() {
   };
 }
 
+// The five plain pages (tests/fixtures/plain-pages) in one plan, for a UK applicant and one in India, with and without funding.
+const PLAIN = path.join(__dirname, 'fixtures', 'plain-pages');
+function plainInputs(profileFile, needFunding) {
+  const profile = JSON.parse(fs.readFileSync(path.join(PLAIN, profileFile), 'utf8'));
+  profile.needFunding = needFunding;
+  const pages = fs.readdirSync(path.join(PLAIN, 'pages')).sort().map((f) => ({ name: f, text: fs.readFileSync(path.join(PLAIN, 'pages', f), 'utf8') }));
+  return { asOf: '2026-12-02T09:00', pages, profile };
+}
+
 const CASES = { sample: sampleInputs, messy: messyInputs, second: () => secondInputs(true), secondNoFunding: () => secondInputs(false),
+  plainUk: () => plainInputs('profile-uk.json', true), plainUkNoFunding: () => plainInputs('profile-uk.json', false),
+  plainIndia: () => plainInputs('profile-india.json', true), plainIndiaNoFunding: () => plainInputs('profile-india.json', false),
   overEagerUk: () => overEagerInputs('profile-uk.json', true), overEagerUkNoFunding: () => overEagerInputs('profile-uk.json', false),
   overEagerIndia: () => overEagerInputs('profile-india.json', true), overEagerIndiaNoFunding: () => overEagerInputs('profile-india.json', false),
   fourth: () => fourthInputs('profile-india.json', true), fourthNoFunding: () => fourthInputs('profile-india.json', false),

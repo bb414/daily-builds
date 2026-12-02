@@ -1371,6 +1371,18 @@ _AUD_INTL = jre(r'\binternational\b|\boverseas\b|non-eu\b|nicht-eu\b|non-uk\b|ou
 _AUD_HOME = jre(r'\bhome\b(?! page)|\buk (?:applicants|students|residents)\b|(?<!non-)\beu(?:\/eea)? (?:applicants|students)\b|\(eu(?:\/(?:eea|ewr))?\)|\bdomestic\b|\blocal (?:applicants|students)\b|\bcitizens\b|permanent residents?|\bnationals\b|settled status', 'i')
 
 
+_COL_HOME = jre(r'^\s*(?:EU(?:\/EEA)?|EEA|EU\/EWR|UK|home|domestic)\b', 'i')
+_CLAUSE_END = jre(r'[;.]')
+
+
+def col_audience(h: str) -> str:
+    """Who a table column is for: as audience_of, and a header starting EU, EEA, UK, home or domestic is home."""
+    a = audience_of(h)
+    if a != 'all':
+        return a
+    return 'home' if test(_COL_HOME, h) else 'all'
+
+
 def audience_of(text: str) -> str:
     intl, home = test(_AUD_INTL, text), test(_AUD_HOME, text)
     if intl and not home:
@@ -2204,9 +2216,12 @@ def extract_dates(segs: List[dict], page_zone: dict, as_of_local: dict, opts: Op
             zone = seg_zone['zone'] if seg_zone else page_zone['zone']
             zone_source = 'stated' if seg_zone else page_zone['source']
             before_own = (sub(_X_FOR_WHO, before, '', True) if k > 0 else before)[-45:]
-            aud = audience_of(before_own)
+            # a column headed "EU/EEA" or "non-EU/EEA" or "International students" names who the date is for
+            aud = col_audience(col_head) if col_head else 'all'
             if aud == 'all':
-                aud = audience_of(after[:45])
+                aud = audience_of(before_own)
+            if aud == 'all':
+                aud = audience_of(_CLAUSE_END.split(after[:45])[0])
             if aud == 'all' and len(raw) == 1:
                 aud = audience_of(t if len(t) < 160 else before)
             # "Domestic applicants may apply until 31 January for Trimester 1 and 15 June for Trimester 2"
@@ -2872,6 +2887,9 @@ def _class_words(c: str) -> str:
     return 'a first' if c == 'First' else 'a ' + jstr(c)
 
 
+_E_NON_NATIVE = jre(r'first language is not English|whose (?:first|native) language|non-native|not a native speaker|English is not your (?:first|native) language', 'i')
+
+
 def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=None) -> List[dict]:
     profile = profile or {}
     out: List[dict] = []
@@ -2884,7 +2902,13 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
         have = class_from_profile(deg)
         label = 'predicted' if truthy(deg.get('predicted')) else 'achieved'
         pct = ' (' + jstr(deg['percent']) + '%)' if truthy(deg.get('percent')) else ''
-        if truthy(need) and have:
+        dcls, dpc, dcountry = deg.get('classification'), deg.get('percent'), deg.get('country')
+        from_foreign_percent = (not (truthy(dcls) and jstr(dcls) in CLASS_ORDER) and dpc is not None and dpc != '' and truthy(dcountry)
+                                and dcountry != 'United Kingdom' and dcountry != 'Ireland')
+        if truthy(need) and have and from_foreign_percent:
+            out.append({'key': 'degree', 'level': 'check', 'title': 'Degree', 'text': 'They ask for ' + _class_words(need) + ' or equivalent. Your ' + jstr(dpc) + '% is on the ' + jstr(dcountry)
+                        + ' scale, and each university converts differently: look up their equivalence for ' + jstr(dcountry) + '.', 'snippet': ac.get('snippet')})
+        elif truthy(need) and have:
             text = 'They ask for ' + _class_words(need) + ' or equivalent; your ' + label + ' result is ' + _class_words(have) + pct + '.'
             if CLASS_ORDER[have] >= CLASS_ORDER.get(jstr(need), NAN):  # a property key is a string in JavaScript
                 out.append({'key': 'degree', 'level': 'meets', 'title': 'Degree', 'text': text, 'snippet': ac.get('snippet')})
@@ -2972,6 +2996,13 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
             out.append({'key': 'english', 'level': 'check', 'title': 'English', 'text': 'They list ' + listed + '; your test is ' + jstr(en_test) + '. Check that they accept it and what score.', 'snippet': e.get('snippet')})
         elif waiver:
             out.append({'key': 'english', 'level': 'check', 'title': 'English', 'text': 'There is an exemption, but your details do not say your degree is taught in English. Check whether it applies to you.', 'snippet': wv.get('text')})
+        elif ((test(_E_NON_NATIVE, jstr(e.get('snippet')) if truthy(e.get('snippet')) else '')
+               and (profile.get('homeCountry') in ENGLISH_MAJORITY or (truthy(deg.get('englishTaught')) and deg.get('country') in ENGLISH_MAJORITY)))
+              or (truthy(p.get('country')) and p.get('country') == profile.get('homeCountry') and p.get('country') in ENGLISH_MAJORITY and truthy(deg.get('englishTaught'))
+                  and deg.get('country') == p.get('country'))):
+            # a home applicant with a degree taught in English at home, at an English-speaking university
+            out.append({'key': 'english', 'level': 'meets', 'title': 'English', 'text': 'Probably not needed: the test is for applicants whose first language is not English. '
+                        'If English is yours, check the portal does not ask for one anyway.', 'snippet': e.get('snippet')})
         else:
             taught = truthy(deg.get('englishTaught'))
             options = ' or '.join(k + (' ' + jstr(_o(etests[k]).get('overall')) if truthy(_o(etests[k]).get('overall')) else '') for k in tests) if tests else 'see the page'

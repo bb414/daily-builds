@@ -341,7 +341,20 @@ def loop10() -> dict:
     })
 
 
+PLAIN = ('tests', 'fixtures', 'plain-pages')
+
+
+def plain_inputs(profile_file: str, need_funding: bool) -> dict:
+    """The five plain pages in one plan, as plainInputs() in tests/dump_model.js."""
+    profile = json.loads(read(*PLAIN, profile_file))
+    profile['needFunding'] = need_funding
+    pages = [{'name': f, 'text': read(*PLAIN, 'pages', f)} for f in sorted(os.listdir(os.path.join(ROOT, *PLAIN, 'pages')))]
+    return {'asOf': '2026-12-02T09:00', 'pages': pages, 'profile': profile}
+
+
 CASES = {'sample': sample_inputs, 'messy': messy_inputs, 'second': lambda: second_inputs(True), 'secondNoFunding': lambda: second_inputs(False),
+         'plainUk': lambda: plain_inputs('profile-uk.json', True), 'plainUkNoFunding': lambda: plain_inputs('profile-uk.json', False),
+         'plainIndia': lambda: plain_inputs('profile-india.json', True), 'plainIndiaNoFunding': lambda: plain_inputs('profile-india.json', False),
          'overEagerUk': lambda: over_eager_inputs('profile-uk.json', True), 'overEagerUkNoFunding': lambda: over_eager_inputs('profile-uk.json', False),
          'overEagerIndia': lambda: over_eager_inputs('profile-india.json', True), 'overEagerIndiaNoFunding': lambda: over_eager_inputs('profile-india.json', False),
          'fourth': lambda: fourth_inputs('profile-india.json', True), 'fourthNoFunding': lambda: fourth_inputs('profile-india.json', False),
@@ -448,6 +461,11 @@ class AgreementTest(unittest.TestCase):
         for name in ('overEagerUk', 'overEagerUkNoFunding', 'overEagerIndia', 'overEagerIndiaNoFunding'):
             self.check_case(name)
         self.assertEqual(self.js['overEagerUk']['loop10']['aoe']['bindingZone'], 'AoE')
+
+    def test_plain_pages(self):
+        """Five ordinary pages: home and international dates in one sentence, a fellowship date, EU/EEA columns, two intakes, Irish time."""
+        for name in ('plainUk', 'plainUkNoFunding', 'plainIndia', 'plainIndiaNoFunding'):
+            self.check_case(name)
 
     def test_priority_round_still_ahead_on_its_own(self):
         self.check_case('thirdVariant')
