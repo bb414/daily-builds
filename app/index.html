@@ -971,16 +971,23 @@ var FinalCall = (function () {
     return s.split('\n').map(function (l) { return l.replace(/[ \t]+$/, ''); }).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '') + '\n';
   }
   // Exam timetables and other calendars (.ics) become busy periods.
-  function busyFromICS(text) {
+  function busyFromICS(text, zone) {
     var s = String(text || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
     var events = [];
     var blocks = s.split('BEGIN:VEVENT').slice(1);
     blocks.forEach(function (b) {
       b = b.split('END:VEVENT')[0];
       var get = function (k) { var m = new RegExp('^' + k + '(?:;[^:\\n]*)?:(.*)$', 'm').exec(b); return m ? trim(m[1]) : ''; };
-      var st = /^(\d{4})(\d{2})(\d{2})/.exec(get('DTSTART'));
+      // times in UTC ("...T183000Z") are moved into your own time zone before taking the day
+      var dayOf = function (v) {
+        var m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/.exec(v);
+        if (!m) return null;
+        if (m[6] && zone) { var l = utcToLocal(zone, Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])); return [null, l.y, l.m, l.d]; }
+        return [null, +m[1], +m[2], +m[3]];
+      };
+      var st = dayOf(get('DTSTART'));
       if (!st) return;
-      var en = /^(\d{4})(\d{2})(\d{2})/.exec(get('DTEND')) || st;
+      var en = dayOf(get('DTEND')) || st;
       var from = dayNumber(+st[1], +st[2], +st[3]);
       var to = dayNumber(+en[1], +en[2], +en[3]);
       var endLine = (/^DTEND[^\n]*$/m.exec(b) || [''])[0];
@@ -1882,7 +1889,7 @@ var FinalCall = (function () {
     var usedNew = {};
     olds.forEach(function (o) {
       var match = null;
-      news.forEach(function (n, i) { if (!match && !usedNew[i] && key(n) === key(o) && n.date === o.date) { match = i; } });
+      news.forEach(function (n, i) { if (match == null && !usedNew[i] && key(n) === key(o) && n.date === o.date) { match = i; } });
       if (match == null) news.forEach(function (n, i) { if (match == null && !usedNew[i] && key(n) === key(o)) match = i; });
       if (match == null) { push('removed', dateLabel(o) + ' of ' + dateText(o) + ' is no longer on the page.'); return; }
       usedNew[match] = true;
@@ -3684,10 +3691,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
     });
   }
   function addBusyFromICS(text, name, report) {
-    var b = FC.busyFromICS(text);
+    var b = FC.busyFromICS(text, S.project.profile.timeZone || 'Europe/London');
     var busy = S.project.profile.busy = S.project.profile.busy || [];
     var added = 0;
-    b.periods.forEach(function (p) { if (!busy.some(function (x) { return x.from === p.from && x.to === p.to; })) { busy.push(p); added++; } });
+    // skip a period already covered by one you have (same rule in the companion)
+    b.periods.forEach(function (p) { if (!busy.some(function (x) { return x.from <= p.from && x.to >= p.to; })) { busy.push(p); added++; } });
     if (report) report.busy = (report.busy || 0) + added;
     if (!b.periods.length && report) report.problems.push(name + ' has no events with dates in it.');
     return { added: added, info: b };

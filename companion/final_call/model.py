@@ -42,7 +42,10 @@ _ESC_OUT = {'d': '[0-9]', 'D': '[^0-9]', 'w': '[' + _WORD + ']', 'W': '[^' + _WO
 _ESC_IN = {'d': '0-9', 'w': _WORD, 's': _WS_CLASS, 'b': '\\x08'}
 
 
-def _js_to_py(src: str) -> str:
+_LINE_END = '[\\n\\r\\u2028\\u2029]'
+
+
+def _js_to_py(src: str, multiline: bool = False) -> str:
     """Translate a JavaScript regular expression source (no u flag) to Python syntax."""
     out, i, n, in_class = [], 0, len(src), False
     while i < n:
@@ -77,7 +80,9 @@ def _js_to_py(src: str) -> str:
         elif c == '.':
             out.append('[^\\n\\r\\u2028\\u2029]')
         elif c == '$':
-            out.append('\\Z')
+            out.append('(?=%s|\\Z)' % _LINE_END if multiline else '\\Z')
+        elif c == '^' and multiline:
+            out.append('(?:^|(?<=%s))' % _LINE_END)
         else:
             out.append(c)
         i += 1
@@ -86,8 +91,8 @@ def _js_to_py(src: str) -> str:
 
 @lru_cache(maxsize=512)
 def jre(src: str, flags: str = '') -> 're.Pattern':
-    """Compile a JavaScript-syntax pattern ('i' is the only flag that matters here)."""
-    return re.compile(_js_to_py(src), re.IGNORECASE if 'i' in flags else 0)
+    """Compile a JavaScript-syntax pattern with its flags ('i' and 'm'; for 'g' use finditer)."""
+    return re.compile(_js_to_py(src, 'm' in flags), re.IGNORECASE if 'i' in flags else 0)
 
 
 def test(rx: 're.Pattern', s: str) -> bool:
@@ -709,6 +714,193 @@ def clean_text(raw: Any) -> str:
     while out and out[-1] == '':
         out.pop()
     return '\n'.join(out)
+
+
+# ------------------------------------------------------------------ other file formats
+def utf8_decode(data) -> str:
+    """UTF-8 bytes to text, replacing broken sequences with U+FFFD."""
+    out, i, n = [], 0, len(data)
+    while i < n:
+        b = data[i]
+        if b < 0x80:
+            cp, need = b, 0
+        elif 0xc2 <= b < 0xe0:
+            cp, need = b & 0x1f, 1
+        elif 0xe0 <= b < 0xf0:
+            cp, need = b & 0x0f, 2
+        elif 0xf0 <= b < 0xf5:
+            cp, need = b & 0x07, 3
+        else:
+            out.append('\ufffd')
+            i += 1
+            continue
+        ok = True
+        for k in range(1, need + 1):
+            c = data[i + k] if i + k < n else None
+            if c is None or (c & 0xc0) != 0x80:
+                ok = False
+                break
+            cp = (cp << 6) | (c & 0x3f)
+        if not ok or (need == 2 and cp < 0x800) or (need == 3 and (cp < 0x10000 or cp > 0x10ffff)) or 0xd800 <= cp <= 0xdfff:
+            out.append('\ufffd')
+            i += 1
+            continue
+        out.append(chr(0xd800 + ((cp - 0x10000) >> 10)) + chr(0xdc00 + ((cp - 0x10000) & 0x3ff)) if cp > 0xffff else chr(cp))
+        i += need + 1
+    return ''.join(out)
+
+
+_QP_SOFT_BREAK = jre(r'=\r?\n')
+_HEX_PAIR = jre(r'^[0-9A-Fa-f]{2}$')
+
+
+def quoted_printable_bytes(s: Any) -> List[int]:
+    t = sub(_QP_SOFT_BREAK, jstr(s), '')
+    out: List[int] = []
+    i, n = 0, len(t)
+    while i < n:
+        if t[i] == '=' and test(_HEX_PAIR, t[i + 1:i + 3]):
+            out.append(int(t[i + 1:i + 3], 16))
+            i += 3
+            continue
+        out += utf8_bytes(t[i])
+        i += 1
+    return out
+
+
+_B64_JUNK = jre(r'[^A-Za-z0-9+/]')
+
+
+def base64_bytes(s: Any) -> List[int]:
+    t = sub(_B64_JUNK, jstr(s), '')
+    out: List[int] = []
+    i, n = 0, len(t)
+    while i + 1 < n:
+        v = (B64.index(t[i]) << 18) | (B64.index(t[i + 1]) << 12) | ((B64.index(t[i + 2]) if i + 2 < n else 0) << 6) | (B64.index(t[i + 3]) if i + 3 < n else 0)
+        out.append((v >> 16) & 255)
+        if i + 2 < n:
+            out.append((v >> 8) & 255)
+        if i + 3 < n:
+            out.append(v & 255)
+        i += 4
+    return out
+
+
+_MHTML_URL = jre(r'^(?:Snapshot-Content-Location|Content-Location):\s*(https?:\/\/\S+)', 'im')
+_MHTML_MIME = jre(r'MIME-Version:', 'i')
+_MHTML_RELATED = jre(r'multipart\/related', 'i')
+_MHTML_BOUNDARY = jre(r'boundary="?([^"\n;]+)"?', 'i')
+_MHTML_HTML = jre(r'Content-Type:\s*text\/html', 'i')
+_MHTML_ENCODING = jre(r'Content-Transfer-Encoding:\s*([\w-]+)', 'i')
+_QP = jre(r'quoted-printable', 'i')
+_BASE64 = jre(r'base64', 'i')
+
+
+def mhtml_url(s: Any) -> str:
+    m = _MHTML_URL.search(jstr(s)[:4000])
+    return m.group(1) if m else ''
+
+
+def looks_like_mhtml(s: Any) -> bool:
+    head = jstr(s)[:3000]
+    return test(_MHTML_MIME, head) and test(_MHTML_RELATED, head)
+
+
+def mhtml_to_html(text: Any) -> Optional[str]:
+    """A page saved by Chrome or Edge as "Webpage, single file" (.mhtml): returns its HTML."""
+    s = to_js(jstr(text)).replace('\r\n', '\n')
+    bm = _MHTML_BOUNDARY.search(s[:4000])
+    if not bm:
+        return None
+    for part in s.split('--' + trim(bm.group(1)))[1:]:
+        split = part.find('\n\n')
+        if split < 0:
+            continue
+        head, body = part[:split], part[split + 2:]
+        if not test(_MHTML_HTML, head):
+            continue
+        em = _MHTML_ENCODING.search(head)
+        enc = em.group(1) if em else ''
+        if test(_QP, enc):
+            return utf8_decode(quoted_printable_bytes(body))
+        if test(_BASE64, enc):
+            return utf8_decode(base64_bytes(body))
+        return body
+    return None
+
+
+_DX_TAB = jre(r'<w:tab\/>')
+_DX_BREAK = jre(r'<w:(?:br|cr)\b[^>]*\/>')
+_DX_PARA_END = jre(r'<\/w:p>')
+_DX_DELETED = jre(r'<w:delText[^>]*>[\s\S]*?<\/w:delText>')
+_DX_LINE_END_SPACE = jre(r'[ \t]+$')
+_DX_BLANKS = jre(r'\n{3,}')
+
+
+def docx_xml_to_text(xml: Any) -> str:
+    """word/document.xml from a .docx: paragraphs become lines."""
+    s = sub(_DX_PARA_END, sub(_DX_BREAK, sub(_DX_TAB, to_js(jstr(xml)), '\t'), '\n'), '\n')
+    s = decode_entities(sub(_TAG, sub(_DX_DELETED, s, ''), ''))
+    s = sub(_DX_BLANKS, '\n'.join(sub(_DX_LINE_END_SPACE, l, '') for l in s.split('\n')), '\n\n')
+    return s.strip(WS) + '\n'
+
+
+_ICS_UNFOLD = jre(r'\n[ \t]')
+_ICS_STAMP = jre(r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?')
+_ICS_DTEND_LINE = jre(r'^DTEND[^\n]*$', 'm')
+_ICS_ALL_DAY = jre(r'VALUE=DATE(?!-TIME)')
+_ICS_NEWLINE = jre(r'\\n', 'i')
+_ICS_EXAM = jre(r'exam|assessment|test|viva|presentation|deadline|submission|coursework', 'i')
+
+
+def busy_from_ics(text: Any, zone: Optional[str] = None) -> dict:
+    """Exam timetables and other calendars (.ics) become busy periods; times in UTC are read in zone."""
+    s = sub(_ICS_UNFOLD, sub(_C_CRLF, to_js(jstr(text)) if truthy(text) else '', '\n'), '')
+    events = []
+    for b in s.split('BEGIN:VEVENT')[1:]:
+        b = b.split('END:VEVENT')[0]
+
+        def get(k, b=b):
+            m = jre('^' + k + r'(?:;[^:\n]*)?:(.*)$', 'm').search(b)
+            return trim(m.group(1)) if m else ''
+        def day_of(v):
+            # times in UTC ("...T183000Z") are moved into your own time zone before taking the day
+            m = _ICS_STAMP.search(v)
+            if not m:
+                return None
+            y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if m.group(6) and truthy(zone):
+                l = utc_to_local(zone, date_utc(y, mo - 1, d, int(m.group(4)), int(m.group(5))))
+                return l['y'], l['m'], l['d']
+            return y, mo, d
+        st = day_of(get('DTSTART'))
+        if not st:
+            continue
+        en = day_of(get('DTEND')) or st
+        start, end = day_number(*st), day_number(*en)
+        end_line = _ICS_DTEND_LINE.search(b)
+        if test(_ICS_ALL_DAY, end_line.group(0) if end_line else '') and end > start:
+            end -= 1
+        if end < start:
+            end = start
+        summary = sub(_ICS_NEWLINE, get('SUMMARY').replace('\\,', ',').replace('\\;', ';'), ' ').replace('\\\\', '\\')
+        events.append({'from': start, 'to': end, 'summary': summary})
+    exams = [e for e in events if test(_ICS_EXAM, e['summary'])]
+    use = sorted(exams or events, key=lambda e: (e['from'], e['to']))
+    periods: List[dict] = []
+    for e in use:
+        last = periods[-1] if periods else None
+        if last and e['from'] <= last['to'] + 3:
+            last['to'] = max(last['to'], e['to'])
+            last['n'] += 1
+        else:
+            periods.append({'from': e['from'], 'to': e['to'], 'n': 1, 'first': e['summary']})
+
+    def period(p):
+        f, t = from_day_number(p['from']), from_day_number(p['to'])
+        label = ('Exams' if exams else 'Busy') + ' (' + jstr(p['n']) + ')' if p['n'] > 1 else (p['first'] or 'Busy')[:40]
+        return {'from': iso_date(f['y'], f['m'], f['d']), 'to': iso_date(t['y'], t['m'], t['d']), 'label': label}
+    return {'events': len(events), 'used': len(use), 'examsOnly': len(exams) > 0, 'periods': [period(p) for p in periods]}
 
 
 # Split into segments (sentences, list items or table rows), each with the
@@ -1742,7 +1934,11 @@ def read_programme(inp: dict, as_of_local: dict, opts: Optional[dict] = None) ->
     opts = opts or {}
     raw = to_js(jstr(inp['text']) if inp.get('text') is not None else '')
     name = to_js(jstr(inp['name'])) if truthy(inp.get('name')) else ''
-    is_html = inp.get('kind') == 'html' or test(_RP_HTML_NAME, name) or looks_like_html(raw)
+    mhtml = mhtml_to_html(raw) if looks_like_mhtml(raw) else None
+    saved_from = mhtml_url(raw) if mhtml is not None else ''
+    if mhtml is not None:
+        raw = mhtml
+    is_html = mhtml is not None or inp.get('kind') == 'html' or test(_RP_HTML_NAME, name) or looks_like_html(raw)
     meta = html_meta(raw) if is_html else {'title': '', 'url': ''}
     text = clean_text(html_to_text(raw) if is_html else raw)
     segs = segment(text)
@@ -1796,8 +1992,8 @@ def read_programme(inp: dict, as_of_local: dict, opts: Optional[dict] = None) ->
         'zone': page_zone['zone'],
         'zoneSource': page_zone['source'],
         'audience': 'auto',
-        'url': meta['url'] or (sub(_RP_URL_END, url_m.group(0), '', True) if url_m else ''),
-        'source': {'name': name or 'Pasted text', 'kind': 'html' if is_html else 'text', 'chars': len(text)},
+        'url': meta['url'] or saved_from or (sub(_RP_URL_END, url_m.group(0), '', True) if url_m else ''),
+        'source': {'name': name or 'Pasted text', 'kind': 'mhtml' if mhtml is not None else 'html' if is_html else 'text', 'chars': len(text)},
         'dates': dates,
         'rolling': find_rolling(text),
         'offerFirst': {'text': offer_first['text'], 'weeks': decision['weeks'] if decision else None, 'weeksText': decision['text'] if decision else ''} if offer_first else None,
@@ -1866,6 +2062,139 @@ def new_manual_programme(fields: Optional[dict], as_of_local: Optional[dict], us
         p['fees']['application'] = f['fee']
     p['warnings'] = programme_warnings(p)
     return p
+
+
+# ------------------------------------------------------------------ re-reading a page that has changed
+CAT_LABEL = {'deadline': 'Deadline', 'funding': 'Funding deadline', 'reference': 'References due', 'open': 'Applications open', 'interview': 'Interview',
+             'decision': 'Decision', 'deposit': 'Deposit', 'start': 'Start', 'other': 'Date'}
+_PASTED = jre(r'^Pasted')
+
+
+def date_label(d: dict) -> str:
+    rnd = d.get('round')
+    if truthy(rnd):
+        base = jstr(rnd.get('label')) + (' deadline' if d.get('category') == 'deadline' else '')
+    else:
+        base = CAT_LABEL.get(jstr(d.get('category'))) or 'Date'
+    if truthy(d.get('audience')) and d['audience'] != 'all':
+        base += ' (' + jstr(d['audience']) + ')'
+    return base
+
+
+def date_text(d: dict) -> str:
+    return fmt_day(tt_local(jstr(d.get('date')))) + (' ' + jstr(d['time']) + ' ' + abbr_at(d.get('zone'), date_instant(d)) if truthy(d.get('time')) else '')
+
+
+def same_programme(a: dict, b: dict) -> bool:
+    sa, sb = a.get('source'), b.get('source')
+    if truthy(sa) and truthy(sb) and truthy(sa.get('name')) and sa.get('name') == sb.get('name') and not test(_PASTED, jstr(sa['name'])):
+        return True
+    return similarity(a.get('institution'), b.get('institution')) >= 0.99 and similarity(a.get('title'), b.get('title')) >= 0.6
+
+
+def compare_programs(old_p: dict, new_p: dict) -> List[dict]:
+    """What changed between two reads of a page, as [{kind, text}] in plain English."""
+    changes: List[dict] = []
+
+    def push(kind, text):
+        changes.append({'kind': kind, 'text': text})
+
+    def key(d):
+        return jstr(d.get('category')) + '|' + (jstr(d['round'].get('label')) if truthy(d.get('round')) else '') + '|' + jstr(d.get('audience') or 'all')
+
+    def kept(p):
+        return [d for d in p['dates'] if d.get('include') is not False and not truthy(d.get('derived')) and d.get('snippet') != 'Added by you']
+    olds, news = kept(old_p), kept(new_p)
+    used = set()
+    for o in olds:
+        match = None
+        for i, n in enumerate(news):
+            if match is None and i not in used and key(n) == key(o) and n.get('date') == o.get('date'):
+                match = i
+        if match is None:
+            match = next((i for i, n in enumerate(news) if i not in used and key(n) == key(o)), None)
+        if match is None:
+            push('removed', date_label(o) + ' of ' + date_text(o) + ' is no longer on the page.')
+            continue
+        used.add(match)
+        n = news[match]
+        if n.get('date') != o.get('date') or (n.get('time') or '') != (o.get('time') or '') or n.get('zone') != o.get('zone'):
+            push('moved', date_label(o) + ' moved from ' + date_text(o) + ' to ' + date_text(n) + '.')
+    for i, n in enumerate(news):
+        if i not in used:
+            push('added', 'New: ' + date_label(n) + ', ' + date_text(n) + '.')
+
+    def docs(p):
+        return p.get('documents') or {}
+
+    def sl(p):
+        st = docs(p).get('statement')
+        return describe_limit(st['limit']) if st and st.get('limit') else 'no limit'
+    if (docs(old_p).get('statement') or docs(new_p).get('statement')) and sl(old_p) != sl(new_p):
+        push('statement', 'Statement limit changed from ' + sl(old_p) + ' to ' + sl(new_p) + '.')
+    op, np_ = '\n'.join(old_p.get('prompts') or []), '\n'.join(new_p.get('prompts') or [])
+    if op != np_ and np_:
+        push('statement', 'The statement questions changed: ' + jstr(len(new_p.get('prompts') or [])) + ' now (' + jstr(len(old_p.get('prompts') or [])) + ' before).')
+
+    def rr(p):
+        r = p.get('references')
+        if not r:
+            return 'not stated'
+        if r.get('none'):
+            return 'none'
+        return ('?' if r.get('count') is None else jstr(r['count'])) + (' (' + jstr(r['academic']) + ' academic)' if truthy(r.get('academic')) else '') + (', ' + jstr(r['method']) if truthy(r.get('method')) else '')
+    if rr(old_p) != rr(new_p):
+        push('references', 'References changed from ' + rr(old_p) + ' to ' + rr(new_p) + '.')
+    for dt in DOC_TYPES:
+        a, b = docs(old_p).get(dt['key']), docs(new_p).get(dt['key'])
+        sa, sb = jstr(a.get('status')) if a else 'not asked for', jstr(b.get('status')) if b else 'not asked for'
+        if sa != sb and dt['key'] != 'statement':
+            push('documents', dt['label'] + ': ' + sa + ' before, ' + sb + ' now.')
+
+    def fee(p):
+        f = p.get('fees') or {}
+        return fmt_money(f['application']['amount'], f['application']['currency']) if f.get('application') else 'none' if f.get('none') else 'not stated'
+    if fee(old_p) != fee(new_p):
+        push('fees', 'Application fee changed from ' + fee(old_p) + ' to ' + fee(new_p) + '.')
+
+    def cls(p):
+        a = p.get('academic')
+        return jstr(a.get('minClass') or '') + (' GPA ' + jstr(a['gpa']) if truthy(a.get('gpa')) else '') if a else 'not stated'
+    if cls(old_p) != cls(new_p):
+        push('requirements', 'Degree requirement changed from ' + cls(old_p) + ' to ' + cls(new_p) + '.')
+
+    def eng(p):
+        e = p.get('english')
+        if not e:
+            return 'not stated'
+        tests = e.get('tests') or {}
+        return ', '.join(k + ' ' + jstr(tests[k].get('overall')) for k in sorted(tests)) or 'stated'
+    if eng(old_p) != eng(new_p):
+        push('requirements', 'English requirement changed from ' + eng(old_p) + ' to ' + eng(new_p) + '.')
+    if truthy(old_p.get('rolling')) != truthy(new_p.get('rolling')):
+        push('dates', 'Now says it admits on a rolling basis.' if truthy(new_p.get('rolling')) else 'No longer says it admits on a rolling basis.')
+    return changes
+
+
+def apply_reread(old_p: dict, new_p: dict, today_iso: str) -> dict:
+    """Take the newly read page but keep what the user decided: status, notes, overrides,
+    dates they added, and the id (so referees and drafts stay linked)."""
+    changes = compare_programs(old_p, new_p)
+    merged = clone(new_p)
+    merged['id'] = old_p['id']
+    for k in ('status', 'notes', 'audience', 'trackerDeadline', 'trackerStatusText'):
+        if old_p.get(k) is not None:
+            merged[k] = old_p[k]
+    if truthy(old_p.get('title')) and truthy(old_p.get('source')) and old_p['source'].get('kind') == 'manual':
+        merged['title'] = old_p['title']
+    if not truthy(merged.get('url')) and truthy(old_p.get('url')):
+        merged['url'] = old_p['url']
+    for d in old_p['dates']:
+        if d.get('snippet') == 'Added by you':
+            merged['dates'].append(clone(d))
+    merged['history'] = ((old_p.get('history') or []) + ([{'day': today_iso, 'changes': [c['text'] for c in changes]}] if changes else []))[-10:]
+    merged['warnings'] = programme_warnings(merged)
+    return {'programme': merged, 'changes': changes}
 
 
 # ------------------------------------------------------------------ the deadline that binds

@@ -503,3 +503,9 @@ test('re-reading a changed page lists what moved and keeps your own decisions', 
   assert.deepEqual(FC.comparePrograms(a, a), []);
   assert.equal(FC.sameProgramme(a, samplePage('lowmont-msc-management-technology.txt')), false);
 });
+
+test('calendar times in UTC are read in your own time zone', () => {
+  const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270114T233000Z\nDTEND:20270115T013000Z\nSUMMARY:Online exam\nEND:VEVENT\nEND:VCALENDAR';
+  assert.deepEqual(FC.busyFromICS(ics, 'Asia/Singapore').periods, [{ from: '2027-01-15', to: '2027-01-15', label: 'Online exam' }]);
+  assert.deepEqual(FC.busyFromICS(ics, 'Europe/London').periods, [{ from: '2027-01-14', to: '2027-01-15', label: 'Online exam' }]);
+});

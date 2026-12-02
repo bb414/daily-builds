@@ -731,10 +731,11 @@
     });
   }
   function addBusyFromICS(text, name, report) {
-    var b = FC.busyFromICS(text);
+    var b = FC.busyFromICS(text, S.project.profile.timeZone || 'Europe/London');
     var busy = S.project.profile.busy = S.project.profile.busy || [];
     var added = 0;
-    b.periods.forEach(function (p) { if (!busy.some(function (x) { return x.from === p.from && x.to === p.to; })) { busy.push(p); added++; } });
+    // skip a period already covered by one you have (same rule in the companion)
+    b.periods.forEach(function (p) { if (!busy.some(function (x) { return x.from <= p.from && x.to >= p.to; })) { busy.push(p); added++; } });
     if (report) report.busy = (report.busy || 0) + added;
     if (!b.periods.length && report) report.problems.push(name + ' has no events with dates in it.');
     return { added: added, info: b };

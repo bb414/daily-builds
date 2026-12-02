@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True  # keep companion/ free of __pycache__
 sys.path.insert(0, COMPANION)
 sys.path.insert(0, HERE)
 
+from final_call import cli  # noqa: E402
 from final_call import model as FC  # noqa: E402
 from test_agreement import read, sample_inputs  # noqa: E402
 
@@ -164,10 +165,89 @@ class SampleFlow(unittest.TestCase):
             fh.write(text)
         r = run('recheck', self.plan, pages)
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn('The Round 2 deadline moved from Thu 28 Jan 2027 12:00 to Thu 4 Feb 2027 12:00.', r.stdout)
-        self.assertIn('The statement limit changed from up to 500 words to up to 650 words.', r.stdout)
+        self.assertIn('Round 2 deadline moved from Thu 28 Jan 2027 12:00 GMT to Thu 4 Feb 2027 12:00 GMT.', r.stdout)
+        self.assertIn('Statement limit changed from up to 500 words to up to 650 words.', r.stdout)
         self.assertIn('Application fee changed from S$50 to S$75.', r.stdout)
         self.assertNotIn('Rhinemark', r.stdout)
+
+    def test_extract_with_an_exam_calendar_and_a_single_file_page(self):
+        pages = self.path('mixed-pages')
+        os.makedirs(pages)
+        for name in ('aldermoor-msc-ai-for-business.html', 'harbourline-msc-applied-ai.html'):
+            shutil.copy(os.path.join(SAMPLE, 'pages', name), pages)
+        shutil.copy(os.path.join(ROOT, 'data', 'messy', 'eastreach-saved-as-single-file.mhtml'), pages)
+        profile = json.loads(read('data', 'sample', 'profile.json'))
+        profile['busy'] = [{'from': '2027-01-10', 'to': '2027-01-16', 'label': 'Already there'}]
+        with open(self.path('profile-busy.json'), 'w', encoding='utf-8') as fh:
+            json.dump(profile, fh)
+        plan = self.path('mixed.json')
+        r = run('extract', pages, '--profile', self.path('profile-busy.json'), '--exams', os.path.join(SAMPLE, 'exam-timetable.ics'), '--as-of', AS_OF, '-o', plan)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('eastreach-saved-as-single-file.mhtml\n      Eastreach University: MSc Data Science and Society, 2 dates found', r.stdout)
+        self.assertIn('saved as a single file (.mhtml) from https://www.eastreach.example.ie/pg/data-science', r.stdout)
+        self.assertIn('Exam calendar', r.stdout)
+        self.assertIn('added busy period: Tue 19 Jan 2027 to Thu 21 Jan 2027 (Exams (2))', r.stdout)
+        self.assertNotIn('added busy period: Tue 12 Jan', r.stdout, 'a period already covered by one in your details is skipped')
+        project = json.loads(read_text(plan))['project']
+        self.assertEqual([b['label'] for b in project['profile']['busy']], ['Already there', 'Exams (2)'])
+        r = run('extract', pages, '--profile', os.path.join(SAMPLE, 'profile.json'), '--exams', os.path.join(SAMPLE, 'exam-timetable.ics'), '--as-of', AS_OF, '-o', self.path('covered.json'))
+        self.assertIn('Its busy periods are already covered by those in your details.', r.stdout, 'the sample already has January exams, 11 to 22 January')
+        self.assertEqual(json.loads(read_text(self.path('covered.json')))['project']['profile']['busy'], json.loads(read('data', 'sample', 'profile.json'))['busy'])
+        east = next(p for p in project['programmes'] if p['institution'] == 'Eastreach University')
+        self.assertEqual([east['source']['kind'], east['url']], ['mhtml', 'https://www.eastreach.example.ie/pg/data-science'])
+        bad = self.path('timetable.ics')
+        with open(bad, 'wb') as fh:
+            fh.write(b'%PDF-1.4\n')
+        r = run('extract', pages, '--exams', bad, '-o', self.path('x.json'))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('is a PDF, not a calendar', r.stderr)
+
+    def test_check_drafts_reads_a_word_document_like_the_browser(self):
+        folder = self.path('word-drafts')
+        os.makedirs(folder)
+        docx = os.path.join(ROOT, 'data', 'messy', 'strathlinn-personal-statement.docx')
+        shutil.copy(docx, folder)
+        with zipfile.ZipFile(docx) as z:
+            expected = FC.docx_xml_to_text(z.read('word/document.xml').decode('utf-8'))
+        with open(docx, 'rb') as fh:
+            self.assertEqual(cli.docx_text(fh.read()), expected)
+        r = run('check-drafts', self.plan, folder, '--out', self.path('word-report.md'))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        words = FC.count_words(expected)
+        for bit in ('strathlinn-personal-statement.docx', 'matched by file name', 'Strathlinn University: MSc Business Analytics',
+                    'about %s pages (%d words at 500 a page); the limit is up to 2 pages.' % (FC.jstr(-(-words * 10 // 500) / 10), words), 'Names Strathlinn: yes.'):
+            self.assertIn(bit, r.stdout)
+
+    def test_recheck_apply_saves_the_reread_and_keeps_your_decisions(self):
+        plan = self.path('apply.json')
+        shutil.copy(self.plan, plan)
+        pages = self.path('pages-resaved')
+        shutil.copytree(os.path.join(SAMPLE, 'pages'), pages)
+        shutil.copy(os.path.join(ROOT, 'data', 'messy', 'aldermoor-msc-ai-for-business-resaved.html'), os.path.join(pages, 'aldermoor-msc-ai-for-business.html'))
+        before = json.loads(read_text(plan))['project']
+        r = run('recheck', plan, pages)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertEqual(json.loads(read_text(plan))['project'], before, 'without --apply the plan is not touched')
+        r = run('recheck', plan, pages, '--apply', '--as-of', '2026-12-20')
+        self.assertEqual(r.returncode, 2, r.stderr)
+        for bit in ('Round 2 deadline moved from Thu 28 Jan 2027 12:00 GMT to Thu 4 Feb 2027 12:00 GMT.', 'Statement limit changed from up to 1,000 words to up to 800 words.',
+                    'References changed from 2 (1 academic), portal to 2 (2 academic), portal.', 'Saved the updated plan to ' + plan):
+            self.assertIn(bit, r.stdout)
+        after = json.loads(read_text(plan))['project']
+        old = next(p for p in before['programmes'] if p['institution'] == 'Aldermoor University')
+        new = next(p for p in after['programmes'] if p['institution'] == 'Aldermoor University')
+        self.assertEqual([new['id'], new['status'], new['notes'], new['trackerDeadline']], [old['id'], old['status'], old['notes'], old['trackerDeadline']])
+        self.assertEqual(new['history'], [{'day': '2026-12-20', 'changes': [
+            'Round 2 deadline moved from Thu 28 Jan 2027 12:00 GMT to Thu 4 Feb 2027 12:00 GMT.', 'Statement limit changed from up to 1,000 words to up to 800 words.',
+            'References changed from 2 (1 academic), portal to 2 (2 academic), portal.']}])
+        self.assertIn('2027-02-04', [d['date'] for d in new['dates']])
+        self.assertEqual([p for p in after['programmes'] if p['id'] != old['id']], [p for p in before['programmes'] if p['id'] != old['id']])
+        expected = FC.apply_reread(FC.load_project(json.dumps({'programmes': [old]}))['programmes'][0],
+                                   FC.read_programme({'name': 'aldermoor-msc-ai-for-business.html', 'text': read('data', 'messy', 'aldermoor-msc-ai-for-business-resaved.html')},
+                                                     FC.utc_to_local('Europe/London', FC.as_of_ms_of(dict(before, asOf='2026-12-20'))), {'userZone': 'Europe/London'}), '2026-12-20')['programme']
+        self.assertEqual(new, FC.jsonable(expected))
+        r = run('recheck', plan, pages)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, 'No changes: 7 pages match the plan.'))
 
     def test_report(self):
         out = self.path('report.html')

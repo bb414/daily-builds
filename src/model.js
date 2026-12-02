@@ -328,16 +328,23 @@ var FinalCall = (function () {
     return s.split('\n').map(function (l) { return l.replace(/[ \t]+$/, ''); }).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '') + '\n';
   }
   // Exam timetables and other calendars (.ics) become busy periods.
-  function busyFromICS(text) {
+  function busyFromICS(text, zone) {
     var s = String(text || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
     var events = [];
     var blocks = s.split('BEGIN:VEVENT').slice(1);
     blocks.forEach(function (b) {
       b = b.split('END:VEVENT')[0];
       var get = function (k) { var m = new RegExp('^' + k + '(?:;[^:\\n]*)?:(.*)$', 'm').exec(b); return m ? trim(m[1]) : ''; };
-      var st = /^(\d{4})(\d{2})(\d{2})/.exec(get('DTSTART'));
+      // times in UTC ("...T183000Z") are moved into your own time zone before taking the day
+      var dayOf = function (v) {
+        var m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{2}(Z)?)?/.exec(v);
+        if (!m) return null;
+        if (m[6] && zone) { var l = utcToLocal(zone, Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])); return [null, l.y, l.m, l.d]; }
+        return [null, +m[1], +m[2], +m[3]];
+      };
+      var st = dayOf(get('DTSTART'));
       if (!st) return;
-      var en = /^(\d{4})(\d{2})(\d{2})/.exec(get('DTEND')) || st;
+      var en = dayOf(get('DTEND')) || st;
       var from = dayNumber(+st[1], +st[2], +st[3]);
       var to = dayNumber(+en[1], +en[2], +en[3]);
       var endLine = (/^DTEND[^\n]*$/m.exec(b) || [''])[0];
@@ -1239,7 +1246,7 @@ var FinalCall = (function () {
     var usedNew = {};
     olds.forEach(function (o) {
       var match = null;
-      news.forEach(function (n, i) { if (!match && !usedNew[i] && key(n) === key(o) && n.date === o.date) { match = i; } });
+      news.forEach(function (n, i) { if (match == null && !usedNew[i] && key(n) === key(o) && n.date === o.date) { match = i; } });
       if (match == null) news.forEach(function (n, i) { if (match == null && !usedNew[i] && key(n) === key(o)) match = i; });
       if (match == null) { push('removed', dateLabel(o) + ' of ' + dateText(o) + ' is no longer on the page.'); return; }
       usedNew[match] = true;

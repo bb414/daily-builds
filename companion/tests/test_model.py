@@ -25,7 +25,7 @@ def utc(y, mon0, d, h=0, mi=0):
 
 
 def read_file(*parts):
-    with open(os.path.join(ROOT, *parts), encoding='utf-8') as fh:
+    with open(os.path.join(ROOT, *parts), encoding='utf-8', newline='') as fh:
         return fh.read()
 
 
@@ -400,6 +400,72 @@ class CsvAndTrackers(unittest.TestCase):
         def st(s):
             return next(p for p in b['project']['programmes'] if s in p['institution'])['status']
         self.assertEqual([st('Wealdbridge'), st('Rhinemark'), st('Lowmont')], ['submitted', 'not-started', 'drafting'])
+
+
+class FileFormats(unittest.TestCase):
+    """Loop 1: pages saved as a single file, Word drafts and exam calendars."""
+
+    def test_mhtml_page_is_read_like_the_web_page(self):
+        text = read_file('data', 'messy', 'eastreach-saved-as-single-file.mhtml')
+        self.assertTrue(FC.looks_like_mhtml(text))
+        p = read('eastreach-saved-as-single-file.mhtml', text)
+        self.assertEqual([p['source']['kind'], p['title'], p['institution'], p['url']], ['mhtml', 'MSc Data Science and Society', 'Eastreach University', 'https://www.eastreach.example.ie/pg/data-science'])
+        self.assertEqual([[d['date'], d['time'], d['zone']] for d in p['dates'] if d['category'] == 'deadline'], [['2027-01-15', '17:00', 'Europe/Dublin'], ['2027-03-15', '17:00', 'Europe/Dublin']])
+        self.assertEqual(p['fees']['application'], {'amount': 35, 'currency': 'EUR'})
+
+    def test_utf8_decoding_replaces_broken_bytes(self):
+        bad = chr(0xfffd)
+        self.assertEqual(FC.utf8_decode([0x43, 0x61, 0x66, 0xc3, 0xa9]), 'Caf' + chr(0xe9))
+        self.assertEqual(FC.utf8_decode([0x41, 0xff, 0x42]), 'A' + bad + 'B')
+        self.assertEqual(FC.utf8_decode([0xe2, 0x82]), bad + bad)
+        self.assertEqual(FC.utf8_decode([0xf0, 0x9f, 0x8e, 0x93]), chr(0xd83c) + chr(0xdf93), 'a surrogate pair, as in a JavaScript string')
+        self.assertEqual(FC.from_js(FC.utf8_decode([0xf0, 0x9f, 0x8e, 0x93])), chr(0x1f393))
+
+    def test_word_document_xml_becomes_paragraphs(self):
+        xml = ('<w:document><w:body><w:p><w:r><w:t>Dear</w:t></w:r><w:r><w:t xml:space="preserve"> committee,</w:t></w:r></w:p><w:p><w:r><w:t>Line&amp;two</w:t>'
+               '<w:tab/><w:t>tabbed</w:t></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del></w:p></w:body></w:document>')
+        self.assertEqual(FC.docx_xml_to_text(xml), 'Dear committee,\nLine&two\ttabbed\n')
+
+    def test_exam_calendar_becomes_busy_periods_ignoring_holidays(self):
+        b = FC.busy_from_ics(read_file('data', 'sample', 'exam-timetable.ics'))
+        self.assertEqual([b['events'], b['examsOnly']], [5, True])
+        self.assertEqual(b['periods'], [{'from': '2027-01-12', 'to': '2027-01-14', 'label': 'Exams (2)'}, {'from': '2027-01-19', 'to': '2027-01-21', 'label': 'Exams (2)'}])
+        all_day = FC.busy_from_ics('BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20270301\nDTEND;VALUE=DATE:20270303\nSUMMARY:Field trip\nEND:VEVENT\nEND:VCALENDAR')
+        self.assertEqual(all_day['periods'], [{'from': '2027-03-01', 'to': '2027-03-02', 'label': 'Field trip'}])
+        self.assertEqual(FC.busy_from_ics('not a calendar')['periods'], [])
+
+    def test_calendar_times_in_utc_are_read_in_your_own_time_zone(self):
+        ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270114T233000Z\nDTEND:20270115T013000Z\nSUMMARY:Online exam\nEND:VEVENT\nEND:VCALENDAR'
+        self.assertEqual(FC.busy_from_ics(ics, 'Asia/Singapore')['periods'], [{'from': '2027-01-15', 'to': '2027-01-15', 'label': 'Online exam'}])
+        self.assertEqual(FC.busy_from_ics(ics, 'Europe/London')['periods'], [{'from': '2027-01-14', 'to': '2027-01-15', 'label': 'Online exam'}])
+        self.assertEqual(FC.busy_from_ics(ics)['periods'], FC.busy_from_ics(ics, 'Europe/London')['periods'], 'no zone: the UTC day as written')
+
+
+class Rereading(unittest.TestCase):
+    """Loop 2: re-reading a page that has changed."""
+
+    def test_lists_what_moved_and_keeps_your_decisions(self):
+        a = sample_page('aldermoor-msc-ai-for-business.html')
+        b = read('aldermoor-msc-ai-for-business-resaved.html', read_file('data', 'messy', 'aldermoor-msc-ai-for-business-resaved.html'))
+        self.assertTrue(FC.same_programme(a, b))
+        a['status'], a['notes'] = 'drafting', 'ask about round 1'
+        a['dates'].append({'id': 'mine', 'date': '2027-01-20', 'time': '09:00', 'zone': 'Europe/London', 'category': 'interview', 'snippet': 'Added by you', 'include': True, 'audience': 'all'})
+        r = FC.apply_reread(a, b, '2026-12-20')
+        self.assertEqual([c['kind'] for c in r['changes']], ['moved', 'statement', 'references'])
+        self.assertRegex(r['changes'][0]['text'], 'Round 2 deadline moved from Thu 28 Jan 2027 12:00 GMT to Thu 4 Feb 2027 12:00 GMT')
+        self.assertEqual([r['programme']['id'], r['programme']['status'], r['programme']['notes']], [a['id'], 'drafting', 'ask about round 1'])
+        self.assertTrue(any(d['id'] == 'mine' for d in r['programme']['dates']), 'dates you added are kept')
+        self.assertEqual(len(r['programme']['history'][0]['changes']), 3)
+        self.assertEqual(FC.compare_programs(a, a), [])
+        self.assertFalse(FC.same_programme(a, sample_page('lowmont-msc-management-technology.txt')))
+
+    def test_history_keeps_the_last_ten_entries(self):
+        a = sample_page('aldermoor-msc-ai-for-business.html')
+        b = read('aldermoor-msc-ai-for-business-resaved.html', read_file('data', 'messy', 'aldermoor-msc-ai-for-business-resaved.html'))
+        a['history'] = [{'day': '2026-11-%02d' % i, 'changes': ['x']} for i in range(1, 11)]
+        h = FC.apply_reread(a, b, '2026-12-20')['programme']['history']
+        self.assertEqual([len(h), h[0]['day'], h[-1]['day']], [10, '2026-11-02', '2026-12-20'])
+        self.assertEqual(FC.apply_reread(a, a, '2026-12-20')['programme']['history'], a['history'], 'no changes, no new entry')
 
 
 class JavaScriptParity(unittest.TestCase):

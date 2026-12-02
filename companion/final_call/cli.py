@@ -25,18 +25,15 @@ import sys
 import unicodedata
 import zipfile
 from typing import List, Optional, Tuple
-from xml.etree import ElementTree
 
 from . import model as M
-from .report import board_text, html_report, out, zone_label
+from .report import board_text, html_report, out
 
-PAGE_EXTS = ('.html', '.htm', '.txt', '.md')
+PAGE_EXTS = ('.html', '.htm', '.mhtml', '.mht', '.txt', '.md')
+SAVE_PAGES_HINT = 'save each page there as .html, .mhtml (Chrome\'s single file), .txt or .md.'
 DRAFT_EXTS = ('.txt', '.md', '.docx')
 FIELD_NAMES = {'institution': 'University', 'title': 'Programme', 'deadline': 'Deadline', 'time': 'Time', 'zone': 'Time zone', 'status': 'Status',
                'fee': 'Application fee', 'url': 'Link', 'notes': 'Notes', 'country': 'Country', 'round': 'Round'}
-CATEGORY_WORDS = {'deadline': 'deadline', 'funding': 'funding deadline', 'open': 'opening date', 'reference': 'reference date', 'decision': 'decision date',
-                  'deposit': 'deposit date', 'interview': 'interview date', 'start': 'start date', 'other': 'date'}
-W_NS = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 
 
 class UserError(Exception):
@@ -93,21 +90,10 @@ def sniff(data: bytes, name: str) -> Optional[str]:
 
 
 def docx_text(data: bytes) -> str:
-    """The paragraph text of a .docx file (word/document.xml), one paragraph per line."""
+    """The text of a .docx: word/document.xml read the way the browser app reads it (model.docx_xml_to_text)."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        root = ElementTree.fromstring(z.read('word/document.xml'))
-    paras = []
-    for p in root.iter(W_NS + 'p'):
-        bits = []
-        for el in p.iter():
-            if el.tag == W_NS + 't':
-                bits.append(el.text or '')
-            elif el.tag == W_NS + 'tab':
-                bits.append('\t')
-            elif el.tag in (W_NS + 'br', W_NS + 'cr'):
-                bits.append('\n')
-        paras.append(''.join(bits))
-    return '\n'.join(paras)
+        xml = z.read('word/document.xml')
+    return M.docx_xml_to_text(xml.decode('utf-8-sig', errors='replace'))
 
 
 def scan_folder(folder: str, exts: Tuple[str, ...], kind: str) -> Tuple[List[dict], List[Tuple[str, str]]]:
@@ -136,7 +122,7 @@ def scan_folder(folder: str, exts: Tuple[str, ...], kind: str) -> Tuple[List[dic
         if ext == '.docx' and ext in exts:
             try:
                 text, note = docx_text(data), ''
-            except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError):
+            except (zipfile.BadZipFile, KeyError, ValueError, RuntimeError, NotImplementedError, EOFError):
                 skipped.append((name, 'not a Word document that can be read (it may be damaged or password protected)'))
                 continue
         elif ext not in exts:
@@ -246,17 +232,11 @@ def programme_key(p: dict) -> str:
 
 
 def match_page(name: str, page: dict, programmes: List[dict], taken: set) -> Optional[dict]:
+    """The plan's programme for a re-read page: the same file name, else model.same_programme."""
     for p in programmes:
         if p['id'] not in taken and (p.get('source') or {}).get('name') == name:
             return p
-    best, best_score = None, 0
-    for p in programmes:
-        if p['id'] in taken:
-            continue
-        s = M.similarity(p.get('institution'), page.get('institution')) * 0.6 + M.similarity(p.get('title'), page.get('title')) * 0.4
-        if s > best_score:
-            best, best_score = p, s
-    return best if best_score >= 0.5 else None
+    return next((p for p in programmes if p['id'] not in taken and M.same_programme(p, page)), None)
 
 
 # ------------------------------------------------------------------ extract
@@ -265,7 +245,7 @@ def cmd_extract(args) -> int:
     if not pages:
         for name, why in skipped:
             say('  skipped %s: %s.' % (name, why))
-        raise UserError('No programme pages to read in %s: save each page there as .html, .htm, .txt or .md.' % args.pages_dir)
+        raise UserError('No programme pages to read in %s: %s' % (args.pages_dir, SAVE_PAGES_HINT))
     # nowMs pins 'now' so the two builds below (before and after linking drafts) agree
     inputs = {'asOf': args.as_of, 'nowMs': M.as_of_ms_of({'asOf': None}), 'pages': [{'name': p['name'], 'text': p['text']} for p in pages]}
     if args.tracker:
@@ -277,6 +257,13 @@ def cmd_extract(args) -> int:
         if not isinstance(profile, dict):
             raise UserError('%s should hold your details as a JSON object ({"name": ..., "timeZone": ...}).' % args.profile)
         inputs['profile'] = profile
+    busy_info, ics_text = None, None
+    if args.exams:
+        data = read_bytes(args.exams, 'exam calendar')
+        what = sniff(data, args.exams)
+        if what:
+            raise UserError('%s is %s, not a calendar: export the timetable from your student portal as .ics.' % (args.exams, what))
+        ics_text = decode(data)[0]
     drafts, draft_skips = scan_folder(args.drafts, DRAFT_EXTS, 'drafts') if args.drafts else ([], [])
     built = M.build_project(inputs)
     if drafts:
@@ -288,12 +275,18 @@ def cmd_extract(args) -> int:
             inputs['drafts'].append({'name': d['name'], 'text': d['text'], 'programmes': [programme_key(p) for p in hits]})
         built = M.build_project(inputs)
     project, report = built['project'], built['report']
+    if ics_text is not None:
+        busy_info = M.busy_from_ics(ics_text, project['profile'].get('timeZone') or 'Europe/London')
+    added_busy = add_busy(project['profile'], busy_info) if busy_info else []
 
     say('Read %d page%s from %s:' % (len(pages), '' if len(pages) == 1 else 's', args.pages_dir))
     for pg, rep in zip(pages, report['pages']):
         say('  %s' % pg['name'], '      %s: %s, %d date%s found' % (rep['institution'], rep['title'], rep['dates'], '' if rep['dates'] == 1 else 's'))
         if pg['note']:
             say('      note: %s' % pg['note'])
+        prog = next((p for p in project['programmes'] if p['id'] == rep['id']), {})
+        if (prog.get('source') or {}).get('kind') == 'mhtml':
+            say('      saved as a single file (.mhtml)' + (' from %s' % prog['url'] if prog.get('url') else ''))
         for w in rep['warnings']:
             say('      warning: %s' % w)
     for name, why in skipped:
@@ -315,6 +308,15 @@ def cmd_extract(args) -> int:
         say('', 'Referees %s: %d read%s' % (args.referees, len(refs), (' (' + '; '.join('%s, %s' % (r['name'], r['kind']) for r in refs) + ')') if refs else ''))
         for pr in report['referees'] or []:
             say('  line %s: %s' % (pr['line'], pr['reason']))
+    if busy_info:
+        say('', 'Exam calendar %s: %d event%s, %s.' % (args.exams, busy_info['events'], '' if busy_info['events'] == 1 else 's',
+                                                    'exams only' if busy_info['examsOnly'] else 'no exams named, so every event counts'))
+        if not busy_info['periods']:
+            say('  It has no events with dates in it, so nothing was added.')
+        elif not added_busy:
+            say('  Its busy periods are already covered by those in your details.')
+        for b in added_busy:
+            say('  added busy period: %s to %s (%s)' % (M.fmt_day(M.tt_local(b['from'])), M.fmt_day(M.tt_local(b['to'])), b['label']))
     if args.drafts:
         say('', 'Drafts from %s:' % args.drafts)
         for name, why in draft_skips:
@@ -331,6 +333,19 @@ def cmd_extract(args) -> int:
            len(project['referees']), '' if len(project['referees']) == 1 else 's', len(project['drafts']), '' if len(project['drafts']) == 1 else 's',
            ', dates worked out as at ' + args.as_of if args.as_of else ''))
     return 0
+
+
+def add_busy(profile: dict, info: dict) -> List[dict]:
+    """Busy periods from an exam calendar, skipping any already covered by one there, as the browser app does."""
+    busy = profile.get('busy')
+    if not isinstance(busy, list):
+        busy = profile['busy'] = []
+    added = []
+    for p in info['periods']:
+        if not any(isinstance(x.get('from'), str) and isinstance(x.get('to'), str) and x['from'] <= p['from'] and x['to'] >= p['to'] for x in busy if isinstance(x, dict)):
+            busy.append(p)
+            added.append(p)
+    return added
 
 
 # ------------------------------------------------------------------ board, digest, export, report
@@ -474,81 +489,17 @@ def cmd_check_drafts(args) -> int:
 
 
 # ------------------------------------------------------------------ recheck
-def _date_label(d: dict) -> str:
-    rnd = (d.get('round') or {}).get('label')
-    aud = d.get('audience')
-    return (rnd + ' ' if rnd else '') + CATEGORY_WORDS.get(d.get('category'), 'date') + (' for %s applicants' % aud if aud in ('home', 'international') else '')
-
-
-def _when(d: dict) -> str:
-    return M.fmt_day(M.tt_local(d['date'])) + (' ' + d['time'] if d.get('time') else '')
-
-
-def _refs(p: dict) -> str:
-    r = p.get('references')
-    if not r:
-        return 'not stated'
-    if r.get('none'):
-        return 'none needed'
-    return M.jstr(r.get('count')) + (' (%s academic)' % M.jstr(r['academic']) if r.get('academic') else '') if r.get('count') is not None else 'not stated'
-
-
-def _fee(p: dict) -> str:
-    f = p.get('fees') or {}
-    return M.fmt_money(f['application']['amount'], f['application']['currency']) if f.get('application') else ('none' if f.get('none') else 'not stated')
-
-
-def _tuition(p: dict) -> str:
-    return '; '.join('%s %s' % (t['audience'], M.fmt_money(t['amount'], t['currency'])) for t in (p.get('fees') or {}).get('tuition') or []) or 'not stated'
-
-
-def compare_programme(old: dict, new: dict) -> List[str]:
-    """Plain-English differences between a programme in the plan and a fresh read of its page."""
-    changes = []
-    page_dates = [d for d in old.get('dates') or [] if not d.get('derived') and not M.jstr(d.get('snippet')).startswith('From your tracker')]
-    olds, news = page_dates[:], list(new['dates'])
-    for d in page_dates:   # the same date still there
-        twin = next((n for n in news if n['date'] == d['date'] and n['category'] == d['category']), None)
-        if twin:
-            olds.remove(d)
-            news.remove(twin)
-            if (twin.get('time') or '') != (d.get('time') or ''):
-                changes.append('the time of the %s on %s changed from %s to %s.' % (_date_label(d), M.fmt_day(M.tt_local(d['date'])), d.get('time') or 'none given', twin.get('time') or 'none given'))
-            if twin.get('zone') != d.get('zone'):
-                changes.append('the time zone of the %s on %s changed from %s to %s.' % (_date_label(d), M.fmt_day(M.tt_local(d['date'])), zone_label(d.get('zone')), zone_label(twin.get('zone'))))
-    for d in olds[:]:   # the same kind of date, now on another day
-        key = (d.get('category'), (d.get('round') or {}).get('label'), d.get('audience'))
-        twin = next((n for n in news if (n.get('category'), (n.get('round') or {}).get('label'), n.get('audience')) == key), None)
-        if twin:
-            olds.remove(d)
-            news.remove(twin)
-            changes.append('the %s moved from %s to %s.' % (_date_label(d), _when(d), _when(twin)))
-            if twin.get('zone') != d.get('zone'):
-                changes.append('its time zone changed from %s to %s.' % (zone_label(d.get('zone')), zone_label(twin.get('zone'))))
-    for d in olds:
-        changes.append('the %s on %s is no longer on the page.' % (_date_label(d), _when(d)))
-    for n in news:
-        changes.append('new %s: %s (%s).' % (_date_label(n), _when(n), zone_label(n.get('zone'))))
-    old_lim = M.describe_limit(((old.get('documents') or {}).get('statement') or {}).get('limit')) if (old.get('documents') or {}).get('statement') else 'no statement'
-    new_lim = M.describe_limit(new['documents']['statement']['limit']) if new['documents'].get('statement') else 'no statement'
-    if old_lim != new_lim:
-        changes.append('the statement limit changed from %s to %s.' % (old_lim, new_lim))
-    for label, f in (('references', _refs), ('application fee', _fee), ('tuition fees', _tuition)):
-        if f(old) != f(new):
-            changes.append('%s changed from %s to %s.' % (label, f(old), f(new)))
-    return [out(c[:1].upper() + c[1:]) for c in changes]
-
-
 def cmd_recheck(args) -> int:
     project = load_plan(args.plan)
     pages, skipped = scan_folder(args.pages_dir, PAGE_EXTS, 'pages')
     for name, why in skipped:
         say('  skipped %s: %s.' % (name, why))
     if not pages:
-        raise UserError('No programme pages to read in %s: save each page there as .html, .htm, .txt or .md.' % args.pages_dir)
+        raise UserError('No programme pages to read in %s: %s' % (args.pages_dir, SAVE_PAGES_HINT))
     tz = project['profile'].get('timeZone') or 'Europe/London'
-    as_of_local = M.utc_to_local(tz, M.as_of_ms_of(project))
-    taken, found, report = set(), 0, []
+    as_of_ms = M.as_of_ms_of(dict(project, asOf=args.as_of) if args.as_of else project)
+    as_of_local = M.utc_to_local(tz, as_of_ms)
+    taken, report, updates = set(), [], []
     for pg in pages:
         new = M.read_programme({'name': pg['name'], 'text': pg['text']}, as_of_local, {'userZone': tz})
         old = match_page(pg['name'], new, project['programmes'], taken)
@@ -556,21 +507,32 @@ def cmd_recheck(args) -> int:
             report.append((pg['name'], ['Not in the plan yet: %s, %s. Run extract again to add it.' % (out(new['institution']), out(new['title']))]))
             continue
         taken.add(old['id'])
-        changes = compare_programme(old, new)
+        changes = M.compare_programs(old, new)
         if changes:
-            report.append(('%s (%s)' % (out(old.get('institution')), pg['name']), changes))
+            report.append(('%s (%s)' % (out(old.get('institution')), pg['name']), [out(c['text']) for c in changes]))
+            updates.append((old, new))
+    found = sum(len(changes) for _, changes in report)
     for name, changes in report:
-        found += len(changes)
         say(name)
         for c in changes:
             say('  - ' + c)
-    unread = [p for p in project['programmes'] if p['id'] not in taken and (p.get('source') or {}).get('kind') in ('html', 'text')]
     if not report:
         say('No changes: %d page%s match the plan.' % (len(taken), '' if len(taken) == 1 else 's'))
     else:
-        say('', '%d change%s found. Update the plan in the browser app or run extract again.' % (found, '' if found == 1 else 's'))
-    for p in unread:
-        say('Not checked (no saved page called %s): %s.' % (out(p['source']['name']), out(p.get('institution'))))
+        say('', '%d change%s found.%s' % (found, '' if found == 1 else 's', '' if args.apply else ' Run recheck again with --apply to save them into the plan, or update it in the browser app.'))
+    for p in project['programmes']:
+        if p['id'] not in taken and (p.get('source') or {}).get('kind') in ('html', 'mhtml', 'text'):
+            say('Not checked (no saved page called %s): %s.' % (out(p['source']['name']), out(p.get('institution'))))
+    if args.apply:
+        if updates:
+            today = args.as_of[:10] if args.as_of else M.local_day_of(M.as_of_ms_of({'profile': project['profile']}), tz)
+            for old, new in updates:
+                project['programmes'][project['programmes'].index(old)] = M.apply_reread(old, new, today)['programme']
+            write_text(args.plan, M.serialise(project))
+            say('Saved the updated plan to %s: %d programme%s re-read. Statuses, notes, dates you added and links to referees and drafts were kept; the changes are in each programme\'s history (%s).'
+                % (args.plan, len(updates), '' if len(updates) == 1 else 's', today))
+        else:
+            say('Nothing to save in %s.' % args.plan)
     return 2 if report else 0
 
 
@@ -592,11 +554,12 @@ def build_parser() -> Parser:
     as_of_help = 'work as if it were this date and time in your own time zone (YYYY-MM-DD or YYYY-MM-DDTHH:MM); by default the plan\'s fixed date, else now'
 
     p = sub.add_parser('extract', help='read a folder of saved pages (plus tracker, referees, profile and drafts) into a plan file',
-                       description='Read every .html, .htm, .txt and .md page in PAGES_DIR and write a plan file the browser app can open. Other files are skipped with a note.')
+                       description='Read every .html, .htm, .mhtml, .mht, .txt and .md page in PAGES_DIR and write a plan file the browser app can open. Other files are skipped with a note.')
     p.add_argument('pages_dir', metavar='PAGES_DIR', help='folder of saved programme pages')
     p.add_argument('--tracker', metavar='CSV', help='your own tracker spreadsheet saved as CSV (any columns)')
     p.add_argument('--referees', metavar='CSV', help='your referees: a CSV with Name, Role, Type, Email and Time zone, or one per line')
     p.add_argument('--profile', metavar='JSON', help='your details (time zone, home country, degree, English test) as JSON')
+    p.add_argument('--exams', metavar='ICS', help='an exam timetable or other calendar (.ics): its exam periods are added to your details as busy weeks')
     p.add_argument('--drafts', metavar='DIR', help='folder of statement drafts (.txt, .md or .docx), linked by the university named in the file name or the text')
     p.add_argument('--as-of', type=as_of_arg, metavar='DATE', help='fix the date the plan is worked out from (YYYY-MM-DD or YYYY-MM-DDTHH:MM); by default now')
     p.add_argument('-o', '--out', required=True, metavar='PLAN', help='the plan file to write (.json)')
@@ -626,9 +589,11 @@ def build_parser() -> Parser:
     p.add_argument('--out', default='drafts-report.md', metavar='FILE', help='Markdown report to write (default drafts-report.md)')
     p.set_defaults(func=cmd_check_drafts)
 
-    p = sub.add_parser('recheck', help='compare freshly saved pages with the plan', description='Read the pages in PAGES_DIR again and say what changed since the plan was made: dates added, removed or moved, times and time zones, statement limits, references and fees. Exit status 0 means no changes, 2 means changes were found.')
+    p = sub.add_parser('recheck', help='compare freshly saved pages with the plan', description='Read the pages in PAGES_DIR again and say what changed since the plan was made, in the same words as the browser app: dates added, removed or moved (with their times and zones), statement limits and questions, references, documents, fees and entry requirements. Exit status 0 means no changes, 2 means changes were found.')
     p.add_argument('plan', metavar='PLAN', help='plan file (.json)')
     p.add_argument('pages_dir', metavar='PAGES_DIR', help='folder of saved programme pages')
+    p.add_argument('--apply', action='store_true', help="save the changes into PLAN, keeping your statuses, notes, dates you added and the programme ids, and note them in each programme's history")
+    p.add_argument('--as-of', type=as_of_arg, metavar='DATE', help="read the pages as at this date (YYYY-MM-DD or YYYY-MM-DDTHH:MM) and date the history entry with it; by default the plan's fixed date for reading and today for the history")
     p.set_defaults(func=cmd_recheck)
 
     p = sub.add_parser('report', help='write a printable HTML summary for a careers adviser', description='Write a standalone HTML page (no scripts, nothing fetched from the internet) with the board, the checks for each programme, the referee emails and the to-do list.')
