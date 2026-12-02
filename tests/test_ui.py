@@ -129,7 +129,7 @@ class AppTest(unittest.TestCase):
         self.assertIn("columns read as", text)
         self.assertIn("next spring", text)
         self.assertIn("No university or programme name", text)
-        self.assertIn("1 Word document", text)
+        self.assertIn("1 statement draft", text)
         self.assertIn("2 busy periods", text)
         self.assertIn("not-a-page.bin", text)
         page.click("#tab-statements")

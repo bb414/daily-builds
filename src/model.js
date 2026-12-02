@@ -79,11 +79,11 @@ var FinalCall = (function () {
     'Europe/Stockholm': { std: 60, rule: 'EU', abbr: ['CET', 'CEST'], label: 'Central European time (Stockholm)', country: 'Sweden' },
     'Europe/Warsaw': { std: 60, rule: 'EU', abbr: ['CET', 'CEST'], label: 'Central European time (Warsaw)', country: 'Poland' },
     'Europe/Helsinki': { std: 120, rule: 'EU', abbr: ['EET', 'EEST'], label: 'Eastern European time (Helsinki)', country: 'Finland' },
-    'America/New_York': { std: -300, rule: 'US', abbr: ['EST', 'EDT'], label: 'US Eastern time (New York)', country: 'United States' },
+    'America/New_York': { std: -300, rule: 'US', abbr: ['EST', 'EDT'], label: 'Eastern time (New York)', country: null },
     'America/Toronto': { std: -300, rule: 'US', abbr: ['EST', 'EDT'], label: 'Eastern time (Toronto)', country: 'Canada' },
-    'America/Chicago': { std: -360, rule: 'US', abbr: ['CST', 'CDT'], label: 'US Central time (Chicago)', country: 'United States' },
-    'America/Denver': { std: -420, rule: 'US', abbr: ['MST', 'MDT'], label: 'US Mountain time (Denver)', country: 'United States' },
-    'America/Los_Angeles': { std: -480, rule: 'US', abbr: ['PST', 'PDT'], label: 'US Pacific time (Los Angeles)', country: 'United States' },
+    'America/Chicago': { std: -360, rule: 'US', abbr: ['CST', 'CDT'], label: 'Central time (Chicago, Winnipeg)', country: null },
+    'America/Denver': { std: -420, rule: 'US', abbr: ['MST', 'MDT'], label: 'Mountain time (Denver, Calgary)', country: null },
+    'America/Los_Angeles': { std: -480, rule: 'US', abbr: ['PST', 'PDT'], label: 'Pacific time (Los Angeles, Vancouver)', country: null },
     'Asia/Singapore': { std: 480, rule: null, abbr: ['SGT', 'SGT'], label: 'Singapore time', country: 'Singapore' },
     'Asia/Hong_Kong': { std: 480, rule: null, abbr: ['HKT', 'HKT'], label: 'Hong Kong time', country: 'Hong Kong' },
     'Asia/Shanghai': { std: 480, rule: null, abbr: ['CST', 'CST'], label: 'China time (Shanghai)', country: 'China' },
@@ -245,7 +245,7 @@ var FinalCall = (function () {
       l = l.replace(/^(\|\s*)+/, '').replace(/(\s*\|)+$/, '');
       l = squash(l);
       if (!l) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
-      if (JUNK_LINE.test(l)) continue;
+      if (JUNK_LINE.test(l) || /^[\s|:\-]+$/.test(l)) continue;
       out.push(l);
     }
     while (out.length && out[out.length - 1] === '') out.pop();
@@ -395,20 +395,38 @@ var FinalCall = (function () {
   function isHeading(line) {
     return line.length <= 80 && !/[.;,]$/.test(line) && !/\d{4}/.test(line) && line.split(' ').length <= 10 && !/^- /.test(line);
   }
+  // A table row is one segment that remembers the table's header cells, so a date
+  // in an "Offers released" column is read as a decision, not a deadline.
+  function cellsOf(line) { return line.split(' | ').map(trim); }
   function segment(text) {
     var lines = text.split('\n');
     var segs = [];
     var heading = '';
     var headingAge = 99;
+    var columns = null;
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
       if (!line) { headingAge++; continue; }
-      if (isHeading(line) && !/:\s*\S/.test(line)) { heading = line; headingAge = 0; segs.push({ text: line, heading: '', line: i, isHeading: true }); continue; }
-      var parts = splitSentences(line.replace(/^- /, ''));
-      for (var j = 0; j < parts.length; j++) segs.push({ text: parts[j], heading: headingAge <= 8 ? heading : '', line: i, isHeading: false });
+      var isRow = line.indexOf(' | ') >= 0;
+      if (!isRow) columns = null;
+      if (isRow && !findDates(line).length && !/\d{3,}/.test(line) && cellsOf(line).every(function (c) { return c.length <= 60; })) {
+        columns = cellsOf(line);
+        segs.push({ text: line, heading: '', line: i, isHeading: true });
+        continue;
+      }
+      if (isHeading(line) && !/:\s*\S/.test(line) && !isRow) { heading = line; headingAge = 0; segs.push({ text: line, heading: '', line: i, isHeading: true }); continue; }
+      var parts = isRow ? [line] : splitSentences(line.replace(/^- /, ''));
+      for (var j = 0; j < parts.length; j++) segs.push({ text: parts[j], heading: headingAge <= 8 ? heading : '', line: i, isHeading: false, columns: isRow ? columns : null });
       headingAge++;
     }
     return segs;
+  }
+  function columnAt(seg, index) {
+    if (!seg.columns) return '';
+    var n = seg.text.slice(0, index).split(' | ').length - 1;
+    // a header row with an empty first cell loses it when cleaned: line the columns up from the right
+    var off = seg.text.split(' | ').length - seg.columns.length;
+    return seg.columns[n - Math.max(0, off)] || '';
   }
 
   // ------------------------------------------------------------------ dates and times in prose
@@ -535,7 +553,7 @@ var FinalCall = (function () {
     [/\bKST\b|\bKorea(?:n)? (?:standard )?time\b/i, 'Asia/Seoul'],
     [/\bIndia(?:n)? (?:standard )?time\b|\bIST\b/i, 'Asia/Kolkata'],
     [/\bGulf (?:standard )?time\b|\b(?:Dubai|UAE) time\b/i, 'Asia/Dubai'],
-    [/\bAE[DS]T\b|\bAustralian Eastern\b|\bSydney time\b/i, 'Australia/Sydney'],
+    [/\bAE[DS]T\b|\bAustralian Eastern\b|\b(?:Sydney|Melbourne|Canberra) time\b/i, 'Australia/Sydney'],
     [/\bNZ[DS]T\b|\bNew Zealand time\b/i, 'Pacific/Auckland'],
     [/\bAoE\b|\bAnywhere on Earth\b/i, 'AoE'],
     [/\bE[SD]?T\b|\bEastern (?:Standard |Daylight )?Time\b|\bNew York time\b/, 'America/New_York'],
@@ -565,9 +583,9 @@ var FinalCall = (function () {
     reference: /\breferees?\b|\breferences?\b|recommend(?:ation|er)s?|referee reports?/i,
     deposit: /\bdeposit\b|accept (?:your|the|an) offer|confirm (?:your )?place|respond to (?:your|the) offer|secure (?:your|a) place/i,
     interview: /interview/i,
-    decision: /decisions?\b|released by|announced|notif|outcome|hear back|be informed|offers? (?:will be|are) (?:made|released|sent)|results? (?:will be|are) (?:released|published)/i,
+    decision: /decisions?\b|released by|announced|offers? (?:released|sent|made|issued)|notif|outcome|hear back|be informed|offers? (?:will be|are) (?:made|released|sent)|results? (?:will be|are) (?:released|published)/i,
     open: /\b(?:applications?|portal|system)\s+(?:will\s+)?(?:open|opens|re-?opens)\b(?!\s+until)|\bopens? on\b|\bopen from\b|\bfrom\b(?=[^.]*\bto\b)/i,
-    deadline: /deadline|closing date|\bclos(?:e|es|ed|ing)\b|apply by|applications? (?:must|should) (?:be|reach)|submit(?:ted)?\b[^.]{0,40}\bby\b|\bby\b\s*$|last (?:date|day)|\bdue\b|cut-?off|no later than|open until|until\b|\bround\b|\bstage \d/i,
+    deadline: /deadline|closing date|\bclos(?:e|es|ed|ing)\b|apply by|applications? (?:must|should) (?:be|reach)|submit(?:ted)?\b[^.]{0,40}\bby\b|\bby\b\s*$|last (?:date|day)|\bdue\b|cut-?off|no later than|(?:open|accepted|received|runs?|apply)\s+until\b|\bround\b|\bstage \d/i,
     start: /\bstarts?\b|\bbegins?\b|commenc|induction|welcome week|orientation|teaching begins|\bintake\b|start date/i
   };
   var CAT_ORDER = ['funding', 'reference', 'deposit', 'interview', 'decision', 'open', 'deadline', 'start'];
@@ -600,13 +618,13 @@ var FinalCall = (function () {
     if (m) { var n = /\d/.test(m[1]) ? parseInt(m[1], 10) : ROUND_WORD[lower(m[1])]; return { n: n, label: 'Round ' + n }; }
     m = /\b(first|second|third|fourth)\s+(?:round|deadline|stage)\b/i.exec(text);
     if (m) { var n2 = ROUND_WORD[lower(m[1])]; return { n: n2, label: 'Round ' + n2 }; }
-    m = /\b(early|priority|regular|final|late)\s+(?:deadline|round|decision|application|consideration)\b/i.exec(text);
+    m = /\b(early|priority|regular|final|late|main|standard|general)\s+(?:deadline|round|decision|application|consideration)\b/i.exec(text);
     if (m) { var w = lower(m[1]); return { n: w === 'early' || w === 'priority' ? 1 : null, label: w.charAt(0).toUpperCase() + w.slice(1) }; }
     return null;
   }
   function audienceOf(text) {
     var intl = /\binternational\b|\boverseas\b|non-eu\b|non-uk\b|outside the (?:uk|eu|eea)|visa/i.test(text);
-    var home = /\bhome\b(?! page)|\buk (?:applicants|students|residents)\b|\beu(?:\/eea)? (?:applicants|students)\b|\bdomestic\b|\blocal (?:applicants|students)\b/i.test(text);
+    var home = /\bhome\b(?! page)|\buk (?:applicants|students|residents)\b|\beu(?:\/eea)? (?:applicants|students)\b|\bdomestic\b|\blocal (?:applicants|students)\b|\bcitizens\b|permanent residents?|\bnationals\b|settled status/i.test(text);
     if (intl && !home) return 'international';
     if (home && !intl) return 'home';
     return 'all';
@@ -617,7 +635,7 @@ var FinalCall = (function () {
     { key: 'cv', label: 'CV', re: /\b(?:cv|c\.v\.|curriculum vitae|r[e\u00e9]sum[e\u00e9])(?![a-z])/i, tailored: false },
     { key: 'transcript', label: 'Transcripts', re: /\btranscripts?\b|\bacademic records?\b|\bmark ?sheets?\b/i, tailored: false },
     { key: 'certificate', label: 'Degree certificate', re: /degree certificates?|graduation certificates?|\bdiplomas?\b(?! supplement)/i, tailored: false },
-    { key: 'statement', label: 'Statement', re: /personal statement|statement of purpose|motivation(?:al)? (?:letter|statement)|letter of motivation|supporting statement|cover(?:ing)? letter|admissions essay|essay questions?/i, tailored: true },
+    { key: 'statement', label: 'Statement', re: /personal statement|statement of purpose|statement of intent|statement of interest|letter of intent|motivation(?:al)? (?:letter|statement)|letter of motivation|statement of motivation|supporting statement|cover(?:ing)? letter|admissions essay|personal essay|essay questions?/i, tailored: true },
     { key: 'proposal', label: 'Research proposal', re: /research proposal|research statement/i, tailored: true },
     { key: 'writing', label: 'Writing sample', re: /writing sample|sample of (?:your )?(?:academic )?writing|piece of written work|an essay of/i, tailored: true },
     { key: 'portfolio', label: 'Portfolio', re: /\bportfolio\b/i, tailored: true },
@@ -665,11 +683,11 @@ var FinalCall = (function () {
   }
 
   var TOPICS = [
-    { key: 'why-programme', label: 'Why this programme', re: /why (?:do )?you want|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)/i, words: ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort', 'open day', 'applied project', 'fits what i want'] },
-    { key: 'why-field', label: 'Why the field matters to you', re: /matter to you|your interest in|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+/i, words: ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care', 'is why i want', 'interest in', 'why i want'] },
+    { key: 'why-programme', label: 'Why this programme', re: /why (?:do )?you want|why you (?:have )?cho(?:sen|se)|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)/i, words: ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort', 'open day', 'applied project', 'fits what i want', 'chosen', 'i have chosen', 'i chose', 'why i chose'] },
+    { key: 'why-field', label: 'Why the field matters to you', re: /matter to you|your interest in|motivation for studying|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+/i, words: ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care', 'is why i want', 'interest in', 'why i want'] },
     { key: 'experience', label: 'Relevant experience', re: /experience|prepared you|background|volunteer|internship|work (?:experience|history)|relevant (?:study|work)/i, words: ['experience', 'internship', 'worked', 'project', 'volunteer', 'led', 'team', 'built', 'prepared me'] },
     { key: 'academic', label: 'Academic background', re: /academic (?:background|record|preparation)|coursework|modules?|relevant study|quantitative/i, words: ['dissertation', 'module', 'degree', 'studied', 'coursework', 'grade', 'research', 'first-class', 'marks'] },
-    { key: 'problems', label: 'Problems or research interests', re: /problems?|research interests?|questions? you (?:want|would)|topics? you want|work on/i, words: ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle', 'want to work on', 'like to understand', 'like to explore'] },
+    { key: 'problems', label: 'Problems or research interests', re: /problems?|research interests?|questions? you (?:want|would)|topics? you want|work on/i, words: ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle', 'want to work on', 'like to understand', 'like to explore', 'research interest', 'would like to work on'] },
     { key: 'career', label: 'Career goals', re: /career|after graduat|hope to do|professional goals?|future plans|do next|long-term|goals?\b/i, words: ['career', 'graduat', 'future', 'goal', 'aim', 'role', 'next', 'after graduat', 'longer term', 'long term', 'hope to work', 'hope to join'] },
     { key: 'contribution', label: 'What you would bring', re: /contribute|bring to|add to the (?:class|cohort)|diversity|community/i, words: ['contribute', 'bring', 'cohort', 'class', 'peers', 'society', 'share', 'would bring', 'study groups'] }
   ];
@@ -689,15 +707,19 @@ var FinalCall = (function () {
     [/\bIreland\b/, 'Ireland'],
     [/\bFrance\b/, 'France'],
     [/\bCzech(?:ia| Republic)\b/, 'Czechia'],
-    [/\bCanada\b/, 'Canada'],
-    [/\bAustralia\b|\bA\$/, 'Australia'],
+    [/\bCanada\b|\bVancouver\b|\bToronto\b|\bMontr[e\u00e9]al\b|\bBritish Columbia\b|\bOntario\b|\bQuebec\b|\bC\$|\bCAD\b/, 'Canada'],
+    [/\bAustralia\b|\bMelbourne\b|\bSydney\b|\bBrisbane\b|\bA\$|\bAUD\b/, 'Australia'],
+    [/\bNew Zealand\b|\bAuckland\b|\bWellington\b|\bNZ\$|\bNZD\b/, 'New Zealand'],
     [/\bHong Kong\b|\bHK\$/, 'Hong Kong']
   ];
   var COUNTRY_ZONE = { 'United Kingdom': 'Europe/London', 'Switzerland': 'Europe/Zurich', 'Singapore': 'Asia/Singapore', 'United States': 'America/New_York', 'Germany': 'Europe/Berlin', 'Netherlands': 'Europe/Amsterdam', 'Ireland': 'Europe/Dublin', 'France': 'Europe/Paris', 'Czechia': 'Europe/Prague', 'Canada': 'America/Toronto', 'Australia': 'Australia/Sydney', 'Hong Kong': 'Asia/Hong_Kong', 'Spain': 'Europe/Madrid', 'Italy': 'Europe/Rome', 'Sweden': 'Europe/Stockholm', 'Poland': 'Europe/Warsaw', 'Finland': 'Europe/Helsinki', 'Portugal': 'Europe/Lisbon', 'Japan': 'Asia/Tokyo', 'South Korea': 'Asia/Seoul', 'India': 'Asia/Kolkata', 'China': 'Asia/Shanghai', 'New Zealand': 'Pacific/Auckland', 'United Arab Emirates': 'Asia/Dubai' };
   var COUNTRIES = Object.keys(COUNTRY_ZONE).sort();
   var ENGLISH_MAJORITY = ['United Kingdom', 'Ireland', 'United States', 'Canada', 'Australia', 'New Zealand'];
-  function guessCountry(text) {
+  function guessCountry(text, zoneCountry) {
     var counts = {};
+    if (zoneCountry) counts[zoneCountry] = 2;
+    // "a UK upper second class degree" describes the applicant, not where the course is
+    text = String(text).replace(/\bUK (?:upper|lower|first|2:1|2:2|honours|bachelor|degree|equivalent)/gi, ' ');
     for (var i = 0; i < COUNTRY_CLUES.length; i++) {
       var re = new RegExp(COUNTRY_CLUES[i][0].source, 'g');
       var n = (text.match(re) || []).length;
@@ -708,12 +730,13 @@ var FinalCall = (function () {
     return best;
   }
 
-  var CURRENCY = '(\u00a3|\u20ac|S\\$|HK\\$|A\\$|C\\$|US\\$|\\$|CHF|SGD|USD|GBP|EUR|CZK)';
+  var CURRENCY = '((?:AUD|CAD|NZD|USD|SGD|HKD|AU|NZ|US)\\s?\\$|\u00a3|\u20ac|S\\$|HK\\$|A\\$|C\\$|\\$|CHF|SGD|USD|GBP|EUR|CZK|AUD|CAD|NZD|HKD)';
   function normCurrency(c) {
-    var map = { '\u00a3': 'GBP', '\u20ac': 'EUR', 'S$': 'SGD', 'HK$': 'HKD', 'A$': 'AUD', 'C$': 'CAD', 'US$': 'USD', '$': 'USD' };
-    return map[c] || String(c).toUpperCase();
+    var k = String(c).replace(/\s+/g, '');
+    var map = { '\u00a3': 'GBP', '\u20ac': 'EUR', 'S$': 'SGD', 'HK$': 'HKD', 'A$': 'AUD', 'AU$': 'AUD', 'C$': 'CAD', 'US$': 'USD', 'NZ$': 'NZD', '$': 'USD', 'AUD$': 'AUD', 'CAD$': 'CAD', 'NZD$': 'NZD', 'USD$': 'USD', 'SGD$': 'SGD', 'HKD$': 'HKD' };
+    return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : k.toUpperCase();
   }
-  var CURRENCY_SIGN = { GBP: '\u00a3', EUR: '\u20ac', USD: '$', SGD: 'S$', HKD: 'HK$', AUD: 'A$', CAD: 'C$', CHF: 'CHF ', CZK: 'CZK ' };
+  var CURRENCY_SIGN = { GBP: '\u00a3', EUR: '\u20ac', USD: '$', SGD: 'S$', HKD: 'HK$', AUD: 'A$', CAD: 'C$', NZD: 'NZ$', CHF: 'CHF ', CZK: 'CZK ' };
   function fmtMoney(amount, cur) {
     var sign = CURRENCY_SIGN[cur] || (cur + ' ');
     var s = Math.round(amount) === amount ? amount.toLocaleString('en-GB') : amount.toFixed(2);
@@ -797,9 +820,13 @@ var FinalCall = (function () {
   function parseReferences(segs) {
     var r = { count: null, academic: 0, professional: 0, method: null, due: null, snippet: '', none: false };
     var REF = /\breferences?\b|\breferees?\b|recommendations?\b|letters? of (?:recommendation|reference)|recommenders?|referee reports?/i;
+    var lastRef = -10;
     for (var i = 0; i < segs.length; i++) {
       var t = segs[i].text;
-      if (!REF.test(t)) continue;
+      // "Two referees. At least one must be an academic who has taught you."
+      var follows = !REF.test(t) && i - lastRef <= 2 && /^(?:at least|one|two|both|of these|they|these|at most)\b/i.test(t) && /academic|professor|lecturer|faculty|professional|employer|tutor/i.test(t);
+      if (!REF.test(t) && !follows) continue;
+      if (!follows) lastRef = i;
       if (/references?/i.test(t) && /\bcheck\b|reference (?:number|code)|for reference|with reference to|in reference to/i.test(t) && !/referee|letter|academic reference/i.test(t)) continue;
       if (!r.snippet) r.snippet = t;
       if (/(?:do not|don't|does not|doesn't|no) (?:need to )?(?:provide|require|submit|ask for)?\s*(?:any )?(?:references|referees|letters of recommendation)|references? (?:are|is) not (?:required|needed)|no references? (?:are|is) (?:required|needed)/i.test(t)) {
@@ -813,7 +840,7 @@ var FinalCall = (function () {
         if (kind === 'professional' || kind === 'work' || kind === 'employment') r.professional = r.count;
         r.snippet = t;
       }
-      var ac = /(?:at least |minimum of )?(one|two|1|2)\s+(?:of (?:which|whom)\s+(?:must|should)\s+be\s+(?:an?\s+)?)?(?:from an? )?academic/i.exec(t) || /at least one[^.]{0,40}academic/i.exec(t);
+      var ac = /(?:at least |minimum of )?(one|two|1|2)\s+(?:of (?:which|whom)\s+(?:must|should)\s+be\s+(?:an?\s+)?)?(?:from an? )?academic/i.exec(t) || /at least (one|two|three|1|2|3)\b[^.]{0,50}?\b(?:academic|professors?|lecturers?|faculty|tutors?|teach)/i.exec(t);
       if (ac && r.academic === 0) r.academic = toNumber(ac[1]) || 1;
       var pr = /(one|1)\s+(?:from an? )?(?:professional|work|employer|employment)/i.exec(t);
       if (pr && r.professional === 0) r.professional = 1;
@@ -897,13 +924,18 @@ var FinalCall = (function () {
       }
       var lead = /(?:should|must|will need to|needs? to)\s+(?:address|cover|answer|include|explain|describe|discuss|set out)\s*:?\s*(.+)$/i.exec(t) ||
         /^(?:tell us|explain|describe|please (?:tell us|explain|describe))\s+(.+)$/i.exec(t) ||
-        /(?:statement|letter|essay)[^;]{0,60}?\b(?:addressing|covering|explaining|describing|answering|on)\s+((?:your|why|how|what|which)\b[^;)]+)/i.exec(t);
+        /(?:statement|letter|essay)[^;]{0,60}?\b(?:addressing|covering|explaining|describing|answering|on)\s+((?:your|why|how|what|which)\b[^;)]+)/i.exec(t) ||
+        /[:,]\s*(?:in (?:no more than|up to|under) [^,]+,\s*)?(?:please )?(?:explain|describe|tell us|outline|discuss|set out)\s+((?:about\s+)?(?:your|why|how|what|which)\b.+)$/i.exec(t);
       if (lead && (STATEMENTISH.test(t) || STATEMENTISH.test(s.heading || '')) && !/referee|reference/i.test(t)) {
         var body = trim(lead[1].replace(/[.;]$/, ''));
-        if (lead[0].search(/\b(?:addressing|covering|explaining|describing|answering)\b/i) >= 0 && !/^(?:tell us|explain|describe|please)/i.test(lead[0])) body = body.split(',')[0];
         if (/^(?:these|the following|this|them|the questions)\b/i.test(body)) continue;
-        var items = body.split(/;|,\s*(?:and\s+)?|\s+and\s+(?=(?:how|why|what|which|where|your)\b)/i).map(trim).filter(function (x) { return x.length > 3; });
-        var asked = items.filter(function (x) { return /^(?:how|why|what|which|where|who|your|any)\b/i.test(x); });
+        var items = body.split(/;|,\s*(?:and\s+)?|\s+and\s+(?=(?:how|why|what|which|where|your|any)\b)/i).map(trim).filter(function (x) { return x.length > 3; });
+        // stop at the first item that is another document ("..., your CV and a transcript")
+        var stop = -1;
+        items.forEach(function (x, n) { if (stop < 0 && n > 0 && /\b(?:cv|transcripts?|references?|referees?|passport|certificate|portfolio|writing sample)\b/i.test(x)) stop = n; });
+        if (stop > 0) items = items.slice(0, stop);
+        items = items.map(function (x) { return x.replace(/^and\s+/i, ''); });
+        var asked = items.filter(function (x) { return /^(?:about\s+)?(?:how|why|what|which|where|who|your|any)\b/i.test(x); });
         if (items.length > 1 && asked.length < items.length) items = [lead[0].charAt(0).toUpperCase() + lead[0].slice(1).replace(/\.$/, '')];
         for (var j = 0; j < items.length; j++) {
           var it = items[j];
@@ -920,8 +952,14 @@ var FinalCall = (function () {
       if (!/degree|honours|bachelor|undergraduate|academic record|class(?:ification)?\b|\bGPA\b|grade point/i.test(t)) continue;
       var cls = classIn(t);
       var g = /\bGPA\b(?:\s+of)?(?:\s+at least)?\s*(\d\.\d{1,2})(?:\s*\/\s*(\d(?:\.\d)?)|\s+(?:out of|on a)\s+(\d(?:\.\d)?))?/i.exec(t);
-      if (cls || g) {
-        return { minClass: cls, gpa: g ? parseFloat(g[1]) : null, gpaScale: g ? parseFloat(g[2] || g[3] || '4') : null, snippet: t };
+      // a letter grade ("a minimum B+ average") or a percentage ("76%", "average mark of at least 65"),
+      // both on the university's own scale
+      var lg = /\b(?:minimum|at least|an?)\s+(?:overall\s+|cumulative\s+)?([ABC][+-]?)(?=[\s,(])\s*(?:\([^)]*\)\s*)?(?:average|grade|standing)/.exec(t);
+      var pc = /\b(\d{2})(?:\.\d)?\s*(?:%|per ?cent\b)/i.exec(t) || /\b(?:average|mark|grade|score)s?\b[^.;\d]{0,25}?(?:at least|minimum(?: of)?|of)\s+(\d{2})\b(?!\s*(?:credits|units|years|months|ECTS))/i.exec(t);
+      var pcv = pc ? parseInt(pc[1], 10) : null;
+      if (pcv != null && (pcv < 40 || pcv > 95)) pcv = null;
+      if (cls || g || lg || pcv != null) {
+        return { minClass: cls, gpa: g ? parseFloat(g[1]) : null, gpaScale: g ? parseFloat(g[2] || g[3] || '4') : null, grade: lg ? lg[1] : null, percent: pcv, snippet: t };
       }
     }
     return null;
@@ -942,15 +980,20 @@ var FinalCall = (function () {
         var dm = moneyIn(t.slice(t.search(/deposit/i))) || moneyIn(t);
         if (dm) f.deposit = { amount: dm.amount, currency: dm.currency, snippet: t };
       }
-      if (/tuition|fees? (?:for|20\d\d)|programme fee|course fee/i.test(t) && !/application fee/i.test(t)) {
-        // each amount takes the audience named between it and the amount before it
+      if ((/tuition|fees? (?:for|20\d\d)|programme fee|course fee/i.test(t) || /tuition|fees/i.test(segs[i].heading || '') || (segs[i].columns && /tuition/i.test(t))) && !/application fee/i.test(t)) {
+        // each amount takes the audience named in its table column, between it and the
+        // amount before it, or just after it ("GBP 13,950 (home)")
         var re = new RegExp(CURRENCY + '\\s?(\\d{1,3}(?:,\\d{3})+|\\d{4,6})', 'g');
-        var tm, prevEnd = 0;
-        while ((tm = re.exec(t)) !== null) {
-          var who = lower(t.slice(prevEnd, tm.index)).slice(-40);
-          prevEnd = tm.index + tm[0].length;
-          f.tuition.push({ audience: /international|overseas|non-eu/.test(who) ? 'international' : /\bhome\b|\buk\b|\beu\b/.test(who) ? 'home' : 'all', amount: parseFloat(tm[2].replace(/,/g, '')), currency: normCurrency(tm[1]) });
-        }
+        var tm, prevEnd = 0, found = [];
+        while ((tm = re.exec(t)) !== null) found.push({ index: tm.index, end: tm.index + tm[0].length, cur: tm[1], amount: tm[2] });
+        found.forEach(function (x, n) {
+          var aud = function (w) { w = lower(w); return /international|overseas|non-eu/.test(w) ? 'international' : /\bhome\b|\buk\b|\beu\b|\bcitizens\b|domestic/.test(w) ? 'home' : 'all'; };
+          var a = aud(columnAt(segs[i], x.index));
+          if (a === 'all') a = aud(t.slice(prevEnd, x.index).slice(-40));
+          if (a === 'all') a = aud(t.slice(x.end, n + 1 < found.length ? found[n + 1].index : t.length).slice(0, 30));
+          prevEnd = x.end;
+          f.tuition.push({ audience: a, amount: parseFloat(x.amount.replace(/,/g, '')), currency: normCurrency(x.cur) });
+        });
       }
     }
     return f;
@@ -971,12 +1014,12 @@ var FinalCall = (function () {
     for (var j = 0; j < lines.length; j++) {
       var l = lines[j];
       if (l.length > 110) continue;
-      var bits = l.split(/\s+[|\u2013]\s+|\s+-\s+/);
+      var bits = l.split(/\s+[|\u2013\u00b7]\s+|\s+-\s+/);
       for (var b = 0; b < bits.length; b++) {
         var bit = trim(bits[b].replace(/[.:]$/, ''));
         if (!title && DEG.test(bit) && bit.length < 90) title = bit;
       }
-      var ibits = l.split(/\s+[|\u2013]\s+|\s+-\s+|,\s+|\.\s+/);
+      var ibits = l.split(/\s+[|\u2013\u00b7]\s+|\s+-\s+|,\s+|\.\s+/);
       for (var c = 0; c < ibits.length; c++) {
         var ib = trim(ibits[c].replace(/[.:]$/, ''));
         if (!inst && INST.test(ib) && ib.length < 70 && !DEG.test(ib) && !/\bapply\b|\byou\b|\bour\b/i.test(ib)) inst = ib.replace(/^(?:at|from)\s+/i, '');
@@ -1041,12 +1084,15 @@ var FinalCall = (function () {
         var beforeStart = k > 0 ? raw[k - 1].end : 0;
         var before = s.text.slice(beforeStart, rd.start);
         var after = s.text.slice(rd.end, k + 1 < raw.length ? raw[k + 1].start : Math.min(s.text.length, rd.end + 140));
-        var cl = classify(before, after, s.text, s.heading);
+        var colHead = columnAt(s, rd.start);
+        var cl = classify((colHead ? colHead + ' | ' : '') + before, after, s.text, s.heading);
         var cat = cl.category;
+        // "Priority round (includes the ... Scholarship) | 8 January 2027": a round that carries a scholarship
+        if (cat === 'funding' && (roundOf(before) || /clos|deadline|apply/i.test(colHead))) cat = 'deadline';
         // windows: "from 1 November to 15 December" / "1 October 2026 - 15 January 2027"
         if (raw.length >= 2 && k === 0 && /\bfrom\b|window|period|between|open/i.test(s.text) && /^\s*(?:-|to|until|and)\s*$/.test(s.text.slice(rd.end, raw[1].start).replace(/\d{4}/, '')) && cat !== 'funding') cat = 'open';
         else if (raw.length >= 2 && k === 1 && /window|period|between|open|from/i.test(s.text) && /^\s*(?:-|to|until|and(?: close[sd]?(?: on)?)?)\s*$/i.test(s.text.slice(raw[0].end, rd.start).replace(/\d{4},?/, '')) && cat !== 'funding') cat = 'deadline';
-        if (cat === 'other' && (cl.scores.deadline > 0 || /application|apply/i.test(s.text + ' ' + s.heading))) cat = 'deadline';
+        if (cat === 'other' && (cl.scores.deadline > 0 || /application|applicants|apply|closing/i.test(s.text + ' ' + s.heading + ' ' + colHead))) cat = 'deadline';
         var timeText = masked.slice(rd.end, k + 1 < raw.length ? raw[k + 1].start : masked.length);
         var tm = rd.time ? { h: parseInt(rd.time.slice(0, 2), 10), mi: parseInt(rd.time.slice(3), 10), note: '' } : findTime(timeText) || findTime(masked.slice(beforeStart, rd.start)) || (raw.length === 1 ? findTime(masked) : null);
         var zone = segZone ? segZone.zone : pageZone.zone;
@@ -1105,6 +1151,12 @@ var FinalCall = (function () {
   function markFundingRounds(dates, segs) {
     for (var i = 0; i < segs.length; i++) {
       var t = segs[i].text;
+      if (!CAT_RE.funding.test(t + ' ' + segs[i].heading)) continue;
+      var named = /\b(?:in|by|during) the (early|priority|first|main|second) round\b/i.exec(t);
+      if (named && /considered|eligible|automatically/i.test(t)) {
+        var lab = lower(named[1]);
+        dates.forEach(function (d) { if (d.category === 'deadline' && d.round && (lower(d.round.label) === lab || (d.round.n === 1 && (lab === 'first' || lab === 'early' || lab === 'priority')))) { d.funding = true; d.fundingKind = 'application'; d.note = d.note || ('keeps you in the running for funding: ' + trim(t).slice(0, 120)); } });
+      }
       if (!CAT_RE.funding.test(t)) continue;
       if (!findDates(t).length && /submit[^.]{0,40}application[^.]{0,30}\bby the (?:scholarship |funding |above |stated )?(?:deadline|date)/i.test(t)) {
         dates.forEach(function (d) { if (d.category === 'funding') { d.fundingKind = 'application'; d.note = d.note || 'The full application must be in by this date to be considered for funding.'; } });
@@ -1130,11 +1182,11 @@ var FinalCall = (function () {
     var text = cleanText(isHtml ? htmlToText(raw) : raw);
     var segs = segment(text);
     var names = guessTitle(text, meta, input.name);
-    var country = guessCountry(text);
     var pageZoneFound = null;
     for (var i = 0; i < segs.length && !pageZoneFound; i++) {
       if (findDates(segs[i].text).length || /deadline|clos/i.test(segs[i].text)) pageZoneFound = findZone(segs[i].text);
     }
+    var country = guessCountry(text, pageZoneFound && !pageZoneFound.fixed ? (zoneInfo(pageZoneFound.zone) || {}).country : null);
     var pageZone = pageZoneFound ? { zone: pageZoneFound.zone, source: 'page' } :
       country && COUNTRY_ZONE[country] ? { zone: COUNTRY_ZONE[country], source: 'country' } :
       { zone: opts.userZone || 'Europe/London', source: 'yours' };
@@ -1344,7 +1396,8 @@ var FinalCall = (function () {
     }
     var pref = profile.aim === 'earliest' ? 'earliest' : 'last-safe';
     var pick = pref === 'earliest' ? (res.earliest && res.lastChance && res.earliest.ms < res.lastChance.ms ? res.earliest : res.lastChance || res.earliest) : res.lastChance;
-    if (!pick && fundF.length && !appF.length) pick = fundF[fundF.length - 1];
+    var fundOnly = fundF.filter(function (x) { return needFunding || !x.d.derived; });
+    if (!pick && fundOnly.length && !appF.length) pick = fundOnly[fundOnly.length - 1];
     if (pick) {
       res.binding = pick;
       res.short = pick.d.derived ? 'apply early enough to hold an offer before the scholarship deadline' : pick.d.category === 'funding' ? 'the scholarship deadline' : pick.d.funding && needFunding ? (pick.d.round ? lower(pick.d.round.label) + ', the last date that keeps funding' : 'the last date that keeps funding') : pick.d.round ? lower(pick.d.round.label) + ' deadline' : 'the application deadline';
@@ -1402,6 +1455,9 @@ var FinalCall = (function () {
       } else if (p.academic.gpa && have) {
         var eq = GPA_FOR_CLASS[have];
         out.push({ key: 'degree', level: eq >= p.academic.gpa ? 'meets' : 'check', title: 'Degree', text: 'They ask for a GPA of ' + gpaText(p.academic) + '. A UK ' + have + ' is usually treated as about ' + eq.toFixed(1) + ', but each university converts differently: check their equivalence page.', snippet: p.academic.snippet });
+      } else if ((p.academic.grade || p.academic.percent != null) && have) {
+        var theirs = p.academic.grade ? 'a ' + p.academic.grade + ' average' + (p.academic.percent != null ? ' (' + p.academic.percent + '%)' : '') : 'an average of ' + p.academic.percent + '%';
+        out.push({ key: 'degree', level: 'check', title: 'Degree', text: 'They ask for ' + theirs + ' on their own grading scale. Grades convert differently between countries: look up their equivalence for a ' + (have === 'First' ? 'first' : have) + (deg.percent ? ' (' + deg.percent + '%)' : '') + ' before you pay the fee.', snippet: p.academic.snippet });
       } else {
         out.push({ key: 'degree', level: 'check', title: 'Degree', text: 'Entry requirement found but your degree result is not filled in under Your details.', snippet: p.academic.snippet });
       }
@@ -1547,12 +1603,13 @@ var FinalCall = (function () {
       lines.push('Thank you again for agreeing to support my applications. To make this as easy as I can, here is everything in one place.');
       lines.push('');
       var portal = entries.filter(function (e) { return e.method === 'portal'; }).length;
-      lines.push('I am applying to ' + n + ' programme' + (n === 1 ? '' : 's') + (portal ? '. ' + (portal === n ? 'Each' : portal + ' of them') + ' will email you ' + (portal === 1 ? 'its' : 'their') + ' own link once I register you, so please look out for ' + (portal === 1 ? 'that email' : portal + ' separate emails') + ' (they sometimes land in junk).' : '.'));
+      lines.push(n === 1 ? 'I am applying to one programme that needs your reference' + (portal ? '. The university will email you its own link once I register you, so please look out for that email (it sometimes lands in junk).' : '.') :
+        'I am applying to ' + n + ' programmes' + (portal ? '. ' + (portal === n ? 'Each' : portal === 1 ? 'One of them' : portal + ' of them') + ' will email you ' + (portal === 1 ? 'its' : 'their') + ' own link once I register you, so please look out for ' + (portal === 1 ? 'that email' : portal + ' separate emails') + ' (they sometimes land in junk).' : '.'));
       var firstReg = entries.filter(function (e) { return e.method === 'portal'; }).map(function (e) { return e.registerByDay; }).sort()[0];
       var lateOnes = entries.filter(function (e) { return e.late; }).length;
       if (firstReg && firstReg <= analysis.today) lines.push('The first should arrive in the next day or two.');
       else if (firstReg) lines.push('The first should arrive by ' + fmtDay(ttLocal(firstReg), true) + '.');
-      if (lateOnes) lines.push('I am sorry that ' + (lateOnes === 1 ? 'one of them comes' : lateOnes + ' of them come') + ' with less notice than I would have liked.');
+      if (lateOnes) lines.push('I am sorry that ' + (n === 1 ? 'this comes' : lateOnes === 1 ? 'one of them comes' : lateOnes === n ? 'they all come' : lateOnes + ' of them come') + ' with less notice than I would have liked.');
       lines.push('');
       entries.forEach(function (e, i) {
         var due = utcToLocal(r.timeZone || 'Europe/London', e.dueMs);
@@ -1657,6 +1714,14 @@ var FinalCall = (function () {
     var others = [];
     (all || []).forEach(function (q) { if (q.id !== p.id) distinctiveNames(q).forEach(function (n) { if (own.indexOf(lower(n)) < 0 && others.indexOf(n) < 0) others.push(n); }); });
     var covered = {};
+    // greetings, titles and sign-offs frame the letter: kept, never counted as the opening
+    var isFrame = function (para) {
+      var w = countWords(para);
+      return (/^(?:dear|to whom|re:|subject:)/i.test(para) && w <= 14) || (/^(?:yours|kind regards|best wishes|with (?:many )?thanks|many thanks|sincerely|regards|best)\b/i.test(para) && w <= 12) || (w <= 10 && !/[.!?]$/.test(para));
+    };
+    var frames = paras.map(isFrame);
+    var body = paras.map(function (x, i) { return i; }).filter(function (i) { return !frames[i]; });
+    var firstBody = body.length ? body[0] : -1, lastBody = body.length > 2 ? body[body.length - 1] : -1;
     var rows = paras.map(function (para, i) {
       var topics = topicsInText(para);
       var names = others.filter(function (n) { return new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(para); });
@@ -1665,8 +1730,9 @@ var FinalCall = (function () {
       var fresh = askedHere.filter(function (k) { return !covered[k]; });
       fresh.forEach(function (k) { covered[k] = true; });
       var role, reason;
-      if (i === 0) { role = 'keep'; reason = 'Opening: sets out why you are applying.'; }
-      else if (i === paras.length - 1 && paras.length > 2) { role = 'keep'; reason = 'Closing.'; }
+      if (frames[i]) { role = 'frame'; reason = /^(?:dear|to whom)/i.test(para) ? 'Greeting.' : i > firstBody ? 'Sign-off.' : 'Title.'; }
+      else if (i === firstBody) { role = 'keep'; reason = 'Opening: sets out why you are applying.' + (fresh.length ? ' Also answers: ' + fresh.map(function (k) { return TOPICS.filter(function (t) { return t.key === k; })[0].label.toLowerCase(); }).join(', ') + '.' : ''); }
+      else if (i === lastBody) { role = 'keep'; reason = 'Closing.'; }
       else if (fresh.length) { role = 'keep'; reason = 'Answers: ' + fresh.map(function (k) { return TOPICS.filter(function (t) { return t.key === k; })[0].label.toLowerCase(); }).join(', ') + '.'; }
       else if (askedHere.length) { role = 'trim'; reason = 'Covers what an earlier paragraph already answers.'; }
       else { role = 'cut'; reason = topics.length ? 'Not something this programme asks about.' : 'Does not answer any of this programme’s questions.'; }
@@ -1692,6 +1758,35 @@ var FinalCall = (function () {
     var missing = asked.filter(function (k) { return !covered[k]; });
     return { unit: unit, total: total, target: target, rows: rows, cuts: cuts, after: after, trimPct: trimPct, missing: missing,
       shortened: paras.filter(function (x, i) { return cuts.indexOf(i) < 0; }).join('\n\n') + '\n' };
+  }
+
+  // "Master of Science in Environmental Economics" -> "Environmental Economics"
+  function subjectOf(title) {
+    var t = String(title || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    t = t.replace(/^(?:(?:MSc|MA|MPhil|MRes|MBA|MEng|LLM|MPH|MPA|MPP|MFA|MEd|MS|PGDip|PGCert|PhD|DPhil)\b\.?|Master(?:'s)?(?:\s+(?:of|in)\s+(?:Science|Arts|Research|Philosophy|Engineering|Laws|Education|Business Administration|Public Health|Public Policy|Fine Arts))?(?:\s+(?:of|in)\b)?)\s*/i, '');
+    t = t.replace(/^(?:in|of)\s+/i, '').trim();
+    return t.length >= 5 ? t : '';
+  }
+
+  // Which programme is a draft for? Its name or file name first ("statement for Coldwater",
+  // "tavistrand-personal-statement.docx"), otherwise the university it names most often.
+  function guessDraftProgrammes(name, text, programmes) {
+    var nm = lower(name || '');
+    var distinct = function (p) { var n = distinctiveNames(p); return n.length > 1 ? n.slice(1) : n; };
+    var byName = programmes.filter(function (p) { return distinct(p).some(function (w) { return nm.indexOf(lower(w)) >= 0; }); });
+    if (byName.length) return byName.map(function (p) { return p.id; });
+    var best = null, bestN = 0;
+    var count = function (w) { return (String(text || '').match(new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi')) || []).length; };
+    programmes.forEach(function (p) {
+      var n = 0;
+      distinct(p).forEach(function (w) { n += count(w); });
+      // the subject counts double: a statement names what it wants to study more reliably
+      // than where (a university it names may be one it studied at before)
+      var subj = subjectOf(p.title);
+      if (subj) n += 2 * count(subj);
+      if (n > bestN) { best = p; bestN = n; }
+    });
+    return best ? [best.id] : [];
   }
 
   function statementPlan(programmes) {
@@ -2017,7 +2112,7 @@ var FinalCall = (function () {
     ['deadline', ['deadline', 'closing date', 'close date', 'closes', 'due', 'due date', 'apply by', 'date']],
     ['time', ['time', 'deadline time', 'closing time']],
     ['zone', ['time zone', 'timezone', 'tz', 'zone']],
-    ['status', ['status', 'stage', 'progress', 'state', 'where i am']],
+    ['status', ['status', 'stage', 'progress', 'state', 'where i am', 'where i m at', 'where im at', 'where i am at', 'my status', 'done']],
     ['fee', ['fee', 'application fee', 'cost', 'app fee']],
     ['url', ['link', 'url', 'website', 'portal', 'page', 'web']],
     ['notes', ['notes', 'note', 'comments', 'comment', 'remarks', 'to do', 'todo']],
@@ -2158,10 +2253,16 @@ var FinalCall = (function () {
   }
 
   function nameTokens(s) { return lower(s).replace(/[^a-z0-9\u00c0-\u024f ]+/g, ' ').split(/\s+/).filter(function (w) { return w.length > 1 && !GENERIC_NAME_WORDS.test(w) && !/^(msc|ma|mba|ms|mres|mphil|llm|in|of|the|and|for|with|degree|programme|program|course)$/.test(w); }); }
+  // "env" and "environmental", "sci" and "science": a short word that starts a longer one counts
+  function tokenMatch(a, b) {
+    if (a === b) return true;
+    var s = a.length < b.length ? a : b, l = a.length < b.length ? b : a;
+    return s.length >= 3 && l.indexOf(s) === 0;
+  }
   function similarity(a, b) {
     var A = nameTokens(a), B = nameTokens(b);
     if (!A.length || !B.length) return 0;
-    var inter = A.filter(function (w) { return B.indexOf(w) >= 0; }).length;
+    var inter = A.filter(function (w) { return B.some(function (v) { return tokenMatch(w, v); }); }).length;
     return inter / Math.min(A.length, B.length);
   }
   // "AI" in one title and "Artificial Intelligence" in the other, "MTE" and "Management, Technology and Economics"
@@ -2177,7 +2278,7 @@ var FinalCall = (function () {
     var report = { matched: [], added: [], differences: [] };
     var cache = {};
     var toks = function (s) { s = String(s == null ? '' : s); if (!Object.prototype.hasOwnProperty.call(cache, s)) cache[s] = nameTokens(s); return cache[s]; };
-    var sim = function (a, b) { var A = toks(a), B = toks(b); if (!A.length || !B.length) return 0; return A.filter(function (w) { return B.indexOf(w) >= 0; }).length / Math.min(A.length, B.length); };
+    var sim = function (a, b) { var A = toks(a), B = toks(b); if (!A.length || !B.length) return 0; return A.filter(function (w) { return B.some(function (v) { return tokenMatch(w, v); }); }).length / Math.min(A.length, B.length); };
     incoming.forEach(function (t) {
       var best = null, bestScore = 0;
       existing.forEach(function (p) {
@@ -2517,7 +2618,7 @@ var FinalCall = (function () {
     offsetAt: offsetAt, localToUtc: localToUtc, utcToLocal: utcToLocal, fmtDay: fmtDay, fmtTime: fmtTime, fmtInstant: fmtInstant, fmtLeft: fmtLeft,
     readProgramme: readProgramme, newManualProgramme: newManualProgramme, comparePrograms: comparePrograms, applyReread: applyReread, sameProgramme: sameProgramme, programmeWarnings: programmeWarnings, bindingDeadline: bindingDeadline, dateInstant: dateInstant,
     checkRequirements: checkRequirements, planReferees: planReferees, refereeLetters: refereeLetters, salutation: salutation,
-    countWords: countWords, countChars: countChars, checkDraft: checkDraft, tailorPlan: tailorPlan, paragraphsOf: paragraphsOf, statementPlan: statementPlan, describeLimit: describeLimit, wordsEquivalent: wordsEquivalent, findLimits: findLimits,
+    countWords: countWords, countChars: countChars, checkDraft: checkDraft, tailorPlan: tailorPlan, paragraphsOf: paragraphsOf, guessDraftProgrammes: guessDraftProgrammes, subjectOf: subjectOf, statementPlan: statementPlan, describeLimit: describeLimit, wordsEquivalent: wordsEquivalent, findLimits: findLimits,
     analyse: analyse, statusInfo: statusInfo, compareOffers: compareOffers, decisionChaseEmail: decisionChaseEmail, parseCSV: parseCSV, toCSV: toCSV, importTracker: importTracker, mergeTracker: mergeTracker, parseReferees: parseReferees, mapColumns: mapColumns, statusFromText: statusFromText,
     toICS: toICS, trackerCSV: trackerCSV, tasksCSV: tasksCSV, documentsCSV: documentsCSV, toEML: toEML, packMarkdown: packMarkdown, weekDigest: weekDigest,
     newProject: newProject, buildProject: buildProject, findByKey: findByKey, serialise: serialise, loadProject: loadProject, fmtMoney: fmtMoney, zoneInfo: zoneInfo, isoDate: isoDate, utf8Bytes: utf8Bytes, base64: base64, similarity: similarity

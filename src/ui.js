@@ -4,6 +4,7 @@
   var FC = window.FinalCall;
   var STORE_KEY = 'final-call-plan-v1';
   var BACKUP_KEY = 'final-call-plan-backup-v1';
+  var OWN_KEY = 'final-call-own-plan-v1';   // your own plan, kept separately while you look at the sample
   var TABS = [
     { key: 'departures', name: 'Departures' },
     { key: 'programmes', name: 'Programmes' },
@@ -37,7 +38,11 @@
   function storeGet(key) { try { var t = window.localStorage.getItem(key); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
   function storeSet(key, v) { try { window.localStorage.setItem(key, JSON.stringify(v)); return true; } catch (e) { return false; } }
   var saveTimer = null;
-  function persist() { clearTimeout(saveTimer); saveTimer = setTimeout(function () { storeSet(STORE_KEY, S.project); }, 250); }
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { storeSet(STORE_KEY, S.project); if (!S.project.isSample && S.project.programmes.length) storeSet(OWN_KEY, S.project); }, 250);
+  }
+  function ownPlan() { var o = storeGet(OWN_KEY); return o && Array.isArray(o.programmes) && o.programmes.length ? o : null; }
   function byId(id) { return (S.project.programmes || []).filter(function (p) { return p.id === id; })[0] || null; }
   function itemOf(id) { return S.a.items.filter(function (it) { return it.p.id === id; })[0] || null; }
   function refById(id) { return (S.project.referees || []).filter(function (r) { return r.id === id; })[0] || null; }
@@ -97,9 +102,13 @@
     S.report = { kind: 'sample', report: built.report };
     return built.project;
   }
+  // Bringing in your own files while the sample is showing: add them to your own plan if this
+  // browser has one, otherwise start a new one.
   function startOwnPlanIfSample() {
     if (!S.project.isSample) return false;
     storeSet(BACKUP_KEY, S.project);
+    var own = ownPlan();
+    if (own) { S.project = FC.loadProject(JSON.stringify(own)); S.sel = null; S.backToOwn = true; return true; }
     var fresh = FC.newProject();
     fresh.profile.timeZone = S.project.profile.timeZone || 'Europe/London';
     S.project = fresh;
@@ -235,8 +244,9 @@
     }
     if (key === 'departures' || key === 'statements') { drawWeeks(); drawLimits(); }
     if (!opts.noScroll) {
+      // bring the chosen view into sight: the tab strip goes to the top of the window
       var top = $('#platforms').getBoundingClientRect().top + window.pageYOffset;
-      if (window.pageYOffset > top) window.scrollTo({ top: top, behavior: motionOK ? 'smooth' : 'auto' });
+      if (Math.abs(window.pageYOffset - top) > 2) window.scrollTo({ top: top, behavior: motionOK ? 'smooth' : 'auto' });
     }
     if (opts.focus) { var f = $(opts.focus); if (f) f.focus({ preventScroll: false }); }
   }
@@ -298,7 +308,7 @@
     var weeks = S.a.weeks;
     if (!weeks.length) { host.innerHTML = '<p class="muted">No weeks to show yet.</p>'; return; }
     var W = Math.max(280, Math.round(host.clientWidth || 560));
-    var H = 200, top = 34, bottom = 46, left = 4;
+    var H = 212, top = 50, bottom = 46, left = 4;
     var colW = (W - left) / weeks.length;
     var maxT = Math.max(3, weeks.reduce(function (m, w) { return Math.max(m, w.tasks); }, 0));
     var barH = H - top - bottom;
@@ -330,15 +340,15 @@
   function viewProgrammes() {
     var a = S.a;
     var head = '<div class="view-head"><div><h2 class="view-title">Programmes</h2><p class="view-lead">Each programme’s page, read for its dates, references, documents, statement and entry requirements. <strong>Check anything marked for checking against the page itself.</strong></p></div></div>';
-    var sampleNote = S.project.isSample ? '<div class="banner"><span>You are looking at the sample. Anything you bring in starts your own plan; the sample stays one click away.</span></div>' : '';
+    var sampleNote = S.project.isSample ? '<div class="banner"><span>You are looking at the sample. Anything you bring in starts your own plan; the sample stays one click away.</span>' + (ownPlan() ? '<button type="button" class="btn small" data-action="back-to-own">Back to my plan</button>' : '') + '</div>' : '';
     var compact = !S.project.isSample && S.project.programmes.length > 0 && !S.bringOpen;
     if (compact) {
-      var bringC = '<div class="bring-bar" id="bring"><div class="drop drop-slim" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><strong>Add more:</strong> <span id="drop-help">drop pages, a tracker, referees, Word drafts or an exam calendar here,</span>' +
+      var bringC = '<div class="bring-bar" id="bring"><div class="drop drop-slim" id="drop" role="group" aria-label="Add more programmes" aria-describedby="drop-help"><strong>Add more:</strong> <span id="drop-help">drop pages, a tracker, referees, Word drafts or an exam calendar here,</span>' +
         '<button type="button" class="btn small" data-action="pick-files">Choose files</button><button type="button" class="btn secondary small" data-action="open-bring">Paste a page</button><button type="button" class="btn secondary small" data-action="add-manual">Type one in</button></div></div>';
       return head + bringC + importReport() + profileForm() + (sortedItems().length ? '<div class="prog-layout"><div class="tickets" aria-label="Programmes">' + ticketsHtml() + '</div>' + (S.sel ? programmeDetail(itemOf(S.sel)) : '') + '</div>' : '');
     }
     var bring = '<div class="bring" id="bring">' +
-      '<div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><h3>Drop programme pages here</h3><p id="drop-help">Saved web pages (.html or Chrome\u2019s single-file .mhtml), text or Markdown copies, your own tracker spreadsheet (.csv) or a list of referees. Word drafts (.docx) and an exam calendar (.ics) go to the right place too.</p>' +
+      '<div class="drop" id="drop" role="group" aria-labelledby="drop-title" aria-describedby="drop-help"><h3 id="drop-title">Drop programme pages here</h3><p id="drop-help">Saved web pages (.html or Chrome\u2019s single-file .mhtml), text or Markdown copies, your own tracker spreadsheet (.csv) or a list of referees. Word drafts (.docx) and an exam calendar (.ics) go to the right place too.</p>' +
       '<div class="btn-row"><button type="button" class="btn" data-action="pick-files">Choose files</button><button type="button" class="btn secondary" data-action="add-manual">Type one in</button><button type="button" class="btn-link" data-action="template">Tracker template (.csv)</button></div></div>' +
       '<div class="paste"><label for="paste-box"><h3 style="font-size:26px;margin-bottom:8px">Or paste a page</h3></label><textarea id="paste-box" placeholder="On the programme’s page, select everything (Ctrl+A or Cmd+A), copy it and paste it here. The entry requirements and how-to-apply sections matter most."></textarea>' +
       '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn" data-action="read-paste">Read this page</button></div></div></div>';
@@ -362,10 +372,11 @@
     if (!r || r.kind === 'sample') return '';
     var bits = [];
     if (r.read && r.read.length) bits.push('<p><strong>Read ' + plural(r.read.length, 'page') + ':</strong> ' + r.read.map(function (x) { return esc(x.institution || x.name) + ' (' + plural(x.dates, 'date') + ')'; }).join(', ') + '.</p>');
-    if (r.tracker) bits.push('<p><strong>Your tracker:</strong> columns read as ' + Object.keys(r.tracker.mapping).map(function (k) { return esc(k) + ' ← “' + esc(r.tracker.mapping[k]) + '”'; }).join(', ') + '. ' + (r.tracker.matched ? r.tracker.matched + ' matched to pages, ' : '') + plural(r.tracker.added, 'programme') + ' added.' + (r.tracker.ignored && r.tracker.ignored.length ? ' Not used: ' + r.tracker.ignored.map(esc).join(', ') + '.' : '') + '</p>');
+    var FIELD = { institution: 'University', title: 'Programme', deadline: 'Deadline', time: 'Time', zone: 'Time zone', status: 'Status', fee: 'Application fee', url: 'Link', notes: 'Notes', country: 'Country', round: 'Round' };
+    if (r.tracker) bits.push('<p><strong>Your tracker:</strong> columns read as ' + Object.keys(r.tracker.mapping).map(function (k) { return esc(FIELD[k] || k) + ' from “' + esc(r.tracker.mapping[k]) + '”'; }).join(', ') + '. ' + (r.tracker.matched ? r.tracker.matched + ' matched to pages, ' : '') + plural(r.tracker.added, 'programme') + ' added.' + (r.tracker.ignored && r.tracker.ignored.length ? ' Not used: ' + r.tracker.ignored.map(esc).join(', ') + '.' : '') + '</p>');
     if (r.referees) bits.push('<p><strong>Referees:</strong> ' + plural(r.referees, 'referee') + ' added. See the Referees tab.</p>');
     (r.reread || []).forEach(function (x) { bits.push('<p><strong>' + esc(x.institution) + ' was already in your plan,</strong> so the page was compared with the copy you had: ' + (x.changes.length ? '</p><ul>' + x.changes.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul><p>Your status, notes, referees and drafts are kept.</p>' : 'nothing has changed.</p>')); });
-    if (r.drafts) bits.push('<p><strong>Drafts:</strong> ' + plural(r.drafts, 'Word document') + ' added as statement drafts. See the Statements tab.</p>');
+    if (r.drafts) bits.push('<p><strong>Drafts:</strong> ' + plural(r.drafts, 'statement draft') + ' added and checked. See the Statements tab.</p>');
     if (r.busy) bits.push('<p><strong>Busy weeks:</strong> ' + plural(r.busy, 'busy period') + ' added from your calendar. They show on the weeks chart.</p>');
     var problems = (r.problems || []);
     var ok = !problems.length;
@@ -391,7 +402,7 @@
       '<label class="switch field" style="flex-direction:row"><input type="checkbox" id="pf-pred" data-bind="profile.degree.predicted" data-type="bool"' + (d.predicted ? ' checked' : '') + '> Result is predicted</label>' +
       '<label class="switch field" style="flex-direction:row"><input type="checkbox" id="pf-taught" data-bind="profile.degree.englishTaught" data-type="bool"' + (d.englishTaught ? ' checked' : '') + '> Degree taught in English</label>' +
       '<label class="field"><span>English test</span><select id="pf-test" data-bind="profile.english.test">' + options([['none', 'None'], 'IELTS', 'TOEFL', 'PTE', 'Cambridge', 'Duolingo'], e.test || 'none') + '</select></label>' +
-      '<label class="field"><span>Overall score</span><input type="number" step="0.5" id="pf-overall" data-bind="profile.english.overall" data-type="number" value="' + esc(e.overall) + '"></label>' +
+      '<label class="field"><span>Overall score</span><input type="number" step="0.5" id="pf-overall" min="0" max="990" data-bind="profile.english.overall" data-type="number" value="' + esc(e.overall) + '"></label>' +
       '<label class="field"><span>Test taken on</span><input type="date" id="pf-tdate" data-bind="profile.english.date" value="' + esc(e.date) + '"></label>' +
       ['listening', 'reading', 'writing', 'speaking'].map(function (k) { return '<label class="field"><span>' + k.charAt(0).toUpperCase() + k.slice(1) + '</span><input type="number" step="0.5" id="pf-' + k + '" data-bind="profile.english.components.' + k + '" data-type="number" value="' + esc(comp[k]) + '"></label>'; }).join('') +
       '<label class="switch field" style="flex-direction:row"><input type="checkbox" id="pf-gre" data-bind="profile.tests.gre" data-type="bool"' + (p.tests && p.tests.gre ? ' checked' : '') + '> I have a GRE score</label>' +
@@ -406,7 +417,10 @@
     if (!it) return '';
     var p = it.p, a = S.a, b = it.bindingMs;
     var bind = '';
-    if (b) {
+    if (!it.status.open) {
+      var ar = it.arrival;
+      bind = '<div class="detail-binding"><div class="big">' + esc(it.status.label) + '<small>' + (p.submittedOn ? 'sent ' + esc(dayName(p.submittedOn)) : '') + '</small></div><p>' + (ar && ar.expected && (p.status === 'submitted' || p.status === 'interview') ? 'Expect to hear by ' + esc(dayName(ar.expected.day)) + ' (' + esc(ar.expected.text) + ').' : p.status === 'offer' ? 'Reply to the offer under Arrivals' + (ar && ar.replyByMs ? ' by ' + esc(FC.fmtDay(FC.utcToLocal(a.zone, ar.replyByMs))) : '') + '.' : 'Nothing more to do for this one.') + (b ? ' The deadline was ' + esc(FC.fmtInstant(b, a.zone)) + '.' : '') + '</p></div>';
+    } else if (b) {
       var mine = FC.utcToLocal(a.zone, b), theirs = FC.utcToLocal(p.zone, b);
       bind = '<div class="detail-binding"><div class="big">' + esc(FC.fmtDay(mine)) + ' ' + FC.fmtTime(mine) + '<small>your time (' + esc(mine.abbr) + ')' + (FC.offsetAt(p.zone, b) !== FC.offsetAt(a.zone, b) ? ' · ' + FC.fmtTime(theirs) + ' ' + esc(theirs.abbr) + ' there' : '') + ' · ' + esc(b > a.asOfMs ? FC.fmtLeft(b - a.asOfMs) + ' left' : 'passed') + '</small></div><p>' + esc(it.deadline.reason) + (it.deadline.alternatives.length ? ' Other dates still open: ' + esc(it.deadline.alternatives.map(function (x) { return (x.d.round ? x.d.round.label + ' ' : '') + FC.fmtDay(FC.utcToLocal(a.zone, x.ms)); }).join('; ')) + '.' : '') + '</p></div>';
     } else bind = '<div class="detail-binding"><div class="big">' + esc(it.deadline.kind === 'closed' ? 'Closed' : 'No date yet') + '</div><p>' + esc(it.deadline.reason) + ' Add or correct the dates below.</p></div>';
@@ -439,7 +453,7 @@
       (it.refIds.length ? '<p style="margin-top:8px">Assigned: ' + it.refIds.map(function (id) { var x = refById(id); return x ? esc(x.name) : ''; }).join(', ') + '. Change this under Referees.</p>' : '');
     var st = p.documents.statement;
     var stmt = '<div class="field-grid"><label class="field"><span>Statement limit</span><input type="number" min="0" id="st-max-' + p.id + '" data-prog="' + p.id + '" data-field="statementMax" data-type="number" value="' + esc(st && st.limit ? st.limit.max : '') + '"></label>' +
-      '<label class="field"><span>Counted in</span><select id="st-unit-' + p.id + '" data-prog="' + p.id + '" data-field="statementUnit">' + options([['words', 'Words'], ['characters', 'Characters with spaces'], ['characters-nospace', 'Characters without spaces'], ['pages', 'Pages']], st && st.limit ? (st.limit.unit === 'characters' && st.limit.spaces === false ? 'characters-nospace' : st.limit.unit) : 'words') + '</select></label></div>' +
+      '<label class="field"><span>Counted in</span><select id="st-unit-' + p.id + '" data-prog="' + p.id + '" data-field="statementUnit">' + options([['words', 'Words'], ['characters', 'Characters with spaces'], ['characters-nospace', 'Characters without spaces'], ['pages', 'Pages']], st && st.limit ? (st.limit.unit === 'characters' && st.limit.spaces === false ? 'characters-nospace' : st.limit.unit) : (st && st.unitPref) || 'words') + '</select></label></div>' +
       '<label class="field" style="margin-top:10px"><span>What the statement should answer (one per line)</span><textarea id="st-prompts-' + p.id + '" data-prog="' + p.id + '" data-field="prompts" rows="4">' + esc((p.prompts || []).join('\n')) + '</textarea></label>';
     var asked = FC.DOC_TYPES.filter(function (dt) { return p.documents[dt.key] && p.documents[dt.key].status !== 'not required'; });
     var docSummary = asked.length ? '<ul class="doc-list">' + asked.map(function (dt) { var d = p.documents[dt.key]; return '<li><strong>' + esc(dt.label) + '</strong>' + (d.status === 'optional' ? ' (optional)' : '') + (d.limit ? ', ' + esc(FC.describeLimit(d.limit)) : '') + (d.notes && d.notes.length ? ', ' + esc(d.notes.join(', ')) : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted">No documents found on the page.</p>';
@@ -533,7 +547,8 @@
     var topics = topicRows.length ? '<div class="section"><h3 class="section-title">What they ask you to answer</h3><div class="matrix-wrap"><table class="matrix topic-matrix"><caption class="visually-hidden">Topics each programme asks about</caption><thead><tr><th scope="col">Topic</th>' + progs.map(function (it) { return '<th scope="col">' + esc(shortInst(it.p)) + '</th>'; }).join('') + '</tr></thead><tbody>' + topicRows.map(function (t) {
       return '<tr><th scope="row" style="text-align:left;font-weight:600">' + esc(t.label) + '</th>' + progs.map(function (it) { return t.programmes.indexOf(it.p.id) >= 0 ? '<td class="dot" aria-label="asked">●</td>' : '<td><span class="visually-hidden">not asked</span></td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table></div><details class="fold"><summary>Their exact questions</summary>' + progs.filter(function (it) { return (it.p.prompts || []).length; }).map(function (it) { return '<p><strong>' + esc(it.p.institution) + '</strong> (' + esc(FC.describeLimit(it.p.documents.statement && it.p.documents.statement.limit)) + ')</p><ul>' + it.p.prompts.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul>'; }).join('') + '</details></div>' : '';
-    var programmesWithStmt = sortedItems().filter(function (it) { return it.p.documents.statement; });
+    // every programme can take a draft; the ones that ask for a statement come first
+    var programmesWithStmt = sortedItems().filter(function (it) { return it.p.documents.statement; }).concat(sortedItems().filter(function (it) { return !it.p.documents.statement; }));
     var draftHtml = drafts.map(function (d) {
       var results = (d.programmeIds || []).map(function (pid) {
         var it = itemOf(pid);
@@ -569,7 +584,7 @@
     return head + limits + topics + add;
   }
 
-  var ROLE = { keep: ['Keep', 'meets'], rewrite: ['Rewrite', 'check'], trim: ['Trim', 'info'], cut: ['Cut first', 'short'] };
+  var ROLE = { keep: ['Keep', 'meets'], rewrite: ['Rewrite', 'check'], trim: ['Trim', 'info'], cut: ['Could go', 'short'], frame: ['Keep', 'info'] };
   function cutPlan(d, it) {
     var t = FC.tailorPlan(d.text, it.p, S.project.programmes);
     if (t.rows.length < 2) return '';
@@ -579,7 +594,7 @@
     var unit = t.unit === 'characters' ? 'characters' : t.unit;
     var summary = over ? (t.cuts.length ? 'Cut paragraph' + (t.cuts.length > 1 ? 's ' : ' ') + t.cuts.map(function (i) { return i + 1; }).join(', ').replace(/, (\d+)$/, ' and $1') + ' to reach ' + t.after.toLocaleString('en-GB') + ' ' + unit + (t.trimPct ? ', then trim the rest by about ' + t.trimPct + '%' : '') + '.' : 'Trim every paragraph by about ' + t.trimPct + '%.') : 'Within the limit: the map shows what each paragraph answers.';
     var rows = t.rows.map(function (r) {
-      var role = cutSet[r.i] ? ['Cut', 'short'] : ROLE[r.role];
+      var role = cutSet[r.i] ? ['Cut', 'short'] : ROLE[r.role] || ['Keep', 'info'];
       return '<li><span class="lvl ' + role[1] + '">' + (r.i + 1) + '. ' + role[0] + '</span><span>' + esc(r.reason) + (r.names.length && r.role !== 'rewrite' ? ' Names ' + esc(r.names.join(', ')) + '.' : '') + ' <span class="muted">(' + r.measure.toLocaleString('en-GB') + ')</span><span class="snip">' + esc(r.excerpt) + '</span></span></li>';
     }).join('');
     return '<details class="fold cutplan"><summary>Plan the cut' + (over ? ' to ' + t.target.toLocaleString('en-GB') + ' ' + esc(unit) : '') + '</summary><p>' + esc(summary) + (t.missing.length ? ' <strong>Nothing in it answers: ' + esc(t.missing.map(function (k) { return FC.TOPICS.filter(function (x) { return x.key === k; })[0].label.toLowerCase(); }).join(', ')) + '.</strong>' : '') + '</p><ul class="checks">' + rows + '</ul>' +
@@ -612,7 +627,7 @@
     var a = S.a, items = sortedItems();
     var shared = a.documents.filter(function (r) { return r.needed && !r.tailored; });
     var missing = shared.filter(function (r) { return !r.have; });
-    var lead = items.length ? (missing.length ? '<strong>' + plural(missing.length, 'document') + ' to get ready once</strong> and use everywhere: ' + esc(missing.map(function (r) { return r.label.toLowerCase(); }).join(', ')) + '. Tick each when you have it.' : 'Every shared document is ready. Tailored ones (statements, samples) are tracked per programme.') : 'Documents appear once programmes are in.';
+    var lead = items.length ? (missing.length ? '<strong>' + plural(missing.length, 'document') + ' to get ready once</strong> and use everywhere: ' + esc(missing.map(function (r) { return r.label === r.label.toUpperCase() ? r.label : r.label.charAt(0).toLowerCase() + r.label.slice(1); }).join(', ')) + '. Tick each when you have it.' : 'Every shared document is ready. Tailored ones (statements, samples) are tracked per programme.') : 'Documents appear once programmes are in.';
     var head = '<div class="view-head"><div><h2 class="view-title">Documents</h2><p class="view-lead">' + lead + '</p></div></div>';
     var rows = a.documents.concat([a.referencesRow]).filter(function (r) { return Object.keys(r.cells).length; });
     var table = rows.length ? '<div class="matrix-wrap"><table class="matrix docs-table"><caption class="visually-hidden">Documents each programme asks for</caption><thead><tr><th scope="col">Document</th><th scope="col">Ready?</th>' + items.map(function (it) { return '<th scope="col">' + esc(shortInst(it.p)) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) {
@@ -713,8 +728,10 @@
       out('The pack, printed', 'The board, to-do list, programmes, referees and documents on paper or as a PDF.', 'print', 'Print'),
       out('Plan file (.json)', 'Everything, including your ticks and drafts. Open it here again on any computer.', 'save-plan', 'Save'),
       out('Open a plan file', 'Carry on from a plan you saved before.', 'open-plan', 'Open'),
-      out(S.project.isSample ? 'Start your own plan' : 'Back to the sample', S.project.isSample ? 'Clear the sample and start with an empty plan.' : 'Look at the sample again. Your plan is kept and comes back with Undo.', S.project.isSample ? 'new-plan' : 'load-sample', S.project.isSample ? 'Start' : 'Show sample')
+      out(S.project.isSample ? 'Start a new plan' : 'Look at the sample', S.project.isSample ? 'Clear the sample and start with an empty plan.' : 'Your own plan is kept in this browser and comes back with \u201cBack to your plan\u201d.', S.project.isSample ? 'new-plan' : 'load-sample', S.project.isSample ? 'Start' : 'Show sample')
     ];
+    var own = S.project.isSample ? ownPlan() : null;
+    if (own) rows.splice(1, 0, out('Back to your plan', 'Your own plan (' + plural(own.programmes.length, 'programme') + ') is kept in this browser while you look at the sample.', 'back-to-own', 'Back to my plan'));
     return head + '<div class="counter">' + rows.join('') + '</div><div class="stub" id="stub" role="status" aria-live="polite"></div>';
   }
   function out(title, text, action, label) { return '<div class="out"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><button type="button" class="btn secondary small" data-action="' + action + '">' + esc(label) + '</button></div>'; }
@@ -732,6 +749,14 @@
     if (/\b(university|uni|programme|program|course|institution|deadline|closing)\b/.test(first)) return 'tracker';
     if (/\b(name|referee)\b/.test(first) && /\b(email|e-mail|role|type|kind)\b/.test(first)) return 'referees';
     return 'tracker';
+  }
+  // A statement saved as text: named like one, or written in the first person with no dates
+  function looksLikeDraft(name, text) {
+    if (/statement|essay|motivation|cover-?letter|letter-of|draft|\bsop\b|personal/i.test(name) && !/programme|program|course|page|msc|deadline/i.test(name)) return true;
+    var words = text.split(/\s+/).filter(Boolean);
+    if (words.length < 120) return false;
+    var firstPerson = words.filter(function (w) { return /^(I|my|me|I'm|I've|I'd)$/.test(w.replace(/[^A-Za-z']/g, '')); }).length;
+    return firstPerson / words.length > 0.035 && FC.findDates(text).length === 0;
   }
   function binaryProblem(name, text) {
     if (/^%PDF/.test(text)) return name + ' is a PDF. Open it, select all the text, copy it and paste it into the box.';
@@ -778,7 +803,7 @@
       }
       if (!startedOwn) startedOwn = startOwnPlanIfSample();
       if (/\.ics$/i.test(r.name) || /^BEGIN:VCALENDAR/.test(r.text.trim())) { addBusyFromICS(r.text, r.name, report); return; }
-      if (r.docx != null) { report.drafts = (report.drafts || 0) + 1; addDraft(r.name.replace(/\.docx$/i, ''), r.docx, true); return; }
+      if (r.docx != null || (/\.(txt|md|markdown|text)$/i.test(r.name) && looksLikeDraft(r.name, r.text))) { report.drafts = (report.drafts || 0) + 1; addDraft(r.name.replace(/\.(docx|txt|md|markdown|text)$/i, ''), r.docx != null ? r.docx : r.text, true); return; }
       if (/\.(csv|tsv)$/i.test(r.name) || (!/\.(html?|mhtml|mht|md|markdown|txt|text)$/i.test(r.name) && FC.parseCSV(r.text).length > 2 && FC.parseCSV(r.text)[0].length > 2)) {
         if (classifyCsv(r.text) === 'referees') {
           var rf = FC.parseReferees(r.text);
@@ -857,9 +882,10 @@
     if (added.length) { S.sel = added[0]; S.newIds = added.slice(); S.openSel = true; }
     S.animateBoard = true;
     render();
-    if (startedOwn) toast('Started your own plan. The sample is still there under Take it with you.<br><button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000);
+    if (startedOwn) toast((S.backToOwn ? 'Added to your own plan.' : 'Started your own plan.') + ' The sample is still there under Take it with you.<br><button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000);
     else if (added.length || report.referees || report.drafts || report.busy) toast('Added ' + [added.length ? plural(added.length, 'programme') : '', report.referees ? plural(report.referees, 'referee') : '', report.drafts ? plural(report.drafts, 'draft') : '', report.busy ? plural(report.busy, 'busy period') : ''].filter(Boolean).join(', ') + '.');
     else if (report.problems.length) toast('Nothing new was added. See the notes under the drop zone.');
+    S.backToOwn = false;
     if (S.tab !== 'programmes') switchTab('programmes', { noScroll: true });
   }
   function openPlanText(text, name) {
@@ -904,7 +930,11 @@
       else { var l = FC.utcToLocal(S.project.profile.timeZone || 'Europe/London', Date.now()); S.project.asOf = FC.isoDate(l.y, l.m, l.d) + 'T' + ('0' + l.h).slice(-2) + ':' + ('0' + l.mi).slice(-2); }
       render(); return;
     }
-    if (bind) { setPath(S.project, bind, valueOf(el)); if (/^profile\./.test(bind) && el.closest('#you')) S.openProfile = true; render(); return; }
+    if (bind) {
+      var v = valueOf(el);
+      if (typeof v === 'number' && el.min !== '' && el.max !== '' && (v < +el.min || v > +el.max)) { toast(esc(el.closest('label') ? el.closest('label').textContent.trim() : 'That value') + ' must be between ' + el.min + ' and ' + el.max + '.'); el.value = ''; v = ''; }
+      setPath(S.project, bind, v); if (/^profile\./.test(bind) && el.closest('#you')) S.openProfile = true; render(); return;
+    }
     if (el.hasAttribute('data-task')) { var id = el.getAttribute('data-task'); if (el.checked) S.project.done[id] = true; else delete S.project.done[id]; render(); return; }
     if (el.hasAttribute('data-have')) { S.project.have = S.project.have || {}; S.project.have[el.getAttribute('data-have')] = el.checked; render(); return; }
     if (el.hasAttribute('data-assign')) {
@@ -955,10 +985,11 @@
       else { p.documents[k] = p.documents[k] || { status: v, notes: [], limit: null, snippet: 'Set by you' }; p.documents[k].status = v; }
     } else if (field === 'statementMax' || field === 'statementUnit') {
       p.documents.statement = p.documents.statement || { status: 'required', notes: [], limit: null, snippet: 'Set by you' };
-      var lim = p.documents.statement.limit || { min: null, max: null, unit: 'words', spaces: null };
+      var st = p.documents.statement;
+      var lim = st.limit || { min: null, max: null, unit: st.unitPref === 'characters-nospace' ? 'characters' : st.unitPref || 'words', spaces: st.unitPref === 'characters' ? true : st.unitPref === 'characters-nospace' ? false : null };
       if (field === 'statementMax') lim.max = v === '' ? null : v;
-      else { lim.unit = v === 'characters-nospace' ? 'characters' : v; lim.spaces = v === 'characters' ? true : v === 'characters-nospace' ? false : null; }
-      p.documents.statement.limit = lim.max == null ? null : lim;
+      else { st.unitPref = v; lim.unit = v === 'characters-nospace' ? 'characters' : v; lim.spaces = v === 'characters' ? true : v === 'characters-nospace' ? false : null; }
+      st.limit = lim.max == null ? null : lim;
     } else if (/^offer\./.test(field) || field === 'offerCurrency') {
       p.offer = p.offer || {};
       if (field === 'offerCurrency') { ['tuition', 'scholarship', 'deposit'].forEach(function (k) { if (p.offer[k]) p.offer[k].currency = v; }); p.offer.currency = v; }
@@ -1001,12 +1032,12 @@
   }
   function addDraft(name, text, quiet) {
     if (!text.trim()) { toast('Paste the text of your draft first.'); return; }
-    var guess = S.project.programmes.filter(function (p) { var c = FC.checkDraft(text, p, []); return c.mentionsOwn; }).map(function (p) { return p.id; });
-    var d = { id: 'd' + FC.hash(name + '|' + text.slice(0, 200) + '|' + Date.now()), name: name || 'Draft', text: text, programmeIds: guess.slice(0, 1) };
+    var guess = FC.guessDraftProgrammes(name, text, S.project.programmes);
+    var d = { id: 'd' + FC.hash(name + '|' + text.slice(0, 200) + '|' + Date.now()), name: name || 'Draft', text: text, programmeIds: guess };
     S.project.drafts.push(d);
     if (quiet) return;
     render();
-    toast('Added ' + esc(d.name) + (guess.length ? ' and linked it to ' + esc(shortInst(byId(guess[0]))) + ', which it names.' : '. Tick the programmes it is for.'));
+    toast('Added ' + esc(d.name) + (guess.length ? ' and linked it to ' + esc(guess.map(function (g) { return shortInst(byId(g)); }).join(' and ')) + '. Change this with the buttons above the draft.' : '. Tick the programmes it is for.'));
   }
 
   // ---------------------------------------------------------------- actions
@@ -1124,8 +1155,9 @@
       if (download('referee-emails.txt', text, 'text/plain')) finish('Saved <strong>referee-emails.txt</strong>: ' + plural(letters.length, 'email') + ' and their reminders.');
     },
     'print': function () { try { window.print(); } catch (e) { toast('Printing is blocked here. Open the app on its own and try again.'); } },
-    'new-plan': function () { storeSet(BACKUP_KEY, S.project); S.project = FC.newProject(); S.sel = null; S.report = null; render(); switchTab('programmes'); toast('Started an empty plan. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000); },
-    'load-sample': function () { storeSet(BACKUP_KEY, S.project); S.project = sampleProject(); S.sel = null; S.animateBoard = true; render(); switchTab('departures'); toast('Showing the sample. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Back to your plan</button>', 8000); },
+    'new-plan': function () { if (!S.project.isSample && S.project.programmes.length) storeSet(OWN_KEY, S.project); storeSet(BACKUP_KEY, S.project); S.project = FC.newProject(); S.sel = null; S.report = null; render(); switchTab('programmes'); toast('Started an empty plan. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000); },
+    'back-to-own': function () { var o = ownPlan(); if (!o) { toast('No plan of your own is saved in this browser.'); return; } S.project = FC.loadProject(JSON.stringify(o)); S.sel = null; S.animateBoard = true; render(); switchTab('departures'); toast('Back to your plan: ' + plural(S.project.programmes.length, 'programme') + '.'); },
+    'load-sample': function () { if (!S.project.isSample && S.project.programmes.length) storeSet(OWN_KEY, S.project); storeSet(BACKUP_KEY, S.project); S.project = sampleProject(); S.sel = null; S.animateBoard = true; render(); switchTab('departures'); toast('Showing the sample. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Back to your plan</button>', 8000); },
     'undo': function () { var b = storeGet(BACKUP_KEY); if (!b) { toast('Nothing to undo.'); return; } storeSet(BACKUP_KEY, S.project); S.project = FC.loadProject(JSON.stringify(b)); S.sel = null; S.animateBoard = true; render(); toast('Done: back as it was.'); }
   };
   function letterFor(rid) { return FC.refereeLetters(S.a, S.project.profile).filter(function (l) { return l.refereeId === rid; })[0]; }
@@ -1136,7 +1168,6 @@
     var act = e.target.closest('[data-action]');
     if (act) {
       var name = act.getAttribute('data-action');
-      if (act.id === 'drop' && e.target.closest('button')) return;
       if (actions[name]) { e.preventDefault(); actions[name](act); }
       return;
     }
@@ -1155,7 +1186,6 @@
   function onKey(e) {
     var t = e.target;
     if ((e.key === 'Enter' || e.key === ' ') && t.hasAttribute && t.hasAttribute('data-open')) { e.preventDefault(); openProgramme(t.getAttribute('data-open')); return; }
-    if ((e.key === 'Enter' || e.key === ' ') && t.id === 'drop') { e.preventDefault(); $('#file-any').click(); return; }
     if (t.getAttribute && t.getAttribute('role') === 'tab' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End')) {
       e.preventDefault();
       var keys = TABS.map(function (x) { return x.key; });
