@@ -1260,10 +1260,10 @@ var FinalCall = (function () {
     [/\bAE[DS]T\b|\bAustralian Eastern\b|\b(?:Sydney|Melbourne|Canberra) time\b/i, 'Australia/Sydney'],
     [/\bNZ[DS]T\b|\bNew Zealand time\b/i, 'Pacific/Auckland'],
     [/\bAoE\b|\bAnywhere on Earth\b/i, 'AoE'],
-    [/\bE[SD]?T\b|\b[Ee]astern (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bNew York time\b|\b[ap]\.?m\.? Eastern\b|\(Eastern\b/, 'America/New_York'],
-    [/\bC[SD]T\b|\b[Cc]entral (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bChicago time\b|\b[ap]\.?m\.? Central\b(?! European)/, 'America/Chicago'],
+    [/\bE[SD]?T\b|\b[Ee]astern (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bNew York time\b|(?:\b|(?<=\d))[ap]\.?m\.? Eastern\b|\(Eastern\b/, 'America/New_York'],
+    [/\bC[SD]T\b|\b[Cc]entral (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bChicago time\b|(?:\b|(?<=\d))[ap]\.?m\.? Central\b(?! Europe)/, 'America/Chicago'],
     [/\bM[SD]T\b|\b[Mm]ountain (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b/, 'America/Denver'],
-    [/\bP[SD]?T\b|\b[Pp]acific (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bCalifornia time\b|\b[ap]\.?m\.? Pacific\b/, 'America/Los_Angeles'],
+    [/\bP[SD]?T\b|\b[Pp]acific (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bCalifornia time\b|(?:\b|(?<=\d))[ap]\.?m\.? Pacific\b/, 'America/Los_Angeles'],
     [/\bUTC\b(?!\s*[+-]\s*\d)|\bZulu\b/, 'UTC'],
     [/\bGMT\b(?!\s*[+-]\s*\d)|\bGreenwich Mean Time\b/i, 'GMT']
   ];

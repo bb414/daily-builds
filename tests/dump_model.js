@@ -189,7 +189,48 @@ function loop8() {
   };
 }
 
+// The fourth applicant in tests/fixtures/fourth-applicant: six pages for an applicant in India and one in Germany,
+// the Dutch page from the third applicant for the German one, and a page with no zone that follows yours.
+const FOURTH = path.join(__dirname, 'fixtures', 'fourth-applicant');
+const readFourth = (...p) => fs.readFileSync(path.join(FOURTH, ...p), 'utf8');
+function fourthInputs(profileFile, needFunding) {
+  const profile = JSON.parse(readFourth(profileFile));
+  profile.needFunding = needFunding;
+  const pages = fs.readdirSync(path.join(FOURTH, 'pages')).sort().map((f) => ({ name: f, text: readFourth('pages', f) }));
+  return { asOf: '2026-12-02T09:00', pages, referees: readFourth('referees.csv'), profile };
+}
+function dutchForGermany(needFunding) {
+  const profile = JSON.parse(readFourth('profile-germany.json'));
+  profile.needFunding = needFunding;
+  return { asOf: '2026-12-02T09:00', pages: [{ name: 'zuiderhaven-msc-urban-water.html', text: readThird('pages', 'zuiderhaven-msc-urban-water.html') }], profile };
+}
+function loop9() {
+  const profile = JSON.parse(readFourth('profile-india.json'));
+  profile.timeZone = 'Europe/London';
+  const { project } = FC.buildProject({ asOf: '2026-12-02T09:00', pages: [{ name: 'a.txt', text: readFourth('variants', 'ardencairn-msc-data-journalism.txt') }], profile });
+  const view = (a) => a.items.map((it) => ({ bindingMs: it.bindingMs, kind: it.deadline.kind, reason: it.deadline.reason, tasks: it.tasks.map((t) => [t.day, t.title]) }));
+  const london = view(FC.analyse(project));
+  const londonPlan = JSON.parse(JSON.stringify(project.programmes));
+  project.profile.timeZone = 'Asia/Kolkata';
+  const kolkata = view(FC.analyse(project));
+  return {
+    follow: { london, londonPlan, kolkata, kolkataPlan: project.programmes },
+    clean: ['A very long line of prospectus text that runs on past the margin and\ncontinues here. Another long line that also runs on without stopping at\nthe end of it. ' +
+      'A third long line that keeps going and going without any\nfull stop. And a fourth long line of text that wraps onto the next one\nhere. Then an equiv-\nalent word.',
+      'Postgraduate virtual open evening: Wednesday 20 January 2027 at six. Book\nMSc Marine Policy', 'due 8 January (UTC\u22125)',
+      'Line one of a long prospectus page that keeps running on and on and\n12\nthen continues after a page number without stopping at all and\n- a bullet that stays\n' +
+      'and another long line that also runs on without stopping here and\nthere | a table row\nfinal long line of this page with no stop at its end at all, really\nend.'].map((t) => FC.cleanText(t)),
+    dates: ['the first Friday in February 2027', 'the last Monday of May 2027', 'the second Tuesday in March 2027', 'the 4th Sunday of December', 'by the last Friday in January',
+      'Round 2: 16 January 2027 - 31 March 2027'].map((t) => FC.findDates(t)),
+    zones: ['5 p.m. Eastern', '(Eastern time)', '5 p.m. Central European Time', '5pm Central', '11:59 p.m. Pacific', 'p.m. Central Europe'].map((t) => FC.findZone(t)),
+    segs: FC.segment('Fees 2027/28\nHome students pay more\n15 January 2027\nKey dates 2026-27\nApplication deadline'),
+  };
+}
+
 const CASES = { sample: sampleInputs, messy: messyInputs, second: () => secondInputs(true), secondNoFunding: () => secondInputs(false),
+  fourth: () => fourthInputs('profile-india.json', true), fourthNoFunding: () => fourthInputs('profile-india.json', false),
+  fourthGermany: () => fourthInputs('profile-germany.json', true), fourthGermanyNoFunding: () => fourthInputs('profile-germany.json', false),
+  dutchForGermany: () => dutchForGermany(false), dutchForGermanyFunding: () => dutchForGermany(true),
   third: () => thirdInputs(true), thirdNoFunding: () => thirdInputs(false), thirdVariant: () => thirdVariantInputs(null), thirdVariantNoFunding: () => thirdVariantInputs(false) };
 if (require.main === module) {
   const which = process.argv[2];
@@ -199,6 +240,7 @@ if (require.main === module) {
     out[k] = dump(CASES[k]());
     if (k === 'second') out[k].drafting = drafting(CASES[k]());
     if (k === 'third') out[k].loop8 = loop8();
+    if (k === 'fourth') out[k].loop9 = loop9();
   }
   process.stdout.write(JSON.stringify(out, null, 1));
 }

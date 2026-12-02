@@ -247,7 +247,54 @@ def loop8() -> dict:
     })
 
 
+FOURTH = ('tests', 'fixtures', 'fourth-applicant')
+
+
+def fourth_inputs(profile_file: str, need_funding: bool) -> dict:
+    """The fourth applicant (tests/fixtures/fourth-applicant), as fourthInputs() in tests/dump_model.js."""
+    profile = json.loads(read(*FOURTH, profile_file))
+    profile['needFunding'] = need_funding
+    pages = [{'name': f, 'text': read(*FOURTH, 'pages', f)} for f in sorted(os.listdir(os.path.join(ROOT, *FOURTH, 'pages')))]
+    return {'asOf': '2026-12-02T09:00', 'pages': pages, 'referees': read(*FOURTH, 'referees.csv'), 'profile': profile}
+
+
+def dutch_for_germany(need_funding: bool) -> dict:
+    profile = json.loads(read(*FOURTH, 'profile-germany.json'))
+    profile['needFunding'] = need_funding
+    return {'asOf': '2026-12-02T09:00', 'pages': [{'name': 'zuiderhaven-msc-urban-water.html', 'text': read(*THIRD, 'pages', 'zuiderhaven-msc-urban-water.html')}], 'profile': profile}
+
+
+def loop9() -> dict:
+    """loop9() in tests/dump_model.js: a page with no zone that follows yours, PDF text, nth weekdays, US zones after p.m., headings with academic years."""
+    profile = json.loads(read(*FOURTH, 'profile-india.json'))
+    profile['timeZone'] = 'Europe/London'
+    project = FC.build_project({'asOf': '2026-12-02T09:00', 'pages': [{'name': 'a.txt', 'text': read(*FOURTH, 'variants', 'ardencairn-msc-data-journalism.txt')}], 'profile': profile})['project']
+
+    def view(a):
+        return [{'bindingMs': it['bindingMs'], 'kind': it['deadline']['kind'], 'reason': it['deadline']['reason'], 'tasks': [[t['day'], t['title']] for t in it['tasks']]} for it in a['items']]
+    london = view(FC.analyse(project))
+    london_plan = json.loads(json.dumps(FC.jsonable(project['programmes'])))
+    project['profile']['timeZone'] = 'Asia/Kolkata'
+    kolkata = view(FC.analyse(project))
+    return FC.jsonable({
+        'follow': {'london': london, 'londonPlan': london_plan, 'kolkata': kolkata, 'kolkataPlan': project['programmes']},
+        'clean': [FC.clean_text(t) for t in [
+            'A very long line of prospectus text that runs on past the margin and\ncontinues here. Another long line that also runs on without stopping at\nthe end of it. '
+            'A third long line that keeps going and going without any\nfull stop. And a fourth long line of text that wraps onto the next one\nhere. Then an equiv-\nalent word.',
+            'Postgraduate virtual open evening: Wednesday 20 January 2027 at six. Book\nMSc Marine Policy', 'due 8 January (UTC\u22125)',
+            'Line one of a long prospectus page that keeps running on and on and\n12\nthen continues after a page number without stopping at all and\n- a bullet that stays\n'
+            'and another long line that also runs on without stopping here and\nthere | a table row\nfinal long line of this page with no stop at its end at all, really\nend.']],
+        'dates': [FC.find_dates(t) for t in ['the first Friday in February 2027', 'the last Monday of May 2027', 'the second Tuesday in March 2027', 'the 4th Sunday of December',
+                                             'by the last Friday in January', 'Round 2: 16 January 2027 - 31 March 2027']],
+        'zones': [FC.find_zone(t) for t in ['5 p.m. Eastern', '(Eastern time)', '5 p.m. Central European Time', '5pm Central', '11:59 p.m. Pacific', 'p.m. Central Europe']],
+        'segs': FC.segment('Fees 2027/28\nHome students pay more\n15 January 2027\nKey dates 2026-27\nApplication deadline'),
+    })
+
+
 CASES = {'sample': sample_inputs, 'messy': messy_inputs, 'second': lambda: second_inputs(True), 'secondNoFunding': lambda: second_inputs(False),
+         'fourth': lambda: fourth_inputs('profile-india.json', True), 'fourthNoFunding': lambda: fourth_inputs('profile-india.json', False),
+         'fourthGermany': lambda: fourth_inputs('profile-germany.json', True), 'fourthGermanyNoFunding': lambda: fourth_inputs('profile-germany.json', False),
+         'dutchForGermany': lambda: dutch_for_germany(False), 'dutchForGermanyFunding': lambda: dutch_for_germany(True),
          'third': lambda: third_inputs(True), 'thirdNoFunding': lambda: third_inputs(False), 'thirdVariant': lambda: third_variant_inputs(None),
          'thirdVariantNoFunding': lambda: third_variant_inputs(False)}
 
@@ -299,6 +346,8 @@ class AgreementTest(unittest.TestCase):
             py['drafting'] = drafting(CASES[name]())
         if name == 'third':
             py['loop8'] = loop8()
+        if name == 'fourth':
+            py['loop9'] = loop9()
         self.assertEqual(sorted(js), sorted(py), 'the dumps have different fields')
         for field in js:
             with self.subTest(case=name, field=field):
@@ -327,6 +376,18 @@ class AgreementTest(unittest.TestCase):
 
     def test_third_applicant_without_funding(self):
         self.check_case('thirdNoFunding')
+
+    def test_fourth_applicant_in_india(self):
+        """PDF text, an AoE scholarship, two intakes, a round for citizens, an nth weekday, a table of several programmes, plus a page that follows your zone."""
+        self.check_case('fourth')
+        self.check_case('fourthNoFunding')
+        self.assertNotEqual(self.js['fourth']['loop9']['follow']['london'][0]['bindingMs'], self.js['fourth']['loop9']['follow']['kolkata'][0]['bindingMs'])
+
+    def test_fourth_applicant_in_germany(self):
+        self.check_case('fourthGermany')
+        self.check_case('fourthGermanyNoFunding')
+        self.check_case('dutchForGermany')
+        self.check_case('dutchForGermanyFunding')
 
     def test_priority_round_still_ahead_on_its_own(self):
         self.check_case('thirdVariant')

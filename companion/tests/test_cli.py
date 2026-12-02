@@ -521,13 +521,42 @@ class ThirdApplicantFlow(unittest.TestCase):
         self.assertEqual(cli.short_inst({'institution': 'Zuiderhaven University of Applied Sciences'}), 'Zuiderhaven')
 
 
+FOURTH = os.path.join(ROOT, 'tests', 'fixtures', 'fourth-applicant')
+
+
+class FourthApplicantFlow(unittest.TestCase):
+    """The model's new warnings and reasons come through extract and board unchanged."""
+
+    def test_extract_and_board_show_intakes_several_programmes_and_your_own_time(self):
+        tmp = tempfile.mkdtemp(prefix='final-call-fourth-')
+        try:
+            plan = os.path.join(tmp, 'plan.json')
+            r = run('extract', os.path.join(FOURTH, 'pages'), '--referees', os.path.join(FOURTH, 'referees.csv'), '--profile', os.path.join(FOURTH, 'profile-india.json'),
+                    '--drafts', os.path.join(FOURTH, 'drafts'), '--as-of', '2026-12-02T09:00', '-o', plan)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for bit in ('Corrabhal University: MSc Sustainable Shipping and Ports, 5 dates found',
+                        'warning: More than one intake (September intake, January intake): the board counts the earliest deadline still open, to be safe.',
+                        'Tai Lam University: MA Translation and Interpreting, 6 dates found',
+                        'warning: This page lists 3 programmes. Only the dates for MA Translation and Interpreting are used; to apply to MSc Urban Analytics or MSocSc Media and Public Affairs instead',
+                        'master-statement-shipping.txt: for Corrabhal University (matched by the university or subject it names most)'):
+                self.assertIn(bit, r.stdout)
+            b = run('board', plan)
+            self.assertEqual(b.returncode, 0, b.stderr)
+            self.assertIn('DEPARTURES   Kolkata, Wed 2 Dec 2026 09:00 IST (fixed date)', b.stdout)
+            self.assertIn('Wed 16 Dec 10:29 IST  Tue 15 Dec 23:59 EST', b.stdout)
+            self.assertIn('Late deadline', b.stdout)
+            self.assertNotIn('undefined', b.stdout + r.stdout)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def read_text(path: str) -> str:
     with open(path, encoding='utf-8', newline='') as fh:
         return fh.read()
 
 
 # ------------------------------------------------------------------ nothing written into the repository
-WATCHED = [COMPANION, ROOT, os.path.join(ROOT, 'data', 'sample'), os.path.join(ROOT, 'data', 'sample', 'drafts'), os.path.join(SECOND, 'drafts'), os.path.join(THIRD, 'drafts')]
+WATCHED = [COMPANION, ROOT, os.path.join(ROOT, 'data', 'sample'), os.path.join(ROOT, 'data', 'sample', 'drafts'), os.path.join(SECOND, 'drafts'), os.path.join(THIRD, 'drafts'), os.path.join(FOURTH, 'drafts')]
 _BEFORE = {}
 
 

@@ -725,7 +725,7 @@ _C_BOM = jre(r'^\ufeff')
 _C_CRLF = jre(r'\r\n?')
 _C_SQ = jre(r'[\u2018\u2019\u2032]')
 _C_DQ = jre(r'[\u201c\u201d\u2033]')
-_C_DASH = jre(r'[\u2013\u2012\u2015]')
+_C_DASH = jre(r'[\u2013\u2012\u2015\u2212]')
 _C_LONG_DASH = jre(r'\u2014')
 _C_ELLIPSIS = jre(r'\u2026')
 _C_SPACES = jre(r'[\u00a0\u2009\u202f\u2007]')
@@ -758,7 +758,39 @@ def clean_text(raw: Any) -> str:
         out.append(l)
     while out and out[-1] == '':
         out.pop()
-    return '\n'.join(out)
+    return '\n'.join(unwrap_lines(out))
+
+
+_U_END = jre(r'[.:;!?)"]$')
+_U_PREV_END = jre(r'[.:;!?]$')
+_U_PAGE_NUMBER = jre(r'^\d{1,3}$')
+_U_HYPHEN_END = jre(r'[a-z]-$')
+_U_LOWER_START = jre(r'^[a-z]')
+
+
+def unwrap_lines(lines: List[str]) -> List[str]:
+    """Text copied out of a PDF breaks lines mid-sentence ("by 12 noon on Friday" / "26 February 2027").
+    Only when most long lines run on without end punctuation are lines joined back together."""
+    long_lines = run_on = 0
+    for i in range(len(lines) - 1):
+        l = lines[i]
+        if len(l) < 45 or ' | ' in l:
+            continue
+        long_lines += 1
+        if not test(_U_END, l) and lines[i + 1]:
+            run_on += 1
+    if run_on < 4 or run_on < long_lines * 0.4:
+        return lines
+    out: List[str] = []
+    for cur in lines:
+        if test(_U_PAGE_NUMBER, cur):
+            continue  # page numbers
+        prev = out[-1] if out else ''
+        if prev and cur and len(prev) >= 45 and not test(_U_PREV_END, prev) and ' | ' not in prev and ' | ' not in cur and not test(_DASH_ITEM, cur):
+            out[-1] = prev[:-1] + cur if test(_U_HYPHEN_END, prev) and test(_U_LOWER_START, cur) else prev + ' ' + cur
+        else:
+            out.append(cur)
+    return out
 
 
 # ------------------------------------------------------------------ other file formats
@@ -979,8 +1011,13 @@ _DASH_ITEM = jre(r'^- ')
 _COLON_TEXT = jre(r':\s*\S')
 
 
+_ACADEMIC_YEAR = jre(r'\b(?:19|20)\d\d(?:[\/-]\d{2,4})?\b')
+
+
 def is_heading(line: str) -> bool:
-    return len(line) <= 80 and not test(_HEAD_END, line) and not test(_YEARISH, line) and len(line.split(' ')) <= 10 and not test(_DASH_ITEM, line)
+    # "Fees 2027/28" is a heading; "15 January 2027" is not
+    return (len(line) <= 80 and not test(_HEAD_END, line) and not test(_YEARISH, sub(_ACADEMIC_YEAR, line, '')) and len(line.split(' ')) <= 10 and not test(_DASH_ITEM, line)
+            and not find_dates(line))
 
 
 _THREE_DIGITS = jre(r'\d{3,}')
@@ -1053,6 +1090,17 @@ def full_year(s: Optional[str]):
 
 
 _D_DMY = jre(r'\b(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|to|and)\s*(\d{1,2})(?:st|nd|rd|th)?)?(?:\s+of)?\s+(' + MON_RE + r')\.?(?:,?\s+(\d{4}))?(?![a-z])', 'i')
+_D_NTH = jre(r'\b(first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(?:in|of)\s+(' + MON_RE + r')\.?(?:,?\s+(\d{4}))?\b', 'i')
+_NTH_WORD = {'first': 1, '1st': 1, 'second': 2, '2nd': 2, 'third': 3, '3rd': 3, 'fourth': 4, '4th': 4, 'last': -1}
+
+
+def nth_weekday(y, m, nth, wd):
+    if nth == -1:
+        last = days_in_month(y, m)
+        return last - ((weekday(y, m, last) - wd + 7) % 7)
+    return 1 + ((wd - weekday(y, m, 1) + 7) % 7) + (nth - 1) * 7
+
+
 _D_MDY = jre(r'\b(' + MON_RE + r')\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*-\s*(\d{1,2})(?:st|nd|rd|th)?)?(?:,?\s+(\d{4}))?\b(?![:.]\d)', 'i')
 _D_ISO = jre(r'\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?\b')
 _D_NUM = jre(r'\b(\d{1,2})([\/.\-])(\d{1,2})\2(\d{4}|\d{2})\b')
@@ -1089,6 +1137,13 @@ def find_dates(text: str, opts: Optional[dict] = None) -> List[dict]:
             found.append({'start': m.start(), 'end': m.end(), 'y': y2, 'm': mo2, 'd': int(g(3)), 'text': g(0), 'form': 'mdy'})
         else:
             found.append({'start': m.start(), 'end': m.end(), 'y': y2, 'm': mo2, 'd': int(g(2)), 'text': g(0), 'form': 'mdy'})
+    # "the first Friday in February (2027)"
+    for m in _D_NTH.finditer(text):
+        g = m.group
+        nth = _NTH_WORD[lower(g(1))]
+        wd = [lower(x) for x in DOW].index(lower(g(2)))
+        y_n, mo_n = full_year(g(4)), month_num(g(3))
+        found.append({'start': m.start(), 'end': m.end(), 'y': y_n, 'm': mo_n, 'd': nth_weekday(y_n, mo_n, nth, wd) if y_n else 1, 'nth': nth, 'wd': wd, 'text': g(0), 'form': 'nth'})
     for m in _D_ISO.finditer(text):
         g = m.group
         found.append({'start': m.start(), 'end': m.end(), 'y': int(g(1)), 'm': int(g(2)), 'd': int(g(3)), 'text': g(0), 'form': 'iso', 'time': g(4) + ':' + g(5) if g(4) else None})
@@ -1134,6 +1189,9 @@ def infer_years(dates: List[dict], as_of_local: dict) -> List[dict]:
             y += 1
         d['y'] = y
         d['yearFrom'] = 'guess'
+    for x in dates:
+        if x.get('nth') is not None and x['y']:
+            x['d'] = nth_weekday(x['y'], x['m'], x['nth'], x['wd'])
     return dates
 
 
@@ -1191,10 +1249,10 @@ ZONE_PATTERNS = [(jre(src, fl), zid) for src, fl, zid in [
     (r'\bAE[DS]T\b|\bAustralian Eastern\b|\b(?:Sydney|Melbourne|Canberra) time\b', 'i', 'Australia/Sydney'),
     (r'\bNZ[DS]T\b|\bNew Zealand time\b', 'i', 'Pacific/Auckland'),
     (r'\bAoE\b|\bAnywhere on Earth\b', 'i', 'AoE'),
-    (r'\bE[SD]?T\b|\b[Ee]astern (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bNew York time\b', '', 'America/New_York'),
-    (r'\bC[SD]T\b|\b[Cc]entral (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bChicago time\b', '', 'America/Chicago'),
+    (r'\bE[SD]?T\b|\b[Ee]astern (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bNew York time\b|(?:\b|(?<=\d))[ap]\.?m\.? Eastern\b|\(Eastern\b', '', 'America/New_York'),
+    (r'\bC[SD]T\b|\b[Cc]entral (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bChicago time\b|(?:\b|(?<=\d))[ap]\.?m\.? Central\b(?! Europe)', '', 'America/Chicago'),
     (r'\bM[SD]T\b|\b[Mm]ountain (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b', '', 'America/Denver'),
-    (r'\bP[SD]?T\b|\b[Pp]acific (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bCalifornia time\b', '', 'America/Los_Angeles'),
+    (r'\bP[SD]?T\b|\b[Pp]acific (?:[Ss]tandard |[Dd]aylight )?[Tt]ime\b|\bCalifornia time\b|(?:\b|(?<=\d))[ap]\.?m\.? Pacific\b', '', 'America/Los_Angeles'),
     (r'\bUTC\b(?!\s*[+-]\s*\d)|\bZulu\b', '', 'UTC'),
     (r'\bGMT\b(?!\s*[+-]\s*\d)|\bGreenwich Mean Time\b', 'i', 'GMT')]]
 
@@ -1228,13 +1286,13 @@ def find_zone(text: str, hint: Optional[dict] = None) -> Optional[dict]:
 
 # ------------------------------------------------------------------ classifying a date by its words
 CAT_RE = {
-    'funding': jre(r'scholarship|bursar|funding|studentship|stipend|\bgrants?\b|fellowships?|financial (?:aid|support)|\bawards?\b', 'i'),
+    'funding': jre(r'scholarship|bursar|funding|studentship|stipend|\bgrants?\b|fellowships?|assistantships?|financial (?:aid|support)|\bawards?\b|stipendi', 'i'),
     'reference': jre(r'\breferees?\b|\breferences?\b|recommend(?:ation|er)s?|referee reports?', 'i'),
     'deposit': jre(r'\bdeposit\b|accept (?:your|the|an) offer|confirm (?:your )?place|respond to (?:your|the) offer|secure (?:your|a) place', 'i'),
     'interview': jre(r'interview', 'i'),
     'decision': jre(r'decisions?\b|released by|announced|offers? (?:released|sent|made|issued)|notif|outcome|hear back|be informed|offers? (?:will be|are) (?:made|released|sent)|results? (?:will be|are) (?:released|published)', 'i'),
     'open': jre(r'\b(?:applications?|portal|system)\s+(?:will\s+)?(?:open|opens|re-?opens)\b(?!\s+until)|\bopens? on\b|\bopen from\b|\bfrom\b(?=[^.]*\bto\b)', 'i'),
-    'deadline': jre(r'deadline|closing date|\bclos(?:e|es|ed|ing)\b|apply by|applications? (?:must|should) (?:be|reach)|submit(?:ted)?\b[^.]{0,40}\bby\b|\bby\b\s*$|last (?:date|day)|\bdue\b|cut-?off|no later than|(?:open|accepted|received|runs?|apply)\s+until\b|\bround\b|\bstage \d', 'i'),
+    'deadline': jre(r'deadline|closing date|bewerbungsschluss|bewerbungsfrist|\bclos(?:e|es|ed|ing)\b|apply by|applications? (?:must|should) (?:be|reach)|submit(?:ted)?\b[^.]{0,40}\bby\b|\bby\b\s*$|last (?:date|day)|\bdue\b|cut-?off|no later than|(?:open|accepted|received|runs?|apply)\s+until\b|\bround\b|\bstage \d', 'i'),
     'start': jre(r'\bstarts?\b|\bbegins?\b|commenc|induction|welcome week|orientation|teaching begins|\bintake\b|start date', 'i'),
 }
 CAT_ORDER = ['funding', 'reference', 'deposit', 'interview', 'decision', 'open', 'deadline', 'start']
@@ -1264,7 +1322,7 @@ def classify(before: str, after: str, seg: str, heading: str) -> dict:
 
 _ROUND_A = jre(r'\b(?:round|stage|phase|wave)\s*(\d|one|two|three|four|five|i{1,3}|iv)\b', 'i')
 _ROUND_B = jre(r'\b(first|second|third|fourth)\s+(?:round|deadline|stage)\b', 'i')
-_ROUND_C = jre(r'\b(early|priority|regular|final|late|main|standard|general)\s+(?:deadline|round|decision|application|consideration)\b', 'i')
+_ROUND_C = jre(r'\b(early|priority|regular|final|late|main|standard|general|clearing)\s+(?:deadline|round|decision|application|consideration)\b', 'i')
 _DIGIT = jre(r'\d')
 
 
@@ -1284,8 +1342,8 @@ def round_of(text: str) -> Optional[dict]:
     return None
 
 
-_AUD_INTL = jre(r'\binternational\b|\boverseas\b|non-eu\b|non-uk\b|outside the (?:uk|eu|eea)|visa', 'i')
-_AUD_HOME = jre(r'\bhome\b(?! page)|\buk (?:applicants|students|residents)\b|(?<!non-)\beu(?:\/eea)? (?:applicants|students)\b|\bdomestic\b|\blocal (?:applicants|students)\b|\bcitizens\b|permanent residents?|\bnationals\b|settled status', 'i')
+_AUD_INTL = jre(r'\binternational\b|\boverseas\b|non-eu\b|nicht-eu\b|non-uk\b|outside the (?:uk|eu|eea)|visa', 'i')
+_AUD_HOME = jre(r'\bhome\b(?! page)|\buk (?:applicants|students|residents)\b|(?<!non-)\beu(?:\/eea)? (?:applicants|students)\b|\(eu(?:\/(?:eea|ewr))?\)|\bdomestic\b|\blocal (?:applicants|students)\b|\bcitizens\b|permanent residents?|\bnationals\b|settled status', 'i')
 
 
 def audience_of(text: str) -> str:
@@ -1756,8 +1814,9 @@ _P_BULLET = jre(r'^[-\u2022*\d.)\s]+')
 _P_LEADS = [jre(r'(?:should|must|will need to|needs? to)\s+(?:address|cover|answer|include|explain|describe|discuss|set out)\s*:?\s*(.+)$', 'i'),
             jre(r'^(?:tell us|explain|describe|please (?:tell us|explain|describe))\s+(.+)$', 'i'),
             jre(r'(?:statement|letter|essay)[^;]{0,60}?\b(?:addressing|covering|explaining|describing|answering|on)\s+((?:your|why|how|what|which)\b[^;)]+)', 'i'),
-            jre(r'[:,]\s*(?:in (?:no more than|up to|under) [^,]+,\s*)?(?:please )?(?:explain|describe|tell us|outline|discuss|set out)\s+((?:about\s+)?(?:your|why|how|what|which)\b.+)$', 'i')]
-_P_REFS = jre(r'referee|reference', 'i')
+            jre(r'[:,]\s*(?:in (?:no more than|up to|under) [^,]+,\s*)?(?:please )?(?:explain|describe|tell us|outline|discuss|set out)\s+((?:about\s+)?(?:your|why|how|what|which)\b.+)$', 'i'),
+            jre(r'(?:statement|letter|essay)[^:]{0,60}:\s*((?:why|what|how|which)\b.+)$', 'i')]
+_P_REFS = jre(r'referee|reference|recommend', 'i')
 _P_END_PUNCT = jre(r'[.;]$')
 _P_POINTER = jre(r'^(?:these|the following|this|them|the questions)\b', 'i')
 _P_SPLIT = jre(r';|,\s*(?:and\s+)?|\s+and\s+(?=(?:how|why|what|which|where|your|any)\b)', 'i')
@@ -1784,7 +1843,7 @@ def parse_prompts(segs: List[dict]) -> List[str]:
                 break
         # "Statement of interest: up to 1,000 words. Describe the problem you want to work on."
         after_statement = i > 0 and segs[i - 1]['line'] == s['line'] and test(_P_STATEMENTISH, segs[i - 1]['text'])
-        if lead and (test(_P_STATEMENTISH, t) or test(_P_STATEMENTISH, s.get('heading') or '') or after_statement) and not test(_P_REFS, t):
+        if lead and (test(_P_STATEMENTISH, t) or test(_P_STATEMENTISH, s.get('heading') or '') or after_statement) and not test(_P_REFS, t[:lead.end()]):
             body = trim(sub(_P_END_PUNCT, lead.group(1), '', True))
             if test(_P_POINTER, body):
                 continue
@@ -1842,7 +1901,7 @@ _F_TUITION_AMOUNT = jre(CURRENCY + r'\s?(\d{1,3}(?:,\d{3})+|\d{4,6})')
 _F_INTL = jre(r'international|overseas|non-eu')
 _F_HOME = jre(r'\bhome\b|\buk\b|\beu\b|\bcitizens\b|domestic')
 _F_FEES = jre(r'tuition|fees', 'i')
-_F_NOT_TUITION_AFTER = jre(r'^\s*(?:a year\s*|per (?:year|annum)\s*)?(?:tax-free\s*)?(?:stipend|maintenance|living|salary|bursary|scholarship|award|grant)', 'i')
+_F_NOT_TUITION_AFTER = jre(r'^\s*(?:a year\s*|per (?:year|annum)\s*)?(?:tax-free\s*)?(?:stipend|maintenance|living|salary|bursary|scholarship|award|grant|off\b|discount|reduction)', 'i')
 _F_NOT_TUITION_BEFORE = jre(r'(?:stipends?|maintenance(?: grants?)?|living costs?|salary|salaries|bursary|bursaries|scholarships?|awards?|grants?)(?: (?:of|worth)(?: up to)?)?\s*$', 'i')
 _F_TUITION_WORD = jre(r'tuition', 'i')
 _F_HUNG = jre(r'^\s*(?:per (?:year|annum)\s*)?(?:\(|for\b)', 'i')
@@ -1908,6 +1967,12 @@ _G_END = jre(r'[.:]$')
 _G_YOU = jre(r'\bapply\b|\byou\b|\bour\b', 'i')
 _G_AT = jre(r'^(?:at|from|welcome to)\s+', 'i')
 _G_HOME = jre(r'\s+(?:home(?:\s?page)?|logo)$', 'i')
+_G_LOWER = jre(r'[a-z]')
+_G_CAPS3 = jre(r'[A-Z]{3}')
+_G_CAPS_WORD = jre(r"[A-Z][A-Z'\u00c0-\u00de]+")
+_G_KEEP_CAPS = jre(r'^(?:MSC|MA|MBA|MRES|MPHIL|LLM|UK|USA|EU|PHD)$')
+_G_SMALL_WORD = jre(r'\b(Of|And|For|The|In|At)\b')
+DEGREE_START = jre(r"^(?:MSc|MA|MBA|MRes|MPhil|MEng|MFA|LLM|MS|M\.Sc\.?|MPA|MPP|MSocSc|MEd|MPH|MIM|Master(?:'s)? (?:of|in)|PGDip|PGCert|Postgraduate (?:Diploma|Certificate))\b")
 _G_EXT = jre(r'\.[a-z0-9]+$', 'i')
 _G_DASHES = jre(r'[-_]+')
 
@@ -1928,6 +1993,9 @@ def guess_title(text: str, meta: Optional[dict], file_name: Optional[str]) -> di
             bit = trim(sub(_G_END, bit, '', True))
             if not title and test(_G_DEG, bit) and len(bit) < 90:
                 title = bit
+        # "CORRABHAL UNIVERSITY" in a prospectus header reads as "Corrabhal University"
+        if not test(_G_LOWER, l) and test(_G_CAPS3, l):
+            l = _G_SMALL_WORD.sub(lambda m: lower(m.group()), _G_CAPS_WORD.sub(lambda m: m.group() if test(_G_KEEP_CAPS, m.group()) else m.group()[0] + lower(m.group()[1:]), l))
         for ib in _G_ISPLIT.split(l):
             ib = trim(sub(_G_END, ib, '', True))
             if not inst and test(_G_INST, ib) and len(ib) < 70 and not test(_G_DEG, ib) and not test(_G_YOU, ib):
@@ -2004,10 +2072,12 @@ _X_ALL_APPLICANTS = jre(r'\b(?:all|every|any) (?:applicants|students|candidates)
 _X_OWN_SEPARATE = jre(r'(?:studentship|scholarship|funding|bursary|award|grant) (?:application )?form|apply separately|separate application|(?:apply|applications?) for the (?:studentship|scholarship|award|bursary|grant|funding)|complete the (?:studentship|scholarship|funding|bursary|award)', 'i')
 _X_OWN_APPLICATION = jre(r'apply for (?:the|this|our) [^.,;]{1,40}? by|submit(?:ted)? (?:your |a |the )?(?:complete |full )?application|apply by', 'i')
 _X_WIN1 = jre(r'\bfrom\b|window|period|between|open', 'i')
-_X_WIN1_GAP = jre(r'^\s*(?:-|to|until|and)\s*$')
 _X_WIN2 = jre(r'window|period|between|open|from', 'i')
+_X_DASH_GAP = jre(r'^\s*-\s*$')
+_X_PROGRAMME_APPLICATION = jre(r'\bapplications? for (?:the )?(?:programme|course|degree|msc|ma)\b', 'i')
+_X_LATE_COLUMN = jre(r'\bclearing\b|\blate\b', 'i')
+_X_LATE_HEADER = jre(r'clearing|late', 'i')
 _X_WIN2_GAP = jre(r'^\s*(?:-|to|until|and(?: close[sd]?(?: on)?)?)\s*$', 'i')
-_X_YEAR = jre(r'\d{4}')
 _X_YEAR_COMMA = jre(r'\d{4},?')
 _X_APPLY = jre(r'application|applicants|apply|closing', 'i')
 _X_CLOSING_COLUMN = jre(r'clos|deadline|apply', 'i')
@@ -2052,11 +2122,19 @@ def extract_dates(segs: List[dict], page_zone: dict, as_of_local: dict, opts: Op
             if cat == 'funding' and (round_of(before) or test(_X_CLOSING_COLUMN, col_head)):
                 cat = 'deadline'
             # windows: "from 1 November to 15 December" / "1 October 2026 - 15 January 2027"
-            if len(raw) >= 2 and k == 0 and test(_X_WIN1, t) and test(_X_WIN1_GAP, sub(_X_YEAR, t[rd['end']:raw[1]['start']], '', True)) and cat != 'funding':
-                cat = 'open'
-            elif len(raw) >= 2 and k == 1 and test(_X_WIN2, t) and test(_X_WIN2_GAP, sub(_X_YEAR_COMMA, t[raw[0]['end']:rd['start']], '', True)) and cat != 'funding':
-                cat = 'deadline'
-            if cat == 'other' and (cl['scores']['deadline'] > 0 or test(_X_APPLY, t + ' ' + s['heading'] + ' ' + col_head)):
+            # "Round 2: 16 January 2027 - 31 March 2027": two full dates joined by a dash are a window
+            funding_window_start = False
+            dash_pair = len(raw) == 2 and raw[0].get('yearFrom') is None and raw[1].get('yearFrom') is None and test(_X_DASH_GAP, t[raw[0]['end']:raw[1]['start']])
+            lead_text = t[:raw[0]['start']]
+            fund_lead = test(CAT_RE['funding'], lead_text) and not test(_X_PROGRAMME_APPLICATION, lead_text)
+            if len(raw) >= 2 and k == 0 and (test(_X_WIN1, t) or dash_pair) and test(_X_WIN2_GAP, sub(_X_YEAR_COMMA, t[rd['end']:raw[1]['start']], '', True)):
+                if cat != 'funding' and not fund_lead:
+                    cat = 'open'
+                else:
+                    cat, funding_window_start = 'other', True  # a scholarship window opening: only its close matters
+            elif len(raw) >= 2 and k == 1 and (test(_X_WIN2, t) or dash_pair) and test(_X_WIN2_GAP, sub(_X_YEAR_COMMA, t[raw[0]['end']:rd['start']], '', True)):
+                cat = 'funding' if fund_lead or cat == 'funding' else 'deadline'
+            if cat == 'other' and not funding_window_start and (cl['scores']['deadline'] > 0 or test(_X_APPLY, t + ' ' + s['heading'] + ' ' + col_head)):
                 cat = 'deadline'
             if closure:
                 cat = 'other'
@@ -2086,7 +2164,8 @@ def extract_dates(segs: List[dict], page_zone: dict, as_of_local: dict, opts: Op
             own_separate = test(_X_OWN_SEPARATE, before)
             own_application = test(_X_OWN_APPLICATION, before)
             funding_linked = cat == 'deadline' and (test(CAT_RE['funding'], after) or test(CAT_RE['funding'], before))
-            rnd = round_of(before) or round_of(t if len(t) < 120 else '') or round_of(s['heading'] if s['heading'] and test(_X_ROUNDISH, s['heading']) else '')
+            rnd = round_of(before) or round_of(col_head) or round_of(t if len(t) < 120 else '') or round_of(s['heading'] if s['heading'] and test(_X_ROUNDISH, s['heading']) else '')
+            late_here = late_window or test(_X_LATE_COLUMN, col_head)
             date = iso_date(rd['y'], rd['m'], rd['d'])
             dates.append({
                 'id': hash(t + '|' + jstr(rd['start']) + '|' + date),
@@ -2096,7 +2175,7 @@ def extract_dates(segs: List[dict], page_zone: dict, as_of_local: dict, opts: Op
                 'zone': zone,
                 'zoneSource': zone_source,
                 'category': cat,
-                'round': ({'n': None, 'label': 'Late'} if late_window and not rnd else rnd) if cat == 'deadline' else None,
+                'round': ({'n': None, 'label': 'Late'} if late_here and (not rnd or test(_X_LATE_HEADER, col_head)) else rnd) if cat == 'deadline' else None,
                 'funding': cat == 'funding' or funding_linked,
                 'fundingKind': ('separate' if own_separate else 'application' if own_application or funding_application else 'separate') if cat == 'funding' else ('application' if funding_linked else None),
                 'audience': aud,
@@ -2139,7 +2218,9 @@ def apply_page_time(dates: List[dict], segs: List[dict], hint: Optional[dict] = 
         d['note'] = d['note'] or ('Time from: "' + rule['text'] + '"')
 
 
-_MF_SUBMIT = jre(r'submit[^.]{0,40}application[^.]{0,30}\bby the (?:scholarship |funding |above |stated )?(?:deadline|date)', 'i')
+_MF_SUBMIT = jre(r'submit[^.]{0,40}application[^.]{0,30}\bby the (?:scholarship |funding |above |stated |same )?(?:deadline|date)|application[^.]{0,40}\bsubmit(?:ted)? by the (?:scholarship |funding |above |stated |same )?(?:deadline|date)', 'i')
+_MF_IN_ROUND = jre(r'\bin (round) (\d)\b', 'i')
+_MR_ROUND_FOR = jre(r'\b(?:round|stage)\s*(\d|one|two|three|four)\b[^.]{0,30}?\b(?:is|are)\s+(?:only\s+)?(?:open|available|restricted|limited)\s+(?:only\s+)?to\s+([^.;]+)', 'i')
 _MF_ROUND = jre(r'(?:by|in|before|up to|until)\s+(?:the\s+)?(?:round|stage)\s*(\d|one|two|three|four)\b|(?:round|stage)\s*(\d|one|two|three|four)\s+(?:deadline|or earlier)', 'i')
 
 
@@ -2147,20 +2228,37 @@ _MF_NAMED = jre(r'\b(?:in|by|during|before) the (early|priority|first|main|secon
 _MF_CONSIDERED = jre(r'considered|eligible|automatically', 'i')
 
 
-def mark_funding_rounds(dates: List[dict], segs: List[dict]) -> None:
+def mark_round_audiences(dates: List[dict], segs: List[dict]) -> None:
+    """"Round 1 is open only to UK citizens": that round's dates are for that audience."""
     for s in segs:
-        t = s['text']
-        if not test(CAT_RE['funding'], t + ' ' + s['heading']):
+        m = _MR_ROUND_FOR.search(s['text'])
+        if not m:
             continue
-        named = _MF_NAMED.search(t)
+        aud = audience_of(m.group(2))
+        if aud == 'all':
+            continue
+        n = to_number(m.group(1))
+        for d in dates:
+            if d.get('round') and d['round'].get('n') == n and d['audience'] == 'all':
+                d['audience'] = aud
+
+
+def mark_funding_rounds(dates: List[dict], segs: List[dict]) -> None:
+    for i, s in enumerate(segs):
+        t = s['text']
+        # "...Scholarship: applications close 15 January. Your programme application must be submitted by the same date."
+        after_funding = i > 0 and segs[i - 1]['line'] == s['line'] and test(CAT_RE['funding'], segs[i - 1]['text'])
+        if not test(CAT_RE['funding'], t + ' ' + s['heading']) and not after_funding:
+            continue
+        named = _MF_NAMED.search(t) or _MF_IN_ROUND.search(t)
         if named and test(_MF_CONSIDERED, t):
-            lab = lower(named.group(1))
+            lab = 'round ' + named.group(2) if named.re is _MF_IN_ROUND else lower(named.group(1))
             for d in dates:
                 rnd = d.get('round')
                 if d['category'] == 'deadline' and rnd and (lower(rnd['label']) == lab or (rnd.get('n') == 1 and lab in ('first', 'early', 'priority'))):
                     d['funding'], d['fundingKind'] = True, 'application'
                     d['note'] = d['note'] or ('keeps you in the running for funding: ' + trim(t)[:120])
-        if not test(CAT_RE['funding'], t):
+        if not test(CAT_RE['funding'], t) and not after_funding:
             continue
         if not find_dates(t) and test(_MF_SUBMIT, t):
             for d in dates:
@@ -2178,7 +2276,8 @@ def mark_funding_rounds(dates: List[dict], segs: List[dict]) -> None:
 
 
 _RP_HTML_NAME = jre(r'\.html?$', 'i')
-_RP_ZONE_LINE = jre(r'deadline|clos(?:e|es|ing)\b|apply|applications?', 'i')
+_RP_ZONE_LINE = jre(r'deadline|clos(?:e|es|ing)\b|apply|applications?|bewerbungs', 'i')
+_RP_ALL_DATES = jre(r'\ball (?:deadlines|dates|times)\b', 'i')
 _RP_US_DATE = jre(r'\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}')
 _RP_URL = jre(r'''\bhttps?:\/\/[^\s<>"')]+''', 'i')
 _RP_URL_END = jre(r'[.,;]+$')
@@ -2204,9 +2303,20 @@ def read_programme(inp: dict, as_of_local: dict, opts: Optional[dict] = None) ->
     names = guess_title(text, meta, name or None)
     hint = {'irish': irish_page(text)}
     # a zone on a deadline line first, then one on any line with a date (an open evening's "GMT" is a weak clue)
-    page_zone_found = next((z for z in (find_zone(s['text'], hint) for s in segs if test(_RP_ZONE_LINE, s['text'])) if z), None)
+    # a scholarship's own zone ("close 15 January, 23:59 AoE") is not the page's
+    page_zone_found = funding_zone = None
+    for s in segs:
+        if page_zone_found:
+            break
+        if not test(_RP_ZONE_LINE, s['text']):
+            continue
+        zf0 = find_zone(s['text'], hint)
+        if zf0 and test(CAT_RE['funding'], s['text']) and not test(_RP_ALL_DATES, s['text']):
+            funding_zone = funding_zone or zf0
+            continue
+        page_zone_found = zf0
     if not page_zone_found:
-        page_zone_found = next((z for z in (find_zone(s['text'], hint) for s in segs if find_dates(s['text'])) if z), None)
+        page_zone_found = next((z for z in (find_zone(s['text'], hint) for s in segs if find_dates(s['text']) and not test(CAT_RE['funding'], s['text'])) if z), None)
     # CET or EET says nothing about the country; GMT on a UK page means UK time
     loose = bool(page_zone_found) and (page_zone_found['fixed'] or page_zone_found['zone'].startswith('UTC') or page_zone_found['zone'] in ('GMT', 'Europe/Paris', 'Europe/Helsinki'))
     country = guess_country(text, (zone_info(page_zone_found['zone']) or {}).get('country') if page_zone_found and not loose else None)
@@ -2214,6 +2324,8 @@ def read_programme(inp: dict, as_of_local: dict, opts: Optional[dict] = None) ->
         page_zone = {'zone': page_zone_found['zone'], 'source': 'page'}
     elif country and COUNTRY_ZONE.get(country):
         page_zone = {'zone': COUNTRY_ZONE[country], 'source': 'country'}
+    elif funding_zone:
+        page_zone = {'zone': funding_zone['zone'], 'source': 'page'}
     else:
         page_zone = {'zone': opts.get('userZone') or 'Europe/London', 'source': 'yours'}
     if (loose and country and COUNTRY_ZONE.get(country)
@@ -2225,6 +2337,25 @@ def read_programme(inp: dict, as_of_local: dict, opts: Optional[dict] = None) ->
     dates = extract_dates(segs, page_zone, as_of_local, {'usDates': us_dates, 'irish': hint['irish'], 'dayFirst': day_first})
     apply_page_time(dates, segs, hint)
     mark_funding_rounds(dates, segs)
+    mark_round_audiences(dates, segs)
+    # a table of several programmes: keep the dates on this programme's row
+    row_progs: List[str] = []
+    for d in dates:
+        if ' | ' not in d['snippet']:
+            continue
+        c = trim(d['snippet'].split(' | ')[0])
+        if test(DEGREE_START, c) and c not in row_progs:
+            row_progs.append(c)
+    other_programmes: List[str] = []
+    if len(row_progs) > 1:
+        chosen = next((c for c in row_progs if lower(c) == lower(names['title'])), None) or row_progs[0]
+        names['title'] = chosen
+        other_programmes = [c for c in row_progs if c != chosen]
+        for d in dates:
+            c = trim(d['snippet'].split(' | ')[0])
+            if ' | ' in d['snippet'] and c in other_programmes:
+                d['include'] = False
+                d['note'] = 'For ' + c + ', another programme on this page.'
     url_m = _RP_URL.search(text)
     docs = parse_documents(segs)
     refs = parse_references(segs)
@@ -2273,6 +2404,8 @@ def read_programme(inp: dict, as_of_local: dict, opts: Optional[dict] = None) ->
         'notes': '',
         'readAt': iso_date(as_of_local['y'], as_of_local['m'], as_of_local['d']),
     }
+    if other_programmes:
+        p['otherProgrammes'] = other_programmes
     p['warnings'] = programme_warnings(p)
     return p
 
@@ -2283,7 +2416,21 @@ def plain_date(iso: str) -> str:
 
 
 _PW_YEAR_END = jre(r' \d{4}$')
-_PW_INTAKE = jre(r'\b(trimester|semester|term)\s*(\d)\b|\b(January|February|March|April|May|June|July|August|September|October|November|December)(?:\s+\d{4})?\s+(?:intake|entry)\b', 'i')
+_INTAKE_MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Fall|Autumn|Spring|Winter|Summer'
+_PW_INTAKE = jre(r'\b(trimester|semester|term)\s*(\d)\b|\b(' + _INTAKE_MONTHS + r')(?:\s+\d{4})?\s+(?:intake|entry|admission)\b|\bfor\s+(' + _INTAKE_MONTHS + r')\s+(?:\d{4}\s+)?(?:start|starts)\b', 'i')
+
+
+def intakes_in(dates: List[dict]) -> List[str]:
+    # "Trimester 1 ... Trimester 2", "for September admission ... for January admission"
+    def cap(w):
+        return w[:1].upper() + lower(w)[1:]
+    out: List[str] = []
+    for d in dates:
+        for m in _PW_INTAKE.finditer(jstr(d['snippet']) if truthy(d.get('snippet')) else ''):
+            lab = cap(m.group(1)) + ' ' + m.group(2) if m.group(1) else cap(m.group(3) or m.group(4)) + ' intake'
+            if lab not in out:
+                out.append(lab)
+    return out
 
 
 def programme_warnings(p: dict) -> List[str]:
@@ -2298,15 +2445,13 @@ def programme_warnings(p: dict) -> List[str]:
             w.append('Read ' + plain_date(d['date']) + ' as day first; the page could mean it the other way round (month first): check it.')
         if d.get('yearGuessed') and d.get('category') in ('deadline', 'funding'):
             w.append('No year given for ' + sub(_PW_YEAR_END, plain_date(d['date']), '', True) + ': read as ' + d['date'][:4] + '.')
-    # "Trimester 1 ... Trimester 2", "January intake ... September intake"
-    intakes: List[str] = []
-    for d in app:
-        for m in _PW_INTAKE.finditer(jstr(d['snippet']) if truthy(d.get('snippet')) else ''):
-            lab = m.group(1)[:1].upper() + lower(m.group(1))[1:] + ' ' + m.group(2) if m.group(1) else m.group(3)[:1].upper() + lower(m.group(3))[1:] + ' intake'
-            if lab not in intakes:
-                intakes.append(lab)
+    intakes = intakes_in(app)
     if len(intakes) > 1:
-        w.append('More than one intake (' + ', '.join(intakes) + '): the board counts the last deadline. If you want an earlier intake, untick the later dates under Dates.')
+        w.append('More than one intake (' + ', '.join(intakes) + '): the board counts the earliest deadline still open, to be safe. If you want a later intake, untick the earlier dates under Dates.')
+    others = p.get('otherProgrammes')
+    if others:
+        w.append('This page lists ' + jstr(len(others) + 1) + ' programmes. Only the dates for ' + jstr(p.get('title')) + ' are used; to apply to ' + ' or '.join(jstr(o) for o in others)
+                 + ' instead, switch its dates on under Dates and these off.')
     if p.get('zoneSource') == 'yours':
         w.append('No time zone found on the page: deadlines are read as your own time.')
     if p.get('references') is None:
@@ -2488,12 +2633,19 @@ def date_instant(d: dict):
     return local_to_utc(d.get('zone') or 'UTC', y, m, dd, hh, mi)
 
 
+EU_EEA = ['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czechia', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Ireland', 'Italy', 'Latvia',
+          'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Poland', 'Portugal', 'Romania', 'Slovakia', 'Slovenia', 'Spain', 'Sweden', 'Iceland', 'Liechtenstein', 'Norway']
+
+
 def audience_for(p: dict, profile: Optional[dict]) -> str:
     if p.get('audience') in ('home', 'international'):
         return p['audience']
     if not p.get('country') or not profile or not profile.get('homeCountry'):
         return 'all'
-    return 'home' if p['country'] == profile['homeCountry'] else 'international'
+    if p['country'] == profile['homeCountry']:
+        return 'home'
+    # EU and EEA citizens use the EU/EEA dates and fees anywhere else in the EU and EEA
+    return 'home' if p['country'] in EU_EEA and profile['homeCountry'] in EU_EEA else 'international'
 
 
 def dates_for(p: dict, aud: str) -> List[dict]:
@@ -2549,7 +2701,9 @@ def binding_deadline(p: dict, profile: Optional[dict], as_of_ms) -> dict:
         res['lastChance'] = keep
     else:
         res['lastChance'] = res['final']
-    pref = 'earliest' if profile.get('aim') == 'earliest' else 'last-safe'
+    # two intakes on one page: the earliest still open, to be safe
+    multi_intake = len(intakes_in([x['d'] for x in app])) > 1 and len(app_f) > 1
+    pref = 'earliest' if profile.get('aim') == 'earliest' or multi_intake else 'last-safe'
     if pref == 'earliest':
         pick = res['earliest'] if res['earliest'] and res['lastChance'] and res['earliest']['ms'] < res['lastChance']['ms'] else (res['lastChance'] or res['earliest'])
     else:
@@ -2575,6 +2729,8 @@ def binding_deadline(p: dict, profile: Optional[dict], as_of_ms) -> dict:
             res['kind'], res['reason'] = 'funding', 'Scholarship deadline: apply by then to be considered for funding.'
         elif truthy(pd.get('funding')) and need_funding:
             res['kind'], res['reason'] = 'funding', (jstr(jget(rnd, 'label')) + ': the last' if truthy(rnd) else 'The last') + ' deadline that keeps you in the running for funding.'
+        elif multi_intake and pick is res['earliest']:
+            res['kind'], res['reason'] = 'round', 'This page has more than one intake: the earliest deadline still open. Untick the dates for an intake you are not applying for.'
         elif pref == 'earliest' and res['earliest'] and pick is res['earliest'] and len(app_f) > 1:
             res['kind'], res['reason'] = 'round', (jstr(jget(rnd, 'label')) if truthy(rnd) else 'Earliest round') + ': the earliest round still open (you chose to aim early).'
         elif len(app_f) > 1:
@@ -3012,6 +3168,17 @@ def check_draft(text: Any, p: dict, all_progs: List[dict]) -> dict:
                 res['leftovers'].append({'name': nm, 'count': c, 'from': q.get('institution')})
     lefts = res['leftovers']
     res['leftovers'] = [x for x in lefts if not any(y is not x and len(y['name']) > len(x['name']) and lower(x['name']) in lower(y['name']) for y in lefts)]
+    # "Bukit" and "Serene" from one university are one leftover
+    merged: List[dict] = []
+    for x in res['leftovers']:
+        m0 = next((y for y in merged if y['from'] == x['from']), None)
+        if not m0:
+            merged.append(x)
+            continue
+        whole = jstr(x['from'])
+        m0['name'] = ' '.join(sorted(m0['name'].split(' ') + [x['name']], key=whole.find))
+        m0['count'] = _max(m0['count'], x['count'])
+    res['leftovers'] = merged
     res['placeholders'] = [m.group(0) for m in _PLACEHOLDER.finditer(text)]
     res['topics'] = topics_in_text(text)
     res['missingTopics'] = [k for k in (p.get('topics') or []) if k not in res['topics']]
@@ -3098,6 +3265,8 @@ def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> d
             role, reason = 'keep', 'Answers: ' + ', '.join(_topic_label(k) for k in fresh) + '.'
         elif asked_here:
             role, reason = 'trim', 'Covers what an earlier paragraph already answers.'
+        elif not asked:
+            role, reason = 'trim', 'No questions were found on the page, so this is not checked against them.'
         else:
             role, reason = 'cut', 'Not something this programme asks about.' if topics else 'Does not answer any of this programme\u2019s questions.'
         if names and role == 'keep':
@@ -3348,6 +3517,15 @@ def analyse(project: dict, now_ms=None) -> dict:
     chase_days = 7 if settings.get('chaseDays') is None else num(settings['chaseDays'])
     progs = project.get('programmes') or []
     refs = project.get('referees') or []
+    # a page that gave no time zone is read in yours, so it moves when yours does
+    for p in progs:
+        if p.get('zoneSource') != 'yours' or p.get('zone') == tz:
+            continue
+        was = p.get('zone')
+        for d in p.get('dates') or []:
+            if d.get('zoneSource') == 'yours' or (d.get('zoneSource') != 'stated' and d.get('zone') == was):
+                d['zone'] = tz
+        p['zone'] = tz
     items = []
     for p in progs:
         dl = binding_deadline(p, prof, as_of_ms)

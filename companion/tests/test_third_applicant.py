@@ -65,7 +65,7 @@ class ThirdApplicant(unittest.TestCase):
     def test_hand_worked_binding_deadlines_with_and_without_funding(self):
         want = {
             'Brindlewood': ['2027-02-02T05:59', '2027-02-02T05:59'],
-            'K\u014dwhai': ['2027-05-01T05:00', '2027-05-01T05:00'],
+            'K\u014dwhai': ['2026-12-10T04:00', '2026-12-10T04:00'],  # two intakes: the earliest still open
             'Lough Carrig': ['2026-12-18T23:59', '2027-01-29T17:00'],
             'Saltmarsh': ['2027-02-12T12:00', '2027-07-31T11:00'],
             'Zuiderhaven': ['2027-01-10T22:59', '2027-01-15T22:59'],
