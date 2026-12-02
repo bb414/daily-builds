@@ -249,6 +249,41 @@ class SampleFlow(unittest.TestCase):
         r = run('recheck', plan, pages)
         self.assertEqual((r.returncode, r.stdout.strip()), (0, 'No changes: 7 pages match the plan.'))
 
+    def test_arrivals_board_and_offers_side_by_side(self):
+        r = run('arrivals', self.plan)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for bit in ('ARRIVALS   London, Wed 2 Dec 2026 09:00 GMT (fixed date)', '1 offer and 1 application waiting to hear. Reply to Strathlinn by Fri 15 Jan.',
+                    'Reply by Fri 15 Jan (44 days left)', 'Hear by Sat 23 Jan (assumed 8 weeks)', 'Sent Sat 28 Nov; waiting', 'YOUR OFFERS SIDE BY SIDE', 'home fees in Czechia'):
+            self.assertIn(bit, r.stdout)
+        rows = r.stdout.split('WHAT IT SAYS', 1)[1]
+        self.assertLess(rows.index('Strathlinn'), rows.index('Wealdbridge'), 'the reply-by date comes before the expected decision')
+        self.assertRegex(r.stdout, r'You would pay\s+\u00a327,450')
+        self.assertRegex(r.stdout, r'Conditions\s+2:1: on track')
+        self.assertNotIn('LATE DECISIONS', r.stdout)
+        later = run('arrivals', self.plan, '--as-of', '2027-02-10T09:00')
+        self.assertEqual(later.returncode, 0, later.stderr)
+        for bit in ('1 decision is late: ask for an update.', 'No news two weeks after it was due', 'LATE DECISIONS', 'Subject: Application update: MA AI Policy and Governance, Jordan Pell',
+                    'I applied for the MA AI Policy and Governance on Saturday 28 November 2026.', 'Reply by Fri 15 Jan (passed)'):
+            self.assertIn(bit, later.stdout)
+
+    def test_export_writes_an_email_per_late_decision(self):
+        folder = self.path('exports-late')
+        r = run('export', self.plan, '--out', folder, '--as-of', '2027-02-10T09:00')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('decisions/decision-chase-wealdbridge.eml (ask Wealdbridge University for an update on the decision)', r.stdout.replace(os.sep, '/'))
+        self.assertEqual(os.listdir(os.path.join(folder, 'decisions')), ['decision-chase-wealdbridge.eml'])
+        project = FC.load_project(read_text(self.plan))
+        project['asOf'] = '2027-02-10T09:00'
+        it = next(x for x in FC.analyse(project)['items'] if x['p']['institution'] == 'Wealdbridge University')
+        mail = FC.decision_chase_email(it['p'], it['arrival'], project['profile'])
+        self.assertEqual(read_text(os.path.join(folder, 'decisions', 'decision-chase-wealdbridge.eml')), FC.to_eml(None, mail['subject'], mail['body']))
+        self.assertFalse(os.path.exists(os.path.join(self.path('exports'), 'decisions')), 'no late decisions at the plan date')
+
+    def test_digest_includes_the_reply_by_task(self):
+        r = run('digest', self.plan, '--as-of', '2027-01-10')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('Wed 13 Jan 2027  Reply to the offer (Strathlinn University): Accept, decline or ask for more time before Fri 15 Jan 2027, 23:59 GMT.', r.stdout)
+
     def test_report(self):
         out = self.path('report.html')
         r = run('report', self.plan, '-o', out)
@@ -323,7 +358,7 @@ class BadInput(unittest.TestCase):
         r = run('--help')
         self.assertEqual(r.returncode, 0)
         self.assertIn('cd companion && python3 -m final_call', r.stdout)
-        for cmd in ('extract', 'board', 'digest', 'export', 'check-drafts', 'recheck', 'report'):
+        for cmd in ('extract', 'board', 'arrivals', 'digest', 'export', 'check-drafts', 'recheck', 'report'):
             self.assertIn(cmd, r.stdout)
             self.assertEqual(run(cmd, '--help').returncode, 0)
 

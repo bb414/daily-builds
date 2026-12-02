@@ -27,7 +27,7 @@ import zipfile
 from typing import List, Optional, Tuple
 
 from . import model as M
-from .report import board_text, html_report, out
+from .report import arrivals_text, board_text, html_report, out, short_inst
 
 PAGE_EXTS = ('.html', '.htm', '.mhtml', '.mht', '.txt', '.md')
 SAVE_PAGES_HINT = 'save each page there as .html, .mhtml (Chrome\'s single file), .txt or .md.'
@@ -357,6 +357,13 @@ def cmd_board(args) -> int:
     return 0
 
 
+def cmd_arrivals(args) -> int:
+    project = load_plan(args.plan, args.as_of)
+    a = analyse(project)
+    sys.stdout.write(arrivals_text(project, a, max(80, shutil.get_terminal_size((120, 24)).columns)))
+    return 0
+
+
 def cmd_digest(args) -> int:
     project = load_plan(args.plan, args.as_of)
     text = M.week_digest(project, analyse(project), args.days)
@@ -396,6 +403,11 @@ def cmd_export(args) -> int:
                 name, n = '%s-%d.eml' % (base, n), n + 1
             used.add(name)
             files.append((os.path.join('referees', name), M.to_eml(to, c['subject'], c['body']), 'reminder to send on %s' % M.fmt_day(M.tt_local(c['day']))))
+    for it in a['items']:
+        if it.get('arrival') and it['arrival']['chase']:
+            mail = M.decision_chase_email(it['p'], it['arrival'], project.get('profile'))
+            files.append((os.path.join('decisions', 'decision-chase-%s.eml' % slug(short_inst(it['p']), 'programme')), M.to_eml(None, mail['subject'], mail['body']),
+                          'ask %s for an update on the decision' % out(it['p'].get('institution'))))
     for name, text, _ in files:
         write_text(os.path.join(args.out, name), text)
     say('Wrote %d file%s to %s:' % (len(files), '' if len(files) == 1 else 's', args.out))
@@ -570,6 +582,12 @@ def build_parser() -> Parser:
     p.add_argument('--as-of', type=as_of_arg, metavar='DATE', help=as_of_help)
     p.set_defaults(func=cmd_board)
 
+    p = sub.add_parser('arrivals', help='after you apply: when to hear, offers to reply to and late decisions',
+                       description='Print the arrivals board: for each application sent, when to expect a decision or the date to reply to an offer by, what the offer says and what it would cost you, then your offers side by side and an email for any decision that is two weeks late.')
+    p.add_argument('plan', metavar='PLAN', help='plan file (.json)')
+    p.add_argument('--as-of', type=as_of_arg, metavar='DATE', help=as_of_help)
+    p.set_defaults(func=cmd_arrivals)
+
     p = sub.add_parser('digest', help='what is due in the next few days, as plain text', description='Print what is due and what closes in the next few days: handy for a cron job or an email to yourself.')
     p.add_argument('plan', metavar='PLAN', help='plan file (.json)')
     p.add_argument('--days', type=days_arg, default=7, help='how many days ahead to look (default 7)')
@@ -577,7 +595,7 @@ def build_parser() -> Parser:
     p.add_argument('--out', metavar='FILE', help='write the digest to this file instead of printing it')
     p.set_defaults(func=cmd_digest)
 
-    p = sub.add_parser('export', help='write the calendar, CSVs, checklist and referee emails', description='Write applications.ics, the tracker, to-do and documents CSVs, checklist.md and, in referees/, one email draft (.eml) per referee request and per reminder.')
+    p = sub.add_parser('export', help='write the calendar, CSVs, checklist and referee emails', description='Write applications.ics, the tracker, to-do and documents CSVs, checklist.md, in referees/ one email draft (.eml) per referee request and per reminder, and in decisions/ one per decision that is two weeks late.')
     p.add_argument('plan', metavar='PLAN', help='plan file (.json)')
     p.add_argument('--out', required=True, metavar='DIR', help='folder to write into (made if needed)')
     p.add_argument('--as-of', type=as_of_arg, metavar='DATE', help=as_of_help)

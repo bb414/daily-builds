@@ -101,7 +101,10 @@ def dump(inputs: dict) -> dict:
         'programmes': project['programmes'],
         'referees': project['referees'],
         'drafts': [{'id': d['id'], 'name': d['name'], 'programmeIds': d['programmeIds']} for d in project['drafts']],
+        'offers': [{'programmeId': o['programmeId'], 'arrival': o['arrival']} for o in FC.compare_offers(a)],
+        'chaseMails': [FC.decision_chase_email(it['p'], it['arrival'], project['profile']) for it in a['items'] if it['arrival']],
         'items': [{
+            'arrival': it['arrival'],
             'id': it['p']['id'], 'bindingMs': it['bindingMs'], 'kind': it['deadline']['kind'], 'short': it['deadline']['short'], 'reason': it['deadline']['reason'], 'audience': it['deadline']['audience'],
             'alternatives': [x['ms'] for x in it['deadline']['alternatives']], 'fundingSeparate': [x['ms'] for x in it['deadline']['fundingSeparate']],
             'checks': [{'key': c['key'], 'level': c['level'], 'text': c['text']} for c in it['checks']], 'refIds': it['refIds'], 'refShort': it['refShort'], 'refDueMs': it['refDueMs'],

@@ -297,7 +297,7 @@ class AnalysedSample(unittest.TestCase):
 
     def test_the_headline(self):
         s = self.a['summary']
-        self.assertEqual([s['count'], s['submitted'], s['requests'], s['portalEmails']], [7, 1, 3, 12])
+        self.assertEqual([s['count'], s['submitted'], s['offers'], s['waiting'], s['requests'], s['portalEmails']], [7, 2, 1, 1, 3, 11], 'Wealdbridge sent and Strathlinn already holding an offer')
         f = s['first']
         self.assertEqual([f['institution'], f['yourDay'], f['yourTime'], f['theirTime'], f['daysBeforeCourse']], ['Harbourline University Singapore', 'Wednesday 9 December 2026', '09:00', '17:00', 53])
 
@@ -466,6 +466,51 @@ class Rereading(unittest.TestCase):
         h = FC.apply_reread(a, b, '2026-12-20')['programme']['history']
         self.assertEqual([len(h), h[0]['day'], h[-1]['day']], [10, '2026-11-02', '2026-12-20'])
         self.assertEqual(FC.apply_reread(a, a, '2026-12-20')['programme']['history'], a['history'], 'no changes, no new entry')
+
+
+class Arrivals(unittest.TestCase):
+    """Loop 3: after you apply."""
+
+    def test_when_to_hear_the_offer_its_reply_by_date_and_the_real_cost(self):
+        project = built()['project']
+        a = FC.analyse(project)
+        st = next(it for it in a['items'] if 'Strathlinn' in it['p']['institution'])
+        self.assertEqual([st['p']['status'], st['p']['submittedOn'], st['p']['offer']], ['offer', '2026-10-12', {'replyBy': '2027-01-15', 'conditions': '2:1'}])
+        self.assertEqual(st['arrival']['conditionsState'], 'on track')
+        self.assertEqual(st['arrival']['net'], {'amount': 27450, 'currency': 'GBP', 'mixed': False}, 'international fee, because fees are paid as international')
+        self.assertTrue(any(t['kind'] == 'reply' and t['day'] == '2027-01-13' for t in st['tasks']))
+        self.assertIn('You hold the offer it needs', next(t for t in st['tasks'] if t['kind'] == 'funding')['detail'])
+        we = next(it for it in a['items'] if 'Wealdbridge' in it['p']['institution'])
+        self.assertEqual(we['p']['submittedOn'], '2026-11-28')
+        self.assertEqual([we['arrival']['expected']['day'], we['arrival']['expected']['basis'], we['arrival']['chase']], ['2027-01-23', 'assumed', False])
+        # six weeks after the expected date with no news, it suggests asking
+        project['asOf'] = '2027-02-10T09:00'
+        later = next(it for it in FC.analyse(project)['items'] if 'Wealdbridge' in it['p']['institution'])
+        self.assertTrue(later['arrival']['chase'])
+        self.assertTrue(any(t['kind'] == 'decision-chase' for t in later['tasks']))
+        mail = FC.decision_chase_email(later['p'], later['arrival'], project['profile'])
+        self.assertIn('I applied for the MA AI Policy and Governance on Saturday 28 November 2026', mail['body'])
+
+    def test_scholarship_in_another_currency_is_not_taken_off(self):
+        project = built()['project']
+        p = next(x for x in project['programmes'] if 'Strathlinn' in x['institution'])
+        p['offer']['scholarship'] = {'amount': 3000, 'currency': 'GBP'}
+
+        def strathlinn():
+            return next(it for it in FC.analyse(project)['items'] if it['p']['id'] == p['id'])
+        self.assertEqual(strathlinn()['arrival']['net'], {'amount': 24450, 'currency': 'GBP', 'mixed': False})
+        p['offer']['scholarship'] = {'amount': 3000, 'currency': 'EUR'}
+        self.assertIs(strathlinn()['arrival']['net']['mixed'], True)
+        self.assertEqual(len(FC.compare_offers(FC.analyse(project))), 1)
+
+    def test_tracker_rows_give_sent_dates_and_offer_details(self):
+        r = FC.import_tracker('University,Programme,Status,Notes\nA Uni,MSc A,"Offer received 1 Dec, unconditional","scholarship of GBP 2,000; reply by 20 January"\n'
+                              'B Uni,MSc B,Submitted 28/11,\n', ASOF, 'Europe/London')
+        a, b = r['programmes']
+        self.assertEqual(a['offer'], {'replyBy': '2027-01-20', 'received': '2026-12-01', 'conditions': ''})
+        self.assertEqual([b['status'], b['submittedOn']], ['submitted', '2026-11-28'])
+        self.assertEqual(FC.past_date('20/12', ASOF), '2025-12-20', 'a sent date cannot be in the future')
+        self.assertEqual(FC.future_date('15/01', ASOF), '2027-01-15')
 
 
 class JavaScriptParity(unittest.TestCase):

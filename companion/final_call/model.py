@@ -1662,7 +1662,9 @@ _F_APP = jre(r'(?:application|processing|admin(?:istration)?|handling) (?:fee|ch
 _F_DEPOSIT = jre(r'deposit', 'i')
 _F_TUITION = jre(r'tuition|fees? (?:for|20\d\d)|programme fee|course fee', 'i')
 _F_APP_FEE = jre(r'application fee', 'i')
-_F_TUITION_AMOUNT = jre('(home|uk|eu|international|overseas|non-eu|all students)?[^\u00a3\u20ac$\\d]{0,24}' + CURRENCY + r'\s?(\d{1,3}(?:,\d{3})+|\d{4,6})', 'i')
+_F_TUITION_AMOUNT = jre(CURRENCY + r'\s?(\d{1,3}(?:,\d{3})+|\d{4,6})')
+_F_INTL = jre(r'international|overseas|non-eu')
+_F_HOME = jre(r'\bhome\b|\buk\b|\beu\b')
 
 
 def _search_index(rx, s: str) -> int:
@@ -1689,10 +1691,13 @@ def parse_fees(segs: List[dict]) -> dict:
             if dm:
                 f['deposit'] = {'amount': dm['amount'], 'currency': dm['currency'], 'snippet': t}
         if test(_F_TUITION, t) and not test(_F_APP_FEE, t):
+            # each amount takes the audience named between it and the amount before it
+            prev_end = 0
             for tm in _F_TUITION_AMOUNT.finditer(t):
-                who = lower(tm.group(1) or '')
-                aud = 'international' if re.search('international|overseas|non-eu', who) else 'home' if re.search('home|uk|eu', who) else 'all'
-                f['tuition'].append({'audience': aud, 'amount': parse_float(tm.group(3).replace(',', '')), 'currency': norm_currency(tm.group(2))})
+                who = lower(t[prev_end:tm.start()])[-40:]
+                prev_end = tm.end()
+                aud = 'international' if test(_F_INTL, who) else 'home' if test(_F_HOME, who) else 'all'
+                f['tuition'].append({'audience': aud, 'amount': parse_float(tm.group(2).replace(',', '')), 'currency': norm_currency(tm.group(1))})
     return f
 
 
@@ -2749,6 +2754,87 @@ def status_info(k: Any) -> dict:
     return next((s for s in STATUSES if s['key'] == k), STATUSES[0])
 
 
+# ------------------------------------------------------------------ arrivals: after you apply
+AFTER = ['submitted', 'interview', 'offer', 'accepted', 'rejected', 'declined']
+
+
+def iso_ms(iso: str, tz: str, hh: int, mi: int):
+    l = tt_local(iso)
+    return local_to_utc(tz, l['y'], l['m'], l['d'], hh, mi)
+
+
+def _amount_given(v: Any) -> bool:
+    return v is not None and v != ''
+
+
+def arrival_for(p: dict, it: dict, prof: dict, as_of_ms, tz: str, settings: dict) -> Optional[dict]:
+    """After an application is sent: when to hear, the offer's reply-by and deposit dates, its conditions and the real cost."""
+    if p.get('status') not in AFTER:
+        return None
+    off = p.get('offer') if truthy(p.get('offer')) else {}
+    res: Dict[str, Any] = {'submittedOn': p.get('submittedOn') or None, 'expected': None, 'chase': False, 'replyByMs': None, 'depositByMs': None, 'deposit': None,
+                           'tuition': None, 'scholarship': None, 'net': None, 'conditions': off.get('conditions') or '', 'conditionsState': None}
+    aud = it['deadline']['audience']
+    dec = _sort_by_number([{'d': d, 'ms': date_instant(d)} for d in p['dates'] if d.get('include') is not False and d.get('category') == 'decision'
+                           and (d.get('audience') == 'all' or d.get('audience') == aud or aud == 'all')], lambda x: x['ms'])
+    if dec:
+        res['expected'] = {'day': local_day_of(dec[0]['ms'], tz), 'basis': 'page', 'text': 'the page gives this date'}
+    elif truthy(p.get('submittedOn')):
+        w = p.get('decisionWeeks') or settings.get('decisionWeeks') or 8
+        sub = tt_local(jstr(p['submittedOn']))
+        e = from_day_number(day_number(sub['y'], sub['m'], sub['d']) + num(w) * 7)
+        res['expected'] = {'day': iso_date(e['y'], e['m'], e['d']), 'basis': 'page' if truthy(p.get('decisionWeeks')) else 'assumed', 'weeks': w,
+                           'text': 'the page says about ' + jstr(w) + ' weeks' if truthy(p.get('decisionWeeks')) else 'the page gives no time, so ' + jstr(w) + ' weeks is assumed'}
+    if res['expected'] and p.get('status') in ('submitted', 'interview'):
+        ex, now = tt_local(res['expected']['day']), utc_to_local(tz, as_of_ms)
+        res['chase'] = day_number(ex['y'], ex['m'], ex['d']) + 14 <= day_number(now['y'], now['m'], now['d'])
+    if truthy(off.get('replyBy')):
+        res['replyByMs'] = iso_ms(jstr(off['replyBy']), tz, 23, 59)
+    od, fees = off.get('deposit'), p.get('fees') or {}
+    if truthy(od) and _amount_given(od.get('amount')):
+        res['deposit'] = {'amount': num(od['amount']), 'currency': od.get('currency') or 'GBP'}
+    elif fees.get('deposit'):
+        res['deposit'] = {'amount': fees['deposit'].get('amount'), 'currency': fees['deposit'].get('currency')}
+    if truthy(off.get('depositBy')):
+        res['depositByMs'] = iso_ms(jstr(off['depositBy']), tz, 23, 59)
+    else:
+        dd = next((d for d in p['dates'] if d.get('include') is not False and d.get('category') == 'deposit'), None)
+        if dd:
+            res['depositByMs'] = date_instant(dd)
+    tuition = fees.get('tuition') or []
+    tu = next((t for t in tuition if t.get('audience') == aud), None) or next((t for t in tuition if t.get('audience') == 'all'), None)
+    ot = off.get('tuition')
+    if truthy(ot) and _amount_given(ot.get('amount')):
+        tu = {'amount': num(ot['amount']), 'currency': ot.get('currency') or (tu['currency'] if tu else 'GBP')}
+    res['tuition'] = {'amount': tu.get('amount'), 'currency': tu.get('currency')} if tu else None
+    sch = off.get('scholarship')
+    if truthy(sch) and truthy(sch.get('amount')):
+        res['scholarship'] = {'amount': num(sch['amount']), 'currency': sch.get('currency') or (tu.get('currency') if tu else 'GBP')}
+    if res['tuition']:
+        same = bool(res['scholarship']) and res['scholarship']['currency'] == res['tuition']['currency']
+        res['net'] = {'amount': res['tuition']['amount'] - (res['scholarship']['amount'] if same else 0), 'currency': res['tuition']['currency'], 'mixed': bool(res['scholarship']) and not same}
+    if res['conditions']:
+        need, have = class_in(jstr(res['conditions'])), class_from_profile(prof.get('degree') if truthy(prof.get('degree')) else None)
+        res['conditionsState'] = ('on track' if CLASS_ORDER[have] >= CLASS_ORDER[need] else 'at risk') if need and have else 'check'
+    return res
+
+
+def decision_chase_email(p: dict, arrival: dict, profile: Optional[dict]) -> dict:
+    """A polite email to admissions when a decision is two weeks late."""
+    me = squash(profile.get('name') if profile else None) or 'Your name'
+    sent = fmt_day(tt_local(jstr(arrival['submittedOn'])), True) if truthy(arrival.get('submittedOn')) else 'earlier this season'
+    return {'subject': 'Application update: ' + jstr(p.get('title')) + (', ' + me if me != 'Your name' else ''),
+            'body': '\n'.join(['Dear Admissions team,', '', 'I applied for the ' + jstr(p.get('title')) + ' on ' + sent + '. I understand you are busy at this time of year, and I would be grateful to know when I might expect a decision, or whether you need anything else from me.',
+                               '', 'Thank you for your help.', '', 'Kind regards,', me])}
+
+
+def compare_offers(a: dict) -> List[dict]:
+    """Offers held (and places accepted) side by side, soonest reply-by date first."""
+    offers = [{'programmeId': it['p']['id'], 'institution': it['p'].get('institution'), 'title': it['p'].get('title'), 'arrival': it['arrival']}
+              for it in a['items'] if it['p'].get('status') in ('offer', 'accepted') and it.get('arrival')]
+    return _sort_by_number(offers, lambda o: o['arrival']['replyByMs'] if truthy(o['arrival']['replyByMs']) else INF)
+
+
 _ASOF = jre(r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?')
 
 
@@ -2861,11 +2947,24 @@ def analyse(project: dict, now_ms=None) -> dict:
             if truthy(prof.get('needFunding')):
                 for i, f in enumerate(it['deadline']['fundingSeparate']):
                     add('funding' + (jstr(i) if i else ''), f['ms'] - 3 * DAY, 'Funding application', 'Separate form, due ' + fmt_instant(f['ms'], tz) + ' your time.' + (' Needs an offer first.' if p.get('offerFirst') else ''))
-        if p.get('status') == 'offer' and (p.get('fees') or {}).get('deposit'):
-            deps = [date_instant(d) for d in p['dates'] if d.get('category') == 'deposit' and d.get('include') is not False]
-            if deps and truthy(deps[0]):
-                dep = p['fees']['deposit']
-                add('deposit', deps[0] - 2 * DAY, 'Pay the deposit (' + fmt_money(dep['amount'], dep['currency']) + ')', 'Or decline the offer so the place goes to someone else.')
+        it['arrival'] = ar = arrival_for(p, it, prof, as_of_ms, tz, settings)
+        if ar:
+            if ar['chase']:
+                add('decision-chase', as_of_ms, 'Ask admissions for an update', 'You expected to hear by ' + fmt_day(tt_local(ar['expected']['day'])) + ' (' + ar['expected']['text'] + ').')
+            if p.get('status') == 'offer':
+                if truthy(ar['replyByMs']):
+                    add('reply', ar['replyByMs'] - 2 * DAY, 'Reply to the offer', 'Accept, decline or ask for more time before ' + fmt_instant(ar['replyByMs'], tz) + '.')
+                else:
+                    add('reply', as_of_ms + 7 * DAY, 'Find the reply-by date', 'Offers usually have one: it is in the offer letter or the portal.')
+                if ar['deposit'] and truthy(ar['depositByMs']):
+                    add('deposit', ar['depositByMs'] - 2 * DAY, 'Pay the deposit (' + fmt_money(ar['deposit']['amount'], ar['deposit']['currency']) + ')', 'Only if you are accepting this offer.')
+                if ar['conditionsState'] == 'at risk':
+                    add('conditions', as_of_ms + 7 * DAY, 'Talk to them about the conditions', 'The offer asks for ' + jstr(ar['conditions']) + ' and your predicted result is lower.')
+            if truthy(prof.get('needFunding')) and p.get('status') in ('submitted', 'interview', 'offer', 'accepted'):
+                held = p.get('status') in ('offer', 'accepted')
+                for i, f in enumerate(it['deadline']['fundingSeparate']):
+                    add('funding' + (jstr(i) if i else ''), f['ms'] - 3 * DAY, 'Funding application', 'Separate form, due ' + fmt_instant(f['ms'], tz) + ' your time.'
+                        + ((' You hold the offer it needs.' if held else ' It needs an offer first.') if p.get('offerFirst') else ''))
         for i, d in enumerate([d for d in p['dates'] if d.get('include') is not False and d.get('category') == 'interview']):
             if it['status']['key'] in ('withdrawn', 'rejected'):
                 continue
@@ -2990,6 +3089,9 @@ def analyse(project: dict, now_ms=None) -> dict:
         'shortChecks': sum(len([c for c in it['checks'] if c['level'] == 'short']) for it in items if it['status']['open']),
         'draftIssues': sum(len([d for d in it['drafts'] if d['check']['limitState'] == 'over' or d['check']['leftovers'] or d['check']['placeholders']]) for it in items),
         'crunchWeeks': len([w for w in weeks if w['crunch']]),
+        'offers': len([it for it in items if it['p'].get('status') in ('offer', 'accepted')]),
+        'waiting': len([it for it in items if it['p'].get('status') in ('submitted', 'interview')]),
+        'toChase': len([it for it in items if it.get('arrival') and it['arrival']['chase']]),
         'fees': fees,
     }
     return {'asOfMs': as_of_ms, 'asOfLocal': as_of_local, 'today': today_iso, 'zone': tz,
@@ -3180,6 +3282,78 @@ def parse_date_cell(s: Any, opts: Optional[dict] = None) -> Optional[dict]:
             'ambiguous': d['form'] == 'numeric-ambiguous', 'yearGuessed': not d['y']}
 
 
+# "Submitted 28/11", "Offer (conditional 2:1), reply by 15/01/2027" in a tracker row
+_DAY_MONTH = jre(r'^\s*(\d{1,2})[\/.\-](\d{1,2})\s*$')
+
+
+def day_month_only(cell: str, opts: Optional[dict] = None) -> Optional[dict]:
+    m = _DAY_MONTH.search(cell)
+    if not m:
+        return None
+    a, b = int(m.group(1)), int(m.group(2))
+    d = {'m': a, 'd': b} if opts and truthy(opts.get('usDates')) and b <= 31 and a <= 12 else {'m': b, 'd': a}
+    return {'date': None, 'm': d['m'], 'd': d['d'], 'yearGuessed': True} if 1 <= d['m'] <= 12 and 1 <= d['d'] <= 31 else None
+
+
+def _guess_year(cell: str, as_of_local: dict, opts: Optional[dict], future: bool) -> Optional[str]:
+    d = parse_date_cell(cell, opts) or day_month_only(cell, opts)
+    if not d:
+        return None
+    if not d['date'] or d['yearGuessed']:
+        y = as_of_local['y']
+        here, today = day_number(y, d['m'], min(d['d'], 28)), day_number(as_of_local['y'], as_of_local['m'], as_of_local['d'])
+        if future and here < today - 120:
+            y += 1
+        elif not future and here > today:
+            y -= 1
+        return iso_date(y, d['m'], d['d'])
+    return d['date']
+
+
+def past_date(cell: str, as_of_local: dict, opts: Optional[dict] = None) -> Optional[str]:
+    return _guess_year(cell, as_of_local, opts, False)
+
+
+def future_date(cell: str, as_of_local: dict, opts: Optional[dict] = None) -> Optional[str]:
+    return _guess_year(cell, as_of_local, opts, True)
+
+
+DATEISH = r'(\d{1,2}[\/.\-]\d{1,2}(?:[\/.\-]\d{2,4})?|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:\s+\d{4})?|\d{4}-\d{2}-\d{2})'
+_TA_SENT = jre(r'(?:submitted|applied|sent)\s*(?:on\s*)?' + DATEISH, 'i')
+_TA_REPLY = jre(r'(?:reply|respond|accept|decide)\s*(?:by|before)\s*' + DATEISH, 'i')
+_TA_OFFER = jre(r'offer\s*(?:received|made|on)?\s*' + DATEISH, 'i')
+_TA_CONDITIONAL = jre(r'conditional(?:\s+on)?(?:\s+(?:a|an|achieving|getting))?\s+((?:first|2[:.]1|2[:.]2|upper second|lower second)[^,;)]*)', 'i')
+_TA_UNCONDITIONAL = jre(r'unconditional', 'i')
+_TA_SCHOLARSHIP = jre(r'scholarship[^,;]{0,30}?((?:\u00a3|\u20ac|\$|S\$|CHF)\s?\d[\d,]*)', 'i')
+
+
+def tracker_after(p: dict, text: str, as_of_local: dict, us: bool) -> None:
+    """The sent date and the offer (reply-by date, conditions, scholarship) from a tracker row's words."""
+    opts = {'usDates': us}
+    m = _TA_SENT.search(text)
+    if m and p.get('status') in AFTER:
+        p['submittedOn'] = past_date(m.group(1), as_of_local, opts)
+    if p.get('status') in ('offer', 'accepted'):
+        off = p['offer'] if truthy(p.get('offer')) else {}
+        r = _TA_REPLY.search(text)
+        if r:
+            off['replyBy'] = future_date(r.group(1), as_of_local, opts)
+        o = _TA_OFFER.search(text)
+        if o:
+            off['received'] = past_date(o.group(1), as_of_local, opts)
+        c = _TA_CONDITIONAL.search(text)
+        if c:
+            off['conditions'] = trim(c.group(1))
+        elif test(_TA_UNCONDITIONAL, text):
+            off['conditions'] = ''
+        s = _TA_SCHOLARSHIP.search(text)
+        if s:
+            mm = money_in(s.group(1))
+            if mm:
+                off['scholarship'] = mm
+        p['offer'] = off
+
+
 _US_CELL = jre(r'^(\d{1,2})[\/.\-](\d{1,2})[\/.\-]\d{2,4}')
 
 
@@ -3240,6 +3414,7 @@ def import_tracker(text: Any, as_of_local: dict, user_zone: Optional[str]) -> di
         if dl and dl['ambiguous'] and p['dates']:
             p['dates'][0]['ambiguous'] = True
         p['trackerStatusText'] = get('status')
+        tracker_after(p, get('status') + ' ' + get('notes'), as_of_local, any_us)
         out.append(p)
     mapped = {k: headers[i] for k, i in mapping.items()}
     used = set(mapping.values())
@@ -3275,6 +3450,10 @@ def merge_tracker(existing: List[dict], incoming: List[dict]) -> dict:
         if best and best_score >= 0.5:
             if t['status'] != 'not-started':
                 best['status'] = t['status']
+            if truthy(t.get('submittedOn')):
+                best['submittedOn'] = t['submittedOn']
+            if truthy(t.get('offer')):
+                best['offer'] = t['offer']
             if t.get('notes'):
                 best['notes'] = best['notes'] + '\n' + t['notes'] if best.get('notes') else t['notes']
             if t.get('url') and not best.get('url'):

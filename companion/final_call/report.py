@@ -126,6 +126,93 @@ def board_text(project: dict, a: dict, width: int = 120) -> str:
     return head + '\n\n' + table + '\n\n' + out(' '.join(foot)) + '\n'
 
 
+# ------------------------------------------------------------------ arrivals: after you apply
+_GENERIC_INST = re.compile(r'(university|institute|school|college|the|graduate)\Z', re.IGNORECASE)
+
+
+def short_inst(p: dict) -> str:
+    """A programme's short name ('Strathlinn'), as the browser app shows it."""
+    words = [w for w in re.split(r'[\s,]+', M.jstr(p.get('institution') or p.get('title'))) if len(w) > 3 and not _GENERIC_INST.match(w)]
+    return out(words[0] if words else (p.get('institution') or p.get('title')))
+
+
+def _expected_ms(a: dict, ar: dict):
+    if ar['replyByMs']:
+        return ar['replyByMs']
+    if ar['expected']:
+        l = M.tt_local(ar['expected']['day'])
+        return M.local_to_utc(a['zone'], l['y'], l['m'], l['d'], 12, 0)
+    return 9e15
+
+
+def arrivals_rows(a: dict) -> List[Dict[str, str]]:
+    """One row per application already sent: when to hear or reply by, status, programme and what it says."""
+    rows = []
+    for it in sorted([it for it in a['items'] if it.get('arrival')], key=lambda it: _expected_ms(a, it['arrival'])):
+        p, ar, status = it['p'], it['arrival'], it['p'].get('status')
+        if status == 'offer':
+            if ar['replyByMs']:
+                left = ar['replyByMs'] - a['asOfMs']
+                when = 'Reply by ' + no_year(M.fmt_day(M.utc_to_local(a['zone'], ar['replyByMs']))) + (' (%s left)' % M.fmt_left(left) if left > 0 else ' (passed)')
+            else:
+                when = 'Reply-by date not noted'
+            what = ('Conditional on %s (%s)' % (M.jstr(ar['conditions']), ar['conditionsState']) if ar['conditions'] else 'Unconditional, or conditions not noted')
+            if ar['net']:
+                what += '; you would pay %s in tuition' % M.fmt_money(ar['net']['amount'], ar['net']['currency'])
+        elif status in ('submitted', 'interview'):
+            ex = ar['expected']
+            when = 'Hear by %s (%s)' % (no_year(M.fmt_day(M.tt_local(ex['day']))), 'assumed %s weeks' % M.jstr(ex['weeks']) if ex['basis'] == 'assumed' else 'from the page') if ex else 'Sent date not noted'
+            if ar['chase']:
+                what = 'No news two weeks after it was due: ask for an update'
+            else:
+                what = 'Sent' + (' ' + no_year(M.fmt_day(M.tt_local(ar['submittedOn']))) if ar['submittedOn'] else '') + ('; interview stage' if status == 'interview' else '; waiting')
+        else:
+            when = it['status']['label']
+            what = 'Your place' + (': deposit ' + M.fmt_money(ar['deposit']['amount'], ar['deposit']['currency']) if ar['deposit'] else '') if status == 'accepted' else ''
+        rows.append({'when': out(when), 'status': it['status']['label'], 'programme': out(M.jstr(p.get('institution')) + ', ' + M.jstr(p.get('title'))), 'what': out(what)})
+    return rows
+
+
+OFFER_ROWS = [
+    ('Tuition (your fee status)', lambda a, ar: M.fmt_money(ar['tuition']['amount'], ar['tuition']['currency']) if ar['tuition'] else 'Not known'),
+    ('Scholarship', lambda a, ar: M.fmt_money(ar['scholarship']['amount'], ar['scholarship']['currency']) if ar['scholarship'] else 'None yet'),
+    ('You would pay', lambda a, ar: M.fmt_money(ar['net']['amount'], ar['net']['currency']) + (' (scholarship in another currency, not taken off)' if ar['net']['mixed'] else '') if ar['net'] else 'Not known'),
+    ('Deposit', lambda a, ar: M.fmt_money(ar['deposit']['amount'], ar['deposit']['currency']) + (' by ' + no_year(M.fmt_day(M.utc_to_local(a['zone'], ar['depositByMs']))) if ar['depositByMs'] else '') if ar['deposit'] else 'None found'),
+    ('Reply by', lambda a, ar: M.fmt_day(M.utc_to_local(a['zone'], ar['replyByMs'])) if ar['replyByMs'] else 'Not noted'),
+    ('Conditions', lambda a, ar: M.jstr(ar['conditions']) + ': ' + M.jstr(ar['conditionsState']) if ar['conditions'] else 'None noted'),
+]
+
+
+def arrivals_text(project: dict, a: dict, width: int = 120) -> str:
+    """The arrivals board, late decisions and offers side by side, as plain text."""
+    s, prof = a['summary'], project.get('profile') or {}
+    head = 'ARRIVALS   ' + out(board_clock(project, a))
+    rows = arrivals_rows(a)
+    if not rows:
+        return head + '\n\nNothing has come back yet. When you send an application, set its status to Submitted (in the browser app or your tracker) and this board shows when to expect news.\n'
+    offers = M.compare_offers(a)
+    by_id = {it['p']['id']: it['p'] for it in a['items']}
+    first_reply = next((o for o in offers if o['arrival']['replyByMs'] and by_id[o['programmeId']].get('status') == 'offer'), None)
+    lead = ' and '.join(x for x in ['%d offer%s' % (s['offers'], '' if s['offers'] == 1 else 's') if s['offers'] else '',
+                                    '%d application%s waiting to hear' % (s['waiting'], '' if s['waiting'] == 1 else 's') if s['waiting'] else ''] if x) + '.'
+    if first_reply:
+        lead += ' Reply to %s by %s.' % (short_inst(by_id[first_reply['programmeId']]), no_year(M.fmt_day(M.utc_to_local(a['zone'], first_reply['arrival']['replyByMs']))))
+    if s['toChase']:
+        lead += ' %d decision%s late: ask for an update.' % (s['toChase'], ' is' if s['toChase'] == 1 else 's are')
+    parts = [head, '', lead.strip(), '', text_table(['When', 'Status', 'Programme', 'What it says'], [[r['when'], r['status'], r['programme'], r['what']] for r in rows], width, wrap_from=2)]
+    late = [it for it in a['items'] if it.get('arrival') and it['arrival']['chase']]
+    if late:
+        parts += ['', 'LATE DECISIONS (export writes each email as a draft in decisions/)']
+        for it in late:
+            mail = M.decision_chase_email(it['p'], it['arrival'], prof)
+            parts += ['', short_inst(it['p']) + ': ask for an update', 'Subject: ' + out(mail['subject']), '', out(mail['body'])]
+    if offers:
+        table = text_table([''] + [short_inst(by_id[o['programmeId']]) for o in offers], [[label] + [out(f(a, o['arrival'])) for o in offers] for label, f in OFFER_ROWS], width, wrap_from=1)
+        status = ('home fees in ' + out(prof['homeCountry'])) if prof.get('homeCountry') else 'set where you pay home fees in your details'
+        parts += ['', 'YOUR OFFERS SIDE BY SIDE', '', table, '', "Tuition comes from each programme's page for your fee status (%s). Costs stay in their own currency because exchange rates move." % status]
+    return '\n'.join(parts) + '\n'
+
+
 # ------------------------------------------------------------------ the printable report
 CSS = """
 body{font:15px/1.5 Georgia,'Times New Roman',serif;color:#1d232a;background:#fff;margin:0;padding:24px}

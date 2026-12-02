@@ -622,7 +622,7 @@
     }).map(function (it) {
       var p = it.p, ar = it.arrival, when, what;
       if (p.status === 'offer') {
-        when = ar.replyByMs ? '<span>Reply by ' + esc(FC.fmtDay(FC.utcToLocal(a.zone, ar.replyByMs)).replace(/ \d{4}$/, '')) + '</span><small>' + esc(FC.fmtLeft(ar.replyByMs - a.asOfMs)) + ' left</small>' : '<span>Reply-by date?</span><small>add it below</small>';
+        when = ar.replyByMs ? '<span>Reply by ' + esc(FC.fmtDay(FC.utcToLocal(a.zone, ar.replyByMs)).replace(/ \d{4}$/, '')) + '</span><small>' + (ar.replyByMs > a.asOfMs ? esc(FC.fmtLeft(ar.replyByMs - a.asOfMs)) + ' left' : 'date passed') + '</small>' : '<span>Reply-by date?</span><small>add it below</small>';
         what = (ar.conditions ? 'Conditional on ' + esc(ar.conditions) + ' (' + esc(ar.conditionsState) + ')' : 'Unconditional, or conditions not noted') + (ar.net ? '<br>You would pay ' + esc(FC.fmtMoney(ar.net.amount, ar.net.currency)) + ' in tuition' : '');
       } else if (p.status === 'submitted' || p.status === 'interview') {
         when = ar.expected ? '<span>Hear by ' + esc(dayName(ar.expected.day).replace(/ \d{4}$/, '')) + '</span><small>' + esc(ar.expected.basis === 'assumed' ? 'assumed ' + ar.expected.weeks + ' weeks' : 'from the page') + '</small>' : '<span>When sent?</span><small>add the date</small>';
