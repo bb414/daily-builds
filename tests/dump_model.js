@@ -74,6 +74,8 @@ function extras() {
     same: [FC.sameProgramme(before, after), FC.sameProgramme(before, before)],
     compare: FC.comparePrograms(before, after),
     reread: FC.applyReread(before, after, '2026-12-20'),
+    tailor: (() => { const { project } = FC.buildProject(sampleInputs()); return project.programmes.map((p) => FC.tailorPlan(project.drafts[0].text, p, project.programmes)); })(),
+    paragraphs: [FC.paragraphsOf('one\ntwo'), FC.paragraphsOf('one\n\ntwo\nmore'), FC.paragraphsOf('  ')],
   };
 }
 

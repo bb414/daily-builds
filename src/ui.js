@@ -545,7 +545,7 @@
         if (!c.mentionsOwn) list.push('Does not mention ' + esc(shortInst(it.p)) + ' by name.');
         if (c.missingTopics.length) list.push('Not obviously answered: ' + esc(c.missingTopics.map(function (k) { return FC.TOPICS.filter(function (t) { return t.key === k; })[0].label.toLowerCase(); }).join(', ')) + '.');
         if (!list.length) list.push('Fits the limit, names the right university and covers what they ask.');
-        return '<div class="result ' + (bad ? 'bad' : warnLvl ? 'warn' : '') + '"><h4>' + esc(shortInst(it.p)) + '</h4><span class="live-count">' + (lim ? c.measure.toLocaleString('en-GB') + ' / ' + esc(FC.describeLimit(lim).replace(/^up to /, '')) : c.words + ' words, no limit given') + '</span>' + gauge + '<ul>' + list.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
+        return '<div class="result ' + (bad ? 'bad' : warnLvl ? 'warn' : '') + '"><h4>' + esc(shortInst(it.p)) + '</h4><span class="live-count">' + (lim ? c.measure.toLocaleString('en-GB') + ' / ' + esc(FC.describeLimit(lim).replace(/^up to /, '')) : c.words + ' words, no limit given') + '</span>' + gauge + '<ul>' + list.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' + cutPlan(d, it) + '</div>';
       }).join('');
       return '<div class="draft"><div class="draft-head"><h3>' + esc(d.name) + '</h3><span class="live-count" id="count-' + d.id + '">' + FC.countWords(d.text).toLocaleString('en-GB') + ' words · ' + FC.countChars(d.text, true).toLocaleString('en-GB') + ' characters</span></div>' +
         '<div class="assign" role="group" aria-label="Programmes this draft is for">' + programmesWithStmt.map(function (it) { var on = (d.programmeIds || []).indexOf(it.p.id) >= 0; return '<label class="pill-check"><input type="checkbox" id="da-' + d.id + '-' + it.p.id + '" data-draft-assign="' + d.id + '" data-prog="' + it.p.id + '"' + (on ? ' checked' : '') + '>' + esc(shortInst(it.p)) + '</label>'; }).join('') + '</div>' +
@@ -557,6 +557,22 @@
     return head + limits + topics + add;
   }
 
+  var ROLE = { keep: ['Keep', 'meets'], rewrite: ['Rewrite', 'check'], trim: ['Trim', 'info'], cut: ['Cut first', 'short'] };
+  function cutPlan(d, it) {
+    var t = FC.tailorPlan(d.text, it.p, S.project.programmes);
+    if (t.rows.length < 2) return '';
+    var over = t.target != null && t.total > t.target;
+    var cutSet = {};
+    t.cuts.forEach(function (i) { cutSet[i] = true; });
+    var unit = t.unit === 'characters' ? 'characters' : t.unit;
+    var summary = over ? (t.cuts.length ? 'Cut paragraph' + (t.cuts.length > 1 ? 's ' : ' ') + t.cuts.map(function (i) { return i + 1; }).join(', ').replace(/, (\d+)$/, ' and $1') + ' to reach ' + t.after.toLocaleString('en-GB') + ' ' + unit + (t.trimPct ? ', then trim the rest by about ' + t.trimPct + '%' : '') + '.' : 'Trim every paragraph by about ' + t.trimPct + '%.') : 'Within the limit: the map shows what each paragraph answers.';
+    var rows = t.rows.map(function (r) {
+      var role = cutSet[r.i] ? ['Cut', 'short'] : ROLE[r.role];
+      return '<li><span class="lvl ' + role[1] + '">' + (r.i + 1) + '. ' + role[0] + '</span><span>' + esc(r.reason) + (r.names.length && r.role !== 'rewrite' ? ' Names ' + esc(r.names.join(', ')) + '.' : '') + ' <span class="muted">(' + r.measure.toLocaleString('en-GB') + ')</span><span class="snip">' + esc(r.excerpt) + '</span></span></li>';
+    }).join('');
+    return '<details class="fold cutplan"><summary>Plan the cut' + (over ? ' to ' + t.target.toLocaleString('en-GB') + ' ' + esc(unit) : '') + '</summary><p>' + esc(summary) + (t.missing.length ? ' <strong>Nothing in it answers: ' + esc(t.missing.map(function (k) { return FC.TOPICS.filter(function (x) { return x.key === k; })[0].label.toLowerCase(); }).join(', ')) + '.</strong>' : '') + '</p><ul class="checks">' + rows + '</ul>' +
+      (t.cuts.length ? '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn small" data-action="save-cut" data-draft="' + d.id + '" data-prog="' + it.p.id + '">Save the shortened version as a new draft</button><button type="button" class="btn secondary small" data-action="copy-cut" data-draft="' + d.id + '" data-prog="' + it.p.id + '">Copy it</button></div>' : '') + '</details>';
+  }
   function drawLimits() {
     var host = $('#limits-chart');
     if (!host) return;
@@ -1059,6 +1075,16 @@
     },
     'copy-chase-decision': function (el) { var it = itemOf(el.getAttribute('data-prog')); var m = FC.decisionChaseEmail(it.p, it.arrival, S.project.profile); copyText('Subject: ' + m.subject + '\n\n' + m.body, 'the email'); },
     'copy-chase': function (el) { var l = letterFor(el.getAttribute('data-ref')); var c = l.chases[+el.getAttribute('data-i')]; copyText('Subject: ' + c.subject + '\n\n' + c.body, 'the reminder'); },
+    'save-cut': function (el) {
+      var d = draftById(el.getAttribute('data-draft')), p = byId(el.getAttribute('data-prog'));
+      var t = FC.tailorPlan(d.text, p, S.project.programmes);
+      var nd = { id: 'd' + FC.hash(d.id + p.id + Date.now()), name: d.name + ' (cut for ' + shortInst(p) + ')', text: t.shortened, programmeIds: [p.id] };
+      S.project.drafts.push(nd);
+      d.programmeIds = (d.programmeIds || []).filter(function (x) { return x !== p.id; });
+      render();
+      toast('Saved ' + esc(nd.name) + ': ' + t.after.toLocaleString('en-GB') + ' ' + esc(t.unit) + '. Rewrite the paragraphs marked Rewrite, then check it again here.');
+    },
+    'copy-cut': function (el) { var d = draftById(el.getAttribute('data-draft')), p = byId(el.getAttribute('data-prog')); copyText(FC.tailorPlan(d.text, p, S.project.programmes).shortened, 'the shortened draft'); },
     'add-draft': function () { addDraft($('#new-draft-name').value.trim() || 'Draft ' + (S.project.drafts.length + 1), $('#new-draft-text').value); },
     'pick-draft-file': function () { var inp = $('#file-draft'); if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 'file-draft'; inp.accept = '.txt,.md,.text,.markdown,.docx'; inp.multiple = true; inp.hidden = true; document.body.appendChild(inp); } inp.click(); },
     'remove-draft': function (el) { var id = el.getAttribute('data-draft'); S.project.drafts = S.project.drafts.filter(function (d) { return d.id !== id; }); render(); },

@@ -160,6 +160,22 @@ class AppTest(unittest.TestCase):
         self.assertIn("\u00a322,450", page.inner_text("#view-arrivals"))
         self.assertEqual(page.errors, [])
 
+    def test_planning_the_cut_makes_a_draft_that_fits(self):
+        page = self.open()
+        page.click("#tab-statements")
+        plan = "#view-statements .result:has(h4:text-is('Harbourline')) .cutplan"
+        page.click(plan + " summary")
+        self.assertIn("Plan the cut to 500 words", page.inner_text(plan))
+        self.assertIn("Cut paragraph", page.inner_text(plan))
+        page.click("[data-action=save-cut] >> nth=0")
+        page.wait_for_timeout(200)
+        text = page.inner_text("#view-statements")
+        self.assertIn("(cut for Harbourline)", text)
+        drafts = page.query_selector_all("#view-statements .draft")
+        self.assertEqual(len(drafts), 4)
+        self.assertNotIn("over the limit", drafts[-1].inner_text())
+        self.assertEqual(page.errors, [])
+
     def test_pasting_a_page(self):
         page = self.open()
         page.click("#tab-programmes")

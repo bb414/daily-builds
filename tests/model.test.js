@@ -548,3 +548,27 @@ test('a scholarship in a different currency is not subtracted from the fee', () 
   assert.equal(st.arrival.net.mixed, true);
   assert.equal(FC.compareOffers(FC.analyse(project)).length, 1);
 });
+
+// ------------------------------------------------------------ loop 4: planning the cut
+test('planning the cut from the master statement to Harbourline\'s 500 words', () => {
+  const { project } = built();
+  const h = project.programmes.find((p) => p.institution.includes('Harbourline'));
+  const t = FC.tailorPlan(project.drafts[0].text, h, project.programmes);
+  assert.equal(t.unit, 'words');
+  assert.equal(t.total, 784);
+  assert.equal(t.target, 500);
+  assert.ok(t.after <= 500);
+  assert.equal(t.trimPct, 0);
+  assert.equal(t.rows[3].role, 'rewrite', 'the why-Aldermoor paragraph answers why this programme but names Aldermoor');
+  assert.equal(t.rows[4].role, 'keep', 'the problems paragraph answers a Harbourline question');
+  assert.ok(t.cuts.every((i) => ['cut', 'trim'].includes(t.rows[i].role)));
+  assert.equal(FC.countWords(t.shortened), t.after);
+  assert.deepEqual(t.missing, []);
+  const r = project.programmes.find((p) => p.institution.includes('Rhinemark'));
+  const tr = FC.tailorPlan(project.drafts[0].text, r, project.programmes);
+  assert.equal(tr.unit, 'characters');
+  assert.ok(tr.after <= 4000);
+  assert.equal(FC.countChars(tr.shortened.trim(), true), tr.after);
+  assert.deepEqual(FC.paragraphsOf('one\ntwo'), ['one', 'two']);
+  assert.deepEqual(FC.paragraphsOf('one\n\ntwo\nmore'), ['one', 'two\nmore']);
+});

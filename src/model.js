@@ -664,13 +664,13 @@ var FinalCall = (function () {
   }
 
   var TOPICS = [
-    { key: 'why-programme', label: 'Why this programme', re: /why (?:do )?you want|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)/i, words: ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort'] },
-    { key: 'why-field', label: 'Why the field matters to you', re: /matter to you|your interest in|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+/i, words: ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care'] },
-    { key: 'experience', label: 'Relevant experience', re: /experience|prepared you|background|volunteer|internship|work (?:experience|history)|relevant (?:study|work)/i, words: ['experience', 'internship', 'worked', 'project', 'volunteer', 'led', 'team', 'built'] },
-    { key: 'academic', label: 'Academic background', re: /academic (?:background|record|preparation)|coursework|modules?|relevant study|quantitative/i, words: ['dissertation', 'module', 'degree', 'studied', 'coursework', 'grade', 'research'] },
-    { key: 'problems', label: 'Problems or research interests', re: /problems?|research interests?|questions? you (?:want|would)|topics? you want|work on/i, words: ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle'] },
-    { key: 'career', label: 'Career goals', re: /career|after graduat|hope to do|professional goals?|future plans|do next|long-term|goals?\b/i, words: ['career', 'graduat', 'future', 'goal', 'aim', 'role', 'next'] },
-    { key: 'contribution', label: 'What you would bring', re: /contribute|bring to|add to the (?:class|cohort)|diversity|community/i, words: ['contribute', 'bring', 'cohort', 'class', 'peers', 'society', 'share'] }
+    { key: 'why-programme', label: 'Why this programme', re: /why (?:do )?you want|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)/i, words: ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort', 'open day', 'applied project', 'fits what i want'] },
+    { key: 'why-field', label: 'Why the field matters to you', re: /matter to you|your interest in|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+/i, words: ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care', 'is why i want', 'interest in', 'why i want'] },
+    { key: 'experience', label: 'Relevant experience', re: /experience|prepared you|background|volunteer|internship|work (?:experience|history)|relevant (?:study|work)/i, words: ['experience', 'internship', 'worked', 'project', 'volunteer', 'led', 'team', 'built', 'prepared me'] },
+    { key: 'academic', label: 'Academic background', re: /academic (?:background|record|preparation)|coursework|modules?|relevant study|quantitative/i, words: ['dissertation', 'module', 'degree', 'studied', 'coursework', 'grade', 'research', 'first-class', 'marks'] },
+    { key: 'problems', label: 'Problems or research interests', re: /problems?|research interests?|questions? you (?:want|would)|topics? you want|work on/i, words: ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle', 'want to work on', 'like to understand', 'like to explore'] },
+    { key: 'career', label: 'Career goals', re: /career|after graduat|hope to do|professional goals?|future plans|do next|long-term|goals?\b/i, words: ['career', 'graduat', 'future', 'goal', 'aim', 'role', 'next', 'after graduat', 'longer term', 'long term', 'hope to work', 'hope to join'] },
+    { key: 'contribution', label: 'What you would bring', re: /contribute|bring to|add to the (?:class|cohort)|diversity|community/i, words: ['contribute', 'bring', 'cohort', 'class', 'peers', 'society', 'share', 'would bring', 'study groups'] }
   ];
   function topicsOf(text) {
     var out = [];
@@ -1628,14 +1628,66 @@ var FinalCall = (function () {
     res.leftovers = res.leftovers.filter(function (x) { return !res.leftovers.some(function (y) { return y !== x && y.name.length > x.name.length && lower(y.name).indexOf(lower(x.name)) >= 0; }); });
     var ph = /\[[^\]\n]{1,40}\]|\bX{3,}\b|\bTODO\b|\bTBC\b|<[A-Z][^>\n]{1,30}>|\binsert (?:name|programme|university)\b/gi, m;
     while ((m = ph.exec(text)) !== null) res.placeholders.push(m[0]);
-    var lowerText = lower(text);
-    TOPICS.forEach(function (t) {
-      var hits = t.words.filter(function (w) { return lowerText.indexOf(w) >= 0; }).length;
-      if (hits >= 2) res.topics.push(t.key);
-    });
+    res.topics = topicsInText(text);
     res.missingTopics = (p.topics || []).filter(function (k) { return res.topics.indexOf(k) < 0; });
     return res;
   }
+  // Plan the cut from a longer draft to one programme's limit, paragraph by paragraph.
+  function paragraphsOf(text) {
+    var t = String(text || '').replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '');
+    if (!t) return [];
+    var parts = /\n\s*\n/.test(t) ? t.split(/\n\s*\n/) : t.split(/\n/);
+    return parts.map(function (x) { return trim(x); }).filter(Boolean);
+  }
+  // A topic counts as answered when its words score 2 or more; a phrase scores 2 on its own.
+  function topicsInText(text) {
+    var l = lower(text), out = [];
+    TOPICS.forEach(function (t) { var hits = t.words.reduce(function (m, w) { return m + (l.indexOf(w) >= 0 ? (w.indexOf(' ') >= 0 ? 2 : 1) : 0); }, 0); if (hits >= 2) out.push(t.key); });
+    return out;
+  }
+  function tailorPlan(text, p, all) {
+    var lim = p.documents && p.documents.statement && p.documents.statement.limit;
+    var unit = lim ? (lim.unit === 'characters' ? (lim.spaces === false ? 'characters without spaces' : 'characters') : lim.unit) : 'words';
+    var measureOf = function (s) { return unit === 'characters' ? countChars(s, true) : unit === 'characters without spaces' ? countChars(s, false) : countWords(s); };
+    var paras = paragraphsOf(text);
+    var asked = (p.topics || []).slice();
+    var sep = unit === 'characters' ? 2 : 0;
+    var own = distinctiveNames(p).map(lower);
+    var others = [];
+    (all || []).forEach(function (q) { if (q.id !== p.id) distinctiveNames(q).forEach(function (n) { if (own.indexOf(lower(n)) < 0 && others.indexOf(n) < 0) others.push(n); }); });
+    var covered = {};
+    var rows = paras.map(function (para, i) {
+      var topics = topicsInText(para);
+      var names = others.filter(function (n) { return new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(para); });
+      var ph = para.match(/\[[^\]\n]{1,40}\]|\bX{3,}\b|\bTODO\b|\bTBC\b/g) || [];
+      var askedHere = topics.filter(function (k) { return asked.indexOf(k) >= 0; });
+      var fresh = askedHere.filter(function (k) { return !covered[k]; });
+      fresh.forEach(function (k) { covered[k] = true; });
+      var role, reason;
+      if (i === 0) { role = 'keep'; reason = 'Opening: sets out why you are applying.'; }
+      else if (i === paras.length - 1 && paras.length > 2) { role = 'keep'; reason = 'Closing.'; }
+      else if (fresh.length) { role = 'keep'; reason = 'Answers: ' + fresh.map(function (k) { return TOPICS.filter(function (t) { return t.key === k; })[0].label.toLowerCase(); }).join(', ') + '.'; }
+      else if (askedHere.length) { role = 'trim'; reason = 'Covers what an earlier paragraph already answers.'; }
+      else { role = 'cut'; reason = topics.length ? 'Not something this programme asks about.' : 'Does not answer any of this programme’s questions.'; }
+      if (names.length && role === 'keep') { role = 'rewrite'; reason += ' But it is written about ' + names.join(' and ') + ': rewrite it for ' + (distinctiveNames(p)[1] || p.institution) + '.'; }
+      return { i: i, measure: measureOf(para), words: countWords(para), topics: topics, asked: askedHere, role: role, reason: reason, names: names, placeholders: ph, excerpt: para.length > 90 ? para.slice(0, 88).replace(/\s+\S*$/, '') + '...' : para };
+    });
+    var total = rows.reduce(function (m, r) { return m + r.measure; }, 0) + Math.max(0, rows.length - 1) * sep;
+    var target = lim && lim.max != null ? (lim.unit === 'pages' ? lim.max * 500 : lim.max) : null;
+    if (lim && lim.unit === 'pages') unit = 'words';
+    var cuts = [], after = total;
+    if (target != null && total > target) {
+      var order = rows.filter(function (r) { return r.role === 'cut'; }).sort(function (a, b) { return (b.names.length ? 1 : 0) - (a.names.length ? 1 : 0) || b.measure - a.measure || a.i - b.i; })
+        .concat(rows.filter(function (r) { return r.role === 'trim'; }).sort(function (a, b) { return (b.names.length ? 1 : 0) - (a.names.length ? 1 : 0) || b.measure - a.measure || a.i - b.i; }));
+      for (var k = 0; k < order.length && after > target; k++) { cuts.push(order[k].i); after -= order[k].measure + sep; }
+      cuts.sort(function (a, b) { return a - b; });
+    }
+    var trimPct = target != null && after > target ? Math.ceil((after - target) / after * 100) : 0;
+    var missing = asked.filter(function (k) { return !covered[k]; });
+    return { unit: unit, total: total, target: target, rows: rows, cuts: cuts, after: after, trimPct: trimPct, missing: missing,
+      shortened: paras.filter(function (x, i) { return cuts.indexOf(i) < 0; }).join('\n\n') + '\n' };
+  }
+
   function statementPlan(programmes) {
     var rows = TOPICS.map(function (t) { return { key: t.key, label: t.label, programmes: [] }; });
     var limits = [];
@@ -2421,7 +2473,7 @@ var FinalCall = (function () {
     offsetAt: offsetAt, localToUtc: localToUtc, utcToLocal: utcToLocal, fmtDay: fmtDay, fmtTime: fmtTime, fmtInstant: fmtInstant, fmtLeft: fmtLeft,
     readProgramme: readProgramme, newManualProgramme: newManualProgramme, comparePrograms: comparePrograms, applyReread: applyReread, sameProgramme: sameProgramme, programmeWarnings: programmeWarnings, bindingDeadline: bindingDeadline, dateInstant: dateInstant,
     checkRequirements: checkRequirements, planReferees: planReferees, refereeLetters: refereeLetters, salutation: salutation,
-    countWords: countWords, countChars: countChars, checkDraft: checkDraft, statementPlan: statementPlan, describeLimit: describeLimit, wordsEquivalent: wordsEquivalent, findLimits: findLimits,
+    countWords: countWords, countChars: countChars, checkDraft: checkDraft, tailorPlan: tailorPlan, paragraphsOf: paragraphsOf, statementPlan: statementPlan, describeLimit: describeLimit, wordsEquivalent: wordsEquivalent, findLimits: findLimits,
     analyse: analyse, statusInfo: statusInfo, compareOffers: compareOffers, decisionChaseEmail: decisionChaseEmail, parseCSV: parseCSV, toCSV: toCSV, importTracker: importTracker, mergeTracker: mergeTracker, parseReferees: parseReferees, mapColumns: mapColumns, statusFromText: statusFromText,
     toICS: toICS, trackerCSV: trackerCSV, tasksCSV: tasksCSV, documentsCSV: documentsCSV, toEML: toEML, packMarkdown: packMarkdown, weekDigest: weekDigest,
     newProject: newProject, buildProject: buildProject, findByKey: findByKey, serialise: serialise, loadProject: loadProject, fmtMoney: fmtMoney, zoneInfo: zoneInfo, isoDate: isoDate, utf8Bytes: utf8Bytes, base64: base64, similarity: similarity
