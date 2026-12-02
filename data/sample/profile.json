@@ -1,0 +1,36 @@
+{
+  "name": "Jordan Pell",
+  "timeZone": "Europe/London",
+  "homeCountry": "Czechia",
+  "needFunding": true,
+  "aim": "last-safe",
+  "rollingDays": 28,
+  "degree": {
+    "classification": "2:1",
+    "percent": 68,
+    "gpa": "",
+    "predicted": true,
+    "englishTaught": true,
+    "country": "United Kingdom",
+    "subject": "BSc Business and Management"
+  },
+  "english": {
+    "test": "IELTS",
+    "overall": 7.5,
+    "components": {
+      "listening": 8.0,
+      "reading": 8.0,
+      "writing": 6.5,
+      "speaking": 7.5
+    },
+    "date": "2024-05-20"
+  },
+  "tests": {},
+  "busy": [
+    {
+      "from": "2027-01-11",
+      "to": "2027-01-22",
+      "label": "January exams"
+    }
+  ]
+}

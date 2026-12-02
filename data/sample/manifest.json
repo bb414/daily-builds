@@ -1,0 +1,28 @@
+{
+  "asOf": "2026-12-02T09:00",
+  "seed": 20261202,
+  "pages": [
+    "aldermoor-msc-ai-for-business.html",
+    "rhinemark-msc-digital-transformation.txt",
+    "strathlinn-msc-business-analytics.html",
+    "lowmont-msc-management-technology.txt",
+    "harbourline-msc-applied-ai.html",
+    "halvorsen-ms-technology-management.txt",
+    "wealdbridge-ma-ai-policy.md"
+  ],
+  "drafts": {
+    "aldermoor-personal-statement.txt": [
+      "aldermoor"
+    ],
+    "harbourline-statement-of-purpose.txt": [
+      "harbourline"
+    ],
+    "rhinemark-motivation-letter.txt": [
+      "rhinemark"
+    ]
+  },
+  "done": [
+    "lowmont:transcript",
+    "rhinemark:transcript"
+  ]
+}
