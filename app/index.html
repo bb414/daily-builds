@@ -486,6 +486,9 @@ details.fold[open] > summary::before { content: '\2212  '; }
   .letter { box-shadow: none; border: 1pt solid #000; background: #fff; break-inside: avoid; }
   .letter pre { max-height: none; }
   .reveal, .flip { animation: none !important; }
+  .hero-sign { background: none; box-shadow: none; padding: 0; }
+  .hero-sign::before, .hero-sign svg, .board-foot, .cutplan, .letter .btn-row { display: none; }
+  .board-table tr { break-inside: avoid; }
 }
 
 </style>
@@ -800,15 +803,15 @@ var FinalCall = (function () {
     var z = zoneInfo(zone) || ZONES.UTC;
     return z.abbr[dstActive(z.rule, z.std, ms) ? 1 : 0];
   }
+  // A local time to an instant. In the hour that happens twice when clocks go back, the
+  // earlier moment is used (the safe reading of a deadline). A time skipped when clocks
+  // go forward is read with the offset from before the change.
   function localToUtc(zone, y, m, d, hh, mi) {
     var base = Date.UTC(y, m - 1, d, hh, mi);
     var z = zoneInfo(zone) || ZONES.UTC;
-    var guess = base - z.std * MIN;
-    var off = offsetAt(zone, guess);
-    var t = base - off * MIN;
-    var off2 = offsetAt(zone, t);
-    if (off2 !== off) t = base - off2 * MIN;
-    return t;
+    var best = null;
+    [z.std + 60, z.std].forEach(function (o) { var t = base - o * MIN; if (offsetAt(zone, t) === o && (best === null || t < best)) best = t; });
+    return best !== null ? best : base - z.std * MIN;
   }
   function utcToLocal(zone, ms) {
     var off = offsetAt(zone, ms);
@@ -2814,13 +2817,28 @@ var FinalCall = (function () {
     var inter = A.filter(function (w) { return B.indexOf(w) >= 0; }).length;
     return inter / Math.min(A.length, B.length);
   }
+  // "AI" in one title and "Artificial Intelligence" in the other, "MTE" and "Management, Technology and Economics"
+  function acronymOf(tokens, title) {
+    var words = lower(title).replace(/[^a-z0-9\u00c0-\u024f ]+/g, ' ').split(/\s+/).filter(function (w) { return w && !/^(and|of|the|for|in|with|msc|ma|mba|ms|mres|mphil|llm|pgdip|pgcert|degree|programme|program|course)$/.test(w); });
+    var initials = words.map(function (w) { return w.charAt(0); }).join('');
+    return tokens.some(function (a) { return a.length >= 2 && a.length <= 5 && /^[a-z]+$/.test(a) && initials.indexOf(a) >= 0 && words.indexOf(a) < 0; });
+  }
+  // Tracker rows are matched only against the programmes you already had (each name is
+  // split into words once), so a long tracker merges quickly and its own rows stay separate.
   function mergeTracker(existing, incoming) {
     var merged = existing.slice();
     var report = { matched: [], added: [], differences: [] };
+    var cache = {};
+    var toks = function (s) { s = String(s == null ? '' : s); if (!Object.prototype.hasOwnProperty.call(cache, s)) cache[s] = nameTokens(s); return cache[s]; };
+    var sim = function (a, b) { var A = toks(a), B = toks(b); if (!A.length || !B.length) return 0; return A.filter(function (w) { return B.indexOf(w) >= 0; }).length / Math.min(A.length, B.length); };
     incoming.forEach(function (t) {
       var best = null, bestScore = 0;
-      merged.forEach(function (p) {
-        var s = similarity(p.institution, t.institution) * 0.6 + similarity(p.title, t.title) * 0.4;
+      existing.forEach(function (p) {
+        var ts = sim(p.title, t.title);
+        if (ts === 0 && (acronymOf(toks(p.title), t.title) || acronymOf(toks(t.title), p.title))) ts = 0.5;
+        // two different programmes at the same university: titles with no word in common never match
+        if (ts === 0 && toks(p.title).length && toks(t.title).length) return;
+        var s = sim(p.institution, t.institution) * 0.6 + ts * 0.4;
         if (s > bestScore) { best = p; bestScore = s; }
       });
       if (best && bestScore >= 0.5) {
@@ -3637,7 +3655,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
         '<button type="button" class="icon-btn" data-action="remove-ref" data-ref="' + r.id + '" aria-label="Remove ' + esc(r.name) + '">✕</button></div>';
     }).join('') + '</div>' +
       '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn secondary small" data-action="add-ref">Add a referee</button></div>' +
-      '<details class="fold"><summary>Paste a list of referees</summary><p class="muted">One per line: name, role, email. Or paste a spreadsheet with Name, Role, Type, Email and Time zone columns.</p><textarea id="ref-paste" rows="4" placeholder="Dr A. Example, dissertation supervisor, a.example@example.ac.uk"></textarea><div class="btn-row" style="margin-top:8px"><button type="button" class="btn small" data-action="read-refs">Add these referees</button><button type="button" class="btn-link" data-action="ref-template">Referee template (.csv)</button></div></details>';
+      '<details class="fold"><summary>Paste a list of referees</summary><p class="muted">One per line: name, role, email. Or paste a spreadsheet with Name, Role, Type, Email and Time zone columns.</p><textarea id="ref-paste" rows="4" aria-label="Referees, one per line" placeholder="Dr A. Example, dissertation supervisor, a.example@example.ac.uk"></textarea><div class="btn-row" style="margin-top:8px"><button type="button" class="btn small" data-action="read-refs">Add these referees</button><button type="button" class="btn-link" data-action="ref-template">Referee template (.csv)</button></div></details>';
     var open = sortedItems().filter(function (it) { return it.status.open && it.refNeed.count > 0; });
     var matrix = open.length && refs.length ? '<div class="matrix-wrap"><table class="matrix"><caption class="visually-hidden">Who writes for which programme</caption><thead><tr><th scope="col">Programme</th><th scope="col">Needs</th>' + refs.map(function (r) { return '<th scope="col">' + esc(r.name) + '<br><span class="muted" style="font-weight:400">' + esc(r.kind) + '</span></th>'; }).join('') + '</tr></thead><tbody>' + open.map(function (it) {
       var n = it.refNeed;

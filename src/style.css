@@ -471,4 +471,7 @@ details.fold[open] > summary::before { content: '\2212  '; }
   .letter { box-shadow: none; border: 1pt solid #000; background: #fff; break-inside: avoid; }
   .letter pre { max-height: none; }
   .reveal, .flip { animation: none !important; }
+  .hero-sign { background: none; box-shadow: none; padding: 0; }
+  .hero-sign::before, .hero-sign svg, .board-foot, .cutplan, .letter .btn-row { display: none; }
+  .board-table tr { break-inside: avoid; }
 }
