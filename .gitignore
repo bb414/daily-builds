@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 node_modules/
 .DS_Store
+companion/plan.json
+companion/exports/
+companion/shortened/
+companion/report.html

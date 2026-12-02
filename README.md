@@ -17,7 +17,7 @@ Final call does that reading for you and keeps it straight until the offers come
 ## The job it does
 
 1. **Reads each programme's page** (pasted, or saved from the browser) for its dates, times, time zones, rounds, scholarship deadlines, references, documents, statement limit and questions, entry requirements, English tests, fees and tuition, and shows where it found each one.
-2. **Works out the deadline that binds you**: the scholarship round if you need funding, the round that keeps you eligible, the closing date for your fee status (home or international), a target for rolling admissions, and the right moment when a scholarship needs an offer first. Every time is converted to your time zone, including summer time on both sides.
+2. **Works out the deadline that binds you**: the scholarship round if you need funding, the round that keeps you eligible, the closing date for your fee status (home, international, or EU/EEA anywhere in the EU), a target for rolling admissions, and the right moment when a scholarship needs an offer first. A late window ("if places remain") never counts while a real deadline is still ahead, a page with two intakes takes the earliest date still open and says so, and a page that lists several programmes keeps to one and says which. Every time is converted to your time zone, including summer time on both sides.
 3. **Checks you can apply**: your degree result against their minimum, your English test against overall and component scores and its age, exemptions for degrees taught in English, GRE and GMAT.
 4. **Shares out your referees** to meet each programme's rules (academic or professional, how many), and writes one email per referee listing every programme, due date and portal in the referee's own time zone, with reminders.
 5. **Checks your statements**: the limit in the programme's own unit (words, characters with or without spaces, pages), names of other universities left over from another version, placeholders such as [programme name], and whether each question is answered. It plans the cut from a long master to each limit, paragraph by paragraph.
@@ -47,7 +47,7 @@ University,Programme,Deadline,Time,Time zone,Status,Application fee,Link,Notes
 Example University,MSc Example,15/01/2027,12:00,UK time,Not started,£0,https://www.example.ac.uk/apply,
 ```
 
-It copes with messy versions: navigation and cookie-banner text in pasted pages, tables pasted with tabs, dates written as `15 January 2027`, `January 5, 2027`, `15.01.2027`, `2027-01-15`, `1-15 December` or without a year, times such as `12 noon`, `5.00 pm`, `11:59 p.m. ET` and `23:59 AoE`, abbreviations in trackers (`MSc Applied AI` matches `MSc Applied Artificial Intelligence`), title rows above a spreadsheet's header, and blank rows. Anything it is unsure about (a date that reads either way round, an assumed year, a page with no time zone) is marked for checking, and every unreadable row or file is listed with the reason. Nothing you load leaves your device.
+It copes with messy versions: navigation and cookie-banner text in pasted pages, text copied out of a PDF prospectus with its hard line breaks and hyphens, tables pasted with tabs, Markdown tables, definition lists, FAQ pages, tables of several programmes or of dates by fee status, dates written as `15 January 2027`, `January 5, 2027`, `15.01.2027`, `2027-01-15`, `1-15 December`, `the first Friday in February` or without a year, times such as `12 noon`, `5.00 pm`, `11:59 p.m. Eastern`, `12:00 midnight CET` and `23:59 AoE`, `IST` on an Irish page, German labels such as `Bewerbungsschluss (EU/EWR)`, time zones in a tracker column (`Europe/Amsterdam`, `US Central`, `NZ time`), abbreviations in trackers (`MSc Applied AI` matches `MSc Applied Artificial Intelligence`), title rows above a spreadsheet's header, and blank rows. Anything it is unsure about (a date that reads either way round, an assumed year, a page with no time zone) is marked for checking, and every unreadable row or file is listed with the reason. Nothing you load leaves your device.
 
 ### What you get back
 
@@ -111,12 +111,24 @@ The plan file is the same format as the app's, so you can move between them.
 ## Tests
 
 ```bash
-node --test tests/*.test.js                          # the model: 59 tests, including edge cases
-python3 -m unittest tests/test_ui.py tests/test_exports.py   # the app in headless Chromium (Playwright) and the exported files
-cd companion && python3 -m unittest discover -s tests        # the companion, including agreement with the browser model
+node --test tests/*.test.js                          # the model: 121 tests
+python3 -m unittest tests/test_ui.py tests/test_exports.py   # 24 tests: the app in headless Chromium (Playwright) and the exported files
+cd companion && python3 -m unittest discover -s tests        # 159 tests: the companion, including agreement with the browser model
 ```
 
-The agreement test runs the browser app's model in Node.js on the sample and on a messy case, and checks that the Python companion produces exactly the same programmes, deadlines, checks, tasks, letters, calendar, CSVs and cut plans.
+The agreement test runs the browser app's model in Node.js on the sample, the messy files and every fixture set below, and checks that the Python companion produces exactly the same programmes, deadlines, checks, tasks, letters, calendar, CSVs and cut plans.
+
+### How it was checked
+
+Besides the sample, the model was handed to four rounds of review by someone who had not seen it being built, each writing invented programme pages in layouts the tests did not cover yet and working out the right answer by hand. Every page that came back wrong is now a fixture with its hand-worked answers, in [`tests/fixtures/`](tests/fixtures/):
+
+| Fixture set | What it covers |
+|---|---|
+| `second-applicant` | A UK applicant: a rounds table in Melbourne time with a scholarship on the priority round, a Canadian table by applicant type in Pacific time, a Markdown page with an offer-first scholarship |
+| `third-applicant` | A Dutch definition list, a New Zealand page with two trimesters, an Irish FAQ in "IST", a UK page saved with all its menus, a US page in lower-case "Central time" |
+| `fourth-applicant` | An applicant in India (and one in Germany): PDF prospectus text, a German page with an AoE scholarship, a Singapore round for citizens only, "the first Friday in February", a table of three programmes |
+| `over-eager` | Pages built to trip the newer rules: lists that are not PDF text, interview windows, fee-status and module tables, "every second Tuesday", "late applications will not be considered" |
+| `plain-pages` | Five ordinary pages, checked last |
 
 ## Screenshots
 
@@ -140,14 +152,14 @@ The agreement test runs the browser app's model in Node.js on the sample and on 
 
 | Part | Language | Roughly | What it does |
 |---|---|---|---|
-| `app/index.html` (built from `src/`) | HTML, CSS, JavaScript | 4,400 lines: model 2,550, interface 1,250, styles 480, page 180 | The whole job in the browser: reading, checks, referees, statements, arrivals, exports |
-| `companion/final_call` | Python (standard library) | 5,100 lines | The same model, plus a whole folder of pages at once, Word drafts, re-checking saved pages, a weekly digest, all exports in one go and an HTML report |
-| `tests/`, `companion/tests/` | JavaScript and Python | 2,600 lines | Model, edge cases, browser, exported files, command line and the agreement between the two |
-| `tools/` | Python | 600 lines | Builds the single-file app, writes the seeded sample, takes the screenshots |
+| `app/index.html` (built from `src/`) | HTML, CSS, JavaScript | 4,900 lines: model 2,900, interface 1,300, styles 480, page 180 | The whole job in the browser: reading, checks, referees, statements, arrivals, exports |
+| `companion/final_call` | Python (standard library) | 5,900 lines | The same model, plus a whole folder of pages at once, Word drafts, re-checking saved pages, a weekly digest, all exports in one go and an HTML report |
+| `tests/`, `companion/tests/` | JavaScript and Python | 4,900 lines | Model, five fixture sets, edge cases, browser, exported files, command line and the agreement between the two |
+| `tools/` | Python | 650 lines | Builds the single-file app, writes the seeded sample, takes the screenshots |
 
 ## How it works
 
-- **Reading a page**: the text is cleaned (HTML, MHTML and Markdown unwrapped, navigation junk dropped) and split into sentences, list items and table rows, each remembering the heading above it. Dates are found in every common written form; each is classified by the words just before it, then after it, then the whole sentence ("Decisions are released by" makes a decision date, "deposit of $500 by" a deposit). Times and time zones are taken from the same sentence, or from a sentence such as "All deadlines are at 12:00 noon UK time", or from the country. Reference, document, limit, prompt, requirement and fee rules work the same way, and everything keeps the sentence it came from.
+- **Reading a page**: the text is cleaned (HTML, MHTML and Markdown unwrapped, definition lists turned into "Label: value", navigation junk dropped, and hard-wrapped PDF lines joined back only when most long lines plainly run on) and split into sentences, list items and table rows. Each remembers the heading above it, and each table row remembers its column headers, so a date under "Offers released" is a decision and one under "non-EU/EEA" is for international applicants. Dates are found in every common written form; each is classified by the words just before it, then after it, then the whole sentence ("Decisions are released by" makes a decision date, "deposit of $500 by" a deposit). Times and time zones are taken from the same sentence, or from a sentence such as "All deadlines are at 12:00 noon UK time", or from the country. Reference, document, limit, prompt, requirement and fee rules work the same way, and everything keeps the sentence it came from.
 - **The binding deadline**: dates are filtered to your fee status, turned into exact instants with a built-in time-zone table (EU, US, Australian and New Zealand summer-time rules, fixed offsets and Anywhere on Earth), and the date that keeps your options open is chosen: funding first if you need it, then rounds, then the final date; rolling admissions get a target; a scholarship that needs an offer first is pulled forward by the decision time.
 - **Referees** are shared out greedily, earliest deadline first, meeting academic and professional minimums and balancing the load. **Statements** are scored for the questions they answer with keyword groups; the cut plan keeps the opening, the closing and the first paragraph answering each question, and cuts the rest longest first until the draft fits, then puts back any cut it no longer needs.
 - The browser app keeps all of this in one block between `/* MODEL START */` and `/* MODEL END */`, which Node.js runs for the tests. The companion is a line-by-line port.
@@ -155,6 +167,7 @@ The agreement test runs the browser app's model in Node.js on the sample and on 
 ## Limitations
 
 - It reads pages with rules, not understanding. Unusual phrasing can be missed or misread, which is why every date shows its source sentence and anything uncertain is marked. Always check the binding date against the page itself.
+- A page that lists several programmes is read for the first one (or the one named in its title), with the others' dates switched off and a note saying how to switch. A page with two intakes uses the earliest deadline still open until you untick the other intake's dates.
 - A scanned PDF cannot be read: open it and paste the text. Old Word `.doc` files are not supported; save them as `.docx` or `.txt`.
 - Degree equivalences (a UK 2:1 is "about" a 3.3 GPA) are rough guides; universities convert differently.
 - The time-zone table covers the zones applicants usually meet and today's summer-time rules, not historical changes.
