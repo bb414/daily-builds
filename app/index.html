@@ -1402,8 +1402,6 @@ var FinalCall = (function () {
         }
         docs[hit.key] = d;
       }
-      // a limit sentence that follows a statement sentence ("It should be no more than 800 words.")
-      if (!hits.length) continue;
     }
     return docs;
   }
@@ -1927,10 +1925,12 @@ var FinalCall = (function () {
     if (!r) return { count: 0, academic: 0, professional: 0, unknown: true };
     return { count: r.count == null ? 2 : r.count, academic: r.academic || 0, professional: r.professional || 0, unknown: r.count == null };
   }
-  function refDueMs(p, bindingMs) {
+  // When a scholarship date binds, an allowance of "N days after the deadline" is not
+  // counted on top of it: references are asked for by the scholarship date, to be safe.
+  function refDueMs(p, bindingMs, fundingBound) {
     var r = p.references;
     if (!bindingMs) return null;
-    if (r && r.due && r.due.kind === 'offset') return bindingMs + r.due.days * DAY;
+    if (r && r.due && r.due.kind === 'offset') return fundingBound ? bindingMs : bindingMs + r.due.days * DAY;
     if (r && r.due && r.due.kind === 'before-submit') return bindingMs - 3 * DAY;
     var refDates = p.dates.filter(function (d) { return d.include !== false && d.category === 'reference'; }).map(dateInstant).sort(function (a, b) { return a - b; });
     if (refDates.length) return refDates[0];
@@ -2050,7 +2050,7 @@ var FinalCall = (function () {
     var names = [];
     if (p.institution && !/^Unnamed institution/.test(p.institution)) {
       names.push(p.institution);
-      p.institution.split(/[\s,()]+/).forEach(function (w) { if (w.length >= 4 && !GENERIC_NAME_WORDS.test(w) && !PLACE_WORDS[lower(w)] && /^[A-Z]/.test(w)) names.push(w); });
+      p.institution.split(/[\s,()]+/).forEach(function (w) { if (w.length >= 4 && !GENERIC_NAME_WORDS.test(w) && !Object.prototype.hasOwnProperty.call(PLACE_WORDS, lower(w)) && /^[A-Z]/.test(w)) names.push(w); });
     }
     return uniq(names);
   }
@@ -2163,7 +2163,7 @@ var FinalCall = (function () {
       it.refNeed = refNeed(p);
       it.refIds = plan.assign[p.id] || [];
       it.refShort = plan.shortfall[p.id] || [];
-      it.refDueMs = refDueMs(p, it.bindingMs);
+      it.refDueMs = refDueMs(p, it.bindingMs, it.deadline.kind === 'funding');
       it.drafts = drafts.filter(function (d) { return (d.programmeIds || []).indexOf(p.id) >= 0; }).map(function (d) { return { draft: d, check: checkDraft(d.text, p, progs) }; });
       it.leftMs = it.bindingMs ? it.bindingMs - asOfMs : null;
       var tasks = [];
@@ -2207,7 +2207,7 @@ var FinalCall = (function () {
       allTasks = allTasks.concat(tasks);
     });
 
-    allTasks.sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : a.programmeId < b.programmeId ? -1 : 1; });
+    allTasks.sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : a.programmeId < b.programmeId ? -1 : a.programmeId > b.programmeId ? 1 : 0; });
 
     // referees' schedules
     var refPlans = refs.map(function (r) {
@@ -2222,7 +2222,7 @@ var FinalCall = (function () {
           dueMs: it.refDueMs, method: (it.p.references && it.p.references.method) || 'portal',
           registerByDay: localDayOf(reg, tz), chaseDay: localDayOf(it.refDueMs - chaseDays * DAY, tz),
           late: reg < asOfMs,
-          note: it.p.references && it.p.references.due && it.p.references.due.kind === 'offset' ? 'references may arrive up to ' + it.p.references.due.days + ' days after the application deadline' : ''
+          note: it.p.references && it.p.references.due && it.p.references.due.kind === 'offset' ? (it.deadline.kind === 'funding' ? 'asked for by the scholarship date to be safe (the page allows ' + it.p.references.due.days + ' days after the main deadline)' : 'references may arrive up to ' + it.p.references.due.days + ' days after the application deadline') : ''
         });
       });
       entries.sort(function (a, b) { return a.dueMs - b.dueMs; });

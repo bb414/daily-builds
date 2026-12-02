@@ -1,0 +1,164 @@
+"""The Python model must agree with src/model.js field by field.
+
+Runs `node ../tests/dump_model.js`, builds the same dump in Python from the same
+inputs (tests/sample_inputs.js and the messy case in tests/dump_model.js) and
+compares them. Skipped when Node.js is not installed.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COMPANION = os.path.dirname(HERE)
+ROOT = os.path.dirname(COMPANION)
+sys.dont_write_bytecode = True  # keep companion/ free of __pycache__
+sys.path.insert(0, COMPANION)
+
+from final_call import model as FC  # noqa: E402
+
+
+def read(*parts: str) -> str:
+    with open(os.path.join(ROOT, *parts), encoding='utf-8') as fh:
+        return fh.read()
+
+
+def sample_inputs() -> dict:
+    """The bundled sample, read the way tests/sample_inputs.js reads it."""
+    manifest = json.loads(read('data', 'sample', 'manifest.json'))
+    return {
+        'asOf': manifest['asOf'],
+        'pages': [{'name': n, 'text': read('data', 'sample', 'pages', n)} for n in manifest['pages']],
+        'tracker': read('data', 'sample', 'my-tracker.csv'),
+        'referees': read('data', 'sample', 'referees.csv'),
+        'profile': json.loads(read('data', 'sample', 'profile.json')),
+        'drafts': [{'name': n, 'text': read('data', 'sample', 'drafts', n), 'programmes': keys} for n, keys in manifest['drafts'].items()],
+        'done': manifest['done'],
+    }
+
+
+def messy_inputs() -> dict:
+    """The messy case from tests/dump_model.js (messyInputs)."""
+    s = sample_inputs()
+    return {
+        'asOf': '2026-12-20T18:30',
+        'pages': [{'name': 'page-pasted-from-browser.txt', 'text': read('data', 'messy', 'page-pasted-from-browser.txt')}] + s['pages'][:4],
+        'tracker': read('data', 'messy', 'tracker-excel-semicolons.csv'),
+        'referees': 'Dr Jane Example - dissertation supervisor - jane@example.ac.uk\nSam Boss; line manager at my internship; America/New_York\nProf. Lee Wong, module convenor',
+        'profile': {'name': 'Alex Test', 'timeZone': 'America/New_York', 'homeCountry': 'United Kingdom', 'needFunding': False, 'aim': 'earliest', 'rollingDays': 14,
+                    'degree': {'classification': '', 'percent': 64, 'gpa': '', 'predicted': False, 'englishTaught': False, 'country': 'India'},
+                    'english': {'test': 'IELTS', 'overall': 6.5, 'components': {'listening': 7, 'reading': 6.5, 'writing': 6, 'speaking': 6.5}, 'date': '2025-11-01'},
+                    'tests': {'gre': True}, 'busy': []},
+        'drafts': [{'name': 'eastreach.md', 'text': s['drafts'][0]['text'].replace('Aldermoor', 'Eastreach'), 'programmes': ['eastreach', 'rhinemark']}],
+        'done': ['lowmont:referees'],
+    }
+
+
+def rnd(x):
+    return x if x is None else FC.js_round(x * 1000) / 1000
+
+
+def dump(inputs: dict) -> dict:
+    """The same structure as dump() in tests/dump_model.js."""
+    built = FC.build_project(inputs)
+    project, report = built['project'], built['report']
+    a = FC.analyse(project)
+
+    def draft_check(c):
+        out = {'words': c['words'], 'chars': c['chars'], 'charsNoSpaces': c['charsNoSpaces'], 'limitState': c['limitState'], 'over': rnd(c['over'])}
+        if 'measure' in c:
+            out['measure'] = rnd(c['measure'])
+        out.update({k: c[k] for k in ('leftovers', 'placeholders', 'mentionsOwn', 'topics', 'missingTopics')})
+        return out
+    return FC.jsonable({
+        'report': report,
+        'programmes': project['programmes'],
+        'referees': project['referees'],
+        'drafts': [{'id': d['id'], 'name': d['name'], 'programmeIds': d['programmeIds']} for d in project['drafts']],
+        'items': [{
+            'id': it['p']['id'], 'bindingMs': it['bindingMs'], 'kind': it['deadline']['kind'], 'short': it['deadline']['short'], 'reason': it['deadline']['reason'], 'audience': it['deadline']['audience'],
+            'alternatives': [x['ms'] for x in it['deadline']['alternatives']], 'fundingSeparate': [x['ms'] for x in it['deadline']['fundingSeparate']],
+            'checks': [{'key': c['key'], 'level': c['level'], 'text': c['text']} for c in it['checks']], 'refIds': it['refIds'], 'refShort': it['refShort'], 'refDueMs': it['refDueMs'],
+            'tasks': [{k: t[k] for k in ('id', 'day', 'title', 'detail', 'done', 'overdue')} for t in it['tasks']],
+            'drafts': [draft_check(d['check']) for d in it['drafts']],
+        } for it in a['items']],
+        'summary': a['summary'],
+        'weeks': a['weeks'],
+        'refPlans': [{'id': r['referee']['id'], 'load': r['load'], 'late': r['late'], 'entries': r['entries']} for r in a['referees']],
+        'letters': FC.referee_letters(a, project['profile']),
+        'statements': a['statements'],
+        'documents': [{'key': r['key'], 'needed': r['needed'], 'have': r['have'], 'cells': sorted(r['cells'])} for r in a['documents']],
+        'ics': FC.to_ics(project, a)['text'],
+        'trackerCSV': FC.tracker_csv(project, a),
+        'tasksCSV': FC.tasks_csv(project, a),
+        'documentsCSV': FC.documents_csv(project, a),
+        'digest': FC.week_digest(project, a, 7),
+        'markdown': FC.pack_markdown(project, a),
+        'eml': FC.to_eml({'name': 'Hana Nov\u00e1kov\u00e1', 'email': 'h@example.com'}, 'Reference request', 'Dear Hana,\nThanks'),
+    })
+
+
+CASES = {'sample': sample_inputs, 'messy': messy_inputs}
+
+
+def js_dump():
+    node = shutil.which('node')
+    if not node:
+        return None
+    out = subprocess.run([node, os.path.join(ROOT, 'tests', 'dump_model.js')], cwd=COMPANION, capture_output=True, text=True, encoding='utf-8', check=True)
+    return json.loads(out.stdout)
+
+
+def first_difference(a, b, path='') -> str:
+    """Where two JSON values first differ, for a readable failure message."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in list(a) + [k for k in b if k not in a]:
+            if k not in a or k not in b:
+                return '%s.%s: only on one side (js=%r, py=%r)' % (path, k, a.get(k, '<missing>'), b.get(k, '<missing>'))
+            d = first_difference(a[k], b[k], path + '.' + str(k))
+            if d:
+                return d
+        return ''
+    if isinstance(a, list) and isinstance(b, list):
+        for i, (x, y) in enumerate(zip(a, b)):
+            d = first_difference(x, y, '%s[%d]' % (path, i))
+            if d:
+                return d
+        return '' if len(a) == len(b) else '%s: lengths differ (js=%d, py=%d)' % (path, len(a), len(b))
+    if isinstance(a, str) and isinstance(b, str) and a != b:
+        i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+        return '%s: strings differ at %d:\n  js: %r\n  py: %r' % (path, i, a[max(0, i - 60):i + 60], b[max(0, i - 60):i + 60])
+    same = (a is b) if isinstance(a, bool) or isinstance(b, bool) else a == b
+    return '' if same else '%s: js=%r py=%r' % (path, a, b)
+
+
+class AgreementTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.js = js_dump()
+
+    def setUp(self):
+        if self.js is None:
+            self.skipTest('Node.js is not installed, so the JavaScript model cannot be run for comparison.')
+
+    def check_case(self, name):
+        js = self.js[name]
+        py = dump(CASES[name]())
+        self.assertEqual(sorted(js), sorted(py), 'the dumps have different fields')
+        for field in js:
+            with self.subTest(case=name, field=field):
+                diff = first_difference(js[field], py[field], field)
+                self.assertEqual(diff, '', diff)
+
+    def test_sample(self):
+        self.check_case('sample')
+
+    def test_messy(self):
+        self.check_case('messy')
+
+
+if __name__ == '__main__':
+    unittest.main()
