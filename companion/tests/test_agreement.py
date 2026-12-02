@@ -291,7 +291,59 @@ def loop9() -> dict:
     })
 
 
+OVER = ('tests', 'fixtures', 'over-eager')
+OVER_FILES = [d + '/' + f for d in ('pages', 'variants') for f in sorted(os.listdir(os.path.join(ROOT, *OVER, d)))]
+
+
+def over_eager_inputs(profile_file: str, need_funding: bool) -> dict:
+    """Every over-eager page and variant in one plan, as overEagerInputs() in tests/dump_model.js."""
+    profile = json.loads(read(*OVER, profile_file))
+    profile['needFunding'] = need_funding
+    return {'asOf': '2026-12-02T09:00', 'pages': [{'name': os.path.basename(f), 'text': read(*OVER, *f.split('/'))} for f in OVER_FILES], 'profile': profile}
+
+
+LOOP10_PAGES = [
+    'MSc Start Test\nStart University, Leeds, United Kingdom\nThe final deadline for September 2027 start: 31 March 2027.\nThe programme starts 20 September 2027.',
+    'MSc Event Test\nEvent University, Leeds, United Kingdom\nInformation session: 9 December 2026, 14:00 GMT.\nOpen day 16 January 2027.\nApplications close 28 February 2027.',
+    'MSc Window Test\nWindow University, Leeds, United Kingdom\nInterviews: 3 March 2027 - 7 March 2027.\nOffers released 1 April 2027 to 30 April 2027.\nApply by 15 January 2027.',
+    'MSc Round Test\nRound University, Singapore\nRound 1: 15 January 2027. Round 2: 31 March 2027.\nRound 2 is open to all applicants, but priority goes to citizens.\nRound 1 is open to Singapore citizens and is the only round with scholarships.',
+    'MSc Late Test\nLate University, Leeds, United Kingdom\nClosing date: 30 April 2027. Late applications will not be considered.\nApplications received after 30 April 2027 are late applications.',
+]
+
+
+def loop10() -> dict:
+    """loop10() in tests/dump_model.js: each over-eager page alone, their time from the binding date's zone, leftovers and small readings."""
+    binds = []
+    for f in OVER_FILES:
+        row = []
+        for pf, fund in (('profile-uk.json', True), ('profile-uk.json', False), ('profile-india.json', True), ('profile-india.json', False)):
+            profile = json.loads(read(*OVER, pf))
+            profile['needFunding'] = fund
+            project = FC.build_project({'asOf': '2026-12-02T09:00', 'pages': [{'name': os.path.basename(f), 'text': read(*OVER, *f.split('/'))}], 'profile': profile})['project']
+            it = FC.analyse(project)['items'][0]
+            row.append([it['bindingMs'], it['bindingZone'], it['deadline']['kind'], it['deadline']['multiIntake']])
+        binds.append(row)
+    project = FC.build_project({'asOf': '2026-12-02T09:00', 'pages': [{'name': 'w.html', 'text': read(*FOURTH, 'pages', 'weserbergland-msc-renewable-energy.html')}],
+                                'profile': json.loads(read(*FOURTH, 'profile-india.json'))})['project']
+    a = FC.analyse(project)
+    progs = [FC.read_programme({'name': os.path.basename(f), 'text': read(*OVER, *f.split('/'))}, {'y': 2026, 'm': 12, 'd': 2}, {})
+             for f in ('pages/saint-vale-msc-data-science.md', 'pages/glenmoray-msc-coastal-engineering.txt')]
+    glen = next(p for p in progs if 'Glenmoray' in p['institution'])
+    return FC.jsonable({
+        'binds': binds,
+        'aoe': {'bindingZone': a['items'][0]['bindingZone'], 'headline': a['summary']['first'], 'tracker': FC.tracker_csv(project, a), 'ics': FC.to_ics(project, a)['text'],
+                'refs': [r['entries'] for r in a['referees']]},
+        'leftovers': FC.check_draft(read(*OVER, 'drafts', 'glenmoray-personal-statement.txt'), glen, progs)['leftovers'],
+        'names': [p['institution'] for p in progs],
+        'clean': FC.clean_text(read(*OVER, 'pages', 'glenmoray-msc-coastal-engineering.txt')),
+        'dates': [FC.find_dates(t) for t in ['sessions run every second Tuesday in March 2027', 'each first Monday of May 2027', 'on the last Friday in June 2027', 'by the last Friday in June 2027']],
+        'pages': [FC.read_programme({'name': 'loop10-%d.txt' % i, 'text': text}, {'y': 2026, 'm': 12, 'd': 2}, {'userZone': 'Europe/London'}) for i, text in enumerate(LOOP10_PAGES)],
+    })
+
+
 CASES = {'sample': sample_inputs, 'messy': messy_inputs, 'second': lambda: second_inputs(True), 'secondNoFunding': lambda: second_inputs(False),
+         'overEagerUk': lambda: over_eager_inputs('profile-uk.json', True), 'overEagerUkNoFunding': lambda: over_eager_inputs('profile-uk.json', False),
+         'overEagerIndia': lambda: over_eager_inputs('profile-india.json', True), 'overEagerIndiaNoFunding': lambda: over_eager_inputs('profile-india.json', False),
          'fourth': lambda: fourth_inputs('profile-india.json', True), 'fourthNoFunding': lambda: fourth_inputs('profile-india.json', False),
          'fourthGermany': lambda: fourth_inputs('profile-germany.json', True), 'fourthGermanyNoFunding': lambda: fourth_inputs('profile-germany.json', False),
          'dutchForGermany': lambda: dutch_for_germany(False), 'dutchForGermanyFunding': lambda: dutch_for_germany(True),
@@ -348,6 +400,8 @@ class AgreementTest(unittest.TestCase):
             py['loop8'] = loop8()
         if name == 'fourth':
             py['loop9'] = loop9()
+        if name == 'overEagerUk':
+            py['loop10'] = loop10()
         self.assertEqual(sorted(js), sorted(py), 'the dumps have different fields')
         for field in js:
             with self.subTest(case=name, field=field):
@@ -388,6 +442,12 @@ class AgreementTest(unittest.TestCase):
         self.check_case('fourthGermanyNoFunding')
         self.check_case('dutchForGermany')
         self.check_case('dutchForGermanyFunding')
+
+    def test_over_eager_pages(self):
+        """Every over-eager page and variant in one plan for both applicants, plus each page on its own and small loop 10 readings."""
+        for name in ('overEagerUk', 'overEagerUkNoFunding', 'overEagerIndia', 'overEagerIndiaNoFunding'):
+            self.check_case(name)
+        self.assertEqual(self.js['overEagerUk']['loop10']['aoe']['bindingZone'], 'AoE')
 
     def test_priority_round_still_ahead_on_its_own(self):
         self.check_case('thirdVariant')

@@ -59,9 +59,10 @@ def board_rows(a: dict) -> List[Dict[str, str]]:
         closed = it['deadline']['closed'] or (b and b < a['asOfMs'])
         yours, theirs = 'No date', ''
         if b:
-            w, t = M.utc_to_local(a['zone'], b), M.utc_to_local(p['zone'], b)
+            bz = it.get('bindingZone') or p['zone']  # the binding date's own zone, as the browser's board shows it
+            w, t = M.utc_to_local(a['zone'], b), M.utc_to_local(bz, b)
             yours = no_year(M.fmt_day(w)) + ' ' + M.fmt_time(w) + ' ' + w['abbr']
-            if M.offset_at(p['zone'], b) != M.offset_at(a['zone'], b):
+            if M.offset_at(bz, b) != M.offset_at(a['zone'], b):
                 same_day = (w['y'], w['m'], w['d']) == (t['y'], t['m'], t['d'])
                 theirs = ('' if same_day else no_year(M.fmt_day(t)) + ' ') + M.fmt_time(t) + ' ' + t['abbr']
             else:
@@ -271,7 +272,7 @@ def _programme_section(project: dict, a: dict, it: dict) -> str:
     parts = ['<section class="prog"><h3>%s<br><span class="muted">%s</span></h3>' % (esc(p.get('institution')), esc(p.get('title')))]
     facts = ['<strong>Status:</strong> ' + esc(it['status']['label'])]
     if it['bindingMs']:
-        facts.append('<strong>Date that binds:</strong> %s your time (%s there). %s' % (esc(M.fmt_instant(it['bindingMs'], tz, True)), esc(M.fmt_instant(it['bindingMs'], p['zone'])), esc(dl['reason'])))
+        facts.append('<strong>Date that binds:</strong> %s your time (%s there). %s' % (esc(M.fmt_instant(it['bindingMs'], tz, True)), esc(M.fmt_instant(it['bindingMs'], it.get('bindingZone') or p['zone'])), esc(dl['reason'])))
     else:
         facts.append('<strong>Date that binds:</strong> ' + esc(dl['reason']))
     if dl['alternatives']:

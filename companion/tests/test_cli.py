@@ -549,6 +549,22 @@ class FourthApplicantFlow(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_their_time_is_the_binding_dates_own_zone(self):
+        tmp = tempfile.mkdtemp(prefix='final-call-aoe-')
+        try:
+            pages, plan = os.path.join(tmp, 'pages'), os.path.join(tmp, 'plan.json')
+            os.makedirs(pages)
+            shutil.copy(os.path.join(FOURTH, 'pages', 'weserbergland-msc-renewable-energy.html'), pages)
+            r = run('extract', pages, '--profile', os.path.join(FOURTH, 'profile-india.json'), '--as-of', '2026-12-02T09:00', '-o', plan)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            b = run('board', plan)
+            self.assertIn('Sat 16 Jan 17:29 IST  Fri 15 Jan 23:59 AoE', b.stdout, 'the scholarship closes in AoE, not the page\'s Berlin time')
+            report = os.path.join(tmp, 'r.html')
+            self.assertEqual(run('report', plan, '-o', report).returncode, 0)
+            self.assertIn('(Fri 15 Jan 2027, 23:59 AoE there)', read_text(report))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 
 def read_text(path: str) -> str:
     with open(path, encoding='utf-8', newline='') as fh:

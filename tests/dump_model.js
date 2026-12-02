@@ -227,7 +227,51 @@ function loop9() {
   };
 }
 
+// The over-eager pages (tests/fixtures/over-eager): every page and variant in one plan, for a UK
+// applicant and one in India, with and without funding; loop10() adds each page on its own.
+const OVER = path.join(__dirname, 'fixtures', 'over-eager');
+const readOver = (...p) => fs.readFileSync(path.join(OVER, ...p), 'utf8');
+const OVER_FILES = ['pages', 'variants'].flatMap((d) => fs.readdirSync(path.join(OVER, d)).sort().map((f) => d + '/' + f));
+function overEagerInputs(profileFile, needFunding) {
+  const profile = JSON.parse(readOver(profileFile));
+  profile.needFunding = needFunding;
+  return { asOf: '2026-12-02T09:00', pages: OVER_FILES.map((f) => ({ name: path.basename(f), text: readOver(f) })), profile };
+}
+const LOOP10_PAGES = [
+  'MSc Start Test\nStart University, Leeds, United Kingdom\nThe final deadline for September 2027 start: 31 March 2027.\nThe programme starts 20 September 2027.',
+  'MSc Event Test\nEvent University, Leeds, United Kingdom\nInformation session: 9 December 2026, 14:00 GMT.\nOpen day 16 January 2027.\nApplications close 28 February 2027.',
+  'MSc Window Test\nWindow University, Leeds, United Kingdom\nInterviews: 3 March 2027 - 7 March 2027.\nOffers released 1 April 2027 to 30 April 2027.\nApply by 15 January 2027.',
+  'MSc Round Test\nRound University, Singapore\nRound 1: 15 January 2027. Round 2: 31 March 2027.\nRound 2 is open to all applicants, but priority goes to citizens.\nRound 1 is open to Singapore citizens and is the only round with scholarships.',
+  'MSc Late Test\nLate University, Leeds, United Kingdom\nClosing date: 30 April 2027. Late applications will not be considered.\nApplications received after 30 April 2027 are late applications.',
+];
+function loop10() {
+  const binds = OVER_FILES.map((f) => [['profile-uk.json', true], ['profile-uk.json', false], ['profile-india.json', true], ['profile-india.json', false]].map(([pf, fund]) => {
+    const profile = JSON.parse(readOver(pf));
+    profile.needFunding = fund;
+    const { project } = FC.buildProject({ asOf: '2026-12-02T09:00', pages: [{ name: path.basename(f), text: readOver(f) }], profile });
+    const it = FC.analyse(project).items[0];
+    return [it.bindingMs, it.bindingZone, it.deadline.kind, it.deadline.multiIntake];
+  }));
+  const fourth = path.join(__dirname, 'fixtures', 'fourth-applicant');
+  const { project } = FC.buildProject({ asOf: '2026-12-02T09:00', pages: [{ name: 'w.html', text: fs.readFileSync(path.join(fourth, 'pages', 'weserbergland-msc-renewable-energy.html'), 'utf8') }],
+    profile: JSON.parse(fs.readFileSync(path.join(fourth, 'profile-india.json'), 'utf8')) });
+  const a = FC.analyse(project);
+  const progs = ['pages/saint-vale-msc-data-science.md', 'pages/glenmoray-msc-coastal-engineering.txt'].map((f) => FC.readProgramme({ name: path.basename(f), text: readOver(f) }, { y: 2026, m: 12, d: 2 }, {}));
+  const glen = progs.find((p) => /Glenmoray/.test(p.institution));
+  return {
+    binds,
+    aoe: { bindingZone: a.items[0].bindingZone, headline: a.summary.first, tracker: FC.trackerCSV(project, a), ics: FC.toICS(project, a).text, refs: a.referees.map((r) => r.entries) },
+    leftovers: FC.checkDraft(readOver('drafts', 'glenmoray-personal-statement.txt'), glen, progs).leftovers,
+    names: progs.map((p) => p.institution),
+    clean: FC.cleanText(readOver('pages', 'glenmoray-msc-coastal-engineering.txt')),
+    dates: ['sessions run every second Tuesday in March 2027', 'each first Monday of May 2027', 'on the last Friday in June 2027', 'by the last Friday in June 2027'].map((t) => FC.findDates(t)),
+    pages: LOOP10_PAGES.map((text, i) => FC.readProgramme({ name: 'loop10-' + i + '.txt', text }, { y: 2026, m: 12, d: 2 }, { userZone: 'Europe/London' })),
+  };
+}
+
 const CASES = { sample: sampleInputs, messy: messyInputs, second: () => secondInputs(true), secondNoFunding: () => secondInputs(false),
+  overEagerUk: () => overEagerInputs('profile-uk.json', true), overEagerUkNoFunding: () => overEagerInputs('profile-uk.json', false),
+  overEagerIndia: () => overEagerInputs('profile-india.json', true), overEagerIndiaNoFunding: () => overEagerInputs('profile-india.json', false),
   fourth: () => fourthInputs('profile-india.json', true), fourthNoFunding: () => fourthInputs('profile-india.json', false),
   fourthGermany: () => fourthInputs('profile-germany.json', true), fourthGermanyNoFunding: () => fourthInputs('profile-germany.json', false),
   dutchForGermany: () => dutchForGermany(false), dutchForGermanyFunding: () => dutchForGermany(true),
@@ -241,6 +285,7 @@ if (require.main === module) {
     if (k === 'second') out[k].drafting = drafting(CASES[k]());
     if (k === 'third') out[k].loop8 = loop8();
     if (k === 'fourth') out[k].loop9 = loop9();
+    if (k === 'overEagerUk') out[k].loop10 = loop10();
   }
   process.stdout.write(JSON.stringify(out, null, 1));
 }
