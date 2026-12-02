@@ -2794,6 +2794,12 @@ def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> d
                 break
             cuts.append(r['i'])
             after -= r['measure'] + sep
+        # put back any cut that is no longer needed, latest first
+        for j in range(len(cuts) - 1, -1, -1):
+            back = rows[cuts[j]]
+            if after <= target and after + back['measure'] + sep <= target:
+                after += back['measure'] + sep
+                del cuts[j]
         cuts.sort()
     trim_pct = math.ceil((after - target) / after * 100) if target is not None and after > target else 0
     return {'unit': unit, 'total': total, 'target': target, 'rows': rows, 'cuts': cuts, 'after': after, 'trimPct': trim_pct, 'missing': [k for k in asked if k not in covered],

@@ -535,6 +535,13 @@ class PlanningTheCut(unittest.TestCase):
         self.assertEqual(FC.paragraphs_of('one\ntwo'), ['one', 'two'])
         self.assertEqual(FC.paragraphs_of('one\n\ntwo\nmore'), ['one', 'two\nmore'])
 
+    def test_cuts_no_longer_needed_are_put_back(self):
+        project = built()['project']
+        h = next(p for p in project['programmes'] if 'Harbourline' in p['institution'])
+        t = FC.tailor_plan(read_file('data', 'sample', 'drafts', 'harbourline-statement-of-purpose.txt'), h, project['programmes'])
+        self.assertEqual([t['cuts'], t['after'], t['trimPct']], [[5], 486, 0], 'only paragraph 6 goes; the greedy pass had cut more than needed')
+        self.assertEqual(FC.count_words(t['shortened']), 486)
+
     def test_topics_score_phrases_double(self):
         self.assertEqual(FC.topics_in_text('After graduating I hope to join a firm.'), ['career'], 'two phrases and two words')
         self.assertEqual(FC.topics_in_text('My career.'), [], 'one word is not enough')
