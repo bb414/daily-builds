@@ -1680,6 +1680,11 @@ var FinalCall = (function () {
       var order = rows.filter(function (r) { return r.role === 'cut'; }).sort(function (a, b) { return (b.names.length ? 1 : 0) - (a.names.length ? 1 : 0) || b.measure - a.measure || a.i - b.i; })
         .concat(rows.filter(function (r) { return r.role === 'trim'; }).sort(function (a, b) { return (b.names.length ? 1 : 0) - (a.names.length ? 1 : 0) || b.measure - a.measure || a.i - b.i; }));
       for (var k = 0; k < order.length && after > target; k++) { cuts.push(order[k].i); after -= order[k].measure + sep; }
+      // put back any cut that is no longer needed, latest first
+      for (var j = cuts.length - 1; j >= 0; j--) {
+        var back = rows[cuts[j]];
+        if (after <= target && after + back.measure + sep <= target) { after += back.measure + sep; cuts.splice(j, 1); }
+      }
       cuts.sort(function (a, b) { return a - b; });
     }
     var trimPct = target != null && after > target ? Math.ceil((after - target) / after * 100) : 0;

@@ -331,6 +331,12 @@
     var a = S.a;
     var head = '<div class="view-head"><div><h2 class="view-title">Programmes</h2><p class="view-lead">Each programme’s page, read for its dates, references, documents, statement and entry requirements. <strong>Check anything marked for checking against the page itself.</strong></p></div></div>';
     var sampleNote = S.project.isSample ? '<div class="banner"><span>You are looking at the sample. Anything you bring in starts your own plan; the sample stays one click away.</span></div>' : '';
+    var compact = !S.project.isSample && S.project.programmes.length > 0 && !S.bringOpen;
+    if (compact) {
+      var bringC = '<div class="bring-bar" id="bring"><div class="drop drop-slim" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><strong>Add more:</strong> <span id="drop-help">drop pages, a tracker, referees, Word drafts or an exam calendar here,</span>' +
+        '<button type="button" class="btn small" data-action="pick-files">Choose files</button><button type="button" class="btn secondary small" data-action="open-bring">Paste a page</button><button type="button" class="btn secondary small" data-action="add-manual">Type one in</button></div></div>';
+      return head + bringC + importReport() + profileForm() + (sortedItems().length ? '<div class="prog-layout"><div class="tickets" aria-label="Programmes">' + ticketsHtml() + '</div>' + (S.sel ? programmeDetail(itemOf(S.sel)) : '') + '</div>' : '');
+    }
     var bring = '<div class="bring" id="bring">' +
       '<div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><h3>Drop programme pages here</h3><p id="drop-help">Saved web pages (.html or Chrome\u2019s single-file .mhtml), text or Markdown copies, your own tracker spreadsheet (.csv) or a list of referees. Word drafts (.docx) and an exam calendar (.ics) go to the right place too.</p>' +
       '<div class="btn-row"><button type="button" class="btn" data-action="pick-files">Choose files</button><button type="button" class="btn secondary" data-action="add-manual">Type one in</button><button type="button" class="btn-link" data-action="template">Tracker template (.csv)</button></div></div>' +
@@ -338,13 +344,17 @@
       '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn" data-action="read-paste">Read this page</button></div></div></div>';
     var report = importReport();
     var items = sortedItems();
-    var tickets = items.map(function (it) {
+    var tickets = ticketsHtml();
+    var detail = S.sel ? programmeDetail(itemOf(S.sel)) : '<div class="empty"><h3>No programmes yet</h3><p>Drop or paste a programme page above, or type one in. A spreadsheet of the programmes you are tracking works too.</p></div>';
+    return head + sampleNote + bring + report + profileForm() + (items.length ? '<div class="prog-layout"><div class="tickets" aria-label="Programmes">' + tickets + '</div>' + detail + '</div>' : '<div class="section">' + detail + '</div>');
+  }
+  function ticketsHtml() {
+    var a = S.a;
+    return sortedItems().map(function (it) {
       var p = it.p, b = it.bindingMs;
       var warn = it.checks.filter(function (c) { return c.level === 'short'; }).length + (p.warnings || []).length;
       return '<button type="button" class="ticket" data-id="' + p.id + '" data-select="' + p.id + '" aria-current="' + (p.id === S.sel) + '"><span class="ti">' + esc(p.institution) + '</span><span class="ts">' + esc(p.title) + '</span><span class="tw">' + (b ? esc(FC.fmtDay(FC.utcToLocal(a.zone, b)).replace(/^\w+ /, '').replace(/ \d{4}$/, '')) : '–') + (warn ? '<br><span class="warn-dot" aria-label="' + warn + ' to check">● ' + warn + '</span>' : '') + '</span></button>';
     }).join('');
-    var detail = S.sel ? programmeDetail(itemOf(S.sel)) : '<div class="empty"><h3>No programmes yet</h3><p>Drop or paste a programme page above, or type one in. A spreadsheet of the programmes you are tracking works too.</p></div>';
-    return head + sampleNote + bring + report + profileForm() + (items.length ? '<div class="prog-layout"><div class="tickets" aria-label="Programmes">' + tickets + '</div>' + detail + '</div>' : '<div class="section">' + detail + '</div>');
   }
 
   function importReport() {
@@ -431,10 +441,12 @@
     var stmt = '<div class="field-grid"><label class="field"><span>Statement limit</span><input type="number" min="0" id="st-max-' + p.id + '" data-prog="' + p.id + '" data-field="statementMax" data-type="number" value="' + esc(st && st.limit ? st.limit.max : '') + '"></label>' +
       '<label class="field"><span>Counted in</span><select id="st-unit-' + p.id + '" data-prog="' + p.id + '" data-field="statementUnit">' + options([['words', 'Words'], ['characters', 'Characters with spaces'], ['characters-nospace', 'Characters without spaces'], ['pages', 'Pages']], st && st.limit ? (st.limit.unit === 'characters' && st.limit.spaces === false ? 'characters-nospace' : st.limit.unit) : 'words') + '</select></label></div>' +
       '<label class="field" style="margin-top:10px"><span>What the statement should answer (one per line)</span><textarea id="st-prompts-' + p.id + '" data-prog="' + p.id + '" data-field="prompts" rows="4">' + esc((p.prompts || []).join('\n')) + '</textarea></label>';
-    var docs = '<div class="field-grid">' + FC.DOC_TYPES.map(function (dt) {
+    var asked = FC.DOC_TYPES.filter(function (dt) { return p.documents[dt.key] && p.documents[dt.key].status !== 'not required'; });
+    var docSummary = asked.length ? '<ul class="doc-list">' + asked.map(function (dt) { var d = p.documents[dt.key]; return '<li><strong>' + esc(dt.label) + '</strong>' + (d.status === 'optional' ? ' (optional)' : '') + (d.limit ? ', ' + esc(FC.describeLimit(d.limit)) : '') + (d.notes && d.notes.length ? ', ' + esc(d.notes.join(', ')) : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted">No documents found on the page.</p>';
+    var docs = docSummary + '<details class="fold"><summary>Change what this programme asks for</summary><div class="field-grid">' + FC.DOC_TYPES.map(function (dt) {
       var d = p.documents[dt.key];
-      return '<label class="field"><span>' + esc(dt.label) + '</span><select id="doc-' + dt.key + '-' + p.id + '" data-prog="' + p.id + '" data-field="doc.' + dt.key + '">' + options([['', 'Not asked for'], ['required', 'Required'], ['optional', 'Optional'], ['not required', 'Not required']], d ? d.status : '') + '</select>' + (d && d.notes && d.notes.length ? '<span class="muted">' + esc(d.notes.join(', ')) + '</span>' : '') + '</label>';
-    }).join('') + '</div>';
+      return '<label class="field"><span>' + esc(dt.label) + '</span><select id="doc-' + dt.key + '-' + p.id + '" data-prog="' + p.id + '" data-field="doc.' + dt.key + '">' + options([['', 'Not asked for'], ['required', 'Required'], ['optional', 'Optional'], ['not required', 'Not required']], d ? d.status : '') + '</select></label>';
+    }).join('') + '</div></details>';
     var fees = p.fees || {};
     var facts = '<dl class="facts">' +
       '<div><dt>Application fee</dt><dd>' + (fees.application ? esc(FC.fmtMoney(fees.application.amount, fees.application.currency)) : fees.none ? 'None' : 'Not found') + (fees.waiver ? ' (waivers mentioned)' : '') + '</dd></div>' +
@@ -1001,6 +1013,7 @@
   var actions = {
     'go-bring': function () { switchTab('programmes', { noScroll: true }); var b = $('#bring'); if (b) { b.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto', block: 'start' }); setTimeout(function () { var d = $('#drop'); if (d) d.focus({ preventScroll: true }); }, motionOK ? 400 : 0); } },
     'pick-files': function () { $('#file-any').click(); },
+    'open-bring': function () { S.bringOpen = true; render(); var b = $('#paste-box'); if (b) b.focus(); },
     'open-plan': function () { $('#file-plan').click(); },
     'save-plan': function () {
       var name = (S.project.isSample ? 'final-call-sample' : 'final-call-plan') + '.json';
@@ -1187,7 +1200,8 @@
       var y = window.pageYOffset || 0;
       var h = hero.offsetHeight || 600;
       if (y > h * 1.2) return;
-      layers.forEach(function (l) { var d = parseFloat(l.getAttribute('data-depth')) || 0; l.style.transform = 'translate3d(0,' + (-y * d).toFixed(1) + 'px,0)'; });
+      var yy = Math.min(y, h);
+      layers.forEach(function (l) { var d = parseFloat(l.getAttribute('data-depth')) || 0; l.style.transform = d ? 'translate3d(0,' + (yy * d).toFixed(1) + 'px,0)' : ''; });
     }
     window.addEventListener('scroll', function () { if (!ticking) { ticking = true; window.requestAnimationFrame(update); } }, { passive: true });
   }
@@ -1221,7 +1235,12 @@
     document.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
     setupDrop();
+    var strip = $('#tablist');
+    var edge = function () { strip.classList.toggle('at-end', strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4); };
+    strip.addEventListener('scroll', edge, { passive: true });
+    window.addEventListener('resize', edge);
     render();
+    edge();
     setupMotion();
   }
   window.FinalCallUI = { state: S, render: render, switchTab: switchTab, importText: function (name, text) { applyImports([{ name: name, text: text }]); } };

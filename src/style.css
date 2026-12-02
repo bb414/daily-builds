@@ -402,6 +402,11 @@ details.fold[open] > summary::before { content: '\2212  '; }
 .muted { color: var(--ink-3); }
 .inline-code { font-family: var(--mono); font-size: .92em; }
 
+.bring-bar .drop-slim { min-height: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 18px; border-width: 2px; }
+.bring-bar .drop-slim span { color: var(--ink-2); }
+.doc-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.doc-list li { background: var(--tag); border-radius: 4px; padding: 6px 10px; font-size: 14px; border-left: 4px solid var(--info); }
+
 /* ---------------------------------------------------------------- phones */
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; }
@@ -414,6 +419,8 @@ details.fold[open] > summary::before { content: '\2212  '; }
   .ref-row.head { display: none; }
 }
 @media (max-width: 720px) {
+  .btn.small, .btn-quiet, .btn-link { min-height: 44px; }
+  .platforms-inner:not(.at-end) { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .board-table thead { display: none; }
   .board-table, .board-table tbody, .board-table tr, .board-table td { display: block; width: 100%; }
   .board-table tr { padding: 12px 16px; border-bottom: 1px solid var(--board-line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }

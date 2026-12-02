@@ -417,6 +417,11 @@ details.fold[open] > summary::before { content: '\2212  '; }
 .muted { color: var(--ink-3); }
 .inline-code { font-family: var(--mono); font-size: .92em; }
 
+.bring-bar .drop-slim { min-height: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 18px; border-width: 2px; }
+.bring-bar .drop-slim span { color: var(--ink-2); }
+.doc-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.doc-list li { background: var(--tag); border-radius: 4px; padding: 6px 10px; font-size: 14px; border-left: 4px solid var(--info); }
+
 /* ---------------------------------------------------------------- phones */
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; }
@@ -429,6 +434,8 @@ details.fold[open] > summary::before { content: '\2212  '; }
   .ref-row.head { display: none; }
 }
 @media (max-width: 720px) {
+  .btn.small, .btn-quiet, .btn-link { min-height: 44px; }
+  .platforms-inner:not(.at-end) { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .board-table thead { display: none; }
   .board-table, .board-table tbody, .board-table tr, .board-table td { display: block; width: 100%; }
   .board-table tr { padding: 12px 16px; border-bottom: 1px solid var(--board-line); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
@@ -523,7 +530,7 @@ details.fold[open] > summary::before { content: '\2212  '; }
         <radialGradient id="g-contact" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#1b2633" stop-opacity=".45"/><stop offset="1" stop-color="#1b2633" stop-opacity="0"/></radialGradient>
       </defs>
       <!-- far: glass roof, light, the platform gates -->
-      <g mask="url(#m-edges)"><g class="layer" data-depth="0.05" id="layer-far">
+      <g mask="url(#m-edges)"><g class="layer" data-depth="0.14" id="layer-far">
         <rect x="0" y="0" width="640" height="500" fill="url(#g-sky)"/>
         <g fill="none" stroke="#a9bccb" stroke-width="3">
           <path d="M-20 250 Q 160 20 340 250"/><path d="M300 250 Q 480 20 660 250"/>
@@ -542,9 +549,9 @@ details.fold[open] > summary::before { content: '\2212  '; }
         <polygon points="190,0 250,0 470,500 360,500" fill="url(#g-shaft)" opacity=".7"/>
       </g></g>
       <!-- middle: the board, its rods, the clock and the sign -->
-      <g class="layer" data-depth="0.12" id="layer-mid">
-        <rect x="186" y="0" width="5" height="78" fill="#5d6f80"/><rect x="452" y="0" width="5" height="78" fill="#5d6f80"/>
-        <rect x="186" y="0" width="2" height="78" fill="#8ea1b2"/><rect x="452" y="0" width="2" height="78" fill="#8ea1b2"/>
+      <g class="layer" data-depth="0.06" id="layer-mid">
+        <rect x="186" y="-200" width="5" height="278" fill="#5d6f80"/><rect x="452" y="-200" width="5" height="278" fill="#5d6f80"/>
+        <rect x="186" y="-200" width="2" height="278" fill="#8ea1b2"/><rect x="452" y="-200" width="2" height="278" fill="#8ea1b2"/>
         <rect x="126" y="86" width="406" height="176" rx="8" fill="#1b2633" opacity=".25"/>
         <rect x="118" y="76" width="406" height="176" rx="8" fill="url(#g-board)"/>
         <path d="M126 78 h390" stroke="#4a5767" stroke-width="2"/><path d="M120 84 v160" stroke="#3a4552" stroke-width="2"/>
@@ -558,7 +565,7 @@ details.fold[open] > summary::before { content: '\2212  '; }
           <g transform="translate(0,224)"><text x="136" fill="#ffd23a">06 JAN 04:59</text><text x="262" fill="#eef2f6">HALVORSEN</text><text x="506" fill="#9fe0bb" text-anchor="end">34 DAYS</text></g>
         </g>
         <!-- clock -->
-        <rect x="562" y="0" width="4" height="96" fill="#5d6f80"/>
+        <rect x="562" y="-200" width="4" height="296" fill="#5d6f80"/>
         <circle cx="568" cy="128" r="34" fill="#1b2633" opacity=".22"/>
         <circle cx="564" cy="124" r="34" fill="#f4f7f9" stroke="#2b333d" stroke-width="5"/>
         <path d="M534 116 a 32 32 0 0 1 26 -24" stroke="#ffffff" stroke-width="3" fill="none" opacity=".9"/>
@@ -566,7 +573,7 @@ details.fold[open] > summary::before { content: '\2212  '; }
         <g id="scene-clock" stroke="#121820" stroke-linecap="round"><path d="M564 124 L564 102" stroke-width="3" id="clock-min"/><path d="M564 124 L548 124" stroke-width="4" id="clock-hour"/></g>
         <circle cx="564" cy="124" r="3" fill="#d8434a"/>
         <!-- wayfinding sign -->
-        <rect x="36" y="0" width="3" height="54" fill="#5d6f80"/><rect x="92" y="0" width="3" height="54" fill="#5d6f80"/>
+        <rect x="36" y="-200" width="3" height="254" fill="#5d6f80"/><rect x="92" y="-200" width="3" height="254" fill="#5d6f80"/>
         <rect x="24" y="58" width="84" height="40" rx="3" fill="#1b2633" opacity=".22"/>
         <rect x="20" y="54" width="84" height="40" rx="3" fill="#ffd23a"/>
         <rect x="20" y="54" width="84" height="5" rx="2" fill="#fff0a8"/>
@@ -574,7 +581,7 @@ details.fold[open] > summary::before { content: '\2212  '; }
         <text x="62" y="81" fill="#15130a" font-family="Big Shoulders Display, sans-serif" font-weight="900" font-size="20" id="scene-platforms">1-7</text>
       </g>
       <!-- close: floor, suitcase, rucksack, the application folder, coffee -->
-      <g class="layer" data-depth="0.22" id="layer-close">
+      <g class="layer" data-depth="0" id="layer-close">
         <path d="M0 330 L640 330 L640 500 L0 500 Z" fill="url(#g-floor)"/>
         <g stroke="#a7b6c4" stroke-width="1.2">
           <path d="M0 360 H640 M0 400 H640 M0 450 H640"/>
@@ -2324,6 +2331,11 @@ var FinalCall = (function () {
       var order = rows.filter(function (r) { return r.role === 'cut'; }).sort(function (a, b) { return (b.names.length ? 1 : 0) - (a.names.length ? 1 : 0) || b.measure - a.measure || a.i - b.i; })
         .concat(rows.filter(function (r) { return r.role === 'trim'; }).sort(function (a, b) { return (b.names.length ? 1 : 0) - (a.names.length ? 1 : 0) || b.measure - a.measure || a.i - b.i; }));
       for (var k = 0; k < order.length && after > target; k++) { cuts.push(order[k].i); after -= order[k].measure + sep; }
+      // put back any cut that is no longer needed, latest first
+      for (var j = cuts.length - 1; j >= 0; j--) {
+        var back = rows[cuts[j]];
+        if (after <= target && after + back.measure + sep <= target) { after += back.measure + sep; cuts.splice(j, 1); }
+      }
       cuts.sort(function (a, b) { return a - b; });
     }
     var trimPct = target != null && after > target ? Math.ceil((after - target) / after * 100) : 0;
@@ -3461,6 +3473,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
     var a = S.a;
     var head = '<div class="view-head"><div><h2 class="view-title">Programmes</h2><p class="view-lead">Each programme’s page, read for its dates, references, documents, statement and entry requirements. <strong>Check anything marked for checking against the page itself.</strong></p></div></div>';
     var sampleNote = S.project.isSample ? '<div class="banner"><span>You are looking at the sample. Anything you bring in starts your own plan; the sample stays one click away.</span></div>' : '';
+    var compact = !S.project.isSample && S.project.programmes.length > 0 && !S.bringOpen;
+    if (compact) {
+      var bringC = '<div class="bring-bar" id="bring"><div class="drop drop-slim" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><strong>Add more:</strong> <span id="drop-help">drop pages, a tracker, referees, Word drafts or an exam calendar here,</span>' +
+        '<button type="button" class="btn small" data-action="pick-files">Choose files</button><button type="button" class="btn secondary small" data-action="open-bring">Paste a page</button><button type="button" class="btn secondary small" data-action="add-manual">Type one in</button></div></div>';
+      return head + bringC + importReport() + profileForm() + (sortedItems().length ? '<div class="prog-layout"><div class="tickets" aria-label="Programmes">' + ticketsHtml() + '</div>' + (S.sel ? programmeDetail(itemOf(S.sel)) : '') + '</div>' : '');
+    }
     var bring = '<div class="bring" id="bring">' +
       '<div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-help" data-action="pick-files"><h3>Drop programme pages here</h3><p id="drop-help">Saved web pages (.html or Chrome\u2019s single-file .mhtml), text or Markdown copies, your own tracker spreadsheet (.csv) or a list of referees. Word drafts (.docx) and an exam calendar (.ics) go to the right place too.</p>' +
       '<div class="btn-row"><button type="button" class="btn" data-action="pick-files">Choose files</button><button type="button" class="btn secondary" data-action="add-manual">Type one in</button><button type="button" class="btn-link" data-action="template">Tracker template (.csv)</button></div></div>' +
@@ -3468,13 +3486,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
       '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn" data-action="read-paste">Read this page</button></div></div></div>';
     var report = importReport();
     var items = sortedItems();
-    var tickets = items.map(function (it) {
+    var tickets = ticketsHtml();
+    var detail = S.sel ? programmeDetail(itemOf(S.sel)) : '<div class="empty"><h3>No programmes yet</h3><p>Drop or paste a programme page above, or type one in. A spreadsheet of the programmes you are tracking works too.</p></div>';
+    return head + sampleNote + bring + report + profileForm() + (items.length ? '<div class="prog-layout"><div class="tickets" aria-label="Programmes">' + tickets + '</div>' + detail + '</div>' : '<div class="section">' + detail + '</div>');
+  }
+  function ticketsHtml() {
+    var a = S.a;
+    return sortedItems().map(function (it) {
       var p = it.p, b = it.bindingMs;
       var warn = it.checks.filter(function (c) { return c.level === 'short'; }).length + (p.warnings || []).length;
       return '<button type="button" class="ticket" data-id="' + p.id + '" data-select="' + p.id + '" aria-current="' + (p.id === S.sel) + '"><span class="ti">' + esc(p.institution) + '</span><span class="ts">' + esc(p.title) + '</span><span class="tw">' + (b ? esc(FC.fmtDay(FC.utcToLocal(a.zone, b)).replace(/^\w+ /, '').replace(/ \d{4}$/, '')) : '–') + (warn ? '<br><span class="warn-dot" aria-label="' + warn + ' to check">● ' + warn + '</span>' : '') + '</span></button>';
     }).join('');
-    var detail = S.sel ? programmeDetail(itemOf(S.sel)) : '<div class="empty"><h3>No programmes yet</h3><p>Drop or paste a programme page above, or type one in. A spreadsheet of the programmes you are tracking works too.</p></div>';
-    return head + sampleNote + bring + report + profileForm() + (items.length ? '<div class="prog-layout"><div class="tickets" aria-label="Programmes">' + tickets + '</div>' + detail + '</div>' : '<div class="section">' + detail + '</div>');
   }
 
   function importReport() {
@@ -3561,10 +3583,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
     var stmt = '<div class="field-grid"><label class="field"><span>Statement limit</span><input type="number" min="0" id="st-max-' + p.id + '" data-prog="' + p.id + '" data-field="statementMax" data-type="number" value="' + esc(st && st.limit ? st.limit.max : '') + '"></label>' +
       '<label class="field"><span>Counted in</span><select id="st-unit-' + p.id + '" data-prog="' + p.id + '" data-field="statementUnit">' + options([['words', 'Words'], ['characters', 'Characters with spaces'], ['characters-nospace', 'Characters without spaces'], ['pages', 'Pages']], st && st.limit ? (st.limit.unit === 'characters' && st.limit.spaces === false ? 'characters-nospace' : st.limit.unit) : 'words') + '</select></label></div>' +
       '<label class="field" style="margin-top:10px"><span>What the statement should answer (one per line)</span><textarea id="st-prompts-' + p.id + '" data-prog="' + p.id + '" data-field="prompts" rows="4">' + esc((p.prompts || []).join('\n')) + '</textarea></label>';
-    var docs = '<div class="field-grid">' + FC.DOC_TYPES.map(function (dt) {
+    var asked = FC.DOC_TYPES.filter(function (dt) { return p.documents[dt.key] && p.documents[dt.key].status !== 'not required'; });
+    var docSummary = asked.length ? '<ul class="doc-list">' + asked.map(function (dt) { var d = p.documents[dt.key]; return '<li><strong>' + esc(dt.label) + '</strong>' + (d.status === 'optional' ? ' (optional)' : '') + (d.limit ? ', ' + esc(FC.describeLimit(d.limit)) : '') + (d.notes && d.notes.length ? ', ' + esc(d.notes.join(', ')) : '') + '</li>'; }).join('') + '</ul>' : '<p class="muted">No documents found on the page.</p>';
+    var docs = docSummary + '<details class="fold"><summary>Change what this programme asks for</summary><div class="field-grid">' + FC.DOC_TYPES.map(function (dt) {
       var d = p.documents[dt.key];
-      return '<label class="field"><span>' + esc(dt.label) + '</span><select id="doc-' + dt.key + '-' + p.id + '" data-prog="' + p.id + '" data-field="doc.' + dt.key + '">' + options([['', 'Not asked for'], ['required', 'Required'], ['optional', 'Optional'], ['not required', 'Not required']], d ? d.status : '') + '</select>' + (d && d.notes && d.notes.length ? '<span class="muted">' + esc(d.notes.join(', ')) + '</span>' : '') + '</label>';
-    }).join('') + '</div>';
+      return '<label class="field"><span>' + esc(dt.label) + '</span><select id="doc-' + dt.key + '-' + p.id + '" data-prog="' + p.id + '" data-field="doc.' + dt.key + '">' + options([['', 'Not asked for'], ['required', 'Required'], ['optional', 'Optional'], ['not required', 'Not required']], d ? d.status : '') + '</select></label>';
+    }).join('') + '</div></details>';
     var fees = p.fees || {};
     var facts = '<dl class="facts">' +
       '<div><dt>Application fee</dt><dd>' + (fees.application ? esc(FC.fmtMoney(fees.application.amount, fees.application.currency)) : fees.none ? 'None' : 'Not found') + (fees.waiver ? ' (waivers mentioned)' : '') + '</dd></div>' +
@@ -4131,6 +4155,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
   var actions = {
     'go-bring': function () { switchTab('programmes', { noScroll: true }); var b = $('#bring'); if (b) { b.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto', block: 'start' }); setTimeout(function () { var d = $('#drop'); if (d) d.focus({ preventScroll: true }); }, motionOK ? 400 : 0); } },
     'pick-files': function () { $('#file-any').click(); },
+    'open-bring': function () { S.bringOpen = true; render(); var b = $('#paste-box'); if (b) b.focus(); },
     'open-plan': function () { $('#file-plan').click(); },
     'save-plan': function () {
       var name = (S.project.isSample ? 'final-call-sample' : 'final-call-plan') + '.json';
@@ -4317,7 +4342,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
       var y = window.pageYOffset || 0;
       var h = hero.offsetHeight || 600;
       if (y > h * 1.2) return;
-      layers.forEach(function (l) { var d = parseFloat(l.getAttribute('data-depth')) || 0; l.style.transform = 'translate3d(0,' + (-y * d).toFixed(1) + 'px,0)'; });
+      var yy = Math.min(y, h);
+      layers.forEach(function (l) { var d = parseFloat(l.getAttribute('data-depth')) || 0; l.style.transform = d ? 'translate3d(0,' + (yy * d).toFixed(1) + 'px,0)' : ''; });
     }
     window.addEventListener('scroll', function () { if (!ticking) { ticking = true; window.requestAnimationFrame(update); } }, { passive: true });
   }
@@ -4351,7 +4377,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FinalCall;
     document.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
     setupDrop();
+    var strip = $('#tablist');
+    var edge = function () { strip.classList.toggle('at-end', strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4); };
+    strip.addEventListener('scroll', edge, { passive: true });
+    window.addEventListener('resize', edge);
     render();
+    edge();
     setupMotion();
   }
   window.FinalCallUI = { state: S, render: render, switchTab: switchTab, importText: function (name, text) { applyImports([{ name: name, text: text }]); } };
