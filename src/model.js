@@ -403,13 +403,17 @@ var FinalCall = (function () {
     var segs = [];
     var heading = '';
     var headingAge = 99;
-    var columns = null;
+    var columns = null, inTable = false;
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
       if (!line) { headingAge++; continue; }
       var isRow = line.indexOf(' | ') >= 0;
-      if (!isRow) columns = null;
-      if (isRow && !findDates(line).length && !/\d{3,}/.test(line) && cellsOf(line).every(function (c) { return c.length <= 60; })) {
+      if (!isRow) { columns = null; inTable = false; }
+      // only a table's first row can be its header: in a two-column list of facts
+      // ("References | Two academic references") later rows are values, not headers
+      var first = isRow && !inTable;
+      if (isRow) inTable = true;
+      if (first && !findDates(line).length && !/\d{3,}/.test(line) && cellsOf(line).every(function (c) { return c.length <= 60; })) {
         columns = cellsOf(line);
         segs.push({ text: line, heading: '', line: i, isHeading: true });
         continue;
@@ -1085,6 +1089,10 @@ var FinalCall = (function () {
         var before = s.text.slice(beforeStart, rd.start);
         var after = s.text.slice(rd.end, k + 1 < raw.length ? raw[k + 1].start : Math.min(s.text.length, rd.end + 140));
         var colHead = columnAt(s, rd.start);
+        // a two-column row that names its own date ("Deadline | 15 January 2027") is a fact
+        // with its label, whatever the first row of the table says
+        var cells = s.columns ? s.text.split(' | ') : null;
+        if (colHead && cells.length === 2 && rd.start > cells[0].length && classify(cells[0], '', cells[0], '').category !== 'other') colHead = '';
         var cl = classify((colHead ? colHead + ' | ' : '') + before, after, s.text, s.heading);
         var cat = cl.category;
         // "Priority round (includes the ... Scholarship) | 8 January 2027": a round that carries a scholarship
@@ -1763,8 +1771,13 @@ var FinalCall = (function () {
   // "Master of Science in Environmental Economics" -> "Environmental Economics"
   function subjectOf(title) {
     var t = String(title || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-    t = t.replace(/^(?:(?:MSc|MA|MPhil|MRes|MBA|MEng|LLM|MPH|MPA|MPP|MFA|MEd|MS|PGDip|PGCert|PhD|DPhil)\b\.?|Master(?:'s)?(?:\s+(?:of|in)\s+(?:Science|Arts|Research|Philosophy|Engineering|Laws|Education|Business Administration|Public Health|Public Policy|Fine Arts))?(?:\s+(?:of|in)\b)?)\s*/i, '');
+    // "MSc", "M.Sc.", "MPhil in ...": a degree abbreviation as a whole word
+    t = t.replace(/^(?:M\.?Sc\.?|M\.?A\.?|MPhil|MRes|MBA|M\.?Eng\.?|LLM|MPH|MPA|MPP|MFA|M\.?Ed\.?|M\.?S\.?|PGDip|PGCert|PhD|DPhil)(?=\s|$)\s*/i, '');
+    // "Master of Science in X" keeps X; "Master of Public Health" keeps "Public Health"
+    t = t.replace(/^Master(?:'s|s)?\s+(?:of|in)\s+(?:Science|Arts|Research|Philosophy|Engineering|Laws|Education|Fine Arts)\s+(?:in|of)\s+/i, '');
+    t = t.replace(/^Master(?:'s|s)?(?:\s+(?:of|in))?\s+/i, '');
     t = t.replace(/^(?:in|of)\s+/i, '').trim();
+    if (/^(?:Science|Arts|Research|Philosophy|Engineering|Laws|Education|Master(?:'s|s)?)$/i.test(t)) return '';
     return t.length >= 5 ? t : '';
   }
 

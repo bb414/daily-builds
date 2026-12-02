@@ -143,7 +143,7 @@ class SampleFlow(unittest.TestCase):
         self.assertIn('4,043 characters with spaces; the limit is up to 4,000 characters with spaces. 43 characters over', r.stdout)
         self.assertIn('Length: 784 words; the limit is up to 1,000 words. It fits.', r.stdout)
         untitled = r.stdout.split('untitled-draft.md', 1)[1]
-        self.assertIn('matched by the university it names', untitled)
+        self.assertIn('matched by the university or subject it names most', untitled)
         self.assertIn('Placeholders left: TODO', untitled)
         md = read_text(report)
         self.assertTrue(md.startswith('# Draft check'))
@@ -296,7 +296,7 @@ class SampleFlow(unittest.TestCase):
         h = next(p for p in project['programmes'] if p['institution'] == 'Harbourline University Singapore')
         t = FC.tailor_plan(read('data', 'sample', 'drafts', 'aldermoor-personal-statement.txt'), h, project['programmes'])
         for bit in ('Plan the cut to 500 words: Cut paragraphs %s to reach %d words.' % (cli._and_list([i + 1 for i in t['cuts']]), t['after']),
-                    '1. Rewrite: Opening: sets out why you are applying. But it is written about Aldermoor: rewrite it for Harbourline. (87)',
+                    '1. Rewrite: Opening: sets out why you are applying. Also answers: why the field matters to you, relevant experience. But it is written about Aldermoor: rewrite it for Harbourline. (87)',
                     '5. Keep: Answers: problems or research interests. (95)'):
             self.assertIn(bit, harbour)
         self.assertNotIn('Plan the cut', r.stdout.split('aldermoor-master.txt', 1)[1].split('harbourline-master.txt', 1)[0], 'no plan when the draft fits')
@@ -390,9 +390,121 @@ class BadInput(unittest.TestCase):
             self.assertEqual(run(cmd, '--help').returncode, 0)
 
 
+SECOND = os.path.join(ROOT, 'tests', 'fixtures', 'second-applicant')
+
+
+class SecondApplicantDrafts(unittest.TestCase):
+    """Drafts linked by name or by text, cut plans with greetings and sign-offs, and outputs that never replace a draft."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix='final-call-second-')
+        cls.drafts = os.path.join(cls.tmp, 'drafts')
+        shutil.copytree(os.path.join(SECOND, 'drafts'), cls.drafts)
+        shutil.copy(os.path.join(SECOND, 'drafts', 'coldwater-statement-of-intent.txt'), os.path.join(cls.drafts, 'my statement.txt'))
+        cls.plan = os.path.join(cls.tmp, 'plan.json')
+        cls.extract = run('extract', os.path.join(SECOND, 'pages'), '--tracker', os.path.join(SECOND, 'applications.csv'), '--referees', os.path.join(SECOND, 'referees.csv'),
+                          '--profile', os.path.join(SECOND, 'profile.json'), '--drafts', cls.drafts, '--as-of', '2026-12-02T09:00', '-o', cls.plan)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def snapshot(self, folder):
+        return {n: read_text(os.path.join(folder, n)) if n.endswith(('.txt', '.md')) else os.path.getsize(os.path.join(folder, n)) for n in sorted(os.listdir(folder))}
+
+    def test_extract_links_each_draft_as_the_browser_app_does(self):
+        self.assertEqual(self.extract.returncode, 0, self.extract.stderr)
+        for bit in ('coldwater-statement-of-intent.txt: for Coldwater Bay University (matched by file name)',
+                    'tavistrand-personal-statement.docx: for Tavistrand University (matched by file name)',
+                    'my statement.txt: for Coldwater Bay University (matched by the university or subject it names most)'):
+            self.assertIn(bit, self.extract.stdout)
+        project = FC.load_project(read_text(self.plan))
+        ids = {p['institution']: p['id'] for p in project['programmes']}
+        self.assertEqual({d['name']: d['programmeIds'] for d in project['drafts']},
+                         {'coldwater-statement-of-intent': [ids['Coldwater Bay University']], 'my statement': [ids['Coldwater Bay University']],
+                          'tavistrand-personal-statement.docx': [ids['Tavistrand University']]})
+
+    def test_cut_plan_keeps_frames_and_the_report_goes_beside_the_shortened_drafts(self):
+        cut = os.path.join(self.tmp, 'shortened')
+        before = self.snapshot(self.drafts)
+        r = run('check-drafts', self.plan, self.drafts, '--cut-to', cut)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cold = r.stdout.split('coldwater-statement-of-intent.txt', 1)[1].split('\n\n', 1)[0]
+        for bit in ('Plan the cut to 2,500 characters:', '1. Keep (frame): Greeting. (35)', '2. Keep (frame): Title. (48)', '3. Keep: Opening: sets out why you are applying. (363)',
+                    '12. Keep (frame): Sign-off. (29)'):
+            self.assertIn(bit, cold)
+        report = os.path.join(cut, 'drafts-report.md')
+        self.assertIn('Wrote the report to %s.' % report, r.stdout)
+        self.assertIn('1. Keep (frame): Greeting. (35)', read_text(report))
+        shortened = read_text(os.path.join(cut, 'coldwater-statement-of-intent-for-coldwater.txt'))
+        self.assertTrue(shortened.startswith('Dear Graduate Admissions Committee,\n\nStatement of intent, MSc Environmental Economics\n\n'), 'the greeting and title are kept')
+        self.assertLessEqual(FC.count_chars(shortened.rstrip('\n'), True), 2500)
+        self.assertEqual(sorted(os.listdir(cut)), ['coldwater-statement-of-intent-for-coldwater.txt', 'drafts-report.md', 'my statement-for-coldwater.txt',
+                                                   'tavistrand-personal-statement-for-tavistrand.txt'])
+        self.assertEqual(self.snapshot(self.drafts), before, 'the drafts are untouched')
+
+    def test_cut_to_the_drafts_folder_is_refused_before_anything_is_written(self):
+        for folder in (self.drafts, self.drafts + os.sep, os.path.join(self.drafts, '.')):
+            before = self.snapshot(self.drafts)
+            r = run('check-drafts', self.plan, self.drafts, '--cut-to', folder)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('is the drafts folder itself. Give another folder', r.stderr)
+            self.assertNotIn('Traceback', r.stderr)
+            self.assertEqual(r.stdout, '', 'refused before any draft is read')
+            self.assertEqual(self.snapshot(self.drafts), before)
+
+    def test_a_report_that_would_replace_a_draft_is_refused(self):
+        before = self.snapshot(self.drafts)
+        r = run('check-drafts', self.plan, self.drafts, '--out', os.path.join(self.drafts, 'my statement.txt'))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('is one of the drafts', r.stderr)
+        self.assertEqual(self.snapshot(self.drafts), before)
+
+    def test_without_out_or_cut_to_nothing_is_written(self):
+        before = sorted(os.listdir(COMPANION))
+        r = run('check-drafts', self.plan, self.drafts)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('add --out FILE', r.stdout)
+        self.assertNotIn('Wrote', r.stdout)
+        self.assertEqual(sorted(os.listdir(COMPANION)), before, 'no drafts-report.md in the folder the command was run from')
+
+    def test_two_drafts_with_one_name_get_their_own_shortened_copies(self):
+        folder, cut = os.path.join(self.tmp, 'twins'), os.path.join(self.tmp, 'twins-cut')
+        os.makedirs(folder)
+        text = read_text(os.path.join(SECOND, 'drafts', 'coldwater-statement-of-intent.txt'))
+        for name in ('coldwater.txt', 'coldwater.md'):
+            with open(os.path.join(folder, name), 'w', encoding='utf-8', newline='') as fh:
+                fh.write(text)
+        r = run('check-drafts', self.plan, folder, '--cut-to', cut, '--out', os.path.join(self.tmp, 'twins.md'))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(os.listdir(cut)), ['coldwater-for-coldwater.txt', 'coldwater-txt-for-coldwater.txt'])
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, 'twins.md')))
+
+
 def read_text(path: str) -> str:
     with open(path, encoding='utf-8', newline='') as fh:
         return fh.read()
+
+
+# ------------------------------------------------------------------ nothing written into the repository
+WATCHED = [COMPANION, ROOT, os.path.join(ROOT, 'data', 'sample'), os.path.join(ROOT, 'data', 'sample', 'drafts'), os.path.join(SECOND, 'drafts')]
+_BEFORE = {}
+
+
+def repo_listing() -> dict:
+    return {folder: sorted(n for n in os.listdir(folder) if n != '__pycache__') for folder in WATCHED}
+
+
+def setUpModule():
+    _BEFORE.update(repo_listing())
+
+
+def tearDownModule():
+    after = repo_listing()
+    new = ['%s: %s' % (os.path.relpath(f, ROOT), ', '.join(sorted(set(after[f]) - set(_BEFORE[f])))) for f in WATCHED if set(after[f]) - set(_BEFORE[f])]
+    if new:
+        raise AssertionError('the command-line tests wrote into the repository (they must use temporary folders): ' + '; '.join(new))
 
 
 if __name__ == '__main__':

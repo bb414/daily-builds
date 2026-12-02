@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 
 from final_call import model as FC  # noqa: E402
 from test_agreement import BROKEN_PLAN  # noqa: E402
-from test_cli import run  # noqa: E402
+from test_cli import run, setUpModule, tearDownModule  # noqa: E402,F401 (the same check that nothing is written into the repository)
 
 ASOF = {'y': 2026, 'm': 12, 'd': 2}
 AS_OF_MS = FC.local_to_utc('Europe/London', 2026, 12, 2, 9, 0)
@@ -205,7 +205,8 @@ class CommandLineEdges(unittest.TestCase):
                 self.assertEqual(lines.count('  page-%03d.txt' % i), 1)
             self.assertEqual(len([l for l in lines if l.startswith('      Place')]), 150, 'one summary line per page')
             self.assertIn('Read 150 pages', r.stdout)
-            self.assertEqual(len(json.load(open(os.path.join(tmp, 'plan.json'), encoding='utf-8'))['project']['programmes']), 150)
+            with open(os.path.join(tmp, 'plan.json'), encoding='utf-8') as fh:
+                self.assertEqual(len(json.load(fh)['project']['programmes']), 150)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

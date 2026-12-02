@@ -194,4 +194,16 @@ test('the subject of a programme title, for matching drafts', () => {
   assert.equal(FC.subjectOf('MSc Behavioural Science'), 'Behavioural Science');
   assert.equal(FC.subjectOf('MPhil in Development Studies (full time)'), 'Development Studies');
   assert.equal(FC.subjectOf('MSc'), '');
+  assert.equal(FC.subjectOf("Master's in Public Policy"), 'Public Policy');
+  assert.equal(FC.subjectOf('Master of Public Health'), 'Public Health');
+  assert.equal(FC.subjectOf('Master of Business Administration (MBA)'), 'Business Administration');
+  assert.equal(FC.subjectOf('M.Sc. Physics'), 'Physics');
+  assert.equal(FC.subjectOf('Master of Science'), '');
+});
+
+test('a two-column list of facts is not read as a table with a header', () => {
+  const text = '# MSc Test Studies\nKelda University, Leeds, United Kingdom\n\n| References | Two academic references |\n| Deadline | 15 January 2027 |\n| Decision | by 1 March 2027 |\n';
+  const p = FC.readProgramme({ name: 'kv.md', text }, { y: 2026, m: 12, d: 2 }, { userZone: 'Europe/London' });
+  assert.deepEqual(p.dates.map((d) => [d.date, d.category]), [['2027-01-15', 'deadline'], ['2027-03-01', 'decision']]);
+  assert.equal(p.references.count, 2);
 });

@@ -508,11 +508,11 @@ ZONES = {
     'Europe/Stockholm': _z(60, 'EU', ['CET', 'CEST'], 'Central European time (Stockholm)', 'Sweden'),
     'Europe/Warsaw': _z(60, 'EU', ['CET', 'CEST'], 'Central European time (Warsaw)', 'Poland'),
     'Europe/Helsinki': _z(120, 'EU', ['EET', 'EEST'], 'Eastern European time (Helsinki)', 'Finland'),
-    'America/New_York': _z(-300, 'US', ['EST', 'EDT'], 'US Eastern time (New York)', 'United States'),
+    'America/New_York': _z(-300, 'US', ['EST', 'EDT'], 'Eastern time (New York)', None),
     'America/Toronto': _z(-300, 'US', ['EST', 'EDT'], 'Eastern time (Toronto)', 'Canada'),
-    'America/Chicago': _z(-360, 'US', ['CST', 'CDT'], 'US Central time (Chicago)', 'United States'),
-    'America/Denver': _z(-420, 'US', ['MST', 'MDT'], 'US Mountain time (Denver)', 'United States'),
-    'America/Los_Angeles': _z(-480, 'US', ['PST', 'PDT'], 'US Pacific time (Los Angeles)', 'United States'),
+    'America/Chicago': _z(-360, 'US', ['CST', 'CDT'], 'Central time (Chicago, Winnipeg)', None),
+    'America/Denver': _z(-420, 'US', ['MST', 'MDT'], 'Mountain time (Denver, Calgary)', None),
+    'America/Los_Angeles': _z(-480, 'US', ['PST', 'PDT'], 'Pacific time (Los Angeles, Vancouver)', None),
     'Asia/Singapore': _z(480, None, ['SGT', 'SGT'], 'Singapore time', 'Singapore'),
     'Asia/Hong_Kong': _z(480, None, ['HKT', 'HKT'], 'Hong Kong time', 'Hong Kong'),
     'Asia/Shanghai': _z(480, None, ['CST', 'CST'], 'China time (Shanghai)', 'China'),
@@ -734,6 +734,9 @@ _C_LEAD_BAR = jre(r'^(\|\s*)+')
 _C_TAIL_BAR = jre(r'(\s*\|)+$')
 
 
+_C_RULE_ROW = jre(r'^[\s|:\-]+$')  # a Markdown table's |---|:---| line
+
+
 def clean_text(raw: Any) -> str:
     s = sub(_C_CRLF, sub(_C_BOM, to_js(_text(raw)), '', True), '\n')
     s = sub(_C_DQ, sub(_C_SQ, s, "'"), '"')
@@ -747,7 +750,7 @@ def clean_text(raw: Any) -> str:
             if out and out[-1] != '':
                 out.append('')
             continue
-        if test(JUNK_LINE, l):
+        if test(JUNK_LINE, l) or test(_C_RULE_ROW, l):
             continue
         out.append(l)
     while out and out[-1] == '':
@@ -977,21 +980,57 @@ def is_heading(line: str) -> bool:
     return len(line) <= 80 and not test(_HEAD_END, line) and not test(_YEARISH, line) and len(line.split(' ')) <= 10 and not test(_DASH_ITEM, line)
 
 
+_THREE_DIGITS = jre(r'\d{3,}')
+
+
+def cells_of(line: str) -> List[str]:
+    """The cells of a table row (cleaned rows join cells with ' | ')."""
+    return [trim(c) for c in line.split(' | ')]
+
+
 def segment(text: str) -> List[dict]:
+    """Sentences with the heading above them. A table row is one segment that remembers the
+    table's header cells, so a date in an "Offers released" column is read as a decision."""
     segs: List[dict] = []
     heading, heading_age = '', 99
+    columns: Optional[List[str]] = None
+    in_table = False
     for i, line in enumerate(text.split('\n')):
         if not line:
             heading_age += 1
             continue
-        if is_heading(line) and not test(_COLON_TEXT, line):
+        is_row = ' | ' in line
+        if not is_row:
+            columns, in_table = None, False
+        # only a table's first row can be its header: in a two-column list of facts
+        # ("References | Two academic references") later rows are values, not headers
+        first = is_row and not in_table
+        if is_row:
+            in_table = True
+        if first and not find_dates(line) and not test(_THREE_DIGITS, line) and all(len(c) <= 60 for c in cells_of(line)):
+            columns = cells_of(line)
+            segs.append({'text': line, 'heading': '', 'line': i, 'isHeading': True})
+            continue
+        if is_heading(line) and not test(_COLON_TEXT, line) and not is_row:
             heading, heading_age = line, 0
             segs.append({'text': line, 'heading': '', 'line': i, 'isHeading': True})
             continue
-        for part in split_sentences(sub(_DASH_ITEM, line, '', True)):
-            segs.append({'text': part, 'heading': heading if heading_age <= 8 else '', 'line': i, 'isHeading': False})
+        for part in ([line] if is_row else split_sentences(sub(_DASH_ITEM, line, '', True))):
+            segs.append({'text': part, 'heading': heading if heading_age <= 8 else '', 'line': i, 'isHeading': False, 'columns': columns if is_row else None})
         heading_age += 1
     return segs
+
+
+def column_at(seg: dict, index: int) -> str:
+    """The header of the table column that position index of a row segment falls in ('' outside a table)."""
+    cols = seg.get('columns')
+    if not cols:
+        return ''
+    n = len(seg['text'][:index].split(' | ')) - 1
+    # a header row with an empty first cell loses it when cleaned: line the columns up from the right
+    off = len(seg['text'].split(' | ')) - len(cols)
+    k = n - _max(0, off)
+    return (cols[k] or '') if 0 <= k < len(cols) else ''
 
 
 # ------------------------------------------------------------------ dates and times in prose
@@ -1140,7 +1179,7 @@ ZONE_PATTERNS = [(jre(src, fl), zid) for src, fl, zid in [
     (r'\bKST\b|\bKorea(?:n)? (?:standard )?time\b', 'i', 'Asia/Seoul'),
     (r'\bIndia(?:n)? (?:standard )?time\b|\bIST\b', 'i', 'Asia/Kolkata'),
     (r'\bGulf (?:standard )?time\b|\b(?:Dubai|UAE) time\b', 'i', 'Asia/Dubai'),
-    (r'\bAE[DS]T\b|\bAustralian Eastern\b|\bSydney time\b', 'i', 'Australia/Sydney'),
+    (r'\bAE[DS]T\b|\bAustralian Eastern\b|\b(?:Sydney|Melbourne|Canberra) time\b', 'i', 'Australia/Sydney'),
     (r'\bNZ[DS]T\b|\bNew Zealand time\b', 'i', 'Pacific/Auckland'),
     (r'\bAoE\b|\bAnywhere on Earth\b', 'i', 'AoE'),
     (r'\bE[SD]?T\b|\bEastern (?:Standard |Daylight )?Time\b|\bNew York time\b', '', 'America/New_York'),
@@ -1173,9 +1212,9 @@ CAT_RE = {
     'reference': jre(r'\breferees?\b|\breferences?\b|recommend(?:ation|er)s?|referee reports?', 'i'),
     'deposit': jre(r'\bdeposit\b|accept (?:your|the|an) offer|confirm (?:your )?place|respond to (?:your|the) offer|secure (?:your|a) place', 'i'),
     'interview': jre(r'interview', 'i'),
-    'decision': jre(r'decisions?\b|released by|announced|notif|outcome|hear back|be informed|offers? (?:will be|are) (?:made|released|sent)|results? (?:will be|are) (?:released|published)', 'i'),
+    'decision': jre(r'decisions?\b|released by|announced|offers? (?:released|sent|made|issued)|notif|outcome|hear back|be informed|offers? (?:will be|are) (?:made|released|sent)|results? (?:will be|are) (?:released|published)', 'i'),
     'open': jre(r'\b(?:applications?|portal|system)\s+(?:will\s+)?(?:open|opens|re-?opens)\b(?!\s+until)|\bopens? on\b|\bopen from\b|\bfrom\b(?=[^.]*\bto\b)', 'i'),
-    'deadline': jre(r'deadline|closing date|\bclos(?:e|es|ed|ing)\b|apply by|applications? (?:must|should) (?:be|reach)|submit(?:ted)?\b[^.]{0,40}\bby\b|\bby\b\s*$|last (?:date|day)|\bdue\b|cut-?off|no later than|open until|until\b|\bround\b|\bstage \d', 'i'),
+    'deadline': jre(r'deadline|closing date|\bclos(?:e|es|ed|ing)\b|apply by|applications? (?:must|should) (?:be|reach)|submit(?:ted)?\b[^.]{0,40}\bby\b|\bby\b\s*$|last (?:date|day)|\bdue\b|cut-?off|no later than|(?:open|accepted|received|runs?|apply)\s+until\b|\bround\b|\bstage \d', 'i'),
     'start': jre(r'\bstarts?\b|\bbegins?\b|commenc|induction|welcome week|orientation|teaching begins|\bintake\b|start date', 'i'),
 }
 CAT_ORDER = ['funding', 'reference', 'deposit', 'interview', 'decision', 'open', 'deadline', 'start']
@@ -1205,7 +1244,7 @@ def classify(before: str, after: str, seg: str, heading: str) -> dict:
 
 _ROUND_A = jre(r'\b(?:round|stage|phase|wave)\s*(\d|one|two|three|four|five|i{1,3}|iv)\b', 'i')
 _ROUND_B = jre(r'\b(first|second|third|fourth)\s+(?:round|deadline|stage)\b', 'i')
-_ROUND_C = jre(r'\b(early|priority|regular|final|late)\s+(?:deadline|round|decision|application|consideration)\b', 'i')
+_ROUND_C = jre(r'\b(early|priority|regular|final|late|main|standard|general)\s+(?:deadline|round|decision|application|consideration)\b', 'i')
 _DIGIT = jre(r'\d')
 
 
@@ -1226,7 +1265,7 @@ def round_of(text: str) -> Optional[dict]:
 
 
 _AUD_INTL = jre(r'\binternational\b|\boverseas\b|non-eu\b|non-uk\b|outside the (?:uk|eu|eea)|visa', 'i')
-_AUD_HOME = jre(r'\bhome\b(?! page)|\buk (?:applicants|students|residents)\b|\beu(?:\/eea)? (?:applicants|students)\b|\bdomestic\b|\blocal (?:applicants|students)\b', 'i')
+_AUD_HOME = jre(r'\bhome\b(?! page)|\buk (?:applicants|students|residents)\b|\beu(?:\/eea)? (?:applicants|students)\b|\bdomestic\b|\blocal (?:applicants|students)\b|\bcitizens\b|permanent residents?|\bnationals\b|settled status', 'i')
 
 
 def audience_of(text: str) -> str:
@@ -1247,7 +1286,7 @@ DOC_TYPES = [
     _doc('cv', 'CV', r'\b(?:cv|c\.v\.|curriculum vitae|r[e\u00e9]sum[e\u00e9])(?![a-z])', 'i', False),
     _doc('transcript', 'Transcripts', r'\btranscripts?\b|\bacademic records?\b|\bmark ?sheets?\b', 'i', False),
     _doc('certificate', 'Degree certificate', r'degree certificates?|graduation certificates?|\bdiplomas?\b(?! supplement)', 'i', False),
-    _doc('statement', 'Statement', r'personal statement|statement of purpose|motivation(?:al)? (?:letter|statement)|letter of motivation|supporting statement|cover(?:ing)? letter|admissions essay|essay questions?', 'i', True),
+    _doc('statement', 'Statement', r'personal statement|statement of purpose|statement of intent|statement of interest|letter of intent|motivation(?:al)? (?:letter|statement)|letter of motivation|statement of motivation|supporting statement|cover(?:ing)? letter|admissions essay|personal essay|essay questions?', 'i', True),
     _doc('proposal', 'Research proposal', r'research proposal|research statement', 'i', True),
     _doc('writing', 'Writing sample', r'writing sample|sample of (?:your )?(?:academic )?writing|piece of written work|an essay of', 'i', True),
     _doc('portfolio', 'Portfolio', r'\bportfolio\b', 'i', True),
@@ -1315,11 +1354,11 @@ def _topic(key, label, src, words):
 
 
 TOPICS = [
-    _topic('why-programme', 'Why this programme', r'why (?:do )?you want|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)', ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort', 'open day', 'applied project', 'fits what i want']),
-    _topic('why-field', 'Why the field matters to you', r'matter to you|your interest in|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+', ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care', 'is why i want', 'interest in', 'why i want']),
+    _topic('why-programme', 'Why this programme', r'why (?:do )?you want|why you (?:have )?cho(?:sen|se)|why (?:this|our) (?:programme|program|course)|motivation for (?:the|this|our)|right fit|why [a-z ]{0,30}\bat\b|what attracts you|interest in (?:the|this) (?:programme|program|course)', ['programme', 'program', 'course', 'module', 'curriculum', 'faculty', 'cohort', 'open day', 'applied project', 'fits what i want', 'chosen', 'i have chosen', 'i chose', 'why i chose']),
+    _topic('why-field', 'Why the field matters to you', r'matter to you|your interest in|motivation for studying|matters to you|why (?:study )?(?:ai|artificial intelligence|governance|analytics|management)\b|why [a-z ]{0,20} matter|why you want to study [a-z ]+', ['matter', 'because', 'fascinat', 'curious', 'drawn', 'care', 'is why i want', 'interest in', 'why i want']),
     _topic('experience', 'Relevant experience', r'experience|prepared you|background|volunteer|internship|work (?:experience|history)|relevant (?:study|work)', ['experience', 'internship', 'worked', 'project', 'volunteer', 'led', 'team', 'built', 'prepared me']),
     _topic('academic', 'Academic background', r'academic (?:background|record|preparation)|coursework|modules?|relevant study|quantitative', ['dissertation', 'module', 'degree', 'studied', 'coursework', 'grade', 'research', 'first-class', 'marks']),
-    _topic('problems', 'Problems or research interests', r'problems?|research interests?|questions? you (?:want|would)|topics? you want|work on', ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle', 'want to work on', 'like to understand', 'like to explore']),
+    _topic('problems', 'Problems or research interests', r'problems?|research interests?|questions? you (?:want|would)|topics? you want|work on', ['problem', 'question', 'research', 'interested in', 'challenge', 'tackle', 'want to work on', 'like to understand', 'like to explore', 'research interest', 'would like to work on']),
     _topic('career', 'Career goals', r'career|after graduat|hope to do|professional goals?|future plans|do next|long-term|goals?\b', ['career', 'graduat', 'future', 'goal', 'aim', 'role', 'next', 'after graduat', 'longer term', 'long term', 'hope to work', 'hope to join']),
     _topic('contribution', 'What you would bring', r'contribute|bring to|add to the (?:class|cohort)|diversity|community', ['contribute', 'bring', 'cohort', 'class', 'peers', 'society', 'share', 'would bring', 'study groups']),
 ]
@@ -1339,8 +1378,9 @@ COUNTRY_CLUES = [(jre(src), c) for src, c in [
     (r'\bIreland\b', 'Ireland'),
     (r'\bFrance\b', 'France'),
     (r'\bCzech(?:ia| Republic)\b', 'Czechia'),
-    (r'\bCanada\b', 'Canada'),
-    (r'\bAustralia\b|\bA\$', 'Australia'),
+    (r'\bCanada\b|\bVancouver\b|\bToronto\b|\bMontr[e\u00e9]al\b|\bBritish Columbia\b|\bOntario\b|\bQuebec\b|\bC\$|\bCAD\b', 'Canada'),
+    (r'\bAustralia\b|\bMelbourne\b|\bSydney\b|\bBrisbane\b|\bA\$|\bAUD\b', 'Australia'),
+    (r'\bNew Zealand\b|\bAuckland\b|\bWellington\b|\bNZ\$|\bNZD\b', 'New Zealand'),
     (r'\bHong Kong\b|\bHK\$', 'Hong Kong')]]
 COUNTRY_ZONE = {'United Kingdom': 'Europe/London', 'Switzerland': 'Europe/Zurich', 'Singapore': 'Asia/Singapore', 'United States': 'America/New_York', 'Germany': 'Europe/Berlin', 'Netherlands': 'Europe/Amsterdam',
                 'Ireland': 'Europe/Dublin', 'France': 'Europe/Paris', 'Czechia': 'Europe/Prague', 'Canada': 'America/Toronto', 'Australia': 'Australia/Sydney', 'Hong Kong': 'Asia/Hong_Kong', 'Spain': 'Europe/Madrid',
@@ -1350,8 +1390,15 @@ COUNTRIES = sorted(COUNTRY_ZONE)
 ENGLISH_MAJORITY = ['United Kingdom', 'Ireland', 'United States', 'Canada', 'Australia', 'New Zealand']
 
 
-def guess_country(text: str) -> Optional[str]:
+_UK_DEGREE = jre(r'\bUK (?:upper|lower|first|2:1|2:2|honours|bachelor|degree|equivalent)', 'i')
+
+
+def guess_country(text: str, zone_country: Optional[str] = None) -> Optional[str]:
     counts: Dict[str, int] = {}
+    if truthy(zone_country):
+        counts[zone_country] = 2
+    # "a UK upper second class degree" describes the applicant, not where the course is
+    text = sub(_UK_DEGREE, jstr(text), ' ')
     for rx, c in COUNTRY_CLUES:
         n = count_matches(rx, text)
         if n:
@@ -1363,14 +1410,17 @@ def guess_country(text: str) -> Optional[str]:
     return best
 
 
-CURRENCY = r'(\u00a3|\u20ac|S\$|HK\$|A\$|C\$|US\$|\$|CHF|SGD|USD|GBP|EUR|CZK)'
-_CURRENCY_MAP = {'\u00a3': 'GBP', '\u20ac': 'EUR', 'S$': 'SGD', 'HK$': 'HKD', 'A$': 'AUD', 'C$': 'CAD', 'US$': 'USD', '$': 'USD'}
-CURRENCY_SIGN = {'GBP': '\u00a3', 'EUR': '\u20ac', 'USD': '$', 'SGD': 'S$', 'HKD': 'HK$', 'AUD': 'A$', 'CAD': 'C$', 'CHF': 'CHF ', 'CZK': 'CZK '}
+CURRENCY = r'((?:AUD|CAD|NZD|USD|SGD|HKD|AU|NZ|US)\s?\$|\u00a3|\u20ac|S\$|HK\$|A\$|C\$|\$|CHF|SGD|USD|GBP|EUR|CZK|AUD|CAD|NZD|HKD)'
+_CURRENCY_MAP = {'\u00a3': 'GBP', '\u20ac': 'EUR', 'S$': 'SGD', 'HK$': 'HKD', 'A$': 'AUD', 'AU$': 'AUD', 'C$': 'CAD', 'US$': 'USD', 'NZ$': 'NZD', '$': 'USD',
+                 'AUD$': 'AUD', 'CAD$': 'CAD', 'NZD$': 'NZD', 'USD$': 'USD', 'SGD$': 'SGD', 'HKD$': 'HKD'}
+CURRENCY_SIGN = {'GBP': '\u00a3', 'EUR': '\u20ac', 'USD': '$', 'SGD': 'S$', 'HKD': 'HK$', 'AUD': 'A$', 'CAD': 'C$', 'NZD': 'NZ$', 'CHF': 'CHF ', 'CZK': 'CZK '}
+_CUR_SPACE = jre(r'\s+')
 _MONEY = jre(CURRENCY + r'\s?(\d[\d,]*(?:\.\d{2})?)')
 
 
 def norm_currency(c: str) -> str:
-    return _CURRENCY_MAP.get(c) or jstr(c).upper()
+    k = sub(_CUR_SPACE, jstr(c), '')
+    return _CURRENCY_MAP[k] if k in _CURRENCY_MAP else k.upper()
 
 
 def fmt_money(amount, cur) -> str:
@@ -1505,7 +1555,9 @@ _R_REAL_REF = jre(r'referee|letter|academic reference', 'i')
 _R_NONE = jre(r"(?:do not|don't|does not|doesn't|no) (?:need to )?(?:provide|require|submit|ask for)?\s*(?:any )?(?:references|referees|letters of recommendation)|references? (?:are|is) not (?:required|needed)|no references? (?:are|is) (?:required|needed)", 'i')
 _R_COUNT = jre(r'\b(one|two|three|four|1|2|3|4|a|an|single)\s+(?:(academic|professional|work|employment|personal|confidential)\s+)?(?:(?:letters?|reports?)\s+of\s+)?(?:references?|referees?|recommendations?|letters? of (?:recommendation|reference)|recommendation letters?|reference letters?|referee reports?|recommenders?)\b', 'i')
 _R_ACAD = jre(r'(?:at least |minimum of )?(one|two|1|2)\s+(?:of (?:which|whom)\s+(?:must|should)\s+be\s+(?:an?\s+)?)?(?:from an? )?academic', 'i')
-_R_ACAD2 = jre(r'at least one[^.]{0,40}academic', 'i')
+_R_ACAD2 = jre(r'at least (one|two|three|1|2|3)\b[^.]{0,50}?\b(?:academic|professors?|lecturers?|faculty|tutors?|teach)', 'i')
+_R_FOLLOW_START = jre(r'^(?:at least|one|two|both|of these|they|these|at most)\b', 'i')
+_R_FOLLOW_WHO = jre(r'academic|professor|lecturer|faculty|professional|employer|tutor', 'i')
 _R_PROF = jre(r'(one|1)\s+(?:from an? )?(?:professional|work|employer|employment)', 'i')
 _R_PORTAL = jre(r'(?:referees?|recommenders?)\s+(?:will|must|should)\s+(?:be\s+)?(?:receive|emailed|contacted|sent|asked|invited|upload|submit)|(?:contact|email|write to) your (?:referees?|recommenders?)|by your (?:referees|recommenders)|(?:submitted|uploaded) (?:directly )?by (?:your )?(?:referees|recommenders)|directly by (?:your )?(?:referees|recommenders)|email (?:from|to) your (?:referees|recommenders)|through (?:our|the) (?:online )?(?:system|portal)|referees? (?:will )?receive an? (?:email|link)|link to upload', 'i')
 _R_UPLOAD = jre(r'(?:you (?:must|should|need to|will need to)?\s*)?upload (?:your |the )?(?:references?|reference letters?|letters?)|attach (?:your |the )?(?:references?|letters?)', 'i')
@@ -1518,10 +1570,16 @@ _R_BEFORE_SUBMIT = jre(r'before (?:you can |we can )?(?:submit|review|consider)'
 
 def parse_references(segs: List[dict]) -> Optional[dict]:
     r: Dict[str, Any] = {'count': None, 'academic': 0, 'professional': 0, 'method': None, 'due': None, 'snippet': '', 'none': False}
-    for s in segs:
+    last_ref = -10
+    for i, s in enumerate(segs):
         t = s['text']
-        if not test(_R_REF, t):
+        is_ref = test(_R_REF, t)
+        # "Two referees. At least one must be an academic who has taught you."
+        follows = not is_ref and i - last_ref <= 2 and test(_R_FOLLOW_START, t) and test(_R_FOLLOW_WHO, t)
+        if not is_ref and not follows:
             continue
+        if not follows:
+            last_ref = i
         if test(_R_REFWORD, t) and test(_R_NOT_REF, t) and not test(_R_REAL_REF, t):
             continue
         if not r['snippet']:
@@ -1540,7 +1598,7 @@ def parse_references(segs: List[dict]) -> Optional[dict]:
             r['snippet'] = t
         ac = _R_ACAD.search(t) or _R_ACAD2.search(t)
         if ac and r['academic'] == 0:
-            n = to_number(ac.group(1)) if ac.re is _R_ACAD else to_number(None)
+            n = to_number(ac.group(1))
             r['academic'] = n if truthy(n) else 1
         pr = _R_PROF.search(t)
         if pr and r['professional'] == 0:
@@ -1639,14 +1697,15 @@ _P_CONTACT = jre(r'contact|email us|get in touch|faq', 'i')
 _P_BULLET = jre(r'^[-\u2022*\d.)\s]+')
 _P_LEADS = [jre(r'(?:should|must|will need to|needs? to)\s+(?:address|cover|answer|include|explain|describe|discuss|set out)\s*:?\s*(.+)$', 'i'),
             jre(r'^(?:tell us|explain|describe|please (?:tell us|explain|describe))\s+(.+)$', 'i'),
-            jre(r'(?:statement|letter|essay)[^;]{0,60}?\b(?:addressing|covering|explaining|describing|answering|on)\s+((?:your|why|how|what|which)\b[^;)]+)', 'i')]
+            jre(r'(?:statement|letter|essay)[^;]{0,60}?\b(?:addressing|covering|explaining|describing|answering|on)\s+((?:your|why|how|what|which)\b[^;)]+)', 'i'),
+            jre(r'[:,]\s*(?:in (?:no more than|up to|under) [^,]+,\s*)?(?:please )?(?:explain|describe|tell us|outline|discuss|set out)\s+((?:about\s+)?(?:your|why|how|what|which)\b.+)$', 'i')]
 _P_REFS = jre(r'referee|reference', 'i')
 _P_END_PUNCT = jre(r'[.;]$')
-_P_GERUND = jre(r'\b(?:addressing|covering|explaining|describing|answering)\b', 'i')
-_P_IMPERATIVE = jre(r'^(?:tell us|explain|describe|please)', 'i')
 _P_POINTER = jre(r'^(?:these|the following|this|them|the questions)\b', 'i')
-_P_SPLIT = jre(r';|,\s*(?:and\s+)?|\s+and\s+(?=(?:how|why|what|which|where|your)\b)', 'i')
-_P_ASKED = jre(r'^(?:how|why|what|which|where|who|your|any)\b', 'i')
+_P_SPLIT = jre(r';|,\s*(?:and\s+)?|\s+and\s+(?=(?:how|why|what|which|where|your|any)\b)', 'i')
+_P_OTHER_DOC = jre(r'\b(?:cv|transcripts?|references?|referees?|passport|certificate|portfolio|writing sample)\b', 'i')
+_P_AND = jre(r'^and\s+', 'i')
+_P_ASKED = jre(r'^(?:about\s+)?(?:how|why|what|which|where|who|your|any)\b', 'i')
 _P_DOT_END = jre(r'\.$')
 
 
@@ -1666,11 +1725,14 @@ def parse_prompts(segs: List[dict]) -> List[str]:
                 break
         if lead and (test(_P_STATEMENTISH, t) or test(_P_STATEMENTISH, s.get('heading') or '')) and not test(_P_REFS, t):
             body = trim(sub(_P_END_PUNCT, lead.group(1), '', True))
-            if _P_GERUND.search(lead.group(0)) and not test(_P_IMPERATIVE, lead.group(0)):
-                body = body.split(',')[0]
             if test(_P_POINTER, body):
                 continue
             items = [x for x in (trim(x) for x in _P_SPLIT.split(body)) if len(x) > 3]
+            # stop at the first item that is another document ("..., your CV and a transcript")
+            stop = next((n for n, x in enumerate(items) if n > 0 and test(_P_OTHER_DOC, x)), -1)
+            if stop > 0:
+                items = items[:stop]
+            items = [sub(_P_AND, x, '', True) for x in items]
             asked = [x for x in items if test(_P_ASKED, x)]
             if len(items) > 1 and len(asked) < len(items):
                 l0 = lead.group(0)
@@ -1684,6 +1746,11 @@ _A_DEGREE = jre(r'degree|honours|bachelor|undergraduate|academic record|class(?:
 _A_GPA = jre(r'\bGPA\b(?:\s+of)?(?:\s+at least)?\s*(\d\.\d{1,2})(?:\s*\/\s*(\d(?:\.\d)?)|\s+(?:out of|on a)\s+(\d(?:\.\d)?))?', 'i')
 
 
+_A_LETTER = jre(r'\b(?:minimum|at least|an?)\s+(?:overall\s+|cumulative\s+)?([ABC][+-]?)(?=[\s,(])\s*(?:\([^)]*\)\s*)?(?:average|grade|standing)')
+_A_PERCENT = jre(r'\b(\d{2})(?:\.\d)?\s*(?:%|per ?cent\b)', 'i')
+_A_MARK = jre(r'\b(?:average|mark|grade|score)s?\b[^.;\d]{0,25}?(?:at least|minimum(?: of)?|of)\s+(\d{2})\b(?!\s*(?:credits|units|years|months|ECTS))', 'i')
+
+
 def parse_academic(segs: List[dict]) -> Optional[dict]:
     for s in segs:
         t = s['text']
@@ -1691,8 +1758,16 @@ def parse_academic(segs: List[dict]) -> Optional[dict]:
             continue
         cls = class_in(t)
         g = _A_GPA.search(t)
-        if cls or g:
-            return {'minClass': cls, 'gpa': parse_float(g.group(1)) if g else None, 'gpaScale': parse_float(g.group(2) or g.group(3) or '4') if g else None, 'snippet': t}
+        # a letter grade ("a minimum B+ average") or a percentage ("76%", "average mark of at least 65"),
+        # both on the university's own scale
+        lg = _A_LETTER.search(t)
+        pc = _A_PERCENT.search(t) or _A_MARK.search(t)
+        pcv = parse_int(pc.group(1)) if pc else None
+        if pcv is not None and (pcv < 40 or pcv > 95):
+            pcv = None
+        if cls or g or lg or pcv is not None:
+            return {'minClass': cls, 'gpa': parse_float(g.group(1)) if g else None, 'gpaScale': parse_float(g.group(2) or g.group(3) or '4') if g else None,
+                    'grade': lg.group(1) if lg else None, 'percent': pcv, 'snippet': t}
     return None
 
 
@@ -1704,7 +1779,14 @@ _F_TUITION = jre(r'tuition|fees? (?:for|20\d\d)|programme fee|course fee', 'i')
 _F_APP_FEE = jre(r'application fee', 'i')
 _F_TUITION_AMOUNT = jre(CURRENCY + r'\s?(\d{1,3}(?:,\d{3})+|\d{4,6})')
 _F_INTL = jre(r'international|overseas|non-eu')
-_F_HOME = jre(r'\bhome\b|\buk\b|\beu\b')
+_F_HOME = jre(r'\bhome\b|\buk\b|\beu\b|\bcitizens\b|domestic')
+_F_FEES = jre(r'tuition|fees', 'i')
+_F_TUITION_WORD = jre(r'tuition', 'i')
+
+
+def _fee_audience(w: str) -> str:
+    w = lower(w)
+    return 'international' if test(_F_INTL, w) else 'home' if test(_F_HOME, w) else 'all'
 
 
 def _search_index(rx, s: str) -> int:
@@ -1730,13 +1812,18 @@ def parse_fees(segs: List[dict]) -> dict:
             dm = money_in(t[_search_index(_F_DEPOSIT, t):]) or money_in(t)
             if dm:
                 f['deposit'] = {'amount': dm['amount'], 'currency': dm['currency'], 'snippet': t}
-        if test(_F_TUITION, t) and not test(_F_APP_FEE, t):
-            # each amount takes the audience named between it and the amount before it
+        if (test(_F_TUITION, t) or test(_F_FEES, s.get('heading') or '') or (s.get('columns') and test(_F_TUITION_WORD, t))) and not test(_F_APP_FEE, t):
+            # each amount takes the audience named in its table column, between it and the
+            # amount before it, or just after it ("GBP 13,950 (home)")
+            found = list(_F_TUITION_AMOUNT.finditer(t))
             prev_end = 0
-            for tm in _F_TUITION_AMOUNT.finditer(t):
-                who = lower(t[prev_end:tm.start()])[-40:]
+            for n, tm in enumerate(found):
+                aud = _fee_audience(column_at(s, tm.start()))
+                if aud == 'all':
+                    aud = _fee_audience(t[prev_end:tm.start()][-40:])
+                if aud == 'all':
+                    aud = _fee_audience(t[tm.end():found[n + 1].start() if n + 1 < len(found) else len(t)][:30])
                 prev_end = tm.end()
-                aud = 'international' if test(_F_INTL, who) else 'home' if test(_F_HOME, who) else 'all'
                 f['tuition'].append({'audience': aud, 'amount': parse_float(tm.group(2).replace(',', '')), 'currency': norm_currency(tm.group(1))})
     return f
 
@@ -1744,8 +1831,8 @@ def parse_fees(segs: List[dict]) -> dict:
 _G_DEG = jre(r"^(?:MSc|MA|MBA|MRes|MPhil|MEng|MFA|LLM|LL\.M\.?|MS|M\.Sc\.?|MPA|MPP|MIM|MiM|Master(?:'s)?(?: of| in)?|PhD|DPhil|PGDip|PGCert|Postgraduate)\b")
 _G_INST = jre(r'\b(?:University|Universit[\u00e4\u00e9ay]|Institute|College|School|Academy|Polytechnic|Hochschule|Business School)\b')
 _G_META_SPLIT = jre(r'\s+[|\-:\u2013]\s+')
-_G_SPLIT = jre(r'\s+[|\u2013]\s+|\s+-\s+')
-_G_ISPLIT = jre(r'\s+[|\u2013]\s+|\s+-\s+|,\s+|\.\s+')
+_G_SPLIT = jre(r'\s+[|\u2013\u00b7]\s+|\s+-\s+')
+_G_ISPLIT = jre(r'\s+[|\u2013\u00b7]\s+|\s+-\s+|,\s+|\.\s+')
 _G_END = jre(r'[.:]$')
 _G_YOU = jre(r'\bapply\b|\byou\b|\bour\b', 'i')
 _G_AT = jre(r'^(?:at|from)\s+', 'i')
@@ -1837,7 +1924,8 @@ _X_WIN2 = jre(r'window|period|between|open|from', 'i')
 _X_WIN2_GAP = jre(r'^\s*(?:-|to|until|and(?: close[sd]?(?: on)?)?)\s*$', 'i')
 _X_YEAR = jre(r'\d{4}')
 _X_YEAR_COMMA = jre(r'\d{4},?')
-_X_APPLY = jre(r'application|apply', 'i')
+_X_APPLY = jre(r'application|applicants|apply|closing', 'i')
+_X_CLOSING_COLUMN = jre(r'clos|deadline|apply', 'i')
 _X_FOR_WHO = jre(r'^\s*[,(]?\s*(?:for|to) (?:[a-z]+ ){0,3}(?:applicants|students)\)?\s*(?:,|;|and)?', 'i')
 _X_ROUNDISH = jre(r'round|stage|priority', 'i')
 
@@ -1863,14 +1951,24 @@ def extract_dates(segs: List[dict], page_zone: dict, as_of_local: dict, opts: Op
             before_start = raw[k - 1]['end'] if k > 0 else 0
             before = t[before_start:rd['start']]
             after = t[rd['end']:raw[k + 1]['start'] if k + 1 < len(raw) else min(len(t), rd['end'] + 140)]
-            cl = classify(before, after, t, s['heading'])
+            col_head = column_at(s, rd['start'])
+            # a two-column row that names its own date ("Deadline | 15 January 2027") is a fact
+            # with its label, whatever the first row of the table says
+            if col_head:
+                cells = t.split(' | ')
+                if len(cells) == 2 and rd['start'] > len(cells[0]) and classify(cells[0], '', cells[0], '')['category'] != 'other':
+                    col_head = ''
+            cl = classify((col_head + ' | ' if col_head else '') + before, after, t, s['heading'])
             cat = cl['category']
+            # "Priority round (includes the ... Scholarship) | 8 January 2027": a round that carries a scholarship
+            if cat == 'funding' and (round_of(before) or test(_X_CLOSING_COLUMN, col_head)):
+                cat = 'deadline'
             # windows: "from 1 November to 15 December" / "1 October 2026 - 15 January 2027"
             if len(raw) >= 2 and k == 0 and test(_X_WIN1, t) and test(_X_WIN1_GAP, sub(_X_YEAR, t[rd['end']:raw[1]['start']], '', True)) and cat != 'funding':
                 cat = 'open'
             elif len(raw) >= 2 and k == 1 and test(_X_WIN2, t) and test(_X_WIN2_GAP, sub(_X_YEAR_COMMA, t[raw[0]['end']:rd['start']], '', True)) and cat != 'funding':
                 cat = 'deadline'
-            if cat == 'other' and (cl['scores']['deadline'] > 0 or test(_X_APPLY, t + ' ' + s['heading'])):
+            if cat == 'other' and (cl['scores']['deadline'] > 0 or test(_X_APPLY, t + ' ' + s['heading'] + ' ' + col_head)):
                 cat = 'deadline'
             time_text = masked[rd['end']:raw[k + 1]['start'] if k + 1 < len(raw) else len(masked)]
             if rd.get('time'):
@@ -1943,9 +2041,23 @@ _MF_SUBMIT = jre(r'submit[^.]{0,40}application[^.]{0,30}\bby the (?:scholarship 
 _MF_ROUND = jre(r'(?:by|in|before|up to|until)\s+(?:the\s+)?(?:round|stage)\s*(\d|one|two|three|four)\b|(?:round|stage)\s*(\d|one|two|three|four)\s+(?:deadline|or earlier)', 'i')
 
 
+_MF_NAMED = jre(r'\b(?:in|by|during) the (early|priority|first|main|second) round\b', 'i')
+_MF_CONSIDERED = jre(r'considered|eligible|automatically', 'i')
+
+
 def mark_funding_rounds(dates: List[dict], segs: List[dict]) -> None:
     for s in segs:
         t = s['text']
+        if not test(CAT_RE['funding'], t + ' ' + s['heading']):
+            continue
+        named = _MF_NAMED.search(t)
+        if named and test(_MF_CONSIDERED, t):
+            lab = lower(named.group(1))
+            for d in dates:
+                rnd = d.get('round')
+                if d['category'] == 'deadline' and rnd and (lower(rnd['label']) == lab or (rnd.get('n') == 1 and lab in ('first', 'early', 'priority'))):
+                    d['funding'], d['fundingKind'] = True, 'application'
+                    d['note'] = d['note'] or ('keeps you in the running for funding: ' + trim(t)[:120])
         if not test(CAT_RE['funding'], t):
             continue
         if not find_dates(t) and test(_MF_SUBMIT, t):
@@ -1988,13 +2100,13 @@ def read_programme(inp: dict, as_of_local: dict, opts: Optional[dict] = None) ->
     text = clean_text(html_to_text(raw) if is_html else raw)
     segs = segment(text)
     names = guess_title(text, meta, name or None)
-    country = guess_country(text)
     page_zone_found = None
     for s in segs:
         if page_zone_found:
             break
         if find_dates(s['text']) or test(_RP_DEADLINE, s['text']):
             page_zone_found = find_zone(s['text'])
+    country = guess_country(text, (zone_info(page_zone_found['zone']) or {}).get('country') if page_zone_found and not page_zone_found['fixed'] else None)
     if page_zone_found:
         page_zone = {'zone': page_zone_found['zone'], 'source': 'page'}
     elif country and COUNTRY_ZONE.get(country):
@@ -2313,8 +2425,9 @@ def binding_deadline(p: dict, profile: Optional[dict], as_of_ms) -> dict:
         pick = res['earliest'] if res['earliest'] and res['lastChance'] and res['earliest']['ms'] < res['lastChance']['ms'] else (res['lastChance'] or res['earliest'])
     else:
         pick = res['lastChance']
-    if not pick and fund_f and not app_f:
-        pick = fund_f[-1]
+    fund_only = [x for x in fund_f if need_funding or not truthy(x['d'].get('derived'))]
+    if not pick and fund_only and not app_f:
+        pick = fund_only[-1]
     if pick:
         pd = pick['d']
         rnd = pd.get('round')
@@ -2415,6 +2528,11 @@ def check_requirements(p: dict, profile: Optional[dict], binding_ms, as_of_ms=No
         elif truthy(ac.get('gpa')) and have:
             eq = GPA_FOR_CLASS[have]
             out.append({'key': 'degree', 'level': 'meets' if eq >= ac['gpa'] else 'check', 'title': 'Degree', 'text': 'They ask for a GPA of ' + gpa_text(ac) + '. A UK ' + have + ' is usually treated as about ' + js_fixed(eq, 1) + ', but each university converts differently: check their equivalence page.', 'snippet': ac.get('snippet')})
+        elif (truthy(ac.get('grade')) or ac.get('percent') is not None) and have:
+            per = ac.get('percent')
+            theirs = ('a ' + jstr(ac['grade']) + ' average' + (' (' + jstr(per) + '%)' if per is not None else '')) if truthy(ac.get('grade')) else 'an average of ' + jstr(per) + '%'
+            out.append({'key': 'degree', 'level': 'check', 'title': 'Degree', 'text': 'They ask for ' + theirs + ' on their own grading scale. Grades convert differently between countries: look up their equivalence for a '
+                        + ('first' if have == 'First' else have) + pct + ' before you pay the fee.', 'snippet': ac.get('snippet')})
         else:
             out.append({'key': 'degree', 'level': 'check', 'title': 'Degree', 'text': 'Entry requirement found but your degree result is not filled in under Your details.', 'snippet': ac.get('snippet')})
     e = p.get('english')
@@ -2626,11 +2744,13 @@ def referee_letters(analysis: dict, profile: Optional[dict], opts: Optional[dict
         subject = 'Reference request: ' + jstr(n) + ' application' + ('' if n == 1 else 's') + ', first due ' + sub(_YEAR_END, fmt_day(utc_to_local(rtz, first['dueMs'])), '', True)
         lines += ['Dear ' + salutation(r.get('name')) + ',', '', 'Thank you again for agreeing to support my applications. To make this as easy as I can, here is everything in one place.', '']
         portal = len([e for e in entries if e['method'] == 'portal'])
-        if portal:
-            emails = ('Each' if portal == n else jstr(portal) + ' of them') + ' will email you ' + ('its' if portal == 1 else 'their') + ' own link once I register you, so please look out for ' + ('that email' if portal == 1 else jstr(portal) + ' separate emails') + ' (they sometimes land in junk).'
-            lines.append('I am applying to ' + jstr(n) + ' programme' + ('' if n == 1 else 's') + '. ' + emails)
+        if n == 1:
+            lines.append('I am applying to one programme that needs your reference' + ('. The university will email you its own link once I register you, so please look out for that email (it sometimes lands in junk).' if portal else '.'))
+        elif portal:
+            emails = ('Each' if portal == n else 'One of them' if portal == 1 else jstr(portal) + ' of them') + ' will email you ' + ('its' if portal == 1 else 'their') + ' own link once I register you, so please look out for ' + ('that email' if portal == 1 else jstr(portal) + ' separate emails') + ' (they sometimes land in junk).'
+            lines.append('I am applying to ' + jstr(n) + ' programmes. ' + emails)
         else:
-            lines.append('I am applying to ' + jstr(n) + ' programme' + ('' if n == 1 else 's') + '.')
+            lines.append('I am applying to ' + jstr(n) + ' programmes.')
         regs = sorted(e['registerByDay'] for e in entries if e['method'] == 'portal')
         first_reg = regs[0] if regs else None
         late_ones = len([e for e in entries if e['late']])
@@ -2639,7 +2759,7 @@ def referee_letters(analysis: dict, profile: Optional[dict], opts: Optional[dict
         elif first_reg:
             lines.append('The first should arrive by ' + fmt_day(tt_local(first_reg), True) + '.')
         if late_ones:
-            lines.append('I am sorry that ' + ('one of them comes' if late_ones == 1 else jstr(late_ones) + ' of them come') + ' with less notice than I would have liked.')
+            lines.append('I am sorry that ' + ('this comes' if n == 1 else 'one of them comes' if late_ones == 1 else 'they all come' if late_ones == n else jstr(late_ones) + ' of them come') + ' with less notice than I would have liked.')
         lines.append('')
         for i, e in enumerate(entries):
             due = utc_to_local(rtz, e['dueMs'])
@@ -2787,6 +2907,18 @@ def _topic_label(k: str) -> str:
     return next(t for t in TOPICS if t['key'] == k)['label'].lower()
 
 
+_TP_FRAME_OPEN = jre(r'^(?:dear|to whom|re:|subject:)', 'i')
+_TP_GREETING = jre(r'^(?:dear|to whom)', 'i')
+_TP_SIGN_OFF = jre(r'^(?:yours|kind regards|best wishes|with (?:many )?thanks|many thanks|sincerely|regards|best)\b', 'i')
+_TP_SENTENCE_END = jre(r'[.!?]$')
+
+
+def _is_frame(para: str) -> bool:
+    """A greeting, title or sign-off: short, or not ending like a sentence."""
+    w = count_words(para)
+    return (test(_TP_FRAME_OPEN, para) and w <= 14) or (test(_TP_SIGN_OFF, para) and w <= 12) or (w <= 10 and not test(_TP_SENTENCE_END, para))
+
+
 def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> dict:
     """Which paragraphs of a draft to keep, rewrite, trim or cut to meet one programme's limit."""
     stmt = (p.get('documents') or {}).get('statement')
@@ -2808,6 +2940,11 @@ def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> d
                 if lower(n) not in own and n not in others:
                     others.append(n)
     covered = set()
+    # greetings, titles and sign-offs frame the letter: kept, never counted as the opening
+    frames = [_is_frame(para) for para in paras]
+    body = [i for i in range(len(paras)) if not frames[i]]
+    first_body = body[0] if body else -1
+    last_body = body[-1] if len(body) > 2 else -1
     rows = []
     for i, para in enumerate(paras):
         topics = topics_in_text(para)
@@ -2815,9 +2952,11 @@ def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> d
         asked_here = [k for k in topics if k in asked]
         fresh = [k for k in asked_here if k not in covered]
         covered.update(fresh)
-        if i == 0:
-            role, reason = 'keep', 'Opening: sets out why you are applying.'
-        elif i == len(paras) - 1 and len(paras) > 2:
+        if frames[i]:
+            role, reason = 'frame', 'Greeting.' if test(_TP_GREETING, para) else 'Sign-off.' if i > first_body else 'Title.'
+        elif i == first_body:
+            role, reason = 'keep', 'Opening: sets out why you are applying.' + (' Also answers: ' + ', '.join(_topic_label(k) for k in fresh) + '.' if fresh else '')
+        elif i == last_body:
             role, reason = 'keep', 'Closing.'
         elif fresh:
             role, reason = 'keep', 'Answers: ' + ', '.join(_topic_label(k) for k in fresh) + '.'
@@ -2855,6 +2994,58 @@ def tailor_plan(text: Any, p: dict, all_progs: Optional[List[dict]] = None) -> d
     trim_pct = math.ceil((after - target) / after * 100) if target is not None and after > target else 0
     return {'unit': unit, 'total': total, 'target': target, 'rows': rows, 'cuts': cuts, 'after': after, 'trimPct': trim_pct, 'missing': [k for k in asked if k not in covered],
             'shortened': '\n\n'.join(x for i, x in enumerate(paras) if i not in cuts) + '\n'}
+
+
+_SO_BRACKETS = jre(r'\([^)]*\)')
+_SO_ABBREVIATION = jre(r'^(?:M\.?Sc\.?|M\.?A\.?|MPhil|MRes|MBA|M\.?Eng\.?|LLM|MPH|MPA|MPP|MFA|M\.?Ed\.?|M\.?S\.?|PGDip|PGCert|PhD|DPhil)(?=\s|$)\s*', 'i')
+_SO_MASTER_OF_FIELD_IN = jre(r"^Master(?:'s|s)?\s+(?:of|in)\s+(?:Science|Arts|Research|Philosophy|Engineering|Laws|Education|Fine Arts)\s+(?:in|of)\s+", 'i')
+_SO_MASTER = jre(r"^Master(?:'s|s)?(?:\s+(?:of|in))?\s+", 'i')
+_SO_BARE_FIELD = jre(r"^(?:Science|Arts|Research|Philosophy|Engineering|Laws|Education|Master(?:'s|s)?)$", 'i')
+_SO_IN_OF = jre(r'^(?:in|of)\s+', 'i')
+
+
+def subject_of(title: Any) -> str:
+    """'Master of Science in Environmental Economics' gives 'Environmental Economics' ('' when too short to match on)."""
+    t = trim(sub(_SPACES, sub(_SO_BRACKETS, jstr(title) if truthy(title) else '', ' '), ' '))
+    # "MSc", "M.Sc.", "MPhil in ...": a degree abbreviation as a whole word
+    t = sub(_SO_ABBREVIATION, t, '', True)
+    # "Master of Science in X" keeps X; "Master of Public Health" keeps "Public Health"
+    t = sub(_SO_MASTER_OF_FIELD_IN, t, '', True)
+    t = sub(_SO_MASTER, t, '', True)
+    t = trim(sub(_SO_IN_OF, t, '', True))
+    if test(_SO_BARE_FIELD, t):
+        return ''
+    return t if len(t) >= 5 else ''
+
+
+def _draft_names(p: dict) -> List[str]:
+    n = distinctive_names(p)
+    return n[1:] if len(n) > 1 else n
+
+
+def draft_programmes_by_name(name: Any, programmes: List[dict]) -> List[dict]:
+    """Programmes whose university a draft's name gives ("statement for Coldwater", "tavistrand-personal-statement.docx")."""
+    nm = lower(name if truthy(name) else '')
+    return [p for p in programmes if any(lower(w) in nm for w in _draft_names(p))]
+
+
+def guess_draft_programmes(name: Any, text: Any, programmes: List[dict]) -> List[str]:
+    """Which programme is a draft for? Its name or file name first, otherwise the university it names most often."""
+    by_name = draft_programmes_by_name(name, programmes)
+    if by_name:
+        return [p['id'] for p in by_name]
+    body = to_js(jstr(text)) if truthy(text) else ''
+    best, best_n = None, 0
+    for p in programmes:
+        n = sum(count_matches(_name_re(w), body) for w in _draft_names(p))
+        # the subject counts double: a statement names what it wants to study more reliably
+        # than where (a university it names may be one it studied at before)
+        subj = subject_of(p.get('title'))
+        if subj:
+            n += 2 * count_matches(_name_re(subj), body)
+        if n > best_n:
+            best, best_n = p, n
+    return [best['id']] if best else []
 
 
 def statement_plan(programmes: List[dict]) -> dict:
@@ -3350,7 +3541,7 @@ TRACKER_FIELDS = [
     ['deadline', ['deadline', 'closing date', 'close date', 'closes', 'due', 'due date', 'apply by', 'date']],
     ['time', ['time', 'deadline time', 'closing time']],
     ['zone', ['time zone', 'timezone', 'tz', 'zone']],
-    ['status', ['status', 'stage', 'progress', 'state', 'where i am']],
+    ['status', ['status', 'stage', 'progress', 'state', 'where i am', 'where i m at', 'where im at', 'where i am at', 'my status', 'done']],
     ['fee', ['fee', 'application fee', 'cost', 'app fee']],
     ['url', ['link', 'url', 'website', 'portal', 'page', 'web']],
     ['notes', ['notes', 'note', 'comments', 'comment', 'remarks', 'to do', 'todo']],
@@ -3574,11 +3765,19 @@ def name_tokens(s: Any) -> List[str]:
     return [w for w in _SPACES.split(sub(_NT_NON, lower(s), ' ')) if len(w) > 1 and not test(GENERIC_NAME_WORDS, w) and not test(_NT_DEGREE, w)]
 
 
+def token_match(a: str, b: str) -> bool:
+    """"env" and "environmental", "sci" and "science": a short word that starts a longer one counts."""
+    if a == b:
+        return True
+    s, l = (a, b) if len(a) < len(b) else (b, a)
+    return len(s) >= 3 and l.startswith(s)
+
+
 def similarity(a: Any, b: Any) -> float:
     A, B = name_tokens(a), name_tokens(b)
     if not A or not B:
         return 0
-    inter = len([w for w in A if w in B])
+    inter = len([w for w in A if any(token_match(w, v) for v in B)])
     return inter / min(len(A), len(B))
 
 
@@ -3611,7 +3810,7 @@ def merge_tracker(existing: List[dict], incoming: List[dict]) -> dict:
         A, B = toks(a), toks(b)
         if not A or not B:
             return 0
-        return len([w for w in A if w in B]) / min(len(A), len(B))
+        return len([w for w in A if any(token_match(w, v) for v in B)]) / min(len(A), len(B))
     for t in incoming:
         best, best_score = None, 0
         for p in existing:

@@ -1,8 +1,9 @@
 """The Python model must agree with src/model.js field by field.
 
 Runs `node ../tests/dump_model.js`, builds the same dump in Python from the same
-inputs (tests/sample_inputs.js and the messy case in tests/dump_model.js) and
-compares them. Skipped when Node.js is not installed.
+inputs (tests/sample_inputs.js, the messy case and the second applicant in
+tests/fixtures/second-applicant, with and without funding) and compares them.
+Skipped when Node.js is not installed.
 """
 
 import json
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMPANION = os.path.dirname(HERE)
@@ -131,7 +133,57 @@ def dump(inputs: dict) -> dict:
     })
 
 
-CASES = {'sample': sample_inputs, 'messy': messy_inputs}
+SECOND = ('tests', 'fixtures', 'second-applicant')
+
+
+def second_inputs(need_funding: bool) -> dict:
+    """The second applicant (tests/fixtures/second-applicant), built as secondInputs() in tests/dump_model.js builds it."""
+    profile = json.loads(read(*SECOND, 'profile.json'))
+    profile['needFunding'] = need_funding
+    pages = [{'name': f, 'text': read(*SECOND, 'pages', f)} for f in sorted(os.listdir(os.path.join(ROOT, *SECOND, 'pages')))]
+    return {'asOf': '2026-12-02T09:00', 'pages': pages, 'tracker': read(*SECOND, 'applications.csv'), 'referees': read(*SECOND, 'referees.csv'), 'profile': profile}
+
+
+def docx_fixture_text(*parts: str) -> str:
+    with zipfile.ZipFile(os.path.join(ROOT, *parts)) as z:
+        return FC.docx_xml_to_text(z.read('word/document.xml').decode('utf-8'))
+
+
+SUBJECTS = ['Master of Science in Environmental Economics', 'Master of Data Science', 'MSc Behavioural Science', 'MPhil in Development Studies (full time)', 'MSc',
+            "Master's in Public Policy", 'MA (Hons) History of Art', 'M.Sc. Physics', 'PGCert. Teaching and Learning', 'Master of Business Administration (MBA)', 'MSc in  Applied\nStatistics', '', None,
+            'Master of Public Health', 'Master of Science', 'Masters in Law and Finance', 'M.A. English Literature', 'MSc.Finance', 'Master of Arts in Arts', 'MEd Education Leadership', 'Masters']
+# tables: a two-column list of facts, a table with a header row, a blank line inside a table, and rounds with their dates (TABLES in tests/dump_model.js)
+TABLES = [
+    '# MSc Test Studies\nKelda University, Leeds, United Kingdom\n\n| References | Two academic references |\n| Deadline | 15 January 2027 |\n| Decision | by 1 March 2027 |\n',
+    'MSc Example Studies\nExample University, United Kingdom\n\n| Requirement | Detail |\n|---|---|\n| Degree | Upper second-class honours (2:1) |\n| English | IELTS 6.5 overall with 6.0 in each part |\n'
+    '| References | Two academic references |\n| Statement | Personal statement of up to 800 words |\n| Deadline | 15 January 2027 |',
+    'MSc Gap Studies\nGap University, United Kingdom\n\nRound | Closes | Offers released\nPriority | 8 January 2027 | 5 February 2027\n\nMain | 31 March 2027 | 30 April 2027\nApply online.\nFunding | Scholarship deadline\nAward | 15 December 2026',
+    'MSc Rounds\nRound University, Canada\n\n| Round | Closes |\n| Priority | 8 January 2027 |\n| Decision | 5 March 2027 |\n| Interview | 20 February 2027 |\n| Start | 6 September 2027 |',
+]
+LETTER = ('Dear Admissions Committee,\n\nPersonal statement: MSc Applied AI\n\nI want to build tools that help small charities.\n\nAt Aldermoor I led a data project for a food bank.\n\n'
+          'My career goal is to lead an analytics team.\n\nThank you for considering my application.\n\nYours faithfully,\n\nAlex Morrow')
+
+
+def drafting(inputs: dict) -> dict:
+    """Linking drafts to programmes and cut plans that keep greetings, titles and sign-offs (drafting() in tests/dump_model.js)."""
+    progs = FC.build_project(inputs)['project']['programmes']
+    soi = read(*SECOND, 'drafts', 'coldwater-statement-of-intent.txt')
+    docx = docx_fixture_text(*SECOND, 'drafts', 'tavistrand-personal-statement.docx')
+    sample = FC.build_project(sample_inputs())['project']['programmes']
+    return FC.jsonable({
+        'subjects': [FC.subject_of(t) for t in SUBJECTS] + [FC.subject_of(p['title']) for p in progs],
+        'guesses': [FC.guess_draft_programmes(n, t, progs) for n, t in [('coldwater-statement-of-intent.txt', soi), ('my statement.txt', soi), ('tavistrand-personal-statement.docx', docx),
+                                                                         ('draft.docx', docx), ('notes.txt', 'Nothing about any of them.'), ('', ''), ('PENNOCK final.md', ''),
+                                                                         ('statement.txt', 'Environmental Economics, environmental economics and Data Science.')]],
+        'tailor': [[FC.tailor_plan(soi, p, progs), FC.tailor_plan(docx, p, progs)] for p in progs],
+        'tables': [FC.read_programme({'name': 'table.md', 'text': text}, {'y': 2026, 'm': 12, 'd': 2}, {'userZone': 'Europe/London'}) for text in TABLES],
+        'frames': [FC.tailor_plan(LETTER, sample[0], sample), FC.tailor_plan('Title only\n\nAnother short line', sample[0], sample),
+                   FC.tailor_plan('To whom it may concern,\n\nOne real sentence here.', sample[1], sample),
+                   FC.tailor_plan('Kind regards, and thanks again for all your help with the application this year.\n\nBody text ends here.\n\nBest\n\nA. Morrow', sample[2], sample)],
+    })
+
+
+CASES = {'sample': sample_inputs, 'messy': messy_inputs, 'second': lambda: second_inputs(True), 'secondNoFunding': lambda: second_inputs(False)}
 
 
 def js_dump():
@@ -177,6 +229,8 @@ class AgreementTest(unittest.TestCase):
     def check_case(self, name):
         js = self.js[name]
         py = dump(CASES[name]())
+        if name == 'second':
+            py['drafting'] = drafting(CASES[name]())
         self.assertEqual(sorted(js), sorted(py), 'the dumps have different fields')
         for field in js:
             with self.subTest(case=name, field=field):
@@ -188,6 +242,15 @@ class AgreementTest(unittest.TestCase):
 
     def test_messy(self):
         self.check_case('messy')
+
+    def test_second_applicant_with_funding(self):
+        """Tables by round and applicant type, Markdown tables, other currencies, letter grades, draft linking and frames."""
+        self.check_case('second')
+        self.assertEqual(len(self.js['second']['items']), 4, 'three pages and one tracker-only row')
+        self.assertEqual(self.js['second']['drafting']['guesses'][:2], [[self.js['second']['programmes'][0]['id']]] * 2, 'the Coldwater statement, by file name and by text')
+
+    def test_second_applicant_without_funding(self):
+        self.check_case('secondNoFunding')
 
 
 # ------------------------------------------------------------------ loop 6 cases the sample does not reach

@@ -545,7 +545,7 @@ class PlanningTheCut(unittest.TestCase):
     def test_topics_score_phrases_double(self):
         self.assertEqual(FC.topics_in_text('After graduating I hope to join a firm.'), ['career'], 'two phrases and two words')
         self.assertEqual(FC.topics_in_text('My career.'), [], 'one word is not enough')
-        self.assertIn('\u2019s questions', FC.tailor_plan('A\n\nB\n\nC', {'id': 'x', 'topics': ['career'], 'documents': {}}, [])['rows'][1]['reason'])
+        self.assertIn('\u2019s questions', FC.tailor_plan('A one.\n\nB two.\n\nC three.', {'id': 'x', 'topics': ['career'], 'documents': {}}, [])['rows'][1]['reason'])
 
 
 class JavaScriptParity(unittest.TestCase):

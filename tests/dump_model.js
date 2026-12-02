@@ -79,11 +79,71 @@ function extras() {
   };
 }
 
-const CASES = { sample: sampleInputs, messy: messyInputs };
+// The second applicant in tests/fixtures/second-applicant (as tests/second-applicant.test.js builds it).
+const SECOND = path.join(__dirname, 'fixtures', 'second-applicant');
+const readSecond = (...p) => fs.readFileSync(path.join(SECOND, ...p), 'utf8');
+function secondInputs(needFunding) {
+  const profile = JSON.parse(readSecond('profile.json'));
+  profile.needFunding = needFunding;
+  const pages = fs.readdirSync(path.join(SECOND, 'pages')).sort().map((f) => ({ name: f, text: readSecond('pages', f) }));
+  return { asOf: '2026-12-02T09:00', pages, tracker: readSecond('applications.csv'), referees: readSecond('referees.csv'), profile };
+}
+
+// the smallest zip reader that will do: stored or deflated entries with sizes in the local header
+function unzipEntry(buf, wanted) {
+  const zlib = require('zlib');
+  let i = 0;
+  while (i + 30 <= buf.length && buf.readUInt32LE(i) === 0x04034b50) {
+    const method = buf.readUInt16LE(i + 8), size = buf.readUInt32LE(i + 18);
+    const nameLen = buf.readUInt16LE(i + 26), extraLen = buf.readUInt16LE(i + 28);
+    const name = buf.slice(i + 30, i + 30 + nameLen).toString('utf8');
+    const start = i + 30 + nameLen + extraLen;
+    const data = buf.slice(start, start + size);
+    if (name === wanted) return (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf8');
+    i = start + size;
+  }
+  return null;
+}
+
+// Linking drafts to programmes and planning cuts that keep greetings, titles and sign-offs.
+const SUBJECTS = ['Master of Science in Environmental Economics', 'Master of Data Science', 'MSc Behavioural Science', 'MPhil in Development Studies (full time)', 'MSc',
+  "Master's in Public Policy", 'MA (Hons) History of Art', 'M.Sc. Physics', 'PGCert. Teaching and Learning', 'Master of Business Administration (MBA)', 'MSc in  Applied\nStatistics', '', null,
+  'Master of Public Health', 'Master of Science', 'Masters in Law and Finance', 'M.A. English Literature', 'MSc.Finance', 'Master of Arts in Arts', 'MEd Education Leadership', 'Masters'];
+// Tables: a two-column list of facts, a table with a header row, a blank line inside a table, and rounds with their dates.
+const TABLES = [
+  '# MSc Test Studies\nKelda University, Leeds, United Kingdom\n\n| References | Two academic references |\n| Deadline | 15 January 2027 |\n| Decision | by 1 March 2027 |\n',
+  'MSc Example Studies\nExample University, United Kingdom\n\n| Requirement | Detail |\n|---|---|\n| Degree | Upper second-class honours (2:1) |\n| English | IELTS 6.5 overall with 6.0 in each part |\n' +
+    '| References | Two academic references |\n| Statement | Personal statement of up to 800 words |\n| Deadline | 15 January 2027 |',
+  'MSc Gap Studies\nGap University, United Kingdom\n\nRound | Closes | Offers released\nPriority | 8 January 2027 | 5 February 2027\n\nMain | 31 March 2027 | 30 April 2027\nApply online.\nFunding | Scholarship deadline\nAward | 15 December 2026',
+  'MSc Rounds\nRound University, Canada\n\n| Round | Closes |\n| Priority | 8 January 2027 |\n| Decision | 5 March 2027 |\n| Interview | 20 February 2027 |\n| Start | 6 September 2027 |',
+];
+const LETTER = 'Dear Admissions Committee,\n\nPersonal statement: MSc Applied AI\n\nI want to build tools that help small charities.\n\nAt Aldermoor I led a data project for a food bank.\n\n' +
+  'My career goal is to lead an analytics team.\n\nThank you for considering my application.\n\nYours faithfully,\n\nAlex Morrow';
+function drafting(inputs) {
+  const progs = FC.buildProject(inputs).project.programmes;
+  const soi = readSecond('drafts', 'coldwater-statement-of-intent.txt');
+  const docx = FC.docxXmlToText(unzipEntry(fs.readFileSync(path.join(SECOND, 'drafts', 'tavistrand-personal-statement.docx')), 'word/document.xml'));
+  const sample = FC.buildProject(sampleInputs()).project.programmes;
+  return {
+    subjects: SUBJECTS.map((t) => FC.subjectOf(t)).concat(progs.map((p) => FC.subjectOf(p.title))),
+    guesses: [['coldwater-statement-of-intent.txt', soi], ['my statement.txt', soi], ['tavistrand-personal-statement.docx', docx], ['draft.docx', docx],
+      ['notes.txt', 'Nothing about any of them.'], ['', ''], ['PENNOCK final.md', ''], ['statement.txt', 'Environmental Economics, environmental economics and Data Science.']].map(([n, t]) => FC.guessDraftProgrammes(n, t, progs)),
+    tailor: progs.map((p) => [FC.tailorPlan(soi, p, progs), FC.tailorPlan(docx, p, progs)]),
+    tables: TABLES.map((text) => FC.readProgramme({ name: 'table.md', text }, { y: 2026, m: 12, d: 2 }, { userZone: 'Europe/London' })),
+    frames: [FC.tailorPlan(LETTER, sample[0], sample), FC.tailorPlan('Title only\n\nAnother short line', sample[0], sample), FC.tailorPlan('To whom it may concern,\n\nOne real sentence here.', sample[1], sample),
+      FC.tailorPlan('Kind regards, and thanks again for all your help with the application this year.\n\nBody text ends here.\n\nBest\n\nA. Morrow', sample[2], sample)],
+  };
+}
+
+const CASES = { sample: sampleInputs, messy: messyInputs, second: () => secondInputs(true), secondNoFunding: () => secondInputs(false) };
 if (require.main === module) {
   const which = process.argv[2];
   const out = {};
-  for (const k of Object.keys(CASES)) if (!which || which === k) out[k] = dump(CASES[k]());
+  for (const k of Object.keys(CASES)) {
+    if (which && which !== k) continue;
+    out[k] = dump(CASES[k]());
+    if (k === 'second') out[k].drafting = drafting(CASES[k]());
+  }
   process.stdout.write(JSON.stringify(out, null, 1));
 }
-module.exports = { dump, CASES, messyInputs };
+module.exports = { dump, CASES, messyInputs, secondInputs };

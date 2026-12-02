@@ -8,7 +8,7 @@ Run from inside companion/:
     python3 -m final_call board plan.json
     python3 -m final_call digest plan.json --days 7
     python3 -m final_call export plan.json --out exports
-    python3 -m final_call check-drafts plan.json ../data/sample/drafts --out drafts-report.md
+    python3 -m final_call check-drafts plan.json ../data/sample/drafts --cut-to shortened
     python3 -m final_call recheck plan.json ../data/sample/pages
     python3 -m final_call report plan.json -o report.html
 
@@ -74,7 +74,8 @@ def sniff(data: bytes, name: str) -> Optional[str]:
         return None
     if data.startswith(b'PK\x03\x04'):
         try:
-            names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                names = z.namelist()
         except (zipfile.BadZipFile, ValueError):
             names = []
         if any(n.startswith('word/') for n in names) or name.lower().endswith('.docx'):
@@ -205,25 +206,14 @@ def short_name(p: dict) -> str:
 
 
 # ------------------------------------------------------------------ matching drafts and pages
-def _words(s: str) -> str:
-    return ' ' + re.sub(r'[^a-z0-9\u00c0-\u024f]+', ' ', s.lower()).strip() + ' '
-
-
 def match_draft(name: str, text: str, programmes: List[dict]) -> Tuple[List[dict], str]:
-    """Programmes a draft is for: by a distinctive name in its file name, else by the names it mentions."""
-    fn = _words(os.path.splitext(name)[0])
-    hits = [p for p in programmes if any(_words(out(nm)).strip() and _words(out(nm)) in fn for nm in M.distinctive_names(p))]
+    """Programmes a draft is for, linked as the browser app links them (model.guess_draft_programmes):
+    a university in its file name, else the university or subject it names most often."""
+    hits = M.draft_programmes_by_name(name, programmes)
     if hits:
         return hits, 'file name'
-    js = M.to_js(text)
-    counts = []
-    for p in programmes:
-        names = M.distinctive_names(p)
-        counts.append((sum(M.count_matches(M._name_re(nm), js) for nm in (names[1:] or names)), p))
-    top = max([c for c, _ in counts] + [0])
-    if not top:
-        return [], ''
-    return [p for c, p in counts if c == top], 'the university it names'
+    ids = M.guess_draft_programmes(name, text, programmes)
+    return [p for p in programmes if p['id'] in ids], ('the university or subject it names most' if ids else '')
 
 
 def programme_key(p: dict) -> str:
@@ -464,7 +454,7 @@ def draft_findings(c: dict, p: dict) -> List[Tuple[str, str]]:
     return [(out(k), out(v)) for k, v in lines]
 
 
-CUT_ROLES = {'keep': 'Keep', 'rewrite': 'Rewrite', 'trim': 'Trim', 'cut': 'Cut first'}
+CUT_ROLES = {'keep': 'Keep', 'frame': 'Keep (frame)', 'rewrite': 'Rewrite', 'trim': 'Trim', 'cut': 'Cut first'}
 
 
 def _and_list(numbers: List[int]) -> str:
@@ -491,12 +481,37 @@ def cut_plan_lines(t: dict) -> List[str]:
     return [out(l) for l in lines]
 
 
+def _same_folder(a: str, b: str) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def shortened_name(draft_name: str, p: dict, taken: set) -> str:
+    """DRAFT-for-UNIVERSITY.txt, or DRAFT-EXT-for-UNIVERSITY.txt when another draft (a.txt and a.docx) already took that name."""
+    base, ext = os.path.splitext(draft_name)
+    name = '%s-for-%s.txt' % (base, slug(short_inst(p), 'programme'))
+    if name.lower() in taken:
+        name = '%s-%s-for-%s.txt' % (base, slug(ext, 'draft'), slug(short_inst(p), 'programme'))
+    taken.add(name.lower())
+    return name
+
+
 def cmd_check_drafts(args) -> int:
+    if args.cut_to and _same_folder(args.cut_to, args.drafts_dir):
+        raise UserError('--cut-to %s is the drafts folder itself. Give another folder (for example --cut-to shortened), so a shortened copy can never replace a draft '
+                        'and is not read as a draft next time.' % args.cut_to)
+    report_path = args.out or (os.path.join(args.cut_to, 'drafts-report.md') if args.cut_to else None)
     project = load_plan(args.plan)
     programmes = project['programmes']
     if not programmes:
         raise UserError('%s has no programmes to check drafts against: run extract first.' % args.plan)
     drafts, skipped = scan_folder(args.drafts_dir, DRAFT_EXTS, 'drafts')
+    inputs = {os.path.normcase(os.path.realpath(os.path.join(args.drafts_dir, d['name']))) for d in drafts}
+    if report_path and os.path.normcase(os.path.realpath(report_path)) in inputs:
+        raise UserError('--out %s is one of the drafts: give another file for the report.' % report_path)
+    taken: set = set()
     for name, why in skipped:
         say('  skipped %s: %s.' % (name, why))
     if not drafts:
@@ -530,12 +545,17 @@ def cmd_check_drafts(args) -> int:
                     say('      ' + line)
                 md += [plan[0], ''] + ['%s' % line for line in plan[1:]] + ['']
             if args.cut_to:
-                name = '%s-for-%s.txt' % (os.path.splitext(d['name'])[0], slug(short_inst(p), 'programme'))
-                write_text(os.path.join(args.cut_to, name), t['shortened'])
-                say('    Wrote %s: %s %s%s.' % (os.path.join(args.cut_to, name), M.locale_num(t['after']), t['unit'],
+                path = os.path.join(args.cut_to, shortened_name(d['name'], p, taken))
+                if os.path.normcase(os.path.realpath(path)) in inputs:  # belt and braces: never write over a draft
+                    raise UserError('Not writing %s: a draft of that name was read from %s. Give --cut-to another folder.' % (path, args.drafts_dir))
+                write_text(path, t['shortened'])
+                say('    Wrote %s: %s %s%s.' % (path, M.locale_num(t['after']), t['unit'],
                                           ', paragraph%s %s cut' % ('s' if len(t['cuts']) > 1 else '', _and_list([i + 1 for i in t['cuts']])) if t['cuts'] else ', nothing cut'))
-    write_text(args.out, '\n'.join(md))
-    say('', 'Wrote the report to %s.' % args.out)
+    if report_path:
+        write_text(report_path, '\n'.join(md))
+        say('', 'Wrote the report to %s.' % report_path)
+    else:
+        say('', 'To keep these findings as a Markdown file, add --out FILE (or --cut-to DIR, which puts drafts-report.md beside the shortened drafts).')
     return 0
 
 
@@ -643,8 +663,9 @@ def build_parser() -> Parser:
     p = sub.add_parser('check-drafts', help='check statement drafts against the programmes', description='Check every .txt, .md and .docx draft in DRAFTS_DIR: length against the limit in the programme\'s own unit, other universities\' names left in, placeholders, whether it names the right university and which asked-for topics it misses.')
     p.add_argument('plan', metavar='PLAN', help='plan file (.json)')
     p.add_argument('drafts_dir', metavar='DRAFTS_DIR', help='folder of drafts')
-    p.add_argument('--out', default='drafts-report.md', metavar='FILE', help='Markdown report to write (default drafts-report.md)')
-    p.add_argument('--cut-to', metavar='DIR', help='also write the shortened version of each draft for each programme there, as DRAFT-for-UNIVERSITY.txt (the cut plan\'s paragraphs left out)')
+    p.add_argument('--out', metavar='FILE', help='also write the findings as a Markdown report to FILE (with --cut-to and no --out, it goes to DIR/drafts-report.md)')
+    p.add_argument('--cut-to', metavar='DIR', help='also write the shortened version of each draft for each programme there, as DRAFT-for-UNIVERSITY.txt (the cut plan\'s paragraphs left out); '
+                   'it must not be the drafts folder, so no draft is ever replaced')
     p.set_defaults(func=cmd_check_drafts)
 
     p = sub.add_parser('recheck', help='compare freshly saved pages with the plan', description='Read the pages in PAGES_DIR again and say what changed since the plan was made, in the same words as the browser app: dates added, removed or moved (with their times and zones), statement limits and questions, references, documents, fees and entry requirements. Exit status 0 means no changes, 2 means changes were found.')
