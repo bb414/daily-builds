@@ -137,9 +137,33 @@ def deep(v: Any, f) -> Any:
     return v
 
 
+class _Undefined:
+    """JavaScript's undefined, for a field missing from a plan: prints as 'undefined', is false."""
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return 'undefined'
+
+    def __bool__(self) -> bool:
+        return False
+
+
+UNDEFINED = _Undefined()
+
+
+def jget(d: Any, k: str) -> Any:
+    """d.k as JavaScript reads it: UNDEFINED when the key is missing."""
+    return d[k] if isinstance(d, dict) and k in d else UNDEFINED
+
+
+def jjoin(sep: str, arr: list) -> str:
+    """Array.prototype.join: null and undefined become empty strings."""
+    return sep.join('' if x is None or x is UNDEFINED else jstr(x) for x in arr)
+
+
 def truthy(v: Any) -> bool:
     """JavaScript truthiness: empty lists and objects are true, NaN is false."""
-    if v is None or v is False:
+    if v is None or v is False or v is UNDEFINED:
         return False
     if isinstance(v, (int, float)):
         return v == v and v != 0
@@ -180,6 +204,8 @@ def jstr(v: Any) -> str:
     """JavaScript String(v)."""
     if v is None:
         return 'null'
+    if v is UNDEFINED:
+        return 'undefined'
     if v is True:
         return 'true'
     if v is False:
@@ -544,15 +570,17 @@ def abbr_at(zone, ms) -> str:
 
 
 def local_to_utc(zone, y, m, d, hh, mi):
+    """A local time to an instant. In the hour that happens twice when clocks go back, the
+    earlier moment is used (the safe reading of a deadline). A time skipped when clocks
+    go forward is read with the offset from before the change."""
     base = date_utc(y, m - 1 if not _bad(m) else NAN, d, hh, mi)
     z = zone_info(zone) or ZONES['UTC']
-    guess = base - z['std'] * MIN
-    off = offset_at(zone, guess)
-    t = base - off * MIN
-    off2 = offset_at(zone, t)
-    if off2 != off:
-        t = base - off2 * MIN
-    return t
+    best = None
+    for o in (z['std'] + 60, z['std']):
+        t = base - o * MIN
+        if offset_at(zone, t) == o and (best is None or t < best):
+            best = t
+    return best if best is not None else base - z['std'] * MIN
 
 
 def utc_to_local(zone, ms) -> dict:
@@ -2914,8 +2942,8 @@ def decision_chase_email(p: dict, arrival: dict, profile: Optional[dict]) -> dic
     """A polite email to admissions when a decision is two weeks late."""
     me = squash(profile.get('name') if profile else None) or 'Your name'
     sent = fmt_day(tt_local(jstr(arrival['submittedOn'])), True) if truthy(arrival.get('submittedOn')) else 'earlier this season'
-    return {'subject': 'Application update: ' + jstr(p.get('title')) + (', ' + me if me != 'Your name' else ''),
-            'body': '\n'.join(['Dear Admissions team,', '', 'I applied for the ' + jstr(p.get('title')) + ' on ' + sent + '. I understand you are busy at this time of year, and I would be grateful to know when I might expect a decision, or whether you need anything else from me.',
+    return {'subject': 'Application update: ' + jstr(jget(p, 'title')) + (', ' + me if me != 'Your name' else ''),
+            'body': '\n'.join(['Dear Admissions team,', '', 'I applied for the ' + jstr(jget(p, 'title')) + ' on ' + sent + '. I understand you are busy at this time of year, and I would be grateful to know when I might expect a decision, or whether you need anything else from me.',
                                '', 'Thank you for your help.', '', 'Kind regards,', me])}
 
 
@@ -2983,7 +3011,7 @@ def analyse(project: dict, now_ms=None) -> dict:
         it['status'] = status_info(p.get('status'))
         it['checks'] = check_requirements(p, prof, it['bindingMs'], as_of_ms)
         if truthy(p.get('trackerDeadline')) and truthy(it['bindingMs']) and it['status']['open']:
-            b_theirs = local_day_of(it['bindingMs'], p['zone'])
+            b_theirs = local_day_of(it['bindingMs'], p.get('zone'))
             td = jstr(p['trackerDeadline'])
             if td > b_theirs:
                 it['checks'].insert(0, {'key': 'tracker', 'level': 'check', 'title': 'Your tracker', 'text': 'Your own tracker says ' + fmt_day(tt_local(td)) + ', but the date that binds is ' + fmt_day(tt_local(b_theirs)) + ' (' + it['deadline']['short'] + '). Update your tracker.', 'snippet': 'From your tracker'})
@@ -3007,7 +3035,7 @@ def analyse(project: dict, now_ms=None) -> dict:
             names = []
             for rid in it['refIds']:
                 r = _find(refs, 'id', rid)
-                names.append(r['name'] if r else rid)
+                names.append(jget(r, 'name') if r else rid)
             if it['refNeed']['count'] > 0 and truthy(it['refDueMs']):
                 lead = 0
                 for rid in it['refIds']:
@@ -3016,8 +3044,8 @@ def analyse(project: dict, now_ms=None) -> dict:
                 lead = lead if truthy(lead) else 21
                 method = (p.get('references') or {}).get('method')
                 add('referees', it['refDueMs'] - lead * DAY, 'Ask referees for letters' if method == 'upload' else 'Register referees in the portal',
-                    ', '.join(jstr(x) for x in names) + ' (' + jstr(lead) + " days' notice)" if names else 'No referee assigned yet')
-                add('chase', it['refDueMs'] - chase_days * DAY, 'Chase any missing references', ', '.join(jstr(x) for x in names))
+                    jjoin(', ', names) + ' (' + jstr(lead) + " days' notice)" if names else 'No referee assigned yet')
+                add('chase', it['refDueMs'] - chase_days * DAY, 'Chase any missing references', jjoin(', ', names))
             tr = docs.get('transcript')
             if tr and tr.get('status') == 'required' and any(n in ('official', 'certified copies') for n in tr.get('notes') or []):
                 notes = tr.get('notes') or []
@@ -3080,7 +3108,7 @@ def analyse(project: dict, now_ms=None) -> dict:
             reg = it['refDueMs'] - lead * DAY
             pr = it['p'].get('references') or {}
             due = pr.get('due') or {}
-            entries.append({'programmeId': it['p']['id'], 'title': it['p'].get('title'), 'institution': it['p'].get('institution'), 'zone': it['p'].get('zone'),
+            entries.append({'programmeId': it['p']['id'], 'title': jget(it['p'], 'title'), 'institution': jget(it['p'], 'institution'), 'zone': jget(it['p'], 'zone'),
                             'dueMs': it['refDueMs'], 'method': pr.get('method') or 'portal',
                             'registerByDay': local_day_of(reg, tz), 'chaseDay': local_day_of(it['refDueMs'] - chase_days * DAY, tz),
                             'late': reg < as_of_ms,
@@ -3158,13 +3186,14 @@ def analyse(project: dict, now_ms=None) -> dict:
     headline = None
     if first:
         fl = utc_to_local(tz, first['bindingMs'])
-        tl = utc_to_local(first['p']['zone'], first['bindingMs'])
+        fz = jget(first['p'], 'zone')
+        tl = utc_to_local(fz, first['bindingMs'])
         fin = first['deadline']['final']
         gap = js_round((fin['ms'] - first['bindingMs']) / DAY) if fin and fin['ms'] > first['bindingMs'] + DAY else 0
-        headline = {'programmeId': first['p']['id'], 'title': first['p'].get('title'), 'institution': first['p'].get('institution'), 'kind': first['deadline']['kind'],
+        headline = {'programmeId': first['p']['id'], 'title': jget(first['p'], 'title'), 'institution': jget(first['p'], 'institution'), 'kind': first['deadline']['kind'],
                     'yourDay': fmt_day(fl, True), 'yourTime': fmt_time(fl), 'yourAbbr': fl['abbr'], 'theirTime': fmt_time(tl), 'theirAbbr': tl['abbr'],
-                    'theirZoneLabel': (zone_info(first['p']['zone']) or {}).get('label') or first['p']['zone'],
-                    'sameZone': offset_at(first['p']['zone'], first['bindingMs']) == offset_at(tz, first['bindingMs']), 'daysBeforeCourse': gap, 'leftMs': first['bindingMs'] - as_of_ms}
+                    'theirZoneLabel': (zone_info(fz) or {}).get('label') or fz,
+                    'sameZone': offset_at(fz, first['bindingMs']) == offset_at(tz, first['bindingMs']), 'daysBeforeCourse': gap, 'leftMs': first['bindingMs'] - as_of_ms}
     week_end = local_day_of(as_of_ms + 7 * DAY, tz)
     summary = {
         'count': len(items),
@@ -3274,7 +3303,7 @@ _CSV_QUOTE = jre(r'[",\n\r]')
 
 
 def csv_cell(v: Any) -> str:
-    s = '' if v is None else jstr(v)
+    s = '' if v is None or v is UNDEFINED else jstr(v)
     if test(_CSV_FORMULA, s) and not test(_CSV_NUMBER, s):
         s = "'" + s
     return '"' + s.replace('"', '""') + '"' if test(_CSV_QUOTE, s) else s
@@ -3529,13 +3558,46 @@ def similarity(a: Any, b: Any) -> float:
     return inter / min(len(A), len(B))
 
 
+_AC_NON = jre(r'[^a-z0-9\u00c0-\u024f ]+')
+_AC_SKIP = jre(r'^(and|of|the|for|in|with|msc|ma|mba|ms|mres|mphil|llm|pgdip|pgcert|degree|programme|program|course)$')
+_AC_LETTERS = jre(r'^[a-z]+$')
+
+
+def acronym_of(tokens: List[str], title: Any) -> bool:
+    """'AI' in one title and 'Artificial Intelligence' in the other, 'MTE' and 'Management, Technology and Economics'."""
+    words = [w for w in _SPACES.split(sub(_AC_NON, lower(title), ' ')) if w and not test(_AC_SKIP, w)]
+    initials = ''.join(w[:1] for w in words)
+    return any(2 <= len(a) <= 5 and test(_AC_LETTERS, a) and a in initials and a not in words for a in tokens)
+
+
 def merge_tracker(existing: List[dict], incoming: List[dict]) -> dict:
+    """Tracker rows are matched only against the programmes you already had (each name is
+    split into words once), so a long tracker merges quickly and its own rows stay separate."""
     merged = existing[:]
     report: Dict[str, list] = {'matched': [], 'added': [], 'differences': []}
+    cache: Dict[str, List[str]] = {}
+
+    def toks(s):
+        s = _text(s)
+        if s not in cache:
+            cache[s] = name_tokens(s)
+        return cache[s]
+
+    def sim(a, b):
+        A, B = toks(a), toks(b)
+        if not A or not B:
+            return 0
+        return len([w for w in A if w in B]) / min(len(A), len(B))
     for t in incoming:
         best, best_score = None, 0
-        for p in merged:
-            s = similarity(p.get('institution'), t.get('institution')) * 0.6 + similarity(p.get('title'), t.get('title')) * 0.4
+        for p in existing:
+            ts = sim(p.get('title'), t.get('title'))
+            if ts == 0 and (acronym_of(toks(p.get('title')), t.get('title')) or acronym_of(toks(t.get('title')), p.get('title'))):
+                ts = 0.5
+            # two different programmes at the same university: titles with no word in common never match
+            if ts == 0 and toks(p.get('title')) and toks(t.get('title')):
+                continue
+            s = sim(p.get('institution'), t.get('institution')) * 0.6 + ts * 0.4
             if s > best_score:
                 best, best_score = p, s
         if best and best_score >= 0.5:
@@ -3556,13 +3618,13 @@ def merge_tracker(existing: List[dict], incoming: List[dict]) -> dict:
                 best['trackerDeadline'] = t['dates'][0]['date']
             if not has_app and t['dates']:
                 d = clone(t['dates'][0])
-                d['zone'] = best['zone']
+                d['zone'] = best.get('zone')
                 best['dates'].append(d)
             elif t['dates']:
                 td = t['dates'][0]['date']
                 page_dates = [x for x in best['dates'] if x.get('include') is not False and x.get('category') in ('deadline', 'funding')]
                 if not any(x['date'] == td for x in page_dates):
-                    report['differences'].append({'programmeId': best['id'], 'institution': best['institution'], 'tracker': td,
+                    report['differences'].append({'programmeId': best['id'], 'institution': best.get('institution'), 'tracker': td,
                                                   'page': [x['date'] + (' (funding)' if x['category'] == 'funding' else ' (' + jstr(x['round']['label']) + ')' if x.get('round') else '') for x in page_dates]})
             report['matched'].append({'tracker': jstr(t.get('institution')) + ' ' + jstr(t.get('title')), 'programme': best['id']})
         else:
@@ -3712,14 +3774,14 @@ def to_ics(project: dict, a: dict) -> dict:
         if not truthy(it['bindingMs']) or not it['status']['open']:
             continue
         p = it['p']
-        theirs = utc_to_local(p['zone'], it['bindingMs'])
-        L += ['BEGIN:VEVENT', 'UID:deadline-' + p['id'] + '@final-call', 'DTSTAMP:' + stamp, 'DTSTART:' + ics_stamp(it['bindingMs'] - 30 * MIN), 'DTEND:' + ics_stamp(it['bindingMs']),
-              'SUMMARY:' + ics_escape('CLOSES: ' + jstr(p['title']) + ' (' + jstr(p['institution']) + ')'),
+        theirs = utc_to_local(p.get('zone'), it['bindingMs'])
+        L += ['BEGIN:VEVENT', 'UID:deadline-' + jstr(p['id']) + '@final-call', 'DTSTAMP:' + stamp, 'DTSTART:' + ics_stamp(it['bindingMs'] - 30 * MIN), 'DTEND:' + ics_stamp(it['bindingMs']),
+              'SUMMARY:' + ics_escape('CLOSES: ' + jstr(jget(p, 'title')) + ' (' + jstr(jget(p, 'institution')) + ')'),
               'DESCRIPTION:' + ics_escape(jstr(it['deadline']['reason']) + '\nTheir time: ' + fmt_day(theirs, True) + ', ' + fmt_time(theirs) + ' ' + theirs['abbr'] + '.' + ('\n' + p['url'] if p.get('url') else ''))]
         if p.get('url'):
             L.append('URL:' + p['url'])
-        L += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics_escape('One week left: ' + jstr(p['institution'])), 'TRIGGER:-P7D', 'END:VALARM']
-        L += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics_escape('Closes tomorrow: ' + jstr(p['institution'])), 'TRIGGER:-P1D', 'END:VALARM']
+        L += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics_escape('One week left: ' + jstr(jget(p, 'institution'))), 'TRIGGER:-P7D', 'END:VALARM']
+        L += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + ics_escape('Closes tomorrow: ' + jstr(jget(p, 'institution'))), 'TRIGGER:-P1D', 'END:VALARM']
         L.append('END:VEVENT')
         events += 1
     for t in a['tasks']:
@@ -3728,7 +3790,7 @@ def to_ics(project: dict, a: dict) -> dict:
         it = _item_for(a, t['programmeId'])
         nxt = from_day_number(_iso_day_number(t['day']) + 1)
         L += ['BEGIN:VEVENT', 'UID:task-' + sub(_TASK_UID, t['id'], '-') + '@final-call', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + t['day'].replace('-', ''),
-              'DTEND;VALUE=DATE:' + iso_date(nxt['y'], nxt['m'], nxt['d']).replace('-', ''), 'SUMMARY:' + ics_escape(t['title'] + ': ' + (jstr(it['p']['institution']) if it else ''))]
+              'DTEND;VALUE=DATE:' + iso_date(nxt['y'], nxt['m'], nxt['d']).replace('-', ''), 'SUMMARY:' + ics_escape(t['title'] + ': ' + (jstr(jget(it['p'], 'institution')) if it else ''))]
         if t['detail']:
             L.append('DESCRIPTION:' + ics_escape(t['detail']))
         L += ['TRANSP:TRANSPARENT', 'END:VEVENT']
@@ -3752,7 +3814,7 @@ def tracker_csv(project: dict, a: dict) -> str:
         rn = it['refNeed']
         rows.append([
             p.get('institution'), p.get('title'), it['status']['label'],
-            fmt_instant(b, tz) if truthy(b) else '', fmt_instant(b, p['zone']) if truthy(b) else '',
+            fmt_instant(b, tz) if truthy(b) else '', fmt_instant(b, p.get('zone')) if truthy(b) else '',
             it['deadline']['reason'], fmt_left(b - a['asOfMs']) if truthy(b) else '',
             '; '.join((jstr(x['d']['round']['label']) + ' ' if x['d'].get('round') else '') + fmt_instant(x['ms'], tz) for x in it['deadline']['alternatives']),
             fmt_money(fees['application']['amount'], fees['application']['currency']) if fees.get('application') else ('None' if fees.get('none') else ''),
@@ -3784,12 +3846,12 @@ def documents_csv(project: dict, a: dict) -> str:
             if not c:
                 row.append('')
                 continue
-            bits = [jstr(c.get('status'))]
+            bits = [c.get('status')]
             if c.get('limit'):
                 bits.append(describe_limit(c['limit']))
             if c.get('notes'):
-                bits.append(', '.join(jstr(n) for n in c['notes']))
-            row.append('; '.join(bits))
+                bits.append(jjoin(', ', c['notes']))
+            row.append(jjoin('; ', bits))
         rows.append(row)
     return to_csv(rows)
 
@@ -3827,11 +3889,11 @@ def pack_markdown(project: dict, a: dict) -> str:
     L = ['# Applications at ' + fmt_day(a['asOfLocal'], True), '', 'Times are ' + jstr((zone_info(tz) or {}).get('label') or tz) + '.', '', '## Departures', '']
     for it in _by_binding(a):
         when = fmt_instant(it['bindingMs'], tz) + ' (' + fmt_left(it['bindingMs'] - a['asOfMs']) + ')' if truthy(it['bindingMs']) else jstr(it['deadline']['reason'])
-        L.append('- **' + jstr(it['p'].get('institution')) + '**, ' + jstr(it['p'].get('title')) + ': ' + when + '. ' + it['status']['label'] + '.')
+        L.append('- **' + jstr(jget(it['p'], 'institution')) + '**, ' + jstr(jget(it['p'], 'title')) + ': ' + when + '. ' + it['status']['label'] + '.')
     L += ['', '## To do', '']
     for t in a['tasks']:
         it = _item_for(a, t['programmeId'])
-        L.append('- [' + ('x' if t['done'] else ' ') + '] ' + t['day'] + ' ' + t['title'] + ' (' + (jstr(it['p'].get('institution')) if it else '') + ')')
+        L.append('- [' + ('x' if t['done'] else ' ') + '] ' + t['day'] + ' ' + t['title'] + ' (' + (jstr(jget(it['p'], 'institution')) if it else '') + ')')
     return '\n'.join(L) + '\n'
 
 
@@ -3846,12 +3908,12 @@ def week_digest(project: dict, a: dict, days: int = 7) -> str:
         first = a['summary']['first']
         L.append('Nothing due. Next deadline: ' + (jstr(first['institution']) + ', ' + first['yourDay'] if first else 'none') + '.')
     for it in closing:
-        L.append('CLOSES ' + fmt_instant(it['bindingMs'], tz) + ': ' + jstr(it['p'].get('title')) + ', ' + jstr(it['p'].get('institution')))
+        L.append('CLOSES ' + fmt_instant(it['bindingMs'], tz) + ': ' + jstr(jget(it['p'], 'title')) + ', ' + jstr(jget(it['p'], 'institution')))
     if closing:
         L.append('')
     for t in due:
         it = _item_for(a, t['programmeId'])
-        L.append(('OVERDUE ' if t['overdue'] else '') + fmt_day(tt_local(t['day'])) + '  ' + t['title'] + ' (' + (jstr(it['p'].get('institution')) if it else '') + ')' + (': ' + t['detail'] if t['detail'] else ''))
+        L.append(('OVERDUE ' if t['overdue'] else '') + fmt_day(tt_local(t['day'])) + '  ' + t['title'] + ' (' + (jstr(jget(it['p'], 'institution')) if it else '') + ')' + (': ' + t['detail'] if t['detail'] else ''))
     return '\n'.join(L) + '\n'
 
 

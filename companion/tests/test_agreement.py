@@ -190,5 +190,74 @@ class AgreementTest(unittest.TestCase):
         self.check_case('messy')
 
 
+# ------------------------------------------------------------------ loop 6 cases the sample does not reach
+EDGE_TRACKER = ('University,Programme,Deadline\nHarbourline University Singapore,MSc Applied AI,31/01/2027\nLowmont Institute of Technology,MSc MTE,16/12/2026\n'
+                'Same University,MSc Beta,02/02/2027\nSame University,MSc Alpha,01/02/2027\nOther Place,MSc Applied AI,01/03/2027\nOther Place,MSc Applied AI,02/03/2027\n')
+EDGE_PAGES = [('h.txt', 'MSc Applied Artificial Intelligence\nHarbourline University Singapore\nApplication deadline: 31 January 2027.'),
+              ('l.txt', 'MSc Management, Technology and Economics\nLowmont Institute of Technology\nApplication deadline: 16 December 2026.'),
+              ('a.txt', 'MSc Alpha\nSame University\nApplication deadline: 1 February 2027.'),
+              ('clock.txt', 'MSc Clock\nClock University, United Kingdom\nApplication deadline: 28 March 2027 at 01:30 UK time.'),
+              ('fall.txt', 'MSc Fall\nFall University, United States\nApplication deadline: November 7, 2027 at 1:30 a.m. ET.')]
+# every clock change in 2026 and 2027 for the four rules in the zone table
+CLOCK_DAYS = [[2026, 3, 29], [2026, 10, 25], [2027, 3, 28], [2027, 10, 31], [2026, 3, 8], [2026, 11, 1], [2027, 3, 14], [2027, 11, 7],
+              [2026, 4, 5], [2026, 10, 4], [2027, 4, 4], [2027, 10, 3], [2026, 9, 27], [2027, 9, 26]]
+CLOCK_ZONES = ['Europe/London', 'Europe/Paris', 'Europe/Helsinki', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'Pacific/Auckland', 'Asia/Singapore', 'UTC+5:30', 'AoE']
+EDGE_JS = '''
+const FC = require(%(model)s);
+const ASOF = { y: 2026, m: 12, d: 2 };
+const pages = %(pages)s.map(([name, text]) => FC.readProgramme({ name, text }, ASOF, { userZone: 'Europe/London' }));
+const tracker = FC.importTracker(%(tracker)s, ASOF, 'Europe/London');
+const merged = FC.mergeTracker(pages.slice(0, 3), tracker.programmes);
+const clocks = [];
+for (const zone of %(zones)s) for (const [y, m, d] of %(days)s) for (let mins = 0; mins < 240; mins += 15) {
+  const ms = FC.localToUtc(zone, y, m, d, Math.floor(mins / 60), mins %% 60);
+  const l = FC.utcToLocal(zone, ms);
+  clocks.push([ms, l.h, l.mi, l.abbr]);
+}
+process.stdout.write(JSON.stringify({ merged, clocks, instants: pages.slice(3).map((p) => FC.dateInstant(p.dates[0])) }));
+'''
+
+
+def edge_cases() -> dict:
+    """The same cases in Python (merging with acronyms, every clock change)."""
+    as_of = {'y': 2026, 'm': 12, 'd': 2}
+    pages = [FC.read_programme({'name': n, 'text': t}, as_of, {'userZone': 'Europe/London'}) for n, t in EDGE_PAGES]
+    tracker = FC.import_tracker(EDGE_TRACKER, as_of, 'Europe/London')
+    clocks = []
+    for zone in CLOCK_ZONES:
+        for y, m, d in CLOCK_DAYS:
+            for mins in range(0, 240, 15):
+                ms = FC.local_to_utc(zone, y, m, d, mins // 60, mins % 60)
+                l = FC.utc_to_local(zone, ms)
+                clocks.append([ms, l['h'], l['mi'], l['abbr']])
+    return FC.jsonable({'merged': FC.merge_tracker(pages[:3], tracker['programmes']), 'clocks': clocks, 'instants': [FC.date_instant(p['dates'][0]) for p in pages[3:]]})
+
+
+def js_edge_cases():
+    script = EDGE_JS % {'model': json.dumps(os.path.join(ROOT, 'src', 'model.js')), 'pages': json.dumps(EDGE_PAGES), 'tracker': json.dumps(EDGE_TRACKER),
+                        'zones': json.dumps(CLOCK_ZONES), 'days': json.dumps(CLOCK_DAYS)}
+    out = subprocess.run([shutil.which('node'), '-'], input=script, cwd=COMPANION, capture_output=True, text=True, encoding='utf-8', check=True)
+    return json.loads(out.stdout)
+
+
+class EdgeAgreement(unittest.TestCase):
+    """Merging tracker rows (acronyms, two programmes at one university) and every clock change, against the JavaScript model."""
+
+    def setUp(self):
+        if not shutil.which('node'):
+            self.skipTest('Node.js is not installed, so the JavaScript model cannot be run for comparison.')
+
+    def test_merge_and_clock_changes_agree(self):
+        js, py = js_edge_cases(), edge_cases()
+        for field in ('merged', 'clocks', 'instants'):
+            with self.subTest(field=field):
+                diff = first_difference(js[field], py[field], field)
+                self.assertEqual(diff, '', diff)
+        report = py['merged']['report']
+        self.assertEqual(len(report['matched']), 3, 'Applied AI, MTE and Alpha match their pages')
+        self.assertEqual(len(report['added']), 3, 'Beta and the two Other Place rows stay separate')
+        self.assertEqual(len(py['clocks']), len(CLOCK_ZONES) * len(CLOCK_DAYS) * 16)
+
+
 if __name__ == '__main__':
     unittest.main()
