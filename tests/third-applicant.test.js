@@ -42,7 +42,7 @@ function unzipEntry(buf, wanted) {
 test('hand-worked binding deadlines, with and without funding', () => {
   const want = {
     Brindlewood: ['2027-02-02T05:59', '2027-02-02T05:59'],
-    'Kōwhai': ['2027-05-01T05:00', '2027-05-01T05:00'],
+    'Kōwhai': ['2026-12-10T04:00', '2026-12-10T04:00'],
     'Lough Carrig': ['2026-12-18T23:59', '2027-01-29T17:00'],
     Saltmarsh: ['2027-02-12T12:00', '2027-07-31T11:00'],
     Zuiderhaven: ['2027-01-10T22:59', '2027-01-15T22:59'],

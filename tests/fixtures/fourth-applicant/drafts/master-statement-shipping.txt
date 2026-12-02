@@ -1,0 +1,25 @@
+Statement of purpose
+
+Ports are where my two interests meet: the engineering of water and the economics of trade. I want to help ports and short-sea shipping cut their emissions without losing the jobs that depend on them, and the MSc Sustainable Shipping and Ports at Corrabhal is the most direct route I can see into that work.
+
+My final-year dissertation modelled sediment transport at a small fishing harbour on the Kerala coast and asked whether a cheaper breakwater design would cut dredging costs. I built the model in Python, checked it against ten years of survey data from the port authority, and presented the results to the harbour engineer, who has since asked for a second study. The project taught me that good engineering answers have to be argued for in money as well as in metres.
+
+I have taken every module I could in hydraulics, coastal processes and transport economics, and I taught myself enough GIS to map vessel traffic from public AIS data. My marks in the quantitative modules have been among the highest in my class, and I have enjoyed the moments when a messy dataset finally gives a clear answer.
+
+During the summer of 2026 I interned with a logistics consultancy in Singapore, where I helped estimate the fuel savings from slow steaming on three feeder routes. I built the spreadsheet behind the options and explained it to the client's operations team. That experience is why I also applied to Bukit Serene, and it showed me how much depends on the way a technical case is framed for decision makers.
+
+In my third year I led a team of four students in the national bridge-design competition. We designed a footbridge for a tidal creek, and I was responsible for the load calculations and for the cost estimate. We came second out of thirty-one teams, and the judges singled out the cost estimate as the most realistic they had seen. Leading the team taught me to divide work fairly, to keep to deadlines and to defend a design when a judge pushed back.
+
+I have also worked part-time for two years as a tutor for school students preparing for engineering entrance examinations. Explaining fluid mechanics to sixteen-year-olds has made me better at explaining it to myself, and it has paid for most of my own books and fees. I have learned to be patient, to prepare carefully and to notice when someone has stopped following.
+
+Last year I attended a week-long summer school on climate adaptation run by an international development agency. We visited a container terminal that is raising its quay walls, and I spent an afternoon with the engineers who were deciding how high to build. Their problem was not the engineering but the uncertainty: nobody could tell them how fast the sea would rise. That afternoon is the reason I want to study the economics of ports as well as their structures.
+
+Outside my studies I volunteer with a coastal clean-up group, where I organise monthly beach surveys and keep the records that we send to the state pollution board. I also play in a college cricket team and edit the engineering society's newsletter, which has taught me to write clearly for people who are not engineers.
+
+I am particularly drawn to the live consultancy project in the second semester and to the [programme name] module on port electrification. I would like to work on shore power and on the economics of alternative fuels for small vessels, and I would bring a perspective from a country where most ports are still small and under-funded.
+
+After the MSc I hope to work as an analyst for a port authority or a maritime consultancy, and in the long term to help smaller ports in South Asia plan their transition. I am confident that this programme will give me the technical depth and the network to do that.
+
+Thank you for considering my application.
+
+Ishaan Varghese-Lund

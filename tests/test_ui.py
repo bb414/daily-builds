@@ -160,6 +160,21 @@ class AppTest(unittest.TestCase):
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
         self.assertEqual(page.errors, [])
 
+    def test_details_typed_on_the_sample_come_into_your_own_plan(self):
+        page = self.open()
+        page.click("#tab-programmes")
+        page.click("#you > summary")
+        page.select_option("#pf-home", "India")
+        page.fill("#pf-name", "Ishaan Varghese-Lund")
+        page.dispatch_event("#pf-name", "change")
+        fx = os.path.join(ROOT, "tests", "fixtures", "fourth-applicant", "pages")
+        self.import_files(page, [os.path.join(fx, "rideau-valley-meng-water-resources.txt")])
+        prof = page.evaluate("FinalCallUI.state.project.profile")
+        self.assertEqual(prof["homeCountry"], "India")
+        self.assertEqual(prof["name"], "Ishaan Varghese-Lund")
+        self.assertNotEqual(prof["degree"].get("subject"), "BSc Business and Management", "the sample student's own details stay behind")
+        self.assertEqual(page.errors, [])
+
     def test_dropping_a_newer_copy_of_a_page_shows_what_moved(self):
         page = self.open()
         self.import_files(page, [data("messy", "aldermoor-msc-ai-for-business-resaved.html")])

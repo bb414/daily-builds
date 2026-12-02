@@ -24,8 +24,9 @@
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
   // "Lough Carrig", not "Lough"; "Coldwater Bay", "Saltmarsh Abbey": the words before or after "University"
   function shortInst(p) {
+    if (/^Unnamed institution/.test(p.institution || '')) return p.title;
     var name = String(p.institution || p.title).replace(/\s*\([^)]*\)/g, '');
-    var GEN = /^(?:university|universit\u00e4t|institute|school|college|the|of|graduate|applied|sciences?|technology|for|and|at)$/i;
+    var GEN = /^(?:university|universit\u00e4t|universiteit|universidad|universit\u00e0|universit\u00e9|hochschule|fachhochschule|institute|school|college|the|of|graduate|applied|sciences?|technology|for|and|at|-)$/i;
     var t = name.split(/[\s,]+/).filter(Boolean);
     var i = 0;
     while (i < t.length && GEN.test(t[i])) i++;
@@ -118,6 +119,15 @@
     if (own) { S.project = FC.loadProject(JSON.stringify(own)); S.sel = null; S.backToOwn = true; return true; }
     var fresh = FC.newProject();
     fresh.profile.timeZone = S.project.profile.timeZone || 'Europe/London';
+    // only what you changed on the sample comes with you, not the sample student's own details
+    if (S.profileTouched) {
+      var orig = FC.buildProject(JSON.parse($('#sample-data').textContent)).project.profile, now = S.project.profile;
+      Object.keys(now).forEach(function (k) {
+        if (k === 'degree' || k === 'english' || k === 'tests') {
+          Object.keys(now[k] || {}).forEach(function (j) { if (JSON.stringify(now[k][j]) !== JSON.stringify((orig[k] || {})[j])) fresh.profile[k][j] = JSON.parse(JSON.stringify(now[k][j])); });
+        } else if (k !== 'busy' && JSON.stringify(now[k]) !== JSON.stringify(orig[k])) fresh.profile[k] = JSON.parse(JSON.stringify(now[k]));
+      });
+    }
     S.project = fresh;
     S.sel = null;
     return true;
@@ -942,7 +952,10 @@
     if (bind) {
       var v = valueOf(el);
       if (typeof v === 'number' && el.min !== '' && el.max !== '' && (v < +el.min || v > +el.max)) { toast(esc(el.closest('label') ? el.closest('label').textContent.trim() : 'That value') + ' must be between ' + el.min + ' and ' + el.max + '.'); el.value = ''; v = ''; }
-      setPath(S.project, bind, v); if (/^profile\./.test(bind) && el.closest('#you')) S.openProfile = true; render(); return;
+      setPath(S.project, bind, v); if (/^profile\./.test(bind) && el.closest('#you')) S.openProfile = true;
+      // details typed while looking at the sample go with you into your own plan
+      if (/^profile\./.test(bind) && S.project.isSample) S.profileTouched = true;
+      render(); return;
     }
     if (el.hasAttribute('data-task')) { var id = el.getAttribute('data-task'); if (el.checked) S.project.done[id] = true; else delete S.project.done[id]; render(); return; }
     if (el.hasAttribute('data-have')) { S.project.have = S.project.have || {}; S.project.have[el.getAttribute('data-have')] = el.checked; render(); return; }

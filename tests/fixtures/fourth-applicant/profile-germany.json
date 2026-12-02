@@ -1,0 +1,20 @@
+{
+  "name": "Lena Marquardt-Osei",
+  "timeZone": "Europe/Berlin",
+  "homeCountry": "Germany",
+  "needFunding": true,
+  "aim": "last-safe",
+  "rollingDays": 28,
+  "degree": {
+    "classification": "2:1",
+    "percent": "",
+    "gpa": "",
+    "predicted": true,
+    "englishTaught": false,
+    "country": "Germany",
+    "subject": "BSc Umweltingenieurwesen"
+  },
+  "english": {"test": "TOEFL", "overall": 102, "components": {}, "date": "2025-09-01"},
+  "tests": {},
+  "busy": [{"from": "2027-02-01", "to": "2027-02-12", "label": "Klausuren"}]
+}
