@@ -120,8 +120,8 @@ p { margin: 0 0 .7em; }
 }
 .platforms-inner { display: flex; gap: 4px; padding: 10px clamp(12px, 4vw, 48px); overflow-x: auto; scrollbar-width: thin; }
 .tab {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
-  border: 0; background: transparent; color: var(--board-text); text-align: left; padding: 8px 14px 8px 8px; border-radius: var(--r);
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
+  border: 0; background: transparent; color: var(--board-text); text-align: left; padding: 8px 10px 8px 8px; border-radius: var(--r);
   cursor: pointer; min-height: 56px; flex: none; transition: background .18s var(--ease-out);
 }
 .tab:hover { background: var(--board-3); }
@@ -130,7 +130,7 @@ p { margin: 0 0 .7em; }
   background: var(--board-3); color: var(--board-text); font-family: var(--display); font-weight: 900; font-size: 20px;
 }
 .tab-name { font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1.05; }
-.tab-sub { font-size: 13px; color: var(--board-dim); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 15ch; }
+.tab-sub { font-size: 13px; color: var(--board-dim); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18ch; }
 .platforms-inner:not(.at-end) { -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
 #bring, .detail, .view { scroll-margin-top: 96px; }
 .dates-table input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--info); }
@@ -306,6 +306,8 @@ textarea { width: 100%; min-height: 120px; line-height: 1.5; resize: vertical; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-2); }
 .field > span { font-weight: 600; }
 .field input, .field select { width: 100%; }
+.field input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin: 0; }
+.switch.field { align-items: center; gap: 10px; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 24px; margin: 0; }
 .facts div { padding: 8px 0; border-bottom: 1px solid var(--sky-3); }
 .facts dt { font-size: 13px; color: var(--ink-3); }

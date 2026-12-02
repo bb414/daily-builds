@@ -28,7 +28,7 @@ test('impossible dates are ignored and odd ones are flagged', () => {
   assert.ok(!p.dates.some((d) => d.date === '2027-02-31' || d.date === '2027-02-30'));
   const amb = p.dates.find((d) => d.date === '2027-04-03');
   assert.ok(amb && amb.ambiguous, 'day/month order flagged');
-  assert.ok(p.warnings.some((w) => /either way round/.test(w)));
+  assert.ok(p.warnings.some((w) => /Read 3 April 2027 as day first/.test(w)));
 });
 
 test('a page of nearly a megabyte with three hundred dates is read in under two seconds', () => {

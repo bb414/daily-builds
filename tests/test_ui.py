@@ -136,6 +136,30 @@ class AppTest(unittest.TestCase):
         self.assertIn("strathlinn-personal-statement", page.inner_text("#view-statements"))
         self.assertEqual(page.errors, [])
 
+    def test_a_third_applicant_from_scratch(self):
+        fx = os.path.join(ROOT, "tests", "fixtures", "third-applicant")
+        files = [os.path.join(fx, "pages", f) for f in sorted(os.listdir(os.path.join(fx, "pages")))]
+        files += [os.path.join(fx, "tracker.csv"), os.path.join(fx, "referees.csv"), os.path.join(fx, "drafts", "lough-carrig-personal-statement.md")]
+        page = self.open(width=390, height=844)
+        self.import_files(page, files)
+        text = page.inner_text(".problems")
+        self.assertIn("Read 5 pages", text)
+        self.assertIn("2 referees", text, "a referee whose role mentions a programme is still a referee")
+        self.assertNotIn("No header row", text)
+        self.assertIn("read as 1 May 2027 (day first)", text, "a tracker date that reads both ways is still flagged, in words")
+        page.click("#tab-departures")
+        board = page.inner_text("#board")
+        self.assertIn("Lough Carrig", board)
+        self.assertNotIn("Postgraduate taught", board)
+        self.assertEqual(len(page.query_selector_all("#board .board-table tbody tr")), 6)
+        page.click("#tab-programmes")
+        page.click("#you > summary")
+        box = page.evaluate("document.querySelector('#pf-taught').getBoundingClientRect().width")
+        self.assertGreater(box, 0)
+        self.assertLessEqual(box, 24, "a checkbox is a checkbox, not a full-width field")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+        self.assertEqual(page.errors, [])
+
     def test_dropping_a_newer_copy_of_a_page_shows_what_moved(self):
         page = self.open()
         self.import_files(page, [data("messy", "aldermoor-msc-ai-for-business-resaved.html")])
@@ -207,7 +231,8 @@ class AppTest(unittest.TestCase):
         with page.expect_download() as dl:
             page.click("[data-action=save-plan] >> nth=-1")
         saved = dl.value.path()
-        plan = json.loads(open(saved, encoding="utf-8").read())
+        with open(saved, encoding="utf-8") as fh:
+            plan = json.loads(fh.read())
         self.assertEqual(plan["app"], "final-call")
         page.click("[data-action=new-plan]")
         self.assertEqual(len(page.query_selector_all("#board .board-table tbody tr")), 0)
@@ -250,7 +275,8 @@ class AppTest(unittest.TestCase):
         frame.locator("#tab-pack").click()
         with page.expect_download() as dl:
             frame.locator("text=Download the calendar").click()
-        self.assertTrue(open(dl.value.path(), encoding="utf-8", newline="").read().startswith("BEGIN:VCALENDAR\r\n"))
+        with open(dl.value.path(), encoding="utf-8", newline="") as fh:
+            self.assertTrue(fh.read().startswith("BEGIN:VCALENDAR\r\n"))
         self.assertEqual(errors, [])
 
     def test_nothing_is_hidden_with_motion_on(self):

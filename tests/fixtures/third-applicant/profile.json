@@ -1,0 +1,20 @@
+{
+  "name": "Wren Odunsi-Halloran",
+  "timeZone": "Europe/London",
+  "homeCountry": "United Kingdom",
+  "needFunding": true,
+  "aim": "last-safe",
+  "rollingDays": 28,
+  "degree": {
+    "classification": "2:1",
+    "percent": 66,
+    "gpa": "",
+    "predicted": true,
+    "englishTaught": true,
+    "country": "United Kingdom",
+    "subject": "BA Geography and Economics"
+  },
+  "english": {"test": "", "overall": null, "components": {}, "date": ""},
+  "tests": {},
+  "busy": [{"from": "2027-01-11", "to": "2027-01-22", "label": "January exams"}]
+}

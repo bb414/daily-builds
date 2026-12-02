@@ -22,9 +22,16 @@
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+  // "Lough Carrig", not "Lough"; "Coldwater Bay", "Saltmarsh Abbey": the words before or after "University"
   function shortInst(p) {
-    var w = String(p.institution || p.title).split(/[\s,]+/).filter(function (x) { return x.length > 3 && !/^(university|institute|school|college|the|graduate)$/i.test(x); });
-    return w[0] || p.institution || p.title;
+    var name = String(p.institution || p.title).replace(/\s*\([^)]*\)/g, '');
+    var GEN = /^(?:university|universit\u00e4t|institute|school|college|the|of|graduate|applied|sciences?|technology|for|and|at)$/i;
+    var t = name.split(/[\s,]+/).filter(Boolean);
+    var i = 0;
+    while (i < t.length && GEN.test(t[i])) i++;
+    if (i >= t.length) return p.institution || p.title;
+    // a short first word keeps the word right after it: "Lough Carrig", "Kowhai Coast"
+    return t[i].length <= 6 && t[i + 1] && !GEN.test(t[i + 1]) && (t[i] + ' ' + t[i + 1]).length <= 18 ? t[i] + ' ' + t[i + 1] : t[i];
   }
   function zoneCity(tz) {
     var z = FC.zoneInfo(tz);
@@ -205,9 +212,9 @@
   function tabSub(key) {
     var s = S.a.summary;
     if (key === 'departures') return s.first ? 'first closes in ' + FC.fmtLeft(s.first.leftMs).replace(/ \d+ h$/, '') : 'nothing closing yet';
-    if (key === 'programmes') { var w = S.a.items.reduce(function (m, it) { return m + it.checks.filter(function (c) { return c.level === 'short' || c.level === 'check'; }).length; }, 0); return plural(s.count, 'programme') + (w ? ', ' + w + ' to check' : ''); }
+    if (key === 'programmes') { var w = S.a.items.reduce(function (m, it) { return m + it.checks.filter(function (c) { return c.level === 'short' || c.level === 'check'; }).length; }, 0); return w ? s.count + ' read, ' + w + ' to check' : plural(s.count, 'programme'); }
     if (key === 'referees') return s.requests ? plural(s.requests, 'email') + ' to send' : 'no referees yet';
-    if (key === 'statements') { var d = (S.project.drafts || []).length; return s.draftIssues ? plural(s.draftIssues, 'draft') + ' to fix' : d ? plural(d, 'draft') + ' checked' : 'limits and prompts'; }
+    if (key === 'statements') { var d = (S.project.drafts || []).length; return s.draftIssues ? plural(s.draftIssues, 'fix', 'fixes') + ' in drafts' : d ? plural(d, 'draft') + ' checked' : 'limits and prompts'; }
     if (key === 'arrivals') return s.offers || s.waiting ? [s.offers ? plural(s.offers, 'offer') : '', s.waiting ? s.waiting + ' waiting' : ''].filter(Boolean).join(', ') : 'offers and replies';
     if (key === 'documents') { var todo = S.a.documents.filter(function (r) { return r.needed && !r.have && !r.tailored; }).length; return todo ? todo + ' still to get' : 'checklist'; }
     return 'calendar and files';
@@ -744,11 +751,13 @@
   }
 
   // ---------------------------------------------------------------- imports
+  // Decided on the header row alone, so a referee whose role is "Programme director" stays a referee
   function classifyCsv(text) {
-    var first = FC.parseCSV(text).slice(0, 5).map(function (r) { return r.join(' ').toLowerCase(); }).join(' ');
-    if (/\b(university|uni|programme|program|course|institution|deadline|closing)\b/.test(first)) return 'tracker';
-    if (/\b(name|referee)\b/.test(first) && /\b(email|e-mail|role|type|kind)\b/.test(first)) return 'referees';
-    return 'tracker';
+    var rows = FC.parseCSV(text).filter(function (r) { return r.some(function (c) { return String(c).trim(); }); }).slice(0, 6);
+    var head = (rows.filter(function (r) { return r.filter(function (c) { return String(c).trim(); }).length >= 3; })[0] || rows[0] || []).join(' | ').toLowerCase();
+    var ref = (/\breferees?\b|\brecommenders?\b/.test(head) ? 2 : 0) + (/\be-?mail\b/.test(head) ? 1 : 0) + (/\b(?:relationship|role|kind|type|notice)\b/.test(head) ? 1 : 0) + (/\bname\b/.test(head) ? 1 : 0);
+    var track = (/\b(?:university|uni|school|institution|college)\b/.test(head) ? 2 : 0) + (/\b(?:deadline|closing|due)\b/.test(head) ? 2 : 0) + (/\b(?:programme|program|course|degree)\b/.test(head) ? 1 : 0);
+    return ref > track ? 'referees' : 'tracker';
   }
   // A statement saved as text: named like one, or written in the first person with no dates
   function looksLikeDraft(name, text) {
