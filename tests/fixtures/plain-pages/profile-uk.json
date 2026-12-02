@@ -1,0 +1,3 @@
+{"name": "Test UK", "timeZone": "Europe/London", "homeCountry": "United Kingdom", "needFunding": true, "aim": "last-safe", "rollingDays": 28,
+ "degree": {"classification": "2:1", "percent": 66, "gpa": "", "predicted": true, "englishTaught": true, "country": "United Kingdom", "subject": "BEng Civil Engineering"},
+ "english": {"test": "", "overall": null, "components": {}, "date": ""}, "tests": {}, "busy": []}

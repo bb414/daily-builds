@@ -1350,6 +1350,12 @@ var FinalCall = (function () {
     return 'all';
   }
 
+  function colAudience(h) {
+    var a = audienceOf(h);
+    if (a !== 'all') return a;
+    return /^\s*(?:EU(?:\/EEA)?|EEA|EU\/EWR|UK|home|domestic)\b/i.test(h) ? 'home' : 'all';
+  }
+
   // ------------------------------------------------------------------ reading a programme page
   var DOC_TYPES = [
     { key: 'cv', label: 'CV', re: /\b(?:cv|c\.v\.|curriculum vitae|r[e\u00e9]sum[e\u00e9])(?![a-z])/i, tailored: false },
@@ -1890,8 +1896,10 @@ var FinalCall = (function () {
         var zone = segZone ? segZone.zone : pageZone.zone;
         var zoneSource = segZone ? 'stated' : pageZone.source;
         var beforeOwn = (k > 0 ? before.replace(/^\s*[,(]?\s*(?:for|to) (?:[a-z]+ ){0,3}(?:applicants|students)\)?\s*(?:,|;|and)?/i, '') : before).slice(-45);
-        var aud = audienceOf(beforeOwn);
-        if (aud === 'all') aud = audienceOf(after.slice(0, 45));
+        // a column headed "EU/EEA" or "non-EU/EEA" or "International students" names who the date is for
+        var aud = colHead ? colAudience(colHead) : 'all';
+        if (aud === 'all') aud = audienceOf(beforeOwn);
+        if (aud === 'all') aud = audienceOf(after.slice(0, 45).split(/[;.]/)[0]);
         if (aud === 'all' && raw.length === 1) aud = audienceOf(s.text.length < 160 ? s.text : before);
         // "Domestic applicants may apply until 31 January for Trimester 1 and 15 June for Trimester 2"
         if (aud === 'all' && raw.length > 1) aud = audienceOf(s.text.slice(0, raw[0].start));
@@ -2333,7 +2341,10 @@ var FinalCall = (function () {
       var need = p.academic.minClass;
       var have = classFromProfile(deg);
       var label = deg.predicted ? 'predicted' : 'achieved';
-      if (need && have) {
+      var fromForeignPercent = !(deg.classification && own(CLASS_ORDER, deg.classification)) && deg.percent != null && deg.percent !== '' && deg.country && deg.country !== 'United Kingdom' && deg.country !== 'Ireland';
+      if (need && have && fromForeignPercent) {
+        out.push({ key: 'degree', level: 'check', title: 'Degree', text: 'They ask for ' + (need === 'First' ? 'a first' : 'a ' + need) + ' or equivalent. Your ' + deg.percent + '% is on the ' + deg.country + ' scale, and each university converts differently: look up their equivalence for ' + deg.country + '.', snippet: p.academic.snippet });
+      } else if (need && have) {
         if (CLASS_ORDER[have] >= CLASS_ORDER[need]) out.push({ key: 'degree', level: 'meets', title: 'Degree', text: 'They ask for ' + (need === 'First' ? 'a first' : 'a ' + need) + ' or equivalent; your ' + label + ' result is ' + (have === 'First' ? 'a first' : 'a ' + have) + (deg.percent ? ' (' + deg.percent + '%)' : '') + '.', snippet: p.academic.snippet });
         else out.push({ key: 'degree', level: 'short', title: 'Degree', text: 'They ask for ' + (need === 'First' ? 'a first' : 'a ' + need) + ' or equivalent; your ' + label + ' result is ' + (have === 'First' ? 'a first' : 'a ' + have) + (deg.percent ? ' (' + deg.percent + '%)' : '') + '. Ask admissions whether they would still consider you before spending the fee.', snippet: p.academic.snippet });
       } else if (p.academic.gpa && deg.gpa) {
@@ -2392,6 +2403,10 @@ var FinalCall = (function () {
         out.push({ key: 'english', level: 'check', title: 'English', text: 'They list ' + (tests.length ? tests.join(', ') : 'an English requirement' + (e.cefr ? ' at ' + e.cefr : '')) + '; your test is ' + en.test + '. Check that they accept it and what score.', snippet: e.snippet });
       } else if (e.waiver) {
         out.push({ key: 'english', level: 'check', title: 'English', text: 'There is an exemption, but your details do not say your degree is taught in English. Check whether it applies to you.', snippet: e.waiver.text });
+      } else if ((/first language is not English|whose (?:first|native) language|non-native|not a native speaker|English is not your (?:first|native) language/i.test(e.snippet || '') && (ENGLISH_MAJORITY.indexOf(profile.homeCountry) >= 0 || (deg.englishTaught && ENGLISH_MAJORITY.indexOf(deg.country) >= 0))) ||
+        (p.country && p.country === profile.homeCountry && ENGLISH_MAJORITY.indexOf(p.country) >= 0 && deg.englishTaught && deg.country === p.country)) {
+        // a home applicant with a degree taught in English at home, at an English-speaking university
+        out.push({ key: 'english', level: 'meets', title: 'English', text: 'Probably not needed: the test is for applicants whose first language is not English. If English is yours, check the portal does not ask for one anyway.', snippet: e.snippet });
       } else {
         out.push({ key: 'english', level: deg.englishTaught ? 'check' : 'short', title: 'English', text: (deg.englishTaught ? 'Your degree is taught in English, but the page lists no exemption. Ask admissions whether it counts, or book a test: ' : 'You will need a test: ') + (tests.length ? tests.map(function (k) { return k + (e.tests[k].overall ? ' ' + e.tests[k].overall : ''); }).join(' or ') : 'see the page') + '.', snippet: e.snippet, needsTest: !deg.englishTaught });
       }
