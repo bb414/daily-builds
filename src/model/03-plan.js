@@ -133,11 +133,24 @@ function assemble(files, choices) {
   };
   const productFiles = good.filter((f) => f.kind === 'products');
   for (const f of productFiles) {
+    let shared = 0;
+    let firstFile = '';
     for (const r of f.records) {
-      if (r.sku && bySku[r.sku.toLowerCase()] != null) continue;
-      if (!r.sku && byNorm[normName(r.name)] != null) continue;
-      addProduct(Object.assign({ inCatalogue: true }, r));
+      const at = r.sku && bySku[r.sku.toLowerCase()] != null ? bySku[r.sku.toLowerCase()] : (!r.sku && byNorm[normName(r.name)] != null ? byNorm[normName(r.name)] : -1);
+      if (at < 0) { addProduct(Object.assign({ inCatalogue: true, listedIn: f.name }, r)); continue; }
+      // listed again in a later file: keep the first details and fill any gaps from this one
+      const p = products[at];
+      shared++;
+      firstFile = p.listedIn;
+      if ((!p.category || p.category === 'Other') && r.category && r.category !== 'Other') p.category = r.category;
+      if (!p.supplier && r.supplier) p.supplier = r.supplier;
+      if (!p.caseKnown && r.caseKnown) { p.caseSize = r.caseSize; p.caseKnown = true; }
+      if (p.costP == null && r.costP != null) p.costP = r.costP;
+      if (p.priceP == null && r.priceP != null) p.priceP = r.priceP;
+      if (p.shelfLife == null && r.shelfLife != null) p.shelfLife = r.shelfLife;
+      if (!p.minShelf && r.minShelf) p.minShelf = r.minShelf;
     }
+    if (shared) warnings.push({ level: 'note', text: plural(shared, 'product') + ' in ' + f.name + ' ' + (shared === 1 ? 'is' : 'are') + ' also in ' + firstFile + ': the details in ' + firstFile + ' are used, with any gaps filled from ' + f.name + '.' });
   }
   const hasCatalogue = products.length > 0;
   const unmatched = Object.create(null);
@@ -209,10 +222,58 @@ function assemble(files, choices) {
   let firstDay = null;
   let lastDay = null;
   const shopRange = Object.create(null);
-  for (const f of good.filter((x) => x.kind === 'sales')) {
+  // Weekly exports often overlap. When two sales files cover the same shop on the same day,
+  // that day is taken from one of them only: the one whose dates end latest (the newer
+  // export, which has any late refunds), then the one that starts later, then by name.
+  const salesFiles = good.filter((x) => x.kind === 'sales');
+  const cover = salesFiles.map((f) => {
+    const c = Object.create(null);
     for (const r of f.records) {
       const s = shopOf(f, r);
       if (s < 0) continue;
+      const x = c[s] || (c[s] = { first: r.day, last: r.day });
+      if (r.day < x.first) x.first = r.day;
+      if (r.day > x.last) x.last = r.day;
+    }
+    return c;
+  });
+  const prefer = (i, j, s) => {
+    const a = cover[i][s];
+    const b = cover[j][s];
+    if (a.last !== b.last) return a.last > b.last;
+    if (a.first !== b.first) return a.first > b.first;
+    return salesFiles[i].name > salesFiles[j].name;
+  };
+  const overlapping = salesFiles.map(() => []);
+  for (let i = 0; i < salesFiles.length; i++) {
+    for (let j = i + 1; j < salesFiles.length; j++) {
+      for (const sk of Object.keys(cover[i])) {
+        const s = +sk;
+        const b = cover[j][s];
+        if (!b) continue;
+        const a = cover[i][s];
+        const lo = Math.max(a.first, b.first);
+        const hi = Math.min(a.last, b.last);
+        if (lo > hi) continue;
+        const win = prefer(i, j, s) ? i : j;
+        const lose = win === i ? j : i;
+        overlapping[lose].push({ shop: s, from: lo, to: hi });
+        warnings.push({ level: 'note', text: shops[s].name + ': ' + plural(hi - lo + 1, 'day') + ' (' + shortDay(lo) + ' to ' + shortDay(hi) + ') ' +
+          (hi === lo ? 'is' : 'are') + ' in both ' + salesFiles[i].name + ' and ' + salesFiles[j].name + ', so ' + (hi === lo ? 'it is' : 'each is') +
+          ' counted once, from ' + salesFiles[win].name + ' (the newer export).' });
+      }
+    }
+  }
+  salesFiles.forEach((f, i) => {
+    f.overlapDays = overlapping[i].reduce((a, o) => a + (o.to - o.from + 1), 0);
+  });
+  const dropped = (fi, s, d) => overlapping[fi].some((o) => o.shop === s && d >= o.from && d <= o.to);
+  for (let fi = 0; fi < salesFiles.length; fi++) {
+    const f = salesFiles[fi];
+    for (const r of f.records) {
+      const s = shopOf(f, r);
+      if (s < 0) continue;
+      if (overlapping[fi].length && dropped(fi, s, r.day)) continue;
       const sd = shopDays[s] || (shopDays[s] = {});
       sd[r.day] = (sd[r.day] || 0) + r.qty;
       const rg = shopRange[s] || (shopRange[s] = { first: r.day, last: r.day });
@@ -264,9 +325,16 @@ function assemble(files, choices) {
   }
 
   // Stockrooms: named like one, or counted but never selling anything.
+  // A stockroom is a place named like one. A place that is counted but sells nothing is only
+  // taken for the stockroom when it is the only one; otherwise its sales are probably missing.
   const anySales = shops.some((s) => s.inSales);
+  const quiet = shops.filter((s) => anySales && !s.inSales && s.inStock && !looksLikeStockroom(s.name));
+  const named = shops.some((s) => looksLikeStockroom(s.name));
   shops.forEach((s, i) => {
-    const auto = looksLikeStockroom(s.name) || (anySales && !s.inSales && s.inStock);
+    const auto = looksLikeStockroom(s.name) || (quiet.length === 1 && !named && quiet[0] === s);
+    if (anySales && !s.inSales && s.inStock && !auto && own(stockroomChoice, s.name) == null) {
+      warnings.push({ level: 'warn', text: s.name + ' is in the stock count but has no sales in your files, so nothing is ordered for it. Add its sales export, or tick it as the stockroom on the Files page.' });
+    }
     s.isStockroom = own(stockroomChoice, s.name) != null ? !!own(stockroomChoice, s.name) : auto;
     s.autoStockroom = auto;
     s.first = shopRange[i] ? shopRange[i].first : null;

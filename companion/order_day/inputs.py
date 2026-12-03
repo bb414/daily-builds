@@ -9,12 +9,14 @@ model and the plan file know it by.
 import datetime
 import json
 import os
+import zipfile
 
 from . import model as M
 
 # Extensions read from a folder. A file named on the command line is read whatever it is called.
 TEXT_EXTENSIONS = ('.csv', '.tsv', '.txt')
-SPREADSHEET_EXTENSIONS = ('.xlsx', '.xls', '.xlsm', '.numbers', '.ods')
+WORKBOOK_EXTENSIONS = ('.xlsx', '.xlsm')
+SPREADSHEET_EXTENSIONS = ('.xls', '.numbers', '.ods')
 
 # Settings the model knows, plus the two the app keeps alongside them.
 KNOWN_SETTINGS = set(M.DEFAULTS) | {'overrides', 'extraAdjustments'}
@@ -101,16 +103,16 @@ def _folder_entries(folder, notes):
                          'name it on its own to include it).')
             continue
         ext = os.path.splitext(n)[1].lower()
-        if ext in TEXT_EXTENSIONS:
+        if ext in TEXT_EXTENSIONS or ext in WORKBOOK_EXTENSIONS:
             picked.append(full)
         elif ext in SPREADSHEET_EXTENSIONS:
-            notes.append('Skipped ' + full + ': it is a spreadsheet file. Save it as CSV and put the CSV in the '
-                         'folder.')
+            notes.append('Skipped ' + full + ': it is an older spreadsheet format. Save it as .xlsx or CSV and put '
+                         'that in the folder.')
         elif ext == '.json' and _is_plan_file(full):
             notes.append('Skipped ' + full + ': it is a saved plan. To start from it, give it to plan with '
                          '--plan-file.')
         else:
-            notes.append('Skipped ' + full + ' (only .csv, .tsv and .txt files are read from a folder).')
+            notes.append('Skipped ' + full + ' (only .csv, .tsv, .txt and .xlsx files are read from a folder).')
     return picked
 
 
@@ -124,11 +126,11 @@ def expand_paths(paths, notes, exclude=()):
         if os.path.isdir(p):
             found = _folder_entries(p, notes)
             if not found:
-                notes.append('No .csv, .tsv or .txt files in the folder ' + p + '.')
+                notes.append('No .csv, .tsv, .txt or .xlsx files in the folder ' + p + '.')
         else:
             if os.path.splitext(p)[1].lower() in SPREADSHEET_EXTENSIONS:
-                notes.append('Skipped ' + p + ': it is a spreadsheet file. Save it as CSV (File, Save as, CSV) '
-                             'and give the CSV instead.')
+                notes.append('Skipped ' + p + ': it is an older spreadsheet format. Save it as .xlsx or CSV (File, '
+                             'Save as) and give that instead.')
                 continue
             found = [p]
         for f in found:
@@ -137,6 +139,26 @@ def expand_paths(paths, notes, exclude=()):
                 continue
             seen.add(real)
             out.append(f)
+    return out
+
+
+def read_workbook(path, names, notes):
+    """Each sheet of an Excel workbook with anything in it, as CSV text the model reads."""
+    try:
+        with open(path, 'rb') as fh:
+            book = M.xlsx_sheets(M.read_xlsx_parts(fh.read()))
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
+        notes.append('Could not open ' + path + ' as an Excel workbook (' + str(e) + '). Save it again, or save it '
+                     'as CSV. It is left out.')
+        return []
+    if 'error' in book:
+        notes.append(os.path.basename(path) + ': ' + book['error'] + ' It is left out.')
+        return []
+    out = []
+    for sheet, name in zip(book['sheets'], M.sheet_file_names(os.path.basename(path), book['sheets'])):
+        name = unique_name(name, names)
+        names.add(name)
+        out.append({'name': name, 'text': sheet['text'], 'path': path, 'encodingNote': None})
     return out
 
 
@@ -149,6 +171,9 @@ def gather(paths, notes, exclude=(), taken=None):
     files = []
     names = set(taken or ())
     for path in expand_paths(paths, notes, exclude):
+        if os.path.splitext(path)[1].lower() in WORKBOOK_EXTENSIONS:
+            files.extend(read_workbook(path, names, notes))
+            continue
         try:
             text, note = read_text_file(path)
         except InputError as e:

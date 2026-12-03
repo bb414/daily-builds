@@ -138,18 +138,6 @@ def check_usable(read):
          'files to see what each one was read as.', NO_DATA)
 
 
-def double_count_warnings(read, choices=None):
-    """Plain warnings for sales files that cover the same shop on the same day."""
-    out = []
-    for g in H.double_counted(read, choices):
-        when = (' (' + H.run_text(g['runs']) + ')' if len(g['runs']) <= 2 else
-                ' between ' + H.day_range(g['days'][0], g['days'][-1]).replace(' to ', ' and ', 1))
-        out.append(' and '.join(g['files']) + ' both have sales for ' + g['shop'] + ' on ' +
-                   M.plural(len(g['days']), 'day') + when + ', so those days are counted twice. Merge overlapping '
-                   'exports with the merge or weekly command first.')
-    return out
-
-
 def print_orders(result):
     real = O.real_orders(result)
     if not real:
@@ -232,7 +220,7 @@ def print_plan(result, notes, extra, folder, written):
 def plan_and_write(files, choices, settings, out, notes):
     """Plan, write the folder and print the summary; shared by plan and weekly."""
     result = make_plan(files, choices, settings, I.today_number())
-    extra = double_count_warnings(result['files'], choices)
+    extra = []
     if not I.usable(result['files'], 'sales') or not I.usable(result['files'], 'stock'):
         print_files(result['files'])
         print_notes(notes)
@@ -536,7 +524,7 @@ def _together(read, data):
             ' with sales in these files.' if data['hasCatalogue'] else
             'No product list: case sizes, costs and suppliers are unknown, so everything would be ordered in single '
             'units.', indent=6, first='    ')
-    warns = [w['text'] for w in data['warnings']] + double_count_warnings(read)
+    warns = [w['text'] for w in data['warnings']]
     if warns:
         say('  Worth a look')
         for w in warns:
@@ -559,12 +547,11 @@ def cmd_check(args):
     say()
     if H.double_counted(read):
         folder = len(args.paths) == 1 and os.path.isdir(args.paths[0])
-        wrapped('Some sales files overlap, so merge them before planning. ' +
-                ('For this folder: python -m order_day weekly ' + _quote(args.paths[0]) if folder else
-                 'Run python -m order_day merge with the sales files and --out history.csv, then plan from '
-                 'history.csv and the other files.'))
-    else:
-        wrapped('Ready to plan: python -m order_day plan ' + ' '.join(_quote(p) for p in args.paths))
+        wrapped('Some sales files overlap. Planning takes each shop-day once, from the newer export, so this is '
+                'safe; to keep one tidy history instead, ' +
+                ('run python -m order_day weekly ' + _quote(args.paths[0]) if folder else
+                 'run python -m order_day merge with the sales files and --out history.csv') + '.')
+    wrapped('Ready to plan: python -m order_day plan ' + ' '.join(_quote(p) for p in args.paths))
     return OK
 
 

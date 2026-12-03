@@ -214,6 +214,15 @@ def build_jobs():
         ('extra_minimums_could_skip', sample_job({'topUp': False, 'planDate': '2026-12-08'}, files=suppliers_with_minimums(
             {'120': '400', '250': '2000', '30': '200', '150': '900'}))),
     ]
+    # loop 1: a workbook's sheet in place of the CSV, and weekly exports that overlap
+    with open(os.path.join(ROOT, 'data', 'messy', 'market-hall-sheet.xlsx'), 'rb') as fh:
+        book = M.xlsx_sheets(M.read_xlsx_parts(fh.read()))
+    jobs.append(('xlsx_in_place_of_csv', sample_job(files=without('market-hall-sheet.csv') + [
+        {'name': 'market-hall-sheet.xlsx', 'text': book['sheets'][0]['text']}])))
+    week1 = 'Date,Shop,SKU,Units sold\n2026-11-23,High Street,TF-SC150,5\n2026-11-24,High Street,TF-SC150,6\n'
+    week2 = 'Date,Shop,SKU,Units sold\n2026-11-24,High Street,TF-SC150,2\n2026-11-25,High Street,TF-SC150,7\n'
+    jobs.append(('overlapping_weeks', sample_job(files=SAMPLE + [{'name': 'week-a.csv', 'text': week1},
+                                                                  {'name': 'week-b.csv', 'text': week2}])))
     return jobs
 
 
@@ -545,3 +554,42 @@ class HelperAgreementTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+NODE_XLSX = """
+const M = require('./tools/bundle').loadFromApp();
+let s = ''; process.stdin.on('data', (c) => { s += c; }); process.stdin.on('end', () => {
+  const parts = JSON.parse(s);
+  const book = M.xlsxSheets(parts);
+  process.stdout.write(JSON.stringify({ book: book, names: book.sheets ? M.sheetFileNames('book.xlsx', book.sheets) : null }));
+});
+"""
+
+
+@unittest.skipUnless(HAVE_NODE, 'needs node and the built app')
+class WorkbookAgreementTest(unittest.TestCase):
+    """The .xlsx reader gives the same CSV in both languages, for real and hand-made workbooks."""
+
+    def check(self, parts):
+        p = subprocess.run([NODE, '-e', NODE_XLSX], cwd=ROOT, input=json.dumps(parts).encode('utf-8'),
+                           capture_output=True, check=True)
+        node = json.loads(p.stdout.decode('utf-8'))
+        book = M.xlsx_sheets(parts)
+        self.assertEqual(node['book'], book)
+        if 'sheets' in book:
+            self.assertEqual(node['names'], M.sheet_file_names('book.xlsx', book['sheets']))
+
+    def test_the_sample_workbook(self):
+        with open(os.path.join(ROOT, 'data', 'messy', 'market-hall-sheet.xlsx'), 'rb') as fh:
+            self.check(M.read_xlsx_parts(fh.read()))
+
+    def test_awkward_workbooks(self):
+        self.check({})
+        self.check({'xl/workbook.xml': '<workbook><sheets><sheet name="A &amp; B" r:id="r1"/></sheets></workbook>',
+                    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="r1" Target="/xl/worksheets/s.xml"/></Relationships>',
+                    'xl/sharedStrings.xml': '<sst><si><r><t>Fudge </t></r><r><t xml:space="preserve">tin</t></r></si><si/></sst>',
+                    'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="170" formatCode="[$-809]dd/mm/yy"/></numFmts>'
+                                     '<cellXfs><xf numFmtId="0"/><xf numFmtId="170"/><xf numFmtId="14"/></cellXfs></styleSheet>',
+                    'xl/worksheets/s.xml': '<worksheet><sheetData><row r="2"><c r="B2" t="s"><v>0</v></c><c r="C2" s="1"><v>46359</v></c>'
+                                           '<c r="D2" s="2"><v>46360.75</v></c><c r="E2"><v>2.5</v></c><c r="F2" t="e"><v>#N/A</v></c>'
+                                           '<c r="A2" t="s"><v>1</v></c></row><row r="4"/></sheetData></worksheet>'})

@@ -1737,6 +1737,7 @@ def read_pasted_stock(out, rows, o):
                 shop = js_trim(_SPACES.sub(' ', _HEADING_WORDS.sub(' ', line)))
                 if not out['shopHint'] or out['shopHint'] == out['name']:
                     out['shopHint'] = line + ' ' + out['name']
+                out['rowsRead'] -= 1  # a heading, not a row of stock
                 continue
             problem(out['problems'], i + 1, 'No count on this line', line)
             continue
@@ -2200,14 +2201,43 @@ def assemble(files, choices=None):
 
     product_files = [f for f in good if f['kind'] == 'products']
     for f in product_files:
+        shared = 0
+        first_file = ''
         for r in f['records']:
             if r['sku'] and by_sku.get(r['sku'].lower()) is not None:
+                at = by_sku[r['sku'].lower()]
+            elif not r['sku'] and by_norm.get(norm_name(r['name'])) is not None:
+                at = by_norm[norm_name(r['name'])]
+            else:
+                at = -1
+            if at < 0:
+                p = {'inCatalogue': True, 'listedIn': f['name']}
+                p.update(r)
+                add_product(p)
                 continue
-            if not r['sku'] and by_norm.get(norm_name(r['name'])) is not None:
-                continue
-            p = {'inCatalogue': True}
-            p.update(r)
-            add_product(p)
+            # listed again in a later file: keep the first details and fill any gaps from this one
+            p = products[at]
+            shared += 1
+            first_file = p['listedIn']
+            if (not p['category'] or p['category'] == 'Other') and r['category'] and r['category'] != 'Other':
+                p['category'] = r['category']
+            if not p['supplier'] and r['supplier']:
+                p['supplier'] = r['supplier']
+            if not p['caseKnown'] and r['caseKnown']:
+                p['caseSize'] = r['caseSize']
+                p['caseKnown'] = True
+            if p['costP'] is None and r['costP'] is not None:
+                p['costP'] = r['costP']
+            if p['priceP'] is None and r['priceP'] is not None:
+                p['priceP'] = r['priceP']
+            if p['shelfLife'] is None and r['shelfLife'] is not None:
+                p['shelfLife'] = r['shelfLife']
+            if not p['minShelf'] and r['minShelf']:
+                p['minShelf'] = r['minShelf']
+        if shared:
+            warnings.append({'level': 'note', 'text': plural(shared, 'product') + ' in ' + f['name'] + ' ' +
+                             ('is' if shared == 1 else 'are') + ' also in ' + first_file + ': the details in ' +
+                             first_file + ' are used, with any gaps filled from ' + f['name'] + '.'})
     has_catalogue = len(products) > 0
     unmatched = {}
     matched_by = {}
@@ -2304,10 +2334,67 @@ def assemble(files, choices=None):
     first_day = None
     last_day = None
     shop_range = {}
-    for f in [x for x in good if x['kind'] == 'sales']:
+    # Weekly exports often overlap. When two sales files cover the same shop on the same day,
+    # that day is taken from one of them only: the one whose dates end latest (the newer
+    # export, which has any late refunds), then the one that starts later, then by name.
+    sales_files = [x for x in good if x['kind'] == 'sales']
+    cover = []
+    for f in sales_files:
+        c = {}
         for r in f['records']:
             s = shop_of(f, r)
             if s < 0:
+                continue
+            x = c.get(s)
+            if x is None:
+                x = c[s] = {'first': r['day'], 'last': r['day']}
+            if r['day'] < x['first']:
+                x['first'] = r['day']
+            if r['day'] > x['last']:
+                x['last'] = r['day']
+        cover.append(c)
+
+    def prefer(i, j, s):
+        a = cover[i][s]
+        b = cover[j][s]
+        if a['last'] != b['last']:
+            return a['last'] > b['last']
+        if a['first'] != b['first']:
+            return a['first'] > b['first']
+        return sales_files[i]['name'] > sales_files[j]['name']
+
+    overlapping = [[] for _ in sales_files]
+    for i in range(len(sales_files)):
+        for j in range(i + 1, len(sales_files)):
+            for s in sorted(cover[i].keys()):
+                b = cover[j].get(s)
+                if not b:
+                    continue
+                a = cover[i][s]
+                lo = max(a['first'], b['first'])
+                hi = min(a['last'], b['last'])
+                if lo > hi:
+                    continue
+                win = i if prefer(i, j, s) else j
+                lose = j if win == i else i
+                overlapping[lose].append({'shop': s, 'from': lo, 'to': hi})
+                warnings.append({'level': 'note', 'text': shops[s]['name'] + ': ' + plural(hi - lo + 1, 'day') + ' (' +
+                                 short_day(lo) + ' to ' + short_day(hi) + ') ' + ('is' if hi == lo else 'are') +
+                                 ' in both ' + sales_files[i]['name'] + ' and ' + sales_files[j]['name'] + ', so ' +
+                                 ('it is' if hi == lo else 'each is') + ' counted once, from ' +
+                                 sales_files[win]['name'] + ' (the newer export).'})
+    for i, f in enumerate(sales_files):
+        f['overlapDays'] = sum(o['to'] - o['from'] + 1 for o in overlapping[i])
+
+    def dropped(fi, s, d):
+        return any(o['shop'] == s and o['from'] <= d <= o['to'] for o in overlapping[fi])
+
+    for fi, f in enumerate(sales_files):
+        for r in f['records']:
+            s = shop_of(f, r)
+            if s < 0:
+                continue
+            if overlapping[fi] and dropped(fi, s, r['day']):
                 continue
             sd = shop_days.setdefault(s, {})
             sd[r['day']] = (sd.get(r['day']) or 0) + r['qty']
@@ -2377,9 +2464,17 @@ def assemble(files, choices=None):
                 st['counted'] = r['counted']
 
     # Stockrooms: named like one, or counted but never selling anything.
+    # A stockroom is a place named like one. A place that is counted but sells nothing is only
+    # taken for the stockroom when it is the only one; otherwise its sales are probably missing.
     any_sales = any(s['inSales'] for s in shops)
+    quiet = [s for s in shops if any_sales and not s['inSales'] and s['inStock'] and not looks_like_stockroom(s['name'])]
+    named = any(looks_like_stockroom(s['name']) for s in shops)
     for i, s in enumerate(shops):
-        auto = looks_like_stockroom(s['name']) or (any_sales and not s['inSales'] and s['inStock'])
+        auto = looks_like_stockroom(s['name']) or (len(quiet) == 1 and not named and quiet[0] is s)
+        if any_sales and not s['inSales'] and s['inStock'] and not auto and stockroom_choice.get(s['name']) is None:
+            warnings.append({'level': 'warn', 'text': s['name'] + ' is in the stock count but has no sales in your '
+                             'files, so nothing is ordered for it. Add its sales export, or tick it as the stockroom '
+                             'on the Files page.'})
         choice = stockroom_choice.get(s['name'])
         s['isStockroom'] = js_truthy(choice) if choice is not None else auto
         s['autoStockroom'] = auto
@@ -4164,3 +4259,160 @@ def canonical(result):
                    'rowsUsed': f['rowsUsed'], 'problems': len(f['problems']), 'error': f.get('error') or None}
                   for f in result['files']],
     }
+
+
+# ----- Excel workbooks ------------------------------------------------------
+# The app and the companion each unzip an .xlsx file themselves; this turns the XML
+# parts inside it into CSV text, one per sheet with anything in it, so every reader
+# above works on spreadsheets too. Cells formatted as dates become ISO dates.
+
+_XML_ENTITY = re.compile(r'&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);')
+
+
+def xml_decode(s):
+    def one(m):
+        e = m.group(1)
+        if e == 'lt':
+            return '<'
+        if e == 'gt':
+            return '>'
+        if e == 'amp':
+            return '&'
+        if e == 'quot':
+            return '"'
+        if e == 'apos':
+            return "'"
+        code = int(e[2:], 16) if e[1] == 'x' else int(e[1:], 10)
+        return chr(code)
+    return _XML_ENTITY.sub(one, str(s or ''))
+
+
+def xml_attr(tag, name):
+    m = re.search(r'\s' + re.escape(name) + r'="([^"]*)"', tag)
+    return xml_decode(m.group(1)) if m else None
+
+
+_XML_T = re.compile(r'<t\b([^>]*?)(/>|>([\s\S]*?)</t>)')
+
+
+def xml_texts(xml):
+    """All the <t> text runs inside a piece of XML, joined."""
+    return ''.join(xml_decode(m.group(3)) if m.group(3) else '' for m in _XML_T.finditer(xml))
+
+
+DATE_FORMAT_IDS = {14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 30, 36, 45, 46, 47, 50, 57}
+
+
+def date_styles(styles_xml):
+    custom = {}
+    for m in re.finditer(r'<numFmt\b[^>]*>', styles_xml or ''):
+        fid = int(xml_attr(m.group(0), 'numFmtId'))
+        # a date format has day, month or year codes outside quotes and brackets
+        code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', '', xml_attr(m.group(0), 'formatCode') or '').lower()
+        custom[fid] = bool(re.search('[dmy]', code)) and code != 'general'
+    xfs = re.search(r'<cellXfs\b[^>]*>([\s\S]*?)</cellXfs>', styles_xml or '')
+    out = []
+    if not xfs:
+        return out
+    for m in re.finditer(r'<xf\b[^>]*>', xfs.group(1)):
+        fid = int(xml_attr(m.group(0), 'numFmtId') or 0)
+        out.append(fid in DATE_FORMAT_IDS or custom.get(fid) is True)
+    return out
+
+
+def column_index(ref):
+    m = re.match(r'([A-Z]+)', ref or '')
+    if not m:
+        return -1
+    n = 0
+    for ch in m.group(1):
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+
+def xlsx_sheets(parts):
+    def get(p):
+        return parts.get(p) or parts.get('/' + p) or ''
+    workbook = get('xl/workbook.xml')
+    rels = get('xl/_rels/workbook.xml.rels')
+    if not workbook:
+        return {'error': 'This .xlsx file has no workbook inside it. Open it in your spreadsheet and save it again, or save it as CSV.'}
+    targets = {}
+    for m in re.finditer(r'<Relationship\b[^>]*>', rels):
+        t = (xml_attr(m.group(0), 'Target') or '').lstrip('/')
+        if not t.startswith('xl/'):
+            t = 'xl/' + t
+        targets[xml_attr(m.group(0), 'Id')] = t
+    shared = [xml_texts(m.group(3)) if m.group(3) else ''
+              for m in re.finditer(r'<si\b([^>]*?)(/>|>([\s\S]*?)</si>)', get('xl/sharedStrings.xml'))]
+    is_date = date_styles(get('xl/styles.xml'))
+    out = []
+    for m in re.finditer(r'<sheet\b[^>]*>', workbook):
+        name = xml_attr(m.group(0), 'name') or 'Sheet'
+        target = targets.get(xml_attr(m.group(0), 'r:id')) or ''
+        xml = get(target)
+        if not xml:
+            continue
+        rows = []
+        for rm in re.finditer(r'<row\b([^>]*?)(/>|>([\s\S]*?)</row>)', xml):
+            r_attr = xml_attr('<row' + rm.group(1) + '>', 'r')
+            row_no = int(r_attr) - 1 if r_attr else len(rows)
+            while len(rows) < row_no:
+                rows.append([])
+            cells = []
+            for cm in re.finditer(r'<c\b([^>]*?)(/>|>([\s\S]*?)</c>)', rm.group(3) or ''):
+                attrs = '<c' + cm.group(1) + '>'
+                body = cm.group(3) or ''
+                col = column_index(xml_attr(attrs, 'r'))
+                if col < 0:
+                    col = len(cells)
+                t = xml_attr(attrs, 't') or 'n'
+                vm = re.search(r'<v>([\s\S]*?)</v>', body)
+                v = xml_decode(vm.group(1)) if vm else ''
+                value = ''
+                if t == 's':
+                    i = int(v) if v.strip().isdigit() else -1
+                    value = shared[i] if 0 <= i < len(shared) else ''
+                elif t == 'inlineStr':
+                    value = xml_texts(body)
+                elif t == 'str':
+                    value = v
+                elif t == 'b':
+                    value = 'TRUE' if v == '1' else 'FALSE'
+                elif t == 'e':
+                    value = ''
+                elif v != '':
+                    style = int(xml_attr(attrs, 's') or 0)
+                    num = js_parse_float(v)
+                    dated = style < len(is_date) and is_date[style]
+                    value = iso_day(math.floor(num) - 25569) if dated and num == num and math.isfinite(num) and num > 0 else v
+                while len(cells) < col:
+                    cells.append('')
+                if len(cells) == col:
+                    cells.append(value)
+                else:
+                    cells[col] = value
+            while len(rows) <= row_no:
+                rows.append([])
+            rows[row_no] = cells
+        if any(str(c).strip() != '' for r in rows for c in r):
+            out.append({'sheet': name, 'rows': rows})
+    if not out:
+        return {'error': 'This .xlsx file has no sheet with anything in it.'}
+    return {'sheets': [{'sheet': x['sheet'], 'text': to_csv([['' if c is None else c for c in r] for r in x['rows']])}
+                       for x in out]}
+
+
+def sheet_file_names(file_name, sheets):
+    """Names for the CSV made from each sheet: the workbook's name, plus the sheet when there are several."""
+    base = re.sub(r'\.(xlsx|xlsm)$', '', file_name, flags=re.I)
+    return [base + '.xlsx' if len(sheets) == 1 else base + ' (' + s['sheet'] + ').xlsx' for s in sheets]
+
+
+def read_xlsx_parts(data):
+    """Unzip the parts of an .xlsx file (bytes) that xlsx_sheets needs."""
+    import io
+    import zipfile
+    want = re.compile(r'^xl/(workbook\.xml|_rels/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets/[^/]+\.xml)$')
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return {n: z.read(n).decode('utf-8', 'replace') for n in z.namelist() if want.match(n)}

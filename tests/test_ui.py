@@ -150,6 +150,16 @@ class AppTest(unittest.TestCase):
         # names not on the product list can be matched by picking
         self.assertIn('not on your product list', text)
 
+    def test_an_excel_workbook_is_read_on_the_page(self):
+        page = self.open()
+        page.click('#useOwnBtn')
+        page.set_input_files('#filePicker', [os.path.join(MESSY, 'market-hall-sheet.xlsx'), os.path.join(SAMPLE, 'stock-count.csv'),
+                                             os.path.join(SAMPLE, 'products.csv')])
+        page.wait_for_function("document.querySelectorAll('#fileList .file').length === 3")
+        text = page.inner_text('#fileList')
+        self.assertIn('market-hall-sheet.xlsx', text)
+        self.assertIn('Sales, one column per day. 31 rows read, all used', text)
+
     def test_a_saved_plan_reopens(self):
         page = self.open()
         page.click('#tab-orders')

@@ -24,6 +24,8 @@ import json
 import math
 import os
 import random
+import zipfile
+from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAMPLE = os.path.join(ROOT, "data", "sample")
@@ -507,6 +509,108 @@ def messy_files(rng, sales):
         f.write(bytes(rng.randrange(256) for _ in range(600)))
 
 
+def excel_serial(d):
+    return (d - dt.date(1899, 12, 30)).days
+
+
+def write_xlsx(path, sheets):
+    """A minimal Excel workbook: shared strings, numbers, and dates stored as serial
+    numbers with a date format, the way spreadsheet programs save them."""
+    strings = []
+    index = {}
+
+    def sid(s):
+        if s not in index:
+            index[s] = len(strings)
+            strings.append(s)
+        return index[s]
+
+    def col(n):
+        out = ''
+        n += 1
+        while n:
+            n, r = divmod(n - 1, 26)
+            out = chr(65 + r) + out
+        return out
+
+    sheet_xml = []
+    for name, rows in sheets:
+        body = []
+        for ri, row in enumerate(rows):
+            cells = []
+            for ci, v in enumerate(row):
+                ref = col(ci) + str(ri + 1)
+                if v is None or v == '':
+                    continue
+                if isinstance(v, dt.date):
+                    cells.append('<c r="%s" s="1"><v>%d</v></c>' % (ref, excel_serial(v)))
+                elif isinstance(v, (int, float)):
+                    cells.append('<c r="%s"><v>%s</v></c>' % (ref, v))
+                else:
+                    cells.append('<c r="%s" t="s"><v>%d</v></c>' % (ref, sid(str(v))))
+            body.append('<row r="%d">%s</row>' % (ri + 1, ''.join(cells)))
+        sheet_xml.append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                         '<sheetData>%s</sheetData></worksheet>' % ''.join(body))
+    ns = 'http://schemas.openxmlformats.org'
+    files = {
+        '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="%s/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+        % ns + ''.join('<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' % (i + 1)
+                       for i in range(len(sheets))) + '</Types>',
+        '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="%s/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="%s/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' % (ns, ns),
+        'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="%s/spreadsheetml/2006/main" '
+        'xmlns:r="%s/officeDocument/2006/relationships"><sheets>' % (ns, ns) + ''.join(
+            '<sheet name="%s" sheetId="%d" r:id="rId%d"/>' % (escape(n), i + 1, i + 1) for i, (n, _) in enumerate(sheets)) + '</sheets></workbook>',
+        'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="%s/package/2006/relationships">' % ns + ''.join(
+            '<Relationship Id="rId%d" Type="%s/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet%d.xml"/>' % (i + 1, ns, i + 1)
+            for i in range(len(sheets))) +
+        '<Relationship Id="rId90" Type="%s/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '<Relationship Id="rId91" Type="%s/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>' % (ns, ns),
+        'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="%s/spreadsheetml/2006/main">'
+        '<numFmts count="1"><numFmt numFmtId="164" formatCode="ddd dd/mm/yyyy"/></numFmts>'
+        '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
+        '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs>'
+        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/></cellXfs>'
+        '</styleSheet>' % ns,
+    }
+    for i, x in enumerate(sheet_xml):
+        files['xl/worksheets/sheet%d.xml' % (i + 1)] = x
+    files['xl/sharedStrings.xml'] = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sst xmlns="%s/spreadsheetml/2006/main" count="%d" uniqueCount="%d">' % (ns, len(strings), len(strings)) +
+                                     ''.join('<si><t xml:space="preserve">%s</t></si>' % escape(s) for s in strings) + '</sst>')
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(files):
+            info = zipfile.ZipInfo(name, date_time=(2026, 12, 2, 18, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, files[name])
+
+
+def market_sheet_xlsx(sales):
+    """The Market Hall sheet as the manager's spreadsheet saves it: real dates in the header."""
+    ds = list(days())
+    rows = [['Market Hall daily sales'], ['Product'] + ds + ['Total']]
+    for p in PRODUCTS:
+        if p[0] not in MARKET_NAMES:
+            continue
+        line = [MARKET_NAMES[p[0]]]
+        total = 0
+        for d in ds:
+            if d.weekday() == 6:
+                line.append('')
+            else:
+                n = sales.get(("Market Hall", p[0], d), 0)
+                total += n
+                line.append(n)
+        line.append(total)
+        rows.append(line)
+    return rows
+
+
 def templates():
     write_csv(os.path.join(TEMPLATES, "template-sales.csv"),
               [["Date", "Shop", "SKU", "Product", "Units sold"],
@@ -550,6 +654,7 @@ def main():
         json.dump(manifest, f, indent=2)
         f.write("\n")
     messy_files(rng, sales)
+    write_xlsx(os.path.join(MESSY, 'market-hall-sheet.xlsx'), [('Daily sales', market_sheet_xlsx(sales)), ('Notes', [])])
     templates()
 
 

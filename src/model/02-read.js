@@ -562,6 +562,7 @@ function readPastedStock(out, rows, o) {
       if (i === 0 || /count|stock|shop|store/i.test(line)) {
         shop = line.replace(/\b(count|counts|stock|stocktake|wed|wednesday|mon|monday|tue|tuesday|thu|thursday|fri|friday|sat|saturday|sun|sunday|night|morning|evening|am|pm)\b/gi, ' ').replace(/\s+/g, ' ').trim();
         if (!out.shopHint || out.shopHint === out.name) out.shopHint = line + ' ' + out.name;
+        out.rowsRead--; // a heading, not a row of stock
         continue;
       }
       problem(out.problems, i + 1, 'No count on this line', line);
@@ -752,4 +753,137 @@ function adjustmentFromForm(f) {
   if (from == null || to == null || mult == null) return null;
   return { from: Math.min(from, to), to: Math.max(from, to), shop: f.shop || '', target: f.target || '', mult: mult,
     label: f.label || '', row: 0 };
+}
+
+// ----- Excel workbooks ------------------------------------------------------
+// The app and the companion each unzip an .xlsx file themselves; this turns the XML
+// parts inside it into CSV text, one per sheet with anything in it, so every reader
+// above works on spreadsheets too. Cells formatted as dates become ISO dates.
+
+function xmlDecode(s) {
+  return String(s || '').replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (m, e) => {
+    if (e === 'lt') return '<';
+    if (e === 'gt') return '>';
+    if (e === 'amp') return '&';
+    if (e === 'quot') return '"';
+    if (e === 'apos') return "'";
+    const code = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return String.fromCodePoint(code);
+  });
+}
+
+function xmlAttr(tag, name) {
+  const m = new RegExp('\\s' + name + '="([^"]*)"').exec(tag);
+  return m ? xmlDecode(m[1]) : null;
+}
+
+function xmlTexts(xml) { // all the <t> text runs inside a piece of XML, joined
+  let out = '';
+  const re = /<t\b([^>]*?)(\/>|>([\s\S]*?)<\/t>)/g;
+  let m;
+  while ((m = re.exec(xml)) !== null) out += m[3] ? xmlDecode(m[3]) : '';
+  return out;
+}
+
+const DATE_FORMAT_IDS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 30, 36, 45, 46, 47, 50, 57]);
+
+function dateStyles(stylesXml) {
+  const custom = Object.create(null);
+  const nf = /<numFmt\b[^>]*>/g;
+  let m;
+  while ((m = nf.exec(stylesXml || '')) !== null) {
+    const id = +xmlAttr(m[0], 'numFmtId');
+    // a date format has day, month or year codes outside quotes and brackets
+    const code = (xmlAttr(m[0], 'formatCode') || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '').toLowerCase();
+    custom[id] = /[dmy]/.test(code) && !/^general$/.test(code);
+  }
+  const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(stylesXml || '');
+  const out = [];
+  if (!xfs) return out;
+  const xf = /<xf\b[^>]*>/g;
+  while ((m = xf.exec(xfs[1])) !== null) {
+    const id = +(xmlAttr(m[0], 'numFmtId') || 0);
+    out.push(DATE_FORMAT_IDS.has(id) || custom[id] === true);
+  }
+  return out;
+}
+
+function columnIndex(ref) {
+  const m = /^([A-Z]+)/.exec(ref || '');
+  if (!m) return -1;
+  let n = 0;
+  for (const ch of m[1]) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+function xlsxSheets(parts) {
+  const get = (p) => parts[p] || parts['/' + p] || '';
+  const workbook = get('xl/workbook.xml');
+  const rels = get('xl/_rels/workbook.xml.rels');
+  if (!workbook) return { error: 'This .xlsx file has no workbook inside it. Open it in your spreadsheet and save it again, or save it as CSV.' };
+  const targets = Object.create(null);
+  const rr = /<Relationship\b[^>]*>/g;
+  let m;
+  while ((m = rr.exec(rels)) !== null) {
+    let t = xmlAttr(m[0], 'Target') || '';
+    t = t.replace(/^\/+/, '');
+    if (!/^xl\//.test(t)) t = 'xl/' + t;
+    targets[xmlAttr(m[0], 'Id')] = t;
+  }
+  const shared = [];
+  const ss = /<si\b([^>]*?)(\/>|>([\s\S]*?)<\/si>)/g;
+  const sst = get('xl/sharedStrings.xml');
+  while ((m = ss.exec(sst)) !== null) shared.push(m[3] ? xmlTexts(m[3]) : '');
+  const isDate = dateStyles(get('xl/styles.xml'));
+  const out = [];
+  const sr = /<sheet\b[^>]*>/g;
+  while ((m = sr.exec(workbook)) !== null) {
+    const name = xmlAttr(m[0], 'name') || 'Sheet';
+    const target = targets[xmlAttr(m[0], 'r:id')] || '';
+    const xml = get(target);
+    if (!xml) continue;
+    const rows = [];
+    const rowRe = /<row\b([^>]*?)(\/>|>([\s\S]*?)<\/row>)/g;
+    let rm;
+    while ((rm = rowRe.exec(xml)) !== null) {
+      const rAttr = xmlAttr('<row' + rm[1] + '>', 'r');
+      const rowNo = rAttr ? +rAttr - 1 : rows.length;
+      while (rows.length < rowNo) rows.push([]);
+      const cells = [];
+      const cellRe = /<c\b([^>]*?)(\/>|>([\s\S]*?)<\/c>)/g;
+      let cm;
+      while ((cm = cellRe.exec(rm[3] || '')) !== null) {
+        const attrs = '<c' + cm[1] + '>';
+        const body = cm[3] || '';
+        let col = columnIndex(xmlAttr(attrs, 'r'));
+        if (col < 0) col = cells.length;
+        const t = xmlAttr(attrs, 't') || 'n';
+        const vm = /<v>([\s\S]*?)<\/v>/.exec(body);
+        const v = vm ? xmlDecode(vm[1]) : '';
+        let value = '';
+        if (t === 's') value = shared[+v] != null ? shared[+v] : '';
+        else if (t === 'inlineStr') value = xmlTexts(body);
+        else if (t === 'str') value = v;
+        else if (t === 'b') value = v === '1' ? 'TRUE' : 'FALSE';
+        else if (t === 'e') value = '';
+        else if (v !== '') {
+          const style = +(xmlAttr(attrs, 's') || 0);
+          const num = parseFloat(v);
+          value = isDate[style] && isFinite(num) && num > 0 ? isoDay(Math.floor(num) - 25569) : v;
+        }
+        while (cells.length < col) cells.push('');
+        cells[col] = value;
+      }
+      rows[rowNo] = cells;
+    }
+    if (rows.some((r) => r.some((c) => String(c).trim() !== ''))) out.push({ sheet: name, rows: rows });
+  }
+  if (!out.length) return { error: 'This .xlsx file has no sheet with anything in it.' };
+  return { sheets: out.map((x) => ({ sheet: x.sheet, text: toCSV(x.rows.map((r) => r.map((c) => (c == null ? '' : c)))) })) };
+}
+
+// Names for the CSV made from each sheet: the workbook's name, plus the sheet when there are several.
+function sheetFileNames(fileName, sheets) {
+  const base = fileName.replace(/\.(xlsx|xlsm)$/i, '');
+  return sheets.map((s) => (sheets.length === 1 ? base + '.xlsx' : base + ' (' + s.sheet + ').xlsx'));
 }

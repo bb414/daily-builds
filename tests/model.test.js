@@ -425,3 +425,87 @@ test('no em dash characters in any source or data file', () => {
   walk(ROOT);
   same(bad, []);
 });
+
+// ----- loop 1: Excel workbooks, overlapping exports, two product lists -----
+const zlib = require('zlib');
+function unzipParts(buf) { // the same parts the app unzips in the browser
+  const parts = {};
+  let eocd = buf.length - 22;
+  while (buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  let p = buf.readUInt32LE(eocd + 16);
+  for (let i = 0; i < buf.readUInt16LE(eocd + 10); i++) {
+    const method = buf.readUInt16LE(p + 10);
+    const size = buf.readUInt32LE(p + 20);
+    const nl = buf.readUInt16LE(p + 28);
+    const name = buf.slice(p + 46, p + 46 + nl).toString();
+    const off = buf.readUInt32LE(p + 42);
+    const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
+    const data = buf.slice(start, start + size);
+    parts[name] = (method === 8 ? zlib.inflateRawSync(data) : data).toString('utf8');
+    p += 46 + nl + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+  }
+  return parts;
+}
+
+test('an Excel workbook reads exactly like the same sheet saved as CSV', () => {
+  const book = M.xlsxSheets(unzipParts(fs.readFileSync(path.join(ROOT, 'data/messy/market-hall-sheet.xlsx'))));
+  assert.equal(book.sheets.length, 1, 'the empty Notes sheet is skipped');
+  const names = M.sheetFileNames('market-hall-sheet.xlsx', book.sheets);
+  same(names, ['market-hall-sheet.xlsx']);
+  const fromXlsx = M.readFile(names[0], book.sheets[0].text, {});
+  const fromCsv = M.readFile('market-hall-sheet.csv', readData('data/sample/market-hall-sheet.csv'), {});
+  assert.equal(fromXlsx.layout, 'wide');
+  same(fromXlsx.records.map((r) => [r.day, r.name, r.qty]), fromCsv.records.map((r) => [r.day, r.name, r.qty]));
+  assert.match(M.xlsxSheets({}).error, /no workbook/);
+});
+
+test('workbook cells: shared, inline and rich text, booleans, gaps and dates by format', () => {
+  const parts = {
+    'xl/workbook.xml': '<workbook><sheets><sheet name="Stock &amp; more" sheetId="1" r:id="rId1"/><sheet name="Two" sheetId="2" r:id="rId2"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>',
+    'xl/sharedStrings.xml': '<sst><si><t>Product</t></si><si><r><t>Salted </t></r><r><rPr><b/></rPr><t xml:space="preserve">caramel</t></r></si><si/></sst>',
+    'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="170" formatCode="&quot;Day&quot; d mmm"/><numFmt numFmtId="171" formatCode="0.00"/></numFmts><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="170"/><xf numFmtId="171"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t>On hand</t></is></c></row><row r="2"/><row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3" s="1"><v>46359.5</v></c><c r="C3" s="2"><v>7</v></c><c r="D3" t="b"><v>1</v></c></row></sheetData></worksheet>',
+    'xl/worksheets/sheet2.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>x &lt; y</v></c></row></sheetData></worksheet>',
+  };
+  const book = M.xlsxSheets(parts);
+  assert.equal(book.sheets.length, 2);
+  same(M.sheetFileNames('count.xlsx', book.sheets), ['count (Stock & more).xlsx', 'count (Two).xlsx']);
+  const rows = M.parseCSV(book.sheets[0].text).rows;
+  same(rows[0], ['Product', '', 'On hand']);
+  same(rows[2], ['Salted caramel', '2026-12-03', '7', 'TRUE']);
+  same(M.parseCSV(book.sheets[1].text).rows[0], ['x < y']);
+});
+
+test('overlapping weekly exports count each shop-day once, from the newer export', () => {
+  const week1 = 'Date,Shop,SKU,Units sold\n2026-11-23,High Street,TF-SC150,5\n2026-11-24,High Street,TF-SC150,6\n2026-11-25,High Street,TF-SC150,4\n';
+  const week2 = 'Date,Shop,SKU,Units sold\n2026-11-24,High Street,TF-SC150,6\n2026-11-25,High Street,TF-SC150,3\n2026-11-26,High Street,TF-SC150,7\n';
+  const prods = readData('data/sample/products.csv');
+  const count = 'Shop,SKU,On hand\nHigh Street,TF-SC150,10\n';
+  const r = M.run([{ name: 'week-47.csv', text: week1 }, { name: 'week-48.csv', text: week2 }, { name: 'p.csv', text: prods }, { name: 'c.csv', text: count }], {});
+  const line = r.lines.find((l) => r.products[l.product].sku === 'TF-SC150');
+  same(line.demand.units, [5, 6, 3, 7], 'the 25th is the corrected 3 from the newer export, not 4 + 3');
+  assert.ok(r.warnings.some((w) => /2 days \(Tue 24 Nov to Wed 25 Nov\) are in both week-47\.csv and week-48\.csv, so each is counted once, from week-48\.csv/.test(w.text)));
+  assert.equal(r.files.find((f) => f.name === 'week-47.csv').overlapDays, 2);
+});
+
+test('a second product list fills gaps but does not overwrite the first', () => {
+  const a = 'SKU,Product,Supplier,Case size\nTF-SC150,Salted caramel fudge 150g,Tollgate Fudge Kitchen,12\n';
+  const b = 'SKU,Product,Category,Supplier,Case size,Cost price\nTF-SC150,Salted caramel fudge 150g,Fudge,Someone Else,24,2.10\n';
+  const data = M.assemble([M.readFile('a.csv', a, {}), M.readFile('b.csv', b, {})], {});
+  const p = data.products[0];
+  assert.equal(p.caseSize, 12);
+  assert.equal(p.supplier, 'Tollgate Fudge Kitchen');
+  assert.equal(p.category, 'Fudge');
+  assert.equal(p.costP, 210);
+  assert.ok(data.warnings.some((w) => /1 product in b\.csv is also in a\.csv/.test(w.text)));
+});
+
+test('a counted place with no sales is only taken for the stockroom when it is the only one', () => {
+  const sales = sample.files.find((f) => f.name === 'high-street-till-items.csv');
+  const r = M.run([sales].concat(sample.files.filter((f) => /stock|products|suppliers/.test(f.name))), { settings: { planDate: SAMPLE_DATE } });
+  same(r.shops.filter((s) => s.isStockroom).map((s) => s.name), ['Stockroom']);
+  assert.ok(r.warnings.some((w) => /Station is in the stock count but has no sales/.test(w.text)));
+  const pasted = M.readFile('count.txt', readData('data/messy/stock-count-pasted-from-phone.txt'), {});
+  assert.equal(pasted.rowsRead - pasted.rowsUsed, pasted.problems.length, 'the heading is not a row left out');
+});

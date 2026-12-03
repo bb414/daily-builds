@@ -251,7 +251,7 @@
       .map(([k, n]) => '<button type="button" class="link" data-act="template" data-kind="' + k + '">' + n + '</button>').join('');
     return '<div class="drop" id="drop">' +
       '<svg class="drop-art" viewBox="0 0 86 70" aria-hidden="true"><ellipse cx="46" cy="64" rx="38" ry="4" fill="#07040b" opacity=".6"/><rect x="8" y="20" width="66" height="42" rx="3" fill="#6f5d58"/><rect x="74" y="24" width="8" height="38" fill="#4a3c38"/><rect x="8" y="20" width="66" height="3" fill="#a8958e"/><rect x="36" y="20" width="10" height="42" fill="#b9a9a3" opacity=".6"/><rect x="18" y="4" width="34" height="26" rx="2" fill="#e8f6ef" transform="rotate(-8 35 17)"/><g stroke="#6f6585" stroke-width="2"><line x1="22" y1="12" x2="44" y2="9" /><line x1="23" y1="18" x2="40" y2="16"/></g></svg>' +
-      '<div><h3>Drop your files here</h3><p>Till or online-shop sales exports, a stock count, your product list and your supplier list. CSV or pasted text, any column names, in any order. Each one is read on this page and never uploaded.</p></div>' +
+      '<div><h3>Drop your files here</h3><p>Till or online-shop sales exports, a stock count, your product list and your supplier list. CSV, Excel .xlsx or pasted text, any column names, in any order. Each one is read on this page and never uploaded.</p></div>' +
       '<div class="drop-actions"><button type="button" class="btn primary" data-act="pick">Choose files</button><button type="button" class="btn" data-act="paste">Paste a list</button></div>' +
       '</div>' +
       '<div class="templates"><span>Templates to fill in:</span>' + tpl + '</div>' +
@@ -1007,7 +1007,19 @@
     const plans = files.filter((f) => /\.json$/i.test(f.name));
     const others = files.filter((f) => !/\.json$/i.test(f.name));
     const readOne = (f) => new Promise((resolve) => {
-      if (/\.(xlsx|xls|xlsm|numbers|ods)$/i.test(f.name)) {
+      if (/\.(xlsx|xlsm)$/i.test(f.name)) {
+        const rd = new FileReader();
+        rd.onload = () => unzipParts(rd.result).then((parts) => {
+          const book = M.xlsxSheets(parts);
+          if (book.error) { resolve({ name: f.name, text: '\u0000' + book.error }); return; }
+          const names = M.sheetFileNames(f.name, book.sheets);
+          resolve(book.sheets.map((s, i) => ({ name: names[i], text: s.text })));
+        }, () => resolve({ name: f.name, text: '\u0000This .xlsx file could not be opened. Save it again from your spreadsheet, or save it as CSV.' }));
+        rd.onerror = () => resolve({ name: f.name, text: '\u0000unreadable' });
+        rd.readAsArrayBuffer(f);
+        return;
+      }
+      if (/\.(xls|numbers|ods)$/i.test(f.name)) {
         resolve({ name: f.name, text: '\u0000spreadsheet' });
         return;
       }
@@ -1021,16 +1033,53 @@
       readOne(plans[0]).then((p) => openPlanText(p.text, p.name));
       if (!others.length) return;
     }
-    Promise.all(others.map(readOne)).then((read) => {
+    Promise.all(others.map(readOne)).then((got) => {
+      const read = [].concat.apply([], got);
       const bad = read.filter((x) => x.text.charCodeAt(0) === 0);
       for (const b of bad) {
-        if (b.text === '\u0000spreadsheet') toast(b.name + ' is a spreadsheet file. Save it as CSV (File, Save as, CSV) and drop the CSV here.');
+        if (b.text === '\u0000spreadsheet') toast(b.name + ' is an older spreadsheet format. Save it as .xlsx or CSV and drop that here.');
+        else if (b.text.length > 20) toast(b.name + ': ' + b.text.slice(1));
         else if (b.text === '\u0000toolarge') toast(b.name + ' is over 25 MB. Export a shorter date range, such as the last 12 weeks.');
         else toast('Could not read ' + b.name + '.');
       }
       const good = read.filter((x) => x.text.charCodeAt(0) !== 0);
       if (good.length) addFiles(good);
     });
+  }
+
+  // ----- Excel files: unzip the parts the model needs, on this page -----
+  function unzipParts(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 66000); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return Promise.reject(new Error('not a zip'));
+    const count = view.getUint16(eocd + 10, true);
+    let p = view.getUint32(eocd + 16, true);
+    const jobs = [];
+    const dec = new TextDecoder('utf-8');
+    for (let n = 0; n < count; n++) {
+      if (view.getUint32(p, true) !== 0x02014b50) break;
+      const method = view.getUint16(p + 10, true);
+      const size = view.getUint32(p + 20, true);
+      const nameLen = view.getUint16(p + 28, true);
+      const extraLen = view.getUint16(p + 30, true);
+      const commentLen = view.getUint16(p + 32, true);
+      const local = view.getUint32(p + 42, true);
+      const name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+      p += 46 + nameLen + extraLen + commentLen;
+      if (!/^(xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml))$/.test(name)) continue;
+      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      const data = bytes.subarray(start, start + size);
+      if (method === 0) jobs.push(Promise.resolve([name, dec.decode(data)]));
+      else if (method === 8 && typeof DecompressionStream !== 'undefined') {
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        jobs.push(new Response(stream).text().then((t) => [name, t]));
+      } else return Promise.reject(new Error('unsupported'));
+    }
+    return Promise.all(jobs).then((pairs) => { const o = {}; for (const [k, v] of pairs) o[k] = v; return o; });
   }
 
   // ----- the sample -----

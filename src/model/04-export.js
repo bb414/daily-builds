@@ -316,5 +316,5 @@ const API = {
   describeMult: describeMult, orderCSV: orderCSV, allOrdersCSV: allOrdersCSV, orderText: orderText,
   orderEml: orderEml, orderFileName: orderFileName, movesCSV: movesCSV, movesText: movesText, expiryCSV: expiryCSV,
   planCSV: planCSV, calendarICS: calendarICS, receivingText: receivingText, projectJSON: projectJSON,
-  readProject: readProject, deliverToName: deliverToName, slug: slug, canonical: canonical, count: count,
+  readProject: readProject, deliverToName: deliverToName, slug: slug, canonical: canonical, count: count, xlsxSheets: xlsxSheets, sheetFileNames: sheetFileNames,
 };

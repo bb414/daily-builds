@@ -176,11 +176,11 @@ class PlanMixedTest(unittest.TestCase):
                 self.assertIn(o['name'], page)
         self.assertNotIn('http', page)
 
-    def test_it_skips_files_it_cannot_read_and_warns_of_double_counting(self):
+    def test_it_skips_files_it_cannot_read_and_counts_overlapping_days_once(self):
         self.assertIn('Skipped', self.printed)
         self.assertIn('not-a-spreadsheet.bin', self.printed)
-        self.assertIn('counted twice', self.printed)
-        self.assertIn('counted twice', read(os.path.join(self.out, 'report.html')))
+        self.assertIn('counted once, from', self.printed)
+        self.assertIn('counted once, from', read(os.path.join(self.out, 'report.html')))
 
 
 class ProblemsTest(unittest.TestCase):
