@@ -403,6 +403,11 @@ table.goods td { vertical-align: middle; }
 .done-note[hidden] { display: none; }
 .done-note b { display: block; font: 700 1.1rem/1.3 var(--display); }
 
+.briefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.brief { padding: 14px 18px; }
+.brief-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; font-family: var(--display); }
+.brief pre { margin: 0; white-space: pre-wrap; font: 400 0.9rem/1.5 var(--text); color: var(--ink-2); max-height: 260px; overflow: auto; }
+
 /* ----- warnings, toast, footer ----- */
 .warns { display: grid; gap: 8px; margin-bottom: 22px; }
 .warn { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--rasp) 9%, var(--panel)); border: 1px solid color-mix(in srgb, var(--rasp) 30%, transparent); color: var(--ink-2); }
@@ -4266,6 +4271,164 @@ API.goodsInCSV = goodsInCSV;
 API.creditText = creditText;
 API.creditEml = creditEml;
 
+// ---------------------------------------------------------------------------
+// Part 6: outputs to pass on. An Excel workbook of the orders with live formulas,
+// and a short briefing for each shop of what arrives, what moves and what to watch.
+// The workbook is described here as its XML parts; the app and the companion each
+// zip them up themselves.
+// ---------------------------------------------------------------------------
+
+function xmlEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function colName(n) {
+  let s = '';
+  let x = n + 1;
+  while (x > 0) { const r = (x - 1) % 26; s = String.fromCharCode(65 + r) + s; x = Math.floor((x - 1) / 26); }
+  return s;
+}
+
+// A cell: text, a number, a date (day number), money in pence, or a formula with its value.
+function xcell(ref, v) {
+  if (v == null || v === '') return '';
+  if (typeof v === 'object' && v.f) {
+    const style = v.money ? ' s="2"' : '';
+    const text = typeof v.v === 'string' ? ' t="str"' : '';
+    return '<c r="' + ref + '"' + style + text + '><f>' + xmlEsc(v.f) + '</f><v>' + xmlEsc(v.money ? plainMoney(v.v) : String(v.v)) + '</v></c>';
+  }
+  if (typeof v === 'object' && v.day != null) return '<c r="' + ref + '" s="3"><v>' + (v.day + 25569) + '</v></c>';
+  if (typeof v === 'object' && v.pence != null) return '<c r="' + ref + '" s="2"><v>' + plainMoney(v.pence) + '</v></c>';
+  if (typeof v === 'object' && v.bold != null) return '<c r="' + ref + '" s="1" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v.bold) + '</t></is></c>';
+  if (typeof v === 'number') return '<c r="' + ref + '"><v>' + String(v) + '</v></c>';
+  return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+}
+
+function sheetXml(rows, widths) {
+  const cols = widths ? '<cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' : '';
+  const body = rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, ci) => xcell(colName(ci) + (ri + 1), v)).join('') + '</row>').join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    cols + '<sheetData>' + body + '</sheetData></worksheet>';
+}
+
+function workbookParts(result) {
+  const cur = result.settings.currency;
+  const b = (t) => ({ bold: t });
+  // Orders: one row per line; units and line cost are formulas, so changing a case count in Excel updates them
+  const orders = [[b('Supplier'), b('Order day'), b('Delivery day'), b('Deliver to'), b('SKU'), b('Product'), b('Cases'), b('Case size'), b('Units'), b('Unit cost'), b('Line cost')]];
+  for (const o of result.orders) {
+    if (!o.lines.length) continue;
+    for (const l of o.lines) {
+      const r = orders.length + 1;
+      orders.push([o.name, { day: o.sched.orderDay }, { day: o.sched.delivery }, l.pooled ? deliverToName(result, o) : l.shopName, l.sku, l.name,
+        l.cases, l.caseSize, { f: 'G' + r + '*H' + r, v: l.units }, l.costP != null ? { pence: l.costP } : '',
+        { f: 'I' + r + '*J' + r, v: l.lineP || 0, money: true }]);
+    }
+  }
+  const last = orders.length;
+  orders.push(['', '', '', '', '', b('Total'), { f: 'SUM(G2:G' + last + ')', v: result.orders.reduce((a, o) => a + o.cases, 0) }, '',
+    { f: 'SUM(I2:I' + last + ')', v: result.orders.reduce((a, o) => a + o.units, 0) }, '',
+    { f: 'SUM(K2:K' + last + ')', v: result.orders.reduce((a, o) => a + o.totalP, 0), money: true }]);
+  // By supplier: totals that follow the Orders sheet, with the minimum order check
+  const sup = [[b('Supplier'), b('Email'), b('Order day'), b('Delivery day'), b('Cases'), b('Total'), b('Minimum order'), b('Minimum reached?')]];
+  for (const o of result.orders) {
+    if (!o.lines.length) continue;
+    const r = sup.length + 1;
+    const name = o.name.replace(/"/g, '""');
+    sup.push([o.name, o.email || '', { day: o.sched.orderDay }, { day: o.sched.delivery },
+      { f: 'SUMIF(Orders!A:A,"' + name + '",Orders!G:G)', v: o.cases },
+      { f: 'SUMIF(Orders!A:A,"' + name + '",Orders!K:K)', v: o.totalP, money: true },
+      o.minOrderP ? { pence: o.minOrderP } : '',
+      o.minOrderP ? { f: 'IF(F' + r + '>=G' + r + ',"Yes","No: "&TEXT(G' + r + '-F' + r + ',"0.00")&" short")', v: o.totalP >= o.minOrderP ? 'Yes' : 'No: ' + plainMoney(o.minOrderP - o.totalP) + ' short' } : 'No minimum']);
+  }
+  // Moves and van sends, as values
+  const moves = [[b('Day'), b('From'), b('To'), b('SKU'), b('Product'), b('Units'), b('Why')]];
+  for (const m of result.moves) moves.push([{ day: result.planDate }, result.shops[m.from].name, result.shops[m.to].name, result.products[m.product].sku, result.products[m.product].name, m.qty, m.reason]);
+  for (const x of result.sends) moves.push([{ day: x.day }, result.room >= 0 ? result.shops[result.room].name : 'Stockroom', result.shops[x.to].name, result.products[x.product].sku, result.products[x.product].name, x.qty, x.reason]);
+  // The full working, as in the working CSV
+  const working = parseCSV(planCSV(result)).rows.filter((r) => r.length > 1).map((r, i) => (i === 0 ? r.map(b) : r.map((c) => (c !== '' && /^-?\d+(\.\d+)?$/.test(c) ? +c : c))));
+  const sheets = [['Orders', orders, [24, 12, 12, 16, 12, 34, 8, 10, 8, 11, 12]], ['By supplier', sup, [26, 30, 12, 12, 8, 12, 14, 22]],
+    ['Moves', moves, [12, 16, 16, 12, 34, 8, 60]], ['Working', working, null]];
+  const money = cur === '£' ? '"£"#,##0.00' : cur === '€' ? '"€"#,##0.00' : cur === 'S$' ? '"S$"#,##0.00' : '"$"#,##0.00';
+  const ns = 'http://schemas.openxmlformats.org';
+  const parts = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="' + ns + '/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>',
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + ns + '/package/2006/relationships"><Relationship Id="rId1" Type="' + ns + '/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="' + ns + '/spreadsheetml/2006/main" xmlns:r="' + ns + '/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>' +
+      sheets.map((s, i) => '<sheet name="' + xmlEsc(s[0]) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets><calcPr fullCalcOnLoad="1"/></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + ns + '/package/2006/relationships">' +
+      sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + ns + '/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') +
+      '<Relationship Id="rId99" Type="' + ns + '/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="' + ns + '/spreadsheetml/2006/main">' +
+      '<numFmts count="2"><numFmt numFmtId="164" formatCode="' + xmlEsc(money) + '"/><numFmt numFmtId="165" formatCode="ddd d mmm yyyy"/></numFmts>' +
+      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+  };
+  sheets.forEach((s, i) => { parts['xl/worksheets/sheet' + (i + 1) + '.xml'] = sheetXml(s[1], s[2]); });
+  return parts;
+}
+
+function workbookFileName(result) { return 'orders-' + isoDay(result.planDate) + '.xlsx'; }
+
+// Each shop's week ahead: deliveries, van and moves in and out, and what to watch.
+function shopBriefings(result) {
+  const out = [];
+  for (const s of result.sellShops) {
+    const shop = result.shops[s];
+    const lines = [shop.name + ': the week from ' + longDay(result.planDate), ''];
+    const arriving = [];
+    for (const o of result.orders) {
+      if (!o.lines.length || o.placeholder) continue;
+      const mine = o.lines.filter((l) => !l.pooled && l.shop === s);
+      if (mine.length) arriving.push({ day: o.sched.delivery, text: shortDay(o.sched.delivery) + ', ' + o.name + ': ' + mine.map((l) => plural(l.cases, 'case') + ' of ' + l.name).join(', ') });
+    }
+    const sends = result.sends.filter((x) => x.to === s);
+    if (sends.length) {
+      const day = sends[0].day;
+      arriving.push({ day: day, text: shortDay(day) + ', van from ' + (result.room >= 0 ? result.shops[result.room].name : 'the stockroom') + ': ' + sends.map((x) => fmtUnits(x.qty) + ' ' + result.products[x.product].name).join(', ') });
+    }
+    arriving.sort((a, b) => a.day - b.day);
+    lines.push('Arriving');
+    if (arriving.length) for (const a of arriving) lines.push('  ' + a.text);
+    else lines.push('  Nothing this week.');
+    const ins = result.moves.filter((m) => m.to === s);
+    const outs = result.moves.filter((m) => m.from === s);
+    if (ins.length || outs.length) {
+      lines.push('');
+      lines.push('Moving today');
+      for (const m of outs) lines.push('  Send ' + fmtUnits(m.qty) + ' ' + result.products[m.product].name + ' to ' + result.shops[m.to].name);
+      for (const m of ins) lines.push('  Expect ' + fmtUnits(m.qty) + ' ' + result.products[m.product].name + ' from ' + result.shops[m.from].name);
+    }
+    const watch = [];
+    for (const l of result.lines) {
+      if (l.shop !== s) continue;
+      if (l.status === 'short' || l.status === 'out') watch.push(result.products[l.product].name + (l.runOut != null && l.runOut > result.planDate ? ' may run out by ' + shortDay(l.runOut) : ' may run out today') + ', before more arrives');
+    }
+    for (const x of result.expiry) if (x.shop === s) watch.push(fmtUnits(x.qty) + ' ' + result.products[x.product].name + ' best before ' + shortDay(x.bestBefore) + ': put at the front');
+    if (watch.length) {
+      lines.push('');
+      lines.push('Watch');
+      for (const w of watch) lines.push('  ' + w);
+    }
+    out.push({ shop: shop.name, text: lines.join('\n') + '\n' });
+  }
+  return out;
+}
+
+API.workbookParts = workbookParts;
+API.workbookFileName = workbookFileName;
+API.shopBriefings = shopBriefings;
+API.colName = colName;
+
 return API;
 })();
 if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay; }
@@ -5030,6 +5193,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       '<div class="todo-text"><strong>' + h(it.title) + '</strong><span>' + h(it.sub) + '</span></div>' +
       '<button type="button" class="btn ' + (i === items.findIndex((x) => !state.done[x.id]) ? 'primary' : '') + '" data-act="' + it.act + '" data-done="' + h(it.id) + '"' + (it.sup != null ? ' data-sup="' + it.sup + '"' : '') + (it.what ? ' data-what="' + it.what + '"' : '') + '>' + h(it.button) + '</button></li>').join('') + '</ol>';
     html += '<div class="section"><h3>Everything to take away</h3><p class="sub">Files open in a spreadsheet, your email app or your calendar. Nothing is uploaded: each one is made on this page.</p><div class="exports">' +
+      exportCard('xlsx', 'Order workbook', 'Every order with live formulas, totals by supplier and the minimum checks', '.xlsx') +
       exportCard('dlAllOrders', 'All orders', 'One row per line, every supplier', 'CSV') +
       exportCard('dlPlan', 'The full working', 'Every product in every shop, with the numbers and reasons', 'CSV') +
       exportCard('dlMoves', 'Moves and van', 'Shop to shop and from the stockroom', 'CSV') +
@@ -5039,6 +5203,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       exportCard('print', 'Printed orders and checklists', 'One page per supplier', 'Print', 'orders') +
       exportCard('savePlan', 'Plan file', 'Reopen this plan here next time', '.json') +
       '</div><div class="done-note" id="doneNote" ' + (state.lastExport ? '' : 'hidden') + '>' + (state.lastExport ? '<b>' + h(state.lastExport.title) + '</b><span>' + h(state.lastExport.text) + '</span>' : '') + '</div></div>';
+    const briefs = M.shopBriefings(r);
+    if (briefs.length) {
+      html += '<div class="section"><h3>Each shop\'s week</h3><p class="sub">What arrives when, what moves today and what to watch, ready to paste into each shop\'s chat.</p><div class="briefs">' +
+        briefs.map((bf, i) => '<div class="panel brief"><div class="brief-head"><b>' + h(bf.shop) + '</b><button type="button" class="btn small" data-act="copyBrief" data-i="' + i + '">Copy</button></div><pre>' + h(bf.text.split('\n').slice(2).join('\n').trim()) + '</pre></div>').join('') + '</div></div>';
+    }
     root.innerHTML = html;
   }
 
@@ -5250,6 +5419,20 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       case 'dlMoves': download('moves-' + stamp + '.csv', M.movesCSV(r), 'text/csv;charset=utf-8'); finished('Saved moves-' + stamp + '.csv', 'Open it in a spreadsheet, or print it for whoever drives the van.'); break;
       case 'dlExpiry': download('out-of-date-watch-' + stamp + '.csv', M.expiryCSV(r), 'text/csv;charset=utf-8'); markDone(btn, 'expiry'); finished('Saved out-of-date-watch-' + stamp + '.csv', 'Each line says which shop, how many and the best-before date.'); break;
       case 'dlPlan': download('order-day-working-' + stamp + '.csv', M.planCSV(r), 'text/csv;charset=utf-8'); finished('Saved order-day-working-' + stamp + '.csv', 'Every product in every shop with the rate, the stock, the dates and the reasons, ready to check in a spreadsheet.'); break;
+      case 'xlsx': {
+        const name = M.workbookFileName(r);
+        try {
+          const bytes = zipStore(M.workbookParts(r));
+          download(name, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+          finished('Saved ' + name, 'Open it in Excel, Numbers or Google Sheets. Change a number of cases and the units, costs and supplier totals follow.');
+        } catch (e) { toast('Could not make the workbook here. Use the CSV instead.'); }
+        break;
+      }
+      case 'copyBrief': {
+        const bf = M.shopBriefings(r)[+btn.getAttribute('data-i')];
+        if (bf) copyText(bf.text, bf.shop + '\'s week');
+        break;
+      }
       case 'dlAllOrders': download('orders-' + stamp + '.csv', M.allOrdersCSV(r), 'text/csv;charset=utf-8'); finished('Saved orders-' + stamp + '.csv', 'One row per line for every supplier. Many suppliers\' portals take a CSV upload like this.'); break;
       case 'ics': download('order-days-' + stamp + '.ics', M.calendarICS(r), 'text/calendar;charset=utf-8'); markDone(btn, 'later'); finished('Saved order-days-' + stamp + '.ics', 'Open it to add the order days and deliveries to your calendar.'); break;
       case 'eml': {
@@ -5524,6 +5707,50 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       } else return Promise.reject(new Error('unsupported'));
     }
     return Promise.all(jobs).then((pairs) => { const o = {}; for (const [k, v] of pairs) o[k] = v; return o; });
+  }
+
+  // ----- writing an .xlsx: the model gives the XML parts, this stores them in a zip -----
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function zipStore(parts) {
+    const enc = new TextEncoder();
+    const files = Object.keys(parts).map((name) => ({ name: enc.encode(name), data: enc.encode(parts[name]) }));
+    let size = 22;
+    for (const f of files) size += 30 + f.name.length + f.data.length + 46 + f.name.length;
+    const out = new Uint8Array(size);
+    const dv = new DataView(out.buffer);
+    let p = 0;
+    const central = [];
+    for (const f of files) {
+      const crc = crc32(f.data);
+      central.push({ f: f, crc: crc, offset: p });
+      dv.setUint32(p, 0x04034b50, true); dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 0x0800, true); dv.setUint16(p + 8, 0, true);
+      dv.setUint16(p + 10, 0, true); dv.setUint16(p + 12, 0x21, true); dv.setUint32(p + 14, crc, true);
+      dv.setUint32(p + 18, f.data.length, true); dv.setUint32(p + 22, f.data.length, true); dv.setUint16(p + 26, f.name.length, true); dv.setUint16(p + 28, 0, true);
+      out.set(f.name, p + 30); out.set(f.data, p + 30 + f.name.length);
+      p += 30 + f.name.length + f.data.length;
+    }
+    const cdStart = p;
+    for (const c of central) {
+      const f = c.f;
+      dv.setUint32(p, 0x02014b50, true); dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 20, true); dv.setUint16(p + 8, 0x0800, true); dv.setUint16(p + 10, 0, true);
+      dv.setUint16(p + 12, 0, true); dv.setUint16(p + 14, 0x21, true); dv.setUint32(p + 16, c.crc, true); dv.setUint32(p + 20, f.data.length, true); dv.setUint32(p + 24, f.data.length, true);
+      dv.setUint16(p + 28, f.name.length, true); dv.setUint16(p + 30, 0, true); dv.setUint16(p + 32, 0, true); dv.setUint16(p + 34, 0, true); dv.setUint16(p + 36, 0, true);
+      dv.setUint32(p + 38, 0, true); dv.setUint32(p + 42, c.offset, true);
+      out.set(f.name, p + 46);
+      p += 46 + f.name.length;
+    }
+    dv.setUint32(p, 0x06054b50, true); dv.setUint16(p + 4, 0, true); dv.setUint16(p + 6, 0, true); dv.setUint16(p + 8, files.length, true); dv.setUint16(p + 10, files.length, true);
+    dv.setUint32(p + 12, p - cdStart, true); dv.setUint32(p + 16, cdStart, true); dv.setUint16(p + 20, 0, true);
+    return out;
   }
 
   // ----- the sample -----

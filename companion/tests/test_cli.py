@@ -417,3 +417,24 @@ class GoodsInTest(unittest.TestCase):
                                          os.path.join(ROOT, 'data', 'deliveries', 'delivery-note-tollgate.csv'))
         self.assertEqual(code, 1)
         self.assertIn('say which with --supplier', printed + errors)
+
+
+class WorkbookAndBriefingsTest(unittest.TestCase):
+    """plan also writes the order workbook and each shop's week."""
+
+    def test_the_workbook_and_the_weeks(self):
+        import zipfile
+        tmp = tempfile.mkdtemp(prefix='order-day-book-')
+        code, printed, _ = run_cli('plan', SAMPLE, '--date', '2026-12-03', '--out', tmp)
+        self.assertEqual(code, 0, printed)
+        book = os.path.join(tmp, 'orders-2026-12-03.xlsx')
+        with zipfile.ZipFile(book) as z:
+            self.assertIsNone(z.testzip())
+            parts = {n: z.read(n).decode('utf-8') for n in z.namelist()}
+        result = model_result([SAMPLE])
+        self.assertEqual(parts, M.workbook_parts(result))
+        sheets = M.xlsx_sheets(parts)['sheets']
+        self.assertEqual([s['sheet'] for s in sheets], ['Orders', 'By supplier', 'Moves', 'Working'])
+        for b in M.shop_briefings(result):
+            self.assertEqual(read(os.path.join(tmp, 'week-' + M.slug(b['shop']) + '.txt')), b['text'])
+        self.assertIn("Each shop's week", read(os.path.join(tmp, 'report.html')))

@@ -608,3 +608,32 @@ test('lines with no supplier are mentioned in the headline', () => {
   assert.match(M.headline(r), /lines? to buy ha(s|ve) no supplier yet\.$/);
   assert.match(M.heroLine(r).fact, /to buy with no supplier yet/);
 });
+
+// ----- loop 4: the order workbook and each shop's week -----
+test('the order workbook reads back with the same lines, and its formulas carry their values', () => {
+  const parts = M.workbookParts(base);
+  const book = M.xlsxSheets(parts);
+  same(book.sheets.map((s) => s.sheet), ['Orders', 'By supplier', 'Moves', 'Working']);
+  const rows = M.parseCSV(book.sheets[0].text).rows.filter((r) => r.length > 1);
+  const all = M.parseCSV(M.allOrdersCSV(base)).rows.filter((r) => r.length > 1);
+  assert.equal(rows.length, all.length + 1, 'every line plus a total row');
+  same(rows.slice(1, -1).map((r) => r.slice(0, 9).concat([r[10]])), all.slice(1).map((r) => r.slice(0, 9).concat([r[10]])));
+  assert.equal(rows[rows.length - 1][10], M.plainMoney(base.summary.totalP));
+  const sheet1 = parts['xl/worksheets/sheet1.xml'];
+  assert.match(sheet1, /<c r="I2"><f>G2\*H2<\/f><v>\d+<\/v><\/c>/);
+  assert.match(parts['xl/worksheets/sheet2.xml'], /<c r="H2" t="str"><f>IF\(F2&gt;=G2,&quot;Yes&quot;,&quot;No: &quot;&amp;TEXT/);
+  assert.match(parts['xl/styles.xml'], /formatCode="&quot;£&quot;#,##0\.00"/);
+  assert.equal(M.colName(0), 'A');
+  assert.equal(M.colName(26), 'AA');
+  assert.equal(M.workbookFileName(base), 'orders-2026-12-03.xlsx');
+});
+
+test('each shop\'s week lists what arrives, what moves and what to watch', () => {
+  const briefs = M.shopBriefings(base);
+  same(briefs.map((b) => b.shop), ['High Street', 'Station', 'Market Hall']);
+  const station = briefs[1].text;
+  assert.match(station, /^Station: the week from Thursday 3 December 2026\n\nArriving\n/);
+  assert.match(station, /Sat 5 Dec, Tollgate Fudge Kitchen: .*cases? of Salted caramel fudge 150g/);
+  assert.match(station, /van from Stockroom/);
+  for (const m of base.moves.filter((x) => x.from === 1)) assert.ok(station.indexOf('Send ' + M.fmtUnits(m.qty) + ' ' + base.products[m.product].name) >= 0);
+});

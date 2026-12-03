@@ -25,6 +25,7 @@ def warning_text(text):
     return text
 
 CSS = """
+pre.brief { white-space: pre-wrap; font: inherit; margin: 0 0 18px; }
 :root {
   --night: #17121c; --ink: #1b1622; --ink-2: #4a4156; --ink-3: #7a6f88; --line: #ddd5e6; --soft: #f5f2f8;
   --rasp: #d6336c; --rasp-soft: #fde4ec; --lemon: #f0d65a; --lemon-soft: #fbf4cf; --mint: #2f9e7d;
@@ -410,11 +411,21 @@ def _files(result):
             '</tbody></table></div></section>')
 
 
+def _briefings(result):
+    """Each shop's week ahead, as the app shows it, ready to print and pin up."""
+    briefs = M.shop_briefings(result)
+    if not briefs:
+        return ''
+    return ('<section class="page"><h2>Each shop\'s week</h2>' + ''.join(
+        '<h3>' + esc(b['shop']) + '</h3><pre class="brief">' + esc('\n'.join(b['text'].split('\n')[2:]).strip()) + '</pre>'
+        for b in briefs) + '</section>')
+
+
 def render(result, extra_warnings=()):
     """The whole report as one HTML document."""
     title = 'Order day: plan for ' + M.long_day(result['planDate'])
     body = (_header(result) + '<main>' + _glance(result) + _warnings(result, list(extra_warnings)) +
-            _orders(result) + _moves(result) + _van_sheet(result) + _expiry(result) + _files(result) +
+            _orders(result) + _moves(result) + _van_sheet(result) + _expiry(result) + _briefings(result) + _files(result) +
             '<footer>Made by the Order day companion from ' + esc(M.plural(len(result['files']), 'file')) +
             '. Open plan.json in the Order day app to change anything and see why.</footer></main>')
     return ('<!doctype html>\n<html lang="en-GB">\n<head>\n<meta charset="utf-8">\n'

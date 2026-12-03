@@ -180,6 +180,21 @@ class AppTest(unittest.TestCase):
         self.assertIn('Not delivered', page.inner_text('#view-delivery table'))
         self.assertIn('1 line short', page.inner_text('#view-delivery .view-lead'))
 
+    def test_the_order_workbook_downloads_as_a_real_xlsx(self):
+        import zipfile
+        page = self.open()
+        page.click('#tab-send')
+        with page.expect_download() as d:
+            page.click('#view-send .export[data-act="xlsx"]')
+        self.assertEqual(d.value.suggested_filename, 'orders-2026-12-03.xlsx')
+        with zipfile.ZipFile(d.value.path()) as z:
+            self.assertIsNone(z.testzip())
+            names = z.namelist()
+            sheet = z.read('xl/worksheets/sheet1.xml').decode('utf-8')
+        self.assertIn('xl/workbook.xml', names)
+        self.assertIn('<f>G2*H2</f>', sheet)
+        self.assertIn("Each shop's week", page.inner_text('#view-send'))
+
     def test_a_saved_plan_reopens(self):
         page = self.open()
         page.click('#tab-orders')

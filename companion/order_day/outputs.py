@@ -88,5 +88,14 @@ def write_plan(result, state, folder, extra_warnings=()):
     _write(os.path.join(folder, 'pick-list.txt'), M.moves_text(result), written)
     _write(os.path.join(folder, 'out-of-date-watch.csv'), M.expiry_csv(result), written)
     _write(os.path.join(folder, 'order-days.ics'), M.calendar_ics(result), written)
+    _write_bytes(os.path.join(folder, M.workbook_file_name(result)), M.workbook_bytes(result), written)
+    for b in M.shop_briefings(result):
+        _write(os.path.join(folder, 'week-' + M.slug(b['shop']) + '.txt'), b['text'], written)
     _write(os.path.join(folder, 'plan.json'), M.project_json(state), written)
     return written
+
+
+def _write_bytes(path, data, written):
+    with open(path, 'wb') as fh:
+        fh.write(data)
+    written.append(path)

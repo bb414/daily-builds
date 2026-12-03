@@ -4866,3 +4866,215 @@ def credit_eml(check, currency=None, signature=None):
     headers += ['X-Unsent: 1', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8',
                 'Content-Transfer-Encoding: 8bit']
     return '\r\n'.join(headers) + '\r\n\r\n' + credit_text(check, currency, signature).replace('\n', '\r\n')
+
+
+# ---------------------------------------------------------------------------
+# Part 6: outputs to pass on. An Excel workbook of the orders with live formulas,
+# and a short briefing for each shop of what arrives, what moves and what to watch.
+# The workbook is described here as its XML parts; the app and the companion each
+# zip them up themselves.
+# ---------------------------------------------------------------------------
+
+def xml_esc(s):
+    return ('' if s is None else js_string(s)).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+
+
+def col_name(n):
+    s = ''
+    x = n + 1
+    while x > 0:
+        r = (x - 1) % 26
+        s = chr(65 + r) + s
+        x = (x - 1) // 26
+    return s
+
+
+def _xcell(ref, v):
+    """A cell: text, a number, a date (day number), money in pence, or a formula with its value."""
+    if v is None or v == '':
+        return ''
+    if isinstance(v, dict) and v.get('f'):
+        style = ' s="2"' if v.get('money') else ''
+        text = ' t="str"' if isinstance(v['v'], str) else ''
+        return ('<c r="' + ref + '"' + style + text + '><f>' + xml_esc(v['f']) + '</f><v>' +
+                xml_esc(plain_money(v['v']) if v.get('money') else js_string(v['v'])) + '</v></c>')
+    if isinstance(v, dict) and v.get('day') is not None:
+        return '<c r="' + ref + '" s="3"><v>' + js_str(v['day'] + 25569) + '</v></c>'
+    if isinstance(v, dict) and v.get('pence') is not None:
+        return '<c r="' + ref + '" s="2"><v>' + plain_money(v['pence']) + '</v></c>'
+    if isinstance(v, dict) and v.get('bold') is not None:
+        return '<c r="' + ref + '" s="1" t="inlineStr"><is><t xml:space="preserve">' + xml_esc(v['bold']) + '</t></is></c>'
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return '<c r="' + ref + '"><v>' + js_str(v) + '</v></c>'
+    return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xml_esc(v) + '</t></is></c>'
+
+
+def _sheet_xml(rows, widths):
+    cols = ('<cols>' + ''.join('<col min="' + js_str(i + 1) + '" max="' + js_str(i + 1) + '" width="' + js_str(w) +
+                               '" customWidth="1"/>' for i, w in enumerate(widths)) + '</cols>') if widths else ''
+    body = ''.join('<row r="' + js_str(ri + 1) + '">' + ''.join(_xcell(col_name(ci) + js_str(ri + 1), v) for ci, v in enumerate(r)) +
+                   '</row>' for ri, r in enumerate(rows))
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+            cols + '<sheetData>' + body + '</sheetData></worksheet>')
+
+
+_NUMERIC_CELL = re.compile(r'^-?\d+(\.\d+)?$')
+
+
+def workbook_parts(result):
+    cur = result['settings']['currency']
+
+    def b(t):
+        return {'bold': t}
+    real = [o for o in result['orders'] if o['lines']]
+    # Orders: one row per line; units and line cost are formulas, so changing a case count in Excel updates them
+    orders = [[b('Supplier'), b('Order day'), b('Delivery day'), b('Deliver to'), b('SKU'), b('Product'), b('Cases'),
+               b('Case size'), b('Units'), b('Unit cost'), b('Line cost')]]
+    for o in real:
+        for l in o['lines']:
+            r = js_str(len(orders) + 1)
+            orders.append([o['name'], {'day': o['sched']['orderDay']}, {'day': o['sched']['delivery']},
+                           deliver_to_name(result, o) if l['pooled'] else l['shopName'], l['sku'], l['name'], l['cases'],
+                           l['caseSize'], {'f': 'G' + r + '*H' + r, 'v': l['units']},
+                           {'pence': l['costP']} if l['costP'] is not None else '',
+                           {'f': 'I' + r + '*J' + r, 'v': l['lineP'] or 0, 'money': True}])
+    last = js_str(len(orders))
+    orders.append(['', '', '', '', '', b('Total'), {'f': 'SUM(G2:G' + last + ')', 'v': sum(o['cases'] for o in result['orders'])}, '',
+                   {'f': 'SUM(I2:I' + last + ')', 'v': sum(o['units'] for o in result['orders'])}, '',
+                   {'f': 'SUM(K2:K' + last + ')', 'v': sum(o['totalP'] for o in result['orders']), 'money': True}])
+    # By supplier: totals that follow the Orders sheet, with the minimum order check
+    sup = [[b('Supplier'), b('Email'), b('Order day'), b('Delivery day'), b('Cases'), b('Total'), b('Minimum order'),
+            b('Minimum reached?')]]
+    for o in real:
+        r = js_str(len(sup) + 1)
+        name = o['name'].replace('"', '""')
+        reached = ({'f': 'IF(F' + r + '>=G' + r + ',"Yes","No: "&TEXT(G' + r + '-F' + r + ',"0.00")&" short")',
+                    'v': 'Yes' if o['totalP'] >= o['minOrderP'] else 'No: ' + plain_money(o['minOrderP'] - o['totalP']) + ' short'}
+                   if o['minOrderP'] else 'No minimum')
+        sup.append([o['name'], o['email'] or '', {'day': o['sched']['orderDay']}, {'day': o['sched']['delivery']},
+                    {'f': 'SUMIF(Orders!A:A,"' + name + '",Orders!G:G)', 'v': o['cases']},
+                    {'f': 'SUMIF(Orders!A:A,"' + name + '",Orders!K:K)', 'v': o['totalP'], 'money': True},
+                    {'pence': o['minOrderP']} if o['minOrderP'] else '', reached])
+    # Moves and van sends, as values
+    moves = [[b('Day'), b('From'), b('To'), b('SKU'), b('Product'), b('Units'), b('Why')]]
+    for m in result['moves']:
+        moves.append([{'day': result['planDate']}, result['shops'][m['from']]['name'], result['shops'][m['to']]['name'],
+                      result['products'][m['product']]['sku'], result['products'][m['product']]['name'], m['qty'], m['reason']])
+    for x in result['sends']:
+        moves.append([{'day': x['day']}, result['shops'][result['room']]['name'] if result['room'] >= 0 else 'Stockroom',
+                      result['shops'][x['to']]['name'], result['products'][x['product']]['sku'],
+                      result['products'][x['product']]['name'], x['qty'], x['reason']])
+    # The full working, as in the working CSV
+    working = []
+    for i, row in enumerate([r for r in parse_csv(plan_csv(result))['rows'] if len(r) > 1]):
+        if i == 0:
+            working.append([b(c) for c in row])
+        else:
+            working.append([js_parse_float(c) if c != '' and _NUMERIC_CELL.search(c) else c for c in row])
+    sheets = [('Orders', orders, [24, 12, 12, 16, 12, 34, 8, 10, 8, 11, 12]), ('By supplier', sup, [26, 30, 12, 12, 8, 12, 14, 22]),
+              ('Moves', moves, [12, 16, 16, 12, 34, 8, 60]), ('Working', working, None)]
+    money_fmt = ('"£"#,##0.00' if cur == '£' else '"€"#,##0.00' if cur == '€' else
+                 '"S$"#,##0.00' if cur == 'S$' else '"$"#,##0.00')
+    ns = 'http://schemas.openxmlformats.org'
+    parts = {
+        '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="' + ns + '/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        ''.join('<Override PartName="/xl/worksheets/sheet' + js_str(i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                for i in range(len(sheets))) + '</Types>',
+        '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + ns + '/package/2006/relationships"><Relationship Id="rId1" Type="' + ns + '/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="' + ns + '/spreadsheetml/2006/main" xmlns:r="' + ns + '/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>' +
+        ''.join('<sheet name="' + xml_esc(s[0]) + '" sheetId="' + js_str(i + 1) + '" r:id="rId' + js_str(i + 1) + '"/>' for i, s in enumerate(sheets)) +
+        '</sheets><calcPr fullCalcOnLoad="1"/></workbook>',
+        'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + ns + '/package/2006/relationships">' +
+        ''.join('<Relationship Id="rId' + js_str(i + 1) + '" Type="' + ns + '/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + js_str(i + 1) + '.xml"/>'
+                for i in range(len(sheets))) +
+        '<Relationship Id="rId99" Type="' + ns + '/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+        'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="' + ns + '/spreadsheetml/2006/main">'
+        '<numFmts count="2"><numFmt numFmtId="164" formatCode="' + xml_esc(money_fmt) + '"/><numFmt numFmtId="165" formatCode="ddd d mmm yyyy"/></numFmts>'
+        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+        '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+    }
+    for i, s in enumerate(sheets):
+        parts['xl/worksheets/sheet' + js_str(i + 1) + '.xml'] = _sheet_xml(s[1], s[2])
+    return parts
+
+
+def workbook_file_name(result):
+    return 'orders-' + iso_day(result['planDate']) + '.xlsx'
+
+
+def workbook_bytes(result):
+    """The workbook zipped, ready to write to a .xlsx file."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        for name, text in workbook_parts(result).items():
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, text.encode('utf-8'))
+    return buf.getvalue()
+
+
+def shop_briefings(result):
+    """Each shop's week ahead: deliveries, van and moves in and out, and what to watch."""
+    out = []
+    for s in result['sellShops']:
+        shop = result['shops'][s]
+        lines = [shop['name'] + ': the week from ' + long_day(result['planDate']), '']
+        arriving = []
+        for o in result['orders']:
+            if not o['lines'] or o['placeholder']:
+                continue
+            mine = [l for l in o['lines'] if not l['pooled'] and l['shop'] == s]
+            if mine:
+                arriving.append({'day': o['sched']['delivery'], 'text': short_day(o['sched']['delivery']) + ', ' + o['name'] + ': ' +
+                                 ', '.join(plural(l['cases'], 'case') + ' of ' + l['name'] for l in mine)})
+        sends = [x for x in result['sends'] if x['to'] == s]
+        if sends:
+            day = sends[0]['day']
+            arriving.append({'day': day, 'text': short_day(day) + ', van from ' +
+                             (result['shops'][result['room']]['name'] if result['room'] >= 0 else 'the stockroom') + ': ' +
+                             ', '.join(fmt_units(x['qty']) + ' ' + result['products'][x['product']]['name'] for x in sends)})
+        arriving.sort(key=lambda a: a['day'])
+        lines.append('Arriving')
+        if arriving:
+            for a in arriving:
+                lines.append('  ' + a['text'])
+        else:
+            lines.append('  Nothing this week.')
+        ins = [m for m in result['moves'] if m['to'] == s]
+        outs = [m for m in result['moves'] if m['from'] == s]
+        if ins or outs:
+            lines.append('')
+            lines.append('Moving today')
+            for m in outs:
+                lines.append('  Send ' + fmt_units(m['qty']) + ' ' + result['products'][m['product']]['name'] + ' to ' + result['shops'][m['to']]['name'])
+            for m in ins:
+                lines.append('  Expect ' + fmt_units(m['qty']) + ' ' + result['products'][m['product']]['name'] + ' from ' + result['shops'][m['from']]['name'])
+        watch = []
+        for l in result['lines']:
+            if l['shop'] != s:
+                continue
+            if l['status'] in ('short', 'out'):
+                watch.append(result['products'][l['product']]['name'] +
+                             (' may run out by ' + short_day(l['runOut']) if l['runOut'] is not None and l['runOut'] > result['planDate']
+                              else ' may run out today') + ', before more arrives')
+        for x in result['expiry']:
+            if x['shop'] == s:
+                watch.append(fmt_units(x['qty']) + ' ' + result['products'][x['product']]['name'] + ' best before ' +
+                             short_day(x['bestBefore']) + ': put at the front')
+        if watch:
+            lines.append('')
+            lines.append('Watch')
+            for w in watch:
+                lines.append('  ' + w)
+        out.append({'shop': shop['name'], 'text': '\n'.join(lines) + '\n'})
+    return out

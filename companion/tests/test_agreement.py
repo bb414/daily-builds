@@ -651,3 +651,33 @@ class DeliveryAgreementTest(unittest.TestCase):
                 'QL-SL200;Sherbet lemons 200g;5;cases;13.80\nLB-BR001;Brownie;12;;0.95\nXX-1;Mystery tin;2;;4\n'
                 'Total;;;;\n')
         self.check(note, {'Tollgate Fudge Kitchen|High Street|TF-SC150': {'damaged': 4, 'priceP': 230}})
+
+
+NODE_OUTPUTS = """
+const M = require('./tools/bundle').loadFromApp();
+let s = ''; process.stdin.on('data', (c) => { s += c; }); process.stdin.on('end', () => {
+  const job = JSON.parse(s);
+  const r = M.run(job.files, { settings: job.settings });
+  process.stdout.write(JSON.stringify({ parts: M.workbookParts(r), name: M.workbookFileName(r), briefs: M.shopBriefings(r) }));
+});
+"""
+
+
+@unittest.skipUnless(HAVE_NODE, 'needs node and the built app')
+class OutputsAgreementTest(unittest.TestCase):
+    """The workbook's XML and each shop's week are identical in both languages."""
+
+    def check(self, job):
+        p = subprocess.run([NODE, '-e', NODE_OUTPUTS], cwd=ROOT, input=json.dumps(job).encode('utf-8'),
+                           capture_output=True, check=True)
+        node = json.loads(p.stdout.decode('utf-8'))
+        r = M.run(job['files'], job['settings'])
+        self.assertEqual(M.workbook_parts(r), node['parts'])
+        self.assertEqual(M.workbook_file_name(r), node['name'])
+        self.assertEqual(M.shop_briefings(r), node['briefs'])
+
+    def test_the_sample(self):
+        self.check(sample_job())
+
+    def test_other_currency_and_overrides(self):
+        self.check(sample_job({'currency': 'S$', 'overrides': {'Tollgate Fudge Kitchen|High Street|TF-SC150': 0}}))

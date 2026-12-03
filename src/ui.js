@@ -756,6 +756,7 @@
       '<div class="todo-text"><strong>' + h(it.title) + '</strong><span>' + h(it.sub) + '</span></div>' +
       '<button type="button" class="btn ' + (i === items.findIndex((x) => !state.done[x.id]) ? 'primary' : '') + '" data-act="' + it.act + '" data-done="' + h(it.id) + '"' + (it.sup != null ? ' data-sup="' + it.sup + '"' : '') + (it.what ? ' data-what="' + it.what + '"' : '') + '>' + h(it.button) + '</button></li>').join('') + '</ol>';
     html += '<div class="section"><h3>Everything to take away</h3><p class="sub">Files open in a spreadsheet, your email app or your calendar. Nothing is uploaded: each one is made on this page.</p><div class="exports">' +
+      exportCard('xlsx', 'Order workbook', 'Every order with live formulas, totals by supplier and the minimum checks', '.xlsx') +
       exportCard('dlAllOrders', 'All orders', 'One row per line, every supplier', 'CSV') +
       exportCard('dlPlan', 'The full working', 'Every product in every shop, with the numbers and reasons', 'CSV') +
       exportCard('dlMoves', 'Moves and van', 'Shop to shop and from the stockroom', 'CSV') +
@@ -765,6 +766,11 @@
       exportCard('print', 'Printed orders and checklists', 'One page per supplier', 'Print', 'orders') +
       exportCard('savePlan', 'Plan file', 'Reopen this plan here next time', '.json') +
       '</div><div class="done-note" id="doneNote" ' + (state.lastExport ? '' : 'hidden') + '>' + (state.lastExport ? '<b>' + h(state.lastExport.title) + '</b><span>' + h(state.lastExport.text) + '</span>' : '') + '</div></div>';
+    const briefs = M.shopBriefings(r);
+    if (briefs.length) {
+      html += '<div class="section"><h3>Each shop\'s week</h3><p class="sub">What arrives when, what moves today and what to watch, ready to paste into each shop\'s chat.</p><div class="briefs">' +
+        briefs.map((bf, i) => '<div class="panel brief"><div class="brief-head"><b>' + h(bf.shop) + '</b><button type="button" class="btn small" data-act="copyBrief" data-i="' + i + '">Copy</button></div><pre>' + h(bf.text.split('\n').slice(2).join('\n').trim()) + '</pre></div>').join('') + '</div></div>';
+    }
     root.innerHTML = html;
   }
 
@@ -976,6 +982,20 @@
       case 'dlMoves': download('moves-' + stamp + '.csv', M.movesCSV(r), 'text/csv;charset=utf-8'); finished('Saved moves-' + stamp + '.csv', 'Open it in a spreadsheet, or print it for whoever drives the van.'); break;
       case 'dlExpiry': download('out-of-date-watch-' + stamp + '.csv', M.expiryCSV(r), 'text/csv;charset=utf-8'); markDone(btn, 'expiry'); finished('Saved out-of-date-watch-' + stamp + '.csv', 'Each line says which shop, how many and the best-before date.'); break;
       case 'dlPlan': download('order-day-working-' + stamp + '.csv', M.planCSV(r), 'text/csv;charset=utf-8'); finished('Saved order-day-working-' + stamp + '.csv', 'Every product in every shop with the rate, the stock, the dates and the reasons, ready to check in a spreadsheet.'); break;
+      case 'xlsx': {
+        const name = M.workbookFileName(r);
+        try {
+          const bytes = zipStore(M.workbookParts(r));
+          download(name, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+          finished('Saved ' + name, 'Open it in Excel, Numbers or Google Sheets. Change a number of cases and the units, costs and supplier totals follow.');
+        } catch (e) { toast('Could not make the workbook here. Use the CSV instead.'); }
+        break;
+      }
+      case 'copyBrief': {
+        const bf = M.shopBriefings(r)[+btn.getAttribute('data-i')];
+        if (bf) copyText(bf.text, bf.shop + '\'s week');
+        break;
+      }
       case 'dlAllOrders': download('orders-' + stamp + '.csv', M.allOrdersCSV(r), 'text/csv;charset=utf-8'); finished('Saved orders-' + stamp + '.csv', 'One row per line for every supplier. Many suppliers\' portals take a CSV upload like this.'); break;
       case 'ics': download('order-days-' + stamp + '.ics', M.calendarICS(r), 'text/calendar;charset=utf-8'); markDone(btn, 'later'); finished('Saved order-days-' + stamp + '.ics', 'Open it to add the order days and deliveries to your calendar.'); break;
       case 'eml': {
@@ -1250,6 +1270,50 @@
       } else return Promise.reject(new Error('unsupported'));
     }
     return Promise.all(jobs).then((pairs) => { const o = {}; for (const [k, v] of pairs) o[k] = v; return o; });
+  }
+
+  // ----- writing an .xlsx: the model gives the XML parts, this stores them in a zip -----
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function zipStore(parts) {
+    const enc = new TextEncoder();
+    const files = Object.keys(parts).map((name) => ({ name: enc.encode(name), data: enc.encode(parts[name]) }));
+    let size = 22;
+    for (const f of files) size += 30 + f.name.length + f.data.length + 46 + f.name.length;
+    const out = new Uint8Array(size);
+    const dv = new DataView(out.buffer);
+    let p = 0;
+    const central = [];
+    for (const f of files) {
+      const crc = crc32(f.data);
+      central.push({ f: f, crc: crc, offset: p });
+      dv.setUint32(p, 0x04034b50, true); dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 0x0800, true); dv.setUint16(p + 8, 0, true);
+      dv.setUint16(p + 10, 0, true); dv.setUint16(p + 12, 0x21, true); dv.setUint32(p + 14, crc, true);
+      dv.setUint32(p + 18, f.data.length, true); dv.setUint32(p + 22, f.data.length, true); dv.setUint16(p + 26, f.name.length, true); dv.setUint16(p + 28, 0, true);
+      out.set(f.name, p + 30); out.set(f.data, p + 30 + f.name.length);
+      p += 30 + f.name.length + f.data.length;
+    }
+    const cdStart = p;
+    for (const c of central) {
+      const f = c.f;
+      dv.setUint32(p, 0x02014b50, true); dv.setUint16(p + 4, 20, true); dv.setUint16(p + 6, 20, true); dv.setUint16(p + 8, 0x0800, true); dv.setUint16(p + 10, 0, true);
+      dv.setUint16(p + 12, 0, true); dv.setUint16(p + 14, 0x21, true); dv.setUint32(p + 16, c.crc, true); dv.setUint32(p + 20, f.data.length, true); dv.setUint32(p + 24, f.data.length, true);
+      dv.setUint16(p + 28, f.name.length, true); dv.setUint16(p + 30, 0, true); dv.setUint16(p + 32, 0, true); dv.setUint16(p + 34, 0, true); dv.setUint16(p + 36, 0, true);
+      dv.setUint32(p + 38, 0, true); dv.setUint32(p + 42, c.offset, true);
+      out.set(f.name, p + 46);
+      p += 46 + f.name.length;
+    }
+    dv.setUint32(p, 0x06054b50, true); dv.setUint16(p + 4, 0, true); dv.setUint16(p + 6, 0, true); dv.setUint16(p + 8, files.length, true); dv.setUint16(p + 10, files.length, true);
+    dv.setUint32(p + 12, p - cdStart, true); dv.setUint32(p + 16, cdStart, true); dv.setUint16(p + 20, 0, true);
+    return out;
   }
 
   // ----- the sample -----
