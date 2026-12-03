@@ -62,6 +62,7 @@ const ROLE_ALIASES = {
     'minimum'],
   deliversto: ['delivers to', 'deliver to', 'delivered to', 'delivery to', 'delivery point', 'ship to', 'drop',
     'delivery'],
+  deliverydays: ['delivers on', 'delivery days', 'delivery weekdays', 'deliveries on', 'delivery day', 'delivers'],
   contact: ['contact', 'contact name', 'rep'],
   notes: ['notes', 'note', 'comments', 'comment'],
   from: ['from', 'start', 'start date', 'from date', 'begins', 'date'],
@@ -80,7 +81,7 @@ const KIND_ROLES = {
   sales: ['date', 'qty', 'sku', 'product', 'shop', 'variant', 'type', 'receipt', 'cancelled'],
   stock: ['shop', 'sku', 'product', 'onhand', 'expiry', 'onorder', 'due', 'counted'],
   products: ['sku', 'product', 'category', 'supplier', 'casesize', 'cost', 'price', 'shelflife', 'minshelf', 'status'],
-  suppliers: ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'contact', 'notes'],
+  suppliers: ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'deliverydays', 'contact', 'notes'],
   adjustments: ['from', 'to', 'shop', 'target', 'change', 'label'],
   delivery: ['sku', 'product', 'delivered', 'uom', 'charged', 'shop', 'expiry'],
 };
@@ -91,7 +92,7 @@ const ROLE_LABELS = {
   expiry: 'Best before', onorder: 'On order', due: 'Due', counted: 'Counted on', category: 'Category',
   supplier: 'Supplier', casesize: 'Case size', cost: 'Cost price', price: 'Sell price', shelflife: 'Shelf life (days)',
   minshelf: 'Min on shelf', status: 'Status', email: 'Email', orderdays: 'Order days', leadtime: 'Lead time (days)',
-  minorder: 'Minimum order', deliversto: 'Delivers to', contact: 'Contact', notes: 'Notes', from: 'From', to: 'To',
+  minorder: 'Minimum order', deliversto: 'Delivers to', deliverydays: 'Delivers on', contact: 'Contact', notes: 'Notes', from: 'From', to: 'To',
   target: 'Applies to', change: 'Change', label: 'Note', delivered: 'Delivered', uom: 'Cases or units', charged: 'Price charged',
 };
 
@@ -574,7 +575,7 @@ function readPastedStock(out, rows, o) {
     if (parts.qty == null) {
       // a heading line such as "High St count Wed night" names the shop
       if (i === 0 || /count|stock|shop|store/i.test(line)) {
-        shop = line.replace(/\b(count|counts|stock|stocktake|wed|wednesday|mon|monday|tue|tuesday|thu|thursday|fri|friday|sat|saturday|sun|sunday|night|morning|evening|am|pm)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+        shop = line.replace(/\b(count|counts|counted|stock|stocktake|wed|weds|wednesday|mon|monday|tue|tues|tuesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|night|morning|evening|am|pm|close|closing|open|opening|end|start|of|day|today|tonight|after|before)\b/gi, ' ').replace(/[\d/:.]+/g, ' ').replace(/\s+/g, ' ').trim();
         if (!out.shopHint || out.shopHint === out.name) out.shopHint = line + ' ' + out.name;
         out.rowsRead--; // a heading, not a row of stock
         continue;
@@ -666,11 +667,14 @@ function parseOrderDays(raw) {
   return { days: Array.from(days).sort((a, b) => a - b), assumed: false };
 }
 
+// "2", "next day", "48 hours", "3 working days", "1 week"
 function parseLeadTime(raw) {
   const s = String(raw || '').toLowerCase().trim();
   if (!s) return { days: 2, assumed: true };
+  const working = /working|business|week ?day/.test(s);
   if (/same day/.test(s)) return { days: 0, assumed: false };
-  if (/next day|overnight|tomorrow/.test(s)) return { days: 1, assumed: false };
+  if (/next (working |business )?day|overnight|tomorrow/.test(s)) return { days: 1, assumed: false, working: working };
+  if (working) { const w = /(\d+)/.exec(s); if (w) return { days: +w[1], assumed: false, working: true }; }
   let m = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours)\b/.exec(s);
   if (m) return { days: Math.max(0, Math.ceil(parseFloat(m[1]) / 24)), assumed: false };
   m = /(\d+(?:\.\d+)?)\s*(w|wk|wks|week|weeks)\b/.exec(s);
@@ -684,7 +688,7 @@ function parseDeliversTo(raw) {
   const s = String(raw || '').trim();
   if (!s) return { mode: 'each', assumed: true };
   if (looksLikeStockroom(s)) return { mode: 'stockroom', assumed: false };
-  return { mode: 'each', assumed: !/each|every|all|direct|shop|store|branch|outlet/i.test(s) };
+  return { mode: 'each', assumed: !/\b(each|every|all|direct|shops|branches|outlets)\b/i.test(s) };
 }
 
 function readSuppliers(out, body, firstRow) {
@@ -706,9 +710,11 @@ function readSuppliers(out, body, firstRow) {
     const min = minRaw ? parseNumber(minRaw) : null;
     if (minRaw && min == null) problem(out.problems, rowNo, 'Could not read the minimum order "' + minRaw + '"', name);
     const dt = parseDeliversTo(cell(r, mp.deliversto));
+    const dd = cell(r, mp.deliverydays) ? parseOrderDays(cell(r, mp.deliverydays)) : null;
     out.records.push({ name: name, email: cell(r, mp.email), orderDays: od.days, orderDaysAssumed: od.assumed,
-      leadDays: lt.days, leadAssumed: lt.assumed, minOrderP: min != null && min > 0 ? toPence(min) : 0,
-      deliversTo: dt.mode, deliversToAssumed: dt.assumed, contact: cell(r, mp.contact), notes: cell(r, mp.notes), row: rowNo });
+      leadDays: lt.days, leadAssumed: lt.assumed, leadWorking: !!lt.working, deliveryDays: dd && !dd.assumed ? dd.days : null,
+      minOrderP: min != null && min > 0 ? toPence(min) : 0,
+      deliversTo: dt.mode, deliversToAssumed: dt.assumed, deliversToText: cell(r, mp.deliversto), contact: cell(r, mp.contact), notes: cell(r, mp.notes), row: rowNo });
     out.rowsUsed++;
   }
   return out;

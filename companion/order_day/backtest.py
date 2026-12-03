@@ -88,6 +88,15 @@ def _new_tally():
             'heldValueP': 0, 'wasteUnits': 0, 'wasteP': 0, 'days': 0}
 
 
+def every_category(data, level):
+    """The level for every category by name, as a saved settings file would give it.
+
+    Without this, fresh lines would be held at 90% whatever the level, and the figures for
+    a higher level would not be what writing that level into the settings file does.
+    """
+    return {c: level for c in sorted(set(p.get('category') for p in data['products'] if p.get('category')))}
+
+
 class Replay:
     """One service level played over the replay days."""
 
@@ -95,7 +104,8 @@ class Replay:
         self.tl = timeline
         self.data = timeline.data
         self.products = self.data['products']
-        self.settings = dict(settings, serviceLevel=level, categoryService={}, overrides={}, planDate='')
+        self.settings = dict(settings, serviceLevel=level, categoryService=every_category(self.data, level),
+                             overrides={}, planDate='')
         self.start = start
         self.end = end
         sm = M.js_num(settings.get('sellByMargin') or 0)
@@ -283,8 +293,8 @@ def starting_levels(timeline, settings, level, start):
     shops need until the delivery after next, as the model's pooled order works it out.
     """
     data = dict(timeline.before(start))
-    result = M.plan(data, dict(settings, serviceLevel=level, categoryService={}, overrides={},
-                               planDate=M.iso_day(start)))
+    result = M.plan(data, dict(settings, serviceLevel=level, categoryService=every_category(timeline.data, level),
+                               overrides={}, planDate=M.iso_day(start)))
     products = result['products']
     P = result['planDate']
     v2 = result['van']['next']

@@ -246,6 +246,10 @@ input::placeholder, textarea::placeholder { color: var(--dust); }
 .shop-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 .shop-row:last-child { border-bottom: 0; }
 .shop-row .meta { color: var(--ink-3); font-size: 0.9rem; grid-column: 1; }
+.shop-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
+.shop-controls .join { min-width: 170px; }
+.joined { display: grid; gap: 6px; padding-top: 6px; font-size: 0.92rem; color: var(--ink-2); }
+.table-scroll { overflow-x: auto; max-width: 100%; }
 details.more { margin-top: 18px; }
 details.more > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; gap: 10px; list-style: none; }
 details.more > summary::-webkit-details-marker { display: none; }
@@ -353,6 +357,9 @@ table.goods td { vertical-align: middle; }
 .stepper button { width: 40px; height: 40px; border: 0; background: transparent; color: var(--ink); font-size: 1.2rem; cursor: pointer; border-radius: 8px; }
 .stepper button:hover { background: var(--raised-2); }
 .stepper output { min-width: 34px; text-align: center; font-weight: 700; }
+.stepper input.case-in { width: 46px; flex: none; min-height: 36px; padding: 4px 2px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); text-align: center; font-weight: 700; box-shadow: none; }
+.stepper input.case-in:hover, .stepper input.case-in:focus { background: var(--raised-2); }
+.add-line { max-width: 360px; margin: 12px 0 4px; }
 .why-btn { background: none; border: 0; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px 2px; min-height: 36px; font-size: 0.88rem; }
 .why-row td { padding: 0 8px 12px; color: var(--ink-2); font-size: 0.9rem; border-bottom: 1px solid var(--line-soft); }
 .why-row ul { margin: 0; padding-left: 18px; }
@@ -458,6 +465,8 @@ table.goods td { vertical-align: middle; }
   .docket-total { text-align: left; }
   .lines .hide-phone { display: none; }
   .list-row { grid-template-columns: 1fr; }
+  .shop-row { grid-template-columns: 1fr; }
+  .shop-controls { justify-content: flex-start; }
   .today li { grid-template-columns: 34px minmax(0, 1fr); }
   .today li .btn { grid-column: 2; justify-self: start; }
   .stamp { top: 18px; right: 14px; }
@@ -467,6 +476,9 @@ table.goods td { vertical-align: middle; }
   .stepper button { width: 44px; height: 44px; }
   .shelf tbody th { min-width: 140px; max-width: 150px; }
   .qty-in { width: 72px; }
+  .goods .qty-in { width: 56px; padding: 6px; }
+  .goods .pill { white-space: normal; text-align: center; }
+  .goods td, .goods th { padding-left: 4px; padding-right: 4px; }
 }
 
 /* ----- print: the orders and pick lists on paper ----- */

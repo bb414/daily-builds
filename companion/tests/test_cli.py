@@ -206,18 +206,22 @@ class ProblemsTest(unittest.TestCase):
         self.assertIn('usable sales', errors)
 
     def test_friendly_errors_without_tracebacks(self):
-        code, _, errors = run_cli('plan', os.path.join(self.tmp, 'missing.csv'))
+        def flat(*args):
+            # messages are wrapped to the terminal width, so compare them as one line
+            c, out, err = run_cli(*args)
+            return c, out, ' '.join(err.split())
+        code, _, errors = flat('plan', os.path.join(self.tmp, 'missing.csv'))
         self.assertEqual(code, 1)
         self.assertIn('Cannot find', errors)
-        code, _, errors = run_cli('plan', SAMPLE, '--date', '2026-02-30')
+        code, _, errors = flat('plan', SAMPLE, '--date', '2026-02-30')
         self.assertEqual(code, 1)
         self.assertIn('not a real date', errors)
-        code, _, errors = run_cli('backtest', SAMPLE, '--levels', '0.9,lots')
+        code, _, errors = flat('backtest', SAMPLE, '--levels', '0.9,lots')
         self.assertEqual(code, 1)
-        code, _, errors = run_cli('plan', SAMPLE, '--plan-file', os.path.join(SAMPLE, 'products.csv'))
+        code, _, errors = flat('plan', SAMPLE, '--plan-file', os.path.join(SAMPLE, 'products.csv'))
         self.assertEqual(code, 1)
         self.assertIn('not an Order day plan file', errors)
-        code, _, errors = run_cli('nonsense')
+        code, _, errors = flat('nonsense')
         self.assertEqual(code, 1)
         for e in (errors,):
             self.assertNotIn('Traceback', e)

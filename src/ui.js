@@ -58,7 +58,6 @@
   const cur = () => (state.result ? state.result.settings.currency : '£');
   const money = (p) => M.money(p, cur());
   const shopName = (i) => (state.result && state.result.shops[i] ? state.result.shops[i].name : '');
-  const prodOf = (i) => state.result.products[i];
 
   function toast(msg) {
     const t = $('#toast');
@@ -176,7 +175,7 @@
     return {
       files: { text: bad ? plural(bad, 'file') + ' to check' : plural(used, 'file') + ' read', tone: bad || r.data.unmatched.length ? 'rasp' : 'mint' },
       shelves: { text: shortN ? shortN + ' run short' : 'All lasting', tone: shortN ? 'rasp' : 'mint' },
-      moves: { text: s.moves || s.sends ? plural(s.moves + s.sends, 'line') + ' to move' : 'Nothing to move', tone: s.moves || s.sends ? 'lemon' : 'mint' },
+      moves: { text: s.moves || s.sends ? (s.moves ? plural(s.moves, 'move') : 'No moves') + (s.sends ? ', ' + s.sends + ' van' : '') : 'Nothing to move', tone: s.moves || s.sends ? 'lemon' : 'mint' },
       orders: { text: real.length ? plural(real.length, 'order') + ', ' + money(s.totalP) : 'Nothing to order', tone: real.length ? 'lemon' : 'mint' },
       send: { text: doneCount() + ' of ' + todayItems().length + ' done', tone: doneCount() >= todayItems().length && todayItems().length ? 'mint' : '' },
       delivery: deliveryTab(),
@@ -224,9 +223,11 @@
       });
     }
     if (o.scroll) {
-      const rail = $('#rail');
-      const top = rail.getBoundingClientRect().top + window.pageYOffset;
-      window.scrollTo({ top: top, behavior: motionOn() ? 'smooth' : 'auto' });
+      // the rail sticks to the top, so its own resting place is where the hero ends
+      const top = $('#top').getBoundingClientRect().bottom + window.pageYOffset;
+      const mainTop = $('#main').getBoundingClientRect().top;
+      const needed = o.scroll !== 'ifNeeded' || mainTop > window.innerHeight * 0.6 || mainTop < $('#rail').offsetHeight - 2;
+      if (needed) window.scrollTo({ top: top, behavior: motionOn() ? 'smooth' : 'auto' });
     }
     if (v === 'shelves') drawChart();
     watchSections(v);
@@ -273,6 +274,7 @@
       lead.push('<strong>' + plural(state.files.length, 'file') + '</strong>: sales for ' + plural(r.sellShops.length, 'shop') + days + ', ' +
         plural(r.products.length, 'product') + ' from ' + plural(r.suppliers.filter((s) => !s.placeholder).length, 'supplier') + '.');
     }
+    if (state.isSample) lead.push('These are the sample\'s files: they are put away as soon as you add your own.');
     let html = '<div class="view-head"><div><h2>Your files</h2><p class="view-lead">' + lead.join(' ') + '</p></div>' +
       '<div class="head-actions"><button type="button" class="btn" data-act="clear">Start with no files</button><button type="button" class="btn" data-act="sample">Reload the sample</button></div></div>';
     html += dropZone();
@@ -364,20 +366,33 @@
     const un = r.data.unmatched;
     const guessed = r.data.matchedByName.filter((m) => m.score < 1);
     if (!un.length && !guessed.length && !Object.keys(state.choices.productMatches).length) return '';
-    const options = (sel) => '<option value="">Not a stock item: leave it out</option>' + r.products.filter((p) => p.inCatalogue)
-      .map((p) => '<option value="' + h(p.sku || p.name) + '"' + (sel === (p.sku || p.name) ? ' selected' : '') + '>' + h(p.name) + (p.sku ? ' (' + h(p.sku) + ')' : '') + '</option>').join('');
+    const options = (sel) => r.products.filter((p) => p.inCatalogue)
+      .map((p) => '<option value="' + h(p.sku || p.name) + '"' + (sel === (p.sku || p.name) ? ' selected' : '') + '>' + h(p.name) + (p.sku ? ' (' + h(p.sku) + ')' : '') + '</option>').join('') +
+      '<option value="ignore">Not a stock item: leave it out</option>';
+    const suggested = un.filter((u) => u.suggestion);
     let html = '<div class="section"><h3>Product names</h3><p class="sub">Names in your sales and counts are matched to your product list by code, then by spelling. Check the guesses; pick a product for anything not matched.</p><div class="grid2">';
     if (un.length) {
       html += '<div class="panel"><h4 style="margin-bottom:6px">' + plural(un.length, 'name') + ' not on your product list</h4><div class="list-rows">' + un.map((u) =>
-        '<div class="list-row"><div class="from">' + h(u.name) + '<small>' + plural(u.rows, 'row') + ' in ' + h(u.files.join(', ')) + '</small></div>' +
+        '<div class="list-row"><div class="from">' + h(u.name) + '<small>' + plural(u.rows, 'row') + ' in ' + h(u.files.join(', ')) +
+        (u.suggestion ? '. Closest: ' + h((r.products.find((p) => (p.sku || p.name) === u.suggestion) || {}).name || u.suggestion) : '') + '</small></div>' +
         '<label class="field"><span class="visually-hidden">Match ' + h(u.name) + ' to</span><select data-act="match" data-key="' + h(u.key) + '">' +
-        (u.suggestion ? '<option value="' + h(u.suggestion) + '">Use ' + h((r.products.find((p) => (p.sku || p.name) === u.suggestion) || {}).name || u.suggestion) + ' (closest)</option>' : '') +
-        options('') + '</select></label></div>').join('') + '</div><p class="small muted" style="margin-top:8px">Rows with these names are left out until you match them.</p></div>';
+        '<option value="" selected>Not matched yet: left out</option>' + options('') + '</select></label></div>').join('') + '</div>' +
+        '<p class="small muted" style="margin-top:8px">Rows with these names are left out until you match them.' +
+        (suggested.length ? ' <button type="button" class="link small" data-act="acceptClosest">Use the closest match for ' + (suggested.length === un.length ? (un.length === 1 ? 'it' : 'all ' + un.length) : suggested.length + ' of them') + '</button>' : '') + '</p></div>';
     }
     if (guessed.length) {
       html += '<div class="panel"><h4 style="margin-bottom:6px">' + plural(guessed.length, 'name') + ' matched by spelling</h4><div class="list-rows">' + guessed.map((m) =>
         '<div class="list-row"><div class="from">' + h(m.name) + '<small>read as ' + h(m.toName) + '</small></div>' +
         '<label class="field"><span class="visually-hidden">Match ' + h(m.name) + ' to</span><select data-act="match" data-key="' + h(m.key) + '">' + options(state.choices.productMatches[m.key] || m.to) + '</select></label></div>').join('') + '</div></div>';
+    }
+    const chosen = Object.keys(state.choices.productMatches || {});
+    if (chosen.length) {
+      html += '<div class="panel"><h4 style="margin-bottom:6px">Your choices</h4><div class="list-rows">' + chosen.map((k) => {
+        const v = state.choices.productMatches[k];
+        const prod = r.products.find((p) => (p.sku || p.name) === v);
+        return '<div class="list-row"><div class="from">' + h(k.replace(/^(name|sku):/, '')) + '</div><div>' + (v === 'ignore' ? 'left out' : 'matched to ' + h(prod ? prod.name : v)) +
+          ' <button type="button" class="link small" data-act="unmatch" data-key="' + h(k) + '">Undo</button></div></div>';
+      }).join('') + '</div></div>';
     }
     return html + '</div></div>';
   }
@@ -388,16 +403,26 @@
       '<div class="panel shops">' + r.shops.map((s, i) => {
         const pat = r.patterns[i];
         let meta = s.isStockroom ? 'Stockroom: stock goes out to the shops from here' : (s.first != null ? 'Sales ' + M.shortDay(s.first) + ' to ' + M.shortDay(s.last) : 'No sales');
-        if (!s.isStockroom && pat) {
+        if (!s.isStockroom && pat && s.first != null) {
           const shut = pat.closedWd.map((c, wd) => (c ? M.WEEKDAYS[wd] + 's' : null)).filter(Boolean);
           if (shut.length) meta += '; closed on ' + shut.join(' and ');
         }
         meta += s.counted ? '; counted' : '; no stock count';
         if (s.spellings.length > 1) meta += '; also written ' + s.spellings.filter((x) => x !== s.name).join(', ');
         meta += '.';
+        const others = r.shops.filter((o) => o !== s);
+        const join = others.length ? '<label class="field join"><span class="visually-hidden">' + h(s.name) + ' is the same place as</span><select data-act="joinShop" data-shop="' + h(s.name) + '">' +
+          '<option value="">Its own place</option>' + others.map((o) => '<option value="' + h(o.name) + '">Same place as ' + h(o.name) + '</option>').join('') + '</select></label>' : '';
         return '<div class="shop-row"><div><b>' + h(s.name) + '</b><div class="meta">' + h(meta) + '</div></div>' +
-          '<label class="check"><input type="checkbox" data-act="room" data-shop="' + h(s.name) + '"' + (s.isStockroom ? ' checked' : '') + '> Stockroom</label></div>';
-      }).join('') + '</div></div>';
+          '<div class="shop-controls">' + join + '<label class="check"><input type="checkbox" data-act="room" data-shop="' + h(s.name) + '"' + (s.isStockroom ? ' checked' : '') + '> Stockroom</label></div></div>';
+      }).join('') + joinedList() + '</div></div>';
+  }
+
+  function joinedList() {
+    const al = state.choices.shopAliases || {};
+    const keys = Object.keys(al);
+    if (!keys.length) return '';
+    return '<div class="joined">' + keys.map((k) => '<span>' + h(k) + ' is joined to ' + h(al[k]) + ' <button type="button" class="link small" data-act="unjoin" data-name="' + h(k) + '">Undo</button></span>').join('') + '</div>';
   }
 
   function adjustmentsSection(r) {
@@ -471,7 +496,7 @@
     if (l.status === 'dead') return 'not selling';
     if (l.rate <= 0) return 'no sales';
     if (l.runOut == null) return 'lasts 60+ days';
-    if (l.runOut <= r.planDate) return 'out now';
+    if (l.runOut <= r.planDate) return 'out today';
     return 'out ' + M.shortDay(l.runOut).replace(/ \d+ \w+$/, ' ' + M.civil(l.runOut).d);
   }
 
@@ -571,9 +596,11 @@
     const W = Math.max(260, Math.floor(box.clientWidth || 480));
     const Hh = W < 420 ? 170 : 190;
     const P = r.planDate;
-    const start = P - 7 * r.historyWeeks;
+    // start where this shop's sales start, so a short export does not leave weeks of empty chart
+    const sh = r.shops[l.shop];
+    const start = Math.max(P - 7 * r.historyWeeks, sh && sh.first != null ? sh.first - 1 : P - 7 * r.historyWeeks);
     const ahead = 14;
-    const days = 7 * r.historyWeeks + ahead;
+    const days = P - start + ahead;
     const pad = { l: 30, r: 8, t: 12, b: 26 };
     const iw = W - pad.l - pad.r;
     const ih = Hh - pad.t - pad.b;
@@ -590,7 +617,7 @@
     const bw = iw / days;
     const x = (d) => pad.l + (d - start) * bw;
     const y = (v) => pad.t + ih - (v / max) * ih;
-    let svg = '<svg class="chart" width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="' + h('Daily sales over ' + r.historyWeeks + ' weeks and the expected sales for the next two weeks') + '">';
+    let svg = '<svg class="chart" width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="' + h('Daily sales since ' + M.shortDay(start) + ' and the expected sales for the next two weeks') + '">';
     for (let k = 0; k <= 2; k++) {
       const v = (max * k) / 2;
       svg += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#2f2540" stroke-width="1"/>';
@@ -614,15 +641,29 @@
     fc.forEach((v, i) => { svg += '<circle cx="' + (x(P + i) + bw / 2).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.2" fill="#e8f6ef"/>'; });
     const marks = [];
     if (l.direct && l.ev) { marks.push([l.ev.A1, 'delivery']); marks.push([l.ev.A2, 'next']); } else if (r.van) marks.push([r.van.next, 'van']);
-    marks.forEach(([d, label], k) => {
-      if (d == null || d >= P + ahead) return;
+    // labels go in the first row where they do not run into another one
+    const rows = [];
+    const place = (x0, x1) => {
+      let row = 0;
+      while ((rows[row] || []).some(([a, b]) => x0 < b + 4 && x1 > a - 4)) row++;
+      (rows[row] = rows[row] || []).push([x0, x1]);
+      return row;
+    };
+    const textW = (t) => t.length * 6.2 + 2;
+    const todayW = textW('today');
+    const todayRow = place(x(P) - 4 - todayW, x(P) - 4);
+    svg += '<text class="lbl" x="' + (x(P) - 4) + '" y="' + (pad.t + 10 + 14 * todayRow) + '" text-anchor="end">today</text>';
+    for (const [d, label] of marks) {
+      if (d == null || d >= P + ahead) continue;
       const mx = x(d) + bw / 2;
-      svg += '<line x1="' + mx + '" x2="' + mx + '" y1="' + (pad.t + 14 * k) + '" y2="' + (pad.t + ih) + '" stroke="#5fd3b0" stroke-width="1.5"/>';
-      svg += '<text class="lbl" x="' + Math.min(W - 4, mx + 4) + '" y="' + (pad.t + 10 + 14 * k) + '" text-anchor="' + (mx > W - 60 ? 'end' : 'start') + '">' + label + '</text>';
-    });
-    svg += '<text class="lbl" x="' + (x(P) - 4) + '" y="' + (pad.t + 10) + '" text-anchor="end">today</text>';
-    const step = W < 420 ? 14 : 7;
-    for (let d = start; d < P - 3; d += step) {
+      const w = textW(label);
+      const right = mx + 4 + w <= W - 2;
+      const row = right ? place(mx + 4, mx + 4 + w) : place(mx - 4 - w, mx - 4);
+      svg += '<line x1="' + mx + '" x2="' + mx + '" y1="' + (pad.t + 14 * row) + '" y2="' + (pad.t + ih) + '" stroke="#5fd3b0" stroke-width="1.5"/>';
+      svg += '<text class="lbl" x="' + (right ? mx + 4 : mx - 4) + '" y="' + (pad.t + 10 + 14 * row) + '" text-anchor="' + (right ? 'start' : 'end') + '">' + label + '</text>';
+    }
+    const step = Math.max(1, Math.ceil(44 / (bw * 7))) * 7;
+    for (let d = start; x(d) < x(P) - 50; d += step) {
       const c = M.civil(d);
       svg += '<text x="' + x(d) + '" y="' + (Hh - 8) + '">' + c.d + ' ' + M.longDay(d).split(' ')[2].slice(0, 3) + '</text>';
     }
@@ -664,7 +705,7 @@
         if (!routes[k]) { routes[k] = []; order.push(k); }
         routes[k].push(m);
       }
-      html += '<div class="section"><h3>Between shops today</h3><p class="sub">Raspberry: the shop would run out before its delivery. Lilac: it would go out of date where it is. Mint: spare stock used instead of buying more.</p><div class="routes">' + order.map((k, i) => {
+      html += '<div class="section"><h3>Between shops today</h3><p class="sub">Each move is marked with why: running short before its delivery, before its best-before date where it is, or spare stock used instead of buying more.</p><div class="routes">' + order.map((k, i) => {
         const ms = routes[k];
         return '<div class="panel route ' + (motionOn() ? 'enter' : '') + '" style="--delay:' + (i * 50) + 'ms"><div class="route-head">' + h(r.shops[ms[0].from].name) + ' <span class="arrow" aria-hidden="true">to</span> ' + h(r.shops[ms[0].to].name) + '</div><ul>' +
           ms.map((m) => '<li class="tone-' + tones[m.kind] + '"><span class="qty">' + M.fmtUnits(m.qty) + '</span><span><b>' + h(r.products[m.product].name) + '</b> <span class="pill tone-' + tones[m.kind] + '">' + kindWord[m.kind] + '</span></span><span class="why">' + h(m.reason) + '</span></li>').join('') + '</ul></div>';
@@ -743,7 +784,7 @@
       const open = !!state.openWhy[l.key];
       rows += '<tr class="' + (l.overridden ? 'changed' : '') + '"><td class="prod">' + h(l.name) + '<small>' + h((l.sku ? l.sku + ' · ' : '') + (l.caseSize > 1 ? 'case of ' + l.caseSize : 'single units')) + '</small>' +
         '<button type="button" class="why-btn" data-act="why" data-key="' + h(l.key) + '" aria-expanded="' + open + '">' + (open ? 'Hide why' : 'Why ' + l.cases + '?') + '</button></td>' +
-        '<td><div class="stepper" role="group" aria-label="' + h('Cases of ' + l.name + ' for ' + shopLabel) + '"><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="-1" aria-label="One case fewer">−</button><output>' + l.cases + '</output><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="1" aria-label="One case more">+</button></div></td>' +
+        '<td><div class="stepper" role="group" aria-label="' + h('Cases of ' + l.name + ' for ' + shopLabel) + '"><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="-1" aria-label="One case fewer">−</button><input class="case-in" type="text" inputmode="numeric" autocomplete="off" aria-label="' + h('Cases of ' + l.name) + '" data-act="setCases" data-key="' + h(l.key) + '" value="' + l.cases + '"><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="1" aria-label="One case more">+</button></div></td>' +
         '<td class="r hide-phone">' + l.units + '</td><td class="r">' + (l.lineP != null ? money(l.lineP) : '<span class="muted">no cost</span>') + '</td>' +
         '<td class="r">' + (l.overridden ? '<button type="button" class="why-btn" data-act="reset" data-key="' + h(l.key) + '">Undo</button>' : '') + '</td></tr>';
       if (open) rows += '<tr class="why-row"><td colspan="5"><ul class="grow" style="transform-origin:top left">' + l.reasons.map((t) => '<li>' + h(t) + '</li>').join('') + '</ul></td></tr>';
@@ -757,12 +798,25 @@
       rows += '<tr class="removed"><td class="prod">' + h(prod ? prod.name : parts[2]) + '<small>' + h(parts[1] === '*' ? 'for all shops' : 'for ' + parts[1]) + ' · taken off by you</small></td>' +
         '<td colspan="3"></td><td class="r"><button type="button" class="why-btn" data-act="reset" data-key="' + h(k) + '">Put it back</button></td></tr>';
     }
+    // anything else from this supplier can be added by hand
+    let add = '';
+    if (!o.placeholder) {
+      const have = new Set(o.lines.map((l) => l.key).concat(Object.keys(ov)));
+      const prods = r.products.filter((p) => p.supplierIdx === o.supplier && p.inCatalogue !== false);
+      const targets = o.deliversTo === 'stockroom' ? [['*', M.deliverToName(r, o)]] : r.shops.filter((s) => !s.isStockroom).map((s) => [s.name, s.name]);
+      const groups = targets.map(([t, label]) => {
+        const opts = prods.filter((p) => !have.has(o.name + '|' + t + '|' + (p.sku || p.name)))
+          .map((p) => '<option value="' + h(o.name + '|' + t + '|' + (p.sku || p.name)) + '">' + h(p.name) + '</option>').join('');
+        return opts ? (targets.length > 1 ? '<optgroup label="' + h('For ' + label) + '">' + opts + '</optgroup>' : opts) : '';
+      }).join('');
+      if (groups) add = '<label class="field add-line"><span>Add a product to this order</span><select data-act="addLine"><option value="">Choose a product</option>' + groups + '</select></label>';
+    }
     const notes = o.notes.length ? '<ul class="docket-notes">' + o.notes.map((n) => '<li>' + h(n) + '</li>').join('') + '</ul>' : '';
     const drafted = !!state.drafted[o.name];
     return '<article class="panel docket ' + (motionOn() ? 'enter' : '') + '" style="--delay:' + (i * 60) + 'ms" data-sup="' + o.supplier + '" id="docket-' + o.supplier + '">' +
       '<div class="docket-head"><div><h3>' + h(o.name) + '</h3><p class="docket-when">' + when + '</p></div>' +
       '<div class="docket-total"><b>' + money(o.totalP) + '</b><span>' + plural(o.cases, 'case') + ', ' + plural(o.units, 'unit') + '</span></div></div><div class="perf" aria-hidden="true"></div>' +
-      '<div class="docket-body">' + minbar + notes + '<table class="lines"><thead><tr><th>Product</th><th>Cases</th><th class="r hide-phone">Units</th><th class="r">Cost</th><th class="r"><span class="visually-hidden">Undo</span></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="docket-body">' + minbar + notes + '<table class="lines"><thead><tr><th>Product</th><th>Cases</th><th class="r hide-phone">Units</th><th class="r">Cost</th><th class="r"><span class="visually-hidden">Undo</span></th></tr></thead><tbody>' + rows + '</tbody></table>' + add +
       (o.placeholder ? '' : '<div class="docket-actions"><button type="button" class="btn primary" data-act="eml" data-sup="' + o.supplier + '">Email draft</button><button type="button" class="btn" data-act="copyOrder" data-sup="' + o.supplier + '">Copy the order</button>' +
         '<button type="button" class="btn" data-act="csvOrder" data-sup="' + o.supplier + '">CSV</button><button type="button" class="btn" data-act="printOrder" data-sup="' + o.supplier + '">Print</button><button type="button" class="btn quiet" data-act="receiving" data-sup="' + o.supplier + '">Delivery checklist</button></div>') +
       '</div><div class="stamp" ' + (drafted ? '' : 'hidden') + '>Drafted</div></article>';
@@ -928,7 +982,7 @@
     for (const x of c.extras) {
       rows += '<tr><td class="prod">' + h(x.name) + '<small>' + h((x.shop ? x.shop + ' · ' : '') + x.issues.join('; ')) + '</small></td><td class="r">0</td><td>' + M.fmtUnits(x.delivered) + (x.inCases ? (x.delivered === 1 ? ' case' : ' cases') : '') + '</td><td class="hide-phone"></td><td class="hide-phone"></td><td><span class="pill tone-lilac">Not ordered</span></td></tr>';
     }
-    html += '<div class="panel" style="padding:6px 18px 14px"><table class="lines goods"><thead><tr><th>Product</th><th class="r">Ordered</th><th>Received</th><th class="hide-phone">Damaged or out of date</th><th class="hide-phone">Price a unit</th><th>Result</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    html += '<div class="panel" style="padding:6px 18px 14px"><div class="table-scroll"><table class="lines goods"><thead><tr><th>Product</th><th class="r">Ordered</th><th>Received</th><th class="hide-phone">Damaged or out of date</th><th class="hide-phone">Price a unit</th><th>Result</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
     html += '<div class="docket-actions"><button type="button" class="btn primary" data-act="creditEml"' + (c.problems ? '' : ' disabled') + '>Email the supplier</button><button type="button" class="btn" data-act="copyCredit"' + (c.problems ? '' : ' disabled') + '>Copy the message</button>' +
       '<button type="button" class="btn" data-act="goodsCsv">Goods-in record (CSV)</button>' + (Object.keys(g.edits).length ? '<button type="button" class="btn quiet" data-act="clearEdits">Undo what I typed</button>' : '') + '</div>';
     root.innerHTML = html;
@@ -975,6 +1029,30 @@
       case 'clear':
         state.files = []; state.isSample = false; resetChoices(); recompute(); toast('Started again with no files.'); break;
       case 'sample': loadSample(true); break;
+      case 'unjoin': {
+        state.choices.shopAliases = Object.assign({}, state.choices.shopAliases);
+        const nm = btn.getAttribute('data-name');
+        delete state.choices.shopAliases[nm];
+        recompute();
+        focusAfter('[data-act="joinShop"][data-shop="' + cssEsc(nm) + '"]');
+        break;
+      }
+      case 'unmatch': {
+        state.choices.productMatches = Object.assign({}, state.choices.productMatches);
+        const key = btn.getAttribute('data-key');
+        delete state.choices.productMatches[key];
+        recompute();
+        focusAfter('[data-act="match"][data-key="' + cssEsc(key) + '"]');
+        break;
+      }
+      case 'acceptClosest': {
+        state.choices.productMatches = Object.assign({}, state.choices.productMatches);
+        let n = 0;
+        for (const u of r.data.unmatched) if (u.suggestion) { state.choices.productMatches[u.key] = u.suggestion; n++; }
+        recompute();
+        toast(plural(n, 'name') + ' matched to the closest product. Change any that are wrong under Your choices.');
+        break;
+      }
       case 'fileToggle': {
         const i = +btn.closest('.file').getAttribute('data-file');
         const f = state.result.files[i];
@@ -1048,7 +1126,6 @@
         const o = orderBySup(btn.getAttribute('data-sup'));
         download(M.orderFileName(r, o, 'eml'), M.orderEml(r, o), 'message/rfc822');
         state.drafted[o.name] = true;
-        markDone(btn, 'order:' + o.name);
         showStamp(o.supplier);
         finished('Saved ' + M.orderFileName(r, o, 'eml'), 'Open it in your email app: it opens as a draft' + (o.email ? ' to ' + o.email : '') + ', ready to check and send.');
         break;
@@ -1176,7 +1253,7 @@
 
   // the delivery check travels in the plan file alongside the settings
   function settingsToSave() {
-    return Object.assign({}, state.settings, { delivery: state.goods });
+    return Object.assign({}, state.settings, { delivery: state.goods, done: state.done });
   }
 
   function openPlanText(text, name) {
@@ -1186,10 +1263,12 @@
     state.choices = Object.assign({ shopFor: {}, shopAliases: {}, productMatches: {}, stockrooms: {} }, p.choices);
     state.settings = Object.assign({ planDate: '', overrides: {}, extraAdjustments: [] }, p.settings);
     const gd = state.settings.delivery;
+    const done = state.settings.done;
     delete state.settings.delivery;
+    delete state.settings.done;
     state.goods = Object.assign({ supplier: '', note: null, orderFile: null, edits: {} }, gd && typeof gd === 'object' ? gd : {});
     state.isSample = false;
-    state.done = {};
+    state.done = done && typeof done === 'object' ? done : {};
     state.drafted = {};
     recompute();
     toast('Opened ' + (name || 'your plan') + ': ' + plural(state.files.length, 'file') + '.');
@@ -1436,8 +1515,17 @@
     } else if (a === 'match') {
       const key = t.getAttribute('data-key');
       state.choices.productMatches = Object.assign({}, state.choices.productMatches);
-      state.choices.productMatches[key] = t.value || 'ignore';
+      if (t.value) state.choices.productMatches[key] = t.value; else delete state.choices.productMatches[key];
       recompute();
+    } else if (a === 'joinShop') {
+      const name = t.getAttribute('data-shop');
+      const shop = state.result.shops.find((s) => s.name === name);
+      state.choices.shopAliases = Object.assign({}, state.choices.shopAliases);
+      for (const sp of (shop ? shop.spellings : [name]).concat([name])) {
+        if (t.value && sp !== t.value) state.choices.shopAliases[sp] = t.value; else delete state.choices.shopAliases[sp];
+      }
+      recompute();
+      toast(t.value ? name + ' is now counted as part of ' + t.value + '.' : name + ' is its own place again.');
     } else if (a === 'room') {
       state.choices.stockrooms = Object.assign({}, state.choices.stockrooms);
       state.choices.stockrooms[t.getAttribute('data-shop')] = t.checked;
@@ -1478,6 +1566,22 @@
       renderDelivery();
       renderTabs();
       focusAfter('[data-act="goodsField"][data-key="' + cssEsc(k) + '"][data-field="' + field + '"]');
+    } else if (a === 'setCases') {
+      const k = t.getAttribute('data-key');
+      const n = M.parseNumber(t.value);
+      if (n == null || n < 0) { toast('Type a number of cases, such as 3.'); renderOrders(); focusAfter('[data-act="setCases"][data-key="' + cssEsc(k) + '"]'); return; }
+      state.settings.overrides = Object.assign({}, state.settings.overrides);
+      state.settings.overrides[k] = Math.round(n);
+      recompute();
+      focusAfter('[data-act="setCases"][data-key="' + cssEsc(k) + '"]');
+    } else if (a === 'addLine') {
+      if (!t.value) return;
+      const k = t.value;
+      state.settings.overrides = Object.assign({}, state.settings.overrides);
+      state.settings.overrides[k] = 1;
+      recompute();
+      toast('Added one case. Change the number in the order if you need more.');
+      focusAfter('[data-act="setCases"][data-key="' + cssEsc(k) + '"]');
     } else if (a === 'budget') {
       state.settings.budgetP = parseBudget(t.value);
       recompute();
@@ -1539,7 +1643,7 @@
       showView('files', { animate: true, scroll: true });
       setTimeout(() => { const b = $('#drop [data-act="pick"]'); if (b) b.focus({ preventScroll: true }); }, 50);
     });
-    for (const v of VIEWS) $('#tab-' + v).addEventListener('click', () => showView(v, { animate: true }));
+    for (const v of VIEWS) $('#tab-' + v).addEventListener('click', () => showView(v, { animate: true, scroll: 'ifNeeded' }));
     $('#rail').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
       const i = VIEWS.indexOf(state.view);

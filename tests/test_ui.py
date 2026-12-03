@@ -20,6 +20,11 @@ MESSY = os.path.join(ROOT, 'data', 'messy')
 SAMPLE = os.path.join(ROOT, 'data', 'sample')
 
 
+def slurp(path):
+    with open(path, encoding='utf-8') as fh:
+        return fh.read()
+
+
 class AppTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -119,7 +124,7 @@ class AppTest(unittest.TestCase):
             page.click('#view-orders [data-act="eml"] >> nth=0')
         dl = d.value
         self.assertTrue(dl.suggested_filename.endswith('.eml'))
-        text = open(dl.path(), encoding='utf-8').read()
+        text = slurp(dl.path())
         self.assertTrue(text.startswith('To: '))
         self.assertIn('X-Unsent: 1', text)
         self.assertTrue(page.is_visible('#view-orders .stamp'))
@@ -132,7 +137,7 @@ class AppTest(unittest.TestCase):
         ics = None
         with page.expect_download() as d:
             page.click('#view-send .export[data-act="ics"]')
-        ics = open(d.value.path(), encoding='utf-8').read()
+        ics = slurp(d.value.path())
         self.assertTrue(ics.startswith('BEGIN:VCALENDAR'))
 
     def test_own_files_replace_the_sample_and_problems_are_explained(self):
@@ -155,6 +160,55 @@ class AppTest(unittest.TestCase):
         # names not on the product list can be matched by picking
         self.assertIn('not on your product list', text)
 
+    def test_names_and_shops_can_be_matched_joined_and_undone(self):
+        page = self.open()
+        page.click('#useOwnBtn')
+        files = [os.path.join(SAMPLE, f) for f in ('products.csv', 'suppliers.csv', 'high-street-till-items.csv',
+                                                    'stock-count.csv')] + \
+            [os.path.join(MESSY, 'stock-count-pasted-from-phone.txt')]
+        page.set_input_files('#filePicker', files)
+        page.wait_for_function("document.querySelectorAll('#fileList .file').length === 5")
+        # a name not on the list starts unmatched, not quietly matched to its closest guess
+        if page.query_selector('#view-files [data-act="acceptClosest"]'):
+            first = page.query_selector('#view-files select[data-act="match"]')
+            self.assertEqual(first.evaluate('s => s.value'), '')
+            page.click('#view-files [data-act="acceptClosest"]')
+            self.assertIn('Your choices', page.inner_text('#view-files'))
+            page.click('#view-files [data-act="unmatch"] >> nth=0')
+        # two spellings of one place can be joined, then pulled apart again
+        shops = page.query_selector_all('#view-files .shop-row')
+        self.assertGreater(len(shops), 1)
+        name = shops[-1].query_selector('b').inner_text()
+        target = page.eval_on_selector('#view-files .shop-row:last-child select[data-act="joinShop"] option:nth-child(2)', 'o => o.value')
+        page.select_option('#view-files .shop-row:last-child select[data-act="joinShop"]', target)
+        self.assertIn(name + ' is joined to ' + target, page.inner_text('#view-files .joined'))
+        self.assertEqual(len(page.query_selector_all('#view-files .shop-row')), len(shops) - 1)
+        page.click('#view-files [data-act="unjoin"] >> nth=0')
+        self.assertEqual(len(page.query_selector_all('#view-files .shop-row')), len(shops))
+
+    def test_cases_can_be_typed_and_products_added(self):
+        page = self.open()
+        page.click('#tab-orders')
+        before = page.inner_text('.total-big')
+        box = page.query_selector('#view-orders [data-act="setCases"]')
+        key = box.get_attribute('data-key')
+        box.fill('7')
+        box.press('Enter')
+        page.wait_for_function("document.querySelector('#view-orders tr.changed') !== null")
+        self.assertEqual(page.eval_on_selector('#view-orders [data-act="setCases"][data-key="%s"]' % key, 'i => i.value'), '7')
+        self.assertNotEqual(page.inner_text('.total-big'), before)
+        page.click('#view-orders tr.changed [data-act="reset"]')
+        self.assertEqual(page.inner_text('.total-big'), before)
+        # anything else the supplier sells can be added by hand
+        sel = '#view-orders select[data-act="addLine"] >> nth=0'
+        value = page.eval_on_selector(sel, 's => s.querySelector("option[value]:not([value=\'\'])").value')
+        page.select_option(sel, value)
+        added = page.query_selector_all('#view-orders [data-act="setCases"]')
+        added = [a for a in added if a.get_attribute('data-key') == value]
+        self.assertEqual(len(added), 1)
+        self.assertEqual(added[0].evaluate('i => i.value'), '1')
+        self.assertNotEqual(page.inner_text('.total-big'), before)
+
     def test_an_excel_workbook_is_read_on_the_page(self):
         page = self.open()
         page.click('#useOwnBtn')
@@ -174,7 +228,7 @@ class AppTest(unittest.TestCase):
         self.assertIn('Not ordered', page.inner_text('#view-delivery table'))
         with page.expect_download() as d:
             page.click('#view-delivery [data-act="creditEml"]')
-        self.assertIn('items short or different', open(d.value.path(), encoding='utf-8').read())
+        self.assertIn('items short or different', slurp(d.value.path()))
         # typing the counts instead: everything starts as ordered
         page.click('#view-delivery [data-act="clearNote"]')
         self.assertIn('Every line starts as ordered', page.inner_text('#view-delivery .view-lead'))

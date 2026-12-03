@@ -118,6 +118,13 @@ class TinyHistoryTest(unittest.TestCase):
         # thrown-away stock is costed at the product's cost price (40p a bun)
         self.assertAlmostEqual(bun[0.98]['wasteP'], bun[0.98]['wasteUnits'] * 40)
 
+    def test_each_level_is_replayed_as_the_settings_file_would_apply_it(self):
+        # fresh lines are normally held at 90% at most, but a category's own level wins,
+        # so the replay names every category: 98% must hold more buns than 90% does
+        self.assertEqual(B.every_category(self.data, 0.98), {'Bakery': 0.98, 'Jam': 0.98})
+        bun = by_level(self.result, 'Bakery')
+        self.assertGreater(bun[0.98]['heldUnits'], bun[0.90]['heldUnits'])
+
     def test_every_sale_is_either_made_or_short(self):
         start, end = self.result['start'], self.result['end']
         demand = sum(q for m in self.data['sales'].values() for d, q in m.items() if start <= d <= end and q > 0)

@@ -13,7 +13,7 @@ from . import model as M
 
 # Warnings written for the app's pages, said the command line's way.
 _APP_PHRASES = [
-    ('Match them on the first page.', 'The check command lists them: match them in the app (open plan.json) or '
+    ('Match them on the Files page.', 'The check command lists them: match them in the app (open plan.json) or '
                                       'add them to the product list.'),
 ]
 

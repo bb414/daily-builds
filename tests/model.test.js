@@ -1,7 +1,7 @@
 // Tests for the browser app's model, run on the MODEL block inside the built app/index.html,
 // so what is tested is exactly what ships.
 //
-//     node tools/build_app.js && node --test tests/
+//     node tools/build_app.js && node --test tests/*.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -669,4 +669,58 @@ test('awkward files mixed with the sample still give a sensible plan', () => {
   assert.equal(czech.data.unmatched.length, 0);
   assert.equal(czech.lines.length, 1);
   assert.equal(czech.shops[0].name, 'Náměstí');
+});
+
+// ----- loop 7: the fresh-eyes audit -----
+const swapText = (test, fn) => sample.files.map((f) => (test.test(f.name) ? { name: f.name, text: fn(f.text) } : f));
+const runFiles = (files) => M.run(files, { settings: { planDate: SAMPLE_DATE } });
+
+test('a stockroom with its own name is the place stockroom suppliers deliver to', () => {
+  const r = runFiles(swapText(/suppliers|stock-count/, (t) => t.replace(/Stockroom/g, 'Back store')));
+  same(r.shops.filter((s) => s.isStockroom).map((s) => s.name), ['Back store']);
+  const fern = r.orders.find((o) => o.name === 'Fernhill Wholesale');
+  assert.equal(fern.deliversTo, 'stockroom');
+  assert.equal(M.deliverToName(r, fern), 'Back store');
+});
+
+test('lead times in working days and suppliers who only deliver on some days', () => {
+  const plainFern = base.orders.find((o) => o.name === 'Fernhill Wholesale').sched;
+  assert.equal(M.shortDay(plainFern.orderDay) + ' > ' + M.shortDay(plainFern.delivery), 'Fri 4 Dec > Mon 7 Dec');
+  const working = runFiles(swapText(/suppliers/, (t) => t.replace('"Tue, Fri",3,', '"Tue, Fri",3 working days,')));
+  const w = working.orders.find((o) => o.name === 'Fernhill Wholesale').sched;
+  assert.equal(M.shortDay(w.orderDay) + ' > ' + M.shortDay(w.delivery), 'Fri 4 Dec > Wed 9 Dec');
+  const daysOnly = runFiles(swapText(/suppliers/, (t) => t.replace('Delivers to,Notes', 'Delivers to,Notes,Delivery days').replace('Order by 4pm', 'Order by 4pm,Tue Fri')));
+  const t = daysOnly.orders.find((o) => o.name === 'Tollgate Fudge Kitchen').sched;
+  same([t.orderDay, t.delivery, t.nextDelivery].map(M.shortDay), ['Thu 3 Dec', 'Tue 8 Dec', 'Fri 11 Dec']);
+  same(daysOnly.data.suppliers[0].deliveryDays, [2, 5]);
+});
+
+test('a slow seller runs out when the missed sales add up to half a unit', () => {
+  const P = day(SAMPLE_DATE);
+  let sales = 'Date,Shop,Product,Units\n';
+  for (let d = P - 56; d < P; d++) {
+    sales += M.isoDay(d) + ',Mill Lane,Rose soap,2\n';
+    if (d % 3 === 0) sales += M.isoDay(d) + ',Mill Lane,Lavender soap,1\n';
+  }
+  const products = 'Product,Supplier,Case size,Cost price\nLavender soap,Brook Soaps,6,1.20\nRose soap,Brook Soaps,6,1.20\n';
+  const runOut = (n) => {
+    const r = runFiles([{ name: 'sales.csv', text: sales }, { name: 'products.csv', text: products },
+      { name: 'suppliers.csv', text: 'Supplier,Order days,Lead time\nBrook Soaps,Mon,7\n' },
+      { name: 'stock.csv', text: 'Location,Product,On hand,Counted\nMill Lane,Lavender soap,' + n + ',2026-12-02\nMill Lane,Rose soap,40,2026-12-02\n' }]);
+    const l = r.lines.find((x) => r.products[x.product].name === 'Lavender soap');
+    assert.ok(l.rate > 0.3 && l.rate < 0.35, 'about one every three days');
+    return M.isoDay(l.runOut);
+  };
+  // a third of a unit a day never misses half a unit on any one day, but it adds up
+  same([0, 1, 2].map(runOut), ['2026-12-04', '2026-12-07', '2026-12-10']);
+});
+
+test('moves of one product between the same two shops are one move, and odd counts give nothing away', () => {
+  const keys = base.moves.map((m) => m.product + '|' + m.from + '|' + m.to);
+  assert.equal(keys.length, new Set(keys).size);
+  const merged = base.moves.find((m) => / Then \d+ more\. [A-Z]/.test(m.reason));
+  if (merged) assert.ok(merged.qty > 0);
+  const station = base.shops.findIndex((s) => s.name === 'Station');
+  const dark = base.products.findIndex((p) => p.sku === 'FW-DC100');
+  assert.ok(!base.moves.some((m) => m.from === station && m.product === dark), 'the 240 typo is not handed out');
 });

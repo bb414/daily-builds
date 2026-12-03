@@ -170,8 +170,10 @@ function goodsInCSV(check) {
       plainMoney(l.costP), l.chargedP != null ? plainMoney(Math.round(l.chargedP)) : '', l.status, l.issues.join('; ')]);
   }
   for (const x of check.extras) {
-    rows.push([x.shop || '', x.sku, x.name, '0', fmtUnits(x.delivered) + (x.inCases ? ' cases' : ''), '0', '', '',
-      x.chargedP != null ? plainMoney(Math.round(x.chargedP)) : '', 'extra', x.issues.join('; ')]);
+    // not on the order, so its case size may be unknown: cases and the note's own price go in the note
+    const what = x.inCases ? fmtUnits(x.delivered) + (x.delivered === 1 ? ' case' : ' cases') : fmtUnits(x.delivered) + ' units';
+    rows.push([x.shop || '', x.sku, x.name, '0', x.inCases ? '' : fmtUnits(x.delivered), '0', '', '', '', 'extra',
+      what + (x.chargedP != null ? ' at ' + plainMoney(Math.round(x.chargedP)) + ' each' : '') + '; ' + x.issues.join('; ')]);
   }
   return toCSV(rows);
 }

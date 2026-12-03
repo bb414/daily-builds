@@ -361,10 +361,25 @@ const SHOP_GENERIC = new Set(['road', 'rd', 'street', 'st', 'shop', 'store', 'br
 const STOCKROOM_WORDS = ['stockroom', 'stock room', 'store room', 'storeroom', 'warehouse', 'back room', 'backroom',
   'depot', 'central', 'hq', 'head office', 'distribution', 'stores'];
 
+const SHOP_ABBREVIATIONS = { mkt: 'market', mkts: 'markets', sq: 'square', stn: 'station', ctr: 'centre', cntr: 'centre',
+  center: 'centre', hse: 'house', nth: 'north', sth: 'south', pk: 'park', gdns: 'gardens', univ: 'university', uni: 'university' };
+
 function shopKey(name) {
   const s = String(name == null ? '' : name).toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '');
-  const words = s.split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).filter((w) => w && !SHOP_GENERIC.has(w));
+  const words = s.split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).map((w) => own(SHOP_ABBREVIATIONS, w) || w)
+    .filter((w) => w && !SHOP_GENERIC.has(w));
   return words.join(' ') || s.trim();
+}
+
+// Two shop names are the same place when the words of one are all in the other.
+function sameShopKey(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const x = a.split(' ');
+  const y = b.split(' ');
+  const small = x.length <= y.length ? x : y;
+  const big = x.length <= y.length ? y : x;
+  return small.every((w) => big.indexOf(w) >= 0);
 }
 
 function looksLikeStockroom(name) {

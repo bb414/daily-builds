@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Order day</title>
-<meta name="description" content="Plan the week's supplier orders for a small shop from your own till exports, stock count and product list. On Thursday 3 December: two orders to send today worth £747.00, two more due by Wednesday and 22 units to move between shops first.">
+<meta name="description" content="Plan the week's supplier orders for a small shop from your own till exports, stock count and product list. On Thursday 3 December: two orders to send today worth £728.40, two more due by Wednesday and 14 units to move between shops first.">
 <style>
 /* Fonts: Rubik and Instrument Sans (Latin subsets), both under the SIL Open Font License 1.1.
    Embedded so the page works offline. Licence texts: src/fonts/OFL-rubik.txt and src/fonts/OFL-instrument-sans.txt */
@@ -261,6 +261,10 @@ input::placeholder, textarea::placeholder { color: var(--dust); }
 .shop-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 .shop-row:last-child { border-bottom: 0; }
 .shop-row .meta { color: var(--ink-3); font-size: 0.9rem; grid-column: 1; }
+.shop-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
+.shop-controls .join { min-width: 170px; }
+.joined { display: grid; gap: 6px; padding-top: 6px; font-size: 0.92rem; color: var(--ink-2); }
+.table-scroll { overflow-x: auto; max-width: 100%; }
 details.more { margin-top: 18px; }
 details.more > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; gap: 10px; list-style: none; }
 details.more > summary::-webkit-details-marker { display: none; }
@@ -368,6 +372,9 @@ table.goods td { vertical-align: middle; }
 .stepper button { width: 40px; height: 40px; border: 0; background: transparent; color: var(--ink); font-size: 1.2rem; cursor: pointer; border-radius: 8px; }
 .stepper button:hover { background: var(--raised-2); }
 .stepper output { min-width: 34px; text-align: center; font-weight: 700; }
+.stepper input.case-in { width: 46px; flex: none; min-height: 36px; padding: 4px 2px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); text-align: center; font-weight: 700; box-shadow: none; }
+.stepper input.case-in:hover, .stepper input.case-in:focus { background: var(--raised-2); }
+.add-line { max-width: 360px; margin: 12px 0 4px; }
 .why-btn { background: none; border: 0; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px 2px; min-height: 36px; font-size: 0.88rem; }
 .why-row td { padding: 0 8px 12px; color: var(--ink-2); font-size: 0.9rem; border-bottom: 1px solid var(--line-soft); }
 .why-row ul { margin: 0; padding-left: 18px; }
@@ -473,6 +480,8 @@ table.goods td { vertical-align: middle; }
   .docket-total { text-align: left; }
   .lines .hide-phone { display: none; }
   .list-row { grid-template-columns: 1fr; }
+  .shop-row { grid-template-columns: 1fr; }
+  .shop-controls { justify-content: flex-start; }
   .today li { grid-template-columns: 34px minmax(0, 1fr); }
   .today li .btn { grid-column: 2; justify-self: start; }
   .stamp { top: 18px; right: 14px; }
@@ -482,6 +491,9 @@ table.goods td { vertical-align: middle; }
   .stepper button { width: 44px; height: 44px; }
   .shelf tbody th { min-width: 140px; max-width: 150px; }
   .qty-in { width: 72px; }
+  .goods .qty-in { width: 56px; padding: 6px; }
+  .goods .pill { white-space: normal; text-align: center; }
+  .goods td, .goods th { padding-left: 4px; padding-right: 4px; }
 }
 
 /* ----- print: the orders and pick lists on paper ----- */
@@ -520,7 +532,7 @@ table.goods td { vertical-align: middle; }
 <section class="hero" id="top" aria-labelledby="heroTitle">
   <div class="hero-copy">
     <h1 class="hero-title" id="heroTitle"><span class="w1">Order</span> <span class="w2">day</span></h1>
-    <p class="hero-line" id="heroLine">On Thursday 3 December: <strong>two orders to send today worth £747.00</strong>, two more due by Wednesday and <strong>22 units to move between shops first</strong>.</p>
+    <p class="hero-line" id="heroLine">On Thursday 3 December: <strong>two orders to send today worth £728.40</strong>, two more due by Wednesday and <strong>14 units to move between shops first</strong>.</p>
     <div class="hero-actions">
       <button type="button" class="btn primary big" id="useOwnBtn">Plan your own order</button>
       <button type="button" class="link" id="openSavedBtn">Open a saved plan</button>
@@ -1232,10 +1244,25 @@ const SHOP_GENERIC = new Set(['road', 'rd', 'street', 'st', 'shop', 'store', 'br
 const STOCKROOM_WORDS = ['stockroom', 'stock room', 'store room', 'storeroom', 'warehouse', 'back room', 'backroom',
   'depot', 'central', 'hq', 'head office', 'distribution', 'stores'];
 
+const SHOP_ABBREVIATIONS = { mkt: 'market', mkts: 'markets', sq: 'square', stn: 'station', ctr: 'centre', cntr: 'centre',
+  center: 'centre', hse: 'house', nth: 'north', sth: 'south', pk: 'park', gdns: 'gardens', univ: 'university', uni: 'university' };
+
 function shopKey(name) {
   const s = String(name == null ? '' : name).toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '');
-  const words = s.split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).filter((w) => w && !SHOP_GENERIC.has(w));
+  const words = s.split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).map((w) => own(SHOP_ABBREVIATIONS, w) || w)
+    .filter((w) => w && !SHOP_GENERIC.has(w));
   return words.join(' ') || s.trim();
+}
+
+// Two shop names are the same place when the words of one are all in the other.
+function sameShopKey(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const x = a.split(' ');
+  const y = b.split(' ');
+  const small = x.length <= y.length ? x : y;
+  const big = x.length <= y.length ? y : x;
+  return small.every((w) => big.indexOf(w) >= 0);
 }
 
 function looksLikeStockroom(name) {
@@ -1415,6 +1442,7 @@ const ROLE_ALIASES = {
     'minimum'],
   deliversto: ['delivers to', 'deliver to', 'delivered to', 'delivery to', 'delivery point', 'ship to', 'drop',
     'delivery'],
+  deliverydays: ['delivers on', 'delivery days', 'delivery weekdays', 'deliveries on', 'delivery day', 'delivers'],
   contact: ['contact', 'contact name', 'rep'],
   notes: ['notes', 'note', 'comments', 'comment'],
   from: ['from', 'start', 'start date', 'from date', 'begins', 'date'],
@@ -1433,7 +1461,7 @@ const KIND_ROLES = {
   sales: ['date', 'qty', 'sku', 'product', 'shop', 'variant', 'type', 'receipt', 'cancelled'],
   stock: ['shop', 'sku', 'product', 'onhand', 'expiry', 'onorder', 'due', 'counted'],
   products: ['sku', 'product', 'category', 'supplier', 'casesize', 'cost', 'price', 'shelflife', 'minshelf', 'status'],
-  suppliers: ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'contact', 'notes'],
+  suppliers: ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'deliverydays', 'contact', 'notes'],
   adjustments: ['from', 'to', 'shop', 'target', 'change', 'label'],
   delivery: ['sku', 'product', 'delivered', 'uom', 'charged', 'shop', 'expiry'],
 };
@@ -1444,7 +1472,7 @@ const ROLE_LABELS = {
   expiry: 'Best before', onorder: 'On order', due: 'Due', counted: 'Counted on', category: 'Category',
   supplier: 'Supplier', casesize: 'Case size', cost: 'Cost price', price: 'Sell price', shelflife: 'Shelf life (days)',
   minshelf: 'Min on shelf', status: 'Status', email: 'Email', orderdays: 'Order days', leadtime: 'Lead time (days)',
-  minorder: 'Minimum order', deliversto: 'Delivers to', contact: 'Contact', notes: 'Notes', from: 'From', to: 'To',
+  minorder: 'Minimum order', deliversto: 'Delivers to', deliverydays: 'Delivers on', contact: 'Contact', notes: 'Notes', from: 'From', to: 'To',
   target: 'Applies to', change: 'Change', label: 'Note', delivered: 'Delivered', uom: 'Cases or units', charged: 'Price charged',
 };
 
@@ -1927,7 +1955,7 @@ function readPastedStock(out, rows, o) {
     if (parts.qty == null) {
       // a heading line such as "High St count Wed night" names the shop
       if (i === 0 || /count|stock|shop|store/i.test(line)) {
-        shop = line.replace(/\b(count|counts|stock|stocktake|wed|wednesday|mon|monday|tue|tuesday|thu|thursday|fri|friday|sat|saturday|sun|sunday|night|morning|evening|am|pm)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+        shop = line.replace(/\b(count|counts|counted|stock|stocktake|wed|weds|wednesday|mon|monday|tue|tues|tuesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|night|morning|evening|am|pm|close|closing|open|opening|end|start|of|day|today|tonight|after|before)\b/gi, ' ').replace(/[\d/:.]+/g, ' ').replace(/\s+/g, ' ').trim();
         if (!out.shopHint || out.shopHint === out.name) out.shopHint = line + ' ' + out.name;
         out.rowsRead--; // a heading, not a row of stock
         continue;
@@ -2019,11 +2047,14 @@ function parseOrderDays(raw) {
   return { days: Array.from(days).sort((a, b) => a - b), assumed: false };
 }
 
+// "2", "next day", "48 hours", "3 working days", "1 week"
 function parseLeadTime(raw) {
   const s = String(raw || '').toLowerCase().trim();
   if (!s) return { days: 2, assumed: true };
+  const working = /working|business|week ?day/.test(s);
   if (/same day/.test(s)) return { days: 0, assumed: false };
-  if (/next day|overnight|tomorrow/.test(s)) return { days: 1, assumed: false };
+  if (/next (working |business )?day|overnight|tomorrow/.test(s)) return { days: 1, assumed: false, working: working };
+  if (working) { const w = /(\d+)/.exec(s); if (w) return { days: +w[1], assumed: false, working: true }; }
   let m = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours)\b/.exec(s);
   if (m) return { days: Math.max(0, Math.ceil(parseFloat(m[1]) / 24)), assumed: false };
   m = /(\d+(?:\.\d+)?)\s*(w|wk|wks|week|weeks)\b/.exec(s);
@@ -2037,7 +2068,7 @@ function parseDeliversTo(raw) {
   const s = String(raw || '').trim();
   if (!s) return { mode: 'each', assumed: true };
   if (looksLikeStockroom(s)) return { mode: 'stockroom', assumed: false };
-  return { mode: 'each', assumed: !/each|every|all|direct|shop|store|branch|outlet/i.test(s) };
+  return { mode: 'each', assumed: !/\b(each|every|all|direct|shops|branches|outlets)\b/i.test(s) };
 }
 
 function readSuppliers(out, body, firstRow) {
@@ -2059,9 +2090,11 @@ function readSuppliers(out, body, firstRow) {
     const min = minRaw ? parseNumber(minRaw) : null;
     if (minRaw && min == null) problem(out.problems, rowNo, 'Could not read the minimum order "' + minRaw + '"', name);
     const dt = parseDeliversTo(cell(r, mp.deliversto));
+    const dd = cell(r, mp.deliverydays) ? parseOrderDays(cell(r, mp.deliverydays)) : null;
     out.records.push({ name: name, email: cell(r, mp.email), orderDays: od.days, orderDaysAssumed: od.assumed,
-      leadDays: lt.days, leadAssumed: lt.assumed, minOrderP: min != null && min > 0 ? toPence(min) : 0,
-      deliversTo: dt.mode, deliversToAssumed: dt.assumed, contact: cell(r, mp.contact), notes: cell(r, mp.notes), row: rowNo });
+      leadDays: lt.days, leadAssumed: lt.assumed, leadWorking: !!lt.working, deliveryDays: dd && !dd.assumed ? dd.days : null,
+      minOrderP: min != null && min > 0 ? toPence(min) : 0,
+      deliversTo: dt.mode, deliversToAssumed: dt.assumed, deliversToText: cell(r, mp.deliversto), contact: cell(r, mp.contact), notes: cell(r, mp.notes), row: rowNo });
     out.rowsUsed++;
   }
   return out;
@@ -2499,7 +2532,7 @@ function assemble(files, choices) {
       const u = unmatched[mk] || (unmatched[mk] = { key: mk, name: r.name, sku: r.sku, rows: 0, files: [], suggestion: null, score: 0 });
       u.rows++;
       if (u.files.indexOf(f.name) < 0) u.files.push(f.name);
-      if (best >= 0 && bestS >= 0.5) { u.suggestion = products[best].sku || products[best].name; u.score = bestS; }
+      if (best >= 0 && bestS >= 0.6) { u.suggestion = products[best].sku || products[best].name; u.score = bestS; }
       return -1;
     }
     if (!productFiles.length) {
@@ -2631,7 +2664,7 @@ function assemble(files, choices) {
   shops.forEach((s, i) => {
     const auto = looksLikeStockroom(s.name) || (quiet.length === 1 && !named && quiet[0] === s);
     if (anySales && !s.inSales && s.inStock && !auto && own(stockroomChoice, s.name) == null) {
-      warnings.push({ level: 'warn', text: s.name + ' is in the stock count but has no sales in your files, so nothing is ordered for it. Add its sales export, or tick it as the stockroom on the Files page.' });
+      warnings.push({ level: 'warn', text: s.name + ' is in the stock count but has no sales in your files, so nothing is ordered for it. Add its sales export, join it to the shop it belongs to, or tick it as the stockroom, under Shops on the Files page.' });
     }
     s.isStockroom = own(stockroomChoice, s.name) != null ? !!own(stockroomChoice, s.name) : auto;
     s.autoStockroom = auto;
@@ -2670,6 +2703,12 @@ function assemble(files, choices) {
   };
   for (const p of products) {
     p.supplierIdx = p.supplier ? findSupplier(p.supplier) : -1;
+  }
+  // "Delivers to" may name the stockroom as it is called in the counts, such as "Back store"
+  for (const sup of suppliers) {
+    if (!sup.deliversToText || sup.deliversTo === 'stockroom') continue;
+    const k = shopKey(sup.deliversToText);
+    if (shops.some((s) => s.isStockroom && sameShopKey(s.key, k))) { sup.deliversTo = 'stockroom'; sup.deliversToAssumed = false; }
   }
   if (products.some((p) => p.supplierIdx < 0)) {
     suppliers.push({ name: NO_SUPPLIER, email: '', orderDays: [0, 1, 2, 3, 4, 5, 6], orderDaysAssumed: true, leadDays: 2,
@@ -2909,8 +2948,14 @@ function sumUnmet(sim, a, b) {
 
 function runOutDay(batches, arrivals, fday, from, limit) {
   const sim = simulate(batches, arrivals, fday, from, from + limit);
+  // the first day half a unit or more has gone unsold for want of stock, counted up
+  // across days so that slow sellers run out too
   let first = null;
-  for (let d = from; d < from + limit; d++) if (sim.unmet[d] && sim.unmet[d] > 0.5) { first = d; break; }
+  let short = 0;
+  for (let d = from; d < from + limit; d++) {
+    if (sim.unmet[d]) short += sim.unmet[d];
+    if (short >= 0.5) { first = d; break; }
+  }
   return first;
 }
 
@@ -2921,10 +2966,22 @@ function nextDayIn(days, from) {
   return from;
 }
 
+// The day an order placed on day D arrives: the lead time in calendar or working days,
+// then the supplier's next delivery day if it only delivers on some days.
+function arrives(sup, D) {
+  let d = D;
+  if (sup.leadWorking) {
+    let left = sup.leadDays;
+    while (left > 0) { d++; const wd = weekday(d); if (wd !== 0 && wd !== 6) left--; }
+  } else d = D + sup.leadDays;
+  if (sup.deliveryDays && sup.deliveryDays.length) d = nextDayIn(sup.deliveryDays, d);
+  return d;
+}
+
 function schedule(sup, P) {
   const D1 = nextDayIn(sup.orderDays, P);
   const D2 = nextDayIn(sup.orderDays, D1 + 1);
-  return { orderDay: D1, delivery: D1 + sup.leadDays, nextOrderDay: D2, nextDelivery: D2 + sup.leadDays, today: D1 === P };
+  return { orderDay: D1, delivery: arrives(sup, D1), nextOrderDay: D2, nextDelivery: arrives(sup, D2), today: D1 === P };
 }
 
 // ----- the plan -------------------------------------------------------------
@@ -2956,9 +3013,12 @@ function plan(data, settingsIn) {
     if (!sh.counted) warnings.push({ level: 'warn', text: sh.name + ' has no stock count, so nothing is ordered for it. Add its count to plan its order.' });
   }
 
+  // a category's own level wins; otherwise lines that keep a week or less aim a little lower,
+  // since spare stock of those goes in the bin
   const levelFor = (p) => {
     const cat = products[p].category;
     if (cat && own(st.categoryService, cat) != null) return +own(st.categoryService, cat);
+    if (products[p].shelfLife && products[p].shelfLife <= 7) return Math.min(+st.serviceLevel, 0.9);
     return +st.serviceLevel;
   };
 
@@ -3110,6 +3170,16 @@ function plan(data, settingsIn) {
     return simulate(line.stock.batches, arrivalsOf(line), line.fday, P, end).wastedBatches;
   };
 
+  // a count far above what a line sells, or far above every other shop's count, may be a
+  // slip of the finger: it is flagged, and not used to send stock to other shops
+  for (const l of lines) {
+    if (l.rate <= 0) continue;
+    const others = lines.filter((x) => x.product === l.product && x !== l && x.stock.known).map((x) => x.onHand);
+    const maxOther = others.length ? Math.max.apply(null, others) : 0;
+    if (l.onHand > Math.max(50, l.rate * 140)) l.suspect = 'weeks';
+    else if (l.onHand >= 20 && l.onHand > l.rate * 42 && maxOther >= 1 && l.onHand > 3 * maxOther) l.suspect = 'others';
+  }
+
   // ----- moves between shops before buying -----
   // Three kinds, in this order: stock that would go out of date where it is; shops that
   // would run out before their delivery; and spare stock used instead of buying more.
@@ -3125,14 +3195,23 @@ function plan(data, settingsIn) {
       const valueOf = (q) => (prod.costP != null ? Math.round(q * prod.costP) : null);
       const gave = new Set();
       const got = new Set();
+      // a second move of the same product between the same two shops joins the first
       const record = (from, to, qty, kind, reason) => {
         gave.add(from.shop);
         got.add(to.shop);
+        const same = moves.find((m) => m.product === p && m.from === from.shop && m.to === to.shop);
+        if (same) {
+          same.qty += qty;
+          same.valueP = valueOf(same.qty);
+          same.reason += ' Then ' + fmtUnits(qty) + ' more. ' + reason;
+          return;
+        }
         moves.push({ product: p, from: from.shop, to: to.shop, qty: qty, kind: kind, valueP: valueOf(qty), reason: reason });
       };
       // 1. stock that would go out of date where it is, to a shop that would sell it in time
       const wasteBy = new Map(group.map((l) => [l, wasteOf(l)]));
       for (const donor of group) {
+        if (donor.suspect) continue;
         for (const wb of wasteBy.get(donor)) {
           let atRisk = Math.floor(wb.qty + 1e-9);
           if (atRisk < 2 || wb.last <= P) continue; // nothing to gain moving stock that has to sell today
@@ -3161,7 +3240,7 @@ function plan(data, settingsIn) {
         .sort((a, b) => ev.get(b).urgent - ev.get(a).urgent || a.shop - b.shop);
       for (const n of needy) {
         let want = Math.ceil(ev.get(n).urgent - 1e-9);
-        const donors = group.filter((l) => l !== n && !got.has(l.shop) && ev.get(l).spare >= minMove)
+        const donors = group.filter((l) => l !== n && !got.has(l.shop) && !l.suspect && ev.get(l).spare >= minMove)
           .sort((a, b) => ev.get(b).spare - ev.get(a).spare || a.shop - b.shop);
         for (const d of donors) {
           if (want < 1) break;
@@ -3184,7 +3263,7 @@ function plan(data, settingsIn) {
           .sort((a, b) => ev.get(b).qraw - ev.get(a).qraw || a.shop - b.shop);
         for (const n of buyers) {
           let want = Math.floor(ev.get(n).qraw + 1e-9);
-          const donors = group.filter((l) => l !== n && !got.has(l.shop) && ev.get(l).spare >= minMove)
+          const donors = group.filter((l) => l !== n && !got.has(l.shop) && !l.suspect && ev.get(l).spare >= minMove)
             .sort((a, b) => ev.get(b).spare - ev.get(a).spare || a.shop - b.shop);
           for (const d of donors) {
             if (want < minMove) break;
@@ -3550,11 +3629,11 @@ function plan(data, settingsIn) {
   // products in the files with no supplier or not on the product list
   const noSupplierLines = orders.filter((o) => o.placeholder && o.lines.length);
   if (noSupplierLines.length) warnings.push({ level: 'warn', text: plural(noSupplierLines[0].lines.length, 'line') + ' to buy have no supplier: add a product list with a Supplier column to turn them into orders.' });
-  if (data.unmatched.length) warnings.push({ level: 'warn', text: plural(data.unmatched.length, 'product name') + ' in your sales or counts are not on your product list, so they are left out. Match them on the first page.' });
+  if (data.unmatched.length) warnings.push({ level: 'warn', text: plural(data.unmatched.length, 'product name') + ' in your sales or counts are not on your product list, so they are left out. Match them on the Files page.' });
   if (!data.hasCatalogue) warnings.push({ level: 'warn', text: 'No product list loaded: case sizes, costs and suppliers are unknown, so everything is ordered in single units.' });
   if (P <= (data.lastDay == null ? P - 1 : data.lastDay)) warnings.push({ level: 'note', text: 'The order date is on or before the last day of sales in your files; sales from that day on are ignored for the forecast.' });
 
-  const checks = buildChecks(data, orders, lines, byProduct, P);
+  const checks = buildChecks(data, orders, lines, byProduct, P, room);
   const summary = summarise(orders, moves, sends, expiry, lines, P, st);
   summary.checks = checks.filter((c) => c.level === 'warn').length;
   return { planDate: P, settings: st, checks: checks, shops: shops, sellShops: sellShops, room: room, products: products,
@@ -3567,10 +3646,29 @@ function plan(data, settingsIn) {
 // Things to look at before sending: quantities that look too big, counts that look like
 // typos or are old, sales that have suddenly jumped, products missing from a count, and
 // suppliers with no email address.
-function buildChecks(data, orders, lines, byProduct, P) {
+function buildChecks(data, orders, lines, byProduct, P, room) {
   const shops = data.shops;
   const products = data.products;
   const out = [];
+  // stock in the stockroom that no supplier route ever sends out to the shops
+  if (room >= 0) {
+    const bySup = {};
+    for (let p = 0; p < products.length; p++) {
+      const sup = data.suppliers[products[p].supplierIdx];
+      if (!sup || sup.deliversTo === 'stockroom' || products[p].status !== 'active') continue;
+      const x = data.stock[room + '|' + p];
+      const units = x ? x.batches.reduce((a, b) => a + b.qty, 0) : 0;
+      if (units > 0) (bySup[products[p].supplierIdx] || (bySup[products[p].supplierIdx] = [])).push({ p: p, units: units });
+    }
+    for (const si of Object.keys(bySup).map(Number).sort((a, b) => a - b)) {
+      const sup = data.suppliers[si];
+      const list = bySup[si];
+      const first = list[0];
+      out.push({ level: 'warn', kind: 'room', supplier: sup.name,
+        text: shops[room].name + ' holds ' + fmtUnits(first.units) + ' ' + products[first.p].name + (list.length > 1 ? ' and ' + plural(list.length - 1, 'more product') : '') +
+          ' from ' + sup.name + ', which delivers to each shop, so the plan does not send any of it out. If the van takes it to the shops, set ' + sup.name + ' to deliver to ' + shops[room].name + '.' });
+    }
+  }
   const lineFor = (shop, product) => lines.find((x) => x.shop === shop && x.product === product);
   for (const o of orders) {
     for (const l of o.lines) {
@@ -3590,9 +3688,12 @@ function buildChecks(data, orders, lines, byProduct, P) {
   for (const line of lines) {
     const p = products[line.product];
     const s = shops[line.shop];
-    if (line.rate > 0 && line.onHand > Math.max(50, line.rate * 7 * 20)) {
+    if (line.suspect === 'weeks') {
       out.push({ level: 'warn', kind: 'count', shop: line.shop, product: line.product,
-        text: p.name + ' at ' + s.name + ': ' + fmtUnits(line.onHand) + ' counted is over 20 weeks of sales. Check the count: a slip of the finger here holds back the order.' });
+        text: p.name + ' at ' + s.name + ': ' + fmtUnits(line.onHand) + ' counted is over 20 weeks of sales. Check the count: a slip of the finger here holds back the order, so none of it is moved to other shops until it is fixed.' });
+    } else if (line.suspect === 'others') {
+      out.push({ level: 'warn', kind: 'count', shop: line.shop, product: line.product,
+        text: p.name + ' at ' + s.name + ': ' + fmtUnits(line.onHand) + ' counted is about ' + plural(Math.round(line.onHand / (line.rate * 7)), 'week') + ' of sales and over three times any other shop\'s count. Check the count: none of it is moved to other shops until it is fixed.' });
     }
     const usualWeek = line.rate * 7;
     if (line.demand.last7 >= 10 && usualWeek > 0 && line.demand.last7 >= 2 * usualWeek) {
@@ -4047,6 +4148,8 @@ function canonical(result) {
     sends: result.sends.map((x) => ({ product: pn(x.product), to: result.shops[x.to].name, qty: r9(x.qty), day: isoDay(x.day) })),
     expiry: result.expiry.map((x) => ({ shop: result.shops[x.shop].name, product: pn(x.product), qty: x.qty, bestBefore: isoDay(x.bestBefore) })),
     warnings: result.warnings.map((w) => w.text),
+    checks: result.checks.map((c) => c.level + ': ' + c.text),
+    suppliers: result.suppliers.map((s) => ({ name: s.name, deliversTo: s.deliversTo, leadDays: s.leadDays, leadWorking: !!s.leadWorking, deliveryDays: s.deliveryDays || null })),
     summary: result.summary,
     unmatched: result.data.unmatched.map((u) => ({ key: u.key, rows: u.rows, suggestion: u.suggestion })),
     files: result.files.map((f) => ({ name: f.name, kind: f.kind, layout: f.layout, rowsRead: f.rowsRead, rowsUsed: f.rowsUsed,
@@ -4244,8 +4347,10 @@ function goodsInCSV(check) {
       plainMoney(l.costP), l.chargedP != null ? plainMoney(Math.round(l.chargedP)) : '', l.status, l.issues.join('; ')]);
   }
   for (const x of check.extras) {
-    rows.push([x.shop || '', x.sku, x.name, '0', fmtUnits(x.delivered) + (x.inCases ? ' cases' : ''), '0', '', '',
-      x.chargedP != null ? plainMoney(Math.round(x.chargedP)) : '', 'extra', x.issues.join('; ')]);
+    // not on the order, so its case size may be unknown: cases and the note's own price go in the note
+    const what = x.inCases ? fmtUnits(x.delivered) + (x.delivered === 1 ? ' case' : ' cases') : fmtUnits(x.delivered) + ' units';
+    rows.push([x.shop || '', x.sku, x.name, '0', x.inCases ? '' : fmtUnits(x.delivered), '0', '', '', '', 'extra',
+      what + (x.chargedP != null ? ' at ' + plainMoney(Math.round(x.chargedP)) + ' each' : '') + '; ' + x.issues.join('; ')]);
   }
   return toCSV(rows);
 }
@@ -4510,7 +4615,6 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
   const cur = () => (state.result ? state.result.settings.currency : '£');
   const money = (p) => M.money(p, cur());
   const shopName = (i) => (state.result && state.result.shops[i] ? state.result.shops[i].name : '');
-  const prodOf = (i) => state.result.products[i];
 
   function toast(msg) {
     const t = $('#toast');
@@ -4628,7 +4732,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     return {
       files: { text: bad ? plural(bad, 'file') + ' to check' : plural(used, 'file') + ' read', tone: bad || r.data.unmatched.length ? 'rasp' : 'mint' },
       shelves: { text: shortN ? shortN + ' run short' : 'All lasting', tone: shortN ? 'rasp' : 'mint' },
-      moves: { text: s.moves || s.sends ? plural(s.moves + s.sends, 'line') + ' to move' : 'Nothing to move', tone: s.moves || s.sends ? 'lemon' : 'mint' },
+      moves: { text: s.moves || s.sends ? (s.moves ? plural(s.moves, 'move') : 'No moves') + (s.sends ? ', ' + s.sends + ' van' : '') : 'Nothing to move', tone: s.moves || s.sends ? 'lemon' : 'mint' },
       orders: { text: real.length ? plural(real.length, 'order') + ', ' + money(s.totalP) : 'Nothing to order', tone: real.length ? 'lemon' : 'mint' },
       send: { text: doneCount() + ' of ' + todayItems().length + ' done', tone: doneCount() >= todayItems().length && todayItems().length ? 'mint' : '' },
       delivery: deliveryTab(),
@@ -4676,9 +4780,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       });
     }
     if (o.scroll) {
-      const rail = $('#rail');
-      const top = rail.getBoundingClientRect().top + window.pageYOffset;
-      window.scrollTo({ top: top, behavior: motionOn() ? 'smooth' : 'auto' });
+      // the rail sticks to the top, so its own resting place is where the hero ends
+      const top = $('#top').getBoundingClientRect().bottom + window.pageYOffset;
+      const mainTop = $('#main').getBoundingClientRect().top;
+      const needed = o.scroll !== 'ifNeeded' || mainTop > window.innerHeight * 0.6 || mainTop < $('#rail').offsetHeight - 2;
+      if (needed) window.scrollTo({ top: top, behavior: motionOn() ? 'smooth' : 'auto' });
     }
     if (v === 'shelves') drawChart();
     watchSections(v);
@@ -4725,6 +4831,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       lead.push('<strong>' + plural(state.files.length, 'file') + '</strong>: sales for ' + plural(r.sellShops.length, 'shop') + days + ', ' +
         plural(r.products.length, 'product') + ' from ' + plural(r.suppliers.filter((s) => !s.placeholder).length, 'supplier') + '.');
     }
+    if (state.isSample) lead.push('These are the sample\'s files: they are put away as soon as you add your own.');
     let html = '<div class="view-head"><div><h2>Your files</h2><p class="view-lead">' + lead.join(' ') + '</p></div>' +
       '<div class="head-actions"><button type="button" class="btn" data-act="clear">Start with no files</button><button type="button" class="btn" data-act="sample">Reload the sample</button></div></div>';
     html += dropZone();
@@ -4816,20 +4923,33 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     const un = r.data.unmatched;
     const guessed = r.data.matchedByName.filter((m) => m.score < 1);
     if (!un.length && !guessed.length && !Object.keys(state.choices.productMatches).length) return '';
-    const options = (sel) => '<option value="">Not a stock item: leave it out</option>' + r.products.filter((p) => p.inCatalogue)
-      .map((p) => '<option value="' + h(p.sku || p.name) + '"' + (sel === (p.sku || p.name) ? ' selected' : '') + '>' + h(p.name) + (p.sku ? ' (' + h(p.sku) + ')' : '') + '</option>').join('');
+    const options = (sel) => r.products.filter((p) => p.inCatalogue)
+      .map((p) => '<option value="' + h(p.sku || p.name) + '"' + (sel === (p.sku || p.name) ? ' selected' : '') + '>' + h(p.name) + (p.sku ? ' (' + h(p.sku) + ')' : '') + '</option>').join('') +
+      '<option value="ignore">Not a stock item: leave it out</option>';
+    const suggested = un.filter((u) => u.suggestion);
     let html = '<div class="section"><h3>Product names</h3><p class="sub">Names in your sales and counts are matched to your product list by code, then by spelling. Check the guesses; pick a product for anything not matched.</p><div class="grid2">';
     if (un.length) {
       html += '<div class="panel"><h4 style="margin-bottom:6px">' + plural(un.length, 'name') + ' not on your product list</h4><div class="list-rows">' + un.map((u) =>
-        '<div class="list-row"><div class="from">' + h(u.name) + '<small>' + plural(u.rows, 'row') + ' in ' + h(u.files.join(', ')) + '</small></div>' +
+        '<div class="list-row"><div class="from">' + h(u.name) + '<small>' + plural(u.rows, 'row') + ' in ' + h(u.files.join(', ')) +
+        (u.suggestion ? '. Closest: ' + h((r.products.find((p) => (p.sku || p.name) === u.suggestion) || {}).name || u.suggestion) : '') + '</small></div>' +
         '<label class="field"><span class="visually-hidden">Match ' + h(u.name) + ' to</span><select data-act="match" data-key="' + h(u.key) + '">' +
-        (u.suggestion ? '<option value="' + h(u.suggestion) + '">Use ' + h((r.products.find((p) => (p.sku || p.name) === u.suggestion) || {}).name || u.suggestion) + ' (closest)</option>' : '') +
-        options('') + '</select></label></div>').join('') + '</div><p class="small muted" style="margin-top:8px">Rows with these names are left out until you match them.</p></div>';
+        '<option value="" selected>Not matched yet: left out</option>' + options('') + '</select></label></div>').join('') + '</div>' +
+        '<p class="small muted" style="margin-top:8px">Rows with these names are left out until you match them.' +
+        (suggested.length ? ' <button type="button" class="link small" data-act="acceptClosest">Use the closest match for ' + (suggested.length === un.length ? (un.length === 1 ? 'it' : 'all ' + un.length) : suggested.length + ' of them') + '</button>' : '') + '</p></div>';
     }
     if (guessed.length) {
       html += '<div class="panel"><h4 style="margin-bottom:6px">' + plural(guessed.length, 'name') + ' matched by spelling</h4><div class="list-rows">' + guessed.map((m) =>
         '<div class="list-row"><div class="from">' + h(m.name) + '<small>read as ' + h(m.toName) + '</small></div>' +
         '<label class="field"><span class="visually-hidden">Match ' + h(m.name) + ' to</span><select data-act="match" data-key="' + h(m.key) + '">' + options(state.choices.productMatches[m.key] || m.to) + '</select></label></div>').join('') + '</div></div>';
+    }
+    const chosen = Object.keys(state.choices.productMatches || {});
+    if (chosen.length) {
+      html += '<div class="panel"><h4 style="margin-bottom:6px">Your choices</h4><div class="list-rows">' + chosen.map((k) => {
+        const v = state.choices.productMatches[k];
+        const prod = r.products.find((p) => (p.sku || p.name) === v);
+        return '<div class="list-row"><div class="from">' + h(k.replace(/^(name|sku):/, '')) + '</div><div>' + (v === 'ignore' ? 'left out' : 'matched to ' + h(prod ? prod.name : v)) +
+          ' <button type="button" class="link small" data-act="unmatch" data-key="' + h(k) + '">Undo</button></div></div>';
+      }).join('') + '</div></div>';
     }
     return html + '</div></div>';
   }
@@ -4840,16 +4960,26 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       '<div class="panel shops">' + r.shops.map((s, i) => {
         const pat = r.patterns[i];
         let meta = s.isStockroom ? 'Stockroom: stock goes out to the shops from here' : (s.first != null ? 'Sales ' + M.shortDay(s.first) + ' to ' + M.shortDay(s.last) : 'No sales');
-        if (!s.isStockroom && pat) {
+        if (!s.isStockroom && pat && s.first != null) {
           const shut = pat.closedWd.map((c, wd) => (c ? M.WEEKDAYS[wd] + 's' : null)).filter(Boolean);
           if (shut.length) meta += '; closed on ' + shut.join(' and ');
         }
         meta += s.counted ? '; counted' : '; no stock count';
         if (s.spellings.length > 1) meta += '; also written ' + s.spellings.filter((x) => x !== s.name).join(', ');
         meta += '.';
+        const others = r.shops.filter((o) => o !== s);
+        const join = others.length ? '<label class="field join"><span class="visually-hidden">' + h(s.name) + ' is the same place as</span><select data-act="joinShop" data-shop="' + h(s.name) + '">' +
+          '<option value="">Its own place</option>' + others.map((o) => '<option value="' + h(o.name) + '">Same place as ' + h(o.name) + '</option>').join('') + '</select></label>' : '';
         return '<div class="shop-row"><div><b>' + h(s.name) + '</b><div class="meta">' + h(meta) + '</div></div>' +
-          '<label class="check"><input type="checkbox" data-act="room" data-shop="' + h(s.name) + '"' + (s.isStockroom ? ' checked' : '') + '> Stockroom</label></div>';
-      }).join('') + '</div></div>';
+          '<div class="shop-controls">' + join + '<label class="check"><input type="checkbox" data-act="room" data-shop="' + h(s.name) + '"' + (s.isStockroom ? ' checked' : '') + '> Stockroom</label></div></div>';
+      }).join('') + joinedList() + '</div></div>';
+  }
+
+  function joinedList() {
+    const al = state.choices.shopAliases || {};
+    const keys = Object.keys(al);
+    if (!keys.length) return '';
+    return '<div class="joined">' + keys.map((k) => '<span>' + h(k) + ' is joined to ' + h(al[k]) + ' <button type="button" class="link small" data-act="unjoin" data-name="' + h(k) + '">Undo</button></span>').join('') + '</div>';
   }
 
   function adjustmentsSection(r) {
@@ -4923,7 +5053,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     if (l.status === 'dead') return 'not selling';
     if (l.rate <= 0) return 'no sales';
     if (l.runOut == null) return 'lasts 60+ days';
-    if (l.runOut <= r.planDate) return 'out now';
+    if (l.runOut <= r.planDate) return 'out today';
     return 'out ' + M.shortDay(l.runOut).replace(/ \d+ \w+$/, ' ' + M.civil(l.runOut).d);
   }
 
@@ -5023,9 +5153,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     const W = Math.max(260, Math.floor(box.clientWidth || 480));
     const Hh = W < 420 ? 170 : 190;
     const P = r.planDate;
-    const start = P - 7 * r.historyWeeks;
+    // start where this shop's sales start, so a short export does not leave weeks of empty chart
+    const sh = r.shops[l.shop];
+    const start = Math.max(P - 7 * r.historyWeeks, sh && sh.first != null ? sh.first - 1 : P - 7 * r.historyWeeks);
     const ahead = 14;
-    const days = 7 * r.historyWeeks + ahead;
+    const days = P - start + ahead;
     const pad = { l: 30, r: 8, t: 12, b: 26 };
     const iw = W - pad.l - pad.r;
     const ih = Hh - pad.t - pad.b;
@@ -5042,7 +5174,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     const bw = iw / days;
     const x = (d) => pad.l + (d - start) * bw;
     const y = (v) => pad.t + ih - (v / max) * ih;
-    let svg = '<svg class="chart" width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="' + h('Daily sales over ' + r.historyWeeks + ' weeks and the expected sales for the next two weeks') + '">';
+    let svg = '<svg class="chart" width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="' + h('Daily sales since ' + M.shortDay(start) + ' and the expected sales for the next two weeks') + '">';
     for (let k = 0; k <= 2; k++) {
       const v = (max * k) / 2;
       svg += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#2f2540" stroke-width="1"/>';
@@ -5066,15 +5198,29 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     fc.forEach((v, i) => { svg += '<circle cx="' + (x(P + i) + bw / 2).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.2" fill="#e8f6ef"/>'; });
     const marks = [];
     if (l.direct && l.ev) { marks.push([l.ev.A1, 'delivery']); marks.push([l.ev.A2, 'next']); } else if (r.van) marks.push([r.van.next, 'van']);
-    marks.forEach(([d, label], k) => {
-      if (d == null || d >= P + ahead) return;
+    // labels go in the first row where they do not run into another one
+    const rows = [];
+    const place = (x0, x1) => {
+      let row = 0;
+      while ((rows[row] || []).some(([a, b]) => x0 < b + 4 && x1 > a - 4)) row++;
+      (rows[row] = rows[row] || []).push([x0, x1]);
+      return row;
+    };
+    const textW = (t) => t.length * 6.2 + 2;
+    const todayW = textW('today');
+    const todayRow = place(x(P) - 4 - todayW, x(P) - 4);
+    svg += '<text class="lbl" x="' + (x(P) - 4) + '" y="' + (pad.t + 10 + 14 * todayRow) + '" text-anchor="end">today</text>';
+    for (const [d, label] of marks) {
+      if (d == null || d >= P + ahead) continue;
       const mx = x(d) + bw / 2;
-      svg += '<line x1="' + mx + '" x2="' + mx + '" y1="' + (pad.t + 14 * k) + '" y2="' + (pad.t + ih) + '" stroke="#5fd3b0" stroke-width="1.5"/>';
-      svg += '<text class="lbl" x="' + Math.min(W - 4, mx + 4) + '" y="' + (pad.t + 10 + 14 * k) + '" text-anchor="' + (mx > W - 60 ? 'end' : 'start') + '">' + label + '</text>';
-    });
-    svg += '<text class="lbl" x="' + (x(P) - 4) + '" y="' + (pad.t + 10) + '" text-anchor="end">today</text>';
-    const step = W < 420 ? 14 : 7;
-    for (let d = start; d < P - 3; d += step) {
+      const w = textW(label);
+      const right = mx + 4 + w <= W - 2;
+      const row = right ? place(mx + 4, mx + 4 + w) : place(mx - 4 - w, mx - 4);
+      svg += '<line x1="' + mx + '" x2="' + mx + '" y1="' + (pad.t + 14 * row) + '" y2="' + (pad.t + ih) + '" stroke="#5fd3b0" stroke-width="1.5"/>';
+      svg += '<text class="lbl" x="' + (right ? mx + 4 : mx - 4) + '" y="' + (pad.t + 10 + 14 * row) + '" text-anchor="' + (right ? 'start' : 'end') + '">' + label + '</text>';
+    }
+    const step = Math.max(1, Math.ceil(44 / (bw * 7))) * 7;
+    for (let d = start; x(d) < x(P) - 50; d += step) {
       const c = M.civil(d);
       svg += '<text x="' + x(d) + '" y="' + (Hh - 8) + '">' + c.d + ' ' + M.longDay(d).split(' ')[2].slice(0, 3) + '</text>';
     }
@@ -5116,7 +5262,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
         if (!routes[k]) { routes[k] = []; order.push(k); }
         routes[k].push(m);
       }
-      html += '<div class="section"><h3>Between shops today</h3><p class="sub">Raspberry: the shop would run out before its delivery. Lilac: it would go out of date where it is. Mint: spare stock used instead of buying more.</p><div class="routes">' + order.map((k, i) => {
+      html += '<div class="section"><h3>Between shops today</h3><p class="sub">Each move is marked with why: running short before its delivery, before its best-before date where it is, or spare stock used instead of buying more.</p><div class="routes">' + order.map((k, i) => {
         const ms = routes[k];
         return '<div class="panel route ' + (motionOn() ? 'enter' : '') + '" style="--delay:' + (i * 50) + 'ms"><div class="route-head">' + h(r.shops[ms[0].from].name) + ' <span class="arrow" aria-hidden="true">to</span> ' + h(r.shops[ms[0].to].name) + '</div><ul>' +
           ms.map((m) => '<li class="tone-' + tones[m.kind] + '"><span class="qty">' + M.fmtUnits(m.qty) + '</span><span><b>' + h(r.products[m.product].name) + '</b> <span class="pill tone-' + tones[m.kind] + '">' + kindWord[m.kind] + '</span></span><span class="why">' + h(m.reason) + '</span></li>').join('') + '</ul></div>';
@@ -5195,7 +5341,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       const open = !!state.openWhy[l.key];
       rows += '<tr class="' + (l.overridden ? 'changed' : '') + '"><td class="prod">' + h(l.name) + '<small>' + h((l.sku ? l.sku + ' · ' : '') + (l.caseSize > 1 ? 'case of ' + l.caseSize : 'single units')) + '</small>' +
         '<button type="button" class="why-btn" data-act="why" data-key="' + h(l.key) + '" aria-expanded="' + open + '">' + (open ? 'Hide why' : 'Why ' + l.cases + '?') + '</button></td>' +
-        '<td><div class="stepper" role="group" aria-label="' + h('Cases of ' + l.name + ' for ' + shopLabel) + '"><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="-1" aria-label="One case fewer">−</button><output>' + l.cases + '</output><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="1" aria-label="One case more">+</button></div></td>' +
+        '<td><div class="stepper" role="group" aria-label="' + h('Cases of ' + l.name + ' for ' + shopLabel) + '"><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="-1" aria-label="One case fewer">−</button><input class="case-in" type="text" inputmode="numeric" autocomplete="off" aria-label="' + h('Cases of ' + l.name) + '" data-act="setCases" data-key="' + h(l.key) + '" value="' + l.cases + '"><button type="button" data-act="step" data-key="' + h(l.key) + '" data-d="1" aria-label="One case more">+</button></div></td>' +
         '<td class="r hide-phone">' + l.units + '</td><td class="r">' + (l.lineP != null ? money(l.lineP) : '<span class="muted">no cost</span>') + '</td>' +
         '<td class="r">' + (l.overridden ? '<button type="button" class="why-btn" data-act="reset" data-key="' + h(l.key) + '">Undo</button>' : '') + '</td></tr>';
       if (open) rows += '<tr class="why-row"><td colspan="5"><ul class="grow" style="transform-origin:top left">' + l.reasons.map((t) => '<li>' + h(t) + '</li>').join('') + '</ul></td></tr>';
@@ -5209,12 +5355,25 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       rows += '<tr class="removed"><td class="prod">' + h(prod ? prod.name : parts[2]) + '<small>' + h(parts[1] === '*' ? 'for all shops' : 'for ' + parts[1]) + ' · taken off by you</small></td>' +
         '<td colspan="3"></td><td class="r"><button type="button" class="why-btn" data-act="reset" data-key="' + h(k) + '">Put it back</button></td></tr>';
     }
+    // anything else from this supplier can be added by hand
+    let add = '';
+    if (!o.placeholder) {
+      const have = new Set(o.lines.map((l) => l.key).concat(Object.keys(ov)));
+      const prods = r.products.filter((p) => p.supplierIdx === o.supplier && p.inCatalogue !== false);
+      const targets = o.deliversTo === 'stockroom' ? [['*', M.deliverToName(r, o)]] : r.shops.filter((s) => !s.isStockroom).map((s) => [s.name, s.name]);
+      const groups = targets.map(([t, label]) => {
+        const opts = prods.filter((p) => !have.has(o.name + '|' + t + '|' + (p.sku || p.name)))
+          .map((p) => '<option value="' + h(o.name + '|' + t + '|' + (p.sku || p.name)) + '">' + h(p.name) + '</option>').join('');
+        return opts ? (targets.length > 1 ? '<optgroup label="' + h('For ' + label) + '">' + opts + '</optgroup>' : opts) : '';
+      }).join('');
+      if (groups) add = '<label class="field add-line"><span>Add a product to this order</span><select data-act="addLine"><option value="">Choose a product</option>' + groups + '</select></label>';
+    }
     const notes = o.notes.length ? '<ul class="docket-notes">' + o.notes.map((n) => '<li>' + h(n) + '</li>').join('') + '</ul>' : '';
     const drafted = !!state.drafted[o.name];
     return '<article class="panel docket ' + (motionOn() ? 'enter' : '') + '" style="--delay:' + (i * 60) + 'ms" data-sup="' + o.supplier + '" id="docket-' + o.supplier + '">' +
       '<div class="docket-head"><div><h3>' + h(o.name) + '</h3><p class="docket-when">' + when + '</p></div>' +
       '<div class="docket-total"><b>' + money(o.totalP) + '</b><span>' + plural(o.cases, 'case') + ', ' + plural(o.units, 'unit') + '</span></div></div><div class="perf" aria-hidden="true"></div>' +
-      '<div class="docket-body">' + minbar + notes + '<table class="lines"><thead><tr><th>Product</th><th>Cases</th><th class="r hide-phone">Units</th><th class="r">Cost</th><th class="r"><span class="visually-hidden">Undo</span></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="docket-body">' + minbar + notes + '<table class="lines"><thead><tr><th>Product</th><th>Cases</th><th class="r hide-phone">Units</th><th class="r">Cost</th><th class="r"><span class="visually-hidden">Undo</span></th></tr></thead><tbody>' + rows + '</tbody></table>' + add +
       (o.placeholder ? '' : '<div class="docket-actions"><button type="button" class="btn primary" data-act="eml" data-sup="' + o.supplier + '">Email draft</button><button type="button" class="btn" data-act="copyOrder" data-sup="' + o.supplier + '">Copy the order</button>' +
         '<button type="button" class="btn" data-act="csvOrder" data-sup="' + o.supplier + '">CSV</button><button type="button" class="btn" data-act="printOrder" data-sup="' + o.supplier + '">Print</button><button type="button" class="btn quiet" data-act="receiving" data-sup="' + o.supplier + '">Delivery checklist</button></div>') +
       '</div><div class="stamp" ' + (drafted ? '' : 'hidden') + '>Drafted</div></article>';
@@ -5380,7 +5539,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     for (const x of c.extras) {
       rows += '<tr><td class="prod">' + h(x.name) + '<small>' + h((x.shop ? x.shop + ' · ' : '') + x.issues.join('; ')) + '</small></td><td class="r">0</td><td>' + M.fmtUnits(x.delivered) + (x.inCases ? (x.delivered === 1 ? ' case' : ' cases') : '') + '</td><td class="hide-phone"></td><td class="hide-phone"></td><td><span class="pill tone-lilac">Not ordered</span></td></tr>';
     }
-    html += '<div class="panel" style="padding:6px 18px 14px"><table class="lines goods"><thead><tr><th>Product</th><th class="r">Ordered</th><th>Received</th><th class="hide-phone">Damaged or out of date</th><th class="hide-phone">Price a unit</th><th>Result</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    html += '<div class="panel" style="padding:6px 18px 14px"><div class="table-scroll"><table class="lines goods"><thead><tr><th>Product</th><th class="r">Ordered</th><th>Received</th><th class="hide-phone">Damaged or out of date</th><th class="hide-phone">Price a unit</th><th>Result</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
     html += '<div class="docket-actions"><button type="button" class="btn primary" data-act="creditEml"' + (c.problems ? '' : ' disabled') + '>Email the supplier</button><button type="button" class="btn" data-act="copyCredit"' + (c.problems ? '' : ' disabled') + '>Copy the message</button>' +
       '<button type="button" class="btn" data-act="goodsCsv">Goods-in record (CSV)</button>' + (Object.keys(g.edits).length ? '<button type="button" class="btn quiet" data-act="clearEdits">Undo what I typed</button>' : '') + '</div>';
     root.innerHTML = html;
@@ -5427,6 +5586,30 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       case 'clear':
         state.files = []; state.isSample = false; resetChoices(); recompute(); toast('Started again with no files.'); break;
       case 'sample': loadSample(true); break;
+      case 'unjoin': {
+        state.choices.shopAliases = Object.assign({}, state.choices.shopAliases);
+        const nm = btn.getAttribute('data-name');
+        delete state.choices.shopAliases[nm];
+        recompute();
+        focusAfter('[data-act="joinShop"][data-shop="' + cssEsc(nm) + '"]');
+        break;
+      }
+      case 'unmatch': {
+        state.choices.productMatches = Object.assign({}, state.choices.productMatches);
+        const key = btn.getAttribute('data-key');
+        delete state.choices.productMatches[key];
+        recompute();
+        focusAfter('[data-act="match"][data-key="' + cssEsc(key) + '"]');
+        break;
+      }
+      case 'acceptClosest': {
+        state.choices.productMatches = Object.assign({}, state.choices.productMatches);
+        let n = 0;
+        for (const u of r.data.unmatched) if (u.suggestion) { state.choices.productMatches[u.key] = u.suggestion; n++; }
+        recompute();
+        toast(plural(n, 'name') + ' matched to the closest product. Change any that are wrong under Your choices.');
+        break;
+      }
       case 'fileToggle': {
         const i = +btn.closest('.file').getAttribute('data-file');
         const f = state.result.files[i];
@@ -5500,7 +5683,6 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
         const o = orderBySup(btn.getAttribute('data-sup'));
         download(M.orderFileName(r, o, 'eml'), M.orderEml(r, o), 'message/rfc822');
         state.drafted[o.name] = true;
-        markDone(btn, 'order:' + o.name);
         showStamp(o.supplier);
         finished('Saved ' + M.orderFileName(r, o, 'eml'), 'Open it in your email app: it opens as a draft' + (o.email ? ' to ' + o.email : '') + ', ready to check and send.');
         break;
@@ -5628,7 +5810,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
 
   // the delivery check travels in the plan file alongside the settings
   function settingsToSave() {
-    return Object.assign({}, state.settings, { delivery: state.goods });
+    return Object.assign({}, state.settings, { delivery: state.goods, done: state.done });
   }
 
   function openPlanText(text, name) {
@@ -5638,10 +5820,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     state.choices = Object.assign({ shopFor: {}, shopAliases: {}, productMatches: {}, stockrooms: {} }, p.choices);
     state.settings = Object.assign({ planDate: '', overrides: {}, extraAdjustments: [] }, p.settings);
     const gd = state.settings.delivery;
+    const done = state.settings.done;
     delete state.settings.delivery;
+    delete state.settings.done;
     state.goods = Object.assign({ supplier: '', note: null, orderFile: null, edits: {} }, gd && typeof gd === 'object' ? gd : {});
     state.isSample = false;
-    state.done = {};
+    state.done = done && typeof done === 'object' ? done : {};
     state.drafted = {};
     recompute();
     toast('Opened ' + (name || 'your plan') + ': ' + plural(state.files.length, 'file') + '.');
@@ -5888,8 +6072,17 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
     } else if (a === 'match') {
       const key = t.getAttribute('data-key');
       state.choices.productMatches = Object.assign({}, state.choices.productMatches);
-      state.choices.productMatches[key] = t.value || 'ignore';
+      if (t.value) state.choices.productMatches[key] = t.value; else delete state.choices.productMatches[key];
       recompute();
+    } else if (a === 'joinShop') {
+      const name = t.getAttribute('data-shop');
+      const shop = state.result.shops.find((s) => s.name === name);
+      state.choices.shopAliases = Object.assign({}, state.choices.shopAliases);
+      for (const sp of (shop ? shop.spellings : [name]).concat([name])) {
+        if (t.value && sp !== t.value) state.choices.shopAliases[sp] = t.value; else delete state.choices.shopAliases[sp];
+      }
+      recompute();
+      toast(t.value ? name + ' is now counted as part of ' + t.value + '.' : name + ' is its own place again.');
     } else if (a === 'room') {
       state.choices.stockrooms = Object.assign({}, state.choices.stockrooms);
       state.choices.stockrooms[t.getAttribute('data-shop')] = t.checked;
@@ -5930,6 +6123,22 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       renderDelivery();
       renderTabs();
       focusAfter('[data-act="goodsField"][data-key="' + cssEsc(k) + '"][data-field="' + field + '"]');
+    } else if (a === 'setCases') {
+      const k = t.getAttribute('data-key');
+      const n = M.parseNumber(t.value);
+      if (n == null || n < 0) { toast('Type a number of cases, such as 3.'); renderOrders(); focusAfter('[data-act="setCases"][data-key="' + cssEsc(k) + '"]'); return; }
+      state.settings.overrides = Object.assign({}, state.settings.overrides);
+      state.settings.overrides[k] = Math.round(n);
+      recompute();
+      focusAfter('[data-act="setCases"][data-key="' + cssEsc(k) + '"]');
+    } else if (a === 'addLine') {
+      if (!t.value) return;
+      const k = t.value;
+      state.settings.overrides = Object.assign({}, state.settings.overrides);
+      state.settings.overrides[k] = 1;
+      recompute();
+      toast('Added one case. Change the number in the order if you need more.');
+      focusAfter('[data-act="setCases"][data-key="' + cssEsc(k) + '"]');
     } else if (a === 'budget') {
       state.settings.budgetP = parseBudget(t.value);
       recompute();
@@ -5991,7 +6200,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
       showView('files', { animate: true, scroll: true });
       setTimeout(() => { const b = $('#drop [data-act="pick"]'); if (b) b.focus({ preventScroll: true }); }, 50);
     });
-    for (const v of VIEWS) $('#tab-' + v).addEventListener('click', () => showView(v, { animate: true }));
+    for (const v of VIEWS) $('#tab-' + v).addEventListener('click', () => showView(v, { animate: true, scroll: 'ifNeeded' }));
     $('#rail').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
       const i = VIEWS.indexOf(state.view);

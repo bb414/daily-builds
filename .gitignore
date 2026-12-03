@@ -3,3 +3,11 @@ __pycache__/
 .DS_Store
 node_modules/
 /out/
+# what the companion writes when run from the repository
+order-day-*/
+backtest.csv
+levels.json
+settings.json
+history.csv
+goods-in-*.csv
+delivery-*.eml

@@ -707,6 +707,44 @@ class NastyAgreementTest(unittest.TestCase):
         self.compare(sample_job(files=SAMPLE + NASTY), 'mixed')
 
 
+class AuditCasesAgreementTest(unittest.TestCase):
+    """The cases the fresh-eyes audit raised give the same plans in both languages."""
+
+    def compare(self, files, label):
+        job = sample_job(files=files)
+        node = json.loads(subprocess.run([NODE, os.path.join('tools', 'dump.js')], cwd=ROOT,
+                                         input=json.dumps(job).encode('utf-8'), capture_output=True,
+                                         check=True).stdout.decode('utf-8'))
+        mine = json.loads(json.dumps(dump(job)))
+        if mine != node:
+            self.fail(label + ': ' + str(first_difference(mine, node)))
+
+    def swap(self, pattern, fn):
+        import re
+        return [dict(f, text=fn(f['text'])) if re.search(pattern, f['name']) else f for f in SAMPLE]
+
+    def test_named_stockroom(self):
+        self.compare(self.swap('suppliers|stock-count', lambda t: t.replace('Stockroom', 'Back store')), 'named stockroom')
+
+    def test_working_days_and_delivery_days(self):
+        self.compare(self.swap('suppliers', lambda t: t.replace('"Tue, Fri",3,', '"Tue, Fri",3 working days,')), 'working days')
+        self.compare(self.swap('suppliers', lambda t: t.replace('Delivers to,Notes', 'Delivers to,Notes,Delivery days')
+                               .replace('Order by 4pm', 'Order by 4pm,Tue Fri')), 'delivery days')
+
+    def test_slow_seller(self):
+        plan_day = M.parse_iso_day(PLAN_DATE)
+        sales = 'Date,Shop,Product,Units\n'
+        for d in range(plan_day - 56, plan_day):
+            sales += M.iso_day(d) + ',Mill Lane,Rose soap,2\n'
+            if d % 3 == 0:
+                sales += M.iso_day(d) + ',Mill Lane,Lavender soap,1\n'
+        files = [{'name': 'sales.csv', 'text': sales},
+                 {'name': 'products.csv', 'text': 'Product,Supplier,Case size,Cost price\nLavender soap,Brook Soaps,6,1.20\nRose soap,Brook Soaps,6,1.20\n'},
+                 {'name': 'suppliers.csv', 'text': 'Supplier,Order days,Lead time\nBrook Soaps,Mon,7\n'},
+                 {'name': 'stock.csv', 'text': 'Location,Product,On hand,Counted\nMill Lane,Lavender soap,1,2026-12-02\nMill Lane,Rose soap,40,2026-12-02\n'}]
+        self.compare(files, 'slow seller')
+
+
 class ExportsOpenTest(unittest.TestCase):
     """Every exported file opens with the standard tools for its format."""
 

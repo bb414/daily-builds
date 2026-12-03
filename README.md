@@ -22,17 +22,17 @@ Drop any of these on the Files page, in any order. Column names do not have to m
 | **Sales** | Your till's item sales export, an online shop's order export, a hand-kept sheet | One row per item sold (with refunds as negative lines or as "Refund" rows, voids skipped, order-level fields carried down to later lines of the same order); one row per product per day; or one row per product with a column per day |
 | **Stock count** | The till's inventory export, a count sheet, notes typed on a phone | Long (shop, product, on hand, best before, on order, counted on), wide (a column per shop), or a pasted list such as `salted caramel fudge - 7` |
 | **Product list** | Your own list or the till's product export | SKU, name, category, supplier, case size ("12", "12 x 1", "pack of 12"), cost, shelf life, minimum on the shelf, status (active, end of season, discontinued) |
-| **Supplier list** | Your own list | Order days ("Mon, Thu", "Mon-Sat", "Weekdays"), lead time ("2", "next day", "48 hours"), minimum order, email, delivers to each shop or to the stockroom |
+| **Supplier list** | Your own list | Order days ("Mon, Thu", "Mon-Sat", "Weekdays"), lead time ("2", "next day", "48 hours", "3 working days"), the days it delivers on if only some, minimum order, email, delivers to each shop or to the stockroom (by that word or by your stockroom's own name) |
 | **Calendar changes** | Typed in the app or a small CSV | A date range, a shop or all, a category or product or all, and a change such as `+30%`, `-20%`, `x2` or `closed` |
 | **Delivery note** | The supplier's note or invoice, on the Delivery page | Quantities in cases or units, prices per case or per unit, a shop column if it lists one |
 
 Files can be CSV (comma, semicolon or tab separated, with or without a byte order mark), plain text, or Excel `.xlsx` workbooks (read on the page; each sheet with anything in it becomes a file). Dates are read in UK, ISO, US and written-out forms and as Excel serial numbers; amounts with currency symbols, thousands separators, decimal commas and brackets for negatives. Every row that cannot be used is listed with the reason. Templates for each kind of file are on the Files page and in `data/templates/`.
 
-A few things it sorts out by itself and tells you about: product names that differ between files ("Choc Orange Fudge" is "Chocolate orange fudge 150g", "Vanila fudge" is "Vanilla fudge"), shop names that differ ("Station Rd" is "Station"), weekly exports that overlap (each shop-day is counted once, from the newer export), a second product list (it fills gaps without overwriting), days with no sales that look like the shelf was empty (left out of the average), unusually big days such as a party order (counted at a normal busy level), and a count taken a few days ago (sales since are taken off).
+A few things it sorts out by itself and tells you about: product names that differ between files ("Choc Orange Fudge" is "Chocolate orange fudge 150g", "Vanila fudge" is "Vanilla fudge"), shop names that differ ("Station Rd" is "Station"), weekly exports that overlap (each shop-day is counted once, from the newer export), a second product list (it fills gaps without overwriting), days with no sales that look like the shelf was empty (left out of the average), unusually big days such as a party order (counted at a normal busy level), and a count taken a few days ago (sales since are taken off). When a guess is wrong you can say so on the Files page: join two shop names that are the same place, tick which place is the stockroom, or match a product name by hand.
 
 ## What you get back
 
-- **Orders**, one docket per supplier: the order day and delivery day from the supplier's own calendar, every line in whole cases with "why" in plain English, the minimum order checked (and topped up with the lines that would run out soonest, never past their best-before date), an optional budget that trims spare stock first, and quantities you can change. Take each one away as an **email draft** (`.eml`, opens in your email app ready to send), **text to copy**, a **CSV** for a supplier's portal, a **printed page** and a **delivery checklist**.
+- **Orders**, one docket per supplier: the order day and delivery day from the supplier's own calendar, every line in whole cases with "why" in plain English, the minimum order checked (and topped up with the lines that would run out soonest, never past their best-before date), an optional budget that trims spare stock first, and quantities you can type or step up and down, with any other product from that supplier ready to add. Take each one away as an **email draft** (`.eml`: Outlook opens it as a draft ready to send; other email apps open it as a message to send again or copy from), **text to copy**, a **CSV** for a supplier's portal, a **printed page** and a **delivery checklist**.
 - **Moves**: stock to move between shops today (from a shop that would not sell it before its date, or has more than it needs until the delivery after next, to one that would run short), and the **van sheet** from the stockroom, as a pick list to paste into the team chat, a CSV or a printout.
 - **Check before you send**: quantities that are many weeks of sales, counts that look like typos, products that sell in a shop but are missing from its count, old counts, sudden jumps in sales, and suppliers with no email address.
 - **An order workbook** (`.xlsx`) with live formulas: change a number of cases in Excel and the units, costs, supplier totals and minimum-order checks follow.
@@ -45,12 +45,12 @@ A few things it sorts out by itself and tells you about: product names that diff
 
 The sample is an invented sweet shop with three shops (High Street, Station and a Market Hall stall that shuts on Sundays) and a stockroom, four suppliers and 32 products, with nine weeks of sales exported three different ways: an item-level till export, a daily summary from a different till that calls the shop "Station Rd", and a hand-kept sheet with a column per day and its own spellings. It is planned on Thursday 3 December 2026.
 
-On the first screen: **two orders to send today worth £747.00, two more due by Wednesday and 22 units to move between shops first.**
+On the first screen: **two orders to send today worth £728.40, two more due by Wednesday and 14 units to move between shops first.**
 
 | Supplier | Order day | Delivered | Cases | Total |
 |----------|-----------|-----------|------:|------:|
 | Tollgate Fudge Kitchen (to each shop) | Thu 3 Dec | Sat 5 Dec | 21 | £558.00 |
-| Larkspur Bakehouse (fresh, to each shop) | Thu 3 Dec | Fri 4 Dec | 13 | £189.00 |
+| Larkspur Bakehouse (fresh, to each shop) | Thu 3 Dec | Fri 4 Dec | 12 | £170.40 |
 | Fernhill Wholesale (to the stockroom) | Fri 4 Dec | Mon 7 Dec | 15 | £400.08 |
 | Quarry Lane Sweets (to the stockroom) | Wed 9 Dec | Sun 13 Dec | 63 | £942.60 |
 
@@ -58,13 +58,13 @@ A few of the things behind those numbers:
 
 - High Street has 7 salted caramel fudge and sells about 7.2 a day, most on Saturdays, so it would run out on Friday before Saturday's delivery. It needs 28.9 to last until the delivery after (Wednesday) plus 16.9 spare: 4 cases of 12.
 - Station sold no salted caramel fudge for four days in November. That run is too long to be chance, so it is treated as a stock-out and left out of the average rather than dragging it down.
-- 5 rum and raisin fudge go from Market Hall to High Street because High Street would run out before Saturday and Market Hall has more than it needs until its next delivery after that; 6 more follow instead of High Street buying a case.
+- 11 rum and raisin fudge go from Market Hall to High Street in one move: 5 because High Street would run out before Saturday's delivery and Market Hall has more than it needs until Wednesday's, and 6 more that Market Hall can spare, so High Street buys no case.
 - Quarry Lane delivers to the stockroom on Sunday 13 December, but stock only reaches the shops on Monday's van, so the order is measured from the van, not the delivery, and the Christmas rush from 12 December is allowed for.
-- The checks catch the two deliberate mistakes in the sample count: Station's dark chocolate counted as 240 (over 20 weeks of sales, a slip for 24) and peanut brittle missing from the Market Hall count.
+- The checks catch the two deliberate mistakes in the sample count: Station's dark chocolate counted as 240 (over 20 weeks of sales, a slip for 24), which is held back from the moves until it is checked, and peanut brittle missing from the Market Hall count.
 
 On the Delivery page, the sample's note from Tollgate is a case short of salted caramel fudge at High Street and charges £2.25 a bar instead of £2.10, sends no clotted cream fudge to Station and a case of vanilla instead: **2 lines short (24 units), 1 price above your list and 1 item not on the order: ask for a credit of £58.80.**
 
-The companion's backtest replays the last eight weeks of the sample's own sales at four spare-stock levels. At 95% the shops would have met 95.1% of demand and thrown away 257 fresh items; at 98%, 96.0% but 377 thrown away. It recommends 95% for fudge (98.2% met, nothing thrown away) and for fresh bakes, and points out that for chocolate more spare stock made little difference, so the gaps are down to how often it is ordered and sent out on the van.
+The companion's backtest replays the last eight weeks of the sample's own sales at four spare-stock levels. At 95% the shops would have met 95.1% of demand and thrown away 257 fresh items; at 98%, 96.0% but 377 thrown away. It recommends 95% for fudge (98.2% met, nothing thrown away) and for fresh bakes (97.2% met; 98% would meet 98.8% but throw away 377 instead of 257), and points out that for chocolate more spare stock made little difference, so the gaps are down to how often it is ordered and sent out on the van.
 
 All of these figures come from running the tool on the sample; the tests check the headline ones.
 
@@ -93,8 +93,8 @@ All of these figures come from running the tool on the sample; the tests check t
 1. Download this branch (on GitHub, **Code**, then **Download ZIP**) and unzip it, or clone it.
 2. Double-click `app/index.html`. It opens with the sample worked through.
 3. Press **Plan your own order** and drop in your files: at least your sales and a stock count; a product list with suppliers and case sizes turns the plan into orders. The sample is put away as soon as your first file arrives.
-4. Look at the Files page: check anything listed as left out, the names matched by spelling and the shops found. Open **Settings** if your order date is not the day after your last sale, or to change how rarely you are willing to run out.
-5. Work through Shelves, Moves and Orders, change any quantity you disagree with, then use Send to take everything away. Save the plan file to reopen it next time, or when the delivery arrives.
+4. Look at the Files page: check anything listed as left out, the names matched by spelling and the shops found, and join or match anything it got wrong. Open **Settings** if your order date is not the day after your last sale, or to change how rarely you are willing to run out.
+5. Work through Shelves, Moves and Orders, change any quantity you disagree with (or add a product the plan left out), then use Send to take everything away. Save the plan file to reopen it next time, or when the delivery arrives.
 
 Nothing you load leaves your device: there are no network requests at all, which the tests check.
 
@@ -120,11 +120,11 @@ What it adds to the app: whole folders of exports in one go; `merge` and `weekly
 
 | Part | Language | Lines (about) |
 |------|----------|--------------:|
-| The model: reading files, demand, moves, orders, checks, deliveries and every export (`src/model/`, the `MODEL START` block in the app) | JavaScript | 3,560 |
-| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/hero.svg`) | JavaScript, CSS, HTML, SVG | 2,460 |
-| The same model, ported to give identical results (`companion/order_day/model.py`) | Python | 5,080 |
-| The command line, folders, merging, the backtest, the report (`companion/order_day/`, the rest) | Python | 2,680 |
-| Tests (`tests/`, `companion/tests/`) | JavaScript and Python | 2,690 |
+| The model: reading files, demand, moves, orders, checks, deliveries and every export (`src/model/`, the `MODEL START` block in the app) | JavaScript | 3,660 |
+| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/hero.svg`) | JavaScript, CSS, HTML, SVG | 2,590 |
+| The same model, ported to give identical results (`companion/order_day/model.py`) | Python | 5,220 |
+| The command line, folders, merging, the backtest, the report (`companion/order_day/`, the rest) | Python | 2,690 |
+| Tests (`tests/`, `companion/tests/`) | JavaScript and Python | 2,950 |
 | Building the app, the sample data, screenshots (`tools/`) | JavaScript and Python | 960 |
 
 The Python model is longer than the JavaScript because it carries small helpers that reproduce JavaScript's own behaviour exactly (rounding, number formatting, regular expressions, sort order), which is what lets the two be compared figure for figure.
@@ -139,9 +139,9 @@ The Python model is longer than the JavaScript because it carries small helpers 
 
 **Stock over time.** Stock is followed day by day under the expected sales: oldest best-before dates sell first, anything past its date is thrown away, and deliveries arrive on their day. This one simulation answers when a line runs out, what it would waste, and what is left when the next delivery comes.
 
-**Moves.** Before buying: stock that would go out of date where it is goes to a shop that would sell it in time; shops that would run short before their delivery are topped up from shops with more than they need until the delivery after; and spare stock is used instead of buying. A product never moves both ways.
+**Moves.** Before buying: stock that would go out of date where it is goes to a shop that would sell it in time; shops that would run short before their delivery are topped up from shops with more than they need until the delivery after; and spare stock is used instead of buying. A product never moves both ways, moves of one product between the same two shops are made as one, and a count that looks like a typo gives nothing away until it is checked.
 
-**Orders.** From each supplier's order days and lead time come the next order day, its delivery and the delivery after. The order covers expected sales between the two deliveries plus spare stock (the swing in sales over the whole period, at the chosen service level), less what will be left when it arrives. It is rounded to cases, cut back to what will sell before its best-before date, topped up to the supplier's minimum and trimmed to any budget. Suppliers that deliver to the stockroom are ordered for all shops together, measured from the van that takes stock to the shops, and the van sheet sends each shop enough until the van after.
+**Orders.** From each supplier's order days, its lead time (in calendar or working days) and the days it delivers on come the next order day, its delivery and the delivery after. The order covers expected sales between the two deliveries plus spare stock (the swing in sales over the whole period, at the chosen service level), less what will be left when it arrives. Lines that keep a week or less aim a little lower (90% at most, unless their category has its own level), since their spare stock goes in the bin. It is rounded to cases, cut back to what will sell before its best-before date, topped up to the supplier's minimum and trimmed to any budget. Suppliers that deliver to the stockroom are ordered for all shops together, measured from the van that takes stock to the shops, and the van sheet sends each shop enough until the van after.
 
 **Checking a delivery.** Note lines are matched to order lines by code, then by name, and by shop when the note says which. Quantities in cases become units, prices per case become prices per unit (or whichever reading is nearer your list cost when the note does not say), and each line is compared.
 
@@ -156,7 +156,7 @@ python3 -m unittest discover -s companion/tests        # the companion, and agre
 python3 -m unittest tests/test_ui.py                   # the app in headless Chromium (needs Playwright)
 ```
 
-The model tests cover dates, numbers, names, CSV, every reader and layout, the sample's stock-outs and party order, moves, orders, settings, overrides, budgets, checks, deliveries, the workbook and every export. The companion tests run every command on the sample and on messy folders, the merge rule, the backtest (including a small history where the right answer is obvious) and the agreement with the app. The browser tests drive every view, upload files including an Excel workbook, download and open the exports, save and reopen a plan, run inside a frame like the portfolio site's, check phone width, reduced motion and a 40,000-row export, and fail on any network request or console error.
+The model tests cover dates, numbers, names, CSV, every reader and layout, the sample's stock-outs and party order, moves, orders, settings, overrides, budgets, checks, deliveries, the workbook and every export. The companion tests run every command on the sample and on messy folders, the merge rule, the backtest (including a small history where the right answer is obvious) and the agreement with the app. The browser tests drive every view, upload files including an Excel workbook, download and open the exports, save and reopen a plan, run inside a frame like the portfolio site's, check phone width, reduced motion and a till export of nearly 50,000 rows, and fail on any network request or console error.
 
 ## Why it matters
 

@@ -174,7 +174,7 @@ class OrderDayTest(unittest.TestCase):
 
     def test_lead_times_and_changes(self):
         self.assertEqual(M.parse_lead_time('48 hours'), {'days': 2, 'assumed': False})
-        self.assertEqual(M.parse_lead_time('next day'), {'days': 1, 'assumed': False})
+        self.assertEqual(M.parse_lead_time('next day'), {'days': 1, 'assumed': False, 'working': False})
         self.assertEqual(M.parse_lead_time('1 week'), {'days': 7, 'assumed': False})
         self.assertEqual(M.parse_change('+30%'), 1.3)
         self.assertEqual(M.parse_change('-20%'), 0.8)

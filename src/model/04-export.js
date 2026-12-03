@@ -294,6 +294,8 @@ function canonical(result) {
     sends: result.sends.map((x) => ({ product: pn(x.product), to: result.shops[x.to].name, qty: r9(x.qty), day: isoDay(x.day) })),
     expiry: result.expiry.map((x) => ({ shop: result.shops[x.shop].name, product: pn(x.product), qty: x.qty, bestBefore: isoDay(x.bestBefore) })),
     warnings: result.warnings.map((w) => w.text),
+    checks: result.checks.map((c) => c.level + ': ' + c.text),
+    suppliers: result.suppliers.map((s) => ({ name: s.name, deliversTo: s.deliversTo, leadDays: s.leadDays, leadWorking: !!s.leadWorking, deliveryDays: s.deliveryDays || null })),
     summary: result.summary,
     unmatched: result.data.unmatched.map((u) => ({ key: u.key, rows: u.rows, suggestion: u.suggestion })),
     files: result.files.map((f) => ({ name: f.name, kind: f.kind, layout: f.layout, rowsRead: f.rowsRead, rowsUsed: f.rowsUsed,

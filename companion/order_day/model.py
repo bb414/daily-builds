@@ -853,6 +853,10 @@ SHOP_GENERIC = {'road', 'rd', 'street', 'st', 'shop', 'store', 'branch', 'the', 
 STOCKROOM_WORDS = ['stockroom', 'stock room', 'store room', 'storeroom', 'warehouse', 'back room', 'backroom',
                    'depot', 'central', 'hq', 'head office', 'distribution', 'stores']
 
+SHOP_ABBREVIATIONS = {'mkt': 'market', 'mkts': 'markets', 'sq': 'square', 'stn': 'station', 'ctr': 'centre',
+                      'cntr': 'centre', 'center': 'centre', 'hse': 'house', 'nth': 'north', 'sth': 'south',
+                      'pk': 'park', 'gdns': 'gardens', 'univ': 'university', 'uni': 'university'}
+
 _SHOP_QUOTES = js_re('[\'\u2019]', 'g')
 _NOT_ALNUM = js_re(r'[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+')
 _NOT_LETTERS = js_re(r'[^a-z]+', 'g')
@@ -860,8 +864,22 @@ _NOT_LETTERS = js_re(r'[^a-z]+', 'g')
 
 def shop_key(name):
     s = _SHOP_QUOTES.sub('', ('' if name is None else js_string(name)).lower().replace('&', ' and '))
-    words = [w for w in _NOT_ALNUM.split(s) if w and w not in SHOP_GENERIC]
+    words = [SHOP_ABBREVIATIONS.get(w) or w for w in _NOT_ALNUM.split(s)]
+    words = [w for w in words if w and w not in SHOP_GENERIC]
     return ' '.join(words) or js_trim(s)
+
+
+# Two shop names are the same place when the words of one are all in the other.
+def same_shop_key(a, b):
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    x = a.split(' ')
+    y = b.split(' ')
+    small = x if len(x) <= len(y) else y
+    big = y if len(x) <= len(y) else x
+    return all(w in big for w in small)
 
 
 def looks_like_stockroom(name):
@@ -1094,6 +1112,7 @@ ROLE_ALIASES = {
                  'minimum'],
     'deliversto': ['delivers to', 'deliver to', 'delivered to', 'delivery to', 'delivery point', 'ship to', 'drop',
                    'delivery'],
+    'deliverydays': ['delivers on', 'delivery days', 'delivery weekdays', 'deliveries on', 'delivery day', 'delivers'],
     'contact': ['contact', 'contact name', 'rep'],
     'notes': ['notes', 'note', 'comments', 'comment'],
     'from': ['from', 'start', 'start date', 'from date', 'begins', 'date'],
@@ -1115,7 +1134,8 @@ KIND_ROLES = {
     'stock': ['shop', 'sku', 'product', 'onhand', 'expiry', 'onorder', 'due', 'counted'],
     'products': ['sku', 'product', 'category', 'supplier', 'casesize', 'cost', 'price', 'shelflife', 'minshelf',
                  'status'],
-    'suppliers': ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'contact', 'notes'],
+    'suppliers': ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'deliverydays', 'contact',
+                  'notes'],
     'adjustments': ['from', 'to', 'shop', 'target', 'change', 'label'],
     'delivery': ['sku', 'product', 'delivered', 'uom', 'charged', 'shop', 'expiry'],
 }
@@ -1127,9 +1147,9 @@ ROLE_LABELS = {
     'category': 'Category', 'supplier': 'Supplier', 'casesize': 'Case size', 'cost': 'Cost price',
     'price': 'Sell price', 'shelflife': 'Shelf life (days)', 'minshelf': 'Min on shelf', 'status': 'Status',
     'email': 'Email', 'orderdays': 'Order days', 'leadtime': 'Lead time (days)', 'minorder': 'Minimum order',
-    'deliversto': 'Delivers to', 'contact': 'Contact', 'notes': 'Notes', 'from': 'From', 'to': 'To',
-    'target': 'Applies to', 'change': 'Change', 'label': 'Note', 'delivered': 'Delivered', 'uom': 'Cases or units',
-    'charged': 'Price charged',
+    'deliversto': 'Delivers to', 'deliverydays': 'Delivers on', 'contact': 'Contact', 'notes': 'Notes',
+    'from': 'From', 'to': 'To', 'target': 'Applies to', 'change': 'Change', 'label': 'Note', 'delivered': 'Delivered',
+    'uom': 'Cases or units', 'charged': 'Price charged',
 }
 
 REQUIRED = {
@@ -1733,7 +1753,8 @@ def read_wide_stock(out, body, first_row, o=None):
 
 
 _HEADING_LINE = js_re('count|stock|shop|store', 'i')
-_HEADING_WORDS = js_re(r'\b(count|counts|stock|stocktake|wed|wednesday|mon|monday|tue|tuesday|thu|thursday|fri|friday|sat|saturday|sun|sunday|night|morning|evening|am|pm)\b', 'gi')
+_HEADING_WORDS = js_re(r'\b(count|counts|counted|stock|stocktake|wed|weds|wednesday|mon|monday|tue|tues|tuesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|night|morning|evening|am|pm|close|closing|open|opening|end|start|of|day|today|tonight|after|before)\b', 'gi')
+_HEADING_NUMBERS = js_re(r'[\d/:.]+', 'g')
 
 
 def read_pasted_stock(out, rows, o):
@@ -1753,7 +1774,7 @@ def read_pasted_stock(out, rows, o):
         if parts['qty'] is None:
             # a heading line such as "High St count Wed night" names the shop
             if i == 0 or _HEADING_LINE.search(line):
-                shop = js_trim(_SPACES.sub(' ', _HEADING_WORDS.sub(' ', line)))
+                shop = js_trim(_SPACES.sub(' ', _HEADING_NUMBERS.sub(' ', _HEADING_WORDS.sub(' ', line))))
                 if not out['shopHint'] or out['shopHint'] == out['name']:
                     out['shopHint'] = line + ' ' + out['name']
                 out['rowsRead'] -= 1  # a heading, not a row of stock
@@ -1882,21 +1903,28 @@ def parse_order_days(raw):
     return {'days': sorted(days), 'assumed': False}
 
 
+_WORKING_DAYS = js_re('working|business|week ?day')
 _SAME_DAY = js_re('same day')
-_NEXT_DAY = js_re('next day|overnight|tomorrow')
+_NEXT_DAY = js_re('next (working |business )?day|overnight|tomorrow')
 _HOURS = js_re(r'(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours)\b')
 _WEEKS = js_re(r'(\d+(?:\.\d+)?)\s*(w|wk|wks|week|weeks)\b')
 _A_NUMBER = js_re(r'(\d+(?:\.\d+)?)')
 
 
+# "2", "next day", "48 hours", "3 working days", "1 week"
 def parse_lead_time(raw):
     s = js_trim((js_string(raw) if js_truthy(raw) else '').lower())
     if not s:
         return {'days': 2, 'assumed': True}
+    working = bool(_WORKING_DAYS.search(s))
     if _SAME_DAY.search(s):
         return {'days': 0, 'assumed': False}
     if _NEXT_DAY.search(s):
-        return {'days': 1, 'assumed': False}
+        return {'days': 1, 'assumed': False, 'working': working}
+    if working:
+        w = _DIGITS.search(s)
+        if w:
+            return {'days': int(w.group(1)), 'assumed': False, 'working': True}
     m = _HOURS.search(s)
     if m:
         return {'days': max(0, math.ceil(js_parse_float(m.group(1)) / 24)), 'assumed': False}
@@ -1909,7 +1937,7 @@ def parse_lead_time(raw):
     return {'days': 2, 'assumed': True}
 
 
-_TO_EACH_SHOP = js_re('each|every|all|direct|shop|store|branch|outlet', 'i')
+_TO_EACH_SHOP = js_re(r'\b(each|every|all|direct|shops|branches|outlets)\b', 'i')
 
 
 def parse_delivers_to(raw):
@@ -1946,11 +1974,14 @@ def read_suppliers(out, body, first_row):
         if min_raw and mn is None:
             problem(out['problems'], row_no, 'Could not read the minimum order "' + min_raw + '"', name)
         dt = parse_delivers_to(cell(r, mp.get('deliversto')))
+        dd = parse_order_days(cell(r, mp.get('deliverydays'))) if cell(r, mp.get('deliverydays')) else None
         out['records'].append({
             'name': name, 'email': cell(r, mp.get('email')), 'orderDays': od['days'], 'orderDaysAssumed': od['assumed'],
-            'leadDays': lt['days'], 'leadAssumed': lt['assumed'],
+            'leadDays': lt['days'], 'leadAssumed': lt['assumed'], 'leadWorking': bool(lt.get('working')),
+            'deliveryDays': dd['days'] if dd and not dd['assumed'] else None,
             'minOrderP': to_pence(mn) if mn is not None and mn > 0 else 0,
-            'deliversTo': dt['mode'], 'deliversToAssumed': dt['assumed'], 'contact': cell(r, mp.get('contact')),
+            'deliversTo': dt['mode'], 'deliversToAssumed': dt['assumed'],
+            'deliversToText': cell(r, mp.get('deliversto')), 'contact': cell(r, mp.get('contact')),
             'notes': cell(r, mp.get('notes')), 'row': row_no})
         out['rowsUsed'] += 1
     return out
@@ -2384,7 +2415,7 @@ def assemble(files, choices=None):
             u['rows'] += 1
             if f['name'] not in u['files']:
                 u['files'].append(f['name'])
-            if best >= 0 and best_s >= 0.5:
+            if best >= 0 and best_s >= 0.6:
                 u['suggestion'] = products[best]['sku'] or products[best]['name']
                 u['score'] = best_s
             return -1
@@ -2548,8 +2579,8 @@ def assemble(files, choices=None):
         auto = looks_like_stockroom(s['name']) or (len(quiet) == 1 and not named and quiet[0] is s)
         if any_sales and not s['inSales'] and s['inStock'] and not auto and stockroom_choice.get(s['name']) is None:
             warnings.append({'level': 'warn', 'text': s['name'] + ' is in the stock count but has no sales in your '
-                             'files, so nothing is ordered for it. Add its sales export, or tick it as the stockroom '
-                             'on the Files page.'})
+                             'files, so nothing is ordered for it. Add its sales export, join it to the shop it belongs '
+                             'to, or tick it as the stockroom, under Shops on the Files page.'})
         choice = stockroom_choice.get(s['name'])
         s['isStockroom'] = js_truthy(choice) if choice is not None else auto
         s['autoStockroom'] = auto
@@ -2596,6 +2627,14 @@ def assemble(files, choices=None):
 
     for p in products:
         p['supplierIdx'] = find_supplier(p['supplier']) if p['supplier'] else -1
+    # "Delivers to" may name the stockroom as it is called in the counts, such as "Back store"
+    for sup in suppliers:
+        if not sup.get('deliversToText') or sup['deliversTo'] == 'stockroom':
+            continue
+        k = shop_key(sup['deliversToText'])
+        if any(s['isStockroom'] and same_shop_key(s['key'], k) for s in shops):
+            sup['deliversTo'] = 'stockroom'
+            sup['deliversToAssumed'] = False
     if any(p['supplierIdx'] < 0 for p in products):
         suppliers.append({'name': NO_SUPPLIER, 'email': '', 'orderDays': [0, 1, 2, 3, 4, 5, 6],
                           'orderDaysAssumed': True, 'leadDays': 2, 'leadAssumed': True, 'minOrderP': 0,
@@ -2887,10 +2926,15 @@ def sum_unmet(sim, a, b):
 
 def run_out_day(batches, arrivals, fday, frm, limit):
     sim = simulate(batches, arrivals, fday, frm, frm + limit)
+    # the first day half a unit or more has gone unsold for want of stock, counted up
+    # across days so that slow sellers run out too
     first = None
+    short = 0
     for d in range(frm, frm + limit):
         v = sim['unmet'].get(d)
-        if v and v > 0.5:
+        if v:
+            short += v
+        if short >= 0.5:
             first = d
             break
     return first
@@ -2905,11 +2949,29 @@ def next_day_in(days, frm):
     return frm
 
 
+# The day an order placed on day D arrives: the lead time in calendar or working days,
+# then the supplier's next delivery day if it only delivers on some days.
+def arrives(sup, D):
+    d = D
+    if sup.get('leadWorking'):
+        left = sup['leadDays']
+        while left > 0:
+            d += 1
+            wd = weekday(d)
+            if wd != 0 and wd != 6:
+                left -= 1
+    else:
+        d = D + sup['leadDays']
+    if sup.get('deliveryDays'):
+        d = next_day_in(sup['deliveryDays'], d)
+    return d
+
+
 def schedule(sup, P):
     D1 = next_day_in(sup['orderDays'], P)
     D2 = next_day_in(sup['orderDays'], D1 + 1)
-    return {'orderDay': D1, 'delivery': D1 + sup['leadDays'], 'nextOrderDay': D2,
-            'nextDelivery': D2 + sup['leadDays'], 'today': D1 == P}
+    return {'orderDay': D1, 'delivery': arrives(sup, D1), 'nextOrderDay': D2,
+            'nextDelivery': arrives(sup, D2), 'today': D1 == P}
 
 
 # ----- the plan -------------------------------------------------------------
@@ -2984,10 +3046,15 @@ def plan(data, settings_in=None):
             warnings.append({'level': 'warn', 'text': sh['name'] + ' has no stock count, so nothing is ordered for it. '
                              'Add its count to plan its order.'})
 
+    # a category's own level wins; otherwise lines that keep a week or less aim a little lower,
+    # since spare stock of those goes in the bin
     def level_for(p):
         cat = products[p]['category']
         if cat and st['categoryService'].get(cat) is not None:
             return js_num(st['categoryService'][cat])
+        life = products[p]['shelfLife']
+        if js_truthy(life) and life <= 7:
+            return js_min(js_num(st['serviceLevel']), 0.9)
         return js_num(st['serviceLevel'])
 
     # stock after any sales made since the count
@@ -3154,6 +3221,21 @@ def plan(data, settings_in=None):
         # simulate to the day after the last best-before date, when anything left is thrown away
         return simulate(line['stock']['batches'], arrivals_of(line), line['fday'], P, end)['wastedBatches']
 
+    # a count far above what a line sells, or far above every other shop's count, may be a
+    # slip of the finger: it is flagged, and not used to send stock to other shops
+    for l in lines:
+        if l['rate'] <= 0:
+            continue
+        others = [x['onHand'] for x in lines if x['product'] == l['product'] and x is not l and x['stock']['known']]
+        max_other = -math.inf if others else 0
+        for v in others:
+            max_other = js_max(max_other, v)
+        if l['onHand'] > js_max(50, l['rate'] * 140):
+            l['suspect'] = 'weeks'
+        elif (l['onHand'] >= 20 and l['onHand'] > l['rate'] * 42 and max_other >= 1
+              and l['onHand'] > 3 * max_other):
+            l['suspect'] = 'others'
+
     # ----- moves between shops before buying -----
     # Three kinds, in this order: stock that would go out of date where it is; shops that
     # would run out before their delivery; and spare stock used instead of buying more.
@@ -3171,16 +3253,28 @@ def plan(data, settings_in=None):
             gave = set()
             got = set()
 
-            def record(frm, to, qty, kind, reason, p=p, prod=prod, gave=gave, got=got):
+            def value_of(q, prod=prod):
+                return js_round(q * prod['costP']) if prod['costP'] is not None else None
+
+            # a second move of the same product between the same two shops joins the first
+            def record(frm, to, qty, kind, reason, p=p, gave=gave, got=got, value_of=value_of):
                 gave.add(frm['shop'])
                 got.add(to['shop'])
+                same = next((m for m in moves if m['product'] == p and m['from'] == frm['shop']
+                             and m['to'] == to['shop']), None)
+                if same:
+                    same['qty'] += qty
+                    same['valueP'] = value_of(same['qty'])
+                    same['reason'] += ' Then ' + fmt_units(qty) + ' more. ' + reason
+                    return
                 moves.append({'product': p, 'from': frm['shop'], 'to': to['shop'], 'qty': qty, 'kind': kind,
-                              'valueP': js_round(qty * prod['costP']) if prod['costP'] is not None else None,
-                              'reason': reason})
+                              'valueP': value_of(qty), 'reason': reason})
 
             # 1. stock that would go out of date where it is, to a shop that would sell it in time
             waste_by = {id(l): waste_of(l) for l in group}
             for donor in group:
+                if donor.get('suspect'):
+                    continue
                 for wb in waste_by[id(donor)]:
                     at_risk = js_floor(wb['qty'] + 1e-9)
                     if at_risk < 2 or wb['last'] <= P:
@@ -3212,7 +3306,8 @@ def plan(data, settings_in=None):
             needy.sort(key=cmp_to_key(lambda a, b: (ev[id(b)]['urgent'] - ev[id(a)]['urgent']) or (a['shop'] - b['shop'])))
             for n in needy:
                 want = js_ceil(ev[id(n)]['urgent'] - 1e-9)
-                donors = [l for l in group if l is not n and l['shop'] not in got and ev[id(l)]['spare'] >= min_move]
+                donors = [l for l in group if l is not n and l['shop'] not in got and not l.get('suspect')
+                          and ev[id(l)]['spare'] >= min_move]
                 donors.sort(key=cmp_to_key(lambda a, b: (ev[id(b)]['spare'] - ev[id(a)]['spare']) or (a['shop'] - b['shop'])))
                 for d in donors:
                     if want < 1:
@@ -3236,7 +3331,8 @@ def plan(data, settings_in=None):
                 buyers.sort(key=cmp_to_key(lambda a, b: (ev[id(b)]['qraw'] - ev[id(a)]['qraw']) or (a['shop'] - b['shop'])))
                 for n in buyers:
                     want = js_floor(ev[id(n)]['qraw'] + 1e-9)
-                    donors = [l for l in group if l is not n and l['shop'] not in got and ev[id(l)]['spare'] >= min_move]
+                    donors = [l for l in group if l is not n and l['shop'] not in got and not l.get('suspect')
+                              and ev[id(l)]['spare'] >= min_move]
                     donors.sort(key=cmp_to_key(lambda a, b: (ev[id(b)]['spare'] - ev[id(a)]['spare']) or (a['shop'] - b['shop'])))
                     for d in donors:
                         if want < min_move:
@@ -3739,7 +3835,7 @@ def plan(data, settings_in=None):
     if data['unmatched']:
         warnings.append({'level': 'warn', 'text': plural(len(data['unmatched']), 'product name') +
                          ' in your sales or counts are not on your product list, so they are left out. '
-                         'Match them on the first page.'})
+                         'Match them on the Files page.'})
     if not data['hasCatalogue']:
         warnings.append({'level': 'warn', 'text': 'No product list loaded: case sizes, costs and suppliers are unknown, '
                          'so everything is ordered in single units.'})
@@ -3747,7 +3843,7 @@ def plan(data, settings_in=None):
         warnings.append({'level': 'note', 'text': 'The order date is on or before the last day of sales in your files; '
                          'sales from that day on are ignored for the forecast.'})
 
-    checks = build_checks(data, orders, lines, by_product, P)
+    checks = build_checks(data, orders, lines, by_product, P, room)
     summary = summarise(orders, moves, sends, expiry, lines, P, st)
     summary['checks'] = len([c for c in checks if c['level'] == 'warn'])
     return {'planDate': P, 'settings': st, 'checks': checks, 'shops': shops, 'sellShops': sell_shops, 'room': room, 'products': products,
@@ -3758,13 +3854,39 @@ def plan(data, settings_in=None):
 
 # Shelf life only limits an order when it is short compared with the gap between deliveries;
 # long-life stock (a few months) is treated as keeping.
-def build_checks(data, orders, lines, by_product, P):
+def build_checks(data, orders, lines, by_product, P, room):
     """Things to look at before sending: quantities that look too big, counts that look like
     typos or are old, sales that have suddenly jumped, products missing from a count, and
     suppliers with no email address."""
     shops = data['shops']
     products = data['products']
     out = []
+    # stock in the stockroom that no supplier route ever sends out to the shops
+    if room >= 0:
+        by_sup = {}
+        for p in range(len(products)):
+            si = products[p]['supplierIdx']
+            sup = data['suppliers'][si] if js_is_number(si) and 0 <= si < len(data['suppliers']) else None
+            if not sup or sup['deliversTo'] == 'stockroom' or products[p]['status'] != 'active':
+                continue
+            x = data['stock'].get(js_str(room) + '|' + js_str(p))
+            units = 0
+            if x:
+                for b in x['batches']:
+                    units = units + b['qty']
+            if units > 0:
+                by_sup.setdefault(si, []).append({'p': p, 'units': units})
+        for si in sorted(by_sup):
+            sup = data['suppliers'][si]
+            lst = by_sup[si]
+            first = lst[0]
+            out.append({'level': 'warn', 'kind': 'room', 'supplier': sup['name'],
+                        'text': shops[room]['name'] + ' holds ' + fmt_units(first['units']) + ' ' +
+                        products[first['p']]['name'] +
+                        (' and ' + plural(len(lst) - 1, 'more product') if len(lst) > 1 else '') +
+                        ' from ' + sup['name'] + ', which delivers to each shop, so the plan does not send any of it '
+                        'out. If the van takes it to the shops, set ' + sup['name'] + ' to deliver to ' +
+                        shops[room]['name'] + '.'})
 
     def line_for(shop, product):
         for x in lines:
@@ -3800,10 +3922,17 @@ def build_checks(data, orders, lines, by_product, P):
     for line in lines:
         p = products[line['product']]
         s = shops[line['shop']]
-        if line['rate'] > 0 and line['onHand'] > js_max(50, line['rate'] * 7 * 20):
+        if line.get('suspect') == 'weeks':
             out.append({'level': 'warn', 'kind': 'count', 'shop': line['shop'], 'product': line['product'],
                         'text': p['name'] + ' at ' + s['name'] + ': ' + fmt_units(line['onHand']) + ' counted is over '
-                        '20 weeks of sales. Check the count: a slip of the finger here holds back the order.'})
+                        '20 weeks of sales. Check the count: a slip of the finger here holds back the order, so none '
+                        'of it is moved to other shops until it is fixed.'})
+        elif line.get('suspect') == 'others':
+            out.append({'level': 'warn', 'kind': 'count', 'shop': line['shop'], 'product': line['product'],
+                        'text': p['name'] + ' at ' + s['name'] + ': ' + fmt_units(line['onHand']) + ' counted is about ' +
+                        plural(js_round(line['onHand'] / (line['rate'] * 7)), 'week') + ' of sales and over three '
+                        'times any other shop\'s count. Check the count: none of it is moved to other shops until it '
+                        'is fixed.'})
         usual_week = line['rate'] * 7
         last7 = line['demand']['last7']
         if last7 >= 10 and usual_week > 0 and last7 >= 2 * usual_week:
@@ -4430,6 +4559,10 @@ def canonical(result):
         'expiry': [{'shop': shops[x['shop']]['name'], 'product': pn(x['product']), 'qty': x['qty'],
                     'bestBefore': iso_day(x['bestBefore'])} for x in result['expiry']],
         'warnings': [w['text'] for w in result['warnings']],
+        'checks': [c['level'] + ': ' + c['text'] for c in result['checks']],
+        'suppliers': [{'name': s['name'], 'deliversTo': s['deliversTo'], 'leadDays': s['leadDays'],
+                       'leadWorking': bool(s.get('leadWorking')), 'deliveryDays': s.get('deliveryDays') or None}
+                      for s in result['suppliers']],
         'summary': result['summary'],
         'unmatched': [{'key': u['key'], 'rows': u['rows'], 'suggestion': u['suggestion']}
                       for u in result['data']['unmatched']],
@@ -4821,9 +4954,15 @@ def goods_in_csv(check):
                      plain_money(js_round(l['chargedP'])) if l['chargedP'] is not None else '', l['status'],
                      '; '.join(l['issues'])])
     for x in check['extras']:
-        rows.append([x['shop'] or '', x['sku'], x['name'], '0', fmt_units(x['delivered']) + (' cases' if x['inCases'] else ''),
-                     '0', '', '', plain_money(js_round(x['chargedP'])) if x['chargedP'] is not None else '', 'extra',
-                     '; '.join(x['issues'])])
+        # not on the order, so its case size may be unknown: cases and the note's own price go in the note
+        if x['inCases']:
+            what = fmt_units(x['delivered']) + (' case' if x['delivered'] == 1 else ' cases')
+        else:
+            what = fmt_units(x['delivered']) + ' units'
+        rows.append([x['shop'] or '', x['sku'], x['name'], '0', '' if x['inCases'] else fmt_units(x['delivered']),
+                     '0', '', '', '', 'extra',
+                     what + (' at ' + plain_money(js_round(x['chargedP'])) + ' each' if x['chargedP'] is not None
+                             else '') + '; ' + '; '.join(x['issues'])])
     return to_csv(rows)
 
 

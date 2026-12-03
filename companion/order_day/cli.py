@@ -788,9 +788,10 @@ def build_parser():
 
     sp = _sub(subs, 'plan', 'plan the orders and write them into a dated folder',
               'Read the files, plan the orders and write them into a folder: one folder per supplier with the order '
-              'as CSV, an email draft and a delivery checklist, plus all the orders, the working, the moves and '
-              'pick list, the out-of-date watch, a calendar, plan.json (opens in the browser app) and report.html '
-              '(everything on one printable page).\n\n'
+              'as CSV, an email draft and a delivery checklist, plus all the orders, an orders workbook (.xlsx, with '
+              'live totals), the working, the moves and pick list, the out-of-date watch, a week sheet for each '
+              'shop, a calendar, plan.json (opens in the browser app) and report.html (everything on one '
+              'printable page).\n\n'
               'Starting from a plan saved by the app keeps its choices (shops, product matches, settings and '
               'changes typed in). When new files are added to it, the plan is for the day after the last sale '
               'unless --date says otherwise.',
@@ -896,7 +897,7 @@ def main(argv=None):
     except Stop as s:
         return s.code
     except I.InputError as e:
-        print(textwrap.fill('Order day: ' + str(e), width=width(), subsequent_indent='  '), file=sys.stderr)
+        print(textwrap.fill('Order day: ' + str(e), width=width(), subsequent_indent='  ', break_on_hyphens=False), file=sys.stderr)
         return PROBLEM
     except KeyboardInterrupt:
         print('Order day: stopped.', file=sys.stderr)
