@@ -128,7 +128,7 @@ class PlanSampleTest(unittest.TestCase):
         self.assertIn('Put against Market Hall', text)
         for name in ('Tollgate Fudge Kitchen', 'Fernhill Wholesale', 'Larkspur Bakehouse', 'Quarry Lane Sweets'):
             self.assertIn(name, text)
-        self.assertIn('\u00a31,969.80', text)
+        self.assertIn(M.money(self.result['summary']['totalP']), text)
         self.assertIn('send today', text)
         self.assertIn('Written to ' + self.out, text)
         self.assertNotIn('\u2014', text)

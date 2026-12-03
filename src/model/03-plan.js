@@ -441,8 +441,10 @@ function lineDemand(data, s, p, P, settings, pattern, currentStock) {
   for (let i = 0; i < used.length; i++) {
     if (excluded[i]) continue;
     const e = lam0 * F[weekday(used[i])];
-    const cap = 3 * e + 4 * Math.sqrt(e) + 2;
-    if (u[i] >= 8 && u[i] > cap) { capped[i] = cap; res.outlier.push({ day: used[i], units: u[i], counted: cap }); }
+    // flagged when well over twice a normal day; counted as a busy but ordinary day
+    const limit = 2 * e + 4 * Math.sqrt(e) + 3;
+    const counted = e + 3 * Math.sqrt(e) + 1;
+    if (u[i] >= 8 && u[i] > limit) { capped[i] = counted; res.outlier.push({ day: used[i], units: u[i], counted: counted }); }
   }
   let num = 0;
   let den = 0;

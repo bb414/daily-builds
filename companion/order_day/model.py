@@ -1409,6 +1409,12 @@ def read_file(name, text, opts=None):
             wide = detect_wide_stock(rows)
             if wide:
                 det = wide
+        if det['headerRow'] < 0:
+            # nothing matched: take the first row with two filled cells as the header and let the person map it
+            for i in range(js_min(len(rows), 15)):
+                if len([c for c in rows[i] if c != '']) >= 2:
+                    det = {'kind': kind, 'score': 0, 'headerRow': i, 'mapping': {}, 'layout': 'long'}
+                    break
     if not det['kind'] or det['headerRow'] < 0:
         out['error'] = ('Could not recognise this file. It needs a header row with columns such as Date, Product '
                         'and Units sold (sales), Product and On hand (a stock count), or SKU, Supplier and Case '
@@ -2582,10 +2588,12 @@ def line_demand(data, s, p, P, settings, pattern, current_stock):
         if excluded[i]:
             continue
         e = lam0 * F[weekday(used[i])]
-        cap = 3 * e + 4 * js_sqrt(e) + 2
-        if u[i] >= 8 and u[i] > cap:
-            capped[i] = cap
-            res['outlier'].append({'day': used[i], 'units': u[i], 'counted': cap})
+        # flagged when well over twice a normal day; counted as a busy but ordinary day
+        limit = 2 * e + 4 * js_sqrt(e) + 3
+        counted = e + 3 * js_sqrt(e) + 1
+        if u[i] >= 8 and u[i] > limit:
+            capped[i] = counted
+            res['outlier'].append({'day': used[i], 'units': u[i], 'counted': counted})
     num = 0
     den = 0
     n = 0

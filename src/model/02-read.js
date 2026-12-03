@@ -317,6 +317,12 @@ function readFile(name, text, opts) {
       const wide = detectWideStock(rows);
       if (wide) det = wide;
     }
+    if (det.headerRow < 0) {
+      // nothing matched: take the first row with two filled cells as the header and let the person map it
+      for (let i = 0; i < Math.min(rows.length, 15); i++) {
+        if (rows[i].filter((c) => c !== '').length >= 2) { det = { kind: o.kind, score: 0, headerRow: i, mapping: {}, layout: 'long' }; break; }
+      }
+    }
   }
   if (!det.kind || det.headerRow < 0) {
     out.error = 'Could not recognise this file. It needs a header row with columns such as Date, Product and Units sold (sales), Product and On hand (a stock count), or SKU, Supplier and Case size (a product list). You can download a template from this page.';
