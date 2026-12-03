@@ -348,12 +348,16 @@ def stock_count(rng, sales):
         ("High Street", "LB-BR001"): [(6, 2)],
         ("Station", "LB-BR001"): [(4, 1), (6, 3)],
         ("Market Hall", "LB-BR001"): [(9, 2)],
+        # a slip of the finger: 24 typed as 240, which the checks should catch
+        ("Station", "FW-DC100"): [(240, 200)],
     }
+    # a line missed off the Market Hall count, which the checks should also catch
+    missed = {("Market Hall", "QL-PB150")}
     by_shop_sku = {}
     for shop in SHOPS:
         for p in PRODUCTS:
             sku = p[0]
-            if p[9] == "Discontinued":
+            if p[9] == "Discontinued" or (shop, sku) in missed:
                 continue
             if (shop, sku) in special:
                 batches = special[(shop, sku)]

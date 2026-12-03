@@ -192,7 +192,8 @@ def _glance(result):
 
 
 def _warnings(result, extra):
-    items = [(w['level'], warning_text(w['text'])) for w in result['warnings']] + [('warn', t) for t in extra]
+    items = [(c['level'], c['text']) for c in result['checks']] + \
+        [(w['level'], warning_text(w['text'])) for w in result['warnings']] + [('warn', t) for t in extra]
     if not items:
         return ''
     lis = ''.join('<li class="' + esc(level) + '">' + esc(text) + '</li>' for level, text in items)

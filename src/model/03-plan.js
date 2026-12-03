@@ -680,7 +680,7 @@ function plan(data, settingsIn) {
       for (const b of batches) { const t = Math.min(b.qty, left); b.qty -= t; left -= t; }
     }
     return { batches: batches.filter((b) => b.qty > 1e-9), onOrder: onOrder, counted: counted, soldSince: soldSince,
-      known: !!shops[s].counted };
+      known: !!shops[s].counted, missing: !x && !!shops[s].counted };
   };
   const unitsIn = (batches) => batches.reduce((a, b) => a + b.qty, 0);
 
@@ -975,6 +975,7 @@ function plan(data, settingsIn) {
     if (line.demand.outlier.length) reasons.push(plural(line.demand.outlier.length, 'unusually big day') + ' (' + line.demand.outlier.map((o) => shortDay(o.day) + ': ' + fmtUnits(o.units)).join(', ') + ') counted at a normal busy level.');
     const inPlay = line.adj.filter((a) => a.to >= P && a.from < line.sched.nextDelivery);
     if (inPlay.length) reasons.push('Calendar changes allowed for: ' + inPlay.map((a) => (a.label || 'change') + ' (' + describeMult(a.mult) + (a.from === a.to ? ' on ' + shortDay(a.from) : ' from ' + shortDay(a.from)) + ')').join(', ') + '.');
+    if (line.stock.missing && line.rate > 0) reasons.push('It has no line in the stock count, so it is counted as none. If there are some on the shelf, add them to the count.');
     if (line.stock.soldSince > 0) reasons.push(fmtUnits(line.stock.soldSince) + ' sold since the count on ' + shortDay(line.stock.counted) + ' taken off.');
     if (prod.status !== 'active') {
       line.status = 'stopped';
@@ -1065,6 +1066,10 @@ function plan(data, settingsIn) {
     const sch = supSched[prod.supplierIdx];
     const A1 = sch.delivery;
     const A2 = sch.nextDelivery;
+    // stock delivered to the stockroom reaches the shops on the next van, so the order is
+    // measured from the first van on or after each delivery
+    const VA1 = nextDayIn(vanDays, A1);
+    const VA2 = nextDayIn(vanDays, A2);
     const fpool = (d) => { let t = 0; for (const l of group) t += l.fday(d); return t; };
     let pooled = roomBatches.filter((b) => b.qty > 1e-9).map((b) => ({ qty: b.qty, last: b.last }));
     for (const l of group) for (const b of l.stock.batches) pooled.push({ qty: b.qty, last: b.last });
@@ -1074,29 +1079,30 @@ function plan(data, settingsIn) {
       const day = o.due == null || o.due < P ? P : o.due;
       arr.push({ day: day, qty: o.qty, last: prod.shelfLife ? day + prod.shelfLife - 1 - margin : null });
     }
-    const sellDays = lifeThatMatters(prod, margin, A2 - A1);
-    const horizon = Math.max(A2, sellDays ? A1 + sellDays : A2);
+    const sellDays = lifeThatMatters(prod, margin, VA2 - VA1);
+    const horizon = Math.max(VA2, sellDays ? A1 + sellDays : VA2);
     const sim = simulate(pooled, arr, fpool, P, horizon);
-    const simA2 = simulate(pooled, arr, fpool, P, A2);
+    const simA2 = simulate(pooled, arr, fpool, P, VA2);
     let varSum = 0;
     let muCycle = 0;
     let minShelf = 0;
     for (const l of group) {
-      varSum += l.phi * mu(l, P, A2);
-      muCycle += mu(l, A1, A2);
+      varSum += l.phi * mu(l, P, VA2);
+      muCycle += mu(l, VA1, VA2);
       if (l.rate > 0) minShelf += prod.minShelf || 0;
     }
     const z = zFor(levelFor(p));
     const ss = z * Math.sqrt(varSum);
     const floor = Math.max(ss, minShelf);
-    const unmetCycle = sumUnmet(sim, A1, A2);
+    const unmetCycle = sumUnmet(sim, VA1, VA2);
     const qraw = Math.max(0, unmetCycle + Math.max(0, floor - simA2.left));
-    const cap = sellDays ? sumUnmet(sim, A1, A1 + sellDays) + (sellDays > A2 - A1 ? Math.max(0, floor - simA2.left) : 0) : null;
+    const cap = sellDays ? sumUnmet(sim, VA1, A1 + sellDays) + (A1 + sellDays > VA2 ? Math.max(0, floor - simA2.left) : 0) : null;
     const reasons = [];
     const totalRate = group.reduce((a, l) => a + l.rate, 0);
     if (totalRate <= 0 && qraw <= 0) continue;
     reasons.push('All shops together sell about ' + round1(totalRate).toFixed(1) + ' a day. ' + fmtUnits(unitsIn(pooled)) + ' in the shops and the stockroom' + (rs.batches.length ? ' (' + fmtUnits(roomUnits0) + ' in the stockroom before today\'s sends)' : '') + '.');
-    reasons.push('Needs ' + fmtUnits(muCycle) + ' to last from ' + shortDay(A1) + ' to the delivery after on ' + shortDay(A2) + ', plus ' + fmtUnits(floor) + ' spare across the shops: ' + fmtUnits(qraw) + ' to buy.');
+    reasons.push('Needs ' + fmtUnits(muCycle) + ' to last from ' + shortDay(VA1) + ' to ' + shortDay(VA2) + ', plus ' + fmtUnits(floor) + ' spare across the shops: ' + fmtUnits(qraw) + ' to buy.' +
+      (VA1 !== A1 ? ' (Delivered to the stockroom on ' + shortDay(A1) + ', it reaches the shops on the van on ' + shortDay(VA1) + '.)' : ''));
     const c = roundCases(qraw, unmetCycle, cap, prod.caseSize, reasons);
     const pseudo = { shop: room, product: p, supplier: prod.supplierIdx, pooled: true, rate: totalRate,
       ev: { A1: A1, A2: A2, muCycle: muCycle, floor: floor, qraw: qraw, cover: unmetCycle, cap: cap, leftAtA2: simA2.left } };
@@ -1250,14 +1256,74 @@ function plan(data, settingsIn) {
   if (!data.hasCatalogue) warnings.push({ level: 'warn', text: 'No product list loaded: case sizes, costs and suppliers are unknown, so everything is ordered in single units.' });
   if (P <= (data.lastDay == null ? P - 1 : data.lastDay)) warnings.push({ level: 'note', text: 'The order date is on or before the last day of sales in your files; sales from that day on are ignored for the forecast.' });
 
+  const checks = buildChecks(data, orders, lines, byProduct, P);
   const summary = summarise(orders, moves, sends, expiry, lines, P, st);
-  return { planDate: P, settings: st, shops: shops, sellShops: sellShops, room: room, products: products,
+  summary.checks = checks.filter((c) => c.level === 'warn').length;
+  return { planDate: P, settings: st, checks: checks, shops: shops, sellShops: sellShops, room: room, products: products,
     suppliers: data.suppliers, lines: lines, orders: orders, moves: moves, sends: sends, expiry: expiry,
     warnings: warnings, summary: summary, patterns: patterns, van: { first: V1, next: V2 }, historyWeeks: H };
 }
 
 // Shelf life only limits an order when it is short compared with the gap between deliveries;
 // long-life stock (a few months) is treated as keeping.
+// Things to look at before sending: quantities that look too big, counts that look like
+// typos or are old, sales that have suddenly jumped, products missing from a count, and
+// suppliers with no email address.
+function buildChecks(data, orders, lines, byProduct, P) {
+  const shops = data.shops;
+  const products = data.products;
+  const out = [];
+  const lineFor = (shop, product) => lines.find((x) => x.shop === shop && x.product === product);
+  for (const o of orders) {
+    for (const l of o.lines) {
+      const rate = l.pooled ? (byProduct[l.product] || []).reduce((a, x) => a + x.rate, 0) : ((lineFor(l.shop, l.product) || {}).rate || 0);
+      const where = l.name + (l.pooled ? '' : ' for ' + l.shopName);
+      if (rate > 0 && l.units > rate * 28 && l.units > products[l.product].caseSize) {
+        const weeks = Math.round(l.units / (rate * 7));
+        out.push({ level: 'warn', kind: 'big', supplier: o.name, key: l.key, shop: l.pooled ? null : l.shop, product: l.product,
+          text: where + ': ' + plural(l.units, 'unit') + ' is about ' + plural(weeks, 'week') + ' of sales' + (l.overridden ? ' (a quantity you set)' : '') + '. Check it before you send the order.' });
+      } else if (rate <= 0 && l.units > 0) {
+        out.push({ level: 'warn', kind: 'big', supplier: o.name, key: l.key, shop: l.pooled ? null : l.shop, product: l.product,
+          text: where + ': ' + plural(l.units, 'unit') + ' on the order, but no recent sales. Check it is wanted.' });
+      }
+    }
+    if (o.lines.length && !o.placeholder && !o.email) out.push({ level: 'note', kind: 'email', supplier: o.name, text: o.name + ' has no email address in your supplier list, so its email draft has no "To" address.' });
+  }
+  for (const line of lines) {
+    const p = products[line.product];
+    const s = shops[line.shop];
+    if (line.rate > 0 && line.onHand > Math.max(50, line.rate * 7 * 20)) {
+      out.push({ level: 'warn', kind: 'count', shop: line.shop, product: line.product,
+        text: p.name + ' at ' + s.name + ': ' + fmtUnits(line.onHand) + ' counted is over 20 weeks of sales. Check the count: a slip of the finger here holds back the order.' });
+    }
+    const usualWeek = line.rate * 7;
+    if (line.demand.last7 >= 10 && usualWeek > 0 && line.demand.last7 >= 2 * usualWeek) {
+      out.push({ level: 'note', kind: 'jump', shop: line.shop, product: line.product,
+        text: p.name + ' at ' + s.name + ': ' + fmtUnits(line.demand.last7) + ' sold in the last week, about ' + (Math.round(line.demand.last7 / usualWeek * 10) / 10) + ' times its usual. If that will last, add to the order: the plan follows a jump only part of the way.' });
+    }
+  }
+  shops.forEach((s, i) => {
+    if (s.isStockroom || !s.counted) return;
+    const missing = lines.filter((l) => l.shop === i && l.stock.missing && l.rate > 0 && products[l.product].status === 'active');
+    if (missing.length) {
+      const names = missing.slice(0, 4).map((l) => products[l.product].name).join(', ') + (missing.length > 4 ? ' and ' + (missing.length - 4) + ' more' : '');
+      out.push({ level: 'warn', kind: 'missing', shop: i,
+        text: s.name + ': ' + plural(missing.length, 'product') + ' that ' + (missing.length === 1 ? 'sells' : 'sell') + ' there ' + (missing.length === 1 ? 'is' : 'are') + ' not in its count, so ' + (missing.length === 1 ? 'it is' : 'they are') + ' counted as none: ' + names + '. Add ' + (missing.length === 1 ? 'it' : 'them') + ' if there are some on the shelf.' });
+    }
+    let counted = null;
+    for (const k of Object.keys(data.stock)) {
+      if (+k.split('|')[0] !== i) continue;
+      const c = data.stock[k].counted;
+      if (c != null && (counted == null || c > counted)) counted = c;
+    }
+    if (counted != null && counted < P - 3) {
+      out.push({ level: 'note', kind: 'old', shop: i, text: s.name + ' was counted on ' + longDay(counted).replace(/ \d{4}$/, '') + ', ' + plural(P - counted, 'day') + ' before the order. Sales since then are taken off, but a fresh count is safer.' });
+    }
+  });
+  out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'warn' ? -1 : 1));
+  return out;
+}
+
 function lifeThatMatters(prod, margin, cycle) {
   if (!prod.shelfLife) return null;
   const days = Math.max(1, prod.shelfLife - margin);
@@ -1308,11 +1374,13 @@ function summarise(orders, moves, sends, expiry, lines, P, st) {
 function headline(result) {
   const s = result.summary;
   const cur = result.settings.currency;
-  if (!s.orders) return 'Nothing needs ordering: every shop has enough until its next deliveries.';
+  const noSupplier = result.orders.filter((o) => o.placeholder).reduce((a, o) => a + o.lines.length, 0);
+  const tail = noSupplier ? ' ' + plural(noSupplier, 'line') + ' to buy ' + (noSupplier === 1 ? 'has' : 'have') + ' no supplier yet.' : '';
+  if (!s.orders) return (noSupplier ? 'No orders yet.' : 'Nothing needs ordering: every shop has enough until its next deliveries.') + tail;
   let t = (s.orders === 1 ? 'One order' : numberWord(s.orders) + ' orders') + ' worth ' + money(s.totalP, cur) + ' keep ' +
     (result.sellShops.length === 1 ? 'the shop' : numberWord(result.sellShops.length).toLowerCase() + ' shops') + ' stocked to the next deliveries';
   if (s.movedUnits > 0) t += ', and ' + fmtUnits(s.movedUnits) + ' units move between shops instead of being bought';
-  return t + '.';
+  return t + '.' + tail;
 }
 
 // The one-line result under the big headline, as plain text and with the figures marked up.
@@ -1326,9 +1394,15 @@ function heroLine(result) {
   const parts = [];
   const html = [];
   const lead = 'On ' + longDay(result.planDate).replace(/ \d{4}$/, '') + ': ';
-  if (!real.length) {
+  const noSupplier = result.orders.filter((o) => o.placeholder).reduce((a, o) => a + o.lines.length, 0);
+  if (!real.length && !noSupplier) {
     const t = lead + 'nothing needs ordering; every shop has enough until its next deliveries.';
     return { fact: t, html: esc(t) };
+  }
+  if (noSupplier) {
+    const t = plural(noSupplier, 'line') + ' to buy with no supplier yet';
+    parts.push(t);
+    html.push('<strong>' + esc(t) + '</strong>');
   }
   if (today.length) {
     const t = numberWord(today.length).toLowerCase() + ' ' + (today.length === 1 ? 'order' : 'orders') + ' to send today worth ' + money(today.reduce((a, o) => a + o.totalP, 0), cur);

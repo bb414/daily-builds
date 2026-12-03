@@ -291,8 +291,14 @@ test('settings change the plan in the expected direction', () => {
   assert.ok(higher.summary.totalP >= base.summary.totalP);
   const noMoves = runSample({ moves: false });
   assert.equal(noMoves.moves.length, 0);
-  const noTopUp = runSample({ topUp: false });
-  assert.ok(noTopUp.orders.some((o) => o.status === 'undermin'));
+  // with a high minimum, no top-up leaves the order under it and a top-up reaches it
+  const dearer = sample.files.map((f) => (f.name === 'suppliers.csv' ? { name: f.name, text: f.text.replace('£250', '£900') } : f));
+  const noTopUp = M.run(dearer, { settings: { planDate: SAMPLE_DATE, topUp: false } });
+  const topped = M.run(dearer, { settings: { planDate: SAMPLE_DATE } });
+  const fern = (r) => r.orders.find((o) => o.name === 'Fernhill Wholesale');
+  assert.equal(fern(noTopUp).status, 'undermin');
+  assert.ok(fern(topped).totalP >= 90000 || /Still under/.test(fern(topped).notes.join(' ')));
+  assert.ok(fern(topped).lines.some((l) => l.toppedUp > 0));
 });
 
 test('a budget trims spare stock but never below what lasts to the next delivery', () => {
@@ -563,4 +569,42 @@ test('counts typed in, damaged stock, and an order read back from its CSV', () =
   const back = M.orderFromCSV(M.orderCSV(base, o));
   same(back.lines.map((l) => [l.shop, l.sku, l.units, l.costP, l.caseSize]), order.lines.map((l) => [l.shop, l.sku, l.units, l.costP, l.caseSize]));
   assert.match(M.orderFromCSV('a,b\n1,2\n').error, /not an order file/);
+});
+
+// ----- loop 3: checks before sending, and stockroom orders that wait for the van -----
+test('the checks catch a count typo, a product missed off a count and a jump in sales', () => {
+  const kinds = base.checks.map((c) => c.kind);
+  assert.ok(kinds.indexOf('count') >= 0, 'Station dark chocolate counted as 240');
+  assert.match(base.checks.find((c) => c.kind === 'count').text, /Dark chocolate 70% bar 100g at Station: 240 counted/);
+  assert.match(base.checks.find((c) => c.kind === 'missing').text, /^Market Hall: 1 product that sells there is not in its count.*Peanut brittle 150g\. Add it/);
+  assert.equal(base.summary.checks, base.checks.filter((c) => c.level === 'warn').length);
+  assert.ok(base.checks.every((c, i) => i === 0 || !(c.level === 'warn' && base.checks[i - 1].level === 'note')), 'warnings first');
+  const pb = base.lines.find((l) => l.shop === 2 && base.products[l.product].sku === 'QL-PB150');
+  assert.ok(pb.stock.missing);
+  assert.ok(pb.reasons.some((t) => /no line in the stock count/.test(t)));
+});
+
+test('a quantity set far above sales is flagged, and an old count is noted', () => {
+  const key = 'Tollgate Fudge Kitchen|High Street|TF-RR150';
+  const r = M.run(sample.files, { settings: { planDate: SAMPLE_DATE, overrides: { [key]: 9 } } });
+  const big = r.checks.find((c) => c.kind === 'big' && c.key === key);
+  assert.ok(big, 'nine cases of a slow seller');
+  assert.match(big.text, /a quantity you set/);
+  const later = M.run(sample.files, { settings: { planDate: '2026-12-08' } });
+  assert.ok(later.checks.some((c) => c.kind === 'old' && /counted on Wednesday 2 December, 6 days before/.test(c.text)));
+});
+
+test('stockroom orders are measured from the first van after the delivery', () => {
+  const q = base.orders.find((o) => o.name === 'Quarry Lane Sweets');
+  // delivered on Sunday 13 December; the van runs on Mondays and Thursdays
+  assert.ok(q.lines[0].reasons.some((t) => /Delivered to the stockroom on Sun 13 Dec, it reaches the shops on the van on Mon 14 Dec/.test(t)));
+  const daily = runSample({ vanDays: 'Mon-Sun' });
+  const qd = daily.orders.find((o) => o.name === 'Quarry Lane Sweets');
+  assert.ok(!qd.lines[0].reasons.some((t) => /reaches the shops on the van/.test(t)));
+});
+
+test('lines with no supplier are mentioned in the headline', () => {
+  const r = M.run(sample.files.filter((f) => !/products|suppliers/.test(f.name)), { settings: { planDate: SAMPLE_DATE } });
+  assert.match(M.headline(r), /lines? to buy ha(s|ve) no supplier yet\.$/);
+  assert.match(M.heroLine(r).fact, /to buy with no supplier yet/);
 });

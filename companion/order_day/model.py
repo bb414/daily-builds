@@ -3007,7 +3007,8 @@ def plan(data, settings_in=None):
                 b['qty'] -= t
                 left -= t
         return {'batches': [b for b in batches if b['qty'] > 1e-9], 'onOrder': on_order, 'counted': counted,
-                'soldSince': sold_since, 'known': bool(shops[s]['counted'])}
+                'soldSince': sold_since, 'known': bool(shops[s]['counted']),
+                'missing': not x and bool(shops[s]['counted'])}
 
     lines = []
     line_at = {}
@@ -3324,6 +3325,9 @@ def plan(data, settings_in=None):
                 (a['label'] or 'change') + ' (' + describe_mult(a['mult']) +
                 (' on ' + short_day(a['from']) if a['from'] == a['to'] else ' from ' + short_day(a['from'])) + ')'
                 for a in in_play) + '.')
+        if line['stock']['missing'] and line['rate'] > 0:
+            reasons.append('It has no line in the stock count, so it is counted as none. If there are some on the '
+                           'shelf, add them to the count.')
         if line['stock']['soldSince'] > 0:
             reasons.append(fmt_units(line['stock']['soldSince']) + ' sold since the count on ' +
                            short_day(line['stock']['counted']) + ' taken off.')
@@ -3437,6 +3441,10 @@ def plan(data, settings_in=None):
         sch = sup_sched[prod['supplierIdx']]
         A1 = sch['delivery']
         A2 = sch['nextDelivery']
+        # stock delivered to the stockroom reaches the shops on the next van, so the order is
+        # measured from the first van on or after each delivery
+        VA1 = next_day_in(van_days, A1)
+        VA2 = next_day_in(van_days, A2)
 
         def fpool(d, group=group):
             t = 0
@@ -3456,24 +3464,24 @@ def plan(data, settings_in=None):
             day = P if o['due'] is None or o['due'] < P else o['due']
             arr.append({'day': day, 'qty': o['qty'],
                         'last': day + prod['shelfLife'] - 1 - margin if prod['shelfLife'] else None})
-        sell_days = life_that_matters(prod, margin, A2 - A1)
-        horizon = js_max(A2, A1 + sell_days if sell_days else A2)
+        sell_days = life_that_matters(prod, margin, VA2 - VA1)
+        horizon = js_max(VA2, A1 + sell_days if sell_days else VA2)
         sim = simulate(pooled, arr, fpool, P, horizon)
-        sim_a2 = simulate(pooled, arr, fpool, P, A2)
+        sim_a2 = simulate(pooled, arr, fpool, P, VA2)
         var_sum = 0
         mu_cycle = 0
         min_shelf = 0
         for l in group:
-            var_sum += l['phi'] * mu(l, P, A2)
-            mu_cycle += mu(l, A1, A2)
+            var_sum += l['phi'] * mu(l, P, VA2)
+            mu_cycle += mu(l, VA1, VA2)
             if l['rate'] > 0:
                 min_shelf += prod['minShelf'] or 0
         z = z_for(level_for(p))
         ss = z * js_sqrt(var_sum)
         floor = js_max(ss, min_shelf)
-        unmet_cycle = sum_unmet(sim, A1, A2)
+        unmet_cycle = sum_unmet(sim, VA1, VA2)
         qraw = js_max(0, unmet_cycle + js_max(0, floor - sim_a2['left']))
-        cap = sum_unmet(sim, A1, A1 + sell_days) + (js_max(0, floor - sim_a2['left']) if sell_days > A2 - A1 else 0) \
+        cap = sum_unmet(sim, VA1, A1 + sell_days) + (js_max(0, floor - sim_a2['left']) if A1 + sell_days > VA2 else 0) \
             if sell_days else None
         reasons = []
         total_rate = 0
@@ -3485,9 +3493,10 @@ def plan(data, settings_in=None):
                        fmt_units(_units_in(pooled)) + ' in the shops and the stockroom' +
                        (' (' + fmt_units(room_units0) + ' in the stockroom before today\'s sends)'
                         if rs['batches'] else '') + '.')
-        reasons.append('Needs ' + fmt_units(mu_cycle) + ' to last from ' + short_day(A1) + ' to the delivery after on ' +
-                       short_day(A2) + ', plus ' + fmt_units(floor) + ' spare across the shops: ' + fmt_units(qraw) +
-                       ' to buy.')
+        reasons.append('Needs ' + fmt_units(mu_cycle) + ' to last from ' + short_day(VA1) + ' to ' + short_day(VA2) +
+                       ', plus ' + fmt_units(floor) + ' spare across the shops: ' + fmt_units(qraw) + ' to buy.' +
+                       (' (Delivered to the stockroom on ' + short_day(A1) + ', it reaches the shops on the van on ' +
+                        short_day(VA1) + '.)' if VA1 != A1 else ''))
         c = round_cases(qraw, unmet_cycle, cap, prod['caseSize'], reasons)
         pseudo = {'shop': room, 'product': p, 'supplier': prod['supplierIdx'], 'pooled': True, 'rate': total_rate,
                   'ev': {'A1': A1, 'A2': A2, 'muCycle': mu_cycle, 'floor': floor, 'qraw': qraw, 'cover': unmet_cycle,
@@ -3734,8 +3743,10 @@ def plan(data, settings_in=None):
         warnings.append({'level': 'note', 'text': 'The order date is on or before the last day of sales in your files; '
                          'sales from that day on are ignored for the forecast.'})
 
+    checks = build_checks(data, orders, lines, by_product, P)
     summary = summarise(orders, moves, sends, expiry, lines, P, st)
-    return {'planDate': P, 'settings': st, 'shops': shops, 'sellShops': sell_shops, 'room': room, 'products': products,
+    summary['checks'] = len([c for c in checks if c['level'] == 'warn'])
+    return {'planDate': P, 'settings': st, 'checks': checks, 'shops': shops, 'sellShops': sell_shops, 'room': room, 'products': products,
             'suppliers': data['suppliers'], 'lines': lines, 'orders': orders, 'moves': moves, 'sends': sends,
             'expiry': expiry, 'warnings': warnings, 'summary': summary, 'patterns': patterns,
             'van': {'first': V1, 'next': V2}, 'historyWeeks': H}
@@ -3743,6 +3754,89 @@ def plan(data, settings_in=None):
 
 # Shelf life only limits an order when it is short compared with the gap between deliveries;
 # long-life stock (a few months) is treated as keeping.
+def build_checks(data, orders, lines, by_product, P):
+    """Things to look at before sending: quantities that look too big, counts that look like
+    typos or are old, sales that have suddenly jumped, products missing from a count, and
+    suppliers with no email address."""
+    shops = data['shops']
+    products = data['products']
+    out = []
+
+    def line_for(shop, product):
+        for x in lines:
+            if x['shop'] == shop and x['product'] == product:
+                return x
+        return None
+    for o in orders:
+        for l in o['lines']:
+            if l['pooled']:
+                rate = 0
+                for x in by_product.get(l['product'], []):
+                    rate = rate + x['rate']
+            else:
+                found = line_for(l['shop'], l['product'])
+                rate = (found['rate'] if found else 0) or 0
+            where = l['name'] + ('' if l['pooled'] else ' for ' + l['shopName'])
+            if rate > 0 and l['units'] > rate * 28 and l['units'] > products[l['product']]['caseSize']:
+                weeks = js_round(l['units'] / (rate * 7))
+                out.append({'level': 'warn', 'kind': 'big', 'supplier': o['name'], 'key': l['key'],
+                            'shop': None if l['pooled'] else l['shop'], 'product': l['product'],
+                            'text': where + ': ' + plural(l['units'], 'unit') + ' is about ' + plural(weeks, 'week') +
+                            ' of sales' + (' (a quantity you set)' if l['overridden'] else '') +
+                            '. Check it before you send the order.'})
+            elif rate <= 0 and l['units'] > 0:
+                out.append({'level': 'warn', 'kind': 'big', 'supplier': o['name'], 'key': l['key'],
+                            'shop': None if l['pooled'] else l['shop'], 'product': l['product'],
+                            'text': where + ': ' + plural(l['units'], 'unit') + ' on the order, but no recent sales. '
+                            'Check it is wanted.'})
+        if o['lines'] and not o['placeholder'] and not o['email']:
+            out.append({'level': 'note', 'kind': 'email', 'supplier': o['name'],
+                        'text': o['name'] + ' has no email address in your supplier list, so its email draft has no '
+                        '"To" address.'})
+    for line in lines:
+        p = products[line['product']]
+        s = shops[line['shop']]
+        if line['rate'] > 0 and line['onHand'] > js_max(50, line['rate'] * 7 * 20):
+            out.append({'level': 'warn', 'kind': 'count', 'shop': line['shop'], 'product': line['product'],
+                        'text': p['name'] + ' at ' + s['name'] + ': ' + fmt_units(line['onHand']) + ' counted is over '
+                        '20 weeks of sales. Check the count: a slip of the finger here holds back the order.'})
+        usual_week = line['rate'] * 7
+        last7 = line['demand']['last7']
+        if last7 >= 10 and usual_week > 0 and last7 >= 2 * usual_week:
+            out.append({'level': 'note', 'kind': 'jump', 'shop': line['shop'], 'product': line['product'],
+                        'text': p['name'] + ' at ' + s['name'] + ': ' + fmt_units(last7) + ' sold in the last week, '
+                        'about ' + js_str(js_round(last7 / usual_week * 10) / 10) + ' times its usual. If that will '
+                        'last, add to the order: the plan follows a jump only part of the way.'})
+    for i, s in enumerate(shops):
+        if s['isStockroom'] or not s['counted']:
+            continue
+        missing = [l for l in lines if l['shop'] == i and l['stock']['missing'] and l['rate'] > 0
+                   and products[l['product']]['status'] == 'active']
+        if missing:
+            names = ', '.join(products[l['product']]['name'] for l in missing[:4]) + \
+                (' and ' + js_str(len(missing) - 4) + ' more' if len(missing) > 4 else '')
+            one = len(missing) == 1
+            out.append({'level': 'warn', 'kind': 'missing', 'shop': i,
+                        'text': s['name'] + ': ' + plural(len(missing), 'product') + ' that ' +
+                        ('sells' if one else 'sell') + ' there ' + ('is' if one else 'are') + ' not in its count, so ' +
+                        ('it is' if one else 'they are') + ' counted as none: ' + names + '. Add ' +
+                        ('it' if one else 'them') + ' if there are some on the shelf.'})
+        counted = None
+        for k in list(data['stock'].keys()):
+            if int(k.split('|')[0]) != i:
+                continue
+            c = data['stock'][k]['counted']
+            if c is not None and (counted is None or c > counted):
+                counted = c
+        if counted is not None and counted < P - 3:
+            out.append({'level': 'note', 'kind': 'old', 'shop': i,
+                        'text': s['name'] + ' was counted on ' + _YEAR_AT_END.sub('', long_day(counted), count=1) + ', ' +
+                        plural(P - counted, 'day') + ' before the order. Sales since then are taken off, but a fresh '
+                        'count is safer.'})
+    out.sort(key=lambda c: 0 if c['level'] == 'warn' else 1)
+    return out
+
+
 def life_that_matters(prod, margin, cycle):
     if not prod['shelfLife']:
         return None
@@ -3813,15 +3907,19 @@ def summarise(orders, moves, sends, expiry, lines, P, st):
 def headline(result):
     s = result['summary']
     cur = result['settings']['currency']
+    no_supplier = sum(len(o['lines']) for o in result['orders'] if o['placeholder'])
+    tail = (' ' + plural(no_supplier, 'line') + ' to buy ' + ('has' if no_supplier == 1 else 'have') +
+            ' no supplier yet.') if no_supplier else ''
     if not s['orders']:
-        return 'Nothing needs ordering: every shop has enough until its next deliveries.'
+        return ('No orders yet.' if no_supplier else
+                'Nothing needs ordering: every shop has enough until its next deliveries.') + tail
     t = ('One order' if s['orders'] == 1 else number_word(s['orders']) + ' orders') + ' worth ' + \
         money(s['totalP'], cur) + ' keep ' + \
         ('the shop' if len(result['sellShops']) == 1 else number_word(len(result['sellShops'])).lower() + ' shops') + \
         ' stocked to the next deliveries'
     if s['movedUnits'] > 0:
         t += ', and ' + fmt_units(s['movedUnits']) + ' units move between shops instead of being bought'
-    return t + '.'
+    return t + '.' + tail
 
 
 _YEAR_AT_END = js_re(r' \d{4}$')
@@ -3841,9 +3939,14 @@ def hero_line(result):
     parts = []
     html = []
     lead = 'On ' + _YEAR_AT_END.sub('', long_day(result['planDate']), count=1) + ': '
-    if not real:
+    no_supplier = sum(len(o['lines']) for o in result['orders'] if o['placeholder'])
+    if not real and not no_supplier:
         t = lead + 'nothing needs ordering; every shop has enough until its next deliveries.'
         return {'fact': t, 'html': _esc(t)}
+    if no_supplier:
+        t = plural(no_supplier, 'line') + ' to buy with no supplier yet'
+        parts.append(t)
+        html.append('<strong>' + _esc(t) + '</strong>')
     if today:
         t = number_word(len(today)).lower() + ' ' + ('order' if len(today) == 1 else 'orders') + \
             ' to send today worth ' + money(_sum(o['totalP'] for o in today), cur)

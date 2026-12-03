@@ -668,9 +668,21 @@
       (budget ? ', budget ' + money(budget) : '') + '</div></div>' +
       '<label class="field" style="max-width:220px"><span>Budget for all orders</span><input type="text" inputmode="decimal" data-act="budget" value="' + (budget ? M.plainMoney(budget) : '') + '" placeholder="No limit"></label></div>';
     html += warningsHtml(r.warnings.filter((w) => /budget|supplier|minimum/i.test(w.text)));
+    html += checksHtml(r);
     html += '<div class="dockets">' + real.map((o, i) => docket(o, i)).join('') + '</div>';
     if (!real.length) html += '<div class="empty-state"><b>No orders this time</b>If you expected some, check the Shelves page: lines without a stock count, a supplier or recent sales are not ordered.</div>';
     root.innerHTML = html;
+  }
+
+  // Things worth a look before the orders go: big quantities, odd counts, sudden jumps.
+  function checksHtml(r) {
+    if (!r.checks.length) return '';
+    const warn = r.checks.filter((c) => c.level === 'warn').length;
+    return '<details class="panel checks" id="checks"' + (warn ? ' open' : '') + '><summary><b>Check before you send</b> <span class="muted">' +
+      (warn ? plural(warn, 'thing') + ' to look at' : 'nothing urgent') + (r.checks.length > warn ? ', ' + plural(r.checks.length - warn, 'note') : '') + '</span></summary><ul>' +
+      r.checks.map((c) => '<li><span class="dot ' + (c.level === 'warn' ? 'tone-rasp' : 'tone-dust') + '"></span><span>' + h(c.text) +
+        (c.product != null && c.shop != null ? ' <button type="button" class="link small" data-act="showLine" data-key="' + c.shop + '|' + c.product + '">Show it</button>' : '') + '</span></li>').join('') +
+      '</ul></details>';
   }
 
   function docket(o, i) {
@@ -717,6 +729,7 @@
     const r = state.result;
     if (!r) return [];
     const items = [];
+    if (r.summary.checks) items.push({ id: 'checks', title: 'Look over ' + plural(r.summary.checks, 'thing') + ' before sending', sub: 'Quantities that look big, counts that look odd or products missing from a count.', act: 'goChecks', button: 'See them' });
     for (const o of r.orders) {
       if (!o.lines.length || o.placeholder || !o.sched.today) continue;
       items.push({ id: 'order:' + o.name, title: 'Send the order to ' + o.name, sub: plural(o.cases, 'case') + ', ' + money(o.totalP) + (o.email ? ', to ' + o.email : '') + '. Arrives ' + M.shortDay(o.sched.delivery) + '.', act: 'eml', sup: o.supplier, button: 'Email draft' });
@@ -937,6 +950,20 @@
         const panel = $('#detailPanel');
         if (panel && window.innerWidth <= 1000) panel.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' });
         drawChart();
+        break;
+      }
+      case 'showLine': {
+        state.selected = btn.getAttribute('data-key');
+        state.filter = 'all';
+        renderShelves();
+        showView('shelves', { animate: true, scroll: true });
+        break;
+      }
+      case 'goChecks': {
+        showView('orders', { animate: true, scroll: true });
+        const c = $('#checks');
+        if (c) { c.open = true; setTimeout(() => c.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 60); }
+        markDone(btn, 'checks');
         break;
       }
       case 'goOrder': {

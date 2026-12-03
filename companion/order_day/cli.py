@@ -181,7 +181,7 @@ def print_moves(result):
 
 
 def print_warnings(result, extra):
-    items = [O.warning_text(w['text']) for w in result['warnings']] + list(extra)
+    items = [c['text'] for c in result['checks']] + [O.warning_text(w['text']) for w in result['warnings']] + list(extra)
     if not items:
         return
     heading('Check before you send')

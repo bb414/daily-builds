@@ -360,6 +360,14 @@ table.goods td { vertical-align: middle; }
 }
 .stamp[hidden] { display: none; }
 
+.checks { margin-bottom: 26px; padding: 14px 20px; }
+.checks > summary { cursor: pointer; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; list-style: none; }
+.checks > summary::-webkit-details-marker { display: none; }
+.checks ul { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 10px; }
+.checks li { display: flex; gap: 12px; align-items: flex-start; color: var(--ink-2); }
+.checks li .dot { margin-top: 7px; }
+.checks .link.small { min-height: 32px; padding: 2px; font-size: 0.9rem; }
+
 /* ----- send view ----- */
 .today { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .today li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 14px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-soft); box-shadow: var(--lit-edge), var(--shadow-small); }
