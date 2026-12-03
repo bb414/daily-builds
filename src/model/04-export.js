@@ -41,7 +41,7 @@ function allOrdersCSV(result) {
 
 function groupByShop(o) {
   const groups = [];
-  const at = {};
+  const at = Object.create(null);
   for (const l of o.lines) {
     const k = l.pooled ? '*' : l.shopName;
     if (at[k] == null) { at[k] = groups.length; groups.push({ name: l.pooled ? null : l.shopName, lines: [] }); }
@@ -159,7 +159,8 @@ function planCSV(result) {
     'On hand now', 'Moved in', 'Moved out', 'From stockroom', 'Runs out', 'Next delivery', 'Delivery after',
     'Needed between deliveries', 'Spare kept', 'To buy (units)', 'Cases on this order', 'Units on this order',
     'Likely out of date', 'Why']];
-  const sorted = result.lines.slice().sort((a, b) => a.shop - b.shop || (result.products[a.product].name < result.products[b.product].name ? -1 : 1));
+  const nm = (l) => result.products[l.product].name;
+  const sorted = result.lines.slice().sort((a, b) => a.shop - b.shop || (nm(a) < nm(b) ? -1 : nm(a) > nm(b) ? 1 : 0));
   for (const l of sorted) {
     const p = result.products[l.product];
     const e = l.ev || {};
@@ -177,16 +178,25 @@ function icsText(s) {
   return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 }
 
+function utf8Len(ch) {
+  const c = ch.codePointAt(0);
+  return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+}
+
+// Calendar lines longer than 75 bytes continue on the next line after a space.
 function foldLine(line) {
-  // lines longer than 75 characters continue on the next line after a space
-  if (line.length <= 74) return line;
   const parts = [];
-  let s = line;
-  parts.push(s.slice(0, 74));
-  s = s.slice(74);
-  while (s.length > 73) { parts.push(' ' + s.slice(0, 73)); s = s.slice(73); }
-  if (s.length) parts.push(' ' + s);
-  return parts.join('\r\n');
+  let cur = '';
+  let bytes = 0;
+  for (const ch of Array.from(line)) {
+    const n = utf8Len(ch);
+    const limit = parts.length ? 74 : 75;
+    if (bytes + n > limit) { parts.push(cur); cur = ''; bytes = 0; }
+    cur += ch;
+    bytes += n;
+  }
+  parts.push(cur);
+  return parts.join('\r\n ');
 }
 
 function icsDate(z) { return isoDay(z).replace(/-/g, ''); }

@@ -20,6 +20,9 @@ const LN1000 = 6.907755278982137;
 
 function floorDiv(a, b) { return Math.floor(a / b); }
 
+// A lookup that ignores names every JavaScript object has, such as "constructor".
+function own(obj, key) { return obj != null && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined; }
+
 function dayNumber(y, m, d) {
   const yy = y - (m <= 2 ? 1 : 0);
   const era = floorDiv(yy, 400);
@@ -104,13 +107,13 @@ function dateParts(raw) {
   if (m) return { kind: 'xy', a: +m[1], b: +m[2], y: null };
   // 3 Nov 2026, 3-Nov-26, 3rd November
   m = /^(\d{1,2})(st|nd|rd|th)?[\s\-/.]+([a-z]{3,9})\.?([\s\-/.]+(\d{2}|\d{4}))?$/i.exec(s);
-  if (m && MONTH_KEYS[m[3].toLowerCase()]) {
-    return { kind: 'dmy', d: +m[1], m: MONTH_KEYS[m[3].toLowerCase()], y: m[5] ? fullYear(+m[5], m[5].length) : null };
+  if (m && own(MONTH_KEYS, m[3].toLowerCase())) {
+    return { kind: 'dmy', d: +m[1], m: own(MONTH_KEYS, m[3].toLowerCase()), y: m[5] ? fullYear(+m[5], m[5].length) : null };
   }
   // Nov 3 2026, November 3rd
   m = /^([a-z]{3,9})\.?[\s\-/.]+(\d{1,2})(st|nd|rd|th)?([\s\-/.]+(\d{2}|\d{4}))?$/i.exec(s);
-  if (m && MONTH_KEYS[m[1].toLowerCase()]) {
-    return { kind: 'dmy', d: +m[2], m: MONTH_KEYS[m[1].toLowerCase()], y: m[5] ? fullYear(+m[5], m[5].length) : null };
+  if (m && own(MONTH_KEYS, m[1].toLowerCase())) {
+    return { kind: 'dmy', d: +m[2], m: own(MONTH_KEYS, m[1].toLowerCase()), y: m[5] ? fullYear(+m[5], m[5].length) : null };
   }
   return null;
 }
@@ -187,7 +190,7 @@ function parseNumber(raw) {
   if (m && !/[.,]\d{3}/.test(m[1])) {
     s = m[1];
   }
-  if (WORD_NUMBERS[s.toLowerCase()] != null) return null; // words are flagged, not guessed
+  if (own(WORD_NUMBERS, s.toLowerCase()) != null) return null; // words are flagged, not guessed
   s = s.replace(/\s+/g, '');
   if (!/^[0-9.,]+$/.test(s) || !/[0-9]/.test(s)) return null;
   const lastDot = s.lastIndexOf('.');
@@ -211,7 +214,7 @@ function parseNumber(raw) {
 
 function wordNumber(raw) {
   const s = String(raw || '').trim().toLowerCase();
-  return WORD_NUMBERS[s] != null ? WORD_NUMBERS[s] : null;
+  return own(WORD_NUMBERS, s) != null ? own(WORD_NUMBERS, s) : null;
 }
 
 // Money as whole pence, so totals add up exactly.
@@ -278,7 +281,7 @@ function nameTokens(name) {
   const words = [];
   const sizes = [];
   for (const t0 of raw) {
-    const t = EXPANSIONS[t0] || t0;
+    const t = own(EXPANSIONS, t0) || t0;
     if (/^\d+(\.\d+)?(kg|g|ml|cl|l|oz)$/.test(t)) { sizes.push(t); continue; }
     if (STOP_WORDS.has(t) || GENERIC_WORDS.has(t)) continue;
     words.push(t);
@@ -320,8 +323,9 @@ function tokensClose(a, b) {
   return 0;
 }
 
-// How well a written name matches a known product: 1 is the same words,
-// 0.9 a typo away, 0.85 one name inside the other, otherwise the share of words in common.
+// How well a written name matches a known product: 1 is the same words, 0.92 the same
+// words with a typo, at least 0.8 when one name's words are all inside the other's,
+// otherwise the share of words in common. Different sizes (150g and 200g) never match.
 function nameScore(ta, tb) {
   if (ta.sizes.length && tb.sizes.length && ta.sizes.slice().sort().join() !== tb.sizes.slice().sort().join()) return 0;
   const A = ta.words;

@@ -49,8 +49,8 @@ function assemble(files, choices) {
 
   // Shops: named in stock counts first, then sales.
   const shops = [];
-  const shopByKey = {};
-  const shopCache = {};
+  const shopByKey = Object.create(null);
+  const shopCache = Object.create(null);
   const addShop = (raw, source) => {
     const name = String(raw || '').trim();
     if (!name) return -1;
@@ -61,7 +61,7 @@ function assemble(files, choices) {
     return idx;
   };
   const addShopOnce = (name, source) => {
-    const aliased = shopAliases[name];
+    const aliased = own(shopAliases, name);
     const nm = aliased && aliased !== name ? aliased : name;
     const key = shopKey(nm);
     if (shopByKey[key] != null) {
@@ -91,12 +91,12 @@ function assemble(files, choices) {
   const ordered = good.filter((f) => f.kind === 'stock').concat(good.filter((f) => f.kind === 'sales'));
   for (const f of ordered) for (const r of f.records) if (r.shop) addShop(r.shop, f.kind === 'sales' ? 'sales' : 'stock');
   // Files without a shop column: from the person's choice, the title or the file name.
-  const fileShop = {};
+  const fileShop = Object.create(null);
   for (const f of ordered) {
     if (!f.records.some((r) => !r.shop)) continue;
     let idx = -1;
     let how = '';
-    if (shopFor[f.name]) { idx = addShop(shopFor[f.name], f.kind === 'sales' ? 'sales' : 'stock'); how = 'chosen by you'; } else {
+    if (own(shopFor, f.name)) { idx = addShop(own(shopFor, f.name), f.kind === 'sales' ? 'sales' : 'stock'); how = 'chosen by you'; } else {
       const hint = wordsIn(f.shopHint + ' ' + f.name.replace(/[-_.]+/g, ' '));
       let best = -1;
       let bestLen = 0;
@@ -120,8 +120,8 @@ function assemble(files, choices) {
 
   // Products: the product list is the catalogue; without one, products come from the sales and counts.
   const products = [];
-  const bySku = {};
-  const byNorm = {};
+  const bySku = Object.create(null);
+  const byNorm = Object.create(null);
   const addProduct = (p) => {
     products.push(p);
     const i = products.length - 1;
@@ -140,10 +140,10 @@ function assemble(files, choices) {
     }
   }
   const hasCatalogue = products.length > 0;
-  const unmatched = {};
-  const matchedBy = {};
+  const unmatched = Object.create(null);
+  const matchedBy = Object.create(null);
   const matchKey = (r) => (r.sku ? 'sku:' + r.sku.toLowerCase() : 'name:' + normName(r.name));
-  const resolveCache = {};
+  const resolveCache = Object.create(null);
   const resolve = (r, f) => {
     const ck = (r.sku || '') + '\u0000' + (r.name || '');
     const hit = resolveCache[ck];
@@ -160,11 +160,11 @@ function assemble(files, choices) {
   };
   const resolveOnce = (r, f) => {
     const mk = matchKey(r);
-    if (matches[mk] === 'ignore') return -2;
-    if (matches[mk] && bySku[String(matches[mk]).toLowerCase()] != null) return bySku[String(matches[mk]).toLowerCase()];
+    if (own(matches, mk) === 'ignore') return -2;
+    if (own(matches, mk) && bySku[String(own(matches, mk)).toLowerCase()] != null) return bySku[String(own(matches, mk)).toLowerCase()];
     if (r.sku && bySku[r.sku.toLowerCase()] != null) return bySku[r.sku.toLowerCase()];
     const nk = 'name:' + normName(r.name);
-    if (r.sku && matches[nk] && bySku[String(matches[nk]).toLowerCase()] != null) return bySku[String(matches[nk]).toLowerCase()];
+    if (r.sku && own(matches, nk) && bySku[String(own(matches, nk)).toLowerCase()] != null) return bySku[String(own(matches, nk)).toLowerCase()];
     if (r.name && byNorm[normName(r.name)] != null) return byNorm[normName(r.name)];
     if (!r.name && !hasCatalogue) return -1;
     if (r.name) {
@@ -202,13 +202,13 @@ function assemble(files, choices) {
   };
 
   // Sales by shop, product and day.
-  const sales = {}; // "s|p" -> {day: qty}
-  const shopDays = {}; // s -> {day: total}
-  const shopClosed = {}; // s -> Set of days
-  const firstSale = {}; // "s|p" -> first day with a sale
+  const sales = Object.create(null); // "s|p" -> {day: qty}
+  const shopDays = Object.create(null); // s -> {day: total}
+  const shopClosed = Object.create(null); // s -> Set of days
+  const firstSale = Object.create(null); // "s|p" -> first day with a sale
   let firstDay = null;
   let lastDay = null;
-  const shopRange = {};
+  const shopRange = Object.create(null);
   for (const f of good.filter((x) => x.kind === 'sales')) {
     for (const r of f.records) {
       const s = shopOf(f, r);
@@ -237,8 +237,8 @@ function assemble(files, choices) {
   }
 
   // Stock counts: a later file that counts the same shop replaces the earlier count.
-  const stock = {}; // "s|p" -> {batches:[{qty, expiry}], onOrder:[{qty, due}], counted}
-  const countedIn = {};
+  const stock = Object.create(null); // "s|p" -> {batches:[{qty, expiry}], onOrder:[{qty, due}], counted}
+  const countedIn = Object.create(null);
   for (const f of good.filter((x) => x.kind === 'stock')) {
     const fileShops = new Set();
     for (const r of f.records) { const s = shopOf(f, r); if (s >= 0) fileShops.add(s); }
@@ -267,7 +267,7 @@ function assemble(files, choices) {
   const anySales = shops.some((s) => s.inSales);
   shops.forEach((s, i) => {
     const auto = looksLikeStockroom(s.name) || (anySales && !s.inSales && s.inStock);
-    s.isStockroom = stockroomChoice[s.name] != null ? !!stockroomChoice[s.name] : auto;
+    s.isStockroom = own(stockroomChoice, s.name) != null ? !!own(stockroomChoice, s.name) : auto;
     s.autoStockroom = auto;
     s.first = shopRange[i] ? shopRange[i].first : null;
     s.last = shopRange[i] ? shopRange[i].last : null;
@@ -275,7 +275,7 @@ function assemble(files, choices) {
 
   // Suppliers: from the supplier list, plus any named only in the product list.
   const suppliers = [];
-  const supByKey = {};
+  const supByKey = Object.create(null);
   for (const f of good.filter((x) => x.kind === 'suppliers')) {
     for (const r of f.records) {
       const k = r.name.toLowerCase().trim();
@@ -590,7 +590,7 @@ function plan(data, settingsIn) {
 
   const levelFor = (p) => {
     const cat = products[p].category;
-    if (cat && st.categoryService[cat] != null) return +st.categoryService[cat];
+    if (cat && own(st.categoryService, cat) != null) return +own(st.categoryService, cat);
     return +st.serviceLevel;
   };
 
@@ -654,7 +654,7 @@ function plan(data, settingsIn) {
       };
       const line = { shop: s, product: p, supplier: prod.supplierIdx, z: z, level: levelFor(p), demand: dem, rate: rate,
         phi: dem.phi, fday: fday, adj: adj, stock: stk, onHand: onHand0, moveIn: 0, moveOut: 0, sendIn: 0, reasons: [],
-        flags: dem.flags.slice(), cases: 0, units: 0, status: 'ok', sched: sch, direct: sup.deliversTo !== 'stockroom' };
+        flags: dem.flags.slice(), cases: 0, units: 0, status: 'ok', sched: sch, direct: sup.deliversTo !== 'stockroom' || room < 0 };
       lines.push(line);
       lineAt[k] = line;
     }
@@ -858,9 +858,17 @@ function plan(data, settingsIn) {
   const V1 = nextDayIn(vanDays, P);
   const V2 = nextDayIn(vanDays, V1 + 1);
 
+  if (room < 0) {
+    data.suppliers.forEach((sup, si) => {
+      if (sup.deliversTo === 'stockroom' && lines.some((l) => l.supplier === si)) {
+        warnings.push({ level: 'warn', text: sup.name + ' delivers to a stockroom, but there is no stockroom in your stock counts. Its products are ordered for each shop instead.' });
+      }
+    });
+  }
+
   // ----- orders, supplier by supplier -----
   const orders = data.suppliers.map((sup, si) => ({ supplier: si, name: sup.name, email: sup.email, sched: supSched[si],
-    deliversTo: sup.deliversTo, minOrderP: sup.minOrderP, lines: [], totalP: 0, units: 0, cases: 0, notes: [],
+    deliversTo: sup.deliversTo === 'stockroom' && room < 0 ? 'each' : sup.deliversTo, minOrderP: sup.minOrderP, lines: [], totalP: 0, units: 0, cases: 0, notes: [],
     status: 'none', placeholder: !!sup.placeholder }));
 
   const roundCases = (qraw, cover, cap, size, reasons) => {
@@ -933,13 +941,10 @@ function plan(data, settingsIn) {
   for (const p of products.map((_, i) => i)) {
     const prod = products[p];
     const sup = data.suppliers[prod.supplierIdx];
-    if (sup.deliversTo !== 'stockroom') continue;
+    if (sup.deliversTo !== 'stockroom' || room < 0) continue;
     const group = (byProduct[p] || []).filter((l) => l.stock.known);
     const rs = roomStock[p] || { batches: [], onOrder: [] };
     if (!group.length && !rs.batches.length) continue;
-    if (room < 0) {
-      warnings.push({ level: 'warn', text: sup.name + ' delivers to a stockroom, but there is no stockroom in your stock counts. Its products are ordered for each shop instead.' });
-    }
     const roomBatches = rs.batches.map((b) => ({ qty: b.qty, last: b.last }));
     const roomUnits0 = unitsIn(roomBatches);
     // sends on the next van day, to cover each shop until the van after
@@ -962,7 +967,7 @@ function plan(data, settingsIn) {
           // take from the stockroom, oldest first
           let left = q;
           roomBatches.sort((a, b) => (a.last == null ? 1e9 : a.last) - (b.last == null ? 1e9 : b.last));
-          for (const b of roomBatches) { if (left <= 0) break; const t = Math.min(b.qty, left); b.qty -= t; left -= t; sp.line.stock.batches.push({ qty: t, last: b.last }); }
+          for (const b of roomBatches) { if (left <= 0) break; const t = Math.min(b.qty, left); if (t <= 0) continue; b.qty -= t; left -= t; sp.line.stock.batches.push({ qty: t, last: b.last }); }
           sp.line.sendIn += q;
           avail -= q;
           sends.push({ product: p, to: sp.line.shop, qty: q, day: V1, valueP: prod.costP != null ? Math.round(q * prod.costP) : null,
@@ -1034,7 +1039,7 @@ function plan(data, settingsIn) {
   for (const ol of orderLines) {
     const key = data.suppliers[ol.order].name + '|' + (ol.pooled ? '*' : shops[ol.shop].name) + '|' + (products[ol.product].sku || products[ol.product].name);
     ol.key = key;
-    if (ov[key] != null) { ol.cases = Math.max(0, Math.round(+ov[key])); ol.units = ol.cases * products[ol.product].caseSize; ol.overridden = true; }
+    if (own(ov, key) != null) { ol.cases = Math.max(0, Math.round(+own(ov, key))); ol.units = ol.cases * products[ol.product].caseSize; ol.overridden = true; }
   }
   // lines the person added that the plan did not suggest
   for (const key of Object.keys(ov)) {
@@ -1114,13 +1119,14 @@ function plan(data, settingsIn) {
   for (const ol of orderLines) {
     const prod = products[ol.product];
     const o = orders[ol.order];
+    // a line cut to nothing by the budget or by hand is no longer on the order
+    if (ol.line && !ol.pooled) { ol.line.cases = Math.max(0, ol.cases); ol.line.units = Math.max(0, ol.units); }
     if (ol.cases <= 0) continue;
     const costP = prod.costP;
     o.lines.push({ shop: ol.shop, shopName: ol.shop != null && ol.shop >= 0 ? shops[ol.shop].name : 'Shops', product: ol.product,
       sku: prod.sku, name: prod.name, cases: ol.cases, caseSize: prod.caseSize, units: ol.units, costP: costP,
       lineP: costP != null ? ol.units * costP : null, reasons: ol.reasons, overridden: !!ol.overridden, auto: ol.auto,
       key: ol.key, pooled: !!ol.pooled, toppedUp: ol.toppedUp || 0 });
-    if (ol.line && !ol.pooled) { ol.line.cases = ol.cases; ol.line.units = ol.units; }
   }
   for (const o of orders) {
     o.lines.sort((a, b) => (a.shopName < b.shopName ? -1 : a.shopName > b.shopName ? 1 : 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -1286,7 +1292,7 @@ function run(fileInputs, opts) {
   const o = opts || {};
   const settings = o.settings || {};
   const files = fileInputs.map((f) => {
-    const fo = (o.fileOptions && o.fileOptions[f.name]) || {};
+    const fo = (o.fileOptions && own(o.fileOptions, f.name)) || {};
     const r = readFile(f.name, f.text, { kind: fo.kind, mapping: fo.mapping, yearHint: parseIsoDay(settings.planDate) || o.today || null });
     if (fo.ignored) r.ignored = true;
     return r;
