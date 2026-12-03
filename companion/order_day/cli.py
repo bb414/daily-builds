@@ -667,6 +667,95 @@ def save_settings(path, chosen):
         fail('Could not write ' + path + ': ' + (e.strerror or str(e)) + '.')
 
 
+# ----- goods-in: check a delivery against its order ----------------------------------------------
+
+def _order_to_check(args, notes):
+    """The order to check: from a saved plan (choosing the supplier) or an order CSV."""
+    if args.order:
+        text, _ = I.read_text_file(args.order)
+        order = M.order_from_csv(text)
+        if order.get('error'):
+            fail(args.order + ': ' + order['error'])
+        return order, {}
+    saved = I.load_plan_file(args.plan)
+    result = make_plan(saved['files'], saved['choices'], saved['settings'], I.today_number())
+    real = [o for o in result['orders'] if o['lines'] and not o.get('placeholder')]
+    if not real:
+        fail(args.plan + ' has no orders to check a delivery against.')
+    if args.supplier:
+        want = args.supplier.lower()
+        pick = [o for o in real if want in o['name'].lower()]
+        if not pick:
+            fail('No order from "' + args.supplier + '" in ' + args.plan + '. Its orders are from: ' +
+                 ', '.join(o['name'] for o in real) + '.')
+        o = pick[0]
+    elif len(real) == 1:
+        o = real[0]
+    else:
+        fail(args.plan + ' has orders from ' + ', '.join(o['name'] for o in real) + ': say which with --supplier.')
+    return M.order_for_check(result, o), result['settings']
+
+
+def _read_note(path, notes):
+    """The delivery note's records (a CSV, text or .xlsx file)."""
+    names = set()
+    got = I.gather([path], notes, taken=names)
+    if not got:
+        fail('Could not read the delivery note ' + path + '.')
+    f = got[0]
+    note = M.read_file(f['name'], f['text'], {'kind': 'delivery', 'yearHint': I.today_number()})
+    if note.get('error'):
+        fail(path + ': ' + note['error'])
+    return note
+
+
+def cmd_goods_in(args):
+    if not args.plan and not args.order:
+        fail('Say which order to check: --plan with the plan file you saved when ordering, or --order with the '
+             'order CSV.')
+    notes = []
+    order, settings = _order_to_check(args, notes)
+    cur = M.with_defaults(settings)['currency']
+    signature = args.signature if args.signature is not None else M.with_defaults(settings)['signature']
+    note = _read_note(args.delivery, notes)
+    matched = M.match_delivery(order, note['records'])
+    check = M.check_delivery(order, matched['received'], matched['extras'], {'currency': cur})
+    say('Order day: delivery from ' + order['supplier'] +
+        (' due ' + M.long_day(order['delivery']) if order.get('delivery') is not None else ''))
+    say()
+    left = note['rowsRead'] - note['rowsUsed']
+    wrapped(M.plural(note['rowsRead'], 'row') + ' read from ' + note['name'] +
+            (', ' + str(left) + ' left out' if left else '') + '. ' + ' '.join(note['notes'] + matched['notes']))
+    say()
+    wrapped(M.delivery_summary(check, cur))
+    problem_lines = [l for l in check['lines'] if l['status'] not in ('ok', 'cheaper')] + check['extras']
+    if problem_lines:
+        heading('To raise with ' + order['supplier'])
+        for l in problem_lines:
+            where = ' (' + l['shop'] + ')' if l['shop'] else ''
+            got = M.fmt_units(l['delivered']) + ((' case' if l['delivered'] == 1 else ' cases') if l.get('inCases') else '')
+            issues = '; '.join(l['issues'])
+            wrapped(l['name'] + where + ': ordered ' + M.fmt_units(l['ordered']) + ', received ' + got + '. ' +
+                    issues[:1].upper() + issues[1:] + '.', indent=4, first='  ')
+    stem = M.slug(order['supplier']) + ('-' + M.iso_day(order['delivery']) if order.get('delivery') is not None else '')
+    out = args.out or '.'
+    try:
+        os.makedirs(out, exist_ok=True)
+        H.write_text(os.path.join(out, 'goods-in-' + stem + '.csv'), M.goods_in_csv(check))
+        written = ['goods-in-' + stem + '.csv']
+        if check['problems']:
+            H.write_text(os.path.join(out, 'delivery-' + stem + '.eml'), M.credit_eml(check, cur, signature))
+            written.append('delivery-' + stem + '.eml')
+    except OSError as e:
+        fail('Could not write into ' + out + ': ' + (e.strerror or str(e)) + '.')
+    heading('Written to ' + out)
+    for w in written:
+        say('  ' + w + ('    the email to the supplier, opens as a draft' if w.endswith('.eml') else
+                        '    a line-by-line record of what arrived'))
+    print_notes(notes)
+    return OK
+
+
 # ----- the parser -----------------------------------------------------------------------------------
 
 class Parser(argparse.ArgumentParser):
@@ -774,6 +863,22 @@ def build_parser():
               'python -m order_day check ../data/messy')
     sp.add_argument('paths', nargs='+', metavar='PATH', help=PATHS_HELP)
     sp.set_defaults(run=cmd_check)
+
+    sp = _sub(subs, 'goods-in', 'check a delivery against its order and draft the credit request',
+              'When a delivery arrives, compares the supplier\'s delivery note (CSV, text or .xlsx, quantities in '
+              'cases or units, prices per unit or per case) with what was ordered: lines short, over or missing, '
+              'items not ordered (often swaps), and prices above your list. Writes a goods-in record CSV and, '
+              'when anything needs raising, an email draft asking for a credit.\n\nThe order comes from the plan '
+              'file you saved when ordering (--plan, with --supplier when it has several orders) or from an '
+              'order CSV saved by the app or by plan (--order).',
+              'python -m order_day goods-in --plan plan.json --supplier Tollgate --delivery delivery-note.csv')
+    sp.add_argument('--delivery', required=True, metavar='FILE', help='the supplier\'s delivery note or invoice')
+    sp.add_argument('--plan', metavar='FILE', help='the plan file saved when the order was placed')
+    sp.add_argument('--supplier', metavar='NAME', help='which supplier\'s order to check (part of the name is enough)')
+    sp.add_argument('--order', metavar='FILE', help='an order CSV saved by the app or by plan, instead of --plan')
+    sp.add_argument('--signature', metavar='TEXT', help='how to sign the email (default: the plan\'s signature)')
+    sp.add_argument('--out', metavar='DIR', help='where to write the files (default: this folder)')
+    sp.set_defaults(run=cmd_goods_in)
     return p
 
 

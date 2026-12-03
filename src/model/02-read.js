@@ -11,6 +11,7 @@ const KINDS = {
   products: 'Product list',
   suppliers: 'Supplier list',
   adjustments: 'Calendar changes',
+  delivery: 'Delivery note',
 };
 
 // Column names people use, best first. Matching ignores case and punctuation.
@@ -25,7 +26,7 @@ const ROLE_ALIASES = {
   sku: ['sku', 'item code', 'product code', 'lineitem sku', 'line item sku', 'variant sku', 'code', 'plu',
     'barcode', 'ean', 'upc', 'item id', 'product id', 'article number', 'ref', 'reference', 'stock code'],
   shop: ['store', 'shop', 'location', 'outlet', 'branch', 'site', 'store name', 'shop name', 'location name',
-    'outlet name', 'venue', 'store location'],
+    'outlet name', 'venue', 'store location', 'deliver to', 'delivery address'],
   variant: ['variant', 'variant name', 'price point name', 'option', 'option1 value', 'size'],
   type: ['receipt type', 'transaction type', 'event type', 'line type', 'sale type', 'financial status', 'status',
     'type'],
@@ -68,6 +69,10 @@ const ROLE_ALIASES = {
   target: ['applies to', 'product', 'category', 'what', 'item', 'scope', 'products'],
   change: ['change', 'uplift', 'multiplier', 'adjustment', 'effect', 'factor', 'percent'],
   label: ['note', 'notes', 'reason', 'label', 'event', 'description'],
+  delivered: ['qty delivered', 'quantity delivered', 'delivered', 'qty received', 'received', 'qty shipped', 'shipped',
+    'despatched', 'dispatched', 'qty despatched', 'picked', 'supplied', 'qty supplied', 'cases', 'qty', 'quantity', 'units'],
+  uom: ['uom', 'unit of measure', 'unit', 'units of', 'pack type', 'sold as', 'per'],
+  charged: ['unit price', 'price each', 'unit cost', 'net price', 'price', 'cost', 'case price', 'price per case', 'rate'],
 };
 
 // Which roles each kind of file uses, in the order they claim columns.
@@ -77,6 +82,7 @@ const KIND_ROLES = {
   products: ['sku', 'product', 'category', 'supplier', 'casesize', 'cost', 'price', 'shelflife', 'minshelf', 'status'],
   suppliers: ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'contact', 'notes'],
   adjustments: ['from', 'to', 'shop', 'target', 'change', 'label'],
+  delivery: ['sku', 'product', 'delivered', 'uom', 'charged', 'shop', 'expiry'],
 };
 
 const ROLE_LABELS = {
@@ -86,7 +92,7 @@ const ROLE_LABELS = {
   supplier: 'Supplier', casesize: 'Case size', cost: 'Cost price', price: 'Sell price', shelflife: 'Shelf life (days)',
   minshelf: 'Min on shelf', status: 'Status', email: 'Email', orderdays: 'Order days', leadtime: 'Lead time (days)',
   minorder: 'Minimum order', deliversto: 'Delivers to', contact: 'Contact', notes: 'Notes', from: 'From', to: 'To',
-  target: 'Applies to', change: 'Change', label: 'Note',
+  target: 'Applies to', change: 'Change', label: 'Note', delivered: 'Delivered', uom: 'Cases or units', charged: 'Price charged',
 };
 
 const REQUIRED = {
@@ -95,6 +101,7 @@ const REQUIRED = {
   products: [['product', 'sku']],
   suppliers: [['supplier']],
   adjustments: [['from'], ['change']],
+  delivery: [['delivered'], ['product', 'sku']],
 };
 
 function aliasRank(header, role) {
@@ -151,6 +158,7 @@ const DISTINCTIVE = {
   products: { casesize: 3, cost: 2, supplier: 1, shelflife: 2, minshelf: 1, price: 1, category: 1, status: 1 },
   suppliers: { supplier: 1, orderdays: 3, leadtime: 3, minorder: 2, deliversto: 2, email: 1 },
   adjustments: { from: 1, to: 1, change: 3, target: 1, label: 1 },
+  delivery: { delivered: 1, charged: 1, uom: 1 },
 };
 
 function scoreHeader(row, kind) {
@@ -187,6 +195,7 @@ function detectTable(rows) {
       continue;
     }
     for (const kind of Object.keys(KIND_ROLES)) {
+      if (kind === 'delivery') continue; // delivery notes are only read when the person loads one as such
       const sc = scoreHeader(r, kind);
       if (sc.score > best.score) best = { kind: kind, score: sc.score, headerRow: i, mapping: sc.mapping, layout: 'long' };
     }
@@ -352,6 +361,7 @@ function readFile(name, text, opts) {
   if (out.kind === 'products') return readProducts(out, body, firstRow);
   if (out.kind === 'suppliers') return readSuppliers(out, body, firstRow);
   if (out.kind === 'adjustments') return readAdjustments(out, body, firstRow, o);
+  if (out.kind === 'delivery') return readDelivery(out, body, firstRow, o);
   return out;
 }
 
@@ -886,4 +896,45 @@ function xlsxSheets(parts) {
 function sheetFileNames(fileName, sheets) {
   const base = fileName.replace(/\.(xlsx|xlsm)$/i, '');
   return sheets.map((s) => (sheets.length === 1 ? base + '.xlsx' : base + ' (' + s.sheet + ').xlsx'));
+}
+
+// ----- delivery notes -------------------------------------------------------
+// What a supplier says it delivered: quantities in cases or units, and the price charged.
+
+function readDelivery(out, body, firstRow, o) {
+  const mp = out.mapping;
+  const qtyHeader = normHeader(out.header[mp.delivered]);
+  const priceHeader = mp.charged != null ? normHeader(out.header[mp.charged]) : '';
+  const casesColumn = /\b(cases?|outers?|cs|ctns?|cartons?)\b/.test(qtyHeader);
+  const pricePerCase = /\bcase|outer|carton\b/.test(priceHeader);
+  const expVals = body.map((r) => cell(r, mp.expiry)).filter(Boolean);
+  out.dateOrder = dateOrderFor(expVals).order;
+  for (let i = 0; i < body.length; i++) {
+    const r = body[i];
+    const rowNo = firstRow + i;
+    if (isBlankRow(r)) continue;
+    out.rowsRead++;
+    const name = cell(r, mp.product);
+    const sku = cell(r, mp.sku);
+    if (SKIP_NAMES.test(name) || SKIP_NAMES.test(cell(r, 0)) || /^(delivery|carriage|postage|vat|discount)\b/i.test(name)) {
+      problem(out.problems, rowNo, 'A total or charge row, not a product', r.join(' '));
+      continue;
+    }
+    if (!name && !sku) { problem(out.problems, rowNo, 'No product name or code', r.join(' ')); continue; }
+    const qRaw = cell(r, mp.delivered);
+    const q = parseNumber(qRaw);
+    if (q == null) { problem(out.problems, rowNo, qRaw ? 'Could not read the quantity "' + qRaw + '"' : 'No quantity', name || sku); continue; }
+    const uom = cell(r, mp.uom).toLowerCase();
+    const inCases = uom ? /^(cases?|cs|ctns?|cartons?|outers?|boxes|box)\b/.test(uom) : casesColumn;
+    const pRaw = cell(r, mp.charged);
+    const price = pRaw ? parseNumber(pRaw) : null;
+    if (pRaw && price == null) problem(out.problems, rowNo, 'Could not read the price "' + pRaw + '"', name || sku);
+    const expRaw = cell(r, mp.expiry);
+    out.records.push({ sku: sku, name: name, qty: Math.max(0, q), inCases: inCases, priceP: price != null ? toPence(price) : null,
+      pricePerCase: pricePerCase, shop: cell(r, mp.shop),
+      expiry: expRaw ? parseDate(expRaw, out.dateOrder, o.yearHint) : null, row: rowNo });
+    out.rowsUsed++;
+  }
+  out.notes.push(casesColumn || out.records.some((x) => x.inCases) ? 'Quantities read as cases where the note says so.' : 'Quantities read as single units.');
+  return out;
 }

@@ -30,8 +30,12 @@ function fontFaces() {
 
 function sampleBlock() {
   const s = bundle.sampleInputs();
-  const files = s.files.map((f) => ({ name: f.name, gz: zlib.gzipSync(Buffer.from(f.text, 'utf8'), { level: 9 }).toString('base64') }));
-  return JSON.stringify({ planDate: s.manifest.planDate, about: s.manifest.about, files: files });
+  const gz = (text) => zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }).toString('base64');
+  const files = s.files.map((f) => ({ name: f.name, gz: gz(f.text) }));
+  const note = s.manifest.deliveryNote;
+  const noteText = note ? fs.readFileSync(path.join(ROOT, 'data', 'deliveries', note), 'utf8') : null;
+  return JSON.stringify({ planDate: s.manifest.planDate, about: s.manifest.about, files: files,
+    delivery: note ? { supplier: 'Tollgate Fudge Kitchen', name: note, gz: gz(noteText) } : null });
 }
 
 function escapeHtml(s) {

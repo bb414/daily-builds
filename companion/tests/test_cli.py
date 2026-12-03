@@ -251,7 +251,7 @@ class ProblemsTest(unittest.TestCase):
         joined = ' '.join(notes)
         self.assertIn('older', joined)
         self.assertIn('manifest.json', joined)
-        self.assertIn('spreadsheet file', joined)
+        self.assertIn('as an Excel workbook', joined)
 
 
 class PlanFileTest(unittest.TestCase):
@@ -379,3 +379,41 @@ class SourceTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class GoodsInTest(unittest.TestCase):
+    """goods-in checks a delivery against the order saved with a plan, or against an order CSV."""
+
+    def test_from_a_plan_file_and_from_an_order_csv(self):
+        tmp = tempfile.mkdtemp(prefix='order-day-goods-')
+        code, printed, _ = run_cli('plan', SAMPLE, '--date', '2026-12-03', '--out', os.path.join(tmp, 'plan'))
+        self.assertEqual(code, 0)
+        note = os.path.join(ROOT, 'data', 'deliveries', 'delivery-note-tollgate.csv')
+        code, printed, _ = run_cli('goods-in', '--plan', os.path.join(tmp, 'plan', 'plan.json'), '--supplier', 'tollgate',
+                                    '--delivery', note, '--out', tmp, '--signature', 'Sam')
+        self.assertEqual(code, 0, printed)
+        flat = ' '.join(printed.split())
+        self.assertIn('ask for a credit of \u00a358.80', flat)
+        self.assertIn('Not delivered.', flat)
+        self.assertIn('received 1 case.', flat)
+        eml = read(os.path.join(tmp, 'delivery-tollgate-fudge-kitchen-2026-12-05.eml'))
+        self.assertTrue(eml.startswith('To: orders@tollgate-fudge.example'))
+        self.assertIn('Sam', eml)
+        record = read(os.path.join(tmp, 'goods-in-tollgate-fudge-kitchen-2026-12-05.csv'))
+        self.assertIn('missing', record)
+        order_csv = [os.path.join(dp, f) for dp, _, fs in os.walk(os.path.join(tmp, 'plan')) for f in fs
+                     if f.startswith('order-tollgate') and f.endswith('.csv')][0]
+        code, printed2, _ = run_cli('goods-in', '--order', order_csv, '--delivery', note, '--out', os.path.join(tmp, 'b'))
+        self.assertEqual(code, 0, printed2)
+        self.assertIn('ask for a credit of \u00a358.80', ' '.join(printed2.split()))
+
+    def test_problems_are_explained(self):
+        tmp = tempfile.mkdtemp(prefix='order-day-goods-')
+        code, printed, errors = run_cli('goods-in', '--delivery', os.path.join(ROOT, 'data', 'deliveries', 'delivery-note-tollgate.csv'))
+        self.assertEqual(code, 1)
+        self.assertIn('Say which order to check', printed + errors)
+        code, _, _ = run_cli('plan', SAMPLE, '--date', '2026-12-03', '--out', os.path.join(tmp, 'plan'))
+        code, printed, errors = run_cli('goods-in', '--plan', os.path.join(tmp, 'plan', 'plan.json'), '--delivery',
+                                         os.path.join(ROOT, 'data', 'deliveries', 'delivery-note-tollgate.csv'))
+        self.assertEqual(code, 1)
+        self.assertIn('say which with --supplier', printed + errors)

@@ -1042,6 +1042,7 @@ KINDS = {
     'products': 'Product list',
     'suppliers': 'Supplier list',
     'adjustments': 'Calendar changes',
+    'delivery': 'Delivery note',
 }
 
 # Column names people use, best first. Matching ignores case and punctuation.
@@ -1056,7 +1057,7 @@ ROLE_ALIASES = {
     'sku': ['sku', 'item code', 'product code', 'lineitem sku', 'line item sku', 'variant sku', 'code', 'plu',
             'barcode', 'ean', 'upc', 'item id', 'product id', 'article number', 'ref', 'reference', 'stock code'],
     'shop': ['store', 'shop', 'location', 'outlet', 'branch', 'site', 'store name', 'shop name', 'location name',
-             'outlet name', 'venue', 'store location'],
+             'outlet name', 'venue', 'store location', 'deliver to', 'delivery address'],
     'variant': ['variant', 'variant name', 'price point name', 'option', 'option1 value', 'size'],
     'type': ['receipt type', 'transaction type', 'event type', 'line type', 'sale type', 'financial status', 'status',
              'type'],
@@ -1099,6 +1100,12 @@ ROLE_ALIASES = {
     'target': ['applies to', 'product', 'category', 'what', 'item', 'scope', 'products'],
     'change': ['change', 'uplift', 'multiplier', 'adjustment', 'effect', 'factor', 'percent'],
     'label': ['note', 'notes', 'reason', 'label', 'event', 'description'],
+    'delivered': ['qty delivered', 'quantity delivered', 'delivered', 'qty received', 'received', 'qty shipped', 'shipped',
+                  'despatched', 'dispatched', 'qty despatched', 'picked', 'supplied', 'qty supplied', 'cases', 'qty',
+                  'quantity', 'units'],
+    'uom': ['uom', 'unit of measure', 'unit', 'units of', 'pack type', 'sold as', 'per'],
+    'charged': ['unit price', 'price each', 'unit cost', 'net price', 'price', 'cost', 'case price', 'price per case',
+                'rate'],
 }
 
 # Which roles each kind of file uses, in the order they claim columns.
@@ -1109,6 +1116,7 @@ KIND_ROLES = {
                  'status'],
     'suppliers': ['supplier', 'email', 'orderdays', 'leadtime', 'minorder', 'deliversto', 'contact', 'notes'],
     'adjustments': ['from', 'to', 'shop', 'target', 'change', 'label'],
+    'delivery': ['sku', 'product', 'delivered', 'uom', 'charged', 'shop', 'expiry'],
 }
 
 ROLE_LABELS = {
@@ -1119,7 +1127,8 @@ ROLE_LABELS = {
     'price': 'Sell price', 'shelflife': 'Shelf life (days)', 'minshelf': 'Min on shelf', 'status': 'Status',
     'email': 'Email', 'orderdays': 'Order days', 'leadtime': 'Lead time (days)', 'minorder': 'Minimum order',
     'deliversto': 'Delivers to', 'contact': 'Contact', 'notes': 'Notes', 'from': 'From', 'to': 'To',
-    'target': 'Applies to', 'change': 'Change', 'label': 'Note',
+    'target': 'Applies to', 'change': 'Change', 'label': 'Note', 'delivered': 'Delivered', 'uom': 'Cases or units',
+    'charged': 'Price charged',
 }
 
 REQUIRED = {
@@ -1128,6 +1137,7 @@ REQUIRED = {
     'products': [['product', 'sku']],
     'suppliers': [['supplier']],
     'adjustments': [['from'], ['change']],
+    'delivery': [['delivered'], ['product', 'sku']],
 }
 
 
@@ -1188,6 +1198,7 @@ DISTINCTIVE = {
                  'status': 1},
     'suppliers': {'supplier': 1, 'orderdays': 3, 'leadtime': 3, 'minorder': 2, 'deliversto': 2, 'email': 1},
     'adjustments': {'from': 1, 'to': 1, 'change': 3, 'target': 1, 'label': 1},
+    'delivery': {'delivered': 1, 'charged': 1, 'uom': 1},
 }
 
 
@@ -1248,6 +1259,8 @@ def detect_table(rows):
                 best = {'kind': 'sales', 'score': score, 'headerRow': i, 'mapping': wide_mapping(r), 'layout': 'wide'}
             continue
         for kind in KIND_ROLES:
+            if kind == 'delivery':
+                continue  # delivery notes are only read when the person loads one as such
             sc = score_header(r, kind)
             if sc['score'] > best['score']:
                 best = {'kind': kind, 'score': sc['score'], 'headerRow': i, 'mapping': sc['mapping'], 'layout': 'long'}
@@ -1452,6 +1465,8 @@ def read_file(name, text, opts=None):
         return read_suppliers(out, body, first_row)
     if out['kind'] == 'adjustments':
         return read_adjustments(out, body, first_row, o)
+    if out['kind'] == 'delivery':
+        return read_delivery(out, body, first_row, o)
     return out
 
 
@@ -1970,6 +1985,62 @@ def parse_change(raw):
 
 _ALL_SHOPS = js_re(r'^(all|any|every|all shops|)$', 'i')
 _ALL_PRODUCTS = js_re(r'^(all|any|everything|all products|)$', 'i')
+
+
+# ----- delivery notes ------------------------------------------------------
+# What a supplier says it delivered: quantities in cases or units, and the price charged.
+
+_CASES_HEADER = re.compile(r'\b(cases?|outers?|cs|ctns?|cartons?)\b')
+_CASE_PRICE = re.compile(r'\bcase|outer|carton\b')
+_CHARGE_ROW = re.compile(r'^(delivery|carriage|postage|vat|discount)\b', re.I)
+_CASES_UOM = re.compile(r'^(cases?|cs|ctns?|cartons?|outers?|boxes|box)\b')
+
+
+def read_delivery(out, body, first_row, o):
+    mp = out['mapping']
+    qty_header = norm_header(out['header'][mp['delivered']])
+    price_header = norm_header(out['header'][mp['charged']]) if mp.get('charged') is not None else ''
+    cases_column = bool(_CASES_HEADER.search(qty_header))
+    price_per_case = bool(_CASE_PRICE.search(price_header))
+    exp_vals = [v for v in (cell(r, mp.get('expiry')) for r in body) if v]
+    out['dateOrder'] = date_order_for(exp_vals)['order']
+    for i in range(len(body)):
+        r = body[i]
+        row_no = first_row + i
+        if is_blank_row(r):
+            continue
+        out['rowsRead'] += 1
+        name = cell(r, mp.get('product'))
+        sku = cell(r, mp.get('sku'))
+        if SKIP_NAMES.search(name) or SKIP_NAMES.search(cell(r, 0)) or _CHARGE_ROW.search(name):
+            problem(out['problems'], row_no, 'A total or charge row, not a product', ' '.join(r))
+            continue
+        if not name and not sku:
+            problem(out['problems'], row_no, 'No product name or code', ' '.join(r))
+            continue
+        q_raw = cell(r, mp.get('delivered'))
+        q = parse_number(q_raw)
+        if q is None:
+            problem(out['problems'], row_no, 'Could not read the quantity "' + q_raw + '"' if q_raw else 'No quantity',
+                    name or sku)
+            continue
+        uom = cell(r, mp.get('uom')).lower()
+        in_cases = bool(_CASES_UOM.search(uom)) if uom else cases_column
+        p_raw = cell(r, mp.get('charged'))
+        price = parse_number(p_raw) if p_raw else None
+        if p_raw and price is None:
+            problem(out['problems'], row_no, 'Could not read the price "' + p_raw + '"', name or sku)
+        exp_raw = cell(r, mp.get('expiry'))
+        out['records'].append({'sku': sku, 'name': name, 'qty': max(0, q), 'inCases': in_cases,
+                               'priceP': to_pence(price) if price is not None else None,
+                               'pricePerCase': price_per_case, 'shop': cell(r, mp.get('shop')),
+                               'expiry': parse_date(exp_raw, out['dateOrder'], o.get('yearHint')) if exp_raw else None,
+                               'row': row_no})
+        out['rowsUsed'] += 1
+    out['notes'].append('Quantities read as cases where the note says so.'
+                        if cases_column or any(x['inCases'] for x in out['records']) else
+                        'Quantities read as single units.')
+    return out
 
 
 def read_adjustments(out, body, first_row, o):
@@ -4416,3 +4487,279 @@ def read_xlsx_parts(data):
     want = re.compile(r'^xl/(workbook\.xml|_rels/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets/[^/]+\.xml)$')
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         return {n: z.read(n).decode('utf-8', 'replace') for n in z.namelist() if want.match(n)}
+
+
+# ---------------------------------------------------------------------------
+# Part 5: when the delivery arrives. Check what came against what was ordered,
+# from the supplier's delivery note or from counts typed in, and draft the
+# message asking for a credit.
+# ---------------------------------------------------------------------------
+
+def line_key_of(supplier, shop, sku):
+    return supplier + '|' + (shop or '*') + '|' + sku
+
+
+def order_for_check(result, o):
+    """The order to check, from this plan."""
+    return {'supplier': o['name'], 'email': o.get('email') or '', 'orderDay': o['sched']['orderDay'],
+            'delivery': o['sched']['delivery'],
+            'lines': [{'key': l['key'], 'shop': '' if l.get('pooled') else l['shopName'], 'sku': l['sku'] or '',
+                       'name': l['name'], 'caseSize': l['caseSize'], 'units': l['units'], 'costP': l['costP']}
+                      for l in o['lines']]}
+
+
+def order_from_csv(text):
+    """The order to check, from an order CSV this app or the companion saved earlier."""
+    rows = [r for r in parse_csv(text)['rows'] if not is_blank_row(r)]
+    if len(rows) < 2:
+        return {'error': 'This order file has no lines.'}
+    h = [norm_header(c) for c in rows[0]]
+
+    def col(n):
+        return h.index(n) if n in h else -1
+    if any(col(n) < 0 for n in ('supplier', 'sku', 'product', 'units')):
+        return {'error': 'This is not an order file saved by Order day (it needs Supplier, SKU, Product and Units columns).'}
+
+    def at(r, n):
+        c = col(n)
+        return r[c] if 0 <= c < len(r) else ''
+    first = rows[1]
+    order = {'supplier': at(first, 'supplier'), 'email': '', 'orderDay': parse_iso_day(at(first, 'order day') or ''),
+             'delivery': parse_iso_day(at(first, 'delivery day') or ''), 'lines': []}
+    for r in rows[1:]:
+        units = parse_number(at(r, 'units'))
+        if units is None:
+            continue
+        cs = parse_number(at(r, 'case size')) if col('case size') >= 0 else None
+        cost = parse_number(at(r, 'unit cost')) if col('unit cost') >= 0 else None
+        shop_name = at(r, 'deliver to') if col('deliver to') >= 0 else ''
+        sku = at(r, 'sku') or ''
+        stockroomish = re.match(r'^(stockroom|each shop|shops)$', shop_name, re.I) or looks_like_stockroom(shop_name)
+        shop = '' if stockroomish else shop_name
+        order['lines'].append({'key': line_key_of(order['supplier'], shop, sku or at(r, 'product')), 'shop': shop,
+                               'sku': sku, 'name': at(r, 'product'), 'caseSize': cs or 1, 'units': units,
+                               'costP': to_pence(cost) if cost is not None else None})
+    return order
+
+
+def match_delivery(order, note_records):
+    """Match the lines of a delivery note to the order: by code, then by name; by shop when the
+    note says which shop, otherwise filling the order's lines for that product in turn."""
+    received = {}
+    extras = []
+    notes = []
+
+    def by_product(rec):
+        sku = str(rec.get('sku') or '').lower()
+        hits = [l for l in order['lines'] if sku and l['sku'].lower() == sku]
+        if not hits and rec.get('name'):
+            t = name_tokens(rec['name'])
+            best = 0
+            for l in order['lines']:
+                best = max(best, name_score(t, name_tokens(l['name'])))
+            if best >= 0.8:
+                hits = [l for l in order['lines'] if name_score(t, name_tokens(l['name'])) == best]
+        return hits
+    per_case_guessed = 0
+    for rec in note_records:
+        hits = by_product(rec)
+        if rec.get('shop') and any(l['shop'] for l in hits):
+            k = shop_key(rec['shop'])
+            # the note says which shop: only that shop's line counts, otherwise it was not ordered for it
+            hits = [l for l in hits if l['shop'] and (shop_key(l['shop']) == k or k in shop_key(l['shop'])
+                                                      or shop_key(l['shop']) in k)]
+        if not hits:
+            extras.append({'sku': rec.get('sku'), 'name': rec.get('name') or rec.get('sku'), 'units': rec['qty'],
+                           'inCases': rec.get('inCases'), 'priceP': rec.get('priceP'), 'shop': rec.get('shop') or ''})
+            continue
+        case_size = hits[0]['caseSize'] or 1
+        units = rec['qty'] * case_size if rec.get('inCases') else rec['qty']
+        # a price per case is turned into a price per unit; when the note does not say, the
+        # nearer of the two readings to the list cost is taken
+        price = rec.get('priceP')
+        if price is not None and case_size > 1:
+            cost = hits[0]['costP']
+            if rec.get('pricePerCase'):
+                price = price / case_size
+            elif cost is not None and abs(price / case_size - cost) < abs(price - cost):
+                price = price / case_size
+                per_case_guessed += 1
+        for i, l in enumerate(hits):
+            got = received.get(l['key'])
+            if got is None:
+                got = received[l['key']] = {'units': 0, 'damaged': 0, 'priceP': None}
+            room = max(0, l['units'] - got['units'])
+            take = units if i == len(hits) - 1 else min(units, room)
+            got['units'] += take
+            units -= take
+            if price is not None:
+                got['priceP'] = price
+            if units <= 0:
+                break
+    if per_case_guessed:
+        notes.append(plural(per_case_guessed, 'price') + ' on the note read as per case, since that is nearer your list cost.')
+    return {'received': received, 'extras': extras, 'notes': notes}
+
+
+def _num(x):
+    try:
+        v = float(x or 0)
+    except (TypeError, ValueError):
+        return 0
+    return v if v == v else 0
+
+
+def check_delivery(order, received, extras=None, opts=None):
+    """Compare. received: {line key: {units, damaged, priceP}} for every order line looked at."""
+    o = opts or {}
+    lines = []
+    short_units = 0
+    short_value = 0
+    over_units = 0
+    price_extra = 0
+    for l in order['lines']:
+        got = received.get(l['key']) or {'units': 0, 'damaged': 0, 'priceP': None}
+        damaged = max(0, _num(got.get('damaged')))
+        units = max(0, _num(got.get('units')))
+        good = max(0, units - damaged)
+        diff = good - l['units']
+        unit_cost = l['costP']
+        charged = got.get('priceP')
+        issues = []
+        status = 'ok'
+        if units == 0 and l['units'] > 0:
+            status = 'missing'
+            issues.append('not delivered')
+        elif diff < 0:
+            status = 'short'
+            issues.append(fmt_units(-diff) + ' short' +
+                          (' (' + fmt_units(damaged) + ' damaged or out of date)' if damaged else ''))
+        elif diff > 0:
+            status = 'over'
+            issues.append(fmt_units(diff) + ' more than ordered')
+        dearer = 0
+        if charged is not None and unit_cost is not None and abs(charged - unit_cost) >= 0.5:
+            dearer = charged - unit_cost
+            issues.append(('charged ' + money(js_round(dearer), o.get('currency')) + ' a unit more' if dearer > 0 else
+                           'charged ' + money(js_round(-dearer), o.get('currency')) + ' a unit less') +
+                          ' than your list cost')
+            if status == 'ok':
+                status = 'dearer' if dearer > 0 else 'cheaper'
+        if diff < 0:
+            short_units += -diff
+            short_value += -diff * (charged if charged is not None else (unit_cost or 0))
+        if diff > 0:
+            over_units += diff
+        if dearer > 0:
+            price_extra += dearer * good
+        lines.append({'key': l['key'], 'shop': l['shop'], 'sku': l['sku'], 'name': l['name'], 'ordered': l['units'],
+                      'delivered': units, 'damaged': damaged, 'diff': diff, 'costP': unit_cost, 'chargedP': charged,
+                      'status': status, 'issues': issues})
+    extra_lines = [{'shop': x.get('shop') or '', 'sku': x.get('sku') or '', 'name': x['name'], 'ordered': 0,
+                    'delivered': x['units'], 'inCases': bool(x.get('inCases')), 'chargedP': x.get('priceP'),
+                    'status': 'extra', 'issues': ['not on the order' + suggest_for(x, lines)]}
+                   for x in (extras or [])]
+    credit_p = js_round(short_value + price_extra)
+    problems = len([l for l in lines if l['status'] not in ('ok', 'cheaper')]) + len(extra_lines)
+    return {'supplier': order['supplier'], 'email': order.get('email'), 'delivery': order.get('delivery'),
+            'lines': lines, 'extras': extra_lines, 'shortUnits': short_units, 'overUnits': over_units,
+            'creditP': credit_p, 'priceExtraP': js_round(price_extra), 'shortValueP': js_round(short_value),
+            'problems': problems}
+
+
+def suggest_for(x, lines):
+    """"Not on the order" lines are often swaps for something that did not come."""
+    t = name_tokens(x['name'])
+    best = None
+    best_s = 0
+    # lines that came short at the same shop first, then the closest name
+    k = shop_key(x['shop']) if x.get('shop') else ''
+    for l in lines:
+        if l['diff'] >= 0:
+            continue
+        s = name_score(t, name_tokens(l['name'])) + (1 if k and l['shop'] and shop_key(l['shop']) == k else 0)
+        if s > best_s:
+            best_s = s
+            best = l
+    return (': perhaps sent in place of ' + best['name'] + (' for ' + best['shop'] if best['shop'] else '')
+            if best and best_s >= 0.4 else '')
+
+
+def delivery_summary(check, currency=None):
+    if not check['problems']:
+        return 'Everything on the order arrived as ordered.'
+    bits = []
+    short = [l for l in check['lines'] if l['status'] in ('short', 'missing')]
+    if short:
+        bits.append(plural(len(short), 'line') + ' short (' + fmt_units(check['shortUnits']) + ' units)')
+    over = [l for l in check['lines'] if l['status'] == 'over']
+    if over:
+        bits.append(plural(len(over), 'line') + ' over')
+    dear = [l for l in check['lines'] if l['chargedP'] is not None and l['costP'] is not None and l['chargedP'] - l['costP'] >= 0.5]
+    if dear:
+        bits.append(plural(len(dear), 'price') + ' above your list')
+    if check['extras']:
+        bits.append(plural(len(check['extras']), 'item') + ' not on the order')
+    t = ', '.join(bits[:-1]) + ' and ' + bits[-1] if len(bits) > 1 else bits[0]
+    t = t[0].upper() + t[1:]
+    return t + (': ask for a credit of ' + money(check['creditP'], currency) + '.' if check['creditP'] > 0 else '.')
+
+
+def goods_in_csv(check):
+    rows = [['Shop', 'SKU', 'Product', 'Ordered', 'Delivered', 'Damaged or out of date', 'Difference', 'List cost',
+             'Charged', 'Status', 'Note']]
+    for l in check['lines']:
+        rows.append([l['shop'] or 'Stockroom', l['sku'], l['name'], fmt_units(l['ordered']), fmt_units(l['delivered']),
+                     fmt_units(l['damaged']), fmt_units(l['diff']), plain_money(l['costP']),
+                     plain_money(js_round(l['chargedP'])) if l['chargedP'] is not None else '', l['status'],
+                     '; '.join(l['issues'])])
+    for x in check['extras']:
+        rows.append([x['shop'] or '', x['sku'], x['name'], '0', fmt_units(x['delivered']) + (' cases' if x['inCases'] else ''),
+                     '0', '', '', plain_money(js_round(x['chargedP'])) if x['chargedP'] is not None else '', 'extra',
+                     '; '.join(x['issues'])])
+    return to_csv(rows)
+
+
+def _capital(s):
+    return s[0].upper() + s[1:] if s else s
+
+
+def credit_text(check, currency=None, signature=None):
+    out = ['Hello,', '', 'Thank you for our delivery' + (' on ' + long_day(check['delivery']) if check['delivery'] is not None else '') +
+           '. When we checked it against our order we found:', '']
+    for l in check['lines']:
+        if l['status'] in ('ok', 'cheaper'):
+            continue
+        out.append('  ' + l['name'] + (' (' + l['shop'] + ')' if l['shop'] else '') + ': ordered ' + fmt_units(l['ordered']) +
+                   ', received ' + fmt_units(l['delivered']) +
+                   (' including ' + fmt_units(l['damaged']) + ' damaged or out of date' if l['damaged'] else '') + '. ' +
+                   _capital('; '.join(l['issues'])) + '.')
+    for x in check['extras']:
+        out.append('  ' + x['name'] + (' (' + x['shop'] + ')' if x['shop'] else '') + ': ' + fmt_units(x['delivered']) +
+                   ((' case' if x['delivered'] == 1 else ' cases') if x['inCases'] else '') + ' received, ' +
+                   '; '.join(x['issues']) + '.')
+    out.append('')
+    if check['creditP'] > 0:
+        out.append('Please could you send a credit note for ' + money(check['creditP'], currency) +
+                   (' (' + money(check['shortValueP'], currency) + ' for the missing stock and ' +
+                    money(check['priceExtraP'], currency) + ' for the price difference)'
+                    if check['shortValueP'] and check['priceExtraP'] else '') +
+                   ', or let us know if the missing items are on their way.')
+    else:
+        out.append('Please could you let us know how you would like to sort these out.')
+    out.append('')
+    out.append('Thank you,')
+    if str(signature or '').strip():
+        out.append(str(signature).strip())
+    return '\n'.join(out) + '\n'
+
+
+def credit_eml(check, currency=None, signature=None):
+    headers = []
+    if check.get('email'):
+        headers.append('To: ' + check['email'])
+    headers.append('Subject: Our delivery' + (' on ' + long_day(check['delivery']) if check['delivery'] is not None else '') +
+                   ': items short or different')
+    headers += ['X-Unsent: 1', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8',
+                'Content-Transfer-Encoding: 8bit']
+    return '\r\n'.join(headers) + '\r\n\r\n' + credit_text(check, currency, signature).replace('\n', '\r\n')

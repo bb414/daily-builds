@@ -15,6 +15,8 @@ It writes:
                  the import copes (semicolons, a byte order mark, title rows,
                  a total row, misspelt names, pasted notes, a wide count)
   data/templates/ empty templates with the expected columns
+  data/deliveries/ a supplier's delivery note for the sample's first order, with a few
+                 things wrong, for the Delivery page and the goods-in command
 """
 
 import csv
@@ -31,6 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAMPLE = os.path.join(ROOT, "data", "sample")
 MESSY = os.path.join(ROOT, "data", "messy")
 TEMPLATES = os.path.join(ROOT, "data", "templates")
+DELIVERIES = os.path.join(ROOT, "data", "deliveries")
 
 SEED = 20261203
 FIRST_DAY = dt.date(2026, 10, 1)
@@ -611,6 +614,41 @@ def market_sheet_xlsx(sales):
     return rows
 
 
+def delivery_note():
+    """The Tollgate delivery as the supplier's note lists it, made from the sample plan's own
+    order with a few things wrong: a case short, a line missing with a swap sent instead,
+    and a price rise. The app opens its Delivery page with this note loaded."""
+    import sys
+    sys.path.insert(0, os.path.join(ROOT, 'companion'))
+    from order_day import model as M
+    names = ["high-street-till-items.csv", "station-daily-summary.csv", "market-hall-sheet.csv", "stock-count.csv",
+             "products.csv", "suppliers.csv", "adjustments.csv"]
+    files = [{'name': n, 'text': open(os.path.join(SAMPLE, n), encoding='utf-8').read()} for n in names]
+    result = M.run(files, {'planDate': '2026-12-03'})
+    order = next(o for o in result['orders'] if o['name'] == 'Tollgate Fudge Kitchen')
+    by_sku = {p[0]: p for p in PRODUCTS}
+    rows = [['Tollgate Fudge Kitchen: delivery note DN-4471'], ['Delivered ' + M.long_day(order['sched']['delivery'])], [],
+            ['Item code', 'Description', 'Deliver to', 'Cases', 'Case price', 'Best before']]
+    missing = None
+    for line in order['lines']:
+        cases = line['cases']
+        price = by_sku[line['sku']][5]
+        if line['sku'] == 'TF-SC150' and line['shopName'] == 'High Street':
+            cases -= 1  # a case short
+            price = 2.25  # and a price rise
+        if missing is None and line['shopName'] == 'Station' and line['sku'] == 'TF-CC150':
+            missing = line  # not sent: vanilla came instead
+            continue
+        best = (dt.date(2026, 12, 5) + dt.timedelta(days=33)).strftime('%d/%m/%Y')
+        rows.append([line['sku'], line['name'], line['shopName'], str(cases), '%.2f' % (price * line['caseSize']), best])
+    if missing is not None:
+        rows.append(['TF-VA150', 'Vanilla fudge 150g', 'Station', str(missing['cases']), '%.2f' % (1.95 * 12), ''])
+    rows.append(['', 'Carriage', '', '', '0.00', ''])
+    rows.append(['', 'Total', '', '', '', ''])
+    os.makedirs(DELIVERIES, exist_ok=True)
+    write_csv(os.path.join(DELIVERIES, 'delivery-note-tollgate.csv'), rows)
+
+
 def templates():
     write_csv(os.path.join(TEMPLATES, "template-sales.csv"),
               [["Date", "Shop", "SKU", "Product", "Units sold"],
@@ -643,11 +681,13 @@ def main():
     write_csv(os.path.join(SAMPLE, "products.csv"), products_file())
     write_csv(os.path.join(SAMPLE, "suppliers.csv"), suppliers_file())
     write_csv(os.path.join(SAMPLE, "adjustments.csv"), adjustments_file())
+    delivery_note()
     manifest = {
         "about": "An invented three-shop sweet shop with a stockroom. Every name and number is made up.",
         "planDate": "2026-12-03",
         "files": ["high-street-till-items.csv", "station-daily-summary.csv", "market-hall-sheet.csv",
                   "stock-count.csv", "products.csv", "suppliers.csv", "adjustments.csv"],
+        "deliveryNote": "delivery-note-tollgate.csv",
         "seed": SEED,
     }
     with open(os.path.join(SAMPLE, "manifest.json"), "w", encoding="utf-8") as f:

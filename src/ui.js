@@ -6,7 +6,7 @@
   const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
   const h = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-  const VIEWS = ['files', 'shelves', 'moves', 'orders', 'send'];
+  const VIEWS = ['files', 'shelves', 'moves', 'orders', 'send', 'delivery'];
   const STATUS = {
     out: { label: 'Out of stock', tone: 'rasp' },
     short: { label: 'Runs short', tone: 'rasp' },
@@ -41,6 +41,7 @@
     done: {},
     drafted: {},
     lastExport: null,
+    goods: { supplier: '', note: null, orderFile: null, edits: {} },
   };
 
   // ----- small helpers -----
@@ -135,7 +136,7 @@
   }
 
   function autosave() {
-    const json = M.projectJSON({ files: state.files, choices: state.choices, settings: state.settings, savedAt: new Date().toISOString() });
+    const json = M.projectJSON({ files: state.files, choices: state.choices, settings: settingsToSave(), savedAt: new Date().toISOString() });
     if (json.length < 4500000) store('order-day:last-plan', json);
   }
 
@@ -148,6 +149,7 @@
     renderMoves();
     renderOrders();
     renderSend();
+    renderDelivery();
     showView(state.view, Object.assign({ animate: false }, opts || {}));
   }
 
@@ -177,6 +179,7 @@
       moves: { text: s.moves || s.sends ? plural(s.moves + s.sends, 'line') + ' to move' : 'Nothing to move', tone: s.moves || s.sends ? 'lemon' : 'mint' },
       orders: { text: real.length ? plural(real.length, 'order') + ', ' + money(s.totalP) : 'Nothing to order', tone: real.length ? 'lemon' : 'mint' },
       send: { text: doneCount() + ' of ' + todayItems().length + ' done', tone: doneCount() >= todayItems().length && todayItems().length ? 'mint' : '' },
+      delivery: deliveryTab(),
     };
   }
 
@@ -768,6 +771,118 @@
   }
 
   // ===================================================================
+  // 6. Delivery: check what arrived against the order
+  // ===================================================================
+  function deliveryState() {
+    const r = state.result;
+    const g = state.goods;
+    let order;
+    if (g.orderFile) {
+      order = M.orderFromCSV(g.orderFile.text);
+      if (order.error) return { error: order.error };
+    } else {
+      const real = r.orders.filter((x) => x.lines.length && !x.placeholder);
+      const o = real.find((x) => x.name === g.supplier) || real[0];
+      if (!o) return { empty: true };
+      g.supplier = o.name;
+      order = M.orderForCheck(r, o);
+    }
+    let received = {};
+    let extras = [];
+    let notes = [];
+    let noteFile = null;
+    if (g.note) {
+      noteFile = M.readFile(g.note.name, g.note.text, { kind: 'delivery', yearHint: r.planDate });
+      if (!noteFile.error) {
+        const m = M.matchDelivery(order, noteFile.records);
+        received = m.received;
+        extras = m.extras;
+        notes = m.notes;
+      }
+    } else {
+      for (const l of order.lines) received[l.key] = { units: l.units, damaged: 0, priceP: null };
+    }
+    for (const k of Object.keys(g.edits || {})) received[k] = Object.assign({ units: 0, damaged: 0, priceP: null }, received[k] || {}, g.edits[k]);
+    return { order: order, noteFile: noteFile, notes: notes, received: received, check: M.checkDelivery(order, received, extras, { currency: cur() }) };
+  }
+
+  function deliveryTab() {
+    const d = deliveryState();
+    if (d.error || d.empty) return { text: 'No order to check', tone: '' };
+    if (!state.goods.note && !Object.keys(state.goods.edits).length) return { text: 'Check on arrival', tone: '' };
+    return d.check.problems ? { text: plural(d.check.problems, 'thing') + ' to raise', tone: 'rasp' } : { text: 'Arrived as ordered', tone: 'mint' };
+  }
+
+  const GOODS_TONE = { ok: 'mint', short: 'rasp', missing: 'rasp', over: 'lilac', dearer: 'lemon', cheaper: 'mint', extra: 'lilac' };
+  const GOODS_WORD = { ok: 'As ordered', short: 'Short', missing: 'Not delivered', over: 'Over', dearer: 'Dearer', cheaper: 'Cheaper', extra: 'Not ordered' };
+
+  function renderDelivery() {
+    const r = state.result;
+    const root = $('#view-delivery');
+    const d = deliveryState();
+    const g = state.goods;
+    const real = r.orders.filter((x) => x.lines.length && !x.placeholder);
+    const picker = '<label class="field" style="max-width:340px"><span>Order to check</span><select data-act="goodsOrder">' +
+      real.map((o) => '<option' + (!g.orderFile && o.name === g.supplier ? ' selected' : '') + '>' + h(o.name) + '</option>').join('') +
+      (g.orderFile ? '<option selected value="__file">' + h(g.orderFile.name) + '</option>' : '') + '</select></label>';
+    const tools = '<div class="order-tools">' + picker +
+      '<div class="head-actions"><button type="button" class="btn" data-act="pickNote">' + (g.note ? 'Use another delivery note' : 'Load the delivery note') + '</button>' +
+      (g.note ? '<button type="button" class="btn quiet" data-act="clearNote">Type the counts instead</button>' : '') +
+      '<button type="button" class="btn quiet" data-act="pickOrder">Check an order saved earlier (CSV)</button></div></div>';
+    if (d.error || d.empty) {
+      root.innerHTML = '<div class="view-head"><div><h2>Delivery</h2><p class="view-lead">' + h(d.error || 'There is no order in this plan to check a delivery against.') + '</p></div></div>' + tools;
+      return;
+    }
+    const c = d.check;
+    const lead = !g.note && !Object.keys(g.edits).length
+      ? 'When the delivery arrives, load the supplier\'s delivery note or type what came. Every line starts as ordered, so you only change what is different.'
+      : M.deliverySummary(c, cur());
+    let html = '<div class="view-head"><div><h2>Delivery from ' + h(c.supplier) + '</h2><p class="view-lead">' + (c.delivery != null ? 'Due ' + h(M.longDay(c.delivery)) + '. ' : '') + h(lead) + '</p></div>' +
+      '<div><div class="total-big">' + (c.creditP > 0 ? money(c.creditP) : (c.problems ? plural(c.problems, 'issue') : 'All as ordered')) + '</div><div class="muted">' + (c.creditP > 0 ? 'to ask back as a credit' : '&nbsp;') + '</div></div></div>';
+    html += tools;
+    if (d.noteFile) {
+      const f = d.noteFile;
+      const why = Array.from(new Set(f.problems.map((p) => p.reason.toLowerCase()))).slice(0, 2).join('; ');
+      const meta = f.error ? f.error : M.plural(f.rowsRead, 'row') + ' read from ' + f.name + (f.rowsRead - f.rowsUsed ? ', ' + (f.rowsRead - f.rowsUsed) + ' left out (' + why + ')' : '') + '. ' + f.notes.concat(d.notes).join(' ');
+      html += '<div class="warn note"><span class="dot ' + (f.error ? 'tone-rasp' : 'tone-mint') + '"></span><span>' + h(meta) + '</span></div>';
+    }
+    let rows = '';
+    let lastShop = null;
+    for (const l of c.lines) {
+      const shop = l.shop || 'Stockroom';
+      if (shop !== lastShop) { rows += '<tr class="shop-row-head"><td colspan="6">' + h(shop) + '</td></tr>'; lastShop = shop; }
+      const tone = GOODS_TONE[l.status] || 'dust';
+      const got = d.received[l.key] || {};
+      rows += '<tr><td class="prod">' + h(l.name) + '<small>' + h(l.sku) + (l.issues.length ? ' · ' + h(l.issues.join('; ')) : '') + '</small></td>' +
+        '<td class="r">' + M.fmtUnits(l.ordered) + '</td>' +
+        '<td><label class="visually-hidden" for="rcv-' + h(l.key) + '">Received of ' + h(l.name) + '</label><input class="qty-in" type="number" min="0" step="1" id="rcv-' + h(l.key) + '" data-act="goodsField" data-field="units" data-key="' + h(l.key) + '" value="' + M.fmtUnits(l.delivered) + '"></td>' +
+        '<td class="hide-phone"><label class="visually-hidden" for="dmg-' + h(l.key) + '">Damaged or out of date</label><input class="qty-in" type="number" min="0" step="1" id="dmg-' + h(l.key) + '" data-act="goodsField" data-field="damaged" data-key="' + h(l.key) + '" value="' + M.fmtUnits(l.damaged) + '"></td>' +
+        '<td class="hide-phone"><label class="visually-hidden" for="prc-' + h(l.key) + '">Price charged a unit</label><input class="qty-in price-in" type="text" inputmode="decimal" id="prc-' + h(l.key) + '" data-act="goodsField" data-field="priceP" data-key="' + h(l.key) + '" value="' + (got.priceP != null ? M.plainMoney(Math.round(got.priceP)) : '') + '" placeholder="' + (l.costP != null ? M.plainMoney(l.costP) : '') + '"></td>' +
+        '<td><span class="pill tone-' + tone + '">' + h(GOODS_WORD[l.status] || l.status) + '</span></td></tr>';
+    }
+    for (const x of c.extras) {
+      rows += '<tr><td class="prod">' + h(x.name) + '<small>' + h((x.shop ? x.shop + ' · ' : '') + x.issues.join('; ')) + '</small></td><td class="r">0</td><td>' + M.fmtUnits(x.delivered) + (x.inCases ? (x.delivered === 1 ? ' case' : ' cases') : '') + '</td><td class="hide-phone"></td><td class="hide-phone"></td><td><span class="pill tone-lilac">Not ordered</span></td></tr>';
+    }
+    html += '<div class="panel" style="padding:6px 18px 14px"><table class="lines goods"><thead><tr><th>Product</th><th class="r">Ordered</th><th>Received</th><th class="hide-phone">Damaged or out of date</th><th class="hide-phone">Price a unit</th><th>Result</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    html += '<div class="docket-actions"><button type="button" class="btn primary" data-act="creditEml"' + (c.problems ? '' : ' disabled') + '>Email the supplier</button><button type="button" class="btn" data-act="copyCredit"' + (c.problems ? '' : ' disabled') + '>Copy the message</button>' +
+      '<button type="button" class="btn" data-act="goodsCsv">Goods-in record (CSV)</button>' + (Object.keys(g.edits).length ? '<button type="button" class="btn quiet" data-act="clearEdits">Undo what I typed</button>' : '') + '</div>';
+    root.innerHTML = html;
+  }
+
+  function readDeliveryFile(file) {
+    readAny(file).then((res) => {
+      const list = [].concat(res);
+      const got = list.find((x) => x.text.charCodeAt(0) !== 0);
+      if (!got) { toast('Could not read ' + file.name + '.'); return; }
+      state.goods.note = { name: got.name, text: got.text };
+      state.goods.edits = {};
+      renderDelivery();
+      renderTabs();
+      showView('delivery', { animate: false });
+    });
+  }
+
+  // ===================================================================
   // actions
   // ===================================================================
   function orderBySup(si) { return state.result.orders.find((o) => o.supplier === +si); }
@@ -887,6 +1002,21 @@
       }
       case 'tick': { const id = btn.getAttribute('data-id'); state.done[id] = !state.done[id]; renderSend(); renderTabs(); celebrateIfDone(); focusAfter('[data-act="tick"][data-id="' + cssEsc(id) + '"]'); break; }
       case 'savePlan': savePlan(); markDone(btn, 'save'); break;
+      case 'pickNote': $('#notePicker').click(); break;
+      case 'pickOrder': $('#orderPicker').click(); break;
+      case 'clearNote': state.goods.note = null; state.goods.edits = {}; renderDelivery(); renderTabs(); break;
+      case 'clearEdits': state.goods.edits = {}; renderDelivery(); renderTabs(); break;
+      case 'creditEml': case 'copyCredit': case 'goodsCsv': {
+        const d = deliveryState();
+        if (!d.check) return;
+        const nm = M.slug(d.check.supplier) + (d.check.delivery != null ? '-' + M.isoDay(d.check.delivery) : '');
+        if (name === 'creditEml') {
+          download('delivery-' + nm + '.eml', M.creditEml(d.check, cur(), r.settings.signature), 'message/rfc822');
+          finished('Saved delivery-' + nm + '.eml', 'Open it in your email app: it opens as a draft' + (d.check.email ? ' to ' + d.check.email : '') + ' listing what was short or different.');
+        } else if (name === 'copyCredit') copyText(M.creditText(d.check, cur(), r.settings.signature), 'The message to ' + d.check.supplier);
+        else { download('goods-in-' + nm + '.csv', M.goodsInCSV(d.check), 'text/csv;charset=utf-8'); finished('Saved goods-in-' + nm + '.csv', 'A record of what arrived, line by line, for your books.'); }
+        break;
+      }
       case 'adjAdd': {
         const a = { from: $('#adjFrom').value, to: $('#adjTo').value, shop: $('#adjShop').value, target: $('#adjTarget').value, change: $('#adjChange').value.trim(), label: $('#adjLabel').value.trim() };
         if (!M.adjustmentFromForm(a)) { toast('Check the dates and write the change like +30%, -20% or closed.'); return; }
@@ -945,10 +1075,15 @@
 
   function savePlan() {
     const r = state.result;
-    const json = M.projectJSON({ files: state.files, choices: state.choices, settings: state.settings, savedAt: new Date().toISOString() });
+    const json = M.projectJSON({ files: state.files, choices: state.choices, settings: settingsToSave(), savedAt: new Date().toISOString() });
     const name = 'order-day-plan-' + M.isoDay(r.planDate) + '.json';
     download(name, json, 'application/json');
     finished('Saved ' + name, 'Next time, open it with "Open a plan" at the top of the page, then drop in the new week\'s sales and count.');
+  }
+
+  // the delivery check travels in the plan file alongside the settings
+  function settingsToSave() {
+    return Object.assign({}, state.settings, { delivery: state.goods });
   }
 
   function openPlanText(text, name) {
@@ -957,6 +1092,9 @@
     state.files = p.files.map((f) => ({ name: f.name, text: f.text, kind: f.kind || null, mapping: f.mapping || null }));
     state.choices = Object.assign({ shopFor: {}, shopAliases: {}, productMatches: {}, stockrooms: {} }, p.choices);
     state.settings = Object.assign({ planDate: '', overrides: {}, extraAdjustments: [] }, p.settings);
+    const gd = state.settings.delivery;
+    delete state.settings.delivery;
+    state.goods = Object.assign({ supplier: '', note: null, orderFile: null, edits: {} }, gd && typeof gd === 'object' ? gd : {});
     state.isSample = false;
     state.done = {};
     state.drafted = {};
@@ -973,6 +1111,7 @@
     state.openFiles = {};
     state.lastExport = null;
     state.celebrated = false;
+    state.goods = { supplier: '', note: null, orderFile: null, edits: {} };
   }
 
   function uniqueName(name) {
@@ -1001,12 +1140,8 @@
     if (pb) pb.hidden = true;
   }
 
-  function readFiles(fileList) {
-    const files = Array.prototype.slice.call(fileList || []);
-    if (!files.length) return;
-    const plans = files.filter((f) => /\.json$/i.test(f.name));
-    const others = files.filter((f) => !/\.json$/i.test(f.name));
-    const readOne = (f) => new Promise((resolve) => {
+  function readAny(f) {
+    return new Promise((resolve) => {
       if (/\.(xlsx|xlsm)$/i.test(f.name)) {
         const rd = new FileReader();
         rd.onload = () => unzipParts(rd.result).then((parts) => {
@@ -1029,6 +1164,14 @@
       rd.onerror = () => resolve({ name: f.name, text: '\u0000unreadable' });
       rd.readAsText(f);
     });
+  }
+
+  function readFiles(fileList) {
+    const files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    const plans = files.filter((f) => /\.json$/i.test(f.name));
+    const others = files.filter((f) => !/\.json$/i.test(f.name));
+    const readOne = (f) => readAny(f).then((x) => x);
     if (plans.length) {
       readOne(plans[0]).then((p) => openPlanText(p.text, p.name));
       if (!others.length) return;
@@ -1103,10 +1246,14 @@
       if (announce !== false) toast('This browser cannot open the built-in sample. Drop your own files to start.');
       return Promise.resolve();
     }
-    return Promise.all(sample.files.map((f) => gunzipBase64(f.gz).then((text) => ({ name: f.name, text: text })))).then((files) => {
+    const noteJob = sample.delivery ? gunzipBase64(sample.delivery.gz) : Promise.resolve(null);
+    return Promise.all(sample.files.map((f) => gunzipBase64(f.gz).then((text) => ({ name: f.name, text: text }))).concat([noteJob])).then((all) => {
+      const noteText = all.pop();
+      const files = all;
       state.files = files.map((f) => ({ name: f.name, text: f.text, kind: null, mapping: null }));
       resetChoices();
       state.settings.planDate = sample.planDate;
+      state.goods = { supplier: sample.delivery ? sample.delivery.supplier : '', note: noteText ? { name: sample.delivery.name, text: noteText } : null, orderFile: null, edits: {} };
       state.isSample = true;
       recompute();
       if (announce) toast('The sample is back.');
@@ -1172,6 +1319,23 @@
       state.supplierFilter = t.value;
       renderShelves();
       drawChart();
+    } else if (a === 'goodsOrder') {
+      if (t.value === '__file') return;
+      state.goods.supplier = t.value;
+      state.goods.orderFile = null;
+      state.goods.edits = {};
+      if (state.goods.note && state.isSample && t.value !== 'Tollgate Fudge Kitchen') state.goods.note = null;
+      renderDelivery();
+      renderTabs();
+    } else if (a === 'goodsField') {
+      const k = t.getAttribute('data-key');
+      const field = t.getAttribute('data-field');
+      const e = Object.assign({}, state.goods.edits[k] || {});
+      if (field === 'priceP') { const n = M.parseNumber(t.value); e.priceP = n != null && n >= 0 ? n * 100 : null; } else { const n = M.parseNumber(t.value); e[field] = n != null && n >= 0 ? n : 0; }
+      state.goods.edits[k] = e;
+      renderDelivery();
+      renderTabs();
+      focusAfter('[data-act="goodsField"][data-key="' + cssEsc(k) + '"][data-field="' + field + '"]');
     } else if (a === 'budget') {
       state.settings.budgetP = parseBudget(t.value);
       recompute();
@@ -1207,6 +1371,23 @@
       if (!f) return;
       const rd = new FileReader();
       rd.onload = () => openPlanText(String(rd.result || ''), f.name);
+      rd.readAsText(f);
+    });
+    $('#notePicker').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readDeliveryFile(f); });
+    $('#orderPicker').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const text = String(rd.result || '');
+        const o = M.orderFromCSV(text);
+        if (o.error) { toast(o.error); return; }
+        state.goods.orderFile = { name: f.name, text: text };
+        state.goods.edits = {};
+        renderDelivery();
+        renderTabs();
+      };
       rd.readAsText(f);
     });
     $('#openPlanBtn').addEventListener('click', () => $('#planPicker').click());

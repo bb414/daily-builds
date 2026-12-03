@@ -343,6 +343,9 @@ table.lines { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .lines .prod { font-weight: 600; }
 .lines .prod small { display: block; color: var(--ink-3); font-weight: 400; }
 .lines tr.changed .prod::after { content: ' (changed by you)'; color: var(--lemon); font-weight: 400; font-size: 0.85rem; }
+.qty-in { width: 88px; min-height: 40px; padding: 6px 10px; text-align: right; }
+.price-in { width: 96px; }
+table.goods td { vertical-align: middle; }
 .stepper { display: inline-flex; align-items: center; border-radius: 9px; border: 1px solid var(--line); background: var(--night); }
 .stepper button { width: 40px; height: 40px; border: 0; background: transparent; color: var(--ink); font-size: 1.2rem; cursor: pointer; border-radius: 8px; }
 .stepper button:hover { background: var(--raised-2); }

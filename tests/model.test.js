@@ -509,3 +509,58 @@ test('a counted place with no sales is only taken for the stockroom when it is t
   const pasted = M.readFile('count.txt', readData('data/messy/stock-count-pasted-from-phone.txt'), {});
   assert.equal(pasted.rowsRead - pasted.rowsUsed, pasted.problems.length, 'the heading is not a row left out');
 });
+
+// ----- loop 2: checking a delivery -----
+const NOTE = readData('data/deliveries/delivery-note-tollgate.csv');
+const tollgate = () => M.orderForCheck(base, base.orders.find((o) => o.name === 'Tollgate Fudge Kitchen'));
+
+test('a delivery note is read in cases with prices per case', () => {
+  const note = M.readFile('note.csv', NOTE, { kind: 'delivery' });
+  assert.equal(note.kind, 'delivery');
+  assert.equal(note.rowsRead - note.rowsUsed, 2, 'carriage and total rows');
+  const sc = note.records.find((r) => r.sku === 'TF-SC150' && r.shop === 'High Street');
+  assert.ok(sc.inCases);
+  assert.ok(sc.pricePerCase);
+  assert.equal(sc.priceP, 2700);
+  assert.equal(M.readFile('note.csv', NOTE, {}).kind === 'delivery', false, 'only read as a note when asked');
+});
+
+test('the sample delivery: a case short and dearer, a line missing and a swap sent instead', () => {
+  const order = tollgate();
+  const note = M.readFile('note.csv', NOTE, { kind: 'delivery' });
+  const m = M.matchDelivery(order, note.records);
+  const c = M.checkDelivery(order, m.received, m.extras, { currency: '£' });
+  const by = (shop, sku) => c.lines.find((l) => l.shop === shop && l.sku === sku);
+  assert.equal(by('High Street', 'TF-SC150').status, 'short');
+  assert.equal(by('High Street', 'TF-SC150').diff, -12);
+  assert.equal(by('High Street', 'TF-SC150').chargedP, 225);
+  assert.equal(by('Station', 'TF-CC150').status, 'missing');
+  assert.equal(c.extras.length, 1);
+  assert.match(c.extras[0].issues[0], /perhaps sent in place of Clotted cream fudge 150g for Station/);
+  // 12 short at £2.25, 12 missing at £2.20 and 36 delivered at 15p over list
+  assert.equal(c.creditP, 12 * 225 + 12 * 220 + 36 * 15);
+  assert.match(M.deliverySummary(c, '£'), /^2 lines short \(24 units\), 1 price above your list and 1 item not on the order: ask for a credit of £58\.80\.$/);
+  const eml = M.creditEml(c, '£', 'Sam');
+  assert.match(eml, /^To: orders@tollgate-fudge\.example\r\nSubject: Our delivery on Saturday 5 December 2026/);
+  assert.match(eml, /credit note for £58\.80 \(£53\.40 for the missing stock and £5\.40 for the price difference\)/);
+  const csv = M.parseCSV(M.goodsInCSV(c)).rows.filter((r) => r.length > 1);
+  assert.equal(csv.length - 1, c.lines.length + c.extras.length);
+});
+
+test('counts typed in, damaged stock, and an order read back from its CSV', () => {
+  const order = tollgate();
+  const received = {};
+  for (const l of order.lines) received[l.key] = { units: l.units, damaged: 0, priceP: null };
+  const all = M.checkDelivery(order, received, [], {});
+  assert.equal(all.problems, 0);
+  assert.equal(M.deliverySummary(all, '£'), 'Everything on the order arrived as ordered.');
+  const k = order.lines[0].key;
+  received[k] = { units: order.lines[0].units, damaged: 3, priceP: null };
+  const dmg = M.checkDelivery(order, received, [], {});
+  assert.equal(dmg.lines[0].status, 'short');
+  assert.match(dmg.lines[0].issues[0], /3 short \(3 damaged or out of date\)/);
+  const o = base.orders.find((x) => x.name === 'Tollgate Fudge Kitchen');
+  const back = M.orderFromCSV(M.orderCSV(base, o));
+  same(back.lines.map((l) => [l.shop, l.sku, l.units, l.costP, l.caseSize]), order.lines.map((l) => [l.shop, l.sku, l.units, l.costP, l.caseSize]));
+  assert.match(M.orderFromCSV('a,b\n1,2\n').error, /not an order file/);
+});

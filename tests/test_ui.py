@@ -160,6 +160,26 @@ class AppTest(unittest.TestCase):
         self.assertIn('market-hall-sheet.xlsx', text)
         self.assertIn('Sales, one column per day. 31 rows read, all used', text)
 
+    def test_the_delivery_page_checks_the_sample_note(self):
+        page = self.open()
+        page.click('#tab-delivery')
+        lead = page.inner_text('#view-delivery .view-lead')
+        self.assertIn('ask for a credit of', lead)
+        self.assertIn('to raise', page.inner_text('#st-delivery'))
+        self.assertIn('Not ordered', page.inner_text('#view-delivery table'))
+        with page.expect_download() as d:
+            page.click('#view-delivery [data-act="creditEml"]')
+        self.assertIn('items short or different', open(d.value.path(), encoding='utf-8').read())
+        # typing the counts instead: everything starts as ordered
+        page.click('#view-delivery [data-act="clearNote"]')
+        self.assertIn('Every line starts as ordered', page.inner_text('#view-delivery .view-lead'))
+        first = page.query_selector('#view-delivery input[data-field="units"]')
+        first.fill('0')
+        first.press('Tab')
+        page.wait_for_timeout(200)
+        self.assertIn('Not delivered', page.inner_text('#view-delivery table'))
+        self.assertIn('1 line short', page.inner_text('#view-delivery .view-lead'))
+
     def test_a_saved_plan_reopens(self):
         page = self.open()
         page.click('#tab-orders')

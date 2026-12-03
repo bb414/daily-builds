@@ -10,5 +10,6 @@
     "suppliers.csv",
     "adjustments.csv"
   ],
+  "deliveryNote": "delivery-note-tollgate.csv",
   "seed": 20261203
 }

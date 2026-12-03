@@ -593,3 +593,61 @@ class WorkbookAgreementTest(unittest.TestCase):
                     'xl/worksheets/s.xml': '<worksheet><sheetData><row r="2"><c r="B2" t="s"><v>0</v></c><c r="C2" s="1"><v>46359</v></c>'
                                            '<c r="D2" s="2"><v>46360.75</v></c><c r="E2"><v>2.5</v></c><c r="F2" t="e"><v>#N/A</v></c>'
                                            '<c r="A2" t="s"><v>1</v></c></row><row r="4"/></sheetData></worksheet>'})
+
+
+NODE_DELIVERY = """
+const M = require('./tools/bundle').loadFromApp();
+let s = ''; process.stdin.on('data', (c) => { s += c; }); process.stdin.on('end', () => {
+  const job = JSON.parse(s);
+  const r = M.run(job.files, { settings: job.settings });
+  const out = [];
+  for (const o of r.orders.filter((x) => x.lines.length && !x.placeholder)) {
+    const order = M.orderForCheck(r, o);
+    const note = M.readFile(job.note.name, job.note.text, { kind: 'delivery' });
+    const m = M.matchDelivery(order, note.records);
+    const edits = job.edits || {};
+    for (const k of Object.keys(edits)) m.received[k] = Object.assign({ units: 0, damaged: 0, priceP: null }, m.received[k] || {}, edits[k]);
+    const c = M.checkDelivery(order, m.received, m.extras, { currency: '£' });
+    const back = M.orderFromCSV(M.orderCSV(r, o));
+    out.push({ order: order, note: { records: note.records, notes: note.notes, problems: note.problems }, matched: m, check: c,
+      summary: M.deliverySummary(c, '£'), csv: M.goodsInCSV(c), eml: M.creditEml(c, '£', 'Sam'), back: back });
+  }
+  process.stdout.write(JSON.stringify(out));
+});
+"""
+
+
+@unittest.skipUnless(HAVE_NODE, 'needs node and the built app')
+class DeliveryAgreementTest(unittest.TestCase):
+    """Checking a delivery gives the same lines, sums and messages in both languages."""
+
+    def check(self, note_text, edits=None):
+        job = sample_job()
+        job['note'] = {'name': 'note.csv', 'text': note_text}
+        job['edits'] = edits or {}
+        p = subprocess.run([NODE, '-e', NODE_DELIVERY], cwd=ROOT, input=json.dumps(job).encode('utf-8'),
+                           capture_output=True, check=True)
+        node = json.loads(p.stdout.decode('utf-8'))
+        result = M.run(job['files'], job['settings'])
+        mine = []
+        for o in [x for x in result['orders'] if x['lines'] and not x.get('placeholder')]:
+            order = M.order_for_check(result, o)
+            note = M.read_file('note.csv', note_text, {'kind': 'delivery'})
+            m = M.match_delivery(order, note['records'])
+            for k, e in (edits or {}).items():
+                m['received'][k] = {**{'units': 0, 'damaged': 0, 'priceP': None}, **m['received'].get(k, {}), **e}
+            c = M.check_delivery(order, m['received'], m['extras'], {'currency': '£'})
+            mine.append({'order': order, 'note': {'records': note['records'], 'notes': note['notes'],
+                                                  'problems': note['problems']}, 'matched': m, 'check': c,
+                         'summary': M.delivery_summary(c, '£'), 'csv': M.goods_in_csv(c),
+                         'eml': M.credit_eml(c, '£', 'Sam'), 'back': M.order_from_csv(M.order_csv(result, o))})
+        self.assertEqual(json.loads(json.dumps(mine)), node)
+
+    def test_the_sample_note_against_every_order(self):
+        self.check(read_text(os.path.join(ROOT, 'data', 'deliveries', 'delivery-note-tollgate.csv')))
+
+    def test_a_note_in_units_with_unit_prices_and_typed_changes(self):
+        note = ('Code;Item;Qty delivered;Unit;Price each\nTF-SC150;Salted caramel fudge;30;each;2.05\n'
+                'QL-SL200;Sherbet lemons 200g;5;cases;13.80\nLB-BR001;Brownie;12;;0.95\nXX-1;Mystery tin;2;;4\n'
+                'Total;;;;\n')
+        self.check(note, {'Tollgate Fudge Kitchen|High Street|TF-SC150': {'damaged': 4, 'priceP': 230}})

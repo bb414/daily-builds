@@ -44,6 +44,7 @@
     <button class="tab" role="tab" id="tab-moves" aria-controls="view-moves" aria-selected="false" data-view="moves"><span class="tab-no">3</span><span class="tab-text"><span class="tab-name">Moves</span><span class="tab-status" id="st-moves">&nbsp;</span></span></button>
     <button class="tab" role="tab" id="tab-orders" aria-controls="view-orders" aria-selected="false" data-view="orders"><span class="tab-no">4</span><span class="tab-text"><span class="tab-name">Orders</span><span class="tab-status" id="st-orders">&nbsp;</span></span></button>
     <button class="tab" role="tab" id="tab-send" aria-controls="view-send" aria-selected="false" data-view="send"><span class="tab-no">5</span><span class="tab-text"><span class="tab-name">Send</span><span class="tab-status" id="st-send">&nbsp;</span></span></button>
+    <button class="tab" role="tab" id="tab-delivery" aria-controls="view-delivery" aria-selected="false" data-view="delivery"><span class="tab-no">6</span><span class="tab-text"><span class="tab-name">Delivery</span><span class="tab-status" id="st-delivery">&nbsp;</span></span></button>
   </div>
 </nav>
 
@@ -54,6 +55,7 @@
   <section class="view" id="view-moves" role="tabpanel" aria-labelledby="tab-moves" hidden></section>
   <section class="view" id="view-orders" role="tabpanel" aria-labelledby="tab-orders" hidden></section>
   <section class="view" id="view-send" role="tabpanel" aria-labelledby="tab-send" hidden></section>
+  <section class="view" id="view-delivery" role="tabpanel" aria-labelledby="tab-delivery" hidden></section>
 </main>
 
 <footer class="foot">
@@ -63,6 +65,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <input type="file" id="filePicker" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.json,text/csv,text/plain" hidden>
 <input type="file" id="planPicker" accept=".json,application/json" hidden>
+<input type="file" id="notePicker" accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv,text/plain" hidden>
+<input type="file" id="orderPicker" accept=".csv,text/csv" hidden>
 <script id="sample" type="application/json">{{SAMPLE}}</script>
 <script>
 /*{{MODEL}}*/
