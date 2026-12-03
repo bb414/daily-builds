@@ -1,0 +1,20 @@
+{
+  "about": "Awkward inputs for the robustness tests in both languages: every one must give a clear message or a sensible plan, never a crash.",
+  "files": [
+    {"name": "header-only.csv", "text": "Date,Product,Qty\n"},
+    {"name": "only-blank-lines.csv", "text": "\n\n\r\n\n"},
+    {"name": "single-column.txt", "text": "hello\nworld\n"},
+    {"name": "zeros.csv", "text": "Date,Shop,SKU,Units sold\n2026-11-30,High Street,TF-SC150,0\n2026-12-01,High Street,TF-SC150,0\n2026-12-02,High Street,TF-SC150,0\n"},
+    {"name": "one-row.csv", "text": "Date,Shop,SKU,Units sold\n2026-12-02,Station,TF-VA150,3\n"},
+    {"name": "far-future.csv", "text": "Date,Shop,SKU,Units sold\n2099-01-01,High Street,TF-SC150,4\n"},
+    {"name": "huge.csv", "text": "Date,Shop,SKU,Units sold\n2026-12-01,High Street,FW-MC100,999999999\n2026-12-01,High Street,FW-DC100,1e9\n2026-12-02,High Street,FW-MC100,-5\n"},
+    {"name": "quoted-lines.csv", "text": "Date,Shop,Product,Units sold\n02/12/2026,\"High\nStreet\",\"Fudge, \"\"salted\"\" caramel 150g\",2\n"},
+    {"name": "tabs.tsv", "text": "Date\tLocation\tItem\tQty\n01/12/2026\tMarket Hall\tCola cubes 200g\t5\n02/12/2026\tMarket Hall\tCola cubes 200g\t4\n"},
+    {"name": "bad-products.csv", "text": "SKU,Product,Supplier,Case size,Cost price,Shelf life (days),Status\nTF-SC150,Salted caramel fudge 150g,Tollgate Fudge Kitchen,0,-1,abc,Active\nZZ-1,Mystery box,,twelve,,5,inactive\nZZ-2,Ghost line,Nowhere Ltd,6,1.00,,Active\n"},
+    {"name": "bad-suppliers.csv", "text": "Supplier,Order days,Lead time,Minimum order,Delivers to\nTollgate Fudge Kitchen,never,30 days,lots,the moon\nNowhere Ltd,Sun,0,0,Warehouse\n"},
+    {"name": "negative-stock.csv", "text": "Shop,SKU,On hand,Best before\nHigh Street,TF-SC150,-4,\nHigh Street,TF-SC150,5,31/02/2026\nHigh Street,FW-MC100,abc,\nNowhere,ZZ-2,3,\n"},
+    {"name": "czech.csv", "text": "Date,Shop,Product,Units sold\n2026-12-01,Náměstí,Hořká čokoláda,3\n2026-12-02,Náměstí,Hořká čokoláda,2\n"},
+    {"name": "czech-products.csv", "text": "SKU,Product,Supplier,Case size,Cost price\nCZ-1,Hořká čokoláda,Čokoládovna,10,1.20\n"},
+    {"name": "czech-stock.csv", "text": "Shop,Product,On hand\nNáměstí,hořká čokoláda,4\n"}
+  ]
+}

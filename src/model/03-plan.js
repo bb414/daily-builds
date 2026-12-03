@@ -33,7 +33,7 @@ function withDefaults(s) {
 
 function wordsIn(text) {
   return new Set(String(text || '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '')
-    .split(/[^a-z0-9]+/).filter(Boolean));
+    .split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).filter(Boolean));
 }
 
 // ----- assembling the files -------------------------------------------------

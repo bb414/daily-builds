@@ -681,3 +681,66 @@ class OutputsAgreementTest(unittest.TestCase):
 
     def test_other_currency_and_overrides(self):
         self.check(sample_job({'currency': 'S$', 'overrides': {'Tollgate Fudge Kitchen|High Street|TF-SC150': 0}}))
+
+
+with open(os.path.join(ROOT, 'tests', 'nasty_inputs.json'), encoding='utf-8') as _fh:
+    NASTY = json.load(_fh)['files']
+
+
+@unittest.skipUnless(HAVE_NODE, 'needs node and the built app')
+class NastyAgreementTest(unittest.TestCase):
+    """Awkward inputs give the same messages and plans in both languages."""
+
+    def compare(self, job, label):
+        node = json.loads(subprocess.run([NODE, os.path.join('tools', 'dump.js')], cwd=ROOT,
+                                         input=json.dumps(job).encode('utf-8'), capture_output=True,
+                                         check=True).stdout.decode('utf-8'))
+        mine = json.loads(json.dumps(dump(job)))
+        if mine != node:
+            self.fail(label + ': ' + str(first_difference(mine, node)))
+
+    def test_each_file_alone(self):
+        for f in NASTY:
+            self.compare({'files': [f], 'today': '2026-12-03'}, f['name'])
+
+    def test_all_mixed_with_the_sample(self):
+        self.compare(sample_job(files=SAMPLE + NASTY), 'mixed')
+
+
+class ExportsOpenTest(unittest.TestCase):
+    """Every exported file opens with the standard tools for its format."""
+
+    def test_formats(self):
+        import csv
+        import email
+        import io
+        import zipfile
+        result = M.run(sample_job()['files'], {'planDate': PLAN_DATE})
+        for text in (M.all_orders_csv(result), M.plan_csv(result), M.moves_csv(result), M.expiry_csv(result)):
+            rows = list(csv.reader(io.StringIO(text)))
+            self.assertGreater(len(rows), 1)
+            self.assertEqual(len(set(len(r) for r in rows)), 1, 'every row has the same number of columns')
+        for o in [x for x in result['orders'] if x['lines']]:
+            msg = email.message_from_string(M.order_eml(result, o))
+            self.assertEqual(msg['X-Unsent'], '1')
+            self.assertTrue(msg['Subject'].startswith('Order for delivery on'))
+            self.assertIn('Hello,', msg.get_payload())
+        ics = M.calendar_ics(result)
+        self.assertTrue(all(len(line.encode('utf-8')) <= 75 for line in ics.split('\r\n')))
+        unfolded = ics.replace('\r\n ', '')
+        self.assertEqual(unfolded.count('BEGIN:VEVENT'), unfolded.count('END:VEVENT'))
+        for line in unfolded.split('\r\n'):
+            if line:
+                self.assertRegex(line, r'^[A-Z-]+(;[A-Z-]+=[^:;]+)*:')
+        with zipfile.ZipFile(io.BytesIO(M.workbook_bytes(result))) as z:
+            self.assertIsNone(z.testzip())
+        try:
+            import openpyxl
+        except ImportError:
+            return
+        path = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'order-day-check.xlsx')
+        with open(path, 'wb') as fh:
+            fh.write(M.workbook_bytes(result))
+        wb = openpyxl.load_workbook(path, data_only=True)
+        self.assertEqual(wb.sheetnames, ['Orders', 'By supplier', 'Moves', 'Working'])
+        os.remove(path)

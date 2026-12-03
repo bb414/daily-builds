@@ -358,6 +358,8 @@ table.lines { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .lines tr.shop-row-head td { padding-top: 16px; font: 700 0.95rem/1.2 var(--display); color: var(--ink-2); border-bottom: 0; }
 .lines .prod { font-weight: 600; }
 .lines .prod small { display: block; color: var(--ink-3); font-weight: 400; }
+.lines tr.removed .prod { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--dust); }
+.lines tr.removed small { text-decoration: none; }
 .lines tr.changed .prod::after { content: ' (changed by you)'; color: var(--lemon); font-weight: 400; font-size: 0.85rem; }
 .qty-in { width: 88px; min-height: 40px; padding: 6px 10px; text-align: right; }
 .price-in { width: 96px; }
@@ -1146,7 +1148,8 @@ function nameTokens(name) {
     return ' ' + n + unit + ' ';
   });
   s = s.replace(/%/g, ' ');
-  const raw = s.split(/[^a-z0-9.]+/).filter(Boolean).map((t) => t.replace(/^\.+|\.+$/g, '')).filter(Boolean);
+  // letters beyond English (Czech, Chinese and so on) count as letters too
+  const raw = s.split(/[^a-z0-9.\u00c0-\u1fff\u2070-\uffff]+/).filter(Boolean).map((t) => t.replace(/^\.+|\.+$/g, '')).filter(Boolean);
   const words = [];
   const sizes = [];
   for (const t0 of raw) {
@@ -1231,7 +1234,7 @@ const STOCKROOM_WORDS = ['stockroom', 'stock room', 'store room', 'storeroom', '
 
 function shopKey(name) {
   const s = String(name == null ? '' : name).toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '');
-  const words = s.split(/[^a-z0-9]+/).filter((w) => w && !SHOP_GENERIC.has(w));
+  const words = s.split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).filter((w) => w && !SHOP_GENERIC.has(w));
   return words.join(' ') || s.trim();
 }
 
@@ -1697,6 +1700,10 @@ function readFile(name, text, opts) {
   if (titles.length) out.shopHint = titles.join(' ') + ' ' + name;
   const body = rows.slice(det.headerRow + 1);
   const firstRow = det.headerRow + 2; // 1-based row numbers as a spreadsheet shows them
+  if (!body.some((r) => !isBlankRow(r))) {
+    out.error = 'There is nothing under the headings in this file.';
+    return out;
+  }
   if (!hasRequired(out.mapping, out.kind) && out.layout === 'long') {
     const missing = REQUIRED[out.kind].filter((alts) => !alts.some((r) => out.mapping[r] != null))
       .map((alts) => alts.map((r) => ROLE_LABELS[r]).join(' or '));
@@ -2324,7 +2331,7 @@ function withDefaults(s) {
 
 function wordsIn(text) {
   return new Set(String(text || '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '')
-    .split(/[^a-z0-9]+/).filter(Boolean));
+    .split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).filter(Boolean));
 }
 
 // ----- assembling the files -------------------------------------------------
@@ -5192,6 +5199,15 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = OrderDay
         '<td class="r hide-phone">' + l.units + '</td><td class="r">' + (l.lineP != null ? money(l.lineP) : '<span class="muted">no cost</span>') + '</td>' +
         '<td class="r">' + (l.overridden ? '<button type="button" class="why-btn" data-act="reset" data-key="' + h(l.key) + '">Undo</button>' : '') + '</td></tr>';
       if (open) rows += '<tr class="why-row"><td colspan="5"><ul class="grow" style="transform-origin:top left">' + l.reasons.map((t) => '<li>' + h(t) + '</li>').join('') + '</ul></td></tr>';
+    }
+    // lines taken off by hand stay listed so they can be put back
+    const ov = state.settings.overrides || {};
+    for (const k of Object.keys(ov)) {
+      if (ov[k] !== 0 || k.indexOf(o.name + '|') !== 0) continue;
+      const parts = k.split('|');
+      const prod = r.products.find((p) => (p.sku || p.name) === parts[2]);
+      rows += '<tr class="removed"><td class="prod">' + h(prod ? prod.name : parts[2]) + '<small>' + h(parts[1] === '*' ? 'for all shops' : 'for ' + parts[1]) + ' · taken off by you</small></td>' +
+        '<td colspan="3"></td><td class="r"><button type="button" class="why-btn" data-act="reset" data-key="' + h(k) + '">Put it back</button></td></tr>';
     }
     const notes = o.notes.length ? '<ul class="docket-notes">' + o.notes.map((n) => '<li>' + h(n) + '</li>').join('') + '</ul>' : '';
     const drafted = !!state.drafted[o.name];

@@ -277,7 +277,8 @@ function nameTokens(name) {
     return ' ' + n + unit + ' ';
   });
   s = s.replace(/%/g, ' ');
-  const raw = s.split(/[^a-z0-9.]+/).filter(Boolean).map((t) => t.replace(/^\.+|\.+$/g, '')).filter(Boolean);
+  // letters beyond English (Czech, Chinese and so on) count as letters too
+  const raw = s.split(/[^a-z0-9.\u00c0-\u1fff\u2070-\uffff]+/).filter(Boolean).map((t) => t.replace(/^\.+|\.+$/g, '')).filter(Boolean);
   const words = [];
   const sizes = [];
   for (const t0 of raw) {
@@ -362,7 +363,7 @@ const STOCKROOM_WORDS = ['stockroom', 'stock room', 'store room', 'storeroom', '
 
 function shopKey(name) {
   const s = String(name == null ? '' : name).toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '');
-  const words = s.split(/[^a-z0-9]+/).filter((w) => w && !SHOP_GENERIC.has(w));
+  const words = s.split(/[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+/).filter((w) => w && !SHOP_GENERIC.has(w));
   return words.join(' ') || s.trim();
 }
 

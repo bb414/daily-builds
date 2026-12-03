@@ -343,6 +343,8 @@ table.lines { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .lines tr.shop-row-head td { padding-top: 16px; font: 700 0.95rem/1.2 var(--display); color: var(--ink-2); border-bottom: 0; }
 .lines .prod { font-weight: 600; }
 .lines .prod small { display: block; color: var(--ink-3); font-weight: 400; }
+.lines tr.removed .prod { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--dust); }
+.lines tr.removed small { text-decoration: none; }
 .lines tr.changed .prod::after { content: ' (changed by you)'; color: var(--lemon); font-weight: 400; font-size: 0.85rem; }
 .qty-in { width: 88px; min-height: 40px; padding: 6px 10px; text-align: right; }
 .price-in { width: 96px; }

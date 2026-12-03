@@ -637,3 +637,36 @@ test('each shop\'s week lists what arrives, what moves and what to watch', () =>
   assert.match(station, /van from Stockroom/);
   for (const m of base.moves.filter((x) => x.from === 1)) assert.ok(station.indexOf('Send ' + M.fmtUnits(m.qty) + ' ' + base.products[m.product].name) >= 0);
 });
+
+// ----- loop 6: awkward inputs never crash, alone or mixed with the sample -----
+const NASTY = JSON.parse(readData('tests/nasty_inputs.json')).files;
+
+test('every awkward file on its own gives a clear result, never a crash', () => {
+  for (const f of NASTY) {
+    const r = M.run([f], { today: day('2026-12-03') });
+    assert.ok(r.files[0].error || r.files[0].kind, f.name);
+    M.canonical(r);
+    M.planCSV(r);
+    M.calendarICS(r);
+    M.workbookParts(r);
+    M.shopBriefings(r);
+  }
+  assert.match(M.run([NASTY[0]], {}).files[0].error, /nothing under the headings/);
+  assert.match(M.run([NASTY[1]], {}).files[0].error, /empty/);
+});
+
+test('awkward files mixed with the sample still give a sensible plan', () => {
+  const r = M.run(sample.files.concat(NASTY), { settings: { planDate: SAMPLE_DATE } });
+  assert.ok(r.orders.some((o) => o.lines.length));
+  for (const o of r.orders) for (const l of o.lines) {
+    assert.ok(Number.isInteger(l.cases) && l.cases > 0);
+    assert.ok(Number.isFinite(l.lineP || 0));
+  }
+  for (const l of r.lines) assert.ok(Number.isFinite(l.rate) && l.rate >= 0, r.products[l.product].name);
+  const huge = r.files.find((f) => f.name === 'huge.csv');
+  assert.ok(huge.problems.some((p) => /1e9/.test(p.reason)));
+  const czech = M.run(NASTY.filter((f) => /^czech/.test(f.name)), { settings: { planDate: '2026-12-03' } });
+  assert.equal(czech.data.unmatched.length, 0);
+  assert.equal(czech.lines.length, 1);
+  assert.equal(czech.shops[0].name, 'Náměstí');
+});

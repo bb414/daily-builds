@@ -734,7 +734,8 @@ EXPANSIONS = {'choc': 'chocolate', 'chocs': 'chocolates', 'mill': 'millionaires'
 
 _QUOTES = js_re('[\'\u2019`]', 'g')
 _NUMBER_UNIT = js_re(r'(\d+(?:\.\d+)?)\s*(kg|g|gr|grams?|ml|cl|l|litres?|oz)\b', 'g')
-_NOT_TOKEN = js_re(r'[^a-z0-9.]+')
+# letters beyond English (Czech, Chinese and so on) count as letters too
+_NOT_TOKEN = js_re(r'[^a-z0-9.\u00c0-\u1fff\u2070-\uffff]+')
 _SIZE = js_re(r'^\d+(\.\d+)?(kg|g|ml|cl|l|oz)$')
 
 
@@ -853,7 +854,7 @@ STOCKROOM_WORDS = ['stockroom', 'stock room', 'store room', 'storeroom', 'wareho
                    'depot', 'central', 'hq', 'head office', 'distribution', 'stores']
 
 _SHOP_QUOTES = js_re('[\'\u2019]', 'g')
-_NOT_ALNUM = js_re(r'[^a-z0-9]+')
+_NOT_ALNUM = js_re(r'[^a-z0-9\u00c0-\u1fff\u2070-\uffff]+')
 _NOT_LETTERS = js_re(r'[^a-z]+', 'g')
 
 
@@ -1445,6 +1446,9 @@ def read_file(name, text, opts=None):
         out['shopHint'] = ' '.join(titles) + ' ' + name
     body = rows[det['headerRow'] + 1:]
     first_row = det['headerRow'] + 2  # 1-based row numbers as a spreadsheet shows them
+    if not any(not is_blank_row(r) for r in body):
+        out['error'] = 'There is nothing under the headings in this file.'
+        return out
     if not has_required(out['mapping'], out['kind']) and out['layout'] == 'long':
         missing = [' or '.join(ROLE_LABELS[r] for r in alts) for alts in REQUIRED[out['kind']]
                    if not any(out['mapping'].get(r) is not None for r in alts)]

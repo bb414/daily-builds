@@ -748,6 +748,15 @@
         '<td class="r">' + (l.overridden ? '<button type="button" class="why-btn" data-act="reset" data-key="' + h(l.key) + '">Undo</button>' : '') + '</td></tr>';
       if (open) rows += '<tr class="why-row"><td colspan="5"><ul class="grow" style="transform-origin:top left">' + l.reasons.map((t) => '<li>' + h(t) + '</li>').join('') + '</ul></td></tr>';
     }
+    // lines taken off by hand stay listed so they can be put back
+    const ov = state.settings.overrides || {};
+    for (const k of Object.keys(ov)) {
+      if (ov[k] !== 0 || k.indexOf(o.name + '|') !== 0) continue;
+      const parts = k.split('|');
+      const prod = r.products.find((p) => (p.sku || p.name) === parts[2]);
+      rows += '<tr class="removed"><td class="prod">' + h(prod ? prod.name : parts[2]) + '<small>' + h(parts[1] === '*' ? 'for all shops' : 'for ' + parts[1]) + ' · taken off by you</small></td>' +
+        '<td colspan="3"></td><td class="r"><button type="button" class="why-btn" data-act="reset" data-key="' + h(k) + '">Put it back</button></td></tr>';
+    }
     const notes = o.notes.length ? '<ul class="docket-notes">' + o.notes.map((n) => '<li>' + h(n) + '</li>').join('') + '</ul>' : '';
     const drafted = !!state.drafted[o.name];
     return '<article class="panel docket ' + (motionOn() ? 'enter' : '') + '" style="--delay:' + (i * 60) + 'ms" data-sup="' + o.supplier + '" id="docket-' + o.supplier + '">' +

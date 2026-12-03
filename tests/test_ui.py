@@ -106,6 +106,11 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.inner_text('.total-big'), before)
         page.click('#view-orders [data-act="why"] >> nth=0')
         self.assertTrue(page.is_visible('#view-orders .why-row li'))
+        # taking a one-case line off leaves it listed, ready to put back
+        page.click('#view-orders [data-act="step"][data-d="-1"] >> nth=0')
+        self.assertTrue(page.is_visible('#view-orders tr.removed'))
+        page.click('#view-orders tr.removed [data-act="reset"]')
+        self.assertEqual(page.inner_text('.total-big'), before)
 
     def test_downloads_are_the_files_they_say(self):
         page = self.open()

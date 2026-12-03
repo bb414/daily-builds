@@ -347,6 +347,10 @@ function readFile(name, text, opts) {
   if (titles.length) out.shopHint = titles.join(' ') + ' ' + name;
   const body = rows.slice(det.headerRow + 1);
   const firstRow = det.headerRow + 2; // 1-based row numbers as a spreadsheet shows them
+  if (!body.some((r) => !isBlankRow(r))) {
+    out.error = 'There is nothing under the headings in this file.';
+    return out;
+  }
   if (!hasRequired(out.mapping, out.kind) && out.layout === 'long') {
     const missing = REQUIRED[out.kind].filter((alts) => !alts.some((r) => out.mapping[r] != null))
       .map((alts) => alts.map((r) => ROLE_LABELS[r]).join(' or '));
