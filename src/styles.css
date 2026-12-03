@@ -271,7 +271,8 @@ details.more[open] > summary::before { transform: rotate(45deg); }
 table.shelf { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 520px; }
 .shelf th, .shelf td { padding: 0; border-bottom: 1px solid var(--line-soft); }
 .shelf thead th { position: sticky; top: 0; background: var(--raised); color: var(--ink-2); font: 700 0.92rem/1.2 var(--display); text-align: left; padding: 12px 12px; z-index: 1; }
-.shelf tbody th { text-align: left; font-weight: 600; padding: 8px 12px; min-width: 190px; }
+.shelf tbody th { text-align: left; font-weight: 600; padding: 8px 12px; min-width: 190px; position: sticky; left: 0; background: var(--panel); z-index: 1; }
+.shelf thead th:first-child { left: 0; z-index: 2; }
 .shelf tbody th small { display: block; color: var(--ink-3); font-weight: 400; font-size: 0.82rem; }
 .shelf tr.group th { background: var(--wall); color: var(--ink-3); font: 700 0.85rem/1 var(--display); padding: 12px 12px 8px; }
 .cell {
@@ -422,6 +423,7 @@ table.goods td { vertical-align: middle; }
 @keyframes rise { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
 .motion .enter { animation: enter var(--dur, 260ms) var(--ease-in) both; animation-delay: var(--delay, 0ms); }
 @keyframes enter { from { transform: translate(var(--from-x, 0), var(--from-y, 10px)); opacity: 0; } to { transform: none; opacity: 1; } }
+.motion .await { opacity: 0; transform: translateY(18px); }
 .motion .grow { animation: grow 240ms var(--ease-in) both; }
 @keyframes grow { from { transform: scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
 .motion .stamp:not([hidden]) { animation: stamp 320ms var(--ease-in) both; }
@@ -457,6 +459,12 @@ table.goods td { vertical-align: middle; }
   .today li { grid-template-columns: 34px minmax(0, 1fr); }
   .today li .btn { grid-column: 2; justify-self: start; }
   .stamp { top: 18px; right: 14px; }
+  .legend { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter) 6px; scrollbar-width: none; }
+  .filter { min-height: 44px; flex: none; }
+  .why-btn, .checks .link.small, .templates .link { min-height: 44px; }
+  .stepper button { width: 44px; height: 44px; }
+  .shelf tbody th { min-width: 140px; max-width: 150px; }
+  .qty-in { width: 72px; }
 }
 
 /* ----- print: the orders and pick lists on paper ----- */
@@ -472,6 +480,6 @@ table.goods td { vertical-align: middle; }
   .stamp { display: none; }
   .print-one .docket:not(.print-me) { display: none !important; }
   .perf { display: none; }
-  .enter, .grow { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .enter, .grow, .await { animation: none !important; opacity: 1 !important; transform: none !important; }
   a { color: #111; }
 }

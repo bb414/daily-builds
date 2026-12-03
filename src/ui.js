@@ -204,6 +204,14 @@
       tab.tabIndex = sel ? 0 : -1;
       $('#view-' + name).hidden = !sel;
     }
+    // keep the chosen step in sight on a narrow screen
+    const inner = $('#rail .rail-inner');
+    const tabEl = $('#tab-' + v);
+    if (inner && tabEl && inner.scrollWidth > inner.clientWidth) {
+      const left = tabEl.offsetLeft - 16;
+      const right = tabEl.offsetLeft + tabEl.offsetWidth + 16 - inner.clientWidth;
+      if (inner.scrollLeft > left) inner.scrollLeft = left; else if (inner.scrollLeft < right) inner.scrollLeft = right;
+    }
     if (o.animate && motionOn()) {
       const kids = $$('#view-' + v + ' > *');
       kids.forEach((k, i) => {
@@ -221,6 +229,34 @@
       window.scrollTo({ top: top, behavior: motionOn() ? 'smooth' : 'auto' });
     }
     if (v === 'shelves') drawChart();
+    watchSections(v);
+  }
+
+  // Sections further down a page ease in as they reach the screen. Only with motion on,
+  // and only for what is below the fold when the page is drawn, so nothing already in
+  // view waits; printing and reduced motion show everything at once.
+  let sectionObserver = null;
+  function watchSections(v) {
+    if (!motionOn() || typeof IntersectionObserver === 'undefined') return;
+    if (!sectionObserver) {
+      sectionObserver = new IntersectionObserver((entries) => {
+        let k = 0;
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          const el = e.target;
+          sectionObserver.unobserve(el);
+          el.style.setProperty('--delay', (k++ * 50) + 'ms');
+          el.style.setProperty('--from-x', '0px');
+          el.style.setProperty('--from-y', '18px');
+          el.classList.remove('await');
+          el.classList.add('enter');
+        }
+      }, { rootMargin: '0px 0px -40px 0px' });
+    }
+    const fold = window.innerHeight;
+    for (const el of $$('#view-' + v + ' .section, #view-' + v + ' .docket, #view-' + v + ' .brief')) {
+      if (el.getBoundingClientRect().top > fold) { el.classList.add('await'); sectionObserver.observe(el); }
+    }
   }
 
   // ===================================================================
@@ -351,13 +387,14 @@
     return '<div class="section"><h3>Shops and stockroom</h3><p class="sub">Shops are worked out from your files, with different spellings joined up. A place that is counted but never sells anything is treated as a stockroom.</p>' +
       '<div class="panel shops">' + r.shops.map((s, i) => {
         const pat = r.patterns[i];
-        let meta = s.isStockroom ? 'Stockroom: stock is sent to the shops from here.' : (s.first != null ? 'Sales ' + M.shortDay(s.first) + ' to ' + M.shortDay(s.last) : 'No sales');
+        let meta = s.isStockroom ? 'Stockroom: stock goes out to the shops from here' : (s.first != null ? 'Sales ' + M.shortDay(s.first) + ' to ' + M.shortDay(s.last) : 'No sales');
         if (!s.isStockroom && pat) {
           const shut = pat.closedWd.map((c, wd) => (c ? M.WEEKDAYS[wd] + 's' : null)).filter(Boolean);
           if (shut.length) meta += '; closed on ' + shut.join(' and ');
         }
         meta += s.counted ? '; counted' : '; no stock count';
         if (s.spellings.length > 1) meta += '; also written ' + s.spellings.filter((x) => x !== s.name).join(', ');
+        meta += '.';
         return '<div class="shop-row"><div><b>' + h(s.name) + '</b><div class="meta">' + h(meta) + '</div></div>' +
           '<label class="check"><input type="checkbox" data-act="room" data-shop="' + h(s.name) + '"' + (s.isStockroom ? ' checked' : '') + '> Stockroom</label></div>';
       }).join('') + '</div></div>';
@@ -383,7 +420,7 @@
       '<label class="field"><span>Shop</span><select id="adjShop"><option value="">Every shop</option>' + r.shops.filter((s) => !s.isStockroom).map((s) => '<option>' + h(s.name) + '</option>').join('') + '</select></label>' +
       '<label class="field"><span>Applies to</span><select id="adjTarget"><option value="">Everything</option>' + cats.map((c) => '<option>' + h(c) + '</option>').join('') +
       r.products.map((p) => '<option value="' + h(p.sku || p.name) + '">' + h(p.name) + '</option>').join('') + '</select></label>' +
-      '<label class="field"><span>Change <span class="hint">e.g. +30%, -20%, closed</span></span><input type="text" id="adjChange" value="+30%"></label>' +
+      '<label class="field"><span>Change <span class="hint">pick or type, e.g. +30% or closed</span></span><input type="text" id="adjChange" value="+30%" list="changeList"><datalist id="changeList"><option value="+10%"><option value="+20%"><option value="+30%"><option value="+50%"><option value="x2"><option value="-20%"><option value="-50%"><option value="closed"></datalist></label>' +
       '<label class="field"><span>Note</span><input type="text" id="adjLabel" placeholder="Christmas market"></label>' +
       '</div><div style="margin-top:14px"><button type="button" class="btn primary" data-act="adjAdd">Add this change</button></div></div></details>';
   }
@@ -1173,6 +1210,11 @@
     const before = state.files.length;
     for (const f of list) state.files.push({ name: uniqueName(f.name), text: f.text, kind: f.kind || null, mapping: null });
     state.view = 'files';
+    const big = list.reduce((a, f) => a + f.text.length, 0) > 400000;
+    if (big) { toast('Reading ' + plural(list.length, 'file') + ' and working out the plan...'); setTimeout(() => finishAdding(before), 40); } else finishAdding(before);
+  }
+
+  function finishAdding(before) {
     recompute();
     // new rows come out of the drop zone
     if (motionOn()) {
