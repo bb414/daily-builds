@@ -1,0 +1,117 @@
+Location,SKU,Product,On hand,Best before,On order,Counted
+High Street,TF-SC150,Salted caramel fudge 150g,7,29/12/2026,,2026-12-02
+High Street,TF-VA150,Vanilla fudge 150g,28,03/01/2027,,2026-12-02
+High Street,TF-RR150,Rum and raisin fudge 150g,2,31/12/2026,,2026-12-02
+High Street,TF-CO150,Chocolate orange fudge 150g,15,23/12/2026,,2026-12-02
+High Street,TF-CC150,Clotted cream fudge 150g,20,04/01/2027,,2026-12-02
+High Street,TF-GT300,Fudge gift tin 300g,3,23/01/2027,,2026-12-02
+High Street,FW-MC100,Milk chocolate bar 100g,23,,,2026-12-02
+High Street,FW-DC100,Dark chocolate 70% bar 100g,12,,,2026-12-02
+High Street,FW-HP100,Hazelnut praline bar 100g,4,,,2026-12-02
+High Street,FW-SS100,Sea salt caramel bar 100g,10,,,2026-12-02
+High Street,FW-CN050,Chocolate coins net 50g,29,,,2026-12-02
+High Street,FW-HC250,Hot chocolate tin 250g,13,,,2026-12-02
+High Street,FW-TB200,Truffle selection box 200g,13,,,2026-12-02
+High Street,FW-AC001,Chocolate advent calendar,6,,,2026-12-02
+High Street,FW-EF330,Sparkling elderflower 330ml,4,,,2026-12-02
+High Street,FW-CS275,Cream soda 275ml,10,,,2026-12-02
+High Street,LB-BR001,Chocolate brownie,6,04/12/2026,12,2026-12-02
+High Street,LB-RM006,Raspberry macarons (6),2,04/12/2026,,2026-12-02
+High Street,LB-PM006,Pistachio macarons (6),2,03/12/2026,,2026-12-02
+High Street,LB-GB001,Gingerbread biscuit,6,07/12/2026,,2026-12-02
+High Street,LB-MS001,Millionaire's shortbread slice,4,04/12/2026,12,2026-12-02
+High Street,QL-SL200,Sherbet lemons 200g,25,,,2026-12-02
+High Street,QL-RC200,Rhubarb and custard 200g,11,,,2026-12-02
+High Street,QL-CC200,Cola cubes 200g,22,,,2026-12-02
+High Street,QL-PD200,Pear drops 200g,6,,,2026-12-02
+High Street,QL-MH200,Mint humbugs 200g,17,,,2026-12-02
+High Street,QL-SB200,Strawberry bonbons 200g,15,,,2026-12-02
+High Street,QL-LA200,Liquorice allsorts 200g,6,,,2026-12-02
+High Street,QL-PB150,Peanut brittle 150g,9,,,2026-12-02
+High Street,QL-FC150,Fizzy cola bottles 150g,11,,,2026-12-02
+High Street,QL-CN006,Candy canes (6),21,,,2026-12-02
+Station,TF-SC150,Salted caramel fudge 150g,15,01/01/2027,,2026-12-02
+Station,TF-VA150,Vanilla fudge 150g,24,04/01/2027,,2026-12-02
+Station,TF-RR150,Rum and raisin fudge 150g,6,25/12/2026,,2026-12-02
+Station,TF-CO150,Chocolate orange fudge 150g,18,23/12/2026,,2026-12-02
+Station,TF-CC150,Clotted cream fudge 150g,13,27/12/2026,,2026-12-02
+Station,TF-GT300,Fudge gift tin 300g,5,26/01/2027,,2026-12-02
+Station,FW-MC100,Milk chocolate bar 100g,20,,,2026-12-02
+Station,FW-DC100,Dark chocolate 70% bar 100g,7,,,2026-12-02
+Station,FW-HP100,Hazelnut praline bar 100g,4,,,2026-12-02
+Station,FW-SS100,Sea salt caramel bar 100g,5,,,2026-12-02
+Station,FW-CN050,Chocolate coins net 50g,17,,,2026-12-02
+Station,FW-HC250,Hot chocolate tin 250g,10,,,2026-12-02
+Station,FW-TB200,Truffle selection box 200g,8,,,2026-12-02
+Station,FW-AC001,Chocolate advent calendar,6,,,2026-12-02
+Station,FW-EF330,Sparkling elderflower 330ml,12,,,2026-12-02
+Station,FW-CS275,Cream soda 275ml,8,,,2026-12-02
+Station,LB-BR001,Chocolate brownie,4,03/12/2026,12,2026-12-02
+Station,LB-BR001,Chocolate brownie,6,05/12/2026,,2026-12-02
+Station,LB-RM006,Raspberry macarons (6),13,04/12/2026,,2026-12-02
+Station,LB-PM006,Pistachio macarons (6),1,04/12/2026,,2026-12-02
+Station,LB-GB001,Gingerbread biscuit,4,06/12/2026,,2026-12-02
+Station,LB-MS001,Millionaire's shortbread slice,4,03/12/2026,,2026-12-02
+Station,QL-SL200,Sherbet lemons 200g,20,,,2026-12-02
+Station,QL-RC200,Rhubarb and custard 200g,21,,,2026-12-02
+Station,QL-CC200,Cola cubes 200g,8,,,2026-12-02
+Station,QL-PD200,Pear drops 200g,4,,,2026-12-02
+Station,QL-MH200,Mint humbugs 200g,3,,,2026-12-02
+Station,QL-SB200,Strawberry bonbons 200g,10,,,2026-12-02
+Station,QL-LA200,Liquorice allsorts 200g,1,,,2026-12-02
+Station,QL-PB150,Peanut brittle 150g,10,,,2026-12-02
+Station,QL-FC150,Fizzy cola bottles 150g,15,,,2026-12-02
+Station,QL-CN006,Candy canes (6),10,,,2026-12-02
+Market Hall,TF-SC150,Salted caramel fudge 150g,19,27/12/2026,,2026-12-02
+Market Hall,TF-SC150,Salted caramel fudge 150g,12,04/01/2027,,2026-12-02
+Market Hall,TF-VA150,Vanilla fudge 150g,14,04/01/2027,,2026-12-02
+Market Hall,TF-RR150,Rum and raisin fudge 150g,26,23/12/2026,,2026-12-02
+Market Hall,TF-CO150,Chocolate orange fudge 150g,18,25/12/2026,,2026-12-02
+Market Hall,TF-CC150,Clotted cream fudge 150g,24,27/12/2026,,2026-12-02
+Market Hall,TF-GT300,Fudge gift tin 300g,10,21/01/2027,,2026-12-02
+Market Hall,FW-MC100,Milk chocolate bar 100g,13,,,2026-12-02
+Market Hall,FW-DC100,Dark chocolate 70% bar 100g,13,,,2026-12-02
+Market Hall,FW-HP100,Hazelnut praline bar 100g,5,,,2026-12-02
+Market Hall,FW-SS100,Sea salt caramel bar 100g,11,,,2026-12-02
+Market Hall,FW-CN050,Chocolate coins net 50g,5,,,2026-12-02
+Market Hall,FW-HC250,Hot chocolate tin 250g,14,,,2026-12-02
+Market Hall,FW-TB200,Truffle selection box 200g,6,,,2026-12-02
+Market Hall,FW-AC001,Chocolate advent calendar,5,,,2026-12-02
+Market Hall,FW-EF330,Sparkling elderflower 330ml,4,,,2026-12-02
+Market Hall,FW-CS275,Cream soda 275ml,3,,,2026-12-02
+Market Hall,LB-BR001,Chocolate brownie,9,04/12/2026,,2026-12-02
+Market Hall,LB-RM006,Raspberry macarons (6),1,03/12/2026,,2026-12-02
+Market Hall,LB-PM006,Pistachio macarons (6),1,05/12/2026,,2026-12-02
+Market Hall,LB-GB001,Gingerbread biscuit,1,07/12/2026,,2026-12-02
+Market Hall,LB-MS001,Millionaire's shortbread slice,1,05/12/2026,,2026-12-02
+Market Hall,QL-SL200,Sherbet lemons 200g,8,,,2026-12-02
+Market Hall,QL-RC200,Rhubarb and custard 200g,6,,,2026-12-02
+Market Hall,QL-CC200,Cola cubes 200g,6,,,2026-12-02
+Market Hall,QL-PD200,Pear drops 200g,9,,,2026-12-02
+Market Hall,QL-MH200,Mint humbugs 200g,6,,,2026-12-02
+Market Hall,QL-SB200,Strawberry bonbons 200g,14,,,2026-12-02
+Market Hall,QL-LA200,Liquorice allsorts 200g,2,,,2026-12-02
+Market Hall,QL-PB150,Peanut brittle 150g,3,,,2026-12-02
+Market Hall,QL-FC150,Fizzy cola bottles 150g,11,,,2026-12-02
+Market Hall,QL-CN006,Candy canes (6),14,,,2026-12-02
+Stockroom,FW-MC100,Milk chocolate bar 100g,70,,,2026-12-02
+Stockroom,FW-DC100,Dark chocolate 70% bar 100g,30,,,2026-12-02
+Stockroom,FW-HP100,Hazelnut praline bar 100g,18,,,2026-12-02
+Stockroom,FW-SS100,Sea salt caramel bar 100g,10,,,2026-12-02
+Stockroom,FW-CN050,Chocolate coins net 50g,40,,,2026-12-02
+Stockroom,FW-HC250,Hot chocolate tin 250g,8,,,2026-12-02
+Stockroom,FW-TB200,Truffle selection box 200g,6,,,2026-12-02
+Stockroom,FW-AC001,Chocolate advent calendar,14,,,2026-12-02
+Stockroom,FW-EF330,Sparkling elderflower 330ml,48,,,2026-12-02
+Stockroom,FW-CS275,Cream soda 275ml,20,,,2026-12-02
+Stockroom,FW-TA001,Toffee apple lolly,36,,,2026-12-02
+Stockroom,QL-SL200,Sherbet lemons 200g,30,,,2026-12-02
+Stockroom,QL-RC200,Rhubarb and custard 200g,18,,,2026-12-02
+Stockroom,QL-CC200,Cola cubes 200g,26,,,2026-12-02
+Stockroom,QL-PD200,Pear drops 200g,22,,,2026-12-02
+Stockroom,QL-MH200,Mint humbugs 200g,8,,,2026-12-02
+Stockroom,QL-SB200,Strawberry bonbons 200g,20,,,2026-12-02
+Stockroom,QL-LA200,Liquorice allsorts 200g,14,,,2026-12-02
+Stockroom,QL-PB150,Peanut brittle 150g,12,,,2026-12-02
+Stockroom,QL-FC150,Fizzy cola bottles 150g,30,,,2026-12-02
+Stockroom,QL-CN006,Candy canes (6),20,,,2026-12-02

@@ -1,0 +1,14 @@
+{
+  "about": "An invented three-shop sweet shop with a stockroom. Every name and number is made up.",
+  "planDate": "2026-12-03",
+  "files": [
+    "high-street-till-items.csv",
+    "station-daily-summary.csv",
+    "market-hall-sheet.csv",
+    "stock-count.csv",
+    "products.csv",
+    "suppliers.csv",
+    "adjustments.csv"
+  ],
+  "seed": 20261203
+}

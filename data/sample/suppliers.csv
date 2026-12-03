@@ -1,0 +1,5 @@
+Supplier,Email,Order days,Lead time (days),Minimum order,Delivers to,Notes
+Tollgate Fudge Kitchen,orders@tollgate-fudge.example,"Mon, Thu",2,£120,Each shop,Order by 4pm
+Fernhill Wholesale,sales@fernhill-wholesale.example,"Tue, Fri",3,£250,Stockroom,Pallet slots on the next working day
+Larkspur Bakehouse,bakes@larkspur-bakehouse.example,Mon-Sat,1,£30,Each shop,Baked overnight
+Quarry Lane Sweets,trade@quarrylane-sweets.example,Wed,4,£150,Stockroom,Weekly van

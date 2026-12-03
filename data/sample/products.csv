@@ -1,0 +1,33 @@
+SKU,Product,Category,Supplier,Case size,Cost price,Sell price,Shelf life (days),Min on shelf,Status
+TF-SC150,Salted caramel fudge 150g,Fudge,Tollgate Fudge Kitchen,12,2.10,4.50,35,4,Active
+TF-VA150,Vanilla fudge 150g,Fudge,Tollgate Fudge Kitchen,12,1.95,4.25,35,4,Active
+TF-RR150,Rum and raisin fudge 150g,Fudge,Tollgate Fudge Kitchen,12,2.10,4.50,35,3,Active
+TF-CO150,Chocolate orange fudge 150g,Fudge,Tollgate Fudge Kitchen,12,2.10,4.50,35,3,Active
+TF-CC150,Clotted cream fudge 150g,Fudge,Tollgate Fudge Kitchen,12,2.20,4.75,35,3,Active
+TF-GT300,Fudge gift tin 300g,Gifts,Tollgate Fudge Kitchen,6,5.20,11.00,60,2,Active
+FW-MC100,Milk chocolate bar 100g,Chocolate,Fernhill Wholesale,24,0.85,2.20,240,6,Active
+FW-DC100,Dark chocolate 70% bar 100g,Chocolate,Fernhill Wholesale,24,0.95,2.40,300,4,Active
+FW-HP100,Hazelnut praline bar 100g,Chocolate,Fernhill Wholesale,24,1.05,2.60,240,4,Active
+FW-SS100,Sea salt caramel bar 100g,Chocolate,Fernhill Wholesale,24,1.05,2.60,240,4,Active
+FW-CN050,Chocolate coins net 50g,Chocolate,Fernhill Wholesale,48,0.35,1.20,300,6,Active
+FW-HC250,Hot chocolate tin 250g,Gifts,Fernhill Wholesale,6,3.40,7.50,365,2,Active
+FW-TB200,Truffle selection box 200g,Gifts,Fernhill Wholesale,8,6.20,14.00,180,2,Active
+FW-AC001,Chocolate advent calendar,Gifts,Fernhill Wholesale,10,4.10,9.00,300,0,End of season
+FW-EF330,Sparkling elderflower 330ml,Drinks,Fernhill Wholesale,24,0.62,1.80,270,6,Active
+FW-CS275,Cream soda 275ml,Drinks,Fernhill Wholesale,24,0.70,1.90,270,6,Active
+FW-TA001,Toffee apple lolly,Seasonal,Fernhill Wholesale,30,0.45,1.50,120,0,Discontinued
+LB-BR001,Chocolate brownie,Fresh,Larkspur Bakehouse,12,0.95,2.80,4,4,Active
+LB-RM006,Raspberry macarons (6),Fresh,Larkspur Bakehouse,6,3.10,7.00,5,2,Active
+LB-PM006,Pistachio macarons (6),Fresh,Larkspur Bakehouse,6,3.10,7.00,5,2,Active
+LB-GB001,Gingerbread biscuit,Fresh,Larkspur Bakehouse,20,0.55,1.80,10,5,Active
+LB-MS001,Millionaire's shortbread slice,Fresh,Larkspur Bakehouse,12,0.90,2.60,5,4,Active
+QL-SL200,Sherbet lemons 200g,Sweets,Quarry Lane Sweets,12,1.15,2.75,365,4,Active
+QL-RC200,Rhubarb and custard 200g,Sweets,Quarry Lane Sweets,12,1.15,2.75,365,4,Active
+QL-CC200,Cola cubes 200g,Sweets,Quarry Lane Sweets,12,1.15,2.75,365,4,Active
+QL-PD200,Pear drops 200g,Sweets,Quarry Lane Sweets,12,1.10,2.75,365,3,Active
+QL-MH200,Mint humbugs 200g,Sweets,Quarry Lane Sweets,12,1.10,2.75,365,3,Active
+QL-SB200,Strawberry bonbons 200g,Sweets,Quarry Lane Sweets,12,1.20,2.75,365,3,Active
+QL-LA200,Liquorice allsorts 200g,Sweets,Quarry Lane Sweets,12,1.25,2.95,365,3,Active
+QL-PB150,Peanut brittle 150g,Sweets,Quarry Lane Sweets,12,1.40,3.25,270,2,Active
+QL-FC150,Fizzy cola bottles 150g,Sweets,Quarry Lane Sweets,24,0.95,2.25,365,4,Active
+QL-CN006,Candy canes (6),Seasonal,Quarry Lane Sweets,24,0.80,2.00,365,4,Active
