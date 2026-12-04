@@ -15,7 +15,9 @@ const out = {};
 input.forEach(function (item) {
   const r = S.run(item.project, { asOf: item.asOf });
   out[item.label] = { run: r, ledger: S.ledgerCSV(r.ledger, r.match), pool: S.poolCSV(r.match), computation: S.computationCSV(r.match.disposals),
-    headline: S.headline(r, false) };
+    headline: S.headline(r, false),
+    summaries: Object.fromEntries(r.yearList.map(function (y) { return [y, S.summaryText(r, y)]; })),
+    readiness: Object.fromEntries(r.yearList.map(function (y) { return [y, S.readiness(r, y)]; })) };
 });
 process.stdout.write(JSON.stringify(out));
 """
@@ -30,7 +32,9 @@ class FixesTest(unittest.TestCase):
         for label, p in projects:
             r = M.run(p, support.AS_OF)
             py[label] = {'run': support.as_json(r), 'ledger': M.ledger_csv(r.ledger, r.match), 'pool': M.pool_csv(r.match),
-                         'computation': M.computation_csv(r.match.disposals), 'headline': M.headline(r, False)}
+                         'computation': M.computation_csv(r.match.disposals), 'headline': M.headline(r, False),
+                         'summaries': {y: M.summary_text(r, y) for y in r.yearList},
+                         'readiness': {y: support.as_json(M.readiness(r, y)) for y in r.yearList}}
         cls.sides = [('Python', py)]
         if support.node_available():
             js = support.run_node(NODE_SCRIPT, [{'label': l, 'project': p, 'asOf': support.AS_OF} for l, p in projects])
@@ -144,9 +148,11 @@ class FixesTest(unittest.TestCase):
         due = '<span class="due">due by 31 January 2027</span>'
         expected = {
             # 1,000 bought at £10; two sales of 500 at £30 make £20,000, less the £3,000 allowance; no income given.
-            'fix-headline-no-income': 'For your 2025-26 tax year, 2 sales come to a taxable gain of <strong>£17,000.00</strong>, to report ' + due + '.',
+            'fix-headline-no-income': 'For your 2025-26 tax year, 2 sales come to a taxable gain of <strong>£17,000.00</strong>, to report <span class="due">by 31 January 2027</span>.',
             # Two sales of 500 at £15 make £5,000: over the allowance, but £2,000 of the £4,000 earlier losses cover the rest.
             'fix-headline-losses': 'For your 2025-26 tax year, 2 sales must be reported ' + due + ', though losses from earlier years leave <strong>no tax</strong> to pay.',
+            # 10,000 bought at £1 and sold at £2 in May 2026: £10,000, less the £3,000 allowance; no income given.
+            'fix-plan-regular': 'For your 2026-27 tax year, 1 sale comes to a taxable gain of <strong>£7,000.00</strong>, to report <span class="due">by 31 January 2028</span>.',
             'fix-mapping': 'For your 2025-26 tax year, 2 sales make a net loss of <strong>£652.11</strong> to claim and carry forward.',
             'fix-t212': 'Load your broker exports and every sale is matched the way HMRC matches them, ready for your Self Assessment return.',
         }
@@ -238,6 +244,79 @@ class FixesTest(unittest.TestCase):
             with self.subTest(model=side):
                 self.assertTrue(self.read(res, 'constructor.csv')['error'].startswith('No header row found'))
         self.assertEqual(M.name_tokens('Constructor Group plc'), ['constructor', 'group'])
+
+    def test_an_account_column_names_the_file(self):
+        acct = lambda label, typ, src: {'label': label, 'type': typ, 'source': src, 'taxFree': typ != 'GIA'}
+        expected = {
+            # Every row says Main dealing ('dealing' is a general account) or Family pension (a pension); the names say nothing.
+            'export_from_2025-01-01_to_2025-12-31.csv': acct('Main dealing', 'GIA', 'the account column'),
+            'family.csv': acct('Family pension', 'SIPP', 'the account column'),
+            # Two different accounts, or no account column: named after the file.
+            'two-accounts.csv': acct('two-accounts', 'GIA', 'assumed'),
+            'rules-then-pool.csv': acct('rules-then-pool', 'GIA', 'assumed'),
+        }
+        for side, res in self.each('fix-own-accounts'):
+            with self.subTest(model=side):
+                self.assertEqual({r['name']: r['account'] for r in res['run']['reads']}, expected)
+                first = self.read(res, 'export_from_2025-01-01_to_2025-12-31.csv')
+                # The period in the file name is wider than the dates in it (6 Jan to 2 Jun 2025).
+                self.assertEqual(first['span'], {'from': '2025-01-01', 'to': '2025-12-31'})
+                self.assertEqual(self.read(res, 'rules-then-pool.csv')['span'], {'from': '2025-01-06', 'to': '2025-08-01'})
+                self.assertEqual(first['notes'], ['The column "Cost basis" looks like costs but was not used: if it holds fees, choose the columns yourself.'])
+                self.assertEqual(self.read(res, 'two-accounts.csv')['notes'], [])
+                # 'Fees comm' is read as fees: £5 on 100 bought at £1 is £1.05 a share in the pool.
+                self.assertEqual(self.holding(res, 'T:ABC')['cost'], 52.5)
+                # 'Commissions and fees' and 'Stamp duty (SDRT)' are both fees, and add up.
+                self.assertEqual([self.trade(res, 'two-accounts.csv', n)['gbpFees'] for n in (2, 3)], [1.25, 1.3])
+
+    def test_broker_reason_after_an_earlier_matched_sale(self):
+        # DEF: 100 bought at £1. 50 sold at £2 on 3 Mar 2025 are matched with 50 bought at £3 a week later (a loss of £50, where the
+        # broker's average cost of £1 gives a gain of £50). The 50 sold on 1 Aug 2025 then come from the pool of 100 at £1 (a gain of
+        # £50), where the broker's pool of 50 at £1 and 50 at £3 (£2 each) gives nothing.
+        for side, res in self.each('fix-own-accounts'):
+            with self.subTest(model=side):
+                got = [(d['date'], d['gain'], d['broker'], d['brokerWhy']['reasons']) for d in res['run']['match']['disposals'] if d['asset'] == 'T:DEF']
+                self.assertEqual(got, [
+                    ('2025-03-03', -50, 50, ['The same-day and 30-day rules move £100.00 off this sale: a broker matches every sale with its average cost.']),
+                    ('2025-08-01', 50, 0, ['An earlier sale of this holding was matched under the same-day or 30-day rules, which left a different pool '
+                                           'behind: that moves £50.00 onto this sale.'])])
+
+    def test_summary_wording(self):
+        for side, res in self.each('fix-own-accounts'):
+            with self.subTest(model=side):
+                before, after = res['summaries']['2024-25'], res['summaries']['2025-26']
+                self.assertIn('  1. 3 Mar 2025  ABC  sold 50 for £100.00  gain £47.50', before)
+                self.assertIn('  2. 3 Mar 2025  DEF  sold 50 for £100.00  loss £50.00', before)
+                # 0.5 bitcoin for £10,000 is £20,000 each, not a share.
+                self.assertIn('0.1 taken from the Section 104 pool at its average cost of £20,000.00 each: £2,000.00.', after)
+                self.assertIn('50 taken from the Section 104 pool at its average cost of £1.00 a share: £50.00.', after)
+
+    def test_income_is_asked_for_only_with_a_taxable_gain(self):
+        income = lambda res, y: [(x['level'], x['title'], x['text']) for x in res['readiness'][y]['items'] if 'ncome' in x['title']]
+        for side, res in self.each('fix-plan-regular'):
+            with self.subTest(model=side):
+                self.assertEqual(income(res, '2026-27'), [('warn', 'No income given yet', 'Give your income for the year so the gain is split between the 18% and 24% rates.')])
+        for side, res in self.each('fix-own-accounts'):
+            with self.subTest(model=side):
+                # A net loss of £2.50, then net gains of £1,050 inside the allowance.
+                for y in ('2024-25', '2025-26'):
+                    self.assertEqual(income(res, y), [('ok', 'No income needed', 'There is no taxable gain, so there is no tax to estimate.')])
+
+    def test_a_regular_purchase_after_a_planned_sale(self):
+        # FUND is bought on the 16th from June to November 2026: gaps of 30 and 31 days, so every 31 days, the next around 17 December,
+        # within 30 days of the sale planned for 8 December.
+        text = ('Your regular purchase of FUND comes round every month (last on 16 Nov 2026), so the next one, around 17 Dec 2026, falls inside '
+                'the 30 days after this sale. The sale would be matched with those new shares instead of the pool. Pause it until 8 Jan 2027, '
+                'or make it in an ISA instead.')
+        for side, res in self.each('fix-plan-regular'):
+            with self.subTest(model=side):
+                self.assertEqual([(w['kind'], w['date'], w['text']) for w in res['run']['plan']['warnings']], [('regular', '2026-12-17', text)])
+        # A share-plan release cannot be paused: the sample's planned Larkspur sale is told to wait for it instead.
+        r = M.run(support.sample_project(), support.AS_OF)
+        release = [w.text for w in r.plan.warnings if w.kind == 'regular']
+        self.assertEqual(len(release), 1)
+        self.assertTrue(release[0].endswith('You cannot move a share-plan release, so sell on or after 15 Dec 2026 instead: shares received before a '
+                                            'sale go into the pool (or are matched the same day), not the 30-day rule.'), release[0])
 
 
 if __name__ == '__main__':

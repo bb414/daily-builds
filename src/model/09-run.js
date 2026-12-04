@@ -76,7 +76,7 @@ function headline(res, sample) {
   var due = '<span class="due">due by ' + longDate(y.deadline) + '</span>';
   if (y.incomplete.length) return who + ', ' + n + ' ' + v('are', 'is') + ' matched so far, but ' + y.incomplete.length + ' thing' + (y.incomplete.length > 1 ? 's need' : ' needs') + ' fixing before the figures are final.';
   if (y.taxable > 0 && y.tax) return who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmtMoney(y.taxable) + '</strong> and about <strong>' + fmtMoney(y.tax.total) + '</strong> of tax, ' + due + '.';
-  if (y.taxable > 0) return who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmtMoney(y.taxable) + '</strong>, to report ' + due + '.';
+  if (y.taxable > 0) return who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmtMoney(y.taxable) + '</strong>, to report <span class="due">by ' + longDate(y.deadline) + '</span>.';
   if (y.net < 0) return who + ', ' + n + ' ' + v('make', 'makes') + ' a net loss of <strong>' + fmtMoney(-y.net) + '</strong> to claim and carry forward.';
   if (y.mustReport) return who + ', ' + n + ' must be reported ' + due + ', though losses from earlier years leave <strong>no tax</strong> to pay.';
   return who + ', ' + n + ' ' + v('make', 'makes') + ' a net gain of <strong>' + fmtMoney(y.net) + '</strong>, inside the ' + fmtMoney(y.aea, { whole: true }) + ' allowance: nothing to pay.';

@@ -47,7 +47,7 @@ function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one +
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function asOf() { return state.project.asOf || S.todayIso(); }
 function store(p) {
-  try { if (!p.sample) localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) { /* storage can be unavailable inside a frame */ }
+  try { if (!p.sample && p.files && p.files.length) localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) { /* storage can be unavailable inside a frame */ }
 }
 function stored() {
   try { var t = localStorage.getItem(STORE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; }
@@ -81,7 +81,6 @@ function copyText(text, what) {
 }
 function nowStamp() { var d = new Date(); return d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z'); }
 function assetName(k) { var a = R.ledger.assets[k]; return a ? a.name : k; }
-function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 
 // ---------------------------------------------------------------- working it out
 function recompute() {
@@ -105,6 +104,11 @@ function renderHeader() {
   $('bar-note').textContent = p.sample ? 'Sample investor (invented), as at ' + S.longDate(p.asOf) : (p.files.length ? 'Your project: ' + plural(p.files.length, 'file') + ', worked out on this device' : 'Your project: no files yet');
   var hd = $('hero-detail');
   if (hd) hd.innerHTML = S.headline(R, !!p.sample);
+  var hn = document.querySelector('.hero-note');
+  if (hn) hn.textContent = p.sample ? 'The investor, holdings and prices in the sample are invented. Not tax advice: check the result against HMRC\'s helpsheet HS284.'
+    : 'Your files are read on this device and never uploaded. Not tax advice: check the result against HMRC\'s helpsheet HS284.';
+  var re = $('reopen-last'), last = stored();
+  if (re) re.hidden = !(p.sample && last && last.files && last.files.length);
 }
 
 // ---------------------------------------------------------------- lanes
@@ -157,10 +161,12 @@ function go(id, scroll) {
 function renderView(keep) {
   var host = $('views');
   var old = host.querySelector('.view');
+  var act = document.activeElement, key = act && act.getAttribute ? act.getAttribute('data-k') : null;
   var fn = { statements: viewStatements, matching: viewMatching, year: viewYear, plan: viewPlan, out: viewOut }[state.view];
   var el = h('section', { class: 'view', id: 'view-' + state.view, role: 'tabpanel', 'aria-labelledby': 'tab-' + state.view });
   fn(el);
-  if (old) host.replaceChild(el, old); else host.appendChild(el);
+  if (old && old.parentNode === host) host.replaceChild(el, old); else host.appendChild(el);
+  if (key) { var back = el.querySelector('[data-k="' + key + '"]'); if (back) back.focus({ preventScroll: true }); }
   if (!keep && !reduced) { el.classList.add('entering'); setTimeout(function () { el.classList.remove('entering'); }, 400); }
   watchReveals(el);
 }
@@ -456,12 +462,13 @@ function correctionsSection() {
 function reconcileSection() {
   return section('Checked against your statements', 'What each holdings statement says you own, against what your files add up to on that date. A difference means a missing export or a transfer.',
     R.reconcile.map(function (rc) {
-      return h('div', { class: 'tablewrap', style: { 'margin-bottom': '14px' } }, h('table', { class: 'grid' },
+      return h('div', { style: { 'margin-bottom': '18px' } }, h('p', { class: 'small muted', style: { margin: '0 0 6px' } }, rc.file + ': ' + rc.account + ', ' + S.shortDate(rc.asOf)),
+        h('div', { class: 'tablewrap' }, h('table', { class: 'grid stack-sm' },
         h('caption', { class: 'sr' }, rc.file),
-        h('thead', null, h('tr', null, h('th', null, rc.file + ' (' + rc.account + ', ' + S.shortDate(rc.asOf) + ')'), h('th', { class: 'r' }, 'Statement'), h('th', { class: 'r' }, 'Your files'), h('th', null, ''))),
+        h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', { class: 'r' }, 'Statement'), h('th', { class: 'r' }, 'Your files'), h('th', null, ''))),
         h('tbody', null, rc.rows.map(function (x) {
-          return h('tr', null, h('td', null, x.name), h('td', { class: 'r num' }, qty(x.statement)), h('td', { class: 'r num' }, qty(x.files)), h('td', null, h('span', { class: 'pill ' + (x.ok ? 'ok' : 'bad') }, x.ok ? 'Agrees' : 'Differs'), x.ok ? null : h('div', { class: 'small muted' }, x.text)));
-        }))));
+          return h('tr', null, h('td', { class: 'wide' }, x.name), h('td', { class: 'r num', 'data-l': 'Statement' }, qty(x.statement)), h('td', { class: 'r num', 'data-l': 'Your files' }, qty(x.files)), h('td', { class: 'wide' }, h('span', { class: 'pill ' + (x.ok ? 'ok' : 'bad') }, x.ok ? 'Agrees' : 'Differs'), x.ok ? null : h('div', { class: 'small muted' }, x.text)));
+        })))));
     }));
 }
 function pastePanel() {
@@ -617,8 +624,9 @@ function viewYear(el) {
   var details = detailsPanel();
   el.appendChild(section('For your return', 'In whole pounds, rounded in your favour as HMRC allows: proceeds and gains down, costs and losses up. Copy each one into the matching box.', h('div', { class: 'cols' }, h('div', null, boxes), details)));
   // Working
-  var rows = [['Gains', money(y.gains)], ['Losses in the year', '−' + money(y.losses)], ['Gains less losses', money(y.net)], ['Annual exempt amount', money(y.aeaUsed)]];
-  if (y.bfUsed) rows.push(['Losses brought forward, used', '−' + money(y.bfUsed)]);
+  var minus = function (v) { return v > 0 ? '−' + money(v) : money(0); };
+  var rows = [['Gains', money(y.gains)], ['Losses in the year', minus(y.losses)], ['Gains less losses', money(y.net)], ['Annual exempt amount used (of ' + money(y.aea, true) + ')', minus(y.aeaUsed)]];
+  if (y.bfUsed) rows.push(['Losses brought forward, used', minus(y.bfUsed)]);
   var tbl = h('table', { class: 'working' }, h('tbody', null, rows.map(function (r) { return h('tr', null, h('td', null, r[0]), h('td', { class: 'r num' }, r[1])); }),
     h('tr', { class: 'sum' }, h('td', null, 'Taxable gain'), h('td', { class: 'r num' }, money(y.taxable))),
     y.tax ? y.tax.parts.map(function (pt) { return h('tr', null, h('td', null, pt.label + ': ' + money(pt.amount) + ' at ' + Math.round(pt.rate * 100) + '%'), h('td', { class: 'r num' }, money(pt.tax))); }) : null,
@@ -627,7 +635,7 @@ function viewYear(el) {
     h('tr', null, h('td', null, 'Losses to carry forward'), h('td', { class: 'r num' }, money(y.cf)))));
   var reasons = h('ul', { class: 'list' }, y.reasons.map(function (r) { return h('li', { class: 'problem ' + (r.must === true ? 'warn' : 'info') }, h('span', { class: 'dot' }), h('span', null, r.text)); }));
   var notes = [];
-  if (y.rules.change) notes.push('Rates changed on 30 October 2024: ' + money(y.gainsBefore) + ' of gains came before, at 10% and 20%, and ' + money(y.gainsAfter) + ' from that day, at 18% and 24%. Losses, the allowance and your basic rate band are set against them in the way that gives the least tax.');
+  if (y.rules.change) notes.push('Rates changed on 30 October 2024: ' + money(y.gainsBefore) + ' of gains came before, at 10% and 20%, and ' + money(y.gainsAfter) + ' from that day, at 18% and 24%. Losses, the allowance and your basic rate band are set against them in the way that gives the least tax. HMRC\'s return for 2024-25 asked for the gains from 30 October separately and an adjustment worked out with its own calculator: these two figures are what it needs.');
   if (y.accIncome) notes.push('Accumulation fund income of ' + money(y.accIncome) + ' was added to the cost of your units this year. It is taxable income, so it goes on the return as dividends or interest too.');
   if (y.dividends) notes.push('Dividends in taxable accounts this year: ' + money(y.dividends) + ' (the dividend allowance is ' + money(y.divAllowance, true) + '). They go on the return separately and are not part of this working.');
   if (y.rulesAssumed) notes.push(y.rulesAssumed);
@@ -663,7 +671,7 @@ function coverageChart() {
   if (!cov.length) return null;
   var lo = cov.reduce(function (m, c) { return c.from < m ? c.from : m; }, '9999'), hi = R.asOf;
   var d0 = S.dayNum(lo) - 20, d1 = S.dayNum(hi) + 10;
-  var W = chartWidth(), narrow = W < 600, L = narrow ? 0 : 210, rowH = narrow ? 44 : 30, T = 8, H = T + cov.length * rowH + 26;
+  var W = chartWidth(), narrow = W < 600, L = narrow ? 0 : 270, rowH = narrow ? 44 : 30, T = 8, H = T + cov.length * rowH + 26;
   var x = function (iso) { return L + (S.dayNum(iso) - d0) / (d1 - d0) * (W - L - 10); };
   var svg = '';
   for (var yr = +lo.slice(0, 4) - 1; yr <= +hi.slice(0, 4); yr++) {
@@ -672,7 +680,7 @@ function coverageChart() {
   }
   cov.forEach(function (c, i) {
     var yy = T + i * rowH;
-    svg += '<text x="0" y="' + (yy + (narrow ? 12 : 19)) + '">' + esc(c.account.length > 30 ? c.account.slice(0, 29) + '…' : c.account) + '</text>';
+    svg += '<text x="0" y="' + (yy + (narrow ? 12 : 19)) + '">' + esc(c.account.length > 40 ? c.account.slice(0, 39) + '…' : c.account) + '</text>';
     var by = narrow ? yy + 18 : yy + 6;
     c.files.forEach(function (f, j) {
       svg += '<rect x="' + x(f.from) + '" y="' + (by + (j % 2) * 3) + '" width="' + Math.max(3, x(f.to) - x(f.from)) + '" height="14" rx="3" fill="' + (j % 2 ? '#3f8f9b' : '#63e2d5') + '" opacity=".85"><title>' + esc(f.file + ': ' + S.shortDate(f.from) + ' to ' + S.shortDate(f.to)) + '</title></rect>';
@@ -687,7 +695,7 @@ function brokerSection(y) {
   var bc = y.brokerCheck;
   var list = R.match.disposals.filter(function (d) { return d.taxYear === y.year && d.broker !== null && d.broker !== undefined; });
   var big = Math.abs(bc.diff) >= 1;
-  return section('Against your broker\'s own figures', 'Exports from Trading 212 and Interactive Brokers carry the broker\'s own result for each sale. It is worked out per account at average cost, so it is not the figure for your return.',
+  return section('Against your broker\'s own figures', 'Some exports carry the broker\'s own result for each sale. It is worked out within one account, usually at average cost, so it is not the figure for your return.',
     h('div', { class: 'sign ' + (big ? 'must' : '') }, h('span', { class: 'st' }, big ? 'Copying your broker\'s figures would be ' + money(Math.abs(bc.diff)) + (bc.diff < 0 ? ' too high' : ' too low') : 'Your broker\'s figures agree'),
       h('p', null, 'For the ' + plural(bc.sales, 'sale') + ' with a broker\'s figure in ' + y.year + ', the brokers say ' + money(bc.broker) + ' in all, and the matching rules give ' + money(bc.ours) + '.')),
     h('div', { class: 'tablewrap', style: { 'margin-top': '14px' } }, h('table', { class: 'grid stack-sm' },
@@ -699,7 +707,7 @@ function brokerSection(y) {
 }
 function detailsPanel() {
   var p = state.project, ps = p.person = p.person || {};
-  var inc = h('input', { type: 'number', step: '1', min: '0', value: ps.income === undefined || ps.income === null ? '' : ps.income, 'aria-describedby': 'inc-hint',
+  var inc = h('input', { type: 'number', step: '1', min: '0', value: ps.income === undefined || ps.income === null ? '' : ps.income, 'aria-describedby': 'inc-hint', 'data-k': 'income',
     onchange: function () { ps.income = inc.value === '' ? null : parseFloat(inc.value); changed(true); } });
   var ext = h('input', { type: 'number', step: '1', min: '0', value: ps.bandExtension || '', onchange: function () { ps.bandExtension = parseFloat(ext.value) || 0; changed(true); } });
   var lb = h('input', { type: 'number', step: '0.01', min: '0', value: ps.lossesBefore || '', onchange: function () { ps.lossesBefore = parseFloat(lb.value) || 0; changed(true); } });
@@ -745,7 +753,7 @@ function viewPlan(el) {
   // Holdings and what selling would do
   var rows = R.holdings.filter(function (x) { return x.qty > 1e-9; }).map(function (x) {
     var price = plan.prices[x.asset] !== undefined ? plan.prices[x.asset] : (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : '');
-    var pin = h('input', { type: 'number', step: 'any', min: '0', value: price, 'aria-label': 'Price today for ' + x.name, style: { width: '110px' }, onchange: function () { plan.prices[x.asset] = parseFloat(pin.value) || 0; changed(true); } });
+    var pin = h('input', { type: 'number', step: 'any', min: '0', value: price, 'aria-label': 'Price today for ' + x.name, style: { width: '110px' }, 'data-k': 'price-' + x.asset, onchange: function () { plan.prices[x.asset] = parseFloat(pin.value) || 0; changed(true); } });
     var pr = parseFloat(price);
     var sg = pr > 0 ? S.sharesForGain(x, pr, left, 0, 0) : null;
     var unreal = pr > 0 ? x.qty * pr - x.cost : null;
@@ -775,10 +783,12 @@ function viewPlan(el) {
     var resultCell = d ? h('div', null, signed(d.gain), d.ifPool !== undefined && Math.abs(d.ifPool - d.gain) >= 0.01 ? h('div', { class: 'small warn-line', style: { 'max-width': '15em', 'margin-left': 'auto' } }, 'If no purchase followed it would be ' + money(d.ifPool)) : null) : h('span', { class: 'small muted' }, 'Fill in the row');
     return [h('tr', { class: 'planrow' },
       h('td', { class: 'wide' }, asel),
-      h('td', { 'data-l': 'Date' }, h('input', { type: 'date', value: s.date || '', 'aria-label': 'Sale date', onchange: function (e) { upd('date', e.target.value); } })),
-      h('td', { 'data-l': 'Quantity' }, h('input', { type: 'number', step: 'any', min: '0', value: s.qty || '', style: { width: '100px' }, 'aria-label': 'Quantity to sell', onchange: function (e) { upd('qty', parseFloat(e.target.value) || 0); } })),
-      h('td', { 'data-l': 'Price (£)' }, h('input', { type: 'number', step: 'any', min: '0', value: s.price || '', style: { width: '100px' }, 'aria-label': 'Price per share in pounds', onchange: function (e) { upd('price', parseFloat(e.target.value) || 0); } })),
-      h('td', { 'data-l': 'Costs (£)' }, h('input', { type: 'number', step: '0.01', min: '0', value: s.fee || '', style: { width: '80px' }, 'aria-label': 'Dealing cost in pounds', onchange: function (e) { upd('fee', parseFloat(e.target.value) || 0); } })),
+      h('td', { 'data-l': 'Date' }, h('input', { type: 'date', value: s.date || '', 'aria-label': 'Sale date', 'data-k': 'plan-date-' + i,
+        onchange: function (e) { s.date = e.target.value; }, onblur: function (e) { if ((s.date || '') !== (e.target.defaultValue || '')) changed(true); },
+        onkeydown: function (e) { if (e.key === 'Enter') e.target.blur(); } })),
+      h('td', { 'data-l': 'Quantity' }, h('input', { type: 'number', step: 'any', min: '0', value: s.qty || '', style: { width: '100px' }, 'aria-label': 'Quantity to sell', 'data-k': 'plan-qty-' + i, onchange: function (e) { upd('qty', parseFloat(e.target.value) || 0); } })),
+      h('td', { 'data-l': 'Price (£)' }, h('input', { type: 'number', step: 'any', min: '0', value: s.price || '', style: { width: '100px' }, 'aria-label': 'Price per share in pounds', 'data-k': 'plan-price-' + i, onchange: function (e) { upd('price', parseFloat(e.target.value) || 0); } })),
+      h('td', { 'data-l': 'Costs (£)' }, h('input', { type: 'number', step: '0.01', min: '0', value: s.fee || '', style: { width: '80px' }, 'aria-label': 'Dealing cost in pounds', 'data-k': 'plan-fee-' + i, onchange: function (e) { upd('fee', parseFloat(e.target.value) || 0); } })),
       h('td', { class: 'r', 'data-l': 'Gain' }, resultCell),
       h('td', null, h('button', { type: 'button', class: 'btn small ghost', 'aria-label': 'Remove this planned sale', onclick: function () { plan.sales.splice(i, 1); changed(true); } }, 'Remove'))),
     warns.length ? h('tr', null, h('td', { colspan: '7', class: 'wide' }, warns.map(function (w) { return h('p', { class: 'warn-line', style: { margin: '0 0 4px' } }, w.text); }))) : null];
@@ -823,7 +833,7 @@ function viewOut(el) {
   // The one thing most people came for: the computation for the year they are filing.
   el.appendChild(section(null, null, h('div', { class: 'feature' },
     h('div', null, h('h3', null, 'The computation for ', ys),
-      h('p', null, has ? plural(yr.disposals || 0, 'sale') + ', each match and its cost, the gain or loss, and the figures for the return. Keep it with your records or send it to your accountant.' : 'Load your exports first.')),
+      h('p', null, has ? plural(yr.disposals || 0, 'sale') + ', each match and its cost, and the gain or loss, one row per match. The printed version and the summary add the figures for the return.' : 'Load your exports first.')),
     h('div', { class: 'feature-acts' },
       h('button', { type: 'button', class: 'btn rope big', disabled: has ? null : true, onclick: function () { exportComputation(y); } }, 'Download the CSV'),
       h('button', { type: 'button', class: 'btn', disabled: has ? null : true, onclick: function () { printYear(y); } }, 'Print it'),
@@ -912,6 +922,7 @@ function addFiles(list) {
   }
   var projectFile = list.filter(function (f) { return /"kind"\s*:\s*"section-104-project"/.test(f.text.slice(0, 200)); })[0];
   if (projectFile) { var pr = S.readProject(projectFile.text); if (pr.project) { openProject(pr.project, 'Opened ' + projectFile.name + '.'); return; } }
+  state.year = ''; state.matchYear = ''; state.asset = '';
   list.forEach(function (f) {
     var i = p.files.map(function (x) { return x.name; }).indexOf(f.name);
     if (i >= 0) p.files[i] = { name: f.name, text: f.text }; else p.files.push({ name: f.name, text: f.text });
@@ -1024,6 +1035,7 @@ function start() {
   parallax();
   $('use-own').addEventListener('click', startOwn);
   $('open-saved').addEventListener('click', function () { $('project-input').click(); });
+  $('reopen-last').addEventListener('click', function () { var last = stored(); if (last) { openProject(last, 'Reopened the project saved in this browser.'); go('statements', true); } });
   $('open-project').addEventListener('click', function () { $('project-input').click(); });
   $('save-project').addEventListener('click', saveProject);
   $('file-input').addEventListener('change', function (e) {

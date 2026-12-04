@@ -132,7 +132,11 @@ function planSales(ledger, planned, person, asOf, base) {
     var end = addDays(p.date, 30), name = (ledger.assets[p.asset] || {}).name || p.asset;
     regularBuys(ledger.trades, p.asset, asOf).forEach(function (rg) {
       var hit = rg.next.filter(function (d) { return d > p.date && d <= end; });
-      if (hit.length) warnings.push({ plan: i, asset: p.asset, date: hit[0], kind: 'regular', text: 'Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + shortDate(rg.last) + '), so the next one, around ' + shortDate(hit[0]) + ', falls inside the 30 days after this sale. The sale would be matched with those new shares instead of the pool. Pause it until ' + shortDate(addDays(p.date, 31)) + ', sell after it, or buy in an ISA instead.' });
+      if (!hit.length) return;
+      var head = 'Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + shortDate(rg.last) + '), so the next one, around ' + shortDate(hit[0]) + ', falls inside the 30 days after this sale. The sale would be matched with those new shares instead of the pool. ';
+      var plan = rg.label === 'regular purchase' ? 'Pause it until ' + shortDate(addDays(p.date, 31)) + ', or make it in an ISA instead.'
+        : 'You cannot move a ' + rg.label + ', so sell on or after ' + shortDate(hit[0]) + ' instead: shares received before a sale go into the pool (or are matched the same day), not the 30-day rule.';
+      warnings.push({ plan: i, asset: p.asset, date: hit[0], kind: 'regular', text: head + plan });
     });
     ledger.trades.forEach(function (t) {
       if (t.asset === p.asset && t.kind === 'buy' && t.date > p.date && t.date <= end) warnings.push({ plan: i, asset: p.asset, date: t.date, kind: 'actual', text: 'Your files already have a purchase of ' + name + ' on ' + shortDate(t.date) + ', within 30 days after this sale; the sale is matched with it first.' });
@@ -253,7 +257,8 @@ function readiness(res, year) {
   var free = res.reads.filter(function (r) { return r.account && r.account.taxFree; });
   if (free.length) item('ok', plural0(free.length, 'tax-free account') + ' left out', free.map(function (r) { return r.name + ' (' + r.account.type + ', from ' + r.account.source + ')'; }).join('; ') + '. If one is really a general account, change it in Statements.', 'statements');
   var hasIncome = y.tax !== null;
-  item(hasIncome ? 'ok' : 'warn', hasIncome ? 'Income given for the tax estimate' : 'No income given yet', hasIncome ? 'The estimate uses your basic rate band for ' + year + '.' : 'Type your income for the year so the gain is split between the 18% and 24% rates.', 'year');
+  if (hasIncome || y.taxable <= 0) item('ok', hasIncome ? 'Income given for the tax estimate' : 'No income needed', hasIncome ? 'The estimate uses your basic rate band for ' + year + '.' : 'There is no taxable gain, so there is no tax to estimate.', 'year');
+  else item('warn', 'No income given yet', 'Give your income for the year so the gain is split between the ' + Math.round(y.rules.lower * 100) + '% and ' + Math.round(y.rules.higher * 100) + '% rates.', 'year');
   var bc = y.brokerCheck;
   if (bc && bc.sales && Math.abs(bc.diff) >= 1) item('ok', 'Not your broker\'s figures', 'Your broker\'s own results for ' + plural0(bc.sales, 'sale') + ' add up to ' + fmtMoney(bc.broker) + '; the rules give ' + fmtMoney(bc.ours) + '. Use these figures, not the broker\'s.', 'year');
   var ok = items.filter(function (x) { return x.level === 'ok'; }).length;

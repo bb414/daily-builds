@@ -296,7 +296,14 @@ class Checklist(unittest.TestCase):
         one = M.run({'files': [{'name': 'trades.csv', 'text': lines}]}, '2026-12-04')
         items = M.readiness(one, '2024-25')['items']
         self.assertTrue(any(x.level == 'warn' and '30 days after 1 sale' in x.title for x in items))
-        self.assertTrue(any('No income given' in x.title for x in items))
+        # No taxable gain, so no income is needed; with one, the item asks for it and names the year's rates.
+        self.assertTrue(any(x.level == 'ok' and x.title == 'No income needed' for x in items))
+        taxed = M.run({'files': [{'name': 'trades.csv', 'text': 'Date,Type,Ticker,Quantity,Price\n2025-01-06,Buy,ABC,100,1\n2025-06-02,Sell,ABC,100,80\n'}]},
+                      '2026-12-04')
+        ask = [x for x in M.readiness(taxed, '2025-26')['items'] if x.title == 'No income given yet']
+        self.assertEqual([(x.level, x.text) for x in ask],
+                         [('warn', 'Give your income for the year so the gain is split between the 18% and 24% rates.')])
+        self.assertEqual(taxed.years['2025-26'].taxable, 4900)
         p = {'files': [{'name': 'trades.csv', 'text': lines}, {'name': 'trades-later.csv', 'text': 'Date,Type,Ticker,Quantity,Price\n2025-09-01,Buy,ABC,1,2\n'}],
              'accounts': {'trades-later.csv': {'label': 'trades'}}}
         two = M.readiness(M.run(p, '2026-12-04'), '2024-25')['items']

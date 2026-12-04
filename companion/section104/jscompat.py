@@ -331,12 +331,6 @@ def js_mod(a, b):
     return math.fmod(a, b)
 
 
-def is_nan(v):
-    """The global isNaN(v)."""
-    n = js_number(v) if not is_num(v) else float(v)
-    return n != n
-
-
 # ---- Arrays and objects ------------------------------------------------------
 
 def at(lst, i):

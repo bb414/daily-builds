@@ -29,8 +29,8 @@ file.
 | Command | What it does |
 | --- | --- |
 | `report PATH [--year 2025-26] [--income N] [--band-extension N] [--losses-before N] [--as-of YYYY-MM-DD] [--out DIR]` | Writes `computation-<year>.csv` and `summary-<year>.txt` for every tax year, `pool-ledger.csv`, `ledger.csv`, `reminders.ics` (deadlines from the as-of date on) and `report.html`, a printable page covering every year (with accumulation fund income and share exchanges), each sale and its matches, every Section 104 pool event by event, holdings, statements and problems. Prints a summary, with each year's sales that carry the broker's own result (Trading 212 Result, IBKR Realized P/L, a Realised P/L column) set against the figure worked out here; `--year` picks the year it shows. The page explains, sale by sale, why a broker's figure differs, and shows each year's checklist and what each account's exports cover. |
-| `check PATH [...]` | A gate to run before filing. For every tax year with sales, and the current one, prints the app's checklist (each item marked ok, warn or block), then lists files that could not be read, skipped rows, trades with no exchange rate, sales of more than you held and statements that disagree. Exits 1 if any item blocks filing or a statement disagrees. Warns, without failing, when the brokers' own figures for a year differ by more than £1. |
-| `harvest PATH --prices prices.csv [--target N] [--fee N] [--pct N] [--sell-date YYYY-MM-DD] [--out FILE]` | For every holding, the shares to sell for a gain equal to the allowance left this tax year (or `--target`), the regular purchases that would catch the sale under the 30-day rule, the gain if they go ahead, and the date from which it is safe to buy again. The prices file needs Ticker, ISIN or Name and a Price column in pounds (`610p` and a `Price (p)` column are read as pence). |
+| `check PATH [...]` | A gate to run before filing. For every tax year with sales, and the current one, prints the app's checklist (each item marked ok, warn or block), then lists files that could not be read, skipped rows, trades with no exchange rate, sales of more than you held and statements that disagree. Where the checklist asks for your income, it reminds you that this command takes `--income`. Exits 1 if any item blocks filing or a statement disagrees. Warns, without failing, when the brokers' own figures for a year differ by more than £1. |
+| `harvest PATH --prices prices.csv [--target N] [--fee N] [--pct N] [--sell-date YYYY-MM-DD] [--out FILE]` | For every holding, the shares to sell for a gain equal to the allowance left this tax year (or `--target`), the regular purchases that would catch the sale under the 30-day rule, the gain if they go ahead, and the date from which it is safe to buy again. The prices file needs Ticker, ISIN or Name and a Price column in pounds (`610p` and a `Price (p)` column are read as pence). `data/sample/prices-2026-12-04.csv` has the sample holdings' prices; it is not in the sample's `manifest.json`, so it is never read as an export. |
 | `merge PATH [--out ledger.csv]` | One clean ledger in the template layout from many overlapping exports, listing each trade dropped as a duplicate. |
 | `reconcile PATH` | Compares every holdings statement with what your files add up to in that account. Exits 1 if any disagree. |
 
@@ -68,10 +68,10 @@ From the repository root:
 each file in `data/messy` and on the invented projects in `edge_projects.py`,
 and compares digests, exported files (byte for byte) and the whole run result
 with Python's; it also converts `data/messy/broker-download.xlsx` and the
-workbooks in `workbooks.py` with both. `test_fixes.py` and `test_xlsx.py` check
-hand-worked results for the later changes and for reading workbooks. It is skipped when Node is not installed. `test_rules.py` checks
-the matching and tax rules against figures worked out by hand; `test_cli.py`
-runs each command.
+workbooks in `workbooks.py` with both. It is skipped when Node is not installed.
+`test_rules.py` checks the matching and tax rules against figures worked out by
+hand; `test_fixes.py` and `test_xlsx.py` check hand-worked results for the later
+changes and for reading workbooks; `test_cli.py` runs each command.
 
 ## Keeping the port in step
 

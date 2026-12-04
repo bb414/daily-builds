@@ -21,7 +21,8 @@ var SYN = {
     'amountgbp', 'valuegbp', 'netconsideration', 'cashamount', 'totalcost', 'proceeds', 'amount£', 'cost£', 'totalpaid£'],
   fees: ['fees', 'fee', 'commission', 'charges', 'commfee', 'stampdutyreservetax', 'stampduty', 'currencyconversionfee', 'fxfeeamount',
     'transactionfee', 'finrafee', 'frenchtransactiontax', 'feesandorspread', 'feescommissions', 'dealingcharge', 'ptmlevy', 'sdrt',
-    'brokerage', 'costs', 'dealingcharges', 'fxfee', 'feegbp', 'feesgbp', 'fee£', 'fees£', 'transactionandorthirdpartyfees'],
+    'brokerage', 'costs', 'dealingcharges', 'fxfee', 'feegbp', 'feesgbp', 'fee£', 'fees£', 'transactionandorthirdpartyfees', 'feescomm', 'feecomm', 'commissionsandfees',
+    'commissionfees', 'feesandcommissions', 'commissionandfees', 'tradingfees', 'stampdutysdrt'],
   account: ['account', 'accounttype', 'wrapper', 'portfolio', 'accountname'],
   id: ['id', 'orderid', 'reference', 'ref', 'transactionid', 'tradeid', 'dealreference', 'contractnote', 'contractnoteref'],
   fmv: ['fmv', 'fairmarketvalue', 'marketvalue', 'vestfmv', 'releasefmv', 'marketprice', 'fmvpershare', 'vestprice'],
@@ -226,6 +227,13 @@ function readFile(name, text, opts) {
     });
   });
   finishSplits(ctx, res);
+  if (layout === 'generic') {
+    var used = {}; ['date', 'side', 'asset', 'name', 'isin', 'qty', 'price', 'priceCcy', 'fx', 'total', 'id', 'account', 'ratio', 'result'].forEach(function (f) { used[ctx.col(f)] = 1; });
+    (ctx.mapping.fees ? [headers.indexOf(ctx.mapping.fees)] : ctx.cols('fees')).forEach(function (i) { used[i] = 1; });
+    headers.forEach(function (hd, i) { if (!used[i] && /fee|comm|charge|stamp|cost/i.test(hd)) res.notes.push('The column "' + hd + '" looks like costs but was not used: if it holds fees, choose the columns yourself.'); });
+  }
+  var fm = /from[_ -](\d{4}-\d{2}-\d{2})[_ -]to[_ -](\d{4}-\d{2}-\d{2})/i.exec(name);
+  if (fm) res.span = { from: res.span && res.span.from < fm[1] ? res.span.from : fm[1], to: res.span && res.span.to > fm[2] ? res.span.to : fm[2] };
   res.account = accountFor(res, name, ctx);
   res.txns.forEach(function (t) { if (!t.account) t.account = res.account.label; });
   if (!res.txns.length && !res.error) res.error = 'No trades could be read from this file.' + (res.skipped.length ? ' See the rows it could not read.' : '');
@@ -233,14 +241,21 @@ function readFile(name, text, opts) {
 }
 
 function accountFor(res, name, ctx) {
-  var ac = ctx && ctx.col ? ctx.col('account') : -1, fromContent = '';
-  if (res.accountHint) fromContent = res.accountHint;
+  var fromContent = res.accountHint || '';
   var t = guessAccountType(fromContent) || guessAccountType(name.replace(/\.[a-z]+$/i, ''));
   var src = fromContent && guessAccountType(fromContent) ? 'the file' : (t ? 'the file name' : '');
-  var type = t || 'GIA';
   var short = LAYOUTS[res.layout] ? LAYOUTS[res.layout].short : 'Account';
-  if (res.layout === 'generic') short = name.replace(/\.[a-z0-9]+$/i, '');
-  var label = short + ' ' + (type === 'GIA' ? (res.layout === 'generic' ? '' : 'general account') : type);
+  if (res.layout === 'generic') {
+    // A file in your own layout is named by its account column when every row says the same.
+    var raws = {}; (res.txns || []).forEach(function (x) { if (x.accountRaw) raws[x.accountRaw] = 1; });
+    var one = Object.keys(raws);
+    short = one.length === 1 ? one[0] : name.replace(/\.[a-z0-9]+$/i, '');
+    if (one.length === 1 && !t) { t = guessAccountType(one[0]); if (t) src = 'the account column'; }
+  }
+  var type = t || 'GIA';
+  // The type is added to the name unless the name already says it ('Stocks and Shares ISA').
+  var says = type === 'SIPP' ? /\b(sipp|pension)\b/i : new RegExp('\\b' + type + '\\b', 'i');
+  var label = short + ' ' + (type === 'GIA' ? (res.layout === 'generic' ? '' : 'general account') : (says.test(short) ? '' : type));
   label = label.replace(/\s+$/, '');
   return { label: label, type: type, source: src || 'assumed', taxFree: type !== 'GIA' };
 }

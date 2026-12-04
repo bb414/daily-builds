@@ -342,11 +342,6 @@ def add_days(iso, n):
     return iso_from_day_num(day_num(iso) + n)
 
 
-def weekday(iso):
-    """0 = Monday."""
-    return js_mod(js_mod(day_num(iso), 7) + 11, 7)
-
-
 MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -557,7 +552,8 @@ SYN = O(
            'amountgbp', 'valuegbp', 'netconsideration', 'cashamount', 'totalcost', 'proceeds', 'amount£', 'cost£', 'totalpaid£'],
     fees=['fees', 'fee', 'commission', 'charges', 'commfee', 'stampdutyreservetax', 'stampduty', 'currencyconversionfee', 'fxfeeamount',
           'transactionfee', 'finrafee', 'frenchtransactiontax', 'feesandorspread', 'feescommissions', 'dealingcharge', 'ptmlevy', 'sdrt',
-          'brokerage', 'costs', 'dealingcharges', 'fxfee', 'feegbp', 'feesgbp', 'fee£', 'fees£', 'transactionandorthirdpartyfees'],
+          'brokerage', 'costs', 'dealingcharges', 'fxfee', 'feegbp', 'feesgbp', 'fee£', 'fees£', 'transactionandorthirdpartyfees', 'feescomm', 'feecomm',
+          'commissionsandfees', 'commissionfees', 'feesandcommissions', 'commissionandfees', 'tradingfees', 'stampdutysdrt'],
     account=['account', 'accounttype', 'wrapper', 'portfolio', 'accountname'],
     id=['id', 'orderid', 'reference', 'ref', 'transactionid', 'tradeid', 'dealreference', 'contractnote', 'contractnoteref'],
     fmv=['fmv', 'fairmarketvalue', 'marketvalue', 'vestfmv', 'releasefmv', 'marketprice', 'fmvpershare', 'vestprice'],
@@ -892,6 +888,17 @@ def read_file(name, text, opts=None):
                 res.dividends += 1
             res.txns.append(t)
     finish_splits(ctx, res)
+    if layout == 'generic':
+        used = set(col(f) for f in ('date', 'side', 'asset', 'name', 'isin', 'qty', 'price', 'priceCcy', 'fx', 'total', 'id', 'account', 'ratio', 'result'))
+        used.update([index_of(headers, ctx.mapping.fees)] if truthy(ctx.mapping.fees) else cols('fees'))
+        for i, hd in enumerate(headers):
+            if i not in used and _COST_LIKE.search(hd):
+                res.notes.append('The column "' + hd + '" looks like costs but was not used: if it holds fees, choose the columns yourself.')
+    fm = _NAME_SPAN.search(name)
+    if fm:
+        old = res.span
+        res.span = O(**{'from': old['from'] if (old and old['from'] < fm.group(1)) else fm.group(1),
+                        'to': old.to if (old and old.to > fm.group(2)) else fm.group(2)})
     res.account = account_for(res, name, ctx)
     for t in res.txns:
         if not truthy(t.account):
@@ -901,6 +908,8 @@ def read_file(name, text, opts=None):
     return res
 
 
+_COST_LIKE = _rx(r'fee|comm|charge|stamp|cost', _AI)
+_NAME_SPAN = _rx(r'from[_ -](\d{4}-\d{2}-\d{2})[_ -]to[_ -](\d{4}-\d{2}-\d{2})', _AI)
 _EXT_ALPHA = _rx(r'\.[a-z]+\Z', _AI)
 _EXT_ALNUM = _rx(r'\.[a-z0-9]+\Z', _AI)
 _TRAILING_SPACE = _rx(S + r'+\Z')
@@ -910,11 +919,23 @@ def account_for(res, name, ctx):
     from_content = res.accountHint if truthy(res.accountHint) else ''
     t = guess_account_type(from_content) or guess_account_type(_EXT_ALPHA.sub('', name, count=1))
     src = 'the file' if (from_content and guess_account_type(from_content)) else ('the file name' if t else '')
-    typ = t or 'GIA'
     short = LAYOUTS[res.layout].short if res.layout in LAYOUTS else 'Account'
     if res.layout == 'generic':
-        short = _EXT_ALNUM.sub('', name, count=1)
-    label = short + ' ' + (('' if res.layout == 'generic' else 'general account') if typ == 'GIA' else typ)
+        # A file in your own layout is named by its account column when every row says the same.
+        raws = {}
+        for x in (res.txns or []):
+            if truthy(x.accountRaw):
+                raws[x.accountRaw] = 1
+        one = jkeys(raws)
+        short = one[0] if len(one) == 1 else _EXT_ALNUM.sub('', name, count=1)
+        if len(one) == 1 and not t:
+            t = guess_account_type(one[0])
+            if t:
+                src = 'the account column'
+    typ = t or 'GIA'
+    # The type is added to the name unless the name already says it ('Stocks and Shares ISA').
+    says = re.compile(r'\b(sipp|pension)\b', re.I) if typ == 'SIPP' else re.compile(r'\b' + typ + r'\b', re.I)
+    label = short + ' ' + (('' if res.layout == 'generic' else 'general account') if typ == 'GIA' else ('' if says.search(short) else typ))
     label = _TRAILING_SPACE.sub('', label, count=1)
     return O(label=label, type=typ, source=src or 'assumed', taxFree=typ != 'GIA')
 
@@ -2332,7 +2353,8 @@ def match_asset(asset, txns):
             accts[js_str(t.account)] = 1
         # The broker's own figure, when every trade in this sale has one.
         broker = r2(sum((t.brokerGbp for t in s.txns), 0)) if all(t.brokerGbp is not None for t in s.txns) else None
-        flags = O(accounts=seen.nHeld, foreign=seen.foreign, fees=s.fees > 0 or seen.fees, income=seen.income, short=(s.short or 0) > 0)
+        flags = O(accounts=seen.nHeld, foreign=seen.foreign, fees=s.fees > 0 or seen.fees, income=seen.income, short=(s.short or 0) > 0,
+                  matched=any(m.rule != 'pool' for m in s.matches))
         disposals.append(O(
             asset=asset.key, assetName=asset.name, ticker=asset.ticker, cls=asset.cls, date=s.date, taxYear=tax_year_of(s.date),
             qty=js_div(s.qty, f), proceeds=proceeds, fees=fees, acqCost=r2(cost), allowable=allowable, gain=gain,
@@ -2359,8 +2381,10 @@ def broker_why(gain, pool_only, broker, f):
         out.rules = 0
     out.rest = r2(diff - out.rules)
     if abs(out.rules) >= 0.5:
-        out.reasons.append('The same-day and 30-day rules move ' + fmt_money(abs(out.rules)) + (' off' if out.rules < 0 else ' onto')
-                           + ' this sale: a broker matches every sale with its average cost.')
+        move = fmt_money(abs(out.rules)) + (' off' if out.rules < 0 else ' onto')
+        out.reasons.append('The same-day and 30-day rules move ' + move + ' this sale: a broker matches every sale with its average cost.' if f.matched
+                           else 'An earlier sale of this holding was matched under the same-day or 30-day rules, which left a different pool behind: that moves '
+                           + move + ' this sale.')
     if abs(out.rest) >= 0.5:
         why = []
         if f.accounts > 1:
@@ -2413,7 +2437,7 @@ def explain_match(d, m):
         gap = day_num(m.date) - day_num(d.date)
         return (q + ' matched with shares bought ' + js_str(gap) + ' day' + ('' if gap == 1 else 's') + ' later, on ' + short_date(m.date)
                 + ', costing ' + fmt_money(m.cost) + ' (the 30-day rule).')
-    return q + ' taken from the Section 104 pool at its average cost of ' + fmt_money(m.perShare) + ' a share: ' + fmt_money(m.cost) + '.'
+    return q + ' taken from the Section 104 pool at its average cost of ' + fmt_money(m.perShare) + (' each' if d.cls == 'crypto' else ' a share') + ': ' + fmt_money(m.cost) + '.'
 
 
 explain_match_text = explain_match  # the JavaScript exports it under both names
@@ -2790,11 +2814,14 @@ def plan_sales(ledger, planned, person, as_of, base=None):
         name = (ledger.assets.get(p.asset) or O()).name or p.asset
         for rg in regular_buys(ledger.trades, p.asset, as_of):
             hit = [d for d in rg.next if d > p.date and d <= end]
-            if hit:
-                warnings.append(O(plan=i, asset=p.asset, date=hit[0], kind='regular',
-                                  text='Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + short_date(rg.last)
-                                  + '), so the next one, around ' + short_date(hit[0]) + ', falls inside the 30 days after this sale. The sale would be matched with those new shares instead of the pool. Pause it until '
-                                  + short_date(add_days(p.date, 31)) + ', sell after it, or buy in an ISA instead.'))
+            if not hit:
+                continue
+            head = ('Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + short_date(rg.last)
+                    + '), so the next one, around ' + short_date(hit[0]) + ', falls inside the 30 days after this sale. The sale would be matched with those new shares instead of the pool. ')
+            plan = ('Pause it until ' + short_date(add_days(p.date, 31)) + ', or make it in an ISA instead.' if rg.label == 'regular purchase'
+                    else 'You cannot move a ' + rg.label + ', so sell on or after ' + short_date(hit[0])
+                    + ' instead: shares received before a sale go into the pool (or are matched the same day), not the 30-day rule.')
+            warnings.append(O(plan=i, asset=p.asset, date=hit[0], kind='regular', text=head + plan))
         for t in ledger.trades:
             if t.asset == p.asset and t.kind == 'buy' and t.date > p.date and t.date <= end:
                 warnings.append(O(plan=i, asset=p.asset, date=t.date, kind='actual', text='Your files already have a purchase of ' + name + ' on '
@@ -2978,9 +3005,12 @@ def readiness(res, year):
              '; '.join(r.name + ' (' + js_str(r.account.type) + ', from ' + js_str(r.account.source) + ')' for r in free)
              + '. If one is really a general account, change it in Statements.', 'statements')
     has_income = y.tax is not None
-    item('ok' if has_income else 'warn', 'Income given for the tax estimate' if has_income else 'No income given yet',
-         'The estimate uses your basic rate band for ' + year + '.' if has_income else 'Type your income for the year so the gain is split between the 18% and 24% rates.',
-         'year')
+    if has_income or y.taxable <= 0:
+        item('ok', 'Income given for the tax estimate' if has_income else 'No income needed',
+             'The estimate uses your basic rate band for ' + year + '.' if has_income else 'There is no taxable gain, so there is no tax to estimate.', 'year')
+    else:
+        item('warn', 'No income given yet', 'Give your income for the year so the gain is split between the ' + js_str(js_round(y.rules.lower * 100)) + '% and '
+             + js_str(js_round(y.rules.higher * 100)) + '% rates.', 'year')
     bc = y.brokerCheck
     if bc and bc.sales and abs(bc.diff) >= 1:
         item('ok', "Not your broker's figures", "Your broker's own results for " + plural0(bc.sales, 'sale') + ' add up to ' + fmt_money(bc.broker)
@@ -3150,7 +3180,8 @@ def summary_text(run_res, year):
         if d.taxYear != year:
             continue
         L.append('  ' + js_str(d.n) + '. ' + short_date(d.date) + '  ' + d.assetName + '  sold ' + fmt_qty(d.qty) + ' for ' + fmt_money(d.proceeds)
-                 + (' (costs ' + fmt_money(d.fees) + ')' if truthy(d.fees) else '') + '  gain ' + fmt_money(d.gain))
+                 + (' (costs ' + fmt_money(d.fees) + ')' if truthy(d.fees) else '')
+                 + ('  loss ' + fmt_money(-d.gain) if d.gain < 0 else '  gain ' + fmt_money(d.gain)))
         for m in d.matches:
             L.append('       ' + explain_match(d, m))
         if truthy(d.short):
@@ -3659,7 +3690,7 @@ def headline(res, sample=False):
         return (who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmt_money(y.taxable) + '</strong> and about <strong>' + fmt_money(y.tax.total)
                 + '</strong> of tax, ' + due + '.')
     if y.taxable > 0:
-        return who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmt_money(y.taxable) + '</strong>, to report ' + due + '.'
+        return who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmt_money(y.taxable) + '</strong>, to report <span class="due">by ' + long_date(y.deadline) + '</span>.'
     if y.net < 0:
         return who + ', ' + n + ' ' + v('make', 'makes') + ' a net loss of <strong>' + fmt_money(-y.net) + '</strong> to claim and carry forward.'
     if y.mustReport:

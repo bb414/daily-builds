@@ -35,6 +35,7 @@ The simplest layout is the template, `data/templates/template-trades.csv` (or **
 ```csv
 Date,Type,Ticker,ISIN,Name,Quantity,Price,Currency,Fees,Ratio,Account
 14/05/2025,Buy,ABCD,GB00B0000001,Example Holdings plc,100,4.125,GBP,7.06,,General account
+02/09/2025,Buy,WXYZ,,Example Corp,10,182.40,USD,1.50,,General account
 11/03/2026,Sell,ABCD,GB00B0000001,Example Holdings plc,40,5.02,GBP,5.95,,General account
 20/03/2026,Split,WXYZ,,Example Corp,,,,,4:1,General account
 ```
@@ -59,7 +60,7 @@ The app opens on an invented investor's eleven files as at 4 December 2026: two 
 - The fund's distribution history adds income to the cost of its units on seven ex-dividend dates, £128.27 of it in 2025-26.
 - Four 2025-26 sales carry the broker's own result. Together the brokers say £668.01; the rules give £628.21, so copying the brokers' figures would overstate the gains by £39.80. Back in September 2024 Trading 212 reported £143.17 on a Harbour Rail sale whose gain is £63.89, because a purchase 14 days later is matched first.
 - The holdings statement for 30 November 2026 agrees with the files on all three holdings, and 10 of the 11 checks are clear (the two unreadable rows are the one to look at).
-- **Before 5 April 2027**, £2,582.96 of the allowance is left. The investor's planned sale of 30 Larkspur Systems shares on 8 December 2026 was meant to realise a loss of £141.20, but the next quarterly release, due around 15 December, falls within 30 days, so the sale would be matched with the new shares and the loss would vanish. The app says so and suggests waiting until 8 January 2027 or buying in an ISA.
+- **Before 5 April 2027**, £2,582.96 of the allowance is left. The investor's planned sale of 30 Larkspur Systems shares on 8 December 2026 was meant to realise a loss of £141.20, but the next quarterly release, due around 15 December, falls within 30 days, so the sale would be matched with the new shares and the loss would vanish. The app says so, and since a release cannot be moved, suggests selling on or after 15 December instead.
 
 ## Why it matters
 
@@ -81,8 +82,8 @@ From the repository root (Python 3.8 or later, standard library only):
 ```bash
 PYTHONPATH=companion python -m section104 report data/sample --out out          # every year: CSVs, summaries, calendar, report.html
 PYTHONPATH=companion python -m section104 check data/sample                     # exits 1 if anything blocks the figures
-PYTHONPATH=companion python -m section104 harvest data/sample --prices prices.csv
-PYTHONPATH=companion python -m section104 merge path/to/exports --out ledger.csv
+PYTHONPATH=companion python -m section104 harvest data/sample --prices data/sample/prices-2026-12-04.csv --out out/harvest.csv
+PYTHONPATH=companion python -m section104 merge data/sample --out out/ledger.csv
 PYTHONPATH=companion python -m section104 reconcile data/sample
 ```
 
@@ -97,7 +98,7 @@ python -m unittest discover -s companion/tests          # the Python version, in
 python tests/test_ui.py                                 # the app in a real browser (needs Playwright)
 ```
 
-`python tools/make_samples.py` makes the sample files again (seeded, so they come out the same) and `python tools/screenshots.py` retakes the screenshots.
+`data/sample/prices-2026-12-04.csv` holds the sample holdings' prices for `harvest`. `python tools/make_samples.py` makes the sample files again (seeded, so they come out the same) and `python tools/screenshots.py` retakes the screenshots.
 
 ## Screenshots
 

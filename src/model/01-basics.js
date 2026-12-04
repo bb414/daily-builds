@@ -153,7 +153,6 @@ function isoFromDayNum(n) {
   return dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
 }
 function addDays(iso, n) { return isoFromDayNum(dayNum(iso) + n); }
-function weekday(iso) { return (dayNum(iso) % 7 + 11) % 7; } // 0 = Monday
 var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 var MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function longDate(iso) { return iso ? (+iso.slice(8, 10)) + ' ' + MONTH_NAMES[+iso.slice(5, 7) - 1] + ' ' + iso.slice(0, 4) : ''; }

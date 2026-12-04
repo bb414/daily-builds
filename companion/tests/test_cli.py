@@ -13,6 +13,7 @@ import unittest
 
 import support
 from support import M
+from section104.loader import load_path
 
 PRICES = ('Ticker,ISIN,Name,Price (GBP)\r\nLRKS,,Larkspur Systems Inc,72.10\r\nMGEI,GB00B4MGEI22,Meridian Global Equity Index Fund Acc,3.42\r\n'
           ',,Harbour Rail,610p\r\nBTC,,Bitcoin,"£71,250.00"\r\nETH,,Ether,1650\r\nKSMI,,Kestrel,$40\r\n')
@@ -59,10 +60,12 @@ class CliTest(unittest.TestCase):
         self.assertNotIn('Traceback', res.stderr + res.stdout)
 
     def copy_sample_csvs(self, folder):
+        """The sample's exports without its manifest (the prices file is not an export, so it stays behind)."""
         os.makedirs(folder, exist_ok=True)
-        for n in os.listdir(support.SAMPLE):
-            if n.endswith('.csv'):
-                shutil.copy(os.path.join(support.SAMPLE, n), folder)
+        with open(os.path.join(support.SAMPLE, 'manifest.json'), encoding='utf-8') as fh:
+            names = json.load(fh)['files']
+        for n in names:
+            shutil.copy(os.path.join(support.SAMPLE, n), folder)
 
     # ---- report ----
 
@@ -175,6 +178,20 @@ class CliTest(unittest.TestCase):
         self.assertIn('1 May 2025  buy 10 ABC at 5 USD  (trades.csv line 2): no USD rate', res.stdout)
         self.assertIn('sold 3 more than your files show you holding', res.stdout)
 
+    def test_check_says_how_to_give_income(self):
+        # A gain of £10,000 in 2026-27, £7,000 of it taxable, and no income given.
+        self.write('in/trades.csv', 'Date,Type,Ticker,Quantity,Price\r\n2025-05-01,Buy,GROW,10000,1\r\n2026-05-01,Sell,GROW,10000,2\r\n')
+        hint = 'Here, give it with --income N (for example --income 34000).'
+        res = cli('check', self.path('in'), '--as-of', support.AS_OF, cwd=self.tmp)
+        self.assertClean(res, 0)
+        flat = ' '.join(res.stdout.split())
+        self.assertIn('[warn] No income given yet. Give your income for the year so the gain is split between the 18% and 24% rates. ' + hint, flat)
+        res = cli('check', self.path('in'), '--as-of', support.AS_OF, '--income', '34000', cwd=self.tmp)
+        self.assertClean(res, 0)
+        flat = ' '.join(res.stdout.split())
+        self.assertIn('[ok] Income given for the tax estimate. The estimate uses your basic rate band for 2026-27.', flat)
+        self.assertNotIn('--income', res.stdout)
+
     def test_check_and_reconcile_fail_when_a_statement_disagrees(self):
         self.write('in/general-trades.csv', 'Date,Type,Ticker,Quantity,Price\r\n2025-05-01,Buy,ABC,10,5\r\n2025-06-01,Buy,DEF,4,2\r\n')
         self.write('in/general-positions-2025-07-01.csv', 'Ticker,Quantity\r\nABC,12\r\n')
@@ -233,6 +250,33 @@ class CliTest(unittest.TestCase):
         expected = M.shares_for_gain(h, 6.10, 100, 0, 0)
         self.assertEqual(rows['Harbour Rail plc'][7], M.num_q(expected.qty))
 
+    def test_harvest_with_the_sample_prices(self):
+        # As the main README runs it, from the repository root with relative paths.
+        res = cli('harvest', 'data/sample', '--prices', 'data/sample/prices-2026-12-04.csv', '--out', self.path('harvest.csv'), cwd=support.ROOT)
+        self.assertClean(res, 0)
+        # The prices file sits in the sample folder, but only the files in manifest.json are read as exports.
+        self.assertIn('Read the 11 files listed in manifest.json.', res.stdout)
+        self.assertEqual(sorted(f.name for f in load_path(support.SAMPLE).project.files), sorted(f['name'] for f in support.sample_project()['files']))
+        self.assertIn('allowance left £2,582.96', res.stdout)
+        self.assertNotIn('not in pounds', res.stdout)
+        rows = {r.cells[1]: r.cells for r in M.parse_csv(self.read('harvest.csv')).rows[1:]}
+        self.assertEqual(sorted(rows), ['BTC', 'ETH', 'HBRL', 'KSMI', 'LRKS', 'MGEI'])
+        # Larkspur and the fund are below their average cost; a release and a monthly purchase fall within 30 days.
+        self.assertEqual(rows['LRKS'][9], '-1661.41')
+        self.assertEqual(rows['LRKS'][12], 'share-plan release around 15 Dec 2026')
+        self.assertEqual(rows['MGEI'][12], 'regular purchase around 16 Dec 2026')
+        self.assertEqual(rows['LRKS'][7], '')
+        # Each holding at a gain fits within the allowance on its own: sell all of it, for the price less the pool's cost.
+        held = {h.ticker: h for h in self.sample_run.holdings if h.qty > 1e-9}
+        for tk, price in (('ETH', 2450), ('BTC', 71000), ('KSMI', 43.61), ('HBRL', 5.35)):
+            with self.subTest(holding=tk):
+                h = held[tk]
+                self.assertEqual(rows[tk][10], 'Yes')
+                self.assertEqual(rows[tk][7], M.num_q(h.qty))
+                self.assertEqual(rows[tk][8], '%.2f' % M.r2(h.qty * price))
+                self.assertEqual(float(rows[tk][9]), M.r2(M.r2(h.qty * price) - h.cost))
+        self.assertEqual([rows[tk][9] for tk in ('ETH', 'BTC', 'KSMI', 'HBRL')], ['321.56', '2388.78', '1758.19', '38.36'])
+
     def test_harvest_bad_prices(self):
         res = cli('harvest', support.SAMPLE, '--prices', self.path('nope.csv'), cwd=self.tmp)
         self.assertClean(res, 2)
@@ -248,7 +292,8 @@ class CliTest(unittest.TestCase):
     # ---- merge ----
 
     def test_merge(self):
-        res = cli('merge', support.SAMPLE, '--out', self.path('merged', 'ledger.csv'), cwd=self.tmp)
+        # As the main README runs it, from the repository root, into a folder that does not exist yet.
+        res = cli('merge', 'data/sample', '--out', self.path('merged', 'ledger.csv'), cwd=support.ROOT)
         self.assertClean(res, 0)
         self.assertEqual(self.read('merged', 'ledger.csv'), M.ledger_csv(self.sample_run.ledger, self.sample_run.match))
         self.assertIn('Removed as duplicates (7):', res.stdout)

@@ -575,6 +575,14 @@ for y, m in ((2025, 1), (2025, 2), (2025, 3)):
     hm.append(["Eurozone", "Euro", "EUR", "%.4f" % (usd[on_or_before(first)] * 0.86), first.strftime("%d/%m/%Y"), last.strftime("%d/%m/%Y")])
 write(os.path.join(MESSY, "hmrc-monthly-rates.csv"), csv_text(hm[0], hm[1:]))
 
+# Prices on 4 December 2026, for the companion's harvest command (not an export).
+pr = [["Ticker", "ISIN", "Name", "Price (GBP)"]]
+for tk, p_ in (("HBRL", px(hbrl, END)), ("MGEI", px(mgei, END)), ("KSMI", px(ksmi, END) / px(usd, END)), ("LRKS", px(lrks, END) / px(usd, END))):
+    pr.append([tk, ISIN[tk], NAMES[tk], "%.2f" % p_])
+pr.append(["BTC", "", "Bitcoin", "%.2f" % btc[END]])
+pr.append(["ETH", "", "Ether", "%.2f" % eth[END]])
+write(os.path.join(SAMPLE, "prices-2026-12-04.csv"), csv_text(pr[0], pr[1:]))
+
 # --------------------------------------------------------------------------
 # The sample project: which files, the hand-entered correction and the
 # investor's details that the app opens with.

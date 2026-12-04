@@ -304,6 +304,22 @@ GENERIC_PL_USD = ('Date,Type,Ticker,Quantity,Price,Currency,Realised P/L\r\n2025
 BROKER_RATES = 'Date,XUDLUSS\r\n10 Apr 2025,1.25\r\n01 Jul 2025,1.35\r\n'
 
 
+# A file in your own layout whose Account column says the same on every row, with a fee synonym, a cost-like column
+# that is not read, a crypto sale from the pool and a file name that gives the period it covers.
+OWN_ACCOUNT = ('Date,Type,Ticker,Quantity,Price,Fees comm,Cost basis,Account\r\n2025-01-06,Buy,ABC,100,1,5,,Main dealing\r\n'
+               '2025-02-03,Buy,BTC,0.5,20000,0,,Main dealing\r\n2025-03-03,Sell,ABC,50,2,0,52.50,Main dealing\r\n'
+               '2025-06-02,Sell,BTC,0.1,30000,0,4000,Main dealing\r\n')
+OWN_PENSION = 'Date,Type,Ticker,Quantity,Price,Account\r\n2025-01-06,Buy,GHI,10,5,Family pension\r\n2025-02-03,Buy,GHI,10,6,Family pension\r\n'
+OWN_MIXED = ('Date,Type,Ticker,Quantity,Price,Commissions and fees,Stamp duty (SDRT),Account\r\n2025-01-06,Buy,JKL,10,5,1,0.25,Alpha\r\n'
+             '2025-02-03,Buy,JKL,10,6,1,0.30,Beta\r\n')
+# A sale matched under the 30-day rule, then a later sale from the pool it left behind, each with the broker's own result.
+RULES_THEN_POOL = ('Date,Type,Ticker,Quantity,Price,Result\r\n2025-01-06,Buy,DEF,100,1,\r\n2025-03-03,Sell,DEF,50,2,50\r\n'
+                   '2025-03-10,Buy,DEF,50,3,\r\n2025-08-01,Sell,DEF,50,2,0\r\n')
+# A monthly purchase on the 16th, and a large gain earlier in 2026-27 with no income given.
+MONTHLY = ('Date,Type,Ticker,Quantity,Price\r\n' + ''.join('2026-%02d-16,Buy,FUND,100,1\r\n' % m for m in range(6, 12))
+           + '2025-05-01,Buy,GROW,10000,1\r\n2026-05-01,Sell,GROW,10000,2\r\n')
+
+
 def _messy(name):
     import os
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data', 'messy', name), 'rb') as fh:
@@ -346,4 +362,7 @@ def fix_projects():
                            _f('pl-dollars.csv', GENERIC_PL_USD), _f('boe-usd.csv', BROKER_RATES)], manual={'fx': {'EUR': 1.2}})),
         ('fix-headline-no-income', _p([_f('trades.csv', TWO_SALES.format(p=30))])),
         ('fix-headline-losses', _p([_f('trades.csv', TWO_SALES.format(p=15))], person={'income': 30000, 'lossesBefore': 4000})),
+        ('fix-own-accounts', _p([_f('export_from_2025-01-01_to_2025-12-31.csv', OWN_ACCOUNT), _f('family.csv', OWN_PENSION),
+                                 _f('two-accounts.csv', OWN_MIXED), _f('rules-then-pool.csv', RULES_THEN_POOL)])),
+        ('fix-plan-regular', _p([_f('monthly.csv', MONTHLY)], plan={'sales': [{'asset': 'T:FUND', 'date': '2026-12-08', 'qty': 100, 'price': 0.9}]})),
     ]

@@ -203,7 +203,9 @@ test('the checklist before copying the figures', () => {
   const one = S.run(project(['2025-01-06,Buy,ABC,100,1', '2025-03-03,Sell,ABC,10,2', '2025-03-10,Buy,ABC,1,2']), { asOf: '2026-12-04' });
   const items = S.readiness(one, '2024-25').items;
   assert.ok(items.some((x) => x.level === 'warn' && /30 days after 1 sale/.test(x.title)));
-  assert.ok(items.some((x) => /No income given/.test(x.title)));
+  assert.ok(items.some((x) => x.level === 'ok' && /No income needed/.test(x.title)), 'no taxable gain, so no income needed');
+  const taxed = S.run(project(['2025-01-06,Buy,ABC,100,1', '2025-06-02,Sell,ABC,100,80']), { asOf: '2026-12-04' });
+  assert.ok(S.readiness(taxed, '2025-26').items.some((x) => x.level === 'warn' && /No income given/.test(x.title)));
   const p = project(['2025-01-06,Buy,ABC,100,1', '2025-03-03,Sell,ABC,10,2', '2025-03-10,Buy,ABC,1,2']);
   p.files.push({ name: 'trades-later.csv', text: 'Date,Type,Ticker,Quantity,Price\n2025-09-01,Buy,ABC,1,2\n' });
   p.accounts = { 'trades-later.csv': { label: 'trades' } };

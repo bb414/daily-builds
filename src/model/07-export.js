@@ -112,7 +112,7 @@ function summaryText(run, year) {
   L.push('');
   L.push('Each disposal');
   run.match.disposals.filter(function (d) { return d.taxYear === year; }).forEach(function (d) {
-    L.push('  ' + d.n + '. ' + shortDate(d.date) + '  ' + d.assetName + '  sold ' + fmtQty(d.qty) + ' for ' + fmtMoney(d.proceeds) + (d.fees ? ' (costs ' + fmtMoney(d.fees) + ')' : '') + '  gain ' + fmtMoney(d.gain));
+    L.push('  ' + d.n + '. ' + shortDate(d.date) + '  ' + d.assetName + '  sold ' + fmtQty(d.qty) + ' for ' + fmtMoney(d.proceeds) + (d.fees ? ' (costs ' + fmtMoney(d.fees) + ')' : '') + (d.gain < 0 ? '  loss ' + fmtMoney(-d.gain) : '  gain ' + fmtMoney(d.gain)));
     d.matches.forEach(function (m) { L.push('       ' + explainMatch(d, m)); });
     if (d.short) L.push('       ' + fmtQty(d.short) + ' could not be matched: no purchase in your files covers them.');
   });

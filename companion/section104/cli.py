@@ -249,6 +249,8 @@ def checked_years(run):
 
 
 LEVEL_TAGS = {'ok': '[ok]   ', 'warn': '[warn] ', 'block': '[block]'}
+# The checklist item that asks for income: the command line takes it as --income.
+INCOME_WANTED = 'No income given yet'
 
 
 def _item_lines(level, text, width=110):
@@ -274,7 +276,10 @@ def cmd_check(args):
         rd = M.readiness(run, y)
         print('%s (%s): %d of %d checks clear' % (y, run.years[y].long, rd.ok, rd.total))
         for x in rd['items']:
-            print('\n'.join(_item_lines(x.level, '%s. %s' % (x.title, x.text))))
+            text = '%s. %s' % (x.title, x.text)
+            if x.title == INCOME_WANTED:
+                text += ' Here, give it with --income N (for example --income 34000).'
+            print('\n'.join(_item_lines(x.level, text)))
             if x.level == 'block':
                 blocking.add((x.title, x.text))
         print()

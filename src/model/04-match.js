@@ -157,7 +157,8 @@ function matchAsset(asset, txns) {
     var accounts = {}; s.txns.forEach(function (t) { accounts[t.account] = 1; });
     // The broker's own figure, when every trade in this sale has one.
     var broker = s.txns.every(function (t) { return t.brokerGbp !== null && t.brokerGbp !== undefined; }) ? r2(s.txns.reduce(function (a, t) { return a + t.brokerGbp; }, 0)) : null;
-    var flags = { accounts: seen.nHeld, foreign: seen.foreign, fees: s.fees > 0 || seen.fees, income: seen.income, short: s.short > 0 };
+    var flags = { accounts: seen.nHeld, foreign: seen.foreign, fees: s.fees > 0 || seen.fees, income: seen.income, short: s.short > 0,
+      matched: s.matches.some(function (m) { return m.rule !== 'pool'; }) };
     return {
       asset: asset.key, assetName: asset.name, ticker: asset.ticker, cls: asset.cls, date: s.date, taxYear: taxYearOf(s.date),
       qty: s.qty / f, proceeds: proceeds, fees: fees, acqCost: r2(cost), allowable: allowable, gain: gain,
@@ -180,7 +181,8 @@ function brokerWhy(gain, poolOnly, broker, f) {
   out.rules = poolOnly === null ? 0 : r2(gain - poolOnly);
   if (Math.abs(out.rules) < 0.5) out.rules = 0;
   out.rest = r2(diff - out.rules);
-  if (Math.abs(out.rules) >= 0.5) out.reasons.push('The same-day and 30-day rules move ' + fmtMoney(Math.abs(out.rules)) + (out.rules < 0 ? ' off' : ' onto') + ' this sale: a broker matches every sale with its average cost.');
+  if (Math.abs(out.rules) >= 0.5) out.reasons.push(f.matched ? 'The same-day and 30-day rules move ' + fmtMoney(Math.abs(out.rules)) + (out.rules < 0 ? ' off' : ' onto') + ' this sale: a broker matches every sale with its average cost.'
+    : 'An earlier sale of this holding was matched under the same-day or 30-day rules, which left a different pool behind: that moves ' + fmtMoney(Math.abs(out.rules)) + (out.rules < 0 ? ' off' : ' onto') + ' this sale.');
   if (Math.abs(out.rest) >= 0.5) {
     var why = [];
     if (f.accounts > 1) why.push('one pool across ' + f.accounts + ' accounts, where your broker sees only its own');
@@ -214,5 +216,5 @@ function explainMatch(d, m) {
   var q = fmtQty(m.qty);
   if (m.rule === 'same-day') return q + ' matched with shares bought the same day, costing ' + fmtMoney(m.cost) + '.';
   if (m.rule === '30-day') return q + ' matched with shares bought ' + (dayNum(m.date) - dayNum(d.date)) + ' day' + (dayNum(m.date) - dayNum(d.date) === 1 ? '' : 's') + ' later, on ' + shortDate(m.date) + ', costing ' + fmtMoney(m.cost) + ' (the 30-day rule).';
-  return q + ' taken from the Section 104 pool at its average cost of ' + fmtMoney(m.perShare) + ' a share: ' + fmtMoney(m.cost) + '.';
+  return q + ' taken from the Section 104 pool at its average cost of ' + fmtMoney(m.perShare) + (d.cls === 'crypto' ? ' each' : ' a share') + ': ' + fmtMoney(m.cost) + '.';
 }
