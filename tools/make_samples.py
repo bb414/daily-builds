@@ -8,6 +8,7 @@ seeded, so it writes the same files every time.
     python tools/make_samples.py
 """
 import csv
+import zipfile
 import io
 import json
 import math
@@ -431,6 +432,83 @@ write(os.path.join(MESSY, "unknown-columns.csv"), csv_text(["When", "What", "Thi
 # A spreadsheet saved without converting to CSV, and an empty file.
 write(os.path.join(MESSY, "saved-as-xlsx-by-mistake.csv"), "PK\x03\x04\x14\x00\x06\x00\x08\x00\x00\x00!\x00binary")
 write(os.path.join(MESSY, "empty.csv"), "")
+# A broker's Excel download: a title row, dates stored as Excel serial numbers
+# (one column in a built-in date format, one in a custom one), prices in pence,
+# names in capitals with the share class, a holdings sheet and a hidden sheet.
+def xl_col(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def xlsx(path, sheets):
+    strings, index = [], {}
+
+    def sidx(t):
+        if t not in index:
+            index[t] = len(strings)
+            strings.append(t)
+        return index[t]
+
+    def esc(t):
+        return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    sheet_xml = []
+    for name, rows, hidden in sheets:
+        out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+               '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>']
+        for ri, row in enumerate(rows):
+            cells = []
+            for ci, v in enumerate(row):
+                ref = "%s%d" % (xl_col(ci), ri + 1)
+                if v is None or v == "":
+                    continue
+                if isinstance(v, tuple):          # (excel serial, style index): a date
+                    cells.append('<c r="%s" s="%d"><v>%s</v></c>' % (ref, v[1], v[0]))
+                elif isinstance(v, (int, float)):
+                    cells.append('<c r="%s"><v>%s</v></c>' % (ref, repr(v)))
+                elif ri == 0 and ci == 0:
+                    cells.append('<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, esc(v)))
+                else:
+                    cells.append('<c r="%s" t="s"><v>%d</v></c>' % (ref, sidx(v)))
+            out.append('<row r="%d">%s</row>' % (ri + 1, "".join(cells)))
+        out.append("</sheetData></worksheet>")
+        sheet_xml.append("".join(out))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                   + "".join('<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' % (i + 1) for i in range(len(sheets)))
+                   + '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                   + "".join('<sheet name="%s" sheetId="%d"%s r:id="rId%d"/>' % (esc(n), i + 1, ' state="hidden"' if h else "", i + 1) for i, (n, _, h) in enumerate(sheets)) + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   + "".join('<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet%d.xml"/>' % (i + 1, i + 1) for i in range(len(sheets)))
+                   + '<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' % (len(sheets) + 1, len(sheets) + 2))
+        for i, x in enumerate(sheet_xml):
+            z.writestr("xl/worksheets/sheet%d.xml" % (i + 1), x)
+        z.writestr("xl/sharedStrings.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="%d" uniqueCount="%d">' % (len(strings), len(strings))
+                   + "".join("<si><t>%s</t></si>" % esc(t) if " &" not in t else "<si><r><t>%s</t></r><r><t>%s</t></r></si>" % tuple(esc(p) for p in t.split(" &", 1)) for t in strings) + "</sst>")
+        z.writestr("xl/styles.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy;@"/></numFmts><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="4"/></cellXfs></styleSheet>')
+
+
+def serial(d):
+    return (d - date(1899, 12, 30)).days
+
+
+xl_rows = [["Dealing account: transactions (exported 30/11/2026)"], [],
+           ["Trade date", "Settlement date", "Type", "Investment", "Quantity", "Price (p)", "Consideration (£)", "Charges (£)"]]
+for d, side, q in ((date(2024, 7, 2), "Purchase", 200), (date(2025, 1, 14), "Purchase", 100), (date(2025, 11, 4), "Sale", 120)):
+    p = round(px(hbrl, d) * 100, 2)
+    cons = round(q * p / 100, 2)
+    chg = round(9.95 + (cons * 0.005 if side == "Purchase" else 0), 2)
+    xl_rows.append([(serial(d), 1), (serial(d + timedelta(days=2)), 2), side, "HARBOUR RAIL PLC ORD 10P", q, p, cons + chg if side == "Purchase" else cons - chg, chg])
+xl_rows.append(["Total", "", "", "", "", "", "", 3])
+hold_rows = [["Investment", "Quantity", "Value (£)"], ["HARBOUR RAIL PLC ORD 10P", 180, round(180 * px(hbrl, date(2026, 11, 30)), 2)]]
+xlsx(os.path.join(MESSY, "broker-download.xlsx"), [("Transactions", xl_rows, False), ("Holdings", hold_rows, False), ("Lookup", [["internal"], ["x"]], True)])
+
 # HMRC-style monthly rates, a second rates layout.
 hm = [["Country/Territories", "Currency", "Currency Code", "Currency Units per £1", "Start date", "End date"]]
 for y, m in ((2025, 1), (2025, 2), (2025, 3)):

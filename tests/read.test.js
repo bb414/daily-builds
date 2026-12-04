@@ -166,7 +166,7 @@ test('columns it does not know can be chosen by hand', () => {
 });
 
 test('files that are not CSV get a plain message', () => {
-  assert.match(S.readFile('x.csv', messy('saved-as-xlsx-by-mistake.csv')).error, /spreadsheet or zip/);
+  assert.match(S.readFile('x.csv', messy('saved-as-xlsx-by-mistake.csv')).error, /Excel workbook or zip file/);
   assert.match(S.readFile('e.csv', '').error, /empty/);
   assert.match(S.readFile('n.csv', 'hello\nworld\n').error, /No header row/);
 });
@@ -194,4 +194,30 @@ test('a holding with no ticker joins the one whose name matches', () => {
   assert.equal(fen.length, 1);
   assert.ok(S.nameSimilarity('Harbour Rail plc Ordinary 10p', 'HARBOUR RAIL PLC') >= 0.75);
   assert.ok(S.nameSimilarity('Constructor Group', 'Constructor Group') === 1);
+});
+
+test('Excel workbooks: every visible sheet, dates from date-formatted cells, pence and charges', async () => {
+  const fs = require('fs'), path = require('path');
+  const bytes = fs.readFileSync(path.join(__dirname, '..', 'data', 'messy', 'broker-download.xlsx'));
+  assert.equal(S.isZip(bytes), true);
+  const sheets = await S.xlsxToCsv(bytes);
+  assert.deepEqual(sheets.map((s) => s.sheet), ['Transactions', 'Holdings'], 'the hidden sheet is left out');
+  assert.equal(S.sheetFileName('broker-download.xlsx', 'Holdings', 2), 'broker-download (Holdings).csv');
+  const t = S.readFile('broker-download (Transactions).csv', sheets[0].csv);
+  assert.equal(t.layout, 'generic');
+  assert.deepEqual(t.txns.map((x) => [x.date, x.kind]), [['2024-07-02', 'buy'], ['2025-01-14', 'buy'], ['2025-11-04', 'sell']]);
+  assert.ok(t.txns.every((x) => x.price < 10 && x.gbpFees > 9), 'pence prices and the charges column');
+  assert.match(t.skipped[0].reason, /total/);
+  const h = S.readFile('broker-download (Holdings).csv', sheets[1].csv);
+  assert.equal(h.kind, 'holdings');
+  const run = S.run({ files: [{ name: 'broker-download (Transactions).csv', text: sheets[0].csv }, { name: 'broker-download (Holdings).csv', text: sheets[1].csv }] }, { asOf: '2026-12-04' });
+  assert.equal(run.match.disposals.length, 1);
+  assert.equal(run.reconcile[0].ok, true);
+  await assert.rejects(S.xlsxToCsv(Buffer.from('PK\x03\x04 not really a zip')), /zip/);
+});
+
+test('"Purchase" is a purchase, except in a share plan where it is an ESPP purchase', () => {
+  assert.equal(S.readFile('t.csv', 'Date,Type,Ticker,Quantity,Price\n2025-01-02,Purchase,ABC,1,1\n').txns[0].sub, '');
+  const plan = S.readFile('plan.csv', file('share-plan-history.csv'));
+  assert.equal(plan.txns.filter((t) => t.sub === 'espp').length, 6);
 });

@@ -14,7 +14,7 @@ var SYN = {
   qty: ['noofshares', 'quantity', 'qty', 'shares', 'units', 'quantitytransacted', 'numberofshares', 'volume', 'holding', 'unitsheld',
     'sharesheld', 'noofunits', 'amountofshares', 'quantityheld', 'position'],
   price: ['pricepershare', 'price', 'unitprice', 'priceshare', 'tprice', 'priceattransaction', 'executionprice', 'dealprice', 'fillprice',
-    'avgprice', 'spotpriceattransaction', 'unitcost', 'unitcostp', 'saleprice', 'purchaseprice', 'pricegbp', 'priceusd', 'sharepricegbp'],
+    'avgprice', 'spotpriceattransaction', 'unitcost', 'unitcostp', 'saleprice', 'purchaseprice', 'pricegbp', 'priceusd', 'sharepricegbp', 'pricep', 'price£'],
   priceCcy: ['currencypricepershare', 'pricecurrency', 'currency', 'ccy', 'spotpricecurrency', 'tradecurrency', 'instrumentcurrency'],
   fx: ['exchangerate', 'fxrate', 'fx', 'ratetogbp', 'gbprate'],
   total: ['total', 'totalamount', 'value', 'value£', 'consideration', 'netamount', 'amount', 'totalgbp', 'gbpvalue', 'total£',
@@ -31,14 +31,17 @@ var SYN = {
 var FIELD_LABELS = { date: 'date', side: 'buy or sell', asset: 'ticker or symbol', name: 'name', isin: 'ISIN', qty: 'quantity',
   price: 'price', priceCcy: 'currency', fx: 'exchange rate', total: 'total in pounds', fees: 'fees', account: 'account', id: 'reference', fmv: 'market value at vest', ratio: 'split ratio' };
 
+// A heading's name without a currency marker on the end: 'Charges (£)' is 'charges'.
+function bare(h) { return h.replace(/(£|\$|€|gbp|usd|eur)$/, ''); }
 function findCol(headers, field, used) {
   var sq = headers.map(squash), list = SYN[field], i, j;
   for (j = 0; j < list.length; j++) for (i = 0; i < sq.length; i++) if (sq[i] === list[j] && !(used && used[i])) return i;
+  for (j = 0; j < list.length; j++) for (i = 0; i < sq.length; i++) if (bare(sq[i]) === list[j] && bare(sq[i]) !== sq[i] && !(used && used[i])) return i;
   return -1;
 }
 function findCols(headers, field) {
   var sq = headers.map(squash), out = [];
-  sq.forEach(function (h, i) { if (SYN[field].indexOf(h) >= 0) out.push(i); });
+  sq.forEach(function (h, i) { if (SYN[field].indexOf(h) >= 0 || SYN[field].indexOf(bare(h)) >= 0) out.push(i); });
   return out;
 }
 // Column names that only rates files use (HMRC monthly rates, Bank of England downloads).
@@ -103,7 +106,7 @@ function sideOf(raw) {
   if (/lapse|forfeit|cancel/.test(s)) return 'ignore';
   if (/sell to cover|^sale|\bsell|\bsold\b|\bsld\b|^s$|disposal|short/.test(s)) return 'sell';
   if (/release|\bvest/.test(s)) return 'vest';
-  if (/espp|^purchase$/.test(s)) return 'espp';
+  if (/espp/.test(s)) return 'espp';
   if (/reward|staking|airdrop|earn|interest income|learning/.test(s)) return 'reward';
   if (/\bbuy|\bbought\b|purchase|^b$|\bbot\b|acquire|subscription|reinvest/.test(s)) return 'buy';
   if (/transfer in|stock transfer.*in|^receive|shares in\b/.test(s)) return 'transfer-in';
@@ -145,7 +148,7 @@ function readFile(name, text, opts) {
   text = stripBom(String(text || ''));
   if (!clean(text)) { res.error = 'The file is empty.'; return res; }
   if (/[\x00-\x08\x0e-\x1f]/.test(text.slice(0, 2000))) {
-    res.error = /^PK/.test(text) ? 'This looks like a spreadsheet or zip file. Save it as CSV (File, Save as, CSV) and load that instead.' : 'This does not look like a text or CSV file.';
+    res.error = /^PK/.test(text) ? 'This is an Excel workbook or zip file with the wrong name. Load the .xlsx file itself, or save it as CSV (File, Save as, CSV).' : 'This does not look like a text or CSV file.';
     return res;
   }
   if (/^(Statement|Trades|Account Information),Header,/m.test(text)) return readIbkr(name, text, opts, res);
@@ -363,6 +366,7 @@ function rowEquity(c, ctx) {
   var date = parseDate(cell(c, col('date')), ctx.order);
   if (!date) return { skip: 'no date it could read' };
   var action = cell(c, col('side')), kind = sideOf(action);
+  if (kind === 'buy' && /^purchase$/i.test(action)) kind = 'espp';
   // Plan histories describe the event, not the company, so the ticker names the holding.
   var ticker = normTicker(cell(c, col('asset'))), name = ticker;
   if (kind === 'ignore' || kind === 'cash' || kind === 'dividend') return { cash: true };

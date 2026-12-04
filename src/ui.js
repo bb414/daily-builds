@@ -187,7 +187,7 @@ function viewStatements(el) {
     h('svg', { class: 'dicon', viewBox: '0 0 64 64', 'aria-hidden': 'true', html: '<rect x="4" y="34" width="56" height="24" rx="4" fill="#11899a"/><path d="M4 42h56" stroke="#63e2d5" stroke-width="2" opacity=".6"/><path d="M22 6v26M22 6c0-4 10-4 10 0M42 6v26M42 6c0-4 10-4 10 0M22 16h20M22 26h20" stroke="#dcefed" stroke-width="3" fill="none" stroke-linecap="round"/>' }),
     h('div', null,
       h('h3', null, p.files.length ? 'Add more exports' : 'Drop your exports here'),
-      h('p', { class: 'muted', style: { margin: '0' } }, 'CSV or text from Trading 212, Freetrade, Interactive Brokers, Hargreaves Lansdown, share plans (RSUs and ESPP), Coinbase, or any layout with a date, ticker, quantity and price. Add a Bank of England rates download for trades in dollars, and a holdings statement to check against.'),
+      h('p', { class: 'muted', style: { margin: '0' } }, 'CSV, text or Excel files from Trading 212, Freetrade, Interactive Brokers, Hargreaves Lansdown, share plans (RSUs and ESPP), Coinbase, or any layout with a date, ticker, quantity and price. Add a Bank of England rates download for trades in dollars, and a holdings statement to check against.'),
       h('div', { class: 'acts' },
         h('button', { type: 'button', class: 'btn rope', onclick: function () { $('file-input').click(); } }, 'Choose files'),
         h('button', { type: 'button', class: 'btn', 'aria-expanded': state.pasteOpen ? 'true' : 'false', onclick: function () { state.pasteOpen = !state.pasteOpen; renderView(true); } }, 'Paste text'),
@@ -752,11 +752,19 @@ function printYear(y) {
 }
 
 // ---------------------------------------------------------------- files in and out
+// A file from the picker or a drop: text as it is, an Excel workbook as one CSV per sheet.
 function readBlob(file) {
   return new Promise(function (resolve) {
     var fr = new FileReader();
     fr.onload = function () {
       var buf = new Uint8Array(fr.result), text;
+      if (S.isZip(buf)) {
+        S.xlsxToCsv(buf).then(function (sheets) {
+          if (!sheets.length) { toast(file.name + ' has no sheets with anything in them.'); resolve([]); return; }
+          resolve(sheets.map(function (s) { return { name: S.sheetFileName(file.name, s.sheet, sheets.length), text: s.csv }; }));
+        }, function (e) { toast('Could not read ' + file.name + ': ' + e.message + '. Save it as CSV and try again.'); resolve([]); });
+        return;
+      }
       try {
         if (buf[0] === 0xFF && buf[1] === 0xFE) text = new TextDecoder('utf-16le').decode(buf);
         else if (buf[0] === 0xFE && buf[1] === 0xFF) text = new TextDecoder('utf-16be').decode(buf);
@@ -768,7 +776,10 @@ function readBlob(file) {
     fr.readAsArrayBuffer(file);
   });
 }
+function flat(lists) { return [].concat.apply([], lists); }
 function addFiles(list) {
+  list = flat([list]);
+  if (!list.length) return;
   var p = state.project;
   if (p.sample) {
     state.project = p = emptyProject();
@@ -800,7 +811,7 @@ function wireDrop(zone) {
   ['dragleave', 'drop'].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); }); });
   zone.addEventListener('drop', function (e) {
     var fl = e.dataTransfer && e.dataTransfer.files;
-    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(addFiles);
+    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
   });
 }
 function emptyProject() { return { files: [], manual: { openings: [], splits: [], merges: [], separate: [], ignore: {}, fx: {}, names: {}, keep: {} }, accounts: {}, person: { income: null }, plan: { sales: [], prices: {} }, settings: {} }; }
@@ -891,7 +902,7 @@ function start() {
   $('save-project').addEventListener('click', saveProject);
   $('file-input').addEventListener('change', function (e) {
     var fl = e.target.files;
-    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(addFiles);
+    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
     e.target.value = '';
   });
   $('project-input').addEventListener('change', function (e) {
@@ -910,7 +921,7 @@ function start() {
     if (e.target.closest && e.target.closest('#drop')) return;
     e.preventDefault();
     var fl = e.dataTransfer && e.dataTransfer.files;
-    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(addFiles);
+    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
   });
   window.S104UI = { state: state, result: function () { return R; }, go: go, addFiles: addFiles, loadSample: loadSample, openProject: openProject };
 }

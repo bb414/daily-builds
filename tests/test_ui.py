@@ -96,6 +96,19 @@ class AppInBrowser(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_excel_workbook_upload(self):
+        ctx, page = self.open()
+        page.click("#use-own")
+        page.set_input_files("#file-input", os.path.join(MESSY, "broker-download.xlsx"))
+        page.wait_for_timeout(600)
+        text = page.inner_text("#views")
+        self.assertIn("broker-download (Transactions).csv", text)
+        self.assertIn("broker-download (Holdings).csv", text)
+        self.assertIn("1 sale", page.inner_text("#tab-matching"))
+        self.assertIn("Agrees", text)
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
     def test_unknown_columns_can_be_chosen(self):
         ctx, page = self.open()
         page.click("#use-own")

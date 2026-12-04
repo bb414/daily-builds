@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// 08 Run everything: files in, the whole working out.
+// 09 Run everything: files in, the whole working out.
 // ---------------------------------------------------------------------------
 
 function todayIso() { var d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
@@ -110,5 +110,6 @@ return {
   matchAsset: matchAsset, matchAll: matchAll, explainMatch: explainMatch, cgtDue: cgtDue, summariseYears: summariseYears, personalAllowance: personalAllowance,
   regularBuys: regularBuys, holdingsNow: holdingsNow, sharesForGain: sharesForGain, planSales: planSales, reconcile: reconcile,
   computationCSV: computationCSV, poolCSV: poolCSV, ledgerCSV: ledgerCSV, templateCSV: templateCSV, summaryText: summaryText, icsFile: icsFile,
-  remindersFor: remindersFor, planReminders: planReminders, headline: headline, explainMatchText: explainMatch, projectFile: projectFile, readProject: readProject, run: run, digest: digest, todayIso: todayIso, filingDeadline: filingDeadline
+  remindersFor: remindersFor, planReminders: planReminders, headline: headline, explainMatchText: explainMatch,
+  xlsxToCsv: xlsxToCsv, isZip: isZip, sheetFileName: sheetFileName, projectFile: projectFile, readProject: readProject, run: run, digest: digest, todayIso: todayIso, filingDeadline: filingDeadline
 };

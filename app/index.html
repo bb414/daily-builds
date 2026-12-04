@@ -1112,7 +1112,7 @@ table.working { width: 100%; border-collapse: collapse; }
   <noscript><p class="noscript">This tool works out your gains in the page itself, so it needs JavaScript switched on. Nothing you load is sent anywhere.</p></noscript>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<input type="file" id="file-input" multiple accept=".csv,.txt,.tsv,text/csv,text/plain" hidden>
+<input type="file" id="file-input" multiple accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <input type="file" id="project-input" accept=".json,application/json" hidden>
 </main>
 
@@ -1384,7 +1384,7 @@ var SYN = {
   qty: ['noofshares', 'quantity', 'qty', 'shares', 'units', 'quantitytransacted', 'numberofshares', 'volume', 'holding', 'unitsheld',
     'sharesheld', 'noofunits', 'amountofshares', 'quantityheld', 'position'],
   price: ['pricepershare', 'price', 'unitprice', 'priceshare', 'tprice', 'priceattransaction', 'executionprice', 'dealprice', 'fillprice',
-    'avgprice', 'spotpriceattransaction', 'unitcost', 'unitcostp', 'saleprice', 'purchaseprice', 'pricegbp', 'priceusd', 'sharepricegbp'],
+    'avgprice', 'spotpriceattransaction', 'unitcost', 'unitcostp', 'saleprice', 'purchaseprice', 'pricegbp', 'priceusd', 'sharepricegbp', 'pricep', 'price£'],
   priceCcy: ['currencypricepershare', 'pricecurrency', 'currency', 'ccy', 'spotpricecurrency', 'tradecurrency', 'instrumentcurrency'],
   fx: ['exchangerate', 'fxrate', 'fx', 'ratetogbp', 'gbprate'],
   total: ['total', 'totalamount', 'value', 'value£', 'consideration', 'netamount', 'amount', 'totalgbp', 'gbpvalue', 'total£',
@@ -1401,14 +1401,17 @@ var SYN = {
 var FIELD_LABELS = { date: 'date', side: 'buy or sell', asset: 'ticker or symbol', name: 'name', isin: 'ISIN', qty: 'quantity',
   price: 'price', priceCcy: 'currency', fx: 'exchange rate', total: 'total in pounds', fees: 'fees', account: 'account', id: 'reference', fmv: 'market value at vest', ratio: 'split ratio' };
 
+// A heading's name without a currency marker on the end: 'Charges (£)' is 'charges'.
+function bare(h) { return h.replace(/(£|\$|€|gbp|usd|eur)$/, ''); }
 function findCol(headers, field, used) {
   var sq = headers.map(squash), list = SYN[field], i, j;
   for (j = 0; j < list.length; j++) for (i = 0; i < sq.length; i++) if (sq[i] === list[j] && !(used && used[i])) return i;
+  for (j = 0; j < list.length; j++) for (i = 0; i < sq.length; i++) if (bare(sq[i]) === list[j] && bare(sq[i]) !== sq[i] && !(used && used[i])) return i;
   return -1;
 }
 function findCols(headers, field) {
   var sq = headers.map(squash), out = [];
-  sq.forEach(function (h, i) { if (SYN[field].indexOf(h) >= 0) out.push(i); });
+  sq.forEach(function (h, i) { if (SYN[field].indexOf(h) >= 0 || SYN[field].indexOf(bare(h)) >= 0) out.push(i); });
   return out;
 }
 // Column names that only rates files use (HMRC monthly rates, Bank of England downloads).
@@ -1473,7 +1476,7 @@ function sideOf(raw) {
   if (/lapse|forfeit|cancel/.test(s)) return 'ignore';
   if (/sell to cover|^sale|\bsell|\bsold\b|\bsld\b|^s$|disposal|short/.test(s)) return 'sell';
   if (/release|\bvest/.test(s)) return 'vest';
-  if (/espp|^purchase$/.test(s)) return 'espp';
+  if (/espp/.test(s)) return 'espp';
   if (/reward|staking|airdrop|earn|interest income|learning/.test(s)) return 'reward';
   if (/\bbuy|\bbought\b|purchase|^b$|\bbot\b|acquire|subscription|reinvest/.test(s)) return 'buy';
   if (/transfer in|stock transfer.*in|^receive|shares in\b/.test(s)) return 'transfer-in';
@@ -1515,7 +1518,7 @@ function readFile(name, text, opts) {
   text = stripBom(String(text || ''));
   if (!clean(text)) { res.error = 'The file is empty.'; return res; }
   if (/[\x00-\x08\x0e-\x1f]/.test(text.slice(0, 2000))) {
-    res.error = /^PK/.test(text) ? 'This looks like a spreadsheet or zip file. Save it as CSV (File, Save as, CSV) and load that instead.' : 'This does not look like a text or CSV file.';
+    res.error = /^PK/.test(text) ? 'This is an Excel workbook or zip file with the wrong name. Load the .xlsx file itself, or save it as CSV (File, Save as, CSV).' : 'This does not look like a text or CSV file.';
     return res;
   }
   if (/^(Statement|Trades|Account Information),Header,/m.test(text)) return readIbkr(name, text, opts, res);
@@ -1733,6 +1736,7 @@ function rowEquity(c, ctx) {
   var date = parseDate(cell(c, col('date')), ctx.order);
   if (!date) return { skip: 'no date it could read' };
   var action = cell(c, col('side')), kind = sideOf(action);
+  if (kind === 'buy' && /^purchase$/i.test(action)) kind = 'espp';
   // Plan histories describe the event, not the company, so the ticker names the holding.
   var ticker = normTicker(cell(c, col('asset'))), name = ticker;
   if (kind === 'ignore' || kind === 'cash' || kind === 'dividend') return { cash: true };
@@ -2897,7 +2901,176 @@ function readProject(text) {
 }
 
 // ---------------------------------------------------------------------------
-// 08 Run everything: files in, the whole working out.
+// 08 Excel workbooks (.xlsx), read without any library: the file is a zip of
+// XML parts. Each worksheet becomes CSV text, which the readers above take as
+// they would any export. Cells formatted as dates become ISO dates.
+// ---------------------------------------------------------------------------
+
+function u16(b, i) { return b[i] | (b[i + 1] << 8); }
+function u32(b, i) { return (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0; }
+function isZip(bytes) { return bytes && bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04; }
+
+// The zip's central directory: name, method, sizes and where each part starts.
+function zipEntries(b) {
+  var end = -1;
+  for (var i = b.length - 22; i >= Math.max(0, b.length - 66000); i--) { if (u32(b, i) === 0x06054b50) { end = i; break; } }
+  if (end < 0) throw new Error('not a complete zip file');
+  var n = u16(b, end + 10), off = u32(b, end + 16), out = {};
+  for (var k = 0; k < n; k++) {
+    if (u32(b, off) !== 0x02014b50) throw new Error('damaged zip directory');
+    var method = u16(b, off + 10), csize = u32(b, off + 20), nlen = u16(b, off + 28), xlen = u16(b, off + 30), clen = u16(b, off + 32), lho = u32(b, off + 42);
+    var name = '';
+    for (var j = 0; j < nlen; j++) name += String.fromCharCode(b[off + 46 + j]);
+    var start = lho + 30 + u16(b, lho + 26) + u16(b, lho + 28);
+    out[name] = { method: method, start: start, size: csize };
+    off += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+function utf8(bytes) {
+  if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(bytes);
+  return decodeURIComponent(escape(String.fromCharCode.apply(null, bytes)));
+}
+function inflateRaw(bytes) {
+  if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('this browser cannot unpack workbooks'));
+  var ds = new DecompressionStream('deflate-raw');
+  var w = ds.writable.getWriter();
+  w.write(bytes); w.close();
+  return new Response(ds.readable).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+}
+function zipText(b, entries, name) {
+  var e = entries[name];
+  if (!e) return Promise.resolve(null);
+  var data = b.subarray(e.start, e.start + e.size);
+  if (e.method === 0) return Promise.resolve(utf8(data));
+  if (e.method === 8) return inflateRaw(data).then(utf8);
+  return Promise.reject(new Error('unsupported compression in ' + name));
+}
+
+function xmlDecode(s) {
+  return s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, function (m, e) {
+    var l = e.toLowerCase();
+    if (l === 'lt') return '<'; if (l === 'gt') return '>'; if (l === 'amp') return '&'; if (l === 'quot') return '"'; if (l === 'apos') return "'";
+    return String.fromCharCode(l[1] === 'x' ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10));
+  });
+}
+function attr(tag, name) {
+  var m = new RegExp('\\s' + name + '="([^"]*)"').exec(tag);
+  return m ? xmlDecode(m[1]) : '';
+}
+// All the text in <t> elements inside one shared string or inline string (rich text has several).
+function textRuns(xml) {
+  var out = '', re = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>|<t\s*\/>/g, m;
+  while ((m = re.exec(xml))) out += m[1] ? xmlDecode(m[1]) : '';
+  return out;
+}
+var DATE_FMT_IDS = { 14: 1, 15: 1, 16: 1, 17: 1, 18: 0, 19: 0, 20: 0, 21: 0, 22: 1, 27: 1, 30: 1, 36: 1, 45: 0, 46: 0, 47: 0, 50: 1, 57: 1 };
+function dateStyles(stylesXml) {
+  var custom = {}, out = [];
+  if (!stylesXml) return out;
+  var re = /<numFmt\s[^>]*>/g, m;
+  while ((m = re.exec(stylesXml))) {
+    var code = attr(m[0], 'formatCode').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '');
+    custom[attr(m[0], 'numFmtId')] = /[dy]/i.test(code) || (/m/i.test(code) && !/[hs]/i.test(code) && /[\/\-.]/.test(code));
+  }
+  var xfs = /<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/.exec(stylesXml);
+  if (!xfs) return out;
+  var xr = /<xf\s[^>]*?(?:\/>|>)/g;
+  while ((m = xr.exec(xfs[1]))) {
+    var id = attr(m[0], 'numFmtId');
+    out.push(DATE_FMT_IDS[id] === 1 || custom[id] === true);
+  }
+  return out;
+}
+function colIndex(ref) {
+  var m = /^([A-Z]+)/.exec(ref || ''), n = 0;
+  if (!m) return -1;
+  for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64);
+  return n - 1;
+}
+function serialToIso(v) {
+  var days = Math.floor(v + 1e-9);
+  if (days < 1 || days > 80000) return null;
+  return isoFromDayNum(days - 25569);
+}
+function numText(v) {
+  if (Math.abs(v - Math.round(v)) < 1e-9) return String(Math.round(v));
+  var s = String(Math.round(v * 1e10) / 1e10);
+  return /e/i.test(s) ? v.toFixed(10).replace(/0+$/, '') : s;
+}
+function sheetRows(xml, shared, isDate) {
+  var rows = [], rr = /<row\b[^>]*>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g, m;
+  while ((m = rr.exec(xml))) {
+    var cells = [], body = m[1] || '';
+    var cr = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, c, next = 0;
+    while ((c = cr.exec(body))) {
+      var a = c[1], inner = c[2] || '';
+      var idx = colIndex(attr('<c ' + a, 'r'));
+      if (idx < 0) idx = next;
+      next = idx + 1;
+      var t = attr('<c ' + a, 't'), s = attr('<c ' + a, 's');
+      var vm = /<v>([\s\S]*?)<\/v>/.exec(inner), v = vm ? xmlDecode(vm[1]) : '';
+      var out = '';
+      if (t === 's') out = shared[+v] || '';
+      else if (t === 'inlineStr') out = textRuns(inner);
+      else if (t === 'str' || t === 'e') out = v;
+      else if (t === 'b') out = v === '1' ? 'TRUE' : 'FALSE';
+      else if (v !== '') {
+        var num = parseFloat(v);
+        out = isDate[+s] && !isNaN(num) ? (serialToIso(num) || numText(num)) : (isNaN(num) ? v : numText(num));
+      }
+      while (cells.length < idx) cells.push('');
+      cells[idx] = out;
+    }
+    rows.push(cells);
+  }
+  return rows;
+}
+function rowsToCsv(rows) {
+  var width = 0;
+  rows.forEach(function (r) { var w = r.length; while (w > 0 && clean(r[w - 1]) === '') w--; width = Math.max(width, w); });
+  return rows.map(function (r) {
+    var out = [];
+    for (var i = 0; i < width; i++) { var v = r[i] === undefined ? '' : String(r[i]); out.push(/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v); }
+    return out.join(',');
+  }).join('\r\n') + '\r\n';
+}
+
+// Workbook bytes in, one CSV text per sheet that has anything in it out.
+function xlsxToCsv(bytes) {
+  var b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  var entries;
+  try { entries = zipEntries(b); } catch (e) { return Promise.reject(e); }
+  if (!entries['xl/workbook.xml']) return Promise.reject(new Error(entries['word/document.xml'] ? 'this is a Word document, not a spreadsheet' : 'this zip is not an Excel workbook'));
+  return Promise.all([zipText(b, entries, 'xl/workbook.xml'), zipText(b, entries, 'xl/_rels/workbook.xml.rels'), zipText(b, entries, 'xl/sharedStrings.xml'), zipText(b, entries, 'xl/styles.xml')]).then(function (parts) {
+    var wb = parts[0], rels = parts[1] || '', ss = parts[2] || '', isDate = dateStyles(parts[3]);
+    var shared = [], sr = /<si>([\s\S]*?)<\/si>|<si\s*\/>/g, m;
+    while ((m = sr.exec(ss))) shared.push(m[1] ? textRuns(m[1]) : '');
+    var target = {};
+    var rr = /<Relationship\s[^>]*>/g;
+    while ((m = rr.exec(rels))) target[attr(m[0], 'Id')] = attr(m[0], 'Target');
+    var sheets = [], sh = /<sheet\s[^>]*>/g;
+    while ((m = sh.exec(wb))) {
+      var tgt = target[attr(m[0], 'r:id')] || '';
+      var path = tgt.charAt(0) === '/' ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
+      sheets.push({ name: attr(m[0], 'name'), path: path, hidden: /hidden/.test(attr(m[0], 'state')) });
+    }
+    return Promise.all(sheets.map(function (s) { return zipText(b, entries, s.path); })).then(function (xmls) {
+      var out = [];
+      sheets.forEach(function (s, i) {
+        if (!xmls[i] || s.hidden) return;
+        var rows = sheetRows(xmls[i], shared, isDate);
+        if (!rows.some(function (r) { return r.some(function (c) { return clean(c) !== ''; }); })) return;
+        out.push({ sheet: s.name, csv: rowsToCsv(rows) });
+      });
+      return out;
+    });
+  });
+}
+function sheetFileName(book, sheet, count) { return count > 1 ? book.replace(/\.xlsx?$/i, '') + ' (' + sheet + ').csv' : book.replace(/\.xlsx?$/i, '') + '.csv'; }
+
+// ---------------------------------------------------------------------------
+// 09 Run everything: files in, the whole working out.
 // ---------------------------------------------------------------------------
 
 function todayIso() { var d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
@@ -3008,7 +3181,8 @@ return {
   matchAsset: matchAsset, matchAll: matchAll, explainMatch: explainMatch, cgtDue: cgtDue, summariseYears: summariseYears, personalAllowance: personalAllowance,
   regularBuys: regularBuys, holdingsNow: holdingsNow, sharesForGain: sharesForGain, planSales: planSales, reconcile: reconcile,
   computationCSV: computationCSV, poolCSV: poolCSV, ledgerCSV: ledgerCSV, templateCSV: templateCSV, summaryText: summaryText, icsFile: icsFile,
-  remindersFor: remindersFor, planReminders: planReminders, headline: headline, explainMatchText: explainMatch, projectFile: projectFile, readProject: readProject, run: run, digest: digest, todayIso: todayIso, filingDeadline: filingDeadline
+  remindersFor: remindersFor, planReminders: planReminders, headline: headline, explainMatchText: explainMatch,
+  xlsxToCsv: xlsxToCsv, isZip: isZip, sheetFileName: sheetFileName, projectFile: projectFile, readProject: readProject, run: run, digest: digest, todayIso: todayIso, filingDeadline: filingDeadline
 };
 
 })();
@@ -3208,7 +3382,7 @@ function viewStatements(el) {
     h('svg', { class: 'dicon', viewBox: '0 0 64 64', 'aria-hidden': 'true', html: '<rect x="4" y="34" width="56" height="24" rx="4" fill="#11899a"/><path d="M4 42h56" stroke="#63e2d5" stroke-width="2" opacity=".6"/><path d="M22 6v26M22 6c0-4 10-4 10 0M42 6v26M42 6c0-4 10-4 10 0M22 16h20M22 26h20" stroke="#dcefed" stroke-width="3" fill="none" stroke-linecap="round"/>' }),
     h('div', null,
       h('h3', null, p.files.length ? 'Add more exports' : 'Drop your exports here'),
-      h('p', { class: 'muted', style: { margin: '0' } }, 'CSV or text from Trading 212, Freetrade, Interactive Brokers, Hargreaves Lansdown, share plans (RSUs and ESPP), Coinbase, or any layout with a date, ticker, quantity and price. Add a Bank of England rates download for trades in dollars, and a holdings statement to check against.'),
+      h('p', { class: 'muted', style: { margin: '0' } }, 'CSV, text or Excel files from Trading 212, Freetrade, Interactive Brokers, Hargreaves Lansdown, share plans (RSUs and ESPP), Coinbase, or any layout with a date, ticker, quantity and price. Add a Bank of England rates download for trades in dollars, and a holdings statement to check against.'),
       h('div', { class: 'acts' },
         h('button', { type: 'button', class: 'btn rope', onclick: function () { $('file-input').click(); } }, 'Choose files'),
         h('button', { type: 'button', class: 'btn', 'aria-expanded': state.pasteOpen ? 'true' : 'false', onclick: function () { state.pasteOpen = !state.pasteOpen; renderView(true); } }, 'Paste text'),
@@ -3773,11 +3947,19 @@ function printYear(y) {
 }
 
 // ---------------------------------------------------------------- files in and out
+// A file from the picker or a drop: text as it is, an Excel workbook as one CSV per sheet.
 function readBlob(file) {
   return new Promise(function (resolve) {
     var fr = new FileReader();
     fr.onload = function () {
       var buf = new Uint8Array(fr.result), text;
+      if (S.isZip(buf)) {
+        S.xlsxToCsv(buf).then(function (sheets) {
+          if (!sheets.length) { toast(file.name + ' has no sheets with anything in them.'); resolve([]); return; }
+          resolve(sheets.map(function (s) { return { name: S.sheetFileName(file.name, s.sheet, sheets.length), text: s.csv }; }));
+        }, function (e) { toast('Could not read ' + file.name + ': ' + e.message + '. Save it as CSV and try again.'); resolve([]); });
+        return;
+      }
       try {
         if (buf[0] === 0xFF && buf[1] === 0xFE) text = new TextDecoder('utf-16le').decode(buf);
         else if (buf[0] === 0xFE && buf[1] === 0xFF) text = new TextDecoder('utf-16be').decode(buf);
@@ -3789,7 +3971,10 @@ function readBlob(file) {
     fr.readAsArrayBuffer(file);
   });
 }
+function flat(lists) { return [].concat.apply([], lists); }
 function addFiles(list) {
+  list = flat([list]);
+  if (!list.length) return;
   var p = state.project;
   if (p.sample) {
     state.project = p = emptyProject();
@@ -3821,7 +4006,7 @@ function wireDrop(zone) {
   ['dragleave', 'drop'].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); }); });
   zone.addEventListener('drop', function (e) {
     var fl = e.dataTransfer && e.dataTransfer.files;
-    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(addFiles);
+    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
   });
 }
 function emptyProject() { return { files: [], manual: { openings: [], splits: [], merges: [], separate: [], ignore: {}, fx: {}, names: {}, keep: {} }, accounts: {}, person: { income: null }, plan: { sales: [], prices: {} }, settings: {} }; }
@@ -3912,7 +4097,7 @@ function start() {
   $('save-project').addEventListener('click', saveProject);
   $('file-input').addEventListener('change', function (e) {
     var fl = e.target.files;
-    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(addFiles);
+    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
     e.target.value = '';
   });
   $('project-input').addEventListener('change', function (e) {
@@ -3931,7 +4116,7 @@ function start() {
     if (e.target.closest && e.target.closest('#drop')) return;
     e.preventDefault();
     var fl = e.dataTransfer && e.dataTransfer.files;
-    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(addFiles);
+    if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
   });
   window.S104UI = { state: state, result: function () { return R; }, go: go, addFiles: addFiles, loadSample: loadSample, openProject: openProject };
 }
