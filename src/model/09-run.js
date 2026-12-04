@@ -39,7 +39,9 @@ function run(project, opts) {
   var match = matchAll(ledger);
   var planYear = taxYearOf(asOf);
   var lastDone = taxYearLabel(taxYearStart(asOf) - 1);
-  var years = summariseYears(match.disposals, ledger, project.person, [planYear], match);
+  // Years with fund income but no sales are summarised too, so the income shows somewhere.
+  var incomeYears = ledger.trades.filter(function (t) { return t.kind === 'income'; }).map(function (t) { return taxYearOf(t.date); });
+  var years = summariseYears(match.disposals, ledger, project.person, [planYear].concat(incomeYears), match);
   var holdings = holdingsNow(match, ledger);
   var recon = reconcile(reads, ledger);
   var regular = [];
