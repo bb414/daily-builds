@@ -8,7 +8,7 @@ var STOP = { plc: 1, inc: 1, ltd: 1, limited: 1, the: 1, ordinary: 1, ord: 1, sh
   corp: 1, corporation: 1, co: 1, sa: 1, ag: 1, nv: 1, se: 1, of: 1, and: 1, '&': 1, gbp: 1, usd: 1, etf: 1, ucits: 1, adr: 1 };
 function nameTokens(s) {
   return clean(s).toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').split(/\s+/).filter(function (w) {
-    return w && !STOP[w] && !/^\d+(\.\d+)?p$/.test(w) && !/^\d+$/.test(w);
+    return w && !Object.prototype.hasOwnProperty.call(STOP, w) && !/^\d+(\.\d+)?p$/.test(w) && !/^\d+$/.test(w);
   });
 }
 function nameSimilarity(a, b) {
@@ -17,7 +17,7 @@ function nameSimilarity(a, b) {
   var inter = 0, setB = {};
   B.forEach(function (w) { setB[w] = 1; });
   var seen = {};
-  A.forEach(function (w) { if (setB[w] && !seen[w]) { inter++; seen[w] = 1; } });
+  A.forEach(function (w) { if (Object.prototype.hasOwnProperty.call(setB, w) && !Object.prototype.hasOwnProperty.call(seen, w)) { inter++; seen[w] = 1; } });
   var union = Object.keys(Object.assign({}, setB, A.reduce(function (o, w) { o[w] = 1; return o; }, {}))).length;
   return inter / union;
 }
@@ -58,7 +58,8 @@ function mergeRates(reads) {
 var KIND_ORDER = { split: 0, buy: 1, 'transfer-in': 2, sell: 3, 'transfer-out': 4, dividend: 5 };
 function txnSort(a, b) {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-  var ka = KIND_ORDER[a.kind] || 9, kb = KIND_ORDER[b.kind] || 9;
+  var ka = Object.prototype.hasOwnProperty.call(KIND_ORDER, a.kind) ? KIND_ORDER[a.kind] : 9;
+  var kb = Object.prototype.hasOwnProperty.call(KIND_ORDER, b.kind) ? KIND_ORDER[b.kind] : 9;
   if (ka !== kb) return ka - kb;
   if (a.file !== b.file) return a.file < b.file ? -1 : 1;
   return a.line - b.line;
@@ -184,7 +185,9 @@ function buildLedger(reads, project) {
 
   // 4. Duplicates: overlapping exports list the same trade twice.
   var seenRef = {}, seenSig = {};
-  var kept = [];
+  var kept = [], keepBoth = man.keep || {};
+  var layoutOf = {};
+  reads.forEach(function (r) { layoutOf[r.name] = r.layout; });
   all.sort(txnSort).forEach(function (t) {
     if (t.kind === 'split') {
       // Brokers date the same split a few days apart: one split per holding and ratio within ten days.
@@ -195,7 +198,10 @@ function buildLedger(reads, project) {
     var refKey = t.ref ? t.kind + '|' + t.asset + '|' + t.ref : '';
     var sig = t.kind + '|' + t.asset + '|' + t.date + '|' + r8(t.qty) + '|' + (t.gbpGross !== null ? Math.round(t.gbpGross) : Math.round((t.gross || 0) * 100));
     var prev = (refKey && seenRef[refKey]) || seenSig[sig];
-    if (prev && prev.file !== t.file) { duplicates.push({ txn: t, of: prev }); return; }
+    // The same trade in two files: overlapping exports of one account, or a hand-kept
+    // log that repeats a broker's line. Identical trades in two real accounts are kept.
+    var sameSource = prev && (prev.account === t.account || layoutOf[prev.file] === 'generic' || layoutOf[t.file] === 'generic');
+    if (prev && prev.file !== t.file && sameSource && !keepBoth[t.id]) { duplicates.push({ txn: t, of: prev }); return; }
     if (refKey) seenRef[refKey] = t;
     if (!seenSig[sig]) seenSig[sig] = t;
     kept.push(t);
@@ -214,7 +220,7 @@ function buildLedger(reads, project) {
     if (!r && fallback[t.ccy] > 0) { r = { rate: +fallback[t.ccy], date: '' }; src = 'one rate you typed'; approx[t.ccy] = (approx[t.ccy] || 0) + 1; }
     if (!r) { (fxNeeded[t.ccy] = fxNeeded[t.ccy] || []).push(t); t.needsFx = true; return; }
     if (t.gbpGross === null) t.gbpGross = r2(t.gross / r.rate);
-    if (t.gbpFees === null) t.gbpFees = r2((t.fees || 0) / r.rate);
+    if (t.gbpFees === null) t.gbpFees = r2((t.feesGbp || 0) + (t.fees || 0) / r.rate);
     t.fxUsed = r.rate; t.fxDate = r.date; t.fxSource = src;
   });
   Object.keys(fxNeeded).forEach(function (c) {

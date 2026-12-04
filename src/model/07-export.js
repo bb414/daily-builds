@@ -6,7 +6,8 @@
 function csvCell(v, text) {
   if (v === null || v === undefined) return '';
   var s = typeof v === 'number' ? String(v) : String(v);
-  if (text && /^[=+@\-\t]/.test(s) && typeof v !== 'number') s = "'" + s;
+  // Guard against spreadsheet formulas in text, but leave plain numbers alone.
+  if (text && /^[=+@\-\t]/.test(s) && typeof v !== 'number' && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 function toCSV(header, rows) {
@@ -23,7 +24,7 @@ function computationCSV(disposals, year) {
     var first = true;
     var ms = d.matches.length ? d.matches : [{ rule: '', date: '', qty: 0, cost: 0 }];
     ms.forEach(function (m) {
-      rows.push([d.n, d.assetName, d.ticker || '', d.cls === 'crypto' ? 'Cryptoasset' : 'Listed share or fund', d.date, d.taxYear,
+      rows.push([String(d.n), d.assetName, d.ticker || '', d.cls === 'crypto' ? 'Cryptoasset' : 'Listed share or fund', d.date, d.taxYear,
         first ? numQ(d.qty) : '', first ? d.proceeds : '', first ? d.fees : '', RULE_LABEL[m.rule] || '', m.date || '', numQ(m.qty), m.cost,
         first ? d.allowable : '', first ? d.gain : '', first && d.short ? numQ(d.short) : '', first ? d.accounts.join('; ') : '']);
       first = false;
@@ -54,7 +55,7 @@ function ledgerCSV(ledger) {
   ledger.trades.forEach(function (t) {
     var a = ledger.assets[t.asset] || {};
     rows.push([t.date, t.kind === 'split' ? 'Split' : (t.kind === 'buy' ? (t.sub === 'vest' ? 'Vest' : t.sub === 'reward' ? 'Reward' : 'Buy') : 'Sell'), a.ticker || t.ticker || '', a.isin || t.isin || '', a.name || t.name,
-      t.kind === 'split' ? '' : numQ(t.qty), t.kind === 'split' ? '' : (t.qty > 0 ? r2(t.gbpGross / t.qty * 10000) / 10000 : ''), t.kind === 'split' ? '' : t.gbpGross, t.kind === 'split' ? '' : t.gbpFees,
+      t.kind === 'split' ? '' : numQ(t.qty), t.kind === 'split' ? '' : (t.qty > 0 ? (t.gbpGross / t.qty).toFixed(4) : ''), t.kind === 'split' ? '' : t.gbpGross, t.kind === 'split' ? '' : t.gbpFees,
       t.kind === 'split' ? fmtQty(t.ratio) + ':1' : '', t.account || '', t.file + (t.line ? ' line ' + t.line : '')]);
   });
   return toCSV(['Date', 'Type', 'Ticker', 'ISIN', 'Name', 'Quantity', 'Price (GBP)', 'Total (GBP)', 'Fees (GBP)', 'Ratio', 'Account', 'Source'], rows);

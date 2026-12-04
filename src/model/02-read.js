@@ -41,12 +41,25 @@ function findCols(headers, field) {
   sq.forEach(function (h, i) { if (SYN[field].indexOf(h) >= 0) out.push(i); });
   return out;
 }
-function headerScore(cells) {
+// Column names that only rates files use (HMRC monthly rates, Bank of England downloads).
+var RATE_HEADS = { currencycode: 'ccy', 'currencyunitsper£1': 'rate', 'unitsper£1': 'rate', currencyunitsperpound: 'rate', spotrate: 'rate', startdate: 'date', enddate: 'end' };
+function headerScore(cells, wanted) {
   var all = {};
   Object.keys(SYN).forEach(function (k) { SYN[k].forEach(function (s) { all[s] = k; }); });
   var fields = {};
-  cells.forEach(function (c) { var s = squash(c); if (all[s]) fields[all[s]] = 1; if (/^xudl/.test(s)) fields.rate = 1; });
-  return Object.keys(fields).length;
+  cells.forEach(function (c) {
+    var s = squash(c);
+    if (Object.prototype.hasOwnProperty.call(all, s)) fields[all[s]] = 1;
+    if (Object.prototype.hasOwnProperty.call(RATE_HEADS, s)) fields[RATE_HEADS[s]] = 1;
+    if (/^xudl/.test(s)) fields.rate = 1;
+  });
+  var n = Object.keys(fields).length;
+  // Columns you chose yourself count too, so a layout it does not know can still be read.
+  if (wanted && wanted.length) {
+    var hits = cells.filter(function (c) { return wanted.indexOf(clean(c)) >= 0; }).length;
+    if (hits >= Math.min(2, wanted.length)) n = Math.max(n, 2);
+  }
+  return n;
 }
 function has(sq, s) { return sq.indexOf(s) >= 0; }
 function hasAny(sq, list) { return list.some(function (s) { return sq.indexOf(s) >= 0; }); }
@@ -111,7 +124,7 @@ function looksCrypto(t) { return /^(BTC|ETH|SOL|ADA|XRP|DOGE|DOT|LTC|MATIC|POL|A
 
 function newTxn(base) {
   var t = { id: '', ref: '', file: '', line: 0, date: '', time: '', kind: '', sub: '', isin: '', ticker: '', name: '', cls: 'share',
-    qty: 0, price: null, ccy: 'GBP', gross: null, fees: 0, gbpGross: null, gbpFees: null, fx: null, ratio: null, account: '', note: '' };
+    qty: 0, price: null, ccy: 'GBP', gross: null, fees: 0, feesGbp: 0, gbpGross: null, gbpFees: null, fx: null, ratio: null, account: '', note: '' };
   for (var k in base) t[k] = base[k];
   return t;
 }
@@ -140,8 +153,9 @@ function readFile(name, text, opts) {
   res.delimiter = parsed.delimiter;
   // Find the header: the first row that names at least two columns we know.
   var hi = -1;
+  var wanted = opts.mapping ? Object.keys(opts.mapping).map(function (k) { return clean(opts.mapping[k]); }).filter(Boolean) : [];
   for (var i = 0; i < Math.min(rows.length, 40); i++) {
-    if (headerScore(rows[i].cells) >= 2) { hi = i; break; }
+    if (headerScore(rows[i].cells, wanted) >= 2) { hi = i; break; }
   }
   if (hi < 0) { res.error = 'No header row found. The first row should name the columns (for example Date, Type, Ticker, Quantity, Price). Download the template to see the layout.'; return res; }
   res.preamble = rows.slice(0, hi).filter(function (r) { return !isBlankRow(r.cells); }).length;
@@ -211,6 +225,23 @@ function accountFor(res, name, ctx) {
 }
 
 function cell(cells, i) { return i >= 0 && i < cells.length ? clean(cells[i]) : ''; }
+// Some exports put a value's currency in the unnamed column straight after it.
+function ccyAfter(cells, headers, i) {
+  if (i < 0 || i + 1 >= headers.length || clean(headers[i + 1]) !== '') return '';
+  var v = cell(cells, i + 1).toUpperCase();
+  return /^[A-Z]{3}$/.test(v) ? v : '';
+}
+// A currency named in a column heading, such as Price (USD) or Fee (£).
+function ccyInHeader(h) {
+  h = clean(h);
+  var m = /\b(USD|EUR|GBP|GBX|CHF|JPY|CAD|AUD|HKD|SGD|SEK|NOK|DKK)\b/i.exec(h);
+  if (m) return m[1].toUpperCase();
+  if (/\(p\)|pence/i.test(h)) return 'GBX';
+  if (/£/.test(h)) return 'GBP';
+  if (/\$/.test(h)) return 'USD';
+  if (/€/.test(h)) return 'EUR';
+  return '';
+}
 function num(cells, i, ctx) { return i >= 0 ? parseAmount(cells[i], { decimalComma: ctx && ctx.decimalComma }) : null; }
 
 // ---- Trading 212 style ---------------------------------------------------
@@ -230,22 +261,26 @@ function rowT212(c, ctx) {
     return null;
   }
   if (kind === 'dividend') {
-    var dv = num(c, sq.indexOf('total'), ctx);
+    var dv = num(c, sq.indexOf('total') >= 0 ? sq.indexOf('total') : sq.indexOf('totalgbp'), ctx);
     return newTxn({ kind: 'dividend', date: date, isin: isin, ticker: ticker, name: name, gbpGross: dv === null ? 0 : Math.abs(dv), qty: 0 });
   }
   if (kind === 'cash' || !action) return { cash: true };
   if (kind !== 'buy' && kind !== 'sell') return { skip: 'action "' + action + '" is not a buy or sell' };
   if (!qty) return { skip: 'no number of shares' };
-  var price = num(c, sq.indexOf('pricepershare'), ctx), pccy = cell(c, sq.indexOf('currencypricepershare')).toUpperCase() || 'GBP';
+  var priceI = sq.indexOf('priceshare') >= 0 ? sq.indexOf('priceshare') : sq.indexOf('pricepershare');
+  var pccyI = sq.indexOf('currencypriceshare') >= 0 ? sq.indexOf('currencypriceshare') : sq.indexOf('currencypricepershare');
+  var price = num(c, priceI, ctx), pccy = cell(c, pccyI).toUpperCase() || 'GBP';
   var fx = num(c, sq.indexOf('exchangerate'), ctx);
   var fees = 0;
   ['stampdutyreservetax', 'stampduty', 'currencyconversionfee', 'transactionfee', 'finrafee', 'frenchtransactiontax', 'ptmlevy'].forEach(function (f) {
     var v = num(c, sq.indexOf(f), ctx); if (v) fees += Math.abs(v);
   });
-  var total = num(c, sq.indexOf('total'), ctx), tccy = cell(c, sq.indexOf('currencytotal')).toUpperCase() || 'GBP';
+  // Newer exports have Total and Currency (Total); older ones have Total (GBP).
+  var totI = sq.indexOf('total') >= 0 ? sq.indexOf('total') : sq.indexOf('totalgbp');
+  var total = num(c, totI, ctx), tccy = sq.indexOf('total') >= 0 ? (cell(c, sq.indexOf('currencytotal')).toUpperCase() || 'GBP') : 'GBP';
   var t = newTxn({ kind: kind, date: date, time: timePart(cell(c, sq.indexOf('time'))), isin: isin, ticker: ticker, name: name, qty: Math.abs(qty),
     ref: cell(c, sq.indexOf('id')), note: action });
-  if (pccy === 'GBX' || pccy === 'GBP' || pccy === 'GBp') { t.ccy = 'GBP'; t.price = pccy === 'GBP' ? price : price / 100; }
+  if (pccy === 'GBX' || pccy === 'GBP') { t.ccy = 'GBP'; t.price = pccy === 'GBP' ? price : (price === null ? null : price / 100); }
   else { t.ccy = pccy; t.price = price; }
   if (total !== null && tccy === 'GBP') {
     t.gbpFees = r2(fees);
@@ -434,20 +469,23 @@ function rowGeneric(c, ctx) {
   var priceRaw = cell(c, col('price'));
   var pr = parseAmount(priceRaw, { full: true, decimalComma: ctx.decimalComma });
   var price = pr ? pr.value : null;
-  var ccyCol = cell(c, col('priceCcy')).toUpperCase();
+  var priceI = col('price');
+  var ccyCol = cell(c, col('priceCcy')).toUpperCase() || ccyAfter(c, ctx.headers, priceI) || ccyInHeader(ctx.headers[priceI] || '');
   var ccy = ccyCol || (pr && pr.ccy) || 'GBP';
-  if (ccy === 'GBX' || ccy === 'GBP' && /\(p\)|pence/i.test(ctx.headers[col('price')] || '')) { ccy = 'GBP'; if (price !== null && !(pr && pr.pence)) price = price / 100; }
+  if (ccy === 'GBX') { ccy = 'GBP'; if (price !== null && !(pr && pr.pence)) price = price / 100; }
   if (pr && pr.pence) ccy = 'GBP';
   // Fee columns are in pounds when their name says so, otherwise in the trade's currency.
   var fees = 0, feesGbp = 0;
   var feeCols = ctx.mapping.fees ? [ctx.headers.indexOf(ctx.mapping.fees)] : findCols(ctx.headers, 'fees');
   feeCols.forEach(function (i) {
     var v = num(c, i, ctx); if (!v) return;
-    if (/£|gbp/i.test(ctx.headers[i] || '') || ccy === 'GBP') feesGbp += Math.abs(v); else fees += Math.abs(v);
+    var fc = ccyAfter(c, ctx.headers, i) || ccyInHeader(ctx.headers[i] || '');
+    if (fc === 'GBP' || (!fc && ccy === 'GBP')) feesGbp += Math.abs(v); else fees += Math.abs(v);
   });
   var fx = num(c, col('fx'), ctx);
   var totI = col('total'), tot = parseAmount(cell(c, totI), { full: true, decimalComma: ctx.decimalComma });
-  var totGbp = tot && (tot.ccy === 'GBP' || /£|gbp/i.test(ctx.headers[totI] || '') || (!tot.ccy && ccy === 'GBP')) ? Math.abs(tot.value) : null;
+  if (tot && !tot.ccy) tot.ccy = ccyAfter(c, ctx.headers, totI) || ccyInHeader(ctx.headers[totI] || '') || null;
+  var totGbp = tot && (tot.ccy === 'GBP' || (!tot.ccy && ccy === 'GBP')) ? Math.abs(tot.value) : null;
   var t = newTxn({ kind: kind, sub: sub || '', date: date, time: timePart(dateRaw), isin: isin, ticker: ticker, name: name, qty: Math.abs(qty), price: price, ccy: ccy,
     ref: cell(c, col('id')), cls: looksCrypto(ticker) ? 'crypto' : 'share', note: sideRaw });
   var acct = cell(c, col('account'));
@@ -463,8 +501,8 @@ function rowGeneric(c, ctx) {
     t.gbpGross = r2(kind === 'buy' ? totGbp - allFees : totGbp + allFees);
     if (price) t.gross = Math.abs(qty) * price;
   } else if (price !== null) {
-    t.gross = Math.abs(qty) * price; t.fees = fees; t.gbpFees = feesGbp ? r2(feesGbp) : null;
-    if (feesGbp && fees) t.fees = fees;
+    // Priced in another currency with no rate in the file: converted later at the day's rate.
+    t.gross = Math.abs(qty) * price; t.fees = fees; t.feesGbp = feesGbp; t.gbpFees = null;
   } else if (tot) {
     t.ccy = tot.ccy || ccy; t.gross = Math.abs(tot.value); t.fees = fees;
   } else return { skip: 'no price or total' };

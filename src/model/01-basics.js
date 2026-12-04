@@ -70,15 +70,15 @@ function parseCSV(text, delim) {
       if (ch === '"') {
         if (text[i + 1] === '"') { field += '"'; i++; } else q = false;
       } else {
-        if (ch === '\n') line++;
+        if (ch === '\n' || (ch === '\r' && text[i + 1] !== '\n')) line++;
         field += ch;
       }
       continue;
     }
     if (ch === '"') { q = true; continue; }
     if (ch === d) { cur.push(field); field = ''; continue; }
-    if (ch === '\r') { continue; }
-    if (ch === '\n') {
+    if (ch === '\r' && text[i + 1] === '\n') { continue; }
+    if (ch === '\n' || ch === '\r') {
       cur.push(field); rows.push({ cells: cur, line: start });
       cur = []; field = ''; line++; start = line; continue;
     }
