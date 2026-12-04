@@ -11,11 +11,16 @@ import json
 import random
 import unittest
 
+import base64
+import os
+
 import support
 from support import M
 import edge_projects
+import workbooks
 
 NODE_SCRIPT = r"""
+(async function () {
 const out = { projects: {} };
 input.projects.forEach(function (item) {
   const r = S.run(item.project, { asOf: item.asOf });
@@ -50,7 +55,23 @@ out.cgt = input.cgt.map(function (c) { return S.cgtDue(S.RULES[c[4]], c[0], c[1]
 out.sfg = input.sfg.map(function (c) { return S.sharesForGain(c[0], c[1], c[2], c[3], c[4]); });
 out.projectTexts = input.projectTexts.map(function (t) { return S.readProject(t); });
 out.csv = input.csvTexts.map(function (t) { return [S.sniffDelimiter(t), S.parseCSV(t)]; });
+// Workbooks: the sheets as CSV (or the error), and the sheets run as a project.
+out.workbooks = [];
+for (const w of input.workbooks) {
+  const bytes = Buffer.from(w.b64, 'base64');
+  const item = { isZip: S.isZip(bytes) };
+  try {
+    const sheets = await S.xlsxToCsv(bytes);
+    item.sheets = sheets;
+    const project = { files: sheets.map(function (s) { return { name: S.sheetFileName(w.name, s.sheet, sheets.length), text: s.csv }; }) };
+    const r = S.run(project, { asOf: input.asOf });
+    item.digest = S.digest(r); item.headline = S.headline(r, false); item.ledger = S.ledgerCSV(r.ledger);
+  } catch (e) { item.error = e.message; }
+  out.workbooks.push(item);
+}
+out.sheetNames = input.sheetNames.map(function (a) { return S.sheetFileName(a[0], a[1], a[2]); });
 process.stdout.write(JSON.stringify(out));
+})();
 """
 
 AMOUNTS = ['£1,234.56', '(12.50)', '12.50-', '-£3', '£-3', 'USD 1,000', '1,000 USD', '123.4p', '12p', 'GBX 5', '1.234,56', '1,5', '12,345',
@@ -69,6 +90,7 @@ SFG = [({'qty': 100, 'avg': 2, 'cls': 'share'}, 3, 50, 0, 0), ({'qty': 100, 'avg
        ({'qty': 10, 'avg': 5, 'cls': 'share'}, 0, 3000, 0, 0), ({'qty': 10, 'avg': 5, 'cls': 'share'}, '7', 3000, '1', '')]
 PROJECT_TEXTS = ['{x', '[]', '{"kind":"section-104-project"}', '\ufeff{"kind":"section-104-project","files":[{"name":"a","text":"b"},{"name":1},null]}',
                  '{"kind":"section-104-project","files":[],"manual":0,"person":[],"saved":"2026"}', 'NaN', '{"kind":"section-104-project","files":[],"x":NaN}']
+SHEET_NAMES = [('book.xlsx', 'Sheet1', 1), ('Book.XLSX', 'Trades', 2), ('old.xls', 'A', 3), ('notes.csv', 'X', 2), ('a.xlsx.xlsx', 'B', 1)]
 CSV_TEXTS = ['a,b\r\n1,"2\r\n3"\r\n', 'a;b;c\n1;2;3\n', 'a\tb\n1\t2\n', 'a|b\n"x|y"|z', '"unterminated,1\n2', '', '\ufeffa,b\n', 'x,"a""b",c']
 
 
@@ -99,9 +121,12 @@ class AgreementTest(unittest.TestCase):
             projects.append((label, p))
         cls.projects = projects
         cls.values = number_values()
+        with open(os.path.join(support.MESSY, 'broker-download.xlsx'), 'rb') as fh:
+            cls.workbooks = [('broker-download.xlsx', fh.read())] + [(label + '.xlsx', data) for label, data in workbooks.cases()]
         payload = {'projects': [{'label': l, 'project': p, 'asOf': p['asOf']} for l, p in projects], 'values': cls.values,
                    'amounts': AMOUNTS, 'dates': DATES, 'isoDates': ISO_DATES, 'names': NAMES, 'cgt': CGT, 'sfg': SFG,
-                   'projectTexts': PROJECT_TEXTS, 'csvTexts': CSV_TEXTS}
+                   'projectTexts': PROJECT_TEXTS, 'csvTexts': CSV_TEXTS, 'asOf': support.AS_OF, 'sheetNames': SHEET_NAMES,
+                   'workbooks': [{'name': n, 'b64': base64.b64encode(d).decode('ascii')} for n, d in cls.workbooks]}
         cls.js = support.run_node(NODE_SCRIPT, payload)
         cls.py = {}
         for label, p in projects:
@@ -186,6 +211,25 @@ class AgreementTest(unittest.TestCase):
                     js = self.js['projects'][label]['exports']['headline']
                     self.assertEqual([M.headline(self.py[label], True), M.headline(self.py[label], False)], js)
         self.assertTrue(self.js['projects']['sample']['exports']['headline'][0].startswith("For the sample investor's 2025-26 tax year"))
+
+    def test_workbooks(self):
+        for (name, data), js in zip(self.workbooks, self.js['workbooks']):
+            with self.subTest(workbook=name):
+                self.assertEqual(M.is_zip(data), js['isZip'])
+                try:
+                    sheets = M.xlsx_to_csv(data)
+                except M.XlsxError as e:
+                    self.assertEqual(str(e), js.get('error'))
+                    continue
+                self.assertNotIn('error', js)
+                self.assertEqual([(s.sheet, s.csv) for s in sheets], [(s['sheet'], s['csv']) for s in js['sheets']])
+                project = {'files': [{'name': M.sheet_file_name(name, s.sheet, len(sheets)), 'text': s.csv} for s in sheets]}
+                r = M.run(project, support.AS_OF)
+                self.assertSameJson(json.loads(json.dumps(M.digest(r))), js['digest'], 'digest of the sheets of ' + name)
+                self.assertEqual(M.headline(r, False), js['headline'])
+                self.assertEqual(M.ledger_csv(r.ledger), js['ledger'])
+        self.assertEqual([s['sheet'] for s in self.js['workbooks'][0]['sheets']], ['Transactions', 'Holdings'])
+        self.assertEqual([M.sheet_file_name(*a) for a in SHEET_NAMES], self.js['sheetNames'])
 
     # ---- Everything else the run returns ----
 

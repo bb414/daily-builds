@@ -59,7 +59,7 @@ def prepare(args):
     apply_person(project, getattr(args, 'income', None), getattr(args, 'band_extension', None), getattr(args, 'losses_before', None))
     if not project.files:
         if loaded.unreadable:
-            raise InputError('None of the files could be opened: ' + '; '.join('%s (%s)' % u for u in loaded.unreadable) + '.')
+            raise InputError('None of the files could be read: ' + '; '.join('%s %s' % u for u in loaded.unreadable) + '.')
         raise InputError('There is nothing to read in %s.' % args.path)
     as_of = getattr(args, 'as_of', None) or loaded.as_of or M.today_iso()
     run = M.run(project, as_of)
@@ -117,7 +117,7 @@ def print_notes(loaded):
     for n in loaded.notes:
         print('Note: ' + n)
     for name, reason in loaded.unreadable:
-        print('Warning: could not open %s (%s).' % (name, reason))
+        print('Warning: %s %s.' % (name, reason))
 
 
 def verdict_text(y):
@@ -214,7 +214,7 @@ def cmd_check(args):
     print_notes(loaded)
     print('Checking %s, worked out to %s.' % (args.path, M.long_date(run.asOf)))
     print()
-    unread = ['%s: could not be opened (%s).' % u for u in loaded.unreadable]
+    unread = ['%s %s.' % u for u in loaded.unreadable]
     unread += ['%s: %s' % (r.name, r.error) for r in run.reads if r.error]
     _section('Files that could not be read', unread)
     skipped = []
@@ -502,7 +502,7 @@ def cmd_reconcile(args):
 
 def build_parser():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument('path', help='a folder of exports, a project file saved from the app, a manifest.json, or one CSV file')
+    common.add_argument('path', help='a folder of exports, a project file saved from the app, a manifest.json, or one CSV or Excel file')
     common.add_argument('--as-of', type=iso_date, metavar='YYYY-MM-DD', help='work to this date (default: the manifest date, else today)')
     person = argparse.ArgumentParser(add_help=False)
     person.add_argument('--income', type=amount, metavar='N', help='taxable income for the year, for the tax estimate')

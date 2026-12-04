@@ -10,7 +10,8 @@ names in snake_case, so the two can be read side by side:
   05 Tax        tax-year totals, reporting reasons and the tax estimate
   06 Plan       holdings now, regular purchases, what-if sales, reconcile
   07 Export     CSVs, the summary, calendar reminders, the project file
-  08 Run        files in, the whole working out, and digest()
+  08 Xlsx       Excel workbooks to CSV text, without any library
+  09 Run        files in, the whole working out, headline() and digest()
 
 Objects are O dicts (see jscompat) with the same camelCase keys as the
 JavaScript, so run() and digest() give the same structure as S104.run() and
@@ -24,6 +25,7 @@ compares the two on the sample project and every messy file.
 """
 
 import re
+import zlib
 from datetime import date as _date
 from functools import cmp_to_key
 
@@ -548,7 +550,7 @@ SYN = O(
     qty=['noofshares', 'quantity', 'qty', 'shares', 'units', 'quantitytransacted', 'numberofshares', 'volume', 'holding', 'unitsheld',
          'sharesheld', 'noofunits', 'amountofshares', 'quantityheld', 'position'],
     price=['pricepershare', 'price', 'unitprice', 'priceshare', 'tprice', 'priceattransaction', 'executionprice', 'dealprice', 'fillprice',
-           'avgprice', 'spotpriceattransaction', 'unitcost', 'unitcostp', 'saleprice', 'purchaseprice', 'pricegbp', 'priceusd', 'sharepricegbp'],
+           'avgprice', 'spotpriceattransaction', 'unitcost', 'unitcostp', 'saleprice', 'purchaseprice', 'pricegbp', 'priceusd', 'sharepricegbp', 'pricep', 'price£'],
     priceCcy=['currencypricepershare', 'pricecurrency', 'currency', 'ccy', 'spotpricecurrency', 'tradecurrency', 'instrumentcurrency'],
     fx=['exchangerate', 'fxrate', 'fx', 'ratetogbp', 'gbprate'],
     total=['total', 'totalamount', 'value', 'value£', 'consideration', 'netamount', 'amount', 'totalgbp', 'gbpvalue', 'total£',
@@ -573,6 +575,14 @@ for _k in SYN:
         _SYN_ALL[_s] = _k
 
 
+_BARE = _rx(r'(£|\$|€|gbp|usd|eur)\Z')
+
+
+def bare(h):
+    """A heading's name without a currency marker on the end: 'Charges (£)' is 'charges'."""
+    return _BARE.sub('', h, count=1)
+
+
 def find_col(headers, field, used=None):
     sq = [squash(h) for h in headers]
     lst = SYN[field]
@@ -580,11 +590,15 @@ def find_col(headers, field, used=None):
         for i in range(len(sq)):
             if sq[i] == lst[j] and not (used and used.get(i)):
                 return i
+    for j in range(len(lst)):
+        for i in range(len(sq)):
+            if bare(sq[i]) == lst[j] and bare(sq[i]) != sq[i] and not (used and used.get(i)):
+                return i
     return -1
 
 
 def find_cols(headers, field):
-    return [i for i, h in enumerate(squash(x) for x in headers) if h in SYN[field]]
+    return [i for i, h in enumerate(squash(x) for x in headers) if h in SYN[field] or bare(h) in SYN[field]]
 
 
 _XUDL = _rx(r'^xudl')
@@ -674,7 +688,7 @@ _SIDES = [
     (_rx(r'lapse|forfeit|cancel'), 'ignore'),
     (_rx(r'sell to cover|^sale|\bsell|\bsold\b|\bsld\b|^s\Z|disposal|short'), 'sell'),
     (_rx(r'release|\bvest'), 'vest'),
-    (_rx(r'espp|^purchase\Z'), 'espp'),
+    (_rx(r'espp'), 'espp'),
     (_rx(r'reward|staking|airdrop|earn|interest income|learning'), 'reward'),
     (_rx(r'\bbuy|\bbought\b|purchase|^b\Z|\bbot\b|acquire|subscription|reinvest'), 'buy'),
     (_rx(r'transfer in|stock transfer' + DOT + r'*in|^receive|shares in\b'), 'transfer-in'),
@@ -762,7 +776,7 @@ def read_file(name, text, opts=None):
         res.error = 'The file is empty.'
         return res
     if _CTRL.search(u16slice(text, 0, 2000)):
-        res.error = ('This looks like a spreadsheet or zip file. Save it as CSV (File, Save as, CSV) and load that instead.'
+        res.error = ('This is an Excel workbook or zip file with the wrong name. Load the .xlsx file itself, or save it as CSV (File, Save as, CSV).'
                      if _PK.match(text) else 'This does not look like a text or CSV file.')
         return res
     if _IBKR_HEAD.search(text):
@@ -1087,6 +1101,8 @@ def row_hl(c, ctx, line=None):
 
 
 # ---- Share plan (RSU releases, ESPP purchases, sales) ----------------------
+_PURCHASE = _rx(r'^purchase\Z', _AI)
+
 def row_equity(c, ctx, line=None):
     col = ctx.col
     date = parse_date(cell(c, col('date')), ctx.order)
@@ -1094,6 +1110,8 @@ def row_equity(c, ctx, line=None):
         return O(skip='no date it could read')
     action = cell(c, col('side'))
     kind = side_of(action)
+    if kind == 'buy' and _PURCHASE.match(action):
+        kind = 'espp'
     # Plan histories describe the event, not the company, so the ticker names the holding.
     ticker = norm_ticker(cell(c, col('asset')))
     name = ticker
@@ -2811,7 +2829,302 @@ def read_project(text):
 
 
 # ---------------------------------------------------------------------------
-# 08 Run everything: files in, the whole working out.
+# 08 Excel workbooks (.xlsx), read without any library: the file is a zip of
+# XML parts. Each worksheet becomes CSV text, which the readers above take as
+# they would any export. Cells formatted as dates become ISO dates.
+#
+# The zip directory is read byte by byte as the JavaScript does (not with the
+# zipfile module), so damaged files fail with the same messages, and the XML
+# is picked apart with the same regular expressions rather than a parser.
+# ---------------------------------------------------------------------------
+
+class XlsxError(ValueError):
+    """A workbook that cannot be read; the message is the JavaScript's."""
+
+
+def _byte(b, i):
+    # A typed array read outside its bounds gives undefined, which bit operations treat as 0.
+    return b[i] if 0 <= i < len(b) else 0
+
+
+def _u16(b, i):
+    return _byte(b, i) | (_byte(b, i + 1) << 8)
+
+
+def _u32(b, i):
+    return (_byte(b, i) | (_byte(b, i + 1) << 8) | (_byte(b, i + 2) << 16) | (_byte(b, i + 3) << 24)) & 0xFFFFFFFF
+
+
+def is_zip(data):
+    return bool(data) and len(data) > 4 and data[0] == 0x50 and data[1] == 0x4B and data[2] == 0x03 and data[3] == 0x04
+
+
+def zip_entries(b):
+    """The zip's central directory: name, method, sizes and where each part starts."""
+    end = -1
+    i = len(b) - 22
+    while i >= max(0, len(b) - 66000):
+        if _u32(b, i) == 0x06054b50:
+            end = i
+            break
+        i -= 1
+    if end < 0:
+        raise XlsxError('not a complete zip file')
+    n, off, out = _u16(b, end + 10), _u32(b, end + 16), {}
+    for _ in range(n):
+        if _u32(b, off) != 0x02014b50:
+            raise XlsxError('damaged zip directory')
+        method, csize, nlen, xlen, clen, lho = _u16(b, off + 10), _u32(b, off + 20), _u16(b, off + 28), _u16(b, off + 30), _u16(b, off + 32), _u32(b, off + 42)
+        name = ''.join(chr(_byte(b, off + 46 + j)) for j in range(nlen))
+        start = lho + 30 + _u16(b, lho + 26) + _u16(b, lho + 28)
+        out[name] = O(method=method, start=start, size=csize)
+        off += 46 + nlen + xlen + clen
+    return out
+
+
+def _utf8(data):
+    # TextDecoder('utf-8'): invalid bytes become U+FFFD and one leading byte order mark is dropped.
+    t = bytes(data).decode('utf-8', 'replace')
+    return t[1:] if t[:1] == '\ufeff' else t
+
+
+def _inflate_raw(data):
+    try:
+        d = zlib.decompressobj(-15)
+        return d.decompress(bytes(data)) + d.flush()
+    except zlib.error as e:
+        raise XlsxError('the compressed data was not valid (%s)' % e)
+
+
+def zip_text(b, entries, name):
+    e = entries.get(name)
+    if not e:
+        return None
+    data = b[e.start:e.start + e.size]
+    if e.method == 0:
+        return _utf8(data)
+    if e.method == 8:
+        return _utf8(_inflate_raw(data))
+    raise XlsxError('unsupported compression in ' + name)
+
+
+_XML_ENTITY = _rx(r'&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);', _AI)
+_XML_NAMED = {'lt': '<', 'gt': '>', 'amp': '&', 'quot': '"', 'apos': "'"}
+
+
+def _char_code(n):
+    """String.fromCharCode(n): the number is taken modulo 2 to the 16."""
+    try:
+        f = float(n)
+    except OverflowError:
+        return '\x00'
+    if f != f or f in (INF, -INF):
+        return '\x00'
+    return chr(int(f) % 65536)
+
+
+def xml_decode(s):
+    def one(m):
+        l = m.group(1).lower()
+        if l in _XML_NAMED:
+            return _XML_NAMED[l]
+        return _char_code(int(l[2:], 16) if l[1] == 'x' else int(l[1:], 10))
+    return _XML_ENTITY.sub(one, s)
+
+
+_ATTR_CACHE = {}
+
+
+def attr(tag, name):
+    rx = _ATTR_CACHE.get(name)
+    if rx is None:
+        rx = _ATTR_CACHE[name] = _rx(S + re.escape(name) + '="([^"]*)"')
+    m = rx.search(tag)
+    return xml_decode(m.group(1)) if m else ''
+
+
+_TEXT_RUN = _rx(r'<t(?:' + S + r'[^>]*)?>([\s\S]*?)</t>|<t' + S + r'*/>')
+
+
+def text_runs(xml):
+    """All the text in <t> elements inside one shared string or inline string (rich text has several)."""
+    return ''.join(xml_decode(m.group(1)) if m.group(1) else '' for m in _TEXT_RUN.finditer(xml))
+
+
+DATE_FMT_IDS = {'14': 1, '15': 1, '16': 1, '17': 1, '18': 0, '19': 0, '20': 0, '21': 0, '22': 1, '27': 1, '30': 1, '36': 1, '45': 0, '46': 0, '47': 0, '50': 1, '57': 1}
+_NUM_FMT = _rx(r'<numFmt' + S + r'[^>]*>')
+_FMT_QUOTED = _rx(r'"[^"]*"|\[[^\]]*\]|\\' + DOT)
+_FMT_DY = _rx(r'[dy]', _AI)
+_FMT_M = _rx(r'm', _AI)
+_FMT_HS = _rx(r'[hs]', _AI)
+_FMT_SEP = _rx(r'[/\-.]')
+_CELL_XFS = _rx(r'<cellXfs[^>]*>([\s\S]*?)</cellXfs>')
+_XF = _rx(r'<xf' + S + r'[^>]*?(?:/>|>)')
+
+
+def date_styles(styles_xml):
+    custom, out = {}, []
+    if not styles_xml:
+        return out
+    for m in _NUM_FMT.finditer(styles_xml):
+        code = _FMT_QUOTED.sub('', attr(m.group(0), 'formatCode'))
+        custom[attr(m.group(0), 'numFmtId')] = bool(_FMT_DY.search(code) or (_FMT_M.search(code) and not _FMT_HS.search(code) and _FMT_SEP.search(code)))
+    xfs = _CELL_XFS.search(styles_xml)
+    if not xfs:
+        return out
+    for m in _XF.finditer(xfs.group(1)):
+        i = attr(m.group(0), 'numFmtId')
+        out.append(DATE_FMT_IDS.get(i) == 1 or custom.get(i) is True)
+    return out
+
+
+_COL_LETTERS = _rx(r'^([A-Z]+)')
+
+
+def col_index(ref):
+    m = _COL_LETTERS.search(ref or '')
+    if not m:
+        return -1
+    n = 0
+    for ch in m.group(1):
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+
+def serial_to_iso(v):
+    days = js_floor(v + 1e-9)
+    if days < 1 or days > 80000:
+        return None
+    return iso_from_day_num(days - 25569)
+
+
+_HAS_E = _rx(r'e', _AI)
+
+
+def num_text(v):
+    if abs(v - js_round(v)) < 1e-9:
+        return js_str(js_round(v))
+    s = js_str(js_round(v * 1e10) / 1e10)
+    return _TRAILING_ZEROS.sub('', to_fixed(v, 10)) if _HAS_E.search(s) else s
+
+
+_ROW = _rx(r'<row\b[^>]*>([\s\S]*?)</row>|<row\b[^>]*/>')
+_CELL = _rx(r'<c\b([^>]*?)(?:/>|>([\s\S]*?)</c>)')
+_VALUE = _rx(r'<v>([\s\S]*?)</v>')
+
+
+def _list_at(lst, v):
+    """lst[+v]: undefined unless +v is a whole index inside the list."""
+    n = js_number(v)
+    if n != n or n < 0 or not float(n).is_integer() or n >= len(lst):
+        return None
+    return lst[int(n)]
+
+
+def sheet_rows(xml, shared, is_date):
+    rows = []
+    for m in _ROW.finditer(xml):
+        cells, body, nxt = [], m.group(1) or '', 0
+        for c in _CELL.finditer(body):
+            a, inner = c.group(1), c.group(2) or ''
+            idx = col_index(attr('<c ' + a, 'r'))
+            if idx < 0:
+                idx = nxt
+            nxt = idx + 1
+            t, s = attr('<c ' + a, 't'), attr('<c ' + a, 's')
+            vm = _VALUE.search(inner)
+            v = xml_decode(vm.group(1)) if vm else ''
+            out = ''
+            if t == 's':
+                out = _list_at(shared, v) or ''
+            elif t == 'inlineStr':
+                out = text_runs(inner)
+            elif t == 'str' or t == 'e':
+                out = v
+            elif t == 'b':
+                out = 'TRUE' if v == '1' else 'FALSE'
+            elif v != '':
+                n = js_parse_float(v)
+                if _list_at(is_date, s) and n == n:
+                    out = serial_to_iso(n) or num_text(n)
+                else:
+                    out = v if n != n else num_text(n)
+            while len(cells) < idx:
+                cells.append('')
+            if idx < len(cells):
+                cells[idx] = out
+            else:
+                cells.append(out)
+        rows.append(cells)
+    return rows
+
+
+def rows_to_csv(rows):
+    width = 0
+    for r in rows:
+        w = len(r)
+        while w > 0 and clean(r[w - 1]) == '':
+            w -= 1
+        width = max(width, w)
+    lines = []
+    for r in rows:
+        out = []
+        for i in range(width):
+            v = '' if i >= len(r) else js_str(r[i])
+            out.append('"' + v.replace('"', '""') + '"' if _CSV_QUOTE.search(v) else v)
+        lines.append(','.join(out))
+    return '\r\n'.join(lines) + '\r\n'
+
+
+_SHARED = _rx(r'<si>([\s\S]*?)</si>|<si' + S + r'*/>')
+_REL = _rx(r'<Relationship' + S + r'[^>]*>')
+_SHEET = _rx(r'<sheet' + S + r'[^>]*>')
+_DOT_SLASH = _rx(r'^\./')
+_HIDDEN = _rx(r'hidden')
+
+
+def xlsx_to_csv(data):
+    """Workbook bytes in, one CSV text per sheet that has anything in it out:
+    [{sheet, csv}]. Raises XlsxError with the JavaScript's message."""
+    b = bytes(data)
+    entries = zip_entries(b)
+    if 'xl/workbook.xml' not in entries:
+        raise XlsxError('this is a Word document, not a spreadsheet' if 'word/document.xml' in entries else 'this zip is not an Excel workbook')
+    wb = zip_text(b, entries, 'xl/workbook.xml')
+    rels = zip_text(b, entries, 'xl/_rels/workbook.xml.rels') or ''
+    ss = zip_text(b, entries, 'xl/sharedStrings.xml') or ''
+    is_date = date_styles(zip_text(b, entries, 'xl/styles.xml'))
+    shared = [text_runs(m.group(1)) if m.group(1) else '' for m in _SHARED.finditer(ss)]
+    target = {}
+    for m in _REL.finditer(rels):
+        target[attr(m.group(0), 'Id')] = attr(m.group(0), 'Target')
+    sheets = []
+    for m in _SHEET.finditer(wb or ''):
+        tgt = target.get(attr(m.group(0), 'r:id')) or ''
+        path = tgt[1:] if tgt[:1] == '/' else 'xl/' + _DOT_SLASH.sub('', tgt, count=1)
+        sheets.append(O(name=attr(m.group(0), 'name'), path=path, hidden=bool(_HIDDEN.search(attr(m.group(0), 'state')))))
+    xmls = [zip_text(b, entries, s.path) for s in sheets]
+    out = []
+    for s, xml in zip(sheets, xmls):
+        if not xml or s.hidden:
+            continue
+        rows = sheet_rows(xml, shared, is_date)
+        if not any(clean(c) != '' for r in rows for c in r):
+            continue
+        out.append(O(sheet=s.name, csv=rows_to_csv(rows)))
+    return out
+
+
+_XLSX_EXT = _rx(r'\.xlsx?\Z', _AI)
+
+
+def sheet_file_name(book, sheet, count):
+    stem = _XLSX_EXT.sub('', book, count=1)
+    return stem + ' (' + sheet + ').csv' if count > 1 else stem + '.csv'
+
+
+# ---------------------------------------------------------------------------
+# 09 Run everything: files in, the whole working out.
 # ---------------------------------------------------------------------------
 
 def today_iso():

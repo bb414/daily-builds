@@ -382,6 +382,16 @@ ft.insert(0, [""] * 1 + ["TOP_UP", "2024-04-08T09:00:00.000Z", "GBP", "2000.00"]
 write(os.path.join(SAMPLE, "isa-2024-2026.csv"), csv_text(FT_HEAD, ft))
 
 # --------------------------------------------------------------------------
+# 6b. The index fund's distribution history (accumulation units): the income
+#     stays in the fund and is added to the cost of the units held.
+# --------------------------------------------------------------------------
+dist = []
+for i, (y, m) in enumerate([(2023, 8), (2024, 2), (2024, 8), (2025, 2), (2025, 8), (2026, 2), (2026, 8)]):
+    xd = on_or_after(date(y, m, 1))
+    dist.append([NAMES["MGEI"], ISIN["MGEI"], "Accumulation", xd.strftime("%d/%m/%Y"), (xd + timedelta(days=59)).strftime("%d/%m/%Y"), "%.4f" % (2.05 + 0.21 * i + (0.35 if m == 8 else 0))])
+write(os.path.join(SAMPLE, "meridian-fund-distributions.csv"), csv_text(["Fund", "ISIN", "Share class", "XD date", "Pay date", "Distribution (pence per unit)"], dist))
+
+# --------------------------------------------------------------------------
 # 7. Daily exchange rates laid out like a Bank of England database download.
 # --------------------------------------------------------------------------
 rate_rows = [[d.strftime("%d %b %Y"), "%.4f" % usd[d]] for d in DAYS if d >= date(2023, 1, 3)]
@@ -525,7 +535,7 @@ write(os.path.join(MESSY, "hmrc-monthly-rates.csv"), csv_text(hm[0], hm[1:]))
 fn_cost = r2(250 * 4.62 + 11.95 + 250 * 4.62 * 0.005)
 manifest = {
     "files": ["gia-main-2023-2025.csv", "gia-main-2025-2026.csv", "ibkr-activity-2024-2026.csv", "share-plan-history.csv",
-              "crypto-exchange-transactions.csv", "my-crypto-log.csv", "older-broker-statement.csv", "isa-2024-2026.csv",
+              "crypto-exchange-transactions.csv", "my-crypto-log.csv", "older-broker-statement.csv", "isa-2024-2026.csv", "meridian-fund-distributions.csv",
               "boe-usd-daily-rates.csv", "gia-main-positions-2026-11-30.csv"],
     "manual": {"openings": [{"id": "fenwick-2019", "name": "Fenwick Water plc", "date": "2019-09-16", "qty": 250, "cost": fn_cost,
                              "note": "Bought before the statement starts: from the old contract note"}],

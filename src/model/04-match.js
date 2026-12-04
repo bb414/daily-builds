@@ -13,6 +13,7 @@ var RULE_LABEL = { 'same-day': 'Same day', '30-day': 'Next 30 days', pool: 'Sect
 
 function matchAsset(asset, txns) {
   var splits = txns.filter(function (t) { return t.kind === 'split'; }).map(function (t) { return { date: t.date, ratio: t.ratio, txn: t }; });
+  var incomes = txns.filter(function (t) { return t.kind === 'income'; });
   function factorAfter(date) {
     var f = 1; splits.forEach(function (s) { if (s.date > date) f *= s.ratio; }); return f;
   }
@@ -70,12 +71,23 @@ function matchAsset(asset, txns) {
   acqs.forEach(function (a) { events.push({ date: a.date, k: 1, a: a }); });
   diss.forEach(function (s) { events.push({ date: s.date, k: 2, s: s }); });
   splits.forEach(function (sp) { events.push({ date: sp.date, k: 0, sp: sp }); });
+  incomes.forEach(function (t) { events.push({ date: t.date, k: 0.5, inc: t }); });
   events.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.k - y.k; });
   events.forEach(function (e) {
     var f = factorAfter(e.date);
     if (e.k === 0) {
-      ledger.push({ date: e.date, what: 'split', ratio: e.sp.ratio, qty: 0, cost: 0, poolQty: pool.qty / f, poolCost: pool.cost,
-        note: 'Split: every share became ' + fmtQty(e.sp.ratio) + '. The pool keeps its cost and now holds ' + fmtQty(pool.qty / f) + ' shares.' });
+      var ex = e.sp.txn.sub === 'exchange';
+      ledger.push({ date: e.date, what: ex ? 'exchange' : 'split', ratio: e.sp.ratio, qty: 0, cost: 0, poolQty: pool.qty / f, poolCost: pool.cost,
+        note: ex ? e.sp.txn.note + '. The pool keeps its cost and now holds ' + fmtQty(pool.qty / f) + '.' : 'Split: every share became ' + fmtQty(e.sp.ratio) + '. The pool keeps its cost and now holds ' + fmtQty(pool.qty / f) + ' shares.' });
+      return;
+    }
+    if (e.k === 0.5) {
+      // Units held on the ex-dividend date are the pool before that day's purchases.
+      var units = pool.qty / f, amt = e.inc.amount !== null && e.inc.amount !== undefined ? e.inc.amount : r2(units * e.inc.perUnit);
+      if (!(units > EPS)) amt = 0;
+      pool.cost += amt;
+      ledger.push({ date: e.date, what: 'income', qty: 0, cost: amt, poolQty: units, poolCost: pool.cost, txns: [e.inc.id],
+        note: units > EPS ? (e.inc.perUnit ? fmtMoney(amt) + ' of accumulation income (' + (Math.round(e.inc.perUnit * 1e6) / 1e4) + 'p a unit on ' + fmtQty(units) + ' units) added to the cost.' : fmtMoney(amt) + ' of accumulation income added to the cost.') : 'No units in the pool on this date, so nothing is added.' });
       return;
     }
     if (e.k === 1) {
@@ -107,6 +119,7 @@ function matchAsset(asset, txns) {
   // The same sales matched to the pool only, to show what the rules changed.
   var p2 = { qty: 0, cost: 0 }, poolOnly = {};
   events.forEach(function (e) {
+    if (e.k === 0.5 && p2.qty > EPS) { var f2 = factorAfter(e.date); p2.cost += e.inc.amount !== null && e.inc.amount !== undefined ? e.inc.amount : r2(p2.qty / f2 * e.inc.perUnit); }
     if (e.k === 1) { p2.qty += e.a.qty; p2.cost += e.a.cost; }
     if (e.k === 2) {
       var s = e.s, m = Math.min(p2.qty, s.qty), c = p2.qty > 0 ? p2.cost * m / p2.qty : 0;

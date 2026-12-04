@@ -10,7 +10,8 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 0.005, 'expected ' + b + ' g
 const sale = (name, date) => R.match.disposals.find((d) => d.assetName.indexOf(name) >= 0 && d.date === date);
 
 test('the sample reads every file and counts each trade once', () => {
-  assert.equal(R.counts.files, 10);
+  assert.equal(R.counts.files, 11);
+  assert.equal(R.counts.trades, 110);
   assert.equal(R.counts.disposals, 25);
   assert.equal(R.counts.duplicates, 7);
   assert.equal(R.counts.taxFree, 3);
@@ -21,14 +22,15 @@ test('the sample reads every file and counts each trade once', () => {
 test('2025-26: the figures for the return', () => {
   const y = R.years['2025-26'];
   assert.equal(y.disposals, 12);
-  close(y.gains, 5391.02); close(y.losses, 790.85); close(y.net, 4600.17);
-  close(y.taxable, 1600.17); close(y.tax.total, 288.03);
+  close(y.gains, 5391.02); close(y.losses, 813.57); close(y.net, 4577.45);
+  close(y.taxable, 1577.45); close(y.tax.total, 283.94);
+  close(y.accIncome, 128.27);
   assert.equal(y.mustReport, true);
   assert.equal(y.deadline, '2027-01-31');
   assert.deepEqual(Object.keys(y.categories).sort(), ['crypto', 'shares']);
   assert.equal(y.categories.shares.count + y.categories.crypto.count, 12);
   assert.equal(R.focusYear, '2025-26');
-  assert.match(S.headline(R, true), /£1,600\.17.*£288\.03.*31 January 2027/);
+  assert.match(S.headline(R, true), /£1,577\.45.*£283\.94.*31 January 2027/);
 });
 
 test('the share-plan sale is caught by the ESPP purchase and the release after it', () => {
@@ -99,7 +101,7 @@ test('the computation CSV adds up to the year\'s gains and losses', () => {
 test('the pool CSV and the clean ledger can be read back', () => {
   const pool = S.parseCSV(S.poolCSV(R.match)).rows;
   assert.ok(pool.length > 100);
-  const ledgerCsv = S.ledgerCSV(R.ledger);
+  const ledgerCsv = S.ledgerCSV(R.ledger, R.match);
   const again = S.run({ files: [{ name: 'section-104-ledger.csv', text: ledgerCsv }], manual: {}, person: sample.person }, { asOf: sample.asOf });
   assert.equal(again.match.disposals.length, R.match.disposals.length);
   close(again.years['2025-26'].net, R.years['2025-26'].net);
@@ -108,7 +110,7 @@ test('the pool CSV and the clean ledger can be read back', () => {
 test('the summary text and the calendar', () => {
   const t = S.summaryText(R, '2025-26');
   assert.match(t, /Number of disposals: 10/);
-  assert.match(t, /Taxable gain £1,600\.17/);
+  assert.match(t, /Taxable gain £1,577\.45/);
   const ev = S.remindersFor(R, '2025-26').concat(S.planReminders(R));
   const ics = S.icsFile(ev, '20261204T090000Z');
   assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, ev.length);
@@ -141,4 +143,35 @@ test('a large export is quick', () => {
   const ms = Date.now() - t0;
   assert.ok(r.match.disposals.length > 500);
   assert.ok(ms < 4000, 'took ' + ms + ' ms');
+});
+
+test('accumulation fund income is added to the pool cost on each ex-dividend date', () => {
+  const k = Object.keys(R.match.byAsset).find((x) => /MGEI/.test(x));
+  const inc = R.match.byAsset[k].ledger.filter((e) => e.what === 'income');
+  assert.equal(inc.length, 7);
+  inc.forEach((e) => assert.ok(e.cost > 0 && /accumulation income/.test(e.note)));
+  const first = inc[0];
+  close(first.cost, Math.round(first.poolQty * 0.024 * 100) / 100);
+});
+
+test('a share exchange carries the pool over to the new holding', () => {
+  const p = project(['2024-01-08,Buy,OLD,100,2', '2025-03-03,Sell,NEW,30,1.5'],
+    { manual: { reorgs: [{ from: 'T:OLD', toTicker: 'NEW', toName: 'New Holdings plc', date: '2025-01-06', ratio: 0.5 }] } });
+  const r = S.run(p, { asOf: '2026-12-04' });
+  assert.equal(r.match.disposals.length, 1);
+  const d = r.match.disposals[0];
+  assert.equal(d.short, 0);
+  close(d.allowable, 120);                 // 30 of the 50 new shares carry 30/50 of the £200 cost
+  close(d.gain, 45 - 120);
+  assert.ok(r.ledger.decisions.some((x) => /became/.test(x.text)));
+  const led = Object.values(r.match.byAsset)[0].ledger;
+  assert.ok(led.some((e) => e.what === 'exchange'));
+});
+
+test('income typed in by hand, as a total or per unit', () => {
+  const base = ['2024-01-08,Buy,FUND,1000,1', '2025-06-02,Sell,FUND,1000,1.2'];
+  const total = S.run(project(base, { manual: { income: [{ asset: 'T:FUND', date: '2024-08-01', amount: 25 }] } }), { asOf: '2026-12-04' });
+  close(total.match.disposals[0].gain, 200 - 25);
+  const per = S.run(project(base, { manual: { income: [{ asset: 'T:FUND', date: '2024-08-01', perUnit: 0.031 }] } }), { asOf: '2026-12-04' });
+  close(per.match.disposals[0].gain, 200 - 31);
 });

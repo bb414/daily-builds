@@ -100,7 +100,7 @@ function planSales(ledger, planned, person, asOf) {
     var extra = plannedTxns(ledger, planned, asOf, withExpected);
     var l2 = Object.assign({}, ledger, { trades: ledger.trades.concat(extra).sort(txnSort) });
     var m2 = matchAll(l2);
-    return { match: m2, years: summariseYears(m2.disposals, ledger, person, [planYear]), expected: extra.filter(function (t) { return t.file === 'Expected'; }) };
+    return { match: m2, years: summariseYears(m2.disposals, ledger, person, [planYear], m2), expected: extra.filter(function (t) { return t.file === 'Expected'; }) };
   }
   var clean = sim(false), real = sim(true);
   var pick = function (m) { return m.disposals.filter(function (d) { return d.txns.some(function (id) { return /^plan-/.test(id); }); }); };

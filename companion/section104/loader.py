@@ -4,13 +4,18 @@
      accounts: {...}, settings: {...}}
 
 PATH can be
-  * a folder: every .csv and .txt file in it (and in its subfolders) is read;
+  * a folder: every .csv, .txt and Excel file in it (and in its subfolders) is
+    read, each worksheet of a workbook as a file of its own;
     a manifest.json like data/sample/manifest.json lists the files instead and
     supplies corrections, the person, the plan and the date to work to; a
     project file saved from the app and a corrections file are used if present;
   * a project file saved from the app (JSON with kind "section-104-project");
   * a manifest.json file;
-  * a single CSV or text file.
+  * a single CSV, text or Excel file.
+
+Any file that is really a zip (an .xlsx, even one saved with the wrong name) is
+converted with model.xlsx_to_csv and its sheets named with model.sheet_file_name,
+as the browser app does.
 
 A corrections file is any other .json file holding a "manual" object (openings,
 splits, merges, separate, ignore, fx, names), or those keys at the top level,
@@ -22,7 +27,7 @@ import os
 from . import model as M
 from .jscompat import O, to_o, json_parse
 
-TEXT_EXTENSIONS = ('.csv', '.txt')
+TEXT_EXTENSIONS = ('.csv', '.txt', '.xlsx', '.xlsm', '.xls')
 OUTPUT_MARKER = '.section104-output'
 SKIP_DIRS = {'__pycache__', 'node_modules'}
 MANUAL_KEYS = ('openings', 'splits', 'merges', 'separate', 'ignore', 'fx', 'names')
@@ -40,7 +45,7 @@ class Loaded(object):
         self.path = path
         self.as_of = None             # from a manifest, if it gives one
         self.notes = []               # what was found and used, for the user
-        self.unreadable = []          # [(name, reason)]: files that could not be opened
+        self.unreadable = []          # [(name, reason)]: files that could not be read, as 'name reason.'
 
 
 def empty_project():
@@ -66,6 +71,33 @@ def read_text(path):
     with open(path, 'rb') as fh:
         data = fh.read()
     return decode_bytes(data)
+
+
+def read_input_file(full, name, loaded):
+    """One file from disk as project files: a workbook gives one per sheet.
+    Problems are recorded on `loaded`; nothing is raised."""
+    try:
+        with open(full, 'rb') as fh:
+            data = fh.read()
+    except OSError as e:
+        loaded.unreadable.append((name, 'could not be opened (%s)' % (e.strerror or e)))
+        return []
+    if M.is_zip(data):
+        try:
+            sheets = M.xlsx_to_csv(data)
+        except Exception as e:  # a damaged or unexpected zip: the app shows the same message
+            loaded.unreadable.append((name, 'could not be read (%s). Save it as CSV and try again' % e))
+            return []
+        if not sheets:
+            loaded.notes.append('%s has no sheets with anything in them.' % name)
+            return []
+        if len(sheets) > 1:
+            loaded.notes.append('%s has %d sheets, read as %s.' % (name, len(sheets), ', '.join(M.sheet_file_name(name, s.sheet, len(sheets)) for s in sheets)))
+        return [O(name=M.sheet_file_name(name, s.sheet, len(sheets)), text=s.csv) for s in sheets]
+    text, note = decode_bytes(data)
+    if note:
+        loaded.notes.append('%s %s.' % (name, note))
+    return [O(name=name, text=text)]
 
 
 def _read_json(path):
@@ -107,15 +139,7 @@ def _is_manifest(o):
 def _load_manifest(man, folder, loaded):
     project = loaded.project
     for name in man.files:
-        full = os.path.join(folder, name)
-        try:
-            text, note = read_text(full)
-        except OSError as e:
-            loaded.unreadable.append((name, e.strerror or str(e)))
-            continue
-        if note:
-            loaded.notes.append('%s %s.' % (name, note))
-        project.files.append(O(name=name, text=text))
+        project.files.extend(read_input_file(os.path.join(folder, name), name, loaded))
     for k in SECTION_KEYS:
         if isinstance(man.get(k), dict):
             project[k] = man[k]
@@ -132,7 +156,7 @@ def _walk(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d not in SKIP_DIRS
                          and not os.path.exists(os.path.join(root, d, OUTPUT_MARKER)))
         for f in sorted(files):
-            if f.startswith('.'):
+            if f.startswith('.') or f.startswith('~$'):  # hidden files, and Excel's lock files
                 continue
             full = os.path.join(root, f)
             rel = os.path.relpath(full, folder).replace(os.sep, '/')
@@ -167,14 +191,7 @@ def load_folder(folder):
             continue
         if not low.endswith(TEXT_EXTENSIONS):
             continue
-        try:
-            text, note = read_text(full)
-        except OSError as e:
-            loaded.unreadable.append((rel, e.strerror or str(e)))
-            continue
-        if note:
-            loaded.notes.append('%s %s.' % (rel, note))
-        loaded.project.files.append(O(name=rel, text=text))
+        loaded.project.files.extend(read_input_file(full, rel, loaded))
     names = set(f.name for f in loaded.project.files)
     for rel, text in projects:
         res = M.read_project(text)
@@ -190,7 +207,7 @@ def load_folder(folder):
     for rel, o in corrections:
         _merge_sections(loaded.project, o, loaded, rel)
     if not loaded.project.files and not loaded.unreadable:
-        raise InputError('There are no .csv or .txt files in %s. Put your broker exports in the folder, or point at a project file saved from the app.' % folder)
+        raise InputError('There are no .csv, .txt or .xlsx files in %s. Put your broker exports in the folder, or point at a project file saved from the app.' % folder)
     return loaded
 
 
@@ -222,13 +239,7 @@ def load_path(path):
             raise InputError('%s is not valid JSON. Point at a folder of exports or a project file saved from the app.' % path)
         raise InputError('%s is JSON but not a Section 104 project file or manifest.' % path)
     loaded = Loaded(empty_project(), 'file', path)
-    try:
-        text, note = read_text(path)
-    except OSError as e:
-        raise InputError('Could not open %s: %s.' % (path, e.strerror or e))
-    if note:
-        loaded.notes.append('%s %s.' % (os.path.basename(path), note))
-    loaded.project.files.append(O(name=os.path.basename(path), text=text))
+    loaded.project.files.extend(read_input_file(path, os.path.basename(path), loaded))
     return loaded
 
 

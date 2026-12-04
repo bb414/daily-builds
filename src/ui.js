@@ -187,7 +187,7 @@ function viewStatements(el) {
     h('svg', { class: 'dicon', viewBox: '0 0 64 64', 'aria-hidden': 'true', html: '<rect x="4" y="34" width="56" height="24" rx="4" fill="#11899a"/><path d="M4 42h56" stroke="#63e2d5" stroke-width="2" opacity=".6"/><path d="M22 6v26M22 6c0-4 10-4 10 0M42 6v26M42 6c0-4 10-4 10 0M22 16h20M22 26h20" stroke="#dcefed" stroke-width="3" fill="none" stroke-linecap="round"/>' }),
     h('div', null,
       h('h3', null, p.files.length ? 'Add more exports' : 'Drop your exports here'),
-      h('p', { class: 'muted', style: { margin: '0' } }, 'CSV, text or Excel files from Trading 212, Freetrade, Interactive Brokers, Hargreaves Lansdown, share plans (RSUs and ESPP), Coinbase, or any layout with a date, ticker, quantity and price. Add a Bank of England rates download for trades in dollars, and a holdings statement to check against.'),
+      h('p', { class: 'muted', style: { margin: '0' } }, 'CSV, text or Excel files from Trading 212, Freetrade, Interactive Brokers, Hargreaves Lansdown, share plans (RSUs and ESPP), Coinbase, or any layout with a date, ticker, quantity and price. Add a Bank of England rates download for trades in dollars, a fund\'s distribution history for accumulation units, and a holdings statement to check against.'),
       h('div', { class: 'acts' },
         h('button', { type: 'button', class: 'btn rope', onclick: function () { $('file-input').click(); } }, 'Choose files'),
         h('button', { type: 'button', class: 'btn', 'aria-expanded': state.pasteOpen ? 'true' : 'false', onclick: function () { state.pasteOpen = !state.pasteOpen; renderView(true); } }, 'Paste text'),
@@ -403,12 +403,50 @@ function correctionsSection() {
       if (!sa.value || !sd.value || !(n > 0) || !(o > 0)) { toast('Give the holding, the date and the ratio, such as 4 new for 1 old.'); return; }
       (man.splits = man.splits || []).push({ id: 's' + Date.now(), asset: sa.value, date: sd.value, ratio: n / o }); changed(true); toast('Split added.');
     } }, 'Add split'));
-  return section('Corrections', 'For what the files cannot tell: shares bought before your first export, and splits your broker did not list.',
+  // Accumulation fund income added to cost
+  var iList = (man.income || []).map(function (o, i) {
+    return h('li', { class: 'problem info' }, h('span', { class: 'dot' }), h('span', { style: { flex: '1' } }, assetName(o.asset) + ': ' + (o.perUnit ? (Math.round(o.perUnit * 1e6) / 1e4) + 'p a unit' : money(o.amount)) + ' on ' + S.shortDate(o.date)),
+      h('button', { type: 'button', class: 'btn small ghost', onclick: function () { man.income.splice(i, 1); changed(true); } }, 'Remove'));
+  });
+  var ia = h('select', { 'aria-label': 'Fund' }, assets.map(function (k) { return h('option', { value: k }, R.ledger.assets[k].name); }));
+  var idt = h('input', { type: 'date', 'aria-label': 'Ex-dividend date' });
+  var ip = h('input', { type: 'number', step: 'any', min: '0', placeholder: 'e.g. 3.1', 'aria-label': 'Pence per unit' });
+  var it = h('input', { type: 'number', step: '0.01', min: '0', placeholder: 'or a total', 'aria-label': 'Total in pounds' });
+  var iForm = h('div', { class: 'form-row' }, h('label', { class: 'field' }, 'Fund', ia), h('label', { class: 'field' }, 'Ex-dividend date', idt),
+    h('label', { class: 'field' }, 'Pence per unit', ip), h('label', { class: 'field' }, 'Or total £', it),
+    h('button', { type: 'button', class: 'btn', onclick: function () {
+      var pu = parseFloat(ip.value), tot = parseFloat(it.value);
+      if (!ia.value || !idt.value || !(pu > 0 || tot > 0)) { toast('Give the fund, the ex-dividend date and the pence per unit (or the total).'); return; }
+      (man.income = man.income || []).push({ id: 'i' + Date.now(), asset: ia.value, date: idt.value, perUnit: pu > 0 ? pu / 100 : null, amount: pu > 0 ? null : tot }); changed(true); toast('Income added to the cost of ' + assetName(ia.value) + '.');
+    } }, 'Add income'));
+  // Share exchanges: takeovers paid in shares, new tickers, fund conversions
+  var xList = (man.reorgs || []).map(function (o, i) {
+    return h('li', { class: 'problem info' }, h('span', { class: 'dot' }), h('span', { style: { flex: '1' } }, 'On ' + S.shortDate(o.date) + ' the old holding became ' + (o.to ? assetName(o.to) : (o.toName || o.toTicker)) + ', ' + qty(o.ratio) + ' new for each old'),
+      h('button', { type: 'button', class: 'btn small ghost', onclick: function () { man.reorgs.splice(i, 1); changed(true); } }, 'Remove'));
+  });
+  var xf = h('select', { 'aria-label': 'Old holding' }, assets.map(function (k) { return h('option', { value: k }, R.ledger.assets[k].name); }));
+  var xt = h('select', { 'aria-label': 'New holding' }, h('option', { value: '' }, 'A new holding'), assets.map(function (k) { return h('option', { value: k }, R.ledger.assets[k].name); }));
+  var xtk = h('input', { type: 'text', placeholder: 'New ticker', 'aria-label': 'New ticker' });
+  var xd = h('input', { type: 'date', 'aria-label': 'Date of the exchange' });
+  var xr = h('input', { type: 'number', step: 'any', min: '0', value: '1', 'aria-label': 'New shares for each old' });
+  var xForm = h('div', { class: 'form-row' }, h('label', { class: 'field' }, 'Old holding', xf), h('label', { class: 'field' }, 'Became', xt), h('label', { class: 'field' }, 'New ticker, if new', xtk),
+    h('label', { class: 'field' }, 'On', xd), h('label', { class: 'field' }, 'New shares for each old', xr),
+    h('button', { type: 'button', class: 'btn', onclick: function () {
+      var r = parseFloat(xr.value);
+      if (!xf.value || !xd.value || !(r > 0) || (!xt.value && !xtk.value.trim()) || xt.value === xf.value) { toast('Give the old holding, what it became, the date and the ratio.'); return; }
+      (man.reorgs = man.reorgs || []).push({ id: 'x' + Date.now(), from: xf.value, to: xt.value, toTicker: xtk.value.trim(), toName: xtk.value.trim(), date: xd.value, ratio: r }); changed(true); toast('Share exchange added: one pool from now on.');
+    } }, 'Add exchange'));
+  return section('Corrections', 'For what the files cannot tell: shares bought before your first export, splits your broker did not list, income kept in accumulation funds, and takeovers paid in shares.',
     h('div', { class: 'cols' },
       h('div', { class: 'panel' }, h('h3', null, 'Opening positions'), h('p', { class: 'muted small' }, 'Shares you held before the earliest export, at their total cost (from an old contract note or statement).'),
         oList.length ? h('ul', { class: 'list' }, oList) : null, oForm),
       h('div', { class: 'panel' }, h('h3', null, 'Splits and consolidations'), h('p', { class: 'muted small' }, 'Splits in Trading 212 and Interactive Brokers files are found for you.'),
-        sList.length ? h('ul', { class: 'list' }, sList) : null, sForm)));
+        sList.length ? h('ul', { class: 'list' }, sList) : null, sForm)),
+    h('div', { class: 'cols', style: { 'margin-top': '24px' } },
+      h('div', { class: 'panel' }, h('h3', null, 'Accumulation fund income'), h('p', { class: 'muted small' }, 'Income kept in accumulation units is taxed as income and added to the cost of your units, so it is not taxed again as a gain. Drop in the fund\'s distribution history (ex-dividend dates and pence per unit) and it is worked out for the units you held, or add one here.'),
+        iList.length ? h('ul', { class: 'list' }, iList) : null, iForm),
+      h('div', { class: 'panel' }, h('h3', null, 'Takeovers and new tickers'), h('p', { class: 'muted small' }, 'When shares are swapped for shares of another company (or a fund converts to a new class), there is no sale: the pool and its cost carry over to the new holding.'),
+        xList.length ? h('ul', { class: 'list' }, xList) : null, xForm)));
 }
 function reconcileSection() {
   return section('Checked against your statements', 'What each holdings statement says you own, against what your files add up to on that date. A difference means a missing export or a transfer.',
@@ -473,16 +511,16 @@ function saleCard(d, i) {
     bar, why, cmp);
 }
 function ledgerTable(res) {
-  var W = { buy: 'Bought', opening: 'Opening position', vest: 'Released (RSU)', espp: 'ESPP purchase', reward: 'Reward', convert: 'From a conversion', sell: 'Sold', split: 'Split' };
+  var W = { buy: 'Bought', opening: 'Opening position', vest: 'Released (RSU)', espp: 'ESPP purchase', reward: 'Reward', convert: 'From a conversion', sell: 'Sold', split: 'Split', exchange: 'Share exchange', income: 'Accumulation income' };
   return h('div', { class: 'tablewrap' }, h('table', { class: 'grid' },
     h('thead', null, h('tr', null, h('th', null, 'Date'), h('th', null, 'What happened'), h('th', { class: 'r' }, 'Into or out of the pool'), h('th', { class: 'r' }, 'Pool cost change'), h('th', { class: 'r' }, 'Pool holds'), h('th', { class: 'r' }, 'Pool cost'), h('th', { class: 'r' }, 'Average'))),
     h('tbody', null, res.ledger.map(function (e) {
       var note = '';
       if (e.used && e.used.length) note = e.used.map(function (u) { return qty(u.qty) + ' went to the sale on ' + S.shortDate(u.date) + ' (' + S.RULE_LABEL[u.rule].toLowerCase() + ')'; }).join('; ');
-      if (e.what === 'split') note = e.note;
+      if (e.what === 'split' || e.what === 'exchange' || e.what === 'income') note = e.note;
       var what = (W[e.what] || e.what) + (e.what === 'sell' ? ' ' + qty(e.soldQty) : e.boughtQty ? ' ' + qty(e.boughtQty) : '');
       return h('tr', null, h('td', { class: 'num' }, S.shortDate(e.date)), h('td', null, what, note ? h('div', { class: 'small muted' }, note) : null),
-        h('td', { class: 'r num' }, e.what === 'split' ? '' : qty(e.qty)), h('td', { class: 'r num' }, e.what === 'split' ? '' : money(e.cost)),
+        h('td', { class: 'r num' }, e.what === 'split' || e.what === 'exchange' || e.what === 'income' ? '' : qty(e.qty)), h('td', { class: 'r num' }, e.what === 'split' || e.what === 'exchange' ? '' : money(e.cost)),
         h('td', { class: 'r num' }, qty(e.poolQty)), h('td', { class: 'r num' }, money(e.poolCost)), h('td', { class: 'r num' }, e.poolQty > 1e-9 ? money(e.poolCost / e.poolQty) : ''));
     }))));
 }
@@ -569,6 +607,7 @@ function viewYear(el) {
   var reasons = h('ul', { class: 'list' }, y.reasons.map(function (r) { return h('li', { class: 'problem ' + (r.must === true ? 'warn' : 'info') }, h('span', { class: 'dot' }), h('span', null, r.text)); }));
   var notes = [];
   if (y.rules.change) notes.push('Rates changed on 30 October 2024: ' + money(y.gainsBefore) + ' of gains came before, at 10% and 20%, and ' + money(y.gainsAfter) + ' from that day, at 18% and 24%. Losses, the allowance and your basic rate band are set against them in the way that gives the least tax.');
+  if (y.accIncome) notes.push('Accumulation fund income of ' + money(y.accIncome) + ' was added to the cost of your units this year. It is taxable income, so it goes on the return as dividends or interest too.');
   if (y.dividends) notes.push('Dividends in taxable accounts this year: ' + money(y.dividends) + ' (the dividend allowance is ' + money(y.divAllowance, true) + '). They go on the return separately and are not part of this working.');
   if (y.rulesAssumed) notes.push(y.rulesAssumed);
   el.appendChild(section('The working', null, h('div', { class: 'cols' }, h('div', { class: 'panel' }, tbl), h('div', null, h('h3', { style: { 'font-size': '1.35rem', 'margin-bottom': '6px' } }, 'Do you have to report?'), reasons,
@@ -711,7 +750,7 @@ function viewOut(el) {
       card('Summary to paste', 'The figures for the return and the reasons to report, as plain text for an email to your accountant or your notes.', 'Copy the summary', function () { copyText(S.summaryText(R, y), 'The summary'); done('Summary copied', 'Paste it into an email or your notes. It lists the boxes for the return and every sale.'); }),
       card('Every year, every sale', 'The computation for all tax years in one file.', 'Download CSV', function () { download('section-104-all-years.csv', S.computationCSV(R.match.disposals, '')); done('section-104-all-years.csv saved', 'Every sale across every tax year, ready for a spreadsheet.'); }),
       card('The pools, line by line', 'Each holding\'s Section 104 pool through time: every purchase, sale and split with the running quantity and cost. HMRC may ask to see this.', 'Download CSV', function () { download('section-104-pools.csv', S.poolCSV(R.match)); done('section-104-pools.csv saved', 'Keep it with your records: it shows how each average cost was reached.'); }),
-      card('One clean ledger', 'All your exports merged into one tidy file in the template layout, repeats removed and amounts in pounds. Drop it in next year instead of the old exports.', 'Download CSV', function () { download('section-104-ledger.csv', S.ledgerCSV(R.ledger)); done('section-104-ledger.csv saved', 'Next year, load this file plus the new year\'s exports.'); }),
+      card('One clean ledger', 'All your exports merged into one tidy file in the template layout, repeats removed and amounts in pounds. Drop it in next year instead of the old exports.', 'Download CSV', function () { download('section-104-ledger.csv', S.ledgerCSV(R.ledger, R.match)); done('section-104-ledger.csv saved', 'Next year, load this file plus the new year\'s exports.'); }),
       card('Reminders', 'The filing deadline for ' + y + ', a nudge two weeks before, the last day to claim any loss, and your planned sales.', 'Download calendar', function () { var ev = S.remindersFor(R, y).concat(S.planReminders(R)); download('section-104-reminders.ics', S.icsFile(ev, nowStamp()), 'text/calendar'); done('Calendar saved with ' + plural(ev.length, 'reminder'), 'Open section-104-reminders.ics to add them to Google Calendar, Outlook or Apple Calendar.'); }),
       card('Save the project', 'Your files, corrections, income and plan in one file. Open it here next year and add the new exports.', 'Save project', saveProject),
       card('The template', 'An empty file in the simplest layout this tool reads, for trades from a broker it does not know or kept by hand.', 'Download template', function () { download('section-104-template.csv', S.templateCSV()); done('Template saved', 'One row per trade: date, buy or sell, ticker, quantity, price, currency and fees.'); }))));

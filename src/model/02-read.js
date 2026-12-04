@@ -26,6 +26,9 @@ var SYN = {
   id: ['id', 'orderid', 'reference', 'ref', 'transactionid', 'tradeid', 'dealreference', 'contractnote', 'contractnoteref'],
   fmv: ['fmv', 'fairmarketvalue', 'marketvalue', 'vestfmv', 'releasefmv', 'marketprice', 'fmvpershare', 'vestprice'],
   ratio: ['ratio', 'splitratio'],
+  xd: ['exdate', 'xddate', 'exdividenddate', 'xdate', 'exdistributiondate', 'xd'],
+  perUnit: ['perunit', 'penceperunit', 'pencepershare', 'amountperunit', 'rateperunit', 'distributionperunit', 'dividendperunit', 'distributionrate',
+    'ratepershare', 'pershare', 'accumulationperunit', 'perunitp', 'perunit£', 'distributionperunitp', 'incomeperunit', 'distributionpenceperunit'],
   asAt: ['asat', 'valuationdate', 'statementdate', 'asof', 'pricedate']
 };
 var FIELD_LABELS = { date: 'date', side: 'buy or sell', asset: 'ticker or symbol', name: 'name', isin: 'ISIN', qty: 'quantity',
@@ -75,6 +78,7 @@ var LAYOUTS = {
   equity: { label: 'Share plan history (RSUs and ESPP)', short: 'Share plan' },
   coinbase: { label: 'Coinbase-style crypto history', short: 'Coinbase' },
   generic: { label: 'Trades in your own layout', short: 'Trades' },
+  income: { label: 'Fund distributions (accumulation income)', short: 'Distributions' },
   rates: { label: 'Exchange rates', short: 'Rates' },
   holdings: { label: 'Holdings statement', short: 'Holdings' }
 };
@@ -86,6 +90,7 @@ function detectLayout(headers) {
   if (has(sq, 'unitcostp') || (has(sq, 'description') && hasAny(sq, ['value£', 'value']) && has(sq, 'tradedate') && !findColAny(sq, 'side'))) return 'hl';
   if (hasAny(sq, SYN.fmv)) return 'equity';
   if (has(sq, 'transactiontype') && has(sq, 'quantitytransacted')) return 'coinbase';
+  if (findColAny(sq, 'xd') && sq.some(function (h) { return SYN.perUnit.indexOf(h) >= 0 || SYN.perUnit.indexOf(bare(h)) >= 0; })) return 'income';
   if (sq.some(function (h) { return /^xudl/.test(h) || /intosterling/.test(h); })) return 'rates';
   if (hasAny(sq, ['currencyunitsper£1', 'unitsper£1', 'currencyunitsperpound', 'rate', 'exchangerate', 'spotrate']) && hasAny(sq, ['currencycode', 'currency', 'ccy'])
       && !hasAny(sq, SYN.qty)) return 'rates';
@@ -102,6 +107,7 @@ function sideOf(raw) {
   var s = clean(raw).toLowerCase();
   if (!s) return null;
   if (/split|consolidat/.test(s)) return 'split';
+  if (/income added|accumulation|notional|reinvested income/.test(s)) return 'income';
   if (/dividend|distribution/.test(s)) return 'dividend';
   if (/lapse|forfeit|cancel/.test(s)) return 'ignore';
   if (/sell to cover|^sale|\bsell|\bsold\b|\bsld\b|^s$|disposal|short/.test(s)) return 'sell';
@@ -127,7 +133,7 @@ function looksCrypto(t) { return /^(BTC|ETH|SOL|ADA|XRP|DOGE|DOT|LTC|MATIC|POL|A
 
 function newTxn(base) {
   var t = { id: '', ref: '', file: '', line: 0, date: '', time: '', kind: '', sub: '', isin: '', ticker: '', name: '', cls: 'share',
-    qty: 0, price: null, ccy: 'GBP', gross: null, fees: 0, feesGbp: 0, gbpGross: null, gbpFees: null, fx: null, ratio: null, account: '', note: '' };
+    qty: 0, price: null, ccy: 'GBP', gross: null, fees: 0, feesGbp: 0, gbpGross: null, gbpFees: null, fx: null, ratio: null, perUnit: null, amount: null, account: '', note: '' };
   for (var k in base) t[k] = base[k];
   return t;
 }
@@ -175,13 +181,13 @@ function readFile(name, text, opts) {
   if (layout === 'holdings') return readHoldings(res, headers, body, opts);
   res.kind = 'trades';
   // Decide the date order from every date in the file.
-  var dc = opts.mapping && opts.mapping.date ? headers.indexOf(opts.mapping.date) : findCol(headers, 'date');
+  var dc = opts.mapping && opts.mapping.date ? headers.indexOf(opts.mapping.date) : findCol(headers, layout === 'income' ? 'xd' : 'date');
   if (layout === 'hl') dc = findCol(headers, 'date');
   var dateVals = dc >= 0 ? body.map(function (r) { return r.cells[dc]; }) : [];
   var ord = decideOrder(dateVals, opts.dateOrder);
   res.dateOrder = ord;
   if (ord.reason && ord.guessed) res.notes.push('Dates: ' + ord.reason + '.');
-  var reader = { t212: rowT212, freetrade: rowFreetrade, hl: rowHL, equity: rowEquity, coinbase: rowCoinbase, generic: rowGeneric }[layout];
+  var reader = { t212: rowT212, freetrade: rowFreetrade, hl: rowHL, equity: rowEquity, coinbase: rowCoinbase, generic: rowGeneric, income: rowIncome }[layout];
   var ctx = { headers: headers, sq: headers.map(squash), order: ord.order, name: name, res: res, splits: {}, mapping: opts.mapping || {}, decimalComma: parsed.delimiter === ';' };
   ctx.col = function (field) {
     if (ctx.mapping[field]) { var k = headers.indexOf(ctx.mapping[field]); if (k >= 0) return k; }
@@ -439,6 +445,26 @@ function rowCoinbase(c, ctx) {
   return money(newTxn(Object.assign({}, base, { kind: kind, qty: Math.abs(qty), note: type })), gross, Math.abs(fees || 0));
 }
 
+// ---- Fund distributions: accumulation income per unit, by ex-dividend date ----
+// For accumulation units the income stays in the fund, is taxed as income, and is
+// added to the cost of the pool, so it is not taxed again as a gain.
+function rowIncome(c, ctx) {
+  var sq = ctx.sq, xdI = findCol(ctx.headers, 'xd'), puI = -1;
+  sq.some(function (h, i) { if (SYN.perUnit.indexOf(h) >= 0 || SYN.perUnit.indexOf(bare(h)) >= 0) { puI = i; return true; } return false; });
+  var date = parseDate(cell(c, xdI), ctx.order);
+  if (!date) return { skip: 'no ex-dividend date it could read' };
+  var raw = cell(c, puI), amt = parseAmount(raw, { full: true, decimalComma: ctx.decimalComma });
+  if (!amt || !(amt.value > 0)) return { skip: 'no amount per unit' };
+  var pence = amt.pence || /pence|\(p\)|p$/i.test(clean(ctx.headers[puI])) || ccyInHeader(ctx.headers[puI]) === 'GBX';
+  var type = cell(c, findCol(ctx.headers, 'side'));
+  if (type && /\binc(ome)?\b(?!.*acc)/i.test(type) && !/acc/i.test(type)) return { cash: true };
+  var isin = normIsin(cell(c, findCol(ctx.headers, 'isin'))), tk = cell(c, findCol(ctx.headers, 'asset')), nm = cell(c, findCol(ctx.headers, 'name'));
+  if (!isin && normIsin(tk)) { isin = normIsin(tk); tk = ''; }
+  if (/\s/.test(tk) && tk.length > 8) { nm = nm || tk; tk = ''; }
+  if (!isin && !tk && !nm) return { skip: 'no fund named' };
+  return newTxn({ kind: 'income', date: date, isin: isin, ticker: normTicker(tk), name: nm || tk, perUnit: pence && !amt.pence ? amt.value / 100 : amt.value, note: 'Accumulation income' });
+}
+
 // ---- Any other layout: columns found by name, or chosen by the user --------
 function rowGeneric(c, ctx) {
   var col = ctx.col;
@@ -452,13 +478,20 @@ function rowGeneric(c, ctx) {
   if (!kind && qty !== null && qty < 0) kind = 'sell';
   var isin = normIsin(cell(c, col('isin')));
   var tickerRaw = cell(c, col('asset'));
-  var ticker = normTicker(tickerRaw), name = cell(c, col('name')) || tickerRaw;
+  // A 'ticker' column holding several words is really a name (HARBOUR RAIL PLC ORD 10P).
+  var wordy = /\s/.test(tickerRaw) && tickerRaw.length > 8;
+  var ticker = wordy ? '' : normTicker(tickerRaw), name = cell(c, col('name')) || tickerRaw;
   if (!isin && normIsin(tickerRaw)) { isin = normIsin(tickerRaw); ticker = ''; }
   if (!isin && !ticker && !name) return { skip: 'no ticker, ISIN or name' };
   if (kind === 'cash' || kind === 'ignore') return { cash: true };
   if (kind === 'dividend') {
     var dv = num(c, col('total'), ctx);
     return newTxn({ kind: 'dividend', date: date, isin: isin, ticker: ticker, name: name, gbpGross: Math.abs(dv || 0) });
+  }
+  if (kind === 'income') {
+    var ia = parseAmount(cell(c, col('total')), { decimalComma: ctx.decimalComma });
+    if (!(Math.abs(ia || 0) > 0)) return { skip: 'income added to cost needs an amount in pounds' };
+    return newTxn({ kind: 'income', date: date, isin: isin, ticker: ticker, name: name, amount: r2(Math.abs(ia)), note: sideRaw });
   }
   if (kind === 'split') {
     var ratioRaw = cell(c, col('ratio')) || cell(c, col('qty'));
@@ -631,9 +664,10 @@ function readHoldings(res, headers, body, opts) {
     var first = clean(c[0]).toLowerCase();
     if (/^(total|cash|grand total)/.test(first)) return;
     if (q === null) { res.skipped.push({ line: r.line, reason: 'no quantity it could read', raw: c.join(', ').slice(0, 100) }); return; }
-    var isin = normIsin(cell(c, isinI)), tk = cell(c, assetI);
+    var isin = normIsin(cell(c, isinI)), tk = cell(c, assetI), nm = cell(c, nameI);
     if (!isin && normIsin(tk)) { isin = normIsin(tk); tk = ''; }
-    list.push({ line: r.line, isin: isin, ticker: normTicker(tk), name: cell(c, nameI), qty: q });
+    if (/\s/.test(tk) && tk.length > 8) { nm = nm || tk; tk = ''; }
+    list.push({ line: r.line, isin: isin, ticker: normTicker(tk), name: nm, qty: q });
     if (dateI >= 0) { var d = parseDate(cell(c, dateI), 'dmy'); if (d) dates.push(d); }
   });
   var m = /(\d{4}-\d{2}-\d{2})/.exec(res.name);

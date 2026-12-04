@@ -21,7 +21,8 @@ From the repository root (or anywhere), put the package on the path:
     PYTHONPATH=companion python -m section104 check data/sample
 
 `PATH` can be a folder of exports, a project file saved from the app (JSON with
-`"kind": "section-104-project"`), a `manifest.json`, or a single CSV.
+`"kind": "section-104-project"`), a `manifest.json`, or a single CSV or Excel
+file.
 
 ## Commands
 
@@ -39,9 +40,13 @@ option).
 
 ## What a folder may hold
 
-* Exports: every `.csv` and `.txt` file, in subfolders too. Hidden files are
-  skipped, and so is any folder this tool wrote a report into (it leaves a
-  `.section104-output` file there).
+* Exports: every `.csv`, `.txt` and Excel (`.xlsx`) file, in subfolders too.
+  Each worksheet of a workbook is read as a file of its own, named as the app
+  names it (`book (Sheet).csv`); hidden and empty sheets are left out. As in the
+  app, any file that is really a zip is read as a workbook whatever its name,
+  and one that cannot be read is listed as a problem. Hidden files and Excel's
+  `~$` lock files are skipped, and so is any folder this tool wrote a report into
+  (it leaves a `.section104-output` file there).
 * `manifest.json`, as in `data/sample`: when present, only the files it lists
   are read, and its `manual`, `person`, `plan` and `asOf` are used.
 * A project file saved from the app: its corrections and settings are used, and
@@ -62,7 +67,9 @@ From the repository root:
 `test_agreement.py` runs the JavaScript model in Node on the sample project, on
 each file in `data/messy` and on the invented projects in `edge_projects.py`,
 and compares digests, exported files (byte for byte) and the whole run result
-with Python's. It is skipped when Node is not installed. `test_rules.py` checks
+with Python's; it also converts `data/messy/broker-download.xlsx` and the
+workbooks in `workbooks.py` with both. `test_fixes.py` and `test_xlsx.py` check
+hand-worked results for the later changes and for reading workbooks. It is skipped when Node is not installed. `test_rules.py` checks
 the matching and tax rules against figures worked out by hand; `test_cli.py`
 runs each command.
 

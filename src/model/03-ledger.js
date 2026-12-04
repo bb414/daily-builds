@@ -55,7 +55,7 @@ function mergeRates(reads) {
   return out;
 }
 
-var KIND_ORDER = { split: 0, buy: 1, 'transfer-in': 2, sell: 3, 'transfer-out': 4, dividend: 5 };
+var KIND_ORDER = { split: 0, income: 0.5, buy: 1, 'transfer-in': 2, sell: 3, 'transfer-out': 4, dividend: 5 };
 function txnSort(a, b) {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
   var ka = Object.prototype.hasOwnProperty.call(KIND_ORDER, a.kind) ? KIND_ORDER[a.kind] : 9;
@@ -101,6 +101,11 @@ function buildLedger(reads, project) {
     if (!(s.ratio > 0) || !s.date) { problems.push({ level: 'warn', where: 'corrections', text: 'Split ' + (i + 1) + ' needs a date and a ratio.' }); return; }
     all.push(newTxn({ kind: 'split', date: s.date, ticker: normTicker(s.ticker || ''), isin: normIsin(s.isin || ''), name: s.name || '', ratio: +s.ratio,
       file: 'Corrections', line: i + 1, id: 'split-' + (s.id || i), note: 'Split added by you', presetAsset: s.asset || '' }));
+  });
+  (man.income || []).forEach(function (o, i) {
+    if (!o.date || !o.asset || !((+o.perUnit) > 0 || (+o.amount) > 0)) { problems.push({ level: 'warn', where: 'corrections', text: 'Fund income ' + (i + 1) + ' needs a holding, a date and an amount.' }); return; }
+    all.push(newTxn({ kind: 'income', date: o.date, presetAsset: o.asset, perUnit: +o.perUnit > 0 ? +o.perUnit : null, amount: +o.amount > 0 ? r2(+o.amount) : null,
+      file: 'Corrections', line: i + 1, id: 'income-' + (o.id || i), note: 'Accumulation income added by you' }));
   });
   all = all.filter(function (t) { return !t.ignored; });
 
@@ -177,6 +182,23 @@ function buildLedger(reads, project) {
     delete groups[from];
     order.splice(order.indexOf(from), 1);
   }
+  // Share exchanges (a takeover paid in shares, a new ticker, a fund conversion): the old
+  // holding's pool carries over to the new one, with no disposal, at the ratio given.
+  (man.reorgs || []).forEach(function (o, i) {
+    if (!o.from || !groups[o.from] || !o.date || !(+o.ratio > 0)) { if (o.from) problems.push({ level: 'warn', where: 'corrections', text: 'Share exchange ' + (i + 1) + ' needs the old holding, a date and a ratio.' }); return; }
+    var to = o.to && groups[o.to] ? o.to : '';
+    var fromName = displayName(groups[o.from]);
+    if (!to) {
+      to = 'T:' + (normTicker(o.toTicker || '') || 'NEW' + (i + 1));
+      if (!groups[to]) group(to, { cls: groups[o.from].cls, ticker: normTicker(o.toTicker || ''), name: o.toName || o.toTicker || fromName + ' (new)', file: 'Corrections', account: '', taxFree: false });
+    }
+    var early = all.filter(function (t) { return t.asset === to && t.date <= o.date && (t.kind === 'buy' || t.kind === 'sell'); }).length;
+    if (early && !near(+o.ratio, 1)) problems.push({ level: 'warn', where: 'corrections', text: displayName(groups[to]) + ' has trades on or before the exchange date, which the ratio would scale too. Check the exchange.' });
+    mergeGroups(to, o.from);
+    all.push(newTxn({ kind: 'split', sub: 'exchange', date: o.date, asset: to, ratio: +o.ratio, file: 'Corrections', line: i + 1, id: 'exchange-' + (o.id || i),
+      note: fromName + ' exchanged for ' + displayName(groups[to]) + (near(+o.ratio, 1) ? '' : ', ' + fmtQty(+o.ratio) + ' new for each old') }));
+    decisions.push({ text: fromName + ' became ' + displayName(groups[to]) + ' on ' + shortDate(o.date) + ': one pool, as you entered.' });
+  });
   suggestions = suggestions.filter(function (s) { return groups[s.a] && groups[s.b]; });
   all = all.filter(function (t) {
     if (!t.asset) { problems.push({ level: 'warn', where: t.file, text: 'Line ' + t.line + ' has no ticker, ISIN or name, so it was left out.' }); return false; }
@@ -189,6 +211,11 @@ function buildLedger(reads, project) {
   var layoutOf = {};
   reads.forEach(function (r) { layoutOf[r.name] = r.layout; });
   all.sort(txnSort).forEach(function (t) {
+    if (t.kind === 'income') {
+      var ik = 'I|' + t.asset + '|' + t.date;
+      if (seenSig[ik]) { duplicates.push({ txn: t, of: seenSig[ik] }); return; }
+      seenSig[ik] = t; kept.push(t); return;
+    }
     if (t.kind === 'split') {
       // Brokers date the same split a few days apart: one split per holding and ratio within ten days.
       var twin = kept.filter(function (k) { return k.kind === 'split' && k.asset === t.asset && near(k.ratio, t.ratio, 1e-9) && dayNum(t.date) - dayNum(k.date) <= 10; })[0];
@@ -213,7 +240,7 @@ function buildLedger(reads, project) {
   var fxNeeded = {}, approx = {};
   var fallback = man.fx || {};
   all.forEach(function (t) {
-    if (t.kind === 'split' || t.kind === 'transfer-in' || t.kind === 'transfer-out') return;
+    if (t.kind === 'split' || t.kind === 'transfer-in' || t.kind === 'transfer-out' || t.kind === 'income') return;
     if (t.kind === 'dividend') { dividends.push(t); return; }
     if (t.gbpGross !== null && t.gbpFees !== null) return;
     var r = lookupRate(rates, t.ccy, t.date), src = 'rates file';
@@ -231,7 +258,7 @@ function buildLedger(reads, project) {
     problems.push({ level: 'warn', where: 'rates', text: approx[c] + ' ' + c + ' trade' + (approx[c] > 1 ? 's use' : ' uses') + ' the single rate you typed, not the rate on the day. Fine for a rough answer; use daily rates for your return.' });
   });
 
-  var trades = all.filter(function (t) { return (t.kind === 'buy' || t.kind === 'sell' || t.kind === 'split') && !t.needsFx; });
+  var trades = all.filter(function (t) { return (t.kind === 'buy' || t.kind === 'sell' || t.kind === 'split' || t.kind === 'income') && !t.needsFx; });
   all.forEach(function (t) { if (t.kind === 'transfer-in' || t.kind === 'transfer-out') transfers.push(t); });
   transfers.forEach(function (t) {
     problems.push({ level: 'info', where: t.file, text: (t.kind === 'transfer-in' ? 'Received ' : 'Sent ') + fmtQty(t.qty) + ' ' + (t.ticker || t.name) + ' on ' + shortDate(t.date) +

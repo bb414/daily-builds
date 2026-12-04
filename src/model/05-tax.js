@@ -44,7 +44,7 @@ function yearSpan(labels) {
   return out;
 }
 
-function summariseYears(disposals, ledger, person, extraYears) {
+function summariseYears(disposals, ledger, person, extraYears, matchRes) {
   person = person || {};
   var seen = {};
   disposals.forEach(function (d) { seen[d.taxYear] = 1; });
@@ -105,6 +105,8 @@ function summariseYears(disposals, ledger, person, extraYears) {
     }
     if (!reasons.length) reasons.push({ must: false, text: list.length ? 'Gains are within the ' + fmtMoney(aea, { whole: true }) + ' allowance and proceeds are under ' + fmtMoney(rules.proceedsLimit, { whole: true }) + ', so there is nothing you have to report for these disposals.' : 'No disposals in this year.' });
     var divs = 0; (ledger.dividends || []).forEach(function (t) { if (t.date >= b.start && t.date <= b.end && t.gbpGross) divs += t.gbpGross; });
+    var accInc = 0;
+    if (matchRes) Object.keys(matchRes.byAsset).forEach(function (k) { matchRes.byAsset[k].ledger.forEach(function (e) { if (e.what === 'income' && e.date >= b.start && e.date <= b.end) accInc += e.cost; }); });
     var incomplete = [];
     if (shortCount) incomplete.push(shortCount + ' sale' + (shortCount > 1 ? 's' : '') + ' sold more than the files show you holding: add the missing purchases or an opening position.');
     // A trade with no rate leaves the pool short, so sales of that holding up to 30 days later are unsure.
@@ -117,7 +119,7 @@ function summariseYears(disposals, ledger, person, extraYears) {
       proceeds: proceeds, costs: costs, gains: gains, losses: losses, net: net, aea: aea, aeaUsed: aeaUsed, aeaLeft: r2(Math.max(0, aea - Math.max(0, net))),
       bf: r2(bf), bfUsed: bfUsed, taxable: taxable, cf: cf, tax: tax, reasons: reasons, mustReport: must, categories: cats,
       gainsBefore: r2(A), gainsAfter: r2(B), lossesBefore: r2(LA), lossesAfter: r2(LB), ruleEffect: r2(ruleEffect), ruleSales: ruleSales,
-      deadline: filingDeadline(Y), lossDeadline: lossClaimDeadline(Y), dividends: r2(divs), divAllowance: rules.divAllowance, incomplete: incomplete
+      deadline: filingDeadline(Y), lossDeadline: lossClaimDeadline(Y), dividends: r2(divs), divAllowance: rules.divAllowance, accIncome: r2(accInc), incomplete: incomplete
     };
     bf = cf;
   });

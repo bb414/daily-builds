@@ -34,7 +34,8 @@ function computationCSV(disposals, year) {
     'Quantity matched', 'Cost of shares matched (GBP)', 'Allowable costs (GBP)', 'Gain or loss (GBP)', 'Quantity not matched', 'Accounts'], rows);
 }
 
-var LEDGER_WHAT = { buy: 'Bought', opening: 'Opening position', vest: 'Share-plan release', espp: 'ESPP purchase', reward: 'Reward received', convert: 'Received in a conversion', sell: 'Sold', split: 'Split' };
+var LEDGER_WHAT = { buy: 'Bought', opening: 'Opening position', vest: 'Share-plan release', espp: 'ESPP purchase', reward: 'Reward received', convert: 'Received in a conversion', sell: 'Sold', split: 'Split',
+  exchange: 'Share exchange', income: 'Accumulation income added to cost' };
 function poolCSV(matchRes) {
   var rows = [];
   Object.keys(matchRes.byAsset).forEach(function (k) {
@@ -50,10 +51,17 @@ function poolCSV(matchRes) {
   return toCSV(['Holding', 'Ticker', 'Date', 'Event', 'Quantity in the trade', 'Change to the pool (quantity)', 'Change to the pool (GBP)', 'Pool quantity', 'Pool cost (GBP)', 'Average cost (GBP)', 'Notes'], rows);
 }
 
-function ledgerCSV(ledger) {
-  var rows = [];
+function ledgerCSV(ledger, matchRes) {
+  var rows = [], incomeAmt = {};
+  if (matchRes) Object.keys(matchRes.byAsset).forEach(function (k) { matchRes.byAsset[k].ledger.forEach(function (e) { if (e.what === 'income' && e.txns) incomeAmt[e.txns[0]] = e.cost; }); });
   ledger.trades.forEach(function (t) {
     var a = ledger.assets[t.asset] || {};
+    if (t.kind === 'income') {
+      var amt = t.amount !== null && t.amount !== undefined ? t.amount : incomeAmt[t.id];
+      if (amt) rows.push([t.date, 'Income added to cost', a.ticker || '', a.isin || '', a.name || t.name, '', '', r2(amt), '', '', '', t.file + (t.line ? ' line ' + t.line : '')]);
+      return;
+    }
+    if (t.sub === 'exchange' && near(t.ratio, 1)) return;
     rows.push([t.date, t.kind === 'split' ? 'Split' : (t.kind === 'buy' ? (t.sub === 'vest' ? 'Vest' : t.sub === 'reward' ? 'Reward' : 'Buy') : 'Sell'), a.ticker || t.ticker || '', a.isin || t.isin || '', a.name || t.name,
       t.kind === 'split' ? '' : numQ(t.qty), t.kind === 'split' ? '' : (t.qty > 0 ? (t.gbpGross / t.qty).toFixed(8).replace(/0+$/, '').replace(/\.$/, '') : ''), t.kind === 'split' ? '' : t.gbpGross, t.kind === 'split' ? '' : t.gbpFees,
       t.kind === 'split' ? fmtQty(t.ratio) + ':1' : '', t.account || '', t.file + (t.line ? ' line ' + t.line : '')]);
@@ -94,6 +102,7 @@ function summaryText(run, year) {
   L.push('  Taxable gain ' + fmtMoney(y.taxable));
   if (y.tax) L.push('  Estimated tax ' + fmtMoney(y.tax.total) + ' (' + y.tax.parts.map(function (p) { return fmtMoney(p.amount) + ' at ' + Math.round(p.rate * 100) + '%'; }).join(', ') + ')');
   if (y.cf) L.push('  Losses to carry forward ' + fmtMoney(y.cf));
+  if (y.accIncome) L.push('  Accumulation fund income added to cost this year ' + fmtMoney(y.accIncome) + ' (declare it as income too)');
   if (y.rules.change) L.push('  Gains before 30 October 2024 ' + fmtMoney(y.gainsBefore) + ', from 30 October 2024 ' + fmtMoney(y.gainsAfter));
   L.push('');
   L.push('Do you need to report?');

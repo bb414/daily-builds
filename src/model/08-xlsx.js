@@ -49,7 +49,8 @@ function xmlDecode(s) {
   return s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, function (m, e) {
     var l = e.toLowerCase();
     if (l === 'lt') return '<'; if (l === 'gt') return '>'; if (l === 'amp') return '&'; if (l === 'quot') return '"'; if (l === 'apos') return "'";
-    return String.fromCharCode(l[1] === 'x' ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10));
+    var cp = l[1] === 'x' ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10);
+    return cp > 0xFFFF ? String.fromCharCode(0xD800 + ((cp - 0x10000) >> 10), 0xDC00 + ((cp - 0x10000) & 0x3FF)) : String.fromCharCode(cp);
   });
 }
 function attr(tag, name) {
@@ -97,9 +98,12 @@ function numText(v) {
   return /e/i.test(s) ? v.toFixed(10).replace(/0+$/, '') : s;
 }
 function sheetRows(xml, shared, isDate) {
-  var rows = [], rr = /<row\b[^>]*>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g, m;
+  // Excel leaves empty rows out, so each row goes where its number says (line numbers then match the sheet).
+  var rows = [], rr = /<row\b([^>]*?)\/>|<row\b([^>]*)>([\s\S]*?)<\/row>/g, m;
   while ((m = rr.exec(xml))) {
-    var cells = [], body = m[1] || '';
+    var rattr = m[1] !== undefined ? m[1] : m[2], rn = parseInt(attr('<row ' + rattr, 'r'), 10);
+    if (rn > 0 && rn <= 1048576) while (rows.length < rn - 1) rows.push([]);
+    var cells = [], body = m[3] || '';
     var cr = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, c, next = 0;
     while ((c = cr.exec(body))) {
       var a = c[1], inner = c[2] || '';
@@ -151,7 +155,7 @@ function xlsxToCsv(bytes) {
     while ((m = sh.exec(wb))) {
       var tgt = target[attr(m[0], 'r:id')] || '';
       var path = tgt.charAt(0) === '/' ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
-      sheets.push({ name: attr(m[0], 'name'), path: path, hidden: /hidden/.test(attr(m[0], 'state')) });
+      sheets.push({ name: attr(m[0], 'name'), path: path, hidden: /hidden/i.test(attr(m[0], 'state')) });
     }
     return Promise.all(sheets.map(function (s) { return zipText(b, entries, s.path); })).then(function (xmls) {
       var out = [];

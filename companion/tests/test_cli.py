@@ -144,7 +144,9 @@ class CliTest(unittest.TestCase):
     def test_check_fails_on_the_messy_files(self):
         res = cli('check', support.MESSY, cwd=self.tmp)
         self.assertClean(res, 1)
-        self.assertIn('saved-as-xlsx-by-mistake.csv: This looks like a spreadsheet', res.stdout)
+        # A .csv that is really a broken zip is treated as a workbook, as the app does; the real workbook is read sheet by sheet.
+        self.assertIn('saved-as-xlsx-by-mistake.csv could not be read (not a complete zip file). Save it as CSV and try again.', res.stdout)
+        self.assertIn('broker-download (Transactions).csv line 7: a total or balance line', res.stdout)
         self.assertIn('empty.csv: The file is empty.', res.stdout)
         self.assertIn('Not ready to file', res.stdout)
 
@@ -254,17 +256,17 @@ class CliTest(unittest.TestCase):
         os.makedirs(self.path('empty'))
         res = cli('check', self.path('empty'), cwd=self.tmp)
         self.assertClean(res, 2)
-        self.assertIn('There are no .csv or .txt files', res.stderr)
+        self.assertIn('There are no .csv, .txt or .xlsx files', res.stderr)
         # A file that cannot be opened: a link to a file that is not there.
         os.makedirs(self.path('broken'))
         os.symlink(self.path('missing.csv'), self.path('broken', 'gone.csv'))
         res = cli('check', self.path('broken'), cwd=self.tmp)
         self.assertClean(res, 2)
-        self.assertIn('None of the files could be opened: gone.csv', res.stderr)
+        self.assertIn('None of the files could be read: gone.csv could not be opened', res.stderr)
         self.write('broken/trades.csv', 'Date,Type,Ticker,Quantity,Price\r\n2025-05-01,Buy,ABC,10,5\r\n')
         res = cli('check', self.path('broken'), cwd=self.tmp)
         self.assertClean(res, 1)
-        self.assertIn('gone.csv: could not be opened', res.stdout)
+        self.assertIn('gone.csv could not be opened', res.stdout)
         res = cli('report', self.path('broken', 'gone.csv'), cwd=self.tmp)
         self.assertClean(res, 2)
         self.assertIn('a link to something that is not there', res.stderr)
@@ -297,8 +299,12 @@ class CliTest(unittest.TestCase):
         self.assertClean(res, 1)
         self.assertIn('6 Jan 2025  buy 20 OSTR at 7.93 USD  (us-dates-signed-quantities.csv line 2): no USD rate', res.stdout)
         res = cli('check', os.path.join(support.MESSY, 'saved-as-xlsx-by-mistake.csv'), cwd=self.tmp)
-        self.assertClean(res, 1)
-        self.assertIn('Save it as CSV', res.stdout)
+        self.assertClean(res, 2)
+        self.assertIn('could not be read (not a complete zip file). Save it as CSV', res.stderr)
+        res = cli('report', os.path.join(support.MESSY, 'broker-download.xlsx'), '--as-of', support.AS_OF, '--out', self.path('xl'), cwd=self.tmp)
+        self.assertClean(res, 0)
+        self.assertIn('Read 2 files: 3 trades, 1 sales', res.stdout)
+        self.assertIn('<td>broker-download (Transactions).csv</td><td class="n">7</td>', self.read('xl', 'report.html'))
 
 
 if __name__ == '__main__':

@@ -270,7 +270,7 @@ LEVEL_NAMES = {'block': 'Must fix', 'warn': 'Check', 'info': 'Note'}
 def _problems(run, unreadable):
     rows = []
     for name, reason in unreadable:
-        rows.append(['<span class="level block">Must fix</span>', esc(name), esc('Could not be opened: %s.' % reason)])
+        rows.append(['<span class="level block">Must fix</span>', esc(name), esc(reason[:1].upper() + reason[1:] + '.')])
     for p in sorted(run.problems, key=lambda p: {'block': 0, 'warn': 1, 'info': 2}.get(p.level, 3)):
         rows.append(['<span class="level %s">%s</span>' % (esc(p.level), esc(LEVEL_NAMES.get(p.level, p.level))), esc(p.where), esc(p.text)])
     for d in run.ledger.decisions:

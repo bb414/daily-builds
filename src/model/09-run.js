@@ -39,7 +39,7 @@ function run(project, opts) {
   var match = matchAll(ledger);
   var planYear = taxYearOf(asOf);
   var lastDone = taxYearLabel(taxYearStart(asOf) - 1);
-  var years = summariseYears(match.disposals, ledger, project.person, [planYear]);
+  var years = summariseYears(match.disposals, ledger, project.person, [planYear], match);
   var holdings = holdingsNow(match, ledger);
   var recon = reconcile(reads, ledger);
   var regular = [];
@@ -56,7 +56,7 @@ function run(project, opts) {
   match.disposals.forEach(function (d) {
     if (d.short) problems.push({ level: 'block', where: 'match', asset: d.asset, text: d.assetName + ': the sale on ' + shortDate(d.date) + ' sold ' + fmtQty(d.short) + ' more than your files show you holding. Add the missing export or an opening position under Corrections.' });
   });
-  var counts = { files: reads.length, trades: ledger.trades.filter(function (t) { return t.kind !== 'split'; }).length, taxFree: ledger.taxFree.length,
+  var counts = { files: reads.length, trades: ledger.trades.filter(function (t) { return t.kind === 'buy' || t.kind === 'sell'; }).length, taxFree: ledger.taxFree.length,
     disposals: match.disposals.length, assets: Object.keys(match.byAsset).length, duplicates: ledger.duplicates.length,
     skipped: reads.reduce(function (s, r) { return s + r.skipped.length; }, 0), blocks: problems.filter(function (p) { return p.level === 'block'; }).length };
   return { version: VERSION, asOf: asOf, reads: reads, ledger: ledger, match: match, years: years, yearList: yearList, focusYear: focus, planYear: planYear, lastDone: lastDone,
