@@ -102,6 +102,11 @@ class CliTest(unittest.TestCase):
         self.assertIn('Must report', res.stdout)
         self.assertIn('2025-26       4         £668.01          £628.21     -£39.80', res.stdout)
         self.assertIn("Your broker's own figure: £143.17</strong> (£79.28 more than here)", page)
+        self.assertIn('<strong>Before you copy the figures:</strong> 10 of 11 checks clear', page)
+        rd = M.readiness(run, '2025-26')
+        self.assertIn('<strong>%s.</strong>' % rd['items'][1].title, page)
+        self.assertIn('<h2 id="coverage">What your exports cover</h2>', page)
+        self.assertIn('gia-main-2025-2026.csv <span class="muted small">(14 Apr 2025 to 16 Nov 2026, 24 trades)</span>', page)
         self.assertIn('Wrote %d files' % len(expected), res.stdout)
         # The model's headline leads both the screen summary (as plain text) and the page.
         head = M.headline(run, False)
@@ -142,6 +147,12 @@ class CliTest(unittest.TestCase):
         res = cli('check', support.SAMPLE, cwd=self.tmp)
         self.assertClean(res, 0)
         self.assertIn('Ready: no blocking problems', res.stdout)
+        # The model's checklist for each year with sales, and the current year.
+        for y in ['2023-24', '2024-25', '2025-26', '2026-27']:
+            rd = M.readiness(self.sample_run, y)
+            self.assertIn('%s (%s): %d of %d checks clear' % (y, self.sample_run.years[y].long, rd.ok, rd.total), res.stdout)
+        self.assertIn('  [warn]  2 rows could not be read. Check they are not trades', res.stdout)
+        self.assertIn('  [ok]    Every file was read. 11 files, 110 trades.', res.stdout)
         # The brokers' own figures differ, which is worth a warning but not a failure.
         self.assertIn("[warn] 2024-25: your brokers' own figures for 2 sales come to £119.32, but with HMRC's matching rules they come to £8.90, £110.42 less.",
                       res.stdout)
@@ -154,6 +165,7 @@ class CliTest(unittest.TestCase):
         self.assertIn('saved-as-xlsx-by-mistake.csv could not be read (not a complete zip file). Save it as CSV and try again.', res.stdout)
         self.assertIn('broker-download (Transactions).csv line 7: a total or balance line', res.stdout)
         self.assertIn('empty.csv: The file is empty.', res.stdout)
+        self.assertIn('  [block] 2 files could not be read. empty.csv: The file is empty.', res.stdout)
         self.assertIn('Not ready to file', res.stdout)
 
     def test_check_lists_missing_rates_and_shortfalls(self):

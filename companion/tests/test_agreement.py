@@ -33,6 +33,7 @@ input.projects.forEach(function (item) {
   ev = ev.concat(S.planReminders(r));
   out.projects[item.label] = {
     digest: S.digest(r), run: r, roundTrip: S.readProject(S.projectFile(item.project)),
+    readiness: r.yearList.concat(['1999-00']).map(function (y) { return S.readiness(r, y); }), coverage: S.coverage(r.reads),
     exports: { computation: S.computationCSV(r.match.disposals), pool: S.poolCSV(r.match), ledger: S.ledgerCSV(r.ledger), ledgerMatch: S.ledgerCSV(r.ledger, r.match),
       template: S.templateCSV(),
       ics: S.icsFile(ev, '20261204T000000Z'), icsDefault: S.icsFile(ev), project: S.projectFile(item.project), years: years,
@@ -232,6 +233,16 @@ class AgreementTest(unittest.TestCase):
                 self.assertEqual(M.ledger_csv(r.ledger, r.match), js['ledger'])
         self.assertEqual([s['sheet'] for s in self.js['workbooks'][0]['sheets']], ['Transactions', 'Holdings'])
         self.assertEqual([M.sheet_file_name(*a) for a in SHEET_NAMES], self.js['sheetNames'])
+
+    def test_readiness_and_coverage(self):
+        for label, _ in self.projects:
+            with self.subTest(project=label):
+                r = self.py[label]
+                py = [support.as_json(M.readiness(r, y)) for y in r.yearList + ['1999-00']]
+                self.assertSameJson(support.normalise(py), support.normalise(self.js['projects'][label]['readiness']), 'readiness for ' + label)
+                self.assertSameJson(support.as_json(M.coverage(r.reads)), self.js['projects'][label]['coverage'], 'coverage for ' + label)
+        sample = self.js['projects']['sample']['readiness']
+        self.assertTrue(all(x['total'] > 0 for x in sample[:-1]) and sample[-1]['total'] == 0)
 
     # ---- Everything else the run returns ----
 

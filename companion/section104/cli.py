@@ -19,6 +19,7 @@ import html
 import os
 import re
 import sys
+import textwrap
 
 from . import model as M
 from .jscompat import O
@@ -239,29 +240,63 @@ def _txn_line(run, t):
     return '%s  %s %s %s at %s  (%s line %s)' % (M.short_date(t.date), t.kind, M.fmt_qty(t.qty), name, price, t.file, t.line)
 
 
+def checked_years(run):
+    """Every tax year with sales, and the current one."""
+    years = [y for y in run.yearList if run.years[y].disposals]
+    if run.planYear not in years:
+        years.append(run.planYear)
+    return sorted(years)
+
+
+LEVEL_TAGS = {'ok': '[ok]   ', 'warn': '[warn] ', 'block': '[block]'}
+
+
+def _item_lines(level, text, width=110):
+    """One checklist item, wrapped under its level tag."""
+    return textwrap.wrap(text, width=width, initial_indent='  ' + LEVEL_TAGS.get(level, '[%s]' % level) + ' ',
+                         subsequent_indent=' ' * 10, break_on_hyphens=False) or ['']
+
+
 def cmd_check(args):
     loaded, project, run = prepare(args)
     print_notes(loaded)
     print('Checking %s, worked out to %s.' % (args.path, M.long_date(run.asOf)))
     print()
-    unread = ['%s %s.' % u for u in loaded.unreadable]
-    unread += ['%s: %s' % (r.name, r.error) for r in run.reads if r.error]
-    _section('Files that could not be read', unread)
+    blocking = set()
+    if loaded.unreadable:
+        print('Files that could not be opened')
+        for u in loaded.unreadable:
+            print('\n'.join(_item_lines('block', '%s %s.' % u)))
+            blocking.add(('unreadable',) + tuple(u))
+        print()
+    # The model's checklist for each year: the same checks, in the same order, as the app shows.
+    for y in checked_years(run):
+        rd = M.readiness(run, y)
+        print('%s (%s): %d of %d checks clear' % (y, run.years[y].long, rd.ok, rd.total))
+        for x in rd['items']:
+            print('\n'.join(_item_lines(x.level, '%s. %s' % (x.title, x.text))))
+            if x.level == 'block':
+                blocking.add((x.title, x.text))
+        print()
+    print('Details')
+    print()
     skipped = []
     for r in run.reads:
         for s in r.skipped:
             skipped.append('%s line %s: %s.  [%s]' % (r.name, s.line, s.reason, s.raw))
-    _section('Rows that were skipped', skipped)
+    if skipped:
+        _section('Rows that were skipped', skipped)
     fx = []
     for ccy in M.jkeys(run.ledger.fxNeeded):
         for t in run.ledger.fxNeeded[ccy]:
             fx.append(_txn_line(run, t) + ': no %s rate' % ccy)
     if fx:
         fx.append('Add a Bank of England rates file (DATE and XUDLUSS columns) or Date, Currency, Rate.')
-    _section('Trades with no exchange rate', fx)
+        _section('Trades with no exchange rate', fx)
     short = ['%s, sale %d on %s: sold %s more than your files show you holding.' % (d.assetName, d.n, M.short_date(d.date), M.fmt_qty(d.short))
              for d in run.match.disposals if d.short]
-    _section('Sales of more than you held', short)
+    if short:
+        _section('Sales of more than you held', short)
     dis = []
     for r in run.reconcile:
         if r.ok:
@@ -270,17 +305,15 @@ def cmd_check(args):
         for x in r.rows:
             if not x.ok:
                 dis.append('  %s: statement %s, your files %s. %s' % (x.name, M.fmt_qty(x.statement), M.fmt_qty(x.files), x.text))
-    _section('Statements that disagree with your files', dis)
+    if dis:
+        _section('Statements that disagree with your files', dis)
     other = ['[%s] %s' % (M.js_str(p.level), p.text) for p in run.problems
              if p.level != 'block' and not (p.level == 'warn' and p.file)]
     other += ['[warn] ' + w for w in broker_warnings(run)]
     other += ['[decision] ' + d.text for d in run.ledger.decisions]
     other += ['[check] "%s" might be the same holding as %s.' % (s.aName, s.bName) for s in run.ledger.suggestions]
-    agree = len([r for r in run.reconcile if r.ok])
-    if agree:
-        other.append('[info] %d statement%s agree%s with your files.' % (agree, '' if agree == 1 else 's', 's' if agree == 1 else ''))
     _section('Other things to look at', other)
-    blocks = len([p for p in run.problems if p.level == 'block']) + len(loaded.unreadable)
+    blocks = len(blocking)
     disagree = len([r for r in run.reconcile if not r.ok])
     if blocks or disagree:
         bits = []

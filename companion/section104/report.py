@@ -60,6 +60,10 @@ table.years tr.fig td { border-bottom: none; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.total td { font-weight: 650; border-top: 2px solid var(--line); }
 tr.inc td { background: var(--accent-soft); }
+details.checklist { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin: 10px 0 14px; background: var(--panel); }
+details.checklist summary { cursor: pointer; }
+details.checklist ul { list-style: none; padding: 0; margin: 8px 0 2px; }
+details.checklist li { margin: 6px 0; font-size: 14px; }
 p.broker { border-top: 1px dotted var(--line); padding-top: 6px; margin-bottom: 2px; }
 tr.exch td { background: var(--warn-soft); }
 table.pool { font-size: 13px; }
@@ -182,6 +186,7 @@ def _year_section(run, name):
            '<p class="meta">%s. Online return and payment due by %s. %s</p>' % (esc(y.long), esc(M.long_date(y.deadline)), _pill(y))]
     if y.rulesAssumed:
         out.append('<div class="note">%s</div>' % esc(y.rulesAssumed))
+    out.append(_checklist(run, name))
     pairs = [('Disposal proceeds', money(y.proceeds)), ('Allowable costs', money(y.costs)), ('Gains', money(y.gains)), ('Losses', money(y.losses)),
              ('Net gain or loss', money(y.net)), ('Annual exempt amount', money(y.aea, whole=True)), ('Allowance left', money(y.aeaLeft)),
              ('Losses brought forward', money(y.bf)), ('Losses brought forward used', money(y.bfUsed)), ('Taxable gain', money(y.taxable)),
@@ -253,6 +258,38 @@ def _disposal(d):
             esc(' '.join(w.reasons))))
     out.append('</section>')
     return ''.join(out)
+
+
+CHECK_TAGS = {'ok': ('no', 'Clear'), 'warn': ('sa', 'Check'), 'block': ('yes', 'Fix first')}
+
+
+def _checklist(run, year):
+    """The model's checklist for the year, before the figures are copied onto the return."""
+    rd = M.readiness(run, year)
+    if not rd.total:
+        return ''
+    out = ['<details class="checklist" open><summary><strong>Before you copy the figures:</strong> %d of %d checks clear%s</summary><ul>'
+           % (rd.ok, rd.total,
+              (' <span class="pill yes">%d to fix</span>' % rd.blocks if rd.blocks else '') + (' <span class="pill sa">%d to check</span>' % rd.warns if rd.warns else ''))]
+    for x in rd['items']:
+        cls, tag = CHECK_TAGS.get(x.level, ('no', x.level))
+        out.append('<li><span class="pill %s">%s</span> <strong>%s.</strong> %s</li>' % (cls, esc(tag), esc(x.title), esc(x.text)))
+    out.append('</ul></details>')
+    return ''.join(out)
+
+
+def _coverage(run):
+    cov = M.coverage(run.reads)
+    if not cov:
+        return '<p class="muted">No trades in taxable accounts, so there is nothing to show.</p>'
+    rows = []
+    for c in cov:
+        files = '<br>'.join('%s <span class="muted small">(%s to %s, %d trade%s)</span>' % (esc(f.file), esc(M.short_date(f['from'])), esc(M.short_date(f.to)),
+                                                                                         f.n, '' if f.n == 1 else 's') for f in c.files)
+        gaps = '<br>'.join(esc('Nothing between %s and %s' % (M.short_date(g['from']), M.short_date(g.to))) for g in c.gaps) or '<span class="muted">None</span>'
+        rows.append([esc(c.account), files, esc(M.short_date(c['from'])), esc(M.short_date(c.to)), gaps])
+    return ('<p class="muted small">The first and last trade in each account\'s files (or the period a statement says it covers). A sale needs the 30 days '
+            'after it in the files, and a gap may hide trades.</p>' + table(['Account', 'Files', 'From', 'To', 'Gaps'], rows))
 
 
 def _broker_check(y):
@@ -414,7 +451,8 @@ def build_html(run, unreadable=(), person_income=None, source=''):
         out.append('<div class="card"><div class="k">%s</div><div class="v">%s</div></div>' % (esc(k), esc(v)))
     out.append('</div>')
     out.append('<nav class="toc"><a href="#years">Tax years</a>' + ''.join('<a href="#y%s">%s</a>' % (esc(y), esc(y)) for y in order)
-               + '<a href="#holdings">Holdings now</a><a href="#pools">Pools</a><a href="#statements">Statements</a><a href="#problems">Problems</a>'
+               + '<a href="#holdings">Holdings now</a><a href="#pools">Pools</a><a href="#coverage">Coverage</a><a href="#statements">Statements</a>'
+               '<a href="#problems">Problems</a>'
                '<a href="#files">Files</a></nav>')
     out.append('<h2 id="years" class="first">Tax years</h2>')
     out.append(_year_table(run))
@@ -426,6 +464,8 @@ def build_html(run, unreadable=(), person_income=None, source=''):
     out.append(_holdings(run))
     out.append('<h2 id="pools">Section 104 pools</h2>')
     out.append(_pools(run))
+    out.append('<h2 id="coverage">What your exports cover</h2>')
+    out.append(_coverage(run))
     out.append('<h2 id="statements">Statements</h2>')
     out.append(_reconcile(run))
     out.append('<h2 id="problems">Problems</h2>')

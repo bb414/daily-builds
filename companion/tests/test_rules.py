@@ -240,6 +240,37 @@ class TaxRules(unittest.TestCase):
         self.assertIn('Claim 2025-26 capital losses by 5 Apr 2030', titles)
 
 
+class Checklist(unittest.TestCase):
+    """The JavaScript test 'the checklist before copying the figures', in Python."""
+
+    def test_the_checklist_before_copying_the_figures(self):
+        r = M.run(support.sample_project(), support.AS_OF)
+        rd = M.readiness(r, '2025-26')
+        self.assertEqual((rd.blocks, rd.total), (0, 11))
+        self.assertTrue(any(x.level == 'warn' and '2 rows could not be read' in x.title for x in rd['items']))
+        self.assertTrue(any(x.level == 'ok' and '30 days after every sale' in x.title for x in rd['items']))
+        cov = M.coverage(r.reads)
+        t212 = [c for c in cov if 'Trading 212' in c.account][0]
+        self.assertEqual((len(t212.files), len(t212.gaps)), (2, 0))
+        self.assertEqual([c for c in cov if 'Interactive' in c.account][0].to, '2026-11-28')   # the statement period counts
+        # An export that stops a week after a sale is flagged; a gap between two exports is found.
+        lines = 'Date,Type,Ticker,Quantity,Price,Fees\n2025-01-06,Buy,ABC,100,1\n2025-03-03,Sell,ABC,10,2\n2025-03-10,Buy,ABC,1,2\n'
+        one = M.run({'files': [{'name': 'trades.csv', 'text': lines}]}, '2026-12-04')
+        items = M.readiness(one, '2024-25')['items']
+        self.assertTrue(any(x.level == 'warn' and '30 days after 1 sale' in x.title for x in items))
+        self.assertTrue(any('No income given' in x.title for x in items))
+        p = {'files': [{'name': 'trades.csv', 'text': lines}, {'name': 'trades-later.csv', 'text': 'Date,Type,Ticker,Quantity,Price\n2025-09-01,Buy,ABC,1,2\n'}],
+             'accounts': {'trades-later.csv': {'label': 'trades'}}}
+        two = M.readiness(M.run(p, '2026-12-04'), '2024-25')['items']
+        self.assertTrue(any(x.level == 'warn' and '1 gap' in x.title for x in two))
+        gap = [x for x in two if '1 gap' in x.title][0]
+        self.assertEqual(gap.text, 'trades: nothing between 10 Mar 2025 and 1 Sep 2025. If you traded then, add that export.')
+
+    def test_a_year_that_is_not_there(self):
+        r = run_rows([buy('2025-01-10', 10, 1)])
+        self.assertEqual(M.readiness(r, '1999-00'), {'items': [], 'ok': 0, 'total': 0})
+
+
 class Planning(unittest.TestCase):
 
     def test_monthly_purchases_are_found_and_shares_for_gain_uses_the_pool(self):

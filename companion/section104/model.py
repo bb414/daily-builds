@@ -830,6 +830,10 @@ def read_file(name, text, opts=None):
     date_vals = [at(r.cells, dc) for r in body] if dc >= 0 else []
     order = decide_order(date_vals, opts.dateOrder)
     res.dateOrder = order
+    # The dates the file runs over, cash lines included: what the export covers.
+    span = sorted(d for d in (parse_date(v, order.order) for v in date_vals) if d)
+    if span:
+        res.span = O(**{'from': span[0], 'to': span[-1]})
     if order.reason and order.guessed:
         res.notes.append('Dates: ' + order.reason + '.')
     reader = {'t212': row_t212, 'freetrade': row_freetrade, 'hl': row_hl, 'equity': row_equity, 'coinbase': row_coinbase,
@@ -1416,6 +1420,8 @@ def row_generic(c, ctx, line=None):
 
 # ---- Interactive Brokers activity statement (sections in one CSV) ---------
 _IB_ACCOUNT_TYPE = _rx(r'account type', _AI)
+_IB_PERIOD = _rx(r'period', _AI)
+_IB_RANGE = _rx(r'^(' + DOT + r'+?)' + S + r'+-' + S + r'+(' + DOT + r'+)\Z')
 _IB_SPLIT = _rx(r'^([A-Z0-9.]+)\(([A-Z0-9]{12})\)' + S + r'+Split' + S + r'+(\d+(?:\.\d+)?)' + S + r'+for' + S + r'+(\d+(?:\.\d+)?)', _AI)
 _IB_DISC = _rx(r'^(Order|Trade)\Z', _AI)
 _IB_CASH = _rx(r'forex|cash', _AI)
@@ -1442,6 +1448,11 @@ def read_ibkr(name, text, opts, res):
         def get(n, h=h, c=c):
             i = index_of(h, n)
             return clean(at(c, i + 2)) if i >= 0 else ''
+        if sec == 'Statement' and _IB_PERIOD.search(js_str(at(c, 2)) if at(c, 2) is not None else 'undefined'):
+            pm = _IB_RANGE.match(clean(at(c, 3)))
+            if pm and parse_date(pm.group(1)) and parse_date(pm.group(2)):
+                res.span = O(**{'from': parse_date(pm.group(1)), 'to': parse_date(pm.group(2))})
+            continue
         if sec == 'Account Information':
             if _IB_ACCOUNT_TYPE.search(js_str(at(c, 2)) if at(c, 2) is not None else 'undefined'):
                 res.accountHint = clean(at(c, 3))
@@ -2785,6 +2796,137 @@ def reconcile(reads, ledger):
                               text='Your files show ' + fmt_qty(qty[k]) + ' but the statement does not list it.'))
         out.append(O(file=r.name, account=acct or 'all accounts', asOf=as_of, rows=rows, ok=all(x.ok for x in rows)))
     return out
+
+
+def coverage(reads):
+    """What each account's files cover: the first and last trade in each file. Trades
+    are all a file can tell us, so the dates are the trades, not the export's own range."""
+    acc = O()
+    for r in reads:
+        if r.kind != 'trades' or not r.account or r.account.taxFree or not r.txns:
+            continue
+        ds = sorted(t.date for t in r.txns if t.kind in ('buy', 'sell'))
+        if not ds:
+            continue
+        frm = r.span['from'] if (r.span and r.span['from'] < ds[0]) else ds[0]
+        to = r.span.to if (r.span and r.span.to > ds[-1]) else ds[-1]
+        acc.setdefault(r.account.label, []).append(O(**{'file': r.name, 'from': frm, 'to': to, 'n': len(ds)}))
+    out = []
+    for k in sorted(jkeys(acc), key=u16key):
+        files = sorted(acc[k], key=lambda f: f['from'])
+        gaps = []
+        for i in range(1, len(files)):
+            prev_end = ''
+            for f in files[:i]:
+                if f.to > prev_end:
+                    prev_end = f.to
+            if day_num(files[i]['from']) - day_num(prev_end) > 31:
+                gaps.append(O(**{'from': prev_end, 'to': files[i]['from'], 'after': files[i - 1].file, 'before': files[i].file}))
+        last = ''
+        for f in files:
+            if f.to > last:
+                last = f.to
+        out.append(O(**{'account': k, 'files': files, 'from': files[0]['from'], 'to': last, 'gaps': gaps}))
+    return out
+
+
+_ACC_NAME = _rx(r'\bacc(umulation)?\b', _AI)
+
+
+def plural0(n, w):
+    return js_str(n) + ' ' + w + ('' if n == 1 else 's')
+
+
+def readiness(res, year):
+    """Before you copy the figures: the checks that catch the usual mistakes, for one tax year."""
+    y, items = res.years.get(year), []
+    if not y:
+        return O(items=items, ok=0, total=0)
+    b = tax_year_bounds(year)
+
+    def item(level, title, text, go=''):
+        items.append(O(level=level, title=title, text=text, go=go or ''))
+    bad = [r for r in res.reads if truthy(r.error)]
+    item('block' if bad else 'ok', plural0(len(bad), 'file') + ' could not be read' if bad else 'Every file was read',
+         ' '.join(r.name + ': ' + r.error for r in bad) if bad else js_str(len(res.reads)) + ' files, ' + js_str(res.counts.trades) + ' trades.', 'statements')
+    skipped = res.counts.skipped
+    item('warn' if skipped else 'ok', plural0(skipped, 'row') + ' could not be read' if skipped else 'No rows left out',
+         'Check they are not trades: open each file in Statements to see the line numbers and reasons.' if skipped else
+         'Every row in every file was a trade, a cash line or a heading.', 'statements')
+    fx = jkeys(res.ledger.fxNeeded or O())
+    item('block' if fx else 'ok', 'Exchange rates missing for ' + ', '.join(fx) if fx else 'Every amount is in pounds',
+         'Add a Bank of England rates download covering the dates of those trades.' if fx else 'Foreign trades were converted at the rate on the day of each trade.',
+         'statements')
+    shorts = [d for d in res.match.disposals if d.short > 0 and d.taxYear == year]
+    item('block' if shorts else 'ok', plural0(len(shorts), 'sale') + ' sold more than the files hold' if shorts else 'Every sale is covered by purchases',
+         '; '.join(d.assetName + ' on ' + short_date(d.date) for d in shorts) + '. Add the earlier export or an opening position.' if shorts else
+         'No sale relies on shares the files do not show you buying.', 'statements')
+    # The 30 days after each sale must be in the files, or a purchase that would catch it is missing.
+    cov, late = coverage(res.reads), []
+    for d in res.match.disposals:
+        if d.taxYear != year:
+            continue
+        need = add_days(d.date, 30)
+        if need > res.asOf:
+            need = res.asOf
+        # Only where an export stops inside the 30 days, and the holding was not sold out.
+        led = res.match.byAsset[d.asset].ledger if d.asset in res.match.byAsset else []
+        after = next((e for e in led if e.date == d.date and e.what == 'sell'), None)
+        if after is not None and after.poolQty <= EPS:
+            continue
+        for a in (res.ledger.assets[d.asset].accounts if d.asset in res.ledger.assets else []):
+            c = next((x for x in cov if x.account == a), None)
+            if c is not None and c.to >= d.date and c.to < need:
+                late.append(d.assetName + ' sold ' + short_date(d.date) + ': the ' + a + ' files end ' + short_date(c.to))
+    item('warn' if late else 'ok', 'The 30 days after ' + plural0(len(late), 'sale') + ' are not fully in your files' if late else 'The 30 days after every sale are covered',
+         '; '.join(late[:4]) + '. If you bought more of the same in those days, that purchase changes the gain: export up to at least 30 days after your last sale.' if late
+         else "Each account's files run past the 30 days after its sales, so no purchase that would be matched is missing.", 'statements')
+    gaps = []
+    for c in cov:
+        for g in c.gaps:
+            gaps.append(c.account + ': nothing between ' + short_date(g['from']) + ' and ' + short_date(g.to))
+    item('warn' if gaps else 'ok', plural0(len(gaps), 'gap') + ' between exports of one account' if gaps else 'No gaps between exports',
+         '; '.join(gaps) + '. If you traded then, add that export.' if gaps else 'Where an account has several files, they meet or overlap.', 'statements')
+    rec = res.reconcile
+    if rec:
+        all_ok = all(r.ok for r in rec)
+        item('ok' if all_ok else 'warn', 'Holdings statements agree' if all_ok else 'A holdings statement disagrees',
+             '; '.join(r.file + ': ' + ('agrees' if r.ok else js_str(len([x for x in r.rows if not x.ok])) + ' holdings differ') for r in rec) + '.', 'statements')
+    else:
+        item('warn', 'No holdings statement to check against',
+             'Add a positions or holdings download from each broker: if what it says you hold matches your files, no trade is missing.', 'statements')
+    acc_funds = [k for k in jkeys(res.ledger.assets) if res.ledger.assets[k].taxable and _ACC_NAME.search(res.ledger.assets[k].name)]
+    with_income = {}
+    for t in res.ledger.trades:
+        if t.kind == 'income':
+            with_income[t.asset] = 1
+    no_inc = [k for k in acc_funds if k not in with_income]
+    if acc_funds:
+        item('warn' if no_inc else 'ok', 'Accumulation income not added for ' + ', '.join(res.ledger.assets[k].name for k in no_inc) if no_inc
+             else 'Accumulation fund income is added to cost',
+             "Without it the gain is too high, so you pay tax twice on that income. Add the fund's distribution history (from its factsheet or annual report)."
+             if no_inc else 'Income kept in your accumulation funds is in the pool cost.', 'statements')
+    trs = [t for t in res.ledger.transfers if t.kind == 'transfer-in' and t.date <= b.end]
+    if trs:
+        item('warn', plural0(len(trs), 'transfer') + ' in with no cost',
+             'Shares or coins received from elsewhere: if they came from an account you have not loaded, add that export or an opening position so their cost is counted.',
+             'statements')
+    free = [r for r in res.reads if r.account and r.account.taxFree]
+    if free:
+        item('ok', plural0(len(free), 'tax-free account') + ' left out',
+             '; '.join(r.name + ' (' + js_str(r.account.type) + ', from ' + js_str(r.account.source) + ')' for r in free)
+             + '. If one is really a general account, change it in Statements.', 'statements')
+    has_income = y.tax is not None
+    item('ok' if has_income else 'warn', 'Income given for the tax estimate' if has_income else 'No income given yet',
+         'The estimate uses your basic rate band for ' + year + '.' if has_income else 'Type your income for the year so the gain is split between the 18% and 24% rates.',
+         'year')
+    bc = y.brokerCheck
+    if bc and bc.sales and abs(bc.diff) >= 1:
+        item('ok', "Not your broker's figures", "Your broker's own results for " + plural0(bc.sales, 'sale') + ' add up to ' + fmt_money(bc.broker)
+             + '; the rules give ' + fmt_money(bc.ours) + ". Use these figures, not the broker's.", 'year')
+    ok = len([x for x in items if x.level == 'ok'])
+    return O(items=items, ok=ok, total=len(items), blocks=len([x for x in items if x.level == 'block']),
+             warns=len([x for x in items if x.level == 'warn']), coverage=cov)
 
 
 # ---------------------------------------------------------------------------
