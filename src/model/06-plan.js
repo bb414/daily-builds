@@ -79,7 +79,7 @@ function plannedTxns(ledger, planned, asOf, withExpected) {
     var end = addDays(p.date, 30);
     regularBuys(ledger.trades, p.asset, asOf).forEach(function (rg) {
       rg.next.forEach(function (d) {
-        if (d <= p.date || d > end) return;
+        if (d < p.date || d > end) return;
         var sub = rg.label === 'share-plan release' ? 'vest' : rg.label === 'ESPP purchase' ? 'espp' : '';
         var q = typicalQty(ledger.trades, p.asset, sub);
         if (!(q > 0)) return;
@@ -131,11 +131,11 @@ function planSales(ledger, planned, person, asOf, base) {
     if (!p.asset || !p.date) return;
     var end = addDays(p.date, 30), name = (ledger.assets[p.asset] || {}).name || p.asset;
     regularBuys(ledger.trades, p.asset, asOf).forEach(function (rg) {
-      var hit = rg.next.filter(function (d) { return d > p.date && d <= end; });
+      var hit = rg.next.filter(function (d) { return d >= p.date && d <= end; });
       if (!hit.length) return;
-      var head = 'Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + shortDate(rg.last) + '), so the next one, around ' + shortDate(hit[0]) + ', falls inside the 30 days after this sale. The sale would be matched with those new shares instead of the pool. ';
+      var head = 'Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + shortDate(rg.last) + '), so the next one, around ' + shortDate(hit[0]) + ', falls ' + (hit[0] === p.date ? 'on the day of this sale' : 'inside the 30 days after this sale') + '. The sale would be matched with those new shares instead of the pool. ';
       var plan = rg.label === 'regular purchase' ? 'Pause it until ' + shortDate(addDays(p.date, 31)) + ', or make it in an ISA instead.'
-        : 'You cannot move a ' + rg.label + ', so sell on or after ' + shortDate(hit[0]) + ' instead: shares received before a sale go into the pool (or are matched the same day), not the 30-day rule.';
+        : 'You cannot move a ' + rg.label + ', so sell after it, from ' + shortDate(addDays(hit[0], 1)) + ': shares received before a sale go into the pool, while shares received the same day or in the 30 days after are matched with it.';
       warnings.push({ plan: i, asset: p.asset, date: hit[0], kind: 'regular', text: head + plan });
     });
     ledger.trades.forEach(function (t) {

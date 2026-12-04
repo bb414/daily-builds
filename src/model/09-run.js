@@ -37,6 +37,18 @@ function run(project, opts) {
     r.matchAccount = ov && ov.matches !== undefined ? ov.matches : guessStatementAccount(r, reads);
   });
   var match = matchAll(ledger);
+  // Prices from a price list, by holding, for planning.
+  var priceList = {};
+  reads.forEach(function (r) {
+    if (r.kind !== 'prices' || !r.prices) return;
+    r.prices.forEach(function (pr) {
+      Object.keys(ledger.assets).some(function (k) {
+        var a = ledger.assets[k];
+        if ((pr.isin && a.isin === pr.isin) || (pr.ticker && (a.ticker === pr.ticker || k === 'C:' + pr.ticker)) || (!pr.ticker && !pr.isin && pr.name && nameSimilarity(pr.name, a.name) >= 0.75)) { priceList[k] = { price: pr.price, file: r.name }; return true; }
+        return false;
+      });
+    });
+  });
   var planYear = taxYearOf(asOf);
   var lastDone = taxYearLabel(taxYearStart(asOf) - 1);
   // Years with fund income but no sales are summarised too, so the income shows somewhere.
@@ -62,7 +74,7 @@ function run(project, opts) {
     disposals: match.disposals.length, assets: Object.keys(match.byAsset).length, duplicates: ledger.duplicates.length,
     skipped: reads.reduce(function (s, r) { return s + r.skipped.length; }, 0), blocks: problems.filter(function (p) { return p.level === 'block'; }).length };
   return { version: VERSION, asOf: asOf, reads: reads, ledger: ledger, match: match, years: years, yearList: yearList, focusYear: focus, planYear: planYear, lastDone: lastDone,
-    holdings: holdings, reconcile: recon, regular: regular, plan: plan, planInput: planInput, problems: problems, counts: counts };
+    holdings: holdings, reconcile: recon, regular: regular, plan: plan, planInput: planInput, problems: problems, counts: counts, priceList: priceList };
 }
 
 // The one-sentence result under the headline, as HTML (only figures and fixed words go in it).

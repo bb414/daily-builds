@@ -82,7 +82,8 @@ var LAYOUTS = {
   generic: { label: 'Trades in your own layout', short: 'Trades' },
   income: { label: 'Fund distributions (accumulation income)', short: 'Distributions' },
   rates: { label: 'Exchange rates', short: 'Rates' },
-  holdings: { label: 'Holdings statement', short: 'Holdings' }
+  holdings: { label: 'Holdings statement', short: 'Holdings' },
+  prices: { label: 'Price list', short: 'Prices' }
 };
 
 function detectLayout(headers) {
@@ -98,6 +99,7 @@ function detectLayout(headers) {
       && !hasAny(sq, SYN.qty)) return 'rates';
   var hasSide = findColAny(sq, 'side'), hasQty = findColAny(sq, 'qty'), hasAsset = findColAny(sq, 'asset') || findColAny(sq, 'isin') || findColAny(sq, 'name');
   var hasDate = findColAny(sq, 'date'), hasPrice = findColAny(sq, 'price') || findColAny(sq, 'total');
+  if (hasAsset && findColAny(sq, 'price') && !hasQty && !hasSide && !hasDate) return 'prices';
   if (hasQty && hasAsset && !hasSide && (!hasDate || !hasPrice || hasAny(sq, SYN.asAt))) return 'holdings';
   if (hasDate && hasQty && hasAsset) return 'generic';
   return null;
@@ -182,6 +184,7 @@ function readFile(name, text, opts) {
   res.layoutLabel = LAYOUTS[layout].label;
   if (layout === 'rates') return readRates(res, headers, body);
   if (layout === 'holdings') return readHoldings(res, headers, body, opts);
+  if (layout === 'prices') return readPrices(res, headers, body);
   res.kind = 'trades';
   // Decide the date order from every date in the file.
   var dc = opts.mapping && opts.mapping.date ? headers.indexOf(opts.mapping.date) : findCol(headers, layout === 'income' ? 'xd' : 'date');
@@ -230,7 +233,7 @@ function readFile(name, text, opts) {
   if (layout === 'generic') {
     var used = {}; ['date', 'side', 'asset', 'name', 'isin', 'qty', 'price', 'priceCcy', 'fx', 'total', 'id', 'account', 'ratio', 'result'].forEach(function (f) { used[ctx.col(f)] = 1; });
     (ctx.mapping.fees ? [headers.indexOf(ctx.mapping.fees)] : ctx.cols('fees')).forEach(function (i) { used[i] = 1; });
-    headers.forEach(function (hd, i) { if (!used[i] && /fee|comm|charge|stamp|cost/i.test(hd)) res.notes.push('The column "' + hd + '" looks like costs but was not used: if it holds fees, choose the columns yourself.'); });
+    headers.forEach(function (hd, i) { if (!used[i] && /(^|[^a-z])(fees?|commissions?|comm|charges?|stamp|dealing|brokerage)([^a-z]|$)/i.test(hd)) res.notes.push('The column "' + hd + '" looks like costs but was not used: if it holds fees, choose the columns yourself.'); });
   }
   var fm = /from[_ -](\d{4}-\d{2}-\d{2})[_ -]to[_ -](\d{4}-\d{2}-\d{2})/i.exec(name);
   if (fm) res.span = { from: res.span && res.span.from < fm[1] ? res.span.from : fm[1], to: res.span && res.span.to > fm[2] ? res.span.to : fm[2] };
@@ -246,10 +249,11 @@ function accountFor(res, name, ctx) {
   var src = fromContent && guessAccountType(fromContent) ? 'the file' : (t ? 'the file name' : '');
   var short = LAYOUTS[res.layout] ? LAYOUTS[res.layout].short : 'Account';
   if (res.layout === 'generic') {
-    // A file in your own layout is named by its account column when every row says the same.
+    // A file in your own layout is named after the file (two brokers' files are two accounts);
+    // an account column that says ISA or pension on every row sets the type.
     var raws = {}; (res.txns || []).forEach(function (x) { if (x.accountRaw) raws[x.accountRaw] = 1; });
     var one = Object.keys(raws);
-    short = one.length === 1 ? one[0] : name.replace(/\.[a-z0-9]+$/i, '');
+    short = name.replace(/\.[a-z0-9]+$/i, '');
     if (one.length === 1 && !t) { t = guessAccountType(one[0]); if (t) src = 'the account column'; }
   }
   var type = t || 'GIA';
@@ -692,6 +696,26 @@ function readRates(res, headers, body) {
   return res;
 }
 function monthEnd(iso) { var y = +iso.slice(0, 4), m = +iso.slice(5, 7); return isoFromDayNum(dayNum(ymd(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1)) - 1); }
+
+// ---- Price list: today's prices, used to plan sales (not part of the gains) -------
+function readPrices(res, headers, body) {
+  res.kind = 'prices';
+  var assetI = findCol(headers, 'asset'), isinI = findCol(headers, 'isin'), nameI = findCol(headers, 'name'), priceI = findCol(headers, 'price');
+  var pence = ccyInHeader(headers[priceI] || '') === 'GBX', list = [];
+  body.forEach(function (r) {
+    if (isBlankRow(r.cells)) return;
+    res.rows++;
+    var c = r.cells, pr = parseAmount(c[priceI], { full: true });
+    if (!pr || !(pr.value > 0)) { res.skipped.push({ line: r.line, reason: 'no price it could read', raw: c.join(', ').slice(0, 100) }); return; }
+    var isin = normIsin(cell(c, isinI)), tk = cell(c, assetI), nm = cell(c, nameI);
+    if (!isin && normIsin(tk)) { isin = normIsin(tk); tk = ''; }
+    list.push({ isin: isin, ticker: normTicker(tk), name: nm, price: pence || pr.pence ? (pr.pence ? pr.value : pr.value / 100) : pr.value });
+  });
+  res.prices = list;
+  res.notes.push('A price list: used for planning sales, not for the gains.');
+  if (!list.length) res.error = 'No prices could be read.';
+  return res;
+}
 
 // ---- Holdings statement: what the broker says you hold --------------------
 function readHoldings(res, headers, body, opts) {

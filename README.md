@@ -60,7 +60,7 @@ The app opens on an invented investor's eleven files as at 4 December 2026: two 
 - The fund's distribution history adds income to the cost of its units on seven ex-dividend dates, £128.27 of it in 2025-26.
 - Four 2025-26 sales carry the broker's own result. Together the brokers say £668.01; the rules give £628.21, so copying the brokers' figures would overstate the gains by £39.80. Back in September 2024 Trading 212 reported £143.17 on a Harbour Rail sale whose gain is £63.89, because a purchase 14 days later is matched first.
 - The holdings statement for 30 November 2026 agrees with the files on all three holdings, and 10 of the 11 checks are clear (the two unreadable rows are the one to look at).
-- **Before 5 April 2027**, £2,582.96 of the allowance is left. The investor's planned sale of 30 Larkspur Systems shares on 8 December 2026 was meant to realise a loss of £141.20, but the next quarterly release, due around 15 December, falls within 30 days, so the sale would be matched with the new shares and the loss would vanish. The app says so, and since a release cannot be moved, suggests selling on or after 15 December instead.
+- **Before 5 April 2027**, £2,582.96 of the allowance is left. The investor's planned sale of 30 Larkspur Systems shares on 8 December 2026 was meant to realise a loss of £141.20, but the next quarterly release, due around 15 December, falls within 30 days, so the sale would be matched with the new shares and the loss would vanish. The app says so, and since a release cannot be moved, suggests selling after it, from 16 December (a sale on the release day itself is caught by the same-day rule).
 
 ## Why it matters
 

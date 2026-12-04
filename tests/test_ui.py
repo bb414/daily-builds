@@ -153,6 +153,30 @@ class AppInBrowser(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_click_straight_after_an_edit_is_not_lost(self):
+        ctx, page = self.open()
+        page.click("#tab-plan")
+        page.locator("[data-k='plan-date-0']").click()
+        page.keyboard.type("01202027")
+        with page.expect_download(timeout=5000) as dl:
+            page.click("text=Add the plan to your calendar")
+        self.assertIn("BEGIN:VCALENDAR", open(dl.value.path(), encoding="utf-8").read())
+        self.assertEqual(page.evaluate("S104UI.state.project.plan.sales[0].date"), "2027-01-20")
+        ctx.close()
+
+    def test_tab_after_an_edit_keeps_your_place(self):
+        ctx, page = self.open()
+        page.click("#tab-year")
+        box = page.locator("[data-k='income']")
+        box.click()
+        box.fill("52000")
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(300)
+        self.assertIn("£378.59", page.inner_text(".figs"))
+        where = page.evaluate("document.activeElement && document.activeElement.closest('#views') ? document.activeElement.tagName : 'outside'")
+        self.assertNotEqual(where, "outside")
+        ctx.close()
+
     def test_unknown_columns_can_be_chosen(self):
         ctx, page = self.open()
         page.click("#use-own")

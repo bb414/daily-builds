@@ -90,12 +90,29 @@ function recompute() {
   if (state.asset && !R.match.byAsset[state.asset]) state.asset = '';
   R.ms = Date.now() - t0;
 }
-function changed(keepView) {
+// After an edit the figures update at once, but the view is redrawn only when the
+// click or Tab that ended the edit has finished, so neither is lost.
+var pointerBusy = false, renderDue = false, renderKeep = true, afterRender = [];
+function changed(keepView, then) {
   recompute();
   store(state.project);
   renderHeader();
+  renderKeep = renderKeep && !!keepView;
+  if (then) afterRender.push(then);
+  if (pointerBusy) { renderDue = true; return; }
+  if (!renderDue) { renderDue = true; setTimeout(flushRender, 0); }
+}
+function flushRender() {
+  if (!renderDue) return;
+  renderDue = false;
   renderLanes();
-  renderView(keepView);
+  renderView(renderKeep);
+  renderKeep = true;
+  var fns = afterRender; afterRender = [];
+  fns.forEach(function (f) { f(); });
+}
+function focusables(root) {
+  return Array.prototype.filter.call(root.querySelectorAll('button, input, select, textarea, summary, a[href]'), function (n) { return !n.disabled && n.getClientRects().length > 0; });
 }
 
 // ---------------------------------------------------------------- header and hero
@@ -162,11 +179,14 @@ function renderView(keep) {
   var host = $('views');
   var old = host.querySelector('.view');
   var act = document.activeElement, key = act && act.getAttribute ? act.getAttribute('data-k') : null;
+  var idx = old && act && old.contains(act) ? focusables(old).indexOf(act) : -1;
   var fn = { statements: viewStatements, matching: viewMatching, year: viewYear, plan: viewPlan, out: viewOut }[state.view];
   var el = h('section', { class: 'view', id: 'view-' + state.view, role: 'tabpanel', 'aria-labelledby': 'tab-' + state.view });
   fn(el);
   if (old && old.parentNode === host) host.replaceChild(el, old); else host.appendChild(el);
-  if (key) { var back = el.querySelector('[data-k="' + key + '"]'); if (back) back.focus({ preventScroll: true }); }
+  var back = key ? el.querySelector('[data-k="' + key + '"]') : null;
+  if (!back && idx >= 0) back = focusables(el)[idx];
+  if (back) back.focus({ preventScroll: true });
   if (!keep && !reduced) { el.classList.add('entering'); setTimeout(function () { el.classList.remove('entering'); }, 400); }
   watchReveals(el);
 }
@@ -297,6 +317,7 @@ function fileRow(r, i) {
   if (r.kind === 'trades') bits.push(r.layoutLabel, plural(r.txns.length, 'line') + ' read' + (r.cash ? ', ' + plural(r.cash, 'cash line') + ' passed over' : ''));
   if (r.kind === 'rates') bits.push(r.layoutLabel, (r.rateCount || 0) + ' rates for ' + (r.currencies || []).join(', '));
   if (r.kind === 'holdings') bits.push(r.layoutLabel + (r.statementDate ? ' at ' + S.shortDate(r.statementDate) : ''), plural(r.holdings.length, 'holding'));
+  if (r.kind === 'prices') bits.push(r.layoutLabel, plural(r.prices.length, 'price') + ', used in Before 5 April');
   var ctrls = h('div', { class: 'fc' });
   if (r.kind === 'trades' && r.account) {
     var sel = h('select', { 'aria-label': 'Account type for ' + r.name, onchange: function () { p.accounts[r.name] = Object.assign({}, p.accounts[r.name] || {}, { type: sel.value }); changed(true); toast(sel.value === 'GIA' ? 'Counted as a general account.' : 'Treated as tax-free and left out of the gains.'); } },
@@ -752,7 +773,8 @@ function viewPlan(el) {
     h('span', { class: 'cap', html: '<strong>of the ' + esc(money(yNow ? yNow.aea : 3000, true)) + ' allowance left</strong> for ' + esc(py) + ' after this year\'s sales so far (' + esc(money(yNow ? yNow.net : 0)) + '). It runs out on ' + esc(S.longDate(end)) + '.' }))));
   // Holdings and what selling would do
   var rows = R.holdings.filter(function (x) { return x.qty > 1e-9; }).map(function (x) {
-    var price = plan.prices[x.asset] !== undefined ? plan.prices[x.asset] : (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : '');
+    var listed = R.priceList && R.priceList[x.asset];
+    var price = plan.prices[x.asset] !== undefined ? plan.prices[x.asset] : listed ? listed.price : (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : '');
     var pin = h('input', { type: 'number', step: 'any', min: '0', value: price, 'aria-label': 'Price today for ' + x.name, style: { width: '110px' }, 'data-k': 'price-' + x.asset, onchange: function () { plan.prices[x.asset] = parseFloat(pin.value) || 0; changed(true); } });
     var pr = parseFloat(price);
     var sg = pr > 0 ? S.sharesForGain(x, pr, left, 0, 0) : null;
@@ -763,7 +785,7 @@ function viewPlan(el) {
     if (sg && sg.loss) act = h('button', { type: 'button', class: 'btn small ghost', onclick: function () { addPlan(x.asset, x.qty, pr); } }, 'Plan: sell for a loss');
     return [h('tr', null,
       h('td', { class: 'wide' }, h('b', null, x.name), h('div', { class: 'small muted' }, qty(x.qty) + ' held at ' + money(x.avg) + ' each')),
-      h('td', { 'data-l': 'Price (£)' }, pin, h('div', { class: 'small muted' }, x.lastDate ? 'Last trade ' + S.shortDate(x.lastDate) : '')),
+      h('td', { 'data-l': 'Price (£)' }, pin, h('div', { class: 'small muted' }, plan.prices[x.asset] !== undefined ? 'Your price' : listed ? 'From ' + listed.file : x.lastDate ? 'Last trade ' + S.shortDate(x.lastDate) : '')),
       h('td', { class: 'r', 'data-l': 'Gain if all sold' }, unreal === null ? '' : signed(unreal)),
       h('td', { class: 'wide' }, sg ? (sg.loss ? h('span', { class: 'small' }, 'Selling now realises a loss of ' + money(-sg.gain)) : h('span', { class: 'small' }, sg.all ? 'Sell all ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain) : 'Sell ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain))) : h('span', { class: 'small muted' }, 'Type today\'s price'),
         regs.map(function (g) { return h('div', { class: 'warn-line' }, EVERY[g.every] + ' ' + g.label.replace(/^regular /, '') + ', next about ' + S.shortDate(g.next[0])); })),
@@ -929,12 +951,13 @@ function addFiles(list) {
   });
   state.view = 'statements';
   if (list.reduce(function (n, f) { return n + f.text.length; }, 0) > 400000) toast('Reading ' + plural(list.length, 'file') + '…');
-  changed(true);
+  changed(true, function () {
+    var rows = document.querySelectorAll('.file');
+    Array.prototype.forEach.call(rows, function (r, i) { if (i >= rows.length - list.length && !reduced) { r.classList.add('arrive'); } });
+  });
   var readNow = R.reads.filter(function (r) { return list.some(function (f) { return f.name === r.name; }); });
   var bad = readNow.filter(function (r) { return r.error; }).length;
   toast('Read ' + plural(list.length, 'file') + (bad ? ': ' + bad + ' could not be read, see below.' : '.'));
-  var rows = document.querySelectorAll('.file');
-  Array.prototype.forEach.call(rows, function (r, i) { if (i >= rows.length - list.length && !reduced) { r.classList.add('arrive'); } });
 }
 function removeFile(name) {
   var p = state.project;
@@ -1061,6 +1084,14 @@ function start() {
     var fl = e.dataTransfer && e.dataTransfer.files;
     if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
   });
+  document.addEventListener('pointerdown', function (e) {
+    pointerBusy = !!(e.target && e.target.closest && e.target.closest('button, summary, a, label, select'));
+  }, true);
+  document.addEventListener('pointerup', function () {
+    if (!pointerBusy) return;
+    setTimeout(function () { pointerBusy = false; if (renderDue) flushRender(); }, 0);
+  }, true);
+  document.addEventListener('pointercancel', function () { pointerBusy = false; if (renderDue) setTimeout(flushRender, 0); }, true);
   var lastW = window.innerWidth, rt = null;
   window.addEventListener('resize', function () {
     clearTimeout(rt);

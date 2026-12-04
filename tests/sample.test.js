@@ -212,3 +212,42 @@ test('the checklist before copying the figures', () => {
   const two = S.readiness(S.run(p, { asOf: '2026-12-04' }), '2024-25').items;
   assert.ok(two.some((x) => x.level === 'warn' && /1 gap/.test(x.title)));
 });
+
+test('a sale on the day of a share-plan release is caught by the same-day rule', () => {
+  const p = JSON.parse(JSON.stringify(sample));
+  p.plan.sales[0].date = '2026-12-15';
+  const r = S.run(p, { asOf: p.asOf });
+  close(r.plan.results[0].gain, 0);
+  assert.ok(r.plan.warnings.some((w) => /on the day of this sale/.test(w.text) && /from 16 Dec 2026/.test(w.text)));
+  p.plan.sales[0].date = '2026-12-16';
+  const after = S.run(p, { asOf: p.asOf });
+  assert.ok(after.plan.results[0].gain < -100, 'sold the day after the release, the loss stands');
+});
+
+test('two files in your own layout are two accounts, whatever their account column says', () => {
+  const a = 'Date,Type,Ticker,Quantity,Price,Account\n2023-01-10,Buy,ABC,10,1,General account\n2023-06-20,Sell,ABC,5,2,General account\n';
+  const b = 'Date,Type,Ticker,Quantity,Price,Account\n2025-03-15,Buy,ABC,10,1,General account\n2025-05-02,Sell,ABC,5,2,General account\n';
+  const r = S.run({ files: [{ name: 'old-broker.csv', text: a }, { name: 'new-broker.csv', text: b }] }, { asOf: '2026-12-04' });
+  assert.deepEqual(S.coverage(r.reads).map((c) => c.account).sort(), ['new-broker', 'old-broker']);
+  assert.ok(S.readiness(r, '2023-24').items.some((x) => x.level === 'warn' && /30 days after 1 sale/.test(x.title)));
+  const isa = S.readFile('mine.csv', 'Date,Type,Ticker,Quantity,Price,Account\n2025-01-02,Buy,ABC,1,1,Stocks and Shares ISA\n');
+  assert.equal(isa.account.type, 'ISA'); assert.equal(isa.account.label, 'mine ISA');
+});
+
+test('cost-like columns that were not used get a note, comments do not', () => {
+  const r = S.readFile('log.csv', 'Date,Type,Ticker,Quantity,Price,Comments,Cost basis,Fees & Comm\n2025-01-02,Buy,ABC,1,1,x,1,0.5\n');
+  assert.deepEqual(r.notes, []);
+  assert.equal(r.txns[0].gbpFees, 0.5);
+  const u = S.readFile('log.csv', 'Date,Type,Ticker,Quantity,Price,Platform charge\n2025-01-02,Buy,ABC,1,1,0.5\n');
+  assert.ok(u.notes.some((n) => /Platform charge/.test(n)));
+});
+
+test('a price list is recognised and used for planning', () => {
+  const p = JSON.parse(JSON.stringify(sample));
+  p.files.push({ name: 'prices-2026-12-04.csv', text: require('fs').readFileSync(require('path').join(__dirname, '..', 'data', 'sample', 'prices-2026-12-04.csv'), 'utf8') });
+  const r = S.run(p, { asOf: p.asOf });
+  const pr = r.reads.find((x) => x.kind === 'prices');
+  assert.equal(pr.error, undefined); assert.equal(pr.prices.length, 6);
+  assert.equal(Object.keys(r.priceList).length, 6);
+  assert.equal(r.counts.blocks, 0);
+});

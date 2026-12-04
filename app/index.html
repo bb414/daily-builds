@@ -1491,7 +1491,8 @@ var LAYOUTS = {
   generic: { label: 'Trades in your own layout', short: 'Trades' },
   income: { label: 'Fund distributions (accumulation income)', short: 'Distributions' },
   rates: { label: 'Exchange rates', short: 'Rates' },
-  holdings: { label: 'Holdings statement', short: 'Holdings' }
+  holdings: { label: 'Holdings statement', short: 'Holdings' },
+  prices: { label: 'Price list', short: 'Prices' }
 };
 
 function detectLayout(headers) {
@@ -1507,6 +1508,7 @@ function detectLayout(headers) {
       && !hasAny(sq, SYN.qty)) return 'rates';
   var hasSide = findColAny(sq, 'side'), hasQty = findColAny(sq, 'qty'), hasAsset = findColAny(sq, 'asset') || findColAny(sq, 'isin') || findColAny(sq, 'name');
   var hasDate = findColAny(sq, 'date'), hasPrice = findColAny(sq, 'price') || findColAny(sq, 'total');
+  if (hasAsset && findColAny(sq, 'price') && !hasQty && !hasSide && !hasDate) return 'prices';
   if (hasQty && hasAsset && !hasSide && (!hasDate || !hasPrice || hasAny(sq, SYN.asAt))) return 'holdings';
   if (hasDate && hasQty && hasAsset) return 'generic';
   return null;
@@ -1591,6 +1593,7 @@ function readFile(name, text, opts) {
   res.layoutLabel = LAYOUTS[layout].label;
   if (layout === 'rates') return readRates(res, headers, body);
   if (layout === 'holdings') return readHoldings(res, headers, body, opts);
+  if (layout === 'prices') return readPrices(res, headers, body);
   res.kind = 'trades';
   // Decide the date order from every date in the file.
   var dc = opts.mapping && opts.mapping.date ? headers.indexOf(opts.mapping.date) : findCol(headers, layout === 'income' ? 'xd' : 'date');
@@ -1639,7 +1642,7 @@ function readFile(name, text, opts) {
   if (layout === 'generic') {
     var used = {}; ['date', 'side', 'asset', 'name', 'isin', 'qty', 'price', 'priceCcy', 'fx', 'total', 'id', 'account', 'ratio', 'result'].forEach(function (f) { used[ctx.col(f)] = 1; });
     (ctx.mapping.fees ? [headers.indexOf(ctx.mapping.fees)] : ctx.cols('fees')).forEach(function (i) { used[i] = 1; });
-    headers.forEach(function (hd, i) { if (!used[i] && /fee|comm|charge|stamp|cost/i.test(hd)) res.notes.push('The column "' + hd + '" looks like costs but was not used: if it holds fees, choose the columns yourself.'); });
+    headers.forEach(function (hd, i) { if (!used[i] && /(^|[^a-z])(fees?|commissions?|comm|charges?|stamp|dealing|brokerage)([^a-z]|$)/i.test(hd)) res.notes.push('The column "' + hd + '" looks like costs but was not used: if it holds fees, choose the columns yourself.'); });
   }
   var fm = /from[_ -](\d{4}-\d{2}-\d{2})[_ -]to[_ -](\d{4}-\d{2}-\d{2})/i.exec(name);
   if (fm) res.span = { from: res.span && res.span.from < fm[1] ? res.span.from : fm[1], to: res.span && res.span.to > fm[2] ? res.span.to : fm[2] };
@@ -1655,10 +1658,11 @@ function accountFor(res, name, ctx) {
   var src = fromContent && guessAccountType(fromContent) ? 'the file' : (t ? 'the file name' : '');
   var short = LAYOUTS[res.layout] ? LAYOUTS[res.layout].short : 'Account';
   if (res.layout === 'generic') {
-    // A file in your own layout is named by its account column when every row says the same.
+    // A file in your own layout is named after the file (two brokers' files are two accounts);
+    // an account column that says ISA or pension on every row sets the type.
     var raws = {}; (res.txns || []).forEach(function (x) { if (x.accountRaw) raws[x.accountRaw] = 1; });
     var one = Object.keys(raws);
-    short = one.length === 1 ? one[0] : name.replace(/\.[a-z0-9]+$/i, '');
+    short = name.replace(/\.[a-z0-9]+$/i, '');
     if (one.length === 1 && !t) { t = guessAccountType(one[0]); if (t) src = 'the account column'; }
   }
   var type = t || 'GIA';
@@ -2101,6 +2105,26 @@ function readRates(res, headers, body) {
   return res;
 }
 function monthEnd(iso) { var y = +iso.slice(0, 4), m = +iso.slice(5, 7); return isoFromDayNum(dayNum(ymd(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1)) - 1); }
+
+// ---- Price list: today's prices, used to plan sales (not part of the gains) -------
+function readPrices(res, headers, body) {
+  res.kind = 'prices';
+  var assetI = findCol(headers, 'asset'), isinI = findCol(headers, 'isin'), nameI = findCol(headers, 'name'), priceI = findCol(headers, 'price');
+  var pence = ccyInHeader(headers[priceI] || '') === 'GBX', list = [];
+  body.forEach(function (r) {
+    if (isBlankRow(r.cells)) return;
+    res.rows++;
+    var c = r.cells, pr = parseAmount(c[priceI], { full: true });
+    if (!pr || !(pr.value > 0)) { res.skipped.push({ line: r.line, reason: 'no price it could read', raw: c.join(', ').slice(0, 100) }); return; }
+    var isin = normIsin(cell(c, isinI)), tk = cell(c, assetI), nm = cell(c, nameI);
+    if (!isin && normIsin(tk)) { isin = normIsin(tk); tk = ''; }
+    list.push({ isin: isin, ticker: normTicker(tk), name: nm, price: pence || pr.pence ? (pr.pence ? pr.value : pr.value / 100) : pr.value });
+  });
+  res.prices = list;
+  res.notes.push('A price list: used for planning sales, not for the gains.');
+  if (!list.length) res.error = 'No prices could be read.';
+  return res;
+}
 
 // ---- Holdings statement: what the broker says you hold --------------------
 function readHoldings(res, headers, body, opts) {
@@ -2844,7 +2868,7 @@ function plannedTxns(ledger, planned, asOf, withExpected) {
     var end = addDays(p.date, 30);
     regularBuys(ledger.trades, p.asset, asOf).forEach(function (rg) {
       rg.next.forEach(function (d) {
-        if (d <= p.date || d > end) return;
+        if (d < p.date || d > end) return;
         var sub = rg.label === 'share-plan release' ? 'vest' : rg.label === 'ESPP purchase' ? 'espp' : '';
         var q = typicalQty(ledger.trades, p.asset, sub);
         if (!(q > 0)) return;
@@ -2896,11 +2920,11 @@ function planSales(ledger, planned, person, asOf, base) {
     if (!p.asset || !p.date) return;
     var end = addDays(p.date, 30), name = (ledger.assets[p.asset] || {}).name || p.asset;
     regularBuys(ledger.trades, p.asset, asOf).forEach(function (rg) {
-      var hit = rg.next.filter(function (d) { return d > p.date && d <= end; });
+      var hit = rg.next.filter(function (d) { return d >= p.date && d <= end; });
       if (!hit.length) return;
-      var head = 'Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + shortDate(rg.last) + '), so the next one, around ' + shortDate(hit[0]) + ', falls inside the 30 days after this sale. The sale would be matched with those new shares instead of the pool. ';
+      var head = 'Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + shortDate(rg.last) + '), so the next one, around ' + shortDate(hit[0]) + ', falls ' + (hit[0] === p.date ? 'on the day of this sale' : 'inside the 30 days after this sale') + '. The sale would be matched with those new shares instead of the pool. ';
       var plan = rg.label === 'regular purchase' ? 'Pause it until ' + shortDate(addDays(p.date, 31)) + ', or make it in an ISA instead.'
-        : 'You cannot move a ' + rg.label + ', so sell on or after ' + shortDate(hit[0]) + ' instead: shares received before a sale go into the pool (or are matched the same day), not the 30-day rule.';
+        : 'You cannot move a ' + rg.label + ', so sell after it, from ' + shortDate(addDays(hit[0], 1)) + ': shares received before a sale go into the pool, while shares received the same day or in the 30 days after are matched with it.';
       warnings.push({ plan: i, asset: p.asset, date: hit[0], kind: 'regular', text: head + plan });
     });
     ledger.trades.forEach(function (t) {
@@ -3427,6 +3451,18 @@ function run(project, opts) {
     r.matchAccount = ov && ov.matches !== undefined ? ov.matches : guessStatementAccount(r, reads);
   });
   var match = matchAll(ledger);
+  // Prices from a price list, by holding, for planning.
+  var priceList = {};
+  reads.forEach(function (r) {
+    if (r.kind !== 'prices' || !r.prices) return;
+    r.prices.forEach(function (pr) {
+      Object.keys(ledger.assets).some(function (k) {
+        var a = ledger.assets[k];
+        if ((pr.isin && a.isin === pr.isin) || (pr.ticker && (a.ticker === pr.ticker || k === 'C:' + pr.ticker)) || (!pr.ticker && !pr.isin && pr.name && nameSimilarity(pr.name, a.name) >= 0.75)) { priceList[k] = { price: pr.price, file: r.name }; return true; }
+        return false;
+      });
+    });
+  });
   var planYear = taxYearOf(asOf);
   var lastDone = taxYearLabel(taxYearStart(asOf) - 1);
   // Years with fund income but no sales are summarised too, so the income shows somewhere.
@@ -3452,7 +3488,7 @@ function run(project, opts) {
     disposals: match.disposals.length, assets: Object.keys(match.byAsset).length, duplicates: ledger.duplicates.length,
     skipped: reads.reduce(function (s, r) { return s + r.skipped.length; }, 0), blocks: problems.filter(function (p) { return p.level === 'block'; }).length };
   return { version: VERSION, asOf: asOf, reads: reads, ledger: ledger, match: match, years: years, yearList: yearList, focusYear: focus, planYear: planYear, lastDone: lastDone,
-    holdings: holdings, reconcile: recon, regular: regular, plan: plan, planInput: planInput, problems: problems, counts: counts };
+    holdings: holdings, reconcile: recon, regular: regular, plan: plan, planInput: planInput, problems: problems, counts: counts, priceList: priceList };
 }
 
 // The one-sentence result under the headline, as HTML (only figures and fixed words go in it).
@@ -3606,12 +3642,29 @@ function recompute() {
   if (state.asset && !R.match.byAsset[state.asset]) state.asset = '';
   R.ms = Date.now() - t0;
 }
-function changed(keepView) {
+// After an edit the figures update at once, but the view is redrawn only when the
+// click or Tab that ended the edit has finished, so neither is lost.
+var pointerBusy = false, renderDue = false, renderKeep = true, afterRender = [];
+function changed(keepView, then) {
   recompute();
   store(state.project);
   renderHeader();
+  renderKeep = renderKeep && !!keepView;
+  if (then) afterRender.push(then);
+  if (pointerBusy) { renderDue = true; return; }
+  if (!renderDue) { renderDue = true; setTimeout(flushRender, 0); }
+}
+function flushRender() {
+  if (!renderDue) return;
+  renderDue = false;
   renderLanes();
-  renderView(keepView);
+  renderView(renderKeep);
+  renderKeep = true;
+  var fns = afterRender; afterRender = [];
+  fns.forEach(function (f) { f(); });
+}
+function focusables(root) {
+  return Array.prototype.filter.call(root.querySelectorAll('button, input, select, textarea, summary, a[href]'), function (n) { return !n.disabled && n.getClientRects().length > 0; });
 }
 
 // ---------------------------------------------------------------- header and hero
@@ -3678,11 +3731,14 @@ function renderView(keep) {
   var host = $('views');
   var old = host.querySelector('.view');
   var act = document.activeElement, key = act && act.getAttribute ? act.getAttribute('data-k') : null;
+  var idx = old && act && old.contains(act) ? focusables(old).indexOf(act) : -1;
   var fn = { statements: viewStatements, matching: viewMatching, year: viewYear, plan: viewPlan, out: viewOut }[state.view];
   var el = h('section', { class: 'view', id: 'view-' + state.view, role: 'tabpanel', 'aria-labelledby': 'tab-' + state.view });
   fn(el);
   if (old && old.parentNode === host) host.replaceChild(el, old); else host.appendChild(el);
-  if (key) { var back = el.querySelector('[data-k="' + key + '"]'); if (back) back.focus({ preventScroll: true }); }
+  var back = key ? el.querySelector('[data-k="' + key + '"]') : null;
+  if (!back && idx >= 0) back = focusables(el)[idx];
+  if (back) back.focus({ preventScroll: true });
   if (!keep && !reduced) { el.classList.add('entering'); setTimeout(function () { el.classList.remove('entering'); }, 400); }
   watchReveals(el);
 }
@@ -3813,6 +3869,7 @@ function fileRow(r, i) {
   if (r.kind === 'trades') bits.push(r.layoutLabel, plural(r.txns.length, 'line') + ' read' + (r.cash ? ', ' + plural(r.cash, 'cash line') + ' passed over' : ''));
   if (r.kind === 'rates') bits.push(r.layoutLabel, (r.rateCount || 0) + ' rates for ' + (r.currencies || []).join(', '));
   if (r.kind === 'holdings') bits.push(r.layoutLabel + (r.statementDate ? ' at ' + S.shortDate(r.statementDate) : ''), plural(r.holdings.length, 'holding'));
+  if (r.kind === 'prices') bits.push(r.layoutLabel, plural(r.prices.length, 'price') + ', used in Before 5 April');
   var ctrls = h('div', { class: 'fc' });
   if (r.kind === 'trades' && r.account) {
     var sel = h('select', { 'aria-label': 'Account type for ' + r.name, onchange: function () { p.accounts[r.name] = Object.assign({}, p.accounts[r.name] || {}, { type: sel.value }); changed(true); toast(sel.value === 'GIA' ? 'Counted as a general account.' : 'Treated as tax-free and left out of the gains.'); } },
@@ -4268,7 +4325,8 @@ function viewPlan(el) {
     h('span', { class: 'cap', html: '<strong>of the ' + esc(money(yNow ? yNow.aea : 3000, true)) + ' allowance left</strong> for ' + esc(py) + ' after this year\'s sales so far (' + esc(money(yNow ? yNow.net : 0)) + '). It runs out on ' + esc(S.longDate(end)) + '.' }))));
   // Holdings and what selling would do
   var rows = R.holdings.filter(function (x) { return x.qty > 1e-9; }).map(function (x) {
-    var price = plan.prices[x.asset] !== undefined ? plan.prices[x.asset] : (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : '');
+    var listed = R.priceList && R.priceList[x.asset];
+    var price = plan.prices[x.asset] !== undefined ? plan.prices[x.asset] : listed ? listed.price : (x.lastPrice ? Math.round(x.lastPrice * 100) / 100 : '');
     var pin = h('input', { type: 'number', step: 'any', min: '0', value: price, 'aria-label': 'Price today for ' + x.name, style: { width: '110px' }, 'data-k': 'price-' + x.asset, onchange: function () { plan.prices[x.asset] = parseFloat(pin.value) || 0; changed(true); } });
     var pr = parseFloat(price);
     var sg = pr > 0 ? S.sharesForGain(x, pr, left, 0, 0) : null;
@@ -4279,7 +4337,7 @@ function viewPlan(el) {
     if (sg && sg.loss) act = h('button', { type: 'button', class: 'btn small ghost', onclick: function () { addPlan(x.asset, x.qty, pr); } }, 'Plan: sell for a loss');
     return [h('tr', null,
       h('td', { class: 'wide' }, h('b', null, x.name), h('div', { class: 'small muted' }, qty(x.qty) + ' held at ' + money(x.avg) + ' each')),
-      h('td', { 'data-l': 'Price (£)' }, pin, h('div', { class: 'small muted' }, x.lastDate ? 'Last trade ' + S.shortDate(x.lastDate) : '')),
+      h('td', { 'data-l': 'Price (£)' }, pin, h('div', { class: 'small muted' }, plan.prices[x.asset] !== undefined ? 'Your price' : listed ? 'From ' + listed.file : x.lastDate ? 'Last trade ' + S.shortDate(x.lastDate) : '')),
       h('td', { class: 'r', 'data-l': 'Gain if all sold' }, unreal === null ? '' : signed(unreal)),
       h('td', { class: 'wide' }, sg ? (sg.loss ? h('span', { class: 'small' }, 'Selling now realises a loss of ' + money(-sg.gain)) : h('span', { class: 'small' }, sg.all ? 'Sell all ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain) : 'Sell ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain))) : h('span', { class: 'small muted' }, 'Type today\'s price'),
         regs.map(function (g) { return h('div', { class: 'warn-line' }, EVERY[g.every] + ' ' + g.label.replace(/^regular /, '') + ', next about ' + S.shortDate(g.next[0])); })),
@@ -4445,12 +4503,13 @@ function addFiles(list) {
   });
   state.view = 'statements';
   if (list.reduce(function (n, f) { return n + f.text.length; }, 0) > 400000) toast('Reading ' + plural(list.length, 'file') + '…');
-  changed(true);
+  changed(true, function () {
+    var rows = document.querySelectorAll('.file');
+    Array.prototype.forEach.call(rows, function (r, i) { if (i >= rows.length - list.length && !reduced) { r.classList.add('arrive'); } });
+  });
   var readNow = R.reads.filter(function (r) { return list.some(function (f) { return f.name === r.name; }); });
   var bad = readNow.filter(function (r) { return r.error; }).length;
   toast('Read ' + plural(list.length, 'file') + (bad ? ': ' + bad + ' could not be read, see below.' : '.'));
-  var rows = document.querySelectorAll('.file');
-  Array.prototype.forEach.call(rows, function (r, i) { if (i >= rows.length - list.length && !reduced) { r.classList.add('arrive'); } });
 }
 function removeFile(name) {
   var p = state.project;
@@ -4577,6 +4636,14 @@ function start() {
     var fl = e.dataTransfer && e.dataTransfer.files;
     if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
   });
+  document.addEventListener('pointerdown', function (e) {
+    pointerBusy = !!(e.target && e.target.closest && e.target.closest('button, summary, a, label, select'));
+  }, true);
+  document.addEventListener('pointerup', function () {
+    if (!pointerBusy) return;
+    setTimeout(function () { pointerBusy = false; if (renderDue) flushRender(); }, 0);
+  }, true);
+  document.addEventListener('pointercancel', function () { pointerBusy = false; if (renderDue) setTimeout(flushRender, 0); }, true);
   var lastW = window.innerWidth, rt = null;
   window.addEventListener('resize', function () {
     clearTimeout(rt);
