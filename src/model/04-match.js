@@ -178,6 +178,7 @@ function brokerWhy(gain, poolOnly, broker, f) {
   var diff = r2(gain - broker), out = { diff: diff, rules: 0, rest: 0, reasons: [] };
   if (Math.abs(diff) < 0.5) { out.reasons.push('The same as your broker\'s figure, give or take rounding.'); return out; }
   out.rules = poolOnly === null ? 0 : r2(gain - poolOnly);
+  if (Math.abs(out.rules) < 0.5) out.rules = 0;
   out.rest = r2(diff - out.rules);
   if (Math.abs(out.rules) >= 0.5) out.reasons.push('The same-day and 30-day rules move ' + fmtMoney(Math.abs(out.rules)) + (out.rules < 0 ? ' off' : ' onto') + ' this sale: a broker matches every sale with its average cost.');
   if (Math.abs(out.rest) >= 0.5) {

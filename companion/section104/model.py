@@ -2355,6 +2355,8 @@ def broker_why(gain, pool_only, broker, f):
         out.reasons.append("The same as your broker's figure, give or take rounding.")
         return out
     out.rules = 0 if pool_only is None else r2(gain - pool_only)
+    if abs(out.rules) < 0.5:
+        out.rules = 0
     out.rest = r2(diff - out.rules)
     if abs(out.rules) >= 0.5:
         out.reasons.append('The same-day and 30-day rules move ' + fmt_money(abs(out.rules)) + (' off' if out.rules < 0 else ' onto')
