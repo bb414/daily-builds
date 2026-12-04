@@ -2,6 +2,7 @@
 hand. Each test builds a small trades file in the template layout and runs the
 Python model on it."""
 
+import os
 import unittest
 
 import support  # noqa: F401  (puts the package on the path)
@@ -330,6 +331,57 @@ class Planning(unittest.TestCase):
         # Gain per share £1; (50 + 5) / 1 = 55 shares, gain 55 - 5 fee = £50.
         self.assertEqual((res.qty, res.gain, res.proceeds, res.all), (55, 50, 165, False))
         self.assertTrue(M.shares_for_gain(h, 1.5, 50, 0, 0).loss)
+
+
+class AuditCases(unittest.TestCase):
+    """The JavaScript tests for release-day sales, own-layout accounts, the fee note and price lists, in Python."""
+
+    def test_a_sale_on_the_day_of_a_share_plan_release_is_caught_by_the_same_day_rule(self):
+        p = support.sample_project()
+        p['plan']['sales'][0]['date'] = '2026-12-15'
+        r = M.run(p, p['asOf'])
+        self.assertAlmostEqual(r.plan.results[0].gain, 0, places=6)
+        self.assertTrue(any('on the day of this sale' in w.text and 'from 16 Dec 2026' in w.text for w in r.plan.warnings))
+        p['plan']['sales'][0]['date'] = '2026-12-16'
+        after = M.run(p, p['asOf'])
+        self.assertLess(after.plan.results[0].gain, -100, 'sold the day after the release, the loss stands')
+
+    def test_two_files_in_your_own_layout_are_two_accounts(self):
+        a = 'Date,Type,Ticker,Quantity,Price,Account\n2023-01-10,Buy,ABC,10,1,General account\n2023-06-20,Sell,ABC,5,2,General account\n'
+        b = 'Date,Type,Ticker,Quantity,Price,Account\n2025-03-15,Buy,ABC,10,1,General account\n2025-05-02,Sell,ABC,5,2,General account\n'
+        r = M.run({'files': [{'name': 'old-broker.csv', 'text': a}, {'name': 'new-broker.csv', 'text': b}]}, '2026-12-04')
+        self.assertEqual(sorted(c.account for c in M.coverage(r.reads)), ['new-broker', 'old-broker'])
+        self.assertTrue(any(x.level == 'warn' and '30 days after 1 sale' in x.title for x in M.readiness(r, '2023-24')['items']))
+        isa = M.read_file('mine.csv', 'Date,Type,Ticker,Quantity,Price,Account\n2025-01-02,Buy,ABC,1,1,Stocks and Shares ISA\n')
+        self.assertEqual((isa.account.type, isa.account.label, isa.account.source), ('ISA', 'mine ISA', 'the account column'))
+
+    def test_cost_like_columns_that_were_not_used_get_a_note_comments_do_not(self):
+        r = M.read_file('log.csv', 'Date,Type,Ticker,Quantity,Price,Comments,Cost basis,Fees & Comm\n2025-01-02,Buy,ABC,1,1,x,1,0.5\n')
+        self.assertEqual(r.notes, [])
+        self.assertEqual(r.txns[0].gbpFees, 0.5)
+        u = M.read_file('log.csv', 'Date,Type,Ticker,Quantity,Price,Platform charge\n2025-01-02,Buy,ABC,1,1,0.5\n')
+        self.assertTrue(any('Platform charge' in n for n in u.notes))
+
+    def test_a_price_list_is_recognised_and_used_for_planning(self):
+        p = support.sample_project()
+        p['files'].append({'name': 'prices-2026-12-04.csv', 'text': support.read_text(os.path.join(support.SAMPLE, 'prices-2026-12-04.csv'))})
+        r = M.run(p, p['asOf'])
+        pr = [x for x in r.reads if x.kind == 'prices'][0]
+        self.assertIsNone(pr.error)
+        self.assertEqual(len(pr.prices), 6)
+        self.assertEqual(len(r.priceList), 6)
+        self.assertEqual(r.counts.blocks, 0)
+        # Each holding gets its price from the list, matched by ISIN, ticker or (for the coins) the C: key.
+        self.assertEqual({k: (v.price, v.file) for k, v in r.priceList.items() if k in ('C:BTC', 'T:LRKS')},
+                         {'C:BTC': (71000, 'prices-2026-12-04.csv'), 'T:LRKS': (63.16, 'prices-2026-12-04.csv')})
+        # Prices in pence, from the heading or the value; a row without a price is skipped.
+        q = M.read_file('px.csv', 'Ticker,Name,Price (p)\nABC,Alpha,610\nDEF,Delta,\nGB00B0000001,Gamma,7.5\n')
+        self.assertEqual((q.kind, q.layout), ('prices', 'prices'))
+        self.assertEqual([(x.ticker, x.isin, x.price) for x in q.prices], [('ABC', '', 6.1), ('', 'GB00B0000001', 0.075)])
+        self.assertEqual([(x.line, x.reason) for x in q.skipped], [(3, 'no price it could read')])
+        self.assertEqual(q.notes, ['A price list: used for planning sales, not for the gains.'])
+        self.assertEqual(M.read_file('px.csv', 'Ticker,Price\nABC,610p\nDEF,n/a\n').prices[0].price, 6.1)
+        self.assertEqual(M.read_file('px.csv', 'Ticker,Price\nDEF,n/a\n').error, 'No prices could be read.')
 
 
 if __name__ == '__main__':

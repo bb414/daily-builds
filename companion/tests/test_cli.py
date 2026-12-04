@@ -60,12 +60,11 @@ class CliTest(unittest.TestCase):
         self.assertNotIn('Traceback', res.stderr + res.stdout)
 
     def copy_sample_csvs(self, folder):
-        """The sample's exports without its manifest (the prices file is not an export, so it stays behind)."""
+        """Every CSV in the sample folder, its price list included, without the manifest."""
         os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(support.SAMPLE, 'manifest.json'), encoding='utf-8') as fh:
-            names = json.load(fh)['files']
-        for n in names:
-            shutil.copy(os.path.join(support.SAMPLE, n), folder)
+        for n in os.listdir(support.SAMPLE):
+            if n.endswith('.csv'):
+                shutil.copy(os.path.join(support.SAMPLE, n), folder)
 
     # ---- report ----
 
@@ -217,12 +216,28 @@ class CliTest(unittest.TestCase):
         res = cli('check', folder, '--as-of', support.AS_OF, cwd=self.tmp)
         self.assertClean(res, 0)
         self.assertIn('Used manual, person from corrections.json', res.stdout)
+        # The price list is read as a price list, not as a file that could not be read.
+        self.assertIn('[ok]    Every file was read. 12 files, 110 trades.', res.stdout)
+        self.assertNotIn('[block]', res.stdout)
         # A report written inside the folder is not read back in as input.
         res = cli('report', folder, '--as-of', support.AS_OF, '--out', os.path.join(folder, 'report'), cwd=self.tmp)
         self.assertClean(res, 0)
-        self.assertIn('Read 11 files', res.stdout)
+        self.assertIn('Read 12 files', res.stdout)
         res = cli('report', folder, '--as-of', support.AS_OF, '--out', os.path.join(folder, 'report'), cwd=self.tmp)
-        self.assertIn('Read 11 files', res.stdout)
+        self.assertIn('Read 12 files', res.stdout)
+        self.assertIn('<td>prices-2026-12-04.csv</td><td>Price list</td>', self.read('in', 'report', 'report.html'))
+        # harvest takes its prices from the price list in the folder, unless --prices gives others.
+        res = cli('harvest', folder, '--as-of', support.AS_OF, '--out', self.path('h.csv'), cwd=self.tmp)
+        self.assertClean(res, 0)
+        self.assertIn('Prices from prices-2026-12-04.csv (give --prices to use others).', res.stdout)
+        self.assertEqual(M.parse_csv(self.read('h.csv')).rows[1].cells[:6], ['Larkspur Systems Inc', 'LRKS', '', '353', '67.87', '63.16'])
+        self.write('other.csv', 'Ticker,Price\r\nLRKS,70\r\n')
+        res = cli('harvest', folder, '--as-of', support.AS_OF, '--prices', self.path('other.csv'), '--out', self.path('h.csv'), cwd=self.tmp)
+        self.assertClean(res, 0)
+        self.assertIn('(--prices), not from prices-2026-12-04.csv.', res.stdout)
+        self.assertNotIn('Prices from', res.stdout)
+        rows = {r.cells[1]: r.cells for r in M.parse_csv(self.read('h.csv')).rows[1:]}
+        self.assertEqual((rows['LRKS'][5], rows['HBRL'][5]), ('70.00', ''))
 
     # ---- harvest ----
 
@@ -276,6 +291,12 @@ class CliTest(unittest.TestCase):
                 self.assertEqual(rows[tk][8], '%.2f' % M.r2(h.qty * price))
                 self.assertEqual(float(rows[tk][9]), M.r2(M.r2(h.qty * price) - h.cost))
         self.assertEqual([rows[tk][9] for tk in ('ETH', 'BTC', 'KSMI', 'HBRL')], ['321.56', '2388.78', '1758.19', '38.36'])
+        self.assertNotIn('Prices from', res.stdout)
+        # Without --prices, the price list beside the manifest (which does not list it) gives the same prices.
+        res = cli('harvest', 'data/sample', '--out', self.path('harvest-2.csv'), cwd=support.ROOT)
+        self.assertClean(res, 0)
+        self.assertIn('Prices from prices-2026-12-04.csv (give --prices to use others).', res.stdout)
+        self.assertEqual(self.read('harvest-2.csv'), self.read('harvest.csv'))
 
     def test_harvest_bad_prices(self):
         res = cli('harvest', support.SAMPLE, '--prices', self.path('nope.csv'), cwd=self.tmp)
@@ -285,9 +306,16 @@ class CliTest(unittest.TestCase):
         res = cli('harvest', support.SAMPLE, '--prices', self.path('bad-prices.csv'), cwd=self.tmp)
         self.assertClean(res, 2)
         self.assertIn('needs a header row', res.stderr)
-        res = cli('harvest', support.SAMPLE, cwd=self.tmp)
+        # No --prices and no price list among the files.
+        self.write('in/trades.csv', 'Date,Type,Ticker,Quantity,Price\r\n2025-01-06,Buy,ABC,10,1\r\n')
+        res = cli('harvest', self.path('in'), cwd=self.tmp)
         self.assertClean(res, 2)
-        self.assertIn('--prices', res.stderr)
+        self.assertIn("harvest needs today's prices: give --prices", res.stderr)
+        # A price list with no prices for the holdings.
+        self.write('in/px.csv', 'Ticker,Price\r\nZZZ,5\r\n')
+        res = cli('harvest', self.path('in'), cwd=self.tmp)
+        self.assertClean(res, 2)
+        self.assertIn('None of the prices in px.csv are for your holdings. Give the prices with --prices', res.stderr)
 
     # ---- merge ----
 

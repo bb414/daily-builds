@@ -29,6 +29,7 @@ Drop any of these into the **Statements** step, in any order and as many as you 
 | Exchange rates | A Bank of England database download (`DATE`, `XUDLUSS` and so on), HMRC monthly rates, or `Date, Currency, Rate` | Needed for trades priced in another currency with no pound value in the file. At a pinch you can type one rate |
 | Fund distributions | A fund's distribution history: ex-dividend date and pence per unit | For accumulation units the income is added to the cost of the units you held on each ex-dividend date |
 | Holdings statement | Any positions file with a ticker, ISIN or name and a quantity | Checked against what your files add up to on that date, to catch a missing export |
+| Price list | A ticker, ISIN or name and a price in pounds (or pence) | Used for today's prices when planning sales; not part of the gains |
 
 The simplest layout is the template, `data/templates/template-trades.csv` (or **Download the template** in the app):
 
@@ -122,12 +123,12 @@ python tests/test_ui.py                                 # the app in a real brow
 
 | Part | Language | Lines (about) |
 |------|----------|--------------:|
-| The model: reading every layout and workbooks, the ledger, matching, tax years, checks, planning, exports (`src/model/`, the `MODEL START` block in the app) | JavaScript | 2,300 |
-| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/hero.svg`) | JavaScript, CSS, HTML, SVG | 2,200 |
-| The same model, ported to give identical results (`companion/section104/model.py`, `jscompat.py`) | Python | 4,150 |
-| The command line, folder loading and the HTML report (`companion/section104/`, the rest) | Python | 1,400 |
-| Tests (`tests/`, `companion/tests/`) | JavaScript and Python | 2,750 |
-| Building the app, the sample data, screenshots (`tools/`) | JavaScript and Python | 700 |
+| The model: reading every layout and workbooks, the ledger, matching, tax years, checks, planning, exports (`src/model/`, the `MODEL START` block in the app) | JavaScript | 2,350 |
+| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/hero.svg`) | JavaScript, CSS, HTML, SVG | 2,250 |
+| The same model, ported to give identical results (`companion/section104/model.py`, `jscompat.py`) | Python | 4,250 |
+| The command line, folder loading and the HTML report (`companion/section104/`, the rest) | Python | 1,450 |
+| Tests (`tests/`, `companion/tests/`) | JavaScript and Python | 3,150 |
+| Building the app, the sample data, screenshots (`tools/`) | JavaScript and Python | 750 |
 
 The Python model is longer than the JavaScript because it carries small helpers (`jscompat.py`) that reproduce JavaScript's own behaviour exactly (rounding, number formatting, regular expressions, sort order), which is what lets the two be compared figure for figure.
 

@@ -417,7 +417,8 @@ def _files(run):
         if r.account:
             acct = esc(r.account.label) + (' <span class="muted small">(tax-free, left out)</span>' if r.account.taxFree and r.kind == 'trades' else '')
         what = esc(r.layoutLabel or ('Not read' if r.error else ''))
-        n = len(r.txns) if r.kind == 'trades' else (r.rateCount or 0) if r.kind == 'rates' else len(r.holdings or [])
+        n = (len(r.txns) if r.kind == 'trades' else (r.rateCount or 0) if r.kind == 'rates' else len(r.prices or []) if r.kind == 'prices'
+             else len(r.holdings or []))
         rows.append([esc(r.name), what, acct, esc(n), esc(len(r.skipped)), esc(r.error or '')])
     return table(['File', 'Read as', 'Account', 'Items read', 'Rows skipped', 'Problem'], rows, numeric=(3, 4))
 

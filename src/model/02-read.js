@@ -701,15 +701,19 @@ function monthEnd(iso) { var y = +iso.slice(0, 4), m = +iso.slice(5, 7); return 
 function readPrices(res, headers, body) {
   res.kind = 'prices';
   var assetI = findCol(headers, 'asset'), isinI = findCol(headers, 'isin'), nameI = findCol(headers, 'name'), priceI = findCol(headers, 'price');
-  var pence = ccyInHeader(headers[priceI] || '') === 'GBX', list = [];
+  var hc = ccyInHeader(headers[priceI] || ''), pence = hc === 'GBX', ccyI = findCol(headers, 'priceCcy'), list = [];
   body.forEach(function (r) {
     if (isBlankRow(r.cells)) return;
     res.rows++;
     var c = r.cells, pr = parseAmount(c[priceI], { full: true });
     if (!pr || !(pr.value > 0)) { res.skipped.push({ line: r.line, reason: 'no price it could read', raw: c.join(', ').slice(0, 100) }); return; }
+    // Planning works in pounds: a price in another currency is left out rather than misread.
+    var ccy = (cell(c, ccyI).toUpperCase() || pr.ccy || (hc === 'GBX' ? 'GBP' : hc) || 'GBP');
+    if (ccy !== 'GBP' && ccy !== 'GBX') { res.skipped.push({ line: r.line, reason: 'the price is in ' + ccy + ': give prices in pounds', raw: c.join(', ').slice(0, 100) }); return; }
+    var rowPence = pence || ccy === 'GBX';
     var isin = normIsin(cell(c, isinI)), tk = cell(c, assetI), nm = cell(c, nameI);
     if (!isin && normIsin(tk)) { isin = normIsin(tk); tk = ''; }
-    list.push({ isin: isin, ticker: normTicker(tk), name: nm, price: pence || pr.pence ? (pr.pence ? pr.value : pr.value / 100) : pr.value });
+    list.push({ isin: isin, ticker: normTicker(tk), name: nm, price: rowPence || pr.pence ? (pr.pence ? pr.value : pr.value / 100) : pr.value });
   });
   res.prices = list;
   res.notes.push('A price list: used for planning sales, not for the gains.');

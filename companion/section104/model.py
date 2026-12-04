@@ -648,6 +648,7 @@ LAYOUTS = O(
     income=O(label='Fund distributions (accumulation income)', short='Distributions'),
     rates=O(label='Exchange rates', short='Rates'),
     holdings=O(label='Holdings statement', short='Holdings'),
+    prices=O(label='Price list', short='Prices'),
 )
 
 _INTOSTERLING = _rx(r'intosterling')
@@ -675,6 +676,8 @@ def detect_layout(headers):
     has_side, has_qty = find_col_any(sq, 'side'), find_col_any(sq, 'qty')
     has_asset = find_col_any(sq, 'asset') or find_col_any(sq, 'isin') or find_col_any(sq, 'name')
     has_date, has_price = find_col_any(sq, 'date'), find_col_any(sq, 'price') or find_col_any(sq, 'total')
+    if has_asset and find_col_any(sq, 'price') and not has_qty and not has_side and not has_date:
+        return 'prices'
     if has_qty and has_asset and not has_side and (not has_date or not has_price or has_any(sq, SYN.asAt)):
         return 'holdings'
     if has_date and has_qty and has_asset:
@@ -818,6 +821,8 @@ def read_file(name, text, opts=None):
         return read_rates(res, headers, body)
     if layout == 'holdings':
         return read_holdings(res, headers, body, opts)
+    if layout == 'prices':
+        return read_prices(res, headers, body)
     res.kind = 'trades'
     # Decide the date order from every date in the file.
     dc = index_of(headers, opts.mapping.date) if (truthy(opts.mapping) and truthy(opts.mapping.date)) else find_col(headers, 'xd' if layout == 'income' else 'date')
@@ -908,8 +913,9 @@ def read_file(name, text, opts=None):
     return res
 
 
-_COST_LIKE = _rx(r'fee|comm|charge|stamp|cost', _AI)
+_COST_LIKE = _rx(r'(^|[^a-z])(fees?|commissions?|comm|charges?|stamp|dealing|brokerage)([^a-z]|\Z)', _AI)
 _NAME_SPAN = _rx(r'from[_ -](\d{4}-\d{2}-\d{2})[_ -]to[_ -](\d{4}-\d{2}-\d{2})', _AI)
+_SAYS_SIPP = _rx(r'\b(sipp|pension)\b', _AI)
 _EXT_ALPHA = _rx(r'\.[a-z]+\Z', _AI)
 _EXT_ALNUM = _rx(r'\.[a-z0-9]+\Z', _AI)
 _TRAILING_SPACE = _rx(S + r'+\Z')
@@ -921,20 +927,21 @@ def account_for(res, name, ctx):
     src = 'the file' if (from_content and guess_account_type(from_content)) else ('the file name' if t else '')
     short = LAYOUTS[res.layout].short if res.layout in LAYOUTS else 'Account'
     if res.layout == 'generic':
-        # A file in your own layout is named by its account column when every row says the same.
+        # A file in your own layout is named after the file (two brokers' files are two accounts);
+        # an account column that says ISA or pension on every row sets the type.
         raws = {}
         for x in (res.txns or []):
             if truthy(x.accountRaw):
                 raws[x.accountRaw] = 1
         one = jkeys(raws)
-        short = one[0] if len(one) == 1 else _EXT_ALNUM.sub('', name, count=1)
+        short = _EXT_ALNUM.sub('', name, count=1)
         if len(one) == 1 and not t:
             t = guess_account_type(one[0])
             if t:
                 src = 'the account column'
     typ = t or 'GIA'
     # The type is added to the name unless the name already says it ('Stocks and Shares ISA').
-    says = re.compile(r'\b(sipp|pension)\b', re.I) if typ == 'SIPP' else re.compile(r'\b' + typ + r'\b', re.I)
+    says = _SAYS_SIPP if typ == 'SIPP' else _rx(r'\b' + typ + r'\b', _AI)
     label = short + ' ' + (('' if res.layout == 'generic' else 'general account') if typ == 'GIA' else ('' if says.search(short) else typ))
     label = _TRAILING_SPACE.sub('', label, count=1)
     return O(label=label, type=typ, source=src or 'assumed', taxFree=typ != 'GIA')
@@ -1637,6 +1644,41 @@ def read_rates(res, headers, body):
 def month_end(iso):
     y, m = js_number(iso[0:4]), js_number(iso[5:7])
     return iso_from_day_num(day_num(ymd(y + 1 if m == 12 else y, 1 if m == 12 else m + 1, 1)) - 1)
+
+
+# ---- Price list: today's prices, used to plan sales (not part of the gains) -------
+def read_prices(res, headers, body):
+    res.kind = 'prices'
+    asset_i, isin_i, name_i, price_i = find_col(headers, 'asset'), find_col(headers, 'isin'), find_col(headers, 'name'), find_col(headers, 'price')
+    hc = ccy_in_header(at(headers, price_i) or '')
+    pence = hc == 'GBX'
+    ccy_i = find_col(headers, 'priceCcy')
+    lst = []
+    for r in body:
+        if is_blank_row(r.cells):
+            continue
+        res.rows += 1
+        c = r.cells
+        pr = parse_amount(at(c, price_i), full=True)
+        if not pr or not (pr.value > 0):
+            res.skipped.append(O(line=r.line, reason='no price it could read', raw=u16slice(', '.join(c), 0, 100)))
+            continue
+        # Planning works in pounds: a price in another currency is left out rather than misread.
+        ccy = cell(c, ccy_i).upper() or pr.ccy or ('GBP' if hc == 'GBX' else hc) or 'GBP'
+        if ccy != 'GBP' and ccy != 'GBX':
+            res.skipped.append(O(line=r.line, reason='the price is in ' + ccy + ': give prices in pounds', raw=u16slice(', '.join(c), 0, 100)))
+            continue
+        row_pence = pence or ccy == 'GBX'
+        isin, tk, nm = norm_isin(cell(c, isin_i)), cell(c, asset_i), cell(c, name_i)
+        if not isin and norm_isin(tk):
+            isin, tk = norm_isin(tk), ''
+        lst.append(O(isin=isin, ticker=norm_ticker(tk), name=nm,
+                     price=(pr.value if pr.pence else js_div(pr.value, 100)) if (row_pence or pr.pence) else pr.value))
+    res.prices = lst
+    res.notes.append('A price list: used for planning sales, not for the gains.')
+    if not lst:
+        res.error = 'No prices could be read.'
+    return res
 
 
 # ---- Holdings statement: what the broker says you hold --------------------
@@ -2742,7 +2784,7 @@ def planned_txns(ledger, planned, as_of, with_expected):
         end = add_days(p.date, 30)
         for rg in regular_buys(ledger.trades, p.asset, as_of):
             for d in rg.next:
-                if d <= p.date or d > end:
+                if d < p.date or d > end:
                     continue
                 sub = 'vest' if rg.label == 'share-plan release' else 'espp' if rg.label == 'ESPP purchase' else ''
                 q = typical_qty(ledger.trades, p.asset, sub)
@@ -2813,14 +2855,16 @@ def plan_sales(ledger, planned, person, as_of, base=None):
         end = add_days(p.date, 30)
         name = (ledger.assets.get(p.asset) or O()).name or p.asset
         for rg in regular_buys(ledger.trades, p.asset, as_of):
-            hit = [d for d in rg.next if d > p.date and d <= end]
+            hit = [d for d in rg.next if d >= p.date and d <= end]
             if not hit:
                 continue
             head = ('Your ' + rg.label + ' of ' + name + ' comes round every ' + rg.every + ' (last on ' + short_date(rg.last)
-                    + '), so the next one, around ' + short_date(hit[0]) + ', falls inside the 30 days after this sale. The sale would be matched with those new shares instead of the pool. ')
+                    + '), so the next one, around ' + short_date(hit[0]) + ', falls '
+                    + ('on the day of this sale' if hit[0] == p.date else 'inside the 30 days after this sale')
+                    + '. The sale would be matched with those new shares instead of the pool. ')
             plan = ('Pause it until ' + short_date(add_days(p.date, 31)) + ', or make it in an ISA instead.' if rg.label == 'regular purchase'
-                    else 'You cannot move a ' + rg.label + ', so sell on or after ' + short_date(hit[0])
-                    + ' instead: shares received before a sale go into the pool (or are matched the same day), not the 30-day rule.')
+                    else 'You cannot move a ' + rg.label + ', so sell after it, from ' + short_date(add_days(hit[0], 1))
+                    + ': shares received before a sale go into the pool, while shares received the same day or in the 30 days after are matched with it.')
             warnings.append(O(plan=i, asset=p.asset, date=hit[0], kind='regular', text=head + plan))
         for t in ledger.trades:
             if t.asset == p.asset and t.kind == 'buy' and t.date > p.date and t.date <= end:
@@ -3637,6 +3681,18 @@ def run(project, as_of=None):
         ov = (jor(project.accounts, O())).get(r.name)
         r.matchAccount = ov.matches if (truthy(ov) and isinstance(ov, dict) and 'matches' in ov) else guess_statement_account(r, reads)
     match = match_all(ledger)
+    # Prices from a price list, by holding, for planning.
+    price_list = O()
+    for r in reads:
+        if r.kind != 'prices' or not truthy(r.prices):
+            continue
+        for pr in r.prices:
+            for k in jkeys(ledger.assets):
+                a = ledger.assets[k]
+                if ((truthy(pr.isin) and a.isin == pr.isin) or (truthy(pr.ticker) and (a.ticker == pr.ticker or k == 'C:' + pr.ticker))
+                        or (not truthy(pr.ticker) and not truthy(pr.isin) and truthy(pr.name) and name_similarity(pr.name, a.name) >= 0.75)):
+                    price_list[k] = O(price=pr.price, file=r.name)
+                    break
     plan_year = tax_year_of(as_of)
     last_done = tax_year_label(tax_year_start(as_of) - 1)
     # Years with fund income but no sales are summarised too, so the income shows somewhere.
@@ -3667,7 +3723,8 @@ def run(project, as_of=None):
                disposals=len(match.disposals), assets=len(jkeys(match.byAsset)), duplicates=len(ledger.duplicates),
                skipped=sum(len(r.skipped) for r in reads), blocks=len([p for p in problems if p.level == 'block']))
     return O(version=VERSION, asOf=as_of, reads=reads, ledger=ledger, match=match, years=years, yearList=year_list, focusYear=focus, planYear=plan_year,
-             lastDone=last_done, holdings=holdings, reconcile=recon, regular=regular, plan=plan, planInput=plan_input, problems=problems, counts=counts)
+             lastDone=last_done, holdings=holdings, reconcile=recon, regular=regular, plan=plan, planInput=plan_input, problems=problems, counts=counts,
+             priceList=price_list)
 
 
 def headline(res, sample=False):

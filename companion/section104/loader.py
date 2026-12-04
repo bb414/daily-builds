@@ -211,6 +211,25 @@ def load_folder(folder):
     return loaded
 
 
+def unlisted_price_lists(loaded):
+    """With a manifest, only the files it lists are read. Price lists beside it that it
+    does not list (such as data/sample/prices-2026-12-04.csv) are returned as project
+    files, for planning sales; they play no part in the gains."""
+    if loaded.source != 'manifest':
+        return []
+    folder = loaded.path if os.path.isdir(loaded.path) else os.path.dirname(os.path.abspath(loaded.path))
+    listed = set(f.name for f in loaded.project.files)
+    found = []
+    for name in sorted(os.listdir(folder)):
+        full = os.path.join(folder, name)
+        if name.startswith('.') or name.startswith('~$') or not name.lower().endswith(TEXT_EXTENSIONS) or not os.path.isfile(full):
+            continue
+        for f in read_input_file(full, name, Loaded(empty_project(), 'folder', folder)):
+            if f.name not in listed and M.read_file(f.name, f.text).kind == 'prices':
+                found.append(f)
+    return found
+
+
 def load_path(path):
     """Load a folder, project file, manifest or single CSV. Raises InputError."""
     if not path:

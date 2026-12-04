@@ -251,3 +251,9 @@ test('a price list is recognised and used for planning', () => {
   assert.equal(Object.keys(r.priceList).length, 6);
   assert.equal(r.counts.blocks, 0);
 });
+
+test('a price list in pence or pounds is read, one in dollars is left out', () => {
+  const r = S.readFile('p.csv', 'Ticker,Price,Currency\nABC,40,USD\nDEF,410,GBX\nGHI,4.10,GBP\n');
+  assert.deepEqual(r.prices.map((x) => [x.ticker, Math.round(x.price * 100) / 100]), [['DEF', 4.1], ['GHI', 4.1]]);
+  assert.match(r.skipped[0].reason, /in USD/);
+});

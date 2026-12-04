@@ -23,7 +23,7 @@ import textwrap
 
 from . import model as M
 from .jscompat import O
-from .loader import load_path, apply_person, read_text, InputError, OUTPUT_MARKER
+from .loader import load_path, apply_person, read_text, unlisted_price_lists, InputError, OUTPUT_MARKER
 from .report import build_html
 
 EXIT_OK, EXIT_FAIL, EXIT_INPUT = 0, 1, 2
@@ -53,10 +53,13 @@ def tax_year(s):
 
 # ---- Shared steps --------------------------------------------------------------
 
-def prepare(args):
-    """Load the input, apply the person's figures, and run the model."""
+def prepare(args, add=None):
+    """Load the input, apply the person's figures, and run the model.
+    `add(loaded)`, if given, can add files to the project before it runs."""
     loaded = load_path(args.path)
     project = loaded.project
+    if add:
+        add(loaded)
     apply_person(project, getattr(args, 'income', None), getattr(args, 'band_extension', None), getattr(args, 'losses_before', None))
     if not project.files:
         if loaded.unreadable:
@@ -410,8 +413,23 @@ def short_note(note):
 
 
 def cmd_harvest(args):
-    loaded, project, run = prepare(args)
-    entries, notes = read_prices(args.prices)
+    def add_price_lists(loaded):
+        loaded.project.files.extend(unlisted_price_lists(loaded))
+    # --prices comes first; without it, a price list among the files (or beside a manifest) gives the prices.
+    loaded, project, run = prepare(args, None if args.prices else add_price_lists)
+    lists = [r.name for r in run.reads if r.kind == 'prices' and not r.error]
+    if args.prices:
+        entries, notes = read_prices(args.prices)
+        price_of = lambda h: price_for(h, entries)
+    else:
+        if not run.priceList:
+            if lists:
+                raise InputError('None of the prices in %s are for your holdings. Give the prices with --prices prices.csv '
+                                 '(Ticker, ISIN or Name, and a Price column in pounds).' % ', '.join(lists))
+            raise InputError('harvest needs today\'s prices: give --prices prices.csv (Ticker, ISIN or Name, and a Price column in pounds), '
+                             'or put a price list in the folder.')
+        notes = []
+        price_of = lambda h: run.priceList.get(h.asset)
     year = run.years[run.planYear]
     target = args.target if args.target is not None else year.aeaLeft
     fee = args.fee or 0
@@ -421,6 +439,11 @@ def cmd_harvest(args):
     print_notes(loaded)
     for n in notes:
         print('Note: prices file ' + n + '.')
+    if args.prices and lists:
+        print('Note: the prices come from %s (--prices), not from %s.' % (args.prices, ', '.join(lists)))
+    if not args.prices:
+        used = [n for n in lists if any(v.file == n for v in run.priceList.values())]
+        print('Prices from %s (give --prices to use others).' % ', '.join(used))
     print('Tax year %s: net gains so far %s, allowance left %s.' % (run.planYear, M.fmt_money(year.net), M.fmt_money(year.aeaLeft)))
     if args.target is None and target <= 0:
         print('There is no allowance left this tax year, so there is no tax-free gain to take. Use --target to choose a gain anyway.')
@@ -433,11 +456,11 @@ def cmd_harvest(args):
     for h in run.holdings:
         if not (h.qty > 1e-9):
             continue
-        e = price_for(h, entries)
+        e = price_of(h)
         regs = M.regular_buys(run.ledger.trades, h.asset, run.asOf)
         catches = []
         for rg in regs:
-            hit = [d for d in rg.next if sell_date < d <= end]
+            hit = [d for d in rg.next if sell_date <= d <= end]
             if hit:
                 catches.append((rg, hit[0]))
         actual = [t for t in run.ledger.trades if t.asset == h.asset and t.kind == 'buy' and sell_date < t.date <= end]
@@ -604,7 +627,8 @@ def build_parser():
     h = sub.add_parser('harvest', parents=[common, person], help='how much of each holding to sell to use the allowance left',
                        description='For every holding, the number of shares to sell for a gain equal to the annual exempt amount left this tax year '
                        '(or --target), and the regular purchases that would catch the sale under the 30-day rule.')
-    h.add_argument('--prices', required=True, metavar='prices.csv', help='current prices in pounds: Ticker, ISIN or Name, and Price')
+    h.add_argument('--prices', metavar='prices.csv', help='current prices in pounds: Ticker, ISIN or Name, and Price '
+                   '(default: a price list in the folder, such as data/sample/prices-2026-12-04.csv)')
     h.add_argument('--target', type=amount, metavar='N', help='gain to aim for (default: the allowance left this tax year)')
     h.add_argument('--fee', type=amount, metavar='N', help='dealing fee per sale in pounds')
     h.add_argument('--pct', type=amount, metavar='N', help='dealing charge as a percentage of the sale, for example 0.5')

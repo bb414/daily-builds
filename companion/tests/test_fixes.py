@@ -245,13 +245,14 @@ class FixesTest(unittest.TestCase):
                 self.assertTrue(self.read(res, 'constructor.csv')['error'].startswith('No header row found'))
         self.assertEqual(M.name_tokens('Constructor Group plc'), ['constructor', 'group'])
 
-    def test_an_account_column_names_the_file(self):
+    def test_own_layout_files_are_named_after_the_file(self):
         acct = lambda label, typ, src: {'label': label, 'type': typ, 'source': src, 'taxFree': typ != 'GIA'}
         expected = {
-            # Every row says Main dealing ('dealing' is a general account) or Family pension (a pension); the names say nothing.
-            'export_from_2025-01-01_to_2025-12-31.csv': acct('Main dealing', 'GIA', 'the account column'),
-            'family.csv': acct('Family pension', 'SIPP', 'the account column'),
-            # Two different accounts, or no account column: named after the file.
+            # Every row says Main dealing ('dealing' is a general account) or Family pension (a pension), and the file names say
+            # nothing: the column sets the type, and each file is an account named after the file.
+            'export_from_2025-01-01_to_2025-12-31.csv': acct('export_from_2025-01-01_to_2025-12-31', 'GIA', 'the account column'),
+            'family.csv': acct('family SIPP', 'SIPP', 'the account column'),
+            # Two different accounts in the column, or no account column.
             'two-accounts.csv': acct('two-accounts', 'GIA', 'assumed'),
             'rules-then-pool.csv': acct('rules-then-pool', 'GIA', 'assumed'),
         }
@@ -262,7 +263,8 @@ class FixesTest(unittest.TestCase):
                 # The period in the file name is wider than the dates in it (6 Jan to 2 Jun 2025).
                 self.assertEqual(first['span'], {'from': '2025-01-01', 'to': '2025-12-31'})
                 self.assertEqual(self.read(res, 'rules-then-pool.csv')['span'], {'from': '2025-01-06', 'to': '2025-08-01'})
-                self.assertEqual(first['notes'], ['The column "Cost basis" looks like costs but was not used: if it holds fees, choose the columns yourself.'])
+                # Platform charge looks like a cost and was not read; Cost basis and Comments are not costs.
+                self.assertEqual(first['notes'], ['The column "Platform charge" looks like costs but was not used: if it holds fees, choose the columns yourself.'])
                 self.assertEqual(self.read(res, 'two-accounts.csv')['notes'], [])
                 # 'Fees comm' is read as fees: £5 on 100 bought at £1 is £1.05 a share in the pool.
                 self.assertEqual(self.holding(res, 'T:ABC')['cost'], 52.5)
@@ -304,19 +306,56 @@ class FixesTest(unittest.TestCase):
 
     def test_a_regular_purchase_after_a_planned_sale(self):
         # FUND is bought on the 16th from June to November 2026: gaps of 30 and 31 days, so every 31 days, the next around 17 December,
-        # within 30 days of the sale planned for 8 December.
-        text = ('Your regular purchase of FUND comes round every month (last on 16 Nov 2026), so the next one, around 17 Dec 2026, falls inside '
-                'the 30 days after this sale. The sale would be matched with those new shares instead of the pool. Pause it until 8 Jan 2027, '
-                'or make it in an ISA instead.')
+        # within 30 days of the sale planned for 8 December, and on the day of the one planned for 17 December.
+        head = ('Your regular purchase of FUND comes round every month (last on 16 Nov 2026), so the next one, around 17 Dec 2026, falls %s. '
+                'The sale would be matched with those new shares instead of the pool. Pause it until %s, or make it in an ISA instead.')
         for side, res in self.each('fix-plan-regular'):
             with self.subTest(model=side):
-                self.assertEqual([(w['kind'], w['date'], w['text']) for w in res['run']['plan']['warnings']], [('regular', '2026-12-17', text)])
-        # A share-plan release cannot be paused: the sample's planned Larkspur sale is told to wait for it instead.
+                self.assertEqual([(w['plan'], w['kind'], w['date'], w['text']) for w in res['run']['plan']['warnings']], [
+                    (0, 'regular', '2026-12-17', head % ('inside the 30 days after this sale', '8 Jan 2027')),
+                    (1, 'regular', '2026-12-17', head % ('on the day of this sale', '17 Jan 2027'))])
+                # The expected 100 at 90p on 17 December go to the sale that day (same day comes before 30 days): a gain of nothing.
+                # The sale on 8 December is left with the pool at £1, a loss of £10.
+                self.assertEqual([(x['date'], x['gain'], [m['rule'] for m in x['matches']]) for x in res['run']['plan']['results']],
+                                 [('2026-12-08', -10, ['pool']), ('2026-12-17', 0, ['same-day'])])
+        # A share-plan release cannot be paused: the sample's planned Larkspur sale is told to sell after it instead.
         r = M.run(support.sample_project(), support.AS_OF)
         release = [w.text for w in r.plan.warnings if w.kind == 'regular']
         self.assertEqual(len(release), 1)
-        self.assertTrue(release[0].endswith('You cannot move a share-plan release, so sell on or after 15 Dec 2026 instead: shares received before a '
-                                            'sale go into the pool (or are matched the same day), not the 30-day rule.'), release[0])
+        self.assertTrue(release[0].endswith('You cannot move a share-plan release, so sell after it, from 16 Dec 2026: shares received before a sale '
+                                            'go into the pool, while shares received the same day or in the 30 days after are matched with it.'), release[0])
+
+    def test_price_lists(self):
+        # ABC is 610p in the first list and £6.50 in the later one; Gamma by its ISIN at 75p; Delta by its name at 250p;
+        # the coin at £71,000. ZZZ is not held, and QQQ has no price.
+        expected = {'T:ABC': {'price': 6.5, 'file': 'prices-later.csv'}, 'I:GB00B0000001': {'price': 0.75, 'file': 'prices.csv'},
+                    'T:DEF': {'price': 2.5, 'file': 'prices.csv'}, 'C:BTC': {'price': 71000, 'file': 'prices-later.csv'}}
+        for side, res in self.each('fix-price-list'):
+            with self.subTest(model=side):
+                self.assertEqual(res['run']['priceList'], expected)
+                first = self.read(res, 'prices.csv')
+                self.assertEqual((first['kind'], first['layoutLabel'], first.get('error')), ('prices', 'Price list', None))
+                self.assertEqual([(x['ticker'], x['isin'], x['name'], x['price']) for x in first['prices']],
+                                 [('ABC', '', '', 6.1), ('', 'GB00B0000001', '', 0.75), ('', '', 'Delta Mining', 2.5), ('ZZZ', '', '', 1)])
+                self.assertEqual([(x['line'], x['reason']) for x in first['skipped']], [(6, 'no price it could read')])
+                self.assertEqual(res['run']['counts']['blocks'], 0)
+
+    def test_a_planned_sale_on_the_release_day(self):
+        # The sample's 30 Larkspur shares sold on 15 December, the day of the next release, are matched with the released shares
+        # at the planned price: no loss. Sold on the 16th, the release goes into the pool first and the loss stands.
+        for side, res in self.each('fix-release-day'):
+            with self.subTest(model=side):
+                r = res['run']['plan']
+                self.assertEqual([m['rule'] for m in r['results'][0]['matches']], ['same-day'])
+                self.assertAlmostEqual(r['results'][0]['gain'], 0, places=6)
+                text = [w['text'] for w in r['warnings'] if w['kind'] == 'regular'][0]
+                self.assertIn('around 15 Dec 2026, falls on the day of this sale.', text)
+                self.assertIn('You cannot move a share-plan release, so sell after it, from 16 Dec 2026:', text)
+        for side, res in self.each('fix-release-next-day'):
+            with self.subTest(model=side):
+                r = res['run']['plan']
+                self.assertLess(r['results'][0]['gain'], -100)
+                self.assertEqual([w for w in r['warnings'] if w['kind'] == 'regular'], [])
 
 
 if __name__ == '__main__':
