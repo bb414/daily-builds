@@ -208,6 +208,26 @@ for q, (y, m, dd_) in [(1.85, (2024, 6, 3)), (2.10, (2024, 12, 2)), (2.40, (2025
 t212_cash(date(2025, 3, 31), "Interest on cash", 3.12)
 t212.sort(key=lambda r: (r["_d"], r["Time"]))
 
+# The broker's own "Result" on each sale: its average purchase price in this account
+# (before fees) against the sale value. It knows nothing of other accounts or the 30-day rule.
+avg = {}
+for r in t212:
+    tk, act = r.get("Ticker"), r["Action"]
+    if not tk:
+        continue
+    q, val = float(r.get("No. of shares") or 0), 0.0
+    held, cost = avg.get(tk, (0.0, 0.0))
+    fees = float(r.get("Stamp duty reserve tax") or 0) + float(r.get("Currency conversion fee") or 0)
+    if act == "Market buy":
+        avg[tk] = (held + q, cost + float(r["Total"]) - fees)
+    elif act == "Market sell":
+        gross = float(r["Total"]) + fees
+        r["Result"] = "%.2f" % (gross - cost / held * q)
+        r["Currency (Result)"] = "GBP"
+        avg[tk] = (held - q, cost - cost / held * q)
+    elif act == "Stock split open":
+        avg[tk] = (q, cost)
+
 
 def t212_rows(rows):
     return [[r.get(h, "") for h in T212_HEAD] for r in rows]
@@ -248,6 +268,29 @@ ib_trades = [(date(2024, 1, 16), "KSMI", 10), (date(2024, 10, 8), "KSMI", 5), (d
              (date(2025, 1, 21), "OSTR", -60), (date(2025, 5, 6), "OSTR", 80), (date(2025, 12, 9), "OSTR", -80),
              (date(2025, 9, 2), "KSMI", 16)]
 ib_trades.sort()
+# The broker's "Realized P/L" on each sale: first in, first out, in dollars, with
+# commissions, within this account only. (Only Ostler Robotics is sold here.)
+lots, ib_rows = {}, []
+for d, tk, q in ib_trades:
+    price = round(px(ksmi if tk == "KSMI" else ostr, d), 2)
+    fee = -round(max(1.0, abs(q) * 0.005), 2)
+    proceeds = round(-q * price, 2)
+    book = lots.setdefault(tk, [])
+    realised = 0.0
+    if q > 0:
+        book.append([q, -proceeds - fee])
+    else:
+        left, basis = -q, 0.0
+        while left > 1e-9 and book:
+            n, b = book[0]
+            take = min(n, left)
+            basis += b * take / n
+            book[0] = [n - take, b - b * take / n]
+            if book[0][0] <= 1e-9:
+                book.pop(0)
+            left -= take
+        realised = round(proceeds + fee - basis, 2)
+    ib_rows.append((d, tk, q, price, fee, proceeds, realised))
 lines = []
 w = lambda *cells: lines.append(",".join('"%s"' % c if ("," in str(c)) else str(c) for c in cells))
 w("Statement", "Header", "Field Name", "Field Value")
@@ -259,12 +302,9 @@ w("Account Information", "Data", "Name", "Sample Investor")
 w("Account Information", "Data", "Account Type", "Individual")
 w("Account Information", "Data", "Base Currency", "GBP")
 w("Trades", "Header", "DataDiscriminator", "Asset Category", "Currency", "Symbol", "Date/Time", "Quantity", "T. Price", "C. Price", "Proceeds", "Comm/Fee", "Basis", "Realized P/L", "MTM P/L", "Code")
-for d, tk, q in ib_trades:
-    price = round(px(ksmi if tk == "KSMI" else ostr, d), 2)
-    fee = -round(max(1.0, abs(q) * 0.005), 2)
-    proceeds = round(-q * price, 2)
+for d, tk, q, price, fee, proceeds, realised in ib_rows:
     w("Trades", "Data", "Order", "Stocks", "USD", tk, "%s, %02d:%02d:%02d" % (d.isoformat(), rng.randint(14, 20), rng.randint(0, 59), rng.randint(0, 59)),
-      q, "%.2f" % price, "%.2f" % (price * 1.003), "%.2f" % proceeds, "%.2f" % fee, "%.2f" % (-proceeds - fee), "0", "0", "O" if q > 0 else "C")
+      q, "%.2f" % price, "%.2f" % (price * 1.003), "%.2f" % proceeds, "%.2f" % fee, "%.2f" % (-proceeds - fee), "%.2f" % realised, "0", "O" if q > 0 else "C")
 w("Trades", "SubTotal", "", "Stocks", "USD", "KSMI", "", "", "", "", "", "", "", "", "", "")
 w("Trades", "Total", "", "Stocks", "USD", "", "", "", "", "", "", "", "", "", "", "")
 w("Trades", "Data", "Order", "Forex", "GBP", "GBP.USD", "2024-01-15, 09:30:00", "-2000", "1.2702", "", "2540.40", "-1.60", "", "", "", "")
@@ -487,7 +527,14 @@ def xlsx(path, sheets):
             out.append('<row r="%d">%s</row>' % (ri + 1, "".join(cells)))
         out.append("</sheetData></worksheet>")
         sheet_xml.append("".join(out))
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+    class FixedZip(zipfile.ZipFile):
+        """Same bytes on every run: a fixed timestamp on every part."""
+        def writestr(self, name, data, **kw):
+            info = zipfile.ZipInfo(name, date_time=(2026, 11, 30, 9, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            return super().writestr(info, data)
+
+    with FixedZip(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
                    + "".join('<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' % (i + 1) for i in range(len(sheets)))
                    + '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')

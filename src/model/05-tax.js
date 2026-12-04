@@ -58,6 +58,7 @@ function summariseYears(disposals, ledger, person, extraYears, matchRes) {
     var list = disposals.filter(function (d) { return d.taxYear === Y; });
     var cats = {};
     var gains = 0, losses = 0, proceeds = 0, costs = 0, A = 0, B = 0, LA = 0, LB = 0, ruleEffect = 0, shortCount = 0, ruleSales = 0;
+    var bk = { sales: 0, broker: 0, ours: 0 };
     list.forEach(function (d) {
       var ck = d.cls === 'crypto' ? 'crypto' : 'shares';
       var c = cats[ck] || (cats[ck] = { key: ck, count: 0, proceeds: 0, costs: 0, gains: 0, losses: 0 });
@@ -67,6 +68,7 @@ function summariseYears(disposals, ledger, person, extraYears, matchRes) {
       if (d.gain >= 0) { gains += d.gain; c.gains += d.gain; if (after) B += d.gain; else A += d.gain; }
       else { losses -= d.gain; c.losses -= d.gain; if (after) LB -= d.gain; else LA -= d.gain; }
       ruleEffect += d.ruleEffect;
+      if (d.broker !== null && d.broker !== undefined) { bk.sales++; bk.broker += d.broker; bk.ours += d.gain; }
       if (d.short > 0) shortCount++;
       if (d.matches.some(function (m) { return m.rule !== 'pool'; })) ruleSales++;
     });
@@ -119,7 +121,8 @@ function summariseYears(disposals, ledger, person, extraYears, matchRes) {
       proceeds: proceeds, costs: costs, gains: gains, losses: losses, net: net, aea: aea, aeaUsed: aeaUsed, aeaLeft: r2(Math.max(0, aea - Math.max(0, net))),
       bf: r2(bf), bfUsed: bfUsed, taxable: taxable, cf: cf, tax: tax, reasons: reasons, mustReport: must, categories: cats,
       gainsBefore: r2(A), gainsAfter: r2(B), lossesBefore: r2(LA), lossesAfter: r2(LB), ruleEffect: r2(ruleEffect), ruleSales: ruleSales,
-      deadline: filingDeadline(Y), lossDeadline: lossClaimDeadline(Y), dividends: r2(divs), divAllowance: rules.divAllowance, accIncome: r2(accInc), incomplete: incomplete
+      deadline: filingDeadline(Y), lossDeadline: lossClaimDeadline(Y), dividends: r2(divs), divAllowance: rules.divAllowance, accIncome: r2(accInc), incomplete: incomplete,
+      brokerCheck: { sales: bk.sales, broker: r2(bk.broker), ours: r2(bk.ours), diff: r2(bk.ours - bk.broker) }
     };
     bf = cf;
   });

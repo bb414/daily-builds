@@ -139,6 +139,16 @@ function matchAsset(asset, txns) {
     var po = poolOnly[s.date];
     var poolOnlyGain = po ? r2(proceeds - fees - po.cost) : null;
     var accounts = {}; s.txns.forEach(function (t) { accounts[t.account] = 1; });
+    // The broker's own figure, when every trade in this sale has one.
+    var broker = s.txns.every(function (t) { return t.brokerGbp !== null && t.brokerGbp !== undefined; }) ? r2(s.txns.reduce(function (a, t) { return a + t.brokerGbp; }, 0)) : null;
+    var held = {}; txns.forEach(function (t) { if (t.kind === 'buy' && t.date <= s.date) held[t.account] = 1; });
+    var flags = {
+      accounts: Object.keys(held).length,
+      foreign: txns.some(function (t) { return t.ccy && t.ccy !== 'GBP' && (t.kind === 'buy' || t.kind === 'sell') && t.date <= s.date; }),
+      fees: s.fees > 0 || txns.some(function (t) { return t.kind === 'buy' && t.gbpFees > 0 && t.date <= s.date; }),
+      income: incomes.some(function (t) { return t.date <= s.date; }),
+      short: s.short > 0
+    };
     return {
       asset: asset.key, assetName: asset.name, ticker: asset.ticker, cls: asset.cls, date: s.date, taxYear: taxYearOf(s.date),
       qty: s.qty / f, proceeds: proceeds, fees: fees, acqCost: r2(cost), allowable: allowable, gain: gain,
@@ -146,11 +156,31 @@ function matchAsset(asset, txns) {
         perShare: m.qty > 0 ? m.cost / (m.qty / f) : 0 }; }),
       short: short / f, shortProceeds: r2(s.gross - proceeds), txns: s.txns.map(function (t) { return t.id; }), accounts: Object.keys(accounts),
       poolOnlyGain: poolOnlyGain, ruleEffect: poolOnlyGain === null ? 0 : r2(gain - poolOnlyGain),
+      broker: broker, brokerWhy: broker === null ? null : brokerWhy(gain, poolOnlyGain, broker, flags),
       grossTotal: r2(s.gross)
     };
   });
   var lastF = factorAfter('9999-12-31');
   return { asset: asset, disposals: disposals, ledger: ledger, pool: { qty: pool.qty / lastF, cost: r2(pool.cost) }, splits: splits.map(function (s) { return { date: s.date, ratio: s.ratio }; }) };
+}
+
+// Why the broker's figure differs: the matching rules, then pooling, costs and exchange rates.
+function brokerWhy(gain, poolOnly, broker, f) {
+  var diff = r2(gain - broker), out = { diff: diff, rules: 0, rest: 0, reasons: [] };
+  if (Math.abs(diff) < 0.5) { out.reasons.push('The same as your broker\'s figure, give or take rounding.'); return out; }
+  out.rules = poolOnly === null ? 0 : r2(gain - poolOnly);
+  out.rest = r2(diff - out.rules);
+  if (Math.abs(out.rules) >= 0.5) out.reasons.push('The same-day and 30-day rules move ' + fmtMoney(Math.abs(out.rules)) + (out.rules < 0 ? ' off' : ' onto') + ' this sale: a broker matches every sale with its average cost.');
+  if (Math.abs(out.rest) >= 0.5) {
+    var why = [];
+    if (f.accounts > 1) why.push('one pool across ' + f.accounts + ' accounts, where your broker sees only its own');
+    if (f.foreign) why.push('each purchase turned into pounds at its own day\'s rate, where a broker often uses one rate');
+    if (f.fees) why.push('dealing costs and stamp duty counted as allowable costs');
+    if (f.income) why.push('accumulation fund income added to the cost');
+    if (f.short) why.push('shares your files do not show you buying');
+    out.reasons.push(fmtMoney(Math.abs(out.rest)) + ' comes from ' + (why.length ? why.join('; ') : 'the cost your broker used, which these files do not explain') + '.');
+  }
+  return out;
 }
 
 function matchAll(ledgerResult) {

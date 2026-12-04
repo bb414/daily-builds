@@ -73,6 +73,7 @@ class AppInBrowser(unittest.TestCase):
         ctx, page = self.open()
         page.click("#tab-year")
         self.assertIn("Report and pay by 31 January 2027", page.inner_text(".verdict"))
+        self.assertIn("Against your broker's own figures", page.inner_text("#views"))
         self.assertIn("£1,577.45", page.inner_text(".marker"))
         page.fill("#inc-hint >> xpath=preceding-sibling::input", "90000")
         page.dispatch_event("#inc-hint >> xpath=preceding-sibling::input", "change")

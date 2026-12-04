@@ -242,6 +242,10 @@ function buildLedger(reads, project) {
   all.forEach(function (t) {
     if (t.kind === 'split' || t.kind === 'transfer-in' || t.kind === 'transfer-out' || t.kind === 'income') return;
     if (t.kind === 'dividend') { dividends.push(t); return; }
+    if (t.broker !== null && t.brokerCcy && t.brokerCcy !== 'GBP') {
+      var br = t.brokerCcy === t.ccy && t.fx ? { rate: t.fx } : lookupRate(rates, t.brokerCcy, t.date) || (fallback[t.brokerCcy] > 0 ? { rate: +fallback[t.brokerCcy] } : null);
+      t.brokerGbp = br ? r2(t.broker / br.rate) : null;
+    } else if (t.broker !== null) t.brokerGbp = r2(t.broker);
     if (t.gbpGross !== null && t.gbpFees !== null) return;
     var r = lookupRate(rates, t.ccy, t.date), src = 'rates file';
     if (!r && fallback[t.ccy] > 0) { r = { rate: +fallback[t.ccy], date: '' }; src = 'one rate you typed'; approx[t.ccy] = (approx[t.ccy] || 0) + 1; }

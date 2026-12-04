@@ -243,6 +243,8 @@ table.grid tbody tr:hover { background: rgba(99, 226, 213, 0.04); }
 .sale .why li.d30::before { background: var(--rope); }
 .sale .why li.short::before { background: var(--red); }
 .sale .cmp { grid-column: 1 / -1; color: var(--mist); font-size: 0.92rem; margin: 2px 0 0; }
+.sale .broker { grid-column: 1 / -1; font-size: 0.92rem; color: var(--mist); border-left: 3px solid var(--blue); padding: 2px 0 2px 10px; }
+.sale .broker b { color: var(--foam); }
 .mbar { grid-column: 1 / -1; display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--tile); }
 .mbar span { display: block; height: 100%; }
 .mbar .same-day { background: var(--blue); }

@@ -175,3 +175,16 @@ test('income typed in by hand, as a total or per unit', () => {
   const per = S.run(project(base, { manual: { income: [{ asset: 'T:FUND', date: '2024-08-01', perUnit: 0.031 }] } }), { asOf: '2026-12-04' });
   close(per.match.disposals[0].gain, 200 - 31);
 });
+
+test('the brokers\' own figures against the matching rules', () => {
+  const bc = R.years['2025-26'].brokerCheck;
+  assert.equal(bc.sales, 4);
+  assert.ok(Math.abs(bc.diff) > 1);
+  const hb = sale('Harbour Rail', '2024-09-12');
+  assert.ok(hb.broker > hb.gain, 'the broker ignores the 30-day rule');
+  assert.ok(hb.brokerWhy.reasons.some((x) => /30-day rules/.test(x)));
+  const os = sale('Ostler', '2025-12-09');
+  assert.ok(Math.abs(os.brokerWhy.diff) < 0.5, 'dollars at the right rates agree with first in, first out here');
+  const csv = S.computationCSV(R.match.disposals, '2025-26');
+  assert.match(csv.split('\r\n')[0], /Broker's own figure/);
+});

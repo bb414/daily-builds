@@ -221,3 +221,20 @@ test('"Purchase" is a purchase, except in a share plan where it is an ESPP purch
   const plan = S.readFile('plan.csv', file('share-plan-history.csv'));
   assert.equal(plan.txns.filter((t) => t.sub === 'espp').length, 6);
 });
+
+test('the broker\'s own result is read from Trading 212, Interactive Brokers and any Result column', () => {
+  const t = S.readFile('a.csv', file('gia-main-2025-2026.csv'));
+  const sell = t.txns.find((x) => x.kind === 'sell');
+  assert.ok(sell.broker !== null); assert.equal(sell.brokerCcy, 'GBP');
+  const ib = S.readFile('ibkr.csv', file('ibkr-activity-2024-2026.csv'));
+  const ibs = ib.txns.filter((x) => x.kind === 'sell');
+  assert.ok(ibs.every((x) => x.brokerCcy === 'USD' && x.broker !== null));
+  const g = S.readFile('g.csv', 'Date,Type,Ticker,Quantity,Price,Realised P/L (GBP)\n2025-01-02,Buy,ABC,10,1,\n2025-03-03,Sell,ABC,10,2,9.50\n');
+  assert.equal(g.txns[1].broker, 9.5);
+  const r = S.run({ files: [{ name: 'g.csv', text: 'Date,Type,Ticker,Quantity,Price,Fees,Realised P/L (GBP)\n2025-01-02,Buy,ABC,10,1,1,\n2025-01-09,Buy,ABC,10,1,,\n2025-03-03,Sell,ABC,10,2,,10\n2025-03-20,Buy,ABC,5,3,,\n' }] }, { asOf: '2026-12-04' });
+  const d = r.match.disposals[0];
+  assert.equal(d.broker, 10);
+  assert.equal(d.brokerWhy.rules, -9.75);   // 5 matched at £3 a share 17 days later instead of the £1.05 pool average
+  assert.equal(d.brokerWhy.rest, -0.5);     // the £1 fee is half in this sale's cost
+  assert.ok(d.brokerWhy.reasons.some((x) => /30-day/.test(x)) && d.brokerWhy.reasons.some((x) => /stamp duty/.test(x)));
+});

@@ -504,11 +504,13 @@ function saleCard(d, i) {
     d.short ? h('li', { class: 'short' }, qty(d.short) + ' could not be matched: no purchase in your files covers them, so they are left out of the totals. Add the missing export or an opening position.') : null);
   var cmp = d.matches.some(function (m) { return m.rule === '30-day'; }) && d.poolOnlyGain !== null && Math.abs(d.ruleEffect) >= 0.01
     ? h('p', { class: 'cmp' }, 'Matched with the pool alone, the way a broker\'s average-cost figure works, this sale would show ' + money(d.poolOnlyGain) + '. The matching rules move ' + money(Math.abs(d.ruleEffect)) + (d.ruleEffect < 0 ? ' off' : ' onto') + ' this sale\'s gain.') : null;
+  var bk = d.broker !== null && d.broker !== undefined ? h('div', { class: 'broker' }, h('span', null, 'Your broker\'s own figure: ', h('b', null, money(d.broker)),
+    Math.abs(d.brokerWhy.diff) >= 0.5 ? ', so ' + money(Math.abs(d.brokerWhy.diff)) + (d.brokerWhy.diff < 0 ? ' less' : ' more') + ' here. ' : '. '), d.brokerWhy.reasons.join(' ')) : null;
   return h('div', { class: 'sale', style: { '--i': Math.min(i, 12) } },
     h('div', null, h('div', { class: 'sh' }, S.shortDate(d.date) + ': sold ' + qty(d.qty) + ' ' + d.assetName),
       h('div', { class: 'sm' }, 'Sale ' + d.n + ', ' + d.taxYear + ' · proceeds ' + money(d.proceeds) + (d.fees ? ', costs of sale ' + money(d.fees) : '') + ' · allowable costs ' + money(d.allowable) + ' · ' + d.accounts.join(', '))),
     h('div', { class: 'sg' }, h('b', { class: d.gain < 0 ? 'loss' : 'gain' }, money(d.gain)), h('span', { class: 'muted small' }, d.gain < 0 ? 'loss' : 'gain')),
-    bar, why, cmp);
+    bar, why, cmp, bk);
 }
 function ledgerTable(res) {
   var W = { buy: 'Bought', opening: 'Opening position', vest: 'Released (RSU)', espp: 'ESPP purchase', reward: 'Reward', convert: 'From a conversion', sell: 'Sold', split: 'Split', exchange: 'Share exchange', income: 'Accumulation income' };
@@ -612,11 +614,27 @@ function viewYear(el) {
   if (y.rulesAssumed) notes.push(y.rulesAssumed);
   el.appendChild(section('The working', null, h('div', { class: 'cols' }, h('div', { class: 'panel' }, tbl), h('div', null, h('h3', { style: { 'font-size': '1.35rem', 'margin-bottom': '6px' } }, 'Do you have to report?'), reasons,
     notes.map(function (n) { return h('p', { class: 'muted small', style: { 'margin-top': '12px' } }, n); })))));
+  if (y.brokerCheck && y.brokerCheck.sales) el.appendChild(brokerSection(y));
   el.appendChild(section('Year by year', 'Gains and losses in each tax year against that year\'s allowance. Losses not used carry forward to the next year.', yearsChart()));
   el.appendChild(section(null, null, h('p', { class: 'hero-actions' },
     h('button', { type: 'button', class: 'btn rope', onclick: function () { printYear(state.year); } }, 'Print the computation'),
     h('button', { type: 'button', class: 'btn', onclick: function () { exportComputation(state.year); } }, 'Download it as CSV'),
     h('button', { type: 'button', class: 'btn ghost', onclick: function () { copyText(S.summaryText(R, state.year), 'The summary'); } }, 'Copy the summary'))));
+}
+// The broker's own realised figures against the ones worked out with the matching rules.
+function brokerSection(y) {
+  var bc = y.brokerCheck;
+  var list = R.match.disposals.filter(function (d) { return d.taxYear === y.year && d.broker !== null && d.broker !== undefined; });
+  var big = Math.abs(bc.diff) >= 1;
+  return section('Against your broker\'s own figures', 'Exports from Trading 212 and Interactive Brokers carry the broker\'s own result for each sale. It is worked out per account at average cost, so it is not the figure for your return.',
+    h('div', { class: 'sign ' + (big ? 'must' : '') }, h('span', { class: 'st' }, big ? 'Copying your broker\'s figures would be ' + money(Math.abs(bc.diff)) + (bc.diff < 0 ? ' too high' : ' too low') : 'Your broker\'s figures agree'),
+      h('p', null, 'For the ' + plural(bc.sales, 'sale') + ' with a broker\'s figure in ' + y.year + ', the brokers say ' + money(bc.broker) + ' in all, and the matching rules give ' + money(bc.ours) + '.')),
+    h('div', { class: 'tablewrap', style: { 'margin-top': '14px' } }, h('table', { class: 'grid' },
+      h('thead', null, h('tr', null, h('th', null, 'Sale'), h('th', { class: 'r' }, 'Broker says'), h('th', { class: 'r' }, 'Matching rules'), h('th', { class: 'r' }, 'Difference'), h('th', null, 'Why'))),
+      h('tbody', null, list.map(function (d) {
+        return h('tr', null, h('td', null, S.shortDate(d.date), h('div', { class: 'small muted' }, d.assetName)), h('td', { class: 'r num' }, money(d.broker)), h('td', { class: 'r num' }, money(d.gain)),
+          h('td', { class: 'r num' }, money(d.brokerWhy.diff)), h('td', { class: 'small' }, d.brokerWhy.reasons.join(' ')));
+      })))));
 }
 function detailsPanel() {
   var p = state.project, ps = p.person = p.person || {};

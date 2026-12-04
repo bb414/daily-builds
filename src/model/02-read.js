@@ -29,7 +29,8 @@ var SYN = {
   xd: ['exdate', 'xddate', 'exdividenddate', 'xdate', 'exdistributiondate', 'xd'],
   perUnit: ['perunit', 'penceperunit', 'pencepershare', 'amountperunit', 'rateperunit', 'distributionperunit', 'dividendperunit', 'distributionrate',
     'ratepershare', 'pershare', 'accumulationperunit', 'perunitp', 'perunit£', 'distributionperunitp', 'incomeperunit', 'distributionpenceperunit'],
-  asAt: ['asat', 'valuationdate', 'statementdate', 'asof', 'pricedate']
+  asAt: ['asat', 'valuationdate', 'statementdate', 'asof', 'pricedate'],
+  result: ['result', 'realisedpl', 'realizedpl', 'realisedgain', 'realizedgain', 'realisedgainloss', 'realizedgainloss', 'profitloss', 'gainloss', 'realisedprofit', 'pl', 'pnl', 'realisedpnl', 'realizedpnl']
 };
 var FIELD_LABELS = { date: 'date', side: 'buy or sell', asset: 'ticker or symbol', name: 'name', isin: 'ISIN', qty: 'quantity',
   price: 'price', priceCcy: 'currency', fx: 'exchange rate', total: 'total in pounds', fees: 'fees', account: 'account', id: 'reference', fmv: 'market value at vest', ratio: 'split ratio' };
@@ -133,7 +134,8 @@ function looksCrypto(t) { return /^(BTC|ETH|SOL|ADA|XRP|DOGE|DOT|LTC|MATIC|POL|A
 
 function newTxn(base) {
   var t = { id: '', ref: '', file: '', line: 0, date: '', time: '', kind: '', sub: '', isin: '', ticker: '', name: '', cls: 'share',
-    qty: 0, price: null, ccy: 'GBP', gross: null, fees: 0, feesGbp: 0, gbpGross: null, gbpFees: null, fx: null, ratio: null, perUnit: null, amount: null, account: '', note: '' };
+    qty: 0, price: null, ccy: 'GBP', gross: null, fees: 0, feesGbp: 0, gbpGross: null, gbpFees: null, fx: null, ratio: null, perUnit: null, amount: null, account: '', note: '',
+    broker: null, brokerCcy: '', brokerGbp: null };
   for (var k in base) t[k] = base[k];
   return t;
 }
@@ -290,6 +292,9 @@ function rowT212(c, ctx, line) {
   var total = num(c, totI, ctx), tccy = sq.indexOf('total') >= 0 ? (cell(c, sq.indexOf('currencytotal')).toUpperCase() || 'GBP') : 'GBP';
   var t = newTxn({ kind: kind, date: date, time: timePart(cell(c, sq.indexOf('time'))), isin: isin, ticker: ticker, name: name, qty: Math.abs(qty),
     ref: cell(c, sq.indexOf('id')), note: action });
+  // The broker's own result on a sale, kept to compare with the figure worked out here.
+  var bres = kind === 'sell' ? num(c, sq.indexOf('result'), ctx) : null;
+  if (bres !== null) { t.broker = bres; t.brokerCcy = cell(c, sq.indexOf('currencyresult')).toUpperCase() || 'GBP'; }
   if (pccy === 'GBX' || pccy === 'GBP') { t.ccy = 'GBP'; t.price = pccy === 'GBP' ? price : (price === null ? null : price / 100); }
   else { t.ccy = pccy; t.price = price; }
   if (total !== null && tccy === 'GBP') {
@@ -528,6 +533,11 @@ function rowGeneric(c, ctx) {
     ref: cell(c, col('id')), cls: looksCrypto(ticker) ? 'crypto' : 'share', note: sideRaw });
   var acct = cell(c, col('account'));
   if (acct) t.accountRaw = acct;
+  var resI = col('result');
+  if (kind === 'sell' && resI >= 0 && cell(c, resI) !== '') {
+    var rr = parseAmount(cell(c, resI), { full: true, decimalComma: ctx.decimalComma });
+    if (rr) { t.broker = rr.value; t.brokerCcy = rr.ccy || ccyAfter(c, ctx.headers, resI) || ccyInHeader(ctx.headers[resI]) || 'GBP'; }
+  }
   if (price !== null && ccy === 'GBP') {
     t.gross = Math.abs(qty) * price; t.gbpGross = r2(t.gross); t.gbpFees = r2(feesGbp);
   } else if (price !== null && fx) {
@@ -588,6 +598,8 @@ function readIbkr(name, text, opts, res) {
       gross: Math.abs(q) * p, fees: Math.abs(fee), cls: /crypto/i.test(cat) ? 'crypto' : 'share', file: name, line: r.line, id: name + '#' + r.line });
     if (ccy === 'GBP') { t.gbpGross = r2(t.gross); t.gbpFees = r2(t.fees); }
     t._sym = sym;
+    var rpl = q < 0 ? parseAmount(get('Realized P/L')) : null;
+    if (rpl !== null) { t.broker = rpl; t.brokerCcy = ccy; }
     res.txns.push(t);
   });
   res.txns.forEach(function (t) { var i = info[t._sym]; if (i) { t.name = i.name; t.isin = i.isin; } delete t._sym; });

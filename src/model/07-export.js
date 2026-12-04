@@ -26,12 +26,12 @@ function computationCSV(disposals, year) {
     ms.forEach(function (m) {
       rows.push([String(d.n), d.assetName, d.ticker || '', d.cls === 'crypto' ? 'Cryptoasset' : 'Listed share or fund', d.date, d.taxYear,
         first ? numQ(d.qty) : '', first ? d.proceeds : '', first ? d.fees : '', RULE_LABEL[m.rule] || '', m.date || '', numQ(m.qty), m.cost,
-        first ? d.allowable : '', first ? d.gain : '', first && d.short ? numQ(d.short) : '', first ? d.accounts.join('; ') : '']);
+        first ? d.allowable : '', first ? d.gain : '', first && d.short ? numQ(d.short) : '', first ? d.accounts.join('; ') : '', first && d.broker !== null && d.broker !== undefined ? d.broker : '']);
       first = false;
     });
   });
   return toCSV(['Sale', 'Holding', 'Ticker', 'Type', 'Date sold', 'Tax year', 'Quantity sold', 'Proceeds (GBP)', 'Disposal costs (GBP)', 'Matched by', 'Bought on',
-    'Quantity matched', 'Cost of shares matched (GBP)', 'Allowable costs (GBP)', 'Gain or loss (GBP)', 'Quantity not matched', 'Accounts'], rows);
+    'Quantity matched', 'Cost of shares matched (GBP)', 'Allowable costs (GBP)', 'Gain or loss (GBP)', 'Quantity not matched', 'Accounts', "Broker's own figure (GBP)"], rows);
 }
 
 var LEDGER_WHAT = { buy: 'Bought', opening: 'Opening position', vest: 'Share-plan release', espp: 'ESPP purchase', reward: 'Reward received', convert: 'Received in a conversion', sell: 'Sold', split: 'Split',
