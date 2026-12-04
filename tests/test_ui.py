@@ -127,14 +127,14 @@ class AppInBrowser(unittest.TestCase):
         ctx, page = self.open()
         page.click("#tab-out")
         with page.expect_download() as dl:
-            page.click(".out:has-text('The computation for 2025-26') button")
+            page.click(".feature button:has-text('Download the CSV')")
         path = dl.value.path()
         with open(path, encoding="utf-8") as f:
             head = f.readline()
         self.assertTrue(head.startswith("Sale,Holding,Ticker"))
         self.assertIn("saved", page.inner_text("#done"))
         with page.expect_download() as dl:
-            page.click(".out:has-text('Reminders') button")
+            page.click(".out-row:has-text('Reminders') button")
         with open(dl.value.path(), encoding="utf-8") as f:
             self.assertIn("BEGIN:VCALENDAR", f.read())
         with page.expect_download() as dl:
@@ -171,7 +171,7 @@ class AppInBrowser(unittest.TestCase):
         self.assertIn("gia-main-2025-2026.csv", fr.inner_text("#views"))
         fr.click("#tab-out")
         with page.expect_download() as dl:
-            fr.click(".out:has-text('Every year, every sale') button")
+            fr.click(".out-row:has-text('Every year, every sale') button")
         self.assertTrue(os.path.getsize(dl.value.path()) > 100)
         self.assertEqual(self.errors, [])
         ctx.close()

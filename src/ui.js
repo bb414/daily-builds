@@ -354,10 +354,10 @@ function holdingsSection() {
     var trades = R.ledger.trades.filter(function (t) { return t.asset === k && t.kind !== 'split'; }).length;
     var sales = R.match.disposals.filter(function (d) { return d.asset === k; }).length;
     var nm = h('input', { type: 'text', value: a.name, 'aria-label': 'Name for ' + a.name, onchange: function (e) { p.manual.names = p.manual.names || {}; p.manual.names[k] = e.target.value; changed(true); } });
-    return h('tr', null, h('td', null, nm), h('td', null, a.ticker || ''), h('td', { class: 'small muted' }, a.isin || (a.cls === 'crypto' ? 'Cryptoasset' : '')), h('td', { class: 'small' }, a.accounts.join(', ')), h('td', { class: 'r' }, String(trades)), h('td', { class: 'r' }, String(sales)));
+    return h('tr', null, h('td', { class: 'wide' }, nm), h('td', { 'data-l': 'Ticker' }, a.ticker || ''), h('td', { class: 'small muted', 'data-l': 'ISIN' }, a.isin || (a.cls === 'crypto' ? 'Cryptoasset' : '')), h('td', { class: 'small wide', 'data-l': 'Accounts' }, a.accounts.join(', ')), h('td', { class: 'r', 'data-l': 'Trades' }, String(trades)), h('td', { class: 'r', 'data-l': 'Sales' }, String(sales)));
   });
   return section('Holdings', 'Each holding is one Section 104 pool, however many accounts it is held in. Rename any whose file gave only a ticker.',
-    h('div', { class: 'tablewrap' }, h('table', { class: 'grid' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Ticker'), h('th', null, 'ISIN'), h('th', null, 'Accounts'), h('th', { class: 'r' }, 'Trades'), h('th', { class: 'r' }, 'Sales'))), h('tbody', null, rows))));
+    h('div', { class: 'tablewrap' }, h('table', { class: 'grid stack-sm' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Ticker'), h('th', null, 'ISIN'), h('th', null, 'Accounts'), h('th', { class: 'r' }, 'Trades'), h('th', { class: 'r' }, 'Sales'))), h('tbody', null, rows))));
 }
 function addOpeningFor(assetKey) {
   state.openingFor = assetKey;
@@ -437,7 +437,11 @@ function correctionsSection() {
       if (!xf.value || !xd.value || !(r > 0) || (!xt.value && !xtk.value.trim()) || xt.value === xf.value) { toast('Give the old holding, what it became, the date and the ratio.'); return; }
       (man.reorgs = man.reorgs || []).push({ id: 'x' + Date.now(), from: xf.value, to: xt.value, toTicker: xtk.value.trim(), toName: xtk.value.trim(), date: xd.value, ratio: r }); changed(true); toast('Share exchange added: one pool from now on.');
     } }, 'Add exchange'));
-  return section('Corrections', 'For what the files cannot tell: shares bought before your first export, splits your broker did not list, income kept in accumulation funds, and takeovers paid in shares.',
+  var nCor = (man.openings || []).length + (man.splits || []).length + (man.income || []).length + (man.reorgs || []).length;
+  var needed = R.problems.some(function (x) { return x.where === 'match'; }) || state.openingFor;
+  return section('Corrections', null, h('details', { class: 'fold', open: needed ? true : null, style: { 'border-top': '0', 'margin-top': '0' } },
+    h('summary', null, nCor ? plural(nCor, 'correction') + ' entered. Add an opening position, a split, fund income or a takeover' : 'Add an opening position, a split, fund income or a takeover'),
+    h('p', { class: 'section-intro' }, 'For what the files cannot tell: shares bought before your first export, splits your broker did not list, income kept in accumulation funds, and takeovers paid in shares.'),
     h('div', { class: 'cols' },
       h('div', { class: 'panel' }, h('h3', null, 'Opening positions'), h('p', { class: 'muted small' }, 'Shares you held before the earliest export, at their total cost (from an old contract note or statement).'),
         oList.length ? h('ul', { class: 'list' }, oList) : null, oForm),
@@ -447,7 +451,7 @@ function correctionsSection() {
       h('div', { class: 'panel' }, h('h3', null, 'Accumulation fund income'), h('p', { class: 'muted small' }, 'Income kept in accumulation units is taxed as income and added to the cost of your units, so it is not taxed again as a gain. Drop in the fund\'s distribution history (ex-dividend dates and pence per unit) and it is worked out for the units you held, or add one here.'),
         iList.length ? h('ul', { class: 'list' }, iList) : null, iForm),
       h('div', { class: 'panel' }, h('h3', null, 'Takeovers and new tickers'), h('p', { class: 'muted small' }, 'When shares are swapped for shares of another company (or a fund converts to a new class), there is no sale: the pool and its cost carry over to the new holding.'),
-        xList.length ? h('ul', { class: 'list' }, xList) : null, xForm)));
+        xList.length ? h('ul', { class: 'list' }, xList) : null, xForm))));
 }
 function reconcileSection() {
   return section('Checked against your statements', 'What each holdings statement says you own, against what your files add up to on that date. A difference means a missing export or a transfer.',
@@ -491,6 +495,10 @@ function viewMatching(el) {
     el.appendChild(section('The pool for ' + assetName(state.asset), null, poolChart(res)));
   }
   var list = R.match.disposals.filter(function (d) { return (!state.asset || d.asset === state.asset) && (state.matchYear === 'all' || d.taxYear === state.matchYear); });
+  var caught = list.filter(function (d) { return d.matches.some(function (m) { return m.rule === '30-day'; }); });
+  var moved = caught.reduce(function (a, d) { return a + d.ruleEffect; }, 0);
+  if (list.length) el.appendChild(section(null, null, h('div', { class: 'marker' }, h('span', { class: 'fig dark' }, String(caught.length)),
+    h('span', { class: 'cap', html: caught.length ? '<strong>' + esc(plural(caught.length, 'sale')) + ' caught by the 30-day rule</strong> ' + (state.matchYear === 'all' ? 'in all' : 'in ' + esc(state.matchYear)) + ', moving ' + esc(money(Math.abs(moved))) + (moved < 0 ? ' off' : ' onto') + ' the gains compared with the pool alone. Their yellow bars show the shares bought afterwards.' : '<strong>sales caught by the 30-day rule</strong> here: each one is matched with the same day or the pool.' }))));
   var box = h('div', { class: 'panel stagger' });
   if (!list.length) box.appendChild(h('p', { class: 'muted' }, 'No sales of this holding in ' + state.matchYear + '.'));
   list.forEach(function (d, i) { box.appendChild(saleCard(d, i)); });
@@ -531,25 +539,26 @@ function ledgerTable(res) {
 function poolChart(res) {
   var pts = res.ledger.map(function (e) { return { d: S.dayNum(e.date), q: e.poolQty, c: e.poolCost, e: e }; });
   if (!pts.length) return null;
-  var W = 900, H = 260, L = 64, Rr = 16, T = 16, B = 34;
+  var W = chartWidth(), H = W < 600 ? 230 : 260, L = 58, Rr = 12, T = 18, B = 34;
   var d0 = pts[0].d - 10, d1 = Math.max(pts[pts.length - 1].d + 10, S.dayNum(R.asOf));
-  var qmax = Math.max.apply(null, pts.map(function (p) { return p.q; }).concat([1e-9])) * 1.12;
+  var top = Math.max.apply(null, pts.map(function (p) { return p.q; }).concat([1e-9]));
+  var step = niceStep(top, 4), qmax = Math.ceil(top / step) * step * 1.04;
   var x = function (d) { return L + (d - d0) / (d1 - d0) * (W - L - Rr); };
   var y = function (q) { return T + (1 - q / qmax) * (H - T - B); };
   var path = 'M ' + x(d0) + ' ' + y(0), prev = 0;
   pts.forEach(function (p) { path += ' L ' + x(p.d) + ' ' + y(prev) + ' L ' + x(p.d) + ' ' + y(p.q); prev = p.q; });
   path += ' L ' + x(d1) + ' ' + y(prev) + ' L ' + x(d1) + ' ' + y(0) + ' Z';
   var svg = '<defs><linearGradient id="pw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#63e2d5" stop-opacity=".85"/><stop offset="1" stop-color="#0b5161" stop-opacity=".9"/></linearGradient></defs>';
-  for (var k = 0; k <= 4; k++) {
-    var qv = qmax / 1.12 * k / 4, yy = y(qv);
-    svg += '<line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + yy + '" y2="' + yy + '" stroke-dasharray="' + (k ? '3 5' : '') + '"/>';
-    svg += '<text x="' + (L - 8) + '" y="' + (yy + 4) + '" text-anchor="end">' + esc(qty(Math.round(qv * 100) / 100)) + '</text>';
+  for (var qv = 0; qv <= qmax; qv += step) {
+    var yy = y(qv);
+    svg += '<line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + yy + '" y2="' + yy + '" stroke-dasharray="' + (qv ? '3 5' : '') + '"/>';
+    svg += '<text x="' + (L - 8) + '" y="' + (yy + 4) + '" text-anchor="end">' + esc(qty(Math.round(qv * 1e6) / 1e6)) + '</text>';
   }
   var y0 = +S.taxYearBounds(S.taxYearOf(S.addDays(new Date(d0 * 864e5).toISOString().slice(0, 10), 0))).start.slice(0, 4);
   for (var yr = y0; yr <= 2100; yr++) {
     var dd = S.dayNum(yr + '-04-06'); if (dd > d1) break; if (dd < d0) continue;
     svg += '<line class="ax" x1="' + x(dd) + '" x2="' + x(dd) + '" y1="' + T + '" y2="' + (H - B) + '" stroke-dasharray="2 4"/>';
-    svg += '<text x="' + (x(dd) + 4) + '" y="' + (H - B + 18) + '">' + yr + '-' + String((yr + 1) % 100).padStart(2, '0') + '</text>';
+    if (W >= 600 || yr % 2 === 0) svg += '<text x="' + (x(dd) + 4) + '" y="' + (H - B + 18) + '">' + (W < 600 ? String(yr) : yr + '-' + String((yr + 1) % 100).padStart(2, '0')) + '</text>';
   }
   svg += '<path d="' + path + '" fill="url(#pw)"/>';
   pts.forEach(function (p) {
@@ -560,6 +569,12 @@ function poolChart(res) {
   var last = pts[pts.length - 1];
   return h('div', { class: 'chart-wrap' }, h('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Shares of ' + res.asset.name + ' in the pool over time, now ' + qty(last.q), html: svg }),
     h('p', { class: 'chart-cap' }, 'Now in the pool: ' + qty(res.pool.qty) + ' costing ' + money(res.pool.cost) + (res.pool.qty > 1e-9 ? ', or ' + money(res.pool.cost / res.pool.qty) + ' each' : '') + '. Red marks are sales, yellow dots are splits.'));
+}
+// Charts are drawn at the width they will be shown, so their text stays a readable size.
+function chartWidth() { var v = $('views'); return Math.round(Math.min(900, Math.max(330, (v ? v.clientWidth : 900) - 40))); }
+function niceStep(max, n) {
+  var raw = max / n, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), m = raw / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
 }
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
@@ -646,7 +661,7 @@ function coverageChart() {
   if (!cov.length) return null;
   var lo = cov.reduce(function (m, c) { return c.from < m ? c.from : m; }, '9999'), hi = R.asOf;
   var d0 = S.dayNum(lo) - 20, d1 = S.dayNum(hi) + 10;
-  var W = 900, L = 210, rowH = 30, T = 8, H = T + cov.length * rowH + 26;
+  var W = chartWidth(), narrow = W < 600, L = narrow ? 0 : 210, rowH = narrow ? 44 : 30, T = 8, H = T + cov.length * rowH + 26;
   var x = function (iso) { return L + (S.dayNum(iso) - d0) / (d1 - d0) * (W - L - 10); };
   var svg = '';
   for (var yr = +lo.slice(0, 4) - 1; yr <= +hi.slice(0, 4); yr++) {
@@ -655,9 +670,10 @@ function coverageChart() {
   }
   cov.forEach(function (c, i) {
     var yy = T + i * rowH;
-    svg += '<text x="0" y="' + (yy + 19) + '">' + esc(c.account.length > 30 ? c.account.slice(0, 29) + '…' : c.account) + '</text>';
+    svg += '<text x="0" y="' + (yy + (narrow ? 12 : 19)) + '">' + esc(c.account.length > 30 ? c.account.slice(0, 29) + '…' : c.account) + '</text>';
+    var by = narrow ? yy + 18 : yy + 6;
     c.files.forEach(function (f, j) {
-      svg += '<rect x="' + x(f.from) + '" y="' + (yy + 6 + (j % 2) * 3) + '" width="' + Math.max(3, x(f.to) - x(f.from)) + '" height="14" rx="3" fill="' + (j % 2 ? '#3f8f9b' : '#63e2d5') + '" opacity=".85"><title>' + esc(f.file + ': ' + S.shortDate(f.from) + ' to ' + S.shortDate(f.to)) + '</title></rect>';
+      svg += '<rect x="' + x(f.from) + '" y="' + (by + (j % 2) * 3) + '" width="' + Math.max(3, x(f.to) - x(f.from)) + '" height="14" rx="3" fill="' + (j % 2 ? '#3f8f9b' : '#63e2d5') + '" opacity=".85"><title>' + esc(f.file + ': ' + S.shortDate(f.from) + ' to ' + S.shortDate(f.to)) + '</title></rect>';
     });
     c.gaps.forEach(function (g) { svg += '<rect x="' + x(g.from) + '" y="' + (yy + 4) + '" width="' + (x(g.to) - x(g.from)) + '" height="20" fill="none" stroke="#f06a7a" stroke-dasharray="3 3"/>'; });
   });
@@ -672,11 +688,11 @@ function brokerSection(y) {
   return section('Against your broker\'s own figures', 'Exports from Trading 212 and Interactive Brokers carry the broker\'s own result for each sale. It is worked out per account at average cost, so it is not the figure for your return.',
     h('div', { class: 'sign ' + (big ? 'must' : '') }, h('span', { class: 'st' }, big ? 'Copying your broker\'s figures would be ' + money(Math.abs(bc.diff)) + (bc.diff < 0 ? ' too high' : ' too low') : 'Your broker\'s figures agree'),
       h('p', null, 'For the ' + plural(bc.sales, 'sale') + ' with a broker\'s figure in ' + y.year + ', the brokers say ' + money(bc.broker) + ' in all, and the matching rules give ' + money(bc.ours) + '.')),
-    h('div', { class: 'tablewrap', style: { 'margin-top': '14px' } }, h('table', { class: 'grid' },
+    h('div', { class: 'tablewrap', style: { 'margin-top': '14px' } }, h('table', { class: 'grid stack-sm' },
       h('thead', null, h('tr', null, h('th', null, 'Sale'), h('th', { class: 'r' }, 'Broker says'), h('th', { class: 'r' }, 'Matching rules'), h('th', { class: 'r' }, 'Difference'), h('th', null, 'Why'))),
       h('tbody', null, list.map(function (d) {
-        return h('tr', null, h('td', null, S.shortDate(d.date), h('div', { class: 'small muted' }, d.assetName)), h('td', { class: 'r num' }, money(d.broker)), h('td', { class: 'r num' }, money(d.gain)),
-          h('td', { class: 'r num' }, money(d.brokerWhy.diff)), h('td', { class: 'small' }, d.brokerWhy.reasons.join(' ')));
+        return h('tr', null, h('td', { class: 'wide' }, S.shortDate(d.date), h('div', { class: 'small muted' }, d.assetName)), h('td', { class: 'r num', 'data-l': 'Broker says' }, money(d.broker)), h('td', { class: 'r num', 'data-l': 'Matching rules' }, money(d.gain)),
+          h('td', { class: 'r num', 'data-l': 'Difference' }, money(d.brokerWhy.diff)), h('td', { class: 'small wide' }, d.brokerWhy.reasons.join(' ')));
       })))));
 }
 function detailsPanel() {
@@ -694,20 +710,20 @@ function detailsPanel() {
 }
 function yearsChart() {
   var ys = R.yearList;
-  var W = 900, H = 240, L = 70, Rr = 10, T = 14, B = 30;
-  var vmax = 1;
-  ys.forEach(function (y) { var s = R.years[y]; vmax = Math.max(vmax, s.gains, s.losses, s.aea); });
-  vmax *= 1.1;
+  var W = chartWidth(), H = 240, L = 62, Rr = 10, T = 14, B = 30;
+  var vtop = 1;
+  ys.forEach(function (y) { var s = R.years[y]; vtop = Math.max(vtop, s.gains, s.losses, s.aea); });
+  var vstep = niceStep(vtop, 4), vmax = Math.ceil(vtop / vstep) * vstep * 1.04;
   var bw = (W - L - Rr) / ys.length;
   var yv = function (v) { return T + (1 - v / vmax) * (H - T - B); };
   var svg = '';
-  for (var k = 0; k <= 4; k++) { var v = vmax / 1.1 * k / 4; svg += '<line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + yv(v) + '" y2="' + yv(v) + '" stroke-dasharray="' + (k ? '3 5' : '') + '"/><text x="' + (L - 8) + '" y="' + (yv(v) + 4) + '" text-anchor="end">' + esc(money(Math.round(v), true)) + '</text>'; }
+  for (var v = 0; v <= vmax; v += vstep) svg += '<line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + yv(v) + '" y2="' + yv(v) + '" stroke-dasharray="' + (v ? '3 5' : '') + '"/><text x="' + (L - 8) + '" y="' + (yv(v) + 4) + '" text-anchor="end">' + esc(v >= 1000 && W < 600 ? '£' + (v / 1000) + 'k' : money(Math.round(v), true)) + '</text>';
   ys.forEach(function (y, i) {
     var s = R.years[y], x0 = L + i * bw + bw * 0.18, w = bw * 0.3;
     svg += '<rect x="' + x0 + '" y="' + yv(s.gains) + '" width="' + w + '" height="' + (yv(0) - yv(s.gains)) + '" fill="#63e2d5" rx="2"><title>' + esc(y + ' gains ' + money(s.gains)) + '</title></rect>';
     svg += '<rect x="' + (x0 + w + 4) + '" y="' + yv(s.losses) + '" width="' + w + '" height="' + (yv(0) - yv(s.losses)) + '" fill="#f06a7a" rx="2"><title>' + esc(y + ' losses ' + money(s.losses)) + '</title></rect>';
     svg += '<line x1="' + (x0 - 6) + '" x2="' + (x0 + 2 * w + 10) + '" y1="' + yv(s.aea) + '" y2="' + yv(s.aea) + '" stroke="#f2cd4b" stroke-width="2.5"/>';
-    svg += '<text x="' + (x0 + w + 2) + '" y="' + (H - B + 18) + '" text-anchor="middle"' + (y === state.year ? ' style="fill:#e8f6f5;font-weight:700"' : '') + '>' + y + '</text>';
+    svg += '<text x="' + (x0 + w + 2) + '" y="' + (H - B + 18) + '" text-anchor="middle"' + (y === state.year ? ' style="fill:#e8f6f5;font-weight:700"' : '') + '>' + (W < 600 ? y.slice(2) : y) + '</text>';
   });
   return h('div', { class: 'chart-wrap' }, h('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Gains and losses for each tax year with the allowance', html: svg }),
     h('p', { class: 'key', style: { margin: '6px 4px 4px' } }, h('span', null, h('i', { style: { background: 'var(--glow)' } }), 'Gains'), h('span', null, h('i', { style: { background: 'var(--red)' } }), 'Losses'), h('span', null, h('i', { style: { background: 'var(--rope)', height: '3px' } }), 'Annual exempt amount')));
@@ -736,15 +752,15 @@ function viewPlan(el) {
     if (sg && !sg.loss && sg.qty > 0) act = h('button', { type: 'button', class: 'btn small', onclick: function () { addPlan(x.asset, sg.qty, pr); } }, 'Plan: sell ' + qty(sg.qty));
     if (sg && sg.loss) act = h('button', { type: 'button', class: 'btn small ghost', onclick: function () { addPlan(x.asset, x.qty, pr); } }, 'Plan: sell for a loss');
     return [h('tr', null,
-      h('td', null, h('b', null, x.name), h('div', { class: 'small muted' }, qty(x.qty) + ' held at ' + money(x.avg) + ' each')),
-      h('td', null, pin, h('div', { class: 'small muted' }, x.lastDate ? 'Last trade ' + S.shortDate(x.lastDate) : '')),
-      h('td', { class: 'r' }, unreal === null ? '' : signed(unreal)),
-      h('td', null, sg ? (sg.loss ? h('span', { class: 'small' }, 'Selling now realises a loss of ' + money(-sg.gain)) : h('span', { class: 'small' }, sg.all ? 'Sell all ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain) : 'Sell ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain))) : h('span', { class: 'small muted' }, 'Type today\'s price'),
+      h('td', { class: 'wide' }, h('b', null, x.name), h('div', { class: 'small muted' }, qty(x.qty) + ' held at ' + money(x.avg) + ' each')),
+      h('td', { 'data-l': 'Price (£)' }, pin, h('div', { class: 'small muted' }, x.lastDate ? 'Last trade ' + S.shortDate(x.lastDate) : '')),
+      h('td', { class: 'r', 'data-l': 'Gain if all sold' }, unreal === null ? '' : signed(unreal)),
+      h('td', { class: 'wide' }, sg ? (sg.loss ? h('span', { class: 'small' }, 'Selling now realises a loss of ' + money(-sg.gain)) : h('span', { class: 'small' }, sg.all ? 'Sell all ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain) : 'Sell ' + qty(sg.qty) + ' for a gain of ' + money(sg.gain))) : h('span', { class: 'small muted' }, 'Type today\'s price'),
         regs.map(function (g) { return h('div', { class: 'warn-line' }, EVERY[g.every] + ' ' + g.label.replace(/^regular /, '') + ', next about ' + S.shortDate(g.next[0])); })),
-      h('td', null, act))];
+      h('td', { class: 'wide' }, act))];
   });
   el.appendChild(section('What you hold', 'Prices start at your last trade: type today\'s price for a true picture. "Sell" uses the allowance left with no dealing costs.',
-    h('div', { class: 'tablewrap' }, h('table', { class: 'grid' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Price (£)'), h('th', { class: 'r' }, 'Gain if all sold'), h('th', null, 'To use the allowance'), h('th', null, ''))), h('tbody', null, rows)))));
+    h('div', { class: 'tablewrap' }, h('table', { class: 'grid stack-sm' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Price (£)'), h('th', { class: 'r' }, 'Gain if all sold'), h('th', null, 'To use the allowance'), h('th', null, ''))), h('tbody', null, rows)))));
   // Planned sales
   var res = {};
   R.plan.results.forEach(function (d) { res[d.plan] = d; });
@@ -756,16 +772,16 @@ function viewPlan(el) {
     var warns = R.plan.warnings.filter(function (w) { return w.plan === i; });
     var resultCell = d ? h('div', null, signed(d.gain), d.ifPool !== undefined && Math.abs(d.ifPool - d.gain) >= 0.01 ? h('div', { class: 'small warn-line', style: { 'max-width': '15em', 'margin-left': 'auto' } }, 'If no purchase followed it would be ' + money(d.ifPool)) : null) : h('span', { class: 'small muted' }, 'Fill in the row');
     return [h('tr', { class: 'planrow' },
-      h('td', null, asel),
-      h('td', null, h('input', { type: 'date', value: s.date || '', 'aria-label': 'Sale date', onchange: function (e) { upd('date', e.target.value); } })),
-      h('td', null, h('input', { type: 'number', step: 'any', min: '0', value: s.qty || '', style: { width: '100px' }, 'aria-label': 'Quantity to sell', onchange: function (e) { upd('qty', parseFloat(e.target.value) || 0); } })),
-      h('td', null, h('input', { type: 'number', step: 'any', min: '0', value: s.price || '', style: { width: '100px' }, 'aria-label': 'Price per share in pounds', onchange: function (e) { upd('price', parseFloat(e.target.value) || 0); } })),
-      h('td', null, h('input', { type: 'number', step: '0.01', min: '0', value: s.fee || '', style: { width: '80px' }, 'aria-label': 'Dealing cost in pounds', onchange: function (e) { upd('fee', parseFloat(e.target.value) || 0); } })),
-      h('td', { class: 'r' }, resultCell),
+      h('td', { class: 'wide' }, asel),
+      h('td', { 'data-l': 'Date' }, h('input', { type: 'date', value: s.date || '', 'aria-label': 'Sale date', onchange: function (e) { upd('date', e.target.value); } })),
+      h('td', { 'data-l': 'Quantity' }, h('input', { type: 'number', step: 'any', min: '0', value: s.qty || '', style: { width: '100px' }, 'aria-label': 'Quantity to sell', onchange: function (e) { upd('qty', parseFloat(e.target.value) || 0); } })),
+      h('td', { 'data-l': 'Price (£)' }, h('input', { type: 'number', step: 'any', min: '0', value: s.price || '', style: { width: '100px' }, 'aria-label': 'Price per share in pounds', onchange: function (e) { upd('price', parseFloat(e.target.value) || 0); } })),
+      h('td', { 'data-l': 'Costs (£)' }, h('input', { type: 'number', step: '0.01', min: '0', value: s.fee || '', style: { width: '80px' }, 'aria-label': 'Dealing cost in pounds', onchange: function (e) { upd('fee', parseFloat(e.target.value) || 0); } })),
+      h('td', { class: 'r', 'data-l': 'Gain' }, resultCell),
       h('td', null, h('button', { type: 'button', class: 'btn small ghost', 'aria-label': 'Remove this planned sale', onclick: function () { plan.sales.splice(i, 1); changed(true); } }, 'Remove'))),
-    warns.length ? h('tr', null, h('td', { colspan: '7' }, warns.map(function (w) { return h('p', { class: 'warn-line', style: { margin: '0 0 4px' } }, w.text); }))) : null];
+    warns.length ? h('tr', null, h('td', { colspan: '7', class: 'wide' }, warns.map(function (w) { return h('p', { class: 'warn-line', style: { margin: '0 0 4px' } }, w.text); }))) : null];
   });
-  var planTable = plan.sales.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'grid' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Date'), h('th', null, 'Quantity'), h('th', null, 'Price (£)'), h('th', null, 'Costs (£)'), h('th', { class: 'r' }, 'Gain'), h('th', null, ''))), h('tbody', null, prow)))
+  var planTable = plan.sales.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'grid stack-sm' }, h('thead', null, h('tr', null, h('th', null, 'Holding'), h('th', null, 'Date'), h('th', null, 'Quantity'), h('th', null, 'Price (£)'), h('th', null, 'Costs (£)'), h('th', { class: 'r' }, 'Gain'), h('th', null, ''))), h('tbody', null, prow)))
     : h('p', { class: 'muted' }, 'No sales planned yet. Use the buttons above, or add one.');
   var after = yAfter ? h('div', { class: 'figs', style: { 'margin-top': '16px' } },
     h('div', { class: 'f' }, h('b', null, money(yAfter.net)), h('span', null, 'gains less losses in ' + py + ' with the plan')),
@@ -799,22 +815,29 @@ function viewOut(el) {
   if (state.lastDone) { box.classList.add('show'); box.appendChild(h('b', null, state.lastDone.title)); box.appendChild(h('span', null, state.lastDone.text)); }
   el.appendChild(box);
   var has = R.match.disposals.length > 0;
-  var card = function (title, text, label, fn, main) {
-    return h('div', { class: 'out' }, h('h3', null, title), h('p', null, text), h('button', { type: 'button', class: 'btn' + (main ? ' rope' : ''), onclick: fn, disabled: !has && !/project|template/i.test(title) ? true : null }, label));
-  };
-  var ys = h('select', { 'aria-label': 'Tax year for the computation', onchange: function () { state.year = ys.value; renderLanes(); renderView(true); } }, R.yearList.filter(function (x) { return R.years[x].disposals; }).map(function (x) { return h('option', { value: x }, x); }));
+  var ys = h('select', { 'aria-label': 'Tax year for the computation', style: { width: 'auto' }, onchange: function () { state.year = ys.value; renderLanes(); renderView(true); } }, R.yearList.filter(function (x) { return R.years[x].disposals; }).map(function (x) { return h('option', { value: x }, x); }));
   ys.value = y;
-  el.appendChild(section(null, null, h('div', { class: 'form-row', style: { 'max-width': '300px', 'margin-bottom': '18px' } }, h('label', { class: 'field' }, 'Tax year', ys)),
-    h('div', { class: 'outs stagger' },
-      card('The computation for ' + y, 'Every sale in ' + y + ', each match and its cost, and the gain or loss: one row per match, totals on the first row of each sale. Opens in Excel, Numbers or Google Sheets.', 'Download CSV', function () { exportComputation(y); }, true),
-      card('Print the computation', 'A printable working for ' + y + ': the figures for the return, the tax, then every sale with its matches in plain English. Keep it with your records.', 'Print', function () { printYear(y); }),
-      card('Summary to paste', 'The figures for the return and the reasons to report, as plain text for an email to your accountant or your notes.', 'Copy the summary', function () { copyText(S.summaryText(R, y), 'The summary'); done('Summary copied', 'Paste it into an email or your notes. It lists the boxes for the return and every sale.'); }),
-      card('Every year, every sale', 'The computation for all tax years in one file.', 'Download CSV', function () { download('section-104-all-years.csv', S.computationCSV(R.match.disposals, '')); done('section-104-all-years.csv saved', 'Every sale across every tax year, ready for a spreadsheet.'); }),
-      card('The pools, line by line', 'Each holding\'s Section 104 pool through time: every purchase, sale and split with the running quantity and cost. HMRC may ask to see this.', 'Download CSV', function () { download('section-104-pools.csv', S.poolCSV(R.match)); done('section-104-pools.csv saved', 'Keep it with your records: it shows how each average cost was reached.'); }),
-      card('One clean ledger', 'All your exports merged into one tidy file in the template layout, repeats removed and amounts in pounds. Drop it in next year instead of the old exports.', 'Download CSV', function () { download('section-104-ledger.csv', S.ledgerCSV(R.ledger, R.match)); done('section-104-ledger.csv saved', 'Next year, load this file plus the new year\'s exports.'); }),
-      card('Reminders', 'The filing deadline for ' + y + ', a nudge two weeks before, the last day to claim any loss, and your planned sales.', 'Download calendar', function () { var ev = S.remindersFor(R, y).concat(S.planReminders(R)); download('section-104-reminders.ics', S.icsFile(ev, nowStamp()), 'text/calendar'); done('Calendar saved with ' + plural(ev.length, 'reminder'), 'Open section-104-reminders.ics to add them to Google Calendar, Outlook or Apple Calendar.'); }),
-      card('Save the project', 'Your files, corrections, income and plan in one file. Open it here next year and add the new exports.', 'Save project', saveProject),
-      card('The template', 'An empty file in the simplest layout this tool reads, for trades from a broker it does not know or kept by hand.', 'Download template', function () { download('section-104-template.csv', S.templateCSV()); done('Template saved', 'One row per trade: date, buy or sell, ticker, quantity, price, currency and fees.'); }))));
+  var yr = R.years[y] || {};
+  // The one thing most people came for: the computation for the year they are filing.
+  el.appendChild(section(null, null, h('div', { class: 'feature' },
+    h('div', null, h('h3', null, 'The computation for ', ys),
+      h('p', null, has ? plural(yr.disposals || 0, 'sale') + ', each match and its cost, the gain or loss, and the figures for the return. Keep it with your records or send it to your accountant.' : 'Load your exports first.')),
+    h('div', { class: 'feature-acts' },
+      h('button', { type: 'button', class: 'btn rope big', disabled: has ? null : true, onclick: function () { exportComputation(y); } }, 'Download the CSV'),
+      h('button', { type: 'button', class: 'btn', disabled: has ? null : true, onclick: function () { printYear(y); } }, 'Print it'),
+      h('button', { type: 'button', class: 'btn ghost', disabled: has ? null : true, onclick: function () { copyText(S.summaryText(R, y), 'The summary'); done('Summary copied', 'Paste it into an email or your notes. It lists the boxes for the return and every sale.'); } }, 'Copy a summary')))));
+  var row = function (title, text, label, fn, needs) {
+    return h('li', { class: 'out-row' }, h('div', null, h('b', null, title), h('span', { class: 'small muted' }, text)),
+      h('button', { type: 'button', class: 'btn', onclick: fn, disabled: needs && !has ? true : null }, label));
+  };
+  el.appendChild(section('For your records', null, h('ul', { class: 'outs-list stagger' },
+    row('Every year, every sale', 'The computation for all tax years in one CSV.', 'Download', function () { download('section-104-all-years.csv', S.computationCSV(R.match.disposals, '')); done('section-104-all-years.csv saved', 'Every sale across every tax year, ready for a spreadsheet.'); }, true),
+    row('The pools, line by line', 'Each holding\'s pool through time: purchases, sales, splits and fund income, with the running cost. HMRC may ask to see this.', 'Download', function () { download('section-104-pools.csv', S.poolCSV(R.match)); done('section-104-pools.csv saved', 'Keep it with your records: it shows how each average cost was reached.'); }, true),
+    row('One clean ledger', 'All your exports merged into the template layout, repeats removed, amounts in pounds. Load it next year instead of the old exports.', 'Download', function () { download('section-104-ledger.csv', S.ledgerCSV(R.ledger, R.match)); done('section-104-ledger.csv saved', 'Next year, load this file plus the new year\'s exports.'); }, true))));
+  el.appendChild(section('For later', null, h('ul', { class: 'outs-list stagger' },
+    row('Reminders', 'The filing deadline for ' + y + ', a nudge two weeks before, the last day to claim a loss, and your planned sales, for any calendar.', 'Download .ics', function () { var ev = S.remindersFor(R, y).concat(S.planReminders(R)); download('section-104-reminders.ics', S.icsFile(ev, nowStamp()), 'text/calendar'); done('Calendar saved with ' + plural(ev.length, 'reminder'), 'Open section-104-reminders.ics to add them to Google Calendar, Outlook or Apple Calendar.'); }, true),
+    row('Save the project', 'Your files, corrections, income and plan in one file to open here next year.', 'Save', saveProject),
+    row('The template', 'The simplest layout this tool reads, for a broker it does not know or trades kept by hand.', 'Download', function () { download('section-104-template.csv', S.templateCSV()); done('Template saved', 'One row per trade: date, buy or sell, ticker, quantity, price, currency and fees.'); }))));
 }
 function done(title, text) {
   state.lastDone = { title: title, text: text };
@@ -1022,6 +1045,11 @@ function start() {
     e.preventDefault();
     var fl = e.dataTransfer && e.dataTransfer.files;
     if (fl && fl.length) Promise.all(Array.prototype.map.call(fl, readBlob)).then(function (x) { addFiles(flat(x)); });
+  });
+  var lastW = window.innerWidth, rt = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () { if (Math.abs(window.innerWidth - lastW) > 40) { lastW = window.innerWidth; renderView(true); } }, 200);
   });
   window.S104UI = { state: state, result: function () { return R; }, go: go, addFiles: addFiles, loadSample: loadSample, openProject: openProject };
 }
