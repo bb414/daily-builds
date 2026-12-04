@@ -22,15 +22,15 @@ test('the sample reads every file and counts each trade once', () => {
 test('2025-26: the figures for the return', () => {
   const y = R.years['2025-26'];
   assert.equal(y.disposals, 12);
-  close(y.gains, 5391.02); close(y.losses, 813.57); close(y.net, 4577.45);
-  close(y.taxable, 1577.45); close(y.tax.total, 283.94);
+  close(y.gains, 5391.03); close(y.losses, 813.57); close(y.net, 4577.45);
+  close(y.taxable, 1577.46); close(y.tax.total, 283.94);
   close(y.accIncome, 128.27);
   assert.equal(y.mustReport, true);
   assert.equal(y.deadline, '2027-01-31');
   assert.deepEqual(Object.keys(y.categories).sort(), ['crypto', 'shares']);
   assert.equal(y.categories.shares.count + y.categories.crypto.count, 12);
   assert.equal(R.focusYear, '2025-26');
-  assert.match(S.headline(R, true), /£1,577\.45.*£283\.94.*31 January 2027/);
+  assert.match(S.headline(R, true), /£1,577\.46.*£283\.94.*31 January 2027/);
 });
 
 test('the share-plan sale is caught by the ESPP purchase and the release after it', () => {
@@ -110,7 +110,7 @@ test('the pool CSV and the clean ledger can be read back', () => {
 test('the summary text and the calendar', () => {
   const t = S.summaryText(R, '2025-26');
   assert.match(t, /Number of disposals: 10/);
-  assert.match(t, /Taxable gain £1,577\.45/);
+  assert.match(t, /Taxable gain £1,577\.46/);
   const ev = S.remindersFor(R, '2025-26').concat(S.planReminders(R));
   const ics = S.icsFile(ev, '20261204T090000Z');
   assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, ev.length);

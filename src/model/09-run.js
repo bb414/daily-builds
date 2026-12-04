@@ -47,7 +47,7 @@ function run(project, opts) {
   var regular = [];
   Object.keys(ledger.assets).forEach(function (k) { regular = regular.concat(regularBuys(ledger.trades, k, asOf)); });
   var planInput = (project.plan && project.plan.sales) || [];
-  var plan = planSales(ledger, planInput, project.person, asOf);
+  var plan = planSales(ledger, planInput, project.person, asOf, match);
   var yearList = Object.keys(years).sort();
   var focus = years[lastDone] && years[lastDone].disposals ? lastDone : (yearList.filter(function (y) { return years[y].disposals; }).pop() || planYear);
   var problems = ledger.problems.slice();

@@ -194,10 +194,17 @@ function readFile(name, text, opts) {
   if (ord.reason && ord.guessed) res.notes.push('Dates: ' + ord.reason + '.');
   var reader = { t212: rowT212, freetrade: rowFreetrade, hl: rowHL, equity: rowEquity, coinbase: rowCoinbase, generic: rowGeneric, income: rowIncome }[layout];
   var ctx = { headers: headers, sq: headers.map(squash), order: ord.order, name: name, res: res, splits: {}, mapping: opts.mapping || {}, decimalComma: parsed.delimiter === ';' };
+  var colCache = {};
   ctx.col = function (field) {
-    if (ctx.mapping[field]) { var k = headers.indexOf(ctx.mapping[field]); if (k >= 0) return k; }
-    return findCol(headers, field);
+    if (colCache.hasOwnProperty(field)) return colCache[field];
+    var k = -1;
+    if (ctx.mapping[field]) k = headers.indexOf(ctx.mapping[field]);
+    if (k < 0) k = findCol(headers, field);
+    colCache[field] = k;
+    return k;
   };
+  var colsCache = {};
+  ctx.cols = function (field) { return colsCache[field] || (colsCache[field] = findCols(headers, field)); };
   body.forEach(function (r) {
     if (isBlankRow(r.cells)) { res.blank++; return; }
     res.rows++;
@@ -522,7 +529,7 @@ function rowGeneric(c, ctx) {
   if (pr && pr.pence) ccy = 'GBP';
   // Fee columns are in pounds when their name says so, otherwise in the trade's currency.
   var fees = 0, feesGbp = 0;
-  var feeCols = ctx.mapping.fees ? [ctx.headers.indexOf(ctx.mapping.fees)] : findCols(ctx.headers, 'fees');
+  var feeCols = ctx.mapping.fees ? [ctx.headers.indexOf(ctx.mapping.fees)] : ctx.cols('fees');
   feeCols.forEach(function (i) {
     var v = num(c, i, ctx); if (!v) return;
     var fc = ccyAfter(c, ctx.headers, i) || ccyInHeader(ctx.headers[i] || '');

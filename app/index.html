@@ -435,7 +435,7 @@ ul.checks { list-style: none; margin: 10px 0 0; padding: 0; }
 <section class="hero" aria-labelledby="hero-h">
   <div class="hero-copy">
     <h1 id="hero-h"><span class="h1a">Section</span> <span class="h1b">104</span></h1>
-    <p class="hero-detail" id="hero-detail">For the sample investor's 2025-26 tax year, 12 sales come to a taxable gain of <strong>£1,577.45</strong> and about <strong>£283.94</strong> of tax, <span class="due">due by 31 January 2027</span>.</p>
+    <p class="hero-detail" id="hero-detail">For the sample investor's 2025-26 tax year, 12 sales come to a taxable gain of <strong>£1,577.46</strong> and about <strong>£283.94</strong> of tax, <span class="due">due by 31 January 2027</span>.</p>
     <p class="hero-actions">
       <button type="button" class="btn rope big" id="use-own">Work out your own gains</button>
       <button type="button" class="link" id="open-saved">Open a saved project</button>
@@ -1603,10 +1603,17 @@ function readFile(name, text, opts) {
   if (ord.reason && ord.guessed) res.notes.push('Dates: ' + ord.reason + '.');
   var reader = { t212: rowT212, freetrade: rowFreetrade, hl: rowHL, equity: rowEquity, coinbase: rowCoinbase, generic: rowGeneric, income: rowIncome }[layout];
   var ctx = { headers: headers, sq: headers.map(squash), order: ord.order, name: name, res: res, splits: {}, mapping: opts.mapping || {}, decimalComma: parsed.delimiter === ';' };
+  var colCache = {};
   ctx.col = function (field) {
-    if (ctx.mapping[field]) { var k = headers.indexOf(ctx.mapping[field]); if (k >= 0) return k; }
-    return findCol(headers, field);
+    if (colCache.hasOwnProperty(field)) return colCache[field];
+    var k = -1;
+    if (ctx.mapping[field]) k = headers.indexOf(ctx.mapping[field]);
+    if (k < 0) k = findCol(headers, field);
+    colCache[field] = k;
+    return k;
   };
+  var colsCache = {};
+  ctx.cols = function (field) { return colsCache[field] || (colsCache[field] = findCols(headers, field)); };
   body.forEach(function (r) {
     if (isBlankRow(r.cells)) { res.blank++; return; }
     res.rows++;
@@ -1931,7 +1938,7 @@ function rowGeneric(c, ctx) {
   if (pr && pr.pence) ccy = 'GBP';
   // Fee columns are in pounds when their name says so, otherwise in the trade's currency.
   var fees = 0, feesGbp = 0;
-  var feeCols = ctx.mapping.fees ? [ctx.headers.indexOf(ctx.mapping.fees)] : findCols(ctx.headers, 'fees');
+  var feeCols = ctx.mapping.fees ? [ctx.headers.indexOf(ctx.mapping.fees)] : ctx.cols('fees');
   feeCols.forEach(function (i) {
     var v = num(c, i, ctx); if (!v) return;
     var fc = ccyAfter(c, ctx.headers, i) || ccyInHeader(ctx.headers[i] || '');
@@ -2445,12 +2452,14 @@ function matchAsset(asset, txns) {
     a.used.push({ rule: 'same-day', date: s.date, qty: m });
   });
   // 2. The next 30 days, earliest purchase first, earlier sales first.
+  var first = 0;
   diss.forEach(function (s) {
+    while (first < acqs.length && acqs[first].date <= s.date) first++;
     if (s.rem <= 0) return;
     var last = addDays(s.date, 30);
-    for (var i = 0; i < acqs.length && s.rem > 0; i++) {
+    for (var i = first; i < acqs.length && s.rem > 0 && acqs[i].date <= last; i++) {
       var a = acqs[i];
-      if (a.date <= s.date || a.date > last || a.rem <= 0) continue;
+      if (a.rem <= 0) continue;
       var m = Math.min(a.rem, s.rem), c = take(a, m);
       s.rem -= m; if (s.rem < EPS * Math.max(1, s.qty)) s.rem = 0;
       s.matches.push({ rule: '30-day', date: a.date, qty: m, cost: c });
@@ -2519,9 +2528,23 @@ function matchAsset(asset, txns) {
     }
   });
 
+  // What was known about the holding by each sale's date, gathered in one pass (sales are in date order).
+  var seen = { held: {}, nHeld: 0, foreign: false, fees: false, income: false }, ptr = 0;
+  var ordered = txns.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  function upTo(date) {
+    while (ptr < ordered.length && ordered[ptr].date <= date) {
+      var t = ordered[ptr++];
+      if (t.kind === 'buy' && !seen.held[t.account]) { seen.held[t.account] = 1; seen.nHeld++; }
+      if ((t.kind === 'buy' || t.kind === 'sell') && t.ccy && t.ccy !== 'GBP') seen.foreign = true;
+      if (t.kind === 'buy' && t.gbpFees > 0) seen.fees = true;
+      if (t.kind === 'income') seen.income = true;
+    }
+  }
   var disposals = diss.map(function (s) {
+    upTo(s.date);
     var f = factorAfter(s.date);
-    var cost = 0; s.matches.forEach(function (m) { cost += m.cost; });
+    // The sale's cost is the sum of its matches as shown, so the printed working adds up to the penny.
+    var cost = 0; s.matches.forEach(function (m) { cost += r2(m.cost); });
     var short = s.short || 0;
     var frac = s.qty > 0 ? (s.qty - short) / s.qty : 1;
     var proceeds = r2(s.gross * frac), fees = r2(s.fees * frac);
@@ -2532,14 +2555,7 @@ function matchAsset(asset, txns) {
     var accounts = {}; s.txns.forEach(function (t) { accounts[t.account] = 1; });
     // The broker's own figure, when every trade in this sale has one.
     var broker = s.txns.every(function (t) { return t.brokerGbp !== null && t.brokerGbp !== undefined; }) ? r2(s.txns.reduce(function (a, t) { return a + t.brokerGbp; }, 0)) : null;
-    var held = {}; txns.forEach(function (t) { if (t.kind === 'buy' && t.date <= s.date) held[t.account] = 1; });
-    var flags = {
-      accounts: Object.keys(held).length,
-      foreign: txns.some(function (t) { return t.ccy && t.ccy !== 'GBP' && (t.kind === 'buy' || t.kind === 'sell') && t.date <= s.date; }),
-      fees: s.fees > 0 || txns.some(function (t) { return t.kind === 'buy' && t.gbpFees > 0 && t.date <= s.date; }),
-      income: incomes.some(function (t) { return t.date <= s.date; }),
-      short: s.short > 0
-    };
+    var flags = { accounts: seen.nHeld, foreign: seen.foreign, fees: s.fees > 0 || seen.fees, income: seen.income, short: s.short > 0 };
     return {
       asset: asset.key, assetName: asset.name, ticker: asset.ticker, cls: asset.cls, date: s.date, taxYear: taxYearOf(s.date),
       qty: s.qty / f, proceeds: proceeds, fees: fees, acqCost: r2(cost), allowable: allowable, gain: gain,
@@ -2825,12 +2841,28 @@ function plannedTxns(ledger, planned, asOf, withExpected) {
   });
   return extra.concat(expected);
 }
-function planSales(ledger, planned, person, asOf) {
+function planSales(ledger, planned, person, asOf, base) {
   var planYear = taxYearOf(asOf);
+  // Only the holdings with a planned sale are matched again; the rest come from the main result.
   function sim(withExpected) {
     var extra = plannedTxns(ledger, planned, asOf, withExpected);
-    var l2 = Object.assign({}, ledger, { trades: ledger.trades.concat(extra).sort(txnSort) });
-    var m2 = matchAll(l2);
+    var touched = {}; extra.forEach(function (t) { touched[t.asset] = 1; });
+    var m2;
+    if (base && !Object.keys(touched).length) m2 = base;
+    else {
+      var l2 = Object.assign({}, ledger, { trades: ledger.trades.filter(function (t) { return !base || touched[t.asset]; }).concat(extra).sort(txnSort) });
+      var part = matchAll(l2);
+      if (base) {
+        var byAsset = {}; Object.keys(base.byAsset).forEach(function (k) { byAsset[k] = touched[k] ? part.byAsset[k] : base.byAsset[k]; });
+        Object.keys(part.byAsset).forEach(function (k) { byAsset[k] = part.byAsset[k]; });
+        var ds = [];
+        Object.keys(byAsset).sort().forEach(function (k) { ds = ds.concat(byAsset[k].disposals); });
+        ds.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.assetName < b.assetName ? -1 : 1); });
+        // Copies, numbered as a full match would number them, so the main result is untouched.
+        ds = ds.map(function (d, i) { var c = Object.assign({}, d); c.n = i + 1; return c; });
+        m2 = { byAsset: byAsset, disposals: ds };
+      } else m2 = part;
+    }
     return { match: m2, years: summariseYears(m2.disposals, ledger, person, [planYear], m2), expected: extra.filter(function (t) { return t.file === 'Expected'; }) };
   }
   var clean = sim(false), real = sim(true);
@@ -3382,7 +3414,7 @@ function run(project, opts) {
   var regular = [];
   Object.keys(ledger.assets).forEach(function (k) { regular = regular.concat(regularBuys(ledger.trades, k, asOf)); });
   var planInput = (project.plan && project.plan.sales) || [];
-  var plan = planSales(ledger, planInput, project.person, asOf);
+  var plan = planSales(ledger, planInput, project.person, asOf, match);
   var yearList = Object.keys(years).sort();
   var focus = years[lastDone] && years[lastDone].disposals ? lastDone : (yearList.filter(function (y) { return years[y].disposals; }).pop() || planYear);
   var problems = ledger.problems.slice();
@@ -3962,7 +3994,9 @@ function viewMatching(el) {
     h('span', { class: 'cap', html: caught.length ? '<strong>' + esc(plural(caught.length, 'sale')) + ' caught by the 30-day rule</strong> ' + (state.matchYear === 'all' ? 'in all' : 'in ' + esc(state.matchYear)) + ', moving ' + esc(money(Math.abs(moved))) + (moved < 0 ? ' off' : ' onto') + ' the gains compared with the pool alone. Their yellow bars show the shares bought afterwards.' : '<strong>sales caught by the 30-day rule</strong> here: each one is matched with the same day or the pool.' }))));
   var box = h('div', { class: 'panel stagger' });
   if (!list.length) box.appendChild(h('p', { class: 'muted' }, 'No sales of this holding in ' + state.matchYear + '.'));
-  list.forEach(function (d, i) { box.appendChild(saleCard(d, i)); });
+  var cap = state.showAll ? list.length : 150;
+  list.slice(0, cap).forEach(function (d, i) { box.appendChild(saleCard(d, i)); });
+  if (list.length > cap) box.appendChild(h('p', { style: { 'margin-top': '14px' } }, h('button', { type: 'button', class: 'btn', onclick: function () { state.showAll = true; renderView(true); } }, 'Show all ' + list.length + ' sales')));
   el.appendChild(section(plural(list.length, 'sale'), null, keyRow, box));
   if (state.asset) el.appendChild(section('The pool, line by line', null, h('details', { class: 'fold' }, h('summary', null, 'Show every purchase, sale and split for ' + assetName(state.asset)), ledgerTable(R.match.byAsset[state.asset]))));
 }
@@ -4376,6 +4410,7 @@ function addFiles(list) {
     if (i >= 0) p.files[i] = { name: f.name, text: f.text }; else p.files.push({ name: f.name, text: f.text });
   });
   state.view = 'statements';
+  if (list.reduce(function (n, f) { return n + f.text.length; }, 0) > 400000) toast('Reading ' + plural(list.length, 'file') + '…');
   changed(true);
   var readNow = R.reads.filter(function (r) { return list.some(function (f) { return f.name === r.name; }); });
   var bad = readNow.filter(function (r) { return r.error; }).length;

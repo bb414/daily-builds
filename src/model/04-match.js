@@ -54,12 +54,14 @@ function matchAsset(asset, txns) {
     a.used.push({ rule: 'same-day', date: s.date, qty: m });
   });
   // 2. The next 30 days, earliest purchase first, earlier sales first.
+  var first = 0;
   diss.forEach(function (s) {
+    while (first < acqs.length && acqs[first].date <= s.date) first++;
     if (s.rem <= 0) return;
     var last = addDays(s.date, 30);
-    for (var i = 0; i < acqs.length && s.rem > 0; i++) {
+    for (var i = first; i < acqs.length && s.rem > 0 && acqs[i].date <= last; i++) {
       var a = acqs[i];
-      if (a.date <= s.date || a.date > last || a.rem <= 0) continue;
+      if (a.rem <= 0) continue;
       var m = Math.min(a.rem, s.rem), c = take(a, m);
       s.rem -= m; if (s.rem < EPS * Math.max(1, s.qty)) s.rem = 0;
       s.matches.push({ rule: '30-day', date: a.date, qty: m, cost: c });
@@ -128,9 +130,23 @@ function matchAsset(asset, txns) {
     }
   });
 
+  // What was known about the holding by each sale's date, gathered in one pass (sales are in date order).
+  var seen = { held: {}, nHeld: 0, foreign: false, fees: false, income: false }, ptr = 0;
+  var ordered = txns.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  function upTo(date) {
+    while (ptr < ordered.length && ordered[ptr].date <= date) {
+      var t = ordered[ptr++];
+      if (t.kind === 'buy' && !seen.held[t.account]) { seen.held[t.account] = 1; seen.nHeld++; }
+      if ((t.kind === 'buy' || t.kind === 'sell') && t.ccy && t.ccy !== 'GBP') seen.foreign = true;
+      if (t.kind === 'buy' && t.gbpFees > 0) seen.fees = true;
+      if (t.kind === 'income') seen.income = true;
+    }
+  }
   var disposals = diss.map(function (s) {
+    upTo(s.date);
     var f = factorAfter(s.date);
-    var cost = 0; s.matches.forEach(function (m) { cost += m.cost; });
+    // The sale's cost is the sum of its matches as shown, so the printed working adds up to the penny.
+    var cost = 0; s.matches.forEach(function (m) { cost += r2(m.cost); });
     var short = s.short || 0;
     var frac = s.qty > 0 ? (s.qty - short) / s.qty : 1;
     var proceeds = r2(s.gross * frac), fees = r2(s.fees * frac);
@@ -141,14 +157,7 @@ function matchAsset(asset, txns) {
     var accounts = {}; s.txns.forEach(function (t) { accounts[t.account] = 1; });
     // The broker's own figure, when every trade in this sale has one.
     var broker = s.txns.every(function (t) { return t.brokerGbp !== null && t.brokerGbp !== undefined; }) ? r2(s.txns.reduce(function (a, t) { return a + t.brokerGbp; }, 0)) : null;
-    var held = {}; txns.forEach(function (t) { if (t.kind === 'buy' && t.date <= s.date) held[t.account] = 1; });
-    var flags = {
-      accounts: Object.keys(held).length,
-      foreign: txns.some(function (t) { return t.ccy && t.ccy !== 'GBP' && (t.kind === 'buy' || t.kind === 'sell') && t.date <= s.date; }),
-      fees: s.fees > 0 || txns.some(function (t) { return t.kind === 'buy' && t.gbpFees > 0 && t.date <= s.date; }),
-      income: incomes.some(function (t) { return t.date <= s.date; }),
-      short: s.short > 0
-    };
+    var flags = { accounts: seen.nHeld, foreign: seen.foreign, fees: s.fees > 0 || seen.fees, income: seen.income, short: s.short > 0 };
     return {
       asset: asset.key, assetName: asset.name, ticker: asset.ticker, cls: asset.cls, date: s.date, taxYear: taxYearOf(s.date),
       qty: s.qty / f, proceeds: proceeds, fees: fees, acqCost: r2(cost), allowable: allowable, gain: gain,

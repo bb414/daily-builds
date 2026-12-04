@@ -94,12 +94,28 @@ function plannedTxns(ledger, planned, asOf, withExpected) {
   });
   return extra.concat(expected);
 }
-function planSales(ledger, planned, person, asOf) {
+function planSales(ledger, planned, person, asOf, base) {
   var planYear = taxYearOf(asOf);
+  // Only the holdings with a planned sale are matched again; the rest come from the main result.
   function sim(withExpected) {
     var extra = plannedTxns(ledger, planned, asOf, withExpected);
-    var l2 = Object.assign({}, ledger, { trades: ledger.trades.concat(extra).sort(txnSort) });
-    var m2 = matchAll(l2);
+    var touched = {}; extra.forEach(function (t) { touched[t.asset] = 1; });
+    var m2;
+    if (base && !Object.keys(touched).length) m2 = base;
+    else {
+      var l2 = Object.assign({}, ledger, { trades: ledger.trades.filter(function (t) { return !base || touched[t.asset]; }).concat(extra).sort(txnSort) });
+      var part = matchAll(l2);
+      if (base) {
+        var byAsset = {}; Object.keys(base.byAsset).forEach(function (k) { byAsset[k] = touched[k] ? part.byAsset[k] : base.byAsset[k]; });
+        Object.keys(part.byAsset).forEach(function (k) { byAsset[k] = part.byAsset[k]; });
+        var ds = [];
+        Object.keys(byAsset).sort().forEach(function (k) { ds = ds.concat(byAsset[k].disposals); });
+        ds.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.assetName < b.assetName ? -1 : 1); });
+        // Copies, numbered as a full match would number them, so the main result is untouched.
+        ds = ds.map(function (d, i) { var c = Object.assign({}, d); c.n = i + 1; return c; });
+        m2 = { byAsset: byAsset, disposals: ds };
+      } else m2 = part;
+    }
     return { match: m2, years: summariseYears(m2.disposals, ledger, person, [planYear], m2), expected: extra.filter(function (t) { return t.file === 'Expected'; }) };
   }
   var clean = sim(false), real = sim(true);

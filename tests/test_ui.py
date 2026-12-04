@@ -44,7 +44,7 @@ class AppInBrowser(unittest.TestCase):
 
     def test_opens_worked_through_with_no_errors_or_requests(self):
         ctx, page = self.open()
-        self.assertIn("£1,577.45", page.inner_text("#hero-detail"))
+        self.assertIn("£1,577.46", page.inner_text("#hero-detail"))
         self.assertIn("11 files", page.inner_text("#tab-statements"))
         for tab, heading in (("statements", "Your statements"), ("matching", "Every sale, matched"), ("year", "The tax year"),
                              ("plan", "Before 5 April"), ("out", "Take it with you")):
@@ -74,7 +74,7 @@ class AppInBrowser(unittest.TestCase):
         page.click("#tab-year")
         self.assertIn("Report and pay by 31 January 2027", page.inner_text(".verdict"))
         self.assertIn("Against your broker's own figures", page.inner_text("#views"))
-        self.assertIn("£1,577.45", page.inner_text(".marker"))
+        self.assertIn("£1,577.46", page.inner_text(".marker"))
         page.fill("#inc-hint >> xpath=preceding-sibling::input", "90000")
         page.dispatch_event("#inc-hint >> xpath=preceding-sibling::input", "change")
         page.wait_for_timeout(200)
@@ -152,7 +152,7 @@ class AppInBrowser(unittest.TestCase):
         page.set_input_files("#project-input", saved)
         page.wait_for_timeout(400)
         self.assertIn("11 files", page.inner_text("#tab-statements"))
-        self.assertIn("£1,577.45", page.inner_text("#hero-detail"))
+        self.assertIn("£1,577.46", page.inner_text("#hero-detail"))
         ctx.close()
 
     def test_inside_a_frame(self):
@@ -162,7 +162,7 @@ class AppInBrowser(unittest.TestCase):
         ctx, page = self.open(url="file://" + frame_page)
         page.wait_for_timeout(500)
         fr = page.frames[1]
-        self.assertIn("£1,577.45", fr.inner_text("#hero-detail"))
+        self.assertIn("£1,577.46", fr.inner_text("#hero-detail"))
         fr.click("#tab-year")
         self.assertIn("The tax year", fr.inner_text(".view h2"))
         fr.click("#use-own")

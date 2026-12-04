@@ -501,7 +501,9 @@ function viewMatching(el) {
     h('span', { class: 'cap', html: caught.length ? '<strong>' + esc(plural(caught.length, 'sale')) + ' caught by the 30-day rule</strong> ' + (state.matchYear === 'all' ? 'in all' : 'in ' + esc(state.matchYear)) + ', moving ' + esc(money(Math.abs(moved))) + (moved < 0 ? ' off' : ' onto') + ' the gains compared with the pool alone. Their yellow bars show the shares bought afterwards.' : '<strong>sales caught by the 30-day rule</strong> here: each one is matched with the same day or the pool.' }))));
   var box = h('div', { class: 'panel stagger' });
   if (!list.length) box.appendChild(h('p', { class: 'muted' }, 'No sales of this holding in ' + state.matchYear + '.'));
-  list.forEach(function (d, i) { box.appendChild(saleCard(d, i)); });
+  var cap = state.showAll ? list.length : 150;
+  list.slice(0, cap).forEach(function (d, i) { box.appendChild(saleCard(d, i)); });
+  if (list.length > cap) box.appendChild(h('p', { style: { 'margin-top': '14px' } }, h('button', { type: 'button', class: 'btn', onclick: function () { state.showAll = true; renderView(true); } }, 'Show all ' + list.length + ' sales')));
   el.appendChild(section(plural(list.length, 'sale'), null, keyRow, box));
   if (state.asset) el.appendChild(section('The pool, line by line', null, h('details', { class: 'fold' }, h('summary', null, 'Show every purchase, sale and split for ' + assetName(state.asset)), ledgerTable(R.match.byAsset[state.asset]))));
 }
@@ -915,6 +917,7 @@ function addFiles(list) {
     if (i >= 0) p.files[i] = { name: f.name, text: f.text }; else p.files.push({ name: f.name, text: f.text });
   });
   state.view = 'statements';
+  if (list.reduce(function (n, f) { return n + f.text.length; }, 0) > 400000) toast('Reading ' + plural(list.length, 'file') + '…');
   changed(true);
   var readNow = R.reads.filter(function (r) { return list.some(function (f) { return f.name === r.name; }); });
   var bad = readNow.filter(function (r) { return r.error; }).length;
