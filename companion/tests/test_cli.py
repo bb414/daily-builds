@@ -77,7 +77,8 @@ class CliTest(unittest.TestCase):
         # The files hold exactly what the model exports.
         self.assertEqual(self.read('out', 'computation-2025-26.csv'), M.computation_csv(run.match.disposals, '2025-26'))
         self.assertEqual(self.read('out', 'pool-ledger.csv'), M.pool_csv(run.match))
-        self.assertEqual(self.read('out', 'ledger.csv'), M.ledger_csv(run.ledger))
+        self.assertEqual(self.read('out', 'ledger.csv'), M.ledger_csv(run.ledger, run.match))
+        self.assertIn(',Income added to cost,MGEI,GB00B4MGEI22,', self.read('out', 'ledger.csv'))
         self.assertEqual(self.read('out', 'summary-2025-26.txt'), M.summary_text(run, '2025-26'))
         ics = self.read('out', 'reminders.ics')
         self.assertTrue(ics.startswith('BEGIN:VCALENDAR\r\n'))
@@ -103,7 +104,7 @@ class CliTest(unittest.TestCase):
         # The model's headline leads both the screen summary (as plain text) and the page.
         head = M.headline(run, False)
         self.assertEqual(res.stdout.split('\n')[0],
-                         'For your 2025-26 tax year, 12 sales come to a taxable gain of £1,600.17 and about £288.03 of tax, due by 31 January 2027.')
+                         'For your 2025-26 tax year, 12 sales come to a taxable gain of £1,577.45 and about £283.94 of tax, due by 31 January 2027.')
         self.assertIn('<h1>Capital gains report</h1><p class="headline">' + head + '</p>', page)
 
     def test_report_from_a_saved_project_file(self):
@@ -111,7 +112,7 @@ class CliTest(unittest.TestCase):
         self.write('my-project.json', M.project_file(M.to_o(project)))
         res = cli('report', self.path('my-project.json'), '--as-of', support.AS_OF, '--out', self.path('out'), cwd=self.tmp)
         self.assertClean(res, 0)
-        self.assertEqual(self.read('out', 'ledger.csv'), M.ledger_csv(self.sample_run.ledger))
+        self.assertEqual(self.read('out', 'ledger.csv'), M.ledger_csv(self.sample_run.ledger, self.sample_run.match))
         self.assertEqual(self.read('out', 'computation-2025-26.csv'), M.computation_csv(self.sample_run.match.disposals, '2025-26'))
 
     def test_report_options(self):
@@ -185,9 +186,9 @@ class CliTest(unittest.TestCase):
         # A report written inside the folder is not read back in as input.
         res = cli('report', folder, '--as-of', support.AS_OF, '--out', os.path.join(folder, 'report'), cwd=self.tmp)
         self.assertClean(res, 0)
-        self.assertIn('Read 10 files', res.stdout)
+        self.assertIn('Read 11 files', res.stdout)
         res = cli('report', folder, '--as-of', support.AS_OF, '--out', os.path.join(folder, 'report'), cwd=self.tmp)
-        self.assertIn('Read 10 files', res.stdout)
+        self.assertIn('Read 11 files', res.stdout)
 
     # ---- harvest ----
 
@@ -232,7 +233,7 @@ class CliTest(unittest.TestCase):
     def test_merge(self):
         res = cli('merge', support.SAMPLE, '--out', self.path('merged', 'ledger.csv'), cwd=self.tmp)
         self.assertClean(res, 0)
-        self.assertEqual(self.read('merged', 'ledger.csv'), M.ledger_csv(self.sample_run.ledger))
+        self.assertEqual(self.read('merged', 'ledger.csv'), M.ledger_csv(self.sample_run.ledger, self.sample_run.match))
         self.assertIn('Removed as duplicates (7):', res.stdout)
         self.assertIn('my-crypto-log.csv line 8', res.stdout)
         self.assertIn('3 trades in tax-free accounts', res.stdout)

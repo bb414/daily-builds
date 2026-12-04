@@ -152,7 +152,7 @@ def cmd_report(args):
     for y in run.yearList:
         write_file(out, 'computation-%s.csv' % y, M.computation_csv(run.match.disposals, y), written)
     write_file(out, 'pool-ledger.csv', M.pool_csv(run.match), written)
-    write_file(out, 'ledger.csv', M.ledger_csv(run.ledger), written)
+    write_file(out, 'ledger.csv', M.ledger_csv(run.ledger, run.match), written)
     for y in run.yearList:
         write_file(out, 'summary-%s.txt' % y, M.summary_text(run, y), written)
     events = [e for y in run.yearList for e in M.reminders_for(run, y)] + M.plan_reminders(run)
@@ -433,15 +433,19 @@ def cmd_merge(args):
         make_folder(folder)
     try:
         with open(out, 'w', encoding='utf-8', newline='') as fh:
-            fh.write(M.ledger_csv(run.ledger))
+            fh.write(M.ledger_csv(run.ledger, run.match))
     except OSError as e:
         raise InputError('Could not write %s: %s.' % (out, e.strerror or e))
     print_notes(loaded)
     led = run.ledger
-    trades = [t for t in led.trades if t.kind != 'split']
+    n_trades = len([t for t in led.trades if t.kind in ('buy', 'sell')])
+    n_splits = len([t for t in led.trades if t.kind == 'split'])
+    n_income = len([t for t in led.trades if t.kind == 'income'])
     files = len([r for r in run.reads if r.kind == 'trades' and not r.error])
-    print('Merged %d trade%s and %d split%s from %d file%s into %s.' % (len(trades), '' if len(trades) == 1 else 's', len(led.trades) - len(trades),
-                                                                 '' if len(led.trades) - len(trades) == 1 else 's', files, '' if files == 1 else 's', out))
+    parts = ['%d trade%s' % (n_trades, '' if n_trades == 1 else 's'), '%d split%s or exchange%s' % (n_splits, '' if n_splits == 1 else 's', '' if n_splits == 1 else 's')]
+    if n_income:
+        parts.append('%d entr%s of fund income added to cost' % (n_income, 'y' if n_income == 1 else 'ies'))
+    print('Merged %s from %d file%s into %s.' % (', '.join(parts[:-1]) + ' and ' + parts[-1], files, '' if files == 1 else 's', out))
     print()
     if led.duplicates:
         print('Removed as duplicates (%d):' % len(led.duplicates))

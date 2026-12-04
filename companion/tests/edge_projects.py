@@ -283,6 +283,15 @@ TWO_SALES = 'Date,Type,Ticker,Quantity,Price\r\n2025-05-01,Buy,ABC,1000,10\r\n20
 UNKNOWN_MAPPING = {'mapping': {'date': 'When', 'side': 'What', 'asset': 'Thing', 'qty': 'How many', 'price': 'Each'}}
 
 
+FUND_TRADES = ('Date,Type,ISIN,Name,Quantity,Price,Total\r\n2024-01-08,Buy,GB00B0000009,Accumulator Fund Acc,1000,1,\r\n'
+               '2025-05-02,Accumulation income,GB00B0000009,Accumulator Fund Acc,,,12.50\r\n2025-06-02,Sell,GB00B0000009,Accumulator Fund Acc,1000,1.2,\r\n')
+FUND_DISTRIBUTIONS = ('Fund,ISIN,Type,XD date,Distribution (pence per unit)\r\nAccumulator Fund Acc,GB00B0000009,Accumulation,10/04/2025,2.5\r\n'
+                      'Accumulator Fund Inc,GB00B0000010,Income,10/04/2025,2.5\r\nAccumulator Fund Acc,GB00B0000009,Accumulation,01/12/2023,1.0\r\n')
+HAND_FUND = 'Date,Type,Ticker,Quantity,Price\r\n2024-01-08,Buy,FUND,1000,1\r\n2025-06-02,Sell,FUND,1000,1.2\r\n'
+EXCHANGES = ('Date,Type,Ticker,Quantity,Price\r\n2024-01-08,Buy,OLD,100,2\r\n2025-03-03,Sell,NEW,30,1.5\r\n2024-02-01,Buy,REN,10,5\r\n'
+             '2024-03-01,Buy,EAR,10,1\r\n2024-03-02,Buy,LATE,5,1\r\n')
+
+
 def _messy(name):
     import os
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data', 'messy', name), 'rb') as fh:
@@ -311,6 +320,16 @@ def fix_projects():
         ('fix-dup-hand-log', _p([_f('my-log.csv', HAND_LOG), _f('t212-a.csv', T212_BUY)])),
         ('fix-dup-keep', _p([_f('t212-a.csv', T212_BUY), _f('t212-b.csv', T212_BUY)], manual={'keep': {'t212-b.csv#2': True}})),
         ('fix-constructor', _p([_f('constructor.csv', CONSTRUCTOR)])),
+        ('fix-income-file', _p([_f('fund-trades.csv', FUND_TRADES), _f('fund-distributions.csv', FUND_DISTRIBUTIONS),
+                                _f('fund-distributions-copy.csv', FUND_DISTRIBUTIONS.split('\r\n')[0] + '\r\n' + FUND_DISTRIBUTIONS.split('\r\n')[1] + '\r\n')])),
+        ('fix-income-manual-total', _p([_f('trades.csv', HAND_FUND)], manual={'income': [{'asset': 'T:FUND', 'date': '2024-08-01', 'amount': 25}]})),
+        ('fix-income-manual-per-unit', _p([_f('trades.csv', HAND_FUND)], manual={'income': [{'asset': 'T:FUND', 'date': '2024-08-01', 'perUnit': 0.031},
+                                                                                            {'asset': 'T:FUND', 'date': '2024-09-01'}]})),
+        ('fix-exchange', _p([_f('trades.csv', EXCHANGES)], manual={'reorgs': [
+            {'from': 'T:OLD', 'toTicker': 'NEW', 'toName': 'New Holdings plc', 'date': '2025-01-06', 'ratio': 0.5},
+            {'from': 'T:GONE', 'date': '2025-01-06', 'ratio': 2},
+            {'from': 'T:REN', 'toTicker': 'RNW', 'date': '2025-02-01', 'ratio': 1},
+            {'from': 'T:EAR', 'to': 'T:LATE', 'date': '2025-01-10', 'ratio': 2}]})),
         ('fix-headline-no-income', _p([_f('trades.csv', TWO_SALES.format(p=30))])),
         ('fix-headline-losses', _p([_f('trades.csv', TWO_SALES.format(p=15))], person={'income': 30000, 'lossesBefore': 4000})),
     ]

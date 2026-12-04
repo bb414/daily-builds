@@ -30,7 +30,7 @@ from datetime import date as _date
 from functools import cmp_to_key
 
 from .jscompat import (O, to_o, js_str, to_fixed, js_round, js_floor, js_ceil, js_number, num_field,
-                       js_parse_float, truthy, jor, jmin, jmax, js_div, js_mod, at, index_of, jkeys,
+                       js_parse_float, js_parse_int, to_int32, from_char_codes, truthy, jor, jmin, jmax, js_div, js_mod, at, index_of, jkeys,
                        u16len, u16slice, u16key, jlt, is_num, WS_CHARS, S, DOT, NAN, INF,
                        json_stringify, json_parse, UNDEFINED)
 
@@ -562,6 +562,9 @@ SYN = O(
     id=['id', 'orderid', 'reference', 'ref', 'transactionid', 'tradeid', 'dealreference', 'contractnote', 'contractnoteref'],
     fmv=['fmv', 'fairmarketvalue', 'marketvalue', 'vestfmv', 'releasefmv', 'marketprice', 'fmvpershare', 'vestprice'],
     ratio=['ratio', 'splitratio'],
+    xd=['exdate', 'xddate', 'exdividenddate', 'xdate', 'exdistributiondate', 'xd'],
+    perUnit=['perunit', 'penceperunit', 'pencepershare', 'amountperunit', 'rateperunit', 'distributionperunit', 'dividendperunit', 'distributionrate',
+             'ratepershare', 'pershare', 'accumulationperunit', 'perunitp', 'perunit£', 'distributionperunitp', 'incomeperunit', 'distributionpenceperunit'],
     asAt=['asat', 'valuationdate', 'statementdate', 'asof', 'pricedate'],
 )
 FIELD_LABELS = O(date='date', side='buy or sell', asset='ticker or symbol', name='name', isin='ISIN', qty='quantity',
@@ -644,6 +647,7 @@ LAYOUTS = O(
     equity=O(label='Share plan history (RSUs and ESPP)', short='Share plan'),
     coinbase=O(label='Coinbase-style crypto history', short='Coinbase'),
     generic=O(label='Trades in your own layout', short='Trades'),
+    income=O(label='Fund distributions (accumulation income)', short='Distributions'),
     rates=O(label='Exchange rates', short='Rates'),
     holdings=O(label='Holdings statement', short='Holdings'),
 )
@@ -663,6 +667,8 @@ def detect_layout(headers):
         return 'equity'
     if has(sq, 'transactiontype') and has(sq, 'quantitytransacted'):
         return 'coinbase'
+    if find_col_any(sq, 'xd') and any(h in SYN.perUnit or bare(h) in SYN.perUnit for h in sq):
+        return 'income'
     if any(_XUDL.search(h) or _INTOSTERLING.search(h) for h in sq):
         return 'rates'
     if (has_any(sq, ['currencyunitsper£1', 'unitsper£1', 'currencyunitsperpound', 'rate', 'exchangerate', 'spotrate'])
@@ -684,6 +690,7 @@ def find_col_any(sq, field):
 
 _SIDES = [
     (_rx(r'split|consolidat'), 'split'),
+    (_rx(r'income added|accumulation|notional|reinvested income'), 'income'),
     (_rx(r'dividend|distribution'), 'dividend'),
     (_rx(r'lapse|forfeit|cancel'), 'ignore'),
     (_rx(r'sell to cover|^sale|\bsell|\bsold\b|\bsld\b|^s\Z|disposal|short'), 'sell'),
@@ -737,7 +744,7 @@ def looks_crypto(t):
 
 def new_txn(base):
     t = O(id='', ref='', file='', line=0, date='', time='', kind='', sub='', isin='', ticker='', name='', cls='share',
-          qty=0, price=None, ccy='GBP', gross=None, fees=0, feesGbp=0, gbpGross=None, gbpFees=None, fx=None, ratio=None, account='', note='')
+          qty=0, price=None, ccy='GBP', gross=None, fees=0, feesGbp=0, gbpGross=None, gbpFees=None, fx=None, ratio=None, perUnit=None, amount=None, account='', note='')
     for k in base:
         t[k] = base[k]
     return t
@@ -814,7 +821,7 @@ def read_file(name, text, opts=None):
         return read_holdings(res, headers, body, opts)
     res.kind = 'trades'
     # Decide the date order from every date in the file.
-    dc = index_of(headers, opts.mapping.date) if (truthy(opts.mapping) and truthy(opts.mapping.date)) else find_col(headers, 'date')
+    dc = index_of(headers, opts.mapping.date) if (truthy(opts.mapping) and truthy(opts.mapping.date)) else find_col(headers, 'xd' if layout == 'income' else 'date')
     if layout == 'hl':
         dc = find_col(headers, 'date')
     date_vals = [at(r.cells, dc) for r in body] if dc >= 0 else []
@@ -823,7 +830,7 @@ def read_file(name, text, opts=None):
     if order.reason and order.guessed:
         res.notes.append('Dates: ' + order.reason + '.')
     reader = {'t212': row_t212, 'freetrade': row_freetrade, 'hl': row_hl, 'equity': row_equity, 'coinbase': row_coinbase,
-              'generic': row_generic}.get(layout)
+              'generic': row_generic, 'income': row_income}.get(layout)
     ctx = O(headers=headers, sq=[squash(h) for h in headers], order=order.order, name=name, res=res, splits=O(),
             mapping=jor(opts.mapping, O()), decimalComma=parsed.delimiter == ';')
 
@@ -1232,6 +1239,45 @@ def row_coinbase(c, ctx, line=None):
     return money(new_txn(extend(O(kind=kind, qty=abs(qty), note=typ))), gross, abs(jor(fees, 0)))
 
 
+# ---- Fund distributions: accumulation income per unit, by ex-dividend date ----
+# For accumulation units the income stays in the fund, is taxed as income, and is
+# added to the cost of the pool, so it is not taxed again as a gain.
+_HAS_SPACE = _rx(S)
+_INC_PENCE = _rx(r'pence|\(p\)|p\Z', _AI)
+_INC_TYPE = _rx(r'\binc(ome)?\b(?!' + DOT + r'*acc)', _AI)
+_ACC = _rx(r'acc', _AI)
+
+
+def row_income(c, ctx, line=None):
+    sq, xd_i, pu_i = ctx.sq, find_col(ctx.headers, 'xd'), -1
+    for i, h in enumerate(sq):
+        if h in SYN.perUnit or bare(h) in SYN.perUnit:
+            pu_i = i
+            break
+    date = parse_date(cell(c, xd_i), ctx.order)
+    if not date:
+        return O(skip='no ex-dividend date it could read')
+    raw = cell(c, pu_i)
+    amt = parse_amount(raw, full=True, decimal_comma=bool(ctx.decimalComma))
+    if not amt or not (amt.value > 0):
+        return O(skip='no amount per unit')
+    pence = amt.pence or bool(_INC_PENCE.search(clean(at(ctx.headers, pu_i)))) or ccy_in_header(at(ctx.headers, pu_i)) == 'GBX'
+    typ = cell(c, find_col(ctx.headers, 'side'))
+    if typ and _INC_TYPE.search(typ) and not _ACC.search(typ):
+        return O(cash=True)
+    isin, tk, nm = norm_isin(cell(c, find_col(ctx.headers, 'isin'))), cell(c, find_col(ctx.headers, 'asset')), cell(c, find_col(ctx.headers, 'name'))
+    if not isin and norm_isin(tk):
+        isin = norm_isin(tk)
+        tk = ''
+    if _HAS_SPACE.search(tk) and u16len(tk) > 8:
+        nm = nm or tk
+        tk = ''
+    if not isin and not tk and not nm:
+        return O(skip='no fund named')
+    return new_txn(O(kind='income', date=date, isin=isin, ticker=norm_ticker(tk), name=nm or tk,
+                     perUnit=amt.value / 100 if (pence and not amt.pence) else amt.value, note='Accumulation income'))
+
+
 # ---- Any other layout: columns found by name, or chosen by the user --------
 _GEN_RATIO = _rx(r'^([\d.]+)' + S + r'*(?:[:/]|for)' + S + r'*([\d.]+)\Z', _AI)
 
@@ -1251,7 +1297,9 @@ def row_generic(c, ctx, line=None):
         kind = 'sell'
     isin = norm_isin(cell(c, col('isin')))
     ticker_raw = cell(c, col('asset'))
-    ticker, name = norm_ticker(ticker_raw), cell(c, col('name')) or ticker_raw
+    # A 'ticker' column holding several words is really a name (HARBOUR RAIL PLC ORD 10P).
+    wordy = bool(_HAS_SPACE.search(ticker_raw)) and u16len(ticker_raw) > 8
+    ticker, name = '' if wordy else norm_ticker(ticker_raw), cell(c, col('name')) or ticker_raw
     if not isin and norm_isin(ticker_raw):
         isin = norm_isin(ticker_raw)
         ticker = ''
@@ -1262,6 +1310,11 @@ def row_generic(c, ctx, line=None):
     if kind == 'dividend':
         dv = num(c, col('total'), ctx)
         return new_txn(O(kind='dividend', date=date, isin=isin, ticker=ticker, name=name, gbpGross=abs(jor(dv, 0))))
+    if kind == 'income':
+        ia = parse_amount(cell(c, col('total')), decimal_comma=bool(ctx.decimalComma))
+        if not (abs(jor(ia, 0)) > 0):
+            return O(skip='income added to cost needs an amount in pounds')
+        return new_txn(O(kind='income', date=date, isin=isin, ticker=ticker, name=name, amount=r2(abs(ia)), note=side_raw))
     if kind == 'split':
         ratio_raw = cell(c, col('ratio')) or cell(c, col('qty'))
         rm = _GEN_RATIO.match(ratio_raw)
@@ -1548,11 +1601,14 @@ def read_holdings(res, headers, body, opts=None):
         if q is None:
             res.skipped.append(O(line=r.line, reason='no quantity it could read', raw=u16slice(', '.join(c), 0, 100)))
             continue
-        isin, tk = norm_isin(cell(c, isin_i)), cell(c, asset_i)
+        isin, tk, nm = norm_isin(cell(c, isin_i)), cell(c, asset_i), cell(c, name_i)
         if not isin and norm_isin(tk):
             isin = norm_isin(tk)
             tk = ''
-        lst.append(O(line=r.line, isin=isin, ticker=norm_ticker(tk), name=cell(c, name_i), qty=q))
+        if _HAS_SPACE.search(tk) and u16len(tk) > 8:
+            nm = nm or tk
+            tk = ''
+        lst.append(O(line=r.line, isin=isin, ticker=norm_ticker(tk), name=nm, qty=q))
         if date_i >= 0:
             d = parse_date(cell(c, date_i), 'dmy')
             if d:
@@ -1660,7 +1716,7 @@ def merge_rates(reads):
     return out
 
 
-KIND_ORDER = {'split': 0, 'buy': 1, 'transfer-in': 2, 'sell': 3, 'transfer-out': 4, 'dividend': 5}
+KIND_ORDER = {'split': 0, 'income': 0.5, 'buy': 1, 'transfer-in': 2, 'sell': 3, 'transfer-out': 4, 'dividend': 5}
 
 
 def txn_sort(a, b):
@@ -1729,6 +1785,13 @@ def build_ledger(reads, project=None):
         all_.append(new_txn(O(kind='split', date=s.date, ticker=norm_ticker(jor(s.ticker, '')), isin=norm_isin(jor(s.isin, '')), name=jor(s.name, ''),
                               ratio=num_field(s, 'ratio'), file='Corrections', line=i + 1, id='split-' + js_str(jor(s.id, i)), note='Split added by you',
                               presetAsset=jor(s.asset, ''))))
+    for i, o in enumerate(jor(man.income, [])):
+        if not truthy(o.date) or not truthy(o.asset) or not (num_field(o, 'perUnit') > 0 or num_field(o, 'amount') > 0):
+            problems.append(O(level='warn', where='corrections', text='Fund income ' + js_str(i + 1) + ' needs a holding, a date and an amount.'))
+            continue
+        all_.append(new_txn(O(kind='income', date=o.date, presetAsset=o.asset, perUnit=num_field(o, 'perUnit') if num_field(o, 'perUnit') > 0 else None,
+                              amount=r2(num_field(o, 'amount')) if num_field(o, 'amount') > 0 else None, file='Corrections', line=i + 1,
+                              id='income-' + js_str(jor(o.id, i)), note='Accumulation income added by you')))
     all_ = [t for t in all_ if not truthy(t.ignored)]
 
     # 3. Recognise each holding across files: by ISIN, then ticker, then name.
@@ -1843,6 +1906,29 @@ def build_ledger(reads, project=None):
             merge_groups(p0, p1)
             decisions.append(O(text=display_name(groups[p0]) + ' and ' + js_str(jor(at(p, 2), p1)) + ' are treated as one holding, as you chose.',
                                keys=[p1, p0], undo='unmerge'))
+    # Share exchanges (a takeover paid in shares, a new ticker, a fund conversion): the old
+    # holding's pool carries over to the new one, with no disposal, at the ratio given.
+    for i, o in enumerate(jor(man.reorgs, [])):
+        ratio, frm = num_field(o, 'ratio'), o.get('from')
+        if not truthy(frm) or frm not in groups or not truthy(o.date) or not (ratio > 0):
+            if truthy(frm):
+                problems.append(O(level='warn', where='corrections', text='Share exchange ' + js_str(i + 1) + ' needs the old holding, a date and a ratio.'))
+            continue
+        to = o.to if (truthy(o.to) and o.to in groups) else ''
+        from_name = display_name(groups[frm])
+        if not to:
+            to = 'T:' + (norm_ticker(jor(o.toTicker, '')) or 'NEW' + js_str(i + 1))
+            if to not in groups:
+                group(to, O(cls=groups[frm].cls, ticker=norm_ticker(jor(o.toTicker, '')), name=jor(o.toName, o.toTicker, from_name + ' (new)'),
+                            file='Corrections', account='', taxFree=False))
+        early = len([t for t in all_ if t.asset == to and t.date <= o.date and t.kind in ('buy', 'sell')])
+        if early and not near(ratio, 1):
+            problems.append(O(level='warn', where='corrections', text=display_name(groups[to]) + ' has trades on or before the exchange date, which the ratio would scale too. Check the exchange.'))
+        merge_groups(to, frm)
+        all_.append(new_txn(O(kind='split', sub='exchange', date=o.date, asset=to, ratio=ratio, file='Corrections', line=i + 1,
+                              id='exchange-' + js_str(jor(o.id, i)),
+                              note=from_name + ' exchanged for ' + display_name(groups[to]) + ('' if near(ratio, 1) else ', ' + fmt_qty(ratio) + ' new for each old'))))
+        decisions.append(O(text=from_name + ' became ' + display_name(groups[to]) + ' on ' + short_date(o.date) + ': one pool, as you entered.'))
     suggestions = [s for s in suggestions if s.a in groups and s.b in groups]
     kept_all = []
     for t in all_:
@@ -1860,6 +1946,14 @@ def build_ledger(reads, project=None):
         layout_of[r.name] = r.layout
     all_.sort(key=TXN_KEY)
     for t in all_:
+        if t.kind == 'income':
+            ik = 'I|' + t.asset + '|' + t.date
+            if seen_sig.get(ik):
+                duplicates.append(O(txn=t, of=seen_sig[ik]))
+                continue
+            seen_sig[ik] = t
+            kept.append(t)
+            continue
         if t.kind == 'split':
             # Brokers date the same split a few days apart: one split per holding and ratio within ten days.
             twin = next((k for k in kept if k.kind == 'split' and k.asset == t.asset and near(k.ratio, t.ratio, 1e-9)
@@ -1892,7 +1986,7 @@ def build_ledger(reads, project=None):
     fx_needed, approx = O(), O()
     fallback = jor(man.fx, O())
     for t in all_:
-        if t.kind in ('split', 'transfer-in', 'transfer-out'):
+        if t.kind in ('split', 'transfer-in', 'transfer-out', 'income'):
             continue
         if t.kind == 'dividend':
             dividends.append(t)
@@ -1926,7 +2020,7 @@ def build_ledger(reads, project=None):
         problems.append(O(level='warn', where='rates', text=js_str(approx[c]) + ' ' + c + ' trade' + ('s use' if approx[c] > 1 else ' uses')
                           + ' the single rate you typed, not the rate on the day. Fine for a rough answer; use daily rates for your return.'))
 
-    trades = [t for t in all_ if t.kind in ('buy', 'sell', 'split') and not truthy(t.needsFx)]
+    trades = [t for t in all_ if t.kind in ('buy', 'sell', 'split', 'income') and not truthy(t.needsFx)]
     for t in all_:
         if t.kind == 'transfer-in' or t.kind == 'transfer-out':
             transfers.append(t)
@@ -1973,6 +2067,7 @@ RULE_LABEL = O(**{'same-day': 'Same day', '30-day': 'Next 30 days', 'pool': 'Sec
 
 def match_asset(asset, txns):
     splits = [O(date=t.date, ratio=t.ratio, txn=t) for t in txns if t.kind == 'split']
+    incomes = [t for t in txns if t.kind == 'income']
 
     def factor_after(date):
         f = 1
@@ -2069,13 +2164,33 @@ def match_asset(asset, txns):
         events.append(O(date=s.date, k=2, s=s))
     for sp in splits:
         events.append(O(date=sp.date, k=0, sp=sp))
+    for t in incomes:
+        events.append(O(date=t.date, k=0.5, inc=t))
     events.sort(key=lambda e: (e.date, e.k))
     for e in events:
         f = factor_after(e.date)
         if e.k == 0:
-            ledger.append(O(date=e.date, what='split', ratio=e.sp.ratio, qty=0, cost=0, poolQty=js_div(pool.qty, f), poolCost=pool.cost,
-                            note='Split: every share became ' + fmt_qty(e.sp.ratio) + '. The pool keeps its cost and now holds '
-                            + fmt_qty(js_div(pool.qty, f)) + ' shares.'))
+            ex = e.sp.txn.sub == 'exchange'
+            ledger.append(O(date=e.date, what='exchange' if ex else 'split', ratio=e.sp.ratio, qty=0, cost=0, poolQty=js_div(pool.qty, f), poolCost=pool.cost,
+                            note=(e.sp.txn.note + '. The pool keeps its cost and now holds ' + fmt_qty(js_div(pool.qty, f)) + '.') if ex else
+                            ('Split: every share became ' + fmt_qty(e.sp.ratio) + '. The pool keeps its cost and now holds ' + fmt_qty(js_div(pool.qty, f)) + ' shares.')))
+            continue
+        if e.k == 0.5:
+            # Units held on the ex-dividend date are the pool before that day's purchases.
+            units = js_div(pool.qty, f)
+            amt = e.inc.amount if e.inc.amount is not None else r2(units * e.inc.perUnit)
+            if not (units > EPS):
+                amt = 0
+            pool.cost += amt
+            if units > EPS:
+                if truthy(e.inc.perUnit):
+                    note = (fmt_money(amt) + ' of accumulation income (' + js_str(js_round(e.inc.perUnit * 1e6) / 1e4) + 'p a unit on ' + fmt_qty(units)
+                            + ' units) added to the cost.')
+                else:
+                    note = fmt_money(amt) + ' of accumulation income added to the cost.'
+            else:
+                note = 'No units in the pool on this date, so nothing is added.'
+            ledger.append(O(date=e.date, what='income', qty=0, cost=amt, poolQty=units, poolCost=pool.cost, txns=[e.inc.id], note=note))
             continue
         if e.k == 1:
             a = e.a
@@ -2112,6 +2227,9 @@ def match_asset(asset, txns):
     # The same sales matched to the pool only, to show what the rules changed.
     p2, pool_only = O(qty=0, cost=0), {}
     for e in events:
+        if e.k == 0.5 and p2.qty > EPS:
+            f2 = factor_after(e.date)
+            p2.cost += e.inc.amount if e.inc.amount is not None else r2(js_div(p2.qty, f2) * e.inc.perUnit)
         if e.k == 1:
             p2.qty += e.a.qty
             p2.cost += e.a.cost
@@ -2255,7 +2373,7 @@ def year_span(labels):
     return out
 
 
-def summarise_years(disposals, ledger, person=None, extra_years=None):
+def summarise_years(disposals, ledger, person=None, extra_years=None, match_res=None):
     person = person if person is not None else O()
     seen = {}
     for d in disposals:
@@ -2344,6 +2462,12 @@ def summarise_years(disposals, ledger, person=None, extra_years=None):
         for t in (ledger.dividends or []):
             if t.date >= b.start and t.date <= b.end and truthy(t.gbpGross):
                 divs += t.gbpGross
+        acc_inc = 0
+        if match_res:
+            for k in jkeys(match_res.byAsset):
+                for e in match_res.byAsset[k].ledger:
+                    if e.what == 'income' and e.date >= b.start and e.date <= b.end:
+                        acc_inc += e.cost
         incomplete = []
         if short_count:
             incomplete.append(js_str(short_count) + ' sale' + ('s' if short_count > 1 else '') + ' sold more than the files show you holding: add the missing purchases or an opening position.')
@@ -2359,7 +2483,8 @@ def summarise_years(disposals, ledger, person=None, extra_years=None):
             proceeds=proceeds, costs=costs, gains=gains, losses=losses, net=net, aea=aea, aeaUsed=aea_used, aeaLeft=r2(jmax(0, aea - jmax(0, net))),
             bf=r2(bf), bfUsed=bf_used, taxable=taxable, cf=cf, tax=tax, reasons=reasons, mustReport=must, categories=cats,
             gainsBefore=r2(A), gainsAfter=r2(B), lossesBefore=r2(LA), lossesAfter=r2(LB), ruleEffect=r2(rule_effect), ruleSales=rule_sales,
-            deadline=filing_deadline(Y), lossDeadline=loss_claim_deadline(Y), dividends=r2(divs), divAllowance=rules.divAllowance, incomplete=incomplete)
+            deadline=filing_deadline(Y), lossDeadline=loss_claim_deadline(Y), dividends=r2(divs), divAllowance=rules.divAllowance, accIncome=r2(acc_inc),
+            incomplete=incomplete)
         bf = cf
     return out
 
@@ -2509,7 +2634,7 @@ def plan_sales(ledger, planned, person, as_of):
         l2 = O(ledger)
         l2.trades = sorted(ledger.trades + extra, key=TXN_KEY)
         m2 = match_all(l2)
-        return O(match=m2, years=summarise_years(m2.disposals, ledger, person, [plan_year]), expected=[t for t in extra if t.file == 'Expected'])
+        return O(match=m2, years=summarise_years(m2.disposals, ledger, person, [plan_year], m2), expected=[t for t in extra if t.file == 'Expected'])
     clean_sim, real = sim(False), sim(True)
 
     def pick(m):
@@ -2644,7 +2769,7 @@ def computation_csv(disposals, year=None):
 
 
 LEDGER_WHAT = O(buy='Bought', opening='Opening position', vest='Share-plan release', espp='ESPP purchase', reward='Reward received',
-                convert='Received in a conversion', sell='Sold', split='Split')
+                convert='Received in a conversion', sell='Sold', split='Split', exchange='Share exchange', income='Accumulation income added to cost')
 
 
 def pool_csv(match_res):
@@ -2665,10 +2790,23 @@ def pool_csv(match_res):
                    'Pool cost (GBP)', 'Average cost (GBP)', 'Notes'], rows)
 
 
-def ledger_csv(ledger):
-    rows = []
+def ledger_csv(ledger, match_res=None):
+    rows, income_amt = [], {}
+    if match_res:
+        for k in jkeys(match_res.byAsset):
+            for e in match_res.byAsset[k].ledger:
+                if e.what == 'income' and e.txns:
+                    income_amt[e.txns[0]] = e.cost
     for t in ledger.trades:
         a = ledger.assets.get(t.asset) or O()
+        if t.kind == 'income':
+            amt = t.amount if t.amount is not None else income_amt.get(t.id)
+            if truthy(amt):
+                rows.append([t.date, 'Income added to cost', a.ticker or '', a.isin or '', a.name or t.name, '', '', r2(amt), '', '', '',
+                             t.file + (' line ' + js_str(t.line) if truthy(t.line) else '')])
+            continue
+        if t.sub == 'exchange' and near(t.ratio, 1):
+            continue
         split = t.kind == 'split'
         typ = 'Split' if split else (('Vest' if t.sub == 'vest' else 'Reward' if t.sub == 'reward' else 'Buy') if t.kind == 'buy' else 'Sell')
         rows.append([t.date, typ, a.ticker or t.ticker or '', a.isin or t.isin or '', a.name or t.name,
@@ -2716,6 +2854,8 @@ def summary_text(run_res, year):
         L.append('  Estimated tax ' + fmt_money(y.tax.total) + ' (' + ', '.join(fmt_money(p.amount) + ' at ' + js_str(js_round(p.rate * 100)) + '%' for p in y.tax.parts) + ')')
     if truthy(y.cf):
         L.append('  Losses to carry forward ' + fmt_money(y.cf))
+    if truthy(y.accIncome):
+        L.append('  Accumulation fund income added to cost this year ' + fmt_money(y.accIncome) + ' (declare it as income too)')
     if y.rules.change:
         L.append('  Gains before 30 October 2024 ' + fmt_money(y.gainsBefore) + ', from 30 October 2024 ' + fmt_money(y.gainsAfter))
     L.append('')
@@ -2912,15 +3052,12 @@ _XML_ENTITY = _rx(r'&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);', _AI)
 _XML_NAMED = {'lt': '<', 'gt': '>', 'amp': '&', 'quot': '"', 'apos': "'"}
 
 
-def _char_code(n):
-    """String.fromCharCode(n): the number is taken modulo 2 to the 16."""
+def _parse_code(digits, base):
+    """parseInt(digits, base) for digits the entity pattern has already checked."""
     try:
-        f = float(n)
+        return float(int(digits, base))
     except OverflowError:
-        return '\x00'
-    if f != f or f in (INF, -INF):
-        return '\x00'
-    return chr(int(f) % 65536)
+        return INF
 
 
 def xml_decode(s):
@@ -2928,7 +3065,11 @@ def xml_decode(s):
         l = m.group(1).lower()
         if l in _XML_NAMED:
             return _XML_NAMED[l]
-        return _char_code(int(l[2:], 16) if l[1] == 'x' else int(l[1:], 10))
+        cp = _parse_code(l[2:], 16) if l[1] == 'x' else _parse_code(l[1:], 10)
+        if cp > 0xFFFF:
+            x = to_int32(cp - 0x10000)
+            return from_char_codes(0xD800 + (x >> 10), 0xDC00 + (x & 0x3FF))
+        return from_char_codes(cp)
     return _XML_ENTITY.sub(one, s)
 
 
@@ -3008,7 +3149,7 @@ def num_text(v):
     return _TRAILING_ZEROS.sub('', to_fixed(v, 10)) if _HAS_E.search(s) else s
 
 
-_ROW = _rx(r'<row\b[^>]*>([\s\S]*?)</row>|<row\b[^>]*/>')
+_ROW = _rx(r'<row\b([^>]*?)/>|<row\b([^>]*)>([\s\S]*?)</row>')
 _CELL = _rx(r'<c\b([^>]*?)(?:/>|>([\s\S]*?)</c>)')
 _VALUE = _rx(r'<v>([\s\S]*?)</v>')
 
@@ -3022,9 +3163,15 @@ def _list_at(lst, v):
 
 
 def sheet_rows(xml, shared, is_date):
+    # Excel leaves empty rows out, so each row goes where its number says (line numbers then match the sheet).
     rows = []
     for m in _ROW.finditer(xml):
-        cells, body, nxt = [], m.group(1) or '', 0
+        rattr = m.group(1) if m.group(1) is not None else m.group(2)
+        rn = js_parse_int(attr('<row ' + rattr, 'r'))
+        if 0 < rn <= 1048576:
+            while len(rows) < rn - 1:
+                rows.append([])
+        cells, body, nxt = [], m.group(3) or '', 0
         for c in _CELL.finditer(body):
             a, inner = c.group(1), c.group(2) or ''
             idx = col_index(attr('<c ' + a, 'r'))
@@ -3080,7 +3227,7 @@ _SHARED = _rx(r'<si>([\s\S]*?)</si>|<si' + S + r'*/>')
 _REL = _rx(r'<Relationship' + S + r'[^>]*>')
 _SHEET = _rx(r'<sheet' + S + r'[^>]*>')
 _DOT_SLASH = _rx(r'^\./')
-_HIDDEN = _rx(r'hidden')
+_HIDDEN = _rx(r'hidden', _AI)
 
 
 def xlsx_to_csv(data):
@@ -3185,7 +3332,7 @@ def run(project, as_of=None):
     match = match_all(ledger)
     plan_year = tax_year_of(as_of)
     last_done = tax_year_label(tax_year_start(as_of) - 1)
-    years = summarise_years(match.disposals, ledger, jor(project.person, O()) if project.person is not None else None, [plan_year])
+    years = summarise_years(match.disposals, ledger, jor(project.person, O()) if project.person is not None else None, [plan_year], match)
     holdings = holdings_now(match, ledger)
     recon = reconcile(reads, ledger)
     regular = []
@@ -3207,7 +3354,7 @@ def run(project, as_of=None):
         if truthy(d.short):
             problems.append(O(level='block', where='match', asset=d.asset, text=d.assetName + ': the sale on ' + short_date(d.date) + ' sold ' + fmt_qty(d.short)
                               + ' more than your files show you holding. Add the missing export or an opening position under Corrections.'))
-    counts = O(files=len(reads), trades=len([t for t in ledger.trades if t.kind != 'split']), taxFree=len(ledger.taxFree),
+    counts = O(files=len(reads), trades=len([t for t in ledger.trades if t.kind in ('buy', 'sell')]), taxFree=len(ledger.taxFree),
                disposals=len(match.disposals), assets=len(jkeys(match.byAsset)), duplicates=len(ledger.duplicates),
                skipped=sum(len(r.skipped) for r in reads), blocks=len([p for p in problems if p.level == 'block']))
     return O(version=VERSION, asOf=as_of, reads=reads, ledger=ledger, match=match, years=years, yearList=year_list, focusYear=focus, planYear=plan_year,

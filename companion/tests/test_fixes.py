@@ -14,7 +14,7 @@ NODE_SCRIPT = r"""
 const out = {};
 input.forEach(function (item) {
   const r = S.run(item.project, { asOf: item.asOf });
-  out[item.label] = { run: r, ledger: S.ledgerCSV(r.ledger), pool: S.poolCSV(r.match), computation: S.computationCSV(r.match.disposals),
+  out[item.label] = { run: r, ledger: S.ledgerCSV(r.ledger, r.match), pool: S.poolCSV(r.match), computation: S.computationCSV(r.match.disposals),
     headline: S.headline(r, false) };
 });
 process.stdout.write(JSON.stringify(out));
@@ -29,7 +29,7 @@ class FixesTest(unittest.TestCase):
         py = {}
         for label, p in projects:
             r = M.run(p, support.AS_OF)
-            py[label] = {'run': support.as_json(r), 'ledger': M.ledger_csv(r.ledger), 'pool': M.pool_csv(r.match),
+            py[label] = {'run': support.as_json(r), 'ledger': M.ledger_csv(r.ledger, r.match), 'pool': M.pool_csv(r.match),
                          'computation': M.computation_csv(r.match.disposals), 'headline': M.headline(r, False)}
         cls.sides = [('Python', py)]
         if support.node_available():
@@ -154,6 +154,53 @@ class FixesTest(unittest.TestCase):
             for side, res in self.each(label):
                 with self.subTest(model=side, project=label):
                     self.assertEqual(res['headline'], text)
+
+    def income_entries(self, res):
+        return [(e['date'], e['cost']) for k in res['run']['match']['byAsset'] for e in res['run']['match']['byAsset'][k]['ledger'] if e['what'] == 'income']
+
+    def test_accumulation_income_from_files(self):
+        for side, res in self.each('fix-income-file'):
+            with self.subTest(model=side):
+                # 2.5p a unit on 1,000 units on 10 April 2025 is £25; the trades file adds £12.50 on 2 May;
+                # on 1 December 2023 no units were held yet, so nothing is added; the Income class row is not income added to cost.
+                self.assertEqual(sorted(self.income_entries(res)), [('2023-12-01', 0), ('2025-04-10', 25), ('2025-05-02', 12.5)])
+                self.assertEqual(len(res['run']['ledger']['duplicates']), 1)      # the same distribution in two files
+                d = res['run']['match']['disposals'][0]
+                self.assertEqual((d['allowable'], d['gain']), (1037.5, 162.5))    # £1,000 + £25 + £12.50 against £1,200
+                self.assertEqual(res['run']['years']['2025-26']['accIncome'], 37.5)
+                # The duplicate kept is the copy, as its file name sorts first.
+                self.assertIn('2025-04-10,Income added to cost,,GB00B0000009,Accumulator Fund Acc,,,25.00,,,,fund-distributions-copy.csv line 2\r\n', res['ledger'])
+                self.assertNotIn('2023-12-01,Income added', res['ledger'])
+                r = self.read(res, 'fund-distributions.csv')
+                self.assertEqual((r['layout'], r['cash'], len(r['txns'])), ('income', 1, 2))
+
+    def test_accumulation_income_typed_in(self):
+        for label, gain in [('fix-income-manual-total', 175), ('fix-income-manual-per-unit', 169)]:
+            for side, res in self.each(label):
+                with self.subTest(model=side, project=label):
+                    # 1,000 bought at £1 and sold at £1.20: £200, less £25 typed as a total, or 3.1p a unit on 1,000 units (£31).
+                    self.assertEqual(res['run']['match']['disposals'][0]['gain'], gain)
+        for side, res in self.each('fix-income-manual-per-unit'):
+            with self.subTest(model=side):
+                self.assertIn('Fund income 2 needs a holding, a date and an amount.', [p['text'] for p in res['run']['problems']])
+
+    def test_share_exchanges(self):
+        for side, res in self.each('fix-exchange'):
+            with self.subTest(model=side):
+                # 100 OLD for £200 became 50 NEW; selling 30 NEW takes 30/50 of £200 = £120 against £45.
+                d = res['run']['match']['disposals'][0]
+                self.assertEqual((d['asset'], d['short'], d['allowable'], d['gain']), ('T:NEW', 0, 120, -75))
+                self.assertIn('OLD became NEW on 6 Jan 2025: one pool, as you entered.', [x['text'] for x in res['run']['ledger']['decisions']])
+                problems = [p['text'] for p in res['run']['problems']]
+                self.assertIn('Share exchange 2 needs the old holding, a date and a ratio.', problems)
+                self.assertIn('LATE has trades on or before the exchange date, which the ratio would scale too. Check the exchange.', problems)
+                ex = [e for e in res['run']['match']['byAsset']['T:NEW']['ledger'] if e['what'] == 'exchange'][0]
+                self.assertEqual(ex['note'], 'OLD exchanged for NEW, 0.5 new for each old. The pool keeps its cost and now holds 50.')
+                # A change of name at 1 for 1 is not written to the ledger; the 0.5 exchange is.
+                self.assertIn('2025-01-06,Split,NEW,,NEW,,,,,0.5:1,,Corrections line 1\r\n', res['ledger'])
+                self.assertNotIn(',Split,RNW,', res['ledger'])
+                self.assertEqual((self.holding(res, 'T:RNW')['qty'], self.holding(res, 'T:RNW')['cost']), (10, 50))
+                self.assertEqual(self.holding(res, 'T:LATE')['qty'], 30)    # the earlier LATE purchase was scaled too, as warned
 
     def test_a_constructor_heading_is_not_a_known_column(self):
         for side, res in self.each('fix-constructor'):

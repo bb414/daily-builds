@@ -59,6 +59,11 @@ table.years tr.why td { border-bottom: 1px solid var(--line); padding-top: 0; co
 table.years tr.fig td { border-bottom: none; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.total td { font-weight: 650; border-top: 2px solid var(--line); }
+tr.inc td { background: var(--accent-soft); }
+tr.exch td { background: var(--warn-soft); }
+table.pool { font-size: 13px; }
+table.pool td { padding: 5px 7px; }
+table.pool td:first-child { white-space: nowrap; }
 .neg { color: var(--bad); }
 .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pill.yes { background: var(--bad-soft); color: var(--bad); }
@@ -185,6 +190,8 @@ def _year_section(run, name):
     if y.rules.change:
         pairs.append(('Gains before 30 October 2024', money(y.gainsBefore)))
         pairs.append(('Gains from 30 October 2024', money(y.gainsAfter)))
+    if y.accIncome:
+        pairs.append(('Fund income added to cost', money(y.accIncome) + ' <span class="muted small">(declare it as income too)</span>'))
     if y.dividends:
         pairs.append(('Dividends in taxable accounts', money(y.dividends) + ' <span class="muted small">(allowance ' + money(y.divAllowance, whole=True) + ')</span>'))
     out.append(_figures(pairs))
@@ -205,6 +212,7 @@ def _year_section(run, name):
             rows.append([esc(c.label), esc(c.count), money(c.whole.proceeds, True), money(c.whole.costs, True), money(c.whole.gains, True), money(c.whole.losses, True)])
         out.append('<h3>For the capital gains pages (whole pounds)</h3>')
         out.append(table(['Category', 'Disposals', 'Proceeds', 'Allowable costs', 'Gains before losses', 'Losses'], rows, numeric=(1, 2, 3, 4, 5)))
+    out.append(_income_and_exchanges(run, y))
     if y.incomplete:
         out.append('<div class="note"><strong>Not finished.</strong><ul class="reasons">' + ''.join('<li>%s</li>' % esc(t) for t in y.incomplete) + '</ul></div>')
     disposals = [d for d in run.match.disposals if d.taxYear == name]
@@ -237,6 +245,62 @@ def _disposal(d):
     if extra:
         out.append('<p class="muted small">%s</p>' % ' '.join(extra))
     out.append('</section>')
+    return ''.join(out)
+
+
+def _events_in(run, y, what):
+    """(holding name, pool ledger entry) for each entry of one kind in the tax year."""
+    out = []
+    for k in M.jkeys(run.match.byAsset):
+        r = run.match.byAsset[k]
+        for e in r.ledger:
+            if e.what == what and y.bounds.start <= e.date <= y.bounds.end:
+                out.append((r.asset.name, e))
+    return sorted(out, key=lambda x: x[1].date)
+
+
+def _income_and_exchanges(run, y):
+    out = []
+    inc = _events_in(run, y, 'income')
+    if inc:
+        out.append('<h3>Accumulation fund income</h3><p class="muted small">Income kept inside accumulation units is taxed as income in the year, and the '
+                   'same amount is added to the cost of the pool, so it is not taxed again when you sell.</p>')
+        out.append(table(['Ex-dividend date', 'Holding', 'Added to cost', 'How'], [[esc(M.short_date(e.date)), esc(n), money(e.cost), esc(e.note)] for n, e in inc],
+                         numeric=(2,), total=['Total', '', money(y.accIncome), '']))
+    ex = _events_in(run, y, 'exchange')
+    if ex:
+        out.append('<h3>Share exchanges</h3><ul class="reasons">' + ''.join('<li>%s: %s</li>' % (esc(M.short_date(e.date)), esc(e.note)) for n, e in ex) + '</ul>')
+    return ''.join(out)
+
+
+def _pool_note(e):
+    """The notes column of pool-ledger.csv, as model.pool_csv writes it."""
+    note = e.note or ''
+    if e.used:
+        note = '; '.join(M.fmt_qty(u.qty) + ' matched with the sale on ' + u.date + ' (' + M.RULE_LABEL[u.rule].lower() + ')' for u in e.used)
+    if e.what == 'sell' and e.matches is not None:
+        note = ('; '.join(M.fmt_qty(m.qty) + ' ' + M.RULE_LABEL[m.rule].lower() + (' (' + m.date + ')' if m.date else '') for m in e.matches)
+                + ('; ' + M.fmt_qty(e.short) + ' not matched' if e.short else ''))
+    return note
+
+
+def _pools(run):
+    out = ['<p class="muted small">Every event in each pool, in order: purchases added at cost, sales taken out at the average cost, splits and share '
+           'exchanges (no change to cost), and accumulation fund income added to cost. Quantities are in the units of the day.</p>']
+    for k in M.jkeys(run.match.byAsset):
+        r = run.match.byAsset[k]
+        rows = []
+        for e in r.ledger:
+            trade = -e.soldQty if e.what == 'sell' else (e.boughtQty or 0)
+            cls = ' class="inc"' if e.what == 'income' else ' class="exch"' if e.what == 'exchange' else ''
+            cells = [esc(M.short_date(e.date)), esc(M.LEDGER_WHAT.get(e.what) or e.what), qty(trade) if trade else '', qty(e.qty) if e.qty else '',
+                     money(e.cost) if e.cost else '', qty(e.poolQty), money(e.poolCost), money(e.poolCost / e.poolQty) if e.poolQty > M.EPS else '',
+                     '<span class="small">%s</span>' % esc(_pool_note(e))]
+            rows.append('<tr%s>' % cls + ''.join('<td%s>%s</td>' % (' class="n"' if 2 <= i <= 7 else '', c) for i, c in enumerate(cells)) + '</tr>')
+        label = esc(r.asset.name) + (' <span class="muted">(%s)</span>' % esc(r.asset.ticker) if r.asset.ticker and r.asset.ticker != r.asset.name else '')
+        out.append('<h3>%s</h3>' % label)
+        out.append(table(['Date', 'Event', 'In the trade', 'Pool change', 'Cost change', 'Pool quantity', 'Pool cost', 'Average', 'Notes'], rows,
+                         numeric=(2, 3, 4, 5, 6, 7), cls='pool'))
     return ''.join(out)
 
 
@@ -327,7 +391,8 @@ def build_html(run, unreadable=(), person_income=None, source=''):
         out.append('<div class="card"><div class="k">%s</div><div class="v">%s</div></div>' % (esc(k), esc(v)))
     out.append('</div>')
     out.append('<nav class="toc"><a href="#years">Tax years</a>' + ''.join('<a href="#y%s">%s</a>' % (esc(y), esc(y)) for y in order)
-               + '<a href="#holdings">Holdings now</a><a href="#statements">Statements</a><a href="#problems">Problems</a><a href="#files">Files</a></nav>')
+               + '<a href="#holdings">Holdings now</a><a href="#pools">Pools</a><a href="#statements">Statements</a><a href="#problems">Problems</a>'
+               '<a href="#files">Files</a></nav>')
     out.append('<h2 id="years" class="first">Tax years</h2>')
     out.append(_year_table(run))
     if person_income is None:
@@ -336,6 +401,8 @@ def build_html(run, unreadable=(), person_income=None, source=''):
         out.append(_year_section(run, y))
     out.append('<h2 id="holdings">Holdings now</h2><p class="muted small">What is left in the Section 104 pool for each holding in your taxable accounts, at its average cost.</p>')
     out.append(_holdings(run))
+    out.append('<h2 id="pools">Section 104 pools</h2>')
+    out.append(_pools(run))
     out.append('<h2 id="statements">Statements</h2>')
     out.append(_reconcile(run))
     out.append('<h2 id="problems">Problems</h2>')

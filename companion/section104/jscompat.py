@@ -11,6 +11,7 @@ Each helper names the JavaScript behaviour it copies:
   js_floor/ceil  Math.floor and Math.ceil, keeping NaN and Infinity
   js_number      Number(x) and unary plus
   js_parse_float parseFloat (reads the longest number at the start)
+  js_parse_int   parseInt(s, 10); to_int32, to_uint16 and from_char_codes
   truthy / jor   JavaScript truthiness and the || operator
   jmin / jmax    Math.min and Math.max (NaN wins)
   js_div         a / b without ZeroDivisionError
@@ -230,6 +231,41 @@ def js_parse_float(s):
     if not m:
         return NAN
     return _decimal_text_to_float(m.group(0))
+
+
+_INT_PREFIX = re.compile(r'[+-]?\d+', re.A)
+
+
+def js_parse_int(s):
+    """parseInt(s, 10): the whole number at the start of the text, as a double."""
+    m = _INT_PREFIX.match(js_str(s).lstrip(WS_CHARS))
+    if not m:
+        return NAN
+    try:
+        return float(int(m.group(0)))
+    except OverflowError:
+        return -INF if m.group(0).startswith('-') else INF
+
+
+def to_int32(x):
+    """ToInt32, as the bit operators use it."""
+    x = float(x)
+    if x != x or x in (INF, -INF):
+        return 0
+    n = int(x) % 4294967296
+    return n - 4294967296 if n >= 2147483648 else n
+
+
+def to_uint16(x):
+    x = float(x)
+    if x != x or x in (INF, -INF):
+        return 0
+    return int(x) % 65536
+
+
+def from_char_codes(*codes):
+    """String.fromCharCode(...): UTF-16 code units, with a valid pair read as one character."""
+    return ''.join(chr(to_uint16(c)) for c in codes).encode('utf-16-le', 'surrogatepass').decode('utf-16-le', 'surrogatepass')
 
 
 def truthy(v):

@@ -33,7 +33,8 @@ input.projects.forEach(function (item) {
   ev = ev.concat(S.planReminders(r));
   out.projects[item.label] = {
     digest: S.digest(r), run: r, roundTrip: S.readProject(S.projectFile(item.project)),
-    exports: { computation: S.computationCSV(r.match.disposals), pool: S.poolCSV(r.match), ledger: S.ledgerCSV(r.ledger), template: S.templateCSV(),
+    exports: { computation: S.computationCSV(r.match.disposals), pool: S.poolCSV(r.match), ledger: S.ledgerCSV(r.ledger), ledgerMatch: S.ledgerCSV(r.ledger, r.match),
+      template: S.templateCSV(),
       ics: S.icsFile(ev, '20261204T000000Z'), icsDefault: S.icsFile(ev), project: S.projectFile(item.project), years: years,
       explain: r.match.disposals.map(function (d) { return d.matches.map(function (m) { return S.explainMatch(d, m); }); }),
       explainText: r.match.disposals.map(function (d) { return d.matches.map(function (m) { return S.explainMatchText(d, m); }); }),
@@ -65,7 +66,7 @@ for (const w of input.workbooks) {
     item.sheets = sheets;
     const project = { files: sheets.map(function (s) { return { name: S.sheetFileName(w.name, s.sheet, sheets.length), text: s.csv }; }) };
     const r = S.run(project, { asOf: input.asOf });
-    item.digest = S.digest(r); item.headline = S.headline(r, false); item.ledger = S.ledgerCSV(r.ledger);
+    item.digest = S.digest(r); item.headline = S.headline(r, false); item.ledger = S.ledgerCSV(r.ledger, r.match);
   } catch (e) { item.error = e.message; }
   out.workbooks.push(item);
 }
@@ -140,6 +141,7 @@ class AgreementTest(unittest.TestCase):
             ev += M.reminders_for(r, y)
         ev += M.plan_reminders(r)
         return {'computation': M.computation_csv(r.match.disposals), 'pool': M.pool_csv(r.match), 'ledger': M.ledger_csv(r.ledger),
+                'ledgerMatch': M.ledger_csv(r.ledger, r.match),
                 'template': M.template_csv(), 'ics': M.ics_file(ev, '20261204T000000Z'), 'icsDefault': M.ics_file(ev),
                 'project': M.project_file(M.to_o(project)), 'years': years,
                 'explain': [[M.explain_match(d, m) for m in d.matches] for d in r.match.disposals],
@@ -157,7 +159,7 @@ class AgreementTest(unittest.TestCase):
     def check_exports(self, label, project):
         py = self.py_exports(label, project)
         js = self.js['projects'][label]['exports']
-        for key in ['computation', 'pool', 'ledger', 'template', 'ics', 'icsDefault', 'project']:
+        for key in ['computation', 'pool', 'ledger', 'ledgerMatch', 'template', 'ics', 'icsDefault', 'project']:
             self.assertEqual(py[key], js[key], '%s: %s differs from the JavaScript' % (label, key))
         self.assertEqual(sorted(py['years']), sorted(js['years']))
         for y in py['years']:
@@ -227,7 +229,7 @@ class AgreementTest(unittest.TestCase):
                 r = M.run(project, support.AS_OF)
                 self.assertSameJson(json.loads(json.dumps(M.digest(r))), js['digest'], 'digest of the sheets of ' + name)
                 self.assertEqual(M.headline(r, False), js['headline'])
-                self.assertEqual(M.ledger_csv(r.ledger), js['ledger'])
+                self.assertEqual(M.ledger_csv(r.ledger, r.match), js['ledger'])
         self.assertEqual([s['sheet'] for s in self.js['workbooks'][0]['sheets']], ['Transactions', 'Holdings'])
         self.assertEqual([M.sheet_file_name(*a) for a in SHEET_NAMES], self.js['sheetNames'])
 

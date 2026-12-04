@@ -42,6 +42,15 @@ class WorkbookReader(unittest.TestCase):
         self.assertEqual((d.qty, d.proceeds, d.allowable, d.gain), (120, 745.02, 805.75, -60.73))
         self.assertTrue(r.reconcile[0].ok)
 
+    def test_rows_by_number_characters_above_ffff_and_very_hidden_sheets(self):
+        sheets = M.xlsx_to_csv(workbooks.odd_workbook())
+        self.assertEqual([s.sheet for s in sheets], ['Trades & more', 'Last'])      # hidden and very hidden sheets are left out
+        lines = sheets[0].csv.split('\r\n')
+        self.assertEqual(lines[2], ',,,,,,,')                                     # the empty row 3 keeps its place
+        self.assertTrue(lines[3].startswith('2024-06-01,Sell all,ABC,'))         # so row 4 is line 4
+        self.assertIn('bar \U0001F600', sheets[0].csv)                            # &#x1F600; is the emoji itself
+        self.assertEqual(sheets[1].csv, ',7\r\nonly,\r\n')
+
     def test_zips_that_are_not_workbooks(self):
         cases = [(workbooks.damaged(broker_download()), 'not a complete zip file'),
                  (workbooks.word_document(), 'this is a Word document, not a spreadsheet'),
@@ -87,7 +96,7 @@ class LoadingWorkbooks(unittest.TestCase):
         loaded = load_path(self.tmp)
         self.assertEqual([f.name for f in loaded.project.files],
                          ['broker-download (Transactions).csv', 'broker-download (Holdings).csv', 'renamed.csv (Trades & more).csv',
-                          'renamed.csv (Very).csv', 'renamed.csv (Last).csv'])
+                          'renamed.csv (Last).csv'])
         self.assertEqual(loaded.unreadable, [('broken.xlsx', 'could not be read (not a complete zip file). Save it as CSV and try again'),
                                              ('letter.xlsx', 'could not be read (this is a Word document, not a spreadsheet). Save it as CSV and try again')])
 
