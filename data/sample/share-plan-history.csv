@@ -1,0 +1,31 @@
+Date,Action,Symbol,Description,Quantity,Price,Fair Market Value,Fees & Commissions,Currency,Award ID
+02/28/2024,Purchase,LRKS,Employee stock purchase plan,25,$71.94,$87.13,,USD,ESPP-202402
+03/15/2024,Release,LRKS,Restricted stock units released,60,,$84.59,,USD,RS-202403
+03/15/2024,Sale,LRKS,Shares sold to cover tax,27,$84.42,,$0.11,USD,RS-202403
+06/17/2024,Release,LRKS,Restricted stock units released,60,,$76.40,,USD,RS-202406
+06/17/2024,Sale,LRKS,Shares sold to cover tax,27,$76.25,,$0.11,USD,RS-202406
+08/30/2024,Purchase,LRKS,Employee stock purchase plan,25,$70.41,$82.83,,USD,ESPP-202408
+09/16/2024,Release,LRKS,Restricted stock units released,60,,$84.97,,USD,RS-202409
+09/16/2024,Sale,LRKS,Shares sold to cover tax,27,$84.80,,$0.11,USD,RS-202409
+12/16/2024,Release,LRKS,Restricted stock units released,60,,$85.03,,USD,RS-202412
+12/16/2024,Sale,LRKS,Shares sold to cover tax,27,$84.86,,$0.11,USD,RS-202412
+02/28/2025,Purchase,LRKS,Employee stock purchase plan,25,$69.02,$81.20,,USD,ESPP-202502
+03/17/2025,Release,LRKS,Restricted stock units released,60,,$83.78,,USD,RS-202503
+03/17/2025,Sale,LRKS,Shares sold to cover tax,27,$83.61,,$0.11,USD,RS-202503
+06/16/2025,Release,LRKS,Restricted stock units released,60,,$87.90,,USD,RS-202506
+06/16/2025,Sale,LRKS,Shares sold to cover tax,27,$87.72,,$0.11,USD,RS-202506
+08/20/2025,Sale,LRKS,Shares sold,120,$94.95,,$4.95,USD,
+08/29/2025,Purchase,LRKS,Employee stock purchase plan,25,$69.02,$97.62,,USD,ESPP-202508
+09/15/2025,Release,LRKS,Restricted stock units released,60,,$89.63,,USD,RS-202509
+09/15/2025,Sale,LRKS,Shares sold to cover tax,27,$89.45,,$0.11,USD,RS-202509
+12/15/2025,Release,LRKS,Restricted stock units released,60,,$83.26,,USD,RS-202512
+12/15/2025,Sale,LRKS,Shares sold to cover tax,27,$83.09,,$0.11,USD,RS-202512
+02/27/2026,Purchase,LRKS,Employee stock purchase plan,25,$73.49,$86.46,,USD,ESPP-202602
+03/16/2026,Release,LRKS,Restricted stock units released,60,,$85.33,,USD,RS-202603
+03/16/2026,Sale,LRKS,Shares sold to cover tax,27,$85.16,,$0.11,USD,RS-202603
+06/15/2026,Release,LRKS,Restricted stock units released,60,,$96.25,,USD,RS-202606
+06/15/2026,Sale,LRKS,Shares sold to cover tax,27,$96.06,,$0.11,USD,RS-202606
+07/21/2026,Sale,LRKS,Shares sold,40,$99.69,,$4.95,USD,
+08/31/2026,Purchase,LRKS,Employee stock purchase plan,25,$70.78,$102.96,,USD,ESPP-202608
+09/15/2026,Release,LRKS,Restricted stock units released,60,,$101.41,,USD,RS-202609
+09/15/2026,Sale,LRKS,Shares sold to cover tax,27,$101.21,,$0.11,USD,RS-202609

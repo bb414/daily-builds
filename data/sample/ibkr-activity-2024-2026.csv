@@ -1,0 +1,24 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,BrokerName,Sample Broker
+Statement,Data,Title,Activity Statement
+Statement,Data,Period,"January 1, 2024 - November 28, 2026"
+Account Information,Header,Field Name,Field Value
+Account Information,Data,Name,Sample Investor
+Account Information,Data,Account Type,Individual
+Account Information,Data,Base Currency,GBP
+Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code
+Trades,Data,Order,Stocks,USD,KSMI,"2024-01-16, 17:27:18",10,105.92,106.24,-1059.20,-1.00,1060.20,0,0,O
+Trades,Data,Order,Stocks,USD,OSTR,"2024-05-14, 19:32:00",60,7.51,7.53,-450.60,-1.00,451.60,0,0,O
+Trades,Data,Order,Stocks,USD,KSMI,"2024-10-08, 15:14:20",5,102.47,102.78,-512.35,-1.00,513.35,0,0,O
+Trades,Data,Order,Stocks,USD,OSTR,"2025-01-21, 15:04:58",-60,7.03,7.05,421.80,-1.00,-420.80,0,0,C
+Trades,Data,Order,Stocks,USD,OSTR,"2025-05-06, 18:17:36",80,5.93,5.95,-474.40,-1.00,475.40,0,0,O
+Trades,Data,Order,Stocks,USD,KSMI,"2025-09-02, 17:13:05",16,31.78,31.88,-508.48,-1.00,509.48,0,0,O
+Trades,Data,Order,Stocks,USD,OSTR,"2025-12-09, 16:14:19",-80,9.17,9.20,733.60,-1.00,-732.60,0,0,C
+Trades,SubTotal,,Stocks,USD,KSMI,,,,,,,,,,
+Trades,Total,,Stocks,USD,,,,,,,,,,,
+Trades,Data,Order,Forex,GBP,GBP.USD,"2024-01-15, 09:30:00",-2000,1.2702,,2540.40,-1.60,,,,
+Corporate Actions,Header,Asset Category,Currency,Report Date,Date/Time,Description,Quantity,Proceeds,Value,Realized P/L,Code
+Corporate Actions,Data,Stocks,USD,2025-06-16,"2025-06-13, 20:25:00","KSMI(US4985731045) Split 4 for 1 (KSMI, Kestrel Semiconductor Inc, US4985731045)",45,0,0,0,
+Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Listing Exch,Multiplier,Type
+Financial Instrument Information,Data,Stocks,KSMI,KESTREL SEMICONDUCTOR INC,41230011,US4985731045,NASDAQ,1,COMMON
+Financial Instrument Information,Data,Stocks,OSTR,OSTLER ROBOTICS CORP,41230077,US6884401083,NYSE,1,COMMON

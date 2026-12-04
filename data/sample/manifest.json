@@ -1,0 +1,53 @@
+{
+ "files": [
+  "gia-main-2023-2025.csv",
+  "gia-main-2025-2026.csv",
+  "ibkr-activity-2024-2026.csv",
+  "share-plan-history.csv",
+  "crypto-exchange-transactions.csv",
+  "my-crypto-log.csv",
+  "older-broker-statement.csv",
+  "isa-2024-2026.csv",
+  "boe-usd-daily-rates.csv",
+  "gia-main-positions-2026-11-30.csv"
+ ],
+ "manual": {
+  "openings": [
+   {
+    "id": "fenwick-2019",
+    "name": "Fenwick Water plc",
+    "date": "2019-09-16",
+    "qty": 250,
+    "cost": 1172.73,
+    "note": "Bought before the statement starts: from the old contract note"
+   }
+  ],
+  "splits": [],
+  "merges": [],
+  "separate": [],
+  "ignore": {},
+  "fx": {},
+  "names": {
+   "T:LRKS": "Larkspur Systems Inc"
+  }
+ },
+ "person": {
+  "income": 34000,
+  "bandExtension": 0,
+  "lossesBefore": 0
+ },
+ "plan": {
+  "sales": [
+   {
+    "asset": "T:LRKS",
+    "date": "2026-12-08",
+    "qty": 30,
+    "price": 63.16,
+    "fee": 0
+   }
+  ],
+  "prices": {}
+ },
+ "asOf": "2026-12-04",
+ "note": "Invented investor. Prices, rates and holdings are made up by tools/make_samples.py (seed 104)."
+}

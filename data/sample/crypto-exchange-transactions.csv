@@ -1,0 +1,16 @@
+"Transactions"
+"User","Sample Investor","0c1d2e3f"
+
+ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Total (inclusive of fees and/or spread),Fees and/or Spread,Notes
+12b34a901da2,2023-03-06T19:38:55Z,Buy,BTC,0.05000000,GBP,"£28,121.63","£1,406.08","£1,427.03",£20.95,
+12b83c4beb2a,2023-06-12T21:00:28Z,Buy,ETH,1.20000000,GBP,"£1,507.89","£1,809.47","£1,836.43",£26.96,
+12d85f90a31e,2023-11-20T20:02:22Z,Buy,BTC,0.10000000,GBP,"£22,536.31","£2,253.63","£2,287.21",£33.58,
+12e6968c9205,2024-04-02T22:24:18Z,Buy,ETH,0.80000000,GBP,"£3,067.33","£2,453.86","£2,490.42",£36.56,
+130932af30bd,2024-12-03T13:53:24Z,Sell,BTC,-0.06000000,GBP,"£32,172.48","£1,930.35","£1,901.59",£28.76,
+131e360d5a3f,2025-02-10T14:12:01Z,Staking Income,ETH,0.01200000,GBP,"£1,906.17",£22.87,£22.87,£0.00,Earned staking rewards
+132327c927c7,2025-05-12T22:58:57Z,Staking Income,ETH,0.01300000,GBP,"£1,879.63",£24.44,£24.44,£0.00,Earned staking rewards
+1331fcfc905f,2025-08-11T18:28:56Z,Staking Income,ETH,0.01400000,GBP,"£2,087.34",£29.22,£29.22,£0.00,Earned staking rewards
+1344877cd31d,2025-10-06T13:20:46Z,Convert,ETH,-0.90000000,GBP,"£1,491.01","£1,341.91","£1,321.92",£19.99,Converted 0.90000000 ETH to 0.02166304 BTC
+13640c8a1160,2026-01-27T22:14:19Z,Sell,BTC,-0.09000000,GBP,"£73,850.91","£6,646.58","£6,547.55",£99.03,
+1368fe45dee8,2026-03-02T12:52:45Z,Send,BTC,-0.01000000,GBP,"£61,087.21",£610.87,£610.87,£0.00,Sent to own hardware wallet
+1389218a96dc,2026-09-14T11:35:28Z,Buy,BTC,0.01000000,GBP,"£55,965.17",£559.65,£567.99,£8.34,
