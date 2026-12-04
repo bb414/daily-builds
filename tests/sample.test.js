@@ -188,3 +188,25 @@ test('the brokers\' own figures against the matching rules', () => {
   const csv = S.computationCSV(R.match.disposals, '2025-26');
   assert.match(csv.split('\r\n')[0], /Broker's own figure/);
 });
+
+test('the checklist before copying the figures', () => {
+  const rd = S.readiness(R, '2025-26');
+  assert.equal(rd.blocks, 0);
+  assert.equal(rd.total, 11);
+  assert.ok(rd.items.some((x) => x.level === 'warn' && /2 rows could not be read/.test(x.title)));
+  assert.ok(rd.items.some((x) => x.level === 'ok' && /30 days after every sale/.test(x.title)));
+  const cov = S.coverage(R.reads);
+  const t212 = cov.find((c) => /Trading 212/.test(c.account));
+  assert.equal(t212.files.length, 2); assert.equal(t212.gaps.length, 0);
+  assert.equal(cov.find((c) => /Interactive/.test(c.account)).to, '2026-11-28', 'the statement period counts');
+  // An export that stops a week after a sale is flagged; a gap between two exports is found.
+  const one = S.run(project(['2025-01-06,Buy,ABC,100,1', '2025-03-03,Sell,ABC,10,2', '2025-03-10,Buy,ABC,1,2']), { asOf: '2026-12-04' });
+  const items = S.readiness(one, '2024-25').items;
+  assert.ok(items.some((x) => x.level === 'warn' && /30 days after 1 sale/.test(x.title)));
+  assert.ok(items.some((x) => /No income given/.test(x.title)));
+  const p = project(['2025-01-06,Buy,ABC,100,1', '2025-03-03,Sell,ABC,10,2', '2025-03-10,Buy,ABC,1,2']);
+  p.files.push({ name: 'trades-later.csv', text: 'Date,Type,Ticker,Quantity,Price\n2025-09-01,Buy,ABC,1,2\n' });
+  p.accounts = { 'trades-later.csv': { label: 'trades' } };
+  const two = S.readiness(S.run(p, { asOf: '2026-12-04' }), '2024-25').items;
+  assert.ok(two.some((x) => x.level === 'warn' && /1 gap/.test(x.title)));
+});

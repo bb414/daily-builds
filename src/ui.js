@@ -214,6 +214,7 @@ function viewStatements(el) {
   var files = h('div', { class: 'files stagger' });
   R.reads.forEach(function (r, i) { files.appendChild(fileRow(r, i)); });
   el.appendChild(section('Files', 'What each file is, which account it belongs to and anything it could not read.', h('div', { class: 'panel' }, files)));
+  el.appendChild(section('What the files cover', null, coverageChart()));
   // What it decided
   var dec = R.ledger.decisions.slice();
   R.reads.forEach(function (r) {
@@ -586,6 +587,7 @@ function viewYear(el) {
     h('div', { class: 'f' }, h('b', { class: y.net < 0 ? 'loss' : '' }, money(y.net)), h('span', null, 'gains less losses')),
     h('div', { class: 'f' }, h('b', null, money(y.cf)), h('span', null, 'losses carried forward')));
   el.appendChild(section(null, null, verdict, marker, figs));
+  el.appendChild(checklist(state.year));
   // Return figures and details side by side
   var boxes = h('div', { class: 'stack' });
   Object.keys(y.categories).sort().reverse().forEach(function (k) {
@@ -620,6 +622,47 @@ function viewYear(el) {
     h('button', { type: 'button', class: 'btn rope', onclick: function () { printYear(state.year); } }, 'Print the computation'),
     h('button', { type: 'button', class: 'btn', onclick: function () { exportComputation(state.year); } }, 'Download it as CSV'),
     h('button', { type: 'button', class: 'btn ghost', onclick: function () { copyText(S.summaryText(R, state.year), 'The summary'); } }, 'Copy the summary'))));
+}
+// Before you copy the figures: the checks, problems first, the ones that passed folded away.
+function checklist(year) {
+  var rd = S.readiness(R, year);
+  var mark = { ok: '✓', warn: '!', block: '×' };
+  var row = function (it) {
+    return h('li', { class: 'check ' + it.level }, h('span', { class: 'cm', 'aria-hidden': 'true' }, mark[it.level]),
+      h('div', null, h('b', null, it.title), h('div', { class: 'small muted' }, it.text)),
+      it.level !== 'ok' && it.go && it.go !== state.view ? h('button', { type: 'button', class: 'btn small ghost', onclick: function () { go(it.go, true); } }, it.go === 'statements' ? 'Go to Statements' : 'Go there') : null);
+  };
+  var bad = rd.items.filter(function (x) { return x.level !== 'ok'; }), good = rd.items.filter(function (x) { return x.level === 'ok'; });
+  var meter = h('div', { class: 'meter', role: 'img', 'aria-label': rd.ok + ' of ' + rd.total + ' checks clear' }, rd.items.map(function (x) { return h('span', { class: x.level }); }));
+  return section('Before you copy these figures', null,
+    h('div', { class: 'panel' }, h('div', { class: 'meter-row' }, h('b', null, rd.ok + ' of ' + rd.total + ' checks clear'), meter,
+      h('span', { class: 'small muted' }, rd.blocks ? plural(rd.blocks, 'thing') + ' to fix' : rd.warns ? plural(rd.warns, 'thing') + ' to look at' : 'Ready to copy')),
+      bad.length ? h('ul', { class: 'checks' }, bad.map(row)) : null,
+      h('details', { class: 'fold' }, h('summary', null, 'Show the ' + plural(good.length, 'check') + ' that passed'), h('ul', { class: 'checks' }, good.map(row)))));
+}
+// Which dates each account's files cover, as bars against the tax years.
+function coverageChart() {
+  var cov = S.coverage(R.reads);
+  if (!cov.length) return null;
+  var lo = cov.reduce(function (m, c) { return c.from < m ? c.from : m; }, '9999'), hi = R.asOf;
+  var d0 = S.dayNum(lo) - 20, d1 = S.dayNum(hi) + 10;
+  var W = 900, L = 210, rowH = 30, T = 8, H = T + cov.length * rowH + 26;
+  var x = function (iso) { return L + (S.dayNum(iso) - d0) / (d1 - d0) * (W - L - 10); };
+  var svg = '';
+  for (var yr = +lo.slice(0, 4) - 1; yr <= +hi.slice(0, 4); yr++) {
+    var dd = yr + '-04-06'; if (S.dayNum(dd) < d0 || S.dayNum(dd) > d1) continue;
+    svg += '<line class="ax" x1="' + x(dd) + '" x2="' + x(dd) + '" y1="' + T + '" y2="' + (H - 22) + '" stroke-dasharray="2 4"/><text x="' + (x(dd) + 4) + '" y="' + (H - 6) + '">' + yr + '-' + String((yr + 1) % 100).padStart(2, '0') + '</text>';
+  }
+  cov.forEach(function (c, i) {
+    var yy = T + i * rowH;
+    svg += '<text x="0" y="' + (yy + 19) + '">' + esc(c.account.length > 30 ? c.account.slice(0, 29) + '…' : c.account) + '</text>';
+    c.files.forEach(function (f, j) {
+      svg += '<rect x="' + x(f.from) + '" y="' + (yy + 6 + (j % 2) * 3) + '" width="' + Math.max(3, x(f.to) - x(f.from)) + '" height="14" rx="3" fill="' + (j % 2 ? '#3f8f9b' : '#63e2d5') + '" opacity=".85"><title>' + esc(f.file + ': ' + S.shortDate(f.from) + ' to ' + S.shortDate(f.to)) + '</title></rect>';
+    });
+    c.gaps.forEach(function (g) { svg += '<rect x="' + x(g.from) + '" y="' + (yy + 4) + '" width="' + (x(g.to) - x(g.from)) + '" height="20" fill="none" stroke="#f06a7a" stroke-dasharray="3 3"/>'; });
+  });
+  return h('div', { class: 'chart-wrap' }, h('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Dates covered by each account\'s files', html: svg }),
+    h('p', { class: 'chart-cap' }, 'From the first to the last date in each file. A gap between files of one account is outlined in red. Exports should run to at least 30 days after your last sale.'));
 }
 // The broker's own realised figures against the ones worked out with the matching rules.
 function brokerSection(y) {

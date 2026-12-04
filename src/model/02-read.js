@@ -188,6 +188,9 @@ function readFile(name, text, opts) {
   var dateVals = dc >= 0 ? body.map(function (r) { return r.cells[dc]; }) : [];
   var ord = decideOrder(dateVals, opts.dateOrder);
   res.dateOrder = ord;
+  // The dates the file runs over, cash lines included: what the export covers.
+  var span = dateVals.map(function (v) { return parseDate(v, ord.order); }).filter(Boolean).sort();
+  if (span.length) res.span = { from: span[0], to: span[span.length - 1] };
   if (ord.reason && ord.guessed) res.notes.push('Dates: ' + ord.reason + '.');
   var reader = { t212: rowT212, freetrade: rowFreetrade, hl: rowHL, equity: rowEquity, coinbase: rowCoinbase, generic: rowGeneric, income: rowIncome }[layout];
   var ctx = { headers: headers, sq: headers.map(squash), order: ord.order, name: name, res: res, splits: {}, mapping: opts.mapping || {}, decimalComma: parsed.delimiter === ';' };
@@ -569,6 +572,11 @@ function readIbkr(name, text, opts, res) {
     if (what !== 'Data') return;
     var h = heads[sec] || [];
     var get = function (n) { var i = h.indexOf(n); return i >= 0 ? clean(c[i + 2]) : ''; };
+    if (sec === 'Statement' && /period/i.test(c[2])) {
+      var pm = /^(.+?)\s+-\s+(.+)$/.exec(clean(c[3]));
+      if (pm && parseDate(pm[1]) && parseDate(pm[2])) res.span = { from: parseDate(pm[1]), to: parseDate(pm[2]) };
+      return;
+    }
     if (sec === 'Account Information') {
       if (/account type/i.test(c[2])) res.accountHint = clean(c[3]);
       return;

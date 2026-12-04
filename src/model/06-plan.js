@@ -165,3 +165,82 @@ function reconcile(reads, ledger) {
   });
   return out;
 }
+
+// What each account's files cover: the first and last trade in each file. Trades
+// are all a file can tell us, so the dates are the trades, not the export's own range.
+function coverage(reads) {
+  var acc = {};
+  reads.forEach(function (r) {
+    if (r.kind !== 'trades' || !r.account || r.account.taxFree || !r.txns.length) return;
+    var ds = r.txns.filter(function (t) { return t.kind === 'buy' || t.kind === 'sell'; }).map(function (t) { return t.date; }).sort();
+    if (!ds.length) return;
+    var from = r.span && r.span.from < ds[0] ? r.span.from : ds[0], to = r.span && r.span.to > ds[ds.length - 1] ? r.span.to : ds[ds.length - 1];
+    (acc[r.account.label] = acc[r.account.label] || []).push({ file: r.name, from: from, to: to, n: ds.length });
+  });
+  return Object.keys(acc).sort().map(function (k) {
+    var files = acc[k].sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+    var gaps = [];
+    for (var i = 1; i < files.length; i++) {
+      var prevEnd = files.slice(0, i).reduce(function (m, f) { return f.to > m ? f.to : m; }, '');
+      if (dayNum(files[i].from) - dayNum(prevEnd) > 31) gaps.push({ from: prevEnd, to: files[i].from, after: files[i - 1].file, before: files[i].file });
+    }
+    return { account: k, files: files, from: files[0].from, to: files.reduce(function (m, f) { return f.to > m ? f.to : m; }, ''), gaps: gaps };
+  });
+}
+
+// Before you copy the figures: the checks that catch the usual mistakes, for one tax year.
+function readiness(res, year) {
+  var y = res.years[year], items = [];
+  if (!y) return { items: items, ok: 0, total: 0 };
+  var b = taxYearBounds(year);
+  function item(level, title, text, go) { items.push({ level: level, title: title, text: text, go: go || '' }); }
+  var bad = res.reads.filter(function (r) { return r.error; });
+  item(bad.length ? 'block' : 'ok', bad.length ? plural0(bad.length, 'file') + ' could not be read' : 'Every file was read',
+    bad.length ? bad.map(function (r) { return r.name + ': ' + r.error; }).join(' ') : res.reads.length + ' files, ' + res.counts.trades + ' trades.', 'statements');
+  var skipped = res.counts.skipped;
+  item(skipped ? 'warn' : 'ok', skipped ? plural0(skipped, 'row') + ' could not be read' : 'No rows left out', skipped ? 'Check they are not trades: open each file in Statements to see the line numbers and reasons.' : 'Every row in every file was a trade, a cash line or a heading.', 'statements');
+  var fx = Object.keys(res.ledger.fxNeeded || {});
+  item(fx.length ? 'block' : 'ok', fx.length ? 'Exchange rates missing for ' + fx.join(', ') : 'Every amount is in pounds', fx.length ? 'Add a Bank of England rates download covering the dates of those trades.' : 'Foreign trades were converted at the rate on the day of each trade.', 'statements');
+  var shorts = res.match.disposals.filter(function (d) { return d.short > 0 && d.taxYear === year; });
+  item(shorts.length ? 'block' : 'ok', shorts.length ? plural0(shorts.length, 'sale') + ' sold more than the files hold' : 'Every sale is covered by purchases',
+    shorts.length ? shorts.map(function (d) { return d.assetName + ' on ' + shortDate(d.date); }).join('; ') + '. Add the earlier export or an opening position.' : 'No sale relies on shares the files do not show you buying.', 'statements');
+  // The 30 days after each sale must be in the files, or a purchase that would catch it is missing.
+  var cov = coverage(res.reads), late = [];
+  res.match.disposals.filter(function (d) { return d.taxYear === year; }).forEach(function (d) {
+    var need = addDays(d.date, 30);
+    if (need > res.asOf) need = res.asOf;
+    // Only where an export stops inside the 30 days, and the holding was not sold out.
+    var after = (res.match.byAsset[d.asset] || { ledger: [] }).ledger.filter(function (e) { return e.date === d.date && e.what === 'sell'; })[0];
+    if (after && after.poolQty <= EPS) return;
+    (res.ledger.assets[d.asset] || { accounts: [] }).accounts.forEach(function (a) {
+      var c = cov.filter(function (x) { return x.account === a; })[0];
+      if (c && c.to >= d.date && c.to < need) late.push(d.assetName + ' sold ' + shortDate(d.date) + ': the ' + a + ' files end ' + shortDate(c.to));
+    });
+  });
+  item(late.length ? 'warn' : 'ok', late.length ? 'The 30 days after ' + plural0(late.length, 'sale') + ' are not fully in your files' : 'The 30 days after every sale are covered',
+    late.length ? late.slice(0, 4).join('; ') + '. If you bought more of the same in those days, that purchase changes the gain: export up to at least 30 days after your last sale.' : 'Each account\'s files run past the 30 days after its sales, so no purchase that would be matched is missing.', 'statements');
+  var gaps = [];
+  cov.forEach(function (c) { c.gaps.forEach(function (g) { gaps.push(c.account + ': nothing between ' + shortDate(g.from) + ' and ' + shortDate(g.to)); }); });
+  item(gaps.length ? 'warn' : 'ok', gaps.length ? plural0(gaps.length, 'gap') + ' between exports of one account' : 'No gaps between exports',
+    gaps.length ? gaps.join('; ') + '. If you traded then, add that export.' : 'Where an account has several files, they meet or overlap.', 'statements');
+  var rec = res.reconcile;
+  if (rec.length) item(rec.every(function (r) { return r.ok; }) ? 'ok' : 'warn', rec.every(function (r) { return r.ok; }) ? 'Holdings statements agree' : 'A holdings statement disagrees',
+    rec.map(function (r) { return r.file + ': ' + (r.ok ? 'agrees' : r.rows.filter(function (x) { return !x.ok; }).length + ' holdings differ'); }).join('; ') + '.', 'statements');
+  else item('warn', 'No holdings statement to check against', 'Add a positions or holdings download from each broker: if what it says you hold matches your files, no trade is missing.', 'statements');
+  var accFunds = Object.keys(res.ledger.assets).filter(function (k) { var a = res.ledger.assets[k]; return a.taxable && /\bacc(umulation)?\b/i.test(a.name); });
+  var withIncome = {}; res.ledger.trades.forEach(function (t) { if (t.kind === 'income') withIncome[t.asset] = 1; });
+  var noInc = accFunds.filter(function (k) { return !withIncome[k]; });
+  if (accFunds.length) item(noInc.length ? 'warn' : 'ok', noInc.length ? 'Accumulation income not added for ' + noInc.map(function (k) { return res.ledger.assets[k].name; }).join(', ') : 'Accumulation fund income is added to cost',
+    noInc.length ? 'Without it the gain is too high, so you pay tax twice on that income. Add the fund\'s distribution history (from its factsheet or annual report).' : 'Income kept in your accumulation funds is in the pool cost.', 'statements');
+  var trs = res.ledger.transfers.filter(function (t) { return t.kind === 'transfer-in' && t.date <= b.end; });
+  if (trs.length) item('warn', plural0(trs.length, 'transfer') + ' in with no cost', 'Shares or coins received from elsewhere: if they came from an account you have not loaded, add that export or an opening position so their cost is counted.', 'statements');
+  var free = res.reads.filter(function (r) { return r.account && r.account.taxFree; });
+  if (free.length) item('ok', plural0(free.length, 'tax-free account') + ' left out', free.map(function (r) { return r.name + ' (' + r.account.type + ', from ' + r.account.source + ')'; }).join('; ') + '. If one is really a general account, change it in Statements.', 'statements');
+  var hasIncome = y.tax !== null;
+  item(hasIncome ? 'ok' : 'warn', hasIncome ? 'Income given for the tax estimate' : 'No income given yet', hasIncome ? 'The estimate uses your basic rate band for ' + year + '.' : 'Type your income for the year so the gain is split between the 18% and 24% rates.', 'year');
+  var bc = y.brokerCheck;
+  if (bc && bc.sales && Math.abs(bc.diff) >= 1) item('ok', 'Not your broker\'s figures', 'Your broker\'s own results for ' + plural0(bc.sales, 'sale') + ' add up to ' + fmtMoney(bc.broker) + '; the rules give ' + fmtMoney(bc.ours) + '. Use these figures, not the broker\'s.', 'year');
+  var ok = items.filter(function (x) { return x.level === 'ok'; }).length;
+  return { items: items, ok: ok, total: items.length, blocks: items.filter(function (x) { return x.level === 'block'; }).length, warns: items.filter(function (x) { return x.level === 'warn'; }).length, coverage: cov };
+}
+function plural0(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
