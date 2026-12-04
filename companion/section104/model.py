@@ -566,6 +566,8 @@ SYN = O(
     perUnit=['perunit', 'penceperunit', 'pencepershare', 'amountperunit', 'rateperunit', 'distributionperunit', 'dividendperunit', 'distributionrate',
              'ratepershare', 'pershare', 'accumulationperunit', 'perunitp', 'perunit£', 'distributionperunitp', 'incomeperunit', 'distributionpenceperunit'],
     asAt=['asat', 'valuationdate', 'statementdate', 'asof', 'pricedate'],
+    result=['result', 'realisedpl', 'realizedpl', 'realisedgain', 'realizedgain', 'realisedgainloss', 'realizedgainloss', 'profitloss', 'gainloss',
+            'realisedprofit', 'pl', 'pnl', 'realisedpnl', 'realizedpnl'],
 )
 FIELD_LABELS = O(date='date', side='buy or sell', asset='ticker or symbol', name='name', isin='ISIN', qty='quantity',
                  price='price', priceCcy='currency', fx='exchange rate', total='total in pounds', fees='fees', account='account',
@@ -744,7 +746,8 @@ def looks_crypto(t):
 
 def new_txn(base):
     t = O(id='', ref='', file='', line=0, date='', time='', kind='', sub='', isin='', ticker='', name='', cls='share',
-          qty=0, price=None, ccy='GBP', gross=None, fees=0, feesGbp=0, gbpGross=None, gbpFees=None, fx=None, ratio=None, perUnit=None, amount=None, account='', note='')
+          qty=0, price=None, ccy='GBP', gross=None, fees=0, feesGbp=0, gbpGross=None, gbpFees=None, fx=None, ratio=None, perUnit=None, amount=None, account='', note='',
+          broker=None, brokerCcy='', brokerGbp=None)
     for k in base:
         t[k] = base[k]
     return t
@@ -985,6 +988,11 @@ def row_t212(c, ctx, line=None):
     tccy = (cell(c, index_of(sq, 'currencytotal')).upper() or 'GBP') if index_of(sq, 'total') >= 0 else 'GBP'
     t = new_txn(O(kind=kind, date=date, time=time_part(cell(c, index_of(sq, 'time'))), isin=isin, ticker=ticker, name=name, qty=abs(qty),
                   ref=cell(c, index_of(sq, 'id')), note=action))
+    # The broker's own result on a sale, kept to compare with the figure worked out here.
+    bres = num(c, index_of(sq, 'result'), ctx) if kind == 'sell' else None
+    if bres is not None:
+        t.broker = bres
+        t.brokerCcy = cell(c, index_of(sq, 'currencyresult')).upper() or 'GBP'
     if pccy in ('GBX', 'GBP'):
         t.ccy = 'GBP'
         t.price = price if pccy == 'GBP' else (None if price is None else price / 100)
@@ -1367,6 +1375,12 @@ def row_generic(c, ctx, line=None):
     acct = cell(c, col('account'))
     if acct:
         t.accountRaw = acct
+    res_i = col('result')
+    if kind == 'sell' and res_i >= 0 and cell(c, res_i) != '':
+        rr = parse_amount(cell(c, res_i), full=True, decimal_comma=bool(ctx.decimalComma))
+        if rr:
+            t.broker = rr.value
+            t.brokerCcy = rr.ccy or ccy_after(c, ctx.headers, res_i) or ccy_in_header(at(ctx.headers, res_i)) or 'GBP'
     if price is not None and ccy == 'GBP':
         t.gross = abs(qty) * price
         t.gbpGross = r2(t.gross)
@@ -1473,6 +1487,10 @@ def read_ibkr(name, text, opts, res):
             t.gbpGross = r2(t.gross)
             t.gbpFees = r2(t.fees)
         t._sym = sym
+        rpl = parse_amount(get('Realized P/L')) if q < 0 else None
+        if rpl is not None:
+            t.broker = rpl
+            t.brokerCcy = ccy
         res.txns.append(t)
     for t in res.txns:
         i = info.get(t._sym)
@@ -1991,6 +2009,14 @@ def build_ledger(reads, project=None):
         if t.kind == 'dividend':
             dividends.append(t)
             continue
+        if t.broker is not None and truthy(t.brokerCcy) and t.brokerCcy != 'GBP':
+            if t.brokerCcy == t.ccy and truthy(t.fx):
+                br = O(rate=t.fx)
+            else:
+                br = lookup_rate(rates, t.brokerCcy, t.date) or (O(rate=num_field(fallback, t.brokerCcy)) if num_field(fallback, t.brokerCcy) > 0 else None)
+            t.brokerGbp = r2(js_div(t.broker, br.rate)) if br else None
+        elif t.broker is not None:
+            t.brokerGbp = r2(t.broker)
         if t.gbpGross is not None and t.gbpFees is not None:
             continue
         r, src = lookup_rate(rates, t.ccy, t.date), 'rates file'
@@ -2257,6 +2283,17 @@ def match_asset(asset, txns):
         accts = O()
         for t in s.txns:
             accts[js_str(t.account)] = 1
+        # The broker's own figure, when every trade in this sale has one.
+        broker = r2(sum((t.brokerGbp for t in s.txns), 0)) if all(t.brokerGbp is not None for t in s.txns) else None
+        held = O()
+        for t in txns:
+            if t.kind == 'buy' and t.date <= s.date:
+                held[js_str(t.account)] = 1
+        flags = O(accounts=len(jkeys(held)),
+                  foreign=any(truthy(t.ccy) and t.ccy != 'GBP' and t.kind in ('buy', 'sell') and t.date <= s.date for t in txns),
+                  fees=s.fees > 0 or any(t.kind == 'buy' and (t.gbpFees or 0) > 0 and t.date <= s.date for t in txns),
+                  income=any(t.date <= s.date for t in incomes),
+                  short=(s.short or 0) > 0)
         disposals.append(O(
             asset=asset.key, assetName=asset.name, ticker=asset.ticker, cls=asset.cls, date=s.date, taxYear=tax_year_of(s.date),
             qty=js_div(s.qty, f), proceeds=proceeds, fees=fees, acqCost=r2(cost), allowable=allowable, gain=gain,
@@ -2264,10 +2301,39 @@ def match_asset(asset, txns):
                        perShare=js_div(m.cost, js_div(m.qty, f)) if m.qty > 0 else 0) for m in s.matches],
             short=js_div(short, f), shortProceeds=r2(s.gross - proceeds), txns=[t.id for t in s.txns], accounts=jkeys(accts),
             poolOnlyGain=pool_only_gain, ruleEffect=0 if pool_only_gain is None else r2(gain - pool_only_gain),
+            broker=broker, brokerWhy=None if broker is None else broker_why(gain, pool_only_gain, broker, flags),
             grossTotal=r2(s.gross)))
     last_f = factor_after('9999-12-31')
     return O(asset=asset, disposals=disposals, ledger=ledger, pool=O(qty=js_div(pool.qty, last_f), cost=r2(pool.cost)),
              splits=[O(date=s.date, ratio=s.ratio) for s in splits])
+
+
+def broker_why(gain, pool_only, broker, f):
+    """Why the broker's figure differs: the matching rules, then pooling, costs and exchange rates."""
+    diff = r2(gain - broker)
+    out = O(diff=diff, rules=0, rest=0, reasons=[])
+    if abs(diff) < 0.5:
+        out.reasons.append("The same as your broker's figure, give or take rounding.")
+        return out
+    out.rules = 0 if pool_only is None else r2(gain - pool_only)
+    out.rest = r2(diff - out.rules)
+    if abs(out.rules) >= 0.5:
+        out.reasons.append('The same-day and 30-day rules move ' + fmt_money(abs(out.rules)) + (' off' if out.rules < 0 else ' onto')
+                           + ' this sale: a broker matches every sale with its average cost.')
+    if abs(out.rest) >= 0.5:
+        why = []
+        if f.accounts > 1:
+            why.append('one pool across ' + js_str(f.accounts) + ' accounts, where your broker sees only its own')
+        if f.foreign:
+            why.append("each purchase turned into pounds at its own day's rate, where a broker often uses one rate")
+        if f.fees:
+            why.append('dealing costs and stamp duty counted as allowable costs')
+        if f.income:
+            why.append('accumulation fund income added to the cost')
+        if f.short:
+            why.append('shares your files do not show you buying')
+        out.reasons.append(fmt_money(abs(out.rest)) + ' comes from ' + ('; '.join(why) if why else 'the cost your broker used, which these files do not explain') + '.')
+    return out
 
 
 def _disposal_cmp(a, b):
@@ -2392,6 +2458,7 @@ def summarise_years(disposals, ledger, person=None, extra_years=None, match_res=
         cats = O()
         gains = losses = proceeds = costs = A = B = LA = LB = rule_effect = 0
         short_count = rule_sales = 0
+        bk = O(sales=0, broker=0, ours=0)
         for d in lst:
             ck = 'crypto' if d.cls == 'crypto' else 'shares'
             if ck not in cats:
@@ -2418,6 +2485,10 @@ def summarise_years(disposals, ledger, person=None, extra_years=None, match_res=
                 else:
                     LA -= d.gain
             rule_effect += d.ruleEffect
+            if d.broker is not None:
+                bk.sales += 1
+                bk.broker += d.broker
+                bk.ours += d.gain
             if d.short > 0:
                 short_count += 1
             if any(m.rule != 'pool' for m in d.matches):
@@ -2484,7 +2555,7 @@ def summarise_years(disposals, ledger, person=None, extra_years=None, match_res=
             bf=r2(bf), bfUsed=bf_used, taxable=taxable, cf=cf, tax=tax, reasons=reasons, mustReport=must, categories=cats,
             gainsBefore=r2(A), gainsAfter=r2(B), lossesBefore=r2(LA), lossesAfter=r2(LB), ruleEffect=r2(rule_effect), ruleSales=rule_sales,
             deadline=filing_deadline(Y), lossDeadline=loss_claim_deadline(Y), dividends=r2(divs), divAllowance=rules.divAllowance, accIncome=r2(acc_inc),
-            incomplete=incomplete)
+            incomplete=incomplete, brokerCheck=O(sales=bk.sales, broker=r2(bk.broker), ours=r2(bk.ours), diff=r2(bk.ours - bk.broker)))
         bf = cf
     return out
 
@@ -2762,10 +2833,12 @@ def computation_csv(disposals, year=None):
             rows.append([js_str(d.n), d.assetName, d.ticker or '', 'Cryptoasset' if d.cls == 'crypto' else 'Listed share or fund', d.date, d.taxYear,
                          num_q(d.qty) if first else '', d.proceeds if first else '', d.fees if first else '', RULE_LABEL.get(m.rule) or '', m.date or '',
                          num_q(m.qty), m.cost, d.allowable if first else '', d.gain if first else '',
-                         num_q(d.short) if (first and truthy(d.short)) else '', '; '.join(d.accounts) if first else ''])
+                         num_q(d.short) if (first and truthy(d.short)) else '', '; '.join(d.accounts) if first else '',
+                         d.broker if (first and d.broker is not None) else ''])
             first = False
     return to_csv(['Sale', 'Holding', 'Ticker', 'Type', 'Date sold', 'Tax year', 'Quantity sold', 'Proceeds (GBP)', 'Disposal costs (GBP)', 'Matched by', 'Bought on',
-                   'Quantity matched', 'Cost of shares matched (GBP)', 'Allowable costs (GBP)', 'Gain or loss (GBP)', 'Quantity not matched', 'Accounts'], rows)
+                   'Quantity matched', 'Cost of shares matched (GBP)', 'Allowable costs (GBP)', 'Gain or loss (GBP)', 'Quantity not matched', 'Accounts',
+                   "Broker's own figure (GBP)"], rows)
 
 
 LEDGER_WHAT = O(buy='Bought', opening='Opening position', vest='Share-plan release', espp='ESPP purchase', reward='Reward received',
@@ -3332,7 +3405,9 @@ def run(project, as_of=None):
     match = match_all(ledger)
     plan_year = tax_year_of(as_of)
     last_done = tax_year_label(tax_year_start(as_of) - 1)
-    years = summarise_years(match.disposals, ledger, jor(project.person, O()) if project.person is not None else None, [plan_year], match)
+    # Years with fund income but no sales are summarised too, so the income shows somewhere.
+    income_years = [tax_year_of(t.date) for t in ledger.trades if t.kind == 'income']
+    years = summarise_years(match.disposals, ledger, jor(project.person, O()) if project.person is not None else None, [plan_year] + income_years, match)
     holdings = holdings_now(match, ledger)
     recon = reconcile(reads, ledger)
     regular = []

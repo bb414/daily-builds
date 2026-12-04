@@ -60,6 +60,7 @@ table.years tr.fig td { border-bottom: none; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.total td { font-weight: 650; border-top: 2px solid var(--line); }
 tr.inc td { background: var(--accent-soft); }
+p.broker { border-top: 1px dotted var(--line); padding-top: 6px; margin-bottom: 2px; }
 tr.exch td { background: var(--warn-soft); }
 table.pool { font-size: 13px; }
 table.pool td { padding: 5px 7px; }
@@ -213,6 +214,7 @@ def _year_section(run, name):
         out.append('<h3>For the capital gains pages (whole pounds)</h3>')
         out.append(table(['Category', 'Disposals', 'Proceeds', 'Allowable costs', 'Gains before losses', 'Losses'], rows, numeric=(1, 2, 3, 4, 5)))
     out.append(_income_and_exchanges(run, y))
+    out.append(_broker_check(y))
     if y.incomplete:
         out.append('<div class="note"><strong>Not finished.</strong><ul class="reasons">' + ''.join('<li>%s</li>' % esc(t) for t in y.incomplete) + '</ul></div>')
     disposals = [d for d in run.match.disposals if d.taxYear == name]
@@ -244,8 +246,29 @@ def _disposal(d):
         extra.append('Account: %s.' % esc('; '.join(d.accounts)))
     if extra:
         out.append('<p class="muted small">%s</p>' % ' '.join(extra))
+    if d.broker is not None:
+        w = d.brokerWhy
+        out.append('<p class="small broker"><strong>Your broker\'s own figure: %s</strong>%s %s</p>' % (
+            money(d.broker), (' (%s %s than here)' % (money(abs(w.diff)), 'more' if w.diff < 0 else 'less')) if abs(w.diff) >= 0.5 else '',
+            esc(' '.join(w.reasons))))
     out.append('</section>')
     return ''.join(out)
+
+
+def _broker_check(y):
+    b = y.brokerCheck
+    if not b or not b.sales:
+        return ''
+    text = ("%d of these sales %s a figure from your broker. Your brokers' figures come to %s; with HMRC's matching rules the same sales come to %s, "
+            % (b.sales, 'has' if b.sales == 1 else 'have', esc(M.fmt_money(b.broker)), esc(M.fmt_money(b.ours))))
+    if abs(b.diff) < 0.5:
+        text += 'the same, give or take rounding.'
+    else:
+        text += '%s %s. Brokers match every sale with an average cost and see only their own account; use the figures here on your return. Each sale below says why it differs.' % (
+            esc(M.fmt_money(abs(b.diff))), 'more' if b.diff > 0 else 'less')
+    rows = [[esc(M.js_str(b.sales)), money(b.broker), money(b.ours), money(b.diff)]]
+    return ('<h3>Your brokers\' own figures</h3><p>%s</p>' % text) + table(['Sales with a broker figure', "Brokers' total", 'Worked out here', 'Difference'],
+                                                                            rows, numeric=(0, 1, 2, 3))
 
 
 def _events_in(run, y, what):

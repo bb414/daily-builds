@@ -183,6 +183,10 @@ class FixesTest(unittest.TestCase):
         for side, res in self.each('fix-income-manual-per-unit'):
             with self.subTest(model=side):
                 self.assertIn('Fund income 2 needs a holding, a date and an amount.', [p['text'] for p in res['run']['problems']])
+        for side, res in self.each('fix-income-manual-total'):
+            with self.subTest(model=side):
+                # Income in 2024-25, a year with no sales, still has a year to show in.
+                self.assertEqual(res['run']['years']['2024-25']['accIncome'], 25)
 
     def test_share_exchanges(self):
         for side, res in self.each('fix-exchange'):
@@ -201,6 +205,33 @@ class FixesTest(unittest.TestCase):
                 self.assertNotIn(',Split,RNW,', res['ledger'])
                 self.assertEqual((self.holding(res, 'T:RNW')['qty'], self.holding(res, 'T:RNW')['cost']), (10, 50))
                 self.assertEqual(self.holding(res, 'T:LATE')['qty'], 30)    # the earlier LATE purchase was scaled too, as warned
+
+    def test_brokers_own_figures(self):
+        expected = {
+            # Trading 212's Result of £40 leaves out the £2.50 stamp duty on 100 bought for £500: 40 of them cost £201, so £39 here.
+            'I:GB00BHRBR106': (39, 40, ['£1.00 comes from dealing costs and stamp duty counted as allowable costs.']),
+            # IBKR's $198 at the sale day's 1.35 is £146.67; here the purchase is £800.80 at 1.25 and the sale £888.89 less £0.74.
+            'T:OSTR': (87.35, 146.67, ["£59.32 comes from each purchase turned into pounds at its own day's rate, where a broker often uses one rate; "
+                                       'dealing costs and stamp duty counted as allowable costs.']),
+            # A Realised P/L column in dollars: $300 at 1.35 is £222.22; here $1,000 at 1.25 and $1,300 at 1.35 make £162.96.
+            'T:XYZ': (162.96, 222.22, ["£59.26 comes from each purchase turned into pounds at its own day's rate, where a broker often uses one rate."]),
+            # A Realised P/L (£) column: 20 of the 50 sold are matched with the purchase 19 days later at £2.50 (£50) and 30 come from
+            # the pool at £2.05 (£61.50), against £102.50 from the pool alone; the £5 fees on each side make up the rest.
+            'T:ABC': (33.5, 47.5, ['The same-day and 30-day rules move £9.00 off this sale: a broker matches every sale with its average cost.',
+                                   '£5.00 comes from dealing costs and stamp duty counted as allowable costs.']),
+            # EUR 6 at the one rate typed in, 1.2, is £5: the same as here.
+            'T:EURX': (5, 5, ["The same as your broker's figure, give or take rounding."]),
+            # CHF 5 with no franc rate: no broker figure for the sale.
+            'T:CHFX': (5, None, None),
+        }
+        for side, res in self.each('fix-broker'):
+            with self.subTest(model=side):
+                got = {d['asset']: (d['gain'], d.get('broker'), (d.get('brokerWhy') or {}).get('reasons')) for d in res['run']['match']['disposals']}
+                self.assertEqual(got, expected)
+                self.assertEqual(res['run']['years']['2025-26']['brokerCheck'], {'sales': 5, 'broker': 461.39, 'ours': 327.81, 'diff': -133.58})
+                lines = res['computation'].split('\r\n')
+                self.assertTrue(lines[0].endswith(",Accounts,Broker's own figure (GBP)"))
+                self.assertTrue(lines[1].endswith(',pl-dollars,') and lines[2].endswith(',pl-dollars,5.00'), lines[1:3])
 
     def test_a_constructor_heading_is_not_a_known_column(self):
         for side, res in self.each('fix-constructor'):

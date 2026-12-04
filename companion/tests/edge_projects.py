@@ -292,6 +292,18 @@ EXCHANGES = ('Date,Type,Ticker,Quantity,Price\r\n2024-01-08,Buy,OLD,100,2\r\n202
              '2024-03-01,Buy,EAR,10,1\r\n2024-03-02,Buy,LATE,5,1\r\n')
 
 
+T212_RESULT = ('Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Currency (Result),Total,Currency (Total),'
+               'Stamp duty reserve tax,ID\r\nMarket buy,2025-04-10 10:00:00,GB00BHRBR106,HBRL,Harbour Rail plc,100,5.00,GBP,1.00,,,502.50,GBP,2.50,B1\r\n'
+               'Market sell,2025-07-01 10:00:00,GB00BHRBR106,HBRL,Harbour Rail plc,40,6.00,GBP,1.00,40.00,GBP,240.00,GBP,,S1\r\n')
+IBKR_PL = ('Statement,Header,Field Name,Field Value\r\nTrades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,Comm/Fee,Realized P/L\r\n'
+           'Trades,Data,Order,Stocks,USD,OSTR,"2025-04-10, 15:00:00",10,100,-1,0\r\nTrades,Data,Order,Stocks,USD,OSTR,"2025-07-01, 15:00:00",-10,120,-1,198\r\n')
+GENERIC_PL_GBP = ('Date,Type,Ticker,Quantity,Price,Fees,Realised P/L (£)\r\n2025-04-10,Buy,ABC,100,2,5,\r\n2025-08-01,Sell,ABC,50,3,5,47.50\r\n'
+                  '2025-08-20,Buy,ABC,20,2.5,0,\r\n')
+GENERIC_PL_USD = ('Date,Type,Ticker,Quantity,Price,Currency,Realised P/L\r\n2025-04-10,Buy,XYZ,10,100,USD,\r\n2025-07-01,Sell,XYZ,10,130,USD,$300\r\n'
+                  '2025-04-10,Buy,CHFX,10,1,GBP,\r\n2025-07-01,Sell,CHFX,10,1.5,GBP,CHF 5\r\n2025-04-10,Buy,EURX,10,1,GBP,\r\n2025-07-01,Sell,EURX,10,1.5,GBP,EUR 6\r\n')
+BROKER_RATES = 'Date,XUDLUSS\r\n10 Apr 2025,1.25\r\n01 Jul 2025,1.35\r\n'
+
+
 def _messy(name):
     import os
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data', 'messy', name), 'rb') as fh:
@@ -330,6 +342,8 @@ def fix_projects():
             {'from': 'T:GONE', 'date': '2025-01-06', 'ratio': 2},
             {'from': 'T:REN', 'toTicker': 'RNW', 'date': '2025-02-01', 'ratio': 1},
             {'from': 'T:EAR', 'to': 'T:LATE', 'date': '2025-01-10', 'ratio': 2}]})),
+        ('fix-broker', _p([_f('t212-general.csv', T212_RESULT), _f('ibkr-general.csv', IBKR_PL), _f('pl-pounds.csv', GENERIC_PL_GBP),
+                           _f('pl-dollars.csv', GENERIC_PL_USD), _f('boe-usd.csv', BROKER_RATES)], manual={'fx': {'EUR': 1.2}})),
         ('fix-headline-no-income', _p([_f('trades.csv', TWO_SALES.format(p=30))])),
         ('fix-headline-losses', _p([_f('trades.csv', TWO_SALES.format(p=15))], person={'income': 30000, 'lossesBefore': 4000})),
     ]

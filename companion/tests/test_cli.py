@@ -100,6 +100,8 @@ class CliTest(unittest.TestCase):
         self.assertIn('Holdings now', page)
         self.assertIn('Problems', page)
         self.assertIn('Must report', res.stdout)
+        self.assertIn('2025-26       4         £668.01          £628.21     -£39.80', res.stdout)
+        self.assertIn("Your broker's own figure: £143.17</strong> (£79.28 more than here)", page)
         self.assertIn('Wrote %d files' % len(expected), res.stdout)
         # The model's headline leads both the screen summary (as plain text) and the page.
         head = M.headline(run, False)
@@ -140,6 +142,9 @@ class CliTest(unittest.TestCase):
         res = cli('check', support.SAMPLE, cwd=self.tmp)
         self.assertClean(res, 0)
         self.assertIn('Ready: no blocking problems', res.stdout)
+        # The brokers' own figures differ, which is worth a warning but not a failure.
+        self.assertIn("[warn] 2024-25: your brokers' own figures for 2 sales come to £119.32, but with HMRC's matching rules they come to £8.90, £110.42 less.",
+                      res.stdout)
         self.assertIn('my-crypto-log.csv line 9: date "sometime in March" could not be read', res.stdout)
 
     def test_check_fails_on_the_messy_files(self):

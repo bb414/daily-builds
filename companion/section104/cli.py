@@ -130,6 +130,31 @@ def verdict_text(y):
     return 'Nothing to report' if y.disposals else 'No sales'
 
 
+def broker_table(run):
+    """Each year's sales with a broker's own figure: their total against the figure worked out here."""
+    rows = []
+    for name in run.yearList:
+        b = run.years[name].brokerCheck
+        if b and b.sales:
+            rows.append([name, str(b.sales), M.fmt_money(b.broker), M.fmt_money(b.ours), M.fmt_money(b.diff)])
+    if not rows:
+        return ''
+    return text_table(['Tax year', 'Sales', "Brokers' total", 'Worked out here', 'Difference'], rows, right=(1, 2, 3, 4))
+
+
+def broker_warnings(run):
+    """Years where the brokers' figures differ from the ones here by more than a pound."""
+    out = []
+    for name in run.yearList:
+        b = run.years[name].brokerCheck
+        if b and b.sales and abs(b.diff) > 1:
+            out.append("%s: your brokers' own figures for %d sale%s come to %s, but with HMRC's matching rules they come to %s, %s %s. "
+                       "Use the figures worked out here on your return; the report explains each sale." % (
+                           name, b.sales, '' if b.sales == 1 else 's', M.fmt_money(b.broker), M.fmt_money(b.ours), M.fmt_money(abs(b.diff)),
+                           'more' if b.diff > 0 else 'less'))
+    return out
+
+
 def years_table(run):
     rows = []
     for name in run.yearList:
@@ -169,6 +194,11 @@ def cmd_report(args):
         c.files, '' if c.files == 1 else 's', c.trades, c.disposals, c.duplicates, '' if c.duplicates == 1 else 's', c.skipped, '' if c.skipped == 1 else 's'))
     print()
     print(years_table(run))
+    broker = broker_table(run)
+    if broker:
+        print()
+        print("Your brokers' own figures, for the sales that have one (brokers use an average cost for every sale):")
+        print(broker)
     y = run.years[focus]
     print()
     print('%s (%s):' % (focus, y.long))
@@ -243,6 +273,7 @@ def cmd_check(args):
     _section('Statements that disagree with your files', dis)
     other = ['[%s] %s' % (M.js_str(p.level), p.text) for p in run.problems
              if p.level != 'block' and not (p.level == 'warn' and p.file)]
+    other += ['[warn] ' + w for w in broker_warnings(run)]
     other += ['[decision] ' + d.text for d in run.ledger.decisions]
     other += ['[check] "%s" might be the same holding as %s.' % (s.aName, s.bName) for s in run.ledger.suggestions]
     agree = len([r for r in run.reconcile if r.ok])
