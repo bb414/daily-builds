@@ -30,6 +30,9 @@ h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01e
 h2 { font-size: 22px; margin: 44px 0 6px; padding-top: 10px; border-top: 2px solid var(--ink); }
 h3 { font-size: 17px; margin: 26px 0 8px; }
 p { margin: 6px 0 10px; }
+p.headline { font-size: 19px; line-height: 1.4; margin: 4px 0 10px; max-width: 60em; }
+p.headline strong { font-weight: 700; }
+p.headline .due { white-space: nowrap; color: var(--accent); font-weight: 600; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .meta { color: var(--muted); margin: 0 0 18px; }
@@ -305,6 +308,8 @@ def build_html(run, unreadable=(), person_income=None, source=''):
     out = ['<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
            '<title>Capital Gains Report</title><style>%s</style></head><body><main>' % CSS,
            '<h1>Capital gains report</h1>',
+           # The model's one-sentence result: only figures and fixed words, with <strong> and a due-date span.
+           '<p class="headline">%s</p>' % M.headline(run, False),
            '<p class="meta">Worked out to %s from %d file%s%s, with the share matching rules: same day, the next 30 days, then the Section 104 pool.</p>'
            % (esc(M.long_date(run.asOf)), run.counts.files, '' if run.counts.files == 1 else 's', (' in ' + esc(source)) if source else '')]
     if blocks or disagree:

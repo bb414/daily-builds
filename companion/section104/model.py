@@ -937,6 +937,8 @@ def row_t212(c, ctx, line=None):
             ctx.splits[key] = O(date=date, isin=isin, ticker=ticker, name=name)
         sp = ctx.splits[key]
         sp['open' if _OPEN.search(al) else 'close'] = abs(jor(qty, 0))
+        if _OPEN.search(al):
+            sp.line = line
         return None
     if kind == 'dividend':
         dv = num(c, index_of(sq, 'total') if index_of(sq, 'total') >= 0 else index_of(sq, 'totalgbp'), ctx)
@@ -994,7 +996,7 @@ def finish_splits(ctx, res):
         s = ctx.splits[k]
         if truthy(s.open) and truthy(s.close):
             res.txns.append(new_txn(O(kind='split', date=s.date, isin=s.isin, ticker=s.ticker, name=s.name, ratio=js_div(s.open, s.close),
-                                      file=res.name, id=res.name + '#split-' + k,
+                                      file=res.name, line=jor(s.line, 0), id=res.name + '#split-' + k,
                                       note='Stock split: ' + fmt_qty(s.close) + ' shares became ' + fmt_qty(s.open))))
         else:
             res.notes.append('A stock split on ' + short_date(s.date) + ' (' + (s.ticker or s.isin) + ') has only one of its two lines; add the split by hand under Corrections.')
@@ -1570,8 +1572,7 @@ def name_similarity(a, b):
     if not A or not B:
         return 0
     set_b = set(B)
-    # In JavaScript seen['constructor'] finds Object.prototype.constructor, so that word never counts as shared.
-    inter = len(set(w for w in A if w in set_b and w != 'constructor'))
+    inter = len(set(w for w in A if w in set_b))
     union = len(set_b | set(A))
     return inter / union
 
@@ -2172,6 +2173,9 @@ def explain_match(d, m):
     return q + ' taken from the Section 104 pool at its average cost of ' + fmt_money(m.perShare) + ' a share: ' + fmt_money(m.cost) + '.'
 
 
+explain_match_text = explain_match  # the JavaScript exports it under both names
+
+
 # ---------------------------------------------------------------------------
 # 05 Tax years: what goes on the return, whether you must report, and an
 # estimate of the tax. Losses from earlier years are carried forward in order.
@@ -2650,7 +2654,7 @@ def ledger_csv(ledger):
         split = t.kind == 'split'
         typ = 'Split' if split else (('Vest' if t.sub == 'vest' else 'Reward' if t.sub == 'reward' else 'Buy') if t.kind == 'buy' else 'Sell')
         rows.append([t.date, typ, a.ticker or t.ticker or '', a.isin or t.isin or '', a.name or t.name,
-                     '' if split else num_q(t.qty), '' if split else (to_fixed(js_div(t.gbpGross, t.qty), 4) if t.qty > 0 else ''),
+                     '' if split else num_q(t.qty), '' if split else (_TRAILING_DOT.sub('', _TRAILING_ZEROS.sub('', to_fixed(js_div(t.gbpGross, t.qty), 8))) if t.qty > 0 else ''),
                      '' if split else t.gbpGross, '' if split else t.gbpFees,
                      fmt_qty(t.ratio) + ':1' if split else '', t.account or '', t.file + (' line ' + js_str(t.line) if truthy(t.line) else '')])
     return to_csv(['Date', 'Type', 'Ticker', 'ISIN', 'Name', 'Quantity', 'Price (GBP)', 'Total (GBP)', 'Fees (GBP)', 'Ratio', 'Account', 'Source'], rows)
@@ -2895,6 +2899,34 @@ def run(project, as_of=None):
                skipped=sum(len(r.skipped) for r in reads), blocks=len([p for p in problems if p.level == 'block']))
     return O(version=VERSION, asOf=as_of, reads=reads, ledger=ledger, match=match, years=years, yearList=year_list, focusYear=focus, planYear=plan_year,
              lastDone=last_done, holdings=holdings, reconcile=recon, regular=regular, plan=plan, planInput=plan_input, problems=problems, counts=counts)
+
+
+def headline(res, sample=False):
+    """The one-sentence result under the headline, as HTML (only figures and fixed words go in it)."""
+    Y = res.focusYear
+    y = res.years.get(Y)
+    if not y or not y.disposals:
+        return 'Load your broker exports and every sale is matched the way HMRC matches them, ready for your Self Assessment return.'
+    who = "For the sample investor's " + Y + ' tax year' if truthy(sample) else 'For your ' + Y + ' tax year'
+    one = y.disposals == 1
+    n = js_str(y.disposals) + ' sale' + ('' if one else 's')
+
+    def v(pl, sg):
+        return sg if one else pl
+    due = '<span class="due">due by ' + long_date(y.deadline) + '</span>'
+    if y.incomplete:
+        k = len(y.incomplete)
+        return who + ', ' + n + ' ' + v('are', 'is') + ' matched so far, but ' + js_str(k) + ' thing' + ('s need' if k > 1 else ' needs') + ' fixing before the figures are final.'
+    if y.taxable > 0 and y.tax:
+        return (who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmt_money(y.taxable) + '</strong> and about <strong>' + fmt_money(y.tax.total)
+                + '</strong> of tax, ' + due + '.')
+    if y.taxable > 0:
+        return who + ', ' + n + ' ' + v('come', 'comes') + ' to a taxable gain of <strong>' + fmt_money(y.taxable) + '</strong>, to report ' + due + '.'
+    if y.net < 0:
+        return who + ', ' + n + ' ' + v('make', 'makes') + ' a net loss of <strong>' + fmt_money(-y.net) + '</strong> to claim and carry forward.'
+    if y.mustReport:
+        return who + ', ' + n + ' must be reported ' + due + ', though losses from earlier years leave <strong>no tax</strong> to pay.'
+    return who + ', ' + n + ' ' + v('make', 'makes') + ' a net gain of <strong>' + fmt_money(y.net) + '</strong>, inside the ' + fmt_money(y.aea, whole=True) + ' allowance: nothing to pay.'
 
 
 def digest(res):

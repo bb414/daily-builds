@@ -30,7 +30,9 @@ input.projects.forEach(function (item) {
     digest: S.digest(r), run: r, roundTrip: S.readProject(S.projectFile(item.project)),
     exports: { computation: S.computationCSV(r.match.disposals), pool: S.poolCSV(r.match), ledger: S.ledgerCSV(r.ledger), template: S.templateCSV(),
       ics: S.icsFile(ev, '20261204T000000Z'), icsDefault: S.icsFile(ev), project: S.projectFile(item.project), years: years,
-      explain: r.match.disposals.map(function (d) { return d.matches.map(function (m) { return S.explainMatch(d, m); }); }) }
+      explain: r.match.disposals.map(function (d) { return d.matches.map(function (m) { return S.explainMatch(d, m); }); }),
+      explainText: r.match.disposals.map(function (d) { return d.matches.map(function (m) { return S.explainMatchText(d, m); }); }),
+      headline: [S.headline(r, true), S.headline(r, false)] }
   };
 });
 out.numbers = input.values.map(function (v) {
@@ -115,7 +117,9 @@ class AgreementTest(unittest.TestCase):
         return {'computation': M.computation_csv(r.match.disposals), 'pool': M.pool_csv(r.match), 'ledger': M.ledger_csv(r.ledger),
                 'template': M.template_csv(), 'ics': M.ics_file(ev, '20261204T000000Z'), 'icsDefault': M.ics_file(ev),
                 'project': M.project_file(M.to_o(project)), 'years': years,
-                'explain': [[M.explain_match(d, m) for m in d.matches] for d in r.match.disposals]}
+                'explain': [[M.explain_match(d, m) for m in d.matches] for d in r.match.disposals],
+                'explainText': [[M.explain_match_text(d, m) for m in d.matches] for d in r.match.disposals],
+                'headline': [M.headline(r, True), M.headline(r, False)]}
 
     def assertSameJson(self, py, js, what):
         diffs = support.differences(py, js)
@@ -135,6 +139,8 @@ class AgreementTest(unittest.TestCase):
             self.assertEqual(py['years'][y]['computation'], js['years'][y]['computation'], '%s: computation for %s' % (label, y))
             self.assertEqual(py['years'][y]['summary'], js['years'][y]['summary'], '%s: summary for %s' % (label, y))
         self.assertEqual(py['explain'], js['explain'])
+        self.assertEqual(py['explainText'], js['explainText'])
+        self.assertEqual(py['headline'], js['headline'], label + ': headline differs')
         rt = support.normalise(support.as_json(M.read_project(M.project_file(M.to_o(project)))))
         self.assertSameJson(rt, support.normalise(self.js['projects'][label]['roundTrip']), label + ': project file read back')
 
@@ -172,6 +178,14 @@ class AgreementTest(unittest.TestCase):
             if label != 'sample':
                 with self.subTest(project=label):
                     self.check_exports(label, project)
+
+    def test_headline(self):
+        for label, _ in self.projects:
+            if label == 'sample' or label.startswith('edge-') or label.startswith('fix-'):
+                with self.subTest(project=label):
+                    js = self.js['projects'][label]['exports']['headline']
+                    self.assertEqual([M.headline(self.py[label], True), M.headline(self.py[label], False)], js)
+        self.assertTrue(self.js['projects']['sample']['exports']['headline'][0].startswith("For the sample investor's 2025-26 tax year"))
 
     # ---- Everything else the run returns ----
 

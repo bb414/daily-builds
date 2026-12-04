@@ -1,0 +1,190 @@
+"""Drive the built app in headless Chromium: the real job, end to end.
+
+    python tests/test_ui.py
+
+Needs Playwright for Python. Checks there are no console errors and no network
+requests, every step renders, a file can be uploaded, downloads come out right,
+it works inside a frame, and nothing is wider than a phone screen.
+"""
+import os
+import sys
+import tempfile
+import unittest
+
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app", "index.html")
+URL = "file://" + APP
+MESSY = os.path.join(ROOT, "data", "messy")
+SAMPLE = os.path.join(ROOT, "data", "sample")
+
+
+class AppInBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def open(self, width=1280, height=900, motion="reduce", url=URL):
+        ctx = self.browser.new_context(viewport={"width": width, "height": height}, reduced_motion=motion, accept_downloads=True)
+        page = ctx.new_page()
+        self.errors, self.requests = [], []
+        page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.on("request", lambda r: self.requests.append(r.url) if not r.url.startswith(("file:", "data:", "blob:", "about:")) else None)
+        page.goto(url)
+        page.wait_for_timeout(400)
+        return ctx, page
+
+    def test_opens_worked_through_with_no_errors_or_requests(self):
+        ctx, page = self.open()
+        self.assertIn("£1,600.17", page.inner_text("#hero-detail"))
+        self.assertIn("10 files", page.inner_text("#tab-statements"))
+        for tab, heading in (("statements", "Your statements"), ("matching", "Every sale, matched"), ("year", "The tax year"),
+                             ("plan", "Before 5 April"), ("out", "Take it with you")):
+            page.click("#tab-" + tab)
+            page.wait_for_timeout(150)
+            self.assertEqual(page.inner_text(".view h2").strip(), heading)
+            self.assertEqual(page.get_attribute("#tab-" + tab, "aria-selected"), "true")
+        page.keyboard.press("ArrowLeft")
+        self.assertEqual(page.get_attribute("#tab-plan", "aria-selected"), "true")
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.requests, [])
+        ctx.close()
+
+    def test_every_control_has_a_name(self):
+        ctx, page = self.open()
+        for tab in ("statements", "matching", "year", "plan", "out"):
+            page.click("#tab-" + tab)
+            page.wait_for_timeout(120)
+            unnamed = page.evaluate("""() => Array.from(document.querySelectorAll('#views input, #views select, #views textarea, #views button'))
+              .filter(el => !(el.getAttribute('aria-label') || el.labels && el.labels.length || (el.textContent || '').trim() || el.getAttribute('title')))
+              .map(el => el.outerHTML.slice(0, 80))""")
+            self.assertEqual(unnamed, [], tab)
+        ctx.close()
+
+    def test_tax_year_figures_and_income_change(self):
+        ctx, page = self.open()
+        page.click("#tab-year")
+        self.assertIn("Report and pay by 31 January 2027", page.inner_text(".verdict"))
+        self.assertIn("£1,600.17", page.inner_text(".marker"))
+        page.fill("#inc-hint >> xpath=preceding-sibling::input", "90000")
+        page.dispatch_event("#inc-hint >> xpath=preceding-sibling::input", "change")
+        page.wait_for_timeout(200)
+        self.assertIn("£384.04", page.inner_text(".figs"))   # all at 24% once the band is used up
+        ctx.close()
+
+    def test_upload_own_file_and_fix_the_rate(self):
+        ctx, page = self.open()
+        page.click("#use-own")
+        page.set_input_files("#file-input", os.path.join(MESSY, "us-dates-signed-quantities.csv"))
+        page.wait_for_timeout(400)
+        text = page.inner_text("#views")
+        self.assertIn("us-dates-signed-quantities.csv", text)
+        self.assertIn("priced in USD", text)
+        self.assertEqual(page.locator(".lane .flag").count(), 1)
+        page.fill("input[aria-label^='One USD rate']", "1.25")
+        page.click("text=Use this rate")
+        page.wait_for_timeout(300)
+        self.assertIn("1 sale", page.inner_text("#tab-matching"))
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_unknown_columns_can_be_chosen(self):
+        ctx, page = self.open()
+        page.click("#use-own")
+        page.set_input_files("#file-input", os.path.join(MESSY, "unknown-columns.csv"))
+        page.wait_for_timeout(300)
+        fold = page.locator("details.fold:has-text('Choose the columns yourself')")
+        for label, col in (("Date", "When"), ("Buy or sell", "What"), ("Ticker or symbol", "Thing"), ("Quantity", "How many"), ("Price", "Each")):
+            fold.locator("label.field", has_text=label).first.locator("select").select_option(col)
+        fold.locator("text=Read it this way").click()
+        page.wait_for_timeout(300)
+        self.assertIn("1 sale", page.inner_text("#tab-matching"))
+        ctx.close()
+
+    def test_downloads(self):
+        ctx, page = self.open()
+        page.click("#tab-out")
+        with page.expect_download() as dl:
+            page.click(".out:has-text('The computation for 2025-26') button")
+        path = dl.value.path()
+        with open(path, encoding="utf-8") as f:
+            head = f.readline()
+        self.assertTrue(head.startswith("Sale,Holding,Ticker"))
+        self.assertIn("saved", page.inner_text("#done"))
+        with page.expect_download() as dl:
+            page.click(".out:has-text('Reminders') button")
+        with open(dl.value.path(), encoding="utf-8") as f:
+            self.assertIn("BEGIN:VCALENDAR", f.read())
+        with page.expect_download() as dl:
+            page.click("#save-project")
+        with open(dl.value.path(), encoding="utf-8") as f:
+            self.assertIn('"kind": "section-104-project"', f.read())
+        ctx.close()
+
+    def test_project_file_reopens(self):
+        ctx, page = self.open()
+        with page.expect_download() as dl:
+            page.click("#save-project")
+        saved = dl.value.path()
+        page.click("#use-own")
+        page.set_input_files("#project-input", saved)
+        page.wait_for_timeout(400)
+        self.assertIn("10 files", page.inner_text("#tab-statements"))
+        self.assertIn("£1,600.17", page.inner_text("#hero-detail"))
+        ctx.close()
+
+    def test_inside_a_frame(self):
+        frame_page = os.path.join(tempfile.mkdtemp(), "frame.html")
+        with open(frame_page, "w") as f:
+            f.write('<!doctype html><title>frame</title><iframe src="%s" style="width:1000px;height:800px" sandbox="allow-scripts allow-downloads allow-same-origin"></iframe>' % URL)
+        ctx, page = self.open(url="file://" + frame_page)
+        page.wait_for_timeout(500)
+        fr = page.frames[1]
+        self.assertIn("£1,600.17", fr.inner_text("#hero-detail"))
+        fr.click("#tab-year")
+        self.assertIn("The tax year", fr.inner_text(".view h2"))
+        fr.click("#use-own")
+        fr.set_input_files("#file-input", os.path.join(SAMPLE, "gia-main-2025-2026.csv"))
+        fr.wait_for_timeout(400)
+        self.assertIn("gia-main-2025-2026.csv", fr.inner_text("#views"))
+        fr.click("#tab-out")
+        with page.expect_download() as dl:
+            fr.click(".out:has-text('Every year, every sale') button")
+        self.assertTrue(os.path.getsize(dl.value.path()) > 100)
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_phone_width_has_no_sideways_scroll(self):
+        ctx, page = self.open(width=390, height=844)
+        for tab in ("statements", "matching", "year", "plan", "out"):
+            page.click("#tab-" + tab)
+            page.wait_for_timeout(150)
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390, tab)
+        ctx.close()
+
+    def test_motion_never_hides_content(self):
+        ctx, page = self.open(motion="no-preference")
+        page.click("#tab-year")
+        page.wait_for_timeout(1800)
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        page.wait_for_timeout(700)
+        hidden = page.evaluate("document.querySelectorAll('.reveal.waiting').length")
+        self.assertEqual(hidden, 0)
+        ctx.close()
+        ctx, page = self.open(motion="reduce")
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('motion')"))
+        ctx.close()
+
+
+if __name__ == "__main__":
+    if not os.path.exists(APP):
+        sys.exit("Build the app first: node tools/build.js")
+    unittest.main(verbosity=1)

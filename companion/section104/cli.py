@@ -15,6 +15,7 @@ statement disagrees (and when `reconcile` finds a disagreement), 2 for bad input
 """
 
 import argparse
+import html
 import os
 import re
 import sys
@@ -107,6 +108,11 @@ def make_folder(folder):
         raise InputError('%s is a file, not a folder.' % folder)
 
 
+def plain_text(fragment):
+    """An HTML sentence such as the headline, as plain text for the terminal."""
+    return html.unescape(re.sub(r'<[^>]*>', '', fragment))
+
+
 def print_notes(loaded):
     for n in loaded.notes:
         print('Note: ' + n)
@@ -154,6 +160,8 @@ def cmd_report(args):
     write_file(out, 'reminders.ics', M.ics_file(upcoming, run.asOf.replace('-', '') + 'T000000Z'), written)
     write_file(out, 'report.html', build_html(run, loaded.unreadable, person_income(project), os.path.basename(os.path.normpath(args.path))), written)
 
+    print(plain_text(M.headline(run, False)))
+    print()
     print_notes(loaded)
     c = run.counts
     print('Section 104 report for %s, worked out to %s.' % (args.path, M.long_date(run.asOf)))

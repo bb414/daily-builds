@@ -60,6 +60,9 @@ function build() {
     if (html.indexOf(k) < 0) throw new Error('Missing placeholder ' + k);
     html = html.split(k).join(v);
   }
+  // The template people download is the same file as the one in data/templates.
+  fs.mkdirSync(path.join(ROOT, 'data', 'templates'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'data', 'templates', 'template-trades.csv'), S104.templateCSV());
   fs.mkdirSync(path.join(ROOT, 'app'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'app', 'index.html'), html);
   return html.length;

@@ -127,7 +127,7 @@ function renderLanes() {
     var sel = state.view === v.id;
     var flag = v.id === 'statements' && R.counts.blocks > 0;
     var b = h('button', { type: 'button', class: 'lane', role: 'tab', id: 'tab-' + v.id, 'aria-selected': sel ? 'true' : 'false', 'aria-controls': 'view-' + v.id, tabindex: sel ? '0' : '-1',
-      onclick: function () { go(v.id, true); }, onkeydown: laneKeys },
+      onclick: function () { go(v.id, true); var t = $('tab-' + v.id); if (t) t.focus({ preventScroll: true }); }, onkeydown: laneKeys },
       h('span', { class: 'ln', 'aria-hidden': 'true' }, String(v.n)),
       h('span', null, h('span', { class: 'lt' }, v.title), h('span', { class: 'ls' }, laneStatus(v.id))),
       flag ? h('span', { class: 'flag', title: 'Something here needs fixing' }, h('span', { class: 'sr' }, 'needs fixing')) : null);

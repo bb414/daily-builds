@@ -277,6 +277,9 @@ USD_TRADE = 'Date,Type,Ticker,Quantity,Price,Currency\r\n2025-02-10,Buy,ABC,10,1
 CCY_AFTER = 'Date,Type,Ticker,Quantity,Price,,Fee,\r\n2025-02-10,Buy,XYZ,10,13.103,USD,1,GBP\r\n'
 HAND_LOG = 'Date,Type,Ticker,ISIN,Quantity,Price\r\n2025-05-01,Buy,HBRL,GB00BHRBR106,10,5\r\n'
 CONSTRUCTOR = 'Date,Constructor\r\n2025-01-01,x\r\n'
+T212_SPLIT_PAIR = (T212_HEAD + 'Stock split close,2025-06-16 06:49:58,US4985731045,KSMI,Kestrel Semiconductor Inc,26,,,,,,SPL1\r\n'
+                   'Stock split open,2025-06-16 06:07:15,US4985731045,KSMI,Kestrel Semiconductor Inc,104,,,,,,SPL2\r\n')
+TWO_SALES = 'Date,Type,Ticker,Quantity,Price\r\n2025-05-01,Buy,ABC,1000,10\r\n2025-06-02,Sell,ABC,500,{p}\r\n2025-07-01,Sell,ABC,500,{p}\r\n'
 UNKNOWN_MAPPING = {'mapping': {'date': 'When', 'side': 'What', 'asset': 'Thing', 'qty': 'How many', 'price': 'Each'}}
 
 
@@ -300,7 +303,7 @@ def fix_projects():
                                _f('us-dates-signed-quantities.csv', _messy('us-dates-signed-quantities.csv'))])),
         ('fix-mapping', _p([_f('unknown-columns.csv', _messy('unknown-columns.csv')), _f('european.csv', _messy('european-broker-semicolons.csv'))],
                            settings={'files': {'unknown-columns.csv': UNKNOWN_MAPPING}})),
-        ('fix-t212', _p([_f('t212-old.csv', T212_OLD), _f('t212-price-only.csv', T212_PRICE_ONLY)])),
+        ('fix-t212', _p([_f('t212-old.csv', T212_OLD), _f('t212-price-only.csv', T212_PRICE_ONLY), _f('t212-split.csv', T212_SPLIT_PAIR)])),
         ('fix-split-day', _p([_f('split-day.csv', SPLIT_DAY), _f('split-day-positions-2024-09-30.csv', SPLIT_DAY_POSITIONS),
                               _f('boe.csv', WIDE_RATES.replace('14 Jun 2024', '30 Aug 2024'))])),
         ('fix-dup-same-account', _p([_f('t212-a.csv', T212_BUY), _f('t212-b.csv', T212_BUY)])),
@@ -308,4 +311,6 @@ def fix_projects():
         ('fix-dup-hand-log', _p([_f('my-log.csv', HAND_LOG), _f('t212-a.csv', T212_BUY)])),
         ('fix-dup-keep', _p([_f('t212-a.csv', T212_BUY), _f('t212-b.csv', T212_BUY)], manual={'keep': {'t212-b.csv#2': True}})),
         ('fix-constructor', _p([_f('constructor.csv', CONSTRUCTOR)])),
+        ('fix-headline-no-income', _p([_f('trades.csv', TWO_SALES.format(p=30))])),
+        ('fix-headline-losses', _p([_f('trades.csv', TWO_SALES.format(p=15))], person={'income': 30000, 'lossesBefore': 4000})),
     ]

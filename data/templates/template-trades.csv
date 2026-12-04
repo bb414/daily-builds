@@ -1,0 +1,5 @@
+Date,Type,Ticker,ISIN,Name,Quantity,Price,Currency,Fees,Ratio,Account
+14/05/2025,Buy,ABCD,GB00B0000001,Example Holdings plc,100,4.125,GBP,7.06,,General account
+02/09/2025,Buy,WXYZ,,Example Corp,10,182.40,USD,1.50,,General account
+11/03/2026,Sell,ABCD,GB00B0000001,Example Holdings plc,40,5.02,GBP,5.95,,General account
+20/03/2026,Split,WXYZ,,Example Corp,,,,,4:1,General account

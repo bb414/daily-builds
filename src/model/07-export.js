@@ -55,7 +55,7 @@ function ledgerCSV(ledger) {
   ledger.trades.forEach(function (t) {
     var a = ledger.assets[t.asset] || {};
     rows.push([t.date, t.kind === 'split' ? 'Split' : (t.kind === 'buy' ? (t.sub === 'vest' ? 'Vest' : t.sub === 'reward' ? 'Reward' : 'Buy') : 'Sell'), a.ticker || t.ticker || '', a.isin || t.isin || '', a.name || t.name,
-      t.kind === 'split' ? '' : numQ(t.qty), t.kind === 'split' ? '' : (t.qty > 0 ? (t.gbpGross / t.qty).toFixed(4) : ''), t.kind === 'split' ? '' : t.gbpGross, t.kind === 'split' ? '' : t.gbpFees,
+      t.kind === 'split' ? '' : numQ(t.qty), t.kind === 'split' ? '' : (t.qty > 0 ? (t.gbpGross / t.qty).toFixed(8).replace(/0+$/, '').replace(/\.$/, '') : ''), t.kind === 'split' ? '' : t.gbpGross, t.kind === 'split' ? '' : t.gbpFees,
       t.kind === 'split' ? fmtQty(t.ratio) + ':1' : '', t.account || '', t.file + (t.line ? ' line ' + t.line : '')]);
   });
   return toCSV(['Date', 'Type', 'Ticker', 'ISIN', 'Name', 'Quantity', 'Price (GBP)', 'Total (GBP)', 'Fees (GBP)', 'Ratio', 'Account', 'Source'], rows);
