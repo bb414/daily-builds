@@ -111,7 +111,7 @@ class CliTest(unittest.TestCase):
         # The model's headline leads both the screen summary (as plain text) and the page.
         head = M.headline(run, False)
         self.assertEqual(res.stdout.split('\n')[0],
-                         'For your 2025-26 tax year, 12 sales come to a taxable gain of £1,577.45 and about £283.94 of tax, due by 31 January 2027.')
+                         'For your 2025-26 tax year, 12 sales come to a taxable gain of £1,577.46 and about £283.94 of tax, due by 31 January 2027.')
         self.assertIn('<h1>Capital gains report</h1><p class="headline">' + head + '</p>', page)
 
     def test_report_from_a_saved_project_file(self):

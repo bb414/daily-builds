@@ -240,6 +240,44 @@ class TaxRules(unittest.TestCase):
         self.assertIn('Claim 2025-26 capital losses by 5 Apr 2030', titles)
 
 
+class Workings(unittest.TestCase):
+
+    def test_each_sales_working_adds_up_to_the_penny(self):
+        r = M.run(support.sample_project(), support.AS_OF)
+        for d in r.match.disposals:
+            with self.subTest(sale=d.n):
+                self.assertEqual(d.acqCost, M.r2(sum(m.cost for m in d.matches)))
+                self.assertEqual(d.allowable, M.r2(d.acqCost + d.fees))
+                self.assertEqual(d.gain, M.r2(d.proceeds - d.allowable))
+        y = r.years['2025-26']
+        self.assertEqual((y.gains, y.taxable, y.tax.total), (5391.03, 1577.46, 283.94))
+
+
+class Speed(unittest.TestCase):
+
+    def test_a_large_file_is_worked_out_quickly(self):
+        import random
+        import time
+        rnd, held, rows = random.Random(104), {}, []
+        for i in range(2000):
+            t = 'T%02d' % rnd.randrange(30)
+            d = M.add_days('2016-04-06', i * 3650 // 2000)
+            if held.get(t, 0) > 10 and rnd.random() < 0.4:
+                q = rnd.randint(1, held[t] // 2)
+                held[t] -= q
+                rows.append((d, 'Sell', t, q, round(rnd.uniform(1, 200), 2), 1.5, None))
+            else:
+                q = rnd.randint(1, 50)
+                held[t] = held.get(t, 0) + q
+                rows.append((d, 'Buy', t, q, round(rnd.uniform(1, 200), 2), 1.5, None))
+        t0 = time.time()
+        r = M.run({'files': [trades_file(rows)]}, '2026-12-04')
+        M.computation_csv(r.match.disposals)
+        M.pool_csv(r.match)
+        self.assertGreater(len(r.match.disposals), 500)
+        self.assertLess(time.time() - t0, 10)
+
+
 class Checklist(unittest.TestCase):
     """The JavaScript test 'the checklist before copying the figures', in Python."""
 

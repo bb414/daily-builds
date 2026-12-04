@@ -841,13 +841,25 @@ def read_file(name, text, opts=None):
     ctx = O(headers=headers, sq=[squash(h) for h in headers], order=order.order, name=name, res=res, splits=O(),
             mapping=jor(opts.mapping, O()), decimalComma=parsed.delimiter == ';')
 
+    col_cache, cols_cache = {}, {}
+
     def col(field):
+        if field in col_cache:
+            return col_cache[field]
+        k = -1
         if truthy(ctx.mapping.get(field)):
             k = index_of(headers, ctx.mapping[field])
-            if k >= 0:
-                return k
-        return find_col(headers, field)
+        if k < 0:
+            k = find_col(headers, field)
+        col_cache[field] = k
+        return k
+
+    def cols(field):
+        if field not in cols_cache:
+            cols_cache[field] = find_cols(headers, field)
+        return cols_cache[field]
     ctx.col = col
+    ctx.cols = cols
 
     for r in body:
         if is_blank_row(r.cells):
@@ -1358,7 +1370,7 @@ def row_generic(c, ctx, line=None):
         ccy = 'GBP'
     # Fee columns are in pounds when their name says so, otherwise in the trade's currency.
     fees, fees_gbp = 0, 0
-    fee_cols = [index_of(ctx.headers, ctx.mapping.fees)] if truthy(ctx.mapping.fees) else find_cols(ctx.headers, 'fees')
+    fee_cols = [index_of(ctx.headers, ctx.mapping.fees)] if truthy(ctx.mapping.fees) else ctx.cols('fees')
     for i in fee_cols:
         v = num(c, i, ctx)
         if not truthy(v):
@@ -2176,15 +2188,18 @@ def match_asset(asset, txns):
         s.matches.append(O(rule='same-day', date=a.date, qty=m, cost=c))
         a.used.append(O(rule='same-day', date=s.date, qty=m))
     # 2. The next 30 days, earliest purchase first, earlier sales first.
+    first = 0
     for s in diss:
+        while first < len(acqs) and acqs[first].date <= s.date:
+            first += 1
         if s.rem <= 0:
             continue
         last = add_days(s.date, 30)
-        i = 0
-        while i < len(acqs) and s.rem > 0:
+        i = first
+        while i < len(acqs) and s.rem > 0 and acqs[i].date <= last:
             a = acqs[i]
             i += 1
-            if a.date <= s.date or a.date > last or a.rem <= 0:
+            if a.rem <= 0:
                 continue
             m = jmin(a.rem, s.rem)
             c = take(a, m)
@@ -2278,12 +2293,33 @@ def match_asset(asset, txns):
             p2.cost -= c
             pool_only[s.date] = O(cost=c, matched=m)
 
+    # What was known about the holding by each sale's date, gathered in one pass (sales are in date order).
+    seen = O(held={}, nHeld=0, foreign=False, fees=False, income=False)
+    ordered = sorted(txns, key=lambda t: t.date)
+    ptr = [0]
+
+    def up_to(date):
+        while ptr[0] < len(ordered) and ordered[ptr[0]].date <= date:
+            t = ordered[ptr[0]]
+            ptr[0] += 1
+            if t.kind == 'buy' and not seen.held.get(js_str(t.account)):
+                seen.held[js_str(t.account)] = 1
+                seen.nHeld += 1
+            if t.kind in ('buy', 'sell') and truthy(t.ccy) and t.ccy != 'GBP':
+                seen.foreign = True
+            if t.kind == 'buy' and (t.gbpFees or 0) > 0:
+                seen.fees = True
+            if t.kind == 'income':
+                seen.income = True
+
     disposals = []
     for s in diss:
+        up_to(s.date)
         f = factor_after(s.date)
+        # The sale's cost is the sum of its matches as shown, so the printed working adds up to the penny.
         cost = 0
         for m in s.matches:
-            cost += m.cost
+            cost += r2(m.cost)
         short = jor(s.short, 0)
         frac = js_div(s.qty - short, s.qty) if s.qty > 0 else 1
         proceeds, fees = r2(s.gross * frac), r2(s.fees * frac)
@@ -2296,15 +2332,7 @@ def match_asset(asset, txns):
             accts[js_str(t.account)] = 1
         # The broker's own figure, when every trade in this sale has one.
         broker = r2(sum((t.brokerGbp for t in s.txns), 0)) if all(t.brokerGbp is not None for t in s.txns) else None
-        held = O()
-        for t in txns:
-            if t.kind == 'buy' and t.date <= s.date:
-                held[js_str(t.account)] = 1
-        flags = O(accounts=len(jkeys(held)),
-                  foreign=any(truthy(t.ccy) and t.ccy != 'GBP' and t.kind in ('buy', 'sell') and t.date <= s.date for t in txns),
-                  fees=s.fees > 0 or any(t.kind == 'buy' and (t.gbpFees or 0) > 0 and t.date <= s.date for t in txns),
-                  income=any(t.date <= s.date for t in incomes),
-                  short=(s.short or 0) > 0)
+        flags = O(accounts=seen.nHeld, foreign=seen.foreign, fees=s.fees > 0 or seen.fees, income=seen.income, short=(s.short or 0) > 0)
         disposals.append(O(
             asset=asset.key, assetName=asset.name, ticker=asset.ticker, cls=asset.cls, date=s.date, taxYear=tax_year_of(s.date),
             qty=js_div(s.qty, f), proceeds=proceeds, fees=fees, acqCost=r2(cost), allowable=allowable, gain=gain,
@@ -2708,14 +2736,40 @@ def planned_txns(ledger, planned, as_of, with_expected):
 _PLAN_ID = _rx(r'^plan-')
 
 
-def plan_sales(ledger, planned, person, as_of):
+def plan_sales(ledger, planned, person, as_of, base=None):
     plan_year = tax_year_of(as_of)
 
+    # Only the holdings with a planned sale are matched again; the rest come from the main result.
     def sim(with_expected):
         extra = planned_txns(ledger, planned, as_of, with_expected)
-        l2 = O(ledger)
-        l2.trades = sorted(ledger.trades + extra, key=TXN_KEY)
-        m2 = match_all(l2)
+        touched = {}
+        for t in extra:
+            touched[t.asset] = 1
+        if base is not None and not touched:
+            m2 = base
+        else:
+            l2 = O(ledger)
+            l2.trades = sorted([t for t in ledger.trades if base is None or t.asset in touched] + extra, key=TXN_KEY)
+            part = match_all(l2)
+            if base is not None:
+                by_asset = O()
+                for k in jkeys(base.byAsset):
+                    by_asset[k] = part.byAsset.get(k) if k in touched else base.byAsset[k]
+                for k in jkeys(part.byAsset):
+                    by_asset[k] = part.byAsset[k]
+                ds = []
+                for k in sorted(jkeys(by_asset), key=u16key):
+                    ds = ds + by_asset[k].disposals
+                ds.sort(key=cmp_to_key(_disposal_cmp))
+                # Copies, numbered as a full match would number them, so the main result is untouched.
+                copies = []
+                for i, d in enumerate(ds):
+                    c = O(d)
+                    c.n = i + 1
+                    copies.append(c)
+                m2 = O(byAsset=by_asset, disposals=copies)
+            else:
+                m2 = part
         return O(match=m2, years=summarise_years(m2.disposals, ledger, person, [plan_year], m2), expected=[t for t in extra if t.file == 'Expected'])
     clean_sim, real = sim(False), sim(True)
 
@@ -2863,6 +2917,7 @@ def readiness(res, year):
          'No sale relies on shares the files do not show you buying.', 'statements')
     # The 30 days after each sale must be in the files, or a purchase that would catch it is missing.
     cov, late = coverage(res.reads), []
+    sells = {}  # the first pool entry for a sale on each date, by holding: what filter(...)[0] finds
     for d in res.match.disposals:
         if d.taxYear != year:
             continue
@@ -2870,8 +2925,12 @@ def readiness(res, year):
         if need > res.asOf:
             need = res.asOf
         # Only where an export stops inside the 30 days, and the holding was not sold out.
-        led = res.match.byAsset[d.asset].ledger if d.asset in res.match.byAsset else []
-        after = next((e for e in led if e.date == d.date and e.what == 'sell'), None)
+        if d.asset not in sells:
+            first_sell = sells[d.asset] = {}
+            for e in (res.match.byAsset[d.asset].ledger if d.asset in res.match.byAsset else []):
+                if e.what == 'sell' and e.date not in first_sell:
+                    first_sell[e.date] = e
+        after = sells[d.asset].get(d.date)
         if after is not None and after.poolQty <= EPS:
             continue
         for a in (res.ledger.assets[d.asset].accounts if d.asset in res.ledger.assets else []):
@@ -3556,7 +3615,7 @@ def run(project, as_of=None):
     for k in jkeys(ledger.assets):
         regular = regular + regular_buys(ledger.trades, k, as_of)
     plan_input = (project.plan.sales if truthy(project.plan) and isinstance(project.plan, dict) else None) or []
-    plan = plan_sales(ledger, plan_input, project.person if project.person is not None else None, as_of)
+    plan = plan_sales(ledger, plan_input, project.person if project.person is not None else None, as_of, match)
     year_list = sorted(jkeys(years), key=u16key)
     with_disposals = [y for y in year_list if years[y].disposals]
     focus = last_done if (last_done in years and years[last_done].disposals) else (with_disposals[-1] if with_disposals else plan_year)

@@ -22,7 +22,7 @@ test('the sample reads every file and counts each trade once', () => {
 test('2025-26: the figures for the return', () => {
   const y = R.years['2025-26'];
   assert.equal(y.disposals, 12);
-  close(y.gains, 5391.03); close(y.losses, 813.57); close(y.net, 4577.45);
+  close(y.gains, 5391.03); close(y.losses, 813.57); close(y.net, 4577.46);
   close(y.taxable, 1577.46); close(y.tax.total, 283.94);
   close(y.accIncome, 128.27);
   assert.equal(y.mustReport, true);

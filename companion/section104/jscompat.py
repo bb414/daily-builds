@@ -37,13 +37,10 @@ class O(dict):
     not there reads as None (JavaScript's undefined)."""
     __slots__ = ()
 
-    def __getattr__(self, k):
-        try:
-            return self[k]
-        except KeyError:
-            if k.startswith('__'):
-                raise AttributeError(k)
-            return None
+    # dict.get is much faster than a Python method here, and the model reads
+    # attributes millions of times on a large file. Python only calls this for
+    # names that are not real attributes, so dict's own methods still work.
+    __getattr__ = dict.get
 
     def __setattr__(self, k, v):
         self[k] = v
@@ -135,6 +132,13 @@ def to_fixed(x, digits):
         return _num_to_string(x)
     if x == 0:
         x = 0.0  # (-0).toFixed(2) is '0.00'
+    # '%f' rounds the exact value correctly, so it agrees with toFixed except on an
+    # exact half, where it rounds to even. Look 30 digits further: only a 5 followed
+    # by zeros can be a half, and then Decimal settles it.
+    wide = '%.*f' % (digits + 30, x)
+    tail = wide[len(wide) - 30:]
+    if tail[0] != '5' or tail.rstrip('0') != '5':
+        return '%.*f' % (digits, x)
     q = Decimal(1).scaleb(-digits)
     d = Decimal(x).quantize(q, rounding=ROUND_HALF_UP, context=_CTX)
     return format(d, 'f')
@@ -196,6 +200,8 @@ def js_number(v):
     if is_num(v):
         return float(v)
     if isinstance(v, str):
+        if v.isdigit() and v.isascii():
+            return float(int(v))
         t = v.strip(WS_CHARS)
         if t == '':
             return 0.0
