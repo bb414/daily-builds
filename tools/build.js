@@ -43,6 +43,10 @@ function build() {
     fontFace('Sofia Sans Extra Condensed', 'sofia-sans-extra-condensed-latin-800-normal.woff2', 800)
   ].join('\n');
   let html = read('src/shell.html');
+  // Work the sample through now, so the headline's result is in the page even before scripts run.
+  const S104 = new Function('module', modelSource() + '\nreturn S104;')({});
+  const sp = sampleProject();
+  html = html.replace('<!--HERO_DETAIL-->', S104.headline(S104.run(sp, { asOf: sp.asOf }), true));
   const sample = JSON.stringify(sampleProject()).replace(/</g, '\\u003c');
   const parts = {
     '/*FONTS*/': fonts,

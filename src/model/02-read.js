@@ -245,7 +245,7 @@ function ccyInHeader(h) {
 function num(cells, i, ctx) { return i >= 0 ? parseAmount(cells[i], { decimalComma: ctx && ctx.decimalComma }) : null; }
 
 // ---- Trading 212 style ---------------------------------------------------
-function rowT212(c, ctx) {
+function rowT212(c, ctx, line) {
   var H = ctx.headers, sq = ctx.sq;
   var action = cell(c, sq.indexOf('action'));
   var kind = sideOf(action);
@@ -258,6 +258,7 @@ function rowT212(c, ctx) {
     var key = date + '|' + (isin || ticker);
     var sp = ctx.splits[key] || (ctx.splits[key] = { date: date, isin: isin, ticker: ticker, name: name });
     sp[/open/.test(al) ? 'open' : 'close'] = Math.abs(qty || 0);
+    if (/open/.test(al)) sp.line = line;
     return null;
   }
   if (kind === 'dividend') {
@@ -298,7 +299,7 @@ function finishSplits(ctx, res) {
   Object.keys(ctx.splits).forEach(function (k) {
     var s = ctx.splits[k];
     if (s.open && s.close) {
-      res.txns.push(newTxn({ kind: 'split', date: s.date, isin: s.isin, ticker: s.ticker, name: s.name, ratio: s.open / s.close, file: res.name, id: res.name + '#split-' + k,
+      res.txns.push(newTxn({ kind: 'split', date: s.date, isin: s.isin, ticker: s.ticker, name: s.name, ratio: s.open / s.close, file: res.name, line: s.line || 0, id: res.name + '#split-' + k,
         note: 'Stock split: ' + fmtQty(s.close) + ' shares became ' + fmtQty(s.open) }));
     } else res.notes.push('A stock split on ' + shortDate(s.date) + ' (' + (s.ticker || s.isin) + ') has only one of its two lines; add the split by hand under Corrections.');
   });
