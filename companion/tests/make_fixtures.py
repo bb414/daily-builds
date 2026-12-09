@@ -323,12 +323,47 @@ def messy_three():
                                      'Start,How did the work start?,\nClose,Is there anything else?,\n'))
 
 
+def messy_four():
+    """For searching: an emoji before a match (offsets in UTF-16 units),
+    sentences long enough to be shortened either side, names inside the
+    context, curly apostrophes, accents, word endings, phrases across case,
+    interviewer turns that match, and coding already on some hits."""
+    f = 'messy-four'
+    write(f, 'interview 1.txt',
+          'Interviewer: How was the budget at the start of the pilot, and who held it?\n'
+          'Dana Whitfield: Honestly \U0001F600 the budget was small. The business case was written after we had '
+          'already spent most of the money on licences, consultants and a very long procurement exercise, which '
+          'Dana Whitfield still regrets, and the BUDGET never recovered from that.\n'
+          'Interviewer: And the funding after that?\n'
+          'Dana Whitfield: Funding came from Harlow Logistics for one year only. We measured nothing; '
+          'measurement was an afterthought and measuring later was impossible.\n')
+    write(f, 'interview 2.md',
+          '**Interviewer:** Did the board trust the data?\n\n'
+          '**Zo\u00eb Hart:** The board\u2019s trust was low. Zo\u00eb\u2019s team trusted the data more than the '
+          'board did, because the data-driven reports were checked twice.\n\n'
+          '**Interviewer:** What was the business case?\n\n'
+          '**Zo\u00eb Hart:** Our Business Case\u2019s numbers were rough. The caf\u00e9 budgets, the '
+          'r\u00e9sum\u00e9 of costs and the 2026 data all came late.\n')
+    write(f, 'interview 3.vtt',
+          'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<v Sam Ellery>What about measuring the benefits?\n\n'
+          '00:01:05.000 --> 00:01:09.000\n<v Lee Wong>We measure everything now: data, budgets, '
+          'trust. Data first. Database second.\n\n'
+          '00:02:10.000 --> 00:02:20.000\n<v Lee Wong>Nothing here matches any of the searches at all, so this '
+          'sentence should never come back.\n')
+    write(f, 'codebook.csv', 'Theme,Code,Keywords\nMoney,Funding,budget; funding\nEvidence,No baseline,measure\n'
+                             'Trust,Trust in data,trust; data\n')
+    write(f, 'coding.csv', 'Transcript,Code,Quote\nP1,Funding,the budget was small\n'
+                           'P2,Trust in data,The board\u2019s trust was low.\n'
+                           'P3,No baseline,We measure everything now\n')
+
+
 def main():
-    for folder in ('messy-one', 'messy-two', 'messy-three'):
+    for folder in ('messy-one', 'messy-two', 'messy-three', 'messy-four'):
         shutil.rmtree(os.path.join(FIX, folder), ignore_errors=True)
     messy_one()
     messy_two()
     messy_three()
+    messy_four()
 
 
 if __name__ == '__main__':

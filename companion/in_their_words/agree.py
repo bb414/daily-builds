@@ -1,7 +1,8 @@
 """Agreement across two or more coders.
 
 Each coder is a coding table (the columns the app's coding import reads) or a
-saved project (its own coding). Quotes are found in the reference project's
+saved project (its own coding), including a coding pack's project coded by a
+colleague. Quotes are found in the reference project's
 transcripts with the model's quote finder and code names are matched to its
 codebook, exactly as the app does for a second coder. The units are the
 participant sentences of the transcripts every coder coded.
@@ -54,21 +55,46 @@ def _match_transcript(p, t2):
     return None
 
 
+def _pack_transcripts(p, q):
+    """A coding pack's transcripts lined up with the study's by participant
+    number, as the app's importSecondProject does; the others left out with
+    a reason."""
+    by_pid, tmap, warnings = {}, {}, []
+    for t in p['transcripts']:
+        by_pid[t['pid']] = t
+    for t2 in q['transcripts']:
+        t = by_pid.get(t2['pid'])
+        if not t:
+            warnings.append('No transcript %s in your study, so their coding of it is left out' % t2['pid'])
+        elif len(t['sentences']) != len(t2['sentences']):
+            warnings.append('%s has %d sentences in their copy and %d in yours, so their coding of it is left out'
+                            % (t2['pid'], len(t2['sentences']), len(t['sentences'])))
+        else:
+            tmap[t2['id']] = (t, True)
+    return tmap, warnings
+
+
 def coder_from_project(p, name, q):
     """A coder from another saved project of the same study (its own coding).
 
-    Transcripts are matched by file name (or participant number); where the
-    sentences are the same, coding carries across sentence for sentence,
-    otherwise each excerpt is found again with the quote finder."""
-    code_map, segments, counts, unmapped = {}, [], dict.fromkeys(STATUSES, 0), []
-    tmap = {}
-    for t2 in q['transcripts']:
-        t = _match_transcript(p, t2)
-        same = t is not None and [s['text'] for s in t['sentences']] == [s['text'] for s in t2['sentences']]
-        tmap[t2['id']] = (t, same)
+    A coding pack's project (made with the pack command or the app) lines up
+    by participant number and sentence, as the app's second coder import
+    does. Otherwise transcripts are matched by file name (or participant
+    number); where the sentences are the same, coding carries across sentence
+    for sentence, otherwise each excerpt is found again with the quote finder."""
+    code_map, segments, counts, unmapped, warnings = {}, [], dict.fromkeys(STATUSES, 0), [], []
+    pack = bool(q.get('pack'))
+    if pack:
+        tmap, warnings = _pack_transcripts(p, q)
+    else:
+        tmap = {}
+        for t2 in q['transcripts']:
+            t = _match_transcript(p, t2)
+            same = t is not None and [s['text'] for s in t['sentences']] == [s['text'] for s in t2['sentences']]
+            tmap[t2['id']] = (t, same)
     for s in q['segments']:
         c = M.code_by_id(q, s['code'])
-        if not c:
+        if not c or (pack and s['tid'] not in tmap):
             continue
         if s['code'] not in code_map:
             th = M.theme_by_id(q, c.get('theme'))
@@ -88,7 +114,7 @@ def coder_from_project(p, name, q):
             seg = {'tid': loc['tid'], 'from': loc['from'], 'to': loc['to'], 'code': code}
         if code:
             segments.append(seg)
-    return {'name': name, 'segments': segments, 'found': counts, 'unmapped': unmapped, 'warnings': []}
+    return {'name': name, 'segments': segments, 'found': counts, 'unmapped': unmapped, 'warnings': warnings}
 
 
 def own_coder(p, name):

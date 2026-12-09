@@ -9,6 +9,7 @@ regular expressions, sort tie-breaks, key order) the helpers in jsutil keep
 the two in step; tests/test_parity.py checks that they agree.
 """
 
+import bisect
 import functools
 import io
 import json
@@ -2567,6 +2568,272 @@ def progress(p):
 
 
 # ----------------------------------------------------------------------
+# A coding pack for a colleague, and their project back as second coder
+# ----------------------------------------------------------------------
+def _json_copy(x):
+    """JSON.parse(JSON.stringify(x))."""
+    return json.loads(json.dumps(plain(_clean_copy(x))))
+
+
+def anonymised_copy(p):
+    """The same study with names already replaced and nothing coded: sentence
+    numbers stay the same, so a colleague's coding lines up with yours."""
+    c = _json_copy({'codebook': p['codebook'], 'attributes': p['attributes'], 'guide': p.get('guide')})
+    out = new_project(p['name'] + ' (coding pack)')
+    out['codebook'] = c['codebook']
+    out['attributes'] = c['attributes']
+    out['guide'] = c['guide'] or []
+    for k in ('base', 'run', 'threshold'):
+        out['settings'][k] = p['settings'].get(k)
+    if 'seq' in p:
+        out['seq'] = p['seq']
+    out['pack'] = {'from': p['name'], 'transcripts': len(p['transcripts'])}
+    trs = []
+    for t in p['transcripts']:
+        x = _json_copy(t)
+        for sp in x['speakers']:
+            sp['label'] = speaker_name(p, t, sp['id'], True)
+            sp['aliases'] = []
+            sp['fixed'] = True
+        for u in x['turns']:
+            u['text'] = redact(p, u['text'])
+        for sn in x['sentences']:
+            sn['text'] = redact(p, sn['text'])
+        x['file'] = t['pid'] + '.txt'
+        x['name'] = t['pid']
+        x['pidFixed'] = True
+        x['decisions'], x['skipped'], x['warnings'] = [], [], []
+        trs.append(x)
+    out['transcripts'] = trs
+    out['redactions'] = []
+    return out
+
+
+def pack_readme(p):
+    return '\r\n'.join([
+        p['name'] + ': coding pack', '',
+        'Thank you for being the second coder. The transcripts here have names, organisations and contact details '
+        'replaced.', '',
+        'The easiest way: open In their words, choose "Open a project" and pick starter-project.itw.json.',
+        'Code every transcript with the codebook (do not rename codes; add a new code only if nothing fits, and say '
+        'why in a memo),',
+        'then choose "Save project" and send the saved .itw.json file back.', '',
+        'Or, in a spreadsheet: fill in coding-template.csv, one row per quote, copying each quote exactly from the '
+        'files in transcripts/,',
+        'with the participant (P01, P02 ...) and one code name from codebook.csv. Save it as CSV and send it back.', '',
+        'Please do not talk to the first coder about the coding until you have finished: the point is two independent '
+        'readings.', ''])
+
+
+def coding_pack_files(p, now=None):
+    """(name, text) for every file in the coding pack, in the app's order."""
+    a = anonymised_copy(p)
+    files = [('README.txt', '\ufeff' + pack_readme(p)), ('starter-project.itw.json', to_json(a, now)),
+             ('codebook.csv', codebook_csv(a)),
+             ('coding-template.csv', to_csv([['Participant', 'Code', 'Quote', 'Memo'],
+                                             [a['transcripts'][0]['pid'] if a['transcripts'] else 'P01',
+                                              a['codebook']['codes'][0]['name'] if a['codebook']['codes'] else 'Code name',
+                                              'Copy the words exactly as they appear in the transcript.',
+                                              'Optional note']]))]
+    for t in a['transcripts']:
+        files.append(('transcripts/' + t['pid'] + '.txt', '\ufeff' + transcript_text(a, t, False)))
+    return files
+
+
+def coding_pack(p, now=None):
+    """The coding pack as a zip: instructions, a starter project, the codebook,
+    a coding template and one anonymised text file per transcript."""
+    return make_zip(coding_pack_files(p, now))
+
+
+def import_second_project(p, text, name=None):
+    """A colleague's saved project as the second coder: their excerpts are
+    placed by participant number and sentence, so no quote is searched for."""
+    q = from_json(text)
+    items, warnings, code_map, names, line = [], [], {}, [], 0
+    by_pid = {}
+    for t in p['transcripts']:
+        by_pid[t['pid']] = t
+    usable = {}
+    for t in q['transcripts']:
+        mine = by_pid.get(t['pid'])
+        if not mine:
+            warnings.append({'line': 0, 'text': t['pid'],
+                             'reason': 'No transcript ' + t['pid'] + ' in your study, so their coding of it is left out'})
+            continue
+        if len(mine['sentences']) != len(t['sentences']):
+            warnings.append({'line': 0, 'text': t['pid'],
+                             'reason': '%s has %d sentences in their copy and %d in yours, so their coding of it is '
+                                       'left out' % (t['pid'], len(t['sentences']), len(mine['sentences']))})
+            continue
+        usable[t['id']] = mine
+    for sg in q['segments']:
+        mine = usable.get(sg['tid'])
+        c = code_by_id(q, sg['code'])
+        th = theme_by_id(q, c.get('theme')) if c else None
+        if not mine or not c:
+            continue
+        line += 1
+        quote = [mine['sentences'][k]['text'] for k in range(sg['from'], sg['to'] + 1)]
+        items.append({'line': line, 'ref': mine['pid'], 'refTid': mine['id'], 'theirCode': c['name'],
+                      'theme': th['name'] if th else '', 'quote': redact(p, ' '.join(quote)), 'memo': sg.get('memo') or '',
+                      'status': 'exact', 'score': 1, 'tid': mine['id'], 'from': sg['from'], 'to': sg['to'],
+                      'elsewhere': False, 'closest': None, 'source': 'project'})
+        if c['name'] not in code_map:
+            m = map_code_name(p, c['name'], th['name'] if th else '')
+            code_map[c['name']] = m['code']
+            names.append({'name': c['name'], 'theme': th['name'] if th else '', 'score': m['score'],
+                          'weak': bool(m.get('weak'))})
+    p['second'] = {'name': name or 'Second coder', 'items': items, 'codeMap': code_map, 'codeNames': names,
+                   'resolved': {}, 'warnings': warnings, 'source': 'project'}
+    compare_second(p)
+    return p['second']
+
+
+# ----------------------------------------------------------------------
+# Searching every transcript (keyword in context) and coding the hits
+# ----------------------------------------------------------------------
+_RE_QUERY = jsre(r'"([^"]+)"|(\S+)')
+_RE_OR_AND = jsre(r'^(or|and)$', 'i')
+_RE_STAR_END = jsre(r'\*$')
+_RE_WORD_SPAN = re.compile("[A-Za-z0-9\u00c0-\u024f]+(?:['\u2019][A-Za-z0-9\u00c0-\u024f]+)*")
+_RE_KWIC_HEAD = jsre(r'^\S*\s')
+_RE_KWIC_TAIL = jsre(r'\s\S*$')
+
+
+def parse_query(q):
+    """Terms separated by spaces are alternatives ("budget funding" finds
+    either); "quoted words" must appear together; a trailing * matches any
+    ending; OR and AND are ignored."""
+    terms = []
+    for m in _RE_QUERY.finditer(js_string(q) if q else ''):
+        raw = m.group(1) if m.group(1) is not None else m.group(2)
+        if _RE_OR_AND.search(raw):
+            continue
+        words = tokens(raw)
+        if not words:
+            continue
+        prefix = m.group(1) is None and bool(_RE_STAR_END.search(raw)) and len(words) == 1
+        terms.append({'text': _RE_STAR_END.sub('', raw, count=1), 'seq': [words[0]] if prefix else [stem(w) for w in words],
+                      'prefix': prefix})
+    return terms
+
+
+def word_spans(text):
+    """Each word with its start and end (in UTF-16 units, as the app counts),
+    lower case and stem."""
+    text = js_string(text)
+    astral = [i for i, ch in enumerate(text) if ord(ch) > 0xFFFF]
+
+    def unit(i):
+        return i + bisect.bisect_left(astral, i) if astral else i
+    out = []
+    for m in _RE_WORD_SPAN.finditer(text):
+        w = m.group(0).lower().replace('\u2019', "'")
+        out.append({'start': unit(m.start()), 'end': unit(m.end()), 'word': w, 'stem': stem(w)})
+    return out
+
+
+def search(p, query, opts=None):
+    """Every sentence (participants' only, unless opts['interviewer']) that
+    has any of the query's terms, with where they are and the codes on it."""
+    o = opts or {}
+    terms, hits, idx = parse_query(query), [], sentence_index(p)
+    if not terms:
+        return {'terms': terms, 'hits': hits, 'cases': 0, 'byCase': {}}
+    for t in p['transcripts']:
+        for si, sn in enumerate(t['sentences']):
+            if not o.get('interviewer') and not is_participant_sentence(t, si):
+                continue
+            ws, spans, found = word_spans(sn['text']), [], []
+            for term in terms:
+                seq, n = term['seq'], len(term['seq'])
+                for i in range(len(ws) - n + 1):
+                    ok = True
+                    for j in range(n):
+                        w = ws[i + j]
+                        if (not w['word'].startswith(seq[0])) if term['prefix'] else w['stem'] != seq[j]:
+                            ok = False
+                            break
+                    if ok:
+                        spans.append([ws[i]['start'], ws[i + n - 1]['end']])
+                        if term['text'] not in found:
+                            found.append(term['text'])
+            if not spans:
+                continue
+            spans.sort(key=lambda sp: (sp[0], sp[1]))
+            merged = []
+            for sp in spans:
+                if merged and sp[0] <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], sp[1])
+                else:
+                    merged.append(list(sp))
+            codes = []
+            for i in idx.get(t['id'] + ':' + str(si), []):
+                if p['segments'][i]['code'] not in codes:
+                    codes.append(p['segments'][i]['code'])
+            hits.append({'tid': t['id'], 's': si, 'spans': merged, 'terms': found, 'codes': codes})
+    by_case = {}
+    for h in hits:
+        by_case[h['tid']] = by_case.get(h['tid'], 0) + 1
+    return {'terms': terms, 'hits': hits, 'cases': len(by_case), 'byCase': by_case}
+
+
+def kwic(p, hit, anon, width=None):
+    """The hit with a few words either side, in parts so the match can be
+    marked. Names are replaced part by part, so the match cannot move."""
+    t = transcript_by_id(p, hit['tid'])
+    text, w, parts, pos = t['sentences'][hit['s']]['text'], width or 60, [], 0
+    for sp in hit['spans']:
+        parts.append({'text': js_slice(text, pos, sp[0]), 'hit': False})
+        parts.append({'text': js_slice(text, sp[0], sp[1]), 'hit': True})
+        pos = sp[1]
+    parts.append({'text': js_slice(text, pos), 'hit': False})
+    if jlen(parts[0]['text']) > w:
+        parts[0]['text'] = '\u2026' + _RE_KWIC_HEAD.sub('', js_slice(parts[0]['text'], -w), count=1)
+    last = parts[-1]
+    if jlen(last['text']) > w:
+        last['text'] = _RE_KWIC_TAIL.sub('', js_slice(last['text'], 0, w), count=1) + '\u2026'
+    if anon:
+        for x in parts:
+            x['text'] = redact(p, x['text'])
+    turn = t['turns'][t['sentences'][hit['s']]['turn']]
+    return {'pid': t['pid'], 'time': fmt_time(turn['start']), 'parts': parts}
+
+
+def code_hits(p, hits, code):
+    """Code each hit's sentence (one-sentence excerpts) unless it already has the code."""
+    added, idx = 0, sentence_index(p)
+    for h in hits:
+        if not any(p['segments'][i]['code'] == code for i in idx.get(h['tid'] + ':' + str(h['s']), [])):
+            p['segments'].append({'tid': h['tid'], 'from': h['s'], 'to': h['s'], 'code': code, 'memo': '', 'star': False,
+                                  'origin': 'search'})
+            added += 1
+    normalise_segments(p)
+    return added
+
+
+def search_rows(p, query, opts=None):
+    """The rows of search_csv, the header first."""
+    anon, r = p['settings'].get('anonymise'), search(p, query, opts)
+    rows = [['Participant', 'Time', 'Sentence', 'Matched', 'Codes already on it']]
+    for h in r['hits']:
+        t = transcript_by_id(p, h['tid'])
+        turn, text = t['turns'][t['sentences'][h['s']]['turn']], t['sentences'][h['s']]['text']
+        names = []
+        for c in h['codes']:
+            cd = code_by_id(p, c)
+            names.append(cd['name'] if cd else c)
+        rows.append([t['pid'], fmt_time(turn['start']), redact(p, text) if anon else text, '; '.join(h['terms']),
+                     '; '.join(names)])
+    return rows
+
+
+def search_csv(p, query, opts=None):
+    return to_csv(search_rows(p, query, opts))
+
+
+# ----------------------------------------------------------------------
 # The interview guide: which questions each interview asked, and the
 # answers to each question side by side
 # ----------------------------------------------------------------------
@@ -3063,6 +3330,12 @@ def to_json(p, now=None):
     return json.dumps(copy, indent=1, ensure_ascii=False)
 
 
+def _js_truthy(v):
+    """Whether JavaScript counts a value from JSON as true: objects and lists
+    always, numbers other than 0, strings other than empty."""
+    return isinstance(v, (dict, list)) or bool(v)
+
+
 def from_json(text):
     """Open a project saved by the app or the companion."""
     try:
@@ -3090,9 +3363,11 @@ def from_json(text):
     p['second'] = o.get('second') or None
     if o.get('seq'):
         p['seq'] = o['seq']
+    if _js_truthy(o.get('pack')):
+        p['pack'] = o['pack']
     if isinstance(o.get('guide'), list):
         p['guide'] = [q for q in o['guide'] if q and isinstance(q, dict) and q.get('text')]
-    if o.get('guideMap') or isinstance(o.get('guideMap'), (dict, list)):
+    if _js_truthy(o.get('guideMap')):
         p['guideMap'] = o['guideMap']
     for t in p['transcripts']:
         t['attrs'] = t.get('attrs') or {}

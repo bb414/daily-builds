@@ -93,14 +93,40 @@ def summary(p):
     out['questionCodes'] = M.question_codes(p)
     out['answers'] = [[{'pid': pid_of.get(a['tid']), 'asked': a['asked'], 'question': a['question'], 'answer': a['answer'],
                         'codes': a['codes']} for a in M.answers_to(p, q['id'], True)] for q in (p.get('guide') or [])]
+    out['search'] = []
+    for q in ('budget funding', '"business case"', 'measur*', 'data', 'trust OR "the board"'):
+        r = M.search(p, q, {})
+        out['search'].append({'q': q, 'terms': r['terms'], 'cases': r['cases'],
+                              'hits': [{'pid': pid_of.get(h['tid']), 's': h['s'], 'spans': h['spans'], 'terms': h['terms'],
+                                        'codes': h['codes'], 'kwic': M.kwic(p, h, True, 40)['parts']} for h in r['hits']]})
     out['methods'] = M.methods_paragraph(p)
     files = {'segments.csv': M.segments_csv(p), 'codebook.csv': M.codebook_csv(p), 'matrix.csv': M.matrix_csv(p),
-             'agreement.csv': M.agreement_csv(p), 'guide.csv': M.guide_csv(p), 'quote-check.csv': M.quote_check_csv(p),
+             'agreement.csv': M.agreement_csv(p), 'guide.csv': M.guide_csv(p),
+             'search.csv': M.search_csv(p, 'budget funding', {'interviewer': True}), 'quote-check.csv': M.quote_check_csv(p),
              'findings.md': M.findings_markdown(p)}
     for t in p['transcripts']:
         files[t['pid'] + '.txt'] = M.transcript_text(p, t, True)
     out['files'] = files
     out['progress'] = M.progress(p)
+    # A coding pack, and a colleague's coding of it coming back as the second coder.
+    a = M.anonymised_copy(p)
+    out['pack'] = {'name': a['name'], 'transcripts': [{'pid': t['pid'], 'file': t['file'],
+                                                        'speakers': [s['label'] for s in t['speakers']],
+                                                        'turns': [u['text'] for u in t['turns']]} for t in a['transcripts']],
+                   'codebook': M.codebook_csv(a)}
+    even = [t for i, t in enumerate(a['transcripts']) if i % 2 == 1]
+    for i, s in enumerate(p['segments']):
+        pid = pid_of.get(s['tid'])
+        t = next((x for x in even if x['pid'] == pid), None)
+        if t and i % 3:
+            a['segments'].append({'tid': t['id'], 'from': s['from'], 'to': s['to'], 'code': s['code'], 'memo': '',
+                                  'star': False, 'origin': 'me'})
+    M.import_second_project(p, json.dumps(plain(a)), 'Colleague')
+    ag = M.agreement(p)
+    out['colleague'] = {'items': [{'pid': pid_of.get(it['tid']), 'from': it['from'], 'to': it['to'],
+                                   'theirCode': it['theirCode'], 'quote': it['quote']} for it in p['second']['items']],
+                        'warnings': p['second']['warnings'], 'pooled': ag['pooled'],
+                        'transcripts': [pid_of.get(t) for t in ag['transcripts']]}
     return out
 
 

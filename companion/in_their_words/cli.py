@@ -8,6 +8,7 @@ is read the way `build` reads it.
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -342,6 +343,182 @@ def cmd_guide(args):
 
 
 # ----------------------------------------------------------------------
+# search
+# ----------------------------------------------------------------------
+def _find_code(p, name):
+    """A code named exactly, or the codebook's clear best match for the name."""
+    exact = [c for c in p['codebook']['codes'] if c['name'] == name]
+    if exact:
+        return exact[0]
+    m = M.map_code_name(p, name)
+    c = M.code_by_id(p, m['code'])
+    if not c:
+        raise ValueError('No code called \u201c%s\u201d in the codebook. The codes are: %s.'
+                         % (name, ', '.join(x['name'] for x in p['codebook']['codes']) or 'none yet'))
+    if m.get('weak'):
+        raise ValueError('No code called \u201c%s\u201d; the nearest is \u201c%s\u201d, but the match is too loose to '
+                         'code with. Give the code\u2019s name exactly.' % (name, c['name']))
+    return c
+
+
+def _kwic_line(p, hit, anon):
+    k = M.kwic(p, hit, anon, 60)
+    text = ''.join('[' + x['text'] + ']' if x['hit'] else x['text'] for x in k['parts'])
+    codes = [M.code_by_id(p, c) for c in hit['codes']]
+    coded = ('  (already coded: ' + ', '.join(c['name'] if c else '' for c in codes) + ')') if codes else ''
+    return '  %s%s%s' % (k['time'] + '  ' if k['time'] else '', text, coded)
+
+
+def _search_summary(p, r, n):
+    if not r['hits']:
+        return 'Nothing found'
+    return '%s in %d of %s' % (plural(len(r['hits']), 'sentence'), r['cases'], plural(n, 'interview'))
+
+
+def cmd_search(args):
+    p = load(args.project)
+    anon_before = p['settings'].get('anonymise')
+    with_anon(p, args)
+    anon = bool(p['settings'].get('anonymise'))
+    queries = [args.query] if args.query else []
+    if args.queries:
+        queries += [M.trim(q) for q in F.read_text_file(args.queries).split('\n') if M.trim(q)]
+    if not queries:
+        raise ValueError('Give a query, such as "budget funding", or a file of queries with --queries.')
+    if not p['transcripts']:
+        raise ValueError('There are no transcripts to search.')
+    opts = {'interviewer': bool(args.interviewer)}
+    n = len(p['transcripts'])
+    code = _find_code(p, args.code) if args.code else None
+    rows, hits, seen = None, [], set()
+    for q in queries:
+        r = M.search(p, q, opts)
+        if not r['terms']:
+            say('\u201c%s\u201d: nothing to search for.' % q, '')
+            continue
+        say('%s (%s): %s.' % (' or '.join('\u201c' + t['text'] + ('\u2026' if t['prefix'] else '') + '\u201d'
+                                          for t in r['terms']),
+                              'everyone\u2019s words' if args.interviewer else 'participants\u2019 words only',
+                              _search_summary(p, r, n)))
+        if not args.quiet:
+            last = None
+            for h in r['hits']:
+                if h['tid'] != last:
+                    say('', M.transcript_by_id(p, h['tid'])['pid'])
+                    last = h['tid']
+                say(_kwic_line(p, h, anon))
+        say('')
+        for h in r['hits']:
+            if (h['tid'], h['s']) not in seen:
+                seen.add((h['tid'], h['s']))
+                hits.append(h)
+        if args.output:
+            qrows = M.search_rows(p, q, opts)
+            if len(queries) == 1:
+                rows = qrows
+            else:
+                rows = rows or [['Query'] + qrows[0]]
+                rows += [[q] + row for row in qrows[1:]]
+    if len(queries) > 1:
+        say('All %s together: %s.' % (plural(len(queries), 'query', 'queries'),
+                                     _search_summary(p, {'hits': hits, 'cases': len({h['tid'] for h in hits})}, n)))
+    if args.output and rows:
+        write_bytes(args.output, M.to_csv(rows))
+        say('Wrote the sentences to %s.' % args.output)
+    if code:
+        added = M.code_hits(p, hits, code['id'])
+        say('Coded %s as \u201c%s\u201d%s%s.' % (plural(added, 'sentence'), code['name'],
+                                                 '' if code['name'] == args.code else ', the nearest code to \u201c%s\u201d'
+                                                 % args.code,
+                                                 ' (%d already had it)' % (len(hits) - added) if len(hits) - added else ''))
+    if args.save:
+        p['settings']['anonymise'] = anon_before
+        write_bytes(args.save, M.to_json(p))
+        say('Saved the project to %s.' % args.save)
+    elif code:
+        say('Nothing is saved yet: add --save PATH to keep the coding.')
+    return 0
+
+
+# ----------------------------------------------------------------------
+# pack and second
+# ----------------------------------------------------------------------
+def cmd_pack(args):
+    p = load(args.project)
+    if not p['transcripts']:
+        raise ValueError('There are no transcripts to put in a coding pack.')
+    files = M.coding_pack_files(p)
+    write_bytes(args.output, M.make_zip(files))
+    say('Wrote the coding pack to %s:' % args.output, *['  ' + n for n, _ in files])
+    say('', 'Send it to your second coder. The transcripts have names, organisations and contact details replaced '
+            'and nothing is coded. When they send back their saved project (or the coding template filled in), '
+            'add it with: python -m in_their_words second %s THEIR-FILE --save %s'
+        % (args.project, args.project if args.project.lower().endswith('.json') else 'study.itw.json'),
+        '', CHECK_WARNING)
+    shown = ['%s %s' % (t['pid'], k) for t in p['transcripts'] for k, v in (t.get('attrs') or {}).items()
+             if isinstance(v, str) and M.redact(p, v) != v]
+    if shown:
+        say('Warning: participant details go into the pack as they are, and these hold names or organisations that '
+            'the transcripts hide: ' + ', '.join(shown) + '. Remove them from the starter project before you send it.')
+    return 0
+
+
+def cmd_second(args):
+    p = load(args.project)
+    if not p['transcripts']:
+        raise ValueError('There are no transcripts to compare with.')
+    base = os.path.basename(args.coding)
+    text = F.read_text_file(args.coding)
+    if args.coding.lower().endswith('.json'):
+        name = args.name or re.sub(r'(?i)\.itw\.json\Z|\.json\Z', '', base, count=1)
+        sec = M.import_second_project(p, text, name)
+        say('Second coder %s, from their project: %s placed sentence by sentence.'
+            % (sec['name'], plural(len(sec['items']), 'excerpt')))
+        say(*['  ' + w['reason'] + '.' for w in sec['warnings']])
+    else:
+        name = args.name or re.sub(r'\.[^.]+\Z', '', base, count=1)
+        sec = M.import_second_coder(p, text, name)
+        q = M.quote_check(p)
+        say('Second coder %s: %s, %d word for word, %d nearly, %d paraphrased, %d not in any transcript%s.'
+            % (sec['name'], plural(q['total'], 'quote'), q['exact'], q['near'], q['paraphrase'], q['missing'],
+               ' (%d found in a different transcript)' % q['elsewhere'] if q['elsewhere'] else ''))
+        say(*['  Row %d: %s' % (w['line'], w['reason']) for w in sec['warnings']])
+    unmapped = [n for n, c in sec['codeMap'].items() if not c]
+    if unmapped:
+        say('Codes with no match in the codebook, left out of agreement: ' + ', '.join(unmapped) + '.')
+    loose = ['%s (read as %s)' % (x['name'], M.code_by_id(p, sec['codeMap'].get(x['name']))['name'])
+             for x in sec['codeNames'] if x.get('weak') and M.code_by_id(p, sec['codeMap'].get(x['name']))]
+    if loose:
+        say('Matched only loosely, so check them: ' + '; '.join(loose) + '.')
+    bf = sec['before']
+    if bf['pooled'] is None:
+        say('', 'No transcript was coded by both of you, so there is no agreement to work out yet.')
+    else:
+        say('', 'Agreement before any discussion: pooled Cohen\u2019s kappa %s (%s on the Landis and Koch scale), over '
+                '%s in %s coded by both. This is the figure to report.'
+            % (M.to_fixed(bf['pooled'], 2), bf['pooledLabel'], plural(bf['units'], 'participant sentence'),
+               plural(len(bf['transcripts']), 'transcript')))
+    dl = [d for d in M.disagreements(p) if not d['resolved']]
+    if dl:
+        say('', '%s to discuss:' % plural(len(dl), 'open disagreement'))
+        for d in dl[:args.limit]:
+            t = M.transcript_by_id(p, d['tid'])
+            c = M.code_by_id(p, d['code'])
+            where = 'sentence %d' % (d['from'] + 1) if d['from'] == d['to'] else 'sentences %d to %d' % (d['from'] + 1,
+                                                                                                         d['to'] + 1)
+            say('  %s %s: %s, %s' % (t['pid'], where, c['name'] if c else d['code'],
+                                     'only you' if d['kind'] == 'mine' else 'only ' + sec['name']))
+        if len(dl) > args.limit:
+            say('  ... and %d more. Settle them in the app\u2019s Second coder step.' % (len(dl) - args.limit))
+    if args.save:
+        write_bytes(args.save, M.to_json(p))
+        say('', 'Saved the project with the second coder to %s.' % args.save)
+    else:
+        say('', 'Nothing is saved yet: add --save PATH to keep the second coder in the project.')
+    return 0
+
+
+# ----------------------------------------------------------------------
 # report, export, qdpx, suggest, dump
 # ----------------------------------------------------------------------
 def cmd_report(args):
@@ -475,6 +652,32 @@ def make_parser():
     gd.add_argument('--html', help='write a self-contained page with the answers to each question side by side')
     anon_flags(gd)
     gd.set_defaults(func=cmd_guide)
+
+    se = sub.add_parser('search', help='find words in every transcript, with each match in context')
+    se.add_argument('project')
+    se.add_argument('query', nargs='?', help='words to find: budget funding finds either word, words in double quotes '
+                                             'must appear together, measur* finds any ending')
+    se.add_argument('--queries', metavar='FILE', help='a file of queries, one per line, run one after another')
+    se.add_argument('--interviewer', action='store_true', help='search the interviewers\u2019 words too')
+    se.add_argument('-o', '--output', help='write the matching sentences as CSV (with a Query column for --queries)')
+    se.add_argument('--code', metavar='NAME', help='code every matching sentence with this code')
+    se.add_argument('--save', metavar='PROJECT', help='save the project (with the new coding) here')
+    se.add_argument('--quiet', action='store_true', help='print the counts only')
+    anon_flags(se)
+    se.set_defaults(func=cmd_search)
+
+    pk = sub.add_parser('pack', help='a coding pack for a second coder: anonymised transcripts, codebook, starter project')
+    pk.add_argument('project')
+    pk.add_argument('-o', '--output', required=True, help='where to write the pack (.zip)')
+    pk.set_defaults(func=cmd_pack)
+
+    sc = sub.add_parser('second', help='add a second coder from their saved project or coding table')
+    sc.add_argument('project')
+    sc.add_argument('coding', metavar='THEIR_FILE', help='their saved project (.itw.json) or coding table (.csv)')
+    sc.add_argument('--name', help='the second coder\u2019s name (the file name if left out)')
+    sc.add_argument('--save', metavar='PROJECT', help='save the project with the second coder here')
+    sc.add_argument('--limit', type=int, default=20, help='how many open disagreements to list')
+    sc.set_defaults(func=cmd_second)
 
     s = sub.add_parser('suggest', help='keyword suggestions for sentences nobody has coded')
     s.add_argument('project')

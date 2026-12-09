@@ -30,6 +30,7 @@ CASES = [
     ('messy-one without a named second coder', os.path.join(FIXTURES, 'messy-one'), None),
     ('messy-two', os.path.join(FIXTURES, 'messy-two'), None),
     ('messy-three', os.path.join(FIXTURES, 'messy-three'), 'second.csv'),
+    ('messy-four', os.path.join(FIXTURES, 'messy-four'), None),
 ]
 
 INTEROP_JS = r"""
@@ -46,6 +47,16 @@ if (mode === 'open') {
   JSON.parse(c).forEach(([pid, qid, turn]) => { ITW.setGuideMatch(p, p.transcripts.find((t) => t.pid === pid).id, qid, turn); });
   fs.writeFileSync(b, ITW.toJson(p));
   process.stdout.write(JSON.stringify(D.summary(ITW.fromJson(ITW.toJson(p)))));
+} else if (mode === 'pack') {
+  const z = ITW.readZip(ITW.codingPack(ITW.buildFromFiles(D.readFolder(a, null), 'Study')));
+  const out = {};
+  z.names.forEach((n) => { out[n] = ITW.decodeBytes(z.read(n)).text; });
+  process.stdout.write(JSON.stringify({ names: z.names, files: out }));
+} else if (mode === 'second') {
+  const p = ITW.buildFromFiles(D.readFolder(a, null), 'Study');
+  const text = ITW.decodeBytes(new Uint8Array(fs.readFileSync(b))).text;
+  if (/\.json$/.test(b)) ITW.importSecondProject(p, text, 'Colleague'); else ITW.importSecondCoder(p, text, 'Colleague');
+  process.stdout.write(JSON.stringify(D.summary(p)));
 } else if (mode === 'save') {
   const p = ITW.buildFromFiles(D.readFolder(a, b || null), 'Study');
   fs.writeFileSync(c, ITW.toJson(p));
@@ -74,6 +85,18 @@ elif mode == 'save-guided':
     for pid, qid, turn in json.loads(sys.argv[4]):
         M.set_guide_match(p, next(t['id'] for t in p['transcripts'] if t['pid'] == pid), qid, turn)
     open(sys.argv[3], 'w', encoding='utf-8').write(M.to_json(p))
+elif mode == 'pack':
+    z = M.read_zip(M.coding_pack(M.build_from_files(F.read_folder_exact(a, None), 'Study')))
+    out = {n: M.decode_bytes(z.read(n))['text'] for n in z.names}
+    sys.stdout.buffer.write(json.dumps({'names': z.names, 'files': out}).encode('utf-8'))
+elif mode == 'second':
+    p = M.build_from_files(F.read_folder_exact(a, None), 'Study')
+    text = F.read_text_file(sys.argv[3])
+    if sys.argv[3].endswith('.json'):
+        M.import_second_project(p, text, 'Colleague')
+    else:
+        M.import_second_coder(p, text, 'Colleague')
+    sys.stdout.buffer.write(dump.to_js_json(dump.summary(p)).encode('utf-8'))
 elif mode == 'save':
     p = M.build_from_files(F.read_folder_exact(a, sys.argv[3] or None), 'Study')
     open(sys.argv[4], 'w', encoding='utf-8').write(M.to_json(p))
@@ -178,6 +201,45 @@ class Parity(unittest.TestCase):
             js = run([NODE, '-e', INTEROP_JS, ROOT, 'save-guided', 'sample', path, matches])
             py = run([sys.executable, '-c', PY_HELPER, 'open', path], py_env())
             self.assertSame(js, py, 'guide matches set by the app')
+
+    def test_the_coding_pack_holds_the_same_files(self):
+        js = run([NODE, '-e', INTEROP_JS, ROOT, 'pack', 'sample'])
+        py = run([sys.executable, '-c', PY_HELPER, 'pack', 'sample'], py_env())
+        for side in (js, py):  # the time the starter project was saved
+            starter = json.loads(side['files']['starter-project.itw.json'])
+            self.assertTrue(starter.pop('saved').endswith('Z'))
+            side['files']['starter-project.itw.json'] = starter
+        self.assertEqual(len(js['names']), 12)
+        self.assertSame(js, py, 'coding pack')
+
+    def test_a_colleague_s_project_or_table_as_second_coder(self):
+        sys.path.insert(0, COMPANION)
+        try:
+            from in_their_words import model as M
+            from in_their_words import files as F
+        finally:
+            sys.path.pop(0)
+        p = M.build_from_files(F.read_folder_exact(os.path.join(ROOT, 'sample'), None), 'Study')
+        a = M.anonymised_copy(p)
+        pid = {t['id']: t['pid'] for t in p['transcripts']}
+        theirs = {t['pid']: t['id'] for t in a['transcripts']}
+        for i, s in enumerate(p['segments']):
+            if i % 3 != 1:  # leave some out and move others, so there is something to disagree about
+                a['segments'].append({'tid': theirs[pid[s['tid']]], 'from': s['from'], 'to': s['to'] + (i % 2),
+                                      'code': s['code'], 'memo': 'memo %d' % i if i % 5 == 0 else '', 'star': False,
+                                      'origin': 'me'})
+        a['transcripts'][6]['pid'] = 'P09'  # not in the study
+        a['transcripts'][7]['sentences'].append({'turn': 0, 'text': 'Extra.'})  # does not line up
+        a['codebook']['codes'][0]['name'] = 'Benefits we could not measure'  # renamed by the colleague
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'colleague.itw.json')
+            with open(path, 'w', encoding='utf-8') as fh:
+                fh.write(M.to_json(a))
+            for theirs_file in (path, os.path.join(ROOT, 'sample', 'assistant-coding.csv')):
+                js = run([NODE, '-e', INTEROP_JS, ROOT, 'second', 'sample', theirs_file])
+                py = run([sys.executable, '-c', PY_HELPER, 'second', 'sample', theirs_file], py_env())
+                self.assertSame(js, py, 'second coder from ' + os.path.basename(theirs_file))
+            self.assertEqual(len(py['second']['items']) > 0, True)
 
     def test_word_documents_hold_the_same_xml(self):
         js = run([NODE, '-e', INTEROP_JS, ROOT, 'docx', 'sample', 'assistant-coding.csv'])
