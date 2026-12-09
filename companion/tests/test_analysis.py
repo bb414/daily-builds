@@ -226,7 +226,7 @@ class WritingUp(unittest.TestCase):
 
 class NamesLikeObjectProperties(unittest.TestCase):
     """Names such as constructor and toString are ordinary names to the model
-    now, except in the three places it still uses a plain object."""
+    now, except in the two places it still uses a plain object."""
 
     def test_a_speaker_called_constructor_is_read(self):
         p = M.build_from_files([{'name': 'b.csv', 'data': 'Speaker,Text\nconstructor,Hi.\nInterviewer,Why?\n'}], 'S')
@@ -243,9 +243,9 @@ class NamesLikeObjectProperties(unittest.TestCase):
         self.assertEqual(M.group_compare(p, 'Role')['groups'], [{'name': 'toString', 'cases': 1}])
 
     def test_the_lookups_that_still_find_inherited_names(self):
-        # mergeRedactions: a name part "Constructor" is never added.
+        # mergeRedactions keys entries by kind and text now, so "Constructor" is an ordinary name part.
         p = project_from({'a.txt': 'Q: Why?\nBob Constructor: Because.\nQ: Ok?\nBob Constructor: Yes.\n'})
-        self.assertEqual([r['text'] for r in p['redactions']], ['Bob Constructor', 'Bob'])
+        self.assertEqual([r['text'] for r in p['redactions']], ['Bob Constructor', 'Bob', 'Constructor'])
         # transcriptsZip: a file called "constructor" is renamed as if the name were taken.
         names = [n for n, _ in M.transcript_files(project_from({'constructor.txt': 'Q: a?\nA: b.\n'}), False)]
         self.assertEqual(names, ['constructor-2.txt'])

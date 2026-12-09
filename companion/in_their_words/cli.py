@@ -28,6 +28,11 @@ CHECK_WARNING = ('Read every transcript before you share it: the automatic searc
                  'and contact details it recognises, not everything that could identify someone.')
 
 
+def _sentence(msg):
+    msg = str(msg).strip()
+    return msg if msg.endswith(('.', '?', '!')) else msg + '.'
+
+
 def say(*lines):
     for line in lines:
         print(line)
@@ -45,12 +50,23 @@ def write_bytes(path, data):
 
 
 def load(path, name=None):
+    """A saved project, or a folder of study files read as build reads it."""
     if not os.path.exists(path):
         raise ValueError('There is nothing at ' + path + '.')
-    p, _, problems = F.load_study(path, name=name, recursive=True)
+    if os.path.isfile(path) and not path.lower().endswith('.json'):
+        raise ValueError('%s is not a saved project (.itw.json) or a folder of study files.' % path)
+    try:
+        p, files, problems = F.load_study(path, name=name, recursive=True)
+    except ValueError as e:
+        raise ValueError('%s: %s' % (os.path.basename(path), e))
     for f, msg in problems:
-        say('Could not open %s: %s' % (f, msg))
+        say('Could not open %s: %s' % (f, _sentence(msg)))
     return p
+
+
+def need_transcripts(p, what):
+    if not p['transcripts']:
+        raise ValueError('There are no transcripts to %s.' % what)
 
 
 def saved_time(path):
@@ -143,11 +159,13 @@ def build_summary(p, files, problems):
                       'Interview guide, but no questions found: put one question per line, numbered or ending with a '
                       'question mark.']
             detail += ['Line %d (%s): %s' % (w['line'], w['text'], w['reason']) for w in entry.get('warnings', [])]
+        elif kind == 'error':
+            detail = ['Could not read it: ' + _sentence(entry['note'])]
         else:
             detail = ['Set aside: ' + entry['note'] + '.']
         lines += ['    ' + d for d in detail]
     for f, msg in problems:
-        lines += ['  ' + f, '    Could not open it: ' + msg]
+        lines += ['  ' + f, '    Could not open it: ' + _sentence(msg)]
     return lines
 
 
@@ -161,9 +179,12 @@ def cmd_build(args):
                       'label': os.path.splitext(base)[0]})
     if args.second and not any(f.get('role') == 'second' for f in files):
         say('No file called %s in the folder, so nobody is marked as the second coder.' % os.path.basename(args.second))
+    if not files and not problems:
+        raise ValueError('There are no files to read in %s%s.' % (
+            args.folder, '' if args.recursive else ' (add --recursive to read its sub-folders)'))
     name = args.name or os.path.basename(os.path.abspath(args.folder))
     p = M.build_from_files(files, name)
-    say('Read %s from %s:' % (plural(len(files), 'file'), args.folder), '')
+    say('Read %s from %s:' % (plural(len(files) + len(problems), 'file'), args.folder), '')
     say(*build_summary(p, files, problems))
     if not args.recursive:
         subs = sorted(n for n in os.listdir(args.folder) if os.path.isdir(os.path.join(args.folder, n))
@@ -180,6 +201,9 @@ def cmd_build(args):
         say('', 'Anonymising: found %s (%s). Review them in the app before you share anything.'
             % (plural(len(p['redactions']), 'name or identifier', 'names and identifiers'),
                ', '.join('%d %s' % (n, k) for k, n in kinds.items())))
+    if not p['transcripts'] and not p['codebook']['codes'] and not p.get('guide'):
+        raise ValueError('Nothing in %s could be read as a transcript, codebook or interview guide, so no project '
+                         'was saved.' % args.folder)
     write_bytes(args.output, M.to_json(p))
     say('', 'Saved the project to %s. Open it in the browser app with Open a saved project.' % args.output)
     return 0
@@ -216,9 +240,25 @@ def cmd_anonymise(args):
 # ----------------------------------------------------------------------
 # agree
 # ----------------------------------------------------------------------
+def _check_input_file(path):
+    if not os.path.exists(path):
+        raise ValueError('There is nothing at %s.' % path)
+    if os.path.isdir(path):
+        raise ValueError('%s is a folder, not a file.' % path)
+
+
+def _check_coding_file(path):
+    if not os.path.exists(path):
+        raise ValueError('There is nothing at %s.' % path)
+    if os.path.isdir(path):
+        raise ValueError('%s is a folder: give a coding table (.csv) or a saved project (.itw.json).' % path)
+
+
 def cmd_agree(args):
     if len(args.codings) < 2:
         raise ValueError('Agreement needs at least two codings.')
+    for path in args.codings:
+        _check_coding_file(path)
     p = load(args.project)
     coders = [AG.load_coder(p, path, args.project) for path in args.codings]
     res = AG.agreement_many(p, coders)
@@ -287,9 +327,9 @@ def guide_summary(p):
     return out
 
 
-def coverage_lines(p):
+def coverage_lines(p, cov=None):
     """Each question with how many interviews asked it and which did not."""
-    cov = M.guide_coverage(p)
+    cov = cov or M.guide_coverage(p)
     n = len(cov['order'])
     by_hand = {}
     for c in cov['cases']:
@@ -313,28 +353,29 @@ def coverage_lines(p):
 def cmd_guide(args):
     p = with_anon(load(args.project), args)
     if args.guide:
+        _check_input_file(args.guide)
         gd = M.parse_guide(F.read_text_file(args.guide))
         for w in gd['warnings']:
             say('Line %d (%s): %s' % (w['line'], w['text'], w['reason']))
         if not gd['guide']:
             raise ValueError('No questions found in %s. Put one question per line, numbered or ending with a question '
                              'mark.' % args.guide)
-        p['guide'] = gd['guide']
-        say('Read %s from %s.' % (plural(len(gd['guide']), 'question'), args.guide))
         if any(v for v in (p.get('guideMap') or {}).values()):
-            say('Matches set by hand in the app are kept, and refer to questions by their number in the guide.')
-        say('')
+            say('Matches set by hand in the app are left out, as the app does when a new guide is read.')
+        p['guide'], p['guideMap'] = gd['guide'], {}
+        say('Read %s from %s.' % (plural(len(gd['guide']), 'question'), args.guide), '')
     if not p.get('guide'):
         raise ValueError('The project has no interview guide. Add one with --guide guide.txt (one question per line), '
                          'or put a file with guide or questions in its name in the study folder.')
     if not p['transcripts']:
         raise ValueError('There are no transcripts to match the guide to.')
-    say(*coverage_lines(p))
+    cov = M.guide_coverage(p)
+    say(*coverage_lines(p, cov))
     if args.output:
-        write_bytes(args.output, M.guide_csv(p))
+        write_bytes(args.output, M.guide_csv(p, cov))
         say('', 'Wrote the answers to %s: one row per question, one column per participant.' % args.output)
     if args.html:
-        write_bytes(args.html, R.guide_page(p))
+        write_bytes(args.html, R.guide_page(p, cov=cov))
         say('', 'Wrote %s: every participant\u2019s answer to each question side by side, with the codes in it. It is '
                 'one file with no links to anywhere.' % args.html)
     if (args.output or args.html) and not p['settings'].get('anonymise'):
@@ -382,6 +423,7 @@ def cmd_search(args):
     anon = bool(p['settings'].get('anonymise'))
     queries = [args.query] if args.query else []
     if args.queries:
+        _check_input_file(args.queries)
         queries += [M.trim(q) for q in F.read_text_file(args.queries).split('\n') if M.trim(q)]
     if not queries:
         raise ValueError('Give a query, such as "budget funding", or a file of queries with --queries.')
@@ -445,6 +487,7 @@ def cmd_search(args):
 # ----------------------------------------------------------------------
 def cmd_map(args):
     p = load(args.project)
+    need_transcripts(p, 'draw a map of')
     opts = {'minTurns': args.min_turns} if args.min_turns else {}
     data = M.thematic_map(p, dict(opts, data=True))
     write_bytes(args.output, M.thematic_map(p, opts))
@@ -473,11 +516,6 @@ def cmd_pack(args):
             'add it with: python -m in_their_words second %s THEIR-FILE --save %s'
         % (args.project, args.project if args.project.lower().endswith('.json') else 'study.itw.json'),
         '', CHECK_WARNING)
-    shown = ['%s %s' % (t['pid'], k) for t in p['transcripts'] for k, v in (t.get('attrs') or {}).items()
-             if isinstance(v, str) and M.redact(p, v) != v]
-    if shown:
-        say('Warning: participant details go into the pack as they are, and these hold names or organisations that '
-            'the transcripts hide: ' + ', '.join(shown) + '. Remove them from the starter project before you send it.')
     return 0
 
 
@@ -486,6 +524,7 @@ def cmd_second(args):
     if not p['transcripts']:
         raise ValueError('There are no transcripts to compare with.')
     base = os.path.basename(args.coding)
+    _check_coding_file(args.coding)
     text = F.read_text_file(args.coding)
     if args.coding.lower().endswith('.json'):
         name = args.name or re.sub(r'(?i)\.itw\.json\Z|\.json\Z', '', base, count=1)
@@ -541,6 +580,7 @@ def cmd_second(args):
 # ----------------------------------------------------------------------
 def cmd_report(args):
     p = with_anon(load(args.project), args)
+    need_transcripts(p, 'report on')
     write_bytes(args.output, R.build_report(p))
     say('Wrote the report to %s. It is one file with no links to anywhere, so you can e-mail it or print it.'
         % args.output)
@@ -551,6 +591,7 @@ def cmd_report(args):
 
 def cmd_export(args):
     p = with_anon(load(args.project), args)
+    need_transcripts(p, 'export')
     anon = bool(p['settings'].get('anonymise'))
     out = [('findings.docx', D.build_docx(D.findings_blocks(p), p['name'] + ': findings')),
            ('findings.md', M.findings_markdown(p)),
@@ -570,6 +611,7 @@ def cmd_export(args):
 
 def cmd_qdpx(args):
     p = with_anon(load(args.project), args)
+    need_transcripts(p, 'put in a REFI-QDA project')
     data = Q.qdpx_bytes(p, user=args.user, when=saved_time(args.project))
     write_bytes(args.output, data)
     n = len(p['segments'])
@@ -581,6 +623,7 @@ def cmd_qdpx(args):
 
 def cmd_suggest(args):
     p = load(args.project)
+    need_transcripts(p, 'suggest codes for')
     anon = bool(p['settings'].get('anonymise'))
     rows = [['Participant', 'Time', 'Sentence', 'Suggested code', 'Theme', 'Matched terms']]
     for s in M.suggestions(p):
@@ -605,120 +648,156 @@ def cmd_suggest(args):
 
 
 def cmd_dump(args):
+    if not os.path.isdir(args.folder):
+        raise ValueError(('%s is not a folder.' if os.path.exists(args.folder) else 'There is nothing at %s.')
+                         % args.folder)
     sys.stdout.flush()
     sys.stdout.buffer.write(dump_folder(args.folder, args.second).encode('utf-8'))
     sys.stdout.buffer.flush()
     return 0
 
 
+PROJECT_HELP = 'a saved project (.itw.json) or a folder of study files'
+
+
 def make_parser():
-    ap = argparse.ArgumentParser(prog='python -m in_their_words',
-                                 description='In their words, the companion: build, anonymise, compare coders and '
-                                             'export interview studies offline.')
+    ap = argparse.ArgumentParser(
+        prog='python -m in_their_words',
+        description='In their words, the companion: build a study from a folder of transcripts, anonymise it, compare '
+                    'coders, search it, draw the thematic map and write the reports and exports the browser app '
+                    'makes, all offline. Every command that takes a PROJECT also takes a folder of study files, read '
+                    'the way build reads it.',
+        epilog='For the options of one command: python -m in_their_words COMMAND --help')
     ap.add_argument('--version', action='version', version='%(prog)s ' + __version__)
-    sub = ap.add_subparsers(dest='command', metavar='command')
+    sub = ap.add_subparsers(dest='command', metavar='COMMAND')
     sub.required = True
+
+    def command(name, summary, description, func):
+        sp = sub.add_parser(name, help=summary, description=description)
+        sp.set_defaults(func=func)
+        return sp
+
+    def project(sp):
+        sp.add_argument('project', metavar='PROJECT', help=PROJECT_HELP)
 
     def anon_flags(sp):
         g = sp.add_mutually_exclusive_group()
-        g.add_argument('--real-names', action='store_true', help='show real names whatever the project says')
-        g.add_argument('--anonymise', action='store_true', help='replace names whatever the project says')
+        g.add_argument('--real-names', action='store_true', help='show real names, whatever the project says')
+        g.add_argument('--anonymise', action='store_true', help='replace names, whatever the project says')
 
-    b = sub.add_parser('build', help='build a project from a folder of transcripts and tables')
-    b.add_argument('folder')
-    b.add_argument('-o', '--output', required=True, help='where to save the project (.itw.json)')
-    b.add_argument('--name', help='the study name (the folder name if left out)')
-    b.add_argument('--second', help='the coding table from a second coder')
+    b = command('build', 'build a project from a folder of transcripts and tables',
+                'Read every transcript, codebook, participant table, interview guide and coding table in a folder, '
+                'say what each file was read as, and save the project for the browser app.', cmd_build)
+    b.add_argument('folder', metavar='FOLDER', help='the folder of study files')
+    b.add_argument('-o', '--output', required=True, metavar='PROJECT', help='where to save the project (.itw.json)')
+    b.add_argument('--name', help='the study\u2019s name (the folder\u2019s name if left out)')
+    b.add_argument('--second', metavar='FILE', help='the coding table from a second coder')
     b.add_argument('--recursive', action='store_true', help='read sub-folders too')
-    b.set_defaults(func=cmd_build)
 
-    a = sub.add_parser('anonymise', help='write anonymised transcripts and a pseudonym key')
-    a.add_argument('source', metavar='FOLDER_OR_PROJECT')
-    a.add_argument('-o', '--output', required=True, metavar='OUTDIR')
-    a.add_argument('--key', help='where to write the pseudonym key (in OUTDIR if left out)')
-    a.set_defaults(func=cmd_anonymise)
+    a = command('anonymise', 'write anonymised transcripts and a pseudonym key',
+                'Write every transcript with names, organisations and contact details replaced, and a key of real '
+                'names and pseudonyms to keep apart from them.', cmd_anonymise)
+    a.add_argument('source', metavar='PROJECT', help=PROJECT_HELP)
+    a.add_argument('-o', '--output', required=True, metavar='FOLDER', help='the folder to write the transcripts to')
+    a.add_argument('--key', metavar='FILE', help='where to write the pseudonym key (in that folder if left out)')
 
-    g = sub.add_parser('agree', help='agreement across two or more coders')
-    g.add_argument('codings', nargs='+', metavar='CODING', help='coding tables (.csv) or saved projects (.json)')
-    g.add_argument('--project', required=True, help='the project whose transcripts and codebook are the reference')
-    g.add_argument('--csv', help='also write the table as CSV')
-    g.set_defaults(func=cmd_agree)
+    g = command('agree', 'agreement across two or more coders',
+                'Cohen\u2019s kappa for each pair of coders and Krippendorff\u2019s alpha across all of them, code by '
+                'code, on the participant sentences of the transcripts every coder coded.', cmd_agree)
+    g.add_argument('codings', nargs='+', metavar='CODING',
+                   help='coding tables (.csv) or saved projects (.itw.json), coding packs included')
+    g.add_argument('--project', required=True, metavar='PROJECT',
+                   help='the project whose transcripts and codebook are the reference')
+    g.add_argument('--csv', metavar='FILE', help='also write the table as CSV')
 
-    r = sub.add_parser('report', help='a self-contained HTML report for a supervisor')
-    r.add_argument('project')
-    r.add_argument('-o', '--output', required=True)
+    r = command('report', 'a self-contained HTML report for a supervisor',
+                'One HTML file with the method, themes and evidence, the thematic map, the framework matrix, the '
+                'codebook, saturation, interview checks, questions and agreement. It has no links to anywhere, so it '
+                'can be e-mailed or printed.', cmd_report)
+    project(r)
+    r.add_argument('-o', '--output', required=True, metavar='FILE', help='where to write the report (.html)')
     anon_flags(r)
-    r.set_defaults(func=cmd_report)
 
-    e = sub.add_parser('export', help='every output the app offers, into a folder')
-    e.add_argument('project')
-    e.add_argument('--to', required=True, metavar='DIR')
+    e = command('export', 'every output the app offers, into a folder',
+                'Findings and codebook as Word and text files, the coding as CSV tables, agreement and the quote check '
+                'when there is a second coder, and the transcripts in a zip.', cmd_export)
+    project(e)
+    e.add_argument('--to', required=True, metavar='FOLDER', help='the folder to write into')
     anon_flags(e)
-    e.set_defaults(func=cmd_export)
 
-    q = sub.add_parser('qdpx', help='a REFI-QDA project for NVivo, ATLAS.ti or MAXQDA')
-    q.add_argument('project')
-    q.add_argument('-o', '--output', required=True)
-    q.add_argument('--user', default='Researcher', help='the name recorded as the coder')
+    q = command('qdpx', 'a REFI-QDA project for NVivo, ATLAS.ti or MAXQDA',
+                'A .qdpx exchange file with the transcripts, codebook and coding, for NVivo, ATLAS.ti or MAXQDA.',
+                cmd_qdpx)
+    project(q)
+    q.add_argument('-o', '--output', required=True, metavar='FILE', help='where to write it (.qdpx)')
+    q.add_argument('--user', default='Researcher', help='the name recorded as the coder (Researcher if left out)')
     anon_flags(q)
-    q.set_defaults(func=cmd_qdpx)
 
-    gd = sub.add_parser('guide', help='which interview asked which guide question, and the answers side by side')
-    gd.add_argument('project')
-    gd.add_argument('--guide', help='an interview guide to use instead of the project\u2019s (.txt, .md or .csv)')
-    gd.add_argument('-o', '--output', help='write the answers as CSV, one row per question')
-    gd.add_argument('--html', help='write a self-contained page with the answers to each question side by side')
+    gd = command('guide', 'which interview asked which guide question, and the answers side by side',
+                 'Match each question in the interview guide to the interviewer\u2019s turn that asks it, say which '
+                 'interviews skipped it or asked it out of order, and write the answers question by question.',
+                 cmd_guide)
+    project(gd)
+    gd.add_argument('--guide', metavar='FILE',
+                    help='an interview guide to use instead of the project\u2019s (.txt, .md or .csv)')
+    gd.add_argument('-o', '--output', metavar='FILE', help='write the answers as CSV, one row per question')
+    gd.add_argument('--html', metavar='FILE',
+                    help='write a self-contained page with the answers to each question side by side')
     anon_flags(gd)
-    gd.set_defaults(func=cmd_guide)
 
-    se = sub.add_parser('search', help='find words in every transcript, with each match in context')
-    se.add_argument('project')
-    se.add_argument('query', nargs='?', help='words to find: budget funding finds either word, words in double quotes '
-                                             'must appear together, measur* finds any ending')
+    se = command('search', 'find words in every transcript, with each match in context',
+                 'Search every transcript, ignoring word endings, and print each matching sentence with a few words '
+                 'either side. The matches can be written as CSV and coded in one go.', cmd_search)
+    project(se)
+    se.add_argument('query', nargs='?', metavar='QUERY',
+                    help='words to find: budget funding finds either word, words in double quotes must appear '
+                         'together, measur* finds any ending')
     se.add_argument('--queries', metavar='FILE', help='a file of queries, one per line, run one after another')
     se.add_argument('--interviewer', action='store_true', help='search the interviewers\u2019 words too')
-    se.add_argument('-o', '--output', help='write the matching sentences as CSV (with a Query column for --queries)')
+    se.add_argument('-o', '--output', metavar='FILE',
+                    help='write the matching sentences as CSV (with a Query column for --queries)')
     se.add_argument('--code', metavar='NAME', help='code every matching sentence with this code')
     se.add_argument('--save', metavar='PROJECT', help='save the project (with the new coding) here')
     se.add_argument('--quiet', action='store_true', help='print the counts only')
     anon_flags(se)
-    se.set_defaults(func=cmd_search)
 
-    mp = sub.add_parser('map', help='the thematic map as an SVG picture (opens in browsers, Word and PowerPoint)',
-                        description='Draw the thematic map, as the app does: each theme with its codes around it, '
-                                    'circles sized by the participants who raised each code, and dashed lines '
-                                    'between codes that come up together. The SVG opens in browsers, Word and '
-                                    'PowerPoint; there is no PNG option, because making one needs more than '
-                                    'Python\u2019s standard library (the app can save a PNG).')
-    mp.add_argument('project')
-    mp.add_argument('-o', '--output', required=True, help='where to write the map (.svg)')
+    mp = command('map', 'the thematic map as an SVG picture (opens in browsers, Word and PowerPoint)',
+                 'Draw the thematic map, as the app does: each theme with its codes around it, circles sized by the '
+                 'participants who raised each code, and dashed lines between codes that come up together. The SVG '
+                 'opens in browsers, Word and PowerPoint; there is no PNG option, because making one needs more '
+                 'than Python\u2019s standard library (the app can save a PNG).', cmd_map)
+    project(mp)
+    mp.add_argument('-o', '--output', required=True, metavar='FILE', help='where to write the map (.svg)')
     mp.add_argument('--min-turns', type=int, metavar='N',
                     help='join two codes when they come up together in at least N answers (2 if left out)')
-    mp.set_defaults(func=cmd_map)
 
-    pk = sub.add_parser('pack', help='a coding pack for a second coder: anonymised transcripts, codebook, starter project')
-    pk.add_argument('project')
-    pk.add_argument('-o', '--output', required=True, help='where to write the pack (.zip)')
-    pk.set_defaults(func=cmd_pack)
+    pk = command('pack', 'a coding pack for a second coder: anonymised transcripts, codebook, starter project',
+                 'A zip for a second coder with instructions, an anonymised starter project for the app, the '
+                 'codebook, a coding template and one text file per transcript.', cmd_pack)
+    project(pk)
+    pk.add_argument('-o', '--output', required=True, metavar='FILE', help='where to write the pack (.zip)')
 
-    sc = sub.add_parser('second', help='add a second coder from their saved project or coding table')
-    sc.add_argument('project')
+    sc = command('second', 'add a second coder from their saved project or coding table',
+                 'Add a colleague\u2019s coding as the second coder, from the project they saved from a coding pack '
+                 'or from a coding table, and say how far you agreed before any discussion.', cmd_second)
+    project(sc)
     sc.add_argument('coding', metavar='THEIR_FILE', help='their saved project (.itw.json) or coding table (.csv)')
-    sc.add_argument('--name', help='the second coder\u2019s name (the file name if left out)')
+    sc.add_argument('--name', help='the second coder\u2019s name (the file\u2019s name if left out)')
     sc.add_argument('--save', metavar='PROJECT', help='save the project with the second coder here')
-    sc.add_argument('--limit', type=int, default=20, help='how many open disagreements to list')
-    sc.set_defaults(func=cmd_second)
+    sc.add_argument('--limit', type=int, default=20, metavar='N', help='how many open disagreements to list (20)')
 
-    s = sub.add_parser('suggest', help='keyword suggestions for sentences nobody has coded')
-    s.add_argument('project')
-    s.add_argument('-o', '--output', help='write the suggestions as CSV')
-    s.add_argument('--limit', type=int, default=20, help='how many to print when not writing a file')
-    s.set_defaults(func=cmd_suggest)
+    s = command('suggest', 'keyword suggestions for sentences nobody has coded',
+                'Suggest codes for participant sentences nobody has coded yet, from the codebook\u2019s keywords. '
+                'A suggestion is a hint, not a coding decision.', cmd_suggest)
+    project(s)
+    s.add_argument('-o', '--output', metavar='FILE', help='write the suggestions as CSV')
+    s.add_argument('--limit', type=int, default=20, metavar='N', help='how many to print when not writing a file (20)')
 
-    d = sub.add_parser('dump', help='the parity summary that tests/dump_model.js also prints')
-    d.add_argument('folder')
-    d.add_argument('--second', help='the file name of the second coder\u2019s table')
-    d.set_defaults(func=cmd_dump)
+    d = command('dump', 'the parity summary that tests/dump_model.js also prints',
+                'Print the canonical JSON summary of a folder that tests/dump_model.js prints from the browser '
+                'app\u2019s model, for checking that the two agree.', cmd_dump)
+    d.add_argument('folder', metavar='FOLDER', help='the folder of study files')
+    d.add_argument('--second', metavar='FILE', help='the file name of the second coder\u2019s table')
     return ap
 
 
@@ -728,6 +807,12 @@ def main(argv=None):
     args = make_parser().parse_args(argv)
     try:
         return args.func(args)
+    except BrokenPipeError:  # the output was cut short (for example by head); say nothing more
+        try:
+            sys.stdout = open(os.devnull, 'w')
+        except OSError:
+            pass
+        return 1
     except (ValueError, OSError) as e:
         sys.stdout.flush()
         print('Could not finish: %s' % e, file=sys.stderr)

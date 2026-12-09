@@ -326,19 +326,20 @@ class Commands(unittest.TestCase):
         kappa = M.to_fixed(saved['second']['before']['pooled'], 2)
         self.assertIn('Pooled Cohen\u2019s kappa, A v B: %s' % kappa, out)
 
-    def test_pack_warns_about_participant_details_with_names(self):
+    def test_pack_replaces_names_in_participant_details(self):
         p = M.build_from_files([{'name': 'interview 1.txt', 'data': 'Interviewer: Where do you work?\nDana Whitfield: At '
                                  'Harlow Logistics.\nInterviewer: Ok.\nDana Whitfield: Yes.\n'},
                                 {'name': 'participants.csv', 'data': 'Participant,Employer,Sector\nP1,Harlow Logistics,'
                                  'Retail\n'}], 'S')
         with open(self.path('employer.itw.json'), 'w', encoding='utf-8') as fh:
             fh.write(M.to_json(p))
-        # The app copies participant details into the pack as they are; the command says so.
-        self.assertEqual(M.anonymised_copy(p)['transcripts'][0]['attrs'], {'Employer': 'Harlow Logistics',
+        self.assertEqual(M.anonymised_copy(p)['transcripts'][0]['attrs'], {'Employer': '[organisation]',
                                                                            'Sector': 'Retail'})
         code, out, _ = run('pack', self.path('employer.itw.json'), '-o', self.path('employer.zip'))
         self.assertEqual(code, 0)
-        self.assertIn('hide: P01 Employer. Remove them', out)
+        with open(self.path('employer.zip'), 'rb') as fh:
+            z = M.read_zip(fh.read())
+        self.assertNotIn('Harlow', M.decode_bytes(z.read('starter-project.itw.json'))['text'])
 
     def test_second_from_a_coding_table(self):
         code, out, _ = run('second', self.project, os.path.join(SAMPLE, 'assistant-coding.csv'), '--name', 'Helper')

@@ -251,11 +251,11 @@ class ThirdRound(unittest.TestCase):
     def test_speaker_pseudonyms_and_lower_case_labels(self):
         p = project_from({'a.txt': 'Q: Hi?\nJo Fry: Hello.\nlee wong: Hi.\nQ: Ok?\nJo Fry: Yes.\nlee wong: Fine.\n'})
         self.assertEqual([(r['text'], r['replacement']) for r in p['redactions']],
-                         [('Jo Fry', 'P01-1'), ('Jo', 'P01-1'), ('Fry', 'P01-1'), ('lee wong', 'P01-2'), ('Lee', 'P01-2'),
-                          ('Wong', 'P01-2')])
-        # As in the model: the title-cased copy "Lee Wong" shares a key with "lee wong", so it is not added, and the
-        # whole name is then matched in any case but left as it is, which also keeps its parts from being replaced.
-        self.assertEqual(M.redact(p, 'Lee Wong and lee wong'), 'Lee Wong and P01-2')
+                         [('Jo Fry', 'P01-1'), ('Jo', 'P01-1'), ('Fry', 'P01-1'), ('lee wong', 'P01-2'),
+                          ('Lee Wong', 'P01-2'), ('Lee', 'P01-2'), ('Wong', 'P01-2')])
+        # Names are keyed as written, so the title-cased copy is its own entry and both spellings are replaced.
+        self.assertEqual(M.redact(p, 'Lee Wong and lee wong'), 'P01-2 and P01-2')
+        self.assertEqual(M.redact(p, 'LEE WONG, Jo and JO FRY'), 'P01-2, P01-1 and P01-1')
         self.assertEqual(M.redact(p, 'Lee said hello'), 'P01-2 said hello')
 
     def test_second_coders_comma_lists_of_your_codes_split(self):

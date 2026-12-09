@@ -66,7 +66,7 @@ class ParseGuide(unittest.TestCase):
         r = M.parse_guide('Q1: Tell me about your role\nQ2. What was the pilot\nQ: Anything else?\nq3) lower case\n'
                           'Question 4: what next?\n')
         self.assertEqual(texts(r), ['Tell me about your role', 'What was the pilot', 'Anything else?', 'lower case',
-                                    'Question 4: what next?'])
+                                    'what next?'])
 
     def test_prompts_probes_and_indented_follow_ups_are_left_out(self):
         r = M.parse_guide('  Indented first line?\nSection A\n1. First question\n   Prompt: a prompt\n  probe: more\n'
@@ -123,14 +123,21 @@ class Matching(unittest.TestCase):
         self.assertEqual(m['q1']['answer'], [1, 3, 5])  # the answer runs on to the next guide question
         self.assertEqual(M.guide_coverage(p)['cases'][0]['missing'], ['q2', 'q4'])
 
-    def test_a_turn_out_of_range_means_not_asked(self):
-        p, t = small(('q5', 99))
-        self.assertEqual(brief(M.match_guide(p, t)), {'q2': (2, False, [3, 5], 5, 7), 'q3': (6, False, [7, 9], 9, 11),
-                                                      'q1': (0, False, [1], 2, 3)})
+    def test_anything_but_an_interviewer_turn_or_minus_one_is_matched_afresh(self):
+        auto = {'q2': (2, False, [3, 5], 5, 7), 'q3': (6, False, [7], 9, 9), 'q5': (8, False, [9], 11, 11),
+                'q1': (0, False, [1], 2, 3)}
+        # A turn that no longer exists, participants' turns, a fraction and a true value.
+        for hand in ((('q5', 99),), (('q3', 3), ('q2', 7)), (('q2', 2.5),), (('q1', True),)):
+            p, t = small(*hand)
+            p['guideMap'][t['id']] = dict(hand)
+            self.assertEqual(brief(M.match_guide(p, t)), auto, hand)
+        p, t = small()
+        p['guideMap'] = {t['id']: {'q2': '-1'}}  # a text "-1" still means not asked, as in the app
+        self.assertEqual(M.guide_coverage(p)['cases'][0]['missing'], ['q2', 'q4'])
 
     def test_matches_set_by_hand_can_put_questions_out_of_order(self):
-        p, t = small(('q3', 3), ('q2', 7))
-        self.assertEqual(brief(M.match_guide(p, t)), {'q2': (7, True, [], None, None), 'q3': (3, True, [5], 7, 7),
+        p, t = small(('q3', 2), ('q2', 6))
+        self.assertEqual(brief(M.match_guide(p, t)), {'q2': (6, True, [7], 9, 9), 'q3': (2, True, [3, 5], 5, 7),
                                                       'q5': (8, False, [9], 11, 11), 'q1': (0, False, [1], 2, 3)})
         case = M.guide_coverage(p)['cases'][0]
         self.assertEqual((case['asked'], case['missing'], case['outOfOrder']), (4, ['q4'], 1))

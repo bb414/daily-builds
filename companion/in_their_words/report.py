@@ -137,7 +137,7 @@ def _stats(p, prog, ag):
              (prog['codes'] - prog['unusedCodes'], 'codes in use'), (len(M.findings(p)), 'themes with evidence')]
     share = prog['codedSentences'] / prog['participantSentences'] if prog['participantSentences'] else 0
     cells.append((M.num_str(M.math_round(share * 100)) + '%', 'participant sentences coded'))
-    bf = (p['second'].get('before') or M.compare_second(p)) if p.get('second') else None
+    bf = M.before_of(p)
     if bf and bf['pooled'] is not None:
         cells.append((M.to_fixed(bf['pooled'], 2), 'kappa before discussion, ' + bf['pooledLabel']))
     return '<div class="stats">' + ''.join('<div class="stat"><b>%s</b><span>%s</span></div>'
@@ -343,7 +343,7 @@ def _second(p, ag):
                     '</td><td></td><td></td><td></td></tr>'
                     % ('' if ag['pooled'] is None else M.to_fixed(ag['pooled'], 2), esc(ag['pooledLabel']),
                        '' if ag['pooledAgreement'] is None else M.to_fixed(ag['pooledAgreement'] * 100, 1) + '%'))
-        bf = p['second'].get('before') or M.compare_second(p)
+        bf = M.before_of(p)
         dl = M.disagreements(p)
         still = sum(1 for d in dl if not d['resolved'])
         if bf and bf['pooled'] is not None:
@@ -412,7 +412,8 @@ def _coverage(p, cov, qc, link=False):
 
 
 def _questions(p):
-    return _coverage(p, M.guide_coverage(p), M.question_codes(p))
+    cov = M.guide_coverage(p)
+    return _coverage(p, cov, M.question_codes(p, cov))
 
 
 def _page(title, kicker, p, anon, made, lead, nav, body, footer):
@@ -432,17 +433,18 @@ def _made(today):
     return (today or date.today()).strftime('%d %B %Y').lstrip('0')
 
 
-def guide_page(p, today=None):
+def guide_page(p, today=None, cov=None):
     """Question by question: one section per guide question with every
     participant\u2019s answer side by side and the codes in it."""
     anon = bool(p['settings'].get('anonymise'))
-    cov, qc = M.guide_coverage(p), M.question_codes(p)
+    cov = cov or M.guide_coverage(p)
+    qc = M.question_codes(p, cov)
     n = len(cov['order'])
     sections = [('coverage', 'Which interview asked what', _coverage(p, cov, qc, link=True))]
     for q in p.get('guide') or []:
         cards = []
         set_by_hand = 0
-        for a in M.answers_to(p, q['id'], anon):
+        for a in M.answers_to(p, q['id'], anon, cov):
             t = M.transcript_by_id(p, a['tid'])
             m = next(c for c in cov['cases'] if c['tid'] == a['tid'])['matches'].get(q['id'])
             set_by_hand += 1 if m and m.get('set') else 0

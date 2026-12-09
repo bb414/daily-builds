@@ -72,6 +72,43 @@ def jsre(src, flags=''):
     return re.compile(_translate(src), f)
 
 
+_CANON = None
+
+
+def _canonical_classes():
+    """For each character of the Basic Multilingual Plane, the characters a
+    JavaScript regular expression with the i flag (and no u flag) counts as
+    the same: those with the same upper case, where a character whose upper
+    case is longer than one, or leaves for ASCII from outside it, stays as
+    it is (ECMA-262, Canonicalize)."""
+    global _CANON
+    if _CANON is None:
+        canon, classes = {}, {}
+        for i in range(0x10000):
+            if 0xD800 <= i <= 0xDFFF:
+                continue
+            ch = chr(i)
+            up = ch.upper()
+            c = up if len(up) == 1 and not (i >= 128 and ord(up) < 128) else ch
+            canon[ch] = c
+            classes.setdefault(c, []).append(ch)
+        _CANON = (canon, classes)
+    return _CANON
+
+
+def js_ci_pattern(s):
+    """A Python pattern matching s as a JavaScript /i (non-Unicode) pattern would."""
+    canon, classes = _canonical_classes()
+    out = []
+    for ch in s:
+        group = classes.get(canon.get(ch)) if ch in canon else None
+        if not group or len(group) == 1:
+            out.append(re.escape(ch))
+        else:
+            out.append('[' + ''.join(re.escape(x) for x in group) + ']')
+    return ''.join(out)
+
+
 def trim(s):
     """String.prototype.trim()."""
     return s.strip(WS_CHARS)
@@ -171,16 +208,27 @@ def str_lt(a, b):
     return u16(a) < u16(b)
 
 
+_RE_ASTRAL = re.compile('[\U00010000-\U0010FFFF]')
+
+
+def astral_positions(s):
+    """Where the characters outside the Basic Multilingual Plane are (each
+    two UTF-16 code units in JavaScript)."""
+    if s.isascii():
+        return []
+    return [m.start() for m in _RE_ASTRAL.finditer(s)]
+
+
 def jlen(s):
     """String length in UTF-16 code units."""
     if s.isascii():
         return len(s)
-    return len(s) + sum(1 for c in s if ord(c) > 0xFFFF)
+    return len(s) + len(_RE_ASTRAL.findall(s))
 
 
 def js_slice(s, start, end=None):
     """String.prototype.slice, counting UTF-16 code units."""
-    if all(ord(c) <= 0xFFFF for c in s):
+    if s.isascii() or not _RE_ASTRAL.search(s):
         return s[start:end]
     b = s.encode('utf-16-le', 'surrogatepass')
     n = len(b) // 2

@@ -106,7 +106,16 @@ class Layout(unittest.TestCase):
     def test_a_colour_the_app_does_not_know(self):
         p = one_theme()
         p['codebook']['themes'][0]['colour'] = 'mauve'
-        self.assertIn('fill="undefined"', M.thematic_map(p))  # as the app writes it
+        svg = M.thematic_map(p)
+        self.assertNotIn('undefined', svg)
+        self.assertEqual(svg.count('fill="#f6ea4b"'), 3)  # the app falls back to yellow
+
+    def test_a_theme_with_no_name(self):
+        p = one_theme()
+        p['codebook']['themes'][0]['name'] = ''
+        svg = M.thematic_map(p)
+        self.assertIn('font-weight="700">Untitled theme</text>', svg)
+        self.assertNotIn('Infinity', svg)
 
 
 def run(*argv):

@@ -14,13 +14,14 @@ import functools
 import io
 import json
 import math
+import operator
 import re
 import struct
 import zipfile
 import zlib
 from datetime import datetime, timezone
 
-from .jsutil import (S, chain, fsum, jlen, jsre, js_keys, js_max, js_min,
+from .jsutil import (S, astral_positions, chain, fsum, jlen, jsre, js_ci_pattern, js_keys, js_max, js_min,
                      js_round, js_slice, js_string, locale_int, math_round, num_str, plain, sign,
                      str_lt, sub, to_fixed, to_num, trim, u16)
 
@@ -515,6 +516,21 @@ def clean_cue_text(s):
 _RE_NUMBER_LINE = jsre(r'^\s*\d+\s*$')
 
 
+# "Priya:" or "Sam Ellery:" at the start of a caption names the speaker;
+# "Bottom line:" or "One more point:" do not.
+_NOT_NAMES = dict.fromkeys((
+    'bottom line point note answer question summary problem issue thing key main short long story result reason truth '
+    'fact upshot first second third finally basically honestly look listen well yes no okay ok so and but update example '
+    'step part').split(' '), 1)
+
+
+def looks_like_name(label):
+    if not RE_CUE_NAME.search(label):
+        return False
+    ws = norm_key(label).split(' ')
+    return len(ws) <= 3 and not any(w in _NOT_NAMES or w in STOP for w in ws)
+
+
 def parse_cues(text, warnings):
     """WebVTT and SubRip captions: one turn per cue. The speaker comes from a
     <v Name> voice tag, or a "Name:" prefix when that is a speaker already
@@ -544,7 +560,7 @@ def parse_cues(text, warnings):
             lm = RE_LABEL.search(txt)
             if (lm and label_ok(lm.group(1)) and lm.group(2) is not None and len(lm.group(1).split(' ')) <= 4
                     and (known.get(norm_key(lm.group(1))) or seen.get(norm_key(lm.group(1)), 0) >= 2
-                         or RE_CUE_NAME.search(squash(lm.group(1))))):
+                         or looks_like_name(squash(lm.group(1))))):
                 who = squash(lm.group(1))
                 txt = squash(lm.group(2) or '')
                 known[norm_key(who)] = True
@@ -1102,10 +1118,16 @@ def refresh_transcript_names(p):
         t['name'] = m['label'] if m else t['file']
 
 
-def add_transcript(p, name, data):
+def refresh_identifiers(p):
+    """Look for names and identifiers across the whole study again."""
+    p['redactions'] = merge_redactions(p['redactions'], find_identifiers(p))
+
+
+def add_transcript(p, name, data, opts=None):
     """Read a transcript into the project. Ids are never reused (p['seq'] is
     the highest so far), so notes about a removed transcript cannot attach to
-    a new one."""
+    a new one. When adding many at once, pass {'defer': True} and call
+    refresh_identifiers once at the end."""
     t = parse_transcript(name, data)
     top = p.get('seq') or 0
     for x in p['transcripts']:
@@ -1119,7 +1141,8 @@ def add_transcript(p, name, data):
     apply_known_interviewers(p)
     assign_pids(p)
     refresh_transcript_names(p)
-    p['redactions'] = merge_redactions(p['redactions'], find_identifiers(p))
+    if not (opts and opts.get('defer')):
+        refresh_identifiers(p)
     return t
 
 
@@ -1127,6 +1150,8 @@ def remove_transcript(p, tid):
     p['transcripts'] = [t for t in p['transcripts'] if t['id'] != tid]
     p['segments'] = [s for s in p['segments'] if s['tid'] != tid]
     p['done'].pop(tid, None)
+    if isinstance(p.get('guideMap'), dict):
+        p['guideMap'].pop(tid, None)
     for k in [k for k in p['notes'] if k.split('|')[0] == tid]:
         del p['notes'][k]
     for k in [k for k in p['rejected'] if k.split(':')[0] == tid]:
@@ -1153,7 +1178,8 @@ def set_speaker_role(p, tid, sid, role):
 # Codebook
 # ----------------------------------------------------------------------
 CODEBOOK_COLS = [
-    ('code', ['code', 'code name', 'codes', 'name', 'label', 'sub theme', 'subtheme', 'node', 'tag']),
+    ('code', ['code', 'code name', 'codes', 'name', 'label', 'sub theme', 'subtheme', 'node', 'tag', 'nodes', 'tags',
+              'labels', 'names', 'sub themes', 'subthemes']),
     ('theme', ['theme', 'category', 'parent', 'group', 'parent code', 'main theme', 'family']),
     ('definition', ['definition', 'description', 'meaning', 'what it means', 'explanation']),
     ('include', ['include when', 'include', 'inclusion', 'inclusion criteria', 'when to use', 'use when']),
@@ -1467,6 +1493,7 @@ _RE_TOKEN_SPLIT = re.compile("[^a-z0-9']+")
 _RE_EDGE_APOS = re.compile(r"^'+|'+\Z")
 
 
+@functools.lru_cache(maxsize=65536)
 def stem(w):
     """A light suffix stripper (two passes) so "measuring" meets "measure"."""
     s = _RE_NOT_ALNUM.sub('', _RE_POSS.sub('', _RE_APOS.sub("'", w.lower()), count=1))
@@ -1584,7 +1611,7 @@ def find_identifiers(p):
     found, order = {}, []
 
     def add(text, kind, replacement, on, reason):
-        key = text.lower()
+        key = red_key({'text': text, 'kind': kind})
         if not text or jlen(text) < 2 or key in found:
             return
         found[key] = {'text': text, 'kind': kind, 'replacement': replacement, 'on': on, 'reason': reason, 'count': 0}
@@ -1641,24 +1668,47 @@ def case_sensitive(e):
 
 def count_occurrences(text, needle, ci=False):
     """Whole-word occurrences of a phrase: as written and in capitals, or in
-    any case when ci is true."""
-    body = re.escape(needle)
-    if not ci and needle.upper() != needle:
-        body += '|' + re.escape(needle.upper())
-    rx = re.compile('(?<![A-Za-z0-9])(?' + ('i' if ci else '') + ':' + body + ')(?![A-Za-z0-9])')
+    any case when ci is true (as JavaScript's i flag compares letters)."""
+    if ci:
+        body = js_ci_pattern(needle)
+    else:
+        if needle not in text and needle.upper() not in text:
+            return 0  # a quick answer for names never mentioned
+        body = re.escape(needle)
+        if needle.upper() != needle:
+            body += '|' + re.escape(needle.upper())
+    rx = re.compile('(?<![A-Za-z0-9])(?:' + body + ')(?![A-Za-z0-9])')
     return len(rx.findall(text))
+
+
+def red_key(e):
+    """Names are told apart by how they are written; addresses and phrases are not."""
+    return '=' + e['text'] if case_sensitive(e) else '~' + e['text'].lower()
+
+
+def ci_pattern(t):
+    """A pattern for t in any case, letter by letter (a letter whose lower or
+    upper case is not one character, and anything outside the Basic
+    Multilingual Plane, matches only itself, as in the app)."""
+    out = []
+    for c in t:
+        if ord(c) > 0xFFFF:
+            out.append(re.escape(c))
+            continue
+        lo, up = c.lower(), c.upper()
+        out.append('[' + re.escape(lo) + re.escape(up) + ']' if lo != up and len(lo) == 1 and len(up) == 1
+                   else re.escape(c))
+    return ''.join(out)
 
 
 def merge_redactions(existing, found):
     by_key = {}
     for e in existing or []:
-        by_key[e['text'].lower()] = e
+        by_key[red_key(e)] = e
     out = list(existing or [])
     for f in found:
-        key = f['text'].lower()
+        key = red_key(f)
         e = by_key.get(key)
-        if e is None and key in _PROTO:
-            continue  # the model's plain-object lookup finds an inherited property here, so the entry is never added
         if e:
             e['count'] = f['count']
             if not e.get('custom') and not e.get('edited'):
@@ -1671,16 +1721,31 @@ def merge_redactions(existing, found):
 
 
 _REDACT_CACHE = {}
+_REDACT_QUICK = {}
+_RED_FIELDS = operator.itemgetter('on', 'text', 'replacement', 'kind')
 
 
-def redact(p, text):
-    """Replace every switched-on identifier as a whole word, longest first:
-    names as written or in capitals, addresses and numbers in any case."""
-    on = [e for e in (p.get('redactions') or []) if e.get('on') and e.get('text')]
-    if not on or not text:
-        return text
-    cache_key = '\u0002'.join(js_string(e.get('kind')) + '\u0001' + e['text'] + '\u0001' + js_string(e['replacement'])
-                              for e in on)
+def redactor(p, text):
+    """The pattern and replacements for the switched-on identifiers, longest
+    first: names as written or in capitals, addresses and phrases in any
+    case. None when there is nothing to replace."""
+    if not text:
+        return None
+    reds = p.get('redactions') or []
+    try:  # a quick key, taken in C, for the many calls in a row with the same list
+        quick = (len(reds), tuple(map(_RED_FIELDS, reds)))
+        hit = _REDACT_QUICK.get(quick)
+    except (KeyError, TypeError):
+        quick = hit = None
+    if hit is not None:
+        return hit or None
+    on = [e for e in reds if e.get('on') and e.get('text')]
+    if not on:
+        if quick is not None:
+            _REDACT_QUICK[quick] = False
+        return None
+    cache_key = tuple((e.get('kind'), e['text'], e['replacement'] if isinstance(e['replacement'], str)
+                       else js_string(e['replacement'])) for e in on)
     hit = _REDACT_CACHE.get(cache_key)
     if hit is None:
         alts, mp = [], {}
@@ -1689,25 +1754,87 @@ def redact(p, text):
                 for v in (e['text'], e['text'].upper()):
                     if '=' + v not in mp:
                         mp['=' + v] = e['replacement']
-                        alts.append(v)
+                        alts.append((jlen(v), v, re.escape(v)))
             elif '~' + e['text'].lower() not in mp:
                 mp['~' + e['text'].lower()] = e['replacement']
-                alts.append(e['text'])
-        alts.sort(key=cmp_key(lambda a, b: chain(jlen(b) - jlen(a), -1 if str_lt(a, b) else 1 if str_lt(b, a) else 0)))
-        rx = re.compile('(?<![A-Za-z0-9])(?i:' + '|'.join(re.escape(a) for a in alts) + ')(?![A-Za-z0-9])')
+                alts.append((jlen(e['text']), e['text'].lower(), ci_pattern(e['text'])))
+        alts.sort(key=cmp_key(lambda a, b: chain(b[0] - a[0], -1 if str_lt(a[1], b[1]) else 1 if str_lt(b[1], a[1]) else 0)))
+        rx = re.compile('(?<![A-Za-z0-9])(?:' + '|'.join(a[2] for a in alts) + ')(?![A-Za-z0-9])')
         if len(_REDACT_CACHE) > 64:
             _REDACT_CACHE.clear()
         hit = _REDACT_CACHE[cache_key] = (rx, mp)
-    rx, mp = hit
+    if quick is not None and all(type(e['replacement']) is str for e in on):
+        if len(_REDACT_QUICK) > 64:
+            _REDACT_QUICK.clear()
+        _REDACT_QUICK[quick] = hit
+    return hit
 
-    def swap(m):
-        w = m.group(0)
-        if '=' + w in mp:
-            return js_string(mp['=' + w])
-        if '~' + w.lower() in mp:
-            return js_string(mp['~' + w.lower()])
-        return w
-    return rx.sub(swap, text)
+
+def _redact_with(mp, w):
+    if '=' + w in mp:
+        return js_string(mp['=' + w])
+    if '~' + w.lower() in mp:
+        return js_string(mp['~' + w.lower()])
+    return w
+
+
+def redact(p, text):
+    """Replace every switched-on identifier as a whole word."""
+    hit = redactor(p, text)
+    if not hit:
+        return text
+    rx, mp = hit
+    return rx.sub(lambda m: _redact_with(mp, m.group(0)), text)
+
+
+def redact_spans(p, text, spans):
+    """Replace names and move character ranges (search hits, in UTF-16 units)
+    with the text, so a hit inside a name becomes the whole replacement
+    rather than a fragment."""
+    hit = redactor(p, text)
+    if not hit:
+        return {'text': text, 'spans': [list(x) for x in spans]}
+    rx, mp = hit
+    astral = astral_positions(text)
+
+    def unit(i):
+        return i + bisect.bisect_left(astral, i) if astral else i
+    segs, out, out_len, pos, pos_cp = [], [], 0, 0, 0
+    for m in rx.finditer(text):
+        a, b = unit(m.start()), unit(m.end())
+        if a > pos:
+            piece = text[pos_cp:m.start()]
+            segs.append({'a': pos, 'b': a, 'na': out_len, 'rep': False})
+            out.append(piece)
+            out_len += jlen(piece)
+        r = _redact_with(mp, m.group(0))
+        segs.append({'a': a, 'b': b, 'na': out_len, 'nb': out_len + jlen(r), 'rep': True})
+        out.append(r)
+        out_len += jlen(r)
+        pos, pos_cp = b, m.end()
+    total = jlen(text)
+    if pos < total or not segs:
+        piece = text[pos_cp:]
+        segs.append({'a': pos, 'b': total, 'na': out_len, 'rep': False})
+        out.append(piece)
+        out_len += jlen(piece)
+
+    def move(x, end):
+        for i, g in enumerate(segs):
+            if x < g['a'] or x > g['b'] or (x == g['b'] and not end and i + 1 < len(segs)) or (x == g['a'] and end and i > 0):
+                continue
+            if g['rep']:
+                return g['nb'] if end else g['na']
+            return g['na'] + (x - g['a'])
+        return out_len
+    merged = []
+    for sp in spans:
+        mv = [move(sp[0], False), move(sp[1], True)]
+        if merged and mv[0] <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], mv[1])
+        else:
+            merged.append(mv)
+    return {'text': ''.join(out), 'spans': merged}
 
 
 def add_redaction(p, text, replacement=None):
@@ -1722,7 +1849,7 @@ def add_redaction(p, text, replacement=None):
             return ex
     alltext = '\n'.join('\n'.join(y['text'] for y in x['turns']) for x in p['transcripts'])
     e = {'text': t, 'kind': 'custom', 'replacement': replacement or '[redacted]', 'on': True, 'reason': 'Added by you',
-         'count': count_occurrences(alltext, t, False), 'reviewed': True, 'custom': True}
+         'count': count_occurrences(alltext, t, True), 'reviewed': True, 'custom': True}
     p['redactions'].append(e)
     return e
 
@@ -2371,6 +2498,14 @@ def compare_second(p):
     return p['second']['before']
 
 
+def before_of(p):
+    """The comparison before any discussion, worked out again if it is missing."""
+    if not p.get('second'):
+        return None
+    bf = p['second'].get('before')
+    return bf if bf and bf.get('transcripts') else compare_second(p)
+
+
 def disagreements(p):
     """The disagreements found before discussion, each with what was decided."""
     if not p.get('second'):
@@ -2596,7 +2731,7 @@ def _xml_esc(s):
 
 
 def _hex(colour):
-    return HEX.get(colour, 'undefined') if isinstance(colour, str) else 'undefined'
+    return HEX.get(colour) or HEX['yellow'] if isinstance(colour, str) else HEX['yellow']
 
 
 def thematic_map(p, opts=None):
@@ -2682,7 +2817,7 @@ def thematic_map(p, opts=None):
             out.append('<line x1="' + num(th['x']) + '" y1="' + num(th['y']) + '" x2="' + num(nd['x']) + '" y2="'
                        + num(nd['y']) + '" stroke="' + _hex(th['colour']) + '" stroke-width="2" stroke-opacity="0.7"/>')
     for th in themes:
-        lines = wrap_words(th['name'], 16)
+        lines = wrap_words(th['name'] or 'Untitled theme', 16)
         longest = js_max([jlen(ln) for ln in lines])
         w = (longest if longest is not None else -math.inf) * 8.6 + 28
         h = len(lines) * 19 + 32
@@ -2719,6 +2854,21 @@ def _json_copy(x):
     return json.loads(json.dumps(plain(_clean_copy(x))))
 
 
+def _js_str(v):
+    """String(v) for a value read from JSON."""
+    if v is None:
+        return 'null'
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, (int, float)):
+        return num_str(v)
+    if isinstance(v, list):
+        return ','.join('' if x is None else _js_str(x) for x in v)
+    if isinstance(v, dict):
+        return '[object Object]'
+    return v
+
+
 def anonymised_copy(p):
     """The same study with names already replaced and nothing coded: sentence
     numbers stay the same, so a colleague's coding lines up with yours."""
@@ -2743,6 +2893,10 @@ def anonymised_copy(p):
             u['text'] = redact(p, u['text'])
         for sn in x['sentences']:
             sn['text'] = redact(p, sn['text'])
+        attrs = x.get('attrs')
+        if isinstance(attrs, dict):
+            for k in list(attrs):
+                attrs[k] = redact(p, _js_str(attrs[k]))
         x['file'] = t['pid'] + '.txt'
         x['name'] = t['pid']
         x['pidFixed'] = True
@@ -2863,19 +3017,44 @@ def parse_query(q):
     return terms
 
 
-def word_spans(text):
-    """Each word with its start and end (in UTF-16 units, as the app counts),
-    lower case and stem."""
-    text = js_string(text)
-    astral = [i for i, ch in enumerate(text) if ord(ch) > 0xFFFF]
+@functools.lru_cache(maxsize=4096)
+def _word_spans(text):
+    astral = astral_positions(text)
 
     def unit(i):
         return i + bisect.bisect_left(astral, i) if astral else i
     out = []
     for m in _RE_WORD_SPAN.finditer(text):
         w = m.group(0).lower().replace('\u2019', "'")
-        out.append({'start': unit(m.start()), 'end': unit(m.end()), 'word': w, 'stem': stem(w)})
-    return out
+        out.append((unit(m.start()), unit(m.end()), w, stem(w)))
+    return tuple(out)
+
+
+_RE_NOT_ASCII_ALNUM = re.compile('[^a-z0-9]+')
+
+
+@functools.lru_cache(maxsize=1 << 18)
+def _search_forms(text):
+    """The sentence in lower case, and with everything but a to z and digits
+    taken out: a quick test of whether a term could match at all."""
+    low = text.lower()
+    return low.replace('\u2019', "'"), _RE_NOT_ASCII_ALNUM.sub('', low)
+
+
+def _could_match(term, text):
+    # A word's stem is the start of its letters and digits (plus a "y" for
+    # "-ies" and "-ied"), and a prefix is the start of the word itself.
+    first = term['seq'][0]
+    low, letters = _search_forms(text)
+    if term['prefix']:
+        return first in low
+    return (first[:-1] if first.endswith('y') else first) in letters
+
+
+def word_spans(text):
+    """Each word with its start and end (in UTF-16 units, as the app counts),
+    lower case and stem."""
+    return [{'start': a, 'end': b, 'word': w, 'stem': st} for a, b, w, st in _word_spans(js_string(text))]
 
 
 def search(p, query, opts=None):
@@ -2889,18 +3068,21 @@ def search(p, query, opts=None):
         for si, sn in enumerate(t['sentences']):
             if not o.get('interviewer') and not is_participant_sentence(t, si):
                 continue
-            ws, spans, found = word_spans(sn['text']), [], []
+            text = js_string(sn['text'])
+            if not any(_could_match(term, text) for term in terms):
+                continue
+            ws, spans, found = _word_spans(text), [], []
             for term in terms:
                 seq, n = term['seq'], len(term['seq'])
                 for i in range(len(ws) - n + 1):
                     ok = True
                     for j in range(n):
                         w = ws[i + j]
-                        if (not w['word'].startswith(seq[0])) if term['prefix'] else w['stem'] != seq[j]:
+                        if (not w[2].startswith(seq[0])) if term['prefix'] else w[3] != seq[j]:
                             ok = False
                             break
                     if ok:
-                        spans.append([ws[i]['start'], ws[i + n - 1]['end']])
+                        spans.append([ws[i][0], ws[i + n - 1][1]])
                         if term['text'] not in found:
                             found.append(term['text'])
             if not spans:
@@ -2925,10 +3107,14 @@ def search(p, query, opts=None):
 
 def kwic(p, hit, anon, width=None):
     """The hit with a few words either side, in parts so the match can be
-    marked. Names are replaced part by part, so the match cannot move."""
+    marked. Names are replaced in the whole sentence first, and the match
+    moves with them (a match inside a name becomes the whole replacement)."""
     t = transcript_by_id(p, hit['tid'])
-    text, w, parts, pos = t['sentences'][hit['s']]['text'], width or 60, [], 0
-    for sp in hit['spans']:
+    text, w, parts, pos, spans = t['sentences'][hit['s']]['text'], width or 60, [], 0, hit['spans']
+    if anon:
+        rs = redact_spans(p, text, spans)
+        text, spans = rs['text'], rs['spans']
+    for sp in spans:
         parts.append({'text': js_slice(text, pos, sp[0]), 'hit': False})
         parts.append({'text': js_slice(text, sp[0], sp[1]), 'hit': True})
         pos = sp[1]
@@ -2938,9 +3124,6 @@ def kwic(p, hit, anon, width=None):
     last = parts[-1]
     if jlen(last['text']) > w:
         last['text'] = _RE_KWIC_TAIL.sub('', js_slice(last['text'], 0, w), count=1) + '\u2026'
-    if anon:
-        for x in parts:
-            x['text'] = redact(p, x['text'])
     turn = t['turns'][t['sentences'][hit['s']]['turn']]
     return {'pid': t['pid'], 'time': fmt_time(turn['start']), 'parts': parts}
 
@@ -2987,6 +3170,7 @@ _RE_GUIDE_CSV_HEAD = jsre(r'\b(questions?|wording)\b')
 _RE_GUIDE_INDENT = jsre(r'^(\s{2,}|\t)')
 _RE_GUIDE_MARK = jsre(r'^\s*(?:[-*\u2022+]|q?\d+[.):]|q\d*[.:])\s*', 'i')
 _RE_GUIDE_NUMBERED = jsre(r'^\s*(?:[-*\u2022+]|q?\d+[.):]|q\d*[.:])\s', 'i')
+_RE_GUIDE_LABEL = jsre(r'^question\s*\d+\s*[.:)]\s*', 'i')
 _RE_GUIDE_PROMPT = jsre(r'^(prompts?|probes?|follow[ -]?ups?)\s*:', 'i')
 _RE_GUIDE_QUESTION = jsre(r'\?\s*$')
 
@@ -3013,7 +3197,7 @@ def parse_guide(text):
             if not trim(l):
                 continue
             indented = _RE_GUIDE_INDENT.search(l)
-            body = squash(_RE_GUIDE_MARK.sub('', l, count=1))
+            body = squash(_RE_GUIDE_LABEL.sub('', _RE_GUIDE_MARK.sub('', l, count=1), count=1))
             if _RE_GUIDE_PROMPT.search(body) or (indented and out):
                 continue  # prompts belong to the question above
             if not _RE_GUIDE_NUMBERED.search(l) and not _RE_GUIDE_QUESTION.search(body):
@@ -3051,8 +3235,9 @@ def guide_score(q, turn_text):
 
 def match_guide(p, t):
     """Each guide question matched to the interviewer turn that asks it, best
-    matches first and one turn per question; matches set by hand (a turn
-    number, or -1 for "not asked") come first. The answer runs from that turn
+    matches first and one turn per question; matches set by hand (an
+    interviewer turn's number, or -1 for "not asked") come first, and any
+    other hand-set value is matched afresh. The answer runs from that turn
     to the next turn that asks another guide question."""
     g = p.get('guide') or []
     gm = p.get('guideMap')
@@ -3063,12 +3248,16 @@ def match_guide(p, t):
         f = fixed.get(q['id'])
         if f is None:
             continue
-        if 0 <= f < len(t['turns']):
-            f = int(f) if f == int(f) else f  # a fraction fails further on, as in the app
-            by_q[q['id']] = {'turn': f, 'score': 1, 'set': True}
-            used_turn[f] = q['id']
-        else:
-            by_q[q['id']] = None
+        if isinstance(f, (int, float)) and not isinstance(f, bool):
+            spf = speaker_of(t, t['turns'][int(f)]['speaker']) if 0 <= f < len(t['turns']) and f == math.floor(f) else None
+            if spf and spf.get('role') == 'interviewer':
+                by_q[q['id']] = {'turn': int(f), 'score': 1, 'set': True}
+                used_turn[int(f)] = q['id']
+            elif f < 0:
+                by_q[q['id']] = None  # set by hand as not asked
+            # any other value (a participant's turn, a turn that no longer exists) is matched afresh
+        elif (1 if f is True else 0 if f is False else to_num(f) if isinstance(f, str) else math.nan) < 0:
+            by_q[q['id']] = None  # as the app compares a text "-1" with 0
     for ti, turn in enumerate(t['turns']):
         sp = speaker_of(t, turn['speaker'])
         if not sp or sp.get('role') != 'interviewer':
@@ -3119,9 +3308,9 @@ def guide_coverage(p):
     return {'questions': questions, 'cases': cases, 'order': order}
 
 
-def answers_to(p, qid, anon):
+def answers_to(p, qid, anon, cov=None):
     """Every interview's answer to one question, with the codes in it."""
-    cov, idx = guide_coverage(p), sentence_index(p)
+    cov, idx = cov or guide_coverage(p), sentence_index(p)
     out = []
     for tid in cov['order']:
         t = transcript_by_id(p, tid)
@@ -3144,9 +3333,9 @@ def answers_to(p, qid, anon):
     return out
 
 
-def question_codes(p):
+def question_codes(p, cov=None):
     """Which codes come up in the answers to which question (segment counts)."""
-    cov = guide_coverage(p)
+    cov = cov or guide_coverage(p)
     out = {q['id']: {} for q in (p.get('guide') or [])}
     for c in cov['cases']:
         for qid, m in c['matches'].items():
@@ -3169,12 +3358,12 @@ def set_guide_match(p, tid, qid, turn):
         m[qid] = to_num(turn)
 
 
-def guide_csv(p):
+def guide_csv(p, cov=None):
     """One row per question, one column per participant, the answers in the cells."""
-    anon, cov = p['settings'].get('anonymise'), guide_coverage(p)
+    anon, cov = p['settings'].get('anonymise'), cov or guide_coverage(p)
     rows = [['Question'] + [transcript_by_id(p, tid)['pid'] for tid in cov['order']]]
     for q in p.get('guide') or []:
-        ans = answers_to(p, q['id'], anon)
+        ans = answers_to(p, q['id'], anon, cov)
         rows.append([num_str(q['n']) + '. ' + q['text']]
                     + [(a['answer'] or '(no answer)') if a['asked'] else '(not asked)' for a in ans])
     return to_csv(rows)
@@ -3294,7 +3483,7 @@ def methods_paragraph(p):
         parts.append('Following Guest, Namey and Chen (2020), with a base of ' + num_str(sat['base']) + ' interviews and '
                      'runs of ' + num_str(sat['run']) + ', no run fell to ' + num_str(math_round(sat['threshold'] * 100))
                      + '% new codes or less, so code saturation was not shown.')
-    bf = (p['second'].get('before') or compare_second(p)) if p.get('second') else None
+    bf = before_of(p)
     if bf and bf['pooled'] is not None:
         dl = disagreements(p)
         still = sum(1 for d in dl if not d['resolved'])
@@ -3386,8 +3575,7 @@ def _pct(v):
 def agreement_csv(p):
     """Agreement code by code as it stood before any discussion."""
     sec = p.get('second')
-    ag = ((sec['before'] if sec.get('before') and sec['before'].get('transcripts') else compare_second(p))
-          if sec else None)
+    ag = before_of(p)
     rows = [['Code', 'Theme', 'Cohen kappa', 'Agreement', 'Strength', 'Both coded', 'Only you', 'Only second coder',
              'Neither']]
     if not ag:
@@ -3607,16 +3795,20 @@ def build_from_files(files, name=None, opts=None):
         f = x['f']
         try:
             if x['kind'] == 'transcript':
-                t = add_transcript(p, f['name'], f['data'])
+                t = add_transcript(p, f['name'], f['data'], {'defer': True})
                 log.append({'file': f['name'], 'kind': 'transcript',
                             'note': str(len(t['turns'])) + ' turns, ' + str(t['words']) + ' words'})
             elif x['kind'] == 'codebook':
+                if not p['redactions'] and p['transcripts']:
+                    refresh_identifiers(p)
                 r = parse_codebook(x['text'])
                 added = merge_codebook(p, r['codebook'])
                 log.append({'file': f['name'], 'kind': 'codebook', 'note': str(added) + ' codes', 'warnings': r['warnings']})
             elif x['kind'] == 'guide':
                 gd = parse_guide(x['text'])
-                p['guide'] = gd['guide']
+                if gd['guide']:
+                    p['guide'] = gd['guide']
+                    p['guideMap'] = {}
                 log.append({'file': f['name'], 'kind': 'guide', 'note': str(len(gd['guide'])) + ' questions',
                             'warnings': gd['warnings']})
             elif x['kind'] == 'participants':
@@ -3637,5 +3829,6 @@ def build_from_files(files, name=None, opts=None):
                             else 'Not a file this tool reads'})
         except Exception as e:  # the app logs any error against the file and carries on
             log.append({'file': f['name'], 'kind': 'error', 'note': str(e)})
+    refresh_identifiers(p)
     p['log'] = log
     return p
