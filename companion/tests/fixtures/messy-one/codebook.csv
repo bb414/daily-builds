@@ -1,0 +1,10 @@
+﻿Theme,Code,Definition,Include when,Exclude when,Keywords,Colour
+Money,Cost of the tool,"Licence, set-up and running costs, as the participant describes them.","Prices; quotes; ""too expensive""",Cost of staff time,cost; price; licence; expensive; money,Pink
+Money,Budget cycle,"Money arriving in the wrong year.
+Spans two lines.",,,budget; financial year; next round,purple
+Money,Cost of the tool,Duplicate row,,,,
+,,,,,,
+People,Trust in the output,People checking or not believing what the tool produced.,,,trust; check; checked; double-check; believe,
+,People/Fear of job loss,,,,jobs; replace; redundancy,
+Leadership,Sponsor left,The senior backer moved on.,,,sponsor; left; champion,Blue
+Leadership,Constructors on site,Builders and constructors mentioned.,,,constructors; builders,

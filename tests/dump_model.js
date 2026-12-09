@@ -70,6 +70,8 @@ function summary(p) {
       items: p.second.items.map((it) => ({ line: it.line, ref: it.ref, refPid: it.refTid ? pidOf[it.refTid] : null, theirCode: it.theirCode, status: it.status, score: it.score,
         pid: it.tid ? pidOf[it.tid] : null, from: it.from, to: it.to, elsewhere: it.elsewhere })),
       quoteCheck: ITW.quoteCheck(p),
+      codeNames: p.second.codeNames,
+      before: { pooled: p.second.before.pooled, pooledLabel: p.second.before.pooledLabel, units: p.second.before.units, disagreements: p.second.before.disagreements.length },
     };
     const ag = ITW.agreement(p);
     out.agreement = { transcripts: ag.transcripts.map((t) => pidOf[t]), units: ag.units, codes: ag.codes, pooled: ag.pooled, pooledAgreement: ag.pooledAgreement,

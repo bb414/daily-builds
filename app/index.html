@@ -675,7 +675,10 @@ var ITW = (function () {
   // ------------------------------------------------------------------
   function stripBom(s) { return s && s.charCodeAt(0) === 0xFEFF ? s.slice(1) : (s || ''); }
   function normNewlines(s) { return s.replace(/\r\n?/g, '\n'); }
-  function squash(s) { return String(s || '').replace(/[\u00a0\u2007\u202f\t ]+/g, ' ').trim(); }
+  function squash(s) { return String(s || '').replace(/[\u00a0\u2007\u202f\t\n\r\f\v ]+/g, ' ').trim(); }
+  // Lookup tables keyed by what people type must not inherit names such as "constructor".
+  function dict(o) { var d = Object.create(null); if (o) Object.keys(o).forEach(function (k) { d[k] = o[k]; }); return d; }
+  function own(o, k) { return o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined; }
   function words(s) { var t = squash(s); return t ? t.split(' ') : []; }
   function wordCount(s) { return words(s).length; }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -684,7 +687,8 @@ var ITW = (function () {
   function decodeEntities(s) {
     return s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
       .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-      .replace(/&#(\d+);/g, function (m, d) { return String.fromCharCode(+d); })
+      .replace(/&#x([0-9a-f]{1,6});/gi, function (m, h) { var c = parseInt(h, 16); return c <= 0x10ffff ? String.fromCodePoint(c) : m; })
+      .replace(/&#(\d{1,7});/g, function (m, d) { return +d <= 0x10ffff ? String.fromCodePoint(+d) : m; })
       .replace(/&amp;/g, '&');
   }
 
@@ -712,7 +716,13 @@ var ITW = (function () {
     return Uint8Array.from(Buffer.from(s, 'utf8'));
   }
   function decodeBytes(bytes) {
-    // Strict UTF-8 first; fall back to Windows-1252 (old Word and Excel exports).
+    // UTF-16 with a byte order mark (some Windows tools), then strict UTF-8,
+    // then Windows-1252 (old Word and Excel exports).
+    if (bytes.length >= 2 && ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))) {
+      var le = bytes[0] === 0xff, u = '';
+      for (var j = 2; j + 1 < bytes.length; j += 2) u += String.fromCharCode(le ? bytes[j] | (bytes[j + 1] << 8) : (bytes[j] << 8) | bytes[j + 1]);
+      return { text: u, encoding: 'utf-16' };
+    }
     try {
       return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), encoding: 'utf-8' };
     } catch (e) {
@@ -945,7 +955,7 @@ var ITW = (function () {
 
   function csvCell(v) {
     var s = v === null || v === undefined ? '' : String(v);
-    if (/^[=+\-@]/.test(s) && !/^-?\d/.test(s)) s = "'" + s; // keep spreadsheets from running cells as formulas
+    if (/^[=+\-@]/.test(s) && !/^-?\d+(?:\.\d+)?$/.test(s)) s = "'" + s; // keep spreadsheets from running cells as formulas
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function toCsv(rows) { return '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n'; }
@@ -976,7 +986,7 @@ var ITW = (function () {
     var m = /^[\[(]?\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?\s*[\])]?$/.exec(String(s).trim());
     if (!m) return null;
     var h = m[1] ? +m[1] : 0, mi = +m[2], se = +m[3], ms = m[4] ? +(m[4] + '00').slice(0, 3) : 0;
-    if (se > 59) return null;
+    if (se > 59 || (m[1] && mi > 59)) return null;
     return h * 3600 + mi * 60 + se + ms / 1000;
   }
   function fmtTime(sec) {
@@ -984,24 +994,31 @@ var ITW = (function () {
     var t = Math.floor(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
     return h ? h + ':' + pad2(m) + ':' + pad2(s) : m + ':' + pad2(s);
   }
+  function ymd(y, mo, d) {
+    if (mo < 1 || mo > 12 || d < 1) return null;
+    var leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+    return d <= days ? y + '-' + pad2(mo) + '-' + pad2(d) : null;
+  }
+  var MONTHS = dict({ jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 });
   function parseDate(s) {
     var t = String(s || '').trim(), m;
-    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))) return m[1] + '-' + pad2(+m[2]) + '-' + pad2(+m[3]);
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))) return ymd(+m[1], +m[2], +m[3]);
     if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(t))) {
-      var y = m[3].length === 2 ? '20' + m[3] : m[3];
-      return y + '-' + pad2(+m[2]) + '-' + pad2(+m[1]); // UK order: day first
+      var y = m[3].length === 2 ? 2000 + +m[3] : +m[3], a = +m[1], b = +m[2];
+      var r = ymd(y, b, a); // UK order: day first
+      if (!r && a <= 12 && b > 12) r = ymd(y, a, b); // clearly month first, as US tools write it
+      return r;
     }
-    var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-    if ((m = /^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})/.exec(t)) && MON[m[2].toLowerCase()]) {
-      return m[3] + '-' + pad2(MON[m[2].toLowerCase()]) + '-' + pad2(+m[1]);
-    }
+    if ((m = /^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})/i.exec(t)) && MONTHS[m[2].toLowerCase()]) return ymd(+m[3], MONTHS[m[2].toLowerCase()], +m[1]);
+    if ((m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/i.exec(t)) && MONTHS[m[1].toLowerCase()]) return ymd(+m[3], MONTHS[m[1].toLowerCase()], +m[2]);
     return null;
   }
 
   // ------------------------------------------------------------------
   // Sentences
   // ------------------------------------------------------------------
-  var ABBREV = { mr: 1, mrs: 1, ms: 1, dr: 1, prof: 1, st: 1, vs: 1, etc: 1, 'e.g': 1, 'i.e': 1, eg: 1, ie: 1, approx: 1, no: 1, ltd: 1, inc: 1, co: 1, jr: 1, sr: 1, dept: 1, fig: 1, 'u.k': 1, 'u.s': 1, 'a.m': 1, 'p.m': 1, cf: 1, govt: 1 };
+  var ABBREV = dict({ mr: 1, mrs: 1, ms: 1, dr: 1, prof: 1, st: 1, vs: 1, 'e.g': 1, 'i.e': 1, eg: 1, ie: 1, approx: 1, no: 1, ltd: 1, inc: 1, co: 1, jr: 1, sr: 1, dept: 1, fig: 1, 'u.k': 1, 'u.s': 1, 'a.m': 1, 'p.m': 1, cf: 1, govt: 1 });
   var LONG_SENTENCE = 60;
 
   function splitLong(s) {
@@ -1019,14 +1036,15 @@ var ITW = (function () {
     var t = squash(text);
     if (!t) return [];
     var out = [], start = 0, m;
-    var re = /([.!?\u2026]+)(["'\u201d\u2019)\]]*)( +)(?=["'\u201c\u2018(\[]?[A-Z0-9\u00c0-\u00de])/g;
+    var re = /([.!?\u2026]+)(["'\u201d\u2019)\]]*)( +)(?=["'\u201c\u2018(\[]?[A-Z0-9\u00c0-\u00de\u0100-\u024f])/g;
     while ((m = re.exec(t))) {
       var stop = m.index + m[1].length + m[2].length;
       var before = t.slice(start, m.index);
       var lw = /([A-Za-z.]+)$/.exec(before);
       var lastWord = lw ? lw[1].toLowerCase().replace(/\.$/, '') : '';
       var nextCh = t.charAt(m.index + m[0].length);
-      if (m[1] === '.' && ((ABBREV[lastWord] && (lastWord !== 'no' || /[0-9]/.test(nextCh))) || /^[a-z]$/.test(lastWord))) continue;
+      var initial = /^[a-z]$/.test(lastWord) && lw[1] !== 'I'; // "J. Smith" is an initial; "did I." ends a sentence
+      if (m[1] === '.' && ((ABBREV[lastWord] && (lastWord !== 'no' || /[0-9]/.test(nextCh))) || initial)) continue;
       out.push(t.slice(start, stop).trim());
       start = stop + m[3].length;
     }
@@ -1039,15 +1057,18 @@ var ITW = (function () {
   // ------------------------------------------------------------------
   // Reading transcripts
   // ------------------------------------------------------------------
-  var ROLE_WORDS = { interviewer: 'interviewer', int: 'interviewer', q: 'interviewer', moderator: 'interviewer', facilitator: 'interviewer', researcher: 'interviewer', question: 'interviewer',
-    a: 'participant', answer: 'participant', interviewee: 'participant', respondent: 'participant', participant: 'participant' };
-  var META_LABELS = { date: 1, time: 1, present: 1, attendees: 1, location: 1, duration: 1, title: 1, subject: 1, note: 1, notes: 1, recording: 1, transcript: 1, participants: 1, place: 1, venue: 1, project: 1, study: 1, interview: 1, file: 1, length: 1, started: 1, ended: 1 };
+  var ROLE_WORDS = dict({ interviewer: 'interviewer', int: 'interviewer', q: 'interviewer', moderator: 'interviewer', facilitator: 'interviewer', researcher: 'interviewer', question: 'interviewer',
+    a: 'participant', answer: 'participant', interviewee: 'participant', respondent: 'participant', participant: 'participant' });
+  var META_LABELS = dict({ date: 1, time: 1, present: 1, attendees: 1, location: 1, duration: 1, title: 1, subject: 1, note: 1, notes: 1, recording: 1, transcript: 1, participants: 1, place: 1, venue: 1, project: 1, study: 1, interview: 1, file: 1, length: 1, started: 1, ended: 1 });
   var RE_TS_PREFIX = /^\s*[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?)[\])]?\s*[-\u2013]?\s*/;
   var RE_TIME_ONLY = /^\s*[\[(]?(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?)[\])]?\s*$/;
   var RE_SPEAKER_TIME = /^\s*([A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f.'\u2019\- ]{0,58}?(?: \d{1,3})?)\s+[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?\s*$/;
   var RE_LABEL = /^\s*(?:\*\*|__)?([A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f.'\u2019\- ]{0,38}?(?: \d{1,3})?|[A-Z]{1,3}\d{1,3})(?:\*\*|__)?\s*:(?:\*\*|__)?(?:\s+(.*)|\s*$)/;
   var RE_NOISE_LINE = /^\s*[\[(][^\])]{1,40}[\])]\s*$/;
   var RE_NOTE_CAPS = /^[^a-z]*[A-Z]{2,}[^a-z]*$/;
+  var RE_FOOTER = /^(?:meeting ended|recording (?:started|stopped|ended)|transcription (?:started|stopped|ended)|end of (?:recording|transcript|interview)|this transcript was|transcribed by\b)/i;
+  var RE_BARE_NAME = /^[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u024f'\u2019\-]+(?: [A-Z\u00c0-\u00de][A-Za-z\u00c0-\u024f'\u2019\-]+){1,3}$/;
+  var RE_CUE_NAME = /^[A-Z\u00c0-\u00de0-9]\S*(?: [A-Z\u00c0-\u00de0-9]\S*)*$/;
 
   function labelOk(label) {
     var l = label.trim();
@@ -1061,7 +1082,11 @@ var ITW = (function () {
   }
 
   function parseCues(text, warnings) {
-    var blocks = normNewlines(text).split(/\n\s*\n/), turns = [], speaker = null, noLabel = 0;
+    var blocks = normNewlines(text).split(/\n\s*\n/), turns = [], speaker = null, noLabel = 0, known = dict(), seen = dict();
+    blocks.forEach(function (block) {
+      var m = RE_LABEL.exec(cleanCueText(block.split('\n').filter(function (l) { return l.indexOf('-->') < 0 && !/^\s*\d+\s*$/.test(l); }).join(' ')));
+      if (m && m[2] !== undefined) seen[normKey(m[1])] = (seen[normKey(m[1])] || 0) + 1;
+    });
     blocks.forEach(function (block) {
       var lines = block.split('\n').filter(function (l) { return l.trim() !== ''; });
       var ti = -1;
@@ -1070,11 +1095,15 @@ var ITW = (function () {
       var start = parseTime(lines[ti].split('-->')[0].trim().split(' ')[0]);
       var body = lines.slice(ti + 1).join(' ');
       var who = null, m = /<v(?:\.[^ >]+)?\s+([^>]+)>/.exec(body);
-      if (m) who = squash(m[1]);
+      if (m) { who = squash(m[1]); known[normKey(who)] = true; }
       var txt = cleanCueText(body);
       if (!who) {
+        // "Name: words" counts as a speaker only if it looks like a name, so
+        // "and one more point: the data was bad" stays with the last speaker.
         var lm = RE_LABEL.exec(txt);
-        if (lm && labelOk(lm[1]) && lm[2] !== undefined && lm[1].split(' ').length <= 4) { who = squash(lm[1]); txt = squash(lm[2] || ''); }
+        if (lm && labelOk(lm[1]) && lm[2] !== undefined && lm[1].split(' ').length <= 4 && (known[normKey(lm[1])] || seen[normKey(lm[1])] >= 2 || RE_CUE_NAME.test(squash(lm[1])))) {
+          who = squash(lm[1]); txt = squash(lm[2] || ''); known[normKey(who)] = true;
+        }
       }
       if (!who) { who = speaker; noLabel += 1; }
       if (!txt) return;
@@ -1086,7 +1115,7 @@ var ITW = (function () {
   }
 
   function parseSpeakerTime(text, skipped) {
-    var lines = normNewlines(text).split('\n'), counts = {};
+    var lines = normNewlines(text).split('\n'), counts = dict();
     lines.forEach(function (l) { var m = RE_SPEAKER_TIME.exec(l); if (m && labelOk(m[1])) counts[normKey(m[1])] = (counts[normKey(m[1])] || 0) + 1; });
     var turns = [], cur = null;
     lines.forEach(function (l, i) {
@@ -1095,27 +1124,41 @@ var ITW = (function () {
       if (/\b(started|stopped) transcription\b/i.test(line)) { skipped.push({ line: i + 1, text: line, reason: 'Transcription started or stopped' }); return; }
       var m = RE_SPEAKER_TIME.exec(line);
       if (m && counts[normKey(m[1])] >= 2) {
-        cur = { speaker: squash(m[1]), start: parseTime(m[2]), text: '' };
+        cur = { speaker: squash(m[1]), start: parseTime(m[2]), parts: [] };
         turns.push(cur);
         return;
       }
       if (!cur) { skipped.push({ line: i + 1, text: line, reason: 'Header line before the first speaker' }); return; }
-      cur.text = squash(cur.text + ' ' + line);
+      if (RE_FOOTER.test(line)) { skipped.push({ line: i + 1, text: line, reason: 'A note from the recording tool, not speech' }); return; }
+      cur.parts.push(line);
     });
+    return joinParts(turns);
+  }
+
+  function joinParts(turns) {
+    turns.forEach(function (t) { t.text = squash(t.parts.join(' ')); delete t.parts; });
     return turns.filter(function (t) { return t.text; });
   }
 
-  function parseLabelled(text, skipped, noise) {
-    var lines = normNewlines(text).split('\n'), counts = {}, parsed = [];
+  function parseLabelled(text, skipped, noise, roles) {
+    var lines = normNewlines(text).split('\n'), counts = dict(), parsed = [], sawLabel = false;
     lines.forEach(function (raw) {
       var line = raw.replace(/^\s*[>*\-]\s+/, ''), time = null, m;
       if ((m = RE_TIME_ONLY.exec(line))) { parsed.push({ kind: 'time', time: parseTime(m[1]) }); return; }
       if ((m = RE_TS_PREFIX.exec(line)) && m[0].length < line.length) { time = parseTime(m[1]); line = line.slice(m[0].length); }
       var lm = RE_LABEL.exec(line);
       if (lm && labelOk(lm[1])) {
-        var lab = squash(lm[1]);
+        var lab = squash(lm[1]), said = lm[2] || '', tm;
+        if (time === null && (tm = RE_TS_PREFIX.exec(said)) && tm[0].length < said.length) { time = parseTime(tm[1]); said = said.slice(tm[0].length); }
+        var bare = squash(said).replace(/\s*\([^)]*\)\s*$/, '').replace(/\s*,.*$/, '');
+        if (!sawLabel && own(ROLE_WORDS, normKey(lab)) && RE_BARE_NAME.test(bare)) {
+          // "Interviewer: Sam Ellery" names who is who; it is not speech.
+          parsed.push({ kind: 'header', label: lab, text: bare, raw: raw });
+          return;
+        }
         counts[normKey(lab)] = (counts[normKey(lab)] || 0) + 1;
-        parsed.push({ kind: 'label', label: lab, text: lm[2] || '', time: time, raw: raw });
+        sawLabel = true;
+        parsed.push({ kind: 'label', label: lab, text: said, time: time, raw: raw });
       } else parsed.push({ kind: 'text', text: line, time: time, raw: raw });
     });
     function basic(k) { return counts[k] >= 2 || ROLE_WORDS[k] || /^(p|r)\d{1,3}$/.test(k) || /^(speaker|participant|respondent|interviewee) \d{1,3}$/.test(k); }
@@ -1125,6 +1168,8 @@ var ITW = (function () {
       if (basic(k)) return true;
       // A label used once is still a speaker if it is a longer or shorter form of one used more often.
       var toks = k.split(' ');
+      // A full name used once ("Priya Lund: ...") beside a role word is the other speaker.
+      if (toks.length >= 2 && RE_BARE_NAME.test(squash(lab)) && strong.some(function (o) { return own(ROLE_WORDS, o); })) return true;
       return strong.some(function (o) {
         var ot = o.split(' ');
         return !ROLE_WORDS[o] && (toks.every(function (x) { return ot.indexOf(x) >= 0; }) || ot.every(function (x) { return toks.indexOf(x) >= 0; }));
@@ -1133,21 +1178,24 @@ var ITW = (function () {
     var turns = [], cur = null, lastTime = null;
     parsed.forEach(function (p, i) {
       if (p.kind === 'time') { lastTime = p.time; return; }
+      if (p.kind === 'header') { roles[normKey(p.text)] = own(ROLE_WORDS, normKey(p.label)); skipped.push({ line: i + 1, text: p.raw.trim(), reason: 'Says who is who; not speech' }); return; }
       var t = (p.text || '').trim();
       if (p.kind === 'label' && accepted(p.label)) {
-        cur = { speaker: p.label, start: p.time !== null ? p.time : lastTime, text: squash(t) };
+        cur = { speaker: p.label, start: p.time !== null ? p.time : lastTime, parts: [t] };
         lastTime = null;
         turns.push(cur);
         return;
       }
       var whole = p.kind === 'label' ? p.raw.trim() : t;
       if (!whole) return;
-      if (RE_NOISE_LINE.test(whole)) { noise.push(whole); if (cur) cur.text = squash(cur.text + ' ' + whole); return; }
+      if (RE_NOISE_LINE.test(whole)) { noise.push(whole); if (cur) cur.parts.push(whole); return; }
       if (!cur) { skipped.push({ line: i + 1, text: whole, reason: 'Header line before the first speaker' }); return; }
+      if (RE_FOOTER.test(whole)) { skipped.push({ line: i + 1, text: whole, reason: 'A note from the recording tool, not speech' }); return; }
+      if (/^#{1,6}\s/.test(whole)) { skipped.push({ line: i + 1, text: whole, reason: 'A heading, not speech' }); return; }
       if (RE_NOTE_CAPS.test(whole) && whole.split(/\s+/).length >= 2 && !/[.?!,]$/.test(whole)) { skipped.push({ line: i + 1, text: whole, reason: 'A note in capitals, not speech' }); return; }
-      cur.text = squash(cur.text + ' ' + whole.replace(/^#+\s*/, ''));
+      cur.parts.push(whole);
     });
-    return turns.filter(function (t) { return t.text; });
+    return joinParts(turns);
   }
 
   function parsePlain(text) {
@@ -1173,6 +1221,8 @@ var ITW = (function () {
     var lower = String(name || '').toLowerCase();
     if (/^WEBVTT/.test(t)) return 'vtt';
     if (/^\d+\s*\r?\n\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->/.test(t)) return 'srt';
+    var cue = /^\s*\d{1,2}:\d{2}(?::\d{2})?([.,])\d{1,3}\s*-->/m.exec(t); // captions with the header missing
+    if (cue) return cue[1] === ',' ? 'srt' : 'vtt';
     if (/\.(csv|tsv)$/.test(lower)) return 'csv';
     var lines = normNewlines(t).split('\n'), st = 0, lab = 0, timeOnly = 0;
     lines.forEach(function (l) {
@@ -1193,14 +1243,14 @@ var ITW = (function () {
 
   // Speaker labels written several ways in one file are the same person.
   function mergeSpeakers(turns, decisions) {
-    var byKey = {}, order = [];
+    var byKey = dict(), order = [];
     turns.forEach(function (t) {
       var k = normKey(t.speaker) || 'unknown speaker';
-      if (!byKey[k]) { byKey[k] = { key: k, labels: {}, turns: 0 }; order.push(k); }
+      if (!byKey[k]) { byKey[k] = { key: k, labels: dict(), turns: 0 }; order.push(k); }
       byKey[k].labels[t.speaker] = (byKey[k].labels[t.speaker] || 0) + 1;
       byKey[k].turns += 1;
     });
-    var target = {};
+    var target = dict();
     order.forEach(function (k) {
       var toks = k.split(' ');
       var supers = order.filter(function (o) {
@@ -1213,18 +1263,18 @@ var ITW = (function () {
       });
       if (supers.length === 1) target[k] = supers[0];
     });
-    function root(k) { var seen = {}; while (target[k] && !seen[k]) { seen[k] = 1; k = target[k]; } return k; }
-    var groups = {};
+    function root(k) { var seen = dict(); while (target[k] && !seen[k]) { seen[k] = 1; k = target[k]; } return k; }
+    var groups = dict(), gorder = [];
     order.forEach(function (k) {
       var r = root(k);
-      if (!groups[r]) groups[r] = { key: r, members: [] };
+      if (!groups[r]) { groups[r] = { key: r, members: [] }; gorder.push(r); }
       groups[r].members.push(k);
     });
-    var display = {};
-    Object.keys(groups).forEach(function (r) {
-      var labels = {};
-      groups[r].members.forEach(function (k) { Object.keys(byKey[k].labels).forEach(function (l) { labels[l] = (labels[l] || 0) + byKey[k].labels[l]; }); });
-      var names = Object.keys(labels).sort(function (a, b) {
+    var display = dict();
+    gorder.forEach(function (r) {
+      var labels = dict(), lorder = [];
+      groups[r].members.forEach(function (k) { Object.keys(byKey[k].labels).forEach(function (l) { if (!labels[l]) { labels[l] = 0; lorder.push(l); } labels[l] += byKey[k].labels[l]; }); });
+      var names = lorder.slice().sort(function (a, b) {
         var wa = a.split(' ').length, wb = b.split(' ').length;
         if (wa !== wb) return wb - wa;
         var ca = a !== a.toUpperCase() || a.length < 4 ? 1 : 0, cb = b !== b.toUpperCase() || b.length < 4 ? 1 : 0;
@@ -1241,7 +1291,7 @@ var ITW = (function () {
       display[r] = { label: names[0], aliases: names.slice(1) };
       if (names.length > 1) decisions.push('Read ' + names.slice(1).map(function (n) { return '\u201c' + n + '\u201d'; }).join(' and ') + ' as the same person as \u201c' + names[0] + '\u201d.');
     });
-    return { root: root, display: display, order: Object.keys(groups) };
+    return { root: root, display: display, order: gorder };
   }
 
   function questionShare(turns) {
@@ -1251,10 +1301,11 @@ var ITW = (function () {
 
   function parseTranscript(name, input) {
     // input: string or Uint8Array. Returns a transcript object.
-    var warnings = [], skipped = [], noise = [], decisions = [], format, text, encoding = 'utf-8';
+    var warnings = [], skipped = [], noise = [], decisions = [], roles = dict(), format, text, encoding = 'utf-8';
     var lower = String(name || '').toLowerCase();
     if (input instanceof Uint8Array) {
-      if (/\.docx$/.test(lower) || (input[0] === 0x50 && input[1] === 0x4b)) {
+      var zipped = input[0] === 0x50 && input[1] === 0x4b && input[2] === 3 && input[3] === 4 && !/\.(txt|md|markdown|vtt|srt|csv|tsv)$/.test(lower);
+      if (/\.docx$/.test(lower) || zipped) {
         text = docxText(input);
         format = 'docx';
       } else {
@@ -1268,14 +1319,14 @@ var ITW = (function () {
     var raw;
     if (sub === 'vtt' || sub === 'srt') raw = parseCues(text, warnings);
     else if (sub === 'speaker-time') raw = parseSpeakerTime(text, skipped);
-    else if (sub === 'labelled' || sub === 'timestamped') raw = parseLabelled(text, skipped, noise);
+    else if (sub === 'labelled' || sub === 'timestamped') raw = parseLabelled(text, skipped, noise, roles);
     else if (sub === 'csv') raw = parseCsvTranscript(text, warnings);
     else raw = parsePlain(text);
     if (sub === 'plain' && raw.length) warnings.push({ line: 0, text: '', reason: 'No speaker labels found, so the text is read as one unknown speaker. Add "Name:" at the start of each turn to split it.' });
-    if (encoding !== 'utf-8') warnings.push({ line: 0, text: '', reason: 'Read as Windows-1252 text because it is not valid UTF-8. Check curly quotes and accents.' });
+    if (encoding === 'windows-1252') warnings.push({ line: 0, text: '', reason: 'Read as Windows-1252 text because it is not valid UTF-8. Check curly quotes and accents.' });
 
     var merged = mergeSpeakers(raw, decisions);
-    var spk = {}, speakers = [];
+    var spk = dict(), speakers = [];
     merged.order.forEach(function (r, i) {
       var s = { id: 's' + (i + 1), label: merged.display[r].label, aliases: merged.display[r].aliases, role: 'participant', words: 0, turns: 0 };
       spk[r] = s; speakers.push(s);
@@ -1284,13 +1335,17 @@ var ITW = (function () {
     raw.forEach(function (t) {
       var s = spk[merged.root(normKey(t.speaker) || 'unknown speaker')];
       var last = turns[turns.length - 1];
-      if (last && last.speaker === s.id) { last.text = squash(last.text + ' ' + t.text); return; }
-      turns.push({ speaker: s.id, start: t.start, text: t.text });
+      if (last && last.speaker === s.id) { last.parts.push(t.text); return; }
+      turns.push({ speaker: s.id, start: t.start, parts: [t.text] });
     });
-    // Roles: a role word wins; otherwise whoever asks the most questions.
+    turns.forEach(function (t) { t.text = squash(t.parts.join(' ')); delete t.parts; });
+    // Roles: a header naming who is who wins, then a role word; otherwise
+    // whoever asks the most questions.
     var roleSet = false;
     speakers.forEach(function (s) {
-      var r = ROLE_WORDS[normKey(s.label)];
+      var k = normKey(s.label), toks = k.split(' ');
+      var r = own(ROLE_WORDS, k);
+      Object.keys(roles).forEach(function (nk) { var nt = nk.split(' '); if (nk === k || toks.every(function (x) { return nt.indexOf(x) >= 0; })) r = roles[nk]; });
       if (r) { s.role = r; if (r === 'interviewer') roleSet = true; }
     });
     if (!roleSet && speakers.length > 1) {
@@ -1348,28 +1403,31 @@ var ITW = (function () {
   }
 
   function applyKnownInterviewers(p) {
-    var keys = {};
-    p.transcripts.forEach(function (t) { t.speakers.forEach(function (s) { if (s.role === 'interviewer' && !s.fixed) keys[normKey(s.label)] = true; }); });
-    var list = Object.keys(keys).filter(function (k) { return ROLE_WORDS[k] !== 'interviewer'; });
+    // Someone who interviews in one transcript is the interviewer wherever they
+    // appear. If two known interviewers meet, the one who interviews most often wins.
+    var keys = dict();
+    p.transcripts.forEach(function (t) { t.speakers.forEach(function (s) { if (s.role === 'interviewer') { var k = normKey(s.label); keys[k] = (keys[k] || 0) + 1; } }); });
+    var list = Object.keys(keys).filter(function (k) { return own(ROLE_WORDS, k) !== 'interviewer'; });
+    function weight(s) {
+      var k = normKey(s.label), toks = k.split(' '), w = 0;
+      list.forEach(function (o) { var ot = o.split(' '); if (o === k || toks.every(function (x) { return ot.indexOf(x) >= 0; })) w = Math.max(w, keys[o]); });
+      return w;
+    }
     p.transcripts.forEach(function (t) {
       if (t.speakers.some(function (s) { return s.fixed; })) return;
-      var hit = false;
+      var best = null, bw = 0;
+      t.speakers.forEach(function (s) { var w = weight(s); if (w > bw || (w === bw && w > 0 && s.role === 'interviewer' && best && best.role !== 'interviewer')) { best = s; bw = w; } });
+      if (!best) return;
       t.speakers.forEach(function (s) {
-        var k = normKey(s.label), toks = k.split(' ');
-        if (list.some(function (o) { var ot = o.split(' '); return o === k || toks.every(function (x) { return ot.indexOf(x) >= 0; }); })) {
-          if (s.role !== 'interviewer') { s.role = 'interviewer'; hit = true; }
-        }
-      });
-      if (hit) t.speakers.forEach(function (s) {
-        var k = normKey(s.label), toks = k.split(' ');
-        if (s.role === 'interviewer' && !list.some(function (o) { var ot = o.split(' '); return o === k || toks.every(function (x) { return ot.indexOf(x) >= 0; }); }) && !ROLE_WORDS[k]) s.role = 'participant';
+        if (s === best) s.role = 'interviewer';
+        else if (!own(ROLE_WORDS, normKey(s.label)) && s.role === 'interviewer') s.role = 'participant';
       });
     });
   }
 
   function assignPids(p) {
-    var taken = {}, n = p.transcripts.length;
-    var nums = {};
+    var taken = dict(), n = p.transcripts.length;
+    var nums = dict();
     p.transcripts.forEach(function (t) { var k = numberFromName(t.file); if (k && k <= 999) nums[k] = (nums[k] || 0) + 1; });
     p.transcripts.forEach(function (t) {
       if (t.pidFixed) { taken[+t.pid.slice(1)] = true; return; }
@@ -1396,11 +1454,11 @@ var ITW = (function () {
 
   function addTranscript(p, name, input) {
     var t = parseTranscript(name, input);
-    var taken = {};
-    p.transcripts.forEach(function (x) { taken[x.id] = true; });
-    var i = p.transcripts.length + 1;
-    while (taken['t' + i]) i += 1;
-    t.id = 't' + i;
+    // Ids are never reused, so notes and decisions about a removed transcript cannot attach to a new one.
+    var top = p.seq || 0;
+    p.transcripts.forEach(function (x) { var k = +String(x.id).slice(1); if (k > top) top = k; });
+    p.seq = top + 1;
+    t.id = 't' + p.seq;
     t.attrs = {};
     p.transcripts.push(t);
     applyKnownInterviewers(p);
@@ -1414,7 +1472,9 @@ var ITW = (function () {
     p.transcripts = p.transcripts.filter(function (t) { return t.id !== tid; });
     p.segments = p.segments.filter(function (s) { return s.tid !== tid; });
     delete p.done[tid];
-    if (p.second) p.second.items.forEach(function (it) { if (it.tid === tid) { it.tid = null; it.status = 'missing'; } });
+    Object.keys(p.notes).forEach(function (k) { if (k.split('|')[0] === tid) delete p.notes[k]; });
+    Object.keys(p.rejected).forEach(function (k) { if (k.split(':')[0] === tid) delete p.rejected[k]; });
+    if (p.second) { p.second.items.forEach(function (it) { if (it.tid === tid) { it.tid = null; it.status = 'missing'; } }); compareSecond(p); }
   }
 
   function setSpeakerRole(p, tid, sid, role) {
@@ -1444,7 +1504,7 @@ var ITW = (function () {
     if (!rows.length) return cb;
     var cols = guessColumns(rows[0], CODEBOOK_COLS);
     if (cols.code < 0) { warnings.push({ line: 1, text: rows[0].join(', '), reason: 'No column that looks like code names (Code, Name or Label).' }); return cb; }
-    var themeIds = {}, codeIds = {}, byName = {};
+    var themeIds = dict(), codeIds = dict(), byName = dict();
     function theme(name, colour) {
       var n = squash(name) || 'Ungrouped';
       var k = normKey(n);
@@ -1453,12 +1513,12 @@ var ITW = (function () {
       byName[k] = th; cb.themes.push(th);
       return th;
     }
-    var seen = {};
+    var seen = dict();
     rows.slice(1).forEach(function (r, i) {
       var name = squash(r[cols.code] || '');
       var tname = cols.theme >= 0 ? squash(r[cols.theme] || '') : '';
       if (!name) { if (r.some(function (x) { return x.trim(); })) warnings.push({ line: i + 2, text: r.join(', ').slice(0, 80), reason: 'No code name in this row' }); return; }
-      if (!tname && / > |\//.test(name)) { var parts = name.split(/ > |\//); tname = squash(parts[0]); name = squash(parts.slice(1).join(' ')); }
+      if (!tname && / > /.test(name)) { var parts = name.split(' > '); tname = squash(parts[0]); name = squash(parts.slice(1).join(' > ')); }
       var colour = cols.colour >= 0 ? normKey(r[cols.colour] || '') : '';
       var th = theme(tname, colour);
       var k = normKey(name);
@@ -1473,20 +1533,29 @@ var ITW = (function () {
 
   function parseCodebook(text) {
     var warnings = [];
-    var t = stripBom(text).trim();
+    var t = normNewlines(stripBom(text)).replace(/^\s*\n/, '').replace(/\s+$/, '');
+    var first = t.split('\n')[0] || '';
+    var head = normKey(first);
+    var delim = /[,;\t]/.test(first);
+    var table = t.split('\n').filter(function (l) { return l.trim(); });
+    var looksCsv = delim && (/\b(codes?|themes?|names?|labels?|categor(y|ies)|definitions?|descriptions?|nodes?|tags?|groups?|parents?|sub ?themes?|keywords?)\b/.test(head) || (table.length >= 2 && table.every(function (l) { return /[,;\t]/.test(l); })));
     var rows;
-    if (/[,;\t]/.test(t.split('\n')[0] || '')) rows = parseCsv(t);
+    if (looksCsv) rows = parseCsv(t);
     else {
-      // A pasted list: "Theme" lines and indented or bulleted codes, or "Theme > Code".
+      // A pasted list: theme lines with indented or bulleted codes under them,
+      // "## Theme" headings, "Theme:" lines or "Theme > Code" lines.
       rows = [['Theme', 'Code']];
+      var lines = t.split('\n').filter(function (l) { return l.trim(); });
+      if (/^(codes?|code names?)$/.test(head)) lines.shift();
       var themeName = '';
-      normNewlines(t).split('\n').forEach(function (l) {
-        if (!l.trim()) return;
-        var indented = /^(\s{2,}|\t|\s*[-*\u2022]\s)/.test(l);
-        var name = squash(l.replace(/^\s*[-*\u2022#]+\s*/, ''));
-        if (/ > /.test(name)) { var p = name.split(' > '); rows.push([p[0], p.slice(1).join(' > ')]); }
+      lines.forEach(function (l, i) {
+        var indented = /^(\s{2,}|\t|\s*[-*\u2022+]\s|\s*\d+[.)]\s)/.test(l);
+        var heading = /^\s*#{1,6}\s/.test(l);
+        var name = squash(l.replace(/^\s*(?:[-*\u2022+#]+|\d+[.)])\s*/, ''));
+        var nextIndented = i + 1 < lines.length && /^(\s{2,}|\t|\s*[-*\u2022+]\s|\s*\d+[.)]\s)/.test(lines[i + 1]);
+        if (/ > /.test(name)) { var q = name.split(' > '); rows.push([q[0], q.slice(1).join(' > ')]); }
+        else if (heading || (!indented && /:$/.test(name)) || (!indented && nextIndented)) themeName = name.replace(/:$/, '');
         else if (indented) rows.push([themeName, name]);
-        else if (/:$/.test(name)) themeName = name.replace(/:$/, '');
         else rows.push([themeName, name]);
       });
     }
@@ -1498,7 +1567,7 @@ var ITW = (function () {
 
   function mergeCodebook(p, cb) {
     // Adds themes and codes by name; keeps existing ones.
-    var tByName = {}, cByName = {}, tIds = {}, cIds = {}, added = 0;
+    var tByName = dict(), cByName = dict(), tIds = dict(), cIds = dict(), added = 0;
     p.codebook.themes.forEach(function (t) { tByName[normKey(t.name)] = t; tIds[t.id] = true; });
     p.codebook.codes.forEach(function (c) { cByName[normKey(c.name)] = c; cIds[c.id] = true; });
     var map = {};
@@ -1572,7 +1641,7 @@ var ITW = (function () {
       list.forEach(function (s) {
         if (cur && s.from <= cur.to + 1) {
           cur.to = Math.max(cur.to, s.to);
-          if (s.memo && cur.memo.indexOf(s.memo) < 0) cur.memo = squash(cur.memo + ' ' + s.memo);
+          if (s.memo && cur.memo !== s.memo && cur.memo.split(' / ').indexOf(s.memo) < 0) cur.memo = cur.memo ? cur.memo + ' / ' + s.memo : s.memo;
           cur.star = cur.star || s.star;
           if (cur.origin !== s.origin) cur.origin = cur.origin === 'me' || s.origin === 'me' ? 'me' : cur.origin;
         } else { cur = { tid: s.tid, from: s.from, to: s.to, code: s.code, memo: s.memo || '', star: !!s.star, origin: s.origin || 'me' }; out.push(cur); }
@@ -1624,7 +1693,7 @@ var ITW = (function () {
   // ------------------------------------------------------------------
   // Stems and code suggestions
   // ------------------------------------------------------------------
-  var STOP = { the: 1, a: 1, an: 1, and: 1, or: 1, of: 1, to: 1, in: 1, on: 1, for: 1, with: 1, it: 1, is: 1, was: 1, be: 1, by: 1, at: 1, as: 1, that: 1, this: 1, from: 1, no: 1, not: 1, nobody: 1, could: 1, can: 1, after: 1, before: 1, about: 1, its: 1, their: 1, our: 1, we: 1, they: 1, you: 1, i: 1, are: 1, were: 1, has: 1, have: 1, had: 1, did: 1, do: 1, does: 1, so: 1, but: 1, if: 1, then: 1, than: 1, there: 1, which: 1, who: 1, what: 1, when: 1, how: 1, all: 1, any: 1, into: 1, out: 1, up: 1, down: 1, over: 1, just: 1, very: 1, really: 1, one: 1 };
+  var STOP = dict({ the: 1, a: 1, an: 1, and: 1, or: 1, of: 1, to: 1, in: 1, on: 1, for: 1, with: 1, it: 1, is: 1, was: 1, be: 1, by: 1, at: 1, as: 1, that: 1, this: 1, from: 1, no: 1, not: 1, nobody: 1, could: 1, can: 1, after: 1, before: 1, about: 1, its: 1, their: 1, our: 1, we: 1, they: 1, you: 1, i: 1, are: 1, were: 1, has: 1, have: 1, had: 1, did: 1, do: 1, does: 1, so: 1, but: 1, if: 1, then: 1, than: 1, there: 1, which: 1, who: 1, what: 1, when: 1, how: 1, all: 1, any: 1, into: 1, out: 1, up: 1, down: 1, over: 1, just: 1, very: 1, really: 1, one: 1 });
   var SUFFIXES = ['ements', 'ement', 'ations', 'ation', 'ments', 'ment', 'ings', 'ing', 'ship', 'ies', 'ied', 'ers', 'er', 'ed', 'es', 'ly', 's', 'e'];
   function stem(w) {
     var s = w.toLowerCase().replace(/[\u2019']/g, "'").replace(/'s$/, '').replace(/[^a-z0-9]/g, '');
@@ -1684,33 +1753,34 @@ var ITW = (function () {
   // ------------------------------------------------------------------
   // Anonymising
   // ------------------------------------------------------------------
-  var COMMON_CAPS = {};
+  var COMMON_CAPS = dict();
   ('I Im Ive Id AI IT HR UK US EU NHS OK Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December ' +
    'Christmas Easter English British Europe European London England Scotland Wales Britain The A An And But So Yes No Yeah Well Also Only Then That This There They We You He She It Our My Mr Mrs Ms Dr ' +
    'Head Director Manager Operations Finance Officer Chief Lead Team Board Group Council Committee Department Service Services Customer Digital Innovation Transformation Practice Partner Partners ' +
-   'Excel Word Teams Zoom Google Microsoft ChatGPT Copilot Gemini Claude Python SQL CRM API GDPR DPIA COVID Sure Thanks Thank Okay Right Honestly Actually Basically Absolutely Definitely Obviously ' +
+   'Excel Word Teams Zoom Google Microsoft ChatGPT Copilot Gemini Python SQL CRM API GDPR DPIA COVID Sure Thanks Thank Okay Right Honestly Actually Basically Absolutely Definitely Obviously ' +
    'Not Nobody Everyone Everything Some Most Which What Who Why How When Where Mixed Lots Quite Of For In On At To With From Me Him Her Them Us Exec').split(' ').forEach(function (w) { COMMON_CAPS[w] = 1; });
   var ORG_SUFFIX = /^(Ltd|Limited|plc|PLC|LLP|Inc|Group|Mutual|Council|Bank|Housing|Retail|Freight|Logistics|Components|Solicitors|Confectioners|University|College|School|Trust|Partners|Corporation|Associates|Agency|Foundation|Hospital|Society|Insurance|Holdings|Consulting|Systems|Labs|Studio|Studios|Media|Energy|Foods|Pharma|Capital|Partnership|Association|Club|Union|Company|Co)$/;
 
   function findIdentifiers(p) {
-    var found = {}, order = [];
+    var found = dict(), order = [];
     function add(text, kind, replacement, on, reason) {
       var key = text.toLowerCase();
-      if (!text || found[key]) { if (found[key]) found[key].count += 0; return; }
+      if (!text || text.length < 2 || found[key]) return;
       found[key] = { text: text, kind: kind, replacement: replacement, on: on, reason: reason, count: 0 };
       order.push(key);
     }
     p.transcripts.forEach(function (t) {
       t.speakers.forEach(function (s) {
         if (s.label === 'Unknown speaker' || ROLE_WORDS[normKey(s.label)] || /^(p|r)\d+$/i.test(s.label) || /^(speaker|participant|respondent|interviewee) \d+$/i.test(s.label)) return;
-        var rep = s.role === 'interviewer' ? 'Interviewer' : (s.role === 'participant' ? t.pid : 'Speaker');
-        [s.label].concat(s.aliases || []).forEach(function (l) { add(l, 'speaker', rep, true, 'Speaker name'); });
-        s.label.split(/\s+/).forEach(function (part) {
-          if (part.length >= 3 && /^[A-Z][a-z\u00e0-\u024f'\-]+$/.test(part) && !COMMON_CAPS[part]) add(part, 'speaker', rep, true, 'Part of a speaker name');
+        var rep = speakerName(p, t, s.id, true);
+        var title = s.label.replace(/(^|[\s\-'])([a-z\u00e0-\u024f])/g, function (m, a, b) { return a + b.toUpperCase(); });
+        [s.label].concat(s.aliases || [], title !== s.label ? [title] : []).forEach(function (l) { add(l, 'speaker', rep, true, 'Speaker name'); });
+        title.split(/\s+/).forEach(function (part) {
+          if (part.length >= 2 && /^[A-Z\u00c0-\u00de][A-Za-z\u00e0-\u024f'\u2019\-]*[a-z\u00e0-\u024f][A-Za-z\u00e0-\u024f'\u2019\-]*$/.test(part) && !COMMON_CAPS[part]) add(part, 'speaker', rep, true, 'Part of a speaker name');
         });
       });
     });
-    var ORG_CUE = /\b(?:at|for|with|joined|from|called)\s+((?:[A-Z][A-Za-z'\-]+)(?:\s+(?:&|and)\s+[A-Z][A-Za-z'\-]+|\s+[A-Z][A-Za-z'\-]+){0,3})/g;
+    var ORG_CUE = /\b(?:[Aa]t|[Ff]or|[Ww]ith|[Jj]oined|[Ff]rom|[Cc]alled)\s+((?:[A-Z][A-Za-z'\-]+)(?:\s+(?:&|and)\s+[A-Z][A-Za-z'\-]+|\s+[A-Z][A-Za-z'\-]+){0,3})/g;
     var NAME_CUE = /\b(?:colleague|manager|boss|partner|partners|director|called|named|CEO|CFO|MD|chair|chairman|supervisor|deputy)\s*,?\s+([A-Z][a-z]{2,})\b/g;
     p.transcripts.forEach(function (t) {
       t.turns.forEach(function (turn) {
@@ -1738,13 +1808,18 @@ var ITW = (function () {
     // Count how often each appears.
     var all = p.transcripts.map(function (t) { return t.turns.map(function (x) { return x.text; }).join('\n'); }).join('\n');
     var list = order.map(function (k) { return found[k]; });
-    list.forEach(function (e) { e.count = countOccurrences(all, e.text); });
+    list.forEach(function (e) { e.count = countOccurrences(all, e.text, !caseSensitive(e)); });
     return list.filter(function (e) { return e.count > 0 || e.kind === 'speaker'; });
   }
 
   function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }
-  function countOccurrences(text, needle) {
-    var re = new RegExp('(?<![A-Za-z0-9])' + escapeRe(needle) + '(?![A-Za-z0-9])', 'gi');
+  // Names are matched as written (and in capitals), so "Will" the person is
+  // hidden but "I will check" is left alone; addresses and numbers ignore case.
+  function caseSensitive(e) { return e.kind !== 'email' && e.kind !== 'link' && e.kind !== 'postcode' && e.kind !== 'phone' && e.kind !== 'custom'; }
+  function countOccurrences(text, needle, ci) {
+    var body = escapeRe(needle);
+    if (!ci && needle.toUpperCase() !== needle) body += '|' + escapeRe(needle.toUpperCase());
+    var re = new RegExp('(?<![A-Za-z0-9])(?:' + body + ')(?![A-Za-z0-9])', ci ? 'gi' : 'g');
     return (text.match(re) || []).length;
   }
 
@@ -1764,17 +1839,26 @@ var ITW = (function () {
   function redact(p, text) {
     var on = (p.redactions || []).filter(function (e) { return e.on && e.text; });
     if (!on.length || !text) return text;
-    var cacheKey = on.map(function (e) { return e.text + '\u0001' + e.replacement; }).join('\u0002');
+    var cacheKey = on.map(function (e) { return e.kind + '\u0001' + e.text + '\u0001' + e.replacement; }).join('\u0002');
     if (!p._re || p._reKey !== cacheKey) {
-      var sorted = on.slice().sort(function (a, b) { return b.text.length - a.text.length || (a.text < b.text ? -1 : 1); });
-      var map = {};
-      sorted.forEach(function (e) { map[e.text.toLowerCase()] = e.replacement; });
-      Object.defineProperty(p, '_re', { value: new RegExp('(?<![A-Za-z0-9])(?:' + sorted.map(function (e) { return escapeRe(e.text); }).join('|') + ')(?![A-Za-z0-9])', 'gi'), writable: true, configurable: true, enumerable: false });
+      var alts = [], map = dict();
+      on.forEach(function (e) {
+        if (caseSensitive(e)) {
+          [e.text, e.text.toUpperCase()].forEach(function (v) { if (map['=' + v] === undefined) { map['=' + v] = e.replacement; alts.push(v); } });
+        } else if (map['~' + e.text.toLowerCase()] === undefined) { map['~' + e.text.toLowerCase()] = e.replacement; alts.push(e.text); }
+      });
+      alts.sort(function (a, b) { return b.length - a.length || (a < b ? -1 : a > b ? 1 : 0); });
+      var re = new RegExp('(?<![A-Za-z0-9])(?:' + alts.map(escapeRe).join('|') + ')(?![A-Za-z0-9])', 'gi');
+      Object.defineProperty(p, '_re', { value: re, writable: true, configurable: true, enumerable: false });
       Object.defineProperty(p, '_reMap', { value: map, writable: true, configurable: true, enumerable: false });
       Object.defineProperty(p, '_reKey', { value: cacheKey, writable: true, configurable: true, enumerable: false });
     }
     var mp = p._reMap;
-    return text.replace(p._re, function (m) { return mp[m.toLowerCase()] !== undefined ? mp[m.toLowerCase()] : m; });
+    return text.replace(p._re, function (m) {
+      if (mp['=' + m] !== undefined) return mp['=' + m];
+      if (mp['~' + m.toLowerCase()] !== undefined) return mp['~' + m.toLowerCase()];
+      return m;
+    });
   }
 
   function addRedaction(p, text, replacement) {
@@ -1783,7 +1867,7 @@ var ITW = (function () {
     var ex = (p.redactions || []).filter(function (e) { return e.text.toLowerCase() === t.toLowerCase(); })[0];
     if (ex) { ex.on = true; ex.replacement = replacement || ex.replacement; ex.edited = true; return ex; }
     var all = p.transcripts.map(function (x) { return x.turns.map(function (y) { return y.text; }).join('\n'); }).join('\n');
-    var e = { text: t, kind: 'custom', replacement: replacement || '[redacted]', on: true, reason: 'Added by you', count: countOccurrences(all, t), reviewed: true, custom: true };
+    var e = { text: t, kind: 'custom', replacement: replacement || '[redacted]', on: true, reason: 'Added by you', count: countOccurrences(all, t, false), reviewed: true, custom: true };
     p.redactions.push(e);
     return e;
   }
@@ -1817,7 +1901,7 @@ var ITW = (function () {
     var best = null, bestScore = 0;
     p.transcripts.forEach(function (t2) {
       t2.speakers.forEach(function (s) {
-        if (s.role !== 'participant') return;
+        if (s.role !== 'participant' || s.label === 'Unknown speaker') return;
         [s.label].concat(s.aliases || []).forEach(function (l) {
           var lt = normKey(l).split(' ');
           var hit = toks.filter(function (x) { return lt.indexOf(x) >= 0; }).length;
@@ -1853,7 +1937,7 @@ var ITW = (function () {
     var list = p.transcripts.slice();
     list.sort(function (a, b) {
       if (dateAttr) {
-        var da = parseDate(a.attrs[dateAttr] || ''), db = parseDate(b.attrs[dateAttr] || '');
+        var da = parseDate(own(a.attrs, dateAttr) || ''), db = parseDate(own(b.attrs, dateAttr) || '');
         if (da && db && da !== db) return da < db ? -1 : 1;
         if (da && !db) return -1;
         if (db && !da) return 1;
@@ -1933,9 +2017,9 @@ var ITW = (function () {
   }
 
   function groupCompare(p, attr) {
-    var groups = {}, order = [];
+    var groups = dict(), order = [];
     p.transcripts.forEach(function (t) {
-      var v = squash(t.attrs[attr] || '');
+      var v = squash(own(t.attrs, attr) || '');
       if (!v) return;
       if (!groups[v]) { groups[v] = []; order.push(v); }
       groups[v].push(t.id);
@@ -2006,7 +2090,7 @@ var ITW = (function () {
         iw += w;
         if (w > 60) longTurns.push({ turn: ti, words: w });
         for (var k = turn.s0; k < turn.s0 + turn.n; k++) {
-          var s = t.sentences[k].text;
+          var s = t.sentences[k].text.replace(/[\u2018\u2019]/g, "'");
           if (!/\?["'\u201d\u2019)]*$/.test(s)) continue;
           qs.push(k);
           for (var j = 0; j < LEADING.length; j++) if (LEADING[j][0].test(s)) { leading.push({ s: k, turn: ti, text: s, reason: LEADING[j][1] }); break; }
@@ -2032,7 +2116,7 @@ var ITW = (function () {
   // ------------------------------------------------------------------
   function matchTokens(s) {
     return String(s || '').toLowerCase().replace(/[\u2019\u2018`]/g, "'").replace(/\[[^\]]*\]/g, ' ')
-      .replace(/[^a-z0-9\u00e0-\u024f']+/g, ' ').replace(/(^|\s)'+|'+(\s|$)/g, ' ').trim().split(/\s+/).filter(Boolean);
+      .replace(/[^a-z0-9\u00e0-\u024f']+/g, ' ').replace(/(^|\s)'+/g, '$1').replace(/'+(?=\s|$)/g, '').trim().split(/\s+/).filter(Boolean);
   }
   function lcsLen(a, b) {
     var prev = new Array(b.length + 1).fill(0), cur = new Array(b.length + 1).fill(0);
@@ -2069,7 +2153,7 @@ var ITW = (function () {
     var pos = 0, first = -1, lastEnd = -1, ok = true;
     for (var i = 0; i < parts.length; i++) {
       var at = findSeq(tk.toks, parts[i], pos);
-      if (at < 0) { ok = false; break; }
+      if (at < 0 || (first >= 0 && at - pos > 60)) { ok = false; break; }
       if (first < 0) first = at;
       lastEnd = at + parts[i].length - 1;
       pos = lastEnd + 1;
@@ -2121,7 +2205,22 @@ var ITW = (function () {
     ['memo', ['memo', 'note', 'notes', 'comment', 'comments', 'rationale', 'reason']]
   ];
 
-  function parseCodingFile(text) {
+  function splitCodes(p, cell) {
+    var whole = squash(cell);
+    if (!whole) return [];
+    var known = dict();
+    if (p) p.codebook.codes.forEach(function (c) { known[normKey(c.name)] = true; });
+    if (known[normKey(whole)]) return [whole];
+    var out = [];
+    String(cell).split(/[;|\n]/).map(squash).filter(Boolean).forEach(function (part) {
+      var bits = part.split(/,\s*/).map(squash).filter(Boolean);
+      if (!known[normKey(part)] && bits.length > 1 && bits.every(function (b) { return known[normKey(b)]; })) out = out.concat(bits);
+      else out.push(part);
+    });
+    return out;
+  }
+
+  function parseCodingFile(text, p) {
     var rows = parseCsv(text), warnings = [], items = [];
     if (!rows.length) return { items: items, warnings: [{ line: 0, text: '', reason: 'The file is empty' }] };
     var cols = guessColumns(rows[0], CODING_COLS);
@@ -2131,7 +2230,7 @@ var ITW = (function () {
     }
     rows.slice(1).forEach(function (r, i) {
       var q = squash(r[cols.quote] || '').replace(/^["\u201c\u2018']+|["\u201d\u2019']+$/g, '');
-      var codes = splitList((r[cols.code] || '').replace(/,(?!\s)/g, ', '));
+      var codes = splitCodes(p, r[cols.code] || '');
       if (!q) { warnings.push({ line: i + 2, text: r.join(', ').slice(0, 80), reason: 'No quote in this row' }); return; }
       if (!codes.length) { warnings.push({ line: i + 2, text: q.slice(0, 80), reason: 'No code in this row' }); return; }
       codes.forEach(function (c) {
@@ -2144,30 +2243,38 @@ var ITW = (function () {
   function mapCodeName(p, name, theme) {
     var k = normKey(name);
     var exact = p.codebook.codes.filter(function (c) { return normKey(c.name) === k; })[0];
-    if (exact) return { code: exact.id, score: 1 };
-    var A = stems(name + ' ' + (theme || '')), Aset = {};
+    if (exact) return { code: exact.id, score: 1, weak: false };
+    var A = stems(name + ' ' + (theme || '')), Aset = dict();
     A.forEach(function (x) { Aset[x] = true; });
     var Ak = Object.keys(Aset);
-    if (!Ak.length) return { code: null, score: 0 };
-    var best = null;
-    p.codebook.codes.forEach(function (c) {
-      var th = themeById(p, c.theme);
-      var B = {}, C = {};
+    if (!Ak.length || !p.codebook.codes.length) return { code: null, score: 0, weak: false };
+    var sets = p.codebook.codes.map(function (c) {
+      var th = themeById(p, c.theme), B = dict(), C = dict();
       stems(c.name + ' ' + (th ? th.name : '')).forEach(function (x) { B[x] = true; });
       stems(c.keywords.join(' ') + ' ' + c.definition).forEach(function (x) { C[x] = true; });
-      var inter = Ak.filter(function (x) { return B[x]; }).length;
-      var union = Ak.length + Object.keys(B).length - inter;
-      var jac = union ? inter / union : 0;
-      var cov = Ak.filter(function (x) { return C[x] || B[x]; }).length / Ak.length;
-      var score = round(0.6 * jac + 0.4 * cov, 4);
-      if (!best || score > best.score) best = { code: c.id, score: score };
+      return { c: c, B: B, C: C };
     });
-    return best && best.score >= 0.2 ? best : { code: null, score: best ? best.score : 0 };
+    // A word that half the codebook uses ("pilot", "data") says little about which code is meant.
+    var df = dict();
+    Ak.forEach(function (x) { df[x] = sets.filter(function (st) { return st.B[x] || st.C[x]; }).length; });
+    var common = function (x) { return df[x] > Math.max(2, sets.length / 2); };
+    var best = null;
+    sets.forEach(function (st) {
+      var inter = Ak.filter(function (x) { return st.B[x] && !common(x); }).length;
+      var union = Ak.length + Object.keys(st.B).length - inter;
+      var jac = union ? inter / union : 0;
+      var cov = Ak.filter(function (x) { return (st.C[x] || st.B[x]) && !common(x); }).length / Ak.length;
+      var score = round(0.6 * jac + 0.4 * cov, 4);
+      if (!best || score > best.score) best = { code: st.c.id, score: score };
+    });
+    if (!best || best.score < 0.2) return { code: null, score: best ? best.score : 0, weak: false };
+    best.weak = best.score < 0.35;
+    return best;
   }
 
   // Import a coding file as your own coding (status of every quote returned).
   function importOwnCoding(p, text) {
-    var parsed = parseCodingFile(text), results = [], added = 0;
+    var parsed = parseCodingFile(text, p), results = [], added = 0;
     parsed.items.forEach(function (it) {
       var codeK = normKey(it.code);
       var code = p.codebook.codes.filter(function (c) { return normKey(c.name) === codeK; })[0];
@@ -2184,24 +2291,46 @@ var ITW = (function () {
 
   // A second coder: a colleague's export or a chat assistant's table.
   function importSecondCoder(p, text, name) {
-    var parsed = parseCodingFile(text);
+    var parsed = parseCodingFile(text, p);
     var items = [], codeMap = {}, names = [];
     parsed.items.forEach(function (it) {
       var tid = resolveRef(p, it.ref);
       var loc = locateQuote(p, it.quote, tid);
       items.push({ line: it.line, ref: it.ref, refTid: tid, theirCode: it.code, theme: it.theme, quote: it.quote, memo: it.memo,
         status: loc.status, score: loc.score, tid: loc.tid, from: loc.from, to: loc.to, elsewhere: loc.elsewhere, closest: loc.closest || null });
-      if (codeMap[it.code] === undefined) { var m = mapCodeName(p, it.code, it.theme); codeMap[it.code] = m.code; names.push({ name: it.code, theme: it.theme, score: m.score }); }
+      if (!Object.prototype.hasOwnProperty.call(codeMap, it.code)) { var m = mapCodeName(p, it.code, it.theme); codeMap[it.code] = m.code; names.push({ name: it.code, theme: it.theme, score: m.score, weak: !!m.weak }); }
     });
     p.second = { name: name || 'Second coder', items: items, codeMap: codeMap, codeNames: names, resolved: {}, warnings: parsed.warnings };
+    compareSecond(p);
     return p.second;
+  }
+
+  // The comparison as it stood before any disagreement was discussed. This is
+  // the reliability figure to report; settling disagreements then changes your
+  // coding but not this record. Run again after changing the code matches.
+  function compareSecond(p) {
+    if (!p.second) return null;
+    var ag = agreement(p);
+    var keep = dict();
+    ag.disagreements.forEach(function (d) { keep[d.key] = true; });
+    Object.keys(p.second.resolved).forEach(function (k) { if (!keep[k]) delete p.second.resolved[k]; });
+    p.second.before = { pooled: ag.pooled, pooledAgreement: ag.pooledAgreement, pooledLabel: ag.pooledLabel, meanKappa: ag.meanKappa, units: ag.units,
+      transcripts: ag.transcripts, codes: ag.codes, excerpts: ag.excerpts,
+      disagreements: ag.disagreements.map(function (d) { return { tid: d.tid, from: d.from, to: d.to, code: d.code, kind: d.kind, key: d.key }; }) };
+    return p.second.before;
+  }
+
+  function disagreements(p) {
+    if (!p.second) return [];
+    if (!p.second.before || !p.second.before.transcripts.length) compareSecond(p);
+    return p.second.before.disagreements.map(function (d) { return { tid: d.tid, from: d.from, to: d.to, code: d.code, kind: d.kind, key: d.key, resolved: own(p.second.resolved, d.key) || null }; });
   }
 
   function secondSegments(p) {
     var segs = [];
     if (!p.second) return segs;
     p.second.items.forEach(function (it) {
-      var code = p.second.codeMap[it.theirCode];
+      var code = own(p.second.codeMap, it.theirCode);
       if (!code || it.status === 'missing' || it.tid === null) return;
       segs.push({ tid: it.tid, from: it.from, to: it.to, code: code });
     });
@@ -2285,7 +2414,7 @@ var ITW = (function () {
     var matched = 0, otherCode = 0, unmatched = 0, unmapped = 0;
     p.second.items.forEach(function (it) {
       if (it.status === 'missing' || it.tid === null) return;
-      var code = p.second.codeMap[it.theirCode];
+      var code = own(p.second.codeMap, it.theirCode);
       if (!code) { unmapped += 1; return; }
       var overlap = mine.filter(function (s) { return s.tid === it.tid && s.from <= it.to && s.to >= it.from; });
       if (overlap.some(function (s) { return s.code === code; })) matched += 1;
@@ -2318,10 +2447,10 @@ var ITW = (function () {
     var st = codeStats(p);
     var unused = p.codebook.codes.filter(function (c) { return !st[c.id].segments; }).length;
     var m = matrix(p, 'theme'), cells = Object.keys(m.cells), summarised = cells.filter(function (k) { return squash(p.notes[k] || ''); }).length;
-    var ag = p.second ? agreement(p) : null;
+    var dis = p.second ? disagreements(p) : null;
     return { transcripts: n, identifiersToReview: toReview, codedTranscripts: Object.keys(coded).length, doneTranscripts: done, participantSentences: partSent, codedSentences: codedSent,
       codes: p.codebook.codes.length, themes: p.codebook.themes.length, unusedCodes: unused, cells: cells.length, cellsSummarised: summarised,
-      secondCoder: !!p.second, openDisagreements: ag ? ag.open : null, segments: p.segments.length };
+      secondCoder: !!p.second, openDisagreements: dis ? dis.filter(function (d) { return !d.resolved; }).length : null, segments: p.segments.length };
   }
 
   // ------------------------------------------------------------------
@@ -2330,7 +2459,7 @@ var ITW = (function () {
   function attribution(p, t) {
     var mode = p.settings.attribution || 'pid';
     if (mode === 'pid' || !p.attributes.names.length) return t.pid;
-    var v = squash(t.attrs[mode] || '');
+    var v = squash(own(t.attrs, mode) || '');
     return v ? t.pid + ', ' + v : t.pid;
   }
 
@@ -2384,16 +2513,19 @@ var ITW = (function () {
     var parts = [];
     var used = codeStats(p), usedCodes = p.codebook.codes.filter(function (c) { return used[c.id].segments; }).length;
     var usedThemes = findings(p).length;
-    parts.push(n + ' interview transcript' + (n > 1 ? 's were' : ' was') + ' analysed' + (mins.length ? ' (median length ' + Math.round(med(mins)) + ' minutes, ' + Math.round(med(words)).toLocaleString('en-GB') + ' words)' : '') + '.');
-    parts.push('Transcripts were anonymised, with names, organisations and contact details replaced, and coded sentence by sentence against a codebook of ' + usedCodes + ' codes grouped into ' + usedThemes + ' themes.');
+    function pl(k, one, many) { return k + ' ' + (k === 1 ? one : many); }
+    var mm = mins.length ? Math.max(1, Math.round(med(mins))) : 0;
+    parts.push(pl(n, 'interview transcript was', 'interview transcripts were') + ' analysed' + (mins.length ? ' (median length ' + pl(mm, 'minute', 'minutes') + ', ' + Math.round(med(words)).toLocaleString('en-GB') + ' words)' : '') + '.');
+    var hidden = (p.redactions || []).filter(function (e) { return e.on; }).length;
+    parts.push((p.settings.anonymise && hidden ? 'Transcripts were anonymised, with names, organisations and contact details replaced, and coded' : 'Transcripts were coded') + ' sentence by sentence against a codebook of ' + pl(usedCodes, 'code', 'codes') + ' grouped into ' + pl(usedThemes, 'theme', 'themes') + '.');
     var sat = saturation(p);
     if (sat.enough && sat.reachedBy !== null) parts.push('Following Guest, Namey and Chen (2020), with a base of ' + sat.base + ' interviews and runs of ' + sat.run + ', new codes fell to ' + Math.round(sat.threshold * 100) + '% or less of the base after interview ' + sat.reachedBy + ', in order of ' + sat.by + '.');
     else if (sat.enough) parts.push('Following Guest, Namey and Chen (2020), with a base of ' + sat.base + ' interviews and runs of ' + sat.run + ', no run fell to ' + Math.round(sat.threshold * 100) + '% new codes or less, so code saturation was not shown.');
-    var ag = agreement(p);
-    if (ag && ag.pooled !== null) {
-      var settled = ag.disagreements.length - ag.open;
-      parts.push('A second coder (' + p.second.name + ') coded ' + ag.transcripts.length + ' of the ' + n + ' transcripts; agreement at sentence level gave a pooled Cohen\u2019s kappa of ' + ag.pooled.toFixed(2) + ' across codes (' + ag.pooledLabel + ' on the Landis and Koch scale).');
-      parts.push(ag.open ? 'Of ' + ag.disagreements.length + ' disagreements, ' + settled + ' have been discussed and settled and ' + ag.open + ' are still open.' : 'All ' + ag.disagreements.length + ' disagreements were discussed and settled.');
+    var bf = p.second ? (p.second.before || compareSecond(p)) : null;
+    if (bf && bf.pooled !== null) {
+      var dl = disagreements(p), open = dl.filter(function (d) { return !d.resolved; }).length, settled = dl.length - open;
+      parts.push('A second coder (' + p.second.name + ') coded ' + bf.transcripts.length + ' of the ' + n + ' transcripts; before any discussion, agreement at sentence level gave a pooled Cohen\u2019s kappa of ' + bf.pooled.toFixed(2) + ' across codes (' + bf.pooledLabel + ' on the Landis and Koch scale).');
+      if (dl.length) parts.push(open ? 'Of ' + pl(dl.length, 'disagreement', 'disagreements') + ', ' + settled + ' ' + (settled === 1 ? 'has' : 'have') + ' been discussed and settled and ' + open + ' ' + (open === 1 ? 'is' : 'are') + ' still open.' : (dl.length === 1 ? 'The one disagreement was' : 'All ' + dl.length + ' disagreements were') + ' discussed and settled.');
     }
     return parts.join(' ');
   }
@@ -2439,7 +2571,7 @@ var ITW = (function () {
     var rows = [head];
     m.rows.forEach(function (tid) {
       var t = transcriptById(p, tid), r = [t.pid];
-      p.attributes.names.forEach(function (n) { r.push(t.attrs[n] || ''); });
+      p.attributes.names.forEach(function (n) { r.push(own(t.attrs, n) || ''); });
       p.codebook.themes.forEach(function (th) {
         var k = tid + '|' + th.id;
         r.push((m.cells[k] || []).length, anon ? redact(p, p.notes[k] || '') : p.notes[k] || '');
@@ -2450,14 +2582,14 @@ var ITW = (function () {
   }
 
   function agreementCsv(p) {
-    var ag = agreement(p);
+    var ag = p.second ? (p.second.before && p.second.before.transcripts.length ? p.second.before : compareSecond(p)) : null;
     var rows = [['Code', 'Theme', 'Cohen kappa', 'Agreement', 'Strength', 'Both coded', 'Only you', 'Only second coder', 'Neither']];
     if (!ag) return toCsv(rows);
     ag.codes.forEach(function (r) {
       var c = codeById(p, r.code), th = c && themeById(p, c.theme);
       rows.push([c ? c.name : r.code, th ? th.name : '', r.kappa === null ? '' : r.kappa.toFixed(2), r.agreement === null ? '' : (r.agreement * 100).toFixed(1) + '%', r.label, r.both, r.onlyMine, r.onlyTheirs, r.neither]);
     });
-    rows.push(['All codes (pooled)', '', ag.pooled === null ? '' : ag.pooled.toFixed(2), ag.pooledAgreement === null ? '' : (ag.pooledAgreement * 100).toFixed(1) + '%', ag.pooledLabel, '', '', '', '']);
+    rows.push(['All codes (pooled before discussion)', '', ag.pooled === null ? '' : ag.pooled.toFixed(2), ag.pooledAgreement === null ? '' : (ag.pooledAgreement * 100).toFixed(1) + '%', ag.pooledLabel, '', '', '', '']);
     return toCsv(rows);
   }
 
@@ -2582,6 +2714,7 @@ var ITW = (function () {
     if (o.attributes) p.attributes = { names: o.attributes.names || [] };
     if (o.settings) Object.keys(o.settings).forEach(function (k) { p.settings[k] = o.settings[k]; });
     p.second = o.second || null;
+    if (o.seq) p.seq = o.seq;
     p.transcripts.forEach(function (t) { t.attrs = t.attrs || {}; t.warnings = t.warnings || []; t.skipped = t.skipped || []; t.decisions = t.decisions || []; t.noise = t.noise || { inaudible: 0, crosstalk: 0, lines: 0 }; });
     var ok = {}; p.transcripts.forEach(function (t) { ok[t.id] = t; });
     var cok = {}; p.codebook.codes.forEach(function (c) { cok[c.id] = true; });
@@ -2604,6 +2737,7 @@ var ITW = (function () {
       var hasCode = has(['code', 'codes', 'sub theme', 'subtheme', 'node', 'label']);
       var hasQuote = has(['quote', 'excerpt', 'supporting quote', 'extract', 'passage', 'coded text', 'evidence', 'verbatim']);
       if (hasCode && hasQuote) return 'coding';
+      if (hasCode && has(['transcript', 'participant', 'file', 'interview', 'source', 'document', 'respondent']) && !has(['definition', 'description', 'theme', 'keywords', 'include', 'exclude'])) return 'coding';
       if (hasCode) return 'codebook';
       if (has(['speaker']) && has(['text', 'utterance', 'transcript', 'caption'])) return 'transcript';
       if (head.length >= 2) return 'participants';
@@ -2658,7 +2792,7 @@ var ITW = (function () {
     resolveRef: resolveRef, parseAttributes: parseAttributes, caseOrder: caseOrder,
     codeStats: codeStats, themeStats: themeStats, matrix: matrix, cooccurrence: cooccurrence, groupCompare: groupCompare, saturation: saturation, interviewChecks: interviewChecks,
     matchTokens: matchTokens, locateQuote: locateQuote, parseCodingFile: parseCodingFile, mapCodeName: mapCodeName, importOwnCoding: importOwnCoding, importSecondCoder: importSecondCoder,
-    secondSegments: secondSegments, quoteCheck: quoteCheck, kappaFrom: kappaFrom, kappaLabel: kappaLabel, agreement: agreement, resolveDisagreement: resolveDisagreement,
+    secondSegments: secondSegments, quoteCheck: quoteCheck, compareSecond: compareSecond, disagreements: disagreements, splitCodes: splitCodes, kappaFrom: kappaFrom, kappaLabel: kappaLabel, agreement: agreement, resolveDisagreement: resolveDisagreement,
     progress: progress, attribution: attribution, pickQuotes: pickQuotes, findings: findings, methodsParagraph: methodsParagraph, findingsMarkdown: findingsMarkdown,
     segmentsCsv: segmentsCsv, codebookCsv: codebookCsv, matrixCsv: matrixCsv, agreementCsv: agreementCsv, quoteCheckCsv: quoteCheckCsv, transcriptText: transcriptText, transcriptsZip: transcriptsZip,
     buildDocx: buildDocx, findingsBlocks: findingsBlocks, codebookBlocks: codebookBlocks, toJson: toJson, fromJson: fromJson, classify: classify, buildFromFiles: buildFromFiles
@@ -2777,11 +2911,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
               var base = n.split('/').pop();
               if (!/\.(vtt|srt|txt|md|markdown|docx|csv|tsv)$/i.test(base)) return;
               var b = z.read(n);
-              out.push({ name: base, data: /\.docx$/i.test(base) ? b : M.decodeBytes(b).text, from: it.name });
+              out.push({ name: base, data: /\.docx$/i.test(base) ? b : M.decodeBytes(b).text, bytes: b, from: it.name });
             });
           } catch (e) { out.push({ name: it.name, error: e.message }); }
         } else if (/\.docx$/.test(lower)) out.push({ name: it.name, data: it.bytes });
-        else out.push({ name: it.name, data: M.decodeBytes(it.bytes).text });
+        else out.push({ name: it.name, data: M.decodeBytes(it.bytes).text, bytes: it.bytes });
       });
       return out;
     });
@@ -2816,7 +2950,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
           return;
         }
         if (kind === 'transcript') {
-          var t = M.addTranscript(S.p, f.name, f.data);
+          var t = M.addTranscript(S.p, f.name, f.bytes || f.data);
           if (!S.tid) S.tid = t.id;
           var warn = t.warnings.map(function (w) { return w.reason; }).concat(t.skipped.length ? [plural(t.skipped.length, 'line') + ' skipped (headers and notes, not speech)'] : []);
           report.push({ file: f.name, kind: 'transcript', note: 'Read as ' + t.formatLabel + ': ' + plural(t.turns.length, 'turn') + ', ' + t.words.toLocaleString('en-GB') + ' words, ' + t.speakers.map(function (s) { return s.label + ' (' + s.role + ')'; }).join(', '), warnings: warn.concat(t.decisions), bad: !t.turns.length });
@@ -2884,7 +3018,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     set('codebook', pr.codes ? plural(pr.codes, 'code') + (pr.unusedCodes ? ', ' + pr.unusedCodes + ' unused' : '') : 'No codes yet', !pr.codes);
     var f = pr.segments ? M.findings(p) : [];
     set('themes', f.length ? plural(f.length, 'theme') + ' with quotes' : 'Code first', false);
-    if (p.second) { var ag = M.agreement(p); set('second', 'kappa ' + (ag.pooled === null ? 'n/a' : ag.pooled.toFixed(2)) + (ag.open ? ', ' + ag.open + ' to settle' : ''), ag.open > 0); }
+    if (p.second) { var bf = p.second.before && p.second.before.transcripts.length ? p.second.before : M.compareSecond(p); var op = pr.openDisagreements || 0; set('second', 'kappa ' + (bf.pooled === null ? 'n/a' : bf.pooled.toFixed(2)) + (op ? ', ' + op + ' to settle' : ''), op > 0); }
     else set('second', 'Optional', false);
     set('write', pr.segments ? (S.lastExport ? 'Exported' : 'Ready to export') : 'Code first', false);
     $$('.tab').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-view') === S.view ? 'true' : 'false'); b.tabIndex = b.getAttribute('data-view') === S.view ? 0 : -1; });
@@ -3574,10 +3708,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var h = '<div class="view-head"><div><h2>Second coder</h2><p class="sub">Check your coding against someone else’s, or against an AI assistant’s. Every quote is looked up in the transcripts first, so invented or tidied quotes show up before they reach your write-up.</p></div></div>';
     if (!p.transcripts.length || !p.codebook.codes.length) return h + '<div class="empty">Add transcripts and a codebook first, then bring in the second coder’s table here.</div>';
     if (!p.second) return h + importPanel();
-    var ag = M.agreement(p), q = M.quoteCheck(p);
+    var ag = p.second.before && p.second.before.transcripts.length ? p.second.before : M.compareSecond(p), q = M.quoteCheck(p);
+    var dl = M.disagreements(p), open = dl.filter(function (d) { return !d.resolved; }).length;
+    var live = M.agreement(p);
     var k = ag.pooled;
     h += '<div class="kappa-lead"><div class="lead-figure"><span class="big num">' + (k === null ? 'n/a' : k.toFixed(2)) + '</span></div><div><p style="font-size:19px;margin:0 0 6px"><b>' + esc(cap(ag.pooledLabel)) + ' agreement</b> between you and ' + esc(p.second.name) + ': pooled Cohen’s kappa over ' + ag.units + ' participant sentences in ' + plural(ag.transcripts.length, 'transcript') + ' you both coded.</p>' +
-      '<p class="muted" style="margin:0">' + (ag.open ? '<b class="flag">' + plural(ag.open, 'disagreement') + ' to settle</b> below. ' : 'Every disagreement is settled. ') + 'Start with the codes that agree least: their definitions are probably the least clear.</p></div></div>';
+      '<p class="muted" style="margin:0">This is the figure to report: it was measured before any discussion. ' + (open ? '<b class="flag">' + plural(open, 'disagreement') + ' to settle</b> below. ' : (dl.length ? 'Every disagreement is settled' + (live.pooled !== null ? ', and your coding now agrees ' + live.pooled.toFixed(2) + ' with theirs' : '') + '. ' : '')) + 'Start with the codes that agree least: their definitions are probably the least clear.</p></div></div>';
     h += '<div class="qstrip"><span class="chip ok">' + q.exact + ' word for word</span><span class="chip">' + q.near + ' nearly word for word</span><span class="chip">' + q.paraphrase + ' paraphrased</span><span class="chip warn">' + q.missing + ' not in any transcript</span>' + (q.elsewhere ? '<span class="chip warn">' + q.elsewhere + ' in a different transcript</span>' : '') + '</div>';
     // Quotes to check
     var bad = p.second.items.filter(function (it) { return it.status !== 'exact' || it.elsewhere; });
@@ -3598,11 +3734,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     }
     h += '</div>';
     // Code mapping
-    h += '<div class="section"><h3>Their codes and yours</h3><p class="sub">Matched by name, theme and keywords. Change any match that is wrong; unmatched codes are left out of the agreement.</p><div class="scroll-x"><table class="grid"><thead><tr><th>Their code</th><th class="n">Quotes</th><th>Your code</th></tr></thead><tbody>';
+    var weak = p.second.codeNames.filter(function (cn) { return cn.weak && p.second.codeMap[cn.name]; }).length;
+    h += '<div class="section"><div class="row"><h3>Their codes and yours</h3><span class="spacer"></span>' + (weak ? '<span class="chip warn">' + plural(weak, 'loose match', 'loose matches') + ' to check</span>' : '') + '</div><p class="sub">Matched by name, theme and keywords. Change any match that is wrong; unmatched codes are left out of the agreement. Changing a match runs the comparison again.</p><div class="scroll-x"><table class="grid"><thead><tr><th>Their code</th><th class="n">Quotes</th><th>Your code</th></tr></thead><tbody>';
     p.second.codeNames.forEach(function (cn, i) {
       var used = p.second.items.filter(function (it) { return it.theirCode === cn.name; }).length;
       var cur = p.second.codeMap[cn.name];
-      h += '<tr><td>' + esc(cn.name) + (cn.theme ? '<br><span class="small muted">' + esc(cn.theme) + '</span>' : '') + '</td><td class="n">' + used + '</td><td><label class="sr" for="map-' + i + '">Your code for ' + esc(cn.name) + '</label><select id="map-' + i + '" class="inline" data-change="map" data-name="' + esc(cn.name) + '"><option value="">Leave out</option>' +
+      h += '<tr><td>' + esc(cn.name) + (cn.theme ? '<br><span class="small muted">' + esc(cn.theme) + '</span>' : '') + '</td><td class="n">' + used + '</td><td>' + (cn.weak && cur ? '<span class="chip warn" style="margin-bottom:6px">Loose match: check it</span><br>' : '') + '<label class="sr" for="map-' + i + '">Your code for ' + esc(cn.name) + '</label><select id="map-' + i + '" class="inline" data-change="map" data-name="' + esc(cn.name) + '"><option value="">Leave out</option>' +
         p.codebook.codes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></td></tr>';
     });
     h += '</tbody></table></div></div>';
@@ -3614,11 +3751,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     });
     h += '</tbody></table></div></div>';
     // Disagreements
-    var list = ag.disagreements.filter(function (d) { return S.disFilter === 'all' || !d.resolved; });
-    h += '<div class="section"><div class="row"><h3>Disagreements to settle</h3><span class="spacer"></span><span class="chip' + (ag.open ? ' warn' : ' ok') + '">' + (ag.disagreements.length - ag.open) + ' of ' + ag.disagreements.length + ' settled</span>' +
+    var list = dl.filter(function (d) { return S.disFilter === 'all' || !d.resolved; });
+    h += '<div class="section"><div class="row"><h3>Disagreements to settle</h3><span class="spacer"></span><span class="chip' + (open ? ' warn' : ' ok') + '">' + (dl.length - open) + ' of ' + dl.length + ' settled</span>' +
       '<div class="seg-toggle" role="group" aria-label="Show"><button type="button" data-act="dis-filter" data-f="open" aria-pressed="' + (S.disFilter === 'open') + '">Open</button><button type="button" data-act="dis-filter" data-f="all" aria-pressed="' + (S.disFilter === 'all') + '">All</button></div></div>';
     h += '<p class="sub">Sentences one of you coded and the other did not. Adding their code changes your coding; the rest only records the decision.</p>';
-    if (!list.length) h += '<p class="muted">' + (ag.disagreements.length ? 'All settled. Switch to All to review your decisions.' : 'No disagreements.') + '</p>';
+    if (!list.length) h += '<p class="muted">' + (dl.length ? 'All settled. Switch to All to review your decisions.' : 'No disagreements.') + '</p>';
     else {
       h += '<ul class="dis">';
       list.slice(0, 60).forEach(function (d) {
@@ -3632,7 +3769,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       });
       h += '</ul>' + (list.length > 60 ? '<p class="muted">Showing the first 60 of ' + list.length + '.</p>' : '');
     }
-    h += '</div><div class="section row"><button class="btn" type="button" data-act="choose-second">Replace with another coder’s file</button><button class="btn ghost" type="button" data-act="export" data-what="quotecheck-csv">Quote check (.csv)</button><button class="btn ghost" type="button" data-act="export" data-what="agreement-csv">Agreement (.csv)</button><button class="linkbtn" type="button" data-act="second-remove">Remove the second coder</button></div>';
+    h += '</div><div class="section row"><button class="btn" type="button" data-act="compare-again">Compare again with my current coding</button><button class="btn" type="button" data-act="choose-second">Replace with another coder’s file</button><button class="btn ghost" type="button" data-act="export" data-what="quotecheck-csv">Quote check (.csv)</button><button class="btn ghost" type="button" data-act="export" data-what="agreement-csv">Agreement (.csv)</button><button class="linkbtn" type="button" data-act="second-remove">Remove the second coder</button></div>';
     return h;
   };
 
@@ -3645,7 +3782,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       '<div><h3>Asking an AI assistant to be your second coder?</h3><p class="muted">Give it your transcripts and these instructions, save its table as a CSV and drop it in. Then check every quote it gives you here before you trust it.</p><div class="prompt-box">' + esc(AI_PROMPT + cb) + '</div><div class="row" style="margin-top:10px"><button class="btn small" type="button" data-act="copy-prompt">Copy the instructions</button></div></div></div>';
   }
 
-  function findDis(key) { return M.agreement(S.p).disagreements.filter(function (d) { return d.key === key; })[0]; }
+  function findDis(key) { return M.disagreements(S.p).filter(function (d) { return d.key === key; })[0]; }
+  ACT['compare-again'] = function () {
+    if (!window.confirm('Compare again with your coding as it is now? The new figure replaces the one measured before discussion, and decisions about disagreements that no longer exist are dropped.')) return;
+    M.compareSecond(S.p); U.changed(); U.toast('Compared again: kappa ' + (S.p.second.before.pooled === null ? 'n/a' : S.p.second.before.pooled.toFixed(2)) + '.');
+  };
   ACT['choose-second'] = function () { U.pickFiles('#file-second', 'second'); };
   ACT['copy-prompt'] = function () {
     var cb = S.p.codebook.codes.map(function (c) { var th = M.themeById(S.p, c.theme); return '- ' + c.name + ' (' + th.name + ')' + (c.definition ? ': ' + c.definition : ''); }).join('\n');
@@ -3661,7 +3802,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   };
   ACT['dis-filter'] = function (b) { S.disFilter = b.getAttribute('data-f'); U.renderView(false); };
   ACT['second-remove'] = function () { if (window.confirm('Remove the second coder and their table from this study?')) { S.p.second = null; U.changed(); } };
-  CHANGE.map = function (el) { S.p.second.codeMap[el.getAttribute('data-name')] = el.value || null; U.changed(); };
+  CHANGE.map = function (el) {
+    var name = el.getAttribute('data-name');
+    S.p.second.codeMap[name] = el.value || null;
+    S.p.second.codeNames.forEach(function (cn) { if (cn.name === name) cn.weak = false; });
+    M.compareSecond(S.p); U.changed();
+  };
 
   // ------------------------------------------------------------ 6 Write up
   VIEWS.write = function () {

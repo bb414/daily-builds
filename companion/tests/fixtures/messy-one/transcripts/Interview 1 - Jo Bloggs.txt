@@ -1,0 +1,15 @@
+Interview with Jo Bloggs
+Date: 3 March 2026
+
+Interviewer: Thanks for agreeing to talk, Jo. Could you start by telling me about your role?
+Jo Bloggs: Iím head of estates at Harlow & Pike Partners, we look after about forty buildings. My manager, Priyanka, set up the AI pilot last year.
+
+JO BLOGGS: Honestly, the licence cost was the first problemÖ It was ìtoo expensiveî for what it did. Dr. Patel signed it off anyway, e.g. for the first year. We were no. 3 on the supplierís list. No. It wasnít cheap.
+Interviewer: Don't you think the price was worth it in the end?
+Jo: Not really. J. Smith from finance said the same. We hired a constructor. Then the builders checked everything twice.
+PHONE RINGS IN BACKGROUND
+Interviewer: And how did the team react, and what did the board think about the numbers when they finally saw them in the spring report?
+JB: The team didnít trust it, they double-checked every output, they rang the supplier, they rang IT, they asked me, they asked each other, and in the end they kept their own spreadsheets running alongside the tool for months, which meant nobody saved any time at all, and the board, when they saw the numbers in the spring, just asked why we were paying for two systems when one of them was a spreadsheet that cost nothing.
+[inaudible 00:04:10]
+Interviewer: That's really interesting, because a lot of people I've spoken to have said something similar about running things in parallel, about not trusting the output, and I wonder whether part of the problem is that the pilot was set up without anyone asking the team what they actually needed from it in the first place. Would you say that was true for you?
+Jo Bloggs: Partly. You can email me at jo.bloggs@harlowpike.example or ring 01632 960 123. Our office is at SW1A 1AA. See www.harlowpike.example/estates. The cafÈ downstairs is where we met. Odd byte here: Å.
