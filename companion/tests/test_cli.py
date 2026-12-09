@@ -18,6 +18,16 @@ from in_their_words import model as M
 from .support import FIXTURES, ROOT, SAMPLE
 
 
+def read(path, encoding='utf-8'):
+    with open(path, encoding=encoding, newline='') as fh:
+        return fh.read()
+
+
+def read_bytes(path):
+    with open(path, 'rb') as fh:
+        return fh.read()
+
+
 def run(*argv):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -49,7 +59,7 @@ class Cli(unittest.TestCase):
         self.assertIn('Skipped line 36 (a note from the recording tool, not speech): END OF RECORDING', out)
         self.assertIn('Matched only loosely, so check them: Lack of ownership post-pilot', out)
         self.assertIn('Second coder: 43 quotes, 34 word for word, 2 nearly, 4 paraphrased, 3 not in any transcript.', out)
-        p = M.from_json(open(self.project, encoding='utf-8').read())
+        p = M.from_json(read(self.project))
         self.assertEqual((p['name'], len(p['transcripts']), len(p['segments'])), ('Pilots study', 8, 49))
         self.assertEqual(p['second']['name'], 'assistant-coding')
 
@@ -101,23 +111,26 @@ class Cli(unittest.TestCase):
         outdir = self.path('anon')
         code, out, _ = run('anonymise', self.project, '-o', outdir)
         self.assertEqual(code, 0)
-        self.assertEqual(sorted(os.listdir(outdir)), ['P0%d.txt' % i for i in range(1, 9)] + ['pseudonym-key.csv'])
-        text = open(os.path.join(outdir, 'P01.txt'), encoding='utf-8-sig').read()
+        self.assertEqual(sorted(os.listdir(outdir)), ['P0%d.txt' % i for i in range(1, 9)])
+        key_path = self.path('anon-pseudonym-key.csv')  # beside the folder, not in it
+        self.assertIn('Wrote the pseudonym key to %s, outside that folder.' % key_path, out)
+        text = read(os.path.join(outdir, 'P01.txt'), 'utf-8-sig')
         self.assertTrue(text.startswith('P01 transcript'))
         self.assertNotIn('Priya', text)
-        key = M.parse_csv(open(os.path.join(outdir, 'pseudonym-key.csv'), encoding='utf-8').read())
+        key = M.parse_csv(read(key_path))
         self.assertEqual(key[0], ['Real name', 'Pseudonym', 'File'])
         self.assertIn(['Priya Lund', 'P01', 'P01.txt'], key)
         self.assertIn(['Sam Ellery', 'Interviewer', 'P01.txt'], key)
         self.assertNotIn('Interviewer', [r[0] for r in key])  # role words are not names
-        self.assertIn('Warning: Keep pseudonym-key.csv apart from the anonymised transcripts', out)
+        self.assertIn('Warning: Keep the pseudonym key apart from the anonymised transcripts', out)
 
     def test_anonymise_a_folder_with_the_key_elsewhere(self):
         key = self.path('safe', 'key.csv')
         code, out, _ = run('anonymise', SAMPLE, '-o', self.path('anon2'), '--key', key)
         self.assertEqual(code, 0)
         self.assertTrue(os.path.exists(key))
-        self.assertFalse(os.path.exists(self.path('anon2', 'pseudonym-key.csv')))
+        self.assertEqual(sorted(os.listdir(self.path('anon2')))[-1], 'P08.txt')
+        self.assertFalse(os.path.exists(self.path('anon2-pseudonym-key.csv')))
 
     def test_agree(self):
         csv = self.path('agree.csv')
@@ -127,7 +140,7 @@ class Cli(unittest.TestCase):
         self.assertIn('Agreement on 138 participant sentences in 8 transcripts coded by every coder:', out)
         self.assertIn('Pooled Cohen\u2019s kappa, A v B: 0.54 (moderate on the Landis and Koch scale).', out)
         self.assertRegex(out, 'Krippendorff\u2019s alpha across all 3 coders: 0\\.\\d\\d\\.')
-        rows = M.parse_csv(open(csv, encoding='utf-8').read())
+        rows = M.parse_csv(read(csv))
         self.assertEqual(rows[-1][:5], ['All codes (pooled)', '', '0.54', '1.00', '0.54'])
 
     def test_agree_needs_two_codings(self):
@@ -139,7 +152,7 @@ class Cli(unittest.TestCase):
         html = self.path('report.html')
         code, out, _ = run('report', self.project, '-o', html)
         self.assertEqual(code, 0)
-        page = open(html, encoding='utf-8').read()
+        page = read(html)
         self.assertTrue(page.startswith('<!DOCTYPE html>'))
         for banned in ('<script', '<link', '@import', 'url(', 'http://', 'https://', chr(0x2014)):
             self.assertNotIn(banned, page)
@@ -149,42 +162,50 @@ class Cli(unittest.TestCase):
             self.assertIn(want, page)
         self.assertNotIn('Priya', page)
         code, out, _ = run('report', self.project, '-o', self.path('real.html'), '--real-names')
-        self.assertIn('Priya', open(self.path('real.html'), encoding='utf-8').read())
+        self.assertIn('Priya', read(self.path('real.html')))
         self.assertIn('keep it within the research team', out)
 
     def test_export(self):
         outdir = self.path('export')
         code, out, _ = run('export', self.project, '--to', outdir)
         self.assertEqual(code, 0)
-        names = ['findings.docx', 'findings.md', 'codebook.docx', 'codebook.csv', 'framework-matrix.csv',
-                 'coded-excerpts.csv', 'agreement.csv', 'quote-check.csv', 'transcripts-anonymised.zip']
+        names = ['pilots-study-findings.docx', 'pilots-study-findings.md', 'pilots-study-codebook.docx',
+                 'pilots-study-thematic-map.svg', 'pilots-study-framework-matrix.csv', 'pilots-study-coded-excerpts.csv',
+                 'pilots-study-question-by-question.csv', 'pilots-study-transcripts-anonymised.zip',
+                 'pilots-study-report.html', 'pilots-study.itw.json', 'pilots-study-codebook.csv',
+                 'pilots-study-agreement.csv', 'pilots-study-quote-check.csv']
+        self.assertEqual(out.split('\n')[1:14], ['  ' + n for n in names])  # in the app's order
         self.assertEqual(sorted(os.listdir(outdir)), sorted(names))
-        for n in ('findings.docx', 'codebook.docx', 'transcripts-anonymised.zip'):
-            self.assertIsNone(zipfile.ZipFile(os.path.join(outdir, n)).testzip())
-        with open(os.path.join(outdir, 'coded-excerpts.csv'), 'rb') as fh:
-            raw = fh.read()
+        for n in ('pilots-study-findings.docx', 'pilots-study-codebook.docx', 'pilots-study-transcripts-anonymised.zip'):
+            with zipfile.ZipFile(os.path.join(outdir, n)) as z:
+                self.assertIsNone(z.testzip())
+        raw = read_bytes(os.path.join(outdir, 'pilots-study-coded-excerpts.csv'))
         self.assertTrue(raw.startswith(b'\xef\xbb\xbfParticipant,Transcript,'))
         self.assertIn(b'\r\n', raw)
+        self.assertNotIn('Priya', read(os.path.join(outdir, 'pilots-study-report.html')))
+        saved = M.from_json(read(os.path.join(outdir, 'pilots-study.itw.json')))
+        self.assertEqual(len(saved['segments']), 49)
         code, _, _ = run('export', self.project, '--to', self.path('export-real'), '--real-names')
-        self.assertIn('transcripts.zip', os.listdir(self.path('export-real')))
+        self.assertIn('pilots-study-transcripts.zip', os.listdir(self.path('export-real')))
+        self.assertTrue(M.from_json(read(self.path('export-real', 'pilots-study.itw.json')))['settings']['anonymise'])
 
     def test_qdpx(self):
         a, b = self.path('a.qdpx'), self.path('b.qdpx')
         self.assertEqual(run('qdpx', self.project, '-o', a, '--user', 'Ana')[0], 0)
         run('qdpx', self.project, '-o', b, '--user', 'Ana')
-        self.assertEqual(open(a, 'rb').read(), open(b, 'rb').read())
-        z = zipfile.ZipFile(a)
-        self.assertEqual(len([n for n in z.namelist() if n.startswith('sources/')]), 8)
-        saved = json.load(open(self.project, encoding='utf-8'))['saved']
-        self.assertIn('creationDateTime="%s"' % saved, z.read('project.qde').decode('utf-8'))
+        self.assertEqual(read_bytes(a), read_bytes(b))
+        saved = json.loads(read(self.project))['saved']
+        with zipfile.ZipFile(a) as z:
+            self.assertEqual(len([n for n in z.namelist() if n.startswith('sources/')]), 8)
+            self.assertIn('creationDateTime="%s"' % saved, z.read('project.qde').decode('utf-8'))
 
     def test_suggest(self):
         csv = self.path('suggestions.csv')
         code, out, _ = run('suggest', self.project, '-o', csv)
         self.assertEqual(code, 0)
-        rows = M.parse_csv(open(csv, encoding='utf-8').read())
+        rows = M.parse_csv(read(csv))
         self.assertEqual(rows[0], ['Participant', 'Time', 'Sentence', 'Suggested code', 'Theme', 'Matched terms'])
-        self.assertEqual(len(rows) - 1, len(M.suggestions(M.from_json(open(self.project, encoding='utf-8').read()))))
+        self.assertEqual(len(rows) - 1, len(M.suggestions(M.from_json(read(self.project)))))
         code, out, _ = run('suggest', self.project, '--limit', '2')
         self.assertIn('-> Benefits hard to measure (saving)', out)
         self.assertIn('Use -o suggestions.csv to keep them all.', out)
@@ -199,6 +220,32 @@ class Cli(unittest.TestCase):
         self.assertEqual(out['second']['before'], {'pooled': 0.5373, 'pooledLabel': 'moderate', 'units': 138,
                                                    'disagreements': 39})
         self.assertTrue(re.match(r'\ufeffParticipant,', out['files']['segments.csv']))
+
+    def test_hide_names_the_detector_missed(self):
+        code, out, _ = run('report', self.project, '-o', self.path('hidden.html'), '--hide', 'claims', '--hide',
+                           'contact centre=[team]', '--hide', 'a=b=')
+        self.assertEqual(code, 0)
+        self.assertIn('Also hiding: claims (as [redacted]); contact centre (as [team]); a=b (as [redacted]).', out)
+        page = read(self.path('hidden.html'))
+        self.assertNotIn('contact centre', page.lower())
+        self.assertIn('[team]', page)
+        self.assertEqual(cli.parse_hide('Jo Fry'), ('Jo Fry', None))
+        self.assertEqual(cli.parse_hide('Jo Fry=[colleague]'), ('Jo Fry', '[colleague]'))
+        self.assertEqual(cli.parse_hide('www.example.org/?a=b='), ('www.example.org/?a=b', None))
+        code, out, _ = run('anonymise', self.project, '-o', self.path('anon3'), '--hide', 'Head of Operations=[role]')
+        self.assertNotIn('Head of Operations', read(self.path('anon3', 'P01.txt'), 'utf-8-sig'))
+        code, out, _ = run('pack', self.project, '-o', self.path('hidden-pack.zip'), '--hide', 'claims')
+        with zipfile.ZipFile(self.path('hidden-pack.zip')) as z:
+            self.assertNotIn(' claims', z.read('transcripts/P01.txt').decode('utf-8-sig'))
+        code, out, _ = run('report', self.project, '-o', self.path('real2.html'), '--real-names', '--hide', 'claims')
+        self.assertIn('Real names are shown in this output, so nothing is hidden', out)
+        self.assertFalse(M.from_json(read(self.project))['redactions'][-1].get('custom'))  # the project is unchanged
+
+    def test_file_slug(self):
+        self.assertEqual(cli.file_slug('Pilots study'), 'pilots-study')
+        self.assertEqual(cli.file_slug('  AI pilots (invented) 2026!'), 'ai-pilots-2026')
+        self.assertEqual(cli.file_slug('***'), 'study')
+        self.assertEqual(cli.file_slug(''), 'study')
 
     def test_help_and_version(self):
         with self.assertRaises(SystemExit):

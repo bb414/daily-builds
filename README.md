@@ -15,12 +15,12 @@ There are two versions, built on the same model and tested to give exactly the s
 
 ## What you put in
 
-Drop any mix of these on the Transcripts step (or a .zip of them). Each file is sorted by what is in it, and anything that could not be read is listed with the reason.
+Drop any mix of these on the Transcripts step (or a .zip of them). Each file is sorted by what is in it, and anything that could not be read is listed with the reason: an empty file, a picture or a PDF renamed to .txt or .docx is turned away rather than added as an empty interview. Interviews are numbered P01, P02 and so on in file-name order, in the app and the companion alike.
 
 | What | Where it usually comes from | What is read |
 |------|-----------------------------|--------------|
 | Transcripts | Microsoft Teams and Zoom captions (.vtt), Teams "Download as Word" (.docx), Otter text exports (.txt), SubRip (.srt), Google Meet text, Markdown notes (.md), typed transcripts, a table of turns (.csv) | Speakers, times and words. Labels written several ways ("Aisha", "AISHA KARIM", "Int") are joined up, header and footer lines are skipped, captions split mid-sentence are stitched back together, the interviewer is found from the questions they ask. UTF-8, UTF-16 and old Windows text all read. |
-| Codebook | A spreadsheet, a Word table pasted as text, an indented list | Theme, code, definition, include and exclude rules, keywords and colour, from whatever the columns are called. Templates for stakeholder interviews, customer discovery and dissertations are built in. |
+| Codebook | A spreadsheet, a Word table pasted as text, an indented list | Theme, code, definition, include and exclude rules, keywords and colour. Common column names are recognised ("Area" or "Category" for the theme, "Tag" or "Label" for the code, "What we mean", "Use it when", "Do not use when", "Trigger words" and so on), and any column that is not used is named so you can rename it. Templates for stakeholder interviews, customer discovery and dissertations are built in. |
 | Participant details | Your recruitment spreadsheet | Role, sector, outcome or anything else, matched by name, file name or P number. Used to compare groups and label quotes. |
 | Interview guide | Your topic guide (.txt, .md, .csv) | One question per line; prompts and headings are ignored. Each question is matched to the interviewer turn that asks it, even when the wording changed on the day. |
 | Your coding or a second coder's | A colleague's export, a spreadsheet, a table from a chat assistant, or a colleague's saved project | Quote, code and participant per row. Every quote is looked up in the transcripts: word for word, nearly, paraphrased or not there at all. |
@@ -30,7 +30,7 @@ Templates for every kind of file are in `templates/`, and most are on the Transc
 ## What you get back
 
 - A **findings draft** in Word (.docx) and Markdown: each theme with how many people raised it, its codes with definitions, the best quotes (or the ones you starred) labelled with the participant number and a detail such as sector, and a method paragraph covering anonymisation, the codebook, code saturation and inter-coder agreement.
-- A **codebook appendix** (.docx and .csv), a **framework matrix** (.csv) with your one-line summaries, **coded excerpts** (.csv), a **question-by-question** grid (.csv), a **thematic map** (.svg and .png), the **quote check** and **agreement** tables (.csv), **anonymised transcripts** (.zip) safe to send to a supervisor, and a **printable report**.
+- A **codebook appendix** (.docx and .csv), a **framework matrix** (.csv) with your one-line summaries, **coded excerpts** (.csv), a **question-by-question** grid (.csv), a **thematic map** (.svg and .png), the **quote check** and **agreement** tables (.csv), **anonymised transcripts** (.zip) with the names you ticked replaced, and a **printable report**.
 - A **coding pack** (.zip) for a second coder: the transcripts with names already replaced, the codebook, a starter project they open in the app, a spreadsheet template and instructions.
 - A **project file** (.itw.json) to save your work and open it again later or on another computer. The browser also keeps a copy as you go, where it is allowed to.
 
@@ -60,7 +60,7 @@ Templates for every kind of file are in `templates/`, and most are on the Transc
 
 ![The second coder: kappa 0.54, moderate, with 34 quotes found word for word, 2 nearly, 4 paraphrased and 3 not in any transcript, each shown beside the passage it was closest to](docs/07-second-coder.jpg)
 
-7. **Write up.** The findings draft as it will appear, the method paragraph to copy, quote choices per theme, and every download.
+7. **Write up.** The findings draft as it will appear, the method paragraph to copy, quote choices per theme, and the downloads for the write-up. The tables that belong to one step (the codebook .csv, the map .png, the quote check and agreement .csv files) are downloaded from that step.
 
 ![The write-up: the method paragraph and the first theme with its codes and quotes, and the list of downloads](docs/08-write-up.jpg)
 
@@ -72,7 +72,7 @@ On a phone the codes open as a sheet from the bottom of the screen when you tap 
 
 The app opens with an invented study already coded: eight 3-minute interviews with managers about why AI pilots stall (2,757 words in all), each exported from a different tool, plus a 15-code codebook in 6 themes, participant details, a 9-question interview guide, the researcher's coding (49 excerpts) and a second coder's table standing in for a chat assistant asked to code the same transcripts.
 
-- **Reading.** All eight files are read, including the typed-up one with a byte order mark, Windows line endings, three spellings of the participant's name and a "[crosstalk]" note. 37 names and details are found to hide, among them 8 organisations, a colleague called Graham, an e-mail address and a phone number.
+- **Reading.** All eight files are read, including the typed-up one with a byte order mark, Windows line endings, three spellings of the participant's name and a "[crosstalk]" note. 37 names and details are found to hide, among them 8 organisations, a colleague called Graham, an e-mail address and a phone number; the app lists them as 20 rows, with the spellings of each person's name grouped together.
 - **How the interviews were run.** In P03 the interviewer did 41% of the talking, with two turns over 60 words; P06 has two leading questions ("Wouldn't you say the real problem was the budget?") and a double question.
 - **Themes.** "Value nobody could show" was raised by 7 of 8 participants, ahead of "Nobody owns it after the pilot", "People and trust" and "Data and systems" (6 each). The one person who never raised it, P07, is the one whose team recorded a baseline before the pilot. Comparing groups, both pilots that scaled had a business owner from day one and started small with one measure; none of the four that stalled did, and three of those four hit the funding cycle.
 - **Saturation.** The first four interviews produced all 15 codes and later runs added none, so by Guest, Namey and Chen's rule (base 4, runs of 2, 5% threshold) saturation was reached by interview 4.
@@ -101,28 +101,32 @@ cd companion
 python -m in_their_words --help
 
 # Build a study from a whole folder of files and open the result in the app
-python -m in_their_words build ../sample --recursive --name "Why AI pilots stall" -o study.itw.json --second assistant-coding.csv
+python -m in_their_words build ../sample --recursive --name "Why AI pilots stall" -o out/study.itw.json --second assistant-coding.csv
 
-python -m in_their_words report study.itw.json -o report.html      # one page for a supervisor
-python -m in_their_words export study.itw.json --to out/            # every file the app offers
-python -m in_their_words qdpx study.itw.json -o study.qdpx           # for NVivo, ATLAS.ti or MAXQDA
-python -m in_their_words agree ../sample/my-coding.csv ../sample/assistant-coding.csv --project study.itw.json
-python -m in_their_words search study.itw.json "budget funding" -o hits.csv
-python -m in_their_words guide study.itw.json -o by-question.csv --html by-question.html
-python -m in_their_words anonymise study.itw.json -o anonymised/    # plus a separate pseudonym key
-python -m in_their_words pack study.itw.json -o coding-pack.zip
-python -m in_their_words second study.itw.json colleague.itw.json --save study.itw.json
-python -m in_their_words map study.itw.json -o map.svg
-python -m in_their_words suggest study.itw.json -o suggestions.csv
+python -m in_their_words report out/study.itw.json -o out/report.html      # one page for a supervisor
+python -m in_their_words export out/study.itw.json --to out/export/         # every download the app offers (see below)
+python -m in_their_words qdpx out/study.itw.json -o out/study.qdpx          # for NVivo, ATLAS.ti or MAXQDA
+python -m in_their_words agree ../sample/my-coding.csv ../sample/assistant-coding.csv --project out/study.itw.json
+python -m in_their_words search out/study.itw.json "budget funding" -o out/hits.csv
+python -m in_their_words guide out/study.itw.json -o out/by-question.csv --html out/by-question.html
+python -m in_their_words anonymise out/study.itw.json -o out/anonymised/
+python -m in_their_words pack out/study.itw.json -o out/coding-pack.zip
+python -m in_their_words map out/study.itw.json -o out/map.svg
+python -m in_their_words suggest out/study.itw.json -o out/suggestions.csv
+
+# When your second coder sends their project or table back
+python -m in_their_words second out/study.itw.json THEIR-FILE.itw.json --save out/study.itw.json
 ```
+
+Everything goes into `out/`, which Git ignores. `export` writes the findings (.docx and .md), the codebook appendix (.docx and .csv), the thematic map (.svg), the framework matrix, coded excerpts and question-by-question tables (.csv), the transcripts (.zip), the HTML report and the project, plus the quote check and agreement tables when there is a second coder. The map as a .png comes only from the app. `anonymise` writes the pseudonym key beside the folder (`out/anonymised-pseudonym-key.csv`), not inside it, so the transcripts can be sent on without it. `--hide TEXT` (or `--hide TEXT=REPLACEMENT`, as often as you like) hides a name the automatic search missed, in `anonymise`, `export`, `pack`, `report`, `qdpx`, `guide` and `search`.
 
 **The tests.**
 
 ```bash
-node --test tests/                                             # the model, in Node.js (212 tests)
-python3 -m unittest discover -s companion/tests -t companion    # the companion (256 tests)
-python3 -m unittest tests.test_parity                           # the app and the companion agree
-python3 -m unittest tests.test_ui                               # the page in headless Chromium (needs Playwright)
+node --test tests/                                             # the model, in Node.js (221 tests)
+python3 -m unittest discover -s companion/tests -t companion    # the companion (267 tests)
+python3 -m unittest tests.test_parity                           # the app and the companion agree (8 tests)
+python3 -m unittest tests.test_ui                               # the page in headless Chromium (5 tests, needs Playwright)
 ```
 
 To change the sample, edit `tools/make_sample.py` (seeded, so it always writes the same files), run it, then `python3 tools/embed_sample.py` to put the new sample into the app.
@@ -131,17 +135,17 @@ To change the sample, edit `tools/make_sample.py` (seeded, so it always writes t
 
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
-| `app/index.html` | JavaScript, HTML, CSS | 4,800 (2,600 model, 1,450 interface, 700 styles and markup) | The whole tool: reading, anonymising, coding, analysis, agreement, the guide, search, the map and every export, with the sample and two open-licence fonts embedded. |
-| `companion/in_their_words/` | Python (standard library) | 6,400 | The same model ported line for line, plus folders, multi-coder agreement with Krippendorff's alpha, REFI-QDA export, HTML reports, keyword lists and command-line work. |
-| `tests/` and `companion/tests/` | JavaScript and Python | 5,700 | Model tests in Node.js, companion tests, a parity test that compares both versions' output on six folders of messy files, and browser tests. |
+| `app/index.html` | JavaScript, HTML, CSS | 4,850 (2,650 model, 1,450 interface, 700 styles and markup) | The whole tool: reading, anonymising, coding, analysis, agreement, the guide, search, the map and every export, with the sample and two open-licence fonts embedded. |
+| `companion/in_their_words/` | Python (standard library) | 6,500 | The same model ported line for line, plus folders, multi-coder agreement with Krippendorff's alpha, REFI-QDA export, HTML reports, keyword lists and command-line work. |
+| `tests/` and `companion/tests/` | JavaScript and Python | 6,000 | Model tests in Node.js, companion tests, a parity test that compares both versions' output on six folders of messy files, and browser tests. |
 | `tools/` | Python | 870 | The seeded sample generator and the script that embeds the sample in the app. |
 
 ## How it works
 
 - **The unit is the sentence.** Every transcript becomes turns (speaker, start time, text) and each turn becomes sentences, with care over abbreviations, initials and decimals. Codes attach to runs of sentences. That makes coding quick to do by click or keyboard, makes agreement measurable, and lets a coding pack line up with the original exactly.
 - **Reading files.** Each format has its own reader (captions, speaker-and-time headings, labelled lines, tables). A label has to recur, or be a known role word, before it counts as a speaker, so "One thing: the data was bad" stays speech. Labels that are shorter, longer or capitalised forms of each other are joined. Word files are unzipped by a small built-in inflater, so nothing is fetched.
-- **Anonymising.** Names come from the speaker labels (and their parts), organisations from phrases such as "at Kestrelmoor Mutual", colleagues from cues such as "our partner, Graham", plus e-mail addresses, phone numbers, links and postcodes. Names are matched as written or in capitals, so "Will" the person is hidden but "I will check" is not. Replacements are applied whenever text is shown or exported; the original stays in the project.
-- **Finding quotes.** A quote is matched word for word first (allowing "..." gaps), then against windows of whole sentences by the longest common run of words. 100% is word for word, 85% or more nearly, 55% or more paraphrased; anything less is not in the transcript.
+- **Anonymising.** Names come from the speaker labels (and their parts), organisations from phrases such as "at Kestrelmoor Mutual", colleagues from cues such as "our partner, Graham", plus e-mail addresses, phone numbers, links and postcodes. Names are matched as written or in capitals, so "Will" the person is hidden but "I will check" is not. A surname that is also an everyday word (Price, Hill, Young) is found but left unticked, so "Price, mostly" keeps its meaning unless you tick it. Replacements are applied whenever text is shown or exported; the original stays in the project.
+- **Finding quotes.** A quote is matched word for word first (allowing "..." gaps, and treating "[redacted]" or a P number copied from a coding pack as a gap), then against windows of whole sentences by the longest common run of words. 100% is word for word, 85% or more nearly, 55% or more paraphrased; anything less is not in the transcript.
 - **Agreement.** For each code, every participant sentence in the transcripts both coders covered is a unit: both coded it, only you, only them, or neither. Cohen's kappa comes from those counts, and the pooled figure from all codes together, labelled on the Landis and Koch (1977) scale. The figure before discussion is kept, because it is the honest one to report.
 - **Saturation.** In the order of interview dates, the base is the codes found in the first four interviews; each following run of two interviews is checked for new codes as a share of the base (Guest, Namey and Chen, 2020).
 - **The guide.** Each question is scored against every interviewer turn by the share of its words the turn covers, best matches first and one turn per question; the answer runs to the next turn that asks a guide question, so follow-up prompts stay with their question.

@@ -81,10 +81,6 @@ def pad2(n):
     return ('0' if n < 10 else '') + num_str(n)
 
 
-def round_(x, dp=0):
-    return js_round(x, dp)
-
-
 _RE_HEX_ENTITY = jsre(r'&#x([0-9a-f]{1,6});', 'i')
 _RE_NUM_ENTITY = jsre(r'&#(\d{1,7});')
 
@@ -1123,12 +1119,46 @@ def refresh_identifiers(p):
     p['redactions'] = merge_redactions(p['redactions'], find_identifiers(p))
 
 
+_RE_CONTROL = re.compile('[\x00-\x08\x0e-\x1f\x7f\ufffd]')
+_RE_PDF = re.compile(r'^%PDF')
+_RE_PICTURE = re.compile('^[\u0089\u2030\ufffd]PNG|^\u00ff\u00d8\u00ff|^\ufffd\ufffd\ufffd|^GIF8')
+_RE_DOCX_NAME = re.compile(r'\.docx\Z', re.I)
+
+
+def file_problem(name, data):
+    """Why a file cannot be a transcript, or '' if it may be one: pictures and
+    PDFs renamed to .txt or .docx, and empty files. data is text or bytes."""
+    raw = data if isinstance(data, (bytes, bytearray)) else None
+    head = raw[:8].decode('latin-1') if raw is not None else js_slice(js_string(data) if data else '', 0, 8)
+    if _RE_PDF.search(head):
+        return ('This is a PDF, whatever its name says. Save it as Word (.docx) or plain text (.txt) from your PDF '
+                'reader, or copy the text and use Paste a transcript.')
+    if _RE_PICTURE.search(head):
+        return 'This is a picture, not text. Transcripts need to be text: .vtt, .srt, .txt, .md, .docx or .csv.'
+    if _RE_DOCX_NAME.search(js_string(name) if name else ''):
+        return ('This is not a Word file inside, whatever its name says. Open it and save it again as .docx or plain '
+                'text.' if raw and not head.startswith('PK') else '')
+    text = decode_bytes(raw)['text'] if raw is not None else (js_string(data) if data else '')
+    if not trim(text):
+        return 'The file is empty.'
+    h = js_slice(text, 0, 4000)
+    if len(_RE_CONTROL.findall(h)) * 20 > jlen(h):
+        return 'It is not a text file (it may be a picture, a PDF or a damaged file).'
+    return ''
+
+
 def add_transcript(p, name, data, opts=None):
     """Read a transcript into the project. Ids are never reused (p['seq'] is
     the highest so far), so notes about a removed transcript cannot attach to
     a new one. When adding many at once, pass {'defer': True} and call
-    refresh_identifiers once at the end."""
+    refresh_identifiers once at the end. A file that cannot be a transcript,
+    or has no speech in it, is refused with the reason (ValueError)."""
+    problem = file_problem(name, data)
+    if problem:
+        raise ValueError(problem)
     t = parse_transcript(name, data)
+    if not t['turns'] and not t['skipped']:
+        raise ValueError('No speech found in this file, so it was not added.')
     top = p.get('seq') or 0
     for x in p['transcripts']:
         k = to_num(js_string(x['id'])[1:])
@@ -1180,11 +1210,17 @@ def set_speaker_role(p, tid, sid, role):
 CODEBOOK_COLS = [
     ('code', ['code', 'code name', 'codes', 'name', 'label', 'sub theme', 'subtheme', 'node', 'tag', 'nodes', 'tags',
               'labels', 'names', 'sub themes', 'subthemes']),
-    ('theme', ['theme', 'category', 'parent', 'group', 'parent code', 'main theme', 'family']),
-    ('definition', ['definition', 'description', 'meaning', 'what it means', 'explanation']),
-    ('include', ['include when', 'include', 'inclusion', 'inclusion criteria', 'when to use', 'use when']),
-    ('exclude', ['exclude when', 'exclude', 'exclusion', 'exclusion criteria', 'when not to use', 'do not use when']),
-    ('keywords', ['keywords', 'key words', 'terms', 'search terms', 'cue words', 'examples', 'example words']),
+    ('theme', ['theme', 'category', 'parent', 'group', 'parent code', 'main theme', 'family', 'area', 'domain',
+               'parent theme', 'overarching theme', 'cluster']),
+    ('definition', ['definition', 'description', 'meaning', 'what it means', 'explanation', 'what we mean',
+                    'what this means', 'what it covers', 'scope']),
+    # Exclude comes before include, so "Do not use when" is never taken for "Use when".
+    ('exclude', ['exclude when', 'exclude', 'exclusion', 'exclusion criteria', 'when not to use', 'do not use when',
+                 'do not use', 'dont use when', 'not when']),
+    ('include', ['include when', 'include', 'inclusion', 'inclusion criteria', 'when to use', 'use when', 'use it when',
+                 'use for']),
+    ('keywords', ['keywords', 'key words', 'terms', 'search terms', 'cue words', 'examples', 'example words',
+                  'trigger words', 'triggers', 'indicators', 'signal words']),
     ('colour', ['colour', 'color', 'highlighter'])]
 _RE_LIST_SPLIT = jsre(r'[;|\n]|,(?=\s)')
 
@@ -1206,6 +1242,14 @@ def codebook_from_rows(rows, warnings):
         warnings.append({'line': 1, 'text': ', '.join(rows[0]),
                          'reason': 'No column that looks like code names (Code, Name or Label).'})
         return cb
+    used = {cols[f] for f, _ in CODEBOOK_COLS if cols[f] >= 0}
+    ignored = [squash(h) for i, h in enumerate(rows[0]) if i not in used and squash(h)]
+    if ignored:
+        one = len(ignored) == 1
+        warnings.append({'line': 1, 'text': ', '.join(ignored),
+                         'reason': ('This column was' if one else 'These columns were') + ' not used. Rename to Theme, '
+                         'Code, Definition, Include when, Exclude when or Keywords to bring ' + ('it' if one else 'them')
+                         + ' in.'})
     theme_ids, code_ids, by_name, seen = {}, {}, {}, {}
 
     def theme(name, colour):
@@ -1399,10 +1443,6 @@ def delete_theme(p, tid):
 # ----------------------------------------------------------------------
 # Coding
 # ----------------------------------------------------------------------
-def seg_key(s):
-    return '%s:%s:%s:%s' % (s['tid'], num_str(s['from']), num_str(s['to']), s['code'])
-
-
 def normalise_segments(p):
     """Join overlapping or touching segments of the same code; keep memos and stars."""
     groups = {}
@@ -1575,6 +1615,15 @@ COMMON_CAPS = dict.fromkeys((
     'Thank Okay Right Honestly Actually Basically Absolutely Definitely Obviously '
     'Not Nobody Everyone Everything Some Most Which What Who Why How When Where Mixed Lots Quite Of For In On At To With '
     'From Me Him Her Them Us Exec').split(' '), 1)
+# Surnames that are also everyday words ("Price, mostly"): found but left
+# unticked, so the text keeps its meaning unless you tick them. First names
+# are still hidden, matched with their capital letter.
+ORDINARY_NAMES = frozenset((
+    'Price Young King Brown Green White Black Wood Woods Hill Hall Bell Rich Long Little Bird Cook Baker Hope Field Ford '
+    'Lane Page Banks Hunt Gold Stone Marsh Sharp Swift Strong Wise Gray Grey Best Good Love Day Knight Church Chase Rice '
+    'Fish Lamb Bush Moss Reed Rush Brook Glass Steel Cross Story Major Power Ward Porter Turner Small Lord Bond Wall Parks '
+    'Street Cotton Hart Burns Hay Bloom Bright Sweet Noble Shepherd Summer Winter Spring Sterling Cash Rock Moon Lake '
+    'Brooks Hood Mason Carter Archer Butler Fisher Head Back Case Free Hand Holder').split(' '))
 ORG_SUFFIX = jsre(r'^(Ltd|Limited|plc|PLC|LLP|Inc|Group|Mutual|Council|Bank|Housing|Retail|Freight|Logistics|Components|'
                   r'Solicitors|Confectioners|University|College|School|Trust|Partners|Corporation|Associates|Agency|'
                   r'Foundation|Hospital|Society|Insurance|Holdings|Consulting|Systems|Labs|Studio|Studios|Media|Energy|'
@@ -1625,9 +1674,13 @@ def find_identifiers(p):
             title = _RE_TITLE.sub(lambda m: m.group(1) + m.group(2).upper(), lab)  # "jo fry" is also "Jo Fry"
             for l in [lab] + list(s.get('aliases') or []) + ([title] if title != lab else []):
                 add(l, 'speaker', rep, True, 'Speaker name')
-            for part in _RE_WSPLIT.split(title):
+            for pi, part in enumerate(_RE_WSPLIT.split(title)):
                 if jlen(part) >= 2 and _RE_NAME_PART.search(part) and not _in(COMMON_CAPS, part):
-                    add(part, 'speaker', rep, True, 'Part of a speaker name')
+                    if pi > 0 and part in ORDINARY_NAMES:
+                        add(part, 'speaker', rep, False, 'Part of a speaker name, but also an everyday word (\u201c'
+                            + part.lower() + '\u201d): tick it only if it always means the person')
+                    else:
+                        add(part, 'speaker', rep, True, 'Part of a speaker name')
     for t in p['transcripts']:
         for turn in t['turns']:
             txt = turn['text']
@@ -2303,10 +2356,30 @@ def locate_in(t, quote):
     return best
 
 
+_RE_BRACKETED = re.compile(r'\[[^\]]*\]')
+_RE_ALL_BRACKETED = re.compile(r'^\[[^\]]*\]\Z')
+
+
+def placeholder_gaps(p, quote):
+    """A quote copied from an anonymised coding pack holds "[redacted]" or
+    "P03" where the transcript holds the name: those become gaps, like "..."."""
+    q = _RE_BRACKETED.sub(' \u2026 ', js_string(quote) if quote else '')
+    reps = {}
+    for e in p.get('redactions') or []:
+        r = e.get('replacement')
+        if e.get('on') and r and not _RE_ALL_BRACKETED.search(js_string(r)):
+            reps[js_string(r)] = True
+    if reps:
+        lst = sorted(reps, key=cmp_key(lambda a, b: chain(jlen(b) - jlen(a), -1 if str_lt(a, b) else 1)))
+        q = re.sub('(?<![A-Za-z0-9])(?:' + '|'.join(re.escape(x) for x in lst) + ')(?![A-Za-z0-9])', ' \u2026 ', q)
+    return q
+
+
 def locate_quote(p, quote, tid=None):
     """Find a quote in the named transcript, or in any transcript if it is not
     there. Status: exact (score 1), near (0.85 or more), paraphrase (0.55 or
-    more) or missing."""
+    more) or missing. Placeholders from an anonymised copy count as gaps."""
+    quote = placeholder_gaps(p, quote)
     ref_t = transcript_by_id(p, tid) if tid else None
     res = None
     if ref_t:
@@ -2818,8 +2891,9 @@ def thematic_map(p, opts=None):
                        + num(nd['y']) + '" stroke="' + _hex(th['colour']) + '" stroke-width="2" stroke-opacity="0.7"/>')
     for th in themes:
         lines = wrap_words(th['name'] or 'Untitled theme', 16)
+        count = num(th['cases']) + ' of ' + num(n) + ' people'
         longest = js_max([jlen(ln) for ln in lines])
-        w = (longest if longest is not None else -math.inf) * 8.6 + 28
+        w = max((longest if longest is not None else -math.inf) * 8.6, jlen(count) * 6.4) + 28
         h = len(lines) * 19 + 32
         x, y = js_round(th['x'] - w / 2, 1), js_round(th['y'] - h / 2, 1)
         out.append('<g><rect x="' + num(js_round(x + 4, 1)) + '" y="' + num(js_round(y + 6, 1)) + '" width="'
@@ -2830,7 +2904,7 @@ def thematic_map(p, opts=None):
             out.append('<text x="' + num(th['x']) + '" y="' + num(js_round(y + 22 + i * 19, 1)) + '" text-anchor="middle" '
                        'fill="#0f1d38" font-size="16" font-weight="700">' + _xml_esc(ln) + '</text>')
         out.append('<text x="' + num(th['x']) + '" y="' + num(js_round(y + h - 9, 1)) + '" text-anchor="middle" '
-                   'fill="#2c2a12" font-size="12">' + num(th['cases']) + ' of ' + num(n) + ' people</text></g>')
+                   'fill="#2c2a12" font-size="12">' + count + '</text></g>')
     for nd in nodes:
         out.append('<circle cx="' + num(js_round(nd['x'] + 2, 1)) + '" cy="' + num(js_round(nd['y'] + 3, 1)) + '" r="'
                    + num(nd['r']) + '" fill="#0b1934" fill-opacity="0.45"/>')
@@ -3600,13 +3674,15 @@ def quote_check_csv(p):
              'Closest passage']]
     if not p.get('second'):
         return to_csv(rows)
+    anon = p['settings'].get('anonymise')
     for it in p['second']['items']:
         code = code_by_id(p, p['second']['codeMap'].get(it['theirCode']))
         t = transcript_by_id(p, it['tid']) if it.get('tid') else None
         cl = it.get('closest')
-        cl_text = segment_text(p, {'tid': cl['tid'], 'from': cl['from'], 'to': cl['to']}, False) \
+        cl_text = segment_text(p, {'tid': cl['tid'], 'from': cl['from'], 'to': cl['to']}, bool(anon)) \
             if cl and cl.get('tid') else ''
-        rows.append([it['line'], it['ref'], it['theirCode'], code['name'] if code else '(not mapped)', it['quote'],
+        rows.append([it['line'], redact(p, it['ref']) if anon else it['ref'], it['theirCode'],
+                     code['name'] if code else '(not mapped)', redact(p, it['quote']) if anon else it['quote'],
                      QUOTE_LABELS[it['status']] + (' (in a different transcript)' if it.get('elsewhere') else ''),
                      num_str(math_round(it['score'] * 100)) + '%', t['pid'] if t else '',
                      '' if it['status'] == 'exact' else cl_text])
@@ -3743,7 +3819,11 @@ def classify(name, text):
 
         def has(lst):
             return any(h in lst or any((' ' + l + ' ') in (' ' + h + ' ') for l in lst) for h in head)
-        has_code = has(['code', 'codes', 'sub theme', 'subtheme', 'node', 'label'])
+        has_code = has(['code', 'codes', 'sub theme', 'subtheme', 'node', 'nodes', 'label', 'labels', 'tag', 'tags'])
+        if not has_code and has(['name', 'title']) and has([
+                'definition', 'what we mean', 'what it means', 'include when', 'exclude when', 'inclusion criteria',
+                'exclusion criteria', 'use when', 'use it when', 'do not use when', 'keywords', 'trigger words']):
+            has_code = True
         has_quote = has(['quote', 'excerpt', 'supporting quote', 'extract', 'passage', 'coded text', 'evidence',
                          'verbatim'])
         if has_code and has_quote:

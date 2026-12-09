@@ -105,6 +105,18 @@ class AppTest(unittest.TestCase):
             with zipfile.ZipFile(out) as z:
                 self.assertIn('Skills and confidence gap', z.read('word/document.xml').decode('utf-8'))
             self.assertIn('Saved', page.inner_text('.done-panel'))
+            # The hero button now adds to your study rather than wiping it,
+            # and an empty file is refused without taking a P number.
+            self.assertEqual(page.inner_text('#start-own'), 'Add more interviews')
+            empty = os.path.join(tmp, 'a-empty.txt')
+            open(empty, 'w').close()
+            with page.expect_file_chooser() as chooser:
+                page.click('#start-own')
+            chooser.value.set_files([empty])
+            page.wait_for_selector('.import-log')
+            self.assertIn('The file is empty.', page.inner_text('.import-log'))
+            self.assertEqual(page.evaluate('ITW_UI.S.p.transcripts.map(function (t) { return t.pid + " " + t.file; })'), ['P01 interview-01.txt'])
+            self.assertEqual(page.evaluate('ITW_UI.S.p.segments.length'), 1)
         self.assertEqual(page.errors, [])
         page.close()
 
@@ -130,6 +142,13 @@ class AppTest(unittest.TestCase):
         phone.click('#tab-code')
         phone.click('#reader .sen[data-s="5"]')
         self.assertIn('open', phone.get_attribute('#palette', 'class'))
+        # With motion on, the codes sheet must sit inside the screen, not
+        # below it (a leftover transform on the step once trapped it).
+        phone.wait_for_timeout(700)
+        box = phone.locator('#palette').bounding_box()
+        self.assertGreater(box['height'], 100)
+        self.assertLessEqual(box['y'] + box['height'], 845)
+        self.assertGreaterEqual(box['y'], 0)
         phone.close()
 
 

@@ -18,17 +18,6 @@ _RE_ZIP = re.compile(r'\.zip\Z', re.I)
 _RE_DOCX = re.compile(r'\.docx\Z', re.I)
 _RE_ZIP_SKIP = re.compile(r'(^|/)(__MACOSX|\.)')
 _RE_ZIP_KEEP = re.compile(r'\.(vtt|srt|txt|md|markdown|docx|csv|tsv)\Z', re.I)
-_RE_CONTROL = re.compile('[\x00-\x08\x0e-\x1f\x7f\ufffd]')
-
-
-def looks_binary(text):
-    """Whether decoded text is really a picture, a PDF or a damaged file:
-    more than one character in twenty of the first 4,000 is a control
-    character or could not be decoded."""
-    head = text[:4000]
-    return bool(head) and len(_RE_CONTROL.findall(head)) * 20 > len(head)
-
-
 def read_folder_exact(folder, second_name=None):
     """The files of a folder exactly as tests/dump_model.js reads them."""
     files = []
@@ -110,9 +99,6 @@ def read_study_folder(folder, second=None, recursive=False):
                     add(f, os.path.join(full, f['name']))
                 continue
             data = raw if _RE_DOCX.search(n) else M.decode_bytes(raw)['text']
-            if not _RE_DOCX.search(n) and looks_binary(data):
-                problems.append((n, 'It is not a text file (it may be a picture, a PDF or a damaged file).'))
-                continue
             add({'name': n, 'data': data}, full)
     walk(folder, 0)
     return files, problems

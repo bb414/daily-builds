@@ -106,6 +106,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hero h1 { font-weight: 900; font-size: clamp(64px, 9.4vw, 132px); line-height: .9; letter-spacing: -.035em; margin: 0 0 26px; }
 .hero h1 .l2 { display: inline-block; position: relative; z-index: 0; color: var(--ink-dark); padding: 0 .08em; }
 .hero h1 .l2 svg { position: absolute; left: -.12em; right: -.1em; top: .06em; bottom: -.04em; width: calc(100% + .22em); height: 98%; z-index: -1; overflow: visible; }
+.hero .what { font-size: 16px; line-height: 1.45; max-width: 32em; margin: -12px 0 14px; color: var(--ink-2); font-weight: 600; letter-spacing: .005em; }
 .lead { font-size: clamp(19px, 1.7vw, 22px); line-height: 1.45; max-width: 30em; margin-bottom: 26px; color: var(--ink); }
 .lead strong { color: var(--hl-yellow); font-weight: 700; }
 .lead .pinkq { color: var(--hl-pink); }
@@ -121,7 +122,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ledge::after { content: ''; position: absolute; left: 0; right: 0; top: 9px; height: 1px; background: rgba(255, 255, 255, .55); }
 
 /* Step tabs hang from the ledge */
-.tabs { position: sticky; top: 0; z-index: 20; background: rgba(19, 39, 73, .94); border-bottom: 1px solid var(--line); backdrop-filter: none; }
+.tabs { position: sticky; top: 0; z-index: 20; background: var(--felt-well); border-bottom: 1px solid var(--line); backdrop-filter: none; }
 .tabs ol { list-style: none; margin: 0 auto; padding: 0 28px; max-width: 1240px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .tabs ol::-webkit-scrollbar { display: none; }
 .tabs li { flex: 1 1 auto; min-width: 0; }
@@ -146,7 +147,7 @@ main { padding: 44px 0 80px; }
 .view.on { display: block; }
 .view-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 28px; margin-bottom: 26px; }
 .view-head .sub { color: var(--ink-2); max-width: 46em; margin: 8px 0 0; }
-.enter { animation: rise .32s var(--ease-out) both; }
+.enter { animation: rise .32s var(--ease-out) backwards; }
 @keyframes rise { from { transform: translateY(10px); opacity: .001; } to { transform: none; opacity: 1; } }
 
 /* Footer */
@@ -246,7 +247,9 @@ table.grid td.n, table.grid th.n { text-align: right; font-variant-numeric: tabu
 .trow-detail ul { margin: 0; padding-left: 18px; }
 .trow-detail li { margin: 4px 0; font-size: 15px; }
 .speaker-line { display: flex; gap: 10px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
-.qline { font-style: italic; color: var(--ink); }
+.qline { font-style: italic; color: var(--ink); overflow-wrap: anywhere; }
+main { overflow-wrap: break-word; }
+main p, main li, main blockquote { overflow-wrap: anywhere; }
 .anon-table td { vertical-align: middle; }
 .anon-table input[type="text"] { min-height: 38px; padding: 6px 9px; max-width: 220px; }
 .anon-table td .also { display: block; font-size: 13px; color: var(--ink-3); }
@@ -493,6 +496,10 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   #print-area .pb { break-before: page; }
 }
 
+.th-x { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.iconbtn { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.iconbtn:hover, .iconbtn:focus-visible { background: var(--felt-3); color: var(--ink); }
+
 @media (max-width: 900px) {
   .hero .wrap { grid-template-columns: 1fr; min-height: 0; padding-top: 26px; gap: 0; }
   .hero-copy { padding-bottom: 8px; }
@@ -538,13 +545,14 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   <div class="wrap">
     <div class="hero-copy">
       <h1 id="hero-title">In their <span class="l2"><svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><path d="M6 30 C 60 18, 150 22, 296 14 L 292 86 C 200 92, 90 96, 2 88 Z" fill="#f6ea4b"/><path d="M10 34 C 90 26, 200 26, 290 20" stroke="#fff6a0" stroke-width="5" fill="none" opacity=".7"/></svg>words</span></h1>
+      <p class="what">Code interview transcripts into themes, check every quote and a second coder&rsquo;s agreement, and draft the findings. Offline, in one page.</p>
       <p class="lead" id="hero-lead">In the 8 sample interviews, <strong>7 of 8 people</strong> talk about benefits nobody could measure, and <strong class="pinkq">3 of the 43 quotes</strong> an AI assistant pulled out are not in any transcript.</p>
       <div class="cta-row">
-        <button class="btn primary big" type="button" data-act="start-own">Code your own interviews</button>
+        <button class="btn primary big" type="button" data-act="start-own" id="start-own">Code your own interviews</button>
         <button class="linkbtn" type="button" data-act="open-project">Open a saved project</button>
         <button class="linkbtn" type="button" data-act="load-sample" id="back-to-sample" hidden>Look at the sample again</button>
       </div>
-      <p class="fine">The interviews, people and organisations in the sample are invented. Your own files are read on this page and never leave your device.</p>
+      <p class="fine" id="hero-fine">The interviews, people and organisations in the sample are invented. Your own files are read on this page and never leave your device.</p>
     </div>
     <div class="hero-art" aria-hidden="true">
       <svg viewBox="0 0 640 470" role="presentation">
@@ -1520,8 +1528,29 @@ var ITW = (function () {
   // once at the end, rather than looking for names across the whole study each time.
   function refreshIdentifiers(p) { p.redactions = mergeRedactions(p.redactions, findIdentifiers(p)); }
 
+  function userError(msg) { var e = new Error(msg); e.user = true; return e; }
+
+  // Why a file cannot be a transcript, or '' if it may be one: catches
+  // pictures and PDFs renamed to .txt or .docx, and empty files.
+  var RE_CONTROL = /[\u0000-\u0008\u000e-\u001f\u007f\ufffd]/g;
+  function fileProblem(name, input) {
+    var bytes = typeof input === 'string' ? null : input;
+    var head = bytes ? String.fromCharCode.apply(null, Array.prototype.slice.call(bytes, 0, 8)) : String(input || '').slice(0, 8);
+    if (/^%PDF/.test(head)) return 'This is a PDF, whatever its name says. Save it as Word (.docx) or plain text (.txt) from your PDF reader, or copy the text and use Paste a transcript.';
+    if (/^[\u0089\u2030\ufffd]PNG|^\u00ff\u00d8\u00ff|^\ufffd\ufffd\ufffd|^GIF8/.test(head)) return 'This is a picture, not text. Transcripts need to be text: .vtt, .srt, .txt, .md, .docx or .csv.';
+    if (/\.docx$/i.test(String(name || ''))) return bytes && bytes.length && !/^PK/.test(head) ? 'This is not a Word file inside, whatever its name says. Open it and save it again as .docx or plain text.' : '';
+    var text = bytes ? decodeBytes(bytes).text : String(input || '');
+    if (!text.trim()) return 'The file is empty.';
+    var h = text.slice(0, 4000), bad = h.match(RE_CONTROL);
+    if (bad && bad.length * 20 > h.length) return 'It is not a text file (it may be a picture, a PDF or a damaged file).';
+    return '';
+  }
+
   function addTranscript(p, name, input, opts) {
+    var problem = fileProblem(name, input);
+    if (problem) throw userError(problem);
     var t = parseTranscript(name, input);
+    if (!t.turns.length && !t.skipped.length) throw userError('No speech found in this file, so it was not added.');
     // Ids are never reused, so notes and decisions about a removed transcript cannot attach to a new one.
     var top = p.seq || 0;
     p.transcripts.forEach(function (x) { var k = +String(x.id).slice(1); if (k > top) top = k; });
@@ -1558,11 +1587,11 @@ var ITW = (function () {
   // ------------------------------------------------------------------
   var CODEBOOK_COLS = [
     ['code', ['code', 'code name', 'codes', 'name', 'label', 'sub theme', 'subtheme', 'node', 'tag', 'nodes', 'tags', 'labels', 'names', 'sub themes', 'subthemes']],
-    ['theme', ['theme', 'category', 'parent', 'group', 'parent code', 'main theme', 'family']],
-    ['definition', ['definition', 'description', 'meaning', 'what it means', 'explanation']],
-    ['include', ['include when', 'include', 'inclusion', 'inclusion criteria', 'when to use', 'use when']],
-    ['exclude', ['exclude when', 'exclude', 'exclusion', 'exclusion criteria', 'when not to use', 'do not use when']],
-    ['keywords', ['keywords', 'key words', 'terms', 'search terms', 'cue words', 'examples', 'example words']],
+    ['theme', ['theme', 'category', 'parent', 'group', 'parent code', 'main theme', 'family', 'area', 'domain', 'parent theme', 'overarching theme', 'cluster']],
+    ['definition', ['definition', 'description', 'meaning', 'what it means', 'explanation', 'what we mean', 'what this means', 'what it covers', 'scope']],
+    ['exclude', ['exclude when', 'exclude', 'exclusion', 'exclusion criteria', 'when not to use', 'do not use when', 'do not use', 'dont use when', 'not when']],
+    ['include', ['include when', 'include', 'inclusion', 'inclusion criteria', 'when to use', 'use when', 'use it when', 'use for']],
+    ['keywords', ['keywords', 'key words', 'terms', 'search terms', 'cue words', 'examples', 'example words', 'trigger words', 'triggers', 'indicators', 'signal words']],
     ['colour', ['colour', 'color', 'highlighter']]
   ];
 
@@ -1573,6 +1602,10 @@ var ITW = (function () {
     if (!rows.length) return cb;
     var cols = guessColumns(rows[0], CODEBOOK_COLS);
     if (cols.code < 0) { warnings.push({ line: 1, text: rows[0].join(', '), reason: 'No column that looks like code names (Code, Name or Label).' }); return cb; }
+    var usedCols = dict();
+    CODEBOOK_COLS.forEach(function (f) { if (cols[f[0]] >= 0) usedCols[cols[f[0]]] = true; });
+    var ignored = rows[0].filter(function (h, i) { return !usedCols[i] && squash(h); }).map(squash);
+    if (ignored.length) warnings.push({ line: 1, text: ignored.join(', '), reason: (ignored.length === 1 ? 'This column was' : 'These columns were') + ' not used. Rename to Theme, Code, Definition, Include when, Exclude when or Keywords to bring ' + (ignored.length === 1 ? 'it' : 'them') + ' in.' });
     var themeIds = dict(), codeIds = dict(), byName = dict();
     function theme(name, colour) {
       var n = squash(name) || 'Ungrouped';
@@ -1828,6 +1861,14 @@ var ITW = (function () {
    'Head Director Manager Operations Finance Officer Chief Lead Team Board Group Council Committee Department Service Services Customer Digital Innovation Transformation Practice Partner Partners ' +
    'Excel Word Teams Zoom Google Microsoft ChatGPT Copilot Gemini Python SQL CRM API GDPR DPIA COVID Sure Thanks Thank Okay Right Honestly Actually Basically Absolutely Definitely Obviously ' +
    'Not Nobody Everyone Everything Some Most Which What Who Why How When Where Mixed Lots Quite Of For In On At To With From Me Him Her Them Us Exec').split(' ').forEach(function (w) { COMMON_CAPS[w] = 1; });
+  // Surnames that are also everyday words ("Price, mostly"): found but left
+  // unticked, so the text keeps its meaning unless you tick them. First names
+  // are still hidden, matched with their capital letter.
+  var ORDINARY_NAMES = dict();
+  ('Price Young King Brown Green White Black Wood Woods Hill Hall Bell Rich Long Little Bird Cook Baker Hope Field Ford Lane Page Banks ' +
+   'Hunt Gold Stone Marsh Sharp Swift Strong Wise Gray Grey Best Good Love Day Knight Church Chase Rice Fish Lamb Bush Moss Reed Rush Brook Glass Steel Cross Story Major Power ' +
+   'Ward Porter Turner Small Lord Bond Wall Parks Street Cotton Hart Burns Hay Bloom Bright Sweet Noble Shepherd Summer Winter Spring Sterling Cash Rock Moon ' +
+   'Lake Brooks Hood Mason Carter Archer Butler Fisher Head Back Case Free Hand Holder').split(' ').forEach(function (w) { ORDINARY_NAMES[w] = 1; });
   var ORG_SUFFIX = /^(Ltd|Limited|plc|PLC|LLP|Inc|Group|Mutual|Council|Bank|Housing|Retail|Freight|Logistics|Components|Solicitors|Confectioners|University|College|School|Trust|Partners|Corporation|Associates|Agency|Foundation|Hospital|Society|Insurance|Holdings|Consulting|Systems|Labs|Studio|Studios|Media|Energy|Foods|Pharma|Capital|Partnership|Association|Club|Union|Company|Co)$/;
 
   function findIdentifiers(p) {
@@ -1844,8 +1885,11 @@ var ITW = (function () {
         var rep = speakerName(p, t, s.id, true);
         var title = s.label.replace(/(^|[\s\-'])([a-z\u00e0-\u024f])/g, function (m, a, b) { return a + b.toUpperCase(); });
         [s.label].concat(s.aliases || [], title !== s.label ? [title] : []).forEach(function (l) { add(l, 'speaker', rep, true, 'Speaker name'); });
-        title.split(/\s+/).forEach(function (part) {
-          if (part.length >= 2 && /^[A-Z\u00c0-\u00de][A-Za-z\u00e0-\u024f'\u2019\-]*[a-z\u00e0-\u024f][A-Za-z\u00e0-\u024f'\u2019\-]*$/.test(part) && !COMMON_CAPS[part]) add(part, 'speaker', rep, true, 'Part of a speaker name');
+        title.split(/\s+/).forEach(function (part, pi) {
+          if (part.length >= 2 && /^[A-Z\u00c0-\u00de][A-Za-z\u00e0-\u024f'\u2019\-]*[a-z\u00e0-\u024f][A-Za-z\u00e0-\u024f'\u2019\-]*$/.test(part) && !COMMON_CAPS[part]) {
+            if (pi > 0 && ORDINARY_NAMES[part]) add(part, 'speaker', rep, false, 'Part of a speaker name, but also an everyday word (\u201c' + part.toLowerCase() + '\u201d): tick it only if it always means the person');
+            else add(part, 'speaker', rep, true, 'Part of a speaker name');
+          }
         });
       });
     });
@@ -2288,7 +2332,19 @@ var ITW = (function () {
     return best;
   }
 
+  // A quote copied from an anonymised coding pack holds "[redacted]" or "P03"
+  // where the transcript holds the name: treat those as gaps, like "...".
+  function placeholderGaps(p, quote) {
+    var q = String(quote || '').replace(/\[[^\]]*\]/g, ' \u2026 ');
+    var reps = dict();
+    (p.redactions || []).forEach(function (e) { if (e.on && e.replacement && !/^\[[^\]]*\]$/.test(e.replacement)) reps[e.replacement] = true; });
+    var list = Object.keys(reps).sort(function (a, b) { return b.length - a.length || (a < b ? -1 : 1); });
+    if (list.length) q = q.replace(new RegExp('(?<![A-Za-z0-9])(?:' + list.map(escapeRe).join('|') + ')(?![A-Za-z0-9])', 'g'), ' \u2026 ');
+    return q;
+  }
+
   function locateQuote(p, quote, tid) {
+    quote = placeholderGaps(p, quote);
     var order = p.transcripts.slice();
     var res = null, refT = tid ? transcriptById(p, tid) : null;
     if (refT) {
@@ -2612,12 +2668,13 @@ var ITW = (function () {
       th.codes.forEach(function (c) { var nd = pos[c.id]; out.push('<line x1="' + th.x + '" y1="' + th.y + '" x2="' + nd.x + '" y2="' + nd.y + '" stroke="' + (HEX[th.colour] || HEX.yellow) + '" stroke-width="2" stroke-opacity="0.7"/>'); });
     });
     themes.forEach(function (th) {
-      var lines = wrapWords(th.name || 'Untitled theme', 16), w = Math.max.apply(null, lines.map(function (l) { return l.length; })) * 8.6 + 28, h = lines.length * 19 + 32;
+      var lines = wrapWords(th.name || 'Untitled theme', 16), count = th.cases + ' of ' + n + ' people';
+      var w = Math.max(Math.max.apply(null, lines.map(function (l) { return l.length; })) * 8.6, count.length * 6.4) + 28, h = lines.length * 19 + 32;
       var x = round(th.x - w / 2, 1), y = round(th.y - h / 2, 1);
       out.push('<g><rect x="' + round(x + 4, 1) + '" y="' + round(y + 6, 1) + '" width="' + round(w, 1) + '" height="' + h + '" rx="4" fill="#0b1934" fill-opacity="0.45"/>');
       out.push('<rect x="' + x + '" y="' + y + '" width="' + round(w, 1) + '" height="' + h + '" rx="4" fill="' + (HEX[th.colour] || HEX.yellow) + '"/>');
       lines.forEach(function (l, i) { out.push('<text x="' + th.x + '" y="' + round(y + 22 + i * 19, 1) + '" text-anchor="middle" fill="#0f1d38" font-size="16" font-weight="700">' + xmlEsc(l) + '</text>'); });
-      out.push('<text x="' + th.x + '" y="' + round(y + h - 9, 1) + '" text-anchor="middle" fill="#2c2a12" font-size="12">' + th.cases + ' of ' + n + ' people</text></g>');
+      out.push('<text x="' + th.x + '" y="' + round(y + h - 9, 1) + '" text-anchor="middle" fill="#2c2a12" font-size="12">' + count + '</text></g>');
     });
     nodes.forEach(function (nd) {
       out.push('<circle cx="' + round(nd.x + 2, 1) + '" cy="' + round(nd.y + 3, 1) + '" r="' + nd.r + '" fill="#0b1934" fill-opacity="0.45"/>');
@@ -3096,11 +3153,12 @@ var ITW = (function () {
     var rows = [['Line', 'Their reference', 'Their code', 'Your code', 'Quote', 'Found', 'Similarity', 'In transcript', 'Closest passage']];
     if (!p.second) return toCsv(rows);
     var LBL = { exact: 'Word for word', near: 'Nearly word for word', paraphrase: 'Paraphrased', missing: 'Not in any transcript' };
+    var anon = p.settings.anonymise;
     p.second.items.forEach(function (it) {
       var code = codeById(p, p.second.codeMap[it.theirCode]);
       var t = it.tid ? transcriptById(p, it.tid) : null;
-      var cl = it.closest && it.closest.tid ? segmentText(p, { tid: it.closest.tid, from: it.closest.from, to: it.closest.to }, false) : '';
-      rows.push([it.line, it.ref, it.theirCode, code ? code.name : '(not mapped)', it.quote, LBL[it.status] + (it.elsewhere ? ' (in a different transcript)' : ''), Math.round(it.score * 100) + '%', t ? t.pid : '', it.status === 'exact' ? '' : cl]);
+      var cl = it.closest && it.closest.tid ? segmentText(p, { tid: it.closest.tid, from: it.closest.from, to: it.closest.to }, anon) : '';
+      rows.push([it.line, anon ? redact(p, it.ref) : it.ref, it.theirCode, code ? code.name : '(not mapped)', anon ? redact(p, it.quote) : it.quote, LBL[it.status] + (it.elsewhere ? ' (in a different transcript)' : ''), Math.round(it.score * 100) + '%', t ? t.pid : '', it.status === 'exact' ? '' : cl]);
     });
     return toCsv(rows);
   }
@@ -3237,7 +3295,8 @@ var ITW = (function () {
       var rows = parseCsv(text || '');
       var head = (rows[0] || []).map(normKey);
       function has(list) { return head.some(function (h) { return list.indexOf(h) >= 0 || list.some(function (l) { return (' ' + h + ' ').indexOf(' ' + l + ' ') >= 0; }); }); }
-      var hasCode = has(['code', 'codes', 'sub theme', 'subtheme', 'node', 'label']);
+      var hasCode = has(['code', 'codes', 'sub theme', 'subtheme', 'node', 'nodes', 'label', 'labels', 'tag', 'tags']);
+      if (!hasCode && has(['name', 'title']) && has(['definition', 'what we mean', 'what it means', 'include when', 'exclude when', 'inclusion criteria', 'exclusion criteria', 'use when', 'use it when', 'do not use when', 'keywords', 'trigger words'])) hasCode = true;
       var hasQuote = has(['quote', 'excerpt', 'supporting quote', 'extract', 'passage', 'coded text', 'evidence', 'verbatim']);
       if (hasCode && hasQuote) return 'coding';
       if (hasCode && has(['transcript', 'participant', 'file', 'interview', 'source', 'document', 'respondent']) && !has(['definition', 'description', 'theme', 'keywords', 'include', 'exclude'])) return 'coding';
@@ -3293,7 +3352,7 @@ var ITW = (function () {
     parseCodebook: parseCodebook, mergeCodebook: mergeCodebook, addTheme: addTheme, addCode: addCode, mergeCodes: mergeCodes, deleteCode: deleteCode, deleteTheme: deleteTheme, codeById: codeById, themeById: themeById,
     addCoding: addCoding, removeCoding: removeCoding, normaliseSegments: normaliseSegments, sentenceIndex: sentenceIndex, segmentText: segmentText, segKey: segKey,
     stem: stem, tokens: tokens, suggestions: suggestions, acceptSuggestion: acceptSuggestion, rejectSuggestion: rejectSuggestion,
-    findIdentifiers: findIdentifiers, mergeRedactions: mergeRedactions, redact: redact, addRedaction: addRedaction, speakerName: speakerName,
+    fileProblem: fileProblem, findIdentifiers: findIdentifiers, mergeRedactions: mergeRedactions, redact: redact, addRedaction: addRedaction, speakerName: speakerName,
     resolveRef: resolveRef, parseAttributes: parseAttributes, caseOrder: caseOrder,
     codeStats: codeStats, themeStats: themeStats, matrix: matrix, cooccurrence: cooccurrence, groupCompare: groupCompare, saturation: saturation, interviewChecks: interviewChecks,
     matchTokens: matchTokens, locateQuote: locateQuote, parseCodingFile: parseCodingFile, mapCodeName: mapCodeName, importOwnCoding: importOwnCoding, importSecondCoder: importSecondCoder,
@@ -3453,7 +3512,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       return M.classify(f.name, typeof f.data === 'string' ? f.data : '');
     });
     var order = { project: 0, transcript: 1, codebook: 2, participants: 3, guide: 3, coding: 4, second: 5, unknown: 6, error: 7 };
-    var idx = files.map(function (f, i) { return i; }).sort(function (a, b) { return order[kinds[a]] - order[kinds[b]] || a - b; });
+    // Transcripts in name order, as the companion reads a folder, so P numbers match.
+    function byName(a, b) { return kinds[a] !== 'transcript' ? 0 : files[a].name < files[b].name ? -1 : files[a].name > files[b].name ? 1 : 0; }
+    var idx = files.map(function (f, i) { return i; }).sort(function (a, b) { return order[kinds[a]] - order[kinds[b]] || byName(a, b) || a - b; });
     var needIds = false;
     idx.forEach(function (i) {
       var f = files[i], kind = kinds[i];
@@ -3492,7 +3553,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
         if (kind === 'coding') {
           var res = M.importOwnCoding(S.p, f.data);
           var miss = res.results.filter(function (x) { return x.status === 'paraphrase' || x.status === 'missing'; });
-          report.push({ file: f.name, kind: 'your coding', note: plural(res.added, 'excerpt') + ' placed in the transcripts', warnings: res.warnings.map(function (w) { return 'Row ' + w.line + ': ' + w.reason; }).concat(miss.map(function (x) { return 'Row ' + x.line + ': not found word for word, so not placed: “' + x.quote.slice(0, 70) + '…”'; })) });
+          report.push({ file: f.name, kind: 'your coding', note: plural(res.added, 'excerpt') + ' placed in the transcripts', warnings: res.warnings.map(function (w) { return 'Row ' + w.line + ': ' + w.reason; }).concat(miss.map(function (x) { return 'Row ' + x.line + ': not found word for word, so not placed: \u201c' + x.quote.slice(0, 70) + '\u2026\u201d'; })) });
           return;
         }
         if (kind === 'second' && /\.json$/i.test(f.name)) {
@@ -3509,15 +3570,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
         if (/\.(pdf|doc|rtf|pages|odt)$/i.test(f.name)) { report.push({ file: f.name, kind: 'skipped', note: 'This kind of file cannot be read here. Save it as Word (.docx) or plain text (.txt), or copy the text and use Paste a transcript.', bad: true }); return; }
         report.push({ file: f.name, kind: 'skipped', note: 'Not a file this tool reads. It takes transcripts (.vtt, .srt, .txt, .md, .docx, .csv), a codebook, participant details, coding tables and saved projects.', bad: true });
       } catch (e) {
-        var why = /\.docx$/i.test(f.name) ? 'Could not open this Word file. It may be damaged or password-protected: open it in Word, save it again as .docx (or as plain text) and try once more.' : e.message;
+        var why = !e.user && /\.docx$/i.test(f.name) ? 'Could not open this Word file. It may be damaged or password-protected: open it in Word, save it again as .docx (or as plain text) and try once more.' : e.message;
         report.push({ file: f.name, kind: 'error', note: why, bad: true });
       }
     });
     if (needIds) M.refreshIdentifiers(S.p);
-    S.lastImport = report;
+    S.lastImport = intent === 'second' ? null : report;
     changed();
     var bad = report.filter(function (r) { return r.bad || r.kind === 'error'; }).length;
-    toast(plural(files.length, 'file') + ' read' + (bad ? ', ' + bad + ' could not be used: see the list' : '') + '.');
+    var good = Math.max(0, files.length - bad);
+    toast(!bad ? plural(files.length, 'file') + ' read.' : !good ? (bad === 1 ? 'That file' : 'Those ' + bad + ' files') + ' could not be used: see the list.' : plural(good, 'file') + ' read, ' + bad + ' could not be used: see the list.');
   }
 
   function pickFiles(input, intent) {
@@ -3540,6 +3602,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var p = S.p, n = p.transcripts.length, lead = $('#hero-lead');
     var back = $('#back-to-sample');
     if (back) back.hidden = S.sample;
+    var own = $('#start-own'); if (own) own.textContent = S.sample ? 'Code your own interviews' : 'Add more interviews';
+    var fine = $('#hero-fine'); if (fine) fine.textContent = S.sample ? 'The interviews, people and organisations in the sample are invented. Your own files are read on this page and never leave your device.' : 'Your files are read on this page and never leave your device. Your study is saved in this browser as you work.';
     $('#study-name').value = p.name;
     if (!n) { lead.innerHTML = 'Drop in your interview transcripts from Teams, Zoom, Otter, Word or typed notes, and <strong>code them into themes</strong> you can defend, with the quotes to prove it.'; return; }
     var st = M.codeStats(p), best = null;
@@ -3547,7 +3611,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var q = M.quoteCheck(p);
     var where = S.sample ? 'In the ' + n + ' sample interviews' : 'In your ' + plural(n, 'interview');
     var parts = [];
-    if (best) parts.push(where + ', <strong>' + st[best.id].caseCount + ' of ' + n + ' people</strong> raise “' + esc(best.name) + '”');
+    if (best) parts.push(where + ', <strong>' + st[best.id].caseCount + ' of ' + n + ' people</strong> raise \u201c' + esc(best.name) + '\u201d');
     else parts.push(where + ', ' + plural(p.transcripts.reduce(function (a, t) { return a + t.words; }, 0), 'word') + ' are ready to code');
     if (p.second && q.total) parts.push('<strong class="pinkq">' + q.missing + ' of the ' + q.total + ' quotes</strong> ' + (S.sample ? 'an AI assistant' : 'your second coder') + ' pulled out ' + (q.missing === 1 ? 'is' : 'are') + ' not in any transcript');
     lead.innerHTML = parts.join(', and ') + '.';
@@ -3571,6 +3635,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   }
 
   function setView(v, focus) {
+    if (S.view === 'transcripts' && v !== 'transcripts') S.lastImport = null;
     S.view = v;
     $$('.view').forEach(function (el) { el.classList.toggle('on', el.id === 'v-' + v); });
     updateTabs();
@@ -3591,7 +3656,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     if (v === 'code' && !S.q) return pr.doneTranscripts === pr.transcripts ? go('themes', 'Next: see the themes', 'Every interview is marked as coded.') : '';
     if (v === 'themes') return go(p.guide && p.guide.length ? 'questions' : 'second', p.guide && p.guide.length ? 'Next: answers by question' : 'Next: check with a second coder', 'Optional steps before you write up.');
     if (v === 'questions') return go('second', 'Next: check with a second coder', 'Optional, and worth it for a dissertation.');
-    if (v === 'second') return go('write', 'Next: write up', pr.openDisagreements ? plural(pr.openDisagreements, 'disagreement') + ' still open.' : 'Agreement checked.');
+    if (v === 'second') return go('write', 'Next: write up', !S.p.second ? 'A second coder is optional.' : pr.openDisagreements ? plural(pr.openDisagreements, 'disagreement') + ' still open.' : 'Agreement checked.');
     return '';
   }
 
@@ -3601,9 +3666,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var scroll = window.scrollY;
     el.innerHTML = fn() + nextStep();
     if (entering && !reduceMotion) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+    else el.classList.remove('enter');
     if (AFTER[S.view]) AFTER[S.view](el);
     if (!entering) window.scrollTo(0, scroll);
   }
+
+  document.addEventListener('animationend', function (e) { if (e.target.classList && e.target.classList.contains('enter')) e.target.classList.remove('enter'); });
 
   var VIEWS = {}, AFTER = {}, ACT = {}, CHANGE = {}, INPUT = {};
 
@@ -3620,7 +3688,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     if (n) {
       h += '<div><div class="lead-figure"><span class="big num">' + n + '</span><span class="what">' + (n === 1 ? 'interview' : 'interviews') + ' read from ' + plural(Object.keys(formats).length, 'kind') + ' of file: ' + words.toLocaleString('en-GB') + ' words' + (mins ? ', about ' + Math.round(mins) + ' minutes of talk' : '') + '.</span></div>';
       var pr = M.progress(p);
-      h += '<p class="muted" style="margin-top:14px">' + (pr.identifiersToReview ? '<b class="flag">' + plural(pr.identifiersToReview, 'name or detail') + '</b> still to check before you share anything. ' : 'Every name and detail found has been checked. ') +
+      h += '<p class="muted" style="margin-top:14px">' + (pr.identifiersToReview ? '<b class="flag">' + plural(pr.identifiersToReview, 'name or detail', 'names or details') + '</b> still to check before you share anything. ' : 'Every name and detail found has been checked. ') +
         (S.sample ? 'Each sample file is a different layout: Teams and Zoom captions, an Otter export, a Teams Word file, SubRip, a Meet transcript, Markdown notes and a messy typed transcript.' : '') + '</p></div>';
     } else h += '<div><div class="lead-figure"><span class="big num">0</span><span class="what">interviews so far. Add the transcripts for your study; you can add more at any time.</span></div><p class="muted" style="margin-top:14px">Start with the files your recording tool gave you. Names, organisations and contact details are found for you so you can hide them.</p></div>';
     h += '<div class="drop" id="drop" data-drop="any"><span class="pinhead" aria-hidden="true"></span><h3>Drop interview files here</h3>' +
@@ -3656,7 +3724,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var issues = c.flags.length + t.warnings.length;
     var ip = Math.round(c.interviewerShare * 100);
     var h = '<li class="trow"><div class="trow-main"><span class="pid">' + esc(t.pid) + '</span>' +
-      '<div><div class="tname">' + esc(anon() ? (S.p.attributes.names.filter(function (n) { return !/date/i.test(n) && t.attrs[n]; }).slice(0, 2).map(function (n) { return t.attrs[n]; }).join(', ') || 'Participant ' + t.pid.slice(1)) : t.name) + '</div><div class="tfile">' + esc(anon() ? t.formatLabel : t.file) + '</div></div>' +
+      '<div><div class="tname">' + esc(anon() ? (S.p.attributes.names.filter(function (n) { return !/date/i.test(n) && t.attrs[n]; }).slice(0, 2).map(function (n) { return n + ': ' + t.attrs[n]; }).join(' \u00b7 ') || 'Participant ' + t.pid.slice(1)) : t.name) + '</div><div class="tfile">' + esc(anon() ? t.formatLabel : t.file) + '</div></div>' +
       '<div class="fmt small muted">' + plural(t.turns.length, 'turn') + ', ' + t.words.toLocaleString('en-GB') + ' words' + (t.lastTime ? ', ' + Math.round(t.lastTime / 60) + ' min' : '') + '<br>' + esc(anon() ? '' : t.formatLabel) + '</div>' +
       '<div class="talk" title="Interviewer ' + ip + '% of words"><div class="talkbar"><span class="ti" style="width:' + ip + '%"></span><span class="tp" style="width:' + (100 - ip) + '%"></span></div><span class="small muted">Interviewer ' + ip + '% of words</span></div>' +
       '<div class="row">' + (issues ? '<span class="chip warn">' + plural(issues, 'thing') + ' to check</span>' : '<span class="chip ok">Looks fine</span>') +
@@ -3665,17 +3733,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       h += '<div class="trow-detail"><div><h4>Who is who</h4>';
       t.speakers.forEach(function (s) {
         h += '<div class="speaker-line"><span>' + esc(anon() ? M.speakerName(S.p, t, s.id, true) : s.label) + '</span><span class="small muted">' + plural(s.turns, 'turn') + ', ' + s.words + ' words</span>' +
-          '<label class="sr" for="role-' + t.id + s.id + '">Role of ' + esc(s.label) + '</label><select class="inline" id="role-' + t.id + s.id + '" data-change="role" data-tid="' + t.id + '" data-sid="' + s.id + '">' +
+          '<label class="sr" for="role-' + t.id + s.id + '">Role of ' + esc(anon() ? M.speakerName(S.p, t, s.id, true) : s.label) + '</label><select class="inline" id="role-' + t.id + s.id + '" data-change="role" data-tid="' + t.id + '" data-sid="' + s.id + '">' +
           ['interviewer', 'participant', 'other'].map(function (r) { return '<option value="' + r + '"' + (s.role === r ? ' selected' : '') + '>' + (r === 'other' ? 'Someone else' : r[0].toUpperCase() + r.slice(1)) + '</option>'; }).join('') + '</select></div>';
       });
-      if (t.decisions.length) h += '<ul>' + t.decisions.map(function (d) { return '<li class="muted">' + esc(show(d)) + '</li>'; }).join('') + '</ul>';
+      if (t.decisions.length) h += '<ul>' + t.decisions.map(function (d) {
+        if (anon() && /as the same person as/.test(d)) d = 'Joined ' + (d.match(/\u201c/g) || []).length + ' spellings of one speaker\u2019s name. Untick Show pseudonyms above to see them.';
+        return '<li class="muted">' + esc(show(d)) + '</li>'; }).join('') + '</ul>';
       h += '<p class="help">Only participant sentences are counted when you compare coders.</p>';
       h += '<button class="linkbtn" type="button" data-act="remove-transcript" data-id="' + t.id + '">Remove this transcript</button></div>';
       h += '<div><h4>How the interview was run</h4>';
       if (!c.flags.length) h += '<p class="muted small">No leading or double questions found, and the interviewer kept to ' + ip + '% of the words.</p>';
       else h += '<ul>' + c.flags.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
-      c.leading.forEach(function (l) { h += '<p class="small"><span class="qline">“' + esc(show(l.text)) + '”</span><br><span class="muted">' + esc(l.reason) + '. Treat the answer that follows with care.</span></p>'; });
-      c.doubles.forEach(function (l) { h += '<p class="small"><span class="qline">“' + esc(show(l.text)) + '”</span><br><span class="muted">Asks two things at once, so it is hard to tell which part the answer is about.</span></p>'; });
+      c.leading.forEach(function (l) { h += '<p class="small"><span class="qline">\u201c' + esc(show(l.text)) + '\u201d</span><br><span class="muted">' + esc(l.reason) + '. Treat the answer that follows with care.</span></p>'; });
+      c.doubles.forEach(function (l) { h += '<p class="small"><span class="qline">\u201c' + esc(show(l.text)) + '\u201d</span><br><span class="muted">Asks two things at once, so it is hard to tell which part the answer is about.</span></p>'; });
       h += '<p class="help">' + c.questions + ' questions, ' + pct(c.closedShare) + ' of them closed (yes or no).</p></div>';
       var skipped = t.skipped.concat(t.warnings.map(function (w) { return { text: '', reason: w.reason }; }));
       h += '<div><h4>Lines not read as speech</h4>' + (skipped.length ? '<ul>' + skipped.slice(0, 12).map(function (s) { return '<li class="small">' + (s.text ? '<span class="qline">' + esc(show(s.text).slice(0, 90)) + '</span>: ' : '') + '<span class="muted">' + esc(s.reason) + '</span></li>'; }).join('') + '</ul>' : '<p class="muted small">Every line was read as speech.</p>') + '</div>';
@@ -3715,7 +3785,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     h += '<p class="sub">Details such as role, sector or outcome let you compare groups on the Themes step and label quotes in the write-up. Match rows by name, file or P number.</p>';
     if (!names.length) h += '<div class="empty">No details yet. Import a CSV with one row per participant, or add a column here.</div>';
     else {
-      h += '<div class="scroll-x"><table class="grid attr-table"><thead><tr><th>Participant</th>' + names.map(function (n) { return '<th>' + esc(n) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      h += '<div class="scroll-x"><table class="grid attr-table"><thead><tr><th>Participant</th>' + names.map(function (n, j) { return '<th><span class="th-x">' + esc(n) + '<button type="button" class="iconbtn" data-act="attr-del" data-j="' + j + '" aria-label="Remove the ' + esc(n) + ' column">' + ICON.x + '</button></span></th>'; }).join('') + '</tr></thead><tbody>';
       p.transcripts.forEach(function (t) {
         h += '<tr><th>' + esc(t.pid) + ' <span class="small muted">' + esc(anon() ? '' : t.name) + '</span></th>' + names.map(function (n, j) { return '<td><input type="text" aria-label="' + esc(n) + ' for ' + esc(t.pid) + '" data-change="attr" data-tid="' + t.id + '" data-attr="' + j + '" value="' + esc(t.attrs[n] || '') + '"></td>'; }).join('') + '</tr>';
       });
@@ -3749,7 +3819,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var v = $('#add-red').value;
     if (!v.trim()) return;
     var e = M.addRedaction(S.p, v, '[redacted]');
-    toast('“' + v.trim() + '” will be hidden (' + plural(e.count, 'place') + ').');
+    toast('\u201c' + v.trim() + '\u201d will be hidden (' + plural(e.count, 'place') + ').');
+    changed();
+  };
+  ACT['attr-del'] = function (b) {
+    var n = S.p.attributes.names[+b.getAttribute('data-j')];
+    if (n === undefined) return;
+    var filled = S.p.transcripts.filter(function (t) { return t.attrs[n]; }).length;
+    if (filled && !window.confirm('Remove the \u201c' + n + '\u201d column and the ' + filled + ' value' + (filled === 1 ? '' : 's') + ' in it?')) return;
+    S.p.attributes.names.splice(S.p.attributes.names.indexOf(n), 1);
+    S.p.transcripts.forEach(function (t) { delete t.attrs[n]; });
+    if (S.groupAttr === n) S.groupAttr = null;
     changed();
   };
   ACT['attr-add'] = function () {
@@ -3761,7 +3841,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   ACT.template = function (b) {
     var what = b.getAttribute('data-what');
     var T = {
-      transcript: ['transcript-template.txt', 'Interviewer: Thanks for joining. Could you start by telling me about your role?\r\n\r\nParticipant name: Each turn starts with the speaker’s name and a colon.\r\nA line with no label carries on the turn above it.\r\n\r\nInterviewer: (00:02:10) A time in brackets is optional.\r\n', 'text/plain'],
+      transcript: ['transcript-template.txt', 'Interviewer: Thanks for joining. Could you start by telling me about your role?\r\n\r\nParticipant name: Each turn starts with the speaker\u2019s name and a colon.\r\nA line with no label carries on the turn above it.\r\n\r\nInterviewer: (00:02:10) A time in brackets is optional.\r\n', 'text/plain'],
       codebook: ['codebook-template.csv', M.toCsv([['Theme', 'Code', 'Definition', 'Include when', 'Exclude when', 'Keywords', 'Colour'], ['Barriers', 'Example code', 'What this code captures, in one sentence.', 'Passages that clearly show it', 'Near misses that belong elsewhere', 'word; another word; a phrase', 'yellow']]), 'text/csv'],
       participants: ['participants-template.csv', M.toCsv([['Participant', 'Role', 'Sector', 'Organisation size', 'Pilot outcome', 'Interview date'], ['Name as it appears in the transcript, or P01', '', '', '', '', 'dd/mm/yyyy']]), 'text/csv'],
       guide: ['interview-guide-template.txt', 'Interview guide for my study\r\n\r\n1. Could you tell me about your role?\r\n2. What happened when you first tried it?\r\n   Prompt: indented lines like this one are follow-up prompts and are ignored.\r\n3. Is there anything else you would like to add?\r\n', 'text/plain'],
@@ -4286,7 +4366,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   function attribution(t) { return U.anon() ? M.attribution(S.p, t) : t.name + (S.p.settings.attribution !== 'pid' && t.attrs[S.p.settings.attribution] ? ', ' + t.attrs[S.p.settings.attribution] : ''); }
   function quoteHtml(segIdx, cls) {
     var s = S.p.segments[segIdx], t = U.tr(s.tid), turn = t.turns[t.sentences[s.from].turn];
-    return '<blockquote class="quote c-' + U.colourOf(s.code) + (cls ? ' ' + cls : '') + '"><p>“' + esc(M.segmentText(S.p, s, U.anon())) + '”</p><span class="cite">' + esc(attribution(t)) + (turn.start !== null ? ', ' + esc(M.fmtTime(turn.start)) : '') + ' · ' + esc(U.code(s.code).name) + '</span></blockquote>';
+    return '<blockquote class="quote c-' + U.colourOf(s.code) + (cls ? ' ' + cls : '') + '"><p>\u201c' + esc(M.segmentText(S.p, s, U.anon())) + '\u201d</p><span class="cite">' + esc(attribution(t)) + (turn.start !== null ? ', ' + esc(M.fmtTime(turn.start)) : '') + ' \u00b7 ' + esc(U.code(s.code).name) + '</span></blockquote>';
   }
   function needCoding(h) { return h + '<div class="empty">Nothing coded yet. <button class="linkbtn" type="button" data-act="goto" data-view="code">Code your transcripts</button> and the themes appear here.</div>'; }
 
@@ -4324,7 +4404,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       h += '<tr><th scope="row">' + esc(t.pid) + (keyAttr && t.attrs[keyAttr] ? '<small>' + esc(t.attrs[keyAttr]) + '</small>' : (!U.anon() ? '<small>' + esc(t.name) + '</small>' : '')) + '</th>';
       cols.forEach(function (c, ci) {
         var k = tid + '|' + c, list = m.cells[k] || [], open = S.cell && S.cell.k === k;
-        h += '<td><button type="button" class="cell c-' + colColour(c) + (list.length ? '' : ' zero') + (p.notes[k] ? ' noted' : '') + '" style="--v:' + (list.length ? (0.35 + 0.65 * list.length / max).toFixed(2) : 0) + '" data-act="cell" data-k="' + esc(k) + '" data-ci="' + ci + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="' + esc(t.pid + ', ' + colName(c) + ': ' + plural(list.length, 'excerpt')) + '"' + (list.length ? '' : ' disabled') + '>' + (list.length || '·') + '</button></td>';
+        h += '<td><button type="button" class="cell c-' + colColour(c) + (list.length ? '' : ' zero') + (p.notes[k] ? ' noted' : '') + '" style="--v:' + (list.length ? (0.35 + 0.65 * list.length / max).toFixed(2) : 0) + '" data-act="cell" data-k="' + esc(k) + '" data-ci="' + ci + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="' + esc(t.pid + ', ' + colName(c) + ': ' + plural(list.length, 'excerpt')) + '"' + (list.length ? '' : ' disabled') + '>' + (list.length || '\u00b7') + '</button></td>';
       });
       h += '</tr>';
       if (S.cell && S.cell.k.split('|')[0] === tid && m.cells[S.cell.k]) {
@@ -4342,7 +4422,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       return k >= 2 && k < p.transcripts.length;
     });
     h += '<div class="section"><h3>Compare groups</h3>';
-    if (!attrs.length) h += '<p class="sub">Add participant details (such as sector or outcome) on the Transcripts step to see whether some groups raise a code more than others.</p>';
+    if (!attrs.length) h += '<p class="sub">' + (p.attributes.names.length ? 'None of your participant details puts people into groups yet: each needs at least two people sharing a value (such as two in the same sector). Edit them on the Transcripts step.' : 'Add participant details (such as sector or outcome) on the Transcripts step to see whether some groups raise a code more than others.') + '</p>';
     else {
       if (!S.groupAttr || attrs.indexOf(S.groupAttr) < 0) S.groupAttr = attrs[0];
       var g = M.groupCompare(p, S.groupAttr);
@@ -4411,21 +4491,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   // ------------------------------------------------------------ 5 Second coder
   var AI_PROMPT = 'I am coding interview transcripts for a qualitative study. Using the codebook below, find the passages that fit each code.\n\n' +
     'Reply with a table in CSV form with exactly these columns: Participant, Code, Quote.\n' +
-    '- Participant: the participant’s name or number as it appears in the transcript.\n' +
+    '- Participant: the participant\u2019s name or number as it appears in the transcript.\n' +
     '- Code: one code name from the codebook, spelled exactly as given.\n' +
-    '- Quote: the participant’s words copied exactly from the transcript, with no changes or tidying.\n' +
+    '- Quote: the participant\u2019s words copied exactly from the transcript, with no changes or tidying.\n' +
     'One row per quote. Use only words that appear in the transcripts.\n\nCodebook:\n';
 
   VIEWS.second = function () {
     var p = S.p;
-    var h = '<div class="view-head"><div><h2>Second coder</h2><p class="sub">Check your coding against someone else’s, or against an AI assistant’s. Every quote is looked up in the transcripts first, so invented or tidied quotes show up before they reach your write-up.</p></div></div>';
-    if (!p.transcripts.length || !p.codebook.codes.length) return h + '<div class="empty">Add transcripts and a codebook first, then bring in the second coder’s table here.</div>';
+    var h = '<div class="view-head"><div><h2>Second coder</h2><p class="sub">Check your coding against someone else\u2019s, or against an AI assistant\u2019s. Every quote is looked up in the transcripts first, so invented or tidied quotes show up before they reach your write-up.</p></div></div>';
+    if (!p.transcripts.length || !p.codebook.codes.length) return h + '<div class="empty">Add transcripts and a codebook first, then bring in the second coder\u2019s table here.</div>';
     if (!p.second) return h + importPanel();
     var ag = p.second.before && p.second.before.transcripts.length ? p.second.before : M.compareSecond(p), q = M.quoteCheck(p);
     var dl = M.disagreements(p), open = dl.filter(function (d) { return !d.resolved; }).length;
     var live = M.agreement(p);
     var k = ag.pooled;
-    h += '<div class="kappa-lead"><div class="lead-figure"><span class="big num">' + (k === null ? 'n/a' : k.toFixed(2)) + '</span></div><div><p style="font-size:19px;margin:0 0 6px"><b>' + esc(cap(ag.pooledLabel)) + ' agreement</b> between you and ' + esc(p.second.name) + ': pooled Cohen’s kappa over ' + ag.units + ' participant sentences in ' + plural(ag.transcripts.length, 'transcript') + ' you both coded.</p>' +
+    h += '<div class="kappa-lead"><div class="lead-figure"><span class="big num">' + (k === null ? 'n/a' : k.toFixed(2)) + '</span></div><div><p style="font-size:19px;margin:0 0 6px"><b>' + esc(cap(ag.pooledLabel)) + ' agreement</b> between you and ' + esc(p.second.name) + ': pooled Cohen\u2019s kappa over ' + ag.units + ' participant sentences in ' + plural(ag.transcripts.length, 'transcript') + ' you both coded.</p>' +
       '<p class="muted" style="margin:0">This is the figure to report: it was measured before any discussion. ' + (open ? '<b class="flag">' + plural(open, 'disagreement') + ' to settle</b> below. ' : (dl.length ? 'Every disagreement is settled' + (live.pooled !== null ? ', and your coding now agrees ' + live.pooled.toFixed(2) + ' with theirs' : '') + '. ' : '')) + 'Start with the codes that agree least: their definitions are probably the least clear.</p></div></div>';
     h += '<div class="qstrip"><span class="chip ok">' + q.exact + ' word for word</span><span class="chip">' + q.near + ' nearly word for word</span><span class="chip">' + q.paraphrase + ' paraphrased</span><span class="chip warn">' + q.missing + ' not in any transcript</span>' + (q.elsewhere ? '<span class="chip warn">' + q.elsewhere + ' in a different transcript</span>' : '') + '</div>';
     // Quotes to check
@@ -4440,8 +4520,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
         M.matchTokens(cl).forEach(function (w) { have[w] = true; });
         var marked = it.quote.split(/(\s+)/).map(function (w) { var tk = M.matchTokens(w)[0]; return tk && !have[tk] && it.status !== 'exact' ? '<mark>' + esc(w) + '</mark>' : esc(w); }).join('');
         var LBL = { exact: 'Word for word', near: 'Nearly word for word', paraphrase: 'Paraphrased', missing: 'Not in any transcript' };
-        h += '<li><div class="theirs"><span class="lbl2">' + esc(it.ref || 'No reference') + ' · ' + esc(it.theirCode) + ' · row ' + it.line + '</span><p>“' + marked + '”</p></div><div class="found"><span class="chip' + (it.status === 'missing' || it.elsewhere ? ' warn' : '') + '">' + LBL[it.status] + (it.status !== 'missing' ? ', ' + Math.round(it.score * 100) + '% the same' : '') + (it.elsewhere ? ', in ' + esc(U.tr(it.tid).pid) + ' not ' + esc(it.ref) : '') + '</span>' +
-          (it.status === 'missing' ? '<p class="muted">The nearest passage shares too few words to count. Ask where this came from before using it.</p>' : '<p class="muted">' + esc(U.tr(it.closest.tid).pid) + ' said: “' + esc(cl) + '”</p>') + '</div></li>';
+        var ref = it.ref ? (U.anon() ? M.redact(p, it.ref) : it.ref) : 'No reference';
+        h += '<li><div class="theirs"><span class="lbl2">' + esc(ref) + ' \u00b7 ' + esc(it.theirCode) + ' \u00b7 row ' + it.line + '</span><p>\u201c' + marked + '\u201d</p></div><div class="found"><span class="chip' + (it.status === 'missing' || it.elsewhere ? ' warn' : '') + '">' + LBL[it.status] + (it.status !== 'missing' ? ', ' + Math.round(it.score * 100) + '% the same' : '') + (it.elsewhere ? ', in ' + esc(U.tr(it.tid).pid) + ' not ' + esc(ref) : '') + '</span>' +
+          (it.status === 'missing' ? (cl && it.score >= 0.2 ? '<p class="muted">Too little in common to count as a paraphrase (' + Math.round(it.score * 100) + '% the same). Nearest passage, in ' + esc(U.tr(it.closest.tid).pid) + ': \u201c' + esc(cl) + '\u201d If that is what they meant, quote those words instead; if not, ask where this came from.</p>' : '<p class="muted">Nothing in the transcripts comes close' + (it.score ? ' (' + Math.round(it.score * 100) + '% the same at best)' : '') + '. Ask where this came from before using it.</p>') : '<p class="muted">' + esc(U.tr(it.closest.tid).pid) + ' said: \u201c' + esc(cl) + '\u201d</p>') + '</div></li>';
       });
       h += '</ul>';
     }
@@ -4457,7 +4538,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     });
     h += '</tbody></table></div></div>';
     // Per-code agreement
-    h += '<div class="section"><h3>Agreement code by code</h3><p class="sub">Cohen’s kappa for each code, sentence by sentence, with the Landis and Koch labels. Counts are sentences.</p><div class="scroll-x"><table class="grid grow"><thead><tr><th>Code</th><th style="min-width:140px">Kappa</th><th class="n">Both</th><th class="n">Only you</th><th class="n">Only them</th></tr></thead><tbody>';
+    h += '<div class="section"><h3>Agreement code by code</h3><p class="sub">Cohen\u2019s kappa for each code, sentence by sentence, with the Landis and Koch labels. Counts are sentences.</p><div class="scroll-x"><table class="grid grow"><thead><tr><th>Code</th><th style="min-width:140px">Kappa</th><th class="n">Both</th><th class="n">Only you</th><th class="n">Only them</th></tr></thead><tbody>';
     ag.codes.slice().sort(function (a, b) { return (a.kappa === null ? 2 : a.kappa) - (b.kappa === null ? 2 : b.kappa); }).forEach(function (r) {
       var kk = r.kappa;
       h += '<tr><td><span class="dot c-' + U.colourOf(r.code) + '"></span> ' + esc(U.code(r.code).name) + '</td><td><div class="kbar' + (kk === null || kk <= 0.4 ? ' low' : kk <= 0.6 ? ' mid' : '') + '"><i style="width:' + Math.max(0, (kk || 0) * 100) + '%"></i></div><span class="small">' + (kk === null ? 'n/a' : kk.toFixed(2)) + ' ' + esc(r.label) + '</span></td><td class="n">' + r.both + '</td><td class="n">' + r.onlyMine + '</td><td class="n">' + r.onlyTheirs + '</td></tr>';
@@ -4474,7 +4555,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       list.slice(0, 60).forEach(function (d) {
         var t = U.tr(d.tid), c = U.code(d.code);
         var txt = M.segmentText(p, { tid: d.tid, from: d.from, to: d.to }, U.anon());
-        h += '<li class="' + (d.resolved ? 'done' : '') + '"><span class="pid">' + esc(t.pid) + '</span><div><span class="chip c-' + U.colourOf(d.code) + '"><span class="dot c-' + U.colourOf(d.code) + '"></span>' + esc(c.name) + '</span> <span class="small muted">' + (d.kind === 'mine' ? 'You coded this; ' + esc(p.second.name) + ' did not.' : esc(p.second.name) + ' coded this; you did not.') + '</span><p class="txt">“' + esc(txt) + '”</p></div><div class="acts">';
+        h += '<li class="' + (d.resolved ? 'done' : '') + '"><span class="pid">' + esc(t.pid) + '</span><div><span class="chip c-' + U.colourOf(d.code) + '"><span class="dot c-' + U.colourOf(d.code) + '"></span>' + esc(c.name) + '</span> <span class="small muted">' + (d.kind === 'mine' ? 'You coded this; ' + esc(p.second.name) + ' did not.' : esc(p.second.name) + ' coded this; you did not.') + '</span><p class="txt">\u201c' + esc(txt) + '\u201d</p></div><div class="acts">';
         if (d.resolved) h += '<span class="chip ok">' + ({ add: 'Added to yours', leave: 'Left out', keep: 'Kept yours', drop: 'Removed yours' }[d.resolved]) + '</span><button class="btn small ghost" type="button" data-act="dis-undo" data-key="' + esc(d.key) + '">Undo</button>';
         else if (d.kind === 'theirs') h += '<button class="btn small" type="button" data-act="dis" data-key="' + esc(d.key) + '" data-a="add">Add to my coding</button><button class="btn small ghost" type="button" data-act="dis" data-key="' + esc(d.key) + '" data-a="leave">Leave it out</button>';
         else h += '<button class="btn small" type="button" data-act="dis" data-key="' + esc(d.key) + '" data-a="keep">Keep mine</button><button class="btn small ghost" type="button" data-act="dis" data-key="' + esc(d.key) + '" data-a="drop">Remove mine</button>';
@@ -4482,7 +4563,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       });
       h += '</ul>' + (list.length > 60 ? '<p class="muted">Showing the first 60 of ' + list.length + '.</p>' : '');
     }
-    h += '</div><div class="section row"><button class="btn" type="button" data-act="compare-again">Compare again with my current coding</button><button class="btn" type="button" data-act="choose-second">Replace with another coder’s file</button><button class="btn ghost" type="button" data-act="export" data-what="pack">Coding pack for a colleague (.zip)</button><button class="btn ghost" type="button" data-act="export" data-what="quotecheck-csv">Quote check (.csv)</button><button class="btn ghost" type="button" data-act="export" data-what="agreement-csv">Agreement (.csv)</button><button class="linkbtn" type="button" data-act="second-remove">Remove the second coder</button></div>';
+    h += '</div><div class="section row"><button class="btn" type="button" data-act="compare-again">Compare again with my current coding</button><button class="btn" type="button" data-act="choose-second">Replace with another coder\u2019s file</button><button class="btn ghost" type="button" data-act="export" data-what="pack">Coding pack for a colleague (.zip)</button><button class="btn ghost" type="button" data-act="export" data-what="quotecheck-csv">Quote check (.csv)</button><button class="btn ghost" type="button" data-act="export" data-what="agreement-csv">Agreement (.csv)</button><button class="linkbtn" type="button" data-act="second-remove">Remove the second coder</button></div>';
     return h;
   };
 
@@ -4490,7 +4571,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
 
   function importPanel() {
     var cb = S.p.codebook.codes.map(function (c) { var th = M.themeById(S.p, c.theme); return '- ' + c.name + ' (' + th.name + ')' + (c.definition ? ': ' + c.definition : ''); }).join('\n');
-    return '<div class="intake"><div class="drop" data-drop="second"><span class="pinhead" aria-hidden="true"></span><h3>Drop the second coder’s table here</h3><p class="formats">A CSV with a quote and a code in each row, and ideally the participant or file. Exports from a colleague’s copy of this tool, a spreadsheet, or a table from an AI assistant all work; column names are matched for you.</p>' +
+    return '<div class="intake"><div class="drop" data-drop="second"><span class="pinhead" aria-hidden="true"></span><h3>Drop the second coder\u2019s table here</h3><p class="formats">A CSV with a quote and a code in each row, and ideally the participant or file. Exports from a colleague\u2019s copy of this tool, a spreadsheet, or a table from an AI assistant all work; column names are matched for you.</p>' +
       '<div class="row"><button class="btn primary" type="button" data-act="choose-second">Choose a file</button><button class="btn small ghost" type="button" data-act="template" data-what="coding">Template (.csv)</button></div>' +
       '<p class="formats" style="margin-top:8px"><b>Coding with a colleague?</b> Send them a coding pack: the transcripts with names replaced, your codebook and a starter project they open here. Drop the project they save back into this box.</p><div class="row"><button class="btn" type="button" data-act="export" data-what="pack">Make a coding pack (.zip)</button></div></div>' +
       '<div><h3>Asking an AI assistant to be your second coder?</h3><p class="muted">Give it your transcripts and these instructions, save its table as a CSV and drop it in. Then check every quote it gives you here before you trust it.</p><div class="prompt-box">' + esc(AI_PROMPT + cb) + '</div><div class="row" style="margin-top:10px"><button class="btn small" type="button" data-act="copy-prompt">Copy the instructions</button></div></div></div>';
@@ -4506,7 +4587,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var cb = S.p.codebook.codes.map(function (c) { var th = M.themeById(S.p, c.theme); return '- ' + c.name + ' (' + th.name + ')' + (c.definition ? ': ' + c.definition : ''); }).join('\n');
     U.copyText(AI_PROMPT + cb, 'The instructions');
   };
-  ACT.dis = function (b) { var d = findDis(b.getAttribute('data-key')); if (!d) return; M.resolveDisagreement(S.p, d, b.getAttribute('data-a')); U.changed(); };
+  ACT.dis = function (b) {
+    var d = findDis(b.getAttribute('data-key')), a = b.getAttribute('data-a');
+    if (!d) return;
+    M.resolveDisagreement(S.p, d, a); U.changed();
+    U.toast({ add: 'Added to your coding.', drop: 'Taken out of your coding.', keep: 'Kept in your coding.', leave: 'Left out.' }[a] || 'Settled.');
+  };
   ACT['dis-undo'] = function (b) {
     var key = b.getAttribute('data-key'), d = findDis(key), was = S.p.second.resolved[key];
     if (d && was === 'add') M.removeCoding(S.p, d.tid, d.from, d.to, d.code);
@@ -4551,7 +4637,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       ['matrix-csv', 'Framework matrix (.csv)', 'Participants by themes, with counts and your summaries.'],
       ['segments-csv', 'Coded excerpts (.csv)', 'Every excerpt with participant, time, code and memo.'],
       p.guide && p.guide.length ? ['guide-csv', 'Question by question (.csv)', 'Each guide question with every participant\u2019s answer side by side.'] : null,
-      ['transcripts-zip', 'Anonymised transcripts (.zip)', 'One text file per interview with names replaced, safe to share with a supervisor.'],
+      U.anon() ? ['transcripts-zip', 'Anonymised transcripts (.zip)', 'One text file per interview with the names you ticked replaced, for a supervisor or second coder.'] : ['transcripts-zip', 'Transcripts (.zip)', 'One text file per interview, with real names because pseudonyms are off.'],
       ['print', 'Print the report', 'Method, themes, quotes, matrix and codebook on paper or as a PDF.'],
       ['save', 'Save the project (.json)', 'Everything, to open here again later or on another computer.']
     ].filter(Boolean).map(function (e) { return '<div class="export"><b>' + esc(e[1]) + '</b><span class="d">' + esc(e[2]) + '</span><button class="btn' + (e[3] ? ' primary' : '') + '" type="button" data-act="export" data-what="' + e[0] + '">' + (e[0] === 'print' ? 'Print' : e[0] === 'save' ? 'Save' : 'Download') + '</button></div>'; }).join('') + '</div>';
@@ -4615,7 +4701,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var p = S.p, f = M.findings(p), h = '<h1>' + esc(p.name) + '</h1><h2>Method</h2><p>' + esc(M.methodsParagraph(p)) + '</p>';
     f.forEach(function (th) {
       h += '<h2>' + esc(th.name) + '</h2><p><i>' + esc(th.prevalence) + '</i></p><ul>' + th.codes.filter(function (c) { return c.segments; }).map(function (c) { return '<li><b>' + esc(c.name) + '</b> (' + c.cases + ' of ' + th.of + '): ' + esc(c.definition) + '</li>'; }).join('') + '</ul>' +
-        th.quotes.map(function (q) { return '<blockquote>“' + esc(q.text) + '” (' + esc(q.who) + ')</blockquote>'; }).join('');
+        th.quotes.map(function (q) { return '<blockquote>\u201c' + esc(q.text) + '\u201d (' + esc(q.who) + ')</blockquote>'; }).join('');
     });
     var m = M.matrix(p, 'theme');
     h += '<h2 class="pb">Framework matrix</h2><table><thead><tr><th>Participant</th>' + p.codebook.themes.map(function (t) { return '<th>' + esc(t.name) + '</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -4635,14 +4721,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     exported(name, ': the whole study. Open it here later with Open a project.');
   };
   ACT['start-own'] = function () {
-    U.startOwn(true);
-    U.setView('transcripts', false);
-    U.render();
+    // From the sample, start a fresh study. From your own study, add to it: never wipe it.
+    if (S.sample) { U.startOwn(true); U.setView('transcripts', false); U.render(); }
+    else U.setView('transcripts', false);
     U.pickFiles('#file-any', 'any');
   };
   ACT['load-sample'] = function () { U.loadSample(); U.setView('transcripts'); U.render(); U.toast('The sample study is back.'); };
   ACT.restore = function () {
-    try { S.p = M.fromJson(localStorage.getItem(U.STORE)); S.sample = false; S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null; U.render(); U.toast('Reopened “' + S.p.name + '”.'); }
+    try { S.p = M.fromJson(localStorage.getItem(U.STORE)); S.sample = false; S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null; U.render(); U.toast('Reopened \u201c' + S.p.name + '\u201d.'); }
     catch (e) { U.toast('That saved study could not be opened: ' + e.message); }
   };
 
@@ -4731,7 +4817,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var saved = null;
     try { saved = localStorage.getItem(U.STORE); } catch (e) { saved = null; }
     if (saved) {
-      try { var nm = JSON.parse(saved).name; U.toast('Your last study, “' + nm + '”, is saved in this browser.', { act: 'restore', label: 'Reopen it' }); } catch (e) { /* ignore a damaged copy */ }
+      try { var nm = JSON.parse(saved).name; U.toast('Your last study, \u201c' + nm + '\u201d, is saved in this browser.', { act: 'restore', label: 'Reopen it' }); } catch (e) { /* ignore a damaged copy */ }
     }
     window.addEventListener('beforeprint', function () { if (!$('#print-area').innerHTML) printReportSilently(); });
   }

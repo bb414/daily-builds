@@ -114,10 +114,6 @@ def trim(s):
     return s.strip(WS_CHARS)
 
 
-def ltrim(s):
-    return s.lstrip(WS_CHARS)
-
-
 def math_round(v):
     """Math.round: the nearest integer, halves rounded up (towards +infinity)."""
     if v != v or v in (math.inf, -math.inf):

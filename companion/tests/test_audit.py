@@ -8,6 +8,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import tempfile
 import time
@@ -66,7 +67,7 @@ class MirroredFixes(unittest.TestCase):
                          [[[0, 3]], [[0, 3]], [[0, 3]], [[0, 3], [4, 8]], [[9, 11]], [[3, 3]]])
         parts = lambda q: [[(x['text'], x['hit']) for x in M.kwic(p, h, True, 60)['parts']] for h in M.search(p, q)['hits']]
         self.assertEqual(parts('moss'), [[('', False), ('P01', True), (' said we were measuring the wrong thing.', False)],
-                                         [('Ask ', False), ('P01', True), (' or alex.', False)]])
+                                         [('Ask ', False), ('Moss', True), (' or alex.', False)]])  # an everyday word, unticked
         self.assertEqual(parts('"moss said"'), [[('', False), ('P01 said', True),
                                                  (' we were measuring the wrong thing.', False)]])
 
@@ -210,7 +211,7 @@ class BadInput(unittest.TestCase):
             with self.subTest(input=name, command=command):
                 self.assertIn(message, run(*self.argv(command, self.inputs[name]))[2])
         code, out, _ = run('build', self.inputs['binary-folder'], '-o', os.path.join(self.out, 'b.itw.json'))
-        self.assertIn('Could not open it: It is not a text file (it may be a picture, a PDF or a damaged file).', out)
+        self.assertIn('Could not read it: It is not a text file (it may be a picture, a PDF or a damaged file).', out)
         code, out, _ = run('build', self.inputs['damaged-docx'], '-o', os.path.join(self.out, 'b.itw.json'))
         self.assertIn('Could not read it: This does not look like a zip or Word file.', out)
         code, out, _ = run('build', self.inputs['zip-no-transcripts'], '-o', os.path.join(self.out, 'b.itw.json'))
@@ -329,8 +330,8 @@ class Help(unittest.TestCase):
         code, out, _ = None, io.StringIO(), None
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cli.main(['--help'])
-        for command in COMMANDS:
-            self.assertIn('    ' + command + ' ', out.getvalue())
+        for command in COMMANDS:  # however this Python's argparse lays the list out
+            self.assertRegex(out.getvalue(), r'(?m)^\s+' + command + r'(\s|$)')
         parser = cli.make_parser()
         subs = next(a for a in parser._actions if a.dest == 'command').choices
         self.assertEqual(sorted(subs), sorted(COMMANDS))

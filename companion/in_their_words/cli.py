@@ -21,9 +21,11 @@ from . import qdpx as Q
 from . import report as R
 from .dump import dump_folder
 
-KEY_WARNING = ('Keep pseudonym-key.csv apart from the anonymised transcripts. Anyone who has both can put the real '
+KEY_WARNING = ('Keep the pseudonym key apart from the anonymised transcripts. Anyone who has both can put the real '
                'names back, so store the key where only the research team can reach it and never send it with the '
                'transcripts.')
+HIDE_HELP = ('also replace this name or phrase, in any case, wherever it appears; repeat for more. TEXT=REPLACEMENT '
+             'chooses what goes in its place ([redacted] if left out); to hide text that has "=" in it, end it with "="')
 CHECK_WARNING = ('Read every transcript before you share it: the automatic search replaces the names, organisations '
                  'and contact details it recognises, not everything that could identify someone.')
 
@@ -83,6 +85,36 @@ def saved_time(path):
     else:
         stamp = max([os.path.getmtime(os.path.join(d, n)) for d, _, ns in os.walk(path) for n in ns] or [0])
     return datetime.fromtimestamp(stamp, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def file_slug(name):
+    """The start of every exported file's name, as the app makes it."""
+    s = re.sub('[^a-z0-9]+', '-', (name or 'study').lower().replace('(invented)', '', 1))
+    return re.sub('^-+|-+$', '', s)[:50] or 'study'
+
+
+def parse_hide(value):
+    """(text, replacement or None) from --hide TEXT or --hide TEXT=REPLACEMENT."""
+    text, eq, replacement = value.rpartition('=')
+    if not eq:
+        return value, None
+    return text, replacement or None
+
+
+def apply_hides(p, args):
+    """Add every --hide to the project's identifiers, as the app's Add a name does."""
+    added = []
+    for value in getattr(args, 'hide', None) or []:
+        text, replacement = parse_hide(value)
+        e = M.add_redaction(p, text, replacement)
+        if e is None:
+            raise ValueError('Nothing to hide in --hide "%s".' % value)
+        added.append('%s (as %s)' % (e['text'], e['replacement']))
+    if added:
+        say('Also hiding: ' + '; '.join(added) + '.')
+        if not p['settings'].get('anonymise'):
+            say('Real names are shown in this output, so nothing is hidden; add --anonymise to hide them.')
+    return added
 
 
 def with_anon(p, args):
@@ -212,8 +244,15 @@ def cmd_build(args):
 # ----------------------------------------------------------------------
 # anonymise
 # ----------------------------------------------------------------------
+def default_key_path(outdir):
+    """Beside the folder of transcripts, not in it: anonymised/ gives anonymised-pseudonym-key.csv."""
+    folder = os.path.abspath(outdir)
+    return os.path.join(os.path.dirname(folder), os.path.basename(folder) + '-pseudonym-key.csv')
+
+
 def cmd_anonymise(args):
     p = load(args.source)
+    apply_hides(p, args)
     if not p['transcripts']:
         raise ValueError('There are no transcripts to anonymise.')
     os.makedirs(args.output, exist_ok=True)
@@ -228,11 +267,15 @@ def cmd_anonymise(args):
             for real in [s['label']] + list(s.get('aliases') or []):
                 if not M.is_generic_label(real):
                     rows.append([real, pseudonym, fname])
-    key = args.key or os.path.join(args.output, 'pseudonym-key.csv')
+    key = args.key or default_key_path(args.output)
+    if os.path.abspath(os.path.dirname(os.path.abspath(key))).startswith(os.path.abspath(args.output) + os.sep) or \
+            os.path.dirname(os.path.abspath(key)) == os.path.abspath(args.output):
+        say('Note: the key is going inside the folder of anonymised transcripts; move it before you share them.')
     write_bytes(key, M.to_csv(rows))
     on = [r for r in p['redactions'] if r.get('on')]
     say('Wrote %s to %s: %s.' % (plural(len(written), 'anonymised transcript'), args.output, ', '.join(written)),
         'Replaced %s wherever they appear.' % plural(len(on), 'name or identifier', 'names and identifiers'),
+        'Wrote the pseudonym key to %s, outside that folder.' % key if not args.key else
         'Wrote the pseudonym key to %s.' % key, '', 'Warning: ' + KEY_WARNING, CHECK_WARNING)
     return 0
 
@@ -352,6 +395,7 @@ def coverage_lines(p, cov=None):
 
 def cmd_guide(args):
     p = with_anon(load(args.project), args)
+    apply_hides(p, args)
     if args.guide:
         _check_input_file(args.guide)
         gd = M.parse_guide(F.read_text_file(args.guide))
@@ -420,6 +464,7 @@ def cmd_search(args):
     p = load(args.project)
     anon_before = p['settings'].get('anonymise')
     with_anon(p, args)
+    apply_hides(p, args)
     anon = bool(p['settings'].get('anonymise'))
     queries = [args.query] if args.query else []
     if args.queries:
@@ -508,6 +553,8 @@ def cmd_pack(args):
     p = load(args.project)
     if not p['transcripts']:
         raise ValueError('There are no transcripts to put in a coding pack.')
+    p['settings']['anonymise'] = True  # a pack is always anonymised
+    apply_hides(p, args)
     files = M.coding_pack_files(p)
     write_bytes(args.output, M.make_zip(files))
     say('Wrote the coding pack to %s:' % args.output, *['  ' + n for n, _ in files])
@@ -581,6 +628,7 @@ def cmd_second(args):
 def cmd_report(args):
     p = with_anon(load(args.project), args)
     need_transcripts(p, 'report on')
+    apply_hides(p, args)
     write_bytes(args.output, R.build_report(p))
     say('Wrote the report to %s. It is one file with no links to anywhere, so you can e-mail it or print it.'
         % args.output)
@@ -590,17 +638,31 @@ def cmd_report(args):
 
 
 def cmd_export(args):
-    p = with_anon(load(args.project), args)
+    p = load(args.project)
+    anon_saved = p['settings'].get('anonymise')
+    with_anon(p, args)
     need_transcripts(p, 'export')
+    apply_hides(p, args)
     anon = bool(p['settings'].get('anonymise'))
-    out = [('findings.docx', D.build_docx(D.findings_blocks(p), p['name'] + ': findings')),
-           ('findings.md', M.findings_markdown(p)),
-           ('codebook.docx', D.build_docx(D.codebook_blocks(p), p['name'] + ': codebook')),
-           ('codebook.csv', M.codebook_csv(p)), ('framework-matrix.csv', M.matrix_csv(p)),
-           ('coded-excerpts.csv', M.segments_csv(p))]
+    slug = file_slug(p['name'])
+    # What the app's Write up step offers, in its order, then the tables from the other steps.
+    out = [(slug + '-findings.docx', D.build_docx(D.findings_blocks(p), p['name'] + ': findings')),
+           (slug + '-findings.md', M.findings_markdown(p)),
+           (slug + '-codebook.docx', D.build_docx(D.codebook_blocks(p), p['name'] + ': codebook')),
+           (slug + '-thematic-map.svg', M.thematic_map(p)),
+           (slug + '-framework-matrix.csv', M.matrix_csv(p)),
+           (slug + '-coded-excerpts.csv', M.segments_csv(p))]
+    if p.get('guide'):
+        out.append((slug + '-question-by-question.csv', M.guide_csv(p)))
+    out += [(slug + '-transcripts' + ('-anonymised' if anon else '') + '.zip', M.transcripts_zip(p, anon)),
+            (slug + '-report.html', R.build_report(p))]
+    shown = p['settings'].get('anonymise')
+    p['settings']['anonymise'] = anon_saved  # the project as it was saved, with any --hide added
+    out.append((slug + '.itw.json', M.to_json(p)))
+    p['settings']['anonymise'] = shown
+    out.append((slug + '-codebook.csv', M.codebook_csv(p)))
     if p.get('second'):
-        out += [('agreement.csv', M.agreement_csv(p)), ('quote-check.csv', M.quote_check_csv(p))]
-    out.append(('transcripts-anonymised.zip' if anon else 'transcripts.zip', M.transcripts_zip(p, anon)))
+        out += [(slug + '-agreement.csv', M.agreement_csv(p)), (slug + '-quote-check.csv', M.quote_check_csv(p))]
     for name, data in out:
         write_bytes(os.path.join(args.to, name), data)
     say('Wrote %s to %s:' % (plural(len(out), 'file'), args.to), *['  ' + n for n, _ in out])
@@ -612,6 +674,7 @@ def cmd_export(args):
 def cmd_qdpx(args):
     p = with_anon(load(args.project), args)
     need_transcripts(p, 'put in a REFI-QDA project')
+    apply_hides(p, args)
     data = Q.qdpx_bytes(p, user=args.user, when=saved_time(args.project))
     write_bytes(args.output, data)
     n = len(p['segments'])
@@ -680,7 +743,11 @@ def make_parser():
     def project(sp):
         sp.add_argument('project', metavar='PROJECT', help=PROJECT_HELP)
 
+    def hide_flag(sp):
+        sp.add_argument('--hide', action='append', default=[], metavar='TEXT[=REPLACEMENT]', help=HIDE_HELP)
+
     def anon_flags(sp):
+        hide_flag(sp)
         g = sp.add_mutually_exclusive_group()
         g.add_argument('--real-names', action='store_true', help='show real names, whatever the project says')
         g.add_argument('--anonymise', action='store_true', help='replace names, whatever the project says')
@@ -696,10 +763,12 @@ def make_parser():
 
     a = command('anonymise', 'write anonymised transcripts and a pseudonym key',
                 'Write every transcript with names, organisations and contact details replaced, and a key of real '
-                'names and pseudonyms to keep apart from them.', cmd_anonymise)
+                'names and pseudonyms beside the folder (not in it), to keep apart from them.', cmd_anonymise)
     a.add_argument('source', metavar='PROJECT', help=PROJECT_HELP)
     a.add_argument('-o', '--output', required=True, metavar='FOLDER', help='the folder to write the transcripts to')
-    a.add_argument('--key', metavar='FILE', help='where to write the pseudonym key (in that folder if left out)')
+    a.add_argument('--key', metavar='FILE',
+                   help='where to write the pseudonym key (beside the folder if left out: FOLDER-pseudonym-key.csv)')
+    hide_flag(a)
 
     g = command('agree', 'agreement across two or more coders',
                 'Cohen\u2019s kappa for each pair of coders and Krippendorff\u2019s alpha across all of them, code by '
@@ -719,8 +788,12 @@ def make_parser():
     anon_flags(r)
 
     e = command('export', 'every output the app offers, into a folder',
-                'Findings and codebook as Word and text files, the coding as CSV tables, agreement and the quote check '
-                'when there is a second coder, and the transcripts in a zip.', cmd_export)
+                'Everything the app\u2019s Write up step offers: the findings (.docx and .md), the codebook appendix '
+                '(.docx), the thematic map (.svg), the framework matrix and coded excerpts (.csv), the answers '
+                'question by question (.csv, when there is an interview guide), the transcripts (.zip, anonymised '
+                'unless real names are shown), the HTML report and the project (.itw.json); then the codebook (.csv), '
+                'and agreement and the quote check (.csv) when there is a second coder. Every name starts with the '
+                'study\u2019s name, as in the app.', cmd_export)
     project(e)
     e.add_argument('--to', required=True, metavar='FOLDER', help='the folder to write into')
     anon_flags(e)
@@ -776,6 +849,7 @@ def make_parser():
                  'codebook, a coding template and one text file per transcript.', cmd_pack)
     project(pk)
     pk.add_argument('-o', '--output', required=True, metavar='FILE', help='where to write the pack (.zip)')
+    hide_flag(pk)
 
     sc = command('second', 'add a second coder from their saved project or coding table',
                  'Add a colleague\u2019s coding as the second coder, from the project they saved from a coding pack '
