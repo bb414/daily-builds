@@ -87,10 +87,14 @@ function summary(p) {
   };
   out.questionCodes = ITW.questionCodes(p);
   out.answers = (p.guide || []).map((q) => ITW.answersTo(p, q.id, true).map((a) => ({ pid: pidOf[a.tid], asked: a.asked, question: a.question, answer: a.answer, codes: a.codes })));
+  out.search = ['budget funding', '"business case"', 'measur*', 'data', 'trust OR "the board"'].map((q) => {
+    const r = ITW.search(p, q, {});
+    return { q, terms: r.terms, cases: r.cases, hits: r.hits.map((h) => ({ pid: pidOf[h.tid], s: h.s, spans: h.spans, terms: h.terms, codes: h.codes, kwic: ITW.kwic(p, h, true, 40).parts })) };
+  });
   out.methods = ITW.methodsParagraph(p);
   out.files = {
     'segments.csv': ITW.segmentsCsv(p), 'codebook.csv': ITW.codebookCsv(p), 'matrix.csv': ITW.matrixCsv(p),
-    'agreement.csv': ITW.agreementCsv(p), 'guide.csv': ITW.guideCsv(p), 'quote-check.csv': ITW.quoteCheckCsv(p), 'findings.md': ITW.findingsMarkdown(p),
+    'agreement.csv': ITW.agreementCsv(p), 'guide.csv': ITW.guideCsv(p), 'search.csv': ITW.searchCsv(p, 'budget funding', { interviewer: true }), 'quote-check.csv': ITW.quoteCheckCsv(p), 'findings.md': ITW.findingsMarkdown(p),
   };
   p.transcripts.forEach((t) => { out.files[t.pid + '.txt'] = ITW.transcriptText(p, t, true); });
   out.progress = ITW.progress(p);

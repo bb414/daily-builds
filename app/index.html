@@ -301,6 +301,17 @@ table.grid td.n, table.grid th.n { text-align: right; font-variant-numeric: tabu
 .keys kbd { font: inherit; border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; color: var(--ink-2); }
 .sheet-close { display: none; }
 
+.search-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 18px; }
+.search-bar input[type="search"] { flex: 1 1 320px; }
+.search-results { margin-bottom: 20px; }
+.search-act { margin: 6px 0 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.kwic { list-style: none; margin: 0; padding: 0; }
+.kwic li { display: grid; grid-template-columns: 26px 62px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid rgba(214, 226, 248, .07); }
+.kwic li.first { border-top: 1px solid var(--line-2); }
+.kwic .kw-line { margin: 0 0 4px; font-size: 16.5px; }
+.kwic mark { background: var(--hl-yellow); color: var(--ink-dark); border-radius: 2px; padding: 0 2px; }
+.kwic p.small { margin: 0; }
+
 /* ---------- 3 Codebook ---------- */
 .cb-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 22px; }
 .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 30px 26px; align-items: start; }
@@ -442,6 +453,9 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   .strength li .hbar { grid-column: 1 / -1; grid-row: 3; }
   .cell-panel, .qcheck li, .kappa-lead { grid-template-columns: 1fr; }
   .dis li, .answers li { grid-template-columns: 1fr; }
+  .kwic li { grid-template-columns: 26px minmax(0, 1fr); }
+  .kwic li .pid { display: none; }
+  .kwic li > button { grid-column: 2; justify-self: start; }
   .dis .acts { justify-content: flex-start; }
   .usage li { grid-template-columns: minmax(0, 1fr) 54px; }
   .usage li .hbar { grid-column: 1 / -1; grid-row: 2; }
@@ -2453,6 +2467,95 @@ var ITW = (function () {
   }
 
   // ------------------------------------------------------------------
+  // Searching every transcript (keyword in context) and coding the hits
+  // ------------------------------------------------------------------
+  // Terms separated by spaces are alternatives: "budget funding" finds either.
+  // "Quoted words" must appear together; a trailing * matches any ending.
+  function parseQuery(q) {
+    var terms = [], re = /"([^"]+)"|(\S+)/g, m;
+    while ((m = re.exec(String(q || '')))) {
+      var raw = m[1] !== undefined ? m[1] : m[2];
+      if (/^(or|and)$/i.test(raw)) continue;
+      var words = tokens(raw);
+      if (!words.length) continue;
+      var prefix = m[1] === undefined && /\*$/.test(raw) && words.length === 1;
+      terms.push({ text: raw.replace(/\*$/, ''), seq: prefix ? [words[0]] : words.map(stem), prefix: prefix });
+    }
+    return terms;
+  }
+
+  function wordSpans(text) {
+    var out = [], re = /[A-Za-z0-9\u00c0-\u024f]+(?:['\u2019][A-Za-z0-9\u00c0-\u024f]+)*/g, m;
+    while ((m = re.exec(text))) { var w = m[0].toLowerCase().replace(/\u2019/g, "'"); out.push({ start: m.index, end: m.index + m[0].length, word: w, stem: stem(w) }); }
+    return out;
+  }
+
+  function search(p, query, opts) {
+    var o = opts || {}, terms = parseQuery(query), hits = [], idx = sentenceIndex(p);
+    if (!terms.length) return { terms: terms, hits: hits, cases: 0, byCase: {} };
+    p.transcripts.forEach(function (t) {
+      t.sentences.forEach(function (sn, si) {
+        if (!o.interviewer && !isParticipantSentence(t, si)) return;
+        var ws = wordSpans(sn.text), spans = [], found = [];
+        terms.forEach(function (term) {
+          for (var i = 0; i + term.seq.length <= ws.length; i++) {
+            var ok = true;
+            for (var j = 0; j < term.seq.length; j++) {
+              var w = ws[i + j];
+              if (term.prefix ? w.word.indexOf(term.seq[0]) !== 0 : w.stem !== term.seq[j]) { ok = false; break; }
+            }
+            if (ok) { spans.push([ws[i].start, ws[i + term.seq.length - 1].end]); if (found.indexOf(term.text) < 0) found.push(term.text); }
+          }
+        });
+        if (!spans.length) return;
+        spans.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+        var merged = [];
+        spans.forEach(function (sp) { var last = merged[merged.length - 1]; if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]); else merged.push(sp.slice()); });
+        var codes = [];
+        (idx[t.id + ':' + si] || []).forEach(function (i) { if (codes.indexOf(p.segments[i].code) < 0) codes.push(p.segments[i].code); });
+        hits.push({ tid: t.id, s: si, spans: merged, terms: found, codes: codes });
+      });
+    });
+    var byCase = {};
+    hits.forEach(function (h) { byCase[h.tid] = (byCase[h.tid] || 0) + 1; });
+    return { terms: terms, hits: hits, cases: Object.keys(byCase).length, byCase: byCase };
+  }
+
+  // The hit with a few words either side, split so the page can mark the match.
+  // Replacing names cannot move the match because names are hidden part by part.
+  function kwic(p, hit, anon, width) {
+    var t = transcriptById(p, hit.tid), text = t.sentences[hit.s].text, w = width || 60, parts = [], pos = 0;
+    hit.spans.forEach(function (sp) { parts.push({ text: text.slice(pos, sp[0]), hit: false }, { text: text.slice(sp[0], sp[1]), hit: true }); pos = sp[1]; });
+    parts.push({ text: text.slice(pos), hit: false });
+    if (parts[0].text.length > w) parts[0].text = '\u2026' + parts[0].text.slice(-w).replace(/^\S*\s/, '');
+    var last = parts[parts.length - 1];
+    if (last.text.length > w) last.text = last.text.slice(0, w).replace(/\s\S*$/, '') + '\u2026';
+    parts.forEach(function (x) { if (anon) x.text = redact(p, x.text); });
+    var turn = t.turns[t.sentences[hit.s].turn];
+    return { pid: t.pid, time: fmtTime(turn.start), parts: parts };
+  }
+
+  function codeHits(p, hits, code) {
+    var added = 0, idx = sentenceIndex(p);
+    hits.forEach(function (h) {
+      var has = (idx[h.tid + ':' + h.s] || []).some(function (i) { return p.segments[i].code === code; });
+      if (!has) { p.segments.push({ tid: h.tid, from: h.s, to: h.s, code: code, memo: '', star: false, origin: 'search' }); added += 1; }
+    });
+    normaliseSegments(p);
+    return added;
+  }
+
+  function searchCsv(p, query, opts) {
+    var anon = p.settings.anonymise, r = search(p, query, opts);
+    var rows = [['Participant', 'Time', 'Sentence', 'Matched', 'Codes already on it']];
+    r.hits.forEach(function (h) {
+      var t = transcriptById(p, h.tid), turn = t.turns[t.sentences[h.s].turn], text = t.sentences[h.s].text;
+      rows.push([t.pid, fmtTime(turn.start), anon ? redact(p, text) : text, h.terms.join('; '), h.codes.map(function (c) { var cd = codeById(p, c); return cd ? cd.name : c; }).join('; ')]);
+    });
+    return toCsv(rows);
+  }
+
+  // ------------------------------------------------------------------
   // The interview guide: which questions each interview asked, and the
   // answers to each question side by side
   // ------------------------------------------------------------------
@@ -2949,7 +3052,7 @@ var ITW = (function () {
     codeStats: codeStats, themeStats: themeStats, matrix: matrix, cooccurrence: cooccurrence, groupCompare: groupCompare, saturation: saturation, interviewChecks: interviewChecks,
     matchTokens: matchTokens, locateQuote: locateQuote, parseCodingFile: parseCodingFile, mapCodeName: mapCodeName, importOwnCoding: importOwnCoding, importSecondCoder: importSecondCoder,
     secondSegments: secondSegments, quoteCheck: quoteCheck, compareSecond: compareSecond, disagreements: disagreements, splitCodes: splitCodes, kappaFrom: kappaFrom, kappaLabel: kappaLabel, agreement: agreement, resolveDisagreement: resolveDisagreement,
-    progress: progress, parseGuide: parseGuide, guideScore: guideScore, matchGuide: matchGuide, guideCoverage: guideCoverage, answersTo: answersTo, questionCodes: questionCodes, guideCsv: guideCsv, setGuideMatch: setGuideMatch, attribution: attribution, pickQuotes: pickQuotes, findings: findings, methodsParagraph: methodsParagraph, findingsMarkdown: findingsMarkdown,
+    progress: progress, parseQuery: parseQuery, search: search, kwic: kwic, codeHits: codeHits, searchCsv: searchCsv, parseGuide: parseGuide, guideScore: guideScore, matchGuide: matchGuide, guideCoverage: guideCoverage, answersTo: answersTo, questionCodes: questionCodes, guideCsv: guideCsv, setGuideMatch: setGuideMatch, attribution: attribution, pickQuotes: pickQuotes, findings: findings, methodsParagraph: methodsParagraph, findingsMarkdown: findingsMarkdown,
     segmentsCsv: segmentsCsv, codebookCsv: codebookCsv, matrixCsv: matrixCsv, agreementCsv: agreementCsv, quoteCheckCsv: quoteCheckCsv, transcriptText: transcriptText, transcriptsZip: transcriptsZip,
     buildDocx: buildDocx, findingsBlocks: findingsBlocks, codebookBlocks: codebookBlocks, toJson: toJson, fromJson: fromJson, classify: classify, buildFromFiles: buildFromFiles
   };
@@ -3391,7 +3494,35 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   'use strict';
   var U = window.ITW_UI, M = U.M, S = U.S, $ = U.$, $$ = U.$$, esc = U.esc, plural = U.plural;
   var VIEWS = U.VIEWS, AFTER = U.AFTER, ACT = U.ACT, CHANGE = U.CHANGE, INPUT = U.INPUT;
-  S.palFilter = '';
+  S.palFilter = ''; // code finder text
+  S.q = ''; S.qInt = false; S.qOff = {}; S.qCode = '';
+
+  function searchHtml() {
+    var p = S.p, r = M.search(p, S.q, { interviewer: S.qInt }), n = p.transcripts.length;
+    var h = '<div class="search-results panel">';
+    h += '<div class="row"><h3 style="font-size:22px">' + (r.hits.length ? plural(r.hits.length, 'sentence') + ' in ' + r.cases + ' of ' + plural(n, 'interview') : 'Nothing found') + '</h3><span class="spacer"></span><button class="btn small ghost" type="button" data-act="search-close">Back to reading ' + esc((U.tr(S.tid) || p.transcripts[0]).pid) + '</button></div>';
+    if (!r.terms.length) return h + '<p class="muted">Type a word to search for.</p></div>';
+    h += '<p class="help">Searched for ' + r.terms.map(function (t) { return '\u201c' + esc(t.text) + (t.prefix ? '\u2026' : '') + '\u201d'; }).join(' or ') + ', with word endings ignored (measure finds measured and measuring)' + (S.qInt ? ', in everyone\u2019s words' : ', in participants\u2019 words only') + '.</p>';
+    if (!r.hits.length) return h + '<p class="muted">Try a shorter word, an ending with *, or another way people might say it.</p></div>';
+    var ticked = r.hits.filter(function (x) { return !S.qOff[x.tid + ':' + x.s]; });
+    h += '<div class="row search-act"><label class="lbl" for="q-code">Code the ' + ticked.length + ' ticked as</label><select id="q-code" class="inline" data-change="q-code"><option value="">Choose a code\u2026</option>' +
+      p.codebook.themes.map(function (th) { return '<optgroup label="' + esc(th.name) + '">' + p.codebook.codes.filter(function (c) { return c.theme === th.id; }).map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === S.qCode ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select>' +
+      '<button class="btn primary" type="button" data-act="search-code"' + (S.qCode && ticked.length ? '' : ' disabled') + '>Code them</button>' +
+      '<label class="toggle small"><input type="checkbox" id="q-kw" checked> Add the search words as keywords</label><span class="spacer"></span>' +
+      '<button class="linkbtn" type="button" data-act="search-all" data-on="1">Tick all</button><button class="linkbtn" type="button" data-act="search-all" data-on="0">Untick all</button>' +
+      '<button class="btn small" type="button" data-act="export" data-what="search-csv">Results (.csv)</button></div>';
+    h += '<ul class="kwic">';
+    var last = null;
+    r.hits.forEach(function (x) {
+      var k = M.kwic(p, x, U.anon(), 70), key = x.tid + ':' + x.s;
+      h += '<li' + (x.tid !== last ? ' class="first"' : '') + '><input type="checkbox" aria-label="Include this sentence from ' + esc(k.pid) + '" data-change="q-tick" data-key="' + key + '"' + (S.qOff[key] ? '' : ' checked') + '>' +
+        '<span class="pid">' + esc(k.pid) + '</span><div><p class="kw-line">' + k.parts.map(function (pt) { return pt.hit ? '<mark>' + esc(pt.text) + '</mark>' : esc(pt.text); }).join('') + '</p>' +
+        '<p class="small muted">' + (k.time ? esc(k.time) + ' \u00b7 ' : '') + (x.codes.length ? x.codes.map(function (c) { return '<span class="chip"><span class="dot c-' + U.colourOf(c) + '"></span>' + esc(U.code(c).name) + '</span>'; }).join(' ') : 'Not coded yet') + '</p></div>' +
+        '<button class="btn small ghost" type="button" data-act="search-open" data-tid="' + x.tid + '" data-s="' + x.s + '">Read in context</button></li>';
+      last = x.tid;
+    });
+    return h + '</ul></div>';
+  }
 
   function paletteCodes() {
     var f = S.palFilter.trim().toLowerCase();
@@ -3432,6 +3563,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var part = 0, coded = 0;
     t.sentences.forEach(function (s, i) { if (M.isParticipantSentence(t, i)) { part += 1; if (idx[t.id + ':' + i]) coded += 1; } });
     var pr = M.progress(p);
+    h += '<form class="search-bar" data-search role="search"><label class="sr" for="q">Search every transcript</label><input type="search" id="q" name="q" value="' + esc(S.q) + '" placeholder="Search every transcript, for example: budget funding, \u201cbusiness case\u201d, measur*" autocomplete="off">' +
+      '<button class="btn" type="submit">Search</button><label class="toggle small"><input type="checkbox" data-change="q-int"' + (S.qInt ? ' checked' : '') + '> Include the interviewer</label></form>';
+    if (S.q) return h + searchHtml();
     h += '<div class="tpills" role="list" aria-label="Interviews">';
     p.transcripts.forEach(function (x) {
       var pp = 0, cc = 0;
@@ -3597,6 +3731,40 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     });
   };
   document.addEventListener('mouseup', function () { if (S.drag) setTimeout(function () { S.drag = false; }, 0); });
+
+  document.addEventListener('submit', function (e) {
+    if (!e.target.hasAttribute('data-search')) return;
+    e.preventDefault();
+    S.q = e.target.q.value.trim(); S.qOff = {};
+    U.renderView(false);
+  });
+  ACT['search-close'] = function () { S.q = ''; U.renderView(false); };
+  ACT['search-all'] = function (b) {
+    var on = b.getAttribute('data-on') === '1';
+    S.qOff = {};
+    if (!on) M.search(S.p, S.q, { interviewer: S.qInt }).hits.forEach(function (x) { S.qOff[x.tid + ':' + x.s] = true; });
+    U.renderView(false);
+  };
+  ACT['search-code'] = function () {
+    var r = M.search(S.p, S.q, { interviewer: S.qInt }), c = U.code(S.qCode);
+    if (!c) return;
+    var ticked = r.hits.filter(function (x) { return !S.qOff[x.tid + ':' + x.s]; });
+    var added = M.codeHits(S.p, ticked, c.id);
+    var kw = $('#q-kw'), newWords = 0;
+    if (kw && kw.checked) r.terms.forEach(function (t) { if (c.keywords.map(function (x) { return x.toLowerCase(); }).indexOf(t.text.toLowerCase()) < 0) { c.keywords.push(t.text); newWords += 1; } });
+    U.toast(plural(added, 'sentence') + ' coded as \u201c' + c.name + '\u201d' + (ticked.length - added ? ' (' + (ticked.length - added) + ' already had it)' : '') + (newWords ? '; ' + plural(newWords, 'keyword') + ' added' : '') + '.');
+    U.changed();
+  };
+  ACT['search-open'] = function (b) {
+    var tid = b.getAttribute('data-tid'), s = +b.getAttribute('data-s');
+    S.q = ''; S.tid = tid; S.sel = { tid: tid, from: s, to: s, anchor: s };
+    U.renderView(false);
+    var el = document.querySelector('#reader .sen[data-s="' + s + '"]');
+    if (el) el.scrollIntoView({ block: 'center' });
+  };
+  CHANGE['q-int'] = function (el) { S.qInt = el.checked; if (S.q) U.renderView(false); };
+  CHANGE['q-tick'] = function (el) { var k = el.getAttribute('data-key'); if (el.checked) delete S.qOff[k]; else S.qOff[k] = true; U.renderView(false); };
+  CHANGE['q-code'] = function (el) { S.qCode = el.value; U.renderView(false); };
 
   ACT['pick-t'] = function (b) { S.tid = b.getAttribute('data-id'); S.sel = null; S.memo = null; U.renderView(false); var r = $('#reader'); if (r) window.scrollTo({ top: $('.tpills').getBoundingClientRect().top + window.scrollY - 90, behavior: 'auto' }); };
   ACT.apply = function (b) { applyCode(b.getAttribute('data-code')); };
@@ -4114,6 +4282,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     if (what === 'matrix-csv') { name = slug + '-framework-matrix.csv'; U.download(name, M.matrixCsv(p), 'text/csv'); return exported(name, ': ' + plural(p.transcripts.length, 'row') + ', one per participant.'); }
     if (what === 'segments-csv') { name = slug + '-coded-excerpts.csv'; U.download(name, M.segmentsCsv(p), 'text/csv'); return exported(name, ': ' + plural(p.segments.length, 'excerpt') + '.'); }
     if (what === 'transcripts-zip') { name = slug + '-transcripts' + (U.anon() ? '-anonymised' : '') + '.zip'; U.download(name, M.transcriptsZip(p, U.anon()), 'application/zip'); return exported(name, ': ' + plural(p.transcripts.length, 'transcript') + (U.anon() ? ' with names replaced.' : ' with real names.')); }
+    if (what === 'search-csv') { name = slug + '-search.csv'; U.download(name, M.searchCsv(p, S.q, { interviewer: S.qInt }), 'text/csv'); return exported(name, ': every sentence that matched \u201c' + S.q + '\u201d.'); }
     if (what === 'guide-csv') { name = slug + '-question-by-question.csv'; U.download(name, M.guideCsv(p), 'text/csv'); return exported(name, ': one row per guide question, one column per participant.'); }
     if (what === 'agreement-csv') { name = slug + '-agreement.csv'; U.download(name, M.agreementCsv(p), 'text/csv'); return exported(name, ': kappa code by code.'); }
     if (what === 'quotecheck-csv') { name = slug + '-quote-check.csv'; U.download(name, M.quoteCheckCsv(p), 'text/csv'); return exported(name, ': every second-coder quote and where it was found.'); }
