@@ -91,12 +91,14 @@ function summary(p) {
     const r = ITW.search(p, q, {});
     return { q, terms: r.terms, cases: r.cases, hits: r.hits.map((h) => ({ pid: pidOf[h.tid], s: h.s, spans: h.spans, terms: h.terms, codes: h.codes, kwic: ITW.kwic(p, h, true, 40).parts })) };
   });
+  out.map = ITW.thematicMap(p, { data: true });
   out.methods = ITW.methodsParagraph(p);
   out.files = {
     'segments.csv': ITW.segmentsCsv(p), 'codebook.csv': ITW.codebookCsv(p), 'matrix.csv': ITW.matrixCsv(p),
     'agreement.csv': ITW.agreementCsv(p), 'guide.csv': ITW.guideCsv(p), 'search.csv': ITW.searchCsv(p, 'budget funding', { interviewer: true }), 'quote-check.csv': ITW.quoteCheckCsv(p), 'findings.md': ITW.findingsMarkdown(p),
   };
   p.transcripts.forEach((t) => { out.files[t.pid + '.txt'] = ITW.transcriptText(p, t, true); });
+  out.files['map.svg'] = ITW.thematicMap(p);
   out.progress = ITW.progress(p);
   // A coding pack, and a colleague's coding of it coming back as the second coder.
   const a = ITW.anonymisedCopy(p);

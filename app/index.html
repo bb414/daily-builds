@@ -346,6 +346,11 @@ table.grid td.n, table.grid th.n { text-align: right; font-variant-numeric: tabu
 .strength .hbar { height: 20px; }
 .strength .k { font-size: 15px; color: var(--ink-2); text-align: right; }
 .strength .k b { font-size: 22px; color: var(--ink); font-family: var(--head); }
+.tmap { background: var(--felt-well); border-radius: 8px; overflow: hidden; box-shadow: var(--shadow-2); }
+.tmap svg { display: block; width: 100%; height: auto; }
+.tmap-list { display: none; list-style: none; padding: 0; margin: 0; }
+.tmap-list > li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.tmap-list ul { margin: 6px 0 0; padding-left: 22px; font-size: 15px; }
 table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 15px; min-width: 100%; }
 table.matrix th { font-size: 14px; font-weight: 600; color: var(--ink-2); text-align: left; vertical-align: bottom; padding: 4px 6px; }
 table.matrix thead th span { display: block; border-top: 5px solid var(--hl); padding-top: 6px; line-height: 1.25; }
@@ -444,6 +449,8 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   .write-layout, .intake, .two { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
+  .tmap { display: none; }
+  .tmap-list { display: block; }
   .trow-main { grid-template-columns: 58px minmax(0, 1fr) auto; }
   .trow-main .talk, .trow-main .fmt { grid-column: 2 / -1; }
   .trow-detail { padding-left: 0; }
@@ -2468,6 +2475,88 @@ var ITW = (function () {
   }
 
   // ------------------------------------------------------------------
+  // The thematic map: themes, their codes and the codes that come up together
+  // ------------------------------------------------------------------
+  var HEX = { yellow: '#f6ea4b', pink: '#ff82b8', blue: '#73cdff', green: '#72e3a3', violet: '#bca4ff', lime: '#cfee59', aqua: '#63e5db', rose: '#ffa3a3' };
+
+  function wrapWords(text, max) {
+    var lines = [], cur = '';
+    String(text).split(/\s+/).forEach(function (w) {
+      if (cur && (cur + ' ' + w).length > max) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w;
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  // A fixed layout, so the same coding always draws the same map. Codes sit on
+  // the left and right of an outer ellipse, grouped by theme (largest theme
+  // first, from the top right), so every label has room; each theme sits inside
+  // at the middle of its codes, and codes that come up together are joined
+  // across the middle, as in a chord diagram.
+  function thematicMap(p, opts) {
+    var o = opts || {}, W = 1200, H = 780, cx = W / 2, cy = H / 2 + 26;
+    var f = findings(p), cs = codeStats(p), n = p.transcripts.length || 1;
+    var groups = f.map(function (th) { return { id: th.id, name: th.name, colour: th.colour, cases: th.cases, codes: th.codes.filter(function (c) { return c.segments; }) }; });
+    var total = groups.reduce(function (a, g) { return a + g.codes.length; }, 0);
+    var right = [], left = [], rc = 0;
+    groups.forEach(function (g) { if (rc < total / 2) { right.push(g); rc += g.codes.length; } else left.push(g); });
+    function lay(list, from, to) {
+      var slots = [];
+      list.forEach(function (g, i) { if (i) slots.push(null); g.codes.forEach(function (c) { slots.push({ code: c, theme: g }); }); });
+      return slots.map(function (sl, i) { return sl ? { code: sl.code, theme: sl.theme, angle: from + (to - from) * (i + 0.5) / slots.length } : null; }).filter(Boolean);
+    }
+    var deg = Math.PI / 180;
+    var placed = lay(right, -62 * deg, 62 * deg).concat(lay(left, 118 * deg, 242 * deg));
+    var nodes = [], pos = dict();
+    placed.forEach(function (pl) {
+      var a = pl.angle, c = pl.code;
+      var node = { id: c.id, name: c.name, theme: pl.theme.id, colour: pl.theme.colour, cases: cs[c.id].caseCount, r: round(6 + 9 * Math.sqrt(cs[c.id].caseCount / n), 1),
+        x: round(cx + 350 * Math.cos(a), 1), y: round(cy + 285 * Math.sin(a), 1), side: Math.cos(a) >= 0 ? 'start' : 'end', angle: a };
+      nodes.push(node); pos[c.id] = node;
+    });
+    var themes = groups.map(function (g) {
+      var sx = 0, sy = 0;
+      g.codes.forEach(function (c) { sx += Math.cos(pos[c.id].angle); sy += Math.sin(pos[c.id].angle); });
+      var a = g.codes.length ? Math.atan2(sy, sx) : 0, single = groups.length === 1;
+      return { id: g.id, name: g.name, colour: g.colour, cases: g.cases, codes: g.codes, x: round(single ? cx : cx + 170 * Math.cos(a), 1), y: round(single ? cy : cy + 165 * Math.sin(a), 1) };
+    });
+    var links = cooccurrence(p).filter(function (x) { return x.turns >= (o.minTurns || 2) && pos[x.a] && pos[x.b]; });
+    if (o.data) return { width: W, height: H, themes: themes, codes: nodes, links: links };
+    var out = [];
+    out.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="Inclusive Sans, Arial, Helvetica, sans-serif">');
+    out.push('<title>' + xmlEsc(p.name) + ': thematic map</title>');
+    out.push('<rect width="' + W + '" height="' + H + '" fill="#1e3a6f"/>');
+    out.push('<text x="24" y="36" fill="#eef3fc" font-size="20" font-weight="700">' + xmlEsc(p.name) + '</text>');
+    out.push('<text x="24" y="60" fill="#bdc9e0" font-size="13">Themes with their codes. Circle size: participants who raised the code. Dashed lines join codes that come up together in ' + (o.minTurns || 2) + ' or more answers.</text>');
+    links.forEach(function (l) {
+      var a = pos[l.a], b = pos[l.b], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      var qx = round(mx + (cx - mx) * 0.75, 1), qy = round(my + (cy - my) * 0.75, 1);
+      out.push('<path d="M' + a.x + ' ' + a.y + ' Q' + qx + ' ' + qy + ' ' + b.x + ' ' + b.y + '" fill="none" stroke="#eef3fc" stroke-opacity="0.55" stroke-width="' + round(1 + l.turns * 0.6, 1) + '" stroke-dasharray="5 5"/>');
+    });
+    themes.forEach(function (th) {
+      th.codes.forEach(function (c) { var nd = pos[c.id]; out.push('<line x1="' + th.x + '" y1="' + th.y + '" x2="' + nd.x + '" y2="' + nd.y + '" stroke="' + HEX[th.colour] + '" stroke-width="2" stroke-opacity="0.7"/>'); });
+    });
+    themes.forEach(function (th) {
+      var lines = wrapWords(th.name, 16), w = Math.max.apply(null, lines.map(function (l) { return l.length; })) * 8.6 + 28, h = lines.length * 19 + 32;
+      var x = round(th.x - w / 2, 1), y = round(th.y - h / 2, 1);
+      out.push('<g><rect x="' + round(x + 4, 1) + '" y="' + round(y + 6, 1) + '" width="' + round(w, 1) + '" height="' + h + '" rx="4" fill="#0b1934" fill-opacity="0.45"/>');
+      out.push('<rect x="' + x + '" y="' + y + '" width="' + round(w, 1) + '" height="' + h + '" rx="4" fill="' + HEX[th.colour] + '"/>');
+      lines.forEach(function (l, i) { out.push('<text x="' + th.x + '" y="' + round(y + 22 + i * 19, 1) + '" text-anchor="middle" fill="#0f1d38" font-size="16" font-weight="700">' + xmlEsc(l) + '</text>'); });
+      out.push('<text x="' + th.x + '" y="' + round(y + h - 9, 1) + '" text-anchor="middle" fill="#2c2a12" font-size="12">' + th.cases + ' of ' + n + ' people</text></g>');
+    });
+    nodes.forEach(function (nd) {
+      out.push('<circle cx="' + round(nd.x + 2, 1) + '" cy="' + round(nd.y + 3, 1) + '" r="' + nd.r + '" fill="#0b1934" fill-opacity="0.45"/>');
+      out.push('<circle cx="' + nd.x + '" cy="' + nd.y + '" r="' + nd.r + '" fill="' + HEX[nd.colour] + '" stroke="#0f1d38" stroke-width="1.5"/>');
+      var tx = nd.x + Math.cos(nd.angle) * (nd.r + 8), ty = nd.y + Math.sin(nd.angle) * (nd.r + 6);
+      wrapWords(nd.name + ' (' + nd.cases + ')', 22).forEach(function (l, i, all) {
+        out.push('<text x="' + round(tx, 1) + '" y="' + round(ty + 4 + (i - (all.length - 1) / 2) * 15, 1) + '" text-anchor="' + nd.side + '" fill="#eef3fc" font-size="13">' + xmlEsc(l) + '</text>');
+      });
+    });
+    out.push('</svg>');
+    return out.join('\n');
+  }
+
+  // ------------------------------------------------------------------
   // A coding pack for a colleague, and their project back as second coder
   // ------------------------------------------------------------------
   // The same study with names already replaced and nothing coded: sentence
@@ -3130,7 +3219,7 @@ var ITW = (function () {
     codeStats: codeStats, themeStats: themeStats, matrix: matrix, cooccurrence: cooccurrence, groupCompare: groupCompare, saturation: saturation, interviewChecks: interviewChecks,
     matchTokens: matchTokens, locateQuote: locateQuote, parseCodingFile: parseCodingFile, mapCodeName: mapCodeName, importOwnCoding: importOwnCoding, importSecondCoder: importSecondCoder,
     secondSegments: secondSegments, quoteCheck: quoteCheck, compareSecond: compareSecond, disagreements: disagreements, splitCodes: splitCodes, kappaFrom: kappaFrom, kappaLabel: kappaLabel, agreement: agreement, resolveDisagreement: resolveDisagreement,
-    progress: progress, anonymisedCopy: anonymisedCopy, codingPack: codingPack, importSecondProject: importSecondProject, parseQuery: parseQuery, search: search, kwic: kwic, codeHits: codeHits, searchCsv: searchCsv, parseGuide: parseGuide, guideScore: guideScore, matchGuide: matchGuide, guideCoverage: guideCoverage, answersTo: answersTo, questionCodes: questionCodes, guideCsv: guideCsv, setGuideMatch: setGuideMatch, attribution: attribution, pickQuotes: pickQuotes, findings: findings, methodsParagraph: methodsParagraph, findingsMarkdown: findingsMarkdown,
+    progress: progress, thematicMap: thematicMap, wrapWords: wrapWords, anonymisedCopy: anonymisedCopy, codingPack: codingPack, importSecondProject: importSecondProject, parseQuery: parseQuery, search: search, kwic: kwic, codeHits: codeHits, searchCsv: searchCsv, parseGuide: parseGuide, guideScore: guideScore, matchGuide: matchGuide, guideCoverage: guideCoverage, answersTo: answersTo, questionCodes: questionCodes, guideCsv: guideCsv, setGuideMatch: setGuideMatch, attribution: attribution, pickQuotes: pickQuotes, findings: findings, methodsParagraph: methodsParagraph, findingsMarkdown: findingsMarkdown,
     segmentsCsv: segmentsCsv, codebookCsv: codebookCsv, matrixCsv: matrixCsv, agreementCsv: agreementCsv, quoteCheckCsv: quoteCheckCsv, transcriptText: transcriptText, transcriptsZip: transcriptsZip,
     buildDocx: buildDocx, findingsBlocks: findingsBlocks, codebookBlocks: codebookBlocks, toJson: toJson, fromJson: fromJson, classify: classify, buildFromFiles: buildFromFiles
   };
@@ -4097,6 +4186,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
         '<span class="codes">' + codes.map(function (c) { return esc(c.name) + ' (' + c.cases + ')'; }).join(', ') + '</span></li>';
     });
     h += '</ul>';
+    // Thematic map
+    var md = M.thematicMap(p, { data: true });
+    h += '<div class="section"><div class="row"><h3>Thematic map</h3><span class="spacer"></span><button class="btn small" type="button" data-act="export" data-what="map-svg">Map (.svg)</button><button class="btn small" type="button" data-act="export" data-what="map-png">Map (.png)</button></div>' +
+      '<p class="sub">Each theme with its codes, sized by how many people raised them; dashed lines join codes that come up in the same answers. Download it for your write-up, where a thematic map shows how the analysis fits together.</p>' +
+      '<div class="tmap" role="img" aria-label="Thematic map of ' + plural(md.themes.length, 'theme') + ' and ' + plural(md.codes.length, 'code') + '">' + M.thematicMap(p) + '</div>' +
+      '<ul class="tmap-list">' + md.themes.map(function (th) { return '<li class="c-' + th.colour + '"><b><span class="dot c-' + th.colour + '"></span> ' + esc(th.name) + '</b> <span class="muted small">' + th.cases + ' of ' + n + '</span><ul>' + th.codes.map(function (c) { return '<li>' + esc(c.name) + ' <span class="muted small">(' + c.cases + ')</span></li>'; }).join('') + '</ul></li>'; }).join('') + '</ul></div>';
     // Framework matrix
     var m = M.matrix(p, S.level), cols = m.cols;
     var colName = function (id) { return S.level === 'code' ? U.code(id).name : M.themeById(p, id).name; };
@@ -4335,6 +4430,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       ['findings-docx', 'Findings draft (.docx)', 'Themes, counts, definitions and quotes, ready to write around in Word.', true],
       ['findings-md', 'Findings draft (Markdown)', 'The same draft as plain text with headings, for notes apps and Git.'],
       ['codebook-docx', 'Codebook appendix (.docx)', 'One table per theme with definitions and when to use each code.'],
+      ['map-svg', 'Thematic map (.svg)', 'Themes, codes and the links between them, as a picture for your write-up.'],
       ['matrix-csv', 'Framework matrix (.csv)', 'Participants by themes, with counts and your summaries.'],
       ['segments-csv', 'Coded excerpts (.csv)', 'Every excerpt with participant, time, code and memo.'],
       ['guide-csv', 'Question by question (.csv)', 'Each guide question with every participant\u2019s answer side by side.'],
@@ -4376,6 +4472,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     if (what === 'matrix-csv') { name = slug + '-framework-matrix.csv'; U.download(name, M.matrixCsv(p), 'text/csv'); return exported(name, ': ' + plural(p.transcripts.length, 'row') + ', one per participant.'); }
     if (what === 'segments-csv') { name = slug + '-coded-excerpts.csv'; U.download(name, M.segmentsCsv(p), 'text/csv'); return exported(name, ': ' + plural(p.segments.length, 'excerpt') + '.'); }
     if (what === 'transcripts-zip') { name = slug + '-transcripts' + (U.anon() ? '-anonymised' : '') + '.zip'; U.download(name, M.transcriptsZip(p, U.anon()), 'application/zip'); return exported(name, ': ' + plural(p.transcripts.length, 'transcript') + (U.anon() ? ' with names replaced.' : ' with real names.')); }
+    if (what === 'map-svg') { name = slug + '-thematic-map.svg'; U.download(name, M.thematicMap(p), 'image/svg+xml'); return exported(name, ': opens in a browser, Word or PowerPoint, and stays sharp at any size.'); }
+    if (what === 'map-png') {
+      name = slug + '-thematic-map.png';
+      var svg = M.thematicMap(p), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      img.onload = function () {
+        var c = document.createElement('canvas'); c.width = 2400; c.height = 1560;
+        var g = c.getContext('2d'); g.drawImage(img, 0, 0, 2400, 1560); URL.revokeObjectURL(url);
+        c.toBlob(function (blob) { if (!blob) { U.toast('This browser could not draw the picture; use the .svg instead.'); return; } U.download(name, blob, 'image/png'); exported(name, ': a 2400 by 1560 picture for slides and documents.'); }, 'image/png');
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); U.toast('This browser could not draw the picture; use the .svg instead.'); };
+      img.src = url;
+      return;
+    }
     if (what === 'pack') { name = slug + '-coding-pack.zip'; U.download(name, M.codingPack(p), 'application/zip'); return exported(name, ': ' + plural(p.transcripts.length, 'anonymised transcript') + ', the codebook, a starter project and instructions. Send it to your second coder; drop the project they save back into the Second coder step.'); }
     if (what === 'search-csv') { name = slug + '-search.csv'; U.download(name, M.searchCsv(p, S.q, { interviewer: S.qInt }), 'text/csv'); return exported(name, ': every sentence that matched \u201c' + S.q + '\u201d.'); }
     if (what === 'guide-csv') { name = slug + '-question-by-question.csv'; U.download(name, M.guideCsv(p), 'text/csv'); return exported(name, ': one row per guide question, one column per participant.'); }
