@@ -214,6 +214,7 @@ table.grid td.n, table.grid th.n { text-align: right; font-variant-numeric: tabu
 .toast button { margin-left: 10px; }
 
 /* ---------- 1 Transcripts ---------- */
+.pack-note { margin-bottom: 24px; border-left: 5px solid var(--hl-green); }
 .intake { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; align-items: stretch; }
 .drop {
   position: relative; border: 2px dashed rgba(214, 226, 248, .45); border-radius: 12px; padding: 24px 24px 20px; background: rgba(19, 39, 73, .55);
@@ -2467,6 +2468,82 @@ var ITW = (function () {
   }
 
   // ------------------------------------------------------------------
+  // A coding pack for a colleague, and their project back as second coder
+  // ------------------------------------------------------------------
+  // The same study with names already replaced and nothing coded: sentence
+  // numbers stay the same, so their coding lines up with yours exactly.
+  function anonymisedCopy(p) {
+    var c = JSON.parse(JSON.stringify(p));
+    var out = newProject(p.name + ' (coding pack)');
+    out.codebook = c.codebook;
+    out.attributes = c.attributes;
+    out.guide = c.guide || [];
+    out.settings.base = p.settings.base; out.settings.run = p.settings.run; out.settings.threshold = p.settings.threshold;
+    out.seq = p.seq;
+    out.pack = { from: p.name, transcripts: p.transcripts.length };
+    out.transcripts = p.transcripts.map(function (t) {
+      var x = JSON.parse(JSON.stringify(t));
+      x.speakers.forEach(function (sp) { sp.label = speakerName(p, t, sp.id, true); sp.aliases = []; sp.fixed = true; });
+      x.turns.forEach(function (u) { u.text = redact(p, u.text); });
+      x.sentences.forEach(function (sn) { sn.text = redact(p, sn.text); });
+      x.file = t.pid + '.txt'; x.name = t.pid; x.pidFixed = true;
+      x.decisions = []; x.skipped = []; x.warnings = [];
+      return x;
+    });
+    out.redactions = [];
+    return out;
+  }
+
+  function packReadme(p) {
+    return [p.name + ': coding pack', '',
+      'Thank you for being the second coder. The transcripts here have names, organisations and contact details replaced.', '',
+      'The easiest way: open In their words, choose "Open a project" and pick starter-project.itw.json.',
+      'Code every transcript with the codebook (do not rename codes; add a new code only if nothing fits, and say why in a memo),',
+      'then choose "Save project" and send the saved .itw.json file back.', '',
+      'Or, in a spreadsheet: fill in coding-template.csv, one row per quote, copying each quote exactly from the files in transcripts/,',
+      'with the participant (P01, P02 ...) and one code name from codebook.csv. Save it as CSV and send it back.', '',
+      'Please do not talk to the first coder about the coding until you have finished: the point is two independent readings.', ''].join('\r\n');
+  }
+
+  function codingPack(p) {
+    var a = anonymisedCopy(p), files = [];
+    files.push({ name: 'README.txt', data: '\ufeff' + packReadme(p) });
+    files.push({ name: 'starter-project.itw.json', data: toJson(a) });
+    files.push({ name: 'codebook.csv', data: codebookCsv(a) });
+    files.push({ name: 'coding-template.csv', data: toCsv([['Participant', 'Code', 'Quote', 'Memo'], [a.transcripts.length ? a.transcripts[0].pid : 'P01', a.codebook.codes.length ? a.codebook.codes[0].name : 'Code name', 'Copy the words exactly as they appear in the transcript.', 'Optional note']]) });
+    a.transcripts.forEach(function (t) { files.push({ name: 'transcripts/' + t.pid + '.txt', data: '\ufeff' + transcriptText(a, t, false) }); });
+    return makeZip(files);
+  }
+
+  // A colleague's saved project as the second coder: their excerpts are placed
+  // by participant number and sentence, so no quote has to be searched for.
+  function importSecondProject(p, text, name) {
+    var q = fromJson(text), items = [], warnings = [], codeMap = {}, names = [], line = 0;
+    var byPid = dict();
+    p.transcripts.forEach(function (t) { byPid[t.pid] = t; });
+    var usable = dict();
+    q.transcripts.forEach(function (t) {
+      var mine = byPid[t.pid];
+      if (!mine) { warnings.push({ line: 0, text: t.pid, reason: 'No transcript ' + t.pid + ' in your study, so their coding of it is left out' }); return; }
+      if (mine.sentences.length !== t.sentences.length) { warnings.push({ line: 0, text: t.pid, reason: t.pid + ' has ' + t.sentences.length + ' sentences in their copy and ' + mine.sentences.length + ' in yours, so their coding of it is left out' }); return; }
+      usable[t.id] = mine;
+    });
+    q.segments.forEach(function (sg) {
+      var mine = usable[sg.tid], c = codeById(q, sg.code), th = c ? themeById(q, c.theme) : null;
+      if (!mine || !c) return;
+      line += 1;
+      var quote = [];
+      for (var k = sg.from; k <= sg.to; k++) quote.push(mine.sentences[k].text);
+      items.push({ line: line, ref: mine.pid, refTid: mine.id, theirCode: c.name, theme: th ? th.name : '', quote: redact(p, quote.join(' ')), memo: sg.memo || '',
+        status: 'exact', score: 1, tid: mine.id, from: sg.from, to: sg.to, elsewhere: false, closest: null, source: 'project' });
+      if (!Object.prototype.hasOwnProperty.call(codeMap, c.name)) { var m = mapCodeName(p, c.name, th ? th.name : ''); codeMap[c.name] = m.code; names.push({ name: c.name, theme: th ? th.name : '', score: m.score, weak: !!m.weak }); }
+    });
+    p.second = { name: name || 'Second coder', items: items, codeMap: codeMap, codeNames: names, resolved: {}, warnings: warnings, source: 'project' };
+    compareSecond(p);
+    return p.second;
+  }
+
+  // ------------------------------------------------------------------
   // Searching every transcript (keyword in context) and coding the hits
   // ------------------------------------------------------------------
   // Terms separated by spaces are alternatives: "budget funding" finds either.
@@ -2970,6 +3047,7 @@ var ITW = (function () {
     if (o.settings) Object.keys(o.settings).forEach(function (k) { p.settings[k] = o.settings[k]; });
     p.second = o.second || null;
     if (o.seq) p.seq = o.seq;
+    if (o.pack) p.pack = o.pack;
     if (Array.isArray(o.guide)) p.guide = o.guide.filter(function (q) { return q && q.text; });
     if (o.guideMap) p.guideMap = o.guideMap;
     p.transcripts.forEach(function (t) { t.attrs = t.attrs || {}; t.warnings = t.warnings || []; t.skipped = t.skipped || []; t.decisions = t.decisions || []; t.noise = t.noise || { inaudible: 0, crosstalk: 0, lines: 0 }; });
@@ -3052,7 +3130,7 @@ var ITW = (function () {
     codeStats: codeStats, themeStats: themeStats, matrix: matrix, cooccurrence: cooccurrence, groupCompare: groupCompare, saturation: saturation, interviewChecks: interviewChecks,
     matchTokens: matchTokens, locateQuote: locateQuote, parseCodingFile: parseCodingFile, mapCodeName: mapCodeName, importOwnCoding: importOwnCoding, importSecondCoder: importSecondCoder,
     secondSegments: secondSegments, quoteCheck: quoteCheck, compareSecond: compareSecond, disagreements: disagreements, splitCodes: splitCodes, kappaFrom: kappaFrom, kappaLabel: kappaLabel, agreement: agreement, resolveDisagreement: resolveDisagreement,
-    progress: progress, parseQuery: parseQuery, search: search, kwic: kwic, codeHits: codeHits, searchCsv: searchCsv, parseGuide: parseGuide, guideScore: guideScore, matchGuide: matchGuide, guideCoverage: guideCoverage, answersTo: answersTo, questionCodes: questionCodes, guideCsv: guideCsv, setGuideMatch: setGuideMatch, attribution: attribution, pickQuotes: pickQuotes, findings: findings, methodsParagraph: methodsParagraph, findingsMarkdown: findingsMarkdown,
+    progress: progress, anonymisedCopy: anonymisedCopy, codingPack: codingPack, importSecondProject: importSecondProject, parseQuery: parseQuery, search: search, kwic: kwic, codeHits: codeHits, searchCsv: searchCsv, parseGuide: parseGuide, guideScore: guideScore, matchGuide: matchGuide, guideCoverage: guideCoverage, answersTo: answersTo, questionCodes: questionCodes, guideCsv: guideCsv, setGuideMatch: setGuideMatch, attribution: attribution, pickQuotes: pickQuotes, findings: findings, methodsParagraph: methodsParagraph, findingsMarkdown: findingsMarkdown,
     segmentsCsv: segmentsCsv, codebookCsv: codebookCsv, matrixCsv: matrixCsv, agreementCsv: agreementCsv, quoteCheckCsv: quoteCheckCsv, transcriptText: transcriptText, transcriptsZip: transcriptsZip,
     buildDocx: buildDocx, findingsBlocks: findingsBlocks, codebookBlocks: codebookBlocks, toJson: toJson, fromJson: fromJson, classify: classify, buildFromFiles: buildFromFiles
   };
@@ -3238,6 +3316,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
           report.push({ file: f.name, kind: 'your coding', note: plural(res.added, 'excerpt') + ' placed in the transcripts', warnings: res.warnings.map(function (w) { return 'Row ' + w.line + ': ' + w.reason; }).concat(miss.map(function (x) { return 'Row ' + x.line + ': not found word for word, so not placed: “' + x.quote.slice(0, 70) + '…”'; })) });
           return;
         }
+        if (kind === 'second' && /\.json$/i.test(f.name)) {
+          M.importSecondProject(S.p, f.data, f.name.replace(/\.itw\.json$|\.json$/i, ''));
+          report.push({ file: f.name, kind: 'second coder', note: 'Their project: ' + plural(S.p.second.items.length, 'excerpt') + ' placed sentence by sentence', warnings: S.p.second.warnings.map(function (w) { return w.reason; }) });
+          return;
+        }
         if (kind === 'second') {
           M.importSecondCoder(S.p, f.data, f.name.replace(/\.[^.]+$/, ''));
           var q = M.quoteCheck(S.p);
@@ -3255,9 +3338,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
 
   function pickFiles(input, intent) {
     var el = $(input);
-    el.onchange = function () { readFileList(el.files).then(function (fs) { importFiles(fs, intent); el.value = ''; }); };
+    el.setAttribute('data-intent', intent || 'any');
     el.click();
   }
+  ['#file-any', '#file-project', '#file-second'].forEach(function (sel) {
+    var el = $(sel);
+    if (!el) return;
+    el.addEventListener('change', function () {
+      if (!el.files || !el.files.length) return;
+      var intent = el.getAttribute('data-intent') || (sel === '#file-second' ? 'second' : 'any');
+      readFileList(el.files).then(function (fs) { importFiles(fs, intent); el.value = ''; });
+    });
+  });
 
   // ------------------------------------------------------------ header, hero, tabs
   function updateHero() {
@@ -3323,6 +3415,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var formats = {};
     p.transcripts.forEach(function (t) { formats[t.formatLabel] = 1; });
     var h = '<div class="view-head"><div><h2>Transcripts</h2><p class="sub">Bring in every interview, check each was read the way you meant, and hide the names before anyone else sees the text.</p></div></div>';
+    if (p.pack) h += '<div class="panel pack-note"><b>A coding pack from \u201c' + esc(p.pack.from) + '\u201d.</b> The names are already replaced. Code every transcript on the Code step with the codebook as it is, then choose Save project and send the saved file back. Please code on your own: the point is two independent readings.</div>';
     h += '<div class="intake">';
     if (n) {
       h += '<div><div class="lead-figure"><span class="big num">' + n + '</span><span class="what">' + (n === 1 ? 'interview' : 'interviews') + ' read from ' + plural(Object.keys(formats).length, 'kind') + ' of file: ' + words.toLocaleString('en-GB') + ' words' + (mins ? ', about ' + Math.round(mins) + ' minutes of talk' : '') + '.</span></div>';
@@ -4177,7 +4270,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       });
       h += '</ul>' + (list.length > 60 ? '<p class="muted">Showing the first 60 of ' + list.length + '.</p>' : '');
     }
-    h += '</div><div class="section row"><button class="btn" type="button" data-act="compare-again">Compare again with my current coding</button><button class="btn" type="button" data-act="choose-second">Replace with another coder’s file</button><button class="btn ghost" type="button" data-act="export" data-what="quotecheck-csv">Quote check (.csv)</button><button class="btn ghost" type="button" data-act="export" data-what="agreement-csv">Agreement (.csv)</button><button class="linkbtn" type="button" data-act="second-remove">Remove the second coder</button></div>';
+    h += '</div><div class="section row"><button class="btn" type="button" data-act="compare-again">Compare again with my current coding</button><button class="btn" type="button" data-act="choose-second">Replace with another coder’s file</button><button class="btn ghost" type="button" data-act="export" data-what="pack">Coding pack for a colleague (.zip)</button><button class="btn ghost" type="button" data-act="export" data-what="quotecheck-csv">Quote check (.csv)</button><button class="btn ghost" type="button" data-act="export" data-what="agreement-csv">Agreement (.csv)</button><button class="linkbtn" type="button" data-act="second-remove">Remove the second coder</button></div>';
     return h;
   };
 
@@ -4186,7 +4279,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   function importPanel() {
     var cb = S.p.codebook.codes.map(function (c) { var th = M.themeById(S.p, c.theme); return '- ' + c.name + ' (' + th.name + ')' + (c.definition ? ': ' + c.definition : ''); }).join('\n');
     return '<div class="intake"><div class="drop" data-drop="second"><span class="pinhead" aria-hidden="true"></span><h3>Drop the second coder’s table here</h3><p class="formats">A CSV with a quote and a code in each row, and ideally the participant or file. Exports from a colleague’s copy of this tool, a spreadsheet, or a table from an AI assistant all work; column names are matched for you.</p>' +
-      '<div class="row"><button class="btn primary" type="button" data-act="choose-second">Choose a file</button><button class="btn small ghost" type="button" data-act="template" data-what="coding">Template (.csv)</button></div></div>' +
+      '<div class="row"><button class="btn primary" type="button" data-act="choose-second">Choose a file</button><button class="btn small ghost" type="button" data-act="template" data-what="coding">Template (.csv)</button></div>' +
+      '<p class="formats" style="margin-top:8px"><b>Coding with a colleague?</b> Send them a coding pack: the transcripts with names replaced, your codebook and a starter project they open here. Drop the project they save back into this box.</p><div class="row"><button class="btn" type="button" data-act="export" data-what="pack">Make a coding pack (.zip)</button></div></div>' +
       '<div><h3>Asking an AI assistant to be your second coder?</h3><p class="muted">Give it your transcripts and these instructions, save its table as a CSV and drop it in. Then check every quote it gives you here before you trust it.</p><div class="prompt-box">' + esc(AI_PROMPT + cb) + '</div><div class="row" style="margin-top:10px"><button class="btn small" type="button" data-act="copy-prompt">Copy the instructions</button></div></div></div>';
   }
 
@@ -4282,6 +4376,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     if (what === 'matrix-csv') { name = slug + '-framework-matrix.csv'; U.download(name, M.matrixCsv(p), 'text/csv'); return exported(name, ': ' + plural(p.transcripts.length, 'row') + ', one per participant.'); }
     if (what === 'segments-csv') { name = slug + '-coded-excerpts.csv'; U.download(name, M.segmentsCsv(p), 'text/csv'); return exported(name, ': ' + plural(p.segments.length, 'excerpt') + '.'); }
     if (what === 'transcripts-zip') { name = slug + '-transcripts' + (U.anon() ? '-anonymised' : '') + '.zip'; U.download(name, M.transcriptsZip(p, U.anon()), 'application/zip'); return exported(name, ': ' + plural(p.transcripts.length, 'transcript') + (U.anon() ? ' with names replaced.' : ' with real names.')); }
+    if (what === 'pack') { name = slug + '-coding-pack.zip'; U.download(name, M.codingPack(p), 'application/zip'); return exported(name, ': ' + plural(p.transcripts.length, 'anonymised transcript') + ', the codebook, a starter project and instructions. Send it to your second coder; drop the project they save back into the Second coder step.'); }
     if (what === 'search-csv') { name = slug + '-search.csv'; U.download(name, M.searchCsv(p, S.q, { interviewer: S.qInt }), 'text/csv'); return exported(name, ': every sentence that matched \u201c' + S.q + '\u201d.'); }
     if (what === 'guide-csv') { name = slug + '-question-by-question.csv'; U.download(name, M.guideCsv(p), 'text/csv'); return exported(name, ': one row per guide question, one column per participant.'); }
     if (what === 'agreement-csv') { name = slug + '-agreement.csv'; U.download(name, M.agreementCsv(p), 'text/csv'); return exported(name, ': kappa code by code.'); }

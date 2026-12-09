@@ -98,6 +98,17 @@ function summary(p) {
   };
   p.transcripts.forEach((t) => { out.files[t.pid + '.txt'] = ITW.transcriptText(p, t, true); });
   out.progress = ITW.progress(p);
+  // A coding pack, and a colleague's coding of it coming back as the second coder.
+  const a = ITW.anonymisedCopy(p);
+  out.pack = { name: a.name, transcripts: a.transcripts.map((t) => ({ pid: t.pid, file: t.file, speakers: t.speakers.map((s) => s.label), turns: t.turns.map((u) => u.text) })), codebook: ITW.codebookCsv(a) };
+  const even = a.transcripts.filter((t, i) => i % 2 === 1);
+  p.segments.forEach((s, i) => {
+    const pid = pidOf[s.tid], t = even.find((x) => x.pid === pid);
+    if (t && i % 3) a.segments.push({ tid: t.id, from: s.from, to: s.to, code: s.code, memo: '', star: false, origin: 'me' });
+  });
+  ITW.importSecondProject(p, JSON.stringify(a), 'Colleague');
+  const ag = ITW.agreement(p);
+  out.colleague = { items: p.second.items.map((it) => ({ pid: pidOf[it.tid], from: it.from, to: it.to, theirCode: it.theirCode, quote: it.quote })), warnings: p.second.warnings, pooled: ag.pooled, transcripts: ag.transcripts.map((t) => pidOf[t]) };
   return out;
 }
 
