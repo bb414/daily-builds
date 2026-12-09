@@ -449,7 +449,7 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   .palette.open { transform: none; transition: transform .28s var(--ease-out); }
   .palette .pal-list { max-height: 32vh; }
   .sheet-close { display: inline-flex; }
-  .palette .keys { display: none; }
+  .palette .keys, .pal-code .k { display: none; }
   .write-layout > div:last-child { order: -1; }
   .write-layout, .intake, .two { grid-template-columns: 1fr; }
 }
@@ -3629,7 +3629,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       (S.open.paste ? '<div class="field" style="margin-top:6px"><label for="paste-name">Name for this interview</label><input type="text" id="paste-name" value="Pasted interview ' + (n + 1) + '"><label for="paste-text">Transcript text</label><textarea id="paste-text" rows="7" placeholder="Interviewer: Thanks for joining...&#10;Alex: Happy to help..."></textarea><div class="row"><button class="btn" type="button" data-act="paste-add">Add this transcript</button></div></div>' : '') +
       '<details><summary>Templates for each file</summary><div class="row" style="padding:6px 0">' +
       '<button class="btn small" type="button" data-act="template" data-what="transcript">Transcript (.txt)</button><button class="btn small" type="button" data-act="template" data-what="codebook">Codebook (.csv)</button>' +
-      '<button class="btn small" type="button" data-act="template" data-what="participants">Participant details (.csv)</button><button class="btn small" type="button" data-act="template" data-what="coding">Coding table (.csv)</button></div></details></div>';
+      '<button class="btn small" type="button" data-act="template" data-what="participants">Participant details (.csv)</button><button class="btn small" type="button" data-act="template" data-what="guide">Interview guide (.txt)</button><button class="btn small" type="button" data-act="template" data-what="coding">Coding table (.csv)</button></div></details></div>';
     h += '</div>';
     if (S.lastImport) {
       h += '<div class="import-log panel section" style="margin-top:22px"><div class="row"><h3>What was read</h3><span class="spacer"></span><button class="btn small ghost" type="button" data-act="close-log">Close</button></div><ul>';
@@ -3764,6 +3764,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       transcript: ['transcript-template.txt', 'Interviewer: Thanks for joining. Could you start by telling me about your role?\r\n\r\nParticipant name: Each turn starts with the speaker’s name and a colon.\r\nA line with no label carries on the turn above it.\r\n\r\nInterviewer: (00:02:10) A time in brackets is optional.\r\n', 'text/plain'],
       codebook: ['codebook-template.csv', M.toCsv([['Theme', 'Code', 'Definition', 'Include when', 'Exclude when', 'Keywords', 'Colour'], ['Barriers', 'Example code', 'What this code captures, in one sentence.', 'Passages that clearly show it', 'Near misses that belong elsewhere', 'word; another word; a phrase', 'yellow']]), 'text/csv'],
       participants: ['participants-template.csv', M.toCsv([['Participant', 'Role', 'Sector', 'Organisation size', 'Pilot outcome', 'Interview date'], ['Name as it appears in the transcript, or P01', '', '', '', '', 'dd/mm/yyyy']]), 'text/csv'],
+      guide: ['interview-guide-template.txt', 'Interview guide for my study\r\n\r\n1. Could you tell me about your role?\r\n2. What happened when you first tried it?\r\n   Prompt: indented lines like this one are follow-up prompts and are ignored.\r\n3. Is there anything else you would like to add?\r\n', 'text/plain'],
       coding: ['coding-template.csv', M.toCsv([['Transcript', 'Code', 'Quote', 'Memo'], ['interview-01.vtt', 'Example code', 'The words exactly as they appear in the transcript.', 'Optional note']]), 'text/csv']
     }[what];
     download(T[0], T[1], T[2]);

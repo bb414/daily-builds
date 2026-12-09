@@ -810,6 +810,12 @@ def main():
     with open(os.path.join(TEMPLATES, "participants-template.csv"), "w", encoding="utf-8", newline="") as fh:
         fh.write(csv_text([["Participant", "Role", "Sector", "Organisation size", "Pilot outcome", "Interview date"],
                            ["Name as it appears in the transcript, or P01", "", "", "", "", "dd/mm/yyyy"]]))
+    with open(os.path.join(TEMPLATES, "interview-guide-template.txt"), "w", encoding="utf-8", newline="") as fh:
+        fh.write("Interview guide for my study\n\n"
+                 "1. Could you tell me about your role?\n"
+                 "2. What happened when you first tried it?\n"
+                 "   Prompt: indented lines like this one are follow-up prompts and are ignored.\n"
+                 "3. Is there anything else you would like to add?\n")
     with open(os.path.join(TEMPLATES, "transcript-template.txt"), "w", encoding="utf-8", newline="") as fh:
         fh.write("Interviewer: Thanks for joining. Could you start by telling me about your role?\n\n"
                  "Participant name: Each turn starts with the speaker's name and a colon.\n"

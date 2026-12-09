@@ -1,0 +1,6 @@
+Interview guide for my study
+
+1. Could you tell me about your role?
+2. What happened when you first tried it?
+   Prompt: indented lines like this one are follow-up prompts and are ignored.
+3. Is there anything else you would like to add?
