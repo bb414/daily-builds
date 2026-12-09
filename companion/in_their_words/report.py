@@ -12,8 +12,7 @@ from datetime import date
 
 from . import model as M
 
-HEX = {'yellow': '#f6ea4b', 'pink': '#ff82b8', 'blue': '#73cdff', 'green': '#72e3a3', 'violet': '#bca4ff',
-       'lime': '#cfee59', 'aqua': '#63e5db', 'rose': '#ffa3a3'}
+HEX = M.HEX
 
 CSS = """
 :root{--felt:#1e3a6f;--panel:#172f5b;--ink:#eef3fc;--muted:#b9c6e0;--line:rgba(238,243,252,.16);--track:rgba(238,243,252,.12);
@@ -78,6 +77,9 @@ svg.sat .base{fill:none;stroke:currentColor;stroke-dasharray:4 3;opacity:.6}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem;color:var(--muted);margin:6px 0}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 footer.page{color:var(--muted);font-size:.85rem;margin-top:28px}
+figure.map{margin:18px 0 4px}
+figure.map svg{width:100%;height:auto;display:block;border-radius:10px}
+figure.map figcaption{color:var(--muted);font-size:.85rem;margin-top:6px}
 .pin{display:inline-block;width:13px;height:13px;border-radius:50%;background:#f6ea4b;vertical-align:-1px}
 .pin.set{background:transparent;border:3px solid #f6ea4b}
 .pin.no{background:transparent;border:1px dashed var(--muted)}
@@ -156,7 +158,15 @@ def _theme_strength(p, fnd):
                     % (fill, esc(th['name']), _bar(th['cases'] / n if n else 0, fill, label), th['cases'], n,
                        esc(_plural(th['segments'], 'excerpt'))))
     return ('<p class="note">How many participants raised each theme (the bar), and how many excerpts were coded to it.'
-            '</p><div class="bars">' + ''.join(rows) + '</div>')
+            '</p><div class="bars">' + ''.join(rows) + '</div>' + _map(p))
+
+
+def _map(p):
+    """The app's thematic map, drawn inline (an inline SVG needs no namespace)."""
+    svg = M.thematic_map(p).replace(' xmlns="http://www.w3.org/2000/svg"', '', 1).replace('<svg ', '<svg role="img" ', 1)
+    return ('<figure class="map">%s<figcaption>The thematic map: each theme with its codes around it. Circle size is the '
+            'number of participants who raised the code; dashed lines join codes that come up together in two or more '
+            'answers. Save it on its own with the map command.</figcaption></figure>' % svg)
 
 
 def _evidence(p, fnd):

@@ -13,6 +13,7 @@ import bisect
 import functools
 import io
 import json
+import math
 import re
 import struct
 import zipfile
@@ -2565,6 +2566,149 @@ def progress(p):
             'cellsSummarised': summarised, 'secondCoder': bool(p.get('second')),
             'openDisagreements': sum(1 for d in dis if not d['resolved']) if dis is not None else None,
             'segments': len(p['segments'])}
+
+
+# ----------------------------------------------------------------------
+# The thematic map: themes, their codes and the codes that come up together
+# ----------------------------------------------------------------------
+HEX = {'yellow': '#f6ea4b', 'pink': '#ff82b8', 'blue': '#73cdff', 'green': '#72e3a3', 'violet': '#bca4ff',
+       'lime': '#cfee59', 'aqua': '#63e5db', 'rose': '#ffa3a3'}
+_RE_WS_RUN = jsre(r'\s+')
+
+
+def wrap_words(text, width):
+    """Words in lines of at most `width` characters (a longer word has a line to itself)."""
+    lines, cur = [], ''
+    for w in _RE_WS_RUN.split(js_string(text) if text is not None else 'null'):
+        if cur and jlen(cur + ' ' + w) > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = cur + ' ' + w if cur else w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _xml_esc(s):
+    s = '' if s is None else js_string(s)
+    return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+
+
+def _hex(colour):
+    return HEX.get(colour, 'undefined') if isinstance(colour, str) else 'undefined'
+
+
+def thematic_map(p, opts=None):
+    """A fixed layout, so the same coding always draws the same map. Codes sit
+    on the left and right of an outer ellipse, grouped by theme (largest theme
+    first, from the top right), so every label has room; each theme sits
+    inside at the middle of its codes, and codes that come up together are
+    joined across the middle, as in a chord diagram. opts['data'] gives the
+    layout; otherwise the map as an SVG string. Links need opts['minTurns']
+    (2 if left out) turns with both codes."""
+    o = opts or {}
+    W, H = 1200, 780
+    cx, cy = W / 2, H / 2 + 26
+    f, cs, n = findings(p), code_stats(p), len(p['transcripts']) or 1
+    groups = [{'id': th['id'], 'name': th['name'], 'colour': th['colour'], 'cases': th['cases'],
+               'codes': [c for c in th['codes'] if c['segments']]} for th in f]
+    total = sum(len(g['codes']) for g in groups)
+    right, left, rc = [], [], 0
+    for g in groups:
+        if rc < total / 2:
+            right.append(g)
+            rc += len(g['codes'])
+        else:
+            left.append(g)
+
+    def lay(lst, frm, to):
+        slots = []
+        for i, g in enumerate(lst):
+            if i:
+                slots.append(None)
+            for c in g['codes']:
+                slots.append({'code': c, 'theme': g})
+        return [{'code': sl['code'], 'theme': sl['theme'], 'angle': frm + (to - frm) * (i + 0.5) / len(slots)}
+                for i, sl in enumerate(slots) if sl]
+    deg = math.pi / 180
+    placed = lay(right, -62 * deg, 62 * deg) + lay(left, 118 * deg, 242 * deg)
+    nodes, pos = [], {}
+    for pl in placed:
+        a, c = pl['angle'], pl['code']
+        cases = cs[c['id']]['caseCount']
+        node = {'id': c['id'], 'name': c['name'], 'theme': pl['theme']['id'], 'colour': pl['theme']['colour'],
+                'cases': cases, 'r': js_round(6 + 9 * math.sqrt(cases / n), 1),
+                'x': js_round(cx + 350 * math.cos(a), 1), 'y': js_round(cy + 285 * math.sin(a), 1),
+                'side': 'start' if math.cos(a) >= 0 else 'end', 'angle': a}
+        nodes.append(node)
+        pos[c['id']] = node
+    themes = []
+    for g in groups:
+        sx = sy = 0
+        for c in g['codes']:
+            sx += math.cos(pos[c['id']]['angle'])
+            sy += math.sin(pos[c['id']]['angle'])
+        a = math.atan2(sy, sx) if g['codes'] else 0
+        single = len(groups) == 1
+        themes.append({'id': g['id'], 'name': g['name'], 'colour': g['colour'], 'cases': g['cases'], 'codes': g['codes'],
+                       'x': js_round(cx if single else cx + 170 * math.cos(a), 1),
+                       'y': js_round(cy if single else cy + 165 * math.sin(a), 1)})
+    min_turns = o.get('minTurns') or 2
+    links = [x for x in cooccurrence(p) if x['turns'] >= min_turns and pos.get(x['a']) and pos.get(x['b'])]
+    if o.get('data'):
+        return {'width': W, 'height': H, 'themes': themes, 'codes': nodes, 'links': links}
+
+    def num(v):
+        return num_str(v)
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" font-family="Inclusive '
+           'Sans, Arial, Helvetica, sans-serif">' % (W, H, W, H),
+           '<title>' + _xml_esc(p['name']) + ': thematic map</title>',
+           '<rect width="%d" height="%d" fill="#1e3a6f"/>' % (W, H),
+           '<text x="24" y="36" fill="#eef3fc" font-size="20" font-weight="700">' + _xml_esc(p['name']) + '</text>',
+           '<text x="24" y="60" fill="#bdc9e0" font-size="13">Themes with their codes. Circle size: participants who '
+           'raised the code. Dashed lines join codes that come up together in ' + num(min_turns) + ' or more answers.'
+           '</text>']
+    for lk in links:
+        a, b = pos[lk['a']], pos[lk['b']]
+        mx, my = (a['x'] + b['x']) / 2, (a['y'] + b['y']) / 2
+        qx, qy = js_round(mx + (cx - mx) * 0.75, 1), js_round(my + (cy - my) * 0.75, 1)
+        out.append('<path d="M' + num(a['x']) + ' ' + num(a['y']) + ' Q' + num(qx) + ' ' + num(qy) + ' ' + num(b['x'])
+                   + ' ' + num(b['y']) + '" fill="none" stroke="#eef3fc" stroke-opacity="0.55" stroke-width="'
+                   + num(js_round(1 + lk['turns'] * 0.6, 1)) + '" stroke-dasharray="5 5"/>')
+    for th in themes:
+        for c in th['codes']:
+            nd = pos[c['id']]
+            out.append('<line x1="' + num(th['x']) + '" y1="' + num(th['y']) + '" x2="' + num(nd['x']) + '" y2="'
+                       + num(nd['y']) + '" stroke="' + _hex(th['colour']) + '" stroke-width="2" stroke-opacity="0.7"/>')
+    for th in themes:
+        lines = wrap_words(th['name'], 16)
+        longest = js_max([jlen(ln) for ln in lines])
+        w = (longest if longest is not None else -math.inf) * 8.6 + 28
+        h = len(lines) * 19 + 32
+        x, y = js_round(th['x'] - w / 2, 1), js_round(th['y'] - h / 2, 1)
+        out.append('<g><rect x="' + num(js_round(x + 4, 1)) + '" y="' + num(js_round(y + 6, 1)) + '" width="'
+                   + num(js_round(w, 1)) + '" height="' + num(h) + '" rx="4" fill="#0b1934" fill-opacity="0.45"/>')
+        out.append('<rect x="' + num(x) + '" y="' + num(y) + '" width="' + num(js_round(w, 1)) + '" height="' + num(h)
+                   + '" rx="4" fill="' + _hex(th['colour']) + '"/>')
+        for i, ln in enumerate(lines):
+            out.append('<text x="' + num(th['x']) + '" y="' + num(js_round(y + 22 + i * 19, 1)) + '" text-anchor="middle" '
+                       'fill="#0f1d38" font-size="16" font-weight="700">' + _xml_esc(ln) + '</text>')
+        out.append('<text x="' + num(th['x']) + '" y="' + num(js_round(y + h - 9, 1)) + '" text-anchor="middle" '
+                   'fill="#2c2a12" font-size="12">' + num(th['cases']) + ' of ' + num(n) + ' people</text></g>')
+    for nd in nodes:
+        out.append('<circle cx="' + num(js_round(nd['x'] + 2, 1)) + '" cy="' + num(js_round(nd['y'] + 3, 1)) + '" r="'
+                   + num(nd['r']) + '" fill="#0b1934" fill-opacity="0.45"/>')
+        out.append('<circle cx="' + num(nd['x']) + '" cy="' + num(nd['y']) + '" r="' + num(nd['r']) + '" fill="'
+                   + _hex(nd['colour']) + '" stroke="#0f1d38" stroke-width="1.5"/>')
+        tx = nd['x'] + math.cos(nd['angle']) * (nd['r'] + 8)
+        ty = nd['y'] + math.sin(nd['angle']) * (nd['r'] + 6)
+        lines = wrap_words(js_string(nd['name']) + ' (' + num(nd['cases']) + ')', 22)
+        for i, ln in enumerate(lines):
+            out.append('<text x="' + num(js_round(tx, 1)) + '" y="' + num(js_round(ty + 4 + (i - (len(lines) - 1) / 2) * 15, 1))
+                       + '" text-anchor="' + nd['side'] + '" fill="#eef3fc" font-size="13">' + _xml_esc(ln) + '</text>')
+    out.append('</svg>')
+    return '\n'.join(out)
 
 
 # ----------------------------------------------------------------------

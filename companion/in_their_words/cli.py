@@ -441,6 +441,24 @@ def cmd_search(args):
 
 
 # ----------------------------------------------------------------------
+# map
+# ----------------------------------------------------------------------
+def cmd_map(args):
+    p = load(args.project)
+    opts = {'minTurns': args.min_turns} if args.min_turns else {}
+    data = M.thematic_map(p, dict(opts, data=True))
+    write_bytes(args.output, M.thematic_map(p, opts))
+    n = args.min_turns or 2
+    say('Wrote the thematic map to %s: %s, %s and %s between codes that come up together in %s or more answers.'
+        % (args.output, plural(len(data['themes']), 'theme'), plural(len(data['codes']), 'code'),
+           plural(len(data['links']), 'link'), M.num_str(n)))
+    if not data['codes']:
+        say('Nothing is coded yet, so the map shows no themes.')
+    say('It is an SVG picture: it opens in any web browser, and Word and PowerPoint insert it as a picture.')
+    return 0
+
+
+# ----------------------------------------------------------------------
 # pack and second
 # ----------------------------------------------------------------------
 def cmd_pack(args):
@@ -665,6 +683,18 @@ def make_parser():
     se.add_argument('--quiet', action='store_true', help='print the counts only')
     anon_flags(se)
     se.set_defaults(func=cmd_search)
+
+    mp = sub.add_parser('map', help='the thematic map as an SVG picture (opens in browsers, Word and PowerPoint)',
+                        description='Draw the thematic map, as the app does: each theme with its codes around it, '
+                                    'circles sized by the participants who raised each code, and dashed lines '
+                                    'between codes that come up together. The SVG opens in browsers, Word and '
+                                    'PowerPoint; there is no PNG option, because making one needs more than '
+                                    'Python\u2019s standard library (the app can save a PNG).')
+    mp.add_argument('project')
+    mp.add_argument('-o', '--output', required=True, help='where to write the map (.svg)')
+    mp.add_argument('--min-turns', type=int, metavar='N',
+                    help='join two codes when they come up together in at least N answers (2 if left out)')
+    mp.set_defaults(func=cmd_map)
 
     pk = sub.add_parser('pack', help='a coding pack for a second coder: anonymised transcripts, codebook, starter project')
     pk.add_argument('project')

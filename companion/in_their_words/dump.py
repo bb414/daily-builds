@@ -99,6 +99,7 @@ def summary(p):
         out['search'].append({'q': q, 'terms': r['terms'], 'cases': r['cases'],
                               'hits': [{'pid': pid_of.get(h['tid']), 's': h['s'], 'spans': h['spans'], 'terms': h['terms'],
                                         'codes': h['codes'], 'kwic': M.kwic(p, h, True, 40)['parts']} for h in r['hits']]})
+    out['map'] = M.thematic_map(p, {'data': True})
     out['methods'] = M.methods_paragraph(p)
     files = {'segments.csv': M.segments_csv(p), 'codebook.csv': M.codebook_csv(p), 'matrix.csv': M.matrix_csv(p),
              'agreement.csv': M.agreement_csv(p), 'guide.csv': M.guide_csv(p),
@@ -106,6 +107,7 @@ def summary(p):
              'findings.md': M.findings_markdown(p)}
     for t in p['transcripts']:
         files[t['pid'] + '.txt'] = M.transcript_text(p, t, True)
+    files['map.svg'] = M.thematic_map(p)
     out['files'] = files
     out['progress'] = M.progress(p)
     # A coding pack, and a colleague's coding of it coming back as the second coder.
