@@ -78,9 +78,23 @@ svg.sat .base{fill:none;stroke:currentColor;stroke-dasharray:4 3;opacity:.6}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem;color:var(--muted);margin:6px 0}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 footer.page{color:var(--muted);font-size:.85rem;margin-top:28px}
+.pin{display:inline-block;width:13px;height:13px;border-radius:50%;background:#f6ea4b;vertical-align:-1px}
+.pin.set{background:transparent;border:3px solid #f6ea4b}
+.pin.no{background:transparent;border:1px dashed var(--muted)}
+td.qcol,th.qcol{min-width:13em}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:0 9px;
+margin:2px 4px 2px 0;font-size:.82rem;white-space:nowrap}
+.chip i{width:9px;height:9px;border-radius:50%;flex:none}
+.answers{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:10px 0 6px}
+.answer{background:rgba(238,243,252,.07);border-radius:10px;padding:10px 12px;border-top:4px solid #f6ea4b;min-width:0}
+.answer.missing{border-top-color:var(--line);color:var(--muted)}
+.answer h3{margin:0 0 .2em;font-size:.98rem}
+.answer .asked{color:var(--muted);font-size:.85rem;margin:0 0 .4em;font-style:italic}
+.answer p{overflow-wrap:anywhere}
 a{color:#73cdff}
 @media print{
  :root{--ink:#000;--muted:#333;--line:#bbb;--track:#e6e6e6;--panel:#fff}
+ .answer{background:#fff;border:1px solid #bbb;break-inside:avoid}
  body{background:#fff;color:#000;font-size:11pt}
  .wrap{max-width:none;padding:0}
  nav{display:none}
@@ -337,13 +351,140 @@ def _second(p, ag):
     return ''.join(out)
 
 
+def _chip(p, code_id, count=None):
+    c = M.code_by_id(p, code_id)
+    name = c['name'] if c else code_id
+    return ('<span class="chip"><i style="background:%s"></i>%s%s</span>'
+            % (colour(p, c.get('theme') if c else None), esc(name), '' if count is None else ' ' + M.num_str(count)))
+
+
+def _question_codes(p, qc, qid):
+    """The codes in the answers to one question, most frequent first."""
+    counts = qc.get(qid) or {}
+    return [(c, counts[c]) for c in sorted(counts, key=lambda c: -counts[c])]
+
+
+def _coverage(p, cov, qc, link=False):
+    """The table of which interview asked which question."""
+    n = len(cov['order'])
+    pid = {t['id']: t['pid'] for t in p['transcripts']}
+    head = ('<tr><th scope="col" class="qcol">Question</th>' + ''.join('<th scope="col" class="num">%s</th>' % esc(pid.get(tid))
+                                                           for tid in cov['order'])
+            + '<th scope="col" class="num">Asked</th><th scope="col">Codes in the answers</th></tr>')
+    rows = []
+    for q in cov['questions']:
+        text = esc(q['text'])
+        if link:
+            text = '<a href="#%s">%s</a>' % (esc(q['id']), text)
+        cells = ''
+        for c in cov['cases']:
+            m = c['matches'].get(q['id'])
+            who = esc(pid.get(c['tid']))
+            if not m:
+                cells += '<td class="num"><span class="pin no" role="img" aria-label="%s did not ask this"></span></td>' % who
+            else:
+                cells += ('<td class="num"><span class="pin%s" role="img" aria-label="%s asked this%s"></span></td>'
+                          % (' set' if m.get('set') else '', who, ' (matched by hand)' if m.get('set') else ''))
+        codes = ' '.join(_chip(p, c, k) for c, k in _question_codes(p, qc, q['id'])[:3])
+        rows.append('<tr><td class="qcol"><b>%s.</b> %s</td>%s<td class="num">%d of %d</td><td>%s</td></tr>'
+                    % (M.num_str(q['n']), text, cells, q['asked'], n, codes))
+    late = ['%s %s' % (pid.get(c['tid']), M.num_str(c['outOfOrder'])) for c in cov['cases'] if c['outOfOrder']]
+    every = sum(1 for q in cov['questions'] if q['asked'] == n)
+    return ('<p class="note">Each guide question matched to the interviewer\u2019s turn that asks it, even when the '
+            'wording changed on the day. %s of %s asked in every interview. A filled pin means asked, a ring means the '
+            'match was set by hand, a dashed ring means not asked as far as the wording shows.</p><div class="legend">'
+            '<span><span class="pin"></span> asked</span><span><span class="pin set"></span> set by hand</span><span>'
+            '<span class="pin no"></span> not asked</span></div><div class="scroll"><table><thead>%s</thead><tbody>%s'
+            '</tbody></table></div><p class="note">%s</p>'
+            % (M.num_str(every), esc(_plural(len(cov['questions']), 'question')), head, ''.join(rows),
+               esc('Questions asked earlier than the one before them in the guide: '
+                   + ', '.join(late) + '.') if late else 'Every interview kept to the order of the guide.'))
+
+
+def _questions(p):
+    return _coverage(p, M.guide_coverage(p), M.question_codes(p))
+
+
+def _page(title, kicker, p, anon, made, lead, nav, body, footer):
+    return ('<!DOCTYPE html>\n<html lang="en-GB">\n<head>\n<meta charset="utf-8">\n'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>%s</title>\n'
+            '<style>%s</style>\n</head>\n<body>\n<div class="wrap">\n<header class="top"><p class="kicker">In their words '
+            '&middot; %s</p><h1><span class="hl">%s</span></h1><p class="meta">Made on %s from %s. %s'
+            '</p>%s<nav aria-label="Sections">%s</nav></header>\n<main>%s</main>\n<footer class="page">%s</footer>\n'
+            '</div>\n</body>\n</html>\n'
+            % (esc(title), CSS.strip(), esc(kicker), esc(p['name']), esc(made),
+               esc(_plural(len(p['transcripts']), 'transcript')),
+               'Names and other identifiers are replaced.' if anon else 'Real names are shown: do not share this %s.'
+               % ('report' if kicker.startswith('report') else 'page'), lead, nav, body, footer))
+
+
+def _made(today):
+    return (today or date.today()).strftime('%d %B %Y').lstrip('0')
+
+
+def guide_page(p, today=None):
+    """Question by question: one section per guide question with every
+    participant\u2019s answer side by side and the codes in it."""
+    anon = bool(p['settings'].get('anonymise'))
+    cov, qc = M.guide_coverage(p), M.question_codes(p)
+    n = len(cov['order'])
+    sections = [('coverage', 'Which interview asked what', _coverage(p, cov, qc, link=True))]
+    for q in p.get('guide') or []:
+        cards = []
+        set_by_hand = 0
+        for a in M.answers_to(p, q['id'], anon):
+            t = M.transcript_by_id(p, a['tid'])
+            m = next(c for c in cov['cases'] if c['tid'] == a['tid'])['matches'].get(q['id'])
+            set_by_hand += 1 if m and m.get('set') else 0
+            who = '<h3>%s</h3>' % _who(t, anon)
+            if not a['asked']:
+                cards.append('<div class="answer missing">%s<p>Not asked in this interview, as far as the wording shows.'
+                             '</p></div>' % who)
+                continue
+            th = None
+            if a['codes']:
+                c = M.code_by_id(p, a['codes'][0])
+                th = c.get('theme') if c else None
+            cards.append('<div class="answer" style="border-top-color:%s">%s<p class="asked">Asked as \u201c%s\u201d%s</p>'
+                         '<p>%s</p>%s</div>'
+                         % (colour(p, th) if a['codes'] else 'var(--line)', who, esc(a['question']),
+                            ' (matched by hand)' if m and m.get('set') else '', esc(a['answer'] or '(no answer recorded)'),
+                            '<p>' + ' '.join(_chip(p, c) for c in a['codes']) + '</p>' if a['codes'] else ''))
+        qs = next(x for x in cov['questions'] if x['id'] == q['id'])
+        pid = {t['id']: t['pid'] for t in p['transcripts']}
+        note = 'Asked in %d of %d' % (qs['asked'], n)
+        if qs['missing']:
+            note += '; not asked in ' + ', '.join(pid.get(tid) for tid in qs['missing'])
+        if set_by_hand:
+            note += '; %s set by hand' % _plural(set_by_hand, 'match', 'matches')
+        codes = _question_codes(p, qc, q['id'])
+        inner = ('<p class="note">%s%s.</p>%s<div class="answers">%s</div>'
+                 % (esc(q['topic'] + '. ') if q.get('topic') else '', esc(note),
+                    '<p>Codes in the answers: ' + ' '.join(_chip(p, c, k) for c, k in codes) + '</p>' if codes else '',
+                    ''.join(cards)))
+        sections.append((q['id'], M.num_str(q['n']) + '. ' + q['text'], inner))
+    nav = ''.join('<a href="#%s">%s</a>' % (esc(sid), 'Coverage' if sid == 'coverage' else 'Q' + esc(sid[1:]))
+                  for sid, _, _ in sections)
+    body = ''.join('<section class="panel" id="%s" aria-labelledby="%s-h"><h2 id="%s-h">%s</h2>%s</section>'
+                   % (esc(sid), esc(sid), esc(sid), esc(title), inner) for sid, title, inner in sections)
+    every = sum(1 for x in cov['questions'] if x['asked'] == n)
+    lead = ('<div class="stats"><div class="stat"><b>%s</b><span>guide questions</span></div><div class="stat"><b>%s</b>'
+            '<span>asked in every interview</span></div><div class="stat"><b>%s</b><span>questions unasked across the '
+            'interviews</span></div></div>' % (M.num_str(len(cov['questions'])), M.num_str(every),
+                                                M.locale_int(sum(n - x['asked'] for x in cov['questions']))))
+    return _page(p['name'] + ': question by question', 'question by question', p, anon, _made(today), lead, nav, body,
+                 'Made with the In their words companion. A question counts as asked when an interviewer turn matches its '
+                 'wording closely enough, or when the match was set by hand in the app; check the gaps before you write '
+                 'about them.')
+
+
 def build_report(p, today=None):
     """The report as one HTML string."""
     anon = bool(p['settings'].get('anonymise'))
     prog = M.progress(p)
     ag = M.agreement(p) if p.get('second') else None
     fnd = M.findings(p)
-    made = (today or date.today()).strftime('%d %B %Y').lstrip('0')
+    made = _made(today)
     sections = [('method', 'Method', '<p>%s</p>' % esc(M.methods_paragraph(p) or 'No transcripts yet.')),
                 ('themes', 'Theme strength', _theme_strength(p, fnd)),
                 ('evidence', 'Themes and evidence', _evidence(p, fnd)),
@@ -351,18 +492,13 @@ def build_report(p, today=None):
                 ('codebook', 'Codebook', _codebook(p)),
                 ('saturation', 'Saturation', _saturation(p)),
                 ('checks', 'Interview checks', _checks(p, anon))]
+    if p.get('guide') and p['transcripts']:
+        sections.append(('questions', 'Questions', _questions(p)))
     if p.get('second'):
         sections.append(('second', 'Quote check and agreement', _second(p, ag)))
     nav = ''.join('<a href="#%s">%s</a>' % (sid, esc(title)) for sid, title, _ in sections)
     body = ''.join('<section class="panel" id="%s" aria-labelledby="%s-h"><h2 id="%s-h">%s</h2>%s</section>'
                    % (sid, sid, sid, esc(title), inner) for sid, title, inner in sections)
-    return ('<!DOCTYPE html>\n<html lang="en-GB">\n<head>\n<meta charset="utf-8">\n'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>%s: report</title>\n'
-            '<style>%s</style>\n</head>\n<body>\n<div class="wrap">\n<header class="top"><p class="kicker">In their words '
-            '&middot; report for supervision</p><h1><span class="hl">%s</span></h1><p class="meta">Made on %s from %s. %s'
-            '</p>%s<nav aria-label="Sections">%s</nav></header>\n<main>%s</main>\n<footer class="page">Made with the '
-            'In their words companion. Counts are of coded excerpts and participants, not a measure of importance; read '
-            'them alongside the quotes.</footer>\n</div>\n</body>\n</html>\n'
-            % (esc(p['name']), CSS.strip(), esc(p['name']), esc(made), esc(_plural(len(p['transcripts']), 'transcript')),
-               'Names and other identifiers are replaced.' if anon else 'Real names are shown: do not share this report.',
-               _stats(p, prog, ag), nav, body))
+    return _page(p['name'] + ': report', 'report for supervision', p, anon, made, _stats(p, prog, ag), nav, body,
+                 'Made with the In their words companion. Counts are of coded excerpts and participants, not a measure '
+                 'of importance; read them alongside the quotes.')

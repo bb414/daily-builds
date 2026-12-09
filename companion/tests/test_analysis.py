@@ -211,7 +211,7 @@ class WritingUp(unittest.TestCase):
 
     def test_methods_paragraph(self):
         text = M.methods_paragraph(sample_project())
-        self.assertTrue(text.startswith('8 interview transcripts were analysed (median length 3 minutes, 309 words).'))
+        self.assertTrue(text.startswith('8 interview transcripts were analysed (median length 3 minutes, 327 words).'))
         self.assertIn('pooled Cohen\u2019s kappa of 0.54 across codes (moderate on the Landis and Koch scale)', text)
         self.assertIn('new codes fell to 5% or less of the base after interview 4', text)
         self.assertEqual(M.methods_paragraph(M.new_project('Empty')), '')

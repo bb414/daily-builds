@@ -43,8 +43,8 @@ class Cli(unittest.TestCase):
     def test_build(self):
         code, out, _ = self.build
         self.assertEqual(code, 0)
-        self.assertIn('Read 12 files from', out)
-        self.assertIn('Transcript (P05), read as Typed transcript with speaker labels: 14 turns, 294 words.', out)
+        self.assertIn('Read 13 files from', out)
+        self.assertIn('Transcript (P05), read as Typed transcript with speaker labels: 14 turns, 312 words.', out)
         self.assertIn('Read \u201cInt\u201d as the same person as \u201cInterviewer\u201d.', out)
         self.assertIn('Skipped line 36 (a note from the recording tool, not speech): END OF RECORDING', out)
         self.assertIn('Matched only loosely, so check them: Lack of ownership post-pilot', out)

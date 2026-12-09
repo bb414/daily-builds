@@ -83,9 +83,19 @@ def summary(p):
                         'codes': th['codes'],
                         'quotes': [{'text': q['text'], 'who': q['who'], 'time': q['time'], 'code': q['code']}
                                    for q in th['quotes']]} for th in M.findings(p)]
+    out['guide'] = p['guide']
+    cov = M.guide_coverage(p)
+    out['guideCoverage'] = {
+        'questions': [{'id': q['id'], 'asked': q['asked'], 'of': q['of'], 'missing': [pid_of.get(t) for t in q['missing']]}
+                      for q in cov['questions']],
+        'cases': [{'pid': pid_of.get(c['tid']), 'asked': c['asked'], 'missing': c['missing'], 'outOfOrder': c['outOfOrder'],
+                   'matches': c['matches']} for c in cov['cases']]}
+    out['questionCodes'] = M.question_codes(p)
+    out['answers'] = [[{'pid': pid_of.get(a['tid']), 'asked': a['asked'], 'question': a['question'], 'answer': a['answer'],
+                        'codes': a['codes']} for a in M.answers_to(p, q['id'], True)] for q in (p.get('guide') or [])]
     out['methods'] = M.methods_paragraph(p)
     files = {'segments.csv': M.segments_csv(p), 'codebook.csv': M.codebook_csv(p), 'matrix.csv': M.matrix_csv(p),
-             'agreement.csv': M.agreement_csv(p), 'quote-check.csv': M.quote_check_csv(p),
+             'agreement.csv': M.agreement_csv(p), 'guide.csv': M.guide_csv(p), 'quote-check.csv': M.quote_check_csv(p),
              'findings.md': M.findings_markdown(p)}
     for t in p['transcripts']:
         files[t['pid'] + '.txt'] = M.transcript_text(p, t, True)

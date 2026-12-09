@@ -41,6 +41,11 @@ const D = require(path.join(root, 'tests', 'dump_model.js'));
 const [mode, a, b, c] = process.argv.slice(2);
 if (mode === 'open') {
   process.stdout.write(JSON.stringify(D.summary(ITW.fromJson(fs.readFileSync(a, 'utf8')))));
+} else if (mode === 'save-guided') {
+  const p = ITW.buildFromFiles(D.readFolder(a, null), 'Study');
+  JSON.parse(c).forEach(([pid, qid, turn]) => { ITW.setGuideMatch(p, p.transcripts.find((t) => t.pid === pid).id, qid, turn); });
+  fs.writeFileSync(b, ITW.toJson(p));
+  process.stdout.write(JSON.stringify(D.summary(ITW.fromJson(ITW.toJson(p)))));
 } else if (mode === 'save') {
   const p = ITW.buildFromFiles(D.readFolder(a, b || null), 'Study');
   fs.writeFileSync(c, ITW.toJson(p));
@@ -64,6 +69,11 @@ mode, a = sys.argv[1], sys.argv[2]
 if mode == 'open':
     p = M.from_json(open(a, encoding='utf-8').read())
     sys.stdout.buffer.write(dump.to_js_json(dump.summary(p)).encode('utf-8'))
+elif mode == 'save-guided':
+    p = M.build_from_files(F.read_folder_exact(a, None), 'Study')
+    for pid, qid, turn in json.loads(sys.argv[4]):
+        M.set_guide_match(p, next(t['id'] for t in p['transcripts'] if t['pid'] == pid), qid, turn)
+    open(sys.argv[3], 'w', encoding='utf-8').write(M.to_json(p))
 elif mode == 'save':
     p = M.build_from_files(F.read_folder_exact(a, sys.argv[3] or None), 'Study')
     open(sys.argv[4], 'w', encoding='utf-8').write(M.to_json(p))
@@ -148,6 +158,26 @@ class Parity(unittest.TestCase):
             js = run([NODE, '-e', INTEROP_JS, ROOT, 'save', os.path.join(FIXTURES, 'messy-one'), 'second.csv', path])
             py = run([sys.executable, '-c', PY_HELPER, 'open', path], py_env())
             self.assertSame(js, py, 'app project opened by the companion')
+
+    def test_matches_set_by_hand_survive_saving_on_either_side(self):
+        # Not asked, a turn chosen by hand, a question that is not in the
+        # guide, and a match set and then cleared again.
+        matches = json.dumps([['P01', 'q1', -1], ['P01', 'q99', 3], ['P03', 'q4', 10], ['P03', 'q2', 4],
+                              ['P02', 'q3', 5], ['P02', 'q3', None]])
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'py.itw.json')
+            subprocess.run([sys.executable, '-c', PY_HELPER, 'save-guided', 'sample', path, matches], cwd=ROOT,
+                           env=py_env(), check=True)
+            js = run([NODE, '-e', INTEROP_JS, ROOT, 'open', path])
+            py = run([sys.executable, '-c', PY_HELPER, 'open', path], py_env())
+            self.assertSame(js, py, 'guide matches set by the companion')
+            self.assertEqual([q['asked'] for q in py['guideCoverage']['questions']], [7, 8, 6, 7, 3, 6, 3, 1, 4])
+            p03 = next(c for c in py['guideCoverage']['cases'] if c['pid'] == 'P03')
+            self.assertEqual((p03['matches']['q4']['turn'], p03['matches']['q4'].get('set')), (10, True))
+            path = os.path.join(d, 'js.itw.json')
+            js = run([NODE, '-e', INTEROP_JS, ROOT, 'save-guided', 'sample', path, matches])
+            py = run([sys.executable, '-c', PY_HELPER, 'open', path], py_env())
+            self.assertSame(js, py, 'guide matches set by the app')
 
     def test_word_documents_hold_the_same_xml(self):
         js = run([NODE, '-e', INTEROP_JS, ROOT, 'docx', 'sample', 'assistant-coding.csv'])

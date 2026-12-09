@@ -315,6 +315,12 @@ def messy_three():
                            'P2,Barriers,Money,"Innovation money"\n'
                            'P6,Enablers,Leading from the top,"we started small"\n')
     write(f, 'z-codes-only.csv', 'Transcript,Code\nP1,Cost\nP2,Leadership\n')
+    # An interview guide as a table: a row with no question, a question with
+    # a comma in it, and one asked in different words in each interview.
+    write(f, 'topic_guide.csv', crlf('Section,Question,Notes\nOpening,What went wrong with the pilot?,\n'
+                                     'Money,"Who paid for it, and for how long?",probe the second year\n'
+                                     'Money,,ask only if time\nPeople,What did the team say about it?,\n'
+                                     'Start,How did the work start?,\nClose,Is there anything else?,\n'))
 
 
 def main():

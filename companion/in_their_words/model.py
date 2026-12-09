@@ -984,7 +984,7 @@ PALETTE = ['yellow', 'pink', 'blue', 'green', 'violet', 'lime', 'aqua', 'rose']
 def new_project(name=None):
     return {'app': APP, 'version': VERSION, 'name': name or 'Untitled study', 'transcripts': [],
             'codebook': {'themes': [], 'codes': []}, 'segments': [], 'redactions': [], 'attributes': {'names': []},
-            'notes': {}, 'rejected': {}, 'done': {}, 'second': None,
+            'notes': {}, 'rejected': {}, 'done': {}, 'second': None, 'guide': [],
             'settings': {'anonymise': True, 'base': 4, 'run': 2, 'threshold': 0.05, 'unit': 'participant',
                          'attribution': 'pid'}, 'log': []}
 
@@ -2001,7 +2001,8 @@ CLOSED_START = jsre(r"^(?:so\s+|and\s+|but\s+)?(?:do|does|did|is|are|was|were|ha
                     r"shall|wouldn't|don't|didn't|isn't|aren't|wasn't)\b", 'i')
 OPEN_SOFT = jsre(r'^(?:so\s+|and\s+)?(?:could|can|would|will) you (?:tell|describe|talk|walk|explain|say|give|share|'
                  r'expand)\b', 'i')
-DOUBLE = jsre(r',?\s+and\s+(?:do|does|did|is|are|was|were|have|has|had|can|could|would|will|how|what|why)\s', 'i')
+DOUBLE = jsre(r',?\s+and\s+(?:(?:how|what|why|where|when|who)\s+)?(?:do|does|did|is|are|was|were|have|has|had|can|'
+              r'could|would|will)\s', 'i')
 _RE_LEADING_WORD = jsre(r'^\S+')
 
 
@@ -2566,6 +2567,209 @@ def progress(p):
 
 
 # ----------------------------------------------------------------------
+# The interview guide: which questions each interview asked, and the
+# answers to each question side by side
+# ----------------------------------------------------------------------
+GUIDE_COLS = [('text', ['question', 'questions', 'guide question', 'text', 'wording']),
+              ('topic', ['topic', 'section', 'area', 'theme'])]
+_RE_GUIDE_CSV_HEAD = jsre(r'\b(questions?|wording)\b')
+_RE_GUIDE_INDENT = jsre(r'^(\s{2,}|\t)')
+_RE_GUIDE_MARK = jsre(r'^\s*(?:[-*\u2022+]|q?\d+[.):]|q\d*[.:])\s*', 'i')
+_RE_GUIDE_NUMBERED = jsre(r'^\s*(?:[-*\u2022+]|q?\d+[.):]|q\d*[.:])\s', 'i')
+_RE_GUIDE_PROMPT = jsre(r'^(prompts?|probes?|follow[ -]?ups?)\s*:', 'i')
+_RE_GUIDE_QUESTION = jsre(r'\?\s*$')
+
+
+def parse_guide(text):
+    """An interview guide: a table with a Question column, or a list where
+    numbered, bulleted or Q-labelled lines (or any line ending in a question
+    mark) are questions; prompts, probes and indented follow-ups belong to
+    the question above, and other lines are read as headings."""
+    t = _RE_TRAILING_WS.sub('', norm_newlines(strip_bom(js_string(text) if text else '')), count=1)
+    first = t.split('\n')[0]
+    warnings, out = [], []
+    if _RE_DELIM.search(first) and _RE_GUIDE_CSV_HEAD.search(norm_key(first)):
+        rows = parse_csv(t)
+        cols = guess_columns(rows[0], GUIDE_COLS)
+        for i, r in enumerate(rows[1:]):
+            q = squash(_at(r, cols['text']) or '')
+            if q:
+                out.append({'text': q, 'topic': squash(_at(r, cols['topic']) or '') if cols['topic'] >= 0 else ''})
+            else:
+                warnings.append({'line': i + 2, 'text': js_slice(', '.join(r), 0, 80), 'reason': 'No question in this row'})
+    else:
+        for i, l in enumerate(t.split('\n')):
+            if not trim(l):
+                continue
+            indented = _RE_GUIDE_INDENT.search(l)
+            body = squash(_RE_GUIDE_MARK.sub('', l, count=1))
+            if _RE_GUIDE_PROMPT.search(body) or (indented and out):
+                continue  # prompts belong to the question above
+            if not _RE_GUIDE_NUMBERED.search(l) and not _RE_GUIDE_QUESTION.search(body):
+                warnings.append({'line': i + 1, 'text': js_slice(body, 0, 80), 'reason': 'Read as a heading, not a question'})
+                continue
+            out.append({'text': body, 'topic': ''})
+    return {'guide': [{'id': 'q' + str(i + 1), 'n': i + 1, 'text': q['text'], 'topic': q['topic']} for i, q in enumerate(out)],
+            'warnings': warnings}
+
+
+@functools.lru_cache(maxsize=4096)
+def _stem_list(text):
+    return tuple(stems(text))
+
+
+def guide_score(q, turn_text):
+    """How far an interviewer's turn asks a guide question: 0.7 x the share of
+    the question's stems in the turn plus 0.3 x their Dice overlap."""
+    a_set, b_set = set(), set()
+    a = both = b = 0
+    for x in _stem_list(js_string(q)):
+        if x not in a_set:
+            a_set.add(x)
+            a += 1
+    for x in _stem_list(js_string(turn_text)):
+        if x not in b_set:
+            b_set.add(x)
+            b += 1
+            if x in a_set:
+                both += 1
+    if not a or not b:
+        return 0
+    return js_round(0.7 * both / a + 0.3 * 2 * both / (a + b), 4)
+
+
+def match_guide(p, t):
+    """Each guide question matched to the interviewer turn that asks it, best
+    matches first and one turn per question; matches set by hand (a turn
+    number, or -1 for "not asked") come first. The answer runs from that turn
+    to the next turn that asks another guide question."""
+    g = p.get('guide') or []
+    gm = p.get('guideMap')
+    fixed = gm.get(t['id']) if isinstance(gm, dict) else None
+    fixed = fixed if isinstance(fixed, dict) else {}
+    by_q, used_turn, pairs = {}, {}, []
+    for q in g:
+        f = fixed.get(q['id'])
+        if f is None:
+            continue
+        if 0 <= f < len(t['turns']):
+            f = int(f) if f == int(f) else f  # a fraction fails further on, as in the app
+            by_q[q['id']] = {'turn': f, 'score': 1, 'set': True}
+            used_turn[f] = q['id']
+        else:
+            by_q[q['id']] = None
+    for ti, turn in enumerate(t['turns']):
+        sp = speaker_of(t, turn['speaker'])
+        if not sp or sp.get('role') != 'interviewer':
+            continue
+        for q in g:
+            sc = guide_score(q['text'], turn['text'])
+            if sc >= 0.4:
+                pairs.append({'q': q['id'], 'turn': ti, 'score': sc})
+    pairs.sort(key=cmp_key(lambda x, y: chain(y['score'] - x['score'], x['turn'] - y['turn'],
+                                              -1 if str_lt(x['q'], y['q']) else 1 if str_lt(y['q'], x['q']) else 0)))
+    for x in pairs:
+        if x['q'] not in by_q and not used_turn.get(x['turn']):
+            by_q[x['q']] = {'turn': x['turn'], 'score': x['score']}
+            used_turn[x['turn']] = x['q']
+    by_q = {k: v for k, v in by_q.items() if v is not None}
+    starts = sorted(used_turn)
+    for m in by_q.values():
+        nxt = len(t['turns'])
+        for st in starts:
+            if m['turn'] < st < nxt:
+                nxt = st
+        answer, k = [], m['turn'] + 1
+        while k < nxt:
+            sp = speaker_of(t, t['turns'][k]['speaker'])
+            if sp and sp.get('role') == 'participant':
+                answer.append(k)
+            k += 1
+        m['answer'] = answer
+        m['from'] = t['turns'][answer[0]]['s0'] if answer else None
+        m['to'] = t['turns'][answer[-1]]['s0'] + t['turns'][answer[-1]]['n'] - 1 if answer else None
+    return by_q
+
+
+def guide_coverage(p):
+    """For each question, how many interviews asked it and which did not; for
+    each interview, the questions asked, missed and asked out of order."""
+    g, order = p.get('guide') or [], case_order(p)['order']
+    per = {tid: match_guide(p, transcript_by_id(p, tid)) for tid in order}
+    questions = [{'id': q['id'], 'n': q['n'], 'text': q['text'], 'asked': sum(1 for tid in order if per[tid].get(q['id'])),
+                  'of': len(order), 'missing': [tid for tid in order if not per[tid].get(q['id'])]} for q in g]
+    cases = []
+    for tid in order:
+        m = per[tid]
+        seq = [m[q['id']]['turn'] for q in g if m.get(q['id'])]
+        out_of_order = sum(1 for i in range(1, len(seq)) if seq[i] < seq[i - 1])
+        cases.append({'tid': tid, 'asked': len(seq), 'missing': [q['id'] for q in g if not m.get(q['id'])],
+                      'outOfOrder': out_of_order, 'matches': m})
+    return {'questions': questions, 'cases': cases, 'order': order}
+
+
+def answers_to(p, qid, anon):
+    """Every interview's answer to one question, with the codes in it."""
+    cov, idx = guide_coverage(p), sentence_index(p)
+    out = []
+    for tid in cov['order']:
+        t = transcript_by_id(p, tid)
+        m = next(c for c in cov['cases'] if c['tid'] == tid)['matches'].get(qid)
+        if not m:
+            out.append({'tid': tid, 'asked': False, 'question': '', 'answer': '', 'codes': []})
+            continue
+        codes = []
+        if m['from'] is not None:
+            for k in range(m['from'], m['to'] + 1):
+                for i in idx.get(tid + ':' + str(k), []):
+                    c = p['segments'][i]['code']
+                    if c not in codes:
+                        codes.append(c)
+        text = ' '.join(t['turns'][k]['text'] for k in m['answer'])
+        asked = t['turns'][m['turn']]['text']
+        out.append({'tid': tid, 'asked': True, 'question': redact(p, asked) if anon else asked,
+                    'answer': redact(p, text) if anon else text, 'words': word_count(text), 'codes': codes,
+                    'score': m['score'], 'from': m['from'], 'to': m['to']})
+    return out
+
+
+def question_codes(p):
+    """Which codes come up in the answers to which question (segment counts)."""
+    cov = guide_coverage(p)
+    out = {q['id']: {} for q in (p.get('guide') or [])}
+    for c in cov['cases']:
+        for qid, m in c['matches'].items():
+            if m['from'] is None:
+                continue
+            for s in p['segments']:
+                if s['tid'] != c['tid'] or s['to'] < m['from'] or s['from'] > m['to']:
+                    continue
+                out[qid][s['code']] = out[qid].get(s['code'], 0) + 1
+    return out
+
+
+def set_guide_match(p, tid, qid, turn):
+    """Set by hand which turn asks a question (-1 for not asked); None clears it."""
+    gm = p.setdefault('guideMap', {})
+    m = gm.setdefault(tid, {})
+    if turn is None or turn == '':
+        m.pop(qid, None)
+    else:
+        m[qid] = to_num(turn)
+
+
+def guide_csv(p):
+    """One row per question, one column per participant, the answers in the cells."""
+    anon, cov = p['settings'].get('anonymise'), guide_coverage(p)
+    rows = [['Question'] + [transcript_by_id(p, tid)['pid'] for tid in cov['order']]]
+    for q in p.get('guide') or []:
+        ans = answers_to(p, q['id'], anon)
+        rows.append([num_str(q['n']) + '. ' + q['text']]
+                    + [(a['answer'] or '(no answer)') if a['asked'] else '(not asked)' for a in ans])
+    return to_csv(rows)
+
+
+# ----------------------------------------------------------------------
 # Writing up
 # ----------------------------------------------------------------------
 def attribution(p, t):
@@ -2886,6 +3090,10 @@ def from_json(text):
     p['second'] = o.get('second') or None
     if o.get('seq'):
         p['seq'] = o['seq']
+    if isinstance(o.get('guide'), list):
+        p['guide'] = [q for q in o['guide'] if q and isinstance(q, dict) and q.get('text')]
+    if o.get('guideMap') or isinstance(o.get('guideMap'), (dict, list)):
+        p['guideMap'] = o['guideMap']
     for t in p['transcripts']:
         t['attrs'] = t.get('attrs') or {}
         t['warnings'] = t.get('warnings') or []
@@ -2917,6 +3125,8 @@ def classify(name, text):
     text = text or ''
     if _RE_JSON_NAME.search(lower):
         return 'project'
+    if _RE_GUIDE_NAME.search(_RE_DASHES.sub(' ', lower)) and _RE_GUIDE_EXT.search(lower):
+        return 'guide'
     if _RE_TRANSCRIPT_NAME.search(lower):
         return 'transcript'
     if _RE_TABLE_NAME.search(lower) or (_RE_TXT_NAME.search(lower) and _RE_TABLE_TEXT.search(text)
@@ -2948,7 +3158,11 @@ def classify(name, text):
     return 'unknown'
 
 
-_RANK = {'project': 0, 'transcript': 1, 'codebook': 2, 'participants': 3, 'coding': 4, 'second': 5, 'unknown': 6}
+_RANK = {'project': 0, 'transcript': 1, 'codebook': 2, 'participants': 3, 'guide': 3, 'coding': 4, 'second': 5,
+         'unknown': 6}
+_RE_GUIDE_NAME = jsre(r'(^|[^a-z])(guide|topic guide|questions|interview schedule|protocol)([^a-z]|$)')
+_RE_DASHES = re.compile('[_\\-]+')
+_RE_GUIDE_EXT = re.compile(r'\.(txt|md|markdown|csv|tsv)\Z')
 _RE_DOCX_NAME_I = re.compile(r'\.docx\Z', re.I)
 
 
@@ -2981,6 +3195,11 @@ def build_from_files(files, name=None, opts=None):
                 r = parse_codebook(x['text'])
                 added = merge_codebook(p, r['codebook'])
                 log.append({'file': f['name'], 'kind': 'codebook', 'note': str(added) + ' codes', 'warnings': r['warnings']})
+            elif x['kind'] == 'guide':
+                gd = parse_guide(x['text'])
+                p['guide'] = gd['guide']
+                log.append({'file': f['name'], 'kind': 'guide', 'note': str(len(gd['guide'])) + ' questions',
+                            'warnings': gd['warnings']})
             elif x['kind'] == 'participants':
                 a = parse_attributes(p, x['text'])
                 log.append({'file': f['name'], 'kind': 'participants', 'note': str(a['matched']) + ' participants matched',

@@ -136,8 +136,12 @@ def build_summary(p, files, problems):
                 detail.append('Agreement before any discussion: pooled kappa %s (%s), %s.'
                               % (M.to_fixed(bf['pooled'], 2), bf['pooledLabel'],
                                  plural(len(bf['disagreements']), 'disagreement')))
-        elif kind == 'error':
-            detail = ['Could not read it: ' + entry['note']]
+        elif kind == 'guide':
+            n = M.to_num(entry['note'].split(' ')[0])
+            detail = ['Interview guide: %s.' % plural(n, 'question') if n else
+                      'Interview guide, but no questions found: put one question per line, numbered or ending with a '
+                      'question mark.']
+            detail += ['Line %d (%s): %s' % (w['line'], w['text'], w['reason']) for w in entry.get('warnings', [])]
         else:
             detail = ['Set aside: ' + entry['note'] + '.']
         lines += ['    ' + d for d in detail]
@@ -166,6 +170,8 @@ def cmd_build(args):
         if subs:
             say('', 'Left out the sub-folder%s %s; add --recursive to read %s too.'
                 % ('s' if len(subs) > 1 else '', ', '.join(subs), 'them' if len(subs) > 1 else 'it'))
+    if p.get('guide') and p['transcripts']:
+        say('', *guide_summary(p))
     kinds = {}
     for r in p['redactions']:
         kinds[r['kind']] = kinds.get(r['kind'], 0) + 1
@@ -242,6 +248,96 @@ def cmd_agree(args):
     if args.csv:
         write_bytes(args.csv, AG.agreement_csv(p, res))
         say('', 'Wrote the table to %s.' % args.csv)
+    return 0
+
+
+# ----------------------------------------------------------------------
+# guide
+# ----------------------------------------------------------------------
+def _pids(p, tids):
+    return ', '.join(M.transcript_by_id(p, tid)['pid'] for tid in tids)
+
+
+def _out_of_order(p, cov):
+    late = ['%s %s' % (M.transcript_by_id(p, c['tid'])['pid'], M.num_str(c['outOfOrder']))
+            for c in cov['cases'] if c['outOfOrder']]
+    if not late:
+        return 'Every interview asked the questions in the order of the guide.'
+    return ('Questions asked earlier than the one before them in the guide: '
+            + ', '.join(late) + '.')
+
+
+def guide_summary(p):
+    """A few lines on how closely the interviews kept to the guide."""
+    cov = M.guide_coverage(p)
+    n = len(cov['order'])
+    every = [q for q in cov['questions'] if q['asked'] == n]
+    some = [q for q in cov['questions'] if 0 < q['asked'] < n]
+    never = [q for q in cov['questions'] if not q['asked']]
+    out = ['Interview guide: %s of %s asked in every one of the %s.'
+           % (M.num_str(len(every)), plural(len(cov['questions']), 'question'), plural(n, 'interview'))]
+    if some:
+        out.append('  Asked in some: ' + ', '.join('%s (%d of %d)' % (M.num_str(q['n']), q['asked'], n) for q in some)
+                   + '.')
+    if never:
+        out.append('  Not asked in any: ' + ', '.join(M.num_str(q['n']) for q in never) + '.')
+    out += ['  ' + _out_of_order(p, cov),
+            '  Run the guide command to read the answers to each question side by side.']
+    return out
+
+
+def coverage_lines(p):
+    """Each question with how many interviews asked it and which did not."""
+    cov = M.guide_coverage(p)
+    n = len(cov['order'])
+    by_hand = {}
+    for c in cov['cases']:
+        for qid, m in c['matches'].items():
+            if m.get('set'):
+                by_hand[qid] = by_hand.get(qid, 0) + 1
+    out = ['Each question matched to the interviewer\u2019s turn that asks it, in %s:' % plural(n, 'interview'), '']
+    for q in cov['questions']:
+        line = 'Asked in %d of %d' % (q['asked'], n)
+        if by_hand.get(q['id']):
+            line += ' (%s set by hand)' % plural(by_hand[q['id']], 'match', 'matches')
+        if q['missing']:
+            line += '; not asked in ' + _pids(p, q['missing'])
+        out += ['  %s. %s' % (M.num_str(q['n']), q['text']), '     ' + line + '.']
+    every = sum(1 for q in cov['questions'] if q['asked'] == n)
+    out += ['', '%s of %s asked in every interview.' % (M.num_str(every), plural(len(cov['questions']), 'question')),
+            _out_of_order(p, cov)]
+    return out
+
+
+def cmd_guide(args):
+    p = with_anon(load(args.project), args)
+    if args.guide:
+        gd = M.parse_guide(F.read_text_file(args.guide))
+        for w in gd['warnings']:
+            say('Line %d (%s): %s' % (w['line'], w['text'], w['reason']))
+        if not gd['guide']:
+            raise ValueError('No questions found in %s. Put one question per line, numbered or ending with a question '
+                             'mark.' % args.guide)
+        p['guide'] = gd['guide']
+        say('Read %s from %s.' % (plural(len(gd['guide']), 'question'), args.guide))
+        if any(v for v in (p.get('guideMap') or {}).values()):
+            say('Matches set by hand in the app are kept, and refer to questions by their number in the guide.')
+        say('')
+    if not p.get('guide'):
+        raise ValueError('The project has no interview guide. Add one with --guide guide.txt (one question per line), '
+                         'or put a file with guide or questions in its name in the study folder.')
+    if not p['transcripts']:
+        raise ValueError('There are no transcripts to match the guide to.')
+    say(*coverage_lines(p))
+    if args.output:
+        write_bytes(args.output, M.guide_csv(p))
+        say('', 'Wrote the answers to %s: one row per question, one column per participant.' % args.output)
+    if args.html:
+        write_bytes(args.html, R.guide_page(p))
+        say('', 'Wrote %s: every participant\u2019s answer to each question side by side, with the codes in it. It is '
+                'one file with no links to anywhere.' % args.html)
+    if (args.output or args.html) and not p['settings'].get('anonymise'):
+        say('The answers show real names, so keep them within the research team.')
     return 0
 
 
@@ -371,6 +467,14 @@ def make_parser():
     q.add_argument('--user', default='Researcher', help='the name recorded as the coder')
     anon_flags(q)
     q.set_defaults(func=cmd_qdpx)
+
+    gd = sub.add_parser('guide', help='which interview asked which guide question, and the answers side by side')
+    gd.add_argument('project')
+    gd.add_argument('--guide', help='an interview guide to use instead of the project\u2019s (.txt, .md or .csv)')
+    gd.add_argument('-o', '--output', help='write the answers as CSV, one row per question')
+    gd.add_argument('--html', help='write a self-contained page with the answers to each question side by side')
+    anon_flags(gd)
+    gd.set_defaults(func=cmd_guide)
 
     s = sub.add_parser('suggest', help='keyword suggestions for sentences nobody has coded')
     s.add_argument('project')
