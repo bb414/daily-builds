@@ -22,11 +22,11 @@ describe('codebooks', () => {
     assert.deepEqual(cb('').codes, []);
     assert.deepEqual(cb('Code name;Meaning\nTrust;x\n').codes, [['Trust', 'Ungrouped']]);
   });
-  test('a CSV whose headers are other known names (Tag, Group, Description) is still read as a table', { todo: 'parseCodebook only treats the file as CSV if the first line has one of a few header words, so "Tag,Group,Description" rows become codes such as "Trust,People,Staff trust", with no warning' }, () => {
+  test('a CSV whose headers are other known names (Tag, Group, Description) is still read as a table', () => {
     assert.deepEqual(cb('Tag,Group,Description\nTrust,People,Staff trust\n').codes, [['Trust', 'People']]);
     assert.deepEqual(cb('Nodes,Description\nTrust,Staff trust\n').codes, [['Trust', 'Ungrouped']]);
   });
-  test('a CSV with unrecognised headers gives a warning rather than codes named after whole rows', { todo: '"Foo,Bar\\n1,2" now becomes the codes "Foo,Bar" and "1,2" with no warning' }, () => {
+  test('a CSV with unrecognised headers gives a warning rather than codes named after whole rows', () => {
     assert.equal(cb('Foo,Bar\n1,2\n').warnings.length, 1);
   });
   test('a pasted list with "Theme:" lines and bulleted or indented codes', () => {
@@ -204,16 +204,16 @@ describe('anonymising', () => {
     assert.equal(g.replacement, '[boss]');
     assert.equal(p.redactions.filter((r) => r.text.toLowerCase() === 'graham').length, 1);
   });
-  test('a phrase you add in lower case is also hidden where it is capitalised', { todo: 'custom entries are matched case-sensitively like names, so adding "the motor team" leaves "the Motor Team" visible' }, () => {
+  test('a phrase you add in lower case is also hidden where it is capitalised', () => {
     const p = project([['interview-01.txt', TEXT]]);
     ITW.addRedaction(p, 'the motor team', '[team]');
     assert.equal(ITW.redact(p, 'Ask the Motor Team.'), 'Ask [team].');
   });
-  test('names from speaker labels typed in lower case are hidden where they are capitalised', { todo: 'label "priya lund" gives no name parts (they must start with a capital) and is matched only as written, so "Priya" and "Lund" in the text stay visible' }, () => {
+  test('names from speaker labels typed in lower case are hidden where they are capitalised', () => {
     const p = project([['interview-01.txt', 'sam: How was it?\npriya lund: Fine. Priya thinks so. Ask Lund.\nsam: Why?\npriya lund: No.']]);
     assert.equal(ITW.redact(p, 'Priya thinks so. Ask Lund.'), 'P01 thinks so. Ask P01.');
   });
-  test('two participants in one transcript are told apart in the text, as they are in the speaker labels', { todo: 'every participant name in a transcript is replaced by the same P number, while speakerName gives P01-1 and P01-2' }, () => {
+  test('two participants in one transcript are told apart in the text, as they are in the speaker labels', () => {
     const p = project([['interview-01.txt', 'Sam: How was it? Tell me.\nPriya: Fine.\nTom: Me too.\nSam: Why? Really?\nPriya: Because.\nTom: Yes.']]);
     assert.equal(ITW.redact(p, 'Priya and Tom'), 'P01-1 and P01-2');
   });
@@ -336,7 +336,7 @@ describe('finding quotes and importing coding', () => {
     cases.forEach(([cell, out]) => assert.deepEqual(ITW.splitCodes(q, cell), out, cell));
     assert.deepEqual(ITW.splitCodes(null, 'Cost, Owner; Data'), ['Cost, Owner', 'Data'], 'with no codebook only ; | and new lines split');
   });
-  test('a second coder\u2019s cell listing two of your codes with a comma gives two codes', { todo: 'importSecondCoder calls parseCodingFile with no project, so "Cost, Owner" stays one code name and one of the two codes is lost' }, () => {
+  test('a second coder\u2019s cell listing two of your codes with a comma gives two codes', () => {
     const q = withCodebook(project([['interview-01.txt', 'Sam: How?\nPriya: Cost was high.\nSam: Why?\nPriya: No.']]), 'Theme,Code\nT,Cost\nT,Owner\n');
     ITW.importSecondCoder(q, 'Participant,Code,Quote\nP01,"Cost, Owner",Cost was high.\n', 'C');
     assert.deepEqual(q.second.items.map((i) => i.theirCode), ['Cost', 'Owner']);

@@ -104,12 +104,12 @@ describe('agreement between coders', () => {
     assert.match(text, /kappa of 0\.57/);
     assert.match(text, /All 2 disagreements were discussed and settled\.$/);
   });
-  test('the agreement table export also reports the agreement before discussion', { todo: 'agreementCsv still calls agreement() on the coding as it is now, so after settling it says 1.00 while the method paragraph says 0.57' }, () => {
+  test('the agreement table export also reports the agreement before discussion', () => {
     const p = agreed();
     ITW.disagreements(p).forEach((d) => ITW.resolveDisagreement(p, d, d.kind === 'theirs' ? 'add' : 'drop'));
-    assert.match(ITW.agreementCsv(p), /All codes \(pooled\),,0\.57,85\.0%,moderate/);
+    assert.match(ITW.agreementCsv(p), /All codes \(pooled before discussion\),,0\.57,85\.0%,moderate/);
   });
-  test('a second coder imported before you code is compared once you have coded', { todo: 'the before-discussion record is only taken at import (the app never calls compareSecond), so it stays empty: no kappa in the method paragraph and no disagreements' }, () => {
+  test('a second coder imported before you code is compared once you have coded', () => {
     const p = tinyProject(), tid = p.transcripts[0].id;
     ITW.importSecondCoder(p, 'Participant,Code,Quote\nP01,Cost,"Charlie three. Delta four."\n', 'Colleague');
     ITW.addCoding(p, tid, 1, 4, 'c-cost');
@@ -117,7 +117,7 @@ describe('agreement between coders', () => {
     assert.match(ITW.methodsParagraph(p), /kappa of 0\.55/);
     assert.equal(ITW.disagreements(p).length, 1);
   });
-  test('removing a transcript also removes it from the comparison with the second coder', { todo: 'p.second.before is not refreshed, so the paragraph says "coded 2 of the 1 transcripts" and counts disagreements in the removed transcript' }, () => {
+  test('removing a transcript also removes it from the comparison with the second coder', () => {
     const p = withCodebook(project([['interview-01.txt', 'Sam: How?\nPriya: Alpha one. Bravo two.\nSam: Why?\nPriya: Charlie three.'], ['interview-02.txt', 'Sam: How?\nTom: Delta four. Echo five.\nSam: Why?\nTom: Foxtrot six.']]), 'Theme,Code\nT,Cost\n');
     const [t1, t2] = p.transcripts.map((t) => t.id);
     ITW.addCoding(p, t1, 1, 1, 'c-cost'); ITW.addCoding(p, t2, 1, 1, 'c-cost');

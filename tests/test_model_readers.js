@@ -72,11 +72,11 @@ describe('WebVTT captions', () => {
     assert.equal(t.turns[1].start, 2);
     assert.equal(read('n.txt', 'Notes\n00:00:01,000 --> 00:00:02,000\nSam: Hello?\n\n00:00:02,000 --> 00:00:03,000\nPriya: Hi.').format, 'srt');
   });
-  test('Zoom display names typed in lower case are still speakers', { todo: 'RE_CUE_NAME wants every word capitalised, so "sam ellery: ..." and "iPhone: ..." are never names and the whole file is one unknown speaker' }, () => {
+  test('Zoom display names typed in lower case are still speakers', () => {
     const t = read('z.vtt', 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nsam ellery: Hello, how was it?\n\n2\n00:00:02.000 --> 00:00:03.000\npriya: Fine.\n\n3\n00:00:03.000 --> 00:00:04.000\nsam ellery: Why?\n\n4\n00:00:04.000 --> 00:00:05.000\npriya: Money.');
     assert.deepEqual(said(t).map((x) => x[0]), ['sam ellery', 'priya', 'sam ellery', 'priya']);
   });
-  test('a carried-over cue starting with a capitalised phrase and a colon is not a new speaker', { todo: 'RE_CUE_NAME accepts any run of capitalised words, so "Bottom Line: it failed." becomes a speaker' }, () => {
+  test('a carried-over cue starting with a capitalised phrase and a colon is not a new speaker', () => {
     const t = read('z.vtt', 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nSam: Hello, how was it?\n\n2\n00:00:02.000 --> 00:00:03.000\nPriya: Fine.\n\n3\n00:00:03.000 --> 00:00:04.000\nBottom Line: it failed.');
     assert.deepEqual(roles(t).map((r) => r[0]), ['Sam', 'Priya']);
   });
@@ -97,7 +97,7 @@ describe('other caption and meeting formats', () => {
     assert.deepEqual(said(t)[1], ['Priya Lund', 'Fine. We met at 10:30 to talk.']);
     assert.deepEqual(t.turns.map((u) => u.start), [3, 10, 63, 3730]);
   });
-  test('Otter\u2019s "Transcribed by https://otter.ai" footer is not speech', { todo: 'RE_FOOTER does not know it, so it ends the last answer and the link is listed as an identifier' }, () => {
+  test('Otter\u2019s "Transcribed by https://otter.ai" footer is not speech', () => {
     const t = read('otter.txt', 'Sam Ellery  0:03\nHello. How was it?\n\nPriya Lund  0:10\nFine.\n\nSam Ellery  1:03\nWhy?\n\nPriya Lund  1:10\nBecause.\n\nTranscribed by https://otter.ai\n');
     assert.equal(said(t)[3][1], 'Because.');
   });
@@ -184,11 +184,11 @@ describe('typed transcripts', () => {
     assert.deepEqual(roles(t), [['Sam', 'interviewer'], ['Aisha', 'participant']], 'the header wins over who asks the questions');
     assert.deepEqual(t.skipped.map((x) => [x.text, x.reason]), [['Interviewer: Sam Ellery', 'Says who is who; not speech'], ['Participant: Aisha Karim', 'Says who is who; not speech'], ['Date: 14/10/2026', 'Header line before the first speaker']]);
   });
-  test('header lines that add a note after the name are not speech either', { todo: 'RE_BARE_NAME only accepts bare names, so "Interviewer: Sam Ellery (SE)" becomes a turn and Sam is left a participant' }, () => {
+  test('header lines that add a note after the name are not speech either', () => {
     const t = read('h.txt', 'Interviewer: Sam Ellery (SE)\nParticipant: Aisha Karim, practice manager\n\nSam: How was it?\nAisha: Badly.\nSam: Why?\nAisha: No owner.');
     assert.deepEqual(roles(t), [['Sam', 'interviewer'], ['Aisha', 'participant']]);
   });
-  test('a short answer that is a proper name, later in a Q and A transcript, is still speech', { todo: 'any role-word label followed by a bare name is taken as a header, wherever it is, so "A: Kestrelmoor Mutual" is dropped' }, () => {
+  test('a short answer that is a proper name, later in a Q and A transcript, is still speech', () => {
     const t = read('qa.txt', 'Q: Where do you work?\nA: Kestrelmoor Mutual\nQ: And before?\nA: Northwold Housing, for years.');
     assert.deepEqual(said(t), [['Q', 'Where do you work?'], ['A', 'Kestrelmoor Mutual'], ['Q', 'And before?'], ['A', 'Northwold Housing, for years.']]);
   });
@@ -249,7 +249,7 @@ describe('speakers and roles', () => {
     assert.deepEqual(roles(p.transcripts[1]), [['Sam', 'interviewer'], ['Tom', 'participant']]);
     assert.equal(p.transcripts[1].name, 'Tom');
   });
-  test('a participant who asks questions back does not stay an interviewer next to a known one', { todo: 'still open: applyKnownInterviewers builds its list from every detected interviewer, including Hannah in P03 itself, so P03 ends with two interviewers and no participant' }, () => {
+  test('a participant who asks questions back does not stay an interviewer next to a known one', () => {
     const p = project([['interview-01.txt', 'Sam: How was it?\nPriya: Fine.\nSam: Why?\nPriya: Because.'], ['interview-02.txt', 'Sam: How was it?\nTom: Fine.\nSam: Why?\nTom: Because.'],
       ['interview-03.txt', 'Sam: Tell me about it.\nHannah: What do you mean? Is this recorded?\nSam: Yes, it is recorded.\nHannah: Fine. Shall I start? Where?\nSam: From the start.\nHannah: OK.']]);
     assert.deepEqual(roles(p.transcripts[2]), [['Sam', 'interviewer'], ['Hannah', 'participant']]);
@@ -378,7 +378,7 @@ describe('building and changing a study', () => {
     assert.deepEqual([p.notes, p.rejected, p.seq], [{}, {}, 3]);
     assert.equal(ITW.suggestions(p, t.id).length, 1);
   });
-  test('ids are not reused after saving and opening the study either', { todo: 'fromJson does not copy p.seq, so after a reload the removed transcript\u2019s id "t2" is handed out again' }, () => {
+  test('ids are not reused after saving and opening the study either', () => {
     const p = project([['a.txt', 'Sam: How?\nPriya: Fine.'], ['b.txt', 'Sam: How?\nTom: Fine.']]);
     ITW.removeTranscript(p, 't2');
     const q = ITW.fromJson(ITW.toJson(p));
