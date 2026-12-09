@@ -79,10 +79,18 @@ function summary(p) {
   }
   out.findings = ITW.findings(p).map((th) => ({ id: th.id, cases: th.cases, segments: th.segments, prevalence: th.prevalence, codes: th.codes,
     quotes: th.quotes.map((q) => ({ text: q.text, who: q.who, time: q.time, code: q.code })) }));
+  out.guide = p.guide;
+  const cov = ITW.guideCoverage(p);
+  out.guideCoverage = {
+    questions: cov.questions.map((q) => ({ id: q.id, asked: q.asked, of: q.of, missing: q.missing.map((t) => pidOf[t]) })),
+    cases: cov.cases.map((c) => ({ pid: pidOf[c.tid], asked: c.asked, missing: c.missing, outOfOrder: c.outOfOrder, matches: c.matches })),
+  };
+  out.questionCodes = ITW.questionCodes(p);
+  out.answers = (p.guide || []).map((q) => ITW.answersTo(p, q.id, true).map((a) => ({ pid: pidOf[a.tid], asked: a.asked, question: a.question, answer: a.answer, codes: a.codes })));
   out.methods = ITW.methodsParagraph(p);
   out.files = {
     'segments.csv': ITW.segmentsCsv(p), 'codebook.csv': ITW.codebookCsv(p), 'matrix.csv': ITW.matrixCsv(p),
-    'agreement.csv': ITW.agreementCsv(p), 'quote-check.csv': ITW.quoteCheckCsv(p), 'findings.md': ITW.findingsMarkdown(p),
+    'agreement.csv': ITW.agreementCsv(p), 'guide.csv': ITW.guideCsv(p), 'quote-check.csv': ITW.quoteCheckCsv(p), 'findings.md': ITW.findingsMarkdown(p),
   };
   p.transcripts.forEach((t) => { out.files[t.pid + '.txt'] = ITW.transcriptText(p, t, true); });
   out.progress = ITW.progress(p);

@@ -23,7 +23,7 @@ def sample_block():
             files.append({"name": name, "b64": base64.b64encode(raw).decode("ascii")})
         else:
             files.append({"name": name, "text": raw.decode("utf-8")})
-    for name in ("codebook.csv", "participants.csv", "my-coding.csv"):
+    for name in ("codebook.csv", "participants.csv", "my-coding.csv", "interview-guide.txt"):
         files.append({"name": name, "text": open(os.path.join(SAMPLE, name), encoding="utf-8").read()})
     files.append({"name": "assistant-coding.csv", "text": open(os.path.join(SAMPLE, "assistant-coding.csv"), encoding="utf-8").read(),
                   "role": "second", "label": "Chat assistant"})

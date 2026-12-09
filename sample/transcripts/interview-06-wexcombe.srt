@@ -1,165 +1,172 @@
 1
-00:00:04,315 --> 00:00:06,748
+00:00:02,740 --> 00:00:04,866
 Sam Ellery: Thanks for your time, Daniel.
 
 2
-00:00:06,748 --> 00:00:09,668
-What's your role at the council?
+00:00:04,866 --> 00:00:09,118
+Could you tell me about your role at the
+council
 
 3
-00:00:11,225 --> 00:00:16,727
+00:00:09,118 --> 00:00:11,669
+and how AI came into it?
+
+4
+00:00:12,476 --> 00:00:17,804
 Daniel Osei: I'm IT Director at Wexcombe
 Borough Council, which covers
 infrastructure, applications and,
-increasingly,
-
-4
-00:00:16,727 --> 00:00:17,151
-data.
 
 5
-00:00:18,230 --> 00:00:21,429
-Sam Ellery: Tell me about the pilot.
+00:00:17,804 --> 00:00:18,692
+increasingly, data.
 
 6
-00:00:23,372 --> 00:00:28,890
-Daniel Osei: We piloted a chatbot on the
-council tax pages to answer the common
-questions,
+00:00:20,222 --> 00:00:23,058
+Sam Ellery: Tell me about the pilot.
 
 7
-00:00:28,890 --> 00:00:33,620
-things like how to set up a direct debit
-or apply for
+00:00:23,666 --> 00:00:29,707
+Daniel Osei: We piloted a chatbot on the
+council tax pages to answer the common
 
 8
-00:00:33,620 --> 00:00:35,196
-a single person discount.
+00:00:29,707 --> 00:00:35,747
+questions, things like how to set up a
+direct debit or apply for
 
 9
-00:00:35,196 --> 00:00:37,167
-It ran for five months.
+00:00:35,747 --> 00:00:37,606
+a single person discount.
 
 10
-00:00:37,809 --> 00:00:41,653
+00:00:37,606 --> 00:00:39,929
+It ran for five months.
+
+11
+00:00:40,729 --> 00:00:45,531
 Sam Ellery: Wouldn't you say the real
 problem was the budget?
 
-11
-00:00:43,219 --> 00:00:45,068
+12
+00:00:46,289 --> 00:00:48,507
 Daniel Osei: It was one of them.
 
-12
-00:00:45,068 --> 00:00:49,138
-Pilots get funded from transformation
-money, but running costs have to
-
 13
-00:00:49,138 --> 00:00:52,837
-come out of a service budget, and no
-service had
+00:00:48,507 --> 00:00:54,718
+Pilots get funded from transformation
+money, but running costs have to come out
+of
 
 14
-00:00:52,837 --> 00:00:57,276
-that line. So the pilot was funded and the
-live service wasn't.
+00:00:54,718 --> 00:00:58,712
+a service budget, and no service had that
+line.
 
 15
-00:00:57,882 --> 00:01:02,150
+00:00:58,712 --> 00:01:03,148
+So the pilot was funded and the live
+service wasn't.
+
+16
+00:01:04,408 --> 00:01:08,506
 Sam Ellery: How did it fit with the
 council's plans?
 
-16
-00:01:02,660 --> 00:01:07,518
-Daniel Osei: Our digital strategy was
-rewritten after the pilot to include
-
 17
-00:01:07,518 --> 00:01:12,861
-AI, so the pilot came first and the
-strategy caught up.
+00:01:10,558 --> 00:01:15,809
+Daniel Osei: Our digital strategy was
+rewritten after the pilot to include AI,
+so the
 
 18
-00:01:14,582 --> 00:01:20,926
+00:01:15,809 --> 00:01:19,041
+pilot came first and the strategy caught
+up.
+
+19
+00:01:20,585 --> 00:01:25,848
 Sam Ellery: Did you have trouble showing
 the benefit, and did the managers back it?
 
-19
-00:01:23,102 --> 00:01:28,721
-Daniel Osei: Showing the benefit was hard
-because calls to the contact centre go up
-
 20
-00:01:28,721 --> 00:01:34,772
-and down with the billing cycle anyway, so
-we couldn't say how many the
+00:01:27,962 --> 00:01:32,994
+Daniel Osei: Showing the benefit was hard
+because calls to the contact centre go
 
 21
-00:01:34,772 --> 00:01:39,526
-chatbot had stopped. The director who
-sponsored it took voluntary redundancy
+00:01:32,994 --> 00:01:38,026
+up and down with the billing cycle anyway,
+so we couldn't say
 
 22
-00:01:39,526 --> 00:01:45,577
-in the restructure, and after that it
-didn't have a champion at the top.
+00:01:38,026 --> 00:01:40,543
+how many the chatbot had stopped.
 
 23
-00:01:46,665 --> 00:01:51,703
+00:01:40,543 --> 00:01:44,736
+The director who sponsored it took
+voluntary redundancy in the
+
+24
+00:01:44,736 --> 00:01:49,768
+restructure, and after that it didn't have
+a champion at the top.
+
+25
+00:01:51,462 --> 00:01:56,075
 Sam Ellery: Don't you think the IT side
 was the bigger issue?
 
-24
-00:01:52,532 --> 00:01:55,739
+26
+00:01:57,897 --> 00:02:00,689
 Daniel Osei: Not really, though it was a
 factor.
 
-25
-00:01:55,739 --> 00:02:00,321
-The chatbot couldn't see anyone's account,
-because connecting it to
-
-26
-00:02:00,321 --> 00:02:03,986
-the revenues system was a whole separate
-project.
-
 27
-00:02:03,986 --> 00:02:08,567
-And the information on the website was out
-of date
+00:02:00,689 --> 00:02:05,077
+The chatbot couldn't see anyone's account,
+because connecting it to the
 
 28
-00:02:08,567 --> 00:02:12,690
-in places, so the bot gave out old
-answers.
+00:02:05,077 --> 00:02:07,869
+revenues system was a whole separate
+project.
 
 29
-00:02:14,200 --> 00:02:15,969
-Sam Ellery: And legal?
+00:02:07,869 --> 00:02:12,256
+And the information on the website was out
+of date in
 
 30
-00:02:17,938 --> 00:02:22,472
-Daniel Osei: Our information governance
-board had to approve the privacy notice
-and
+00:02:12,256 --> 00:02:15,447
+places, so the bot gave out old answers.
 
 31
-00:02:22,472 --> 00:02:25,769
-the retention rules, and that took three
-months.
+00:02:16,794 --> 00:02:20,389
+Sam Ellery: Were there legal or risk
+hurdles?
 
 32
-00:02:26,843 --> 00:02:29,363
-Sam Ellery: Who owns it now?
+00:02:21,914 --> 00:02:29,055
+Daniel Osei: Our information governance
+board had to approve the privacy notice
+and the retention rules, and
 
 33
-00:02:30,375 --> 00:02:34,940
-Daniel Osei: Nobody, really. IT thinks
-revenues should own it, revenues thinks
-it's
+00:02:29,055 --> 00:02:30,959
+that took three months.
 
 34
-00:02:34,940 --> 00:02:39,505
-an IT system, and it's been switched off
-since the summer.
+00:02:32,457 --> 00:02:35,526
+Sam Ellery: Who owns it now?
+
+35
+00:02:37,376 --> 00:02:41,662
+Daniel Osei: Nobody, really. IT thinks
+revenues should own it, revenues thinks
+
+36
+00:02:41,662 --> 00:02:46,805
+it's an IT system, and it's been switched
+off since the summer.

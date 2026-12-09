@@ -334,7 +334,7 @@ describe('the sample study', () => {
       ['P03', 'Hannah Weir interview (otter).txt', 'speaker-time', 'Hannah Weir'], ['P04', 'Interview 4 Marcus Feld - Transcript.docx', 'docx', 'Marcus Feld'],
       ['P05', 'fenwright typed up FINAL v2.txt', 'labelled', 'Aisha Karim'], ['P06', 'interview-06-wexcombe.srt', 'srt', 'Daniel Osei'],
       ['P07', 'Interview 7 - Transcript.txt', 'timestamped', 'Elena Novak'], ['P08', 'interview-08-sugarloft-notes.md', 'labelled', 'Rob']]);
-    assert.deepEqual(p.transcripts.map((t) => t.sentences.length), [35, 29, 33, 25, 25, 24, 19, 18]);
+    assert.deepEqual(p.transcripts.map((t) => t.sentences.length), [35, 29, 33, 24, 25, 24, 19, 18]);
     assert.deepEqual(p.transcripts.map((t) => t.reader), ['vtt', 'vtt', 'speaker-time', 'speaker-time', 'labelled', 'srt', 'timestamped', 'labelled']);
     assert.ok(!p.transcripts[6].turns.some((u) => /Meeting ended/.test(u.text)), 'the Interview 7 footer is skipped');
     p.transcripts.forEach((t) => {
@@ -345,7 +345,7 @@ describe('the sample study', () => {
   test('the codebook, the coding, the participants and the second coder all load', () => {
     assert.deepEqual([p.codebook.codes.length, p.codebook.themes.length, p.segments.length], [15, 6, 49]);
     assert.ok(p.segments.every((s) => s.origin === 'imported'));
-    assert.deepEqual(p.log.map((l) => [l.kind, l.note]).slice(8), [['codebook', '15 codes'], ['participants', '8 participants matched'], ['coding', '49 excerpts placed'], ['second coder', '43 quotes']]);
+    assert.deepEqual(p.log.map((l) => [l.kind, l.note]).slice(8), [['codebook', '15 codes'], ['guide', '9 questions'], ['participants', '8 participants matched'], ['coding', '49 excerpts placed'], ['second coder', '43 quotes']]);
     assert.ok(p.second && p.second.items.length === 43);
     const ag = ITW.agreement(p);
     assert.deepEqual([ag.transcripts.length, ag.units, ag.pooled, ag.meanKappa, ag.disagreements.length], [8, 138, 0.5373, 0.5331, 39]);
@@ -357,7 +357,7 @@ describe('the sample study', () => {
     const s = ITW.saturation(p);
     assert.deepEqual([s.by, s.baseCodes, s.reachedBy, s.order.map((tid) => pidOf(p, tid)).join(' ')], ['interview date', 15, 4, 'P01 P02 P03 P04 P05 P06 P07 P08']);
     const meth = ITW.methodsParagraph(p);
-    assert.ok(meth.startsWith('8 interview transcripts were analysed (median length 3 minutes, 309 words).'), meth);
+    assert.ok(meth.startsWith('8 interview transcripts were analysed (median length 3 minutes, 327 words).'), meth);
     assert.match(meth, /new codes fell to 5% or less of the base after interview 4, in order of interview date\./);
     assert.match(meth, /pooled Cohen’s kappa of 0\.54 across codes \(moderate on the Landis and Koch scale\)\. Of 39 disagreements, 0 have been discussed and settled and 39 are still open\.$/);
     const pr = ITW.progress(p);

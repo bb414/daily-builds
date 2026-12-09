@@ -2,7 +2,7 @@
 
 _Notes typed during the call on 2026-10-23, checked against the recording._
 
-**Sam:** Thanks Rob. What's your role?
+**Sam:** Thanks Rob. Could you tell me about your role and how AI came into your work?
 
 **Rob:** I'm operations manager at Sugarloft Confectioners, we've got six shops and a small warehouse. I do the ordering, the rotas and whatever else needs doing.
 
@@ -18,10 +18,10 @@ _Notes typed during the call on 2026-10-23, checked against the recording._
 
 **Rob:** All our sales were in the till system but the stock counts were in my spreadsheet, and they never quite lined up.
 
-**Sam:** How did the shop staff react?
+**Sam:** How did the shop staff respond to it?
 
 **Rob:** One of the shop managers thought it was the first step to getting rid of her job. She kept overriding the order with her own numbers, so for her shop we were running two systems at once.
 
-**Sam:** Where is it now?
+**Sam:** What happened when it came to rolling it out more widely?
 
 **Rob:** We use it for fudge in all six shops now, but not for anything else yet.

@@ -1,0 +1,12 @@
+Interview guide: why AI pilots stall (semi-structured, about 20 minutes)
+
+1. Tell me about your role and how AI came into your work.
+2. What was the pilot, and how did it go?
+3. How did you judge whether the pilot worked?
+4. What happened when it came to rolling it out more widely?
+   Prompt: who took it on after the pilot?
+5. What about the data and the systems it needed?
+6. How did staff respond to the tool?
+7. Were there legal, risk or compliance hurdles?
+8. Looking back, what would you do differently?
+9. Is there anything else you would like to add?

@@ -1,17 +1,17 @@
 Interview 7 - Transcript
 00:00:00
  
-Sam Ellery: Thanks for joining, Elena. Could you tell me about your role?
+Sam Ellery: Thanks for joining, Elena. Could you tell me about your role and how AI came into your work?
 Elena Novak: I'm Innovation Manager at Calderway Freight, so I run our trials of new technology, from telematics to AI.
 Sam Ellery: Tell me about the pilot that worked.
 Elena Novak: We piloted an AI tool that suggests delivery routes to depot planners in the morning. We picked one depot and one measure, miles per drop, and agreed that before anything else. We'd been recording miles per drop for years, so we had a clean baseline to compare against.
-Sam Ellery: How did you know it had worked?
+Sam Ellery: How did you judge whether it had worked?
 Elena Novak: Miles per drop at the pilot depot fell by about seven per cent against the same months the year before, and the finance team agreed the method in advance. So nobody argued about the number.
 Sam Ellery: Has it always gone that smoothly?
 Elena Novak: No, our earlier pilots were a different story. My team used to run pilots and then try to hand them to operations at the end, and they'd just sit there, because operations never asked for them. This time the depot manager owned it from the first week, and my team supported her. That was the biggest single difference.
-Sam Ellery: What about the data?
+Sam Ellery: What about the data and systems it needed?
 Elena Novak: The address data from customers was poor, lots of missing postcodes and duplicate sites, and we had to fix that first.
-Sam Ellery: Where is it now?
+Sam Ellery: What happened when it came to rolling it out more widely?
 Elena Novak: It's in eleven of our fourteen depots, and the last three go live in March.
 
-Meeting ended after 00:02:04
+Meeting ended after 00:02:07
