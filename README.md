@@ -19,7 +19,7 @@ Drop any mix of these on the Transcripts step (or a .zip of them). Each file is 
 
 | What | Where it usually comes from | What is read |
 |------|-----------------------------|--------------|
-| Transcripts | Microsoft Teams and Zoom captions (.vtt), Teams "Download as Word" (.docx), Otter text exports (.txt), SubRip (.srt), Google Meet text, Markdown notes (.md), typed transcripts, a table of turns (.csv) | Speakers, times and words. Labels written several ways ("Aisha", "AISHA KARIM", "Int") are joined up, header and footer lines are skipped, captions split mid-sentence are stitched back together, the interviewer is found from the questions they ask. UTF-8, UTF-16 and old Windows text all read. |
+| Transcripts | Microsoft Teams and Zoom captions (.vtt), Teams "Download as Word" (.docx), Otter text exports (.txt), SubRip (.srt), Google Meet text, Markdown notes (.md), typed transcripts, a table of turns (.csv) | Speakers, times and words. Labels written several ways ("Aisha", "AISHA KARIM", "Int") are joined up, header, footer and separator lines are skipped, captions split mid-sentence are stitched back together, the interviewer is found from the questions they ask. UTF-8, UTF-16 and old Windows text all read. |
 | Codebook | A spreadsheet, a Word table pasted as text, an indented list | Theme, code, definition, include and exclude rules, keywords and colour. Common column names are recognised ("Area" or "Category" for the theme, "Tag" or "Label" for the code, "What we mean", "Use it when", "Do not use when", "Trigger words" and so on), and any column that is not used is named so you can rename it. Templates for stakeholder interviews, customer discovery and dissertations are built in. |
 | Participant details | Your recruitment spreadsheet | Role, sector, outcome or anything else, matched by name, file name or P number. Used to compare groups and label quotes. |
 | Interview guide | Your topic guide (.txt, .md, .csv) | One question per line; prompts and headings are ignored. Each question is matched to the interviewer turn that asks it, even when the wording changed on the day. |
@@ -92,7 +92,7 @@ Interviews are how most people find out why something did or did not work, and t
 
 ## How to open it
 
-**The app.** Download the branch (on GitHub: Code, then Download ZIP), unzip it and double-click `app/index.html`. It opens in any modern browser with the sample loaded. Choose **Code your own interviews** to start a study of your own, drop your files in, and save the project from the top bar when you stop. Nothing is sent anywhere, so it works offline and with confidential transcripts.
+**The app.** Download the branch (on GitHub: Code, then Download ZIP), unzip it and double-click `app/index.html`. It opens in any modern browser with the sample loaded. Choose **Code your own interviews** to start a study of your own, drop your files in, and save the project from the top bar when you stop. The browser also keeps your study between visits; if you start another, the previous one is kept too and the first screen offers to switch back. Nothing is sent anywhere, so it works offline and with confidential transcripts.
 
 **The Python companion** (Python 3.9 or later, no packages to install). From the branch folder:
 
@@ -123,10 +123,10 @@ Everything goes into `out/`, which Git ignores. `export` writes the findings (.d
 **The tests.**
 
 ```bash
-node --test tests/                                             # the model, in Node.js (221 tests)
-python3 -m unittest discover -s companion/tests -t companion    # the companion (267 tests)
+node --test tests/                                             # the model, in Node.js (222 tests)
+python3 -m unittest discover -s companion/tests -t companion    # the companion (268 tests)
 python3 -m unittest tests.test_parity                           # the app and the companion agree (8 tests)
-python3 -m unittest tests.test_ui                               # the page in headless Chromium (5 tests, needs Playwright)
+python3 -m unittest tests.test_ui                               # the page in headless Chromium (6 tests, needs Playwright)
 ```
 
 To change the sample, edit `tools/make_sample.py` (seeded, so it always writes the same files), run it, then `python3 tools/embed_sample.py` to put the new sample into the app.
@@ -135,7 +135,7 @@ To change the sample, edit `tools/make_sample.py` (seeded, so it always writes t
 
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
-| `app/index.html` | JavaScript, HTML, CSS | 4,850 (2,650 model, 1,450 interface, 700 styles and markup) | The whole tool: reading, anonymising, coding, analysis, agreement, the guide, search, the map and every export, with the sample and two open-licence fonts embedded. |
+| `app/index.html` | JavaScript, HTML, CSS | 4,900 (2,650 model, 1,500 interface, 700 styles and markup) | The whole tool: reading, anonymising, coding, analysis, agreement, the guide, search, the map and every export, with the sample and two open-licence fonts embedded. |
 | `companion/in_their_words/` | Python (standard library) | 6,500 | The same model ported line for line, plus folders, multi-coder agreement with Krippendorff's alpha, REFI-QDA export, HTML reports, keyword lists and command-line work. |
 | `tests/` and `companion/tests/` | JavaScript and Python | 6,000 | Model tests in Node.js, companion tests, a parity test that compares both versions' output on six folders of messy files, and browser tests. |
 | `tools/` | Python | 870 | The seeded sample generator and the script that embeds the sample in the app. |

@@ -120,6 +120,36 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.errors, [])
         page.close()
 
+    def test_starting_afresh_keeps_the_previous_study(self):
+        context = self.browser.new_context(viewport={'width': 1280, 'height': 900})
+        page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(APP)
+        page.wait_for_selector('.trow')
+        with tempfile.TemporaryDirectory() as tmp:
+            def add(name, who):
+                path = os.path.join(tmp, name)
+                with open(path, 'w', encoding='utf-8') as fh:
+                    fh.write('Interviewer: How is it going?\n' + who + ': Fine, thanks.\nInterviewer: Why?\n' + who + ': The rota works.\n')
+                with page.expect_file_chooser() as chooser:
+                    page.click('#start-own')
+                chooser.value.set_files([path])
+                page.wait_for_selector('.import-log')
+                page.wait_for_timeout(800)
+            add('first.txt', 'Alex Moss')
+            page.reload()
+            page.wait_for_selector('.trow')
+            self.assertEqual(page.inner_text('#reopen'), 'Reopen \u201cMy study\u201d')
+            add('second.txt', 'Sam Ellery')
+            self.assertEqual(page.evaluate('ITW_UI.S.p.name'), 'My study 2')
+            self.assertEqual(page.inner_text('#reopen'), 'Switch back to \u201cMy study\u201d')
+            page.click('#reopen')
+            self.assertEqual(page.evaluate('ITW_UI.S.p.transcripts.map(function (t) { return t.file; })'), ['first.txt'])
+            self.assertEqual(page.inner_text('#reopen'), 'Switch back to \u201cMy study 2\u201d')
+        self.assertEqual(errors, [])
+        context.close()
+
     def test_works_inside_a_frame_and_at_phone_width(self):
         with tempfile.TemporaryDirectory() as tmp:
             host = os.path.join(tmp, 'host.html')

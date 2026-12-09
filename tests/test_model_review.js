@@ -110,3 +110,15 @@ describe('thematic map', () => {
     assert.ok(+m[1] >= '1 of 2 people'.length * 6.4 + 28, 'box width ' + m[1]);
   });
 });
+
+describe('separator lines', () => {
+  test('dashes, stars and page numbers between turns are skipped, not stuck onto speech', () => {
+    const text = 'Interviewer: How is it going?\nAlex: Fine thanks, the rota is a mess.\n-----\n***\n[page 2]\nInterviewer: Why?\nAlex: Nobody owns it.\n====\nPage 3 of 4\n';
+    const t = ITW.parseTranscript('typed.txt', text);
+    assert.deepEqual(t.turns.map((u) => u.text), ['How is it going?', 'Fine thanks, the rota is a mess.', 'Why?', 'Nobody owns it.']);
+    assert.deepEqual(t.skipped.map((s) => s.text), ['-----', '***', '[page 2]', '====', 'Page 3 of 4']);
+    assert.ok(t.skipped.every((s) => s.reason === 'A separator or page number, not speech'));
+    const u = ITW.parseTranscript('otter.txt', 'Sam  0:01\nHow?\n-----\nPriya  0:05\nFine.\nSam  0:09\nGood.\n*****\nPriya  0:12\nYes.\n');
+    assert.deepEqual(u.turns.map((x) => x.text), ['How?', 'Fine.', 'Good.', 'Yes.']);
+  });
+});

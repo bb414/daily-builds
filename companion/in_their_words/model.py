@@ -484,6 +484,9 @@ RE_SPEAKER_TIME = jsre(r"^\s*([A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f.'\u2019\
 RE_LABEL = jsre(r"^\s*(?:\*\*|__)?([A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f.'\u2019\- ]{0,38}?(?: \d{1,3})?|"
                 r"[A-Z]{1,3}\d{1,3})(?:\*\*|__)?\s*:(?:\*\*|__)?(?:\s+(.*)|\s*$)")
 RE_NOISE_LINE = jsre(r'^\s*[\[(][^\])]{1,40}[\])]\s*$')
+# A line of dashes, stars or equals signs, or a page number, between turns.
+RE_SEPARATOR = jsre('^(?:[-=*_~#.\u2022\u00b7]{3,}|\\[?page [0-9]+(?: of [0-9]+)?\\]?)$', 'i')
+SEPARATOR_REASON = 'A separator or page number, not speech'
 RE_NOTE_CAPS = jsre(r'^[^a-z]*[A-Z]{2,}[^a-z]*$')
 RE_FOOTER = jsre(r'^(?:meeting ended|recording (?:started|stopped|ended)|transcription (?:started|stopped|ended)|'
                  r'end of (?:recording|transcript|interview)|this transcript was|transcribed by\b)', 'i')
@@ -605,6 +608,9 @@ def parse_speaker_time(text, skipped):
         if RE_FOOTER.search(line):
             skipped.append({'line': i + 1, 'text': line, 'reason': _FOOTER_REASON})
             continue
+        if RE_SEPARATOR.search(line):
+            skipped.append({'line': i + 1, 'text': line, 'reason': SEPARATOR_REASON})
+            continue
         cur['parts'].append(line)
     return join_parts(turns)
 
@@ -698,6 +704,9 @@ def parse_labelled(text, skipped, noise, roles=None):
             continue
         whole = trim(p['raw']) if p['kind'] == 'label' else t
         if not whole:
+            continue
+        if cur and RE_SEPARATOR.search(whole):
+            skipped.append({'line': i + 1, 'text': whole, 'reason': SEPARATOR_REASON})
             continue
         if RE_NOISE_LINE.search(whole):
             noise.append(whole)

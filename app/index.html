@@ -465,7 +465,7 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   .tmap { display: none; }
   .tmap-list { display: block; }
   .trow-main { grid-template-columns: 58px minmax(0, 1fr) auto; }
-  .trow-main .talk, .trow-main .fmt { grid-column: 2 / -1; }
+  .trow-main .talk, .trow-main .fmt, .trow-main > .row { grid-column: 2 / -1; }
   .trow-detail { padding-left: 0; }
   .turn { grid-template-columns: 1fr; gap: 4px; padding: 12px 14px; }
   .turn .who { display: flex; gap: 8px; padding: 0; }
@@ -499,6 +499,7 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
 .th-x { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .iconbtn { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
 .iconbtn:hover, .iconbtn:focus-visible { background: var(--felt-3); color: var(--ink); }
+.trow-main .btn { white-space: nowrap; }
 
 @media (max-width: 900px) {
   .hero .wrap { grid-template-columns: 1fr; min-height: 0; padding-top: 26px; gap: 0; }
@@ -550,6 +551,7 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
       <div class="cta-row">
         <button class="btn primary big" type="button" data-act="start-own" id="start-own">Code your own interviews</button>
         <button class="linkbtn" type="button" data-act="open-project">Open a saved project</button>
+        <button class="linkbtn" type="button" data-act="reopen" id="reopen" hidden>Reopen your study</button>
         <button class="linkbtn" type="button" data-act="load-sample" id="back-to-sample" hidden>Look at the sample again</button>
       </div>
       <p class="fine" id="hero-fine">The interviews, people and organisations in the sample are invented. Your own files are read on this page and never leave your device.</p>
@@ -713,6 +715,7 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   </div>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<p class="sr" id="code-live" aria-live="polite"></p>
 <div id="print-area"></div>
 <input type="file" id="file-any" multiple hidden accept=".vtt,.srt,.txt,.md,.markdown,.docx,.csv,.tsv,.zip,.json,.pdf,.doc">
 <input type="file" id="file-project" hidden accept=".json">
@@ -1126,6 +1129,9 @@ var ITW = (function () {
   var RE_SPEAKER_TIME = /^\s*([A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f.'\u2019\- ]{0,58}?(?: \d{1,3})?)\s+[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?\s*$/;
   var RE_LABEL = /^\s*(?:\*\*|__)?([A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f.'\u2019\- ]{0,38}?(?: \d{1,3})?|[A-Z]{1,3}\d{1,3})(?:\*\*|__)?\s*:(?:\*\*|__)?(?:\s+(.*)|\s*$)/;
   var RE_NOISE_LINE = /^\s*[\[(][^\])]{1,40}[\])]\s*$/;
+  // A line of dashes, stars or equals signs, or a page number, between turns.
+  var RE_SEPARATOR = /^(?:[-=*_~#.\u2022\u00b7]{3,}|\[?page [0-9]+(?: of [0-9]+)?\]?)$/i;
+  var SEPARATOR_REASON = 'A separator or page number, not speech';
   var RE_NOTE_CAPS = /^[^a-z]*[A-Z]{2,}[^a-z]*$/;
   var RE_FOOTER = /^(?:meeting ended|recording (?:started|stopped|ended)|transcription (?:started|stopped|ended)|end of (?:recording|transcript|interview)|this transcript was|transcribed by\b)/i;
   var RE_BARE_NAME = /^[A-Z\u00c0-\u00de][A-Za-z\u00c0-\u024f'\u2019\-]+(?: [A-Z\u00c0-\u00de][A-Za-z\u00c0-\u024f'\u2019\-]+){1,3}$/;
@@ -1202,6 +1208,7 @@ var ITW = (function () {
       }
       if (!cur) { skipped.push({ line: i + 1, text: line, reason: 'Header line before the first speaker' }); return; }
       if (RE_FOOTER.test(line)) { skipped.push({ line: i + 1, text: line, reason: 'A note from the recording tool, not speech' }); return; }
+      if (RE_SEPARATOR.test(line)) { skipped.push({ line: i + 1, text: line, reason: SEPARATOR_REASON }); return; }
       cur.parts.push(line);
     });
     return joinParts(turns);
@@ -1260,6 +1267,7 @@ var ITW = (function () {
       }
       var whole = p.kind === 'label' ? p.raw.trim() : t;
       if (!whole) return;
+      if (cur && RE_SEPARATOR.test(whole)) { skipped.push({ line: i + 1, text: whole, reason: SEPARATOR_REASON }); return; }
       if (RE_NOISE_LINE.test(whole)) { noise.push(whole); if (cur) cur.parts.push(whole); return; }
       if (!cur) { skipped.push({ line: i + 1, text: whole, reason: 'Header line before the first speaker' }); return; }
       if (RE_FOOTER.test(whole)) { skipped.push({ line: i + 1, text: whole, reason: 'A note from the recording tool, not speech' }); return; }
@@ -3373,9 +3381,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   var M = ITW;
   var S = {
     p: null, sample: false, view: 'transcripts', tid: null, sel: null, drag: false, showSugg: true, hideInt: false,
-    open: {}, level: 'theme', cell: null, groupAttr: null, disFilter: 'open', lastImport: null, lastExport: null, memo: null, pick: {}
+    open: {}, saved: { cur: null, prev: null }, level: 'theme', cell: null, groupAttr: null, disFilter: 'open', lastImport: null, lastExport: null, memo: null, pick: {}
   };
-  var STORE = 'in-their-words-project-v1';
+  var STORE = 'in-their-words-project-v1', STORE_PREV = STORE + '-previous';
+  function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function storeSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function nameOf(json) { try { return json ? JSON.parse(json).name || 'Untitled study' : null; } catch (e) { return null; } }
   var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // ------------------------------------------------------------ helpers
@@ -3436,7 +3447,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   function changed(opts) {
     if (!S.sample) {
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(function () { try { localStorage.setItem(STORE, M.toJson(S.p)); } catch (e) { /* storage can be off inside a frame */ } }, 600);
+      saveTimer = setTimeout(function () { if (storeSet(STORE, M.toJson(S.p))) S.saved.cur = S.p.name; }, 600);
     }
     if (!opts || !opts.quiet) render();
     else { updateTabs(); updateHero(); }
@@ -3485,8 +3496,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     });
   }
 
+  // Before the study on screen is replaced, keep the one saved in this
+  // browser as the previous study, so starting afresh never loses work.
+  function keepPrevious() {
+    clearTimeout(saveTimer);
+    var json = S.sample ? storeGet(STORE) : (S.p.transcripts.length ? M.toJson(S.p) : null);
+    if (json && storeSet(STORE_PREV, json)) S.saved.prev = S.sample ? nameOf(json) : S.p.name;
+  }
   function startOwn(silent) {
-    S.p = M.newProject('My study');
+    keepPrevious();
+    var name = 'My study', n = 1;
+    while (name === S.saved.cur || name === S.saved.prev) name = 'My study ' + (++n);
+    S.p = M.newProject(name);
     S.sample = false; S.tid = null; S.sel = null; S.cell = null; S.groupAttr = null; S.lastImport = null; S.lastExport = null;
     if (!silent) toast('Started a new study. Add your transcripts to begin.');
   }
@@ -3522,7 +3543,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       try {
         if (kind === 'error') { report.push({ file: f.name, kind: 'error', note: 'Could not open this zip file: ' + f.error, bad: true }); return; }
         if (kind === 'project') {
-          S.p = M.fromJson(f.data); S.sample = false; S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null; S.sel = null; S.cell = null;
+          var opened = M.fromJson(f.data);
+          keepPrevious();
+          S.p = opened; S.sample = false; S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null; S.sel = null; S.cell = null;
           report.push({ file: f.name, kind: 'project', note: 'Opened: ' + plural(S.p.transcripts.length, 'transcript') + ', ' + plural(S.p.segments.length, 'excerpt') });
           return;
         }
@@ -3536,7 +3559,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
         }
         if (kind === 'codebook') {
           var r = M.parseCodebook(f.data), added = M.mergeCodebook(S.p, r.codebook);
-          report.push({ file: f.name, kind: 'codebook', note: plural(added, 'new code') + ' in ' + plural(r.codebook.themes.length, 'theme'), warnings: r.warnings.map(function (w) { return 'Row ' + w.line + ': ' + w.reason; }) });
+          report.push({ file: f.name, kind: 'codebook', note: plural(added, 'new code') + ' in ' + plural(r.codebook.themes.length, 'theme'), warnings: r.warnings.map(function (w) { return 'Row ' + w.line + (w.text ? ' (' + w.text + ')' : '') + ': ' + w.reason; }) });
           return;
         }
         if (kind === 'participants') {
@@ -3603,6 +3626,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var back = $('#back-to-sample');
     if (back) back.hidden = S.sample;
     var own = $('#start-own'); if (own) own.textContent = S.sample ? 'Code your own interviews' : 'Add more interviews';
+    var re = $('#reopen'), which = S.sample && S.saved.cur ? S.saved.cur : S.saved.prev;
+    if (re) { re.hidden = !which; if (which) re.textContent = (S.sample && S.saved.cur ? 'Reopen \u201c' : 'Switch back to \u201c') + which + '\u201d'; }
     var fine = $('#hero-fine'); if (fine) fine.textContent = S.sample ? 'The interviews, people and organisations in the sample are invented. Your own files are read on this page and never leave your device.' : 'Your files are read on this page and never leave your device. Your study is saved in this browser as you work.';
     $('#study-name').value = p.name;
     if (!n) { lead.innerHTML = 'Drop in your interview transcripts from Teams, Zoom, Otter, Word or typed notes, and <strong>code them into themes</strong> you can defend, with the quotes to prove it.'; return; }
@@ -3860,7 +3885,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   // Expose for the other parts of the page script.
   window.ITW_UI = { S: S, M: M, $: $, $$: $$, esc: esc, plural: plural, pct: pct, code: code, themeOf: themeOf, colourOf: colourOf, tr: tr, anon: anon, show: show, who: who, fileSlug: fileSlug, ICON: ICON,
     toast: toast, download: download, copyText: copyText, changed: changed, render: render, renderView: renderView, setView: setView, VIEWS: VIEWS, AFTER: AFTER, ACT: ACT, CHANGE: CHANGE, INPUT: INPUT,
-    loadSample: loadSample, startOwn: startOwn, importFiles: importFiles, readFileList: readFileList, pickFiles: pickFiles, updateTabs: updateTabs, updateHero: updateHero, STORE: STORE, reduceMotion: reduceMotion };
+    loadSample: loadSample, startOwn: startOwn, storeGet: storeGet, storeSet: storeSet, nameOf: nameOf, STORE_PREV: STORE_PREV, importFiles: importFiles, readFileList: readFileList, pickFiles: pickFiles, updateTabs: updateTabs, updateHero: updateHero, STORE: STORE, reduceMotion: reduceMotion };
 })();
 
 /* Steps 2 and 3: coding the transcripts and keeping the codebook. */
@@ -3984,7 +4009,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       });
       for (var j = turn.s0; j < turn.s0 + turn.n; j++) (sugBy[j] || []).forEach(function (sg) {
         var c = U.code(sg.code);
-        h += '<div class="mchip sug c-' + U.colourOf(sg.code) + '"><span class="nm">Suggest: ' + esc(c.name) + '<span class="why">because of “' + esc(sg.terms.join('”, “')) + '”</span></span>' +
+        h += '<div class="mchip sug c-' + U.colourOf(sg.code) + '"><span class="nm">Suggest: ' + esc(c.name) + '<span class="why">because of \u201c' + esc(sg.terms.join('\u201d, \u201c')) + '\u201d</span></span>' +
           '<button type="button" data-act="sugg-yes" data-s="' + sg.s + '" data-code="' + esc(sg.code) + '" aria-label="Accept: code this sentence as ' + esc(c.name) + '">' + U.ICON.tick + '</button>' +
           '<button type="button" data-act="sugg-no" data-s="' + sg.s + '" data-code="' + esc(sg.code) + '" aria-label="Reject this suggestion">' + U.ICON.x + '</button></div>';
       });
@@ -3995,7 +4020,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     h += '<div class="row" style="margin-top:16px">' + (ix > 0 ? '<button class="btn small" type="button" data-act="pick-t" data-id="' + S.p.transcripts[ix - 1].id + '">Previous: ' + esc(S.p.transcripts[ix - 1].pid) + '</button>' : '') + '<span class="spacer"></span>' +
       (ix < S.p.transcripts.length - 1 ? '<button class="btn small" type="button" data-act="pick-t" data-id="' + S.p.transcripts[ix + 1].id + '">Next: ' + esc(S.p.transcripts[ix + 1].pid) + '</button>' : '') + '</div>';
     h += '</div><aside class="palette' + (S.sel ? ' open' : '') + '" id="palette" aria-label="Codes">' + paletteHtml() + '</aside></div>';
-    h += '<p class="sr" id="code-live" aria-live="polite"></p>';
     return h;
   };
 
@@ -4004,7 +4028,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     h += '<div class="selinfo" id="selinfo">' + selInfo() + '</div>';
     h += '<div class="field"><label class="sr" for="pal-filter">Find or create a code</label><input type="search" id="pal-filter" data-input="pal-filter" placeholder="Find or create a code" value="' + esc(S.palFilter) + '" autocomplete="off"></div>';
     h += '<div class="pal-list" id="pal-list">' + palListHtml() + '</div>';
-    h += '<p class="keys">Keys in the transcript: <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Shift</kbd> selects more, <kbd>1</kbd> to <kbd>9</kbd> apply a code, <kbd>Esc</kbd> clears.</p>';
+    h += '<p class="keys">Keys in the transcript: <kbd>\u2191</kbd> <kbd>\u2193</kbd> move, <kbd>Shift</kbd> selects more, <kbd>1</kbd> to <kbd>9</kbd> apply a code, <kbd>Esc</kbd> clears.</p>';
     return h;
   }
 
@@ -4031,7 +4055,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     if (lastTheme !== null) h += '</div>';
     var f = S.palFilter.trim();
     if (f && !S.p.codebook.codes.some(function (c) { return c.name.toLowerCase() === f.toLowerCase(); })) {
-      h += '<div class="field"><label for="new-code-theme" class="lbl">Create “' + esc(f) + '” in</label><select id="new-code-theme">' +
+      h += '<div class="field"><label for="new-code-theme" class="lbl">Create \u201c' + esc(f) + '\u201d in</label><select id="new-code-theme">' +
         S.p.codebook.themes.map(function (th) { return '<option value="' + th.id + '">' + esc(th.name) + '</option>'; }).join('') + '<option value="__new">A new theme of its own</option></select>' +
         '<button class="btn small primary" type="button" data-act="create-code">' + (S.sel ? 'Create and apply' : 'Create code') + '</button></div>';
     }
@@ -4059,7 +4083,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var keep = S.sel;
     U.changed();
     S.sel = keep; paintSel();
-    var r = $('#reader'); if (r && document.activeElement !== r && !matchMedia('(max-width: 1000px)').matches) r.focus({ preventScroll: true });
+    var r = $('#reader'); if (r && document.activeElement !== r && !matchMedia('(pointer: coarse)').matches) r.focus({ preventScroll: true });
   }
 
   function findSeg(key) { return S.p.segments.filter(function (s) { return M.segKey(s) === key; })[0]; }
@@ -4103,6 +4127,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
         else if (e.shiftKey) { var end = S.sel.anchor === S.sel.from ? S.sel.to : S.sel.from; setSel(S.tid, S.sel.anchor, step(end, dir)); }
         else { var k1 = step(dir > 0 ? S.sel.to : S.sel.from, dir); setSel(S.tid, k1, k1); }
         var cur = $('#reader .sen.sel'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+        var pal = $('#palette');
+        if (cur && pal && window.matchMedia('(max-width: 1000px)').matches) { var pt = pal.getBoundingClientRect().top, cb = cur.getBoundingClientRect().bottom; if (pt < window.innerHeight && cb > pt - 12) window.scrollBy(0, cb - pt + 24); }
+        var tabs = $('.tabs');
+        if (cur && tabs) { var tb = tabs.getBoundingClientRect().bottom, ct = cur.getBoundingClientRect().top; if (ct < tb + 8) window.scrollBy(0, ct - tb - 16); }
       } else if (/^[1-9]$/.test(e.key) && S.sel) {
         var list = paletteCodes(), c = list[+e.key - 1];
         if (c) { e.preventDefault(); applyCode(c.id); }
@@ -4164,7 +4192,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var c = M.addCode(S.p, name, themeId || null);
     S.palFilter = '';
     if (S.sel) applyCode(c.id); else U.changed();
-    U.toast('Code “' + name + '” created. Add a definition on the Codebook step.');
+    U.toast('Code \u201c' + name + '\u201d created. Add a definition on the Codebook step.');
   };
   ACT['done-t'] = function () {
     var p = S.p, t = U.tr(S.tid);
@@ -4200,7 +4228,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     var p = S.p, st = M.codeStats(p), ts = M.themeStats(p), n = p.transcripts.length;
     var h = '<div class="view-head"><div><h2>Codebook</h2><p class="sub">Your codes, grouped into themes like cards pinned on a board. A clear definition and when to use each code keeps your coding consistent and lets a second coder follow it. Keywords drive the suggestions.</p></div></div>';
     h += '<div class="cb-tools"><button class="btn" type="button" data-act="add-theme">Add a theme</button><button class="btn" type="button" data-act="choose-codebook">Import a codebook</button>' +
-      '<label class="sr" for="cb-template">Start from a template</label><select id="cb-template" class="inline" data-change="cb-template"><option value="">Add codes from a template…</option>' +
+      '<label class="sr" for="cb-template">Start from a template</label><select id="cb-template" class="inline" data-change="cb-template"><option value="">Add codes from a template\u2026</option>' +
       Object.keys(CB_TEMPLATES).map(function (k) { return '<option value="' + k + '">' + esc(CB_TEMPLATES[k][0]) + '</option>'; }).join('') + '</select>' +
       '<span class="spacer"></span><button class="btn small ghost" type="button" data-act="export" data-what="codebook-csv">Codebook (.csv)</button></div>';
     if (!p.codebook.codes.length && !p.codebook.themes.length) h += '<div class="empty">No codes yet. Import your codebook, pick a template above, or create codes as you read on the Code step.</div>';
@@ -4236,11 +4264,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     h += '<div class="more"><div class="field"><label for="cd-' + esc(c.id) + '">Definition</label><textarea id="cd-' + esc(c.id) + '" rows="3" data-input="code-field" data-field="definition" data-id="' + esc(c.id) + '">' + esc(c.definition) + '</textarea></div>' +
       '<div class="field"><label for="ci-' + esc(c.id) + '">Include when</label><input type="text" id="ci-' + esc(c.id) + '" data-input="code-field" data-field="include" data-id="' + esc(c.id) + '" value="' + esc(c.include) + '"></div>' +
       '<div class="field"><label for="ce-' + esc(c.id) + '">Exclude when</label><input type="text" id="ce-' + esc(c.id) + '" data-input="code-field" data-field="exclude" data-id="' + esc(c.id) + '" value="' + esc(c.exclude) + '"></div>' +
-      '<div class="field"><span class="lbl">Keywords for suggestions</span><div class="kw">' + c.keywords.map(function (k, i) { return '<span class="chip">' + esc(k) + '<button type="button" data-act="kw-del" data-id="' + esc(c.id) + '" data-i="' + i + '" aria-label="Remove keyword ' + esc(k) + '">×</button></span>'; }).join('') + '</div>' +
+      '<div class="field"><span class="lbl">Keywords for suggestions</span><div class="kw">' + c.keywords.map(function (k, i) { return '<span class="chip">' + esc(k) + '<button type="button" data-act="kw-del" data-id="' + esc(c.id) + '" data-i="' + i + '" aria-label="Remove keyword ' + esc(k) + '">\u00d7</button></span>'; }).join('') + '</div>' +
       '<div class="row"><label class="sr" for="kw-' + esc(c.id) + '">New keyword</label><input type="text" id="kw-' + esc(c.id) + '" placeholder="Add a word or phrase" style="flex:1;min-width:140px"><button class="btn small" type="button" data-act="kw-add" data-id="' + esc(c.id) + '">Add</button></div></div>' +
       '<div class="row"><label class="lbl" for="cm-' + esc(c.id) + '">Theme</label><select class="inline" id="cm-' + esc(c.id) + '" data-change="code-theme" data-id="' + esc(c.id) + '">' +
       S.p.codebook.themes.map(function (th) { return '<option value="' + th.id + '"' + (th.id === c.theme ? ' selected' : '') + '>' + esc(th.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="row"><label class="lbl" for="cg-' + esc(c.id) + '">Merge into</label><select class="inline" id="cg-' + esc(c.id) + '" data-change="code-merge" data-id="' + esc(c.id) + '"><option value="">Choose a code…</option>' +
+      '<div class="row"><label class="lbl" for="cg-' + esc(c.id) + '">Merge into</label><select class="inline" id="cg-' + esc(c.id) + '" data-change="code-merge" data-id="' + esc(c.id) + '"><option value="">Choose a code\u2026</option>' +
       S.p.codebook.codes.filter(function (x) { return x.id !== c.id; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
       '<button class="linkbtn" type="button" data-act="del-code" data-id="' + esc(c.id) + '">Delete this code' + (st.segments ? ' and its ' + plural(st.segments, 'excerpt') : '') + '</button></div>';
     return h + '</div>';
@@ -4253,7 +4281,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   ACT['toggle-code'] = function (b) { var k = 'c' + b.getAttribute('data-id'); S.open[k] = !S.open[k]; U.renderView(false); };
   ACT['del-code'] = function (b) {
     var c = U.code(b.getAttribute('data-id')), st = M.codeStats(S.p)[c.id];
-    if (st.segments && !window.confirm('Delete “' + c.name + '” and remove it from ' + plural(st.segments, 'excerpt') + '?')) return;
+    if (st.segments && !window.confirm('Delete \u201c' + c.name + '\u201d and remove it from ' + plural(st.segments, 'excerpt') + '?')) return;
     M.deleteCode(S.p, c.id); U.changed();
   };
   ACT['kw-add'] = function (b) {
@@ -4269,14 +4297,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   CHANGE['code-merge'] = function (el) {
     if (!el.value) return;
     var from = U.code(el.getAttribute('data-id')), into = U.code(el.value);
-    if (!window.confirm('Merge “' + from.name + '” into “' + into.name + '”? Its excerpts and keywords move across.')) { el.value = ''; return; }
-    M.mergeCodes(S.p, from.id, into.id); U.toast('Merged into “' + into.name + '”.'); U.changed();
+    if (!window.confirm('Merge \u201c' + from.name + '\u201d into \u201c' + into.name + '\u201d? Its excerpts and keywords move across.')) { el.value = ''; return; }
+    M.mergeCodes(S.p, from.id, into.id); U.toast('Merged into \u201c' + into.name + '\u201d.'); U.changed();
   };
   CHANGE['cb-template'] = function (el) {
     var t = CB_TEMPLATES[el.value];
     if (!t) return;
     var r = M.parseCodebook(t[1]), added = M.mergeCodebook(S.p, r.codebook);
-    U.toast(plural(added, 'code') + ' added from “' + t[0] + '”. Rename and define them to suit your study.');
+    U.toast(plural(added, 'code') + ' added from \u201c' + t[0] + '\u201d. Rename and define them to suit your study.');
     U.changed();
   };
   INPUT['code-field'] = function (el) { var c = U.code(el.getAttribute('data-id')); c[el.getAttribute('data-field')] = el.value; U.changed({ quiet: true }); };
@@ -4697,7 +4725,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     if (what === 'save') return ACT['save-project']();
   };
 
-  function printReport() {
+  function buildPrint() {
     var p = S.p, f = M.findings(p), h = '<h1>' + esc(p.name) + '</h1><h2>Method</h2><p>' + esc(M.methodsParagraph(p)) + '</p>';
     f.forEach(function (th) {
       h += '<h2>' + esc(th.name) + '</h2><p><i>' + esc(th.prevalence) + '</i></p><ul>' + th.codes.filter(function (c) { return c.segments; }).map(function (c) { return '<li><b>' + esc(c.name) + '</b> (' + c.cases + ' of ' + th.of + '): ' + esc(c.definition) + '</li>'; }).join('') + '</ul>' +
@@ -4709,6 +4737,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     h += '<h2>Codebook</h2><table><thead><tr><th>Theme</th><th>Code</th><th>Definition</th><th>Include when</th><th>Exclude when</th></tr></thead><tbody>' +
       p.codebook.codes.map(function (c) { return '<tr><td>' + esc(M.themeById(p, c.theme).name) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.definition) + '</td><td>' + esc(c.include) + '</td><td>' + esc(c.exclude) + '</td></tr>'; }).join('') + '</tbody></table>';
     $('#print-area').innerHTML = h;
+  }
+  function printReport() {
+    buildPrint();
     window.print();
     exported('the printed report', ': choose Save as PDF in the print dialogue to keep a copy.');
   }
@@ -4728,8 +4759,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   };
   ACT['load-sample'] = function () { U.loadSample(); U.setView('transcripts'); U.render(); U.toast('The sample study is back.'); };
   ACT.restore = function () {
-    try { S.p = M.fromJson(localStorage.getItem(U.STORE)); S.sample = false; S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null; U.render(); U.toast('Reopened \u201c' + S.p.name + '\u201d.'); }
+    try { S.p = M.fromJson(U.storeGet(U.STORE)); S.sample = false; S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null; S.sel = null; S.cell = null; S.lastImport = null; U.render(); U.toast('Reopened \u201c' + S.p.name + '\u201d.'); }
     catch (e) { U.toast('That saved study could not be opened: ' + e.message); }
+  };
+  // From the sample: reopen the study saved in this browser. From your own
+  // study: swap it with the previous one, keeping both.
+  ACT.reopen = function () {
+    if (S.sample && S.saved.cur) return ACT.restore();
+    var prev = U.storeGet(U.STORE_PREV);
+    if (!prev) return;
+    try {
+      var p = M.fromJson(prev), mine = S.sample ? null : M.toJson(S.p), name = S.p.name;
+      S.p = p; S.sample = false; S.tid = p.transcripts.length ? p.transcripts[0].id : null; S.sel = null; S.cell = null; S.lastImport = null;
+      U.storeSet(U.STORE, prev); S.saved.cur = p.name;
+      if (mine) { U.storeSet(U.STORE_PREV, mine); S.saved.prev = name; } else { U.storeSet(U.STORE_PREV, null); S.saved.prev = null; }
+      U.render(); U.toast('Reopened \u201c' + p.name + '\u201d.' + (mine ? ' \u201c' + name + '\u201d is kept as the previous study.' : ''));
+    } catch (e) { U.toast('That saved study could not be opened: ' + e.message); }
   };
 
   // ------------------------------------------------------------ events
@@ -4814,16 +4859,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     try { U.loadSample(); } catch (e) { S.p = M.newProject('My study'); }
     U.render();
     parallax();
-    var saved = null;
-    try { saved = localStorage.getItem(U.STORE); } catch (e) { saved = null; }
-    if (saved) {
-      try { var nm = JSON.parse(saved).name; U.toast('Your last study, \u201c' + nm + '\u201d, is saved in this browser.', { act: 'restore', label: 'Reopen it' }); } catch (e) { /* ignore a damaged copy */ }
-    }
-    window.addEventListener('beforeprint', function () { if (!$('#print-area').innerHTML) printReportSilently(); });
-  }
-  function printReportSilently() {
-    var w = window.print; window.print = function () {};
-    try { printReport(); } finally { window.print = w; S.lastExport = null; }
+    S.saved.cur = U.nameOf(U.storeGet(U.STORE));
+    S.saved.prev = U.nameOf(U.storeGet(U.STORE_PREV));
+    U.updateHero();
+    if (S.saved.cur) U.toast('Your last study, \u201c' + S.saved.cur + '\u201d, is saved in this browser.', { act: 'restore', label: 'Reopen it' });
+    // Ctrl+P prints the report as it is now, not as it was at the last print.
+    window.addEventListener('beforeprint', buildPrint);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

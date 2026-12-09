@@ -156,7 +156,8 @@ def build_summary(p, files, problems):
             detail = ['Codebook: %s; the study now has %s in %s.' % (
                 plural(M.to_num(entry['note'].split(' ')[0]), 'new code'), plural(len(p['codebook']['codes']), 'code'),
                 plural(len(p['codebook']['themes']), 'theme'))]
-            detail += ['Row %d: %s' % (w['line'], w['reason']) for w in entry.get('warnings', [])]
+            detail += [('Row %d (%s): %s' % (w['line'], w['text'], w['reason'])) if w.get('text') else ('Row %d: %s' % (w['line'], w['reason']))
+                       for w in entry.get('warnings', [])]
         elif kind == 'participants':
             detail = ['Participant details: ' + entry['note'] + '.']
             detail += ['Row %d (%s): %s' % (w['line'], w['text'], w['reason']) for w in entry.get('warnings', [])]

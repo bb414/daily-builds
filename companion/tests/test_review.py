@@ -125,3 +125,16 @@ class ThematicMap(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SeparatorLines(unittest.TestCase):
+    def test_dashes_stars_and_page_numbers_between_turns_are_skipped(self):
+        text = ('Interviewer: How is it going?\nAlex: Fine thanks, the rota is a mess.\n-----\n***\n[page 2]\n'
+                'Interviewer: Why?\nAlex: Nobody owns it.\n====\nPage 3 of 4\n')
+        t = M.parse_transcript('typed.txt', text)
+        self.assertEqual([u['text'] for u in t['turns']],
+                         ['How is it going?', 'Fine thanks, the rota is a mess.', 'Why?', 'Nobody owns it.'])
+        self.assertEqual([s['text'] for s in t['skipped']], ['-----', '***', '[page 2]', '====', 'Page 3 of 4'])
+        self.assertTrue(all(s['reason'] == 'A separator or page number, not speech' for s in t['skipped']))
+        u = M.parse_transcript('otter.txt', 'Sam  0:01\nHow?\n-----\nPriya  0:05\nFine.\nSam  0:09\nGood.\n*****\nPriya  0:12\nYes.\n')
+        self.assertEqual([x['text'] for x in u['turns']], ['How?', 'Fine.', 'Good.', 'Yes.'])
