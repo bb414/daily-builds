@@ -1,0 +1,44 @@
+﻿Participant,Theme,Code,Supporting quote
+Interview 1,Measuring value,No baseline measurement,"But when we got to the steering group, the first question was what it had saved in pounds, and we couldn't really answer it. Saving ten minutes a claim sounds great, but nobody's budget actually goes down by ten minutes."
+Interview 1,Measuring value,No baseline measurement,"We never measured how long a file review took before the pilot started, so what were we comparing against? By the time someone asked for the before figure, the before had gone."
+Interview 1,Ownership,Lack of ownership post-pilot,"The pilot was run by our innovation team, and when the four months were up they moved on to the next thing. Claims assumed innovation would keep running it, innovation assumed claims would pick it up, and in the end nobody did."
+Interview 1,Funding,Budget and funding timing,"And the pilot had been paid for out of a one-off innovation fund, so there was no budget line to carry it into the next financial year."
+Interview 1,Governance,Legal & compliance delays,"Our risk committee only meets every other month, and getting sign-off for the wider roll-out took longer than the pilot itself."
+Interview 1,Ownership,Lack of ownership post-pilot,"Honestly, the innovation team saw it as their baby and wouldn't let claims anywhere near it."
+Interview 1,Governance,GDPR and confidentiality,Claim files are full of personal details so the data protection team insisted on a full DPIA first.
+Interview 1,Success factors,Business ownership,"And agree up front who in claims would own it if it worked, with a name against it."
+Interview 1,Measuring value,No baseline measurement,"Measure first, definitely."
+Tom Achebe,Measuring value,No baseline measurement,"Everyone could see it was quicker, but it was very hard to turn that into a number the board would accept."
+Tom Achebe,Data,Data quality and access,"Repair histories were split across our old housing system and a spreadsheet the contractors kept, and the property records didn't match. We spent more time cleaning addresses than we did on the AI itself."
+Tom Achebe,Ownership,Lack of ownership post-pilot,"Once the project team was stood down, there wasn't an obvious owner in repairs to take it on. The repairs manager was supportive, but she had three hundred open jobs and it wasn't her project."
+Tom Achebe,People,Skills gap,"Some of the customer service team weren't confident overriding the tool when it got the urgency wrong. We'd given them a one-hour session, and that wasn't enough to build that kind of judgement."
+Tom Achebe,Data,Data quality and access,Get the data sorted before you get excited about the model.
+Hannah Weir,Measuring value,ROI / benefits unclear,Our auditors told us the savings figure was basically made up.
+Hannah Weir,Ownership,Loss of executive sponsor,"Scaling it meant a licence for the whole team and some integration work, and that had to wait for the next budget round, which was nine months away. By the time the budget round came, the momentum had gone"
+Hannah Weir,Measuring value,No baseline measurement,"Only that finance people want evidence, and we didn't give ourselves any."
+Interview 4,Success factors,Start small with a clear metric,"We started with one type of email only, where's my order, because it's a third of our volume and the answers are fairly standard. We had one measure, handling time per email, and we'd recorded it for two months before we switched anything on."
+Interview 4,Measuring value,ROI / benefits unclear,"The harder part was the softer stuff, like adviser morale and complaint quality, which we never really quantified."
+Interview 4,People,Skills gap,"We also ran short coaching sessions on how to edit a draft quickly, because that is a different skill from writing one."
+Interview 4,Technology,Integration with legacy systems,"The integration with our email platform took longer than the pilot did. During the pilot advisers were copying and pasting between two windows, which was fine for twelve people but not for a hundred and twenty."
+Interview 4,Success factors,Start small with a clear metric,"Handling time dropped by about a fifth, which was easy to show."
+Aisha Karim,Measuring value,ROI / benefits unclear,"Fee earners bill by the hour, so if the tool saves an hour, in a funny way that is an hour we don't bill. Nobody could agree what a good result even looked like."
+Aisha Karim,Governance,Legal & compliance delays,"Our insurers asked what we were doing with client documents, and our compliance officer wouldn't sign it off until we'd answered about twenty questions."
+Aisha Karim,Governance,GDPR and confidentiality,"Client confidentiality is everything for us, so the idea of documents going to a supplier's servers made people very nervous. [inaudible 00:06:12] and the supplier couldn't tell us which country the data was stored in."
+Aisha Karim,People,Skills gap,"They checked every single one against the lease, which, to be fair, they have to do professionally. So the saving was smaller than the sales demo suggested."
+Aisha Karim,People,Skills gap,"A couple of the older partners also were not comfortable with it, they did not know how to tell when it was wrong."
+Aisha Karim,Measuring value,ROI / benefits unclear,"That's the problem, we couldn't really."
+Daniel Osei,Funding,Budget and funding timing,"Pilots get funded from transformation money, but running costs have to come out of a service budget, and no service had that line. So the pilot was funded and the live service wasn't."
+Daniel Osei,Strategy,Strategy came later,"Our digital strategy was rewritten after the pilot to include AI, so the pilot came first and the strategy caught up."
+Daniel Osei,Data,Data quality and access,"And the information on the website was out of date in places, so the bot gave out old answers"
+Daniel Osei,Governance,GDPR and confidentiality,"Our information governance board had to approve the privacy notice and the retention rules, and that took three months"
+Daniel Osei,Ownership,Loss of executive sponsor,"Nobody, really. IT thinks revenues should own it, revenues thinks it's an IT system, and it's been switched off since the summer."
+Daniel Osei,Funding,Budget and funding timing,It was one of them.
+Interview 7,Ownership,Loss of executive sponsor,Earlier pilots were handed to operations at the end and then just sat there because operations never asked for them.
+Interview 7,Success factors,Business ownership,"This time the depot manager owned it from the first week, and my team supported her. That was the biggest single difference."
+Interview 7,Data,Data quality and access,We spent the first three months of the pilot just cleaning the telematics feed.
+Interview 7,Data,Data quality and access,"The address data from customers was poor, lots of missing postcodes and duplicate sites, and we had to fix that first"
+Interview 7,Measuring value,ROI / benefits unclear,"Miles per drop at the pilot depot fell by about seven per cent against the same months the year before, and the finance team agreed the method in advance."
+Rob Tanner,Measuring value,No baseline measurement,"But we didn't write down the waste figures properly before, they were on scraps of paper in each shop, so I can't prove how much."
+Rob Tanner,Measuring value,ROI / benefits unclear,And the owner asked me what it was worth a year and I genuinely couldn't tell him
+Rob Tanner,Data,Data quality and access,"All our sales were in the till system but the stock counts were in my spreadsheet, and they never quite lined up."
+Rob Tanner,People,Job security fears,One of the shop managers thought it was the first step to getting rid of her job.

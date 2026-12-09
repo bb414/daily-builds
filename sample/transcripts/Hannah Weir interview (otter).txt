@@ -1,0 +1,47 @@
+Sam Ellery  0:03
+Thanks, Hannah. Before we start, just to say again that everything is anonymised, you can stop at any time, and if there's anything you'd rather I didn't quote, just tell me. I'm interested in AI projects that started well but didn't spread, and I'm talking to people in different sectors about what happened, so there are no right or wrong answers here and I'm really just interested in your experience. So, to start, could you tell me about your role?
+
+Hannah Weir  0:33
+Sure. I'm Finance Director at Brindlewick Components, we make precision parts for the automotive and aerospace trade, about four hundred people. I look after finance, purchasing and, for my sins, IT.
+
+Sam Ellery  0:47
+And the AI pilot?
+
+Hannah Weir  0:50
+We trialled a tool to match supplier invoices against purchase orders and goods received notes. Accounts payable spend a huge amount of time on mismatches, so it seemed an obvious place to start.
+
+Sam Ellery  1:06
+How did it go?
+
+Hannah Weir  1:09
+Technically, fine. But our purchase order data is a mess, with free-text descriptions and part numbers typed five different ways, so the matching rate was much lower than the demo. We had to clean six months of orders before it was any use.
+
+Sam Ellery  1:27
+How did you measure the result?
+
+Hannah Weir  1:31
+Badly, if I'm honest. I can tell you the team felt less stretched, but I can't put a number on it that would survive an audit. We hadn't timed the matching process beforehand, so we had no starting point.
+
+Sam Ellery  1:48
+I see, and that's interesting because a few other people have said similar things about measuring, about having nothing to compare it against, which seems to come up quite a lot, and I wonder whether that's partly because pilots are set up quickly, often by enthusiastic people who want to get going rather than spend a month measuring. Would you say that was the case for you, or was it something else?
+
+Hannah Weir  2:21
+Partly, we wanted to get going. But the managing director who championed it left in the spring, and his replacement had different priorities. After that, every conversation about the tool started from scratch.
+
+Sam Ellery  2:37
+What about funding?
+
+Hannah Weir  2:40
+The pilot came out of a small discretionary pot. Scaling it meant a licence for the whole team and some integration work, and that had to wait for the next budget round, which was nine months away. By the time the budget round came, the momentum had gone.
+
+Sam Ellery  3:00
+How did the accounts payable team feel about it?
+
+Hannah Weir  3:06
+There was some anxiety. Two of the team asked me straight out whether it was going to replace them. I said no, and I meant it, but I'm not sure they believed me.
+
+Sam Ellery  3:20
+Anything else you'd add?
+
+Hannah Weir  3:25
+Only that finance people want evidence, and we didn't give ourselves any.

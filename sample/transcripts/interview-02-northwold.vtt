@@ -1,0 +1,185 @@
+WEBVTT
+
+1
+00:00:02.438 --> 00:00:08.125
+Sam Ellery: Thanks for joining, Tom. Could you start by describing your role?
+
+2
+00:00:09.499 --> 00:00:13.459
+Tom Achebe: Yeah, I lead digital transformation at Northwold Housing, we're
+
+3
+00:00:13.459 --> 00:00:17.859
+Tom Achebe: a housing association with about nine thousand homes. My job
+
+4
+00:00:17.859 --> 00:00:21.819
+Tom Achebe: is basically getting our services online and making the
+
+5
+00:00:21.819 --> 00:00:23.578
+Tom Achebe: back office less painful.
+
+6
+00:00:25.288 --> 00:00:28.743
+Sam Ellery: And where did AI come in?
+
+7
+00:00:30.183 --> 00:00:34.145
+Tom Achebe: We piloted a tool that read repair requests from tenants and
+
+8
+00:00:34.145 --> 00:00:38.107
+Tom Achebe: sorted them by trade and urgency. So a leaking boiler goes
+
+9
+00:00:38.107 --> 00:00:40.988
+Tom Achebe: to the heating contractor as urgent, a sticking
+
+10
+00:00:40.988 --> 00:00:44.590
+Tom Achebe: door goes into the routine list, that kind of thing.
+
+11
+00:00:45.094 --> 00:00:48.228
+Sam Ellery: How did you decide it had worked?
+
+12
+00:00:49.871 --> 00:00:54.677
+Tom Achebe: That's the awkward bit. Everyone could see it was faster, but turning
+
+13
+00:00:54.677 --> 00:00:57.481
+Tom Achebe: faster into a figure the board would
+
+14
+00:00:57.481 --> 00:01:00.284
+Tom Achebe: accept was really hard. Our board wanted
+
+15
+00:01:00.284 --> 00:01:04.289
+Tom Achebe: a cashable saving, and what we had was staff spending
+
+16
+00:01:04.289 --> 00:01:07.894
+Tom Achebe: less time on triage and more time on the
+
+17
+00:01:07.894 --> 00:01:09.095
+Tom Achebe: phone with tenants.
+
+18
+00:01:10.821 --> 00:01:15.211
+Sam Ellery: Was the pilot part of a wider plan?
+
+19
+00:01:16.839 --> 00:01:21.652
+Tom Achebe: Not at first, no. We actually wrote our AI strategy about six
+
+20
+00:01:21.652 --> 00:01:25.663
+Tom Achebe: months after the pilot started, partly to explain the pilot
+
+21
+00:01:25.663 --> 00:01:29.272
+Tom Achebe: to the board. So the strategy ended up describing
+
+22
+00:01:29.272 --> 00:01:32.080
+Tom Achebe: what we'd already done rather than deciding
+
+23
+00:01:32.080 --> 00:01:33.684
+Tom Achebe: what we should do.
+
+24
+00:01:35.245 --> 00:01:39.259
+Sam Ellery: What about the data and systems side?
+
+25
+00:01:40.827 --> 00:01:43.962
+Tom Achebe: The data was a real problem. Repair histories
+
+26
+00:01:43.962 --> 00:01:47.879
+Tom Achebe: were split across our old housing system and a spreadsheet
+
+27
+00:01:47.879 --> 00:01:50.622
+Tom Achebe: the contractors kept, and the property records
+
+28
+00:01:50.622 --> 00:01:54.931
+Tom Achebe: didn't match. We spent more time cleaning addresses than we did
+
+29
+00:01:54.931 --> 00:01:58.457
+Tom Achebe: on the AI itself. And connecting it to the
+
+30
+00:01:58.457 --> 00:02:02.767
+Tom Achebe: housing management system meant going through the supplier, who quoted us
+
+31
+00:02:02.767 --> 00:02:04.726
+Tom Achebe: twelve weeks for the interface.
+
+32
+00:02:05.615 --> 00:02:08.455
+Sam Ellery: So what happened after the pilot?
+
+33
+00:02:09.297 --> 00:02:12.957
+Tom Achebe: It's live for one area, the north patch, but
+
+34
+00:02:12.957 --> 00:02:16.211
+Tom Achebe: not across the whole organisation. Once the project
+
+35
+00:02:16.211 --> 00:02:21.091
+Tom Achebe: team was stood down, there wasn't an obvious owner in repairs to
+
+36
+00:02:21.091 --> 00:02:23.938
+Tom Achebe: take it on. The repairs manager was
+
+37
+00:02:23.938 --> 00:02:26.785
+Tom Achebe: supportive, but she had three hundred open
+
+38
+00:02:26.785 --> 00:02:29.225
+Tom Achebe: jobs and it wasn't her project.
+
+39
+00:02:31.243 --> 00:02:34.643
+Sam Ellery: How did staff find it?
+
+40
+00:02:36.699 --> 00:02:40.321
+Tom Achebe: Some of the customer service team weren't confident overriding
+
+41
+00:02:40.321 --> 00:02:45.151
+Tom Achebe: the tool when it got the urgency wrong. We'd given them a
+
+42
+00:02:45.151 --> 00:02:49.578
+Tom Achebe: one-hour session, and that wasn't enough to build that kind of
+
+43
+00:02:49.578 --> 00:02:49.980
+Tom Achebe: judgement.
+
+44
+00:02:51.797 --> 00:02:55.326
+Sam Ellery: Anything you'd want other organisations to know?
+
+45
+00:02:56.569 --> 00:03:01.275
+Tom Achebe: Get the data sorted before you get excited about
+
+46
+00:03:01.275 --> 00:03:02.321
+Tom Achebe: the model.

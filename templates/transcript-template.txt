@@ -1,0 +1,6 @@
+Interviewer: Thanks for joining. Could you start by telling me about your role?
+
+Participant name: Each turn starts with the speaker's name and a colon.
+A line with no label carries on the turn above it.
+
+Interviewer: (00:02:10) A time in brackets is optional.

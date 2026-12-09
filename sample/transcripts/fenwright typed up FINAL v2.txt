@@ -1,0 +1,36 @@
+﻿Fenwright interview - typed up from recording
+Interview 5     Date: 14/10/2026
+Present: Interviewer (SE), Aisha Karim (practice manager)
+
+(00:00:02) Interviewer: Thanks Aisha. Can you tell me a little about your role?
+
+Aisha: I'm the practice manager at Fenwright and Pask, we're a firm of about forty people, mostly residential property and private client work.
+So everything that isn't fee earning lands on my desk, basically.
+
+Int: And the AI pilot?
+
+(00:00:29) AISHA KARIM: One of our partners, Graham, was keen on a tool that summarises leases and flags unusual clauses. We tried it on about sixty leases over the summer.
+
+Interviewer: How did you judge it?
+
+Aisha: That's the problem, we couldn't really. Fee earners bill by the hour, so if the tool saves an hour, in a funny way that's an hour we don't bill. Nobody could agree what a good result even looked like.
+
+(00:01:05) Interviewer: What happened next?
+
+[crosstalk]
+
+Aisha Karim: It sort of drifted. Graham ran it, but he's a partner with a full caseload, and once the trial period ended nobody had the job of taking it further.
+
+Int: Were there compliance questions?
+
+(00:01:26) Aisha: Lots. Our insurers asked what we were doing with client documents, and our compliance officer wouldn't sign it off until we'd answered about twenty questions. Client confidentiality is everything for us, so the idea of documents going to a supplier's servers made people very nervous. [inaudible 00:06:12] and the supplier couldn't tell us which country the data was stored in.
+
+Interviewer: How did the fee earners find the summaries?
+
+AISHA KARIM: They checked every single one against the lease, which, to be fair, they have to do professionally. So the saving was smaller than the sales demo suggested. A couple of the older partners also just weren't comfortable with it, they didn't know how to tell when it was wrong.
+
+(00:02:17) Interviewer: Anything else?
+
+Aisha: No, I think that's everything. You can reach me on 07700 900412 or aisha.karim@fenwrightpask.example if you need anything after.
+
+END OF RECORDING
