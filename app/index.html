@@ -124,7 +124,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tabs { position: sticky; top: 0; z-index: 20; background: rgba(19, 39, 73, .94); border-bottom: 1px solid var(--line); backdrop-filter: none; }
 .tabs ol { list-style: none; margin: 0 auto; padding: 0 28px; max-width: 1240px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .tabs ol::-webkit-scrollbar { display: none; }
-.tabs li { flex: 1 1 0; min-width: 132px; }
+.tabs li { flex: 1 1 auto; min-width: 0; }
 .tab {
   display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; text-align: left; width: 100%;
   padding: 12px 12px 12px 10px; margin: 0; border: 0; border-radius: 0 0 8px 8px;
@@ -132,9 +132,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   transition: background-color .18s var(--ease-out), color .18s var(--ease-out);
 }
 .tab:hover { background: rgba(255, 255, 255, .05); color: var(--ink); }
-.tab .n { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: var(--felt-well); color: var(--ink-2); box-shadow: inset 1px 1px 0 rgba(0, 0, 0, .3); }
-.tab .t { font-family: var(--head); font-weight: 800; font-size: 17px; color: inherit; line-height: 1.2; }
-.tab .s { font-size: 13px; line-height: 1.3; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab .n { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: var(--felt-well); color: var(--ink-2); box-shadow: inset 1px 1px 0 rgba(0, 0, 0, .3); }
+.tab .t { font-family: var(--head); font-weight: 800; font-size: 16px; color: inherit; line-height: 1.2; white-space: nowrap; }
+.tab .s { font-size: 13px; line-height: 1.3; color: var(--ink-3); white-space: nowrap; }
 .tab .s.todo::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--hl-pink); margin-right: 6px; vertical-align: 1px; }
 .tab[aria-selected="true"] { background: var(--hl-yellow); color: var(--ink-dark); box-shadow: var(--shadow-1); }
 .tab[aria-selected="true"] .n { background: var(--ink-dark); color: var(--hl-yellow); box-shadow: none; }
@@ -198,6 +198,8 @@ table.grid thead th { font-size: 14px; color: var(--ink-2); font-weight: 600; bo
 table.grid td.n, table.grid th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .empty { padding: 26px; text-align: center; color: var(--ink-2); border: 1.5px dashed var(--line-2); border-radius: 10px; }
+
+.next-step { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: flex-end; margin-top: 46px; padding-top: 18px; border-top: 1px solid var(--line); }
 
 /* Highlighter bar used for counts */
 .hbar { position: relative; height: 14px; border-radius: 3px; background: rgba(255, 255, 255, .07); overflow: hidden; min-width: 60px; }
@@ -276,7 +278,8 @@ table.grid td.n, table.grid th.n { text-align: right; font-variant-numeric: tabu
 .sen.coded.multi { background: linear-gradient(180deg, var(--hl) 0 52%, var(--hl2) 52% 100%); }
 .sen.sugg { text-decoration: underline dotted var(--hl-yellow) 2px; text-underline-offset: 5px; }
 .sen.sel { outline: 2px solid var(--frame-hi); outline-offset: 1px; background-color: rgba(238, 242, 247, .18); }
-.sen.coded.sel { outline-color: #ffffff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25); }
+.sen.coded.sel { outline-color: #ffffff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25); background: var(--hl); }
+.sen.coded.multi.sel { background: linear-gradient(180deg, var(--hl) 0 52%, var(--hl2) 52% 100%); }
 .margin { display: grid; gap: 6px; align-content: start; }
 .mchip { display: flex; align-items: center; gap: 6px; font-size: 13.5px; line-height: 1.25; background: var(--felt-well); border-radius: 6px; padding: 5px 6px 5px 8px; border-left: 4px solid var(--hl); }
 .mchip .nm { flex: 1; min-width: 0; }
@@ -446,9 +449,16 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   .palette.open { transform: none; transition: transform .28s var(--ease-out); }
   .palette .pal-list { max-height: 32vh; }
   .sheet-close { display: inline-flex; }
+  .palette .keys { display: none; }
+  .write-layout > div:last-child { order: -1; }
   .write-layout, .intake, .two { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
+  .anon-table th:nth-child(3), .anon-table td:nth-child(3), .anon-table th:nth-child(4), .anon-table td:nth-child(4) { display: none; }
+  .map-table th:nth-child(2), .map-table td:nth-child(2) { display: none; }
+  .map-table select { width: 100%; max-width: 100%; }
+  .mchip button { width: 40px; height: 40px; }
+  .pal-code, .tpill, .seg-toggle button, .btn.small, .star { min-height: 44px; }
   .tmap { display: none; }
   .tmap-list { display: block; }
   .trow-main { grid-template-columns: 58px minmax(0, 1fr) auto; }
@@ -498,8 +508,9 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
   .bar .actions .ghost { display: none; }
   .brand span { font-size: 18px; }
   .hero h1 { font-size: clamp(54px, 17vw, 84px); margin-bottom: 20px; }
-  .tabs li { min-width: 124px; }
+  .tabs li { flex: 0 0 auto; }
   .tab { padding: 10px 10px 10px 8px; }
+  .tab .s { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
   main { padding-top: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -531,6 +542,7 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
       <div class="cta-row">
         <button class="btn primary big" type="button" data-act="start-own">Code your own interviews</button>
         <button class="linkbtn" type="button" data-act="open-project">Open a saved project</button>
+        <button class="linkbtn" type="button" data-act="load-sample" id="back-to-sample" hidden>Look at the sample again</button>
       </div>
       <p class="fine">The interviews, people and organisations in the sample are invented. Your own files are read on this page and never leave your device.</p>
     </div>
@@ -694,7 +706,7 @@ table.cover tr.on td { background: rgba(246, 234, 75, .08); }
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="print-area"></div>
-<input type="file" id="file-any" multiple hidden accept=".vtt,.srt,.txt,.md,.markdown,.docx,.csv,.tsv,.zip,.json">
+<input type="file" id="file-any" multiple hidden accept=".vtt,.srt,.txt,.md,.markdown,.docx,.csv,.tsv,.zip,.json,.pdf,.doc">
 <input type="file" id="file-project" hidden accept=".json">
 <input type="file" id="file-second" hidden accept=".csv,.tsv,.txt,.json">
 <script>
@@ -3354,6 +3366,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   }
 
   function importFiles(files, intent) {
+    // Big drops take a moment: say so, let the page paint, then read.
+    var size = files.reduce(function (a, f) { return a + (f.bytes ? f.bytes.length : (f.data && f.data.length) || 0); }, 0);
+    if (size > 400000 && !files._deferred) {
+      toast('Reading ' + plural(files.length, 'file') + '\u2026');
+      files._deferred = true;
+      setTimeout(function () { importFiles(files, intent); }, 40);
+      return;
+    }
     var report = [];
     var hasTranscript = files.some(function (f) { return f.data !== undefined && (intent === 'any' || !intent) && M.classify(f.name, typeof f.data === 'string' ? f.data : '') === 'transcript'; });
     if (S.sample && hasTranscript) { startOwn(true); report.push({ file: 'Sample', kind: 'note', note: 'Started a new study for your files. The sample is still one click away.' }); }
@@ -3370,7 +3390,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     idx.forEach(function (i) {
       var f = files[i], kind = kinds[i];
       try {
-        if (kind === 'error') { report.push({ file: f.name, kind: 'error', note: f.error }); return; }
+        if (kind === 'error') { report.push({ file: f.name, kind: 'error', note: 'Could not open this zip file: ' + f.error, bad: true }); return; }
         if (kind === 'project') {
           S.p = M.fromJson(f.data); S.sample = false; S.tid = S.p.transcripts.length ? S.p.transcripts[0].id : null; S.sel = null; S.cell = null;
           report.push({ file: f.name, kind: 'project', note: 'Opened: ' + plural(S.p.transcripts.length, 'transcript') + ', ' + plural(S.p.segments.length, 'excerpt') });
@@ -3416,8 +3436,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
           report.push({ file: f.name, kind: 'second coder', note: plural(q.total, 'quote') + ': ' + q.exact + ' word for word, ' + q.missing + ' not in any transcript', warnings: S.p.second.warnings.map(function (w) { return 'Row ' + w.line + ': ' + w.reason; }) });
           return;
         }
+        if (/\.(pdf|doc|rtf|pages|odt)$/i.test(f.name)) { report.push({ file: f.name, kind: 'skipped', note: 'This kind of file cannot be read here. Save it as Word (.docx) or plain text (.txt), or copy the text and use Paste a transcript.', bad: true }); return; }
         report.push({ file: f.name, kind: 'skipped', note: 'Not a file this tool reads. It takes transcripts (.vtt, .srt, .txt, .md, .docx, .csv), a codebook, participant details, coding tables and saved projects.', bad: true });
-      } catch (e) { report.push({ file: f.name, kind: 'error', note: e.message, bad: true }); }
+      } catch (e) {
+        var why = /\.docx$/i.test(f.name) ? 'Could not open this Word file. It may be damaged or password-protected: open it in Word, save it again as .docx (or as plain text) and try once more.' : e.message;
+        report.push({ file: f.name, kind: 'error', note: why, bad: true });
+      }
     });
     S.lastImport = report;
     changed();
@@ -3443,6 +3467,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   // ------------------------------------------------------------ header, hero, tabs
   function updateHero() {
     var p = S.p, n = p.transcripts.length, lead = $('#hero-lead');
+    var back = $('#back-to-sample');
+    if (back) back.hidden = S.sample;
     $('#study-name').value = p.name;
     if (!n) { lead.innerHTML = 'Drop in your interview transcripts from Teams, Zoom, Otter, Word or typed notes, and <strong>code them into themes</strong> you can defend, with the quotes to prove it.'; return; }
     var st = M.codeStats(p), best = null;
@@ -3461,15 +3487,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     function set(v, text, todo) { var el = $('[data-status="' + v + '"]'); el.textContent = text; el.classList.toggle('todo', !!todo); }
     var warnCount = p.transcripts.filter(function (t) { return t.warnings.length; }).length;
     set('transcripts', pr.transcripts ? pr.transcripts + ' read' + (pr.identifiersToReview ? ', ' + pr.identifiersToReview + ' to check' : '') : 'Add files', pr.identifiersToReview || warnCount || !pr.transcripts);
-    set('code', pr.transcripts ? pr.doneTranscripts + ' of ' + pr.transcripts + ' coded' : 'Nothing yet', pr.transcripts && pr.doneTranscripts < pr.transcripts);
+    set('code', pr.transcripts ? pr.doneTranscripts + ' of ' + pr.transcripts + ' done' : 'Nothing yet', pr.transcripts && pr.doneTranscripts < pr.transcripts);
     set('codebook', pr.codes ? plural(pr.codes, 'code') + (pr.unusedCodes ? ', ' + pr.unusedCodes + ' unused' : '') : 'No codes yet', !pr.codes);
     var f = pr.segments ? M.findings(p) : [];
-    set('themes', f.length ? plural(f.length, 'theme') + ' with quotes' : 'Code first', false);
-    if (p.second) { var bf = p.second.before && p.second.before.transcripts.length ? p.second.before : M.compareSecond(p); var op = pr.openDisagreements || 0; set('second', 'kappa ' + (bf.pooled === null ? 'n/a' : bf.pooled.toFixed(2)) + (op ? ', ' + op + ' to settle' : ''), op > 0); }
+    set('themes', f.length ? plural(f.length, 'theme') : 'Code first', false);
+    if (p.second) { var bf = p.second.before && p.second.before.transcripts.length ? p.second.before : M.compareSecond(p); var op = pr.openDisagreements || 0; set('second', (bf.pooled === null ? 'Kappa n/a' : '\u03ba ' + bf.pooled.toFixed(2)) + (op ? ', ' + op + ' to settle' : ''), op > 0); }
     else set('second', 'Optional', false);
-    if (p.guide && p.guide.length && p.transcripts.length) { var cv = M.guideCoverage(p), every = cv.questions.filter(function (q) { return q.asked === cv.order.length; }).length; set('questions', every + ' of ' + p.guide.length + ' asked by all', false); }
+    if (p.guide && p.guide.length && p.transcripts.length) { var cv = M.guideCoverage(p), every = cv.questions.filter(function (q) { return q.asked === cv.order.length; }).length; set('questions', every + ' of ' + p.guide.length + ' always asked', false); }
     else set('questions', 'Optional', false);
-    set('write', pr.segments ? (S.lastExport ? 'Exported' : 'Ready to export') : 'Code first', false);
+    set('write', pr.segments ? (S.lastExport ? 'Exported' : 'Ready') : 'Code first', false);
     $$('.tab').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-view') === S.view ? 'true' : 'false'); b.tabIndex = b.getAttribute('data-view') === S.view ? 0 : -1; });
   }
 
@@ -3484,11 +3510,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
   }
 
   function render() { updateHero(); updateTabs(); renderView(false); }
+  // The next step in the job, offered at the end of each view.
+  function nextStep() {
+    var p = S.p, pr = M.progress(p), v = S.view;
+    var go = function (view, label, why) { return '<div class="next-step"><span class="muted">' + esc(why) + '</span><button class="btn" type="button" data-act="goto" data-view="' + view + '">' + esc(label) + ' \u2192</button></div>'; };
+    if (!pr.transcripts) return '';
+    if (v === 'transcripts') return pr.codes ? go('code', 'Next: code the interviews', pr.doneTranscripts + ' of ' + pr.transcripts + ' marked as coded.') : go('codebook', 'Next: set up a codebook', 'Bring in your codebook or start from a template before you code.');
+    if (v === 'codebook') return go('code', 'Next: code the interviews', plural(pr.codes, 'code') + ' ready.');
+    if (v === 'code' && !S.q) return pr.doneTranscripts === pr.transcripts ? go('themes', 'Next: see the themes', 'Every interview is marked as coded.') : '';
+    if (v === 'themes') return go(p.guide && p.guide.length ? 'questions' : 'second', p.guide && p.guide.length ? 'Next: answers by question' : 'Next: check with a second coder', 'Optional steps before you write up.');
+    if (v === 'questions') return go('second', 'Next: check with a second coder', 'Optional, and worth it for a dissertation.');
+    if (v === 'second') return go('write', 'Next: write up', pr.openDisagreements ? plural(pr.openDisagreements, 'disagreement') + ' still open.' : 'Agreement checked.');
+    return '';
+  }
+
   function renderView(entering) {
     var el = $('#v-' + S.view);
     var fn = VIEWS[S.view];
     var scroll = window.scrollY;
-    el.innerHTML = fn();
+    el.innerHTML = fn() + nextStep();
     if (entering && !reduceMotion) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
     if (AFTER[S.view]) AFTER[S.view](el);
     if (!entering) window.scrollTo(0, scroll);
@@ -3894,6 +3934,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       // Touch and pen: a tap selects the sentence.
       var s = e.target.closest('.sen');
       if (s && !S.drag && (!S.sel || e.detail === 0)) { var k = +s.getAttribute('data-s'); setSel(S.tid, k, k); }
+      if (s && window.matchMedia('(max-width: 1000px)').matches) {
+        // Keep the chosen sentence above the sheet of codes that opens at the bottom.
+        var top = s.getBoundingClientRect().top;
+        if (top > window.innerHeight * 0.38) window.scrollBy({ top: top - window.innerHeight * 0.22, behavior: U.reduceMotion ? 'auto' : 'smooth' });
+      }
     });
     r.addEventListener('keydown', function (e) {
       var t = U.tr(S.tid), max = t.sentences.length - 1;
@@ -4331,7 +4376,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
     h += '</div>';
     // Code mapping
     var weak = p.second.codeNames.filter(function (cn) { return cn.weak && p.second.codeMap[cn.name]; }).length;
-    h += '<div class="section"><div class="row"><h3>Their codes and yours</h3><span class="spacer"></span>' + (weak ? '<span class="chip warn">' + plural(weak, 'loose match', 'loose matches') + ' to check</span>' : '') + '</div><p class="sub">Matched by name, theme and keywords. Change any match that is wrong; unmatched codes are left out of the agreement. Changing a match runs the comparison again.</p><div class="scroll-x"><table class="grid"><thead><tr><th>Their code</th><th class="n">Quotes</th><th>Your code</th></tr></thead><tbody>';
+    h += '<div class="section"><div class="row"><h3>Their codes and yours</h3><span class="spacer"></span>' + (weak ? '<span class="chip warn">' + plural(weak, 'loose match', 'loose matches') + ' to check</span>' : '') + '</div><p class="sub">Matched by name, theme and keywords. Change any match that is wrong; unmatched codes are left out of the agreement. Changing a match runs the comparison again.</p><div class="scroll-x"><table class="grid map-table"><thead><tr><th>Their code</th><th class="n">Quotes</th><th>Your code</th></tr></thead><tbody>';
     p.second.codeNames.forEach(function (cn, i) {
       var used = p.second.items.filter(function (it) { return it.theirCode === cn.name; }).length;
       var cur = p.second.codeMap[cn.name];
@@ -4425,7 +4470,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
         all.map(function (i) { var s = p.segments[i], t = U.tr(s.tid); return '<li><button type="button" class="star' + (s.star ? ' on' : '') + '" data-act="star-i" data-i="' + i + '" aria-pressed="' + (s.star ? 'true' : 'false') + '" aria-label="Use this quote">' + U.ICON.star + '</button><span>' + esc(M.segmentText(p, s, U.anon())) + ' <span class="muted">(' + esc(t.pid) + ')</span></span></li>'; }).join('') + '</ul></details>';
     });
     h += '</div><div><h3>Take it with you</h3>';
-    if (S.lastExport) h += '<div class="done-panel" style="margin:14px 0"><b>Saved <span class="mark">' + esc(S.lastExport.name) + '</span></b>' + esc(S.lastExport.what) + '</div>';
+    if (S.lastExport) h += '<div class="done-panel" style="margin:14px 0"><b>Saved <span class="mark">' + esc(S.lastExport.name) + '</span></b>' + esc(S.lastExport.what.replace(/^:\s*/, '').replace(/^./, function (c) { return c.toUpperCase(); })) + '</div>';
     h += '<div class="exports">' + [
       ['findings-docx', 'Findings draft (.docx)', 'Themes, counts, definitions and quotes, ready to write around in Word.', true],
       ['findings-md', 'Findings draft (Markdown)', 'The same draft as plain text with headings, for notes apps and Git.'],
@@ -4433,11 +4478,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ITW;
       ['map-svg', 'Thematic map (.svg)', 'Themes, codes and the links between them, as a picture for your write-up.'],
       ['matrix-csv', 'Framework matrix (.csv)', 'Participants by themes, with counts and your summaries.'],
       ['segments-csv', 'Coded excerpts (.csv)', 'Every excerpt with participant, time, code and memo.'],
-      ['guide-csv', 'Question by question (.csv)', 'Each guide question with every participant\u2019s answer side by side.'],
+      p.guide && p.guide.length ? ['guide-csv', 'Question by question (.csv)', 'Each guide question with every participant\u2019s answer side by side.'] : null,
       ['transcripts-zip', 'Anonymised transcripts (.zip)', 'One text file per interview with names replaced, safe to share with a supervisor.'],
       ['print', 'Print the report', 'Method, themes, quotes, matrix and codebook on paper or as a PDF.'],
       ['save', 'Save the project (.json)', 'Everything, to open here again later or on another computer.']
-    ].map(function (e) { return '<div class="export"><b>' + esc(e[1]) + '</b><span class="d">' + esc(e[2]) + '</span><button class="btn' + (e[3] ? ' primary' : '') + '" type="button" data-act="export" data-what="' + e[0] + '">' + (e[0] === 'print' ? 'Print' : e[0] === 'save' ? 'Save' : 'Download') + '</button></div>'; }).join('') + '</div>';
+    ].filter(Boolean).map(function (e) { return '<div class="export"><b>' + esc(e[1]) + '</b><span class="d">' + esc(e[2]) + '</span><button class="btn' + (e[3] ? ' primary' : '') + '" type="button" data-act="export" data-what="' + e[0] + '">' + (e[0] === 'print' ? 'Print' : e[0] === 'save' ? 'Save' : 'Download') + '</button></div>'; }).join('') + '</div>';
     h += '<p class="help" style="margin-top:14px">' + (U.anon() ? 'Pseudonyms are on, so names and details you ticked are replaced in every export.' : '<b class="flag">Pseudonyms are off:</b> exports will show real names.') + '</p></div></div>';
     return h;
   };
