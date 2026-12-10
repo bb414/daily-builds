@@ -725,7 +725,7 @@ const WM = (function () {
     return (2 * both) / (x.length + y.length);
   }
   function roundHalfUp(x) { return Math.floor(x + 0.5); }
-  /* Plain code-point order, so the Python companion sorts the same way. */
+  /* Plain character-code order (UTF-16 units, as JavaScript compares text), which the Python companion copies. */
   function cmpText(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 
   /* ------------------------------------------------------------ CSV */
@@ -828,9 +828,10 @@ const WM = (function () {
     }
     return out;
   }
+  function safeCodePoint(n) { return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd'; }
   function xmlDecode(s) {
     return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-      .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16)))
+      .replace(/&#(\d+);/g, (m, n) => safeCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => safeCodePoint(parseInt(n, 16)))
       .replace(/&amp;/g, '&');
   }
   function colIndex(ref) {
@@ -848,9 +849,10 @@ const WM = (function () {
     let m;
     while ((m = siRe.exec(sst))) {
       let t = '';
+      const body = m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
       const tRe = /<t[^>]*>([\s\S]*?)<\/t>/g;
       let tm;
-      while ((tm = tRe.exec(m[1]))) t += tm[1];
+      while ((tm = tRe.exec(body))) t += tm[1];
       shared.push(xmlDecode(t));
     }
     const wb = x['xl/workbook.xml'] || '';
@@ -870,14 +872,15 @@ const WM = (function () {
       const xml = x[sh.path];
       if (!xml) continue;
       const rows = [];
-      const rowRe = /<row\b[^>]*?(?:r="(\d+)")?[^>]*>([\s\S]*?)<\/row>/g;
+      const rowRe = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g;
       let rm;
       while ((rm = rowRe.exec(xml))) {
-        const r = rm[1] ? +rm[1] - 1 : rows.length;
+        const rAttr = /\br="(\d+)"/.exec(rm[1]);
+        const r = rAttr ? +rAttr[1] - 1 : rows.length;
         const cells = [];
         const cRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
         let cm, ci = 0;
-        while ((cm = cRe.exec(rm[2]))) {
+        while ((cm = cRe.exec(rm[2] || ''))) {
           const attrs = cm[1];
           const refM = /r="([A-Z]+\d+)"/.exec(attrs);
           const idx = refM ? colIndex(refM[1]) : ci;
@@ -982,8 +985,8 @@ const WM = (function () {
   /* ------------------------------------------------------------ amounts */
 
   const CURRENCY_MARKS = [
-    [/S\$|\bSGD\b/i, 'SGD'], [/US\$|\bUSD\b/i, 'USD'], [/A\$|\bAUD\b/i, 'AUD'], [/CA?\$|\bCAD\b/i, 'CAD'],
-    [/HK\$|\bHKD\b/i, 'HKD'], [/NZ\$|\bNZD\b/i, 'NZD'], [/£|\bGBP\b/i, 'GBP'], [/€|\bEUR\b/i, 'EUR'],
+    [/US\$|\bUSD\b/i, 'USD'], [/(^|[^A-Za-z])CA?\$|\bCAD\b/i, 'CAD'], [/HK\$|\bHKD\b/i, 'HKD'], [/NZ\$|\bNZD\b/i, 'NZD'],
+    [/(^|[^A-Za-z])S\$|\bSGD\b/i, 'SGD'], [/(^|[^A-Za-z])A\$|\bAUD\b/i, 'AUD'], [/£|\bGBP\b/i, 'GBP'], [/€|\bEUR\b/i, 'EUR'],
     [/¥|\bJPY\b/i, 'JPY'], [/\bCHF\b/i, 'CHF'], [/zł|\bPLN\b/i, 'PLN'], [/Kč|\bCZK\b/i, 'CZK'], [/\$/, 'USD'],
   ];
   function detectCurrency(s) {
@@ -1022,7 +1025,10 @@ const WM = (function () {
     if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return { error: 'not an amount' };
     const lastComma = s.lastIndexOf(','), lastDot = s.lastIndexOf('.');
     if (lastComma >= 0 && lastDot >= 0) {
-      if (lastComma > lastDot) s = s.replace(/\./g, '').replace(',', '.');
+      if (lastComma > lastDot) {
+        if ((s.match(/,/g) || []).length > 1) return { error: 'not an amount' };
+        s = s.replace(/\./g, '').replace(',', '.');
+      }
       else s = s.replace(/,/g, '');
     } else if (lastComma >= 0) {
       const thousands = /^\d{1,3}(,\d{3})+$/.test(s);
@@ -1118,6 +1124,7 @@ const WM = (function () {
     return mapping;
   }
   function headerScore(row) {
+    if (isTargetsTable(row.map(clean))) return 3;
     const m = mapColumns(row.map(clean));
     const keys = Object.keys(m);
     const core = ['name', 'stage', 'amount', 'close', 'id', 'account'].filter(k => m[k] != null).length;
@@ -1182,7 +1189,7 @@ const WM = (function () {
     }
     const headers = rows[h].map(clean);
     const preamble = rows.slice(0, h).map(r => r.map(clean).filter(Boolean).join(' ')).filter(Boolean);
-    if (isTargetsTable(headers)) return readTargets(file, headers, rows.slice(h + 1));
+    if (isTargetsTable(headers)) return readTargets(file, headers, rows.slice(h + 1), h);
     const auto = mapColumns(headers);
     const mapping = {};
     for (const f of FIELD_ORDER) {
@@ -1217,7 +1224,7 @@ const WM = (function () {
     if (mapping.close == null) missing.push('close date');
     if (mapping.stage == null && mapping.status == null) missing.push('stage');
     const deals = [];
-    const seenId = {};
+    const seenId = Object.create(null);
     let lastOwner = '', blank = 0;
     body.forEach((r, k) => {
       const line = h + k + 2; // 1-based row number as a spreadsheet would show it
@@ -1284,16 +1291,16 @@ const WM = (function () {
     };
   }
 
-  function readTargets(file, headers, body) {
+  function readTargets(file, headers, body, h) {
     const n = headers.map(normHeader);
     const oi = n.findIndex(h => /^(owner|rep|sales rep|name|person|salesperson|owner name|team member)$/.test(h));
     const ti = n.findIndex(h => /\b(target|quota|goal|budget)\b/.test(h));
-    const targets = {}, skipped = [];
+    const targets = Object.create(null), skipped = [];
     const dc = detectDecimalComma(body.map(r => clean(r[ti])));
     body.forEach((r, k) => {
       const o = clean(r[oi]), t = parseAmount(clean(r[ti]), dc);
       if (!o && t.empty) return;
-      if (!o || t.value == null) { skipped.push({ line: k + 2, reason: 'Needs an owner and a target', text: r.join(' ').slice(0, 60) }); return; }
+      if (!o || t.value == null) { skipped.push({ line: h + k + 2, reason: 'Needs an owner and a target', text: r.join(' ').slice(0, 60) }); return; }
       targets[o] = t.value;
     });
     return { name: file.name, kind: 'targets', headers, targets, skipped, notes: [], deals: [], rowsRead: body.length };
@@ -1350,20 +1357,25 @@ const WM = (function () {
    * lost), its place in the pipeline and its probability. Anything saved in
    * `saved` (the user's own choices) wins over the guesses.
    */
+  /* The key a deal's stage is filed under: its stage, else its status, as written. */
+  function stageKeyOf(d) {
+    const nm = d.stage || d.statusRaw || '';
+    return normKey(nm) || nm.toLowerCase();
+  }
   function buildStages(snaps, saved) {
     const map = new Map();
     let seq = 0;
     for (const s of snaps) for (const d of s.deals) {
       const nm = d.stage || (d.statusRaw ? d.statusRaw : '');
       if (!nm) continue;
-      const k = normKey(nm) || nm.toLowerCase();
+      const k = stageKeyOf(d);
       if (!map.has(k)) map.set(k, { key: k, name: nm, first: seq++, probs: [], count: 0 });
       const e = map.get(k);
       e.count++;
       if (d.crmProb != null && !d.statusRaw) e.probs.push(d.crmProb);
       else if (d.crmProb != null && statusFromRaw(d.statusRaw) === 'open') e.probs.push(d.crmProb);
     }
-    const savedBy = {};
+    const savedBy = Object.create(null);
     (saved || []).forEach((s, i) => { savedBy[normKey(s.name) || s.name.toLowerCase()] = Object.assign({ i }, s); });
     const list = [];
     for (const e of map.values()) {
@@ -1376,13 +1388,26 @@ const WM = (function () {
       const pos = kind === 'won' ? 2 : kind === 'lost' ? 3 : (crm != null ? crm : tmpl != null ? tmpl : hint.rank ? hint.rank / 7 : null);
       list.push({ key: e.key, name: e.name, kind, prob, auto: prob, pos, first: e.first, count: e.count, saved: sv, probSource: crm != null ? 'crm' : tmpl != null ? 'template' : hint.prob != null ? 'wording' : 'spread' });
     }
+    // The guessed order first: by position in the pipeline, then by first appearance.
     list.sort((a, b) => {
-      const sa = a.saved, sb = b.saved;
-      if (sa && sb) return sa.i - sb.i;
       const pa = a.pos == null ? 0.5 : a.pos, pb = b.pos == null ? 0.5 : b.pos;
       return pa - pb || a.first - b.first;
     });
-    // Saved stages keep their saved place; new ones slot in by position.
+    // Saved stages keep their saved order; a new stage follows the saved stage it came after in the guess.
+    if (list.some(x => x.saved)) {
+      const savedList = list.filter(x => x.saved).sort((a, b) => a.saved.i - b.saved.i);
+      const lead = [], after = new Map();
+      let anchor = null;
+      for (const x of list) {
+        if (x.saved) { anchor = x; continue; }
+        if (!anchor) lead.push(x);
+        else { if (!after.has(anchor)) after.set(anchor, []); after.get(anchor).push(x); }
+      }
+      const ordered = lead.slice();
+      for (const x of savedList) ordered.push.apply(ordered, [x].concat(after.get(x) || []));
+      list.length = 0;
+      list.push.apply(list, ordered);
+    }
     const open = list.filter(s => s.kind === 'open');
     open.forEach((s, i) => {
       if (s.prob == null) s.prob = s.auto = Math.round((0.1 + 0.7 * (open.length > 1 ? i / (open.length - 1) : 0.5)) * 20) / 20;
@@ -1493,7 +1518,9 @@ const WM = (function () {
     const out = [];
     for (const d0 of snap.deals) {
       const d = Object.assign({}, d0);
-      const st = byStage[normKey(d.stage || d.statusRaw) || (d.stage || d.statusRaw || '').toLowerCase()];
+      if (ctx.pipes && d.pipeline && !ctx.pipes.has(d.pipeline)) continue;
+      d.stageKey = stageKeyOf(d);
+      const st = byStage[d.stageKey];
       const fromStatus = statusFromRaw(d.statusRaw);
       if (fromStatus === 'deleted') continue;
       d.status = fromStatus || (st ? st.kind : 'open');
@@ -1748,6 +1775,7 @@ const WM = (function () {
     'prob-mismatch': 'Probability out of line', 'far-out': 'Close date far away', duplicate: 'Possible duplicate',
     'commit-risk': 'Commit at risk', gone: 'Disappeared', 'won-future': 'Won with a future date', 'lost-no-reason': 'Lost with no reason',
     reopened: 'Reopened', 'late-new': 'New but already late stage', 'past-next-step': 'Next step date has passed',
+    'not-updated': 'Agreed but not in the CRM',
   };
 
   function money(p, cur) {
@@ -1812,7 +1840,7 @@ const WM = (function () {
         add('big-change', 'medium', d, 'Value moved from ' + money(p.a.pence, cur) + ' to ' + money(d.pence, cur) + '.', 'What changed the value?');
       }
       if (hasProbCol && d.crmProb != null) {
-        const sp = (ctx.stageBy[normKey(d.stage)] || {}).prob;
+        const sp = (ctx.stageBy[d.stageKey] || {}).prob;
         if (sp != null && Math.abs(d.crmProb - sp) >= 0.25) add('prob-mismatch', 'low', d, 'The CRM says ' + roundHalfUp(d.crmProb * 100) + '% but ' + d.stageName + ' usually means ' + roundHalfUp(sp * 100) + '%.', 'Which is right, the stage or the probability?');
       }
       if (d.close && daysBetween(date, d.close) > 365) add('far-out', 'low', d, 'Close date is ' + fmtDate(d.close) + ', over a year away.', 'Is this a real opportunity, or should it be parked?');
@@ -1852,7 +1880,7 @@ const WM = (function () {
   /* ------------------------------------------------------------ forecast */
 
   function forecast(S, w, targets) {
-    const owners = {};
+    const owners = Object.create(null);
     const blank = () => ({ won: 0, commit: 0, best: 0, pipeline: 0, omitted: 0, weighted: 0, open: 0, openCount: 0, wonCount: 0, target: null });
     const get = o => (owners[o] = owners[o] || blank());
     for (const d of S.deals) {
@@ -1890,41 +1918,157 @@ const WM = (function () {
     }
   }
 
+  /* ------------------------------------------------------------ people */
+
+  /*
+   * Suggests which owner names are the same person written another way:
+   * "P Natarajan" or "Priya N" or plain "Priya" for "Priya Natarajan", when only
+   * one full name fits. Names the user asked to keep apart are left alone.
+   */
+  function ownerMerges(keys, display, keep) {
+    const full = keys.filter(k => { const w = k.split(' '); return w.length >= 2 && w[0].length >= 2 && w[w.length - 1].length >= 2; });
+    const out = [];
+    for (const k of keys) {
+      if (full.indexOf(k) >= 0 || (keep && keep.indexOf(k) >= 0)) continue;
+      const w = k.split(' ');
+      let hits = [], how = '';
+      if (w.length === 2 && w[0].length === 1) {
+        hits = full.filter(f => { const x = f.split(' '); return x[x.length - 1] === w[1] && x[0][0] === w[0]; }); how = 'initial and surname';
+      } else if (w.length === 2 && w[1].length === 1) {
+        hits = full.filter(f => { const x = f.split(' '); return x[0] === w[0] && x[x.length - 1][0] === w[1]; }); how = 'first name and initial';
+      } else if (w.length === 1 && w[0].length >= 2) {
+        hits = full.filter(f => f.split(' ')[0] === w[0]); how = 'first name only';
+      }
+      if (hits.length === 1) out.push({ key: k, from: display[k], to: display[hits[0]], toKey: hits[0], how });
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------ agreed last time */
+
+  /*
+   * What the review agreed for each deal last time, checked against this week's
+   * export: did the new close date, stage, amount and next step reach the CRM?
+   * Only entries agreed before this export's date are checked.
+   */
+  function promises(B, agreed, ctx) {
+    const out = [];
+    const byKey = new Map();
+    for (const d of B.deals) if (!byKey.has(d.key)) byKey.set(d.key, d);
+    for (const key of Object.keys(agreed || {}).sort(cmpText)) {
+      const ag = agreed[key];
+      if (!ag || !ag.on || !B.date || ag.on >= B.date) continue;
+      const d = byKey.get(key);
+      const item = { key, on: ag.on, name: (d && d.name) || ag.name || key, owner: (d && d.ownerName) || ag.owner || 'No owner', deal: d || null, fields: [], status: '' };
+      if (!d) { item.status = 'gone'; out.push(item); continue; }
+      if (d.status !== 'open') { item.status = 'closed'; out.push(item); continue; }
+      if (ag.close) item.fields.push({ field: 'close', want: ag.close, now: d.close || '', done: d.close === ag.close });
+      if (ag.stage) item.fields.push({ field: 'stage', want: ag.stage, now: d.stageName, done: normKey(d.stageName) === normKey(ag.stage) });
+      if (ag.amount != null && ag.amount !== '') item.fields.push({ field: 'amount', want: +ag.amount, now: d.amount, done: d.amount != null && Math.abs(d.amount - ag.amount) < 0.005 });
+      if (ag.nextStep) {
+        const now = normKey(d.nextStep), want = normKey(ag.nextStep);
+        item.fields.push({ field: 'nextStep', want: ag.nextStep, now: d.nextStep, done: !!now && (now.indexOf(want) >= 0 || (ag.was && ag.was.nextStep != null && now !== normKey(ag.was.nextStep))) });
+      }
+      const done = item.fields.filter(f => f.done).length;
+      item.status = !item.fields.length ? 'noted' : done === item.fields.length ? 'kept' : done ? 'partly' : 'not yet';
+      out.push(item);
+    }
+    const rank = { 'not yet': 0, partly: 1, gone: 2, kept: 3, closed: 4, noted: 5 };
+    out.sort((a, b) => rank[a.status] - rank[b.status] || cmpText(a.owner, b.owner) || cmpText(a.name, b.name));
+    void ctx;
+    return out;
+  }
+  const PROMISE_FIELD = { close: 'close date', stage: 'stage', amount: 'amount', nextStep: 'next step' };
+  function promiseText(item, cur) {
+    const miss = item.fields.filter(f => !f.done).map(f => {
+      if (f.field === 'close') return 'close date ' + fmtDate(f.want) + ' (the CRM says ' + (f.now ? fmtDate(f.now) : 'no date') + ')';
+      if (f.field === 'amount') return 'amount ' + money(roundHalfUp(f.want * 100), cur) + ' (the CRM says ' + (f.now == null ? 'none' : money(roundHalfUp(f.now * 100), cur)) + ')';
+      if (f.field === 'stage') return 'stage ' + f.want + ' (the CRM says ' + f.now + ')';
+      return 'next step "' + f.want + '"';
+    });
+    return 'Agreed on ' + fmtDate(item.on) + ': ' + miss.join('; ') + '.';
+  }
+
+  /* ------------------------------------------------------------ week by week */
+
+  /*
+   * Every pair of consecutive exports up to B, with the same window: the bridge
+   * each week, and for each person how the deals they said would close by the
+   * next export actually ended (closed, pushed, or left with a past date).
+   */
+  function weekByWeek(dated, upto, w, fuzzy) {
+    const list = dated.filter(s => s.date && s.date <= upto);
+    const weeks = [];
+    const people = Object.create(null);
+    const get = o => (people[o] = people[o] || { due: 0, dueValue: 0, closed: 0, won: 0, lost: 0, pushed: 0, overdue: 0, gone: 0 });
+    for (let i = 1; i < list.length; i++) {
+      const A = list[i - 1], B = list[i];
+      if (A.date === B.date) continue;
+      const c = compare(A, B, w, { fuzzy });
+      const f = forecast(B, w, Object.create(null)).total;
+      weeks.push({ from: A.date, to: B.date, bridge: c.bridge, counts: c.counts, won: f.won, commit: f.commit, best: f.best, weighted: f.weightedForecast });
+      for (const p of c.pairs) {
+        const a = p.a, b = p.b;
+        if (!a || a.status !== 'open' || !a.close || a.close > B.date) continue;
+        const o = get(a.ownerName);
+        o.due++; o.dueValue += a.pence;
+        if (!b) o.gone++;
+        else if (b.status === 'won') { o.closed++; o.won++; }
+        else if (b.status === 'lost') { o.closed++; o.lost++; }
+        else if (b.close && b.close > a.close) o.pushed++;
+        else o.overdue++;
+      }
+    }
+    const names = Object.keys(people).sort(cmpText);
+    const total = { due: 0, dueValue: 0, closed: 0, won: 0, lost: 0, pushed: 0, overdue: 0, gone: 0 };
+    for (const n of names) for (const k of Object.keys(total)) total[k] += people[n][k];
+    const rate = o => (o.due ? o.closed / o.due : null);
+    return { weeks, people: names.map(n => Object.assign({ name: n, hitRate: rate(people[n]) }, people[n])), total: Object.assign({ hitRate: rate(total) }, total) };
+  }
+
   /* ------------------------------------------------------------ whole analysis */
 
   function analyse(project) {
     const settings = Object.assign(defaultSettings(), project.settings || {});
     const tables = (project.files || []).map(f => (f.table && f.table.kind ? f.table : readTable(f)));
     const snaps = tables.filter(t => t.kind === 'snapshot' && t.deals.length);
-    const targets = Object.assign({}, settings.targets);
+    const targets = Object.assign(Object.create(null), settings.targets);
     for (const t of tables) if (t.kind === 'targets') for (const k of Object.keys(t.targets)) if (targets[k] == null) targets[k] = t.targets[k];
     const warnings = [];
     if (!snaps.length) return { ok: false, tables, warnings: ['Add at least one CRM export to start.'], settings };
     // Base currency: the user's choice, else the most common one written in the files, else GBP.
-    const curCount = {};
+    const curCount = Object.create(null);
     for (const s of snaps) for (const d of s.deals) if (d.currency) curCount[d.currency] = (curCount[d.currency] || 0) + 1;
     const base = settings.base || Object.keys(curCount).sort((a, b) => curCount[b] - curCount[a] || cmpText(a, b))[0] || 'GBP';
     const currencies = Object.keys(curCount).filter(c => c !== base).sort();
     const stages = buildStages(snaps, settings.stages);
-    const stageBy = {};
+    const stageBy = Object.create(null);
     let oi = 0;
     for (const s of stages) { s.openIndex = s.kind === 'open' ? oi++ : -1; stageBy[s.key] = s; }
     // Owners: one display name per person, however each file writes it.
-    const ownerDisplay = {}, ownerAlias = {};
+    const ownerDisplay = Object.create(null), ownerAlias = Object.create(null);
     const sortedSnaps = snaps.slice().sort((a, b) => cmpText(a.date || '', b.date || '') || cmpText(a.name, b.name));
     for (const s of sortedSnaps) for (const d of s.deals) {
       const k = ownerKey(d.owner);
       if (k && !ownerDisplay[k] && !/@/.test(d.owner)) ownerDisplay[k] = d.owner;
     }
     for (const s of sortedSnaps) for (const d of s.deals) { const k = ownerKey(d.owner); if (k && !ownerDisplay[k]) ownerDisplay[k] = d.owner; }
+    const keep = (settings.ownerKeep || []).map(ownerKey);
+    const merges = ownerMerges(Object.keys(ownerDisplay).sort(cmpText), ownerDisplay, keep);
+    for (const m of merges) ownerAlias[m.key] = m.to;
     for (const raw of Object.keys(settings.ownerAliases || {})) ownerAlias[ownerKey(raw)] = settings.ownerAliases[raw];
-    const tgt = {};
+    const tgt = Object.create(null);
     for (const k of Object.keys(targets)) {
       if (k === '_team') { tgt._team = targets[k]; continue; }
       const ok = ownerKey(k);
       tgt[ownerAlias[ok] || ownerDisplay[ok] || k] = targets[k];
     }
-    const ctx = { base, rates: settings.rates || {}, stageBy, ownerDisplay, ownerAlias, commitAt: settings.commitAt, bestAt: settings.bestAt };
+    // Pipelines (HubSpot pipelines, Salesforce record types): every one unless the user picks some.
+    const pipeCount = new Map();
+    for (const s of snaps) for (const d of s.deals) if (d.pipeline) pipeCount.set(d.pipeline, (pipeCount.get(d.pipeline) || 0) + 1);
+    const pipelines = [...pipeCount.keys()].sort(cmpText).map(n => ({ name: n, deals: pipeCount.get(n), on: !settings.pipelines || settings.pipelines.indexOf(n) >= 0 }));
+    const pipes = settings.pipelines && settings.pipelines.length ? new Set(settings.pipelines) : null;
+    const ctx = { base, rates: settings.rates || {}, stageBy, ownerDisplay, ownerAlias, commitAt: settings.commitAt, bestAt: settings.bestAt, pipes };
     const resolved = sortedSnaps.map(s => Object.assign({}, s, { deals: resolveSnapshot(s, ctx) }));
     const undated = resolved.filter(s => !s.date);
     if (undated.length) warnings.push(undated.map(s => s.name).join(', ') + ': no date found. Set the date each export was taken.');
@@ -1945,6 +2089,15 @@ const WM = (function () {
       histB.set(d, found || { pushes: d.pushCount || 0, stageSince: d.stageSince || (d.stageDays != null && B.date ? addDays(B.date, -d.stageDays) : null), stageExact: !!(d.stageSince || d.stageDays != null) });
     }
     const issues = runChecks(B, cmp, histB, w, settings, ctx);
+    const kept = promises(B, project.agreed || {}, ctx);
+    for (const it of kept) {
+      if ((it.status === 'not yet' || it.status === 'partly') && it.deal) {
+        issues.push({ id: 'not-updated@' + it.key, code: 'not-updated', title: CHECKS['not-updated'], severity: 'medium', key: it.key, deal: it.deal, owner: it.deal.ownerName,
+          text: promiseText(it, base), question: 'Can the CRM be updated to match what was agreed?' });
+      }
+    }
+    issues.sort((x, y) => SEVERITY[x.severity] - SEVERITY[y.severity] || y.deal.pence - x.deal.pence || cmpText(x.deal.name, y.deal.name) || cmpText(x.code, y.code));
+    const weekly = weekByWeek(dated, B.date || '9999', w, settings.fuzzy);
     const fB = forecast(B, w, tgt);
     const fA = A ? forecast(A, w, tgt) : null;
     const unpriced = B.deals.filter(d => d.unpriced).length;
@@ -1952,7 +2105,7 @@ const WM = (function () {
     const owners = [...new Set(B.deals.map(d => d.ownerName).concat(A ? A.deals.map(d => d.ownerName) : []))].sort(cmpText);
     return {
       ok: true, version: VERSION, tables, snapshots: resolved, A, B, window: w, base, currencies, stages, cmp, hist: histB,
-      issues, forecastA: fA, forecastB: fB, warnings, owners, settings, targets: tgt,
+      issues, forecastA: fA, forecastB: fB, warnings, owners, settings, targets: tgt, promises: kept, weekly, merges, pipelines,
     };
   }
 
@@ -2127,18 +2280,54 @@ const WM = (function () {
     const B = r.B;
     const hdr = f => (B.mapping[f] != null ? B.headers[B.mapping[f]] : FIELD_LABEL[f]);
     const fields = ['close', 'stage', 'amount', 'nextStep'];
-    const used = fields.filter(f => B.deals.some(d => agreed[d.key] && agreed[d.key][f] != null && agreed[d.key][f] !== ''));
+    const current = d => agreed[d.key] && !(agreed[d.key].on && B.date && agreed[d.key].on < B.date);
+    const used = fields.filter(f => B.deals.some(d => current(d) && agreed[d.key][f] != null && agreed[d.key][f] !== ''));
     const idCol = B.mapping.id != null ? hdr('id') : null;
     const head = (idCol ? [idCol] : []).concat([hdr('name')]).concat(used.map(hdr)).concat(['Note from review']);
     const out = [head];
     for (const d of B.deals) {
       const a = agreed[d.key];
-      if (!a) continue;
+      if (!a || (a.on && B.date && a.on < B.date)) continue;
       const any = used.some(f => a[f] != null && a[f] !== '') || a.note;
       if (!any) continue;
       out.push((idCol ? [d.id] : []).concat([d.name]).concat(used.map(f => (a[f] == null ? '' : String(a[f])))).concat([a.note || '']));
     }
     return { csv: toCSV(out), rows: out.length - 1 };
+  }
+
+  /*
+   * A calendar (.ics) of the dates to watch: every open commit and best-case
+   * deal in the window on its close date (or the date agreed in the review),
+   * as all-day events with the owner and value in the title.
+   */
+  function icsEscape(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+  function icsFold(line) {
+    const out = [];
+    let rest = line;
+    while (rest.length > 70) { out.push(rest.slice(0, 70)); rest = " " + rest.slice(70); }
+    out.push(rest);
+    return out.join('\r\n');
+  }
+  function followUpsICS(r, agreed, stamp) {
+    const B = r.B, w = r.window;
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//What moved//Pipeline review//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Deals to close, ' + icsEscape(w.label)];
+    let n = 0;
+    for (const d of B.deals) {
+      if (d.status !== 'open') continue;
+      const ag = (agreed || {})[d.key];
+      const date = ag && ag.close ? ag.close : d.close;
+      if (!date || !(d.fc === 'commit' || d.fc === 'best' || (ag && ag.close))) continue;
+      if (w.mode !== 'all' && (date < w.start || date > w.end) && !(ag && ag.close)) continue;
+      const day = date.replace(/-/g, ''), next = addDays(date, 1).replace(/-/g, '');
+      L.push('BEGIN:VEVENT', 'UID:' + icsEscape(d.key.replace(/[^A-Za-z0-9]+/g, '-')) + '-' + day + '@what-moved', 'DTSTAMP:' + (stamp || '20260101T000000Z'),
+        'DTSTART;VALUE=DATE:' + day, 'DTEND;VALUE=DATE:' + next,
+        icsFold('SUMMARY:' + icsEscape('Due to close: ' + d.name + ' (' + d.ownerName + ', ' + money(d.pence, r.base) + ')')),
+        icsFold('DESCRIPTION:' + icsEscape(d.stageName + ', ' + (d.fc === 'commit' ? 'commit' : d.fc === 'best' ? 'best case' : 'agreed in review') + (ag && ag.close ? '. Date agreed in the review on ' + fmtDate(ag.on || B.date) + '.' : '.') + (d.nextStep ? ' Next step: ' + d.nextStep : ''))),
+        'TRANSP:TRANSPARENT', 'END:VEVENT');
+      n++;
+    }
+    L.push('END:VCALENDAR');
+    return { ics: L.join('\r\n') + '\r\n', events: n };
   }
 
   function projectJSON(project) {
@@ -2177,7 +2366,7 @@ const WM = (function () {
     readTable, snapshotDateFromName, ownerKey, buildStages, stageKind, statusFromRaw, defaultSettings, quarterOf, windowFor,
     resolveSnapshot, matchDeals, compare, history, runChecks, forecast, analyse, headline, money, pounds, plural,
     movementsCSV, issuesCSV, forecastCSV, dealsCSV, ownerAgenda, ownerMessage, emlDraft, summaryMarkdown, crmUpdateCSV,
-    projectJSON, readProject, readRatesFile, FIELDS, FIELD_ORDER, FIELD_LABEL, FLOW_ORDER, FLOW_LABEL, FLOW_SIGN, CHECKS,
+    projectJSON, readProject, readRatesFile, promises, promiseText, weekByWeek, ownerMerges, followUpsICS, stageKeyOf, FIELDS, FIELD_ORDER, FIELD_LABEL, FLOW_ORDER, FLOW_LABEL, FLOW_SIGN, CHECKS,
     TEMPLATE, TARGETS_TEMPLATE, roundHalfUp, inWindow,
   };
 })();
