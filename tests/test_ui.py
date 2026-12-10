@@ -178,6 +178,11 @@ class AppInBrowser(unittest.TestCase):
         page = self.page(width=390, height=844)
         for view in ["moved", "exports", "checks", "forecast", "pack"]:
             page.click("#tab-" + view)
+            page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+            if view == "exports":
+                for b in page.locator('[data-act="map-toggle"]').all()[:2]:
+                    b.click()
+                page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
             width = page.evaluate("document.documentElement.scrollWidth")
             self.assertLessEqual(width, 390, view)
         small = page.evaluate("""() => [...document.querySelectorAll('.bridge text, .fc-chart text')]

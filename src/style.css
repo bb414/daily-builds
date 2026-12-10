@@ -205,7 +205,8 @@ details.fold > summary .muted { font-size: .94rem; }
 .target-grid input { width: 9em; text-align: right; font-family: var(--mono); }
 
 /* ---------- tables */
-.tbl-wrap { overflow-x: auto; border-radius: var(--r); }
+.tbl-wrap { overflow-x: auto; border-radius: var(--r); max-width: 100%; min-width: 0; }
+details.fold, .fold-body { min-width: 0; max-width: 100%; }
 table.tbl { width: 100%; border-collapse: collapse; font-size: .96rem; }
 .tbl th { font: 600 1.02rem/1.2 var(--head); text-align: left; color: var(--ink-2); padding: 8px 10px; border-bottom: 2px solid var(--line-2); white-space: nowrap; }
 .tbl td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -400,6 +401,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .96rem; }
   .tbl.stack td::before { content: attr(data-l); display: block; font: 600 .82rem/1.2 var(--head); color: var(--ink-3); }
   .tbl.stack td:first-child { grid-column: 1 / -1; font-weight: 700; }
   .tbl.stack td:first-child::before { display: none; }
+  .fold-body { padding-left: 0; }
+  .stage-tbl.stack td:first-child { font-size: 1.05rem; }
   .tbl.stack tfoot tr { border-top: 2px solid var(--line-2); }
 }
 

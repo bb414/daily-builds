@@ -467,12 +467,12 @@
     const guessed = r.stages.some(s => s.kind === 'open' && (s.probSource === 'wording' || s.probSource === 'spread'));
     let html = '<details class="fold"' + (guessed && !state.sample ? ' open' : '') + '><summary><h3>Stages</h3><span class="muted">' + plural(r.stages.length, 'stage') + ' found' + (guessed ? '; some order and chances guessed from the wording, so check them' : '') + '</span></summary><div class="fold-body">';
     html += '<p class="help">Order matters for spotting deals that went backwards; the chance of winning feeds the weighted forecast and the commit and best case split. Won and lost stages close a deal.</p>';
-    html += '<div class="tbl-wrap"><table class="tbl stage-tbl"><thead><tr><th scope="col">Stage</th><th scope="col">Means</th><th scope="col">Chance of winning</th><th scope="col">Where the chance came from</th><th scope="col"><span class="sr">Move</span></th></tr></thead><tbody>';
+    html += '<div class="tbl-wrap"><table class="tbl stack stage-tbl"><thead><tr><th scope="col">Stage</th><th scope="col">Means</th><th scope="col">Chance of winning</th><th scope="col">Where the chance came from</th><th scope="col"><span class="sr">Move</span></th></tr></thead><tbody>';
     r.stages.forEach((s, i) => {
-      html += '<tr><td>' + esc(s.name) + '</td><td><select data-stage-kind="' + i + '" aria-label="What ' + esc(s.name) + ' means"><option value="open"' + (s.kind === 'open' ? ' selected' : '') + '>Still open</option><option value="won"' + (s.kind === 'won' ? ' selected' : '') + '>Won</option><option value="lost"' + (s.kind === 'lost' ? ' selected' : '') + '>Lost</option></select></td>' +
-        '<td>' + (s.kind === 'open' ? '<input type="number" min="0" max="100" step="5" value="' + WM.roundHalfUp(s.prob * 100) + '" data-stage-prob="' + i + '" aria-label="Chance of winning at ' + esc(s.name) + ', percent"> %' : '<span class="muted">' + (s.kind === 'won' ? '100%' : '0%') + '</span>') + '</td>' +
-        '<td class="muted small">' + (s.kind === 'open' ? esc(src[s.probSource] || '') : '') + '</td>' +
-        '<td class="order-btns"><button type="button" class="btn small ghost" data-act="stage-up" data-i="' + i + '" aria-label="Move ' + esc(s.name) + ' earlier"' + (i === 0 ? ' disabled' : '') + '>↑</button> <button type="button" class="btn small ghost" data-act="stage-down" data-i="' + i + '" aria-label="Move ' + esc(s.name) + ' later"' + (i === r.stages.length - 1 ? ' disabled' : '') + '>↓</button></td></tr>';
+      html += '<tr><td data-l="Stage">' + esc(s.name) + '</td><td data-l="Means"><select data-stage-kind="' + i + '" aria-label="What ' + esc(s.name) + ' means"><option value="open"' + (s.kind === 'open' ? ' selected' : '') + '>Still open</option><option value="won"' + (s.kind === 'won' ? ' selected' : '') + '>Won</option><option value="lost"' + (s.kind === 'lost' ? ' selected' : '') + '>Lost</option></select></td>' +
+        '<td data-l="Chance of winning">' + (s.kind === 'open' ? '<input type="number" min="0" max="100" step="5" value="' + WM.roundHalfUp(s.prob * 100) + '" data-stage-prob="' + i + '" aria-label="Chance of winning at ' + esc(s.name) + ', percent"> %' : '<span class="muted">' + (s.kind === 'won' ? '100%' : '0%') + '</span>') + '</td>' +
+        '<td class="muted small" data-l="Where it came from">' + (s.kind === 'open' ? esc(src[s.probSource] || '') : '') + '</td>' +
+        '<td class="order-btns" data-l="Move"><button type="button" class="btn small ghost" data-act="stage-up" data-i="' + i + '" aria-label="Move ' + esc(s.name) + ' earlier"' + (i === 0 ? ' disabled' : '') + '>↑</button> <button type="button" class="btn small ghost" data-act="stage-down" data-i="' + i + '" aria-label="Move ' + esc(s.name) + ' later"' + (i === r.stages.length - 1 ? ' disabled' : '') + '>↓</button></td></tr>';
     });
     html += '</tbody></table></div><p class="help">Have a year of weekly exports? The Python companion works out each stage’s real win rate from your history and writes a file you can drop here.</p></div></details>';
     return html;
@@ -613,7 +613,7 @@
     return '<form class="agree unfold" data-agree="' + k + '"><p class="help" style="margin:0 0 10px">What did you agree for this deal? It goes into the CRM update file on the Review pack step, using your export’s own column names.</p><div class="agree-grid">' +
       '<label>New close date<input type="date" name="close" value="' + esc(ag.close || '') + '"></label>' +
       '<label>New stage<select name="stage"><option value="">(no change)</option>' + r.stages.map(s => '<option' + (ag.stage === s.name ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
-      '<label>New amount<input type="text" inputmode="decimal" name="amount" value="' + esc(ag.amount == null ? '' : ag.amount) + '" placeholder="' + esc(d.amount == null ? '' : String(d.amount)) + '"></label>' +
+ '<label>New amount' + (d.cur && d.cur !== base() ? ' (' + esc(d.cur) + ')' : '') + '<input type="text" inputmode="decimal" name="amount" value="' + esc(ag.amount == null ? '' : ag.amount) + '" placeholder="' + esc(d.amount == null ? '' : String(d.amount)) + '"></label>' +
       '<label class="wide">Next step<input type="text" name="nextStep" value="' + esc(ag.nextStep || '') + '" placeholder="' + esc(d.nextStep || 'What happens next, and when') + '"></label>' +
       '<label class="wide">Note<input type="text" name="note" value="' + esc(ag.note || '') + '"></label></div>' +
       '<div class="move-actions"><button type="submit" class="btn primary small">Save</button><button type="button" class="btn small ghost" data-act="agree-close">Cancel</button>' + (ag.on ? '<button type="button" class="btn small ghost" data-act="agree-clear" data-key="' + k + '">Remove</button>' : '') + '</div></form>';
@@ -766,7 +766,10 @@
       '<div class="move-sub">' + (state.group === 'owner' ? '' : esc(first.owner) + ' \u00b7 ') + esc(d.stageName) + (d.close ? ' \u00b7 closes ' + esc(fd(d.close)) : '') + '</div></div>' +
       '<div class="issue-val num">' + dealValue(d) + '</div><ul class="findings">' +
       grp.map(i => '<li class="finding ' + i.severity + '"><strong>' + esc(i.title) + '.</strong> ' + esc(i.text) + '</li>').join('') + '</ul>';
-    const qs = [...new Set(grp.map(i => i.question).filter(Boolean))];
+    const qs = [];
+    grp.map(i => i.question).filter(Boolean).forEach(q => {
+      if (qs.indexOf(q) < 0 && !(/next step/.test(q) && qs.some(x => /next step/.test(x)))) qs.push(q);
+    });
     if (qs.length) html += '<div class="issue-q">' + qs.map(esc).join(' ') + '</div>';
     html += '<div class="issue-actions"><span class="seg" role="group" aria-label="Mark ' + esc(d.name) + '">' + btn('discussed', 'Discussed') + btn('fixed', 'Fixed in the CRM') + btn('ok', 'Not an issue') + '</span>' +
       (inB ? '<button type="button" class="link small" data-act="agree-open" data-key="' + esc(d.key) + '" aria-expanded="' + (state.agreeOpen === d.key ? 'true' : 'false') + '">Agree a change</button>' : '') + '</div>';
