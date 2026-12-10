@@ -25,6 +25,7 @@
 
   /* ------------------------------------------------------------ helpers */
 
+  function r0() { return state.r || { pipelines: [] }; }
   function base() { return state.r && state.r.base ? state.r.base : 'GBP'; }
   function money(p) { return WM.money(p, base()); }
   function signed(p) { return (p > 0 ? '+' : p < 0 ? MINUS : '') + WM.money(Math.abs(p), base()); }
@@ -88,12 +89,20 @@
   /* ------------------------------------------------------------ project */
 
   function sampleProject() {
-    return { files: SAMPLE.files.map(f => ({ name: f.name, text: f.text })), settings: {}, review: {}, agreed: {} };
+    return { files: SAMPLE.files.map(f => ({ name: f.name, text: f.text })), settings: {}, review: {}, agreed: JSON.parse(JSON.stringify(SAMPLE.agreed || {})) };
   }
   function recompute() {
     try {
       state.r = WM.analyse(state.project);
       state.lastError = '';
+      const p = state.project, r = state.r;
+      if (r.ok && r.B && r.B.date) {
+        if (p.reviewDate && p.reviewDate !== r.B.date && p.review && Object.keys(p.review).length) {
+          p.review = {};
+          state.rolledOver = p.reviewDate;
+        }
+        p.reviewDate = r.B.date;
+      }
     } catch (e) {
       state.r = { ok: false, warnings: ['Something in these files could not be read: ' + e.message], tables: [] };
       state.lastError = e.message;
@@ -348,6 +357,8 @@
     parts.push('</section>');
     if (r.ok) {
       parts.push('<section class="section">');
+      if (r.pipelines && r.pipelines.length > 1) parts.push(foldPipelines(r));
+      parts.push(foldPeople(r));
       parts.push(foldStages(r));
       parts.push(foldTargets(r));
       parts.push(foldSettings(r));
@@ -376,6 +387,28 @@
     }
     const bad = t.deals.filter(d => d.problems && d.problems.length);
     if (bad.length) html += '<h4 style="margin-top:16px">Values that could not be read</h4><ul class="skipped">' + bad.slice(0, 20).map(d => '<li>Row ' + d.line + ' (' + esc(d.name) + '): ' + esc(d.problems.join('; ')) + '</li>').join('') + '</ul>';
+    return html;
+  }
+
+  function foldPipelines(r) {
+    const on = r.pipelines.filter(x => x.on).length;
+    return '<details class="fold"><summary><h3>Pipelines</h3><span class="muted">' + (on === r.pipelines.length ? 'All ' + r.pipelines.length + ' included' : on + ' of ' + r.pipelines.length + ' included') + '</span></summary><div class="fold-body">' +
+      '<p class="help">Your export holds more than one pipeline. Leave out any that are reviewed separately, such as renewals. Deals with no pipeline written are always included.</p><div class="chips" role="group" aria-label="Pipelines to include">' +
+      r.pipelines.map(x => '<label class="chip check"><input type="checkbox" data-pipeline="' + esc(x.name) + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.name) + ' <span class="muted small">' + x.deals + ' rows</span></label>').join('') + '</div></div></details>';
+  }
+
+  function foldPeople(r) {
+    const raw = new Map();
+    for (const s of r.snapshots) for (const d of s.deals) if (d.owner && !raw.has(d.owner)) raw.set(d.owner, d.ownerName);
+    const names = [...new Set(raw.values())].sort();
+    const merged = [...raw.entries()].filter(([k, v]) => k !== v);
+    const s = state.project.settings;
+    let html = '<details class="fold"' + (r.merges && r.merges.length ? ' open' : '') + '><summary><h3>People</h3><span class="muted">' + plural(names.length, 'person', 'people') + (merged.length ? ', ' + plural(merged.length, 'name') + ' read as someone else' : '') + '</span></summary><div class="fold-body">';
+    html += '<p class="help">CRMs and spreadsheets write names differently (P Natarajan, Priya N, priya.natarajan@...). Names that can only be one person are joined up; pick a name below to join any others.</p>';
+    if (r.merges && r.merges.length) html += '<ul class="other-list">' + r.merges.map(m => '<li>' + esc(m.from) + ' is read as <strong>' + esc(m.to) + '</strong> <span class="muted small">(' + esc(m.how) + ')</span> <button type="button" class="link small" data-act="keep-owner" data-name="' + esc(m.from) + '">Keep separate</button></li>').join('') + '</ul>';
+    if ((s.ownerKeep || []).length) html += '<p class="help">Kept separate: ' + s.ownerKeep.map(esc).join(', ') + ' <button type="button" class="link small" data-act="unkeep-owners">Undo</button></p>';
+    html += '<div class="target-grid">' + [...raw.keys()].sort().map(k => '<label><span>' + esc(k) + '</span><select data-alias="' + esc(k) + '" aria-label="Who ' + esc(k) + ' is"><option value="">' + esc(raw.get(k) === k ? 'Their own name' : raw.get(k)) + '</option>' +
+      names.filter(n => n !== raw.get(k)).map(n => '<option' + ((s.ownerAliases || {})[k] === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></label>').join('') + '</div></div></details>';
     return html;
   }
 
@@ -500,7 +533,8 @@
     let what = esc(p.text);
     if (showDelta) what = 'Value ' + (p.delta > 0 ? 'up' : 'down') + ' from ' + esc(money(a.pence)) + ' to ' + esc(money(b.pence));
     const stage = a && b && a.stageName !== b.stageName ? esc(a.stageName) + '<span class="arrow">→</span>' + esc(b.stageName) : esc(d.stageName);
-    const ag = (state.project.agreed || {})[d.key];
+    const ag0 = (state.project.agreed || {})[d.key];
+    const ag = ag0 && (!ag0.on || ag0.on === r.B.date) ? ag0 : null;
     let html = '<li class="move rise" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
       '<div class="move-val"><span class="num">' + esc(money(d.pence)) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(signed(p.delta)) + ' to window' : '') + '</span></div>' +
       '<div class="move-what">' + what + '</div>';
@@ -521,7 +555,8 @@
   }
 
   function agreeForm(d, r) {
-    const ag = (state.project.agreed || {})[d.key] || {};
+    const old = (state.project.agreed || {})[d.key];
+    const ag = old && (!old.on || old.on === r.B.date) ? old : {};
     const k = esc(d.key);
     return '<form class="agree unfold" data-agree="' + k + '"><p class="help" style="margin:0 0 10px">What did you agree for this deal? It goes into the CRM update file on the Review pack step, using your export’s own column names.</p><div class="agree-grid">' +
       '<label>New close date<input type="date" name="close" value="' + esc(ag.close || '') + '"></label>' +
@@ -529,7 +564,7 @@
       '<label>New amount<input type="text" inputmode="decimal" name="amount" value="' + esc(ag.amount == null ? '' : ag.amount) + '" placeholder="' + esc(d.amount == null ? '' : String(d.amount)) + '"></label>' +
       '<label class="wide">Next step<input type="text" name="nextStep" value="' + esc(ag.nextStep || '') + '" placeholder="' + esc(d.nextStep || 'What happens next, and when') + '"></label>' +
       '<label class="wide">Note<input type="text" name="note" value="' + esc(ag.note || '') + '"></label></div>' +
-      '<div class="move-actions"><button type="submit" class="btn primary small">Save</button><button type="button" class="btn small ghost" data-act="agree-close">Cancel</button>' + (state.project.agreed && state.project.agreed[d.key] ? '<button type="button" class="btn small ghost" data-act="agree-clear" data-key="' + k + '">Remove</button>' : '') + '</div></form>';
+      '<div class="move-actions"><button type="submit" class="btn primary small">Save</button><button type="button" class="btn small ghost" data-act="agree-close">Cancel</button>' + (ag.on ? '<button type="button" class="btn small ghost" data-act="agree-clear" data-key="' + k + '">Remove</button>' : '') + '</div></form>';
   }
 
   function viewMoved(r) {
@@ -558,7 +593,42 @@
     if (!any) parts.push('<p class="empty-state">Nothing ' + (state.owner === 'all' ? '' : 'for ' + esc(state.owner) + ' ') + 'moved in ' + esc(r.window.label) + ' between these two exports.</p>');
     parts.push('</section>');
     parts.push(otherChanges(r));
+    if (r.weekly && r.weekly.weeks.length >= 2) {
+      parts.push('<section class="section enter" style="--d:200ms"><div class="section-head"><h3>Week by week</h3><p class="muted">' + plural(r.weekly.weeks.length, 'week') + ' of exports, same window</p></div>' +
+        '<p class="help">Each row is one week: what left ' + esc(r.window.label) + ' to the left of the line, what came in to the right, and the pipeline left at the end of the week.</p>' +
+        '<div id="weeksWrap">' + weeksSVG(r, Math.min(($('#views').clientWidth || 900) - 8, 980)) + '</div>' +
+        '<ul class="legend"><li><i style="background:#e9d25a"></i>Pushed out</li><li><i style="background:#6ad49c"></i>Won</li><li><i style="background:#f07a80"></i>Lost</li><li><i style="background:#b6c3bd"></i>Gone or cut</li><li><i style="background:#7fc3ec"></i>New, pulled in or added</li></ul></section>');
+    }
     return parts.join('');
+  }
+
+  function weeksSVG(r, width) {
+    const weeks = r.weekly.weeks;
+    const W = Math.max(300, Math.floor(width));
+    const narrow = W < 560;
+    const labelW = narrow ? 62 : 96, endW = narrow ? 76 : 110, rowH = 34;
+    const outs = ['pushed', 'won', 'lost', 'gone', 'decreased'], ins = ['new', 'pulled', 'back', 'increased'];
+    const sumOf = (b, ks) => ks.reduce((t, k) => t + b[k], 0);
+    const maxOut = Math.max(1, ...weeks.map(w => sumOf(w.bridge, outs))), maxIn = Math.max(1, ...weeks.map(w => sumOf(w.bridge, ins)));
+    const span = W - labelW - endW - 16;
+    const outW = span * maxOut / (maxOut + maxIn), cx = labelW + 8 + outW;
+    const sc = v => span * v / (maxOut + maxIn);
+    const col = { pushed: '#e9d25a', won: '#6ad49c', lost: '#f07a80', gone: '#b6c3bd', decreased: '#b6c3bd' };
+    const H = weeks.length * rowH + 22;
+    let svg = '<svg class="fc-chart" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc('Pipeline that left and joined ' + r.window.label + ' in each of the last ' + weeks.length + ' weeks') + '">';
+    svg += '<text class="val" x="' + (cx - 6).toFixed(1) + '" y="12" text-anchor="end">left the window</text><text class="val" x="' + (cx + 6).toFixed(1) + '" y="12">came in</text><text class="val" x="' + (W - 4) + '" y="12" text-anchor="end">pipeline after</text>';
+    weeks.forEach((w, i) => {
+      const y = 20 + i * rowH, bh = 18, by = y + 8;
+      svg += '<g><title>' + esc('Week to ' + fd(w.to) + ': ' + outs.filter(k => w.bridge[k]).map(k => WM.FLOW_LABEL[k] + ' ' + money(w.bridge[k])).concat(ins.filter(k => w.bridge[k]).map(k => WM.FLOW_LABEL[k] + ' ' + money(w.bridge[k]))).join(', ')) + '</title>';
+      svg += '<text class="lbl" x="0" y="' + (by + 14) + '">' + esc((narrow ? '' : 'to ') + fd(w.to, false)) + '</text>';
+      let x = cx;
+      outs.forEach(k => { const v = sc(w.bridge[k]); if (v <= 0) return; x -= v; svg += '<rect x="' + x.toFixed(1) + '" y="' + by + '" width="' + v.toFixed(1) + '" height="' + bh + '" fill="' + col[k] + '"' + (k === 'decreased' || k === 'gone' ? ' fill-opacity=".6"' : '') + '/>'; });
+      const vin = sc(sumOf(w.bridge, ins));
+      if (vin > 0) svg += '<rect x="' + cx.toFixed(1) + '" y="' + by + '" width="' + vin.toFixed(1) + '" height="' + bh + '" fill="#7fc3ec"/>';
+      svg += '<text class="val" x="' + (W - 4) + '" y="' + (by + 14) + '" text-anchor="end">' + esc(money(w.bridge.end)) + '</text></g>';
+    });
+    svg += '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="18" y2="' + (H - 2) + '" stroke="#e7efe9" stroke-width="1.5"/>';
+    return svg + '</svg>';
   }
 
   function flowHelp(f, r) {
@@ -599,6 +669,7 @@
     const all = r.issues;
     const dealt = all.filter(i => rev[i.id]).length;
     const parts = [];
+    if (state.rolledOver) parts.push('<ul class="warnings"><li>A newer export is in, so the ticks from the ' + esc(fd(state.rolledOver)) + ' review were cleared. What was agreed then is checked against this export instead.</li></ul>');
     const high = all.filter(i => i.severity === 'high' && !rev[i.id]).length;
     parts.push('<header class="enter"><h2>Deal checks</h2><p class="lede">' + (all.length ? '<strong>' + plural(all.length, 'thing') + '</strong> in the ' + esc(fd(r.B.date)) + ' export ' + (all.length === 1 ? 'needs' : 'need') + ' a word with ' + (new Set(all.map(i => i.owner)).size === 1 ? 'its owner' : 'their owners') + (high ? ', <strong class="t-lost">' + high + ' of them urgent</strong>' : '') + '. Each one comes with the question to ask.' : 'Nothing to chase: every open deal has a date, an amount, recent activity and a next step.') + '</p></header>');
     if (!all.length) return parts.join('');
@@ -615,23 +686,34 @@
     keys.forEach(g => {
       const items = groups.get(g);
       const open = items.filter(i => !rev[i.id]).length;
-      parts.push('<section class="owner-block"><div class="owner-head"><h3>' + esc(g) + '</h3><span class="muted">' + open + ' of ' + items.length + ' still to deal with</span></div><ul class="issues">' + items.map(i => issueRow(i, r, rev)).join('') + '</ul></section>');
+      // Within a person, every finding about one deal sits together.
+      const byDeal = new Map();
+      items.forEach(i => { const k = state.group === 'owner' ? i.key : i.id; if (!byDeal.has(k)) byDeal.set(k, []); byDeal.get(k).push(i); });
+      parts.push('<section class="owner-block"><div class="owner-head"><h3>' + esc(g) + '</h3><span class="muted">' + open + ' of ' + items.length + ' still to deal with</span></div><ul class="issues">' +
+        [...byDeal.values()].map(grp => issueRow(grp, r, rev)).join('') + '</ul></section>');
     });
     parts.push('<p class="check-key">Red: urgent, it changes this window’s numbers. Yellow: worth asking. Grey: tidy-up. Thresholds such as how many quiet days count as gone quiet are under Exports, Window, currency and checks.</p>');
     return parts.join('');
   }
 
-  function issueRow(i, r, rev) {
-    const d = i.deal, st = rev[i.id];
-    const btn = (val, label) => '<button type="button" class="btn small" data-act="review" data-id="' + esc(i.id) + '" data-val="' + val + '" aria-pressed="' + (st === val ? 'true' : 'false') + '">' + label + '</button>';
-    let html = '<li class="issue rise ' + i.severity + (st ? ' done' : '') + '" data-key="' + esc(d.key) + '"><span class="sev" aria-hidden="true"></span>' +
-      '<div><div class="issue-title">' + esc(i.title) + (st ? ' <span class="muted small">(' + esc({ discussed: 'discussed', fixed: 'fixed in the CRM', ok: 'not an issue' }[st]) + ')</span>' : '') + '<span class="sr">, ' + i.severity + '</span></div>' +
-      '<div class="issue-deal">' + esc(d.name) + '</div><div class="move-sub">' + (state.group === 'owner' ? '' : esc(i.owner) + ' · ') + esc(d.stageName) + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + '</div></div>' +
-      '<div class="issue-val num">' + esc(money(d.pence)) + '</div>' +
-      '<div class="issue-text">' + esc(i.text) + '</div>' + (i.question ? '<div class="issue-q">' + esc(i.question) + '</div>' : '') +
-      '<div class="issue-actions">' + btn('discussed', 'Discussed') + btn('fixed', 'Fixed in the CRM') + btn('ok', 'Not an issue') +
-      (i.code !== 'gone' && d.status !== undefined && r.B.deals.indexOf(d) >= 0 ? '<button type="button" class="btn small ghost" data-act="agree-open" data-key="' + esc(d.key) + '">Agree a change</button>' : '') + '</div>';
-    if (state.agreeOpen === d.key && r.B.deals.indexOf(d) >= 0) html += '<div style="grid-column:2/-1">' + agreeForm(d, r) + '</div>';
+  function issueRow(grp, r, rev) {
+    const first = grp[0], d = first.deal;
+    const ids = grp.map(i => i.id).join(' ');
+    const states = grp.map(i => rev[i.id]);
+    const st = states.every(x => x && x === states[0]) ? states[0] : states.some(x => x) ? 'mixed' : null;
+    const sev = grp.some(i => i.severity === 'high') ? 'high' : grp.some(i => i.severity === 'medium') ? 'medium' : 'low';
+    const btn = (val, label) => '<button type="button" class="btn small" data-act="review" data-ids="' + esc(ids) + '" data-val="' + val + '" aria-pressed="' + (st === val ? 'true' : 'false') + '">' + label + '</button>';
+    const inB = r.B.deals.indexOf(d) >= 0;
+    let html = '<li class="issue rise ' + sev + (st && st !== 'mixed' ? ' done' : '') + '" data-key="' + esc(d.key) + '"><span class="sev" aria-hidden="true"></span>' +
+      '<div><div class="issue-deal">' + esc(d.name) + (st && st !== 'mixed' ? ' <span class="muted small">(' + esc({ discussed: 'discussed', fixed: 'fixed in the CRM', ok: 'not an issue' }[st]) + ')</span>' : '') + '<span class="sr">, ' + sev + '</span></div>' +
+      '<div class="move-sub">' + (state.group === 'owner' ? '' : esc(first.owner) + ' \u00b7 ') + esc(d.stageName) + (d.close ? ' \u00b7 closes ' + esc(fd(d.close)) : '') + '</div></div>' +
+      '<div class="issue-val num">' + esc(money(d.pence)) + '</div><ul class="findings">' +
+      grp.map(i => '<li class="finding ' + i.severity + '"><strong>' + esc(i.title) + '.</strong> ' + esc(i.text) + '</li>').join('') + '</ul>';
+    const qs = [...new Set(grp.map(i => i.question).filter(Boolean))];
+    if (qs.length) html += '<div class="issue-q">' + qs.map(esc).join(' ') + '</div>';
+    html += '<div class="issue-actions"><span class="seg" role="group" aria-label="Mark ' + esc(d.name) + '">' + btn('discussed', 'Discussed') + btn('fixed', 'Fixed in the CRM') + btn('ok', 'Not an issue') + '</span>' +
+      (inB ? '<button type="button" class="link small" data-act="agree-open" data-key="' + esc(d.key) + '" aria-expanded="' + (state.agreeOpen === d.key ? 'true' : 'false') + '">Agree a change</button>' : '') + '</div>';
+    if (state.agreeOpen === d.key && inB) html += '<div style="grid-column:2/-1">' + agreeForm(d, r) + '</div>';
     return html + '</li>';
   }
 
@@ -643,19 +725,20 @@
     const rows = names.map(n => Object.assign({ name: n }, f.owners[n]));
     const W = Math.max(300, Math.floor(width));
     const narrow = W < 560;
-    const labelW = narrow ? 0 : 150, rowH = narrow ? 58 : 44;
-    const x0 = labelW + 4, x1 = W - 8;
+    const labelW = narrow ? 0 : 150, rightW = narrow ? 0 : 150, rowH = narrow ? 58 : 44;
+    const x0 = labelW + 4, x1 = W - rightW - 8;
     const max = Math.max.apply(null, rows.map(o => Math.max(o.won + o.commit + o.best + o.pipeline, o.targetPence || 0)).concat([1]));
     const sc = v => (x1 - x0) * v / max;
     const H = rows.length * rowH + 8;
     let svg = '<svg class="fc-chart" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc('Won, commit, best case and pipeline for each person against target in ' + r.window.label) + '">';
     rows.forEach((o, i) => {
       const y = i * rowH + 4;
-      const barY = narrow ? y + 22 : y + 10, bh = narrow ? 22 : 22;
-      svg += '<text class="lbl" x="' + (narrow ? 0 : 0) + '" y="' + (narrow ? y + 15 : y + 26) + '">' + esc(o.name) + '</text>';
+      const barY = narrow ? y + 24 : y + 10, bh = 22;
+      svg += '<text class="lbl" x="0" y="' + (narrow ? y + 16 : y + 26) + '">' + esc(o.name) + '</text>';
       let x = x0;
       const segs = [['won', '#6ad49c'], ['commit', '#7fc3ec'], ['best', '#4f86b8'], ['pipeline', '#4c6a5b']];
-      svg += '<rect x="' + (x0 + 2) + '" y="' + (barY + 3) + '" width="' + sc(o.won + o.commit + o.best + o.pipeline).toFixed(1) + '" height="' + bh + '" fill="rgba(2,8,5,.5)" rx="2"/>';
+      const total = o.won + o.commit + o.best + o.pipeline;
+      if (total > 0) svg += '<rect x="' + (x0 + 2) + '" y="' + (barY + 3) + '" width="' + sc(total).toFixed(1) + '" height="' + bh + '" fill="rgba(2,8,5,.5)" rx="2"/>';
       segs.forEach(([k, c]) => {
         const w = sc(o[k]);
         if (w <= 0) return;
@@ -664,12 +747,10 @@
       });
       if (o.targetPence) {
         const tx = x0 + sc(o.targetPence);
-        svg += '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (barY - 5) + '" y2="' + (barY + bh + 5) + '" stroke="#e7efe9" stroke-width="2.5"/>';
-        const lbl = 'target ' + money(o.targetPence);
-        const anchor = tx > x1 - 110 ? 'end' : 'start';
-        if (!narrow) svg += '<text class="val" x="' + (anchor === 'end' ? tx - 6 : tx + 6).toFixed(1) + '" y="' + (barY - 2) + '" text-anchor="' + anchor + '">' + esc(lbl) + '</text>';
-        else svg += '<text class="val" x="' + (W - 4) + '" y="' + (y + 15) + '" text-anchor="end">' + esc(lbl) + '</text>';
+        svg += '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (barY - 4) + '" y2="' + (barY + bh + 4) + '" stroke="#e7efe9" stroke-width="2.5"/>';
       }
+      const note = (o.targetPence ? 'target ' + money(o.targetPence) : 'no target');
+      svg += '<text class="val" x="' + (W - 4) + '" y="' + (narrow ? y + 16 : barY + 16) + '" text-anchor="end">' + esc(note) + '</text>';
     });
     return svg + '</svg>';
   }
@@ -710,6 +791,15 @@
         lines.map(([l, k]) => { const d = t[k] - a[k]; return '<tr><td>' + l + '</td><td class="num">' + esc(money(a[k])) + '</td><td class="num">' + esc(money(t[k])) + '</td><td class="num ' + (d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'muted') + '">' + (d ? esc(signed(d)) : 'no change') + '</td></tr>'; }).join('') +
         '</tbody></table></div></section>');
     }
+    const wk = r.weekly;
+    if (wk && wk.total.due) {
+      const tt = wk.total;
+      parts.push('<section class="section enter" style="--d:220ms"><div class="section-head"><h3>Close dates kept</h3><p class="muted">' + plural(wk.weeks.length, 'week') + ' of exports</p></div>' +
+        '<p class="lede">Of the <strong>' + tt.due + '</strong> deals that were due to close before the next export, <strong>' + tt.closed + '</strong> did (' + tt.won + ' won, ' + tt.lost + ' lost); <strong class="t-pushed">' + tt.pushed + '</strong> were pushed and <strong>' + tt.overdue + '</strong> were left with a date in the past.</p>' +
+        '<div class="tbl-wrap"><table class="tbl stack"><thead><tr><th scope="col">Person</th><th class="num" scope="col">Due</th><th class="num" scope="col">Closed</th><th class="num" scope="col">Pushed</th><th class="num" scope="col">Left overdue</th><th class="num" scope="col">Gone</th><th class="num" scope="col">Closed on time</th></tr></thead><tbody>' +
+        wk.people.map(o => '<tr><td data-l="Person">' + esc(o.name) + '</td><td class="num" data-l="Due">' + o.due + '</td><td class="num" data-l="Closed">' + o.closed + '</td><td class="num" data-l="Pushed">' + o.pushed + '</td><td class="num" data-l="Left overdue">' + o.overdue + '</td><td class="num" data-l="Gone">' + o.gone + '</td><td class="num" data-l="Closed on time">' + (o.hitRate == null ? '' : pct(o.hitRate)) + '</td></tr>').join('') +
+        '</tbody></table></div><p class="help">A deal counts as due in a week when its close date fell on or before the next export. Use this to weigh each person\u2019s commit: a date that has held one time in five needs more than a stage to back it.</p></section>');
+    }
     const fromCrm = r.B.deals.some(d => d.fcSource === 'crm');
     parts.push('<p class="help section">' + (fromCrm ? 'Commit, best case and pipeline come from the forecast category in your export where it is filled in; elsewhere from the stage.' : 'Commit means a stage with at least ' + pct(r.settings.commitAt) + ' chance of winning, best case at least ' + pct(r.settings.bestAt) + '. Change these and each stage’s chance under Exports.') + '</p>');
     return parts.join('');
@@ -740,6 +830,19 @@
     return parts.join('');
   }
 
+  const PROMISE_TAG = { kept: ['won', 'In the CRM'], partly: ['pushed', 'Partly done'], 'not yet': ['lost', 'Not in the CRM'], closed: ['gone', 'Deal closed'], gone: ['gone', 'Deal gone'], noted: ['gone', 'Noted'] };
+  function promiseSection(r) {
+    const list = r.promises;
+    const counted = list.filter(p => p.status !== 'noted' && p.status !== 'closed' && p.status !== 'gone');
+    const kept = counted.filter(p => p.status === 'kept').length;
+    const on = list[0].on;
+    return '<section class="section enter" style="--d:70ms"><div class="section-head"><h3>Agreed at the last review</h3><p class="muted">' + esc(fd(on)) + '</p></div>' +
+      '<p class="lede">' + (counted.length ? '<strong>' + kept + ' of ' + counted.length + '</strong> changes agreed then are now in the CRM' + (kept < counted.length ? '; the rest are on this week\u2019s list of deal checks.' : '.') : 'Nothing agreed then needed a change in the CRM.') + '</p>' +
+      '<ul class="moves">' + list.map(p => '<li class="move"><div><div class="move-name">' + esc(p.name) + '</div><div class="move-sub">' + esc(p.owner) + '</div></div><div class="move-val"><span class="tag ' + PROMISE_TAG[p.status][0] + '">' + esc(PROMISE_TAG[p.status][1]) + '</span></div>' +
+        '<div class="move-what">' + esc(p.status === 'kept' ? 'Done: ' + p.fields.map(f => ({ close: 'close date ' + fd(f.want), stage: 'stage ' + f.want, amount: 'amount ' + money(WM.roundHalfUp(f.want * 100)), nextStep: 'next step' })[f.field]).join(', ') + '.'
+          : p.status === 'closed' ? 'Closed since (' + (p.deal ? p.deal.status : '') + '), so nothing more to do.' : p.status === 'gone' ? 'No longer in the export.' : p.status === 'noted' ? 'A note only.' : WM.promiseText(p, base())) + '</div></li>').join('') + '</ul></section>';
+  }
+
   function viewPack(r) {
     const s = state.project.settings;
     const emails = s.ownerEmails || {};
@@ -753,8 +856,10 @@
       '<div class="pack-action"><h3>Summary for the team chat</h3><p>A short write-up to paste into Slack or Teams before the meeting.</p><button type="button" class="btn" data-act="copy-summary">Copy the summary</button></div>' +
       '<div class="pack-action"><h3>The working</h3><p>Every movement, check and forecast line as CSV, plus this week’s deals cleaned up.</p><div class="drop-actions" style="margin:0"><button type="button" class="btn small" data-act="csv" data-what="movements">Movements</button><button type="button" class="btn small" data-act="csv" data-what="checks">Checks</button><button type="button" class="btn small" data-act="csv" data-what="forecast">Forecast</button><button type="button" class="btn small" data-act="csv" data-what="deals">Deals</button></div></div>' +
       '<div class="pack-action"><h3>CRM update file</h3><p>' + (agreed.rows ? plural(agreed.rows, 'change') + ' agreed in the review, with your export’s own column names' + (r.B.mapping.id != null ? ' and IDs' : '') + ', ready to import.' : 'Nothing agreed yet. Use Agree a change on any deal in What moved or Deal checks.') + '</p><button type="button" class="btn" data-act="crm-update"' + (agreed.rows ? '' : ' disabled') + '>Download the update file</button></div>' +
+      '<div class="pack-action"><h3>Dates to watch</h3><p>A calendar file with every commit and best-case deal due in ' + esc(r.window.label) + ', on its close date or the date agreed today.</p><button type="button" class="btn" data-act="ics">Add to my calendar (.ics)</button></div>' +
       '<div class="pack-action"><h3>Save this review</h3><p>One file with the exports, your settings, what was dealt with and what was agreed. Open it next week and add the new export.</p><button type="button" class="btn" data-act="save-project">Save the review</button></div>' +
       '</div>');
+    if (r.promises && r.promises.length) parts.push(promiseSection(r));
     parts.push('<section class="section enter" style="--d:90ms"><div class="section-head"><h3>A note to each person</h3><p class="muted">' + (open ? plural(open, 'check') + ' not yet dealt with go into the notes' : 'Every check is dealt with; notes cover what moved') + '</p></div><ul class="email-list">' +
       owners.map(o => '<li><span><strong>' + esc(o) + '</strong> <span class="muted small">' + esc(plural(WM.ownerAgenda(r, o, state.project.review).length, 'deal')) + ' to talk about</span></span>' +
         '<span class="drop-actions" style="margin:0"><input type="text" inputmode="email" placeholder="Email address (optional)" value="' + esc(emails[o] || '') + '" data-email="' + esc(o) + '" aria-label="Email address for ' + esc(o) + '">' +
@@ -791,6 +896,8 @@
       if (bw && r.A) bw.innerHTML = bridgeSVG(r, width);
       const fw = $('#fcWrap');
       if (fw) fw.innerHTML = forecastSVG(r, width);
+      const ww = $('#weeksWrap');
+      if (ww) ww.innerHTML = weeksSVG(r, width);
     }, 120);
   });
 
@@ -866,14 +973,17 @@
         break;
       }
       case 'flow-clear': state.flow = null; render(); break;
+      case 'keep-owner': mutateSettings(st => { st.ownerKeep = (st.ownerKeep || []).concat([t.getAttribute('data-name')]); }); break;
+      case 'unkeep-owners': mutateSettings(st => { delete st.ownerKeep; }); break;
       case 'agree-open': state.agreeOpen = state.agreeOpen === t.getAttribute('data-key') ? null : t.getAttribute('data-key'); render(); { const f = $('form.agree input'); if (f) f.focus(); } break;
       case 'agree-close': state.agreeOpen = null; render(); break;
       case 'agree-clear': delete state.project.agreed[t.getAttribute('data-key')]; state.agreeOpen = null; recompute(); render(); break;
       case 'review': {
-        const id = t.getAttribute('data-id'), val = t.getAttribute('data-val');
+        const ids = t.getAttribute('data-ids').split(' '), val = t.getAttribute('data-val');
         state.project.review = state.project.review || {};
         const before = openIssues().length;
-        if (state.project.review[id] === val) delete state.project.review[id]; else state.project.review[id] = val;
+        const all = ids.every(id => state.project.review[id] === val);
+        ids.forEach(id => { if (all) delete state.project.review[id]; else state.project.review[id] = val; });
         recompute(); render();
         if (before > 0 && openIssues().length === 0) {
           const bar = $('.progress-bar');
@@ -883,6 +993,13 @@
         break;
       }
       case 'print': printPack(); break;
+      case 'ics': {
+        const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+        const c = WM.followUpsICS(r, state.project.agreed || {}, stamp);
+        if (!c.events) { toast('No dates to add', 'No commit or best-case deals are due in ' + r.window.label + '.'); break; }
+        if (download(fileStem() + '-dates-to-watch.ics', c.ics, 'text/calendar')) toast('Calendar saved', plural(c.events, 'close date') + ' to watch. Open the file to add them to Outlook, Google or Apple Calendar.');
+        break;
+      }
       case 'copy-summary': {
         const ok = await copyText(WM.summaryMarkdown(r, state.project.review));
         toast(ok ? 'Summary copied' : 'Could not copy', ok ? 'Paste it into Slack or Teams. Asterisks show as bold there.' : 'Your browser blocked the clipboard; try the CSV or print instead.');
@@ -982,6 +1099,17 @@
       return;
     }
     if (t.hasAttribute('data-set-ui')) { state[t.getAttribute('data-set-ui')] = t.value; render(); return; }
+    if (t.hasAttribute('data-pipeline')) {
+      const on = $$('[data-pipeline]').filter(x => x.checked).map(x => x.getAttribute('data-pipeline'));
+      if (!on.length) { t.checked = true; toast('Keep at least one pipeline', 'Untick the others instead.'); return; }
+      mutateSettings(st => { if (on.length === r0().pipelines.length) delete st.pipelines; else st.pipelines = on; });
+      return;
+    }
+    if (t.hasAttribute('data-alias')) {
+      const k = t.getAttribute('data-alias');
+      mutateSettings(st => { st.ownerAliases = Object.assign({}, st.ownerAliases); if (t.value) st.ownerAliases[k] = t.value; else delete st.ownerAliases[k]; });
+      return;
+    }
     if (t.hasAttribute('data-set')) {
       const key = t.getAttribute('data-set');
       mutateSettings(s => {
@@ -1005,7 +1133,11 @@
     const entry = { close: val('close') || undefined, stage: val('stage') || undefined, amount: val('amount') ? parseNum(val('amount')) : undefined, nextStep: val('nextStep') || undefined, note: val('note') || undefined };
     Object.keys(entry).forEach(k => { if (entry[k] == null) delete entry[k]; });
     state.project.agreed = state.project.agreed || {};
-    if (Object.keys(entry).length) state.project.agreed[key] = entry; else delete state.project.agreed[key];
+    const r = state.r, d = r.B.deals.find(x => x.key === key);
+    if (Object.keys(entry).length) {
+      state.project.agreed[key] = Object.assign(entry, { on: r.B.date, name: d ? d.name : key, owner: d ? d.ownerName : '',
+        was: d ? { close: d.close || '', stage: d.stageName, amount: d.amount, nextStep: d.nextStep || '' } : undefined });
+    } else delete state.project.agreed[key];
     state.agreeOpen = null;
     recompute(); render();
     toast('Change noted', 'It is in the CRM update file on the Review pack step.');

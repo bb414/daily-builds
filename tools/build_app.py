@@ -53,7 +53,9 @@ def sample_js():
             files.append({"name": n, "text": f.read()})
     with open(os.path.join(SAMPLE, "targets-2026-q4.csv"), encoding="utf-8") as f:
         files.append({"name": "targets-2026-q4.csv", "text": f.read()})
-    payload = json.dumps({"files": files}, ensure_ascii=True, separators=(",", ":")).replace("</", "<\\/")
+    with open(os.path.join(SAMPLE, "agreed-2026-11-30.json"), encoding="utf-8") as f:
+        agreed = json.load(f)["agreed"]
+    payload = json.dumps({"files": files, "agreed": agreed}, ensure_ascii=True, separators=(",", ":")).replace("</", "<\\/")
     return "/* SAMPLE START */\nconst SAMPLE = %s;\n/* SAMPLE END */" % payload
 
 

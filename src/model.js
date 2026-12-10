@@ -337,7 +337,8 @@ const WM = (function () {
       if (/\d\.\d{3},\d{1,2}\D*$/.test(s) || /^\D*\d{1,3},\d{1,2}\D*$/.test(s) || /\d,\d{1,2}\s*\D*$/.test(s) && !/\d,\d{3}/.test(s)) comma++;
       else if (/\d,\d{3}\.\d{1,2}\D*$/.test(s) || /\d\.\d{1,2}\D*$/.test(s)) dot++;
     }
-    return comma > dot;
+    const withDigits = values.filter(v => /\d/.test(clean(v))).length;
+    return comma > dot && (comma >= 2 || comma === withDigits);
   }
   /* Returns {value, currency} or {empty: true} or {error}. */
   function parseAmount(raw, decimalComma) {
@@ -660,11 +661,11 @@ const WM = (function () {
     [/proposal|quote|pricing|price|offer|pack sent|sponsorship pack/i, 5, 0.5],
     [/negotiat|review|contract|legal|procurement|terms|bought.?in|shortlist|verbal|commit|in principle|paperwork|approval/i, 6, 0.75],
   ];
-  const TEMPLATE_PROB = {
+  const TEMPLATE_PROB = Object.assign(Object.create(null), {
     'appointment scheduled': 0.2, 'qualified to buy': 0.4, 'presentation scheduled': 0.6, 'decision maker bought in': 0.8, 'contract sent': 0.9,
     'prospecting': 0.1, 'qualification': 0.1, 'needs analysis': 0.2, 'value proposition': 0.5, 'id decision makers': 0.6,
     'perception analysis': 0.7, 'proposal price quote': 0.75, 'negotiation review': 0.9,
-  };
+  });
   function stageKind(name) {
     if (LOST_RE.test(name)) return 'lost';
     if (WON_RE.test(name)) return 'won';
@@ -848,7 +849,6 @@ const WM = (function () {
     const out = [];
     for (const d0 of snap.deals) {
       const d = Object.assign({}, d0);
-      if (ctx.pipes && d.pipeline && !ctx.pipes.has(d.pipeline)) continue;
       d.stageKey = stageKeyOf(d);
       const st = byStage[d.stageKey];
       const fromStatus = statusFromRaw(d.statusRaw);
@@ -1276,6 +1276,14 @@ const WM = (function () {
 
   /* ------------------------------------------------------------ agreed last time */
 
+  /* A typed date that is a real day, as ISO: ISO first, then the usual UK forms (29/01/2027, 29 Jan 2027). */
+  function validIso(v) {
+    const t = String(v == null ? '' : v).trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+    if (m) return isoOf(+m[1], +m[2], +m[3]);
+    return t ? parseDate(t, 'dmy') : null;
+  }
+
   /*
    * What the review agreed for each deal last time, checked against this week's
    * export: did the new close date, stage, amount and next step reach the CRM?
@@ -1292,12 +1300,15 @@ const WM = (function () {
       const item = { key, on: ag.on, name: (d && d.name) || ag.name || key, owner: (d && d.ownerName) || ag.owner || 'No owner', deal: d || null, fields: [], status: '' };
       if (!d) { item.status = 'gone'; out.push(item); continue; }
       if (d.status !== 'open') { item.status = 'closed'; out.push(item); continue; }
-      if (ag.close) item.fields.push({ field: 'close', want: ag.close, now: d.close || '', done: d.close === ag.close });
-      if (ag.stage) item.fields.push({ field: 'stage', want: ag.stage, now: d.stageName, done: normKey(d.stageName) === normKey(ag.stage) });
-      if (ag.amount != null && ag.amount !== '') item.fields.push({ field: 'amount', want: +ag.amount, now: d.amount, done: d.amount != null && Math.abs(d.amount - ag.amount) < 0.005 });
+      const close = validIso(ag.close);
+      const amount = ag.amount == null || ag.amount === '' ? null : +ag.amount;
+      if (close) item.fields.push({ field: 'close', want: close, now: d.close || '', done: d.close === close });
+      if (ag.stage) item.fields.push({ field: 'stage', want: String(ag.stage), now: d.stageName, done: normKey(d.stageName) === normKey(ag.stage) });
+      if (amount != null && isFinite(amount)) item.fields.push({ field: 'amount', want: amount, now: d.amount, done: d.amount != null && Math.abs(d.amount - amount) < 0.005 });
       if (ag.nextStep) {
         const now = normKey(d.nextStep), want = normKey(ag.nextStep);
-        item.fields.push({ field: 'nextStep', want: ag.nextStep, now: d.nextStep, done: !!now && (now.indexOf(want) >= 0 || (ag.was && ag.was.nextStep != null && now !== normKey(ag.was.nextStep))) });
+        const changed = !!(ag.was && ag.was.nextStep != null && now !== normKey(ag.was.nextStep));
+        item.fields.push({ field: 'nextStep', want: String(ag.nextStep), now: d.nextStep, done: !!now && (now.indexOf(want) >= 0 || changed) });
       }
       const done = item.fields.filter(f => f.done).length;
       item.status = !item.fields.length ? 'noted' : done === item.fields.length ? 'kept' : done ? 'partly' : 'not yet';
@@ -1336,10 +1347,11 @@ const WM = (function () {
       if (A.date === B.date) continue;
       const c = compare(A, B, w, { fuzzy });
       const f = forecast(B, w, Object.create(null)).total;
-      weeks.push({ from: A.date, to: B.date, bridge: c.bridge, counts: c.counts, won: f.won, commit: f.commit, best: f.best, weighted: f.weightedForecast });
+      weeks.push({ from: A.date, to: B.date, bridge: c.bridge, counts: c.counts, won: f.won, commit: f.commit, best: f.best, weightedForecast: f.weightedForecast });
       for (const p of c.pairs) {
         const a = p.a, b = p.b;
-        if (!a || a.status !== 'open' || !a.close || a.close > B.date) continue;
+        // Each promised date is counted once: in the week it fell due.
+        if (!a || a.status !== 'open' || !a.close || a.close < A.date || a.close > B.date) continue;
         const o = get(a.ownerName);
         o.due++; o.dueValue += a.pence;
         if (!b) o.gone++;
@@ -1361,11 +1373,19 @@ const WM = (function () {
   function analyse(project) {
     const settings = Object.assign(defaultSettings(), project.settings || {});
     const tables = (project.files || []).map(f => (f.table && f.table.kind ? f.table : readTable(f)));
-    const snaps = tables.filter(t => t.kind === 'snapshot' && t.deals.length);
+    const allSnaps = tables.filter(t => t.kind === 'snapshot' && t.deals.length);
+    // Pipelines (HubSpot pipelines, Salesforce record types): every one unless the user picks some.
+    const pipeCount = new Map();
+    for (const s of allSnaps) for (const d of s.deals) if (d.pipeline) pipeCount.set(d.pipeline, (pipeCount.get(d.pipeline) || 0) + 1);
+    const chosen = settings.pipelines && settings.pipelines.length ? settings.pipelines : null;
+    const pipelines = [...pipeCount.keys()].sort(cmpText).map(n => ({ name: n, deals: pipeCount.get(n), on: !chosen || chosen.indexOf(n) >= 0 }));
+    const pipes = chosen ? new Set(chosen) : null;
+    const snaps = pipes ? allSnaps.map(s => Object.assign({}, s, { deals: s.deals.filter(d => !d.pipeline || pipes.has(d.pipeline)) })).filter(s => s.deals.length) : allSnaps;
     const targets = Object.assign(Object.create(null), settings.targets);
     for (const t of tables) if (t.kind === 'targets') for (const k of Object.keys(t.targets)) if (targets[k] == null) targets[k] = t.targets[k];
     const warnings = [];
-    if (!snaps.length) return { ok: false, tables, warnings: ['Add at least one CRM export to start.'], settings };
+    if (!allSnaps.length) return { ok: false, tables, warnings: ['Add at least one CRM export to start.'], settings };
+    if (!snaps.length) return { ok: false, tables, warnings: ['No deals are left in the pipelines chosen. Tick at least one pipeline under Exports.'], settings, pipelines };
     // Base currency: the user's choice, else the most common one written in the files, else GBP.
     const curCount = Object.create(null);
     for (const s of snaps) for (const d of s.deals) if (d.currency) curCount[d.currency] = (curCount[d.currency] || 0) + 1;
@@ -1393,12 +1413,7 @@ const WM = (function () {
       const ok = ownerKey(k);
       tgt[ownerAlias[ok] || ownerDisplay[ok] || k] = targets[k];
     }
-    // Pipelines (HubSpot pipelines, Salesforce record types): every one unless the user picks some.
-    const pipeCount = new Map();
-    for (const s of snaps) for (const d of s.deals) if (d.pipeline) pipeCount.set(d.pipeline, (pipeCount.get(d.pipeline) || 0) + 1);
-    const pipelines = [...pipeCount.keys()].sort(cmpText).map(n => ({ name: n, deals: pipeCount.get(n), on: !settings.pipelines || settings.pipelines.indexOf(n) >= 0 }));
-    const pipes = settings.pipelines && settings.pipelines.length ? new Set(settings.pipelines) : null;
-    const ctx = { base, rates: settings.rates || {}, stageBy, ownerDisplay, ownerAlias, commitAt: settings.commitAt, bestAt: settings.bestAt, pipes };
+    const ctx = { base, rates: settings.rates || {}, stageBy, ownerDisplay, ownerAlias, commitAt: settings.commitAt, bestAt: settings.bestAt };
     const resolved = sortedSnaps.map(s => Object.assign({}, s, { deals: resolveSnapshot(s, ctx) }));
     const undated = resolved.filter(s => !s.date);
     if (undated.length) warnings.push(undated.map(s => s.name).join(', ') + ': no date found. Set the date each export was taken.');
@@ -1631,28 +1646,41 @@ const WM = (function () {
    * as all-day events with the owner and value in the title.
    */
   function icsEscape(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+  /* Folds a calendar line at 75 bytes of UTF-8, never inside a character (RFC 5545). */
   function icsFold(line) {
     const out = [];
-    let rest = line;
-    while (rest.length > 70) { out.push(rest.slice(0, 70)); rest = " " + rest.slice(70); }
-    out.push(rest);
+    let cur = '', bytes = 0;
+    for (const ch of line) {
+      const cp = ch.codePointAt(0);
+      const n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+      if (bytes + n > 75) { out.push(cur); cur = ' '; bytes = 1; }
+      cur += ch; bytes += n;
+    }
+    out.push(cur);
     return out.join('\r\n');
+  }
+  /* A short fingerprint of a deal key (32-bit FNV-1a over UTF-16 units), so similar keys get different event IDs. */
+  function fnv1a(t) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16).padStart(8, '0');
   }
   function followUpsICS(r, agreed, stamp) {
     const B = r.B, w = r.window;
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//What moved//Pipeline review//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Deals to close, ' + icsEscape(w.label)];
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//What moved//Pipeline review//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', icsFold('X-WR-CALNAME:' + icsEscape('Deals to close, ' + w.label))];
     let n = 0;
     for (const d of B.deals) {
       if (d.status !== 'open') continue;
       const ag = (agreed || {})[d.key];
-      const date = ag && ag.close ? ag.close : d.close;
-      if (!date || !(d.fc === 'commit' || d.fc === 'best' || (ag && ag.close))) continue;
-      if (w.mode !== 'all' && (date < w.start || date > w.end) && !(ag && ag.close)) continue;
+      const agClose = ag ? validIso(ag.close) : null;
+      const date = agClose || d.close;
+      if (!date || !(d.fc === 'commit' || d.fc === 'best' || agClose)) continue;
+      if (w.mode !== 'all' && (date < w.start || date > w.end) && !agClose) continue;
       const day = date.replace(/-/g, ''), next = addDays(date, 1).replace(/-/g, '');
-      L.push('BEGIN:VEVENT', 'UID:' + icsEscape(d.key.replace(/[^A-Za-z0-9]+/g, '-')) + '-' + day + '@what-moved', 'DTSTAMP:' + (stamp || '20260101T000000Z'),
+      L.push('BEGIN:VEVENT', 'UID:' + d.key.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 40) + '-' + fnv1a(d.key) + '@what-moved', 'DTSTAMP:' + (stamp || '20260101T000000Z'),
         'DTSTART;VALUE=DATE:' + day, 'DTEND;VALUE=DATE:' + next,
         icsFold('SUMMARY:' + icsEscape('Due to close: ' + d.name + ' (' + d.ownerName + ', ' + money(d.pence, r.base) + ')')),
-        icsFold('DESCRIPTION:' + icsEscape(d.stageName + ', ' + (d.fc === 'commit' ? 'commit' : d.fc === 'best' ? 'best case' : 'agreed in review') + (ag && ag.close ? '. Date agreed in the review on ' + fmtDate(ag.on || B.date) + '.' : '.') + (d.nextStep ? ' Next step: ' + d.nextStep : ''))),
+        icsFold('DESCRIPTION:' + icsEscape(d.stageName + ', ' + (d.fc === 'commit' ? 'commit' : d.fc === 'best' ? 'best case' : 'agreed in review') + (agClose ? '. Date agreed in the review on ' + fmtDate(validIso(ag.on) || B.date) + '.' : '.') + (d.nextStep ? ' Next step: ' + d.nextStep : ''))),
         'TRANSP:TRANSPARENT', 'END:VEVENT');
       n++;
     }
@@ -1664,7 +1692,7 @@ const WM = (function () {
     return JSON.stringify({
       app: 'what-moved', version: VERSION, saved: project.saved || null,
       files: (project.files || []).map(f => ({ name: f.name, text: f.text != null ? f.text : undefined, rows: f.text == null ? f.rows : undefined, date: f.date || undefined, lastModified: f.lastModified || undefined, mapping: f.mapping || undefined, order: f.order || undefined })),
-      settings: project.settings || {}, review: project.review || {}, agreed: project.agreed || {},
+      settings: project.settings || {}, review: project.review || {}, reviewDate: project.reviewDate || undefined, agreed: project.agreed || {},
     });
   }
   function readProject(text) {
@@ -1672,7 +1700,7 @@ const WM = (function () {
     try { p = JSON.parse(text); } catch (e) { throw new Error('This file is not a What moved project (it is not valid JSON).'); }
     if (!p || p.app !== 'what-moved') throw new Error('This file is not a What moved project.');
     if (!Array.isArray(p.files)) throw new Error('The project has no files in it.');
-    return { files: p.files, settings: p.settings || {}, review: p.review || {}, agreed: p.agreed || {} };
+    return { files: p.files, settings: p.settings || {}, review: p.review || {}, reviewDate: p.reviewDate || undefined, agreed: p.agreed || {} };
   }
 
   /* A stage-probability file written by the Python companion's history command. */
@@ -1696,7 +1724,7 @@ const WM = (function () {
     readTable, snapshotDateFromName, ownerKey, buildStages, stageKind, statusFromRaw, defaultSettings, quarterOf, windowFor,
     resolveSnapshot, matchDeals, compare, history, runChecks, forecast, analyse, headline, money, pounds, plural,
     movementsCSV, issuesCSV, forecastCSV, dealsCSV, ownerAgenda, ownerMessage, emlDraft, summaryMarkdown, crmUpdateCSV,
-    projectJSON, readProject, readRatesFile, promises, promiseText, weekByWeek, ownerMerges, followUpsICS, stageKeyOf, FIELDS, FIELD_ORDER, FIELD_LABEL, FLOW_ORDER, FLOW_LABEL, FLOW_SIGN, CHECKS,
+    projectJSON, readProject, readRatesFile, promises, promiseText, weekByWeek, ownerMerges, followUpsICS, stageKeyOf, validIso, fnv1a, icsFold, FIELDS, FIELD_ORDER, FIELD_LABEL, FLOW_ORDER, FLOW_LABEL, FLOW_SIGN, CHECKS,
     TEMPLATE, TARGETS_TEMPLATE, roundHalfUp, inWindow,
   };
 })();

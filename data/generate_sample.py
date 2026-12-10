@@ -23,6 +23,9 @@ person would really have on disk:
       can give you when nobody saved the weekly exports
 * data/sample/targets-2026-q4.csv
       each salesperson's quarterly target
+* data/sample/agreed-2026-11-30.json
+      what last Monday's review agreed for four deals (new close dates and
+      next steps), so the app can check whether they reached the CRM
 * data/sample/sponsors/sponsor-tracker-YYYY-MM-DD.csv
       a student society's sponsorship tracker kept in a shared spreadsheet
 
@@ -33,6 +36,7 @@ last six weekly exports and the targets in app/index.html as the app's sample.
 
 import csv
 import io
+import json
 import os
 import random
 from datetime import date, datetime, timedelta
@@ -330,7 +334,8 @@ def hubspot_rows(rows):
     out = []
     for r in sorted(rows, key=lambda r: r["id"]):
         out.append([r["id"], r["name"], r["stage"], r["amount"], r["close"].isoformat(), fmt_dt(r["created"]),
-                    r["owner"], r["account"], "Sales Pipeline", fmt_dt(r["activity"]), r["next"], r["lost"]])
+                    r["owner"], r["account"], "Renewals" if r["name"].endswith("AI coaching retainer") else "New business",
+                    fmt_dt(r["activity"]), r["next"], r["lost"]])
     return out
 
 
@@ -452,6 +457,22 @@ def history_rows(history):
     return rows
 
 
+def last_review(rows):
+    """What last Monday's review agreed for four deals, as the app saves it."""
+    by_name = {r["name"]: r for r in rows}
+    plan = [
+        ("Kestrel Logistics - AI fluency programme", {"close": "2027-01-29", "note": "Budget moves to January"}),
+        ("Millbrook Brewing - AI coaching retainer", {"close": "2027-01-29", "nextStep": "Call with their finance director"}),
+        ("Oakhurst Recruitment - AI fluency programme", {"close": "2027-01-29"}),
+        ("Rookery Games - Prompt clinic", {"nextStep": "Send a revised quote"}),
+    ]
+    agreed = {}
+    for name, entry in plan:
+        r = by_name[name]
+        agreed["id:%d" % r["id"]] = dict(entry, on="2026-11-30", name=name, owner=r["owner"])
+    return {"app": "what-moved", "kind": "agreed", "on": "2026-11-30", "agreed": agreed}
+
+
 def main():
     snapshots, history = simulate()
     weekly = os.path.join(OUT, "weekly")
@@ -469,6 +490,9 @@ def main():
     write_csv(os.path.join(OUT, "history", "opportunity-history.csv"),
               ["Opportunity ID", "Opportunity Name", "Account Name", "Opportunity Owner", "Edit Date", "Stage", "Amount",
                "Close Date", "Created Date"], history_rows(history))
+    with open(os.path.join(OUT, "agreed-2026-11-30.json"), "w", encoding="utf-8") as f:
+        json.dump(last_review(snapshots[days[-1]]), f, indent=2)
+        f.write("\n")
     write_csv(os.path.join(OUT, "targets-2026-q4.csv"), ["Owner", "Target"],
                         [[o, TARGETS_Q4[o]] for o in OWNERS])
     for monday, text in sponsor_tracker().items():

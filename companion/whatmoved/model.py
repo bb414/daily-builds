@@ -810,7 +810,8 @@ def detect_decimal_comma(values):
             comma += 1
         elif _DD1.search(s) or _DD2.search(s):
             dot += 1
-    return comma > dot
+    with_digits = len([v for v in values if _DIGIT.search(clean(v))])
+    return comma > dot and (comma >= 2 or comma == with_digits)
 
 
 _AMOUNT_EMPTY = _rx(r'^(-|–|n\/?a|none|tbc|tbd|\?|null)$', 'i')
@@ -1590,8 +1591,6 @@ def resolve_snapshot(snap, ctx):
     out = []
     for d0 in snap['deals']:
         d = dict(d0)
-        if ctx.get('pipes') is not None and d.get('pipeline') and d['pipeline'] not in ctx['pipes']:
-            continue
         d['stageKey'] = stage_key_of(d)
         st = by_stage.get(d['stageKey'])
         from_status = status_from_raw(d.get('statusRaw'))
@@ -2196,6 +2195,18 @@ _PROMISE_RANK = {'not yet': 0, 'partly': 1, 'gone': 2, 'kept': 3, 'closed': 4, '
 PROMISE_FIELD = {'close': 'close date', 'stage': 'stage', 'amount': 'amount', 'nextStep': 'next step'}
 
 
+_ISO_ONLY = _rx(r'^(\d{4})-(\d{2})-(\d{2})$')
+
+
+def valid_iso(v):
+    """A typed date that is a real day, as ISO: ISO first, then the usual UK forms (29/01/2027, 29 Jan 2027)."""
+    t = js_trim(js_str('' if v is None else v))
+    m = _ISO_ONLY.search(t)
+    if m:
+        return iso_of(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    return parse_date(t, 'dmy') if t else None
+
+
 def promises(B, agreed, ctx=None):
     """What the review agreed for each deal last time, checked against this week's
     export: did the new close date, stage, amount and next step reach the CRM?
@@ -2222,31 +2233,23 @@ def promises(B, agreed, ctx=None):
             out.append(item)
             continue
         fields = item['fields']
-        if _jt(ag.get('close')):
-            fields.append({'field': 'close', 'want': ag['close'], 'now': d.get('close') or '', 'done': d.get('close') == ag['close']})
+        close = valid_iso(ag.get('close'))
+        amount = None if ag.get('amount') is None or ag.get('amount') == '' else js_to_number(ag['amount'])
+        if close:
+            fields.append({'field': 'close', 'want': close, 'now': d.get('close') or '', 'done': d.get('close') == close})
         if _jt(ag.get('stage')):
-            fields.append({'field': 'stage', 'want': ag['stage'], 'now': d['stageName'],
+            fields.append({'field': 'stage', 'want': js_str(ag['stage']), 'now': d['stageName'],
                            'done': norm_key(d['stageName']) == norm_key(ag['stage'])})
-        if ag.get('amount') is not None and ag.get('amount') != '':
-            want = js_to_number(ag['amount'])
-            done = d.get('amount') is not None and abs(d['amount'] - want) < 0.005
-            fields.append({'field': 'amount', 'want': want, 'now': d.get('amount'), 'done': done})
+        if amount is not None and _finite(amount):
+            done = d.get('amount') is not None and abs(d['amount'] - amount) < 0.005
+            fields.append({'field': 'amount', 'want': amount, 'now': d.get('amount'), 'done': done})
         if _jt(ag.get('nextStep')):
             now, want = norm_key(d.get('nextStep')), norm_key(ag['nextStep'])
-            field = {'field': 'nextStep', 'want': ag['nextStep'], 'now': d.get('nextStep')}
-            if not now:
-                field['done'] = False
-            elif want in now:
-                field['done'] = True
-            elif 'was' not in ag:
-                pass  # the JavaScript's `done` is undefined here, so the key is absent
-            elif not _jt(ag['was']):
-                field['done'] = ag['was']
-            else:
-                was = ag['was']
-                field['done'] = isinstance(was, dict) and was.get('nextStep') is not None and now != norm_key(was['nextStep'])
-            fields.append(field)
-        done = len([f for f in fields if _jt(f.get('done'))])
+            was = ag.get('was')
+            changed = isinstance(was, dict) and was.get('nextStep') is not None and now != norm_key(was['nextStep'])
+            fields.append({'field': 'nextStep', 'want': js_str(ag['nextStep']), 'now': d.get('nextStep'),
+                           'done': bool(now) and (want in now or changed)})
+        done = len([f for f in fields if f['done']])
         item['status'] = 'noted' if not fields else 'kept' if done == len(fields) else 'partly' if done else 'not yet'
         out.append(item)
     out.sort(key=lambda it: (_PROMISE_RANK[it['status']], _u16(it['owner']), _u16(it['name'])))
@@ -2257,7 +2260,7 @@ def promise_text(item, cur=None):
     """What was agreed and is still missing from the CRM, in one sentence."""
     miss = []
     for f in item['fields']:
-        if _jt(f.get('done')):
+        if f['done']:
             continue
         if f['field'] == 'close':
             miss.append('close date ' + fmt_date(f['want']) + ' (the CRM says ' + (fmt_date(f['now']) if f['now'] else 'no date') + ')')
@@ -2290,10 +2293,11 @@ def week_by_week(dated, upto, w, fuzzy):
         c = compare(A, B, w, {'fuzzy': fuzzy})
         f = forecast(B, w, {})['total']
         weeks.append({'from': A['date'], 'to': B['date'], 'bridge': c['bridge'], 'counts': c['counts'], 'won': f['won'],
-                      'commit': f['commit'], 'best': f['best'], 'weighted': f['weightedForecast']})
+                      'commit': f['commit'], 'best': f['best'], 'weightedForecast': f['weightedForecast']})
         for p in c['pairs']:
             a, b = p['a'], p['b']
-            if not a or a['status'] != 'open' or not a.get('close') or a['close'] > B['date']:
+            # Each promised date is counted once: in the week it fell due.
+            if not a or a['status'] != 'open' or not a.get('close') or a['close'] < A['date'] or a['close'] > B['date']:
                 continue
             o = people.setdefault(a['ownerName'], {k: 0 for k in _HIT_FIELDS})
             o['due'] += 1
@@ -2332,7 +2336,21 @@ def analyse(project):
     settings = default_settings()
     settings.update(project.get('settings') or {})
     tables = [f['table'] if f.get('table') and f['table'].get('kind') else read_table(f) for f in (project.get('files') or [])]
-    snaps = [t for t in tables if t['kind'] == 'snapshot' and t['deals']]
+    all_snaps = [t for t in tables if t['kind'] == 'snapshot' and t['deals']]
+    # Pipelines (HubSpot pipelines, Salesforce record types): every one unless the user picks some.
+    pipe_count = {}
+    for s in all_snaps:
+        for d in s['deals']:
+            if d.get('pipeline'):
+                pipe_count[d['pipeline']] = pipe_count.get(d['pipeline'], 0) + 1
+    chosen = settings.get('pipelines') if _jt(settings.get('pipelines')) and len(settings['pipelines']) else None
+    pipelines = [{'name': n, 'deals': pipe_count[n], 'on': not chosen or n in chosen} for n in sorted(pipe_count, key=_u16)]
+    pipes = set(chosen) if chosen else None
+    if pipes is None:
+        snaps = all_snaps
+    else:
+        snaps = [x for x in (dict(s, deals=[d for d in s['deals'] if not d.get('pipeline') or d['pipeline'] in pipes])
+                             for s in all_snaps) if x['deals']]
     targets = dict(settings.get('targets') or {})
     for t in tables:
         if t['kind'] == 'targets':
@@ -2340,8 +2358,11 @@ def analyse(project):
                 if targets.get(k) is None:
                     targets[k] = t['targets'][k]
     warnings = []
-    if not snaps:
+    if not all_snaps:
         return {'ok': False, 'tables': tables, 'warnings': ['Add at least one CRM export to start.'], 'settings': settings}
+    if not snaps:
+        return {'ok': False, 'tables': tables, 'settings': settings, 'pipelines': pipelines,
+                'warnings': ['No deals are left in the pipelines chosen. Tick at least one pipeline under Exports.']}
     # Base currency: the user's choice, else the most common one written in the files, else GBP.
     cur_count = {}
     for s in snaps:
@@ -2389,18 +2410,8 @@ def analyse(project):
             continue
         ok = owner_key(k)
         tgt[owner_alias.get(ok) or owner_display.get(ok) or k] = targets[k]
-    # Pipelines (HubSpot pipelines, Salesforce record types): every one unless the user picks some.
-    pipe_count = {}
-    for s in snaps:
-        for d in s['deals']:
-            if d.get('pipeline'):
-                pipe_count[d['pipeline']] = pipe_count.get(d['pipeline'], 0) + 1
-    chosen = settings.get('pipelines')
-    pipelines = [{'name': n, 'deals': pipe_count[n], 'on': not _jt(chosen) or n in chosen}
-                 for n in sorted(pipe_count, key=_u16)]
-    pipes = set(chosen) if _jt(chosen) and len(chosen) else None
     ctx = {'base': base, 'rates': settings.get('rates') or {}, 'stageBy': stage_by, 'ownerDisplay': owner_display,
-           'ownerAlias': owner_alias, 'commitAt': settings.get('commitAt'), 'bestAt': settings.get('bestAt'), 'pipes': pipes}
+           'ownerAlias': owner_alias, 'commitAt': settings.get('commitAt'), 'bestAt': settings.get('bestAt')}
     resolved = [dict(s, deals=resolve_snapshot(s, ctx)) for s in sorted_snaps]
     undated = [s for s in resolved if not s.get('date')]
     if undated:
@@ -2725,17 +2736,28 @@ def ics_escape(t):
 
 
 def ics_fold(line):
-    """Folds a calendar line every 70 characters (UTF-16 units, as the JavaScript counts)."""
-    units = line.encode('utf-16-le', 'surrogatepass')
-    if len(units) <= 140:
-        return line
+    """Folds a calendar line at 75 bytes of UTF-8, never inside a character (RFC 5545)."""
     out = []
-    rest = units
-    while len(rest) > 140:
-        out.append(rest[:140].decode('utf-16-le', 'surrogatepass'))
-        rest = ' '.encode('utf-16-le') + rest[140:]
-    out.append(rest.decode('utf-16-le', 'surrogatepass'))
+    cur, size = [], 0
+    for ch in line:
+        cp = ord(ch)
+        n = 1 if cp < 0x80 else 2 if cp < 0x800 else 3 if cp < 0x10000 else 4
+        if size + n > 75:
+            out.append(''.join(cur))
+            cur, size = [' '], 1
+        cur.append(ch)
+        size += n
+    out.append(''.join(cur))
     return '\r\n'.join(out)
+
+
+def fnv1a(t):
+    """A short fingerprint of a deal key (32-bit FNV-1a over UTF-16 units), so similar keys get different event IDs."""
+    h = 0x811c9dc5
+    units = t.encode('utf-16-le', 'surrogatepass')
+    for i in range(0, len(units), 2):
+        h = ((h ^ (units[i] | units[i + 1] << 8)) * 0x01000193) & 0xffffffff
+    return '%08x' % h
 
 
 _NOT_UID = re.compile('[^A-Za-z0-9]+')
@@ -2747,23 +2769,23 @@ def follow_ups_ics(r, agreed, stamp=None):
     as all-day events with the owner and value in the title."""
     B, w = r['B'], r['window']
     L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//What moved//Pipeline review//EN', 'CALSCALE:GREGORIAN',
-         'METHOD:PUBLISH', 'X-WR-CALNAME:Deals to close, ' + ics_escape(w['label'])]
+         'METHOD:PUBLISH', ics_fold('X-WR-CALNAME:' + ics_escape('Deals to close, ' + w['label']))]
     n = 0
     for d in B['deals']:
         if d['status'] != 'open':
             continue
         ag = (agreed or {}).get(d['key'])
-        agreed_close = _jt(ag) and isinstance(ag, dict) and _jt(ag.get('close'))
-        date = ag['close'] if agreed_close else d.get('close')
-        if not date or not (d['fc'] in ('commit', 'best') or agreed_close):
+        ag_close = valid_iso(ag.get('close')) if isinstance(ag, dict) else None
+        date = ag_close or d.get('close')
+        if not date or not (d['fc'] in ('commit', 'best') or ag_close):
             continue
-        if w['mode'] != 'all' and (date < w['start'] or date > w['end']) and not agreed_close:
+        if w['mode'] != 'all' and (date < w['start'] or date > w['end']) and not ag_close:
             continue
         day, nxt = date.replace('-', ''), add_days(date, 1).replace('-', '')
         kind = 'commit' if d['fc'] == 'commit' else 'best case' if d['fc'] == 'best' else 'agreed in review'
-        when = '. Date agreed in the review on ' + fmt_date(ag.get('on') or B['date']) + '.' if agreed_close else '.'
+        when = '. Date agreed in the review on ' + fmt_date(valid_iso(ag.get('on')) or B['date']) + '.' if ag_close else '.'
         nxt_step = ' Next step: ' + d['nextStep'] if d.get('nextStep') else ''
-        L += ['BEGIN:VEVENT', 'UID:' + ics_escape(_NOT_UID.sub('-', d['key'])) + '-' + day + '@what-moved',
+        L += ['BEGIN:VEVENT', 'UID:' + _NOT_UID.sub('-', d['key'])[:40] + '-' + fnv1a(d['key']) + '@what-moved',
               'DTSTAMP:' + (stamp or '20260101T000000Z'), 'DTSTART;VALUE=DATE:' + day, 'DTEND;VALUE=DATE:' + nxt,
               ics_fold('SUMMARY:' + ics_escape('Due to close: ' + d['name'] + ' (' + d['ownerName'] + ', '
                                                + money(d['pence'], r['base']) + ')')),
@@ -2805,9 +2827,12 @@ def project_json(project):
             if _jt(f.get(k)):
                 e[k] = f[k]
         files.append(e)
-    return js_json({'app': 'what-moved', 'version': VERSION, 'saved': project.get('saved') or None, 'files': files,
-                    'settings': project.get('settings') or {}, 'review': project.get('review') or {},
-                    'agreed': project.get('agreed') or {}})
+    out = {'app': 'what-moved', 'version': VERSION, 'saved': project.get('saved') or None, 'files': files,
+           'settings': project.get('settings') or {}, 'review': project.get('review') or {}}
+    if _jt(project.get('reviewDate')):
+        out['reviewDate'] = project['reviewDate']
+    out['agreed'] = project.get('agreed') or {}
+    return js_json(out)
 
 
 def _no_constants(name):
@@ -2828,7 +2853,9 @@ def read_project(text):
     if not isinstance(p.get('files'), list):
         raise ValueError('The project has no files in it.')
     return {'files': p['files'], 'settings': p['settings'] if _jt(p.get('settings')) else {},
-            'review': p['review'] if _jt(p.get('review')) else {}, 'agreed': p['agreed'] if _jt(p.get('agreed')) else {}}
+            'review': p['review'] if _jt(p.get('review')) else {},
+            'reviewDate': p['reviewDate'] if _jt(p.get('reviewDate')) else None,
+            'agreed': p['agreed'] if _jt(p.get('agreed')) else {}}
 
 
 def read_rates_file(text):

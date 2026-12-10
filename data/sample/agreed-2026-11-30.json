@@ -1,0 +1,33 @@
+{
+  "app": "what-moved",
+  "kind": "agreed",
+  "on": "2026-11-30",
+  "agreed": {
+    "id:18240083036": {
+      "close": "2027-01-29",
+      "note": "Budget moves to January",
+      "on": "2026-11-30",
+      "name": "Kestrel Logistics - AI fluency programme",
+      "owner": "Callum Reid"
+    },
+    "id:18240062937": {
+      "close": "2027-01-29",
+      "nextStep": "Call with their finance director",
+      "on": "2026-11-30",
+      "name": "Millbrook Brewing - AI coaching retainer",
+      "owner": "Priya Natarajan"
+    },
+    "id:18240077203": {
+      "close": "2027-01-29",
+      "on": "2026-11-30",
+      "name": "Oakhurst Recruitment - AI fluency programme",
+      "owner": "Tom Whitlock"
+    },
+    "id:18240065426": {
+      "nextStep": "Send a revised quote",
+      "on": "2026-11-30",
+      "name": "Rookery Games - Prompt clinic",
+      "owner": "Aisha Kamara"
+    }
+  }
+}

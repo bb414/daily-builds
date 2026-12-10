@@ -259,6 +259,8 @@ TRACKER_DATED = (
 
 
 MILLBROOK_RETAINER = 'id:18240062937'  # Millbrook Brewing - AI coaching retainer in the sample exports
+with open(os.path.join(SAMPLE, 'agreed-2026-11-30.json'), encoding='utf-8') as _f:
+    AGREED_SAMPLE = json.load(_f)['agreed']  # what the sample review on 30 Nov agreed, as the app loads it
 AGREED_SPEC = {
     MILLBROOK_RETAINER: {'on': '2026-11-30', 'close': '2027-01-29', 'nextStep': 'Call FD'},
     'id:18240065830': {'on': '2026-12-07', 'close': '2027-02-26', 'note': 'x'},  # Pennant Housing - Team workshop day
@@ -404,6 +406,9 @@ CASES = [
         {'name': 'pipeline.xlsx', 'xlsx': base64.b64encode(make_xlsx([('2026-11-30', XLSX_WEEK1),
                                                                      ('2026-12-07', XLSX_WEEK2)])).decode('ascii')}],
         'settings': {}}),
+    ('(a) six weeks with the sample review agreed', lambda: {
+        'files': weekly(6) + [sample_file('targets-2026-q4.csv')], 'settings': {}, 'agreed': AGREED_SAMPLE,
+        'reviewDate': '2026-11-30'}),
     ('(a) six weeks with what was agreed', lambda: {
         'files': weekly(6) + [sample_file('targets-2026-q4.csv')], 'settings': {}, 'agreed': AGREED_SPEC}),
     ('(a) every kind of promise', lambda: {'files': weekly(6), 'settings': {}, 'agreed': AGREED_MIXED}),
@@ -416,6 +421,11 @@ CASES = [
     ('(c) two pipelines, empty choice', lambda: {
         'files': [text_file('hubspot-2026-11-30.csv', PIPES_A), text_file('hubspot-2026-12-07.csv', PIPES_B)],
         'settings': {'pipelines': []}}),
+    ('(c) a pipeline nobody uses', lambda: {
+        'files': [text_file('hubspot-2026-11-30.csv', PIPES_A.replace(',\n', ',Sales Pipeline\n')),
+                  text_file('hubspot-2026-12-07.csv', PIPES_B.replace(',\n', ',Sales Pipeline\n'))],
+        'settings': {'pipelines': ['Nope']}}),
+    ('(c) sample renewals only', lambda: {'files': weekly(6), 'settings': {'pipelines': ['Renewals']}}),
     ('(d) xlsx with missing and self-closing rows', lambda: {'files': [
         {'name': 'gaps.xlsx', 'xlsx': base64.b64encode(make_xlsx([('2026-11-30', XLSX_GAPS_WEEK1),
                                                                  ('2026-12-07', XLSX_GAPS_WEEK2)])).decode('ascii')}],
@@ -455,7 +465,7 @@ def summarise(input_):
     r = wm.analyse({'files': py_files(input_), 'settings': settings, 'agreed': given})
     tables = [{k: t.get(k) for k in TABLE_KEYS} for t in r['tables']]
     if not r['ok']:
-        return {'ok': False, 'warnings': r['warnings'], 'tables': tables}
+        return {'ok': False, 'warnings': r['warnings'], 'tables': tables, 'pipelines': r.get('pipelines')}
 
     def keys(lst):
         return [(x['p'] if 'p' in x and 'a' not in x else x)['key'] for x in lst]
@@ -505,7 +515,14 @@ def summarise(input_):
         'pipelines': r['pipelines'],
         'followUpsICS': wm.follow_ups_ics(r, given, '20261210T090000Z'),
         'followUpsMade': wm.follow_ups_ics(r, agreed),
-        'projectJSON': wm.project_json({'files': [f for f in input_['files'] if not f.get('xlsx')], 'settings': settings}),
+        'projectJSON': wm.project_json({'files': [f for f in input_['files'] if not f.get('xlsx')], 'settings': settings,
+                                        'reviewDate': input_.get('reviewDate'), 'agreed': given}),
+        'helpers': {
+            'fnv1a': [wm.fnv1a(d['key']) for d in r['B']['deals']],
+            'validIso': [wm.valid_iso(v) for v in ('2026-12-07', '2026-02-30', '2026-12-7', ' 2026-12-07', 20261207, None, 'soon')],
+            'icsFold': [wm.ics_fold('SUMMARY:' + d['name'] + ' £ – \U0001F680 ' + d['name'] + ' ' + d['account'])
+                        for d in r['B']['deals'][:5]],
+        },
     }
 
 
@@ -574,6 +591,12 @@ class AgreementTest(unittest.TestCase):
 
     def test_new_cases_reach_their_paths(self):
         cases = dict(CASES)
+        review = self.check('sample review', cases['(a) six weeks with the sample review agreed'])
+        self.assertEqual([p['status'] for p in review['promises']], ['not yet', 'kept', 'kept', 'closed'])
+        self.assertIn('"reviewDate":"2026-11-30"', review['projectJSON'])
+        nobody = self.check('no pipeline', cases['(c) a pipeline nobody uses'])
+        self.assertFalse(nobody['ok'])
+        self.assertEqual([p['on'] for p in nobody['pipelines']], [False, False])
         agreed = self.check('agreed', cases['(a) six weeks with what was agreed'])
         self.assertEqual([(p['key'], p['status']) for p in agreed['promises']],
                          [(MILLBROOK_RETAINER, 'not yet'), ('id:does-not-exist', 'gone')])

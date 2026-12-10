@@ -41,7 +41,7 @@ def amount(raw, decimal_comma=False):
 
 class TextTests(unittest.TestCase):
     def test_clean_collapses_odd_spaces(self):
-        self.assertEqual(wm.clean('  Acme\t Ltd  '), 'Acme Ltd')
+        self.assertEqual(wm.clean('\u00a0 Acme\t\u2007Ltd \u202f'), 'Acme Ltd')
         self.assertEqual(wm.clean(None), '')
         self.assertEqual(wm.clean(12), '12')
 
@@ -729,13 +729,30 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(wm.ics_escape('a,b;c\\d\r\ne\nf'), 'a\\,b\\;c\\\\d\\ne\\nf')
         line = 'SUMMARY:' + 'x' * 150
         folded = wm.ics_fold(line)
-        self.assertTrue(all(len(part) <= 70 for part in folded.split('\r\n')))
+        self.assertTrue(all(len(part.encode('utf-8')) <= 75 for part in folded.split('\r\n')))
         self.assertEqual(folded.replace('\r\n ', ''), line)
-        self.assertEqual(wm.ics_fold('short'), 'short')
+        self.assertEqual(wm.ics_fold('x' * 75), 'x' * 75)
+        self.assertEqual(wm.ics_fold('x' * 76), 'x' * 75 + '\r\n x')
 
-    def test_fold_counts_utf16_units_as_the_app_does(self):
-        folded = wm.ics_fold('x' * 69 + '\U0001F680' + 'y' * 5)
-        self.assertEqual(folded.split('\r\n')[0][-1], '\ud83d')
+    def test_fold_counts_utf8_bytes_and_keeps_characters_whole(self):
+        line = 'SUMMARY:' + '£' * 40 + '\U0001F680' * 10
+        folded = wm.ics_fold(line)
+        parts = folded.split('\r\n')
+        self.assertTrue(all(len(part.encode('utf-8')) <= 75 for part in parts))
+        self.assertEqual(folded.replace('\r\n ', ''), line)
+        self.assertEqual(len(parts[0].encode('utf-8')), 74)  # a third byte of £ would not fit
+
+    def test_fnv1a_fingerprint(self):
+        self.assertEqual(wm.fnv1a(''), '811c9dc5')
+        self.assertEqual(wm.fnv1a('a'), 'e40c292c')
+        self.assertEqual(wm.fnv1a('foobar'), 'bf9cf968')
+        self.assertNotEqual(wm.fnv1a('id:OPP-1'), wm.fnv1a('id:OPP 1'))
+
+    def test_valid_iso(self):
+        for good in ('2026-12-07', ' 2026-12-07 ', '2026-12-7', '07/12/2026', '7 Dec 2026', 20261207):
+            self.assertEqual(wm.valid_iso(good), '2026-12-07', good)
+        for bad in ('2026-02-30', '31/02/2026', 'soon', '', '  ', None):
+            self.assertIsNone(wm.valid_iso(bad), bad)
 
     def test_follow_ups_calendar(self):
         r = two_weeks()
@@ -745,12 +762,14 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(out['events'], 4)
         ics = out['ics']
         self.assertTrue(ics.startswith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//What moved//Pipeline review//EN\r\n'))
-        self.assertIn('X-WR-CALNAME:Deals to close, Q4 2026\r\n', ics)
-        self.assertIn('UID:id-1-20270120@what-moved\r\nDTSTAMP:20261210T090000Z\r\nDTSTART;VALUE=DATE:20270120\r\n'
-                      'DTEND;VALUE=DATE:20270121\r\n', ics)
+        self.assertIn('X-WR-CALNAME:Deals to close\\, Q4 2026\r\n', ics)
+        self.assertIn('UID:id-1-' + wm.fnv1a('id:1') + '@what-moved\r\nDTSTAMP:20261210T090000Z\r\n'
+                      'DTSTART;VALUE=DATE:20270120\r\nDTEND;VALUE=DATE:20270121\r\n', ics)
         self.assertIn('SUMMARY:Due to close: Alpha (Ann Lee\\, £1\\,000)\r\n', ics)
-        self.assertIn('DESCRIPTION:Proposal\\, best case. Date agreed in the review on 7 Dec 2\r\n 026.\r\n', ics)
+        self.assertIn('DESCRIPTION:Proposal\\, best case. Date agreed in the review on 7 Dec 2026.\r\n', ics)
         self.assertTrue(ics.endswith('END:VCALENDAR\r\n'))
+        bad = wm.follow_ups_ics(r, {'id:1': {'on': 'last week', 'close': 'soon'}}, '20261210T090000Z')
+        self.assertEqual(bad['events'], 3)  # a date that is not a date is ignored
 
 
 PIPELINE_A = ('Record ID,Deal Name,Deal Stage,Amount,Close Date,Deal owner,Pipeline\n'
@@ -813,7 +832,7 @@ class CliTests(unittest.TestCase):
             out_dir = os.path.join(tmp, 'out')
             code, out, err = self.run_cli('compare', os.path.join(weekly, 'deals-2026-11-30.csv'),
                                           os.path.join(weekly, 'deals-2026-12-07.csv'), '--agreed', project,
-                                          '--pipeline', 'Sales Pipeline', '--pipeline', 'Nowhere', '--keep-owner', 'Tom',
+                                          '--pipeline', 'New business', '--pipeline', 'Renewals', '--pipeline', 'Nowhere', '--keep-owner', 'Tom',
                                           '--out', out_dir)
             self.assertEqual(code, 0, err)
             self.assertIn('Agreed last time: 1 not yet, 1 gone.', out)

@@ -27,7 +27,7 @@ function summarise(WM, input, files) {
     decimalComma: v(t.decimalComma), rowsRead: t.rowsRead, notes: t.notes, skipped: t.skipped, missing: v(t.missing),
     mapping: v(t.mapping), auto: v(t.auto), headers: t.headers, preamble: v(t.preamble), deals: t.deals, targets: v(t.targets),
   }));
-  if (!r.ok) return { ok: false, warnings: r.warnings, tables };
+  if (!r.ok) return { ok: false, warnings: r.warnings, tables, pipelines: v(r.pipelines) };
   const fc = f => (f ? { owners: f.owners, total: f.total } : null);
   const keys = list => list.map(x => (x.p || x).key);
   const review = {};
@@ -77,7 +77,12 @@ function summarise(WM, input, files) {
     pipelines: r.pipelines,
     followUpsICS: WM.followUpsICS(r, given, '20261210T090000Z'),
     followUpsMade: WM.followUpsICS(r, agreed),
-    projectJSON: WM.projectJSON({ files: input.files.filter(f => !f.xlsx), settings }),
+    projectJSON: WM.projectJSON({ files: input.files.filter(f => !f.xlsx), settings, reviewDate: input.reviewDate, agreed: given }),
+    helpers: {
+      fnv1a: r.B.deals.map(d => WM.fnv1a(d.key)),
+      validIso: ['2026-12-07', '2026-02-30', '2026-12-7', ' 2026-12-07', 20261207, null, 'soon'].map(WM.validIso),
+      icsFold: r.B.deals.slice(0, 5).map(d => WM.icsFold('SUMMARY:' + d.name + ' £ – \u{1F680} ' + d.name + ' ' + d.account)),
+    },
   };
 }
 

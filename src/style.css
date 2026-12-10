@@ -268,7 +268,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .96rem; }
 .owner-head h3 { margin: 0; }
 .issues { list-style: none; padding: 0; margin: 0; }
 .issue { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 4px 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-.issue .sev { grid-row: 1 / span 4; border-radius: 3px; background: var(--steel); }
+.issue .sev { grid-row: 1 / span 6; border-radius: 3px; background: var(--steel); }
 .issue.high .sev { background: var(--lost); }
 .issue.medium .sev { background: var(--hazard); }
 .issue.low .sev { background: var(--steel); opacity: .6; }
@@ -280,6 +280,20 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .96rem; }
 .issue-val { text-align: right; white-space: nowrap; }
 .issue-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .issue-actions .btn[aria-pressed="true"] { background: var(--plate-3); border-color: var(--air); }
+.seg { display: inline-flex; flex-wrap: wrap; }
+.seg .btn { border-radius: 0; margin-left: -1.5px; }
+.seg .btn:first-child { border-radius: var(--r) 0 0 var(--r); margin-left: 0; }
+.seg .btn:last-child { border-radius: 0 var(--r) var(--r) 0; }
+.seg .btn[aria-pressed="true"] { position: relative; z-index: 1; color: #fff; box-shadow: inset 0 -3px 0 var(--air); }
+.link.small { font-size: .93rem; min-height: 36px; }
+.findings { grid-column: 2 / -1; list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 4px; }
+.finding { padding-left: 14px; position: relative; }
+.finding::before { content: ''; position: absolute; left: 0; top: .62em; width: 7px; height: 7px; border-radius: 2px; background: var(--steel); }
+.finding.high::before { background: var(--lost); }
+.finding.medium::before { background: var(--hazard); }
+.finding strong { font-family: var(--head); font-size: 1.06rem; font-weight: 700; }
+.chip.check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.chip.check input { width: 18px; height: 18px; accent-color: var(--air); }
 .issue.done { opacity: .55; }
 .issue.done .issue-text { text-decoration: line-through; text-decoration-color: var(--ink-3); }
 .check-key { font-size: .9rem; color: var(--ink-3); }
