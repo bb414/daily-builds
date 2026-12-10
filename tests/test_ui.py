@@ -216,6 +216,60 @@ class AppInBrowser(unittest.TestCase):
             self.assertTrue(info.value.suggested_filename.endswith("movements.csv"))
             self.assertEqual(errors, [])
 
+    def test_exported_files_open_in_the_programs_they_are_for(self):
+        import email
+        from email import policy
+        page = self.page()
+        page.click("#tab-pack")
+        with page.expect_download() as info:
+            page.click('[data-act="ics"]')
+        with open(info.value.path(), "rb") as f:
+            raw = f.read()
+        lines = raw.split(b"\r\n")
+        self.assertEqual(lines[0], b"BEGIN:VCALENDAR")
+        self.assertEqual(lines[-2], b"END:VCALENDAR")
+        self.assertTrue(all(len(l) <= 75 for l in lines), "lines must fold at 75 octets")
+        self.assertNotIn(b"\n", raw.replace(b"\r\n", b""))
+        self.assertEqual(raw.count(b"BEGIN:VEVENT"), raw.count(b"END:VEVENT"))
+        for l in lines:
+            if l.startswith(b"DTSTART"):
+                self.assertRegex(l.decode(), r"^DTSTART;VALUE=DATE:\d{8}$")
+        with page.expect_download() as info:
+            page.locator('[data-act="eml"]').first.click()
+        with open(info.value.path(), "rb") as f:
+            msg = email.message_from_binary_file(f, policy=policy.default)
+        self.assertEqual(msg["X-Unsent"], "1")
+        self.assertIn("Pipeline review", msg["Subject"])
+        body = msg.get_content()
+        self.assertTrue(body.startswith("Hi "))
+        self.assertIn("> ", body)
+
+    def test_every_control_has_a_name(self):
+        page = self.page()
+        missing = []
+        for view in ["exports", "moved", "checks", "forecast", "pack"]:
+            page.click("#tab-" + view)
+            page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+            missing += page.evaluate("""() => [...document.querySelectorAll('button, input:not([type=hidden]), select, textarea, [role=button]')]
+                .filter(e => e.offsetParent !== null || e.closest('.bridge'))
+                .filter(e => {
+                  const own = (e.getAttribute('aria-label') || e.textContent || '').trim();
+                  const lab = e.id && document.querySelector('label[for="' + e.id + '"]');
+                  return !own && !e.closest('label') && !lab && !e.getAttribute('placeholder');
+                }).map(e => e.outerHTML.slice(0, 80))""")
+        self.assertEqual(missing, [])
+
+    def test_the_same_file_twice_is_not_counted_twice(self):
+        page = self.page()
+        page.click("#tab-exports")
+        f = os.path.join(SAMPLE, "weekly", "deals-2026-12-07.csv")
+        page.set_input_files("#filePick", [f])
+        page.wait_for_selector("#toast.show")
+        page.set_input_files("#filePick", [f])
+        page.wait_for_selector("#view-exports .warnings")
+        self.assertIn("already loaded", page.inner_text("#view-exports .warnings"))
+        self.assertEqual(page.locator("#view-exports .file").count(), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

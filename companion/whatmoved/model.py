@@ -309,11 +309,22 @@ def norm_header(h):
 COMPANY_TAIL = _rx(r'\b(ltd|limited|plc|llp|llc|inc|incorporated|co|company|group|gmbh|sa|bv|pte|pty)\b\.?')
 
 
+_NORM_CACHE = {}
+
+
 def norm_key(s):
-    t = strip_accents(clean(s)).lower().replace('&', ' and ')
-    t = _NON_ALNUM.sub(' ', t)
-    t = COMPANY_TAIL.sub(' ', t)
-    return js_trim(_WS_RUN.sub(' ', t))
+    """Names and companies compared loosely; remembered, as large exports ask for the same names many times."""
+    k = '' if s is None else (s if isinstance(s, str) else js_str(s))
+    v = _NORM_CACHE.get(k)
+    if v is None:
+        t = strip_accents(clean(k)).lower().replace('&', ' and ')
+        t = _NON_ALNUM.sub(' ', t)
+        t = COMPANY_TAIL.sub(' ', t)
+        v = js_trim(_WS_RUN.sub(' ', t))
+        if len(_NORM_CACHE) > 200000:
+            _NORM_CACHE.clear()
+        _NORM_CACHE[k] = v
+    return v
 
 
 def bigrams(s):
@@ -1688,16 +1699,16 @@ def match_deals(A, B, fuzzy):
         pairs.append({'a': d, 'b': B[j], 'how': 'name'})
     threshold = 0 if fuzzy is None else fuzzy  # JavaScript compares s >= null as s >= 0
     cand = []
+    open_b = {}  # company -> unmatched B rows, in order
+    for j, e in enumerate(B):
+        if not used_b[j]:
+            open_b.setdefault(norm_key(e.get('account')), []).append(j)
     for i, d in enumerate(A):
         if used_a[i]:
             continue
-        ak = norm_key(d.get('account'))
-        for j, e in enumerate(B):
-            if used_b[j]:
-                continue
+        for j in open_b.get(norm_key(d.get('account')), []):
+            e = B[j]
             if use_ids and d.get('id') and e.get('id'):
-                continue
-            if norm_key(e.get('account')) != ak:
                 continue
             s = similarity(d.get('name'), e.get('name'))
             if s >= threshold:
@@ -2057,10 +2068,11 @@ def run_checks(B, cmp, hist, w, settings, ctx):
             add('reopened', 'low', d, 'Was ' + pa['status'] + ' last time, now open again at ' + d['stageName'] + '.',
                 'Why was it reopened?')
     # Possible duplicates among open deals: same company, very similar name.
-    seen = []
+    seen_at = {}  # company -> open deals seen so far, in order
     for d in open_:
+        seen = seen_at.setdefault(norm_key(d.get('account')), [])
         for e in seen:
-            if norm_key(e.get('account')) == norm_key(d.get('account')) and similarity(e['name'], d['name']) >= 0.85:
+            if similarity(e['name'], d['name']) >= 0.85:
                 add('duplicate', 'medium', d, 'Looks like the same deal as "' + e['name'] + '" (' + e['ownerName'] + ', '
                     + money(e['pence'], cur) + ').', 'Are these the same opportunity? If so, merge them.')
                 break

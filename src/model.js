@@ -28,9 +28,18 @@ const WM = (function () {
     return s;
   }
   const COMPANY_TAIL = /\b(ltd|limited|plc|llp|llc|inc|incorporated|co|company|group|gmbh|sa|bv|pte|pty)\b\.?/g;
+  /* Names and companies compared loosely. Remembered, because large exports ask for the same names many times. */
+  const normCache = new Map();
   function normKey(s) {
-    return stripAccents(clean(s)).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ')
-      .replace(COMPANY_TAIL, ' ').replace(/\s+/g, ' ').trim();
+    const k = s == null ? '' : String(s);
+    let v = normCache.get(k);
+    if (v === undefined) {
+      v = stripAccents(clean(k)).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ')
+        .replace(COMPANY_TAIL, ' ').replace(/\s+/g, ' ').trim();
+      if (normCache.size > 200000) normCache.clear();
+      normCache.set(k, v);
+    }
+    return v;
   }
   function bigrams(s) {
     const t = s.replace(/ /g, '');
@@ -920,16 +929,21 @@ const WM = (function () {
       pairs.push({ a: d, b: B[j], how: 'name' });
     });
     const cand = [];
+    const openB = new Map(); // company -> unmatched B rows, in order
+    B.forEach((e, j) => {
+      if (usedB[j]) return;
+      const k = normKey(e.account);
+      if (!openB.has(k)) openB.set(k, []);
+      openB.get(k).push(j);
+    });
     A.forEach((d, i) => {
       if (usedA[i]) return;
-      const ak = normKey(d.account);
-      B.forEach((e, j) => {
-        if (usedB[j]) return;
-        if (useIds && d.id && e.id) return;
-        if (normKey(e.account) !== ak) return;
+      for (const j of openB.get(normKey(d.account)) || []) {
+        const e = B[j];
+        if (useIds && d.id && e.id) continue;
         const s = similarity(d.name, e.name);
         if (s >= fuzzy) cand.push({ s, i, j });
-      });
+      }
     });
     cand.sort((x, y) => y.s - x.s || x.i - y.i || x.j - y.j);
     for (const c of cand) {
@@ -1182,15 +1196,18 @@ const WM = (function () {
       if (p.a && p.a.status !== 'open') add('reopened', 'low', d, 'Was ' + p.a.status + ' last time, now open again at ' + d.stageName + '.', 'Why was it reopened?');
     }
     // Possible duplicates among open deals: same company, very similar name.
-    const seen = [];
+    const seenAt = new Map(); // company -> open deals seen so far, in order
     for (const d of open) {
+      const ak = normKey(d.account);
+      const seen = seenAt.get(ak) || [];
       for (const e of seen) {
-        if (normKey(e.account) === normKey(d.account) && similarity(e.name, d.name) >= 0.85) {
+        if (similarity(e.name, d.name) >= 0.85) {
           add('duplicate', 'medium', d, 'Looks like the same deal as "' + e.name + '" (' + e.ownerName + ', ' + money(e.pence, cur) + ').', 'Are these the same opportunity? If so, merge them.');
           break;
         }
       }
       seen.push(d);
+      seenAt.set(ak, seen);
     }
     for (const d of B.deals) {
       if (d.status === 'won' && d.close && d.close > date) add('won-future', 'low', d, 'Marked won but the close date is ' + fmtDate(d.close) + '.', 'Should the close date be the day it was won?');

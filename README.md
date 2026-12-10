@@ -101,7 +101,7 @@ What moved is that groundwork for **sales operations and CRM analytics**: it tur
 
 **The app:** download the branch from GitHub (Code, then Download ZIP), unzip it and double-click `app/index.html`. It opens in your browser with the sample loaded. Choose **Compare your own exports** and pick this week's and last week's files, or drop them on the page. Nothing is installed and nothing is sent anywhere. Save the review from the top bar; next week, open it and add the new export.
 
-**The companion** needs Python 3.9 or later and nothing else. From the folder you unzipped:
+**The companion** needs Python 3.10 or later and nothing else. From the folder you unzipped:
 
 ```bash
 # compare two exports (or a folder of them) and write the working, notes and pack

@@ -20,7 +20,7 @@
   const state = {
     project: null, r: null, view: 'moved', sample: true,
     owner: 'all', flow: null, group: 'owner', sev: 'all', checkOwner: 'all', showDone: true,
-    agreeOpen: null, mapOpen: {}, pasteOpen: false, lastError: '',
+    agreeOpen: null, mapOpen: {}, pasteOpen: false, lastError: '', showAll: {}, bSet: new Set(),
   };
 
   /* ------------------------------------------------------------ helpers */
@@ -107,7 +107,21 @@
       state.r = { ok: false, warnings: ['Something in these files could not be read: ' + e.message], tables: [] };
       state.lastError = e.message;
     }
-    if (!state.sample) store.set(AUTOSAVE, WM.projectJSON(state.project));
+    state.bSet = state.r && state.r.ok ? new Set(state.r.B.deals) : new Set();
+    saveLocal();
+  }
+  /* A copy in this browser, written a moment after the last change so typing and ticking stay quick. */
+  let saveTimer = null;
+  function saveLocal() {
+    if (state.sample) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => store.set(AUTOSAVE, WM.projectJSON(state.project)), 700);
+  }
+  /* Long lists show their first rows, biggest first, with a button for the rest. */
+  let CAP = 40;
+  function capped(list, key) { return state.showAll[key] || list.length <= CAP ? list : list.slice(0, CAP); }
+  function moreButton(list, key, what) {
+    return !state.showAll[key] && list.length > CAP ? '<button type="button" class="btn small ghost more" data-act="show-all" data-key="' + esc(key) + '">Show all ' + list.length + ' ' + esc(what) + '</button>' : '';
   }
   function setProject(p, isSample) {
     state.project = p;
@@ -137,6 +151,11 @@
     if (!files.length) return;
     const added = [], problems = [];
     let projectLoaded = false, ratesApplied = 0;
+    const size = files.reduce((t, f) => t + f.size, 0);
+    if (size > 1500000) {
+      toast('Reading ' + plural(files.length, 'file'), Math.round(size / 1048576) + ' MB: this takes a moment for exports this size.');
+      await new Promise(res => setTimeout(res, 40));
+    }
     for (const f of files) {
       const lower = f.name.toLowerCase();
       try {
@@ -157,6 +176,8 @@
         } else {
           const text = await decodeText(f);
           if (!text.trim()) { problems.push(f.name + ' is empty.'); continue; }
+          const already = (state.sample ? [] : state.project.files).concat(added).some(x => x.name === f.name && x.text === text);
+          if (already) { problems.push(f.name + ' is already loaded, so it was not added again.'); continue; }
           added.push({ name: f.name, text, lastModified: localISO(f.lastModified) });
         }
       } catch (e) {
@@ -302,7 +323,7 @@
   function markSent(o) {
     const st = state.project.settings;
     st.notesSent = Object.assign({}, st.notesSent, { [o]: state.r.B.date });
-    if (!state.sample) store.set(AUTOSAVE, WM.projectJSON(state.project));
+    saveLocal();
     render();
   }
   function openIssues() {
@@ -548,7 +569,7 @@
       '<button type="button" class="chip" data-' + attr + '="' + esc(o) + '" aria-pressed="' + (current === o ? 'true' : 'false') + '">' + esc(o === 'all' ? 'Everyone' : o) + '</button>').join('') + '</div>';
   }
 
-  function moveRow(p, r) {
+  function moveRow(p, r, animate) {
     const a = p.a, b = p.b, d = b || a;
     const showDelta = ['increased', 'decreased'].indexOf(p.flow) >= 0;
     let what = esc(p.text);
@@ -557,7 +578,7 @@
     const stage = a && b && a.stageName !== b.stageName ? esc(a.stageName) + '<span class="arrow">→</span>' + esc(b.stageName) : esc(d.stageName);
     const ag0 = (state.project.agreed || {})[d.key];
     const ag = ag0 && (!ag0.on || ag0.on === r.B.date) ? ag0 : null;
-    let html = '<li class="move rise" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
+    let html = '<li class="move' + (animate ? ' rise' : '') + '" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
       '<div class="move-val"><span class="num">' + esc(money(d.pence)) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(windowShort(r)) + ' ' + esc(signed(p.delta)) : '') + '</span></div>' +
       '<div class="move-what">' + what + '</div>';
     if (ag) html += '<div class="move-what agreed-note">Agreed in review: ' + esc(agreedText(ag)) + '</div>';
@@ -611,7 +632,7 @@
       any = true;
       const sum = list.reduce((s, p) => s + Math.abs(p.delta), 0);
       parts.push('<div class="flow-group"><div class="flow-head"><span class="tag ' + f + '">' + esc(WM.FLOW_LABEL[f]) + '</span><h3>' + esc(plural(list.length, 'deal')) + ', ' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(sum)) + '</h3><span class="muted small">' + esc(flowHelp(f, r)) + '</span></div><ul class="moves">' +
-        list.map(p => moveRow(p, r)).join('') + '</ul></div>');
+        capped(list, 'flow:' + f + ':' + state.owner).map((p, k) => moveRow(p, r, k < 12)).join('') + '</ul>' + moreButton(list, 'flow:' + f + ':' + state.owner, WM.FLOW_LABEL[f].toLowerCase() + ' deals') + '</div>');
     });
     if (!any) parts.push('<p class="empty-state">Nothing ' + (state.owner === 'all' ? '' : 'for ' + esc(state.owner) + ' ') + 'moved in ' + esc(r.window.label) + ' between these two exports.</p>');
     parts.push('</section>');
@@ -682,7 +703,7 @@
     if (!items.length) return '';
     items.sort((x, y) => y.v - x.v);
     return '<section class="section enter" style="--d:160ms"><details class="fold"><summary><h3>Other changes this week</h3><span class="muted">' + plural(items.length, 'change') + ' that did not move the ' + esc(r.window.label) + ' total: later deals, stage moves and owner changes</span></summary><div class="fold-body"><ul class="other-list">' +
-      items.map(x => '<li>' + x.html + '</li>').join('') + '</ul></div></details></section>';
+      capped(items, 'other').map(x => '<li>' + x.html + '</li>').join('') + '</ul>' + moreButton(items, 'other', 'changes') + '</div></details></section>';
   }
 
   /* ------------------------------------------------------------ 3. deal checks */
@@ -706,28 +727,32 @@
     const groups = new Map();
     list.forEach(i => { const g = state.group === 'owner' ? i.owner : i.title; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); });
     const keys = [...groups.keys()].sort((a, b) => groups.get(b).filter(i => i.severity === 'high').length - groups.get(a).filter(i => i.severity === 'high').length || groups.get(b).length - groups.get(a).length || (a < b ? -1 : 1));
+    let shown = 0;
     keys.forEach(g => {
       const items = groups.get(g);
       const open = items.filter(i => !rev[i.id]).length;
       // Within a person, every finding about one deal sits together.
       const byDeal = new Map();
       items.forEach(i => { const k = state.group === 'owner' ? i.key : i.id; if (!byDeal.has(k)) byDeal.set(k, []); byDeal.get(k).push(i); });
+      const grps = [...byDeal.values()];
+      CAP = keys.length > 6 ? 10 : 40;
       parts.push('<section class="owner-block"><div class="owner-head"><h3>' + esc(g) + '</h3><span class="muted">' + open + ' of ' + items.length + ' still to deal with</span></div><ul class="issues">' +
-        [...byDeal.values()].map(grp => issueRow(grp, r, rev)).join('') + '</ul></section>');
+        capped(grps, 'checks:' + g).map(grp => issueRow(grp, r, rev, shown++ < 12)).join('') + '</ul>' + moreButton(grps, 'checks:' + g, 'deals') + '</section>');
+      CAP = 40;
     });
     parts.push('<p class="check-key">Red: urgent, it changes this window’s numbers. Yellow: worth asking. Grey: tidy-up. Thresholds such as how many quiet days count as gone quiet are under Exports, Window, currency and checks.</p>');
     return parts.join('');
   }
 
-  function issueRow(grp, r, rev) {
+  function issueRow(grp, r, rev, animate) {
     const first = grp[0], d = first.deal;
     const ids = grp.map(i => i.id).join(' ');
     const states = grp.map(i => rev[i.id]);
     const st = states.every(x => x && x === states[0]) ? states[0] : states.some(x => x) ? 'mixed' : null;
     const sev = grp.some(i => i.severity === 'high') ? 'high' : grp.some(i => i.severity === 'medium') ? 'medium' : 'low';
     const btn = (val, label) => '<button type="button" class="btn small" data-act="review" data-ids="' + esc(ids) + '" data-val="' + val + '" aria-pressed="' + (st === val ? 'true' : 'false') + '">' + label + '</button>';
-    const inB = r.B.deals.indexOf(d) >= 0;
-    let html = '<li class="issue rise ' + sev + (st && st !== 'mixed' ? ' done' : '') + '" data-key="' + esc(d.key) + '"><span class="sev" aria-hidden="true"></span>' +
+    const inB = state.bSet.has(d);
+    let html = '<li class="issue' + (animate ? ' rise' : '') + ' ' + sev + (st && st !== 'mixed' ? ' done' : '') + '" data-key="' + esc(d.key) + '"><span class="sev" aria-hidden="true"></span>' +
       '<div><div class="issue-deal">' + esc(d.name) + (st && st !== 'mixed' ? ' <span class="muted small">(' + esc({ discussed: 'discussed', fixed: 'fixed in the CRM', ok: 'not an issue' }[st]) + ')</span>' : '') + '<span class="sr">, ' + sev + '</span></div>' +
       '<div class="move-sub">' + (state.group === 'owner' ? '' : esc(first.owner) + ' \u00b7 ') + esc(d.stageName) + (d.close ? ' \u00b7 closes ' + esc(fd(d.close)) : '') + '</div></div>' +
       '<div class="issue-val num">' + esc(money(d.pence)) + '</div><ul class="findings">' +
@@ -844,11 +869,18 @@
     const prow = (n, o, strong) => '<tr><td data-l="Person">' + (strong ? '<strong>' + esc(n) + '</strong>' : esc(n)) + '</td><td class="num" data-l="Target">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td><td class="num" data-l="Won">' + esc(money(o.won)) + '</td><td class="num" data-l="Commit">' + esc(money(o.commit)) + '</td><td class="num" data-l="Best case">' + esc(money(o.best)) + '</td><td class="num" data-l="Gap">' + (o.gap != null ? esc(money(o.gap)) : '') + '</td></tr>';
     parts.push('<h4>Forecast</h4><table class="tbl stack"><thead><tr><th>Person</th><th class="num">Target</th><th class="num">Won</th><th class="num">Commit</th><th class="num">Best case</th><th class="num">Gap</th></tr></thead><tbody>' +
       Object.keys(r.forecastB.owners).sort().map(n => prow(n, r.forecastB.owners[n])).join('') + prow('Team', t, true) + '</tbody></table>');
+    if (r.promises && r.promises.length) {
+      const counted = r.promises.filter(p => ['kept', 'partly', 'not yet'].indexOf(p.status) >= 0);
+      parts.push('<h4>Agreed at the last review (' + esc(fd(r.promises[0].on)) + ')</h4><p>' + counted.filter(p => p.status === 'kept').length + ' of ' + counted.length + ' changes are now in the CRM.</p><ul class="agenda">' +
+        r.promises.map(p => '<li><strong>' + esc(p.name) + '</strong> (' + esc(p.owner) + '): ' + esc(PROMISE_TAG[p.status][1]) + (p.status === 'not yet' || p.status === 'partly' ? '. ' + esc(WM.promiseText(p, base())) : '.') + '</li>').join('') + '</ul>');
+    }
     r.owners.forEach(o => {
-      const items = WM.ownerAgenda(r, o, rev);
-      if (!items.length) return;
+      const all = WM.ownerAgenda(r, o, rev);
+      if (!all.length) return;
+      const items = all.slice(0, 30);
       parts.push('<div class="owner-pack"><h4>' + esc(o) + '</h4><ol class="agenda">' + items.map(it => '<li><strong>' + esc(it.deal.name) + '</strong> <span class="muted">(' + esc(money(it.deal.pence)) + ', ' + esc(it.deal.stageName) + (it.deal.close ? ', closing ' + esc(fd(it.deal.close)) : '') + ')</span><br>' +
-        it.lines.map(esc).join('<br>') + (it.questions.length ? '<br><span class="q">Ask: ' + it.questions.map(esc).join(' ') + '</span>' : '') + '</li>').join('') + '</ol></div>');
+        it.lines.map(esc).join('<br>') + (it.questions.length ? '<br><span class="q">Ask: ' + it.questions.map(esc).join(' ') + '</span>' : '') + '</li>').join('') + '</ol>' +
+        (all.length > items.length ? '<p class="muted">and ' + (all.length - items.length) + ' more, smaller deals: every one is in ' + esc(o.split(' ')[0]) + '\u2019s note and the checks CSV.</p>' : '') + '</div>');
     });
     return parts.join('');
   }
@@ -859,7 +891,7 @@
     const counted = list.filter(p => p.status !== 'noted' && p.status !== 'closed' && p.status !== 'gone');
     const kept = counted.filter(p => p.status === 'kept').length;
     const on = list[0].on;
-    return '<section class="section enter" style="--d:70ms"><div class="section-head"><h3>Agreed at the last review</h3><p class="muted">' + esc(fd(on)) + '</p></div>' +
+    return '<section class="section enter no-print" style="--d:70ms"><div class="section-head"><h3>Agreed at the last review</h3><p class="muted">' + esc(fd(on)) + '</p></div>' +
       '<p class="lede">' + (counted.length ? '<strong>' + kept + ' of ' + counted.length + '</strong> changes agreed then are now in the CRM' + (kept < counted.length ? '; the rest are on this week\u2019s list of deal checks.' : '.') : 'Nothing agreed then needed a change in the CRM.') + '</p>' +
       '<ul class="moves">' + list.map(p => '<li class="move"><div><div class="move-name">' + esc(p.name) + '</div><div class="move-sub">' + esc(p.owner) + '</div></div><div class="move-val"><span class="tag ' + PROMISE_TAG[p.status][0] + '">' + esc(PROMISE_TAG[p.status][1]) + '</span></div>' +
         '<div class="move-what">' + esc(p.status === 'kept' ? 'Done: ' + p.fields.map(f => ({ close: 'close date ' + fd(f.want), stage: 'stage ' + f.want, amount: 'amount ' + money(WM.roundHalfUp(f.want * 100)), nextStep: 'next step' })[f.field]).join(', ') + '.'
@@ -883,12 +915,12 @@
       '<div class="pack-action"><h3>Save this review</h3><p>One file with the exports, your settings, what was dealt with and what was agreed. Open it next week and add the new export.</p><button type="button" class="btn" data-act="save-project">Save the review</button></div>' +
       '</div>');
     if (r.promises && r.promises.length) parts.push(promiseSection(r));
-    parts.push('<section class="section enter" style="--d:90ms"><div class="section-head"><h3>A note to each person</h3><p class="muted">' + (open ? plural(open, 'check') + ' not yet dealt with go into the notes' : 'Every check is dealt with; notes cover what moved') + '</p></div><ul class="email-list">' +
+    parts.push('<section class="section enter no-print" style="--d:90ms"><div class="section-head"><h3>A note to each person</h3><p class="muted">' + (open ? plural(open, 'check') + ' not yet dealt with go into the notes' : 'Every check is dealt with; notes cover what moved') + '</p></div><ul class="email-list">' +
       owners.map(o => '<li><span><strong>' + esc(o) + '</strong> <span class="muted small">' + esc(plural(WM.ownerAgenda(r, o, state.project.review).length, 'deal')) + ' to talk about</span>' + (noteSent(o) ? ' <span class="tag won">Sent</span>' : '') + '</span>' +
         '<span class="drop-actions" style="margin:0"><input type="text" inputmode="email" placeholder="Email address (optional)" value="' + esc(emails[o] || '') + '" data-email="' + esc(o) + '" aria-label="Email address for ' + esc(o) + '">' +
         '<button type="button" class="btn small" data-act="copy-note" data-owner="' + esc(o) + '">Copy note</button><button type="button" class="btn small" data-act="eml" data-owner="' + esc(o) + '">Email draft (.eml)</button></span></li>').join('') +
       '</ul><p class="help">An .eml file opens in Outlook or Apple Mail as a draft ready to send. Addresses stay in your saved review, not in the files.</p></section>');
-    parts.push('<section class="section enter" style="--d:130ms"><div class="section-head"><h3>The pack</h3><p class="muted">This is what prints</p></div><div class="plate pack-preview">' + packHTML(r) + '</div></section>');
+    parts.push('<section class="section enter"><div class="section-head no-print"><h3>The pack</h3><p class="muted">This is what prints</p></div><div class="plate pack-preview">' + packHTML(r) + '</div></section>');
     return parts.join('');
   }
 
@@ -996,6 +1028,7 @@
         break;
       }
       case 'flow-clear': state.flow = null; render(); break;
+      case 'show-all': state.showAll[t.getAttribute('data-key')] = true; render(); break;
       case 'keep-owner': mutateSettings(st => { st.ownerKeep = (st.ownerKeep || []).concat([t.getAttribute('data-name')]); }); break;
       case 'unkeep-owners': mutateSettings(st => { delete st.ownerKeep; }); break;
       case 'agree-open': state.agreeOpen = state.agreeOpen === t.getAttribute('data-key') ? null : t.getAttribute('data-key'); render(); { const f = $('form.agree input'); if (f) f.focus(); } break;
@@ -1007,7 +1040,7 @@
         const before = openIssues().length;
         const all = ids.every(id => state.project.review[id] === val);
         ids.forEach(id => { if (all) delete state.project.review[id]; else state.project.review[id] = val; });
-        recompute(); render();
+        saveLocal(); render();
         if (before > 0 && openIssues().length === 0) {
           const bar = $('.progress-bar');
           if (bar && !reduceMotion) bar.classList.add('done-flash');
@@ -1123,7 +1156,7 @@
     }
     if (t.hasAttribute('data-email')) {
       state.project.settings.ownerEmails = Object.assign({}, state.project.settings.ownerEmails, { [t.getAttribute('data-email')]: t.value.trim() });
-      if (!state.sample) store.set(AUTOSAVE, WM.projectJSON(state.project));
+      saveLocal();
       return;
     }
     if (t.hasAttribute('data-set-ui')) { state[t.getAttribute('data-set-ui')] = t.value; render(); return; }

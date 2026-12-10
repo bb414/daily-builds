@@ -130,6 +130,12 @@ def print_report(r, out=None):
     out = out or sys.stdout
     cur, b, counts, w = r['base'], r['cmp']['bridge'], r['cmp']['counts'], r['window']
     A, B = r['A'], r['B']
+    for t in r['tables']:
+        if t.get('kind') == 'snapshot' and not t.get('deals'):
+            why = ', '.join(t.get('missing') or []) or 'deal rows'
+            print('Not read as an export: %s has no deals (no column found for %s).' % (t['name'], why), file=out)
+        elif t.get('kind') == 'empty':
+            print('Not read as an export: %s has nothing in it.' % t['name'], file=out)
     if A:
         print('Comparing %s (%s) with %s (%s)' % (A['name'], wm.fmt_date(A['date']), B['name'], wm.fmt_date(B['date'])),
               file=out)
