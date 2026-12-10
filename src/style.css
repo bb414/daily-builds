@@ -81,7 +81,7 @@ button { font: inherit; color: inherit; }
 .bar-actions { display: flex; gap: 8px; }
 
 /* ---------- hero */
-.hero { position: relative; max-width: var(--max); margin: 0 auto; padding: clamp(24px, 4vw, 56px) var(--gut) 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: clamp(16px, 3vw, 40px); align-items: end; }
+.hero { position: relative; max-width: var(--max); margin: 0 auto; padding: clamp(20px, 3.4vw, 44px) var(--gut) 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: clamp(16px, 3vw, 40px); align-items: end; }
 .hero-copy { padding-bottom: clamp(28px, 4vw, 60px); }
 h1 { font: 800 clamp(5rem, 12.5vw, 10.4rem)/.8 var(--head); letter-spacing: -.01em; margin: 0 0 .28em; }
 .h1-a { display: block; color: var(--ink); }
@@ -99,7 +99,7 @@ h1 { font: 800 clamp(5rem, 12.5vw, 10.4rem)/.8 var(--head); letter-spacing: -.01
 .hero-note { font-size: .92rem; color: var(--ink-3); max-width: 34em; margin: 0; }
 .hero-art { position: relative; align-self: stretch; display: flex; align-items: flex-end; min-height: 360px; margin-right: calc(-1 * var(--gut)); }
 /* The room fades into the dark at its top and left edges, as if only the lamp lights it. */
-.scene { width: 100%; height: auto; display: block;
+.scene { width: 100%; height: min(600px, 47vw); display: block;
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14%), linear-gradient(to bottom, transparent 0, #000 16%);
   -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, #000 14%), linear-gradient(to bottom, transparent 0, #000 16%); mask-composite: intersect; }
 .layer { will-change: transform; }
@@ -248,7 +248,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .96rem; }
 .move-val .delta { font-size: .88rem; }
 .move-what { grid-column: 1 / -1; color: var(--ink); font-size: .95rem; }
 .move-what .arrow { color: var(--ink-3); padding: 0 .3em; }
-.move-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.move-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.move-actions .link { min-height: 32px; padding: 4px 0; }
 .other-list { list-style: none; padding: 0; margin: 0; }
 .other-list li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
 .agree { grid-column: 1 / -1; margin-top: 10px; padding: 14px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--r); transform-origin: top left; }
@@ -362,6 +363,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .96rem; }
   .hero { grid-template-columns: 1fr; }
   .hero-copy { padding-bottom: 8px; }
   .hero-art { min-height: 0; }
+  .scene { height: auto; aspect-ratio: 680 / 600; }
   .cols { grid-template-columns: 1fr; }
   .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .figure:nth-child(3) { padding-left: 0; border-left: 0; }
@@ -389,6 +391,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .96rem; }
   .figures { grid-template-columns: 1fr; }
   .figure, .figure + .figure { padding-left: 0; border-left: 0; }
   .figure + .figure { border-top: 1px solid var(--line); }
+  .btn.small, .chip, .link.small, .link, .move-actions .link { min-height: 44px; }
   .tbl.stack thead { display: none; }
   .tbl.stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .tbl.stack td { border: 0; padding: 2px 0; }

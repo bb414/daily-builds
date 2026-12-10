@@ -279,10 +279,13 @@
       const h = WM.headline(r);
       sub.moved = h && h.biggestOut ? money(h.biggestOut.value) + ' ' + ({ pushed: 'pushed out', won: 'won', lost: 'lost', gone: 'gone', decreased: 'cut' })[h.biggestOut.flow] : (r.A ? 'Nothing left' : 'Needs last week');
       const open = openIssues().length;
-      sub.checks = open ? plural(open, 'deal check') + ' open' : 'All dealt with';
+      const openDeals = new Set(openIssues().map(i => i.key)).size;
+      sub.checks = open ? plural(open, 'check') + ' on ' + plural(openDeals, 'deal') : 'All dealt with';
       const t = r.forecastB.total;
       sub.forecast = t.target != null ? money(t.bestForecast) + ' of ' + money(t.targetPence) : money(t.weightedForecast) + ' weighted';
-      sub.pack = plural(r.owners.filter(o => o !== 'No owner').length, 'owner') + ' to brief';
+      const people = r.owners.filter(o => o !== 'No owner');
+      const sent = people.filter(o => noteSent(o)).length;
+      sub.pack = sent ? sent + ' of ' + plural(people.length, 'note') + ' sent' : plural(people.length, 'person', 'people') + ' to brief';
     } else {
       sub.exports = 'Add your files'; sub.moved = sub.checks = sub.forecast = sub.pack = 'Waiting for exports';
     }
@@ -292,6 +295,16 @@
     t1.innerHTML = 'Exports' + (warn ? '<span class="dot" title="Something to check"></span>' : '');
   }
 
+  function noteSent(o) {
+    const s = (state.project.settings || {}).notesSent || {};
+    return state.r && state.r.B && s[o] === state.r.B.date;
+  }
+  function markSent(o) {
+    const st = state.project.settings;
+    st.notesSent = Object.assign({}, st.notesSent, { [o]: state.r.B.date });
+    if (!state.sample) store.set(AUTOSAVE, WM.projectJSON(state.project));
+    render();
+  }
   function openIssues() {
     const r = state.r;
     if (!r || !r.ok) return [];
@@ -327,9 +340,13 @@
     }
     if (r.warnings && r.warnings.length) parts.push('<ul class="warnings section">' + r.warnings.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul>');
     parts.push('<section class="section"><div class="section-head"><h3>Files read</h3>' + (r.ok && r.A ? '<p class="muted">Comparing <strong>' + esc(fd(r.A.date)) + '</strong> with <strong>' + esc(fd(r.B.date)) + '</strong></p>' : '') + '</div>');
-    parts.push('<ul class="files">');
+    const main = [], earlier = [];
     r.tables.forEach((t, i) => {
-      const f = p.files[i];
+      const isFrom = r.ok && r.A && r.A.name === t.name, isTo = r.ok && r.B && r.B.name === t.name;
+      (t.kind === 'snapshot' && t.deals.length && !isFrom && !isTo && !state.mapOpen[i] ? earlier : main).push(i);
+    });
+    const fileRow = i => {
+      const t = r.tables[i], f = p.files[i];
       const isFrom = r.ok && r.A && r.A.name === t.name, isTo = r.ok && r.B && r.B.name === t.name;
       const cls = t.kind === 'targets' ? 'targets' : t.kind !== 'snapshot' || !t.deals.length ? 'bad' : isTo ? 'is-to' : isFrom ? 'is-from' : '';
       let meta = '';
@@ -340,15 +357,19 @@
         if (t.missing && t.missing.length) meta += '<br><strong class="t-pushed">No column found for ' + esc(t.missing.join(', ')) + '.</strong> Pick it under Columns.';
       } else meta = 'Nothing to read in this file.';
       const role = isTo ? '<span class="pill-role">This week</span>' : isFrom ? '<span class="pill-role">Last week</span>' : '';
-      parts.push('<li class="file rise ' + cls + '" style="--d:' + (i * 40) + 'ms"><div><div class="file-name">' + role + esc(t.name) + '</div><div class="file-meta">' + meta + '</div></div>' +
+      return ('<li class="file rise ' + cls + '" style="--d:' + (i * 40) + 'ms"><div><div class="file-name">' + role + esc(t.name) + '</div><div class="file-meta">' + meta + '</div></div>' +
         '<div class="file-tools">' +
         (t.kind === 'snapshot' ? '<label class="field"><span class="sr">Date this export was taken</span><input type="date" value="' + esc(t.date || '') + '" data-file-date="' + i + '" aria-label="Date ' + esc(t.name) + ' was taken"></label>' +
           '<button type="button" class="btn small" data-act="map-toggle" data-i="' + i + '" aria-expanded="' + (state.mapOpen[i] ? 'true' : 'false') + '">Columns</button>' : '') +
         '<button type="button" class="btn small ghost" data-act="remove-file" data-i="' + i + '" aria-label="Remove ' + esc(t.name) + '">Remove</button></div>' +
         (state.mapOpen[i] && t.kind === 'snapshot' ? '<div class="file-detail unfold">' + mappingPanel(t, f, i) + '</div>' : '') +
         '</li>');
-    });
-    parts.push('</ul>');
+    };
+    parts.push('<ul class="files">' + main.map(fileRow).join('') + '</ul>');
+    if (earlier.length) {
+      const ds = earlier.map(i => r.tables[i].date).filter(Boolean).sort();
+      parts.push('<details class="fold" style="margin-top:12px"><summary><h3>' + plural(earlier.length, 'earlier export') + '</h3><span class="muted">' + (ds.length ? esc(fd(ds[0], false)) + ' to ' + esc(fd(ds[ds.length - 1])) + ', ' : '') + 'used for history: pushes, time in stage and week by week</span></summary><div class="fold-body"><ul class="files">' + earlier.map(fileRow).join('') + '</ul></div></details>');
+    }
     if (r.ok && r.snapshots.length >= 2) {
       const opts = sel => r.snapshots.filter(s => s.date).map(s => '<option value="' + esc(s.name) + '"' + (s.name === sel ? ' selected' : '') + '>' + esc(fd(s.date) + ' · ' + s.name) + '</option>').join('');
       parts.push('<div class="pick-pair"><label class="field">Last week (compare from)<select data-set="from">' + opts(r.A ? r.A.name : '') + '</select></label>' +
@@ -532,18 +553,20 @@
     const showDelta = ['increased', 'decreased'].indexOf(p.flow) >= 0;
     let what = esc(p.text);
     if (showDelta) what = 'Value ' + (p.delta > 0 ? 'up' : 'down') + ' from ' + esc(money(a.pence)) + ' to ' + esc(money(b.pence));
+    if (p.flow === 'lost') what = 'Lost' + (b.close ? ' on ' + esc(fd(b.close)) : '') + (b.lossReason ? '. Reason given: ' + esc(b.lossReason) : '. No reason recorded');
     const stage = a && b && a.stageName !== b.stageName ? esc(a.stageName) + '<span class="arrow">→</span>' + esc(b.stageName) : esc(d.stageName);
     const ag0 = (state.project.agreed || {})[d.key];
     const ag = ag0 && (!ag0.on || ag0.on === r.B.date) ? ag0 : null;
     let html = '<li class="move rise" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
-      '<div class="move-val"><span class="num">' + esc(money(d.pence)) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(signed(p.delta)) + ' to window' : '') + '</span></div>' +
+      '<div class="move-val"><span class="num">' + esc(money(d.pence)) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(windowShort(r)) + ' ' + esc(signed(p.delta)) : '') + '</span></div>' +
       '<div class="move-what">' + what + '</div>';
     if (ag) html += '<div class="move-what agreed-note">Agreed in review: ' + esc(agreedText(ag)) + '</div>';
-    if (b) html += '<div class="move-actions"><button type="button" class="btn small" data-act="agree-open" data-key="' + esc(d.key) + '" aria-expanded="' + (state.agreeOpen === d.key ? 'true' : 'false') + '">' + (ag ? 'Change what was agreed' : 'Agree a change') + '</button></div>';
+    if (b && b.status === 'open') html += '<div class="move-actions"><button type="button" class="link small" data-act="agree-open" data-key="' + esc(d.key) + '" aria-expanded="' + (state.agreeOpen === d.key ? 'true' : 'false') + '">' + (ag ? 'Change what was agreed' : 'Agree a change') + '</button></div>';
     if (b && state.agreeOpen === d.key) html += agreeForm(b, r);
     return html + '</li>';
   }
 
+  function windowShort(r) { return /^(quarter|next-quarter)$/.test(r.window.mode) ? r.window.label.split(' ')[0] + ':' : 'Window:'; }
   function agreedText(ag) {
     const bits = [];
     if (ag.close) bits.push('close ' + fd(ag.close));
@@ -787,8 +810,8 @@
     if (r.forecastA) {
       const a = r.forecastA.total;
       const lines = [['Won', 'won'], ['Commit', 'commit'], ['Best case', 'best'], ['Pipeline', 'pipeline'], ['Won and commit', 'commitForecast'], ['With best case', 'bestForecast'], ['Weighted', 'weightedForecast']];
-      parts.push('<section class="section enter" style="--d:180ms"><div class="section-head"><h3>Since last week</h3><p class="muted">' + esc(fd(r.A.date)) + ' to ' + esc(fd(r.B.date)) + ', same window</p></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Line</th><th class="num" scope="col">Last week</th><th class="num" scope="col">This week</th><th class="num" scope="col">Change</th></tr></thead><tbody>' +
-        lines.map(([l, k]) => { const d = t[k] - a[k]; return '<tr><td>' + l + '</td><td class="num">' + esc(money(a[k])) + '</td><td class="num">' + esc(money(t[k])) + '</td><td class="num ' + (d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'muted') + '">' + (d ? esc(signed(d)) : 'no change') + '</td></tr>'; }).join('') +
+      parts.push('<section class="section enter" style="--d:180ms"><div class="section-head"><h3>Since last week</h3><p class="muted">' + esc(fd(r.A.date)) + ' to ' + esc(fd(r.B.date)) + ', same window</p></div><div class="tbl-wrap"><table class="tbl stack"><thead><tr><th scope="col">Line</th><th class="num" scope="col">Last week</th><th class="num" scope="col">This week</th><th class="num" scope="col">Change</th></tr></thead><tbody>' +
+        lines.map(([l, k]) => { const d = t[k] - a[k]; return '<tr><td data-l="Line">' + l + '</td><td class="num" data-l="Last week">' + esc(money(a[k])) + '</td><td class="num" data-l="This week">' + esc(money(t[k])) + '</td><td class="num ' + (d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'muted') + '" data-l="Change">' + (d ? esc(signed(d)) : 'no change') + '</td></tr>'; }).join('') +
         '</tbody></table></div></section>');
     }
     const wk = r.weekly;
@@ -818,9 +841,9 @@
         WM.FLOW_ORDER.filter(f => b[f]).map(f => '<tr><td>' + esc(WM.FLOW_LABEL[f]) + ' (' + plural(r.cmp.counts[f], 'deal') + ')</td><td class="num">' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(b[f])) + '</td></tr>').join('') +
         '<tr><td><strong>End</strong></td><td class="num"><strong>' + esc(money(b.end)) + '</strong></td></tr></tbody></table>');
     }
-    parts.push('<h4>Forecast</h4><table class="tbl"><thead><tr><th>Person</th><th class="num">Target</th><th class="num">Won</th><th class="num">Commit</th><th class="num">Best case</th><th class="num">Gap</th></tr></thead><tbody>' +
-      Object.keys(r.forecastB.owners).sort().map(n => { const o = r.forecastB.owners[n]; return '<tr><td>' + esc(n) + '</td><td class="num">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td><td class="num">' + esc(money(o.won)) + '</td><td class="num">' + esc(money(o.commit)) + '</td><td class="num">' + esc(money(o.best)) + '</td><td class="num">' + (o.gap != null ? esc(money(o.gap)) : '') + '</td></tr>'; }).join('') +
-      '<tr><td><strong>Team</strong></td><td class="num">' + (t.target != null ? esc(money(t.targetPence)) : '') + '</td><td class="num">' + esc(money(t.won)) + '</td><td class="num">' + esc(money(t.commit)) + '</td><td class="num">' + esc(money(t.best)) + '</td><td class="num">' + (t.gap != null ? esc(money(t.gap)) : '') + '</td></tr></tbody></table>');
+    const prow = (n, o, strong) => '<tr><td data-l="Person">' + (strong ? '<strong>' + esc(n) + '</strong>' : esc(n)) + '</td><td class="num" data-l="Target">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td><td class="num" data-l="Won">' + esc(money(o.won)) + '</td><td class="num" data-l="Commit">' + esc(money(o.commit)) + '</td><td class="num" data-l="Best case">' + esc(money(o.best)) + '</td><td class="num" data-l="Gap">' + (o.gap != null ? esc(money(o.gap)) : '') + '</td></tr>';
+    parts.push('<h4>Forecast</h4><table class="tbl stack"><thead><tr><th>Person</th><th class="num">Target</th><th class="num">Won</th><th class="num">Commit</th><th class="num">Best case</th><th class="num">Gap</th></tr></thead><tbody>' +
+      Object.keys(r.forecastB.owners).sort().map(n => prow(n, r.forecastB.owners[n])).join('') + prow('Team', t, true) + '</tbody></table>');
     r.owners.forEach(o => {
       const items = WM.ownerAgenda(r, o, rev);
       if (!items.length) return;
@@ -861,7 +884,7 @@
       '</div>');
     if (r.promises && r.promises.length) parts.push(promiseSection(r));
     parts.push('<section class="section enter" style="--d:90ms"><div class="section-head"><h3>A note to each person</h3><p class="muted">' + (open ? plural(open, 'check') + ' not yet dealt with go into the notes' : 'Every check is dealt with; notes cover what moved') + '</p></div><ul class="email-list">' +
-      owners.map(o => '<li><span><strong>' + esc(o) + '</strong> <span class="muted small">' + esc(plural(WM.ownerAgenda(r, o, state.project.review).length, 'deal')) + ' to talk about</span></span>' +
+      owners.map(o => '<li><span><strong>' + esc(o) + '</strong> <span class="muted small">' + esc(plural(WM.ownerAgenda(r, o, state.project.review).length, 'deal')) + ' to talk about</span>' + (noteSent(o) ? ' <span class="tag won">Sent</span>' : '') + '</span>' +
         '<span class="drop-actions" style="margin:0"><input type="text" inputmode="email" placeholder="Email address (optional)" value="' + esc(emails[o] || '') + '" data-email="' + esc(o) + '" aria-label="Email address for ' + esc(o) + '">' +
         '<button type="button" class="btn small" data-act="copy-note" data-owner="' + esc(o) + '">Copy note</button><button type="button" class="btn small" data-act="eml" data-owner="' + esc(o) + '">Email draft (.eml)</button></span></li>').join('') +
       '</ul><p class="help">An .eml file opens in Outlook or Apple Mail as a draft ready to send. Addresses stay in your saved review, not in the files.</p></section>');
@@ -1021,13 +1044,18 @@
         const o = t.getAttribute('data-owner');
         const ok = await copyText(WM.ownerMessage(r, o, state.project.review));
         toast(ok ? 'Note for ' + o + ' copied' : 'Could not copy', ok ? 'Paste it into an email or a direct message.' : 'Use the email draft instead.');
+        if (ok) markSent(o);
         break;
       }
       case 'eml': {
         const o = t.getAttribute('data-owner');
         const to = ((state.project.settings.ownerEmails || {})[o]) || '';
         const body = WM.ownerMessage(r, o, state.project.review);
-        if (download(fileStem() + '-' + o.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.eml', WM.emlDraft(to, 'Pipeline review ' + r.window.label + ': deals to look at', body), 'message/rfc822')) toast('Email draft saved', 'Open the .eml file and it appears as a draft to ' + (to || o) + ', ready to send.');
+        if (download(fileStem() + '-' + o.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.eml', WM.emlDraft(to, 'Pipeline review ' + r.window.label + ': deals to look at', body), 'message/rfc822')) {
+          markSent(o);
+          const left = r.owners.filter(x => x !== 'No owner' && !noteSent(x)).length;
+          toast(left ? 'Email draft saved' : 'Every note is out', left ? 'Open the .eml file and it appears as a draft to ' + (to || o) + ', ready to send. ' + plural(left, 'note') + ' to go.' : 'All ' + plural(r.owners.filter(x => x !== 'No owner').length, 'person', 'people') + ' have their list for the meeting.');
+        }
         break;
       }
       default: break;

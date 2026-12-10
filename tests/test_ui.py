@@ -1,0 +1,221 @@
+"""Drives the browser app in headless Chromium: every view, real file uploads,
+downloads, saving and reopening, phone width and running inside a frame.
+
+Skipped when Playwright for Python or its Chromium is not installed.
+"""
+
+import csv
+import io
+import json
+import os
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app", "index.html")
+SAMPLE = os.path.join(ROOT, "data", "sample")
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAVE_PLAYWRIGHT = True
+except ImportError:  # pragma: no cover
+    HAVE_PLAYWRIGHT = False
+
+
+@unittest.skipUnless(HAVE_PLAYWRIGHT, "Playwright for Python is not installed")
+class AppInBrowser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch()
+        except Exception as e:  # pragma: no cover
+            cls.pw.stop()
+            raise unittest.SkipTest("Chromium is not available: %s" % e)
+        cls.url = "file://" + APP
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def page(self, width=1280, height=900, motion="reduce"):
+        ctx = self.browser.new_context(viewport={"width": width, "height": height}, reduced_motion=motion, accept_downloads=True)
+        page = ctx.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.on("console", lambda m: page.errors.append(m.text) if m.type == "error" else None)
+        page.requests = []
+        page.on("request", lambda r: page.requests.append(r.url))
+        page.goto(self.url)
+        page.wait_for_selector("#view-moved h2")
+        self.addCleanup(ctx.close)
+        return page
+
+    def download_text(self, page, click):
+        with page.expect_download() as info:
+            click()
+        path = info.value.path()
+        with open(path, encoding="utf-8-sig") as f:
+            return info.value.suggested_filename, f.read()
+
+    def test_opens_on_the_worked_sample_without_errors_or_requests(self):
+        page = self.page()
+        lede = page.inner_text("#heroLede")
+        self.assertIn("£192,500", lede)
+        self.assertIn("pushed into next year", lede)
+        self.assertIn("1.2 times", lede)
+        self.assertIn("£411,750 to £157,000", page.inner_text("#view-moved .lede"))
+        for view in ["exports", "checks", "forecast", "pack", "moved"]:
+            page.click("#tab-" + view)
+            self.assertTrue(page.is_visible("#view-%s h2" % view))
+        self.assertEqual(page.errors, [])
+        self.assertEqual([u for u in page.requests if not u.startswith(("file:", "data:", "blob:"))], [])
+
+    def test_static_hero_matches_what_the_app_computes(self):
+        with open(APP, encoding="utf-8") as f:
+            html = f.read()
+        start = html.index('id="heroLede">') + len('id="heroLede">')
+        static = html[start:html.index("</p>", start)]
+        page = self.page()
+        self.assertEqual(page.eval_on_selector("#heroLede", "e => e.innerHTML"), static)
+
+    def test_bridge_rows_filter_the_deal_list(self):
+        page = self.page()
+        page.click('.bridge .row[data-flow="pushed"]')
+        self.assertIn("Pushed out deals", page.inner_text("#view-moved .section h3"))
+        self.assertEqual(page.locator("#view-moved .flow-group").count(), 1)
+        self.assertEqual(page.locator("#view-moved .flow-group .move").count(), 9)
+        page.keyboard.press("Tab")
+        page.click('[data-act="flow-clear"]')
+        self.assertGreater(page.locator("#view-moved .flow-group").count(), 1)
+
+    def test_uploading_a_messy_report_pair_gives_the_same_bridge(self):
+        page = self.page()
+        page.click("#tab-exports")
+        page.set_input_files("#filePick", [os.path.join(SAMPLE, "messy", "report-2026-11-30.csv"),
+                                            os.path.join(SAMPLE, "messy", "report-2026-12-07.csv")])
+        page.wait_for_function("document.querySelector('#view-moved:not([hidden]) .lede')")
+        self.assertIn("£411,750 to £157,000", page.inner_text("#view-moved .lede"))
+        page.click("#tab-exports")
+        meta = page.inner_text("#view-exports .files")
+        self.assertIn("Salesforce-style opportunity report", meta)
+        self.assertIn("rows skipped", meta)
+        page.click('[data-act="map-toggle"]')
+        self.assertIn("Totals or footer row", page.inner_text("#view-exports .file-detail"))
+        self.assertEqual(page.errors, [])
+
+    def test_a_file_that_is_not_an_export_is_explained(self):
+        page = self.page()
+        page.click("#tab-exports")
+        with tempfile.TemporaryDirectory() as d:
+            junk = os.path.join(d, "shopping-list.csv")
+            with open(junk, "w") as f:
+                f.write("eggs\nmilk\nbread\n")
+            broken = os.path.join(d, "broken.xlsx")
+            with open(broken, "wb") as f:
+                f.write(b"not really a workbook")
+            page.set_input_files("#filePick", [junk, broken])
+            page.wait_for_selector("#view-exports .warnings")
+        text = page.inner_text("#view-exports")
+        self.assertIn("broken.xlsx", text)
+        self.assertIn("not a readable .xlsx", text)
+        self.assertEqual(page.errors, [])
+
+    def test_review_ticks_agree_a_change_and_crm_update(self):
+        page = self.page()
+        page.click("#tab-checks")
+        before = page.inner_text(".progress p")
+        page.locator('.issue [data-act="review"][data-val="discussed"]').first.click()
+        self.assertNotEqual(page.inner_text(".progress p"), before)
+        page.locator('.issue [data-act="agree-open"]').first.click()
+        page.fill('form.agree input[name="close"]', "2027-02-26")
+        page.fill('form.agree input[name="nextStep"]', "Call the finance director on Friday")
+        page.click('form.agree button[type="submit"]')
+        page.click("#tab-pack")
+        name, text = self.download_text(page, lambda: page.click('[data-act="crm-update"]'))
+        self.assertTrue(name.endswith("-crm-update.csv"))
+        rows = list(csv.reader(io.StringIO(text)))
+        self.assertEqual(rows[0][0], "Record ID")
+        self.assertIn("Close Date", rows[0])
+        self.assertIn("2027-02-26", rows[1])
+
+    def test_every_download_in_the_pack(self):
+        page = self.page()
+        page.click("#tab-pack")
+        for what, first in [("movements", "Deal"), ("checks", "Severity"), ("forecast", "Owner"), ("deals", "Deal ID")]:
+            name, text = self.download_text(page, lambda: page.click('[data-act="csv"][data-what="%s"]' % what))
+            self.assertTrue(name.endswith(what + ".csv"))
+            self.assertEqual(next(csv.reader(io.StringIO(text)))[0], first)
+        name, ics = self.download_text(page, lambda: page.click('[data-act="ics"]'))
+        self.assertTrue(ics.startswith("BEGIN:VCALENDAR"))
+        self.assertIn("BEGIN:VEVENT", ics)
+        name, eml = self.download_text(page, lambda: page.locator('[data-act="eml"]').first.click())
+        self.assertTrue(name.endswith(".eml"))
+        self.assertIn("X-Unsent: 1", eml)
+        self.assertIn("Sent", page.inner_text(".email-list"))
+
+    def test_save_and_reopen_a_review(self):
+        page = self.page()
+        page.click("#tab-checks")
+        page.locator('.issue [data-act="review"][data-val="fixed"]').first.click()
+        name, text = self.download_text(page, lambda: page.click('.bar [data-act="save-project"]'))
+        saved = json.loads(text)
+        self.assertEqual(saved["app"], "what-moved")
+        self.assertTrue(saved["review"])
+        ticked = len(saved["review"])
+        fresh = self.page()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            fresh.set_input_files("#projectPick", path)
+        fresh.wait_for_function("document.querySelector('#toast.show')")
+        fresh.click("#tab-checks")
+        self.assertIn("%d of" % ticked, fresh.inner_text(".progress p"))
+
+    def test_phone_width_has_no_sideways_scroll(self):
+        page = self.page(width=390, height=844)
+        for view in ["moved", "exports", "checks", "forecast", "pack"]:
+            page.click("#tab-" + view)
+            width = page.evaluate("document.documentElement.scrollWidth")
+            self.assertLessEqual(width, 390, view)
+        small = page.evaluate("""() => [...document.querySelectorAll('.bridge text, .fc-chart text')]
+            .map(t => parseFloat(getComputedStyle(t).fontSize)).filter(s => s < 11).length""")
+        self.assertEqual(small, 0)
+
+    def test_nothing_waits_hidden_for_motion(self):
+        page = self.page(motion="no-preference")
+        page.click("#tab-forecast")
+        page.wait_for_timeout(50)
+        hidden = page.evaluate("""() => [...document.querySelectorAll('.enter:not(.play)')]
+            .filter(e => getComputedStyle(e).opacity !== '1').length""")
+        self.assertEqual(hidden, 0)
+
+    def test_works_inside_a_frame_with_uploads_and_downloads(self):
+        with tempfile.TemporaryDirectory() as d:
+            host = os.path.join(d, "host.html")
+            with open(host, "w") as f:
+                f.write('<!doctype html><title>host</title><iframe id="f" src="%s" style="width:1100px;height:900px"></iframe>' % self.url)
+            ctx = self.browser.new_context(viewport={"width": 1200, "height": 1000}, reduced_motion="reduce", accept_downloads=True)
+            self.addCleanup(ctx.close)
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto("file://" + host)
+            frame = page.frame_locator("#f")
+            frame.locator("#view-moved h2").wait_for()
+            frame.locator("#tab-exports").click()
+            frame.locator("#filePick").set_input_files([os.path.join(SAMPLE, "messy", "pipedrive-eu-2026-11-30.csv"),
+                                                        os.path.join(SAMPLE, "messy", "pipedrive-eu-2026-12-07.csv")])
+            frame.locator("#view-moved:not([hidden]) .lede").wait_for()
+            self.assertIn("£411,750 to £157,000", frame.locator("#view-moved .lede").inner_text())
+            frame.locator("#tab-pack").click()
+            with page.expect_download() as info:
+                frame.locator('[data-act="csv"][data-what="movements"]').click()
+            self.assertTrue(info.value.suggested_filename.endswith("movements.csv"))
+            self.assertEqual(errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
