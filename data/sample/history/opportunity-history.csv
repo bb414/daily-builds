@@ -1,0 +1,615 @@
+Opportunity ID,Opportunity Name,Account Name,Opportunity Owner,Edit Date,Stage,Amount,Close Date,Created Date
+OPP-22569,Kestrel Logistics - Leadership AI briefing,Kestrel Logistics,Priya Natarajan,07/02/2026 09:41,Appointment scheduled,5750,27/07/2026,07/02/2026 09:41
+OPP-1901,Wrenfield Academy - AI fluency programme,Wrenfield Academy,Priya Natarajan,11/02/2026 17:22,Presentation scheduled,9500,14/07/2026,11/02/2026 17:22
+OPP-3134,Quill and Ledger - AI fluency programme,Quill and Ledger,Callum Reid,17/02/2026 16:16,Contract sent,38000,23/06/2026,17/02/2026 16:16
+OPP-21538,Larchfield Estates - AI coaching retainer,Larchfield Estates,Tom Whitlock,20/02/2026 16:29,Presentation scheduled,41000,31/07/2026,20/02/2026 16:29
+OPP-10797,Delphine Opticians - Team workshop day,Delphine Opticians,Callum Reid,22/02/2026 11:18,Contract sent,4500,10/06/2026,22/02/2026 11:18
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Tom Whitlock,01/03/2026 12:07,Presentation scheduled,52500,07/08/2026,01/03/2026 12:07
+OPP-17579,Copperleaf Studios - Prompt clinic,Copperleaf Studios,Priya Natarajan,01/03/2026 13:06,Presentation scheduled,3750,21/08/2026,01/03/2026 13:06
+OPP-3521,Saltmarsh Media - Team workshop day,Saltmarsh Media,Callum Reid,04/03/2026 12:08,Contract sent,4500,25/07/2026,04/03/2026 12:08
+OPP-13596,Pennant Housing - AI coaching retainer,Pennant Housing,Tom Whitlock,04/03/2026 14:31,Decision maker bought-in,32000,02/08/2026,04/03/2026 14:31
+OPP-16123,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,05/03/2026 17:45,Appointment scheduled,37000,18/08/2026,05/03/2026 17:45
+OPP-1108,Lantern House Charity - Train the trainer,Lantern House Charity,Tom Whitlock,06/03/2026 11:14,Presentation scheduled,20000,15/06/2026,06/03/2026 11:14
+OPP-15771,Eastgate Motors - Prompt clinic,Eastgate Motors,Aisha Kamara,10/03/2026 16:07,Presentation scheduled,5250,30/08/2026,10/03/2026 16:07
+OPP-4974,Umber Interiors - Prompt clinic,Umber Interiors,Aisha Kamara,11/03/2026 15:43,Contract sent,2000,02/07/2026,11/03/2026 15:43
+OPP-11797,Violet Hill Nurseries - Leadership AI briefing,Violet Hill Nurseries,Aisha Kamara,14/03/2026 09:57,Decision maker bought-in,5500,04/08/2026,14/03/2026 09:57
+OPP-19853,Copperleaf Studios - Train the trainer,Copperleaf Studios,Priya Natarajan,15/03/2026 14:29,Qualified to buy,17000,26/07/2026,15/03/2026 14:29
+OPP-19518,Starling Couriers - AI coaching retainer,Starling Couriers,Tom Whitlock,16/03/2026 13:58,Decision maker bought-in,20000,15/07/2026,16/03/2026 13:58
+OPP-16467,Gannet Marine - AI coaching retainer,Gannet Marine,Callum Reid,17/03/2026 16:06,Presentation scheduled,35500,22/08/2026,17/03/2026 16:06
+OPP-17111,Harbourside Foods - AI fluency programme,Harbourside Foods,Callum Reid,18/03/2026 11:16,Contract sent,27500,14/06/2026,18/03/2026 11:16
+OPP-14247,Jasmine Tea Rooms - Team workshop day,Jasmine Tea Rooms,Aisha Kamara,19/03/2026 11:11,Qualified to buy,5500,31/08/2026,19/03/2026 11:11
+OPP-14088,Harbourside Foods - Team workshop day,Harbourside Foods,Tom Whitlock,22/03/2026 12:23,Qualified to buy,6750,07/07/2026,22/03/2026 12:23
+OPP-18893,Tidewater Solar - Train the trainer,Tidewater Solar,Tom Whitlock,28/03/2026 10:51,Decision maker bought-in,18500,22/08/2026,28/03/2026 10:51
+OPP-15073,Zephyr Cycles - AI fluency programme,Zephyr Cycles,Callum Reid,01/04/2026 13:14,Appointment scheduled,35500,31/08/2026,01/04/2026 13:14
+OPP-2130,Pebble Bay Leisure - Leadership AI briefing,Pebble Bay Leisure,Callum Reid,02/04/2026 11:36,Decision maker bought-in,3000,30/06/2026,02/04/2026 11:36
+OPP-7151,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Callum Reid,10/04/2026 10:37,Decision maker bought-in,22500,14/07/2026,10/04/2026 10:37
+OPP-12413,Willowbrook Garden Centre - AI fluency programme,Willowbrook Garden Centre,Tom Whitlock,10/04/2026 17:50,Qualified to buy,16000,31/08/2026,10/04/2026 17:50
+OPP-18813,Dunmore Engineering - Prompt clinic,Dunmore Engineering,Callum Reid,14/04/2026 10:23,Qualified to buy,3500,10/07/2026,14/04/2026 10:23
+OPP-5324,Greystone Accountants - AI coaching retainer,Greystone Accountants,Callum Reid,14/04/2026 15:19,Qualified to buy,44500,30/06/2026,14/04/2026 15:19
+OPP-1060,Jasmine Tea Rooms - AI coaching retainer,Jasmine Tea Rooms,Tom Whitlock,15/04/2026 12:54,Presentation scheduled,28500,04/08/2026,15/04/2026 12:54
+OPP-5846,Pebble Bay Leisure - Prompt clinic,Pebble Bay Leisure,Priya Natarajan,17/04/2026 10:58,Appointment scheduled,4000,31/07/2026,17/04/2026 10:58
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Aisha Kamara,18/04/2026 16:21,Qualified to buy,7250,23/06/2026,18/04/2026 16:21
+OPP-18351,Tidewater Solar - AI fluency programme,Tidewater Solar,Aisha Kamara,19/04/2026 15:53,Presentation scheduled,41500,05/08/2026,19/04/2026 15:53
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,21/04/2026 10:15,Qualified to buy,38000,01/08/2026,21/04/2026 10:15
+OPP-10945,Elder Court Housing - Leadership AI briefing,Elder Court Housing,Priya Natarajan,21/04/2026 13:11,Qualified to buy,7000,31/08/2026,21/04/2026 13:11
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,23/04/2026 15:36,Qualified to buy,26000,22/08/2026,23/04/2026 15:36
+OPP-2260,Copperleaf Studios - AI fluency programme,Copperleaf Studios,Tom Whitlock,23/04/2026 17:39,Decision maker bought-in,24000,24/08/2026,23/04/2026 17:39
+OPP-5072,Delphine Opticians - Train the trainer,Delphine Opticians,Tom Whitlock,24/04/2026 10:04,Appointment scheduled,27500,18/07/2026,24/04/2026 10:04
+OPP-18421,Inkwell Publishing - Team workshop day,Inkwell Publishing,Priya Natarajan,25/04/2026 17:40,Decision maker bought-in,5750,30/06/2026,25/04/2026 17:40
+OPP-8623,Willowbrook Garden Centre - Prompt clinic,Willowbrook Garden Centre,Callum Reid,26/04/2026 10:02,Decision maker bought-in,4500,20/08/2026,26/04/2026 10:02
+OPP-23300,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Tom Whitlock,27/04/2026 14:55,Decision maker bought-in,2000,19/06/2026,27/04/2026 14:55
+OPP-18183,Heronsgate Clinics - AI coaching retainer,Heronsgate Clinics,Priya Natarajan,28/04/2026 09:32,Qualified to buy,37000,29/07/2026,28/04/2026 09:32
+OPP-9228,Foxglove Florists - AI coaching retainer,Foxglove Florists,Priya Natarajan,28/04/2026 09:40,Decision maker bought-in,51500,17/08/2026,28/04/2026 09:40
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,29/04/2026 16:01,Qualified to buy,25000,07/08/2026,29/04/2026 16:01
+OPP-10681,Larchfield Estates - Leadership AI briefing,Larchfield Estates,Priya Natarajan,03/05/2026 16:24,Qualified to buy,3750,04/09/2026,03/05/2026 16:24
+OPP-22216,Oakhurst Recruitment - AI coaching retainer,Oakhurst Recruitment,Aisha Kamara,03/05/2026 18:27,Appointment scheduled,54500,31/08/2026,03/05/2026 18:27
+OPP-4326,Cobalt Wharf Lettings - Prompt clinic,Cobalt Wharf Lettings,Tom Whitlock,05/05/2026 09:33,Qualified to buy,3750,19/08/2026,05/05/2026 09:33
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Tom Whitlock,05/05/2026 12:49,Qualified to buy,2500,31/07/2026,05/05/2026 12:49
+OPP-9358,Briar Patch Nurseries - Team workshop day,Briar Patch Nurseries,Priya Natarajan,09/05/2026 14:33,Qualified to buy,6000,17/08/2026,09/05/2026 14:33
+OPP-22164,Rookery Games - Leadership AI briefing,Rookery Games,Tom Whitlock,10/05/2026 12:15,Contract sent,7500,31/08/2026,10/05/2026 12:15
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,10/05/2026 17:06,Decision maker bought-in,10500,24/09/2026,10/05/2026 17:06
+OPP-20685,Millbrook Brewing - AI fluency programme,Millbrook Brewing,Callum Reid,10/05/2026 18:02,Decision maker bought-in,15000,01/09/2026,10/05/2026 18:02
+OPP-4608,Alder Street Bakery - AI coaching retainer,Alder Street Bakery,Aisha Kamara,13/05/2026 16:38,Qualified to buy,33000,10/07/2026,13/05/2026 16:38
+OPP-9193,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Callum Reid,15/05/2026 17:39,Appointment scheduled,25000,31/07/2026,15/05/2026 17:39
+OPP-6369,Cinder Lane Studios - Leadership AI briefing,Cinder Lane Studios,Priya Natarajan,20/05/2026 13:24,Decision maker bought-in,8750,31/07/2026,20/05/2026 13:24
+OPP-24089,Eastgate Motors - Train the trainer,Eastgate Motors,Tom Whitlock,23/05/2026 11:47,Decision maker bought-in,13000,17/09/2026,23/05/2026 11:47
+OPP-3035,Marlow and Finch Legal - Train the trainer,Marlow and Finch Legal,Priya Natarajan,24/05/2026 10:22,Decision maker bought-in,23500,26/08/2026,24/05/2026 10:22
+OPP-23567,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Aisha Kamara,24/05/2026 12:29,Decision maker bought-in,35000,30/09/2026,24/05/2026 12:29
+OPP-20956,Violet Hill Nurseries - Team workshop day,Violet Hill Nurseries,Tom Whitlock,27/05/2026 17:35,Presentation scheduled,4750,25/08/2026,27/05/2026 17:35
+OPP-13250,Rookery Games - Team workshop day,Rookery Games,Callum Reid,29/05/2026 09:53,Appointment scheduled,4750,30/10/2026,29/05/2026 09:53
+OPP-6369,Cinder Lane Studios - Leadership AI briefing,Cinder Lane Studios,Priya Natarajan,01/06/2026 14:52,Contract sent,8750,31/07/2026,20/05/2026 13:24
+OPP-4608,Alder Street Bakery - AI coaching retainer,Alder Street Bakery,Aisha Kamara,01/06/2026 17:01,Presentation scheduled,33000,10/07/2026,13/05/2026 16:38
+OPP-3134,Quill and Ledger - AI fluency programme,Quill and Ledger,Callum Reid,01/06/2026 17:28,Closed won,38000,01/06/2026,17/02/2026 16:16
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,02/06/2026 13:12,Presentation scheduled,52500,07/08/2026,01/03/2026 12:07
+OPP-24089,Eastgate Motors - Train the trainer,Eastgate Motors,Tom Whitlock,02/06/2026 14:22,Closed lost,13000,02/06/2026,23/05/2026 11:47
+OPP-18421,Inkwell Publishing - Team workshop day,Inkwell Publishing,Priya Natarajan,02/06/2026 14:46,Contract sent,5750,30/06/2026,25/04/2026 17:40
+OPP-1060,Jasmine Tea Rooms - AI coaching retainer,Jasmine Tea Rooms,Tom Whitlock,02/06/2026 16:43,Closed lost,28500,02/06/2026,15/04/2026 12:54
+OPP-12413,Willowbrook Garden Centre - AI fluency programme,Willowbrook Garden Centre,Tom Whitlock,02/06/2026 17:07,Presentation scheduled,16000,31/08/2026,10/04/2026 17:50
+OPP-5324,Greystone Accountants - AI coaching retainer,Greystone Accountants,Callum Reid,03/06/2026 09:58,Appointment scheduled,44500,30/06/2026,14/04/2026 15:19
+OPP-5846,Pebble Bay Leisure - Prompt clinic,Pebble Bay Leisure,Priya Natarajan,03/06/2026 10:10,Appointment scheduled,4500,31/07/2026,17/04/2026 10:58
+OPP-16467,Gannet Marine - AI coaching retainer,Gannet Marine,Callum Reid,03/06/2026 13:27,Decision maker bought-in,35500,22/08/2026,17/03/2026 16:06
+OPP-25119,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Tom Whitlock,03/06/2026 16:38,Appointment scheduled,24000,31/08/2026,03/06/2026 16:38
+OPP-24930,Holloway Print - Leadership AI briefing,Holloway Print,Priya Natarajan,04/06/2026 10:51,Appointment scheduled,4250,05/09/2026,04/06/2026 10:51
+OPP-23567,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Aisha Kamara,04/06/2026 11:23,Contract sent,35000,30/09/2026,24/05/2026 12:29
+OPP-18351,Tidewater Solar - AI fluency programme,Tidewater Solar,Aisha Kamara,04/06/2026 15:21,Decision maker bought-in,38750,05/08/2026,19/04/2026 15:53
+OPP-24409,Fallow Deer Distillery - AI coaching retainer,Fallow Deer Distillery,Aisha Kamara,05/06/2026 10:49,Appointment scheduled,37000,30/09/2026,05/06/2026 10:49
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,05/06/2026 12:52,Qualified to buy,34750,22/08/2026,23/04/2026 15:36
+OPP-22569,Kestrel Logistics - Leadership AI briefing,Kestrel Logistics,Priya Natarajan,05/06/2026 13:29,Qualified to buy,5750,27/07/2026,07/02/2026 09:41
+OPP-13596,Pennant Housing - AI coaching retainer,Pennant Housing,Tom Whitlock,05/06/2026 17:56,Contract sent,32000,02/08/2026,04/03/2026 14:31
+OPP-2260,Copperleaf Studios - AI fluency programme,Copperleaf Studios,Tom Whitlock,08/06/2026 09:29,Decision maker bought-in,21000,24/08/2026,23/04/2026 17:39
+OPP-25131,Moorland Water Sports - Leadership AI briefing,Moorland Water Sports,Aisha Kamara,08/06/2026 10:01,Qualified to buy,3500,31/08/2026,08/06/2026 10:01
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Tom Whitlock,08/06/2026 15:04,Presentation scheduled,2500,31/07/2026,05/05/2026 12:49
+OPP-18421,Inkwell Publishing - Team workshop day,Inkwell Publishing,Priya Natarajan,08/06/2026 15:15,Closed won,5000,08/06/2026,25/04/2026 17:40
+OPP-10945,Elder Court Housing - Leadership AI briefing,Elder Court Housing,Priya Natarajan,08/06/2026 16:14,Presentation scheduled,7000,31/08/2026,21/04/2026 13:11
+OPP-14247,Jasmine Tea Rooms - Team workshop day,Jasmine Tea Rooms,Aisha Kamara,09/06/2026 09:28,Qualified to buy,5500,03/08/2026,19/03/2026 11:11
+OPP-14088,Harbourside Foods - Team workshop day,Harbourside Foods,Tom Whitlock,09/06/2026 11:44,Presentation scheduled,6750,07/07/2026,22/03/2026 12:23
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,10/06/2026 09:02,Decision maker bought-in,14500,24/09/2026,10/05/2026 17:06
+OPP-23300,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Tom Whitlock,10/06/2026 09:27,Decision maker bought-in,2000,31/07/2026,27/04/2026 14:55
+OPP-17579,Copperleaf Studios - Prompt clinic,Copperleaf Studios,Priya Natarajan,10/06/2026 11:12,Contract sent,3750,21/08/2026,01/03/2026 13:06
+OPP-2130,Pebble Bay Leisure - Leadership AI briefing,Pebble Bay Leisure,Callum Reid,10/06/2026 13:20,Contract sent,3000,30/06/2026,02/04/2026 11:36
+OPP-15073,Zephyr Cycles - AI fluency programme,Zephyr Cycles,Callum Reid,10/06/2026 14:04,Qualified to buy,35500,31/08/2026,01/04/2026 13:14
+OPP-16123,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,10/06/2026 17:20,Appointment scheduled,29750,18/08/2026,05/03/2026 17:45
+OPP-24930,Holloway Print - Leadership AI briefing,Holloway Print,Priya Natarajan,10/06/2026 17:36,Appointment scheduled,3500,05/09/2026,04/06/2026 10:51
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,11/06/2026 09:00,Presentation scheduled,34750,22/08/2026,23/04/2026 15:36
+OPP-4608,Alder Street Bakery - AI coaching retainer,Alder Street Bakery,Aisha Kamara,11/06/2026 15:47,Presentation scheduled,33000,26/06/2026,13/05/2026 16:38
+OPP-18893,Tidewater Solar - Train the trainer,Tidewater Solar,Tom Whitlock,12/06/2026 09:27,Contract sent,18500,22/08/2026,28/03/2026 10:51
+OPP-5846,Pebble Bay Leisure - Prompt clinic,Pebble Bay Leisure,Priya Natarajan,12/06/2026 09:52,Qualified to buy,4500,31/07/2026,17/04/2026 10:58
+OPP-3521,Saltmarsh Media - Team workshop day,Saltmarsh Media,Callum Reid,12/06/2026 11:27,Closed won,4500,12/06/2026,04/03/2026 12:08
+OPP-17111,Harbourside Foods - AI fluency programme,Harbourside Foods,Callum Reid,12/06/2026 15:18,Closed won,27500,12/06/2026,18/03/2026 11:16
+OPP-13596,Pennant Housing - AI coaching retainer,Pennant Housing,Tom Whitlock,12/06/2026 15:53,Closed won,32000,12/06/2026,04/03/2026 14:31
+OPP-5324,Greystone Accountants - AI coaching retainer,Greystone Accountants,Aisha Kamara,12/06/2026 16:44,Qualified to buy,44500,30/06/2026,14/04/2026 15:19
+OPP-24930,Holloway Print - Leadership AI briefing,Holloway Print,Priya Natarajan,15/06/2026 12:05,Closed lost,3500,15/06/2026,04/06/2026 10:51
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Priya Natarajan,15/06/2026 13:13,Presentation scheduled,2500,31/07/2026,05/05/2026 12:49
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,15/06/2026 13:55,Qualified to buy,38000,25/07/2026,21/04/2026 10:15
+OPP-23300,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Tom Whitlock,15/06/2026 15:36,Decision maker bought-in,2000,31/07/2026,27/04/2026 14:55
+OPP-18893,Tidewater Solar - Train the trainer,Tidewater Solar,Tom Whitlock,16/06/2026 09:58,Closed won,15500,16/06/2026,28/03/2026 10:51
+OPP-15771,Eastgate Motors - Prompt clinic,Eastgate Motors,Aisha Kamara,16/06/2026 11:22,Decision maker bought-in,5250,30/08/2026,10/03/2026 16:07
+OPP-25131,Moorland Water Sports - Leadership AI briefing,Moorland Water Sports,Tom Whitlock,16/06/2026 14:13,Qualified to buy,3500,31/08/2026,08/06/2026 10:01
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,16/06/2026 15:23,Presentation scheduled,34750,25/07/2026,23/04/2026 15:36
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,17/06/2026 09:11,Qualified to buy,7250,23/06/2026,18/04/2026 16:21
+OPP-5846,Pebble Bay Leisure - Prompt clinic,Pebble Bay Leisure,Priya Natarajan,17/06/2026 10:33,Qualified to buy,4500,31/07/2026,17/04/2026 10:58
+OPP-4326,Cobalt Wharf Lettings - Prompt clinic,Cobalt Wharf Lettings,Tom Whitlock,17/06/2026 10:46,Closed lost,3750,17/06/2026,05/05/2026 09:33
+OPP-22569,Kestrel Logistics - Leadership AI briefing,Kestrel Logistics,Priya Natarajan,17/06/2026 11:13,Presentation scheduled,5750,27/07/2026,07/02/2026 09:41
+OPP-26665,Larchfield Estates - Train the trainer,Larchfield Estates,Callum Reid,17/06/2026 12:38,Appointment scheduled,25500,30/09/2026,17/06/2026 12:38
+OPP-25770,Puffin Payroll - Leadership AI briefing,Puffin Payroll,Callum Reid,17/06/2026 15:59,Qualified to buy,3750,12/09/2026,17/06/2026 15:59
+OPP-16467,Gannet Marine - AI coaching retainer,Gannet Marine,Callum Reid,17/06/2026 16:15,Contract sent,48750,22/08/2026,17/03/2026 16:06
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,17/06/2026 17:11,Qualified to buy,21000,11/08/2026,17/06/2026 17:11
+OPP-4974,Umber Interiors - Prompt clinic,Umber Interiors,Aisha Kamara,17/06/2026 17:25,Closed won,2000,17/06/2026,11/03/2026 15:43
+OPP-6369,Cinder Lane Studios - Leadership AI briefing,Cinder Lane Studios,Priya Natarajan,18/06/2026 09:13,Contract sent,8750,17/07/2026,20/05/2026 13:24
+OPP-20685,Millbrook Brewing - AI fluency programme,Millbrook Brewing,Callum Reid,18/06/2026 09:42,Contract sent,15750,01/09/2026,10/05/2026 18:02
+OPP-15073,Zephyr Cycles - AI fluency programme,Zephyr Cycles,Callum Reid,18/06/2026 11:39,Closed lost,35500,18/06/2026,01/04/2026 13:14
+OPP-11797,Violet Hill Nurseries - Leadership AI briefing,Violet Hill Nurseries,Aisha Kamara,18/06/2026 13:22,Contract sent,5500,04/08/2026,14/03/2026 09:57
+OPP-1108,Lantern House Charity - Train the trainer,Lantern House Charity,Tom Whitlock,18/06/2026 14:50,Closed lost,20000,18/06/2026,06/03/2026 11:14
+OPP-2260,Copperleaf Studios - AI fluency programme,Copperleaf Studios,Tom Whitlock,18/06/2026 16:04,Contract sent,21000,24/08/2026,23/04/2026 17:39
+OPP-10945,Elder Court Housing - Leadership AI briefing,Elder Court Housing,Priya Natarajan,18/06/2026 17:39,Closed lost,7000,18/06/2026,21/04/2026 13:11
+OPP-18183,Heronsgate Clinics - AI coaching retainer,Heronsgate Clinics,Priya Natarajan,19/06/2026 10:42,Presentation scheduled,37000,29/07/2026,28/04/2026 09:32
+OPP-17579,Copperleaf Studios - Prompt clinic,Copperleaf Studios,Priya Natarajan,19/06/2026 13:21,Closed won,4000,19/06/2026,01/03/2026 13:06
+OPP-9228,Foxglove Florists - AI coaching retainer,Foxglove Florists,Priya Natarajan,22/06/2026 13:24,Contract sent,51500,17/08/2026,28/04/2026 09:40
+OPP-10681,Larchfield Estates - Leadership AI briefing,Larchfield Estates,Priya Natarajan,22/06/2026 14:43,Presentation scheduled,3750,04/09/2026,03/05/2026 16:24
+OPP-25770,Puffin Payroll - Leadership AI briefing,Puffin Payroll,Callum Reid,22/06/2026 16:53,Presentation scheduled,3750,12/09/2026,17/06/2026 15:59
+OPP-11797,Violet Hill Nurseries - Leadership AI briefing,Violet Hill Nurseries,Aisha Kamara,23/06/2026 09:54,Contract sent,7250,04/08/2026,14/03/2026 09:57
+OPP-28175,Elder Court Housing - AI fluency programme,Elder Court Housing,Callum Reid,23/06/2026 10:20,Appointment scheduled,22000,31/07/2026,23/06/2026 10:20
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,23/06/2026 12:25,Qualified to buy,7250,31/07/2026,18/04/2026 16:21
+OPP-18813,Dunmore Engineering - Prompt clinic,Dunmore Engineering,Callum Reid,23/06/2026 14:36,Presentation scheduled,4500,31/07/2026,14/04/2026 10:23
+OPP-14247,Jasmine Tea Rooms - Team workshop day,Jasmine Tea Rooms,Aisha Kamara,23/06/2026 15:37,Presentation scheduled,5500,03/08/2026,19/03/2026 11:11
+OPP-27626,Saltmarsh Media - Team workshop day,Saltmarsh Media,Priya Natarajan,24/06/2026 09:07,Appointment scheduled,2500,11/09/2026,24/06/2026 09:07
+OPP-5324,Greystone Accountants - AI coaching retainer,Greystone Accountants,Aisha Kamara,24/06/2026 09:20,Qualified to buy,44500,14/07/2026,14/04/2026 15:19
+OPP-24409,Fallow Deer Distillery - AI coaching retainer,Fallow Deer Distillery,Aisha Kamara,24/06/2026 10:09,Qualified to buy,37000,30/09/2026,05/06/2026 10:49
+OPP-19853,Copperleaf Studios - Train the trainer,Copperleaf Studios,Priya Natarajan,25/06/2026 12:33,Presentation scheduled,17000,26/07/2026,15/03/2026 14:29
+OPP-4608,Alder Street Bakery - AI coaching retainer,Alder Street Bakery,Aisha Kamara,25/06/2026 13:22,Contract sent,33000,31/07/2026,13/05/2026 16:38
+OPP-25119,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Tom Whitlock,25/06/2026 14:09,Appointment scheduled,19500,31/08/2026,03/06/2026 16:38
+OPP-22164,Rookery Games - Leadership AI briefing,Rookery Games,Tom Whitlock,25/06/2026 16:18,Closed won,7500,25/06/2026,10/05/2026 12:15
+OPP-7151,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Callum Reid,26/06/2026 12:44,Presentation scheduled,22500,14/07/2026,10/04/2026 10:37
+OPP-27421,Dunmore Engineering - Train the trainer,Dunmore Engineering,Tom Whitlock,26/06/2026 13:36,Appointment scheduled,25500,31/08/2026,26/06/2026 13:36
+OPP-18351,Tidewater Solar - AI fluency programme,Tidewater Solar,Aisha Kamara,26/06/2026 13:44,Contract sent,38750,05/08/2026,19/04/2026 15:53
+OPP-10797,Delphine Opticians - Team workshop day,Delphine Opticians,Callum Reid,26/06/2026 16:42,Closed won,4750,26/06/2026,22/02/2026 11:18
+OPP-25770,Puffin Payroll - Leadership AI briefing,Puffin Payroll,Callum Reid,29/06/2026 10:03,Qualified to buy,3750,12/09/2026,17/06/2026 15:59
+OPP-19518,Starling Couriers - AI coaching retainer,Starling Couriers,Tom Whitlock,29/06/2026 12:23,Decision maker bought-in,20000,13/07/2026,16/03/2026 13:58
+OPP-25119,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Tom Whitlock,29/06/2026 13:43,Appointment scheduled,19500,24/08/2026,03/06/2026 16:38
+OPP-6369,Cinder Lane Studios - Leadership AI briefing,Cinder Lane Studios,Priya Natarajan,30/06/2026 15:20,Closed won,8750,30/06/2026,20/05/2026 13:24
+OPP-4608,Alder Street Bakery - AI coaching retainer,Alder Street Bakery,Aisha Kamara,01/07/2026 10:45,Contract sent,23000,31/07/2026,13/05/2026 16:38
+OPP-18351,Tidewater Solar - AI fluency programme,Tidewater Solar,Aisha Kamara,01/07/2026 11:11,Closed won,38750,01/07/2026,19/04/2026 15:53
+OPP-27626,Saltmarsh Media - Team workshop day,Saltmarsh Media,Priya Natarajan,01/07/2026 12:10,Qualified to buy,2500,11/09/2026,24/06/2026 09:07
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,01/07/2026 15:14,Qualified to buy,21000,21/07/2026,17/06/2026 17:11
+OPP-5324,Greystone Accountants - AI coaching retainer,Greystone Accountants,Aisha Kamara,01/07/2026 15:16,Qualified to buy,56250,11/08/2026,14/04/2026 15:19
+OPP-9358,Briar Patch Nurseries - Team workshop day,Briar Patch Nurseries,Priya Natarajan,02/07/2026 09:09,Presentation scheduled,6000,17/08/2026,09/05/2026 14:33
+OPP-20685,Millbrook Brewing - AI fluency programme,Millbrook Brewing,Callum Reid,02/07/2026 15:18,Closed won,15750,02/07/2026,10/05/2026 18:02
+OPP-16123,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,02/07/2026 15:43,Qualified to buy,29750,18/08/2026,05/03/2026 17:45
+OPP-11797,Violet Hill Nurseries - Leadership AI briefing,Violet Hill Nurseries,Aisha Kamara,03/07/2026 09:01,Closed won,7250,03/07/2026,14/03/2026 09:57
+OPP-14088,Harbourside Foods - Team workshop day,Harbourside Foods,Tom Whitlock,03/07/2026 10:39,Presentation scheduled,6750,18/08/2026,22/03/2026 12:23
+OPP-23300,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Tom Whitlock,03/07/2026 11:06,Decision maker bought-in,1750,31/07/2026,27/04/2026 14:55
+OPP-28576,Elder Court Housing - Prompt clinic,Elder Court Housing,Tom Whitlock,03/07/2026 12:38,Appointment scheduled,4250,25/10/2026,03/07/2026 12:38
+OPP-15771,Eastgate Motors - Prompt clinic,Eastgate Motors,Aisha Kamara,03/07/2026 12:39,Contract sent,5250,30/08/2026,10/03/2026 16:07
+OPP-22569,Kestrel Logistics - Leadership AI briefing,Kestrel Logistics,Priya Natarajan,03/07/2026 14:17,Decision maker bought-in,5750,27/07/2026,07/02/2026 09:41
+OPP-28764,Vantage Point Surveys - AI fluency programme,Vantage Point Surveys,Callum Reid,03/07/2026 14:37,Appointment scheduled,28500,30/09/2026,03/07/2026 14:37
+OPP-9228,Foxglove Florists - AI coaching retainer,Foxglove Florists,Priya Natarajan,03/07/2026 15:21,Closed lost,51500,03/07/2026,28/04/2026 09:40
+OPP-28311,Juniper Care Homes - Prompt clinic,Juniper Care Homes,Tom Whitlock,03/07/2026 16:27,Qualified to buy,3250,30/09/2026,03/07/2026 16:27
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Priya Natarajan,06/07/2026 13:27,Qualified to buy,2500,31/07/2026,05/05/2026 12:49
+OPP-27626,Saltmarsh Media - Team workshop day,Saltmarsh Media,Priya Natarajan,06/07/2026 13:52,Closed lost,2500,06/07/2026,24/06/2026 09:07
+OPP-28576,Elder Court Housing - Prompt clinic,Elder Court Housing,Tom Whitlock,06/07/2026 14:57,Closed lost,4250,06/07/2026,03/07/2026 12:38
+OPP-30715,Holloway Print - AI coaching retainer,Holloway Print,Priya Natarajan,06/07/2026 15:19,Appointment scheduled,34000,30/10/2026,06/07/2026 15:19
+OPP-7151,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Callum Reid,06/07/2026 17:24,Decision maker bought-in,22500,14/07/2026,10/04/2026 10:37
+OPP-29735,Kingfisher Plumbing - AI coaching retainer,Kingfisher Plumbing,Priya Natarajan,07/07/2026 10:14,Appointment scheduled,39500,19/08/2026,07/07/2026 10:14
+OPP-25131,Moorland Water Sports - Leadership AI briefing,Moorland Water Sports,Tom Whitlock,07/07/2026 11:06,Presentation scheduled,3500,31/08/2026,08/06/2026 10:01
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,07/07/2026 14:23,Appointment scheduled,25000,07/08/2026,29/04/2026 16:01
+OPP-12413,Willowbrook Garden Centre - AI fluency programme,Willowbrook Garden Centre,Tom Whitlock,07/07/2026 14:36,Decision maker bought-in,16000,31/08/2026,10/04/2026 17:50
+OPP-28311,Juniper Care Homes - Prompt clinic,Juniper Care Homes,Tom Whitlock,08/07/2026 10:36,Qualified to buy,3000,30/09/2026,03/07/2026 16:27
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,08/07/2026 11:53,Appointment scheduled,23500,06/10/2026,08/07/2026 11:53
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,08/07/2026 12:50,Presentation scheduled,45750,07/08/2026,01/03/2026 12:07
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,08/07/2026 12:54,Appointment scheduled,38000,05/09/2026,21/04/2026 10:15
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,08/07/2026 16:05,Presentation scheduled,34750,12/09/2026,23/04/2026 15:36
+OPP-14247,Jasmine Tea Rooms - Team workshop day,Jasmine Tea Rooms,Aisha Kamara,08/07/2026 16:19,Presentation scheduled,6250,03/08/2026,19/03/2026 11:11
+OPP-16467,Gannet Marine - AI coaching retainer,Gannet Marine,Callum Reid,08/07/2026 16:27,Closed won,48750,08/07/2026,17/03/2026 16:06
+OPP-16123,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,09/07/2026 11:25,Presentation scheduled,29750,18/08/2026,05/03/2026 17:45
+OPP-4608,Alder Street Bakery - AI coaching retainer,Alder Street Bakery,Callum Reid,09/07/2026 15:05,Contract sent,23000,31/07/2026,13/05/2026 16:38
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,09/07/2026 15:40,Qualified to buy,7250,20/07/2026,18/04/2026 16:21
+OPP-8623,Willowbrook Garden Centre - Prompt clinic,Willowbrook Garden Centre,Callum Reid,09/07/2026 17:22,Decision maker bought-in,4000,20/08/2026,26/04/2026 10:02
+OPP-14088,Harbourside Foods - Team workshop day,Harbourside Foods,Tom Whitlock,09/07/2026 17:24,Qualified to buy,6750,18/08/2026,22/03/2026 12:23
+OPP-15771,Eastgate Motors - Prompt clinic,Eastgate Motors,Aisha Kamara,09/07/2026 17:54,Closed lost,5250,09/07/2026,10/03/2026 16:07
+OPP-19518,Starling Couriers - AI coaching retainer,Starling Couriers,Tom Whitlock,10/07/2026 10:29,Contract sent,20000,13/07/2026,16/03/2026 13:58
+OPP-29314,Orchard Row Surgeries - AI coaching retainer,Orchard Row Surgeries,Tom Whitlock,10/07/2026 17:24,Appointment scheduled,25000,30/09/2026,10/07/2026 17:24
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,13/07/2026 10:51,Qualified to buy,21000,31/08/2026,17/06/2026 17:11
+OPP-28311,Juniper Care Homes - Prompt clinic,Juniper Care Homes,Tom Whitlock,13/07/2026 11:08,Presentation scheduled,3000,30/09/2026,03/07/2026 16:27
+OPP-16123,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,13/07/2026 13:06,Decision maker bought-in,29750,18/08/2026,05/03/2026 17:45
+OPP-24409,Fallow Deer Distillery - AI coaching retainer,Fallow Deer Distillery,Aisha Kamara,13/07/2026 14:15,Closed lost,37000,13/07/2026,05/06/2026 10:49
+OPP-19518,Starling Couriers - AI coaching retainer,Starling Couriers,Tom Whitlock,13/07/2026 14:51,Closed won,18000,13/07/2026,16/03/2026 13:58
+OPP-9193,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Callum Reid,13/07/2026 17:54,Appointment scheduled,25000,28/08/2026,15/05/2026 17:39
+OPP-32138,Ivybridge Veterinary - AI coaching retainer,Ivybridge Veterinary,Callum Reid,14/07/2026 09:41,Appointment scheduled,39500,08/11/2026,14/07/2026 09:41
+OPP-13250,Rookery Games - Team workshop day,Rookery Games,Callum Reid,14/07/2026 13:14,Appointment scheduled,4250,30/10/2026,29/05/2026 09:53
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,14/07/2026 14:52,Appointment scheduled,30500,06/10/2026,08/07/2026 11:53
+OPP-5846,Pebble Bay Leisure - Prompt clinic,Pebble Bay Leisure,Priya Natarajan,15/07/2026 11:22,Qualified to buy,4500,18/09/2026,17/04/2026 10:58
+OPP-21538,Larchfield Estates - AI coaching retainer,Larchfield Estates,Tom Whitlock,15/07/2026 11:24,Presentation scheduled,58750,31/07/2026,20/02/2026 16:29
+OPP-8623,Willowbrook Garden Centre - Prompt clinic,Willowbrook Garden Centre,Callum Reid,15/07/2026 11:46,Decision maker bought-in,3250,20/08/2026,26/04/2026 10:02
+OPP-5072,Delphine Opticians - Train the trainer,Delphine Opticians,Tom Whitlock,15/07/2026 13:08,Appointment scheduled,37500,31/08/2026,24/04/2026 10:04
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,15/07/2026 15:41,Appointment scheduled,51000,05/09/2026,21/04/2026 10:15
+OPP-23567,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Aisha Kamara,15/07/2026 16:17,Closed lost,35000,15/07/2026,24/05/2026 12:29
+OPP-2130,Pebble Bay Leisure - Leadership AI briefing,Pebble Bay Leisure,Callum Reid,16/07/2026 14:34,Decision maker bought-in,3000,30/06/2026,02/04/2026 11:36
+OPP-23300,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Tom Whitlock,16/07/2026 17:14,Closed lost,1750,16/07/2026,27/04/2026 14:55
+OPP-31583,Briar Patch Nurseries - AI coaching retainer,Briar Patch Nurseries,Priya Natarajan,17/07/2026 10:59,Appointment scheduled,22500,15/09/2026,17/07/2026 10:59
+OPP-22216,Oakhurst Recruitment - AI coaching retainer,Oakhurst Recruitment,Aisha Kamara,17/07/2026 11:02,Qualified to buy,54500,31/08/2026,03/05/2026 18:27
+OPP-25770,Puffin Payroll - Leadership AI briefing,Puffin Payroll,Callum Reid,17/07/2026 12:19,Presentation scheduled,3750,12/09/2026,17/06/2026 15:59
+OPP-3035,Marlow and Finch Legal - Train the trainer,Marlow and Finch Legal,Priya Natarajan,17/07/2026 12:22,Contract sent,23500,26/08/2026,24/05/2026 10:22
+OPP-32937,Millbrook Brewing - AI coaching retainer,Millbrook Brewing,Priya Natarajan,17/07/2026 12:34,Qualified to buy,54000,30/11/2026,17/07/2026 12:34
+OPP-28764,Vantage Point Surveys - AI fluency programme,Vantage Point Surveys,Callum Reid,17/07/2026 12:41,Qualified to buy,28500,30/09/2026,03/07/2026 14:37
+OPP-1901,Wrenfield Academy - AI fluency programme,Wrenfield Academy,Priya Natarajan,17/07/2026 12:53,Closed lost,9500,17/07/2026,11/02/2026 17:22
+OPP-25131,Moorland Water Sports - Leadership AI briefing,Moorland Water Sports,Tom Whitlock,17/07/2026 13:19,Decision maker bought-in,3500,31/08/2026,08/06/2026 10:01
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,17/07/2026 15:43,Presentation scheduled,45750,27/07/2026,01/03/2026 12:07
+OPP-2130,Pebble Bay Leisure - Leadership AI briefing,Pebble Bay Leisure,Callum Reid,20/07/2026 10:21,Contract sent,3000,28/07/2026,02/04/2026 11:36
+OPP-2260,Copperleaf Studios - AI fluency programme,Copperleaf Studios,Tom Whitlock,20/07/2026 12:12,Contract sent,22500,24/08/2026,23/04/2026 17:39
+OPP-5846,Pebble Bay Leisure - Prompt clinic,Pebble Bay Leisure,Priya Natarajan,21/07/2026 12:19,Closed lost,4500,21/07/2026,17/04/2026 10:58
+OPP-19853,Copperleaf Studios - Train the trainer,Copperleaf Studios,Priya Natarajan,21/07/2026 13:20,Presentation scheduled,17000,13/09/2026,15/03/2026 14:29
+OPP-25131,Moorland Water Sports - Leadership AI briefing,Moorland Water Sports,Tom Whitlock,22/07/2026 10:15,Contract sent,3500,31/08/2026,08/06/2026 10:01
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,22/07/2026 13:17,Decision maker bought-in,54750,24/08/2026,01/03/2026 12:07
+OPP-12413,Willowbrook Garden Centre - AI fluency programme,Willowbrook Garden Centre,Tom Whitlock,22/07/2026 14:27,Contract sent,16000,31/08/2026,10/04/2026 17:50
+OPP-21538,Larchfield Estates - AI coaching retainer,Larchfield Estates,Tom Whitlock,22/07/2026 15:35,Presentation scheduled,58750,31/08/2026,20/02/2026 16:29
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Priya Natarajan,22/07/2026 16:01,Qualified to buy,3000,31/07/2026,05/05/2026 12:49
+OPP-28175,Elder Court Housing - AI fluency programme,Elder Court Housing,Callum Reid,23/07/2026 13:06,Presentation scheduled,22000,31/07/2026,23/06/2026 10:20
+OPP-18183,Heronsgate Clinics - AI coaching retainer,Heronsgate Clinics,Tom Whitlock,23/07/2026 14:48,Presentation scheduled,37000,29/07/2026,28/04/2026 09:32
+OPP-7151,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Callum Reid,24/07/2026 09:56,Decision maker bought-in,22500,31/08/2026,10/04/2026 10:37
+OPP-31583,Briar Patch Nurseries - AI coaching retainer,Briar Patch Nurseries,Priya Natarajan,24/07/2026 16:09,Qualified to buy,22500,15/09/2026,17/07/2026 10:59
+OPP-33691,Nettlebed Farms - AI coaching retainer,Nettlebed Farms,Priya Natarajan,24/07/2026 16:39,Appointment scheduled,22000,01/09/2026,24/07/2026 16:39
+OPP-28764,Vantage Point Surveys - AI fluency programme,Vantage Point Surveys,Callum Reid,27/07/2026 12:42,Presentation scheduled,28500,30/09/2026,03/07/2026 14:37
+OPP-29735,Kingfisher Plumbing - AI coaching retainer,Kingfisher Plumbing,Priya Natarajan,27/07/2026 13:44,Qualified to buy,39500,19/08/2026,07/07/2026 10:14
+OPP-25119,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Tom Whitlock,27/07/2026 14:18,Qualified to buy,19500,24/08/2026,03/06/2026 16:38
+OPP-18813,Dunmore Engineering - Prompt clinic,Dunmore Engineering,Callum Reid,28/07/2026 11:17,Closed lost,4500,28/07/2026,14/04/2026 10:23
+OPP-30715,Holloway Print - AI coaching retainer,Holloway Print,Priya Natarajan,28/07/2026 11:30,Qualified to buy,34000,30/10/2026,06/07/2026 15:19
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Aisha Kamara,28/07/2026 14:56,Qualified to buy,3000,31/07/2026,05/05/2026 12:49
+OPP-33691,Nettlebed Farms - AI coaching retainer,Nettlebed Farms,Priya Natarajan,28/07/2026 17:38,Qualified to buy,22000,01/09/2026,24/07/2026 16:39
+OPP-10681,Larchfield Estates - Leadership AI briefing,Larchfield Estates,Priya Natarajan,29/07/2026 11:48,Presentation scheduled,4500,21/08/2026,03/05/2026 16:24
+OPP-33941,Hawthorn Physio - Team workshop day,Hawthorn Physio,Tom Whitlock,29/07/2026 13:00,Appointment scheduled,2750,30/11/2026,29/07/2026 13:00
+OPP-2260,Copperleaf Studios - AI fluency programme,Copperleaf Studios,Tom Whitlock,29/07/2026 14:09,Closed won,22500,29/07/2026,23/04/2026 17:39
+OPP-29314,Orchard Row Surgeries - AI coaching retainer,Orchard Row Surgeries,Tom Whitlock,29/07/2026 15:22,Qualified to buy,25000,30/09/2026,10/07/2026 17:24
+OPP-22569,Kestrel Logistics - Leadership AI briefing,Kestrel Logistics,Priya Natarajan,29/07/2026 16:07,Decision maker bought-in,4000,14/09/2026,07/02/2026 09:41
+OPP-3035,Marlow and Finch Legal - Train the trainer,Marlow and Finch Legal,Priya Natarajan,30/07/2026 12:20,Closed won,25750,30/07/2026,24/05/2026 10:22
+OPP-28311,Juniper Care Homes - Prompt clinic,Juniper Care Homes,Tom Whitlock,30/07/2026 13:02,Contract sent,3000,30/09/2026,03/07/2026 16:27
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,30/07/2026 13:38,Appointment scheduled,25000,11/09/2026,29/04/2026 16:01
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,30/07/2026 14:07,Qualified to buy,7250,30/09/2026,18/04/2026 16:21
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,30/07/2026 14:09,Qualified to buy,30500,06/10/2026,08/07/2026 11:53
+OPP-34411,Elder Court Housing - Train the trainer,Elder Court Housing,Tom Whitlock,30/07/2026 17:36,Appointment scheduled,16000,30/11/2026,30/07/2026 17:36
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,30/07/2026 17:46,Decision maker bought-in,46250,24/08/2026,01/03/2026 12:07
+OPP-4608,Alder Street Bakery - AI coaching retainer,Alder Street Bakery,Callum Reid,31/07/2026 09:44,Closed won,20500,31/07/2026,13/05/2026 16:38
+OPP-2130,Pebble Bay Leisure - Leadership AI briefing,Pebble Bay Leisure,Callum Reid,31/07/2026 10:31,Contract sent,3000,25/08/2026,02/04/2026 11:36
+OPP-31583,Briar Patch Nurseries - AI coaching retainer,Briar Patch Nurseries,Priya Natarajan,31/07/2026 11:07,Presentation scheduled,22500,15/09/2026,17/07/2026 10:59
+OPP-14088,Harbourside Foods - Team workshop day,Harbourside Foods,Tom Whitlock,31/07/2026 11:27,Qualified to buy,6750,10/08/2026,22/03/2026 12:23
+OPP-28175,Elder Court Housing - AI fluency programme,Elder Court Housing,Callum Reid,31/07/2026 12:26,Presentation scheduled,22000,21/08/2026,23/06/2026 10:20
+OPP-18183,Heronsgate Clinics - AI coaching retainer,Heronsgate Clinics,Tom Whitlock,31/07/2026 13:01,Presentation scheduled,37000,30/09/2026,28/04/2026 09:32
+OPP-9193,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Callum Reid,31/07/2026 15:31,Closed lost,25000,31/07/2026,15/05/2026 17:39
+OPP-27421,Dunmore Engineering - Train the trainer,Dunmore Engineering,Tom Whitlock,31/07/2026 16:54,Qualified to buy,25500,31/08/2026,26/06/2026 13:36
+OPP-8623,Willowbrook Garden Centre - Prompt clinic,Willowbrook Garden Centre,Callum Reid,03/08/2026 10:54,Decision maker bought-in,2500,20/08/2026,26/04/2026 10:02
+OPP-34932,Pebble Bay Leisure - Team workshop day,Pebble Bay Leisure,Tom Whitlock,03/08/2026 17:31,Appointment scheduled,2750,11/10/2026,03/08/2026 17:31
+OPP-9358,Briar Patch Nurseries - Team workshop day,Briar Patch Nurseries,Priya Natarajan,04/08/2026 11:11,Presentation scheduled,6000,28/09/2026,09/05/2026 14:33
+OPP-25119,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Tom Whitlock,04/08/2026 14:33,Presentation scheduled,19500,24/08/2026,03/06/2026 16:38
+OPP-14088,Harbourside Foods - Team workshop day,Harbourside Foods,Priya Natarajan,04/08/2026 16:24,Qualified to buy,6750,10/08/2026,22/03/2026 12:23
+OPP-14247,Jasmine Tea Rooms - Team workshop day,Jasmine Tea Rooms,Aisha Kamara,05/08/2026 09:08,Decision maker bought-in,6250,03/08/2026,19/03/2026 11:11
+OPP-28175,Elder Court Housing - AI fluency programme,Elder Court Housing,Callum Reid,05/08/2026 12:40,Presentation scheduled,22000,04/09/2026,23/06/2026 10:20
+OPP-35830,Pennant Housing - Team workshop day,Pennant Housing,Callum Reid,05/08/2026 13:30,Appointment scheduled,6750,30/11/2026,05/08/2026 13:30
+OPP-20956,Violet Hill Nurseries - Team workshop day,Violet Hill Nurseries,Tom Whitlock,05/08/2026 14:27,Presentation scheduled,4750,17/08/2026,27/05/2026 17:35
+OPP-28764,Vantage Point Surveys - AI fluency programme,Vantage Point Surveys,Callum Reid,05/08/2026 14:37,Decision maker bought-in,28500,30/09/2026,03/07/2026 14:37
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Aisha Kamara,06/08/2026 13:15,Presentation scheduled,3000,31/07/2026,05/05/2026 12:49
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,06/08/2026 14:41,Appointment scheduled,5250,30/09/2026,06/08/2026 14:41
+OPP-13250,Rookery Games - Team workshop day,Rookery Games,Callum Reid,06/08/2026 15:49,Deleted,4250,30/10/2026,29/05/2026 09:53
+OPP-29735,Kingfisher Plumbing - AI coaching retainer,Kingfisher Plumbing,Priya Natarajan,06/08/2026 17:04,Qualified to buy,41000,19/08/2026,07/07/2026 10:14
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,07/08/2026 09:56,Qualified to buy,21000,17/08/2026,17/06/2026 17:11
+OPP-5324,Greystone Accountants - AI coaching retainer,Greystone Accountants,Aisha Kamara,07/08/2026 13:10,Qualified to buy,56250,17/08/2026,14/04/2026 15:19
+OPP-5072,Delphine Opticians - Train the trainer,Delphine Opticians,Tom Whitlock,07/08/2026 15:07,Appointment scheduled,37500,17/08/2026,24/04/2026 10:04
+OPP-36702,Delphine Opticians - Leadership AI briefing,Delphine Opticians,Tom Whitlock,07/08/2026 15:32,Appointment scheduled,4000,31/12/2026,07/08/2026 15:32
+OPP-2130,Pebble Bay Leisure - Leadership AI briefing,Pebble Bay Leisure,Callum Reid,07/08/2026 16:55,Closed won,2500,07/08/2026,02/04/2026 11:36
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Aisha Kamara,10/08/2026 09:26,Presentation scheduled,3000,18/09/2026,05/05/2026 12:49
+OPP-30715,Holloway Print - AI coaching retainer,Holloway Print,Priya Natarajan,10/08/2026 10:09,Presentation scheduled,34000,30/10/2026,06/07/2026 15:19
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,10/08/2026 12:11,Qualified to buy,5250,30/09/2026,06/08/2026 14:41
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,10/08/2026 14:45,Presentation scheduled,21750,12/09/2026,23/04/2026 15:36
+OPP-14088,Harbourside Foods - Team workshop day,Harbourside Foods,Priya Natarajan,10/08/2026 17:10,Closed lost,6750,10/08/2026,22/03/2026 12:23
+OPP-37159,Pebble Bay Leisure - AI fluency programme,Pebble Bay Leisure,Priya Natarajan,11/08/2026 09:11,Qualified to buy,38500,27/12/2026,11/08/2026 09:11
+OPP-28311,Juniper Care Homes - Prompt clinic,Juniper Care Homes,Tom Whitlock,11/08/2026 11:16,Contract sent,3750,30/09/2026,03/07/2026 16:27
+OPP-27421,Dunmore Engineering - Train the trainer,Dunmore Engineering,Tom Whitlock,11/08/2026 13:38,Presentation scheduled,25500,31/08/2026,26/06/2026 13:36
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,11/08/2026 15:55,Presentation scheduled,7250,30/09/2026,18/04/2026 16:21
+OPP-12413,Willowbrook Garden Centre - AI fluency programme,Willowbrook Garden Centre,Tom Whitlock,11/08/2026 17:01,Closed won,16000,11/08/2026,10/04/2026 17:50
+OPP-5324,Greystone Accountants - AI coaching retainer,Greystone Accountants,Aisha Kamara,12/08/2026 09:35,Closed lost,56250,12/08/2026,14/04/2026 15:19
+OPP-37901,Heronsgate Clinics - Train the trainer,Heronsgate Clinics,Aisha Kamara,12/08/2026 16:32,Qualified to buy,26500,30/10/2026,12/08/2026 16:32
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,13/08/2026 12:19,Decision maker bought-in,20500,24/09/2026,10/05/2026 17:06
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Priya Natarajan,13/08/2026 14:26,Appointment scheduled,36500,30/11/2026,13/08/2026 14:26
+OPP-10681,Larchfield Estates - Leadership AI briefing,Larchfield Estates,Priya Natarajan,13/08/2026 17:40,Presentation scheduled,4500,30/09/2026,03/05/2026 16:24
+OPP-38308,Inkwell Publishing - Prompt clinic,Inkwell Publishing,Tom Whitlock,14/08/2026 10:24,Appointment scheduled,4000,08/12/2026,14/08/2026 10:24
+OPP-20956,Violet Hill Nurseries - Team workshop day,Violet Hill Nurseries,Tom Whitlock,14/08/2026 11:12,Closed lost,4750,14/08/2026,27/05/2026 17:35
+OPP-31583,Briar Patch Nurseries - AI coaching retainer,Briar Patch Nurseries,Priya Natarajan,14/08/2026 11:50,Decision maker bought-in,22500,15/09/2026,17/07/2026 10:59
+OPP-14247,Jasmine Tea Rooms - Team workshop day,Jasmine Tea Rooms,Aisha Kamara,17/08/2026 09:41,Decision maker bought-in,6250,30/09/2026,19/03/2026 11:11
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,17/08/2026 11:21,Decision maker bought-in,7250,30/09/2026,18/04/2026 16:21
+OPP-25119,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Tom Whitlock,17/08/2026 14:02,Presentation scheduled,24000,24/08/2026,03/06/2026 16:38
+OPP-38308,Inkwell Publishing - Prompt clinic,Inkwell Publishing,Tom Whitlock,17/08/2026 14:03,Qualified to buy,3250,08/12/2026,14/08/2026 10:24
+OPP-39357,Umber Interiors - Team workshop day,Umber Interiors,Tom Whitlock,18/08/2026 09:07,Appointment scheduled,4250,31/12/2026,18/08/2026 09:07
+OPP-36702,Delphine Opticians - Leadership AI briefing,Delphine Opticians,Tom Whitlock,18/08/2026 09:45,Appointment scheduled,4000,10/12/2026,07/08/2026 15:32
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Priya Natarajan,18/08/2026 16:19,Appointment scheduled,43250,30/11/2026,13/08/2026 14:26
+OPP-37159,Pebble Bay Leisure - AI fluency programme,Pebble Bay Leisure,Priya Natarajan,19/08/2026 10:26,Closed lost,38500,19/08/2026,11/08/2026 09:11
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Aisha Kamara,19/08/2026 12:37,Decision maker bought-in,3000,18/09/2026,05/05/2026 12:49
+OPP-8623,Willowbrook Garden Centre - Prompt clinic,Willowbrook Garden Centre,Callum Reid,19/08/2026 14:35,Closed lost,2500,19/08/2026,26/04/2026 10:02
+OPP-34411,Elder Court Housing - Train the trainer,Elder Court Housing,Tom Whitlock,19/08/2026 15:59,Closed lost,16000,19/08/2026,30/07/2026 17:36
+OPP-16123,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,19/08/2026 17:24,Closed lost,29750,19/08/2026,05/03/2026 17:45
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,20/08/2026 09:11,Qualified to buy,21000,21/09/2026,17/06/2026 17:11
+OPP-37901,Heronsgate Clinics - Train the trainer,Heronsgate Clinics,Aisha Kamara,20/08/2026 11:09,Presentation scheduled,26500,30/10/2026,12/08/2026 16:32
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,20/08/2026 14:19,Decision maker bought-in,46250,21/09/2026,01/03/2026 12:07
+OPP-38608,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Priya Natarajan,20/08/2026 15:11,Qualified to buy,3000,22/10/2026,20/08/2026 15:11
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,20/08/2026 15:31,Appointment scheduled,35250,11/09/2026,29/04/2026 16:01
+OPP-7151,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Callum Reid,20/08/2026 17:16,Contract sent,22500,31/08/2026,10/04/2026 10:37
+OPP-39865,Rookery Games - AI fluency programme,Rookery Games,Priya Natarajan,20/08/2026 17:37,Qualified to buy,41500,30/10/2026,20/08/2026 17:37
+OPP-22216,Oakhurst Recruitment - AI coaching retainer,Oakhurst Recruitment,Tom Whitlock,20/08/2026 17:58,Qualified to buy,61250,31/08/2026,03/05/2026 18:27
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,21/08/2026 12:26,Appointment scheduled,51000,30/10/2026,21/04/2026 10:15
+OPP-33691,Nettlebed Farms - AI coaching retainer,Nettlebed Farms,Priya Natarajan,21/08/2026 12:51,Presentation scheduled,22000,30/10/2026,24/07/2026 16:39
+OPP-27421,Dunmore Engineering - Train the trainer,Dunmore Engineering,Tom Whitlock,21/08/2026 16:02,Presentation scheduled,25500,28/09/2026,26/06/2026 13:36
+OPP-5072,Delphine Opticians - Train the trainer,Delphine Opticians,Tom Whitlock,21/08/2026 16:45,Appointment scheduled,37500,30/10/2026,24/04/2026 10:04
+OPP-25770,Puffin Payroll - Leadership AI briefing,Puffin Payroll,Callum Reid,21/08/2026 17:16,Closed lost,3750,21/08/2026,17/06/2026 15:59
+OPP-10681,Larchfield Estates - Leadership AI briefing,Larchfield Estates,Priya Natarajan,21/08/2026 17:46,Contract sent,4500,30/09/2026,03/05/2026 16:24
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,24/08/2026 12:35,Contract sent,46250,21/09/2026,01/03/2026 12:07
+OPP-22216,Oakhurst Recruitment - AI coaching retainer,Oakhurst Recruitment,Tom Whitlock,24/08/2026 15:13,Deleted,61250,31/08/2026,03/05/2026 18:27
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,24/08/2026 15:15,Decision maker bought-in,21750,03/10/2026,23/04/2026 15:36
+OPP-7151,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Callum Reid,25/08/2026 10:23,Closed won,24750,25/08/2026,10/04/2026 10:37
+OPP-25119,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Tom Whitlock,25/08/2026 11:03,Deleted,24000,24/08/2026,03/06/2026 16:38
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,26/08/2026 10:53,Qualified to buy,35250,11/09/2026,29/04/2026 16:01
+OPP-27421,Dunmore Engineering - Train the trainer,Dunmore Engineering,Tom Whitlock,26/08/2026 12:55,Presentation scheduled,31250,28/09/2026,26/06/2026 13:36
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,26/08/2026 14:59,Decision maker bought-in,29500,24/09/2026,10/05/2026 17:06
+OPP-39976,Willowbrook Garden Centre - Leadership AI briefing,Willowbrook Garden Centre,Tom Whitlock,26/08/2026 16:42,Appointment scheduled,8250,07/12/2026,26/08/2026 16:42
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,26/08/2026 17:17,Presentation scheduled,6250,30/09/2026,06/08/2026 14:41
+OPP-41675,Thistle Freight - Prompt clinic,Thistle Freight,Callum Reid,26/08/2026 17:33,Qualified to buy,1750,11/12/2026,26/08/2026 17:33
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,27/08/2026 10:58,Contract sent,7250,30/09/2026,18/04/2026 16:21
+OPP-29735,Kingfisher Plumbing - AI coaching retainer,Kingfisher Plumbing,Priya Natarajan,27/08/2026 13:39,Presentation scheduled,41000,19/08/2026,07/07/2026 10:14
+OPP-25131,Moorland Water Sports - Leadership AI briefing,Moorland Water Sports,Tom Whitlock,27/08/2026 15:05,Closed won,2750,27/08/2026,08/06/2026 10:01
+OPP-40961,Jetty Lane Cafes - Team workshop day,Jetty Lane Cafes,Priya Natarajan,28/08/2026 10:07,Appointment scheduled,3500,31/12/2026,28/08/2026 10:07
+OPP-40084,Heronsgate Clinics - Leadership AI briefing,Heronsgate Clinics,Aisha Kamara,28/08/2026 11:39,Appointment scheduled,4750,30/11/2026,28/08/2026 11:39
+OPP-9358,Briar Patch Nurseries - Team workshop day,Briar Patch Nurseries,Priya Natarajan,28/08/2026 14:34,Decision maker bought-in,6000,28/09/2026,09/05/2026 14:33
+OPP-33691,Nettlebed Farms - AI coaching retainer,Nettlebed Farms,Priya Natarajan,28/08/2026 17:33,Decision maker bought-in,22000,30/10/2026,24/07/2026 16:39
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Aisha Kamara,31/08/2026 11:12,Decision maker bought-in,3000,06/11/2026,05/05/2026 12:49
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,31/08/2026 11:25,Contract sent,7750,30/09/2026,18/04/2026 16:21
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,31/08/2026 17:48,Presentation scheduled,30500,06/10/2026,08/07/2026 11:53
+OPP-9358,Briar Patch Nurseries - Team workshop day,Briar Patch Nurseries,Priya Natarajan,01/09/2026 10:52,Contract sent,6000,28/09/2026,09/05/2026 14:33
+OPP-21538,Larchfield Estates - AI coaching retainer,Larchfield Estates,Tom Whitlock,01/09/2026 12:24,Decision maker bought-in,58750,31/08/2026,20/02/2026 16:29
+OPP-39865,Rookery Games - AI fluency programme,Rookery Games,Callum Reid,02/09/2026 09:37,Qualified to buy,41500,30/10/2026,20/08/2026 17:37
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,02/09/2026 12:41,Presentation scheduled,35250,30/10/2026,29/04/2026 16:01
+OPP-14247,Jasmine Tea Rooms - Team workshop day,Jasmine Tea Rooms,Aisha Kamara,02/09/2026 13:56,Closed lost,6250,02/09/2026,19/03/2026 11:11
+OPP-22569,Kestrel Logistics - Leadership AI briefing,Kestrel Logistics,Priya Natarajan,02/09/2026 14:25,Contract sent,4000,14/09/2026,07/02/2026 09:41
+OPP-32937,Millbrook Brewing - AI coaching retainer,Millbrook Brewing,Priya Natarajan,02/09/2026 15:00,Presentation scheduled,54000,30/11/2026,17/07/2026 12:34
+OPP-29735,Kingfisher Plumbing - AI coaching retainer,Kingfisher Plumbing,Priya Natarajan,02/09/2026 16:03,Presentation scheduled,41000,30/09/2026,07/07/2026 10:14
+OPP-43553,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Priya Natarajan,02/09/2026 16:46,Appointment scheduled,18000,31/12/2026,02/09/2026 16:46
+OPP-42695,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,03/09/2026 11:33,Appointment scheduled,17000,02/01/2027,03/09/2026 11:33
+OPP-40084,Heronsgate Clinics - Leadership AI briefing,Heronsgate Clinics,Aisha Kamara,03/09/2026 15:55,Closed lost,4750,03/09/2026,28/08/2026 11:39
+OPP-26665,Larchfield Estates - Train the trainer,Larchfield Estates,Callum Reid,03/09/2026 17:27,Appointment scheduled,25500,14/09/2026,17/06/2026 12:38
+OPP-28175,Elder Court Housing - AI fluency programme,Elder Court Housing,Callum Reid,04/09/2026 10:34,Closed lost,22000,04/09/2026,23/06/2026 10:20
+OPP-41888,Briar Patch Nurseries - Prompt clinic,Briar Patch Nurseries,Tom Whitlock,04/09/2026 12:50,Qualified to buy,2000,30/10/2026,04/09/2026 12:50
+OPP-39976,Willowbrook Garden Centre - Leadership AI briefing,Willowbrook Garden Centre,Tom Whitlock,04/09/2026 14:43,Qualified to buy,8250,07/12/2026,26/08/2026 16:42
+OPP-33941,Hawthorn Physio - Team workshop day,Hawthorn Physio,Tom Whitlock,04/09/2026 16:04,Presentation scheduled,2750,30/11/2026,29/07/2026 13:00
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,07/09/2026 09:20,Appointment scheduled,51000,16/10/2026,21/04/2026 10:15
+OPP-29735,Kingfisher Plumbing - AI coaching retainer,Kingfisher Plumbing,Priya Natarajan,07/09/2026 13:38,Deleted,41000,30/09/2026,07/07/2026 10:14
+OPP-39865,Rookery Games - AI fluency programme,Rookery Games,Callum Reid,07/09/2026 15:47,Closed lost,41500,07/09/2026,20/08/2026 17:37
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Priya Natarajan,08/09/2026 10:36,Appointment scheduled,38250,30/11/2026,13/08/2026 14:26
+OPP-40961,Jetty Lane Cafes - Team workshop day,Jetty Lane Cafes,Priya Natarajan,08/09/2026 12:32,Qualified to buy,3500,31/12/2026,28/08/2026 10:07
+OPP-30715,Holloway Print - AI coaching retainer,Holloway Print,Priya Natarajan,08/09/2026 14:09,Closed lost,34000,08/09/2026,06/07/2026 15:19
+OPP-39976,Willowbrook Garden Centre - Leadership AI briefing,Willowbrook Garden Centre,Tom Whitlock,09/09/2026 13:04,Presentation scheduled,8250,07/12/2026,26/08/2026 16:42
+OPP-38308,Inkwell Publishing - Prompt clinic,Inkwell Publishing,Tom Whitlock,09/09/2026 15:30,Appointment scheduled,3250,08/12/2026,14/08/2026 10:24
+OPP-43840,Driftwood Holidays - Train the trainer,Driftwood Holidays,Tom Whitlock,10/09/2026 09:31,Appointment scheduled,26500,14/01/2027,10/09/2026 09:31
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Priya Natarajan,10/09/2026 10:27,Appointment scheduled,52000,30/11/2026,10/09/2026 10:27
+OPP-27421,Dunmore Engineering - Train the trainer,Dunmore Engineering,Tom Whitlock,10/09/2026 10:29,Closed lost,31250,10/09/2026,26/06/2026 13:36
+OPP-26665,Larchfield Estates - Train the trainer,Larchfield Estates,Callum Reid,10/09/2026 12:41,Closed lost,25500,10/09/2026,17/06/2026 12:38
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,11/09/2026 09:06,Decision maker bought-in,35250,30/10/2026,29/04/2026 16:01
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,11/09/2026 09:14,Presentation scheduled,29500,24/09/2026,10/05/2026 17:06
+OPP-45164,Yarrow Health Partners - Leadership AI briefing,Yarrow Health Partners,Tom Whitlock,11/09/2026 10:11,Appointment scheduled,9250,28/11/2026,11/09/2026 10:11
+OPP-10681,Larchfield Estates - Leadership AI briefing,Larchfield Estates,Priya Natarajan,11/09/2026 11:16,Closed lost,4500,11/09/2026,03/05/2026 16:24
+OPP-31583,Briar Patch Nurseries - AI coaching retainer,Briar Patch Nurseries,Priya Natarajan,11/09/2026 12:16,Decision maker bought-in,18500,27/10/2026,17/07/2026 10:59
+OPP-41888,Briar Patch Nurseries - Prompt clinic,Briar Patch Nurseries,Tom Whitlock,11/09/2026 13:50,Decision maker bought-in,2000,30/10/2026,04/09/2026 12:50
+OPP-38608,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Priya Natarajan,11/09/2026 15:21,Presentation scheduled,3000,22/10/2026,20/08/2026 15:11
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,11/09/2026 15:30,Qualified to buy,8250,30/09/2026,06/08/2026 14:41
+OPP-41675,Thistle Freight - Prompt clinic,Thistle Freight,Callum Reid,11/09/2026 15:50,Decision maker bought-in,1750,11/12/2026,26/08/2026 17:33
+OPP-43553,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Priya Natarajan,11/09/2026 17:40,Qualified to buy,18000,31/12/2026,02/09/2026 16:46
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Priya Natarajan,14/09/2026 09:04,Qualified to buy,52000,30/11/2026,10/09/2026 10:27
+OPP-43840,Driftwood Holidays - Train the trainer,Driftwood Holidays,Tom Whitlock,14/09/2026 10:41,Qualified to buy,26500,14/01/2027,10/09/2026 09:31
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,14/09/2026 13:01,Decision maker bought-in,21750,30/10/2026,23/04/2026 15:36
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,15/09/2026 11:15,Qualified to buy,21000,26/10/2026,17/06/2026 17:11
+OPP-29314,Orchard Row Surgeries - AI coaching retainer,Orchard Row Surgeries,Tom Whitlock,15/09/2026 14:49,Qualified to buy,25000,30/10/2026,10/07/2026 17:24
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,15/09/2026 17:44,Presentation scheduled,29500,30/10/2026,10/05/2026 17:06
+OPP-22569,Kestrel Logistics - Leadership AI briefing,Kestrel Logistics,Priya Natarajan,16/09/2026 10:59,Closed won,4000,16/09/2026,07/02/2026 09:41
+OPP-21538,Larchfield Estates - AI coaching retainer,Larchfield Estates,Tom Whitlock,16/09/2026 11:29,Closed lost,58750,16/09/2026,20/02/2026 16:29
+OPP-19853,Copperleaf Studios - Train the trainer,Copperleaf Studios,Priya Natarajan,16/09/2026 12:36,Deleted,17000,13/09/2026,15/03/2026 14:29
+OPP-10094,Yewtree Funeral Care - AI coaching retainer,Yewtree Funeral Care,Aisha Kamara,16/09/2026 12:59,Closed lost,35250,16/09/2026,29/04/2026 16:01
+OPP-5512,Marlow and Finch Legal - AI coaching retainer,Marlow and Finch Legal,Aisha Kamara,16/09/2026 15:55,Closed lost,46250,16/09/2026,01/03/2026 12:07
+OPP-33941,Hawthorn Physio - Team workshop day,Hawthorn Physio,Tom Whitlock,17/09/2026 10:33,Presentation scheduled,2750,30/11/2026,29/07/2026 13:00
+OPP-42695,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,17/09/2026 11:30,Appointment scheduled,16000,02/01/2027,03/09/2026 11:33
+OPP-18183,Heronsgate Clinics - AI coaching retainer,Heronsgate Clinics,Tom Whitlock,17/09/2026 12:28,Presentation scheduled,37000,28/09/2026,28/04/2026 09:32
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Aisha Kamara,17/09/2026 13:41,Decision maker bought-in,4000,06/11/2026,05/05/2026 12:49
+OPP-33691,Nettlebed Farms - AI coaching retainer,Nettlebed Farms,Priya Natarajan,17/09/2026 14:35,Closed lost,22000,17/09/2026,24/07/2026 16:39
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,17/09/2026 14:56,Presentation scheduled,8250,30/09/2026,06/08/2026 14:41
+OPP-9358,Briar Patch Nurseries - Team workshop day,Briar Patch Nurseries,Priya Natarajan,17/09/2026 15:09,Closed won,6000,17/09/2026,09/05/2026 14:33
+OPP-45751,Dunmore Engineering - Prompt clinic,Dunmore Engineering,Tom Whitlock,18/09/2026 12:00,Qualified to buy,3000,28/12/2026,18/09/2026 12:00
+OPP-41675,Thistle Freight - Prompt clinic,Thistle Freight,Tom Whitlock,18/09/2026 13:56,Contract sent,1750,11/12/2026,26/08/2026 17:33
+OPP-28764,Vantage Point Surveys - AI fluency programme,Vantage Point Surveys,Callum Reid,18/09/2026 16:30,Contract sent,28500,30/09/2026,03/07/2026 14:37
+OPP-32138,Ivybridge Veterinary - AI coaching retainer,Ivybridge Veterinary,Callum Reid,21/09/2026 11:30,Closed lost,39500,21/09/2026,14/07/2026 09:41
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,21/09/2026 12:53,Presentation scheduled,30500,30/11/2026,08/07/2026 11:53
+OPP-46677,Tidewater Solar - Prompt clinic,Tidewater Solar,Priya Natarajan,21/09/2026 14:08,Appointment scheduled,4000,29/01/2027,21/09/2026 14:08
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Aisha Kamara,22/09/2026 12:19,Presentation scheduled,52000,30/11/2026,10/09/2026 10:27
+OPP-40961,Jetty Lane Cafes - Team workshop day,Jetty Lane Cafes,Priya Natarajan,22/09/2026 17:02,Decision maker bought-in,3500,17/12/2026,28/08/2026 10:07
+OPP-47938,Orchard Row Surgeries - AI fluency programme,Orchard Row Surgeries,Tom Whitlock,23/09/2026 09:10,Appointment scheduled,38000,30/11/2026,23/09/2026 09:10
+OPP-38308,Inkwell Publishing - Prompt clinic,Inkwell Publishing,Tom Whitlock,23/09/2026 09:37,Qualified to buy,3250,08/12/2026,14/08/2026 10:24
+OPP-47582,Blackthorn Security - Prompt clinic,Blackthorn Security,Aisha Kamara,23/09/2026 09:45,Appointment scheduled,3750,24/12/2026,23/09/2026 09:45
+OPP-28764,Vantage Point Surveys - AI fluency programme,Vantage Point Surveys,Callum Reid,23/09/2026 09:46,Closed won,28500,23/09/2026,03/07/2026 14:37
+OPP-38608,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Priya Natarajan,23/09/2026 13:21,Decision maker bought-in,3000,22/10/2026,20/08/2026 15:11
+OPP-47203,Oakhurst Recruitment - AI fluency programme,Oakhurst Recruitment,Priya Natarajan,23/09/2026 14:28,Qualified to buy,39000,30/11/2026,23/09/2026 14:28
+OPP-41675,Thistle Freight - Prompt clinic,Thistle Freight,Tom Whitlock,24/09/2026 09:49,Closed won,1750,24/09/2026,26/08/2026 17:33
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,24/09/2026 10:10,Presentation scheduled,8250,30/11/2026,06/08/2026 14:41
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Aisha Kamara,24/09/2026 10:57,Decision maker bought-in,5000,06/11/2026,05/05/2026 12:49
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,24/09/2026 14:02,Contract sent,24250,30/10/2026,23/04/2026 15:36
+OPP-36702,Delphine Opticians - Leadership AI briefing,Delphine Opticians,Tom Whitlock,24/09/2026 17:46,Qualified to buy,4000,10/12/2026,07/08/2026 15:32
+OPP-46452,Briar Patch Nurseries - Train the trainer,Briar Patch Nurseries,Tom Whitlock,25/09/2026 11:47,Qualified to buy,13000,31/12/2026,25/09/2026 11:47
+OPP-43840,Driftwood Holidays - Train the trainer,Driftwood Holidays,Tom Whitlock,25/09/2026 17:50,Presentation scheduled,26500,14/01/2027,10/09/2026 09:31
+OPP-48441,Umber Interiors - Leadership AI briefing,Umber Interiors,Aisha Kamara,28/09/2026 10:48,Appointment scheduled,9250,31/12/2026,28/09/2026 10:48
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,28/09/2026 17:06,Contract sent,7750,28/10/2026,18/04/2026 16:21
+OPP-40961,Jetty Lane Cafes - Team workshop day,Jetty Lane Cafes,Priya Natarajan,29/09/2026 09:39,Closed lost,3500,29/09/2026,28/08/2026 10:07
+OPP-48431,Foxglove Florists - Train the trainer,Foxglove Florists,Callum Reid,29/09/2026 13:02,Appointment scheduled,19500,29/12/2026,29/09/2026 13:02
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,29/09/2026 14:01,Appointment scheduled,51000,12/10/2026,21/04/2026 10:15
+OPP-31583,Briar Patch Nurseries - AI coaching retainer,Briar Patch Nurseries,Priya Natarajan,29/09/2026 16:21,Contract sent,18500,27/10/2026,17/07/2026 10:59
+OPP-39976,Willowbrook Garden Centre - Leadership AI briefing,Willowbrook Garden Centre,Tom Whitlock,29/09/2026 17:25,Closed lost,8250,29/09/2026,26/08/2026 16:42
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,30/09/2026 13:29,Decision maker bought-in,29500,30/10/2026,10/05/2026 17:06
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Priya Natarajan,30/09/2026 15:30,Qualified to buy,38250,30/11/2026,13/08/2026 14:26
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,30/09/2026 17:32,Decision maker bought-in,30500,30/11/2026,08/07/2026 11:53
+OPP-35830,Pennant Housing - Team workshop day,Pennant Housing,Callum Reid,01/10/2026 09:25,Qualified to buy,6750,30/11/2026,05/08/2026 13:30
+OPP-48115,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Callum Reid,01/10/2026 10:05,Appointment scheduled,11500,31/12/2026,01/10/2026 10:05
+OPP-45164,Yarrow Health Partners - Leadership AI briefing,Yarrow Health Partners,Tom Whitlock,01/10/2026 14:29,Closed lost,9250,01/10/2026,11/09/2026 10:11
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Priya Natarajan,01/10/2026 16:41,Contract sent,5000,06/11/2026,05/05/2026 12:49
+OPP-42695,Thistle Freight - AI fluency programme,Thistle Freight,Aisha Kamara,02/10/2026 09:14,Closed lost,16000,02/10/2026,03/09/2026 11:33
+OPP-18183,Heronsgate Clinics - AI coaching retainer,Heronsgate Clinics,Tom Whitlock,02/10/2026 09:19,Closed lost,37000,02/10/2026,28/04/2026 09:32
+OPP-28311,Juniper Care Homes - Prompt clinic,Juniper Care Homes,Tom Whitlock,02/10/2026 10:38,Contract sent,4250,30/09/2026,03/07/2026 16:27
+OPP-47582,Blackthorn Security - Prompt clinic,Blackthorn Security,Aisha Kamara,05/10/2026 17:48,Qualified to buy,3750,24/12/2026,23/09/2026 09:45
+OPP-49292,Nettlebed Farms - Prompt clinic,Nettlebed Farms,Callum Reid,06/10/2026 12:02,Appointment scheduled,3750,31/12/2026,06/10/2026 12:02
+OPP-43553,Ironbridge Fabrication - AI fluency programme,Ironbridge Fabrication,Priya Natarajan,06/10/2026 14:47,Closed lost,18000,06/10/2026,02/09/2026 16:46
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Priya Natarajan,07/10/2026 12:02,Presentation scheduled,38250,30/11/2026,13/08/2026 14:26
+OPP-49343,Pennant Housing - AI fluency programme,Pennant Housing,Aisha Kamara,08/10/2026 09:15,Qualified to buy,22000,31/12/2026,08/10/2026 09:15
+OPP-28311,Juniper Care Homes - Prompt clinic,Juniper Care Homes,Tom Whitlock,08/10/2026 09:21,Closed lost,4250,08/10/2026,03/07/2026 16:27
+OPP-48845,Copperleaf Studios - Team workshop day,Copperleaf Studios,Aisha Kamara,08/10/2026 15:24,Qualified to buy,7250,31/12/2026,08/10/2026 15:24
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Aisha Kamara,09/10/2026 11:26,Decision maker bought-in,52000,30/11/2026,10/09/2026 10:27
+OPP-36702,Delphine Opticians - Leadership AI briefing,Delphine Opticians,Tom Whitlock,09/10/2026 12:32,Appointment scheduled,4000,10/12/2026,07/08/2026 15:32
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,09/10/2026 13:39,Presentation scheduled,21000,26/10/2026,17/06/2026 17:11
+OPP-46677,Tidewater Solar - Prompt clinic,Tidewater Solar,Priya Natarajan,12/10/2026 09:20,Closed lost,4000,12/10/2026,21/09/2026 14:08
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Priya Natarajan,12/10/2026 10:43,Contract sent,4500,06/11/2026,05/05/2026 12:49
+OPP-41888,Briar Patch Nurseries - Prompt clinic,Briar Patch Nurseries,Tom Whitlock,12/10/2026 11:29,Decision maker bought-in,2000,13/11/2026,04/09/2026 12:50
+OPP-51207,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Tom Whitlock,12/10/2026 12:26,Qualified to buy,17000,10/12/2026,12/10/2026 12:26
+OPP-37901,Heronsgate Clinics - Train the trainer,Heronsgate Clinics,Aisha Kamara,12/10/2026 14:23,Decision maker bought-in,26500,30/10/2026,12/08/2026 16:32
+OPP-38308,Inkwell Publishing - Prompt clinic,Inkwell Publishing,Tom Whitlock,13/10/2026 13:10,Closed lost,3250,13/10/2026,14/08/2026 10:24
+OPP-50682,Eastgate Motors - AI coaching retainer,Eastgate Motors,Priya Natarajan,13/10/2026 14:39,Appointment scheduled,30000,31/12/2026,13/10/2026 14:39
+OPP-39357,Umber Interiors - Team workshop day,Umber Interiors,Tom Whitlock,14/10/2026 09:20,Qualified to buy,4250,31/12/2026,18/08/2026 09:07
+OPP-48845,Copperleaf Studios - Team workshop day,Copperleaf Studios,Aisha Kamara,14/10/2026 09:33,Closed lost,7250,14/10/2026,08/10/2026 15:24
+OPP-48115,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Callum Reid,14/10/2026 13:32,Qualified to buy,11500,10/12/2026,01/10/2026 10:05
+OPP-32937,Millbrook Brewing - AI coaching retainer,Millbrook Brewing,Priya Natarajan,14/10/2026 15:41,Decision maker bought-in,54000,16/11/2026,17/07/2026 12:34
+OPP-50222,Pebble Bay Leisure - AI coaching retainer,Pebble Bay Leisure,Tom Whitlock,14/10/2026 15:44,Appointment scheduled,32000,26/02/2027,14/10/2026 15:44
+OPP-49292,Nettlebed Farms - Prompt clinic,Nettlebed Farms,Callum Reid,14/10/2026 16:04,Qualified to buy,3750,31/12/2026,06/10/2026 12:02
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,14/10/2026 17:43,Contract sent,25500,30/10/2026,23/04/2026 15:36
+OPP-47203,Oakhurst Recruitment - AI fluency programme,Oakhurst Recruitment,Priya Natarajan,14/10/2026 17:43,Qualified to buy,36750,30/11/2026,23/09/2026 14:28
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,15/10/2026 09:04,Presentation scheduled,21000,31/12/2026,17/06/2026 17:11
+OPP-34932,Pebble Bay Leisure - Team workshop day,Pebble Bay Leisure,Tom Whitlock,15/10/2026 12:00,Appointment scheduled,3500,11/10/2026,03/08/2026 17:31
+OPP-5072,Delphine Opticians - Train the trainer,Delphine Opticians,Tom Whitlock,15/10/2026 12:28,Appointment scheduled,26500,26/10/2026,24/04/2026 10:04
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,15/10/2026 12:56,Decision maker bought-in,29500,18/12/2026,10/05/2026 17:06
+OPP-33941,Hawthorn Physio - Team workshop day,Hawthorn Physio,Tom Whitlock,16/10/2026 12:11,Decision maker bought-in,2750,30/11/2026,29/07/2026 13:00
+OPP-36702,Delphine Opticians - Leadership AI briefing,Delphine Opticians,Tom Whitlock,16/10/2026 13:27,Qualified to buy,4000,10/12/2026,07/08/2026 15:32
+OPP-47203,Oakhurst Recruitment - AI fluency programme,Oakhurst Recruitment,Tom Whitlock,19/10/2026 10:00,Qualified to buy,36750,30/11/2026,23/09/2026 14:28
+OPP-52322,Kestrel Logistics - AI coaching retainer,Kestrel Logistics,Callum Reid,19/10/2026 14:29,Qualified to buy,38500,31/12/2026,19/10/2026 14:29
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Tom Whitlock,19/10/2026 15:22,Presentation scheduled,38250,30/11/2026,13/08/2026 14:26
+OPP-48115,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Callum Reid,20/10/2026 14:06,Presentation scheduled,11500,10/12/2026,01/10/2026 10:05
+OPP-53563,Starling Couriers - Train the trainer,Starling Couriers,Tom Whitlock,20/10/2026 17:02,Appointment scheduled,16500,20/12/2026,20/10/2026 17:02
+OPP-39357,Umber Interiors - Team workshop day,Umber Interiors,Tom Whitlock,21/10/2026 11:47,Qualified to buy,5250,31/12/2026,18/08/2026 09:07
+OPP-37901,Heronsgate Clinics - Train the trainer,Heronsgate Clinics,Aisha Kamara,21/10/2026 13:30,Contract sent,26500,30/10/2026,12/08/2026 16:32
+OPP-34932,Pebble Bay Leisure - Team workshop day,Pebble Bay Leisure,Tom Whitlock,21/10/2026 14:05,Appointment scheduled,3000,11/10/2026,03/08/2026 17:31
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,21/10/2026 15:03,Qualified to buy,51000,30/11/2026,21/04/2026 10:15
+OPP-51961,Puffin Payroll - AI fluency programme,Puffin Payroll,Aisha Kamara,21/10/2026 17:15,Qualified to buy,27500,29/01/2027,21/10/2026 17:15
+OPP-33941,Hawthorn Physio - Team workshop day,Hawthorn Physio,Tom Whitlock,22/10/2026 10:41,Contract sent,2750,30/11/2026,29/07/2026 13:00
+OPP-31583,Briar Patch Nurseries - AI coaching retainer,Briar Patch Nurseries,Priya Natarajan,22/10/2026 12:59,Closed won,20250,22/10/2026,17/07/2026 10:59
+OPP-53036,Kestrel Logistics - AI fluency programme,Kestrel Logistics,Callum Reid,22/10/2026 14:06,Appointment scheduled,33000,31/12/2026,22/10/2026 14:06
+OPP-38608,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Priya Natarajan,22/10/2026 14:11,Decision maker bought-in,2750,22/10/2026,20/08/2026 15:11
+OPP-43840,Driftwood Holidays - Train the trainer,Driftwood Holidays,Tom Whitlock,22/10/2026 14:18,Presentation scheduled,33250,14/01/2027,10/09/2026 09:31
+OPP-51207,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Tom Whitlock,22/10/2026 16:27,Qualified to buy,17000,12/11/2026,12/10/2026 12:26
+OPP-46452,Briar Patch Nurseries - Train the trainer,Briar Patch Nurseries,Tom Whitlock,23/10/2026 10:47,Presentation scheduled,13000,31/12/2026,25/09/2026 11:47
+OPP-4081,Kestrel Logistics - Train the trainer,Kestrel Logistics,Priya Natarajan,23/10/2026 10:48,Closed won,25500,23/10/2026,23/04/2026 15:36
+OPP-29314,Orchard Row Surgeries - AI coaching retainer,Orchard Row Surgeries,Tom Whitlock,23/10/2026 14:09,Qualified to buy,25000,30/11/2026,10/07/2026 17:24
+OPP-53036,Kestrel Logistics - AI fluency programme,Kestrel Logistics,Callum Reid,26/10/2026 10:42,Qualified to buy,33000,31/12/2026,22/10/2026 14:06
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Aisha Kamara,26/10/2026 11:30,Presentation scheduled,52000,30/11/2026,10/09/2026 10:27
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Tom Whitlock,26/10/2026 15:38,Presentation scheduled,38250,09/11/2026,13/08/2026 14:26
+OPP-17705,Alder Street Bakery - Prompt clinic,Alder Street Bakery,Priya Natarajan,27/10/2026 11:18,Closed won,4500,27/10/2026,05/05/2026 12:49
+OPP-54272,Lantern House Charity - Prompt clinic,Lantern House Charity,Tom Whitlock,28/10/2026 09:30,Appointment scheduled,3000,31/12/2026,28/10/2026 09:30
+OPP-36702,Delphine Opticians - Leadership AI briefing,Delphine Opticians,Tom Whitlock,28/10/2026 10:48,Presentation scheduled,4000,10/12/2026,07/08/2026 15:32
+OPP-50682,Eastgate Motors - AI coaching retainer,Eastgate Motors,Priya Natarajan,28/10/2026 11:47,Qualified to buy,30000,31/12/2026,13/10/2026 14:39
+OPP-51961,Puffin Payroll - AI fluency programme,Puffin Payroll,Aisha Kamara,28/10/2026 12:05,Presentation scheduled,27500,29/01/2027,21/10/2026 17:15
+OPP-7312,Lantern House Charity - Team workshop day,Lantern House Charity,Priya Natarajan,28/10/2026 14:11,Closed won,8500,28/10/2026,18/04/2026 16:21
+OPP-45751,Dunmore Engineering - Prompt clinic,Dunmore Engineering,Tom Whitlock,28/10/2026 16:23,Presentation scheduled,3000,28/12/2026,18/09/2026 12:00
+OPP-54905,Ridgeway Schools Trust - Train the trainer,Ridgeway Schools Trust,Priya Natarajan,29/10/2026 09:15,Qualified to buy,19000,31/12/2026,29/10/2026 09:15
+OPP-37901,Heronsgate Clinics - Train the trainer,Heronsgate Clinics,Aisha Kamara,29/10/2026 12:56,Contract sent,26500,27/11/2026,12/08/2026 16:32
+OPP-51207,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Tom Whitlock,29/10/2026 13:57,Presentation scheduled,17000,12/11/2026,12/10/2026 12:26
+OPP-34932,Pebble Bay Leisure - Team workshop day,Pebble Bay Leisure,Tom Whitlock,29/10/2026 15:14,Qualified to buy,3000,11/10/2026,03/08/2026 17:31
+OPP-54265,Larchfield Estates - Prompt clinic,Larchfield Estates,Priya Natarajan,29/10/2026 17:21,Appointment scheduled,2000,26/02/2027,29/10/2026 17:21
+OPP-55580,Jetty Lane Cafes - AI coaching retainer,Jetty Lane Cafes,Callum Reid,30/10/2026 09:55,Qualified to buy,39500,31/12/2026,30/10/2026 09:55
+OPP-29314,Orchard Row Surgeries - AI coaching retainer,Orchard Row Surgeries,Tom Whitlock,30/10/2026 12:55,Appointment scheduled,32750,30/11/2026,10/07/2026 17:24
+OPP-39357,Umber Interiors - Team workshop day,Umber Interiors,Tom Whitlock,30/10/2026 13:35,Closed lost,5250,30/10/2026,18/08/2026 09:07
+OPP-41888,Briar Patch Nurseries - Prompt clinic,Briar Patch Nurseries,Tom Whitlock,30/10/2026 17:46,Contract sent,2000,13/11/2026,04/09/2026 12:50
+OPP-54265,Larchfield Estates - Prompt clinic,Larchfield Estates,Priya Natarajan,02/11/2026 14:14,Appointment scheduled,1250,26/02/2027,29/10/2026 17:21
+OPP-58079,Quill and Ledger - AI coaching retainer,Quill and Ledger,Aisha Kamara,02/11/2026 17:19,Appointment scheduled,47000,31/12/2026,02/11/2026 17:19
+OPP-54272,Lantern House Charity - Prompt clinic,Lantern House Charity,Tom Whitlock,03/11/2026 10:27,Qualified to buy,3000,31/12/2026,28/10/2026 09:30
+OPP-32937,Millbrook Brewing - AI coaching retainer,Millbrook Brewing,Priya Natarajan,03/11/2026 13:14,Presentation scheduled,54000,16/11/2026,17/07/2026 12:34
+OPP-37901,Heronsgate Clinics - Train the trainer,Heronsgate Clinics,Aisha Kamara,03/11/2026 13:41,Closed lost,26500,03/11/2026,12/08/2026 16:32
+OPP-57787,Nettlebed Farms - Train the trainer,Nettlebed Farms,Tom Whitlock,03/11/2026 16:37,Appointment scheduled,14500,29/01/2027,03/11/2026 16:37
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,04/11/2026 09:56,Presentation scheduled,21250,31/12/2026,17/06/2026 17:11
+OPP-53036,Kestrel Logistics - AI fluency programme,Kestrel Logistics,Callum Reid,04/11/2026 11:26,Presentation scheduled,33000,31/12/2026,22/10/2026 14:06
+OPP-47203,Oakhurst Recruitment - AI fluency programme,Oakhurst Recruitment,Tom Whitlock,04/11/2026 11:39,Presentation scheduled,36750,30/11/2026,23/09/2026 14:28
+OPP-35830,Pennant Housing - Team workshop day,Pennant Housing,Callum Reid,04/11/2026 14:37,Qualified to buy,6250,30/11/2026,05/08/2026 13:30
+OPP-56192,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Aisha Kamara,04/11/2026 15:03,Appointment scheduled,18500,26/02/2027,04/11/2026 15:03
+OPP-51207,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Tom Whitlock,04/11/2026 15:57,Qualified to buy,17000,31/12/2026,12/10/2026 12:26
+OPP-52322,Kestrel Logistics - AI coaching retainer,Kestrel Logistics,Tom Whitlock,04/11/2026 16:56,Qualified to buy,38500,31/12/2026,19/10/2026 14:29
+OPP-53563,Starling Couriers - Train the trainer,Starling Couriers,Tom Whitlock,04/11/2026 17:09,Qualified to buy,16500,20/12/2026,20/10/2026 17:02
+OPP-5072,Delphine Opticians - Train the trainer,Delphine Opticians,Tom Whitlock,05/11/2026 16:48,Qualified to buy,26500,26/10/2026,24/04/2026 10:04
+OPP-56958,Willowbrook Garden Centre - Leadership AI briefing,Willowbrook Garden Centre,Aisha Kamara,05/11/2026 17:46,Appointment scheduled,7500,29/01/2027,05/11/2026 17:46
+OPP-50222,Pebble Bay Leisure - AI coaching retainer,Pebble Bay Leisure,Tom Whitlock,06/11/2026 11:35,Qualified to buy,32000,26/02/2027,14/10/2026 15:44
+OPP-34932,Pebble Bay Leisure - Team workshop day,Pebble Bay Leisure,Tom Whitlock,06/11/2026 14:01,Qualified to buy,3000,30/11/2026,03/08/2026 17:31
+OPP-57071,Cinder Lane Studios - AI fluency programme,Cinder Lane Studios,Priya Natarajan,06/11/2026 17:06,Appointment scheduled,37000,31/12/2026,06/11/2026 17:06
+OPP-38608,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Priya Natarajan,06/11/2026 17:33,Decision maker bought-in,2750,26/11/2026,20/08/2026 15:11
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,09/11/2026 09:15,Decision maker bought-in,30250,30/11/2026,08/07/2026 11:53
+OPP-56192,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Aisha Kamara,09/11/2026 09:38,Qualified to buy,18500,26/02/2027,04/11/2026 15:03
+OPP-33941,Hawthorn Physio - Team workshop day,Hawthorn Physio,Tom Whitlock,09/11/2026 11:31,Closed won,2750,09/11/2026,29/07/2026 13:00
+OPP-48431,Foxglove Florists - Train the trainer,Foxglove Florists,Callum Reid,09/11/2026 13:03,Appointment scheduled,20750,29/12/2026,29/09/2026 13:02
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Tom Whitlock,09/11/2026 13:09,Presentation scheduled,38250,23/11/2026,13/08/2026 14:26
+OPP-59266,Jetty Lane Cafes - Leadership AI briefing,Jetty Lane Cafes,Callum Reid,09/11/2026 14:17,Qualified to buy,6250,31/12/2026,09/11/2026 14:17
+OPP-58711,Millbrook Brewing - Team workshop day,Millbrook Brewing,Priya Natarajan,10/11/2026 11:13,Qualified to buy,6750,31/12/2026,10/11/2026 11:13
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,10/11/2026 14:26,Decision maker bought-in,21250,31/12/2026,17/06/2026 17:11
+OPP-32937,Millbrook Brewing - AI coaching retainer,Millbrook Brewing,Priya Natarajan,10/11/2026 14:44,Decision maker bought-in,54000,23/11/2026,17/07/2026 12:34
+OPP-51961,Puffin Payroll - AI fluency programme,Puffin Payroll,Aisha Kamara,10/11/2026 15:03,Decision maker bought-in,27500,29/01/2027,21/10/2026 17:15
+OPP-58079,Quill and Ledger - AI coaching retainer,Quill and Ledger,Aisha Kamara,10/11/2026 16:13,Presentation scheduled,47000,31/12/2026,02/11/2026 17:19
+OPP-41888,Briar Patch Nurseries - Prompt clinic,Briar Patch Nurseries,Tom Whitlock,10/11/2026 16:33,Closed won,2000,10/11/2026,04/09/2026 12:50
+OPP-58914,Fallow Deer Distillery - Leadership AI briefing,Fallow Deer Distillery,Priya Natarajan,10/11/2026 17:11,Appointment scheduled,3750,18/02/2027,10/11/2026 17:11
+OPP-5072,Delphine Opticians - Train the trainer,Delphine Opticians,Tom Whitlock,11/11/2026 09:53,Closed lost,26500,11/11/2026,24/04/2026 10:04
+OPP-55580,Jetty Lane Cafes - AI coaching retainer,Jetty Lane Cafes,Callum Reid,11/11/2026 10:17,Presentation scheduled,39500,31/12/2026,30/10/2026 09:55
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,11/11/2026 16:25,Decision maker bought-in,8250,30/11/2026,06/08/2026 14:41
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Aisha Kamara,11/11/2026 17:32,Decision maker bought-in,52000,30/11/2026,10/09/2026 10:27
+OPP-51207,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Tom Whitlock,12/11/2026 12:45,Presentation scheduled,17000,31/12/2026,12/10/2026 12:26
+OPP-48115,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Callum Reid,12/11/2026 15:31,Presentation scheduled,15000,10/12/2026,01/10/2026 10:05
+OPP-29314,Orchard Row Surgeries - AI coaching retainer,Orchard Row Surgeries,Tom Whitlock,13/11/2026 11:19,Closed lost,32750,13/11/2026,10/07/2026 17:24
+OPP-58711,Millbrook Brewing - Team workshop day,Millbrook Brewing,Priya Natarajan,16/11/2026 10:48,Presentation scheduled,6750,31/12/2026,10/11/2026 11:13
+OPP-54265,Larchfield Estates - Prompt clinic,Larchfield Estates,Priya Natarajan,16/11/2026 11:07,Qualified to buy,1250,26/02/2027,29/10/2026 17:21
+OPP-57787,Nettlebed Farms - Train the trainer,Nettlebed Farms,Tom Whitlock,16/11/2026 11:33,Appointment scheduled,12000,29/01/2027,03/11/2026 16:37
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,17/11/2026 10:21,Qualified to buy,51000,29/01/2027,21/04/2026 10:15
+OPP-46452,Briar Patch Nurseries - Train the trainer,Briar Patch Nurseries,Tom Whitlock,17/11/2026 10:21,Presentation scheduled,13000,29/01/2027,25/09/2026 11:47
+OPP-35830,Pennant Housing - Team workshop day,Pennant Housing,Callum Reid,17/11/2026 12:27,Qualified to buy,6250,31/12/2026,05/08/2026 13:30
+OPP-54905,Ridgeway Schools Trust - Train the trainer,Ridgeway Schools Trust,Priya Natarajan,17/11/2026 12:27,Presentation scheduled,19000,29/01/2027,29/10/2026 09:15
+OPP-57071,Cinder Lane Studios - AI fluency programme,Cinder Lane Studios,Priya Natarajan,17/11/2026 13:06,Appointment scheduled,37000,29/01/2027,06/11/2026 17:06
+OPP-60094,Kestrel Logistics - Train the trainer,Kestrel Logistics,Callum Reid,17/11/2026 13:07,Appointment scheduled,25000,31/12/2026,17/11/2026 13:07
+OPP-58079,Quill and Ledger - AI coaching retainer,Quill and Ledger,Aisha Kamara,17/11/2026 13:32,Presentation scheduled,47000,26/02/2027,02/11/2026 17:19
+OPP-53036,Kestrel Logistics - AI fluency programme,Kestrel Logistics,Callum Reid,17/11/2026 14:30,Decision maker bought-in,43250,31/12/2026,22/10/2026 14:06
+OPP-48441,Umber Interiors - Leadership AI briefing,Umber Interiors,Aisha Kamara,18/11/2026 09:34,Appointment scheduled,9250,29/01/2027,28/09/2026 10:48
+OPP-49292,Nettlebed Farms - Prompt clinic,Nettlebed Farms,Callum Reid,18/11/2026 13:34,Qualified to buy,3750,29/01/2027,06/10/2026 12:02
+OPP-52322,Kestrel Logistics - AI coaching retainer,Kestrel Logistics,Tom Whitlock,18/11/2026 15:14,Presentation scheduled,38500,31/12/2026,19/10/2026 14:29
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Aisha Kamara,18/11/2026 16:01,Contract sent,52000,30/11/2026,10/09/2026 10:27
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,18/11/2026 16:29,Decision maker bought-in,21250,26/02/2027,17/06/2026 17:11
+OPP-45751,Dunmore Engineering - Prompt clinic,Dunmore Engineering,Tom Whitlock,19/11/2026 11:35,Presentation scheduled,3250,28/12/2026,18/09/2026 12:00
+OPP-48115,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Callum Reid,19/11/2026 12:12,Contract sent,15000,10/12/2026,01/10/2026 10:05
+OPP-49343,Pennant Housing - AI fluency programme,Pennant Housing,Aisha Kamara,19/11/2026 16:44,Presentation scheduled,22000,26/02/2027,08/10/2026 09:15
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,20/11/2026 12:31,Decision maker bought-in,9000,30/11/2026,06/08/2026 14:41
+OPP-47582,Blackthorn Security - Prompt clinic,Blackthorn Security,Aisha Kamara,20/11/2026 16:02,Qualified to buy,3750,29/01/2027,23/09/2026 09:45
+OPP-55580,Jetty Lane Cafes - AI coaching retainer,Jetty Lane Cafes,Callum Reid,20/11/2026 17:44,Decision maker bought-in,39500,31/12/2026,30/10/2026 09:55
+OPP-58914,Fallow Deer Distillery - Leadership AI briefing,Fallow Deer Distillery,Priya Natarajan,20/11/2026 17:47,Qualified to buy,3750,18/02/2027,10/11/2026 17:11
+OPP-61838,Foxglove Florists - Prompt clinic,Foxglove Florists,Tom Whitlock,23/11/2026 09:32,Appointment scheduled,2000,31/12/2026,23/11/2026 09:32
+OPP-61436,Willowbrook Garden Centre - Team workshop day,Willowbrook Garden Centre,Callum Reid,23/11/2026 09:50,Appointment scheduled,5000,31/03/2027,23/11/2026 09:50
+OPP-51961,Puffin Payroll - AI fluency programme,Puffin Payroll,Aisha Kamara,23/11/2026 12:51,Closed lost,27500,23/11/2026,21/10/2026 17:15
+OPP-46452,Briar Patch Nurseries - Train the trainer,Briar Patch Nurseries,Tom Whitlock,23/11/2026 14:11,Decision maker bought-in,13000,29/01/2027,25/09/2026 11:47
+OPP-48431,Foxglove Florists - Train the trainer,Foxglove Florists,Callum Reid,23/11/2026 14:45,Closed lost,20750,23/11/2026,29/09/2026 13:02
+OPP-55580,Jetty Lane Cafes - AI coaching retainer,Jetty Lane Cafes,Callum Reid,23/11/2026 15:20,Decision maker bought-in,39500,29/01/2027,30/10/2026 09:55
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,23/11/2026 16:23,Contract sent,9000,30/11/2026,06/08/2026 14:41
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Tom Whitlock,23/11/2026 16:40,Decision maker bought-in,38250,04/01/2027,13/08/2026 14:26
+OPP-61798,Ivybridge Veterinary - Team workshop day,Ivybridge Veterinary,Callum Reid,24/11/2026 09:08,Qualified to buy,3750,18/02/2027,24/11/2026 09:08
+OPP-56192,Quayside Dental Group - AI fluency programme,Quayside Dental Group,Aisha Kamara,24/11/2026 10:25,Presentation scheduled,18500,26/02/2027,04/11/2026 15:03
+OPP-60641,Nettlebed Farms - AI fluency programme,Nettlebed Farms,Priya Natarajan,24/11/2026 11:43,Appointment scheduled,36000,17/01/2027,24/11/2026 11:43
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,24/11/2026 13:04,Qualified to buy,67500,29/01/2027,21/04/2026 10:15
+OPP-34932,Pebble Bay Leisure - Team workshop day,Pebble Bay Leisure,Tom Whitlock,24/11/2026 14:56,Presentation scheduled,3000,30/11/2026,03/08/2026 17:31
+OPP-29994,Millbrook Brewing - Train the trainer,Millbrook Brewing,Aisha Kamara,25/11/2026 11:06,Decision maker bought-in,30250,11/01/2027,08/07/2026 11:53
+OPP-47938,Orchard Row Surgeries - AI fluency programme,Orchard Row Surgeries,Tom Whitlock,25/11/2026 11:43,Appointment scheduled,38000,29/01/2027,23/09/2026 09:10
+OPP-48115,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Callum Reid,25/11/2026 14:41,Contract sent,18750,10/12/2026,01/10/2026 10:05
+OPP-36702,Delphine Opticians - Leadership AI briefing,Delphine Opticians,Tom Whitlock,25/11/2026 16:18,Presentation scheduled,4000,29/01/2027,07/08/2026 15:32
+OPP-58711,Millbrook Brewing - Team workshop day,Millbrook Brewing,Priya Natarajan,25/11/2026 17:48,Decision maker bought-in,6750,26/02/2027,10/11/2026 11:13
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Aisha Kamara,26/11/2026 09:37,Contract sent,67000,30/11/2026,10/09/2026 10:27
+OPP-49343,Pennant Housing - AI fluency programme,Pennant Housing,Aisha Kamara,26/11/2026 11:46,Closed lost,22000,26/11/2026,08/10/2026 09:15
+OPP-62288,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,26/11/2026 15:34,Appointment scheduled,67500,31/03/2027,26/11/2026 15:34
+OPP-53563,Starling Couriers - Train the trainer,Starling Couriers,Tom Whitlock,26/11/2026 17:57,Presentation scheduled,16500,20/12/2026,20/10/2026 17:02
+OPP-54265,Larchfield Estates - Prompt clinic,Larchfield Estates,Priya Natarajan,27/11/2026 14:27,Qualified to buy,1500,26/02/2027,29/10/2026 17:21
+OPP-32937,Millbrook Brewing - AI coaching retainer,Millbrook Brewing,Priya Natarajan,27/11/2026 17:23,Decision maker bought-in,54000,31/12/2026,17/07/2026 12:34
+OPP-58914,Fallow Deer Distillery - Leadership AI briefing,Fallow Deer Distillery,Priya Natarajan,30/11/2026 10:33,Appointment scheduled,3750,18/02/2027,10/11/2026 17:11
+OPP-45751,Dunmore Engineering - Prompt clinic,Dunmore Engineering,Tom Whitlock,30/11/2026 11:05,Decision maker bought-in,2000,28/12/2026,18/09/2026 12:00
+OPP-63216,Pebble Bay Leisure - Prompt clinic,Pebble Bay Leisure,Callum Reid,30/11/2026 11:33,Appointment scheduled,4750,31/12/2026,30/11/2026 11:33
+OPP-54272,Lantern House Charity - Prompt clinic,Lantern House Charity,Tom Whitlock,30/11/2026 12:40,Qualified to buy,3750,31/12/2026,28/10/2026 09:30
+OPP-59266,Jetty Lane Cafes - Leadership AI briefing,Jetty Lane Cafes,Callum Reid,30/11/2026 14:03,Presentation scheduled,6250,31/03/2027,09/11/2026 14:17
+OPP-52322,Kestrel Logistics - AI coaching retainer,Kestrel Logistics,Tom Whitlock,30/11/2026 14:31,Presentation scheduled,38500,29/01/2027,19/10/2026 14:29
+OPP-35426,Rookery Games - Prompt clinic,Rookery Games,Aisha Kamara,30/11/2026 15:32,Closed lost,9000,30/11/2026,06/08/2026 14:41
+OPP-25385,Moorland Water Sports - Train the trainer,Moorland Water Sports,Priya Natarajan,30/11/2026 16:25,Closed lost,21250,30/11/2026,17/06/2026 17:11
+OPP-38575,Gorse Hill Golf Club - AI coaching retainer,Gorse Hill Golf Club,Tom Whitlock,01/12/2026 09:22,Contract sent,38250,04/01/2027,13/08/2026 14:26
+OPP-47203,Oakhurst Recruitment - AI fluency programme,Oakhurst Recruitment,Tom Whitlock,01/12/2026 09:35,Presentation scheduled,36750,29/01/2027,23/09/2026 14:28
+OPP-38608,Ironbridge Fabrication - Prompt clinic,Ironbridge Fabrication,Priya Natarajan,01/12/2026 11:03,Decision maker bought-in,2750,29/01/2027,20/08/2026 15:11
+OPP-58711,Millbrook Brewing - Team workshop day,Millbrook Brewing,Priya Natarajan,01/12/2026 15:51,Contract sent,6750,26/02/2027,10/11/2026 11:13
+OPP-2267,Delphine Opticians - AI fluency programme,Delphine Opticians,Callum Reid,01/12/2026 17:03,Closed lost,67500,01/12/2026,21/04/2026 10:15
+OPP-51207,Pebble Bay Leisure - Train the trainer,Pebble Bay Leisure,Tom Whitlock,01/12/2026 17:03,Decision maker bought-in,19000,31/03/2027,12/10/2026 12:26
+OPP-53036,Kestrel Logistics - AI fluency programme,Kestrel Logistics,Callum Reid,02/12/2026 11:06,Decision maker bought-in,43250,29/01/2027,22/10/2026 14:06
+OPP-50682,Eastgate Motors - AI coaching retainer,Eastgate Motors,Priya Natarajan,02/12/2026 11:11,Presentation scheduled,30000,31/12/2026,13/10/2026 14:39
+OPP-53563,Starling Couriers - Train the trainer,Starling Couriers,Tom Whitlock,02/12/2026 15:58,Presentation scheduled,23500,26/02/2027,20/10/2026 17:02
+OPP-62352,Harbourside Foods - Train the trainer,Harbourside Foods,Callum Reid,03/12/2026 09:21,Appointment scheduled,16000,31/12/2026,03/12/2026 09:21
+OPP-63353,Blackthorn Security - AI fluency programme,Blackthorn Security,Priya Natarajan,03/12/2026 11:20,Appointment scheduled,29500,29/01/2027,03/12/2026 11:20
+OPP-61838,Foxglove Florists - Prompt clinic,Foxglove Florists,Tom Whitlock,03/12/2026 16:26,Appointment scheduled,2000,26/02/2027,23/11/2026 09:32
+OPP-8196,Blackthorn Security - AI fluency programme,Blackthorn Security,Callum Reid,03/12/2026 17:41,Decision maker bought-in,29500,29/01/2027,10/05/2026 17:06
+OPP-44677,Foxglove Florists - AI coaching retainer,Foxglove Florists,Aisha Kamara,04/12/2026 12:26,Closed won,67000,04/12/2026,10/09/2026 10:27
+OPP-34932,Pebble Bay Leisure - Team workshop day,Pebble Bay Leisure,Tom Whitlock,04/12/2026 13:27,Closed lost,3000,04/12/2026,03/08/2026 17:31
+OPP-48115,Yarrow Health Partners - AI fluency programme,Yarrow Health Partners,Callum Reid,04/12/2026 14:54,Contract sent,15250,10/12/2026,01/10/2026 10:05

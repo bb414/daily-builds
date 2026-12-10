@@ -1,0 +1,1070 @@
+/* What moved: the page. Everything here works on the model above (WM); nothing leaves the browser. */
+(function () {
+  'use strict';
+
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.prototype.slice.call((el || document).querySelectorAll(s));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MINUS = '\u2212';
+  const reduceMotion = (() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return true; } })();
+  if (!reduceMotion) document.documentElement.classList.add('motion');
+
+  const store = {
+    get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del(k) { try { window.localStorage.removeItem(k); } catch (e) { /* storage unavailable */ } },
+  };
+  const AUTOSAVE = 'what-moved:last-review';
+
+  const VIEWS = ['exports', 'moved', 'checks', 'forecast', 'pack'];
+  const state = {
+    project: null, r: null, view: 'moved', sample: true,
+    owner: 'all', flow: null, group: 'owner', sev: 'all', checkOwner: 'all', showDone: true,
+    agreeOpen: null, mapOpen: {}, pasteOpen: false, lastError: '',
+  };
+
+  /* ------------------------------------------------------------ helpers */
+
+  function base() { return state.r && state.r.base ? state.r.base : 'GBP'; }
+  function money(p) { return WM.money(p, base()); }
+  function signed(p) { return (p > 0 ? '+' : p < 0 ? MINUS : '') + WM.money(Math.abs(p), base()); }
+  function fd(iso, y) { return WM.fmtDate(iso, y); }
+  function longDate(iso) {
+    if (!iso) return 'no date';
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const p = iso.split('-');
+    return WM.weekday(iso) + ' ' + (+p[2]) + ' ' + months[+p[1] - 1];
+  }
+  function localISO(ms) {
+    const d = new Date(ms);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function today() { return localISO(Date.now()); }
+  function plural(n, one, many) { return WM.plural(n, one, many); }
+  function pct(x) { return WM.roundHalfUp(x * 100) + '%'; }
+  function cov(x) { return (WM.roundHalfUp(x * 10) / 10).toFixed(1); }
+
+  let toastTimer = null;
+  function toast(title, body) {
+    const t = $('#toast');
+    t.innerHTML = '<strong>' + esc(title) + '</strong>' + (body ? '<span>' + esc(body) + '</span>' : '');
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 5200);
+  }
+
+  function download(name, text, type) {
+    try {
+      const blob = text instanceof Blob ? text : new Blob([text], { type: type || 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      return true;
+    } catch (e) {
+      toast('Could not download', 'This browser blocked the download. Try opening the app in its own tab.');
+      return false;
+    }
+  }
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { /* fall back below */ }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  function fileStem() {
+    const r = state.r;
+    return 'what-moved-' + (r && r.B && r.B.date ? r.B.date : today());
+  }
+
+  /* ------------------------------------------------------------ project */
+
+  function sampleProject() {
+    return { files: SAMPLE.files.map(f => ({ name: f.name, text: f.text })), settings: {}, review: {}, agreed: {} };
+  }
+  function recompute() {
+    try {
+      state.r = WM.analyse(state.project);
+      state.lastError = '';
+    } catch (e) {
+      state.r = { ok: false, warnings: ['Something in these files could not be read: ' + e.message], tables: [] };
+      state.lastError = e.message;
+    }
+    if (!state.sample) store.set(AUTOSAVE, WM.projectJSON(state.project));
+  }
+  function setProject(p, isSample) {
+    state.project = p;
+    state.sample = !!isSample;
+    state.owner = 'all'; state.flow = null; state.checkOwner = 'all'; state.agreeOpen = null; state.mapOpen = {};
+    recompute();
+  }
+
+  /* ------------------------------------------------------------ reading files */
+
+  async function inflateRaw(bytes) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open .xlsx files. Save the sheet as CSV and add that instead.');
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function decodeText(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let text = new TextDecoder('utf-8').decode(buf);
+    if (text.indexOf('\ufffd') >= 0) {
+      try { text = new TextDecoder('windows-1252').decode(buf); } catch (e) { /* keep utf-8 */ }
+    }
+    if (buf[0] === 0xff && buf[1] === 0xfe) text = new TextDecoder('utf-16le').decode(buf);
+    return text;
+  }
+  async function readFiles(list) {
+    const files = Array.prototype.slice.call(list || []);
+    if (!files.length) return;
+    const added = [], problems = [];
+    let projectLoaded = false, ratesApplied = 0;
+    for (const f of files) {
+      const lower = f.name.toLowerCase();
+      try {
+        if (f.size > 40 * 1024 * 1024) { problems.push(f.name + ' is over 40 MB; export fewer columns or a shorter date range.'); continue; }
+        if (/\.(xlsx|xlsm)$/.test(lower)) {
+          const sheets = await WM.readXlsx(new Uint8Array(await f.arrayBuffer()), inflateRaw);
+          if (!sheets.length) { problems.push(f.name + ' has no sheets with anything in them.'); continue; }
+          sheets.forEach(s => added.push({ name: sheets.length > 1 ? f.name.replace(/\.xlsx?m?$/i, '') + ' (' + s.name + ').xlsx' : f.name, rows: s.rows, lastModified: localISO(f.lastModified) }));
+        } else if (/\.xls$/.test(lower)) {
+          problems.push(f.name + ' is an old .xls file. Open it in Excel or Sheets and save it as .xlsx or CSV.');
+        } else if (/\.(json|whatmoved)$/.test(lower)) {
+          const text = await decodeText(f);
+          const rates = WM.readRatesFile(text);
+          if (rates) { ratesApplied = applyRates(rates); continue; }
+          const p = WM.readProject(text);
+          setProject(p, false);
+          projectLoaded = true;
+        } else {
+          const text = await decodeText(f);
+          if (!text.trim()) { problems.push(f.name + ' is empty.'); continue; }
+          added.push({ name: f.name, text, lastModified: localISO(f.lastModified) });
+        }
+      } catch (e) {
+        problems.push(f.name + ': ' + e.message);
+      }
+    }
+    if (added.length) {
+      if (state.sample) setProject({ files: added, settings: {}, review: {}, agreed: {} }, false);
+      else { state.project.files = state.project.files.concat(added); recompute(); }
+    } else if (ratesApplied) recompute();
+    afterLoad(added.length, projectLoaded, problems, ratesApplied);
+  }
+  function applyRates(rates) {
+    const s = state.project.settings;
+    const current = state.r && state.r.stages ? state.r.stages : [];
+    const byKey = {};
+    rates.forEach(x => { byKey[WM.normKey(x.name)] = x; });
+    let n = 0;
+    s.stages = current.map(st => {
+      const hit = byKey[WM.normKey(st.name)];
+      if (hit && st.kind === 'open') n++;
+      return { name: st.name, kind: st.kind, prob: hit && st.kind === 'open' ? hit.prob : st.prob };
+    });
+    return n;
+  }
+  function afterLoad(nAdded, projectLoaded, problems, ratesApplied) {
+    const r = state.r;
+    if (projectLoaded) { toast('Review opened', 'Your saved files, settings and notes are back.'); show(r && r.ok && r.A ? 'moved' : 'exports'); }
+    else if (ratesApplied) { toast('Stage probabilities updated', ratesApplied + ' stages now use the win rates from your history.'); show('forecast'); }
+    else if (nAdded) {
+      const snaps = r && r.ok ? r.snapshots.length : 0;
+      if (snaps >= 2) { toast('Exports read', plural(snaps, 'export') + ' compared: ' + fd(r.A.date) + ' to ' + fd(r.B.date) + '.'); show('moved'); }
+      else { toast('One export read', 'Add last week’s export as well to see what moved.'); show('exports'); }
+    } else render();
+    if (problems.length) {
+      state.loadProblems = problems;
+      render();
+    } else state.loadProblems = [];
+  }
+
+  /* ------------------------------------------------------------ render shell */
+
+  function show(view, focus) {
+    if (VIEWS.indexOf(view) < 0) view = 'moved';
+    state.view = view;
+    render();
+    if (focus) {
+      const el = $('#view-' + view);
+      const top = $('#steps').getBoundingClientRect().top + window.pageYOffset;
+      window.scrollTo({ top: Math.max(0, top - 2), behavior: reduceMotion ? 'auto' : 'smooth' });
+      const h = el.querySelector('h2');
+      if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+    }
+  }
+
+  function render() {
+    const r = state.r;
+    renderChrome();
+    VIEWS.forEach(v => {
+      const el = $('#view-' + v);
+      const on = v === state.view;
+      el.hidden = !on;
+      $('#tab-' + v).setAttribute('aria-selected', on ? 'true' : 'false');
+      $('#tab-' + v).tabIndex = on ? 0 : -1;
+    });
+    const el = $('#view-' + state.view);
+    const fn = { exports: viewExports, moved: viewMoved, checks: viewChecks, forecast: viewForecast, pack: viewPack }[state.view];
+    el.innerHTML = r && r.ok || state.view === 'exports' ? fn(r) : viewNothing();
+    afterRender(el);
+  }
+
+  function viewNothing() {
+    return '<header><h2>Nothing to review yet</h2><p class="lede">Add this week’s and last week’s exports on the Exports step to see what moved.</p></header>' +
+      '<button type="button" class="btn primary big" data-act="go" data-view="exports">Go to Exports</button>';
+  }
+
+  function heroSentence(r) {
+    if (!r || !r.ok) return 'Add this week’s and last week’s CRM exports to see what moved in your pipeline.';
+    const w = r.window, b = r.cmp.bridge, f = r.forecastB.total;
+    if (!r.A) {
+      return 'One export read: <strong>' + esc(money(b.end)) + '</strong> open across ' + esc(plural(r.forecastB.total.openCount, 'deal')) + ' closing in ' + esc(w.label) + '. Add last week’s export to see what moved.';
+    }
+    const h = WM.headline(r);
+    const out = h.biggestOut;
+    const yearEnd = /-12-31$/.test(w.end);
+    const words = out ? ({
+      pushed: yearEnd ? 'pushed into next year' : 'pushed past ' + fd(w.end),
+      won: 'won', lost: 'lost', gone: 'taken out of the export or re-dated', decreased: 'cut from deal values',
+    })[out.flow] : '';
+    const short = /^(quarter|next-quarter)$/.test(w.mode) ? w.label.split(' ')[0] : w.mode === 'month' ? w.short : w.mode === 'all' ? 'open' : w.mode === 'custom' ? '' : w.label;
+    const noun = state.sample ? 'the sample team’s ' + (short ? short + ' ' : '') + 'pipeline'
+      : w.mode === 'all' ? 'the open pipeline' : short ? short + '’s pipeline' : 'the pipeline in this window';
+    const cls = out ? 't-' + (out.flow === 'decreased' ? 'gone' : out.flow) : '';
+    let s = 'Since ' + esc(longDate(r.A.date)) + ', ';
+    if (out) s += '<strong class="' + cls + '">' + esc(money(out.value)) + '</strong> of ' + esc(noun) + ' was <strong class="' + cls + '">' + esc(words) + '</strong>';
+    else s += 'nothing left ' + esc(noun);
+    if (f.target != null && f.gap > 0) {
+      const c = f.coverage;
+      if (c < 1) s += ', and the deals still open cover only <strong>' + pct(c) + '</strong> of the <strong>' + esc(money(f.gap)) + '</strong> left to target.';
+      else s += ', and the deals still open cover the <strong>' + esc(money(f.gap)) + '</strong> left to target ' + (c < 2 ? 'only ' : '') + '<strong>' + cov(c) + ' times</strong>.';
+    } else if (f.target != null) s += ', and target is already met: <strong>' + esc(money(f.won)) + '</strong> won.';
+    else s += ', leaving <strong>' + esc(money(b.end)) + '</strong> open.';
+    return s;
+  }
+
+  function renderChrome() {
+    const r = state.r;
+    const ctx = $('#barContext');
+    if (state.sample) ctx.textContent = 'Northlight Training (invented sample), ' + (r && r.A ? fd(r.A.date, false) + ' to ' + fd(r.B.date) : '');
+    else if (r && r.ok) ctx.textContent = 'Your exports' + (r.A ? ', ' + fd(r.A.date, false) + ' to ' + fd(r.B.date) : ', ' + fd(r.B.date)) + ' · ' + r.window.label;
+    else ctx.textContent = 'No exports yet';
+    $('#heroLede').innerHTML = heroSentence(r);
+    $('#heroNote').textContent = state.sample
+      ? 'The company, salespeople and deals in the sample are invented. Your own exports are read on this page and never leave your device.'
+      : 'Reading your own exports. They stay on this device: nothing is uploaded, and the review is saved only where you save it.';
+    const sub = {};
+    if (r && r.ok) {
+      const nSnap = r.snapshots.length;
+      sub.exports = plural(nSnap, 'export') + ', ' + plural(r.B.deals.length, 'deal');
+      const h = WM.headline(r);
+      sub.moved = h && h.biggestOut ? money(h.biggestOut.value) + ' ' + ({ pushed: 'pushed out', won: 'won', lost: 'lost', gone: 'gone', decreased: 'cut' })[h.biggestOut.flow] : (r.A ? 'Nothing left' : 'Needs last week');
+      const open = openIssues().length;
+      sub.checks = open ? plural(open, 'deal check') + ' open' : 'All dealt with';
+      const t = r.forecastB.total;
+      sub.forecast = t.target != null ? money(t.bestForecast) + ' of ' + money(t.targetPence) : money(t.weightedForecast) + ' weighted';
+      sub.pack = plural(r.owners.filter(o => o !== 'No owner').length, 'owner') + ' to brief';
+    } else {
+      sub.exports = 'Add your files'; sub.moved = sub.checks = sub.forecast = sub.pack = 'Waiting for exports';
+    }
+    $$('[data-sub]').forEach(el => { el.textContent = sub[el.getAttribute('data-sub')] || ''; });
+    const warn = r && r.warnings && r.warnings.length;
+    const t1 = $('#tab-exports .step-t');
+    t1.innerHTML = 'Exports' + (warn ? '<span class="dot" title="Something to check"></span>' : '');
+  }
+
+  function openIssues() {
+    const r = state.r;
+    if (!r || !r.ok) return [];
+    const rev = state.project.review || {};
+    return r.issues.filter(i => !rev[i.id]);
+  }
+
+  /* ------------------------------------------------------------ 1. exports */
+
+  function viewExports(r) {
+    const p = state.project;
+    const parts = [];
+    parts.push('<header class="enter"><h2>Bring in your exports</h2><p class="lede">Drop this week’s deals export and last week’s here. Any CRM or spreadsheet layout works: columns are recognised from their names, and anything that cannot be read is listed with the reason.</p></header>');
+    if (state.loadProblems && state.loadProblems.length) parts.push('<ul class="warnings" role="alert">' + state.loadProblems.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>');
+    parts.push(
+      '<div class="drop enter" id="drop" style="--d:40ms">' +
+      '<svg class="drop-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="22" width="52" height="34" rx="3" fill="#24402f"/><rect x="6" y="22" width="52" height="5" fill="#3a5a48"/><path d="M32 6v30M22 26l10 10 10-10" stroke="#7fc3ec" stroke-width="5" fill="none"/><rect x="14" y="44" width="36" height="4" rx="2" fill="#0f1c16"/></svg>' +
+      '<h3>Drop CRM exports here</h3>' +
+      '<p>CSV, TSV or Excel (.xlsx) from HubSpot, Salesforce, Pipedrive, Zoho, Dynamics or a tracker sheet. Add as many weeks as you have; a targets file too, if you keep one.</p>' +
+      '<div class="drop-actions"><button type="button" class="btn primary" data-act="pick-files">Choose files</button>' +
+      '<button type="button" class="btn" data-act="paste-toggle" aria-expanded="' + (state.pasteOpen ? 'true' : 'false') + '">Paste a table</button>' +
+      '<button type="button" class="btn ghost" data-act="template">Download a template</button>' +
+      (state.sample ? '' : '<button type="button" class="btn ghost" data-act="load-sample">Back to the sample</button>') + '</div>' +
+      '</div>');
+    if (state.pasteOpen) {
+      parts.push('<div class="paste unfold"><label class="field" for="pasteBox">Paste rows copied from a spreadsheet or CRM list view, with the header row</label>' +
+        '<textarea id="pasteBox" placeholder="Deal name&#9;Stage&#9;Amount&#9;Close date&#10;Example Ltd - licence&#9;Proposal&#9;12,500&#9;19/12/2026"></textarea>' +
+        '<div class="drop-actions"><label class="field">Taken on <input type="date" id="pasteDate" value="' + today() + '"></label><button type="button" class="btn primary" data-act="paste-load">Read the pasted table</button></div></div>');
+    }
+    if (!r || !r.tables || !r.tables.length) {
+      parts.push('<p class="empty-state section">No files yet. Export your open deals (and deals closed recently) each week; save one file per week with the date in the name, like <span class="mono">deals-2026-12-07.csv</span>, and the dates are picked up for you.</p>');
+      return parts.join('');
+    }
+    if (r.warnings && r.warnings.length) parts.push('<ul class="warnings section">' + r.warnings.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul>');
+    parts.push('<section class="section"><div class="section-head"><h3>Files read</h3>' + (r.ok && r.A ? '<p class="muted">Comparing <strong>' + esc(fd(r.A.date)) + '</strong> with <strong>' + esc(fd(r.B.date)) + '</strong></p>' : '') + '</div>');
+    parts.push('<ul class="files">');
+    r.tables.forEach((t, i) => {
+      const f = p.files[i];
+      const isFrom = r.ok && r.A && r.A.name === t.name, isTo = r.ok && r.B && r.B.name === t.name;
+      const cls = t.kind === 'targets' ? 'targets' : t.kind !== 'snapshot' || !t.deals.length ? 'bad' : isTo ? 'is-to' : isFrom ? 'is-from' : '';
+      let meta = '';
+      if (t.kind === 'targets') meta = 'Targets for ' + plural(Object.keys(t.targets).length, 'person', 'people');
+      else if (t.kind === 'snapshot') {
+        meta = esc(t.layout) + ' · <span class="num">' + t.deals.length + '</span> deals' + (t.skipped.length ? ' · <span class="num">' + t.skipped.length + '</span> rows skipped' : '') +
+          ' · dated ' + (t.date ? esc(fd(t.date)) + ' <span class="muted">(' + esc(t.dateSource) + ')</span>' : '<strong class="t-lost">no date found</strong>');
+        if (t.missing && t.missing.length) meta += '<br><strong class="t-pushed">No column found for ' + esc(t.missing.join(', ')) + '.</strong> Pick it under Columns.';
+      } else meta = 'Nothing to read in this file.';
+      const role = isTo ? '<span class="pill-role">This week</span>' : isFrom ? '<span class="pill-role">Last week</span>' : '';
+      parts.push('<li class="file rise ' + cls + '" style="--d:' + (i * 40) + 'ms"><div><div class="file-name">' + role + esc(t.name) + '</div><div class="file-meta">' + meta + '</div></div>' +
+        '<div class="file-tools">' +
+        (t.kind === 'snapshot' ? '<label class="field"><span class="sr">Date this export was taken</span><input type="date" value="' + esc(t.date || '') + '" data-file-date="' + i + '" aria-label="Date ' + esc(t.name) + ' was taken"></label>' +
+          '<button type="button" class="btn small" data-act="map-toggle" data-i="' + i + '" aria-expanded="' + (state.mapOpen[i] ? 'true' : 'false') + '">Columns</button>' : '') +
+        '<button type="button" class="btn small ghost" data-act="remove-file" data-i="' + i + '" aria-label="Remove ' + esc(t.name) + '">Remove</button></div>' +
+        (state.mapOpen[i] && t.kind === 'snapshot' ? '<div class="file-detail unfold">' + mappingPanel(t, f, i) + '</div>' : '') +
+        '</li>');
+    });
+    parts.push('</ul>');
+    if (r.ok && r.snapshots.length >= 2) {
+      const opts = sel => r.snapshots.filter(s => s.date).map(s => '<option value="' + esc(s.name) + '"' + (s.name === sel ? ' selected' : '') + '>' + esc(fd(s.date) + ' · ' + s.name) + '</option>').join('');
+      parts.push('<div class="pick-pair"><label class="field">Last week (compare from)<select data-set="from">' + opts(r.A ? r.A.name : '') + '</select></label>' +
+        '<label class="field">This week (compare to)<select data-set="to">' + opts(r.B.name) + '</select></label></div>');
+    }
+    parts.push('</section>');
+    if (r.ok) {
+      parts.push('<section class="section">');
+      parts.push(foldStages(r));
+      parts.push(foldTargets(r));
+      parts.push(foldSettings(r));
+      parts.push('</section>');
+    }
+    return parts.join('');
+  }
+
+  function mappingPanel(t, f, i) {
+    const opts = (field) => {
+      const cur = t.mapping[field];
+      return '<option value="">(none)</option>' + t.headers.map((h, k) => h ? '<option value="' + esc(h) + '"' + (cur === k ? ' selected' : '') + '>' + esc(h) + '</option>' : '').join('');
+    };
+    const need = ['name', 'stage', 'amount', 'close'];
+    const fields = WM.FIELD_ORDER.filter(x => x !== 'modified');
+    let html = '<p class="help">Each box shows the column used for that part of a deal. Pick a different column if a guess is wrong. The four outlined in yellow matter most.</p><div class="map-grid">';
+    fields.forEach(field => {
+      html += '<label class="' + (need.indexOf(field) >= 0 && t.mapping[field] == null ? 'need' : '') + '">' + esc(WM.FIELD_LABEL[field]) + '<select data-map="' + i + '" data-field="' + field + '">' + opts(field) + '</select></label>';
+    });
+    html += '<label>Dates are written<select data-file-order="' + i + '"><option value="dmy"' + (t.order === 'dmy' ? ' selected' : '') + '>Day first (UK, 07/12/2026)</option><option value="mdy"' + (t.order === 'mdy' ? ' selected' : '') + '>Month first (US, 12/07/2026)</option></select></label>';
+    html += '</div>';
+    if (t.notes && t.notes.length) html += '<ul class="skipped">' + t.notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>';
+    if (t.skipped && t.skipped.length) {
+      html += '<h4 class="section" style="margin-top:16px">Rows skipped</h4><ul class="skipped">' + t.skipped.slice(0, 30).map(s => '<li>Row ' + s.line + ': ' + esc(s.reason) + (s.text ? ' <span class="muted">(' + esc(s.text) + ')</span>' : '') + '</li>').join('') +
+        (t.skipped.length > 30 ? '<li>and ' + (t.skipped.length - 30) + ' more</li>' : '') + '</ul>';
+    }
+    const bad = t.deals.filter(d => d.problems && d.problems.length);
+    if (bad.length) html += '<h4 style="margin-top:16px">Values that could not be read</h4><ul class="skipped">' + bad.slice(0, 20).map(d => '<li>Row ' + d.line + ' (' + esc(d.name) + '): ' + esc(d.problems.join('; ')) + '</li>').join('') + '</ul>';
+    return html;
+  }
+
+  function foldStages(r) {
+    const src = { crm: 'from the CRM’s own probabilities', template: 'the usual figure for this stage name', wording: 'guessed from the wording', spread: 'spread evenly' };
+    const guessed = r.stages.some(s => s.kind === 'open' && (s.probSource === 'wording' || s.probSource === 'spread'));
+    let html = '<details class="fold"' + (guessed && !state.sample ? ' open' : '') + '><summary><h3>Stages</h3><span class="muted">' + plural(r.stages.length, 'stage') + ' found' + (guessed ? '; some order and chances guessed from the wording, so check them' : '') + '</span></summary><div class="fold-body">';
+    html += '<p class="help">Order matters for spotting deals that went backwards; the chance of winning feeds the weighted forecast and the commit and best case split. Won and lost stages close a deal.</p>';
+    html += '<div class="tbl-wrap"><table class="tbl stage-tbl"><thead><tr><th scope="col">Stage</th><th scope="col">Means</th><th scope="col">Chance of winning</th><th scope="col">Where the chance came from</th><th scope="col"><span class="sr">Move</span></th></tr></thead><tbody>';
+    r.stages.forEach((s, i) => {
+      html += '<tr><td>' + esc(s.name) + '</td><td><select data-stage-kind="' + i + '" aria-label="What ' + esc(s.name) + ' means"><option value="open"' + (s.kind === 'open' ? ' selected' : '') + '>Still open</option><option value="won"' + (s.kind === 'won' ? ' selected' : '') + '>Won</option><option value="lost"' + (s.kind === 'lost' ? ' selected' : '') + '>Lost</option></select></td>' +
+        '<td>' + (s.kind === 'open' ? '<input type="number" min="0" max="100" step="5" value="' + WM.roundHalfUp(s.prob * 100) + '" data-stage-prob="' + i + '" aria-label="Chance of winning at ' + esc(s.name) + ', percent"> %' : '<span class="muted">' + (s.kind === 'won' ? '100%' : '0%') + '</span>') + '</td>' +
+        '<td class="muted small">' + (s.kind === 'open' ? esc(src[s.probSource] || '') : '') + '</td>' +
+        '<td class="order-btns"><button type="button" class="btn small ghost" data-act="stage-up" data-i="' + i + '" aria-label="Move ' + esc(s.name) + ' earlier"' + (i === 0 ? ' disabled' : '') + '>↑</button> <button type="button" class="btn small ghost" data-act="stage-down" data-i="' + i + '" aria-label="Move ' + esc(s.name) + ' later"' + (i === r.stages.length - 1 ? ' disabled' : '') + '>↓</button></td></tr>';
+    });
+    html += '</tbody></table></div><p class="help">Have a year of weekly exports? The Python companion works out each stage’s real win rate from your history and writes a file you can drop here.</p></div></details>';
+    return html;
+  }
+
+  function foldTargets(r) {
+    const owners = r.owners.filter(o => o !== 'No owner');
+    const t = r.targets || {};
+    const set = Object.keys(t).filter(k => k !== '_team').length;
+    let html = '<details class="fold"><summary><h3>Targets</h3><span class="muted">' + (set ? plural(set, 'target') + ' set for ' + esc(r.window.label) : 'none set yet: add them for the gap and coverage') + '</span></summary><div class="fold-body">';
+    html += '<p class="help">Each person’s target for ' + esc(r.window.label) + ', in ' + esc(r.base) + '. Leave blank to skip. A targets file (Owner, Target) dropped with the exports fills these in.</p><div class="target-grid">';
+    owners.forEach(o => {
+      const v = t[o];
+      html += '<label><span>' + esc(o) + '</span><input type="text" inputmode="decimal" value="' + (v == null ? '' : esc(String(v))) + '" data-target="' + esc(o) + '" aria-label="Target for ' + esc(o) + '"></label>';
+    });
+    html += '<label><span><strong>Whole team</strong> <span class="muted small">(if different from the sum)</span></span><input type="text" inputmode="decimal" value="' + (t._team == null ? '' : esc(String(t._team))) + '" data-target="_team" aria-label="Target for the whole team"></label>';
+    html += '</div></div></details>';
+    return html;
+  }
+
+  function foldSettings(r) {
+    const s = Object.assign(WM.defaultSettings(), state.project.settings);
+    const w = s.window || { mode: 'quarter' };
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    let html = '<details class="fold"><summary><h3>Window, currency and checks</h3><span class="muted">' + esc(r.window.label) + ' (' + esc(r.window.span) + '), ' + esc(r.base) + (r.currencies.length ? ', also ' + esc(r.currencies.join(', ')) : '') + '</span></summary><div class="fold-body"><div class="settings-grid">';
+    html += '<label class="field">Pipeline window<select data-set="window.mode">' + [['quarter', 'This quarter'], ['next-quarter', 'Next quarter'], ['month', 'This month'], ['half', 'This half year'], ['year', 'This financial year'], ['all', 'All open deals'], ['custom', 'Dates I choose']]
+      .map(x => '<option value="' + x[0] + '"' + (w.mode === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>';
+    if (w.mode === 'custom') html += '<label class="field">From<input type="date" data-set="window.start" value="' + esc(w.start || r.window.start) + '"></label><label class="field">To<input type="date" data-set="window.end" value="' + esc(w.end || r.window.end) + '"></label>';
+    html += '<label class="field">Financial year starts in<select data-set="fyStart">' + months.map((m, i) => '<option value="' + (i + 1) + '"' + (s.fyStart === i + 1 ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label>';
+    const curs = ['GBP', 'EUR', 'USD', 'SGD', 'AUD', 'CAD', 'CHF', 'CZK', 'PLN', 'HKD', 'NZD', 'JPY'];
+    if (curs.indexOf(r.base) < 0) curs.unshift(r.base);
+    html += '<label class="field">Show totals in<select data-set="base">' + curs.map(c => '<option' + (c === r.base ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label>';
+    r.currencies.forEach(c => {
+      const v = (s.rates || {})[c];
+      html += '<label class="field">1 ' + esc(c) + ' in ' + esc(r.base) + '<input type="text" inputmode="decimal" data-rate="' + esc(c) + '" value="' + (v == null ? '' : esc(String(v))) + '" placeholder="rate needed"></label>';
+    });
+    html += '<label class="field">Gone quiet after (days with no activity)<input type="number" min="1" max="365" data-set="staleDays" value="' + s.staleDays + '"></label>';
+    html += '<label class="field">Stuck after (days in one stage)<input type="number" min="1" max="730" data-set="stuckDays" value="' + s.stuckDays + '"></label>';
+    html += '<label class="field">Commit from (chance of winning)<input type="number" min="0" max="100" step="5" data-set="commitAt" value="' + WM.roundHalfUp(s.commitAt * 100) + '"></label>';
+    html += '<label class="field">Best case from<input type="number" min="0" max="100" step="5" data-set="bestAt" value="' + WM.roundHalfUp(s.bestAt * 100) + '"></label>';
+    html += '</div>' + (r.currencies.length ? '<p class="help">Deals in another currency stay out of the totals until you give a rate. Rates are not looked up for you, so use the one your finance team reports with.</p>' : '') + '</div></details>';
+    return html;
+  }
+
+  /* ------------------------------------------------------------ 2. what moved */
+
+  const FLOW_COLOUR = { start: '#c9d6cf', end: '#7fc3ec', new: '#7fc3ec', pulled: '#7fc3ec', back: '#7fc3ec', increased: '#7fc3ec', decreased: '#b6c3bd', pushed: '#e9d25a', won: '#6ad49c', lost: '#f07a80', gone: '#b6c3bd' };
+
+  function bridgeRows(r) {
+    const b = r.cmp.bridge, c = r.cmp.counts;
+    const rows = [{ flow: 'start', label: 'Start, ' + fd(r.A.date, false), value: b.start, total: true }];
+    WM.FLOW_ORDER.forEach(f => { if (b[f]) rows.push({ flow: f, label: WM.FLOW_LABEL[f], value: b[f], sign: WM.FLOW_SIGN[f], count: c[f] }); });
+    rows.push({ flow: 'end', label: 'End, ' + fd(r.B.date, false), value: b.end, total: true });
+    return rows;
+  }
+
+  function bridgeSVG(r, width) {
+    const rows = bridgeRows(r);
+    const W = Math.max(300, Math.floor(width));
+    const narrow = W < 560;
+    const labelW = narrow ? 104 : 168, valW = narrow ? 92 : 132, rowH = narrow ? 44 : 42, top = 8;
+    const x0 = labelW + 6, x1 = W - valW - 8;
+    let level = 0, peak = 0;
+    rows.forEach(row => {
+      if (row.total) { level = row.value; peak = Math.max(peak, level); return; }
+      level += row.sign * row.value; peak = Math.max(peak, level);
+    });
+    const sc = v => x0 + (x1 - x0) * (peak ? v / peak : 0);
+    const H = top + rows.length * rowH + 6;
+    let svg = '<svg class="bridge" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="group" aria-label="How the ' + esc(r.window.label) + ' pipeline moved from ' + esc(money(r.cmp.bridge.start)) + ' to ' + esc(money(r.cmp.bridge.end)) + '">';
+    level = 0;
+    rows.forEach((row, i) => {
+      const y = top + i * rowH, bh = rowH - 16, by = y + 8;
+      let a, z;
+      if (row.total) { a = 0; z = row.value; level = row.value; }
+      else if (row.sign > 0) { a = level; z = level + row.value; level = z; }
+      else { a = level - row.value; z = level; level = a; }
+      const sel = state.flow === row.flow;
+      const name = row.label + (row.count ? ', ' + plural(row.count, 'deal') : '') + ': ' + (row.total ? money(row.value) : (row.sign > 0 ? '+' : MINUS) + money(row.value));
+      svg += '<g class="row' + (sel ? ' sel' : '') + '" tabindex="0" role="button" aria-pressed="' + (sel ? 'true' : 'false') + '" data-flow="' + row.flow + '" aria-label="' + esc(name) + (row.total ? '' : '. Show these deals') + '">';
+      svg += '<rect class="hit" x="0" y="' + y + '" width="' + W + '" height="' + rowH + '" fill="transparent" rx="4"/>';
+      svg += '<text class="lbl" x="4" y="' + (y + (row.count ? rowH / 2 - 1 : rowH / 2 + 5)) + '">' + esc(row.label) + '</text>';
+      if (row.count) svg += '<text class="cnt" x="4" y="' + (y + rowH / 2 + 14) + '">' + esc(plural(row.count, 'deal')) + '</text>';
+      const xa = sc(a), xz = sc(z);
+      const fill = FLOW_COLOUR[row.flow];
+      svg += '<rect x="' + (xa + 2).toFixed(1) + '" y="' + (by + 3) + '" width="' + Math.max(2, xz - xa).toFixed(1) + '" height="' + bh + '" fill="rgba(2,8,5,.5)" rx="2"/>';
+      svg += '<rect x="' + xa.toFixed(1) + '" y="' + by + '" width="' + Math.max(2, xz - xa).toFixed(1) + '" height="' + bh + '" fill="' + fill + '" rx="2"' + (row.flow === 'gone' ? ' fill-opacity=".55"' : '') + '/>';
+      svg += '<rect x="' + xa.toFixed(1) + '" y="' + by + '" width="' + Math.max(2, xz - xa).toFixed(1) + '" height="3" fill="#fff" opacity=".25" rx="1"/>';
+      if (i < rows.length - 1) {
+        const lx = sc(level);
+        svg += '<line class="link" x1="' + lx.toFixed(1) + '" y1="' + (by + bh) + '" x2="' + lx.toFixed(1) + '" y2="' + (by + rowH) + '"/>';
+      }
+      const v = row.total ? money(row.value) : (row.sign > 0 ? '+' : MINUS) + money(row.value);
+      svg += '<text class="val" x="' + (W - 4) + '" y="' + (y + rowH / 2 + 5) + '" text-anchor="end"' + (row.flow === 'pushed' ? ' fill="#e9d25a"' : row.flow === 'lost' ? ' fill="#f07a80"' : row.flow === 'won' ? ' fill="#6ad49c"' : '') + '>' + esc(v) + '</text>';
+      svg += '</g>';
+    });
+    return svg + '</svg>';
+  }
+
+  function ownerChips(owners, current, attr) {
+    return '<div class="chips" role="group" aria-label="Show one person">' + ['all'].concat(owners).map(o =>
+      '<button type="button" class="chip" data-' + attr + '="' + esc(o) + '" aria-pressed="' + (current === o ? 'true' : 'false') + '">' + esc(o === 'all' ? 'Everyone' : o) + '</button>').join('') + '</div>';
+  }
+
+  function moveRow(p, r) {
+    const a = p.a, b = p.b, d = b || a;
+    const showDelta = ['increased', 'decreased'].indexOf(p.flow) >= 0;
+    let what = esc(p.text);
+    if (showDelta) what = 'Value ' + (p.delta > 0 ? 'up' : 'down') + ' from ' + esc(money(a.pence)) + ' to ' + esc(money(b.pence));
+    const stage = a && b && a.stageName !== b.stageName ? esc(a.stageName) + '<span class="arrow">→</span>' + esc(b.stageName) : esc(d.stageName);
+    const ag = (state.project.agreed || {})[d.key];
+    let html = '<li class="move rise" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
+      '<div class="move-val"><span class="num">' + esc(money(d.pence)) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(signed(p.delta)) + ' to window' : '') + '</span></div>' +
+      '<div class="move-what">' + what + '</div>';
+    if (ag) html += '<div class="move-what agreed-note">Agreed in review: ' + esc(agreedText(ag)) + '</div>';
+    if (b) html += '<div class="move-actions"><button type="button" class="btn small" data-act="agree-open" data-key="' + esc(d.key) + '" aria-expanded="' + (state.agreeOpen === d.key ? 'true' : 'false') + '">' + (ag ? 'Change what was agreed' : 'Agree a change') + '</button></div>';
+    if (b && state.agreeOpen === d.key) html += agreeForm(b, r);
+    return html + '</li>';
+  }
+
+  function agreedText(ag) {
+    const bits = [];
+    if (ag.close) bits.push('close ' + fd(ag.close));
+    if (ag.stage) bits.push('stage ' + ag.stage);
+    if (ag.amount != null && ag.amount !== '') bits.push('amount ' + ag.amount);
+    if (ag.nextStep) bits.push('next step "' + ag.nextStep + '"');
+    if (ag.note) bits.push(ag.note);
+    return bits.join(', ') || 'noted';
+  }
+
+  function agreeForm(d, r) {
+    const ag = (state.project.agreed || {})[d.key] || {};
+    const k = esc(d.key);
+    return '<form class="agree unfold" data-agree="' + k + '"><p class="help" style="margin:0 0 10px">What did you agree for this deal? It goes into the CRM update file on the Review pack step, using your export’s own column names.</p><div class="agree-grid">' +
+      '<label>New close date<input type="date" name="close" value="' + esc(ag.close || '') + '"></label>' +
+      '<label>New stage<select name="stage"><option value="">(no change)</option>' + r.stages.map(s => '<option' + (ag.stage === s.name ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
+      '<label>New amount<input type="text" inputmode="decimal" name="amount" value="' + esc(ag.amount == null ? '' : ag.amount) + '" placeholder="' + esc(d.amount == null ? '' : String(d.amount)) + '"></label>' +
+      '<label class="wide">Next step<input type="text" name="nextStep" value="' + esc(ag.nextStep || '') + '" placeholder="' + esc(d.nextStep || 'What happens next, and when') + '"></label>' +
+      '<label class="wide">Note<input type="text" name="note" value="' + esc(ag.note || '') + '"></label></div>' +
+      '<div class="move-actions"><button type="submit" class="btn primary small">Save</button><button type="button" class="btn small ghost" data-act="agree-close">Cancel</button>' + (state.project.agreed && state.project.agreed[d.key] ? '<button type="button" class="btn small ghost" data-act="agree-clear" data-key="' + k + '">Remove</button>' : '') + '</div></form>';
+  }
+
+  function viewMoved(r) {
+    const parts = [];
+    if (!r.A) {
+      return '<header><h2>What moved</h2><p class="lede">Only one export so far (' + esc(fd(r.B.date)) + '). Add last week’s export on the Exports step to see what came in, what slipped and what closed.</p></header><button type="button" class="btn primary big" data-act="go" data-view="exports">Add last week’s export</button>';
+    }
+    const h = WM.headline(r);
+    parts.push('<header class="enter"><h2>What moved</h2><p class="lede">' + esc(h.text) + '</p><p class="help">The pipeline here is every open deal with a close date in ' + esc(r.window.label) + ' (' + esc(r.window.span) + '). Each bar is one kind of change; pick one to see its deals. ' + (r.cmp.bridge.balanced ? 'Start plus every change comes to the end figure exactly.' : '') + '</p></header>');
+    parts.push('<div class="bridge-wrap enter" id="bridgeWrap" style="--d:60ms">' + bridgeSVG(r, Math.min(($('#views').clientWidth || 900) - 8, 980)) + '</div>');
+    const owners = r.owners;
+    parts.push('<section class="section enter" style="--d:120ms"><div class="section-head"><h3>' + (state.flow && state.flow !== 'start' && state.flow !== 'end' ? esc(WM.FLOW_LABEL[state.flow]) + ' deals' : 'Every deal that moved') + '</h3>' +
+      (state.flow ? '<button type="button" class="link" data-act="flow-clear">Show every kind of change</button>' : '') + '</div>');
+    parts.push(ownerChips(owners, state.owner, 'owner'));
+    let any = false;
+    const flows = state.flow && WM.FLOW_ORDER.indexOf(state.flow) >= 0 ? [state.flow] : WM.FLOW_ORDER;
+    flows.forEach(f => {
+      const list = r.cmp.pairs.filter(p => p.flow === f && (state.owner === 'all' || p.owner === state.owner))
+        .sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+      if (!list.length) return;
+      any = true;
+      const sum = list.reduce((s, p) => s + Math.abs(p.delta), 0);
+      parts.push('<div class="flow-group"><div class="flow-head"><span class="tag ' + f + '">' + esc(WM.FLOW_LABEL[f]) + '</span><h3>' + esc(plural(list.length, 'deal')) + ', ' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(sum)) + '</h3><span class="muted small">' + esc(flowHelp(f, r)) + '</span></div><ul class="moves">' +
+        list.map(p => moveRow(p, r)).join('') + '</ul></div>');
+    });
+    if (!any) parts.push('<p class="empty-state">Nothing ' + (state.owner === 'all' ? '' : 'for ' + esc(state.owner) + ' ') + 'moved in ' + esc(r.window.label) + ' between these two exports.</p>');
+    parts.push('</section>');
+    parts.push(otherChanges(r));
+    return parts.join('');
+  }
+
+  function flowHelp(f, r) {
+    return {
+      new: 'Not in last week’s export, closing in ' + r.window.label + '.',
+      pulled: 'Close date brought into ' + r.window.label + ' from later.',
+      back: 'Reopened, or given a close date inside the window.',
+      increased: 'Still in the window, worth more than last week.',
+      decreased: 'Still in the window, worth less than last week.',
+      pushed: 'Close date moved past ' + fd(r.window.end) + '.',
+      won: 'Closed as won since last week.',
+      lost: 'Closed as lost since last week.',
+      gone: 'Missing from this week’s export, or re-dated before the window.',
+    }[f];
+  }
+
+  function otherChanges(r) {
+    const c = r.cmp;
+    const own = p => state.owner === 'all' || p.owner === state.owner;
+    const items = [];
+    c.slips.filter(s => !s.p.ain && !s.p.bin && own(s.p)).forEach(s => items.push({ v: s.p.b.pence, html: '<strong>' + esc(s.p.b.name) + '</strong> (' + esc(s.p.owner) + ', ' + esc(money(s.p.b.pence)) + '): close date pushed ' + s.days + ' days, from ' + esc(fd(s.p.a.close)) + ' to ' + esc(fd(s.p.b.close)) + '.' }));
+    c.pulls.filter(s => !s.p.ain && !s.p.bin && own(s.p)).forEach(s => items.push({ v: s.p.b.pence, html: '<strong>' + esc(s.p.b.name) + '</strong> (' + esc(s.p.owner) + '): close date brought forward ' + s.days + ' days, to ' + esc(fd(s.p.b.close)) + '.' }));
+    c.stageMoves.filter(s => own(s.p)).forEach(s => items.push({ v: s.p.b.pence, html: '<strong>' + esc(s.p.b.name) + '</strong> (' + esc(s.p.owner) + '): ' + (s.steps > 0 ? 'moved on' : 'moved back') + ' from ' + esc(s.p.a.stageName) + ' to ' + esc(s.p.b.stageName) + '.' }));
+    c.won.filter(p => !p.ain && own(p)).forEach(p => items.push({ v: p.b.pence, html: '<strong class="t-won">Won</strong> outside the window: <strong>' + esc(p.b.name) + '</strong> (' + esc(p.owner) + ', ' + esc(money(p.b.pence)) + ').' }));
+    c.lost.filter(p => !p.ain && own(p)).forEach(p => items.push({ v: p.b.pence, html: '<strong class="t-lost">Lost</strong> outside the window: <strong>' + esc(p.b.name) + '</strong> (' + esc(p.owner) + ', ' + esc(money(p.b.pence)) + ')' + (p.b.lossReason ? ': ' + esc(p.b.lossReason) : '') + '.' }));
+    c.created.filter(p => !p.bin && own(p)).forEach(p => items.push({ v: p.b.pence, html: '<strong>New</strong> for later: <strong>' + esc(p.b.name) + '</strong> (' + esc(p.owner) + ', ' + esc(money(p.b.pence)) + ', closing ' + esc(fd(p.b.close)) + ').' }));
+    c.ownerChanges.filter(own).forEach(p => items.push({ v: p.b.pence, html: '<strong>' + esc(p.b.name) + '</strong> changed owner from ' + esc(p.a.ownerName) + ' to ' + esc(p.b.ownerName) + '.' }));
+    if (!items.length) return '';
+    items.sort((x, y) => y.v - x.v);
+    return '<section class="section enter" style="--d:160ms"><details class="fold"><summary><h3>Other changes this week</h3><span class="muted">' + plural(items.length, 'change') + ' that did not move the ' + esc(r.window.label) + ' total: later deals, stage moves and owner changes</span></summary><div class="fold-body"><ul class="other-list">' +
+      items.map(x => '<li>' + x.html + '</li>').join('') + '</ul></div></details></section>';
+  }
+
+  /* ------------------------------------------------------------ 3. deal checks */
+
+  function viewChecks(r) {
+    const rev = state.project.review || {};
+    const all = r.issues;
+    const dealt = all.filter(i => rev[i.id]).length;
+    const parts = [];
+    const high = all.filter(i => i.severity === 'high' && !rev[i.id]).length;
+    parts.push('<header class="enter"><h2>Deal checks</h2><p class="lede">' + (all.length ? '<strong>' + plural(all.length, 'thing') + '</strong> in the ' + esc(fd(r.B.date)) + ' export ' + (all.length === 1 ? 'needs' : 'need') + ' a word with ' + (new Set(all.map(i => i.owner)).size === 1 ? 'its owner' : 'their owners') + (high ? ', <strong class="t-lost">' + high + ' of them urgent</strong>' : '') + '. Each one comes with the question to ask.' : 'Nothing to chase: every open deal has a date, an amount, recent activity and a next step.') + '</p></header>');
+    if (!all.length) return parts.join('');
+    parts.push('<div class="progress enter" style="--d:50ms"><div class="progress-bar" role="progressbar" aria-label="Checks dealt with" aria-valuemin="0" aria-valuemax="' + all.length + '" aria-valuenow="' + dealt + '"><span style="width:' + (100 * dealt / all.length).toFixed(1) + '%"></span></div><p class="num" style="margin:0">' + dealt + ' of ' + all.length + ' dealt with</p></div>');
+    const owners = [...new Set(all.map(i => i.owner))].sort();
+    parts.push('<div class="filters enter" style="--d:80ms"><label class="field">Group by<select data-set-ui="group"><option value="owner"' + (state.group === 'owner' ? ' selected' : '') + '>Owner</option><option value="check"' + (state.group === 'check' ? ' selected' : '') + '>Kind of check</option></select></label>' +
+      '<label class="field">Show<select data-set-ui="sev"><option value="all"' + (state.sev === 'all' ? ' selected' : '') + '>Every check</option><option value="high"' + (state.sev === 'high' ? ' selected' : '') + '>Urgent only</option><option value="open"' + (state.sev === 'open' ? ' selected' : '') + '>Not dealt with yet</option></select></label></div>');
+    parts.push(ownerChips(owners, state.checkOwner, 'check-owner'));
+    const list = all.filter(i => (state.checkOwner === 'all' || i.owner === state.checkOwner) && (state.sev !== 'high' || i.severity === 'high') && (state.sev !== 'open' || !rev[i.id]));
+    if (!list.length) { parts.push('<p class="empty-state">Nothing matches. Show every check to see the rest.</p>'); return parts.join(''); }
+    const groups = new Map();
+    list.forEach(i => { const g = state.group === 'owner' ? i.owner : i.title; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); });
+    const keys = [...groups.keys()].sort((a, b) => groups.get(b).filter(i => i.severity === 'high').length - groups.get(a).filter(i => i.severity === 'high').length || groups.get(b).length - groups.get(a).length || (a < b ? -1 : 1));
+    keys.forEach(g => {
+      const items = groups.get(g);
+      const open = items.filter(i => !rev[i.id]).length;
+      parts.push('<section class="owner-block"><div class="owner-head"><h3>' + esc(g) + '</h3><span class="muted">' + open + ' of ' + items.length + ' still to deal with</span></div><ul class="issues">' + items.map(i => issueRow(i, r, rev)).join('') + '</ul></section>');
+    });
+    parts.push('<p class="check-key">Red: urgent, it changes this window’s numbers. Yellow: worth asking. Grey: tidy-up. Thresholds such as how many quiet days count as gone quiet are under Exports, Window, currency and checks.</p>');
+    return parts.join('');
+  }
+
+  function issueRow(i, r, rev) {
+    const d = i.deal, st = rev[i.id];
+    const btn = (val, label) => '<button type="button" class="btn small" data-act="review" data-id="' + esc(i.id) + '" data-val="' + val + '" aria-pressed="' + (st === val ? 'true' : 'false') + '">' + label + '</button>';
+    let html = '<li class="issue rise ' + i.severity + (st ? ' done' : '') + '" data-key="' + esc(d.key) + '"><span class="sev" aria-hidden="true"></span>' +
+      '<div><div class="issue-title">' + esc(i.title) + (st ? ' <span class="muted small">(' + esc({ discussed: 'discussed', fixed: 'fixed in the CRM', ok: 'not an issue' }[st]) + ')</span>' : '') + '<span class="sr">, ' + i.severity + '</span></div>' +
+      '<div class="issue-deal">' + esc(d.name) + '</div><div class="move-sub">' + (state.group === 'owner' ? '' : esc(i.owner) + ' · ') + esc(d.stageName) + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + '</div></div>' +
+      '<div class="issue-val num">' + esc(money(d.pence)) + '</div>' +
+      '<div class="issue-text">' + esc(i.text) + '</div>' + (i.question ? '<div class="issue-q">' + esc(i.question) + '</div>' : '') +
+      '<div class="issue-actions">' + btn('discussed', 'Discussed') + btn('fixed', 'Fixed in the CRM') + btn('ok', 'Not an issue') +
+      (i.code !== 'gone' && d.status !== undefined && r.B.deals.indexOf(d) >= 0 ? '<button type="button" class="btn small ghost" data-act="agree-open" data-key="' + esc(d.key) + '">Agree a change</button>' : '') + '</div>';
+    if (state.agreeOpen === d.key && r.B.deals.indexOf(d) >= 0) html += '<div style="grid-column:2/-1">' + agreeForm(d, r) + '</div>';
+    return html + '</li>';
+  }
+
+  /* ------------------------------------------------------------ 4. forecast */
+
+  function forecastSVG(r, width) {
+    const f = r.forecastB;
+    const names = Object.keys(f.owners).sort();
+    const rows = names.map(n => Object.assign({ name: n }, f.owners[n]));
+    const W = Math.max(300, Math.floor(width));
+    const narrow = W < 560;
+    const labelW = narrow ? 0 : 150, rowH = narrow ? 58 : 44;
+    const x0 = labelW + 4, x1 = W - 8;
+    const max = Math.max.apply(null, rows.map(o => Math.max(o.won + o.commit + o.best + o.pipeline, o.targetPence || 0)).concat([1]));
+    const sc = v => (x1 - x0) * v / max;
+    const H = rows.length * rowH + 8;
+    let svg = '<svg class="fc-chart" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc('Won, commit, best case and pipeline for each person against target in ' + r.window.label) + '">';
+    rows.forEach((o, i) => {
+      const y = i * rowH + 4;
+      const barY = narrow ? y + 22 : y + 10, bh = narrow ? 22 : 22;
+      svg += '<text class="lbl" x="' + (narrow ? 0 : 0) + '" y="' + (narrow ? y + 15 : y + 26) + '">' + esc(o.name) + '</text>';
+      let x = x0;
+      const segs = [['won', '#6ad49c'], ['commit', '#7fc3ec'], ['best', '#4f86b8'], ['pipeline', '#4c6a5b']];
+      svg += '<rect x="' + (x0 + 2) + '" y="' + (barY + 3) + '" width="' + sc(o.won + o.commit + o.best + o.pipeline).toFixed(1) + '" height="' + bh + '" fill="rgba(2,8,5,.5)" rx="2"/>';
+      segs.forEach(([k, c]) => {
+        const w = sc(o[k]);
+        if (w <= 0) return;
+        svg += '<rect x="' + x.toFixed(1) + '" y="' + barY + '" width="' + w.toFixed(1) + '" height="' + bh + '" fill="' + c + '"><title>' + esc(o.name + ': ' + ({ won: 'won', commit: 'commit', best: 'best case', pipeline: 'pipeline' })[k] + ' ' + money(o[k])) + '</title></rect>';
+        x += w;
+      });
+      if (o.targetPence) {
+        const tx = x0 + sc(o.targetPence);
+        svg += '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (barY - 5) + '" y2="' + (barY + bh + 5) + '" stroke="#e7efe9" stroke-width="2.5"/>';
+        const lbl = 'target ' + money(o.targetPence);
+        const anchor = tx > x1 - 110 ? 'end' : 'start';
+        if (!narrow) svg += '<text class="val" x="' + (anchor === 'end' ? tx - 6 : tx + 6).toFixed(1) + '" y="' + (barY - 2) + '" text-anchor="' + anchor + '">' + esc(lbl) + '</text>';
+        else svg += '<text class="val" x="' + (W - 4) + '" y="' + (y + 15) + '" text-anchor="end">' + esc(lbl) + '</text>';
+      }
+    });
+    return svg + '</svg>';
+  }
+
+  function viewForecast(r) {
+    const f = r.forecastB, t = f.total, w = r.window;
+    const parts = [];
+    let lede;
+    if (t.target != null) {
+      if (t.gap === 0) lede = '<strong>' + esc(money(t.won)) + '</strong> is already won in ' + esc(w.label) + ', at or above the <strong>' + esc(money(t.targetPence)) + '</strong> target.';
+      else {
+        const afterCommit = t.gap - t.commit, afterBest = afterCommit - t.best;
+        lede = 'To reach <strong>' + esc(money(t.targetPence)) + '</strong> in ' + esc(w.label) + ' the team needs <strong>' + esc(money(t.gap)) + '</strong> more. Commit deals bring <strong>' + esc(money(t.commit)) + '</strong> and best case <strong>' + esc(money(t.best)) + '</strong>, ' +
+          (afterBest > 0 ? 'leaving <strong class="t-pushed">' + esc(money(afterBest)) + '</strong> to find among pipeline deals worth ' + esc(money(t.pipeline)) + '.' : 'which would be enough if they all close.');
+      }
+    } else lede = 'Won so far in ' + esc(w.label) + ': <strong>' + esc(money(t.won)) + '</strong>. Add targets under Exports to see the gap and how well the open deals cover it.';
+    parts.push('<header class="enter"><h2>Forecast</h2><p class="lede">' + lede + '</p></header>');
+    const fig = (cls, label, v, help) => '<div class="figure ' + cls + '"><div class="lbl">' + label + '</div><span class="big">' + esc(money(v)) + '</span><p class="help">' + help + '</p></div>';
+    parts.push('<div class="figures enter" style="--d:50ms">' +
+      fig('', 'Won so far', t.won, plural(t.wonCount, 'deal') + ' closed in ' + esc(w.label) + '.') +
+      fig('', 'Won and commit', t.commitForecast, 'The floor: what the team has said will close.') +
+      fig('main', 'With best case', t.bestForecast, t.target != null ? (t.bestForecast >= t.targetPence ? 'Enough for target if best case lands.' : esc(money(t.targetPence - t.bestForecast)) + ' short of target even then.') : 'Commit plus the likely upside.') +
+      fig('', 'Weighted', t.weightedForecast, 'Won plus every open deal times its stage’s chance of winning.') + '</div>');
+    parts.push('<section class="section enter" style="--d:100ms"><div class="section-head"><h3>By person</h3></div><div id="fcWrap">' + forecastSVG(r, Math.min(($('#views').clientWidth || 900) - 8, 980)) + '</div>' +
+      '<ul class="legend"><li><i style="background:#6ad49c"></i>Won</li><li><i style="background:#7fc3ec"></i>Commit</li><li><i style="background:#4f86b8"></i>Best case</li><li><i style="background:#4c6a5b"></i>Pipeline</li><li><i style="background:#e7efe9;width:3px"></i>Target</li></ul></section>');
+    const names = Object.keys(f.owners).sort();
+    const row = (n, o, foot) => '<tr><td data-l="Person">' + esc(n) + '</td>' +
+      (foot ? '<td class="num" data-l="Target">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td>' : '<td class="num" data-l="Target"><input type="text" inputmode="decimal" value="' + (o.target == null ? '' : esc(String(o.target))) + '" data-target="' + esc(n) + '" aria-label="Target for ' + esc(n) + '" style="width:7.5em;text-align:right"></td>') +
+      '<td class="num" data-l="Won">' + esc(money(o.won)) + '</td><td class="num" data-l="Commit">' + esc(money(o.commit)) + '</td><td class="num" data-l="Best case">' + esc(money(o.best)) + '</td><td class="num" data-l="Pipeline">' + esc(money(o.pipeline)) + '</td>' +
+      '<td class="num" data-l="Weighted">' + esc(money(o.weightedForecast)) + '</td><td class="num" data-l="Gap">' + (o.gap == null ? '' : esc(money(o.gap))) + '</td><td class="num" data-l="Coverage">' + (o.coverage == null ? (o.gap === 0 ? 'met' : '') : cov(o.coverage) + '×') + '</td></tr>';
+    parts.push('<section class="section enter" style="--d:140ms"><div class="tbl-wrap"><table class="tbl stack"><thead><tr><th scope="col">Person</th><th class="num" scope="col">Target</th><th class="num" scope="col">Won</th><th class="num" scope="col">Commit</th><th class="num" scope="col">Best case</th><th class="num" scope="col">Pipeline</th><th class="num" scope="col">Weighted</th><th class="num" scope="col">Gap</th><th class="num" scope="col">Coverage</th></tr></thead><tbody>' +
+      names.map(n => row(n, f.owners[n])).join('') + '</tbody><tfoot>' + row('Team', t, true) + '</tfoot></table></div>' +
+      '<p class="help">Coverage is the open pipeline in ' + esc(w.label) + ' divided by the gap still to find. Under 1 means even winning every open deal would miss target; many teams want 3 or more early in a quarter. Weighted counts a share of every deal, early ones too, so it can sit above best case when much of the value is at early stages.</p></section>');
+    if (r.forecastA) {
+      const a = r.forecastA.total;
+      const lines = [['Won', 'won'], ['Commit', 'commit'], ['Best case', 'best'], ['Pipeline', 'pipeline'], ['Won and commit', 'commitForecast'], ['With best case', 'bestForecast'], ['Weighted', 'weightedForecast']];
+      parts.push('<section class="section enter" style="--d:180ms"><div class="section-head"><h3>Since last week</h3><p class="muted">' + esc(fd(r.A.date)) + ' to ' + esc(fd(r.B.date)) + ', same window</p></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Line</th><th class="num" scope="col">Last week</th><th class="num" scope="col">This week</th><th class="num" scope="col">Change</th></tr></thead><tbody>' +
+        lines.map(([l, k]) => { const d = t[k] - a[k]; return '<tr><td>' + l + '</td><td class="num">' + esc(money(a[k])) + '</td><td class="num">' + esc(money(t[k])) + '</td><td class="num ' + (d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'muted') + '">' + (d ? esc(signed(d)) : 'no change') + '</td></tr>'; }).join('') +
+        '</tbody></table></div></section>');
+    }
+    const fromCrm = r.B.deals.some(d => d.fcSource === 'crm');
+    parts.push('<p class="help section">' + (fromCrm ? 'Commit, best case and pipeline come from the forecast category in your export where it is filled in; elsewhere from the stage.' : 'Commit means a stage with at least ' + pct(r.settings.commitAt) + ' chance of winning, best case at least ' + pct(r.settings.bestAt) + '. Change these and each stage’s chance under Exports.') + '</p>');
+    return parts.join('');
+  }
+
+  /* ------------------------------------------------------------ 5. review pack */
+
+  function packHTML(r) {
+    const rev = state.project.review || {};
+    const b = r.cmp.bridge, t = r.forecastB.total;
+    const parts = [];
+    parts.push('<h3>Pipeline review, ' + esc(r.window.label) + '</h3><p class="muted">' + (r.A ? esc(fd(r.A.date)) + ' to ' : '') + esc(fd(r.B.date)) + (state.sample ? ' · invented sample' : '') + '</p>');
+    if (r.A) {
+      parts.push('<p>' + esc(WM.headline(r).text) + '</p>');
+      parts.push('<table class="tbl"><tbody><tr><td>Start</td><td class="num">' + esc(money(b.start)) + '</td></tr>' +
+        WM.FLOW_ORDER.filter(f => b[f]).map(f => '<tr><td>' + esc(WM.FLOW_LABEL[f]) + ' (' + plural(r.cmp.counts[f], 'deal') + ')</td><td class="num">' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(b[f])) + '</td></tr>').join('') +
+        '<tr><td><strong>End</strong></td><td class="num"><strong>' + esc(money(b.end)) + '</strong></td></tr></tbody></table>');
+    }
+    parts.push('<h4>Forecast</h4><table class="tbl"><thead><tr><th>Person</th><th class="num">Target</th><th class="num">Won</th><th class="num">Commit</th><th class="num">Best case</th><th class="num">Gap</th></tr></thead><tbody>' +
+      Object.keys(r.forecastB.owners).sort().map(n => { const o = r.forecastB.owners[n]; return '<tr><td>' + esc(n) + '</td><td class="num">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td><td class="num">' + esc(money(o.won)) + '</td><td class="num">' + esc(money(o.commit)) + '</td><td class="num">' + esc(money(o.best)) + '</td><td class="num">' + (o.gap != null ? esc(money(o.gap)) : '') + '</td></tr>'; }).join('') +
+      '<tr><td><strong>Team</strong></td><td class="num">' + (t.target != null ? esc(money(t.targetPence)) : '') + '</td><td class="num">' + esc(money(t.won)) + '</td><td class="num">' + esc(money(t.commit)) + '</td><td class="num">' + esc(money(t.best)) + '</td><td class="num">' + (t.gap != null ? esc(money(t.gap)) : '') + '</td></tr></tbody></table>');
+    r.owners.forEach(o => {
+      const items = WM.ownerAgenda(r, o, rev);
+      if (!items.length) return;
+      parts.push('<div class="owner-pack"><h4>' + esc(o) + '</h4><ol class="agenda">' + items.map(it => '<li><strong>' + esc(it.deal.name) + '</strong> <span class="muted">(' + esc(money(it.deal.pence)) + ', ' + esc(it.deal.stageName) + (it.deal.close ? ', closing ' + esc(fd(it.deal.close)) : '') + ')</span><br>' +
+        it.lines.map(esc).join('<br>') + (it.questions.length ? '<br><span class="q">Ask: ' + it.questions.map(esc).join(' ') + '</span>' : '') + '</li>').join('') + '</ol></div>');
+    });
+    return parts.join('');
+  }
+
+  function viewPack(r) {
+    const s = state.project.settings;
+    const emails = s.ownerEmails || {};
+    const agreed = WM.crmUpdateCSV(r, state.project.agreed || {});
+    const owners = r.owners.filter(o => o !== 'No owner');
+    const parts = [];
+    const open = openIssues().length;
+    parts.push('<header class="enter"><h2>Review pack</h2><p class="lede">Everything for the meeting and after it: the pack to print or send, a note for each person with the deals to talk about, the working as CSV files, and the changes you agreed ready to load back into the CRM.</p></header>');
+    parts.push('<div class="pack-actions enter" style="--d:50ms">' +
+      '<div class="pack-action lead"><h3>Print the review pack</h3><p>What moved, the forecast and each person’s agenda on a few pages. Choose Save as PDF in the print window to send it.</p><button type="button" class="btn primary" data-act="print">Print or save as PDF</button></div>' +
+      '<div class="pack-action"><h3>Summary for the team chat</h3><p>A short write-up to paste into Slack or Teams before the meeting.</p><button type="button" class="btn" data-act="copy-summary">Copy the summary</button></div>' +
+      '<div class="pack-action"><h3>The working</h3><p>Every movement, check and forecast line as CSV, plus this week’s deals cleaned up.</p><div class="drop-actions" style="margin:0"><button type="button" class="btn small" data-act="csv" data-what="movements">Movements</button><button type="button" class="btn small" data-act="csv" data-what="checks">Checks</button><button type="button" class="btn small" data-act="csv" data-what="forecast">Forecast</button><button type="button" class="btn small" data-act="csv" data-what="deals">Deals</button></div></div>' +
+      '<div class="pack-action"><h3>CRM update file</h3><p>' + (agreed.rows ? plural(agreed.rows, 'change') + ' agreed in the review, with your export’s own column names' + (r.B.mapping.id != null ? ' and IDs' : '') + ', ready to import.' : 'Nothing agreed yet. Use Agree a change on any deal in What moved or Deal checks.') + '</p><button type="button" class="btn" data-act="crm-update"' + (agreed.rows ? '' : ' disabled') + '>Download the update file</button></div>' +
+      '<div class="pack-action"><h3>Save this review</h3><p>One file with the exports, your settings, what was dealt with and what was agreed. Open it next week and add the new export.</p><button type="button" class="btn" data-act="save-project">Save the review</button></div>' +
+      '</div>');
+    parts.push('<section class="section enter" style="--d:90ms"><div class="section-head"><h3>A note to each person</h3><p class="muted">' + (open ? plural(open, 'check') + ' not yet dealt with go into the notes' : 'Every check is dealt with; notes cover what moved') + '</p></div><ul class="email-list">' +
+      owners.map(o => '<li><span><strong>' + esc(o) + '</strong> <span class="muted small">' + esc(plural(WM.ownerAgenda(r, o, state.project.review).length, 'deal')) + ' to talk about</span></span>' +
+        '<span class="drop-actions" style="margin:0"><input type="text" inputmode="email" placeholder="Email address (optional)" value="' + esc(emails[o] || '') + '" data-email="' + esc(o) + '" aria-label="Email address for ' + esc(o) + '">' +
+        '<button type="button" class="btn small" data-act="copy-note" data-owner="' + esc(o) + '">Copy note</button><button type="button" class="btn small" data-act="eml" data-owner="' + esc(o) + '">Email draft (.eml)</button></span></li>').join('') +
+      '</ul><p class="help">An .eml file opens in Outlook or Apple Mail as a draft ready to send. Addresses stay in your saved review, not in the files.</p></section>');
+    parts.push('<section class="section enter" style="--d:130ms"><div class="section-head"><h3>The pack</h3><p class="muted">This is what prints</p></div><div class="plate pack-preview">' + packHTML(r) + '</div></section>');
+    return parts.join('');
+  }
+
+  /* ------------------------------------------------------------ after render: charts, motion */
+
+  let io = null;
+  function afterRender(el) {
+    if (reduceMotion) return;
+    const enters = $$('.enter', el);
+    if (!('IntersectionObserver' in window)) return;
+    if (io) io.disconnect();
+    io = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) { e.target.classList.add('play'); io.unobserve(e.target); }
+      });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    enters.forEach(x => io.observe(x));
+  }
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const r = state.r;
+      if (!r || !r.ok) return;
+      const width = Math.min(($('#views').clientWidth || 900) - 8, 980);
+      const bw = $('#bridgeWrap');
+      if (bw && r.A) bw.innerHTML = bridgeSVG(r, width);
+      const fw = $('#fcWrap');
+      if (fw) fw.innerHTML = forecastSVG(r, width);
+    }, 120);
+  });
+
+  /* Parallax: the far wall moves least, the near pipework most. */
+  const layers = $$('.scene .layer');
+  let ticking = false;
+  function parallax() {
+    ticking = false;
+    const y = window.pageYOffset;
+    if (y > 1400) return;
+    layers.forEach(l => { l.setAttribute('transform', 'translate(0 ' + (y * parseFloat(l.getAttribute('data-depth'))).toFixed(2) + ')'); });
+  }
+  if (!reduceMotion) window.addEventListener('scroll', () => { if (!ticking) { ticking = true; window.requestAnimationFrame(parallax); } }, { passive: true });
+
+  /* ------------------------------------------------------------ actions */
+
+  function mutateSettings(fn) {
+    state.project.settings = state.project.settings || {};
+    fn(state.project.settings);
+    recompute(); render();
+  }
+  function stageSave(mutator) {
+    const r = state.r;
+    const list = r.stages.map(s => ({ name: s.name, kind: s.kind, prob: s.prob }));
+    mutator(list);
+    mutateSettings(s => { s.stages = list; });
+  }
+  function parseNum(v) {
+    const a = WM.parseAmount(v, false);
+    return a.value == null ? null : a.value;
+  }
+
+  document.addEventListener('click', async e => {
+    const t = e.target.closest('[data-act], [data-view], [data-owner], [data-check-owner], .bridge .row');
+    if (!t) return;
+    if (t.matches('.bridge .row')) { pickFlow(t.getAttribute('data-flow')); return; }
+    if (t.classList.contains('step')) { show(t.getAttribute('data-view'), true); return; }
+    if (t.hasAttribute('data-owner') && t.classList.contains('chip')) { state.owner = t.getAttribute('data-owner'); render(); return; }
+    if (t.hasAttribute('data-check-owner')) { state.checkOwner = t.getAttribute('data-check-owner'); render(); return; }
+    const act = t.getAttribute('data-act');
+    const r = state.r;
+    switch (act) {
+      case 'go': show(t.getAttribute('data-view'), true); break;
+      case 'use-own': show('exports', true); $('#filePick').click(); break;
+      case 'pick-files': $('#filePick').click(); break;
+      case 'open-project': $('#projectPick').click(); break;
+      case 'save-project': saveProject(); break;
+      case 'load-sample': setProject(sampleProject(), true); state.loadProblems = []; show('moved'); toast('Sample loaded', 'Your own files were cleared from the page.'); break;
+      case 'paste-toggle': state.pasteOpen = !state.pasteOpen; render(); if (state.pasteOpen) { const b = $('#pasteBox'); if (b) b.focus(); } break;
+      case 'paste-load': {
+        const text = ($('#pasteBox') || {}).value || '';
+        if (!text.trim()) { toast('Nothing pasted', 'Paste the rows, with their header row, into the box first.'); break; }
+        const date = ($('#pasteDate') || {}).value || today();
+        const file = { name: 'pasted-' + date + '.tsv', text, date };
+        if (state.sample) setProject({ files: [file], settings: {}, review: {}, agreed: {} }, false);
+        else { state.project.files.push(file); recompute(); }
+        state.pasteOpen = false;
+        afterLoad(1, false, [], 0);
+        break;
+      }
+      case 'template': download('what-moved-template.csv', WM.TEMPLATE); download('what-moved-targets-template.csv', WM.TARGETS_TEMPLATE); toast('Two templates downloaded', 'One for deals and one for targets. Any CRM export works as well; the template just shows the columns that help most.'); break;
+      case 'remove-file': {
+        const i = +t.getAttribute('data-i');
+        state.project.files.splice(i, 1);
+        state.mapOpen = {};
+        if (!state.project.files.length) { setProject(sampleProject(), true); toast('Back to the sample', 'All your files were removed.'); show('exports'); break; }
+        recompute(); render(); break;
+      }
+      case 'map-toggle': { const i = t.getAttribute('data-i'); state.mapOpen[i] = !state.mapOpen[i]; render(); break; }
+      case 'stage-up': case 'stage-down': {
+        const i = +t.getAttribute('data-i'), j = act === 'stage-up' ? i - 1 : i + 1;
+        stageSave(list => { const x = list[i]; list[i] = list[j]; list[j] = x; });
+        break;
+      }
+      case 'flow-clear': state.flow = null; render(); break;
+      case 'agree-open': state.agreeOpen = state.agreeOpen === t.getAttribute('data-key') ? null : t.getAttribute('data-key'); render(); { const f = $('form.agree input'); if (f) f.focus(); } break;
+      case 'agree-close': state.agreeOpen = null; render(); break;
+      case 'agree-clear': delete state.project.agreed[t.getAttribute('data-key')]; state.agreeOpen = null; recompute(); render(); break;
+      case 'review': {
+        const id = t.getAttribute('data-id'), val = t.getAttribute('data-val');
+        state.project.review = state.project.review || {};
+        const before = openIssues().length;
+        if (state.project.review[id] === val) delete state.project.review[id]; else state.project.review[id] = val;
+        recompute(); render();
+        if (before > 0 && openIssues().length === 0) {
+          const bar = $('.progress-bar');
+          if (bar && !reduceMotion) bar.classList.add('done-flash');
+          toast('Every check dealt with', 'The review pack now lists only what moved. Print it or send the notes.');
+        }
+        break;
+      }
+      case 'print': printPack(); break;
+      case 'copy-summary': {
+        const ok = await copyText(WM.summaryMarkdown(r, state.project.review));
+        toast(ok ? 'Summary copied' : 'Could not copy', ok ? 'Paste it into Slack or Teams. Asterisks show as bold there.' : 'Your browser blocked the clipboard; try the CSV or print instead.');
+        break;
+      }
+      case 'csv': {
+        const what = t.getAttribute('data-what');
+        const text = { movements: () => WM.movementsCSV(r), checks: () => WM.issuesCSV(r, state.project.review), forecast: () => WM.forecastCSV(r), deals: () => WM.dealsCSV(r.B) }[what]();
+        const n = text.trim().split('\n').length - 1;
+        if (download(fileStem() + '-' + what + '.csv', '\ufeff' + text)) toast(what[0].toUpperCase() + what.slice(1) + ' saved', plural(n, 'row') + ' in ' + fileStem() + '-' + what + '.csv. Opens in Excel or Sheets.');
+        break;
+      }
+      case 'crm-update': {
+        const u = WM.crmUpdateCSV(r, state.project.agreed || {});
+        if (download(fileStem() + '-crm-update.csv', '\ufeff' + u.csv)) toast('CRM update file saved', plural(u.rows, 'deal') + ' to update. Import it into the CRM, matching on ' + (r.B.mapping.id != null ? 'the ID column' : 'the deal name') + '.');
+        break;
+      }
+      case 'copy-note': {
+        const o = t.getAttribute('data-owner');
+        const ok = await copyText(WM.ownerMessage(r, o, state.project.review));
+        toast(ok ? 'Note for ' + o + ' copied' : 'Could not copy', ok ? 'Paste it into an email or a direct message.' : 'Use the email draft instead.');
+        break;
+      }
+      case 'eml': {
+        const o = t.getAttribute('data-owner');
+        const to = ((state.project.settings.ownerEmails || {})[o]) || '';
+        const body = WM.ownerMessage(r, o, state.project.review);
+        if (download(fileStem() + '-' + o.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.eml', WM.emlDraft(to, 'Pipeline review ' + r.window.label + ': deals to look at', body), 'message/rfc822')) toast('Email draft saved', 'Open the .eml file and it appears as a draft to ' + (to || o) + ', ready to send.');
+        break;
+      }
+      default: break;
+    }
+  });
+
+  function pickFlow(f) {
+    if (f === 'start' || f === 'end') state.flow = null;
+    else state.flow = state.flow === f ? null : f;
+    render();
+    const h = $('#view-moved .section h3');
+    if (h && state.flow) h.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  document.addEventListener('keydown', e => {
+    const row = e.target.closest && e.target.closest('.bridge .row');
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickFlow(row.getAttribute('data-flow')); return; }
+    const tab = e.target.closest && e.target.closest('.step');
+    if (tab && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      e.preventDefault();
+      const i = VIEWS.indexOf(tab.getAttribute('data-view'));
+      const next = VIEWS[(i + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length];
+      show(next);
+      $('#tab-' + next).focus();
+    }
+  });
+
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.id === 'filePick') { readFiles(t.files).then(() => { t.value = ''; }); return; }
+    if (t.id === 'projectPick') { readFiles(t.files).then(() => { t.value = ''; }); return; }
+    if (t.hasAttribute('data-file-date')) {
+      const i = +t.getAttribute('data-file-date');
+      state.project.files[i].date = t.value || undefined; delete state.project.files[i].table;
+      recompute(); render(); return;
+    }
+    if (t.hasAttribute('data-file-order')) {
+      const i = +t.getAttribute('data-file-order');
+      state.project.files[i].order = t.value; delete state.project.files[i].table;
+      recompute(); render(); return;
+    }
+    if (t.hasAttribute('data-map')) {
+      const i = +t.getAttribute('data-map'), field = t.getAttribute('data-field');
+      const f = state.project.files[i];
+      f.mapping = f.mapping || {};
+      f.mapping[field] = t.value;
+      delete f.table;
+      recompute(); render(); return;
+    }
+    if (t.hasAttribute('data-stage-kind')) { const i = +t.getAttribute('data-stage-kind'); stageSave(list => { list[i].kind = t.value; }); return; }
+    if (t.hasAttribute('data-stage-prob')) {
+      const i = +t.getAttribute('data-stage-prob'); const v = parseFloat(t.value);
+      if (!isFinite(v)) return;
+      stageSave(list => { list[i].prob = Math.max(0, Math.min(100, v)) / 100; }); return;
+    }
+    if (t.hasAttribute('data-target')) {
+      const who = t.getAttribute('data-target'); const v = t.value.trim() ? parseNum(t.value) : null;
+      mutateSettings(s => { s.targets = Object.assign({}, state.r.targets, s.targets); if (v == null) delete s.targets[who]; else s.targets[who] = v; });
+      return;
+    }
+    if (t.hasAttribute('data-rate')) {
+      const c = t.getAttribute('data-rate'); const v = parseFloat(t.value.replace(',', '.'));
+      mutateSettings(s => { s.rates = Object.assign({}, s.rates); if (isFinite(v) && v > 0) s.rates[c] = v; else delete s.rates[c]; });
+      return;
+    }
+    if (t.hasAttribute('data-email')) {
+      state.project.settings.ownerEmails = Object.assign({}, state.project.settings.ownerEmails, { [t.getAttribute('data-email')]: t.value.trim() });
+      if (!state.sample) store.set(AUTOSAVE, WM.projectJSON(state.project));
+      return;
+    }
+    if (t.hasAttribute('data-set-ui')) { state[t.getAttribute('data-set-ui')] = t.value; render(); return; }
+    if (t.hasAttribute('data-set')) {
+      const key = t.getAttribute('data-set');
+      mutateSettings(s => {
+        if (key === 'from' || key === 'to') s[key] = t.value;
+        else if (key === 'window.mode') s.window = Object.assign({}, s.window, { mode: t.value });
+        else if (key === 'window.start' || key === 'window.end') s.window = Object.assign({ mode: 'custom' }, s.window, { [key.split('.')[1]]: t.value });
+        else if (key === 'fyStart') s.fyStart = +t.value;
+        else if (key === 'base') { s.base = t.value; }
+        else if (key === 'commitAt' || key === 'bestAt') { const v = parseFloat(t.value); if (isFinite(v)) s[key] = Math.max(0, Math.min(100, v)) / 100; }
+        else { const v = parseInt(t.value, 10); if (isFinite(v) && v > 0) s[key] = v; }
+      });
+    }
+  });
+
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('form.agree');
+    if (!f) return;
+    e.preventDefault();
+    const key = f.getAttribute('data-agree');
+    const val = n => (f.elements[n] ? f.elements[n].value.trim() : '');
+    const entry = { close: val('close') || undefined, stage: val('stage') || undefined, amount: val('amount') ? parseNum(val('amount')) : undefined, nextStep: val('nextStep') || undefined, note: val('note') || undefined };
+    Object.keys(entry).forEach(k => { if (entry[k] == null) delete entry[k]; });
+    state.project.agreed = state.project.agreed || {};
+    if (Object.keys(entry).length) state.project.agreed[key] = entry; else delete state.project.agreed[key];
+    state.agreeOpen = null;
+    recompute(); render();
+    toast('Change noted', 'It is in the CRM update file on the Review pack step.');
+  });
+
+  /* Drag and drop onto the drop zone (or anywhere on the Exports step). */
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => {
+    if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+    e.preventDefault();
+    const d = $('#drop'); if (d) d.classList.add('over');
+  }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => {
+    const d = $('#drop');
+    if (ev === 'dragleave' && e.relatedTarget && document.contains(e.relatedTarget)) return;
+    if (d) d.classList.remove('over');
+    if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      e.preventDefault();
+      if (state.view !== 'exports') show('exports');
+      readFiles(e.dataTransfer.files);
+    }
+  }));
+
+  function saveProject() {
+    const name = (state.sample ? 'what-moved-sample-review' : fileStem() + '-review') + '.json';
+    if (download(name, WM.projectJSON(Object.assign({}, state.project, { saved: new Date().toISOString() })), 'application/json')) {
+      toast('Review saved', name + ' holds your exports, settings and notes. Open it next week and add the new export.');
+    }
+  }
+
+  function printPack() {
+    const prev = state.view;
+    if (prev !== 'pack') show('pack');
+    const el = $('#view-pack');
+    el.classList.add('print-me');
+    const done = () => { el.classList.remove('print-me'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    try { window.print(); } catch (e) { toast('Printing is blocked here', 'Open the app in its own tab to print.'); }
+    setTimeout(done, 1000);
+  }
+
+  /* ------------------------------------------------------------ start */
+
+  function start() {
+    setProject(sampleProject(), true);
+    const saved = store.get(AUTOSAVE);
+    state.view = 'moved';
+    render();
+    if (saved) {
+      try {
+        const p = WM.readProject(saved);
+        const t = $('#toast');
+        t.innerHTML = '<strong>Pick up where you left off?</strong><span>Your last review is saved in this browser. </span><button type="button" class="link" id="resume">Open it</button>';
+        t.classList.add('show');
+        $('#resume').addEventListener('click', () => { setProject(p, false); show('moved'); t.classList.remove('show'); });
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove('show'), 9000);
+      } catch (e) { store.del(AUTOSAVE); }
+    }
+  }
+  start();
+  window.WhatMoved = { state, render, show, readFiles };
+})();

@@ -1,0 +1,86 @@
+Deal - ID;Deal - Title;Deal - Organization;Deal - Owner;Deal - Stage;Deal - Status;Deal - Value;Deal - Currency;Deal - Expected close date;Deal - Deal created;Deal - Last activity date;Deal - Next activity subject;Deal - Lost reason
+17705;Alder Street Bakery - Prompt clinic;Alder Street Bakery;Priya Natarajan;Contract Sent;won;4.500,00;GBP;27.10.2026;05.05.2026 12:49;27.10.2026;;
+8196;Blackthorn Security - AI fluency programme;Blackthorn Security;Callum Reid;Negotiation/Review;open;29.500,00;GBP;18.12.2026;10.05.2026 17:06;17.11.2026;;
+47582;Blackthorn Security - Prompt clinic;Blackthorn Security;Aisha Kamara;Qualification;open;3.750,00;GBP;29.01.2027;23.09.2026 09:45;23.11.2026;Meet the finance director;
+31583;Briar Patch Nurseries - AI coaching retainer;Briar Patch Nurseries;Priya Natarajan;Contract Sent;won;20.250,00;GBP;22.10.2026;17.07.2026 10:59;22.10.2026;;
+41888;Briar Patch Nurseries - Prompt clinic;Briar Patch Nurseries;Tom Whitlock;Contract Sent;won;2.000,00;GBP;10.11.2026;04.09.2026 12:50;10.11.2026;;
+9358;Briar Patch Nurseries - Team workshop day;Briar Patch Nurseries;Priya Natarajan;Contract Sent;won;6.000,00;GBP;17.09.2026;09.05.2026 14:33;17.09.2026;;
+46452;Briar Patch Nurseries - Train the trainer;Briar Patch Nurseries;Tom Whitlock;Negotiation/Review;open;13.000,00;GBP;29.01.2027;25.09.2026 11:47;23.11.2026;Follow up on budget sign-off;
+57071;Cinder Lane Studios - AI fluency programme;Cinder Lane Studios;Priya Natarajan;Discovery;open;37.000,00;GBP;29.01.2027;06.11.2026 17:06;20.11.2026;Wait for procurement form;
+48845;Copperleaf Studios - Team workshop day;Copperleaf Studios;Aisha Kamara;Contract Sent;lost;7.250,00;GBP;14.10.2026;08.10.2026 15:24;14.10.2026;;Doing it in-house
+2267;Delphine Opticians - AI fluency programme;Delphine Opticians;Callum Reid;Qualification;open;67.500,00;GBP;29.01.2027;21.04.2026 10:15;24.11.2026;Agree dates for the first workshop;
+62288;Delphine Opticians - AI fluency programme;Delphine Opticians;Callum Reid;Discovery;open;67.500,00;GBP;31.03.2027;26.11.2026 15:34;26.11.2026;Meet the finance director;
+36702;Delphine Opticians - Leadership AI briefing;Delphine Opticians;Tom Whitlock;Proposal/Price Quote;open;4.000,00;GBP;29.01.2027;07.08.2026 15:32;26.11.2026;Share case study and references;
+5072;Delphine Opticians - Train the trainer;Delphine Opticians;Tom Whitlock;Contract Sent;lost;26.500,00;GBP;11.11.2026;24.04.2026 10:04;11.11.2026;;Chose another provider
+43840;Driftwood Holidays - Train the trainer;Driftwood Holidays;Tom Whitlock;Proposal/Price Quote;open;33.250,00;GBP;14.01.2027;10.09.2026 09:31;22.10.2026;Draft the training plan;
+45751;Dunmore Engineering - Prompt clinic;Dunmore Engineering;Tom Whitlock;Proposal/Price Quote;open;3.250,00;GBP;28.12.2026;18.09.2026 12:00;26.11.2026;Follow up on budget sign-off;
+27421;Dunmore Engineering - Train the trainer;Dunmore Engineering;Tom Whitlock;Contract Sent;lost;31.250,00;GBP;10.09.2026;26.06.2026 13:36;10.09.2026;;Budget cut
+50682;Eastgate Motors - AI coaching retainer;Eastgate Motors;Priya Natarajan;Qualification;open;30.000,00;GBP;31.12.2026;13.10.2026 14:39;27.11.2026;Chase signed contract;
+28175;Elder Court Housing - AI fluency programme;Elder Court Housing;Callum Reid;Contract Sent;lost;22.000,00;GBP;04.09.2026;23.06.2026 10:20;04.09.2026;;No decision
+58914;Fallow Deer Distillery - Leadership AI briefing;Fallow Deer Distillery;Priya Natarajan;Qualification;open;3.750,00;GBP;18.02.2027;10.11.2026 17:11;25.11.2026;;
+44677;Foxglove Florists - AI coaching retainer;Foxglove Florists;Aisha Kamara;Contract Sent;open;67.000,00;GBP;30.11.2026;10.09.2026 10:27;27.11.2026;Share case study and references;
+61838;Foxglove Florists - Prompt clinic;Foxglove Florists;Tom Whitlock;Discovery;open;2.000,00;GBP;31.12.2026;23.11.2026 09:32;23.11.2026;;
+48431;Foxglove Florists - Train the trainer;Foxglove Florists;Callum Reid;Contract Sent;lost;20.750,00;GBP;23.11.2026;29.09.2026 13:02;23.11.2026;;Budget cut
+38575;Gorse Hill Golf Club - AI coaching retainer;Gorse Hill Golf Club;Tom Whitlock;Negotiation/Review;open;38.250,00;GBP;04.01.2027;13.08.2026 14:26;24.11.2026;Send pricing for two cohorts;
+33941;Hawthorn Physio - Team workshop day;Hawthorn Physio;Tom Whitlock;Contract Sent;won;2.750,00;GBP;09.11.2026;29.07.2026 13:00;09.11.2026;;
+18183;Heronsgate Clinics - AI coaching retainer;Heronsgate Clinics;Tom Whitlock;Contract Sent;lost;37.000,00;GBP;02.10.2026;28.04.2026 09:32;02.10.2026;;Timing: revisit next year
+40084;Heronsgate Clinics - Leadership AI briefing;Heronsgate Clinics;Aisha Kamara;Contract Sent;lost;4.750,00;GBP;03.09.2026;28.08.2026 11:39;03.09.2026;;Timing: revisit next year
+37901;Heronsgate Clinics - Train the trainer;Heronsgate Clinics;Aisha Kamara;Contract Sent;lost;26.500,00;GBP;03.11.2026;12.08.2026 16:32;03.11.2026;;Doing it in-house
+30715;Holloway Print - AI coaching retainer;Holloway Print;Priya Natarajan;Contract Sent;lost;34.000,00;GBP;08.09.2026;06.07.2026 15:19;08.09.2026;;Timing: revisit next year
+38308;Inkwell Publishing - Prompt clinic;Inkwell Publishing;Tom Whitlock;Contract Sent;lost;3.250,00;GBP;13.10.2026;14.08.2026 10:24;13.10.2026;;Budget cut
+43553;Ironbridge Fabrication - AI fluency programme;Ironbridge Fabrication;Priya Natarajan;Contract Sent;lost;18.000,00;GBP;06.10.2026;02.09.2026 16:46;06.10.2026;;Chose another provider
+38608;Ironbridge Fabrication - Prompt clinic;Ironbridge Fabrication;Priya Natarajan;Negotiation/Review;open;2.750,00;GBP;26.11.2026;20.08.2026 15:11;25.11.2026;Chase signed contract;
+32138;Ivybridge Veterinary - AI coaching retainer;Ivybridge Veterinary;Callum Reid;Contract Sent;lost;39.500,00;GBP;21.09.2026;14.07.2026 09:41;21.09.2026;;Chose another provider
+61798;Ivybridge Veterinary - Team workshop day;Ivybridge Veterinary;Callum Reid;Qualification;open;3.750,00;GBP;18.02.2027;24.11.2026 09:08;24.11.2026;Call after their board meeting;
+14247;Jasmine Tea Rooms - Team workshop day;Jasmine Tea Rooms;Aisha Kamara;Contract Sent;lost;6.250,00;GBP;02.09.2026;19.03.2026 11:11;02.09.2026;;
+55580;Jetty Lane Cafes - AI coaching retainer;Jetty Lane Cafes;Callum Reid;Negotiation/Review;open;39.500,00;GBP;29.01.2027;30.10.2026 09:55;27.11.2026;;
+59266;Jetty Lane Cafes - Leadership AI briefing;Jetty Lane Cafes;Callum Reid;Qualification;open;6.250,00;GBP;31.12.2026;09.11.2026 14:17;24.11.2026;Send revised proposal;
+40961;Jetty Lane Cafes - Team workshop day;Jetty Lane Cafes;Priya Natarajan;Contract Sent;lost;3.500,00;GBP;29.09.2026;28.08.2026 10:07;29.09.2026;;Chose another provider
+28311;Juniper Care Homes - Prompt clinic;Juniper Care Homes;Tom Whitlock;Contract Sent;lost;4.250,00;GBP;08.10.2026;03.07.2026 16:27;08.10.2026;;Budget cut
+52322;Kestrel Logistics - AI coaching retainer;Kestrel Logistics;Tom Whitlock;Proposal/Price Quote;open;38.500,00;GBP;31.12.2026;19.10.2026 14:29;18.11.2026;Call after their board meeting;
+53036;Kestrel Logistics - AI fluency programme;Kestrel Logistics;Callum Reid;Negotiation/Review;open;43.250,00;GBP;31.12.2026;22.10.2026 14:06;17.11.2026;Chase signed contract;
+22569;Kestrel Logistics - Leadership AI briefing;Kestrel Logistics;Priya Natarajan;Contract Sent;won;4.000,00;GBP;16.09.2026;07.02.2026 09:41;16.09.2026;;
+4081;Kestrel Logistics - Train the trainer;Kestrel Logistics;Priya Natarajan;Contract Sent;won;25.500,00;GBP;23.10.2026;23.04.2026 15:36;23.10.2026;;
+60094;Kestrel Logistics - Train the trainer;Kestrel Logistics;Callum Reid;Discovery;open;25.000,00;GBP;31.12.2026;17.11.2026 13:07;17.11.2026;Send pricing for two cohorts;
+54272;Lantern House Charity - Prompt clinic;Lantern House Charity;Tom Whitlock;Qualification;open;3.000,00;GBP;31.12.2026;28.10.2026 09:30;23.11.2026;Book discovery call with HR lead;
+7312;Lantern House Charity - Team workshop day;Lantern House Charity;Priya Natarajan;Contract Sent;won;8.500,00;GBP;28.10.2026;18.04.2026 16:21;28.10.2026;;
+21538;Larchfield Estates - AI coaching retainer;Larchfield Estates;Tom Whitlock;Contract Sent;lost;58.750,00;GBP;16.09.2026;20.02.2026 16:29;16.09.2026;;
+10681;Larchfield Estates - Leadership AI briefing;Larchfield Estates;Priya Natarajan;Contract Sent;lost;4.500,00;GBP;11.09.2026;03.05.2026 16:24;11.09.2026;;
+54265;Larchfield Estates - Prompt clinic;Larchfield Estates;Priya Natarajan;Qualification;open;1.500,00;GBP;26.02.2027;29.10.2026 17:21;27.11.2026;Chase signed contract;
+26665;Larchfield Estates - Train the trainer;Larchfield Estates;Callum Reid;Contract Sent;lost;25.500,00;GBP;10.09.2026;17.06.2026 12:38;10.09.2026;;Timing: revisit next year
+5512;Marlow and Finch Legal - AI coaching retainer;Marlow and Finch Legal;Aisha Kamara;Contract Sent;lost;46.250,00;GBP;16.09.2026;01.03.2026 12:07;16.09.2026;;
+32937;Millbrook Brewing - AI coaching retainer;Millbrook Brewing;Priya Natarajan;Negotiation/Review;open;54.000,00;GBP;31.12.2026;17.07.2026 12:34;27.11.2026;Share case study and references;
+58711;Millbrook Brewing - Team workshop day;Millbrook Brewing;Priya Natarajan;Negotiation/Review;open;6.750,00;GBP;26.02.2027;10.11.2026 11:13;26.11.2026;;
+29994;Millbrook Brewing - Train the trainer;Millbrook Brewing;Aisha Kamara;Negotiation/Review;open;30.250,00;GBP;11.01.2027;08.07.2026 11:53;26.11.2026;Follow up on budget sign-off;
+25385;Moorland Water Sports - Train the trainer;Moorland Water Sports;Priya Natarajan;Negotiation/Review;open;21.250,00;GBP;26.02.2027;17.06.2026 17:11;24.11.2026;Run pilot session with the ops team;
+33691;Nettlebed Farms - AI coaching retainer;Nettlebed Farms;Priya Natarajan;Contract Sent;lost;22.000,00;GBP;17.09.2026;24.07.2026 16:39;17.09.2026;;Timing: revisit next year
+60641;Nettlebed Farms - AI fluency programme;Nettlebed Farms;Priya Natarajan;Discovery;open;36.000,00;GBP;17.01.2027;24.11.2026 11:43;24.11.2026;Send pricing for two cohorts;
+49292;Nettlebed Farms - Prompt clinic;Nettlebed Farms;Callum Reid;Qualification;open;3.750,00;GBP;29.01.2027;06.10.2026 12:02;18.11.2026;Wait for procurement form;
+57787;Nettlebed Farms - Train the trainer;Nettlebed Farms;Tom Whitlock;Discovery;open;12.000,00;GBP;29.01.2027;03.11.2026 16:37;24.11.2026;Agree dates for the first workshop;
+47203;Oakhurst Recruitment - AI fluency programme;Oakhurst Recruitment;Tom Whitlock;Proposal/Price Quote;open;36.750,00;GBP;30.11.2026;23.09.2026 14:28;13.11.2026;Send revised proposal;
+29314;Orchard Row Surgeries - AI coaching retainer;Orchard Row Surgeries;Tom Whitlock;Contract Sent;lost;32.750,00;GBP;13.11.2026;10.07.2026 17:24;13.11.2026;;
+47938;Orchard Row Surgeries - AI fluency programme;Orchard Row Surgeries;Tom Whitlock;Discovery;open;38.000,00;GBP;29.01.2027;23.09.2026 09:10;25.11.2026;Meet the finance director;
+50222;Pebble Bay Leisure - AI coaching retainer;Pebble Bay Leisure;Tom Whitlock;Qualification;open;32.000,00;GBP;26.02.2027;14.10.2026 15:44;18.11.2026;Draft the training plan;
+34932;Pebble Bay Leisure - Team workshop day;Pebble Bay Leisure;Tom Whitlock;Proposal/Price Quote;open;3.000,00;GBP;30.11.2026;03.08.2026 17:31;25.11.2026;;
+51207;Pebble Bay Leisure - Train the trainer;Pebble Bay Leisure;Tom Whitlock;Proposal/Price Quote;open;17.000,00;GBP;31.12.2026;12.10.2026 12:26;25.11.2026;Wait for procurement form;
+49343;Pennant Housing - AI fluency programme;Pennant Housing;Aisha Kamara;Contract Sent;lost;22.000,00;GBP;26.11.2026;08.10.2026 09:15;26.11.2026;;Doing it in-house
+35830;Pennant Housing - Team workshop day;Pennant Housing;Callum Reid;Qualification;open;6.250,00;GBP;31.12.2026;05.08.2026 13:30;20.11.2026;Send revised proposal;
+51961;Puffin Payroll - AI fluency programme;Puffin Payroll;Aisha Kamara;Contract Sent;lost;27.500,00;GBP;23.11.2026;21.10.2026 17:15;23.11.2026;;Timing: revisit next year
+56192;Quayside Dental Group - AI fluency programme;Quayside Dental Group;Aisha Kamara;Proposal/Price Quote;open;18.500,00;GBP;26.02.2027;04.11.2026 15:03;24.11.2026;Draft the training plan;
+58079;Quill and Ledger - AI coaching retainer;Quill and Ledger;Aisha Kamara;Proposal/Price Quote;open;47.000,00;GBP;26.02.2027;02.11.2026 17:19;17.11.2026;Call after their board meeting;
+54905;Ridgeway Schools Trust - Train the trainer;Ridgeway Schools Trust;Priya Natarajan;Proposal/Price Quote;open;19.000,00;GBP;29.01.2027;29.10.2026 09:15;26.11.2026;Wait for procurement form;
+39865;Rookery Games - AI fluency programme;Rookery Games;Callum Reid;Contract Sent;lost;41.500,00;GBP;07.09.2026;20.08.2026 17:37;07.09.2026;;Doing it in-house
+35426;Rookery Games - Prompt clinic;Rookery Games;Aisha Kamara;Contract Sent;open;9.000,00;GBP;30.11.2026;06.08.2026 14:41;25.11.2026;Draft the training plan;
+53563;Starling Couriers - Train the trainer;Starling Couriers;Tom Whitlock;Proposal/Price Quote;open;16.500,00;GBP;20.12.2026;20.10.2026 17:02;26.11.2026;Book discovery call with HR lead;
+42695;Thistle Freight - AI fluency programme;Thistle Freight;Aisha Kamara;Contract Sent;lost;16.000,00;GBP;02.10.2026;03.09.2026 11:33;02.10.2026;;
+41675;Thistle Freight - Prompt clinic;Thistle Freight;Tom Whitlock;Contract Sent;won;1.750,00;GBP;24.09.2026;26.08.2026 17:33;24.09.2026;;
+46677;Tidewater Solar - Prompt clinic;Tidewater Solar;Priya Natarajan;Contract Sent;lost;4.000,00;GBP;12.10.2026;21.09.2026 14:08;12.10.2026;;
+48441;Umber Interiors - Leadership AI briefing;Umber Interiors;Aisha Kamara;Discovery;open;9.250,00;GBP;29.01.2027;28.09.2026 10:48;18.11.2026;Meet the finance director;
+39357;Umber Interiors - Team workshop day;Umber Interiors;Tom Whitlock;Contract Sent;lost;5.250,00;GBP;30.10.2026;18.08.2026 09:07;30.10.2026;;Chose another provider
+28764;Vantage Point Surveys - AI fluency programme;Vantage Point Surveys;Callum Reid;Contract Sent;won;28.500,00;GBP;23.09.2026;03.07.2026 14:37;23.09.2026;;
+39976;Willowbrook Garden Centre - Leadership AI briefing;Willowbrook Garden Centre;Tom Whitlock;Contract Sent;lost;8.250,00;GBP;29.09.2026;26.08.2026 16:42;29.09.2026;;Doing it in-house
+56958;Willowbrook Garden Centre - Leadership AI briefing;Willowbrook Garden Centre;Aisha Kamara;Discovery;open;7.500,00;GBP;29.01.2027;05.11.2026 17:46;23.11.2026;Run pilot session with the ops team;
+61436;Willowbrook Garden Centre - Team workshop day;Willowbrook Garden Centre;Callum Reid;Discovery;open;5.000,00;GBP;31.03.2027;23.11.2026 09:50;23.11.2026;Call after their board meeting;
+48115;Yarrow Health Partners - AI fluency programme;Yarrow Health Partners;Callum Reid;Contract Sent;open;18.750,00;GBP;10.12.2026;01.10.2026 10:05;25.11.2026;Send pricing for two cohorts;
+45164;Yarrow Health Partners - Leadership AI briefing;Yarrow Health Partners;Tom Whitlock;Contract Sent;lost;9.250,00;GBP;01.10.2026;11.09.2026 10:11;01.10.2026;;
+10094;Yewtree Funeral Care - AI coaching retainer;Yewtree Funeral Care;Aisha Kamara;Contract Sent;lost;35.250,00;GBP;16.09.2026;29.04.2026 16:01;16.09.2026;;Budget cut
