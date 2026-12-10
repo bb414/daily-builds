@@ -63,7 +63,7 @@ def load_file(path, problems):
             return []
         stem = re.sub(r'\.xlsx?m?\Z', '', name, flags=re.IGNORECASE)
         return [{'name': stem + ' (' + s['name'] + ').xlsx' if len(sheets) > 1 else name, 'rows': s['rows'],
-                 'lastModified': saved} for s in sheets]
+                 'lastModified': saved, 'source': name} for s in sheets]
     if lower.endswith('.xls'):
         problems.append(name + ' is an old .xls file. Open it in Excel or Sheets and save it as .xlsx or CSV.')
         return []
@@ -71,7 +71,7 @@ def load_file(path, problems):
     if not wm.js_trim(text):
         problems.append(name + ' is empty.')
         return []
-    return [{'name': name, 'text': text, 'lastModified': saved}]
+    return [{'name': name, 'text': text, 'lastModified': saved, 'source': name}]
 
 
 def load_paths(paths, problems):
@@ -82,9 +82,32 @@ def load_paths(paths, problems):
     return files
 
 
+def parse_dates(pairs):
+    """--date FILE=YYYY-MM-DD options as {base name: date}, like the date boxes in the app."""
+    dates = {}
+    for p in pairs:
+        name, sep, day = p.rpartition('=')
+        if not sep or not name.strip():
+            raise UsageError('--date needs a file name and a date, such as deals.csv=2026-12-07, not %r.' % p)
+        dates[os.path.basename(name.strip())] = iso_arg(day.strip(), '--date')
+    return dates
+
+
+def apply_dates(files, dates):
+    """Sets the date each named export was taken; returns the names given that matched no file."""
+    used = set()
+    for f in files:
+        for key in (f.get('source'), f.get('name')):
+            if key in dates:
+                f['date'] = dates[key]
+                used.add(key)
+                break
+    return sorted(set(dates) - used)
+
+
 def iso_arg(value, flag):
     """A YYYY-MM-DD date from the command line, or a UsageError."""
-    if not wm.valid_iso(value):
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value or '') or not wm.valid_iso(value):
         raise UsageError('%s needs a date written YYYY-MM-DD, not %r.' % (flag, value))
     return value
 

@@ -153,7 +153,7 @@ class AppInBrowser(unittest.TestCase):
         name, eml = self.download_text(page, lambda: page.locator('[data-act="eml"]').first.click())
         self.assertTrue(name.endswith(".eml"))
         self.assertIn("X-Unsent: 1", eml)
-        self.assertIn("Sent", page.inner_text(".email-list"))
+        self.assertIn("Prepared", page.inner_text(".email-list"))
 
     def test_save_and_reopen_a_review(self):
         page = self.page()

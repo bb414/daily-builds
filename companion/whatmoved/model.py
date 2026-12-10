@@ -1056,11 +1056,13 @@ def is_targets_table(headers):
 # ------------------------------------------------------------ reading a file
 
 _NAME_DATE_1 = _rx(r'(20\d{2})[-_.]?([01]\d)[-_.]?([0-3]\d)')
-_NAME_DATE_2 = _rx(r'([0-3]?\d)[-_.]([01]?\d)[-_.](20\d{2})')
+_NAME_DATE_2 = _rx(r'([0-3]?\d)[-_.]([0-3]?\d)[-_.](20\d{2})')
 _NAME_DATE_3 = _rx(r'([0-3]?\d)[\s_-]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_-]?(20\d{2})', 'i')
 
 
-def snapshot_date_from_name(name):
+def snapshot_date_from_name(name, order=None):
+    """The date in a file name. Day and month the right way round: as the file's own dates are written, unless one
+    part is over 12."""
     m = _NAME_DATE_1.search(name)
     if m:
         d = iso_of(int(m.group(1)), int(m.group(2)), int(m.group(3)))
@@ -1068,7 +1070,9 @@ def snapshot_date_from_name(name):
             return d
     m = _NAME_DATE_2.search(name)
     if m:
-        d = iso_of(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        a, b = int(m.group(1)), int(m.group(2))
+        month_first = a <= 12 and (b > 12 or (order == 'mdy' and b <= 12))
+        d = iso_of(int(m.group(3)), a, b) if month_first else iso_of(int(m.group(3)), b, a)
         if d:
             return d
     m = _NAME_DATE_3.search(name)
@@ -1088,6 +1092,7 @@ _HEADING_DATE = _rx(r'(?:as of|as at|generated|exported|run on|report date|date)
 _TIME_TAIL = _rx(r'\s+\d{1,2}[:.]\d{2}.*$')
 _STAGE_DAYS = _rx(r'^\d+(\.\d+)?$')
 _WHOLE = _rx(r'^\d+$')
+_ISO_START = _rx(r'^\d{4}-\d{2}-\d{2}')
 _DATE_FIELDS = ['close', 'created', 'lastActivity', 'modified', 'nextDate', 'stageSince']
 
 
@@ -1151,6 +1156,9 @@ def read_table(file):
                      'settings if the export is American.')
     if order == 'mdy':
         notes.append('Dates read month first (US style), because some had a month above 12 in the second place.')
+    close_vals = [v for v in (col(r, 'close') for r in body) if v]
+    iso_count = len([v for v in close_vals if _ISO_START.search(v)])
+    date_style = 'iso' if close_vals and iso_count * 2 >= len(close_vals) else order
     amount_vals = [v for v in (col(r, 'amount') for r in body) if v]
     decimal_comma = detect_decimal_comma(amount_vals)
     if decimal_comma:
@@ -1247,7 +1255,7 @@ def read_table(file):
     date = file.get('date') or None
     date_source = 'set by you' if file.get('date') else ''
     if not date:
-        date = snapshot_date_from_name(file.get('name') or '')
+        date = snapshot_date_from_name(file.get('name') or '', order)
         if date:
             date_source = 'from the file name'
     if not date:
@@ -1271,7 +1279,7 @@ def read_table(file):
     return {
         'name': file.get('name'), 'kind': 'snapshot', 'layout': layout, 'headers': headers, 'mapping': mapping,
         'auto': auto, 'deals': deals, 'skipped': skipped, 'notes': notes, 'missing': missing, 'preamble': preamble,
-        'date': date, 'dateSource': date_source if date else 'no date found', 'order': order,
+        'date': date, 'dateSource': date_source if date else 'no date found', 'order': order, 'dateStyle': date_style,
         'decimalComma': decimal_comma, 'rowsRead': len(body),
     }
 
@@ -2269,7 +2277,9 @@ def promises(B, agreed, ctx=None):
 
 
 def promise_text(item, cur=None):
-    """What was agreed and is still missing from the CRM, in one sentence."""
+    """What was agreed and is still missing from the CRM, in one sentence, in the deal's own currency."""
+    if item.get('deal') and item['deal'].get('cur'):
+        cur = item['deal']['cur']
     miss = []
     for f in item['fields']:
         if f['done']:
@@ -2441,6 +2451,11 @@ def analyse(project):
     if A and B and A.get('date') == B.get('date'):
         warnings.append(js_str(A['name']) + ' and ' + js_str(B['name']) + ' have the same date. Check the dates, or the '
                         'comparison shows no time passing.')
+    gap = days_between(A['date'], B['date']) if A and B and A.get('date') and B.get('date') else 0
+    if gap > 45:
+        warnings.append(js_str(A['name']) + ' (' + fmt_date(A['date']) + ') and ' + js_str(B['name']) + ' ('
+                        + fmt_date(B['date']) + ') are ' + js_str(gap) + ' days apart. If they are a week apart, '
+                        'check the dates each export was taken.')
     w = window_for(settings, B.get('date') or _today())
     empty = {'deals': [], 'date': None, 'name': ''}
     cmp = compare(A or empty, B, w, {'fuzzy': settings.get('fuzzy')})
@@ -2563,7 +2578,7 @@ def _forecast_line(name, o):
 
 def forecast_csv(r):
     f = r['forecastB']
-    out = [['Owner', 'Target', 'Won', 'Commit', 'Best case', 'Pipeline', 'Omitted', 'Weighted', 'Won plus commit',
+    out = [['Owner', 'Target', 'Won', 'Commit', 'Best case', 'Pipeline', 'Omitted from the forecast', 'Weighted open deals', 'Won plus commit',
             'Won plus commit plus best case', 'Won plus weighted', 'Gap to target', 'Coverage of gap (open pipeline / gap)']]
     for name in sorted(f['owners'], key=_u16):
         out.append(_forecast_line(name, f['owners'][name]))
@@ -2593,7 +2608,7 @@ def owner_agenda(r, owner, review=None):
         it = items[k]
         if line and line not in it['lines']:
             it['lines'].append(line)
-        if q and q not in it['questions']:
+        if q and q not in it['questions'] and not ('next step' in q and any('next step' in x for x in it['questions'])):
             it['questions'].append(q)
         it['sev'] = min(it['sev'], sev)
     label, base = r['window']['label'], r['base']
@@ -2615,7 +2630,7 @@ def owner_agenda(r, owner, review=None):
         if i['owner'] != owner:
             continue
         st = review.get(i['id']) if review else None
-        if st == 'done' or st == 'ignored':
+        if _jt(st):
             continue
         push(i['deal'], i['text'], i['question'], SEVERITY[i['severity']])
     return sorted(items.values(), key=lambda it: (it['sev'], -it['deal']['pence'], _u16(it['deal']['name'])))
@@ -2700,7 +2715,7 @@ def summary_markdown(r, review=None):
                  + (', open pipeline covers it ' + js_to_fixed(round_half_up(f['coverage'] * 10) / 10, 1) + ' times'
                     if f['coverage'] is not None else ''))
     review = review or {}
-    open_ = [i for i in r['issues'] if not (review.get(i['id']) == 'done' or review.get(i['id']) == 'ignored')]
+    open_ = [i for i in r['issues'] if not _jt(review.get(i['id']))]
     high = [i for i in open_ if i['severity'] == 'high']
     L.append('')
     L.append('*To sort out*: ' + plural(len(open_), 'check') + ' open, ' + js_str(len(high)) + ' high')
@@ -2711,6 +2726,22 @@ def summary_markdown(r, review=None):
         shown.add(i['key'])
         L.append('- ' + i['deal']['name'] + ' (' + i['owner'] + '): ' + i['text'])
     return '\n'.join(L) + '\n'
+
+
+def export_date(iso, style):
+    """An ISO date written the way an export writes its dates: ISO, day first or month first."""
+    m = _ISO_ONLY.search(js_str(iso) if _jt(iso) else '')
+    if not m or not style or style == 'iso':
+        return iso
+    return m.group(2) + '/' + m.group(3) + '/' + m.group(1) if style == 'mdy' else m.group(3) + '/' + m.group(2) + '/' + m.group(1)
+
+
+def _agreed_cell(a, f, style):
+    if a.get(f) is None:
+        return ''
+    if f == 'close':
+        return export_date(valid_iso(a[f]) or js_str(a[f]), style)
+    return js_str(a[f])
 
 
 def crm_update_csv(r, agreed):
@@ -2738,7 +2769,7 @@ def crm_update_csv(r, agreed):
             continue
         if not (any(given(a, f) for f in used) or _jt(a.get('note'))):
             continue
-        out.append(([d['id']] if id_col else []) + [d['name']] + ['' if a.get(f) is None else js_str(a[f]) for f in used]
+        out.append(([d['id']] if id_col else []) + [d['name']] + [_agreed_cell(a, f, B.get('dateStyle')) for f in used]
                    + [a['note'] if _jt(a.get('note')) else ''])
     return {'csv': to_csv(out), 'rows': len(out) - 1}
 
@@ -2781,7 +2812,7 @@ def follow_ups_ics(r, agreed, stamp=None):
     as all-day events with the owner and value in the title."""
     B, w = r['B'], r['window']
     L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//What moved//Pipeline review//EN', 'CALSCALE:GREGORIAN',
-         'METHOD:PUBLISH', ics_fold('X-WR-CALNAME:' + ics_escape('Deals to close, ' + w['label']))]
+         'METHOD:PUBLISH', ics_fold('X-WR-CALNAME:' + ics_escape('Dates to watch, ' + w['label']))]
     n = 0
     for d in B['deals']:
         if d['status'] != 'open':
@@ -2791,6 +2822,8 @@ def follow_ups_ics(r, agreed, stamp=None):
         date = ag_close or d.get('close')
         if not date or not (d['fc'] in ('commit', 'best') or ag_close):
             continue
+        if B.get('date') and date < B['date']:
+            continue  # already past: the deal checks cover it
         if w['mode'] != 'all' and (date < w['start'] or date > w['end']) and not ag_close:
             continue
         day, nxt = date.replace('-', ''), add_days(date, 1).replace('-', '')

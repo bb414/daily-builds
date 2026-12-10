@@ -354,6 +354,14 @@ AMOUNTS_B = (
 )
 
 
+def review_case():
+    """The six sample weeks with the sample review, some checks marked as the app marks them."""
+    files = weekly(6) + [sample_file('targets-2026-q4.csv')]
+    ids = [i['id'] for i in wm.analyse({'files': files, 'agreed': AGREED_SAMPLE})['issues']]
+    review = {ids[0]: 'discussed', ids[2]: 'fixed', ids[4]: 'ok', ids[5]: '', 'no-such@id:1': 'ok'}
+    return {'files': files, 'settings': {}, 'agreed': AGREED_SAMPLE, 'review': review}
+
+
 def text_file(name, text, **extra):
     f = {'name': name, 'text': text}
     f.update(extra)
@@ -430,6 +438,16 @@ CASES = [
         {'name': 'gaps.xlsx', 'xlsx': base64.b64encode(make_xlsx([('2026-11-30', XLSX_GAPS_WEEK1),
                                                                  ('2026-12-07', XLSX_GAPS_WEEK2)])).decode('ascii')}],
         'settings': {}}),
+    ('checks marked in the review', review_case),
+    ('US dates in the file names', lambda: {'files': [text_file('us-export 11-30-2026.csv', US_A),
+                                                      text_file('us-export 12-07-2026.csv', US_B)], 'settings': {}}),
+    ('exports nine weeks apart', lambda: {'files': [sample_file('weekly', 'deals-2026-10-05.csv'),
+                                                    sample_file('weekly', 'deals-2026-12-07.csv')], 'settings': {}}),
+    ('a promise on a dollar deal', lambda: {
+        'files': [text_file('fx-2026-11-30.csv', CURRENCIES_A), text_file('fx-2026-12-07.csv', CURRENCIES_B)],
+        'settings': {'rates': {'USD': 0.8}},
+        'agreed': {'nm:deal one|one': {'on': '2026-11-30', 'amount': 1200, 'close': '16/12/2026'},
+                   'nm:deal two|two': {'on': '2026-12-07', 'close': '20 Jan 2027'}}}),
     ('(e) dollar marks and a doubtful amount', lambda: {
         'files': [text_file('amounts-2026-11-30.csv', AMOUNTS_A), text_file('amounts-2026-12-07.csv', AMOUNTS_B)],
         'settings': {'base': 'GBP', 'rates': {'USD': 0.8, 'CAD': 0.6}}}),
@@ -454,7 +472,7 @@ def py_files(input_):
     return files
 
 
-TABLE_KEYS = ['name', 'kind', 'date', 'dateSource', 'layout', 'order', 'decimalComma', 'rowsRead', 'notes', 'skipped',
+TABLE_KEYS = ['name', 'kind', 'date', 'dateSource', 'layout', 'order', 'dateStyle', 'decimalComma', 'rowsRead', 'notes', 'skipped',
               'missing', 'mapping', 'auto', 'headers', 'preamble', 'deals', 'targets']
 
 
@@ -469,7 +487,7 @@ def summarise(input_):
 
     def keys(lst):
         return [(x['p'] if 'p' in x and 'a' not in x else x)['key'] for x in lst]
-    review = {}
+    review = input_.get('review') or {}
     agreed = {}
     choices = [{'close': '2027-01-15', 'note': 'Agreed in the review'}, {'stage': 'Proposal', 'amount': 12000},
                {'nextStep': 'Call the buyer, "soon"'}, {'note': ''}]
@@ -522,6 +540,12 @@ def summarise(input_):
             'validIso': [wm.valid_iso(v) for v in ('2026-12-07', '2026-02-30', '2026-12-7', ' 2026-12-07', 20261207, None, 'soon')],
             'icsFold': [wm.ics_fold('SUMMARY:' + d['name'] + ' £ – \U0001F680 ' + d['name'] + ' ' + d['account'])
                         for d in r['B']['deals'][:5]],
+            'exportDate': [wm.export_date(iso, style) for iso, style in (
+                ('2027-01-29', 'iso'), ('2027-01-29', 'dmy'), ('2027-01-29', 'mdy'), ('2027-01-29', None), ('soon', 'dmy'),
+                ('', 'mdy'))],
+            'snapshotDateFromName': [wm.snapshot_date_from_name(*(n.split('|') + [None])[:2]) for n in (
+                'x 03-04-2026.csv', 'x 03-04-2026.csv|mdy', 'x 13-04-2026.csv|mdy', 'x 04-13-2026.csv', 'x 31.12.2026.csv',
+                'x 12_31_2026.csv|dmy', 'x 2026-12-07.csv|mdy', 'x 32-01-2026.csv')],
         },
     }
 
@@ -588,6 +612,25 @@ class AgreementTest(unittest.TestCase):
         reasons = [s['reason'] for s in messy['tables'][0]['skipped']]
         self.assertTrue(any(r.startswith('Same ID as row') for r in reasons))
         self.assertIn('Totals or footer row', reasons)
+
+    def test_audit_cases_reach_their_paths(self):
+        cases = dict(CASES)
+        marked = self.check('review', cases['checks marked in the review'])
+        plain = self.check('plain', cases['(a) six weeks with the sample review agreed'])
+        self.assertNotEqual(marked['summaryMarkdown'], plain['summaryMarkdown'])
+        self.assertIn('*To sort out*: %d checks open' % (len(plain['issues']) - 3), marked['summaryMarkdown'])
+        us = self.check('us names', cases['US dates in the file names'])
+        self.assertEqual([t['date'] for t in us['tables']], ['2026-11-30', '2026-12-07'])
+        self.assertEqual(us['tables'][0]['dateStyle'], 'mdy')
+        apart = self.check('apart', cases['exports nine weeks apart'])
+        self.assertTrue(any('are 63 days apart' in w for w in apart['warnings']))
+        dollars = self.check('dollars', cases['a promise on a dollar deal'])
+        self.assertIn('amount $1,200 (the CRM says $1,100)', dollars['promises'][0]['text'])
+        self.assertIn('close date 16 Dec 2026', dollars['promises'][0]['text'])
+        self.assertIn('2027-01-20', dollars['crmUpdateGiven']['csv'])  # an ISO export gets ISO dates back
+        messy = self.check('messy', cases['messy grouped report with odd rows'])
+        self.assertIn('15/01/2027', messy['crmUpdate']['csv'])  # a UK export gets UK dates back
+        self.assertIn('X-WR-CALNAME:Dates to watch\\, ', plain['followUpsICS']['ics'])
 
     def test_new_cases_reach_their_paths(self):
         cases = dict(CASES)

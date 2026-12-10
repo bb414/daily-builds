@@ -762,7 +762,7 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(out['events'], 4)
         ics = out['ics']
         self.assertTrue(ics.startswith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//What moved//Pipeline review//EN\r\n'))
-        self.assertIn('X-WR-CALNAME:Deals to close\\, Q4 2026\r\n', ics)
+        self.assertIn('X-WR-CALNAME:Dates to watch\\, Q4 2026\r\n', ics)
         self.assertIn('UID:id-1-' + wm.fnv1a('id:1') + '@what-moved\r\nDTSTAMP:20261210T090000Z\r\n'
                       'DTSTART;VALUE=DATE:20270120\r\nDTEND;VALUE=DATE:20270121\r\n', ics)
         self.assertIn('SUMMARY:Due to close: Alpha (Ann Lee\\, £1\\,000)\r\n', ics)
@@ -770,6 +770,10 @@ class CalendarTests(unittest.TestCase):
         self.assertTrue(ics.endswith('END:VCALENDAR\r\n'))
         bad = wm.follow_ups_ics(r, {'id:1': {'on': 'last week', 'close': 'soon'}}, '20261210T090000Z')
         self.assertEqual(bad['events'], 3)  # a date that is not a date is ignored
+        uk = wm.follow_ups_ics(r, {'id:1': {'on': '07/12/2026', 'close': '20/01/2027'}}, '20261210T090000Z')
+        self.assertIn('DTSTART;VALUE=DATE:20270120', uk['ics'])
+        past = wm.follow_ups_ics(r, {'id:1': {'close': '2026-12-01'}, 'id:5': {'close': '2026-12-06'}}, '20261210T090000Z')
+        self.assertEqual(past['events'], 2)  # dates before the export are left to the deal checks
 
 
 PIPELINE_A = ('Record ID,Deal Name,Deal Stage,Amount,Close Date,Deal owner,Pipeline\n'
@@ -788,6 +792,89 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual([p['on'] for p in r['pipelines']], [True, True])
         self.assertEqual(len(r['B']['deals']), 3)
         self.assertEqual(r['B']['deals'][0]['stageKey'], 'proposal')
+
+
+class AuditTests(unittest.TestCase):
+    """The fixes from the correctness audit, mirrored from the app."""
+
+    def test_any_review_value_takes_a_check_off_the_list(self):
+        r = two_weeks()
+        gone = next(i for i in r['issues'] if i['code'] == 'gone')
+        before = wm.owner_message(r, 'Bob Ray', {})
+        for value in ('discussed', 'fixed', 'ok'):
+            review = {gone['id']: value}
+            self.assertNotIn(gone['text'], wm.owner_message(r, 'Bob Ray', review))
+            self.assertIn('*To sort out*: %s open' % wm.plural(len(r['issues']) - 1, 'check'), wm.summary_markdown(r, review))
+        self.assertIn(gone['text'], before)
+        self.assertEqual(wm.owner_message(r, 'Bob Ray', {gone['id']: ''}), before)  # an empty value is not a decision
+
+    def test_one_next_step_question_per_deal(self):
+        r = {'cmp': {'pairs': []}, 'window': {'label': 'Q4 2026'}, 'base': 'GBP', 'issues': [
+            {'id': 'a@k', 'owner': 'Ann', 'deal': {'key': 'k', 'pence': 100, 'name': 'Deal'}, 'text': 'No next step.',
+             'question': 'What is the next step, and when?', 'severity': 'low'},
+            {'id': 'b@k', 'owner': 'Ann', 'deal': {'key': 'k', 'pence': 100, 'name': 'Deal'}, 'text': 'Gone quiet.',
+             'question': 'When did you last speak to them, and what is the next step?', 'severity': 'medium'}]}
+        items = wm.owner_agenda(r, 'Ann')
+        self.assertEqual(items[0]['questions'], ['What is the next step, and when?'])
+        self.assertEqual(items[0]['lines'], ['No next step.', 'Gone quiet.'])
+
+    def test_file_name_dates_follow_the_files_own_order(self):
+        self.assertEqual(wm.snapshot_date_from_name('deals 03-04-2026.csv'), '2026-04-03')
+        self.assertEqual(wm.snapshot_date_from_name('deals 03-04-2026.csv', 'mdy'), '2026-03-04')
+        self.assertEqual(wm.snapshot_date_from_name('deals 04-13-2026.csv'), '2026-04-13')  # 13 cannot be a month
+        self.assertEqual(wm.snapshot_date_from_name('deals 13-04-2026.csv', 'mdy'), '2026-04-13')
+        t = wm.read_table({'name': 'us 12-07-2026.csv', 'text': 'Deal,Amount,Close Date\nA,1,12/31/2026\n'})
+        self.assertEqual((t['order'], t['date']), ('mdy', '2026-12-07'))
+
+    def test_date_style_and_dates_written_back(self):
+        self.assertEqual(wm.read_table({'name': 'x.csv', 'text': 'Deal,Amount,Close date\nA,1,2026-12-20\nB,1,20/12/2026\n'})
+                         ['dateStyle'], 'iso')
+        self.assertEqual(wm.read_table({'name': 'x.csv', 'text': 'Deal,Amount,Close date\nA,1,20/12/2026\n'})['dateStyle'], 'dmy')
+        self.assertEqual([wm.export_date('2027-01-29', s) for s in ('iso', 'dmy', 'mdy', None)],
+                         ['2027-01-29', '29/01/2027', '01/29/2027', '2027-01-29'])
+        self.assertEqual(wm.export_date('soon', 'dmy'), 'soon')
+        uk_a = HEADER_UK + '1,Alpha,Ann Lee,Proposal,1000,15/12/2026\n'
+        uk_b = HEADER_UK + '1,Alpha,Ann Lee,Proposal,1000,22/12/2026\n'
+        r = wm.analyse({'files': [{'name': 'deals-2026-11-30.csv', 'text': uk_a}, {'name': 'deals-2026-12-07.csv', 'text': uk_b}]})
+        out = wm.crm_update_csv(r, {'id:1': {'close': '2027-01-29'}, 'id:2': {'close': 'x'}})
+        self.assertEqual(out['csv'], 'ID,Deal,Close date,Note from review\r\n1,Alpha,29/01/2027,\r\n')
+
+    def test_promise_text_in_the_deals_currency(self):
+        r = wm.analyse({'files': [{'name': 'a-2026-11-30.csv', 'text': 'ID,Deal,Amount,Currency,Close date\n1,A,100,USD,2026-12-20\n'
+                                                                       '2,B,500,GBP,2026-12-20\n'},
+                                  {'name': 'a-2026-12-07.csv', 'text': 'ID,Deal,Amount,Currency,Close date\n1,A,100,USD,2026-12-20\n'
+                                                                       '2,B,500,GBP,2026-12-20\n'}],
+                        'settings': {'base': 'GBP', 'rates': {'USD': 0.8}}, 'agreed': {'id:1': {'on': '2026-11-30', 'amount': 150}}})
+        self.assertEqual(wm.promise_text(r['promises'][0], 'GBP'), 'Agreed on 30 Nov 2026: amount $150 (the CRM says $100).')
+
+    def test_warning_when_exports_are_far_apart(self):
+        a = {'name': 'deals-2026-10-05.csv', 'text': WEEK_A}
+        b = {'name': 'deals-2026-12-07.csv', 'text': WEEK_B}
+        warnings = wm.analyse({'files': [a, b]})['warnings']
+        self.assertEqual(warnings, ['deals-2026-10-05.csv (5 Oct 2026) and deals-2026-12-07.csv (7 Dec 2026) are 63 days apart. '
+                                    'If they are a week apart, check the dates each export was taken.'])
+        self.assertEqual(two_weeks()['warnings'], [])
+
+    def test_forecast_csv_headers(self):
+        head = wm.forecast_csv(two_weeks()).split('\r\n')[0].split(',')
+        self.assertEqual(head[6:8], ['Omitted from the forecast', 'Weighted open deals'])
+
+    def test_warnings_come_before_the_bridge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = os.path.join(tmp, 'deals-2026-10-05.csv')
+            b = os.path.join(tmp, 'deals-2026-12-07.csv')
+            for path, text in ((a, WEEK_A), (b, WEEK_B)):
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(cli.main(['compare', a, b, '--out', os.path.join(tmp, 'out')]), 0)
+            text = out.getvalue()
+            self.assertLess(text.index('are 63 days apart'), text.index('  Start'))
+            self.assertEqual(text.count('are 63 days apart'), 1)
+
+
+HEADER_UK = 'ID,Deal,Owner,Stage,Amount,Close date\n'
 
 
 # ------------------------------------------------------------ command line

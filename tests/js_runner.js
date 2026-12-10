@@ -24,13 +24,14 @@ function summarise(WM, input, files) {
   const v = x => (x === undefined ? null : x);
   const tables = r.tables.map(t => ({
     name: v(t.name), kind: t.kind, date: v(t.date), dateSource: v(t.dateSource), layout: v(t.layout), order: v(t.order),
+    dateStyle: v(t.dateStyle),
     decimalComma: v(t.decimalComma), rowsRead: t.rowsRead, notes: t.notes, skipped: t.skipped, missing: v(t.missing),
     mapping: v(t.mapping), auto: v(t.auto), headers: t.headers, preamble: v(t.preamble), deals: t.deals, targets: v(t.targets),
   }));
   if (!r.ok) return { ok: false, warnings: r.warnings, tables, pipelines: v(r.pipelines) };
   const fc = f => (f ? { owners: f.owners, total: f.total } : null);
   const keys = list => list.map(x => (x.p || x).key);
-  const review = {};
+  const review = input.review || {};
   const agreed = {};
   r.B.deals.slice(0, 4).forEach((d, i) => {
     agreed[d.key] = [{ close: '2027-01-15', note: 'Agreed in the review' }, { stage: 'Proposal', amount: 12000 },
@@ -82,6 +83,10 @@ function summarise(WM, input, files) {
       fnv1a: r.B.deals.map(d => WM.fnv1a(d.key)),
       validIso: ['2026-12-07', '2026-02-30', '2026-12-7', ' 2026-12-07', 20261207, null, 'soon'].map(WM.validIso),
       icsFold: r.B.deals.slice(0, 5).map(d => WM.icsFold('SUMMARY:' + d.name + ' £ – \u{1F680} ' + d.name + ' ' + d.account)),
+      exportDate: [['2027-01-29', 'iso'], ['2027-01-29', 'dmy'], ['2027-01-29', 'mdy'], ['2027-01-29', null], ['soon', 'dmy'], ['', 'mdy']]
+        .map(x => WM.exportDate(x[0], x[1])),
+      snapshotDateFromName: ['x 03-04-2026.csv', 'x 03-04-2026.csv|mdy', 'x 13-04-2026.csv|mdy', 'x 04-13-2026.csv', 'x 31.12.2026.csv',
+        'x 12_31_2026.csv|dmy', 'x 2026-12-07.csv|mdy', 'x 32-01-2026.csv'].map(n => WM.snapshotDateFromName(n.split('|')[0], n.split('|')[1])),
     },
   };
 }

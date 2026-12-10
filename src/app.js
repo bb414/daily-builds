@@ -28,6 +28,11 @@
   function r0() { return state.r || { pipelines: [] }; }
   function base() { return state.r && state.r.base ? state.r.base : 'GBP'; }
   function money(p) { return WM.money(p, base()); }
+  /* A deal's value, with the amount in its own currency when that differs from the totals. */
+  function dealValue(d) {
+    const own = d.cur && d.cur !== base() && d.amount != null ? ' <span class="muted small">(' + esc(WM.money(WM.roundHalfUp(d.amount * 100), d.cur)) + ')</span>' : '';
+    return esc(money(d.pence)) + own;
+  }
   function signed(p) { return (p > 0 ? '+' : p < 0 ? MINUS : '') + WM.money(Math.abs(p), base()); }
   function fd(iso, y) { return WM.fmtDate(iso, y); }
   function longDate(iso) {
@@ -277,7 +282,7 @@
     if (f.target != null && f.gap > 0) {
       const c = f.coverage;
       if (c < 1) s += ', and the deals still open cover only <strong>' + pct(c) + '</strong> of the <strong>' + esc(money(f.gap)) + '</strong> left to target.';
-      else s += ', and the deals still open cover the <strong>' + esc(money(f.gap)) + '</strong> left to target ' + (c < 2 ? 'only ' : '') + '<strong>' + cov(c) + ' times</strong>.';
+      else s += ', and the deals still open cover the <strong>' + esc(money(f.gap)) + '</strong> left to target ' + (+cov(c) < 2 ? 'only ' : '') + '<strong>' + cov(c) + ' times</strong>.';
     } else if (f.target != null) s += ', and target is already met: <strong>' + esc(money(f.won)) + '</strong> won.';
     else s += ', leaving <strong>' + esc(money(b.end)) + '</strong> open.';
     return s;
@@ -303,10 +308,10 @@
       const openDeals = new Set(openIssues().map(i => i.key)).size;
       sub.checks = open ? plural(open, 'check') + ' on ' + plural(openDeals, 'deal') : 'All dealt with';
       const t = r.forecastB.total;
-      sub.forecast = t.target != null ? money(t.bestForecast) + ' of ' + money(t.targetPence) : money(t.weightedForecast) + ' weighted';
+      sub.forecast = t.target != null ? (t.gap > 0 ? money(t.gap) + ' to go' : 'Target met') + ', ' + money(t.bestForecast) + ' best case' : money(t.weightedForecast) + ' weighted';
       const people = r.owners.filter(o => o !== 'No owner');
       const sent = people.filter(o => noteSent(o)).length;
-      sub.pack = sent ? sent + ' of ' + plural(people.length, 'note') + ' sent' : plural(people.length, 'person', 'people') + ' to brief';
+      sub.pack = sent ? sent + ' of ' + plural(people.length, 'note') + ' prepared' : plural(people.length, 'person', 'people') + ' to brief';
     } else {
       sub.exports = 'Add your files'; sub.moved = sub.checks = sub.forecast = sub.pack = 'Waiting for exports';
     }
@@ -389,7 +394,7 @@
     parts.push('<ul class="files">' + main.map(fileRow).join('') + '</ul>');
     if (earlier.length) {
       const ds = earlier.map(i => r.tables[i].date).filter(Boolean).sort();
-      parts.push('<details class="fold" style="margin-top:12px"><summary><h3>' + plural(earlier.length, 'earlier export') + '</h3><span class="muted">' + (ds.length ? esc(fd(ds[0], false)) + ' to ' + esc(fd(ds[ds.length - 1])) + ', ' : '') + 'used for history: pushes, time in stage and week by week</span></summary><div class="fold-body"><ul class="files">' + earlier.map(fileRow).join('') + '</ul></div></details>');
+      parts.push('<details class="fold" style="margin-top:12px"><summary><h3>' + plural(earlier.length, 'earlier export') + '</h3><span class="muted">' + (ds.length ? (ds[0] === ds[ds.length - 1] ? esc(fd(ds[0])) : esc(fd(ds[0], false)) + ' to ' + esc(fd(ds[ds.length - 1]))) + ', ' : '') + 'used for history: pushes, time in stage and week by week</span></summary><div class="fold-body"><ul class="files">' + earlier.map(fileRow).join('') + '</ul></div></details>');
     }
     if (r.ok && r.snapshots.length >= 2) {
       const opts = sel => r.snapshots.filter(s => s.date).map(s => '<option value="' + esc(s.name) + '"' + (s.name === sel ? ' selected' : '') + '>' + esc(fd(s.date) + ' · ' + s.name) + '</option>').join('');
@@ -434,9 +439,12 @@
 
   function foldPipelines(r) {
     const on = r.pipelines.filter(x => x.on).length;
+    const latest = r.tables.find(t => t.name === r.B.name) || { deals: [] };
+    const now = {};
+    latest.deals.forEach(d => { if (d.pipeline) now[d.pipeline] = (now[d.pipeline] || 0) + 1; });
     return '<details class="fold"><summary><h3>Pipelines</h3><span class="muted">' + (on === r.pipelines.length ? 'All ' + r.pipelines.length + ' included' : on + ' of ' + r.pipelines.length + ' included') + '</span></summary><div class="fold-body">' +
       '<p class="help">Your export holds more than one pipeline. Leave out any that are reviewed separately, such as renewals. Deals with no pipeline written are always included.</p><div class="chips" role="group" aria-label="Pipelines to include">' +
-      r.pipelines.map(x => '<label class="chip check"><input type="checkbox" data-pipeline="' + esc(x.name) + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.name) + ' <span class="muted small">' + x.deals + ' rows</span></label>').join('') + '</div></div></details>';
+      r.pipelines.map(x => '<label class="chip check"><input type="checkbox" data-pipeline="' + esc(x.name) + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.name) + ' <span class="muted small">' + plural(now[x.name] || 0, 'deal') + ' this week</span></label>').join('') + '</div></div></details>';
   }
 
   function foldPeople(r) {
@@ -579,7 +587,7 @@
     const ag0 = (state.project.agreed || {})[d.key];
     const ag = ag0 && (!ag0.on || ag0.on === r.B.date) ? ag0 : null;
     let html = '<li class="move' + (animate ? ' rise' : '') + '" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
-      '<div class="move-val"><span class="num">' + esc(money(d.pence)) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(windowShort(r)) + ' ' + esc(signed(p.delta)) : '') + '</span></div>' +
+      '<div class="move-val"><span class="num">' + dealValue(d) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(windowShort(r)) + ' ' + esc(signed(p.delta)) : '') + '</span></div>' +
       '<div class="move-what">' + what + '</div>';
     if (ag) html += '<div class="move-what agreed-note">Agreed in review: ' + esc(agreedText(ag)) + '</div>';
     if (b && b.status === 'open') html += '<div class="move-actions"><button type="button" class="link small" data-act="agree-open" data-key="' + esc(d.key) + '" aria-expanded="' + (state.agreeOpen === d.key ? 'true' : 'false') + '">' + (ag ? 'Change what was agreed' : 'Agree a change') + '</button></div>';
@@ -700,9 +708,10 @@
     c.lost.filter(p => !p.ain && own(p)).forEach(p => items.push({ v: p.b.pence, html: '<strong class="t-lost">Lost</strong> outside the window: <strong>' + esc(p.b.name) + '</strong> (' + esc(p.owner) + ', ' + esc(money(p.b.pence)) + ')' + (p.b.lossReason ? ': ' + esc(p.b.lossReason) : '') + '.' }));
     c.created.filter(p => !p.bin && own(p)).forEach(p => items.push({ v: p.b.pence, html: '<strong>New</strong> for later: <strong>' + esc(p.b.name) + '</strong> (' + esc(p.owner) + ', ' + esc(money(p.b.pence)) + ', closing ' + esc(fd(p.b.close)) + ').' }));
     c.ownerChanges.filter(own).forEach(p => items.push({ v: p.b.pence, html: '<strong>' + esc(p.b.name) + '</strong> changed owner from ' + esc(p.a.ownerName) + ' to ' + esc(p.b.ownerName) + '.' }));
+    c.pairs.filter(p => p.a && p.b && p.a.name !== p.b.name && own(p)).forEach(p => items.push({ v: p.b.pence, html: '<strong>' + esc(p.b.name) + '</strong> (' + esc(p.owner) + ') was called ' + esc(p.a.name) + ' last week' + (p.how === 'id' ? '' : ' (matched by ' + esc(p.how) + ')') + '.' }));
     if (!items.length) return '';
     items.sort((x, y) => y.v - x.v);
-    return '<section class="section enter" style="--d:160ms"><details class="fold"><summary><h3>Other changes this week</h3><span class="muted">' + plural(items.length, 'change') + ' that did not move the ' + esc(r.window.label) + ' total: later deals, stage moves and owner changes</span></summary><div class="fold-body"><ul class="other-list">' +
+    return '<section class="section enter" style="--d:160ms"><details class="fold"><summary><h3>Other changes this week</h3><span class="muted">' + plural(items.length, 'change') + ' that did not move the ' + esc(r.window.label) + ' total: later deals, stage moves, renames and owner changes</span></summary><div class="fold-body"><ul class="other-list">' +
       capped(items, 'other').map(x => '<li>' + x.html + '</li>').join('') + '</ul>' + moreButton(items, 'other', 'changes') + '</div></details></section>';
   }
 
@@ -755,7 +764,7 @@
     let html = '<li class="issue' + (animate ? ' rise' : '') + ' ' + sev + (st && st !== 'mixed' ? ' done' : '') + '" data-key="' + esc(d.key) + '"><span class="sev" aria-hidden="true"></span>' +
       '<div><div class="issue-deal">' + esc(d.name) + (st && st !== 'mixed' ? ' <span class="muted small">(' + esc({ discussed: 'discussed', fixed: 'fixed in the CRM', ok: 'not an issue' }[st]) + ')</span>' : '') + '<span class="sr">, ' + sev + '</span></div>' +
       '<div class="move-sub">' + (state.group === 'owner' ? '' : esc(first.owner) + ' \u00b7 ') + esc(d.stageName) + (d.close ? ' \u00b7 closes ' + esc(fd(d.close)) : '') + '</div></div>' +
-      '<div class="issue-val num">' + esc(money(d.pence)) + '</div><ul class="findings">' +
+      '<div class="issue-val num">' + dealValue(d) + '</div><ul class="findings">' +
       grp.map(i => '<li class="finding ' + i.severity + '"><strong>' + esc(i.title) + '.</strong> ' + esc(i.text) + '</li>').join('') + '</ul>';
     const qs = [...new Set(grp.map(i => i.question).filter(Boolean))];
     if (qs.length) html += '<div class="issue-q">' + qs.map(esc).join(' ') + '</div>';
@@ -818,7 +827,7 @@
     parts.push('<header class="enter"><h2>Forecast</h2><p class="lede">' + lede + '</p></header>');
     const fig = (cls, label, v, help) => '<div class="figure ' + cls + '"><div class="lbl">' + label + '</div><span class="big">' + esc(money(v)) + '</span><p class="help">' + help + '</p></div>';
     parts.push('<div class="figures enter" style="--d:50ms">' +
-      fig('', 'Won so far', t.won, plural(t.wonCount, 'deal') + ' closed in ' + esc(w.label) + '.') +
+      fig('', 'Won so far', t.won, plural(t.wonCount, 'deal') + ' won in ' + esc(w.label) + '.') +
       fig('', 'Won and commit', t.commitForecast, 'The floor: what the team has said will close.') +
       fig('main', 'With best case', t.bestForecast, t.target != null ? (t.bestForecast >= t.targetPence ? 'Enough for target if best case lands.' : esc(money(t.targetPence - t.bestForecast)) + ' short of target even then.') : 'Commit plus the likely upside.') +
       fig('', 'Weighted', t.weightedForecast, 'Won plus every open deal times its stage’s chance of winning.') + '</div>');
@@ -843,7 +852,7 @@
     if (wk && wk.total.due) {
       const tt = wk.total;
       parts.push('<section class="section enter" style="--d:220ms"><div class="section-head"><h3>Close dates kept</h3><p class="muted">' + plural(wk.weeks.length, 'week') + ' of exports</p></div>' +
-        '<p class="lede">Of the <strong>' + tt.due + '</strong> deals that were due to close before the next export, <strong>' + tt.closed + '</strong> did (' + tt.won + ' won, ' + tt.lost + ' lost); <strong class="t-pushed">' + tt.pushed + '</strong> were pushed and <strong>' + tt.overdue + '</strong> were left with a date in the past.</p>' +
+        '<p class="lede">Of the <strong>' + plural(tt.due, 'deal') + '</strong> due to close before the next export, <strong>' + tt.closed + '</strong> closed (' + tt.won + ' won, ' + tt.lost + ' lost); <strong class="t-pushed">' + tt.pushed + '</strong> ' + (tt.pushed === 1 ? 'was' : 'were') + ' pushed and <strong>' + tt.overdue + '</strong> ' + (tt.overdue === 1 ? 'was' : 'were') + ' left with a date in the past.</p>' +
         '<div class="tbl-wrap"><table class="tbl stack"><thead><tr><th scope="col">Person</th><th class="num" scope="col">Due</th><th class="num" scope="col">Closed</th><th class="num" scope="col">Pushed</th><th class="num" scope="col">Left overdue</th><th class="num" scope="col">Gone</th><th class="num" scope="col">Closed on time</th></tr></thead><tbody>' +
         wk.people.map(o => '<tr><td data-l="Person">' + esc(o.name) + '</td><td class="num" data-l="Due">' + o.due + '</td><td class="num" data-l="Closed">' + o.closed + '</td><td class="num" data-l="Pushed">' + o.pushed + '</td><td class="num" data-l="Left overdue">' + o.overdue + '</td><td class="num" data-l="Gone">' + o.gone + '</td><td class="num" data-l="Closed on time">' + (o.hitRate == null ? '' : pct(o.hitRate)) + '</td></tr>').join('') +
         '</tbody></table></div><p class="help">A deal counts as due in a week when its close date fell on or before the next export. Use this to weigh each person\u2019s commit: a date that has held one time in five needs more than a stage to back it.</p></section>');
@@ -916,10 +925,10 @@
       '</div>');
     if (r.promises && r.promises.length) parts.push(promiseSection(r));
     parts.push('<section class="section enter no-print" style="--d:90ms"><div class="section-head"><h3>A note to each person</h3><p class="muted">' + (open ? plural(open, 'check') + ' not yet dealt with go into the notes' : 'Every check is dealt with; notes cover what moved') + '</p></div><ul class="email-list">' +
-      owners.map(o => '<li><span><strong>' + esc(o) + '</strong> <span class="muted small">' + esc(plural(WM.ownerAgenda(r, o, state.project.review).length, 'deal')) + ' to talk about</span>' + (noteSent(o) ? ' <span class="tag won">Sent</span>' : '') + '</span>' +
+      owners.map(o => '<li><span><strong>' + esc(o) + '</strong> <span class="muted small">' + esc(plural(WM.ownerAgenda(r, o, state.project.review).length, 'deal')) + ' to talk about</span>' + (noteSent(o) ? ' <span class="tag won">Prepared</span>' : '') + '</span>' +
         '<span class="drop-actions" style="margin:0"><input type="text" inputmode="email" placeholder="Email address (optional)" value="' + esc(emails[o] || '') + '" data-email="' + esc(o) + '" aria-label="Email address for ' + esc(o) + '">' +
         '<button type="button" class="btn small" data-act="copy-note" data-owner="' + esc(o) + '">Copy note</button><button type="button" class="btn small" data-act="eml" data-owner="' + esc(o) + '">Email draft (.eml)</button></span></li>').join('') +
-      '</ul><p class="help">An .eml file opens in Outlook or Apple Mail as a draft ready to send. Addresses stay in your saved review, not in the files.</p></section>');
+      '</ul><p class="help">An .eml file opens in Outlook or Apple Mail as a draft ready to send. Addresses are kept with your saved review and used only for these drafts.</p></section>');
     parts.push('<section class="section enter"><div class="section-head no-print"><h3>The pack</h3><p class="muted">This is what prints</p></div><div class="plate pack-preview">' + packHTML(r) + '</div></section>');
     return parts.join('');
   }
@@ -1198,10 +1207,12 @@
     if (Object.keys(entry).length) {
       state.project.agreed[key] = Object.assign(entry, { on: r.B.date, name: d ? d.name : key, owner: d ? d.ownerName : '',
         was: d ? { close: d.close || '', stage: d.stageName, amount: d.amount, nextStep: d.nextStep || '' } : undefined });
+      state.project.review = state.project.review || {};
+      r.issues.filter(i => i.key === key && !state.project.review[i.id]).forEach(i => { state.project.review[i.id] = 'discussed'; });
     } else delete state.project.agreed[key];
     state.agreeOpen = null;
     recompute(); render();
-    toast('Change noted', 'It is in the CRM update file on the Review pack step.');
+    toast('Change noted', 'Its checks count as discussed, and the change is in the CRM update file on the Review pack step.');
   });
 
   /* Drag and drop onto the drop zone (or anywhere on the Exports step). */
@@ -1228,6 +1239,16 @@
     }
   }
 
+  /* Printing from the browser's own menu prints the pack too. */
+  window.addEventListener('beforeprint', () => {
+    const el = $('#view-pack');
+    if (el.classList.contains('print-me') || !state.r || !state.r.ok) return;
+    el.innerHTML = viewPack(state.r);
+    el.hidden = false;
+    el.classList.add('print-me');
+    const done = () => { el.classList.remove('print-me'); window.removeEventListener('afterprint', done); render(); };
+    window.addEventListener('afterprint', done);
+  });
   function printPack() {
     const prev = state.view;
     if (prev !== 'pack') show('pack');

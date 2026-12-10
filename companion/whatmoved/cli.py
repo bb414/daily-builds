@@ -23,8 +23,8 @@ from . import history as hist
 from . import merge as merging
 from . import model as wm
 from . import rebuild as rebuilding
-from .files import (UsageError, export_names, iso_arg, load_agreed, load_file, load_paths, parse_rates, read_agreed,
-                    saved_on, write_text)
+from .files import (UsageError, apply_dates, export_names, iso_arg, load_agreed, load_file, load_paths, parse_dates,
+                    parse_rates, read_agreed, saved_on, write_text)
 
 SHOW_AT_MOST = 10  # possible duplicates listed in the terminal
 WINDOWS = ['quarter', 'next-quarter', 'month', 'half', 'year', 'all', 'custom']
@@ -142,6 +142,8 @@ def print_report(r, out=None):
     else:
         print('Only one export (%s), so every deal in the window shows as new.' % B['name'], file=out)
     print('Window: %s (%s)' % (w['label'], w['span']), file=out)
+    for warning in r['warnings']:
+        print('Note: ' + warning, file=out)
     print('', file=out)
     h = wm.headline(r)
     if h:
@@ -169,8 +171,6 @@ def print_report(r, out=None):
         print('Pipelines: ' + ', '.join('%s (%s, %s)' % (p['name'], wm.plural(p['deals'], 'row'),
                                                           'included' if p['on'] else 'left out')
                                         for p in r['pipelines']) + '.', file=out)
-    for warning in r['warnings']:
-        print('Note: ' + warning, file=out)
 
 
 def forecast_line(r):
@@ -206,6 +206,12 @@ def analyse_or_explain(files, settings, agreed):
     return None
 
 
+def set_dates(files, pairs):
+    """Applies --date FILE=YYYY-MM-DD options, saying which named no file."""
+    for name in apply_dates(files, parse_dates(pairs)):
+        print('Note: --date names %s, but no export is called that.' % name, file=sys.stderr)
+
+
 def targets_files(path, problems):
     if not os.path.isfile(path):
         raise UsageError('%s: no such file.' % path)
@@ -221,6 +227,7 @@ def compare_command(args):
     files = load_paths(args.files, problems)
     if args.targets:
         files.extend(targets_files(args.targets, problems))
+    set_dates(files, args.date)
     for p in problems:
         print('Skipped: ' + p, file=sys.stderr)
     settings = build_settings(args)
@@ -251,6 +258,7 @@ def history_command(args):
     files = load_paths([args.folder], problems)
     if args.targets:
         files.extend(targets_files(args.targets, problems))
+    set_dates(files, args.date)
     for p in problems:
         print('Skipped: ' + p, file=sys.stderr)
     settings = build_settings(args)
@@ -376,6 +384,7 @@ def weekly_command(args):
     files = []
     for n in export_names(folder):
         files.extend(load_file(os.path.join(folder, n), problems))
+    set_dates(files, args.date)
     snaps, targets = [], []
     for f in files:
         t = wm.read_table(f)
@@ -413,6 +422,11 @@ def weekly_command(args):
 
 # ------------------------------------------------------------ parser
 
+def _date_option(p):
+    p.add_argument('--date', action='append', default=[], metavar='FILE=YYYY-MM-DD',
+                   help='the day an export was taken, when its name and contents do not say (repeat for more)')
+
+
 def _window_options(p):
     p.add_argument('--window', choices=WINDOWS, help='close-date window (default: the quarter of the later export)')
     p.add_argument('--fy-start', type=int, default=1, metavar='N', help='month the financial year starts (1 to 12)')
@@ -438,6 +452,7 @@ def make_parser():
                    help='only deals in this pipeline (repeat for more; deals with no pipeline always count)')
     c.add_argument('--keep-owner', action='append', default=[], metavar='NAME',
                    help='an owner name not to merge with a similar full name, such as Tom (repeat for more)')
+    _date_option(c)
     c.add_argument('--out', default='whatmoved-out', metavar='DIR', help='folder for the exports (default: whatmoved-out)')
 
     h = sub.add_parser('history', help='every week at once: weekly bridges, stage win rates, a forecast back-test',
@@ -446,6 +461,7 @@ def make_parser():
     h.add_argument('folder', metavar='FOLDER', help='a folder of weekly exports')
     _window_options(h)
     h.add_argument('--targets', metavar='FILE', help='a CSV with Owner and Target columns')
+    _date_option(h)
     h.add_argument('--out', default='whatmoved-history', metavar='DIR', help='folder for the results (default: whatmoved-history)')
 
     rb = sub.add_parser('rebuild', help='weekly exports rebuilt from a field-history export',
@@ -472,6 +488,7 @@ def make_parser():
                         description='Compare the newest two dated exports in a folder, with its targets file and the '
                                     'newest saved review if there are any. Exits with 2 when there are high checks.')
     wk.add_argument('folder', metavar='FOLDER', help='the folder the exports are saved in')
+    _date_option(wk)
     wk.add_argument('--out', default='whatmoved-out', metavar='DIR', help='results go in DIR/<newest date> (default: whatmoved-out)')
     return parser
 

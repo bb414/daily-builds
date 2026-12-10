@@ -391,11 +391,11 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(rows[0], ','.join(rb.TEMPLATE_HEADER) + ',Source,Original amount,Original currency')
         self.assertEqual(res['base'], 'GBP')
         self.assertEqual(rows[1:], [
-            '1,Alpha renewal,Alpha Ltd,Ann,Proposal,1000,GBP,2026-12-20,,,,,uk-2026-12-07.csv,1000,GBP',
-            '2,Beta pilot,Beta Ltd,Bob,Closed won,2000,GBP,2026-12-01,,,,,uk-2026-12-07.csv,2000,GBP',
-            '9,Alpha renewals,Alpha Limited,Cy,Demo,400.00,GBP,2026-12-22,,,,,us-2026-12-07.csv,500,USD',
-            '2@us,Gamma deal,Gamma Inc,Dee,Closed won,240.00,GBP,2026-12-23,,,,,us-2026-12-07.csv,300,USD',
-            '5,Euro deal,Euro SA,Eve,Demo,100,EUR,2026-12-24,,,,,us-2026-12-07.csv,100,EUR'])
+            '1,Alpha renewal,Alpha Ltd,Ann,Proposal,1000.00,GBP,2026-12-20,,,,,uk-2026-12-07.csv,1000.00,GBP',
+            '2,Beta pilot,Beta Ltd,Bob,Closed won,2000.00,GBP,2026-12-01,,,,,uk-2026-12-07.csv,2000.00,GBP',
+            '9,Alpha renewals,Alpha Limited,Cy,Demo,400.00,GBP,2026-12-22,,,,,us-2026-12-07.csv,500.00,USD',
+            '2@us,Gamma deal,Gamma Inc,Dee,Closed won,240.00,GBP,2026-12-23,,,,,us-2026-12-07.csv,300.00,USD',
+            '5,Euro deal,Euro SA,Eve,Demo,100.00,EUR,2026-12-24,,,,,us-2026-12-07.csv,100.00,EUR'])
 
     def test_repeats_clashes_and_lookalikes(self):
         res = self.merged(rates={'USD': 0.8})
@@ -409,8 +409,21 @@ class MergeTests(unittest.TestCase):
 
     def test_without_a_rate_amounts_stay_as_they_were(self):
         res = self.merged(base='USD')
-        self.assertIn('Alpha renewal,Alpha Ltd,Ann,Proposal,1000,GBP,', res['csv'])
+        self.assertIn('Alpha renewal,Alpha Ltd,Ann,Proposal,1000.00,GBP,', res['csv'])
         self.assertEqual(res['unconverted'], {'GBP': 2, 'EUR': 1})
+
+    def test_probability_and_forecast_columns_are_kept(self):
+        crm = ('Deal ID,Deal Name,Company,Owner,Stage,Amount,Close Date,Probability,Forecast Category\n'
+               '7,Delta deal,Delta Ltd,Fay,Proposal,"1,234.5",2026-12-20,12.5%,Best case\n')
+        tables = [wm.read_table({'name': 'uk-2026-12-07.csv', 'text': UK}), wm.read_table({'name': 'crm-2026-12-07.csv', 'text': crm})]
+        rows = merging.merge(tables)['csv'].strip().split('\r\n')
+        self.assertEqual(rows[0].split(',')[11:14], ['Forecast category', 'Probability', 'Source'])
+        self.assertEqual(rows[1].split(',')[11:13], ['', ''])  # no probability in that export
+        self.assertEqual(rows[3], '7,Delta deal,Delta Ltd,Fay,Proposal,1234.50,GBP,2026-12-20,,,,Best case,12.5%,'
+                                  'crm-2026-12-07.csv,1234.50,')
+        back = wm.read_table({'name': 'deals-2026-12-07.csv', 'text': '\r\n'.join(rows)})
+        self.assertEqual((back['deals'][2]['crmProb'], back['deals'][2]['forecastRaw']), (0.125, 'Best case'))
+        self.assertNotIn('Probability', merging.merge(tables[:1])['csv'])
 
     def test_merged_file_reads_back(self):
         t = wm.read_table({'name': 'deals-2026-12-07.csv', 'text': self.merged(rates={'USD': 0.8})['csv']})
@@ -488,6 +501,28 @@ class WeeklyTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn('needs at least two dated exports', err)
             self.assertEqual(run_cli('weekly', os.path.join(tmp, 'missing'))[0], 1)
+
+    def test_dates_set_by_hand(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, 'exports')
+            os.makedirs(folder)
+            write(folder, 'monday.csv', HEADER + '1,Alpha,Alpha Ltd,Ann Lee,Proposal,1000,2026-12-20\n')
+            write(folder, 'this week.csv', HEADER + '1,Alpha,Alpha Ltd,Ann Lee,Proposal,1500,2026-12-20\n')
+            code, out, err = run_cli('weekly', folder, '--out', os.path.join(tmp, 'out'), '--date', 'monday.csv=2026-11-30',
+                                     '--date', os.path.join(folder, 'this week.csv') + '=2026-12-07', '--date', 'other.csv=2026-12-01')
+            self.assertEqual(code, 0, err)
+            self.assertIn('monday.csv (30 Nov 2026) to this week.csv (7 Dec 2026)', out)
+            self.assertIn('--date names other.csv, but no export is called that', err)
+            code, out, err = run_cli('compare', folder, '--out', os.path.join(tmp, 'c'), '--date', 'monday.csv=2026-11-30',
+                                     '--date', 'this week.csv=2026-12-07')
+            self.assertEqual(code, 0, err)
+            self.assertIn('Comparing monday.csv (30 Nov 2026) with this week.csv (7 Dec 2026)', out)
+            code, out, err = run_cli('history', folder, '--out', os.path.join(tmp, 'h'), '--date', 'monday.csv=2026-11-30',
+                                     '--date', 'this week.csv=2026-12-07')
+            self.assertEqual(code, 0, err)
+            self.assertIn('History of 2 exports, 30 Nov 2026 to 7 Dec 2026.', out)
+            self.assertEqual(run_cli('compare', folder, '--date', 'monday.csv=30/11/2026')[0], 2)
+            self.assertEqual(run_cli('compare', folder, '--date', '2026-11-30')[0], 2)
 
     def test_saved_reviews_are_recognised(self):
         self.assertEqual(read_agreed(sample_text('agreed-2026-11-30.json'))['date'], '2026-11-30')

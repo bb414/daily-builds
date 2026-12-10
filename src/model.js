@@ -506,11 +506,17 @@ const WM = (function () {
 
   /* ------------------------------------------------------------ reading a file */
 
-  function snapshotDateFromName(name) {
+  /* The date in a file name. Day and month the right way round: as the file's own dates are written, unless one part is over 12. */
+  function snapshotDateFromName(name, order) {
     let m = /(20\d{2})[-_.]?([01]\d)[-_.]?([0-3]\d)/.exec(name);
     if (m) { const d = isoOf(+m[1], +m[2], +m[3]); if (d) return d; }
-    m = /([0-3]?\d)[-_.]([01]?\d)[-_.](20\d{2})/.exec(name);
-    if (m) { const d = isoOf(+m[3], +m[2], +m[1]); if (d) return d; }
+    m = /([0-3]?\d)[-_.]([0-3]?\d)[-_.](20\d{2})/.exec(name);
+    if (m) {
+      const a = +m[1], b = +m[2];
+      const monthFirst = a <= 12 && (b > 12 || (order === 'mdy' && b <= 12));
+      const d = monthFirst ? isoOf(+m[3], a, b) : isoOf(+m[3], b, a);
+      if (d) return d;
+    }
     m = /([0-3]?\d)[\s_-]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_-]?(20\d{2})/i.exec(name);
     if (m) { const d = isoOf(+m[3], monthNum(m[2]), +m[1]); if (d) return d; }
     return null;
@@ -550,6 +556,9 @@ const WM = (function () {
     const order = file.order || guess.order;
     if (!file.order && guess.ambiguous > 0 && !guess.sure) notes.push('Dates such as 03/04 could be read either way; read day first (UK). Change this in the file settings if the export is American.');
     if (order === 'mdy') notes.push('Dates read month first (US style), because some had a month above 12 in the second place.');
+    const closeVals = body.map(r => col(r, 'close')).filter(Boolean);
+    const isoCount = closeVals.filter(v => /^\d{4}-\d{2}-\d{2}/.test(v)).length;
+    const dateStyle = closeVals.length && isoCount * 2 >= closeVals.length ? 'iso' : order;
     const amountVals = body.map(r => col(r, 'amount')).filter(Boolean);
     const decimalComma = detectDecimalComma(amountVals);
     if (decimalComma) notes.push('Amounts use a decimal comma (12.500,00 means twelve thousand five hundred).');
@@ -612,7 +621,7 @@ const WM = (function () {
     if (grouped) notes.push('Grouped report: subtotal rows skipped and owners carried down to the rows below them.');
     // Snapshot date
     let date = file.date || null, dateSource = file.date ? 'set by you' : '';
-    if (!date) { date = snapshotDateFromName(file.name || ''); if (date) dateSource = 'from the file name'; }
+    if (!date) { date = snapshotDateFromName(file.name || '', order); if (date) dateSource = 'from the file name'; }
     if (!date) {
       for (const p of preamble) {
         const m = /(?:as of|as at|generated|exported|run on|report date|date)\s*:?\s*(.+)$/i.exec(p);
@@ -627,7 +636,7 @@ const WM = (function () {
     }
     return {
       name: file.name, kind: 'snapshot', layout, headers, mapping, auto, deals, skipped, notes, missing, preamble,
-      date, dateSource: date ? dateSource : 'no date found', order, decimalComma, rowsRead: body.length,
+      date, dateSource: date ? dateSource : 'no date found', order, dateStyle, decimalComma, rowsRead: body.length,
     };
   }
 
@@ -1338,6 +1347,7 @@ const WM = (function () {
   }
   const PROMISE_FIELD = { close: 'close date', stage: 'stage', amount: 'amount', nextStep: 'next step' };
   function promiseText(item, cur) {
+    if (item.deal && item.deal.cur) cur = item.deal.cur;
     const miss = item.fields.filter(f => !f.done).map(f => {
       if (f.field === 'close') return 'close date ' + fmtDate(f.want) + ' (the CRM says ' + (f.now ? fmtDate(f.now) : 'no date') + ')';
       if (f.field === 'amount') return 'amount ' + money(roundHalfUp(f.want * 100), cur) + ' (the CRM says ' + (f.now == null ? 'none' : money(roundHalfUp(f.now * 100), cur)) + ')';
@@ -1441,6 +1451,8 @@ const WM = (function () {
     if (A && B && A.date && B.date && A.date > B.date) { const t = A; A = B; B = t; }
     const sameDay = A && B && A.date === B.date;
     if (sameDay) warnings.push(A.name + ' and ' + B.name + ' have the same date. Check the dates, or the comparison shows no time passing.');
+    const gap = A && B && A.date && B.date ? daysBetween(A.date, B.date) : 0;
+    if (gap > 45) warnings.push(A.name + ' (' + fmtDate(A.date) + ') and ' + B.name + ' (' + fmtDate(B.date) + ') are ' + gap + ' days apart. If they are a week apart, check the dates each export was taken.');
     const w = windowFor(settings, B.date || new Date().toISOString().slice(0, 10));
     const empty = { deals: [], date: null, name: '' };
     const cmp = compare(A || empty, B, w, { fuzzy: settings.fuzzy });
@@ -1520,7 +1532,7 @@ const WM = (function () {
   }
   function forecastCSV(r) {
     const f = r.forecastB;
-    const out = [['Owner', 'Target', 'Won', 'Commit', 'Best case', 'Pipeline', 'Omitted', 'Weighted', 'Won plus commit', 'Won plus commit plus best case', 'Won plus weighted', 'Gap to target', 'Coverage of gap (open pipeline / gap)']];
+    const out = [['Owner', 'Target', 'Won', 'Commit', 'Best case', 'Pipeline', 'Omitted from the forecast', 'Weighted open deals', 'Won plus commit', 'Won plus commit plus best case', 'Won plus weighted', 'Gap to target', 'Coverage of gap (open pipeline / gap)']];
     const line = (name, o) => [name, o.targetPence == null ? '' : pounds(o.targetPence), pounds(o.won), pounds(o.commit), pounds(o.best), pounds(o.pipeline), pounds(o.omitted), pounds(o.weighted),
       pounds(o.commitForecast), pounds(o.bestForecast), pounds(o.weightedForecast), o.gap == null ? '' : pounds(o.gap), o.coverage == null ? '' : ratio2(o.coverage)];
     for (const name of Object.keys(f.owners).sort(cmpText)) out.push(line(name, f.owners[name]));
@@ -1541,7 +1553,7 @@ const WM = (function () {
       if (!items.has(k)) items.set(k, { deal: d, lines: [], questions: [], sev: 9 });
       const it = items.get(k);
       if (line && it.lines.indexOf(line) < 0) it.lines.push(line);
-      if (q && it.questions.indexOf(q) < 0) it.questions.push(q);
+      if (q && it.questions.indexOf(q) < 0 && !(/next step/.test(q) && it.questions.some(x => /next step/.test(x)))) it.questions.push(q);
       it.sev = Math.min(it.sev, sev);
     };
     for (const p of r.cmp.pairs) {
@@ -1555,7 +1567,7 @@ const WM = (function () {
     for (const i of r.issues) {
       if (i.owner !== owner) continue;
       const st = review && review[i.id];
-      if (st === 'done' || st === 'ignored') continue;
+      if (st) continue;
       push(i.deal, i.text, i.question, SEVERITY[i.severity]);
     }
     return [...items.values()].sort((a, b) => a.sev - b.sev || b.deal.pence - a.deal.pence || cmpText(a.deal.name, b.deal.name));
@@ -1624,7 +1636,7 @@ const WM = (function () {
     L.push('- Won plus commit plus best case: ' + money(f.bestForecast, cur));
     L.push('- Weighted: ' + money(f.weightedForecast, cur));
     if (f.target != null) L.push('- Target: ' + money(f.targetPence, cur) + ', gap ' + money(f.gap, cur) + (f.coverage != null ? ', open pipeline covers it ' + (roundHalfUp(f.coverage * 10) / 10).toFixed(1) + ' times' : ''));
-    const open = r.issues.filter(i => !(review && (review[i.id] === 'done' || review[i.id] === 'ignored')));
+    const open = r.issues.filter(i => !(review && review[i.id]));
     const high = open.filter(i => i.severity === 'high');
     L.push('');
     L.push('*To sort out*: ' + plural(open.length, 'check') + ' open, ' + high.length + ' high');
@@ -1638,6 +1650,12 @@ const WM = (function () {
   }
 
   /* A file to bring agreed changes back into the CRM, using the export's own column names. */
+  /* An ISO date written the way an export writes its dates: ISO, day first or month first. */
+  function exportDate(iso, style) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m || !style || style === 'iso') return iso;
+    return style === 'mdy' ? m[2] + '/' + m[3] + '/' + m[1] : m[3] + '/' + m[2] + '/' + m[1];
+  }
   function crmUpdateCSV(r, agreed) {
     const B = r.B;
     const hdr = f => (B.mapping[f] != null ? B.headers[B.mapping[f]] : FIELD_LABEL[f]);
@@ -1652,7 +1670,7 @@ const WM = (function () {
       if (!a || (a.on && B.date && a.on < B.date)) continue;
       const any = used.some(f => a[f] != null && a[f] !== '') || a.note;
       if (!any) continue;
-      out.push((idCol ? [d.id] : []).concat([d.name]).concat(used.map(f => (a[f] == null ? '' : String(a[f])))).concat([a.note || '']));
+      out.push((idCol ? [d.id] : []).concat([d.name]).concat(used.map(f => (a[f] == null ? '' : f === 'close' ? exportDate(validIso(a[f]) || String(a[f]), B.dateStyle) : String(a[f])))).concat([a.note || '']));
     }
     return { csv: toCSV(out), rows: out.length - 1 };
   }
@@ -1684,7 +1702,7 @@ const WM = (function () {
   }
   function followUpsICS(r, agreed, stamp) {
     const B = r.B, w = r.window;
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//What moved//Pipeline review//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', icsFold('X-WR-CALNAME:' + icsEscape('Deals to close, ' + w.label))];
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//What moved//Pipeline review//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', icsFold('X-WR-CALNAME:' + icsEscape('Dates to watch, ' + w.label))];
     let n = 0;
     for (const d of B.deals) {
       if (d.status !== 'open') continue;
@@ -1692,6 +1710,7 @@ const WM = (function () {
       const agClose = ag ? validIso(ag.close) : null;
       const date = agClose || d.close;
       if (!date || !(d.fc === 'commit' || d.fc === 'best' || agClose)) continue;
+      if (B.date && date < B.date) continue; // already past: the deal checks cover it
       if (w.mode !== 'all' && (date < w.start || date > w.end) && !agClose) continue;
       const day = date.replace(/-/g, ''), next = addDays(date, 1).replace(/-/g, '');
       L.push('BEGIN:VEVENT', 'UID:' + d.key.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 40) + '-' + fnv1a(d.key) + '@what-moved', 'DTSTAMP:' + (stamp || '20260101T000000Z'),
@@ -1741,7 +1760,7 @@ const WM = (function () {
     readTable, snapshotDateFromName, ownerKey, buildStages, stageKind, statusFromRaw, defaultSettings, quarterOf, windowFor,
     resolveSnapshot, matchDeals, compare, history, runChecks, forecast, analyse, headline, money, pounds, plural,
     movementsCSV, issuesCSV, forecastCSV, dealsCSV, ownerAgenda, ownerMessage, emlDraft, summaryMarkdown, crmUpdateCSV,
-    projectJSON, readProject, readRatesFile, promises, promiseText, weekByWeek, ownerMerges, followUpsICS, stageKeyOf, validIso, fnv1a, icsFold, FIELDS, FIELD_ORDER, FIELD_LABEL, FLOW_ORDER, FLOW_LABEL, FLOW_SIGN, CHECKS,
+    projectJSON, readProject, readRatesFile, promises, promiseText, weekByWeek, ownerMerges, followUpsICS, stageKeyOf, validIso, fnv1a, icsFold, exportDate, FIELDS, FIELD_ORDER, FIELD_LABEL, FLOW_ORDER, FLOW_LABEL, FLOW_SIGN, CHECKS,
     TEMPLATE, TARGETS_TEMPLATE, roundHalfUp, inWindow,
   };
 })();

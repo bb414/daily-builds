@@ -73,7 +73,7 @@ The app opens on an invented company, Northlight Training, which sells AI fluenc
 
 - **The headline:** £192,500 of Q4 pipeline was pushed into next year in one week, almost half of it, and the deals still open (£157,000) cover the £129,500 left to target only 1.2 times.
 - **Forecast:** £130,500 won, £201,750 with commit, £231,750 with best case (still £28,250 short of target), £220,175 weighted. Since last week, commit fell by £153,000.
-- **Deal checks:** 27 checks on 21 deals. The one urgent item is Millbrook Brewing's £54,000 coaching retainer: in commit for Q4 but pushed twice, and the 30 November review agreed to move it to 29 January with a call to their finance director, which never reached the CRM. Of the three changes agreed at that review, two are now in the CRM.
+- **Deal checks:** 27 checks on 21 deals. The one urgent item is Millbrook Brewing's £54,000 coaching retainer: in commit for Q4 but pushed twice, and the 30 November review agreed to move it to 29 January with a call to their finance director, which never reached the CRM. That review agreed changes to four deals: one has since closed, and of the other three, two are now in the CRM.
 - **Close dates kept:** over five weeks, 19 deals were due to close before the next export; 4 did, 7 were pushed and 8 were left with a date in the past. Priya Natarajan closed none of her 4, which is worth knowing before accepting her commit.
 - **Week by week:** Q4 pipeline went from £805,750 on 9 November to £157,000 on 7 December, most of it pushed out in the last three weeks.
 
@@ -121,6 +121,8 @@ PYTHONPATH=companion python -m whatmoved merge teamA.csv teamB.xlsx --rate USD=0
 PYTHONPATH=companion python -m whatmoved weekly exports/ --out out/weekly
 ```
 
+With only the two files in that first command there is no history, so `compare` reports fewer checks than the app, which loads six weeks: deals pushed again and again, and time in a stage, need earlier exports. Give it the whole folder (`compare data/sample/weekly`) to compare the newest two with every earlier week as history. If a file name does not carry the date the export was taken, add `--date FILE=YYYY-MM-DD`.
+
 `compare` writes `movements.csv`, `checks.csv`, `forecast.csv`, `deals.csv`, `summary.md`, `follow-ups.ics`, `promises.csv` (when anything was agreed) and a note and `.eml` draft per person. `history` writes `weeks.csv`, `close-dates.csv`, `stage-rates.csv`, `stage-rates.json` (drop it on the app), `backtest.csv` and `report.html`.
 
 **Tests:** `python -m unittest discover -s tests -p "test_*.py"` runs everything. The agreement tests need Node.js and the browser tests need Playwright for Python with Chromium; each is skipped if missing. After editing anything in `src/`, run `python tools/build_app.py` to rebuild `app/index.html`; `python data/generate_sample.py` regenerates the sample and `python tools/screenshots.py` the screenshots.
@@ -149,9 +151,9 @@ PYTHONPATH=companion python -m whatmoved weekly exports/ --out out/weekly
 
 | Part | Language | Roughly | What it does |
 |------|----------|--------:|--------------|
-| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 3,650 lines | Reading exports, the model (`src/model.js`: matching, bridge, checks, forecast, history, exports) and the five-step interface |
-| Python companion (`companion/whatmoved`) | Python, standard library | 4,430 lines | The same model, line for line, plus history, stage win rates, the back-test, the HTML report, rebuild, merge and the weekly command |
-| Tests (`tests/`) | Python and a little JavaScript | 2,370 lines | Agreement between the two models on 28 cases, the companion's own tests and the browser driven end to end |
+| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 3,750 lines | Reading exports, the model (`src/model.js`: matching, bridge, checks, forecast, history, exports) and the five-step interface |
+| Python companion (`companion/whatmoved`) | Python, standard library | 4,550 lines | The same model, line for line, plus history, stage win rates, the back-test, the HTML report, rebuild, merge and the weekly command |
+| Tests (`tests/`) | Python and a little JavaScript | 2,700 lines | Agreement between the two models on 32 cases, the companion's own tests and the browser driven end to end |
 | Sample and tools (`data/`, `tools/`) | Python | 680 lines | The seeded sample generator, the app build and the screenshots |
 
 The app's model sits between `/* MODEL START */` and `/* MODEL END */` in `app/index.html`. The agreement test runs exactly that text in Node.js and checks that the Python companion produces the same bridge, checks, forecast, notes and CSV files, character for character.
