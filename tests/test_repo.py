@@ -24,7 +24,7 @@ class RepoTest(unittest.TestCase):
         for f in branch_files():
             if f.suffix in TEXT and f.exists():
                 text = f.read_bytes().decode('utf-8', 'replace')
-                self.assertNotIn('—', text, str(f.relative_to(ROOT)))
+                self.assertNotIn('\u2014', text, str(f.relative_to(ROOT)))
 
     def test_model_block_is_marked(self):
         html = (ROOT / 'app' / 'index.html').read_text(encoding='utf-8')

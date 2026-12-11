@@ -106,7 +106,7 @@ class AppTest(unittest.TestCase):
         page = self.open()
         page.fill('#reading-text', 'Babička peče buchty a babička má ráda kávu. Jedeme vlakem.')
         page.click('[data-act=reading-find]')
-        self.assertIn('of the 10 words are in your deck', page.inner_text('#reading'))
+        self.assertIn('of the 9 words are in your deck', page.inner_text('#reading'))
         words = page.eval_on_selector_all('[data-act=reading-pick]', 'els => els.map(e => e.dataset.word)')
         self.assertEqual(words[0], 'babička')
         self.assertNotIn('kávu', words)

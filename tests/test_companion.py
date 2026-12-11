@@ -176,7 +176,7 @@ class ReportTest(unittest.TestCase):
         self.assertIn('5 December 2026 to 11 December 2026', html)
         self.assertIn('Accented letters', html)
         self.assertIn('Needed tone', html)
-        self.assertNotIn('—', html)
+        self.assertNotIn('\u2014', html)
 
     def test_report_on_an_empty_deck(self):
         html = build_report(M.empty_project(TODAY), TODAY)

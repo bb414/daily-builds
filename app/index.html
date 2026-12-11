@@ -2274,8 +2274,11 @@ const Hacek = (function () {
       const stems = new Map();
       cards.forEach(c => termAlts(c.term).forEach(w => textTokens(lower(w)).forEach(tok => {
         const b = stripMarks(tok.w);
-        const k = Array.from(b).length > 5 ? Array.from(b).slice(0, 5).join('') : b;
+        const ch = Array.from(b);
+        const k = ch.length > 5 ? ch.slice(0, 5).join('') : b;
         if (!stems.has(k)) stems.set(k, c.id);
+        // káva -> kávu, kávy: a short word is also known by its stem without the last letter.
+        if (ch.length >= 4 && ch.length <= 5 && !stems.has(ch.slice(0, -1).join(''))) stems.set(ch.slice(0, -1).join(''), c.id);
       })));
       const match = key => {
         if (stems.has(key)) return stems.get(key);
