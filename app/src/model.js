@@ -1740,6 +1740,9 @@ const Hacek = (function () {
     return { text: lines.join('\r\n') + '\r\n', events };
   }
 
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function longDate(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? (+m[3]) + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1] : String(iso); }
+
   const TONE_WORDS = { 0: 'no tone mark', 1: 'tone 1', 2: 'tone 2', 3: 'tone 3', 4: 'tone 4', 5: 'neutral tone' };
   function slipLabel(s) {
     if (s[0] === 'dropped') return markName(marksOf(s[1])) + ' missing on ' + s[1];
@@ -1753,7 +1756,7 @@ const Hacek = (function () {
   function sessionSummary(project, today) {
     const byId = new Map(project.cards.map(c => [c.id, c]));
     const todays = project.log.filter(e => e.t === today);
-    if (!todays.length) return 'No answers yet on ' + today + '.';
+    if (!todays.length) return 'No answers yet on ' + longDate(today) + '.';
     const first = new Map();
     todays.forEach(e => { const k = e.c + e.d; if (!first.has(k)) first.set(k, e); });
     const firsts = Array.from(first.values());
@@ -1762,7 +1765,7 @@ const Hacek = (function () {
     const slipCount = {};
     todays.forEach(e => (e.sl || []).forEach(s => { const k = slipLabel(s); slipCount[k] = (slipCount[k] || 0) + 1; }));
     const shaky = Array.from(new Set(todays.filter(e => e.g === 1).map(e => e.c))).map(id => byId.get(id)).filter(Boolean);
-    const lines = ['H\u00e1\u010dek, ' + today + ': ' + todays.length + ' answers, ' + ok + ' of ' + firsts.length + ' right first time (' + Math.round(100 * ok / firsts.length) + '%).'];
+    const lines = ['H\u00e1\u010dek, ' + longDate(today) + ': ' + todays.length + ' answers, ' + ok + ' of ' + firsts.length + ' right first time (' + Math.round(100 * ok / firsts.length) + '%).'];
     if (news.length) lines.push('New words: ' + news.length + ' (' + news.slice(0, 8).map(c => c.term).join(', ') + (news.length > 8 ? ', ...' : '') + ').');
     const sl = Object.keys(slipCount).sort((a, b) => slipCount[b] - slipCount[a] || (a < b ? -1 : 1));
     if (sl.length) lines.push('Slips: ' + sl.slice(0, 5).map(k => k + (slipCount[k] > 1 ? ' (' + slipCount[k] + ' times)' : '')).join('; ') + '.');
@@ -1829,7 +1832,7 @@ const Hacek = (function () {
     emptyProject, defaultSettings, entriesToCards, mergeCards, importText, importSheets, cardKey,
     runChecks, applyFix, applySafeFixes, meaningAlts, termAlts, coreMeaning,
     markAnswer, normTarget, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,
-    analyse, sessionSummary, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
+    analyse, sessionSummary, longDate, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
     serialiseProject, parseProject, rebaseProject, FORMAT_LABELS
   };
 })();

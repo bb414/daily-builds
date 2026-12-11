@@ -513,7 +513,7 @@
     const { item, card, mark } = session.cur;
     const left = session.queue.length - session.pos;
     let h = '<div class="journey" aria-live="polite"><span>' + (session.pos + 1) + ' of ' + session.queue.length + '</span><div class="track" aria-hidden="true"><span style="width:' + pct(session.pos, session.queue.length) + '%"></span></div><span>' + left + ' left</span></div>';
-    h += '<div class="flash" id="flash"><div class="flash-top"><span>' + langTag(card.lang) + (item.kind === 'new' ? 'New word' : item.kind === 'practice' ? 'Practice' : item.kind === 'review' ? 'Review' : 'Again') + '</span><span>' + esc(card.tags.slice(0, 2).join(', ')) + '</span></div>';
+    h += '<div class="flash" id="flash"><div class="flash-top"><span>' + langTag(card.lang) + (item.kind === 'new' ? 'New word' : item.kind === 'practice' ? 'Practice' : item.kind === 'review' ? 'Review' : 'Still learning') + '</span><span>' + esc(card.tags.slice(0, 2).join(', ')) + '</span></div>';
     h += '<p class="flash-ask">' + esc(askFor(card, item.dir)) + '</p>' + promptHtml(card, item.dir);
     const hint = session.cur.hinted ? hintText(card, item.dir) : '';
     h += '<p class="prompt-note">' + esc([item.dir === 'produce' && card.notes ? card.notes : '', hint].filter(Boolean).join(' · ')) + '</p>';

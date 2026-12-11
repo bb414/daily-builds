@@ -2938,6 +2938,14 @@ def to_ics(project, today, opts=None):
     return {'text': '\r\n'.join(lines) + '\r\n', 'events': events}
 
 
+MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+
+def long_date(iso):
+    m = re.match(r'^(\d{4})-(\d{2})-(\d{2})', iso or '')
+    return str(int(m.group(3))) + ' ' + MONTHS[int(m.group(2)) - 1] + ' ' + m.group(1) if m else js_str(iso)
+
+
 TONE_WORDS = {0: 'no tone mark', 1: 'tone 1', 2: 'tone 2', 3: 'tone 3', 4: 'tone 4', 5: 'neutral tone'}
 
 
@@ -2961,7 +2969,7 @@ def session_summary(project, today):
     by_id = {c['id']: c for c in project['cards']}
     todays = [e for e in project['log'] if e.get('t') == today]
     if not todays:
-        return 'No answers yet on ' + js_str(today) + '.'
+        return 'No answers yet on ' + long_date(today) + '.'
     first = {}
     for e in todays:
         k = js_str(e.get('c', UNDEF)) + js_str(e.get('d', UNDEF))
@@ -2976,7 +2984,7 @@ def session_summary(project, today):
             k = slip_label(s)
             slip_count[k] = slip_count.get(k, 0) + 1
     shaky = [c for c in (by_id.get(i) for i in dict.fromkeys(e.get('c') for e in todays if e.get('g') == 1)) if c]
-    lines = ['H\u00e1\u010dek, ' + js_str(today) + ': ' + str(len(todays)) + ' answers, ' + str(ok) + ' of ' + str(len(firsts)) + ' right first time (' + js_str(js_round(100 * ok / len(firsts))) + '%).']
+    lines = ['H\u00e1\u010dek, ' + long_date(today) + ': ' + str(len(todays)) + ' answers, ' + str(ok) + ' of ' + str(len(firsts)) + ' right first time (' + js_str(js_round(100 * ok / len(firsts))) + '%).']
     if news:
         lines.append('New words: ' + str(len(news)) + ' (' + ', '.join(c['term'] for c in news[:8]) + (', ...' if len(news) > 8 else '') + ').')
     sl = sorted(slip_count, key=cmp_to_key(lambda a, b: slip_count[b] - slip_count[a] or (-1 if js_lt(a, b) else 1)))
