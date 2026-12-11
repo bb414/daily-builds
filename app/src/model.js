@@ -1538,6 +1538,83 @@ const Hacek = (function () {
     return { state: project.states[item.id][item.dir], requeue: next.st === 'learning' || next.st === 'relearning' };
   }
 
+  // ---------------------------------------------------------------- words in something you are reading
+
+  function textTokens(text) {
+    const out = [];
+    const re = /[\p{L}\p{M}]+/gu;
+    let m;
+    while ((m = re.exec(text))) out.push({ w: m[0], i: m.index });
+    return out;
+  }
+  function sentenceAt(text, i) {
+    const stop = '.!?。！？\n';
+    let a = i, b = i;
+    while (a > 0 && !stop.includes(text[a - 1])) a--;
+    while (b < text.length && !stop.includes(text[b])) b++;
+    return squash(text.slice(a, Math.min(text.length, b + 1))).slice(0, 160);
+  }
+  // Which words in a text you are not drilling yet. Czech and Slovak words change their endings, so a word
+  // counts as known when its first letters match a word in your deck ("vlakem" is "vlak"). Mandarin is split
+  // by the longest words your deck knows; unknown characters next to each other are kept together.
+  function wordsInText(project, text, lang) {
+    const t = nfc(text);
+    const L = lang || guessLang(t) || project.settings.defaultLang || 'cs';
+    const cards = project.cards.filter(c => c.lang === L && !c.suspended);
+    const known = new Map(), unknown = new Map();
+    let total = 0;
+    const add = (map, word, i, cardId) => {
+      const e = map.get(word);
+      if (e) e.n++; else map.set(word, { word, n: 1, at: i, sentence: sentenceAt(t, i), card: cardId || null });
+    };
+    if (L === 'zh') {
+      const words = new Map();
+      cards.forEach(c => termAlts(c.term).forEach(w => { const x = w.replace(/\s+/g, ''); if (CJK.test(x) && !words.has(x)) words.set(x, c.id); }));
+      const longest = Math.max(1, ...Array.from(words.keys()).map(w => Array.from(w).length));
+      const re = /[㐀-䶿一-鿿豈-﫿]+/g;
+      let m;
+      while ((m = re.exec(t))) {
+        const run = Array.from(m[0]);
+        let i = 0, pending = '', pendingAt = 0;
+        const flush = () => { if (pending) { add(unknown, pending, pendingAt); total++; pending = ''; } };
+        while (i < run.length) {
+          let hit = 0;
+          for (let n = Math.min(longest, run.length - i); n > 0; n--) if (words.has(run.slice(i, i + n).join(''))) { hit = n; break; }
+          if (hit) { flush(); const w = run.slice(i, i + hit).join(''); add(known, w, m.index + i, words.get(w)); total++; i += hit; }
+          else { if (!pending) pendingAt = m.index + i; pending += run[i]; i++; if (Array.from(pending).length >= 4) flush(); }
+        }
+        flush();
+      }
+    } else {
+      const stems = new Map();
+      cards.forEach(c => termAlts(c.term).forEach(w => textTokens(lower(w)).forEach(tok => {
+        const b = stripMarks(tok.w);
+        const ch = Array.from(b);
+        const k = ch.length > 5 ? ch.slice(0, 5).join('') : b;
+        if (!stems.has(k)) stems.set(k, c.id);
+        // káva -> kávu, kávy: a short word is also known by its stem without the last letter.
+        if (ch.length >= 4 && ch.length <= 5 && !stems.has(ch.slice(0, -1).join(''))) stems.set(ch.slice(0, -1).join(''), c.id);
+      })));
+      const match = key => {
+        if (stems.has(key)) return stems.get(key);
+        const ch = Array.from(key);
+        for (let k = Math.min(5, ch.length); k > 2; k--) if (ch.length - k <= 4 && stems.has(ch.slice(0, k).join(''))) return stems.get(ch.slice(0, k).join(''));
+        return null;
+      };
+      textTokens(t).forEach(tok => {
+        const w = lower(tok.w);
+        if (Array.from(w).length < 2) return;
+        total++;
+        const id = match(stripMarks(w));
+        if (id) add(known, w, tok.i, id); else add(unknown, w, tok.i);
+      });
+    }
+    const order = (a, b) => b.n - a.n || a.at - b.at;
+    const kn = Array.from(known.values()).sort(order), un = Array.from(unknown.values()).sort(order);
+    const knownCount = kn.reduce((n, x) => n + x.n, 0);
+    return { lang: L, tokens: total, knownTokens: knownCount, share: total ? round6(knownCount / total) : 0, known: kn, unknown: un };
+  }
+
   // ---------------------------------------------------------------- patterns in your answers
 
   function analyse(project, today) {
@@ -1832,7 +1909,7 @@ const Hacek = (function () {
     emptyProject, defaultSettings, entriesToCards, mergeCards, importText, importSheets, cardKey,
     runChecks, applyFix, applySafeFixes, meaningAlts, termAlts, coreMeaning,
     markAnswer, normTarget, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,
-    analyse, sessionSummary, longDate, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
+    analyse, sessionSummary, longDate, wordsInText, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
     serialiseProject, parseProject, rebaseProject, FORMAT_LABELS
   };
 })();

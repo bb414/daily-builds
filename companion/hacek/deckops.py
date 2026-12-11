@@ -166,49 +166,7 @@ def merge(base, other):
 
 
 def coverage(project, text, lang):
-    """Which words in a text you are about to read are not in your deck yet.
-
-    Czech and Slovak words change their endings, so a word counts as known when
-    it shares its first letters with a word in your deck (a rough match, shown as such).
-    Mandarin text is split by the longest words your deck knows; the rest is listed
-    character by character.
-    """
-    import re
-    from collections import Counter
-    known = [c for c in project['cards'] if c['lang'] == lang]
-    if lang == 'zh':
-        words = {t for c in known for t in M.term_alts(c['term']) if re.search('[㐀-鿿]', t)}
-        longest = max((len(w) for w in words), default=1)
-        found, unknown = Counter(), Counter()
-        for run in re.findall('[㐀-鿿]+', text):
-            i = 0
-            while i < len(run):
-                for n in range(min(longest, len(run) - i), 0, -1):
-                    if run[i:i + n] in words:
-                        found[run[i:i + n]] += 1
-                        i += n
-                        break
-                else:
-                    unknown[run[i]] += 1
-                    i += 1
-        return {'known': found.most_common(), 'unknown': unknown.most_common(), 'tokens': sum(found.values()) + sum(unknown.values())}
-    stems = set()
-    for c in known:
-        for t in M.term_alts(c['term']):
-            for w in re.findall(r'\w+', t.lower()):
-                stems.add(M.strip_marks(w)[:5] if len(w) > 5 else M.strip_marks(w))
-    counts = Counter(w.lower() for w in re.findall(r'[^\W\d_]+', text) if len(w) > 1)
-    known_hits, unknown = Counter(), Counter()
-
-    def is_known(key):
-        # "vlakem" is "vlak" with an ending; "nádraží" matches on its first five letters.
-        if key in stems:
-            return True
-        return any(key[:k] in stems for k in range(min(5, len(key)), 2, -1) if len(key) - k <= 4)
-    for w, n in counts.items():
-        key = M.strip_marks(w)
-        if is_known(key):
-            known_hits[w] += n
-        else:
-            unknown[w] += n
-    return {'known': known_hits.most_common(), 'unknown': unknown.most_common(), 'tokens': sum(counts.values())}
+    """Which words in a text you are about to read are not in your deck yet (see model.words_in_text)."""
+    res = M.words_in_text(project, text, lang)
+    return {'known': [(x['word'], x['n']) for x in res['known']], 'unknown': [(x['word'], x['n']) for x in res['unknown']],
+            'tokens': res['tokens'], 'details': res}

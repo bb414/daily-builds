@@ -2643,6 +2643,129 @@ def grade_item(project, item, grade, today, mark=None, typed=UNDEF, practice=Fal
     return {'state': project['states'][item['id']][item['dir']], 'requeue': nxt['st'] in ('learning', 'relearning')}
 
 
+# ---------------------------------------------------------------- words in something you are reading
+
+def text_tokens(text):
+    out = []
+    start = None
+    for i, ch in enumerate(text):
+        cat = unicodedata.category(ch)
+        if cat[0] in ('L', 'M'):
+            if start is None:
+                start = i
+        elif start is not None:
+            out.append({'w': text[start:i], 'i': start})
+            start = None
+    if start is not None:
+        out.append({'w': text[start:], 'i': start})
+    return out
+
+
+def sentence_at(text, i):
+    stop = '.!?\u3002\uff01\uff1f\n'
+    a, b = i, i
+    while a > 0 and text[a - 1] not in stop:
+        a -= 1
+    while b < len(text) and text[b] not in stop:
+        b += 1
+    return squash(text[a:min(len(text), b + 1)])[:160]
+
+
+# Which words in a text you are not drilling yet. Czech and Slovak words change their endings, so a word
+# counts as known when its first letters match a word in your deck ("vlakem" is "vlak"). Mandarin is split
+# by the longest words your deck knows; unknown characters next to each other are kept together.
+def words_in_text(project, text, lang=None):
+    t = nfc(text)
+    L = lang or guess_lang(t) or project['settings'].get('defaultLang') or 'cs'
+    cards = [c for c in project['cards'] if c['lang'] == L and not js_truthy(c.get('suspended'))]
+    known, unknown = {}, {}
+    total = 0
+
+    def add(table, word, i, card_id=None):
+        e = table.get(word)
+        if e:
+            e['n'] += 1
+        else:
+            table[word] = {'word': word, 'n': 1, 'at': i, 'sentence': sentence_at(t, i), 'card': card_id or None}
+
+    if L == 'zh':
+        words = {}
+        for c in cards:
+            for w in term_alts(c['term']):
+                x = re.sub(r'\s+', '', w)
+                if re.search('[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]', x) and x not in words:
+                    words[x] = c['id']
+        longest = max([1] + [len(w) for w in words])
+        for m in re.finditer('[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+', t):
+            run = m.group(0)
+            i = 0
+            pending, pending_at = '', 0
+            while i < len(run):
+                hit = 0
+                for n in range(min(longest, len(run) - i), 0, -1):
+                    if run[i:i + n] in words:
+                        hit = n
+                        break
+                if hit:
+                    if pending:
+                        add(unknown, pending, pending_at)
+                        total += 1
+                        pending = ''
+                    w = run[i:i + hit]
+                    add(known, w, m.start() + i, words[w])
+                    total += 1
+                    i += hit
+                else:
+                    if not pending:
+                        pending_at = m.start() + i
+                    pending += run[i]
+                    i += 1
+                    if len(pending) >= 4:
+                        add(unknown, pending, pending_at)
+                        total += 1
+                        pending = ''
+            if pending:
+                add(unknown, pending, pending_at)
+                total += 1
+    else:
+        stems = {}
+        for c in cards:
+            for w in term_alts(c['term']):
+                for tok in text_tokens(lower(w)):
+                    b = strip_marks(tok['w'])
+                    k = b[:5] if len(b) > 5 else b
+                    stems.setdefault(k, c['id'])
+                    # káva -> kávu, kávy: a short word is also known by its stem without the last letter.
+                    if 4 <= len(b) <= 5:
+                        stems.setdefault(b[:-1], c['id'])
+
+        def match(key):
+            if key in stems:
+                return stems[key]
+            for k in range(min(5, len(key)), 2, -1):
+                if len(key) - k <= 4 and key[:k] in stems:
+                    return stems[key[:k]]
+            return None
+
+        for tok in text_tokens(t):
+            w = lower(tok['w'])
+            if len(w) < 2:
+                continue
+            total += 1
+            cid = match(strip_marks(w))
+            if cid:
+                add(known, w, tok['i'], cid)
+            else:
+                add(unknown, w, tok['i'])
+
+    def order(x):
+        return (-x['n'], x['at'])
+    kn = sorted(known.values(), key=order)
+    un = sorted(unknown.values(), key=order)
+    known_count = sum(x['n'] for x in kn)
+    return {'lang': L, 'tokens': total, 'knownTokens': known_count, 'share': round6(known_count / total) if total else 0, 'known': kn, 'unknown': un}
+
+
 # ---------------------------------------------------------------- patterns in your answers
 
 def analyse(project, today):

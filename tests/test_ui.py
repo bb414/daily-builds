@@ -102,6 +102,27 @@ class AppTest(unittest.TestCase):
             page.click('#suggested')
         self.fail('no Czech word with ř came up in the first 60 cards')
 
+    def test_new_words_from_a_text(self):
+        page = self.open()
+        page.fill('#reading-text', 'Babička peče buchty a babička má ráda kávu. Jedeme vlakem.')
+        page.click('[data-act=reading-find]')
+        self.assertIn('of the 10 words are in your deck', page.inner_text('#reading'))
+        words = page.eval_on_selector_all('[data-act=reading-pick]', 'els => els.map(e => e.dataset.word)')
+        self.assertEqual(words[0], 'babička')
+        self.assertNotIn('kávu', words)
+        self.assertNotIn('vlakem', words)
+        self.assertTrue(page.is_disabled('[data-act=reading-add]'))
+        page.fill('[data-pick=meaning][data-word="babička"]', 'grandmother')
+        self.assertTrue(page.is_checked('[data-act=reading-pick][data-word="babička"]'))
+        page.click('[data-act=reading-pick][data-word="buchty"]')
+        page.click('[data-act=reading-add]')
+        self.assertIn('still needs a meaning: buchty', page.inner_text('#toast'))
+        page.fill('[data-pick=term][data-word="buchty"]', 'buchta')
+        page.fill('[data-pick=meaning][data-word="buchty"]', 'filled bun')
+        page.click('[data-act=reading-add]')
+        added = page.evaluate("HacekApp.project.cards.filter(c => c.term === 'buchta').map(c => [c.meaning, c.notes, c.tags[0]])")
+        self.assertEqual(added, [['filled bun', 'Seen in: Babička peče buchty a babička má ráda kávu.', 'Reading: Babička peče buchty a']])
+
     def test_exports_download_real_files(self):
         page = self.open()
         page.click('#tab-out')

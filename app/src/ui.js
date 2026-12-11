@@ -30,7 +30,7 @@
   let session = null;
   const raw = new Map();
   let cache = null;
-  const ui = { search: '', lang: '', tag: '', sort: 'alpha', showAll: false, editing: null, sheetLang: '', sheetTag: '', outTime: '', showNotes: false, lastOut: {} };
+  const ui = { reading: null, search: '', lang: '', tag: '', sort: 'alpha', showAll: false, editing: null, sheetLang: '', sheetTag: '', outTime: '', showNotes: false, lastOut: {} };
 
   function derived() {
     if (!cache) {
@@ -219,7 +219,73 @@
     if (!project.sources.length) h += '<p class="muted">Nothing yet. Files you bring in are listed here with what I made of each one.</p>';
     project.sources.slice().reverse().forEach((s, i) => { h += renderSource(s, i); });
     h += '</div></div></div>';
+    h += renderReading();
     return h;
+  }
+
+  // ---------------------------------------------------------------- new words from something you are reading
+  function renderReading() {
+    const r = ui.reading;
+    let h = '<hr class="rule"><section class="reading" id="reading" aria-labelledby="reading-title"><div class="view-head"><div><h2 id="reading-title" style="font-size:30px">New words from a text</h2>'
+      + '<p>Paste an article, an email from your tutor, a menu or a page of your course book. Háček finds the words you are not drilling yet, so you can learn them before you read.</p></div></div>';
+    h += '<div class="cols"><div><label class="field" for="reading-text"><span>Text to read</span></label><textarea id="reading-text" style="min-height:150px" placeholder="Paste Czech, Slovak or Chinese text here">' + esc(r ? r.text : '') + '</textarea>'
+      + '<div class="row" style="margin-top:10px"><label class="field" style="flex:1;min-width:160px"><span class="sr">Language of the text</span><select id="reading-lang"><option value="">Language: work it out</option>' + ['cs', 'sk', 'zh'].map(c => '<option value="' + c + '"' + (r && r.forced === c ? ' selected' : '') + '>' + H.langName(c) + '</option>').join('') + '</select></label>'
+      + '<button type="button" class="btn brass" data-act="reading-find">Find new words</button></div></div>';
+    h += '<div>';
+    if (!r || !r.result) h += '<p class="muted" style="margin-top:28px">The words you pick come into your deck with the sentence you met them in as a note.</p>';
+    else {
+      const res = r.result;
+      const picked = res.unknown.filter(u => r.picks[u.word] && r.picks[u.word].on);
+      h += '<p class="result" style="font-size:26px">' + (res.tokens ? '<em>' + Math.round(100 * res.share) + '%</em> of the ' + plural(res.tokens, 'word') + ' are in your deck' : 'No words found in that text') + '</p>'
+        + '<p class="subtle">' + esc(H.langName(res.lang)) + (res.lang !== 'zh' ? '. Endings are allowed for (vlakem counts as vlak), so treat it as a guide.' : '. Split into the longest words your deck knows.') + ' ' + plural(res.unknown.length, 'word') + ' to consider, most frequent first.</p>';
+    }
+    h += '</div></div>';
+    if (r && r.result && r.result.unknown.length) {
+      const res = r.result;
+      const zh = res.lang === 'zh';
+      const list = res.unknown.slice(0, 40);
+      const picked = list.filter(u => r.picks[u.word] && r.picks[u.word].on).length;
+      h += '<div class="pick-list" role="list">' + list.map((u, i) => {
+        const p = r.picks[u.word] || {};
+        const ctx = esc(u.sentence).replace(new RegExp(esc(u.word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), m => '<mark>' + m + '</mark>');
+        return '<div class="pick' + (p.on ? ' on' : '') + '" role="listitem"><label class="check-row pick-word"><input type="checkbox" data-act="reading-pick" data-word="' + esc(u.word) + '"' + (p.on ? ' checked' : '') + '><span' + (zh ? ' class="zh" lang="zh"' : '') + '>' + esc(u.word) + '</span><span class="muted">' + (u.n > 1 ? u.n + '\u00d7' : '') + '</span></label>'
+          + '<div class="pick-fields"><label class="field"><span class="sr">Dictionary form of ' + esc(u.word) + '</span><input type="text" data-pick="term" data-word="' + esc(u.word) + '" value="' + esc(p.term != null ? p.term : u.word) + '" aria-label="Word to learn"></label>'
+          + (zh ? '<label class="field"><span class="sr">Pinyin</span><input type="text" data-pick="reading" data-word="' + esc(u.word) + '" value="' + esc(p.reading || '') + '" placeholder="pinyin, e.g. yu4bao4"></label>' : '')
+          + '<label class="field"><span class="sr">Meaning</span><input type="text" data-pick="meaning" data-word="' + esc(u.word) + '" value="' + esc(p.meaning || '') + '" placeholder="meaning"></label></div>'
+          + '<p class="pick-ctx">' + ctx + '</p></div>';
+      }).join('') + '</div>';
+      h += '<div class="row" style="margin-top:16px"><label class="field" style="min-width:220px"><span>Tag for these words</span><input type="text" id="reading-tag" value="' + esc(r.tag) + '"></label>'
+        + '<button type="button" class="btn brass big" data-act="reading-add"' + (picked ? '' : ' disabled') + '>Add ' + plural(picked, 'word') + ' to the deck</button></div>';
+    }
+    h += '</section>';
+    return h;
+  }
+  function readingFind() {
+    const text = $('#reading-text').value;
+    const forced = $('#reading-lang').value;
+    if (!text.trim()) { toast('Paste some text first.'); $('#reading-text').focus(); return; }
+    const result = H.wordsInText(project, text, forced || undefined);
+    const words = H.squash(text).split(/\s+/).slice(0, 4).join(' ');
+    ui.reading = { text, forced, result, picks: {}, tag: 'Reading: ' + (result.lang === 'zh' ? H.squash(text).slice(0, 8) : words).replace(/[.,!?;:]+$/, '') };
+    render();
+    const el = $('#reading .pick-list');
+    if (el && !reduce && el.animate) $$('.pick', el).slice(0, 12).forEach((p, i) => p.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: i * 30, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
+  }
+  function readingAdd() {
+    const r = ui.reading;
+    if (!r || !r.result) return;
+    r.tag = ($('#reading-tag') || { value: r.tag }).value.trim() || r.tag;
+    const picked = r.result.unknown.filter(u => r.picks[u.word] && r.picks[u.word].on);
+    const missing = picked.filter(u => !(r.picks[u.word].meaning || '').trim());
+    if (missing.length) { toast(plural(missing.length, 'picked word') + ' still need' + (missing.length === 1 ? 's' : '') + ' a meaning: ' + missing.slice(0, 3).map(u => u.word).join(', ') + '.'); const f = $('[data-pick=meaning][data-word="' + missing[0].word.replace(/"/g, '\\"') + '"]'); if (f) f.focus(); return; }
+    const clean = v => String(v || '').replace(/[\t\r\n]+/g, ' ').trim();
+    const lines = ['word\tpinyin\tmeaning\tnotes\ttags'].concat(picked.map(u => { const p = r.picks[u.word]; return [clean(p.term || u.word), clean(p.reading), clean(p.meaning), 'Seen in: ' + clean(u.sentence), clean(r.tag)].join('\t'); }));
+    const name = r.tag;
+    const res = H.importText(project, name, lines.join('\n'), { today: TODAY, lang: r.result.lang });
+    raw.set(name, { kind: 'text', text: lines.join('\n'), encoding: 'UTF-8' });
+    ui.reading = null;
+    changed(); render();
+    toast('Added ' + plural(res.report.added, 'word') + ' tagged \u201c' + name + '\u201d. They come up as new words in your next drill.');
   }
 
   function renderSource(s, i) {
@@ -809,6 +875,8 @@
       case 'suspend': { const c = cardById(id); if (c) { c.suspended = !c.suspended; ui.editing = null; changed(); render(); toast(c.suspended ? c.term + ' is left out of drills for now.' : c.term + ' is back in your drills.'); } break; }
       case 'delete': { const c = cardById(id); if (c && confirm('Delete "' + c.term + '" and its answers?')) { project.cards = project.cards.filter(x => x.id !== id); delete project.states[id]; project.log = project.log.filter(x => x.c !== id); ui.editing = null; changed(); render(); toast('Deleted ' + c.term + '.'); } break; }
       case 'show-all': ui.showAll = true; render(); break;
+      case 'reading-find': readingFind(); break;
+      case 'reading-add': readingAdd(); break;
       case 'start': startSession(); break;
       case 'practice': startSession(el.dataset.kind); setView('drill', { scroll: true }); break;
       case 'key': insertAtCursor(el.dataset.ch); break;
@@ -842,6 +910,15 @@
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.act === 'remap') { remap(t.dataset.source, +t.dataset.col, t.value); return; }
+    if (t.dataset.act === 'reading-pick' && ui.reading) {
+      const w = t.dataset.word;
+      ui.reading.picks[w] = Object.assign({}, ui.reading.picks[w], { on: t.checked });
+      const row = t.closest('.pick'); if (row) row.classList.toggle('on', t.checked);
+      const n = Object.values(ui.reading.picks).filter(p => p.on).length;
+      const b = $('[data-act=reading-add]'); if (b) { b.disabled = !n; b.textContent = 'Add ' + plural(n, 'word') + ' to the deck'; }
+      if (t.checked) { const m = row && row.querySelector('[data-pick=meaning]'); if (m && !m.value) m.focus(); }
+      return;
+    }
     if (t.id === 'deck-lang') { ui.lang = t.value; render(); }
     if (t.id === 'deck-sort') { ui.sort = t.value; render(); }
     if (t.id === 'deck-tag') { ui.tag = t.value; ui.showAll = false; render(); }
@@ -864,6 +941,20 @@
   });
   document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.act === 'notes') ui.showNotes = e.target.open; }, true);
   document.addEventListener('input', e => {
+    if (e.target.dataset && e.target.dataset.pick && ui.reading) {
+      const w = e.target.dataset.word;
+      const p = ui.reading.picks[w] = Object.assign({ on: false }, ui.reading.picks[w]);
+      p[e.target.dataset.pick] = e.target.value;
+      // Typing a meaning picks the word.
+      if (e.target.dataset.pick === 'meaning' && e.target.value.trim() && !p.on) {
+        p.on = true;
+        const row = e.target.closest('.pick'); if (row) { row.classList.add('on'); row.querySelector('[data-act=reading-pick]').checked = true; }
+        const n = Object.values(ui.reading.picks).filter(x => x.on).length;
+        const b = $('[data-act=reading-add]'); if (b) { b.disabled = !n; b.textContent = 'Add ' + plural(n, 'word') + ' to the deck'; }
+      }
+      return;
+    }
+    if (e.target.id === 'reading-tag' && ui.reading) { ui.reading.tag = e.target.value; return; }
     if (e.target.id === 'deck-search') {
       ui.search = e.target.value;
       const pos = e.target.selectionStart;

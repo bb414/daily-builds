@@ -190,6 +190,15 @@ details.more[open] > summary::before { transform: rotate(45deg); }
 .colmap select { min-height: 40px; padding: 6px 8px; font-size: 14px; }
 .just-added { animation: rise-in var(--t) var(--ease-out) both; }
 
+.pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0 28px; margin-top: 18px; }
+.pick { padding: 12px 0; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.pick.on .pick-word span:first-of-type { color: var(--brass-hi); }
+.pick-word { min-height: 32px; font-weight: 700; font-size: 18px; color: var(--text); }
+.pick-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.pick-fields input { min-height: 40px; padding: 7px 10px; font-size: 15px; }
+.pick-ctx { margin: 0; font-size: 14px; color: var(--text-3); }
+.pick-ctx mark { background: rgba(227, 183, 91, .25); color: var(--text); border-radius: 3px; padding: 0 2px; }
+
 /* ---------------------------------------------------------------- check */
 .issue { display: grid; grid-template-columns: 30px 1fr auto; gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--line); align-items: start; }
 .issue:first-child { border-top: 0; }

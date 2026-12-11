@@ -537,6 +537,24 @@ class AgreementTest(unittest.TestCase):
         self.assertTrue(analysis['tones']['slips'])
         self.assertTrue(analysis['leeches'])
 
+    def test_words_in_a_text(self):
+        deck = json.loads((ROOT / 'samples' / 'sample-deck.hacek.json').read_text(encoding='utf-8'))
+        texts = [
+            ('Ve středu jedeme vlakem na nádraží. Řeka je krásná a most je starý. Babička peče buchty!', None),
+            ('Dnes večer jdu do hospody na pivo a na knedlíky s masem.\nZítra ráno snídaně v hotelu.', 'cs'),
+            ('Koľko to stojí? Ďakujem pekne, mäso a chlieb sú výborné.', 'sk'),
+            ('今天天气预报说明天下雨，我想喝茶。你好！我们的老师很漂亮。', None),
+            ('', 'cs'),
+            ('1234 !!! ...', None),
+        ]
+        ops = [{'op': 'set', 'name': 'p', 'value': deck}]
+        ops += [op('wordsInText', var('p'), text, lang if lang else {'$undefined': True}, label='text %d' % i) for i, (text, lang) in enumerate(texts)]
+        js, _ = self.check(ops)
+        first = js[1]
+        self.assertIn('vlakem', [k['word'] for k in first['known']])
+        self.assertEqual(js[4]['lang'], 'zh')
+        self.assertIn('预报', [k['word'] for k in js[4]['unknown']])
+
     def test_excel_workbook(self):
         workbook = ('<workbook xmlns:r="r"><sheets><sheet name="Lekce &amp; slovíčka" sheetId="1" r:id="rId1"/>'
                     '<sheet name="List2" sheetId="2" r:id="rId2"/><sheet name="Missing" sheetId="3" r:id="rId9"/></sheets></workbook>')
