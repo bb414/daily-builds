@@ -174,8 +174,8 @@ const Hacek = (function () {
         const cp = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
         return cp > 0 && cp < 0x110000 ? String.fromCodePoint(cp) : m;
       }
-      const v = ENTITIES[e.toLowerCase()];
-      return v === undefined ? m : v;
+      const k = e.toLowerCase();
+      return Object.prototype.hasOwnProperty.call(ENTITIES, k) ? ENTITIES[k] : m;
     });
   }
   // Anki and Pleco fields: HTML, [sound:] tags, private-use formatting characters.
@@ -1362,7 +1362,7 @@ const Hacek = (function () {
       const aw = words(a);
       if (!aw.length || !tw.length) return false;
       let shared = 0; tw.forEach(w => { if (aw.some(x => same(x, w))) shared++; });
-      return shared / Math.max(aw.size, tw.size) >= 0.5;
+      return shared / Math.max(aw.length, tw.length) >= 0.5;
     });
     if (close) return result('close', { matched: close, notes: ['Close to "' + close + '". If you meant the same thing, press "I was right".'] });
     return result('wrong');
@@ -1468,6 +1468,17 @@ const Hacek = (function () {
     return true;
   }
 
+  // New words take turns between your languages, in the order each list was brought in.
+  function alternate(list) {
+    const groups = new Map();
+    list.forEach(x => { if (!groups.has(x.lang)) groups.set(x.lang, []); groups.get(x.lang).push(x); });
+    const out = [];
+    const gs = Array.from(groups.values());
+    const longest = Math.max(0, ...gs.map(g => g.length));
+    for (let i = 0; i < longest; i++) gs.forEach(g => { if (i < g.length) out.push(g[i]); });
+    return out;
+  }
+
   // Today's drill: what is due, then a few new words mixed in. Writing a word unlocks the day after you first read it.
   function buildQueue(project, today) {
     const settings = Object.assign(defaultSettings(), project.settings || {});
@@ -1480,7 +1491,7 @@ const Hacek = (function () {
       dirs.forEach(dir => {
         const st = toDays(getState(project, card.id, dir));
         if (!st || st.st === 'new') {
-          if (dir === 'recall') fresh.push({ id: card.id, dir, kind: 'new', order });
+          if (dir === 'recall') fresh.push({ id: card.id, dir, kind: 'new', order, lang: card.lang });
           else {
             const rec = toDays(getState(project, card.id, 'recall'));
             if (!dirs.includes('recall') || (rec && rec.st !== 'new' && rec.last < T)) unlocked.push({ id: card.id, dir, kind: 'new', order });
@@ -1492,7 +1503,7 @@ const Hacek = (function () {
     due.sort((a, b) => rank(a.kind) - rank(b.kind) || a.due - b.due || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const reviews = due.slice(0, settings.maxReviews).map(x => ({ id: x.id, dir: x.dir, kind: x.kind }));
     const allowance = Math.max(0, settings.newPerDay - newToday);
-    const news = unlocked.slice(0, settings.newPerDay).concat(fresh.slice(0, allowance)).map(x => ({ id: x.id, dir: x.dir, kind: 'new' }));
+    const news = unlocked.slice(0, settings.newPerDay).concat(alternate(fresh).slice(0, allowance)).map(x => ({ id: x.id, dir: x.dir, kind: 'new' }));
     const queue = [];
     let ri = 0, ni = 0;
     while (ri < reviews.length || ni < news.length) {
@@ -1628,7 +1639,9 @@ const Hacek = (function () {
     const langs = {};
     project.cards.forEach(c => { if (!c.suspended) langs[c.lang] = (langs[c.lang] || 0) + 1; });
     const queue = buildQueue(project, today);
-    const top = letterList.find(L => L.opp >= 8 && L.slips > 0) || null;
+    // The headline letter: the highest slip rate among letters you have written often enough to judge.
+    const judged = letterList.filter(L => L.opp >= 15 && L.slips >= 3);
+    const top = judged.slice().sort((a, b) => b.rate - a.rate || b.slips - a.slips || (a.letter < b.letter ? -1 : 1))[0] || letterList.find(L => L.opp >= 8 && L.slips > 0) || null;
     return {
       cards: project.cards.filter(c => !c.suspended).length, suspended: project.cards.filter(c => c.suspended).length,
       langs, started, learnt, meanRecall: rN ? round6(rSum / rN) : null,
@@ -1667,7 +1680,7 @@ const Hacek = (function () {
   }
   function csvCell(v) {
     let s = v === null || v === undefined ? '' : String(v);
-    if (/^[=+@]/.test(s)) s = "'" + s;
+    if (/^([=+@]|-[\d=+@(])/.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function toCsv(project, filter) {
@@ -1679,7 +1692,7 @@ const Hacek = (function () {
     });
     return '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
   }
-  function icsText(s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
+  function icsText(s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
   function icsFold(line) {
     const out = [];
     let cur = '', bytes = 0;
@@ -1696,8 +1709,9 @@ const Hacek = (function () {
     const a = analyse(project, today);
     const hm = /^(\d{1,2}):(\d{2})$/.exec(o.time) || [0, '19', '30'];
     const hh = String(Math.min(23, +hm[1])).padStart(2, '0'), mm = String(Math.min(59, +hm[2])).padStart(2, '0');
-    const end = new Date(Date.UTC(2000, 0, 1, +hh, +mm + o.minutes));
-    const eh = String(end.getUTCHours()).padStart(2, '0'), em = String(end.getUTCMinutes()).padStart(2, '0');
+    const endMin = +hh * 60 + +mm + o.minutes;
+    const endDays = Math.floor(endMin / 1440);
+    const eh = String(Math.floor((endMin % 1440) / 60)).padStart(2, '0'), em = String(endMin % 60).padStart(2, '0');
     const stamp = today.replace(/-/g, '') + 'T000000Z';
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hacek//Vocabulary reviews//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:H\u00e1\u010dek reviews'];
     let events = 0;
@@ -1707,7 +1721,7 @@ const Hacek = (function () {
       const d = f.date.replace(/-/g, '');
       const summary = 'H\u00e1\u010dek: ' + f.due + ' review' + (f.due === 1 ? '' : 's') + (extra ? ' + up to ' + extra + ' new' : '');
       lines.push('BEGIN:VEVENT', 'UID:hacek-' + d + '-' + fnv1a(project.cards.length + ':' + d) + '@hacek.invalid', 'DTSTAMP:' + stamp,
-        'DTSTART:' + d + 'T' + hh + mm + '00', 'DTEND:' + d + 'T' + eh + em + '00', icsFold('SUMMARY:' + icsText(summary)),
+        'DTSTART:' + d + 'T' + hh + mm + '00', 'DTEND:' + dayStr(dayNum(f.date) + endDays).replace(/-/g, '') + 'T' + eh + em + '00', icsFold('SUMMARY:' + icsText(summary)),
         icsFold('DESCRIPTION:' + icsText('Open your H\u00e1\u010dek deck and drill. Count worked out on ' + today + '; it changes as you review.')),
         'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', icsFold('DESCRIPTION:' + icsText(summary)), 'END:VALARM', 'END:VEVENT');
       events++;
@@ -1777,7 +1791,7 @@ const Hacek = (function () {
     const out = emptyProject(p.asAt || null);
     out.settings = Object.assign(defaultSettings(), p.settings || {});
     out.cards = Array.isArray(p.cards) ? p.cards.filter(c => c && c.id && c.term).map(c => Object.assign({ lang: 'xx', reading: '', meaning: '', notes: '', tags: [], source: '', line: 0, added: null }, c)) : [];
-    out.states = p.states && typeof p.states === 'object' ? p.states : {};
+    out.states = p.states && typeof p.states === 'object' && !Array.isArray(p.states) ? p.states : {};
     out.log = Array.isArray(p.log) ? p.log.filter(e => e && e.c && e.t) : [];
     out.sources = Array.isArray(p.sources) ? p.sources : [];
     return out;

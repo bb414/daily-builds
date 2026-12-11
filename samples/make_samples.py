@@ -296,8 +296,8 @@ def write_deck():
              "notebook-paste.txt", "anki-notes-export.txt"]
     first_day = {"quizlet-czech-lessons.txt": 0, "pleco-hsk1.txt": 0, "google-translate-saved.csv": 6,
                  "slovicka-excel.csv": 10, "notebook-paste.txt": 15, "anki-notes-export.txt": 19}
-    # The learner keeps new words to 12 a day and skips a few days.
-    project["settings"]["newPerDay"] = 12
+    # The learner keeps new words to 8 a day and skips a few days.
+    project["settings"]["newPerDay"] = 8
     for day in range(24):
         today = M.add_days(start, day)
         for name in order:
@@ -309,10 +309,11 @@ def write_deck():
             continue
         queue = M.build_queue(project, today)
         pending = list(queue)
-        guard = 0
-        while pending and guard < 600:
-            guard += 1
+        shown = {}
+        while pending:
             item = pending.pop(0)
+            key = item["id"] + item["dir"]
+            shown[key] = shown.get(key, 0) + 1
             card = next(c for c in project["cards"] if c["id"] == item["id"])
             st = M.get_state(project, item["id"], item["dir"])
             r = M.retrievability(st, today) if st else None
@@ -330,7 +331,8 @@ def write_deck():
             if grade == 3 and rng.random() < 0.08:
                 grade = 4
             res = M.grade_item(project, item, grade, today, mark, typed)
-            if res["requeue"]:
+            # Like the app: a word comes back later in the session, at most three times.
+            if res["requeue"] and shown[key] < 3:
                 pending.insert(min(len(pending), 4), item)
     project["settings"]["newPerDay"] = 10
     project["asAt"] = AS_AT  # the sample is "as at" the day after its last drill
