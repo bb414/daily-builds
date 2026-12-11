@@ -7,6 +7,7 @@
     python -m hacek export deck.hacek.json --to apkg -o deck.apkg   apkg, anki, quizlet, csv or ics
     python -m hacek merge phone.hacek.json laptop.hacek.json -o deck.hacek.json
     python -m hacek coverage deck.hacek.json article.txt            words in a text that are not in your deck yet
+    python -m hacek kindle vocab.db -o kindle-words.csv             words you looked up on a Kindle, to give meanings
     python -m hacek summary deck.hacek.json                         today's summary, ready to paste
     python -m hacek template -o words.csv                           an empty list to fill in
 
@@ -21,7 +22,7 @@ from pathlib import Path
 
 from . import model as M
 from .anki import write_apkg
-from .deckops import coverage, import_paths, merge
+from .deckops import coverage, import_paths, kindle_words, merge
 from .report import build_report
 
 
@@ -209,6 +210,25 @@ def cmd_coverage(args):
         print(f'Wrote {args.output}: fill in the meanings, then bring it into your deck.')
 
 
+def cmd_kindle(args):
+    project = load(args.deck) if args.deck else None
+    try:
+        words = kindle_words(args.vocab, args.lang, project)
+    except ValueError as exc:
+        sys.exit(str(exc))
+    with open(args.output, 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['word', 'meaning', 'notes', 'tags', 'language'])
+        for e in words:
+            note = ('Seen in ' + e['book'] + ': ' if e['book'] else 'Seen in: ') + e['usage'] if e['usage'] else ''
+            w.writerow([e['word'], '', note, 'Kindle' + (': ' + e['book'] if e['book'] else ''), M.lang_name(e['lang']) if e['lang'] in M.LANGS else e['lang']])
+    langs = {}
+    for e in words:
+        langs[e['lang']] = langs.get(e['lang'], 0) + 1
+    print(f'{len(words)} looked-up words not yet in your deck ({", ".join(f"{n} {k}" for k, n in langs.items()) or "none"}). '
+          f'Wrote {args.output}: add the meanings, then: python -m hacek import {args.output} --into YOUR_DECK -o YOUR_DECK')
+
+
 def cmd_summary(args):
     print(M.session_summary(load(args.deck), args.date or args.today))
 
@@ -268,6 +288,12 @@ def build_parser():
     s.add_argument('--top', type=int, default=30)
     s.add_argument('-o', '--output', help='write the unknown words as a CSV to fill in and import')
     s.set_defaults(func=cmd_coverage)
+    s = sub.add_parser('kindle', help='words you looked up on a Kindle (vocab.db), as a list to fill in')
+    s.add_argument('vocab')
+    s.add_argument('-o', '--output', default='kindle-words.csv')
+    s.add_argument('--lang', help='only this language code (cs, sk, zh, ...)')
+    s.add_argument('--deck', help='leave out words already in this deck')
+    s.set_defaults(func=cmd_kindle)
     s = sub.add_parser('summary', help="today's summary, ready to paste")
     s.add_argument('deck')
     s.add_argument('--date')

@@ -393,8 +393,12 @@ const Hacek = (function () {
   };
   function langName(code) { return (LANGS[code] || LANGS.xx).name; }
   function langFromName(name) {
-    const k = lower(stripMarks(squash(name))).replace(/[^a-z()/ \u4e00-\u9fff]/g, '').trim();
+    const raw = lower(stripMarks(squash(name)));
+    const k = raw.replace(/[^a-z()/ \u4e00-\u9fff]/g, '').trim();
     for (const code of Object.keys(LANGS)) if (LANGS[code].names.includes(k)) return code;
+    // Codes with a region: zh-CN, zh_Hans, cs-CZ, sk-SK.
+    const m = /^([a-z]{2})[-_][a-z]{2,4}$/.exec(raw.trim());
+    if (m && LANGS[m[1]] && m[1] !== 'xx') return m[1];
     return null;
   }
   function letterSignals(text) {
@@ -457,18 +461,25 @@ const Hacek = (function () {
   }
 
   const HEADER_ROLES = [
-    ['reading', ['pinyin', 'reading', 'pronunciation', 'romanisation', 'romanization', 'vyslovnost', 'transcription', 'zhuyin']],
-    ['meaning', ['meaning', 'definition', 'definitions', 'translation', 'back', 'preklad', 'vyznam', 'gloss', 'answer', 'definice']],
+    ['reading', ['pinyin', 'reading', 'pronunciation', 'romanisation', 'romanization', 'vyslovnost', 'transcription', 'zhuyin', '拼音', 'výslovnost', 'pinyin with tones', 'pinyin (tone numbers)']],
+    ['meaning', ['meaning', 'definition', 'definitions', 'translation', 'back', 'preklad', 'vyznam', 'gloss', 'answer', 'definice', '意思', '释义', '英文', '翻译', '解释', 'english meaning', 'meaning in english', 'english translation']],
     ['notes', ['notes', 'note', 'example', 'examples', 'sentence', 'comment', 'comments', 'poznamka', 'poznamky', 'priklad', 'grammar', 'gender', 'info', 'context', 'usage', 'extra', 'hint']],
     ['tags', ['tags', 'tag', 'lesson', 'lekce', 'topic', 'tema', 'category', 'kategorie', 'unit', 'chapter', 'deck', 'set', 'list', 'group', 'skupina', 'week', 'kapitola']],
-    ['term', ['term', 'word', 'front', 'slovo', 'vyraz', 'phrase', 'fraze', 'question', 'target', 'foreign', 'vocab', 'vocabulary', 'headword', 'slovicko', 'slovicka', 'simplified']],
+    ['term', ['term', 'word', 'front', 'slovo', 'vyraz', 'phrase', 'fraze', 'question', 'target', 'foreign', 'vocab', 'vocabulary', 'headword', 'slovicko', 'slovicka', 'simplified', '生词', '词语', '单词', '词汇']],
     ['lang', ['language', 'lang', 'jazyk']],
     ['ignore', ['id', 'guid', 'date', 'added', 'date added', 'created', 'last reviewed', 'last seen', '#', 'no', 'no.', 'number', 'cislo', 'score', 'stars', 'starred', 'status', 'due', 'interval', 'ease', 'reps', 'lapses', 'source', 'datum', 'pridano']]
   ];
   function headerRole(cell) {
     const k = lower(stripMarks(squash(cell))).replace(/[_*]+/g, ' ').replace(/\s*\(.*\)\s*$/, '').trim();
     if (!k) return null;
-    for (const [role, names] of HEADER_ROLES) if (names.includes(k)) return { role };
+    for (const [role, names] of HEADER_ROLES) if (names.includes(k) || names.includes(lower(squash(cell)))) return { role };
+    // "Czech word", "English meaning", "Slovak phrase"
+    const parts = k.split(/\s+/);
+    if (parts.length === 2) {
+      const pl = langFromName(parts[0]);
+      if (pl && pl !== 'en' && ['word', 'words', 'term', 'phrase', 'vocab'].includes(parts[1])) return { role: 'term', lang: pl };
+      if (pl === 'en' && ['meaning', 'translation', 'definition', 'word', 'gloss'].includes(parts[1])) return { role: 'meaning', lang: 'en' };
+    }
     const lang = langFromName(k) || langFromName(lower(squash(cell)));
     if (lang === 'en') return { role: 'meaning', lang: 'en' };
     if (lang) return { role: 'term', lang };
@@ -568,11 +579,17 @@ const Hacek = (function () {
     const li = idx('lang')[0];
     const twoCols = !header && width >= 3 && ti === 0 && mi === 1 && opts && opts.joinExtra;
     const entries = [];
+    let joined = 0;
     data.forEach((r, k) => {
       const cells = cleanRows[k];
       let term = ti === undefined ? '' : cells[ti] || '';
       let meaning = mi === undefined ? '' : cells[mi] || '';
       if (twoCols && cells.length > 2) meaning = cells.slice(1).filter(Boolean).join(', ');
+      if (header && opts && opts.joinExtra && mi === header.length - 1 && cells.length > header.length && cells.slice(header.length).some(Boolean)) {
+        // An unquoted comma split the meaning: "to do, to make" became two cells.
+        meaning = cells.slice(mi).filter(Boolean).join(', ');
+        joined++;
+      }
       const reading = ri === undefined ? '' : cells[ri] || '';
       const notes = idx('notes').map(i => cells[i]).filter(Boolean).join('; ');
       // A lesson column holding bare numbers ("Lekce: 4") becomes "Lekce 4".
@@ -583,8 +600,8 @@ const Hacek = (function () {
       if (!meaning) { problems.push({ line: r.line, reason: 'No meaning given for "' + term + '"', text: r.cells.join(' | ') }); return; }
       entries.push({ term, meaning, reading, notes, tags, lang, line: r.line });
     });
-    const columns = roles.map((r, i) => ({ index: i, header: header ? squash(header[i] || '') : '', role: r.role, lang: r.lang, from: r.from }));
-    return { entries, problems, columns, swapped: mapped.swapped, header };
+    const columns = roles.slice(0, header ? Math.max(header.length, 1) : width).map((r, i) => ({ index: i, header: header ? squash(header[i] || '') : '', role: r.role, lang: r.lang, from: r.from }));
+    return { entries, problems, columns, swapped: mapped.swapped, header, joined };
   }
 
   function splitTags(s) {
@@ -670,6 +687,39 @@ const Hacek = (function () {
     return { entries, problems, trad };
   }
 
+  // Pleco's XML flashcard export: <plecoflash><cards><card><entry><headword charset="sc">...</headword>
+  // <pron type="hypy">ni3hao3</pron><defn>...</defn></entry><catassign category="HSK 1"/></card>
+  function readPlecoXml(text) {
+    const entries = [], problems = [];
+    let n = 0, trad = 0;
+    const cardRe = /<card\b[^>]*>([\s\S]*?)<\/card>/g;
+    let m;
+    while ((m = cardRe.exec(text))) {
+      n++;
+      const inner = m[1];
+      let sc = '', tc = '';
+      const hwRe = /<headword\b([^>]*)>([\s\S]*?)<\/headword>/g;
+      let h;
+      while ((h = hwRe.exec(inner))) {
+        const cs = /charset="([^"]*)"/.exec(h[1]);
+        const v = squash(xmlText(h[2]));
+        if (cs && cs[1] === 'tc') { if (!tc) tc = v; } else if (!sc) sc = v;
+      }
+      const pron = squash(xmlText((/<pron\b[^>]*>([\s\S]*?)<\/pron>/.exec(inner) || [])[1] || ''));
+      const defn = cleanField(xmlText((/<defn\b[^>]*>([\s\S]*?)<\/defn>/.exec(inner) || [])[1] || '').replace(/\n+/g, '; '));
+      const cats = [];
+      const catRe = /<catassign\b[^>]*category="([^"]*)"/g;
+      let c;
+      while ((c = catRe.exec(inner))) cats.push(squash(decodeEntities(c[1]).split('/').pop()));
+      const term = sc || tc;
+      if (!term) { problems.push({ line: n, reason: 'Card ' + n + ' has no headword', text: squash(xmlText(inner)).slice(0, 60) }); continue; }
+      if (!defn) { problems.push({ line: n, reason: 'No definition for ' + term, text: term }); continue; }
+      if (tc && tc !== term) trad++;
+      entries.push({ term, reading: pron, meaning: defn, notes: tc && tc !== term ? 'Traditional: ' + tc : '', tags: cats.filter(Boolean), lang: 'zh', line: n });
+    }
+    return { entries, problems, trad };
+  }
+
   function readPhrasebook(rows) {
     const entries = [], problems = [];
     const counts = {};
@@ -728,6 +778,7 @@ const Hacek = (function () {
     const head = t.slice(0, 4000);
     if (/^\s*\{/.test(t) && /"format"\s*:\s*"hacek-project"/.test(head)) return 'project';
     if (/^#(separator|html|tags column|notetype|deck|columns|guid column)\s*:/im.test(head)) return 'anki';
+    if (/<plecoflash\b/i.test(head)) return 'pleco-xml';
     const lines = t.split('\n').map(l => l.replace(/\r$/, '')).filter(l => l.trim());
     const data = lines.filter(l => !l.startsWith('//'));
     if (data.length) {
@@ -750,7 +801,7 @@ const Hacek = (function () {
 
   const FORMAT_LABELS = {
     project: 'Háček project file', anki: 'Anki notes export (plain text)', pleco: 'Pleco flashcard export',
-    phrasebook: 'Google Translate saved phrases', 'quizlet-rows': 'Quizlet export (custom separators)',
+    phrasebook: 'Google Translate saved phrases', 'pleco-xml': 'Pleco flashcard export (XML)', ods: 'OpenDocument spreadsheet (.ods)', 'quizlet-rows': 'Quizlet export (custom separators)',
     table: 'Spreadsheet or list with columns', quizlet: 'Quizlet export', notebook: 'Typed list (word - meaning)',
     xlsx: 'Excel workbook'
   };
@@ -772,6 +823,11 @@ const Hacek = (function () {
       const r = readPleco(t);
       Object.assign(out, { entries: r.entries, problems: r.problems });
       if (r.trad) out.changes.trad = r.trad;
+    } else if (format === 'pleco-xml') {
+      const r = readPlecoXml(t);
+      Object.assign(out, { entries: r.entries, problems: r.problems });
+      if (r.trad) out.changes.trad = r.trad;
+      if (!r.entries.length && !r.problems.length) out.notes.push('No <card> entries found in this Pleco file.');
     } else if (format === 'phrasebook') {
       const r = readPhrasebook(parseDelimited(t, sniffDelimiter(t)).rows);
       Object.assign(out, { entries: r.entries, problems: r.problems });
@@ -787,6 +843,7 @@ const Hacek = (function () {
       if (parsed.unclosed) out.notes.push('A quote opened on line ' + parsed.unclosed + ' never closed, so quotes were read as ordinary characters.');
       const r = entriesFromTable(parsed.rows, { joinExtra: delim === ',', roles: opts.roles });
       Object.assign(out, { entries: r.entries, problems: r.problems, columns: r.columns, swapped: r.swapped, delimiter: delim });
+      if (r.joined) out.changes.joinedCells = r.joined;
       if (!r.header && r.columns.length === 2 && delim === '\t') out.label = FORMAT_LABELS.quizlet;
     } else {
       const r = readNotebook(t);
@@ -859,6 +916,46 @@ const Hacek = (function () {
     });
   }
 
+  // OpenDocument spreadsheets (.ods, from LibreOffice or Google Sheets): content.xml holds every sheet.
+  function odsSheets(xml) {
+    const sheets = [];
+    const tableRe = /<table:table\b([^>]*)>([\s\S]*?)<\/table:table>/g;
+    let tm;
+    while ((tm = tableRe.exec(xml))) {
+      const nm = /table:name="([^"]*)"/.exec(tm[1]);
+      const rows = [];
+      let line = 0;
+      const rowRe = /<table:table-row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:table-row>)/g;
+      let rm;
+      while ((rm = rowRe.exec(tm[2]))) {
+        const rrep = parseInt((/table:number-rows-repeated="(\d+)"/.exec(rm[1]) || [])[1] || '1', 10);
+        const cells = [];
+        const cellRe = /<table:(?:covered-)?table-cell\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:(?:covered-)?table-cell>)/g;
+        let cm;
+        while ((cm = cellRe.exec(rm[2] || ''))) {
+          const crep = Math.min(parseInt((/table:number-columns-repeated="(\d+)"/.exec(cm[1]) || [])[1] || '1', 10), 256);
+          let v = '';
+          if (cm[2]) {
+            const ps = [];
+            const pRe = /<text:p\b[^>]*>([\s\S]*?)<\/text:p>/g;
+            let pm;
+            while ((pm = pRe.exec(cm[2]))) ps.push(xmlText(pm[1].replace(/<text:s\b[^>]*\/>/g, ' ').replace(/<text:(line-break|tab)\b[^>]*\/>/g, ' ')));
+            v = ps.join(' ');
+          } else {
+            const val = /office:(?:string-)?value="([^"]*)"/.exec(cm[1]);
+            v = val ? decodeEntities(val[1]) : '';
+          }
+          for (let k = 0; k < crep; k++) cells.push(v);
+        }
+        while (cells.length && !squash(cells[cells.length - 1])) cells.pop();
+        if (!cells.length) { line += rrep; continue; }
+        for (let k = 0; k < Math.min(rrep, 1000); k++) { line++; rows.push({ line, cells: cells.slice() }); }
+      }
+      sheets.push({ name: nm ? decodeEntities(nm[1]) : 'Sheet' + (sheets.length + 1), rows });
+    }
+    return sheets;
+  }
+
   // Zip directory reader: the caller inflates each entry (DecompressionStream in the page, zlib in Node).
   function zipEntries(bytes) {
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -885,12 +982,15 @@ const Hacek = (function () {
   }
 
   function readSheets(name, sheets, opts) {
-    const out = { name, format: 'xlsx', label: FORMAT_LABELS.xlsx, entries: [], problems: [], columns: [], swapped: false, notes: [], changes: {}, sheets: [] };
+    const fmt = opts && opts.format === 'ods' ? 'ods' : 'xlsx';
+    const out = { name, format: fmt, label: FORMAT_LABELS[fmt], entries: [], problems: [], columns: [], swapped: false, notes: [], changes: {}, sheets: [] };
     sheets.forEach(sh => {
       if (!sh.rows.some(r => r.cells.some(c => squash(c)))) return;
       const r = entriesFromTable(sh.rows, { roles: opts && opts.roles });
       const tagFromSheet = sheets.length > 1 && !/^(sheet|list)\s*\d+$/i.test(sh.name) ? sh.name : '';
-      r.entries.forEach(e => { if (tagFromSheet && !e.tags.length) e.tags = [tagFromSheet]; e.sheet = sh.name; });
+      // A sheet named after a language ("Slovenčina", "Chinese") files its words under it.
+      const sheetLang = langFromName(sh.name);
+      r.entries.forEach(e => { if (tagFromSheet && !e.tags.length) e.tags = [tagFromSheet]; if (!e.lang && sheetLang && sheetLang !== 'en') e.lang = sheetLang; e.sheet = sh.name; });
       r.problems.forEach(p => { p.sheet = sh.name; });
       out.entries.push(...r.entries);
       out.problems.push(...r.problems);
@@ -1905,7 +2005,7 @@ const Hacek = (function () {
     decodeBytes, repairMojibake, cleanField, parseDelimited, sniffDelimiter,
     parsePinyin, pinyinMarks, pinyinNumbers, looksLikePinyin, syllableWithMark, SYLLABLES,
     guessLang, langName, langFromName, letterSignals, LANGS,
-    detectFormat, readText, readSheets, xlsxSheets, zipEntries, splitGrammar, mapColumns,
+    detectFormat, readText, readSheets, xlsxSheets, odsSheets, zipEntries, splitGrammar, mapColumns,
     emptyProject, defaultSettings, entriesToCards, mergeCards, importText, importSheets, cardKey,
     runChecks, applyFix, applySafeFixes, meaningAlts, termAlts, coreMeaning,
     markAnswer, normTarget, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,

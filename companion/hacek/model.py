@@ -963,10 +963,15 @@ _LANG_NAME_STRIP = jsre('[^a-z()/ \\u4e00-\\u9fff]')
 
 
 def lang_from_name(name):
-    k = js_trim(_LANG_NAME_STRIP.sub('', lower(strip_marks(squash(name)))))
+    raw = lower(strip_marks(squash(name)))
+    k = js_trim(_LANG_NAME_STRIP.sub('', raw))
     for code in LANGS:
         if k in LANGS[code]['names']:
             return code
+    # Codes with a region: zh-CN, zh_Hans, cs-CZ, sk-SK.
+    m = re.match(r'^([a-z]{2})[-_][a-z]{2,4}$', js_trim(raw))
+    if m and m.group(1) in LANGS and m.group(1) != 'xx':
+        return m.group(1)
     return None
 
 
@@ -1068,11 +1073,11 @@ def split_grammar(term):
 
 
 HEADER_ROLES = [
-    ['reading', ['pinyin', 'reading', 'pronunciation', 'romanisation', 'romanization', 'vyslovnost', 'transcription', 'zhuyin']],
-    ['meaning', ['meaning', 'definition', 'definitions', 'translation', 'back', 'preklad', 'vyznam', 'gloss', 'answer', 'definice']],
+    ['reading', ['pinyin', 'reading', 'pronunciation', 'romanisation', 'romanization', 'vyslovnost', 'transcription', 'zhuyin', '拼音', 'výslovnost', 'pinyin with tones', 'pinyin (tone numbers)']],
+    ['meaning', ['meaning', 'definition', 'definitions', 'translation', 'back', 'preklad', 'vyznam', 'gloss', 'answer', 'definice', '意思', '释义', '英文', '翻译', '解释', 'english meaning', 'meaning in english', 'english translation']],
     ['notes', ['notes', 'note', 'example', 'examples', 'sentence', 'comment', 'comments', 'poznamka', 'poznamky', 'priklad', 'grammar', 'gender', 'info', 'context', 'usage', 'extra', 'hint']],
     ['tags', ['tags', 'tag', 'lesson', 'lekce', 'topic', 'tema', 'category', 'kategorie', 'unit', 'chapter', 'deck', 'set', 'list', 'group', 'skupina', 'week', 'kapitola']],
-    ['term', ['term', 'word', 'front', 'slovo', 'vyraz', 'phrase', 'fraze', 'question', 'target', 'foreign', 'vocab', 'vocabulary', 'headword', 'slovicko', 'slovicka', 'simplified']],
+    ['term', ['term', 'word', 'front', 'slovo', 'vyraz', 'phrase', 'fraze', 'question', 'target', 'foreign', 'vocab', 'vocabulary', 'headword', 'slovicko', 'slovicka', 'simplified', '生词', '词语', '单词', '词汇']],
     ['lang', ['language', 'lang', 'jazyk']],
     ['ignore', ['id', 'guid', 'date', 'added', 'date added', 'created', 'last reviewed', 'last seen', '#', 'no', 'no.', 'number', 'cislo', 'score', 'stars', 'starred', 'status', 'due', 'interval', 'ease', 'reps', 'lapses', 'source', 'datum', 'pridano']]
 ]
@@ -1085,8 +1090,16 @@ def header_role(cell):
     if not k:
         return None
     for role, names in HEADER_ROLES:
-        if k in names:
+        if k in names or lower(squash(cell)) in names:
             return {'role': role}
+    # "Czech word", "English meaning", "Slovak phrase"
+    parts = k.split()
+    if len(parts) == 2:
+        pl = lang_from_name(parts[0])
+        if pl and pl != 'en' and parts[1] in ('word', 'words', 'term', 'phrase', 'vocab'):
+            return {'role': 'term', 'lang': pl}
+        if pl == 'en' and parts[1] in ('meaning', 'translation', 'definition', 'word', 'gloss'):
+            return {'role': 'meaning', 'lang': 'en'}
     lang = lang_from_name(k) or lang_from_name(lower(squash(cell)))
     if lang == 'en':
         return {'role': 'meaning', 'lang': 'en'}
@@ -1229,12 +1242,17 @@ def entries_from_table(rows, opts=None):
     li = (idx('lang') or [None])[0]
     two_cols = header is None and width >= 3 and ti == 0 and mi == 1 and bool(opts) and js_truthy(opts.get('joinExtra'))
     entries = []
+    joined = 0
     for k, r in enumerate(data):
         cells = clean_rows[k]
         term = '' if ti is None else _cell(cells, ti)
         meaning = '' if mi is None else _cell(cells, mi)
         if two_cols and len(cells) > 2:
             meaning = ', '.join(x for x in cells[1:] if x)
+        if header is not None and opts and js_truthy(opts.get('joinExtra')) and mi == len(header) - 1 and len(cells) > len(header) and any(cells[len(header):]):
+            # An unquoted comma split the meaning: "to do, to make" became two cells.
+            meaning = ', '.join(x for x in cells[mi:] if x)
+            joined += 1
         reading = '' if ri is None else _cell(cells, ri)
         notes = '; '.join(x for x in (cells[i] if i < len(cells) else None for i in idx('notes')) if x)
         # A lesson column holding bare numbers ("Lekce: 4") becomes "Lekce 4".
@@ -1252,8 +1270,8 @@ def entries_from_table(rows, opts=None):
         entries.append({'term': term, 'meaning': meaning, 'reading': reading, 'notes': notes, 'tags': tags, 'lang': lang, 'line': r['line']})
     columns = [_clean({'index': i, 'header': squash((header[i] if i < len(header) else None) or '') if header is not None else '',
                        'role': r.get('role', UNDEF), 'lang': r.get('lang', UNDEF), 'from': r.get('from', UNDEF)})
-               for i, r in enumerate(roles)]
-    return {'entries': entries, 'problems': problems, 'columns': columns, 'swapped': mapped['swapped'], 'header': header}
+               for i, r in enumerate(roles[:max(len(header), 1) if header is not None else width])]
+    return {'entries': entries, 'problems': problems, 'columns': columns, 'swapped': mapped['swapped'], 'header': header, 'joined': joined}
 
 
 _TAG_SPLIT = jsre(r'\s*[,;]\s*')
@@ -1382,6 +1400,41 @@ def read_pleco(text):
     return {'entries': entries, 'problems': problems, 'trad': trad}
 
 
+# Pleco's XML flashcard export: <plecoflash><cards><card><entry><headword charset="sc">...</headword>
+# <pron type="hypy">ni3hao3</pron><defn>...</defn></entry><catassign category="HSK 1"/></card>
+def read_pleco_xml(text):
+    entries, problems = [], []
+    n = trad = 0
+    for m in re.finditer(r'<card\b[^>]*>([\s\S]*?)</card>', text):
+        n += 1
+        inner = m.group(1)
+        sc = tc = ''
+        for h in re.finditer(r'<headword\b([^>]*)>([\s\S]*?)</headword>', inner):
+            cs = re.search(r'charset="([^"]*)"', h.group(1))
+            v = squash(xml_text(h.group(2)))
+            if cs and cs.group(1) == 'tc':
+                if not tc:
+                    tc = v
+            elif not sc:
+                sc = v
+        pm = re.search(r'<pron\b[^>]*>([\s\S]*?)</pron>', inner)
+        pron = squash(xml_text(pm.group(1) if pm else ''))
+        dm = re.search(r'<defn\b[^>]*>([\s\S]*?)</defn>', inner)
+        defn = clean_field(re.sub(r'\n+', '; ', xml_text(dm.group(1) if dm else '')))
+        cats = [squash(decode_entities(c.group(1)).split('/')[-1]) for c in re.finditer(r'<catassign\b[^>]*category="([^"]*)"', inner)]
+        term = sc or tc
+        if not term:
+            problems.append({'line': n, 'reason': 'Card ' + str(n) + ' has no headword', 'text': squash(xml_text(inner))[:60]})
+            continue
+        if not defn:
+            problems.append({'line': n, 'reason': 'No definition for ' + term, 'text': term})
+            continue
+        if tc and tc != term:
+            trad += 1
+        entries.append({'term': term, 'reading': pron, 'meaning': defn, 'notes': 'Traditional: ' + tc if tc and tc != term else '', 'tags': [c for c in cats if c], 'lang': 'zh', 'line': n})
+    return {'entries': entries, 'problems': problems, 'trad': trad}
+
+
 def read_phrasebook(rows):
     entries, problems = [], []
     counts = {}
@@ -1482,6 +1535,8 @@ def detect_format(name, text):
         return 'project'
     if _ANKI_HEADER.search(head):
         return 'anki'
+    if re.search(r'<plecoflash\b', head, re.I):
+        return 'pleco-xml'
     lines = [ln for ln in (_CR_END.sub('', x, count=1) for x in t.split('\n')) if js_trim(ln)]
     data = [ln for ln in lines if not ln.startswith('//')]
     if data:
@@ -1508,7 +1563,7 @@ def detect_format(name, text):
 
 FORMAT_LABELS = {
     'project': 'Háček project file', 'anki': 'Anki notes export (plain text)', 'pleco': 'Pleco flashcard export',
-    'phrasebook': 'Google Translate saved phrases', 'quizlet-rows': 'Quizlet export (custom separators)',
+    'phrasebook': 'Google Translate saved phrases', 'pleco-xml': 'Pleco flashcard export (XML)', 'ods': 'OpenDocument spreadsheet (.ods)', 'quizlet-rows': 'Quizlet export (custom separators)',
     'table': 'Spreadsheet or list with columns', 'quizlet': 'Quizlet export', 'notebook': 'Typed list (word - meaning)',
     'xlsx': 'Excel workbook'
 }
@@ -1538,6 +1593,13 @@ def read_text(name, text, opts=None):
         out.update({'entries': r['entries'], 'problems': r['problems']})
         if r['trad']:
             out['changes']['trad'] = r['trad']
+    elif fmt == 'pleco-xml':
+        r = read_pleco_xml(t)
+        out.update({'entries': r['entries'], 'problems': r['problems']})
+        if r['trad']:
+            out['changes']['trad'] = r['trad']
+        if not r['entries'] and not r['problems']:
+            out['notes'].append('No <card> entries found in this Pleco file.')
     elif fmt == 'phrasebook':
         r = read_phrasebook(parse_delimited(t, sniff_delimiter(t))['rows'])
         out.update({'entries': r['entries'], 'problems': r['problems']})
@@ -1555,6 +1617,8 @@ def read_text(name, text, opts=None):
             out['notes'].append('A quote opened on line ' + js_str(parsed['unclosed']) + ' never closed, so quotes were read as ordinary characters.')
         r = entries_from_table(parsed['rows'], {'joinExtra': delim == ',', 'roles': opts.get('roles')})
         out.update({'entries': r['entries'], 'problems': r['problems'], 'columns': r['columns'], 'swapped': r['swapped'], 'delimiter': delim})
+        if r['joined']:
+            out['changes']['joinedCells'] = r['joined']
         if r['header'] is None and len(r['columns']) == 2 and delim == '\t':
             out['label'] = FORMAT_LABELS['quizlet']
     else:
@@ -1662,6 +1726,40 @@ def xlsx_sheets(parts):
 
 
 # Zip directory reader: the caller inflates each entry (DecompressionStream in the page, zlib in Node).
+# OpenDocument spreadsheets (.ods, from LibreOffice or Google Sheets): content.xml holds every sheet.
+def ods_sheets(xml):
+    sheets = []
+    for tm in re.finditer(r'<table:table\b([^>]*)>([\s\S]*?)</table:table>', xml):
+        nm = re.search(r'table:name="([^"]*)"', tm.group(1))
+        rows = []
+        line = 0
+        for rm in re.finditer(r'<table:table-row\b([^>]*?)(?:/>|>([\s\S]*?)</table:table-row>)', tm.group(2)):
+            rr = re.search(r'table:number-rows-repeated="(\d+)"', rm.group(1))
+            rrep = int(rr.group(1)) if rr else 1
+            cells = []
+            for cm in re.finditer(r'<table:(?:covered-)?table-cell\b([^>]*?)(?:/>|>([\s\S]*?)</table:(?:covered-)?table-cell>)', rm.group(2) or ''):
+                cr = re.search(r'table:number-columns-repeated="(\d+)"', cm.group(1))
+                crep = min(int(cr.group(1)) if cr else 1, 256)
+                if cm.group(2):
+                    ps = [xml_text(re.sub(r'<text:(line-break|tab)\b[^>]*/>', ' ', re.sub(r'<text:s\b[^>]*/>', ' ', pm.group(1))))
+                          for pm in re.finditer(r'<text:p\b[^>]*>([\s\S]*?)</text:p>', cm.group(2))]
+                    v = ' '.join(ps)
+                else:
+                    val = re.search(r'office:(?:string-)?value="([^"]*)"', cm.group(1))
+                    v = decode_entities(val.group(1)) if val else ''
+                cells.extend([v] * crep)
+            while cells and not squash(cells[-1]):
+                cells.pop()
+            if not cells:
+                line += rrep
+                continue
+            for _ in range(min(rrep, 1000)):
+                line += 1
+                rows.append({'line': line, 'cells': list(cells)})
+        sheets.append({'name': decode_entities(nm.group(1)) if nm else 'Sheet' + str(len(sheets) + 1), 'rows': rows})
+    return sheets
+
+
 def zip_entries(data):
     b = bytes(data)
 
@@ -1702,15 +1800,20 @@ _SHEET_DEFAULT_NAME = jsre(r'^(sheet|list)\s*\d+$', 'i')
 
 
 def read_sheets(name, sheets, opts=None):
-    out = {'name': name, 'format': 'xlsx', 'label': FORMAT_LABELS['xlsx'], 'entries': [], 'problems': [], 'columns': [], 'swapped': False, 'notes': [], 'changes': {}, 'sheets': []}
+    fmt = 'ods' if opts and opts.get('format') == 'ods' else 'xlsx'
+    out = {'name': name, 'format': fmt, 'label': FORMAT_LABELS[fmt], 'entries': [], 'problems': [], 'columns': [], 'swapped': False, 'notes': [], 'changes': {}, 'sheets': []}
     for sh in sheets:
         if not any(any(squash(c) for c in r['cells']) for r in sh['rows']):
             continue
         r = entries_from_table(sh['rows'], {'roles': opts.get('roles') if opts else None})
         tag_from_sheet = sh['name'] if len(sheets) > 1 and not _SHEET_DEFAULT_NAME.search(sh['name']) else ''
+        # A sheet named after a language ("Slovenčina", "Chinese") files its words under it.
+        sheet_lang = lang_from_name(sh['name'])
         for e in r['entries']:
             if tag_from_sheet and not e['tags']:
                 e['tags'] = [tag_from_sheet]
+            if not e.get('lang') and sheet_lang and sheet_lang != 'en':
+                e['lang'] = sheet_lang
             e['sheet'] = sh['name']
         for p in r['problems']:
             p['sheet'] = sh['name']

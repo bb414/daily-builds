@@ -537,6 +537,32 @@ class AgreementTest(unittest.TestCase):
         self.assertTrue(analysis['tones']['slips'])
         self.assertTrue(analysis['leeches'])
 
+    def test_more_formats(self):
+        import zipfile
+        with zipfile.ZipFile(ROOT / 'samples' / 'hsk-list.ods') as z:
+            content = z.read('content.xml').decode('utf-8')
+        pleco_xml = (ROOT / 'samples' / 'pleco-flashcards.xml').read_text(encoding='utf-8')
+        joined = 'Word,Meaning\nkniha,book\ndělat,to do, to make\nbrát,"to take, to get"\n'
+        headers = '生词\t拼音\t意思\n旅游\tlv3you2\tto travel\n'
+        czech_words = 'Czech word;English meaning;Language\nvlak;train;sk-SK\nkočka;cat;cs_CZ\n'
+        ops = [op('odsSheets', content, save='sheets', label='ods sheets'),
+               op('emptyProject', '2026-12-11', save='p', quiet=True),
+               op('importSheets', var('p'), 'hsk-list.ods', var('sheets'), {'today': '2026-12-11', 'format': 'ods'}, label='ods import'),
+               op('importText', var('p'), 'pleco-flashcards.xml', pleco_xml, {'today': '2026-12-11'}, label='pleco xml'),
+               op('importText', var('p'), 'joined.csv', joined, {'today': '2026-12-11'}, label='joined cells'),
+               op('importText', var('p'), 'headers.tsv', headers, {'today': '2026-12-11'}, label='chinese headers'),
+               op('importText', var('p'), 'language-codes.csv', czech_words, {'today': '2026-12-11'}, label='language codes'),
+               {'op': 'get', 'name': 'p', 'label': 'project'}]
+        js, _ = self.check(ops)
+        project = js[-1]
+        terms = {c['term']: c for c in project['cards']}
+        self.assertEqual(terms['vlak']['lang'], 'sk')
+        self.assertEqual(terms['kočka']['lang'], 'cs')
+        self.assertEqual(terms['dělat']['meaning'], 'to do, to make')
+        self.assertEqual(terms['学习']['reading'], 'xuéxí')
+        self.assertEqual(terms['旅游']['reading'], 'lǚyóu')
+        self.assertEqual(terms['stanica']['lang'], 'sk')
+
     def test_words_in_a_text(self):
         deck = json.loads((ROOT / 'samples' / 'sample-deck.hacek.json').read_text(encoding='utf-8'))
         texts = [

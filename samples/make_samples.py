@@ -19,6 +19,8 @@ Files written:
   notebook-paste.txt          Words typed into a notes app: headings, numbering, mixed separators
   anki-notes-export.txt       Anki "Notes in Plain Text" export with HTML, sound tags, deck and tag columns
   messy-vocab-tracker.csv     A deliberately messy sheet export: BOM, quoted commas and line breaks, reordered and extra columns
+  hsk-list.ods                A LibreOffice or Google Sheets workbook: two sheets, Chinese headers, repeated cells and rows
+  pleco-flashcards.xml        Pleco's XML flashcard export, with simplified and traditional headwords and categories
 """
 import random
 import sys
@@ -202,8 +204,71 @@ MESSY = [
 ]
 
 
+ODS_SHEETS = [
+    ("HSK 2", [["生词", "拼音", "意思"], ["旅游", "lǚyóu", "to travel"], ["火车站", "huo3che1zhan4", "railway station"],
+               ["机场", "jīchǎng", "airport"], ["房间", "fáng jiān", "room"], ["", "", ""], ["咖啡", "kāfēi", "coffee"]]),
+    ("Slovenčina", [["slovo", "význam", "poznámka"], ["vlak", "train", "m."], ["stanica", "station", ""], ["lístok", "ticket", ""],
+                    ["rýchlik", "express train", "m."]]),
+]
+
+PLECO_XML_CARDS = [
+    ("学习", "學習", "xue2xi2", "to study; to learn", "HSK 2/Verbs"),
+    ("考试", "考試", "kao3shi4", "exam; to take an exam", "HSK 2/Verbs"),
+    ("问题", "問題", "wen4ti2", "question; problem", "HSK 2/Nouns"),
+    ("意思", None, "yi4si5", "meaning", "HSK 2/Nouns"),
+    ("", None, "kong4", "", "HSK 2/Nouns"),
+]
+
+
+def ods_bytes():
+    """A minimal OpenDocument spreadsheet, laid out the way LibreOffice writes one."""
+    import io
+    import zipfile
+    from xml.sax.saxutils import escape, quoteattr
+
+    def cell(v):
+        if not v:
+            return '<table:table-cell/>'
+        return '<table:table-cell office:value-type="string" calcext:value-type="string"><text:p>' + escape(v) + '</text:p></table:table-cell>'
+    tables = []
+    for name, rows in ODS_SHEETS:
+        body = ['<table:table-column table:number-columns-repeated="3"/>']
+        for r in rows:
+            body.append('<table:table-row>' + ''.join(cell(v) for v in r) + '<table:table-cell table:number-columns-repeated="1021"/></table:table-row>')
+        body.append('<table:table-row table:number-rows-repeated="1048570"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>')
+        tables.append('<table:table table:name=' + quoteattr(name) + '>' + ''.join(body) + '</table:table>')
+    content = ('<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+               'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+               'xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.3">'
+               '<office:body><office:spreadsheet>' + ''.join(tables) + '</office:spreadsheet></office:body></office:document-content>')
+    manifest = ('<?xml version="1.0" encoding="UTF-8"?>\n<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
+                '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>'
+                '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        info = zipfile.ZipInfo('mimetype', date_time=(2026, 12, 1, 0, 0, 0))
+        z.writestr(info, 'application/vnd.oasis.opendocument.spreadsheet', compress_type=zipfile.ZIP_STORED)
+        for n, data in (('content.xml', content), ('META-INF/manifest.xml', manifest)):
+            z.writestr(zipfile.ZipInfo(n, date_time=(2026, 12, 1, 0, 0, 0)), data, compress_type=zipfile.ZIP_DEFLATED)
+    return buf.getvalue()
+
+
+def pleco_xml():
+    from xml.sax.saxutils import escape, quoteattr
+    cards = []
+    for sc, tc, pron, defn, cat in PLECO_XML_CARDS:
+        heads = (f'<headword charset="sc">{escape(sc)}</headword>' if sc else '') + (f'<headword charset="tc">{escape(tc or sc)}</headword>' if sc else '')
+        cards.append(f'<card language="chinese"><entry>{heads}<pron type="hypy" tones="numbers">{pron}</pron><defn>{escape(defn)}</defn></entry>'
+                     f'<dictref dictid="PACE" entryid="1"/><catassign category={quoteattr(cat)}/></card>')
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<plecoflash formatversion="2" creator="Pleco User" generator="Pleco 2.0" platform="iOS" created="1764547200">\n'
+            '<categories><category name="HSK 2"/><category name="HSK 2/Verbs"/><category name="HSK 2/Nouns"/></categories>\n<cards>\n'
+            + '\n'.join(cards) + '\n</cards>\n</plecoflash>\n')
+
+
 def write_inputs():
     out = {}
+    out["hsk-list.ods"] = ods_bytes()
+    out["pleco-flashcards.xml"] = pleco_xml().encode("utf-8")
     lines = []
     for _, words in CZECH:
         for term, meaning in words:

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plecoflash formatversion="2" creator="Pleco User" generator="Pleco 2.0" platform="iOS" created="1764547200">
+<categories><category name="HSK 2"/><category name="HSK 2/Verbs"/><category name="HSK 2/Nouns"/></categories>
+<cards>
+<card language="chinese"><entry><headword charset="sc">学习</headword><headword charset="tc">學習</headword><pron type="hypy" tones="numbers">xue2xi2</pron><defn>to study; to learn</defn></entry><dictref dictid="PACE" entryid="1"/><catassign category="HSK 2/Verbs"/></card>
+<card language="chinese"><entry><headword charset="sc">考试</headword><headword charset="tc">考試</headword><pron type="hypy" tones="numbers">kao3shi4</pron><defn>exam; to take an exam</defn></entry><dictref dictid="PACE" entryid="1"/><catassign category="HSK 2/Verbs"/></card>
+<card language="chinese"><entry><headword charset="sc">问题</headword><headword charset="tc">問題</headword><pron type="hypy" tones="numbers">wen4ti2</pron><defn>question; problem</defn></entry><dictref dictid="PACE" entryid="1"/><catassign category="HSK 2/Nouns"/></card>
+<card language="chinese"><entry><headword charset="sc">意思</headword><headword charset="tc">意思</headword><pron type="hypy" tones="numbers">yi4si5</pron><defn>meaning</defn></entry><dictref dictid="PACE" entryid="1"/><catassign category="HSK 2/Nouns"/></card>
+<card language="chinese"><entry><pron type="hypy" tones="numbers">kong4</pron><defn></defn></entry><dictref dictid="PACE" entryid="1"/><catassign category="HSK 2/Nouns"/></card>
+</cards>
+</plecoflash>

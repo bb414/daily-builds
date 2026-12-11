@@ -193,7 +193,8 @@
     duplicates: n => plural(n, 'repeated row') + ' in the file counted once',
     readingSplit: n => plural(n, 'pinyin line') + ' split off from the meaning',
     notesSplit: n => plural(n, 'extra line') + ' on the back kept as notes, not as meanings',
-    mojibake: () => 'Accents garbled by the wrong text encoding were repaired'
+    mojibake: () => 'Accents garbled by the wrong text encoding were repaired',
+    joinedCells: n => plural(n, 'row') + ' had a comma inside the meaning without quotes; I kept the meaning whole'
   };
   const ROLE_NAMES = { term: 'Word', reading: 'Pinyin', meaning: 'Meaning', notes: 'Notes', tags: 'Tags', lang: 'Language', ignore: 'Ignore' };
 
@@ -208,7 +209,7 @@
     h += '<div class="stack">';
     h += '<div class="drop" id="drop" tabindex="-1"><h3>Drop your word lists here</h3>'
       + '<p>' + (isSample ? 'Your first file starts a deck of your own; the sample is put away (you can bring it back from Take away).' : 'New words are added to your deck. Words you already have keep their progress.') + '</p>'
-      + '<ul class="formats"><li>Quizlet export</li><li>Anki notes (.txt)</li><li>Pleco flashcards</li><li>Google Translate saved phrases</li><li>Excel (.xlsx) or CSV</li><li>Typed lists</li></ul>'
+      + '<ul class="formats"><li>Quizlet export</li><li>Anki notes (.txt)</li><li>Pleco flashcards</li><li>Google Translate saved phrases</li><li>Excel, LibreOffice or Google Sheets (.xlsx, .ods, .csv)</li><li>Pleco XML</li><li>Typed lists</li></ul>'
       + '<div class="row"><button type="button" class="btn brass" data-act="choose">Choose files</button><button type="button" class="btn quiet" data-act="template">Download a template</button></div></div>';
     h += '<div><label class="field" for="paste"><span>Or paste a list, one word per line: <span class="muted">slovo - meaning</span></span></label><textarea id="paste" placeholder="řeka - river&#10;čtvrtek = Thursday&#10;谢谢	xie4xie5	thank you"></textarea>'
       + '<div class="row" style="margin-top:10px"><label class="field" style="flex:1;min-width:160px"><span class="sr">Language of the pasted words</span><select id="paste-lang"><option value="">Language: work it out</option>' + ['cs', 'sk', 'zh', 'de', 'fr', 'es', 'pl', 'xx'].map(c => '<option value="' + c + '">' + H.langName(c) + '</option>').join('') + '</select></label><button type="button" class="btn" data-act="paste">Add these words</button></div></div>';
@@ -320,13 +321,13 @@
 
   async function readFile(file) {
     const buf = new Uint8Array(await file.arrayBuffer());
-    if (/\.xlsx$/i.test(file.name) || (buf[0] === 0x50 && buf[1] === 0x4b)) {
-      if (!/\.xlsx$/i.test(file.name) && !/\.zip$/i.test(file.name)) throw new Error(file.name + ' looks like a zip file. Háček reads .xlsx workbooks; for an Anki .apkg use the companion, or export from Anki as Notes in Plain Text.');
-      if (/\.apkg$|\.colpkg$/i.test(file.name)) throw new Error('Anki packages (.apkg) hold a database the browser cannot read. In Anki choose File, Export, Notes in Plain Text, or use the Python companion.');
+    if (/\.(apkg|colpkg)$/i.test(file.name)) throw new Error('Anki packages (.apkg) hold a database the browser cannot read. In Anki choose File, Export, Notes in Plain Text, or use the Python companion, which reads .apkg files with their history.');
+    if (/\.(xlsx|ods)$/i.test(file.name) || (buf[0] === 0x50 && buf[1] === 0x4b)) {
+      if (!/\.(xlsx|ods)$/i.test(file.name)) throw new Error(file.name + ' is a zip file. Háček reads .xlsx and .ods spreadsheets inside zips; unzip it and bring in the files inside.');
       const entries = H.zipEntries(buf);
       const parts = {};
       for (const e of entries) {
-        if (!/^xl\/(workbook\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/sheet\d+\.xml)$/.test(e.name)) continue;
+        if (!/^(xl\/(workbook\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/sheet\d+\.xml)|content\.xml)$/.test(e.name)) continue;
         let data = e.data;
         if (e.method === 8) {
           if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot unpack .xlsx files. Save the sheet as CSV and bring that in instead.');
@@ -335,13 +336,13 @@
         }
         parts[e.name] = new TextDecoder('utf-8').decode(data);
       }
-      if (!parts['xl/workbook.xml']) throw new Error(file.name + ' is not an Excel workbook I can read.');
+      if (parts['content.xml']) return { kind: 'sheets', sheets: H.odsSheets(parts['content.xml']), encoding: 'OpenDocument spreadsheet', format: 'ods' };
+      if (!parts['xl/workbook.xml']) throw new Error(file.name + ' is not a spreadsheet I can read.');
       return { kind: 'sheets', sheets: H.xlsxSheets(parts), encoding: 'Excel workbook' };
     }
-    if (/\.(apkg|colpkg|docx|pdf|ods|numbers|xls)$/i.test(file.name)) {
+    if (/\.(docx|pdf|numbers|xls)$/i.test(file.name)) {
       const ext = file.name.split('.').pop().toLowerCase();
-      const hint = ext === 'apkg' || ext === 'colpkg' ? 'In Anki choose File, Export, Notes in Plain Text, or use the Python companion, which reads .apkg files.'
-        : ext === 'xls' || ext === 'ods' || ext === 'numbers' ? 'Save it as .xlsx or CSV first.' : 'Copy the list out and paste it into the box.';
+      const hint = ext === 'xls' || ext === 'numbers' ? 'Save it as .xlsx or CSV first.' : 'Copy the list out and paste it into the box.';
       throw new Error(file.name + ': Háček cannot read .' + ext + ' files. ' + hint);
     }
     const dec = H.decodeBytes(buf);
@@ -361,7 +362,7 @@
         if (r.kind === 'text' && /"format"\s*:\s*"hacek-project"/.test(r.text.slice(0, 4000))) { openDeckText(r.text, f.name); return; }
         if (isSample) startOwn();
         const res = r.kind === 'sheets'
-          ? H.importSheets(project, f.name, r.sheets, { today: TODAY })
+          ? H.importSheets(project, f.name, r.sheets, { today: TODAY, format: r.format })
           : H.importText(project, f.name, r.text, { today: TODAY, encoding: r.encoding });
         if (r.kind === 'sheets') res.report.encoding = r.encoding;
         raw.set(f.name, r);
@@ -413,7 +414,7 @@
     // Cards from this file with no answers yet are read again with the new columns.
     const keep = new Set(Object.keys(project.states));
     project.cards = project.cards.filter(c => c.source !== sourceName || keep.has(c.id));
-    const res = r.kind === 'sheets' ? H.importSheets(project, sourceName, r.sheets, { today: TODAY, roles }) : H.importText(project, sourceName, r.text, { today: TODAY, encoding: r.encoding, roles });
+    const res = r.kind === 'sheets' ? H.importSheets(project, sourceName, r.sheets, { today: TODAY, roles, format: r.format }) : H.importText(project, sourceName, r.text, { today: TODAY, encoding: r.encoding, roles });
     if (r.kind === 'sheets') res.report.encoding = r.encoding;
     changed(); render();
     toast('Read ' + sourceName + ' again: ' + plural(res.report.read, 'word') + '.');

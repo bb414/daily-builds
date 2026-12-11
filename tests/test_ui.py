@@ -81,6 +81,18 @@ class AppTest(unittest.TestCase):
         page.wait_for_timeout(200)
         self.assertEqual(page.evaluate('HacekApp.project.cards.length'), 27, 'deck kept in this browser')
 
+    def test_ods_workbook_upload(self):
+        page = self.open()
+        page.set_input_files('#file-input', str(SAMPLES / 'hsk-list.ods'))
+        page.wait_for_selector('.source[data-source="hsk-list.ods"]')
+        text = page.inner_text('.source[data-source="hsk-list.ods"]')
+        self.assertIn('OpenDocument spreadsheet', text)
+        self.assertIn('Read 2 sheets', text)
+        self.assertEqual(page.evaluate("HacekApp.project.cards.filter(c => c.lang === 'sk').length"), 4)
+        page.set_input_files('#file-input', str(ROOT / 'tests' / 'fixtures' / 'anki-exported-slovak.apkg'))
+        page.wait_for_timeout(150)
+        self.assertIn('Python companion', page.inner_text('#toast'))
+
     def test_drill_marks_an_accent_slip(self):
         page = self.open()
         page.click('#tab-drill')

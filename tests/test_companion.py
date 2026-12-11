@@ -59,6 +59,62 @@ class FolderImportTest(unittest.TestCase):
         self.assertIn('merged a saved deck', lines[0])
 
 
+class MoreFormatsTest(unittest.TestCase):
+    def test_ods_and_pleco_xml_in_a_folder(self):
+        project = M.empty_project(TODAY)
+        reports = import_paths(project, [SAMPLES / 'hsk-list.ods', SAMPLES / 'pleco-flashcards.xml'], TODAY, log=quiet)
+        self.assertEqual([r['label'] for r in reports], ['OpenDocument spreadsheet (.ods)', 'Pleco flashcard export (XML)'])
+        self.assertEqual(reports[0]['sheets'], [{'name': 'HSK 2', 'rows': 5}, {'name': 'Slovenčina', 'rows': 4}])
+        self.assertEqual(reports[1]['problems'][0]['reason'], 'Card 5 has no headword')
+        by = {c['term']: c for c in project['cards']}
+        self.assertEqual((by['rýchlik']['lang'], by['rýchlik']['notes']), ('sk', 'm.'))
+        self.assertEqual(by['火车站']['reading'], 'huǒchēzhàn')
+
+    def make_vocab_db(self, path):
+        db = sqlite3.connect(path)
+        db.executescript("""
+            CREATE TABLE WORDS (id TEXT PRIMARY KEY NOT NULL UNIQUE, word TEXT, stem TEXT, lang TEXT, category INTEGER DEFAULT 0, timestamp INTEGER DEFAULT 0, profileid TEXT);
+            CREATE TABLE LOOKUPS (id TEXT PRIMARY KEY NOT NULL, word_key TEXT, book_key TEXT, dict_key TEXT, pos TEXT, usage TEXT, timestamp INTEGER DEFAULT 0);
+            CREATE TABLE BOOK_INFO (id TEXT PRIMARY KEY NOT NULL UNIQUE, asin TEXT, guid TEXT, lang TEXT, title TEXT, authors TEXT);
+            INSERT INTO BOOK_INFO VALUES ('b1', 'X', 'g', 'cs', 'Povídky z jedné kapsy', 'Karel Čapek');
+            INSERT INTO WORDS VALUES ('cs:babičkou', 'babičkou', 'babička', 'cs', 0, 1, '');
+            INSERT INTO WORDS VALUES ('cs:řekou', 'řekou', 'řeka', 'cs', 0, 2, '');
+            INSERT INTO WORDS VALUES ('de:Haus', 'Haus', 'Haus', 'de', 0, 3, '');
+            INSERT INTO LOOKUPS VALUES ('l1', 'cs:babičkou', 'b1', '', '', 'Šel s babičkou do lesa.', 1);
+            INSERT INTO LOOKUPS VALUES ('l2', 'cs:babičkou', 'b1', '', '', 'Za babičkou přišel host.', 5);
+            INSERT INTO LOOKUPS VALUES ('l3', 'cs:řekou', 'b1', '', '', 'Nad řekou byl most.', 2);
+        """)
+        db.commit()
+        db.close()
+
+    def test_kindle_lookups_become_a_list_to_fill_in(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, 'vocab.db')
+            self.make_vocab_db(db)
+            from hacek.deckops import kindle_words
+            words = kindle_words(db, 'cs', sample_deck())
+            self.assertEqual([w['word'] for w in words], ['babička'])  # řeka is already in the deck
+            self.assertEqual((words[0]['n'], words[0]['book']), (2, 'Povídky z jedné kapsy'))
+            out = os.path.join(d, 'k.csv')
+            with redirect_stdout(io.StringIO()):
+                main(['--today', TODAY, 'kindle', db, '-o', out, '--deck', str(SAMPLES / 'sample-deck.hacek.json')])
+            text = Path(out).read_text(encoding='utf-8-sig')
+            self.assertIn('babička,,Seen in Povídky z jedné kapsy: Šel s babičkou do lesa.', text)
+            self.assertIn('Haus', text)
+            filled = text.replace('babička,,', 'babička,grandmother,')
+            project = M.empty_project(TODAY)
+            res = M.import_text(project, 'k.csv', filled, {'today': TODAY})
+            self.assertEqual(res['report']['added'], 1)
+
+    def test_not_a_kindle_database(self):
+        from hacek.deckops import kindle_words
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.db')
+            Path(p).write_bytes(b'not sqlite at all' * 10)
+            with self.assertRaises(ValueError):
+                kindle_words(p)
+
+
 class ApkgTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
