@@ -9,6 +9,7 @@
     python -m hacek coverage deck.hacek.json article.txt            words in a text that are not in your deck yet
     python -m hacek kindle vocab.db -o kindle-words.csv             words you looked up on a Kindle, to give meanings
     python -m hacek plan deck.hacek.json --by 2027-03-20 [-o plan.ics]  new words a day to be ready by a date
+    python -m hacek weekly deck.hacek.json --inbox ~/Downloads/vocab  the weekly routine: new files in, fixes, report, reminders
     python -m hacek summary deck.hacek.json                         today's summary, ready to paste
     python -m hacek template -o words.csv                           an empty list to fill in
 
@@ -258,6 +259,47 @@ def cmd_plan(args):
         print(f'Set {args.deck} to {plan["perDay"]} new words a day.')
 
 
+def cmd_weekly(args):
+    """The routine that comes round every week, in one command (it suits a scheduled job)."""
+    import hashlib
+    from .deckops import files_in
+    deck_path = Path(args.deck)
+    project = load(args.deck) if deck_path.exists() else M.empty_project(args.today)
+    out_dir = Path(args.out) if args.out else deck_path.resolve().parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    seen = {s.get('sha1') for s in project['sources'] if s.get('sha1')}
+    try:
+        files = files_in([args.inbox]) if args.inbox else []
+    except FileNotFoundError as exc:
+        sys.exit(f'No inbox folder at {exc}.')
+    fresh = []
+    for f in files:
+        if f.resolve() == deck_path.resolve() or f.suffix.lower() == '.json' and 'hacek' in f.name.lower():
+            continue
+        digest = hashlib.sha1(f.read_bytes()).hexdigest()
+        if digest not in seen:
+            fresh.append((f, digest))
+    added = 0
+    print(f'{len(fresh)} new or changed file{"" if len(fresh) == 1 else "s"} in {args.inbox}.' if args.inbox else 'No inbox given.')
+    for f, digest in fresh:
+        before = len(project['cards'])
+        reports = import_paths(project, [f], args.today, None)
+        for r in reports:
+            r['sha1'] = digest
+        added += len(project['cards']) - before
+    fixes = M.apply_safe_fixes(project) if not args.no_fix else 0
+    save(project, args.deck)
+    report_path = out_dir / 'hacek-report.html'
+    report_path.write_text(build_report(project, args.today, 7), encoding='utf-8')
+    ics = M.to_ics(project, args.today, {'time': args.time} if args.time else None)
+    (out_dir / 'hacek-reminders.ics').write_bytes(ics['text'].encode('utf-8'))
+    a = M.analyse(project, args.today)
+    issues = [i for i in M.run_checks(project) if i['severity'] == 'check']
+    print(f'{added} new words; {fixes} safe fixes made; {len(issues)} cards to check by hand.')
+    print(f'{a["dueToday"]} reviews and {a["newToday"]} new words waiting today; {len(a["leeches"])} stubborn words.')
+    print(f'Wrote {report_path} and {out_dir / "hacek-reminders.ics"} ({ics["events"]} reminders). Deck saved to {args.deck}.')
+
+
 def cmd_summary(args):
     print(M.session_summary(load(args.deck), args.date or args.today))
 
@@ -334,6 +376,13 @@ def build_parser():
     s.add_argument('-o', '--output', help='write the plan as a calendar (.ics)')
     s.add_argument('--apply', action='store_true', help='set the deck to the planned new words a day')
     s.set_defaults(func=cmd_plan)
+    s = sub.add_parser('weekly', help='new files from an inbox folder, safe fixes, report and reminders in one go')
+    s.add_argument('deck')
+    s.add_argument('--inbox', help='folder where you drop this week\'s exports')
+    s.add_argument('--out', help='folder for the report and reminders (default: next to the deck)')
+    s.add_argument('--time', help='reminder time, HH:MM')
+    s.add_argument('--no-fix', action='store_true', help='do not make the safe fixes')
+    s.set_defaults(func=cmd_weekly)
     s = sub.add_parser('summary', help="today's summary, ready to paste")
     s.add_argument('deck')
     s.add_argument('--date')

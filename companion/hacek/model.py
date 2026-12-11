@@ -2715,13 +2715,15 @@ def build_queue(project, today):
 
 # Record an answer: new memory state for the card, plus one line in the review log.
 # Extra practice (weak letters, stubborn words) is logged for Patterns but leaves the schedule alone.
-def grade_item(project, item, grade, today, mark=None, typed=UNDEF, practice=False):
+def grade_item(project, item, grade, today, mark=None, typed=UNDEF, practice=False, mode=None):
     prev = get_state(project, item['id'], item['dir'])
     before = prev.get('st') if prev else 'new'
     if practice:
         pe = {'t': today, 'c': item['id'], 'd': 'r' if item['dir'] == 'recall' else 'p', 'g': grade,
               'v': mark.get('verdict', UNDEF) if js_truthy(mark) else 'self', 'st': 'p'}
         pe = _clean(pe)
+        if mode:
+            pe['m'] = mode
         if typed is not UNDEF and typed is not None and js_trim(js_str(typed)):
             pe['a'] = js_slice(squash(typed), 0, 80)
         if js_truthy(mark) and item['dir'] == 'produce' and js_truthy(mark.get('matched')):

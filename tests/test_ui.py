@@ -154,6 +154,38 @@ class AppTest(unittest.TestCase):
         page.click('#plan button[type=submit]')
         self.assertTrue(page.is_visible('#plan .result'))
 
+    def test_dictation_with_a_voice(self):
+        ctx = _browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        page.add_init_script("""(() => {
+          window.__spoken = [];
+          const voices = [{ name: 'A', lang: 'cs-CZ', localService: true }, { name: 'B', lang: 'zh-CN', localService: true }];
+          window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+          Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => voices, speak: u => window.__spoken.push([u.text, u.lang]), cancel: () => {}, addEventListener: () => {} } });
+        })();""")
+        page.goto(APP)
+        page.click('#tab-drill')
+        page.click('#view-drill [data-act=practice][data-kind=listen]')
+        first = page.evaluate('window.__spoken[0]')
+        card = page.evaluate('HacekApp.session.cur.card')
+        self.assertIn(card['lang'], ('cs', 'zh'))
+        self.assertEqual(first[1], 'cs-CZ' if card['lang'] == 'cs' else 'zh-CN')
+        self.assertTrue(page.is_visible('.big-hear'))
+        page.fill('#answer', card['reading'] if card['lang'] == 'zh' else card['term'])
+        page.press('#answer', 'Enter')
+        self.assertIn('It means:', page.inner_text('.verdict'))
+        page.click('#suggested')
+        entry = page.evaluate('HacekApp.project.log[HacekApp.project.log.length - 1]')
+        self.assertEqual((entry['st'], entry['m']), ('p', 'listen'))
+        self.assertEqual(len(page.evaluate('window.__spoken')), 2)
+
+    def test_no_voice_explains_itself(self):
+        page = self.open()
+        page.click('#tab-drill')
+        self.assertEqual(page.query_selector_all('#view-drill [data-kind=listen]'), [])
+        self.assertIn('voice', page.inner_text('#view-drill .flash'))
+
     def test_exports_download_real_files(self):
         page = self.open()
         page.click('#tab-out')

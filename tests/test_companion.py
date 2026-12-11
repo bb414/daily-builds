@@ -325,6 +325,27 @@ class CommandLineTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.run_cli('plan', str(SAMPLES / 'sample-deck.hacek.json'), '--by', '2020-01-01')
 
+    def test_weekly_routine_only_reads_new_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            inbox = Path(d) / 'inbox'
+            inbox.mkdir()
+            (inbox / 'quizlet.txt').write_bytes((SAMPLES / 'quizlet-czech-lessons.txt').read_bytes())
+            deck = os.path.join(d, 'deck.hacek.json')
+            code, out = self.run_cli('weekly', deck, '--inbox', str(inbox))
+            self.assertIn('1 new or changed file in', out)
+            self.assertIn('102 new words', out)
+            self.assertTrue((Path(d) / 'hacek-report.html').exists())
+            self.assertTrue((Path(d) / 'hacek-reminders.ics').read_bytes().startswith(b'BEGIN:VCALENDAR'))
+            code, out = self.run_cli('weekly', deck, '--inbox', str(inbox))
+            self.assertIn('0 new or changed files', out)
+            (inbox / 'excel.csv').write_bytes((SAMPLES / 'slovicka-excel.csv').read_bytes())
+            code, out = self.run_cli('weekly', deck, '--inbox', str(inbox))
+            self.assertIn('1 new or changed file in', out)
+            self.assertIn('safe fixes made', out)
+            saved = json.loads(Path(deck).read_text(encoding='utf-8'))
+            self.assertEqual(len([s for s in saved['sources'] if s.get('sha1')]), 2)
+            self.assertFalse(any(c['term'] == 'dekuji' for c in saved['cards']))  # merged into děkuji by the safe fixes
+
     def test_template_and_summary(self):
         with tempfile.TemporaryDirectory() as d:
             t = os.path.join(d, 't.csv')

@@ -502,6 +502,41 @@
     toast('Saved ' + c.term + '.');
   }
 
+  // ---------------------------------------------------------------- listening: the browser's own voices, offline on most systems
+  const SPEECH = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
+  const VOICE_LANG = { cs: 'cs', sk: 'sk', zh: 'zh', de: 'de', fr: 'fr', es: 'es', pl: 'pl', it: 'it', ru: 'ru', uk: 'uk', hu: 'hu', pt: 'pt', ja: 'ja' };
+  let voices = [];
+  function loadVoices() { if (!SPEECH) return; try { voices = window.speechSynthesis.getVoices() || []; } catch (e) { voices = []; } }
+  function voiceFor(lang) {
+    const want = VOICE_LANG[lang];
+    if (!want) return null;
+    const list = voices.filter(v => String(v.lang || '').toLowerCase().replace('_', '-').split('-')[0] === want);
+    if (lang === 'zh') return list.find(v => /cn|hans/i.test(v.lang)) || list[0] || null;
+    return list.find(v => v.localService) || list[0] || null;
+  }
+  function speak(text, lang) {
+    const v = voiceFor(lang);
+    if (!v) return false;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = v; u.lang = v.lang; u.rate = 0.85;
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch (e) { return false; }
+  }
+  function sayable(card) { return H.termAlts(card.term)[0] || card.term; }
+  function speakableLangs() { return Array.from(new Set(project.cards.map(c => c.lang))).filter(l => voiceFor(l)); }
+  const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  function hearButton(card, label) {
+    if (!voiceFor(card.lang)) return '';
+    return '<button type="button" class="hear" data-act="hear" data-id="' + card.id + '" aria-label="' + esc(label || 'Hear it') + '" title="' + esc(label || 'Hear it') + '">' + SPEAKER + '</button>';
+  }
+  if (SPEECH) {
+    loadVoices();
+    try { window.speechSynthesis.addEventListener('voiceschanged', () => { const had = voices.length; loadVoices(); if (voices.length !== had && !(session && !session.finished)) render(); }); } catch (e) { /* older browsers */ }
+  }
+
   // ---------------------------------------------------------------- 3. drill
   function askFor(card, dir) {
     if (dir === 'recall') return 'What does it mean?';
@@ -516,7 +551,16 @@
 
   function startSession(kind) {
     let queue;
-    if (kind === 'letters' || kind === 'leeches') {
+    if (kind === 'listen') {
+      const langs = speakableLangs();
+      if (!langs.length) { toast('This device has no voice for ' + Array.from(new Set(project.cards.map(c => H.langName(c.lang)))).join(', ') + '. Add one in your system\u2019s speech settings, then reload.'); return; }
+      const a = derived().analysis;
+      const weak = a.letters.filter(L => L.slips > 0).slice(0, 4).map(L => L.letter);
+      const pool = project.cards.filter(c => !c.suspended && langs.includes(c.lang) && (c.lang !== 'zh' || c.reading));
+      const score = c => (weak.some(w => H.clusters(c.term.toLowerCase()).includes(w)) ? 0 : 1) + ((project.states[c.id] || {}).recall ? 0 : 2);
+      const picked = pool.slice().sort((x, y) => score(x) - score(y) || (H.fnv1a(x.id + TODAY) < H.fnv1a(y.id + TODAY) ? -1 : 1)).slice(0, 20);
+      queue = picked.map(c => ({ id: c.id, dir: 'produce', kind: 'practice', mode: 'listen' }));
+    } else if (kind === 'letters' || kind === 'leeches') {
       const a = derived().analysis;
       let ids = [];
       if (kind === 'letters') H.practiceSets(project, a, 3).forEach(s => s.words.forEach(w => { const c = project.cards.find(x => x.term === w && !x.suspended); if (c && !ids.includes(c.id)) ids.push(c.id); }));
@@ -538,13 +582,14 @@
     session.cur = { item, card, typed: '', mark: null, hinted: false, retried: false };
     session.answered = false;
     render();
+    if (item.mode === 'listen') speak(sayable(card), card.lang);
   }
   function renderDrill() {
     const a = derived().analysis;
     let h = '<div class="view-head"><div><h2>Drill</h2>';
     if (!session) h += '<p class="result">' + (a.dueToday + a.newToday ? '<em>' + (a.dueToday + a.newToday) + '</em> waiting today: ' + plural(a.dueToday, 'review') + ' and ' + plural(a.newToday, 'new word') : 'Nothing waiting today') + '</p><p>Type each answer. Missing háčky, mixed-up tones and small typos are marked as slips, not as wrong, and Patterns keeps count of them.</p>';
     else if (session.finished) h += '<p class="result">Drill finished</p>';
-    else h += '<p class="result">' + esc(session.kind === 'due' ? 'Today’s drill' : session.kind === 'letters' ? 'Practising your weak letters' : 'Practising stubborn words') + '</p>' + (session.kind !== 'due' ? '<p>Practice answers count in Patterns but do not move the schedule.</p>' : '');
+    else h += '<p class="result">' + esc(session.kind === 'due' ? 'Today’s drill' : session.kind === 'letters' ? 'Practising your weak letters' : session.kind === 'listen' ? 'Dictation: hear it, write it' : 'Practising stubborn words') + '</p>' + (session.kind !== 'due' ? '<p>Practice answers count in Patterns but do not move the schedule.</p>' : '');
     h += '</div></div>';
     h += '<div class="drill-wrap"><div>';
     if (!session) h += renderDrillStart(a);
@@ -613,7 +658,11 @@
       const next = a.forecast.find(f => f.due > 0 && f.date > TODAY);
       h += '<p class="flash-ask">All done for today</p><p class="prompt meaning">' + (next ? plural(next.due, 'word') + ' come back ' + (H.dayNum(next.date) - H.dayNum(TODAY) === 1 ? 'tomorrow' : 'on ' + LONG(next.date)) : 'Bring in some words to start') + '</p>';
     }
-    if (a.letters.some(L => L.slips > 0)) h += '<div class="flash-foot"><span>Want more?</span><button type="button" class="btn link" data-act="practice" data-kind="letters">Practise your weak letters</button></div>';
+    const can = speakableLangs();
+    h += '<div class="flash-foot"><span>Want more?</span><span class="row" style="gap:4px 16px">'
+      + (a.letters.some(L => L.slips > 0) ? '<button type="button" class="btn link" data-act="practice" data-kind="letters">Practise your weak letters</button>' : '')
+      + (can.length ? '<button type="button" class="btn link" data-act="practice" data-kind="listen">Dictation: hear a word, write it</button>' : '') + '</span></div>';
+    if (!can.length) h += '<p class="prompt-note" style="margin-top:6px">' + (SPEECH ? 'Dictation needs a Czech, Slovak or Chinese voice on this device. Add one in your system\u2019s speech settings and reload to hear words aloud.' : 'This browser cannot speak, so dictation is not available here.') + '</p>';
     h += '</div>';
     return h;
   }
@@ -630,9 +679,10 @@
     const left = session.queue.length - session.pos;
     let h = '<div class="journey" aria-live="polite"><span>' + (session.pos + 1) + ' of ' + session.queue.length + '</span><div class="track" aria-hidden="true"><span style="width:' + pct(session.pos, session.queue.length) + '%"></span></div><span>' + left + ' left</span></div>';
     h += '<div class="flash" id="flash"><div class="flash-top"><span>' + langTag(card.lang) + (item.kind === 'new' ? 'New word' : item.kind === 'practice' ? 'Practice' : item.kind === 'review' ? 'Review' : 'Still learning') + '</span><span>' + esc(card.tags.slice(0, 2).join(', ')) + '</span></div>';
-    h += '<p class="flash-ask">' + esc(askFor(card, item.dir)) + '</p>' + promptHtml(card, item.dir);
+    if (item.mode === 'listen') h += '<p class="flash-ask">Write what you hear' + (isZh(card) ? ', in pinyin with tones' : '') + '</p><div class="listen-row"><button type="button" class="hear big-hear" data-act="hear" data-id="' + card.id + '" aria-label="Play the word again">' + SPEAKER + '<span>Play it again</span></button></div>';
+    else h += '<p class="flash-ask">' + esc(askFor(card, item.dir)) + '</p>' + promptHtml(card, item.dir).replace('</p>', (item.dir === 'recall' ? hearButton(card) : '') + '</p>');
     const hint = session.cur.hinted ? hintText(card, item.dir) : '';
-    h += '<p class="prompt-note">' + esc([item.dir === 'produce' && card.notes ? card.notes : '', hint].filter(Boolean).join(' · ')) + '</p>';
+    h += '<p class="prompt-note">' + esc([item.dir === 'produce' && card.notes && item.mode !== 'listen' ? card.notes : '', hint].filter(Boolean).join(' \u00b7 ')) + '</p>';
     if (!session.answered) {
       const ph = item.dir === 'recall' ? 'Type the meaning' : (isZh(card) && project.settings.zhAnswer !== 'hanzi' && card.reading ? 'e.g. xie4xie5 or xièxie' : 'Type it in ' + H.langName(card.lang));
       h += '<form class="answer-row" data-act="answer"><label class="sr" for="answer">Your answer</label><input class="answer" id="answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '" placeholder="' + esc(ph) + '" value="' + esc(session.cur.typed) + '"><button type="submit" class="btn brass big">Check</button></form>';
@@ -671,7 +721,8 @@
   }
   function renderVerdict(card, item, mark) {
     const [label, cls] = VERDICT[mark.verdict] || ['Checked', 'near'];
-    let h = '<div class="verdict" aria-live="assertive"><span class="stamp ' + cls + '">' + esc(label) + '</span><div><div class="diff" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '">' + diffHtml(card, item, mark) + '</div>';
+    let h = '<div class="verdict" aria-live="assertive"><span class="stamp ' + cls + '">' + esc(label) + '</span><div><div class="diff" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '">' + diffHtml(card, item, mark) + (item.dir === 'produce' ? hearButton(card, 'Hear it said') : '') + '</div>';
+    if (item.mode === 'listen') h += '<div class="typed">It means: ' + esc(card.meaning) + '</div>';
     if (session.cur.typed && mark.verdict !== 'right') h += '<div class="typed">You wrote: <s>' + esc(session.cur.typed) + '</s></div>';
     h += '</div>';
     const notes = (mark.notes || []).slice();
@@ -705,7 +756,7 @@
   }
   function grade(g) {
     const { item, mark, typed } = session.cur;
-    const res = H.gradeItem(project, item, g, TODAY, mark, typed, item.kind === 'practice');
+    const res = H.gradeItem(project, item, g, TODAY, mark, typed, item.kind === 'practice', item.mode);
     session.results.push({ item, g, verdict: mark ? mark.verdict : 'self' });
     session.pos++;
     const key = item.id + item.dir;
@@ -931,6 +982,7 @@
       case 'suspend': { const c = cardById(id); if (c) { c.suspended = !c.suspended; ui.editing = null; changed(); render(); toast(c.suspended ? c.term + ' is left out of drills for now.' : c.term + ' is back in your drills.'); } break; }
       case 'delete': { const c = cardById(id); if (c && confirm('Delete "' + c.term + '" and its answers?')) { project.cards = project.cards.filter(x => x.id !== id); delete project.states[id]; project.log = project.log.filter(x => x.c !== id); ui.editing = null; changed(); render(); toast('Deleted ' + c.term + '.'); } break; }
       case 'show-all': ui.showAll = true; render(); break;
+      case 'hear': { const c = cardById(id); if (c && !speak(sayable(c), c.lang)) toast('No ' + H.langName(c.lang) + ' voice on this device.'); if (session && session.cur && session.cur.item.mode === 'listen') { const a = $('#answer'); if (a) a.focus({ preventScroll: true }); } break; }
       case 'reading-find': readingFind(); break;
       case 'reading-add': readingAdd(); break;
       case 'plan-use': if (ui.plan && !ui.plan.error) { project.settings.newPerDay = ui.plan.perDay; project.settings.tags = ui.plan.tag ? [ui.plan.tag] : []; project.settings.langs = ui.plan.lang ? [ui.plan.lang] : []; changed(); render(); toast('Drills now bring in ' + plural(ui.plan.perDay, 'new word') + ' a day' + (ui.plan.tag ? ' from \u201c' + ui.plan.tag + '\u201d' : '') + '. Change it any time under Drill settings.'); } break;
@@ -1039,6 +1091,7 @@
     if (view !== 'drill' || !session || session.finished || !session.answered || !session.cur.mark || session.cur.mark.retry) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (/^[1-4]$/.test(e.key)) { e.preventDefault(); grade(+e.key); }
+    if (e.key === 'h' || e.key === 'H') { const c = session.cur.card; speak(sayable(c), c.lang); }
   });
 
   function insertAtCursor(ch) {

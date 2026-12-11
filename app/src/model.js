@@ -1616,11 +1616,12 @@ const Hacek = (function () {
 
   // Record an answer: new memory state for the card, plus one line in the review log.
   // Extra practice (weak letters, stubborn words) is logged for Patterns but leaves the schedule alone.
-  function gradeItem(project, item, grade, today, mark, typed, practice) {
+  function gradeItem(project, item, grade, today, mark, typed, practice, mode) {
     const prev = getState(project, item.id, item.dir);
     const before = prev ? prev.st : 'new';
     if (practice) {
       const pe = { t: today, c: item.id, d: item.dir === 'recall' ? 'r' : 'p', g: grade, v: mark ? mark.verdict : 'self', st: 'p' };
+      if (mode) pe.m = mode;
       if (typed !== undefined && typed !== null && String(typed).trim()) pe.a = squash(typed).slice(0, 80);
       if (mark && item.dir === 'produce' && mark.matched) pe.e = mark.matched;
       if (mark && mark.slips && mark.slips.length) pe.sl = mark.slips;
