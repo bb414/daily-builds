@@ -137,7 +137,7 @@ class SampleImportTest(unittest.TestCase):
         self.assertEqual(rep['problems'][0]['reason'], 'No meaning given for "nádraží"')
         self.assertEqual(self.find('pátek')['meaning'], 'Friday')
         self.assertEqual(self.find('mäso')['lang'], 'sk')
-        self.assertEqual((self.find('stůl')['notes'], self.find('stůl')['tags']), ('m.', ['6']))
+        self.assertEqual((self.find('stůl')['notes'], self.find('stůl')['tags']), ('m.', ['Lekce 6']))
 
     def test_typed_notes(self):
         rep = self.reports['notebook-paste.txt']

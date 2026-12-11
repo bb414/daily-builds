@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Háček: drill your own word lists</title>
+<meta name="description" content="Bring in the words you collected in Quizlet, Anki, Pleco, Google Translate or a spreadsheet, drill them with marking that understands accents and tones, and see the slips you keep making. Works offline; nothing leaves your device.">
+<meta name="color-scheme" content="dark">
+<style>
+/*{{FONTS}}*/
+/*{{STYLE}}*/
+</style>
+</head>
+<body>
+<a class="skip" href="#views">Skip to the tool</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#top" aria-label="Háček, back to the top">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="34" height="24" rx="4" class="bm-card"/><path d="M12 4 L20 12 L28 4" class="bm-caron"/><text x="20" y="28" class="bm-letter">č</text></svg>
+      <span>Háček</span>
+    </a>
+    <p class="bar-deck" id="deck-name">Sample deck (invented learner)</p>
+    <div class="bar-actions">
+      <button type="button" class="btn quiet" id="open-deck">Open a deck</button>
+      <button type="button" class="btn quiet" id="save-deck">Save deck</button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <h1 class="title" id="hero-title" aria-label="Háček"><span aria-hidden="true">Há<span class="c-hook">c<svg class="caron" viewBox="0 0 100 60"><path d="M8 6 L50 50 L92 6" /></svg></span>ek</span></h1>
+      <p class="lede" id="hero-fact">Over 20 days of drills, the sample learner left the háček off <b class="hl">ř</b> in <b>10 of 37</b> answers that needed one.</p>
+      <div class="hero-cta">
+        <button type="button" class="btn brass big" id="cta-own">Drill your own words</button>
+        <button type="button" class="btn link" id="cta-open">Open a saved deck</button>
+      </div>
+      <p class="fine">The learner and their drill history are invented. Anything you load stays on this device.</p>
+    </div>
+    <div class="hero-scene" aria-hidden="true"><!--{{SCENE}}--></div>
+  </section>
+
+  <nav class="route" aria-label="Steps of the job">
+    <div class="route-in" role="tablist" id="route">
+      <button type="button" role="tab" class="stop" id="tab-in" aria-controls="view-in" data-view="in"><span class="stop-dot"></span><span class="stop-name">Words in</span><span class="stop-note" data-note="in">7 files, 237 words</span></button>
+      <button type="button" role="tab" class="stop" id="tab-check" aria-controls="view-check" data-view="check"><span class="stop-dot"></span><span class="stop-name">Check</span><span class="stop-note" data-note="check">3 fixes to look at</span></button>
+      <button type="button" role="tab" class="stop" id="tab-drill" aria-controls="view-drill" data-view="drill"><span class="stop-dot"></span><span class="stop-name">Drill</span><span class="stop-note" data-note="drill">88 waiting today</span></button>
+      <button type="button" role="tab" class="stop" id="tab-patterns" aria-controls="view-patterns" data-view="patterns"><span class="stop-dot"></span><span class="stop-name">Patterns</span><span class="stop-note" data-note="patterns">ř slips most</span></button>
+      <button type="button" role="tab" class="stop" id="tab-out" aria-controls="view-out" data-view="out"><span class="stop-dot"></span><span class="stop-name">Take away</span><span class="stop-note" data-note="out">Anki, Quizlet, print</span></button>
+    </div>
+  </nav>
+
+  <div id="views" class="views">
+    <noscript><p class="noscript">Háček needs JavaScript switched on to read your files and run drills. Everything runs on this page; nothing is sent anywhere.</p></noscript>
+    <section class="view" id="view-in" role="tabpanel" aria-labelledby="tab-in" tabindex="-1"></section>
+    <section class="view" id="view-check" role="tabpanel" aria-labelledby="tab-check" tabindex="-1"></section>
+    <section class="view" id="view-drill" role="tabpanel" aria-labelledby="tab-drill" tabindex="-1"></section>
+    <section class="view" id="view-patterns" role="tabpanel" aria-labelledby="tab-patterns" tabindex="-1"></section>
+    <section class="view" id="view-out" role="tabpanel" aria-labelledby="tab-out" tabindex="-1"></section>
+  </div>
+</main>
+
+<footer class="foot">
+  <p>Háček works offline in this one file. Your word lists, answers and decks are read and kept on this device only. Scheduling uses the FSRS-5 memory model with its published default parameters.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file-input" multiple hidden accept=".txt,.csv,.tsv,.tab,.xlsx,.json,.md,text/plain,text/csv">
+<input type="file" id="deck-input" hidden accept=".json,application/json">
+<script type="application/json" id="sample-data">{{SAMPLE}}</script>
+<script>
+/*{{MODEL}}*/
+/*{{UI}}*/
+</script>
+</body>
+</html>

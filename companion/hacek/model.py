@@ -1237,7 +1237,9 @@ def entries_from_table(rows, opts=None):
             meaning = ', '.join(x for x in cells[1:] if x)
         reading = '' if ri is None else _cell(cells, ri)
         notes = '; '.join(x for x in (cells[i] if i < len(cells) else None for i in idx('notes')) if x)
-        tags = [t for i in idx('tags') for t in split_tags(cells[i] if i < len(cells) else None)]
+        # A lesson column holding bare numbers ("Lekce: 4") becomes "Lekce 4".
+        tags = [(squash(header[i]) + ' ' + t if re.match(r'^\d{1,3}$', t) and header and i < len(header) and squash(header[i]) else t)
+                for i in idx('tags') for t in split_tags(cells[i] if i < len(cells) else None)]
         lang = (li is not None and lang_from_name(_cell(cells, li))) or (ti is not None and roles[ti].get('lang')) or None
         if not term and not meaning:
             continue
@@ -2609,9 +2611,22 @@ def build_queue(project, today):
 
 
 # Record an answer: new memory state for the card, plus one line in the review log.
-def grade_item(project, item, grade, today, mark=None, typed=UNDEF):
+# Extra practice (weak letters, stubborn words) is logged for Patterns but leaves the schedule alone.
+def grade_item(project, item, grade, today, mark=None, typed=UNDEF, practice=False):
     prev = get_state(project, item['id'], item['dir'])
     before = prev.get('st') if prev else 'new'
+    if practice:
+        pe = {'t': today, 'c': item['id'], 'd': 'r' if item['dir'] == 'recall' else 'p', 'g': grade,
+              'v': mark.get('verdict', UNDEF) if js_truthy(mark) else 'self', 'st': 'p'}
+        pe = _clean(pe)
+        if typed is not UNDEF and typed is not None and js_trim(js_str(typed)):
+            pe['a'] = js_slice(squash(typed), 0, 80)
+        if js_truthy(mark) and item['dir'] == 'produce' and js_truthy(mark.get('matched')):
+            pe['e'] = mark['matched']
+        if js_truthy(mark) and mark.get('slips'):
+            pe['sl'] = mark['slips']
+        project['log'].append(pe)
+        return {'state': prev, 'requeue': False}
     nxt = review_state(to_days(prev), grade, day_num(today), project['settings'].get('retention'))
     if not js_truthy(project['states'].get(item['id'])):
         project['states'][item['id']] = {}

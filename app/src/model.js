@@ -575,7 +575,8 @@ const Hacek = (function () {
       if (twoCols && cells.length > 2) meaning = cells.slice(1).filter(Boolean).join(', ');
       const reading = ri === undefined ? '' : cells[ri] || '';
       const notes = idx('notes').map(i => cells[i]).filter(Boolean).join('; ');
-      const tags = idx('tags').flatMap(i => splitTags(cells[i]));
+      // A lesson column holding bare numbers ("Lekce: 4") becomes "Lekce 4".
+      const tags = idx('tags').flatMap(i => splitTags(cells[i]).map(t => (/^\d{1,3}$/.test(t) && header && squash(header[i] || '') ? squash(header[i]) + ' ' + t : t)));
       const lang = (li !== undefined && langFromName(cells[li] || '')) || (ti !== undefined && roles[ti].lang) || null;
       if (!term && !meaning) return;
       if (!term) { problems.push({ line: r.line, reason: 'No word in the word column', text: r.cells.join(' | ') }); return; }
@@ -1514,9 +1515,18 @@ const Hacek = (function () {
   }
 
   // Record an answer: new memory state for the card, plus one line in the review log.
-  function gradeItem(project, item, grade, today, mark, typed) {
+  // Extra practice (weak letters, stubborn words) is logged for Patterns but leaves the schedule alone.
+  function gradeItem(project, item, grade, today, mark, typed, practice) {
     const prev = getState(project, item.id, item.dir);
     const before = prev ? prev.st : 'new';
+    if (practice) {
+      const pe = { t: today, c: item.id, d: item.dir === 'recall' ? 'r' : 'p', g: grade, v: mark ? mark.verdict : 'self', st: 'p' };
+      if (typed !== undefined && typed !== null && String(typed).trim()) pe.a = squash(typed).slice(0, 80);
+      if (mark && item.dir === 'produce' && mark.matched) pe.e = mark.matched;
+      if (mark && mark.slips && mark.slips.length) pe.sl = mark.slips;
+      project.log.push(pe);
+      return { state: prev, requeue: false };
+    }
     const next = reviewState(toDays(prev), grade, dayNum(today), project.settings.retention);
     project.states[item.id] = project.states[item.id] || {};
     project.states[item.id][item.dir] = toIso(next);
@@ -1818,7 +1828,7 @@ const Hacek = (function () {
     detectFormat, readText, readSheets, xlsxSheets, zipEntries, splitGrammar, mapColumns,
     emptyProject, defaultSettings, entriesToCards, mergeCards, importText, importSheets, cardKey,
     runChecks, applyFix, applySafeFixes, meaningAlts, termAlts, coreMeaning,
-    markAnswer, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,
+    markAnswer, normTarget, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,
     analyse, sessionSummary, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
     serialiseProject, parseProject, rebaseProject, FORMAT_LABELS
   };
