@@ -1,0 +1,16 @@
+#separator:tab
+#html:true
+#notetype column:1
+#deck column:2
+#tags column:5
+Basic (and reversed card)	Czech::Slovesa	<b>dělat / udělat</b>	to do; to make	verbs aspect
+Basic (and reversed card)	Czech::Slovesa	kupovat / koupit	to buy	verbs aspect
+Basic (and reversed card)	Czech::Slovesa	vidět / uvidět [sound:videt.mp3]	to see	verbs aspect
+Basic (and reversed card)	Czech::Slovesa	čekat / počkat	to wait	verbs aspect
+Basic (and reversed card)	Czech::Slovesa	učit se / naučit se	to learn<br><i>učit = to teach</i>	verbs aspect
+Basic (and reversed card)	Czech::Slovesa	zapomenout	to forget&nbsp;(pf.)	verbs
+Basic (and reversed card)	Czech::Slovesa	vracet se / vrátit se	to come back; to return	verbs aspect
+Basic (and reversed card)	Czech::Slovesa	bydlet	to live (somewhere)	verbs
+Basic (and reversed card)	Czech::Slovesa	pracovat	to work	verbs
+Basic (and reversed card)	Czech::Slovesa	potřebovat	to need	verbs
+Basic (and reversed card)	Czech::Slovesa	začít		verbs

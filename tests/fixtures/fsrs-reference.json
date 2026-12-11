@@ -1,0 +1,2387 @@
+{
+ "source": "py-fsrs 3.1.0 (FSRS-5 default parameters, desired retention 0.9)",
+ "cases": [
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     12,
+     3
+    ],
+    [
+     40,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.350979488306093,
+     "difficulty": 5.267035550345074,
+     "scheduled_days": 4,
+     "lapses": 0
+    },
+    {
+     "day": 3,
+     "grade": 3,
+     "state": "review",
+     "stability": 12.484867428959497,
+     "difficulty": 5.220605760453165,
+     "scheduled_days": 12,
+     "lapses": 0
+    },
+    {
+     "day": 12,
+     "grade": 3,
+     "state": "review",
+     "stability": 33.322684010683794,
+     "difficulty": 5.175262427644727,
+     "scheduled_days": 33,
+     "lapses": 0
+    },
+    {
+     "day": 40,
+     "grade": 3,
+     "state": "review",
+     "stability": 88.79913248073217,
+     "difficulty": 5.130980128824006,
+     "scheduled_days": 89,
+     "lapses": 0
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 0.4072,
+     "difficulty": 7.2102,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 0.2070762836105457,
+     "difficulty": 9.198653481986167,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 0.28820442150346737,
+     "difficulty": 9.060223832493856,
+     "scheduled_days": 1,
+     "lapses": 0
+    },
+    {
+     "day": 1,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.3841653789917463,
+     "difficulty": 8.925033436799666,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 5,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 0.7841074010828648,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 5,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.0913042091806486,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 1,
+     "lapses": 1
+    },
+    {
+     "day": 6,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.7535854206665453,
+     "difficulty": 9.689315723069855,
+     "scheduled_days": 2,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     4
+    ],
+    [
+     8,
+     2
+    ],
+    [
+     15,
+     3
+    ],
+    [
+     60,
+     4
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 4,
+     "state": "review",
+     "stability": 15.4722,
+     "difficulty": 3.28285649513529,
+     "scheduled_days": 15,
+     "lapses": 0
+    },
+    {
+     "day": 8,
+     "grade": 2,
+     "state": "review",
+     "stability": 21.353566608590782,
+     "difficulty": 4.32303315513529,
+     "scheduled_days": 21,
+     "lapses": 0
+    },
+    {
+     "day": 15,
+     "grade": 3,
+     "state": "review",
+     "stability": 39.3101506357204,
+     "difficulty": 4.29869302129129,
+     "scheduled_days": 39,
+     "lapses": 0
+    },
+    {
+     "day": 60,
+     "grade": 4,
+     "state": "review",
+     "stability": 325.28527347232904,
+     "difficulty": 3.2347457865792393,
+     "scheduled_days": 325,
+     "lapses": 0
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     9,
+     1
+    ],
+    [
+     9,
+     2
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     11,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 1.1829,
+     "difficulty": 6.508547223894037,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.6463353709670776,
+     "difficulty": 6.433066060841082,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 2,
+     "grade": 2,
+     "state": "review",
+     "stability": 2.7934713717768354,
+     "difficulty": 7.399527817003566,
+     "scheduled_days": 3,
+     "lapses": 0
+    },
+    {
+     "day": 4,
+     "grade": 3,
+     "state": "review",
+     "stability": 6.430366574173936,
+     "difficulty": 7.303197708071848,
+     "scheduled_days": 6,
+     "lapses": 0
+    },
+    {
+     "day": 9,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 1.5969534515792738,
+     "difficulty": 9.289475043689132,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 9,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 1.3435031603460623,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 9,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.8698594757661473,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 2,
+     "lapses": 1
+    },
+    {
+     "day": 11,
+     "grade": 3,
+     "state": "review",
+     "stability": 3.0705799456481553,
+     "difficulty": 9.689315723069855,
+     "scheduled_days": 3,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     6,
+     3
+    ],
+    [
+     9,
+     3
+    ],
+    [
+     14,
+     3
+    ],
+    [
+     23,
+     4
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 0.4072,
+     "difficulty": 7.2102,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 0.3425738466903332,
+     "difficulty": 8.158476821986165,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 0.4767870834174896,
+     "difficulty": 8.044387306337855,
+     "scheduled_days": 1,
+     "lapses": 0
+    },
+    {
+     "day": 2,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 0.3785629139794407,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 2,
+     "grade": 3,
+     "state": "review",
+     "stability": 0.5268759112526168,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 1,
+     "lapses": 1
+    },
+    {
+     "day": 4,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.6899727707931802,
+     "difficulty": 9.689315723069855,
+     "scheduled_days": 2,
+     "lapses": 1
+    },
+    {
+     "day": 6,
+     "grade": 3,
+     "state": "review",
+     "stability": 3.056311347426629,
+     "difficulty": 9.539404577136187,
+     "scheduled_days": 3,
+     "lapses": 1
+    },
+    {
+     "day": 9,
+     "grade": 3,
+     "state": "review",
+     "stability": 5.181730500046426,
+     "difficulty": 9.393001352017366,
+     "scheduled_days": 5,
+     "lapses": 1
+    },
+    {
+     "day": 14,
+     "grade": 3,
+     "state": "review",
+     "stability": 8.779958519553558,
+     "difficulty": 9.250023962366326,
+     "scheduled_days": 9,
+     "lapses": 1
+    },
+    {
+     "day": 23,
+     "grade": 4,
+     "state": "review",
+     "stability": 27.824935717924028,
+     "difficulty": 8.070215583633122,
+     "scheduled_days": 28,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     15,
+     1
+    ],
+    [
+     15,
+     3
+    ],
+    [
+     18,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 1.1829,
+     "difficulty": 6.508547223894037,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.6463353709670776,
+     "difficulty": 6.433066060841082,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 2,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 0.7223694186493321,
+     "difficulty": 8.439704477003566,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 2,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 0.6077231593275084,
+     "difficulty": 9.359210894227848,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 2,
+     "grade": 3,
+     "state": "review",
+     "stability": 0.8458163267873345,
+     "difficulty": 9.217024201289082,
+     "scheduled_days": 1,
+     "lapses": 1
+    },
+    {
+     "day": 3,
+     "grade": 4,
+     "state": "review",
+     "stability": 3.893418795037363,
+     "difficulty": 8.037988016965084,
+     "scheduled_days": 4,
+     "lapses": 1
+    },
+    {
+     "day": 7,
+     "grade": 2,
+     "state": "review",
+     "stability": 5.220011679439644,
+     "difficulty": 8.966894599354266,
+     "scheduled_days": 5,
+     "lapses": 1
+    },
+    {
+     "day": 15,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 1.5894625530597009,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 2
+    },
+    {
+     "day": 15,
+     "grade": 3,
+     "state": "review",
+     "stability": 2.212180591706671,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 2,
+     "lapses": 2
+    },
+    {
+     "day": 18,
+     "grade": 3,
+     "state": "review",
+     "stability": 3.9198404178278774,
+     "difficulty": 9.689315723069855,
+     "scheduled_days": 4,
+     "lapses": 2
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     12,
+     3
+    ],
+    [
+     35,
+     2
+    ],
+    [
+     66,
+     3
+    ],
+    [
+     137,
+     1
+    ],
+    [
+     137,
+     2
+    ],
+    [
+     137,
+     1
+    ],
+    [
+     137,
+     4
+    ],
+    [
+     145,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.350979488306093,
+     "difficulty": 5.267035550345074,
+     "scheduled_days": 4,
+     "lapses": 0
+    },
+    {
+     "day": 5,
+     "grade": 2,
+     "state": "review",
+     "stability": 7.468931854271787,
+     "difficulty": 6.2607824204531655,
+     "scheduled_days": 7,
+     "lapses": 0
+    },
+    {
+     "day": 12,
+     "grade": 3,
+     "state": "review",
+     "stability": 21.548110296005706,
+     "difficulty": 6.191098953800727,
+     "scheduled_days": 22,
+     "lapses": 0
+    },
+    {
+     "day": 35,
+     "grade": 2,
+     "state": "review",
+     "stability": 31.02013497980132,
+     "difficulty": 7.163222740267956,
+     "scheduled_days": 31,
+     "lapses": 0
+    },
+    {
+     "day": 66,
+     "grade": 3,
+     "state": "review",
+     "stability": 71.28903463581138,
+     "difficulty": 7.072422170131851,
+     "scheduled_days": 71,
+     "lapses": 0
+    },
+    {
+     "day": 137,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 5.2708215410159225,
+     "difficulty": 9.064099653336932,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 137,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 4.434296685962904,
+     "difficulty": 9.968995223435012,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 137,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 2.255004121207655,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 137,
+     "grade": 4,
+     "state": "review",
+     "stability": 5.192081001738931,
+     "difficulty": 8.802642181986167,
+     "scheduled_days": 5,
+     "lapses": 1
+    },
+    {
+     "day": 145,
+     "grade": 3,
+     "state": "review",
+     "stability": 12.643450449037195,
+     "difficulty": 8.673479196913856,
+     "scheduled_days": 13,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     7,
+     3
+    ],
+    [
+     34,
+     3
+    ],
+    [
+     125,
+     3
+    ],
+    [
+     394,
+     2
+    ],
+    [
+     770,
+     3
+    ],
+    [
+     1650,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 4,
+     "state": "review",
+     "stability": 7.197984019179336,
+     "difficulty": 4.226858890345074,
+     "scheduled_days": 7,
+     "lapses": 0
+    },
+    {
+     "day": 7,
+     "grade": 3,
+     "state": "review",
+     "stability": 27.364455795685085,
+     "difficulty": 4.204769234297165,
+     "scheduled_days": 27,
+     "lapses": 0
+    },
+    {
+     "day": 34,
+     "grade": 3,
+     "state": "review",
+     "stability": 90.77430418268727,
+     "difficulty": 4.183196476200777,
+     "scheduled_days": 91,
+     "lapses": 0
+    },
+    {
+     "day": 125,
+     "grade": 3,
+     "state": "review",
+     "stability": 268.65575955366995,
+     "difficulty": 4.1621285206438445,
+     "scheduled_days": 269,
+     "lapses": 0
+    },
+    {
+     "day": 394,
+     "grade": 2,
+     "state": "review",
+     "stability": 376.0424890387951,
+     "difficulty": 5.181730215246945,
+     "scheduled_days": 376,
+     "lapses": 0
+    },
+    {
+     "day": 770,
+     "grade": 3,
+     "state": "review",
+     "stability": 879.8835904216571,
+     "difficulty": 5.137296570196332,
+     "scheduled_days": 880,
+     "lapses": 0
+    },
+    {
+     "day": 1650,
+     "grade": 3,
+     "state": "review",
+     "stability": 1921.911589700271,
+     "difficulty": 5.093902672439904,
+     "scheduled_days": 1922,
+     "lapses": 0
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     4
+    ],
+    [
+     15,
+     3
+    ],
+    [
+     77,
+     1
+    ],
+    [
+     77,
+     2
+    ],
+    [
+     77,
+     3
+    ],
+    [
+     86,
+     3
+    ],
+    [
+     111,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 4,
+     "state": "review",
+     "stability": 15.4722,
+     "difficulty": 3.28285649513529,
+     "scheduled_days": 15,
+     "lapses": 0
+    },
+    {
+     "day": 15,
+     "grade": 3,
+     "state": "review",
+     "stability": 59.23496189103684,
+     "difficulty": 3.2828564951352903,
+     "scheduled_days": 59,
+     "lapses": 0
+    },
+    {
+     "day": 77,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 5.305008638370488,
+     "difficulty": 5.36320981513529,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 77,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 4.463057996002026,
+     "difficulty": 6.354706207447291,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 77,
+     "grade": 3,
+     "state": "review",
+     "stability": 6.21159036393235,
+     "difficulty": 6.28282492417919,
+     "scheduled_days": 6,
+     "lapses": 1
+    },
+    {
+     "day": 86,
+     "grade": 3,
+     "state": "review",
+     "stability": 23.864743246088725,
+     "difficulty": 6.212625662939563,
+     "scheduled_days": 24,
+     "lapses": 1
+    },
+    {
+     "day": 111,
+     "grade": 3,
+     "state": "review",
+     "stability": 65.86182897348537,
+     "difficulty": 6.1440690644129425,
+     "scheduled_days": 66,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     20,
+     1
+    ],
+    [
+     20,
+     3
+    ],
+    [
+     24,
+     3
+    ],
+    [
+     33,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 1.5897885015306676,
+     "difficulty": 7.347388870345075,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 4,
+     "state": "review",
+     "stability": 3.6604415033883977,
+     "difficulty": 6.212102152765166,
+     "scheduled_days": 4,
+     "lapses": 0
+    },
+    {
+     "day": 4,
+     "grade": 3,
+     "state": "review",
+     "stability": 12.59757989055357,
+     "difficulty": 6.143557804376626,
+     "scheduled_days": 13,
+     "lapses": 0
+    },
+    {
+     "day": 20,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 2.5609283501012907,
+     "difficulty": 8.156970713740378,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 20,
+     "grade": 3,
+     "state": "review",
+     "stability": 3.564246280568192,
+     "difficulty": 8.04291644102502,
+     "scheduled_days": 4,
+     "lapses": 1
+    },
+    {
+     "day": 24,
+     "grade": 3,
+     "state": "review",
+     "stability": 9.09095003960893,
+     "difficulty": 7.931531038291199,
+     "scheduled_days": 9,
+     "lapses": 1
+    },
+    {
+     "day": 33,
+     "grade": 3,
+     "state": "review",
+     "stability": 20.4020345796139,
+     "difficulty": 7.82275205398135,
+     "scheduled_days": 20,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     7,
+     4
+    ],
+    [
+     63,
+     3
+    ],
+    [
+     237,
+     4
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.350979488306093,
+     "difficulty": 5.267035550345074,
+     "scheduled_days": 4,
+     "lapses": 0
+    },
+    {
+     "day": 7,
+     "grade": 4,
+     "state": "review",
+     "stability": 55.54284555988229,
+     "difficulty": 4.180429100453165,
+     "scheduled_days": 56,
+     "lapses": 0
+    },
+    {
+     "day": 63,
+     "grade": 3,
+     "state": "review",
+     "stability": 173.61525524469218,
+     "difficulty": 4.159425901488727,
+     "scheduled_days": 174,
+     "lapses": 0
+    },
+    {
+     "day": 237,
+     "grade": 4,
+     "state": "review",
+     "stability": 1083.5287016988707,
+     "difficulty": 3.0987375173800564,
+     "scheduled_days": 1084,
+     "lapses": 0
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     7,
+     3
+    ],
+    [
+     8,
+     3
+    ],
+    [
+     10,
+     3
+    ],
+    [
+     14,
+     2
+    ],
+    [
+     19,
+     2
+    ],
+    [
+     28,
+     2
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.350979488306093,
+     "difficulty": 5.267035550345074,
+     "scheduled_days": 4,
+     "lapses": 0
+    },
+    {
+     "day": 5,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 1.4022022671686454,
+     "difficulty": 7.300959080453166,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 5,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.9515556595569947,
+     "difficulty": 7.206935479956727,
+     "scheduled_days": 2,
+     "lapses": 1
+    },
+    {
+     "day": 7,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 0.780909291433811,
+     "difficulty": 9.195465351711904,
+     "scheduled_days": 0,
+     "lapses": 2
+    },
+    {
+     "day": 7,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.0868531473533867,
+     "difficulty": 9.057110304468011,
+     "scheduled_days": 1,
+     "lapses": 2
+    },
+    {
+     "day": 8,
+     "grade": 3,
+     "state": "review",
+     "stability": 2.1991021856239983,
+     "difficulty": 8.921992765329625,
+     "scheduled_days": 2,
+     "lapses": 2
+    },
+    {
+     "day": 10,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.335242504676338,
+     "difficulty": 8.790036976607077,
+     "scheduled_days": 4,
+     "lapses": 2
+    },
+    {
+     "day": 14,
+     "grade": 2,
+     "state": "review",
+     "stability": 5.318786890305495,
+     "difficulty": 9.701345613340637,
+     "scheduled_days": 5,
+     "lapses": 2
+    },
+    {
+     "day": 19,
+     "grade": 2,
+     "state": "review",
+     "stability": 6.017591719505321,
+     "difficulty": 10,
+     "scheduled_days": 6,
+     "lapses": 2
+    },
+    {
+     "day": 28,
+     "grade": 2,
+     "state": "review",
+     "stability": 6.918896133498899,
+     "difficulty": 10,
+     "scheduled_days": 7,
+     "lapses": 2
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     6,
+     3
+    ],
+    [
+     12,
+     3
+    ],
+    [
+     21,
+     1
+    ],
+    [
+     21,
+     2
+    ],
+    [
+     21,
+     2
+    ],
+    [
+     21,
+     3
+    ],
+    [
+     24,
+     2
+    ],
+    [
+     26,
+     3
+    ],
+    [
+     30,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 2.6300450872380146,
+     "difficulty": 6.3072122103450745,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 2.2126342399414036,
+     "difficulty": 7.276618946609165,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 1.1252064719953592,
+     "difficulty": 9.263518225244677,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 0.94662649664123,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.3174948723603892,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 1,
+     "lapses": 0
+    },
+    {
+     "day": 1,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.970991456219018,
+     "difficulty": 9.689315723069855,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 6,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.930621424599195,
+     "difficulty": 9.539404577136187,
+     "scheduled_days": 5,
+     "lapses": 0
+    },
+    {
+     "day": 12,
+     "grade": 3,
+     "state": "review",
+     "stability": 8.790078643888751,
+     "difficulty": 9.393001352017366,
+     "scheduled_days": 9,
+     "lapses": 0
+    },
+    {
+     "day": 21,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 1.9466285214984402,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 21,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 1.6376817796828012,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 21,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 1.3777675513767387,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 21,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.9175479354148492,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 2,
+     "lapses": 1
+    },
+    {
+     "day": 24,
+     "grade": 2,
+     "state": "review",
+     "stability": 2.3297367051084246,
+     "difficulty": 10,
+     "scheduled_days": 2,
+     "lapses": 1
+    },
+    {
+     "day": 26,
+     "grade": 3,
+     "state": "review",
+     "stability": 3.3537702146326063,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 4,
+     "lapses": 1
+    },
+    {
+     "day": 30,
+     "grade": 3,
+     "state": "review",
+     "stability": 5.522225395337656,
+     "difficulty": 9.689315723069855,
+     "scheduled_days": 6,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     8,
+     3
+    ],
+    [
+     19,
+     3
+    ],
+    [
+     38,
+     1
+    ],
+    [
+     38,
+     2
+    ],
+    [
+     38,
+     4
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 0.4072,
+     "difficulty": 7.2102,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 0.2070762836105457,
+     "difficulty": 9.198653481986167,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 0.28820442150346737,
+     "difficulty": 9.060223832493856,
+     "scheduled_days": 1,
+     "lapses": 0
+    },
+    {
+     "day": 2,
+     "grade": 3,
+     "state": "review",
+     "stability": 2.040328516135151,
+     "difficulty": 8.925033436799666,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 4,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.183162211882778,
+     "difficulty": 8.79300649636472,
+     "scheduled_days": 4,
+     "lapses": 0
+    },
+    {
+     "day": 8,
+     "grade": 3,
+     "state": "review",
+     "stability": 8.272859502881298,
+     "difficulty": 8.664068986335952,
+     "scheduled_days": 8,
+     "lapses": 0
+    },
+    {
+     "day": 19,
+     "grade": 3,
+     "state": "review",
+     "stability": 18.609133571292908,
+     "difficulty": 8.538148614041857,
+     "scheduled_days": 19,
+     "lapses": 0
+    },
+    {
+     "day": 38,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 2.878046261714411,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 38,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 2.4212754882815304,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 38,
+     "grade": 4,
+     "state": "review",
+     "stability": 5.574915958889738,
+     "difficulty": 8.802642181986167,
+     "scheduled_days": 6,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     4
+    ],
+    [
+     15,
+     3
+    ],
+    [
+     75,
+     3
+    ],
+    [
+     276,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 4,
+     "state": "review",
+     "stability": 15.4722,
+     "difficulty": 3.28285649513529,
+     "scheduled_days": 15,
+     "lapses": 0
+    },
+    {
+     "day": 15,
+     "grade": 3,
+     "state": "review",
+     "stability": 59.23496189103684,
+     "difficulty": 3.2828564951352903,
+     "scheduled_days": 59,
+     "lapses": 0
+    },
+    {
+     "day": 75,
+     "grade": 3,
+     "state": "review",
+     "stability": 200.91113097574834,
+     "difficulty": 3.2828564951352908,
+     "scheduled_days": 201,
+     "lapses": 0
+    },
+    {
+     "day": 276,
+     "grade": 3,
+     "state": "review",
+     "stability": 594.4373571402978,
+     "difficulty": 3.282856495135291,
+     "scheduled_days": 594,
+     "lapses": 0
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     18,
+     1
+    ],
+    [
+     18,
+     4
+    ],
+    [
+     24,
+     3
+    ],
+    [
+     40,
+     3
+    ],
+    [
+     83,
+     1
+    ],
+    [
+     83,
+     4
+    ],
+    [
+     93,
+     2
+    ],
+    [
+     106,
+     4
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 1.1829,
+     "difficulty": 6.508547223894037,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 0.9951635639734655,
+     "difficulty": 7.473242720841082,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 4,
+     "state": "review",
+     "stability": 2.2913349849499576,
+     "difficulty": 6.335011023159566,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 5,
+     "grade": 3,
+     "state": "review",
+     "stability": 12.892286402528063,
+     "difficulty": 6.263590607203798,
+     "scheduled_days": 13,
+     "lapses": 0
+    },
+    {
+     "day": 18,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 2.4666455622614527,
+     "difficulty": 8.274194748981394,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 18,
+     "grade": 4,
+     "state": "review",
+     "stability": 5.6793792265810135,
+     "difficulty": 7.117220773841395,
+     "scheduled_days": 6,
+     "lapses": 1
+    },
+    {
+     "day": 24,
+     "grade": 3,
+     "state": "review",
+     "stability": 15.873790473096852,
+     "difficulty": 7.027496649719672,
+     "scheduled_days": 16,
+     "lapses": 1
+    },
+    {
+     "day": 40,
+     "grade": 3,
+     "state": "review",
+     "stability": 39.718112697273114,
+     "difficulty": 6.939872070102397,
+     "scheduled_days": 40,
+     "lapses": 1
+    },
+    {
+     "day": 83,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 4.196566143019345,
+     "difficulty": 8.934651225648166,
+     "scheduled_days": 0,
+     "lapses": 2
+    },
+    {
+     "day": 83,
+     "grade": 4,
+     "state": "review",
+     "stability": 9.662470741757504,
+     "difficulty": 7.762222568954164,
+     "scheduled_days": 10,
+     "lapses": 2
+    },
+    {
+     "day": 93,
+     "grade": 2,
+     "state": "review",
+     "stability": 12.81070724480145,
+     "difficulty": 8.697582062826802,
+     "scheduled_days": 13,
+     "lapses": 2
+    },
+    {
+     "day": 106,
+     "grade": 4,
+     "state": "review",
+     "stability": 46.98782834459759,
+     "difficulty": 7.53070082454282,
+     "scheduled_days": 47,
+     "lapses": 2
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     20,
+     1
+    ],
+    [
+     20,
+     2
+    ],
+    [
+     20,
+     1
+    ],
+    [
+     20,
+     3
+    ],
+    [
+     22,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "learning",
+     "stability": 3.1262,
+     "difficulty": 5.314577829570867,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 4.350979488306093,
+     "difficulty": 5.267035550345074,
+     "scheduled_days": 4,
+     "lapses": 0
+    },
+    {
+     "day": 4,
+     "grade": 3,
+     "state": "review",
+     "stability": 14.948700441878696,
+     "difficulty": 5.220605760453165,
+     "scheduled_days": 15,
+     "lapses": 0
+    },
+    {
+     "day": 20,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 2.7350581969870995,
+     "difficulty": 7.255615747644726,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 20,
+     "grade": 2,
+     "state": "relearning",
+     "stability": 2.3009808631232755,
+     "difficulty": 8.202829841136005,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 20,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 1.1701340024424205,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 20,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.6285679237401587,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 2,
+     "lapses": 1
+    },
+    {
+     "day": 22,
+     "grade": 3,
+     "state": "review",
+     "stability": 2.8366464275012087,
+     "difficulty": 9.689315723069855,
+     "scheduled_days": 3,
+     "lapses": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     17,
+     3
+    ],
+    [
+     54,
+     2
+    ],
+    [
+     102,
+     3
+    ],
+    [
+     206,
+     2
+    ],
+    [
+     337,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 1.1829,
+     "difficulty": 6.508547223894037,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.6463353709670776,
+     "difficulty": 6.433066060841082,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 5,
+     "grade": 3,
+     "state": "review",
+     "stability": 11.834532386203064,
+     "difficulty": 6.359351157003566,
+     "scheduled_days": 12,
+     "lapses": 0
+    },
+    {
+     "day": 17,
+     "grade": 3,
+     "state": "review",
+     "stability": 33.68170301305027,
+     "difficulty": 6.287361181915848,
+     "scheduled_days": 34,
+     "lapses": 0
+    },
+    {
+     "day": 54,
+     "grade": 2,
+     "state": "review",
+     "stability": 47.577191477649855,
+     "difficulty": 7.257232432245184,
+     "scheduled_days": 48,
+     "lapses": 0
+    },
+    {
+     "day": 102,
+     "grade": 3,
+     "state": "review",
+     "stability": 104.46114712783921,
+     "difficulty": 7.164232035316812,
+     "scheduled_days": 104,
+     "lapses": 0
+    },
+    {
+     "day": 206,
+     "grade": 2,
+     "state": "review",
+     "stability": 131.4228017396408,
+     "difficulty": 8.113584507676565,
+     "scheduled_days": 131,
+     "lapses": 0
+    },
+    {
+     "day": 337,
+     "grade": 3,
+     "state": "review",
+     "stability": 233.88598730738337,
+     "difficulty": 8.0005454721831,
+     "scheduled_days": 234,
+     "lapses": 0
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     23,
+     2
+    ],
+    [
+     49,
+     2
+    ],
+    [
+     83,
+     2
+    ],
+    [
+     120,
+     2
+    ],
+    [
+     161,
+     4
+    ],
+    [
+     244,
+     3
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 1.1829,
+     "difficulty": 6.508547223894037,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 0.9951635639734655,
+     "difficulty": 7.473242720841082,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 2,
+     "state": "learning",
+     "stability": 0.8372225201288103,
+     "difficulty": 8.415364343159565,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.1652287160861075,
+     "difficulty": 8.295263659515797,
+     "scheduled_days": 1,
+     "lapses": 0
+    },
+    {
+     "day": 1,
+     "grade": 3,
+     "state": "review",
+     "stability": 2.7064993227207514,
+     "difficulty": 8.177973331869293,
+     "scheduled_days": 3,
+     "lapses": 0
+    },
+    {
+     "day": 5,
+     "grade": 4,
+     "state": "review",
+     "stability": 18.38780524308638,
+     "difficulty": 7.023250937889717,
+     "scheduled_days": 18,
+     "lapses": 0
+    },
+    {
+     "day": 23,
+     "grade": 2,
+     "state": "review",
+     "stability": 24.724384857538702,
+     "difficulty": 7.975902367929263,
+     "scheduled_days": 25,
+     "lapses": 0
+    },
+    {
+     "day": 49,
+     "grade": 2,
+     "state": "review",
+     "stability": 31.326515650400292,
+     "difficulty": 8.906261754505884,
+     "scheduled_days": 31,
+     "lapses": 0
+    },
+    {
+     "day": 83,
+     "grade": 2,
+     "state": "review",
+     "stability": 37.0706384159921,
+     "difficulty": 9.81485073143661,
+     "scheduled_days": 37,
+     "lapses": 0
+    },
+    {
+     "day": 120,
+     "grade": 2,
+     "state": "review",
+     "stability": 40.54757937105057,
+     "difficulty": 10,
+     "scheduled_days": 41,
+     "lapses": 0
+    },
+    {
+     "day": 161,
+     "grade": 4,
+     "state": "review",
+     "stability": 79.74747402871618,
+     "difficulty": 8.802642181986167,
+     "scheduled_days": 80,
+     "lapses": 0
+    },
+    {
+     "day": 244,
+     "grade": 3,
+     "state": "review",
+     "stability": 132.90295115563566,
+     "difficulty": 8.673479196913856,
+     "scheduled_days": 133,
+     "lapses": 0
+    }
+   ]
+  },
+  {
+   "steps": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     14,
+     2
+    ],
+    [
+     26,
+     2
+    ],
+    [
+     40,
+     1
+    ],
+    [
+     40,
+     3
+    ],
+    [
+     43,
+     4
+    ]
+   ],
+   "expect": [
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 0.4072,
+     "difficulty": 7.2102,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 1,
+     "state": "learning",
+     "stability": 0.2070762836105457,
+     "difficulty": 9.198653481986167,
+     "scheduled_days": 0,
+     "lapses": 0
+    },
+    {
+     "day": 0,
+     "grade": 3,
+     "state": "review",
+     "stability": 0.28820442150346737,
+     "difficulty": 9.060223832493856,
+     "scheduled_days": 1,
+     "lapses": 0
+    },
+    {
+     "day": 1,
+     "grade": 3,
+     "state": "review",
+     "stability": 1.3841653789917463,
+     "difficulty": 8.925033436799666,
+     "scheduled_days": 2,
+     "lapses": 0
+    },
+    {
+     "day": 3,
+     "grade": 4,
+     "state": "review",
+     "stability": 7.797613702839276,
+     "difficulty": 7.752829836364719,
+     "scheduled_days": 8,
+     "lapses": 0
+    },
+    {
+     "day": 14,
+     "grade": 2,
+     "state": "review",
+     "stability": 11.261495882666559,
+     "difficulty": 8.68840912017995,
+     "scheduled_days": 11,
+     "lapses": 0
+    },
+    {
+     "day": 26,
+     "grade": 2,
+     "state": "review",
+     "stability": 13.887825515923852,
+     "difficulty": 9.602095848753903,
+     "scheduled_days": 14,
+     "lapses": 0
+    },
+    {
+     "day": 40,
+     "grade": 1,
+     "state": "relearning",
+     "stability": 2.4588560883504695,
+     "difficulty": 10,
+     "scheduled_days": 0,
+     "lapses": 1
+    },
+    {
+     "day": 40,
+     "grade": 3,
+     "state": "review",
+     "stability": 3.4221842508826845,
+     "difficulty": 9.842818841986166,
+     "scheduled_days": 3,
+     "lapses": 1
+    },
+    {
+     "day": 43,
+     "grade": 4,
+     "state": "review",
+     "stability": 8.348904997414362,
+     "difficulty": 8.649139063069855,
+     "scheduled_days": 8,
+     "lapses": 1
+    }
+   ]
+  }
+ ]
+}

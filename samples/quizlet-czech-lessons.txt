@@ -1,0 +1,102 @@
+ahoj	hi; bye (informal)
+dobrý den	hello; good day
+dobrý večer	good evening
+na shledanou	goodbye
+děkuji	thank you
+prosím	please
+promiňte	excuse me; sorry
+ano	yes
+ne	no
+jak se máte?	how are you? (formal)
+mám se dobře	I'm fine
+těší mě	nice to meet you
+jmenuji se	my name is
+jeden	one
+dva	two
+tři	three
+čtyři	four
+pět	five
+šest	six
+sedm	seven
+osm	eight
+devět	nine
+deset	ten
+dvacet	twenty
+sto	hundred
+pondělí	Monday
+úterý	Tuesday
+středa	Wednesday
+čtvrtek	Thursday
+sobota	Saturday
+neděle	Sunday
+dnes	today
+zítra	tomorrow
+včera	yesterday
+týden	week
+měsíc	month
+rok	year
+ráno	morning
+večer	evening
+chléb	bread
+voda	water
+pivo	beer
+káva	coffee
+čaj	tea
+mléko	milk
+maso	meat
+ryba	fish
+sýr	cheese
+jablko	apple
+polévka	soup
+knedlík	dumpling
+snídaně	breakfast
+oběd	lunch
+večeře	dinner
+účet	bill
+hospoda	pub
+nádraží	railway station
+vlak	train
+jízdenka	ticket
+letiště	airport
+řeka	river
+most	bridge
+náměstí	square
+ulice	street
+hrad	castle
+kostel	church
+obchod	shop
+lékárna	pharmacy
+nemocnice	hospital
+vlevo	on the left
+vpravo	on the right
+rovně	straight on
+daleko	far
+blízko	near
+přítel	friend (male); boyfriend
+přítelkyně	friend (female); girlfriend
+rodina	family
+bratr	brother
+sestra	sister
+muž	man
+žena	woman
+dítě	child
+krásný	beautiful
+velký	big
+malý	small
+dobrý	good
+špatný	bad
+mluvit	to speak
+rozumět	to understand
+psát	to write
+číst	to read
+jíst	to eat
+pít	to drink
+jít	to go (on foot)
+jet	to go (by vehicle)
+kůň	horse
+dům	house
+stůl	table
+růže	rose
+kůže	skin
+být	to be
+ruka	hand; arm

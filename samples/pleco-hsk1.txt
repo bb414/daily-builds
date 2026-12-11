@@ -1,0 +1,60 @@
+//HSK 1/Greetings
+你好	ni3hao3	hello
+谢谢[謝謝]	xie4xie5	thank you
+不客气[不客氣]	bu4ke4qi5	you're welcome
+对不起[對不起]	dui4bu5qi3	sorry
+没关系[沒關係]	mei2guan1xi5	it doesn't matter; never mind
+再见[再見]	zai4jian4	goodbye
+请[請]	qing3	please; to invite
+//HSK 1/People
+朋友	peng2you5	friend
+学生[學生]	xue2sheng5	student
+老师[老師]	lao3shi1	teacher
+医生[醫生]	yi1sheng1	doctor
+我们[我們]	wo3men5	we; us
+名字	ming2zi5	name
+家	jia1	home; family
+//HSK 1/Things
+水	shui3	water
+茶	cha2	tea
+米饭[米飯]	mi3fan4	cooked rice
+苹果[蘋果]	ping2guo3	apple
+水果	shui3guo3	fruit
+杯子	bei1zi5	cup; glass
+桌子	zhuo1zi5	table; desk
+椅子	yi3zi5	chair
+衣服	yi1fu5	clothes
+电影[電影]	dian4ying3	film; movie
+电脑[電腦]	dian4nao3	computer
+钱[錢]	qian2	money
+猫[貓]	mao1	cat
+狗	gou3	dog
+飞机[飛機]	fei1ji1	aeroplane
+出租车[出租車]	chu1zu1che1	taxi
+//HSK 1/Verbs and words
+喜欢[喜歡]	xi3huan5	to like
+认识[認識]	ren4shi5	to know (a person); to recognise
+吃	chi1	to eat
+喝	he1	to drink
+去	qu4	to go
+来[來]	lai2	to come
+看	kan4	to look; to watch; to read
+听[聽]	ting1	to listen
+说[說]	shuo1	to speak; to say
+写[寫]	xie3	to write
+买[買]	mai3	to buy
+想	xiang3	to want; to think
+很	hen3	very
+不	bu4	not; no
+一点儿[一點兒]	yi1dian3r5	a little
+哪儿[哪兒]	na3r5	where
+什么[什麼]	shen2me5	what
+今天	jin1tian1	today
+明天	ming2tian1	tomorrow
+现在[現在]	xian4zai4	now
+下雨	xia4yu3	to rain
+天气[天氣]	tian1qi4	weather
+漂亮	piao4liang5	pretty; beautiful
+高兴[高興]	gao1xing4	happy; glad
+中国[中國]	Zhong1guo2	China
+北京	Bei3jing1	Beijing
