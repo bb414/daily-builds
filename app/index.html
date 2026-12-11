@@ -163,7 +163,7 @@ p { margin: 0 0 .8em; }
 
 /* forms */
 label.field { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
-input[type=text], input[type=search], input[type=number], input[type=time], select, textarea {
+input[type=text], input[type=search], input[type=number], input[type=time], input[type=date], select, textarea {
   background: #170810; border: 1.5px solid var(--line-2); border-radius: 10px; padding: 10px 12px; min-height: 44px; color: var(--text); width: 100%;
 }
 textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
@@ -299,6 +299,9 @@ details.more[open] > summary::before { transform: rotate(45deg); }
 .punch { width: 26px; height: 26px; border-radius: 50%; background: var(--bg); box-shadow: inset 2px 2px 0 rgba(0,0,0,.35); animation: punch 420ms var(--ease-out) both; }
 .summary-text { white-space: pre-wrap; background: #fff; border: 1.5px solid #c9b6c1; border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--ink); margin: 10px 0; }
 
+.plan-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+@media (max-width: 980px) { .plan-form { grid-template-columns: 1fr 1fr; } }
+
 /* ---------------------------------------------------------------- patterns */
 .letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 28px; }
 .letter-row { display: grid; grid-template-columns: 62px 1fr; gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--line); align-items: center; }
@@ -313,7 +316,8 @@ details.more[open] > summary::before { transform: rotate(45deg); }
 .tone-table th.rowh { text-align: right; color: var(--text-2); font-size: 15px; white-space: nowrap; }
 .tone-table td { width: 58px; height: 46px; text-align: center; border-radius: 8px; background: var(--bg-3); color: var(--text-2); font-weight: 700; }
 .tone-table td.diag { background: rgba(143, 220, 185, .16); color: var(--mint); }
-.chart { width: 100%; height: auto; display: block; }
+.chart { width: 100%; height: auto; display: block; max-width: 100%; }
+input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator { filter: invert(.85); }
 .chart text { font: 500 13px var(--body); fill: var(--text-3); }
 .chart .val { fill: var(--text); font-weight: 700; }
 .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--text-2); margin: 6px 0 0; }
@@ -2400,6 +2404,131 @@ const Hacek = (function () {
     return { lang: L, tokens: total, knownTokens: knownCount, share: total ? round6(knownCount / total) : 0, known: kn, unknown: un };
   }
 
+  // ---------------------------------------------------------------- ready by a date
+
+  // A small seeded random number generator, identical in the Python companion.
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a) >>> 0;
+      t = ((t + Math.imul(t ^ (t >>> 7), 61 | t)) >>> 0) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // How to know a list of words by a date (an exam, a trip, the end of a course). New words are spread over the
+  // days before it, leaving a few days at the end for revision only; then the schedule is played forward many
+  // times, remembering each word with the chance FSRS gives it, to estimate the daily load and how much of the
+  // list you would recall on the day. About 8 seconds an answer.
+  function planForDate(project, today, opts) {
+    const o = Object.assign({ target: null, lang: '', tag: '', minutes: 20, perDay: 0, runs: 16, secondsPerAnswer: 8 }, opts || {});
+    const T0 = dayNum(today), T1 = dayNum(o.target);
+    if (T1 === null) return { error: 'Choose the date you want to be ready by.' };
+    const days = T1 - T0;
+    if (days < 1) return { error: 'Choose a date after today.' };
+    if (days > 730) return { error: 'Choose a date within two years.' };
+    const retention = project.settings.retention || 0.9;
+    const scope = project.cards.filter(c => !c.suspended && (!o.lang || c.lang === o.lang) && (!o.tag || c.tags.includes(o.tag)));
+    if (!scope.length) return { error: 'No words match that choice.' };
+    const dirs = dirsFor(project.settings);
+    const isNew = c => { const s = toDays(getState(project, c.id, dirs[0])); return !s || s.st === 'new'; };
+    const fresh = alternate(scope.filter(isNew).map(c => ({ id: c.id, lang: c.lang })));
+    const spare = Math.min(7, Math.floor(days / 4));
+    const learnDays = Math.max(1, days - spare);
+    const perDay = o.perDay > 0 ? Math.round(o.perDay) : Math.ceil(fresh.length / learnDays);
+    const newDays = perDay ? Math.ceil(fresh.length / perDay) : 0;
+    const daily = [];
+    for (let d = 0; d <= days; d++) daily.push({ date: dayStr(T0 + d), new: 0, reviews: 0, answers: 0 });
+    let recallSum = 0;
+    const rng = mulberry32(parseInt(fnv1a(today + '|' + o.target + '|' + scope.length), 16));
+    const runs = Math.max(1, o.runs);
+    for (let run = 0; run < runs; run++) {
+      const sim = new Map();
+      scope.forEach(c => {
+        const started = dirs.some(dir => { const st = toDays(getState(project, c.id, dir)); return st && st.st !== 'new'; });
+        dirs.forEach(dir => {
+          const st = toDays(getState(project, c.id, dir));
+          if (st && st.st !== 'new') sim.set(c.id + '|' + dir, Object.assign({}, st));
+          else if (started) sim.set(c.id + '|' + dir, { st: 'new', due: T0, pending: true });
+        });
+      });
+      for (let d = 0; d <= days; d++) {
+        const day = T0 + d;
+        const row = daily[d];
+        sim.forEach((st, key) => {
+          if (st.due > day) return;
+          const p = st.st === 'review' ? forgetting(Math.max(0, day - st.last), st.s) : 0.85;
+          let g = rng() < p ? 3 : 1;
+          let next = reviewState(st, g, day, retention);
+          row.reviews += 1 / runs; row.answers += 1 / runs;
+          // A miss or a word still being learnt comes back the same day until it sticks.
+          for (let k = 0; k < 3 && (next.st === 'learning' || next.st === 'relearning'); k++) { next = reviewState(next, rng() < 0.85 ? 3 : 1, day, retention); row.answers += 1 / runs; }
+          if (next.st !== 'review') next = Object.assign({}, next, { due: day + 1 });
+          sim.set(key, next);
+        });
+        if (d < learnDays) {
+          fresh.slice(d * perDay, (d + 1) * perDay).forEach(f => {
+            dirs.forEach((dir, k) => {
+              const key = f.id + '|' + dir;
+              if (k > 0) { sim.set(key, { st: 'new', due: day + 1, pending: true }); return; }
+              let st = reviewState(null, 3, day, retention);
+              st = reviewState(st, 3, day, retention);
+              sim.set(key, st);
+              row.new += 1 / runs; row.answers += 2 / runs;
+            });
+          });
+        }
+        // Writing a word starts the day after you first read it.
+        sim.forEach((st, key) => {
+          if (!st.pending || st.due > day) return;
+          let s2 = reviewState(null, 3, day, retention);
+          s2 = reviewState(s2, 3, day, retention);
+          sim.set(key, s2);
+          row.answers += 2 / runs;
+        });
+      }
+      let r = 0, n = 0;
+      sim.forEach(st => { if (st.st && st.st !== 'new' && !st.pending) { r += forgetting(Math.max(0, T1 - st.last), st.s); n++; } });
+      const total = scope.length * dirs.length;
+      recallSum += n ? r / total : 0;
+    }
+    const secs = o.secondsPerAnswer;
+    const out = daily.map(x => ({ date: x.date, new: Math.round(x.new), reviews: Math.round(x.reviews), answers: Math.round(x.answers), minutes: Math.round(x.answers * secs / 60) }));
+    const minutes = out.map(x => x.minutes);
+    const peak = out.reduce((a, b) => (b.minutes > a.minutes ? b : a), out[0]);
+    const avg = round6(minutes.reduce((a, b) => a + b, 0) / out.length);
+    const lastNew = newDays ? dayStr(T0 + Math.min(newDays, learnDays) - 1) : null;
+    const reach = perDay ? Math.min(fresh.length, perDay * learnDays) : 0;
+    return {
+      target: o.target, today, days, words: scope.length, newWords: fresh.length, started: scope.length - fresh.length,
+      perDay, newDays: Math.min(newDays, learnDays), lastNewDate: lastNew, spareDays: days - Math.min(newDays, learnDays), reach,
+      readiness: round6(recallSum / runs), avgMinutes: avg, peakMinutes: peak.minutes, peakDate: peak.date,
+      budget: o.minutes, fits: avg <= o.minutes, daily: out, lang: o.lang || null, tag: o.tag || null
+    };
+  }
+  function planIcs(plan, opts) {
+    const o = Object.assign({ time: '19:30' }, opts || {});
+    const hm = /^(\d{1,2}):(\d{2})$/.exec(o.time) || [0, '19', '30'];
+    const hh = String(Math.min(23, +hm[1])).padStart(2, '0'), mm = String(Math.min(59, +hm[2])).padStart(2, '0');
+    const what = (plan.tag || (plan.lang ? langName(plan.lang) : 'your words'));
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hacek//Study plan//EN', 'CALSCALE:GREGORIAN', icsFold('X-WR-CALNAME:' + icsText('Háček plan: ' + what))];
+    plan.daily.forEach(d => {
+      if (!d.answers) return;
+      const ds = d.date.replace(/-/g, '');
+      const len = Math.max(10, Math.min(120, d.minutes + 5));
+      const endMin = +hh * 60 + +mm + len;
+      const endDate = dayStr(dayNum(d.date) + Math.floor(endMin / 1440)).replace(/-/g, '');
+      const eh = String(Math.floor((endMin % 1440) / 60)).padStart(2, '0'), em = String(endMin % 60).padStart(2, '0');
+      const summary = 'Háček: ' + (d.new ? d.new + ' new + ' : '') + 'about ' + d.reviews + ' reviews (' + d.minutes + ' min)';
+      lines.push('BEGIN:VEVENT', 'UID:hacek-plan-' + ds + '-' + fnv1a(plan.target + what + ds) + '@hacek.invalid', 'DTSTAMP:' + plan.today.replace(/-/g, '') + 'T000000Z',
+        'DTSTART:' + ds + 'T' + hh + mm + '00', 'DTEND:' + endDate + 'T' + eh + em + '00', icsFold('SUMMARY:' + icsText(summary)),
+        icsFold('DESCRIPTION:' + icsText('Plan to know ' + what + ' by ' + longDate(plan.target) + '. Estimated, not exact: open Háček for the real count.')), 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n') + '\r\n';
+  }
+
   // ---------------------------------------------------------------- patterns in your answers
 
   function analyse(project, today) {
@@ -2694,7 +2823,7 @@ const Hacek = (function () {
     emptyProject, defaultSettings, entriesToCards, mergeCards, importText, importSheets, cardKey,
     runChecks, applyFix, applySafeFixes, meaningAlts, termAlts, coreMeaning,
     markAnswer, normTarget, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,
-    analyse, sessionSummary, longDate, wordsInText, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
+    analyse, sessionSummary, longDate, wordsInText, planForDate, planIcs, mulberry32, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
     serialiseProject, parseProject, rebaseProject, FORMAT_LABELS
   };
 })();
@@ -2733,7 +2862,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
   let session = null;
   const raw = new Map();
   let cache = null;
-  const ui = { reading: null, search: '', lang: '', tag: '', sort: 'alpha', showAll: false, editing: null, sheetLang: '', sheetTag: '', outTime: '', showNotes: false, lastOut: {} };
+  const ui = { plan: null, planForm: null, reading: null, search: '', lang: '', tag: '', sort: 'alpha', showAll: false, editing: null, sheetLang: '', sheetTag: '', outTime: '', showNotes: false, lastOut: {} };
 
   function derived() {
     if (!cache) {
@@ -3254,7 +3383,56 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     else if (session.finished) h += renderDone();
     else h += renderCard();
     h += '</div>' + renderDrillSide(a) + '</div>';
+    if (!session || session.finished) h += renderPlan();
     return h;
+  }
+
+  // ---------------------------------------------------------------- ready by a date
+  function renderPlan() {
+    const f = ui.planForm || { target: H.addDays(TODAY, 56), lang: '', tag: '', minutes: 20 };
+    const tags = Array.from(new Set(project.cards.flatMap(c => c.tags))).sort();
+    const langs = Array.from(new Set(project.cards.map(c => c.lang))).sort();
+    let h = '<hr class="rule"><section id="plan" aria-labelledby="plan-title"><div class="view-head"><div><h2 id="plan-title" style="font-size:30px">Ready by a date</h2>'
+      + '<p>An exam, a trip, the end of a course: choose the date and the words, and see how many new words a day it takes and what that does to your daily drill.</p></div></div>';
+    h += '<form class="plan-form" data-act="plan"><label class="field">Ready by<input type="date" name="target" min="' + H.addDays(TODAY, 1) + '" value="' + esc(f.target) + '" required></label>'
+      + '<label class="field">Words<select name="tag"><option value="">All tags</option>' + tags.map(t => '<option value="' + esc(t) + '"' + (t === f.tag ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>'
+      + '<label class="field">Language<select name="lang"><option value="">All languages</option>' + langs.map(l => '<option value="' + l + '"' + (l === f.lang ? ' selected' : '') + '>' + H.langName(l) + '</option>').join('') + '</select></label>'
+      + '<label class="field">Minutes a day<input type="number" name="minutes" min="5" max="180" value="' + f.minutes + '"></label>'
+      + '<button type="submit" class="btn brass">Plan it</button></form>';
+    const p = ui.plan;
+    if (p && p.error) h += '<p class="result" style="font-size:22px;margin-top:18px">' + esc(p.error) + '</p>';
+    else if (p) {
+      const what = p.tag ? '\u201c' + esc(p.tag) + '\u201d' : p.lang ? 'your ' + esc(H.langName(p.lang)) + ' words' : 'your words';
+      const lead = p.newWords
+        ? '<em>' + plural(p.perDay, 'new word') + '</em> a day until ' + esc(LONG(p.lastNewDate)) + ', then ' + plural(p.spareDays, 'day') + ' of revision'
+        : 'All ' + plural(p.words, 'word') + ' are started: keep up the daily drill';
+      h += '<div class="plan-out"><p class="result" style="margin-top:22px">' + lead + '</p>';
+      h += '<div class="figs"><div class="fig"><b>' + (p.avgMinutes < 1 ? 'under 1' : Math.round(p.avgMinutes)) + ' min</b><span>a day on average (' + (p.fits ? 'fits your ' : 'more than your ') + p.budget + ')</span></div>'
+        + '<div class="fig"><b>' + p.peakMinutes + ' min</b><span>on the busiest day, ' + esc(LONG(p.peakDate)) + '</span></div>'
+        + '<div class="fig"><b>' + Math.round(100 * p.readiness) + '%</b><span>of ' + what + ' recalled on ' + esc(LONG(p.target)) + ' (estimate)</span></div>'
+        + '<div class="fig"><b>' + p.words + '</b><span>words, ' + p.newWords + ' not started</span></div></div>';
+      if (!p.fits) h += '<p class="subtle">To fit ' + p.budget + ' minutes a day, start sooner than ' + esc(LONG(TODAY)) + ' would allow, choose fewer words (one tag at a time), or move the date.</p>';
+      h += planChart(p);
+      h += '<div class="row" style="margin-top:14px">' + (p.newWords ? '<button type="button" class="btn brass" data-act="plan-use">Use ' + plural(p.perDay, 'new word') + ' a day' + (p.tag ? ' from \u201c' + esc(p.tag) + '\u201d' : '') + '</button>' : '')
+        + '<button type="button" class="btn" data-act="plan-ics">Download the plan as a calendar</button></div>'
+        + '<p class="subtle" style="margin-top:8px">Played forward 16 times from your answers so far, at about 8 seconds an answer. A guide, not a promise.</p></div>';
+    }
+    h += '</section>';
+    return h;
+  }
+  function planChart(p) {
+    const W = chartWidth(1), Hh = 200, pad = 34, n = p.daily.length, bw = (W - pad) / n;
+    const max = Math.max(5, ...p.daily.map(d => d.minutes), p.budget);
+    const y = v => 16 + (Hh - 46) * (1 - v / max);
+    let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Minutes a day from ' + esc(LONG(p.today)) + ' to ' + esc(LONG(p.target)) + ': average ' + Math.round(p.avgMinutes) + ', busiest ' + p.peakMinutes + '">';
+    [0, .5, 1].forEach(k => { s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(max * k).toFixed(1) + '" y2="' + y(max * k).toFixed(1) + '" stroke="#55283a"/><text x="' + (pad - 6) + '" y="' + (y(max * k) + 4).toFixed(1) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
+    p.daily.forEach((d, i) => {
+      const x = pad + i * bw;
+      s += '<rect x="' + (x + 0.5).toFixed(1) + '" y="' + y(d.minutes).toFixed(1) + '" width="' + Math.max(1, bw - 1.5).toFixed(1) + '" height="' + (y(0) - y(d.minutes)).toFixed(1) + '" rx="1.5" fill="' + (d.new ? '#e3b75b' : '#a13a5e') + '"><title>' + esc(LONG(d.date)) + ': ' + (d.new ? d.new + ' new, ' : '') + d.reviews + ' reviews, ' + d.minutes + ' min</title></rect>';
+    });
+    s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(p.budget).toFixed(1) + '" y2="' + y(p.budget).toFixed(1) + '" stroke="#8fdcb9" stroke-dasharray="5 4" stroke-width="1.5"/><text x="' + (W - 4) + '" y="' + (y(p.budget) - 6).toFixed(1) + '" text-anchor="end" class="val" style="fill:#8fdcb9">your ' + p.budget + ' min</text>';
+    s += '<text x="' + pad + '" y="' + (Hh - 8) + '">' + esc(LONG(p.today)) + '</text><text x="' + W + '" y="' + (Hh - 8) + '" text-anchor="end">' + esc(LONG(p.target)) + '</text></svg>';
+    return s + '<p class="legend"><span><i style="background:#e3b75b"></i>days with new words</span><span><i style="background:#a13a5e"></i>revision only</span></p>';
   }
   function renderDrillStart(a) {
     const total = a.dueToday + a.newToday;
@@ -3466,21 +3644,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
   function leechRow(l) {
     return '<div class="leech"><div>' + langTag(l.lang) + '<span class="term">' + (CJK.test(l.term) ? '<span class="zh" lang="zh">' + esc(l.term) + '</span>' : esc(l.term)) + '</span> <span class="muted">' + esc(l.meaning) + '</span><div class="subtle">' + plural(l.fails, 'miss', 'misses') + ' in ' + plural(l.reviews, 'answer') + '</div></div><div class="row"><button type="button" class="btn small quiet" data-act="edit-from-patterns" data-id="' + l.id + '">Edit</button><button type="button" class="btn small quiet" data-act="suspend" data-id="' + l.id + '">' + (l.suspended ? 'Bring back' : 'Leave out') + '</button></div></div>';
   }
+  // Charts are drawn at the width they will be shown, so their labels stay a readable size on a phone.
+  function chartWidth(share) {
+    const vw = Math.max(320, Math.min(window.innerWidth || 1280, 1280));
+    const content = Math.min(1240, vw) - (vw <= 640 ? 32 : 48);
+    return Math.round(vw <= 980 ? content : (content - 40) * share);
+  }
   function forecastChart(fc) {
-    const W = 560, Hh = 190, pad = 28, bw = (W - pad) / fc.length;
+    const W = chartWidth(0.5), Hh = 190, pad = 28, bw = (W - pad) / fc.length;
     const max = Math.max(5, ...fc.map(f => f.due));
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Reviews due over the next 30 days: ' + fc.slice(0, 7).map(f => f.due).join(', ') + ' in the first week">';
     [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#55283a" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
     fc.forEach((f, i) => {
       const h = (Hh - 50) * f.due / max, x = pad + i * bw + 2, y = 20 + (Hh - 50) - h;
       s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + (i === 0 ? '#f5d68f' : '#e3b75b') + '" opacity="' + (i === 0 ? 1 : .8) + '"><title>' + LONG(f.date) + ': ' + f.due + '</title></rect>';
-      if (i === 0 || i % 7 === 0) s += '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + (i === 0 ? 'today' : '+' + i + 'd') + '</text>';
+      if (i === 0 || (i % 7 === 0 && W > 420) || (i % 14 === 0 && W <= 420)) s += '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + (i === 0 ? 'today' : '+' + i + 'd') + '</text>';
     });
     s += '<text class="val" x="' + (pad + bw / 2) + '" y="' + Math.max(14, 20 + (Hh - 50) * (1 - fc[0].due / max) - 6) + '" text-anchor="start">' + fc[0].due + '</text>';
     return s + '</svg>';
   }
   function activityChart(act) {
-    const W = 560, Hh = 190, pad = 28, bw = (W - pad) / act.length;
+    const W = chartWidth(0.5), Hh = 190, pad = 28, bw = (W - pad) / act.length;
     const max = Math.max(5, ...act.map(d => d.reviews));
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Answers a day over the last 28 days; ' + act.filter(d => d.reviews).length + ' days with drills">';
     [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#55283a" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
@@ -3488,7 +3672,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
       const h = (Hh - 50) * d.reviews / max, hr = (Hh - 50) * d.right / max, x = pad + i * bw + 2, base = 20 + (Hh - 50);
       s += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="#a13a5e"><title>' + LONG(d.date) + ': ' + d.reviews + ' answers, ' + d.right + ' right</title></rect>';
       s += '<rect x="' + x.toFixed(1) + '" y="' + (base - hr).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + hr.toFixed(1) + '" rx="2" fill="#8fdcb9"/>';
-      if (i % 7 === 6) s += '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + (i === 27 ? 'today' : '-' + (27 - i) + 'd') + '</text>';
+      if (i % 7 === 6 && (W > 420 || i % 14 === 13)) s += i === 27 ? '<text x="' + (W - 2) + '" y="' + (Hh - 10) + '" text-anchor="end">today</text>' : '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">-' + (27 - i) + 'd</text>';
     });
     return s + '</svg><p class="legend"><span><i style="background:#8fdcb9"></i>right (Good or Easy)</span><span><i style="background:#a13a5e"></i>other answers</span></p>';
   }
@@ -3581,6 +3765,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
       case 'show-all': ui.showAll = true; render(); break;
       case 'reading-find': readingFind(); break;
       case 'reading-add': readingAdd(); break;
+      case 'plan-use': if (ui.plan && !ui.plan.error) { project.settings.newPerDay = ui.plan.perDay; project.settings.tags = ui.plan.tag ? [ui.plan.tag] : []; project.settings.langs = ui.plan.lang ? [ui.plan.lang] : []; changed(); render(); toast('Drills now bring in ' + plural(ui.plan.perDay, 'new word') + ' a day' + (ui.plan.tag ? ' from \u201c' + ui.plan.tag + '\u201d' : '') + '. Change it any time under Drill settings.'); } break;
+      case 'plan-ics': if (ui.plan && !ui.plan.error) { download(fileStem() + '-plan.ics', H.planIcs(ui.plan, { time: project.settings.reminderTime }), 'text/calendar;charset=utf-8'); toast('Saved the plan: open the file to add one entry a day to your calendar.'); } break;
       case 'start': startSession(); break;
       case 'practice': startSession(el.dataset.kind); setView('drill', { scroll: true }); break;
       case 'key': insertAtCursor(el.dataset.ch); break;
@@ -3610,6 +3796,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     const f = e.target;
     if (f.dataset.act === 'answer') { e.preventDefault(); checkAnswer($('#answer').value); }
     if (f.dataset.act === 'save-card') { e.preventDefault(); saveCard(f); }
+    if (f.dataset.act === 'plan') {
+      e.preventDefault();
+      const d = new FormData(f);
+      ui.planForm = { target: d.get('target'), tag: d.get('tag'), lang: d.get('lang'), minutes: Math.max(5, Math.min(180, parseInt(d.get('minutes'), 10) || 20)) };
+      ui.plan = H.planForDate(project, TODAY, ui.planForm);
+      render();
+      const out = $('#plan .plan-out') || $('#plan');
+      if (out && !reduce && out.animate) out.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }
   });
   document.addEventListener('change', e => {
     const t = e.target;
@@ -3734,6 +3929,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Hacek;
     if (far) far.setAttribute('transform', 'translate(' + (-y * 0.32).toFixed(1) + ' ' + (y * 0.05).toFixed(1) + ')');
     if (mid) mid.setAttribute('transform', 'translate(0 ' + (y * 0.025).toFixed(1) + ')');
   }
+  let resizeTimer = null, lastWidth = window.innerWidth;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (Math.abs(window.innerWidth - lastWidth) > 40 && (view === 'patterns' || view === 'drill') && !(session && !session.finished)) { lastWidth = window.innerWidth; render(); } }, 200);
+  });
   if (!reduce) window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(parallax); } }, { passive: true });
 
   boot();

@@ -2869,6 +2869,159 @@ def words_in_text(project, text, lang=None):
     return {'lang': L, 'tokens': total, 'knownTokens': known_count, 'share': round6(known_count / total) if total else 0, 'known': kn, 'unknown': un}
 
 
+# ---------------------------------------------------------------- ready by a date
+
+def _imul(a, b):
+    return (a * b) & 0xFFFFFFFF
+
+
+# A small seeded random number generator, identical in the browser model.
+def mulberry32(seed):
+    state = [seed & 0xFFFFFFFF]
+
+    def rnd():
+        a = (state[0] + 0x6D2B79F5) & 0xFFFFFFFF
+        state[0] = a
+        t = _imul(a ^ (a >> 15), 1 | a)
+        t = ((t + _imul(t ^ (t >> 7), 61 | t)) & 0xFFFFFFFF) ^ t
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
+    return rnd
+
+
+# How to know a list of words by a date (an exam, a trip, the end of a course). New words are spread over the
+# days before it, leaving a few days at the end for revision only; then the schedule is played forward many
+# times, remembering each word with the chance FSRS gives it, to estimate the daily load and how much of the
+# list you would recall on the day. About 8 seconds an answer.
+def plan_for_date(project, today, opts=None):
+    o = {'target': None, 'lang': '', 'tag': '', 'minutes': 20, 'perDay': 0, 'runs': 16, 'secondsPerAnswer': 8}
+    o.update({k: v for k, v in (opts or {}).items() if v is not UNDEF})
+    t0, t1 = day_num(today), day_num(o['target'])
+    if t1 is None:
+        return {'error': 'Choose the date you want to be ready by.'}
+    days = t1 - t0
+    if days < 1:
+        return {'error': 'Choose a date after today.'}
+    if days > 730:
+        return {'error': 'Choose a date within two years.'}
+    retention = project['settings'].get('retention') or 0.9
+    scope = [c for c in project['cards'] if not js_truthy(c.get('suspended')) and (not o['lang'] or c['lang'] == o['lang']) and (not o['tag'] or o['tag'] in c['tags'])]
+    if not scope:
+        return {'error': 'No words match that choice.'}
+    dirs = dirs_for(project['settings'])
+
+    def is_new(c):
+        s = to_days(get_state(project, c['id'], dirs[0]))
+        return not s or s.get('st') == 'new'
+    fresh = alternate([{'id': c['id'], 'lang': c['lang']} for c in scope if is_new(c)])
+    spare = min(7, days // 4)
+    learn_days = max(1, days - spare)
+    per_day = js_round(o['perDay']) if o['perDay'] and o['perDay'] > 0 else -(-len(fresh) // learn_days)
+    new_days = -(-len(fresh) // per_day) if per_day else 0
+    daily = [{'date': day_str(t0 + d), 'new': 0, 'reviews': 0, 'answers': 0} for d in range(days + 1)]
+    recall_sum = 0
+    rng = mulberry32(int(fnv1a(today + '|' + o['target'] + '|' + str(len(scope))), 16))
+    runs = max(1, o['runs'])
+    for _run in range(runs):
+        sim = {}
+        for c in scope:
+            started = any((lambda st: bool(st) and st.get('st') != 'new')(to_days(get_state(project, c['id'], d))) for d in dirs)
+            for d in dirs:
+                st = to_days(get_state(project, c['id'], d))
+                if st and st.get('st') != 'new':
+                    sim[c['id'] + '|' + d] = dict(st)
+                elif started:
+                    sim[c['id'] + '|' + d] = {'st': 'new', 'due': t0, 'pending': True}
+        for d in range(days + 1):
+            day = t0 + d
+            row = daily[d]
+            for key in list(sim.keys()):
+                st = sim[key]
+                if st['due'] > day:
+                    continue
+                p = forgetting(max(0, day - st['last']), st['s']) if st['st'] == 'review' else 0.85
+                g = 3 if rng() < p else 1
+                nxt = review_state(st, g, day, retention)
+                row['reviews'] += 1 / runs
+                row['answers'] += 1 / runs
+                # A miss or a word still being learnt comes back the same day until it sticks.
+                k = 0
+                while k < 3 and nxt['st'] in ('learning', 'relearning'):
+                    nxt = review_state(nxt, 3 if rng() < 0.85 else 1, day, retention)
+                    row['answers'] += 1 / runs
+                    k += 1
+                if nxt['st'] != 'review':
+                    nxt = dict(nxt, due=day + 1)
+                sim[key] = nxt
+            if d < learn_days:
+                for f in fresh[d * per_day:(d + 1) * per_day]:
+                    for k, dr in enumerate(dirs):
+                        key = f['id'] + '|' + dr
+                        if k > 0:
+                            sim[key] = {'st': 'new', 'due': day + 1, 'pending': True}
+                            continue
+                        st = review_state(None, 3, day, retention)
+                        st = review_state(st, 3, day, retention)
+                        sim[key] = st
+                        row['new'] += 1 / runs
+                        row['answers'] += 2 / runs
+            # Writing a word starts the day after you first read it.
+            for key in list(sim.keys()):
+                st = sim[key]
+                if not st.get('pending') or st['due'] > day:
+                    continue
+                s2 = review_state(None, 3, day, retention)
+                s2 = review_state(s2, 3, day, retention)
+                sim[key] = s2
+                row['answers'] += 2 / runs
+        r = 0
+        n = 0
+        for st in sim.values():
+            if st.get('st') and st['st'] != 'new' and not st.get('pending'):
+                r += forgetting(max(0, t1 - st['last']), st['s'])
+                n += 1
+        total = len(scope) * len(dirs)
+        recall_sum += r / total if n else 0
+    secs = o['secondsPerAnswer']
+    out = [{'date': x['date'], 'new': js_round(x['new']), 'reviews': js_round(x['reviews']), 'answers': js_round(x['answers']), 'minutes': js_round(x['answers'] * secs / 60)} for x in daily]
+    peak = out[0]
+    for x in out[1:]:
+        if x['minutes'] > peak['minutes']:
+            peak = x
+    avg = round6(sum(x['minutes'] for x in out) / len(out))
+    last_new = day_str(t0 + min(new_days, learn_days) - 1) if new_days else None
+    reach = min(len(fresh), per_day * learn_days) if per_day else 0
+    return {
+        'target': o['target'], 'today': today, 'days': days, 'words': len(scope), 'newWords': len(fresh), 'started': len(scope) - len(fresh),
+        'perDay': per_day, 'newDays': min(new_days, learn_days), 'lastNewDate': last_new, 'spareDays': days - min(new_days, learn_days), 'reach': reach,
+        'readiness': round6(recall_sum / runs), 'avgMinutes': avg, 'peakMinutes': peak['minutes'], 'peakDate': peak['date'],
+        'budget': o['minutes'], 'fits': avg <= o['minutes'], 'daily': out, 'lang': o['lang'] or None, 'tag': o['tag'] or None,
+    }
+
+
+def plan_ics(plan, opts=None):
+    o = {'time': '19:30'}
+    o.update(opts or {})
+    m = re.match(r'^(\d{1,2}):(\d{2})$', o['time'] or '')
+    hh = '%02d' % min(23, int(m.group(1)) if m else 19)
+    mm = '%02d' % min(59, int(m.group(2)) if m else 30)
+    what = plan.get('tag') or (lang_name(plan['lang']) if plan.get('lang') else 'your words')
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hacek//Study plan//EN', 'CALSCALE:GREGORIAN', ics_fold('X-WR-CALNAME:' + ics_text('H\u00e1\u010dek plan: ' + what))]
+    for d in plan['daily']:
+        if not d['answers']:
+            continue
+        ds = d['date'].replace('-', '')
+        length = max(10, min(120, d['minutes'] + 5))
+        end_min = int(hh) * 60 + int(mm) + length
+        end_date = day_str(day_num(d['date']) + end_min // 1440).replace('-', '')
+        eh, em = '%02d' % (end_min % 1440 // 60), '%02d' % (end_min % 60)
+        summary = 'H\u00e1\u010dek: ' + (str(d['new']) + ' new + ' if d['new'] else '') + 'about ' + str(d['reviews']) + ' reviews (' + str(d['minutes']) + ' min)'
+        lines.extend(['BEGIN:VEVENT', 'UID:hacek-plan-' + ds + '-' + fnv1a(plan['target'] + what + ds) + '@hacek.invalid', 'DTSTAMP:' + plan['today'].replace('-', '') + 'T000000Z',
+                      'DTSTART:' + ds + 'T' + hh + mm + '00', 'DTEND:' + end_date + 'T' + eh + em + '00', ics_fold('SUMMARY:' + ics_text(summary)),
+                      ics_fold('DESCRIPTION:' + ics_text('Plan to know ' + what + ' by ' + long_date(plan['target']) + '. Estimated, not exact: open H\u00e1\u010dek for the real count.')), 'END:VEVENT'])
+    lines.append('END:VCALENDAR')
+    return '\r\n'.join(lines) + '\r\n'
+
+
 # ---------------------------------------------------------------- patterns in your answers
 
 def analyse(project, today):

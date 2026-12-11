@@ -1715,6 +1715,131 @@ const Hacek = (function () {
     return { lang: L, tokens: total, knownTokens: knownCount, share: total ? round6(knownCount / total) : 0, known: kn, unknown: un };
   }
 
+  // ---------------------------------------------------------------- ready by a date
+
+  // A small seeded random number generator, identical in the Python companion.
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a) >>> 0;
+      t = ((t + Math.imul(t ^ (t >>> 7), 61 | t)) >>> 0) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // How to know a list of words by a date (an exam, a trip, the end of a course). New words are spread over the
+  // days before it, leaving a few days at the end for revision only; then the schedule is played forward many
+  // times, remembering each word with the chance FSRS gives it, to estimate the daily load and how much of the
+  // list you would recall on the day. About 8 seconds an answer.
+  function planForDate(project, today, opts) {
+    const o = Object.assign({ target: null, lang: '', tag: '', minutes: 20, perDay: 0, runs: 16, secondsPerAnswer: 8 }, opts || {});
+    const T0 = dayNum(today), T1 = dayNum(o.target);
+    if (T1 === null) return { error: 'Choose the date you want to be ready by.' };
+    const days = T1 - T0;
+    if (days < 1) return { error: 'Choose a date after today.' };
+    if (days > 730) return { error: 'Choose a date within two years.' };
+    const retention = project.settings.retention || 0.9;
+    const scope = project.cards.filter(c => !c.suspended && (!o.lang || c.lang === o.lang) && (!o.tag || c.tags.includes(o.tag)));
+    if (!scope.length) return { error: 'No words match that choice.' };
+    const dirs = dirsFor(project.settings);
+    const isNew = c => { const s = toDays(getState(project, c.id, dirs[0])); return !s || s.st === 'new'; };
+    const fresh = alternate(scope.filter(isNew).map(c => ({ id: c.id, lang: c.lang })));
+    const spare = Math.min(7, Math.floor(days / 4));
+    const learnDays = Math.max(1, days - spare);
+    const perDay = o.perDay > 0 ? Math.round(o.perDay) : Math.ceil(fresh.length / learnDays);
+    const newDays = perDay ? Math.ceil(fresh.length / perDay) : 0;
+    const daily = [];
+    for (let d = 0; d <= days; d++) daily.push({ date: dayStr(T0 + d), new: 0, reviews: 0, answers: 0 });
+    let recallSum = 0;
+    const rng = mulberry32(parseInt(fnv1a(today + '|' + o.target + '|' + scope.length), 16));
+    const runs = Math.max(1, o.runs);
+    for (let run = 0; run < runs; run++) {
+      const sim = new Map();
+      scope.forEach(c => {
+        const started = dirs.some(dir => { const st = toDays(getState(project, c.id, dir)); return st && st.st !== 'new'; });
+        dirs.forEach(dir => {
+          const st = toDays(getState(project, c.id, dir));
+          if (st && st.st !== 'new') sim.set(c.id + '|' + dir, Object.assign({}, st));
+          else if (started) sim.set(c.id + '|' + dir, { st: 'new', due: T0, pending: true });
+        });
+      });
+      for (let d = 0; d <= days; d++) {
+        const day = T0 + d;
+        const row = daily[d];
+        sim.forEach((st, key) => {
+          if (st.due > day) return;
+          const p = st.st === 'review' ? forgetting(Math.max(0, day - st.last), st.s) : 0.85;
+          let g = rng() < p ? 3 : 1;
+          let next = reviewState(st, g, day, retention);
+          row.reviews += 1 / runs; row.answers += 1 / runs;
+          // A miss or a word still being learnt comes back the same day until it sticks.
+          for (let k = 0; k < 3 && (next.st === 'learning' || next.st === 'relearning'); k++) { next = reviewState(next, rng() < 0.85 ? 3 : 1, day, retention); row.answers += 1 / runs; }
+          if (next.st !== 'review') next = Object.assign({}, next, { due: day + 1 });
+          sim.set(key, next);
+        });
+        if (d < learnDays) {
+          fresh.slice(d * perDay, (d + 1) * perDay).forEach(f => {
+            dirs.forEach((dir, k) => {
+              const key = f.id + '|' + dir;
+              if (k > 0) { sim.set(key, { st: 'new', due: day + 1, pending: true }); return; }
+              let st = reviewState(null, 3, day, retention);
+              st = reviewState(st, 3, day, retention);
+              sim.set(key, st);
+              row.new += 1 / runs; row.answers += 2 / runs;
+            });
+          });
+        }
+        // Writing a word starts the day after you first read it.
+        sim.forEach((st, key) => {
+          if (!st.pending || st.due > day) return;
+          let s2 = reviewState(null, 3, day, retention);
+          s2 = reviewState(s2, 3, day, retention);
+          sim.set(key, s2);
+          row.answers += 2 / runs;
+        });
+      }
+      let r = 0, n = 0;
+      sim.forEach(st => { if (st.st && st.st !== 'new' && !st.pending) { r += forgetting(Math.max(0, T1 - st.last), st.s); n++; } });
+      const total = scope.length * dirs.length;
+      recallSum += n ? r / total : 0;
+    }
+    const secs = o.secondsPerAnswer;
+    const out = daily.map(x => ({ date: x.date, new: Math.round(x.new), reviews: Math.round(x.reviews), answers: Math.round(x.answers), minutes: Math.round(x.answers * secs / 60) }));
+    const minutes = out.map(x => x.minutes);
+    const peak = out.reduce((a, b) => (b.minutes > a.minutes ? b : a), out[0]);
+    const avg = round6(minutes.reduce((a, b) => a + b, 0) / out.length);
+    const lastNew = newDays ? dayStr(T0 + Math.min(newDays, learnDays) - 1) : null;
+    const reach = perDay ? Math.min(fresh.length, perDay * learnDays) : 0;
+    return {
+      target: o.target, today, days, words: scope.length, newWords: fresh.length, started: scope.length - fresh.length,
+      perDay, newDays: Math.min(newDays, learnDays), lastNewDate: lastNew, spareDays: days - Math.min(newDays, learnDays), reach,
+      readiness: round6(recallSum / runs), avgMinutes: avg, peakMinutes: peak.minutes, peakDate: peak.date,
+      budget: o.minutes, fits: avg <= o.minutes, daily: out, lang: o.lang || null, tag: o.tag || null
+    };
+  }
+  function planIcs(plan, opts) {
+    const o = Object.assign({ time: '19:30' }, opts || {});
+    const hm = /^(\d{1,2}):(\d{2})$/.exec(o.time) || [0, '19', '30'];
+    const hh = String(Math.min(23, +hm[1])).padStart(2, '0'), mm = String(Math.min(59, +hm[2])).padStart(2, '0');
+    const what = (plan.tag || (plan.lang ? langName(plan.lang) : 'your words'));
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hacek//Study plan//EN', 'CALSCALE:GREGORIAN', icsFold('X-WR-CALNAME:' + icsText('Háček plan: ' + what))];
+    plan.daily.forEach(d => {
+      if (!d.answers) return;
+      const ds = d.date.replace(/-/g, '');
+      const len = Math.max(10, Math.min(120, d.minutes + 5));
+      const endMin = +hh * 60 + +mm + len;
+      const endDate = dayStr(dayNum(d.date) + Math.floor(endMin / 1440)).replace(/-/g, '');
+      const eh = String(Math.floor((endMin % 1440) / 60)).padStart(2, '0'), em = String(endMin % 60).padStart(2, '0');
+      const summary = 'Háček: ' + (d.new ? d.new + ' new + ' : '') + 'about ' + d.reviews + ' reviews (' + d.minutes + ' min)';
+      lines.push('BEGIN:VEVENT', 'UID:hacek-plan-' + ds + '-' + fnv1a(plan.target + what + ds) + '@hacek.invalid', 'DTSTAMP:' + plan.today.replace(/-/g, '') + 'T000000Z',
+        'DTSTART:' + ds + 'T' + hh + mm + '00', 'DTEND:' + endDate + 'T' + eh + em + '00', icsFold('SUMMARY:' + icsText(summary)),
+        icsFold('DESCRIPTION:' + icsText('Plan to know ' + what + ' by ' + longDate(plan.target) + '. Estimated, not exact: open Háček for the real count.')), 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n') + '\r\n';
+  }
+
   // ---------------------------------------------------------------- patterns in your answers
 
   function analyse(project, today) {
@@ -2009,7 +2134,7 @@ const Hacek = (function () {
     emptyProject, defaultSettings, entriesToCards, mergeCards, importText, importSheets, cardKey,
     runChecks, applyFix, applySafeFixes, meaningAlts, termAlts, coreMeaning,
     markAnswer, normTarget, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,
-    analyse, sessionSummary, longDate, wordsInText, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
+    analyse, sessionSummary, longDate, wordsInText, planForDate, planIcs, mulberry32, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
     serialiseProject, parseProject, rebaseProject, FORMAT_LABELS
   };
 })();

@@ -311,6 +311,20 @@ class CommandLineTest(unittest.TestCase):
             res = M.import_text(project, 'new.csv', Path(out_csv).read_text(encoding='utf-8'), {'today': TODAY})
             self.assertEqual(res['report']['problems'][0]['reason'][:15], 'No meaning give')
 
+    def test_plan_prints_weeks_and_writes_a_calendar(self):
+        with tempfile.TemporaryDirectory() as d:
+            deck = os.path.join(d, 'deck.hacek.json')
+            Path(deck).write_text((SAMPLES / 'sample-deck.hacek.json').read_text(encoding='utf-8'), encoding='utf-8')
+            ics = os.path.join(d, 'plan.ics')
+            code, out = self.run_cli('plan', deck, '--by', '2027-02-01', '--lang', 'cs', '-o', ics, '--apply')
+            self.assertIn('Ready by 1 February 2027 (52 days)', out)
+            self.assertIn('Week starting', out)
+            self.assertTrue(Path(ics).read_bytes().startswith(b'BEGIN:VCALENDAR\r\n'))
+            plan = M.plan_for_date(sample_deck(), TODAY, {'target': '2027-02-01', 'lang': 'cs'})
+            self.assertEqual(json.loads(Path(deck).read_text(encoding='utf-8'))['settings']['newPerDay'], plan['perDay'])
+        with self.assertRaises(SystemExit):
+            self.run_cli('plan', str(SAMPLES / 'sample-deck.hacek.json'), '--by', '2020-01-01')
+
     def test_template_and_summary(self):
         with tempfile.TemporaryDirectory() as d:
             t = os.path.join(d, 't.csv')

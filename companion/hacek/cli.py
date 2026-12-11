@@ -8,6 +8,7 @@
     python -m hacek merge phone.hacek.json laptop.hacek.json -o deck.hacek.json
     python -m hacek coverage deck.hacek.json article.txt            words in a text that are not in your deck yet
     python -m hacek kindle vocab.db -o kindle-words.csv             words you looked up on a Kindle, to give meanings
+    python -m hacek plan deck.hacek.json --by 2027-03-20 [-o plan.ics]  new words a day to be ready by a date
     python -m hacek summary deck.hacek.json                         today's summary, ready to paste
     python -m hacek template -o words.csv                           an empty list to fill in
 
@@ -229,6 +230,34 @@ def cmd_kindle(args):
           f'Wrote {args.output}: add the meanings, then: python -m hacek import {args.output} --into YOUR_DECK -o YOUR_DECK')
 
 
+def cmd_plan(args):
+    project = load(args.deck)
+    plan = M.plan_for_date(project, args.today, {'target': args.by, 'lang': args.lang or '', 'tag': args.tag or '', 'minutes': args.minutes, 'perDay': args.per_day or 0})
+    if plan.get('error'):
+        sys.exit(plan['error'])
+    what = plan['tag'] or (M.lang_name(plan['lang']) if plan['lang'] else 'all your words')
+    print(f'Ready by {M.long_date(plan["target"])} ({plan["days"]} days): {plan["words"]} words in {what}, {plan["newWords"]} not started yet.')
+    if plan['newWords']:
+        print(f'Learn {plan["perDay"]} new words a day until {M.long_date(plan["lastNewDate"])}, then {plan["spareDays"]} days of revision only.')
+    avg = round(plan['avgMinutes'])
+    print(f'About {avg} minute{"" if avg == 1 else "s"} a day on average, {plan["peakMinutes"]} at most (on {M.long_date(plan["peakDate"])}). '
+          + ('That fits' if plan['fits'] else 'That is more than') + f' your {plan["budget"]} minutes.')
+    print(f'On the day you should recall about {round(100 * plan["readiness"])}% of them (estimated from your memory so far).')
+    print()
+    print('Week starting      New  Reviews  Minutes a day')
+    for i in range(0, len(plan['daily']), 7):
+        week = plan['daily'][i:i + 7]
+        print(f'{M.long_date(week[0]["date"]):<18} {sum(d["new"] for d in week):>4}  {sum(d["reviews"] for d in week):>7}  {round(sum(d["minutes"] for d in week) / len(week)):>6}')
+    if args.output:
+        with open(args.output, 'w', encoding='utf-8', newline='') as f:
+            f.write(M.plan_ics(plan, {'time': args.time}))
+        print(f'Wrote {args.output}: one calendar entry a day with that day\'s plan.')
+    if args.apply:
+        project['settings']['newPerDay'] = plan['perDay']
+        save(project, args.deck)
+        print(f'Set {args.deck} to {plan["perDay"]} new words a day.')
+
+
 def cmd_summary(args):
     print(M.session_summary(load(args.deck), args.date or args.today))
 
@@ -294,6 +323,17 @@ def build_parser():
     s.add_argument('--lang', help='only this language code (cs, sk, zh, ...)')
     s.add_argument('--deck', help='leave out words already in this deck')
     s.set_defaults(func=cmd_kindle)
+    s = sub.add_parser('plan', help='new words a day to know a list by a date')
+    s.add_argument('deck')
+    s.add_argument('--by', required=True, help='the date, YYYY-MM-DD')
+    s.add_argument('--lang')
+    s.add_argument('--tag')
+    s.add_argument('--minutes', type=int, default=20, help='minutes a day you can give it')
+    s.add_argument('--per-day', type=int, help='new words a day, instead of working it out')
+    s.add_argument('--time', default='19:30', help='time of day for the calendar entries')
+    s.add_argument('-o', '--output', help='write the plan as a calendar (.ics)')
+    s.add_argument('--apply', action='store_true', help='set the deck to the planned new words a day')
+    s.set_defaults(func=cmd_plan)
     s = sub.add_parser('summary', help="today's summary, ready to paste")
     s.add_argument('deck')
     s.add_argument('--date')

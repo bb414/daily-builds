@@ -30,7 +30,7 @@
   let session = null;
   const raw = new Map();
   let cache = null;
-  const ui = { reading: null, search: '', lang: '', tag: '', sort: 'alpha', showAll: false, editing: null, sheetLang: '', sheetTag: '', outTime: '', showNotes: false, lastOut: {} };
+  const ui = { plan: null, planForm: null, reading: null, search: '', lang: '', tag: '', sort: 'alpha', showAll: false, editing: null, sheetLang: '', sheetTag: '', outTime: '', showNotes: false, lastOut: {} };
 
   function derived() {
     if (!cache) {
@@ -551,7 +551,56 @@
     else if (session.finished) h += renderDone();
     else h += renderCard();
     h += '</div>' + renderDrillSide(a) + '</div>';
+    if (!session || session.finished) h += renderPlan();
     return h;
+  }
+
+  // ---------------------------------------------------------------- ready by a date
+  function renderPlan() {
+    const f = ui.planForm || { target: H.addDays(TODAY, 56), lang: '', tag: '', minutes: 20 };
+    const tags = Array.from(new Set(project.cards.flatMap(c => c.tags))).sort();
+    const langs = Array.from(new Set(project.cards.map(c => c.lang))).sort();
+    let h = '<hr class="rule"><section id="plan" aria-labelledby="plan-title"><div class="view-head"><div><h2 id="plan-title" style="font-size:30px">Ready by a date</h2>'
+      + '<p>An exam, a trip, the end of a course: choose the date and the words, and see how many new words a day it takes and what that does to your daily drill.</p></div></div>';
+    h += '<form class="plan-form" data-act="plan"><label class="field">Ready by<input type="date" name="target" min="' + H.addDays(TODAY, 1) + '" value="' + esc(f.target) + '" required></label>'
+      + '<label class="field">Words<select name="tag"><option value="">All tags</option>' + tags.map(t => '<option value="' + esc(t) + '"' + (t === f.tag ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>'
+      + '<label class="field">Language<select name="lang"><option value="">All languages</option>' + langs.map(l => '<option value="' + l + '"' + (l === f.lang ? ' selected' : '') + '>' + H.langName(l) + '</option>').join('') + '</select></label>'
+      + '<label class="field">Minutes a day<input type="number" name="minutes" min="5" max="180" value="' + f.minutes + '"></label>'
+      + '<button type="submit" class="btn brass">Plan it</button></form>';
+    const p = ui.plan;
+    if (p && p.error) h += '<p class="result" style="font-size:22px;margin-top:18px">' + esc(p.error) + '</p>';
+    else if (p) {
+      const what = p.tag ? '\u201c' + esc(p.tag) + '\u201d' : p.lang ? 'your ' + esc(H.langName(p.lang)) + ' words' : 'your words';
+      const lead = p.newWords
+        ? '<em>' + plural(p.perDay, 'new word') + '</em> a day until ' + esc(LONG(p.lastNewDate)) + ', then ' + plural(p.spareDays, 'day') + ' of revision'
+        : 'All ' + plural(p.words, 'word') + ' are started: keep up the daily drill';
+      h += '<div class="plan-out"><p class="result" style="margin-top:22px">' + lead + '</p>';
+      h += '<div class="figs"><div class="fig"><b>' + (p.avgMinutes < 1 ? 'under 1' : Math.round(p.avgMinutes)) + ' min</b><span>a day on average (' + (p.fits ? 'fits your ' : 'more than your ') + p.budget + ')</span></div>'
+        + '<div class="fig"><b>' + p.peakMinutes + ' min</b><span>on the busiest day, ' + esc(LONG(p.peakDate)) + '</span></div>'
+        + '<div class="fig"><b>' + Math.round(100 * p.readiness) + '%</b><span>of ' + what + ' recalled on ' + esc(LONG(p.target)) + ' (estimate)</span></div>'
+        + '<div class="fig"><b>' + p.words + '</b><span>words, ' + p.newWords + ' not started</span></div></div>';
+      if (!p.fits) h += '<p class="subtle">To fit ' + p.budget + ' minutes a day, start sooner than ' + esc(LONG(TODAY)) + ' would allow, choose fewer words (one tag at a time), or move the date.</p>';
+      h += planChart(p);
+      h += '<div class="row" style="margin-top:14px">' + (p.newWords ? '<button type="button" class="btn brass" data-act="plan-use">Use ' + plural(p.perDay, 'new word') + ' a day' + (p.tag ? ' from \u201c' + esc(p.tag) + '\u201d' : '') + '</button>' : '')
+        + '<button type="button" class="btn" data-act="plan-ics">Download the plan as a calendar</button></div>'
+        + '<p class="subtle" style="margin-top:8px">Played forward 16 times from your answers so far, at about 8 seconds an answer. A guide, not a promise.</p></div>';
+    }
+    h += '</section>';
+    return h;
+  }
+  function planChart(p) {
+    const W = chartWidth(1), Hh = 200, pad = 34, n = p.daily.length, bw = (W - pad) / n;
+    const max = Math.max(5, ...p.daily.map(d => d.minutes), p.budget);
+    const y = v => 16 + (Hh - 46) * (1 - v / max);
+    let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Minutes a day from ' + esc(LONG(p.today)) + ' to ' + esc(LONG(p.target)) + ': average ' + Math.round(p.avgMinutes) + ', busiest ' + p.peakMinutes + '">';
+    [0, .5, 1].forEach(k => { s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(max * k).toFixed(1) + '" y2="' + y(max * k).toFixed(1) + '" stroke="#55283a"/><text x="' + (pad - 6) + '" y="' + (y(max * k) + 4).toFixed(1) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
+    p.daily.forEach((d, i) => {
+      const x = pad + i * bw;
+      s += '<rect x="' + (x + 0.5).toFixed(1) + '" y="' + y(d.minutes).toFixed(1) + '" width="' + Math.max(1, bw - 1.5).toFixed(1) + '" height="' + (y(0) - y(d.minutes)).toFixed(1) + '" rx="1.5" fill="' + (d.new ? '#e3b75b' : '#a13a5e') + '"><title>' + esc(LONG(d.date)) + ': ' + (d.new ? d.new + ' new, ' : '') + d.reviews + ' reviews, ' + d.minutes + ' min</title></rect>';
+    });
+    s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(p.budget).toFixed(1) + '" y2="' + y(p.budget).toFixed(1) + '" stroke="#8fdcb9" stroke-dasharray="5 4" stroke-width="1.5"/><text x="' + (W - 4) + '" y="' + (y(p.budget) - 6).toFixed(1) + '" text-anchor="end" class="val" style="fill:#8fdcb9">your ' + p.budget + ' min</text>';
+    s += '<text x="' + pad + '" y="' + (Hh - 8) + '">' + esc(LONG(p.today)) + '</text><text x="' + W + '" y="' + (Hh - 8) + '" text-anchor="end">' + esc(LONG(p.target)) + '</text></svg>';
+    return s + '<p class="legend"><span><i style="background:#e3b75b"></i>days with new words</span><span><i style="background:#a13a5e"></i>revision only</span></p>';
   }
   function renderDrillStart(a) {
     const total = a.dueToday + a.newToday;
@@ -763,21 +812,27 @@
   function leechRow(l) {
     return '<div class="leech"><div>' + langTag(l.lang) + '<span class="term">' + (CJK.test(l.term) ? '<span class="zh" lang="zh">' + esc(l.term) + '</span>' : esc(l.term)) + '</span> <span class="muted">' + esc(l.meaning) + '</span><div class="subtle">' + plural(l.fails, 'miss', 'misses') + ' in ' + plural(l.reviews, 'answer') + '</div></div><div class="row"><button type="button" class="btn small quiet" data-act="edit-from-patterns" data-id="' + l.id + '">Edit</button><button type="button" class="btn small quiet" data-act="suspend" data-id="' + l.id + '">' + (l.suspended ? 'Bring back' : 'Leave out') + '</button></div></div>';
   }
+  // Charts are drawn at the width they will be shown, so their labels stay a readable size on a phone.
+  function chartWidth(share) {
+    const vw = Math.max(320, Math.min(window.innerWidth || 1280, 1280));
+    const content = Math.min(1240, vw) - (vw <= 640 ? 32 : 48);
+    return Math.round(vw <= 980 ? content : (content - 40) * share);
+  }
   function forecastChart(fc) {
-    const W = 560, Hh = 190, pad = 28, bw = (W - pad) / fc.length;
+    const W = chartWidth(0.5), Hh = 190, pad = 28, bw = (W - pad) / fc.length;
     const max = Math.max(5, ...fc.map(f => f.due));
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Reviews due over the next 30 days: ' + fc.slice(0, 7).map(f => f.due).join(', ') + ' in the first week">';
     [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#55283a" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
     fc.forEach((f, i) => {
       const h = (Hh - 50) * f.due / max, x = pad + i * bw + 2, y = 20 + (Hh - 50) - h;
       s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + (i === 0 ? '#f5d68f' : '#e3b75b') + '" opacity="' + (i === 0 ? 1 : .8) + '"><title>' + LONG(f.date) + ': ' + f.due + '</title></rect>';
-      if (i === 0 || i % 7 === 0) s += '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + (i === 0 ? 'today' : '+' + i + 'd') + '</text>';
+      if (i === 0 || (i % 7 === 0 && W > 420) || (i % 14 === 0 && W <= 420)) s += '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + (i === 0 ? 'today' : '+' + i + 'd') + '</text>';
     });
     s += '<text class="val" x="' + (pad + bw / 2) + '" y="' + Math.max(14, 20 + (Hh - 50) * (1 - fc[0].due / max) - 6) + '" text-anchor="start">' + fc[0].due + '</text>';
     return s + '</svg>';
   }
   function activityChart(act) {
-    const W = 560, Hh = 190, pad = 28, bw = (W - pad) / act.length;
+    const W = chartWidth(0.5), Hh = 190, pad = 28, bw = (W - pad) / act.length;
     const max = Math.max(5, ...act.map(d => d.reviews));
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Answers a day over the last 28 days; ' + act.filter(d => d.reviews).length + ' days with drills">';
     [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#55283a" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
@@ -785,7 +840,7 @@
       const h = (Hh - 50) * d.reviews / max, hr = (Hh - 50) * d.right / max, x = pad + i * bw + 2, base = 20 + (Hh - 50);
       s += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="#a13a5e"><title>' + LONG(d.date) + ': ' + d.reviews + ' answers, ' + d.right + ' right</title></rect>';
       s += '<rect x="' + x.toFixed(1) + '" y="' + (base - hr).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + hr.toFixed(1) + '" rx="2" fill="#8fdcb9"/>';
-      if (i % 7 === 6) s += '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + (i === 27 ? 'today' : '-' + (27 - i) + 'd') + '</text>';
+      if (i % 7 === 6 && (W > 420 || i % 14 === 13)) s += i === 27 ? '<text x="' + (W - 2) + '" y="' + (Hh - 10) + '" text-anchor="end">today</text>' : '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">-' + (27 - i) + 'd</text>';
     });
     return s + '</svg><p class="legend"><span><i style="background:#8fdcb9"></i>right (Good or Easy)</span><span><i style="background:#a13a5e"></i>other answers</span></p>';
   }
@@ -878,6 +933,8 @@
       case 'show-all': ui.showAll = true; render(); break;
       case 'reading-find': readingFind(); break;
       case 'reading-add': readingAdd(); break;
+      case 'plan-use': if (ui.plan && !ui.plan.error) { project.settings.newPerDay = ui.plan.perDay; project.settings.tags = ui.plan.tag ? [ui.plan.tag] : []; project.settings.langs = ui.plan.lang ? [ui.plan.lang] : []; changed(); render(); toast('Drills now bring in ' + plural(ui.plan.perDay, 'new word') + ' a day' + (ui.plan.tag ? ' from \u201c' + ui.plan.tag + '\u201d' : '') + '. Change it any time under Drill settings.'); } break;
+      case 'plan-ics': if (ui.plan && !ui.plan.error) { download(fileStem() + '-plan.ics', H.planIcs(ui.plan, { time: project.settings.reminderTime }), 'text/calendar;charset=utf-8'); toast('Saved the plan: open the file to add one entry a day to your calendar.'); } break;
       case 'start': startSession(); break;
       case 'practice': startSession(el.dataset.kind); setView('drill', { scroll: true }); break;
       case 'key': insertAtCursor(el.dataset.ch); break;
@@ -907,6 +964,15 @@
     const f = e.target;
     if (f.dataset.act === 'answer') { e.preventDefault(); checkAnswer($('#answer').value); }
     if (f.dataset.act === 'save-card') { e.preventDefault(); saveCard(f); }
+    if (f.dataset.act === 'plan') {
+      e.preventDefault();
+      const d = new FormData(f);
+      ui.planForm = { target: d.get('target'), tag: d.get('tag'), lang: d.get('lang'), minutes: Math.max(5, Math.min(180, parseInt(d.get('minutes'), 10) || 20)) };
+      ui.plan = H.planForDate(project, TODAY, ui.planForm);
+      render();
+      const out = $('#plan .plan-out') || $('#plan');
+      if (out && !reduce && out.animate) out.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }
   });
   document.addEventListener('change', e => {
     const t = e.target;
@@ -1031,6 +1097,11 @@
     if (far) far.setAttribute('transform', 'translate(' + (-y * 0.32).toFixed(1) + ' ' + (y * 0.05).toFixed(1) + ')');
     if (mid) mid.setAttribute('transform', 'translate(0 ' + (y * 0.025).toFixed(1) + ')');
   }
+  let resizeTimer = null, lastWidth = window.innerWidth;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (Math.abs(window.innerWidth - lastWidth) > 40 && (view === 'patterns' || view === 'drill') && !(session && !session.finished)) { lastWidth = window.innerWidth; render(); } }, 200);
+  });
   if (!reduce) window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(parallax); } }, { passive: true });
 
   boot();

@@ -563,6 +563,20 @@ class AgreementTest(unittest.TestCase):
         self.assertEqual(terms['旅游']['reading'], 'lǚyóu')
         self.assertEqual(terms['stanica']['lang'], 'sk')
 
+    def test_plan_for_a_date(self):
+        deck = json.loads((ROOT / 'samples' / 'sample-deck.hacek.json').read_text(encoding='utf-8'))
+        ops = [op('mulberry32', 7, save='rng', quiet=True), {'op': 'set', 'name': 'p', 'value': deck}]
+        cases = [{'target': '2027-02-01'}, {'target': '2027-01-01', 'lang': 'zh', 'minutes': 5}, {'target': '2026-12-20', 'tag': 'Lekce 7', 'perDay': 3},
+                 {'target': '2026-12-12', 'runs': 4}, {'target': '2026-12-01'}, {'target': 'soon'}, {'target': '2026-12-31', 'tag': 'nothing'}]
+        for i, case in enumerate(cases):
+            ops.append(op('planForDate', var('p'), '2026-12-11', case, save='plan%d' % i, label='plan %d' % i))
+        ops.append(op('planIcs', var('plan0'), {'time': '23:55'}, label='plan calendar'))
+        ops = [o for o in ops if o.get('fn') != 'mulberry32']
+        js, _ = self.check(ops)
+        self.assertEqual(js[1]['perDay'], 2)
+        self.assertIn('error', js[5])
+        self.assertIn('DTEND:20261212T', js[-1])
+
     def test_words_in_a_text(self):
         deck = json.loads((ROOT / 'samples' / 'sample-deck.hacek.json').read_text(encoding='utf-8'))
         texts = [

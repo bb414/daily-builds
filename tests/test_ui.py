@@ -135,6 +135,25 @@ class AppTest(unittest.TestCase):
         added = page.evaluate("HacekApp.project.cards.filter(c => c.term === 'buchta').map(c => [c.meaning, c.notes, c.tags[0]])")
         self.assertEqual(added, [['filled bun', 'Seen in: Babička peče buchty a babička má ráda kávu.', 'Reading: Babička peče buchty a']])
 
+    def test_ready_by_a_date(self):
+        page = self.open()
+        page.click('#tab-drill')
+        page.fill('#plan input[name=target]', '2027-02-01')
+        page.select_option('#plan select[name=lang]', 'cs')
+        page.click('#plan button[type=submit]')
+        self.assertIn('new word', page.inner_text('#plan .result'))
+        self.assertTrue(page.is_visible('#plan .chart'))
+        with page.expect_download() as d:
+            page.click('[data-act=plan-ics]')
+        ics = Path(d.value.path()).read_bytes()
+        self.assertTrue(ics.startswith(b'BEGIN:VCALENDAR\r\n'))
+        self.assertIn(b'SUMMARY:H\xc3\xa1\xc4\x8dek: ', ics)
+        page.click('[data-act=plan-use]')
+        self.assertEqual(page.evaluate('HacekApp.project.settings.langs'), ['cs'])
+        page.fill('#plan input[name=target]', '2026-01-01')
+        page.click('#plan button[type=submit]')
+        self.assertTrue(page.is_visible('#plan .result'))
+
     def test_exports_download_real_files(self):
         page = self.open()
         page.click('#tab-out')

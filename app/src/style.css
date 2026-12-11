@@ -144,7 +144,7 @@ p { margin: 0 0 .8em; }
 
 /* forms */
 label.field { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
-input[type=text], input[type=search], input[type=number], input[type=time], select, textarea {
+input[type=text], input[type=search], input[type=number], input[type=time], input[type=date], select, textarea {
   background: #170810; border: 1.5px solid var(--line-2); border-radius: 10px; padding: 10px 12px; min-height: 44px; color: var(--text); width: 100%;
 }
 textarea { min-height: 120px; resize: vertical; line-height: 1.5; }
@@ -280,6 +280,9 @@ details.more[open] > summary::before { transform: rotate(45deg); }
 .punch { width: 26px; height: 26px; border-radius: 50%; background: var(--bg); box-shadow: inset 2px 2px 0 rgba(0,0,0,.35); animation: punch 420ms var(--ease-out) both; }
 .summary-text { white-space: pre-wrap; background: #fff; border: 1.5px solid #c9b6c1; border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--ink); margin: 10px 0; }
 
+.plan-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+@media (max-width: 980px) { .plan-form { grid-template-columns: 1fr 1fr; } }
+
 /* ---------------------------------------------------------------- patterns */
 .letters { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 28px; }
 .letter-row { display: grid; grid-template-columns: 62px 1fr; gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--line); align-items: center; }
@@ -294,7 +297,8 @@ details.more[open] > summary::before { transform: rotate(45deg); }
 .tone-table th.rowh { text-align: right; color: var(--text-2); font-size: 15px; white-space: nowrap; }
 .tone-table td { width: 58px; height: 46px; text-align: center; border-radius: 8px; background: var(--bg-3); color: var(--text-2); font-weight: 700; }
 .tone-table td.diag { background: rgba(143, 220, 185, .16); color: var(--mint); }
-.chart { width: 100%; height: auto; display: block; }
+.chart { width: 100%; height: auto; display: block; max-width: 100%; }
+input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator { filter: invert(.85); }
 .chart text { font: 500 13px var(--body); fill: var(--text-3); }
 .chart .val { fill: var(--text); font-weight: 700; }
 .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--text-2); margin: 6px 0 0; }
