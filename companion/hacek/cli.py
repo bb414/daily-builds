@@ -17,7 +17,6 @@ Run from the companion folder (or put it on PYTHONPATH). Standard library only.
 """
 import argparse
 import csv
-import io
 import sys
 from datetime import date
 from pathlib import Path

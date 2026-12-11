@@ -1222,7 +1222,7 @@ def entries_from_table(rows, opts=None):
     problems = []
     data = [r for r in rows if any(squash(c) for c in r['cells'])]
     if not data:
-        return {'entries': [], 'problems': problems, 'columns': [], 'swapped': False, 'header': None}
+        return {'entries': [], 'problems': problems, 'columns': [], 'swapped': False, 'header': None, 'joined': 0}
     header = None
     if is_header_row(data[0]['cells']):
         header = data.pop(0)['cells']
@@ -1574,7 +1574,8 @@ _ROW_EDGE_NEWLINES = jsre(r'^\s*\n|\n\s*$')
 def read_text(name, text, opts=None):
     opts = opts or {}
     rep = repair_mojibake(text)
-    t = _BOM_START.sub('', rep['text'], count=1)
+    # Old Mac files end lines with a bare carriage return; treat every kind of line ending alike.
+    t = re.sub(r'\r\n?', '\n', _BOM_START.sub('', rep['text'], count=1))
     fmt = opts.get('format') or detect_format(name, t)
     out = _clean({'name': name, 'format': fmt, 'label': FORMAT_LABELS.get(fmt, UNDEF) if isinstance(fmt, str) else UNDEF,
                   'entries': [], 'problems': [], 'columns': [], 'swapped': False, 'notes': [], 'changes': {}})
@@ -3377,10 +3378,11 @@ def session_summary(project, today):
 
 
 def sheet_rows(project, filt=None):
-    def cmp(a, b):
-        return js_cmp(a['lang'], b['lang']) or compare_terms(a['term'], b['term'], a['lang'])
+    # Each sort key is worked out once: thousands of words sort in a blink.
+    keyed = [(c['lang'] + '\u0000' + collation_key(c['term'], c['lang']), c) for c in pick_cards(project, filt)]
+    keyed.sort(key=cmp_to_key(lambda a, b: js_cmp(a[0], b[0])))
     return [{'id': c['id'], 'lang': c['lang'], 'term': c['term'], 'reading': c['reading'], 'meaning': c['meaning'], 'notes': c['notes'], 'tags': c['tags']}
-            for c in sorted(pick_cards(project, filt), key=cmp_to_key(cmp))]
+            for _, c in keyed]
 
 
 # Practice words for your weakest letters: the ones you slipped on first, then others from your deck.

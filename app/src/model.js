@@ -566,7 +566,7 @@ const Hacek = (function () {
     // rows: [{line, cells}]
     const problems = [];
     const data = rows.filter(r => r.cells.some(c => squash(c)));
-    if (!data.length) return { entries: [], problems, columns: [], swapped: false, header: null };
+    if (!data.length) return { entries: [], problems, columns: [], swapped: false, header: null, joined: 0 };
     let header = null;
     if (isHeaderRow(data[0].cells)) header = data.shift().cells;
     const width = Math.max(header ? header.length : 0, ...data.map(r => r.cells.length));
@@ -810,7 +810,8 @@ const Hacek = (function () {
   function readText(name, text, opts) {
     opts = opts || {};
     const rep = repairMojibake(text);
-    let t = rep.text.replace(/^﻿/, '');
+    // Old Mac files end lines with a bare carriage return; treat every kind of line ending alike.
+    let t = rep.text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
     const format = opts.format || detectFormat(name, t);
     const out = { name, format, label: FORMAT_LABELS[format], entries: [], problems: [], columns: [], swapped: false, notes: [], changes: {} };
     if (rep.repaired) out.changes.mojibake = 1;
@@ -2076,8 +2077,10 @@ const Hacek = (function () {
     return lines.join('\n');
   }
   function sheetRows(project, filter) {
-    return pickCards(project, filter).slice().sort((a, b) => (a.lang < b.lang ? -1 : a.lang > b.lang ? 1 : 0) || compareTerms(a.term, b.term, a.lang))
-      .map(c => ({ id: c.id, lang: c.lang, term: c.term, reading: c.reading, meaning: c.meaning, notes: c.notes, tags: c.tags }));
+    // Each sort key is worked out once: thousands of words sort in a blink.
+    const keyed = pickCards(project, filter).map(c => ({ c, k: c.lang + '\u0000' + collationKey(c.term, c.lang) }));
+    keyed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+    return keyed.map(({ c }) => ({ id: c.id, lang: c.lang, term: c.term, reading: c.reading, meaning: c.meaning, notes: c.notes, tags: c.tags }));
   }
   // Practice words for your weakest letters: the ones you slipped on first, then others from your deck.
   function practiceSets(project, analysis, limit) {

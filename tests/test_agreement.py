@@ -577,6 +577,57 @@ class AgreementTest(unittest.TestCase):
         self.assertIn('error', js[5])
         self.assertIn('DTEND:20261212T', js[-1])
 
+    def test_awkward_inputs(self):
+        cases = {
+            'empty.txt': b'',
+            'spaces.txt': b'   \n\n\t  \n',
+            'binary.bin': bytes(range(256)) * 4,
+            'header-only.csv': b'Word,Meaning\r\n',
+            'one-column.txt': b'ahoj\nkniha\nvlak\n',
+            'commas-only.csv': b',,,\n,,,\n',
+            'unclosed.csv': b'word,meaning\n"kniha,book\nvlak,train\n',
+            'old-mac.txt': b'ahoj - hi\rkniha - book\rvlak - train\r',
+            'utf16be.txt': b'\xfe\xff' + 'kniha\tbook\nřeka\triver\n'.encode('utf-16-be'),
+            'long-line.txt': ('slovo - ' + 'x' * 20000 + '\n').encode('utf-8'),
+            'not-a-deck.json': b'{"format": "something-else", "cards": []}',
+            'html-page.html': b'<html><body><table><tr><td>kniha</td><td>book</td></tr></table></body></html>',
+            'tabs-and-spaces.tsv': b'kniha \t book\n  vlak\ttrain  \n\t\n',
+            'semicolon-mixed.csv': 'slovo;význam\nkniha;book, volume\n"dělat";"to do; to make"\n'.encode('cp1250'),
+        }
+        ops = [op('emptyProject', '2026-12-11', save='p', quiet=True)]
+        for name, data in cases.items():
+            ops.append(op('decodeBytes', b64(data), save='dec', label='decode ' + name))
+            ops.append(op('importText', var('p'), name, var('dec', 'text'), {'today': '2026-12-11'}, label='import ' + name))
+        ops.append({'op': 'get', 'name': 'p', 'label': 'project'})
+        ops.append(op('parseProject', '{"format": "something-else"}', label='not a deck'))
+        ops.append(op('parseProject', 'not json at all', label='not json'))
+        ops.append(op('parseProject', '{"format": "hacek-project", "version": 99}', label='newer deck'))
+        js, _ = self.check(ops)
+        labels = [o.get('label') for o in ops]
+        project = js[labels.index('project')]
+        terms = [c['term'] for c in project['cards']]
+        for t in ('kniha', 'vlak', 'řeka', 'dělat'):
+            self.assertIn(t, terms)
+        self.assertEqual(js[labels.index('import old-mac.txt')]['report']['read'], 3)
+        self.assertIn('$error', js[labels.index('not a deck')])
+        self.assertIn('newer version', js[labels.index('newer deck')]['$error'])
+        one_col = js[labels.index('import one-column.txt')]['report']
+        self.assertEqual(one_col['read'], 0)
+        self.assertEqual(len(one_col['problems']), 3)
+
+    def test_practice_log_entries(self):
+        deck = json.loads((ROOT / 'samples' / 'sample-deck.hacek.json').read_text(encoding='utf-8'))
+        card = deck['cards'][0]
+        ops = [{'op': 'set', 'name': 'p', 'value': deck},
+               op('markAnswer', var('p'), var('p', 'cards', 0), 'produce', card['term'], save='m', label='mark'),
+               op('gradeItem', var('p'), {'id': card['id'], 'dir': 'produce'}, 3, '2026-12-11', var('m'), card['term'], True, 'listen', label='practice'),
+               op('gradeItem', var('p'), {'id': card['id'], 'dir': 'recall'}, 1, '2026-12-11', {'$undefined': True}, '', True, label='practice no mark'),
+               {'op': 'get', 'name': 'p', 'path': ['log'], 'label': 'log'},
+               {'op': 'get', 'name': 'p', 'path': ['states', card['id']], 'label': 'state unchanged'}]
+        js, _ = self.check(ops)
+        self.assertEqual(js[-2][-2]['m'], 'listen')
+        self.assertEqual(js[-1], deck['states'].get(card['id']))
+
     def test_words_in_a_text(self):
         deck = json.loads((ROOT / 'samples' / 'sample-deck.hacek.json').read_text(encoding='utf-8'))
         texts = [
