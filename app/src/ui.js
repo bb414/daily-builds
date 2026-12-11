@@ -155,10 +155,10 @@
     render();
     const panel = $('#view-' + v);
     if (opts && opts.focus) panel.focus({ preventScroll: true });
-    if (opts && opts.scroll) {
-      const top = $('.route').getBoundingClientRect().top + window.scrollY - 0;
-      window.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
-    }
+    // The new view starts just under the route. If you were further down, jump back to its top.
+    const route = $('.route');
+    const viewsTop = $('#views').getBoundingClientRect().top + window.scrollY - route.offsetHeight;
+    if ((opts && opts.scroll) || window.scrollY > viewsTop) window.scrollTo({ top: Math.max(0, viewsTop), behavior: reduce || !(opts && opts.scroll) ? 'auto' : 'smooth' });
     if (!reduce) enter(panel);
   }
 

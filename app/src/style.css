@@ -107,7 +107,7 @@ p { margin: 0 0 .8em; }
 .sc-label { font: 800 10px var(--display); fill: var(--ink); }
 
 /* ---------------------------------------------------------------- route (navigation) */
-.route { position: sticky; top: 0; z-index: 8; background: rgba(39, 16, 26, .96); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); backdrop-filter: none; }
+.route { position: sticky; top: 0; z-index: 8; background: #27101a; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); backdrop-filter: none; }
 .route-in { max-width: 1240px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: repeat(5, 1fr); position: relative; }
 .route-in::before { content: ''; position: absolute; left: calc(24px + 10%); right: calc(24px + 10%); top: 27px; height: 3px; background: linear-gradient(90deg, var(--brass-lo), var(--brass) 50%, var(--brass-lo)); border-radius: 2px; }
 .stop { position: relative; background: none; border: 0; cursor: pointer; color: var(--text-2); padding: 14px 6px 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 92px; text-align: center; }
