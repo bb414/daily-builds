@@ -376,6 +376,8 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
   .verdict { grid-template-columns: 1fr; }
   .issue { grid-template-columns: 30px 1fr; }
   .issue .btn { grid-column: 2; justify-self: start; }
+  .btn.small { min-height: 44px; }
+  .stamp { justify-self: start; }
   .deck th:nth-child(4), .deck td:nth-child(4) { display: none; }
   .deck td, .deck th { padding: 8px 6px; }
   .deck .state { white-space: normal; }
@@ -390,7 +392,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 /* ---------------------------------------------------------------- print */
 @media print {
   body { background: #fff; color: #111; }
-  .bar, .hero, .route, .foot, .toast, .views > .view { display: none !important; }
+  .bar, .hero, .route, .foot, .toast, main, .skip { display: none !important; }
   .print-area { display: block !important; }
   .print-area h1 { font: 800 22px var(--display); margin: 0 0 4px; }
   .print-area .meta { font-size: 11px; color: #555; margin-bottom: 10px; }
