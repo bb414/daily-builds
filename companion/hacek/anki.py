@@ -198,6 +198,7 @@ def read_apkg(path):
         with open(tmp, 'wb') as f:
             f.write(z.read(inner))
         newer = 'collection.anki21b' in names
+    db = None
     try:
         db = sqlite3.connect(tmp)
         rows = db.execute('SELECT id, flds, tags FROM notes ORDER BY id').fetchall()
@@ -254,7 +255,9 @@ def read_apkg(path):
                 continue
             day = datetime.fromtimestamp(rid / 1000, tz=timezone.utc).strftime('%Y-%m-%d')
             history.append({'note': index[nid], 'ord': ordinal, 'day': day, 'ease': int(ease), 'type': int(rtype)})
-        db.close()
     finally:
+        # Close before deleting: Windows will not delete a file that is still open.
+        if db is not None:
+            db.close()
         os.remove(tmp)
     return entries, history, {'notes': len(entries), 'reviews': len(history)}

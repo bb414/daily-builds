@@ -43,12 +43,13 @@
 
   <nav class="route" aria-label="Steps of the job">
     <div class="route-in" role="tablist" id="route">
-      <button type="button" role="tab" class="stop" id="tab-in" aria-controls="view-in" data-view="in"><span class="stop-dot"></span><span class="stop-name">Words in</span><span class="stop-note" data-note="in">7 files, 237 words</span></button>
-      <button type="button" role="tab" class="stop" id="tab-check" aria-controls="view-check" data-view="check"><span class="stop-dot"></span><span class="stop-name">Check</span><span class="stop-note" data-note="check">3 fixes to look at</span></button>
+      <button type="button" role="tab" class="stop" id="tab-in" aria-controls="view-in" data-view="in"><span class="stop-dot"></span><span class="stop-name">Words in</span><span class="stop-note" data-note="in">6 files, 237 words</span></button>
+      <button type="button" role="tab" class="stop" id="tab-check" aria-controls="view-check" data-view="check"><span class="stop-dot"></span><span class="stop-name">Check</span><span class="stop-note" data-note="check">2 fixes to look at</span></button>
       <button type="button" role="tab" class="stop" id="tab-drill" aria-controls="view-drill" data-view="drill"><span class="stop-dot"></span><span class="stop-name">Drill</span><span class="stop-note" data-note="drill">88 waiting today</span></button>
       <button type="button" role="tab" class="stop" id="tab-patterns" aria-controls="view-patterns" data-view="patterns"><span class="stop-dot"></span><span class="stop-name">Patterns</span><span class="stop-note" data-note="patterns">ř slips most</span></button>
       <button type="button" role="tab" class="stop" id="tab-out" aria-controls="view-out" data-view="out"><span class="stop-dot"></span><span class="stop-name">Take away</span><span class="stop-note" data-note="out">Anki, Quizlet, print</span></button>
     </div>
+    <p class="route-now" id="route-now" aria-hidden="true"></p>
   </nav>
 
   <div id="views" class="views">
@@ -66,6 +67,7 @@
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="sr" id="live" aria-live="assertive"></div>
 <input type="file" id="file-input" multiple hidden accept=".txt,.csv,.tsv,.tab,.xlsx,.ods,.xml,.json,.md,text/plain,text/csv">
 <input type="file" id="deck-input" hidden accept=".json,application/json">
 <script type="application/json" id="sample-data">{{SAMPLE}}</script>

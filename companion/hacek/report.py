@@ -84,7 +84,7 @@ def build_report(project, today, days=7, title=None):
     counts = {}
     for e in project['log']:
         counts[e['t']] = counts.get(e['t'], 0) + 1
-    activity = _bars([counts.get(d, 0) for d in act_days], [d[5:] for d in act_days], '#7a2341')
+    activity = _bars([counts.get(d, 0) for d in act_days], [' '.join(M.long_date(d).split()[:2])[:6] for d in act_days], '#7a2341')
 
     def fig(value, label):
         return f'<div class="fig"><b>{value}</b><span>{escape(label)}</span></div>'
@@ -114,7 +114,7 @@ ul {{ padding-left: 20px; }}
 <h1>{escape(title)}</h1>
 <p class="m">{M.long_date(start)} to {M.long_date(end)}, compared with the {days} days before. {len(project["cards"])} words in the deck.</p>
 <div class="figs">
-{fig(now["answers"], f'answers on {now["days"]} days (before: {before["answers"]})')}
+{fig(now["answers"], f'answers on {now["days"]} day{"" if now["days"] == 1 else "s"} (before: {before["answers"]})')}
 {fig(_pct(now["right"], now["first"]), f'right first time (before: {_pct(before["right"], before["first"])})')}
 {fig(len(now["new"]), f'new words (before: {len(before["new"])})')}
 {fig(a["dueToday"], 'reviews due today')}

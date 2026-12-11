@@ -628,6 +628,33 @@ class AgreementTest(unittest.TestCase):
         self.assertEqual(js[-2][-2]['m'], 'listen')
         self.assertEqual(js[-1], deck['states'].get(card['id']))
 
+    def test_audit_fixes(self):
+        csv = 'Word\tMeaning\nletiste\tairport\nletiště\tairport\nprosím\tplease\nprosím\tyou are welcome\nkufr\tsuitcase\n'
+        zh = '不客气\tbú kèqi\tyou are welcome\n一个\tyí gè\tone (of something)\n你好\tní hǎo\thello\n'
+        ops = [op('emptyProject', '2026-12-11', save='p', quiet=True),
+               op('importText', var('p'), 'cz.tsv', csv, {'today': '2026-12-11'}, label='first import'),
+               op('applySafeFixes', var('p'), label='fixes'),
+               op('importText', var('p'), 'cz.tsv', csv, {'today': '2026-12-11'}, label='same file again'),
+               op('runChecks', var('p'), label='checks after'),
+               op('importText', var('p'), 'zh.tsv', zh, {'today': '2026-12-11', 'lang': 'zh'}, label='zh'),
+               {'op': 'get', 'name': 'p', 'label': 'project'}]
+        js, _ = self.check(ops)
+        self.assertEqual(js[3]['report']['added'], 0)
+        self.assertFalse([i for i in js[4] if i['severity'] == 'fix'])
+        project = js[-1]
+        cards = {c['term']: c for c in project['cards']}
+        ops = [{'op': 'set', 'name': 'p', 'value': project}]
+        for term, typed in (('不客气', 'bu4 ke4 qi5'), ('不客气', 'bú kèqi'), ('一个', 'yi1 ge4'), ('一个', 'yí gè'), ('你好', 'ni3 hao3')):
+            ops.append(op('markAnswer', var('p'), cards[term], 'produce', typed, label='mark %s %s' % (term, typed)))
+        ops.append({'op': 'assign', 'name': 'p', 'path': ['settings', 'directions'], 'value': 'produce'})
+        ops.append({'op': 'assign', 'name': 'p', 'path': ['settings', 'newPerDay'], 'value': 2})
+        ops.append(op('buildQueue', var('p'), '2026-12-11', label='write-only queue'))
+        js, _ = self.check(ops)
+        verdicts = [r['verdict'] for r in js[1:6]]
+        self.assertEqual(verdicts[:4], ['right', 'right', 'right', 'right'])
+        self.assertEqual(verdicts[4], 'tone')  # ní hǎo written as the card has it is not checked against the dictionary
+        self.assertEqual(len(js[-1]), 2)
+
     def test_words_in_a_text(self):
         deck = json.loads((ROOT / 'samples' / 'sample-deck.hacek.json').read_text(encoding='utf-8'))
         texts = [

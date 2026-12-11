@@ -37,7 +37,9 @@ def files_in(paths):
     for p in paths:
         p = Path(p)
         if p.is_dir():
-            out.extend(sorted(x for x in p.rglob('*') if x.is_file() and x.suffix.lower() in READABLE and not x.name.startswith('.')))
+            # Saved decks in a folder are left alone; name one to merge it.
+            out.extend(sorted(x for x in p.rglob('*') if x.is_file() and x.suffix.lower() in READABLE and not x.name.startswith('.')
+                              and not x.name.lower().endswith('.hacek.json')))
         elif p.is_file():
             out.append(p)
         else:
@@ -99,6 +101,42 @@ def import_apkg(project, path, today, lang=None):
     return res
 
 
+def _n(n, one, many=None):
+    return f'{n} {one if n == 1 else (many or one + "s")}'
+
+
+# What was decided while reading a file, in the same words the browser app uses.
+CHANGE_TEXT = {
+    'swapped': lambda n: 'The second column held the words, so it was used as the word column',
+    'swappedRows': lambda n: _n(n, 'line') + ' written meaning first, turned round',
+    'langSplit': lambda n: _n(n, 'word') + ' filed under another language because of their letters',
+    'grammar': lambda n: _n(n, 'grammar note') + ' (gender, aspect) moved out of the word into its notes',
+    'pinyin': lambda n: _n(n, 'pinyin reading') + ' changed from tone numbers to tone marks',
+    'trad': lambda n: _n(n, 'traditional form') + ' kept in the notes',
+    'html': lambda n: _n(n, 'row') + ' with formatting, line breaks or sound tags cleaned',
+    'numbering': lambda n: _n(n, 'numbered or bulleted line') + ' tidied',
+    'duplicates': lambda n: _n(n, 'repeated row') + ' in the file counted once',
+    'readingSplit': lambda n: _n(n, 'pinyin line') + ' split off from the meaning',
+    'notesSplit': lambda n: _n(n, 'extra line') + ' on the back kept as notes, not as meanings',
+    'mojibake': lambda n: 'Accents garbled by the wrong text encoding were repaired',
+    'joinedCells': lambda n: _n(n, 'row') + ' had a comma inside the meaning without quotes; the meaning was kept whole',
+}
+
+
+def decided(report):
+    out = []
+    if report.get('encoding') and report['encoding'] not in ('UTF-8', 'Excel workbook', 'OpenDocument spreadsheet'):
+        out.append('read as ' + report['encoding'])
+    for k, n in (report.get('changes') or {}).items():
+        if k in CHANGE_TEXT:
+            ex = (report.get('examples') or {}).get(k)
+            out.append(CHANGE_TEXT[k](n) + (' (' + '; '.join(ex[:2]) + ')' if ex else ''))
+    out.extend(report.get('notes') or [])
+    for p in (report.get('problems') or [])[:5]:
+        out.append(f'line {p["line"]} not read: {p["reason"]}')
+    return out
+
+
 def import_paths(project, paths, today, lang=None, log=print):
     """Bring a list of files and folders into a deck. Returns the import reports."""
     reports = []
@@ -125,6 +163,8 @@ def import_paths(project, paths, today, lang=None, log=print):
             reports.append(r)
             log(f'  {path.name}: {r["label"]}, {M.lang_name(r["lang"])}, {r["read"]} read, {r["added"]} new'
                 + (f', {len(r["problems"])} not read' if r['problems'] else ''))
+            for line in decided(r):
+                log('    - ' + line)
         except (ApkgError, ValueError, zipfile.BadZipFile, UnicodeDecodeError) as exc:
             log(f'  {path.name}: skipped ({exc})')
     return reports

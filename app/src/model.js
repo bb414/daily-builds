@@ -1098,8 +1098,17 @@ const Hacek = (function () {
   }
 
   // Add cards to a project; a card already in the deck keeps its history and gains any new tags.
+  // A card merged away, combined or edited keeps its old spelling as an alias, so bringing the same
+  // export in again next week does not bring it back.
+  function aliasCard(project, card) {
+    if (!project.aliases) project.aliases = {};
+    project.aliases[cardKey(card)] = card.id;
+  }
   function mergeCards(project, cards) {
     const byKey = new Map(project.cards.map(c => [cardKey(c), c]));
+    const aliases = project.aliases || {};
+    const byId = new Map(project.cards.map(c => [c.id, c]));
+    Object.keys(aliases).forEach(k => { if (!byKey.has(k) && byId.has(aliases[k])) byKey.set(k, byId.get(aliases[k])); });
     const used = new Set(project.cards.map(c => c.id));
     let added = 0, known = 0, inFile = 0;
     const seenThisFile = new Set();
@@ -1192,7 +1201,7 @@ const Hacek = (function () {
       if (list.length < 2) return;
       const ms = new Set(list.map(c => meaningKey(c.meaning)));
       if (ms.size === 1) add('duplicate', 'fix', list.map(c => c.id), '"' + list[0].term + '" is in the deck ' + list.length + ' times with the same meaning.', { type: 'merge', keep: list[0].id });
-      else add('same-word', 'fix', list.map(c => c.id), '"' + list[0].term + '" has ' + list.length + ' cards with different meanings (' + list.map(c => c.meaning).join(' | ') + '). One card with both meanings drills better.', { type: 'combine', keep: list[0].id });
+      else add('same-word', 'fix', list.map(c => c.id), '"' + list[0].term + '" has ' + list.length + ' cards with different meanings (' + list.map(c => '"' + c.meaning + '"').join(' and ') + '). One card with both meanings drills better.', { type: 'combine', keep: list[0].id });
     });
     const bare = new Map();
     cards.forEach(c => { if (c.lang === 'zh') return; const k = c.lang + '\u0001' + lower(stripMarks(squash(c.term))); if (!bare.has(k)) bare.set(k, []); bare.get(k).push(c); });
@@ -1258,9 +1267,13 @@ const Hacek = (function () {
   function mergeInto(project, keepId, ids, combineMeanings) {
     const keep = project.cards.find(c => c.id === keepId);
     if (!keep) return project;
+    aliasCard(project, keep);
     ids.filter(id => id !== keepId).forEach(id => {
       const other = project.cards.find(c => c.id === id);
       if (!other) return;
+      if (!project.aliases) project.aliases = {};
+      project.aliases[cardKey(other)] = keepId;
+      Object.keys(project.aliases).forEach(k => { if (project.aliases[k] === id) project.aliases[k] = keepId; });
       other.tags.forEach(t => { if (!keep.tags.includes(t)) keep.tags.push(t); });
       if (other.notes && !keep.notes.includes(other.notes)) keep.notes = keep.notes ? keep.notes + '; ' + other.notes : other.notes;
       if (combineMeanings) {
@@ -1285,6 +1298,7 @@ const Hacek = (function () {
     issue.cards.forEach(id => {
       const c = project.cards.find(x => x.id === id);
       if (!c) return;
+      aliasCard(project, c);
       if (f.type === 'lang') c.lang = f.lang;
       if (f.type === 'swap') {
         const t = c.term; c.term = c.meaning; c.meaning = t;
@@ -1398,6 +1412,9 @@ const Hacek = (function () {
     if (et === 3 && ty === 2 && next === 3) return 'third-tone change before another third tone';
     if (ch === '不' && et === 4 && ty === 2 && next === 4) return '不 becomes bú before a fourth tone';
     if (ch === '一' && et === 1 && ((ty === 2 && next === 4) || (ty === 4 && next && next !== 4 && next !== 5))) return '一 changes tone before the next syllable';
+    // The card may be written with the changed tone (bú kèqi, yí gè): the dictionary tone is right too.
+    if (ch === '不' && et === 2 && ty === 4 && next === 4) return '不 is bù in the dictionary';
+    if (ch === '一' && (et === 2 || et === 4) && ty === 1) return '一 is yī in the dictionary';
     return null;
   }
 
@@ -1587,7 +1604,8 @@ const Hacek = (function () {
     const T = dayNum(today);
     const dirs = dirsFor(settings);
     const due = [], fresh = [], unlocked = [];
-    const newToday = project.log.filter(e => e.t === today && e.st === 'n').length;
+    const newToday = project.log.filter(e => e.t === today && e.st === 'n' && e.d === 'r').length;
+    const newWritten = project.log.filter(e => e.t === today && e.st === 'n' && e.d === 'p').length;
     project.cards.forEach((card, order) => {
       if (!inScope(card, settings)) return;
       dirs.forEach(dir => {
@@ -1605,7 +1623,7 @@ const Hacek = (function () {
     due.sort((a, b) => rank(a.kind) - rank(b.kind) || a.due - b.due || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const reviews = due.slice(0, settings.maxReviews).map(x => ({ id: x.id, dir: x.dir, kind: x.kind }));
     const allowance = Math.max(0, settings.newPerDay - newToday);
-    const news = unlocked.slice(0, settings.newPerDay).concat(alternate(fresh).slice(0, allowance)).map(x => ({ id: x.id, dir: x.dir, kind: 'new' }));
+    const news = unlocked.slice(0, Math.max(0, settings.newPerDay - newWritten)).concat(alternate(fresh).slice(0, allowance)).map(x => ({ id: x.id, dir: x.dir, kind: 'new' }));
     const queue = [];
     let ri = 0, ni = 0;
     while (ri < reviews.length || ni < news.length) {
@@ -1833,7 +1851,7 @@ const Hacek = (function () {
       const endMin = +hh * 60 + +mm + len;
       const endDate = dayStr(dayNum(d.date) + Math.floor(endMin / 1440)).replace(/-/g, '');
       const eh = String(Math.floor((endMin % 1440) / 60)).padStart(2, '0'), em = String(endMin % 60).padStart(2, '0');
-      const summary = 'Háček: ' + (d.new ? d.new + ' new + ' : '') + 'about ' + d.reviews + ' reviews (' + d.minutes + ' min)';
+      const summary = 'Háček: ' + (d.new ? d.new + ' new + ' : '') + 'about ' + d.reviews + ' review' + (d.reviews === 1 ? '' : 's') + ' (' + (d.minutes ? d.minutes : 'under 1') + ' min)';
       lines.push('BEGIN:VEVENT', 'UID:hacek-plan-' + ds + '-' + fnv1a(plan.target + what + ds) + '@hacek.invalid', 'DTSTAMP:' + plan.today.replace(/-/g, '') + 'T000000Z',
         'DTSTART:' + ds + 'T' + hh + mm + '00', 'DTEND:' + endDate + 'T' + eh + em + '00', icsFold('SUMMARY:' + icsText(summary)),
         icsFold('DESCRIPTION:' + icsText('Plan to know ' + what + ' by ' + longDate(plan.target) + '. Estimated, not exact: open Háček for the real count.')), 'END:VEVENT');
@@ -1955,7 +1973,7 @@ const Hacek = (function () {
     const queue = buildQueue(project, today);
     // The headline letter: the highest slip rate among letters you have written often enough to judge.
     const judged = letterList.filter(L => L.opp >= 15 && L.slips >= 3);
-    const top = judged.slice().sort((a, b) => b.rate - a.rate || b.slips - a.slips || (a.letter < b.letter ? -1 : 1))[0] || letterList.find(L => L.opp >= 8 && L.slips > 0) || null;
+    const top = judged.slice().sort((a, b) => b.rate - a.rate || b.slips - a.slips || (a.letter < b.letter ? -1 : 1))[0] || letterList.find(L => L.opp >= 3 && L.slips > 0) || null;
     return {
       cards: project.cards.filter(c => !c.suspended).length, suspended: project.cards.filter(c => c.suspended).length,
       langs, started, learnt, meanRecall: rN ? round6(rSum / rN) : null,
@@ -2072,7 +2090,7 @@ const Hacek = (function () {
     const lines = ['H\u00e1\u010dek, ' + longDate(today) + ': ' + todays.length + ' answers, ' + ok + ' of ' + firsts.length + ' right first time (' + Math.round(100 * ok / firsts.length) + '%).'];
     if (news.length) lines.push('New words: ' + news.length + ' (' + news.slice(0, 8).map(c => c.term).join(', ') + (news.length > 8 ? ', ...' : '') + ').');
     const sl = Object.keys(slipCount).sort((a, b) => slipCount[b] - slipCount[a] || (a < b ? -1 : 1));
-    if (sl.length) lines.push('Slips: ' + sl.slice(0, 5).map(k => k + (slipCount[k] > 1 ? ' (' + slipCount[k] + ' times)' : '')).join('; ') + '.');
+    if (sl.length) lines.push('Slips: ' + sl.slice(0, 5).map(k => k + (slipCount[k] > 1 ? ' (' + slipCount[k] + ' times)' : '')).join('; ') + (sl.length > 5 ? '; and ' + (sl.length - 5) + ' more' : '') + '.');
     if (shaky.length) lines.push('Still shaky: ' + shaky.slice(0, 8).map(c => c.term).join(', ') + '.');
     return lines.join('\n');
   }
@@ -2105,7 +2123,7 @@ const Hacek = (function () {
   function parseProject(text) {
     let p;
     try { p = JSON.parse(String(text).replace(/^\ufeff/, '')); } catch (e) { throw new Error('This file is not valid JSON, so it cannot be a H\u00e1\u010dek deck.'); }
-    if (!p || p.format !== 'hacek-project') throw new Error('This file is not a H\u00e1\u010dek deck (it has no "format": "hacek-project").');
+    if (!p || p.format !== 'hacek-project') throw new Error('This file is not a saved H\u00e1\u010dek deck. To add words from it, bring it in under Words in instead.');
     if (p.version > VERSION) throw new Error('This deck was saved by a newer version of H\u00e1\u010dek.');
     const out = emptyProject(p.asAt || null);
     out.settings = Object.assign(defaultSettings(), p.settings || {});
@@ -2113,6 +2131,7 @@ const Hacek = (function () {
     out.states = p.states && typeof p.states === 'object' && !Array.isArray(p.states) ? p.states : {};
     out.log = Array.isArray(p.log) ? p.log.filter(e => e && e.c && e.t) : [];
     out.sources = Array.isArray(p.sources) ? p.sources : [];
+    if (p.aliases && typeof p.aliases === 'object' && !Array.isArray(p.aliases)) out.aliases = p.aliases;
     return out;
   }
   // Move every date in a saved deck by the same number of days (the bundled sample is kept current this way).
@@ -2136,7 +2155,7 @@ const Hacek = (function () {
     guessLang, langName, langFromName, letterSignals, LANGS,
     detectFormat, readText, readSheets, xlsxSheets, odsSheets, zipEntries, splitGrammar, mapColumns,
     emptyProject, defaultSettings, entriesToCards, mergeCards, importText, importSheets, cardKey,
-    runChecks, applyFix, applySafeFixes, meaningAlts, termAlts, coreMeaning,
+    runChecks, applyFix, applySafeFixes, aliasCard, meaningAlts, termAlts, coreMeaning,
     markAnswer, normTarget, reviewState, previewIntervals, retrievability, buildQueue, gradeItem, getState, nextInterval,
     analyse, sessionSummary, longDate, wordsInText, planForDate, planIcs, mulberry32, slipLabel, toAnki, toQuizlet, toCsv, toIcs, sheetRows, practiceSets, templateCsv,
     serialiseProject, parseProject, rebaseProject, FORMAT_LABELS

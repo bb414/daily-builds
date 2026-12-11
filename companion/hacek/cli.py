@@ -27,6 +27,10 @@ from .deckops import coverage, import_paths, kindle_words, merge
 from .report import build_report
 
 
+def plural(n, one, many=None):
+    return f'{n} {one if n == 1 else (many or one + "s")}'
+
+
 def load(path):
     p = Path(path)
     if not p.exists():
@@ -44,19 +48,23 @@ def save(project, path):
 def cmd_import(args):
     project = load(args.into) if args.into else M.empty_project(args.today)
     print(f'Reading into {args.output}:')
+    before = (len(project['cards']), len(project['log']))
     try:
         reports = import_paths(project, args.paths, args.today, args.lang)
     except FileNotFoundError as exc:
         sys.exit(f'Not found: {exc}')
+    if not reports and (len(project['cards']), len(project['log'])) == before:
+        print(f'Nothing could be read, so {args.output} was not written. See the reasons above.')
+        return 1
     if args.fix:
         n = M.apply_safe_fixes(project)
-        print(f'Made {n} safe fixes.')
+        print(f'Made {plural(n, "safe fix", "safe fixes")}.')
     save(project, args.output)
     langs = {}
     for c in project['cards']:
         langs[c['lang']] = langs.get(c['lang'], 0) + 1
-    print(f'{len(project["cards"])} words ({", ".join(f"{n} {M.lang_name(k)}" for k, n in sorted(langs.items(), key=lambda x: -x[1]))}) '
-          f'from {len(reports)} files, saved to {args.output}.')
+    print(f'{plural(len(project["cards"]), "word")} ({", ".join(f"{n} {M.lang_name(k)}" for k, n in sorted(langs.items(), key=lambda x: -x[1]))}) '
+          f'from {plural(len(reports), "file")}, saved to {args.output}.')
     problems = [(r['name'], p) for r in reports for p in r['problems']]
     if problems:
         print(f'{len(problems)} rows could not be read:')
@@ -64,7 +72,7 @@ def cmd_import(args):
             print(f'  {name} line {p["line"]}: {p["reason"]}')
     issues = [i for i in M.run_checks(project) if i['severity'] != 'info']
     if issues and not args.fix:
-        print(f'{len(issues)} things to check: python -m hacek check {args.output}')
+        print(f'{plural(len(issues), "thing")} to check: python -m hacek check {args.output}')
 
 
 def cmd_check(args):
@@ -89,11 +97,13 @@ VERDICTS = {'right': 'Right', 'accent': 'Nearly: accents', 'spelling': 'Nearly: 
 
 def cmd_drill(args):
     project = load(args.deck)
+    # --new and --direction shape this session only; the deck's own settings are saved unchanged.
+    session = dict(project, settings=dict(project['settings']))
     if args.new is not None:
-        project['settings']['newPerDay'] = args.new
+        session['settings']['newPerDay'] = args.new
     if args.direction:
-        project['settings']['directions'] = args.direction
-    queue = M.build_queue(project, args.today)[: args.limit or None]
+        session['settings']['directions'] = args.direction
+    queue = M.build_queue(session, args.today)[: args.limit or None]
     if not queue:
         print('Nothing waiting today.')
         return 0
@@ -140,10 +150,14 @@ def cmd_drill(args):
             names = ['Again', 'Hard', 'Good', 'Easy']
             options = '  '.join(f'{g}={names[g - 1]} ({iv[g]}d)' for g in range(1, 5))
             suggestion = mark['grade']
-            choice = input(f'  {options}. Enter = {names[suggestion - 1]}: ').strip().lower()
-            if choice == 'q':
-                raise KeyboardInterrupt
-            g = int(choice) if choice in ('1', '2', '3', '4') else suggestion
+            while True:
+                choice = input(f'  {options}. Enter = {names[suggestion - 1]}: ').strip().lower()
+                if choice == 'q':
+                    raise KeyboardInterrupt
+                if choice in ('', '1', '2', '3', '4'):
+                    break
+                print('  Type 1, 2, 3 or 4, or press Enter for the suggestion (q stops).')
+            g = int(choice) if choice else suggestion
             res = M.grade_item(project, item, g, args.today, mark, typed)
             save(project, args.deck)
             if res['requeue'] and shown[key] < 3:
@@ -235,12 +249,12 @@ def cmd_plan(args):
     plan = M.plan_for_date(project, args.today, {'target': args.by, 'lang': args.lang or '', 'tag': args.tag or '', 'minutes': args.minutes, 'perDay': args.per_day or 0})
     if plan.get('error'):
         sys.exit(plan['error'])
-    what = plan['tag'] or (M.lang_name(plan['lang']) if plan['lang'] else 'all your words')
-    print(f'Ready by {M.long_date(plan["target"])} ({plan["days"]} days): {plan["words"]} words in {what}, {plan["newWords"]} not started yet.')
+    what = ('"' + plan['tag'] + '"') if plan['tag'] else (M.lang_name(plan['lang']) if plan['lang'] else 'your deck')
+    print(f'Ready by {M.long_date(plan["target"])} ({plural(plan["days"], "day")}): {plural(plan["words"], "word")} in {what}, {plan["newWords"]} not started yet.')
     if plan['newWords']:
-        print(f'Learn {plan["perDay"]} new words a day until {M.long_date(plan["lastNewDate"])}, then {plan["spareDays"]} days of revision only.')
+        print(f'Learn {plural(plan["perDay"], "new word")} a day until {M.long_date(plan["lastNewDate"])}, then {plural(plan["spareDays"], "day")} of revision only.')
     avg = round(plan['avgMinutes'])
-    print(f'About {avg} minute{"" if avg == 1 else "s"} a day on average, {plan["peakMinutes"]} at most (on {M.long_date(plan["peakDate"])}). '
+    print(('Under a minute a day on average,' if avg < 1 else f'About {plural(avg, "minute")} a day on average,') + f' {plan["peakMinutes"]} at most (on {M.long_date(plan["peakDate"])}). '
           + ('That fits' if plan['fits'] else 'That is more than') + f' your {plan["budget"]} minutes.')
     print(f'On the day you should recall about {round(100 * plan["readiness"])}% of them (estimated from your memory so far).')
     print()
@@ -294,9 +308,9 @@ def cmd_weekly(args):
     (out_dir / 'hacek-reminders.ics').write_bytes(ics['text'].encode('utf-8'))
     a = M.analyse(project, args.today)
     issues = [i for i in M.run_checks(project) if i['severity'] == 'check']
-    print(f'{added} new words; {fixes} safe fixes made; {len(issues)} cards to check by hand.')
-    print(f'{a["dueToday"]} reviews and {a["newToday"]} new words waiting today; {len(a["leeches"])} stubborn words.')
-    print(f'Wrote {report_path} and {out_dir / "hacek-reminders.ics"} ({ics["events"]} reminders). Deck saved to {args.deck}.')
+    print(f'{plural(added, "new word")}; {plural(fixes, "safe fix", "safe fixes")} made; {plural(len(issues), "card")} to check by hand.')
+    print(f'{plural(a["dueToday"], "review")} and {plural(a["newToday"], "new word")} waiting today; {plural(len(a["leeches"]), "stubborn word")}.')
+    print(f'Wrote {report_path} and {out_dir / "hacek-reminders.ics"} ({plural(ics["events"], "reminder")}). Deck saved to {args.deck}.')
 
 
 def cmd_summary(args):

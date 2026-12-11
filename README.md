@@ -38,11 +38,11 @@ What you get back is listed under **Take away** above. The deck file (`.hacek.js
 
 ## A worked example on the sample
 
-The sample is an invented learner who brought in six files over three weeks (a Quizlet set of Czech lessons, Pleco HSK 1 cards, Slovak phrases saved in Google Translate, a class handout saved from Czech Excel, a typed list and an Anki export) and drilled on 20 of the 24 days. The files are in [samples/](samples/make_samples.py), made by a seeded script, with their messes deliberately left in.
+The sample is an invented learner who brought in six files over three weeks (a Quizlet set of Czech lessons, Pleco HSK 1 cards, Slovak phrases saved in Google Translate, a class handout saved from Czech Excel, a typed list and an Anki export) and drilled on 20 of the 24 days. Those files, plus three more format examples (a messy vocabulary tracker, a LibreOffice .ods list and Pleco XML), are in the [samples folder](samples/), made by a seeded script ([make_samples.py](samples/make_samples.py)) with their messes deliberately left in. The figures below are as on 11 December 2026, the sample's last day. When you open the app later, the sample's dates are moved forward so that its last day is today, so the dates you see will differ but the counts will not.
 
 - **Words in:** 237 words (150 Czech, 56 Mandarin, 31 Slovak). The Excel handout was read as Windows-1250; its "Friday; pátek" row was turned round and *mäso* was filed as Slovak because of its ä. All 56 Pleco readings were converted from tone numbers to marks. Three rows could not be read, each listed with its line and reason (a word with no meaning, a line with no separator, an Anki note with an empty back).
 - **Check:** two fixes worth making: *prosím* has two cards ("please" and "you're welcome") that drill better as one, and *dekuji* is *děkuji* typed without its accents. It also notes that *byt* (flat) and *být* (to be) differ only by an accent, which makes them good to drill side by side.
-- **Patterns:** over 1,720 answers, **ř lost its háček in 10 of 37 answers that needed it (27%)**, the highest rate of any letter; ě slipped 15 times in 68 (6 missing háčky, 9 written as é). In Mandarin, third tones were written as second tones 37 times out of 175. The learner remembered 82% of words when reading (249 of 302 reviews) and 77% when writing (285 of 372). Nine words count as stubborn, led by *čaj* (11 misses in 15 answers).
+- **Patterns:** over 1,720 answers, **ř lost its háček in 10 of 37 answers that needed it (27%)**, the highest rate among letters written at least 15 times; ě slipped 15 times in 68 (6 missing háčky, 9 written as é). In Mandarin, third tones were written as second tones 37 times out of 175. The learner remembered 82% of words when reading (249 of 302 reviews) and 77% when writing (285 of 372). Nine words count as stubborn, led by *čaj* (11 misses in 15 answers).
 - **Drill:** on 11 December, 70 reviews and 18 new words are waiting.
 - **Ready by a date:** to know all 150 Czech words by 1 February 2027, the plan is 2 new words a day until 18 January, then 13 days of revision only. That is about 3 minutes a day on average, 9 at most, with about 95% recalled on the day (an estimate played forward 16 times from the learner's memory so far).
 - **New words from a text:** in *"Babička nám v sobotu upekla buchty..."* 3 of the 20 words are already in the deck (*sobotu*, *večer*, *vlakem*, matched despite their endings); the rest are offered with their sentences, most frequent first.
@@ -59,15 +59,18 @@ Benjamin's research asks why AI and digital tools so often stall at the pilot st
 
 ```bash
 cd companion
-python -m hacek import ../samples -o my.hacek.json            # a whole folder of exports, any mix
-python -m hacek check my.hacek.json --fix                       # duplicates, accent twins, mixed languages
-python -m hacek drill my.hacek.json                             # today's drill in the terminal, saved after each answer
-python -m hacek export my.hacek.json --to apkg -o my.apkg       # a real Anki package, schedule and history included
-python -m hacek report my.hacek.json -o report.html             # this week against last week
-python -m hacek plan my.hacek.json --by 2027-03-20 -o plan.ics  # new words a day to be ready by a date
-python -m hacek weekly my.hacek.json --inbox ~/Downloads/vocab  # the weekly routine in one command
-python -m hacek --help                                          # and merge, coverage, kindle, summary, template
+mkdir -p ~/hacek     # keep your own deck and outputs outside this folder
+python -m hacek import ../samples -o ~/hacek/my.hacek.json                # a whole folder of exports, any mix
+python -m hacek check ~/hacek/my.hacek.json --fix                         # duplicates, accent twins, mixed languages
+python -m hacek drill ~/hacek/my.hacek.json                               # today's drill in the terminal, saved after each answer
+python -m hacek export ~/hacek/my.hacek.json --to apkg -o ~/hacek/my.apkg # a real Anki package, schedule and history included
+python -m hacek report ~/hacek/my.hacek.json -o ~/hacek/report.html       # this week against last week
+python -m hacek plan ~/hacek/my.hacek.json --by 2027-03-20 -o ~/hacek/plan.ics  # new words a day to be ready by a date
+python -m hacek weekly ~/hacek/my.hacek.json --inbox ~/Downloads/vocab    # the weekly routine in one command
+python -m hacek --help                                                    # and merge, coverage, kindle, summary, template
 ```
+
+Importing a folder skips any `.hacek.json` deck files inside it, so the sample deck in `samples/` is not mixed into yours.
 
 **Tests:** `python -m unittest discover -s tests` from the top folder (about 110 tests). The agreement tests need Node.js; the browser tests need Playwright for Python and its Chromium; the Anki and calendar tests need `pip install anki icalendar`. Each group skips with a clear reason when its tool is missing.
 
@@ -121,6 +124,7 @@ The browser app does everything a learner needs. The companion adds what a page 
 - Matching words in a text allows for endings by comparing the first letters, so it is a guide: *vlakem* is found as *vlak*, but *řece* is not found as *řeka*, and short words can match by accident.
 - Mandarin text is split using the words already in your deck, so a new word next to an unknown one may be grouped with it; check the suggested word before adding it.
 - Tone marking compares written pinyin; it cannot hear you speak.
+- Two third tones in a row are accepted either way only when the card is written with its dictionary tones (*nǐ hǎo*): typing *ni2 hao3* is fine. A card written with the spoken tones (*ní hǎo*) expects them as written, because the reverse change cannot be told apart from a real second tone.
 - Listening uses the voices installed on your device. Many computers and phones have Czech, Slovak and Chinese voices, but not all; Háček says when one is missing.
 - Plans assume about 8 seconds an answer and your memory so far; they are estimates, not promises.
 - The browser reads very large files (tens of thousands of words) in one go, so the page pauses for a second or two while it does.

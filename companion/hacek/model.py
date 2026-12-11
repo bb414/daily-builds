@@ -1969,8 +1969,18 @@ def new_id(card, used):
 
 
 # Add cards to a project; a card already in the deck keeps its history and gains any new tags.
+# A card merged away, combined or edited keeps its old spelling as an alias, so bringing the same
+# export in again next week does not bring it back.
+def alias_card(project, card):
+    project.setdefault('aliases', {})[card_key(card)] = card['id']
+
+
 def merge_cards(project, cards):
     by_key = {card_key(c): c for c in project['cards']}
+    by_id = {c['id']: c for c in project['cards']}
+    for k, v in (project.get('aliases') or {}).items():
+        if k not in by_key and v in by_id:
+            by_key[k] = by_id[v]
     used = {c['id'] for c in project['cards']}
     added = known = in_file = 0
     seen_this_file = set()
@@ -2105,7 +2115,7 @@ def run_checks(project):
         if len(ms) == 1:
             add('duplicate', 'fix', [c['id'] for c in lst], '"' + lst[0]['term'] + '" is in the deck ' + str(len(lst)) + ' times with the same meaning.', {'type': 'merge', 'keep': lst[0]['id']})
         else:
-            add('same-word', 'fix', [c['id'] for c in lst], '"' + lst[0]['term'] + '" has ' + str(len(lst)) + ' cards with different meanings (' + ' | '.join(c['meaning'] for c in lst) + '). One card with both meanings drills better.', {'type': 'combine', 'keep': lst[0]['id']})
+            add('same-word', 'fix', [c['id'] for c in lst], '"' + lst[0]['term'] + '" has ' + str(len(lst)) + ' cards with different meanings (' + ' and '.join('"' + c['meaning'] + '"' for c in lst) + '). One card with both meanings drills better.', {'type': 'combine', 'keep': lst[0]['id']})
     bare = {}
     for c in cards:
         if c['lang'] == 'zh':
@@ -2193,10 +2203,15 @@ def merge_into(project, keep_id, ids, combine_meanings):
     keep = next((c for c in project['cards'] if c['id'] == keep_id), None)
     if not keep:
         return project
+    alias_card(project, keep)
     for id_ in [i for i in ids if i != keep_id]:
         other = next((c for c in project['cards'] if c['id'] == id_), None)
         if not other:
             continue
+        project.setdefault('aliases', {})[card_key(other)] = keep_id
+        for k in list(project['aliases']):
+            if project['aliases'][k] == id_:
+                project['aliases'][k] = keep_id
         for t in other['tags']:
             if t not in keep['tags']:
                 keep['tags'].append(t)
@@ -2235,6 +2250,7 @@ def apply_fix(project, issue):
         c = next((x for x in project['cards'] if x['id'] == id_), None)
         if not c:
             continue
+        alias_card(project, c)
         if f['type'] == 'lang':
             c['lang'] = f['lang']
         if f['type'] == 'swap':
@@ -2382,6 +2398,11 @@ def sandhi_note(i, exp, typ, han):
         return '不 becomes bú before a fourth tone'
     if ch == '一' and et == 1 and ((ty == 2 and nxt == 4) or (ty == 4 and nxt and nxt != 4 and nxt != 5)):
         return '一 changes tone before the next syllable'
+    # The card may be written with the changed tone (bú kèqi, yí gè): the dictionary tone is right too.
+    if ch == '不' and et == 2 and ty == 4 and nxt == 4:
+        return '不 is bù in the dictionary'
+    if ch == '一' and et in (2, 4) and ty == 1:
+        return '一 is yī in the dictionary'
     return None
 
 
@@ -2674,7 +2695,7 @@ def build_queue(project, today):
     t = day_num(today)
     dirs = dirs_for(settings)
     due, fresh, unlocked = [], [], []
-    new_today = len([e for e in project['log'] if e.get('t') == today and e.get('st') == 'n'])
+    new_today = len([e for e in project['log'] if e.get('t') == today and e.get('st') == 'n' and e.get('d') == 'r'])
     for order, card in enumerate(project['cards']):
         if not in_scope(card, settings):
             continue
@@ -2698,8 +2719,9 @@ def build_queue(project, today):
 
     due.sort(key=cmp_to_key(cmp))
     reviews = [{'id': x['id'], 'dir': x['dir'], 'kind': x['kind']} for x in _arr_slice(due, 0, settings['maxReviews'])]
+    new_written = len([e for e in project['log'] if e.get('t') == today and e.get('st') == 'n' and e.get('d') == 'p'])
     allowance = max(0, settings['newPerDay'] - new_today)
-    news = [{'id': x['id'], 'dir': x['dir'], 'kind': 'new'} for x in _arr_slice(unlocked, 0, settings['newPerDay']) + _arr_slice(alternate(fresh), 0, allowance)]
+    news = [{'id': x['id'], 'dir': x['dir'], 'kind': 'new'} for x in _arr_slice(unlocked, 0, max(0, settings['newPerDay'] - new_written)) + _arr_slice(alternate(fresh), 0, allowance)]
     queue = []
     ri = ni = 0
     while ri < len(reviews) or ni < len(news):
@@ -3017,7 +3039,7 @@ def plan_ics(plan, opts=None):
         end_min = int(hh) * 60 + int(mm) + length
         end_date = day_str(day_num(d['date']) + end_min // 1440).replace('-', '')
         eh, em = '%02d' % (end_min % 1440 // 60), '%02d' % (end_min % 60)
-        summary = 'H\u00e1\u010dek: ' + (str(d['new']) + ' new + ' if d['new'] else '') + 'about ' + str(d['reviews']) + ' reviews (' + str(d['minutes']) + ' min)'
+        summary = 'H\u00e1\u010dek: ' + (str(d['new']) + ' new + ' if d['new'] else '') + 'about ' + str(d['reviews']) + ' review' + ('' if d['reviews'] == 1 else 's') + ' (' + (str(d['minutes']) if d['minutes'] else 'under 1') + ' min)'
         lines.extend(['BEGIN:VEVENT', 'UID:hacek-plan-' + ds + '-' + fnv1a(plan['target'] + what + ds) + '@hacek.invalid', 'DTSTAMP:' + plan['today'].replace('-', '') + 'T000000Z',
                       'DTSTART:' + ds + 'T' + hh + mm + '00', 'DTEND:' + end_date + 'T' + eh + em + '00', ics_fold('SUMMARY:' + ics_text(summary)),
                       ics_fold('DESCRIPTION:' + ics_text('Plan to know ' + what + ' by ' + long_date(plan['target']) + '. Estimated, not exact: open H\u00e1\u010dek for the real count.')), 'END:VEVENT'])
@@ -3189,7 +3211,7 @@ def analyse(project, today):
     # The headline letter: the highest slip rate among letters you have written often enough to judge.
     judged = [L for L in letter_list if L['opp'] >= 15 and L['slips'] >= 3]
     judged.sort(key=cmp_to_key(lambda a, b: (b['rate'] > a['rate']) - (b['rate'] < a['rate']) or b['slips'] - a['slips'] or (-1 if a['letter'] < b['letter'] else 1)))
-    top = judged[0] if judged else next((L for L in letter_list if L['opp'] >= 8 and L['slips'] > 0), None)
+    top = judged[0] if judged else next((L for L in letter_list if L['opp'] >= 3 and L['slips'] > 0), None)
     return {
         'cards': len([c for c in project['cards'] if not js_truthy(c.get('suspended'))]), 'suspended': len([c for c in project['cards'] if js_truthy(c.get('suspended'))]),
         'langs': langs, 'started': started, 'learnt': learnt, 'meanRecall': round6(r_sum / r_n) if r_n else None,
@@ -3371,7 +3393,7 @@ def session_summary(project, today):
         lines.append('New words: ' + str(len(news)) + ' (' + ', '.join(c['term'] for c in news[:8]) + (', ...' if len(news) > 8 else '') + ').')
     sl = sorted(slip_count, key=cmp_to_key(lambda a, b: slip_count[b] - slip_count[a] or (-1 if js_lt(a, b) else 1)))
     if sl:
-        lines.append('Slips: ' + '; '.join(k + (' (' + str(slip_count[k]) + ' times)' if slip_count[k] > 1 else '') for k in sl[:5]) + '.')
+        lines.append('Slips: ' + '; '.join(k + (' (' + str(slip_count[k]) + ' times)' if slip_count[k] > 1 else '') for k in sl[:5]) + ('; and ' + str(len(sl) - 5) + ' more' if len(sl) > 5 else '') + '.')
     if shaky:
         lines.append('Still shaky: ' + ', '.join(c['term'] for c in shaky[:8]) + '.')
     return '\n'.join(lines)
@@ -3437,7 +3459,7 @@ def parse_project(text):
     except ValueError:
         raise ValueError('This file is not valid JSON, so it cannot be a H\u00e1\u010dek deck.') from None
     if not isinstance(p, dict) or p.get('format') != 'hacek-project':
-        raise ValueError('This file is not a H\u00e1\u010dek deck (it has no "format": "hacek-project").')
+        raise ValueError('This file is not a saved H\u00e1\u010dek deck. To add words from it, bring it in under Words in instead.')
     if js_to_number(p.get('version', UNDEF)) > VERSION:
         raise ValueError('This deck was saved by a newer version of H\u00e1\u010dek.')
     out = empty_project(_or(p.get('asAt'), None))
@@ -3455,6 +3477,8 @@ def parse_project(text):
     out['states'] = p['states'] if isinstance(p.get('states'), dict) else {}
     out['log'] = [e for e in p['log'] if isinstance(e, dict) and js_truthy(e.get('c')) and js_truthy(e.get('t'))] if isinstance(p.get('log'), list) else []
     out['sources'] = p['sources'] if isinstance(p.get('sources'), list) else []
+    if isinstance(p.get('aliases'), dict):
+        out['aliases'] = p['aliases']
     return out
 
 

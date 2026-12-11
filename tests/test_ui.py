@@ -225,7 +225,7 @@ class AppTest(unittest.TestCase):
             p.write_text('{"hello": 1}', encoding='utf-8')
             page.set_input_files('#deck-input', str(p))
             page.wait_for_timeout(150)
-        self.assertIn('not a Háček deck', page.inner_text('#toast'))
+        self.assertIn('not a saved Háček deck', page.inner_text('#toast'))
         self.assertEqual(page.evaluate('HacekApp.project.cards.length'), 237)
 
     def test_works_inside_a_frame(self):

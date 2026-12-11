@@ -402,7 +402,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual((copy['log'][0]['t'], copy['cards'][0]['added'], copy['sources'][0]['at'], copy['asAt']), ('2026-12-21',) * 4)
 
     def test_project_errors_and_defaults(self):
-        for text, message in (('nope', 'not valid JSON'), ('{"format": "x"}', 'has no "format"'), ('{"format": "hacek-project", "version": 9}', 'newer version')):
+        for text, message in (('nope', 'not valid JSON'), ('{"format": "x"}', 'not a saved Háček deck'), ('{"format": "hacek-project", "version": 9}', 'newer version')):
             with self.assertRaisesRegex(ValueError, message):
                 M.parse_project(text)
         p = M.parse_project('{"format": "hacek-project", "cards": [{"id": "a", "term": "b"}, {"id": "c", "term": "d"}], "states": []}')
@@ -414,3 +414,27 @@ class ExportTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AuditFixesTest(unittest.TestCase):
+    def test_headline_letter_for_a_new_learner(self):
+        p = M.empty_project('2026-12-11')
+        M.import_text(p, 'w.txt', 'letiště\tairport\nnádraží\tstation\npivo\tbeer\n', {'today': '2026-12-11'})
+        by = {c['term']: c for c in p['cards']}
+        for typed, term in (('letiste', 'letiště'), ('letiste', 'letiště'), ('letiště', 'letiště'), ('nádrazí', 'nádraží'), ('nádraží', 'nádraží'), ('nádraží', 'nádraží')):
+            mark = M.mark_answer(p, by[term], 'produce', typed)
+            M.grade_item(p, {'id': by[term]['id'], 'dir': 'produce'}, mark['grade'], '2026-12-11', mark, typed)
+        a = M.analyse(p, '2026-12-11')
+        self.assertIn(a['top']['letter'], ('ě', 'š'))
+        self.assertEqual((a['top']['slips'], a['top']['opp']), (2, 3))
+
+    def test_writing_new_words_respects_the_daily_limit(self):
+        p = M.empty_project('2026-12-11')
+        M.import_text(p, 'w.txt', '\n'.join(f'slovo{i}\tword {i}' for i in range(30)), {'today': '2026-12-11'})
+        p['settings'].update({'directions': 'produce', 'newPerDay': 5})
+        q = M.build_queue(p, '2026-12-11')
+        self.assertEqual(len(q), 5)
+        for item in q:
+            M.grade_item(p, item, 3, '2026-12-11', None, '')
+        self.assertEqual([x for x in M.build_queue(p, '2026-12-11') if x['kind'] == 'new'], [])
+
