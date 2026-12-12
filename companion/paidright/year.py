@@ -2,7 +2,8 @@
 messages to send."""
 import math
 
-from .checks import check_slip, hours_for_job, slip_taxable
+from .checks import check_slip, hours_for_job, slip_period_dates, slip_taxable
+from .deductions import loan_deduction, ni_employee, pension_deduction
 from .dates import add_days, add_months, nice_date, period_for, tax_year_key, year_end
 from .jscompat import S, is_num, js_round, js_trim, jsre, sum_left, test, truthy
 from .money import lc, money
@@ -23,6 +24,73 @@ def next_paydays(last, freq, until):
             break
         out.append(d)
     return out
+
+
+def next_payslip(project, job, as_of):
+    """What the next payslip from a job should say, from the shifts not paid yet."""
+    person = project.get('person') or {}
+    slips = sorted([s for s in project['payslips'] if s.get('jobId') == job['id'] and s.get('payDate')],
+                   key=lambda s: s['payDate'])
+    last = slips[-1] if slips else None
+    if not last or truthy(job.get('stopped')):
+        return None
+    dates = next_paydays(last['payDate'], job['freq'], add_days(as_of or last['payDate'], 400))
+    later = [d for d in dates if d > last['payDate']]
+    if not later:
+        return None
+    pay_date = later[0]
+    pd = slip_period_dates({'payDate': pay_date, 'totals': {}, 'items': [], 'ytd': {}}, job)
+    shifts = [s for s in project['shifts'] if s.get('jobId') == job['id'] and pd['start'] <= s['date'] <= pd['end']]
+    hours = sum_left([s.get('hours') or 0 for s in shifts])
+    basic = next((i for i in last['items'] if i.get('type') == 'basic' and i.get('rate')), None)
+    rate = job.get('rate') or (basic['rate'] if basic else None)
+    notes = []
+    ended = bool(as_of) and pd['end'] > as_of
+    if shifts and rate:
+        gross, basis = js_round(hours * rate), 'shifts'
+        notes.append(fmt_hours(hours) + ' from ' + S(len(shifts)) + ' shift' + ('' if len(shifts) == 1 else 's') + ' at '
+                     + money(rate) + ' an hour. Premiums, tips and holiday pay are not included.')
+        if ended:
+            notes.append('The pay period runs to ' + nice_date(pd['end']) + ', so shifts still to come will add to this.')
+    else:
+        window = {'weekly': 8, 'fortnightly': 4, 'fourweekly': 2, 'monthly': 3}.get(job['freq']) or 3
+        recent = [slip_gross(s) or 0 for s in slips[-window:]]
+        gross = job['expectedPay'] if is_num(job.get('expectedPay')) else js_round(sum_left(recent) / max(1, len(recent)))
+        basis = 'average'
+        notes.append('No hourly rate is set, so this uses your recent average pay.' if shifts else
+                     'No shifts loaded for ' + nice_date(pd['start'], year=False) + ' to '
+                     + nice_date(pd['end'], year=False) + ', so this uses your recent average pay.')
+    yk = tax_year_key(pay_date)
+    if yk not in RATES:
+        return None
+    same_year = tax_year_key(last['payDate']) == yk
+    prev_pay = prev_tax = 0
+    if same_year:
+        for s in slips:
+            if tax_year_key(s['payDate']) == yk:
+                prev_pay += slip_taxable(s, job) or 0
+                prev_tax += item_amount(s, 'tax') or 0
+        if last['ytd'].get('taxable') is not None:
+            prev_pay = last['ytd']['taxable']
+        if last['ytd'].get('tax') is not None:
+            prev_tax = last['ytd']['tax']
+    else:
+        notes.append('This is the first payday of the ' + RATES[yk]['label'] + ' tax year, so the year starts again.')
+    code = parse_tax_code(last.get('code') or job.get('code'))
+    pen = pension_deduction({'pay': gross, 'basicPay': gross, 'freq': job['freq'], 'pension': job.get('pension')})
+    taxable = gross - (pen['amount'] if job.get('pension') and job['pension'].get('method') != 'ras' else 0)
+    tax = paye_tax({'code': code, 'freq': job['freq'], 'period': period_for(job['freq'], pay_date), 'pay': taxable,
+                    'prevPay': prev_pay, 'prevTax': prev_tax, 'yearKey': yk})['tax'] if code['valid'] else 0
+    ni = ni_employee({'pay': gross, 'freq': job['freq'], 'letter': last.get('niLetter') or job.get('niLetter'),
+                      'yearKey': yk})['ni'] or 0
+    plan = job['plan'] if job.get('plan') and job['plan'] != 'none' else (person.get('loanPlan') or 'none')
+    sl = (loan_deduction({'pay': gross, 'plan': plan, 'freq': job['freq'], 'yearKey': yk})['amount'] or 0) \
+        if plan != 'none' and not truthy(person.get('studying')) else 0
+    net = gross - tax - ni - sl - pen['amount']
+    return {'jobId': job['id'], 'name': job['name'], 'payDate': pay_date, 'start': pd['start'], 'end': pd['end'],
+            'shifts': len(shifts), 'hours': js_round(hours * 100) / 100, 'rate': rate, 'basis': basis, 'gross': gross,
+            'tax': tax, 'ni': ni, 'sl': sl, 'pension': pen['amount'], 'net': net,
+            'code': code['canonical'] if code['valid'] else (last.get('code') or job.get('code')), 'notes': notes}
 
 
 _D_KIND = jsre(r'^D')
@@ -202,6 +270,7 @@ def analyse(project, opts=None):
     out['actions'] = build_actions(project, out)
     out['headline'] = headline(project, out)
     out['unassignedShifts'] = len([s for s in project['shifts'] if not s.get('jobId')])
+    out['next'] = [n for n in (next_payslip(project, j, as_of) for j in project['jobs']) if n]
     return out
 
 

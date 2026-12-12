@@ -710,7 +710,8 @@ class ChecksTest(unittest.TestCase):
         self.assertEqual(len(shifts), 75)
         items = M.reminders(self.project, self.an)
         self.assertEqual(items[0], {'date': '2026-12-18', 'title': 'Check your Northgate Tap Room payslip',
-                                    'body': 'Load the new payslip into Paid right and check the tax, NI and hours.'})
+                                    'body': 'Paid right expects about £105.85 take-home (£132.25 gross, £26.40 tax, £0.00 NI). Load'
+                                            ' the new payslip into Paid right and check the tax, NI and hours.'})
         self.assertIn({'date': '2027-02-14', 'title': 'Your 21st birthday: minimum wage rate changes',
                        'body': 'From the start of your first pay period after this date, you are entitled to the 21 and'
                                ' over (National Living Wage) rate. Check your hourly rate.'}, items)
@@ -1035,6 +1036,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('Income tax: payslip £25.00, expected £0.00. Differs', out)
         self.assertEqual(run_cli('payday', self.path('none.json'), wrong)[0], 2)
+
+    def test_next(self):
+        code, out, _ = run_cli('next', os.path.join(ROOT, 'samples', 'payslips'), os.path.join(ROOT, 'samples', 'shifts'),
+                               '--setup', os.path.join(ROOT, 'samples', 'jordan-setup.json'))
+        self.assertEqual(code, 0)
+        self.assertIn('Northgate Tap Room, paid about Fri 18 Dec 2026 for 7 Dec to 13 Dec: about £105.85 take-home', out)
+        self.assertIn('gross £132.25, tax £26.40 (BR), NI £0.00.', out)
+        code, out, _ = run_cli('next', os.path.join(ROOT, 'samples', 'shifts'))
+        self.assertIn('No next payslip to forecast', out)
 
     def test_tables(self):
         code, out, _ = run_cli('tables', '1257L', '--pay', '3000', '--year', '2026-27')

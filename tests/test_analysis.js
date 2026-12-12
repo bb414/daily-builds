@@ -160,3 +160,23 @@ test('no em dash anywhere in the branch', () => {
   })(ROOT);
   same(hits, []);
 });
+
+test('the next payslip is forecast from the shifts not paid yet', () => {
+  const { an } = sample();
+  const bar = an.next.find((n) => n.jobId === 'northgate');
+  assert.equal(bar.payDate, '2026-12-18');
+  assert.equal(bar.start, '2026-12-07'); assert.equal(bar.end, '2026-12-13');
+  assert.equal(bar.hours, 11.5); assert.equal(bar.gross, 13225);
+  assert.equal(bar.tax, Math.floor((322600 + 13225) / 100) * 20 - 64520, 'BR carries on cumulatively from the year to date');
+  assert.equal(bar.net, bar.gross - bar.tax - bar.ni);
+  const pool = an.next.find((n) => n.jobId === 'fernside');
+  assert.equal(pool.basis, 'shifts'); assert.equal(pool.hours, 30);
+  // With no shifts, the recent average is used
+  const p = M.emptyProject();
+  p.jobs = [M.newJob({ id: 'a', name: 'Cafe', freq: 'weekly', code: '1257L', rate: 1271 })];
+  for (const d of ['2026-11-06', '2026-11-13', '2026-11-20']) { const s = M.newSlip(); s.jobId = 'a'; s.payDate = d; s.code = '1257L'; s.items.push({ group: 'pay', type: 'basic', label: 'Pay', units: 10, rate: 1271, amount: 12710 }); M.finishSlip(s); p.payslips.push(s); }
+  const n = M.analyse(p).next[0];
+  assert.equal(n.basis, 'average'); assert.equal(n.gross, 12710); assert.equal(n.payDate, '2026-11-27');
+  const rem = M.reminders(M.buildProject(sampleFiles().setup, sampleFiles().files).project, an);
+  assert.match(rem[0].body, /expects about £105\.85 take-home/);
+});

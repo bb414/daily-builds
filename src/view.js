@@ -369,6 +369,7 @@
     if (!p.shifts.length) out += '<div class="empty"><p>No shifts loaded yet. Drop a timesheet export or a calendar file on the Payslips step, or paste rota lines below.</p></div>';
     else if (u.hours > 0) out += '<p class="verdict-lead bad"><span class="big num">' + M.money(u.money) + '</span> missing: ' + M.fmtHours(u.hours) + ' worked but not paid.</p>';
     else out += '<p class="verdict-lead good">Every payslip with shifts loaded pays the hours you worked.</p>';
+    out += V.nextPanel(M, state);
     an.jobs.forEach(function (jr) {
       var job = jr.job, h = jr.hours;
       var rows = h.rows.filter(function (r) { return r.paid != null || r.worked != null; });
@@ -395,6 +396,21 @@
       '<label class="f" for="rota-text">Rota lines</label><textarea id="rota-text" spellcheck="false" style="min-height:96px"></textarea>' +
       '<div class="row-fields"><div class="field"><label class="f" for="rota-job">Job</label><select id="rota-job">' + jobOptions(M, state, p.jobs[0] && p.jobs[0].id) + '</select></div><div class="field actions-end"><button type="button" class="btn btn-ink" data-act="add-rota">Add shifts</button></div></div></div>';
     return out;
+  };
+
+  /* What the next payslip from each job should say, from the shifts not paid yet. */
+  V.nextPanel = function (M, state) {
+    var list = state.an.next || [];
+    if (!list.length) return '';
+    var out = '<div class="next"><h3>Your next payslips</h3><p class="small muted">Worked out from the shifts after your last payslip and your current tax code, so you know what to expect.</p><div class="next-grid">';
+    list.forEach(function (n) {
+      out += '<article class="next-slip card"><header><h4>' + esc(n.name) + '</h4><p class="small muted">Paid about ' + esc(M.niceDate(n.payDate, { day: true })) + ', for ' + esc(M.niceDate(n.start, { year: false }) + ' to ' + M.niceDate(n.end, { year: false })) + '</p></header>' +
+        '<p class="next-net"><span class="num">' + M.money(n.net) + '</span> take-home</p>' +
+        '<dl class="next-lines"><div><dt>Gross</dt><dd class="num">' + M.money(n.gross) + '</dd></div><div><dt>Tax (' + esc(n.code) + ')</dt><dd class="num">' + M.money(n.tax) + '</dd></div><div><dt>NI</dt><dd class="num">' + M.money(n.ni) + '</dd></div>' +
+        (n.sl ? '<div><dt>Student loan</dt><dd class="num">' + M.money(n.sl) + '</dd></div>' : '') + (n.pension ? '<div><dt>Pension</dt><dd class="num">' + M.money(n.pension) + '</dd></div>' : '') + '</dl>' +
+        n.notes.map(function (t) { return '<p class="tiny muted">' + esc(t) + '</p>'; }).join('') + '</article>';
+    });
+    return out + '</div></div>';
   };
 
   /* Bars of hours worked and paid for each pay period, in HTML so the text stays readable on a phone. */

@@ -1847,6 +1847,60 @@
   M.assignShifts = assignShifts;
 
   /* ------------------------------------------------------------------ */
+  /* The next payslip: what it should say, from the shifts not paid yet  */
+  /* ------------------------------------------------------------------ */
+  function nextPayslip(project, job, asOf) {
+    var person = project.person || {};
+    var slips = project.payslips.filter(function (s) { return s.jobId === job.id && s.payDate; }).sort(function (a, b) { return a.payDate < b.payDate ? -1 : 1; });
+    var last = slips[slips.length - 1];
+    if (!last || job.stopped) return null;
+    var dates = nextPaydays(last.payDate, job.freq, addDays(asOf || last.payDate, 400));
+    var payDate = dates.filter(function (d) { return d > last.payDate; })[0];
+    if (!payDate) return null;
+    var pseudo = { payDate: payDate, totals: {}, items: [], ytd: {} };
+    var pd = slipPeriodDates(pseudo, job);
+    var shifts = project.shifts.filter(function (s) { return s.jobId === job.id && s.date >= pd.start && s.date <= pd.end; });
+    var hours = shifts.reduce(function (t, s) { return t + (s.hours || 0); }, 0);
+    var basic = last.items.filter(function (i) { return i.type === 'basic' && i.rate; })[0];
+    var rate = job.rate || (basic ? basic.rate : null);
+    var notes = [];
+    var gross, basis;
+    var ended = asOf && pd.end > asOf;
+    if (shifts.length && rate) {
+      gross = Math.round(hours * rate); basis = 'shifts';
+      notes.push(fmtHours(hours) + ' from ' + shifts.length + ' shift' + (shifts.length === 1 ? '' : 's') + ' at ' + money(rate) + ' an hour. Premiums, tips and holiday pay are not included.');
+      if (ended) notes.push('The pay period runs to ' + niceDate(pd.end) + ', so shifts still to come will add to this.');
+    } else {
+      var windowN = { weekly: 8, fortnightly: 4, fourweekly: 2, monthly: 3 }[job.freq] || 3;
+      var recent = slips.slice(-windowN).map(function (s) { return slipGross(s) || 0; });
+      gross = isNum(job.expectedPay) ? job.expectedPay : Math.round(recent.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, recent.length));
+      basis = 'average';
+      notes.push(shifts.length ? 'No hourly rate is set, so this uses your recent average pay.' : 'No shifts loaded for ' + niceDate(pd.start, { year: false }) + ' to ' + niceDate(pd.end, { year: false }) + ', so this uses your recent average pay.');
+    }
+    var yk = taxYearKey(payDate);
+    if (!RATES[yk]) return null;
+    var sameYear = taxYearKey(last.payDate) === yk;
+    var yearSlips = slips.filter(function (s) { return taxYearKey(s.payDate) === yk; });
+    var prevPay = 0, prevTax = 0;
+    if (sameYear) {
+      yearSlips.forEach(function (s) { prevPay += slipTaxable(s, job) || 0; prevTax += itemAmount(s, 'tax') || 0; });
+      if (last.ytd.taxable != null) prevPay = last.ytd.taxable;
+      if (last.ytd.tax != null) prevTax = last.ytd.tax;
+    } else notes.push('This is the first payday of the ' + RATES[yk].label + ' tax year, so the year starts again.');
+    var code = parseTaxCode(last.code || job.code);
+    var pen = pensionDeduction({ pay: gross, basicPay: gross, freq: job.freq, pension: job.pension });
+    var taxable = gross - (job.pension && job.pension.method !== 'ras' ? pen.amount : 0);
+    var tax = code.valid ? payeTax({ code: code, freq: job.freq, period: periodFor(job.freq, payDate), pay: taxable, prevPay: prevPay, prevTax: prevTax, yearKey: yk }).tax : 0;
+    var ni = niEmployee({ pay: gross, freq: job.freq, letter: last.niLetter || job.niLetter, yearKey: yk }).ni || 0;
+    var plan = job.plan && job.plan !== 'none' ? job.plan : (person.loanPlan || 'none');
+    var sl = plan !== 'none' && !person.studying ? (loanDeduction({ pay: gross, plan: plan, freq: job.freq, yearKey: yk }).amount || 0) : 0;
+    var net = gross - tax - ni - sl - pen.amount;
+    return { jobId: job.id, name: job.name, payDate: payDate, start: pd.start, end: pd.end, shifts: shifts.length, hours: Math.round(hours * 100) / 100, rate: rate, basis: basis,
+      gross: gross, tax: tax, ni: ni, sl: sl, pension: pen.amount, net: net, code: code.valid ? code.canonical : (last.code || job.code), notes: notes };
+  }
+  M.nextPayslip = nextPayslip;
+
+  /* ------------------------------------------------------------------ */
   /* The tax year across every job                                       */
   /* ------------------------------------------------------------------ */
   function nextPaydays(last, freq, until) {
@@ -1975,6 +2029,7 @@
     out.actions = buildActions(project, out);
     out.headline = headline(project, out);
     out.unassignedShifts = project.shifts.filter(function (s) { return !s.jobId; }).length;
+    out.next = project.jobs.map(function (j) { return nextPayslip(project, j, asOf); }).filter(Boolean);
     return out;
   }
   M.analyse = analyse;
@@ -2140,7 +2195,8 @@
       var last = jr.slips.filter(function (s) { return s.payDate; }).slice(-1)[0];
       if (!last || jr.job.stopped) return;
       nextPaydays(last.payDate, jr.job.freq, addDays(asOf, 70)).filter(function (d) { return d > asOf; }).slice(0, jr.job.freq === 'monthly' ? 3 : 6).forEach(function (d) {
-        out.push({ date: d, title: 'Check your ' + jr.job.name + ' payslip', body: 'Load the new payslip into Paid right and check the tax, NI and hours.' });
+        var nx = (an.next || []).filter(function (n) { return n.jobId === jr.job.id && n.payDate === d; })[0];
+        out.push({ date: d, title: 'Check your ' + jr.job.name + ' payslip', body: (nx ? 'Paid right expects about ' + money(nx.net) + ' take-home (' + money(nx.gross) + ' gross, ' + money(nx.tax) + ' tax, ' + money(nx.ni) + ' NI). ' : '') + 'Load the new payslip into Paid right and check the tax, NI and hours.' });
       });
     });
     var ys = an.years[an.currentYear];

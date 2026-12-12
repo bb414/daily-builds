@@ -235,6 +235,36 @@ def write_outputs(args, built, an):
 # --------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------
+def print_next(an):
+    """What the next payslip from each job should say, from the shifts not paid yet."""
+    if not an.get('next'):
+        return
+    say('Next payslips')
+    for n in an['next']:
+        say('  ' + n['name'] + ', paid about ' + nice_date(n['payDate'], day=True) + ' for ' + nice_date(n['start'], year=False)
+            + ' to ' + nice_date(n['end'], year=False) + ': about ' + money(n['net']) + ' take-home')
+        parts = ['gross ' + money(n['gross']), 'tax ' + money(n['tax']) + ' (' + n['code'] + ')', 'NI ' + money(n['ni'])]
+        if n['sl']:
+            parts.append('student loan ' + money(n['sl']))
+        if n['pension']:
+            parts.append('pension ' + money(n['pension']))
+        say('    ' + ', '.join(parts) + '.')
+        for note in n['notes']:
+            say('    ' + note)
+    say()
+
+
+def cmd_next(args):
+    built = inputs.assemble(args.paths, args.setup, _as_of(args.as_of))
+    an = analyse(built['project'])
+    print_files(built)
+    if not an['next']:
+        say('No next payslip to forecast: load at least one payslip for a job you still work in.')
+        return EXIT_ERROR if built['errors'] else EXIT_OK
+    print_next(an)
+    return EXIT_ERROR if built['errors'] else EXIT_OK
+
+
 def cmd_check(args):
     built = inputs.assemble(args.paths, args.setup, _as_of(args.as_of))
     project = built['project']
@@ -251,6 +281,7 @@ def cmd_check(args):
         say(plural(an['unassignedShifts'], 'shift') + ' could not be matched to a job: name the employer in the file.')
         say()
     print_unpaid(an)
+    print_next(an)
     for yk in sorted(an['years']):
         print_year(an['years'][yk])
     print_actions(an)
@@ -489,6 +520,12 @@ def parser():
     d.add_argument('--save', metavar='CHECK.json', help='save the updated check (can be the same file)')
     d.add_argument('--as-of', help='the date to check as of, YYYY-MM-DD (default: today)')
     d.set_defaults(run=cmd_payday)
+
+    n = sub.add_parser('next', help='forecast the next payslip from each job, from the shifts not paid yet')
+    n.add_argument('paths', nargs='+', metavar='PATH', help='payslips, shifts and saved checks, or folders of them')
+    n.add_argument('--setup', help='a setup file with the person and jobs')
+    n.add_argument('--as-of', help='the date to forecast from, YYYY-MM-DD (default: the setup\'s, or today)')
+    n.set_defaults(run=cmd_next)
 
     t = sub.add_parser('tables', help="print HMRC's tax-free pay for each period, and the tax on a given pay")
     t.add_argument('code', metavar='CODE', help='a tax code, for example 1257L, S1257L, K475, BR or "1257L M1"')

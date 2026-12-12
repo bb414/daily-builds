@@ -93,8 +93,11 @@ def reminders(project, an):
             continue
         days = [d for d in next_paydays(last['payDate'], jr['job'].get('freq'), add_days(as_of, 70)) if d > as_of]
         for d in days[:3 if jr['job'].get('freq') == 'monthly' else 6]:
+            nx = next((n for n in an.get('next') or [] if n['jobId'] == jr['job']['id'] and n['payDate'] == d), None)
+            expect = ('Paid right expects about ' + money(nx['net']) + ' take-home (' + money(nx['gross']) + ' gross, '
+                      + money(nx['tax']) + ' tax, ' + money(nx['ni']) + ' NI). ') if nx else ''
             out.append({'date': d, 'title': 'Check your ' + jr['job']['name'] + ' payslip',
-                        'body': 'Load the new payslip into Paid right and check the tax, NI and hours.'})
+                        'body': expect + 'Load the new payslip into Paid right and check the tax, NI and hours.'})
     ys = an['years'].get(an['currentYear'])
     if ys:
         end = year_end(ys['yearKey'])

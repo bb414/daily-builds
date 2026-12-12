@@ -116,6 +116,7 @@ def digest(c):
         'ledgerCSV': M.ledger_csv(project, an),
         'checksCSV': M.checks_csv(project, an),
         'shiftsCSV': M.shifts_csv(project),
+        'next': [{k: v for k, v in n.items() if k != 'jobId'} for n in an['next']],
         'reminders': M.reminders(project, an),
         'ics': M.make_ics(M.reminders(project, an)),
         'saved': saved_with_placeholders(project),

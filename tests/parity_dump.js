@@ -98,6 +98,7 @@ function digest(c) {
     ledgerCSV: M.ledgerCSV(project, an),
     checksCSV: M.checksCSV(project, an),
     shiftsCSV: M.shiftsCSV(project),
+    next: an.next.map((n) => { const c = Object.assign({}, n); delete c.jobId; return c; }),
     reminders: M.reminders(project, an),
     ics: M.makeICS(M.reminders(project, an)),
     saved: savedWithPlaceholders(project)
