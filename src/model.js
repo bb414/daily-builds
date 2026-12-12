@@ -1305,7 +1305,7 @@
       pension: o.pension || { status: 'none', basis: 'qualifying', eePct: 5, method: 'net' },
       rate: o.rate == null ? null : o.rate, apprentice: o.apprentice || false, holiday: o.holiday || 'unknown',
       payLag: o.payLag == null ? (freq === 'monthly' ? 0 : 5) : o.payLag, monthBasis: o.monthBasis || 'calendar',
-      started: o.started || null, left: o.left || null, expectedPay: o.expectedPay == null ? null : o.expectedPay, stopped: !!o.stopped,
+      started: o.started || null, left: o.left || null, leaveYearStart: o.leaveYearStart || '01-01', expectedPay: o.expectedPay == null ? null : o.expectedPay, stopped: !!o.stopped,
       deductionKinds: o.deductionKinds || {}
     };
   }
@@ -1749,7 +1749,16 @@
   }
   M.hoursPaid = hoursPaid;
 
-  function hoursForJob(job, slips, shifts, person) {
+  /* The holiday year containing a date, from its start day ("MM-DD", 1 January by default). */
+  function leaveYear(start, ref) {
+    var md = /^\d\d-\d\d$/.test(start || '') ? start : '01-01';
+    var s = ref.slice(0, 4) + '-' + md;
+    if (s > ref) s = (+ref.slice(0, 4) - 1) + '-' + md;
+    return { start: s, end: addDays(addMonths(s, 12), -1) };
+  }
+  M.leaveYear = leaveYear;
+
+  function hoursForJob(job, slips, shifts, person, asOf) {
     var mine = shifts.filter(function (s) { return s.jobId === job.id; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); });
     var rows = [];
     var used = {};
@@ -1798,7 +1807,7 @@
       /* Holiday */
       var hol = payOfType(slip, ['holiday']);
       var basePay = payOfType(slip, ['basic', 'overtime', 'premium']);
-      row.holiday = { paid: hol, rolledUpExpected: Math.round(basePay * HOLIDAY_RATE / 100), accruedHours: hrs ? Math.round(hrs * HOLIDAY_RATE) / 100 : null };
+      row.holiday = { paid: hol, rolledUpExpected: Math.round(basePay * HOLIDAY_RATE / 100), accruedHours: hrs ? hrs * HOLIDAY_RATE / 100 : null };
       rows.push(row);
     });
     var unmatched = mine.filter(function (s) { return !used[s.id]; });
@@ -1829,6 +1838,29 @@
       holiday.verdict = 'ask';
       holiday.explain.push('None of these payslips shows holiday pay. Workers on irregular hours build up holiday at ' + HOLIDAY_RATE + '% of hours worked: about ' + fmtHours(holiday.earnedHours) + ' so far' + (rateNow ? ' (worth about ' + money(Math.round(holiday.earnedHours * rateNow)) + ')' : '') + '. Ask how your holiday is recorded and when you can take it or be paid for it.');
     } else holiday.explain.push('Holiday pay on these payslips: ' + money(totals.holidayPaid) + '.');
+    /* The holiday year: built up, taken, left, and how long is left to take it */
+    if (job.holiday !== 'rolled-up' && job.holiday !== 'salaried' && (irregular || job.holiday === 'accrued') && rows.length) {
+      var ref = asOf || rows[rows.length - 1].end;
+      var ly = leaveYear(job.leaveYearStart, ref);
+      var acc = 0, taken = 0, counted = 0;
+      rows.forEach(function (r) {
+        if (r.start < ly.start || r.start > ly.end) return;
+        var h = r.worked != null ? r.worked : r.paid;
+        if (h) { acc += h * HOLIDAY_RATE / 100; counted++; }
+      });
+      slips.forEach(function (s) {
+        if (!s.payDate || s.payDate < ly.start || s.payDate > ly.end) return;
+        s.items.forEach(function (i) { if (i.group === 'pay' && i.type === 'holiday') { if (isNum(i.units)) taken += i.units; else if (rateNow && isNum(i.amount)) taken += i.amount / rateNow; } });
+      });
+      acc = Math.round(acc * 100) / 100; taken = Math.round(taken * 100) / 100;
+      var bal = Math.round((acc - taken) * 100) / 100;
+      var left = daysBetween(ref, ly.end);
+      holiday.ledger = { start: ly.start, end: ly.end, accrued: acc, taken: taken, balance: bal, value: rateNow ? Math.round(bal * rateNow) : null, daysLeft: left, periods: counted, ref: ref };
+      if (holiday.verdict === 'ask') holiday.explain = ['None of these payslips shows holiday pay, so ask how your holiday is recorded. Workers on irregular hours build up holiday at ' + HOLIDAY_RATE + '% of the hours they work.'];
+      else holiday.explain = totals.holidayPaid ? ['Holiday pay of ' + money(totals.holidayPaid) + ' is on these payslips.'] : [];
+      holiday.explain.push('Your holiday year runs ' + niceDate(ly.start) + ' to ' + niceDate(ly.end) + '. On the payslips loaded for it you built up about ' + fmtHours(acc) + ' and took ' + fmtHours(taken) + ': about ' + fmtHours(bal) + (rateNow ? ' (worth about ' + money(Math.round(bal * rateNow)) + ')' : '') + ' left' + (bal > 0 && left <= 60 ? ', with ' + left + ' day' + (left === 1 ? '' : 's') + ' left to take it. Ask now when you can; holiday can only be carried over in limited cases.' : '.'));
+      if (bal > 0 && left <= 60 && holiday.verdict === 'info') holiday.verdict = 'ask';
+    }
     return { rows: rows, notYetPaid: notYetPaid, outside: outside, totals: totals, holiday: holiday, shifts: mine };
   }
   M.hoursForJob = hoursForJob;
@@ -2018,7 +2050,7 @@
         if (chk.overall === 'differs' || chk.overall === 'missing') out.counts.problems++;
         else if (chk.overall === 'ask') out.counts.asks++; else out.counts.ok++;
       });
-      var hours = hoursForJob(job, slips, project.shifts, person);
+      var hours = hoursForJob(job, slips, project.shifts, person, asOf);
       out.jobs.push({ job: job, slips: slips, hours: hours });
     });
     var years = {};
@@ -2074,7 +2106,10 @@
         if (h.gap > 0 && h.verdict === 'differs' && h.owed) items.push({ kind: 'hours', slipId: h.slipId, amount: h.owed, text: niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end) + ' (paid ' + niceDate(s.payDate) + '): my shifts add up to ' + fmtHours(h.worked) + ' but I was paid for ' + fmtHours(h.paid) + '. Please pay the missing ' + fmtHours(h.gap) + ' (' + money(h.owed) + ').', short: 'Week of ' + niceDate(h.start, { year: false }) + ' (paid ' + niceDate(s.payDate, { year: false }) + '): I worked ' + fmtHours(h.worked) + ' but was paid for ' + fmtHours(h.paid) + ', so ' + money(h.owed) + ' is missing.', evidence: ['My shifts:'].concat(shiftLines) });
         if (h.nmw && h.nmw.short) items.push({ kind: 'nmw', slipId: h.slipId, amount: h.nmw.short, text: niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end) + ': my pay works out at ' + money(h.nmw.perHour) + ' an hour, below the ' + money(h.nmw.rate) + ' minimum wage for my age. Please make up the ' + money(h.nmw.short) + '.', short: 'For ' + niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end, { year: false }) + ' my pay works out below the minimum wage: ' + money(h.nmw.short) + ' short.', evidence: ['My shifts:'].concat(shiftLines) });
       });
-      if (jr.hours.holiday.verdict === 'ask' || jr.hours.holiday.verdict === 'differs') items.push({ kind: 'holiday', amount: null, short: 'How is my holiday recorded? None of my payslips show holiday pay, and I have worked about ' + fmtHours(jr.hours.totals.worked || jr.hours.totals.paid) + ' so far.', text: jr.hours.holiday.explain.join(' ').replace(/^None of these payslips shows holiday pay\. /, 'None of my payslips shows holiday pay. ').replace('Ask how your holiday is recorded and when you can take it or be paid for it.', 'How is my holiday recorded, and when can I take it or be paid for it?') });
+      var lgr = jr.hours.holiday.ledger;
+      var holText = lgr ? (jr.hours.totals.holidayPaid ? '' : 'None of my payslips shows holiday pay. ') + 'By my count I have built up about ' + fmtHours(lgr.accrued) + ' of holiday (' + HOLIDAY_RATE + '% of the hours I worked) in the holiday year to ' + niceDate(lgr.end) + (lgr.taken ? ' and taken ' + fmtHours(lgr.taken) : '') + ', leaving about ' + fmtHours(lgr.balance) + (lgr.value ? ' (about ' + money(lgr.value) + ')' : '') + '. How is my holiday recorded, and when can I take it before the holiday year ends?' : null;
+      if (jr.hours.holiday.verdict === 'ask' || jr.hours.holiday.verdict === 'differs') items.push({ kind: 'holiday', amount: null, evidence: jr.hours.holiday.ledger ? ['Holiday year ' + niceDate(jr.hours.holiday.ledger.start) + ' to ' + niceDate(jr.hours.holiday.ledger.end) + ': built up about ' + fmtHours(jr.hours.holiday.ledger.accrued) + ' (' + HOLIDAY_RATE + '% of hours worked), taken ' + fmtHours(jr.hours.holiday.ledger.taken) + ', about ' + fmtHours(jr.hours.holiday.ledger.balance) + ' left.'] : [], short: jr.hours.holiday.ledger && jr.hours.holiday.ledger.balance > 0 && jr.hours.holiday.ledger.daysLeft <= 60 ? 'I have about ' + fmtHours(jr.hours.holiday.ledger.balance) + ' of holiday left and the holiday year ends ' + niceDate(jr.hours.holiday.ledger.end, { year: false }) + '. When can I take it?' + (jr.hours.totals.holidayPaid ? '' : ' None of my payslips show holiday pay.') : 'How is my holiday recorded? None of my payslips show holiday pay, and I have worked about ' + fmtHours(jr.hours.totals.worked || jr.hours.totals.paid) + ' so far.', text: jr.hours.holiday.explain.join(' ').replace(/^None of these payslips shows holiday pay\. /, 'None of my payslips shows holiday pay. ').replace('Ask how your holiday is recorded and when you can take it or be paid for it.', 'How is my holiday recorded, and when can I take it or be paid for it?') });
+      if (holText) items.forEach(function (it) { if (it.kind === 'holiday') { it.text = holText; it.evidence = []; } });
       var aeSeen = {};
       items = items.filter(function (it) { if (!it.once) return true; if (aeSeen[it.once]) return false; aeSeen[it.once] = true; return true; });
       var pensionOpt = jr.slips.length && an.slips[jr.slips[jr.slips.length - 1].id] && an.slips[jr.slips[jr.slips.length - 1].id].lines.some(function (l) { return l.key === 'pension' && l.canOptIn; });
@@ -2223,6 +2258,13 @@
       var p60 = (+end.slice(0, 4)) + '-05-31';
       if (p60 > asOf) out.push({ date: p60, title: 'P60 due from each employer you still work for', body: 'Employers must give you a P60 for ' + ys.label + ' by 31 May. Check it against Paid right\'s year view.' });
     }
+    an.jobs.forEach(function (jr) {
+      var lg = jr.hours.holiday.ledger;
+      if (!lg || lg.balance <= 0 || lg.end <= asOf || jr.job.stopped) return;
+      var when = addDays(lg.end, -28) > asOf ? addDays(lg.end, -28) : addDays(asOf, 1);
+      if (when > lg.end) return;
+      out.push({ date: when, title: 'Holiday year ends ' + niceDate(lg.end) + ' at ' + jr.job.name, body: 'About ' + fmtHours(lg.balance) + ' of holiday' + (lg.value ? ' (about ' + money(lg.value) + ')' : '') + ' left to take. Ask your manager when you can take it.' });
+    });
     NMW.forEach(function (n) { if (n.from > asOf && daysBetween(asOf, n.from) < 200) out.push({ date: n.from, title: 'Minimum wage goes up', body: 'From ' + niceDate(n.from) + ': ' + money(n.a21) + ' an hour at 21 and over, ' + money(n.a18) + ' at 18 to 20, ' + money(n.u18) + ' under 18 and for apprentices. Check your rate on the next payslip.' }); });
     if (person.dob) {
       [18, 21].forEach(function (a) {

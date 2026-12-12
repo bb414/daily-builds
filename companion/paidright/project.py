@@ -65,7 +65,7 @@ def new_job(o=None):
         'rate': o.get('rate'), 'apprentice': o.get('apprentice') or False, 'holiday': o.get('holiday') or 'unknown',
         'payLag': (0 if freq == 'monthly' else 5) if o.get('payLag') is None else o['payLag'],
         'monthBasis': o.get('monthBasis') or 'calendar',
-        'started': o.get('started') or None, 'left': o.get('left') or None, 'expectedPay': o.get('expectedPay'),
+        'started': o.get('started') or None, 'left': o.get('left') or None, 'leaveYearStart': o.get('leaveYearStart') or '01-01', 'expectedPay': o.get('expectedPay'),
         'stopped': truthy(o.get('stopped')), 'deductionKinds': jor(o.get('deductionKinds'), {}),
     }
 

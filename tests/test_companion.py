@@ -709,7 +709,10 @@ class ChecksTest(unittest.TestCase):
         shifts = M.shifts_csv(self.project).split('\r\n')
         self.assertEqual(len(shifts), 75)
         items = M.reminders(self.project, self.an)
-        self.assertEqual(items[0], {'date': '2026-12-18', 'title': 'Check your Northgate Tap Room payslip',
+        self.assertEqual(items[0], {'date': '2026-12-13', 'title': 'Holiday year ends 31 Dec 2026 at Northgate Tap Room',
+                                    'body': 'About 33.49 h of holiday (about £385.14) left to take. Ask your manager when'
+                                            ' you can take it.'})
+        self.assertEqual(items[1], {'date': '2026-12-18', 'title': 'Check your Northgate Tap Room payslip',
                                     'body': 'Paid right expects about £105.85 take-home (£132.25 gross, £26.40 tax, £0.00 NI). Load'
                                             ' the new payslip into Paid right and check the tax, NI and hours.'})
         self.assertIn({'date': '2027-02-14', 'title': 'Your 21st birthday: minimum wage rate changes',

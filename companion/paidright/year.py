@@ -10,7 +10,7 @@ from .money import lc, money
 from .paye import annual_tax, paye_tax
 from .payslips import item_amount, slip_gross
 from .project import job_by_id, latest_date
-from .rates import FREQ, RATES
+from .rates import FREQ, HOLIDAY_RATE, RATES
 from .shifts import fmt_hours, fmt_time
 from .taxcode import parse_tax_code
 
@@ -256,7 +256,7 @@ def analyse(project, opts=None):
                 out['counts']['asks'] += 1
             else:
                 out['counts']['ok'] += 1
-        out['jobs'].append({'job': job, 'slips': slips, 'hours': hours_for_job(job, slips, project['shifts'], person)})
+        out['jobs'].append({'job': job, 'slips': slips, 'hours': hours_for_job(job, slips, project['shifts'], person, as_of)})
     years = {}
     for s in project['payslips']:
         if s.get('payDate') and tax_year_key(s['payDate']) in RATES:
@@ -382,9 +382,22 @@ def build_actions(project, an):
             text = text.replace('Ask how your holiday is recorded and when you can take it or be paid for it.',
                                 'How is my holiday recorded, and when can I take it or be paid for it?', 1)
             worked = jr['hours']['totals']['worked'] or jr['hours']['totals']['paid']
-            items.append({'kind': 'holiday', 'amount': None, 'text': text,
-                          'short': 'How is my holiday recorded? None of my payslips show holiday pay, and I have worked about '
-                                   + fmt_hours(worked) + ' so far.'})
+            lg = holiday.get('ledger')
+            if lg:
+                text = (('' if jr['hours']['totals']['holidayPaid'] else 'None of my payslips shows holiday pay. ')
+                        + 'By my count I have built up about ' + fmt_hours(lg['accrued']) + ' of holiday ('
+                        + S(HOLIDAY_RATE) + '% of the hours I worked) in the holiday year to ' + nice_date(lg['end'])
+                        + ((' and taken ' + fmt_hours(lg['taken'])) if lg['taken'] else '') + ', leaving about '
+                        + fmt_hours(lg['balance']) + ((' (about ' + money(lg['value']) + ')') if lg['value'] else '')
+                        + '. How is my holiday recorded, and when can I take it before the holiday year ends?')
+            if lg and lg['balance'] > 0 and lg['daysLeft'] <= 60:
+                short = ('I have about ' + fmt_hours(lg['balance']) + ' of holiday left and the holiday year ends '
+                         + nice_date(lg['end'], year=False) + '. When can I take it?'
+                         + ('' if jr['hours']['totals']['holidayPaid'] else ' None of my payslips show holiday pay.'))
+            else:
+                short = ('How is my holiday recorded? None of my payslips show holiday pay, and I have worked about '
+                         + fmt_hours(worked) + ' so far.')
+            items.append({'kind': 'holiday', 'amount': None, 'text': text, 'short': short, 'evidence': []})
         seen_once, kept = set(), []
         for it in items:
             if it.get('once'):

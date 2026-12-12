@@ -389,7 +389,14 @@
         }
       });
       out += '</tbody></table></div>';
-      out += '<div class="holiday ' + esc(h.holiday.verdict) + '"><h4>Holiday ' + stamp(h.holiday.verdict, h.holiday.verdict === 'ask' ? 'Ask' : null) + '</h4>' + h.holiday.explain.map(function (e) { return '<p class="small">' + esc(e) + '</p>'; }).join('') + '</div>';
+      var lg = h.holiday.ledger;
+      var lyOpts = [['01-01', '1 January'], ['04-01', '1 April'], ['04-06', '6 April'], ['09-01', '1 September']];
+      if (job.started && !lyOpts.some(function (o) { return o[0] === job.started.slice(5); })) lyOpts.push([job.started.slice(5), M.niceDate(job.started, { year: false }) + ' (when you started)']);
+      if (job.leaveYearStart && !lyOpts.some(function (o) { return o[0] === job.leaveYearStart; })) lyOpts.push([job.leaveYearStart, job.leaveYearStart]);
+      out += '<div class="holiday ' + esc(h.holiday.verdict) + '"><h4>Holiday ' + stamp(h.holiday.verdict, h.holiday.verdict === 'ask' ? 'Ask' : null) + '</h4>' +
+        (lg ? '<p class="hol-big"><span class="num">' + esc(M.fmtHours(lg.balance)) + '</span> left' + (lg.value ? ', worth about <b class="num">' + M.money(lg.value) + '</b>' : '') + '; ' + plural(lg.daysLeft, 'day') + ' until ' + esc(M.niceDate(lg.end)) + '</p>' : '') +
+        h.holiday.explain.map(function (e) { return '<p class="small">' + esc(e) + '</p>'; }).join('') +
+        (lg ? '<div class="field hol-year" data-job="' + esc(job.id) + '"><label class="f" for="ly-' + esc(job.id) + '">Your holiday year at ' + esc(job.name) + ' starts on</label><select id="ly-' + esc(job.id) + '" data-jobfield="leaveYearStart">' + opts(lyOpts, job.leaveYearStart || '01-01') + '</select><p class="hint">Your contract or staff handbook says; if not, it starts on the day you started.</p></div>' : '') + '</div>';
       out += '</section>';
     });
     out += '<div class="add-shifts card"><h3>Add shifts</h3><p class="small muted">Paste rota lines, one shift a line, for example <span class="mono">Sat 21 Nov 6pm-1am, 30 min break</span>.</p>' +

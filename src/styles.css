@@ -448,3 +448,8 @@ input.mini { width: 110px; min-height: 40px; text-align: right; padding: 6px 8px
 .next-lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px 14px; margin: 0 0 8px; }
 .next-lines dt { font-size: 12px; color: var(--ink-3); font-weight: 600; }
 .next-lines dd { margin: 0; }
+
+.hol-big { font-size: 17px; margin: 0 0 6px; }
+.hol-big .num { font-size: 30px; font-weight: 600; color: var(--blue); margin-right: 2px; }
+.holiday.info .hol-big .num { color: var(--violet); }
+.hol-year { max-width: 340px; margin: 10px 0 0; }

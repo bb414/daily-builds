@@ -178,7 +178,7 @@ test('the next payslip is forecast from the shifts not paid yet', () => {
   const n = M.analyse(p).next[0];
   assert.equal(n.basis, 'average'); assert.equal(n.gross, 12710); assert.equal(n.payDate, '2026-11-27');
   const rem = M.reminders(M.buildProject(sampleFiles().setup, sampleFiles().files).project, an);
-  assert.match(rem[0].body, /expects about £105\.85 take-home/);
+  assert.match(rem.find((r) => /Northgate Tap Room payslip/.test(r.title)).body, /expects about £105\.85 take-home/);
 });
 
 test('messages carry the details, and a short chat version is ready', () => {
@@ -191,4 +191,28 @@ test('messages carry the details, and a short chat version is ready', () => {
   assert.ok(bar.short.length < 500, 'short enough for a chat message');
   const hours = bar.items.find((i) => i.kind === 'hours');
   assert.equal(hours.evidence.length, 4);
+});
+
+test('the holiday year: built up, taken, left and the days to take it', () => {
+  const { an } = sample();
+  const bar = an.jobs.find((j) => j.job.id === 'northgate').hours.holiday;
+  assert.equal(bar.ledger.start, '2026-01-01'); assert.equal(bar.ledger.end, '2026-12-31');
+  assert.equal(bar.ledger.accrued, 33.49); assert.equal(bar.ledger.taken, 0); assert.equal(bar.ledger.daysLeft, 19);
+  assert.equal(bar.verdict, 'ask');
+  const pool = an.jobs.find((j) => j.job.id === 'fernside').hours.holiday;
+  assert.equal(pool.ledger.start, '2026-04-01'); assert.equal(pool.verdict, 'info');
+  same(M.leaveYear('04-06', '2026-04-05'), { start: '2025-04-06', end: '2026-04-05' });
+  same(M.leaveYear('bad', '2026-07-01'), { start: '2026-01-01', end: '2026-12-31' });
+  // holiday taken shows up from holiday pay lines with hours
+  const p = M.emptyProject();
+  p.jobs = [M.newJob({ id: 'a', name: 'Cafe', freq: 'weekly', code: '1257L', rate: 1200, holiday: 'accrued', leaveYearStart: '01-01' })];
+  for (const [d, h, hol] of [['2026-11-06', 20, 0], ['2026-11-13', 20, 4]]) {
+    const s = M.newSlip(); s.jobId = 'a'; s.payDate = d; s.code = '1257L';
+    s.items.push({ group: 'pay', type: 'basic', label: 'Pay', units: h, rate: 1200, amount: h * 1200 });
+    if (hol) s.items.push({ group: 'pay', type: 'holiday', label: 'Holiday pay', units: hol, rate: 1200, amount: hol * 1200 });
+    M.finishSlip(s); p.payslips.push(s);
+  }
+  p.settings.asOf = '2026-11-20';
+  const lg = M.analyse(p).jobs[0].hours.holiday.ledger;
+  assert.equal(lg.accrued, 4.83); assert.equal(lg.taken, 4); assert.equal(lg.balance, 0.83);
 });

@@ -8,7 +8,7 @@ from .money import money, plain
 from .payslips import item_amount, slip_gross
 from .project import job_by_id, new_job
 from .rates import NMW
-from .shifts import fmt_time
+from .shifts import fmt_hours, fmt_time
 from .year import next_paydays
 
 VERDICT_WORDS = {'ok': 'Matches', 'close': 'Within £1 (rounding)', 'differs': 'Differs', 'missing': 'Missing',
@@ -110,6 +110,17 @@ def reminders(project, an):
             out.append({'date': p60, 'title': 'P60 due from each employer you still work for',
                         'body': 'Employers must give you a P60 for ' + ys['label'] + " by 31 May. Check it against Paid"
                                 " right's year view."})
+    for jr in an['jobs']:
+        lg = jr['hours']['holiday'].get('ledger')
+        if not lg or lg['balance'] <= 0 or lg['end'] <= as_of or jr['job'].get('stopped'):
+            continue
+        when = add_days(lg['end'], -28) if add_days(lg['end'], -28) > as_of else add_days(as_of, 1)
+        if when > lg['end']:
+            continue
+        out.append({'date': when, 'title': 'Holiday year ends ' + nice_date(lg['end']) + ' at ' + jr['job']['name'],
+                    'body': 'About ' + fmt_hours(lg['balance']) + ' of holiday'
+                            + ((' (about ' + money(lg['value']) + ')') if lg['value'] else '')
+                            + ' left to take. Ask your manager when you can take it.'})
     for n in NMW:
         if n['from'] > as_of and days_between(as_of, n['from']) < 200:
             out.append({'date': n['from'], 'title': 'Minimum wage goes up',

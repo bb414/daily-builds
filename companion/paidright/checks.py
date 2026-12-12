@@ -2,7 +2,7 @@
 comparing hours worked with hours paid."""
 import math
 
-from .dates import add_days, add_months, age_on, nice_date, pad2, period_for, tax_year_key
+from .dates import add_days, add_months, age_on, days_between, nice_date, pad2, period_for, tax_year_key
 from .deductions import loan_deduction, ni_employee, nmw_rate, pension_deduction
 from .jscompat import S, is_num, js_round, jsre, sum_left, test
 from .money import lc, money
@@ -438,7 +438,16 @@ def _shift_order(s):
     return (s.get('date'), s.get('start') or 0)
 
 
-def hours_for_job(job, slips, shifts, person):
+def leave_year(start, ref):
+    """The holiday year containing a date, from its start day ("MM-DD", 1 January by default)."""
+    md = start if test(_MMDD, start or '') else '01-01'
+    s = ref[:4] + '-' + md
+    if s > ref:
+        s = S(int(ref[:4]) - 1) + '-' + md
+    return {'start': s, 'end': add_days(add_months(s, 12), -1)}
+
+
+def hours_for_job(job, slips, shifts, person, as_of=None):
     """Hours worked (from shifts) against hours paid (from payslips), the minimum
     wage for each pay period, and holiday."""
     mine = sorted([s for s in shifts if s.get('jobId') == job['id']], key=_shift_order)
@@ -484,7 +493,7 @@ def hours_for_job(job, slips, shifts, person):
         hol = pay_of_type(slip, ['holiday'])
         base_pay = pay_of_type(slip, ['basic', 'overtime', 'premium'])
         row['holiday'] = {'paid': hol, 'rolledUpExpected': js_round(base_pay * HOLIDAY_RATE / 100),
-                          'accruedHours': js_round(hrs * HOLIDAY_RATE) / 100 if hrs else None}
+                          'accruedHours': hrs * HOLIDAY_RATE / 100 if hrs else None}
         rows.append(row)
     unmatched = [s for s in mine if s.get('id') not in used]
     last_end = max((r['end'] for r in rows), default=None)
@@ -504,7 +513,7 @@ def hours_for_job(job, slips, shifts, person):
         totals['holidayPaid'] += r['holiday']['paid']
         if r['holiday']['accruedHours']:
             totals['holidayEarnedHours'] += r['holiday']['accruedHours']
-    holiday = _holiday(job, slips, rows, totals)
+    holiday = _holiday(job, slips, rows, totals, as_of)
     return {'rows': rows, 'notYetPaid': not_yet_paid, 'outside': outside, 'totals': totals, 'holiday': holiday,
             'shifts': mine}
 
@@ -549,7 +558,10 @@ def _nmw_check(row, slip, job, person, pdts, worked, paid, rate):
                                      else ': ') + money(need - with_owed) + ' short.')
 
 
-def _holiday(job, slips, rows, totals):
+_MMDD = jsre(r'^\d\d-\d\d$')
+
+
+def _holiday(job, slips, rows, totals, as_of=None):
     irregular = job.get('freq') != 'monthly' or any(hours_paid(s) is not None for s in slips)
     holiday = {'mode': job.get('holiday'), 'paid': totals['holidayPaid'],
                'earnedHours': js_round(totals['holidayEarnedHours'] * 100) / 100, 'verdict': 'info', 'explain': []}
@@ -578,4 +590,45 @@ def _holiday(job, slips, rows, totals):
                                   ' be paid for it.')
     else:
         holiday['explain'].append('Holiday pay on these payslips: ' + money(totals['holidayPaid']) + '.')
+    if job.get('holiday') not in ('rolled-up', 'salaried') and (irregular or job.get('holiday') == 'accrued') and rows:
+        ref = as_of or rows[-1]['end']
+        ly = leave_year(job.get('leaveYearStart'), ref)
+        acc, taken, counted = 0, 0, 0
+        for r in rows:
+            if r['start'] < ly['start'] or r['start'] > ly['end']:
+                continue
+            h = r['worked'] if r['worked'] is not None else r['paid']
+            if h:
+                acc += h * HOLIDAY_RATE / 100
+                counted += 1
+        for s in slips:
+            if not s.get('payDate') or s['payDate'] < ly['start'] or s['payDate'] > ly['end']:
+                continue
+            for i in s['items']:
+                if i.get('group') == 'pay' and i.get('type') == 'holiday':
+                    if is_num(i.get('units')):
+                        taken += i['units']
+                    elif rate_now and is_num(i.get('amount')):
+                        taken += i['amount'] / rate_now
+        acc = js_round(acc * 100) / 100
+        taken = js_round(taken * 100) / 100
+        bal = js_round((acc - taken) * 100) / 100
+        left = days_between(ref, ly['end'])
+        holiday['ledger'] = {'start': ly['start'], 'end': ly['end'], 'accrued': acc, 'taken': taken, 'balance': bal,
+                             'value': js_round(bal * rate_now) if rate_now else None, 'daysLeft': left,
+                             'periods': counted, 'ref': ref}
+        if holiday['verdict'] == 'ask':
+            holiday['explain'] = ['None of these payslips shows holiday pay, so ask how your holiday is recorded. Workers'
+                                  ' on irregular hours build up holiday at ' + rate_txt + '% of the hours they work.']
+        else:
+            holiday['explain'] = (['Holiday pay of ' + money(totals['holidayPaid']) + ' is on these payslips.']
+                                  if totals['holidayPaid'] else [])
+        holiday['explain'].append(
+            'Your holiday year runs ' + nice_date(ly['start']) + ' to ' + nice_date(ly['end']) + '. On the payslips loaded'
+            ' for it you built up about ' + fmt_hours(acc) + ' and took ' + fmt_hours(taken) + ': about ' + fmt_hours(bal)
+            + ((' (worth about ' + money(js_round(bal * rate_now)) + ')') if rate_now else '') + ' left'
+            + ((', with ' + S(left) + ' day' + ('' if left == 1 else 's') + ' left to take it. Ask now when you can;'
+                ' holiday can only be carried over in limited cases.') if bal > 0 and left <= 60 else '.'))
+        if bal > 0 and left <= 60 and holiday['verdict'] == 'info':
+            holiday['verdict'] = 'ask'
     return holiday
