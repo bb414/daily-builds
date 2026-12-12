@@ -18,7 +18,7 @@ from . import inputs, pdftext, report
 from .dates import nice_date, parse_date, tax_year_key
 from .jscompat import S, js_round
 from .money import money, parse_money
-from .outputs import checks_csv, ledger_csv, make_ics, reminders, verdict_word
+from .outputs import checks_csv, ledger_csv, make_eml, make_ics, reminders, verdict_word
 from .paye import paye_tax, week1_value
 from .project import import_file, save_project
 from .rates import FREQ, RATES, YEARS
@@ -263,6 +263,50 @@ def cmd_next(args):
         return EXIT_ERROR if built['errors'] else EXIT_OK
     print_next(an)
     return EXIT_ERROR if built['errors'] else EXIT_OK
+
+
+def _slug(text):
+    out = ''.join(c if c.isalnum() else '-' for c in text.lower())
+    while '--' in out:
+        out = out.replace('--', '-')
+    return out.strip('-') or 'job'
+
+
+def cmd_letters(args):
+    """Write every message as a file: an email draft and a short chat version per employer, and the HMRC text."""
+    built = inputs.assemble(args.paths, args.setup, _as_of(args.as_of))
+    an = analyse(built['project'])
+    print_files(built)
+    os.makedirs(args.output, exist_ok=True)
+    written = []
+    for a in an['actions']:
+        if not a.get('message'):
+            continue
+        base = a['who'] + ('-' + _slug(a['title'].replace('Ask ', '').replace(' payroll', '')) if a['who'] != 'hmrc' else '')
+        if a['who'] == 'hmrc':
+            path = os.path.join(args.output, base + '.txt')
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(a['message']['body'] + '\n')
+            written.append(path)
+        else:
+            path = os.path.join(args.output, base + '.eml')
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(make_eml(a['message'], ''))
+            written.append(path)
+        if a.get('short'):
+            spath = os.path.join(args.output, base + '-short.txt')
+            with open(spath, 'w', encoding='utf-8', newline='') as f:
+                f.write(a['short'] + '\n')
+            written.append(spath)
+    if not written:
+        say('Nothing to raise, so no messages were written.')
+        return EXIT_ERROR if built['errors'] else EXIT_OK
+    say('Wrote ' + plural(len(written), 'file') + ' to ' + args.output + ':')
+    for w in written:
+        say('  ' + os.path.basename(w))
+    say('Open the .eml files in your mail app to send them; paste the -short.txt ones into WhatsApp, Teams or your staff'
+        ' app; use hmrc.txt in the HMRC app or when you call.')
+    return EXIT_ERROR if built['errors'] else EXIT_RAISE
 
 
 def cmd_check(args):
@@ -526,6 +570,13 @@ def parser():
     n.add_argument('--setup', help='a setup file with the person and jobs')
     n.add_argument('--as-of', help='the date to forecast from, YYYY-MM-DD (default: the setup\'s, or today)')
     n.set_defaults(run=cmd_next)
+
+    w = sub.add_parser('letters', help='write every message as files: email drafts, short chat versions and the HMRC text')
+    w.add_argument('paths', nargs='+', metavar='PATH', help='payslips, shifts and saved checks, or folders of them')
+    w.add_argument('-o', '--output', required=True, metavar='FOLDER', help='the folder to write the messages to')
+    w.add_argument('--setup', help='a setup file with the person and jobs')
+    w.add_argument('--as-of', help='the date to check as of, YYYY-MM-DD')
+    w.set_defaults(run=cmd_letters)
 
     t = sub.add_parser('tables', help="print HMRC's tax-free pay for each period, and the tax on a given pay")
     t.add_argument('code', metavar='CODE', help='a tax code, for example 1257L, S1257L, K475, BR or "1257L M1"')

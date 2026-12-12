@@ -506,7 +506,8 @@
       }).join('') + '</ul>';
       if (a.message) {
         out += '<details class="msg"' + (state.ui.open['msg:' + a.id] ? ' open' : '') + '><summary data-act="toggle-msg" data-key="' + esc(a.id) + '">Read the message</summary><pre class="msg-body">' + esc((a.who === 'hmrc' ? '' : 'Subject: ' + a.message.subject + '\n\n') + a.message.body) + '</pre></details>' +
-          '<div class="todo-actions"><button type="button" class="btn btn-ink btn-small" data-act="copy-msg" data-id="' + esc(a.id) + '">Copy message</button>' + (a.who !== 'hmrc' ? '<button type="button" class="btn btn-line btn-small" data-act="eml" data-id="' + esc(a.id) + '">Download as email (.eml)</button>' : '<span class="small muted">HMRC takes this through the app, your online account or by phone, not email.</span>') +
+          (a.short ? '<details class="msg"' + (state.ui.open['short:' + a.id] ? ' open' : '') + '><summary data-act="toggle-short" data-key="' + esc(a.id) + '">Read the short version (for WhatsApp, Teams or a staff app)</summary><pre class="msg-body">' + esc(a.short) + '</pre></details>' : '') +
+          '<div class="todo-actions"><button type="button" class="btn btn-ink btn-small" data-act="copy-msg" data-id="' + esc(a.id) + '">Copy message</button>' + (a.short ? '<button type="button" class="btn btn-line btn-small" data-act="copy-short" data-id="' + esc(a.id) + '">Copy short version</button>' : '') + (a.who !== 'hmrc' ? '<button type="button" class="btn btn-line btn-small" data-act="eml" data-id="' + esc(a.id) + '">Download as email (.eml)</button>' : '<span class="small muted">HMRC takes this through the app, your online account or by phone, not email.</span>') +
           '<label class="check small"><input type="checkbox" data-act="mark-sent" data-id="' + esc(a.id) + '"' + (sent ? ' checked' : '') + '> Sent</label></div>';
       } else out += '<p class="small muted">Tick at least one point to write the message.</p>';
       out += '</article>';
@@ -517,7 +518,8 @@
       fileItem('checks', 'Every check with its working (.csv)', 'One row per line checked, with the working and the likely reason for any gap.') +
       fileItem('shifts', 'Shifts (.csv)', 'All shifts loaded, matched to each job.') +
       fileItem('ics', 'Payday reminders (.ics)', 'Your next paydays, the minimum wage rise, the end of the tax year and the P60 deadline, for any calendar app.') +
-      fileItem('print', 'Printable summary', 'A clean copy of the checks and messages, for your records or to take to a meeting.') +
+      fileItem('print-messages', 'Print the messages with the details', 'Each message with the shifts and working behind it, one to a page: take it to a meeting with your manager.') +
+      fileItem('print', 'Printable summary', 'A clean copy of every check and message, for your records.') +
       fileItem('save', 'Save this check (.json)', 'Everything you loaded and changed. Open it here next payday to carry on.') +
       '</ul><div class="done-stamp" id="done-stamp" aria-hidden="true">CHECKED</div><p class="done-note" id="done-note" role="status" aria-live="polite"></p></div>';
     return out;

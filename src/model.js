@@ -2055,33 +2055,37 @@
       jr.slips.forEach(function (s) {
         var chk = an.slips[s.id]; if (!chk) return;
         chk.lines.forEach(function (l) {
-          if (l.key === 'tax' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'tax', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': tax taken ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right for code ' + l.code + '. ' + (l.cause || '') });
-          if (l.key === 'ni' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'ni', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': National Insurance ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right. ' + (l.cause || '') });
-          if (l.key === 'pay' && l.verdict === 'differs') items.push({ kind: 'pay', slipId: s.id, amount: null, text: 'Payslip ' + niceDate(s.payDate) + ': ' + l.explain.join(' ') });
-          if (l.key === 'net' && l.verdict === 'differs') items.push({ kind: 'net', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': take-home pay is ' + money(l.shown) + ' but the lines add up to ' + money(l.expected) + '.' });
-          if (l.key === 'pension' && l.verdict === 'differs' && l.shown != null) items.push({ kind: 'pension', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': pension ' + money(l.shown) + ', but ' + money(l.expected) + ' matches the scheme details. ' + (l.cause || '') });
-          if (l.key === 'pension' && l.aeDue) items.push({ kind: 'ae', slipId: s.id, amount: null, once: 'ae', text: 'I earn over the automatic enrolment trigger and am 22 or over. Please confirm when I will be enrolled in the workplace pension.' });
-          if (l.key === 'other' && l.verdict === 'ask') items.push({ kind: 'deduction', slipId: s.id, amount: null, once: 'ded:' + lc(l.deductionLabel), text: 'What is the "' + l.deductionLabel + '" deduction (' + money(l.shown) + ' on ' + niceDate(s.payDate) + '), and where did I agree to it?' });
+          var on = niceDate(s.payDate, { year: false });
+          if (l.key === 'tax' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'tax', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': tax taken ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right for code ' + l.code + '. ' + (l.cause || ''), short: 'The tax on my ' + on + ' payslip looks wrong: ' + money(l.shown || 0) + ' taken, ' + money(l.expected) + ' expected for code ' + l.code + '.', evidence: l.explain.slice() });
+          if (l.key === 'ni' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'ni', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': National Insurance ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right. ' + (l.cause || ''), short: 'The NI on my ' + on + ' payslip looks wrong: ' + money(l.shown || 0) + ' taken, ' + money(l.expected) + ' expected.', evidence: l.explain.slice(0, 1) });
+          if (l.key === 'pay' && l.verdict === 'differs') items.push({ kind: 'pay', slipId: s.id, amount: null, text: 'Payslip ' + niceDate(s.payDate) + ': ' + l.explain.join(' '), short: 'My pay lines on the ' + on + ' payslip do not add up: ' + l.explain[0] });
+          if (l.key === 'net' && l.verdict === 'differs') items.push({ kind: 'net', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': take-home pay is ' + money(l.shown) + ' but the lines add up to ' + money(l.expected) + '.', short: 'My ' + on + ' take-home is ' + money(l.shown) + ' but the lines add up to ' + money(l.expected) + '.', evidence: l.explain.slice() });
+          if (l.key === 'pension' && l.verdict === 'differs' && l.shown != null) items.push({ kind: 'pension', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': pension ' + money(l.shown) + ', but ' + money(l.expected) + ' matches the scheme details. ' + (l.cause || ''), short: 'The pension on my ' + on + ' payslip is ' + money(l.shown) + '; I expected ' + money(l.expected) + '.', evidence: l.explain.slice() });
+          if (l.key === 'pension' && l.aeDue) items.push({ kind: 'ae', slipId: s.id, amount: null, once: 'ae', text: 'I earn over the automatic enrolment trigger and am 22 or over. Please confirm when I will be enrolled in the workplace pension.', short: 'When will I be put into the workplace pension? I earn over the trigger and I am 22 or over.' });
+          if (l.key === 'other' && l.verdict === 'ask') items.push({ kind: 'deduction', slipId: s.id, amount: null, once: 'ded:' + lc(l.deductionLabel), text: 'What is the "' + l.deductionLabel + '" deduction (' + money(l.shown) + ' on ' + niceDate(s.payDate) + '), and where did I agree to it?', short: 'What is the ' + money(l.shown) + ' "' + l.deductionLabel + '" taken on ' + on + '?' });
           if (l.key === 'sl' && l.studying) items.push({ kind: 'sl', slipId: s.id, amount: l.shown, text: 'Student loan of ' + money(l.shown) + ' taken on ' + niceDate(s.payDate) + ' while I am still studying.' });
         });
       });
       jr.hours.rows.forEach(function (h) {
         var s = project.payslips.filter(function (x) { return x.id === h.slipId; })[0];
-        if (h.gap > 0 && h.verdict === 'differs' && h.owed) items.push({ kind: 'hours', slipId: h.slipId, amount: h.owed, text: niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end) + ' (paid ' + niceDate(s.payDate) + '): my shifts add up to ' + fmtHours(h.worked) + ' but I was paid for ' + fmtHours(h.paid) + '. Please pay the missing ' + fmtHours(h.gap) + ' (' + money(h.owed) + ').' });
-        if (h.nmw && h.nmw.short) items.push({ kind: 'nmw', slipId: h.slipId, amount: h.nmw.short, text: niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end) + ': my pay works out at ' + money(h.nmw.perHour) + ' an hour, below the ' + money(h.nmw.rate) + ' minimum wage for my age. Please make up the ' + money(h.nmw.short) + '.' });
+        var shiftLines = project.shifts.filter(function (x) { return h.shifts.indexOf(x.id) >= 0; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); }).map(function (x) {
+          return niceDate(x.date, { day: true, year: false }) + (isNum(x.start) && isNum(x.end) ? ', ' + fmtTime(x.start) + ' to ' + fmtTime(x.end) : '') + (x.breakMins ? ', ' + x.breakMins + ' min break' : '') + ': ' + fmtHours(x.hours);
+        });
+        if (h.gap > 0 && h.verdict === 'differs' && h.owed) items.push({ kind: 'hours', slipId: h.slipId, amount: h.owed, text: niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end) + ' (paid ' + niceDate(s.payDate) + '): my shifts add up to ' + fmtHours(h.worked) + ' but I was paid for ' + fmtHours(h.paid) + '. Please pay the missing ' + fmtHours(h.gap) + ' (' + money(h.owed) + ').', short: 'Week of ' + niceDate(h.start, { year: false }) + ' (paid ' + niceDate(s.payDate, { year: false }) + '): I worked ' + fmtHours(h.worked) + ' but was paid for ' + fmtHours(h.paid) + ', so ' + money(h.owed) + ' is missing.', evidence: ['My shifts:'].concat(shiftLines) });
+        if (h.nmw && h.nmw.short) items.push({ kind: 'nmw', slipId: h.slipId, amount: h.nmw.short, text: niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end) + ': my pay works out at ' + money(h.nmw.perHour) + ' an hour, below the ' + money(h.nmw.rate) + ' minimum wage for my age. Please make up the ' + money(h.nmw.short) + '.', short: 'For ' + niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end, { year: false }) + ' my pay works out below the minimum wage: ' + money(h.nmw.short) + ' short.', evidence: ['My shifts:'].concat(shiftLines) });
       });
-      if (jr.hours.holiday.verdict === 'ask' || jr.hours.holiday.verdict === 'differs') items.push({ kind: 'holiday', amount: null, text: jr.hours.holiday.explain.join(' ').replace(/^None of these payslips shows holiday pay\. /, 'None of my payslips shows holiday pay. ').replace('Ask how your holiday is recorded and when you can take it or be paid for it.', 'How is my holiday recorded, and when can I take it or be paid for it?') });
+      if (jr.hours.holiday.verdict === 'ask' || jr.hours.holiday.verdict === 'differs') items.push({ kind: 'holiday', amount: null, short: 'How is my holiday recorded? None of my payslips show holiday pay, and I have worked about ' + fmtHours(jr.hours.totals.worked || jr.hours.totals.paid) + ' so far.', text: jr.hours.holiday.explain.join(' ').replace(/^None of these payslips shows holiday pay\. /, 'None of my payslips shows holiday pay. ').replace('Ask how your holiday is recorded and when you can take it or be paid for it.', 'How is my holiday recorded, and when can I take it or be paid for it?') });
       var aeSeen = {};
       items = items.filter(function (it) { if (!it.once) return true; if (aeSeen[it.once]) return false; aeSeen[it.once] = true; return true; });
       var pensionOpt = jr.slips.length && an.slips[jr.slips[jr.slips.length - 1].id] && an.slips[jr.slips[jr.slips.length - 1].id].lines.some(function (l) { return l.key === 'pension' && l.canOptIn; });
-      if (pensionOpt) items.push({ kind: 'optin', amount: null, optional: true, text: 'I would like to know how to join the workplace pension (I earn above the lower limit, so you would pay in too).' });
+      if (pensionOpt) items.push({ kind: 'optin', amount: null, optional: true, text: 'I would like to know how to join the workplace pension (I earn above the lower limit, so you would pay in too).', short: 'How do I join the workplace pension?' });
       items.forEach(function (it) { it.id = job.id + ':' + it.kind + ':' + (it.once || it.slipId || ''); it.chosen = it.optional ? !!inc[it.id] : !exc[it.id]; });
       var payrollItems = items.filter(function (i) { return i.kind !== 'sl'; });
       var real = payrollItems.filter(function (i) { return !i.optional; });
       if (payrollItems.length) {
         var chosen = payrollItems.filter(function (i) { return i.chosen; });
         var money_ = chosen.reduce(function (t, i) { return t + (i.kind === 'hours' || i.kind === 'nmw' ? (i.amount || 0) : 0); }, 0);
-        acts.push({ id: 'payroll-' + job.id, who: 'payroll', jobId: job.id, title: 'Ask ' + job.name + ' payroll', items: payrollItems, owed: money_, priority: real.length ? 1 : 3, message: chosen.length ? payrollMessage(person, job, chosen) : null });
+        acts.push({ id: 'payroll-' + job.id, who: 'payroll', jobId: job.id, title: 'Ask ' + job.name + ' payroll', items: payrollItems, owed: money_, priority: real.length ? 1 : 3, message: chosen.length ? payrollMessage(person, job, chosen) : null, short: chosen.length ? shortMessage(person, job, chosen) : null });
       }
       var slItems = items.filter(function (i) { return i.kind === 'sl'; });
       if (slItems.length) acts.push({ id: 'slc-' + job.id, who: 'slc', jobId: job.id, title: 'Ask the Student Loans Company for a refund', items: slItems, owed: slItems.reduce(function (t, i) { return t + (i.amount || 0); }, 0), priority: 2, message: slcMessage(person, job, slItems) });
@@ -2092,9 +2096,9 @@
       if (hm.length) acts.push({ id: 'hmrc', who: 'hmrc', title: 'Ask HMRC to correct your tax code', items: hm.map(function (f) { return { kind: f.kind, text: f.text, amount: f.kind === 'under' ? null : ys.overYear }; }), owed: ys.overYear > 0 ? ys.overYear : 0, priority: 1, message: hmrcMessage(person, ys) });
       ys.findings.filter(function (f) { return f.kind === 'non-cumulative'; }).forEach(function (f) {
         var a = acts.filter(function (x) { return x.who === 'payroll' && x.jobId === f.jobId; })[0];
-        var it = { kind: 'code', id: f.jobId + ':code:', chosen: !exc[f.jobId + ':code:'], text: 'My tax code is on a week 1 or month 1 basis. If HMRC has sent you a cumulative code for me, please switch to it so unused allowance from earlier in the year is given back.' };
-        if (a) { a.items.push(it); var ch = a.items.filter(function (i) { return i.chosen; }); a.message = ch.length ? payrollMessage(person, jobById(project, f.jobId), ch) : null; }
-        else { var j = jobById(project, f.jobId); acts.push({ id: 'payroll-' + f.jobId, who: 'payroll', jobId: f.jobId, title: 'Ask ' + j.name + ' payroll', items: [it], owed: 0, priority: 2, message: payrollMessage(person, j, [it]) }); }
+        var it = { kind: 'code', id: f.jobId + ':code:', chosen: !exc[f.jobId + ':code:'], text: 'My tax code is on a week 1 or month 1 basis. If HMRC has sent you a cumulative code for me, please switch to it so unused allowance from earlier in the year is given back.', short: 'My tax code is on a week 1 or month 1 basis. Could you check whether HMRC has sent a cumulative one?' };
+        if (a) { a.items.push(it); var ch = a.items.filter(function (i) { return i.chosen; }); a.message = ch.length ? payrollMessage(person, jobById(project, f.jobId), ch) : null; a.short = ch.length ? shortMessage(person, jobById(project, f.jobId), ch) : null; }
+        else { var j = jobById(project, f.jobId); acts.push({ id: 'payroll-' + f.jobId, who: 'payroll', jobId: f.jobId, title: 'Ask ' + j.name + ' payroll', items: [it], owed: 0, priority: 2, message: it.chosen ? payrollMessage(person, j, [it]) : null, short: it.chosen ? shortMessage(person, j, [it]) : null }); }
       });
     }
     acts.forEach(function (a) {
@@ -2115,9 +2119,22 @@
   function payrollMessage(person, job, items) {
     var lines = ['Hello,', '', 'I have checked my recent payslips from ' + job.name + ' and have ' + (items.length === 1 ? 'a question' : items.length + ' questions') + ':', ''];
     items.forEach(function (it, i) { lines.push((i + 1) + '. ' + it.text.replace(/\s+/g, ' ').trim()); });
+    var withDetail = items.map(function (it, i) { return { n: i + 1, ev: it.evidence || [] }; }).filter(function (x) { return x.ev.length; });
+    if (withDetail.length) {
+      lines.push('', 'The details:');
+      withDetail.forEach(function (x) { lines.push('', x.n + '.'); x.ev.forEach(function (e) { lines.push('   ' + e); }); });
+    }
     lines.push('', 'Could you let me know, and correct anything that is wrong on my next payslip?', '', signOff(person));
     return { subject: 'Questions about my payslips', body: lines.join('\n') };
   }
+  /* The short version, for a chat message to a manager (WhatsApp, Teams or a staff app). */
+  function shortMessage(person, job, items) {
+    var lines = ['Hi, ' + (items.length === 1 ? 'a quick question' : items.length + ' quick questions') + ' about my pay at ' + job.name + ':'];
+    items.forEach(function (it, i) { lines.push((items.length > 1 ? (i + 1) + ') ' : '') + (it.short || it.text).replace(/\s+/g, ' ').trim()); });
+    lines.push('Thanks' + (person.name ? ', ' + person.name.split(' ')[0] : '') + '.');
+    return lines.join('\n');
+  }
+  M.shortMessage = shortMessage;
   function hmrcMessage(person, ys) {
     var lines = ['I would like to update my tax code for ' + ys.label + '.', ''];
     ys.jobs.forEach(function (j) { lines.push('- ' + j.job.name + ': code ' + j.code.canonical + ', taxable pay so far ' + money(j.totals.taxable) + ', expected about ' + money(j.projTaxable) + ' for the whole year.'); });

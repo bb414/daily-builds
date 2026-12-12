@@ -1037,6 +1037,20 @@ class CliTest(unittest.TestCase):
         self.assertIn('Income tax: payslip £25.00, expected £0.00. Differs', out)
         self.assertEqual(run_cli('payday', self.path('none.json'), wrong)[0], 2)
 
+    def test_letters(self):
+        with tempfile.TemporaryDirectory() as out:
+            code, text, _ = run_cli('letters', os.path.join(ROOT, 'samples', 'payslips'), os.path.join(ROOT, 'samples', 'shifts'),
+                                    '--setup', os.path.join(ROOT, 'samples', 'jordan-setup.json'), '-o', out)
+            self.assertEqual(code, 1)
+            self.assertEqual(sorted(os.listdir(out)), ['hmrc.txt', 'payroll-northgate-tap-room-short.txt',
+                                                       'payroll-northgate-tap-room.eml'])
+            eml = open(os.path.join(out, 'payroll-northgate-tap-room.eml'), encoding='utf-8').read()
+            self.assertIn('Subject: Questions about my payslips', eml)
+            self.assertIn('   My shifts:', eml)
+            short = open(os.path.join(out, 'payroll-northgate-tap-room-short.txt'), encoding='utf-8').read()
+            self.assertTrue(short.startswith('Hi, 3 quick questions about my pay at Northgate Tap Room:'))
+            self.assertIn('931L', open(os.path.join(out, 'hmrc.txt'), encoding='utf-8').read())
+
     def test_next(self):
         code, out, _ = run_cli('next', os.path.join(ROOT, 'samples', 'payslips'), os.path.join(ROOT, 'samples', 'shifts'),
                                '--setup', os.path.join(ROOT, 'samples', 'jordan-setup.json'))

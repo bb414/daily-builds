@@ -11,7 +11,7 @@ from .paye import annual_tax, paye_tax
 from .payslips import item_amount, slip_gross
 from .project import job_by_id, latest_date
 from .rates import FREQ, RATES
-from .shifts import fmt_hours
+from .shifts import fmt_hours, fmt_time
 from .taxcode import parse_tax_code
 
 
@@ -284,36 +284,53 @@ def _slip_items(an, s, items):
     if not chk:
         return
     when = nice_date(s['payDate'])
+    on = nice_date(s['payDate'], year=False)
     for l in chk['lines']:
         bad = l['verdict'] in ('differs', 'missing')
         if l['key'] == 'tax' and bad:
             items.append({'kind': 'tax', 'slipId': s['id'], 'amount': l['diff'],
                           'text': 'Payslip ' + when + ': tax taken ' + money(l['shown'] or 0) + ', but '
                                   + money(l['expected']) + ' looks right for code ' + S(l.get('code')) + '. '
-                                  + (l.get('cause') or '')})
+                                  + (l.get('cause') or ''),
+                          'short': 'The tax on my ' + on + ' payslip looks wrong: ' + money(l['shown'] or 0) + ' taken, '
+                                   + money(l['expected']) + ' expected for code ' + S(l.get('code')) + '.',
+                          'evidence': list(l['explain'])})
         if l['key'] == 'ni' and bad:
             items.append({'kind': 'ni', 'slipId': s['id'], 'amount': l['diff'],
                           'text': 'Payslip ' + when + ': National Insurance ' + money(l['shown'] or 0) + ', but '
-                                  + money(l['expected']) + ' looks right. ' + (l.get('cause') or '')})
+                                  + money(l['expected']) + ' looks right. ' + (l.get('cause') or ''),
+                          'short': 'The NI on my ' + on + ' payslip looks wrong: ' + money(l['shown'] or 0) + ' taken, '
+                                   + money(l['expected']) + ' expected.',
+                          'evidence': list(l['explain'][:1])})
         if l['key'] == 'pay' and l['verdict'] == 'differs':
             items.append({'kind': 'pay', 'slipId': s['id'], 'amount': None,
-                          'text': 'Payslip ' + when + ': ' + ' '.join(l['explain'])})
+                          'text': 'Payslip ' + when + ': ' + ' '.join(l['explain']),
+                          'short': 'My pay lines on the ' + on + ' payslip do not add up: ' + l['explain'][0]})
         if l['key'] == 'net' and l['verdict'] == 'differs':
             items.append({'kind': 'net', 'slipId': s['id'], 'amount': l['diff'],
                           'text': 'Payslip ' + when + ': take-home pay is ' + money(l['shown']) + ' but the lines add up to '
-                                  + money(l['expected']) + '.'})
+                                  + money(l['expected']) + '.',
+                          'short': 'My ' + on + ' take-home is ' + money(l['shown']) + ' but the lines add up to '
+                                   + money(l['expected']) + '.',
+                          'evidence': list(l['explain'])})
         if l['key'] == 'pension' and l['verdict'] == 'differs' and l.get('shown') is not None:
             items.append({'kind': 'pension', 'slipId': s['id'], 'amount': l['diff'],
                           'text': 'Payslip ' + when + ': pension ' + money(l['shown']) + ', but ' + money(l['expected'])
-                                  + ' matches the scheme details. ' + (l.get('cause') or '')})
+                                  + ' matches the scheme details. ' + (l.get('cause') or ''),
+                          'short': 'The pension on my ' + on + ' payslip is ' + money(l['shown']) + '; I expected '
+                                   + money(l['expected']) + '.',
+                          'evidence': list(l['explain'])})
         if l['key'] == 'pension' and l.get('aeDue'):
             items.append({'kind': 'ae', 'slipId': s['id'], 'amount': None, 'once': 'ae',
                           'text': 'I earn over the automatic enrolment trigger and am 22 or over. Please confirm when I'
-                                  ' will be enrolled in the workplace pension.'})
+                                  ' will be enrolled in the workplace pension.',
+                          'short': 'When will I be put into the workplace pension? I earn over the trigger and I am 22 or'
+                                   ' over.'})
         if l['key'] == 'other' and l['verdict'] == 'ask':
             items.append({'kind': 'deduction', 'slipId': s['id'], 'amount': None, 'once': 'ded:' + lc(l['deductionLabel']),
                           'text': 'What is the "' + l['deductionLabel'] + '" deduction (' + money(l['shown']) + ' on '
-                                  + when + '), and where did I agree to it?'})
+                                  + when + '), and where did I agree to it?',
+                          'short': 'What is the ' + money(l['shown']) + ' "' + l['deductionLabel'] + '" taken on ' + on + '?'})
         if l['key'] == 'sl' and l.get('studying'):
             items.append({'kind': 'sl', 'slipId': s['id'], 'amount': l['shown'],
                           'text': 'Student loan of ' + money(l['shown']) + ' taken on ' + when + ' while I am still studying.'})
@@ -331,24 +348,43 @@ def build_actions(project, an):
             _slip_items(an, s, items)
         for h in jr['hours']['rows']:
             s = next(x for x in project['payslips'] if x['id'] == h['slipId'])
+            shift_lines = [nice_date(x['date'], day=True, year=False)
+                           + ((', ' + fmt_time(x['start']) + ' to ' + fmt_time(x['end']))
+                              if is_num(x.get('start')) and is_num(x.get('end')) else '')
+                           + ((', ' + S(x['breakMins']) + ' min break') if x.get('breakMins') else '')
+                           + ': ' + fmt_hours(x.get('hours'))
+                           for x in sorted([x for x in project['shifts'] if x['id'] in h['shifts']],
+                                           key=lambda x: (x['date'], x.get('start') or 0))]
             if h['gap'] is not None and h['gap'] > 0 and h['verdict'] == 'differs' and h['owed']:
                 items.append({'kind': 'hours', 'slipId': h['slipId'], 'amount': h['owed'],
                               'text': nice_date(h['start'], year=False) + ' to ' + nice_date(h['end']) + ' (paid '
                                       + nice_date(s['payDate']) + '): my shifts add up to ' + fmt_hours(h['worked'])
                                       + ' but I was paid for ' + fmt_hours(h['paid']) + '. Please pay the missing '
-                                      + fmt_hours(h['gap']) + ' (' + money(h['owed']) + ').'})
+                                      + fmt_hours(h['gap']) + ' (' + money(h['owed']) + ').',
+                              'short': 'Week of ' + nice_date(h['start'], year=False) + ' (paid '
+                                       + nice_date(s['payDate'], year=False) + '): I worked ' + fmt_hours(h['worked'])
+                                       + ' but was paid for ' + fmt_hours(h['paid']) + ', so ' + money(h['owed'])
+                                       + ' is missing.',
+                              'evidence': ['My shifts:'] + shift_lines})
             if h['nmw'] and h['nmw']['short']:
                 items.append({'kind': 'nmw', 'slipId': h['slipId'], 'amount': h['nmw']['short'],
                               'text': nice_date(h['start'], year=False) + ' to ' + nice_date(h['end'])
                                       + ': my pay works out at ' + money(h['nmw']['perHour']) + ' an hour, below the '
                                       + money(h['nmw']['rate']) + ' minimum wage for my age. Please make up the '
-                                      + money(h['nmw']['short']) + '.'})
+                                      + money(h['nmw']['short']) + '.',
+                              'short': 'For ' + nice_date(h['start'], year=False) + ' to ' + nice_date(h['end'], year=False)
+                                       + ' my pay works out below the minimum wage: ' + money(h['nmw']['short'])
+                                       + ' short.',
+                              'evidence': ['My shifts:'] + shift_lines})
         holiday = jr['hours']['holiday']
         if holiday['verdict'] in ('ask', 'differs'):
             text = _HOLIDAY_START.sub('None of my payslips shows holiday pay. ', ' '.join(holiday['explain']), count=1)
             text = text.replace('Ask how your holiday is recorded and when you can take it or be paid for it.',
                                 'How is my holiday recorded, and when can I take it or be paid for it?', 1)
-            items.append({'kind': 'holiday', 'amount': None, 'text': text})
+            worked = jr['hours']['totals']['worked'] or jr['hours']['totals']['paid']
+            items.append({'kind': 'holiday', 'amount': None, 'text': text,
+                          'short': 'How is my holiday recorded? None of my payslips show holiday pay, and I have worked about '
+                                   + fmt_hours(worked) + ' so far.'})
         seen_once, kept = set(), []
         for it in items:
             if it.get('once'):
@@ -361,7 +397,7 @@ def build_actions(project, an):
         if last_chk and any(l['key'] == 'pension' and l.get('canOptIn') for l in last_chk['lines']):
             items.append({'kind': 'optin', 'amount': None, 'optional': True,
                           'text': 'I would like to know how to join the workplace pension (I earn above the lower limit, so'
-                                  ' you would pay in too).'})
+                                  ' you would pay in too).', 'short': 'How do I join the workplace pension?'})
         for it in items:
             it['id'] = job['id'] + ':' + it['kind'] + ':' + (it.get('once') or it.get('slipId') or '')
             it['chosen'] = truthy(inc.get(it['id'])) if it.get('optional') else not truthy(exc.get(it['id']))
@@ -372,7 +408,8 @@ def build_actions(project, an):
             owed = sum_left((i.get('amount') or 0) for i in chosen if i['kind'] in ('hours', 'nmw'))
             acts.append({'id': 'payroll-' + job['id'], 'who': 'payroll', 'jobId': job['id'],
                          'title': 'Ask ' + job['name'] + ' payroll', 'items': payroll_items, 'owed': owed,
-                         'priority': 1 if real else 3, 'message': payroll_message(person, job, chosen) if chosen else None})
+                         'priority': 1 if real else 3, 'message': payroll_message(person, job, chosen) if chosen else None,
+                         'short': short_message(person, job, chosen) if chosen else None})
         sl_items = [i for i in items if i['kind'] == 'sl']
         if sl_items:
             acts.append({'id': 'slc-' + job['id'], 'who': 'slc', 'jobId': job['id'],
@@ -394,16 +431,20 @@ def build_actions(project, an):
             a = next((x for x in acts if x['who'] == 'payroll' and x.get('jobId') == f['jobId']), None)
             it = {'kind': 'code', 'id': f['jobId'] + ':code:', 'chosen': not truthy(exc.get(f['jobId'] + ':code:')),
                   'text': 'My tax code is on a week 1 or month 1 basis. If HMRC has sent you a cumulative code for me,'
-                          ' please switch to it so unused allowance from earlier in the year is given back.'}
+                          ' please switch to it so unused allowance from earlier in the year is given back.',
+                  'short': 'My tax code is on a week 1 or month 1 basis. Could you check whether HMRC has sent a cumulative'
+                           ' one?'}
             if a:
                 a['items'].append(it)
                 ch = [i for i in a['items'] if i['chosen']]
                 a['message'] = payroll_message(person, job_by_id(project, f['jobId']), ch) if ch else None
+                a['short'] = short_message(person, job_by_id(project, f['jobId']), ch) if ch else None
             else:
                 j = job_by_id(project, f['jobId'])
                 acts.append({'id': 'payroll-' + f['jobId'], 'who': 'payroll', 'jobId': f['jobId'],
                              'title': 'Ask ' + j['name'] + ' payroll', 'items': [it], 'owed': 0, 'priority': 2,
-                             'message': payroll_message(person, j, [it])})
+                             'message': payroll_message(person, j, [it]) if it['chosen'] else None,
+                             'short': short_message(person, j, [it]) if it['chosen'] else None})
     for a in acts:
         for i, it in enumerate(a['items']):
             if not it.get('id'):
@@ -424,8 +465,23 @@ def payroll_message(person, job, items):
              + ('a question' if len(items) == 1 else S(len(items)) + ' questions') + ':', '']
     for i, it in enumerate(items):
         lines.append(S(i + 1) + '. ' + js_trim(_WS_RUN.sub(' ', it['text'])))
+    detail = [(i + 1, it.get('evidence') or []) for i, it in enumerate(items) if it.get('evidence')]
+    if detail:
+        lines += ['', 'The details:']
+        for n, ev in detail:
+            lines += ['', S(n) + '.'] + ['   ' + e for e in ev]
     lines += ['', 'Could you let me know, and correct anything that is wrong on my next payslip?', '', sign_off(person)]
     return {'subject': 'Questions about my payslips', 'body': '\n'.join(lines)}
+
+
+def short_message(person, job, items):
+    """The short version, for a chat message to a manager (WhatsApp, Teams or a staff app)."""
+    lines = ['Hi, ' + ('a quick question' if len(items) == 1 else S(len(items)) + ' quick questions') + ' about my pay at '
+             + job['name'] + ':']
+    for i, it in enumerate(items):
+        lines.append(((S(i + 1) + ') ') if len(items) > 1 else '') + js_trim(_WS_RUN.sub(' ', it.get('short') or it['text'])))
+    lines.append('Thanks' + ((', ' + person['name'].split(' ')[0]) if person.get('name') else '') + '.')
+    return '\n'.join(lines)
 
 
 def hmrc_message(person, ys):

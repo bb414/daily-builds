@@ -92,7 +92,7 @@ function digest(c) {
     asOf: an.asOf, currentYear: an.currentYear, counts: an.counts, headline: an.headline, unassignedShifts: an.unassignedShifts,
     actions: an.actions.map(function (a) {
       return { who: a.who, title: a.title, owed: a.owed, priority: a.priority, job: a.jobId ? jobName(a.jobId) : null,
-        items: a.items.map(function (it) { return pick(it, ['kind', 'text', 'amount', 'chosen', 'optional']); }), message: a.message };
+        items: a.items.map(function (it) { return pick(it, ['kind', 'text', 'amount', 'chosen', 'optional', 'short', 'evidence']); }), message: a.message, short: a.short || null };
     }),
     eml: an.actions.filter(function (a) { return a.message; }).map(function (a) { return M.makeEml(a.message, 'payroll@example.invalid'); }),
     ledgerCSV: M.ledgerCSV(project, an),

@@ -175,6 +175,13 @@
     else if (kind === 'shifts') { if (download(fileName('shifts', 'csv'), '﻿' + M.shiftsCSV(p), 'text/csv;charset=utf-8')) stampDone('Saved ' + V.plural(p.shifts.length, 'shift') + '.'); }
     else if (kind === 'ics') { var r = M.reminders(p, an); if (download(fileName('reminders', 'ics'), M.makeICS(r), 'text/calendar;charset=utf-8')) stampDone('Saved ' + V.plural(r.length, 'reminder') + '. Open the file to add them to your calendar.'); }
     else if (kind === 'print') { $all('.view').forEach(function (s) { s.hidden = false; }); doc.documentElement.classList.add('printing'); setTimeout(function () { window.print(); }, 30); }
+    else if (kind === 'print-messages') {
+      an.actions.forEach(function (a) { state.ui.open['msg:' + a.id] = true; });
+      render(['takeaway']);
+      $all('.view').forEach(function (s) { s.hidden = s.id !== 'takeaway'; });
+      doc.documentElement.classList.add('printing', 'print-messages');
+      setTimeout(function () { window.print(); }, 30);
+    }
     else if (kind === 'save') saveProject();
   }
   function saveProject() {
@@ -218,7 +225,7 @@
       if (state.ui.view !== 'payslips') setView('payslips', { focus: false });
       handleFiles(e.dataTransfer.files);
     });
-    window.addEventListener('afterprint', function () { doc.documentElement.classList.remove('printing'); setView(state.ui.view, { scroll: false, focus: false }); });
+    window.addEventListener('afterprint', function () { doc.documentElement.classList.remove('printing', 'print-messages'); setView(state.ui.view, { scroll: false, focus: false }); });
   }
   function hasFiles(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; }
   function openSlip(id) { state.ui.slipId = id; render(['check', 'payslips']); setView('check'); }
@@ -261,6 +268,8 @@
       case 'add-rota': addRota(); break;
       case 'copy-msg': copyMsg(el.getAttribute('data-id')); break;
       case 'eml': emlMsg(el.getAttribute('data-id')); break;
+      case 'copy-short': copyShort(el.getAttribute('data-id')); break;
+      case 'toggle-short': var sk = 'short:' + el.getAttribute('data-key'); state.ui.open[sk] = !state.ui.open[sk]; break;
       case 'file': takeFile(el.getAttribute('data-kind')); break;
       case 'add-earlier': addEarlier(el.getAttribute('data-year')); break;
       case 'remove-earlier': state.project.person.earlier.splice(+el.getAttribute('data-index'), 1); update(); toast('Removed.'); break;
@@ -442,6 +451,10 @@
     var a = actionById(id); if (!a || !a.message) return;
     var text = (a.who === 'hmrc' ? '' : 'Subject: ' + a.message.subject + '\n\n') + a.message.body;
     copyText(text).then(function (ok) { if (ok) stampDone('Copied the message for ' + (a.who === 'hmrc' ? 'HMRC: paste it into the HMRC app\'s message or use it when you call.' : a.title.replace(/^Ask /, '') + ': paste it into an email or the staff app.')); else toast('Copying is blocked here. Open "Read the message" and select the text.'); });
+  }
+  function copyShort(id) {
+    var a = actionById(id); if (!a || !a.short) return;
+    copyText(a.short).then(function (ok) { if (ok) stampDone('Copied the short version for ' + a.title.replace(/^Ask /, '') + ': paste it into WhatsApp, Teams or your staff app.'); else toast('Copying is blocked here. Open "Read the short version" and select the text.'); });
   }
   function emlMsg(id) {
     var a = actionById(id); if (!a || !a.message) return;

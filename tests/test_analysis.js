@@ -180,3 +180,15 @@ test('the next payslip is forecast from the shifts not paid yet', () => {
   const rem = M.reminders(M.buildProject(sampleFiles().setup, sampleFiles().files).project, an);
   assert.match(rem[0].body, /expects about £105\.85 take-home/);
 });
+
+test('messages carry the details, and a short chat version is ready', () => {
+  const { an } = sample();
+  const bar = an.actions.find((a) => a.id === 'payroll-northgate');
+  assert.match(bar.message.body, /The details:\n\n2\.\n   My shifts:\n   Wed 11 Nov, 17:00 to 22:30: 5\.5 h/);
+  assert.match(bar.short, /^Hi, 3 quick questions about my pay at Northgate Tap Room:\n1\) /);
+  assert.match(bar.short, /so £40\.25 is missing\./);
+  assert.match(bar.short, /Thanks, Jordan\.$/);
+  assert.ok(bar.short.length < 500, 'short enough for a chat message');
+  const hours = bar.items.find((i) => i.kind === 'hours');
+  assert.equal(hours.evidence.length, 4);
+});

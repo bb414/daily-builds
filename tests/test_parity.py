@@ -110,8 +110,9 @@ def digest(c):
         'unassignedShifts': an['unassignedShifts'],
         'actions': [{'who': a['who'], 'title': a['title'], 'owed': a['owed'], 'priority': a['priority'],
                      'job': job_name(a['jobId']) if a.get('jobId') else None,
-                     'items': [pick(it, ['kind', 'text', 'amount', 'chosen', 'optional']) for it in a['items']],
-                     'message': a['message']} for a in an['actions']],
+                     'items': [pick(it, ['kind', 'text', 'amount', 'chosen', 'optional', 'short', 'evidence'])
+                               for it in a['items']],
+                     'message': a['message'], 'short': a.get('short')} for a in an['actions']],
         'eml': [M.make_eml(a['message'], 'payroll@example.invalid') for a in an['actions'] if a['message']],
         'ledgerCSV': M.ledger_csv(project, an),
         'checksCSV': M.checks_csv(project, an),

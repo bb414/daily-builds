@@ -394,6 +394,10 @@ input.mini { width: 110px; min-height: 40px; text-align: right; padding: 6px 8px
   .hero h1 { font-size: 40pt; }
   .view[hidden] { display: block !important; }
   .view { break-before: page; }
+  .print-messages .hero, .print-messages .foot, .print-messages .files, .print-messages .view-head p, .print-messages .todo-points { display: none !important; }
+  .print-messages .view[hidden] { display: none !important; }
+  .print-messages .todo-item { break-after: page; border: 0; }
+  .print-messages details.msg:not([open]) { display: none; }
   .card, .slip, .todo-item, .hchart, .achart { box-shadow: none; border: 1px solid #999; }
   details.msg > *:not(summary) { display: block; }
   .msg-body { max-height: none; }
