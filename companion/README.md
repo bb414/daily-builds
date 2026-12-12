@@ -12,6 +12,9 @@ is the same checker for the command line, so you can:
 - **merge** two saved checks (say, one kept on your phone and one on a laptop);
 - write a **whole-history report** covering every tax year in your files, with
   the deadline for claiming back overpaid tax in each.
+- **forecast the next payslip** from each job, from the shifts not paid yet;
+- write **every message as a file**: an email draft and a short chat version for
+  each payroll team, and the text for HMRC.
 
 It gives the same answers as the browser app, figure for figure and word for
 word: it is a line-by-line port of the app's model (`src/model.js`), and
@@ -121,6 +124,46 @@ pay) for each period, as HMRC's Tables A do. Use `--freq weekly`,
 `fortnightly`, `fourweekly` or `monthly`, and `--year 2024-25`, `2025-26` or
 `2026-27`. Codes can be written as they appear on a payslip: `S1257L`, `K475`,
 `BR`, `D0`, `NT`, `"1257L M1"`.
+
+### next: what the next payslip should say
+
+```
+python companion/paid_right.py next samples/payslips samples/shifts --setup samples/jordan-setup.json
+```
+
+```
+Next payslips
+  Fernside Leisure Centre, paid about Fri 25 Dec 2026 for 16 Nov to 15 Dec: about £342.00 take-home
+    gross £342.00, tax £0.00 (1257L), NI £0.00.
+    30 h from 5 shifts at £11.40 an hour. Premiums, tips and holiday pay are not included.
+    The pay period runs to 15 Dec 2026, so shifts still to come will add to this.
+  Northgate Tap Room, paid about Fri 18 Dec 2026 for 7 Dec to 13 Dec: about £105.85 take-home
+    gross £132.25, tax £26.40 (BR), NI £0.00.
+    11.5 h from 2 shifts at £11.50 an hour. Premiums, tips and holiday pay are not included.
+    The pay period runs to 13 Dec 2026, so shifts still to come will add to this.
+```
+
+The forecast uses the shifts in the next pay period, the job's hourly rate and
+the current tax code carried on from the year so far. With no shifts loaded it
+uses your recent average pay.
+
+### letters: every message as a file
+
+```
+python companion/paid_right.py letters samples/payslips samples/shifts --setup samples/jordan-setup.json -o messages
+```
+
+```
+Wrote 3 files to messages:
+  hmrc.txt
+  payroll-northgate-tap-room.eml
+  payroll-northgate-tap-room-short.txt
+Open the .eml files in your mail app to send them; paste the -short.txt ones into WhatsApp, Teams or your staff app; use hmrc.txt in the HMRC app or when you call.
+```
+
+Each payroll message comes as an `.eml` draft (open it in your mail app, add the
+address and send) with the shifts and working behind each point, and a
+`-short.txt` version to paste into WhatsApp, Teams or a staff app.
 
 ### merge: combine two saved checks
 

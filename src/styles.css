@@ -471,3 +471,5 @@ input.mini { width: 110px; min-height: 40px; text-align: right; padding: 6px 8px
   .link-btn { min-height: 44px; }
   .check input { width: 24px; height: 24px; }
 }
+
+@media (max-width: 760px) { .step .n { display: none; } }

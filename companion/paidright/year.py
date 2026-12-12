@@ -342,18 +342,23 @@ def build_actions(project, an):
     person = project.get('person') or {}
     settings = project.get('settings') or {}
     inc, exc = settings.get('include') or {}, settings.get('exclude') or {}
+    shift_by_id = {x['id']: x for x in project['shifts']}
+    slip_by_id = {x['id']: x for x in project['payslips']}
     for jr in an['jobs']:
         job, items = jr['job'], []
         for s in jr['slips']:
             _slip_items(an, s, items)
         for h in jr['hours']['rows']:
-            s = next(x for x in project['payslips'] if x['id'] == h['slipId'])
+            if not ((h['gap'] is not None and h['gap'] > 0 and h['verdict'] == 'differs' and h['owed'])
+                    or (h['nmw'] and h['nmw']['short'])):
+                continue
+            s = slip_by_id[h['slipId']]
             shift_lines = [nice_date(x['date'], day=True, year=False)
                            + ((', ' + fmt_time(x['start']) + ' to ' + fmt_time(x['end']))
                               if is_num(x.get('start')) and is_num(x.get('end')) else '')
                            + ((', ' + S(x['breakMins']) + ' min break') if x.get('breakMins') else '')
                            + ': ' + fmt_hours(x.get('hours'))
-                           for x in sorted([x for x in project['shifts'] if x['id'] in h['shifts']],
+                           for x in sorted([shift_by_id[i] for i in h['shifts'] if i in shift_by_id],
                                            key=lambda x: (x['date'], x.get('start') or 0))]
             if h['gap'] is not None and h['gap'] > 0 and h['verdict'] == 'differs' and h['owed']:
                 items.append({'kind': 'hours', 'slipId': h['slipId'], 'amount': h['owed'],

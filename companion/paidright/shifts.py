@@ -86,10 +86,10 @@ _shift_seq = 0
 
 
 def bump_shift_seq(ids):
-    """Keep new shift ids clear of ids already in a loaded project (h<number>_<date>)."""
+    """Keep new shift ids clear of ids already in a loaded project (h<number>-<random>_<date>)."""
     global _shift_seq
     for i in ids:
-        head = js_string(i).split('_')[0]
+        head = js_string(i).split('_')[0].split('-')[0]
         if head[:1] == 'h' and head[1:].isdigit():
             _shift_seq = max(_shift_seq, int(head[1:]))
 
@@ -98,7 +98,7 @@ def make_shift(o):
     global _shift_seq
     _shift_seq += 1
     suffix = ''.join(random.choice('0123456789abcdefghijklmnopqrstuvwxyz') for _ in range(4))
-    sh = {'id': 'h' + S(_shift_seq) + suffix + '_' + (o.get('date') or '').replace('-', ''), 'jobId': o.get('jobId') or None,
+    sh = {'id': 'h' + S(_shift_seq) + '-' + suffix + '_' + (o.get('date') or '').replace('-', ''), 'jobId': o.get('jobId') or None,
           'employer': o.get('employer') or None, 'date': o.get('date'), 'start': o.get('start'), 'end': o.get('end'),
           'breakMins': o.get('breakMins') or 0, 'hours': None, 'source': o.get('source') or '', 'note': o.get('note') or ''}
     if is_num(o.get('start')) and is_num(o.get('end')):

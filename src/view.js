@@ -179,13 +179,16 @@
       var slips = p.payslips.filter(function (s) { return s.jobId === job.id; }).sort(function (a, b) { return (a.payDate || '') > (b.payDate || '') ? -1 : 1; });
       if (!slips.length) return;
       out += '<div class="ledger"><h4>' + esc(job.name) + ' <span class="muted small">' + esc(M.FREQ[job.freq].label) + ', ' + plural(slips.length, 'payslip') + '</span></h4><div class="table-wrap"><table><thead><tr><th scope="col">Paid</th><th scope="col" class="opt">Period</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Tax</th><th scope="col" class="num opt">NI</th><th scope="col" class="num opt">Take-home</th><th scope="col">Result</th></tr></thead><tbody>';
-      slips.forEach(function (s) {
+      var cap = state.ui.open['all:' + job.id] ? slips.length : 26;
+      slips.slice(0, cap).forEach(function (s) {
         var c = an.slips[s.id] || {};
         var sel = state.ui.slipId === s.id;
         out += '<tr class="pick' + (sel ? ' sel' : '') + '" data-slip="' + esc(s.id) + '" tabindex="0" aria-label="Check the payslip paid ' + esc(M.niceDate(s.payDate)) + '"><td class="nw">' + esc(M.niceDate(s.payDate)) + '</td><td class="muted opt nw">' + esc(c.period ? (c.freq === 'monthly' ? 'Month ' : 'Week ') + c.period : '') + '</td>' +
           '<td class="num">' + M.money(M.slipGross(s)) + '</td><td class="num">' + M.money(M.itemAmount(s, 'tax') || 0) + '</td><td class="num opt">' + M.money(M.itemAmount(s, 'ni') || 0) + '</td><td class="num opt">' + M.money(s.totals.net) + '</td><td>' + stamp(c.overall || 'info') + '</td></tr>';
       });
-      out += '</tbody></table></div></div>';
+      out += '</tbody></table></div>';
+      if (slips.length > 26) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="all:' + esc(job.id) + '">' + (cap < slips.length ? 'Show all ' + slips.length + ' payslips' : 'Show the latest 26 only') + '</button></p>';
+      out += '</div>';
     });
     out += '</div>';
     var orphan = p.payslips.filter(function (s) { return !M.jobById(p, s.jobId); });
@@ -378,8 +381,10 @@
       out += '<div class="table-wrap"><table class="hours-table"><thead><tr><th scope="col">Dates worked</th><th scope="col" class="opt">Paid on</th><th scope="col" class="num opt">Shifts</th><th scope="col" class="num">Worked</th><th scope="col" class="num">Paid</th><th scope="col" class="num opt">Per hour</th><th scope="col">Result</th></tr></thead><tbody>';
       var noShifts = rows.filter(function (r) { return r.worked == null; });
       var showAll = state.ui.open['noshift:' + job.id] || noShifts.length === rows.length;
+      var hcap = state.ui.open['hall:' + job.id] ? rows.length : 26, shown = 0;
       rows.slice().reverse().forEach(function (r) {
         if (r.worked == null && !showAll) return;
+        if (++shown > hcap) return;
         var key = 'hrs:' + r.slipId;
         var open = state.ui.open[key] || (r.verdict === 'differs' && state.ui.open[key] !== false);
         out += '<tr class="' + esc(r.verdict) + '"><th scope="row"><button type="button" class="line-btn" data-act="toggle-hours" data-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(M.niceDate(r.start, { year: false }) + ' to ' + M.niceDate(r.end, { year: false })) + '</button></th><td class="opt nw">' + esc(M.niceDate(r.payDate, { year: false })) + '</td><td class="num opt">' + (r.shifts.length || '') + '</td>' +
@@ -391,6 +396,7 @@
         }
       });
       out += '</tbody></table></div>';
+      if (shown > 26) out += '<p class="small"><button type="button" class="link-btn" data-act="show-all" data-key="hall:' + esc(job.id) + '">' + (hcap < rows.length ? 'Show all ' + shown + ' pay periods' : 'Show the latest 26 only') + '</button></p>';
       if (noShifts.length && noShifts.length < rows.length) out += '<p class="small"><button type="button" class="link-btn" data-act="toggle-noshift" data-job="' + esc(job.id) + '" aria-expanded="' + (showAll ? 'true' : 'false') + '">' + (showAll ? 'Hide' : 'Show') + ' the ' + plural(noShifts.length, 'payslip') + ' with no shifts loaded</button></p>';
       var lg = h.holiday.ledger;
       var lyOpts = [['01-01', '1 January'], ['04-01', '1 April'], ['04-06', '6 April'], ['09-01', '1 September']];

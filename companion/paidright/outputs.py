@@ -145,11 +145,16 @@ def ics_escape(s):
 
 
 def ics_fold(line):
-    out, s = [], line
-    while len(s) > 74:
-        out.append(s[:74])
-        s = ' ' + s[74:]
-    out.append(s)
+    """Fold calendar lines at 75 bytes of UTF-8, never splitting a character."""
+    out, cur, size = [], '', 0
+    for ch in line:
+        n = len(ch.encode('utf-8'))
+        if size + n > 75:
+            out.append(cur)
+            cur, size = ' ', 1
+        cur += ch
+        size += n
+    out.append(cur)
     return '\r\n'.join(out)
 
 

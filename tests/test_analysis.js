@@ -117,7 +117,8 @@ test('files: CSV, calendar and email drafts are well formed', () => {
   assert.ok(rem.some((r) => r.date === '2027-04-01'));
   const ics = M.makeICS(rem.concat([{ date: '2026-12-20', title: 'Pay; tax, NI', body: 'Line one\nline two' }]));
   assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, rem.length + 1);
-  assert.ok(ics.split('\r\n').every((l) => l.length <= 75), 'lines are folded at 75 characters');
+  assert.ok(ics.split('\r\n').every((l) => Buffer.byteLength(l, 'utf8') <= 75), 'lines are folded at 75 bytes');
+  assert.equal(M.parseICS(M.makeICS([{ date: '2026-12-20', title: 'Shift: ' + '£'.repeat(60), body: 'x' }])).events, 1);
   assert.match(ics, /SUMMARY:Pay\\; tax\\, NI/);
   const back = M.parseICS(ics.replace(/SUMMARY:/g, 'SUMMARY:Shift '));
   assert.ok(back.shifts.length === 0 || back.events === rem.length + 1);
@@ -215,4 +216,13 @@ test('the holiday year: built up, taken, left and the days to take it', () => {
   p.settings.asOf = '2026-11-20';
   const lg = M.analyse(p).jobs[0].hours.holiday.ledger;
   assert.equal(lg.accrued, 4.83); assert.equal(lg.taken, 4); assert.equal(lg.balance, 0.83);
+});
+
+test('ids never collide, so the right payslip is always picked', () => {
+  const ids = new Set();
+  for (let i = 0; i < 2000; i++) ids.add(M.newSlip().id);
+  assert.equal(ids.size, 2000);
+  const { project } = sample();
+  const all = project.payslips.map((s) => s.id).concat(project.shifts.map((s) => s.id), project.jobs.map((j) => j.id));
+  assert.equal(new Set(all).size, all.length);
 });

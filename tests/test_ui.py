@@ -80,6 +80,17 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.errors, [])
         page.close()
 
+    def test_picking_a_payslip_shows_that_payslip(self):
+        page = self.open()
+        page.click('.step[data-go="check"]')
+        value = page.evaluate("Array.from(document.querySelectorAll('#slip-pick option')).find(o => o.textContent.startsWith('24 Jul')).value")
+        page.select_option('#slip-pick', value)
+        page.wait_for_function("document.querySelector('.slip-head').innerText.includes('24 Jul 2026')")
+        self.assertIn('1257L M1', page.inner_text('.slip-head'))
+        page.click('.line-btn:has-text("Income tax")')
+        self.assertIn('Non-cumulative basis', page.inner_text('#check'))
+        page.close()
+
     def test_paste_type_and_correct(self):
         page = self.open()
         page.click('[data-act="toggle-paste"]')

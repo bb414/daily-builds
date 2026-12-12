@@ -882,7 +882,7 @@
   var slipSeq = 0;
   function newSlip(o) {
     slipSeq++;
-    return { id: 's' + Date.now().toString(36) + slipSeq, jobId: null, employer: null, payDate: null, period: null, periodWord: null, periodStart: null, periodEnd: null,
+    return { id: 's' + slipSeq + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6), jobId: null, employer: null, payDate: null, period: null, periodWord: null, periodStart: null, periodEnd: null,
       freq: null, code: null, niLetter: null, items: [], totals: { gross: null, deductions: null, net: null, taxable: null, niable: null }, ytd: {},
       source: o && o.source || { kind: 'form', name: 'Typed in' }, read: [], warnings: [], note: '' };
   }
@@ -1071,6 +1071,7 @@
       if (bad.length) problems.push({ row: rowNo, reason: 'Could not read ' + bad.join(', ') + '; the rest of the row was used.' });
     }
     slips.forEach(finishSlip);
+    if (!slips.length && !problems.length) problems.push({ row: hi + 1, reason: 'The table has a header row but no payslips under it.' });
     return { slips: slips, problems: problems, columns: columns, headerRow: hi + 1, long: long, delimiter: parsed.delimiter };
   }
   M.importPayslipCSV = importPayslipCSV;
@@ -1115,7 +1116,7 @@
   var shiftSeq = 0;
   function makeShift(o) {
     shiftSeq++;
-    var sh = { id: 'h' + shiftSeq + Math.random().toString(36).slice(2, 6) + '_' + (o.date || '').replace(/-/g, ''), jobId: o.jobId || null, employer: o.employer || null, date: o.date, start: o.start, end: o.end, breakMins: o.breakMins || 0, hours: null, source: o.source || '', note: o.note || '' };
+    var sh = { id: 'h' + shiftSeq + '-' + Math.random().toString(36).slice(2, 6) + '_' + (o.date || '').replace(/-/g, ''), jobId: o.jobId || null, employer: o.employer || null, date: o.date, start: o.start, end: o.end, breakMins: o.breakMins || 0, hours: null, source: o.source || '', note: o.note || '' };
     if (isNum(o.start) && isNum(o.end)) {
       var end = o.end <= o.start ? o.end + 1440 : o.end;
       sh.end = end;
@@ -1280,6 +1281,8 @@
     a = normName(a); b = normName(b);
     if (!a || !b) return 0;
     if (a === b) return 1;
+    var na = (a.match(/\d+/g) || []).join(' '), nb = (b.match(/\d+/g) || []).join(' ');
+    if (na !== nb) return 0;
     if (a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return 0.9;
     var wa = a.split(' '), wb = b.split(' ');
     var common = wa.filter(function (w) { return w.length > 2 && wb.indexOf(w) >= 0; }).length;
@@ -1302,7 +1305,7 @@
     o = o || {};
     var freq = FREQ[o.freq] ? o.freq : 'monthly';
     return {
-      id: o.id || 'j' + jobSeq + Math.random().toString(36).slice(2, 6), name: o.name || 'Job ' + jobSeq, aliases: o.aliases || [],
+      id: o.id || 'j' + jobSeq + '-' + Math.random().toString(36).slice(2, 6), name: o.name || 'Job ' + jobSeq, aliases: o.aliases || [],
       freq: freq, code: o.code || '1257L', niLetter: o.niLetter || 'A', plan: o.plan || 'none', pgl: !!o.pgl,
       pension: o.pension || { status: 'none', basis: 'qualifying', eePct: 5, method: 'net' },
       rate: o.rate == null ? null : o.rate, apprentice: o.apprentice || false, holiday: o.holiday || 'unknown',
@@ -2084,6 +2087,9 @@
     var acts = [];
     var person = project.person || {};
     var inc = (project.settings && project.settings.include) || {}, exc = (project.settings && project.settings.exclude) || {};
+    var shiftById = {}, slipById = {};
+    project.shifts.forEach(function (x) { shiftById[x.id] = x; });
+    project.payslips.forEach(function (x) { slipById[x.id] = x; });
     an.jobs.forEach(function (jr) {
       var job = jr.job, items = [];
       jr.slips.forEach(function (s) {
@@ -2101,8 +2107,9 @@
         });
       });
       jr.hours.rows.forEach(function (h) {
-        var s = project.payslips.filter(function (x) { return x.id === h.slipId; })[0];
-        var shiftLines = project.shifts.filter(function (x) { return h.shifts.indexOf(x.id) >= 0; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); }).map(function (x) {
+        if (!((h.gap > 0 && h.verdict === 'differs' && h.owed) || (h.nmw && h.nmw.short))) return;
+        var s = slipById[h.slipId];
+        var shiftLines = h.shifts.map(function (id) { return shiftById[id]; }).filter(Boolean).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); }).map(function (x) {
           return niceDate(x.date, { day: true, year: false }) + (isNum(x.start) && isNum(x.end) ? ', ' + fmtTime(x.start) + ' to ' + fmtTime(x.end) : '') + (x.breakMins ? ', ' + x.breakMins + ' min break' : '') + ': ' + fmtHours(x.hours);
         });
         if (h.gap > 0 && h.verdict === 'differs' && h.owed) items.push({ kind: 'hours', slipId: h.slipId, amount: h.owed, text: niceDate(h.start, { year: false }) + ' to ' + niceDate(h.end) + ' (paid ' + niceDate(s.payDate) + '): my shifts add up to ' + fmtHours(h.worked) + ' but I was paid for ' + fmtHours(h.paid) + '. Please pay the missing ' + fmtHours(h.gap) + ' (' + money(h.owed) + ').', short: 'Week of ' + niceDate(h.start, { year: false }) + ' (paid ' + niceDate(s.payDate, { year: false }) + '): I worked ' + fmtHours(h.worked) + ' but was paid for ' + fmtHours(h.paid) + ', so ' + money(h.owed) + ' is missing.', evidence: ['My shifts:'].concat(shiftLines) });
@@ -2239,7 +2246,17 @@
   M.shiftsCSV = shiftsCSV;
 
   function icsEscape(s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
-  function icsFold(line) { var out = [], s = line; while (s.length > 74) { out.push(s.slice(0, 74)); s = ' ' + s.slice(74); } out.push(s); return out.join('\r\n'); }
+  /* Fold calendar lines at 75 bytes of UTF-8, never splitting a character. */
+  function icsFold(line) {
+    var out = [], cur = '', bytes = 0;
+    Array.from(line).forEach(function (ch) {
+      var cp = ch.codePointAt(0), n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+      if (bytes + n > 75) { out.push(cur); cur = ' '; bytes = 1; }
+      cur += ch; bytes += n;
+    });
+    out.push(cur);
+    return out.join('\r\n');
+  }
   /* Calendar reminders: next paydays to check, the minimum wage rise, a 21st
      birthday, the end of the tax year and the P60 deadline. */
   function reminders(project, an) {

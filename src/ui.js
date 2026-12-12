@@ -20,6 +20,10 @@
   function init() {
     state = V.sampleState(M, samples());
     bind();
+    /* The page arrives with the sample already drawn (so it reads without scripts);
+       draw it again from live state so every control refers to live records. */
+    state.ui.dirty = { payslips: true, check: true, hours: true, year: true, takeaway: true };
+    render(['payslips']);
     setView('payslips', { scroll: false, focus: false });
     startMotion();
     var saved = storeGet();
@@ -31,14 +35,19 @@
 
   /* ---------------- rendering ---------------- */
   function recompute() { state.an = M.analyse(state.project); }
+  var VIEWS = ['payslips', 'check', 'hours', 'year', 'takeaway'];
+  /* Only the views asked for (or the one on screen) are drawn; the rest are drawn when shown. */
   function render(which) {
-    var html = V.renderAll(M, state);
+    var want = which || [state.ui.view || 'payslips'];
+    state.ui.dirty = state.ui.dirty || {};
+    if (!which) VIEWS.forEach(function (v) { if (want.indexOf(v) < 0) state.ui.dirty[v] = true; });
+    var html = { who: V.who(M, state), lede: V.lede(M, state), steps: V.steps(M, state), views: {} };
+    want.forEach(function (v) { html.views[v] = V[v](M, state); state.ui.dirty[v] = false; });
     var active = doc.activeElement, activeId = active && active.id, activeAct = active && active.getAttribute && (active.getAttribute('data-act') + '|' + (active.getAttribute('data-key') || active.getAttribute('data-job') || active.getAttribute('data-slip') || active.getAttribute('data-item') || active.getAttribute('data-id') || ''));
     $('#who').innerHTML = html.who;
     $('#hero-lede').innerHTML = html.lede;
     $('#steps').innerHTML = html.steps;
-    ['payslips', 'check', 'hours', 'year', 'takeaway'].forEach(function (v) {
-      if (which && which.indexOf(v) < 0) return;
+    want.forEach(function (v) {
       var el = doc.getElementById(v);
       el.innerHTML = html.views[v];
       $all('[data-enter]', el).forEach(function (n) { n.classList.add('in'); });
@@ -60,6 +69,7 @@
   function setView(v, o) {
     o = o || {};
     state.ui.view = v;
+    if (state.ui.dirty && state.ui.dirty[v]) render([v]);
     $all('.view').forEach(function (s) { s.hidden = s.id !== v; });
     markSteps();
     var cur = $('.step[aria-current="true"]'), rackRow = $('#steps');
@@ -179,7 +189,7 @@
     else if (kind === 'checks') { if (download(fileName('checks', 'csv'), '﻿' + M.checksCSV(p, an), 'text/csv;charset=utf-8')) stampDone('Saved every check with its working. Each row is one line of one payslip.'); }
     else if (kind === 'shifts') { if (download(fileName('shifts', 'csv'), '﻿' + M.shiftsCSV(p), 'text/csv;charset=utf-8')) stampDone('Saved ' + V.plural(p.shifts.length, 'shift') + '.'); }
     else if (kind === 'ics') { var r = M.reminders(p, an); if (download(fileName('reminders', 'ics'), M.makeICS(r), 'text/calendar;charset=utf-8')) stampDone('Saved ' + V.plural(r.length, 'reminder') + '. Open the file to add them to your calendar.'); }
-    else if (kind === 'print') { $all('.view').forEach(function (s) { s.hidden = false; }); doc.documentElement.classList.add('printing'); setTimeout(function () { window.print(); }, 30); }
+    else if (kind === 'print') { render(VIEWS); $all('.view').forEach(function (s) { s.hidden = false; }); doc.documentElement.classList.add('printing'); setTimeout(function () { window.print(); }, 30); }
     else if (kind === 'print-messages') {
       an.actions.forEach(function (a) { state.ui.open['msg:' + a.id] = true; });
       render(['takeaway']);
@@ -262,6 +272,7 @@
       case 'toggle-job': toggle('job:' + el.getAttribute('data-job'), ['payslips']); break;
       case 'toggle-person': toggle('person', ['payslips']); break;
       case 'toggle-noshift': toggle('noshift:' + el.getAttribute('data-job'), ['hours']); break;
+      case 'show-all': toggle(el.getAttribute('data-key'), [el.closest('.view').id]); break;
       case 'remove-job': removeJob(el.getAttribute('data-job')); break;
       case 'template': var tf = el.getAttribute('data-file'); if (download(tf, samples().templates[tf], 'text/csv;charset=utf-8')) toast('Saved ' + tf + '. Fill it in, save as CSV and drop it here.'); break;
       case 'slip-step': stepSlip(+el.getAttribute('data-step')); break;

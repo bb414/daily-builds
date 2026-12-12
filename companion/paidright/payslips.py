@@ -1,5 +1,6 @@
 """Reading payslips: text copied from a payslip (or a PDF), and payslip tables
 (one row per payslip, or one row per payslip line)."""
+import random
 import time
 
 from .csvio import NL_SPLIT, find_header, first_filled_row, parse_csv
@@ -167,11 +168,15 @@ def _base36(n):
             return out
 
 
+def _rand4():
+    return ''.join(random.choice('0123456789abcdefghijklmnopqrstuvwxyz') for _ in range(4))
+
+
 def new_slip(o=None):
     global _slip_seq
     _slip_seq += 1
     source = (o or {}).get('source') or {'kind': 'form', 'name': 'Typed in'}
-    return {'id': 's' + _base36(int(time.time() * 1000)) + str(_slip_seq), 'jobId': None, 'employer': None,
+    return {'id': 's' + str(_slip_seq) + '-' + _base36(int(time.time() * 1000)) + '-' + _rand4(), 'jobId': None, 'employer': None,
             'payDate': None, 'period': None, 'periodWord': None, 'periodStart': None, 'periodEnd': None,
             'freq': None, 'code': None, 'niLetter': None, 'items': [],
             'totals': {'gross': None, 'deductions': None, 'net': None, 'taxable': None, 'niable': None}, 'ytd': {},
@@ -563,6 +568,8 @@ def import_payslip_csv(text, name=None, employer=None, columns=None):
             problems.append({'row': row_no, 'reason': 'Could not read ' + ', '.join(bad) + '; the rest of the row was used.'})
     for s in slips:
         finish_slip(s)
+    if not slips and not problems:
+        problems.append({'row': hi + 1, 'reason': 'The table has a header row but no payslips under it.'})
     return {'slips': slips, 'problems': problems, 'columns': columns, 'headerRow': hi + 1, 'long': long,
             'delimiter': parsed['delimiter']}
 

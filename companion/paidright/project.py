@@ -21,12 +21,17 @@ def norm_name(s):
     return js_trim(_WS_RUN.sub(' ', _NOT_ALNUM.sub(' ', _COMPANY_WORDS.sub('', lc(s)))))
 
 
+_DIGITS = jsre(r'\d+')
+
+
 def name_score(a, b):
     a, b = norm_name(a), norm_name(b)
     if not a or not b:
         return 0
     if a == b:
         return 1
+    if ' '.join(_DIGITS.findall(a)) != ' '.join(_DIGITS.findall(b)):
+        return 0
     if b in a or a in b:
         return 0.9
     wa, wb = a.split(' '), b.split(' ')
@@ -57,7 +62,7 @@ def new_job(o=None):
     suffix = ''.join(_RANDOM.choice('0123456789abcdefghijklmnopqrstuvwxyz') for _ in range(4))
     freq = o.get('freq') if o.get('freq') in FREQ else 'monthly'
     return {
-        'id': o.get('id') or 'j' + S(_job_seq) + suffix, 'name': o.get('name') or 'Job ' + S(_job_seq),
+        'id': o.get('id') or 'j' + S(_job_seq) + '-' + suffix, 'name': o.get('name') or 'Job ' + S(_job_seq),
         'aliases': jor(o.get('aliases'), []),
         'freq': freq, 'code': o.get('code') or '1257L', 'niLetter': o.get('niLetter') or 'A',
         'plan': o.get('plan') or 'none', 'pgl': truthy(o.get('pgl')),
