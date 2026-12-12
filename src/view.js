@@ -369,7 +369,6 @@
     if (!p.shifts.length) out += '<div class="empty"><p>No shifts loaded yet. Drop a timesheet export or a calendar file on the Payslips step, or paste rota lines below.</p></div>';
     else if (u.hours > 0) out += '<p class="verdict-lead bad"><span class="big num">' + M.money(u.money) + '</span> missing: ' + M.fmtHours(u.hours) + ' worked but not paid.</p>';
     else out += '<p class="verdict-lead good">Every payslip with shifts loaded pays the hours you worked.</p>';
-    out += V.nextPanel(M, state);
     an.jobs.forEach(function (jr) {
       var job = jr.job, h = jr.hours;
       var rows = h.rows.filter(function (r) { return r.paid != null || r.worked != null; });
@@ -377,7 +376,10 @@
       out += '<section class="hours-job"><div class="hj-head"><h3>' + esc(job.name) + '</h3><p class="small muted">' + plural(h.shifts.length, 'shift') + ' loaded' + (h.notYetPaid.length ? ', ' + plural(h.notYetPaid.length, 'shift') + ' after the last payslip (not paid yet)' : '') + '</p></div>';
       out += V.hoursChart(M, state, job, rows);
       out += '<div class="table-wrap"><table class="hours-table"><thead><tr><th scope="col">Dates worked</th><th scope="col" class="opt">Paid on</th><th scope="col" class="num opt">Shifts</th><th scope="col" class="num">Worked</th><th scope="col" class="num">Paid</th><th scope="col" class="num opt">Per hour</th><th scope="col">Result</th></tr></thead><tbody>';
+      var noShifts = rows.filter(function (r) { return r.worked == null; });
+      var showAll = state.ui.open['noshift:' + job.id] || noShifts.length === rows.length;
       rows.slice().reverse().forEach(function (r) {
+        if (r.worked == null && !showAll) return;
         var key = 'hrs:' + r.slipId;
         var open = state.ui.open[key] || (r.verdict === 'differs' && state.ui.open[key] !== false);
         out += '<tr class="' + esc(r.verdict) + '"><th scope="row"><button type="button" class="line-btn" data-act="toggle-hours" data-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(M.niceDate(r.start, { year: false }) + ' to ' + M.niceDate(r.end, { year: false })) + '</button></th><td class="opt nw">' + esc(M.niceDate(r.payDate, { year: false })) + '</td><td class="num opt">' + (r.shifts.length || '') + '</td>' +
@@ -389,16 +391,18 @@
         }
       });
       out += '</tbody></table></div>';
+      if (noShifts.length && noShifts.length < rows.length) out += '<p class="small"><button type="button" class="link-btn" data-act="toggle-noshift" data-job="' + esc(job.id) + '" aria-expanded="' + (showAll ? 'true' : 'false') + '">' + (showAll ? 'Hide' : 'Show') + ' the ' + plural(noShifts.length, 'payslip') + ' with no shifts loaded</button></p>';
       var lg = h.holiday.ledger;
       var lyOpts = [['01-01', '1 January'], ['04-01', '1 April'], ['04-06', '6 April'], ['09-01', '1 September']];
       if (job.started && !lyOpts.some(function (o) { return o[0] === job.started.slice(5); })) lyOpts.push([job.started.slice(5), M.niceDate(job.started, { year: false }) + ' (when you started)']);
       if (job.leaveYearStart && !lyOpts.some(function (o) { return o[0] === job.leaveYearStart; })) lyOpts.push([job.leaveYearStart, job.leaveYearStart]);
       out += '<div class="holiday ' + esc(h.holiday.verdict) + '"><h4>Holiday ' + stamp(h.holiday.verdict, h.holiday.verdict === 'ask' ? 'Ask' : null) + '</h4>' +
-        (lg ? '<p class="hol-big"><span class="num">' + esc(M.fmtHours(lg.balance)) + '</span> left' + (lg.value ? ', worth about <b class="num">' + M.money(lg.value) + '</b>' : '') + '; ' + plural(lg.daysLeft, 'day') + ' until ' + esc(M.niceDate(lg.end)) + '</p>' : '') +
+        (lg ? '<p class="hol-big"><span class="num">' + esc(M.fmtHours(Math.round(lg.balance * 10) / 10)) + '</span> left</p><p class="hol-sub">' + (lg.value ? 'Worth about <b class="num">' + M.money(lg.value) + '</b>, with ' : 'With ') + plural(lg.daysLeft, 'day') + ' to take it, until ' + esc(M.niceDate(lg.end)) + '.</p>' : '') +
         h.holiday.explain.map(function (e) { return '<p class="small">' + esc(e) + '</p>'; }).join('') +
         (lg ? '<div class="field hol-year" data-job="' + esc(job.id) + '"><label class="f" for="ly-' + esc(job.id) + '">Your holiday year at ' + esc(job.name) + ' starts on</label><select id="ly-' + esc(job.id) + '" data-jobfield="leaveYearStart">' + opts(lyOpts, job.leaveYearStart || '01-01') + '</select><p class="hint">Your contract or staff handbook says; if not, it starts on the day you started.</p></div>' : '') + '</div>';
       out += '</section>';
     });
+    out += V.nextPanel(M, state);
     out += '<div class="add-shifts card"><h3>Add shifts</h3><p class="small muted">Paste rota lines, one shift a line, for example <span class="mono">Sat 21 Nov 6pm-1am, 30 min break</span>.</p>' +
       '<label class="f" for="rota-text">Rota lines</label><textarea id="rota-text" spellcheck="false" style="min-height:96px"></textarea>' +
       '<div class="row-fields"><div class="field"><label class="f" for="rota-job">Job</label><select id="rota-job">' + jobOptions(M, state, p.jobs[0] && p.jobs[0].id) + '</select></div><div class="field actions-end"><button type="button" class="btn btn-ink" data-act="add-rota">Add shifts</button></div></div></div>';
@@ -460,7 +464,7 @@
         '<tr class="subrow"><td colspan="8"><label class="check small"><input type="checkbox" data-act="stopped" data-job="' + esc(j.job.id) + '"' + (j.job.stopped ? ' checked' : '') + '> No more pay from ' + esc(j.job.name) + ' this tax year</label> <span class="small muted">Expected pay starts at your average for the last ' + ({ weekly: '8 weeks', fortnightly: '4 fortnights', fourweekly: '2 periods', monthly: '3 months' }[j.job.freq]) + ' (' + M.money(j.avg) + ').</span>' + (j.notes.length ? '<span class="small muted"> ' + esc(j.notes.join(' ')) + '</span>' : '') + '</td></tr>';
     });
     out += '</tbody></table></div>';
-    out += '<div class="findings">' + ys.findings.map(function (f) { return '<div class="finding ' + esc(f.verdict) + '">' + stamp(f.verdict, f.verdict === 'differs' ? 'Act' : f.verdict === 'ask' ? 'Ask' : f.verdict === 'ok' ? 'Fine' : 'Good to know') + '<p>' + esc(f.text) + '</p></div>'; }).join('') + '</div>';
+    out += '<div class="findings">' + ys.findings.filter(function (f) { return !(f.kind === 'split' && ys.split); }).map(function (f) { return '<div class="finding ' + esc(f.verdict) + '">' + stamp(f.verdict, f.verdict === 'differs' ? 'Act' : f.verdict === 'ask' ? 'Ask' : f.verdict === 'ok' ? 'Fine' : 'Good to know') + '<p>' + esc(f.text) + '</p></div>'; }).join('') + '</div>';
     if (ys.split) {
       out += '<div class="split card card-edge"><h3>Codes to ask HMRC for</h3><p class="small">Your allowance goes where your pay is. These leave a little spare in the first job in case your hours go up; HMRC sets the final codes.</p><ul class="codes">' + ys.split.map(function (s) { return '<li><span class="mono code-big">' + esc(s.code) + '</span><span>' + esc(s.name) + '<br><span class="small muted">' + M.money(s.allowance, { whole: true }) + ' tax-free, for about ' + M.money(s.projTaxable) + ' of pay</span></span></li>'; }).join('') + '</ul><p class="small"><a href="#takeaway" data-go="takeaway">The message for HMRC is ready on the Take away step.</a></p></div>';
     }
@@ -507,7 +511,8 @@
     out += '<div class="todo">';
     an.actions.forEach(function (a) {
       var sent = state.project.marks && state.project.marks[a.id];
-      out += '<article class="todo-item card' + (sent ? ' sent' : '') + '" id="act-' + esc(a.id) + '"><header><div><span class="who-to">' + esc({ payroll: 'Payroll', hmrc: 'HMRC', slc: 'Student Loans Company' }[a.who]) + '</span><h3>' + esc(a.title) + '</h3></div>' + (a.owed ? '<p class="owed num">' + M.money(a.owed) + '</p>' : '') + '</header>';
+      var optionalOnly = a.items.every(function (i) { return i.optional; });
+      out += '<article class="todo-item card' + (sent ? ' sent' : '') + (optionalOnly ? ' optional-only' : '') + '" id="act-' + esc(a.id) + '"><header><div><span class="who-to">' + esc({ payroll: 'Payroll', hmrc: 'HMRC', slc: 'Student Loans Company' }[a.who]) + '</span><h3>' + esc(a.title) + '</h3></div>' + (a.owed ? '<p class="owed num">' + M.money(a.owed) + '</p>' : '') + '</header>';
       out += '<ul class="todo-points">' + a.items.map(function (it) {
         return '<li><label class="check"><input type="checkbox" data-act="toggle-item" data-item="' + esc(it.id) + '" data-optional="' + (it.optional ? '1' : '') + '"' + (it.chosen ? ' checked' : '') + '> <span>' + esc(it.text) + '</span></label></li>';
       }).join('') + '</ul>';
@@ -516,18 +521,18 @@
           (a.short ? '<details class="msg"' + (state.ui.open['short:' + a.id] ? ' open' : '') + '><summary data-act="toggle-short" data-key="' + esc(a.id) + '">Read the short version (for WhatsApp, Teams or a staff app)</summary><pre class="msg-body">' + esc(a.short) + '</pre></details>' : '') +
           '<div class="todo-actions"><button type="button" class="btn btn-ink btn-small" data-act="copy-msg" data-id="' + esc(a.id) + '">Copy message</button>' + (a.short ? '<button type="button" class="btn btn-line btn-small" data-act="copy-short" data-id="' + esc(a.id) + '">Copy short version</button>' : '') + (a.who !== 'hmrc' ? '<button type="button" class="btn btn-line btn-small" data-act="eml" data-id="' + esc(a.id) + '">Download as email (.eml)</button>' : '<span class="small muted">HMRC takes this through the app, your online account or by phone, not email.</span>') +
           '<label class="check small"><input type="checkbox" data-act="mark-sent" data-id="' + esc(a.id) + '"' + (sent ? ' checked' : '') + '> Sent</label></div>';
-      } else out += '<p class="small muted">Tick at least one point to write the message.</p>';
+      } else out += '<p class="small muted">' + (optionalOnly ? 'Nothing needs raising here. Tick the point if you would like to ask it.' : 'Tick at least one point to write the message.') + '</p>';
       out += '</article>';
     });
     out += '</div>';
-    out += '<div class="files"><h3>Files to keep</h3><ul class="file-list">' +
+    out += '<div class="files"><h3>Files to keep</h3><div class="save-row"><button type="button" class="btn btn-ink" data-act="file" data-kind="save">Save this check (.json)</button><span class="small muted">Everything you loaded and changed. Next payday, open it with "Open a check" and drop in the new payslip.</span></div><ul class="file-list">' +
       fileItem('ledger', 'Payslip record (.csv)', 'Every payslip with what was taken and what should have been: opens in Excel, Numbers or Google Sheets.') +
       fileItem('checks', 'Every check with its working (.csv)', 'One row per line checked, with the working and the likely reason for any gap.') +
       fileItem('shifts', 'Shifts (.csv)', 'All shifts loaded, matched to each job.') +
       fileItem('ics', 'Payday reminders (.ics)', 'Your next paydays, the minimum wage rise, the end of the tax year and the P60 deadline, for any calendar app.') +
       fileItem('print-messages', 'Print the messages with the details', 'Each message with the shifts and working behind it, one to a page: take it to a meeting with your manager.') +
       fileItem('print', 'Printable summary', 'A clean copy of every check and message, for your records.') +
-      fileItem('save', 'Save this check (.json)', 'Everything you loaded and changed. Open it here next payday to carry on.') +
+
       '</ul><div class="done-stamp" id="done-stamp" aria-hidden="true">CHECKED</div><p class="done-note" id="done-note" role="status" aria-live="polite"></p></div>';
     return out;
   };

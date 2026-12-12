@@ -1,6 +1,6 @@
-<svg viewBox="0 0 620 470" xmlns="http://www.w3.org/2000/svg" role="presentation">
+<svg viewBox="0 -130 620 600" xmlns="http://www.w3.org/2000/svg" role="presentation">
   <defs>
-    <radialGradient id="glow" cx="78" cy="36" r="420" gradientUnits="userSpaceOnUse">
+    <radialGradient id="glow" cx="78" cy="-60" r="460" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#fffbe6" stop-opacity=".95"/>
       <stop offset=".25" stop-color="#f4f9ec" stop-opacity=".55"/>
       <stop offset="1" stop-color="#e8f3ec" stop-opacity="0"/>
@@ -50,7 +50,7 @@
 
   <!-- FAR: the corridor wall, lockers and a noticeboard, pale and soft -->
   <g class="layer" data-depth="0.035">
-    <circle cx="78" cy="36" r="420" fill="url(#glow)"/>
+    <circle class="glow" cx="78" cy="-60" r="460" fill="url(#glow)"/>
     <g opacity=".9">
       <rect x="466" y="96" width="176" height="300" fill="#a9c4b6" opacity=".55" transform="translate(9 11)" filter="url(#soft)"/>
       <rect x="462" y="92" width="170" height="300" rx="3" fill="url(#lockerG)"/>
@@ -76,6 +76,9 @@
   <!-- MIDDLE: the lamp, the card rack and the time clock on the wall -->
   <g class="layer" data-depth="0.075">
     <!-- bulkhead lamp: the light source -->
+    <g transform="translate(0 -96)">
+    <rect x="74" y="-200" width="12" height="220" fill="#b3cdbf"/>
+    <rect x="86" y="-200" width="3" height="220" fill="#9fbcae"/>
     <ellipse cx="80" cy="44" rx="80" ry="50" fill="#fffbe6" opacity=".6" filter="url(#softer)"/>
     <rect x="40" y="18" width="80" height="50" rx="25" fill="#173f31" opacity=".25" filter="url(#soft)" transform="translate(6 8)"/>
     <rect x="40" y="18" width="80" height="50" rx="25" fill="#2a463c"/>
@@ -83,6 +86,7 @@
     <ellipse cx="80" cy="43" rx="31" ry="18" fill="#fffdf0"/>
     <ellipse cx="72" cy="37" rx="15" ry="6" fill="#ffffff"/>
     <g fill="none" stroke="#2a463c" stroke-width="3.2" stroke-linecap="round"><path d="M51 36h58M50 50h60"/></g>
+    </g>
     <!-- card rack -->
     <rect x="160" y="104" width="116" height="232" rx="4" fill="#173f31" opacity=".26" filter="url(#soft)" transform="translate(10 12)"/>
     <rect x="156" y="98" width="112" height="232" rx="4" fill="url(#plateG)"/>

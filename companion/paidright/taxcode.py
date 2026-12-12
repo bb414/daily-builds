@@ -27,6 +27,10 @@ def _leading_int(s):
     return int(digits)
 
 
+_MARK = jsre(r'(W1|M1|WK1|MTH1|WEEK ?1|MONTH ?1|X|NC|NON-?CUM(ULATIVE)?)$')
+_MARK_END = jsre(r' (X|W1|M1)$')
+
+
 def parse_tax_code(text):
     """Read a tax code as printed on a payslip or HMRC letter, for example
     '1257L', '1257L M1', '1257LW1', 'S1257L', 'C1257L X', 'K475', 'BR', 'SD0',
@@ -38,6 +42,9 @@ def parse_tax_code(text):
     if not s:
         return out
     non_cum = test(_NONCUM, s)
+    mark_m = _MARK.search(s) if non_cum else None
+    mark = (mark_m.group(1) if mark_m else 'X') if non_cum else ''
+    out['basisMark'] = '' if not non_cum else 'W1' if mark.startswith('W') else 'M1' if mark.startswith('M') else 'X'
     s = js_trim(_X_STRIP.sub(r'\1', _NONCUM_STRIP.sub('', s, count=1), count=1))
     s = _WS_RUN.sub('', s)
     out['cumulative'] = not non_cum
@@ -79,7 +86,7 @@ def parse_tax_code(text):
 def canonical_code(c):
     pre = 'S' if c['region'] == 'S' else 'C' if c['region'] == 'C' else ''
     body = S(c['number']) + c['suffix'] if c['kind'] == 'L' else 'K' + S(c['number']) if c['kind'] == 'K' else c['kind']
-    return pre + body + ('' if c['cumulative'] else ' X')
+    return pre + body + ('' if c['cumulative'] else ' ' + (c.get('basisMark') or 'X'))
 
 
 def tax_d_rate(c):
@@ -129,7 +136,7 @@ def explain_code(c, year_key):
         out.append('BR: every pound in this job is taxed at the basic rate (20%), with no tax-free allowance.'
                    ' It is normal for a second job, when your allowance is used in your main job.' + where)
     elif test(_D_KIND, kind):
-        out.append(c['canonical'].replace(' X', '', 1) + ': every pound in this job is taxed at ' + S(tax_d_rate(c))
+        out.append(_MARK_END.sub('', c['canonical'], count=1) + ': every pound in this job is taxed at ' + S(tax_d_rate(c))
                    + '%, usually because your other income uses up the lower bands.')
     elif kind == 'NT':
         out.append('NT: no tax is taken from this job.')

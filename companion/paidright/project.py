@@ -113,7 +113,7 @@ def assign_slips(project, slips, job_id=None):
         if last and last.get('code'):
             c = parse_tax_code(last['code'])
             if c['valid']:
-                j['code'] = c['canonical'].replace(' X', '' if c['cumulative'] else ' X', 1)
+                j['code'] = c['canonical']
         if last and last.get('niLetter'):
             j['niLetter'] = last['niLetter']
         basic = []

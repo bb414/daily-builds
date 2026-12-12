@@ -342,7 +342,7 @@ def find_tax_cause(slip, job, o):
         t('your code ' + c['canonical'] + ' on a week 1 or month 1 basis (each payday taxed on its own)',
           parse_tax_code(c['canonical'] + ' X'))
     else:
-        t('your code on a cumulative basis', parse_tax_code(c['canonical'].replace(' X', '', 1)))
+        t('your code on a cumulative basis', parse_tax_code(_MARK_END.sub('', c['canonical'], count=1)))
     t('the emergency code 1257L on a week 1 or month 1 basis', parse_tax_code('1257L X'))
     t('code BR (20% of everything)', parse_tax_code('BR'))
     t('code BR on a week 1 or month 1 basis (20% of each payday on its own)', parse_tax_code('BR X'))
@@ -559,6 +559,7 @@ def _nmw_check(row, slip, job, person, pdts, worked, paid, rate):
 
 
 _MMDD = jsre(r'^\d\d-\d\d$')
+_MARK_END = jsre(r' (X|W1|M1)$')
 
 
 def _holiday(job, slips, rows, totals, as_of=None):

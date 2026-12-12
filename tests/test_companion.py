@@ -229,7 +229,9 @@ class TaxCodeTest(unittest.TestCase):
             self.assertEqual((c['region'], c['kind'], c['number'], c['cumulative']), (region, kind, number, cumulative), text)
         self.assertTrue(M.parse_tax_code('1257L M1')['emergency'])
         self.assertFalse(M.parse_tax_code('1257L')['emergency'])
-        self.assertEqual(M.parse_tax_code('s1257l w1')['canonical'], 'S1257L X')
+        self.assertEqual(M.parse_tax_code('s1257l w1')['canonical'], 'S1257L W1')
+        self.assertEqual(M.parse_tax_code('1257L MTH1')['canonical'], '1257L M1')
+        self.assertEqual(M.parse_tax_code('1257L NONCUM')['canonical'], '1257L X')
         for bad in ['', 'hello', 'D2', 'L1257', 'K', '12.57L', 'SNT', 'K0']:
             self.assertFalse(M.parse_tax_code(bad)['valid'], bad)
         self.assertNotIn('canonical', M.parse_tax_code(''))
@@ -663,8 +665,8 @@ class ChecksTest(unittest.TestCase):
         _, july = self.slip('2026-07-24')
         self.assertEqual(july['overall'], 'ask')
         code = july['lines'][-1]
-        self.assertEqual(code['label'], 'Tax code 1257L X')
-        self.assertEqual(code['explain'][0], 'Your code changed from 1257L to 1257L X on this payslip.')
+        self.assertEqual(code['label'], 'Tax code 1257L M1')
+        self.assertEqual(code['explain'][0], 'Your code changed from 1257L to 1257L M1 on this payslip.')
         _, sept = self.slip('2026-09-25')
         tax = next(l for l in sept['lines'] if l['key'] == 'tax')
         self.assertEqual((tax['shown'], tax['expected'], tax['verdict']), (-13220, -13220, 'ok'))

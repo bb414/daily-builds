@@ -353,6 +353,8 @@
     var out = { raw: raw, valid: false, region: 'rUK', kind: null, number: 0, suffix: '', cumulative: true, emergency: false };
     if (!s) return out;
     var nonCum = /(\s|\/|-|^|\d|[A-Z])(W1|M1|WK1|MTH1|WEEK ?1|MONTH ?1|X|NC|NON-?CUM(ULATIVE)?)$/.test(s);
+    var mark = nonCum ? (s.match(/(W1|M1|WK1|MTH1|WEEK ?1|MONTH ?1|X|NC|NON-?CUM(ULATIVE)?)$/) || ['', 'X'])[1] : '';
+    out.basisMark = !nonCum ? '' : /^W/.test(mark) ? 'W1' : /^M/.test(mark) ? 'M1' : 'X';
     s = s.replace(/[\s\/\-]*(W1|M1|WK1|MTH1|WEEK ?1|MONTH ?1|NC|NON-?CUM(ULATIVE)?)$/, '').replace(/([0-9LMNTR])[\s\/\-]*X$/, '$1').trim();
     s = s.replace(/\s+/g, '');
     out.cumulative = !nonCum;
@@ -378,7 +380,7 @@
   function canonicalCode(c) {
     var pre = c.region === 'S' ? 'S' : c.region === 'C' ? 'C' : '';
     var body = c.kind === 'L' ? c.number + c.suffix : c.kind === 'K' ? 'K' + c.number : c.kind;
-    return pre + body + (c.cumulative ? '' : ' X');
+    return pre + body + (c.cumulative ? '' : ' ' + (c.basisMark || 'X'));
   }
   M.parseTaxCode = parseTaxCode;
 
@@ -403,7 +405,7 @@
       out.push('BR: every pound in this job is taxed at the basic rate (20%), with no tax-free allowance. It is normal for a second job, when your allowance is used in your main job.' + where);
     } else if (/^D\d$/.test(c.kind)) {
       var rate = taxDRate(c);
-      out.push(c.canonical.replace(' X', '') + ': every pound in this job is taxed at ' + rate + '%, usually because your other income uses up the lower bands.');
+      out.push(c.canonical.replace(/ (X|W1|M1)$/, '') + ': every pound in this job is taxed at ' + rate + '%, usually because your other income uses up the lower bands.');
     } else if (c.kind === 'NT') {
       out.push('NT: no tax is taken from this job.');
     }
@@ -1343,7 +1345,7 @@
       j.freq = guessFreq(mine);
       j.payLag = j.freq === 'monthly' ? 0 : 5;
       var last = mine[mine.length - 1];
-      if (last && last.code) j.code = parseTaxCode(last.code).valid ? parseTaxCode(last.code).canonical.replace(' X', parseTaxCode(last.code).cumulative ? '' : ' X') : j.code;
+      if (last && last.code && parseTaxCode(last.code).valid) j.code = parseTaxCode(last.code).canonical;
       if (last && last.niLetter) j.niLetter = last.niLetter;
       var basic = mine.map(function (s) { var b = s.items.filter(function (i) { return i.type === 'basic' && i.rate; })[0]; return b && b.rate; }).filter(Boolean);
       if (basic.length) j.rate = basic[basic.length - 1];
@@ -1675,7 +1677,7 @@
     var c = o.code;
     function t(label, code, extra) { tries.push({ label: label, code: code, extra: extra || {} }); }
     if (c.cumulative) t('your code ' + c.canonical + ' on a week 1 or month 1 basis (each payday taxed on its own)', parseTaxCode(c.canonical + ' X'));
-    else t('your code on a cumulative basis', parseTaxCode(c.canonical.replace(' X', '')));
+    else t('your code on a cumulative basis', parseTaxCode(c.canonical.replace(/ (X|W1|M1)$/, '')));
     t('the emergency code 1257L on a week 1 or month 1 basis', parseTaxCode('1257L X'));
     t('code BR (20% of everything)', parseTaxCode('BR'));
     t('code BR on a week 1 or month 1 basis (20% of each payday on its own)', parseTaxCode('BR X'));

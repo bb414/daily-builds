@@ -62,6 +62,11 @@
     state.ui.view = v;
     $all('.view').forEach(function (s) { s.hidden = s.id !== v; });
     markSteps();
+    var cur = $('.step[aria-current="true"]'), rackRow = $('#steps');
+    if (cur && rackRow && rackRow.scrollWidth > rackRow.clientWidth) {
+      var left = cur.offsetLeft - (rackRow.clientWidth - cur.offsetWidth) / 2;
+      try { rackRow.scrollTo({ left: Math.max(0, left), behavior: motionOK ? 'smooth' : 'auto' }); } catch (e) { rackRow.scrollLeft = Math.max(0, left); }
+    }
     var sec = doc.getElementById(v);
     if (o.scroll !== false) {
       var rack = $('.rack');
@@ -256,6 +261,7 @@
       case 'load-sample': state = V.sampleState(M, samples()); render(); setView('payslips', { focus: false }); break;
       case 'toggle-job': toggle('job:' + el.getAttribute('data-job'), ['payslips']); break;
       case 'toggle-person': toggle('person', ['payslips']); break;
+      case 'toggle-noshift': toggle('noshift:' + el.getAttribute('data-job'), ['hours']); break;
       case 'remove-job': removeJob(el.getAttribute('data-job')); break;
       case 'template': var tf = el.getAttribute('data-file'); if (download(tf, samples().templates[tf], 'text/csv;charset=utf-8')) toast('Saved ' + tf + '. Fill it in, save as CSV and drop it here.'); break;
       case 'slip-step': stepSlip(+el.getAttribute('data-step')); break;
