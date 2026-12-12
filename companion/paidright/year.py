@@ -4,22 +4,103 @@ import math
 
 from .checks import check_slip, hours_for_job, slip_period_dates, slip_taxable
 from .deductions import loan_deduction, ni_employee, pension_deduction
-from .dates import add_days, add_months, nice_date, period_for, tax_year_key, year_end
+from .dates import add_days, add_months, days_in_month, dow, nice_date, pad2, period_for, tax_year_key, year_end
 from .jscompat import S, is_num, js_round, js_trim, jsre, sum_left, test, truthy
 from .money import lc, money
 from .paye import annual_tax, paye_tax
 from .payslips import item_amount, slip_gross
 from .project import job_by_id, latest_date
-from .rates import FREQ, HOLIDAY_RATE, RATES
+from .rates import FREQ, HOLIDAY_RATE, RATES, TOL_OK
 from .shifts import fmt_hours, fmt_time
 from .taxcode import parse_tax_code
 
 
-def next_paydays(last, freq, until):
-    out, d, guard = [], last, 0
+# Bank holidays in England and Wales, 2024 to 2027 (GOV.UK).
+BANK_HOLIDAYS = ['2024-01-01', '2024-03-29', '2024-04-01', '2024-05-06', '2024-05-27', '2024-08-26', '2024-12-25',
+                 '2024-12-26', '2025-01-01', '2025-04-18', '2025-04-21', '2025-05-05', '2025-05-26', '2025-08-25',
+                 '2025-12-25', '2025-12-26', '2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25',
+                 '2026-08-31', '2026-12-25', '2026-12-28', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-03',
+                 '2027-05-31', '2027-08-30', '2027-12-27', '2027-12-28']
+
+
+def is_working_day(iso):
+    d = dow(iso)
+    return d != 0 and d != 6 and iso not in BANK_HOLIDAYS
+
+
+def _working_day_on_or_before(iso):
+    d, g = iso, 0
+    while not is_working_day(d) and g < 10:
+        g += 1
+        d = add_days(d, -1)
+    return d
+
+
+def _last_day_of_month(y, m):
+    return S(y) + '-' + pad2(m) + '-' + pad2(days_in_month(y, m))
+
+
+def _last_friday(y, m):
+    d = _last_day_of_month(y, m)
+    while dow(d) != 5:
+        d = add_days(d, -1)
+    return d
+
+
+def payday_pattern(dates):
+    """How an employer picks its monthly payday, from the paydays so far."""
+    ds = sorted(d for d in (dates or []) if d)
+    if len(ds) < 2:
+        return {'kind': 'day', 'day': int(ds[0][8:10])} if ds else None
+    if all(d == _working_day_on_or_before(_last_friday(int(d[0:4]), int(d[5:7]))) for d in ds):
+        return {'kind': 'last-friday'}
+    if all(d == _working_day_on_or_before(_last_day_of_month(int(d[0:4]), int(d[5:7]))) for d in ds):
+        return {'kind': 'last-working-day'}
+    count = {}
+    for d in ds:
+        k = int(d[8:10])
+        count[k] = count.get(k, 0) + 1
+    best, bc = 0, -1
+    for k in sorted(count):
+        if count[k] > bc or (count[k] == bc and k > best):
+            bc, best = count[k], k
+    return {'kind': 'day', 'day': best}
+
+
+def _monthly_payday(pattern, y, m):
+    if pattern and pattern['kind'] == 'last-friday':
+        return _working_day_on_or_before(_last_friday(y, m))
+    if pattern and pattern['kind'] == 'last-working-day':
+        return _working_day_on_or_before(_last_day_of_month(y, m))
+    dim = days_in_month(y, m)
+    return _working_day_on_or_before(S(y) + '-' + pad2(m) + '-' + pad2(min(dim, pattern['day'] if pattern else 28)))
+
+
+def next_paydays(last, freq, until, history=None):
+    """The paydays after the last one, up to a date. Monthly paydays follow the employer's
+    pattern (a day of the month, the last Friday or the last working day) and move to the
+    working day before when they fall on a weekend or bank holiday."""
+    out, guard = [], 0
+    if freq == 'monthly':
+        pattern = payday_pattern(history if history else [last])
+        y, m = int(last[0:4]), int(last[5:7])
+        while guard < 60:
+            guard += 1
+            m += 1
+            if m > 12:
+                m, y = 1, y + 1
+            pd = _monthly_payday(pattern, y, m)
+            if pd <= last:
+                continue
+            if pd > until:
+                break
+            out.append(pd)
+        return out
+    nominal = last
     while guard < 60:
         guard += 1
-        d = add_months(d, 1) if freq == 'monthly' else add_days(d, 7 * FREQ[freq]['weeks'])
+        nominal = add_days(nominal, 7 * FREQ[freq]['weeks'])
+        d = _working_day_on_or_before(nominal) if nominal in BANK_HOLIDAYS else nominal
         if d > until:
             break
         out.append(d)
@@ -34,12 +115,18 @@ def next_payslip(project, job, as_of):
     last = slips[-1] if slips else None
     if not last or truthy(job.get('stopped')):
         return None
-    dates = next_paydays(last['payDate'], job['freq'], add_days(as_of or last['payDate'], 400))
+    dates = next_paydays(last['payDate'], job['freq'], add_days(as_of or last['payDate'], 400),
+                         [s['payDate'] for s in slips])
     later = [d for d in dates if d > last['payDate']]
     if not later:
         return None
     pay_date = later[0]
     pd = slip_period_dates({'payDate': pay_date, 'totals': {}, 'items': [], 'ytd': {}}, job)
+    if last.get('periodEnd'):
+        # The payslips print their own dates: the next period starts the day after the last one ended.
+        fq = FREQ.get(job['freq']) or FREQ['monthly']
+        pd = {'start': add_days(last['periodEnd'], 1),
+              'end': add_months(last['periodEnd'], 1) if fq['base'] == 'm' else add_days(last['periodEnd'], 7 * fq['weeks'])}
     shifts = [s for s in project['shifts'] if s.get('jobId') == job['id'] and pd['start'] <= s['date'] <= pd['end']]
     hours = sum_left([s.get('hours') or 0 for s in shifts])
     basic = next((i for i in last['items'] if i.get('type') == 'basic' and i.get('rate')), None)
@@ -87,6 +174,9 @@ def next_payslip(project, job, as_of):
     sl = (loan_deduction({'pay': gross, 'plan': plan, 'freq': job['freq'], 'yearKey': yk})['amount'] or 0) \
         if plan != 'none' and not truthy(person.get('studying')) else 0
     net = gross - tax - ni - sl - pen['amount']
+    if tax < 0:
+        notes.append('The tax is a refund of ' + money(-tax) + ' through your pay: your code gives back allowance you did'
+                     ' not use earlier in the year.')
     return {'jobId': job['id'], 'name': job['name'], 'payDate': pay_date, 'start': pd['start'], 'end': pd['end'],
             'shifts': len(shifts), 'hours': js_round(hours * 100) / 100, 'rate': rate, 'basis': basis, 'gross': gross,
             'tax': tax, 'ni': ni, 'sl': sl, 'pension': pen['amount'], 'net': net,
@@ -135,7 +225,8 @@ def year_summary(project, year_key, as_of):
         avg = js_round(sum_left(recent) / len(recent)) if recent else 0
         per = 0 if job.get('stopped') else (job['expectedPay'] if is_num(job.get('expectedPay')) else avg)
         until = job['left'] if job.get('left') and job['left'] < end else end
-        future = [] if job.get('stopped') else next_paydays(last['payDate'], job.get('freq'), until)
+        future = [] if job.get('stopped') else next_paydays(last['payDate'], job.get('freq'), until,
+                                                            [s['payDate'] for s in slips])
         cum_pay, cum_tax = t['taxable'], t['tax']
         for d in future:
             res = paye_tax({'code': code_now, 'freq': job.get('freq'), 'period': period_for(job.get('freq'), d),
@@ -172,6 +263,13 @@ def year_summary(project, year_key, as_of):
 
 def _year_findings(out, jobs, allowance, region, over_now, over_year, person, tot):
     findings = out['findings']
+    no_code = [j for j in jobs if not j['code']['valid']]
+    if no_code:
+        findings.append({'kind': 'no-code', 'verdict': 'ask',
+                         'text': 'No tax code for ' + ' and '.join(j['job']['name'] for j in no_code) + ': add it in the'
+                                 ' job details (it is on every payslip and in the HMRC app) to see whether the year will'
+                                 ' come out right.'})
+        return
     full_codes = [j for j in jobs if j['code']['valid'] and j['code']['kind'] == 'L'
                   and j['code']['number'] * 10 >= allowance - 10]
     br_jobs = [j for j in jobs if j['code']['valid'] and (j['code']['kind'] in ('BR', '0T') or test(_D_KIND, j['code']['kind']))]
@@ -287,18 +385,19 @@ def _slip_items(an, s, items):
     on = nice_date(s['payDate'], year=False)
     for l in chk['lines']:
         bad = l['verdict'] in ('differs', 'missing')
+        why = (l.get('cause') or '').replace(' Ask payroll how it was worked out.', ' How was it worked out?').replace(
+            ' Ask payroll which NI letter and pay frequency they use.', ' Which NI letter and pay frequency do you use for me?')
         if l['key'] == 'tax' and bad:
             items.append({'kind': 'tax', 'slipId': s['id'], 'amount': l['diff'],
                           'text': 'Payslip ' + when + ': tax taken ' + money(l['shown'] or 0) + ', but '
-                                  + money(l['expected']) + ' looks right for code ' + S(l.get('code')) + '. '
-                                  + (l.get('cause') or ''),
+                                  + money(l['expected']) + ' looks right for code ' + S(l.get('code')) + '. ' + why,
                           'short': 'The tax on my ' + on + ' payslip looks wrong: ' + money(l['shown'] or 0) + ' taken, '
                                    + money(l['expected']) + ' expected for code ' + S(l.get('code')) + '.',
                           'evidence': list(l['explain'])})
         if l['key'] == 'ni' and bad:
             items.append({'kind': 'ni', 'slipId': s['id'], 'amount': l['diff'],
                           'text': 'Payslip ' + when + ': National Insurance ' + money(l['shown'] or 0) + ', but '
-                                  + money(l['expected']) + ' looks right. ' + (l.get('cause') or ''),
+                                  + money(l['expected']) + ' looks right. ' + why,
                           'short': 'The NI on my ' + on + ' payslip looks wrong: ' + money(l['shown'] or 0) + ' taken, '
                                    + money(l['expected']) + ' expected.',
                           'evidence': list(l['explain'][:1])})
@@ -331,6 +430,14 @@ def _slip_items(an, s, items):
                           'text': 'What is the "' + l['deductionLabel'] + '" deduction (' + money(l['shown']) + ' on '
                                   + when + '), and where did I agree to it?',
                           'short': 'What is the ' + money(l['shown']) + ' "' + l['deductionLabel'] + '" taken on ' + on + '?'})
+        if l['key'] == 'sl' and bad and l.get('shown') is not None and l.get('expected') is not None \
+                and abs(l['shown'] - l['expected']) > TOL_OK:
+            items.append({'kind': 'loan', 'slipId': s['id'], 'amount': l['diff'],
+                          'text': 'Payslip ' + when + ': student loan ' + money(l['shown']) + ' taken, but '
+                                  + money(l['expected']) + ' looks right for my pay. ' + (l.get('cause') or ''),
+                          'short': 'The student loan on my ' + on + ' payslip is ' + money(l['shown']) + '; I expected '
+                                   + money(l['expected']) + '.',
+                          'evidence': list(l['explain'])})
         if l['key'] == 'sl' and l.get('studying'):
             items.append({'kind': 'sl', 'slipId': s['id'], 'amount': l['shown'],
                           'text': 'Student loan of ' + money(l['shown']) + ' taken on ' + when + ' while I am still studying.'})

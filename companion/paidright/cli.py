@@ -151,7 +151,7 @@ def print_job(jr, an):
 
 def print_unpaid(an):
     say('Hours worked but not paid')
-    found, hours, owed = False, 0, 0
+    found, hours, owed, short = False, 0, 0, 0
     for jr in an['jobs']:
         for r in jr['hours']['rows']:
             if r['gap'] and r['gap'] > 0 and r['verdict'] == 'differs':
@@ -164,11 +164,15 @@ def print_unpaid(an):
                     + (', about ' + money(r['owed']) if r['owed'] else '') + '.')
             if r['nmw'] and r['nmw']['short']:
                 found = True
-                owed += r['nmw']['short']
+                short += r['nmw']['short']
                 say('  ' + jr['job']['name'] + ', ' + nice_date(r['start'], year=False) + ' to ' + nice_date(r['end'])
                     + ': below the minimum wage by ' + money(r['nmw']['short']) + '.')
     if found:
-        say('  Total: ' + (fmt_hours(js_round(hours * 100) / 100) + ', ' if hours else '') + 'about ' + money(owed) + '.')
+        if hours or owed:
+            say('  Total: ' + (fmt_hours(js_round(hours * 100) / 100) + ', ' if hours else '') + 'about '
+                + money(owed) + '.')
+        if short:
+            say('  Below the minimum wage: ' + money(short) + (' more on top.' if hours or owed else ' in all.'))
     else:
         say('  None: every pay period with shifts loaded was paid in full.')
     say()
@@ -282,7 +286,8 @@ def cmd_letters(args):
     for a in an['actions']:
         if not a.get('message'):
             continue
-        base = a['who'] + ('-' + _slug(a['title'].replace('Ask ', '').replace(' payroll', '')) if a['who'] != 'hmrc' else '')
+        job = next((j for j in built['project']['jobs'] if j['id'] == a.get('jobId')), None)
+        base = a['who'] + ('-' + _slug(job['name']) if job else '')
         if a['who'] == 'hmrc':
             path = os.path.join(args.output, base + '.txt')
             with open(path, 'w', encoding='utf-8', newline='') as f:
@@ -304,8 +309,16 @@ def cmd_letters(args):
     say('Wrote ' + plural(len(written), 'file') + ' to ' + args.output + ':')
     for w in written:
         say('  ' + os.path.basename(w))
-    say('Open the .eml files in your mail app to send them; paste the -short.txt ones into WhatsApp, Teams or your staff'
-        ' app; use hmrc.txt in the HMRC app or when you call.')
+    names = [os.path.basename(w) for w in written]
+    tips = []
+    if any(n.endswith('.eml') for n in names):
+        tips.append('open the .eml files in your mail app to send them')
+    if any(n.endswith('-short.txt') for n in names):
+        tips.append('paste the -short.txt ones into WhatsApp, Teams or your staff app')
+    if 'hmrc.txt' in names:
+        tips.append('use hmrc.txt in the HMRC app or when you call')
+    if tips:
+        say(tips[0][0].upper() + '; '.join(tips)[1:] + '.')
     return EXIT_ERROR if built['errors'] else EXIT_RAISE
 
 

@@ -88,7 +88,7 @@ test('the payroll export and a messy hand-kept spreadsheet', () => {
   const rep = M.importFile(p, { name: 'northgate-payslips-by-hand.csv', text: read('samples/messy/northgate-payslips-by-hand.csv') });
   assert.equal(rep.added, 14);
   assert.equal(rep.duplicates, 1);
-  assert.equal(p.jobs[0].name, 'Northgate', 'the job is named from the file name');
+  assert.equal(p.jobs[0].name, 'Northgate Tap Room', 'the job is named from the title row above the table');
   assert.equal(p.jobs[0].freq, 'weekly');
   const long = M.importPayslipCSV('Pay date,Element,Hours,Rate,Amount\n28/11/2026,Basic pay,10,12.71,127.10\n28/11/2026,PAYE tax,,,0\n28/11/2026,Net pay,,,127.10\n');
   assert.equal(long.long, true);

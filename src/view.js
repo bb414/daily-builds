@@ -46,9 +46,9 @@
   };
 
   function unpaid(state) {
-    var h = 0, m = 0;
-    state.an.jobs.forEach(function (jr) { jr.hours.rows.forEach(function (r) { if (r.gap > 0 && r.verdict === 'differs') { h += r.gap; m += r.owed || 0; } if (r.nmw && r.nmw.short) m += r.nmw.short; }); });
-    return { hours: Math.round(h * 100) / 100, money: m };
+    var h = 0, m = 0, w = 0;
+    state.an.jobs.forEach(function (jr) { jr.hours.rows.forEach(function (r) { if (r.gap > 0 && r.verdict === 'differs') { h += r.gap; m += r.owed || 0; } if (r.nmw && r.nmw.short) w += r.nmw.short; }); });
+    return { hours: Math.round(h * 100) / 100, money: m, wage: w };
   }
   V.unpaid = unpaid;
 
@@ -63,6 +63,7 @@
     if (ys && ys.overYear < -2000) return 'On your payslips, the tax codes are on course to take <strong>' + M.money(-ys.overYear) + '</strong> too little tax by 5 April, which HMRC will want back.';
     var u = unpaid(state);
     if (u.money > 0) return 'Your shifts show <strong>' + M.money(u.money) + '</strong> of pay missing from your payslips.';
+    if (u.wage > 0) return 'Your pay comes to <strong>' + M.money(u.wage) + '</strong> less than the minimum wage for your age.';
     if (an.counts.problems) return '<strong>' + plural(an.counts.problems, 'payslip') + '</strong> ' + (an.counts.problems === 1 ? 'has a line' : 'have lines') + ' that ' + (an.counts.problems === 1 ? 'does' : 'do') + ' not add up.';
     return 'All <strong>' + state.project.payslips.length + '</strong> payslips add up, line by line.';
   };
@@ -73,7 +74,7 @@
     var sub = {
       payslips: [plural(state.project.payslips.length, 'payslip') + ', ' + plural(state.project.jobs.length, 'job'), false],
       check: an.counts.problems ? [plural(an.counts.problems, 'to look at', 'to look at'), true] : an.counts.asks ? [plural(an.counts.asks, 'question'), false] : [state.project.payslips.length ? 'All add up' : 'Nothing yet', false],
-      hours: u.hours > 0 ? [M.fmtHours(u.hours) + ' unpaid', true] : [state.project.shifts.length ? 'Hours match' : 'No shifts yet', false],
+      hours: u.hours > 0 ? [M.fmtHours(u.hours) + ' unpaid', true] : u.wage > 0 ? ['Below minimum wage', true] : [state.project.shifts.length ? 'Hours match' : 'No shifts yet', false],
       year: ys ? (ys.overYear > 2000 ? [M.money(ys.overYear) + ' too much', true] : ys.overYear < -2000 ? [M.money(-ys.overYear) + ' too little', true] : ['On track', false]) : ['No payslips yet', false],
       takeaway: [plural(an.actions.filter(function (a) { return a.message; }).length, 'message') + ' ready', false]
     };
@@ -122,11 +123,12 @@
       var probs = (r.problems || []).concat((r.warnings || []).map(function (w) { return { row: 0, reason: w }; }));
       return '<li class="' + (probs.length ? 'has-probs' : '') + '"><span class="fname">' + esc(r.name) + '</span> <span class="muted small">' + esc(kinds[r.kind] || r.kind) + '</span> <span class="got num">' + esc(what) + '</span>' +
         (r.skipped ? ' <span class="muted small">(' + r.skipped + ' other calendar entries left out)</span>' : '') +
+        (r.unused && r.unused.length ? '<p class="small muted">Columns not used: ' + esc(r.unused.join(', ')) + '. If one of them matters, pick what it holds under Columns.</p>' : '') +
         V.columnPicker(M, state, r) +
         (probs.length ? '<ul class="probs">' + probs.slice(0, 6).map(function (q) { return '<li>' + (q.row ? 'Row ' + q.row + ': ' : '') + esc(q.reason) + '</li>'; }).join('') + (probs.length > 6 ? '<li>and ' + (probs.length - 6) + ' more</li>' : '') + '</ul>' : '') + '</li>';
     }).join('');
     var total = reps.reduce(function (t, r) { return t + (r.problems ? r.problems.length : 0) + (r.warnings ? r.warnings.length : 0); }, 0);
-    var slips = reps.reduce(function (t, r) { return t + (r.kind === 'payslip-text' || r.kind === 'payslips' ? (r.added || 0) : 0); }, 0);
+    var slips = reps.reduce(function (t, r) { return t + (r.kind === 'payslip-text' || r.kind === 'payslips' || r.kind === 'project' ? (r.added || 0) : 0); }, 0);
     var shifts = reps.reduce(function (t, r) { return t + (r.kind === 'shifts' || r.kind === 'calendar' || r.kind === 'rota' ? (r.added || 0) : 0); }, 0);
     var sum = '<p class="read-sum">' + (state.sample ? 'Sample: ' : 'Read ') + plural(reps.length, 'file') + ': <b>' + plural(slips, 'payslip') + '</b>' + (shifts ? ' and <b>' + plural(shifts, 'shift') + '</b>' : '') + '.</p>' +
       (total ? '<p class="small muted">' + plural(total, 'row') + ' could not be used; the reasons are below. Everything else was read.</p>' : '<p class="small muted">Every row was read.</p>');
@@ -146,7 +148,7 @@
     var out = '<details class="cols"' + (open ? ' open' : '') + '><summary data-act="toggle-cols" data-file="' + esc(r.name) + '">' + (r.needsMapping ? 'Pick what each column holds' : 'Columns: ' + used + ' of ' + r.columns.length + ' used') + '</summary>';
     out += '<div class="cols-grid"><div class="field"><label class="f" for="' + fid + '-kind">This table holds</label><select id="' + fid + '-kind" data-act="table-kind" data-file="' + esc(r.name) + '">' + opts([['payslips', 'Payslips'], ['shifts', 'Shifts']], kind) + '</select></div>';
     r.columns.forEach(function (c, i) {
-      out += '<div class="field"><label class="f" for="' + fid + '-' + i + '">' + esc(c.name || 'Column ' + (i + 1)) + '</label><select id="' + fid + '-' + i + '" data-act="col-key" data-file="' + esc(r.name) + '" data-col="' + i + '">' + opts([['', 'Not used']].concat(names), c.key || '') + '</select></div>';
+      out += '<div class="field"><label class="f" for="' + fid + '-' + i + '">' + esc(c.name || 'Column ' + (i + 1)) + '</label><select id="' + fid + '-' + i + '" data-act="col-key" data-file="' + esc(r.name) + '" data-col="' + i + '" aria-label="What the column ' + esc(c.name || 'Column ' + (i + 1)) + ' holds">' + opts([['', 'Not used']].concat(names), c.key || '') + '</select></div>';
     });
     return out + '</div></details>';
   };
@@ -229,7 +231,7 @@
       fld('name', 'Name', '<input type="text" id="' + pid + 'name" data-jobfield="name" value="' + esc(j.name) + '">') +
       fld('freq', 'Paid', '<select id="' + pid + 'freq" data-jobfield="freq">' + opts(FREQ_OPTS, j.freq) + '</select>') +
       fld('code', 'Tax code (from your latest payslip or the HMRC app)', '<input type="text" id="' + pid + 'code" data-jobfield="code" value="' + esc(j.code) + '" autocapitalize="characters">', M.explainCode(M.parseTaxCode(j.code), state.an.currentYear)[0]) +
-      fld('ni', 'NI letter', '<select id="' + pid + 'ni" data-jobfield="niLetter">' + opts(Object.keys(M.NI_LETTERS).map(function (k) { return [k, k + ': ' + M.NI_LETTER_NOTES[k]]; }), j.niLetter) + '</select>') +
+      fld('ni', 'NI letter', '<select id="' + pid + 'ni" data-jobfield="niLetter">' + opts(Object.keys(M.NI_LETTERS).map(function (k) { return [k, k + ': ' + M.NI_LETTER_NOTES[k]]; }), j.niLetter) + '</select>', 'Used when a payslip does not print its own letter; payslips that do are checked with theirs.') +
       fld('rate', 'Hourly rate (£), if paid by the hour', '<input type="text" inputmode="decimal" id="' + pid + 'rate" data-jobfield="rate" value="' + (j.rate ? (j.rate / 100).toFixed(2) : '') + '">') +
       fld('plan', 'Student loan taken here', '<select id="' + pid + 'plan" data-jobfield="plan">' + opts([['none', 'Use my details (below)']].concat(PLAN_OPTS.slice(1)), j.plan) + '</select>') +
       fld('pension', 'Workplace pension', '<select id="' + pid + 'pension" data-jobfield="pension.status">' + opts([['none', 'Not in it'], ['enrolled', 'In it']], pen.status || 'none') + '</select>') +
@@ -323,7 +325,7 @@
   V.readPanel = function (M, state, slip, job, c) {
     var out = '';
     var src = slip.source || {};
-    out += '<div class="read card ruled"><h3 class="small-h">Where it came from</h3><p class="small">' + esc(src.kind === 'text' ? 'Payslip text' : src.kind === 'csv' ? 'Table' : 'Typed in') + ': <span class="mono">' + esc(src.name || '') + (src.row ? ', row ' + src.row : '') + '</span></p>';
+    out += '<div class="read card ruled"><h3 class="small-h">Where it came from</h3><p class="small">' + esc(src.kind === 'text' ? 'Payslip text' : src.kind === 'csv' ? 'Table' : 'Typed in') + (src.kind === 'text' || src.kind === 'csv' ? ': <span class="mono">' + esc(src.name || '') + (src.row ? ', row ' + src.row : '') + '</span>' : '') + '</p>';
     var reads = (slip.read || []).filter(function (r) { return r.field !== 'niNumber'; });
     if (reads.length) {
       out += '<details class="reads-detail"><summary>What was read from each line (' + reads.length + ')</summary><ul class="read-lines">' + reads.map(function (r) {
@@ -370,7 +372,7 @@
     var u = unpaid(state);
     var out = head(3, 'hours', 'Hours worked, hours paid', 'Your shifts set against the hours on each payslip, with the minimum wage for your age and the holiday you have built up.');
     if (!p.shifts.length) out += '<div class="empty"><p>No shifts loaded yet. Drop a timesheet export or a calendar file on the Payslips step, or paste rota lines below.</p></div>';
-    else if (u.hours > 0) out += '<p class="verdict-lead bad"><span class="big num">' + M.money(u.money) + '</span> missing: ' + M.fmtHours(u.hours) + ' worked but not paid.</p>';
+    else if (u.hours > 0 || u.wage > 0) out += '<p class="verdict-lead bad">' + (u.hours > 0 ? '<span class="big num">' + M.money(u.money) + '</span> missing: ' + M.fmtHours(u.hours) + ' worked but not paid.' : '') + (u.wage > 0 ? (u.hours > 0 ? '<br>' : '') + '<span class="big num">' + M.money(u.wage) + '</span> short of the minimum wage.' : '') + '</p>';
     else out += '<p class="verdict-lead good">Every payslip with shifts loaded pays the hours you worked.</p>';
     an.jobs.forEach(function (jr) {
       var job = jr.job, h = jr.hours;
@@ -400,7 +402,7 @@
       if (noShifts.length && noShifts.length < rows.length) out += '<p class="small"><button type="button" class="link-btn" data-act="toggle-noshift" data-job="' + esc(job.id) + '" aria-expanded="' + (showAll ? 'true' : 'false') + '">' + (showAll ? 'Hide' : 'Show') + ' the ' + plural(noShifts.length, 'payslip') + ' with no shifts loaded</button></p>';
       var lg = h.holiday.ledger;
       var lyOpts = [['01-01', '1 January'], ['04-01', '1 April'], ['04-06', '6 April'], ['09-01', '1 September']];
-      if (job.started && !lyOpts.some(function (o) { return o[0] === job.started.slice(5); })) lyOpts.push([job.started.slice(5), M.niceDate(job.started, { year: false }) + ' (when you started)']);
+      if (job.started && !lyOpts.some(function (o) { return o[0] === job.started.slice(5); })) lyOpts.push([job.started.slice(5), M.niceDate(job.started, { year: false }) + ' (your first payslip loaded)']);
       if (job.leaveYearStart && !lyOpts.some(function (o) { return o[0] === job.leaveYearStart; })) lyOpts.push([job.leaveYearStart, job.leaveYearStart]);
       out += '<div class="holiday ' + esc(h.holiday.verdict) + '"><h4>Holiday ' + stamp(h.holiday.verdict, h.holiday.verdict === 'ask' ? 'Ask' : null) + '</h4>' +
         (lg ? '<p class="hol-big"><span class="num">' + esc(M.fmtHours(Math.round(lg.balance * 10) / 10)) + '</span> left</p><p class="hol-sub">' + (lg.value ? 'Worth about <b class="num">' + M.money(lg.value) + '</b>, with ' : 'With ') + plural(lg.daysLeft, 'day') + ' to take it, until ' + esc(M.niceDate(lg.end)) + '.</p>' : '') +
@@ -523,7 +525,7 @@
         return '<li><label class="check"><input type="checkbox" data-act="toggle-item" data-item="' + esc(it.id) + '" data-optional="' + (it.optional ? '1' : '') + '"' + (it.chosen ? ' checked' : '') + '> <span>' + esc(it.text) + '</span></label></li>';
       }).join('') + '</ul>';
       if (a.message) {
-        out += '<details class="msg"' + (state.ui.open['msg:' + a.id] ? ' open' : '') + '><summary data-act="toggle-msg" data-key="' + esc(a.id) + '">Read the message</summary><pre class="msg-body">' + esc((a.who === 'hmrc' ? '' : 'Subject: ' + a.message.subject + '\n\n') + a.message.body) + '</pre></details>' +
+        out += '<details class="msg"' + (state.ui.open['msg:' + a.id] ? ' open' : '') + '><summary data-act="toggle-msg" data-key="' + esc(a.id) + '">Read the message</summary><p class="small muted msg-subject">' + (a.who === 'hmrc' ? '' : 'Subject: ' + esc(a.message.subject)) + '</p><pre class="msg-body">' + esc(a.message.body) + '</pre></details>' +
           (a.short ? '<details class="msg"' + (state.ui.open['short:' + a.id] ? ' open' : '') + '><summary data-act="toggle-short" data-key="' + esc(a.id) + '">Read the short version (for WhatsApp, Teams or a staff app)</summary><pre class="msg-body">' + esc(a.short) + '</pre></details>' : '') +
           '<div class="todo-actions"><button type="button" class="btn btn-ink btn-small" data-act="copy-msg" data-id="' + esc(a.id) + '">Copy message</button>' + (a.short ? '<button type="button" class="btn btn-line btn-small" data-act="copy-short" data-id="' + esc(a.id) + '">Copy short version</button>' : '') + (a.who !== 'hmrc' ? '<button type="button" class="btn btn-line btn-small" data-act="eml" data-id="' + esc(a.id) + '">Download as email (.eml)</button>' : '<span class="small muted">HMRC takes this through the app, your online account or by phone, not email.</span>') +
           '<label class="check small"><input type="checkbox" data-act="mark-sent" data-id="' + esc(a.id) + '"' + (sent ? ' checked' : '') + '> Sent</label></div>';

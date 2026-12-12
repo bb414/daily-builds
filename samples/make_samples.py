@@ -53,9 +53,13 @@ FERNSIDE_HOURS = [52, 48, 60, 118, 124, 66, 54, 50]  # April to November
 FERNSIDE_CODES = ["1257L", "1257L", "1257L", "1257L M1", "1257L M1", "1257L", "1257L", "1257L"]
 
 
+# Bank holidays in England and Wales that fall on a sample payday.
+BANK_HOLIDAYS = {dt.date(2026, 5, 25), dt.date(2026, 8, 31), dt.date(2026, 12, 25), dt.date(2026, 12, 28)}
+
+
 def pay_day(year, month, day=25):
     d = dt.date(year, month, day)
-    while d.weekday() >= 5:  # roll back to Friday
+    while d.weekday() >= 5 or d in BANK_HOLIDAYS:  # roll back to the working day before
         d -= dt.timedelta(days=1)
     return d
 

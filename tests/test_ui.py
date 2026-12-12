@@ -129,12 +129,14 @@ class AppTest(unittest.TestCase):
                 page.click('[data-act="file"][data-kind="%s"]' % kind)
             dl = d.value
             self.assertTrue(dl.suggested_filename.endswith(ext), dl.suggested_filename)
-            text = open(dl.path(), encoding='utf-8-sig').read()
+            with open(dl.path(), encoding='utf-8-sig') as fh:
+                text = fh.read()
             self.assertGreater(len(text), 100)
         self.assertIn('Saved', page.inner_text('#done-note'))
         with page.expect_download() as d:
             page.click('[data-act="eml"]')
-        self.assertIn('Subject: Questions about my payslips', open(d.value.path(), encoding='utf-8').read())
+        with open(d.value.path(), encoding='utf-8') as fh:
+            self.assertIn('Subject: Questions about my payslips', fh.read())
         self.assertEqual(self.errors, [])
         page.close()
 

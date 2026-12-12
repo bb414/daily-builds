@@ -418,7 +418,10 @@ input.mini { width: 110px; min-height: 40px; text-align: right; padding: 6px 8px
   .opt { display: none; }
   table { font-size: 14px; }
   th, td { padding: 8px 6px; }
-  .lines .stamp .w, .ledger .stamp .w, .hours-table .stamp.ok .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .lines .stamp.ok .w, .ledger .stamp.ok .w, .hours-table .stamp.ok .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .line-btn { min-height: 44px; }
+  input.mini { min-height: 44px; }
+  .msg summary, .reads-more summary, .reads-detail summary, .cols summary, .advanced summary { min-height: 44px; }
   .picker { flex-wrap: nowrap; }
   .picker .long { display: none; }
   .picker .btn { min-width: 44px; min-height: 44px; }
@@ -473,3 +476,5 @@ input.mini { width: 110px; min-height: 40px; text-align: right; padding: 6px 8px
 }
 
 @media (max-width: 760px) { .step .n { display: none; } }
+
+.msg-subject { margin: 6px 0 0; }

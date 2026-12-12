@@ -238,7 +238,9 @@ def assemble(paths, setup_path=None, as_of=None):
         if not item['text'].strip():
             reports.append(_problem_report(item['name'], 'The file is empty.'))
             continue
-        rep = import_file(project, {'name': item['name'], 'text': item['text']}, {'asOf': project['settings']['asOf']})
+        chosen = (setup or {}).get('columns') or {}
+        rep = import_file(project, {'name': item['name'], 'text': item['text']},
+                          {'asOf': project['settings']['asOf'], 'columns': chosen.get(item['name'])})
         if item.get('page'):
             rep['name'] = item['name'] + ' (page ' + str(item['page']) + ')'
         reports.append(rep)

@@ -31,6 +31,11 @@ def read(rel):
         return f.read()
 
 
+def _read(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+
 def load_pdf_maker():
     spec = importlib.util.spec_from_file_location('make_pdf_sample', os.path.join(ROOT, 'samples', 'make_pdf_sample.py'))
     module = importlib.util.module_from_spec(spec)
@@ -454,7 +459,7 @@ class TablesTest(unittest.TestCase):
         rep = M.import_file(project, {'name': 'northgate-payslips-by-hand.csv',
                                       'text': read('samples/messy/northgate-payslips-by-hand.csv')})
         self.assertEqual((rep['kind'], rep['added'], rep['duplicates']), ('payslips', 14, 1))
-        self.assertEqual(project['jobs'][0]['name'], 'Northgate')
+        self.assertEqual(project['jobs'][0]['name'], 'Northgate Tap Room')  # from the title row
         self.assertEqual((project['jobs'][0]['freq'], project['jobs'][0]['code']), ('weekly', 'BR'))
 
     def test_long_layout_and_unreadable_cells(self):
@@ -645,8 +650,12 @@ class ProjectTest(unittest.TestCase):
 
     def test_load_errors(self):
         self.assertEqual(M.load_project('{nope')['error'], 'This file is not a Paid right project (it is not valid JSON).')
-        self.assertEqual(M.load_project('{"jobs": []}')['error'],
+        self.assertEqual(M.load_project('{"payslips": []}')['error'],
                          'This file is not a Paid right project (no jobs or payslips in it).')
+        # A setup file (jobs and about you, no payslips yet) opens as an empty project.
+        setup = M.load_project('{"person": {"name": "A. Tester"}, "jobs": [{"name": "Harbour Cafe", "code": "1257L"}]}')
+        self.assertEqual(setup['project']['jobs'][0]['name'], 'Harbour Cafe')
+        self.assertEqual(setup['project']['payslips'], [])
         self.assertEqual(M.load_project('\ufeff{"jobs": [], "payslips": []}')['project']['jobs'], [])
 
 
@@ -1049,12 +1058,12 @@ class CliTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertEqual(sorted(os.listdir(out)), ['hmrc.txt', 'payroll-northgate-tap-room-short.txt',
                                                        'payroll-northgate-tap-room.eml'])
-            eml = open(os.path.join(out, 'payroll-northgate-tap-room.eml'), encoding='utf-8').read()
+            eml = _read(os.path.join(out, 'payroll-northgate-tap-room.eml'))
             self.assertIn('Subject: Questions about my payslips', eml)
             self.assertIn('   My shifts:', eml)
-            short = open(os.path.join(out, 'payroll-northgate-tap-room-short.txt'), encoding='utf-8').read()
+            short = _read(os.path.join(out, 'payroll-northgate-tap-room-short.txt'))
             self.assertTrue(short.startswith('Hi, 3 quick questions about my pay at Northgate Tap Room:'))
-            self.assertIn('931L', open(os.path.join(out, 'hmrc.txt'), encoding='utf-8').read())
+            self.assertIn('931L', _read(os.path.join(out, 'hmrc.txt')))
 
     def test_next(self):
         code, out, _ = run_cli('next', os.path.join(ROOT, 'samples', 'payslips'), os.path.join(ROOT, 'samples', 'shifts'),
@@ -1144,6 +1153,98 @@ class CliTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0)
         for command in ('check', 'payday', 'tables', 'merge', 'report', 'pdf'):
             self.assertIn(command, res.stdout)
+
+
+class AuditTest(unittest.TestCase):
+    """The same cases as tests/test_audit.js: what the fresh-eyes review found."""
+    HARBOUR = '\n'.join([
+        'Harbour Cafe Ltd',
+        'Name            Payroll No   Pay Date     Tax Code   NI Letter   Tax Period',
+        'A Tester        40117        28/11/2026   1257L      A           9',
+        'Basic Pay       160.00 hrs @ 12.71                2,033.60',
+        'PAYE Tax                                            239.20',
+        'National Insurance                                   78.84',
+        'Net Pay                                           1,715.56'])
+
+    def from_csv(self, csv, person=None):
+        p = M.empty_project()
+        p['person'].update(person or {})
+        M.import_file(p, {'name': 'harbour.csv', 'text': csv})
+        return p, M.analyse(p, {'asOf': '2026-12-12'})
+
+    def test_header_with_extra_column(self):
+        s = M.parse_payslip_text(self.HARBOUR, {})
+        self.assertEqual([s['payDate'], s['code'], s['period'], s['niLetter'], s['employer']],
+                         ['2026-11-28', '1257L', 9, 'A', 'Harbour Cafe Ltd'])
+
+    def test_period_from_pay_date(self):
+        p = M.empty_project()
+        M.import_file(p, {'name': 'harbour.txt', 'text': self.HARBOUR})
+        chk = M.analyse(p, {'asOf': '2026-12-12'})['slips'][p['payslips'][0]['id']]
+        self.assertTrue(any('prints month 9, but a payment on 28 Nov 2026 falls in month 8' in n for n in chk['notes']))
+
+    def test_breaks_in_words(self):
+        got = M.parse_rota_text('Mon 7 Dec 9:00-17:00 (1 hr break) Lantern')['shifts']
+        self.assertEqual([[s['hours'], s['breakMins'], s['employer']] for s in got], [[7, 60, 'Lantern']])
+        self.assertEqual([M.parse_break('break 45'), M.parse_break('0.5 h break'), M.parse_break('no break')], [45, 30, None])
+
+    def test_paydays(self):
+        self.assertEqual(M.payday_pattern(['2026-09-25', '2026-10-30', '2026-11-27']), {'kind': 'last-friday'})
+        self.assertEqual(M.payday_pattern(['2026-09-30', '2026-10-30', '2026-11-30']), {'kind': 'last-working-day'})
+        self.assertEqual(M.payday_pattern(['2026-09-15', '2026-10-15', '2026-11-13']), {'kind': 'day', 'day': 15})
+        self.assertEqual(M.next_paydays('2026-11-27', 'monthly', '2027-03-31', ['2026-09-25', '2026-10-30', '2026-11-27']),
+                         ['2026-12-24', '2027-01-29', '2027-02-26', '2027-03-25'])
+        self.assertEqual(M.next_paydays('2026-12-18', 'weekly', '2027-01-08'), ['2026-12-24', '2026-12-31', '2027-01-08'])
+
+    def test_no_code(self):
+        p, an = self.from_csv('Pay date,Employer,Hours,Rate,Gross pay,Tax,NI,Net pay\n'
+                              '27/11/2026,Harbour Cafe,40,12.71,508.40,0,0,508.40\n')
+        self.assertEqual(p['jobs'][0]['code'], '')
+        self.assertEqual([f['kind'] for f in an['years'][an['currentYear']]['findings']], ['no-code'])
+
+    def test_age_not_set(self):
+        p, an = self.from_csv('Pay date,Employer,Tax code,Hours,Rate,Gross pay,Tax,NI,Net pay\n'
+                              '27/11/2026,Harbour Cafe,1257L,40,11.00,440.00,0,0,440.00\n')
+        pay = [l for l in an['slips'][p['payslips'][0]['id']]['lines'] if l['key'] == 'pay'][0]
+        self.assertEqual(pay['verdict'], 'ok')
+        self.assertIn('Add your date of birth', ' '.join(pay['explain']))
+        p, an = self.from_csv('Pay date,Employer,Tax code,Hours,Rate,Gross pay,Tax,NI,Net pay\n'
+                              '27/11/2026,Harbour Cafe,1257L,40,7.00,280.00,0,0,280.00\n')
+        pay = [l for l in an['slips'][p['payslips'][0]['id']]['lines'] if l['key'] == 'pay'][0]
+        self.assertEqual(pay['verdict'], 'differs')
+        self.assertIn('below every minimum wage rate', ' '.join(pay['explain']))
+
+    def test_gross_only_and_loan(self):
+        p, an = self.from_csv('Pay date,Employer,Tax code,Gross pay,Tax,NI,Student loan,Net pay\n'
+                              '27/11/2026,Harbour Cafe,1257L,2500.00,0,0,40.00,2460.00\n', {'loanPlan': 'plan2'})
+        lines = an['slips'][p['payslips'][0]['id']]['lines']
+        self.assertEqual([l for l in lines if l['key'] == 'pay'][0]['verdict'], 'info')
+        payroll = [a for a in an['actions'] if a['who'] == 'payroll'][0]
+        loan = [i for i in payroll['items'] if i['kind'] == 'loan'][0]
+        self.assertIn('student loan £40.00 taken, but £4.00 looks right', loan['text'])
+
+    def test_refund_next(self):
+        _, an = self.from_csv('Pay date,Employer,Tax code,Gross pay,Taxable pay to date,Tax,Tax paid to date,NI,Net pay\n'
+                              '27/11/2026,Harbour Cafe,1257L,400.00,10000.00,80.00,1200.00,0,320.00\n')
+        self.assertEqual(an['next'][0]['payDate'], '2026-12-24')
+        self.assertLess(an['next'][0]['tax'], 0)
+        self.assertIn('The tax is a refund of', ' '.join(an['next'][0]['notes']))
+
+    def test_setup_columns(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'my-payslips.csv'), 'w', encoding='utf-8') as f:
+                f.write('When,Ref,Before,HMRC,Nat Ins,Banked\n27/11/2026,x1,508.40,0,0,508.40\n')
+            with open(os.path.join(d, 'setup.json'), 'w', encoding='utf-8') as f:
+                json.dump({'person': {'name': 'A. Tester'}, 'jobs': [{'name': 'Harbour Cafe', 'code': '1257L'}],
+                           'columns': {'my-payslips.csv': ['payDate', None, 'gross', 'tax', 'ni', 'net']}}, f)
+            built = inputs.assemble([os.path.join(d, 'my-payslips.csv')], os.path.join(d, 'setup.json'), '2026-12-12')
+        slips = built['project']['payslips']
+        self.assertEqual([(s['payDate'], s['totals']['net']) for s in slips], [('2026-11-27', 50840)])
+
+    def test_setup_file_opens(self):
+        r = M.load_project(json.dumps({'person': {'name': 'A. Tester'}, 'jobs': [{'name': 'Harbour Cafe', 'code': '1257L'}]}))
+        self.assertEqual([j['name'] + ' ' + j['code'] for j in r['project']['jobs']], ['Harbour Cafe 1257L'])
+        self.assertEqual(r['project']['payslips'], [])
 
 
 class HouseStyleTest(unittest.TestCase):

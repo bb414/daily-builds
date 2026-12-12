@@ -91,7 +91,8 @@ def reminders(project, an):
         last = dated[-1] if dated else None
         if not last or jr['job'].get('stopped'):
             continue
-        days = [d for d in next_paydays(last['payDate'], jr['job'].get('freq'), add_days(as_of, 70)) if d > as_of]
+        days = [d for d in next_paydays(last['payDate'], jr['job'].get('freq'), add_days(as_of, 70),
+                                        [s.get('payDate') for s in jr['slips']]) if d > as_of]
         for d in days[:3 if jr['job'].get('freq') == 'monthly' else 6]:
             nx = next((n for n in an.get('next') or [] if n['jobId'] == jr['job']['id'] and n['payDate'] == d), None)
             expect = ('Paid right expects about ' + money(nx['net']) + ' take-home (' + money(nx['gross']) + ' gross, '

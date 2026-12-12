@@ -30,13 +30,13 @@ Open `app/index.html` and press **Check your own payslips**. Drop files on the s
 
 | What | Where it usually comes from | What it reads |
 |------|------------------------------|---------------|
-| **Payslip text** | Open the payslip PDF, select all, copy, paste (or save it as a `.txt` file) | Labels in any order and layout: "Tax code", "NI letter", "Pay date", "Tax period: Month 8", "Basic hours 52.00 11.40 592.80", "PAYE tax", "Student loan", "Taxable pay to date", year-to-date columns, header rows with values on the line below, period dates such as "16 Oct 2026 to 15 Nov 2026", refunds shown as minus figures. A National Insurance number is noticed and ignored; it is never kept. |
-| **Payslip tables** | A payroll portal's export, or your own spreadsheet saved as CSV or TSV | One row per payslip, or one row per payslip line (description and amount). Column names do not have to match; title rows, blank rows, totals rows, `£` signs, commas inside quotes, a byte order mark, UK, ISO and US dates and Excel date numbers are handled. Unreadable rows are listed with the reason, duplicates are skipped, and if the columns cannot be guessed you pick what each one holds. |
-| **Shifts** | A rota or clocking app's timesheet export (CSV), your phone calendar (`.ics`), or rota lines you paste such as `Fri 20 Nov 18:00-00:30 (30 min break)` | Dates, start and end times (including overnight shifts and times like `6pm` or `9-5pm`), breaks in minutes or hours, total hours, and the employer or place so shifts land in the right job. Declined or cancelled shifts and personal calendar entries are left out. |
+| **Payslip text** | Open the payslip PDF, select all, copy, paste (or save it as a `.txt` file) | Labels in any order and layout: "Tax code", "NI letter", "Pay date", "Tax period: Month 8", "Basic hours 52.00 11.40 592.80", "PAYE tax", "Student loan", "Taxable pay to date", year-to-date columns, header rows with values on the line below (even with extra columns such as a payroll number), period dates such as "16 Oct 2026 to 15 Nov 2026", refunds shown as minus figures. The tax week or month is worked out from the pay date, with a note when the payslip prints a different one. A National Insurance number is noticed and ignored; it is never kept. |
+| **Payslip tables** | A payroll portal's export, or your own spreadsheet saved as CSV or TSV | One row per payslip, or one row per payslip line (description and amount). Column names do not have to match; title rows, blank rows, totals rows, `£` signs, commas inside quotes, a byte order mark, UK, ISO and US dates and Excel date numbers are handled. Unreadable rows are listed with the reason, columns it does not use are named, duplicates are skipped, and if the columns cannot be guessed you pick what each one holds. |
+| **Shifts** | A rota or clocking app's timesheet export (CSV), your phone calendar (`.ics`), or rota lines you paste such as `Fri 20 Nov 18:00-00:30 (30 min break)` | Dates, start and end times (including overnight shifts and times like `6pm` or `9-5pm`), breaks in minutes or hours ("30 min break", "(1 hr break)", "break 45"), total hours, and the employer or place so shifts land in the right job. Declined or cancelled shifts and personal calendar entries are left out. |
 | **Earlier jobs** | A P45 from a job you left this tax year | "Total pay to date" and "Total tax to date", typed on the Tax year step. |
 | **Saved checks** | A `.json` file saved from Paid right | Everything you loaded and changed, to carry on next payday. |
 
-Templates are on the Payslips step and in `samples/templates/`. Tell it a little about yourself (date of birth for the minimum wage band, where you live for Scottish rates, whether you are studying, your loan plan) and about each job (pay frequency, code, NI letter, hourly rate, pension, how pay periods line up with paydays, and when your holiday year starts). Every setting starts at a sensible default.
+Templates are on the Payslips step and in `samples/templates/`. Tell it a little about yourself (date of birth for the minimum wage band, where you live for Scottish rates, whether you are studying, your loan plan) and about each job (pay frequency, code, NI letter, hourly rate, pension, how pay periods line up with paydays, and when your holiday year starts). Every setting starts at a sensible default; without a date of birth, the minimum wage check uses the lowest rate and says when your age would make a difference.
 
 ### What you get back
 
@@ -56,7 +56,7 @@ On those 22 payslips and 73 shifts, Paid right finds:
 - **£692.93 too much tax by April:** on £15,873.36 expected for the year, the tax due is £660.67, but at this rate the codes will take £1,353.60, because the bar taxes every pound at 20% while about £3,465 of allowance goes unused at the leisure centre. The codes to ask HMRC for are **931L** at the leisure centre and **326L** at the bar. If Jordan stopped working now, about £645.20 would be owed back.
 - **Holiday:** about 33.5 hours (about £385) built up at the bar with none on any payslip, and only 19 days of the holiday year left; about 62.8 hours (about £715) at the leisure centre, whose holiday year runs to 31 March.
 - **Questions to ask:** a £12.40 "Staff tab" deduction, how holiday is recorded, and (optionally) how to join the workplace pension.
-- **Next payslips:** about £105.85 take-home from the bar on 18 December (so far) and about £342.00 from the leisure centre on 25 December.
+- **Next payslips:** about £105.85 take-home from the bar on 18 December (so far) and about £342.00 from the leisure centre on 24 December (its usual payday, the 25th, is Christmas Day).
 
 ![Your payslips: the slot to drop files on, what was read from each file, the two jobs and every payslip with its result](docs/02-payslips.png)
 
@@ -100,10 +100,10 @@ Exit codes are 0 when nothing needs raising, 1 when something does and 2 for a u
 
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
-| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 4,200: model 2,340, views 550, interface 530, styles 480, illustration 210, page 80 | The whole job on one page: reading files, the checks, hours, the year, messages and files to take away |
-| Companion (`companion/`) | Python (standard library) | 6,100 | The same model, line for line, plus PDF payslips, folders, the payday routine, tax tables, merging, the next-payslip forecast, message files and the whole-history report |
-| Tests (`tests/`) | JavaScript and Python | 2,500: 700 JavaScript, 1,800 Python | Rules, readers, the sample, both versions agreeing, the command line and the app in a real browser |
-| Build and samples (`tools/`, `samples/`) | JavaScript and Python | 640 | Building the single file, the README screenshots and the seeded sample files |
+| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 4,300: model 2,460, views 550, interface 540, styles 480, illustration 210, page 80 | The whole job on one page: reading files, the checks, hours, the year, messages and files to take away |
+| Companion (`companion/`) | Python (standard library) | 6,300 | The same model, line for line, plus PDF payslips, folders, the payday routine, tax tables, merging, the next-payslip forecast, message files and the whole-history report |
+| Tests (`tests/`) | JavaScript and Python | 2,650: 790 JavaScript, 1,860 Python | Rules, readers, the sample, both versions agreeing, the command line and the app in a real browser |
+| Build and samples (`tools/`, `samples/`) | JavaScript and Python | 650 | Building the single file, the README screenshots and the seeded sample files |
 
 ## How it works
 
@@ -112,6 +112,7 @@ Exit codes are 0 when nothing needs raising, 1 when something does and 2 for a u
 - **NI, loans and pension** are worked out per payday as payroll does: NI per pay period with half a penny rounding down, loans at 9% or 6% above the period threshold rounded down to the pound, pension on qualifying earnings, all pay or basic pay, under net pay, relief at source or salary sacrifice.
 - **Likely reasons.** When a line differs, the model tries the usual explanations (the code on a different basis, the emergency code, BR, 0T, D0, Scottish rates, the next or previous period, other NI letters, frequencies and years, other loan plans, other pension rates) and names the first one that reproduces the figure on the payslip.
 - **Hours** are matched to each payslip's pay period (from the dates on it, or from the job's pay pattern), and pay for minimum wage purposes counts basic pay and overtime at the basic rate, less deductions for things needed for the job. Holiday for irregular hours builds up at 12.07% of hours worked in the holiday year.
+- **Paydays** follow each employer's pattern (a day of the month, the last Friday or the last working day) and move to the working day before a weekend or a bank holiday in England and Wales, for the next-payslip forecast, the reminders and the year.
 - **The year** carries each job forward to 5 April at its recent average pay (editable) on its current code, and sets the total against the year's tax on all the income. When the allowance is in the wrong place, it suggests a split that gives each job about what it will earn.
 - **Both versions agree:** `tests/test_parity.py` runs the browser app's model in Node.js and the Python port on the same files (the sample and a set of awkward cases) and requires identical results, down to the CSV, calendar and message text.
 

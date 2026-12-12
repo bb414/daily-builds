@@ -789,9 +789,20 @@
       var restAfterLabels = line; labs.slice().reverse().forEach(function (h) { restAfterLabels = restAfterLabels.slice(0, h.start) + ' '.repeat(h.end - h.start) + restAfterLabels.slice(h.end); });
       if (metaOnly && !/[0-9]/.test(restAfterLabels) && li + 1 < lines.length) {
         var next = lines[li + 1];
-        var cells = next.split(/\t|\s{2,}|\s*\|\s*/).map(clean).filter(Boolean);
+        var cells = splitCells(next);
         if (cells.length === labs.length) {
-          labs.forEach(function (h, k) { applyMeta(slip, h.lab.field, cells[k], next, h.text, note); });
+          labs.forEach(function (h, k) { applyMeta(slip, h.lab.field, cells[k].text, next, h.text, note); });
+          li++; continue;
+        }
+        if (cells.length > 1 && !findLabels(next).some(function (h) { return h.lab.group === 'meta'; })) {
+          /* More or fewer columns than labels (for example an unlabelled name column):
+             give each label the value that starts nearest to it. */
+          var taken = {};
+          labs.forEach(function (h) {
+            var best = -1, bd = 1e9;
+            cells.forEach(function (c, k) { var d = Math.abs(c.start - h.start); if (!taken[k] && d < bd) { bd = d; best = k; } });
+            if (best >= 0 && bd <= 12) { taken[best] = true; applyMeta(slip, h.lab.field, cells[best].text, next, h.text, note); }
+          });
           li++; continue;
         }
       }
@@ -802,7 +813,7 @@
         if (lab.group === 'skip') { if (lab.field === 'niNumber') note('niNumber', '(ignored)', 'National Insurance number found and ignored: it is not needed and is not kept.', h.text); return; }
         if (lab.group === 'meta') {
           var val = clean(seg);
-          if (!val && li + 1 < lines.length && !findLabels(lines[li + 1]).length) val = clean(lines[li + 1]);
+          if (!val && li + 1 < lines.length && !findLabels(lines[li + 1]).length && splitCells(lines[li + 1]).length === 1) val = clean(lines[li + 1]);
           applyMeta(slip, lab.field, val, line, h.text, note);
           return;
         }
@@ -856,6 +867,14 @@
     return slip;
   }
   M.parsePayslipText = parsePayslipText;
+
+  /* Cells of a line laid out in columns (tabs, two or more spaces or bars), with where each starts. */
+  function splitCells(line) {
+    var out = [], re = /[^\t |]+(?: [^\t |]+)*/g, m;
+    while ((m = re.exec(line))) out.push({ text: m[0], start: m.index });
+    return out;
+  }
+  M.splitCells = splitCells;
 
   function applyMeta(slip, field, val, line, label, note) {
     if (!val) return;
@@ -922,13 +941,13 @@
   /* one row per payslip line)                                           */
   /* ------------------------------------------------------------------ */
   var COLS = [
-    ['payDate', /^(pay(ment)?\s*date|date\s*paid|paid\s*(on|date)|process(ed)?\s*date|date)$/],
+    ['payDate', /^(pay(ment)?\s*date|date\s*paid|paid\s*(on|date)|process(ed)?\s*date|date|date\s*of\s*payment|pay\s*day|paid)$/],
     ['employer', /^(employer|company|organisation|organization|business|job|workplace|employer\s*name|site)$/],
     ['period', /^(tax\s*)?(period|week|month|wk|mth|period\s*no\.?|tax\s*period|week\s*no\.?|month\s*no\.?)$/],
-    ['periodEnd', /^(period\s*end(ing)?|week\s*ending|w\/e|period\s*to)$/],
+    ['periodEnd', /^(period\s*end(ing)?(\s*date)?|(week|wk)\s*end(ing)?|w\/e(\s*date)?|period\s*to)$/],
     ['periodStart', /^(period\s*start|period\s*from|week\s*start(ing)?)$/],
     ['freq', /^(pay\s*)?(frequency|freq|basis)$/],
-    ['code', /^tax\s*code$/],
+    ['code', /^(tax\s*(code|cd)|code)$/],
     ['niLetter', /^(ni|nic)\s*(letter|category|cat|table)$/],
     ['hours', /^(hours(\s*paid|\s*worked)?|basic\s*hours|units|hrs|qty)$/],
     ['rate', /^(rate|hourly\s*rate|rate\s*per\s*hour|basic\s*rate|pay\s*rate)$/],
@@ -941,20 +960,20 @@
     ['ssp', /^(ssp|statutory\s*sick\s*pay|sick\s*pay)$/],
     ['otherPay', /^(other\s*pay|other\s*earnings|additions?|adjustments?)$/],
     ['sacrifice', /^(salary\s*sacrifice|sacrifice)$/],
-    ['gross', /^(gross(\s*pay)?|total\s*gross|total\s*pay|gross\s*earnings|total\s*payments)$/],
+    ['gross', /^(gross(\s*pay)?(\s*this\s*period)?|total\s*gross|total\s*pay|gross\s*earnings|total\s*payments|total\s*earnings)$/],
     ['taxable', /^(taxable\s*pay|taxable\s*gross|gross\s*for\s*tax)$/],
-    ['tax', /^(tax|paye|paye\s*tax|income\s*tax|tax\s*deducted)$/],
-    ['ni', /^(ni|nic|national\s*insurance|employee\s*ni|ee\s*ni|ni\s*\(ee\))$/],
-    ['sl', /^(student\s*loan|sl|student\s*loan\s*deduction)$/],
+    ['tax', /^(tax|paye|paye\s*tax|income\s*tax|tax\s*deducted|tax\s*paid|income\s*tax\s*paid)$/],
+    ['ni', /^(ni|nic|nics|national\s*insurance|employee\s*nic?|ees?\s*nic?|nic?\s*\(?ees?\)?|ees?'?\s*nic?)$/],
+    ['sl', /^(student\s*loan|sl|student\s*loan\s*(deduction|repayment)|sl\s*deduction)$/],
     ['pgl', /^(postgrad(uate)?\s*loan|pgl|pg\s*loan)$/],
     ['pension', /^(pension|employee\s*pension|ee\s*pension|pension\s*\(ee\)|pension\s*contribution)$/],
     ['erPension', /^(employer\s*pension|er\s*pension|pension\s*\(er\))$/],
     ['otherDed', /^(other\s*deductions?|deductions?\s*other|misc(ellaneous)?\s*deductions?|staff\s*tab|uniform)$/],
     ['otherDedLabel', /^(other\s*deduction\s*(description|label|for)|deduction\s*description|deduction\s*note)$/],
     ['expenses', /^(expenses|mileage|reimbursements?)$/],
-    ['net', /^(net(\s*pay)?|take\s*home(\s*pay)?|net\s*payment|amount\s*paid)$/],
-    ['ytdTaxable', /^(taxable\s*pay\s*(ytd|to\s*date)|ytd\s*taxable(\s*pay)?|gross\s*for\s*tax\s*(ytd|to\s*date))$/],
-    ['ytdTax', /^(tax\s*(paid\s*)?(ytd|to\s*date)|ytd\s*tax|paye\s*(ytd|to\s*date))$/],
+    ['net', /^(nett?(\s*pay)?(\s*this\s*period)?|take\s*home(\s*pay)?|net\s*payment|amount\s*paid)$/],
+    ['ytdTaxable', /^(taxable(\s*pay)?\s*(ytd|to\s*date|td)|ytd\s*taxable(\s*pay)?|gross\s*for\s*tax\s*(ytd|to\s*date|td))$/],
+    ['ytdTax', /^(tax\s*(paid\s*)?(ytd|to\s*date|td)|ytd\s*tax|paye\s*(ytd|to\s*date|td))$/],
     ['ytdGross', /^(gross\s*(pay\s*)?(ytd|to\s*date)|ytd\s*gross)$/],
     ['ytdNI', /^(ni\s*(ytd|to\s*date)|ytd\s*ni|employee\s*ni\s*(ytd|to\s*date))$/],
     ['element', /^(element|description|pay\s*element|item|component|payment\s*type|line|pay\s*item)$/],
@@ -997,6 +1016,12 @@
     var header = rows[hi];
     var keys = chosen ? header.map(function (h, i) { return chosen[i] || null; }) : header.map(function (h) { return headerKey(h, COLS); });
     var columns = header.map(function (h, i) { return { name: clean(h), key: keys[i] }; });
+    var unused = columns.filter(function (c) { return !c.key && c.name; }).map(function (c) { return c.name; });
+    var titleGuess = null;
+    for (var t = 0; t < hi; t++) {
+      var filled = rows[t].map(clean).filter(Boolean);
+      if (filled.length === 1 && !/\d/.test(filled[0])) { titleGuess = filled[0].replace(/\s+[-:|\u2013]\s+.*$/, '').replace(/\b(my\s+)?(payslips?|pay\s*slips?|payroll|export|history|report|statement)\b.*$/i, '').trim() || null; break; }
+    }
     if (keys.indexOf('payDate') < 0) return { slips: [], problems: [{ row: hi + 1, reason: 'No column holds the pay date. Pick it under "Columns".' }], columns: columns, headerRow: hi + 1, needsMapping: true };
     var long = keys.indexOf('element') >= 0 && keys.indexOf('amount') >= 0;
     var slips = [];
@@ -1010,7 +1035,7 @@
       if (/^(total|totals|sum|grand total)\b/i.test(clean(row[0])) || /^(total|totals)$/i.test(clean(rec.employer || ''))) { problems.push({ row: rowNo, reason: 'Totals row skipped.' }); continue; }
       var pd = parseDate(rec.payDate);
       if (!pd) { problems.push({ row: rowNo, reason: rec.payDate ? 'Pay date "' + clean(rec.payDate) + '" could not be read.' : 'No pay date.' }); continue; }
-      var emp = clean(rec.employer) || opts.employer || '';
+      var emp = clean(rec.employer) || opts.employer || titleGuess || opts.fallback || '';
       var key = emp + '|' + pd;
       var slip = long ? byKey[key] : null;
       if (!slip) {
@@ -1072,7 +1097,7 @@
     }
     slips.forEach(finishSlip);
     if (!slips.length && !problems.length) problems.push({ row: hi + 1, reason: 'The table has a header row but no payslips under it.' });
-    return { slips: slips, problems: problems, columns: columns, headerRow: hi + 1, long: long, delimiter: parsed.delimiter };
+    return { slips: slips, problems: problems, columns: columns, headerRow: hi + 1, long: long, delimiter: parsed.delimiter, unused: unused };
   }
   M.importPayslipCSV = importPayslipCSV;
 
@@ -1099,6 +1124,7 @@
     if (!s) return null;
     var m;
     if ((m = s.match(/^(\d+)\s*h(?:rs?|ours?)?\s*(?:(\d+)\s*m(?:ins?|inutes?)?)?$/))) return +m[1] * 60 + +(m[2] || 0);
+    if ((m = s.match(/^(\d*\.\d+)\s*h(?:rs?|ours?)?$/))) return Math.round(parseFloat(m[1]) * 60);
     if ((m = s.match(/^(\d+)\s*m(?:ins?|inutes?)?$/))) return +m[1];
     if ((m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/))) return +m[1] * 60 + +m[2];
     var n = parseNumber(s);
@@ -1108,6 +1134,15 @@
     return n <= 4 && /\./.test(s) ? Math.round(n * 60) : Math.round(n);
   }
   M.parseDuration = parseDuration;
+  /* A break written in a rota line or calendar entry: "30 min break", "(1 hr break)", "break 45", "break: 1h". */
+  var BREAK_RE = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b\.?\s*(?:unpaid\s*)?break|break\s*:?\s*(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)?\b/i;
+  function parseBreak(text) {
+    var m = String(text || '').match(BREAK_RE);
+    if (!m) return null;
+    var n = parseFloat(m[1] || m[3]), unit = (m[2] || m[4] || '').toLowerCase();
+    return /^h/.test(unit) ? Math.round(n * 60) : Math.round(n);
+  }
+  M.parseBreak = parseBreak;
   function fmtTime(min) { min = ((min % 1440) + 1440) % 1440; return pad2(Math.floor(min / 60)) + ':' + pad2(min % 60); }
   M.fmtTime = fmtTime;
   function fmtHours(h) { if (!isNum(h)) return ''; var r = Math.round(h * 100) / 100; return (r % 1 === 0 ? String(r) : r.toFixed(2).replace(/0$/, '')) + ' h'; }
@@ -1224,8 +1259,7 @@
       if (e.STATUS && /CANCELLED/i.test(e.STATUS.value)) { skipped++; return; }
       if (kw.length && !kw.some(function (k) { return hay.indexOf(k) >= 0; })) { skipped++; return; }
       if (!kw.length && !/shift|work|rota|clock/.test(hay)) { skipped++; return; }
-      var br = 0, bm = hay.match(/(\d{1,3})\s*(?:min(?:ute)?s?|m)\s*(?:unpaid\s*)?break|break\s*:?\s*(\d{1,3})\s*(?:min|m)?/);
-      if (bm) br = +(bm[1] || bm[2]);
+      var br = parseBreak(hay) || 0;
       var endMin = en ? en.min + (en.date > s.date ? 1440 * daysBetween(s.date, en.date) : 0) : null;
       shifts.push(makeShift({ date: s.date, start: s.min, end: endMin != null ? endMin : null, breakMins: br, employer: where || summary.replace(/\b(shift|rota)\b/ig, '').trim() || null, source: (opts.name || 'Calendar') + ': ' + (summary || 'event'), note: '' }));
     });
@@ -1264,9 +1298,8 @@
       if (en == null && /^\d{1,2}$/.test(tm[2].trim()) && +tm[2] <= 24) en = +tm[2] * 60;
       if (st == null || en == null) { problems.push({ row: i + 1, reason: 'Times in "' + l + '" could not be read.' }); return; }
       if (/pm$/i.test(tm[2].trim()) && !/am|pm/i.test(tm[1]) && st < 12 * 60 && st + 720 < en) st += 720;
-      var br = 0, bm = after.match(/(\d{1,3})\s*(?:min(?:ute)?s?|m)\b/i) || after.match(/break\s*:?\s*(\d{1,3})/i);
-      if (bm) br = +bm[1];
-      var emp = after.replace(/break\s*:?\s*\d{1,3}\s*(?:min(?:ute)?s?|m)?\b/ig, '').replace(/\(?\s*\d{1,3}\s*(?:min(?:ute)?s?|m)\b[^)]*\)?/ig, '').replace(/[()\-,]/g, ' ').replace(/\bbreak\b/ig, '').trim();
+      var br = parseBreak(after) || 0;
+      var emp = after.replace(new RegExp(BREAK_RE.source, 'ig'), ' ').replace(/[()\-,]/g, ' ').replace(/\bbreak\b/ig, '').replace(/\s+/g, ' ').trim();
       shifts.push(makeShift({ date: date, start: st, end: en, breakMins: br, employer: emp || opts.employer || null, source: 'Pasted rota line ' + (i + 1) }));
     });
     return { shifts: shifts, problems: problems };
@@ -1348,7 +1381,14 @@
       j.freq = guessFreq(mine);
       j.payLag = j.freq === 'monthly' ? 0 : 5;
       var last = mine[mine.length - 1];
-      if (last && last.code && parseTaxCode(last.code).valid) j.code = parseTaxCode(last.code).canonical;
+      var withCode = mine.filter(function (s) { return s.code && parseTaxCode(s.code).valid; });
+      j.code = withCode.length ? parseTaxCode(withCode[withCode.length - 1].code).canonical : '';
+      var ends = mine.filter(function (s) { return s.periodEnd && s.payDate; });
+      if (ends.length) {
+        var e0 = ends[ends.length - 1];
+        if (j.freq === 'monthly') { var dEnd = +e0.periodEnd.slice(8, 10); if (addDays(e0.periodEnd, 1).slice(8, 10) !== '01') j.monthBasis = 'cutoff:' + dEnd; }
+        else j.payLag = Math.max(0, daysBetween(e0.periodEnd, e0.payDate));
+      }
       if (last && last.niLetter) j.niLetter = last.niLetter;
       var basic = mine.map(function (s) { var b = s.items.filter(function (i) { return i.type === 'basic' && i.rate; })[0]; return b && b.rate; }).filter(Boolean);
       if (basic.length) j.rate = basic[basic.length - 1];
@@ -1377,6 +1417,13 @@
     });
     project.payslips = before.concat(fresh);
     created.forEach(function (j) { if (!project.payslips.some(function (s) { return s.jobId === j.id; })) project.jobs = project.jobs.filter(function (x) { return x !== j; }); });
+    var touched = {};
+    fresh.forEach(function (s) { touched[s.jobId] = true; });
+    project.jobs.forEach(function (j) {
+      if (!touched[j.id] || created.indexOf(j) >= 0) return;
+      var coded = project.payslips.filter(function (s) { return s.jobId === j.id && s.payDate && s.code && parseTaxCode(s.code).valid; }).sort(function (a, b) { return a.payDate < b.payDate ? -1 : 1; });
+      if (coded.length) j.code = parseTaxCode(coded[coded.length - 1].code).canonical;
+    });
     return { added: fresh, duplicates: dups, createdJobs: created };
   }
   M.addSlips = addSlips;
@@ -1440,8 +1487,8 @@
       if (r1.duplicates.length) rep.problems.push({ row: 0, reason: 'Already loaded (same job, pay date and amounts): skipped.' });
     } else if (kind === 'payslips' || kind === 'unknown-table') {
       if (kind === 'unknown-table') rep.kind = kind = 'payslips';
-      var res = importPayslipCSV(file.text, { name: file.name, employer: opts.employer || guess, columns: opts.columns });
-      rep.needsMapping = !!res.needsMapping; rep.headerRow = res.headerRow;
+      var res = importPayslipCSV(file.text, { name: file.name, employer: opts.employer || null, fallback: guess, columns: opts.columns });
+      rep.needsMapping = !!res.needsMapping; rep.headerRow = res.headerRow; rep.unused = res.unused || [];
       var r2 = addSlips(project, res.slips, jobId);
       rep.added = r2.added.length; rep.duplicates = r2.duplicates.length; rep.jobs = r2.createdJobs; rep.problems = res.problems.slice(); rep.columns = res.columns; rep.slips = r2.added;
       r2.duplicates.forEach(function (d) { rep.problems.push({ row: d.slip.source && d.slip.source.row || 0, reason: 'Duplicate of the payslip paid on ' + niceDate(d.slip.payDate) + ': skipped.' }); });
@@ -1472,7 +1519,8 @@
       p.jobs = (setup.jobs || []).map(function (j) { return newJob(j); });
       p.settings = Object.assign(p.settings, setup.settings || {});
     }
-    var reports = files.map(function (f) { return importFile(p, f, { asOf: p.settings.asOf }); });
+    var chosen = (setup && setup.columns) || {};
+    var reports = files.map(function (f) { return importFile(p, f, { asOf: p.settings.asOf, columns: chosen[f.name] || null }); });
     return { project: p, reports: reports };
   }
   M.buildProject = buildProject;
@@ -1549,7 +1597,8 @@
     var lines = [], notes = [];
     var known = !!RATES[yearKey];
     var freq = slipFreq(slip, job);
-    var period = slipPeriod(slip, job);
+    var period = slip.payDate ? periodFor(freq, slip.payDate) : slipPeriod(slip, job);
+    var printedPeriod = slip.period;
     var gross = slipGross(slip);
     var taxable = slipTaxable(slip, job);
     var codeText = slip.code || job.code;
@@ -1573,9 +1622,18 @@
     var basicRate = basicItems.length && basicItems[0].rate ? basicItems[0].rate : null;
     if (job.rate && basicRate && Math.abs(job.rate - basicRate) > 0) payNotes.push('Basic rate on the payslip is ' + money(basicRate) + ' an hour; your job settings say ' + money(job.rate) + '.');
     var nmw = nmwRate((slipPeriodDates(slip, job) || {}).start || slip.payDate, age, job.apprentice);
-    if (basicRate && basicRate < nmw.rate) { payOk = false; payNotes.push('The hourly rate of ' + money(basicRate) + ' is below the minimum wage of ' + money(nmw.rate) + ' for your age group (' + nmw.band + ') from ' + niceDate(nmw.from) + '.'); }
-    add({ key: 'pay', label: 'Pay lines', shown: gross, expected: payExpected, explain: payNotes.length ? payNotes : ['Each pay line adds up (hours × rate where both are shown).'], verdict: payOk ? (gross == null ? 'info' : verdictFor(gross, payExpected)) : 'differs' });
+    if (basicRate && basicRate < nmw.rate) {
+      if (age == null) {
+        var low = nmwRate((slipPeriodDates(slip, job) || {}).start || slip.payDate, 17, false);
+        if (basicRate < low.rate) { payOk = false; payNotes.push('The hourly rate of ' + money(basicRate) + ' is below every minimum wage rate (the lowest, for under-18s and apprentices, is ' + money(low.rate) + ').'); }
+        else payNotes.push('The hourly rate of ' + money(basicRate) + ' is below the ' + money(nmw.rate) + ' minimum wage for people aged 21 and over. Add your date of birth under About you to check it for your age.');
+      } else { payOk = false; payNotes.push('The hourly rate of ' + money(basicRate) + ' is below the minimum wage of ' + money(nmw.rate) + ' for your age group (' + nmw.band + ') from ' + niceDate(nmw.from) + '.'); }
+    }
+    var noLines = !slip.items.some(function (i) { return i.group === 'pay'; });
+    if (noLines) add({ key: 'pay', label: 'Pay lines', shown: gross, expected: null, explain: payNotes.concat(['Only the total gross pay is shown, so there are no pay lines to add up.']), verdict: payOk ? 'info' : 'differs' });
+    else add({ key: 'pay', label: 'Pay lines', shown: gross, expected: payExpected, explain: payNotes.length ? payNotes : ['Each pay line adds up (hours × rate where both are shown).'], verdict: payOk ? (gross == null ? 'info' : verdictFor(gross, payExpected)) : 'differs' });
 
+    if (printedPeriod && period && printedPeriod !== period) notes.push('The payslip prints ' + (freq === 'monthly' ? 'month ' : 'week ') + printedPeriod + ', but a payment on ' + niceDate(slip.payDate) + ' falls in ' + (freq === 'monthly' ? 'month ' : 'week ') + period + ' of the tax year, which is what PAYE uses. The check uses ' + period + '.');
     /* Gross */
     if (slip.totals.gross != null && slip.sums.pay != null && Math.abs(slip.totals.gross - slip.sums.pay) > TOL_OK) {
       notes.push('Gross pay printed (' + money(slip.totals.gross) + ') is not the sum of the pay lines (' + money(slip.sums.pay) + ').');
@@ -1786,7 +1844,8 @@
       else if (paid == null && worked != null) { row.explain.push('The payslip does not show hours, so they cannot be compared.'); }
       /* Minimum wage for the pay reference period */
       var age = person && person.dob ? ageOn(person.dob, pdts.start) : null;
-      var nm = nmwRate(pdts.start, age, job.apprentice);
+      var nm = nmwRate(pdts.start, age == null ? 17 : age, job.apprentice);
+      var nmUnknown = age == null;
       var hrs = worked != null ? worked : paid;
       var counted = 0;
       slip.items.forEach(function (i) {
@@ -1797,7 +1856,8 @@
       var workDeds = slip.items.filter(function (i) { return i.group === 'ded' && i.type === 'other' && ((job.deductionKinds || {})[lc(i.label)] === 'work' || (!(job.deductionKinds || {})[lc(i.label)] && /uniform|shortage|breakage|equipment/i.test(i.label))); });
       var wd = workDeds.reduce(function (t, i) { return t + i.amount; }, 0);
       counted -= wd;
-      row.nmw = { rate: nm.rate, band: nm.band, hours: hrs, counted: counted, perHour: hrs ? Math.floor(counted / hrs) : null, short: null, workDeductions: wd };
+      row.nmw = { rate: nm.rate, band: nmUnknown ? 'age not set, so the lowest rate is used' : nm.band, hours: hrs, counted: counted, perHour: hrs ? Math.floor(counted / hrs) : null, short: null, workDeductions: wd, ageUnknown: nmUnknown };
+      if (nmUnknown && hrs && counted < Math.round(nmwRate(pdts.start, 21, false).rate * hrs)) row.explain.push('Add your date of birth under About you: the minimum wage for this pay (' + money(Math.floor(counted / hrs)) + ' an hour) depends on your age.');
       if (hrs) {
         var need = Math.round(nm.rate * hrs);
         var withOwed = counted + (row.owed && row.gap > 0 ? row.owed : 0);
@@ -1891,11 +1951,16 @@
     var slips = project.payslips.filter(function (s) { return s.jobId === job.id && s.payDate; }).sort(function (a, b) { return a.payDate < b.payDate ? -1 : 1; });
     var last = slips[slips.length - 1];
     if (!last || job.stopped) return null;
-    var dates = nextPaydays(last.payDate, job.freq, addDays(asOf || last.payDate, 400));
+    var dates = nextPaydays(last.payDate, job.freq, addDays(asOf || last.payDate, 400), slips.map(function (s) { return s.payDate; }));
     var payDate = dates.filter(function (d) { return d > last.payDate; })[0];
     if (!payDate) return null;
     var pseudo = { payDate: payDate, totals: {}, items: [], ytd: {} };
     var pd = slipPeriodDates(pseudo, job);
+    if (last.periodEnd) {
+      /* The payslips print their own dates: the next period starts the day after the last one ended. */
+      var fq = FREQ[job.freq] || FREQ.monthly;
+      pd = { start: addDays(last.periodEnd, 1), end: fq.base === 'm' ? addMonths(last.periodEnd, 1) : addDays(last.periodEnd, 7 * fq.weeks) };
+    }
     var shifts = project.shifts.filter(function (s) { return s.jobId === job.id && s.date >= pd.start && s.date <= pd.end; });
     var hours = shifts.reduce(function (t, s) { return t + (s.hours || 0); }, 0);
     var basic = last.items.filter(function (i) { return i.type === 'basic' && i.rate; })[0];
@@ -1932,6 +1997,7 @@
     var plan = job.plan && job.plan !== 'none' ? job.plan : (person.loanPlan || 'none');
     var sl = plan !== 'none' && !person.studying ? (loanDeduction({ pay: gross, plan: plan, freq: job.freq, yearKey: yk }).amount || 0) : 0;
     var net = gross - tax - ni - sl - pen.amount;
+    if (tax < 0) notes.push('The tax is a refund of ' + money(-tax) + ' through your pay: your code gives back allowance you did not use earlier in the year.');
     return { jobId: job.id, name: job.name, payDate: payDate, start: pd.start, end: pd.end, shifts: shifts.length, hours: Math.round(hours * 100) / 100, rate: rate, basis: basis,
       gross: gross, tax: tax, ni: ni, sl: sl, pension: pen.amount, net: net, code: code.valid ? code.canonical : (last.code || job.code), notes: notes };
   }
@@ -1940,10 +2006,57 @@
   /* ------------------------------------------------------------------ */
   /* The tax year across every job                                       */
   /* ------------------------------------------------------------------ */
-  function nextPaydays(last, freq, until) {
-    var out = [], d = last, guard = 0;
+  /* Bank holidays in England and Wales, 2024 to 2027 (GOV.UK). */
+  var BANK_HOLIDAYS = ['2024-01-01', '2024-03-29', '2024-04-01', '2024-05-06', '2024-05-27', '2024-08-26', '2024-12-25', '2024-12-26',
+    '2025-01-01', '2025-04-18', '2025-04-21', '2025-05-05', '2025-05-26', '2025-08-25', '2025-12-25', '2025-12-26',
+    '2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-08-31', '2026-12-25', '2026-12-28',
+    '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-03', '2027-05-31', '2027-08-30', '2027-12-27', '2027-12-28'];
+  M.BANK_HOLIDAYS = BANK_HOLIDAYS;
+  function isWorkingDay(iso) { var d = dow(iso); return d !== 0 && d !== 6 && BANK_HOLIDAYS.indexOf(iso) < 0; }
+  function workingDayOnOrBefore(iso) { var d = iso, g = 0; while (!isWorkingDay(d) && g++ < 10) d = addDays(d, -1); return d; }
+  function lastDayOfMonth(y, m) { return y + '-' + pad2(m) + '-' + pad2(new Date(Date.UTC(y, m, 0)).getUTCDate()); }
+  function lastFriday(y, m) { var d = lastDayOfMonth(y, m); while (dow(d) !== 5) d = addDays(d, -1); return d; }
+  M.isWorkingDay = isWorkingDay;
+  /* How an employer picks its monthly payday, from the paydays so far. */
+  function paydayPattern(dates) {
+    var ds = (dates || []).filter(Boolean).sort();
+    if (ds.length < 2) return ds.length ? { kind: 'day', day: +ds[0].slice(8, 10) } : null;
+    if (ds.every(function (d) { return d === workingDayOnOrBefore(lastFriday(+d.slice(0, 4), +d.slice(5, 7))); })) return { kind: 'last-friday' };
+    if (ds.every(function (d) { return d === workingDayOnOrBefore(lastDayOfMonth(+d.slice(0, 4), +d.slice(5, 7))); })) return { kind: 'last-working-day' };
+    var count = {};
+    ds.forEach(function (d) { var k = +d.slice(8, 10); count[k] = (count[k] || 0) + 1; });
+    var best = 0, bc = -1;
+    Object.keys(count).forEach(function (k) { if (count[k] > bc || (count[k] === bc && +k > best)) { bc = count[k]; best = +k; } });
+    return { kind: 'day', day: best };
+  }
+  M.paydayPattern = paydayPattern;
+  function monthlyPayday(pattern, y, m) {
+    if (pattern && pattern.kind === 'last-friday') return workingDayOnOrBefore(lastFriday(y, m));
+    if (pattern && pattern.kind === 'last-working-day') return workingDayOnOrBefore(lastDayOfMonth(y, m));
+    var dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return workingDayOnOrBefore(y + '-' + pad2(m) + '-' + pad2(Math.min(dim, pattern ? pattern.day : 28)));
+  }
+  /* The paydays after the last one, up to a date. Monthly paydays follow the employer's
+     pattern (a day of the month, the last Friday or the last working day) and move to the
+     working day before when they fall on a weekend or bank holiday. */
+  function nextPaydays(last, freq, until, history) {
+    var out = [], guard = 0;
+    if (freq === 'monthly') {
+      var pattern = paydayPattern((history && history.length ? history : [last]));
+      var y = +last.slice(0, 4), m = +last.slice(5, 7);
+      while (guard++ < 60) {
+        m += 1; if (m > 12) { m = 1; y += 1; }
+        var pd = monthlyPayday(pattern, y, m);
+        if (pd <= last) continue;
+        if (pd > until) break;
+        out.push(pd);
+      }
+      return out;
+    }
+    var nominal = last;
     while (guard++ < 60) {
-      d = freq === 'monthly' ? addMonths(d, 1) : addDays(d, 7 * FREQ[freq].weeks);
+      nominal = addDays(nominal, 7 * FREQ[freq].weeks);
+      var d = BANK_HOLIDAYS.indexOf(nominal) >= 0 ? workingDayOnOrBefore(nominal) : nominal;
       if (d > until) break;
       out.push(d);
     }
@@ -1973,7 +2086,7 @@
       var recent = slips.slice(-windowN).map(function (s) { return slipTaxable(s, job) || 0; });
       var avg = recent.length ? Math.round(recent.reduce(function (a, b) { return a + b; }, 0) / recent.length) : 0;
       var per = job.stopped ? 0 : (isNum(job.expectedPay) ? job.expectedPay : avg);
-      var future = job.stopped ? [] : nextPaydays(last.payDate, job.freq, job.left && job.left < end ? job.left : end);
+      var future = job.stopped ? [] : nextPaydays(last.payDate, job.freq, job.left && job.left < end ? job.left : end, slips.map(function (s) { return s.payDate; }));
       var projTaxable = t.taxable, projTax = t.tax, cumPay = t.taxable, cumTax = t.tax;
       future.forEach(function (d) {
         var res = payeTax({ code: codeNow, freq: job.freq, period: periodFor(job.freq, d), pay: per, prevPay: cumPay, prevTax: cumTax, yearKey: yearKey });
@@ -1997,6 +2110,11 @@
     var out = { yearKey: yearKey, label: r.label, region: region, asOf: asOf, jobs: jobs, totals: tot, other: other, allowance: allowance * 100, earlier: earlier, earlierPay: earlierPay, earlierTax: earlierTax,
       liabilityNow: liabNow.tax, liabilityYear: liabYear.tax, overNow: overNow, overYear: overYear, findings: [], split: null };
     /* What the codes are doing */
+    var noCode = jobs.filter(function (j) { return !j.code.valid; });
+    if (noCode.length) {
+      out.findings.push({ kind: 'no-code', verdict: 'ask', text: 'No tax code for ' + noCode.map(function (j) { return j.job.name; }).join(' and ') + ': add it in the job details (it is on every payslip and in the HMRC app) to see whether the year will come out right.' });
+      return out;
+    }
     var fullCodes = jobs.filter(function (j) { return j.code.valid && j.code.kind === 'L' && j.code.number * 10 >= allowance - 10; });
     var brJobs = jobs.filter(function (j) { return j.code.valid && (j.code.kind === 'BR' || j.code.kind === '0T' || /^D/.test(j.code.kind)); });
     var nonCum = jobs.filter(function (j) { return j.code.valid && !j.code.cumulative; });
@@ -2096,13 +2214,15 @@
         var chk = an.slips[s.id]; if (!chk) return;
         chk.lines.forEach(function (l) {
           var on = niceDate(s.payDate, { year: false });
-          if (l.key === 'tax' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'tax', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': tax taken ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right for code ' + l.code + '. ' + (l.cause || ''), short: 'The tax on my ' + on + ' payslip looks wrong: ' + money(l.shown || 0) + ' taken, ' + money(l.expected) + ' expected for code ' + l.code + '.', evidence: l.explain.slice() });
-          if (l.key === 'ni' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'ni', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': National Insurance ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right. ' + (l.cause || ''), short: 'The NI on my ' + on + ' payslip looks wrong: ' + money(l.shown || 0) + ' taken, ' + money(l.expected) + ' expected.', evidence: l.explain.slice(0, 1) });
+          var why = (l.cause || '').replace(' Ask payroll how it was worked out.', ' How was it worked out?').replace(' Ask payroll which NI letter and pay frequency they use.', ' Which NI letter and pay frequency do you use for me?');
+          if (l.key === 'tax' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'tax', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': tax taken ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right for code ' + l.code + '. ' + why, short: 'The tax on my ' + on + ' payslip looks wrong: ' + money(l.shown || 0) + ' taken, ' + money(l.expected) + ' expected for code ' + l.code + '.', evidence: l.explain.slice() });
+          if (l.key === 'ni' && (l.verdict === 'differs' || l.verdict === 'missing')) items.push({ kind: 'ni', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': National Insurance ' + money(l.shown || 0) + ', but ' + money(l.expected) + ' looks right. ' + why, short: 'The NI on my ' + on + ' payslip looks wrong: ' + money(l.shown || 0) + ' taken, ' + money(l.expected) + ' expected.', evidence: l.explain.slice(0, 1) });
           if (l.key === 'pay' && l.verdict === 'differs') items.push({ kind: 'pay', slipId: s.id, amount: null, text: 'Payslip ' + niceDate(s.payDate) + ': ' + l.explain.join(' '), short: 'My pay lines on the ' + on + ' payslip do not add up: ' + l.explain[0] });
           if (l.key === 'net' && l.verdict === 'differs') items.push({ kind: 'net', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': take-home pay is ' + money(l.shown) + ' but the lines add up to ' + money(l.expected) + '.', short: 'My ' + on + ' take-home is ' + money(l.shown) + ' but the lines add up to ' + money(l.expected) + '.', evidence: l.explain.slice() });
           if (l.key === 'pension' && l.verdict === 'differs' && l.shown != null) items.push({ kind: 'pension', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': pension ' + money(l.shown) + ', but ' + money(l.expected) + ' matches the scheme details. ' + (l.cause || ''), short: 'The pension on my ' + on + ' payslip is ' + money(l.shown) + '; I expected ' + money(l.expected) + '.', evidence: l.explain.slice() });
           if (l.key === 'pension' && l.aeDue) items.push({ kind: 'ae', slipId: s.id, amount: null, once: 'ae', text: 'I earn over the automatic enrolment trigger and am 22 or over. Please confirm when I will be enrolled in the workplace pension.', short: 'When will I be put into the workplace pension? I earn over the trigger and I am 22 or over.' });
           if (l.key === 'other' && l.verdict === 'ask') items.push({ kind: 'deduction', slipId: s.id, amount: null, once: 'ded:' + lc(l.deductionLabel), text: 'What is the "' + l.deductionLabel + '" deduction (' + money(l.shown) + ' on ' + niceDate(s.payDate) + '), and where did I agree to it?', short: 'What is the ' + money(l.shown) + ' "' + l.deductionLabel + '" taken on ' + on + '?' });
+          if (l.key === 'sl' && (l.verdict === 'differs' || l.verdict === 'missing') && l.shown != null && l.expected != null && Math.abs(l.shown - l.expected) > TOL_OK) items.push({ kind: 'loan', slipId: s.id, amount: l.diff, text: 'Payslip ' + niceDate(s.payDate) + ': student loan ' + money(l.shown) + ' taken, but ' + money(l.expected) + ' looks right for my pay. ' + (l.cause || ''), short: 'The student loan on my ' + on + ' payslip is ' + money(l.shown) + '; I expected ' + money(l.expected) + '.', evidence: l.explain.slice() });
           if (l.key === 'sl' && l.studying) items.push({ kind: 'sl', slipId: s.id, amount: l.shown, text: 'Student loan of ' + money(l.shown) + ' taken on ' + niceDate(s.payDate) + ' while I am still studying.' });
         });
       });
@@ -2265,7 +2385,7 @@
     an.jobs.forEach(function (jr) {
       var last = jr.slips.filter(function (s) { return s.payDate; }).slice(-1)[0];
       if (!last || jr.job.stopped) return;
-      nextPaydays(last.payDate, jr.job.freq, addDays(asOf, 70)).filter(function (d) { return d > asOf; }).slice(0, jr.job.freq === 'monthly' ? 3 : 6).forEach(function (d) {
+      nextPaydays(last.payDate, jr.job.freq, addDays(asOf, 70), jr.slips.map(function (s) { return s.payDate; })).filter(function (d) { return d > asOf; }).slice(0, jr.job.freq === 'monthly' ? 3 : 6).forEach(function (d) {
         var nx = (an.next || []).filter(function (n) { return n.jobId === jr.job.id && n.payDate === d; })[0];
         out.push({ date: d, title: 'Check your ' + jr.job.name + ' payslip', body: (nx ? 'Paid right expects about ' + money(nx.net) + ' take-home (' + money(nx.gross) + ' gross, ' + money(nx.tax) + ' tax, ' + money(nx.ni) + ' NI). ' : '') + 'Load the new payslip into Paid right and check the tax, NI and hours.' });
       });
@@ -2319,6 +2439,7 @@
     var data;
     try { data = JSON.parse(String(text).replace(/^\ufeff/, '')); } catch (e) { return { error: 'This file is not a Paid right project (it is not valid JSON).' }; }
     var p = data && data.project ? data.project : data;
+    if (p && Array.isArray(p.jobs) && !p.payslips) { p = Object.assign({}, p, { payslips: [], shifts: p.shifts || [] }); }
     if (!p || !Array.isArray(p.jobs) || !Array.isArray(p.payslips)) return { error: 'This file is not a Paid right project (no jobs or payslips in it).' };
     var base = emptyProject();
     base.person = Object.assign(base.person, p.person || {});

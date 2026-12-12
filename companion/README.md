@@ -48,6 +48,7 @@ Files read
 ...
 Hours worked but not paid
   Northgate Tap Room, 9 Nov to 15 Nov 2026 (paid 20 Nov 2026): worked 16.5 h, paid for 13 h, 3.5 h short, about £40.25.
+  Total: 3.5 h, about £40.25.
 
 Tax year 2026 to 2027 (as of 12 Dec 2026)
   So far: taxable pay £9,746.80, tax taken £645.20; tax due on that pay £0.00.
@@ -69,7 +70,21 @@ timesheet tables (`.csv`, `.tsv`), calendars (`.ics`) and saved checks
 The setup file names you and your jobs (see `samples/jordan-setup.json`). It is
 optional: without one, jobs are made from the employer names in the files, and
 a setup file found among the inputs is used. With `--as-of` you choose the date
-the check is made as of (the default is the setup's date, or today).
+the check is made as of (the default is the setup's date, or today). The browser
+app opens a setup file too, as a check with no payslips yet.
+
+If a payslip table's columns cannot be guessed, name them in the setup file
+under `columns`, by file name, one entry per column in order (`null` for a
+column to leave out):
+
+```json
+"columns": { "my-payslips.csv": ["payDate", null, "gross", "tax", "ni", "net"] }
+```
+
+The keys are the ones the app's column picker offers: `payDate`, `employer`,
+`period`, `periodEnd`, `code`, `niLetter`, `hours`, `rate`, `basic`, `gross`,
+`tax`, `ni`, `sl`, `pension`, `otherDed`, `net`, `ytdTaxable`, `ytdTax` and
+more (see `COLS` in `paidright/payslips.py`).
 
 To keep the results, add any of:
 
@@ -83,18 +98,36 @@ To keep the results, add any of:
 
 ### payday: add this week's or month's files to a saved check
 
+Say you saved a check in October, before November's leisure centre payslip
+arrived:
+
+```
+python companion/paid_right.py check samples/payslips/fernside-2026-0*.txt samples/payslips/fernside-2026-10.txt --setup samples/jordan-setup.json --save check.json
+```
+
+When the November payslip comes, add it:
+
 ```
 python companion/paid_right.py payday check.json samples/payslips/fernside-2026-11.txt --save check.json
 ```
 
 ```
+Paid right: payday check as of 12 Dec 2026
+
+Files read
+  fernside-2026-11.txt                 payslip text   1 payslip added
+
 Fernside Leisure Centre, paid 25 Nov 2026 (M8): Matches
+  Pay lines: payslip £570.00, expected £570.00. Matches
+      Each pay line adds up (hours × rate where both are shown).
   Income tax: payslip £0.00, expected £0.00. Matches
       Taxable pay since 6 April: £5,950.80 before this payday + £570.00 now = £6,520.80.
       Tax-free pay to date: 8 × £1,048.26 = £8,386.08 (code 1257, worked out as HMRC's tables do).
   ...
-Tax year 2026 to 2027 (as of 28 Nov 2026)
+Tax year 2026 to 2027 (as of 12 Dec 2026)
+  So far: taxable pay £6,520.80, tax taken £0.00; tax due on that pay £0.00.
   ...
+Result: nothing needs raising.
 ```
 
 Only the payslips that are new to the check are shown, line by line with the
@@ -110,6 +143,7 @@ python companion/paid_right.py tables 1257L --pay 3000
 
 ```
 Tax code 1257L, monthly pay, 2026 to 2027, cumulative
+1257L: about £12,570 a year tax-free in this job (the standard personal allowance).
 Tax-free pay for one month: £1,048.26 (code 257 in Tables A: £214.92, plus 2 × £416.67 for each 500 of the code).
 
 Period  Month     Free pay to date    Pay to date   Tax to date  Tax this period
@@ -133,7 +167,7 @@ python companion/paid_right.py next samples/payslips samples/shifts --setup samp
 
 ```
 Next payslips
-  Fernside Leisure Centre, paid about Fri 25 Dec 2026 for 16 Nov to 15 Dec: about £342.00 take-home
+  Fernside Leisure Centre, paid about Thu 24 Dec 2026 for 16 Nov to 15 Dec: about £342.00 take-home
     gross £342.00, tax £0.00 (1257L), NI £0.00.
     30 h from 5 shifts at £11.40 an hour. Premiums, tips and holiday pay are not included.
     The pay period runs to 15 Dec 2026, so shifts still to come will add to this.

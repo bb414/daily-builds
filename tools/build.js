@@ -55,6 +55,8 @@ function build() {
   const ctx = { console, window: undefined };
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
+  // Fixed clock and seeded random numbers, so building twice gives the same file.
+  vm.runInContext('(function () { var s = 20261212; Math.random = function () { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; Date.now = function () { return 1765497600000; }; })();', ctx);
   vm.runInContext(model, ctx, { filename: 'model.js' });
   vm.runInContext(view, ctx, { filename: 'view.js' });
   const M = ctx.PaidRight, V = ctx.PaidRightView;

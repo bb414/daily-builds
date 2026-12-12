@@ -3,7 +3,7 @@ and saving and loading it as the same JSON the browser app uses."""
 import random
 
 from .csvio import NL_SPLIT, find_header, parse_csv
-from .dates import days_between, nice_date
+from .dates import add_days, days_between, nice_date
 from .jscompat import S, jor, js_join, js_json, js_string, js_trim, jsre, json_parse, test, truthy
 from .money import clean, lc
 from .payslips import COLS, find_labels, finish_slip, header_key, import_payslip_csv, item_amount, new_slip, \
@@ -115,10 +115,17 @@ def assign_slips(project, slips, job_id=None):
         j['freq'] = guess_freq(mine)
         j['payLag'] = 0 if j['freq'] == 'monthly' else 5
         last = mine[-1] if mine else None
-        if last and last.get('code'):
-            c = parse_tax_code(last['code'])
-            if c['valid']:
-                j['code'] = c['canonical']
+        with_code = [s for s in mine if s.get('code') and parse_tax_code(s['code'])['valid']]
+        j['code'] = parse_tax_code(with_code[-1]['code'])['canonical'] if with_code else ''
+        ends = [s for s in mine if s.get('periodEnd') and s.get('payDate')]
+        if ends:
+            e0 = ends[-1]
+            if j['freq'] == 'monthly':
+                d_end = int(e0['periodEnd'][8:10])
+                if add_days(e0['periodEnd'], 1)[8:10] != '01':
+                    j['monthBasis'] = 'cutoff:' + S(d_end)
+            else:
+                j['payLag'] = max(0, days_between(e0['periodEnd'], e0['payDate']))
         if last and last.get('niLetter'):
             j['niLetter'] = last['niLetter']
         basic = []
@@ -162,6 +169,14 @@ def add_slips(project, slips, job_id=None):
     for j in created:
         if not any(s['jobId'] == j['id'] for s in project['payslips']):
             project['jobs'] = [x for x in project['jobs'] if x is not j]
+    touched = {s['jobId'] for s in fresh}
+    for j in project['jobs']:
+        if j['id'] not in touched or any(j is c for c in created):
+            continue
+        coded = sorted([s for s in project['payslips'] if s.get('jobId') == j['id'] and s.get('payDate') and s.get('code')
+                        and parse_tax_code(s['code'])['valid']], key=lambda s: s['payDate'])
+        if coded:
+            j['code'] = parse_tax_code(coded[-1]['code'])['canonical']
     return {'added': fresh, 'duplicates': dups, 'createdJobs': created}
 
 
@@ -283,10 +298,11 @@ def import_file(project, file, opts=None):
     elif kind in ('payslips', 'unknown-table'):
         if kind == 'unknown-table':
             kind = rep['kind'] = 'payslips'
-        res = import_payslip_csv(file['text'], name=file['name'], employer=opts.get('employer') or guess,
-                                 columns=opts.get('columns'))
+        res = import_payslip_csv(file['text'], name=file['name'], employer=opts.get('employer') or None,
+                                 columns=opts.get('columns'), fallback=guess)
         rep['needsMapping'] = bool(res.get('needsMapping'))
         rep['headerRow'] = res.get('headerRow')
+        rep['unused'] = res.get('unused') or []
         r2 = add_slips(project, res['slips'], job_id)
         rep['added'], rep['duplicates'], rep['jobs'] = len(r2['added']), len(r2['duplicates']), r2['createdJobs']
         rep['problems'] = list(res['problems'])
@@ -348,7 +364,8 @@ def build_project(setup, files):
         p['person'].update(setup.get('person') or {})
         p['jobs'] = [new_job(j) for j in (setup.get('jobs') or [])]
         p['settings'].update(setup.get('settings') or {})
-    reports = [import_file(p, f, {'asOf': p['settings'].get('asOf')}) for f in files]
+    chosen = (setup or {}).get('columns') or {}
+    reports = [import_file(p, f, {'asOf': p['settings'].get('asOf'), 'columns': chosen.get(f['name'])}) for f in files]
     return {'project': p, 'reports': reports}
 
 
@@ -383,6 +400,8 @@ def load_project(text):
     except ValueError:
         return {'error': 'This file is not a Paid right project (it is not valid JSON).'}
     p = data['project'] if isinstance(data, dict) and truthy(data.get('project')) else data
+    if isinstance(p, dict) and isinstance(p.get('jobs'), list) and not truthy(p.get('payslips')):
+        p = dict(p, payslips=[], shifts=p['shifts'] if truthy(p.get('shifts')) else [])
     if not isinstance(p, dict) or not isinstance(p.get('jobs'), list) or not isinstance(p.get('payslips'), list):
         return {'error': 'This file is not a Paid right project (no jobs or payslips in it).'}
     base = empty_project()

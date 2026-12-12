@@ -119,7 +119,8 @@ def check_slip(slip, job, ctx=None):
     year_key = tax_year_key(slip['payDate']) if slip.get('payDate') else None
     lines, notes = [], []
     freq = slip_freq(slip, job)
-    period = slip_period(slip, job)
+    period = period_for(freq, slip['payDate']) if slip.get('payDate') else slip_period(slip, job)
+    printed_period = slip.get('period')
     gross = slip_gross(slip)
     taxable = slip_taxable(slip, job)
     code_text = slip.get('code') or job.get('code')
@@ -164,13 +165,35 @@ def check_slip(slip, job, ctx=None):
                          + money(job['rate']) + '.')
     nmw = nmw_rate(pdts.get('start') or slip['payDate'], age, job.get('apprentice'))
     if basic_rate and basic_rate < nmw['rate']:
-        pay_ok = False
-        pay_notes.append('The hourly rate of ' + money(basic_rate) + ' is below the minimum wage of ' + money(nmw['rate'])
-                         + ' for your age group (' + nmw['band'] + ') from ' + nice_date(nmw['from']) + '.')
-    add({'key': 'pay', 'label': 'Pay lines', 'shown': gross, 'expected': pay_expected,
-         'explain': pay_notes if pay_notes else ['Each pay line adds up (hours × rate where both are shown).'],
-         'verdict': ('info' if gross is None else verdict_for(gross, pay_expected)) if pay_ok else 'differs'})
+        if age is None:
+            low = nmw_rate(pdts.get('start') or slip['payDate'], 17, False)
+            if basic_rate < low['rate']:
+                pay_ok = False
+                pay_notes.append('The hourly rate of ' + money(basic_rate) + ' is below every minimum wage rate (the lowest,'
+                                 ' for under-18s and apprentices, is ' + money(low['rate']) + ').')
+            else:
+                pay_notes.append('The hourly rate of ' + money(basic_rate) + ' is below the ' + money(nmw['rate'])
+                                 + ' minimum wage for people aged 21 and over. Add your date of birth under About you'
+                                 ' to check it for your age.')
+        else:
+            pay_ok = False
+            pay_notes.append('The hourly rate of ' + money(basic_rate) + ' is below the minimum wage of '
+                             + money(nmw['rate']) + ' for your age group (' + nmw['band'] + ') from '
+                             + nice_date(nmw['from']) + '.')
+    if not any(i.get('group') == 'pay' for i in slip['items']):
+        add({'key': 'pay', 'label': 'Pay lines', 'shown': gross, 'expected': None,
+             'explain': pay_notes + ['Only the total gross pay is shown, so there are no pay lines to add up.'],
+             'verdict': 'info' if pay_ok else 'differs'})
+    else:
+        add({'key': 'pay', 'label': 'Pay lines', 'shown': gross, 'expected': pay_expected,
+             'explain': pay_notes if pay_notes else ['Each pay line adds up (hours × rate where both are shown).'],
+             'verdict': ('info' if gross is None else verdict_for(gross, pay_expected)) if pay_ok else 'differs'})
 
+    if printed_period and period and printed_period != period:
+        unit = 'month ' if freq == 'monthly' else 'week '
+        notes.append('The payslip prints ' + unit + S(printed_period) + ', but a payment on ' + nice_date(slip['payDate'])
+                     + ' falls in ' + unit + S(period) + ' of the tax year, which is what PAYE uses. The check uses '
+                     + S(period) + '.')
     # Gross
     sums = slip.get('sums') or {}
     if slip['totals'].get('gross') is not None and sums.get('pay') is not None \
@@ -521,7 +544,8 @@ def hours_for_job(job, slips, shifts, person, as_of=None):
 def _nmw_check(row, slip, job, person, pdts, worked, paid, rate):
     """Minimum wage for the pay reference period."""
     age = age_on(person['dob'], pdts['start']) if person and person.get('dob') else None
-    nm = nmw_rate(pdts['start'], age, job.get('apprentice'))
+    nm = nmw_rate(pdts['start'], 17 if age is None else age, job.get('apprentice'))
+    nm_unknown = age is None
     hrs = worked if worked is not None else paid
     counted = 0
     for i in slip['items']:
@@ -537,8 +561,12 @@ def _nmw_check(row, slip, job, person, pdts, worked, paid, rate):
                       or (not kinds.get(lc(i['label'])) and test(_WORK_DEDUCTION_NMW, i['label'])))]
     wd = sum_left(i.get('amount') or 0 for i in work_deds)
     counted -= wd
-    row['nmw'] = {'rate': nm['rate'], 'band': nm['band'], 'hours': hrs, 'counted': counted,
-                  'perHour': math.floor(counted / hrs) if hrs else None, 'short': None, 'workDeductions': wd}
+    row['nmw'] = {'rate': nm['rate'], 'band': 'age not set, so the lowest rate is used' if nm_unknown else nm['band'],
+                  'hours': hrs, 'counted': counted, 'perHour': math.floor(counted / hrs) if hrs else None, 'short': None,
+                  'workDeductions': wd, 'ageUnknown': nm_unknown}
+    if nm_unknown and hrs and counted < js_round(nmw_rate(pdts['start'], 21, False)['rate'] * hrs):
+        row['explain'].append('Add your date of birth under About you: the minimum wage for this pay ('
+                              + money(math.floor(counted / hrs)) + ' an hour) depends on your age.')
     if hrs:
         need = js_round(nm['rate'] * hrs)
         with_owed = counted + (row['owed'] if row['owed'] and row['gap'] > 0 else 0)

@@ -97,7 +97,12 @@ _LOOSE_PERIOD = jsre(r'\b(?:tax\s*)?(month|mth|week|wk)\s*\.?\s*(\d{1,2})\b|\b(M
 _W1M1 = jsre(r'W1|M1', 'i')
 _STARTS_M = jsre(r'^m', 'i')
 _FREQ_WORDS = jsre(r'\b(pay|paid|frequency|weekly|monthly|fortnightly)\b', 'i')
-_CELLS = jsre(r'\t|\s{2,}|\s*\|\s*')
+_CELL_RUN = jsre(r'[^\t |]+(?: [^\t |]+)*', 'g')
+
+
+def split_cells(line):
+    """Cells of a line laid out in columns (tabs, two or more spaces or bars), with where each starts."""
+    return [{'text': m.group(0), 'start': m.start()} for m in _CELL_RUN.finditer(line)]
 _SEG_LEAD = jsre(r'^[\s:=]+')
 _SEG_DASH = jsre(r'^[\-–.]+(?=\s|$)')
 _SEG_SPACE = jsre(r'^\s+')
@@ -336,10 +341,24 @@ def parse_payslip_text(text, name=None):
             rest = rest[:h['start']] + ' ' * (h['end'] - h['start']) + rest[h['end']:]
         if meta_only and not test(_DIGIT, rest) and li + 1 < len(lines):
             nxt = lines[li + 1]
-            cells = [c for c in (clean(x) for x in _CELLS.split(nxt)) if c]
+            cells = split_cells(nxt)
             if len(cells) == len(labs):
                 for k, h in enumerate(labs):
-                    apply_meta(slip, h['lab']['field'], cells[k], nxt, h['text'], note)
+                    apply_meta(slip, h['lab']['field'], cells[k]['text'], nxt, h['text'], note)
+                li += 2
+                continue
+            if len(cells) > 1 and not any(x['lab']['group'] == 'meta' for x in find_labels(nxt)):
+                # More or fewer columns than labels: give each label the value that starts nearest to it.
+                taken = set()
+                for h in labs:
+                    best, bd = -1, 1e9
+                    for k, c in enumerate(cells):
+                        d = abs(c['start'] - h['start'])
+                        if k not in taken and d < bd:
+                            bd, best = d, k
+                    if best >= 0 and bd <= 12:
+                        taken.add(best)
+                        apply_meta(slip, h['lab']['field'], cells[best]['text'], nxt, h['text'], note)
                 li += 2
                 continue
         for k, h in enumerate(labs):
@@ -366,7 +385,7 @@ def _read_label(slip, line, lines, li, labs, k, h, has_ytd_column, has_units_rat
         return
     if group == 'meta':
         val = clean(seg)
-        if not val and li + 1 < len(lines) and not find_labels(lines[li + 1]):
+        if not val and li + 1 < len(lines) and not find_labels(lines[li + 1]) and len(split_cells(lines[li + 1])) == 1:
             val = clean(lines[li + 1])
         apply_meta(slip, lab['field'], val, line, h['text'], note)
         return
@@ -431,13 +450,13 @@ def _read_label(slip, line, lines, li, labs, k, h, has_ytd_column, has_units_rat
 
 # Payslip spreadsheets and payroll exports
 COLS = [
-    ('payDate', jsre(r'^(pay(ment)?\s*date|date\s*paid|paid\s*(on|date)|process(ed)?\s*date|date)$')),
+    ('payDate', jsre(r'^(pay(ment)?\s*date|date\s*paid|paid\s*(on|date)|process(ed)?\s*date|date|date\s*of\s*payment|pay\s*day|paid)$')),
     ('employer', jsre(r'^(employer|company|organisation|organization|business|job|workplace|employer\s*name|site)$')),
     ('period', jsre(r'^(tax\s*)?(period|week|month|wk|mth|period\s*no\.?|tax\s*period|week\s*no\.?|month\s*no\.?)$')),
-    ('periodEnd', jsre(r'^(period\s*end(ing)?|week\s*ending|w\/e|period\s*to)$')),
+    ('periodEnd', jsre(r'^(period\s*end(ing)?(\s*date)?|(week|wk)\s*end(ing)?|w\/e(\s*date)?|period\s*to)$')),
     ('periodStart', jsre(r'^(period\s*start|period\s*from|week\s*start(ing)?)$')),
     ('freq', jsre(r'^(pay\s*)?(frequency|freq|basis)$')),
-    ('code', jsre(r'^tax\s*code$')),
+    ('code', jsre(r'^(tax\s*(code|cd)|code)$')),
     ('niLetter', jsre(r'^(ni|nic)\s*(letter|category|cat|table)$')),
     ('hours', jsre(r'^(hours(\s*paid|\s*worked)?|basic\s*hours|units|hrs|qty)$')),
     ('rate', jsre(r'^(rate|hourly\s*rate|rate\s*per\s*hour|basic\s*rate|pay\s*rate)$')),
@@ -450,20 +469,20 @@ COLS = [
     ('ssp', jsre(r'^(ssp|statutory\s*sick\s*pay|sick\s*pay)$')),
     ('otherPay', jsre(r'^(other\s*pay|other\s*earnings|additions?|adjustments?)$')),
     ('sacrifice', jsre(r'^(salary\s*sacrifice|sacrifice)$')),
-    ('gross', jsre(r'^(gross(\s*pay)?|total\s*gross|total\s*pay|gross\s*earnings|total\s*payments)$')),
+    ('gross', jsre(r'^(gross(\s*pay)?(\s*this\s*period)?|total\s*gross|total\s*pay|gross\s*earnings|total\s*payments|total\s*earnings)$')),
     ('taxable', jsre(r'^(taxable\s*pay|taxable\s*gross|gross\s*for\s*tax)$')),
-    ('tax', jsre(r'^(tax|paye|paye\s*tax|income\s*tax|tax\s*deducted)$')),
-    ('ni', jsre(r'^(ni|nic|national\s*insurance|employee\s*ni|ee\s*ni|ni\s*\(ee\))$')),
-    ('sl', jsre(r'^(student\s*loan|sl|student\s*loan\s*deduction)$')),
+    ('tax', jsre(r'^(tax|paye|paye\s*tax|income\s*tax|tax\s*deducted|tax\s*paid|income\s*tax\s*paid)$')),
+    ('ni', jsre(r"^(ni|nic|nics|national\s*insurance|employee\s*nic?|ees?\s*nic?|nic?\s*\(?ees?\)?|ees?'?\s*nic?)$")),
+    ('sl', jsre(r'^(student\s*loan|sl|student\s*loan\s*(deduction|repayment)|sl\s*deduction)$')),
     ('pgl', jsre(r'^(postgrad(uate)?\s*loan|pgl|pg\s*loan)$')),
     ('pension', jsre(r'^(pension|employee\s*pension|ee\s*pension|pension\s*\(ee\)|pension\s*contribution)$')),
     ('erPension', jsre(r'^(employer\s*pension|er\s*pension|pension\s*\(er\))$')),
     ('otherDed', jsre(r'^(other\s*deductions?|deductions?\s*other|misc(ellaneous)?\s*deductions?|staff\s*tab|uniform)$')),
     ('otherDedLabel', jsre(r'^(other\s*deduction\s*(description|label|for)|deduction\s*description|deduction\s*note)$')),
     ('expenses', jsre(r'^(expenses|mileage|reimbursements?)$')),
-    ('net', jsre(r'^(net(\s*pay)?|take\s*home(\s*pay)?|net\s*payment|amount\s*paid)$')),
-    ('ytdTaxable', jsre(r'^(taxable\s*pay\s*(ytd|to\s*date)|ytd\s*taxable(\s*pay)?|gross\s*for\s*tax\s*(ytd|to\s*date))$')),
-    ('ytdTax', jsre(r'^(tax\s*(paid\s*)?(ytd|to\s*date)|ytd\s*tax|paye\s*(ytd|to\s*date))$')),
+    ('net', jsre(r'^(nett?(\s*pay)?(\s*this\s*period)?|take\s*home(\s*pay)?|net\s*payment|amount\s*paid)$')),
+    ('ytdTaxable', jsre(r'^(taxable(\s*pay)?\s*(ytd|to\s*date|td)|ytd\s*taxable(\s*pay)?|gross\s*for\s*tax\s*(ytd|to\s*date|td))$')),
+    ('ytdTax', jsre(r'^(tax\s*(paid\s*)?(ytd|to\s*date|td)|ytd\s*tax|paye\s*(ytd|to\s*date|td))$')),
     ('ytdGross', jsre(r'^(gross\s*(pay\s*)?(ytd|to\s*date)|ytd\s*gross)$')),
     ('ytdNI', jsre(r'^(ni\s*(ytd|to\s*date)|ytd\s*ni|employee\s*ni\s*(ytd|to\s*date))$')),
     ('element', jsre(r'^(element|description|pay\s*element|item|component|payment\s*type|line|pay\s*item)$')),
@@ -495,7 +514,12 @@ _WIDE_DED = [('tax', 'Tax'), ('ni', 'National Insurance'), ('sl', 'Student loan'
              ('pension', 'Pension')]
 
 
-def import_payslip_csv(text, name=None, employer=None, columns=None):
+_DIGIT_ANY = jsre(r'\d')
+_TITLE_DASH = jsre(r'\s+[-:|\u2013]\s+.*$')
+_TITLE_TAIL = jsre(r'\b(my\s+)?(payslips?|pay\s*slips?|payroll|export|history|report|statement)\b.*$', 'i')
+
+
+def import_payslip_csv(text, name=None, employer=None, columns=None, fallback=None):
     """Turn CSV text of payslips into payslip dicts."""
     parsed = parse_csv(text)
     rows = parsed['rows']
@@ -517,6 +541,13 @@ def import_payslip_csv(text, name=None, employer=None, columns=None):
     else:
         keys = [header_key(h, COLS) for h in header]
     columns = [{'name': clean(h), 'key': keys[i]} for i, h in enumerate(header)]
+    unused = [c['name'] for c in columns if not c['key'] and c['name']]
+    title_guess = None
+    for t in range(hi):
+        filled = [c for c in (clean(x) for x in rows[t]) if c]
+        if len(filled) == 1 and not test(_DIGIT_ANY, filled[0]):
+            title_guess = js_trim(_TITLE_TAIL.sub('', _TITLE_DASH.sub('', filled[0], count=1), count=1)) or None
+            break
     if 'payDate' not in keys:
         return {'slips': [], 'problems': [{'row': hi + 1, 'reason': 'No column holds the pay date. Pick it under'
                                            ' "Columns".'}], 'columns': columns, 'headerRow': hi + 1, 'needsMapping': True}
@@ -539,7 +570,7 @@ def import_payslip_csv(text, name=None, employer=None, columns=None):
             problems.append({'row': row_no, 'reason': ('Pay date "' + clean(rec['payDate']) + '" could not be read.')
                              if rec.get('payDate') else 'No pay date.'})
             continue
-        emp = clean(rec.get('employer')) or employer or ''
+        emp = clean(rec.get('employer')) or employer or title_guess or fallback or ''
         key = emp + '|' + pd
         slip = by_key.get(key) if long else None
         if not slip:
@@ -571,7 +602,7 @@ def import_payslip_csv(text, name=None, employer=None, columns=None):
     if not slips and not problems:
         problems.append({'row': hi + 1, 'reason': 'The table has a header row but no payslips under it.'})
     return {'slips': slips, 'problems': problems, 'columns': columns, 'headerRow': hi + 1, 'long': long,
-            'delimiter': parsed['delimiter']}
+            'delimiter': parsed['delimiter'], 'unused': unused}
 
 
 def _read_row_details(slip, rec):

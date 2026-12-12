@@ -17,6 +17,22 @@ _STARTS_P = jsre(r'^p')
 _D_HM = jsre(r'^(\d+)\s*h(?:rs?|ours?)?\s*(?:(\d+)\s*m(?:ins?|inutes?)?)?$')
 _D_M = jsre(r'^(\d+)\s*m(?:ins?|inutes?)?$')
 _D_CLOCK = jsre(r'^(\d{1,2}):(\d{2})(?::\d{2})?$')
+_D_DEC_H = jsre(r'^(\d*\.\d+)\s*h(?:rs?|ours?)?$')
+# A break written in a rota line or calendar entry: "30 min break", "(1 hr break)", "break 45", "break: 1h".
+_BREAK_SRC = (r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b\.?\s*(?:unpaid\s*)?break|break\s*:?\s*'
+              r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)?\b')
+_BREAK = jsre(_BREAK_SRC, 'i')
+_BREAK_ALL = jsre(_BREAK_SRC, 'ig')
+
+
+def parse_break(text):
+    """Minutes of break in a piece of text, or None."""
+    m = _BREAK.search(js_string(text or ''))
+    if not m:
+        return None
+    n = float(m.group(1) or m.group(3))
+    unit = (m.group(2) or m.group(4) or '').lower()
+    return js_round(n * 60) if unit.startswith('h') else js_round(n)
 _DOT = jsre(r'\.')
 _TRAILING_ZERO = jsre(r'0$')
 
@@ -53,6 +69,9 @@ def parse_duration(v, unit_hint=None):
     m = _D_HM.search(s)
     if m:
         return int(m.group(1)) * 60 + int(m.group(2) or 0)
+    m = _D_DEC_H.search(s)
+    if m:
+        return js_round(float(m.group(1)) * 60)
     m = _D_M.search(s)
     if m:
         return int(m.group(1))
@@ -208,7 +227,6 @@ _BEGIN_EVENT = jsre(r'^BEGIN:VEVENT', 'i')
 _END_EVENT = jsre(r'^END:VEVENT', 'i')
 _CANCELLED = jsre(r'CANCELLED', 'i')
 _WORK_WORDS = jsre(r'shift|work|rota|clock')
-_ICS_BREAK = jsre(r'(\d{1,3})\s*(?:min(?:ute)?s?|m)\s*(?:unpaid\s*)?break|break\s*:?\s*(\d{1,3})\s*(?:min|m)?')
 _SHIFT_WORD = jsre(r'\b(shift|rota)\b', 'ig')
 
 
@@ -268,9 +286,7 @@ def parse_ics(text, name=None, keywords=None):
         if not kw and not test(_WORK_WORDS, hay):
             skipped += 1
             continue
-        br, bm = 0, _ICS_BREAK.search(hay)
-        if bm:
-            br = int(bm.group(1) or bm.group(2))
+        br = parse_break(hay) or 0
         end_min = None
         if en:
             start_of_end = en['min'] if 'min' in en else math.nan
@@ -291,10 +307,6 @@ _ROTA_DAY_MONTH = jsre(r'(\d{1,2})(?:st|nd|rd|th)?[\s\/.\-]+([a-z]{3,9}|\d{1,2})
 _ALL_DIGITS = jsre(r'^\d+$')
 _PM_END = jsre(r'pm$', 'i')
 _AM_PM = jsre(r'am|pm', 'i')
-_ROTA_MINS = jsre(r'(\d{1,3})\s*(?:min(?:ute)?s?|m)\b', 'i')
-_ROTA_BREAK = jsre(r'break\s*:?\s*(\d{1,3})', 'i')
-_EMP_BREAK = jsre(r'break\s*:?\s*\d{1,3}\s*(?:min(?:ute)?s?|m)?\b', 'ig')
-_EMP_MINS = jsre(r'\(?\s*\d{1,3}\s*(?:min(?:ute)?s?|m)\b[^)]*\)?', 'ig')
 _EMP_PUNCT = jsre(r'[()\-,]')
 _EMP_WORD = jsre(r'\bbreak\b', 'ig')
 
@@ -341,11 +353,8 @@ def parse_rota_text(text, as_of=None, employer=None):
             continue
         if test(_PM_END, js_trim(tm.group(2))) and not test(_AM_PM, tm.group(1)) and st < 12 * 60 and st + 720 < en:
             st += 720
-        br, bm = 0, _ROTA_MINS.search(after) or _ROTA_BREAK.search(after)
-        if bm:
-            br = int(bm.group(1))
-        emp = _EMP_MINS.sub('', _EMP_BREAK.sub('', after))
-        emp = js_trim(_EMP_WORD.sub('', _EMP_PUNCT.sub(' ', emp)))
+        br = parse_break(after) or 0
+        emp = js_trim(_WS_RUN.sub(' ', _EMP_WORD.sub('', _EMP_PUNCT.sub(' ', _BREAK_ALL.sub(' ', after)))))
         shifts.append(make_shift({'date': date, 'start': st, 'end': en, 'breakMins': br, 'employer': emp or employer or None,
                                   'source': 'Pasted rota line ' + S(i + 1)}))
     return {'shifts': shifts, 'problems': problems}

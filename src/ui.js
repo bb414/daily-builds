@@ -46,6 +46,7 @@
     var active = doc.activeElement, activeId = active && active.id, activeAct = active && active.getAttribute && (active.getAttribute('data-act') + '|' + (active.getAttribute('data-key') || active.getAttribute('data-job') || active.getAttribute('data-slip') || active.getAttribute('data-item') || active.getAttribute('data-id') || ''));
     $('#who').innerHTML = html.who;
     $('#hero-lede').innerHTML = html.lede;
+    var fine = $('#hero-fine'); if (fine) fine.textContent = state.sample ? 'The sample student and both employers are invented. Not tax advice: HMRC has the final word.' : 'Not tax advice: HMRC has the final word.';
     $('#steps').innerHTML = html.steps;
     want.forEach(function (v) {
       var el = doc.getElementById(v);
@@ -150,7 +151,7 @@
       arriveRows();
       var added = reports.reduce(function (t, r) { return t + (r.added || 0); }, 0);
       var probs = reports.reduce(function (t, r) { return t + (r.problems || []).length; }, 0);
-      toast(added ? 'Read ' + added + ' item' + (added === 1 ? '' : 's') + ' from ' + V.plural(reports.length, 'file') + (probs ? '; ' + V.plural(probs, 'row') + ' could not be used (listed under the drop zone).' : '.') : 'Nothing could be read. The reasons are listed under the drop zone.');
+      toast(added ? 'Read ' + added + ' item' + (added === 1 ? '' : 's') + ' from ' + V.plural(reports.length, 'file') + (probs ? '; ' + V.plural(probs, 'row') + ' skipped or not read, listed under the drop zone.' : '.') : 'Nothing could be read. The reasons are listed under the drop zone.');
     });
   }
 
@@ -182,6 +183,7 @@
     if (st && !st.classList.contains('shown')) { st.classList.add('shown'); }
     toast(msg);
   }
+  function slug(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'message'; }
   function fileName(base, ext) { var who = (state.project.person.name || (state.sample ? 'sample' : '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); return 'paid-right' + (who ? '-' + who : '') + '-' + base + '.' + ext; }
   function takeFile(kind) {
     var p = state.project, an = state.an;
@@ -466,8 +468,9 @@
   function actionById(id) { return state.an.actions.filter(function (a) { return a.id === id; })[0]; }
   function copyMsg(id) {
     var a = actionById(id); if (!a || !a.message) return;
-    var text = (a.who === 'hmrc' ? '' : 'Subject: ' + a.message.subject + '\n\n') + a.message.body;
-    copyText(text).then(function (ok) { if (ok) stampDone('Copied the message for ' + (a.who === 'hmrc' ? 'HMRC: paste it into the HMRC app\'s message or use it when you call.' : a.title.replace(/^Ask /, '') + ': paste it into an email or the staff app.')); else toast('Copying is blocked here. Open "Read the message" and select the text.'); });
+    var text = a.message.body;
+    var where = a.who === 'hmrc' ? 'HMRC: paste it into the HMRC app\'s message or use it when you call.' : a.who === 'slc' ? 'the Student Loans Company: paste it into a message in your online account.' : a.title.replace(/^Ask /, '') + ': paste it into an email (subject: "' + a.message.subject + '") or the staff app.';
+    copyText(text).then(function (ok) { if (ok) stampDone('Copied the message for ' + where); else toast('Copying is blocked here. Open "Read the message" and select the text.'); });
   }
   function copyShort(id) {
     var a = actionById(id); if (!a || !a.short) return;
@@ -475,7 +478,8 @@
   }
   function emlMsg(id) {
     var a = actionById(id); if (!a || !a.message) return;
-    if (download(fileName(a.id, 'eml'), M.makeEml(a.message, ''), 'message/rfc822')) stampDone('Saved the email draft. Open it in your mail app, add the address and send.');
+    var who = a.who === 'payroll' ? 'payroll-' + slug(a.title.replace(/^Ask /, '').replace(/ payroll$/, '')) : a.who === 'slc' ? 'student-loans-company' : a.who;
+    if (download(fileName(who, 'eml'), M.makeEml(a.message, ''), 'message/rfc822')) stampDone('Saved the email draft. Open it in your mail app, add the address and send.');
   }
 
   /* ---------------- motion ---------------- */

@@ -18,8 +18,10 @@ from .payslips import find_labels, finish_slip, import_payslip_csv, item_amount,
 from .project import add_shifts, add_slips, build_project, empty_project, import_file, job_by_id, latest_date, \
     load_project, match_job, name_from_file, new_job, save_project, sniff_file
 from .rates import FREQ, NMW, RATES, YEARS
-from .shifts import fmt_hours, fmt_time, import_shifts_csv, parse_duration, parse_ics, parse_rota_text, parse_time
+from .shifts import fmt_hours, fmt_time, import_shifts_csv, parse_break, parse_duration, parse_ics, parse_rota_text, \
+    parse_time
 from .taxcode import explain_code, parse_tax_code
-from .year import analyse, build_actions, hmrc_message, next_paydays, payroll_message, slc_message, year_summary
+from .year import BANK_HOLIDAYS, analyse, build_actions, hmrc_message, is_working_day, next_paydays, next_payslip, \
+    payday_pattern, payroll_message, slc_message, year_summary
 
 VERSION = '1.0'
