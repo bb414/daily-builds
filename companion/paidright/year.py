@@ -1,0 +1,387 @@
+"""The tax year across every job, the whole analysis, and the to-do list with the
+messages to send."""
+import math
+
+from .checks import check_slip, hours_for_job, slip_taxable
+from .dates import add_days, add_months, nice_date, period_for, tax_year_key, year_end
+from .jscompat import S, is_num, js_round, js_trim, jsre, sum_left, test, truthy
+from .money import lc, money
+from .paye import annual_tax, paye_tax
+from .payslips import item_amount, slip_gross
+from .project import job_by_id, latest_date
+from .rates import FREQ, RATES
+from .shifts import fmt_hours
+from .taxcode import parse_tax_code
+
+
+def next_paydays(last, freq, until):
+    out, d, guard = [], last, 0
+    while guard < 60:
+        guard += 1
+        d = add_months(d, 1) if freq == 'monthly' else add_days(d, 7 * FREQ[freq]['weeks'])
+        if d > until:
+            break
+        out.append(d)
+    return out
+
+
+_D_KIND = jsre(r'^D')
+_WINDOW = {'weekly': 8, 'fortnightly': 4, 'fourweekly': 2, 'monthly': 3}
+
+
+def year_summary(project, year_key, as_of):
+    """Every job's pay and tax for one tax year, projected to 5 April, against what
+    is owed on the total; with what the codes are doing and a suggested split."""
+    person = project.get('person') or {}
+    r = RATES.get(year_key)
+    if not r:
+        return None
+    region = 'S' if person.get('region') == 'S' else 'rUK'
+    end = year_end(year_key)
+    jobs = []
+    tot = {'taxable': 0, 'tax': 0, 'ni': 0, 'sl': 0, 'pension': 0, 'gross': 0, 'projTaxable': 0, 'projTax': 0}
+    for job in project['jobs']:
+        slips = sorted([s for s in project['payslips'] if s.get('jobId') == job['id'] and s.get('payDate')
+                        and tax_year_key(s['payDate']) == year_key], key=lambda s: s['payDate'])
+        if not slips:
+            continue
+        t = {'taxable': 0, 'tax': 0, 'ni': 0, 'sl': 0, 'pension': 0, 'gross': 0}
+        for s in slips:
+            t['taxable'] += slip_taxable(s, job) or 0
+            t['tax'] += item_amount(s, 'tax') or 0
+            t['ni'] += item_amount(s, 'ni') or 0
+            t['sl'] += (item_amount(s, 'sl') or 0) + (item_amount(s, 'pgl') or 0)
+            t['pension'] += item_amount(s, 'pension') or 0
+            t['gross'] += slip_gross(s) or 0
+        last = slips[-1]
+        notes = []
+        if last['ytd'].get('taxable') is not None and abs(last['ytd']['taxable'] - t['taxable']) > 100:
+            notes.append("Using the latest payslip's taxable pay to date (" + money(last['ytd']['taxable'])
+                         + ') rather than the sum of the payslips loaded (' + money(t['taxable']) + ').')
+            t['taxable'] = last['ytd']['taxable']
+        if last['ytd'].get('tax') is not None and abs(last['ytd']['tax'] - t['tax']) > 100:
+            notes.append("Using the latest payslip's tax to date (" + money(last['ytd']['tax']) + ').')
+            t['tax'] = last['ytd']['tax']
+        code_now = parse_tax_code(last.get('code') or job.get('code'))
+        recent = [slip_taxable(s, job) or 0 for s in slips[-(_WINDOW.get(job.get('freq')) or 3):]]
+        avg = js_round(sum_left(recent) / len(recent)) if recent else 0
+        per = 0 if job.get('stopped') else (job['expectedPay'] if is_num(job.get('expectedPay')) else avg)
+        until = job['left'] if job.get('left') and job['left'] < end else end
+        future = [] if job.get('stopped') else next_paydays(last['payDate'], job.get('freq'), until)
+        cum_pay, cum_tax = t['taxable'], t['tax']
+        for d in future:
+            res = paye_tax({'code': code_now, 'freq': job.get('freq'), 'period': period_for(job.get('freq'), d),
+                            'pay': per, 'prevPay': cum_pay, 'prevTax': cum_tax, 'yearKey': year_key})
+            cum_pay += per
+            cum_tax += res['tax'] or 0
+        jobs.append({'job': job, 'slips': len(slips), 'last': last, 'totals': t, 'code': code_now, 'perPeriod': per,
+                     'avg': avg, 'future': len(future), 'nextPay': future[0] if future else None,
+                     'projTaxable': cum_pay, 'projTax': cum_tax, 'notes': notes})
+        for k in ('taxable', 'tax', 'ni', 'sl', 'pension', 'gross'):
+            tot[k] += t[k]
+        tot['projTaxable'] += cum_pay
+        tot['projTax'] += cum_tax
+    other = person.get('otherIncome') or 0
+    allowance = person['allowance'] if is_num(person.get('allowance')) else r['pa']
+    liab_now = annual_tax(tot['taxable'] + other, year_key, region, allowance)
+    liab_year = annual_tax(tot['projTaxable'] + other, year_key, region, allowance)
+    over_now = tot['tax'] - liab_now['tax']
+    over_year = tot['projTax'] - liab_year['tax']
+    out = {'yearKey': year_key, 'label': r['label'], 'region': region, 'asOf': as_of, 'jobs': jobs, 'totals': tot,
+           'other': other, 'allowance': allowance * 100, 'liabilityNow': liab_now['tax'],
+           'liabilityYear': liab_year['tax'], 'overNow': over_now, 'overYear': over_year, 'findings': [], 'split': None}
+    _year_findings(out, jobs, allowance, region, over_now, over_year, person, tot)
+    return out
+
+
+def _year_findings(out, jobs, allowance, region, over_now, over_year, person, tot):
+    findings = out['findings']
+    full_codes = [j for j in jobs if j['code']['valid'] and j['code']['kind'] == 'L'
+                  and j['code']['number'] * 10 >= allowance - 10]
+    br_jobs = [j for j in jobs if j['code']['valid'] and (j['code']['kind'] in ('BR', '0T') or test(_D_KIND, j['code']['kind']))]
+    non_cum = [j for j in jobs if j['code']['valid'] and not j['code']['cumulative']]
+    if len(full_codes) >= 2:
+        findings.append({'kind': 'double-allowance', 'verdict': 'differs',
+                         'text': 'Two jobs are both using the full personal allowance ('
+                                 + ', '.join(j['job']['name'] + ' ' + j['code']['canonical'] for j in full_codes)
+                                 + '). Too little tax is being taken, and HMRC will want it back. Tell HMRC about both jobs.'})
+    if jobs and len(br_jobs) == len(jobs) and over_year > 0:
+        findings.append({'kind': 'no-allowance', 'verdict': 'differs',
+                         'text': 'No job is using your personal allowance ('
+                                 + ', '.join(j['job']['name'] + ' ' + j['code']['canonical'] for j in br_jobs)
+                                 + '). Ask HMRC to give your allowance to your main job.'})
+    for j in non_cum:
+        findings.append({'kind': 'non-cumulative', 'verdict': 'ask', 'jobId': j['job']['id'],
+                         'text': j['job']['name'] + ' is using ' + j['code']['canonical'] + ', a week 1 or month 1 basis.'
+                                 ' Any allowance you did not use earlier in the year is not being given back. If you gave'
+                                 ' them a P45, or HMRC has a cumulative code for you, ask payroll to switch.'})
+    if len(jobs) >= 2 and over_year > 2000:
+        order = sorted(jobs, key=lambda j: (0 if j['code']['kind'] == 'L' else 1, -j['projTaxable']))
+        left, split = allowance, []
+        for i, j in enumerate(order):
+            last = i == len(order) - 1
+            want = math.ceil(max(0, j['projTaxable']) / 100 / 10) * 10 + (0 if last else 200)
+            give = left if last else min(left, want)
+            left -= give
+            num = math.floor(give / 10)
+            pre = 'S' if region == 'S' else ''
+            split.append({'jobId': j['job']['id'], 'name': j['job']['name'], 'allowance': give * 100,
+                          'code': pre + S(num) + 'L' if num > 0 else pre + 'BR', 'projTaxable': j['projTaxable']})
+        out['split'] = split
+        findings.append({'kind': 'split', 'verdict': 'differs',
+                         'text': 'At this rate about ' + money(over_year) + ' too much tax will be taken by 5 April. Ask'
+                                 ' HMRC to split your allowance: ' + ', '.join(s['name'] + ' ' + s['code'] for s in split)
+                                 + '.'})
+    elif over_year > 2000:
+        findings.append({'kind': 'over', 'verdict': 'differs',
+                         'text': 'At this rate about ' + money(over_year) + ' too much tax will be taken by 5 April. Check'
+                                 ' your tax code with HMRC.'})
+    elif over_year < -2000:
+        findings.append({'kind': 'under', 'verdict': 'differs',
+                         'text': 'At this rate about ' + money(-over_year) + ' too little tax will be taken by 5 April.'
+                                 " HMRC usually collects it through next year's tax code; telling them now avoids a bigger"
+                                 ' bill.'})
+    elif jobs:
+        findings.append({'kind': 'on-track', 'verdict': 'ok',
+                         'text': 'Tax for the year looks about right: within ' + money(max(abs(over_year), 2000))
+                                 + ' of what you owe.'})
+    if over_now > 2000 and jobs:
+        findings.append({'kind': 'stop-now', 'verdict': 'info',
+                         'text': 'If you stopped working now and earned nothing else this tax year, you would be owed about '
+                                 + money(over_now) + '. You can claim it with form P50 (or wait for HMRC to send a P800'
+                                 ' after 5 April).'})
+    if person.get('studying') and tot['sl'] > 0:
+        findings.append({'kind': 'slc', 'verdict': 'differs',
+                         'text': money(tot['sl']) + ' of student loan repayments were taken while you are studying. The'
+                                 ' Student Loans Company refunds repayments taken before the April after you leave.'})
+
+
+def analyse(project, opts=None):
+    """Everything at once: every payslip checked, hours per job, each tax year, the to-do list."""
+    opts = opts or {}
+    person = project.get('person') or {}
+    settings = project.get('settings')
+    as_of = (settings.get('asOf') if settings else None) or opts.get('asOf') or latest_date(project) or '2026-12-12'
+    out = {'asOf': as_of, 'jobs': [], 'slips': {}, 'years': {}, 'actions': [],
+           'counts': {'slips': len(project['payslips']), 'shifts': len(project['shifts']), 'problems': 0, 'asks': 0,
+                      'ok': 0}}
+    for job in project['jobs']:
+        slips = sorted([s for s in project['payslips'] if s.get('jobId') == job['id']], key=lambda s: s.get('payDate') or '')
+        by_year = {}
+        for s in slips:
+            yk = tax_year_key(s['payDate']) if s.get('payDate') else 'unknown'
+            chk = check_slip(s, job, {'person': person, 'earlier': list(by_year.get(yk) or [])})
+            out['slips'][s['id']] = chk
+            by_year.setdefault(yk, []).append(s)
+            if chk['overall'] in ('differs', 'missing'):
+                out['counts']['problems'] += 1
+            elif chk['overall'] == 'ask':
+                out['counts']['asks'] += 1
+            else:
+                out['counts']['ok'] += 1
+        out['jobs'].append({'job': job, 'slips': slips, 'hours': hours_for_job(job, slips, project['shifts'], person)})
+    years = {}
+    for s in project['payslips']:
+        if s.get('payDate') and tax_year_key(s['payDate']) in RATES:
+            years[tax_year_key(s['payDate'])] = True
+    for yk in sorted(years):
+        out['years'][yk] = year_summary(project, yk, as_of)
+    out['currentYear'] = (sorted(years)[-1] if years else None) or tax_year_key(as_of)
+    out['actions'] = build_actions(project, out)
+    out['headline'] = headline(project, out)
+    out['unassignedShifts'] = len([s for s in project['shifts'] if not s.get('jobId')])
+    return out
+
+
+_WS_RUN = jsre(r'\s+')
+_HOLIDAY_START = jsre(r'^None of these payslips shows holiday pay\. ')
+_HMRC_KINDS = ('split', 'no-allowance', 'over', 'under', 'double-allowance')
+
+
+def _slip_items(an, s, items):
+    chk = an['slips'].get(s['id'])
+    if not chk:
+        return
+    when = nice_date(s['payDate'])
+    for l in chk['lines']:
+        bad = l['verdict'] in ('differs', 'missing')
+        if l['key'] == 'tax' and bad:
+            items.append({'kind': 'tax', 'slipId': s['id'], 'amount': l['diff'],
+                          'text': 'Payslip ' + when + ': tax taken ' + money(l['shown'] or 0) + ', but '
+                                  + money(l['expected']) + ' looks right for code ' + S(l.get('code')) + '. '
+                                  + (l.get('cause') or '')})
+        if l['key'] == 'ni' and bad:
+            items.append({'kind': 'ni', 'slipId': s['id'], 'amount': l['diff'],
+                          'text': 'Payslip ' + when + ': National Insurance ' + money(l['shown'] or 0) + ', but '
+                                  + money(l['expected']) + ' looks right. ' + (l.get('cause') or '')})
+        if l['key'] == 'pay' and l['verdict'] == 'differs':
+            items.append({'kind': 'pay', 'slipId': s['id'], 'amount': None,
+                          'text': 'Payslip ' + when + ': ' + ' '.join(l['explain'])})
+        if l['key'] == 'net' and l['verdict'] == 'differs':
+            items.append({'kind': 'net', 'slipId': s['id'], 'amount': l['diff'],
+                          'text': 'Payslip ' + when + ': take-home pay is ' + money(l['shown']) + ' but the lines add up to '
+                                  + money(l['expected']) + '.'})
+        if l['key'] == 'pension' and l['verdict'] == 'differs' and l.get('shown') is not None:
+            items.append({'kind': 'pension', 'slipId': s['id'], 'amount': l['diff'],
+                          'text': 'Payslip ' + when + ': pension ' + money(l['shown']) + ', but ' + money(l['expected'])
+                                  + ' matches the scheme details. ' + (l.get('cause') or '')})
+        if l['key'] == 'pension' and l.get('aeDue'):
+            items.append({'kind': 'ae', 'slipId': s['id'], 'amount': None, 'once': 'ae',
+                          'text': 'I earn over the automatic enrolment trigger and am 22 or over. Please confirm when I'
+                                  ' will be enrolled in the workplace pension.'})
+        if l['key'] == 'other' and l['verdict'] == 'ask':
+            items.append({'kind': 'deduction', 'slipId': s['id'], 'amount': None, 'once': 'ded:' + lc(l['deductionLabel']),
+                          'text': 'What is the "' + l['deductionLabel'] + '" deduction (' + money(l['shown']) + ' on '
+                                  + when + '), and where did I agree to it?'})
+        if l['key'] == 'sl' and l.get('studying'):
+            items.append({'kind': 'sl', 'slipId': s['id'], 'amount': l['shown'],
+                          'text': 'Student loan of ' + money(l['shown']) + ' taken on ' + when + ' while I am still studying.'})
+
+
+def build_actions(project, an):
+    """The to-do list: who to contact about what, with the money at stake."""
+    acts = []
+    person = project.get('person') or {}
+    settings = project.get('settings') or {}
+    inc, exc = settings.get('include') or {}, settings.get('exclude') or {}
+    for jr in an['jobs']:
+        job, items = jr['job'], []
+        for s in jr['slips']:
+            _slip_items(an, s, items)
+        for h in jr['hours']['rows']:
+            s = next(x for x in project['payslips'] if x['id'] == h['slipId'])
+            if h['gap'] is not None and h['gap'] > 0 and h['verdict'] == 'differs' and h['owed']:
+                items.append({'kind': 'hours', 'slipId': h['slipId'], 'amount': h['owed'],
+                              'text': nice_date(h['start'], year=False) + ' to ' + nice_date(h['end']) + ' (paid '
+                                      + nice_date(s['payDate']) + '): my shifts add up to ' + fmt_hours(h['worked'])
+                                      + ' but I was paid for ' + fmt_hours(h['paid']) + '. Please pay the missing '
+                                      + fmt_hours(h['gap']) + ' (' + money(h['owed']) + ').'})
+            if h['nmw'] and h['nmw']['short']:
+                items.append({'kind': 'nmw', 'slipId': h['slipId'], 'amount': h['nmw']['short'],
+                              'text': nice_date(h['start'], year=False) + ' to ' + nice_date(h['end'])
+                                      + ': my pay works out at ' + money(h['nmw']['perHour']) + ' an hour, below the '
+                                      + money(h['nmw']['rate']) + ' minimum wage for my age. Please make up the '
+                                      + money(h['nmw']['short']) + '.'})
+        holiday = jr['hours']['holiday']
+        if holiday['verdict'] in ('ask', 'differs'):
+            text = _HOLIDAY_START.sub('None of my payslips shows holiday pay. ', ' '.join(holiday['explain']), count=1)
+            text = text.replace('Ask how your holiday is recorded and when you can take it or be paid for it.',
+                                'How is my holiday recorded, and when can I take it or be paid for it?', 1)
+            items.append({'kind': 'holiday', 'amount': None, 'text': text})
+        seen_once, kept = set(), []
+        for it in items:
+            if it.get('once'):
+                if it['once'] in seen_once:
+                    continue
+                seen_once.add(it['once'])
+            kept.append(it)
+        items = kept
+        last_chk = an['slips'].get(jr['slips'][-1]['id']) if jr['slips'] else None
+        if last_chk and any(l['key'] == 'pension' and l.get('canOptIn') for l in last_chk['lines']):
+            items.append({'kind': 'optin', 'amount': None, 'optional': True,
+                          'text': 'I would like to know how to join the workplace pension (I earn above the lower limit, so'
+                                  ' you would pay in too).'})
+        for it in items:
+            it['id'] = job['id'] + ':' + it['kind'] + ':' + (it.get('once') or it.get('slipId') or '')
+            it['chosen'] = truthy(inc.get(it['id'])) if it.get('optional') else not truthy(exc.get(it['id']))
+        payroll_items = [i for i in items if i['kind'] != 'sl']
+        real = [i for i in payroll_items if not i.get('optional')]
+        if payroll_items:
+            chosen = [i for i in payroll_items if i['chosen']]
+            owed = sum_left((i.get('amount') or 0) for i in chosen if i['kind'] in ('hours', 'nmw'))
+            acts.append({'id': 'payroll-' + job['id'], 'who': 'payroll', 'jobId': job['id'],
+                         'title': 'Ask ' + job['name'] + ' payroll', 'items': payroll_items, 'owed': owed,
+                         'priority': 1 if real else 3, 'message': payroll_message(person, job, chosen) if chosen else None})
+        sl_items = [i for i in items if i['kind'] == 'sl']
+        if sl_items:
+            acts.append({'id': 'slc-' + job['id'], 'who': 'slc', 'jobId': job['id'],
+                         'title': 'Ask the Student Loans Company for a refund', 'items': sl_items,
+                         'owed': sum_left(i.get('amount') or 0 for i in sl_items), 'priority': 2,
+                         'message': slc_message(person, job, sl_items)})
+    ys = an['years'].get(an['currentYear'])
+    if ys:
+        hm = [f for f in ys['findings'] if f['kind'] in _HMRC_KINDS]
+        if hm:
+            acts.append({'id': 'hmrc', 'who': 'hmrc', 'title': 'Ask HMRC to correct your tax code',
+                         'items': [{'kind': f['kind'], 'text': f['text'], 'amount': None if f['kind'] == 'under'
+                                    else ys['overYear']} for f in hm],
+                         'owed': ys['overYear'] if ys['overYear'] > 0 else 0, 'priority': 1,
+                         'message': hmrc_message(person, ys)})
+        for f in ys['findings']:
+            if f['kind'] != 'non-cumulative':
+                continue
+            a = next((x for x in acts if x['who'] == 'payroll' and x.get('jobId') == f['jobId']), None)
+            it = {'kind': 'code', 'id': f['jobId'] + ':code:', 'chosen': not truthy(exc.get(f['jobId'] + ':code:')),
+                  'text': 'My tax code is on a week 1 or month 1 basis. If HMRC has sent you a cumulative code for me,'
+                          ' please switch to it so unused allowance from earlier in the year is given back.'}
+            if a:
+                a['items'].append(it)
+                ch = [i for i in a['items'] if i['chosen']]
+                a['message'] = payroll_message(person, job_by_id(project, f['jobId']), ch) if ch else None
+            else:
+                j = job_by_id(project, f['jobId'])
+                acts.append({'id': 'payroll-' + f['jobId'], 'who': 'payroll', 'jobId': f['jobId'],
+                             'title': 'Ask ' + j['name'] + ' payroll', 'items': [it], 'owed': 0, 'priority': 2,
+                             'message': payroll_message(person, j, [it])})
+    for a in acts:
+        for i, it in enumerate(a['items']):
+            if not it.get('id'):
+                it['id'] = a['id'] + ':' + it['kind'] + ':' + S(i)
+                it['chosen'] = not truthy(exc.get(it['id']))
+        if a['who'] != 'payroll' and not any(i['chosen'] for i in a['items']):
+            a['message'] = None
+    acts.sort(key=lambda a: (a['priority'], -(a['owed'] or 0)))
+    return acts
+
+
+def sign_off(person):
+    return 'Thanks,\n' + (person.get('name') or '[your name]')
+
+
+def payroll_message(person, job, items):
+    lines = ['Hello,', '', 'I have checked my recent payslips from ' + job['name'] + ' and have '
+             + ('a question' if len(items) == 1 else S(len(items)) + ' questions') + ':', '']
+    for i, it in enumerate(items):
+        lines.append(S(i + 1) + '. ' + js_trim(_WS_RUN.sub(' ', it['text'])))
+    lines += ['', 'Could you let me know, and correct anything that is wrong on my next payslip?', '', sign_off(person)]
+    return {'subject': 'Questions about my payslips', 'body': '\n'.join(lines)}
+
+
+def hmrc_message(person, ys):
+    lines = ['I would like to update my tax code for ' + ys['label'] + '.', '']
+    for j in ys['jobs']:
+        lines.append('- ' + j['job']['name'] + ': code ' + j['code'].get('canonical', 'undefined') + ', taxable pay so far '
+                     + money(j['totals']['taxable']) + ', expected about ' + money(j['projTaxable'])
+                     + ' for the whole year.')
+    if ys['split']:
+        lines += ['', 'My personal allowance is not being used in full, so too much tax is being taken (about '
+                  + money(ys['overYear']) + ' by 5 April at this rate). Please split it between my jobs, for example:']
+        for s in ys['split']:
+            lines.append('- ' + s['name'] + ': ' + s['code'] + ' (about ' + money(s['allowance'], whole=True)
+                         + ' of allowance)')
+    else:
+        for f in ys['findings']:
+            if f['verdict'] == 'differs':
+                lines += ['', f['text']]
+    lines += ['', 'You can do this in the HMRC app or your personal tax account ("Check your Income Tax for the current'
+              ' year"), or by phone. Have your National Insurance number and your employers\' PAYE references (on your'
+              ' payslips) ready.']
+    return {'subject': 'Tax code for ' + ys['label'], 'body': '\n'.join(lines)}
+
+
+def slc_message(person, job, items):
+    total = sum_left(i.get('amount') or 0 for i in items)
+    lines = ['Hello,', '', 'I am still studying, but my employer ' + job['name'] + ' has taken student loan repayments'
+             ' from my pay:', '']
+    for it in items:
+        lines.append('- ' + it['text'])
+    lines += ['', 'That is ' + money(total) + ' in total. As my repayments should not start until the April after I'
+              ' leave my course, please refund these and let my employer know.', '', sign_off(person)]
+    return {'subject': 'Refund of student loan repayments taken while studying', 'body': '\n'.join(lines)}
+
+
+def headline(project, an):
+    ys = an['years'].get(an['currentYear'])
+    owed_pay = sum_left(a.get('owed') or 0 for a in an['actions'] if a['who'] == 'payroll')
+    return {'tax': ys['overYear'] if ys else 0, 'owedPay': owed_pay, 'slips': len(project['payslips']),
+            'jobs': len(project['jobs']), 'problems': an['counts']['problems']}

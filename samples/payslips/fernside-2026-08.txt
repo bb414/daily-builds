@@ -1,0 +1,23 @@
+FERNSIDE LEISURE CENTRE
+Payslip
+Employee: Jordan Ellery          Employee No: 30417          Department: Pool and Lessons
+NI Number: QQ 12 34 56 C
+Tax Code   NI Letter   Pay Date   Tax Period
+1257L M1   A   25/08/2026   Month 5
+Period: 16 Jul 2026 to 15 Aug 2026
+
+Payments                 Units     Rate      Amount
+Basic Hours              124.00     11.40     1,413.60
+
+Deductions                         Amount
+PAYE Tax                           73.00
+National Insurance                 29.25
+
+Total Gross Pay      1,413.60
+Total Deductions     102.25
+Net Pay              1,311.35
+
+Taxable Pay To Date   4,582.80
+Tax Paid To Date      132.20
+Employer Pension      0.00
+Payment method: BACS

@@ -1,0 +1,162 @@
+'use strict';
+/* The whole job on the sample: checks, hours, the year, the to-do list and the files. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { load, sampleFiles, ROOT } = require('./helpers');
+const { M, V, html } = load();
+const same = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b), msg);
+
+function sample() {
+  const { setup, files } = sampleFiles();
+  const { project, reports } = M.buildProject(setup, files);
+  return { project, reports, an: M.analyse(project) };
+}
+
+test('every sample payslip reconciles, including the September refund', () => {
+  const { project, an } = sample();
+  assert.equal(project.payslips.length, 22);
+  assert.equal(an.counts.problems, 0);
+  const sept = project.payslips.find((s) => s.payDate === '2026-09-25');
+  const tax = an.slips[sept.id].lines.find((l) => l.key === 'tax');
+  assert.equal(tax.expected, -13220);
+  assert.equal(tax.verdict, 'ok');
+  const july = project.payslips.find((s) => s.payDate === '2026-07-24');
+  assert.equal(an.slips[july.id].overall, 'ask', 'the month 1 code is worth asking about');
+});
+
+test('the hours check finds the unpaid Thursday shift', () => {
+  const { an } = sample();
+  const bar = an.jobs.find((j) => j.job.id === 'northgate');
+  const row = bar.hours.rows.find((r) => r.verdict === 'differs');
+  assert.equal(row.payDate, '2026-11-20');
+  assert.equal(row.worked, 16.5); assert.equal(row.paid, 13); assert.equal(row.owed, 4025);
+  assert.equal(row.nmw.belowUntilPaid, true);
+  assert.equal(row.nmw.short, null, 'paying the hours puts the minimum wage right, so it is not counted twice');
+  assert.equal(bar.hours.notYetPaid.length, 2);
+  assert.equal(bar.hours.holiday.verdict, 'ask');
+  const pool = an.jobs.find((j) => j.job.id === 'fernside');
+  same(pool.hours.rows.filter((r) => r.worked != null).map((r) => [r.worked, r.paid]), [[54, 54], [50, 50]]);
+});
+
+test('the year: overpayment, the stop-now refund and the allowance split', () => {
+  const { an } = sample();
+  const ys = an.years['2026-27'];
+  assert.equal(ys.overYear, 69293);
+  assert.equal(ys.overNow, 64520);
+  assert.equal(ys.liabilityNow, 0);
+  same(ys.split.map((s) => s.code), ['931L', '326L']);
+  assert.equal(ys.split.reduce((t, s) => t + s.allowance, 0), 1257000, 'the split shares out exactly the full allowance');
+  assert.ok(ys.findings.some((f) => f.kind === 'stop-now'));
+});
+
+test('two jobs both on 1257L are caught as an underpayment', () => {
+  const p = M.emptyProject();
+  p.jobs = [M.newJob({ id: 'a', name: 'A', freq: 'monthly', code: '1257L' }), M.newJob({ id: 'b', name: 'B', freq: 'monthly', code: '1257L' })];
+  for (const j of ['a', 'b']) for (let m = 4; m <= 9; m++) {
+    const s = M.newSlip(); s.jobId = j; s.payDate = '2026-' + String(m).padStart(2, '0') + '-28'; s.code = '1257L';
+    s.items.push({ group: 'pay', type: 'basic', label: 'Pay', amount: 100000 });
+    M.finishSlip(s); p.payslips.push(s);
+  }
+  const ys = M.analyse(p).years['2026-27'];
+  assert.ok(ys.findings.some((f) => f.kind === 'double-allowance'));
+  assert.ok(ys.overYear < 0);
+});
+
+test('a student loan taken while studying is flagged for a refund', () => {
+  const p = M.emptyProject();
+  p.person.studying = true; p.person.loanPlan = 'plan2';
+  p.jobs = [M.newJob({ id: 'a', name: 'Cafe', freq: 'monthly', code: '1257L' })];
+  const s = M.newSlip(); s.jobId = 'a'; s.payDate = '2026-07-28'; s.code = '1257L';
+  s.items.push({ group: 'pay', type: 'basic', label: 'Pay', amount: 300000 }, { group: 'ded', type: 'sl', label: 'Student loan', amount: 4900 });
+  M.finishSlip(s); p.payslips.push(s);
+  const an = M.analyse(p);
+  assert.ok(an.actions.some((a) => a.who === 'slc'));
+  assert.equal(an.slips[s.id].lines.find((l) => l.key === 'sl').studying, true);
+});
+
+test('when tax does not match, the likely reason is named', () => {
+  const p = M.emptyProject();
+  p.jobs = [M.newJob({ id: 'a', name: 'Cafe', freq: 'monthly', code: '1257L' })];
+  const s = M.newSlip(); s.jobId = 'a'; s.payDate = '2026-09-28'; s.code = '1257L';
+  s.items.push({ group: 'pay', type: 'basic', label: 'Pay', amount: 150000 }, { group: 'ded', type: 'tax', label: 'Tax', amount: 9020 });
+  M.finishSlip(s); p.payslips.push(s);
+  const line = M.analyse(p).slips[s.id].lines.find((l) => l.key === 'tax');
+  assert.equal(line.verdict, 'differs');
+  assert.match(line.cause, /week 1 or month 1 basis/);
+  const s2 = M.newSlip(); s2.jobId = 'a'; s2.payDate = '2026-10-28'; s2.code = '1257L';
+  s2.items.push({ group: 'pay', type: 'basic', label: 'Pay', amount: 150000 }, { group: 'ded', type: 'tax', label: 'Tax', amount: 30000 });
+  M.finishSlip(s2); p.payslips.push(s2);
+  assert.match(M.analyse(p).slips[s2.id].lines.find((l) => l.key === 'tax').cause, /code BR on a week 1/);
+});
+
+test('the to-do list and messages carry the figures', () => {
+  const { an } = sample();
+  const who = an.actions.map((a) => a.who);
+  same(who.slice(0, 2), ['hmrc', 'payroll']);
+  const bar = an.actions.find((a) => a.id === 'payroll-northgate');
+  assert.equal(bar.owed, 4025);
+  assert.match(bar.message.body, /missing 3\.5 h \(£40\.25\)/);
+  assert.match(bar.message.body, /Staff tab/);
+  assert.ok(!/workplace pension/.test(bar.message.body), 'optional points are left out until ticked');
+  const hmrc = an.actions.find((a) => a.who === 'hmrc');
+  assert.match(hmrc.message.body, /931L/);
+});
+
+test('files: CSV, calendar and email drafts are well formed', () => {
+  const { project, an } = sample();
+  const ledger = M.ledgerCSV(project, an);
+  const rows = M.parseCSV(ledger).rows.filter((r) => r.length > 1);
+  assert.equal(rows.length, 23);
+  assert.equal(rows[0][0], 'Job');
+  const checks = M.checksCSV(project, an);
+  assert.ok(M.parseCSV(checks).rows.length > 150);
+  const rem = M.reminders(project, an);
+  assert.ok(rem.some((r) => /21st birthday/.test(r.title)));
+  assert.ok(rem.some((r) => r.date === '2027-04-01'));
+  const ics = M.makeICS(rem.concat([{ date: '2026-12-20', title: 'Pay; tax, NI', body: 'Line one\nline two' }]));
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, rem.length + 1);
+  assert.ok(ics.split('\r\n').every((l) => l.length <= 75), 'lines are folded at 75 characters');
+  assert.match(ics, /SUMMARY:Pay\\; tax\\, NI/);
+  const back = M.parseICS(ics.replace(/SUMMARY:/g, 'SUMMARY:Shift '));
+  assert.ok(back.shifts.length === 0 || back.events === rem.length + 1);
+  const eml = M.makeEml(an.actions[1].message, 'payroll@example.com');
+  assert.match(eml, /^To: payroll@example.com\r\nSubject: Questions about my payslips\r\n/);
+  assert.match(eml, /X-Unsent: 1/);
+});
+
+test('the views render the sample with no gaps or broken values', () => {
+  const samples = { setup: sampleFiles().setup, files: sampleFiles().files };
+  const state = V.sampleState(M, samples);
+  const out = V.renderAll(M, state);
+  const all = Object.values(out.views).join('') + out.lede + out.steps;
+  for (const bad of ['undefined', 'NaN', '[object Object]', 'null']) assert.ok(!all.includes(bad), bad);
+  assert.match(out.lede, /£692\.93/);
+  assert.match(out.steps, /3\.5 h unpaid/);
+  assert.match(out.views.year, /931L/);
+});
+
+test('the shipped page is self-contained and prerendered', () => {
+  assert.ok(!/<script[^>]+src=/i.test(html), 'no external scripts');
+  assert.ok(!/<link[^>]+href="http/i.test(html), 'no external stylesheets');
+  assert.ok(!/(src|href)="https?:/i.test(html), 'no external resources');
+  assert.match(html, /On the sample payslips, the bar job&#39;s BR tax code|On the sample payslips, the bar job's BR tax code/);
+  assert.match(html, /<section class="view" id="hours"[^>]*><div class="view-head">/);
+  assert.ok(html.includes('SIL Open Font License'));
+});
+
+test('no em dash anywhere in the branch', () => {
+  const dash = '\u2014';
+  const skip = new Set(['.git', 'node_modules', '__pycache__']);
+  const hits = [];
+  (function walk(dir) {
+    for (const f of fs.readdirSync(dir)) {
+      if (skip.has(f)) continue;
+      const p = path.join(dir, f);
+      if (fs.statSync(p).isDirectory()) walk(p);
+      else if (/\.(js|py|html|css|md|txt|csv|json|ics|svg)$/.test(f) && fs.readFileSync(p, 'utf8').includes(dash)) hits.push(p);
+    }
+  })(ROOT);
+  same(hits, []);
+});

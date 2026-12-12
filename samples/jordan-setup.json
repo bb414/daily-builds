@@ -1,0 +1,9 @@
+{
+  "about": "Settings for the invented sample student. Jordan Ellery, Fernside Leisure Centre and the Northgate Tap Room are not real.",
+  "person": { "name": "Jordan Ellery", "dob": "2006-02-14", "region": "rUK", "studying": true, "loanPlan": "plan5", "otherIncome": 0 },
+  "jobs": [
+    { "id": "fernside", "name": "Fernside Leisure Centre", "aliases": ["Fernside"], "freq": "monthly", "code": "1257L", "niLetter": "A", "rate": 1140, "monthBasis": "cutoff:15", "payLag": 0, "holiday": "accrued" },
+    { "id": "northgate", "name": "Northgate Tap Room", "aliases": ["Northgate"], "freq": "weekly", "code": "BR", "niLetter": "A", "rate": 1150, "payLag": 5, "holiday": "unknown" }
+  ],
+  "settings": { "asOf": "2026-12-12" }
+}

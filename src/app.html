@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paid right: check your payslips, hours and tax code</title>
+<meta name="description" content="Check every line of your payslips against HMRC's own rules, compare hours paid with the shifts you worked, and see whether your tax code will take too much by April. Works offline; nothing leaves your device.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='2' fill='%23ecf3f6'/%3E%3Crect x='5' y='2' width='22' height='6' rx='2' fill='%231e4a3b'/%3E%3Cpath d='M9 13h14M9 17h14M9 21h9' stroke='%2386a6c2' stroke-width='2'/%3E%3Ccircle cx='22' cy='23' r='5' fill='none' stroke='%23c32d3a' stroke-width='2'/%3E%3C/svg%3E">
+<!--FONTS-->
+<style>
+/*STYLES*/
+</style>
+<script>document.documentElement.className += ' js';</script>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Paid right, back to the top">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="2" width="22" height="28" rx="2" fill="#ecf3f6"/><rect x="5" y="2" width="22" height="6" rx="2" fill="#86a6c2"/><path d="M9 13h14M9 17h14M9 21h9" stroke="#86a6c2" stroke-width="2"/><circle cx="22" cy="23" r="5" fill="none" stroke="#c32d3a" stroke-width="2.2"/></svg>
+      Paid right
+    </a>
+    <span class="who" id="who"><!--WHO--></span>
+    <button class="btn btn-ghost btn-small" type="button" data-act="open-project">Open<span class="long"> a check</span></button>
+    <button class="btn btn-ghost btn-small" type="button" data-act="save-project">Save<span class="long"> check</span></button>
+  </div>
+</header>
+
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-copy">
+      <h1 id="hero-title">Paid<span class="l2">right<span class="q">?</span></span></h1>
+      <p class="lede" id="hero-lede"><!--LEDE--></p>
+      <div class="cta">
+        <a class="btn btn-main" href="#payslips" data-go="payslips" data-focus="drop">Check your own payslips</a>
+        <button class="link-btn" type="button" data-act="open-project">Open a saved check</button>
+      </div>
+      <p class="fine">Jordan and both employers in the sample are invented. Your files are read on this page and never leave your device. Not tax advice: HMRC has the final word.</p>
+    </div>
+    <figure class="scene" aria-hidden="true">
+<!--SCENE-->
+    </figure>
+  </div>
+</section>
+
+<nav class="rack" aria-label="Steps">
+  <div class="wrap" id="steps"><!--STEPS--></div>
+</nav>
+
+<main id="main">
+  <div class="wrap">
+    <section class="view" id="payslips" data-view="payslips" aria-labelledby="h-payslips"><!--VIEW:payslips--></section>
+    <section class="view" id="check" data-view="check" aria-labelledby="h-check"><!--VIEW:check--></section>
+    <section class="view" id="hours" data-view="hours" aria-labelledby="h-hours"><!--VIEW:hours--></section>
+    <section class="view" id="year" data-view="year" aria-labelledby="h-year"><!--VIEW:year--></section>
+    <section class="view" id="takeaway" data-view="takeaway" aria-labelledby="h-takeaway"><!--VIEW:takeaway--></section>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>Rates for 2024 to 2025, 2025 to 2026 and 2026 to 2027 from GOV.UK's <i>Rates and thresholds for employers</i>, gov.scot and HMRC's <i>Specification for PAYE tax table routines</i>. Paid right checks your payslips the way payroll software works them out; it is not tax or legal advice. If something looks wrong, ask your payroll team, HMRC or Acas.</p>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file-input" multiple hidden accept=".txt,.csv,.tsv,.ics,.json,text/plain,text/csv,text/calendar,application/json">
+<input type="file" id="project-input" hidden accept=".json,application/json">
+
+<script id="sample-data" type="application/json"><!--SAMPLES--></script>
+<script>
+/*MODEL*/
+</script>
+<script>
+/*VIEW*/
+</script>
+<script>
+/*UI*/
+</script>
+</body>
+</html>
