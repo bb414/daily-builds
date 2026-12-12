@@ -82,13 +82,21 @@ def year_summary(project, year_key, as_of):
         tot['projTaxable'] += cum_pay
         tot['projTax'] += cum_tax
     other = person.get('otherIncome') or 0
+    earlier = [e for e in (person.get('earlier') or []) if e and e.get('yearKey') == year_key]
+    earlier_pay = sum(e.get('pay') or 0 for e in earlier)
+    earlier_tax = sum(e.get('tax') or 0 for e in earlier)
+    tot['taxable'] += earlier_pay
+    tot['tax'] += earlier_tax
+    tot['projTaxable'] += earlier_pay
+    tot['projTax'] += earlier_tax
     allowance = person['allowance'] if is_num(person.get('allowance')) else r['pa']
     liab_now = annual_tax(tot['taxable'] + other, year_key, region, allowance)
     liab_year = annual_tax(tot['projTaxable'] + other, year_key, region, allowance)
     over_now = tot['tax'] - liab_now['tax']
     over_year = tot['projTax'] - liab_year['tax']
     out = {'yearKey': year_key, 'label': r['label'], 'region': region, 'asOf': as_of, 'jobs': jobs, 'totals': tot,
-           'other': other, 'allowance': allowance * 100, 'liabilityNow': liab_now['tax'],
+           'other': other, 'allowance': allowance * 100, 'earlier': earlier, 'earlierPay': earlier_pay,
+           'earlierTax': earlier_tax, 'liabilityNow': liab_now['tax'],
            'liabilityYear': liab_year['tax'], 'overNow': over_now, 'overYear': over_year, 'findings': [], 'split': None}
     _year_findings(out, jobs, allowance, region, over_now, over_year, person, tot)
     return out
@@ -117,7 +125,7 @@ def _year_findings(out, jobs, allowance, region, over_now, over_year, person, to
                                  ' them a P45, or HMRC has a cumulative code for you, ask payroll to switch.'})
     if len(jobs) >= 2 and over_year > 2000:
         order = sorted(jobs, key=lambda j: (0 if j['code']['kind'] == 'L' else 1, -j['projTaxable']))
-        left, split = allowance, []
+        left, split = max(0, allowance - math.ceil(out['earlierPay'] / 100)), []
         for i, j in enumerate(order):
             last = i == len(order) - 1
             want = math.ceil(max(0, j['projTaxable']) / 100 / 10) * 10 + (0 if last else 200)
@@ -131,7 +139,8 @@ def _year_findings(out, jobs, allowance, region, over_now, over_year, person, to
         findings.append({'kind': 'split', 'verdict': 'differs',
                          'text': 'At this rate about ' + money(over_year) + ' too much tax will be taken by 5 April. Ask'
                                  ' HMRC to split your allowance: ' + ', '.join(s['name'] + ' ' + s['code'] for s in split)
-                                 + '.'})
+                                 + '.' + ((' The ' + money(out['earlierPay']) + ' you were paid in jobs you have left'
+                                           ' already used part of it.') if out['earlierPay'] else '')})
     elif over_year > 2000:
         findings.append({'kind': 'over', 'verdict': 'differs',
                          'text': 'At this rate about ' + money(over_year) + ' too much tax will be taken by 5 April. Check'
@@ -184,6 +193,9 @@ def analyse(project, opts=None):
     for s in project['payslips']:
         if s.get('payDate') and tax_year_key(s['payDate']) in RATES:
             years[tax_year_key(s['payDate'])] = True
+    for e in (person.get('earlier') or []):
+        if e and e.get('yearKey') in RATES:
+            years[e['yearKey']] = True
     for yk in sorted(years):
         out['years'][yk] = year_summary(project, yk, as_of)
     out['currentYear'] = (sorted(years)[-1] if years else None) or tax_year_key(as_of)
@@ -353,6 +365,9 @@ def hmrc_message(person, ys):
         lines.append('- ' + j['job']['name'] + ': code ' + j['code'].get('canonical', 'undefined') + ', taxable pay so far '
                      + money(j['totals']['taxable']) + ', expected about ' + money(j['projTaxable'])
                      + ' for the whole year.')
+    for e in ys.get('earlier') or []:
+        lines.append('- ' + (e.get('name') or 'A job I have left') + ' (from my P45 or P60): pay ' + money(e.get('pay') or 0)
+                     + ', tax ' + money(e.get('tax') or 0) + '.')
     if ys['split']:
         lines += ['', 'My personal allowance is not being used in full, so too much tax is being taken (about '
                   + money(ys['overYear']) + ' by 5 April at this rate). Please split it between my jobs, for example:']

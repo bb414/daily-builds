@@ -91,7 +91,7 @@
       state.project = M.emptyProject();
       state.project.settings.asOf = today();
       state.sample = false;
-      state.ui.slipId = null; state.ui.open = {}; state.ui.lastImport = [];
+      state.ui.slipId = null; state.ui.open = {}; state.ui.lastImport = []; state.ui.files = {};
     }
   }
   function today() { return new Date().toISOString().slice(0, 10); }
@@ -121,6 +121,8 @@
       var rest = read.filter(function (f) { return M.sniffFile(f.name, f.text) !== 'project'; });
       if (rest.length) startOwn();
       rest.forEach(function (f) {
+        state.ui.files = state.ui.files || {};
+        if (f.text) state.ui.files[f.name] = f.text;
         if (f.error || !f.text.trim()) { reports.push({ name: f.name, kind: 'unknown', added: 0, problems: [{ row: 0, reason: f.error || 'The file is empty.' }] }); return; }
         if (/\.(pdf|xlsx|xls|docx|png|jpe?g|heic)$/i.test(f.name)) { reports.push({ name: f.name, kind: 'unknown', added: 0, problems: [{ row: 0, reason: /pdf$/i.test(f.name) ? 'PDFs cannot be read here. Open the payslip, select all the text, copy it and use Paste text (or save it as a .txt file). The Python companion can read simple PDF payslips directly.' : /xlsx?$/i.test(f.name) ? 'Save the spreadsheet as CSV (File, Save as, CSV) and drop that instead.' : 'This kind of file cannot be read. Use payslip text, a CSV or an .ics calendar.' }] }); return; }
         reports.push(M.importFile(state.project, { name: f.name, text: f.text }, Object.assign({ asOf: state.project.settings.asOf }, opts || {})));
@@ -260,6 +262,9 @@
       case 'copy-msg': copyMsg(el.getAttribute('data-id')); break;
       case 'eml': emlMsg(el.getAttribute('data-id')); break;
       case 'file': takeFile(el.getAttribute('data-kind')); break;
+      case 'add-earlier': addEarlier(el.getAttribute('data-year')); break;
+      case 'remove-earlier': state.project.person.earlier.splice(+el.getAttribute('data-index'), 1); update(); toast('Removed.'); break;
+      case 'toggle-cols': state.ui.open['cols:' + el.getAttribute('data-file')] = !el.closest('details').open; break;
       case 'toggle-msg': var mk = 'msg:' + el.getAttribute('data-key'); state.ui.open[mk] = !state.ui.open[mk]; break;
     }
   }
@@ -292,6 +297,7 @@
       update(); return;
     }
     var act = el.getAttribute('data-act');
+    if (act === 'col-key' || act === 'table-kind') { remapFile(el.getAttribute('data-file')); return; }
     if (act === 'slip-pick') { state.ui.slipId = el.value; render(['check', 'payslips']); return; }
     if (act === 'year-pick') { state.ui.yearKey = el.value; render(['year']); return; }
     if (act === 'expected') { var job2 = M.jobById(state.project, el.getAttribute('data-job')); var ev = num(el.value); job2.expectedPay = ev == null ? null : ev; update(); return; }
@@ -321,6 +327,37 @@
     if (rep.slips && rep.slips[0]) state.ui.slipId = rep.slips[0].id;
     render(); autosave(); arriveRows();
     toast(rep.added ? 'Read ' + V.plural(rep.added, rep.kind === 'payslip-text' || rep.kind === 'payslips' ? 'payslip' : 'shift') + ' from the pasted text.' : 'Nothing could be read from the text. The reason is listed under the drop zone.');
+  }
+  /* Read a table again with the columns or kind the person picked. */
+  function remapFile(name) {
+    var text = (state.ui.files || {})[name];
+    if (text == null) return;
+    var sel = $all('select[data-file]').filter(function (s) { return s.getAttribute('data-file') === name; });
+    var kindSel = sel.filter(function (s) { return s.getAttribute('data-act') === 'table-kind'; })[0];
+    var kind = kindSel ? kindSel.value : 'payslips';
+    var prev = (state.ui.lastImport || []).filter(function (r) { return r.name === name; })[0];
+    var columns = null;
+    if (prev && prev.kind === kind) columns = sel.filter(function (s) { return s.getAttribute('data-act') === 'col-key'; }).map(function (s) { return s.value || null; });
+    state.project.payslips = state.project.payslips.filter(function (s) { return !(s.source && s.source.name === name); });
+    state.project.shifts = state.project.shifts.filter(function (s) { return String(s.source || '').indexOf(name + ' row ') !== 0; });
+    var rep = M.importFile(state.project, { name: name, text: text }, { kind: kind, columns: columns, asOf: state.project.settings.asOf });
+    state.ui.open['cols:' + name] = true;
+    state.ui.lastImport = (state.ui.lastImport || []).map(function (r) { return r.name === name ? rep : r; });
+    recompute();
+    if (!state.project.payslips.some(function (s) { return s.id === state.ui.slipId; })) state.ui.slipId = V.defaultSlip(M, state.project, state.an);
+    render(); autosave();
+    var sel2 = $all('select[data-file]').filter(function (s) { return s.getAttribute('data-file') === name; })[0];
+    if (sel2) try { sel2.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    toast(rep.added ? 'Read ' + name + ' again: ' + V.plural(rep.added, kind === 'shifts' ? 'shift' : 'payslip') + '.' : 'Still nothing read from ' + name + ': ' + ((rep.problems[0] || {}).reason || 'pick the pay date column.'));
+  }
+  function addEarlier(yk) {
+    var name = ($('#e-name') || {}).value || '', pay = num(($('#e-pay') || {}).value), tax = num(($('#e-tax') || {}).value);
+    if (pay == null) { toast('Add the total pay to date from the P45.'); $('#e-pay').focus(); return; }
+    state.project.person.earlier = state.project.person.earlier || [];
+    state.project.person.earlier.push({ yearKey: yk, name: name.trim() || 'Earlier job', pay: pay, tax: tax || 0 });
+    if (state.sample) state.sample = false;
+    update();
+    toast('Added ' + (name.trim() || 'the earlier job') + ' to ' + M.RATES[yk].label + '.');
   }
   function addTyped() {
     function v(id) { var el = $('#t-' + id); return el ? el.value : ''; }

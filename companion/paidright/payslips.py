@@ -2,7 +2,7 @@
 (one row per payslip, or one row per payslip line)."""
 import time
 
-from .csvio import NL_SPLIT, find_header, parse_csv
+from .csvio import NL_SPLIT, find_header, first_filled_row, parse_csv
 from .dates import parse_date, tax_year_key
 from .jscompat import S, is_num, js_len, js_round, js_string, js_trim, jsre, test
 from .money import clean, lc, money, parse_money, parse_number
@@ -490,22 +490,31 @@ _WIDE_DED = [('tax', 'Tax'), ('ni', 'National Insurance'), ('sl', 'Student loan'
              ('pension', 'Pension')]
 
 
-def import_payslip_csv(text, name=None, employer=None, mapping=None):
+def import_payslip_csv(text, name=None, employer=None, columns=None):
     """Turn CSV text of payslips into payslip dicts."""
     parsed = parse_csv(text)
     rows = parsed['rows']
     problems = []
     hi = find_header(rows, lambda c: bool(header_key(c, COLS)), 2)
+    chosen = columns if columns else None
     if hi < 0:
-        return {'slips': [], 'problems': [{'row': 0, 'reason': 'No header row found: expected columns such as Pay date,'
-                                           ' Gross, Tax, NI and Net pay.'}], 'columns': []}
+        hi = first_filled_row(rows)
+        if hi < 0:
+            return {'slips': [], 'problems': [{'row': 0, 'reason': 'The file is empty.'}], 'columns': []}
+        if not chosen:
+            return {'slips': [], 'problems': [{'row': hi + 1, 'reason': 'Could not tell which column is which. Pick what'
+                                               ' each column holds under "Columns" and the file is read again.'}],
+                    'columns': [{'name': clean(h), 'key': None} for h in rows[hi]], 'headerRow': hi + 1,
+                    'needsMapping': True}
     header = rows[hi]
-    keys = [header_key(h, COLS) for h in header]
-    for k, idx in (mapping or {}).items():
-        if idx is not None and idx >= 0:
-            keys = [None if x == k else x for x in keys]
-            keys[idx] = k
+    if chosen:
+        keys = [(chosen[i] if i < len(chosen) else None) or None for i in range(len(header))]
+    else:
+        keys = [header_key(h, COLS) for h in header]
     columns = [{'name': clean(h), 'key': keys[i]} for i, h in enumerate(header)]
+    if 'payDate' not in keys:
+        return {'slips': [], 'problems': [{'row': hi + 1, 'reason': 'No column holds the pay date. Pick it under'
+                                           ' "Columns".'}], 'columns': columns, 'headerRow': hi + 1, 'needsMapping': True}
     long = 'element' in keys and 'amount' in keys
     slips, by_key = [], {}
     for r in range(hi + 1, len(rows)):

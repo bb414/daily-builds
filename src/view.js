@@ -21,7 +21,9 @@
     var built = M.buildProject(samples.setup, samples.files);
     var project = built.project;
     var an = M.analyse(project);
-    return { project: project, an: an, sample: true, ui: { view: 'payslips', slipId: defaultSlip(M, project, an), yearKey: an.currentYear, lastImport: built.reports, hoursJob: null, open: {} } };
+    var files = {};
+    samples.files.forEach(function (f) { files[f.name] = f.text; });
+    return { project: project, an: an, sample: true, ui: { view: 'payslips', slipId: defaultSlip(M, project, an), yearKey: an.currentYear, lastImport: built.reports, files: files, hoursJob: null, open: {} } };
   };
   function defaultSlip(M, project, an) {
     var worst = null, order = { differs: 4, missing: 3, ask: 2, close: 1, ok: 0, info: 0 };
@@ -120,6 +122,7 @@
       var probs = (r.problems || []).concat((r.warnings || []).map(function (w) { return { row: 0, reason: w }; }));
       return '<li class="' + (probs.length ? 'has-probs' : '') + '"><span class="fname">' + esc(r.name) + '</span> <span class="muted small">' + esc(kinds[r.kind] || r.kind) + '</span> <span class="got num">' + esc(what) + '</span>' +
         (r.skipped ? ' <span class="muted small">(' + r.skipped + ' other calendar entries left out)</span>' : '') +
+        V.columnPicker(M, state, r) +
         (probs.length ? '<ul class="probs">' + probs.slice(0, 6).map(function (q) { return '<li>' + (q.row ? 'Row ' + q.row + ': ' : '') + esc(q.reason) + '</li>'; }).join('') + (probs.length > 6 ? '<li>and ' + (probs.length - 6) + ' more</li>' : '') + '</ul>' : '') + '</li>';
     }).join('');
     var total = reps.reduce(function (t, r) { return t + (r.problems ? r.problems.length : 0) + (r.warnings ? r.warnings.length : 0); }, 0);
@@ -130,6 +133,22 @@
     if (reps.length <= 3) return '<h3 class="small-h">What was read</h3>' + sum + '<ul class="reads">' + rows + '</ul>';
     var withProbs = reps.filter(function (r) { return (r.problems || []).length || (r.warnings || []).length; }).length;
     return '<h3 class="small-h">What was read</h3>' + sum + '<details class="reads-more"' + (withProbs && !state.sample ? ' open' : '') + '><summary>Each file (' + reps.length + ')</summary><ul class="reads">' + rows + '</ul></details>';
+  };
+
+  /* For tables: what each column was taken to be, with a picker to change it. */
+  V.columnPicker = function (M, state, r) {
+    if (!r.columns || !r.columns.length || !(state.ui.files || {})[r.name]) return '';
+    var kind = r.kind === 'shifts' ? 'shifts' : 'payslips';
+    var names = M.COLUMN_NAMES[kind];
+    var used = r.columns.filter(function (c) { return c.key; }).length;
+    var open = r.needsMapping || state.ui.open['cols:' + r.name];
+    var fid = 'c' + String(r.name).replace(/[^a-z0-9]/gi, '').slice(0, 24);
+    var out = '<details class="cols"' + (open ? ' open' : '') + '><summary data-act="toggle-cols" data-file="' + esc(r.name) + '">' + (r.needsMapping ? 'Pick what each column holds' : 'Columns: ' + used + ' of ' + r.columns.length + ' used') + '</summary>';
+    out += '<div class="cols-grid"><div class="field"><label class="f" for="' + fid + '-kind">This table holds</label><select id="' + fid + '-kind" data-act="table-kind" data-file="' + esc(r.name) + '">' + opts([['payslips', 'Payslips'], ['shifts', 'Shifts']], kind) + '</select></div>';
+    r.columns.forEach(function (c, i) {
+      out += '<div class="field"><label class="f" for="' + fid + '-' + i + '">' + esc(c.name || 'Column ' + (i + 1)) + '</label><select id="' + fid + '-' + i + '" data-act="col-key" data-file="' + esc(r.name) + '" data-col="' + i + '">' + opts([['', 'Not used']].concat(names), c.key || '') + '</select></div>';
+    });
+    return out + '</div></details>';
   };
 
   V.pastePanel = function (M, state) {
@@ -422,7 +441,17 @@
     if (ys.split) {
       out += '<div class="split card card-edge"><h3>Codes to ask HMRC for</h3><p class="small">Your allowance goes where your pay is. These leave a little spare in the first job in case your hours go up; HMRC sets the final codes.</p><ul class="codes">' + ys.split.map(function (s) { return '<li><span class="mono code-big">' + esc(s.code) + '</span><span>' + esc(s.name) + '<br><span class="small muted">' + M.money(s.allowance, { whole: true }) + ' tax-free, for about ' + M.money(s.projTaxable) + ' of pay</span></span></li>'; }).join('') + '</ul><p class="small"><a href="#takeaway" data-go="takeaway">The message for HMRC is ready on the Take away step.</a></p></div>';
     }
+    out += V.earlierPanel(M, state, ys, yk);
     out += '<details class="advanced"><summary>Allowance and other income</summary><div class="form-grid"><div class="field"><label class="f" for="y-allow">Personal allowance (£)</label><input type="text" inputmode="decimal" id="y-allow" data-personfield="allowance" value="' + (ys.allowance / 100) + '"><p class="hint">Standard is ' + M.money(M.RATES[yk].pa * 100, { whole: true }) + '. Change it if HMRC has told you yours is different (marriage allowance, or a reduction).</p></div><div class="field"><label class="f" for="y-other">Other taxable income this year (£)</label><input type="text" inputmode="decimal" id="y-other" data-personfield="otherIncome" value="' + (ys.other / 100).toFixed(2) + '"></div></div></details>';
+    return out;
+  };
+
+  /* Pay and tax from jobs left earlier in the tax year (a P45, or the P60's previous employment figures). */
+  V.earlierPanel = function (M, state, ys, yk) {
+    var list = (state.project.person.earlier || []).map(function (e, i) { return { e: e, i: i }; }).filter(function (x) { return x.e.yearKey === yk; });
+    var out = '<div class="earlier"><h3 class="small-h">Jobs you have left this tax year</h3><p class="small muted">If you left a job since 6 April, add the pay and tax from its P45 (part 1A: "Total pay to date" and "Total tax to date"). They count towards the year.</p>';
+    if (list.length) out += '<ul class="earlier-list">' + list.map(function (x) { return '<li><b>' + esc(x.e.name || 'Earlier job') + '</b> <span class="num">' + M.money(x.e.pay || 0) + '</span> pay, <span class="num">' + M.money(x.e.tax || 0) + '</span> tax <button type="button" class="link-btn danger" data-act="remove-earlier" data-index="' + x.i + '">Remove</button></li>'; }).join('') + '</ul>';
+    out += '<div class="form-grid earlier-form"><div class="field"><label class="f" for="e-name">Job</label><input type="text" id="e-name" placeholder="Summer job"></div><div class="field"><label class="f" for="e-pay">Total pay to date (\u00a3)</label><input type="text" inputmode="decimal" id="e-pay"></div><div class="field"><label class="f" for="e-tax">Total tax to date (\u00a3)</label><input type="text" inputmode="decimal" id="e-tax"></div><div class="field actions-end"><button type="button" class="btn btn-line" data-act="add-earlier" data-year="' + esc(yk) + '">Add to ' + esc(M.RATES[yk].label) + '</button></div></div></div>';
     return out;
   };
 

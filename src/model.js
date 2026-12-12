@@ -325,6 +325,11 @@
 
   /* Find the header row: the row (within the first twelve) that names the most, and at least
      `need` known columns (two by default). Title rows and blank rows above it are skipped. */
+  function firstFilledRow(rows) {
+    for (var i = 0; i < rows.length; i++) if (rows[i].some(function (c) { return clean(c); })) return i;
+    return -1;
+  }
+  M.firstFilledRow = firstFilledRow;
   function findHeader(rows, matcher, need) {
     var bestIdx = -1, bestHits = 0;
     for (var r = 0; r < Math.min(rows.length, 12); r++) {
@@ -962,6 +967,17 @@
     return null;
   }
   M.headerKey = headerKey;
+  /* Friendly names for the columns a table can hold, for the column picker. */
+  M.COLUMN_NAMES = {
+    payslips: [['payDate', 'Pay date'], ['employer', 'Employer'], ['period', 'Tax week or month'], ['periodStart', 'Period start'], ['periodEnd', 'Period end'], ['freq', 'Pay frequency'],
+      ['code', 'Tax code'], ['niLetter', 'NI letter'], ['hours', 'Hours paid'], ['rate', 'Hourly rate'], ['basic', 'Basic pay'], ['overtime', 'Overtime'], ['holiday', 'Holiday pay'],
+      ['premium', 'Premium'], ['bonus', 'Bonus'], ['tips', 'Tips or tronc'], ['ssp', 'Sick pay'], ['otherPay', 'Other pay'], ['sacrifice', 'Salary sacrifice'], ['gross', 'Gross pay'],
+      ['taxable', 'Taxable pay'], ['tax', 'Tax'], ['ni', 'National Insurance'], ['sl', 'Student loan'], ['pgl', 'Postgraduate loan'], ['pension', 'Pension'], ['erPension', 'Employer pension'],
+      ['otherDed', 'Other deductions'], ['otherDedLabel', 'What the deduction is'], ['expenses', 'Expenses'], ['net', 'Take-home pay'], ['ytdTaxable', 'Taxable pay to date'], ['ytdTax', 'Tax to date'],
+      ['ytdGross', 'Gross to date'], ['ytdNI', 'NI to date'], ['element', 'Line description (one row per line)'], ['amount', 'Amount (one row per line)'], ['note', 'Notes']],
+    shifts: [['date', 'Date'], ['start', 'Start'], ['end', 'End'], ['breakMins', 'Break (minutes)'], ['breakHours', 'Break (hours)'], ['hours', 'Hours'], ['employer', 'Employer or place'],
+      ['employee', 'Name'], ['status', 'Status'], ['role', 'Role']]
+  };
 
   /* Turn CSV text of payslips into payslip objects. */
   function importPayslipCSV(text, opts) {
@@ -970,12 +986,16 @@
     var rows = parsed.rows;
     var problems = [];
     var hi = findHeader(rows, function (c) { return !!headerKey(c, COLS); }, 2);
-    if (hi < 0) return { slips: [], problems: [{ row: 0, reason: 'No header row found: expected columns such as Pay date, Gross, Tax, NI and Net pay.' }], columns: [] };
+    var chosen = opts.columns && opts.columns.length ? opts.columns : null;
+    if (hi < 0) {
+      hi = firstFilledRow(rows);
+      if (hi < 0) return { slips: [], problems: [{ row: 0, reason: 'The file is empty.' }], columns: [] };
+      if (!chosen) return { slips: [], problems: [{ row: hi + 1, reason: 'Could not tell which column is which. Pick what each column holds under "Columns" and the file is read again.' }], columns: rows[hi].map(function (h) { return { name: clean(h), key: null }; }), headerRow: hi + 1, needsMapping: true };
+    }
     var header = rows[hi];
-    var keys = header.map(function (h) { return headerKey(h, COLS); });
-    var mapping = opts.mapping || {};
-    Object.keys(mapping).forEach(function (k) { var idx = mapping[k]; if (idx != null && idx >= 0) { keys = keys.map(function (x) { return x === k ? null : x; }); keys[idx] = k; } });
+    var keys = chosen ? header.map(function (h, i) { return chosen[i] || null; }) : header.map(function (h) { return headerKey(h, COLS); });
     var columns = header.map(function (h, i) { return { name: clean(h), key: keys[i] }; });
+    if (keys.indexOf('payDate') < 0) return { slips: [], problems: [{ row: hi + 1, reason: 'No column holds the pay date. Pick it under "Columns".' }], columns: columns, headerRow: hi + 1, needsMapping: true };
     var long = keys.indexOf('element') >= 0 && keys.indexOf('amount') >= 0;
     var slips = [];
     var byKey = {};
@@ -1106,7 +1126,7 @@
   var SHIFT_COLS = [
     ['date', /^(date|shift\s*date|day|work\s*date|start\s*date)$/],
     ['start', /^(start(\s*time)?|clock(ed)?\s*in|time\s*in|in|from|shift\s*start)$/],
-    ['end', /^(end(\s*time)?|finish(\s*time)?|clock(ed)?\s*out|time\s*out|out|to|shift\s*end)$/],
+    ['end', /^(end(\s*time)?|finish(\s*time)?|clock(ed)?\s*out|time\s*out|out|to|until|till|shift\s*end)$/],
     ['breakMins', /^(break(\s*\(?mins?\)?|\s*minutes|\s*length|\s*duration)?|unpaid\s*break|meal\s*break|breaks)$/],
     ['breakHours', /^(break\s*\(?h(ou)?rs?\)?)$/],
     ['hours', /^(hours|total\s*hours|paid\s*hours|hours\s*worked|duration|length|total|worked)$/],
@@ -1119,8 +1139,15 @@
     opts = opts || {};
     var rows = parseCSV(text).rows, problems = [], shifts = [];
     var hi = findHeader(rows, function (c) { return !!headerKey(c, SHIFT_COLS); }, 2);
-    if (hi < 0) return { shifts: [], problems: [{ row: 0, reason: 'No header row found: expected columns such as Date, Start, End and Break.' }] };
-    var keys = rows[hi].map(function (h) { return headerKey(h, SHIFT_COLS); });
+    var chosen = opts.columns && opts.columns.length ? opts.columns : null;
+    if (hi < 0) {
+      hi = firstFilledRow(rows);
+      if (hi < 0) return { shifts: [], problems: [{ row: 0, reason: 'The file is empty.' }], columns: [] };
+      if (!chosen) return { shifts: [], problems: [{ row: hi + 1, reason: 'Could not tell which column is which. Pick what each column holds under "Columns" and the file is read again.' }], columns: rows[hi].map(function (h) { return { name: clean(h), key: null }; }), headerRow: hi + 1, needsMapping: true };
+    }
+    var keys = chosen ? rows[hi].map(function (h, i) { return chosen[i] || null; }) : rows[hi].map(function (h) { return headerKey(h, SHIFT_COLS); });
+    var columns = rows[hi].map(function (h, i) { return { name: clean(h), key: keys[i] }; });
+    if (keys.indexOf('date') < 0 && keys.indexOf('start') < 0) return { shifts: [], problems: [{ row: hi + 1, reason: 'No column holds the date. Pick it under "Columns".' }], columns: columns, headerRow: hi + 1, needsMapping: true };
     for (var r = hi + 1; r < rows.length; r++) {
       var row = rows[r]; if (!row.some(function (c) { return clean(c); })) continue;
       var rec = {}; keys.forEach(function (k, i) { if (k && rec[k] == null) rec[k] = row[i]; });
@@ -1141,7 +1168,7 @@
       if ((st == null || en == null) && hrs == null) { problems.push({ row: rowNo, reason: 'No start and end times or hours for ' + niceDate(date) + '.' }); continue; }
       shifts.push(makeShift({ date: date, start: st, end: en, breakMins: br || 0, hours: hrs, employer: clean(rec.employer) || opts.employer || null, source: (opts.name || 'Timesheet') + ' row ' + rowNo }));
     }
-    return { shifts: shifts, problems: problems };
+    return { shifts: shifts, problems: problems, columns: columns, headerRow: hi + 1 };
   }
   M.importShiftsCSV = importShiftsCSV;
 
@@ -1406,18 +1433,21 @@
       var r1 = addSlips(project, [slip], jobId);
       rep.added = r1.added.length; rep.duplicates = r1.duplicates.length; rep.jobs = r1.createdJobs; rep.warnings = slip.warnings.slice(); rep.slips = r1.added;
       if (r1.duplicates.length) rep.problems.push({ row: 0, reason: 'Already loaded (same job, pay date and amounts): skipped.' });
-    } else if (kind === 'payslips') {
-      var res = importPayslipCSV(file.text, { name: file.name, employer: opts.employer || guess });
+    } else if (kind === 'payslips' || kind === 'unknown-table') {
+      if (kind === 'unknown-table') rep.kind = kind = 'payslips';
+      var res = importPayslipCSV(file.text, { name: file.name, employer: opts.employer || guess, columns: opts.columns });
+      rep.needsMapping = !!res.needsMapping; rep.headerRow = res.headerRow;
       var r2 = addSlips(project, res.slips, jobId);
       rep.added = r2.added.length; rep.duplicates = r2.duplicates.length; rep.jobs = r2.createdJobs; rep.problems = res.problems.slice(); rep.columns = res.columns; rep.slips = r2.added;
       r2.duplicates.forEach(function (d) { rep.problems.push({ row: d.slip.source && d.slip.source.row || 0, reason: 'Duplicate of the payslip paid on ' + niceDate(d.slip.payDate) + ': skipped.' }); });
     } else if (kind === 'shifts' || kind === 'calendar' || kind === 'rota') {
-      var sr = kind === 'shifts' ? importShiftsCSV(file.text, { name: file.name, employer: opts.employer || null })
+      var sr = kind === 'shifts' ? importShiftsCSV(file.text, { name: file.name, employer: opts.employer || null, columns: opts.columns })
         : kind === 'calendar' ? parseICS(file.text, { name: file.name, keywords: opts.keywords || [] })
         : parseRotaText(file.text, { asOf: opts.asOf, employer: opts.employer || null });
       if (!jobId && guess && sr.shifts.some(function (s) { return !s.employer; })) sr.shifts.forEach(function (s) { if (!s.employer) s.employer = guess; });
       var r3 = addShifts(project, sr.shifts, jobId);
       rep.added = r3.added.length; rep.duplicates = r3.duplicates.length; rep.problems = sr.problems.slice(); rep.unassigned = r3.unassigned; rep.skipped = sr.skipped || 0;
+      if (sr.columns) { rep.columns = sr.columns; rep.needsMapping = !!sr.needsMapping; rep.headerRow = sr.headerRow; }
       if (r3.duplicates.length) rep.problems.push({ row: 0, reason: r3.duplicates.length + ' shift' + (r3.duplicates.length === 1 ? ' was' : 's were') + ' already loaded: skipped.' });
     } else if (kind === 'project') {
       var lp = loadProject(file.text);
@@ -1864,12 +1894,16 @@
       tot.projTaxable += projTaxable; tot.projTax += projTax;
     });
     var other = person.otherIncome || 0;
+    var earlier = (person.earlier || []).filter(function (e) { return e && e.yearKey === yearKey; });
+    var earlierPay = 0, earlierTax = 0;
+    earlier.forEach(function (e) { earlierPay += e.pay || 0; earlierTax += e.tax || 0; });
+    tot.taxable += earlierPay; tot.tax += earlierTax; tot.projTaxable += earlierPay; tot.projTax += earlierTax;
     var allowance = isNum(person.allowance) ? person.allowance : r.pa;
     var liabNow = annualTax(tot.taxable + other, yearKey, region, allowance);
     var liabYear = annualTax(tot.projTaxable + other, yearKey, region, allowance);
     var overNow = tot.tax - liabNow.tax;
     var overYear = tot.projTax - liabYear.tax;
-    var out = { yearKey: yearKey, label: r.label, region: region, asOf: asOf, jobs: jobs, totals: tot, other: other, allowance: allowance * 100,
+    var out = { yearKey: yearKey, label: r.label, region: region, asOf: asOf, jobs: jobs, totals: tot, other: other, allowance: allowance * 100, earlier: earlier, earlierPay: earlierPay, earlierTax: earlierTax,
       liabilityNow: liabNow.tax, liabilityYear: liabYear.tax, overNow: overNow, overYear: overYear, findings: [], split: null };
     /* What the codes are doing */
     var fullCodes = jobs.filter(function (j) { return j.code.valid && j.code.kind === 'L' && j.code.number * 10 >= allowance - 10; });
@@ -1881,7 +1915,7 @@
     /* Suggest a split of the allowance when one job has spare allowance and another pays tax at a flat rate */
     if (jobs.length >= 2 && overYear > 2000) {
       var order = jobs.slice().sort(function (a, b) { return (b.code.kind === 'L' ? 1 : 0) - (a.code.kind === 'L' ? 1 : 0) || b.projTaxable - a.projTaxable; });
-      var left = allowance, split = [];
+      var left = Math.max(0, allowance - Math.ceil(earlierPay / 100)), split = [];
       order.forEach(function (j, i) {
         var want = Math.ceil(Math.max(0, j.projTaxable) / 100 / 10) * 10 + (i === order.length - 1 ? 0 : 200);
         var give = i === order.length - 1 ? left : Math.min(left, want);
@@ -1891,7 +1925,7 @@
         split.push({ jobId: j.job.id, name: j.job.name, allowance: give * 100, code: num > 0 ? pre + num + 'L' : pre + 'BR', projTaxable: j.projTaxable });
       });
       out.split = split;
-      out.findings.push({ kind: 'split', verdict: 'differs', text: 'At this rate about ' + money(overYear) + ' too much tax will be taken by 5 April. Ask HMRC to split your allowance: ' + split.map(function (s) { return s.name + ' ' + s.code; }).join(', ') + '.' });
+      out.findings.push({ kind: 'split', verdict: 'differs', text: 'At this rate about ' + money(overYear) + ' too much tax will be taken by 5 April. Ask HMRC to split your allowance: ' + split.map(function (s) { return s.name + ' ' + s.code; }).join(', ') + '.' + (earlierPay ? ' The ' + money(earlierPay) + ' you were paid in jobs you have left already used part of it.' : '') });
     } else if (overYear > 2000) {
       out.findings.push({ kind: 'over', verdict: 'differs', text: 'At this rate about ' + money(overYear) + ' too much tax will be taken by 5 April. Check your tax code with HMRC.' });
     } else if (overYear < -2000) {
@@ -1909,7 +1943,7 @@
   /* Everything at once                                                  */
   /* ------------------------------------------------------------------ */
   function emptyProject() {
-    return { version: 1, kind: 'paid-right', person: { name: '', dob: null, region: 'rUK', studying: false, loanPlan: 'none', otherIncome: 0, allowance: null }, jobs: [], payslips: [], shifts: [], settings: { asOf: null }, marks: {} };
+    return { version: 1, kind: 'paid-right', person: { name: '', dob: null, region: 'rUK', studying: false, loanPlan: 'none', otherIncome: 0, allowance: null, earlier: [] }, jobs: [], payslips: [], shifts: [], settings: { asOf: null }, marks: {} };
   }
   M.emptyProject = emptyProject;
 
@@ -1935,6 +1969,7 @@
     });
     var years = {};
     project.payslips.forEach(function (s) { if (s.payDate && RATES[taxYearKey(s.payDate)]) years[taxYearKey(s.payDate)] = true; });
+    (person.earlier || []).forEach(function (e) { if (e && RATES[e.yearKey]) years[e.yearKey] = true; });
     Object.keys(years).sort().forEach(function (yk) { out.years[yk] = yearSummary(project, yk, asOf); });
     out.currentYear = Object.keys(years).sort().slice(-1)[0] || taxYearKey(asOf);
     out.actions = buildActions(project, out);
@@ -2031,6 +2066,7 @@
   function hmrcMessage(person, ys) {
     var lines = ['I would like to update my tax code for ' + ys.label + '.', ''];
     ys.jobs.forEach(function (j) { lines.push('- ' + j.job.name + ': code ' + j.code.canonical + ', taxable pay so far ' + money(j.totals.taxable) + ', expected about ' + money(j.projTaxable) + ' for the whole year.'); });
+    (ys.earlier || []).forEach(function (e) { lines.push('- ' + (e.name || 'A job I have left') + ' (from my P45 or P60): pay ' + money(e.pay || 0) + ', tax ' + money(e.tax || 0) + '.'); });
     if (ys.split) {
       lines.push('', 'My personal allowance is not being used in full, so too much tax is being taken (about ' + money(ys.overYear) + ' by 5 April at this rate). Please split it between my jobs, for example:');
       ys.split.forEach(function (s) { lines.push('- ' + s.name + ': ' + s.code + ' (about ' + money(s.allowance, { whole: true }) + ' of allowance)'); });

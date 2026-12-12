@@ -469,7 +469,13 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(res['slips'][1]['items'][0]['amount'], -300)
         self.assertEqual([p['row'] for p in res['problems']], [4, 7])
         self.assertIn('Amount "lots"', res['problems'][1]['reason'])
-        self.assertEqual(M.import_payslip_csv('just,some\nwords,here\n')['problems'][0]['row'], 0)
+        unknown = M.import_payslip_csv('just,some\nwords,here\n')
+        self.assertEqual((unknown['problems'][0]['row'], unknown['needsMapping']), (1, True))
+        picked = M.import_payslip_csv('When,Paid,Kept\n28/11/2026,120.00,96.00\n', columns=['payDate', 'gross', 'net'])
+        self.assertEqual((picked['slips'][0]['totals']['gross'], picked['slips'][0]['totals']['net']), (12000, 9600))
+        self.assertTrue(M.import_shifts_csv('When,A,B\n01/12/2026,9am,5pm\n')['needsMapping'])
+        shifted = M.import_shifts_csv('When,A,B\n01/12/2026,9am,5pm\n', columns=['date', 'start', 'end'])
+        self.assertEqual(shifted['shifts'][0]['hours'], 8)
 
     def test_templates(self):
         p = M.import_payslip_csv(read('samples/templates/payslips-template.csv'))

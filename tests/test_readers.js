@@ -94,9 +94,21 @@ test('the payroll export and a messy hand-kept spreadsheet', () => {
   assert.equal(long.long, true);
   assert.equal(long.slips.length, 1);
   assert.equal(long.slips[0].totals.net, 12710);
-  const none = M.importPayslipCSV('hello,world\n1,2\n');
+  const none = M.importPayslipCSV('When,Paid,Kept\n28/11/2026,120.00,96.00\n05/12/2026,80.00,64.00\n');
   assert.equal(none.slips.length, 0);
-  assert.match(none.problems[0].reason, /No header row/);
+  assert.equal(none.needsMapping, true);
+  same(none.columns.map((c) => c.name), ['When', 'Paid', 'Kept']);
+  const picked = M.importPayslipCSV('When,Paid,Kept\n28/11/2026,120.00,96.00\n05/12/2026,80.00,64.00\n', { columns: ['payDate', 'gross', 'net'] });
+  assert.equal(picked.slips.length, 2);
+  assert.equal(picked.slips[0].totals.gross, 12000);
+  assert.equal(picked.slips[1].totals.net, 6400);
+  const noDate = M.importPayslipCSV('Gross,Tax\n100,0\n', { columns: ['gross', 'tax'] });
+  assert.match(noDate.problems[0].reason, /pay date/);
+  assert.equal(M.importShiftsCSV('Day,From,Until\n01/12/2026,9am,5pm\n').shifts[0].hours, 8);
+  const sh = M.importShiftsCSV('When,A,B\n01/12/2026,9am,5pm\n');
+  assert.equal(sh.needsMapping, true);
+  const sh2 = M.importShiftsCSV('When,A,B\n01/12/2026,9am,5pm\n', { columns: ['date', 'start', 'end'] });
+  assert.equal(sh2.shifts[0].hours, 8);
 });
 
 test('timesheets, calendars (with British Summer Time) and rota lines', () => {

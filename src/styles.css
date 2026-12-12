@@ -424,3 +424,12 @@ input.mini { width: 110px; min-height: 40px; text-align: right; padding: 6px 8px
   .year-table td[data-l]::before { content: attr(data-l); font-family: var(--font); color: var(--ink-2); font-size: 14px; text-align: left; }
   .year-table tr.subrow td { padding: 6px 0 14px; }
 }
+
+.cols { margin-top: 6px; }
+.cols summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--blue); min-height: 36px; display: flex; align-items: center; }
+.cols-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 12px; padding: 8px 0 4px; }
+.cols-grid .field { margin-bottom: 8px; }
+.cols-grid label.f { font-family: var(--mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.earlier { margin: 8px 0 26px; }
+.earlier-list { list-style: none; padding: 0; margin: 0 0 6px; }
+.earlier-list li { padding: 6px 0; border-bottom: 1px dotted var(--rule-soft); }

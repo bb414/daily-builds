@@ -82,6 +82,14 @@ def to_csv(rows):
     return '\r\n'.join(','.join(csv_escape(c) for c in r) for r in rows) + '\r\n'
 
 
+def first_filled_row(rows):
+    """Index of the first row with anything in it, or -1."""
+    for i, row in enumerate(rows):
+        if any(js_trim(js_string(c)) for c in row):
+            return i
+    return -1
+
+
 def find_header(rows, matcher, need=2):
     """The header row: the row (within the first twelve) that names the most
     known columns, if it names at least `need` of them."""

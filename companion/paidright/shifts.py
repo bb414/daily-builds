@@ -3,7 +3,7 @@ import math
 import random
 import re
 
-from .csvio import NL_SPLIT, find_header, parse_csv
+from .csvio import NL_SPLIT, find_header, first_filled_row, parse_csv
 from .dates import days_between, month_number, ms_to_datetime, nice_date, parse_date, uk_offset_minutes, utc_ms, ymd
 from .jscompat import S, is_num, js_round, js_string, js_trim, jsre, test, to_fixed
 from .money import clean, lc, pad2, parse_number
@@ -116,7 +116,7 @@ def make_shift(o):
 SHIFT_COLS = [
     ('date', jsre(r'^(date|shift\s*date|day|work\s*date|start\s*date)$')),
     ('start', jsre(r'^(start(\s*time)?|clock(ed)?\s*in|time\s*in|in|from|shift\s*start)$')),
-    ('end', jsre(r'^(end(\s*time)?|finish(\s*time)?|clock(ed)?\s*out|time\s*out|out|to|shift\s*end)$')),
+    ('end', jsre(r'^(end(\s*time)?|finish(\s*time)?|clock(ed)?\s*out|time\s*out|out|to|until|till|shift\s*end)$')),
     ('breakMins', jsre(r'^(break(\s*\(?mins?\)?|\s*minutes|\s*length|\s*duration)?|unpaid\s*break|meal\s*break|breaks)$')),
     ('breakHours', jsre(r'^(break\s*\(?h(ou)?rs?\)?)$')),
     ('hours', jsre(r'^(hours|total\s*hours|paid\s*hours|hours\s*worked|duration|length|total|worked)$')),
@@ -130,14 +130,28 @@ _SKIP_STATUS = jsre(r'declin|cancel|reject|deleted|absent|no[\s-]?show', 'i')
 _DATE_AND_TIME = jsre(r'^(.+?)[\sT]+(\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:am|pm)?)$', 'i')
 
 
-def import_shifts_csv(text, name=None, employer=None):
+def import_shifts_csv(text, name=None, employer=None, columns=None):
     rows = parse_csv(text)['rows']
     problems, shifts = [], []
     hi = find_header(rows, lambda c: bool(header_key(c, SHIFT_COLS)), 2)
+    chosen = columns if columns else None
     if hi < 0:
-        return {'shifts': [], 'problems': [{'row': 0, 'reason': 'No header row found: expected columns such as Date,'
-                                            ' Start, End and Break.'}]}
-    keys = [header_key(h, SHIFT_COLS) for h in rows[hi]]
+        hi = first_filled_row(rows)
+        if hi < 0:
+            return {'shifts': [], 'problems': [{'row': 0, 'reason': 'The file is empty.'}], 'columns': []}
+        if not chosen:
+            return {'shifts': [], 'problems': [{'row': hi + 1, 'reason': 'Could not tell which column is which. Pick what'
+                                                ' each column holds under "Columns" and the file is read again.'}],
+                    'columns': [{'name': clean(h), 'key': None} for h in rows[hi]], 'headerRow': hi + 1,
+                    'needsMapping': True}
+    if chosen:
+        keys = [(chosen[i] if i < len(chosen) else None) or None for i in range(len(rows[hi]))]
+    else:
+        keys = [header_key(h, SHIFT_COLS) for h in rows[hi]]
+    cols = [{'name': clean(h), 'key': keys[i]} for i, h in enumerate(rows[hi])]
+    if 'date' not in keys and 'start' not in keys:
+        return {'shifts': [], 'problems': [{'row': hi + 1, 'reason': 'No column holds the date. Pick it under'
+                                            ' "Columns".'}], 'columns': cols, 'headerRow': hi + 1, 'needsMapping': True}
     for r in range(hi + 1, len(rows)):
         row = rows[r]
         if not any(clean(c) for c in row):
@@ -182,7 +196,7 @@ def import_shifts_csv(text, name=None, employer=None):
         shifts.append(make_shift({'date': date, 'start': st, 'end': en, 'breakMins': br or 0, 'hours': hrs,
                                   'employer': clean(rec.get('employer')) or employer or None,
                                   'source': (name or 'Timesheet') + ' row ' + S(row_no)}))
-    return {'shifts': shifts, 'problems': problems}
+    return {'shifts': shifts, 'problems': problems, 'columns': cols, 'headerRow': hi + 1}
 
 
 _FOLD_CRLF = jsre(r'\r\n[ \t]')

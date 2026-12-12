@@ -275,8 +275,13 @@ def import_file(project, file, opts=None):
         rep['slips'] = r1['added']
         if r1['duplicates']:
             rep['problems'].append({'row': 0, 'reason': 'Already loaded (same job, pay date and amounts): skipped.'})
-    elif kind == 'payslips':
-        res = import_payslip_csv(file['text'], name=file['name'], employer=opts.get('employer') or guess)
+    elif kind in ('payslips', 'unknown-table'):
+        if kind == 'unknown-table':
+            kind = rep['kind'] = 'payslips'
+        res = import_payslip_csv(file['text'], name=file['name'], employer=opts.get('employer') or guess,
+                                 columns=opts.get('columns'))
+        rep['needsMapping'] = bool(res.get('needsMapping'))
+        rep['headerRow'] = res.get('headerRow')
         r2 = add_slips(project, res['slips'], job_id)
         rep['added'], rep['duplicates'], rep['jobs'] = len(r2['added']), len(r2['duplicates']), r2['createdJobs']
         rep['problems'] = list(res['problems'])
@@ -289,7 +294,8 @@ def import_file(project, file, opts=None):
                                     + ': skipped.'})
     elif kind in ('shifts', 'calendar', 'rota'):
         if kind == 'shifts':
-            sr = import_shifts_csv(file['text'], name=file['name'], employer=opts.get('employer') or None)
+            sr = import_shifts_csv(file['text'], name=file['name'], employer=opts.get('employer') or None,
+                                   columns=opts.get('columns'))
         elif kind == 'calendar':
             sr = parse_ics(file['text'], name=file['name'], keywords=opts.get('keywords') or [])
         else:
@@ -303,6 +309,10 @@ def import_file(project, file, opts=None):
         rep['problems'] = list(sr['problems'])
         rep['unassigned'] = r3['unassigned']
         rep['skipped'] = sr.get('skipped') or 0
+        if sr.get('columns') is not None:
+            rep['columns'] = sr['columns']
+            rep['needsMapping'] = bool(sr.get('needsMapping'))
+            rep['headerRow'] = sr.get('headerRow')
         if r3['duplicates']:
             count = len(r3['duplicates'])
             rep['problems'].append({'row': 0, 'reason': S(count) + ' shift' + (' was' if count == 1 else 's were')
@@ -322,7 +332,7 @@ def import_file(project, file, opts=None):
 def empty_project():
     return {'version': 1, 'kind': 'paid-right',
             'person': {'name': '', 'dob': None, 'region': 'rUK', 'studying': False, 'loanPlan': 'none', 'otherIncome': 0,
-                       'allowance': None},
+                       'allowance': None, 'earlier': []},
             'jobs': [], 'payslips': [], 'shifts': [], 'settings': {'asOf': None}, 'marks': {}}
 
 
