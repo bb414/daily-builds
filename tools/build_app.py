@@ -18,13 +18,10 @@ SRC = os.path.join(ROOT, "src")
 OUT = os.path.join(ROOT, "app", "index.html")
 
 FONTS = [
-    ("Bricolage Grotesque", 600, "bricolage-grotesque-latin-600-normal.woff2"),
-    ("Bricolage Grotesque", 800, "bricolage-grotesque-latin-800-normal.woff2"),
-    ("Figtree", 400, "figtree-latin-400-normal.woff2"),
-    ("Figtree", 600, "figtree-latin-600-normal.woff2"),
-    ("Figtree", 700, "figtree-latin-700-normal.woff2"),
-    ("Red Hat Mono", 500, "red-hat-mono-latin-500-normal.woff2"),
-    ("Red Hat Mono", 700, "red-hat-mono-latin-700-normal.woff2"),
+    ("Jost", 400, "jost-latin-400-normal.woff2"),
+    ("Jost", 500, "jost-latin-500-normal.woff2"),
+    ("Jost", 700, "jost-latin-700-normal.woff2"),
+    ("Jost", 800, "jost-latin-800-normal.woff2"),
 ]
 
 # The sample statements the app opens with. An account name of None lets the
@@ -44,7 +41,7 @@ def read(path):
 
 
 def font_css():
-    rules = ["/* Fonts: Bricolage Grotesque, Figtree and Red Hat Mono (Latin subsets), each under the SIL Open Font License 1.1."
+    rules = ["/* Font: Jost (Latin subset, four weights) under the SIL Open Font License 1.1."
              " Embedded so the page works offline. Licence text: src/fonts/OFL.txt */"]
     for family, weight, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as f:

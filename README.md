@@ -112,26 +112,32 @@ The browser tests need Playwright for Python and Chromium (`pip install playwrig
 
 To change the app, edit the files in `src/` and run `python tools/build_app.py`, which writes `app/index.html` (`--check` says whether it is up to date). `python tools/make_samples.py` remakes the sample statements and `python tools/screenshots.py` the screenshots.
 
+## How it looks
+
+The app is laid out like a 1920s Bauhaus poster turned into a working tool: blocks of primary red, yellow and blue with black rules on white, flat colour and no ornament. The shapes do the work of labels. A circle is a payment that comes round (and a decision to keep it), a square is a stop (cancel), a triangle asks for a second look, and a black bar marks money that is not a cost. The same marks sit on every regular payment, in the tally on the first screen, on each payment's timeline (blue circles for payments, a red square for a double charge, a yellow triangle for the next one) and in the calendar and chart keys. Essentials are blue and optional spending yellow throughout, and each step has its own shape in the step bar and at the head of its page.
+
+The type is Jost, a geometric sans, bundled as four weights (400, 500, 700 and 800) from the Fontsource package and licensed under the SIL Open Font License 1.1 (the licence is in `src/fonts/OFL.txt`). Raw rows from your files are shown in your system's monospace font. Motion is limited to a few shapes settling into place and a decision mark that turns over when you choose; all of it is switched off when your device asks for reduced motion.
+
 ## Screenshots
 
-![The first screen: a tiled utility-cupboard wall where copper pipes run from your account to dripping taps, a pressure gauge reading the monthly total, and meter readouts for what leaves each month, how many regular payments there are, one payment still charging after it was cancelled, and the next payment due](docs/01-first-screen.png)
+![The first screen: a poster of primary-colour blocks with the title set vertically in a red band, one sentence on what the app does with buttons to use your own statement or open a saved review, a black panel with a blue and yellow dial of the £842 a month split into essentials and optional, and four readouts: what leaves each month, twenty regular payments shown as a row of decision shapes, one payment still charging after it was cancelled, and the next payment due](docs/01-first-screen.png)
 
-![The regular payments as a manifold of valves: each card shows the payee, category, schedule, payment method, next due date, how sure the match is, a timeline of every payment and buttons to keep, cancel, look again or mark as not a cost](docs/02-regular-payments.png)
+![The regular payments as a stack of ruled rows: each shows the shape of your decision, the payee, category, schedule, payment method, next due date, how sure the match is, a timeline of every payment and buttons to keep, cancel, look again or mark as not a cost, with one opened to show why it was picked out and every payment behind it](docs/02-regular-payments.png)
 
 ![The Statements step: each file with how it was read, its account, the rows it skipped and a note that the messy file is the current account exported again](docs/03-statements.png)
 
-![The calendar: what is due before payday on 24 December and month grids with every expected payment, bank holidays hatched and heavier days shaded](docs/04-calendar.png)
+![The calendar: what is due before payday on 24 December and month grids with every expected payment, bank holidays hatched and heavier days in deeper yellow](docs/04-calendar.png)
 
 ![The plan: a red warning that the phone cover charged again after it was cancelled, what cancelling saves, and dated cancel-by steps for each payment](docs/05-plan.png)
 
-![The regular payments on a phone, with the copper navigation pipe and valve buttons sized for thumbs](docs/06-phone.png)
+![The regular payments on a phone, with the step bar of shapes and decision buttons sized for thumbs](docs/06-phone.png)
 
 ## Which language does what
 
 | Part | Language | Lines (roughly) | What it does |
 |---|---|---|---|
 | `src/model.js` | JavaScript | 2,440 | Reading CSV, OFX and QIF exports, finding regular payments, checks, forecasting, the balance runway, the plan, and every file the app hands back, including the workbook. Runs in the browser and in Node.js for the tests. |
-| `src/ui.js`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | 1,910 | The four steps and the "How it works" page, uploads, decisions, corrections, downloads and the utility-cupboard design. |
+| `src/ui.js`, `src/style.css`, `src/shell.html` | JavaScript, CSS, HTML | 2,010 | The four steps and the "How it works" page, uploads, decisions, corrections, downloads and the Bauhaus poster design. |
 | `app/index.html` | (built) | | The single self-contained app, assembled by `tools/build_app.py` with the fonts and sample statements inside it. |
 | `companion/` | Python | 4,870 | The same model, line for line, plus the jobs a browser is not good at: a whole folder of exports at once, a monthly run that compares with your last review and keeps a price history and a dated workbook, the balance runway as a day-by-day CSV, an HTML report and a budget spreadsheet from the command line. |
 | `tests/` | JavaScript, Python | 1,730 | Model tests, companion tests, tests that prove the two versions agree to the penny, the day and the byte (every exported file, the workbook included), and browser tests of the app. |

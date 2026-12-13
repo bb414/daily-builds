@@ -1,10 +1,8 @@
-Fonts bundled in the app (Latin subsets from the Fontsource packages)
+Font bundled in the app (Latin subset from the Fontsource package @fontsource/jost)
 
-Bricolage Grotesque: Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
-Figtree: Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
-Red Hat Mono: Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)
+Jost (weights 400, 500, 700 and 800): Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
 
-All three are licensed under the SIL Open Font License, Version 1.1, reproduced below.
+Jost is licensed under the SIL Open Font License, Version 1.1, reproduced below.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

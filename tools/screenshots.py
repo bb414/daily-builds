@@ -18,7 +18,7 @@ SHOTS = [
     ("03-statements.png", "statements", 1280, 1100, "#statements-body .files", False),
     ("04-calendar.png", "calendar", 1280, 1100, "#calendar-body .payday", False),
     ("05-plan.png", "plan", 1280, 1100, "#plan-body .recheck", False),
-    ("06-phone.png", "regulars", 390, 844, "#regulars-body .manifold", False),
+    ("06-phone.png", "regulars", 390, 844, "#regulars-body .reglist", False),
 ]
 
 
@@ -37,15 +37,15 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for name, view, width, height, anchor, open_details in SHOTS:
-            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
+            # Reduced motion shows every shape in its resting place, so the pictures are the same each time.
+            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2, reduced_motion="reduce")
             page.goto(URL)
             page.wait_for_selector(".reg")
-            page.add_style_tag(content=".drip{animation:none!important;opacity:1!important}")
             page.click("#tab-" + view)
             if open_details:
                 page.locator(".reg", has_text="Hilltop Broadband").locator("summary").click()
             if anchor:
-                page.evaluate("""sel => { const el = document.querySelector(sel); const nav = document.querySelector('.pipe-nav');
+                page.evaluate("""sel => { const el = document.querySelector(sel); const nav = document.querySelector('.stepnav');
                     window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - nav.offsetHeight - 16); }""", anchor)
             page.wait_for_timeout(300)
             path = os.path.join(DOCS, name)
