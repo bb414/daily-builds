@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .common import js_round
 from .geometry import QUARTER, display_to_user, image_placement, page_geom, text_placement
 from .kit import hex_to_rgb, initials_of, tinted_picture
-from .marks import fit_box, fit_strokes, fit_text_size, helvetica_width, mark_text, person_of, win_ansi_ok
+from .marks import date_pieces, fit_box, fit_strokes, fit_text_size, helvetica_width, mark_text, person_of, win_ansi_ok
 
 # Fonts Pillow looks for when drawing text Helvetica cannot show.
 TEXT_FONTS = ["DejaVuSans.ttf", "LiberationSans-Regular.ttf", "Arial Unicode.ttf", "arial.ttf",
@@ -270,6 +270,10 @@ def draw_mark(drawing, mark, kit, when):
         if letters:
             _draw_words(drawing, letters, mark, ink)
             notes.append("Your kit has no picture of your initials, so they were typed in plain letters")
+        return notes
+    if mark["kind"] == "date" and mark.get("parts") and not mark.get("text"):
+        for pc in date_pieces(mark, kit, when):
+            drawing.text(pc["text"], pc["x"], pc["base"], pc["size"], ink)
         return notes
     text = mark_text(mark, kit, when)
     if text and not _draw_words(drawing, text, mark, ink):

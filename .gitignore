@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 node_modules/
+# What the companion writes when run inside the repository
+companion/signed/
+companion/register.csv
+companion/my-kit.json

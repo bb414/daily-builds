@@ -2,6 +2,7 @@
 import unittest
 
 import support  # noqa: F401  (puts the package on the path)
+from dottedline.spots import char_x
 from dottedline.textdiff import diff_words, difflib_ops, group_changes, in_spots, words_of
 
 PLACE = [{"x": 120, "y": 150, "w": 168, "h": 40}]
@@ -14,8 +15,13 @@ def words(text):
 class WordsTest(unittest.TestCase):
     def test_words_carry_their_positions(self):
         items = [{"str": "Pay  £725 now", "x": 100, "base": 200, "size": 10, "w": 65}]
-        got = [(w["t"], w["x"], w["w"]) for w in words_of(items)]
-        self.assertEqual(got, [("Pay", 100, 15), ("£725", 125, 20), ("now", 150, 15)])
+        got = [(w["t"], round(w["x"], 6), round(w["w"], 6)) for w in words_of(items)]
+        # Each word starts where Helvetica's letter widths put it, as the app measures it.
+        it = items[0]
+        want = [(t, round(char_x(it, a), 6), round(char_x(it, b) - char_x(it, a), 6)) for t, a, b in (("Pay", 0, 3), ("£725", 5, 9), ("now", 10, 13))]
+        self.assertEqual(got, want)
+        self.assertEqual(got[0][1], 100)
+        self.assertAlmostEqual(got[2][1] + got[2][2], 165)
         self.assertEqual(words_of(items)[0]["y"], 192)
 
 

@@ -392,7 +392,7 @@ def tenancy(returned=False):
 def sponsorship():
     pdf = PDF()
     pages_ref = pdf.reserve()
-    refs, fields = [], []
+    fields = []
     page_refs = [pdf.reserve() for _ in range(3)]
     helv = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     empty_ap = pdf.stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1]", b"", compress=False)

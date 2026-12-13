@@ -242,10 +242,10 @@ class ContentReader:
     user-space boxes of everything painted."""
 
     def __init__(self):
-        self.items, self.painted = [], []
+        self.items, self.painted, self.drawn = [], [], []
         self.st, self.stack = _State(), []
         self.tm = self.tlm = list(IDENTITY)
-        self.cur, self.path = None, []
+        self.cur, self.path, self.path_rect = None, [], False
         self.fonts = {}
 
     def run(self, contents, resources, depth=0):
@@ -317,16 +317,20 @@ class ContentReader:
                     self._show(raw_string(part))
         elif op in (b"m", b"l"):
             self.path.append(apply(st.ctm, float(a[0]), float(a[1])))
+            self.path_rect = False
         elif op in (b"c", b"v", b"y"):
+            self.path_rect = False
             vals = [float(v) for v in a]
             self.path += [apply(st.ctm, vals[i], vals[i + 1]) for i in range(0, len(vals) - 1, 2)]
         elif op == b"re":
+            if not self.path:
+                self.path_rect = True
             x, y, w, h = (float(v) for v in a[:4])
             self.path += [apply(st.ctm, px, py) for px, py in ((x, y), (x + w, y), (x, y + h), (x + w, y + h))]
         elif op in PAINT_OPS:
             self._paint(op in (b"S", b"s", b"B", b"B*", b"b", b"b*"))
         elif op == b"n":
-            self.path = []
+            self.path, self.path_rect = [], False
         elif op == b"Do":
             self._do(resources, str(a[0]), depth)
         elif op == b"INLINE IMAGE":
@@ -395,10 +399,12 @@ class ContentReader:
         if self.path:
             grow = self.st.line_width * math.hypot(self.st.ctm[0], self.st.ctm[1]) / 2 if stroked else 0
             self._add_box(self.path, grow)
-        self.path = []
+            self.drawn.append((self.painted[-1], "rect" if self.path_rect else "path"))
+        self.path, self.path_rect = [], False
 
     def _unit_square(self):
         self._add_box([apply(self.st.ctm, x, y) for x, y in ((0, 0), (1, 0), (0, 1), (1, 1))])
+        self.drawn.append((self.painted[-1], "image"))
 
     def _add_box(self, points, grow=0):
         xs, ys = [p[0] for p in points], [p[1] for p in points]
@@ -490,7 +496,8 @@ def read_page(page, signed_names=()):
     items = display_items(reader.items, g)
     fields = read_fields(page, g, signed_names)
     return {"g": g, "W": g["W"], "H": g["H"], "items": items, "fields": fields, "lines": [],
-            "hasText": len(items) > 3}
+            "hasText": len(items) > 3,
+            "drawn": [dict(user_rect_to_display(b, g), kind=kind) for b, kind in reader.drawn]}
 
 
 def painted_boxes(contents, resources, g):

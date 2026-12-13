@@ -16,7 +16,7 @@ from pypdf import PdfReader
 from .common import plain
 from .extract import field_name, page_geometry, painted_boxes, read_page, resolve
 from .rawpdf import repair_pdf, sha256_hex
-from .record import describe_marks, read_record, signed_on_text
+from .record import describe_marks, read_record, record_chain, signed_on_text
 from .textdiff import difflib_ops, group_changes, in_spots, words_of
 
 WRAPPERS = (b"q", b"Q")
@@ -138,14 +138,23 @@ def verify(signed_path, original_path=None):
     if record is None:
         rep.check(False, "There is no Dotted line signing record in this file.")
     doc = (record or {}).get("document") or {}
+    chain = record_chain(record) if record is not None else []
+    upto = 1                   # how many signings, newest first, the update being checked holds
     original = None
     if original_path:
         with open(original_path, "rb") as f:
             original = f.read()
         if record is not None:
-            rep.check(sha256_hex(original) == doc.get("sha256"),
-                      "The original you gave matches the fingerprint in the record."
-                      if sha256_hex(original) == doc.get("sha256") else
+            # Signed more than once: the original may be the file before an earlier signing.
+            digest = sha256_hex(original)
+            match = [i for i, r in enumerate(chain) if ((r.get("document") or {}).get("sha256")) == digest]
+            if match:
+                upto = match[0] + 1
+                doc = chain[match[0]].get("document") or {}
+            rep.check(bool(match),
+                      ("The original you gave matches the fingerprint in the record." if upto == 1 else
+                       "The original you gave matches the fingerprint of the first of %d signings in the record." % upto)
+                      if match else
                       "The original you gave does not match the fingerprint in the record: it is a different file "
                       "or a different version.")
     elif record is not None and record.get("saveMode") == "append" and isinstance(doc.get("bytes"), int):
@@ -171,20 +180,21 @@ def verify(signed_path, original_path=None):
                   % ("original" if orig_reader is None else "signed copy"))
         return rep
     orig_pages = [read_page(p) for p in orig_reader.pages]
-    allowed = _allowed_boxes(record, orig_pages)
+    allowed = _allowed_boxes(chain[:upto], orig_pages)
     if appended and raw.startswith(original):
         _check_update(rep, orig_reader, signed_reader, len(original), allowed)
     _check_wording(rep, orig_pages, signed_reader, allowed)
     return rep
 
 
-def _allowed_boxes(record, orig_pages):
-    """Per page (from 0): the boxes where the signing may draw: the record's
-    marks, and the original's form fields (which the app flattens)."""
+def _allowed_boxes(records, orig_pages):
+    """Per page (from 0): the boxes where the signings may draw: the marks the
+    records list, and the original's form fields (which the app flattens)."""
     allowed = {}
-    for m in (record or {}).get("marks") or []:
-        x, y, w, h = m["box"]
-        allowed.setdefault(m["page"] - 1, []).append({"x": x, "y": y, "w": w, "h": h})
+    for record in records:
+        for m in record.get("marks") or []:
+            x, y, w, h = m["box"]
+            allowed.setdefault(m["page"] - 1, []).append({"x": x, "y": y, "w": w, "h": h})
     for i, page in enumerate(orig_pages):
         allowed.setdefault(i, []).extend(f["box"] for f in page["fields"])
     return allowed
@@ -283,6 +293,8 @@ def summary_lines(rep):
         ("Signed copy", os.path.basename(rep.data["file"])),
         ("Signed by", record.get("signer") or "(no name given)"),
         ("Signed on", signed_on_text(record.get("signedAt") or "")),
+    ] + [("Signed before by", "%s, %s" % (r.get("signer") or "(no name given)", signed_on_text(r.get("signedAt") or "")))
+         for r in record_chain(record)[1:]] + [
         ("Document", "%s, %s pages, %s bytes before signing" % (doc.get("name"), doc.get("pages"),
                                                                 format(doc.get("bytes") or 0, ","))),
         ("Saved", {"append": "added to the end of the original", "rewrite": "rewritten as a new file",

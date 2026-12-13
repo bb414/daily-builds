@@ -10,9 +10,9 @@ import unittest
 from pypdf import PdfReader, PdfWriter
 
 import support
-from dottedline.record import read_record
-from dottedline.sign import Options, SignProblem, output_name, sign_bytes, sign_paths, trailer_size
-from dottedline.verify import verify
+from dottedline.record import read_record, signers_of
+from dottedline.sign import AlreadySigned, Options, SignProblem, output_name, sign_bytes, sign_paths, trailer_size
+from dottedline.verify import summary_lines, verify
 
 CASES = [("tenancy-agreement.pdf", "Tenant", 10), ("sponsorship-agreement.pdf", "Society", 4),
          ("offer-acceptance.pdf", "Applicant", 2)]
@@ -113,11 +113,34 @@ class SignSamplesTest(unittest.TestCase):
 
     def test_a_signed_copy_can_be_signed_again(self):
         _, first, _ = sign_sample("tenancy-agreement.pdf", "Tenant")
-        second, out = sign_bytes(first, "tenancy-agreement-signed.pdf", support.sample_kit(),
-                                 Options(role="Landlord", when=support.WHEN))
+        landlord = dict(support.sample_kit(), name="Dana Whitcombe", initials="DW")
+        second, out = sign_bytes(first, "tenancy-agreement-signed.pdf", landlord, Options(role="Landlord", when=support.WHEN))
         self.assertTrue(second.startswith(first))
-        self.assertEqual(read_record(second)["document"]["bytes"], len(first))
+        rec = read_record(second)
+        self.assertEqual(rec["document"]["bytes"], len(first))
+        self.assertEqual(rec["previous"]["signer"], "Alex Morgan", "the first signing is kept in the record")
+        self.assertEqual(signers_of(rec), ["Alex Morgan", "Dana Whitcombe"])
         self.assertEqual(len(PdfReader(io.BytesIO(second)).pages), 7)
+        self.assertTrue(any("already signed with Dotted line by Alex Morgan" in n for n in out.notes))
+        # The tenant's own places are filled, so signing again as the tenant finds nothing new;
+        # and the same person signing again is stopped unless asked.
+        with self.assertRaises(AlreadySigned):
+            sign_bytes(first, "tenancy-agreement-signed.pdf", support.sample_kit(), Options(role="Landlord", when=support.WHEN))
+        again, _ = sign_bytes(first, "tenancy-agreement-signed.pdf", support.sample_kit(),
+                              Options(role="Landlord", when=support.WHEN, force=True))
+        self.assertTrue(again.startswith(first))
+
+    def test_a_twice_signed_copy_verifies_against_the_true_original(self):
+        original, first, _ = sign_sample("tenancy-agreement.pdf", "Tenant")
+        landlord = dict(support.sample_kit(), name="Dana Whitcombe", initials="DW")
+        second, _ = sign_bytes(first, "tenancy-agreement-signed.pdf", landlord, Options(role="Landlord", when=support.WHEN))
+        with support.TempDir() as d:
+            rep = verify(write(d, "twice.pdf", second), write(d, "original.pdf", original))
+            self.assertTrue(rep.ok, rep.data)
+            self.assertIn("first of 2 signings", " ".join(c["text"] for c in rep.data["checks"]))
+            before = [v for k, v in summary_lines(rep) if k == "Signed before by"]
+            self.assertEqual(len(before), 1)
+            self.assertTrue(before[0].startswith("Alex Morgan, "), before)
 
     @unittest.skipUnless(support.have("qpdf"), "qpdf is not installed")
     def test_a_file_with_a_cross_reference_stream(self):

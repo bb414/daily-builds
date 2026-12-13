@@ -10,7 +10,7 @@ boundaries, JavaScript's idea of white space, $ meaning the very end).
 """
 import re
 
-from .common import WS, clamp, collate_key, js_len, js_round, js_slice, js_trim
+from .common import JS_SPACE_CHARS, WS, clamp, collate_key, js_len, js_round, js_slice, js_trim
 
 KIND_WORDS = [
     ("initials", re.compile(r"\binitial(l?ed|s)?\b", re.I | re.A)),
@@ -118,33 +118,115 @@ def text_lines(items):
     return lines
 
 
+def char_x(it, i):
+    """Where character i of a text item starts, measured with Helvetica's widths (not an even share per letter)."""
+    from .marks import helvetica_width   # marks imports this module, so look it up when needed
+    s = it["str"]
+    total = helvetica_width(s, 1)
+    return it["x"] + (it["w"] * helvetica_width(s[:i], 1) / total if total > 0 else 0)
+
+
 def blanks_in_line(line):
-    """Split a line into labelled blanks: [{label, x1, x2}] in display space."""
+    """Split a line into labelled blanks: [{label, x1, x2, parts?}] in display space."""
     out, label = [], ""
     for it in line["items"]:
         s = it["str"]
-        per = it["w"] / max(1, js_len(s))
         last = 0
         for m in BLANK_RE.finditer(s):
             label += " " + s[last:m.start()]
-            at = js_len(s[:m.start()])
-            out.append({"label": js_trim(label), "x1": it["x"] + at * per,
-                        "x2": it["x"] + (at + js_len(m.group())) * per})
+            b = {"label": js_trim(label), "x1": char_x(it, m.start()), "x2": char_x(it, m.end())}
+            if "/" in m.group():
+                # A date written __/__/____: remember each part so the date goes between the slashes.
+                b["parts"] = [[char_x(it, m.start() + q.start()), char_x(it, m.start() + q.end())]
+                              for q in re.finditer(r"_+", m.group())]
+            out.append(b)
             label = ""
             last = m.end()
         label += " " + s[last:]
     return {"blanks": out, "rest": js_trim(label)}
 
 
-def box_on_blank(kind, x1, x2, base):
+def box_on_blank(kind, x1, x2, base, room=None):
     width = x2 - x1
     d = DEFAULT_SIZE.get(kind, DEFAULT_SIZE["text"])
     if kind == "signature":
-        h = clamp(width * 0.26, 22, 40)
+        # A signature may reach up past the line, but not far into the text above.
+        h = clamp(min(width * 0.26, (room or 1e9) * 1.4), 20, 40)
         return {"x": x1 + 2, "w": min(width - 2, h * 4.2), "y": base - h + 5, "h": h}
     if kind == "initials":
         return {"x": x1 + 2, "w": min(width - 2, 52), "y": base - 17, "h": 19}
     return {"x": x1 + 3, "w": min(width - 3, max(d["w"], width - 6)), "y": base - 12.5, "h": 14}
+
+
+WORD_RUN = re.compile("[^" + JS_SPACE_CHARS + "_.\u2026\\-/|:]+")
+
+
+def writing_zone(s):
+    """The strip just above a place's line, where a name, date or signature would be written."""
+    h = min(s["h"], 16)
+    return {"x": s["x"] + 1, "y": s["y"] + s["h"] - h, "w": max(1, s["w"] - 2), "h": h}
+
+
+def written_in(s, items):
+    """Is there already text in a place? Only real words count, not the blank itself or its label."""
+    z = writing_zone(s)
+    for it in items:
+        for m in WORD_RUN.finditer(it.get("str") or ""):
+            x1, x2 = char_x(it, m.start()), char_x(it, m.end())
+            box = {"x": x1, "y": it["base"] - it["size"] * 0.75, "w": x2 - x1, "h": it["size"] * 0.8}
+            w = min(box["x"] + box["w"], z["x"] + z["w"]) - max(box["x"], z["x"])
+            h = min(box["y"] + box["h"], z["y"] + z["h"]) - max(box["y"], z["y"])
+            if w > 2 and h > 1 and w > min(box["w"], z["w"]) * 0.5:
+                return True
+    return False
+
+
+def table_spots(lines):
+    """Signing blocks laid out as a table: a header row naming the columns (Name, Signature,
+    Date) and a row under it for each person, labelled in the first column."""
+    out, used = [], {}
+    for li, line in enumerate(lines):
+        if used.get(li) or blanks_in_line(line)["blanks"]:
+            continue
+        cols = []
+        for it in line["items"]:
+            t = js_trim(it["str"])
+            if js_len(t) > 22 or re.search(r"_{3,}|:", t):
+                continue
+            k = kind_of_label(t)
+            is_role = re.fullmatch(r"role", t, re.I) is not None
+            if (k and k != "initials") or is_role:
+                cols.append({"kind": None if is_role else k, "x": it["x"], "w": it["w"], "label": t})
+        kinds = [c for c in cols if c["kind"]]
+        if len(kinds) < 2 or not any(c["kind"] in ("signature", "name") for c in kinds):
+            continue
+        cols.sort(key=lambda c: c["x"])
+        first, rows, k = kinds[0]["x"], 0, li + 1
+        while k < len(lines) and rows < 8:
+            row = lines[k]
+            above = line["base"] if k == li + 1 else lines[k - 1]["base"]
+            if row["base"] - above > 60:
+                break
+            left = [it for it in row["items"] if it["x"] + it["w"] <= first - 2]
+            if not left:
+                break
+            label = js_trim(" ".join(it["str"] for it in left))
+            if js_len(label) > 40:
+                break
+            role = tidy_role(" ".join(SPACES.split(label)[:3]))
+            for ci, c in enumerate(cols):
+                if not c["kind"]:
+                    continue
+                x2 = cols[ci + 1]["x"] - 6 if ci + 1 < len(cols) else c["x"] + max(110, c["w"] * 3)
+                out.append({"kind": c["kind"], "role": role, "label": label + ": " + c["label"], "base": row["base"] + 1,
+                            "x1": c["x"] - 2, "x2": x2, "room": row["base"] - above,
+                            "why": "the \u201c%s\u201d column of a table, in the row for \u201c%s\u201d" % (c["label"], label)})
+            used[k] = True
+            rows += 1
+            k += 1
+        if rows:
+            used[li] = True
+    return {"spots": out, "used": used}
 
 
 def overlap(a, b):
@@ -183,13 +265,22 @@ def find_spots(page, page_index):
             k += 1
         return None
 
+    table = table_spots(lines)
+    for t in table["spots"]:
+        box = box_on_blank(t["kind"], t["x1"], t["x2"], t["base"], t["room"])
+        push({"kind": t["kind"], "role": t["role"], "label": t["label"], "source": "table", "confidence": "likely",
+              "why": t["why"], "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"], "base": js_round(t["base"], 2)})
+
     for li, line in enumerate(lines):
+        if table["used"].get(li):
+            continue
         whole = line["text"]
         parts = blanks_in_line(line)
+        room = line["base"] - lines[li - 1]["base"] if li > 0 else 1e9
         line_role = role_of_label(whole)
         if PRESENCE.search(whole):
             line_role = "Witness"
-        is_heading = not parts["blanks"] and js_len(whole) < 60 and (HEADING.search(whole) or line_role)
+        is_heading = not parts["blanks"] and js_len(whole) < 90 and (HEADING.search(whole) or line_role)
         if is_heading and line_role:
             heading = {"role": line_role, "base": line["base"]}
         if heading and line["base"] - heading["base"] > 160:
@@ -216,21 +307,24 @@ def find_spots(page, page_index):
                     continue
                 why = "a blank line on the line \u201c%s\u201d" % js_slice(whole, 50)
             role = role_of_label(label) or (None if kind == "initials" else heading and heading["role"]) or None
-            box = box_on_blank(kind, b["x1"], b["x2"], line["base"])
-            push({"kind": kind, "role": role, "label": label or whole, "source": "text", "confidence": "likely",
-                  "why": why, "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"],
-                  "base": js_round(line["base"], 2)})
+            box = box_on_blank(kind, b["x1"], b["x2"], line["base"], room)
+            spot = {"kind": kind, "role": role, "label": label or whole, "source": "text", "confidence": "likely",
+                    "why": why, "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"], "base": js_round(line["base"], 2)}
+            if b.get("parts") and kind == "date":
+                span = b["x2"] - b["x1"]
+                spot["x"], spot["w"] = b["x1"], span
+                spot["parts"] = [[js_round((q[0] - b["x1"]) / span, 4), js_round((q[1] - b["x1"]) / span, 4)] for q in b["parts"]]
+            push(spot)
         # Tick boxes typed as [ ] or a box character: never ticked for you.
         for it in line["items"]:
             s = it["str"]
-            per = it["w"] / max(1, js_len(s))
             for m in TICK_RE.finditer(s):
                 rest = s[m.end():] + " " + whole[whole.find(s) + len(s):]
                 after = js_slice(js_trim(TICK_RE.sub("", rest)), 60)
-                bw = max(per * js_len(m.group()), line["size"] * 0.7)
+                bw = max(char_x(it, m.end()) - char_x(it, m.start()), line["size"] * 0.7)
                 push({"kind": "tick", "role": None, "label": after or "a tick box", "source": "text",
                       "confidence": "possible", "why": "a tick box" + (": \u201c%s\u201d" % after if after else ""),
-                      "x": it["x"] + per * js_len(s[:m.start()]), "y": line["base"] - line["size"] * 0.82,
+                      "x": char_x(it, m.start()), "y": line["base"] - line["size"] * 0.82,
                       "w": bw, "h": line["size"] * 0.95, "base": js_round(line["base"], 2)})
 
     # Drawn lines (from a picture of the page) with a label just to their left, or just under them.
@@ -262,7 +356,8 @@ def find_spots(page, page_index):
         if not kind and ln["x2"] - ln["x1"] < 40:
             continue
         guess = kind or "signature"
-        box = box_on_blank(guess, ln["x1"], ln["x2"], ln["y"])
+        above = [l2 for l2 in lines if l2["base"] < ln["y"] - 3]
+        box = box_on_blank(guess, ln["x1"], ln["x2"], ln["y"], ln["y"] - above[-1]["base"] if above else 1e9)
         push({"kind": kind or "unknown", "guess": guess, "role": role_of_label(label) if label else None,
               "label": label or "a drawn line", "source": "line+text" if label else "line",
               "why": ("the words \u201c%s\u201d %s a line drawn on the page" % (label, "under" if under else "next to")
@@ -298,6 +393,9 @@ def find_spots(page, page_index):
                                                                 f.get("name"))})
         push(spot)
 
+    for s in spots:
+        if s["kind"] != "tick" and written_in(s, page.get("items") or []):
+            s["prefilled"] = "text"
     spots.sort(key=lambda s: (s["y"], s["x"]))
     for i, s in enumerate(spots):
         s["id"] = "p%ds%d" % (page_index, i)

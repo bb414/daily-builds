@@ -155,7 +155,7 @@ def _report(o):
     print()
     print(os.path.basename(o.file))
     if o.status == "already signed":
-        print("  Left alone: its name ends in -signed.pdf, so it is already a signed copy.")
+        print("  Left alone: " + (o.notes[0] if o.notes else "it is already a signed copy."))
         return
     if o.status in ("skipped", "failed"):
         for n in o.notes:

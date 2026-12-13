@@ -10,8 +10,8 @@ import difflib
 import math
 import re
 
-from .common import JS_SPACE_CHARS, js_len
-from .spots import text_lines
+from .common import JS_SPACE_CHARS
+from .spots import char_x, text_lines
 
 WORD = re.compile("[^" + JS_SPACE_CHARS + "]+")
 
@@ -21,12 +21,10 @@ def words_of(items):
     words = []
     for line in text_lines(items):
         for it in line["items"]:
-            s = it["str"]
-            per = it["w"] / max(1, js_len(s))
-            for m in WORD.finditer(s):
-                words.append({"t": m.group(), "x": it["x"] + js_len(s[:m.start()]) * per,
-                              "y": line["base"] - line["size"] * 0.8, "w": js_len(m.group()) * per,
-                              "h": line["size"]})
+            for m in WORD.finditer(it["str"]):
+                x1 = char_x(it, m.start())
+                words.append({"t": m.group(), "x": x1, "y": line["base"] - line["size"] * 0.8,
+                              "w": char_x(it, m.end()) - x1, "h": line["size"]})
     return words
 
 

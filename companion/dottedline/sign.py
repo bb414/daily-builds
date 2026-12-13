@@ -26,11 +26,12 @@ from pypdf.generic import ArrayObject, ByteStringObject, DictionaryObject, NameO
 
 from .common import JS_SPACE_CHARS, WS, pad, plain
 from .extract import inherited, read_page, resolve, terminal_field
-from .marks import initials_every_page, marks_for_people, marks_for_spots, person_of, mark_text, progress
+from .marks import initials_every_page, marks_for_people, person_of, mark_text, progress
 from .overlay import OverlayDocument, draw_mark, draw_record_page
 from .rawpdf import inspect_pdf_bytes, repair_pdf, sha256_hex, signed_field_names
-from .record import build_record, describe_marks, range_text, record_hex_bytes, record_page_lines
-from .spots import find_spots, guess_role, roles_in, text_lines
+from .record import (build_record, describe_marks, range_text, read_record, record_hex_bytes, record_page_lines,
+                     signers_of)
+from .spots import find_spots, guess_role, roles_in, text_lines, writing_zone
 from .templates import apply_template, best_template, form_fingerprint
 
 SCAN_NOTE = ("It is a scan with no text layer, and the companion cannot read scans. Open it in the browser "
@@ -42,6 +43,10 @@ TEXT_KINDS = ("date", "name", "text")
 
 class SignProblem(Exception):
     """A file that cannot be signed, with the reason in plain words."""
+
+
+class AlreadySigned(SignProblem):
+    """A file the kit's signer has already signed with Dotted line."""
 
 
 @dataclass
@@ -167,10 +172,42 @@ def people_for(kit, also, roles):
     return out
 
 
+def drawn_in(s, boxes, W, H):
+    """Has something been drawn where this place's writing goes: a pasted signature or
+    initials, or pen strokes? Rectangles (table cells, shading) and long rules are not writing."""
+    z = writing_zone(s)
+    bottom = z["y"] + z["h"] - 3          # leave out the blank line itself
+    if bottom <= z["y"]:
+        return False
+    covered = 0.0
+    for b in boxes:
+        if b.get("kind") == "rect" or b["w"] > W * 0.8 or b["h"] > H * 0.5:
+            continue
+        if (b["h"] < 1.5 and b["w"] > 12) or (b["w"] < 1.5 and b["h"] > 12):
+            continue
+        x1, y1 = max(b["x"], z["x"]), max(b["y"], z["y"])
+        x2, y2 = min(b["x"] + max(b["w"], 1), z["x"] + z["w"]), min(b["y"] + max(b["h"], 1), bottom)
+        if x2 > x1 and y2 > y1:
+            covered += (x2 - x1) * (y2 - y1)
+    return covered >= 0.06 * z["w"] * (bottom - z["y"])
+
+
+def mark_drawn(spots, pages):
+    """Places with something already drawn in them are left alone, as the app does from the page's pixels."""
+    for s in spots:
+        if s.get("prefilled") or s["kind"] == "tick" or s.get("field"):
+            continue
+        pg = pages[s["page"]]
+        if drawn_in(s, pg.get("drawn") or [], pg["W"], pg["H"]):
+            s["prefilled"] = "ink"
+
+
 def plan_marks(pages, kit, role=None, initial_every_page=False, file_name=None, also=None):
     """{spots, roles, role, reason, marks, progress, template} for pages read by extract.read_page.
-    A form saved in the kit that matches the document places the marks instead."""
+    A form saved in the kit that matches the document places the marks instead. Places that
+    already have writing in them (typed or drawn) are left alone."""
     spots = [s for i, pg in enumerate(pages) for s in find_spots(pg, i)]
+    mark_drawn(spots, pages)
     roles = roles_in(spots)
     texts = [[line["text"] for line in text_lines(pg["items"])] for pg in pages]
     if role:
@@ -393,6 +430,15 @@ def sign_bytes(raw, name, kit, options):
     out = Outcome(file=name, original_sha256=sha256_hex(raw))
     reader, data, mode, notes, meta = open_original(raw)
     out.notes += notes
+    previous = read_record(raw)
+    if previous:
+        names = signers_of(previous)
+        mine = (kit.get("name") or "").strip().lower()
+        if mine and mine in [n.strip().lower() for n in names] and not options.force:
+            raise AlreadySigned("%s already signed it with Dotted line%s. Use --force to sign it again."
+                                % (kit.get("name").strip(), " on " + previous["signedAt"][:10] if previous.get("signedAt") else ""))
+        out.notes.append("It was already signed with Dotted line by %s; that record is kept inside the new one."
+                         % (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0] if names else "someone unnamed"))
     writer = PdfWriter(io.BytesIO(data), incremental=True) if mode == "append" else PdfWriter(clone_from=reader)
     signed_names = signed_field_names(data)
     pages = [read_page(p, signed_names) for p in writer.pages]
@@ -411,6 +457,10 @@ def sign_bytes(raw, name, kit, options):
     out.role, out.role_reason = plan["role"], plan["reason"]
     out.also = plan["also"]
     out.places_found, out.places_filled, out.places_left = prog["needed"], prog["done"], prog["left"]
+    before = len([s for s in plan["spots"] if s.get("prefilled")])
+    if before:
+        out.notes.append("%d place%s already had writing in %s, so %s left alone."
+                         % (before, "" if before == 1 else "s", "it" if before == 1 else "them", "it was" if before == 1 else "they were"))
     out.marks, out.save_mode = plan["marks"], mode
     if plan["template"]:
         out.notes.append("Marks placed from your saved form \u201c%s\u201d." % plan["template"])
@@ -421,7 +471,7 @@ def sign_bytes(raw, name, kit, options):
                           % (" for the " + plan["role"] if plan["role"] else ""))
     when = options.when or datetime.now()
     record = build_record({"name": name, "sha256": out.original_sha256, "pageCount": len(pages), "size": len(raw)},
-                          plan["marks"], kit, when, mode)
+                          plan["marks"], kit, when, mode, previous)
     out.record = plain(record)
     if options.dry_run:
         out.status = "would sign"
@@ -486,7 +536,7 @@ def sign_paths(paths, kit, options, recursive=False, report=None):
         base = os.path.basename(path)
         if base.lower().endswith("-signed.pdf"):
             if report:
-                report(Outcome(file=path, status="already signed", notes=["It is already a signed copy."]))
+                report(Outcome(file=path, status="already signed", notes=["its name ends in -signed.pdf, so it is already a signed copy."]))
             continue
         folder = options.out_dir or os.path.join(os.path.dirname(os.path.abspath(path)), "signed")
         target = os.path.join(folder, output_name(base))
@@ -502,6 +552,8 @@ def sign_paths(paths, kit, options, recursive=False, report=None):
                 with open(target, "wb") as f:
                     f.write(signed)
                 out.signed_file = target
+        except AlreadySigned as e:
+            out = Outcome(file=path, status="already signed", notes=[str(e)])
         except SignProblem as e:
             out = Outcome(file=path, status="skipped", notes=[str(e)])
         except OSError as e:

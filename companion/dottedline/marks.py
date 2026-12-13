@@ -129,9 +129,13 @@ def marks_for_spots(spots, role, kit, who=None, strict=False):
             continue
         if strict and s.get("role") != role:
             continue
-        if s["kind"] in ("unknown", "tick") or (s["kind"] == "text" and not person.get("position")):
+        if s["kind"] in ("unknown", "tick") or s.get("prefilled") or s.get("skip"):
+            continue
+        if s["kind"] == "text" and not person.get("position"):
             continue
         extra = {"spot": s["id"]}
+        if s.get("parts"):
+            extra["parts"] = s["parts"]
         if s["kind"] == "text":
             extra["text"] = person["position"]
         if who:
@@ -166,11 +170,32 @@ def initials_every_page(pages, marks, corner, margin=None):
 def progress(spots, marks, role):
     """How far through a document the signer is: their spots, and how many are filled."""
     roles = role if isinstance(role, list) else [role]
-    mine = [s for s in spots if (not s.get("role") or not roles[0] or s["role"] in roles) and s["kind"] not in ("unknown", "tick")]
+    mine = [s for s in spots if (not s.get("role") or not roles[0] or s["role"] in roles) and s["kind"] not in ("unknown", "tick")
+            and not s.get("prefilled") and not s.get("skip")]
     done = [s for s in mine if any(m["page"] == s["page"] and overlap(m, s) > 0.4 for m in marks)]
     done_ids = {id(s) for s in done}
     return {"needed": len(mine), "done": len(done), "left": len(mine) - len(done),
             "pagesLeft": unique([s["page"] for s in mine if id(s) not in done_ids])}
+
+
+def date_pieces(mark, kit, when):
+    """A date blank split by slashes: day, month and year, each centred between its slashes."""
+    dd, mm, yy = "%02d" % when.day, "%02d" % when.month, str(when.year)
+    order = [mm, dd, yy] if (kit or {}).get("dateFormat") == "mm/dd/yyyy" else [dd, mm, yy]
+    parts = mark["parts"][:3]
+    if len(parts) == 2:
+        order = [order[0] + "/" + order[1], yy]
+    out = []
+    for i, q in enumerate(parts):
+        x1, x2 = mark["x"] + q[0] * mark["w"], mark["x"] + q[1] * mark["w"]
+        t = order[i] if i < len(order) else ""
+        if i == len(parts) - 1 and helvetica_width(t, 9) > x2 - x1 + 4:
+            t = t[-2:]
+        size = js_round(clamp(min(mark["h"] * 0.78, (x2 - x1) / max(helvetica_width(t, 1), 0.01)), 5, 12), 2)
+        tw = helvetica_width(t, size)
+        out.append({"text": t, "x": x1 + (x2 - x1 - tw) / 2, "size": size,
+                    "base": mark["y"] + mark["h"] - max(1.5, (mark["h"] - size * 0.72) / 2) - size * 0.05})
+    return out
 
 
 def _at(p, i):

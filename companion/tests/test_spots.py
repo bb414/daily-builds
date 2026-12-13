@@ -6,7 +6,7 @@ from pypdf import PdfReader
 import support
 from dottedline.extract import read_page
 from dottedline.rawpdf import signed_field_names
-from dottedline.spots import (blanks_in_line, find_spots, guess_role, kind_of_label, role_of_label, roles_in,
+from dottedline.spots import (blanks_in_line, char_x, find_spots, guess_role, kind_of_label, role_of_label, roles_in,
                               text_lines, tidy_role)
 
 
@@ -58,7 +58,9 @@ class LabelTest(unittest.TestCase):
         line = text_lines([item("Signed: ____________ Date: ________", 50, 100, w=175)])[0]
         parts = blanks_in_line(line)
         self.assertEqual([b["label"] for b in parts["blanks"]], ["Signed:", "Date:"])
-        self.assertAlmostEqual(parts["blanks"][0]["x1"], 50 + 8 * 5)
+        # Positions follow Helvetica's letter widths: "Signed: " is narrower than 8 even shares.
+        self.assertAlmostEqual(parts["blanks"][0]["x1"], char_x(line["items"][0], 8))
+        self.assertLess(parts["blanks"][0]["x1"], 50 + 8 * 5)
 
 
 class FindSpotsTest(unittest.TestCase):

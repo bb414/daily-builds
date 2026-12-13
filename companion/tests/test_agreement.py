@@ -71,7 +71,8 @@ class AgreementTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = support.TempDir()
         d = cls.tmp.__enter__()
-        cls.signed = {name: os.path.join(d, "js-" + name) for name in PDFS[:4]}
+        # The landlord's returned copy is left out: both sides have signed it, so nothing is left to sign.
+        cls.signed = {name: os.path.join(d, "js-" + name) for name in PDFS[:4] if not name.startswith("returned")}
         with open(support.sample("sample-kit.json"), encoding="utf-8") as f:
             cls.raw_kit = json.load(f)
         cls.kit = kit.validate_kit(cls.raw_kit)["kit"]
@@ -160,6 +161,32 @@ class AgreementTest(unittest.TestCase):
                          [("name", "Tenant"), ("name", "Tenant"), ("date", "Landlord"),
                           ("signature", "Guarantor"), ("signature", "Landlord"), ("signature", "Landlord")])
         self.run_pairs([({"fn": "findSpots", "args": [page, 0]}, found)])
+
+    def test_tables_slashed_dates_and_places_already_written_in(self):
+        def word(t, x, base, size=10.5):
+            return {"str": t, "x": x, "base": base, "size": size, "w": marks.helvetica_width(t, size)}
+        items = [word("I agree to keep to it.", 56, 120), word("Signed:", 56, 160), word("....................................", 100, 160),
+                 word("Print name:", 56, 190), word("________________________", 120, 190), word("Priya Shah", 128, 188, 11),
+                 word("Date:", 56, 220), word("___ / ___ / ______", 90, 220),
+                 word("6. Signed on behalf of the society", 56, 300, 13),
+                 word("Role", 60, 340, 10), word("Name", 200, 340, 10), word("Signature", 330, 340, 10), word("Date", 470, 340, 10),
+                 word("Society president", 60, 375, 10), word("Welfare officer", 60, 410, 10)]
+        page = {"W": 595, "H": 842, "items": items, "fields": [], "lines": [], "hasText": True}
+        found = spots.find_spots(page, 0)
+        self.assertEqual(sum(1 for s in found if s["source"] == "table"), 6)
+        self.assertEqual([s.get("prefilled") for s in found if s["kind"] == "name" and s["source"] == "text"], ["text"])
+        date = [s for s in found if s.get("parts")][0]
+        mark = marks.marks_for_spots([date], None, self.kit)[0]
+        when = datetime.fromisoformat(WHEN)
+        doc = {"name": "volunteer-agreement.pdf", "sha256": "cd" * 32, "pageCount": 2, "size": 9000}
+        first = record.build_record(doc, [mark], dict(self.kit, name="Priya Shah"), when, "append")
+        second = record.build_record(doc, [mark], self.kit, when, "append", first)
+        self.run_pairs([({"fn": "findSpots", "args": [page, 0]}, found),
+                        ({"fn": "datePieces", "args": [mark, self.kit, {"$date": WHEN}]}, marks.date_pieces(mark, self.kit, when)),
+                        ({"fn": "writtenIn", "args": [found[0], items]}, spots.written_in(found[0], items)),
+                        ({"fn": "buildRecord", "args": [doc, [mark], self.kit, {"$date": WHEN}, "append", first]}, second),
+                        ({"fn": "signersOf", "args": [second]}, record.signers_of(second)),
+                        ({"fn": "recordChain", "args": [second]}, record.record_chain(second))])
 
     def test_in_spots_wants_most_of_the_change_inside(self):
         place = [{"x": 120, "y": 150, "w": 168, "h": 40}]

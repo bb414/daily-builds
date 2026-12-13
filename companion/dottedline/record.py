@@ -24,8 +24,9 @@ SAVE_MODE_WORDS = {
 }
 
 
-def build_record(doc, marks, kit, when, save_mode):
-    """doc = {name, sha256, pageCount, size}; when is a datetime."""
+def build_record(doc, marks, kit, when, save_mode, previous=None):
+    """doc = {name, sha256, pageCount, size}; when is a datetime; previous is the record
+    already in the file (someone signed it here before), kept inside this one."""
     others = []
     for m in marks:
         name = person_of(kit, m["who"]).get("name") if m.get("who") else None
@@ -42,7 +43,41 @@ def build_record(doc, marks, kit, when, save_mode):
     }
     if others:
         record["alsoSignedBy"] = others
+    if isinstance(previous, dict) and previous.get("format") == "dotted-line-record":
+        record["previous"] = trim_chain(previous, 6)
     return record
+
+
+def trim_chain(rec, depth):
+    """A copy of a record with at most depth signings in its chain."""
+    copy = json.loads(json.dumps(rec))
+    r = copy
+    for _ in range(1, depth):
+        if not isinstance(r, dict):
+            break
+        r = r.get("previous")
+    if isinstance(r, dict):
+        r.pop("previous", None)
+    return copy
+
+
+def record_chain(rec):
+    """Every signing in a record, newest first."""
+    out, r = [], rec
+    while isinstance(r, dict) and len(out) < 20:
+        out.append(r)
+        r = r.get("previous")
+    return out
+
+
+def signers_of(rec):
+    """Everyone who has signed, oldest first, from a record and the ones before it."""
+    names = []
+    for r in reversed(record_chain(rec)):
+        for n in [r.get("signer")] + list(r.get("alsoSignedBy") or []):
+            if n and n not in names:
+                names.append(n)
+    return names
 
 
 def _record_mark(m, kit):
