@@ -1,0 +1,356 @@
+// Tests for the model's pure logic: hashing, zips, file inspection,
+// geometry, finding places to sign, pen strokes, lifting ink, kits,
+// records and the copy check. Run with: node --test tests/
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { DL, PDFLib, sample, readPdf } = require('./helpers');
+
+const close = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not close to ${b}`);
+
+test('sha256 matches Node on awkward lengths', () => {
+  for (const n of [0, 1, 55, 56, 63, 64, 65, 1000, 70000]) {
+    const buf = crypto.randomBytes(n);
+    assert.equal(DL.sha256(new Uint8Array(buf)), crypto.createHash('sha256').update(buf).digest('hex'), `length ${n}`);
+  }
+});
+
+test('crc32 gives the standard check value', () => {
+  assert.equal(DL.crc32(new TextEncoder().encode('123456789')).toString(16), 'cbf43926');
+});
+
+test('base64 round trip, with and without a data URL prefix', () => {
+  const bytes = new Uint8Array(crypto.randomBytes(301));
+  const b64 = DL.toBase64(bytes);
+  assert.equal(b64, Buffer.from(bytes).toString('base64'));
+  assert.deepEqual(DL.fromBase64('data:application/pdf;base64,' + b64), bytes);
+});
+
+test('zip files open in Python and keep names and bytes', () => {
+  const files = [
+    { name: 'tenancy-agreement-signed.pdf', bytes: sample('tenancy-agreement.pdf') },
+    { name: 'Dvořák form signed.pdf', bytes: new Uint8Array([1, 2, 3]) },
+    { name: 'tenancy-agreement-signed.pdf', bytes: new Uint8Array([4]) }
+  ];
+  const zip = DL.makeZip(files, new Date(2026, 11, 13, 10, 30));
+  const tmp = path.join(os.tmpdir(), 'dl-zip-' + process.pid + '.zip');
+  fs.writeFileSync(tmp, zip);
+  const out = execFileSync('python3', ['-c', `
+import zipfile, sys, hashlib
+z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
+for i in z.infolist(): print(i.filename, i.file_size, hashlib.sha256(z.read(i)).hexdigest())`, tmp]).toString().trim().split('\n');
+  fs.unlinkSync(tmp);
+  assert.equal(out.length, 3);
+  assert.ok(out[0].startsWith('tenancy-agreement-signed.pdf ' + files[0].bytes.length + ' ' + DL.sha256(files[0].bytes)));
+  assert.ok(out[1].startsWith('Dvořák form signed.pdf 3'));
+  assert.ok(out[2].startsWith('tenancy-agreement-signed 2.pdf 1'), 'a repeated name is numbered');
+});
+
+test('sniff tells file types apart by their bytes', () => {
+  assert.equal(DL.sniff(sample('tenancy-agreement.pdf')), 'pdf');
+  assert.equal(DL.sniff(sample('signature-photo.jpg')), 'jpeg');
+  assert.equal(DL.sniff(sample('sample-kit.json')), 'json');
+  assert.equal(DL.sniff(new Uint8Array(0)), 'empty');
+  assert.equal(DL.sniff(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 104, 101, 105, 99])), 'heic');
+  assert.equal(DL.sniff(new TextEncoder().encode('PK\u0003\u0004')), 'zip');
+  assert.equal(DL.sniff(new TextEncoder().encode('hello')), 'unknown');
+});
+
+test('inspectPdfBytes finds encryption, signatures and damage', () => {
+  const ten = DL.inspectPdfBytes(sample('tenancy-agreement.pdf'));
+  assert.equal(ten.isPdf, true); assert.equal(ten.xrefKind, 'table'); assert.deepEqual(ten.problems, []);
+  assert.equal(ten.encrypted, false); assert.equal(ten.revisions, 1);
+  const offer = DL.inspectPdfBytes(sample('offer-acceptance.pdf'));
+  assert.equal(offer.signatures.length, 1);
+  assert.equal(offer.signatures[0].name, 'Admissions Office, University of Kestrel Vale');
+  assert.equal(offer.signatures[0].date, '2026-12-01T09:30');
+  assert.equal(offer.signatures[0].coversWholeFile, true);
+  assert.equal(DL.inspectPdfBytes(sample('locked-agreement.pdf')).encrypted, true);
+  const dmg = DL.inspectPdfBytes(sample('damaged-letter.pdf'));
+  assert.ok(dmg.problems.includes('truncated'));
+  assert.equal(DL.inspectPdfBytes(new TextEncoder().encode('not a pdf')).isPdf, false);
+  assert.deepEqual(DL.describeIssues(DL.inspectPdfBytes(new TextEncoder().encode('x'))), [{ level: 'stop', text: 'This is not a PDF.' }]);
+  assert.ok(DL.describeIssues(offer).some(i => /certificate-based digital signature from Admissions Office/.test(i.text)));
+});
+
+test('signedFieldNames only lists signature fields that hold a value', () => {
+  assert.deepEqual(DL.signedFieldNames(sample('offer-acceptance.pdf')), ['university_signature']);
+  assert.deepEqual(DL.signedFieldNames(sample('sponsorship-agreement.pdf')), []);
+});
+
+test('repairPdf rebuilds a cut-off download that pdf.js can then read', async () => {
+  const fixed = DL.repairPdf(sample('damaged-letter.pdf'));
+  assert.ok(fixed && fixed.objects >= 4);
+  const pages = await readPdf(fixed.bytes);
+  assert.equal(pages.length, 1);
+  assert.ok(pages[0].items.some(i => /Letter of agreement/.test(i.str)));
+  assert.equal(DL.repairPdf(new TextEncoder().encode('nothing here')), null);
+});
+
+test('jpegOrientation reads the EXIF tag a phone writes', () => {
+  assert.equal(DL.jpegOrientation(sample('signature-photo.jpg')), 6);
+  assert.equal(DL.jpegOrientation(sample('tenancy-agreement.pdf')), 1);
+});
+
+test('geometry: display and user space agree for every rotation and an offset box', () => {
+  const view = [20, 30, 575, 812];
+  for (const r of [0, 90, 180, 270, -90, 450]) {
+    const g = DL.pageGeom(view, r);
+    const rr = ((r % 360) + 360) % 360;
+    assert.equal(g.rotate, rr);
+    assert.equal(g.W, rr % 180 ? 782 : 555);
+    for (const [dx, dy] of [[0, 0], [10, 20], [g.W, g.H], [100.5, 3.25]]) {
+      const u = DL.displayToUser(dx, dy, g);
+      assert.ok(u[0] >= 20 - 1e-9 && u[0] <= 575 + 1e-9 && u[1] >= 30 - 1e-9 && u[1] <= 812 + 1e-9);
+      const d = DL.userToDisplay(u[0], u[1], g);
+      close(d[0], dx); close(d[1], dy);
+    }
+  }
+  // On a page turned 90 degrees, the display's top-left is the user-space bottom-left.
+  const g90 = DL.pageGeom(view, 90);
+  assert.deepEqual(DL.displayToUser(0, 0, g90), [20, 30]);
+  const p = DL.imagePlacement({ x: 10, y: 20, w: 100, h: 40 }, g90);
+  assert.deepEqual(p, { x: 20 + 60, y: 30 + 10, width: 100, height: 40, rotate: 90 });
+  const box = DL.userRectToDisplay([100, 200, 160, 220], DL.pageGeom([0, 0, 595, 842], 0));
+  assert.deepEqual(box, { x: 100, y: 622, w: 60, h: 20 });
+});
+
+test('Helvetica widths match pdf-lib, and WinAnsi checks catch Czech letters', async () => {
+  const doc = await PDFLib.PDFDocument.create();
+  const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+  // pdf-lib counts kerning when measuring but does not apply it when drawing,
+  // so compare with strings that have no kerning pairs, and with the metrics by hand.
+  for (const t of ['13/12/2026', '£725', '2027-01-16']) close(DL.helveticaWidth(t, 11), font.widthOfTextAtSize(t, 11), 1e-6);
+  close(DL.helveticaWidth('Alex Morgan', 11), (667 + 222 + 556 + 500 + 278 + 833 + 556 + 333 + 556 + 556 + 556) * 11 / 1000);
+  assert.equal(DL.winAnsiOk('Alex Morgan £725 café'), true);
+  assert.equal(DL.winAnsiOk('Dvořák'), false);
+  assert.equal(DL.winAnsiOk('Jiří Novák'), false);
+  const size = DL.fitTextSize('13 December 2026', { w: 80, h: 14 });
+  assert.ok(size >= 5 && DL.helveticaWidth('13 December 2026', size) <= 80);
+  assert.equal(DL.fitTextSize('x', { w: 500, h: 14 }), 10.92);
+});
+
+test('dates in every format, and local times with their offset', () => {
+  const d = new Date(2027, 0, 5);
+  assert.equal(DL.formatDate(d, 'dd/mm/yyyy'), '05/01/2027');
+  assert.equal(DL.formatDate(d, 'd mmmm yyyy'), '5 January 2027');
+  assert.equal(DL.formatDate(d, 'yyyy-mm-dd'), '2027-01-05');
+  assert.equal(DL.formatDate(d, 'dd.mm.yyyy'), '05.01.2027');
+  assert.equal(DL.formatDate(d, 'mm/dd/yyyy'), '01/05/2027');
+  assert.equal(DL.formatDate(d, 'nonsense'), '05/01/2027');
+  assert.match(DL.localISO(new Date()), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
+});
+
+test('labels: what kind of place and whose', () => {
+  const kinds = { 'Signature:': 'signature', 'Signed by the Tenant': 'signature', 'Tenant initials': 'initials', 'Date:': 'date',
+    'Dated': 'date', 'Print name:': 'name', 'Position': 'text', 'Sign up for the newsletter': null, 'Kitchen': null };
+  for (const [label, kind] of Object.entries(kinds)) assert.equal(DL.kindOfLabel(label), kind, label);
+  const roles = { 'Signed by the Tenant': 'Tenant', "Landlord's initials": 'Landlord', 'For the Society': 'Society', 'Player signature': 'Player',
+    'Signature:': null, 'Print name': null, 'Sign and print name': null, 'Signed for and on behalf of the Landlord': 'Landlord', 'Parent or guardian signature': 'Guardian' };
+  for (const [label, role] of Object.entries(roles)) assert.equal(DL.roleOfLabel(label), role, label);
+});
+
+test('findSpots on the tenancy agreement: every place, nothing from body text', async () => {
+  const pages = await readPdf(sample('tenancy-agreement.pdf'));
+  const spots = pages.flatMap((p, i) => DL.findSpots(p, i));
+  assert.equal(spots.length, 20);
+  assert.equal(spots.filter(s => s.page === 5).length, 2, 'page 6 only has its two initials boxes');
+  const roles = DL.rolesIn(spots);
+  assert.deepEqual(roles, [{ role: 'Landlord', count: 10 }, { role: 'Tenant', count: 10 }]);
+  const p7 = spots.filter(s => s.page === 6 && s.role === 'Tenant').map(s => s.kind).sort();
+  assert.deepEqual(p7, ['date', 'initials', 'name', 'signature']);
+  // The landscape page: initials sit at the foot of the page as the reader sees it.
+  const p5 = spots.filter(s => s.page === 4);
+  assert.equal(p5.length, 2);
+  assert.ok(p5.every(s => s.y > 450 && s.y < 555), 'near the bottom of a 555-point-tall display');
+  for (const s of spots) assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= pages[s.page].W + 1e-6 && s.y + s.h <= pages[s.page].H + 1e-6);
+  const texts = pages.map(p => DL.textLines(p.items).map(l => l.text));
+  assert.equal(DL.guessRole(texts, 'Alex Morgan', roles), 'Tenant');
+  assert.equal(DL.guessRole(texts, 'Dana Whitcombe', roles), 'Landlord');
+  assert.equal(DL.guessRole(texts, 'Someone Else', roles), 'Landlord');
+  assert.equal(DL.guessRole(texts, 'x', []), null);
+});
+
+test('findSpots uses form fields, and skips a signature field that is already signed', async () => {
+  const pages = await readPdf(sample('sponsorship-agreement.pdf'));
+  const spots = pages.flatMap((p, i) => DL.findSpots(p, i));
+  assert.equal(spots.length, 8);
+  assert.ok(spots.every(s => s.source === 'field' && s.confidence === 'sure' && s.page === 2));
+  assert.deepEqual(DL.rolesIn(spots).map(r => r.role), ['Society', 'Sponsor']);
+  const offer = await readPdf(sample('offer-acceptance.pdf'));
+  offer[0].fields.forEach(f => { f.signed = DL.signedFieldNames(sample('offer-acceptance.pdf')).includes(f.name); });
+  const os2 = DL.findSpots(offer[0], 0);
+  assert.deepEqual(os2.map(s => s.kind + '/' + s.role), ['signature/Applicant', 'date/null']);
+});
+
+test('detectLines finds a blank to sign on and ignores rules, bars and underlines with text above', () => {
+  const w = 400, h = 200, grey = new Uint8Array(w * h).fill(255);
+  const hline = (x1, x2, y, t) => { for (let yy = y; yy < y + t; yy++) for (let x = x1; x < x2; x++) grey[yy * w + x] = 30; };
+  hline(40, 300, 60, 2);                 // a blank with room above: kept
+  hline(40, 300, 120, 14);               // a thick bar: rejected
+  for (let x = 40; x < 300; x += 3) for (let yy = 160; yy < 168; yy++) grey[yy * w + x] = 20; // "text" right above
+  hline(40, 300, 172, 2);                // a rule under that text: rejected
+  hline(320, 340, 30, 2);                // too short: rejected
+  const lines = DL.detectLines(grey, w, h, 2);
+  assert.equal(lines.length, 1);
+  assert.deepEqual(lines[0], { x1: 20, x2: 150, y: 30.5 });
+  const spots = DL.findSpots({ W: 200, H: 100, items: [], fields: [], lines: lines, hasText: false }, 0);
+  assert.equal(spots.length, 1);
+  assert.equal(spots[0].kind, 'unknown');
+  assert.equal(spots[0].confidence, 'possible');
+  assert.equal(DL.findSpots({ W: 200, H: 100, items: [], fields: [], lines: lines, hasText: true }, 0).length, 0, 'unlabelled lines on text pages are rules');
+});
+
+test('marks for a role, progress, and initials on every page', async () => {
+  const pages = await readPdf(sample('tenancy-agreement.pdf'));
+  const spots = pages.flatMap((p, i) => DL.findSpots(p, i));
+  const kit = DL.validateKit(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'samples', 'sample-kit.json'), 'utf8'))).kit;
+  const marks = DL.marksForSpots(spots, 'Tenant', kit);
+  assert.equal(marks.length, 10);
+  assert.deepEqual(DL.progress(spots, marks, 'Tenant'), { needed: 10, done: 10, left: 0, pagesLeft: [] });
+  const half = marks.filter(m => m.page < 3);
+  const pr = DL.progress(spots, half, 'Tenant');
+  assert.equal(pr.left, 7);
+  assert.deepEqual(pr.pagesLeft, [3, 4, 5, 6]);
+  const extra = DL.initialsEveryPage(pages, half, 'bottom-right');
+  assert.equal(extra.length, 4);
+  assert.ok(extra.every(m => m.kind === 'initials' && m.x + m.w <= pages[m.page].W && m.auto));
+  assert.equal(DL.markText({ kind: 'date' }, kit, new Date(2027, 0, 16)), '16/01/2027');
+  assert.equal(DL.markText({ kind: 'name' }, kit), 'Alex Morgan');
+  assert.equal(DL.markText({ kind: 'name', text: 'A. Morgan' }, kit), 'A. Morgan');
+  const withPos = DL.marksForSpots([{ id: 'a', kind: 'text', page: 0, x: 1, y: 1, w: 50, h: 14 }], null, kit);
+  assert.equal(withPos[0].text, 'Treasurer');
+  assert.equal(DL.marksForSpots([{ id: 'a', kind: 'text', page: 0, x: 1, y: 1, w: 50, h: 14 }], null, {}).length, 0);
+});
+
+test('pen strokes join up, stay in their box and thin out when fast', () => {
+  const stroke = [[0, 100, 0], [50, 80, 16], [100, 100, 32], [300, 60, 40], [310, 62, 200]];
+  const segs = DL.strokeSegments(stroke, 5);
+  assert.equal(segs.length, 4 * 4 + 1 - 1 + 1 - 1);
+  for (let i = 1; i < segs.length; i++) { assert.equal(segs[i].x1, segs[i - 1].x2); assert.equal(segs[i].y1, segs[i - 1].y2); }
+  assert.ok(segs.every(s => s.w > 0 && s.w <= 5 * 1.25 + 1e-9));
+  const fastPart = segs.slice(8, 12).map(s => s.w), slowPart = segs.slice(0, 4).map(s => s.w);
+  assert.ok(Math.min(...fastPart) < Math.min(...slowPart), 'the long fast jump is drawn thinner');
+  assert.equal(DL.strokeSegments([[5, 5, 0]], 5).length, 1, 'a dot still leaves a mark');
+  const box = { x: 100, y: 200, w: 150, h: 36 };
+  const fitted = DL.fitStrokes([stroke], box, 5);
+  for (const s of fitted) for (const [x, y] of [[s.x1, s.y1], [s.x2, s.y2]]) {
+    assert.ok(x >= box.x - 1e-6 && x <= box.x + box.w + 1e-6 && y >= box.y - 1e-6 && y <= box.y + box.h + 1e-6);
+  }
+  const penned = DL.strokeSegments([[0, 0, 0, 0.9], [10, 0, 10, 0.9], [20, 0, 20, 0.9]], 5);
+  assert.ok(penned[penned.length - 1].w > 5, 'a pressed pen draws wider');
+  assert.ok(DL.markAspect({ type: 'drawn', strokes: [stroke] }) > 2);
+  assert.equal(DL.markAspect({ type: 'image', w: 300, h: 100 }), 3);
+});
+
+function photo(w, h, opts) {
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // Paper lit from the top left, falling into shadow at the bottom right.
+    const light = 235 - (x / w) * 60 - (y / h) * 50;
+    const o = (y * w + x) * 4;
+    rgba[o] = rgba[o + 1] = rgba[o + 2] = light; rgba[o + 3] = 255;
+  }
+  if (opts.stroke) for (let x = 20; x < w - 20; x++) {
+    const y = Math.round(h / 2 + Math.sin(x / 9) * h / 5);
+    for (let t = -1; t <= 1; t++) { const o = ((y + t) * w + x) * 4; rgba[o] = 30; rgba[o + 1] = 40; rgba[o + 2] = 110; }
+  }
+  if (opts.speck) { const o = (5 * w + 5) * 4; rgba[o] = rgba[o + 1] = rgba[o + 2] = 10; }
+  return rgba;
+}
+
+test('liftInk keeps the ink, drops the shadow and specks, and crops tight', () => {
+  const w = 240, h = 120;
+  const res = DL.liftInk(photo(w, h, { stroke: true, speck: true }), w, h, { strength: 0.5 });
+  assert.equal(res.found, true);
+  assert.ok(res.specks >= 1, 'the lone dark pixel is removed');
+  assert.ok(res.coverage > 0.02 && res.coverage < 0.3);
+  assert.ok(res.crop[0] > 5 && res.crop[0] < 25 && res.w < w && res.h < h);
+  assert.deepEqual(DL.inkWarnings(res, w, h), []);
+  const blank = DL.liftInk(photo(w, h, {}), w, h);
+  assert.equal(blank.found, false);
+  assert.match(DL.inkWarnings(blank, w, h)[0], /No ink was found/);
+  const small = DL.liftInk(photo(60, 30, { stroke: true }), 60, 30);
+  assert.ok(DL.inkWarnings(small, 60, 30).some(t => /small in this photo/.test(t)));
+});
+
+test('validateKit accepts the sample, repairs gaps and explains problems', () => {
+  const sampleKit = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'samples', 'sample-kit.json'), 'utf8'));
+  const ok = DL.validateKit(sampleKit);
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.kit.signature.type, 'drawn');
+  assert.equal(ok.kit.position, 'Treasurer');
+  const bad = DL.validateKit({ name: 'Jiří Novák', ink: 'red', dateFormat: 'whenever', signature: { type: 'image', png: 'data:image/jpeg;base64,xx' } });
+  assert.equal(bad.kit.initials, 'JN');
+  assert.equal(bad.kit.ink, '#1f2f9e');
+  assert.equal(bad.kit.dateFormat, 'dd/mm/yyyy');
+  assert.equal(bad.kit.signature, null);
+  assert.ok(bad.problems.some(p => /PNG picture/.test(p)));
+  assert.ok(bad.problems.some(p => /not say it is a Dotted line signing kit/.test(p)));
+  assert.equal(DL.validateKit(null).kit, null);
+  assert.equal(DL.validateKit({ signature: { type: 'drawn', strokes: [[['a', 'b']]] } }).kit.signature, null);
+  assert.equal(DL.initialsOf('mary-jane van der berg'), 'MJVD');
+  assert.deepEqual(DL.hexToRgb01('#ff0000'), [1, 0, 0]);
+});
+
+test('records describe the marks, and the record page says what was added', () => {
+  const rec = DL.buildRecord({ name: 'a.pdf', sha256: 'ab'.repeat(32), pageCount: 7, size: 7728 },
+    [{ kind: 'initials', page: 0, x: 1, y: 2, w: 3, h: 4 }, { kind: 'initials', page: 1, x: 1, y: 2, w: 3, h: 4 }, { kind: 'initials', page: 2, x: 1, y: 2, w: 3, h: 4 }, { kind: 'signature', page: 6, x: 1, y: 2, w: 3, h: 4 }],
+    { name: 'Alex Morgan' }, new Date(2027, 0, 16, 10, 30), 'append');
+  assert.equal(rec.format, 'dotted-line-record');
+  assert.equal(rec.marks[3].page, 7);
+  assert.deepEqual(DL.describeMarks([{ kind: 'initials', page: 0 }, { kind: 'initials', page: 1 }, { kind: 'initials', page: 2 }, { kind: 'signature', page: 6 }]),
+    ['Initials on pages 1 to 3', 'Signature on page 7']);
+  assert.equal(DL.rangeText([1, 2, 4, 5, 6, 9]), '1, 2, 4 to 6, 9');
+  const lines = DL.recordPageLines(rec).map(l => l.text).filter(Boolean);
+  assert.ok(lines.includes('abababababababababababababababab'));
+  assert.ok(lines.includes('Added to the end of the original file, which is kept byte for byte.'));
+  assert.ok(lines.some(t => /not a certificate-based digital signature/.test(t)));
+});
+
+test('the copy check: word changes with context, regions and verdicts', () => {
+  const words = s => s.split(' ').map((t, i) => ({ t, x: i * 20, y: 100, w: 18, h: 10 }));
+  const ops = DL.diffWords(words('The rent is £725 per calendar month'), words('The rent is £775 per calendar month'));
+  const ch = DL.groupChanges(ops);
+  assert.equal(ch.length, 1);
+  assert.deepEqual([ch[0].type, ch[0].before, ch[0].after, ch[0].lead, ch[0].tail], ['changed', '£725', '£775', 'The rent is', 'per calendar month']);
+  const added = DL.groupChanges(DL.diffWords(words('Date:'), words('Date: 16/01/2027')));
+  assert.equal(added[0].type, 'added');
+  assert.equal(DL.groupChanges(DL.diffWords(words('a b c'), words('a b c'))).length, 0);
+  const w = 60, h = 40, a = new Uint8ClampedArray(w * h * 4).fill(255), b = a.slice();
+  for (let y = 10; y < 14; y++) for (let x = 5; x < 25; x++) { b[(y * w + x) * 4] = 0; }
+  for (let y = 30; y < 33; y++) for (let x = 40; x < 50; x++) { b[(y * w + x) * 4 + 2] = 0; }
+  const d = DL.diffMask(a, b, w, h);
+  assert.equal(d.changed, 80 + 30);
+  const regions = DL.changeRegions(d.mask, w, h, 4, 4);
+  assert.equal(regions.length, 2);
+  const spot = { x: 0, y: 5, w: 30, h: 12 };
+  assert.equal(DL.inSpots({ x: 5, y: 10, w: 20, h: 4 }, [spot]), true);
+  assert.equal(DL.inSpots({ x: 0, y: 0, w: 400, h: 200 }, [spot]), false, 'a big change merely covering a place is not "in" it');
+  const v1 = DL.checkVerdict({ pagesA: 1, pagesB: 1, pages: [{ index: 0, textChanges: ch, regions: [], spots: [] }] });
+  assert.equal(v1.level, 'alert');
+  assert.match(v1.headline, /Page 1 says .£775. where your original said .£725./);
+  const v2 = DL.checkVerdict({ pagesA: 1, pagesB: 1, pages: [{ index: 0, textChanges: [], regions: [{ x: 5, y: 10, w: 20, h: 4 }], spots: [spot] }] });
+  assert.equal(v2.level, 'ok'); assert.equal(v2.filled, 1);
+  const v3 = DL.checkVerdict({ pagesA: 1, pagesB: 1, pages: [{ index: 0, textChanges: [], regions: [{ x: 300, y: 300, w: 20, h: 20 }], spots: [spot] }] });
+  assert.equal(v3.level, 'look'); assert.match(v3.headline, /page 1/);
+  const v4 = DL.checkVerdict({ pagesA: 2, pagesB: 3, pages: [], prefix: { updates: 1 } });
+  assert.equal(v4.level, 'alert');
+  assert.ok(v4.points.some(p => /byte for byte/.test(p)));
+});
+
+test('output names are safe on every system', () => {
+  const when = new Date(2026, 11, 13);
+  assert.equal(DL.outputName('tenancy-agreement.pdf', '{name}-signed', when), 'tenancy-agreement-signed.pdf');
+  assert.equal(DL.outputName('Q3 $$ report.PDF', '{name} signed {date}', when), 'Q3 $$ report signed 2026-12-13.pdf');
+  assert.equal(DL.outputName('a/b:c*?.pdf', 'Signed {name}', when), 'Signed a-b-c-.pdf');
+  assert.equal(DL.outputName('', '', when), 'document-signed.pdf');
+  assert.equal(DL.humanBytes(900), '900 bytes');
+  assert.equal(DL.humanBytes(7728), '7.5 KB');
+  assert.equal(DL.humanBytes(3 * 1048576), '3 MB');
+});

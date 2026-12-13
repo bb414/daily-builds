@@ -1,0 +1,147 @@
+# Dotted line
+
+**Sign, initial and date your PDFs on your own device, then check the copy that comes back: no Adobe, no uploads, no account.**
+
+Dotted line is for anyone who gets sent a PDF with "sign here" on it: a tenancy agreement, a society sponsorship deal, a club consent form, a job offer or a master's offer acceptance. It finds every place you need to sign, initial, date or print your name, puts your signature there, and saves a signed copy that keeps the original file intact inside it. When the countersigned copy comes back, it compares the two and tells you whether anything other than the signatures changed.
+
+Everything happens in the page on your computer or phone. Your documents and your signature are never uploaded anywhere, which is the main difference from the free signing websites.
+
+![The first screen: the headline "Sign on the dotted line." over a desk-lamp scene of a document, a fountain pen and sign-here flags, with the sample result: all 10 places found and the rent changed from £725 to £775 caught](docs/1-first-screen.png)
+
+## Who it is for and the job it does
+
+- **Students and renters** signing tenancy agreements, guarantor forms and offer letters, who currently print, sign, scan and email, or hand their documents to an upload-and-sign website.
+- **Society committees and team captains** signing sponsorship agreements, venue bookings, equipment loans and consent forms, often several at once.
+- **Anyone who receives a countersigned copy back** and wants to know it is the same agreement they signed.
+
+The job has five steps, one per tab in the app:
+
+1. **Documents.** Bring in one or more PDFs. Each one is read and checked: how many pages, whether it is a scan, whether pages are stored turned on their side, whether it is locked with a password, damaged, or already carries someone's certificate-based digital signature. It then finds the places to sign and whose they are (the tenant's or the landlord's, the society's or the sponsor's).
+2. **Your marks.** Make your signature and initials by drawing them, typing them in one of three handwriting styles, or lifting them from a phone photo of your signature on paper. Add your name, an optional position and how you write dates, and choose an ink.
+3. **Place.** Every place found is already filled for the role you sign as. Flags show anything left. You can add, move, resize or remove marks with a mouse, a finger or the keyboard.
+4. **Save.** Each signed copy is made, opened again to prove it reads, and shown before and after with its size and fingerprint. Download them one by one or as a zip.
+5. **Check a copy.** Put what you signed next to what came back. It lists every change to the wording, marks anything drawn outside the signing places, and says whether your original is still inside the returned file byte for byte.
+
+## Use it on your own files
+
+Open `app/index.html` in a browser (Chrome, Edge, Firefox or Safari). It works offline. Press **Sign your own PDF** or drop files on the page.
+
+**What it reads**
+
+- PDFs of any kind: typed documents with blanks (`______`) or dotted lines, PDF forms with fields (including empty signature fields), scans with no text at all (it finds the drawn lines instead), pages stored rotated or with an offset crop box, files that need a password (it asks), files locked against changes, damaged files that end early (it rebuilds them from what survived), and files already digitally signed by someone else (it warns you before adding anything).
+- Your signature: drawn with a mouse, finger or stylus (pen pressure is used when there is one), typed, or a photo (JPEG, PNG or WebP, including phone photos stored on their side). iPhone HEIC photos cannot be read by browsers, and the app says how to share them as JPEG instead.
+- A signing kit file (`.json`) saved from the app, so you only make your signature once.
+
+**What you get back**
+
+- A signed PDF per document, named `<name>-signed.pdf` by default (two other naming patterns are in the settings), or all of them in one `.zip`.
+- By default the signed copy is the original file with your additions **appended** as a standard PDF update, so the original stays inside it byte for byte. You can choose a tidy rewrite instead. Locked files are rebuilt from pictures of their pages, and the app says so.
+- A small signing record inside the file: who signed, when, where each mark is, and the SHA-256 fingerprint of the document before signing. You can add it as a visible last page too.
+- From the copy check, a plain-text report you can copy into an email or download.
+- Your signing kit as a `.json` file to keep (it holds your signature, so keep it private), or remembered in that browser if you tick the box.
+
+**About the signature itself.** Marks placed with Dotted line are a **simple electronic signature**: a picture of your signature on the page, which is what most letters, forms and tenancy agreements ask for. It is not a certificate-based digital signature, which needs a certificate from an issuing authority.
+
+## Worked example
+
+The app opens with invented samples already worked through:
+
+- **A 7-page tenancy agreement** (`samples/tenancy-agreement.pdf`) with initials boxes for the tenant and the landlord on every page, a landscape inventory page stored as a rotated portrait page, a sentence on page 6 about signing (which it correctly ignores), and signature blocks on page 7. It finds **20 places**: 10 for the tenant and 10 for the landlord. It works out that the signer, Alex Morgan, is the tenant because page 1 names him as such, and fills his 10: initials on all 7 pages, then the signature, date and printed name. The signed copy is 33.9 KB, of which 7.7 KB is the untouched original.
+- **A sponsorship agreement** (`samples/sponsorship-agreement.pdf`) with real form fields for the society and the sponsor. The society's four places, including the "Position" box, are filled, and the fields are flattened so they cannot be edited afterwards.
+- **A phone scan of a club kit form** (`samples/kit-loan-form-scan.pdf`) with no text at all. Nine drawn lines are found and flagged as possible places, and you choose what goes on each.
+- **The landlord's returned copy** (`samples/returned-tenancy-agreement.pdf`). The check finds 24 changes inside the signing places (both sides' initials, signatures, dates and names), and **two changes outside them: page 1 now says £775 where the original said £725**, once in the key terms and once in clause 2.
+
+Three awkward samples are one click away: a form that already carries the university's digital signature, a download cut off part-way, and a locked agreement (its password is `sample`).
+
+## Why it matters
+
+Signing a PDF should not need a subscription. Today people print, sign and scan; pay for Adobe Acrobat; or use free signing websites that upload the whole contract (often with bank details, addresses and passport numbers in it) to someone else's server, limit you to a few documents a day, ask you to sign up, or stamp their name on the result. Dotted line does the same job without any of that: nothing leaves your device, there is no account, no limit and no watermark.
+
+It also does two things most signing tools do not:
+
+- **It keeps the original inside the signed copy.** Because your marks are appended as a PDF update, anyone can extract the exact file you were sent and see that nothing else was changed.
+- **It checks what comes back.** A countersigned copy is easy to sign without rereading. The check compares every word and every page picture, and points straight at anything that changed outside the places to sign.
+
+## Opening the app and running the companion
+
+**The app.** Download the branch from GitHub (Code, Download ZIP), unzip it and double-click `app/index.html`. No installation or internet connection is needed.
+
+**The Python companion** (`companion/`) does the jobs that suit a command line: signing a whole folder at once, checking a signed file's structure, and keeping a register of what has been signed. It needs Python 3.9 or later and two packages:
+
+```bash
+cd companion
+pip install -r requirements.txt
+python -m dottedline spots ../samples/tenancy-agreement.pdf
+python -m dottedline sign ../samples/ --kit ../samples/sample-kit.json --role Tenant --out signed
+python -m dottedline verify signed/tenancy-agreement-signed.pdf --original ../samples/tenancy-agreement.pdf
+python -m dottedline register signed --csv register.csv
+python -m dottedline kit-from-photo ../samples/signature-photo.jpg --name "Alex Morgan" --out my-kit.json
+```
+
+- `sign` signs every PDF in a folder with your kit (saved from the app), skips anything already signed, never overwrites without `--force`, and writes `signing-log.csv` with what was found, filled and left for each file.
+- `verify` reads the signing record, confirms the original's fingerprint, and checks the appended update page by page: that every original content stream is still there unchanged and only new drawing was added. It exits with 1 when something is wrong, so it can sit in a script.
+- `register` walks a folder of signed PDFs and writes one CSV row per document: who signed, when, the original's fingerprint and how it was saved. Useful for a society secretary keeping records of signed agreements.
+- `kit-from-photo` lifts your signature from a photo exactly as the app does and writes a kit the app can open.
+
+## Screenshots
+
+![The documents step with the awkward samples: a digitally signed offer form with its warning, a damaged download rebuilt from 5 surviving parts, and a locked file that will be rebuilt from page pictures](docs/2-documents-awkward-files.png)
+
+![The marks step: details on the left, and a phone photo of a signature with its shadow and grey paper next to the ink lifted cleanly onto white](docs/3-your-marks-photo.png)
+
+![The place step on page 7 of the tenancy: the tenant's signature, date and name placed, the landlord's places shown as grey flags, and all 10 of the tenant's places filled](docs/4-place-marks.png)
+
+![The save step after downloading: two signed copies, each with before and after pictures, its size, checks that it opens and keeps the original byte for byte, and both fingerprints](docs/5-save-signed-copies.png)
+
+![The copy check: the verdict "Page 1 says £775 where your original said £725" with the two changed lines listed in context](docs/6-check-returned-copy.png)
+
+![The copy check side by side: page 1 of the original and the returned copy, with the changed rent boxed in red](docs/7-check-side-by-side.png)
+
+![The first screen on a phone, 390 pixels wide](docs/8-phone-first-screen.png)
+
+![The place step on a phone, with the page fitted to the screen](docs/9-phone-place.png)
+
+## Which language does what
+
+| Part | Language | Lines | What it does |
+|---|---|---|---|
+| `src/model.js` | JavaScript | about 1,700 | The core: reading PDF structure, finding places to sign, geometry for rotated pages, pen strokes, lifting ink from photos, kits, records, writing signed PDFs as appended updates, and the copy check. Runs in the browser and in Node. |
+| `src/ui.js`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | about 2,500 | The five steps, the signature pad, placing marks, previews and downloads. |
+| `app/index.html` | (built) | | One self-contained file made by `tools/build_app.py` from `src/`, the two PDF libraries and the fonts. |
+| `companion/dottedline/` | Python | about 3,500 | Folder signing, structural verification, the register and kits from photos, with its own small PDF writer for the marks. |
+| `tests/`, `companion/tests/` | JavaScript, Python | about 3,000 | Model and signing tests in Node, browser tests with Playwright, and Python tests including a check that both languages give identical answers. |
+| `tools/` | Python | about 900 | The seeded sample generator, the app builder and the screenshot script. |
+
+## How it works
+
+- **Finding places.** pdf.js gives each piece of text with its position. Text is grouped into lines; runs of underscores or dots become blanks, labelled by the words before them ("Signature", "Date", "Print name", "Initials") and given a role from phrases such as "Signed by the Tenant" or "Landlord's initials", or from the nearest heading above. Form fields are used directly, and a signature field that already holds a signature is left alone. On scans, the page is drawn at twice its size and scanned for thin horizontal lines with clear space above them.
+- **Coordinates.** Everything is placed in the page as you see it. Pages stored with `/Rotate` and an offset crop box are converted back to PDF space only when writing, so a mark on a landscape page lands exactly where it was shown.
+- **Your signature.** Drawn strokes are smoothed with a spline and given a pen width that thins when the pen moves fast or presses lightly, then written as compact vector paths (a few kilobytes, sharp at any zoom). A photo is lifted by comparing each pixel with the brightness of the paper around it, which removes shadows and uneven light; specks are dropped and the ink is cropped tight.
+- **Saving.** pdf-lib draws the marks. Dotted line then compares every object before and after and writes only the changed and new ones after the original bytes, with a matching cross-reference section (a table or a stream, as the original used). Fonts and pictures are embedded once per document. Text that the built-in Helvetica cannot show (such as Czech names) is drawn as a picture.
+- **The check.** Both copies' pages are drawn at the same scale and compared pixel by pixel; changed pixels are grouped into boxes. The words of each page are compared in order, and changes are grouped with a few words either side. Anything inside the places that were blank in your original counts as filled in; anything else is flagged.
+
+Two open-source libraries are built into the app file: **pdf.js** 3.11.174 (Mozilla Foundation, Apache License 2.0) for reading and drawing pages, and **pdf-lib** 1.17.1 (Andrew Dillon, MIT License) for writing. Their licences are in `vendor/`. The fonts are Familjen Grotesk, Golos Text and Geist Mono for the interface, and Mrs Saint Delafield, Herr Von Muellerhoff and Caveat for typed signatures, all under the SIL Open Font License.
+
+## Running the tests
+
+```bash
+node --test tests/test_model.js tests/test_sign.js     # model and signing (Node 18 or later)
+python3 -m unittest tests/test_ui.py                     # the app in headless Chromium (needs Playwright)
+cd companion && python3 -m unittest discover -s tests   # the companion, including agreement with the app
+```
+
+`tools/make_samples.py` makes the sample files again (seeded, so they come out the same), `tools/build_app.py` rebuilds `app/index.html` after any change in `src/`, and `tools/screenshots.py` retakes the screenshots.
+
+## Limitations
+
+- It does not make certificate-based digital signatures, and it cannot add one. When a file already has one, adding marks shows in PDF readers as a change made after signing (the appended update keeps their signed bytes intact, so their signature still validates for the version they signed).
+- Places on scans are found from drawn lines only, so it cannot tell a signature line from a name line; you choose. It does not read handwriting or do OCR.
+- Locked files are signed from pictures of their pages, so the text in that copy is not selectable. The password protection is not added back.
+- The copy check compares pages in order. If pages were added or removed in the middle, later pages are compared with the wrong partner; it says when page counts differ. A returned copy that was printed and scanned can only be compared by eye.
+- Text marks use Helvetica; names with letters outside Western European character sets are drawn as pictures.
+
+## What could come next
+
+- Remember where the marks go on a form you sign every month, and place them automatically next time.
+- Line up a printed-and-scanned returned copy with the original so it can be compared properly.
+- Several people signing on one device, each with their own kit, for couples and committees.
