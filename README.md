@@ -6,7 +6,7 @@ Every week a rugby captain or selector does the same job by hand: scroll back th
 
 Selection night does that job in the browser, on your own files, without uploading anything. It also works for rugby sevens, football, netball and hockey squads (without the front-row rules).
 
-![The first screen: the Selection night headline over a changing room with numbered shirts on pegs, and the sample result: 46 in, a legal 23 for the 1st XV and 18 for the 2nd XV, 2 still to chase](docs/01-first-screen.png)
+![The first screen: a stadium scoreboard with Selection night in amber lamps, number cells for 46 in, 11 out, 1 maybe and 2 to chase, a fixture board with the 1st XV on 23 and good to go and the 2nd XV on 18 with three things to check, and the 1st XV starting line-up](docs/01-first-screen.png)
 
 ## Who it is for
 
@@ -51,7 +51,7 @@ The sample is an invented club, Corvid Park RFC, with 60 players, two teams and 
 
 - **Pick.** The 1st XV is a full, legal 23 with six front-row players and a replacement for the hooker, loosehead and tighthead (World Rugby Law 3.8). Only 10 front-row players are available, so the 2nd XV names 18 rather than 20; the app says why and offers the other legal option (22 and 20). Players who have been available but left out in recent weeks get a better chance of a game in their usual team, so Will Dunmore, Oscar Lund and Elliot Varley start for the 2nd XV. Six available players are not picked, each with a reason.
 
-![The Pick view: the front-row plan explained, the 1st XV good to go and the 2nd XV with three yellow cards, each player on a numbered shirt with the reason for the pick](docs/03-pick.png)
+![The Pick view: the front-row plan explained, the 1st XV good to go and the 2nd XV with three yellow cards, each player beside a lit shirt number with the reason for the pick](docs/03-pick.png)
 
 - **Team sheet.** The 1st XV message, the printed sheets and the downloads.
 
@@ -63,15 +63,21 @@ The sample is an invented club, Corvid Park RFC, with 60 players, two teams and 
 
 - **Weeks ahead.** A form about the next four Saturdays shows 19 December is short: only four front-row players are available, so the 1st XV can name 18 and the 2nd XV has no trained front row. 12 December is tight (the 2nd XV names 18 of 20) and both January dates are fine.
 
-![Weeks ahead: four fixture cards, 19 December marked short with a shout-out button, and the grid of who said what](docs/06-weeks-ahead.png)
+![Weeks ahead: four fixture panels, 19 December lit red as short with a shout-out button, and the grid of who said what](docs/06-weeks-ahead.png)
 
 - **Season.** Seven weekends recorded; eight players have been available often but picked less than half the time.
 
-![The Season view: appearances per player as stacked bars and squad depth per weekend against the 43 places needed](docs/07-season.png)
+![The Season view: appearances per player as rows of lamps and squad depth per weekend against the 43 places needed](docs/07-season.png)
 
 It works at phone width too:
 
-![The Pick view on a phone: the 1st XV good to go and the first five shirts with their reasons](docs/08-phone-pick.png)
+![The Pick view on a phone: the 1st XV good to go and the first players in the line-up, each with a lit shirt number and the reason for the pick](docs/08-phone-pick.png)
+
+## How it looks
+
+The app is dressed as a stadium scoreboard on selection night: black LED panels in a dark housing, names and numbers in amber dot-matrix lamps, red for anything that needs doing (players to chase, red cards, a short weekend) and a green lamp for a team that is good to go. Every count sits in a scoreboard cell with the unlit lamps showing faintly behind it, the first screen is the board itself (the week's replies, a fixture row per team and the 1st XV line-up), and the Pick view reads like the line-ups shown on the big screen before kick-off. Panels switch on in steps rather than fading, and all motion is off when the device asks for reduced motion.
+
+The fonts are embedded in the page, so it needs no internet: [Doto](https://github.com/oliverlalan/Doto) for the dot-matrix headings and numbers, [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) for the smaller lamp labels and [Public Sans](https://github.com/uswds/public-sans) for everything you read. All three are under the SIL Open Font License 1.1 ([app/OFL.txt](app/OFL.txt)).
 
 ## Why it matters
 
@@ -107,7 +113,7 @@ Run the tests with `node --test` (JavaScript model, Node 18 or later) and `pytho
 
 | Part | Language | What it does | Lines (roughly) |
 |------|----------|--------------|-----------------|
-| `app/index.html` | HTML, CSS, JavaScript | The whole tool in one offline file: the model (about 2,800 lines between `MODEL START` and `MODEL END`) and the interface (about 2,150 lines), plus the sample and two embedded fonts | 4,950 |
+| `app/index.html` | HTML, CSS, JavaScript | The whole tool in one offline file: the model (about 2,800 lines between `MODEL START` and `MODEL END`) and the interface (about 2,100 lines), plus the sample and three embedded fonts | 4,900 |
 | `selection_night/` | Python | A faithful port of the model (including helpers that copy JavaScript's text and number behaviour exactly) and a command-line tool with ten commands and HTML reports | 6,500 |
 | `tests/` | JavaScript and Python | 390 model tests in JavaScript; 239 Python tests, including parity tests that run the app's own model in Node and compare the outputs byte for byte | 5,700 |
 | `tools/` | Python | The seeded sample generator and the screenshot script | 800 |
