@@ -280,6 +280,32 @@ class AppTest(unittest.TestCase):
         self.assert_clean(page)
         self.assert_clean(fresh)
 
+    def test_a_witness_signs_on_the_same_device(self):
+        page = self.open()
+        page.click("[data-act=awkward]")
+        page.wait_for_function("document.querySelectorAll('.doc').length === 7 && !document.querySelector('.doc .reading')", timeout=60000)
+        self.view(page, "place")
+        page.select_option("#pick-doc", label="membership-form.pdf (done)")
+        self.assertIn("All 3 places filled", page.inner_text("#progress"))
+        page.select_option("[data-assign=Witness]", label="Sam Patel")
+        self.assertIn("All 5 places filled", page.inner_text("#progress"))
+        sam = page.evaluate("window.DottedLine.state.docs[4].marks.filter(m => m.who === 'p-sam').map(m => m.kind)")
+        self.assertEqual(sorted(sam), ["name", "signature"])
+        # Step 2 edits each person's marks separately.
+        self.view(page, "marks")
+        page.click("[data-person=p-sam]")
+        self.assertEqual(page.input_value("#k-name"), "Sam Patel")
+        self.assertEqual(page.inner_text("#details h3"), "Sam Patel\u2019s details")
+        page.click("[data-act=add-person]")
+        page.fill("#k-name", "Jordan Lee")
+        self.assertIn("Jordan Lee", page.inner_text("#people"))
+        page.click("[data-act=remove-person]")
+        self.assertNotIn("Jordan Lee", page.inner_text("#people"))
+        self.view(page, "save")
+        page.wait_for_selector("text=6 signed copies ready", timeout=60000)   # the locked one still needs its password
+        self.assertIn("Sam Patel", page.evaluate("JSON.stringify(window.DottedLine.state.outputs[window.DottedLine.state.docs[4].id].record.alsoSignedBy)"))
+        self.assert_clean(page)
+
     def test_zip_of_all_signed_copies(self):
         page = self.open()
         self.view(page, "save")

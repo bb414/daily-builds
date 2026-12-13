@@ -26,7 +26,7 @@ from pypdf.generic import ArrayObject, ByteStringObject, DictionaryObject, NameO
 
 from .common import JS_SPACE_CHARS, WS, pad, plain
 from .extract import inherited, read_page, resolve, terminal_field
-from .marks import initials_every_page, marks_for_spots, mark_text, progress
+from .marks import initials_every_page, marks_for_people, marks_for_spots, person_of, mark_text, progress
 from .overlay import OverlayDocument, draw_mark, draw_record_page
 from .rawpdf import inspect_pdf_bytes, repair_pdf, sha256_hex, signed_field_names
 from .record import build_record, describe_marks, range_text, record_hex_bytes, record_page_lines
@@ -53,6 +53,7 @@ class Options:
     when: datetime = None
     dry_run: bool = False
     force: bool = False
+    also: dict = None          # role -> name of another person in the kit who signs it too
 
 
 @dataclass
@@ -64,6 +65,7 @@ class Outcome:
     pages: int = 0
     role: str = None
     role_reason: str = ""
+    also: dict = field(default_factory=dict)
     places_found: int = 0
     places_filled: int = 0
     places_left: int = 0
@@ -149,7 +151,23 @@ def open_original(raw):
 # Planning: places, role and marks
 # ---------------------------------------------------------------------------
 
-def plan_marks(pages, kit, role=None, initial_every_page=False, file_name=None):
+def people_for(kit, also, roles):
+    """Turn {"Witness": "Sam Patel"} into {"Witness": person id}, checking both exist."""
+    out = {}
+    for r, name in (also or {}).items():
+        match_role = [x["role"] for x in roles if x["role"].lower() == r.strip().lower()]
+        if not match_role:
+            raise SignProblem("Nothing here is marked for the %s, so %s has nothing to sign. The roles in this "
+                              "document are: %s." % (r.strip(), name, ", ".join(x["role"] for x in roles) or "none"))
+        person = [o for o in kit.get("others") or [] if o["name"].lower() == name.strip().lower()]
+        if not person:
+            raise SignProblem("%s is not in your kit. People in it: %s. Add them in the browser app (step 2) and "
+                              "save the kit again." % (name.strip(), ", ".join(o["name"] for o in kit.get("others") or []) or "only you"))
+        out[match_role[0]] = person[0]["id"]
+    return out
+
+
+def plan_marks(pages, kit, role=None, initial_every_page=False, file_name=None, also=None):
     """{spots, roles, role, reason, marks, progress, template} for pages read by extract.read_page.
     A form saved in the kit that matches the document places the marks instead."""
     spots = [s for i, pg in enumerate(pages) for s in find_spots(pg, i)]
@@ -169,8 +187,10 @@ def plan_marks(pages, kit, role=None, initial_every_page=False, file_name=None):
         tied = [r["role"] for r in roles[1:] if r["count"] == roles[0]["count"]] if roles else []
         reason = ("your name is next to it" if named else
                   "a guess; use --role %s to sign as the %s instead" % (tied[0], tied[0]) if tied else
-                  "it has the most places" if chosen else "")
-    marks = marks_for_spots(spots, chosen, kit)
+                  "it has the most places" if chosen and chosen == roles[0]["role"] else
+                  "the other role is a witness, who signs for someone else" if chosen else "")
+    assignments = people_for(kit, also, roles)
+    marks = marks_for_people(spots, chosen, kit, assignments)
     hit = best_template(form_fingerprint(pages, file_name), kit.get("templates")) if not role else None
     if hit:
         marks = apply_template(hit["template"], pages)
@@ -179,8 +199,10 @@ def plan_marks(pages, kit, role=None, initial_every_page=False, file_name=None):
         reason = "from your saved form \u201c%s\u201d (%s)" % (hit["template"]["label"], hit["why"])
     if initial_every_page:
         marks += initials_every_page(pages, marks, "bottom-right")
+    signing_as = [chosen] + [r for r in assignments if r != chosen]
     return {"spots": spots, "roles": roles, "role": chosen, "reason": reason, "marks": marks,
-            "progress": progress(spots, marks, chosen), "template": hit and hit["template"]["label"]}
+            "progress": progress(spots, marks, signing_as), "template": hit and hit["template"]["label"],
+            "also": {r: person_of(kit, w)["name"] for r, w in assignments.items()}}
 
 
 # ---------------------------------------------------------------------------
@@ -384,9 +406,10 @@ def sign_bytes(raw, name, kit, options):
                          "The browser app finds the drawn lines on scanned pages."
                          % (("Pages " if len(scans) > 1 else "Page ") + range_text(scans),
                             "have" if len(scans) > 1 else "has"))
-    plan = plan_marks(pages, kit, options.role, options.initial_every_page, name)
+    plan = plan_marks(pages, kit, options.role, options.initial_every_page, name, options.also)
     prog = plan["progress"]
     out.role, out.role_reason = plan["role"], plan["reason"]
+    out.also = plan["also"]
     out.places_found, out.places_filled, out.places_left = prog["needed"], prog["done"], prog["left"]
     out.marks, out.save_mode = plan["marks"], mode
     if plan["template"]:

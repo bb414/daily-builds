@@ -499,3 +499,28 @@ test('on a scanned copy, ink added outside the places is a warning, not a footno
   const m = DL.checkVerdict({ pagesA: 1, pagesB: 1, pages: [{ index: 0, scan: {}, textChanges: [], regions: [], missing: [{ x: 1, y: 1, w: 5, h: 5 }], spots: [] }] });
   assert.match(m.headline, /Part of your original is missing from page 1/);
 });
+
+test('several people: a witness signs with their own signature, and the record names them', async () => {
+  const kit = DL.validateKit(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'samples', 'sample-kit.json'), 'utf8'))).kit;
+  assert.equal(kit.others[0].name, 'Sam Patel');
+  assert.equal(DL.personOf(kit, 'p-sam').name, 'Sam Patel');
+  assert.equal(DL.personOf(kit, 'nobody'), kit, 'an unknown person falls back to you');
+  const bytes = sample('membership-form.pdf');
+  const pages = await readPdf(bytes);
+  const spots = DL.findSpots(pages[0], 0);
+  const marks = DL.marksForPeople(spots, 'Member', kit, { Witness: 'p-sam', Member: 'p-sam' });
+  assert.deepEqual(marks.map(m => m.kind + '/' + (m.who || 'you')), ['name/you', 'signature/you', 'date/you', 'signature/p-sam', 'name/p-sam']);
+  assert.deepEqual(DL.progress(spots, marks, ['Member', 'Witness']), { needed: 5, done: 5, left: 0, pagesLeft: [] });
+  assert.equal(DL.markText(marks[4], kit), 'Sam Patel');
+  const res = await DL.signPdf(PDFLib, bytes, { doc: { name: 'membership-form.pdf', sha256: DL.sha256(bytes), size: bytes.length, pageCount: 1 },
+    geoms: pages.map(p => p.g), marks, kit, when: new Date(2027, 0, 16), settings: { recordPage: true } }, require('./helpers').helpers);
+  const rec = DL.readRecord(res.bytes);
+  assert.deepEqual(rec.alsoSignedBy, ['Sam Patel']);
+  assert.deepEqual(rec.marks.filter(m => m.by).map(m => m.kind), ['signature', 'name']);
+  const text = (await readPdf(res.bytes))[0].items.map(i => i.str).join(' ');
+  assert.match(text, /Sam Patel/);
+  assert.ok(DL.recordPageLines(rec).some(l => l.text === 'Alex Morgan, Sam Patel'));
+  const odd = DL.validateKit({ others: [{ name: '' }, { id: 'a', name: 'Al' }, { id: 'a', name: 'Al two' }] });
+  assert.deepEqual(odd.kit.others.map(o => o.id), ['a', 'a+']);
+  assert.ok(odd.problems.some(p => /no name and was left out/.test(p)));
+});

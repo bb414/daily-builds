@@ -298,6 +298,26 @@ class AgreementTest(unittest.TestCase):
         pairs += [({"fn": "validateKit", "args": [k]}, kit.validate_kit(k)) for k in kits]
         self.run_pairs(pairs)
 
+    def test_several_people_signing(self):
+        member = [sp for i, pg in enumerate(self.pages["membership-form.pdf"]) for sp in spots.find_spots(pg, i)]
+        assign = {"Witness": "p-sam"}
+        js_ids = lambda ms: [dict((k, v) for k, v in m.items() if k != "id") for m in ms]
+        pairs = [({"fn": "personOf", "args": [self.raw_kit, w]}, marks.person_of(self.raw_kit, w)) for w in (None, "p-sam", "nobody")]
+        res = support.run_model([{"fn": "marksForPeople", "args": [member, "Member", self.kit, assign]},
+                                 {"fn": "marksForSpots", "args": [member, "Witness", self.kit, {"who": "p-sam", "strict": True}]},
+                                 {"fn": "progress", "args": [member, [], ["Member", "Witness"]]}])
+        self.same(js_ids(res[0]["value"]), js_ids(marks.marks_for_people(member, "Member", self.kit, assign)), "marksForPeople")
+        self.same(js_ids(res[1]["value"]), js_ids(marks.marks_for_spots(member, "Witness", self.kit, who="p-sam", strict=True)), "strict")
+        self.same(res[2]["value"], marks.progress(member, [], ["Member", "Witness"]), "progress")
+        ms = [{"kind": "signature", "page": 0, "x": 1, "y": 2, "w": 3, "h": 4, "who": "p-sam"}, {"kind": "date", "page": 0, "x": 1, "y": 2, "w": 3, "h": 4}]
+        doc = {"name": "m.pdf", "sha256": "ab" * 32, "pageCount": 1, "size": 10}
+        pairs.append(({"fn": "buildRecord", "args": [doc, ms, self.kit, {"$date": WHEN}, "append"]},
+                      record.build_record(doc, ms, self.kit, support.WHEN, "append")))
+        odd = {"others": [{"name": "Jo"}, {"name": ""}, "x", {"id": "a", "name": "Al", "signature": {"type": "typed", "text": "Al"}},
+                          {"id": "a", "name": "Al two", "initialsMark": {"type": "image", "png": "nope"}}]}
+        pairs.append(({"fn": "validateKit", "args": [odd]}, kit.validate_kit(odd)))
+        self.run_pairs(pairs)
+
     def test_word_differences(self):
         a = words("The Tenant will pay the Rent of £725 per calendar month in advance")
         b = words("The Tenant will pay the Rent of £775 per month in advance on time")

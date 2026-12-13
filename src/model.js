@@ -870,24 +870,60 @@ var DL = (function () {
   }
 
   /** The text a mark shows (for date, name and text marks). */
+  /**
+   * The person a mark belongs to: you (the kit itself) when mark.who is empty,
+   * otherwise one of the other people in the kit (kit.others).
+   */
+  function personOf(kit, who) {
+    if (!who || !kit) return kit || {};
+    var p = (kit.others || []).filter(function (o) { return o.id === who; })[0];
+    return p || kit;
+  }
+
+  function artOf(person, kind) {
+    if (kind === 'signature') return person.signature || null;
+    return person.initialsMark || (person.initials || person.name ? { type: 'typed', text: person.initials || initialsOf(person.name), font: 'hand' } : null);
+  }
+
   function markText(mark, kit, when) {
     if (mark.kind === 'date') return mark.text || formatDate(when || new Date(), kit.dateFormat);
-    if (mark.kind === 'name') return mark.text || kit.name || '';
+    if (mark.kind === 'name') return mark.text || personOf(kit, mark.who).name || '';
     if (mark.kind === 'text') return mark.text || '';
     if (mark.kind === 'tick') return '';
     return '';
   }
 
-  /** Marks for every spot that belongs to the chosen role (or to no role). */
-  function marksForSpots(spots, role, kit) {
-    var marks = [];
+  /**
+   * Marks for every spot that belongs to the chosen role (or to no role).
+   * opts.who gives them to another person in the kit; opts.strict leaves out
+   * places that name no role (those are yours).
+   */
+  function marksForSpots(spots, role, kit, opts) {
+    opts = opts || {};
+    var marks = [], person = personOf(kit, opts.who);
     spots.forEach(function (s) {
       if (s.role && role && s.role !== role) return;
+      if (opts.strict && s.role !== role) return;
       if (s.kind === 'unknown' || s.kind === 'tick') return;
-      if (s.kind === 'text' && !kit.position) return;
+      if (s.kind === 'text' && !person.position) return;
       var extra = { spot: s.id };
-      if (s.kind === 'text') extra.text = kit.position;
+      if (s.kind === 'text') extra.text = person.position;
+      if (opts.who) extra.who = opts.who;
       marks.push(newMark(s.kind, s.page, s, extra));
+    });
+    return marks;
+  }
+
+  /**
+   * Marks for you and for everyone given a role: assignments maps a role to
+   * a person's id in kit.others.
+   */
+  function marksForPeople(spots, role, kit, assignments) {
+    var marks = marksForSpots(spots, role, kit);
+    Object.keys(assignments || {}).forEach(function (r) {
+      var who = assignments[r];
+      if (!who || r === role || personOf(kit, who) === kit) return;
+      marks = marks.concat(marksForSpots(spots, r, kit, { who: who, strict: true }));
     });
     return marks;
   }
@@ -909,9 +945,12 @@ var DL = (function () {
     return out;
   }
 
-  /** How far through a document the signer is: spots for them and spots filled. */
+  /** How far through a document the signer is: spots for them (one role, or several) and spots filled. */
   function progress(spots, marks, role) {
-    var mine = spots.filter(function (s) { return (!s.role || !role || s.role === role) && s.kind !== 'unknown' && s.kind !== 'tick'; });
+    var roles = Array.isArray(role) ? role : [role];
+    var mine = spots.filter(function (s) {
+      return (!s.role || !roles[0] || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick';
+    });
     var done = mine.filter(function (s) {
       return marks.some(function (m) { return m.page === s.page && overlap(m, s) > 0.4; });
     });
@@ -1136,11 +1175,27 @@ var DL = (function () {
       ink: HEX_COLOUR.test(obj.ink || '') ? obj.ink : '#1f2f9e',
       signature: validArt(obj.signature, 'The signature', problems),
       initialsMark: validArt(obj.initialsMark, 'The initials', problems),
-      templates: validTemplates(obj.templates, problems)
+      templates: validTemplates(obj.templates, problems),
+      others: validOthers(obj.others, problems)
     };
     if (!kit.signature) problems.push('There is no signature in this kit yet.');
     if (!kit.initials && kit.name) kit.initials = initialsOf(kit.name);
     return { kit: kit, problems: problems };
+  }
+
+  /** Other people who sign on this device: each with a name and their own marks. */
+  function validOthers(list, problems) {
+    var out = [], ids = {};
+    (Array.isArray(list) ? list : []).slice(0, 12).forEach(function (o, i) {
+      if (!o || typeof o !== 'object' || !String(o.name || '').trim()) { problems.push('Someone in the kit has no name and was left out.'); return; }
+      var id = String(o.id || 'p' + (i + 1)).slice(0, 40);
+      while (ids[id]) id += '+';
+      ids[id] = true;
+      var name = String(o.name).trim().slice(0, 120);
+      out.push({ id: id, name: name, initials: String(o.initials || initialsOf(name)).slice(0, 8), position: String(o.position || '').slice(0, 120),
+        signature: validArt(o.signature, name + '\u2019s signature', problems), initialsMark: validArt(o.initialsMark, name + '\u2019s initials', problems) });
+    });
+    return out;
   }
 
   function initialsOf(name) {
@@ -1256,6 +1311,7 @@ var DL = (function () {
     }).map(function (m) {
       var out = { kind: m.kind, page: m.page, x: m.x, y: m.y, w: m.w, h: m.h };
       if (typeof m.text === 'string' && m.text) out.text = m.text.slice(0, 120);
+      if (typeof m.who === 'string' && m.who) out.who = m.who.slice(0, 40);
       return out;
     });
   }
@@ -1311,17 +1367,22 @@ var DL = (function () {
   var SIMPLE_NOTE = 'Simple electronic signature placed with Dotted line. This is not a certificate-based digital signature.';
 
   function buildRecord(doc, marks, kit, when, saveMode) {
-    return {
+    var others = unique(marks.filter(function (m) { return m.who; }).map(function (m) { return personOf(kit, m.who).name; })).filter(Boolean);
+    var record = {
       format: 'dotted-line-record', version: 1,
       signer: kit.name || null,
       signedAt: localISO(when),
       document: { name: doc.name, sha256: doc.sha256, pages: doc.pageCount, bytes: doc.size },
       saveMode: saveMode,
       marks: marks.map(function (m) {
-        return { page: m.page + 1, kind: m.kind, box: [round(m.x, 1), round(m.y, 1), round(m.w, 1), round(m.h, 1)] };
+        var out = { page: m.page + 1, kind: m.kind, box: [round(m.x, 1), round(m.y, 1), round(m.w, 1), round(m.h, 1)] };
+        if (m.who) out.by = personOf(kit, m.who).name;
+        return out;
       }),
       note: SIMPLE_NOTE
     };
+    if (others.length) record.alsoSignedBy = others;
+    return record;
   }
 
   function describeMarks(marks) {
@@ -1359,7 +1420,8 @@ var DL = (function () {
       { text: record.document.sha256.slice(0, 32), size: 10, mono: true },
       { text: record.document.sha256.slice(32), size: 10, mono: true },
       { gap: 6 },
-      { text: 'Signed by', size: 10, bold: true }, { text: record.signer || '(no name given)', size: 10, name: true },
+      { text: 'Signed by', size: 10, bold: true },
+      { text: [record.signer || '(no name given)'].concat(record.alsoSignedBy || []).join(', '), size: 10, name: true },
       { text: 'Signed on', size: 10, bold: true },
       { text: isNaN(when) ? record.signedAt : record.signedAt.replace('T', ' at ').replace(/([+-]\d\d:\d\d)$/, ' (UTC$1)'), size: 10 },
       { gap: 6 },
@@ -1445,12 +1507,12 @@ var DL = (function () {
       var m = marks[i], page = pages[m.page], g = geoms[m.page];
       if (!page || !g) { notes.push('A mark for page ' + (m.page + 1) + ' was skipped: the page does not exist.'); continue; }
       if (m.kind === 'signature' || m.kind === 'initials') {
-        var art = m.kind === 'signature' ? kit.signature : (kit.initialsMark || { type: 'typed', text: kit.initials || initialsOf(kit.name), font: 'hand' });
-        if (!art) { notes.push('No ' + m.kind + ' in the kit, so a mark on page ' + (m.page + 1) + ' was skipped.'); continue; }
+        var person = personOf(kit, m.who), art = artOf(person, m.kind);
+        if (!art) { notes.push('No ' + m.kind + (m.who ? ' for ' + person.name : '') + ' in the kit, so a mark on page ' + (m.page + 1) + ' was skipped.'); continue; }
         if (art.type === 'drawn') {
           drawSegments(PDFLib, page, fitStrokes(art.strokes, m, (art.width || 5)), g, rgb);
         } else {
-          var key = m.kind + ':' + (art.png ? art.png.length : art.text + art.font) + ':' + kit.ink;
+          var key = (m.who || '') + ':' + m.kind + ':' + (art.png ? art.png.length : art.text + art.font) + ':' + kit.ink;
           if (!imgCache[key]) imgCache[key] = doc.embedPng(await helpers.imageFor(m, art, kit));
           var img = await imgCache[key];
           var fit = fitBox(img.width / img.height, m);
@@ -2203,7 +2265,7 @@ var DL = (function () {
     strokeSegments: strokeSegments, strokesBounds: strokesBounds, fitStrokes: fitStrokes, markAspect: markAspect, fitBox: fitBox,
     tickSegments: tickSegments,
     liftInk: liftInk, inkWarnings: inkWarnings,
-    validateKit: validateKit, initialsOf: initialsOf, hexToRgb01: hexToRgb01,
+    validateKit: validateKit, initialsOf: initialsOf, hexToRgb01: hexToRgb01, personOf: personOf, artOf: artOf, marksForPeople: marksForPeople,
     nameStem: nameStem, formFingerprint: formFingerprint, matchTemplate: matchTemplate, bestTemplate: bestTemplate,
     makeTemplate: makeTemplate, applyTemplate: applyTemplate, validMarks: validMarks,
     makeProject: makeProject, readProject: readProject,

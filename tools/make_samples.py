@@ -714,6 +714,12 @@ def sample_kit():
         "ink": "#1f2f9e",
         "signature": {"type": "drawn", "box": [600, 200], "strokes": to_strokes(scribble(7))},
         "initialsMark": {"type": "drawn", "box": [600, 200], "strokes": to_strokes(initials_scribble(11))},
+        # Someone who signs on Alex's laptop now and then: the club's welfare
+        # officer, who witnesses membership forms.
+        "others": [{
+            "id": "p-sam", "name": "Sam Patel", "initials": "SP", "position": "Welfare officer",
+            "signature": {"type": "drawn", "box": [600, 200], "strokes": to_strokes(scribble(61, letters=6, loops=(1, 4)))},
+        }],
         # A form Alex has signed before: the club's kit form, which is a scan,
         # so nothing on it can be found from words. The positions are where
         # the app finds the drawn lines on kit-loan-form-scan.pdf.

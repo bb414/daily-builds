@@ -13,7 +13,7 @@ import re
 
 from PIL import Image
 
-from .common import JS_SPACE_CHARS, UserError, clamp, js_number, js_slice, js_string
+from .common import JS_SPACE_CHARS, UserError, clamp, js_number, js_slice, js_string, js_trim
 from .marks import DATE_FORMATS
 from .templates import valid_templates
 
@@ -108,12 +108,32 @@ def validate_kit(obj):
         "signature": valid_art(src.get("signature"), "The signature", problems),
         "initialsMark": valid_art(src.get("initialsMark"), "The initials", problems),
         "templates": valid_templates(src.get("templates"), problems),
+        "others": valid_others(src.get("others"), problems),
     }
     if not kit["signature"]:
         problems.append("There is no signature in this kit yet.")
     if not kit["initials"] and kit["name"]:
         kit["initials"] = initials_of(kit["name"])
     return {"kit": kit, "problems": problems}
+
+
+def valid_others(items, problems):
+    """Other people who sign on the same device, each with a name and their own marks."""
+    out, ids = [], set()
+    for i, o in enumerate((items if isinstance(items, list) else [])[:12]):
+        if not isinstance(o, dict) or not js_trim(js_string(o.get("name") or "")):
+            problems.append("Someone in the kit has no name and was left out.")
+            continue
+        pid = js_slice(js_string(o.get("id") or "p%d" % (i + 1)), 40)
+        while pid in ids:
+            pid += "+"
+        ids.add(pid)
+        name = js_slice(js_trim(js_string(o["name"])), 120)
+        out.append({"id": pid, "name": name, "initials": js_slice(js_string(o.get("initials") or initials_of(name)), 8),
+                    "position": js_slice(js_string(o.get("position") or ""), 120),
+                    "signature": valid_art(o.get("signature"), name + "\u2019s signature", problems),
+                    "initialsMark": valid_art(o.get("initialsMark"), name + "\u2019s initials", problems)})
+    return out
 
 
 def initials_of(name):

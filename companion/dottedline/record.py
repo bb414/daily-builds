@@ -10,7 +10,7 @@ import re
 from datetime import datetime
 
 from .common import js_round, plain, unique
-from .marks import local_iso
+from .marks import local_iso, person_of
 
 SIMPLE_NOTE = ("Simple electronic signature placed with Dotted line. "
                "This is not a certificate-based digital signature.")
@@ -26,17 +26,31 @@ SAVE_MODE_WORDS = {
 
 def build_record(doc, marks, kit, when, save_mode):
     """doc = {name, sha256, pageCount, size}; when is a datetime."""
-    return {
+    others = []
+    for m in marks:
+        name = person_of(kit, m["who"]).get("name") if m.get("who") else None
+        if name and name not in others:
+            others.append(name)
+    record = {
         "format": "dotted-line-record", "version": 1,
         "signer": kit.get("name") or None,
         "signedAt": local_iso(when),
         "document": {"name": doc["name"], "sha256": doc["sha256"], "pages": doc["pageCount"], "bytes": doc["size"]},
         "saveMode": save_mode,
-        "marks": [{"page": m["page"] + 1, "kind": m["kind"],
-                   "box": [js_round(m["x"], 1), js_round(m["y"], 1), js_round(m["w"], 1), js_round(m["h"], 1)]}
-                  for m in marks],
+        "marks": [_record_mark(m, kit) for m in marks],
         "note": SIMPLE_NOTE,
     }
+    if others:
+        record["alsoSignedBy"] = others
+    return record
+
+
+def _record_mark(m, kit):
+    out = {"page": m["page"] + 1, "kind": m["kind"],
+           "box": [js_round(m["x"], 1), js_round(m["y"], 1), js_round(m["w"], 1), js_round(m["h"], 1)]}
+    if m.get("who"):
+        out["by"] = person_of(kit, m["who"]).get("name")
+    return out
 
 
 def record_json(record):
@@ -120,7 +134,8 @@ def record_page_lines(record):
         {"text": doc["sha256"][32:], "size": 10, "mono": True},
         {"gap": 6},
         {"text": "Signed by", "size": 10, "bold": True},
-        {"text": record.get("signer") or "(no name given)", "size": 10, "name": True},
+        {"text": ", ".join([record.get("signer") or "(no name given)"] + list(record.get("alsoSignedBy") or [])),
+         "size": 10, "name": True},
         {"text": "Signed on", "size": 10, "bold": True},
         {"text": signed_on_text(record["signedAt"]), "size": 10},
         {"gap": 6},

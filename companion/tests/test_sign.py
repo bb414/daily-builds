@@ -270,3 +270,23 @@ class SavedFormTest(unittest.TestCase):
         _, _, out = sign_sample("tenancy-agreement.pdf", "Landlord")
         self.assertEqual(out.role, "Landlord")
 
+
+class SeveralPeopleTest(unittest.TestCase):
+    """Someone else in the kit signs a role too, for example a witness."""
+
+    def test_a_witness_signs_with_their_own_signature(self):
+        raw, signed, out = sign_sample("membership-form.pdf", also={"Witness": "Sam Patel"})
+        self.assertEqual(out.role, "Member")
+        self.assertEqual(out.also, {"Witness": "Sam Patel"})
+        self.assertEqual((out.places_found, out.places_left), (5, 0))
+        rec = read_record(signed)
+        self.assertEqual(rec["alsoSignedBy"], ["Sam Patel"])
+        self.assertEqual(sorted(m["kind"] for m in rec["marks"] if m.get("by") == "Sam Patel"), ["name", "signature"])
+        self.assertTrue(signed.startswith(raw))
+
+    def test_unknown_people_and_roles_are_explained(self):
+        with self.assertRaisesRegex(SignProblem, "Jo Bloggs is not in your kit"):
+            sign_sample("membership-form.pdf", also={"Witness": "Jo Bloggs"})
+        with self.assertRaisesRegex(SignProblem, "Nothing here is marked for the Guarantor"):
+            sign_sample("membership-form.pdf", also={"Guarantor": "Sam Patel"})
+

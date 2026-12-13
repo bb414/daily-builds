@@ -344,6 +344,7 @@
   }
 
   function kitChanged(opts) {
+    S.kitVersion = (S.kitVersion || 0) + 1;
     S.kitIsSample = false;
     S.outputsStale = true;
     artCache = {};
@@ -486,11 +487,22 @@
     }
   };
 
-  function artFor(kind) {
+  /** The art for a mark: its own person's signature or initials. */
+  function artFor(kind, who) {
     if (!S.kit) return null;
-    if (kind === 'signature') return S.kit.signature;
-    if (kind === 'initials') return S.kit.initialsMark || (S.kit.initials ? { type: 'typed', text: S.kit.initials, font: 'hand' } : null);
-    return null;
+    return DL.artOf(DL.personOf(S.kit, who), kind);
+  }
+
+  /** The person whose details and marks step 2 is showing: you, or someone in kit.others. */
+  function curPerson() {
+    if (S.editing) { var p = (S.kit.others || []).filter(function (o) { return o.id === S.editing; })[0]; if (p) return p; S.editing = null; }
+    return S.kit;
+  }
+
+  function peopleOptions(selected) {
+    return '<option value=""' + (!selected ? ' selected' : '') + '>' + esc(S.kit.name || 'You') + ' (you)</option>' + (S.kit.others || []).map(function (o) {
+      return '<option value="' + esc(o.id) + '"' + (selected === o.id ? ' selected' : '') + '>' + esc(o.name) + '</option>';
+    }).join('');
   }
 
   // ------------------------------------------------------------------
@@ -557,10 +569,15 @@
   // Step 2: your marks
   // ------------------------------------------------------------------
   function renderKit() {
-    var k = S.kit || {};
-    $('#k-name').value = k.name || '';
-    $('#k-initials').value = k.initials || '';
-    $('#k-position').value = k.position || '';
+    var k = S.kit || {}, person = curPerson();
+    $('#people').innerHTML = '<div class="seg people-seg" role="radiogroup" aria-label="Whose marks">' + [{ id: '', name: (k.name || 'You') + ' (you)' }].concat(k.others || []).map(function (o) {
+      return '<button type="button" role="radio" aria-checked="' + ((o.id || null) === (S.editing || null)) + '" data-person="' + esc(o.id) + '">' + esc(o.name) + '</button>';
+    }).join('') + '</div><button type="button" class="link" data-act="add-person">Add someone who signs with you</button>' +
+      (S.editing ? ' <span class="sep">&middot;</span> <button type="button" class="link" data-act="remove-person">Remove ' + esc(person.name) + '</button>' : '');
+    $('#k-name').value = person.name || '';
+    $('#k-initials').value = person.initials || '';
+    $('#k-position').value = person.position || '';
+    $('#details h3').textContent = S.editing ? person.name + '\u2019s details' : 'Your details';
     var now = new Date();
     $('#k-date').innerHTML = Object.keys(DL.DATE_FORMATS).map(function (f) {
       return '<option value="' + f + '"' + (k.dateFormat === f ? ' selected' : '') + '>' + DL.formatDate(now, f) + '</option>';
@@ -593,9 +610,10 @@
   }
 
   function setArt(which, art) {
-    if (which === 'signature') S.kit.signature = art; else S.kit.initialsMark = art;
+    var person = curPerson();
+    if (which === 'signature') person.signature = art; else person.initialsMark = art;
   }
-  function getArt(which) { return which === 'signature' ? S.kit.signature : S.kit.initialsMark; }
+  function getArt(which) { var person = curPerson(); return which === 'signature' ? person.signature : person.initialsMark; }
 
   function drawPad(which, body) {
     var cls = which === 'signature' ? 'sig' : 'ini';
@@ -672,7 +690,8 @@
 
   function typePad(which, body) {
     var art = getArt(which);
-    var text = art && art.type === 'typed' ? art.text : which === 'signature' ? (S.kit.name || '') : (S.kit.initials || DL.initialsOf(S.kit.name));
+    var person = curPerson();
+    var text = art && art.type === 'typed' ? art.text : which === 'signature' ? (person.name || '') : (person.initials || DL.initialsOf(person.name));
     var font = art && art.type === 'typed' ? art.font : 'flowing';
     body.innerHTML = '<label class="field"><span>Type your ' + (which === 'signature' ? 'name as you sign it' : 'initials') + '</span><input type="text" data-typed value="' + esc(text) + '" maxlength="60"></label>' +
       '<div class="typed-choices" role="radiogroup" aria-label="Handwriting style">' + Object.keys(TYPE_FONTS).map(function (k) {
@@ -798,11 +817,31 @@
     var roleSel = doc.roles.length ? '<label class="field"><span>You are signing as</span><select id="pick-role">' + doc.roles.map(function (r) {
       return '<option value="' + esc(r.role) + '"' + (r.role === doc.role ? ' selected' : '') + '>' + esc(r.role) + ' (' + plural(r.count, 'place') + ')</option>';
     }).join('') + '<option value=""' + (!doc.role ? ' selected' : '') + '>Everyone (fill every place)</option></select></label>' : '';
-    bar.innerHTML = docSel + roleSel + '<div class="progress" id="progress"></div><div class="place-actions"><button type="button" class="btn small" data-act="fill">Fill my places</button><button type="button" class="btn small" data-act="initial-all">Initial every page</button><button type="button" class="btn small ghost" data-act="clear-marks">Clear marks</button><button type="button" class="btn small ghost" data-act="remember" aria-expanded="false">' + (doc.template ? 'Update saved form' : 'Remember this form') + '</button></div>';
+    var others = (S.kit.others || []);
+    var assignSel = doc.roles.filter(function (r) { return r.role !== doc.role; }).map(function (r) {
+      if (!others.length) return '';
+      var cur = doc.assign && doc.assign[r.role];
+      return '<label class="field"><span>' + esc(r.role) + ' signs here as</span><select data-assign="' + esc(r.role) + '"><option value="">Nobody here: leave for them</option>' + others.map(function (o) {
+        return '<option value="' + esc(o.id) + '"' + (cur === o.id ? ' selected' : '') + '>' + esc(o.name) + '</option>';
+      }).join('') + '</select></label>';
+    }).join('');
+    bar.innerHTML = docSel + roleSel + assignSel + '<div class="progress" id="progress"></div><div class="place-actions"><button type="button" class="btn small" data-act="fill">Fill my places</button><button type="button" class="btn small" data-act="initial-all">Initial every page</button><button type="button" class="btn small ghost" data-act="clear-marks">Clear marks</button><button type="button" class="btn small ghost" data-act="remember" aria-expanded="false">' + (doc.template ? 'Update saved form' : 'Remember this form') + '</button></div>';
     var pd = $('#pick-doc');
     if (pd) pd.addEventListener('change', function () { S.cur.doc = pd.value; S.cur.page = null; renderPlace(); });
     var pr = $('#pick-role');
     if (pr) pr.addEventListener('change', function () { changeRole(doc, pr.value || null); });
+    $$('[data-assign]', bar).forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        doc.assign = doc.assign || {};
+        var r = sel.getAttribute('data-assign');
+        if (sel.value) doc.assign[r] = sel.value; else delete doc.assign[r];
+        var keep = doc.marks.filter(function (m) { return !m.spot && !m.auto; });
+        doc.marks = keep.concat(DL.marksForPeople(doc.spots, doc.role, S.kit, doc.assign));
+        S.outputsStale = true;
+        renderPlace(); updateStatus();
+        toast(sel.value ? DL.personOf(S.kit, sel.value).name + ' now signs as the ' + r.toLowerCase() + ' here.' : 'The ' + r.toLowerCase() + '\u2019s places are left for them.');
+      });
+    });
     $('#palette').innerHTML = '<span class="label">Add</span>' + ['signature', 'initials', 'date', 'name', 'text', 'tick'].map(function (k) {
       return '<button type="button" class="tool" data-tool="' + k + '" aria-pressed="' + (S.adding === k) + '">' + KIND_LABEL[k] + '</button>';
     }).join('') + '<span class="grow"></span><div class="seg fit" role="radiogroup" aria-label="Page size"><button type="button" role="radio" data-fit="page" aria-checked="' + (S.fit !== 'width') + '">Whole page</button><button type="button" role="radio" data-fit="width" aria-checked="' + (S.fit === 'width') + '">Full width</button></div>';
@@ -819,19 +858,24 @@
     return sig ? sig.page : 0;
   }
 
+  function rolesFor(doc) {
+    return [doc.role].concat(Object.keys(doc.assign || {}).filter(function (r) { return doc.assign[r] && r !== doc.role; }));
+  }
+
   function changeRole(doc, role) {
     doc.role = role;
+    if (doc.assign && role) delete doc.assign[role];
     var manual = doc.marks.filter(function (m) { return !m.spot && !m.auto; });
-    doc.marks = manual.concat(DL.marksForSpots(doc.spots, role, S.kit || {}));
+    doc.marks = manual.concat(DL.marksForPeople(doc.spots, role, S.kit || {}, doc.assign));
     S.outputsStale = true;
     renderPlace(); updateStatus();
-    toast(role ? 'Now signing as the ' + role.toLowerCase() + ': ' + plural(DL.progress(doc.spots, doc.marks, role).needed, 'place') + '.' : 'Filling every place in the document.');
+    toast(role ? 'Now signing as the ' + role.toLowerCase() + ': ' + plural(DL.progress(doc.spots, doc.marks, role).needed, 'place') + ' for you.' : 'Filling every place in the document.');
   }
 
   function renderProgress(doc) {
-    var p = DL.progress(doc.spots, doc.marks, doc.role), el = $('#progress');
+    var roles = rolesFor(doc), p = DL.progress(doc.spots, doc.marks, roles), el = $('#progress');
     if (!el) return;
-    var mine = doc.spots.filter(function (s) { return (!s.role || !doc.role || s.role === doc.role) && s.kind !== 'unknown' && s.kind !== 'tick'; });
+    var mine = doc.spots.filter(function (s) { return (!s.role || !doc.role || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick'; });
     var dots = mine.slice(0, 40).map(function (s) {
       var on = doc.marks.some(function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; });
       return '<i class="' + (on ? 'on' : '') + '" title="Page ' + (s.page + 1) + ': ' + KIND_LABEL[s.kind] + '"></i>';
@@ -841,7 +885,7 @@
     el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>';
     $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show where to sign. Click a flag to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
-      var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || s.role === doc.role) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
+      var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
       $('.cap', t).innerHTML = '<span>' + (i + 1) + '</span>' + (left ? '<span class="left">' + left + ' to do</span>' : marks ? '<span class="ok">' + plural(marks, 'mark') + '</span>' : '');
     });
@@ -901,7 +945,7 @@
   function markInner(m) {
     var ink = S.kit ? S.kit.ink : '#1f2f9e';
     if (m.kind === 'signature' || m.kind === 'initials') {
-      var art = artFor(m.kind);
+      var art = artFor(m.kind, m.who);
       if (!art) return null;
       if (art.type === 'drawn') {
         var segs = DL.fitStrokes(art.strokes, { x: 0, y: 0, w: m.w, h: m.h }, art.width || 5);
@@ -929,7 +973,7 @@
     page.classList.toggle('adding', !!S.adding);
     doc.spots.filter(function (s) { return s.page === S.cur.page; }).forEach(function (s) {
       var filled = doc.marks.some(function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; });
-      var other = s.role && doc.role && s.role !== doc.role;
+      var other = s.role && doc.role && rolesFor(doc).indexOf(s.role) < 0;
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'spot' + (filled ? ' done' : '') + (other ? ' other' : '');
@@ -971,9 +1015,11 @@
   function placeMark(doc, kind, page, x, y, fromSpot) {
     var pg = doc.pages[page], d = DL.DEFAULT_SIZE[kind];
     var w = d.w, h = d.h;
-    if (kind === 'signature' || kind === 'initials') { var a = DL.markAspect(artFor(kind)); w = Math.min(kind === 'signature' ? 170 : 60, h * a); }
+    if (kind === 'signature' || kind === 'initials') { var a = DL.markAspect(artFor(kind, fromSpot && fromSpot.role && doc.assign && doc.assign[fromSpot.role])); w = Math.min(kind === 'signature' ? 170 : 60, h * a); }
     var box = fromSpot ? { x: fromSpot.x, y: fromSpot.y, w: fromSpot.w, h: fromSpot.h } : { x: DL.clamp(x - w / 2, 0, pg.W - w), y: DL.clamp(y - h / 2, 0, pg.H - h), w: w, h: h };
     var m = DL.newMark(kind, page, box, fromSpot ? { spot: fromSpot.id } : null);
+    var assigned = fromSpot && fromSpot.role && doc.assign && doc.assign[fromSpot.role];
+    if (assigned && fromSpot.role !== doc.role) m.who = assigned;
     if (kind === 'text' && S.kit && S.kit.position && fromSpot) m.text = S.kit.position;
     doc.marks.push(m);
     S.selected = m.id;
@@ -995,6 +1041,9 @@
     var btns = [];
     if (m.kind === 'date' || m.kind === 'name' || m.kind === 'text') btns.push('<button type="button" data-pop="edit">Edit text</button>');
     if (m.kind === 'initials' || m.kind === 'date' || m.kind === 'name') btns.push('<button type="button" data-pop="every">Same place on every page</button>');
+    if ((S.kit.others || []).length && (m.kind === 'signature' || m.kind === 'initials' || m.kind === 'name')) {
+      btns.unshift('<label class="sr" for="mark-who">Whose mark</label><select id="mark-who" class="who">' + peopleOptions(m.who) + '</select>');
+    }
     btns.push('<button type="button" data-pop="dup">Duplicate</button>', '<button type="button" class="danger" data-pop="del">Remove</button>');
     pop.innerHTML = btns.join('');
     var below = m.y + m.h + 30 < pg.H;
@@ -1002,6 +1051,8 @@
     pop.style.top = below ? 'calc(' + pct(m.y + m.h, pg.H) + ' + 14px)' : 'calc(' + pct(m.y, pg.H) + ' - 56px)';
     page.appendChild(pop);
     pop.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    var whoSel = $('#mark-who', pop);
+    if (whoSel) whoSel.addEventListener('change', function () { if (whoSel.value) m.who = whoSel.value; else delete m.who; S.outputsStale = true; renderOverlay(doc); });
     pop.addEventListener('click', function (e) {
       var act = e.target.getAttribute('data-pop'); if (!act) return;
       if (act === 'del') removeMark(doc, m);
@@ -1198,7 +1249,10 @@
     var docs = S.docs.filter(function (d) { return d.status === 'ready'; });
     var needsSig = docs.some(function (d) { return d.marks.some(function (m) { return m.kind === 'signature'; }); });
     if (S.kitIsSample && docs.some(function (d) { return !d.sample; })) return 'You are still using the sample signer’s signature. Make your own in step 2 first.';
-    if (needsSig && (!S.kit || !S.kit.signature)) return 'There is no signature in your kit yet. Draw, type or photograph it in step 2.';
+    if (needsSig && (!S.kit || !S.kit.signature) && docs.some(function (d) { return d.marks.some(function (m) { return m.kind === 'signature' && !m.who; }); })) return 'There is no signature in your kit yet. Draw, type or photograph it in step 2.';
+    var lacking = null;
+    docs.forEach(function (d) { d.marks.forEach(function (m) { if (m.who && m.kind === 'signature' && !DL.personOf(S.kit, m.who).signature) lacking = DL.personOf(S.kit, m.who).name; }); });
+    if (lacking) return lacking + ' has places to sign but no signature yet. Add it in step 2.';
     return null;
   }
 
@@ -1229,7 +1283,7 @@
         var doc = S.docs[i];
         if (doc.status !== 'ready') continue;
         if (!doc.marks.length) { delete S.outputs[doc.id]; continue; }
-        var key = JSON.stringify([doc.marks, S.settings, S.kit && S.kit.ink, S.kit && S.kit.name, S.kit && S.kit.dateFormat]) + JSON.stringify(S.kit && [S.kit.signature && S.kit.signature.type, S.kit.initialsMark && S.kit.initialsMark.type, S.kit.signature && (S.kit.signature.png || S.kit.signature.text || S.kit.signature.strokes.length)]);
+        var key = JSON.stringify([doc.marks, S.settings, S.kitVersion || 0, S.kitIsSample]);
         var prev = S.outputs[doc.id];
         if (prev && prev.key === key && !prev.error) continue;
         renderOutputBusy(doc);
@@ -1611,7 +1665,8 @@
     var st = function (k, html, cls) { var el = $('[data-status="' + k + '"]'); el.innerHTML = html; el.className = 's' + (cls ? ' ' + cls : ''); };
     st('docs', S.docs.length ? plural(S.docs.length, 'PDF') + ', ' + plural(pages, 'page') + (attention ? ', ' + attention + ' to fix' : '') : 'Nothing yet', attention ? 'alert' : '');
     var k = S.kit || {};
-    st('marks', S.kitIsSample ? 'Sample signer' : k.signature ? (k.name ? esc(k.name) : 'Signature ready') : 'Make your signature', !S.kitIsSample && k.signature ? 'done' : !S.kitIsSample ? 'alert' : '');
+    var more = (k.others || []).length;
+    st('marks', S.kitIsSample ? 'Sample signer' + (more ? ' + ' + more : '') : k.signature ? (k.name ? esc(k.name) : 'Signature ready') + (more ? ' + ' + more : '') : 'Make your signature', !S.kitIsSample && k.signature ? 'done' : !S.kitIsSample ? 'alert' : '');
     var needed = 0, left = 0;
     ready.forEach(function (d) { var p = DL.progress(d.spots, d.marks, d.role); needed += p.needed; left += p.left; });
     st('place', needed ? (left ? left + ' of ' + needed + ' places left' : 'All ' + needed + ' places filled') : ready.length ? 'Add marks by hand' : '&nbsp;', needed && !left ? 'done' : left ? 'alert' : '');
@@ -1685,7 +1740,7 @@
     });
 
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit],[data-forget]');
+      var t = e.target.closest('[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit],[data-forget],[data-person]');
       if (!t) return;
       var act = t.getAttribute('data-act');
       if (act === 'pick-docs') { $('#file-docs').click(); }
@@ -1706,6 +1761,20 @@
         toast('Removed ' + plural(gone.length, 'mark') + '. Use Fill my places to put them back.');
       } else if (act === 'zip') downloadZip();
       else if (act === 'save-project') saveProject();
+      else if (act === 'add-person') {
+        S.kit.others = S.kit.others || [];
+        var id = 'p' + Date.now().toString(36);
+        S.kit.others.push({ id: id, name: 'Someone else', initials: 'SE', position: '', signature: null, initialsMark: null });
+        S.editing = id; S.padMode = { signature: 'draw', initials: 'draw' };
+        kitChanged();
+        $('#k-name').focus(); $('#k-name').select();
+      } else if (act === 'remove-person') {
+        var gone = curPerson();
+        S.kit.others = S.kit.others.filter(function (o) { return o !== gone; });
+        S.docs.forEach(function (d) { d.marks.forEach(function (m) { if (m.who === gone.id) delete m.who; }); Object.keys(d.assign || {}).forEach(function (r) { if (d.assign[r] === gone.id) delete d.assign[r]; }); });
+        S.editing = null; kitChanged();
+        toast(gone.name + ' was removed. Any marks that were theirs are yours again.');
+      }
       else if (act === 'remember') openRemember(t);
       else if (act === 'copy-check') copyText(checkSummaryText()).then(function () { toast('Copied the summary, ready to paste into an email.'); }, function () { toast('Copying was blocked here; use Download the report instead.'); });
       else if (act === 'scan-pair') loadCheckPair('kit-loan-form-scan.pdf', 'returned-kit-loan-form-scan.pdf');
@@ -1716,6 +1785,13 @@
       if (t.hasAttribute('data-goto')) showView(t.getAttribute('data-goto'), { scroll: true });
       if (t.hasAttribute('data-dl')) downloadOne(t.getAttribute('data-dl'));
       if (t.hasAttribute('data-goto-doc')) { S.cur.doc = t.getAttribute('data-goto-doc'); S.cur.page = null; showView('place', { scroll: true }); }
+      if (t.hasAttribute('data-person')) {
+        S.editing = t.getAttribute('data-person') || null;
+        var cp = curPerson();
+        S.padMode = { signature: cp.signature ? modeOf(cp.signature) : 'draw', initials: cp.initialsMark ? modeOf(cp.initialsMark) : 'draw' };
+        S.photo = {};
+        renderKit();
+      }
       if (t.hasAttribute('data-forget')) { var fid = t.getAttribute('data-forget'); S.kit.templates = (S.kit.templates || []).filter(function (x) { return x.id !== fid; }); kitChanged(); toast('Forgotten. Marks will no longer be placed from that form automatically.'); }
       if (t.hasAttribute('data-fit')) { S.fit = t.getAttribute('data-fit'); S.relayout = true; $$('[data-fit]').forEach(function (b) { b.setAttribute('aria-checked', String(b === t)); }); renderStage(); }
       if (t.hasAttribute('data-tool')) setAdding(S.adding === t.getAttribute('data-tool') ? null : t.getAttribute('data-tool'));
@@ -1734,13 +1810,14 @@
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.adding) setAdding(null); });
     $('#k-name').addEventListener('input', function (e) {
-      var oldInit = DL.initialsOf(S.kit.name);
-      S.kit.name = e.target.value;
-      if (!S.kit.initials || S.kit.initials === oldInit) { S.kit.initials = DL.initialsOf(S.kit.name); $('#k-initials').value = S.kit.initials; }
+      var person = curPerson(), oldInit = DL.initialsOf(person.name);
+      person.name = e.target.value;
+      if (!person.initials || person.initials === oldInit) { person.initials = DL.initialsOf(person.name); $('#k-initials').value = person.initials; }
+      if (S.editing) { var b = $('[data-person="' + S.editing + '"]'); if (b) b.textContent = person.name || 'Someone'; }
       kitChanged({ quiet: true });
     });
-    $('#k-initials').addEventListener('input', function (e) { S.kit.initials = e.target.value; kitChanged({ quiet: true }); });
-    $('#k-position').addEventListener('input', function (e) { S.kit.position = e.target.value; kitChanged({ quiet: true }); });
+    $('#k-initials').addEventListener('input', function (e) { curPerson().initials = e.target.value; kitChanged({ quiet: true }); });
+    $('#k-position').addEventListener('input', function (e) { curPerson().position = e.target.value; kitChanged({ quiet: true }); });
     $('#k-date').addEventListener('change', function (e) { S.kit.dateFormat = e.target.value; kitChanged({ quiet: true }); });
     $('#k-remember').addEventListener('change', function (e) {
       var ok = store('dotted-line-remember', e.target.checked ? 'yes' : null) && store('dotted-line-kit', e.target.checked ? JSON.stringify(S.kit) : null);

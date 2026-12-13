@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .common import js_round
 from .geometry import QUARTER, display_to_user, image_placement, page_geom, text_placement
 from .kit import hex_to_rgb, initials_of, tinted_picture
-from .marks import fit_box, fit_strokes, fit_text_size, helvetica_width, mark_text, win_ansi_ok
+from .marks import fit_box, fit_strokes, fit_text_size, helvetica_width, mark_text, person_of, win_ansi_ok
 
 # Fonts Pillow looks for when drawing text Helvetica cannot show.
 TEXT_FONTS = ["DejaVuSans.ttf", "LiberationSans-Regular.ttf", "Arial Unicode.ttf", "arial.ttf",
@@ -236,12 +236,15 @@ def text_picture(text, size, colour):
     return img
 
 
-def art_for(kind, kit):
-    """The artwork for a signature or initials mark, or None."""
+def art_for(kind, person):
+    """The artwork for a signature or initials mark of one person (the kit, or someone in it), or None."""
     if kind == "signature":
-        return kit.get("signature")
-    return kit.get("initialsMark") or {"type": "typed", "text": kit.get("initials") or initials_of(kit.get("name")),
-                                       "font": "hand"}
+        return person.get("signature")
+    if person.get("initialsMark"):
+        return person["initialsMark"]
+    if person.get("initials") or person.get("name"):
+        return {"type": "typed", "text": person.get("initials") or initials_of(person.get("name")), "font": "hand"}
+    return None
 
 
 def draw_mark(drawing, mark, kit, when):
@@ -249,15 +252,17 @@ def draw_mark(drawing, mark, kit, when):
     which the caller adds when it gathers them)."""
     doc, ink, notes = drawing.doc, kit["ink"], []
     if mark["kind"] in ("signature", "initials"):
-        art = art_for(mark["kind"], kit)
+        person = person_of(kit, mark.get("who"))
+        art = art_for(mark["kind"], person)
         if not art:
-            return ["There is no %s in the kit, so that place was left empty" % mark["kind"]]
+            return ["There is no %s%s in the kit, so that place was left empty"
+                    % (mark["kind"], " for " + person["name"] if mark.get("who") else "")]
         if art["type"] == "drawn":
             drawing.segments(fit_strokes(art["strokes"], mark, art.get("width") or 5), ink)
             return notes
         if art.get("png"):
             img = tinted_picture(art["png"], ink)
-            ref = doc.image((mark["kind"], art["png"][-64:], len(art["png"]), ink), img)
+            ref = doc.image((mark.get("who") or "", mark["kind"], art["png"][-64:], len(art["png"]), ink), img)
             drawing.picture(ref, fit_box(img.width / img.height, mark))
             return notes
         # Typed initials without a picture: plain lettering in the ink.

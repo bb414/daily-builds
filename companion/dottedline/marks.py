@@ -99,29 +99,54 @@ def new_mark(kind, page, box, extra=None):
     return m
 
 
+def person_of(kit, who):
+    """The person a mark belongs to: you (the kit) when who is empty, else someone in kit["others"]."""
+    if not who or not kit:
+        return kit or {}
+    for o in kit.get("others") or []:
+        if o["id"] == who:
+            return o
+    return kit
+
+
 def mark_text(mark, kit, when):
     """The words a date, name or text mark shows."""
     if mark["kind"] == "date":
         return mark.get("text") or format_date(when, kit.get("dateFormat"))
     if mark["kind"] == "name":
-        return mark.get("text") or kit.get("name") or ""
+        return mark.get("text") or person_of(kit, mark.get("who")).get("name") or ""
     if mark["kind"] == "text":
         return mark.get("text") or ""
     return ""
 
 
-def marks_for_spots(spots, role, kit):
-    """Marks for every spot that belongs to the chosen role (or to no role)."""
-    marks = []
+def marks_for_spots(spots, role, kit, who=None, strict=False):
+    """Marks for every spot that belongs to the chosen role (or to no role). who gives them to
+    another person in the kit; strict leaves out places that name no role (those are yours)."""
+    marks, person = [], person_of(kit, who)
     for s in spots:
         if s.get("role") and role and s["role"] != role:
             continue
-        if s["kind"] in ("unknown", "tick") or (s["kind"] == "text" and not kit.get("position")):
+        if strict and s.get("role") != role:
+            continue
+        if s["kind"] in ("unknown", "tick") or (s["kind"] == "text" and not person.get("position")):
             continue
         extra = {"spot": s["id"]}
         if s["kind"] == "text":
-            extra["text"] = kit["position"]
+            extra["text"] = person["position"]
+        if who:
+            extra["who"] = who
         marks.append(new_mark(s["kind"], s["page"], s, extra))
+    return marks
+
+
+def marks_for_people(spots, role, kit, assignments):
+    """Marks for you and for everyone given a role: assignments maps a role to a person's id."""
+    marks = marks_for_spots(spots, role, kit)
+    for r, who in (assignments or {}).items():
+        if not who or r == role or person_of(kit, who) is kit:
+            continue
+        marks += marks_for_spots(spots, r, kit, who=who, strict=True)
     return marks
 
 
@@ -140,7 +165,8 @@ def initials_every_page(pages, marks, corner, margin=None):
 
 def progress(spots, marks, role):
     """How far through a document the signer is: their spots, and how many are filled."""
-    mine = [s for s in spots if (not s.get("role") or not role or s["role"] == role) and s["kind"] not in ("unknown", "tick")]
+    roles = role if isinstance(role, list) else [role]
+    mine = [s for s in spots if (not s.get("role") or not roles[0] or s["role"] in roles) and s["kind"] not in ("unknown", "tick")]
     done = [s for s in mine if any(m["page"] == s["page"] and overlap(m, s) > 0.4 for m in marks)]
     done_ids = {id(s) for s in done}
     return {"needed": len(mine), "done": len(done), "left": len(mine) - len(done),

@@ -123,8 +123,14 @@ def cmd_sign(args):
         art[kit["initialsMark"]["type"]] if kit["initialsMark"] else "typed as %s" % (kit["initials"] or "?")))
     for p in problems:
         print("Kit note: " + p)
+    also = {}
+    for pair in args.also or []:
+        role, sep, name = pair.partition("=")
+        if not sep or not role.strip() or not name.strip():
+            raise UserError('--also needs a role and a name, for example --also "Witness=Sam Patel".')
+        also[role.strip()] = name.strip()
     options = Options(role=args.role, out_dir=args.out, initial_every_page=args.initial_every_page,
-                      record_page=args.record_page, when=when, dry_run=args.dry_run, force=args.force)
+                      record_page=args.record_page, when=when, dry_run=args.dry_run, force=args.force, also=also)
     try:
         outcomes, logs = sign_paths(args.paths, kit, options, recursive=args.recursive, report=_report)
     except SignProblem as e:
@@ -161,6 +167,8 @@ def _report(o):
     print("  %s %s. %s of %s %s%s." % ("Would sign" if dry else "Signed", who, o.places_filled,
                                        plural(o.places_found, "place"), "would be filled" if dry else "filled", left))
     print("  Marks: " + "; ".join(describe_marks(o.marks)))
+    for role, name in (o.also or {}).items():
+        print("  %s signs as the %s: %s" % (name, role, "; ".join(describe_marks([m for m in o.marks if m.get("who")]))))
     if o.signed_file:
         print("  Saved %s, %s." % (_shown(o.signed_file), SAVE_WORDS.get(o.save_mode, o.save_mode)))
     for n in o.notes:
@@ -330,6 +338,9 @@ def build_parser():
     s.add_argument("--kit", required=True, metavar="KIT.json", help="your signing kit, saved from the browser app "
                                                                     "or made with kit-from-photo")
     s.add_argument("--role", help="sign as this role (for example Tenant); guessed from your name if left out")
+    s.add_argument("--also", action="append", metavar="ROLE=NAME",
+                   help="someone else in your kit signs this role too, for example --also \"Witness=Sam Patel\" "
+                        "(can be given more than once)")
     s.add_argument("--out", metavar="DIR", help="where to save signed copies (default: a 'signed' folder next to "
                                                 "each PDF)")
     s.add_argument("--initial-every-page", action="store_true",
