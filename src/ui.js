@@ -185,37 +185,47 @@
     $('#plan-label').textContent = p.isSample ? 'Sample plan for an invented applicant' : (p.profile.name ? p.profile.name + '’s plan' : 'Your plan') + ' · ' + plural(p.programmes.length, 'programme');
   }
 
+  // a loop drawn round a number with a pen: open at the top, overshooting where it started
+  function loopPath(cx, cy, rx, ry) {
+    var f = function (n) { return n.toFixed(1); };
+    return 'M' + f(cx + rx * 0.15) + ' ' + f(cy - ry) + 'C' + f(cx + rx * 1.33) + ' ' + f(cy - ry * 1.02) + ' ' + f(cx + rx * 1.36) + ' ' + f(cy + ry) + ' ' + f(cx) + ' ' + f(cy + ry) +
+      'C' + f(cx - rx * 1.36) + ' ' + f(cy + ry * 1.02) + ' ' + f(cx - rx * 1.3) + ' ' + f(cy - ry * 1.04) + ' ' + f(cx + rx * 0.42) + ' ' + f(cy - ry * 0.9);
+  }
+  // the ring itself is drawn by CSS (a pseudo-element), so the text reads exactly as before
+  function ringed(html, tone) {
+    return '<span class="ring' + (tone ? ' ' + tone : '') + '">' + html + '</span>';
+  }
+
   function renderHero() {
     var f = S.a.summary.first;
     var el = $('#hero-detail');
+    var now = S.a.asOfLocal;
+    $('#hero-date').textContent = FC.fmtDay(now) + ', ' + FC.fmtTime(now) + ' ' + zoneCity(S.a.zone);
     if (f) {
       var kind = f.kind === 'funding' ? (byId(f.programmeId).dates.some(function (d) { return d.category === 'funding' && d.fundingKind === 'application'; }) ? 'scholarship round' : 'last date that keeps its funding') : f.kind === 'round' ? 'earliest round' : f.kind === 'rolling' ? 'rolling target' : f.kind === 'final' ? 'last round' : 'application deadline';
       var dayPart = f.yourDay.replace(/ \d{4}$/, '');
-      var tail = f.daysBeforeCourse ? ', ' + f.daysBeforeCourse + ' days before the date on its course page.' : '.';
-      el.innerHTML = 'Your first real deadline is <strong>' + esc(dayPart) + ' at ' + esc(f.yourTime) + '</strong> ' + esc(zoneCity(S.a.zone)) + ': ' + esc(shortInst(byId(f.programmeId))) + '’s ' + kind + tail;
+      var tail = f.daysBeforeCourse ? ', ' + ringed(String(f.daysBeforeCourse)) + ' days before the date on its course page.' : '.';
+      el.innerHTML = 'Your first real deadline is <strong>' + esc(dayPart) + ' at ' + esc(f.yourTime) + '</strong> ' + esc(zoneCity(S.a.zone)) + ': ' + esc(shortInst(byId(f.programmeId))) + '\u2019s ' + kind + tail;
     } else if (S.project.programmes.length) {
       el.innerHTML = 'Nothing still open has a deadline yet. Add the dates under <strong>Programmes</strong> and the one that binds you appears here.';
     } else {
       el.innerHTML = 'Bring in the pages of the programmes you are applying to and <strong>the deadline that really binds you</strong> appears here, in your own time.';
     }
     $('#hero-note').textContent = S.project.isSample ? 'The universities, applicant and referees in the sample are invented. Anything you load stays on this device.' : 'Your plan is kept in this browser. Save the plan file to keep a copy or move it to another computer.';
-    // the board in the illustration shows the real first four departures
+    // the note card lists the real first four deadlines
     var rows = sortedItems().filter(function (it) { return it.bindingMs && it.status.open && it.bindingMs > S.a.asOfMs; }).slice(0, 4);
     var g = $('#scene-rows');
     if (g) {
-      g.innerHTML = rows.map(function (it, i) {
+      g.innerHTML = rows.map(function (it) {
         var l = FC.utcToLocal(S.a.zone, it.bindingMs);
-        var mon = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][l.m - 1];
         var days = Math.floor(it.leftMs / 86400000);
-        var col = days < 8 ? '#ff8a80' : days < 22 ? '#ffd23a' : '#9fe0bb';
-        return '<g transform="translate(0,' + (140 + i * 28) + ')"><text x="136" fill="#ffd23a">' + ('0' + l.d).slice(-2) + ' ' + mon + ' ' + FC.fmtTime(l) + '</text><text x="262" fill="#eef2f6">' + esc(shortInst(it.p).toUpperCase().slice(0, 14)) + '</text><text x="506" fill="' + col + '" text-anchor="end">' + days + (days === 1 ? ' DAY' : ' DAYS') + '</text></g>';
-      }).join('') || '<g transform="translate(0,168)"><text x="136" fill="#9fb0bf">NO DEPARTURES YET</text></g>';
-      var now = S.a.asOfLocal;
-      $('#scene-asof').textContent = (zoneCity(S.a.zone).replace(/^in /, '').toUpperCase().slice(0, 12)) + ' ' + FC.fmtTime(now);
-      var minA = now.mi * 6, hourA = (now.h % 12) * 30 + now.mi * 0.5;
-      $('#clock-min').setAttribute('transform', 'rotate(' + minA + ' 564 124)');
-      $('#clock-hour').setAttribute('transform', 'rotate(' + (hourA + 90) + ' 564 124)');
-      $('#scene-platforms').textContent = S.a.items.length ? '1-' + S.a.items.length : '1';
+        var tone = days < 8 ? 'soon' : days < 22 ? 'mid' : 'far';
+        var left = days + (days === 1 ? ' day' : ' days');
+        return '<li class="' + tone + '"><span class="fl-box" aria-hidden="true"></span><span class="fl-when">' + esc(FC.fmtDay(l).replace(/ \d{4}$/, '')) + ', ' + FC.fmtTime(l) + '</span><span class="fl-what">' + esc(shortInst(it.p)) + '</span><span class="fl-left">' + (tone === 'soon' ? ringed(left, 'red') : left) + '</span></li>';
+      }).join('') || '<li class="none">Nothing closing yet</li>';
+      $('#scene-asof').textContent = 'Seen ' + FC.fmtDay(now).replace(/ \d{4}$/, '') + ', ' + FC.fmtTime(now) + ' ' + zoneCity(S.a.zone);
+      var note = f && f.daysBeforeCourse ? shortInst(byId(f.programmeId)) + ' binds ' + f.daysBeforeCourse + ' days before its course page says!' : f ? 'The top one binds you first.' : 'Your deadlines will line up here.';
+      $('#scene-note-text').textContent = note;
     }
   }
 
@@ -298,7 +308,7 @@
         '<td class="b-why">' + esc(it.deadline.short ? it.deadline.short.charAt(0).toUpperCase() + it.deadline.short.slice(1) : it.deadline.reason) + '</td>' +
         '<td class="b-next">' + next + '</td></tr>';
     }).join('');
-    var board = '<div class="board" id="board"><div class="board-head"><span class="board-title">Departures</span><span class="board-clock">' + esc(zoneCity(a.zone).replace(/^in /, '').toUpperCase()) + ' · ' + esc(clock.toUpperCase()) + (S.project.asOf ? ' (fixed date)' : '') + '</span></div>' +
+    var board = '<div class="board" id="board"><div class="board-head"><span class="board-title">Departures</span><span class="board-clock">' + esc(zoneCity(a.zone).replace(/^in /, '')) + ' · ' + esc(clock) + (S.project.asOf ? ' (fixed date)' : '') + '</span></div>' +
       (items.length ? '<table class="board-table"><caption class="visually-hidden">Programmes in order of the deadline that binds you</caption><thead><tr><th scope="col">Closes (your time)</th><th scope="col">Left</th><th scope="col">Programme</th><th scope="col">Why this date</th><th scope="col">Next step</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="board-foot">No departures yet.</div>') +
       (items.length ? '<div class="board-foot">Choose a row to see where its date came from and what it needs. ' + (s.crunchWeeks ? plural(s.crunchWeeks, 'crunch week') + ' ahead: see the weeks below.' : '') + '</div>' : '') + '</div>';
     var limitDay = FC.isoDate.apply(null, (function () { var l = FC.utcToLocal(a.zone, a.asOfMs + 14 * 86400000); return [l.y, l.m, l.d]; })());
@@ -314,42 +324,60 @@
           '<span class="what"><strong>' + esc(t.title) + '</strong> · ' + esc(it ? shortInst(it.p) : '') + (t.detail ? '<span>' + esc(t.detail) + '</span>' : '') + '</span></li>';
       }).join('') + '</ul>' : '<p class="muted">Nothing due in the next two weeks.</p>') +
       '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn secondary small" data-action="toggle-tasks">' + (S.showAllTasks ? 'Show the next 14 days only' : 'Show all ' + open.length + ' still to do') + '</button><button type="button" class="btn secondary small" data-action="copy-week">Copy this week as text</button></div></div>';
-    var weeks = '<div><h3 class="section-title">Weeks ahead</h3><p class="section-lead">Bars are things to do each week; yellow marks a deadline. Red-edged weeks are crunch weeks' + ((S.project.profile.busy || []).length ? ', and hatched weeks are when you said you are busy' : '') + '.</p><div class="weeks" id="weeks"></div><div class="weeks-legend"><span><i class="key" style="background:#5d6f80"></i>Things to do</span><span><i class="key" style="background:#ffd23a"></i>A deadline</span><span><i class="key" style="background:#fff;border:2px solid #c4313a"></i>Crunch week</span></div></div>';
+    var weeks = '<div><h3 class="section-title">Weeks ahead</h3><p class="section-lead">Shaded bars are things to do each week; a pink circle marks a deadline. Weeks boxed in red dashes are crunch weeks' + ((S.project.profile.busy || []).length ? ', and grey-hatched weeks are when you said you are busy' : '') + '.</p><div class="weeks" id="weeks"></div><div class="weeks-legend"><span><i class="key k-task"></i>Things to do</span><span><i class="key k-deadline"></i>A deadline</span><span><i class="key k-crunch"></i>Crunch week</span></div></div>';
     var banner = S.project.isSample ? '' : '';
     return banner + head + board + '<div class="section two-col">' + todo + weeks + '</div>';
   }
 
+  // a small wobble so bars and rules look drawn by hand, the same on every redraw
+  function wob(i, k) { var x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x) - 0.5; }
+  function handBar(i, x0, y0, x1, y1) {
+    var f = function (n) { return n.toFixed(1); };
+    return 'M' + f(x0 + wob(i, 1)) + ' ' + f(y1) + 'L' + f(x0 + wob(i, 2) * 1.6) + ' ' + f(y0 + wob(i, 3)) + 'L' + f(x1 + wob(i, 4) * 1.6) + ' ' + f(y0 + wob(i, 5) * 1.4) + 'L' + f(x1 + wob(i, 6)) + ' ' + f(y1) + 'Z';
+  }
+  function handRule(x0, x1, y, seed) {
+    var f = function (n) { return n.toFixed(1); }, parts = ['M' + f(x0) + ' ' + f(y + wob(seed, 0))], step = 60;
+    for (var x = x0 + step; x < x1 + step; x += step) parts.push('L' + f(Math.min(x, x1)) + ' ' + f(y + wob(seed, x) * 1.4));
+    return parts.join('');
+  }
+  var PEN = '#2340b8', INK = '#1d2433', INK2 = '#3d4759', INK3 = '#596377', RED = '#c42b36', HI = '#ff6fb5';
+  var HAND = 'Caveat, cursive', SANS = 'Nunito Sans, sans-serif';
   function drawWeeks() {
     var host = $('#weeks');
     if (!host || host.offsetParent === null && S.tab !== 'departures') return;
     var weeks = S.a.weeks;
     if (!weeks.length) { host.innerHTML = '<p class="muted">No weeks to show yet.</p>'; return; }
     var W = Math.max(280, Math.round(host.clientWidth || 560));
-    var H = 212, top = 50, bottom = 46, left = 4;
+    var H = 224, top = 58, bottom = 48, left = 4;
     var colW = (W - left) / weeks.length;
     var maxT = Math.max(3, weeks.reduce(function (m, w) { return Math.max(m, w.tasks); }, 0));
     var barH = H - top - bottom;
     var every = colW < 34 ? Math.ceil(34 / colW) : 1;
-    var out = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Things to do and deadlines in each week from now"><defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#e3eaf0"/><rect width="3" height="7" fill="#c3d0dc"/></pattern></defs>'];
+    var out = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Things to do and deadlines in each week from now"><defs>' +
+      '<pattern id="wk-shade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)"><rect width="6" height="6" fill="#f1f3fc"/><rect width="1.8" height="6" fill="' + PEN + '" fill-opacity=".6"/></pattern>' +
+      '<pattern id="wk-busy" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.4" height="7" fill="#8a94a6" fill-opacity=".7"/></pattern></defs>'];
     weeks.forEach(function (w, i) {
       var x = left + i * colW;
       var h = Math.round(barH * w.tasks / maxT);
-      if (w.busy) out.push('<rect x="' + (x + 1) + '" y="' + top + '" width="' + (colW - 2) + '" height="' + barH + '" fill="url(#hatch)"><title>' + esc(w.busy) + '</title></rect>');
-      if (w.crunch) out.push('<rect x="' + (x + 2) + '" y="' + (top - 2) + '" width="' + (colW - 4) + '" height="' + (barH + 4) + '" fill="none" stroke="#c4313a" stroke-width="2" rx="3"/>');
+      if (w.busy) out.push('<rect x="' + (x + 1) + '" y="' + top + '" width="' + (colW - 2) + '" height="' + barH + '" fill="url(#wk-busy)"><title>' + esc(w.busy) + '</title></rect>');
+      if (w.crunch) out.push('<rect x="' + (x + 2) + '" y="' + (top - 4) + '" width="' + (colW - 4) + '" height="' + (barH + 6) + '" fill="none" stroke="' + RED + '" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round" rx="7"/>');
       var bw = Math.min(30, colW * 0.56);
-      if (h) out.push('<rect x="' + (x + (colW - bw) / 2 + 3) + '" y="' + (top + barH - h + 4) + '" width="' + bw + '" height="' + h + '" fill="rgba(18,28,40,.16)"/><rect x="' + (x + (colW - bw) / 2) + '" y="' + (top + barH - h) + '" width="' + bw + '" height="' + h + '" fill="#5d6f80" rx="2"><title>' + w.tasks + ' to do in the week of ' + esc(dayName(w.start)) + '</title></rect>');
-      if (h) out.push('<text x="' + (x + colW / 2) + '" y="' + (top + barH - h - 6) + '" text-anchor="middle" font-family="Overpass Mono, monospace" font-size="13" fill="#3a4859">' + w.tasks + '</text>');
+      if (h) {
+        var x0 = x + (colW - bw) / 2;
+        out.push('<path d="' + handBar(i, x0, top + barH - h, x0 + bw, top + barH) + '" fill="url(#wk-shade)" stroke="' + PEN + '" stroke-width="1.8" stroke-linejoin="round"><title>' + w.tasks + ' to do in the week of ' + esc(dayName(w.start)) + '</title></path>');
+        out.push('<text x="' + (x + colW / 2) + '" y="' + (top + barH - h - 7) + '" text-anchor="middle" font-family="' + HAND + '" font-weight="700" font-size="20" fill="' + PEN + '">' + w.tasks + '</text>');
+      }
       if (w.deadlines.length) {
         var cx = x + colW / 2;
-        out.push('<g><title>' + esc(w.deadlines.map(function (id) { var p = byId(id); return p ? p.institution : ''; }).join(', ')) + '</title><rect x="' + (cx - 11) + '" y="2" width="22" height="22" rx="3" fill="#ffd23a" transform="rotate(45 ' + cx + ' 13)"/><text x="' + cx + '" y="18" text-anchor="middle" font-family="Big Shoulders Display, sans-serif" font-weight="900" font-size="15" fill="#15130a">' + w.deadlines.length + '</text></g>');
+        out.push('<g><title>' + esc(w.deadlines.map(function (id) { var p = byId(id); return p ? p.institution : ''; }).join(', ')) + '</title><circle cx="' + cx + '" cy="19" r="13" fill="' + HI + '" fill-opacity=".45"/><path d="' + loopPath(cx, 19, 11, 13) + '" fill="none" stroke="' + INK + '" stroke-width="1.6" stroke-linecap="round"/><text x="' + cx + '" y="26" text-anchor="middle" font-family="' + HAND + '" font-weight="700" font-size="20" fill="' + INK + '">' + w.deadlines.length + '</text></g>');
       }
       var p = w.start.split('-').map(Number);
       if (i % every === 0) {
-        out.push('<text x="' + (x + colW / 2) + '" y="' + (H - 24) + '" text-anchor="middle" font-family="Overpass, sans-serif" font-size="13" fill="#3a4859">' + p[2] + '</text>');
-        out.push('<text x="' + (x + colW / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-family="Overpass, sans-serif" font-size="12" fill="#5a6878">' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p[1] - 1] + '</text>');
+        out.push('<text x="' + (x + colW / 2) + '" y="' + (H - 26) + '" text-anchor="middle" font-family="' + SANS + '" font-size="13" font-weight="600" fill="' + INK2 + '">' + p[2] + '</text>');
+        out.push('<text x="' + (x + colW / 2) + '" y="' + (H - 7) + '" text-anchor="middle" font-family="' + HAND + '" font-size="17" fill="' + INK3 + '">' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p[1] - 1] + '</text>');
       }
     });
-    out.push('<line x1="0" x2="' + W + '" y1="' + (top + barH) + '" y2="' + (top + barH) + '" stroke="#121820" stroke-width="2"/></svg>');
+    out.push('<path d="' + handRule(0, W, top + barH + 1, 7) + '" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/></svg>');
     host.innerHTML = out.join('');
   }
 
@@ -626,15 +654,14 @@
     var labelW = Math.min(150, Math.round(W * 0.32)), rowH = 38, H = rows.length * rowH + 30;
     var maxW = rows[rows.length - 1].l.words;
     var scale = (W - labelW - 70) / maxW;
-    var out = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Statement limits in rough words">'];
+    var out = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Statement limits in rough words"><defs><pattern id="lm-shade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-38)"><rect width="6" height="6" fill="#f1f3fc"/><rect width="1.8" height="6" fill="' + PEN + '" fill-opacity=".6"/></pattern></defs>'];
     rows.forEach(function (r, i) {
       var y = i * rowH + 8, w = Math.max(4, r.l.words * scale);
-      out.push('<text x="0" y="' + (y + 20) + '" font-family="Overpass, sans-serif" font-size="14" font-weight="600" fill="#121820">' + esc(shortInst(r.p).slice(0, 18)) + '</text>');
-      out.push('<rect x="' + (labelW + 4) + '" y="' + (y + 7) + '" width="' + w + '" height="20" fill="rgba(18,28,40,.16)"/>');
-      out.push('<rect x="' + labelW + '" y="' + (y + 3) + '" width="' + w + '" height="20" rx="2" fill="' + (i === 0 ? '#ffd23a' : '#5d6f80') + '"><title>' + esc(FC.describeLimit(r.l.limit)) + '</title></rect>');
-      out.push('<text x="' + (labelW + w + 8) + '" y="' + (y + 19) + '" font-family="Overpass Mono, monospace" font-size="13" fill="#3a4859">' + r.l.words.toLocaleString('en-GB') + (r.l.limit.unit !== 'words' ? '*' : '') + '</text>');
+      out.push('<text x="0" y="' + (y + 20) + '" font-family="' + SANS + '" font-size="14" font-weight="600" fill="' + INK + '">' + esc(shortInst(r.p).slice(0, 18)) + '</text>');
+      out.push('<path d="' + handBar(i + 3, labelW, y + 3, labelW + w, y + 23).replace(/^M[^L]+L/, 'M' + labelW + ' ' + (y + 23) + 'L') + '" fill="' + (i === 0 ? HI : 'url(#lm-shade)') + '" fill-opacity="' + (i === 0 ? '.5' : '1') + '" stroke="' + (i === 0 ? INK : PEN) + '" stroke-width="1.6" stroke-linejoin="round"><title>' + esc(FC.describeLimit(r.l.limit)) + '</title></path>');
+      out.push('<text x="' + (labelW + w + 8) + '" y="' + (y + 20) + '" font-family="' + HAND + '" font-weight="700" font-size="20" fill="' + PEN + '">' + r.l.words.toLocaleString('en-GB') + (r.l.limit.unit !== 'words' ? '*' : '') + '</text>');
     });
-    out.push('<text x="0" y="' + (H - 4) + '" font-family="Overpass, sans-serif" font-size="12" fill="#5a6878">* converted from ' + esc(uniqUnits(rows)) + '</text></svg>');
+    out.push('<text x="0" y="' + (H - 4) + '" font-family="' + SANS + '" font-size="12" fill="' + INK3 + '">* converted from ' + esc(uniqUnits(rows)) + '</text></svg>');
     host.innerHTML = out.join('');
   }
   function uniqUnits(rows) { var u = []; rows.forEach(function (r) { if (r.l.limit.unit !== 'words' && u.indexOf(r.l.limit.unit) < 0) u.push(r.l.limit.unit); }); return u.join(' and ') || 'words'; }
@@ -686,7 +713,7 @@
         what = (ar.conditions ? 'Conditional on ' + esc(ar.conditions) + ' (' + esc(ar.conditionsState) + ')' : 'Unconditional, or conditions not noted') + (ar.net ? '<br>You would pay ' + esc(FC.fmtMoney(ar.net.amount, ar.net.currency)) + ' in tuition' : '');
       } else if (p.status === 'submitted' || p.status === 'interview') {
         when = ar.expected ? '<span>Hear by ' + esc(dayName(ar.expected.day).replace(/ \d{4}$/, '')) + '</span><small>' + esc(ar.expected.basis === 'assumed' ? 'assumed ' + ar.expected.weeks + ' weeks' : 'from the page') + '</small>' : '<span>When sent?</span><small>add the date</small>';
-        what = ar.chase ? '<span style="color:var(--stop-board);font-weight:700">No news two weeks after it was due: ask for an update</span>' : 'Sent ' + (ar.submittedOn ? esc(dayName(ar.submittedOn).replace(/ \d{4}$/, '')) : '') + (p.status === 'interview' ? '; interview stage' : '; waiting');
+        what = ar.chase ? '<span style="color:var(--red);font-weight:700">No news two weeks after it was due: ask for an update</span>' : 'Sent ' + (ar.submittedOn ? esc(dayName(ar.submittedOn).replace(/ \d{4}$/, '')) : '') + (p.status === 'interview' ? '; interview stage' : '; waiting');
       } else {
         when = '<span>' + esc(it.status.label) + '</span>';
         what = p.status === 'accepted' ? 'Your place' + (ar.deposit ? ': deposit ' + esc(FC.fmtMoney(ar.deposit.amount, ar.deposit.currency)) : '') : '';
@@ -694,7 +721,7 @@
       var chip = p.status === 'offer' || p.status === 'accepted' ? '<span class="chip departed">' + esc(it.status.label) + '</span>' : p.status === 'rejected' || p.status === 'declined' ? '<span class="chip closed">' + esc(it.status.label) + '</span>' : '<span class="chip">' + esc(it.status.label) + '</span>';
       return '<tr tabindex="0" data-open="' + p.id + '"><td class="b-time">' + when + '</td><td>' + chip + '</td><td class="b-prog"><strong>' + esc(p.institution) + '</strong><span>' + esc(p.title) + '</span></td><td class="b-why">' + what + '</td></tr>';
     }).join('');
-    var board = '<div class="board arrivals"><div class="board-head"><span class="board-title">Arrivals</span><span class="board-clock">' + esc(zoneCity(a.zone).replace(/^in /, '').toUpperCase()) + '</span></div><table class="board-table"><caption class="visually-hidden">Applications sent, offers and replies</caption><thead><tr><th scope="col">When</th><th scope="col">Status</th><th scope="col">Programme</th><th scope="col">What it says</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    var board = '<div class="board arrivals"><div class="board-head"><span class="board-title">Arrivals</span><span class="board-clock">Times ' + esc(zoneCity(a.zone)) + '</span></div><table class="board-table"><caption class="visually-hidden">Applications sent, offers and replies</caption><thead><tr><th scope="col">When</th><th scope="col">Status</th><th scope="col">Programme</th><th scope="col">What it says</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     var chase = items.filter(function (it) { return it.arrival.chase; }).map(function (it) {
       var m = FC.decisionChaseEmail(it.p, it.arrival, S.project.profile);
       return '<article class="letter"><h3>' + esc(shortInst(it.p)) + ': ask for an update</h3><p><strong>Subject:</strong> ' + esc(m.subject) + '</p><pre tabindex="0">' + esc(m.body) + '</pre><div class="btn-row"><button type="button" class="btn small" data-action="copy-chase-decision" data-prog="' + it.p.id + '">Copy the email</button></div></article>';
@@ -735,7 +762,7 @@
     var ics = FC.toICS(S.project, a);
     var head = '<div class="view-head"><div><h2 class="view-title">Take it with you</h2><p class="view-lead">Everything here is made on this device from your plan. Put the calendar on your phone, keep the tracker in your spreadsheet and save the plan file to carry on later.</p></div></div>';
     var rows = [
-      '<div class="out main"><h3>Calendar (.ics)</h3><p>' + plural(ics.events, 'event') + ': every deadline at the exact time in your time zone, with alerts a week and a day before, and every task on its day. Opens in Google Calendar, Outlook and Apple Calendar.</p><button type="button" class="btn yellow" data-action="dl-ics">Download the calendar</button></div>',
+      '<div class="out main"><h3>Calendar (.ics)</h3><p>' + plural(ics.events, 'event') + ': every deadline at the exact time in your time zone, with alerts a week and a day before, and every task on its day. Opens in Google Calendar, Outlook and Apple Calendar.</p><button type="button" class="btn hi" data-action="dl-ics">Download the calendar</button></div>',
       out('Tracker (.csv)', 'One row per programme: dates in your time and theirs, why that date, fee, references, statement limit, checks and next step.', 'dl-tracker', 'Download'),
       out('To-do list (.csv)', plural(a.tasks.length, 'task') + ' with dates and a Done column, for a spreadsheet.', 'dl-tasks', 'Download'),
       out('Documents (.csv)', 'What each programme asks for, ready to tick off.', 'dl-docs', 'Download'),
@@ -901,7 +928,7 @@
     if (added.length) { S.sel = added[0]; S.newIds = added.slice(); S.openSel = true; }
     S.animateBoard = true;
     render();
-    if (startedOwn) toast((S.backToOwn ? 'Added to your own plan.' : 'Started your own plan.') + ' The sample is still there under Take it with you.<br><button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000);
+    if (startedOwn) toast((S.backToOwn ? 'Added to your own plan.' : 'Started your own plan.') + ' The sample is still there under Take it with you.<br><button type="button" class="btn-link" data-action="undo">Undo</button>', 7000);
     else if (added.length || report.referees || report.drafts || report.busy) toast('Added ' + [added.length ? plural(added.length, 'programme') : '', report.referees ? plural(report.referees, 'referee') : '', report.drafts ? plural(report.drafts, 'draft') : '', report.busy ? plural(report.busy, 'busy period') : ''].filter(Boolean).join(', ') + '.');
     else if (report.problems.length) toast('Nothing new was added. See the notes under the drop zone.');
     S.backToOwn = false;
@@ -913,7 +940,7 @@
       storeSet(BACKUP_KEY, S.project);
       S.project = p; S.sel = null; S.report = null; S.animateBoard = true;
       render();
-      toast('Opened ' + esc(name || 'your plan') + ': ' + plural(p.programmes.length, 'programme') + '. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000);
+      toast('Opened ' + esc(name || 'your plan') + ': ' + plural(p.programmes.length, 'programme') + '. <button type="button" class="btn-link" data-action="undo">Undo</button>', 7000);
     } catch (e) { toast(esc(e.message)); }
   }
 
@@ -1118,7 +1145,7 @@
       S.project.drafts.forEach(function (d) { d.programmeIds = (d.programmeIds || []).filter(function (x) { return x !== id; }); });
       delete S.project.assignments[id];
       S.sel = null; render();
-      toast('Removed. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 6000);
+      toast('Removed. <button type="button" class="btn-link" data-action="undo">Undo</button>', 6000);
     },
     'add-ref': function () {
       var r = { id: 'r' + FC.hash('new|' + Date.now()), name: 'New referee', role: '', kind: 'academic', email: '', timeZone: S.project.profile.timeZone || 'Europe/London', leadDays: 21 };
@@ -1177,9 +1204,9 @@
       if (download('referee-emails.txt', text, 'text/plain')) finish('Saved <strong>referee-emails.txt</strong>: ' + plural(letters.length, 'email') + ' and their reminders.');
     },
     'print': function () { try { window.print(); } catch (e) { toast('Printing is blocked here. Open the app on its own and try again.'); } },
-    'new-plan': function () { if (!S.project.isSample && S.project.programmes.length) storeSet(OWN_KEY, S.project); storeSet(BACKUP_KEY, S.project); S.project = FC.newProject(); S.sel = null; S.report = null; render(); switchTab('programmes'); toast('Started an empty plan. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Undo</button>', 7000); },
+    'new-plan': function () { if (!S.project.isSample && S.project.programmes.length) storeSet(OWN_KEY, S.project); storeSet(BACKUP_KEY, S.project); S.project = FC.newProject(); S.sel = null; S.report = null; render(); switchTab('programmes'); toast('Started an empty plan. <button type="button" class="btn-link" data-action="undo">Undo</button>', 7000); },
     'back-to-own': function () { var o = ownPlan(); if (!o) { toast('No plan of your own is saved in this browser.'); return; } S.project = FC.loadProject(JSON.stringify(o)); S.sel = null; S.animateBoard = true; render(); switchTab('departures'); toast('Back to your plan: ' + plural(S.project.programmes.length, 'programme') + '.'); },
-    'load-sample': function () { if (!S.project.isSample && S.project.programmes.length) storeSet(OWN_KEY, S.project); storeSet(BACKUP_KEY, S.project); S.project = sampleProject(); S.sel = null; S.animateBoard = true; render(); switchTab('departures'); toast('Showing the sample. <button type="button" class="btn-link" style="color:#ffd23a" data-action="undo">Back to your plan</button>', 8000); },
+    'load-sample': function () { if (!S.project.isSample && S.project.programmes.length) storeSet(OWN_KEY, S.project); storeSet(BACKUP_KEY, S.project); S.project = sampleProject(); S.sel = null; S.animateBoard = true; render(); switchTab('departures'); toast('Showing the sample. <button type="button" class="btn-link" data-action="undo">Back to your plan</button>', 8000); },
     'undo': function () { var b = storeGet(BACKUP_KEY); if (!b) { toast('Nothing to undo.'); return; } storeSet(BACKUP_KEY, S.project); S.project = FC.loadProject(JSON.stringify(b)); S.sel = null; S.animateBoard = true; render(); toast('Done: back as it was.'); }
   };
   function letterFor(rid) { return FC.refereeLetters(S.a, S.project.profile).filter(function (l) { return l.refereeId === rid; })[0]; }
@@ -1243,19 +1270,8 @@
 
   // ---------------------------------------------------------------- motion
   function setupMotion() {
-    if (!motionOK) return;
-    var layers = $$('#scene .layer');
-    var hero = $('.hero');
-    var ticking = false;
-    function update() {
-      ticking = false;
-      var y = window.pageYOffset || 0;
-      var h = hero.offsetHeight || 600;
-      if (y > h * 1.2) return;
-      var yy = Math.min(y, h);
-      layers.forEach(function (l) { var d = parseFloat(l.getAttribute('data-depth')) || 0; l.style.transform = d ? 'translate3d(0,' + (yy * d).toFixed(1) + 'px,0)' : ''; });
-    }
-    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; window.requestAnimationFrame(update); } }, { passive: true });
+    // the pen strokes on the first screen draw themselves once; later renders show them finished
+    setTimeout(function () { document.documentElement.classList.add('drawn'); }, motionOK ? 2200 : 0);
   }
   var revealObserver = null;
   function observeReveals() {

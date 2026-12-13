@@ -6,7 +6,7 @@ Applying for a master's means reading seven or eight programme pages that each s
 
 Final call does that reading for you and keeps it straight until the offers come back.
 
-![The first screen: a huge "Final call" headline on a yellow station sign, the sample's first real deadline (Wednesday 9 December at 09:00 in London, Harbourline's scholarship round, 53 days before the date on its course page) and a station concourse illustration whose departure board lists the first four real deadlines](docs/01-first-screen.png)
+![The first screen, laid out like a bullet-journal spread on white dot-grid paper: a handwritten date and title, a sentence on what the app does, the sample's first real deadline (Wednesday 9 December at 09:00 in London, Harbourline's scholarship round) highlighted in pink with the 53 days ringed in blue pen, and on the right a note card taped onto the page listing the first four real deadlines, above washi-tape tabs](docs/01-first-screen.png)
 
 ## Who it is for
 
@@ -134,7 +134,7 @@ Besides the sample, the model was handed to four rounds of review by someone who
 
 ![The departures board: seven programmes in order of the deadline that binds, each with the time in London and at the university, time left, why that date and the next step, above a list of what is due in the next 14 days and a chart of tasks and deadlines per week](docs/02-departures-board.png)
 
-![One programme opened: the binding date in a dark panel, requirement checks marked Meets, Check or Not yet with the sentence each came from, and the dates found on the page with the binding one highlighted](docs/03-programme-checks-and-dates.png)
+![One programme opened: the binding date in a box drawn in blue pen, requirement checks ticked, crossed or marked with an exclamation (Meets, Not yet, Check) with the sentence each came from, and the dates found on the page with the binding one highlighted in pink](docs/03-programme-checks-and-dates.png)
 
 ![Referees: who writes for what, shared out to meet each programme's rules, and one email per referee listing every programme and due date in their own time zone](docs/04-referees-one-email-each.png)
 
@@ -146,13 +146,22 @@ Besides the sample, the model was handed to four rounds of review by someone who
 
 ![The first screen on a phone](docs/08-phone-first-screen.png)
 
-![The departures board on a phone, with each programme as a stacked row](docs/09-phone-board.png)
+![The departures board on a phone, under the washi-tape tabs, with each programme as a stacked row and the closest deadline ringed in red](docs/09-phone-board.png)
+
+## How it looks
+
+The app is kept like a bullet journal. The page is bright white dot-grid paper; headings, dates and margin notes are handwritten, and everything you read closely (programme names, times, the text of emails) is in a plain sans. The views are washi-tape tabs along the top. Lists use journal bullets: an empty box for something to do, a tick for done, a cross for closed, an exclamation for something to check. A ballpoint-blue pen draws the underlines, boxes and arrows, the closest deadlines are ringed in red, and one pink highlighter marks whatever binds you. The first screen is a two-page spread: on the left, what the app does and your first real deadline; on the right, a note card taped in with the next four deadlines and a key to the bullets. Motion is small (the pen strokes draw themselves once, the note card settles onto the page) and is switched off when your system asks for reduced motion.
+
+Fonts, embedded in the page so it works offline:
+
+- **Caveat** (headings and handwriting), by the Caveat Project Authors, SIL Open Font License 1.1: [`src/fonts/OFL-caveat.txt`](src/fonts/OFL-caveat.txt)
+- **Nunito Sans** (body text and data), by the Nunito Sans Project Authors, SIL Open Font License 1.1: [`src/fonts/OFL-nunito-sans.txt`](src/fonts/OFL-nunito-sans.txt)
 
 ## Which language does what
 
 | Part | Language | Roughly | What it does |
 |---|---|---|---|
-| `app/index.html` (built from `src/`) | HTML, CSS, JavaScript | 4,900 lines: model 2,900, interface 1,300, styles 480, page 180 | The whole job in the browser: reading, checks, referees, statements, arrivals, exports |
+| `app/index.html` (built from `src/`) | HTML, CSS, JavaScript | 5,000 lines: model 2,900, interface 1,300, styles 700, page 90 | The whole job in the browser: reading, checks, referees, statements, arrivals, exports |
 | `companion/final_call` | Python (standard library) | 5,900 lines | The same model, plus a whole folder of pages at once, Word drafts, re-checking saved pages, a weekly digest, all exports in one go and an HTML report |
 | `tests/`, `companion/tests/` | JavaScript and Python | 4,900 lines | Model, five fixture sets, edge cases, browser, exported files, command line and the agreement between the two |
 | `tools/` | Python | 650 lines | Builds the single-file app, writes the seeded sample, takes the screenshots |

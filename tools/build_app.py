@@ -14,12 +14,11 @@ SRC = os.path.join(ROOT, "src")
 SAMPLE = os.path.join(ROOT, "data", "sample")
 
 FONTS = [
-    ("Big Shoulders Display", 800, "big-shoulders-display-latin-800-normal.woff2"),
-    ("Big Shoulders Display", 900, "big-shoulders-display-latin-900-normal.woff2"),
-    ("Overpass", 400, "overpass-latin-400-normal.woff2"),
-    ("Overpass", 600, "overpass-latin-600-normal.woff2"),
-    ("Overpass", 800, "overpass-latin-800-normal.woff2"),
-    ("Overpass Mono", 500, "overpass-mono-latin-500-normal.woff2"),
+    ("Caveat", 500, "caveat-latin-500-normal.woff2"),
+    ("Caveat", 700, "caveat-latin-700-normal.woff2"),
+    ("Nunito Sans", 400, "nunito-sans-latin-400-normal.woff2"),
+    ("Nunito Sans", 600, "nunito-sans-latin-600-normal.woff2"),
+    ("Nunito Sans", 800, "nunito-sans-latin-800-normal.woff2"),
 ]
 
 
@@ -29,7 +28,7 @@ def read(*parts):
 
 
 def font_css():
-    out = ["/* Big Shoulders Display, Overpass and Overpass Mono: SIL Open Font License 1.1 (src/fonts/OFL-*.txt) */"]
+    out = ["/* Caveat and Nunito Sans: SIL Open Font License 1.1 (src/fonts/OFL-*.txt) */"]
     for family, weight, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as fh:
             data = base64.b64encode(fh.read()).decode("ascii")

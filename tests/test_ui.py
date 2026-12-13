@@ -57,7 +57,7 @@ class AppTest(unittest.TestCase):
         rows = page.query_selector_all("#board .board-table tbody tr")
         self.assertEqual(len(rows), 7)
         self.assertIn("Harbourline", rows[0].inner_text())
-        self.assertIn("HARBOURLINE", page.text_content("#scene-rows"))
+        self.assertIn("Harbourline", page.text_content("#scene-rows"))
         self.assertEqual(page.errors, [])
         self.assertEqual(page.requests, [], "the app must not fetch anything")
 
