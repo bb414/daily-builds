@@ -10,7 +10,7 @@ boundaries, JavaScript's idea of white space, $ meaning the very end).
 """
 import re
 
-from .common import WS, clamp, collate_key, js_len, js_round, js_trim
+from .common import WS, clamp, collate_key, js_len, js_round, js_slice, js_trim
 
 KIND_WORDS = [
     ("initials", re.compile(r"\binitial(l?ed|s)?\b", re.I | re.A)),
@@ -29,7 +29,9 @@ ROLE_AFTER = re.compile(r"\b(?:[Bb]y|[Ff]or|[Oo]f)" + WS + r"+(?:the" + WS + r"+
 ROLE_BEFORE = re.compile(r"\b([A-Z][A-Za-z-]+)(?:'s|’s)?" + WS
                          + r"+(?:initials|signature|sign|name|date|print)", re.I | re.A)
 HEADING = re.compile(r"\b(signed|for)\b", re.I | re.A)
-BLANK_RE = re.compile(r"_{4,}|\.{6,}|…{3,}|-{8,}")
+BLANK_RE = re.compile(r"_{2,}" + WS + r"*/" + WS + r"*_{2,}(?:" + WS + r"*/" + WS + r"*_{2,})?|_{4,}|\.{6,}|…{3,}|-{8,}")
+TICK_RE = re.compile(r"\[" + WS + r"{0,2}\]|[\u2610\u25a1\u25a2]")
+PRESENCE = re.compile(r"\bin" + WS + r"+the" + WS + r"+presence" + WS + r"+of\b", re.I | re.A)
 SPACES = re.compile(WS + "+")
 
 DEFAULT_SIZE = {
@@ -38,11 +40,32 @@ DEFAULT_SIZE = {
 }
 
 
+# Dates and names that are not yours to fill in when signing.
+NOT_SIGNING_DATE = re.compile(r"\bdate" + WS + r"+of" + WS + r"+(?!sign)|\b(birth|born|start|starting|end|ending|expiry|"
+                              r"expires|expiration|issue|issued|arrival|departure|joining|joined|leaving|move|moving|"
+                              r"delivery|due|event|appointment)\b", re.I | re.A)
+NOT_YOUR_NAME = re.compile(r"\b(company|club|bank|account|contact|emergency|kin|business|property|street|road|town|city|"
+                           r"file|user|pet|doctor|gp|school|college|university|course|team|event|venue|insurer|policy|"
+                           r"product|item|trading|maiden|previous|former)" + WS + r"+name\b|\bname" + WS + r"+of" + WS
+                           + r"+(?!signatory|signer|person" + WS + r"+signing)", re.I | re.A)
+LONE_X = re.compile(WS + r"*[xX]" + WS + r"*\Z")
+
+
 def kind_of_label(label):
+    """What goes in a place, from its label: the earliest keyword wins ("Date signed" is a date)."""
+    label = str(label or "")
+    if LONE_X.match(label):
+        return "signature"
+    best, at = None, float("inf")
     for kind, pattern in KIND_WORDS:
-        if pattern.search(label):
-            return kind
-    return None
+        if kind == "date" and NOT_SIGNING_DATE.search(label):
+            continue
+        if kind == "name" and NOT_YOUR_NAME.search(label):
+            continue
+        m = pattern.search(label)
+        if m and js_len(label[:m.start()]) < at:
+            best, at = kind, js_len(label[:m.start()])
+    return best
 
 
 def is_stop_word(word):
@@ -148,10 +171,24 @@ def find_spots(page, page_index):
         spot["y"] = js_round(clamp(spot["y"], 0, H - spot["h"]), 2)
         spots.append(spot)
 
-    for line in lines:
+    def label_below(li, x1, x2):
+        """Words printed just under a blank, as in "______ / Signature"."""
+        line = lines[li]
+        k = li + 1
+        while k < len(lines) and lines[k]["base"] - line["base"] <= 24:
+            if lines[k]["base"] - line["base"] >= 3:
+                words = js_trim(" ".join(it["str"] for it in lines[k]["items"] if it["x"] < x2 and it["x"] + it["w"] > x1))
+                if words:
+                    return words if js_len(words) <= 40 and not re.search(r"_{4,}", words) else None
+            k += 1
+        return None
+
+    for li, line in enumerate(lines):
         whole = line["text"]
         parts = blanks_in_line(line)
         line_role = role_of_label(whole)
+        if PRESENCE.search(whole):
+            line_role = "Witness"
         is_heading = not parts["blanks"] and js_len(whole) < 60 and (HEADING.search(whole) or line_role)
         if is_heading and line_role:
             heading = {"role": line_role, "base": line["base"]}
@@ -159,19 +196,48 @@ def find_spots(page, page_index):
             heading = None
         for b in parts["blanks"]:
             label = b["label"]
-            kind = kind_of_label(label) or kind_of_label(whole)
+            kind = kind_of_label(label)
+            why = "the words \u201c%s\u201d next to a blank line" % label if kind else None
+            if LONE_X.match(label):
+                # "X ______" means sign here; the words underneath may say whose.
+                under = label_below(li, b["x1"], b["x2"])
+                if under and kind_of_label(under):
+                    label, kind = under, kind_of_label(under)
+                why = "an \u201cX\u201d before a blank line" + (
+                    " and the words \u201c%s\u201d under it" % under if under and label == under else "")
             if not kind:
-                continue
+                below = label_below(li, b["x1"], b["x2"])
+                if below and kind_of_label(below):
+                    label, kind = below, kind_of_label(below)
+                    why = "the words \u201c%s\u201d under a blank line" % below
+            if not kind:
+                kind = kind_of_label(whole)
+                if not kind:
+                    continue
+                why = "a blank line on the line \u201c%s\u201d" % js_slice(whole, 50)
             role = role_of_label(label) or (None if kind == "initials" else heading and heading["role"]) or None
             box = box_on_blank(kind, b["x1"], b["x2"], line["base"])
             push({"kind": kind, "role": role, "label": label or whole, "source": "text", "confidence": "likely",
-                  "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"], "base": js_round(line["base"], 2)})
+                  "why": why, "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"],
+                  "base": js_round(line["base"], 2)})
+        # Tick boxes typed as [ ] or a box character: never ticked for you.
+        for it in line["items"]:
+            s = it["str"]
+            per = it["w"] / max(1, js_len(s))
+            for m in TICK_RE.finditer(s):
+                rest = s[m.end():] + " " + whole[whole.find(s) + len(s):]
+                after = js_slice(js_trim(TICK_RE.sub("", rest)), 60)
+                bw = max(per * js_len(m.group()), line["size"] * 0.7)
+                push({"kind": "tick", "role": None, "label": after or "a tick box", "source": "text",
+                      "confidence": "possible", "why": "a tick box" + (": \u201c%s\u201d" % after if after else ""),
+                      "x": it["x"] + per * js_len(s[:m.start()]), "y": line["base"] - line["size"] * 0.82,
+                      "w": bw, "h": line["size"] * 0.95, "base": js_round(line["base"], 2)})
 
-    # Drawn lines (from a picture of the page) with a label just to their left.
+    # Drawn lines (from a picture of the page) with a label just to their left, or just under them.
     for ln in page.get("lines") or []:
         if any(abs(s["base"] - ln["y"]) < 6 and s["x"] < ln["x2"] and s["x"] + s["w"] > ln["x1"] for s in spots):
             continue
-        label, best = None, 1e9
+        label, best, under = None, 1e9, False
         for line in lines:
             if abs(line["base"] - ln["y"]) > 9:
                 continue
@@ -179,6 +245,15 @@ def find_spots(page, page_index):
                 gap = ln["x1"] - (it["x"] + it["w"])
                 if -4 < gap < 90 and gap < best:
                     best, label = gap, it["str"]
+        if not label or not kind_of_label(label):
+            for line in lines:
+                dy = line["base"] - ln["y"]
+                if dy < 4 or dy > 22:
+                    continue
+                words = js_trim(" ".join(it["str"] for it in line["items"] if it["x"] < ln["x2"] and it["x"] + it["w"] > ln["x1"]))
+                if words and js_len(words) <= 40 and kind_of_label(words):
+                    label, under = words, True
+                break
         kind = kind_of_label(label) if label else None
         if label and not kind:
             continue          # a line next to other words: a table rule, not a blank
@@ -190,12 +265,20 @@ def find_spots(page, page_index):
         box = box_on_blank(guess, ln["x1"], ln["x2"], ln["y"])
         push({"kind": kind or "unknown", "guess": guess, "role": role_of_label(label) if label else None,
               "label": label or "a drawn line", "source": "line+text" if label else "line",
+              "why": ("the words \u201c%s\u201d %s a line drawn on the page" % (label, "under" if under else "next to")
+                      if label else "a line drawn on a scanned page"),
               "confidence": "likely" if label else "possible",
               "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"], "base": js_round(ln["y"], 2)})
 
     # Form fields are the surest sign of all.
     for f in page.get("fields") or []:
         name_words = re.sub(r"([a-z])([A-Z])", r"\1 \2", re.sub(r"[_.\-]+", " ", str(f.get("name") or "")))
+        if f["type"] == "Btn" and f.get("checkBox"):
+            cb = f["box"]
+            push({"kind": "tick", "role": None, "label": f.get("name"), "source": "field", "confidence": "possible",
+                  "field": f.get("name"), "why": "a tick box in the form called \u201c%s\u201d" % f.get("name"),
+                  "x": cb["x"], "y": cb["y"], "w": cb["w"], "h": cb["h"], "base": js_round(cb["y"] + cb["h"], 2)})
+            continue
         kind = "signature" if f["type"] == "Sig" else kind_of_label(name_words)
         if not kind or (f["type"] == "Sig" and f.get("signed")):
             continue
@@ -208,9 +291,11 @@ def find_spots(page, page_index):
         else:
             spot = {"x": b["x"] + 2, "y": b["y"] + max(0, (b["h"] - 14) / 2), "w": max(20, b["w"] - 4),
                     "h": min(14, b["h"])}
-        spots[:] = [s for s in spots if overlap(s, spot) <= 0.25]
+        spots[:] = [s for s in spots if s["kind"] == "tick" or overlap(s, spot) <= 0.25]
         spot.update({"kind": kind, "role": role, "label": f.get("name"), "source": "field", "confidence": "sure",
-                     "field": f.get("name"), "base": js_round(b["y"] + b["h"], 2)})
+                     "field": f.get("name"), "base": js_round(b["y"] + b["h"], 2),
+                     "why": "a %s called \u201c%s\u201d" % ("signature field" if f["type"] == "Sig" else "form field",
+                                                                f.get("name"))})
         push(spot)
 
     spots.sort(key=lambda s: (s["y"], s["x"]))
@@ -243,4 +328,6 @@ def guess_role(pages_text, signer_name, roles):
                 for r in roles:
                     if r["role"].lower() in t:
                         return r["role"]
-    return roles[0]["role"]
+    # A witness or the office is never the main signer unless chosen.
+    main = [r for r in roles if not re.fullmatch(r"witness|office", r["role"], re.I)]
+    return (main[0] if main else roles[0])["role"]

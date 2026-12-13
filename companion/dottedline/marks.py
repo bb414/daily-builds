@@ -116,7 +116,7 @@ def marks_for_spots(spots, role, kit):
     for s in spots:
         if s.get("role") and role and s["role"] != role:
             continue
-        if s["kind"] == "unknown" or (s["kind"] == "text" and not kit.get("position")):
+        if s["kind"] in ("unknown", "tick") or (s["kind"] == "text" and not kit.get("position")):
             continue
         extra = {"spot": s["id"]}
         if s["kind"] == "text":
@@ -140,7 +140,7 @@ def initials_every_page(pages, marks, corner, margin=None):
 
 def progress(spots, marks, role):
     """How far through a document the signer is: their spots, and how many are filled."""
-    mine = [s for s in spots if (not s.get("role") or not role or s["role"] == role) and s["kind"] != "unknown"]
+    mine = [s for s in spots if (not s.get("role") or not role or s["role"] == role) and s["kind"] not in ("unknown", "tick")]
     done = [s for s in mine if any(m["page"] == s["page"] and overlap(m, s) > 0.4 for m in marks)]
     done_ids = {id(s) for s in done}
     return {"needed": len(mine), "done": len(done), "left": len(mine) - len(done),

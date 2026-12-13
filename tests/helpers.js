@@ -58,7 +58,7 @@ async function readPdf(bytes, password) {
       return { str: it.str, x: p[0], base: p[1], size: Math.hypot(it.transform[2], it.transform[3]), w: it.width };
     });
     const ann = await page.getAnnotations();
-    const fields = ann.filter(a => a.fieldType).map(a => ({ type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g) }));
+    const fields = ann.filter(a => a.fieldType).map(a => ({ type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g), checkBox: !!a.checkBox }));
     pages.push({ g, items, fields, W: g.W, H: g.H, lines: [] });
   }
   await doc.destroy();

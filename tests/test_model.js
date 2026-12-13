@@ -400,3 +400,33 @@ test('a saved session reopens with its documents, marks and kit', () => {
   assert.match(broken.problems[0], /Document 1 in the session is not a readable PDF/);
   assert.match(DL.readProject({ format: 'dotted-line-kit' }).problems[0], /not a saved Dotted line session/);
 });
+
+test('form layouts: labels under lines, an X to sign by, written dates, tick boxes and witnesses', async () => {
+  const pages = await readPdf(sample('membership-form.pdf'));
+  const spots = DL.findSpots(pages[0], 0);
+  assert.deepEqual(spots.map(s => s.kind + '/' + s.role), ['name/null', 'tick/null', 'tick/null', 'signature/Member', 'date/null', 'signature/Witness', 'name/Witness']);
+  assert.match(spots[3].why, /an .X. before a blank line and the words .Member's signature. under it/);
+  assert.match(spots[4].why, /the words .Date. under a blank line/);
+  assert.match(spots[1].why, /a tick box: .I agree to follow the club's code of conduct/);
+  assert.equal(DL.guessRole([], 'Alex Morgan', DL.rolesIn(spots)), 'Member', 'a witness is not the main signer');
+  const marks = DL.marksForSpots(spots, 'Member', {});
+  assert.deepEqual(marks.map(m => m.kind), ['name', 'signature', 'date'], 'tick boxes are never ticked for you');
+  assert.deepEqual(DL.progress(spots, marks, 'Member'), { needed: 3, done: 3, left: 0, pagesLeft: [] });
+  for (const label of ['Date of birth', 'Start date', 'Expiry date', 'Date of arrival', 'Emergency contact name', 'Company name', 'Name of club']) {
+    assert.equal(DL.kindOfLabel(label), null, label);
+  }
+  assert.equal(DL.kindOfLabel('Date signed'), 'date', 'the earliest keyword wins');
+  assert.equal(DL.kindOfLabel('Date of signing'), 'date');
+  assert.equal(DL.kindOfLabel('Name of signatory'), 'name');
+  assert.equal(DL.kindOfLabel('Signature and date'), 'signature');
+  // A form's tick box field is offered, never ticked.
+  const box = DL.findSpots({ W: 595, H: 842, items: [], lines: [], fields: [{ type: 'Btn', checkBox: true, name: 'agree_terms', box: { x: 50, y: 60, w: 10, h: 10 } }] }, 0);
+  assert.deepEqual([box[0].kind, box[0].confidence], ['tick', 'possible']);
+  // A drawn line with its label printed underneath.
+  const drawn = DL.findSpots({ W: 595, H: 842, hasText: true, fields: [], lines: [{ x1: 60, x2: 260, y: 400 }],
+    items: [{ str: 'Signature of Applicant', x: 62, base: 412, size: 9, w: 95 }] }, 0);
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0].kind, 'signature');
+  assert.equal(drawn[0].role, 'Applicant');
+  assert.match(drawn[0].why, /under a line drawn on the page/);
+});

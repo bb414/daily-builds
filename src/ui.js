@@ -39,7 +39,7 @@
     hand: { family: 'Caveat', label: 'Handwritten', scale: 0.9 }
   };
   var KIND_LABEL = { signature: 'Signature', initials: 'Initials', date: 'Date', name: 'Name', text: 'Text', tick: 'Tick', unknown: 'Sign here?' };
-  var FLAG_LABEL = { signature: 'SIGN', initials: 'INITIAL', date: 'DATE', name: 'NAME', text: 'FILL IN', unknown: 'SIGN?' };
+  var FLAG_LABEL = { signature: 'SIGN', initials: 'INITIAL', date: 'DATE', name: 'NAME', text: 'FILL IN', unknown: 'SIGN?', tick: 'TICK?' };
 
   var S = {
     docs: [], view: 'docs', cur: { doc: null, page: null }, fit: 'page', kit: null, kitIsSample: true,
@@ -287,7 +287,7 @@
     var ann = [];
     try { ann = await page.getAnnotations(); } catch (e) { ann = []; }
     var fields = ann.filter(function (a) { return a.fieldType; }).map(function (a) {
-      return { type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g), signed: signedFields.indexOf(a.fieldName) >= 0 };
+      return { type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g), signed: signedFields.indexOf(a.fieldName) >= 0, checkBox: !!a.checkBox };
     });
     var hasText = items.length > 3;
     var lines = [];
@@ -502,11 +502,13 @@
     if (doc.status === 'error') return '<span class="tag stop">Cannot be signed here.</span>';
     var prog = DL.progress(doc.spots, doc.marks, doc.role);
     var unknown = doc.spots.filter(function (s) { return s.kind === 'unknown'; }).length;
+    var ticks = doc.spots.filter(function (s) { return s.kind === 'tick'; }).length;
     var parts = [];
     if (prog.needed) parts.push('<span class="tag ok">' + plural(prog.needed, 'place') + ' to sign, initial or date' + (doc.role ? ' as the ' + esc(doc.role.toLowerCase()) : '') + '.</span>');
     else if (unknown) parts.push('<span class="tag warn">' + plural(unknown, 'possible place') + ' to sign: choose what goes on each.</span>');
     else parts.push('<span class="tag warn">No places to sign were found.</span> Add your marks by hand in step 3.');
     if (prog.needed && unknown) parts.push(plural(unknown, 'more line') + ' might be ' + (unknown === 1 ? 'one' : 'some') + ' too.');
+    if (ticks) parts.push(plural(ticks, 'tick box', 'tick boxes') + ' left for you to decide.');
     return parts.join(' ');
   }
 
@@ -829,7 +831,7 @@
   function renderProgress(doc) {
     var p = DL.progress(doc.spots, doc.marks, doc.role), el = $('#progress');
     if (!el) return;
-    var mine = doc.spots.filter(function (s) { return (!s.role || !doc.role || s.role === doc.role) && s.kind !== 'unknown'; });
+    var mine = doc.spots.filter(function (s) { return (!s.role || !doc.role || s.role === doc.role) && s.kind !== 'unknown' && s.kind !== 'tick'; });
     var dots = mine.slice(0, 40).map(function (s) {
       var on = doc.marks.some(function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; });
       return '<i class="' + (on ? 'on' : '') + '" title="Page ' + (s.page + 1) + ': ' + KIND_LABEL[s.kind] + '"></i>';
@@ -839,7 +841,7 @@
     el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>';
     $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show where to sign. Click a flag to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
-      var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || s.role === doc.role) && s.kind !== 'unknown' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
+      var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || s.role === doc.role) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
       $('.cap', t).innerHTML = '<span>' + (i + 1) + '</span>' + (left ? '<span class="left">' + left + ' to do</span>' : marks ? '<span class="ok">' + plural(marks, 'mark') + '</span>' : '');
     });
@@ -936,7 +938,7 @@
       var label = (other ? s.role + ': ' : '') + KIND_LABEL[s.kind];
       b.setAttribute('aria-label', label + ' place on page ' + (s.page + 1) + (s.confidence === 'possible' ? ' (possible)' : ''));
       b.innerHTML = '<span class="flag">' + (other ? esc(s.role.toUpperCase()) : FLAG_LABEL[s.kind]) + '</span>';
-      b.title = label;
+      b.title = label + (s.why ? ': found from ' + s.why : '') + (s.kind === 'tick' ? '. Tick boxes are never ticked for you.' : '');
       ov.appendChild(b);
     });
     doc.marks.filter(function (m) { return m.page === S.cur.page; }).forEach(function (m) {
@@ -1696,12 +1698,12 @@
 
   async function loadAwkward() {
     showView('docs');
-    for (var i = 0, names = ['offer-acceptance.pdf', 'damaged-letter.pdf', 'locked-agreement.pdf']; i < names.length; i++) {
+    for (var i = 0, names = ['offer-acceptance.pdf', 'membership-form.pdf', 'damaged-letter.pdf', 'locked-agreement.pdf']; i < names.length; i++) {
       if (S.docs.some(function (d) { return d.name === names[i]; })) continue;
       await addDoc(names[i], sampleBytes(names[i]), { sample: true });
     }
     S.docs.forEach(function (d) { if (d.name === 'locked-agreement.pdf' && d.status === 'password') d.hint = true; });
-    toast('Added three awkward samples. The locked one’s password is "sample".', 5200);
+    toast('Added four awkward samples. The locked one’s password is "sample".', 5200);
   }
 
   async function restoreSamples() {

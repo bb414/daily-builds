@@ -27,6 +27,10 @@ What it makes, and why each one is there:
                                signature from the (invented) university, so
                                signing it again needs a warning.
   locked-agreement.pdf         Needs a password to open ("sample").
+  membership-form.pdf          A club form with labels under its lines, an "X" to
+                               sign by, a __/__/____ date, tick boxes, a witness,
+                               and a date of birth and emergency contact that
+                               must not be filled with your date or name.
   damaged-letter.pdf           Cut off part-way, like a failed download.
   signature-photo.jpg          A phone photo of a signature on paper, with
                                uneven light, a shadow and EXIF orientation 6.
@@ -496,6 +500,44 @@ def offer_acceptance():
     return data
 
 
+def membership_form():
+    """A club form laid out the usual way: labels under the lines, an "X" to sign
+    by, a date written as __/__/____, tick boxes, a witness, and fields such as
+    "Date of birth" and "Emergency contact name" that are not yours to date or name."""
+    pdf = PDF()
+    pages_ref = pdf.reserve()
+    c = Canvas()
+    c.text(56, 770, "Larchfield RFC membership form 2026-27", 17, "F2")
+    c.text(56, 748, "Senior section. Return to the club secretary with your first subscription.", 10, grey=0.35)
+    c.text(56, 714, "Member details", 11, "F2")
+    c.text(56, 690, "Full name", 10.5)
+    c.text(176, 690, "______________________________", 10.5)
+    c.text(56, 666, "Date of birth", 10.5)
+    c.text(176, 666, "__/__/____", 10.5)
+    c.text(56, 642, "Emergency contact name", 10.5)
+    c.text(186, 642, "____________________________", 10.5)
+    c.text(56, 618, "Emergency contact phone", 10.5)
+    c.text(186, 618, "____________________", 10.5)
+    c.text(56, 580, "Consent", 11, "F2")
+    c.text(56, 558, "[  ]  I agree to follow the club's code of conduct and anti-doping rules.", 10.5)
+    c.text(56, 538, "[  ]  I am happy for photos of me at club events to be used on the club's website.", 10.5)
+    c.text(56, 500, "Declaration", 11, "F2")
+    c.wrap(56, 480, "I confirm the details above are correct and that I have read the club's safeguarding policy.")
+    c.text(56, 430, "X", 12, "F2")
+    c.text(70, 430, "________________________________", 10.5)
+    c.text(330, 430, "__/__/____", 10.5)
+    c.text(72, 416, "Member's signature", 9, grey=0.35)
+    c.text(332, 416, "Date", 9, grey=0.35)
+    c.text(56, 372, "Signed in the presence of", 10.5, "F2")
+    c.text(56, 344, "Witness signature", 10.5)
+    c.text(160, 344, "____________________________", 10.5)
+    c.text(56, 318, "Witness name", 10.5)
+    c.text(160, 318, "____________________________", 10.5)
+    c.text(56, 60, "Larchfield RFC is a community amateur sports club. This form is kept for the season and then destroyed.", 8.5, grey=0.45)
+    ref = add_page(pdf, pages_ref, c)
+    return finish(pdf, pages_ref, [ref], "Membership form 2026-27", file_id="4d454d42")
+
+
 def letter_damaged():
     pdf = PDF()
     pages_ref = pdf.reserve()
@@ -659,6 +701,7 @@ def main(out=OUT):
     save("returned-tenancy-agreement.pdf", tenancy(returned=True))
     save("sponsorship-agreement.pdf", sponsorship())
     save("offer-acceptance.pdf", offer_acceptance())
+    save("membership-form.pdf", membership_form())
     save("damaged-letter.pdf", letter_damaged())
     save("kit-loan-form-scan.pdf", kit_form_scan())
     save("signature-photo.jpg", signature_photo())

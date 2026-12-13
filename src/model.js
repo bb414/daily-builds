@@ -515,9 +515,23 @@ var DL = (function () {
     name: { w: 140, h: 14 }, text: { w: 140, h: 14 }, tick: { w: 12, h: 12 }
   };
 
+  // Dates and names that are not yours to fill in when signing.
+  var NOT_SIGNING_DATE = /\bdate\s+of\s+(?!sign)|\b(birth|born|start|starting|end|ending|expiry|expires|expiration|issue|issued|arrival|departure|joining|joined|leaving|move|moving|delivery|due|event|appointment)\b/i;
+  var NOT_YOUR_NAME = /\b(company|club|bank|account|contact|emergency|kin|business|property|street|road|town|city|file|user|pet|doctor|gp|school|college|university|course|team|event|venue|insurer|policy|product|item|trading|maiden|previous|former)\s+name\b|\bname\s+of\s+(?!signatory|signer|person\s+signing)/i;
+
+  /** What goes in a place, from its label: the earliest keyword wins ("Date signed" is a date). */
   function kindOfLabel(label) {
-    for (var i = 0; i < KIND_WORDS.length; i++) if (KIND_WORDS[i][1].test(label)) return KIND_WORDS[i][0];
-    return null;
+    label = String(label || '');
+    if (/^\s*[xX]\s*$/.test(label)) return 'signature';
+    var best = null, at = Infinity;
+    for (var i = 0; i < KIND_WORDS.length; i++) {
+      var kind = KIND_WORDS[i][0];
+      if (kind === 'date' && NOT_SIGNING_DATE.test(label)) continue;
+      if (kind === 'name' && NOT_YOUR_NAME.test(label)) continue;
+      var m = KIND_WORDS[i][1].exec(label);
+      if (m && m.index < at) { best = kind; at = m.index; }
+    }
+    return best;
   }
 
   /** "Signed by the Tenant" -> "Tenant"; "Landlord's initials" -> "Landlord". */
@@ -534,7 +548,8 @@ var DL = (function () {
     return r.charAt(0).toUpperCase() + r.slice(1).toLowerCase();
   }
 
-  var BLANK_RE = /_{4,}|\.{6,}|\u2026{3,}|-{8,}/g;
+  var BLANK_RE = /_{2,}\s*\/\s*_{2,}(?:\s*\/\s*_{2,})?|_{4,}|\.{6,}|\u2026{3,}|-{8,}/g;
+  var TICK_RE = /\[\s{0,2}\]|[\u2610\u25a1\u25a2]/g;
 
   /** Group text items {str, x, base, size, w} into lines, left to right. */
   function textLines(items) {
@@ -608,32 +623,70 @@ var DL = (function () {
       return { x: x1 + 3, w: Math.min(width - 3, Math.max(d.w, width - 6)), y: base - 12.5, h: 14 };
     }
 
+    /** Words printed just under a blank, as in "______ / Signature". */
+    function labelBelow(li, x1, x2) {
+      var line = lines[li];
+      for (var k = li + 1; k < lines.length && lines[k].base - line.base <= 24; k++) {
+        if (lines[k].base - line.base < 3) continue;
+        var words = lines[k].items.filter(function (it) { return it.x < x2 && it.x + it.w > x1; })
+          .map(function (it) { return it.str; }).join(' ').trim();
+        if (words) return words.length <= 40 && !/_{4,}/.test(words) ? words : null;
+      }
+      return null;
+    }
+
     lines.forEach(function (line, li) {
       var whole = line.text, parts = blanksInLine(line);
       var lineRole = roleOfLabel(whole);
+      if (/\bin\s+the\s+presence\s+of\b/i.test(whole)) { lineRole = 'Witness'; }
       var isHeading = !parts.blanks.length && whole.length < 60 && (/\b(signed|for)\b/i.test(whole) || lineRole);
       if (isHeading && lineRole) heading = { role: lineRole, base: line.base };
       if (heading && line.base - heading.base > 160) heading = null;
 
       parts.blanks.forEach(function (b) {
-        var label = b.label, kind = kindOfLabel(label);
+        var label = b.label, kind = kindOfLabel(label), why;
+        if (kind) why = 'the words \u201c' + label + '\u201d next to a blank line';
+        if (/^\s*[xX]\s*$/.test(label)) {
+          // "X ______" means sign here; the words underneath may say whose.
+          var under = labelBelow(li, b.x1, b.x2);
+          if (under && kindOfLabel(under)) { label = under; kind = kindOfLabel(under); }
+          why = 'an \u201cX\u201d before a blank line' + (under && label === under ? ' and the words \u201c' + under + '\u201d under it' : '');
+        }
+        if (!kind) {
+          var below = labelBelow(li, b.x1, b.x2);
+          if (below && (kind = kindOfLabel(below))) { label = below; why = 'the words \u201c' + below + '\u201d under a blank line'; }
+        }
         if (!kind) {
           // A blank with no label of its own on a line that does have one.
           kind = kindOfLabel(whole);
           if (!kind) return;
+          why = 'a blank line on the line \u201c' + whole.slice(0, 50) + '\u201d';
         }
         var role = roleOfLabel(label) || (kind === 'initials' ? null : heading && heading.role) || null;
         var box = boxOnBlank(kind, b.x1, b.x2, line.base);
-        push({ kind: kind, role: role, label: label || whole, source: 'text', confidence: 'likely',
+        push({ kind: kind, role: role, label: label || whole, source: 'text', confidence: 'likely', why: why,
           x: box.x, y: box.y, w: box.w, h: box.h, base: round(line.base, 2) });
+      });
+
+      // Tick boxes typed as [ ] or a box character: never ticked for you.
+      line.items.forEach(function (it) {
+        var per = it.w / Math.max(1, it.str.length), m;
+        TICK_RE.lastIndex = 0;
+        while ((m = TICK_RE.exec(it.str))) {
+          var after = (it.str.slice(m.index + m[0].length) + ' ' + whole.slice(whole.indexOf(it.str) + it.str.length)).replace(/\[\s{0,2}\]|[\u2610\u25a1\u25a2]/g, '').trim().slice(0, 60);
+          var bw = Math.max(per * m[0].length, line.size * 0.7);
+          push({ kind: 'tick', role: null, label: after || 'a tick box', source: 'text', confidence: 'possible',
+            why: 'a tick box' + (after ? ': \u201c' + after + '\u201d' : ''),
+            x: it.x + per * m.index, y: line.base - line.size * 0.82, w: bw, h: line.size * 0.95, base: round(line.base, 2) });
+        }
       });
     });
 
-    // Drawn lines (from the page picture) with a label just to their left.
+    // Drawn lines (from the page picture) with a label just to their left, or just under them.
     (page.lines || []).forEach(function (ln) {
       var covered = spots.some(function (s) { return Math.abs(s.base - ln.y) < 6 && s.x < ln.x2 && s.x + s.w > ln.x1; });
       if (covered) return;
-      var label = null, best = 1e9;
+      var label = null, best = 1e9, under = false;
       lines.forEach(function (line) {
         if (Math.abs(line.base - ln.y) > 9) return;
         line.items.forEach(function (it) {
@@ -641,6 +694,15 @@ var DL = (function () {
           if (gap > -4 && gap < 90 && gap < best) { best = gap; label = it.str; }
         });
       });
+      if (!label || !kindOfLabel(label)) {
+        for (var k = 0; k < lines.length; k++) {
+          var dy = lines[k].base - ln.y;
+          if (dy < 4 || dy > 22) continue;
+          var words = lines[k].items.filter(function (it) { return it.x < ln.x2 && it.x + it.w > ln.x1; }).map(function (it) { return it.str; }).join(' ').trim();
+          if (words && words.length <= 40 && kindOfLabel(words)) { label = words; under = true; }
+          break;
+        }
+      }
       var kind = label ? kindOfLabel(label) : null;
       if (label && !kind) return;          // a line next to some other words: a table rule, not a blank
       if (!label && page.hasText) return;  // on a page with real text, an unlabelled line is a rule
@@ -650,12 +712,19 @@ var DL = (function () {
       var box = boxOnBlank(guess, ln.x1, ln.x2, ln.y);
       push({ kind: kind || 'unknown', guess: guess, role: label ? roleOfLabel(label) : null,
         label: label || 'a drawn line', source: label ? 'line+text' : 'line',
+        why: label ? 'the words \u201c' + label + '\u201d ' + (under ? 'under' : 'next to') + ' a line drawn on the page' : 'a line drawn on a scanned page',
         confidence: label ? 'likely' : 'possible', x: box.x, y: box.y, w: box.w, h: box.h, base: round(ln.y, 2) });
     });
 
     // Form fields are the surest sign of all.
     (page.fields || []).forEach(function (f) {
       var nameWords = String(f.name || '').replace(/[_.\-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+      if (f.type === 'Btn' && f.checkBox) {
+        var cb = f.box;
+        push({ kind: 'tick', role: null, label: f.name, source: 'field', confidence: 'possible', field: f.name,
+          why: 'a tick box in the form called \u201c' + f.name + '\u201d', x: cb.x, y: cb.y, w: cb.w, h: cb.h, base: round(cb.y + cb.h, 2) });
+        return;
+      }
       var kind = f.type === 'Sig' ? 'signature' : kindOfLabel(nameWords);
       if (!kind) return;
       if (f.type === 'Sig' && f.signed) return;
@@ -666,8 +735,9 @@ var DL = (function () {
         ? { x: b.x + 2, y: b.y + 1, w: Math.max(20, b.w - 4), h: Math.max(14, b.h - 2) }
         : { x: b.x + 2, y: b.y + Math.max(0, (b.h - 14) / 2), w: Math.max(20, b.w - 4), h: Math.min(14, b.h) };
       // A field replaces any text-based spot it overlaps.
-      for (var i = spots.length - 1; i >= 0; i--) if (overlap(spots[i], spot) > 0.25) spots.splice(i, 1);
+      for (var i = spots.length - 1; i >= 0; i--) if (spots[i].kind !== 'tick' && overlap(spots[i], spot) > 0.25) spots.splice(i, 1);
       push({ kind: kind, role: role, label: f.name, source: 'field', confidence: 'sure', field: f.name,
+        why: 'a ' + (f.type === 'Sig' ? 'signature field' : 'form field') + ' called \u201c' + f.name + '\u201d',
         x: spot.x, y: spot.y, w: spot.w, h: spot.h, base: round(b.y + b.h, 2) });
     });
 
@@ -782,7 +852,9 @@ var DL = (function () {
         }
       }
     }
-    return roles[0].role;
+    // A witness or the office is never the main signer unless chosen.
+    var main = roles.filter(function (r) { return !/^(witness|office)$/i.test(r.role); });
+    return (main[0] || roles[0]).role;
   }
 
   // ------------------------------------------------------------------
@@ -811,7 +883,7 @@ var DL = (function () {
     var marks = [];
     spots.forEach(function (s) {
       if (s.role && role && s.role !== role) return;
-      if (s.kind === 'unknown') return;
+      if (s.kind === 'unknown' || s.kind === 'tick') return;
       if (s.kind === 'text' && !kit.position) return;
       var extra = { spot: s.id };
       if (s.kind === 'text') extra.text = kit.position;
@@ -839,7 +911,7 @@ var DL = (function () {
 
   /** How far through a document the signer is: spots for them and spots filled. */
   function progress(spots, marks, role) {
-    var mine = spots.filter(function (s) { return (!s.role || !role || s.role === role) && s.kind !== 'unknown'; });
+    var mine = spots.filter(function (s) { return (!s.role || !role || s.role === role) && s.kind !== 'unknown' && s.kind !== 'tick'; });
     var done = mine.filter(function (s) {
       return marks.some(function (m) { return m.page === s.page && overlap(m, s) > 0.4; });
     });

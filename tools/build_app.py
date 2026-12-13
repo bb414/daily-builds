@@ -32,7 +32,7 @@ FONTS = [
 # Samples built into the app, so it opens already worked through.
 SAMPLES = [
     "tenancy-agreement.pdf", "sponsorship-agreement.pdf", "kit-loan-form-scan.pdf",
-    "returned-tenancy-agreement.pdf", "offer-acceptance.pdf", "damaged-letter.pdf", "locked-agreement.pdf",
+    "returned-tenancy-agreement.pdf", "offer-acceptance.pdf", "membership-form.pdf", "damaged-letter.pdf", "locked-agreement.pdf",
     "signature-photo.jpg", "sample-kit.json",
 ]
 

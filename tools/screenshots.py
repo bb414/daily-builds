@@ -47,7 +47,7 @@ def main():
 
         go(page, "docs")
         page.click("[data-act=awkward]")
-        page.wait_for_function("document.querySelectorAll('.doc').length === 6 && !document.querySelector('.doc .reading')", timeout=60000)
+        page.wait_for_function("document.querySelectorAll('.doc').length === 7 && !document.querySelector('.doc .reading')", timeout=60000)
         page.fill("[data-pw] input", "sample")
         page.click("[data-pw] button")
         page.wait_for_function("!document.querySelector('[data-pw]') && !document.querySelector('.doc .reading')", timeout=60000)

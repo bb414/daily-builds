@@ -22,7 +22,7 @@ from dottedline import geometry, ink, kit, marks, rawpdf, record, sign, spots, t
 from dottedline.extract import read_page
 from dottedline.verify import verify
 
-PDFS = ["tenancy-agreement.pdf", "returned-tenancy-agreement.pdf", "sponsorship-agreement.pdf",
+PDFS = ["tenancy-agreement.pdf", "returned-tenancy-agreement.pdf", "sponsorship-agreement.pdf", "membership-form.pdf",
         "offer-acceptance.pdf", "kit-loan-form-scan.pdf", "damaged-letter.pdf", "locked-agreement.pdf"]
 LABELS = ["Tenant initials", "Landlord's initials", "Signed by the Tenant", "Signed for and on behalf of the Club",
           "Signature:", "Sign up for the newsletter", "Date:", "Dated this", "Print name:", "Name in capitals",
@@ -140,7 +140,7 @@ class AgreementTest(unittest.TestCase):
             for i, page in enumerate(self.pages[name]):
                 pairs.append(({"fn": "findSpots", "args": [page, i]}, spots.find_spots(page, i)))
                 pairs.append(({"fn": "textLines", "args": [page["items"]]}, spots.text_lines(page["items"])))
-        self.assertEqual([len(self.all_spots(n)) for n in PDFS], [20, 20, 8, 2, 0, 2, 2])
+        self.assertEqual([len(self.all_spots(n)) for n in PDFS], [20, 20, 8, 7, 2, 0, 2, 2])
         self.run_pairs(pairs)
 
     def test_form_field_names_in_camel_case_and_headings(self):
@@ -157,7 +157,7 @@ class AgreementTest(unittest.TestCase):
         page = {"W": 600, "H": 800, "items": items, "fields": fields, "lines": [], "hasText": True}
         found = spots.find_spots(page, 0)
         self.assertEqual([(s["kind"], s["role"]) for s in found],
-                         [("name", "Tenant"), ("name", "Tenant"), ("signature", "Landlord"),
+                         [("name", "Tenant"), ("name", "Tenant"), ("date", "Landlord"),
                           ("signature", "Guarantor"), ("signature", "Landlord"), ("signature", "Landlord")])
         self.run_pairs([({"fn": "findSpots", "args": [page, 0]}, found)])
 

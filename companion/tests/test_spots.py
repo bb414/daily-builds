@@ -150,3 +150,26 @@ class SampleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FormLayoutsTest(unittest.TestCase):
+    """Labels under lines, an X to sign by, written dates, tick boxes and witnesses."""
+
+    def test_the_membership_form(self):
+        pages = [read_page(p) for p in PdfReader(support.sample("membership-form.pdf")).pages]
+        found = find_spots(pages[0], 0)
+        self.assertEqual([(s["kind"], s["role"]) for s in found],
+                         [("name", None), ("tick", None), ("tick", None), ("signature", "Member"), ("date", None),
+                          ("signature", "Witness"), ("name", "Witness")])
+        self.assertIn("under it", found[3]["why"])
+        self.assertEqual(guess_role([], "Alex Morgan", roles_in(found)), "Member")
+
+    def test_dates_and_names_that_are_not_yours(self):
+        for label in ("Date of birth", "Start date", "Expiry date", "Date of arrival", "Emergency contact name",
+                      "Company name", "Name of club"):
+            self.assertIsNone(kind_of_label(label), label)
+        self.assertEqual(kind_of_label("Date of signing"), "date")
+        self.assertEqual(kind_of_label("Date signed"), "date")
+        self.assertEqual(kind_of_label("Name of signatory"), "name")
+        self.assertEqual(kind_of_label(" X "), "signature")
+
