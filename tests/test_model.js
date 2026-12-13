@@ -601,3 +601,30 @@ test('a record keeps the signings before it, and everyone who signed', () => {
   for (let i = 0; i < 9; i++) deep = DL.buildRecord(doc, [], { name: 'Signer ' + i }, new Date(2027, 0, 10 + i), 'append', deep);
   assert.equal(DL.recordChain(deep).length, 7, 'the chain kept in a file stays short: this signing and six before it');
 });
+
+test('tables headed Position, dates printed in a cell, and boxes kept on the page', () => {
+  const page = { W: 595, H: 842, hasText: true, fields: [], lines: [{ x1: 56, x2: 560, y: 330 }, { x1: 56, x2: 560, y: 362 }], items: [
+    word('Position', 60, 350, 10), word('Name', 190, 350, 10), word('Signature', 310, 350, 10), word('Date signed', 470, 350, 10),
+    word('Treasurer', 60, 385, 10), word('__/__/____', 470, 385, 10)] };
+  const spots = DL.findSpots(page, 0);
+  assert.deepEqual(spots.map(s => s.role + ':' + s.kind).sort(), ['Treasurer:date', 'Treasurer:name', 'Treasurer:signature']);
+  const date = spots.find(s => s.kind === 'date');
+  assert.equal(date.parts.length, 3, 'the date goes between the slashes printed in its cell');
+  assert.ok(date.x + date.w <= 595 - 24 + 0.01, 'and stays on the page');
+  const sig = spots.find(s => s.kind === 'signature');
+  assert.ok(sig.x + sig.w <= 470, 'the signature stays out of the date column');
+  assert.ok(!spots.some(s => s.source === 'line+text'), 'the ruled lines of the table are not places of their own');
+});
+
+test('a form box someone has typed into is already filled; names and sessions keep what you chose', () => {
+  const page = { W: 595, H: 842, hasText: false, items: [], lines: [], fields: [
+    { type: 'Tx', name: 'society_position', box: { x: 100, y: 100, w: 150, h: 18 }, filled: true },
+    { type: 'Tx', name: 'sponsor_position', box: { x: 300, y: 100, w: 150, h: 18 }, filled: false }] };
+  const spots = DL.findSpots(page, 0);
+  assert.deepEqual(spots.map(s => s.role + ':' + (s.prefilled || 'empty')), ['Society:text', 'Sponsor:empty']);
+  assert.equal(DL.outputName('lease-signed.pdf'), 'lease-signed.pdf', 'a countersigned copy does not become -signed-signed');
+  assert.equal(DL.outputName('lease.pdf'), 'lease-signed.pdf');
+  const doc = { name: 'lease.pdf', bytes: sample('tenancy-agreement.pdf'), role: 'Tenant', marks: [], spots: [{ id: 'p6s3', skip: true }, { id: 'p6s4' }] };
+  const back = DL.readProject(JSON.parse(JSON.stringify(DL.makeProject([doc], null, null, new Date(2027, 0, 1)))));
+  assert.deepEqual(back.docs[0].skipped, ['p6s3']);
+});

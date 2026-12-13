@@ -188,6 +188,23 @@ class AgreementTest(unittest.TestCase):
                         ({"fn": "signersOf", "args": [second]}, record.signers_of(second)),
                         ({"fn": "recordChain", "args": [second]}, record.record_chain(second))])
 
+    def test_tables_headed_position_and_boxes_already_typed_in(self):
+        def word(t, x, base, size=10):
+            return {"str": t, "x": x, "base": base, "size": size, "w": marks.helvetica_width(t, size)}
+        items = [word("Position", 60, 350), word("Name", 190, 350), word("Signature", 310, 350), word("Date signed", 470, 350),
+                 word("Treasurer", 60, 385), word("__/__/____", 470, 385)]
+        fields = [{"type": "Tx", "name": "society_position", "box": {"x": 100, "y": 600, "w": 150, "h": 18}, "filled": True},
+                  {"type": "Tx", "name": "sponsor_position", "box": {"x": 300, "y": 600, "w": 150, "h": 18}, "filled": False}]
+        page = {"W": 595, "H": 842, "items": items, "fields": fields, "hasText": True,
+                "lines": [{"x1": 56, "x2": 560, "y": 330}, {"x1": 56, "x2": 560, "y": 362}, {"x1": 60, "x2": 260, "y": 500}]}
+        found = spots.find_spots(page, 0)
+        self.assertEqual(sorted((s["role"] or "-") + ":" + s["kind"] + ":" + (s.get("prefilled") or "") for s in found),
+                         ["Society:text:text", "Sponsor:text:", "Treasurer:date:", "Treasurer:name:", "Treasurer:signature:"])
+        self.run_pairs([({"fn": "findSpots", "args": [page, 0]}, found),
+                        ({"fn": "outputName", "args": ["lease-signed.pdf"]}, sign.output_name("lease-signed.pdf")),
+                        ({"fn": "outputName", "args": ["Lease Signed.PDF", "{name} signed {date}"]},
+                         sign.output_name("Lease Signed.PDF", "{name} signed {date}"))])
+
     def test_in_spots_wants_most_of_the_change_inside(self):
         place = [{"x": 120, "y": 150, "w": 168, "h": 40}]
         boxes = [{"x": 40, "y": 100, "w": 500, "h": 120}, {"x": 130, "y": 160, "w": 60, "h": 12},

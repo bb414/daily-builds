@@ -19,7 +19,7 @@ from .extract import read_page
 from .rawpdf import signed_field_names
 from .record import describe_marks, range_text
 from .register import scan, write_csv
-from .sign import Options, SignProblem, open_original, sign_paths
+from .sign import Options, SignProblem, mark_drawn, open_original, sign_paths
 from .spots import find_spots, roles_in
 from .verify import summary_lines, verify
 
@@ -59,6 +59,7 @@ def cmd_spots(args):
     names = signed_field_names(data)
     pages = [read_page(p, names) for p in reader.pages]
     spots = [s for i, pg in enumerate(pages) for s in find_spots(pg, i)]
+    mark_drawn(spots, pages)
     roles = roles_in(spots)
     role = None
     if args.role:
@@ -79,13 +80,13 @@ def cmd_spots(args):
         print("Note: " + n)
     if spots:
         rows = [("Page", "Kind", "Role", "Label", "Confidence", "Box (x, y, width, height)")]
-        rows += [(s["page"] + 1, s["kind"], s["role"] or "anyone", _clip(s["label"]), s["confidence"],
+        rows += [(s["page"] + 1, s["kind"] + (" (filled)" if s.get("prefilled") else ""), s["role"] or "anyone", _clip(s["label"]), s["confidence"],
                   ", ".join(short(s[k]) for k in ("x", "y", "w", "h"))) for s in spots]
         print()
         print(table(rows))
     empty = [i + 1 for i in range(len(pages)) if i + 1 not in scans and not any(s["page"] == i for s in spots)]
     if empty:
-        print("\nNo places found on %s." % _pages(empty))
+        print("\nNo places found on %s." % _pages(empty, verb=False))
     if scans:
         print("\n%s no text layer: %s. %s" % (
             _pages(scans).capitalize(), "it is a scan" if len(scans) == 1 else "they are scans",
@@ -94,8 +95,8 @@ def cmd_spots(args):
     return 0
 
 
-def _pages(nums):
-    return ("page " if len(nums) == 1 else "pages ") + range_text(nums) + (" has" if len(nums) == 1 else " have")
+def _pages(nums, verb=True):
+    return ("page " if len(nums) == 1 else "pages ") + range_text(nums) + ((" has" if len(nums) == 1 else " have") if verb else "")
 
 
 def _clip(label, n=34):
@@ -164,8 +165,11 @@ def _report(o):
     who = "as the %s (%s)" % (o.role, o.role_reason) if o.role else "(no roles are named, so every place is yours)"
     dry = o.status == "would sign"
     left = ", %d left" % o.places_left if o.places_left else ""
-    print("  %s %s. %s of %s %s%s." % ("Would sign" if dry else "Signed", who, o.places_filled,
-                                       plural(o.places_found, "place"), "would be filled" if dry else "filled", left))
+    if o.places_found:
+        print("  %s %s. %s of %s %s%s." % ("Would sign" if dry else "Signed", who, o.places_filled,
+                                           plural(o.places_found, "place"), "would be filled" if dry else "filled", left))
+    else:
+        print("  %s %s." % ("Would place" if dry else "Placed", plural(len(o.marks), "mark") + " from your saved form"))
     print("  Marks: " + "; ".join(describe_marks(o.marks)))
     for role, name in (o.also or {}).items():
         print("  %s signs as the %s: %s" % (name, role, "; ".join(describe_marks([m for m in o.marks if m.get("who")]))))

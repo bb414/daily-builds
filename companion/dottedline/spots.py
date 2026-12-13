@@ -150,8 +150,8 @@ def box_on_blank(kind, x1, x2, base, room=None):
     width = x2 - x1
     d = DEFAULT_SIZE.get(kind, DEFAULT_SIZE["text"])
     if kind == "signature":
-        # A signature may reach up past the line, but not far into the text above.
-        h = clamp(min(width * 0.26, (room or 1e9) * 1.4), 20, 40)
+        # A signature may reach up past the line, but stops just under the line of text above.
+        h = clamp(min(width * 0.26, (room or 1e9) + 1), 16, 40)
         return {"x": x1 + 2, "w": min(width - 2, h * 4.2), "y": base - h + 5, "h": h}
     if kind == "initials":
         return {"x": x1 + 2, "w": min(width - 2, 52), "y": base - 17, "h": 19}
@@ -181,10 +181,10 @@ def written_in(s, items):
     return False
 
 
-def table_spots(lines):
+def table_spots(lines, page_w=None):
     """Signing blocks laid out as a table: a header row naming the columns (Name, Signature,
     Date) and a row under it for each person, labelled in the first column."""
-    out, used = [], {}
+    out, used, areas, right = [], {}, [], (page_w or 595) - 24
     for li, line in enumerate(lines):
         if used.get(li) or blanks_in_line(line)["blanks"]:
             continue
@@ -197,11 +197,14 @@ def table_spots(lines):
             is_role = re.fullmatch(r"role", t, re.I) is not None
             if (k and k != "initials") or is_role:
                 cols.append({"kind": None if is_role else k, "x": it["x"], "w": it["w"], "label": t})
+        cols.sort(key=lambda c: c["x"])
+        # A first column headed "Position" or "Title" names whose row it is, like "Role".
+        if cols and cols[0]["kind"] == "text":
+            cols[0]["kind"] = None
         kinds = [c for c in cols if c["kind"]]
         if len(kinds) < 2 or not any(c["kind"] in ("signature", "name") for c in kinds):
             continue
-        cols.sort(key=lambda c: c["x"])
-        first, rows, k = kinds[0]["x"], 0, li + 1
+        first, rows, k, last_base = kinds[0]["x"], 0, li + 1, line["base"]
         while k < len(lines) and rows < 8:
             row = lines[k]
             above = line["base"] if k == li + 1 else lines[k - 1]["base"]
@@ -217,16 +220,27 @@ def table_spots(lines):
             for ci, c in enumerate(cols):
                 if not c["kind"]:
                     continue
-                x2 = cols[ci + 1]["x"] - 6 if ci + 1 < len(cols) else c["x"] + max(110, c["w"] * 3)
-                out.append({"kind": c["kind"], "role": role, "label": label + ": " + c["label"], "base": row["base"] + 1,
-                            "x1": c["x"] - 2, "x2": x2, "room": row["base"] - above,
-                            "why": "the \u201c%s\u201d column of a table, in the row for \u201c%s\u201d" % (c["label"], label)})
+                x1 = c["x"] - 2
+                x2 = min(cols[ci + 1]["x"] - 6 if ci + 1 < len(cols) else c["x"] + max(110, c["w"] * 1.6), right)
+                t = {"kind": c["kind"], "role": role, "label": label + ": " + c["label"], "base": row["base"] + 1,
+                     "x1": x1, "x2": x2, "room": row["base"] - above,
+                     "why": "the \u201c%s\u201d column of a table, in the row for \u201c%s\u201d" % (c["label"], label)}
+                # A blank printed in the cell (a date written __/__/____) is where the mark goes.
+                in_cell = [it for it in row["items"] if it["x"] < x2 and it["x"] + it["w"] > x1 + 2]
+                blanks = blanks_in_line({"items": in_cell})["blanks"] if in_cell else []
+                if blanks:
+                    t["x1"], t["x2"] = blanks[0]["x1"], blanks[0]["x2"]
+                    if blanks[0].get("parts"):
+                        t["parts"] = blanks[0]["parts"]
+                out.append(t)
             used[k] = True
             rows += 1
+            last_base = row["base"]
             k += 1
         if rows:
             used[li] = True
-    return {"spots": out, "used": used}
+            areas.append({"y1": line["base"] - line["size"] - 10, "y2": last_base + 12, "x1": cols[0]["x"] - 12, "x2": right + 24})
+    return {"spots": out, "used": used, "areas": areas}
 
 
 def overlap(a, b):
@@ -265,11 +279,16 @@ def find_spots(page, page_index):
             k += 1
         return None
 
-    table = table_spots(lines)
+    table = table_spots(lines, W)
     for t in table["spots"]:
         box = box_on_blank(t["kind"], t["x1"], t["x2"], t["base"], t["room"])
-        push({"kind": t["kind"], "role": t["role"], "label": t["label"], "source": "table", "confidence": "likely",
-              "why": t["why"], "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"], "base": js_round(t["base"], 2)})
+        spot = {"kind": t["kind"], "role": t["role"], "label": t["label"], "source": "table", "confidence": "likely",
+                "why": t["why"], "x": box["x"], "y": box["y"], "w": box["w"], "h": box["h"], "base": js_round(t["base"], 2)}
+        if t.get("parts") and t["kind"] == "date":
+            span = t["x2"] - t["x1"]
+            spot["x"], spot["w"] = t["x1"], span
+            spot["parts"] = [[js_round((q[0] - t["x1"]) / span, 4), js_round((q[1] - t["x1"]) / span, 4)] for q in t["parts"]]
+        push(spot)
 
     for li, line in enumerate(lines):
         if table["used"].get(li):
@@ -331,6 +350,9 @@ def find_spots(page, page_index):
     for ln in page.get("lines") or []:
         if any(abs(s["base"] - ln["y"]) < 6 and s["x"] < ln["x2"] and s["x"] + s["w"] > ln["x1"] for s in spots):
             continue
+        # The ruled lines of a signing table are its grid, not blanks of their own.
+        if any(a["y1"] <= ln["y"] <= a["y2"] and ln["x1"] < a["x2"] and ln["x2"] > a["x1"] for a in table["areas"]):
+            continue
         label, best, under = None, 1e9, False
         for line in lines:
             if abs(line["base"] - ln["y"]) > 9:
@@ -391,6 +413,8 @@ def find_spots(page, page_index):
                      "field": f.get("name"), "base": js_round(b["y"] + b["h"], 2),
                      "why": "a %s called \u201c%s\u201d" % ("signature field" if f["type"] == "Sig" else "form field",
                                                                 f.get("name"))})
+        if f.get("filled"):
+            spot["prefilled"] = "text"     # someone has typed into this box already
         push(spot)
 
     for s in spots:

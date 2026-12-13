@@ -633,8 +633,8 @@ var DL = (function () {
     function boxOnBlank(kind, x1, x2, base, room) {
       var width = x2 - x1, d = DEFAULT_SIZE[kind] || DEFAULT_SIZE.text;
       if (kind === 'signature') {
-        // A signature may reach up past the line, but not far into the text above.
-        var h = clamp(Math.min(width * 0.26, (room || 1e9) * 1.4), 20, 40);
+        // A signature may reach up past the line, but stops just under the line of text above.
+        var h = clamp(Math.min(width * 0.26, (room || 1e9) + 1), 16, 40);
         return { x: x1 + 2, w: Math.min(width - 2, h * 4.2), y: base - h + 5, h: h };
       }
       if (kind === 'initials') return { x: x1 + 2, w: Math.min(width - 2, 52), y: base - 17, h: 19 };
@@ -653,11 +653,16 @@ var DL = (function () {
       return null;
     }
 
-    var table = tableSpots(lines);
+    var table = tableSpots(lines, page.W);
     table.spots.forEach(function (t) {
       var box = boxOnBlank(t.kind, t.x1, t.x2, t.base, t.room);
-      push({ kind: t.kind, role: t.role, label: t.label, source: 'table', confidence: 'likely', why: t.why,
-        x: box.x, y: box.y, w: box.w, h: box.h, base: round(t.base, 2) });
+      var spot = { kind: t.kind, role: t.role, label: t.label, source: 'table', confidence: 'likely', why: t.why,
+        x: box.x, y: box.y, w: box.w, h: box.h, base: round(t.base, 2) };
+      if (t.parts && t.kind === 'date') {
+        spot.x = t.x1; spot.w = t.x2 - t.x1;
+        spot.parts = t.parts.map(function (q) { return [round((q[0] - t.x1) / (t.x2 - t.x1), 4), round((q[1] - t.x1) / (t.x2 - t.x1), 4)]; });
+      }
+      push(spot);
     });
 
     lines.forEach(function (line, li) {
@@ -718,6 +723,9 @@ var DL = (function () {
     (page.lines || []).forEach(function (ln) {
       var covered = spots.some(function (s) { return Math.abs(s.base - ln.y) < 6 && s.x < ln.x2 && s.x + s.w > ln.x1; });
       if (covered) return;
+      // The ruled lines of a signing table are its grid, not blanks of their own.
+      var inTable = table.areas.some(function (a) { return ln.y >= a.y1 && ln.y <= a.y2 && ln.x1 < a.x2 && ln.x2 > a.x1; });
+      if (inTable) return;
       var label = null, best = 1e9, under = false;
       lines.forEach(function (line) {
         if (Math.abs(line.base - ln.y) > 9) return;
@@ -769,9 +777,11 @@ var DL = (function () {
         : { x: b.x + 2, y: b.y + Math.max(0, (b.h - 14) / 2), w: Math.max(20, b.w - 4), h: Math.min(14, b.h) };
       // A field replaces any text-based spot it overlaps.
       for (var i = spots.length - 1; i >= 0; i--) if (spots[i].kind !== 'tick' && overlap(spots[i], spot) > 0.25) spots.splice(i, 1);
-      push({ kind: kind, role: role, label: f.name, source: 'field', confidence: 'sure', field: f.name,
+      var fieldSpot = { kind: kind, role: role, label: f.name, source: 'field', confidence: 'sure', field: f.name,
         why: 'a ' + (f.type === 'Sig' ? 'signature field' : 'form field') + ' called \u201c' + f.name + '\u201d',
-        x: spot.x, y: spot.y, w: spot.w, h: spot.h, base: round(b.y + b.h, 2) });
+        x: spot.x, y: spot.y, w: spot.w, h: spot.h, base: round(b.y + b.h, 2) };
+      if (f.filled) fieldSpot.prefilled = 'text';   // someone has typed into this box already
+      push(fieldSpot);
     });
 
     spots.forEach(function (s) { if (s.kind !== 'tick' && writtenIn(s, page.items || [])) s.prefilled = 'text'; });
@@ -845,8 +855,8 @@ var DL = (function () {
    * (Name, Signature, Date) and a row under it for each person, labelled in
    * the first column ("Society president"). Returns {spots, used}.
    */
-  function tableSpots(lines) {
-    var out = [], used = {};
+  function tableSpots(lines, pageW) {
+    var out = [], used = {}, areas = [], right = (pageW || 595) - 24;
     lines.forEach(function (line, li) {
       if (used[li] || blanksInLine(line).blanks.length) return;
       var cols = [];
@@ -856,10 +866,12 @@ var DL = (function () {
         var k = kindOfLabel(t);
         if (k && k !== 'initials' || /^role$/i.test(t)) cols.push({ kind: /^role$/i.test(t) ? null : k, x: it.x, w: it.w, label: t });
       });
+      cols.sort(function (a, b) { return a.x - b.x; });
+      // A first column headed "Position" or "Title" names whose row it is, like "Role".
+      if (cols.length && cols[0].kind === 'text') cols[0].kind = null;
       var kinds = cols.filter(function (c) { return c.kind; });
       if (kinds.length < 2 || !kinds.some(function (c) { return c.kind === 'signature' || c.kind === 'name'; })) return;
-      cols.sort(function (a, b) { return a.x - b.x; });
-      var first = kinds[0].x, rows = 0;
+      var first = kinds[0].x, rows = 0, lastBase = line.base;
       for (var k = li + 1; k < lines.length && rows < 8; k++) {
         var row = lines[k];
         if (row.base - (k === li + 1 ? line.base : lines[k - 1].base) > 60) break;
@@ -871,16 +883,25 @@ var DL = (function () {
         var role = tidyRole(label.split(/\s+/).slice(0, 3).join(' '));
         cols.forEach(function (c, ci) {
           if (!c.kind) return;
-          var next = cols[ci + 1], x2 = next ? next.x - 6 : c.x + Math.max(110, c.w * 3);
-          out.push({ kind: c.kind, role: role, label: label + ': ' + c.label, base: row.base + 1, x1: c.x - 2, x2: x2, room: room,
-            why: 'the \u201c' + c.label + '\u201d column of a table, in the row for \u201c' + label + '\u201d' });
+          var next = cols[ci + 1], x1 = c.x - 2, x2 = Math.min(next ? next.x - 6 : c.x + Math.max(110, c.w * 1.6), right);
+          var t = { kind: c.kind, role: role, label: label + ': ' + c.label, base: row.base + 1, x1: x1, x2: x2, room: room,
+            why: 'the \u201c' + c.label + '\u201d column of a table, in the row for \u201c' + label + '\u201d' };
+          // A blank printed in the cell (a date written __/__/____) is where the mark goes.
+          var inCell = row.items.filter(function (it) { return it.x < x2 && it.x + it.w > x1 + 2; });
+          var blank = inCell.length ? blanksInLine({ items: inCell }).blanks[0] : null;
+          if (blank) { t.x1 = blank.x1; t.x2 = blank.x2; if (blank.parts) t.parts = blank.parts; }
+          out.push(t);
         });
         used[k] = true;
         rows++;
+        lastBase = row.base;
       }
-      if (rows) used[li] = true;
+      if (rows) {
+        used[li] = true;
+        areas.push({ y1: line.base - line.size - 10, y2: lastBase + 12, x1: cols[0].x - 12, x2: right + 24 });
+      }
     });
-    return { spots: out, used: used };
+    return { spots: out, used: used, areas: areas };
   }
 
   /** Share of the smaller box that two boxes have in common (0 to 1). */
@@ -1478,7 +1499,12 @@ var DL = (function () {
   function makeProject(docs, kit, settings, when) {
     return {
       format: 'dotted-line-project', version: 1, saved: localISO(when || new Date()),
-      docs: docs.map(function (d) { return { name: d.name, pdf: toBase64(d.bytes), role: d.role || null, marks: validMarks(d.marks) }; }),
+      docs: docs.map(function (d) {
+        var out = { name: d.name, pdf: toBase64(d.bytes), role: d.role || null, marks: validMarks(d.marks) };
+        var skipped = (d.spots || []).filter(function (sp) { return sp.skip; }).map(function (sp) { return sp.id; });
+        if (skipped.length) out.skipped = skipped;
+        return out;
+      }),
       kit: kit || null, settings: settings || null
     };
   }
@@ -1490,7 +1516,8 @@ var DL = (function () {
     var docs = (Array.isArray(obj.docs) ? obj.docs : []).map(function (d, i) {
       var bytes = typeof d.pdf === 'string' ? fromBase64(d.pdf) : new Uint8Array(0);
       if (sniff(bytes) !== 'pdf') { problems.push('Document ' + (i + 1) + ' in the session is not a readable PDF and was skipped.'); return null; }
-      return { name: String(d.name || 'document-' + (i + 1) + '.pdf'), bytes: bytes, role: d.role ? String(d.role) : null, marks: validMarks(d.marks) };
+      return { name: String(d.name || 'document-' + (i + 1) + '.pdf'), bytes: bytes, role: d.role ? String(d.role) : null, marks: validMarks(d.marks),
+        skipped: Array.isArray(d.skipped) ? d.skipped.filter(function (x) { return typeof x === 'string'; }) : [] };
     }).filter(Boolean);
     var kit = obj.kit ? validateKit(obj.kit) : null;
     if (kit) problems = problems.concat(kit.problems.filter(function (p) { return !/no signature in this kit/.test(p); }));
@@ -1605,8 +1632,8 @@ var DL = (function () {
   // ------------------------------------------------------------------
 
   /** Flatten form fields one at a time, so one odd field cannot stop the rest. */
-  function flattenForm(PDFLib, doc) {
-    var report = { flattened: 0, removed: 0, failed: [] };
+  function flattenForm(PDFLib, doc, keep) {
+    var report = { flattened: 0, removed: 0, kept: 0, failed: [] };
     var form;
     try { form = doc.getForm(); } catch (e) { report.failed.push('the form itself (' + e.message + ')'); return report; }
     var fields = form.getFields();
@@ -1614,6 +1641,7 @@ var DL = (function () {
     try { form.updateFieldAppearances(); } catch (e) { /* fields keep the look they had */ }
     fields.forEach(function (field) {
       var name = field.getName();
+      if (keep && keep(form, field)) { report.kept++; return; }
       try {
         field.acroField.getWidgets().forEach(function (widget) {
           var page = form.findWidgetPage(widget);
@@ -1894,7 +1922,25 @@ var DL = (function () {
     if (s.flattenForms !== false && meta.signatures.length) {
       notes.push('Form fields were left as they are, because flattening them would remove the existing digital signature.');
     } else if (s.flattenForms !== false) {
-      flatten = flattenForm(PDFLib, doc);
+      // Only the boxes that are filled in (by you now, or by someone before) are fixed in place;
+      // empty ones are left working for whoever signs next.
+      var pagesList = doc.getPages();
+      flatten = flattenForm(PDFLib, doc, function (form, field) {
+        var filled = false;
+        try {
+          if (field.getText) filled = !!String(field.getText() || '').trim();
+          else if (field.isChecked) filled = field.isChecked();
+          else if (field.getSelected) filled = [].concat(field.getSelected() || []).length > 0;
+        } catch (e) { filled = false; }
+        if (filled) return false;
+        var marked = field.acroField.getWidgets().some(function (widget) {
+          var pg = pagesList.indexOf(form.findWidgetPage(widget)), g = plan.geoms[pg];
+          if (pg < 0 || !g) return false;
+          var r = widget.getRectangle(), box = userRectToDisplay([r.x, r.y, r.x + r.width, r.y + r.height], g);
+          return plan.marks.some(function (m) { return m.page === pg && overlap(m, box) > 0.25; });
+        });
+        return !marked;
+      });
       if (flatten.failed.length) notes.push('Some form fields could not be flattened: ' + flatten.failed.join(', ') + '.');
     }
     var pageCount = doc.getPageCount();
@@ -2404,7 +2450,8 @@ var DL = (function () {
   // ------------------------------------------------------------------
 
   function outputName(original, pattern, when) {
-    var base = String(original || 'document').replace(/\.pdf$/i, '');
+    // Signing a signed copy again (a countersignature) keeps its name rather than adding "-signed" twice.
+    var base = String(original || 'document').replace(/\.pdf$/i, '').replace(/[-_ ]signed$/i, '');
     var date = when ? when.getFullYear() + '-' + pad(when.getMonth() + 1, 2) + '-' + pad(when.getDate(), 2) : '';
     var name = String(pattern || '{name}-signed').replace(/\{name\}/g, function () { return base; }).replace(/\{date\}/g, function () { return date; });
     name = name.replace(/[\\/:*?"<>|#&'\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').replace(/^[\s.-]+|[\s.]+$/g, '');

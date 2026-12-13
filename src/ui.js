@@ -230,14 +230,13 @@
     var signedFields = DL.signedFieldNames(doc.bytes);
     doc.record = DL.readRecord(doc.bytes);
     // A file that has been signed or saved over before may already have ink in its places.
-    var looksSigned = !!doc.record || doc.meta.revisions > 1 || doc.meta.signatures.length > 0 || signedFields.length > 0;
     doc.pages = [];
     var n = doc.pdf.numPages, failed = [], unchecked = [];
     for (var i = 0; i < n; i++) {
       try {
         var pgRead = await readPage(doc, i, signedFields, n);
         pgRead.spots = DL.findSpots(pgRead, i);
-        if (pgRead.ink && (looksSigned || !pgRead.hasText || pgRead.spots.some(function (s) { return s.prefilled; }))) markInked(pgRead);
+        if (pgRead.ink) markInked(pgRead);
         else if (pgRead.spots.length) unchecked.push(i);
         delete pgRead.ink;
         doc.pages.push(pgRead);
@@ -248,8 +247,9 @@
       doc.progress = (i + 1) / n;
       if (i % 4 === 3) { renderDocProgress(doc); await tick(); }
     }
-    // Someone has typed into this copy already, so look for drawn signatures and initials on the other pages too.
-    if (unchecked.length && doc.pages.some(function (p) { return p.spots && p.spots.some(function (s) { return s.prefilled; }); })) {
+    // Someone has filled in this copy already, so look for drawn signatures and initials on the other pages too.
+    var signedBefore = !!doc.record || doc.meta.revisions > 1 || doc.meta.signatures.length > 0 || signedFields.length > 0;
+    if (unchecked.length && (signedBefore || doc.pages.some(function (p) { return p.spots && p.spots.some(function (s) { return s.prefilled; }); }))) {
       for (var u = 0; u < unchecked.length; u++) {
         var up = doc.pages[unchecked[u]], uc = await renderPageCanvas(doc, unchecked[u], 2);
         up.ink = { grey: greyOf(uc), w: uc.width, h: uc.height, scale: 2 };
@@ -277,13 +277,12 @@
     if (doc.record) {
       var chain = DL.recordChain(doc.record), latest = chain[0];
       doc.issues.push({ level: 'warn', text: 'It was already signed with Dotted line by ' + listNames(DL.signersOf(doc.record)) + (latest.signedAt ? ', most recently on ' + String(latest.signedAt).slice(0, 10) : '') + '.' +
-        (filledBefore ? ' The ' + plural(filledBefore, 'place') + ' already filled in are left alone.' : '') });
+        (filledBefore ? ' The ' + plural(filledBefore, 'place') + ' already filled in ' + (filledBefore === 1 ? 'is' : 'are') + ' left alone.' : '') });
     } else if (filledBefore) {
-      doc.issues.push({ level: 'ok', text: plural(filledBefore, 'place') + (filledBefore === 1 ? ' is' : ' are') + ' already filled in, so ' + (filledBefore === 1 ? 'it is' : 'they are') + ' left alone. Tap one in step 3 to fill it anyway.' });
+      doc.issues.push({ level: 'ok', text: plural(filledBefore, 'place') + (filledBefore === 1 ? ' is' : ' are') + ' already filled in, so ' + (filledBefore === 1 ? 'it is' : 'they are') + ' left alone. ' + (TOUCH ? 'Tap' : 'Click') + ' one in step 3 to fill it anyway.' });
     }
     doc.roles = DL.rolesIn(doc.spots);
-    var texts = doc.pages.map(function (p) { return DL.textLines(p.items).map(function (l) { return l.text; }); });
-    doc.role = DL.guessRole(texts, S.kit && S.kit.name, doc.roles);
+    doc.role = guessDocRole(doc);
     doc.marks = DL.marksForSpots(doc.spots, doc.role, S.kit || {});
     doc.fp = DL.formFingerprint(doc.pages, doc.name);
     var hit = S.kit && !doc.restore ? DL.bestTemplate(doc.fp, S.kit.templates) : null;
@@ -293,6 +292,8 @@
       doc.marks = doc.restore.marks.filter(function (m) { return doc.pages[m.page]; }).map(function (m) {
         return DL.newMark(m.kind, m.page, m, m.text ? { text: m.text } : null);
       });
+      doc.roleChosen = true;
+      (doc.restore.skipped || []).forEach(function (id) { doc.spots.forEach(function (sp) { if (sp.id === id) sp.skip = true; }); });
       doc.issues.push({ level: 'ok', text: 'Reopened from your saved session with ' + plural(doc.marks.length, 'mark') + ' where you left them.' });
       delete doc.restore;
     } else if (hit) {
@@ -318,7 +319,8 @@
     var ann = [];
     try { ann = await page.getAnnotations(); } catch (e) { ann = []; }
     var fields = ann.filter(function (a) { return a.fieldType; }).map(function (a) {
-      return { type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g), signed: signedFields.indexOf(a.fieldName) >= 0, checkBox: !!a.checkBox };
+      return { type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g), signed: signedFields.indexOf(a.fieldName) >= 0, checkBox: !!a.checkBox,
+        filled: a.fieldType === 'Tx' && typeof a.fieldValue === 'string' && a.fieldValue.trim() !== '' };
     });
     var hasText = items.length > 3;
     var lines = [];
@@ -396,10 +398,13 @@
     S.outputsStale = true;
     artCache = {};
     if (recall('dotted-line-remember') === 'yes') store('dotted-line-kit', JSON.stringify(S.kit));
+    if (S.kit && S.kit.name !== S.lastName) { S.lastName = S.kit.name; if (!S.editing) reguessRolesSoon(); }
     if (!opts || !opts.quiet) renderKit();
     updateStatus();
     if (S.view === 'place') renderStage();
   }
+
+  var reguessRolesSoon = debounce(reguessRoles, 700);
 
   function openKitBytes(bytes, name) {
     var obj;
@@ -443,7 +448,7 @@
     if (res.kit) { S.kit = res.kit; S.kitIsSample = false; S.padMode.signature = res.kit.signature ? modeOf(res.kit.signature) : 'draw'; S.padMode.initials = res.kit.initialsMark ? modeOf(res.kit.initialsMark) : 'draw'; artCache = {}; }
     else if (S.kitIsSample) useEmptyKit();
     if (res.settings) Object.keys(S.settings).forEach(function (k) { if (res.settings[k] != null && typeof res.settings[k] === typeof S.settings[k]) S.settings[k] = res.settings[k]; });
-    for (var i = 0; i < res.docs.length; i++) await addDoc(res.docs[i].name, res.docs[i].bytes, { restore: { role: res.docs[i].role, marks: res.docs[i].marks } });
+    for (var i = 0; i < res.docs.length; i++) await addDoc(res.docs[i].name, res.docs[i].bytes, { restore: { role: res.docs[i].role, marks: res.docs[i].marks, skipped: res.docs[i].skipped } });
     toast('Reopened ' + plural(res.docs.length, 'document') + ' from ' + name + (res.problems.length ? '. ' + res.problems.join(' ') : '.'), 5200);
     updateStatus();
   }
@@ -563,7 +568,9 @@
     var unknown = doc.spots.filter(function (s) { return s.kind === 'unknown'; }).length;
     var ticks = doc.spots.filter(function (s) { return s.kind === 'tick'; }).length;
     var parts = [];
+    var before = doc.spots.filter(function (s) { return s.prefilled; }).length;
     if (prog.needed) parts.push('<span class="tag ok">' + plural(prog.needed, 'place') + ' to sign, initial or date' + (doc.role ? ' as the ' + esc(doc.role.toLowerCase()) : '') + '.</span>');
+    else if (before) parts.push('<span class="tag ok">Every place' + (doc.role ? ' for the ' + esc(doc.role.toLowerCase()) : '') + ' is already filled in.</span> Nothing is left for you to sign' + (doc.roles.length > 1 ? ' unless you sign as another role (step 3)' : '') + '.');
     else if (unknown) parts.push('<span class="tag warn">' + plural(unknown, 'possible place') + ' to sign: choose what goes on each.</span>');
     else parts.push('<span class="tag warn">No places to sign were found.</span> Add your marks by hand in step 3.');
     if (prog.needed && unknown) parts.push(plural(unknown, 'more line') + ' might be ' + (unknown === 1 ? 'one' : 'some') + ' too.');
@@ -914,8 +921,37 @@
     return [doc.role].concat(Object.keys(doc.assign || {}).filter(function (r) { return doc.assign[r] && r !== doc.role; }));
   }
 
+  /** Whose places are yours: the role printed by your name, but never one whose places are all filled in already. */
+  function guessDocRole(doc) {
+    var texts = doc.pages.map(function (p) { return DL.textLines(p.items).map(function (l) { return l.text; }); });
+    var open = function (r) { return doc.spots.some(function (s) { return s.role === r && !s.prefilled && !s.skip && s.kind !== 'unknown' && s.kind !== 'tick'; }); };
+    var role = DL.guessRole(texts, S.kit && S.kit.name, doc.roles);
+    if (role && !open(role)) {
+      var other = doc.roles.filter(function (r) { return open(r.role) && !/^(witness|office)$/i.test(r.role); })[0];
+      if (other) role = other.role;
+    }
+    return role;
+  }
+
+  /** Your name arrived after the documents (typed in step 2, or a kit opened): look again at whose places are yours. */
+  function reguessRoles() {
+    var changed = [];
+    S.docs.forEach(function (doc) {
+      if (doc.status !== 'ready' || doc.roleChosen || doc.template || !doc.roles.length) return;
+      var role = guessDocRole(doc);
+      if (role === doc.role) return;
+      doc.role = role;
+      if (doc.assign && role) delete doc.assign[role];
+      var manual = doc.marks.filter(function (m) { return !m.spot && !m.auto; });
+      doc.marks = manual.concat(DL.marksForPeople(doc.spots, role, S.kit || {}, doc.assign));
+      changed.push(doc.name + ' (as the ' + String(role).toLowerCase() + ')');
+    });
+    if (changed.length) { S.outputsStale = true; toast('Your name is printed by another role, so these now fill that role\u2019s places: ' + changed.join(', ') + '.', 5200); }
+  }
+
   function changeRole(doc, role) {
     doc.role = role;
+    doc.roleChosen = true;
     if (doc.assign && role) delete doc.assign[role];
     var manual = doc.marks.filter(function (m) { return !m.spot && !m.auto; });
     doc.marks = manual.concat(DL.marksForPeople(doc.spots, role, S.kit || {}, doc.assign));
@@ -933,10 +969,13 @@
       return '<i class="' + (on ? 'on' : '') + '" title="Page ' + (s.page + 1) + ': ' + KIND_LABEL[s.kind] + '"></i>';
     }).join('');
     var head = p.needed ? (p.left ? p.done + ' of ' + p.needed + ' places filled' : 'All ' + p.needed + ' places filled') : plural(doc.marks.length, 'mark') + ' placed';
-    var sub = p.left ? p.left + ' left on ' + (p.pagesLeft.length === 1 ? 'page ' : 'pages ') + DL.rangeText(p.pagesLeft.map(function (x) { return x + 1; })) : p.needed ? 'Ready to save in step 4.' : 'No signing places were found; add marks with the buttons below.';
+    var before = doc.spots.filter(function (s) { return s.prefilled; }).length, block = kitBlock();
+    var sub = p.left ? p.left + ' left on ' + (p.pagesLeft.length === 1 ? 'page ' : 'pages ') + DL.rangeText(p.pagesLeft.map(function (x) { return x + 1; }))
+      : p.needed ? (block || 'Ready to save in step 4.') : before ? 'Every place here is already filled in.' : 'No signing places were found; add marks with the buttons below.';
+    if (!p.needed && !doc.marks.length && before) head = plural(before, 'place') + ' already filled in';
     el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>' +
       (p.left ? '<button type="button" class="btn ink small fill-now" data-act="fill">Fill the ' + plural(p.left, 'place') + ' left</button>' : '');
-    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show places still to fill: tap one to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
+    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show places still to fill: ' + (TOUCH ? 'tap' : 'click') + ' one to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
       var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
@@ -1032,6 +1071,7 @@
     var page = $('#stage .page'); if (!page) return;
     var ov = $('.overlay', page), pg = doc.pages[S.cur.page], ink = S.kit ? S.kit.ink : '#1f2f9e';
     ov.innerHTML = '';
+    $$('.mark-pop', page).forEach(function (p) { if (!p.classList.contains('remember-pop')) p.remove(); });
     page.classList.toggle('adding', !!S.adding);
     doc.spots.filter(function (s) { return s.page === S.cur.page; }).forEach(function (s) {
       var filled = doc.marks.some(function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; });
@@ -1047,7 +1087,7 @@
       b.setAttribute('aria-label', label + ' place on page ' + (s.page + 1) + state + (s.confidence === 'possible' ? ' (possible)' : ''));
       var flagText = quiet ? '' : other ? (s.w >= 90 ? s.role.toUpperCase() : '') : FLAG_LABEL[s.kind];
       b.innerHTML = flagText ? '<span class="flag">' + esc(flagText) + '</span>' : '';
-      b.title = label + (s.prefilled ? ': already filled in, so left alone. Tap to fill it anyway' : s.skip ? ': you chose to leave it empty. Tap to fill it after all' : s.why ? ': found from ' + s.why : '') + (s.kind === 'tick' ? '. Tick boxes are never ticked for you.' : '');
+      b.title = label + (s.prefilled ? ': already filled in, so left alone. ' + (TOUCH ? 'Tap' : 'Click') + ' to fill it anyway' : s.skip ? ': you chose to leave it empty. ' + (TOUCH ? 'Tap' : 'Click') + ' to fill it after all' : s.why ? ': found from ' + s.why : '') + (s.kind === 'tick' ? '. Tick boxes are never ticked for you.' : '');
       ov.appendChild(b);
     });
     doc.marks.filter(function (m) { return m.page === S.cur.page; }).forEach(function (m) {
@@ -1130,7 +1170,7 @@
   }
 
   function showMarkPop(doc) {
-    $$('.mark-pop').forEach(function (p) { p.remove(); });
+    $$('#stage .mark-pop').forEach(function (p) { p.remove(); });
     var m = findMark(doc, S.selected); if (!m || m.page !== S.cur.page) return;
     var page = $('#stage .page'), pg = doc.pages[m.page];
     var pop = document.createElement('div');
@@ -1145,13 +1185,12 @@
     btns.push('<button type="button" data-pop="dup">Duplicate</button>', '<button type="button" class="danger" data-pop="del">Remove</button>');
     if (from && from.kind !== 'tick') btns.push('<button type="button" data-pop="skip">Leave empty: not mine</button>');
     pop.innerHTML = btns.join('') + (from && from.why ? '<p class="why">Found from ' + esc(from.why) + '.</p>' : '');
-    var below = m.y + m.h + 30 < pg.H;
-    pop.style.top = below ? 'calc(' + pct(m.y + m.h, pg.H) + ' + 14px)' : 'calc(' + pct(m.y, pg.H) + ' - 56px)';
     page.appendChild(pop);
-    // Keep it on the page: start under the mark, but slide left when it would spill off the edge.
-    var pw = page.clientWidth, want = m.x / pg.W * pw;
-    pop.style.left = Math.max(4, Math.min(want, pw - pop.offsetWidth - 4)) + 'px';
-    if (!below) pop.style.top = 'calc(' + pct(m.y, pg.H) + ' - ' + (pop.offsetHeight + 10) + 'px)';
+    // Keep it on the page: under the mark if it fits, else above it; slide left rather than spill off the edge.
+    var pw = page.clientWidth, ph = page.clientHeight, popW = pop.offsetWidth, popH = pop.offsetHeight;
+    var under = (m.y + m.h) / pg.H * ph + 12, over = m.y / pg.H * ph - popH - 10;
+    pop.style.top = (under + popH <= ph || over < 0 ? under : over) + 'px';
+    pop.style.left = Math.max(4, Math.min(m.x / pg.W * pw, pw - popW - 4)) + 'px';
     pop.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     var whoSel = $('#mark-who', pop);
     if (whoSel) whoSel.addEventListener('change', function () { if (whoSel.value) m.who = whoSel.value; else delete m.who; S.outputsStale = true; renderOverlay(doc); });
@@ -1161,7 +1200,7 @@
       if (act === 'skip') {
         from.skip = true;
         removeMark(doc, m);
-        toast('Left empty. It no longer counts as one of your places; tap it to fill it after all.');
+        toast('Left empty. It no longer counts as one of your places; ' + (TOUCH ? 'tap' : 'click') + ' it to fill it after all.');
         var se = $('[data-spot="' + from.id + '"]'); if (se) se.focus({ preventScroll: true });
       }
       if (act === 'dup') { var c = DL.newMark(m.kind, m.page, { x: Math.min(pg.W - m.w, m.x + 12), y: Math.min(pg.H - m.h, m.y + 12), w: m.w, h: m.h }, m.text ? { text: m.text } : null); doc.marks.push(c); S.selected = c.id; renderOverlay(doc); renderProgress(doc); }
@@ -1373,7 +1412,7 @@
       '<label class="radio"><input type="radio" name="mode" value="append"' + (s.saveMode === 'append' ? ' checked' : '') + '><span>Add to the end of the original <em class="note">(recommended)</em><br><span class="note">The original bytes stay untouched inside the signed copy, so anyone can prove nothing else was changed.</span></span></label>' +
       '<label class="radio"><input type="radio" name="mode" value="rewrite"' + (s.saveMode === 'rewrite' ? ' checked' : '') + '><span>Write a new, tidy file<br><span class="note">Sometimes smaller. Use it if a website rejects the first kind.</span></span></label></div>' +
       '<div class="opt"><span class="h">Inside the file</span>' +
-      '<label class="radio"><input type="checkbox" data-set="flattenForms"' + (s.flattenForms ? ' checked' : '') + '><span>Flatten form fields<br><span class="note">Fixes what was typed into boxes so it cannot be edited afterwards. Skipped when the file is already digitally signed.</span></span></label>' +
+      '<label class="radio"><input type="checkbox" data-set="flattenForms"' + (s.flattenForms ? ' checked' : '') + '><span>Flatten form fields<br><span class="note">Fixes the boxes you filled so they cannot be edited afterwards; empty boxes for the other side stay fillable. Skipped when the file is already digitally signed.</span></span></label>' +
       '<label class="radio"><input type="checkbox" data-set="embedRecord"' + (s.embedRecord ? ' checked' : '') + '><span>Keep a signing record in the file<br><span class="note">Who signed, when, where each mark is and the original’s fingerprint. Invisible on the page.</span></span></label>' +
       '<label class="radio"><input type="checkbox" data-set="recordPage"' + (s.recordPage ? ' checked' : '') + '><span>Add a signing record page at the end</span></label></div>' +
       '<div class="opt"><span class="h">File names</span><label class="field"><span class="sr">File name pattern</span><select data-set="pattern">' +
@@ -1666,7 +1705,8 @@
   /** Signed copies made in step 4, offered for checking without hunting for the files. */
   function renderCheckOffers() {
     var box = $('#check-offers'); if (!box) return;
-    var made = S.docs.filter(function (d) { return d.status === 'ready' && S.outputs[d.id] && !S.outputs[d.id].error && S.outputs[d.id].bytes; });
+    // Only copies that match the marks as they are now: after a change, step 4 makes them again.
+    var made = S.outputsStale ? [] : S.docs.filter(function (d) { return d.status === 'ready' && d.marks.length && S.outputs[d.id] && !S.outputs[d.id].error && S.outputs[d.id].bytes; });
     box.hidden = !made.length;
     box.innerHTML = made.length ? '<span class="h">Your signed ' + (made.length === 1 ? 'copy' : 'copies') + ':</span>' + made.map(function (d) {
       var out = S.outputs[d.id];
@@ -1835,7 +1875,8 @@
     st('marks', S.kitIsSample ? 'Sample signer' + (more ? ' + ' + more : '') : k.signature ? (k.name ? esc(k.name) : 'Signature ready') + (more ? ' + ' + more : '') : 'Make your signature', !S.kitIsSample && k.signature ? 'done' : !S.kitIsSample ? 'alert' : '');
     var needed = 0, left = 0;
     ready.forEach(function (d) { var p = DL.progress(d.spots, d.marks, d.role); needed += p.needed; left += p.left; });
-    st('place', needed ? (left ? left + ' of ' + needed + ' places left' : 'All ' + needed + ' places filled') : ready.length ? 'Add marks by hand' : '&nbsp;', needed && !left ? 'done' : left ? 'alert' : '');
+    var filledBefore = ready.some(function (d) { return d.spots.some(function (s) { return s.prefilled; }); });
+    st('place', needed ? (left ? left + ' of ' + needed + ' places left' : 'All ' + needed + ' places filled') : ready.length ? (filledBefore ? 'Already filled in' : 'Add marks by hand') : '&nbsp;', needed && !left ? 'done' : left ? 'alert' : '');
     var outs = ready.filter(function (d) { return d.marks.length && S.outputs[d.id] && !S.outputs[d.id].error; }).length;
     var toMake = ready.filter(function (d) { return d.marks.length; }).length;
     st('save', kitBlock() ? 'Needs your signature' : outs && !S.outputsStale ? plural(outs, 'copy', 'copies') + ' ready' : toMake ? plural(toMake, 'copy', 'copies') + ' to make' : '&nbsp;', S.lastDone ? 'done' : '');

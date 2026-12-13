@@ -76,7 +76,8 @@ async function extract(path, password) {
     });
     const ann = await page.getAnnotations();
     const fields = ann.filter(a => a.fieldType).map(a => ({
-      type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g), signed: signed.indexOf(a.fieldName) >= 0, checkBox: !!a.checkBox
+      type: a.fieldType, name: a.fieldName, box: DL.userRectToDisplay(a.rect, g), signed: signed.indexOf(a.fieldName) >= 0, checkBox: !!a.checkBox,
+      filled: a.fieldType === 'Tx' && typeof a.fieldValue === 'string' && a.fieldValue.trim() !== ''
     }));
     pages.push({ g: g, W: g.W, H: g.H, items: items, fields: fields, lines: [], hasText: items.length > 3 });
   }

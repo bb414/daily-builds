@@ -122,10 +122,14 @@ test('form fields are flattened under the marks; the original stays intact', asy
   const { bytes, plan: p } = await plan('sponsorship-agreement.pdf', 'Society');
   assert.deepEqual(p.marks.map(m => m.kind).sort(), ['date', 'name', 'signature', 'text']);
   const res = await DL.signPdf(PDFLib, bytes, p, helpers);
-  assert.equal(res.flatten.flattened, 8);
+  // The society's four boxes are fixed in place; the sponsor's four stay empty and working for them.
+  assert.equal(res.flatten.flattened, 4);
+  assert.equal(res.flatten.kept, 4);
   assert.ok(DL.startsWithBytes(res.bytes, bytes));
   const back = await PDFLib.PDFDocument.load(res.bytes);
-  assert.equal(back.getForm().getFields().length, 0);
+  assert.deepEqual(back.getForm().getFields().map(f => f.getName()).sort(), ['sponsor_date', 'sponsor_name', 'sponsor_position', 'sponsor_signature']);
+  const again = (await readPdf(res.bytes)).flatMap((pg, i) => DL.findSpots(pg, i));
+  assert.deepEqual(again.filter(s => !s.prefilled).map(s => s.role + ':' + s.kind).sort(), ['Sponsor:date', 'Sponsor:name', 'Sponsor:signature', 'Sponsor:text']);
   const file = tmpWrite('sponsor.pdf', res.bytes);
   qpdfOk(file);
   const text = (await readPdf(res.bytes))[2].items.map(i => i.str).join(' ');

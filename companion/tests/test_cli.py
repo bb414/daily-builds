@@ -15,7 +15,7 @@ class SpotsCommandTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("tenancy-agreement.pdf: 7 pages, 20 places to sign", out)
         self.assertIn("Roles named: Landlord (10 places), Tenant (10 places)", out)
-        self.assertRegex(out, r"7\s+signature\s+Tenant\s+Signature:\s+likely\s+120, 150.9, 168, 40")
+        self.assertRegex(out, r"7\s+signature\s+Tenant\s+Signature:\s+likely\s+120, 155.9, 147, 35")
 
     def test_one_role_as_json(self):
         code, out, _ = support.run_cli("spots", support.sample("sponsorship-agreement.pdf"), "--role", "sponsor",

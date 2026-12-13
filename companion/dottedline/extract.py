@@ -483,8 +483,10 @@ def read_fields(page, g, signed_names):
         signed = ft == "/Sig" and (name in signed_names or inherited(widget, "/V") is not None)
         flags = int(resolve(inherited(widget, "/Ff")) or 0)
         check_box = ft == "/Btn" and not flags & (1 << 15 | 1 << 16)   # not a radio button or a push button
+        value = resolve(inherited(widget, "/V"))
+        filled = ft == "/Tx" and isinstance(value, str) and bool(value.strip(JS_SPACE_CHARS))
         fields.append({"type": str(ft)[1:], "name": name, "signed": signed, "annot": index, "checkBox": check_box,
-                       "box": user_rect_to_display([float(v) for v in rect], g)})
+                       "box": user_rect_to_display([float(v) for v in rect], g), "filled": filled})
     return fields
 
 

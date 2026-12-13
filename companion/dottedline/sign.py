@@ -91,7 +91,8 @@ class Outcome:
 
 def output_name(original, pattern=None, when=None):
     """'Lease.pdf' -> 'Lease-signed.pdf', made safe for any file system (as the app's outputName)."""
-    base = re.sub(r"\.pdf\Z", "", str(original or "document"), flags=re.I)
+    # Signing a signed copy again (a countersignature) keeps its name rather than adding "-signed" twice.
+    base = re.sub(r"[-_ ]signed\Z", "", re.sub(r"\.pdf\Z", "", str(original or "document"), flags=re.I), flags=re.I)
     date = "%04d-%02d-%02d" % (when.year, when.month, when.day) if when else ""
     name = str(pattern or "{name}-signed").replace("{name}", base).replace("{date}", date)
     name = re.sub(r"[\\/:*?\"<>|#&'\x00-\x1f]+", "-", name)
@@ -228,7 +229,9 @@ def plan_marks(pages, kit, role=None, initial_every_page=False, file_name=None, 
                   "the other role is a witness, who signs for someone else" if chosen else "")
     assignments = people_for(kit, also, roles)
     marks = marks_for_people(spots, chosen, kit, assignments)
-    hit = best_template(form_fingerprint(pages, file_name), kit.get("templates")) if not role else None
+    hit = best_template(form_fingerprint(pages, file_name), kit.get("templates"))
+    if hit and role and hit["template"]["role"] and hit["template"]["role"].lower() != chosen.lower():
+        hit = None             # the saved form was for another role than the one asked for
     if hit:
         marks = apply_template(hit["template"], pages)
         if hit["template"]["role"] and any(r["role"] == hit["template"]["role"] for r in roles):
@@ -467,6 +470,9 @@ def sign_bytes(raw, name, kit, options):
     if not plan["marks"]:
         if scans and len(scans) == len(pages):
             raise SignProblem(SCAN_NOTE)
+        if before and not prog["needed"]:
+            raise AlreadySigned("every place%s is already filled in, so there is nothing to sign."
+                                % (" for the " + plan["role"] if plan["role"] else ""))
         raise SignProblem("No places to sign were found%s. Open it in the browser app to place your marks by hand."
                           % (" for the " + plan["role"] if plan["role"] else ""))
     when = options.when or datetime.now()

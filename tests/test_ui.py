@@ -397,6 +397,29 @@ class AppTest(unittest.TestCase):
         self.assertIn("All 9 places filled", page.inner_text("#progress"))
         self.assert_clean(page)
 
+    def test_your_role_follows_your_name_and_popovers_close(self):
+        page = self.open()
+        page.set_input_files("#file-docs", os.path.join(ROOT, "samples", "tenancy-agreement.pdf"))
+        page.wait_for_function("window.DottedLine.state.docs.length === 1 && window.DottedLine.state.docs[0].status === 'ready'", timeout=60000)
+        before = page.evaluate("window.DottedLine.state.docs[0].role")
+        self.view(page, "marks")
+        page.fill("#k-name", "Alex Morgan")
+        page.wait_for_function("window.DottedLine.state.docs[0].role === 'Tenant'", timeout=5000)
+        self.assertNotEqual(before, "Tenant", "with no name yet, the tenant was not the first guess")
+        self.view(page, "place")
+        page.click("#thumbs [data-page='6']")
+        mid = page.evaluate("window.DottedLine.state.docs[0].marks.filter(m => m.page === 6 && m.kind === 'date')[0].id")
+        page.click("[data-mark='%s']" % mid)
+        page.wait_for_selector("#stage .mark-pop")
+        page.keyboard.press("Escape")
+        page.wait_for_function("!document.querySelector('#stage .mark-pop')", timeout=3000)
+        # A mark near the foot of the page opens its popover above it, inside the page.
+        low = page.evaluate("window.DottedLine.state.docs[0].marks.filter(m => m.page === 6 && m.kind === 'initials')[0].id")
+        page.click("[data-mark='%s']" % low)
+        box, pop = page.locator("#stage .page").bounding_box(), page.locator("#stage .mark-pop").bounding_box()
+        self.assertLessEqual(pop["y"] + pop["height"], box["y"] + box["height"] + 1)
+        self.assert_clean(page)
+
     def test_check_a_copy_signed_here(self):
         page = self.open()
         self.view(page, "save")
