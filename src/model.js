@@ -1844,6 +1844,221 @@ var DL = (function () {
     });
   }
 
+  // ------------------------------------------------------------------
+  // Pairing pages, and lining up a copy that was printed and scanned
+  // ------------------------------------------------------------------
+
+  /** The words of a page as a set-like list, for telling pages apart. */
+  function pageWords(items) {
+    var seen = {}, out = [];
+    (items || []).forEach(function (it) {
+      String(it.str).toLowerCase().split(/[^a-z0-9À-ɏ£$€]+/).forEach(function (w) {
+        if (w.length > 1 && !seen[w]) { seen[w] = true; out.push(w); }
+      });
+    });
+    return out;
+  }
+
+  function wordSimilarity(a, b) {
+    if (!a.length || !b.length) return null;
+    var setB = {}, common = 0;
+    b.forEach(function (w) { setB[w] = true; });
+    a.forEach(function (w) { if (setB[w]) common++; });
+    return common / (a.length + b.length - common);
+  }
+
+  /**
+   * Pair the pages of two copies by their wording, so a page added or taken
+   * out in the middle does not throw off every page after it.
+   * Returns [{a, b, sim}] where a or b is null for a page only one copy has.
+   */
+  function alignPages(wordsA, wordsB) {
+    var n = wordsA.length, m = wordsB.length, i, j;
+    var sim = [], score = [], move = [];
+    for (i = 0; i < n; i++) { sim.push([]); for (j = 0; j < m; j++) {
+      var s = wordSimilarity(wordsA[i], wordsB[j]);
+      // Pages with no words (scans) pair up by position.
+      sim[i].push(s == null ? (i === j || (n === m) ? 0.5 : 0.3) : s);
+    } }
+    for (i = 0; i <= n; i++) { score.push(new Float64Array(m + 1)); move.push(new Uint8Array(m + 1)); }
+    for (i = 1; i <= n; i++) move[i][0] = 1;
+    for (j = 1; j <= m; j++) move[0][j] = 2;
+    for (i = 1; i <= n; i++) for (j = 1; j <= m; j++) {
+      var best = score[i - 1][j], mv = 1;
+      if (score[i][j - 1] > best) { best = score[i][j - 1]; mv = 2; }
+      var sij = sim[i - 1][j - 1];
+      if (sij >= 0.3 && score[i - 1][j - 1] + sij >= best) { best = score[i - 1][j - 1] + sij; mv = 3; }
+      score[i][j] = best; move[i][j] = mv;
+    }
+    var out = [];
+    i = n; j = m;
+    while (i > 0 || j > 0) {
+      var mvv = move[i][j];
+      if (mvv === 3) { out.push({ a: i - 1, b: j - 1, sim: round(sim[i - 1][j - 1], 3) }); i--; j--; }
+      else if (mvv === 1) { out.push({ a: i - 1, b: null, sim: 0 }); i--; }
+      else { out.push({ a: null, b: j - 1, sim: 0 }); j--; }
+    }
+    return out.reverse();
+  }
+
+  /** Dark pixels of a greyscale picture (one byte per pixel). */
+  function inkMask(grey, w, h, cut) {
+    cut = cut || 128;
+    var m = new Uint8Array(w * h);
+    for (var i = 0; i < w * h; i++) if (grey[i] < cut) m[i] = 1;
+    return m;
+  }
+
+  function inkPoints(mask, w, h, limit) {
+    var total = 0, i;
+    for (i = 0; i < mask.length; i++) total += mask[i];
+    var step = Math.max(1, Math.floor(total / (limit || 40000))), pts = [], k = 0;
+    for (i = 0; i < mask.length; i++) if (mask[i] && (k++ % step === 0)) pts.push(i % w, Math.floor(i / w));
+    return pts;
+  }
+
+  /**
+   * How far a scanned page is turned, in degrees: the angle at which its rows
+   * of ink line up best (the rows' totals vary most when text lines are level).
+   */
+  function skewAngle(mask, w, h) {
+    var pts = inkPoints(mask, w, h, 30000), best = 0, bestVar = -1;
+    if (pts.length < 40) return 0;
+    var cx = w / 2, cy = h / 2;
+    for (var t = -30; t <= 30; t++) {
+      var a = t / 10 * Math.PI / 180, sn = Math.sin(a), cs = Math.cos(a);
+      var rows = new Float64Array(h + 2 * w), off = w;
+      for (var i = 0; i < pts.length; i += 2) {
+        var x = pts[i] - cx, y = pts[i + 1] - cy;
+        var r = Math.round(x * sn + y * cs + cy) + off;
+        if (r >= 0 && r < rows.length) rows[r]++;
+      }
+      var sum = 0, sq = 0;
+      for (var k = 0; k < rows.length; k++) { sum += rows[k]; sq += rows[k] * rows[k]; }
+      var v = sq / rows.length - Math.pow(sum / rows.length, 2);
+      if (v > bestVar + 1e-9) { bestVar = v; best = t / 10; }
+    }
+    return best;
+  }
+
+  function levelPoints(mask, w, h, angle) {
+    // Turning by the skew angle is what levels the rows in skewAngle.
+    var pts = inkPoints(mask, w, h, 40000), out = [];
+    var a = angle * Math.PI / 180, sn = Math.sin(a), cs = Math.cos(a), cx = w / 2, cy = h / 2;
+    for (var i = 0; i < pts.length; i += 2) {
+      var x = pts[i] - cx, y = pts[i + 1] - cy;
+      out.push(x * cs - y * sn + cx, x * sn + y * cs + cy);
+    }
+    return out;
+  }
+
+  function profile(pts, axis, scale, n) {
+    var p = new Float64Array(n);
+    for (var i = axis; i < pts.length; i += 2) {
+      var k = Math.round(pts[i] * scale);
+      if (k >= 1 && k < n - 1) { p[k - 1] += 0.5; p[k] += 1; p[k + 1] += 0.5; }
+    }
+    return p;
+  }
+
+  /** The shift of b against a that lines up their ink best, and how well (0 to 1). */
+  function bestShift(a, b, range) {
+    var na = 0, nb = 0, i, best = -1, at = 0;
+    for (i = 0; i < a.length; i++) na += a[i] * a[i];
+    for (i = 0; i < b.length; i++) nb += b[i] * b[i];
+    var norm = Math.sqrt(na * nb) || 1;
+    for (var d = -range; d <= range; d++) {
+      var sum = 0;
+      for (i = Math.max(0, d); i < Math.min(a.length, b.length + d); i++) sum += a[i] * b[i - d];
+      if (sum > best) { best = sum; at = d; }
+    }
+    return { shift: at, score: best / norm };
+  }
+
+  /**
+   * Line up page B (a scan) with page A: B's turn, its size against A's and
+   * its shift. Each page is first turned level; then the rows and columns of
+   * ink are matched at sizes from 80% to 125%, which is not thrown by a
+   * signature added at the edge. Returns a mapping from A's pixels to B's.
+   */
+  function alignScan(maskA, wA, hA, maskB, wB, hB) {
+    var angA = skewAngle(maskA, wA, hA), angB = skewAngle(maskB, wB, hB);
+    var pa = levelPoints(maskA, wA, hA, angA), pb = levelPoints(maskB, wB, hB, angB);
+    if (pa.length < 80 || pb.length < 80) return null;
+    var rowsA = profile(pa, 1, 1, hA), colsA = profile(pa, 0, 1, wA);
+    var range = Math.round(Math.max(wA, hA) * 0.15), best = null;
+    for (var k = 0; k <= 45; k++) {
+      var sc = 0.8 + k * 0.01;
+      var ry = bestShift(rowsA, profile(pb, 1, sc, hA), range), rx = bestShift(colsA, profile(pb, 0, sc, wA), range);
+      var score = ry.score + rx.score;
+      if (!best || score > best.score) best = { score: score, scale: sc, dx: rx.shift, dy: ry.shift };
+    }
+    var map = { angA: angA, angB: angB, scale: best.scale, dx: best.dx, dy: best.dy, wA: wA, hA: hA, wB: wB, hB: hB };
+    // Fine-tune the shift by a pixel or two where the most ink overlaps.
+    var top = -1, bdx = 0, bdy = 0, probe = inkPoints(maskA, wA, hA, 6000);
+    for (var ox = -3; ox <= 3; ox++) for (var oy = -3; oy <= 3; oy++) {
+      var t = { angA: angA, angB: angB, scale: best.scale, dx: map.dx + ox, dy: map.dy + oy, wA: wA, hA: hA, wB: wB, hB: hB }, hit = 0;
+      for (var i = 0; i < probe.length; i += 2) {
+        var b = mapAtoB(t, probe[i], probe[i + 1]);
+        var bx = Math.round(b[0]), by = Math.round(b[1]);
+        if (bx >= 0 && by >= 0 && bx < wB && by < hB && maskB[by * wB + bx]) hit++;
+      }
+      if (hit > top) { top = hit; bdx = ox; bdy = oy; }
+    }
+    map.dx += bdx; map.dy += bdy;
+    map.overlap = round(top / Math.max(1, probe.length / 2), 3);
+    return map;
+  }
+
+  /** Where pixel (x, y) of page A falls on page B, given an alignment. */
+  function mapAtoB(t, x, y) {
+    // A pixel to A levelled.
+    var a = t.angA * Math.PI / 180, cxA = t.wA / 2, cyA = t.hA / 2;
+    var ux = (x - cxA) * Math.cos(a) - (y - cyA) * Math.sin(a) + cxA, uy = (x - cxA) * Math.sin(a) + (y - cyA) * Math.cos(a) + cyA;
+    // Levelled A to levelled B.
+    var vx = (ux - t.dx) / t.scale, vy = (uy - t.dy) / t.scale;
+    // Levelled B back to B's own (turned) pixels.
+    var b = -t.angB * Math.PI / 180, cxB = t.wB / 2, cyB = t.hB / 2;
+    return [(vx - cxB) * Math.cos(b) - (vy - cyB) * Math.sin(b) + cxB, (vx - cxB) * Math.sin(b) + (vy - cyB) * Math.cos(b) + cyB];
+  }
+
+  function grow(mask, w, h, r) {
+    var tmp = new Uint8Array(w * h), out = new Uint8Array(w * h), x, y, k;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (!mask[y * w + x]) continue;
+      for (k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) tmp[y * w + k] = 1;
+    }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (!tmp[y * w + x]) continue;
+      for (k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) out[k * w + x] = 1;
+    }
+    return out;
+  }
+
+  /**
+   * Compare a scanned copy (B) with the original (A) ink for ink, once lined
+   * up: what B adds and what of A is missing from B, as boxes in A's pixels.
+   */
+  function scanDifferences(maskA, wA, hA, maskB, wB, hB, t, opts) {
+    opts = opts || {};
+    var r = opts.grow == null ? 2 : opts.grow, warped = new Uint8Array(wA * hA);
+    for (var y = 0; y < hA; y++) for (var x = 0; x < wA; x++) {
+      var b = mapAtoB(t, x, y), bx = Math.round(b[0]), by = Math.round(b[1]);
+      if (bx >= 0 && by >= 0 && bx < wB && by < hB && maskB[by * wB + bx]) warped[y * wA + x] = 1;
+    }
+    var nearA = grow(maskA, wA, hA, r), nearB = grow(warped, wA, hA, r);
+    var added = new Uint8Array(wA * hA), missing = new Uint8Array(wA * hA);
+    for (var i = 0; i < wA * hA; i++) {
+      if (warped[i] && !nearA[i]) added[i] = 1;
+      if (maskA[i] && !nearB[i]) missing[i] = 1;
+    }
+    var min = opts.minPixels || 30;
+    return {
+      added: changeRegions(added, wA, hA, 6, min),
+      missing: changeRegions(missing, wA, hA, 6, min)
+    };
+  }
+
   /** Is a box inside (or mostly over) one of the signing places? */
   function inSpots(box, spots, slack) {
     slack = slack == null ? 6 : slack;
@@ -1871,9 +2086,13 @@ var DL = (function () {
     }
     if (input.pagesA !== input.pagesB) {
       out.level = 'alert';
-      out.points.push('The copy has ' + input.pagesB + ' pages; the original has ' + input.pagesA + '.');
+      out.points.push('The copy has ' + input.pagesB + ' pages; the original has ' + input.pagesA + '.' +
+        (input.extraPages || input.missingPages ? ' Pages were paired up by their wording before comparing.' : ''));
     }
+    (input.extraPages || []).forEach(function (n) { out.flagged.push({ page: n, kind: 'new-page' }); });
+    (input.missingPages || []).forEach(function (n) { out.flagged.push({ page: n, kind: 'lost-page' }); });
     input.pages.forEach(function (p) {
+      (p.missing || []).forEach(function (r) { out.flagged.push({ page: p.index, kind: 'missing', region: r }); });
       p.textChanges.forEach(function (c) {
         var expected = c.type === 'added' && inSpots(c.box, p.spots);
         if (expected) { out.filled++; return; }
@@ -1882,12 +2101,16 @@ var DL = (function () {
       p.regions.forEach(function (r) {
         if (inSpots(r, p.spots)) { out.filled++; return; }
         var explained = p.textChanges.some(function (c) { return overlap(c.box, r) > 0.2; });
-        if (!explained) out.flagged.push({ page: p.index, kind: 'drawing', region: r });
+        // On a scan, new ink outside the places may be changed wording, so it counts for more.
+        if (!explained) out.flagged.push({ page: p.index, kind: p.scan ? 'added-ink' : 'drawing', region: r });
       });
     });
     var textFlags = out.flagged.filter(function (f) { return f.kind === 'text'; });
     var drawFlags = out.flagged.filter(function (f) { return f.kind === 'drawing'; });
-    if (textFlags.length) out.level = 'alert';
+    var pageFlags = out.flagged.filter(function (f) { return f.kind === 'new-page' || f.kind === 'lost-page'; });
+    var missFlags = out.flagged.filter(function (f) { return f.kind === 'missing'; });
+    var inkFlags = out.flagged.filter(function (f) { return f.kind === 'added-ink'; });
+    if (textFlags.length || pageFlags.length || missFlags.length || inkFlags.length) out.level = 'alert';
     else if (drawFlags.length && out.level === 'ok') out.level = 'look';
     if (input.prefix) out.points.push('Your original is inside this copy byte for byte; the copy adds ' + input.prefix.updates + ' update' + (input.prefix.updates === 1 ? '' : 's') + ' on top.');
     if (out.level === 'alert' && textFlags.length) {
@@ -1896,6 +2119,17 @@ var DL = (function () {
         : c.type === 'added' ? 'Words were added on page ' + (f.page + 1) + ': \u201c' + clip(c.after) + '\u201d.'
           : 'Words were removed on page ' + (f.page + 1) + ': \u201c' + clip(c.before) + '\u201d.';
       if (textFlags.length > 1) out.headline += ' There ' + (textFlags.length === 2 ? 'is 1 more change' : 'are ' + (textFlags.length - 1) + ' more changes') + ' to the wording.';
+    } else if (pageFlags.length) {
+      var pf = pageFlags[0];
+      out.headline = pf.kind === 'new-page' ? 'Page ' + (pf.page + 1) + ' of the copy is not in your original.' : 'Page ' + (pf.page + 1) + ' of your original is missing from the copy.';
+      if (pageFlags.length > 1) out.headline += ' ' + (pageFlags.length - 1) + ' more page' + (pageFlags.length === 2 ? '' : 's') + ' differ too.';
+    } else if (missFlags.length || inkFlags.length) {
+      var both = missFlags.concat(inkFlags);
+      out.headline = (missFlags.length ? 'Part of your original is missing from' : 'Something was added outside the signing places on') + ' ' +
+        pagesText(unique(both.map(function (f3) { return f3.page + 1; }))) + ' of the scanned copy. Read the marked ' + (both.length === 1 ? 'area' : 'areas') +
+        ': on a scan, changed wording shows up this way.';
+    } else if (missFlags.length) {
+      out.headline = 'Part of ' + pagesText(unique(missFlags.map(function (f2) { return f2.page + 1; }))) + ' of your original is missing from the copy. Look closely at the marked ' + (missFlags.length === 1 ? 'area' : 'areas') + '.';
     } else if (out.level === 'alert') {
       out.headline = 'The number of pages has changed.';
     } else if (out.level === 'look') {
@@ -1978,6 +2212,8 @@ var DL = (function () {
     earlierRevision: earlierRevision, incrementalSave: incrementalSave,
     diffMask: diffMask, changeRegions: changeRegions, wordsOf: wordsOf, diffWords: diffWords, groupChanges: groupChanges,
     inSpots: inSpots, checkVerdict: checkVerdict, sameShare: sameShare,
+    pageWords: pageWords, wordSimilarity: wordSimilarity, alignPages: alignPages,
+    inkMask: inkMask, skewAngle: skewAngle, alignScan: alignScan, mapAtoB: mapAtoB, scanDifferences: scanDifferences,
     outputName: outputName, humanBytes: humanBytes
   };
 })();

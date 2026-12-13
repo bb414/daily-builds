@@ -1395,6 +1395,50 @@
     return side;
   }
 
+  function greyOf(canvas) {
+    var d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data, g = new Uint8Array(canvas.width * canvas.height);
+    for (var k = 0; k < g.length; k++) g[k] = (d[k * 4] * 299 + d[k * 4 + 1] * 587 + d[k * 4 + 2] * 114) / 1000;
+    return g;
+  }
+
+  /** Compare two pages that both have text: word by word and pixel by pixel. */
+  async function compareTyped(a, b, i, j, entry, shares) {
+    var pa = a.pages[i], pb = b.pages[j], scale = 1.2;
+    var ca = await renderPageCanvas({ pdf: a.pdf }, i, scale);
+    var cb = await renderPageCanvas({ pdf: b.pdf }, j, scale * pa.W / pb.W);
+    var w = Math.min(ca.width, cb.width), h = Math.min(ca.height, cb.height);
+    var da = ca.getContext('2d').getImageData(0, 0, w, h).data, db = cb.getContext('2d').getImageData(0, 0, w, h).data;
+    var diff = DL.diffMask(da, db, w, h);
+    var regions = DL.changeRegions(diff.mask, w, h, 6, 8).map(function (r) { return { x: r.x / scale, y: r.y / scale, w: r.w / scale, h: r.h / scale, pixels: r.pixels }; });
+    entry.remade = diff.changed / (w * h) > 0.08;
+    entry.regions = entry.remade ? [] : regions;
+    var ratio = pa.W / pb.W;
+    var itemsB = pb.items.map(function (it) { return { str: it.str, x: it.x * ratio, base: it.base * ratio, size: it.size * ratio, w: it.w * ratio }; });
+    var ops = DL.diffWords(DL.wordsOf(pa.items), DL.wordsOf(itemsB));
+    entry.textChanges = DL.groupChanges(ops);
+    shares.push(DL.sameShare(ops));
+    ca.width = cb.width = 1;
+  }
+
+  /** Compare pages when either is a scan: line the scan up, then compare ink for ink. */
+  async function compareScanned(a, b, i, j, entry) {
+    var pa = a.pages[i], pb = b.pages[j], scale = 2;
+    var ca = await renderPageCanvas({ pdf: a.pdf }, i, scale);
+    var cb = await renderPageCanvas({ pdf: b.pdf }, j, scale * pa.W / pb.W);
+    var ma = DL.inkMask(greyOf(ca), ca.width, ca.height, 140), mb = DL.inkMask(greyOf(cb), cb.width, cb.height, 140);
+    var t = DL.alignScan(ma, ca.width, ca.height, mb, cb.width, cb.height);
+    entry.textChanges = [];
+    entry.regions = []; entry.missing = [];
+    if (!t || t.overlap < 0.55) { entry.unaligned = true; ca.width = cb.width = 1; return; }
+    var d = DL.scanDifferences(ma, ca.width, ca.height, mb, cb.width, cb.height, t, { minPixels: 110, grow: 3 });
+    var pt = function (r) { return { x: r.x / scale, y: r.y / scale, w: r.w / scale, h: r.h / scale, pixels: r.pixels }; };
+    entry.regions = d.added.map(pt);
+    entry.missing = d.missing.map(pt);
+    entry.scan = { turn: DL.round(t.angB - t.angA, 1), size: Math.round(100 / t.scale), overlap: t.overlap };
+    entry.map = { t: t, sa: scale, sb: scale * pa.W / pb.W };
+    ca.width = cb.width = 1;
+  }
+
   async function runCheck() {
     var a = S.check.a, b = S.check.b;
     renderSlots();
@@ -1404,37 +1448,30 @@
     if (prefix) res.prefix = { updates: Math.max(1, DL.inspectPdfBytes(b.bytes.subarray(a.bytes.length)).revisions || 1) };
     res.record = DL.readRecord(b.bytes);
     res.bothText = a.hasText && b.hasText;
-    var n = Math.min(a.pages.length, b.pages.length), shares = [];
-    for (var i = 0; i < n; i++) {
-      var pa = a.pages[i], pb = b.pages[i];
-      var scale = 1.2;
-      var ca = await renderPageCanvas({ pdf: a.pdf }, i, scale);
-      var cb = await renderPageCanvas({ pdf: b.pdf }, i, scale * pa.W / pb.W);
-      var w = Math.min(ca.width, cb.width), h = Math.min(ca.height, cb.height);
-      var da = ca.getContext('2d').getImageData(0, 0, w, h).data, db = cb.getContext('2d').getImageData(0, 0, w, h).data;
-      var diff = DL.diffMask(da, db, w, h);
-      var regions = DL.changeRegions(diff.mask, w, h, 6, 8).map(function (r) { return { x: r.x / scale, y: r.y / scale, w: r.w / scale, h: r.h / scale, pixels: r.pixels }; });
-      var remade = diff.changed / (w * h) > 0.08;
-      var textChanges = [];
-      if (pa.hasText && pb.hasText) {
-        var ratio = pa.W / pb.W;
-        var itemsB = pb.items.map(function (it) { return { str: it.str, x: it.x * ratio, base: it.base * ratio, size: it.size * ratio, w: it.w * ratio }; });
-        var ops = DL.diffWords(DL.wordsOf(pa.items), DL.wordsOf(itemsB));
-        textChanges = DL.groupChanges(ops);
-        shares.push(DL.sameShare(ops));
-      }
-      var spots = a.spots.filter(function (s) { return s.page === i; });
-      res.pages.push({ index: i, regions: remade ? [] : regions, textChanges: textChanges, spots: spots, remade: remade, W: pa.W, H: pa.H });
-      ca.width = cb.width = 1;
+    // Pair the pages by their wording first, so an added page does not throw off the rest.
+    var pairs = DL.alignPages(a.pages.map(function (p) { return DL.pageWords(p.items); }), b.pages.map(function (p) { return DL.pageWords(p.items); }));
+    res.extraPages = pairs.filter(function (p) { return p.a == null; }).map(function (p) { return p.b; });
+    res.missingPages = pairs.filter(function (p) { return p.b == null; }).map(function (p) { return p.a; });
+    var shares = [];
+    for (var k = 0; k < pairs.length; k++) {
+      var pr = pairs[k];
+      if (pr.a == null || pr.b == null) continue;
+      var pa = a.pages[pr.a], pb = b.pages[pr.b];
+      var entry = { index: pr.a, bIndex: pr.b, spots: a.spots.filter(function (s) { return s.page === pr.a; }), W: pa.W, H: pa.H };
+      if (pa.hasText && pb.hasText) await compareTyped(a, b, pr.a, pr.b, entry, shares);
+      else await compareScanned(a, b, pr.a, pr.b, entry);
+      res.pages.push(entry);
       await tick();
     }
     var share = shares.length ? shares.reduce(function (x, y) { return x + y; }, 0) / shares.length : 1;
     if (share < 0.5) res.different = Math.max(0.01, share);
     res.verdict = DL.checkVerdict(res);
     res.remade = res.pages.filter(function (p) { return p.remade; }).map(function (p) { return p.index + 1; });
+    res.scanned = res.pages.filter(function (p) { return p.scan; });
+    res.unaligned = res.pages.filter(function (p) { return p.unaligned; }).map(function (p) { return p.index + 1; });
     S.check.result = res;
-    var firstHot = res.verdict.flagged.length ? res.verdict.flagged[0].page : 0;
-    S.check.page = firstHot;
+    var hot = res.verdict.flagged.filter(function (f) { return f.kind !== 'new-page'; })[0];
+    S.check.page = hot ? hot.page : res.pages.length ? res.pages[0].index : 0;
     renderVerdict();
     updateStatus();
   }
@@ -1466,7 +1503,11 @@
       lines.push('Changes to look at:');
       flagged.forEach(function (f) {
         if (f.kind === 'text') lines.push('- Page ' + (f.page + 1) + ': ' + (f.change.type === 'changed' ? '"' + f.change.before + '" became "' + f.change.after + '"' : f.change.type === 'added' ? 'added "' + f.change.after + '"' : 'removed "' + f.change.before + '"') + (f.change.lead || f.change.tail ? ' (in "...' + [f.change.lead, f.change.after || f.change.before, f.change.tail].filter(Boolean).join(' ') + '...")' : ''));
-        else lines.push('- Page ' + (f.page + 1) + ': something drawn outside the signing places');
+        else if (f.kind === 'new-page') lines.push('- Page ' + (f.page + 1) + ' of the copy is not in the original');
+        else if (f.kind === 'lost-page') lines.push('- Page ' + (f.page + 1) + ' of the original is not in the copy');
+        else if (f.kind === 'missing') lines.push('- Page ' + (f.page + 1) + ': ink from the original is missing (wording changed or covered)');
+        else if (f.kind === 'added-ink') lines.push('- Page ' + (f.page + 1) + ': ink added outside the signing places (read it: it may be changed wording)');
+        else lines.push('- Page ' + (f.page + 1) + ': something added outside the signing places');
       });
     }
     lines.push('- ' + plural(r.verdict.filled, 'change') + ' inside the signing places (signatures, initials, dates, names).');
@@ -1485,7 +1526,11 @@
     var points = v.points.slice();
     if (r.record) points.push('It carries a Dotted line signing record: signed by ' + (r.record.signer || 'someone unnamed') + ' on ' + String(r.record.signedAt).slice(0, 10) + '.');
     if (b.meta.signatures.length) points.push('It also carries a certificate-based digital signature' + (b.meta.signatures[0].name ? ' from ' + b.meta.signatures[0].name : '') + '; open it in a PDF reader that checks certificates to confirm it.');
-    if (!r.bothText) points.push(a.hasText ? 'The copy that came back is a scan, so only the pictures could be compared, not the wording.' : 'Your original is a scan, so only the pictures could be compared, not the wording.');
+    if (r.scanned.length) {
+      var sc = r.scanned[0].scan;
+      points.push((b.hasText ? 'Your original is a scan' : 'The copy that came back is a scan') + ', so it was lined up with ' + (b.hasText ? 'the copy' : 'your original') + ' (turned ' + Math.abs(sc.turn) + ' degrees, ' + sc.size + '% of the size) and compared ink for ink. Ink in the signing places counts as filled in.');
+    }
+    if (r.unaligned.length) points.push('Page' + (r.unaligned.length > 1 ? 's ' : ' ') + DL.rangeText(r.unaligned) + ' could not be lined up with the original, so compare ' + (r.unaligned.length > 1 ? 'them' : 'it') + ' by eye below.');
     if (r.remade.length) points.push('Page' + (r.remade.length > 1 ? 's ' : ' ') + DL.rangeText(r.remade) + ' look re-made rather than signed on top, so only the wording was compared there.');
     points.push(plural(v.filled, 'change') + ' sit inside the signing places, as expected.');
     box.innerHTML = '<div class="verdict-box ' + v.level + '"><div class="rule"></div><div><p class="lvl">' + lvl + '</p><p class="h">' + esc(v.headline) + '</p><ul>' + points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
@@ -1497,37 +1542,53 @@
         var what = '<span class="ctx">' + (c.lead ? '&hellip;' + esc(c.lead) + ' ' : '') + '</span>' + core + '<span class="ctx">' + (c.tail ? ' ' + esc(c.tail) + '&hellip;' : '') + '</span>';
         return '<li><span class="pg">Page ' + (f.page + 1) + '</span><span>' + what + '</span><span class="kind">Wording</span></li>';
       }
-      return '<li><span class="pg">Page ' + (f.page + 1) + '</span><span>Something drawn outside the signing places</span><span class="kind">Drawing</span></li>';
+      if (f.kind === 'new-page') return '<li><span class="pg">Page ' + (f.page + 1) + '</span><span>This page of the copy is not in your original</span><span class="kind">Page added</span></li>';
+      if (f.kind === 'lost-page') return '<li><span class="pg">Page ' + (f.page + 1) + '</span><span>This page of your original is not in the copy</span><span class="kind">Page missing</span></li>';
+      if (f.kind === 'missing') return '<li><span class="pg">Page ' + (f.page + 1) + '</span><span>Ink from your original is missing here: wording may have been changed or covered</span><span class="kind">Missing</span></li>';
+      if (f.kind === 'added-ink') return '<li><span class="pg">Page ' + (f.page + 1) + '</span><span>Ink added outside the signing places: read it, it may be changed wording</span><span class="kind">Added</span></li>';
+      return '<li><span class="pg">Page ' + (f.page + 1) + '</span><span>Something drawn outside the signing places</span><span class="kind">Added</span></li>';
     }).join('');
     var hot = {};
     v.flagged.forEach(function (f) { hot[f.page] = true; });
     body.innerHTML = '<div class="changes"><h3>' + (v.flagged.length ? 'What changed outside the signing places' : 'Nothing changed outside the signing places') + '</h3>' + (rows ? '<ul class="change-list">' + rows + '</ul>' : '') + '</div>' +
-      '<div class="pair-head"><h3>Page ' + (S.check.page + 1) + ' side by side</h3><div class="pager" role="tablist" aria-label="Pages">' + r.pages.map(function (p) {
+      '<div class="pair-head"><h3>Page ' + (S.check.page + 1) + ' side by side</h3><div class="pager" aria-label="Pages">' + r.pages.map(function (p) {
         return '<button type="button" data-cpage="' + p.index + '" aria-current="' + (p.index === S.check.page) + '" class="' + (hot[p.index] ? 'hot' : '') + '" aria-label="Page ' + (p.index + 1) + (hot[p.index] ? ', changed' : '') + '">' + (p.index + 1) + '</button>';
       }).join('') + '</div></div><div class="pair"><figure><figcaption>What you sent</figcaption><div class="page" data-side="a"><canvas></canvas></div></figure><figure><figcaption>What came back, changes marked</figcaption><div class="page" data-side="b"><canvas></canvas><div class="overlay" style="position:absolute;inset:0"></div></div></figure></div>';
     drawPair();
   }
 
   async function drawPair() {
-    var r = S.check.result, i = S.check.page, p = r.pages[i];
+    var r = S.check.result, p = r.pages.filter(function (x) { return x.index === S.check.page; })[0];
     if (!p) return;
     var wrap = $('.pair figure'), width = wrap ? wrap.clientWidth : 400, dpr = Math.min(2, window.devicePixelRatio || 1);
-    var sides = [['a', S.check.a], ['b', S.check.b]];
+    var sides = [['a', S.check.a, p.index], ['b', S.check.b, p.bIndex]];
     for (var k = 0; k < sides.length; k++) {
       var el = $('.page[data-side="' + sides[k][0] + '"]'); if (!el) return;
-      var pg = sides[k][1].pages[i];
+      var pg = sides[k][1].pages[sides[k][2]];
       el.style.aspectRatio = (pg.W / pg.H).toFixed(5);
-      var c = await renderPageCanvas({ pdf: sides[k][1].pdf }, i, width * dpr / pg.W);
+      var c = await renderPageCanvas({ pdf: sides[k][1].pdf }, sides[k][2], width * dpr / pg.W);
       var cv = $('canvas', el); cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
     }
     var ov = $('.page[data-side="b"] .overlay'); if (!ov) return;
-    var boxes = [];
-    r.verdict.flagged.filter(function (f) { return f.page === i; }).forEach(function (f) { boxes.push({ b: f.kind === 'text' ? f.change.box : f.region, cls: 'hl' }); });
+    var boxes = [], pb = S.check.b.pages[p.bIndex];
+    r.verdict.flagged.filter(function (f) { return f.page === p.index && f.kind !== 'new-page' && f.kind !== 'lost-page'; }).forEach(function (f) { boxes.push({ b: f.kind === 'text' ? f.change.box : f.region, cls: 'hl' }); });
     p.regions.forEach(function (rg) { if (DL.inSpots(rg, p.spots)) boxes.push({ b: rg, cls: 'hl fine' }); });
     ov.innerHTML = boxes.map(function (x) {
-      var pad = 3;
-      return '<div class="' + x.cls + '" style="left:' + pct(x.b.x - pad, p.W) + ';top:' + pct(x.b.y - pad, p.H) + ';width:' + pct(x.b.w + 2 * pad, p.W) + ';height:' + pct(x.b.h + 2 * pad, p.H) + '"></div>';
+      var bx = toCopy(p, x.b), pad = 3;
+      return '<div class="' + x.cls + '" style="left:' + pct(bx.x - pad, pb.W) + ';top:' + pct(bx.y - pad, pb.H) + ';width:' + pct(bx.w + 2 * pad, pb.W) + ';height:' + pct(bx.h + 2 * pad, pb.H) + '"></div>';
     }).join('');
+  }
+
+  /** A box on the original's page, moved onto the copy's page (which may be a turned, resized scan). */
+  function toCopy(p, box) {
+    if (!p.map) return box;
+    var m = p.map, xs = [], ys = [];
+    [[box.x, box.y], [box.x + box.w, box.y], [box.x, box.y + box.h], [box.x + box.w, box.y + box.h]].forEach(function (c) {
+      var q = DL.mapAtoB(m.t, c[0] * m.sa, c[1] * m.sa);
+      xs.push(q[0] / m.sb); ys.push(q[1] / m.sb);
+    });
+    var x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys);
+    return { x: x0, y: y0, w: Math.max.apply(null, xs) - x0, h: Math.max.apply(null, ys) - y0 };
   }
 
   async function setCheckSide(which, name, bytes) {
@@ -1560,7 +1621,8 @@
     var r = S.check.result;
     if (r) {
       var f = r.verdict.flagged.filter(function (x) { return x.kind === 'text'; })[0];
-      st('check', r.verdict.level === 'alert' ? (f ? 'Changed on page ' + (f.page + 1) : 'Pages changed') : r.verdict.level === 'look' ? 'Look at ' + plural(r.verdict.flagged.length, 'mark') : 'Matches', r.verdict.level === 'alert' ? 'alert' : r.verdict.level === 'ok' ? 'done' : '');
+      var g = r.verdict.flagged[0];
+      st('check', r.verdict.level === 'alert' ? (f ? 'Changed on page ' + (f.page + 1) : g && g.kind !== 'new-page' && g.kind !== 'lost-page' ? 'Look at page ' + (g.page + 1) : 'Pages changed') : r.verdict.level === 'look' ? 'Look at ' + plural(r.verdict.flagged.length, 'mark') : 'Matches', r.verdict.level === 'alert' ? 'alert' : r.verdict.level === 'ok' ? 'done' : '');
     } else st('check', S.check.a || S.check.b ? 'Add both copies' : 'Compare two PDFs');
   }
 
@@ -1646,6 +1708,8 @@
       else if (act === 'save-project') saveProject();
       else if (act === 'remember') openRemember(t);
       else if (act === 'copy-check') copyText(checkSummaryText()).then(function () { toast('Copied the summary, ready to paste into an email.'); }, function () { toast('Copying was blocked here; use Download the report instead.'); });
+      else if (act === 'scan-pair') loadCheckPair('kit-loan-form-scan.pdf', 'returned-kit-loan-form-scan.pdf');
+      else if (act === 'typed-pair') loadCheckPair('tenancy-agreement.pdf', 'returned-tenancy-agreement.pdf');
       else if (act === 'report-check') { download(DL.utf8Bytes(checkSummaryText() + '\n'), 'check-' + S.check.b.name.replace(/\.pdf$/i, '') + '.txt', 'text/plain'); toast('Saved the report.'); }
       if (t.hasAttribute('data-open')) { S.cur.doc = t.getAttribute('data-open'); S.cur.page = null; showView('place', { scroll: true }); }
       if (t.hasAttribute('data-remove')) { var id = t.getAttribute('data-remove'); S.docs = S.docs.filter(function (x) { return x.id !== id; }); delete S.outputs[id]; if (S.cur.doc === id) S.cur.doc = null; renderDocs(); updateStatus(); }
@@ -1695,6 +1759,15 @@
   }
 
   function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
+
+  async function loadCheckPair(a, b) {
+    $('#verdict').innerHTML = '<p class="note">Comparing the two copies page by page&hellip;</p>';
+    $('#check-body').innerHTML = '';
+    S.check.a = await readSide(a, sampleBytes(a));
+    S.check.b = await readSide(b, sampleBytes(b));
+    S.check.result = null;
+    await runCheck();
+  }
 
   async function loadAwkward() {
     showView('docs');

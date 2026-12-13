@@ -23,6 +23,10 @@ What it makes, and why each one is there:
                                signature fields.
   kit-loan-form-scan.pdf       A phone scan: one picture of a page, slightly
                                skewed and noisy, with no text layer at all.
+  returned-kit-loan-form-scan.pdf  The kit form filled in by hand and scanned
+                               again, turned the other way and a little smaller,
+                               on the club's newer form that charges full price
+                               for lost kit: a scan to check against a scan.
   offer-acceptance.pdf         Already carries a certificate-based digital
                                signature from the (invented) university, so
                                signing it again needs a warning.
@@ -556,10 +560,10 @@ def letter_damaged():
     return data[: data.index(b"xref") + 40]
 
 
-def kit_form_scan():
-    """A phone scan of a paper form: a picture of a page and nothing else."""
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
-    rnd = random.Random(5)
+def kit_form_drawing(changed=False):
+    """The club's paper kit form, as a 150 dpi greyscale picture. changed=True
+    is the club's later version, which charges full price for lost kit."""
+    from PIL import Image, ImageDraw, ImageFont
     W, H = 1240, 1754                   # A4 at 150 dpi
     img = Image.new("L", (W, H), 246)
     d = ImageDraw.Draw(img)
@@ -570,7 +574,7 @@ def kit_form_scan():
     d.text((110, 160), "Kit loan and consent form", font=big, fill=25)
     lines = [
         "The club lends each registered player a home shirt, shorts and socks for the season.",
-        "Kit must be returned washed at the last home game. Lost kit is charged at cost.",
+        "Kit must be returned washed at the last home game. Lost kit is charged at " + ("full price." if changed else "cost."),
         "By signing below you agree to look after the kit and to the club's code of conduct.",
     ]
     y = 260
@@ -595,10 +599,21 @@ def kit_form_scan():
     d.text((860, y), "Date", font=mid, fill=30)
     d.line((930, y + 30, 1130, y + 30), fill=40, width=3)
     d.text((110, 1620), "Office use: kit issued ______  returned ______", font=small, fill=90)
-    # Make it look photographed: uneven light, a slight skew, grain.
+    return img
+
+
+def scan_look(img, angle, seed, scale=1.0, shift=(0, 0)):
+    """Make a clean page picture look photographed: uneven light, a turn, grain. Returns JPEG bytes."""
+    from PIL import Image, ImageFilter
+    rnd = random.Random(seed)
+    W, H = img.size
+    if scale != 1.0 or shift != (0, 0):
+        small = img.resize((round(W * scale), round(H * scale)), Image.LANCZOS)
+        img = Image.new("L", (W, H), 244)
+        img.paste(small, (round((W - small.width) / 2 + shift[0]), round((H - small.height) / 2 + shift[1])))
     light = Image.linear_gradient("L").resize((W, H)).point(lambda v: 255 - v // 7)
     img = Image.composite(img, Image.new("L", (W, H), 200), light)
-    img = img.rotate(0.6, resample=Image.BICUBIC, fillcolor=210)
+    img = img.rotate(angle, resample=Image.BICUBIC, fillcolor=210)
     px = img.load()
     for _ in range(26000):
         x, yy = rnd.randrange(W), rnd.randrange(H)
@@ -606,8 +621,11 @@ def kit_form_scan():
     img = img.filter(ImageFilter.GaussianBlur(0.6))
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=62, optimize=True)
-    jpeg = buf.getvalue()
+    return buf.getvalue()
 
+
+def scan_pdf(jpeg, size=(1240, 1754)):
+    W, H = size
     pdf = PDF()
     pages_ref = pdf.reserve()
     image = pdf.stream("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode" % (W, H), jpeg, compress=False)
@@ -615,6 +633,29 @@ def kit_form_scan():
     page = pdf.add("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Contents %d 0 R /Resources << /XObject << /Scan %d 0 R >> >> >>"
                    % (pages_ref, num(A4[0]), num(A4[1]), content, image))
     return finish(pdf, pages_ref, [page], "Scan", file_id="5343414e")
+
+
+def kit_form_scan():
+    """A phone scan of a paper form: a picture of a page and nothing else."""
+    return scan_pdf(scan_look(kit_form_drawing(), 0.6, 5))
+
+
+def returned_kit_form_scan():
+    """The same form after it was printed, filled in by hand, and scanned again:
+    turned the other way, a little smaller and off-centre. The club's newer
+    form also charges "full price" for lost kit instead of "cost"."""
+    from PIL import ImageDraw
+    img = kit_form_drawing(changed=True)
+    d = ImageDraw.Draw(img)
+
+    def hand(strokes, box, width=4):
+        x, y, w, h = box
+        for stroke in strokes:
+            d.line([(x + px * w / 600.0, y + py * h / 200.0) for px, py in stroke], fill=35, width=width, joint="curve")
+    hand(scribble(31, letters=8, loops=(2, 5)), (392, 410, 320, 56), 3)      # the name, written by hand
+    hand(scribble(7), (392, 602, 330, 80))                                    # the signature
+    hand(scribble(53, letters=5, loops=()), (944, 622, 170, 50), 3)          # the date
+    return scan_pdf(scan_look(img, -0.9, 9, scale=0.97, shift=(18, -12)))
 
 
 def signature_photo():
@@ -704,6 +745,7 @@ def main(out=OUT):
     save("membership-form.pdf", membership_form())
     save("damaged-letter.pdf", letter_damaged())
     save("kit-loan-form-scan.pdf", kit_form_scan())
+    save("returned-kit-loan-form-scan.pdf", returned_kit_form_scan())
     save("signature-photo.jpg", signature_photo())
     save("sample-kit.json", (json.dumps(sample_kit(), indent=1) + "\n").encode())
     try:

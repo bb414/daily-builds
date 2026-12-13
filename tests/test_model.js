@@ -430,3 +430,72 @@ test('form layouts: labels under lines, an X to sign by, written dates, tick box
   assert.equal(drawn[0].role, 'Applicant');
   assert.match(drawn[0].why, /under a line drawn on the page/);
 });
+
+test('pages are paired by their wording when one was added or taken out', () => {
+  const A = [['rent', 'tenancy', 'landlord'], ['deposit', 'bills', 'repairs'], ['access', 'notices'], ['signatures', 'tenant']];
+  const B = [A[0], ['a', 'page', 'nobody', 'agreed', 'to'], A[1], A[2], A[3]];
+  assert.deepEqual(DL.alignPages(A, B).map(p => [p.a, p.b]), [[0, 0], [null, 1], [1, 2], [2, 3], [3, 4]]);
+  assert.deepEqual(DL.alignPages(B, A).map(p => [p.a, p.b]), [[0, 0], [1, null], [2, 1], [3, 2], [4, 3]]);
+  assert.deepEqual(DL.alignPages([[], []], [[], []]).map(p => [p.a, p.b]), [[0, 0], [1, 1]], 'scans pair by position');
+  assert.deepEqual(DL.pageWords([{ str: 'The Rent is £725' }, { str: 'the rent' }]), ['the', 'rent', 'is', '£725']);
+  const v = DL.checkVerdict({ pagesA: 4, pagesB: 5, pages: [], extraPages: [1] });
+  assert.equal(v.level, 'alert');
+  assert.equal(v.headline, 'Page 2 of the copy is not in your original.');
+});
+
+/** A made-up page: rows of word-like bars, as greyscale. */
+function fakePage(w, h, skip) {
+  const g = new Uint8Array(w * h).fill(250);
+  let k = 0;
+  for (let y = 40; y < h - 60; y += 16) {
+    for (let x = 30; x < w - 40; x += 34) {
+      k++;
+      if (skip && skip(k)) continue;
+      for (let yy = y; yy < y + 5; yy++) for (let xx = x; xx < x + 22 + (k % 3) * 3; xx++) g[yy * w + xx] = 20;
+    }
+  }
+  return g;
+}
+
+/** Print and scan it: turn, shrink, shift; optionally sign it. */
+function fakeScan(src, w, h, angle, scale, dx, dy, sign) {
+  const out = new Uint8Array(w * h).fill(245), a = angle * Math.PI / 180, cx = w / 2, cy = h / 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // Undo the turn, then the shrink and shift, to find the source pixel.
+    const ux = (x - cx) * Math.cos(-a) - (y - cy) * Math.sin(-a) + cx, uy = (x - cx) * Math.sin(-a) + (y - cy) * Math.cos(-a) + cy;
+    const sx = Math.round((ux - dx) / scale), sy = Math.round((uy - dy) / scale);
+    if (sx >= 0 && sy >= 0 && sx < w && sy < h) out[y * w + x] = src[sy * w + sx];
+  }
+  if (sign) for (let x = 60; x < 140; x++) { const y = Math.round(h - 40 + Math.sin(x / 6) * 8); for (let t = 0; t < 3; t++) out[(y + t) * w + x] = 30; }
+  return out;
+}
+
+test('a printed and scanned copy is lined up with the original and compared ink for ink', () => {
+  const w = 320, h = 440;
+  const original = fakePage(w, h);
+  const changed = fakePage(w, h, k => k === 23);           // one word gone in the copy
+  const scan = fakeScan(changed, w, h, 1.2, 0.95, 9, -4, true);
+  const A = DL.inkMask(original, w, h), B = DL.inkMask(scan, w, h);
+  assert.ok(Math.abs(DL.skewAngle(A, w, h)) <= 0.3, 'a straight page is (near enough) level');
+  assert.ok(Math.abs(Math.abs(DL.skewAngle(B, w, h)) - 1.2) <= 0.3, 'the turn of the scan is found');
+  const t = DL.alignScan(A, w, h, B, w, h);
+  assert.ok(Math.abs(t.scale - 1 / 0.95) < 0.03, 'and its size');
+  assert.ok(t.overlap > 0.8, 'most of the original ink lands on ink');
+  const d = DL.scanDifferences(A, w, h, B, w, h, t);
+  assert.ok(d.added.length >= 1, 'the signature shows as added');
+  assert.ok(d.added.some(r => r.y > h - 70), 'at the foot of the page');
+  assert.equal(d.missing.length, 1, 'exactly the one missing word');
+  const clean = DL.scanDifferences(A, w, h, DL.inkMask(fakeScan(original, w, h, -0.8, 1.02, -5, 6, false), w, h), w, h,
+    DL.alignScan(A, w, h, DL.inkMask(fakeScan(original, w, h, -0.8, 1.02, -5, 6, false), w, h), w, h));
+  assert.deepEqual([clean.added.length, clean.missing.length], [0, 0], 'an unchanged scan shows no differences');
+});
+
+test('on a scanned copy, ink added outside the places is a warning, not a footnote', () => {
+  const spot = { x: 0, y: 5, w: 30, h: 12 };
+  const v = DL.checkVerdict({ pagesA: 1, pagesB: 1, pages: [{ index: 0, scan: { turn: 1.5 }, textChanges: [], regions: [{ x: 300, y: 300, w: 20, h: 10 }, { x: 5, y: 10, w: 20, h: 4 }], spots: [spot] }] });
+  assert.equal(v.level, 'alert');
+  assert.equal(v.filled, 1);
+  assert.match(v.headline, /Something was added outside the signing places on page 1 of the scanned copy/);
+  const m = DL.checkVerdict({ pagesA: 1, pagesB: 1, pages: [{ index: 0, scan: {}, textChanges: [], regions: [], missing: [{ x: 1, y: 1, w: 5, h: 5 }], spots: [] }] });
+  assert.match(m.headline, /Part of your original is missing from page 1/);
+});

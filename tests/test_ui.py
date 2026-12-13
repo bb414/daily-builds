@@ -322,6 +322,42 @@ class AppTest(unittest.TestCase):
         self.assertIn("signing record: signed by Alex Morgan", text)
         self.assert_clean(page)
 
+    def test_checking_scans_and_copies_with_an_extra_page(self):
+        page = self.open()
+        self.view(page, "check")
+        page.click("[data-act=scan-pair]")
+        page.wait_for_function("document.querySelector('#slot-b').textContent.includes('returned-kit') && document.querySelector('#verdict .lvl')", timeout=60000)
+        verdict = page.inner_text("#verdict")
+        self.assertIn("added outside the signing places on page 1 of the scanned copy", verdict)
+        self.assertIn("lined up with your original (turned 1.5 degrees, 97% of the size)", verdict)
+        self.assertIn("3 changes sit inside the signing places", verdict)
+        page.wait_for_function("document.querySelectorAll('.page[data-side=b] .hl.fine').length === 3")
+        self.assertEqual(page.locator(".page[data-side=b] .hl:not(.fine)").count(), 1)
+        # A copy with a page slipped into the middle: the rest still pair up.
+        from pypdf import PdfWriter
+        tenancy = PdfReader(os.path.join(ROOT, "samples", "tenancy-agreement.pdf"))
+        extra = PdfReader(os.path.join(ROOT, "samples", "sponsorship-agreement.pdf"))
+        w = PdfWriter()
+        for i, p in enumerate(tenancy.pages):
+            if i == 2:
+                w.add_page(extra.pages[0])
+            w.add_page(p)
+        target = os.path.join(self.tmp, "longer-copy.pdf")
+        with open(target, "wb") as f:
+            w.write(f)
+        page.click("[data-act=typed-pair]")
+        page.wait_for_function("document.querySelector('#slot-b').textContent.includes('returned-tenancy') && document.querySelector('#verdict .lvl')", timeout=60000)
+        with page.expect_file_chooser() as fc:
+            page.click("#slot-b")
+        fc.value.set_files(target)
+        page.wait_for_function("document.querySelector('#slot-b').textContent.includes('longer-copy') && document.querySelector('#verdict .lvl')", timeout=60000)
+        verdict = page.inner_text("#verdict")
+        self.assertIn("Page 3 of the copy is not in your original.", verdict)
+        self.assertIn("Pages were paired up by their wording", verdict)
+        self.assertIn("Page added", page.inner_text(".change-list"))
+        self.assertEqual(len(page.inner_text(".change-list").strip().split("\n")), 3, "nothing else is flagged")
+        self.assert_clean(page)
+
     def test_works_inside_a_frame(self):
         frame_page = os.path.join(self.tmp, "frame.html")
         with open(frame_page, "w") as f:
