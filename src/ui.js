@@ -7,6 +7,9 @@
   // ------------------------------------------------------------------
   // Small helpers
   // ------------------------------------------------------------------
+  // The palette, for charts drawn in code: one muted sage and a deep ink on white.
+  var C = { ink: '#1b2631', ink2: '#3d4a55', muted: '#5e6a72', grey: '#9aa5ae', rule: '#e1e6e3', ruleStrong: '#c3ccc7', sage: '#7d9a88', sageInk: '#4a6a57', sageSoft: '#cfdcd3', wash: '#f1f5f2', paper: '#ffffff' };
+  function reducedMotion() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -152,7 +155,7 @@
     if (view === 'signups') fillSignupsForm();
     renderAll();
     if (focus) {
-      var tabs = $('.tabs');
+      var tabs = $('#workspace');
       var y = tabs.getBoundingClientRect().top + window.pageYOffset - 4;
       if (window.pageYOffset > y) window.scrollTo(0, y);
       $('#main').focus({ preventScroll: true });
@@ -189,6 +192,8 @@
 
   function renderFigures() {
     var o = S.out, el = $('#figures');
+    var cap = $('#figures-caption');
+    if (cap) cap.textContent = S.isSample ? 'The sample, worked through: ' + (o.format.eventName || 'an invented competition') + ', an invented competition' : (o.format.eventName || 'Your competition') + ', at a glance';
     var insts = {};
     var people = 0;
     o.teams.forEach(function (t) { if (t.institution) insts[FH.key(t.institution)] = 1; people += t.members.length; });
@@ -227,7 +232,7 @@
   }
   var GO_LABEL = { signups: 'See the sign-ups', draw: 'See the draw', scores: 'See the score sheets', results: 'See the results' };
   function ticket(label, no, big, text, view, alert) {
-    return '<div class="ticket' + (alert ? ' alert' : '') + '"><div class="ticket-label"><span>' + esc(label) + '</span><span class="no">No. ' + no + '</span></div>' +
+    return '<div class="ticket' + (alert ? ' alert' : '') + '"><div class="ticket-label"><span class="no">' + no + '</span><span>' + esc(label) + '</span></div>' +
       '<div class="ticket-big">' + big + '</div><p>' + text + '</p><div class="go"><button type="button" class="link-btn" data-go="' + view + '">' + esc(GO_LABEL[view]) + '</button></div></div>';
   }
 
@@ -269,7 +274,7 @@
     var SRC = { declared: 'declared', institution: 'same institution', email: 'email domain', person: 'in the team', manual: 'added by hand' };
     var cl = o.conflicts.length ? '<div class="conflicts">' + o.conflicts.map(function (c) {
       var k = c.judgeId + '|' + c.teamId;
-      return '<div class="conflict' + (c.dismissed ? ' dismissed' : '') + '"><span class="tag-stamp pink recused">' + (c.dismissed ? 'Dismissed' : 'Recused') + '</span>' +
+      return '<div class="conflict' + (c.dismissed ? ' dismissed' : '') + '"><span class="tag-stamp flag recused">' + (c.dismissed ? 'Dismissed' : 'Recused') + '</span>' +
         '<div class="conflict-who">' + esc(jb[c.judgeId].name) + '<span class="vs">&times;</span>' + esc(tb[c.teamId].name) + '</div>' +
         '<div class="conflict-why">' + esc(c.reasons.join('. ')) + '</div>' +
         '<div class="conflict-foot"><span class="chips">' + c.sources.map(function (s) { return '<span class="chip src">' + esc(SRC[s] || s) + '</span>'; }).join('') + '</span>' +
@@ -365,7 +370,8 @@
       return '<div class="list-row item-row-form"><label>Time <input type="time" value="' + esc(clock(it.time)) + '" data-item="' + i + '" data-k="time"></label><label>What <input type="text" value="' + esc(it.label) + '" data-item="' + i + '" data-k="label"></label><button type="button" class="x" data-rmitem="' + i + '" aria-label="Remove ' + esc(it.label) + '">&times;</button></div>';
     }).join('');
   }
-  var INST_COLOURS = ['#2f4cd6', '#ff4f9e', '#ffd23f', '#6b3aa6', '#0a8f66', '#e0701a', '#1d1b33', '#58b7e8'];
+  // institutions: tones of the two colours, ink and sage alternating, darkest first
+  var INST_COLOURS = [C.ink, C.sage, '#6b7782', C.sageInk, '#b4bcc3', '#b3c7b9', C.ink2, '#98b3a1'];
   function renderDraw() {
     var o = S.out, f = o.format;
     $('#draw-seed').textContent = S.project.draw ? 'Draw number ' + S.project.draw.seed + '. The same number always gives the same draw.' : '';
@@ -394,7 +400,7 @@
     var cols = 'grid-template-columns: 64px repeat(' + rooms + ', minmax(150px, 1fr))';
     var h = '<div class="oop-tools"><h3 style="margin:0">Order of play</h3><div class="row-actions" style="margin:0">' +
       '<div class="seg" role="radiogroup" aria-label="Clicking a team" style="margin:0"><button type="button" role="radio" aria-checked="' + (S.mode === 'swap') + '" data-mode="swap">Click two teams to swap</button><button type="button" role="radio" aria-checked="' + (S.mode === 'pin') + '" data-mode="pin">Click to pin in place</button></div>' +
-      '<button type="button" class="btn btn-small' + (S.editPanels ? ' btn-pink' : '') + '" id="toggle-panels" aria-pressed="' + S.editPanels + '">' + (S.editPanels ? 'Done editing panels' : 'Edit panels') + '</button></div></div>';
+      '<button type="button" class="btn btn-small' + (S.editPanels ? ' btn-on' : '') + '" id="toggle-panels" aria-pressed="' + S.editPanels + '">' + (S.editPanels ? 'Done editing panels' : 'Edit panels') + '</button></div></div>';
     h += '<p class="help" style="margin:0 0 10px">' + (S.mode === 'swap' ? (S.pick ? 'Now click the team to swap with ' + esc(tb[S.project.draw.cells[S.pick[0]][S.pick[1]]] ? tb[S.project.draw.cells[S.pick[0]][S.pick[1]]].name : 'this slot') + ', or the same team to cancel.' : 'Click one team, then another, to swap their slots. Problems are re-checked at once.') : 'Pinned teams stay where they are when you try another draw.') + '</p>';
     h += '<div class="oop-scroll"><div class="oop-grid" style="' + cols + '">';
     h += '<div></div>' + f.rooms.slice(0, rooms).map(function (r) { return '<div class="room-head">' + esc(r) + '</div>'; }).join('');
@@ -419,7 +425,7 @@
           }).join('');
         } else {
           h += '<span class="chips">' + panel.map(function (jid, seat) {
-            if (!jid) return '<span class="chip pink">empty seat</span>';
+            if (!jid) return '<span class="chip seat-empty">empty seat</span>';
             var j = jb[jid];
             return '<span class="chip' + (seat === 0 && j.chair ? ' chair' : '') + '" title="' + esc(j.organisation) + '">' + esc(j.name) + (seatPinned[r + ',' + si + ',' + seat] ? ' &#9679;' : '') + '</span>';
           }).join('') + '</span>';
@@ -437,7 +443,7 @@
           var col = ik ? INST_COLOURS[instIdx[ik] % INST_COLOURS.length] : '';
           if (!t) h += '<button type="button" class="slot empty' + (picked ? ' picked' : '') + '" data-cell="' + r2 + ',' + k + '" aria-label="Empty slot, ' + esc(f.rooms[r2]) + ' at ' + clock(tm.slots[k].start) + '">empty</button>';
           else h += '<button type="button" class="slot' + (ik ? ' inst-mark' : '') + (picked ? ' picked' : '') + (bad[tid] ? ' bad' : '') + '" style="' + (col ? '--inst-colour:' + col : '') + '" data-cell="' + r2 + ',' + k + '" aria-pressed="' + (picked ? 'true' : 'false') + '" aria-label="' + esc(t.name + ', ' + f.rooms[r2] + ' at ' + clock(tm.slots[k].start) + (pin ? ', pinned' : '')) + '">' +
-            (pin ? '<svg class="pin" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 L12 5 L10 7 L10 11 L8 9 L4 13 L3 12 L7 8 L5 6 L9 6 Z" fill="#c8105a"/></svg>' : '') +
+            (pin ? '<svg class="pin" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 L12 5 L10 7 L10 11 L8 9 L4 13 L3 12 L7 8 L5 6 L9 6 Z" fill="' + C.ink + '"/></svg>' : '') +
             '<span class="t-name">' + esc(t.name) + '</span><span class="t-inst">' + esc(t.institution || '') + '</span></button>';
         }
       });
@@ -532,17 +538,17 @@
         var keyAB = Math.min(rs[a], rs[a + 1]) + '-' + Math.max(rs[a], rs[a + 1]);
         arcs[keyAB] = (arcs[keyAB] || 0) + 1;
         var lift = 34 + arcs[keyAB] * 20 + Math.abs(rs[a + 1] - rs[a]) * 8;
-        var col = i % 2 ? '#ff4f9e' : '#2f4cd6';
-        svg += '<path d="M' + x1 + ' ' + (cy - rad) + ' Q' + ((x1 + x2) / 2) + ' ' + (cy - rad - lift * 1.6) + ' ' + x2 + ' ' + (cy - rad) + '" fill="none" stroke="' + col + '" stroke-width="3.5" stroke-linecap="round" opacity=".9"/>';
+        var col = i % 2 ? C.sage : C.ink;
+        svg += '<path d="M' + x1 + ' ' + (cy - rad) + ' Q' + ((x1 + x2) / 2) + ' ' + (cy - rad - lift * 1.6) + ' ' + x2 + ' ' + (cy - rad) + '" fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linecap="round"/>';
         var name = ctx.judges[+j].name.split(' ').filter(function (p) { return !/^(dr|prof|mr|mrs|ms)$/i.test(p); });
         var initials = name.map(function (p) { return p.charAt(0); }).join('');
-        svg += '<text x="' + ((x1 + x2) / 2) + '" y="' + (cy - rad - lift * 0.8 - 4) + '" text-anchor="middle" font-size="12" style="paint-order:stroke" stroke="#fbf8f1" stroke-width="4">' + esc(initials) + '</text>';
+        svg += '<text x="' + ((x1 + x2) / 2) + '" y="' + (cy - rad - lift * 0.8 - 4) + '" text-anchor="middle" font-size="12" style="paint-order:stroke" stroke="' + C.paper + '" stroke-width="5">' + esc(initials) + '</text>';
       }
     });
     for (var r2 = 0; r2 < nR; r2++) {
-      svg += '<circle cx="' + cx(r2) + '" cy="' + cy + '" r="' + rad + '" fill="#1d1b33"/><circle cx="' + (cx(r2) + 3) + '" cy="' + (cy + 3) + '" r="' + rad + '" fill="none" stroke="#ffd23f" stroke-width="3"/>';
+      svg += '<circle cx="' + cx(r2) + '" cy="' + cy + '" r="' + rad + '" fill="' + C.wash + '" stroke="' + C.ink + '" stroke-width="1"/>';
       var label = f.rooms[r2];
-      svg += '<text x="' + cx(r2) + '" y="' + (cy + 5) + '" text-anchor="middle" font-size="' + (label.length > 7 ? 11 : 13) + '" fill="#f4efe4" style="fill:#f4efe4">' + esc(label.length > 10 ? label.slice(0, 9) + '…' : label) + '</text>';
+      svg += '<text x="' + cx(r2) + '" y="' + (cy + 5) + '" text-anchor="middle" font-size="' + (label.length > 7 ? 12 : 14) + '" style="fill:' + C.ink + ';font-weight:600">' + esc(label.length > 10 ? label.slice(0, 9) + '…' : label) + '</text>';
     }
     svg += '</svg>';
     var names = movers.map(function (j) { return ctx.judges[+j].name + ' (' + roomsOf[j].map(function (r) { return f.rooms[r]; }).join(' then ') + ')'; });
@@ -604,12 +610,18 @@
     renderBoard();
     renderTendencies();
   }
+  // One sage ramp, light for low marks and deep for high ones. It steps across the middle so
+  // that ink text on the light half and white text on the deep half both stay easy to read.
+  var SCORE_DARK = 68;
+  function mix(a, b, t) {
+    var pa = [1, 3, 5].map(function (i) { return parseInt(a.substr(i, 2), 16); });
+    var pb = [1, 3, 5].map(function (i) { return parseInt(b.substr(i, 2), 16); });
+    return 'rgb(' + pa.map(function (v, i) { return Math.round(v + (pb[i] - v) * t); }).join(',') + ')';
+  }
   function scoreColour(p) {
-    // paper to blue through the riso range, pink for low marks
     if (p == null) return 'transparent';
-    var t = Math.max(0, Math.min(1, (p - 35) / 55));
-    if (t < 0.35) return 'rgba(255,79,158,' + (0.55 - t) + ')';
-    return 'rgba(47,76,214,' + (0.12 + (t - 0.35) * 0.95) + ')';
+    if (p <= SCORE_DARK) return mix('#f1f5f2', '#a3b8aa', Math.max(0, Math.min(1, (p - 35) / (SCORE_DARK - 35))));
+    return mix('#577762', '#24402f', Math.max(0, Math.min(1, (p - SCORE_DARK) / (90 - SCORE_DARK))));
   }
   function renderBoard() {
     var o = S.out, el = $('#score-board');
@@ -627,12 +639,12 @@
       if (!teams.some(function (t) { return exp[j.id + '|' + t] || got[j.id + '|' + t]; })) return;
       h += '<tr><td class="rowname">' + esc(j.name) + '</td>' + teams.map(function (t) {
         var k = j.id + '|' + t, g = got[k];
-        if (g) return '<td><span class="c' + (flag[k] ? ' flag' : '') + (g.excluded ? ' excluded' : '') + '" style="background:' + scoreColour(g.pct) + ';' + (g.pct > 70 ? 'color:#fff' : '') + '" title="' + esc(j.name + ' for ' + tb[t].name + ': ' + fmt1(g.pct) + '%') + '">' + Math.round(g.pct) + '</span></td>';
+        if (g) return '<td><span class="c' + (flag[k] ? ' flag' : '') + (g.excluded ? ' excluded' : '') + '" style="background:' + scoreColour(g.pct) + ';' + (g.pct > SCORE_DARK ? 'color:#fff' : 'color:' + C.ink) + '" title="' + esc(j.name + ' for ' + tb[t].name + ': ' + fmt1(g.pct) + '%') + '">' + Math.round(g.pct) + '</span></td>';
         if (exp[k]) return '<td><span class="c missing" title="' + esc('Missing: ' + j.name + ' for ' + tb[t].name) + '">?</span></td>';
         return '<td><span class="c none"></span></td>';
       }).join('') + '</tr>';
     });
-    h += '</tbody></table></div><div class="legend"><span><i style="background:' + scoreColour(40) + '"></i>low marks</span><span><i style="background:' + scoreColour(80) + '"></i>high marks</span><span><i style="background:repeating-linear-gradient(45deg,#ffe0ee 0 3px,transparent 3px 6px);border-color:#c8105a;border-style:dashed"></i>missing</span><span><i style="box-shadow:inset 0 0 0 2px #c8105a"></i>check this sheet</span></div>';
+    h += '</tbody></table></div><div class="legend"><span><i style="background:' + scoreColour(40) + '"></i>low marks</span><span><i style="background:' + scoreColour(80) + '"></i>high marks</span><span><i style="background:#fff;border-color:' + C.ink + ';border-style:dashed"></i>missing</span><span><i style="box-shadow:inset 0 0 0 2px ' + C.ink + ';border-color:' + C.ink + '"></i>check this sheet</span></div>';
     el.innerHTML = h;
   }
   function renderTendencies() {
@@ -652,16 +664,16 @@
     var svg = '<svg viewBox="0 0 ' + w + ' ' + hgt + '" role="img" aria-label="Each judge’s tendency in points, with a 95% range">';
     svg += '<text x="' + X(lo) + '" y="16" font-size="11">← tougher</text><text x="' + X(hi) + '" y="16" font-size="11" text-anchor="end">more generous →</text>';
     for (var g = Math.ceil(lo / 5) * 5; g <= hi; g += 5) {
-      svg += '<line x1="' + X(g) + '" x2="' + X(g) + '" y1="' + (top - 6) + '" y2="' + (hgt - 24) + '" stroke="' + (g === 0 ? '#1d1b33' : '#e1d7c1') + '" stroke-width="' + (g === 0 ? 2 : 1) + '"' + (g === 0 ? '' : ' stroke-dasharray="3 4"') + '/>';
+      svg += '<line x1="' + X(g) + '" x2="' + X(g) + '" y1="' + (top - 6) + '" y2="' + (hgt - 24) + '" stroke="' + (g === 0 ? C.ink : C.rule) + '" stroke-width="1"' + (g === 0 ? '' : ' stroke-dasharray="3 4"') + '/>';
       svg += '<text x="' + X(g) + '" y="' + (hgt - 8) + '" font-size="11" text-anchor="middle">' + (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g) + '</text>';
     }
     js.forEach(function (j, i) {
       var y = top + i * rowH + (narrow ? 26 : rowH / 2);
-      var col = j.severity < -1.5 ? '#c8105a' : j.severity > 1.5 ? '#2f4cd6' : '#1d1b33';
+      var col = j.severity < -1.5 ? C.ink : j.severity > 1.5 ? C.sageInk : C.muted;
       if (narrow) svg += '<text x="' + x0 + '" y="' + (y - 12) + '" font-size="12" style="font-family:var(--text)">' + esc(j.name) + ' · ' + plural(j.n, 'sheet') + '</text>';
       else svg += '<text x="' + (labelW) + '" y="' + (y + 4) + '" font-size="12" text-anchor="end" style="font-family:var(--text)">' + esc(j.name.length > 20 ? j.name.slice(0, 19) + '…' : j.name) + '</text>';
-      svg += '<line x1="' + X(j.lo) + '" x2="' + X(j.hi) + '" y1="' + y + '" y2="' + y + '" stroke="' + col + '" stroke-width="3" stroke-linecap="round" opacity=".45"/>';
-      svg += '<circle cx="' + X(j.severity) + '" cy="' + y + '" r="6.5" fill="' + col + '"/><circle cx="' + (X(j.severity) + 2) + '" cy="' + (y + 2) + '" r="6.5" fill="none" stroke="#ffd23f" stroke-width="2"/>';
+      svg += '<line x1="' + X(j.lo) + '" x2="' + X(j.hi) + '" y1="' + y + '" y2="' + y + '" stroke="' + col + '" stroke-width="2" stroke-linecap="round" opacity=".35"/>';
+      svg += '<circle cx="' + X(j.severity) + '" cy="' + y + '" r="5" fill="' + col + '"/>';
       svg += '<text x="' + (j.severity < 0 ? X(j.hi) + 8 : X(j.lo) - 8) + '" y="' + (y + 4) + '" font-size="11" text-anchor="' + (j.severity < 0 ? 'start' : 'end') + '">' + FH.signed1(j.severity) + '</text>';
     });
     svg += '</svg>';
@@ -747,19 +759,19 @@
       var through = d.through.indexOf(t.teamId) >= 0;
       var flagged = d.closeCalls.some(function (c) { return c.inId === t.teamId || c.outId === t.teamId; });
       var v = t[method];
-      var bar = '<div style="position:relative;height:22px;background:repeating-linear-gradient(90deg,#ebe3d1 0 1px,transparent 1px 10%);border-radius:4px">' +
-        (method !== 'ranks' ? '<span style="position:absolute;top:9px;height:4px;left:' + P(v - t.se) + ';width:calc(' + P(v + t.se) + ' - ' + P(v - t.se) + ');background:' + (through ? '#2f4cd6' : '#9a96ad') + ';opacity:.45;border-radius:2px"></span>' : '') +
-        (method === 'adjusted' && Math.abs(t.raw - v) > 0.05 ? '<span title="plain average" style="position:absolute;top:5px;width:2px;height:12px;left:' + P(t.raw) + ';background:#1d1b33;opacity:.6"></span>' : '') +
-        '<span style="position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;left:' + P(v) + ';background:' + (through ? '#2f4cd6' : '#fbf8f1') + ';border:2.5px solid ' + (through ? '#1d1b33' : '#47445e') + ';box-shadow:2px 2px 0 ' + (through ? '#ff4f9e' : 'transparent') + '"></span></div>';
+      var bar = '<div style="position:relative;height:22px;background:repeating-linear-gradient(90deg,' + C.rule + ' 0 1px,transparent 1px 10%)">' +
+        (method !== 'ranks' ? '<span style="position:absolute;top:9px;height:4px;left:' + P(v - t.se) + ';width:calc(' + P(v + t.se) + ' - ' + P(v - t.se) + ');background:' + (through ? C.sageSoft : C.rule) + '"></span>' : '') +
+        (method === 'adjusted' && Math.abs(t.raw - v) > 0.05 ? '<span title="plain average" style="position:absolute;top:4px;width:1.5px;height:14px;left:' + P(t.raw) + ';background:' + C.ink + '"></span>' : '') +
+        '<span style="position:absolute;top:5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;left:' + P(v) + ';background:' + (through ? C.sageInk : C.paper) + ';border:1.5px solid ' + (through ? C.sageInk : C.muted) + '"></span></div>';
       var shift = method !== 'raw' && method !== 'ranks' ? v - t.raw : 0;
       h += '<tr class="standing-row' + (S.selTeam === t.teamId ? ' sel' : '') + (i === lastIn ? ' cut' : '') + '" data-team="' + esc(t.teamId) + '" tabindex="0" aria-label="' + esc(t.name + ', place ' + (i + 1)) + '">' +
         '<td class="num place">' + (i + 1) + '</td><td class="team-cell"><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:.8rem">' + esc(o.roomOf[t.teamId] || '') + (tb[t.teamId].institution ? ' &middot; ' + esc(tb[t.teamId].institution) : '') + '</span></td>' +
         '<td class="bar-cell">' + bar + '</td><td class="num score-cell"><strong>' + fmt1(v) + '</strong>' + (shift ? '<br><span class="shift ' + (shift > 0 ? 'up' : 'down') + '" style="font-size:.75rem">' + (shift > 0 ? '+' : '−') + fmt1(Math.abs(shift)) + '</span>' : '') + '</td>' +
         (method !== 'raw' ? '<td class="num hide-phone">' + fmt1(t.raw) + '</td>' : '') + '<td class="num hide-phone">' + t.n + '</td>' +
         '<td class="num chance">' + chanceCell(ch.through[t.teamId], ch.runs) + '</td>' +
-        '<td class="tags-cell">' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp pink">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
+        '<td class="tags-cell">' + (through ? '<span class="tag-stamp through">' + (f.final.enabled ? 'Final' : 'Through') + '</span>' : '') + (flagged ? ' <span class="tag-stamp flag">' + (d.closeCalls[0].tied ? 'tie' : 'close') + '</span>' : '') + '</td></tr>';
     });
-    h += '</tbody></table></div><div class="legend"><span><i style="background:#2f4cd6"></i>through</span><span><i style="background:#fbf8f1"></i>not through</span>' + (method !== 'ranks' ? '<span><i style="background:#2f4cd6;opacity:.45;height:4px"></i>typical judging noise either way</span>' : '') + (method === 'adjusted' ? '<span><i style="width:2px;background:#1d1b33"></i>plain average</span>' : '') + '</div>';
+    h += '</tbody></table></div><div class="legend"><span><i style="background:' + C.sageInk + ';border-color:' + C.sageInk + ';border-radius:50%;width:10px"></i>through</span><span><i style="background:' + C.paper + ';border-color:' + C.muted + ';border-radius:50%;width:10px"></i>not through</span>' + (method !== 'ranks' ? '<span><i style="background:' + C.sageSoft + ';border:0;height:4px"></i>typical judging noise either way</span>' : '') + (method === 'adjusted' ? '<span><i style="width:2px;height:14px;border:0;background:' + C.ink + '"></i>plain average</span>' : '') + '</div>';
     $('#standings').innerHTML = h;
     if (!S.selTeam || !byTeam[S.selTeam]) S.selTeam = onlyHere.length ? onlyHere[0].teamId : ranked[0].teamId;
     renderTeamDetail();
@@ -858,9 +870,9 @@
       h += '<p class="muted" style="margin:12px 0 4px">Marks against the median team</p><div class="crit-bars">' + fb.criteria.map(function (c) {
         if (c.mine == null) return '';
         var pc = function (v) { return (v / c.max * 100).toFixed(1) + '%'; };
-        return '<div><div style="display:flex;justify-content:space-between;font-size:.85rem"><span>' + esc(c.name) + (c.label ? ' <span class="tag-stamp ' + (c.label === 'strength' ? 'through' : 'pink') + '">' + esc(c.label) + '</span>' : '') + '</span><span class="mono">' + fmt1(c.mine) + ' / ' + c.max + '</span></div>' +
-          '<div style="position:relative;height:12px;background:#ebe3d1;border-radius:6px;margin-top:3px"><span style="position:absolute;left:0;top:0;bottom:0;width:' + pc(c.mine) + ';background:#2f4cd6;border-radius:6px"></span><span title="median" style="position:absolute;top:-3px;bottom:-3px;width:3px;left:' + pc(c.median) + ';background:#ff4f9e"></span></div></div>';
-      }).join('') + '</div><div class="legend"><span><i style="background:#2f4cd6"></i>this team</span><span><i style="background:#ff4f9e;width:3px"></i>median team</span></div>';
+        return '<div><div style="display:flex;justify-content:space-between;font-size:.85rem"><span>' + esc(c.name) + (c.label ? ' <span class="tag-stamp ' + (c.label === 'strength' ? 'through' : 'flag') + '">' + esc(c.label) + '</span>' : '') + '</span><span class="mono">' + fmt1(c.mine) + ' / ' + c.max + '</span></div>' +
+          '<div style="position:relative;height:6px;background:' + C.rule + ';margin-top:6px"><span style="position:absolute;left:0;top:0;bottom:0;width:' + pc(c.mine) + ';background:' + C.sage + '"></span><span title="median" style="position:absolute;top:-4px;bottom:-4px;width:2px;left:' + pc(c.median) + ';background:' + C.ink + '"></span></div></div>';
+      }).join('') + '</div><div class="legend"><span><i style="background:' + C.sage + ';border:0;height:6px"></i>this team</span><span><i style="background:' + C.ink + ';border:0;width:2px;height:14px"></i>median team</span></div>';
     }
     el.innerHTML = h;
   }
@@ -886,9 +898,9 @@
     }
     var ranked = FH.rankBy(fr, f.method, f.tieBreak);
     var w = ranked[0];
-    var rosette = '<svg class="rosette" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(50 46)">' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(function (a, i) { return '<ellipse rx="12" ry="30" transform="rotate(' + a + ')" fill="' + (i % 2 ? '#ff4f9e' : '#2f4cd6') + '" opacity=".9"/>'; }).join('') + '<circle r="22" fill="#ffd23f" stroke="#1d1b33" stroke-width="3"/><text y="8" text-anchor="middle" font-family="Syne" font-weight="800" font-size="15" fill="#1d1b33">1st</text></g><path d="M38 70 L30 98 L42 90 L48 99 L50 72 Z M62 70 L70 98 L58 90 L52 99 L50 72 Z" fill="#1d1b33"/></svg>';
+    var rosette = '<div class="winner-mark" aria-hidden="true">1<small>st</small></div>';
     var fch = chancesFor(fr, 'final');
-    var h = '<div class="winner">' + rosette + '<div><p class="mono" style="margin:0;font-size:.8rem;text-transform:uppercase;letter-spacing:.12em">Winners of the final</p><h3>' + esc(w.name) + '</h3><p style="margin:0">' + esc(byId(o.teams)[w.teamId].institution || '') + ' &middot; fair score ' + fmt1(w[f.method]) + ' from ' + plural(w.n, 'judge') + '</p></div></div>';
+    var h = '<div class="winner">' + rosette + '<div><p class="eyebrow">Winners of the final</p><h3>' + esc(w.name) + '</h3><p style="margin:0">' + esc(byId(o.teams)[w.teamId].institution || '') + ' &middot; fair score ' + fmt1(w[f.method]) + ' from ' + plural(w.n, 'judge') + '</p></div></div>';
     h += '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th class="num">#</th><th>Team</th><th class="num">' + esc(METHOD_SHORT[f.method]) + '</th><th class="num">Plain</th><th class="num">Judges</th><th class="num">Chance of winning</th></tr></thead><tbody>' + ranked.map(function (t, i) {
       return '<tr><td class="num place">' + (i + 1) + '</td><td>' + esc(t.name) + '</td><td class="num">' + fmt1(t[f.method]) + '</td><td class="num">' + fmt1(t.raw) + '</td><td class="num">' + t.n + '</td><td class="num chance">' + chanceCell(fch.first[t.teamId], fch.runs) + '</td></tr>';
     }).join('') + '</tbody></table></div>';
@@ -1073,12 +1085,12 @@
     // tabs
     $('#tablist').addEventListener('click', function (e) { var b = e.target.closest('[role=tab]'); if (b) show(b.getAttribute('data-view'), true); });
     $('#tablist').addEventListener('keydown', function (e) {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+      if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(e.key) < 0) return;
       var tabs = $$('#tablist [role=tab]');
       var i = tabs.indexOf(document.activeElement);
       if (i < 0) return;
       e.preventDefault();
-      var n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      var n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length;
       tabs[n].focus();
       show(tabs[n].getAttribute('data-view'), false);
     });
@@ -1130,7 +1142,7 @@
       if (t.id === 'unpin-all') { S.project.draw.pins = { cells: [], seats: [] }; changed(); return; }
       if (t.id === 'final-auto') { S.project.final.panel = []; changed(); return; }
       if (t.hasAttribute('data-cell')) { cellClick(t.getAttribute('data-cell').split(',').map(Number)); return; }
-      if (t.classList.contains('standing-row')) { S.selTeam = t.getAttribute('data-team'); renderResults(); var td = $('#team-detail'); if (td && window.innerWidth < 1000) td.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (t.classList.contains('standing-row')) { S.selTeam = t.getAttribute('data-team'); renderResults(); var td = $('#team-detail'); if (td && window.innerWidth < 1000) td.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); return; }
     });
     document.addEventListener('keydown', function (e) {
       var row = e.target.closest && e.target.closest('.standing-row');
@@ -1475,7 +1487,7 @@
     show('signups', true);
     toast('Started a new competition: drop your sign-up export and judges list');
     var z = $('#drop-teams');
-    if (z) z.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (z) z.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
   }
   function tryMessy() {
     newProject();

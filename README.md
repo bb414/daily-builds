@@ -6,7 +6,7 @@ Student societies run judged competitions all the time: consulting case competit
 
 Fair hearing does that job. It reads the files you already have, makes the draw, mends it on the day, reads the judges' sheets in whatever layout they come in, and ranks the teams fairly: different rooms hear different judges, some judges mark harder than others, and the fair score takes each judge's tendency out. It shows the plain average beside it, says in words exactly what changed and why, and tells you how sure you can be. Everything runs in your browser; nothing you load leaves your device.
 
-![The first screen: a riso-printed competition programme with the sample competition worked through: 18 teams, 9 conflicts kept off panels, 53 of 54 score sheets in, and the winners](docs/01-first-screen.png)
+![The first screen: a quiet white page with what the app does in one line, a button to start with your own sign-ups, and beneath a hairline the sample competition worked through: 18 teams, 9 conflicts kept off panels, 53 of 54 score sheets in, and the winners](docs/01-first-screen.png)
 
 There are two parts:
 
@@ -46,7 +46,7 @@ The app opens on an invented Winter Case Challenge (Saturday 5 December 2026): 1
 - **The final.** The order is drawn by lot and a five-judge panel is chosen with no conflicts with any finalist. Juniper win, and would win about half the time (51%) if the final were judged again.
 - **Across rounds.** "Try three sample rounds" loads an invented autumn series of three practice rounds for eight teams. Across the series Fernbrook, Gatehouse, Cobalt Strategy and Ember are selected; the third round's case was about 13 points harder than the second's. Averaging each team's plain round averages would have selected Ashdown Analysts instead of Ember, who drew the toughest judge twice and missed the easiest round.
 
-![Results: a "tie at the cut" stamp with the decision and how sure it is in words, above the heats standings with each team's fair score, judging noise, plain average and chance of going through](docs/02-results.png)
+![Results: a "tie at the cut" label with the decision and how sure it is in words, above the heats standings with each team's fair score, judging noise, plain average and chance of going through](docs/02-results.png)
 
 ## Why it matters
 
@@ -87,6 +87,8 @@ python -m fair_hearing series data/series/round-1.json data/series/round-2.json 
 
 ## Screenshots
 
+**How it looks.** The app is set out like a calm Nordic working tool: mostly white space and hairline rules, one muted sage green and a deep ink, and a small humanist sans (Source Sans 3) with generous line height. The first screen holds only what the app does in one line, the sample result and a way to start with your own files. The six views sit in a quiet index down the left (a scrolling row at phone width), tables and controls are understated, and there are no shadows or illustrations. The only motion is a gentle settle when a view opens, and it switches off for anyone who prefers reduced motion.
+
 ![Why a team went through: Kestrel Partners' plain average, each judge's sheet and tendency, the sheet without it, its marks against the median team, and which teams each method would send through](docs/03-why-a-team-went-through.png)
 
 ![The draw: checks in words, the On the day card, then the order of play by room and time with panels above each session, institutions colour-coded, and the tea break where panels change rooms](docs/04-the-draw.png)
@@ -99,7 +101,7 @@ python -m fair_hearing series data/series/round-1.json data/series/round-2.json 
 
 ![Across rounds: three practice rounds combined, with each team's score in each round, its strength across the series, the four selected, and what plain averaging would have changed](docs/08-across-rounds.png)
 
-![The final: a rosette for the winners, Juniper, the final standings, each finalist's chance of winning and the margin against the judging noise](docs/09-final.png)
+![The final: the winners, Juniper, marked 1st, the final standings, each finalist's chance of winning and the margin against the judging noise](docs/09-final.png)
 
 ![Take away: the order of play, itineraries, score sheets, conflict register, results, feedback and the project file, each ready to download, print or copy](docs/10-take-away.png)
 
@@ -114,7 +116,7 @@ python -m fair_hearing series data/series/round-1.json data/series/round-2.json 
 | Part | Language | Lines (roughly) |
 |---|---|---|
 | Model: reading files, conflicts, the draw and its repair, score sheets, fair results, chances, series, exports (`src/model.js`) | JavaScript | 2,770 |
-| Interface: six views, charts, uploads, printing and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,420 |
+| Interface: six views, charts, uploads, printing and downloads (`src/ui.js`, `src/style.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,360 |
 | The same model, mirrored (`fair_hearing/model.py`) | Python | 4,050 |
 | Companion jobs: check, draw folders, stress, repair, collect, results, feedback and series reports, command line (`fair_hearing/`) | Python | 1,880 |
 | Tests: agreement between the two models, the model, the companion and the app in a browser (`tests/`) | Python, JavaScript | 3,310 |
@@ -163,4 +165,4 @@ The agreement tests run the model functions in Node and in Python on the same in
 
 ## Data, privacy and licences
 
-Everything you load stays in your browser: the page makes no network requests, and the project file is saved to your own device. The sample competition, the sample series, their universities, firms, people, marks and comments are all invented by `tools/make_samples.py` (seeded, so it always makes the same files), with email addresses on the reserved `.example` domain. The fonts (Syne, Atkinson Hyperlegible and Fragment Mono) are embedded under the SIL Open Font License; see `src/fonts/OFL.txt`.
+Everything you load stays in your browser: the page makes no network requests, and the project file is saved to your own device. The sample competition, the sample series, their universities, firms, people, marks and comments are all invented by `tools/make_samples.py` (seeded, so it always makes the same files), with email addresses on the reserved `.example` domain. The font, Source Sans 3 (light, regular, italic and semibold, Latin subset, from the `@fontsource/source-sans-3` package), is embedded under the SIL Open Font License 1.1; see `src/fonts/OFL.txt`.

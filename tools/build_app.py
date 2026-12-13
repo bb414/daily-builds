@@ -18,12 +18,10 @@ SRC = os.path.join(ROOT, "src")
 
 FONTS = [
     # family, weight, style, file
-    ("Syne", 700, "normal", "syne-latin-700-normal.woff2"),
-    ("Syne", 800, "normal", "syne-latin-800-normal.woff2"),
-    ("Atkinson Hyperlegible", 400, "normal", "atkinson-hyperlegible-latin-400-normal.woff2"),
-    ("Atkinson Hyperlegible", 400, "italic", "atkinson-hyperlegible-latin-400-italic.woff2"),
-    ("Atkinson Hyperlegible", 700, "normal", "atkinson-hyperlegible-latin-700-normal.woff2"),
-    ("Fragment Mono", 400, "normal", "fragment-mono-latin-400-normal.woff2"),
+    ("Source Sans 3", 300, "normal", "source-sans-3-latin-300-normal.woff2"),
+    ("Source Sans 3", 400, "normal", "source-sans-3-latin-400-normal.woff2"),
+    ("Source Sans 3", 400, "italic", "source-sans-3-latin-400-italic.woff2"),
+    ("Source Sans 3", 600, "normal", "source-sans-3-latin-600-normal.woff2"),
 ]
 
 
@@ -33,8 +31,8 @@ def read(*parts):
 
 
 def font_css():
-    out = ["/* Fonts: Syne (display), Atkinson Hyperlegible (text) and Fragment Mono (labels and figures),",
-           "   Latin subsets, all under the SIL Open Font License 1.1, embedded so the page works offline.",
+    out = ["/* Font: Source Sans 3, a humanist sans (light, regular, italic and semibold), Latin subset,",
+           "   under the SIL Open Font License 1.1, embedded so the page works offline.",
            "   Licence text and copyright notices: src/fonts/OFL.txt */"]
     for family, weight, style, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as f:
