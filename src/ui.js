@@ -11,11 +11,13 @@
   // ------------------------------------------------------------------
   // pdf.js: start its worker from the text built into this page
   // ------------------------------------------------------------------
+  // One worker serves every document, so closing a document never stops it.
+  var pdfWorker = null;
   (function startPdfjs() {
     var src = $('#lib-pdfjs-worker').textContent;
     try {
       var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-      pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(url);
+      pdfWorker = new pdfjsLib.PDFWorker({ port: new Worker(url), verbosity: 0 });
     } catch (e) {
       // No workers allowed here: run pdf.js on the page itself (slower, same result).
       var s = document.createElement('script');
@@ -26,7 +28,7 @@
   })();
 
   function openPdf(bytes, password) {
-    return pdfjsLib.getDocument({ data: bytes.slice(), password: password || undefined, verbosity: 0, isEvalSupported: false }).promise;
+    return pdfjsLib.getDocument({ data: bytes.slice(), password: password || undefined, verbosity: 0, isEvalSupported: false, worker: pdfWorker || undefined }).promise;
   }
 
   // ------------------------------------------------------------------
