@@ -118,23 +118,29 @@ python -m unittest discover -s tests  # companion (13), agreement (10) and brows
 
 Tests skip cleanly when Node, Playwright or Chromium is missing.
 
+## How it looks
+
+The app is printed like a risograph zine: two spot inks on white paper, fluorescent pink and a medium blue, overprinting to purple where they meet, each plate a little out of register, with a light speckled grain. The first screen is the cover: the title in both inks, one sentence on what it does, **Use your own fills**, and a two-colour print of the week (every round trip as a bar, blue for a win and pink for a loss, under the running total) with the trade of the week stuck on as a sticker. A blue running strip of the latest trades leads into the week's four figures, then a contents list (down the side on a wide screen) opens each page. Charts are two-plate prints too: the equity curve in blue over a pink plate for each drop from a high. Text is set in blue or a deep overprint purple, never in pink, so it stays readable.
+
+Fonts, embedded so the page works offline, all under the SIL Open Font License 1.1 (`src/fonts/OFL.txt`): Bricolage Grotesque for headings, Work Sans for text, Space Mono for figures and Rubik Mono One for labels.
+
 ## Screenshots
 
-![The first screen: a walnut desk with a ticker under a glass dome, a carbon-copy order ticket filled in from the week's best trade, a brass closing bell and a pencilled journal, above four ticket-shaped headline figures for the week](docs/01-first-screen.png)
+![The first screen: a risograph zine cover with the title printed in pink and blue a little out of register, a two-colour print of the week's round trips under the running total, a trade-of-the-week sticker, a blue strip of trades and the week's four figures](docs/01-first-screen.png)
 
-![The weekly review ticket: net after fees, win rate, expectancy and the other figures in a ledger grid, then numbered plain-English notes about the week](docs/02-weekly-review.png)
+![The weekly review: a blue-headed ticket with a pink offset shadow, net after fees, win rate, expectancy and the other figures in a ruled grid, then numbered plain-English notes about the week](docs/02-weekly-review.png)
 
-![The closed-trade equity curve on graph paper with the drop from each high shaded red, net by week as bars, R multiples and the breakdown by setup](docs/03-equity-and-breakdowns.png)
+![The closed-trade equity curve in blue over a pink plate for the drop from each high, net by week as bars, R multiples as a two-colour histogram and the breakdown by setup](docs/03-equity-and-breakdowns.png)
 
-![The trade journal: a list of round trips with net and R on the left and a carbon-copy trade ticket on the right with the fills, figures and journal fields](docs/04-trade-journal.png)
+![The trade journal: a list of round trips with net and R on the left and the trade ticket on the right with the fills, figures and journal fields](docs/04-trade-journal.png)
 
-![The Days view: three months of calendar with each trading day's result after fees in blue or red, week totals, red corners for broken rules and LIMIT stamps, above the replay of 19 October](docs/05-days-calendar.png)
+![The Days view: three months of calendar with each trading day's result after fees on a blue or pink tint, week totals, pink corners for broken rules and LIMIT stamps, above the replay of 19 October](docs/05-days-calendar.png)
 
 ![The fills import log: each export with the columns used, notes on date order and pence, and the list of rows set aside with line numbers and reasons](docs/06-fills-import.png)
 
 ![The house rules with their breach counts beside the position-size calculator](docs/07-rules-and-sizing.png)
 
-![The app on a phone: the hero, the headline tickets and the index tabs at 390 pixels wide](docs/08-phone.png)
+![The app on a phone at 390 pixels wide: the zine cover with its stamps, title, buttons and the two-colour print of the week](docs/08-phone.png)
 
 ![The companion's team review: one row per member with risk-adjusted figures and breaches](docs/09-team-review.png)
 
@@ -143,7 +149,7 @@ Tests skip cleanly when Node, Playwright or Chromium is missing.
 | Part | Language | Lines (roughly) |
 |---|---|---|
 | The model: reading exports, matching, statistics, rules, days, the review, files (`src/model.js`) | JavaScript | 2,170 |
-| The interface (`src/ui.js`, `src/style.css`, `src/shell.html` with the hand-drawn hero) | JavaScript, CSS, HTML | 2,390 |
+| The interface (`src/ui.js`, `src/style.css`, `src/shell.html` with the zine cover) | JavaScript, CSS, HTML | 2,290 |
 | The companion (`companion/`): the same model (about 2,900 lines), plus the weekly job, team review, period and weekly reports and the command line (about 900) | Python | 3,830 |
 | Tests (`tests/`) | JavaScript, Python | 1,410 |
 | Sample generator, build and screenshot tools (`tools/`) | Python | 780 |

@@ -1,10 +1,11 @@
 Fonts embedded in app/index.html (Latin subsets, from the Fontsource packages):
 
-Unbounded: Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
-Manrope: Copyright 2019 The Manrope Project Authors (https://github.com/sharanda/manrope)
-Martian Mono: Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
+Bricolage Grotesque: Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+Work Sans: Copyright 2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)
+Space Mono: Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono)
+Rubik Mono One: Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
 
-All three are licensed under the SIL Open Font License, Version 1.1, reproduced below.
+All four are licensed under the SIL Open Font License, Version 1.1, reproduced below.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

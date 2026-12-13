@@ -29,15 +29,16 @@ def main():
         page = browser.new_page(viewport={'width': 1280, 'height': 900})
         page.goto(URL)
         page.wait_for_selector('#review-sheet')
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(1600)  # let the title's pink plate settle into register
         page.screenshot(path=os.path.join(DOCS, '01-first-screen.png'))
         section(page, '#review-sheet', os.path.join(DOCS, '02-weekly-review.png'))
         page.select_option('#rv-week', 'all')
         page.wait_for_timeout(200)
         box = page.locator('#equity-chart').bounding_box()
         box['y'] += page.evaluate('window.scrollY')
+        column = page.locator('#view-review').bounding_box()
         page.screenshot(path=os.path.join(DOCS, '03-equity-and-breakdowns.png'), full_page=True,
-                        clip={'x': 40, 'y': box['y'] - 120, 'width': 1200, 'height': 1250})
+                        clip={'x': max(0, column['x'] - 12), 'y': box['y'] - 120, 'width': column['width'] + 24, 'height': 1250})
         page.click('#tab-trades')
         page.check('#tr-needs')
         page.click('.trade-row >> nth=1')
@@ -55,7 +56,7 @@ def main():
         phone = browser.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
         phone.goto(URL)
         phone.wait_for_selector('#review-sheet')
-        phone.wait_for_timeout(400)
+        phone.wait_for_timeout(1600)
         phone.screenshot(path=os.path.join(DOCS, '08-phone.png'))
         # The companion's team review, from the sample team folder.
         with tempfile.TemporaryDirectory() as tmp:

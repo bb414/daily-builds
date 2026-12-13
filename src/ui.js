@@ -233,43 +233,42 @@
     var res = S.result;
     var list = periodTrades();
     var st = M.stats(list, {});
+    var all = S.review.all || S.review.week === null;
     var best = st.best ? tradeById(st.best.id) : (res.closed.length ? res.closed[res.closed.length - 1] : null);
-    setText('ticket-no', 'TICKET ' + String(res.closed.length).padStart(4, '0'));
-    setText('hero-ticket-no', 'No. ' + String(res.trades.length).padStart(4, '0'));
+    setText('ticket-no', M.plural(res.closed.length, 'round trip') + ' closed');
+    setText('cover-week', all ? 'All weeks' : 'w/c ' + M.fmtShort(S.review.week));
+    setText('cover-count', st.n ? M.plural(st.n, 'round trip') : 'no trades closed');
+    var label = $('.sticker-label');
+    if (label) label.textContent = all ? 'Best trade, all weeks' : 'Trade of the week';
+    var net = document.getElementById('hero-net');
     if (best) {
-      setText('hero-qty', M.fmtQty(best.maxPos));
       setText('hero-symbol', best.symbol + (best.dir > 0 ? ' long' : ' short'));
-      setText('hero-price', avgPrice(best.avgEntry, 2) + ' \u2192 ' + (best.qtyOut ? avgPrice(best.avgExit, 2) : 'open'));
       setText('hero-net', best.netBase === null ? mc(best.net, best.currency, { sign: true, whole: true }) : m(best.netBase, { sign: true, whole: true }));
+      setText('hero-qty', M.fmtQty(best.maxPos));
+      setText('hero-price', 'at ' + avgPrice(best.avgEntry, 2) + ' → ' + (best.qtyOut ? avgPrice(best.avgExit, 2) : 'open'));
       setText('hero-setup', best.setup || 'no setup yet');
-      var net = document.getElementById('hero-net');
-      if (net) net.setAttribute('class', best.net < 0 ? 'loss-ink' : '');
-      var tick = document.getElementById('hero-tick');
-      if (tick) tick.setAttribute('d', best.dir > 0 ? 'M343 140 L348 145 L357 132' : 'M405 140 L410 145 L419 132');
-      if (tick) tick.setAttribute('stroke', best.dir > 0 ? '#26307a' : '#b3301d');
+      if (net) net.className = 'sticker-net ' + cls(best.net);
     } else {
-      ['hero-qty', 'hero-symbol', 'hero-price', 'hero-net', 'hero-setup'].forEach(function (id) { setText(id, ''); });
-      var none = document.getElementById('hero-tick');
-      if (none) none.setAttribute('d', '');
+      ['hero-symbol', 'hero-net', 'hero-qty', 'hero-price', 'hero-setup'].forEach(function (id) { setText(id, ''); });
+      setText('hero-symbol', 'No trades yet');
+      if (net) net.className = 'sticker-net';
     }
-    setText('hero-week', S.review.all || S.review.week === null ? 'all weeks' : 'w/c ' + M.fmtShort(S.review.week));
-    setText('hero-line1', st.n ? 'net ' + m(st.net, { sign: true, whole: true }) : 'no trades closed');
-    setText('hero-line2', st.n ? 'won ' + st.wins + ' of ' + st.n : '');
-    setText('hero-line3', st.profitFactor !== null ? 'PF ' + M.fmtNum(st.profitFactor, 2) : (st.n ? 'no losses' : ''));
+    // Cover lines: the best and worst setup of the period and the rules broken.
     var r = periodRange();
     var nb = res.breaches.filter(function (b) { return (!S.review.account || b.account === S.review.account) && (r.from === null || (b.day >= r.from && b.day <= r.to)); }).length;
-    setText('hero-line4', 'rules broken: ' + nb);
     var setups = M.breakdown(list, 'setup').filter(function (x) { return x.key !== '(no setup)'; });
-    setText('hero-line5', setups.length ? 'best: ' + shortSetup(setups[0].label) : '');
     var worst = setups.length > 1 ? setups[setups.length - 1] : null;
-    setText('hero-line6', worst && worst.net < 0 ? 'cut: ' + shortSetup(worst.label) : '');
+    var lines = [];
+    if (setups.length) lines.push(['Best setup', setups[0].label, m(setups[0].net, { sign: true, whole: true }), cls(setups[0].net)]);
+    if (worst && worst.net < 0) lines.push(['Cut', worst.label, m(worst.net, { sign: true, whole: true }), 'loss']);
+    lines.push(['Rules broken', M.plural(nb, 'time'), '', nb ? 'loss' : '']);
+    var cl = document.getElementById('cover-lines');
+    if (cl) cl.innerHTML = lines.map(function (l) {
+      return '<li><span class="cl-k">' + esc(l[0]) + '</span><span class="cl-v">' + esc(l[1]) + (l[2] ? ' <b class="' + l[3] + '">' + esc(l[2]) + '</b>' : '') + '</span></li>';
+    }).join('');
+    drawCover(list, all);
     // The tape: this period's trades, or the latest ones.
     var tapeTrades = (list.length >= 6 ? list : res.closed.slice(-24)).slice(-24);
-    var tapeText = tapeTrades.map(function (t) {
-      var v = t.netBase === null ? t.net : t.netBase;
-      return t.symbol + ' ' + M.money(v, t.netBase === null ? t.currency : base(), { sign: true, whole: true }) + (v >= 0 ? ' \u25b2' : ' \u25bc');
-    }).join('   ');
-    setText('hero-tape', tapeText || 'Waiting for your fills');
     var run = document.getElementById('tape-run');
     var items = tapeTrades.map(function (t) {
       var v = t.netBase === null ? t.net : t.netBase;
@@ -278,12 +277,46 @@
     run.innerHTML = items ? items + items : '<span>Drop your fills export on the in-tray to start the tape</span>';
     run.classList.toggle('still', !items);
   }
-  function shortSetup(label) {
-    var words = label.split(' ');
-    if (label.length <= 12) return label;
-    return words.map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
-  }
 
+  // The cover print: each round trip of the period as a bar (blue plate for a win, pink plate for a loss)
+  // and the running total over them, the two plates multiplied so they overprint to purple.
+  function drawCover(list, all) {
+    var box = document.getElementById('cover-chart');
+    if (!box) return;
+    var rows = list.filter(function (t) { return t.netBase !== null; });
+    var n = rows.length;
+    if (!n) { box.innerHTML = '<p class="cover-empty">No closed trades yet. Add your fills and this page prints itself.</p>'; return; }
+    var W = 560, H = 270, padL = 8, padR = 8, padT = 34, padB = 14;
+    var cum = [], c = 0, lo = 0, hi = 0;
+    rows.forEach(function (t) { c += t.netBase; cum.push(c); lo = Math.min(lo, c, t.netBase); hi = Math.max(hi, c, t.netBase); });
+    if (hi === lo) { hi += 100; lo -= 100; }
+    function Y(v) { return padT + (hi - v) / (hi - lo) * (H - padT - padB); }
+    var slot = (W - padL - padR) / n, bw = Math.max(1.2, slot * (n > 60 ? 0.8 : 0.62));
+    var y0 = Y(0), blue = '', pink = '', line = 'M' + padL + ' ' + y0.toFixed(1), area = line;
+    rows.forEach(function (t, i) {
+      var x = padL + i * slot + (slot - bw) / 2, y = Y(t.netBase);
+      var rect = '<rect x="' + x.toFixed(1) + '" y="' + Math.min(y, y0).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(y - y0)).toFixed(1) + '"/>';
+      if (t.netBase >= 0) blue += rect; else pink += rect;
+      var seg = ' L' + (padL + (i + 0.5) * slot).toFixed(1) + ' ' + Y(cum[i]).toFixed(1);
+      line += seg; area += seg;
+    });
+    var endX = padL + (n - 0.5) * slot, endY = Y(cum[n - 1]);
+    // The total sits above the highest point of the last third of the line, so it never sits on it.
+    var top = endY;
+    for (var k = Math.floor(n * 2 / 3); k < n; k++) top = Math.min(top, Y(cum[k]), Y(Math.max(0, rows[k].netBase)));
+    area += ' L' + endX.toFixed(1) + ' ' + y0.toFixed(1) + ' Z';
+    var total = m(cum[n - 1], { sign: true, whole: true });
+    var label = (all ? 'All weeks' : 'Week of ' + M.fmtShort(S.review.week)) + ': ' + M.plural(n, 'closed trade') + ', running total ' + m(cum[n - 1], { sign: true }) + ' after fees.';
+    var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(label) + '">' +
+      '<defs><pattern id="cv-dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><circle cx="3" cy="3" r="1.55" fill="#ff48b0"/></pattern></defs>' +
+      '<g class="plate-pink" transform="translate(1.8 1.4)"><path d="' + area + '" fill="url(#cv-dots)"/><g fill="#ff48b0">' + pink + '</g></g>' +
+      '<g class="plate-blue"><line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y0.toFixed(1) + '" y2="' + y0.toFixed(1) + '" stroke="#3255a4" stroke-width="1.5"/>' +
+      '<g fill="#3255a4">' + blue + '</g><path d="' + line + '" fill="none" stroke="#3255a4" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<circle cx="' + endX.toFixed(1) + '" cy="' + endY.toFixed(1) + '" r="5.5" fill="#fff" stroke="#3255a4" stroke-width="3"/></g>' +
+      '<text class="cover-total" x="' + (W - padR).toFixed(1) + '" y="' + Math.max(26, top - 16).toFixed(1) + '" text-anchor="end">' + esc(total) + '</text>' +
+      '</svg>';
+    box.innerHTML = out;
+  }
   function renderHeadline() {
     var list = periodTrades();
     var r = periodRange();
@@ -385,7 +418,7 @@
     html += '<div class="intray" id="intray">' +
       '<span class="intray-label">In-tray: fills exports</span>' +
       '<p>Drop the trade-history or fills export from your broker or challenge platform here: CSV, TSV or text, with a date, symbol, buy or sell (or a signed quantity), quantity and price. Fees, currency, account, order IDs and status columns are used when present. Add next week\'s export to a saved journal and fills already in it are skipped, never counted twice.</p>' +
-      '<div class="btn-row"><button type="button" class="btn btn-brass" data-action="pick">Choose exports</button>' +
+      '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="pick">Choose exports</button>' +
       '<button type="button" class="btn btn-line" data-action="open">Open journal file</button>' +
       '<button type="button" class="btn btn-line" data-action="save">Save journal file</button>' +
       '<button type="button" class="btn btn-line" data-action="template">Download the template</button></div>' +
@@ -750,9 +783,9 @@
     var start = M.startBalance(res, S.review.account ? [S.review.account] : res.accounts);
     var all = M.stats(accountTrades, { start: start });
     html += '<section class="sheet plain"><span class="eyebrow">Closed-trade equity</span><h2>Running total after fees</h2>' +
-      '<p class="intro">Every closed trade in order, ' + esc(S.review.account || 'all accounts') + ', in ' + esc(base()) + '. The red band is the drop from the last high; the yellow band is ' + esc(periodLabel()) + '.</p>' +
+      '<p class="intro">Every closed trade in order, ' + esc(S.review.account || 'all accounts') + ', in ' + esc(base()) + '. The pink plate is the drop from the last high' + (r.from === null ? '' : '; the dotted band is ' + esc(periodLabel())) + '.</p>' +
       '<div class="chart chart-paper" id="equity-chart" data-from="' + (r.from === null ? '' : r.from) + '" data-to="' + (r.to === null ? '' : r.to) + '"></div>' +
-      '<ul class="chart-legend"><li><i style="background:var(--ink)"></i>Net after fees, running total</li><li><i style="background:var(--brass)"></i>Previous high</li><li><i style="background:var(--loss)"></i>Drop from the high</li></ul>' +
+      '<ul class="chart-legend"><li><i class="key-line"></i>Net after fees, running total</li><li><i class="key-dash"></i>Previous high</li><li><i class="key-pink"></i>Drop from the high</li>' + (r.from === null ? '' : '<li><i class="key-dots"></i>' + esc(periodLabel()) + '</li>') + '</ul>' +
       '<p class="hint">' + esc(summaryLine(all, start)) + '</p></section>';
     html += '<div class="grid-2">';
     var wk = M.weekly(accountTrades);
@@ -883,17 +916,18 @@
     var y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step;
     function X(i) { return padL + i / n * (W - padL - padR); }
     function Y(v) { return padT + (y1 - v) / (y1 - y0) * (H - padT - padB); }
-    var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-labelledby="eq-title eq-desc"><title id="eq-title">Closed-trade equity curve</title><desc id="eq-desc">' + esc(summaryLine(M.stats(list, {}), 0)) + '</desc>';
+    var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-labelledby="eq-title eq-desc"><title id="eq-title">Closed-trade equity curve</title><desc id="eq-desc">' + esc(summaryLine(M.stats(list, {}), 0)) + '</desc>' +
+      '<defs><pattern id="eq-dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><circle cx="3" cy="3" r="1.4" fill="#ff48b0" opacity=".55"/></pattern></defs>';
     // Period band.
     var from = box.getAttribute('data-from'), to = box.getAttribute('data-to');
     if (from !== '') {
       var a = -1, b = -1;
       list.forEach(function (t, i) { if (t.closeDay >= +from && t.closeDay <= +to) { if (a < 0) a = i; b = i; } });
-      if (a >= 0) out += '<rect x="' + X(a).toFixed(1) + '" y="' + padT + '" width="' + Math.max(3, X(b + 1) - X(a)).toFixed(1) + '" height="' + (H - padT - padB) + '" fill="#f8ea9e" opacity=".75"/>';
+      if (a >= 0) out += '<rect x="' + X(a).toFixed(1) + '" y="' + padT + '" width="' + Math.max(3, X(b + 1) - X(a)).toFixed(1) + '" height="' + (H - padT - padB) + '" fill="url(#eq-dots)"/>';
     }
     // Grid and y labels.
     for (var v = y0; v <= y1 + step / 2; v += step) {
-      out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + (v === 0 ? '#2b2825' : '#b9c8e0') + '" stroke-width="' + (v === 0 ? 1.4 : 1) + '"' + (v === 0 ? '' : ' stroke-dasharray="3 4"') + '/>';
+      out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + (v === 0 ? '#321871' : '#c2cce4') + '" stroke-width="' + (v === 0 ? 1.4 : 1) + '"' + (v === 0 ? '' : ' stroke-dasharray="3 4"') + '/>';
       out += '<text class="axis-text" x="' + (padL - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + esc(compactMoney(v)) + '</text>';
     }
     // Week ticks along the bottom.
@@ -903,19 +937,19 @@
       if (w === lastWeek) return;
       lastWeek = w;
       var x = X(i);
-      out += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (H - padB) + '" y2="' + (H - padB + 5) + '" stroke="#5c564e"/>';
+      out += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (H - padB) + '" y2="' + (H - padB + 5) + '" stroke="#3255a4"/>';
       if (x - lastX > (W < 560 ? 64 : 70) && x < W - 30) { out += '<text class="axis-text" x="' + x.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle">' + esc(M.fmtShort(w)) + '</text>'; lastX = x; }
     });
     // Drawdown area between the running high and the curve.
     var dd = 'M' + X(0).toFixed(1) + ' ' + Y(peak[0]).toFixed(1);
     for (var i = 1; i <= n; i++) dd += ' L' + X(i).toFixed(1) + ' ' + Y(peak[i]).toFixed(1);
     for (var j = n; j >= 0; j--) dd += ' L' + X(j).toFixed(1) + ' ' + Y(cum[j]).toFixed(1);
-    out += '<path d="' + dd + ' Z" fill="#b3301d" opacity=".22"/>';
+    out += '<path class="plate-pink" d="' + dd + ' Z" fill="#ff48b0" opacity=".8" transform="translate(1.5 1)"/>';
     var pk = '', ln = '';
     for (var k = 0; k <= n; k++) { pk += (k ? ' L' : 'M') + X(k).toFixed(1) + ' ' + Y(peak[k]).toFixed(1); ln += (k ? ' L' : 'M') + X(k).toFixed(1) + ' ' + Y(cum[k]).toFixed(1); }
-    out += '<path d="' + pk + '" fill="none" stroke="#b5862c" stroke-width="1.5" stroke-dasharray="5 4"/>';
-    out += '<path d="' + ln + '" fill="none" stroke="#26307a" stroke-width="2.4" stroke-linejoin="round"/>';
-    out += '<circle cx="' + X(n).toFixed(1) + '" cy="' + Y(cum[n]).toFixed(1) + '" r="4" fill="#26307a"/>';
+    out += '<path d="' + pk + '" fill="none" stroke="#3255a4" stroke-width="1.5" stroke-dasharray="5 4"/>';
+    out += '<path class="plate-blue" d="' + ln + '" fill="none" stroke="#3255a4" stroke-width="2.8" stroke-linejoin="round"/>';
+    out += '<circle cx="' + X(n).toFixed(1) + '" cy="' + Y(cum[n]).toFixed(1) + '" r="4.5" fill="#3255a4"/>';
     out += '</svg>';
     box.innerHTML = out;
   }
@@ -947,7 +981,7 @@
     var up = ledger.filter(function (x) { return x.realised > 0; }).length;
     html += '<section class="sheet plain cal-sheet"><span class="eyebrow">The calendar</span><h2>Every trading day, after fees</h2>' +
       '<p class="intro">Profit realised each day in ' + esc(base()) + ', after every fee, including partial closes of positions still open. ' + up + ' of ' + ledger.length + ' days ended up' + (hits ? '; the daily loss limit was hit on ' + M.plural(hits, 'day') : '') + '. Pick a day to replay it.</p>' +
-      '<ul class="cal-key"><li><span class="side-tag side-long">BLUE</span> up on the day</li><li><span class="side-tag side-short">RED</span> down on the day</li><li>Red corner: a rule broken</li><li>LIMIT: daily loss limit hit</li></ul>';
+      '<ul class="cal-key"><li><span class="side-tag side-long">BLUE</span> up on the day</li><li><span class="side-tag side-short">PINK</span> down on the day</li><li>Pink corner: a rule broken</li><li>LIMIT: daily loss limit hit</li></ul>';
     var first = ledger[0].day, last = ledger[ledger.length - 1].day;
     var c0 = M.civil(first), c1 = M.civil(last);
     for (var y = c0[0], mo = c0[1]; y < c1[0] || (y === c1[0] && mo <= c1[1]); mo === 12 ? (y++, mo = 1) : mo++) {
@@ -991,7 +1025,7 @@
       fig('Trades opened, closed', x.opened + ', ' + x.closed) + fig('Won, lost', x.wins + ', ' + x.losses) + fig('Rule breaches', String(x.breaches), x.breaches ? 'loss' : '') +
       fig('Best point of the day', m(dd.high, { sign: true })) + fig('Worst point', m(dd.low, { sign: true }), cls(dd.low)) + fig('Largest drop in the day', m(dd.drop)) +
       '</dl>';
-    html += '<div class="chart chart-paper" id="day-chart"></div><ul class="chart-legend"><li><i style="background:var(--ink)"></i>Running total after fees through the day</li></ul>';
+    html += '<div class="chart chart-paper" id="day-chart"></div><ul class="chart-legend"><li><i class="key-line"></i>Running total after fees through the day</li><li><i class="key-pinkdot"></i>A fill that lost money</li></ul>';
     if (dd.breaches.length) html += '<h3>Rules broken that day</h3>' + breachListHtml(dd.breaches);
     html += '<h3>Fill by fill</h3><div class="table-wrap"><table class="ledger"><thead><tr><th>Time</th><th>Symbol</th><th class="hide-sm">Account</th><th class="num">Realised</th><th class="num hide-sm">Fees</th><th class="num">Running total</th><th class="hide-sm">Trade</th></tr></thead><tbody>' +
       dd.rows.map(function (r) {
@@ -1021,7 +1055,7 @@
     function Y(v) { return padT + (y1 - v) / (y1 - y0) * (H - padT - padB); }
     var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc('Running total through ' + M.fmtDate(dd.day) + ': ending ' + m(dd.total, { sign: true }) + ', best ' + m(dd.high, { sign: true }) + ', worst ' + m(dd.low, { sign: true })) + '">';
     for (var v = y0; v <= y1 + step / 2; v += step) {
-      out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + (v === 0 ? '#2b2825' : '#b9c8e0') + '"' + (v === 0 ? '' : ' stroke-dasharray="3 4"') + '/>';
+      out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + (v === 0 ? '#321871' : '#c2cce4') + '"' + (v === 0 ? '' : ' stroke-dasharray="3 4"') + '/>';
       out += '<text class="axis-text" x="' + (padL - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + esc(compactMoney(v)) + '</text>';
     }
     var hours = Math.max(1, Math.ceil((t1 - t0) / 3600));
@@ -1031,8 +1065,8 @@
     }
     var path = 'M' + X(t0).toFixed(1) + ' ' + Y(0).toFixed(1), prev = 0;
     dd.rows.forEach(function (r) { path += ' L' + X(r.t).toFixed(1) + ' ' + Y(prev).toFixed(1) + ' L' + X(r.t).toFixed(1) + ' ' + Y(r.total).toFixed(1); prev = r.total; });
-    out += '<path d="' + path + '" fill="none" stroke="#26307a" stroke-width="2.2"/>';
-    dd.rows.forEach(function (r) { if (r.pnl) out += '<circle cx="' + X(r.t).toFixed(1) + '" cy="' + Y(r.total).toFixed(1) + '" r="3" fill="' + (r.pnl > 0 ? '#26307a' : '#b3301d') + '"/>'; });
+    out += '<path class="plate-blue" d="' + path + '" fill="none" stroke="#3255a4" stroke-width="2.6"/>';
+    dd.rows.forEach(function (r) { if (r.pnl) out += '<circle cx="' + X(r.t).toFixed(1) + '" cy="' + Y(r.total).toFixed(1) + '" r="' + (r.pnl > 0 ? 3.5 : 4.5) + '" fill="' + (r.pnl > 0 ? '#3255a4' : '#ff48b0') + '"/>'; });
     box.innerHTML = out + '</svg>';
   }
 
@@ -1179,15 +1213,15 @@
   }
   function fifoSvg() {
     return '<svg viewBox="0 0 520 232" role="presentation">' +
-      '<rect x="10" y="20" width="180" height="34" rx="3" fill="#d8e7f2" stroke="#26307a"/><text x="20" y="42">Buy 300 at 41.27</text>' +
-      '<rect x="10" y="66" width="180" height="34" rx="3" fill="#d8e7f2" stroke="#26307a"/><text x="20" y="88">Buy 200 at 41.10</text>' +
-      '<rect x="330" y="20" width="180" height="34" rx="3" fill="#f6d3cd" stroke="#b3301d"/><text x="340" y="42">Sell 250 at 41.90</text>' +
-      '<rect x="330" y="66" width="180" height="34" rx="3" fill="#f6d3cd" stroke="#b3301d"/><text x="340" y="88">Sell 250 at 41.60</text>' +
-      '<path d="M190 34 L330 34" stroke="#26307a" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="27" style="font-size:11px">250 x 0.63: +157.50</text>' +
-      '<path d="M190 46 C250 50 280 72 330 76" fill="none" stroke="#26307a" stroke-width="2" marker-end="url(#arr)"/><text x="196" y="63" style="font-size:11px">50 x 0.33: +16.50</text>' +
-      '<path d="M190 88 L330 88" stroke="#26307a" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="104" style="font-size:11px">200 x 0.50: +100.00</text>' +
-      '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#26307a"/></marker></defs>' +
-      '<line x1="10" y1="132" x2="510" y2="132" stroke="#b9c8e0"/>' +
+      '<rect x="10" y="20" width="180" height="34" rx="3" fill="#e0e6f1" stroke="#3255a4" stroke-width="2"/><text x="20" y="42">Buy 300 at 41.27</text>' +
+      '<rect x="10" y="66" width="180" height="34" rx="3" fill="#e0e6f1" stroke="#3255a4" stroke-width="2"/><text x="20" y="88">Buy 200 at 41.10</text>' +
+      '<rect x="330" y="20" width="180" height="34" rx="3" fill="#ffc8e7" stroke="#ff48b0" stroke-width="2"/><text x="340" y="42">Sell 250 at 41.90</text>' +
+      '<rect x="330" y="66" width="180" height="34" rx="3" fill="#ffc8e7" stroke="#ff48b0" stroke-width="2"/><text x="340" y="88">Sell 250 at 41.60</text>' +
+      '<path d="M190 34 L330 34" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="27" style="font-size:11px">250 x 0.63: +157.50</text>' +
+      '<path d="M190 46 C250 50 280 72 330 76" fill="none" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="196" y="63" style="font-size:11px">50 x 0.33: +16.50</text>' +
+      '<path d="M190 88 L330 88" stroke="#3255a4" stroke-width="2" marker-end="url(#arr)"/><text x="204" y="104" style="font-size:11px">200 x 0.50: +100.00</text>' +
+      '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#3255a4"/></marker></defs>' +
+      '<line x1="10" y1="132" x2="510" y2="132" stroke="#ff48b0" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>' +
       '<text x="10" y="156">One trade: flat, long 300, long 500, long 250, flat.</text>' +
       '<text x="10" y="178">Before fees +274.00. Two entries, two exits.</text>' +
       '<text x="10" y="200">Buying more at 41.10, below the 41.27 average,</text><text x="10" y="222">counts as adding to a loser.</text>' +
@@ -1462,8 +1496,8 @@
     var tab = e.target.closest('[role="tab"]');
     if (!tab) return;
     var i = VIEWS.indexOf(tab.id.slice(4)), j = -1;
-    if (e.key === 'ArrowRight') j = (i + 1) % VIEWS.length;
-    else if (e.key === 'ArrowLeft') j = (i + VIEWS.length - 1) % VIEWS.length;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % VIEWS.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i + VIEWS.length - 1) % VIEWS.length;
     else if (e.key === 'Home') j = 0;
     else if (e.key === 'End') j = VIEWS.length - 1;
     if (j >= 0) { e.preventDefault(); show(VIEWS[j], true); }

@@ -18,14 +18,14 @@ SRC = os.path.join(ROOT, "src")
 OUT = os.path.join(ROOT, "app", "index.html")
 
 FONTS = [
-    ("Unbounded", 500, "unbounded-latin-500-normal.woff2"),
-    ("Unbounded", 800, "unbounded-latin-800-normal.woff2"),
-    ("Manrope", 400, "manrope-latin-400-normal.woff2"),
-    ("Manrope", 600, "manrope-latin-600-normal.woff2"),
-    ("Manrope", 700, "manrope-latin-700-normal.woff2"),
-    ("Manrope", 800, "manrope-latin-800-normal.woff2"),
-    ("Martian Mono", 400, "martian-mono-latin-400-normal.woff2"),
-    ("Martian Mono", 600, "martian-mono-latin-600-normal.woff2"),
+    ("Bricolage Grotesque", 700, "bricolage-grotesque-latin-700-normal.woff2"),
+    ("Bricolage Grotesque", 800, "bricolage-grotesque-latin-800-normal.woff2"),
+    ("Work Sans", 400, "work-sans-latin-400-normal.woff2"),
+    ("Work Sans", 600, "work-sans-latin-600-normal.woff2"),
+    ("Work Sans", 700, "work-sans-latin-700-normal.woff2"),
+    ("Space Mono", 400, "space-mono-latin-400-normal.woff2"),
+    ("Space Mono", 700, "space-mono-latin-700-normal.woff2"),
+    ("Rubik Mono One", 400, "rubik-mono-one-latin-400-normal.woff2"),
 ]
 
 # The sample exports the app opens with, and the journal notes that go with them.
@@ -39,7 +39,7 @@ def read(path):
 
 
 def font_css():
-    rules = ["/* Fonts: Unbounded, Manrope and Martian Mono (Latin subsets), each under the SIL Open Font License 1.1."
+    rules = ["/* Fonts: Bricolage Grotesque, Work Sans, Space Mono and Rubik Mono One (Latin subsets), each under the SIL Open Font License 1.1."
              " Embedded so the page works offline. Licence text: src/fonts/OFL.txt */"]
     for family, weight, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as f:
