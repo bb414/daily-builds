@@ -108,6 +108,25 @@ still a 30-second edit instead of a dispute.
 7. **Publish.** Send the cleaned file to YouTube (it arrives as a **private** video you
    review and publish yourself) or to your TikTok **drafts inbox**, or just download it.
 
+## Screenshots
+
+Taken in the default mock demo mode with no credentials, on a synthetic 60-second test
+clip. The song matches and visual flags are the demo fixtures, not real detections.
+
+![The first screen: drop a video on the yellow card, with a short guide to the three steps beside it](docs/1-first-screen.png)
+
+![The scan in progress: step 4 of 4, fingerprinting the soundtrack and checking sampled frames, with the steps ticked off on the left](docs/2-scanning.png)
+
+![The editor after a scan: three song matches in red on the audio lane and two possible third-party footage flags in purple on the video lane, with the first song match's track, artist, album and confidence shown on hover](docs/3-song-match-on-timeline.png)
+
+![Hovering a purple flag on the video lane shows its category, the signals that fired, the confidence and the model's reasoning](docs/4-visual-flag-reasoning.png)
+
+![The flagged sections: each song match with its artist, album and match confidence, the weakest match (71%) switched to keep, the two visual flags labelled as candidates for human review, and the audio and visual export strategies](docs/5-flagged-sections.png)
+
+![The cleaned video after a lossless export, cut from 60 to 33 seconds, ready to download or share to YouTube, TikTok or Instagram](docs/6-cleaned-video.png)
+
+![The editor on a phone, 390 pixels wide](docs/7-phone-editor.png)
+
 ## Why this is a creative tool, not a compliance tool
 
 The July brief asks how AI can help people create faster and keep control. ClaimGuard
