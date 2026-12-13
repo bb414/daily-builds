@@ -11,7 +11,11 @@
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   V.esc = esc;
   var WORD = { ok: 'Matches', close: 'Within £1', differs: 'Differs', missing: 'Missing', ask: 'Ask', info: 'Noted' };
-  function stamp(v, text) { var sym = v === 'ok' || v === 'close' ? '\u2713' : v === 'differs' || v === 'missing' ? '\u2717' : v === 'ask' ? '?' : ''; return '<span class="stamp ' + esc(v) + '">' + (sym ? '<span aria-hidden="true">' + sym + '</span> ' : '') + '<span class="w">' + esc(text || WORD[v] || v) + '</span></span>'; }
+  /* Verdicts are printed in the result column: problems get the red "**" flag a
+     printout uses, questions a "?", and a match prints plainly (with "OK" where the
+     column is too narrow for the word). */
+  var MARK = { ok: 'OK', close: '~', differs: '**', missing: '**', ask: '?', info: '' };
+  function stamp(v, text) { var mk = MARK[v] || ''; return '<span class="stamp ' + esc(v) + '">' + (mk ? '<span class="mk" aria-hidden="true">' + mk + '</span> ' : '') + '<span class="w">' + esc(text || WORD[v] || v) + '</span></span>'; }
   V.stamp = stamp;
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
   V.plural = plural;
@@ -36,7 +40,7 @@
   V.defaultSlip = defaultSlip;
 
   V.renderAll = function (M, state) {
-    return { who: V.who(M, state), lede: V.lede(M, state), steps: V.steps(M, state), views: { payslips: V.payslips(M, state), check: V.check(M, state), hours: V.hours(M, state), year: V.year(M, state), takeaway: V.takeaway(M, state) } };
+    return { who: V.who(M, state), lede: V.lede(M, state), summary: V.summary(M, state), steps: V.steps(M, state), views: { payslips: V.payslips(M, state), check: V.check(M, state), hours: V.hours(M, state), year: V.year(M, state), takeaway: V.takeaway(M, state) } };
   };
 
   V.who = function (M, state) {
@@ -51,6 +55,38 @@
     return { hours: Math.round(h * 100) / 100, money: m, wage: w };
   }
   V.unpaid = unpaid;
+
+  /* Figures set out like the totals page of a printout: a label, dot leaders, the
+     figure, and a red "**" against anything that needs looking at. */
+  function calcRow(l, v, o) {
+    o = o || {};
+    return '<p class="r' + (o.cls ? ' ' + o.cls : '') + '"><span class="l">' + l + '</span><span class="v num">' + v + '</span>' +
+      (o.flag ? '<span class="fl"><span aria-hidden="true">**</span><span class="sr"> (needs looking at)</span></span>' : '<span class="fl" aria-hidden="true"></span>') + '</p>';
+  }
+  V.calcRow = calcRow;
+
+  /* The run summary on the first screen: what was read and what the checks found. */
+  V.summary = function (M, state) {
+    var p = state.project, an = state.an, ys = an.years[an.currentYear], u = unpaid(state);
+    var msgs = an.actions.filter(function (a) { return a.message; }).length;
+    var out = '<h2 class="run-h" id="run-h">Run summary</h2><p class="run-as">' + (state.sample ? 'Sample, as at ' : 'As at ') + esc(M.niceDate(an.asOf)) + '</p><div class="run calc">';
+    out += calcRow('Payslips read', String(p.payslips.length)) + calcRow('Jobs', String(p.jobs.length)) + calcRow('Shifts read', String(p.shifts.length));
+    out += calcRow('Payslips that do not add up', String(an.counts.problems), { flag: an.counts.problems > 0, cls: 'sp' }) + calcRow('Payslips with a question', String(an.counts.asks));
+    out += calcRow('Hours worked but not paid', p.shifts.length ? esc(M.fmtHours(u.hours)) : 'no shifts', { flag: u.hours > 0 });
+    if (u.hours > 0) out += calcRow('Pay missing for those hours', M.money(u.money), { flag: true });
+    if (u.wage > 0) out += calcRow('Short of the minimum wage', M.money(u.wage), { flag: true });
+    if (ys) {
+      var over = ys.overYear;
+      out += calcRow('Tax your codes will take by 5 April', M.money(ys.totals.projTax), { cls: 'sp' });
+      out += calcRow('Less the tax you owe for ' + esc(ys.label), M.money(ys.liabilityYear), { cls: 'less' });
+      out += calcRow(over > 2000 ? 'Too much tax by 5 April' : over < -2000 ? 'Too little tax by 5 April' : 'Difference, within ' + M.money(2000), M.money(Math.abs(over)), { cls: 'tot', flag: Math.abs(over) > 2000 });
+    }
+    out += calcRow('Messages ready to send', String(msgs), { cls: 'sp' });
+    out += '</div>';
+    var act = an.counts.problems || u.hours > 0 || u.wage > 0 || (ys && Math.abs(ys.overYear) > 2000);
+    if (p.payslips.length) out += '<p class="ink-stamp ' + (act ? 'red' : 'green') + '" aria-hidden="true">' + (act ? 'Action needed' : an.counts.asks ? 'Questions to ask' : 'All correct') + '</p>';
+    return out;
+  };
 
   V.lede = function (M, state) {
     var an = state.an, ys = an.years[an.currentYear];
@@ -80,13 +116,16 @@
     };
     return STEPS.map(function (s, i) {
       var cur = (state.ui.view || 'payslips') === s[0];
-      return '<a class="step" href="#' + s[0] + '" data-go="' + s[0] + '"' + (cur ? ' aria-current="true"' : '') + '><span class="n">0' + (i + 1) + '</span><span class="t">' + s[1] + '</span><span class="s' + (sub[s[0]][1] ? ' bad' : '') + '">' + esc(sub[s[0]][0]) + '</span></a>';
+      return '<a class="step" href="#' + s[0] + '" data-go="' + s[0] + '"' + (cur ? ' aria-current="true"' : '') + '><span class="n">0' + (i + 1) + '</span> <span class="t">' + s[1] + '</span><span class="s' + (sub[s[0]][1] ? ' bad' : '') + '">' + esc(sub[s[0]][0]) + '</span></a>';
     }).join('');
   };
 
-  function head(n, id, title, text, side) {
-    return '<div class="view-head"><div><span class="kicker">0' + n + '</span><h2 id="h-' + id + '">' + title + '</h2>' + (text ? '<p>' + text + '</p>' : '') + '</div>' + (side ? '<div class="view-side">' + side + '</div>' : '') + '</div>';
+  /* Each step opens like a page of a printed report: a running header, then the title. */
+  function head(n, id, title, text, side, asAt) {
+    return '<div class="view-head"><p class="kicker"><span class="k-run" aria-hidden="true">Paid right report</span><span class="k-part">Part ' + n + ' of 5</span>' + (asAt ? '<span class="k-date">As at ' + esc(asAt) + '</span>' : '') + '<span class="k-page" aria-hidden="true">Page 000' + n + '</span></p>' +
+      '<div class="vh-main"><h2 id="h-' + id + '">' + title + '</h2>' + (text ? '<p>' + text + '</p>' : '') + '</div>' + (side ? '<div class="view-side">' + side + '</div>' : '') + '</div>';
   }
+  function asAt(M, state) { return state.an && state.an.asOf ? M.niceDate(state.an.asOf) : ''; }
 
   function jobOptions(M, state, selected, extra) {
     var o = (extra || []).map(function (e) { return '<option value="' + esc(e[0]) + '"' + (selected === e[0] ? ' selected' : '') + '>' + esc(e[1]) + '</option>'; }).join('');
@@ -99,10 +138,10 @@
   /* ---------------------------------------------------------------- */
   V.payslips = function (M, state) {
     var p = state.project, an = state.an;
-    var out = head(1, 'payslips', 'Your payslips', 'Bring in payslips the way you have them: text copied out of a PDF payslip, the export from your staff app or payroll portal, or the spreadsheet you keep yourself. Add your shifts too (a timesheet export, a calendar file or rota lines) to check the hours.');
+    var out = head(1, 'payslips', 'Your payslips', 'Bring in payslips the way you have them: text copied out of a PDF payslip, the export from your staff app or payroll portal, or the spreadsheet you keep yourself. Add your shifts too (a timesheet export, a calendar file or rota lines) to check the hours.', '', asAt(M, state));
     out += '<div class="intake">';
     out += '<div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-hint" data-act="choose-files">' +
-      '<div class="slot" aria-hidden="true"><span></span></div>' +
+      '<p class="drop-tag" aria-hidden="true">Input</p>' +
       '<p class="drop-title">Drop payslips, exports or shift files here</p>' +
       '<p class="drop-or"><span class="btn btn-ink">Choose files</span> <button type="button" class="btn btn-line" data-act="toggle-paste">Paste text</button> <button type="button" class="btn btn-line" data-act="toggle-type">Type one in</button></p>' +
       '<p class="hint" id="drop-hint">Reads .txt payslip text, .csv and .tsv tables in any column order, .ics calendars and saved checks. Files are read here and never uploaded.</p></div>';
@@ -276,7 +315,7 @@
   V.check = function (M, state) {
     var p = state.project, an = state.an;
     var slip = p.payslips.filter(function (s) { return s.id === state.ui.slipId; })[0] || p.payslips[0];
-    var out = head(2, 'check', 'Line by line', 'Each line on the payslip, set against what HMRC\'s own rules give for your tax code, NI letter, loan plan and pension. Open a line to see the working.');
+    var out = head(2, 'check', 'Line by line', 'Each line on the payslip, set against what HMRC\'s own rules give for your tax code, NI letter, loan plan and pension. Open a line to see the working.', '', asAt(M, state));
     if (!slip) return out + '<div class="empty"><p>Load a payslip to check it.</p></div>';
     var job = M.jobById(p, slip.jobId) || M.newJob({ name: slip.employer || 'Unknown job' });
     var c = an.slips[slip.id];
@@ -306,7 +345,7 @@
     c.lines.forEach(function (l, i) {
       var key = slip.id + ':' + i;
       var open = state.ui.open['line:' + key] || ((l.verdict === 'differs' || l.verdict === 'missing') && state.ui.open['line:' + key] !== false);
-      out += '<tr class="line ' + esc(l.verdict) + '"><th scope="row"><button type="button" class="line-btn" data-act="toggle-line" data-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(l.label) + '</button></th>' +
+      out += '<tr class="line ' + esc(l.verdict) + ' ln-' + esc(l.key) + '"><th scope="row"><button type="button" class="line-btn" data-act="toggle-line" data-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(l.label) + '</button></th>' +
         '<td class="num">' + (l.shown == null ? (l.expected == null ? '' : '<span class="muted">none</span>') : M.money(l.shown)) + '</td><td class="num">' + (l.expected == null ? '' : M.money(l.expected)) + '</td><td>' + stamp(l.verdict) + '</td></tr>';
       if (open) out += '<tr class="working"><td colspan="4"><ul>' + (l.explain || []).map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>' + (l.cause ? '<p class="cause">' + esc(l.cause) + '</p>' : '') + (l.key === 'other' ? V.deductionKind(M, state, job, l) : '') + '</td></tr>';
     });
@@ -370,7 +409,7 @@
   V.hours = function (M, state) {
     var p = state.project, an = state.an;
     var u = unpaid(state);
-    var out = head(3, 'hours', 'Hours worked, hours paid', 'Your shifts set against the hours on each payslip, with the minimum wage for your age and the holiday you have built up.');
+    var out = head(3, 'hours', 'Hours worked, hours paid', 'Your shifts set against the hours on each payslip, with the minimum wage for your age and the holiday you have built up.', '', asAt(M, state));
     if (!p.shifts.length) out += '<div class="empty"><p>No shifts loaded yet. Drop a timesheet export or a calendar file on the Payslips step, or paste rota lines below.</p></div>';
     else if (u.hours > 0 || u.wage > 0) out += '<p class="verdict-lead bad">' + (u.hours > 0 ? '<span class="big num">' + M.money(u.money) + '</span> missing: ' + M.fmtHours(u.hours) + ' worked but not paid.' : '') + (u.wage > 0 ? (u.hours > 0 ? '<br>' : '') + '<span class="big num">' + M.money(u.wage) + '</span> short of the minimum wage.' : '') + '</p>';
     else out += '<p class="verdict-lead good">Every payslip with shifts loaded pays the hours you worked.</p>';
@@ -424,7 +463,7 @@
     var out = '<div class="next"><h3>Your next payslips</h3><p class="small muted">Worked out from the shifts after your last payslip and your current tax code, so you know what to expect.</p><div class="next-grid">';
     list.forEach(function (n) {
       out += '<article class="next-slip card"><header><h4>' + esc(n.name) + '</h4><p class="small muted">Paid about ' + esc(M.niceDate(n.payDate, { day: true })) + ', for ' + esc(M.niceDate(n.start, { year: false }) + ' to ' + M.niceDate(n.end, { year: false })) + '</p></header>' +
-        '<p class="next-net"><span class="num">' + M.money(n.net) + '</span> take-home</p>' +
+        '<p class="next-net"><span class="num dbl">' + M.money(n.net) + '</span> take-home</p>' +
         '<dl class="next-lines"><div><dt>Gross</dt><dd class="num">' + M.money(n.gross) + '</dd></div><div><dt>Tax (' + esc(n.code) + ')</dt><dd class="num">' + M.money(n.tax) + '</dd></div><div><dt>NI</dt><dd class="num">' + M.money(n.ni) + '</dd></div>' +
         (n.sl ? '<div><dt>Student loan</dt><dd class="num">' + M.money(n.sl) + '</dd></div>' : '') + (n.pension ? '<div><dt>Pension</dt><dd class="num">' + M.money(n.pension) + '</dd></div>' : '') + '</dl>' +
         n.notes.map(function (t) { return '<p class="tiny muted">' + esc(t) + '</p>'; }).join('') + '</article>';
@@ -459,10 +498,13 @@
     var ys = an.years[yk];
     var keys = Object.keys(an.years).sort();
     var side = keys.length > 1 ? '<label class="f" for="year-pick">Tax year</label><select id="year-pick" data-act="year-pick">' + keys.map(function (k) { return '<option value="' + k + '"' + (k === yk ? ' selected' : '') + '>' + esc(an.years[k].label) + '</option>'; }).join('') + '</select>' : '';
-    var out = head(4, 'year', 'Will your code take the right tax?', 'Tax so far in every job, carried forward to 5 April at your recent pay, set against the tax you actually owe on the year\'s income.', side);
+    var out = head(4, 'year', 'Will your code take the right tax?', 'Tax so far in every job, carried forward to 5 April at your recent pay, set against the tax you actually owe on the year\'s income.', side, asAt(M, state));
     if (!ys) return out + '<div class="empty"><p>Load payslips from ' + M.YEARS.map(function (k) { return M.RATES[k].label; }).join(', ') + ' to see the year.</p></div>';
     var big = ys.overYear > 2000 ? '<span class="big num bad">' + M.money(ys.overYear) + '</span> too much tax by 5 April' : ys.overYear < -2000 ? '<span class="big num bad">' + M.money(-ys.overYear) + '</span> too little tax by 5 April' : '<span class="big num good">On track</span> within ' + M.money(Math.max(2000, Math.abs(ys.overYear))) + ' of what you owe';
-    out += '<div class="year-top"><p class="year-big">' + big + '</p><p class="year-sub">Tax you owe on ' + M.money(ys.totals.projTaxable + ys.other) + ' for ' + esc(ys.label) + ': <b class="num">' + M.money(ys.liabilityYear) + '</b>. Tax your codes will take at this rate: <b class="num">' + M.money(ys.totals.projTax) + '</b>.</p></div>';
+    var off = ys.overYear > 2000 || ys.overYear < -2000;
+    out += '<div class="year-top"><div class="run calc year-sub">' + calcRow('Tax your codes will take at this rate', M.money(ys.totals.projTax)) +
+      calcRow('Less the tax you owe on ' + M.money(ys.totals.projTaxable + ys.other) + ' for ' + esc(ys.label), M.money(ys.liabilityYear), { cls: 'less' }) + '</div>' +
+      '<p class="year-big ' + (off ? 'bad' : 'good') + '">' + big + '</p>' + (off ? '<p class="ink-stamp red" aria-hidden="true">Ask HMRC</p>' : '') + '</div>';
     out += V.allowanceChart(M, state, ys);
     out += '<div class="table-wrap"><table class="year-table"><thead><tr><th scope="col">Job</th><th scope="col">Code</th><th scope="col" class="num">Taxable pay so far</th><th scope="col" class="num">Tax so far</th><th scope="col" class="num">Paydays left</th><th scope="col" class="num">Expected each payday</th><th scope="col" class="num">Year</th><th scope="col" class="num">Tax by April</th></tr></thead><tbody>';
     ys.jobs.forEach(function (j) {
@@ -471,7 +513,9 @@
         '<td class="num" data-l="Pay for the year">' + M.money(j.projTaxable) + '</td><td class="num" data-l="Tax by April">' + M.money(j.projTax) + '</td></tr>' +
         '<tr class="subrow"><td colspan="8"><label class="check small"><input type="checkbox" data-act="stopped" data-job="' + esc(j.job.id) + '"' + (j.job.stopped ? ' checked' : '') + '> No more pay from ' + esc(j.job.name) + ' this tax year</label> <span class="small muted">Expected pay starts at your average for the last ' + ({ weekly: '8 weeks', fortnightly: '4 fortnights', fourweekly: '2 periods', monthly: '3 months' }[j.job.freq]) + ' (' + M.money(j.avg) + ').</span>' + (j.notes.length ? '<span class="small muted"> ' + esc(j.notes.join(' ')) + '</span>' : '') + '</td></tr>';
     });
-    out += '</tbody></table></div>';
+    var T = ys.totals;
+    out += '</tbody><tfoot><tr><th scope="row">' + (ys.earlier.length ? 'All jobs, with jobs left' : 'All jobs') + '</th><td></td><td class="num" data-l="Taxable pay so far"><span class="dbl">' + M.money(T.taxable) + '</span></td><td class="num" data-l="Tax so far"><span class="dbl">' + M.money(T.tax) + '</span></td><td></td><td></td>' +
+      '<td class="num" data-l="Pay for the year"><span class="dbl">' + M.money(T.projTaxable) + '</span></td><td class="num" data-l="Tax by April"><span class="dbl">' + M.money(T.projTax) + '</span></td></tr></tfoot></table></div>';
     out += '<div class="findings">' + ys.findings.filter(function (f) { return !(f.kind === 'split' && ys.split); }).map(function (f) { return '<div class="finding ' + esc(f.verdict) + '">' + stamp(f.verdict, f.verdict === 'differs' ? 'Act' : f.verdict === 'ask' ? 'Ask' : f.verdict === 'ok' ? 'Fine' : 'Good to know') + '<p>' + esc(f.text) + '</p></div>'; }).join('') + '</div>';
     if (ys.split) {
       out += '<div class="split card card-edge"><h3>Codes to ask HMRC for</h3><p class="small">Your allowance goes where your pay is. These leave a little spare in the first job in case your hours go up; HMRC sets the final codes.</p><ul class="codes">' + ys.split.map(function (s) { return '<li><span class="mono code-big">' + esc(s.code) + '</span><span>' + esc(s.name) + '<br><span class="small muted">' + M.money(s.allowance, { whole: true }) + ' tax-free, for about ' + M.money(s.projTaxable) + ' of pay</span></span></li>'; }).join('') + '</ul><p class="small"><a href="#takeaway" data-go="takeaway">The message for HMRC is ready on the Take away step.</a></p></div>';
@@ -514,13 +558,13 @@
   /* ---------------------------------------------------------------- */
   V.takeaway = function (M, state) {
     var an = state.an;
-    var out = head(5, 'takeaway', 'What to send, and to whom', 'Messages written from your figures, ready to copy or send, and files to keep. Untick anything you do not want to raise.');
+    var out = head(5, 'takeaway', 'What to send, and to whom', 'Messages written from your figures, ready to copy or send, and files to keep. Untick anything you do not want to raise.', '', asAt(M, state));
     if (!an.actions.length) out += '<div class="empty"><p>Nothing to raise: every payslip adds up and your codes look right. Download your records below to keep them.</p></div>';
     out += '<div class="todo">';
     an.actions.forEach(function (a) {
       var sent = state.project.marks && state.project.marks[a.id];
       var optionalOnly = a.items.every(function (i) { return i.optional; });
-      out += '<article class="todo-item card' + (sent ? ' sent' : '') + (optionalOnly ? ' optional-only' : '') + '" id="act-' + esc(a.id) + '"><header><div><span class="who-to">' + esc({ payroll: 'Payroll', hmrc: 'HMRC', slc: 'Student Loans Company' }[a.who]) + '</span><h3>' + esc(a.title) + '</h3></div>' + (a.owed ? '<p class="owed num">' + M.money(a.owed) + '</p>' : '') + '</header>';
+      out += '<article class="todo-item card' + (sent ? ' sent' : '') + (optionalOnly ? ' optional-only' : '') + '" id="act-' + esc(a.id) + '"><header><div><span class="who-to">' + esc({ payroll: 'Payroll', hmrc: 'HMRC', slc: 'Student Loans Company' }[a.who]) + '</span><h3>' + esc(a.title) + '</h3></div>' + (a.owed ? '<p class="owed num"><span class="dbl">' + M.money(a.owed) + '</span></p>' : '') + '</header>';
       out += '<ul class="todo-points">' + a.items.map(function (it) {
         return '<li><label class="check"><input type="checkbox" data-act="toggle-item" data-item="' + esc(it.id) + '" data-optional="' + (it.optional ? '1' : '') + '"' + (it.chosen ? ' checked' : '') + '> <span>' + esc(it.text) + '</span></label></li>';
       }).join('') + '</ul>';

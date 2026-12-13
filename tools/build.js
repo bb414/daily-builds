@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
   Builds app/index.html, the single self-contained file, from src/.
-  - inlines the stylesheet, the hero illustration, the fonts (base64 woff2),
+  - inlines the stylesheet, the fonts (base64 woff2),
     the model, the view and the interface code;
   - embeds the sample files from samples/ so the app opens worked through;
   - renders every view for the sample into the page, so it is complete before
@@ -18,17 +18,16 @@ const src = (f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8');
 
 function fontFaces() {
   const faces = [
-    ['Chivo', 400, 'chivo-latin-400-normal.woff2'],
-    ['Chivo', 700, 'chivo-latin-700-normal.woff2'],
-    ['Chivo', 900, 'chivo-latin-900-normal.woff2'],
-    ['Chivo Mono', 400, 'chivo-mono-latin-400-normal.woff2'],
-    ['Chivo Mono', 600, 'chivo-mono-latin-600-normal.woff2']
+    ['IBM Plex Mono', 400, 'normal', 'ibm-plex-mono-latin-400-normal.woff2'],
+    ['IBM Plex Mono', 400, 'italic', 'ibm-plex-mono-latin-400-italic.woff2'],
+    ['IBM Plex Mono', 600, 'normal', 'ibm-plex-mono-latin-600-normal.woff2'],
+    ['IBM Plex Mono', 700, 'normal', 'ibm-plex-mono-latin-700-normal.woff2']
   ];
-  const css = faces.map(([family, weight, file]) => {
+  const css = faces.map(([family, weight, style, file]) => {
     const b64 = fs.readFileSync(path.join(ROOT, 'src', 'fonts', file)).toString('base64');
-    return `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${b64}) format('woff2');}`;
+    return `@font-face{font-family:'${family}';font-style:${style};font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${b64}) format('woff2');}`;
   }).join('\n');
-  return '<style>\n/* Chivo and Chivo Mono by the Chivo Project Authors (Omnibus-Type), Latin subsets, licensed under the SIL Open Font License 1.1 (src/fonts/OFL-*.txt). Embedded so the app works offline. */\n' + css + '\n</style>';
+  return '<style>\n/* IBM Plex Mono by IBM Corp., Latin subsets, licensed under the SIL Open Font License 1.1 (src/fonts/OFL-IBM-Plex-Mono.txt). Embedded so the app works offline. */\n' + css + '\n</style>';
 }
 
 function sampleFiles() {
@@ -71,13 +70,13 @@ function build() {
   };
   rep('<!--FONTS-->', fontFaces());
   rep('/*STYLES*/', src('styles.css'));
-  rep('<!--SCENE-->', src('scene.svg'));
   rep('<!--SAMPLES-->', json);
   rep('/*MODEL*/', model);
   rep('/*VIEW*/', view);
   rep('/*UI*/', ui);
   rep('<!--WHO-->', html.who);
   rep('<!--LEDE-->', html.lede);
+  rep('<!--SUMMARY-->', html.summary);
   rep('<!--STEPS-->', html.steps);
   for (const v of ['payslips', 'check', 'hours', 'year', 'takeaway']) rep('<!--VIEW:' + v + '-->', html.views[v]);
   fs.mkdirSync(path.join(ROOT, 'app'), { recursive: true });

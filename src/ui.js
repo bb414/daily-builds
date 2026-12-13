@@ -41,11 +41,12 @@
     var want = which || [state.ui.view || 'payslips'];
     state.ui.dirty = state.ui.dirty || {};
     if (!which) VIEWS.forEach(function (v) { if (want.indexOf(v) < 0) state.ui.dirty[v] = true; });
-    var html = { who: V.who(M, state), lede: V.lede(M, state), steps: V.steps(M, state), views: {} };
+    var html = { who: V.who(M, state), lede: V.lede(M, state), summary: V.summary(M, state), steps: V.steps(M, state), views: {} };
     want.forEach(function (v) { html.views[v] = V[v](M, state); state.ui.dirty[v] = false; });
     var active = doc.activeElement, activeId = active && active.id, activeAct = active && active.getAttribute && (active.getAttribute('data-act') + '|' + (active.getAttribute('data-key') || active.getAttribute('data-job') || active.getAttribute('data-slip') || active.getAttribute('data-item') || active.getAttribute('data-id') || ''));
     $('#who').innerHTML = html.who;
     $('#hero-lede').innerHTML = html.lede;
+    var run = $('#run-summary'); if (run) run.innerHTML = html.summary;
     var fine = $('#hero-fine'); if (fine) fine.textContent = state.sample ? 'The sample student and both employers are invented. Not tax advice: HMRC has the final word.' : 'Not tax advice: HMRC has the final word.';
     $('#steps').innerHTML = html.steps;
     want.forEach(function (v) {
@@ -501,30 +502,34 @@
       li.animate([{ opacity: 0, transform: 'translate(' + Math.round(d.left - r.left) * 0.25 + 'px,' + Math.round(d.top - r.top) * 0.25 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: i * 40, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
     });
   }
+  /* A line printer prints a block one line at a time, top to bottom. Each block is
+     uncovered in steps of one 24px line, then the next block starts. The blocks are
+     only clipped while the animation runs (fill: backwards), and none of this runs
+     when reduced motion is asked for. */
+  function printOut(blocks, start) {
+    var t = start || 0;
+    blocks.forEach(function (n) {
+      if (!n || !n.animate) return;
+      var lines = Math.max(1, Math.min(24, Math.round(n.offsetHeight / 24)));
+      var dur = Math.min(420, lines * 22);
+      n.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: dur, delay: t, easing: 'steps(' + lines + ', end)', fill: 'backwards' });
+      t += Math.min(dur, 160);
+    });
+  }
   function enterSection(sec) {
     if (!motionOK || !sec || !doc.documentElement.classList.contains('motion')) return;
-    var parts = $all('.view-head, .verdict-lead, .card, .intake, .hours-job, .year-top, .achart, .findings, .todo-item, .files', sec).slice(0, 10);
-    parts.forEach(function (n, i) {
-      if (!n.animate) return;
-      n.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 45, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
-    });
+    /* the paper feeds up a few lines, then the page prints */
+    if (sec.animate) sec.animate([{ transform: 'translateY(48px)' }, { transform: 'none' }], { duration: 160, easing: 'steps(2, end)' });
+    printOut($all('.view-head, .verdict-lead, .intake, .card, .hours-job, .year-top, .achart, .findings, .todo-item, .files', sec).slice(0, 8), 60);
   }
   function startMotion() {
     if (!motionOK) return;
     doc.documentElement.classList.add('motion');
-    var layers = $all('.scene .layer');
-    var hero = $('.hero');
-    var ticking = false;
-    function frame() {
-      ticking = false;
-      var y = window.pageYOffset || 0;
-      var h = hero.offsetHeight;
-      if (y > h * 1.2) return;
-      layers.forEach(function (l) { var d = parseFloat(l.getAttribute('data-depth')) || 0; l.style.transform = 'translate3d(0,' + (y * d * -1.6).toFixed(1) + 'px,0)'; });
-    }
-    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; window.requestAnimationFrame(frame); } }, { passive: true });
-    /* the hero arrives once: far layer first, then the middle, then the close one */
-    layers.forEach(function (l, i) { if (l.animate) l.animate([{ opacity: 0, transform: 'translate3d(0,' + (18 + i * 10) + 'px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 520 + i * 40, delay: 60 + i * 70, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); });
+    /* the first page prints once: the banner, the copy, then the run summary line by line */
+    printOut($all('.hero-kicker, .banner, .purpose, .result, .cta, .fine'), 80);
+    printOut($all('#run-summary .run-h, #run-summary .run-as, #run-summary .r'), 260);
+    var st = $('#run-summary .ink-stamp');
+    if (st && st.animate) st.animate([{ opacity: 0, transform: 'rotate(-7deg) scale(1.5)' }, { opacity: 1, transform: 'rotate(-7deg) scale(1)' }], { duration: 220, delay: 1500, easing: 'cubic-bezier(.3,.6,.2,1)', fill: 'backwards' });
     if ('IntersectionObserver' in window) {
       var io = new IntersectionObserver(function (entries) {
         entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('seen'); io.unobserve(en.target); } });

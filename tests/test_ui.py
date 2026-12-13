@@ -169,9 +169,10 @@ class AppTest(unittest.TestCase):
         ctx = self.browser.new_context(java_script_enabled=False)
         page = ctx.new_page()
         page.goto(APP)
-        text = page.inner_text('body')
+        # Headings are printed in capitals by the stylesheet, so compare without case.
+        text = page.inner_text('body').upper()
         for bit in ['£692.93', 'Line by line', 'Hours worked, hours paid', '931L', 'What to send']:
-            self.assertIn(bit, text)
+            self.assertIn(bit.upper(), text)
         ctx.close()
 
 

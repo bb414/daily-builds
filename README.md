@@ -11,7 +11,7 @@ There are two versions, built on the same rules and tested against each other:
 - **The browser app** (`app/index.html`): one file that works offline when you double-click it. Everything you load is read on the page and never leaves your device.
 - **The Python companion** (`companion/`): the same checks from the command line, plus whole folders of payslips including PDFs, a payday routine for a saved check, HMRC-style tax tables for any code, merging checks from two devices, a forecast of the next payslip, a folder of ready-to-send message files and a whole-history HTML report. Standard library only.
 
-![The first screen: the headline "Paid right?", the sample result of £692.93 too much tax by April, and a staff corridor with a time clock, a rack of time cards and a pay envelope on a shelf](docs/01-first-screen.png)
+![The first screen: a computer printout on green and white banded paper with tractor-feed holes, a block-letter PAID RIGHT banner, what the app does, the sample result of £692.93 too much tax by April, and the run summary with its totals ruled off and a red ACTION NEEDED stamp](docs/01-first-screen.png)
 
 ## Who it is for
 
@@ -58,19 +58,25 @@ On those 22 payslips and 73 shifts, Paid right finds:
 - **Questions to ask:** a £12.40 "Staff tab" deduction, how holiday is recorded, and (optionally) how to join the workplace pension.
 - **Next payslips:** about £105.85 take-home from the bar on 18 December (so far) and about £342.00 from the leisure centre on 24 December (its usual payday, the 25th, is Christmas Day).
 
-![Your payslips: the slot to drop files on, what was read from each file, the two jobs and every payslip with its result](docs/02-payslips.png)
+![Your payslips: the input box to drop files on, what was read from each file, the two jobs and every payslip with its result](docs/02-payslips.png)
 
 ![Line by line: the July payslip on 1257L M1, with the income tax working opened, the code explained and where each figure came from](docs/03-check.png)
 
 ![Hours worked, hours paid: £40.25 missing, worked and paid hours for each week at the bar, the short week opened with its shifts, and the holiday left](docs/04-hours.png)
 
-![The tax year: £692.93 too much by 5 April, each job's pay against the allowance its code gives, the year by job and the codes to ask HMRC for](docs/05-tax-year.png)
+![The tax year: the tax the codes will take less the tax owed, £692.93 too much by 5 April, each job's pay against the allowance its code gives, the year by job with totals and the codes to ask HMRC for](docs/05-tax-year.png)
 
 ![Take away: the message for HMRC, the questions for the bar's payroll with the short chat version, and the files to keep](docs/06-take-away.png)
 
 ![On a phone: the first screen](docs/07-phone-first-screen.png)
 
 ![On a phone: the tax year](docs/08-phone-tax-year.png)
+
+## How it looks
+
+The app is laid out as a continuous computer printout: fan-fold listing paper in bands of pale green and white, tractor-feed holes down both edges and tear lines between sections. The first sheet is a banner page with a run summary of what was read and found. Each step opens like a page of a printed report, with a running header and its title ruled off in `=`. Figures sit in fixed-width columns with dot leaders, totals are ruled off with `-----` and `=====`, and anything that needs looking at is flagged with a red `**` or a red ink stamp. Options are printed in brackets, form fields are underlined blanks, tick boxes print as `[X]`, and the step you are on is marked with a highlighter. Unless reduced motion is asked for, each block prints line by line as it appears.
+
+Everything is set in **IBM Plex Mono** by IBM Corp., licensed under the SIL Open Font License 1.1 (`src/fonts/OFL-IBM-Plex-Mono.txt`). The Latin subsets come from Fontsource and are embedded in the page as woff2, so nothing is fetched from the network.
 
 ## Why it matters
 
@@ -100,7 +106,7 @@ Exit codes are 0 when nothing needs raising, 1 when something does and 2 for a u
 
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
-| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 4,300: model 2,460, views 550, interface 540, styles 480, illustration 210, page 80 | The whole job on one page: reading files, the checks, hours, the year, messages and files to take away |
+| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 4,300: model 2,460, views 600, interface 540, styles 580, page 90 | The whole job on one page: reading files, the checks, hours, the year, messages and files to take away |
 | Companion (`companion/`) | Python (standard library) | 6,300 | The same model, line for line, plus PDF payslips, folders, the payday routine, tax tables, merging, the next-payslip forecast, message files and the whole-history report |
 | Tests (`tests/`) | JavaScript and Python | 2,650: 790 JavaScript, 1,860 Python | Rules, readers, the sample, both versions agreeing, the command line and the app in a real browser |
 | Build and samples (`tools/`, `samples/`) | JavaScript and Python | 650 | Building the single file, the README screenshots and the seeded sample files |
