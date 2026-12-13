@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   var G = window.GhostDeck;
+  var Board = window.GhostDeckBoard;
   var SAMPLES = window.GD_SAMPLES || {};
   var doc = document;
   var root = doc.documentElement;
@@ -337,6 +338,20 @@
     if (el) el.innerHTML = G.headline(state.analysis, state.isSample);
     var fp = $('#heroFine');
     if (fp) fp.textContent = state.isSample ? 'The sample deck and its company are invented. Your own deck never leaves this device.' : 'Reviewing ' + state.deck.name + '. It stays on this device: nothing is uploaded.';
+    var tag = $('#heroTag');
+    if (tag) tag.textContent = state.isSample ? 'The sample, read' : 'Your deck, read';
+    var file = $('#heroFile');
+    if (file) file.textContent = state.deck.name || '';
+    renderTiles();
+  }
+  // the first screen's four tiles follow the fix list: marking an issue updates them
+  var lastTiles = null;
+  function renderTiles() {
+    var el = $('#heroTiles');
+    if (!el || !Board) return;
+    var html = Board.tiles(G, state.analysis, state.newTitles, function (it) { return markOf(it.id) === 'open'; });
+    if (lastTiles === null) lastTiles = el.innerHTML;
+    if (html !== lastTiles) { el.innerHTML = html; lastTiles = html; }
   }
 
   function renderNav() {
@@ -365,6 +380,7 @@
       b.setAttribute('aria-selected', state.view === v ? 'true' : 'false');
       b.tabIndex = state.view === v ? 0 : -1;
     });
+    renderTiles();
   }
   function uniqSlides(issues) {
     var seen = {}, out = [];
@@ -617,7 +633,7 @@
     var n = state.slide;
     var x = slideByN(n);
     var out = [];
-    out.push(head(3, 'check each slide backs its title', verdict, firstHigh ? h(firstHigh.message) : 'Pick a slide to see it as a printout with the problems marked in red pen.'));
+    out.push(head(3, 'check each slide backs its title', verdict, firstHigh ? h(firstHigh.message) : 'Pick a slide to see it as a printout with the problems stuck beside it as notes.'));
     out.push('<div class="grid-2 wide-right"><div class="reveal"><label class="sr" for="slideSelect">Slide</label><select class="txt slide-select" id="slideSelect">' +
       a.slides.map(function (y) { return '<option value="' + y.n + '"' + (y.n === n ? ' selected' : '') + '>' + y.n + '. ' + h(clip(y.title || '(no title)', 60)) + countLabel(y.n) + '</option>'; }).join('') + '</select>' +
       '<ul class="slide-pick">' + a.slides.map(function (y) {
@@ -682,7 +698,8 @@
     }).join('') + '</table>' + (t.rows.length > 7 ? '<p class="p-empty">... ' + (t.rows.length - 7) + ' more rows</p>' : '');
   }
 
-  var CHART_COLOURS = ['#3d5a8f', '#c8495b', '#2f8f66', '#a08a1c', '#6c7690', '#7a5aa8'];
+  var CHART_COLOURS = ['#b7a4ff', '#ff9fc3', '#8ee3bb', '#ffdd66', '#9fd0ff', '#d7f28a'];
+  var CHART_INK = '#141414';
   function chartSvg(chart) {
     var W = 360, H = 210, pad = { l: 40, r: 10, t: 22, b: 34 };
     var ser = chart.series[0];
@@ -690,7 +707,7 @@
     var vals = ser.vals.map(function (v) { return v === null || v === undefined || isNaN(v) ? null : v; });
     var title = chart.title || ser.name || '';
     var out = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + h((chart.type === 'pie' || chart.type === 'doughnut' ? 'Pie chart' : chart.type === 'line' ? 'Line chart' : 'Bar chart') + ': ' + title + '. ' + cats.map(function (c, i) { return c + ' ' + (vals[i] === null ? 'no value' : vals[i]); }).join(', ')) + '">'];
-    out.push('<text x="0" y="13" font-size="12" font-weight="700" fill="#1c2436">' + h(clip(title, 52)) + '</text>');
+    out.push('<text x="0" y="13" font-size="12" font-weight="700" fill="' + CHART_INK + '">' + h(clip(title, 52)) + '</text>');
     if (chart.type === 'pie' || chart.type === 'doughnut') {
       var tot = 0;
       vals.forEach(function (v) { if (v > 0) tot += v; });
@@ -700,45 +717,45 @@
         var a2 = ang + v / tot * Math.PI * 2;
         var large = a2 - ang > Math.PI ? 1 : 0;
         var p = 'M' + cx + ' ' + cy + 'L' + (cx + r * Math.cos(ang)).toFixed(1) + ' ' + (cy + r * Math.sin(ang)).toFixed(1) + 'A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + (cx + r * Math.cos(a2)).toFixed(1) + ' ' + (cy + r * Math.sin(a2)).toFixed(1) + 'Z';
-        out.push('<path d="' + p + '" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '" stroke="#dfe6f2" stroke-width="2"/>');
+        out.push('<path d="' + p + '" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '" stroke="' + CHART_INK + '" stroke-width="2.5" stroke-linejoin="round"/>');
         ang = a2;
       });
       cats.slice(0, 6).forEach(function (c, i) {
         var shown = vals[i] === null ? '' : (tot > 0.85 && tot < 1.15 ? G.fixed(vals[i] * 100, 0) + '%' : fmtNum(vals[i]));
-        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="#1c2436">' + h(clip(c, 20)) + ' ' + shown + '</text>');
+        out.push('<rect x="206" y="' + (42 + i * 24) + '" width="12" height="12" fill="' + CHART_COLOURS[i % CHART_COLOURS.length] + '" stroke="' + CHART_INK + '" stroke-width="2"/><text x="224" y="' + (53 + i * 24) + '" font-size="12" fill="' + CHART_INK + '">' + h(clip(c, 20)) + ' ' + shown + '</text>');
       });
-      if (tot && Math.abs(tot - 100) > 1.5 && tot > 85 && tot < 115) out.push('<text x="206" y="' + (60 + Math.min(6, cats.length) * 24) + '" font-size="12" font-weight="700" fill="#c8495b">Adds to ' + fmtNum(tot) + '%</text>');
+      if (tot && Math.abs(tot - 100) > 1.5 && tot > 85 && tot < 115) out.push('<text x="206" y="' + (60 + Math.min(6, cats.length) * 24) + '" font-size="12" font-weight="700" fill="#a3104a">Adds to ' + fmtNum(tot) + '%</text>');
     } else {
       var nums = vals.filter(function (v) { return v !== null; });
       var lo = Math.min(0, Math.min.apply(null, nums.length ? nums : [0])), hi = Math.max(0, Math.max.apply(null, nums.length ? nums : [1]));
       if (hi === lo) hi = lo + 1;
       var pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
       var y = function (v) { return pad.t + (hi - v) / (hi - lo) * ph; };
-      out.push('<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="#7d879d" stroke-width="1"/>');
+      out.push('<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="' + CHART_INK + '" stroke-width="2"/>');
       [hi, lo !== 0 ? lo : null].forEach(function (v) {
         if (v === null) return;
-        out.push('<text x="' + (pad.l - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" font-size="11" text-anchor="end" fill="#4a5571">' + fmtNum(v) + '</text>');
+        out.push('<text x="' + (pad.l - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" font-size="11" text-anchor="end" fill="#3a3546">' + fmtNum(v) + '</text>');
       });
       var n = cats.length || 1, step = pw / n;
       if (chart.type === 'line' || chart.type === 'area') {
         var pts = [];
         vals.forEach(function (v, i) { if (v !== null) pts.push((pad.l + step * (i + 0.5)).toFixed(1) + ',' + y(v).toFixed(1)); });
-        out.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + CHART_COLOURS[0] + '" stroke-width="3"/>');
-        vals.forEach(function (v, i) { if (v !== null) out.push('<circle cx="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="4" fill="' + CHART_COLOURS[0] + '"/>'); });
+        out.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + CHART_INK + '" stroke-width="3" stroke-linejoin="round"/>');
+        vals.forEach(function (v, i) { if (v !== null) out.push('<circle cx="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="5" fill="' + CHART_COLOURS[0] + '" stroke="' + CHART_INK + '" stroke-width="2"/>'); });
       } else {
         var bw = Math.max(4, step * 0.62);
         vals.forEach(function (v, i) {
           if (v === null) return;
           var x0 = pad.l + step * i + (step - bw) / 2, y0 = y(Math.max(0, v)), y1 = y(Math.min(0, v));
-          out.push('<rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, y1 - y0).toFixed(1) + '" fill="' + (v < 0 ? CHART_COLOURS[1] : CHART_COLOURS[0]) + '"/>');
+          out.push('<rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, y1 - y0).toFixed(1) + '" fill="' + (v < 0 ? CHART_COLOURS[1] : CHART_COLOURS[0]) + '" stroke="' + CHART_INK + '" stroke-width="2"/>');
         });
       }
       var every = Math.ceil(n / 6);
       cats.forEach(function (c, i) {
         if (i % every) return;
-        out.push('<text x="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" y="' + (H - pad.b + 16) + '" font-size="11" text-anchor="middle" fill="#4a5571">' + h(clip(c, 12)) + '</text>');
+        out.push('<text x="' + (pad.l + step * (i + 0.5)).toFixed(1) + '" y="' + (H - pad.b + 16) + '" font-size="11" text-anchor="middle" fill="#3a3546">' + h(clip(c, 12)) + '</text>');
       });
-      if (chart.series.length > 1) out.push('<text x="' + pad.l + '" y="' + (H - 4) + '" font-size="11" fill="#4a5571">Showing "' + h(clip(ser.name, 30)) + '" of ' + chart.series.length + ' series</text>');
+      if (chart.series.length > 1) out.push('<text x="' + pad.l + '" y="' + (H - 4) + '" font-size="11" fill="#3a3546">Showing "' + h(clip(ser.name, 30)) + '" of ' + chart.series.length + ' series</text>');
     }
     out.push('</svg>');
     return out.join('');
@@ -806,7 +823,8 @@
   }
 
   // ---------------------------------------------------------------- 5. rehearse
-  var SPEAKER_COLOURS = ['#8fa4cc', '#73d9a8', '#f1e05a', '#ff8f9b', '#c7b3f0', '#7fd3e0'];
+  var SPEAKER_COLOURS = ['#b7a4ff', '#8ee3bb', '#ffdd66', '#ff9fc3', '#9fd0ff', '#d7f28a'];
+  var TALK_COLOUR = '#b7a4ff', FRAME_COLOUR = '#ffffff';
   function renderRehearse() {
     var a = state.analysis, t = a.timing, s = state.settings;
     var out = [];
@@ -829,7 +847,7 @@
     var speakers = t.speakers.map(function (sp) { return sp.name; });
     out.push('<div class="timebar reveal" role="img" aria-label="' + h('Time per slide: ' + t.rows.map(function (r) { return 'slide ' + r.n + ' ' + G.fmtDuration(r.secs); }).join(', ') + '. Slot ' + G.fmtDuration(t.limit) + '.') + '"><div class="track">');
     t.rows.forEach(function (r) {
-      var col = speakers.length ? SPEAKER_COLOURS[speakers.indexOf(r.speaker) % SPEAKER_COLOURS.length] : (r.role === 'content' || r.role === 'recommendation' || r.role === 'summary' || r.role === 'nextsteps' ? '#8fa4cc' : '#4b5570');
+      var col = speakers.length ? SPEAKER_COLOURS[speakers.indexOf(r.speaker) % SPEAKER_COLOURS.length] : (r.role === 'content' || r.role === 'recommendation' || r.role === 'summary' || r.role === 'nextsteps' ? TALK_COLOUR : FRAME_COLOUR);
       var w = r.secs / span * 100;
       out.push('<span class="seg-t' + (cut[r.n] ? ' cut' : '') + '" style="width:' + w.toFixed(3) + '%;background-color:' + col + '" title="Slide ' + r.n + ': ' + G.fmtDuration(r.secs) + '">' + (w > 3.2 ? r.n : '') + '</span>');
     });
@@ -837,7 +855,7 @@
     var at = t.limit / span * 100;
     if (s.mode === 'live') out.push('<span class="limit' + (at > 85 ? ' near-end' : '') + '" style="left:' + at.toFixed(2) + '%"><span>' + G.fmtTime(t.limit) + ' slot</span></span>');
     out.push('<div class="scale"><span>0:00</span><span>' + G.fmtTime(span) + '</span></div></div>');
-    out.push('<p class="legend">' + (speakers.length ? t.speakers.map(function (sp, i) { return '<span><i style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + '"></i>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</span>'; }).join('') : '<span><i style="background:#8fa4cc"></i>Content</span><span><i style="background:#4b5570"></i>Title, agenda, dividers, close</span>') + (t.cuts.length ? '<span><i style="background:repeating-linear-gradient(-45deg,#4b5570 0 3px,#8fa4cc 3px 6px)"></i>Suggested for the appendix</span>' : '') + '</p>');
+    out.push('<p class="legend">' + (speakers.length ? t.speakers.map(function (sp, i) { return '<span><i style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + '"></i>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</span>'; }).join('') : '<span><i style="background:' + TALK_COLOUR + '"></i>Content</span><span><i style="background:' + FRAME_COLOUR + '"></i>Title, agenda, dividers, close</span>') + (t.cuts.length ? '<span><i class="hatch"></i>Suggested for the appendix</span>' : '') + '</p>');
     out.push('<div class="clock reveal" id="clock">' + clockHtml() + '</div>');
     out.push(rehearsalHtml());
     out.push('<div class="grid-2 block-gap"><div class="reveal">');
@@ -859,7 +877,7 @@
       '<div class="field"><label for="speakers2">Presenters, in speaking order</label><input class="txt" id="speakers2" value="' + h(s.speakers.join(', ')) + '" placeholder="For example: Ava, Ben, Cara"><p class="help">' + (t.speakersFromDeck ? 'Taken from the Speaker column of your file. Type names here instead to split the slides into runs of about equal time.' : 'Separate names with commas. Slides are split into runs of about equal time, handing over at section breaks where possible.') + '</p></div>');
     if (t.speakers.length > 1) {
       out.push('<ul class="checks block-gap">' + t.speakers.map(function (sp, i) {
-        return '<li><span class="tick" style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + ';color:#10131c">' + (i + 1) + '</span><div><strong>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</strong><span class="d">' + slideWord(sp.slides) + (sp.handoverMidSection ? '. Takes over mid-section.' : '') + '</span></div></li>';
+        return '<li><span class="tick" style="background:' + SPEAKER_COLOURS[i % SPEAKER_COLOURS.length] + ';color:#141414">' + (i + 1) + '</span><div><strong>' + h(sp.name) + ': ' + G.fmtDuration(sp.secs) + '</strong><span class="d">' + slideWord(sp.slides) + (sp.handoverMidSection ? '. Takes over mid-section.' : '') + '</span></div></li>';
       }).join('') + '</ul>');
     }
     var hogs = a.issues.filter(function (it) { return it.area === 'timing' && it.check !== 'over-time' && it.check !== 'under-time'; });
@@ -1019,7 +1037,7 @@
 
   function issueRow(it, i) {
       var st = markOf(it.id), note = state.marks[it.id] && state.marks[it.id].note || '';
-      return '<li class="issue' + (st !== 'open' ? ' done' : '') + '" style="--i:' + Math.min(i, 20) + '" data-issue="' + h(it.id) + '"><div class="where-col">' + (it.slide ? 'Slide ' + it.slide : it.slides.length ? 'Slides ' + h(G.listSlides(it.slides)) : 'Whole deck') + '<span class="sev badge ' + SEV_CLASS[it.severity] + '">' + SEV_NAME[it.severity] + '</span></div>' +
+      return '<li class="issue sev-' + it.severity + (st !== 'open' ? ' done' : '') + '" style="--i:' + Math.min(i, 20) + '" data-issue="' + h(it.id) + '"><div class="where-col">' + (it.slide ? 'Slide ' + it.slide : it.slides.length ? 'Slides ' + h(G.listSlides(it.slides)) : 'Whole deck') + '<span class="sev badge ' + SEV_CLASS[it.severity] + '">' + SEV_NAME[it.severity] + '</span></div>' +
         '<div class="what"><strong>' + h(it.label) + '</strong><p>' + h(it.message) + '</p><p class="fixline">' + h(it.fix) + '</p></div>' +
         '<div class="status" role="group" aria-label="Status">' + [['open', 'Open'], ['fixed', 'Fixed'], ['fine', 'Fine as it is']].map(function (o) { return '<button type="button" data-s="' + o[0] + '" data-mark="' + h(it.id) + '" aria-pressed="' + (st === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
         '<div class="note-in"><label class="sr" for="note-' + idFor(it.id) + '">Note on this issue</label><input id="note-' + idFor(it.id) + '" data-note="' + h(it.id) + '" value="' + h(note) + '" placeholder="Note for the team (who, when)"></div></li>';
@@ -1100,6 +1118,7 @@
     var d = t.dataset || {};
     if (t.id === 'drop' && !e.target.closest('button')) { $('#fileInput').click(); return; }
     if (d.view) { switchView(d.view, { focus: true }); return; }
+    if (d.tile) { switchView(d.tile, { focus: true }); return; }
     if (d.action) {
       if (d.action === 'use-own') { switchView('deck', { scroll: true }); setTimeout(function () { var dz = $('#drop'); if (dz) dz.focus({ preventScroll: true }); }, reduceMotion ? 0 : 450); return; }
       if (d.action === 'choose-file') { $('#fileInput').click(); return; }
@@ -1290,18 +1309,10 @@
     if (now.length) { void view.offsetWidth; now.forEach(function (el) { el.classList.add('in'); }); }
   }
 
-  var layers = $all('.scene .layer');
-  var ticking = false;
-  function parallax() {
-    ticking = false;
-    var y = window.pageYOffset;
-    if (y > 900) return;
-    layers.forEach(function (l) { l.style.transform = 'translate3d(0,' + (y * Number(l.getAttribute('data-depth'))).toFixed(1) + 'px,0)'; });
-  }
-  if (!reduceMotion) {
-    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; window.requestAnimationFrame(parallax); } }, { passive: true });
-    $all('.hero-copy > *').forEach(function (el, i) { el.style.setProperty('--i', i); });
-  }
+  // the cover board's blocks, stickers and tiles land once, when the page opens
+  var board = $('.board');
+  if (board && !reduceMotion) setTimeout(function () { board.classList.remove('landing'); }, 1800);
+  else if (board) board.classList.remove('landing');
 
   // ---------------------------------------------------------------- start
   loadSample('v1');

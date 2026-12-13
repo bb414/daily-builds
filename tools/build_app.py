@@ -3,10 +3,11 @@
     python3 tools/build_app.py
 
 It inlines src/style.css (with the fonts in src/fonts as base64 WOFF2),
-src/model.js, src/ui.js and the sample inputs from samples/, and writes the
-first-screen sentence from the sample's real result so the page reads
-correctly even before its script runs. The hero sentence comes from the
-same model, run through Node.js (needed only to rebuild, not to use the app).
+src/model.js, src/board.js, src/ui.js and the sample inputs from samples/,
+and writes the first screen's sentence and tiles from the sample's real
+result so the page reads correctly even before its script runs. Both come
+from the same model and cover-board code, run through Node.js (needed only
+to rebuild, not to use the app).
 Run it after any change in src/ or samples/; tests/test_build.py checks
 that app/index.html is up to date.
 """
@@ -23,12 +24,11 @@ SRC = os.path.join(ROOT, "src")
 SAMPLES = os.path.join(ROOT, "samples")
 
 FONTS = [
-    ("Schibsted Grotesk", 700, "schibsted-grotesk-latin-700-normal.woff2"),
-    ("Schibsted Grotesk", 800, "schibsted-grotesk-latin-800-normal.woff2"),
-    ("Schibsted Grotesk", 900, "schibsted-grotesk-latin-900-normal.woff2"),
-    ("Public Sans", 400, "public-sans-latin-400-normal.woff2"),
-    ("Public Sans", 600, "public-sans-latin-600-normal.woff2"),
-    ("Public Sans", 700, "public-sans-latin-700-normal.woff2"),
+    ("Archivo Black", 400, "archivo-black-latin-400-normal.woff2"),
+    ("Work Sans", 400, "work-sans-latin-400-normal.woff2"),
+    ("Work Sans", 500, "work-sans-latin-500-normal.woff2"),
+    ("Work Sans", 600, "work-sans-latin-600-normal.woff2"),
+    ("Work Sans", 700, "work-sans-latin-700-normal.woff2"),
 ]
 
 
@@ -49,23 +49,26 @@ def font_faces():
     return "\n".join(out)
 
 
-def hero_sentence():
+def hero():
+    """The first screen's sentence and tiles for the sample, as the page draws them."""
     script = (
-        "const M = require(process.argv[1]); const fs = require('fs');"
-        "const d = M.readPptx(new Uint8Array(fs.readFileSync(process.argv[2])), 'case-deck-v1.pptx');"
-        "const brief = fs.readFileSync(process.argv[3], 'utf8');"
-        "process.stdout.write(M.headline(M.analyse(d, { brief: brief }), true));"
+        "const M = require(process.argv[1]); const B = require(process.argv[2]); const fs = require('fs');"
+        "const d = M.readPptx(new Uint8Array(fs.readFileSync(process.argv[3])), 'case-deck-v1.pptx');"
+        "const brief = fs.readFileSync(process.argv[4], 'utf8');"
+        "const a = M.analyse(d, { brief: brief });"
+        "process.stdout.write(JSON.stringify({ detail: M.headline(a, true), tiles: B.tiles(M, a, {}) }));"
     )
-    res = subprocess.run(["node", "-e", script, os.path.join(SRC, "model.js"), os.path.join(SAMPLES, "case-deck-v1.pptx"),
-                          os.path.join(SAMPLES, "case-brief.txt")],
+    res = subprocess.run(["node", "-e", script, os.path.join(SRC, "model.js"), os.path.join(SRC, "board.js"),
+                          os.path.join(SAMPLES, "case-deck-v1.pptx"), os.path.join(SAMPLES, "case-brief.txt")],
                          capture_output=True, text=True, check=True)
-    return res.stdout
+    return json.loads(res.stdout)
 
 
 def build():
     shell = read(os.path.join(SRC, "shell.html"))
     css = read(os.path.join(SRC, "style.css")).replace("/*__FONTS__*/", font_faces())
     model = read(os.path.join(SRC, "model.js"))
+    board = read(os.path.join(SRC, "board.js"))
     ui = read(os.path.join(SRC, "ui.js"))
     samples = {
         "v1": b64(os.path.join(SAMPLES, "case-deck-v1.pptx")),
@@ -75,11 +78,14 @@ def build():
         "brief": read(os.path.join(SAMPLES, "case-brief.txt")),
     }
     sample_js = "window.GD_SAMPLES = " + json.dumps(samples, ensure_ascii=True).replace("</", "<\\/") + ";"
+    first = hero()
     page = (shell.replace("/*__STYLE__*/", css)
                  .replace("/*__SAMPLES__*/", sample_js)
                  .replace("/*__MODEL__*/", model.replace("</script", "<\\/script"))
+                 .replace("/*__BOARD__*/", board.replace("</script", "<\\/script"))
                  .replace("/*__UI__*/", ui.replace("</script", "<\\/script"))
-                 .replace("__HERO_DETAIL__", hero_sentence()))
+                 .replace("__HERO_DETAIL__", first["detail"])
+                 .replace("__HERO_TILES__", first["tiles"]))
     return page
 
 
