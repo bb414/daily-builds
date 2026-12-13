@@ -1470,14 +1470,31 @@ var DL = (function () {
   }
 
   /** Split a line into labelled blanks: [{label, x1, x2}] in display space. */
+  /**
+   * Where character i of a text item starts, in points: measured with
+   * Helvetica's widths (a dot is narrower than a letter), scaled to the
+   * item's real width.
+   */
+  function charX(it, i) {
+    var total = helveticaWidth(it.str, 1);
+    return it.x + (total > 0 ? it.w * helveticaWidth(it.str.slice(0, i), 1) / total : 0);
+  }
+
   function blanksInLine(line) {
     var out = [], labelSoFar = '';
     line.items.forEach(function (it) {
-      var str = it.str, per = it.w / Math.max(1, str.length), last = 0, m;
+      var str = it.str, last = 0, m;
       BLANK_RE.lastIndex = 0;
       while ((m = BLANK_RE.exec(str))) {
         labelSoFar += ' ' + str.slice(last, m.index);
-        out.push({ label: labelSoFar.trim(), x1: it.x + m.index * per, x2: it.x + (m.index + m[0].length) * per });
+        var b = { label: labelSoFar.trim(), x1: charX(it, m.index), x2: charX(it, m.index + m[0].length) };
+        if (m[0].indexOf('/') >= 0) {
+          // A date written __/__/____: remember each part so the date goes between the slashes.
+          var parts = [], re = /_+/g, q;
+          while ((q = re.exec(m[0]))) parts.push([charX(it, m.index + q.index), charX(it, m.index + q.index + q[0].length)]);
+          b.parts = parts;
+        }
+        out.push(b);
         labelSoFar = '';
         last = m.index + m[0].length;
       }
@@ -1505,10 +1522,11 @@ var DL = (function () {
       spots.push(spot);
     }
 
-    function boxOnBlank(kind, x1, x2, base) {
+    function boxOnBlank(kind, x1, x2, base, room) {
       var width = x2 - x1, d = DEFAULT_SIZE[kind] || DEFAULT_SIZE.text;
       if (kind === 'signature') {
-        var h = clamp(width * 0.26, 22, 40);
+        // A signature may reach up past the line, but not far into the text above.
+        var h = clamp(Math.min(width * 0.26, (room || 1e9) * 1.4), 20, 40);
         return { x: x1 + 2, w: Math.min(width - 2, h * 4.2), y: base - h + 5, h: h };
       }
       if (kind === 'initials') return { x: x1 + 2, w: Math.min(width - 2, 52), y: base - 17, h: 19 };
@@ -1527,11 +1545,20 @@ var DL = (function () {
       return null;
     }
 
+    var table = tableSpots(lines);
+    table.spots.forEach(function (t) {
+      var box = boxOnBlank(t.kind, t.x1, t.x2, t.base, t.room);
+      push({ kind: t.kind, role: t.role, label: t.label, source: 'table', confidence: 'likely', why: t.why,
+        x: box.x, y: box.y, w: box.w, h: box.h, base: round(t.base, 2) });
+    });
+
     lines.forEach(function (line, li) {
+      if (table.used[li]) return;
       var whole = line.text, parts = blanksInLine(line);
+      var room = li > 0 ? line.base - lines[li - 1].base : 1e9;
       var lineRole = roleOfLabel(whole);
       if (/\bin\s+the\s+presence\s+of\b/i.test(whole)) { lineRole = 'Witness'; }
-      var isHeading = !parts.blanks.length && whole.length < 60 && (/\b(signed|for)\b/i.test(whole) || lineRole);
+      var isHeading = !parts.blanks.length && whole.length < 90 && (/\b(signed|for)\b/i.test(whole) || lineRole);
       if (isHeading && lineRole) heading = { role: lineRole, base: line.base };
       if (heading && line.base - heading.base > 160) heading = null;
 
@@ -1555,21 +1582,26 @@ var DL = (function () {
           why = 'a blank line on the line \u201c' + whole.slice(0, 50) + '\u201d';
         }
         var role = roleOfLabel(label) || (kind === 'initials' ? null : heading && heading.role) || null;
-        var box = boxOnBlank(kind, b.x1, b.x2, line.base);
-        push({ kind: kind, role: role, label: label || whole, source: 'text', confidence: 'likely', why: why,
-          x: box.x, y: box.y, w: box.w, h: box.h, base: round(line.base, 2) });
+        var box = boxOnBlank(kind, b.x1, b.x2, line.base, room);
+        var spot = { kind: kind, role: role, label: label || whole, source: 'text', confidence: 'likely', why: why,
+          x: box.x, y: box.y, w: box.w, h: box.h, base: round(line.base, 2) };
+        if (b.parts && kind === 'date') {
+          spot.x = b.x1; spot.w = b.x2 - b.x1;
+          spot.parts = b.parts.map(function (q) { return [round((q[0] - b.x1) / (b.x2 - b.x1), 4), round((q[1] - b.x1) / (b.x2 - b.x1), 4)]; });
+        }
+        push(spot);
       });
 
       // Tick boxes typed as [ ] or a box character: never ticked for you.
       line.items.forEach(function (it) {
-        var per = it.w / Math.max(1, it.str.length), m;
+        var m;
         TICK_RE.lastIndex = 0;
         while ((m = TICK_RE.exec(it.str))) {
           var after = (it.str.slice(m.index + m[0].length) + ' ' + whole.slice(whole.indexOf(it.str) + it.str.length)).replace(/\[\s{0,2}\]|[\u2610\u25a1\u25a2]/g, '').trim().slice(0, 60);
-          var bw = Math.max(per * m[0].length, line.size * 0.7);
+          var bw = Math.max(charX(it, m.index + m[0].length) - charX(it, m.index), line.size * 0.7);
           push({ kind: 'tick', role: null, label: after || 'a tick box', source: 'text', confidence: 'possible',
             why: 'a tick box' + (after ? ': \u201c' + after + '\u201d' : ''),
-            x: it.x + per * m.index, y: line.base - line.size * 0.82, w: bw, h: line.size * 0.95, base: round(line.base, 2) });
+            x: charX(it, m.index), y: line.base - line.size * 0.82, w: bw, h: line.size * 0.95, base: round(line.base, 2) });
         }
       });
     });
@@ -1601,7 +1633,8 @@ var DL = (function () {
       var len = ln.x2 - ln.x1;
       if (!kind && len < 40) return;
       var guess = kind || 'signature';
-      var box = boxOnBlank(guess, ln.x1, ln.x2, ln.y);
+      var above = lines.filter(function (l2) { return l2.base < ln.y - 3; }).pop();
+      var box = boxOnBlank(guess, ln.x1, ln.x2, ln.y, above ? ln.y - above.base : 1e9);
       push({ kind: kind || 'unknown', guess: guess, role: label ? roleOfLabel(label) : null,
         label: label || 'a drawn line', source: label ? 'line+text' : 'line',
         why: label ? 'the words \u201c' + label + '\u201d ' + (under ? 'under' : 'next to') + ' a line drawn on the page' : 'a line drawn on a scanned page',
@@ -1633,9 +1666,83 @@ var DL = (function () {
         x: spot.x, y: spot.y, w: spot.w, h: spot.h, base: round(b.y + b.h, 2) });
     });
 
+    spots.forEach(function (s) { if (s.kind !== 'tick' && writtenIn(s, page.items || [])) s.prefilled = 'text'; });
     spots.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
     spots.forEach(function (s, i) { s.id = 'p' + pageIndex + 's' + i; delete s.base; });
     return spots;
+  }
+
+  /** The strip just above a place's line, where a name, date or signature would be written. */
+  function writingZone(s) {
+    return { x: s.x + 1, y: s.y + s.h - Math.min(s.h, 16), w: Math.max(1, s.w - 2), h: Math.min(s.h, 16) };
+  }
+
+  /** Is there already text in a place (someone typed or signed there)? Only real words count, not the blank itself or its label. */
+  function writtenIn(s, items) {
+    var z = writingZone(s);
+    return items.some(function (it) {
+      var re = /[^\s_.\u2026\-\/|:]+/g, m;
+      while ((m = re.exec(it.str || ''))) {
+        var x1 = charX(it, m.index), x2 = charX(it, m.index + m[0].length);
+        var box = { x: x1, y: it.base - it.size * 0.75, w: x2 - x1, h: it.size * 0.8 };
+        var w = Math.min(box.x + box.w, z.x + z.w) - Math.max(box.x, z.x), h = Math.min(box.y + box.h, z.y + z.h) - Math.max(box.y, z.y);
+        if (w > 2 && h > 1 && w > Math.min(box.w, z.w) * 0.5) return true;
+      }
+      return false;
+    });
+  }
+
+  /** Share of dark pixels in a place's writing strip (greyscale picture at scale pixels per point). */
+  function inkInSpot(grey, w, h, scale, s) {
+    var z = writingZone(s), dark = 0, total = 0;
+    // Leave out the bottom 3 points: that is the blank line itself.
+    var y0 = Math.max(0, Math.floor(z.y * scale)), y1 = Math.min(h, Math.floor((z.y + z.h - 3) * scale));
+    var x0 = Math.max(0, Math.floor(z.x * scale)), x1 = Math.min(w, Math.floor((z.x + z.w) * scale));
+    for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { total++; if (grey[y * w + x] < 140) dark++; }
+    return total ? dark / total : 0;
+  }
+
+  /**
+   * Signing blocks laid out as a table: a header row naming the columns
+   * (Name, Signature, Date) and a row under it for each person, labelled in
+   * the first column ("Society president"). Returns {spots, used}.
+   */
+  function tableSpots(lines) {
+    var out = [], used = {};
+    lines.forEach(function (line, li) {
+      if (used[li] || blanksInLine(line).blanks.length) return;
+      var cols = [];
+      line.items.forEach(function (it) {
+        var t = it.str.trim();
+        if (t.length > 22 || /_{3,}|:/.test(t)) return;
+        var k = kindOfLabel(t);
+        if (k && k !== 'initials' || /^role$/i.test(t)) cols.push({ kind: /^role$/i.test(t) ? null : k, x: it.x, w: it.w, label: t });
+      });
+      var kinds = cols.filter(function (c) { return c.kind; });
+      if (kinds.length < 2 || !kinds.some(function (c) { return c.kind === 'signature' || c.kind === 'name'; })) return;
+      cols.sort(function (a, b) { return a.x - b.x; });
+      var first = kinds[0].x, rows = 0;
+      for (var k = li + 1; k < lines.length && rows < 8; k++) {
+        var row = lines[k];
+        if (row.base - (k === li + 1 ? line.base : lines[k - 1].base) > 60) break;
+        var left = row.items.filter(function (it) { return it.x + it.w <= first - 2; });
+        if (!left.length) break;
+        var label = left.map(function (it) { return it.str; }).join(' ').trim();
+        if (label.length > 40) break;
+        var room = row.base - (k === li + 1 ? line.base : lines[k - 1].base);
+        var role = tidyRole(label.split(/\s+/).slice(0, 3).join(' '));
+        cols.forEach(function (c, ci) {
+          if (!c.kind) return;
+          var next = cols[ci + 1], x2 = next ? next.x - 6 : c.x + Math.max(110, c.w * 3);
+          out.push({ kind: c.kind, role: role, label: label + ': ' + c.label, base: row.base + 1, x1: c.x - 2, x2: x2, room: room,
+            why: 'the \u201c' + c.label + '\u201d column of a table, in the row for \u201c' + label + '\u201d' });
+        });
+        used[k] = true;
+        rows++;
+      }
+      if (rows) used[li] = true;
+    });
+    return { spots: out, used: used };
   }
 
   /** Share of the smaller box that two boxes have in common (0 to 1). */
@@ -1796,9 +1903,10 @@ var DL = (function () {
     spots.forEach(function (s) {
       if (s.role && role && s.role !== role) return;
       if (opts.strict && s.role !== role) return;
-      if (s.kind === 'unknown' || s.kind === 'tick') return;
+      if (s.kind === 'unknown' || s.kind === 'tick' || s.prefilled || s.skip) return;
       if (s.kind === 'text' && !person.position) return;
       var extra = { spot: s.id };
+      if (s.parts) extra.parts = s.parts;
       if (s.kind === 'text') extra.text = person.position;
       if (opts.who) extra.who = opts.who;
       marks.push(newMark(s.kind, s.page, s, extra));
@@ -1841,7 +1949,7 @@ var DL = (function () {
   function progress(spots, marks, role) {
     var roles = Array.isArray(role) ? role : [role];
     var mine = spots.filter(function (s) {
-      return (!s.role || !roles[0] || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick';
+      return (!s.role || !roles[0] || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick' && !s.prefilled && !s.skip;
     });
     var done = mine.filter(function (s) {
       return marks.some(function (m) { return m.page === s.page && overlap(m, s) > 0.4; });
@@ -2258,7 +2366,7 @@ var DL = (function () {
 
   var SIMPLE_NOTE = 'Simple electronic signature placed with Dotted line. This is not a certificate-based digital signature.';
 
-  function buildRecord(doc, marks, kit, when, saveMode) {
+  function buildRecord(doc, marks, kit, when, saveMode, previous) {
     var others = unique(marks.filter(function (m) { return m.who; }).map(function (m) { return personOf(kit, m.who).name; })).filter(Boolean);
     var record = {
       format: 'dotted-line-record', version: 1,
@@ -2274,7 +2382,32 @@ var DL = (function () {
       note: SIMPLE_NOTE
     };
     if (others.length) record.alsoSignedBy = others;
+    if (previous && previous.format === 'dotted-line-record') record.previous = trimChain(previous, 6);
     return record;
+  }
+
+  function trimChain(rec, depth) {
+    var copy = JSON.parse(JSON.stringify(rec));
+    var r = copy;
+    for (var i = 1; r && i < depth; i++) r = r.previous;
+    if (r) delete r.previous;
+    return copy;
+  }
+
+  /** Every signing in a record, newest first. */
+  function recordChain(rec) {
+    var out = [];
+    for (var r = rec; r && out.length < 20; r = r.previous) out.push(r);
+    return out;
+  }
+
+  /** Everyone who has signed, oldest first, from a record and the ones before it. */
+  function signersOf(rec) {
+    var names = [];
+    recordChain(rec).reverse().forEach(function (r) {
+      [r.signer].concat(r.alsoSignedBy || []).forEach(function (n) { if (n && names.indexOf(n) < 0) names.push(n); });
+    });
+    return names;
   }
 
   function describeMarks(marks) {
@@ -2412,6 +2545,12 @@ var DL = (function () {
         }
       } else if (m.kind === 'tick') {
         drawSegments(PDFLib, page, tickSegments(m), g, rgb);
+      } else if (m.kind === 'date' && m.parts && !m.text) {
+        if (!font) font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+        datePieces(m, kit, when).forEach(function (pc) {
+          var tpp = textPlacement(pc.x, pc.base, g);
+          page.drawText(pc.text, { x: tpp.x, y: tpp.y, size: pc.size, font: font, color: PDFLib.rgb(rgb[0], rgb[1], rgb[2]), rotate: PDFLib.degrees(tpp.rotate) });
+        });
       } else {
         var text = markText(m, kit, when);
         if (!text) continue;
@@ -2435,6 +2574,21 @@ var DL = (function () {
 
   function pdfLibPlacement(PDFLib, p) {
     return { x: p.x, y: p.y, width: p.width, height: p.height, rotate: PDFLib.degrees(p.rotate) };
+  }
+
+  /** A date split into day, month and year, each centred between a form's slashes. */
+  function datePieces(m, kit, when) {
+    var d = when || new Date(), dd = pad(d.getDate(), 2), mm = pad(d.getMonth() + 1, 2), yy = String(d.getFullYear());
+    var order = kit.dateFormat === 'mm/dd/yyyy' ? [mm, dd, yy] : [dd, mm, yy];
+    var parts = m.parts.slice(0, 3);
+    if (parts.length === 2) order = [order[0] + '/' + order[1], yy];
+    return parts.map(function (q, i) {
+      var x1 = m.x + q[0] * m.w, x2 = m.x + q[1] * m.w, t = order[i] || '';
+      if (i === parts.length - 1 && helveticaWidth(t, 9) > x2 - x1 + 4) t = t.slice(-2);
+      var size = round(clamp(Math.min(m.h * 0.78, (x2 - x1) / Math.max(helveticaWidth(t, 1), 0.01)), 5, 12), 2);
+      var tw = helveticaWidth(t, size);
+      return { text: t, x: x1 + (x2 - x1 - tw) / 2, base: m.y + m.h - Math.max(1.5, (m.h - size * 0.72) / 2) - size * 0.05, size: size };
+    });
   }
 
   function tickSegments(m) {
@@ -2608,7 +2762,7 @@ var DL = (function () {
     var pageCount = doc.getPageCount();
     if (pageCount !== plan.geoms.length) notes.push('This file has ' + pageCount + ' pages, but ' + plan.geoms.length + ' were read for placing marks.');
     notes = notes.concat(await drawMarks(PDFLib, doc, plan.geoms, plan.marks, plan.kit, plan.when, helpers));
-    var record = buildRecord(plan.doc, plan.marks, plan.kit, plan.when, mode);
+    var record = buildRecord(plan.doc, plan.marks, plan.kit, plan.when, mode, readRecord(bytes));
     if (s.embedRecord !== false) {
       doc.getInfoDict().set(PDFLib.PDFName.of('DottedLineRecord'), PDFLib.PDFHexString.fromText(JSON.stringify(record)));
       doc.setModificationDate(plan.when);
@@ -2723,9 +2877,10 @@ var DL = (function () {
     var words = [];
     textLines(items).forEach(function (line) {
       line.items.forEach(function (it) {
-        var per = it.w / Math.max(1, it.str.length), re = /\S+/g, m;
+        var re = /\S+/g, m;
         while ((m = re.exec(it.str))) {
-          words.push({ t: m[0], x: it.x + m.index * per, y: line.base - line.size * 0.8, w: m[0].length * per, h: line.size });
+          var x1 = charX(it, m.index);
+          words.push({ t: m[0], x: x1, y: line.base - line.size * 0.8, w: charX(it, m.index + m[0].length) - x1, h: line.size });
         }
       });
     });
@@ -3090,7 +3245,7 @@ var DL = (function () {
       out.headline = 'The wording is the same, but something was drawn outside the signing places on ' +
         pagesText(unique(drawFlags.map(function (f2) { return f2.page + 1; }))) + '.';
     } else {
-      out.headline = out.filled ? 'Only the signing places changed: the wording matches your original.' : 'This copy matches your original.';
+      out.headline = out.filled ? 'Only the signing places changed: the wording matches your original.' : 'This copy matches your original, and nothing has been filled in yet.';
     }
     return out;
   }
@@ -3165,7 +3320,8 @@ var DL = (function () {
     flattenForm: flattenForm, signPdf: signPdf, signFromPictures: signFromPictures, readRecord: readRecord,
     earlierRevision: earlierRevision, incrementalSave: incrementalSave,
     diffMask: diffMask, changeRegions: changeRegions, wordsOf: wordsOf, diffWords: diffWords, groupChanges: groupChanges,
-    inSpots: inSpots, checkVerdict: checkVerdict, sameShare: sameShare,
+    inSpots: inSpots, checkVerdict: checkVerdict, sameShare: sameShare, writtenIn: writtenIn, inkInSpot: inkInSpot,
+    datePieces: datePieces, recordChain: recordChain, signersOf: signersOf, charX: charX,
     pageWords: pageWords, wordSimilarity: wordSimilarity, alignPages: alignPages,
     inkMask: inkMask, skewAngle: skewAngle, alignScan: alignScan, mapAtoB: mapAtoB, scanDifferences: scanDifferences,
     outputName: outputName, humanBytes: humanBytes
