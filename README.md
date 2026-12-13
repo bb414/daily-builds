@@ -11,7 +11,7 @@ There are two versions, built on the same model and tested to give exactly the s
 - **The browser app** (`app/index.html`): one file, no installs. Double-click it. Your files are read on the page and never uploaded.
 - **The Python companion** (`companion/`): the same model from the command line, for a whole folder of transcripts at once, agreement across three or more coders, an HTML report for a supervisor, export to the REFI-QDA format that NVivo, ATLAS.ti and MAXQDA import, and keyword lists run across a whole study. Standard library only.
 
-![The first screen: the headline, one sentence of result from the sample study, and a felt noticeboard with quote cards pinned in a theme cluster and highlighters on the ledge](docs/01-first-screen.jpg)
+![The first screen: the title set on a visible fourteen-column grid, two figures from the sample study set large with a bar rule each (7 of 8 people raise one theme; 3 of 43 quotes from an AI assistant are not in any transcript, in red), the button to code your own interviews, and the seven numbered steps](docs/01-first-screen.jpg)
 
 ## What you put in
 
@@ -42,19 +42,19 @@ Templates for every kind of file are in `templates/`, and most are on the Transc
 
 2. **Code.** Read each interview, select a sentence or several, and pick a code (number keys work too). Keyword suggestions appear as dotted underlines you can take or leave. A search box runs across every transcript, shows each hit in context, and codes the ones you tick in one go.
 
-![Coding P01: highlighted sentences in each theme's colour, code chips in the margin with star, memo and remove buttons, and the code palette on the right](docs/03-code.jpg)
+![Coding P01: coded sentences tinted and underlined in each theme's colour, code labels in the margin with star, memo and remove buttons, two sentences selected, and the code palette on the right](docs/03-code.jpg)
 
-3. **Codebook.** Themes as columns of cards on the board, each code with its definition, when to use it, keywords and how many people it covers. Merge, move, recolour or delete codes; start from a template.
+3. **Codebook.** Themes in columns under a rule in their own colour, each code with its definition, when to use it, keywords and how many people it covers. Merge, move, recolour or delete codes; start from a template.
 
 4. **Themes.** How many people raised each theme, a thematic map, a framework matrix of participants by themes with a summary per cell, how groups differ (for example pilots that scaled against those that stalled), codes that come up together, and whether new interviews were still turning up new codes (code saturation, after Guest, Namey and Chen, 2020).
 
 ![The thematic map: six themes in the middle, each joined to its codes, with circles sized by how many people raised each code](docs/04-thematic-map.jpg)
 
-![The framework matrix of eight participants by six themes, shaded by how many excerpts each gave, and the group comparison underneath](docs/05-framework-matrix.jpg)
+![The framework matrix of eight participants by six themes, shaded grey by how many excerpts each gave, with P01's cell open to its quotes and a box for the one-line summary](docs/05-framework-matrix.jpg)
 
 5. **Questions.** Which guide questions each interview actually asked, and every participant's answer to a question side by side with the codes in it. Fix a match by picking the right interviewer turn.
 
-![Guide coverage: nine questions down the side, eight interviews across, a pin where each question was asked](docs/06-questions.jpg)
+![Guide coverage: nine questions down the side, eight interviews across, a filled square where each question was asked](docs/06-questions.jpg)
 
 6. **Second coder.** Bring in a colleague's coding, their saved project, or an AI assistant's table. Every quote is checked against the transcripts first, their code names are matched to yours, and agreement is worked out sentence by sentence as Cohen's kappa, code by code and pooled, with the figure before discussion kept for your method. Then settle each disagreement: add their code, keep yours, or remove yours.
 
@@ -67,6 +67,12 @@ Templates for every kind of file are in `templates/`, and most are on the Transc
 On a phone the codes open as a sheet from the bottom of the screen when you tap a sentence.
 
 ![Coding on a phone: a sentence selected and the sheet of codes open below it](docs/09-phone-coding.jpg)
+
+## How it looks
+
+The page is set in the International Typographic Style, like a Swiss annual report of the 1960s turned into a working tool. A fourteen-column grid is drawn faintly behind everything, two columns for each of the seven steps, and the cover, the step headings, the interview list and the theme counts sit on it. Text is flush left and ragged right, in black on white with one signal red for the main button, flags and anything that needs checking. Each step opens with its number set very large; sections are numbered under it (4.1, 4.2) and divided by hairline rules. Figures are set as typographic tables and bar rules: the framework matrix is shaded in greys, agreement and prevalence are black bars on a hairline. The only other colours are each theme's own, kept to the data: the tint and underline on a coded sentence, the square beside a theme's name and the rule above its column. The type is Inter Tight, a neo-grotesk, set tightly. On screen the thematic map is drawn in the same black and white; the .svg and .png files you download keep the colours they have always had, so they match the companion's.
+
+Motion is small and has a job: the cover's rules draw across and its two bars grow once, a red rule under the steps shows how far down the page you are, and steps and sections settle into place as they appear. All of it is off when your system asks for reduced motion.
 
 ## Worked example: the sample study
 
@@ -135,7 +141,7 @@ To change the sample, edit `tools/make_sample.py` (seeded, so it always writes t
 
 | Part | Language | Lines (roughly) | What it does |
 |------|----------|-----------------|--------------|
-| `app/index.html` | JavaScript, HTML, CSS | 4,900 (2,650 model, 1,500 interface, 700 styles and markup) | The whole tool: reading, anonymising, coding, analysis, agreement, the guide, search, the map and every export, with the sample and two open-licence fonts embedded. |
+| `app/index.html` | JavaScript, HTML, CSS | 4,900 (2,650 model, 1,500 interface, 700 styles and markup) | The whole tool: reading, anonymising, coding, analysis, agreement, the guide, search, the map and every export, with the sample and an open-licence font embedded. |
 | `companion/in_their_words/` | Python (standard library) | 6,500 | The same model ported line for line, plus folders, multi-coder agreement with Krippendorff's alpha, REFI-QDA export, HTML reports, keyword lists and command-line work. |
 | `tests/` and `companion/tests/` | JavaScript and Python | 6,000 | Model tests in Node.js, companion tests, a parity test that compares both versions' output on six folders of messy files, and browser tests. |
 | `tools/` | Python | 870 | The seeded sample generator and the script that embeds the sample in the app. |
@@ -177,4 +183,4 @@ To change the sample, edit `tools/make_sample.py` (seeded, so it always writes t
 - `tools/`: `make_sample.py` and `embed_sample.py`.
 - `docs/`: the screenshots above.
 
-The sample data is synthetic: every person, organisation, e-mail address and phone number in it is invented (07700 900xxx numbers are reserved for drama). The fonts, Anybody and Inclusive Sans, are used under the SIL Open Font License 1.1.
+The sample data is synthetic: every person, organisation, e-mail address and phone number in it is invented (07700 900xxx numbers are reserved for drama). The font, Inter Tight (Copyright 2022 The Inter Project Authors), is used under the SIL Open Font License 1.1 and embedded in the page.
