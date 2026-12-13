@@ -13,7 +13,13 @@ There are two versions, built on the same model and checked against each other:
 
 It is a working to check, not tax advice. See HMRC's helpsheet HS284 (Shares and Capital Gains Tax).
 
-![The first screen: the headline Section 104 as a painted pool depth marking, the sample's result in one sentence, and the pool hall after closing with three numbered starting blocks for the three matching rules](docs/01-first-screen.png)
+![The first screen: a teal desktop with shortcuts, a Welcome window giving the sample's result in one sentence with buttons to work out your own gains, a window listing the three matching rules with one sale's matches as a block meter, and the main window with its menu bar, toolbar and tabs](docs/01-first-screen.png)
+
+## How it looks
+
+Section 104 looks like desktop software from the late 1990s. It opens on a teal desktop with shortcuts down the side. A Welcome window says what the tool does and gives the sample's result, with buttons to start on your own files. Beside it, a smaller window lists the three matching rules and shows one sale's matches as a block meter. The main window below has a blue title bar, a menu bar (File, View, Help), a toolbar and property-sheet tabs for the five steps. Every section sits in an etched group box. Lists and tables are sunken white list views, the headline figure of each step is a green digital readout, and a status bar along the bottom says which project is open. The colours of the matching rules are the same everywhere: blue for the same day, yellow for the next 30 days, teal for the pool and red for shares not matched. On a phone the windows stack full width. Windows open in a few steps unless your device asks for less motion.
+
+The menus, toolbar, labels and figures are set in [DotGothic16](https://github.com/fontworks-fonts/DotGothic16), a bitmap-style face drawn on a 16-pixel grid, and the running text in [Arimo](https://github.com/googlefonts/arimo). Both are under the SIL Open Font License 1.1 and are inlined in the page; the licence texts are in `src/fonts`. The pixel icons are drawn as rows of characters in `src/pixels.txt` and built into the page as SVG.
 
 ## What you put in
 
@@ -71,7 +77,7 @@ This is a digital financial literacy tool, the brief's third research theme. Cap
 
 1. Download the branch from GitHub (**Code**, **Download ZIP**) and unzip it, or clone it.
 2. Double-click `app/index.html`. It opens in your browser with the sample worked through. No internet connection, installation or account is needed.
-3. Press **Work out your own gains**, then **Choose files** or drop your exports on the page.
+3. Press **Work out your own gains**, then **Choose files** or drop your exports on the page. **Add exports** on the toolbar and the **File** menu do the same.
 4. Check the **Statements** step: each file's layout and account, the rows it could not read, the decisions it made for you and what your exports cover. Add an opening position if a sale sold more than your files hold.
 5. Read the **Tax year**: work through the checklist, type your income for a tax estimate, and copy the figures into your return. Use **Before 5 April** to plan sales, and **Take it with you** for the files.
 6. Save the project to carry on next year.
@@ -124,11 +130,11 @@ python tests/test_ui.py                                 # the app in a real brow
 | Part | Language | Lines (about) |
 |------|----------|--------------:|
 | The model: reading every layout and workbooks, the ledger, matching, tax years, checks, planning, exports (`src/model/`, the `MODEL START` block in the app) | JavaScript | 2,350 |
-| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/hero.svg`) | JavaScript, CSS, HTML, SVG | 2,250 |
+| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/pixels.txt`) | JavaScript, CSS, HTML, pixel drawings | 2,100 |
 | The same model, ported to give identical results (`companion/section104/model.py`, `jscompat.py`) | Python | 4,250 |
 | The command line, folder loading and the HTML report (`companion/section104/`, the rest) | Python | 1,450 |
 | Tests (`tests/`, `companion/tests/`) | JavaScript and Python | 3,150 |
-| Building the app, the sample data, screenshots (`tools/`) | JavaScript and Python | 750 |
+| Building the app and its icons, the sample data, screenshots (`tools/`) | JavaScript and Python | 775 |
 
 The Python model is longer than the JavaScript because it carries small helpers (`jscompat.py`) that reproduce JavaScript's own behaviour exactly (rounding, number formatting, regular expressions, sort order), which is what lets the two be compared figure for figure.
 

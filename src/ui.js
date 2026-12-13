@@ -126,6 +126,44 @@ function renderHeader() {
     : 'Your files are read on this device and never uploaded. Not tax advice: check the result against HMRC\'s helpsheet HS284.';
   var re = $('reopen-last'), last = stored();
   if (re) re.hidden = !(p.sample && last && last.files && last.files.length);
+  var wt = $('win-title');
+  if (wt) wt.textContent = 'Section 104 - ' + (p.sample ? 'Sample investor' : 'Your project');
+  var sc = $('status-count'), c = R.counts;
+  if (sc) sc.textContent = plural(c.files, 'file') + ', ' + plural(c.trades, 'trade') + ', ' + plural(c.disposals, 'sale');
+  renderExample();
+}
+// The matching window on the first screen: one sale, the one the 30-day and same-day
+// rules reach furthest into, with its matches as a block bar.
+function renderExample() {
+  var host = $('hero-example'), lh = $('hero-ex-h');
+  if (!host) return;
+  host.innerHTML = '';
+  if (lh) lh.textContent = state.project.sample ? 'One sale from the sample' : 'One sale from your files';
+  var list = R.match.disposals.filter(function (d) { return d.taxYear === R.focusYear; });
+  if (!list.length) list = R.match.disposals;
+  if (!list.length) { host.appendChild(h('p', { class: 'muted small' }, 'Load your exports and one of your sales is shown here, matched.')); return; }
+  // The sale whose gain the 30-day rule moves most; failing that one with a same-day match; failing that the first.
+  var has = function (d, rule) { return d.matches.some(function (m) { return m.rule === rule; }); };
+  var moves = function (d) { return has(d, '30-day') && d.poolOnlyGain !== null ? Math.abs(d.ruleEffect) : -1; };
+  var d = list.reduce(function (best, x) { return moves(x) > moves(best) + 1e-9 ? x : best; }, list[0]);
+  if (moves(d) < 0) d = list.filter(function (x) { return has(x, 'same-day'); })[0] || list[0];
+  var by = {};
+  d.matches.forEach(function (m) { by[m.rule] = (by[m.rule] || 0) + m.qty; });
+  var bar = h('div', { class: 'mbar', role: 'img', 'aria-label': d.matches.map(function (m) { return qty(m.qty) + ' ' + S.RULE_LABEL[m.rule]; }).join(', ') });
+  d.matches.forEach(function (m) { bar.appendChild(h('span', { class: RULE_CLASS[m.rule], style: { width: (m.qty / d.qty * 100) + '%' } })); });
+  if (d.short) bar.appendChild(h('span', { class: 'short', style: { width: (d.short / d.qty * 100) + '%' } }));
+  var parts = [['same-day', 'same day'], ['30-day', 'next 30 days'], ['pool', 'pool']].filter(function (r) { return by[r[0]]; }).map(function (r) {
+    return h('li', { class: RULE_CLASS[r[0]] }, h('i', { 'aria-hidden': 'true' }), qty(by[r[0]]) + ' ' + r[1]);
+  });
+  if (d.short) parts.push(h('li', { class: 'short' }, h('i', { 'aria-hidden': 'true' }), qty(d.short) + ' not matched'));
+  var moved = d.matches.some(function (m) { return m.rule === '30-day'; }) && d.poolOnlyGain !== null && Math.abs(d.ruleEffect) >= 0.01;
+  host.appendChild(h('p', { class: 'ex-h' }, S.shortDate(d.date) + ': sold ' + qty(d.qty) + ' ' + d.assetName));
+  if (!renderExample.shown && !reduced) bar.classList.add('fill');
+  renderExample.shown = true;
+  host.appendChild(bar);
+  host.appendChild(h('ul', { class: 'ex-key' }, parts));
+  host.appendChild(h('p', { class: 'ex-g' }, (d.gain < 0 ? 'Loss ' : 'Gain ') + money(Math.abs(d.gain)) + (moved ? '; with the pool alone it would be ' + money(d.poolOnlyGain) + '.' : '.')));
+  host.appendChild(h('p', { class: 'ex-act' }, h('button', { type: 'button', class: 'btn small', onclick: function () { state.asset = d.asset; state.matchYear = d.taxYear; go('matching', true); } }, 'Show every sale')));
 }
 
 // ---------------------------------------------------------------- lanes
@@ -194,7 +232,7 @@ function head(title, intro, right) {
   return h('div', { class: 'view-head' }, h('h2', null, title), right || null, intro ? h('p', null, intro) : null);
 }
 function section(title, intro) {
-  var s = h('div', { class: 'section reveal' });
+  var s = h('div', { class: 'section reveal' + (title ? ' group' : '') });
   if (title) s.appendChild(h('h3', null, title));
   if (intro) s.appendChild(h('p', { class: 'section-intro' }, intro));
   for (var i = 2; i < arguments.length; i++) add(s, arguments[i]);
@@ -210,7 +248,7 @@ function viewStatements(el) {
   el.appendChild(head('Your statements', 'Drop in the exports from every account you sold from: brokers, a share plan, a crypto exchange. Overlapping exports are fine; repeated trades are counted once. ISAs and pensions are read and left out, as HMRC leaves them out.'));
   // Drop zone
   var drop = h('div', { class: 'drop', id: 'drop' },
-    h('svg', { class: 'dicon', viewBox: '0 0 64 64', 'aria-hidden': 'true', html: '<rect x="4" y="34" width="56" height="24" rx="4" fill="#11899a"/><path d="M4 42h56" stroke="#63e2d5" stroke-width="2" opacity=".6"/><path d="M22 6v26M22 6c0-4 10-4 10 0M42 6v26M42 6c0-4 10-4 10 0M22 16h20M22 26h20" stroke="#dcefed" stroke-width="3" fill="none" stroke-linecap="round"/>' }),
+    h('svg', { class: 'dicon', viewBox: '0 0 16 16', 'aria-hidden': 'true', html: '<use href="#px-folder"/>' }),
     h('div', null,
       h('h3', null, p.files.length ? 'Add more exports' : 'Drop your exports here'),
       h('p', { class: 'muted', style: { margin: '0' } }, 'CSV, text or Excel files from Trading 212, Freetrade, Interactive Brokers, Hargreaves Lansdown, share plans (RSUs and ESPP), Coinbase, or any layout with a date, ticker, quantity and price. Add a Bank of England rates download for trades in dollars, a fund\'s distribution history for accumulation units, and a holdings statement to check against.'),
@@ -578,7 +616,7 @@ function poolChart(res) {
   var path = 'M ' + x(d0) + ' ' + y(0), prev = 0;
   pts.forEach(function (p) { path += ' L ' + x(p.d) + ' ' + y(prev) + ' L ' + x(p.d) + ' ' + y(p.q); prev = p.q; });
   path += ' L ' + x(d1) + ' ' + y(prev) + ' L ' + x(d1) + ' ' + y(0) + ' Z';
-  var svg = '<defs><linearGradient id="pw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#63e2d5" stop-opacity=".85"/><stop offset="1" stop-color="#0b5161" stop-opacity=".9"/></linearGradient></defs>';
+  var svg = '<defs><pattern id="pw" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="#008080"/><rect width="1" height="1" fill="#1a9a9a"/></pattern></defs>';
   for (var qv = 0; qv <= qmax; qv += step) {
     var yy = y(qv);
     svg += '<line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + yy + '" y2="' + yy + '" stroke-dasharray="' + (qv ? '3 5' : '') + '"/>';
@@ -592,8 +630,8 @@ function poolChart(res) {
   }
   svg += '<path d="' + path + '" fill="url(#pw)"/>';
   pts.forEach(function (p) {
-    if (p.e.what === 'sell') svg += '<path d="M ' + x(p.d) + ' ' + (y(p.q) - 2) + ' l -5 -9 h 10 z" fill="#f06a7a"><title>' + esc(S.shortDate(p.e.date) + ': sold ' + qty(p.e.soldQty)) + '</title></path>';
-    if (p.e.what === 'split') svg += '<circle cx="' + x(p.d) + '" cy="' + y(p.q) + '" r="5" fill="#f2cd4b"><title>' + esc(p.e.note) + '</title></circle>';
+    if (p.e.what === 'sell') svg += '<path d="M ' + x(p.d) + ' ' + (y(p.q) - 2) + ' l -5 -9 h 10 z" fill="#ff0000" stroke="#000" stroke-width="1"><title>' + esc(S.shortDate(p.e.date) + ': sold ' + qty(p.e.soldQty)) + '</title></path>';
+    if (p.e.what === 'split') svg += '<circle cx="' + x(p.d) + '" cy="' + y(p.q) + '" r="5" fill="#ffff00" stroke="#000" stroke-width="1"><title>' + esc(p.e.note) + '</title></circle>';
   });
   svg += '<text x="' + L + '" y="' + (T - 2) + '">Shares in the pool</text>';
   var last = pts[pts.length - 1];
@@ -704,9 +742,9 @@ function coverageChart() {
     svg += '<text x="0" y="' + (yy + (narrow ? 12 : 19)) + '">' + esc(c.account.length > 40 ? c.account.slice(0, 39) + '…' : c.account) + '</text>';
     var by = narrow ? yy + 18 : yy + 6;
     c.files.forEach(function (f, j) {
-      svg += '<rect x="' + x(f.from) + '" y="' + (by + (j % 2) * 3) + '" width="' + Math.max(3, x(f.to) - x(f.from)) + '" height="14" rx="3" fill="' + (j % 2 ? '#3f8f9b' : '#63e2d5') + '" opacity=".85"><title>' + esc(f.file + ': ' + S.shortDate(f.from) + ' to ' + S.shortDate(f.to)) + '</title></rect>';
+      svg += '<rect x="' + x(f.from) + '" y="' + (by + (j % 2) * 3) + '" width="' + Math.max(3, x(f.to) - x(f.from)) + '" height="14" fill="' + (j % 2 ? '#000080' : '#008080') + '"><title>' + esc(f.file + ': ' + S.shortDate(f.from) + ' to ' + S.shortDate(f.to)) + '</title></rect>';
     });
-    c.gaps.forEach(function (g) { svg += '<rect x="' + x(g.from) + '" y="' + (yy + 4) + '" width="' + (x(g.to) - x(g.from)) + '" height="20" fill="none" stroke="#f06a7a" stroke-dasharray="3 3"/>'; });
+    c.gaps.forEach(function (g) { svg += '<rect x="' + x(g.from) + '" y="' + (yy + 4) + '" width="' + (x(g.to) - x(g.from)) + '" height="20" fill="none" stroke="#d00000" stroke-width="1.5" stroke-dasharray="3 3"/>'; });
   });
   return h('div', { class: 'chart-wrap' }, h('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Dates covered by each account\'s files', html: svg }),
     h('p', { class: 'chart-cap' }, 'From the first to the last date in each file. A gap between files of one account is outlined in red. Exports should run to at least 30 days after your last sale.'));
@@ -751,10 +789,11 @@ function yearsChart() {
   for (var v = 0; v <= vmax; v += vstep) svg += '<line class="ax" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + yv(v) + '" y2="' + yv(v) + '" stroke-dasharray="' + (v ? '3 5' : '') + '"/><text x="' + (L - 8) + '" y="' + (yv(v) + 4) + '" text-anchor="end">' + esc(v >= 1000 && W < 600 ? '£' + (v / 1000) + 'k' : money(Math.round(v), true)) + '</text>';
   ys.forEach(function (y, i) {
     var s = R.years[y], x0 = L + i * bw + bw * 0.18, w = bw * 0.3;
-    svg += '<rect x="' + x0 + '" y="' + yv(s.gains) + '" width="' + w + '" height="' + (yv(0) - yv(s.gains)) + '" fill="#63e2d5" rx="2"><title>' + esc(y + ' gains ' + money(s.gains)) + '</title></rect>';
-    svg += '<rect x="' + (x0 + w + 4) + '" y="' + yv(s.losses) + '" width="' + w + '" height="' + (yv(0) - yv(s.losses)) + '" fill="#f06a7a" rx="2"><title>' + esc(y + ' losses ' + money(s.losses)) + '</title></rect>';
-    svg += '<line x1="' + (x0 - 6) + '" x2="' + (x0 + 2 * w + 10) + '" y1="' + yv(s.aea) + '" y2="' + yv(s.aea) + '" stroke="#f2cd4b" stroke-width="2.5"/>';
-    svg += '<text x="' + (x0 + w + 2) + '" y="' + (H - B + 18) + '" text-anchor="middle"' + (y === state.year ? ' style="fill:#e8f6f5;font-weight:700"' : '') + '>' + (W < 600 ? y.slice(2) : y) + '</text>';
+    svg += '<rect x="' + x0 + '" y="' + yv(s.gains) + '" width="' + w + '" height="' + (yv(0) - yv(s.gains)) + '" fill="#008080"><title>' + esc(y + ' gains ' + money(s.gains)) + '</title></rect>';
+    svg += '<rect x="' + (x0 + w + 4) + '" y="' + yv(s.losses) + '" width="' + w + '" height="' + (yv(0) - yv(s.losses)) + '" fill="#d00000"><title>' + esc(y + ' losses ' + money(s.losses)) + '</title></rect>';
+    svg += '<line x1="' + (x0 - 6) + '" x2="' + (x0 + 2 * w + 10) + '" y1="' + yv(s.aea) + '" y2="' + yv(s.aea) + '" stroke="#000" stroke-width="5"/>';
+    svg += '<line x1="' + (x0 - 5) + '" x2="' + (x0 + 2 * w + 9) + '" y1="' + yv(s.aea) + '" y2="' + yv(s.aea) + '" stroke="#ffff00" stroke-width="3"/>';
+    svg += '<text x="' + (x0 + w + 2) + '" y="' + (H - B + 18) + '" text-anchor="middle"' + (y === state.year ? ' style="fill:#000080;font-weight:700"' : '') + '>' + (W < 600 ? y.slice(2) : y) + '</text>';
   });
   return h('div', { class: 'chart-wrap' }, h('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Gains and losses for each tax year with the allowance', html: svg }),
     h('p', { class: 'key', style: { margin: '6px 4px 4px' } }, h('span', null, h('i', { style: { background: 'var(--glow)' } }), 'Gains'), h('span', null, h('i', { style: { background: 'var(--red)' } }), 'Losses'), h('span', null, h('i', { style: { background: 'var(--rope)', height: '3px' } }), 'Annual exempt amount')));
@@ -1030,21 +1069,83 @@ function watchReveals(root) {
   // Nothing stays hidden: anything not reached is shown after a moment anyway.
   setTimeout(function () { Array.prototype.forEach.call(root.querySelectorAll('.reveal.waiting'), function (s) { if (s.getBoundingClientRect().top < window.innerHeight) s.classList.remove('waiting'); }); }, 1500);
 }
-function parallax() {
-  if (reduced) return;
-  var layers = document.querySelectorAll('.scene .layer');
-  var K = { far: 0.30, mid: 0.17, close: 0.05 };
-  var ticking = false;
-  function frame() {
-    ticking = false;
-    var y = window.pageYOffset;
-    if (y > window.innerHeight * 1.3) return;
-    Array.prototype.forEach.call(layers, function (l) {
-      var k = K[l.classList.contains('far') ? 'far' : l.classList.contains('mid') ? 'mid' : 'close'];
-      l.style.transform = 'translate3d(0,' + (y * k).toFixed(1) + 'px,0)';
-    });
+// ---------------------------------------------------------------- menus, toolbar and shortcuts
+// Every menu item, toolbar button and desktop shortcut names a command here.
+function command(cmd) {
+  if (cmd.slice(0, 5) === 'view:') { go(cmd.slice(5), true); var t = $('tab-' + cmd.slice(5)); if (t) t.focus({ preventScroll: true }); return; }
+  if (cmd === 'files') $('file-input').click();
+  else if (cmd === 'open') $('project-input').click();
+  else if (cmd === 'save') saveProject();
+  else if (cmd === 'own') startOwn();
+  else if (cmd === 'sample') loadSample();
+  else if (cmd === 'template') { download('section-104-template.csv', S.templateCSV()); toast('Template saved: one row per trade. Fill it in and drop it back here.'); }
+  else if (cmd === 'paste') {
+    state.pasteOpen = true; go('statements', true);
+    setTimeout(function () { var ta = document.querySelector('#views textarea'); if (ta) ta.focus({ preventScroll: true }); }, 30);
   }
-  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, { passive: true });
+  else if (cmd === 'print') {
+    if (R.years[state.year] && R.match.disposals.length) printYear(state.year);
+    else toast('There is nothing to print yet: load your exports first.');
+  }
+  else if (cmd === 'rules' || cmd === 'about') {
+    var w = $(cmd);
+    w.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    w.focus({ preventScroll: true });
+  }
+}
+var openMenu = null;
+function closeMenu(focusBack) {
+  if (!openMenu) return;
+  var b = openMenu;
+  openMenu = null;
+  b.setAttribute('aria-expanded', 'false');
+  $(b.getAttribute('aria-controls')).hidden = true;
+  if (focusBack) b.focus();
+}
+function showMenu(b, focusFirst) {
+  if (openMenu && openMenu !== b) closeMenu(false);
+  var list = $(b.getAttribute('aria-controls'));
+  // The View menu marks the step you are on, as a menu of the time would.
+  Array.prototype.forEach.call(list.querySelectorAll('[data-cmd^="view:"]'), function (it) { it.classList.toggle('on', it.getAttribute('data-cmd') === 'view:' + state.view); });
+  openMenu = b;
+  b.setAttribute('aria-expanded', 'true');
+  list.hidden = false;
+  if (focusFirst) list.querySelector('button').focus();
+}
+function wireMenus() {
+  var bar = $('menubar');
+  var heads = Array.prototype.slice.call(bar.querySelectorAll('.menu-b'));
+  heads.forEach(function (b, i) {
+    b.addEventListener('click', function () { if (openMenu === b) closeMenu(false); else showMenu(b, false); });
+    b.addEventListener('mouseenter', function () { if (openMenu && openMenu !== b) showMenu(b, false); });
+    b.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); showMenu(b, true); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        var n = heads[(i + (e.key === 'ArrowRight' ? 1 : heads.length - 1)) % heads.length];
+        if (openMenu) showMenu(n, false);
+        n.focus();
+      }
+    });
+  });
+  bar.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && openMenu) { e.preventDefault(); closeMenu(true); return; }
+    var list = e.target.closest('.menu-list');
+    if (!list || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    e.preventDefault();
+    var items = Array.prototype.slice.call(list.querySelectorAll('button'));
+    var k = items.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1);
+    items[(k + items.length) % items.length].focus();
+  });
+  bar.addEventListener('focusout', function (e) { if (openMenu && !(e.relatedTarget && bar.contains(e.relatedTarget))) setTimeout(function () { if (openMenu && !bar.contains(document.activeElement)) closeMenu(false); }, 0); });
+  document.addEventListener('pointerdown', function (e) { if (openMenu && !bar.contains(e.target)) closeMenu(false); });
+  document.addEventListener('click', function (e) {
+    var it = e.target.closest && e.target.closest('[data-cmd]');
+    if (!it) return;
+    var inMenu = !!it.closest('.menu-list');
+    if (inMenu) closeMenu(true);
+    command(it.getAttribute('data-cmd'));
+  });
 }
 
 // ---------------------------------------------------------------- start
@@ -1055,7 +1156,7 @@ function start() {
   renderHeader();
   renderLanes();
   renderView(true);
-  parallax();
+  wireMenus();
   $('use-own').addEventListener('click', startOwn);
   $('open-saved').addEventListener('click', function () { $('project-input').click(); });
   $('reopen-last').addEventListener('click', function () { var last = stored(); if (last) { openProject(last, 'Reopened the project saved in this browser.'); go('statements', true); } });

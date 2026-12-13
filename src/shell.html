@@ -12,52 +12,145 @@
 </head>
 <body>
 <a class="skip" href="#views">Skip to the working</a>
-<header class="bar" id="top">
-  <div class="bar-in">
-    <a class="brand" href="#top" aria-label="Section 104, back to the top">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="5" width="28" height="22" rx="3" fill="#0f6f80"/><path d="M2 12h28M2 20h28" stroke="#f0cb4a" stroke-width="2.4" stroke-dasharray="3 2.4"/><rect x="2" y="5" width="28" height="4" rx="2" fill="#e6f4f3"/></svg>
-      <span>Section 104</span>
-    </a>
-    <span class="bar-note" id="bar-note">Sample investor (invented)</span>
-    <span class="bar-actions">
-      <button type="button" class="btn ghost" id="open-project"><span>Open<span class="long"> a project</span></span></button>
-      <button type="button" class="btn ghost" id="save-project"><span>Save<span class="long"> project</span></span></button>
-    </span>
-  </div>
-</header>
+<!--PIXELS-->
+<div class="desktop" id="top">
+  <nav class="shortcuts" aria-label="Shortcuts">
+    <button type="button" class="shortcut" data-cmd="files"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-folder"/></svg><span>Your exports</span></button>
+    <button type="button" class="shortcut" data-cmd="open"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-floppy"/></svg><span>Saved project</span></button>
+    <button type="button" class="shortcut" data-cmd="template"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-sheet"/></svg><span>Template.csv</span></button>
+    <button type="button" class="shortcut" data-cmd="sample"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-chart"/></svg><span>Sample investor</span></button>
+  </nav>
 
-<main>
-<section class="hero" aria-labelledby="hero-h">
-  <div class="hero-copy">
-    <h1 id="hero-h"><span class="h1a">Section</span> <span class="h1b">104</span></h1>
-    <p class="hero-detail" id="hero-detail"><!--HERO_DETAIL--></p>
-    <p class="hero-actions">
-      <button type="button" class="btn rope big" id="use-own">Work out your own gains</button>
-      <button type="button" class="link" id="open-saved">Open a saved project</button>
-      <button type="button" class="link" id="reopen-last" hidden>Reopen your last project</button>
-    </p>
-    <p class="hero-note">The investor, holdings and prices in the sample are invented. Not tax advice: check the result against HMRC's helpsheet HS284.</p>
-  </div>
-  <div class="hero-art" aria-hidden="false">
-<!--HERO-->
-  </div>
-</section>
+<main class="stage">
+  <div class="first">
+    <section class="win welcome" aria-labelledby="hero-h">
+      <div class="titlebar">
+        <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-calc"/></svg>
+        <span class="tt">Welcome to Section 104</span>
+        <span class="wbtns" aria-hidden="true"><span class="wb"><svg viewBox="0 0 8 7"><use href="#px-min"/></svg></span><span class="wb"><svg viewBox="0 0 9 9"><use href="#px-max"/></svg></span><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+      </div>
+      <div class="hero">
+        <div class="banner" aria-hidden="true">
+          <svg class="b-calc" viewBox="0 0 16 16"><use href="#px-calc"/></svg>
+          <svg class="b-coins" viewBox="0 0 16 16"><use href="#px-coins"/></svg>
+          <span class="b-ver">S104</span>
+        </div>
+        <div class="hero-copy">
+          <h1 id="hero-h">Section 104</h1>
+          <p class="hero-lead">Drop in your broker exports and it matches every sale the way HMRC does: shares bought the same day first, then the next 30 days, then the Section 104 pool. You get the figures for your Self Assessment return.</p>
+          <div class="result-field">
+            <svg class="px32" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-info"/></svg>
+            <p class="hero-detail" id="hero-detail"><!--HERO_DETAIL--></p>
+          </div>
+          <p class="hero-actions">
+            <button type="button" class="btn rope big" id="use-own">Work out your own gains</button>
+            <button type="button" class="btn" id="open-saved">Open a saved project</button>
+            <button type="button" class="btn" id="reopen-last" hidden>Reopen your last project</button>
+          </p>
+          <p class="hero-note">The investor, holdings and prices in the sample are invented. Not tax advice: check the result against HMRC's helpsheet HS284.</p>
+        </div>
+      </div>
+    </section>
 
-<nav class="lanes" id="lanes" aria-label="Steps">
-  <div class="lanes-in" role="tablist" id="tablist"></div>
-</nav>
+    <section class="win rules" id="rules" aria-labelledby="rules-h" tabindex="-1">
+      <div class="titlebar idle">
+        <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-info"/></svg>
+        <h2 class="tt" id="rules-h">How a sale is matched</h2>
+        <span class="wbtns" aria-hidden="true"><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+      </div>
+      <div class="win-body">
+        <ol class="rule-list">
+          <li class="same-day"><i aria-hidden="true"></i><b>1. The same day</b><span>Shares of the same holding bought on the day of the sale.</span></li>
+          <li class="d30"><i aria-hidden="true"></i><b>2. The next 30 days</b><span>Then shares bought in the 30 days after it, earliest first.</span></li>
+          <li class="pool"><i aria-hidden="true"></i><b>3. The Section 104 pool</b><span>Then everything bought before, at its average cost.</span></li>
+        </ol>
+        <div class="etched hero-ex">
+          <h3 class="legend" id="hero-ex-h">One sale from the sample</h3>
+          <div id="hero-example"><p class="muted small">Each sale is shown here with the shares it was matched to.</p></div>
+        </div>
+      </div>
+    </section>
+  </div>
 
-<div id="views" class="views" tabindex="-1">
-  <noscript><p class="noscript">This tool works out your gains in the page itself, so it needs JavaScript switched on. Nothing you load is sent anywhere.</p></noscript>
-</div>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-<input type="file" id="file-input" multiple accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-<input type="file" id="project-input" accept=".json,application/json" hidden>
+  <section class="win app" aria-label="Section 104">
+    <div class="titlebar">
+      <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-calc"/></svg>
+      <span class="tt" id="win-title">Section 104 - Sample investor</span>
+      <span class="wbtns" aria-hidden="true"><span class="wb"><svg viewBox="0 0 8 7"><use href="#px-min"/></svg></span><span class="wb"><svg viewBox="0 0 9 9"><use href="#px-max"/></svg></span><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+    </div>
+    <div class="menubar" id="menubar">
+      <div class="menu">
+        <button type="button" class="menu-b" aria-expanded="false" aria-controls="m-file">File</button>
+        <div class="menu-list" id="m-file" hidden>
+          <button type="button" data-cmd="own">Work out your own gains</button>
+          <button type="button" data-cmd="files">Add exports…</button>
+          <button type="button" data-cmd="paste">Paste text</button>
+          <span class="msep" aria-hidden="true"></span>
+          <button type="button" data-cmd="open">Open a project…</button>
+          <button type="button" data-cmd="save">Save project</button>
+          <span class="msep" aria-hidden="true"></span>
+          <button type="button" data-cmd="template">Download the template</button>
+          <button type="button" data-cmd="print">Print the computation</button>
+          <span class="msep" aria-hidden="true"></span>
+          <button type="button" data-cmd="sample">Back to the sample</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button type="button" class="menu-b" aria-expanded="false" aria-controls="m-view">View</button>
+        <div class="menu-list" id="m-view" hidden>
+          <button type="button" data-cmd="view:statements">1 Statements</button>
+          <button type="button" data-cmd="view:matching">2 Matching</button>
+          <button type="button" data-cmd="view:year">3 Tax year</button>
+          <button type="button" data-cmd="view:plan">4 Before 5 April</button>
+          <button type="button" data-cmd="view:out">5 Take it with you</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button type="button" class="menu-b" aria-expanded="false" aria-controls="m-help">Help</button>
+        <div class="menu-list" id="m-help" hidden>
+          <button type="button" data-cmd="rules">How a sale is matched</button>
+          <button type="button" data-cmd="about">About Section 104</button>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar" role="group" aria-label="Tools">
+      <button type="button" class="tool" id="open-project"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-folder"/></svg><span>Open<span class="long"> a project</span></span></button>
+      <button type="button" class="tool" id="save-project"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-floppy"/></svg><span>Save<span class="long"> project</span></span></button>
+      <span class="tsep" aria-hidden="true"></span>
+      <button type="button" class="tool" data-cmd="files"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-addfile"/></svg><span>Add<span class="long"> exports</span></span></button>
+      <button type="button" class="tool" data-cmd="template"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-sheet"/></svg><span>Template</span></button>
+      <span class="tsep" aria-hidden="true"></span>
+      <button type="button" class="tool" data-cmd="print"><svg class="px" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-printer"/></svg><span>Print</span></button>
+    </div>
+    <nav class="lanes" id="lanes" aria-label="Steps">
+      <div class="lanes-in" role="tablist" id="tablist"></div>
+    </nav>
+    <div id="views" class="views" tabindex="-1">
+      <noscript><p class="noscript">This tool works out your gains in the page itself, so it needs JavaScript switched on. Nothing you load is sent anywhere.</p></noscript>
+    </div>
+    <div class="statusbar">
+      <span class="pane grow" id="bar-note">Sample investor (invented)</span>
+      <span class="pane" id="status-count"></span>
+      <span class="pane">Offline</span>
+    </div>
+  </section>
+  <input type="file" id="file-input" multiple accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+  <input type="file" id="project-input" accept=".json,application/json" hidden>
 </main>
 
-<footer class="foot">
-  <p>Section 104 reads your files in this page and sends nothing anywhere. It follows the share identification rules in sections 104, 105 and 106A of the Taxation of Chargeable Gains Act 1992 and HMRC's helpsheet HS284, for shares, funds and cryptoassets held outside ISAs and pensions. It is a working to check, not tax advice.</p>
-</footer>
+  <footer class="win about foot" id="about" tabindex="-1" aria-labelledby="about-h">
+    <div class="titlebar idle">
+      <svg class="ti" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-info"/></svg>
+      <h2 class="tt" id="about-h">About Section 104</h2>
+      <span class="wbtns" aria-hidden="true"><span class="wb close"><svg viewBox="0 0 8 7"><use href="#px-x"/></svg></span></span>
+    </div>
+    <div class="win-body about-body">
+      <svg class="px32" viewBox="0 0 16 16" aria-hidden="true"><use href="#px-calc"/></svg>
+      <p>Section 104 reads your files in this page and sends nothing anywhere. It follows the share identification rules in sections 104, 105 and 106A of the Taxation of Chargeable Gains Act 1992 and HMRC's helpsheet HS284, for shares, funds and cryptoassets held outside ISAs and pensions. It is a working to check, not tax advice.</p>
+    </div>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="print-area" class="print-area" aria-hidden="true"></div>
 
 <script>

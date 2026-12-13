@@ -32,15 +32,47 @@ function fontFace(family, file, weight) {
   return `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${b64}) format('woff2');}`;
 }
 
+// The pixel icons: src/pixels.txt holds each drawing as rows of characters, one per
+// pixel. Each becomes an SVG symbol of plain squares, merged along each row.
+function pixelSprite() {
+  const lines = read('src/pixels.txt').split(/\r?\n/);
+  const palette = {}, icons = [];
+  let cur = null;
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line || line[0] === '#') { cur = null; continue; }
+    if (line[0] === '=') { const m = line.split(/\s+/); palette[m[1]] = m[2]; continue; }
+    if (line[0] === '@') { cur = { name: line.slice(1).trim(), rows: [] }; icons.push(cur); continue; }
+    if (!cur) throw new Error('pixels.txt: a row outside a drawing: ' + line);
+    cur.rows.push(line);
+  }
+  const symbols = icons.map((ic) => {
+    const w = ic.rows[0].length, hgt = ic.rows.length;
+    let rects = '';
+    ic.rows.forEach((row, y) => {
+      if (row.length !== w) throw new Error('pixels.txt: ' + ic.name + ' row ' + (y + 1) + ' is ' + row.length + ' wide, not ' + w);
+      for (let x = 0; x < w;) {
+        const ch = row[x];
+        if (!(ch in palette)) throw new Error('pixels.txt: ' + ic.name + ' uses an unknown colour ' + ch);
+        let e = x + 1;
+        while (e < w && row[e] === ch) e++;
+        if (palette[ch] !== 'none') rects += `<rect x="${x}" y="${y}" width="${e - x}" height="1" fill="${palette[ch]}"/>`;
+        x = e;
+      }
+    });
+    return `<symbol id="px-${ic.name}" viewBox="0 0 ${w} ${hgt}">${rects}</symbol>`;
+  });
+  return '<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false" shape-rendering="crispEdges">' + symbols.join('') + '</svg>';
+}
+
 function build() {
   const fonts = [
-    '/* Sofia Sans and Sofia Sans Extra Condensed, Copyright 2019 The Sofia Sans Project Authors (github.com/lettersoup/Sofia-Sans),',
-    '   licensed under the SIL Open Font License 1.1. Latin subsets only; see src/fonts for the licence text. */',
-    fontFace('Sofia Sans', 'sofia-sans-latin-400-normal.woff2', 400),
-    fontFace('Sofia Sans', 'sofia-sans-latin-600-normal.woff2', 600),
-    fontFace('Sofia Sans', 'sofia-sans-latin-700-normal.woff2', 700),
-    fontFace('Sofia Sans Extra Condensed', 'sofia-sans-extra-condensed-latin-700-normal.woff2', 700),
-    fontFace('Sofia Sans Extra Condensed', 'sofia-sans-extra-condensed-latin-800-normal.woff2', 800)
+    '/* DotGothic16, Copyright 2020 The DotGothic16 Project Authors (github.com/fontworks-fonts/DotGothic16), and',
+    '   Arimo, Copyright 2020 The Arimo Project Authors (github.com/googlefonts/arimo), both licensed under the',
+    '   SIL Open Font License 1.1. Latin subsets only; see src/fonts for the licence texts. */',
+    fontFace('DotGothic16', 'dotgothic16-latin-400-normal.woff2', 400),
+    fontFace('Arimo', 'arimo-latin-400-normal.woff2', 400),
+    fontFace('Arimo', 'arimo-latin-700-normal.woff2', 700)
   ].join('\n');
   let html = read('src/shell.html');
   // Work the sample through now, so the headline's result is in the page even before scripts run.
@@ -51,7 +83,7 @@ function build() {
   const parts = {
     '/*FONTS*/': fonts,
     '/*STYLES*/': read('src/styles.css'),
-    '<!--HERO-->': read('src/hero.svg'),
+    '<!--PIXELS-->': pixelSprite(),
     '/*MODEL*/': modelSource(),
     '/*SAMPLE*/': 'var SAMPLE_PROJECT = ' + sample + ';',
     '/*UI*/': read('src/ui.js')

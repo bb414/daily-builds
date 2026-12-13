@@ -3,7 +3,9 @@
     python tools/screenshots.py
 
 Uses Playwright for Python with headless Chromium, with reduced motion emulated
-so nothing is caught half-way through an animation.
+so nothing is caught half-way through an animation. For the long shots of each
+step the tab strip and status bar are let go of the screen edges, so they are not
+painted over the middle of a picture taller than the window.
 """
 import os
 from playwright.sync_api import sync_playwright
@@ -11,6 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = "file://" + os.path.join(ROOT, "app", "index.html")
 DOCS = os.path.join(ROOT, "docs")
+UNSTICK = ".lanes, .statusbar { position: static !important; }"
 
 
 def view_shot(page, tab, name, height, before=None, width=1280):
@@ -19,7 +22,7 @@ def view_shot(page, tab, name, height, before=None, width=1280):
     if before:
         before(page)
         page.wait_for_timeout(250)
-    top = page.evaluate("document.getElementById('views').getBoundingClientRect().top + window.scrollY")
+    top = page.evaluate("document.getElementById('lanes').getBoundingClientRect().top + window.scrollY")
     page.screenshot(path=os.path.join(DOCS, name), clip={"x": 0, "y": top, "width": width, "height": height}, full_page=True)
 
 
@@ -31,6 +34,7 @@ def main():
         page.goto(URL)
         page.wait_for_timeout(600)
         page.screenshot(path=os.path.join(DOCS, "01-first-screen.png"))
+        page.add_style_tag(content=UNSTICK)
         view_shot(page, "statements", "02-statements.png", 1250)
 
         def larkspur(pg):
@@ -48,6 +52,7 @@ def main():
         phone.goto(URL)
         phone.wait_for_timeout(600)
         phone.screenshot(path=os.path.join(DOCS, "08-phone-first-screen.png"))
+        phone.add_style_tag(content=UNSTICK)
         view_shot(phone, "year", "09-phone-tax-year.png", 1500, width=390)
         phone.close()
         browser.close()
