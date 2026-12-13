@@ -242,3 +242,19 @@ test('no em dash anywhere in the branch', () => {
   })(ROOT);
   assert.deepEqual(bad, []);
 });
+
+test('signing a copy someone already signed here keeps their record inside yours', async () => {
+  const first = await plan('tenancy-agreement.pdf', 'Tenant');
+  const once = await DL.signPdf(PDFLib, first.bytes, first.plan, helpers);
+  const again = await plan('tenancy-agreement-signed.pdf', 'Landlord', {}, once.bytes);
+  const landlordKit = Object.assign({}, KIT, { name: 'Dana Whitcombe', initials: 'DW' });
+  again.plan.kit = landlordKit;
+  again.plan.marks = DL.marksForSpots(again.spots, 'Landlord', landlordKit);
+  const twice = await DL.signPdf(PDFLib, once.bytes, again.plan, helpers);
+  const rec = DL.readRecord(twice.bytes);
+  assert.equal(rec.signer, 'Dana Whitcombe');
+  assert.equal(rec.previous.signer, KIT.name);
+  assert.deepEqual(DL.signersOf(rec), [KIT.name, 'Dana Whitcombe']);
+  assert.ok(DL.startsWithBytes(twice.bytes, once.bytes), 'the first signed copy is kept byte for byte');
+  assert.equal((DL.latin1(twice.bytes.subarray(first.bytes.length)).match(/%%EOF/g) || []).length, 2, 'two updates on top of the original');
+});

@@ -801,12 +801,42 @@ var DL = (function () {
   }
 
   /** Share of dark pixels in a place's writing strip (greyscale picture at scale pixels per point). */
-  function inkInSpot(grey, w, h, scale, s) {
+  function inkInSpot(grey, w, h, scale, s, items) {
     var z = writingZone(s), dark = 0, total = 0;
-    // Leave out the bottom 3 points: that is the blank line itself.
-    var y0 = Math.max(0, Math.floor(z.y * scale)), y1 = Math.min(h, Math.floor((z.y + z.h - 3) * scale));
+    // Printed words (labels, or a name typed in) are judged from the text
+    // layer by writtenIn, so their pixels are left out here.
+    var boxes = [];
+    (items || []).forEach(function (it) {
+      // Only the printed characters of words are hidden; underscores and dots
+      // (the blank itself) stay, so a signature drawn over them still counts.
+      var re = /[^\s_.\u2026]+/g, m;
+      while ((m = re.exec(it.str || ''))) {
+        var bx = [(charX(it, m.index) - 1) * scale, (it.base - it.size * 0.85) * scale, (charX(it, m.index + m[0].length) + 1) * scale, (it.base + it.size * 0.25) * scale];
+        if (bx[2] > z.x * scale && bx[0] < (z.x + z.w) * scale && bx[3] > z.y * scale && bx[1] < (z.y + z.h) * scale) boxes.push(bx);
+      }
+    });
+    var y0 = Math.max(0, Math.floor(z.y * scale)), y1 = Math.min(h, Math.floor((z.y + z.h) * scale));
     var x0 = Math.max(0, Math.floor(z.x * scale)), x1 = Math.min(w, Math.floor((z.x + z.w) * scale));
-    for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { total++; if (grey[y * w + x] < 140) dark++; }
+    if (y1 <= y0 || x1 <= x0) return 0;
+    // The blank line itself (drawn, dotted or a row of underscores, sometimes
+    // a little above the place's bottom on a scan) is any row that is mostly dark.
+    var rowDark = [], y, x;
+    for (y = y0; y < y1; y++) {
+      var n = 0;
+      for (x = x0; x < x1; x++) if (grey[y * w + x] < 140) n++;
+      rowDark.push(n / (x1 - x0));
+    }
+    var pad = Math.ceil(scale * 1.5), skip = [];
+    rowDark.forEach(function (v, i) { if (v > 0.3) for (var k = i - pad; k <= i + pad; k++) skip[k] = true; });
+    for (y = y0; y < y1; y++) {
+      if (skip[y - y0] || y >= Math.floor((z.y + z.h - 2) * scale)) continue;
+      for (x = x0; x < x1; x++) {
+        var hidden = false;
+        for (var b = 0; b < boxes.length && !hidden; b++) hidden = x >= boxes[b][0] && x <= boxes[b][2] && y >= boxes[b][1] && y <= boxes[b][3];
+        if (hidden) continue;
+        total++; if (grey[y * w + x] < 140) dark++;
+      }
+    }
     return total ? dark / total : 0;
   }
 

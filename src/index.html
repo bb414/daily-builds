@@ -193,9 +193,9 @@
       <form class="details" id="details" autocomplete="on" onsubmit="return false">
         <div class="people" id="people"></div>
         <h3>Your details</h3>
-        <label class="field"><span>Your name</span><input id="k-name" name="name" autocomplete="name" placeholder="Alex Morgan"></label>
-        <label class="field short"><span>Initials</span><input id="k-initials" name="initials" maxlength="6" placeholder="AM"></label>
-        <label class="field"><span>Position <em>(optional, for &ldquo;Position&rdquo; or &ldquo;Title&rdquo; boxes)</em></span><input id="k-position" name="position" placeholder="Treasurer"></label>
+        <label class="field"><span>Your name</span><input id="k-name" name="name" autocomplete="name" placeholder="Full name, as you sign it"></label>
+        <label class="field short"><span>Initials</span><input id="k-initials" name="initials" maxlength="6" placeholder="e.g. AM"></label>
+        <label class="field"><span>Position <em>(optional, for &ldquo;Position&rdquo; or &ldquo;Title&rdquo; boxes)</em></span><input id="k-position" name="position" placeholder="e.g. Treasurer"></label>
         <label class="field"><span>How dates are written</span><select id="k-date"></select></label>
         <fieldset class="field inks"><legend>Ink</legend><div class="ink-row" id="k-ink"></div></fieldset>
         <p class="note">Marks placed here are a <b>simple electronic signature</b>: a picture of your signature on the page, which is what most letters, forms and tenancies ask for. It is not a certificate-based digital signature.</p>
@@ -260,6 +260,7 @@
       <p class="lead">When the other side returns a countersigned copy, compare it with what you signed: what was filled in, and whether anything else changed. It works when the copy comes back as a scan, and when pages were added or taken out.</p>
     </div>
     <p class="tray-more check-samples">Samples: <button type="button" class="link" data-act="typed-pair">the tenancy and the landlord&rsquo;s copy</button> <span class="sep">&middot;</span> <button type="button" class="link" data-act="scan-pair">a scanned form and the scan that came back</button></p>
+    <p class="tray-more check-offers" id="check-offers" hidden></p>
     <div class="slots">
       <div class="slot" id="slot-a" tabindex="0" role="button" aria-label="Choose the version you sent or signed"></div>
       <div class="slot" id="slot-b" tabindex="0" role="button" aria-label="Choose the copy that came back"></div>

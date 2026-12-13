@@ -47,6 +47,11 @@ def own_pdf(path):
     return path
 
 
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 @unittest.skipIf(sync_playwright is None, "Playwright is not installed")
 class AppTest(unittest.TestCase):
     @classmethod
@@ -358,6 +363,58 @@ class AppTest(unittest.TestCase):
         self.assertIn("signing record: signed by Alex Morgan", text)
         self.assert_clean(page)
 
+    def test_places_already_filled_in_are_left_alone(self):
+        page = self.open()
+        page.set_input_files("#file-docs", os.path.join(ROOT, "samples", "returned-tenancy-agreement.pdf"))
+        page.wait_for_function("document.querySelectorAll('.doc').length === 1 && !document.querySelector('.doc .reading')", timeout=60000)
+        # Both sides have signed, dated, named and initialled every page: typed words and drawn ink both count.
+        self.assertIn("20 places are already filled in", page.inner_text("#doc-list"))
+        filled = page.evaluate("window.DottedLine.state.docs[0].spots.filter(s => s.page === 6 && s.prefilled).map(s => s.kind + ':' + s.role + ':' + s.prefilled).sort()")
+        self.assertEqual(filled, sorted(["date:Landlord:text", "date:Tenant:text", "name:Landlord:text", "name:Tenant:text", "signature:Landlord:ink",
+                                         "signature:Tenant:ink", "initials:Landlord:ink", "initials:Tenant:ink"]))
+        self.assertEqual(page.evaluate("window.DottedLine.state.docs[0].marks.length"), 0)
+        self.view(page, "place")
+        page.click("#thumbs [data-page='6']")
+        page.wait_for_selector("#page-list li.before")
+        self.assertIn("Already filled", page.inner_text("#page-list"))
+        self.assertEqual(page.locator("#stage .spot.quiet").count(), 8)
+        self.assert_clean(page)
+
+    def test_leave_a_place_empty_and_nudge_a_clicked_mark(self):
+        page = self.open()
+        self.view(page, "place")
+        self.assertIn("All 10 places filled", page.inner_text("#progress"))
+        mid = page.evaluate("(() => { const d = window.DottedLine.state.docs[0], p = window.DottedLine.state.cur.page; return d.marks.filter(m => m.page === p && m.spot)[0].id; })()")
+        where = "(id => window.DottedLine.state.docs[0].marks.find(m => m.id === id).x)"
+        x0 = page.evaluate(where, mid)
+        page.click("[data-mark='%s']" % mid)
+        page.keyboard.press("ArrowRight")
+        self.assertAlmostEqual(page.evaluate(where, mid) - x0, 1, places=3)
+        page.click(".mark-pop [data-pop=skip]")
+        self.assertIn("All 9 places filled", page.inner_text("#progress"))
+        # Filling again keeps it empty.
+        page.evaluate("document.querySelector('.place-actions [data-act=fill]').click()")
+        self.assertIn("All 9 places filled", page.inner_text("#progress"))
+        self.assert_clean(page)
+
+    def test_check_a_copy_signed_here(self):
+        page = self.open()
+        self.view(page, "save")
+        page.wait_for_selector("text=3 signed copies ready", timeout=60000)
+        self.view(page, "check")
+        page.wait_for_selector("#check-offers [data-check-out]")
+        page.click("#check-offers [data-as=pair] >> nth=0")
+        page.wait_for_function("document.querySelector('#slot-b').textContent.includes('tenancy-agreement-signed') && document.querySelector('#verdict .lvl')", timeout=60000)
+        text = page.inner_text("#verdict")
+        self.assertIn("Only the signing places changed", text)
+        self.assertIn("adds 1 update on top", text)
+        page.click("#check-offers [data-as=sent] >> nth=0")
+        page.wait_for_function("document.querySelector('#slot-a').textContent.includes('tenancy-agreement-signed') && !window.DottedLine.state.check.b", timeout=60000)
+        # Your own files clear the sample comparison away.
+        page.set_input_files("#file-docs", own_pdf(os.path.join(self.tmp, "booking-for-check.pdf")))
+        page.wait_for_function("!window.DottedLine.state.check.a && !window.DottedLine.state.check.result", timeout=60000)
+        self.assert_clean(page)
+
     def test_checking_scans_and_copies_with_an_extra_page(self):
         page = self.open()
         self.view(page, "check")
@@ -399,7 +456,7 @@ class AppTest(unittest.TestCase):
         files = []
         for name, data in (("empty.pdf", b""), ("noise.pdf", bytes(range(256)) * 8),
                            ("broken.pdf", b"%PDF-1.7\n" + bytes(range(256)) * 4), ("letter.docx", b"PK\x03\x04" + b"0" * 64),
-                           ("photo.pdf", open(os.path.join(ROOT, "samples", "signature-photo.jpg"), "rb").read())):
+                           ("photo.pdf", read_bytes(os.path.join(ROOT, "samples", "signature-photo.jpg")))):
             path = os.path.join(self.tmp, name)
             with open(path, "wb") as f:
                 f.write(data)

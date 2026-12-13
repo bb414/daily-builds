@@ -524,3 +524,80 @@ test('several people: a witness signs with their own signature, and the record n
   assert.deepEqual(odd.kit.others.map(o => o.id), ['a', 'a+']);
   assert.ok(odd.problems.some(p => /no name and was left out/.test(p)));
 });
+
+const word = (str, x, base, size = 10.5) => ({ str, x, base, size, w: DL.helveticaWidth(str, size) });
+
+test('a date split by slashes gets day, month and year between them', () => {
+  const page = { W: 595, H: 842, hasText: true, fields: [], lines: [],
+    items: [word('Date:', 56, 300), word('___ / ___ / ______', 90, 300)] };
+  const spots = DL.findSpots(page, 0);
+  assert.equal(spots.length, 1);
+  assert.equal(spots[0].kind, 'date');
+  assert.equal(spots[0].parts.length, 3);
+  const mark = DL.marksForSpots(spots, null, { name: 'Alex Morgan' })[0];
+  const pieces = DL.datePieces(mark, { dateFormat: 'dd/mm/yyyy' }, new Date(2027, 2, 6));
+  assert.deepEqual(pieces.map(p => p.text), ['06', '03', '2027']);
+  // Each piece sits between the slashes, never over them.
+  const slash1 = DL.charX(page.items[1], 4), slash2 = DL.charX(page.items[1], 10);
+  assert.ok(pieces[0].x + DL.helveticaWidth('06', pieces[0].size) < slash1, 'day before the first slash');
+  assert.ok(pieces[1].x > slash1 && pieces[1].x + DL.helveticaWidth('03', pieces[1].size) < slash2, 'month between the slashes');
+  assert.ok(pieces[2].x > slash2, 'year after the second slash');
+});
+
+test('a signing table: a row for each person under Name, Signature and Date columns', () => {
+  const page = { W: 595, H: 842, hasText: true, fields: [], lines: [], items: [
+    word('6. Signed on behalf of the society', 56, 380, 13),
+    word('Role', 60, 420, 10), word('Name', 200, 420, 10), word('Signature', 330, 420, 10), word('Date', 470, 420, 10),
+    word('Society president', 60, 455, 10), word('Welfare officer', 60, 490, 10)] };
+  const spots = DL.findSpots(page, 0);
+  const got = spots.map(s => s.role + ':' + s.kind).sort();
+  assert.deepEqual(got, ['Society president:date', 'Society president:name', 'Society president:signature',
+    'Welfare officer:date', 'Welfare officer:name', 'Welfare officer:signature']);
+  const sig = spots.find(s => s.kind === 'signature' && s.role === 'Society president');
+  assert.ok(sig.x >= 320 && sig.x + sig.w <= 466, 'the signature stays in its column');
+  assert.ok(sig.y + sig.h <= 462 && sig.y >= 420, 'and in its row, resting on the line of its label');
+  assert.match(sig.why, /column of a table, in the row for .Society president./);
+});
+
+test('places already written in are left alone; the labels and blanks do not count', () => {
+  const blank = [word('Print name:', 56, 300), word('______________________', 120, 300)];
+  const page = (items) => ({ W: 595, H: 842, hasText: true, fields: [], lines: [], items });
+  const empty = DL.findSpots(page(blank), 0);
+  assert.equal(empty[0].prefilled, undefined);
+  const typed = DL.findSpots(page(blank.concat([word('Priya Shah', 130, 298, 11)])), 0);
+  assert.equal(typed[0].prefilled, 'text');
+  assert.deepEqual(DL.marksForSpots(typed, null, { name: 'Alex Morgan' }), [], 'nothing is placed over it');
+  assert.equal(DL.progress(typed, [], null).needed, 0);
+  // A place someone chose to leave empty is skipped too.
+  const left = DL.findSpots(page(blank), 0); left[0].skip = true;
+  assert.deepEqual(DL.marksForSpots(left, null, { name: 'Alex Morgan' }), []);
+});
+
+test('ink in a place: the blank line and printed words are ignored, a signature is not', () => {
+  const scale = 2, w = 420, h = 120, spot = { x: 10, y: 10, w: 180, h: 40 };
+  const grey = new Uint8Array(w * h).fill(255);
+  const paint = (x0, y0, x1, y1, every) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if ((x + y) % every === 0) grey[y * w + x] = 20; };
+  // A blank line about 4 points above the place's bottom, as on a scan.
+  paint(20, 90, 380, 93, 1);
+  assert.equal(DL.inkInSpot(grey, w, h, scale, spot), 0);
+  // A printed word inside the strip is judged from the text layer, not counted as ink.
+  paint(40, 70, 120, 84, 2);
+  const label = { str: 'Signed', x: 20, base: 42, size: 9, w: 40 };
+  assert.ok(DL.inkInSpot(grey, w, h, scale, spot) > 0.012);
+  assert.ok(DL.inkInSpot(grey, w, h, scale, spot, [label]) < 0.002);
+  // Ink outside any word: a signature.
+  paint(200, 64, 330, 86, 3);
+  assert.ok(DL.inkInSpot(grey, w, h, scale, spot, [label]) > 0.012);
+});
+
+test('a record keeps the signings before it, and everyone who signed', () => {
+  const doc = { name: 'volunteer-agreement.pdf', sha256: 'a'.repeat(64), pageCount: 2, size: 1000 };
+  const first = DL.buildRecord(doc, [DL.newMark('signature', 1, { x: 60, y: 100, w: 150, h: 40 })], { name: 'Priya Shah' }, new Date(2027, 0, 5), 'append');
+  const second = DL.buildRecord(doc, [DL.newMark('signature', 1, { x: 330, y: 430, w: 130, h: 30 })], { name: 'Jo Okafor', others: [] }, new Date(2027, 0, 9), 'append', first);
+  assert.equal(second.previous.signer, 'Priya Shah');
+  assert.deepEqual(DL.recordChain(second).map(r => r.signer), ['Jo Okafor', 'Priya Shah']);
+  assert.deepEqual(DL.signersOf(second), ['Priya Shah', 'Jo Okafor']);
+  let deep = first;
+  for (let i = 0; i < 9; i++) deep = DL.buildRecord(doc, [], { name: 'Signer ' + i }, new Date(2027, 0, 10 + i), 'append', deep);
+  assert.equal(DL.recordChain(deep).length, 7, 'the chain kept in a file stays short: this signing and six before it');
+});
