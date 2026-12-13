@@ -5,66 +5,67 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Háček: drill your own word lists</title>
 <meta name="description" content="Bring in the words you collected in Quizlet, Anki, Pleco, Google Translate or a spreadsheet, drill them with marking that understands accents and tones, and see the slips you keep making. Works offline; nothing leaves your device.">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <style>
-/*{{FONTS}}*/
 /*{{STYLE}}*/
 </style>
 </head>
 <body>
 <a class="skip" href="#views">Skip to the tool</a>
-<header class="bar">
-  <div class="bar-in">
-    <a class="brand" href="#top" aria-label="Háček, back to the top">
-      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="34" height="24" rx="4" class="bm-card"/><path d="M12 4 L20 12 L28 4" class="bm-caron"/><text x="20" y="28" class="bm-letter">č</text></svg>
-      <span>Háček</span>
-    </a>
-    <p class="bar-deck" id="deck-name">Sample deck (invented learner)</p>
-    <div class="bar-actions">
-      <button type="button" class="btn quiet" id="open-deck">Open a deck</button>
-      <button type="button" class="btn quiet" id="save-deck">Save deck</button>
-    </div>
+<div class="page" id="top">
+<header class="mast">
+  <div class="mast-name">
+    <h1 id="hero-title">Háček</h1>
+    <p class="mast-sub">a drill for the words you already collected</p>
+  </div>
+  <div class="deckbar">
+    <p class="bar-deck">Deck: <span id="deck-name">Sample deck (invented learner)</span></p>
+    <p class="bar-actions"><button type="button" class="btn" id="open-deck">Open a deck</button> <button type="button" class="btn" id="save-deck">Save deck</button></p>
   </div>
 </header>
+<hr>
 
-<main id="top">
+<main>
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-copy">
-      <h1 class="title" id="hero-title" aria-label="Háček"><span aria-hidden="true">Há<span class="c-hook">c<svg class="caron" viewBox="0 0 100 60"><path d="M8 6 L50 50 L92 6" /></svg></span>ek</span></h1>
+      <p class="intro"><b>Háček</b> drills the vocabulary you have already collected: Quizlet, Anki and Pleco exports, Google Translate phrases, spreadsheets and typed lists. Its marking tells a missing háček or a wrong tone from a wrong word, and it keeps count of the slips you make most.</p>
       <p class="lede" id="hero-fact">Over 20 days of drills, the sample learner left the háček off <b class="hl">ř</b> in <b>10 of 37</b> answers that needed one.</p>
-      <div class="hero-cta">
-        <button type="button" class="btn brass big" id="cta-own">Drill your own words</button>
-        <button type="button" class="btn link" id="cta-open">Open a saved deck</button>
-      </div>
-      <p class="fine">The learner and their drill history are invented. Anything you load stays on this device.</p>
+      <p class="hero-cta"><button type="button" class="btn primary big" id="cta-own">Drill your own words</button> <button type="button" class="btn link" id="cta-open">Open a saved deck</button></p>
+      <p class="fine">Or drop your files anywhere on this page. The sample learner and their drill history are invented; anything you load stays on this device.</p>
     </div>
-    <div class="hero-scene" aria-hidden="true"><!--{{SCENE}}--></div>
+    <table class="facts" id="hero-figs"><caption>The sample deck at a glance</caption><tbody><tr><th scope="row">Words</th><td>237</td></tr></tbody></table>
   </section>
+  <hr>
 
-  <nav class="route" aria-label="Steps of the job">
-    <div class="route-in" role="tablist" id="route">
-      <button type="button" role="tab" class="stop" id="tab-in" aria-controls="view-in" data-view="in"><span class="stop-dot"></span><span class="stop-name">Words in</span><span class="stop-note" data-note="in">6 files, 237 words</span></button>
-      <button type="button" role="tab" class="stop" id="tab-check" aria-controls="view-check" data-view="check"><span class="stop-dot"></span><span class="stop-name">Check</span><span class="stop-note" data-note="check">2 fixes to look at</span></button>
-      <button type="button" role="tab" class="stop" id="tab-drill" aria-controls="view-drill" data-view="drill"><span class="stop-dot"></span><span class="stop-name">Drill</span><span class="stop-note" data-note="drill">88 waiting today</span></button>
-      <button type="button" role="tab" class="stop" id="tab-patterns" aria-controls="view-patterns" data-view="patterns"><span class="stop-dot"></span><span class="stop-name">Patterns</span><span class="stop-note" data-note="patterns">ř slips most</span></button>
-      <button type="button" role="tab" class="stop" id="tab-out" aria-controls="view-out" data-view="out"><span class="stop-dot"></span><span class="stop-name">Take away</span><span class="stop-note" data-note="out">Anki, Quizlet, print</span></button>
+  <div class="page-body">
+    <nav class="route" aria-labelledby="toc-title">
+      <h2 class="toc-title" id="toc-title">Contents</h2>
+      <div class="route-in" role="tablist" id="route" aria-labelledby="toc-title">
+        <button type="button" role="tab" class="stop" id="tab-in" aria-controls="view-in" data-view="in"><span class="stop-num">1.</span> <span class="stop-name">Words in</span> <span class="stop-note" data-note="in">6 files, 237 words</span></button>
+        <button type="button" role="tab" class="stop" id="tab-check" aria-controls="view-check" data-view="check"><span class="stop-num">2.</span> <span class="stop-name">Check</span> <span class="stop-note" data-note="check">2 fixes to look at</span></button>
+        <button type="button" role="tab" class="stop" id="tab-drill" aria-controls="view-drill" data-view="drill"><span class="stop-num">3.</span> <span class="stop-name">Drill</span> <span class="stop-note" data-note="drill">88 waiting today</span></button>
+        <button type="button" role="tab" class="stop" id="tab-patterns" aria-controls="view-patterns" data-view="patterns"><span class="stop-num">4.</span> <span class="stop-name">Patterns</span> <span class="stop-note" data-note="patterns">ř slips most</span></button>
+        <button type="button" role="tab" class="stop" id="tab-out" aria-controls="view-out" data-view="out"><span class="stop-num">5.</span> <span class="stop-name">Take away</span> <span class="stop-note" data-note="out">Anki, Quizlet, print</span></button>
+      </div>
+    </nav>
+
+    <div id="views" class="views">
+      <noscript><p class="noscript">Háček needs JavaScript switched on to read your files and run drills. Everything runs on this page; nothing is sent anywhere.</p></noscript>
+      <section class="view" id="view-in" role="tabpanel" aria-labelledby="tab-in" tabindex="-1"></section>
+      <section class="view" id="view-check" role="tabpanel" aria-labelledby="tab-check" tabindex="-1"></section>
+      <section class="view" id="view-drill" role="tabpanel" aria-labelledby="tab-drill" tabindex="-1"></section>
+      <section class="view" id="view-patterns" role="tabpanel" aria-labelledby="tab-patterns" tabindex="-1"></section>
+      <section class="view" id="view-out" role="tabpanel" aria-labelledby="tab-out" tabindex="-1"></section>
     </div>
-    <p class="route-now" id="route-now" aria-hidden="true"></p>
-  </nav>
-
-  <div id="views" class="views">
-    <noscript><p class="noscript">Háček needs JavaScript switched on to read your files and run drills. Everything runs on this page; nothing is sent anywhere.</p></noscript>
-    <section class="view" id="view-in" role="tabpanel" aria-labelledby="tab-in" tabindex="-1"></section>
-    <section class="view" id="view-check" role="tabpanel" aria-labelledby="tab-check" tabindex="-1"></section>
-    <section class="view" id="view-drill" role="tabpanel" aria-labelledby="tab-drill" tabindex="-1"></section>
-    <section class="view" id="view-patterns" role="tabpanel" aria-labelledby="tab-patterns" tabindex="-1"></section>
-    <section class="view" id="view-out" role="tabpanel" aria-labelledby="tab-out" tabindex="-1"></section>
   </div>
 </main>
 
+<hr>
 <footer class="foot">
   <p>Háček works offline in this one file. Your word lists, answers and decks are read and kept on this device only. Scheduling uses the FSRS-5 memory model with its published default parameters.</p>
+  <p class="updated">Deck last updated: <span id="last-updated">11 December 2026</span>. <a href="#top">Back to the top</a></p>
 </footer>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="sr" id="live" aria-live="assertive"></div>

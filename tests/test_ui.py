@@ -249,9 +249,11 @@ class AppTest(unittest.TestCase):
         self.assertFalse(page.evaluate("document.documentElement.classList.contains('motion')"))
         page = self.open(motion='no-preference')
         self.assertTrue(page.evaluate("document.documentElement.classList.contains('motion')"))
-        page.mouse.wheel(0, 400)
-        page.wait_for_timeout(150)
-        self.assertIn('translate(-', page.get_attribute('.layer-far', 'transform') or '')
+        # The page has no motion of its own: switching views and importing start no animations.
+        page.click('#tab-check')
+        page.set_input_files('#file-input', str(SAMPLES / 'pleco-hsk1.txt'))
+        page.wait_for_selector('.source[data-source="pleco-hsk1.txt"]')
+        self.assertEqual(page.evaluate('document.getAnimations().length'), 0)
 
 
 if __name__ == '__main__':

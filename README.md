@@ -2,7 +2,7 @@
 
 **Drill the words you collected in Quizlet, Anki, Pleco, Google Translate or a spreadsheet, with marking that tells a missing háček or a wrong tone from a wrong word, and see the slips you keep making.**
 
-![The first screen: the headline Háček with a brass háček over the c, the sample learner's result (the háček left off ř in 10 of 37 answers), a "Drill your own words" button, and a dining car at night with a lamp, a card box and a card showing ř](docs/01-hero.png)
+![The first screen: a plain grey page headed Háček, a sentence saying what it does, the sample learner's result (the háček left off ř in 10 of 37 answers), a bevelled "Drill your own words" button, a bordered table of the sample deck at a glance, and the numbered contents down the left](docs/01-hero.png)
 
 ## Who it is for and the job it does
 
@@ -90,15 +90,17 @@ Importing a folder skips any `.hacek.json` deck files inside it, so the sample d
 
 ![Take away: Anki deck, Quizlet set, spreadsheet, fold-over sheet, cut-out flashcards and weak-letter sheet, with the next step shown after downloading the Anki file](docs/08-take-away.png)
 
-![The first screen on a phone, with the headline, the sample result and the dining car scene](docs/09-phone-hero.png)
+![The first screen on a phone: the heading, what Háček does, the sample result, the "Drill your own words" button and the sample deck at a glance](docs/09-phone-hero.png)
 
-![A Mandarin writing drill on a phone: "where" written as nar2 is marked "Nearly: tones", with nǎr highlighted and the note that it was written with tone 2](docs/10-phone-tone-slip.png)
+![A Mandarin writing drill on a phone, under the contents bar: "where" written as nar2 is marked "Nearly: tones", with nǎr highlighted and the note that it was written with tone 2](docs/10-phone-tone-slip.png)
+
+**How it looks.** Háček is laid out like a careful hand-coded web page from about 1998: one plain grey page, a numbered table of contents (a bar across the top on a phone), blue underlined links that turn purple once you have visited them, grooved rules, bordered tables and bevelled buttons and fields close to the browser's own. The suggested grade after an answer has the heavy black frame of a default button, so Enter takes it. Nothing moves, fades or slides. No fonts are bundled: text is set in Verdana where the device has it, or a close system sans (DejaVu Sans, Tahoma, Segoe UI, Arial, Helvetica), all of which carry every Czech and Slovak letter and the pinyin tone marks; Chinese uses the device's own Chinese font.
 
 ## Which language does what
 
 | Part | Language | Lines | What it does |
 |---|---|---|---|
-| `app/index.html` (built from `app/src/`) | HTML, CSS, JavaScript | about 4,050 | The whole tool in one offline file: the model (2,150), the interface (1,220), styles (410), the page and the illustration (280) |
+| `app/index.html` (built from `app/src/`) | HTML, CSS, JavaScript | about 3,900 | The whole tool in one offline file: the model (2,150), the interface (1,220), styles (420) and the page (80) |
 | `companion/hacek/` | Python | about 4,500 | The same model, line for line (3,500), plus Anki packages, folders, merging, the terminal drill, reports, plans, Kindle lookups and the weekly routine (1,000) |
 | `tests/` | Python, JavaScript | about 2,100 | Unit tests, JavaScript against Python agreement tests, the reference FSRS values, browser tests, Anki and calendar checks |
 | `samples/`, `tools/` | Python | about 650 | The seeded sample maker, the app builder and the scripts that recorded the test fixtures |

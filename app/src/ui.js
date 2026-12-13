@@ -4,6 +4,8 @@
   const H = Hacek;
   const doc = document.documentElement;
   doc.classList.add('js');
+  // The page itself never moves: no transitions, no entrances, no parallax. The class only records
+  // the reader's motion setting, for anything outside the page that wants to know it.
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (!reduce) doc.classList.add('motion');
 
@@ -135,13 +137,17 @@
       out: 'Anki, Quizlet, print'
     };
     VIEWS.forEach(v => { const el = $('[data-note="' + v + '"]'); if (el) el.textContent = notes[v]; });
-    const now = $('#route-now'); if (now) now.textContent = notes[view];
     $('#tab-check').classList.toggle('alert', fixes > 0);
     $$('.stop').forEach(b => {
       const on = b.dataset.view === view;
       b.setAttribute('aria-selected', on ? 'true' : 'false');
       b.tabIndex = on ? 0 : -1;
+      // Contents entries you have already opened turn purple, like visited links.
+      b.classList.toggle('seen', !on && seen.has(b.dataset.view));
     });
+    heroFigs(a);
+    const last = [a.lastDay].concat(project.sources.map(s => s.at)).filter(Boolean).sort().pop();
+    const upd = $('#last-updated'); if (upd) upd.textContent = last ? LONG(last) : 'not yet';
     // The hero's one concrete detail, from whichever deck is open.
     const fact = $('#hero-fact');
     if (a.top) {
@@ -153,6 +159,23 @@
       fact.innerHTML = 'Your deck has <b>' + plural(a.cards, 'word') + '</b>. Drill a few days and the letters and tones you slip on will show up here.';
     }
   }
+  // The small table on the first screen: the open deck in five lines.
+  function heroFigs(a) {
+    const el = $('#hero-figs');
+    if (!el) return;
+    const n = x => Number(x).toLocaleString('en-GB');
+    const codes = Object.keys(a.langs).sort((x, y) => a.langs[y] - a.langs[x]);
+    const ret = a.retention;
+    const rows = [
+      ['Words', a.cards ? n(a.cards) + (codes.length > 1 ? ' (' + codes.map(k => a.langs[k] + ' ' + H.langName(k)).join(', ') + ')' : codes.length ? ', all ' + H.langName(codes[0]) : '') : 'none yet'],
+      ['Answers', a.answers ? n(a.answers) + ' on ' + plural(a.daysActive, 'day') : 'none yet'],
+      ['Slips most', a.top ? '<b>' + esc(a.top.letter) + '</b>: ' + a.top.slips + ' of ' + a.top.opp + ' answers (' + pct(a.top.slips, a.top.opp) + '%)' : 'after a few drills'],
+      ['Remembered', ret.recall[0] || ret.produce[0] ? pct(ret.recall[1], ret.recall[0]) + '% reading, ' + pct(ret.produce[1], ret.produce[0]) + '% writing' : 'after a few drills'],
+      ['Waiting today', plural(a.dueToday, 'review') + ', ' + a.newToday + ' new']
+    ];
+    el.innerHTML = '<caption>' + (isSample ? 'The sample deck at a glance' : 'Your deck at a glance') + '</caption><tbody>'
+      + rows.map(r => '<tr><th scope="row">' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '</tbody>';
+  }
 
   function setView(v, opts) {
     if (!VIEWS.includes(v)) return;
@@ -160,43 +183,19 @@
     render();
     const panel = $('#view-' + v);
     if (opts && opts.focus) panel.focus({ preventScroll: true });
-    // The new view starts just under the route. If you were further down, jump back to its top.
+    // The new view starts at the top of the screen: beside the contents on a wide screen,
+    // under the contents bar on a narrow one. If you were further down, jump back to its top.
+    // The page has no motion of its own, so the jump is immediate, like following an anchor.
     const route = $('.route');
-    const viewsTop = $('#views').getBoundingClientRect().top + window.scrollY - route.offsetHeight;
-    if ((opts && opts.scroll && Math.abs(window.scrollY - viewsTop) > 4) || window.scrollY > viewsTop) window.scrollTo({ top: Math.max(0, viewsTop), behavior: reduce || !(opts && opts.scroll) ? 'auto' : 'smooth' });
-    if (!reduce) enter(panel);
+    const side = !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
+    const viewsTop = $('#views').getBoundingClientRect().top + window.scrollY - (side ? 0 : route.offsetHeight);
+    if ((opts && opts.scroll && Math.abs(window.scrollY - viewsTop) > 4) || window.scrollY > viewsTop) window.scrollTo({ top: Math.max(0, viewsTop), behavior: 'auto' });
   }
 
-  // Section entrance: children ease in one after another. Nothing is hidden beforehand,
-  // so printing, screenshots and reduced motion always see the finished page.
-  function enter(panel) {
-    if (!panel.animate) return;
-    const kids = $$(':scope > *', panel).slice(0, 8);
-    kids.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 40, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
-  }
-
-  // Groups lower down ease in as they reach the screen, one after another. Nothing is hidden before that,
-  // so a printout, a full-page screenshot or a reader with reduced motion always sees the whole page.
-  let entrance = null;
-  function observeEntrances(panel) {
-    if (reduce || typeof IntersectionObserver === 'undefined' || !panel.animate) return;
-    if (entrance) entrance.disconnect();
-    const seen = new WeakSet();
-    entrance = new IntersectionObserver(items => {
-      let k = 0;
-      items.forEach(it => {
-        if (seen.has(it.target)) return;
-        seen.add(it.target);
-        if (!it.isIntersecting || it.boundingClientRect.top < window.innerHeight * 0.85) return;
-        it.target.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: (k++) * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
-        entrance.unobserve(it.target);
-      });
-    }, { threshold: 0.08 });
-    $$('.figs, .chart, .letters, .tone-table, .issue, .source, .out, .pick, .leech, section#plan, section#reading, .deck-scroll', panel).slice(0, 80).forEach(el => entrance.observe(el));
-  }
-
+  const seen = new Set();
   function render() {
     VIEWS.forEach(v => $('#view-' + v).classList.toggle('active', v === view));
+    seen.add(view);
     const panel = $('#view-' + view);
     if (view === 'in') panel.innerHTML = renderIn();
     if (view === 'check') panel.innerHTML = renderCheck();
@@ -204,7 +203,6 @@
     if (view === 'patterns') panel.innerHTML = renderPatterns();
     if (view === 'out') panel.innerHTML = renderOut();
     updateChrome();
-    observeEntrances(panel);
     if (view === 'drill' && session && !session.finished && !session.answered) { const inp = $('#answer'); if (inp && !session.noFocus) inp.focus({ preventScroll: true }); }
   }
 
@@ -238,7 +236,7 @@
     h += '<div class="drop" id="drop" tabindex="-1"><h3>Drop your word lists here</h3>'
       + '<p>' + (isSample ? 'Your first file starts a deck of your own; the sample is put away (you can bring it back from Take away).' : 'New words are added to your deck. Words you already have keep their progress.') + '</p>'
       + '<ul class="formats"><li>Quizlet export</li><li>Anki notes (.txt)</li><li>Pleco flashcards</li><li>Google Translate saved phrases</li><li>Excel, LibreOffice or Google Sheets (.xlsx, .ods, .csv)</li><li>Pleco XML</li><li>Typed lists</li></ul>'
-      + '<div class="row"><button type="button" class="btn brass" data-act="choose">Choose files</button><button type="button" class="btn quiet" data-act="template">Download a template</button></div></div>';
+      + '<div class="row"><button type="button" class="btn primary" data-act="choose">Choose files</button><button type="button" class="btn quiet" data-act="template">Download a template</button></div></div>';
     h += '<div><label class="field" for="paste"><span>Or paste a list, one word per line: <span class="muted">slovo - meaning</span></span></label><textarea id="paste" placeholder="řeka - river&#10;čtvrtek = Thursday&#10;谢谢	xie4xie5	thank you"></textarea>'
       + '<div class="row" style="margin-top:10px"><label class="field" style="flex:1;min-width:160px"><span class="sr">Language of the pasted words</span><select id="paste-lang"><option value="">Any language</option>' + ['cs', 'sk', 'zh', 'de', 'fr', 'es', 'pl', 'xx'].map(c => '<option value="' + c + '">' + H.langName(c) + '</option>').join('') + '</select></label><button type="button" class="btn" data-act="paste">Add these words</button></div></div>';
     h += '<details class="more"><summary>Try it with a messy file</summary><p class="subtle">These are the sample files, made to look like real exports, mess included. Loading one starts a fresh deck so you can see what the import decides.</p><div class="row">'
@@ -255,16 +253,16 @@
   // ---------------------------------------------------------------- new words from something you are reading
   function renderReading() {
     const r = ui.reading;
-    let h = '<hr class="rule"><section class="reading" id="reading" aria-labelledby="reading-title"><div class="view-head"><div><h2 id="reading-title" style="font-size:30px">New words from a text</h2>'
+    let h = '<hr class="rule"><section class="reading" id="reading" aria-labelledby="reading-title"><div class="view-head"><div><h2 id="reading-title">New words from a text</h2>'
       + '<p>Paste an article, an email from your tutor, a menu or a page of your course book. Háček finds the words you are not drilling yet, so you can learn them before you read.</p></div></div>';
     h += '<div class="cols"><div><label class="field" for="reading-text"><span>Text to read</span></label><textarea id="reading-text" style="min-height:150px" placeholder="Paste Czech, Slovak or Chinese text here">' + esc(r ? r.text : '') + '</textarea>'
       + '<div class="row" style="margin-top:10px"><label class="field" style="flex:1;min-width:160px"><span class="sr">Language of the text</span><select id="reading-lang"><option value="">Any language</option>' + ['cs', 'sk', 'zh'].map(c => '<option value="' + c + '"' + (r && r.forced === c ? ' selected' : '') + '>' + H.langName(c) + '</option>').join('') + '</select></label>'
-      + '<button type="button" class="btn brass" data-act="reading-find">Find new words</button></div></div>';
+      + '<button type="button" class="btn primary" data-act="reading-find">Find new words</button></div></div>';
     h += '<div>';
     if (!r || !r.result) h += '<p class="muted" style="margin-top:28px">The words you pick come into your deck with the sentence you met them in as a note.</p>';
     else {
       const res = r.result;
-      h += '<p class="result" style="font-size:26px">' + (res.tokens ? '<em>' + Math.round(100 * res.share) + '%</em> of the ' + plural(res.tokens, 'word') + ' are in your deck' : 'No words found in that text') + '</p>'
+      h += '<p class="result">' + (res.tokens ? '<em>' + Math.round(100 * res.share) + '%</em> of the ' + plural(res.tokens, 'word') + ' are in your deck' : 'No words found in that text') + '</p>'
         + '<p class="subtle">' + esc(H.langName(res.lang)) + (res.lang !== 'zh' ? '. Endings are allowed for (vlakem counts as vlak), so treat it as a guide.' : '. Split into the longest words your deck knows.') + ' ' + plural(res.unknown.length, 'word') + ' to consider, most frequent first.</p>';
     }
     h += '</div></div>';
@@ -283,7 +281,7 @@
           + '<p class="pick-ctx">' + ctx + '</p></div>';
       }).join('') + '</div>';
       h += '<div class="row" style="margin-top:16px"><label class="field" style="min-width:220px"><span>Tag for these words</span><input type="text" id="reading-tag" value="' + esc(r.tag) + '"></label>'
-        + '<button type="button" class="btn brass big" data-act="reading-add"' + (picked ? '' : ' disabled') + '>Add ' + plural(picked, 'word') + ' to the deck</button></div>';
+        + '<button type="button" class="btn primary big" data-act="reading-add"' + (picked ? '' : ' disabled') + '>Add ' + plural(picked, 'word') + ' to the deck</button></div>';
     }
     h += '</section>';
     return h;
@@ -296,8 +294,6 @@
     const words = H.squash(text).split(/\s+/).slice(0, 4).join(' ');
     ui.reading = { text, forced, result, picks: {}, tag: 'Reading: ' + (result.lang === 'zh' ? H.squash(text).slice(0, 8) : words).replace(/[.,!?;:]+$/, '') };
     render();
-    const el = $('#reading .pick-list');
-    if (el && !reduce && el.animate) $$('.pick', el).slice(0, 12).forEach((p, i) => p.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: i * 30, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
   }
   function readingAdd() {
     const r = ui.reading;
@@ -333,7 +329,7 @@
       const canRemap = raw.has(s.name);
       h += '<div class="colmap">' + s.columns.map(c => {
         const label = c.header ? esc(c.header) : 'Column ' + (c.index + 1);
-        if (!canRemap) return '<label>' + label + '<span style="color:var(--text)">' + esc(ROLE_NAMES[c.role] || c.role) + '</span></label>';
+        if (!canRemap) return '<label>' + label + '<b class="role">' + esc(ROLE_NAMES[c.role] || c.role) + '</b></label>';
         return '<label>' + label + '<select data-act="remap" data-source="' + esc(s.name) + '" data-col="' + c.index + '">' + Object.keys(ROLE_NAMES).map(r => '<option value="' + r + '"' + (r === c.role ? ' selected' : '') + '>' + ROLE_NAMES[r] + '</option>').join('') + '</select></label>';
       }).join('') + '</div>';
       if (!canRemap) h += '<p class="subtle" style="margin-top:6px">Columns can be changed until the page is reloaded; bring the file in again to change them later.</p>';
@@ -404,20 +400,9 @@
     if (view !== 'in') view = 'in';
     render();
     const ms = Math.round(performance.now() - t0);
-    flyIn(origin);
     if (errors.length) toast(errors[0]);
     else if (!added && read) toast((read === known ? 'All ' + plural(read, 'word') : plural(known, 'word') + ' of ' + read) + ' were already in your deck; nothing new to add.')
     else toast('Added ' + plural(added, 'new word') + ' from ' + plural(read, 'row') + (problems ? '; ' + plural(problems, 'row') + ' could not be read (see below)' : '') + '.' + (ms > 1500 ? ' (' + (ms / 1000).toFixed(1) + ' s)' : ''));
-  }
-  // Rows from a dropped file appear out of the drop zone.
-  function flyIn(origin) {
-    if (reduce || !origin) return;
-    const first = $('#sources .source');
-    if (!first || !first.animate) return;
-    const a = origin.getBoundingClientRect ? origin.getBoundingClientRect() : null;
-    const b = first.getBoundingClientRect();
-    if (!a) return;
-    first.animate([{ transform: 'translate(' + Math.round(a.left - b.left) + 'px,' + Math.round(a.top - b.top) + 'px) scale(.96)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' });
   }
   function startOwn() {
     project = H.emptyProject(TODAY);
@@ -456,7 +441,7 @@
     const fixes = d.issues.filter(i => i.severity === 'fix'), checks = d.issues.filter(i => i.severity === 'check'), infos = d.issues.filter(i => i.severity === 'info');
     let h = '<div class="view-head"><div><h2>Check</h2><p class="result">' + (fixes.length ? '<em>' + plural(fixes.length, 'fix', 'fixes') + '</em> worth making' + (checks.length ? ', ' + plural(checks.length, 'card') + ' to look at' : '') : checks.length ? plural(checks.length, 'card') + ' to look at' : 'Your deck looks tidy') + '</p>'
       + '<p>Duplicates, words typed without their accents, Czech and Slovak mixed up, pinyin that is not Mandarin. Fixes keep every answer you have given.</p></div>'
-      + (fixes.length ? '<button type="button" class="btn brass" data-act="fix-all">' + (fixes.length === 1 ? 'Make the fix' : 'Make the ' + fixes.length + ' fixes') + '</button>' : '') + '</div>';
+      + (fixes.length ? '<button type="button" class="btn primary" data-act="fix-all">' + (fixes.length === 1 ? 'Make the fix' : 'Make the ' + fixes.length + ' fixes') + '</button>' : '') + '</div>';
     h += '<div class="cols">';
     h += '<div>';
     const sev = { fix: '!', check: '?', info: 'i' };
@@ -516,7 +501,7 @@
       + '<label class="field">Language<select name="lang">' + Object.keys(H.LANGS).filter(k => k !== 'en').map(k => '<option value="' + k + '"' + (k === c.lang ? ' selected' : '') + '>' + H.langName(k) + '</option>').join('') + '</select></label>'
       + '<label class="field">Notes<input type="text" name="notes" value="' + esc(c.notes) + '"></label>'
       + '<label class="field">Tags (comma separated)<input type="text" name="tags" value="' + esc(c.tags.join(', ')) + '"></label>'
-      + '<div class="row wide"><button type="submit" class="btn brass small">Save card</button><button type="button" class="btn small quiet" data-act="cancel-edit">Cancel</button><span style="flex:1"></span>'
+      + '<div class="row wide"><button type="submit" class="btn primary small">Save card</button><button type="button" class="btn small quiet" data-act="cancel-edit">Cancel</button><span style="flex:1"></span>'
       + '<button type="button" class="btn small quiet" data-act="suspend" data-id="' + c.id + '">' + (c.suspended ? 'Bring back into drills' : 'Leave out of drills') + '</button><button type="button" class="btn small danger" data-act="delete" data-id="' + c.id + '">' + (ui.confirm === 'delete:' + c.id ? 'Press again to delete it and its answers' : 'Delete') + '</button></div></form>';
   }
   function saveCard(form) {
@@ -611,7 +596,7 @@
     nextCard();
   }
   function nextCard() {
-    if (session.pos >= session.queue.length) { session.finished = true; session.cur = null; changed(); render(); celebrate(); return; }
+    if (session.pos >= session.queue.length) { session.finished = true; session.cur = null; changed(); render(); return; }
     const item = session.queue[session.pos];
     const card = cardById(item.id);
     if (!card) { session.pos++; nextCard(); return; }
@@ -643,15 +628,15 @@
     const f = ui.planForm || { target: H.addDays(TODAY, 56), lang: '', tag: '', minutes: 20 };
     const tags = Array.from(new Set(project.cards.flatMap(c => c.tags))).sort();
     const langs = Array.from(new Set(project.cards.map(c => c.lang))).sort();
-    let h = '<hr class="rule"><section id="plan" aria-labelledby="plan-title"><div class="view-head"><div><h2 id="plan-title" style="font-size:30px">Ready by a date</h2>'
+    let h = '<hr class="rule"><section id="plan" aria-labelledby="plan-title"><div class="view-head"><div><h2 id="plan-title">Ready by a date</h2>'
       + '<p>An exam, a trip, the end of a course: choose the date and the words, and see how many new words a day it takes and what that does to your daily drill.</p></div></div>';
     h += '<form class="plan-form" data-act="plan"><label class="field">Ready by<input type="date" name="target" min="' + H.addDays(TODAY, 1) + '" value="' + esc(f.target) + '" required></label>'
       + '<label class="field">Words<select name="tag"><option value="">All tags</option>' + tags.map(t => '<option value="' + esc(t) + '"' + (t === f.tag ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label>'
       + '<label class="field">Language<select name="lang"><option value="">All languages</option>' + langs.map(l => '<option value="' + l + '"' + (l === f.lang ? ' selected' : '') + '>' + H.langName(l) + '</option>').join('') + '</select></label>'
       + '<label class="field">Minutes a day<input type="number" name="minutes" min="5" max="180" value="' + f.minutes + '"></label>'
-      + '<button type="submit" class="btn brass">Plan it</button></form>';
+      + '<button type="submit" class="btn primary">Plan it</button></form>';
     const p = ui.plan;
-    if (p && p.error) h += '<p class="result" style="font-size:22px;margin-top:18px">' + esc(p.error) + '</p>';
+    if (p && p.error) h += '<p class="result" style="margin-top:18px">' + esc(p.error) + '</p>';
     else if (p) {
       const what = p.tag ? '\u201c' + esc(p.tag) + '\u201d' : p.lang ? 'your ' + esc(H.langName(p.lang)) + ' words' : 'your words';
       const lead = p.newWords
@@ -664,7 +649,7 @@
         + '<div class="fig"><b>' + p.words + '</b><span>words, ' + p.newWords + ' not started</span></div></div>';
       if (!p.fits) h += '<p class="subtle">To fit ' + p.budget + ' minutes a day, start sooner than ' + esc(LONG(TODAY)) + ' would allow, choose fewer words (one tag at a time), or move the date.</p>';
       h += planChart(p);
-      h += '<div class="row" style="margin-top:14px">' + (p.newWords ? '<button type="button" class="btn brass" data-act="plan-use">Use ' + plural(p.perDay, 'new word') + ' a day' + (p.tag ? ' from \u201c' + esc(p.tag) + '\u201d' : '') + '</button>' : '')
+      h += '<div class="row" style="margin-top:14px">' + (p.newWords ? '<button type="button" class="btn primary" data-act="plan-use">Use ' + plural(p.perDay, 'new word') + ' a day' + (p.tag ? ' from \u201c' + esc(p.tag) + '\u201d' : '') + '</button>' : '')
         + '<button type="button" class="btn" data-act="plan-ics">Download the plan as a calendar</button></div>'
         + '<p class="subtle" style="margin-top:8px">Played forward 16 times from your answers so far, at about 8 seconds an answer. A guide, not a promise.</p></div>';
     }
@@ -676,14 +661,14 @@
     const max = Math.max(5, ...p.daily.map(d => d.minutes), p.budget);
     const y = v => 16 + (Hh - 46) * (1 - v / max);
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Minutes a day from ' + esc(LONG(p.today)) + ' to ' + esc(LONG(p.target)) + ': average ' + Math.round(p.avgMinutes) + ', busiest ' + p.peakMinutes + '">';
-    [0, .5, 1].forEach(k => { s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(max * k).toFixed(1) + '" y2="' + y(max * k).toFixed(1) + '" stroke="#55283a"/><text x="' + (pad - 6) + '" y="' + (y(max * k) + 4).toFixed(1) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
+    [0, .5, 1].forEach(k => { s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(max * k).toFixed(1) + '" y2="' + y(max * k).toFixed(1) + '" stroke="#808080"/><text x="' + (pad - 6) + '" y="' + (y(max * k) + 4).toFixed(1) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
     p.daily.forEach((d, i) => {
       const x = pad + i * bw;
-      s += '<rect x="' + (x + 0.5).toFixed(1) + '" y="' + y(d.minutes).toFixed(1) + '" width="' + Math.max(1, bw - 1.5).toFixed(1) + '" height="' + (y(0) - y(d.minutes)).toFixed(1) + '" rx="1.5" fill="' + (d.new ? '#e3b75b' : '#a13a5e') + '"><title>' + esc(LONG(d.date)) + ': ' + (d.new ? d.new + ' new, ' : '') + d.reviews + ' reviews, ' + d.minutes + ' min</title></rect>';
+      s += '<rect x="' + (x + 0.5).toFixed(1) + '" y="' + y(d.minutes).toFixed(1) + '" width="' + Math.max(1, bw - 1.5).toFixed(1) + '" height="' + (y(0) - y(d.minutes)).toFixed(1) + '" fill="' + (d.new ? '#000080' : '#993366') + '"' + (bw > 7 && d.minutes > 0 ? ' stroke="#000"' : '') + '><title>' + esc(LONG(d.date)) + ': ' + (d.new ? d.new + ' new, ' : '') + d.reviews + ' reviews, ' + d.minutes + ' min</title></rect>';
     });
-    s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(p.budget).toFixed(1) + '" y2="' + y(p.budget).toFixed(1) + '" stroke="#8fdcb9" stroke-dasharray="5 4" stroke-width="1.5"/><text x="' + (W - 4) + '" y="' + (y(p.budget) - 6).toFixed(1) + '" text-anchor="end" class="val" style="fill:#8fdcb9">your ' + p.budget + ' min</text>';
+    s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y(p.budget).toFixed(1) + '" y2="' + y(p.budget).toFixed(1) + '" stroke="#000" stroke-dasharray="6 4" stroke-width="1.5"/><text x="' + (W - 4) + '" y="' + (y(p.budget) - 6).toFixed(1) + '" text-anchor="end" class="val">your ' + p.budget + ' min</text>';
     s += '<text x="' + pad + '" y="' + (Hh - 8) + '">' + esc(LONG(p.today)) + '</text><text x="' + (W - 3) + '" y="' + (Hh - 8) + '" text-anchor="end">' + esc(LONG(p.target)) + '</text></svg>';
-    return s + '<p class="legend"><span><i style="background:#e3b75b"></i>days with new words</span><span><i style="background:#a13a5e"></i>revision only</span></p>';
+    return s + '<p class="legend"><span><i style="background:#000080"></i>days with new words</span><span><i style="background:#993366"></i>revision only</span></p>';
   }
   function renderDrillStart(a) {
     const total = a.dueToday + a.newToday;
@@ -691,7 +676,7 @@
     if (total) {
       h += '<p class="flash-ask">Ready when you are</p><p class="prompt meaning">' + plural(a.dueToday, 'word') + ' to review, ' + a.newToday + ' new</p>'
         + '<p class="prompt-note">About ' + Math.max(1, Math.round(total * 9 / 60)) + ' minutes. Writing a word comes the day after you first read it.</p>'
-        + '<div class="row" style="margin-top:18px"><button type="button" class="btn brass big" data-act="start">Start the drill</button></div>';
+        + '<div class="row" style="margin-top:18px"><button type="button" class="btn primary big" data-act="start">Start the drill</button></div>';
     } else {
       const next = a.forecast.find(f => f.due > 0 && f.date > TODAY);
       h += '<p class="flash-ask">All done for today</p><p class="prompt meaning">' + (next ? plural(next.due, 'word') + ' come back ' + (H.dayNum(next.date) - H.dayNum(TODAY) === 1 ? 'tomorrow' : 'on ' + LONG(next.date)) : 'Bring in some words to start') + '</p>';
@@ -723,7 +708,7 @@
     h += '<p class="prompt-note">' + esc([item.dir === 'produce' && card.notes && item.mode !== 'listen' ? card.notes : '', hint].filter(Boolean).join(' \u00b7 ')) + '</p>';
     if (!session.answered) {
       const ph = item.dir === 'recall' ? 'Type the meaning' : (isZh(card) && project.settings.zhAnswer !== 'hanzi' && card.reading ? 'e.g. xie4xie5 or xièxie' : 'Type it in ' + H.langName(card.lang));
-      h += '<form class="answer-row" data-act="answer"><label class="sr" for="answer">Your answer</label><input class="answer" id="answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '" placeholder="' + esc(ph) + '" value="' + esc(session.cur.typed) + '"><button type="submit" class="btn brass big">Check</button></form>';
+      h += '<form class="answer-row" data-act="answer"><label class="sr" for="answer">Your answer</label><input class="answer" id="answer" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="' + (item.dir === 'recall' ? 'en' : esc(card.lang)) + '" placeholder="' + esc(ph) + '" value="' + esc(session.cur.typed) + '"><button type="submit" class="btn primary big">Check</button></form>';
       if (item.dir === 'produce') {
         if (isZh(card) && project.settings.zhAnswer !== 'hanzi' && card.reading) h += '<div class="keys" aria-label="Tone marks">' + [1, 2, 3, 4].map(t => '<button type="button" class="key tone" data-act="tone" data-tone="' + t + '" aria-label="Tone ' + t + ' on the last syllable">' + ['ā', 'á', 'ǎ', 'à'][t - 1] + ' ' + t + '</button>').join('') + '<button type="button" class="key" data-act="key" data-ch="ü">ü</button></div>';
         else if (KEYS[card.lang]) h += '<div class="keys" aria-label="Accented letters">' + KEYS[card.lang].map(k => '<button type="button" class="key" data-act="key" data-ch="' + k + '" aria-label="Insert ' + k + '">' + k + '</button>').join('') + '</div>';
@@ -769,7 +754,7 @@
     if (notes.length) h += '<ul class="vnotes">' + notes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>';
     h += '</div>';
     if (mark.retry) {
-      h += '<div class="row" style="margin-top:16px"><button type="button" class="btn brass big" data-act="retry">Try again</button></div>';
+      h += '<div class="row" style="margin-top:16px"><button type="button" class="btn primary big" data-act="retry">Try again</button></div>';
       return h;
     }
     const iv = item.kind === 'practice' ? null : H.previewIntervals(project, card.id, item.dir, TODAY);
@@ -816,19 +801,14 @@
     const ok = f.filter(x => x.g >= 3).length;
     const summary = H.sessionSummary(project, TODAY);
     let h = '<div class="flash done-card"><div class="flash-top"><span>' + esc(LONG(TODAY)) + '</span><span>' + plural(r.length, 'answer') + '</span></div>';
-    h += '<div class="ticket"><span class="punch" aria-hidden="true"></span>Ticket punched: ' + ok + ' of ' + f.length + ' right first time</div>';
-    h += '<p class="prompt meaning" style="font-size:26px">' + (session.kind === 'due' ? 'That is today’s drill done.' : 'Practice done.') + '</p>';
+    h += '<p class="score"><b>Result:</b> ' + ok + ' of ' + f.length + ' right first time</p>';
+    h += '<p class="prompt meaning done-line">' + (session.kind === 'due' ? 'That is today’s drill done.' : 'Practice done.') + '</p>';
     h += '<p class="prompt-note">Today so far, ready to send to a tutor or study partner:</p><div class="summary-text" id="summary-text">' + esc(summary) + '</div>';
     const firstReads = new Set(project.log.filter(e => e.t === TODAY && e.st === 'n' && e.d === 'r').map(e => e.c).filter(cid => { const st = H.getState(project, cid, 'produce'); return !st || st.st === 'new'; }));
     if (firstReads.size && session.kind !== 'write-new') h += '<p class="prompt-note">Writing today\u2019s new words starts tomorrow, so the schedule is not rushed. <button type="button" class="btn link" data-act="practice" data-kind="write-new">Try writing the ' + plural(firstReads.size, 'new word') + ' now</button> (practice only).</p>';
-    h += '<div class="row"><button type="button" class="btn brass" data-act="copy-summary">Copy the summary</button><button type="button" class="btn" data-act="go" data-view="patterns">See your patterns</button>' + (isSample ? '' : '<button type="button" class="btn" data-act="save">Save the deck</button>') + '<button type="button" class="btn link" data-act="end">Close</button></div>';
+    h += '<div class="row"><button type="button" class="btn primary" data-act="copy-summary">Copy the summary</button><button type="button" class="btn" data-act="go" data-view="patterns">See your patterns</button>' + (isSample ? '' : '<button type="button" class="btn" data-act="save">Save the deck</button>') + '<button type="button" class="btn link" data-act="end">Close</button></div>';
     h += '</div>';
     return h;
-  }
-  function celebrate() {
-    if (reduce) return;
-    const t = $('.ticket');
-    if (t && t.animate) t.animate([{ transform: 'rotate(-2deg) scale(.96)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' });
   }
   function renderDrillSide(a) {
     const s = project.settings;
@@ -863,7 +843,7 @@
     else if (topTone) lead = 'Tone ' + topTone.e + ' written as ' + (topTone.t ? 'tone ' + topTone.t : 'no tone') + ', ' + plural(topTone.n, 'time');
     else lead = a.answers ? 'No slips worth showing yet' : 'Drill a few days and your patterns appear here';
     let h = '<div class="view-head"><div><h2>Patterns</h2><p class="result">' + lead + '</p><p>Counted from the words you wrote yourself, against how often each letter or tone came up. Practising the few that slip most fixes most of the marks you lose.</p></div>'
-      + (a.letters.some(L => L.slips > 0) ? '<button type="button" class="btn brass" data-act="practice" data-kind="letters">Practise these letters</button>' : '') + '</div>';
+      + (a.letters.some(L => L.slips > 0) ? '<button type="button" class="btn primary" data-act="practice" data-kind="letters">Practise these letters</button>' : '') + '</div>';
     h += '<div class="cols even">';
     h += '<div><h3 class="group-title">Accented letters <span class="count">' + (a.letters.length ? 'slips out of answers that needed the letter' : '') + '</span></h3>';
     const letters = a.letters.filter(L => L.opp >= 3);
@@ -888,7 +868,7 @@
           if (k === e) return '<td class="diag" title="right">' + Math.max(0, (t.opp[e] || 0) - wrong) + '</td>';
           const v = row[k] || 0;
           const alpha = v ? Math.min(.85, .18 + v / Math.max(1, t.total) * 6) : 0;
-          return '<td style="' + (v ? 'background:rgba(227,183,91,' + alpha.toFixed(2) + ');color:' + (alpha > .45 ? 'var(--ink)' : 'var(--text)') : '') + '">' + (v || '') + '</td>';
+          return '<td style="' + (v ? 'background:rgba(0,0,128,' + alpha.toFixed(2) + ');color:' + (alpha > .45 ? '#fff' : '#000') : '') + '">' + (v || '') + '</td>';
         }).join('') + '</tr>';
       });
       h += '</tbody></table>';
@@ -919,10 +899,10 @@
     const W = chartWidth(0.5), Hh = 190, pad = 28, bw = (W - pad) / fc.length;
     const max = Math.max(5, ...fc.map(f => f.due));
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Reviews due over the next 30 days: ' + fc.slice(0, 7).map(f => f.due).join(', ') + ' in the first week">';
-    [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#55283a" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
+    [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#808080" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
     fc.forEach((f, i) => {
       const h = (Hh - 50) * f.due / max, x = pad + i * bw + 2, y = 20 + (Hh - 50) - h;
-      s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + (i === 0 ? '#f5d68f' : '#e3b75b') + '" opacity="' + (i === 0 ? 1 : .8) + '"><title>' + LONG(f.date) + ': ' + f.due + '</title></rect>';
+      s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + (i === 0 ? '#993366' : '#000080') + '"' + (bw > 8 && h > 0 ? ' stroke="#000"' : '') + '><title>' + LONG(f.date) + ': ' + f.due + '</title></rect>';
       if (i === 0 || (i % 7 === 0 && W > 420) || (i % 14 === 0 && W <= 420)) s += '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">' + (i === 0 ? 'today' : '+' + i + 'd') + '</text>';
     });
     s += '<text class="val" x="' + (pad + bw / 2) + '" y="' + Math.max(14, 20 + (Hh - 50) * (1 - fc[0].due / max) - 6) + '" text-anchor="start">' + fc[0].due + '</text>';
@@ -932,14 +912,14 @@
     const W = chartWidth(0.5), Hh = 190, pad = 28, bw = (W - pad) / act.length;
     const max = Math.max(5, ...act.map(d => d.reviews));
     let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Answers a day over the last 28 days; ' + act.filter(d => d.reviews).length + ' days with drills">';
-    [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#55283a" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
+    [0, .5, 1].forEach(k => { const y = 20 + (Hh - 50) * (1 - k); s += '<line x1="' + pad + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#808080" stroke-width="1"/><text x="' + (pad - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(max * k) + '</text>'; });
     act.forEach((d, i) => {
       const h = (Hh - 50) * d.reviews / max, hr = (Hh - 50) * d.right / max, x = pad + i * bw + 2, base = 20 + (Hh - 50);
-      s += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="#a13a5e"><title>' + LONG(d.date) + ': ' + d.reviews + ' answers, ' + d.right + ' right</title></rect>';
-      s += '<rect x="' + x.toFixed(1) + '" y="' + (base - hr).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + hr.toFixed(1) + '" rx="2" fill="#8fdcb9"/>';
+      s += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="#993366"' + (bw > 8 && h > 0 ? ' stroke="#000"' : '') + '><title>' + LONG(d.date) + ': ' + d.reviews + ' answers, ' + d.right + ' right</title></rect>';
+      s += '<rect x="' + x.toFixed(1) + '" y="' + (base - hr).toFixed(1) + '" width="' + Math.max(2, bw - 4).toFixed(1) + '" height="' + hr.toFixed(1) + '" fill="#000080"' + (bw > 8 && hr > 0 ? ' stroke="#000"' : '') + '/>';
       if (i % 7 === 6 && (W > 420 || i % 14 === 13)) s += i === 27 ? '<text x="' + (W - 2) + '" y="' + (Hh - 10) + '" text-anchor="end">today</text>' : '<text x="' + (x + bw / 2 - 2).toFixed(1) + '" y="' + (Hh - 10) + '" text-anchor="middle">-' + (27 - i) + 'd</text>';
     });
-    return s + '</svg><p class="legend"><span><i style="background:#8fdcb9"></i>right (Good or Easy)</span><span><i style="background:#a13a5e"></i>other answers</span></p>';
+    return s + '</svg><p class="legend"><span><i style="background:#000080"></i>right (Good or Easy)</span><span><i style="background:#993366"></i>other answers</span></p>';
   }
 
   // ---------------------------------------------------------------- 5. take away
@@ -949,11 +929,11 @@
     const n = H.sheetRows(project, filterOut()).length;
     const filters = '<div class="row" style="gap:10px"><label class="field" style="min-width:150px"><span class="sr">Language</span><select id="out-lang"><option value="">All languages</option>' + langs.map(l => '<option value="' + l + '"' + (ui.sheetLang === l ? ' selected' : '') + '>' + H.langName(l) + '</option>').join('') + '</select></label>'
       + '<label class="field" style="min-width:150px"><span class="sr">Tag</span><select id="out-tag"><option value="">All tags</option>' + tags.map(t => '<option value="' + esc(t) + '"' + (ui.sheetTag === t ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select></label><span class="subtle">' + plural(n, 'word') + ' chosen</span></div>';
-    if (!project.cards.length) return '<div class="view-head"><div><h2>Take away</h2><p class="result">Nothing to take away yet</p><p>Bring in a word list first; then it can go to Anki or Quizlet, onto paper or into your calendar.</p><div class="row" style="margin-top:14px"><button type="button" class="btn brass" data-act="go" data-view="in">Bring in words</button><button type="button" class="btn quiet" data-act="open">Open a saved deck</button></div></div></div>';
+    if (!project.cards.length) return '<div class="view-head"><div><h2>Take away</h2><p class="result">Nothing to take away yet</p><p>Bring in a word list first; then it can go to Anki or Quizlet, onto paper or into your calendar.</p><div class="row" style="margin-top:14px"><button type="button" class="btn primary" data-act="go" data-view="in">Bring in words</button><button type="button" class="btn quiet" data-act="open">Open a saved deck</button></div></div></div>';
     let h = '<div class="view-head"><div><h2>Take away</h2><p class="result">Take your ' + plural(project.cards.length, 'word') + ' with you</p><p>To Anki or Quizlet, onto paper, into your calendar, or saved as a deck to reopen on another device. Choose which words first:</p>' + filters + '</div></div>';
     const item = (id, icon, title, desc, buttons) => '<div class="out" id="out-' + id + '"><span class="out-icon" aria-hidden="true">' + icon + '</span><div><h3>' + title + '</h3><p>' + desc + '</p><div class="row">' + buttons + '</div></div>' + (ui.lastOut[id] ? '<p class="next-step">' + ui.lastOut[id] + '</p>' : '') + '</div>';
     h += '<div class="outs">';
-    h += item('anki', '.txt', 'Anki deck', 'A notes file with both directions, a deck per language and your tags.' + (project.cards.some(c => c.lang === 'zh') ? ' Pinyin sits under the characters.' : ''), '<button type="button" class="btn brass" data-act="out-anki">Download for Anki</button>');
+    h += item('anki', '.txt', 'Anki deck', 'A notes file with both directions, a deck per language and your tags.' + (project.cards.some(c => c.lang === 'zh') ? ' Pinyin sits under the characters.' : ''), '<button type="button" class="btn primary" data-act="out-anki">Download for Anki</button>');
     h += item('quizlet', 'Q', 'Quizlet set', 'Word and meaning separated by a tab, one per line, ready to paste into a new set.', '<button type="button" class="btn" data-act="out-quizlet-copy">Copy for Quizlet</button><button type="button" class="btn quiet" data-act="out-quizlet">Download</button>');
     h += item('csv', '.csv', 'Spreadsheet', 'Every word with its pinyin, notes, tags and when each direction is next due. Opens in Excel, Numbers or Google Sheets.', '<button type="button" class="btn" data-act="out-csv">Download CSV</button>');
     const saveLink = k => '<button type="button" class="btn link" data-act="save-sheet" data-sheet="' + k + '">' + (FRAMED ? 'Printing blocked here? Save it as a page' : 'or save it as a page') + '</button>';
@@ -968,7 +948,7 @@
     return h;
   }
   function filterOut() { return { lang: ui.sheetLang || undefined, tag: ui.sheetTag || undefined }; }
-  function finishOut(id, msg) { ui.lastOut[id] = msg; render(); const el = $('#out-' + id + ' .next-step'); if (el && !reduce && el.animate) el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.16,1,.3,1)' }); }
+  function finishOut(id, msg) { ui.lastOut[id] = msg; render(); }
 
   function sheetInner(kind) {
     const rows = H.sheetRows(project, filterOut());
@@ -1000,7 +980,7 @@
     let i = css.indexOf('{', at) + 1, depth = 1;
     const start = i;
     for (; i < css.length && depth; i++) { if (css[i] === '{') depth++; else if (css[i] === '}') depth--; }
-    return css.slice(start, i - 1).replace(/\.bar, \.hero, \.route, \.foot, \.toast, main, \.skip \{[^}]*\}/, '');
+    return css.slice(start, i - 1).replace(/\.page, \.toast, \.skip \{[^}]*\}/, '');
   }
   // The same sheet as a page of its own, for when printing is blocked (inside a frame) or for later.
   function saveSheet(kind) {
@@ -1030,7 +1010,7 @@
         const name = 'Pasted list ' + n;
         const res = H.importText(project, name, text, { today: TODAY, lang: $('#paste-lang').value || undefined });
         raw.set(name, { kind: 'text', text, encoding: 'UTF-8' });
-        changed(); render(); flyIn($('#paste'));
+        changed(); render();
         toast('Added ' + plural(res.report.added, 'new word') + (res.report.problems.length ? '; ' + plural(res.report.problems.length, 'line') + ' could not be read' : '') + '.');
         break;
       }
@@ -1055,7 +1035,7 @@
         break;
       }
       case 'fix-all': { const n = H.applySafeFixes(project); changed(); render(); toast('Made ' + plural(n, 'fix', 'fixes') + '. Answers already given were kept on the merged cards.'); break; }
-      case 'edit': ui.editing = id; if (view !== 'check') view = 'check'; render(); { const f = $('#edit-form'); if (f) { f.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); const first = f.querySelector('input'); if (first) first.focus({ preventScroll: true }); if (!reduce && f.animate) { f.style.transformOrigin = 'top'; f.animate([{ opacity: 0, transform: 'scaleY(.92)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.16,1,.3,1)' }); } } } break;
+      case 'edit': ui.editing = id; if (view !== 'check') view = 'check'; render(); { const f = $('#edit-form'); if (f) { f.scrollIntoView({ block: 'center' }); const first = f.querySelector('input'); if (first) first.focus({ preventScroll: true }); } } break;
       case 'edit-from-patterns': ui.editing = id; ui.search = ''; ui.lang = ''; ui.tag = ''; ui.showAll = true; setView('check'); { const f = $('#edit-form'); if (f) { f.scrollIntoView({ block: 'center' }); f.querySelector('input').focus({ preventScroll: true }); } } break;
       case 'cancel-edit': ui.editing = null; render(); break;
       case 'suspend': { const c = cardById(id); if (c) { c.suspended = !c.suspended; ui.editing = null; changed(); render(); toast(c.suspended ? c.term + ' is left out of drills for now.' : c.term + ' is back in your drills.'); } break; }
@@ -1115,8 +1095,6 @@
       ui.planForm = { target: d.get('target'), tag: d.get('tag'), lang: d.get('lang'), minutes: Math.max(5, Math.min(180, parseInt(d.get('minutes'), 10) || 20)) };
       ui.plan = H.planForDate(project, TODAY, ui.planForm);
       render();
-      const out = $('#plan .plan-out') || $('#plan');
-      if (out && !reduce && out.animate) out.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.16,1,.3,1)' });
     }
   });
   document.addEventListener('change', e => {
@@ -1232,23 +1210,13 @@
   $('#open-deck').addEventListener('click', () => $('#deck-input').click());
   $('#cta-open').addEventListener('click', () => $('#deck-input').click());
   $('#save-deck').addEventListener('click', () => { download(fileStem() + '.hacek.json', H.serialiseProject(project), 'application/json'); toast('Deck saved as ' + fileStem() + '.hacek.json. Open it here next time to carry on.'); });
-  $('#cta-own').addEventListener('click', () => { setView('in', { scroll: true }); $('#file-input').click(); const d = $('#drop'); if (d && !reduce && d.animate) d.animate([{ boxShadow: '0 0 0 0 rgba(227,183,91,.6)' }, { boxShadow: '0 0 0 14px rgba(227,183,91,0)' }], { duration: 600, easing: 'cubic-bezier(.16,1,.3,1)', delay: 250 }); });
+  $('#cta-own').addEventListener('click', () => { setView('in', { scroll: true }); $('#file-input').click(); });
 
-  // ---------------------------------------------------------------- hero parallax: the view slides past like a moving train
-  const far = $('.layer-far'), mid = $('.layer-mid');
-  let ticking = false;
-  function parallax() {
-    ticking = false;
-    const y = Math.min(window.scrollY, 900);
-    if (far) far.setAttribute('transform', 'translate(' + (-y * 0.32).toFixed(1) + ' ' + (y * 0.05).toFixed(1) + ')');
-    if (mid) mid.setAttribute('transform', 'translate(0 ' + (y * 0.025).toFixed(1) + ')');
-  }
   let resizeTimer = null, lastWidth = window.innerWidth;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => { if (Math.abs(window.innerWidth - lastWidth) > 40 && (view === 'patterns' || view === 'drill') && !(session && !session.finished)) { lastWidth = window.innerWidth; render(); } }, 200);
   });
-  if (!reduce) window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(parallax); } }, { passive: true });
 
   boot();
   render();
