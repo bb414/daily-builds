@@ -61,7 +61,7 @@ def main():
         page.click("[data-photo=sample]")
         page.wait_for_selector("[data-ph=after] img")
         page.wait_for_timeout(600)
-        page.evaluate("document.querySelector('#view-marks .marks-grid').scrollIntoView({block: 'start'}); window.scrollBy(0, -150)")
+        page.evaluate("document.querySelector('#view-marks .marks-grid').scrollIntoView({block: 'start'}); window.scrollBy(0, -215)")
         page.wait_for_timeout(400)
         shoot(page, "3-your-marks-photo.png")
         # Back to the drawn sample signature for the rest.

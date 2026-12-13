@@ -975,7 +975,7 @@
     if (!p.needed && !doc.marks.length && before) head = plural(before, 'place') + ' already filled in';
     el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>' +
       (p.left ? '<button type="button" class="btn ink small fill-now" data-act="fill">Fill the ' + plural(p.left, 'place') + ' left</button>' : '');
-    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show places still to fill: ' + (TOUCH ? 'tap' : 'click') + ' one to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
+    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Dashed boxes show places still to fill: ' + (TOUCH ? 'tap' : 'click') + ' one to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
       var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
@@ -1073,20 +1073,21 @@
     ov.innerHTML = '';
     $$('.mark-pop', page).forEach(function (p) { if (!p.classList.contains('remember-pop')) p.remove(); });
     page.classList.toggle('adding', !!S.adding);
-    doc.spots.filter(function (s) { return s.page === S.cur.page; }).forEach(function (s) {
+    doc.spots.filter(function (s) { return s.page === S.cur.page; }).forEach(function (s, n) {
       var filled = doc.marks.some(function (m) { return m.page === s.page && DL.overlap(m, s) > 0.4; });
       var other = s.role && doc.role && rolesFor(doc).indexOf(s.role) < 0;
       var quiet = !filled && (s.prefilled || s.skip);
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'spot' + (filled ? ' done' : '') + (other ? ' other' : '') + (quiet ? ' quiet' : '');
+      b.className = 'spot' + (filled ? ' done' : '') + (other ? ' other' : '') + (quiet ? ' quiet' : '') + (s.kind === 'tick' || s.kind === 'unknown' ? ' maybe' : '');
       b.style.left = pct(s.x, pg.W); b.style.top = pct(s.y, pg.H); b.style.width = pct(s.w, pg.W); b.style.height = pct(s.h, pg.H);
       b.setAttribute('data-spot', s.id);
       var label = (other ? s.role + ': ' : '') + KIND_LABEL[s.kind];
       var state = s.prefilled ? ', already filled in' : s.skip ? ', left empty' : '';
       b.setAttribute('aria-label', label + ' place on page ' + (s.page + 1) + state + (s.confidence === 'possible' ? ' (possible)' : ''));
       var flagText = quiet ? '' : other ? (s.w >= 90 ? s.role.toUpperCase() : '') : FLAG_LABEL[s.kind];
-      b.innerHTML = flagText ? '<span class="flag">' + esc(flagText) + '</span>' : '';
+      // A callout label: the place's number (as in the list beside the page) and what goes there.
+      b.innerHTML = '<span class="flag" data-n="' + (n + 1) + '">' + esc(flagText) + '</span>';
       b.title = label + (s.prefilled ? ': already filled in, so left alone. ' + (TOUCH ? 'Tap' : 'Click') + ' to fill it anyway' : s.skip ? ': you chose to leave it empty. ' + (TOUCH ? 'Tap' : 'Click') + ' to fill it after all' : s.why ? ': found from ' + s.why : '') + (s.kind === 'tick' ? '. Tick boxes are never ticked for you.' : '');
       ov.appendChild(b);
     });
@@ -1122,15 +1123,15 @@
     var i = S.cur.page, roles = rolesFor(doc);
     var spots = doc.spots.filter(function (s) { return s.page === i; });
     var extra = doc.marks.filter(function (m) { return m.page === i && !spots.some(function (s) { return DL.overlap(m, s) > 0.4; }); });
-    var rows = spots.map(function (s) {
+    var rows = spots.map(function (s, n) {
       var mark = doc.marks.filter(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; })[0];
       var theirs = s.role && doc.role && roles.indexOf(s.role) < 0;
       var whose = mark && mark.who ? DL.personOf(S.kit, mark.who).name : theirs ? 'the ' + s.role.toLowerCase() : s.prefilled ? 'someone' : s.kind === 'tick' || s.kind === 'unknown' ? 'you decide' : 'you';
       var state = mark ? 'done' : s.prefilled ? 'before' : s.skip ? 'skipped' : theirs ? 'theirs' : s.kind === 'tick' || s.kind === 'unknown' ? 'maybe' : 'todo';
       var word = { done: 'Filled', before: 'Already filled', skipped: 'Left empty', theirs: 'Left for them', maybe: 'Optional', todo: 'To fill' }[state];
-      return '<li class="' + state + '"><button type="button" data-list-spot="' + s.id + '"' + (mark ? ' data-list-mark="' + mark.id + '"' : '') + '><span class="k">' + KIND_LABEL[s.kind] + '</span><span class="w">' + esc(whose) + '</span><span class="st">' + word + '</span></button></li>';
+      return '<li class="' + state + '"><button type="button" data-list-spot="' + s.id + '"' + (mark ? ' data-list-mark="' + mark.id + '"' : '') + '><span class="n" aria-hidden="true">' + (n + 1) + '</span><span class="k">' + KIND_LABEL[s.kind] + '</span><span class="w">' + esc(whose) + '</span><span class="st">' + word + '</span></button></li>';
     }).concat(extra.map(function (m) {
-      return '<li class="done"><button type="button" data-list-mark="' + m.id + '"><span class="k">' + KIND_LABEL[m.kind] + '</span><span class="w">added by you</span><span class="st">Filled</span></button></li>';
+      return '<li class="done"><button type="button" data-list-mark="' + m.id + '"><span class="n" aria-hidden="true">+</span><span class="k">' + KIND_LABEL[m.kind] + '</span><span class="w">added by you</span><span class="st">Filled</span></button></li>';
     }));
     box.innerHTML = '<h3>Page ' + (i + 1) + ' of ' + doc.pages.length + '</h3>' + (rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p class="note">No places found on this page. Add a mark with the buttons above if it needs one.</p>') +
       '<div class="page-nav"><button type="button" class="btn small" data-step-page="-1"' + (i === 0 ? ' disabled' : '') + '>Previous page</button><button type="button" class="btn small" data-step-page="1"' + (i >= doc.pages.length - 1 ? ' disabled' : '') + '>Next page</button></div>';
@@ -2087,17 +2088,15 @@
   }
 
   // ------------------------------------------------------------------
-  // Motion: the desk scene drifts as you scroll; sections ease in
+  // Motion: the figure's callout lines draw in once (in CSS); sections
+  // below the first screen ease in as they are reached
   // ------------------------------------------------------------------
   function motion() {
     if (REDUCED) return;
     document.documentElement.classList.add('js-motion');
-    var layers = [['.scene .far', 0.22], ['.scene .mid', 0.1], ['.scene .near', -0.04]].map(function (p) { return [$(p[0]), p[1]]; });
-    var hero = $('.hero'), ticking = false, pending = [];
+    var ticking = false, pending = [];
     function apply() {
       ticking = false;
-      var y = Math.min(window.scrollY, hero.offsetHeight);
-      layers.forEach(function (l) { if (l[0]) l[0].style.transform = 'translateY(' + (y * l[1]).toFixed(1) + 'px)'; });
       // Anything scrolled past without being seen (a jump to the bottom) shows at once.
       pending = pending.filter(function (el) {
         if (el.getBoundingClientRect().top < window.innerHeight) { el.classList.add('in'); return false; }
@@ -2157,6 +2156,10 @@
     var html = 'In the sample tenancy agreement it found all <b>' + p.needed + '</b> places the ' + esc((t.role || 'signer').toLowerCase()) + ' signs, initials and dates across ' + t.pages.length + ' pages';
     html += f ? ', then caught the ' + (/£/.test(f.change.after) ? 'rent' : 'wording') + ' changed from <b class="flag-text">' + esc(f.change.before) + '</b> to <b class="flag-text">' + esc(f.change.after) + '</b> in the copy that came back.' : '.';
     $('#hero-detail').innerHTML = html;
+    // The figure's key and drawing quote the same worked example.
+    var facts = { pages: String(t.pages.length), before: f && f.change.before, after: f && f.change.after };
+    $$('[data-fact]').forEach(function (el) { var v = facts[el.getAttribute('data-fact')]; if (v) el.textContent = v; });
+    if (f) $$('#fig-after-1, #fig-after-2').forEach(function (el) { el.textContent = f.change.after; });
     S.heroFacts = { places: p.needed, pages: t.pages.length, before: f && f.change.before, after: f && f.change.after };
   }
 

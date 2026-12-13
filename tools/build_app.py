@@ -22,9 +22,8 @@ LATIN_EXT = ("U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304
 
 # (family, file stem, weight)
 FONTS = [
-    ("Familjen Grotesk", "familjen-grotesk", 600), ("Familjen Grotesk", "familjen-grotesk", 700),
-    ("Golos Text", "golos-text", 400), ("Golos Text", "golos-text", 500), ("Golos Text", "golos-text", 600),
-    ("Geist Mono", "geist-mono", 400),
+    ("Archivo", "archivo", 400), ("Archivo", "archivo", 500), ("Archivo", "archivo", 600), ("Archivo", "archivo", 700),
+    ("DM Mono", "dm-mono", 400), ("DM Mono", "dm-mono", 500),
     ("Mrs Saint Delafield", "mrs-saint-delafield", 400), ("Herr Von Muellerhoff", "herr-von-muellerhoff", 400),
     ("Caveat", "caveat", 500),
 ]
@@ -43,10 +42,10 @@ def read(*parts, mode="r"):
 
 
 def font_css():
-    out = ["/* Fonts, embedded so the app works offline. All under the SIL Open Font License 1.1:",
-           "   Familjen Grotesk (Familjen STHLM AB), Golos Text (The Golos Text Project Authors),",
-           "   Geist Mono (Vercel), Mrs Saint Delafield and Herr Von Muellerhoff (Sudtipos),",
-           "   Caveat (The Caveat Project Authors). Latin and Latin Extended subsets only. */"]
+    out = ["/* Fonts, embedded so the app works offline. All under the SIL Open Font License 1.1",
+           "   (full text in vendor/fonts/OFL.txt): Archivo (The Archivo Project Authors),",
+           "   DM Mono (The DM Mono Project Authors), Mrs Saint Delafield and Herr Von Muellerhoff",
+           "   (Sudtipos), Caveat (The Caveat Project Authors). Latin and Latin Extended subsets only. */"]
     for family, stem, weight in FONTS:
         for subset, rng in (("latin", LATIN), ("latin-ext", LATIN_EXT)):
             path = os.path.join(ROOT, "vendor", "fonts", "%s-%s-%d-normal.woff2" % (stem, subset, weight))
