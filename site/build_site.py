@@ -1,14 +1,16 @@
-"""Build the portfolio website from the index on main and every build branch.
+"""Build the portfolio website from the index on main and the build and project branches.
 
-Run from the repository root, with the build branches fetched:
+Run from the repository root, with the branches fetched:
 
-    git fetch --depth=1 origin '+refs/heads/build/*:refs/remotes/origin/build/*'
+    git fetch --depth=1 origin '+refs/heads/build/*:refs/remotes/origin/build/*' \\
+        '+refs/heads/project/*:refs/remotes/origin/project/*'
     python site/build_site.py --out _site
 
-It reads the projects table in README.md, then for each project takes the
-browser app, the screenshots and example outputs, the README and (if there is
-one) FINDINGS.md from its branch. Source code is never copied, so the site
-shows each app and its write-up while the code stays in the private repo.
+It reads two tables in README.md: the daily builds (branches named build/...)
+and the larger projects and hackathons (branches named project/...). For each
+row it takes the browser app, the screenshots and example outputs, the README
+and (if there is one) FINDINGS.md from the branch. Source code is never
+copied: the site shows each app and its write-up and links to the code.
 
 Needs the `markdown` package; `Pillow` is optional and makes small thumbnails.
 """
@@ -45,6 +47,17 @@ SHRINK_OVER_BYTES = 150 * 1024
 MAX_IMAGE_WIDTH = 1400
 # GitHub Pages sites should stay under 1 GB; warn well before that.
 WARN_SITE_BYTES = 800 * 1024 * 1024
+# Small, plain thumbnails for the index, made from each project's first screenshot.
+THUMB_SIZE = (640, 400)
+PAPER = (246, 245, 242)
+# The home page index shows this many builds at a time.
+INDEX_PAGE = 50
+
+# The two kinds of work on the site. Daily builds are numbered, counted and
+# shown on the calendar. Larger projects and hackathon entries have their own
+# table in the README, their own branches and their own Projects page.
+BUILD = {"key": "build", "prefix": "build/", "dir": "projects", "column": "theme"}
+LARGER = {"key": "project", "prefix": "project/", "dir": "project", "column": "event"}
 
 
 # ---------------------------------------------------------------------------
@@ -83,30 +96,74 @@ def file_size(ref, path):
     return int(git("cat-file", "-s", "%s:%s" % (ref, path)).strip())
 
 
-def parse_table(readme):
-    """Rows of the projects table: date, name, what, theme, stack, branch."""
+SEPARATOR_RE = re.compile(r"^\|(\s*:?-{3,}:?\s*\|)+$")
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def split_row(line):
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def read_tables(readme):
+    """Every table in a Markdown file: the heading it sits under, its column names and its rows of cells."""
+    lines = readme.splitlines()
+    tables, heading, i = [], "", 0
+    while i < len(lines):
+        line = lines[i].strip()
+        if line.startswith("#"):
+            heading = line.lstrip("#").strip()
+        elif line.startswith("|") and i + 1 < len(lines) and SEPARATOR_RE.match(lines[i + 1].strip()):
+            columns = [c.lower() for c in split_row(line)]
+            rows = []
+            i += 2
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                rows.append(split_row(lines[i]))
+                i += 1
+            tables.append({"heading": heading, "columns": columns, "rows": rows})
+            continue
+        i += 1
+    return tables
+
+
+def table_rows(readme, kind):
+    """Rows of every table with the kind's column (Theme or Event) whose branch has the kind's prefix.
+
+    Cells are read from both ends, so a stray | inside "What it does" cannot shift the rest."""
+    column = kind["column"]
     rows = []
-    in_table = False
-    for line in readme.splitlines():
-        if line.startswith("|------|"):
-            in_table = True
+    for table in read_tables(readme):
+        if column not in table["columns"] or "branch" not in table["columns"]:
             continue
-        if not in_table:
-            continue
-        if not line.startswith("|"):
-            if rows:
-                break
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 6:
-            continue
-        m = re.search(r"\[([^\]]+)\]", cells[5])
-        branch = m.group(1) if m else cells[5]
-        if not branch.startswith("build/"):
-            continue
-        rows.append({"date": cells[0], "name": cells[1], "what": cells[2], "theme": cells[3],
-                     "stack": cells[4], "branch": branch})
+        for cells in table["rows"]:
+            if len(cells) < 6:
+                continue
+            m = re.search(r"\[([^\]]+)\]", cells[-1])
+            branch = (m.group(1) if m else cells[-1]).strip("` ")
+            if not branch.startswith(kind["prefix"]):
+                continue
+            rows.append({"date": cells[0], "name": cells[1], "what": " | ".join(cells[2:-3]), column: cells[-3],
+                         "stack": cells[-2], "branch": branch})
     return rows
+
+
+def parse_table(readme):
+    """Rows of the daily builds table: date, name, what, theme, stack, branch."""
+    return table_rows(readme, BUILD)
+
+
+def parse_projects_table(readme):
+    """Rows of the larger projects and hackathons table: date, name, what, event, stack, branch."""
+    return table_rows(readme, LARGER)
+
+
+def valid_date(text):
+    if not DATE_RE.fullmatch(text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -273,188 +330,142 @@ def render_markdown(text, published, page_map, drop_lead=None, source=None):
 
 
 # ---------------------------------------------------------------------------
-# Page templates
+# Reading a branch
 # ---------------------------------------------------------------------------
 
-def esc(text):
-    return html.escape(str(text), quote=True)
+def read_branch(row, kind, out, config, cache=None):
+    """Publish one branch's app, screenshots and examples, and return what its pages need.
 
+    Returns None when the branch has not been fetched."""
+    ref = branch_ref(row["branch"])
+    if not ref:
+        return None
+    slug = slugify(row["branch"])
+    dest = os.path.join(out, kind["dir"], slug)
+    os.makedirs(dest)
+    files = list_files(ref)
+    published = set()
+    for path in files:
+        ext = os.path.splitext(path)[1].lower()
+        if not path.startswith(PUBLISH_DIRS) or ext not in PUBLISH_EXT:
+            continue
+        if file_size(ref, path) > MAX_FILE_BYTES:
+            continue
+        target = os.path.join(dest, path)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        cached = os.path.join(cache, blob_id(ref, path) + ext) if cache and ext in (".png", ".jpg", ".jpeg") else None
+        if cached and os.path.exists(cached):
+            shutil.copyfile(cached, target)
+        else:
+            with open(target, "wb") as f:
+                f.write(read_file(ref, path, binary=True))
+            if ext in (".png", ".jpg", ".jpeg"):
+                shrink_image(target)
+                if cached:
+                    shutil.copyfile(target, cached)
+        published.add(path)
+    app = "app/index.html" if "app/index.html" in published else next(
+        (p for p in sorted(published) if p.startswith("app/") and p.endswith(".html")), None)
+    readme_text = read_file(ref, "README.md") if "README.md" in files else ""
+    findings_text = read_file(ref, "FINDINGS.md") if "FINDINGS.md" in files else ""
+    page_map = {"README.md": "index.html"}
+    if findings_text:
+        page_map["FINDINGS.md"] = "findings.html"
+    repo = config.get("repo", {})
+    source = ({"url": repo["url"].rstrip("/"), "branch": row["branch"], "files": set(files)}
+              if repo.get("public") and repo.get("url") else None)
 
-ARROW = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-EXTERNAL = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5H3.5v9h9V10M9 3h4v4M13 3 7.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-SEARCH = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+    shot = first_image(readme_text, published)
+    thumb = None
+    if shot:
+        target = os.path.join(dest, "thumb.jpg")
+        thumb_cache = os.path.join(cache, "thumb-v1-%s.jpg" % blob_id(ref, shot)) if cache else None
+        if thumb_cache and os.path.exists(thumb_cache):
+            shutil.copyfile(thumb_cache, target)
+            made = True
+        else:
+            made = make_thumb(os.path.join(dest, shot), target)
+            if made and thumb_cache:
+                shutil.copyfile(target, thumb_cache)
+        thumb = "%s/%s/%s" % (kind["dir"], slug, "thumb.jpg" if made else shot)
 
-
-def page(title, body, depth, description, config, current=""):
-    up = "../" * depth
-    links = [("projects", "index.html#archive", "Projects"), ("archive", "archive.html", "Archive"), ("about", "about.html", "About")]
-    nav = "".join('<a href="%s%s"%s>%s</a>' % (up, href, ' aria-current="page"' if key == current else "", label) for key, href, label in links)
-    foot_links = "".join('<a href="%s" target="_blank" rel="noopener">%s</a>' % (esc(l["url"]), esc(l["label"])) for l in config.get("links", []))
-    return """<!DOCTYPE html>
-<html lang="en-GB">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%(title)s</title>
-<meta name="description" content="%(desc)s">
-<meta name="theme-color" content="#08090c">
-<meta name="color-scheme" content="dark">
-<link rel="preload" href="%(up)sstatic/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="%(up)sstatic/style.css">
-<link rel="icon" href="%(up)sstatic/icon.svg" type="image/svg+xml">
-<script src="%(up)sstatic/ui.js" defer></script>
-</head>
-<body>
-<a class="skip" href="#main">Skip to the content</a>
-<header class="site-head"><div class="wrap head-row">
-<a class="brand" href="%(up)sindex.html"><img src="%(up)sstatic/icon.svg" alt="" width="26" height="26"><span>%(name)s</span></a>
-<nav class="site-nav" aria-label="Site">%(nav)s</nav>
-</div></header>
-<main id="main">
-%(body)s
-</main>
-<footer class="site-foot"><div class="wrap foot-row">
-<div><p class="foot-name">%(name)s</p><p>%(foot)s</p></div>
-<nav aria-label="Footer">%(navfoot)s%(links)s</nav>
-</div></footer>
-</body>
-</html>
-""" % {"title": esc(title), "desc": esc(description), "up": up, "name": esc(config["name"]), "nav": nav,
-       "navfoot": "".join('<a href="%s%s">%s</a>' % (up, href, label) for _k, href, label in links),
-       "links": foot_links, "body": body, "foot": esc(config["footer"])}
-
-
-def fmt_date(iso, short=False):
-    d = datetime.date.fromisoformat(iso)
-    return "%d %s %d" % (d.day, d.strftime("%b" if short else "%B"), d.year)
-
-
-def cat_color(cats, cid):
-    return cats.get(cid, cats["other"]).get("color", "#64748b")
-
-
-def topic_html(cats, cid):
-    cat = cats.get(cid, cats["other"])
-    return '<span class="topic"><span class="dot" style="--c:%s"></span>%s</span>' % (esc(cat_color(cats, cid)), esc(cat["name"]))
-
-
-def card_html(p, cats, up=""):
-    shot = ('<img src="%s%s" alt="" loading="lazy" width="960" height="600">' % (up, esc(p["cover"]))
-            if p.get("cover") else '<span class="no-shot" aria-hidden="true">%s</span>' % esc(p["name"][:1]))
-    return ('<article class="card" style="--c:%(color)s"><a class="card-link" href="%(up)s%(url)s">'
-            '<div class="shot" style="--c:%(color)s">%(shot)s</div><div class="card-body">'
-            '<p class="card-meta"><span class="num">No. %(num)03d</span><time datetime="%(date)s">%(nice)s</time></p>'
-            '<h3>%(name)s</h3><p class="tag">%(tag)s</p>%(topic)s</div></a></article>') % {
-        "up": up, "url": esc(p["url"]), "shot": shot, "color": esc(cat_color(cats, p["category"])), "num": p["number"],
-        "date": esc(p["date"]), "nice": esc(fmt_date(p["date"], True)), "name": esc(p["name"]), "tag": esc(p["tagline"]),
-        "topic": topic_html(cats, p["category"])}
+    line = tagline(readme_text, row["what"], config.get("taglines", {}).get(row["branch"]))
+    caps = image_captions(readme_text)
+    shown = [m.group(1) or m.group(2) for m in re.finditer(r"!\[[^\]]*\]\(([^)\s]+)\)|<img[^>]+src=\"([^\"]+)\"", readme_text)]
+    order = [x.lstrip("./") for x in shown if x.lstrip("./") in published and x.lower().endswith(IMAGE_EXT)]
+    order += sorted(x for x in published if x.startswith("docs/") and x.lower().endswith(IMAGE_EXT) and x not in order)
+    shots = []
+    for x in order:
+        if x not in [pair[0] for pair in shots]:
+            shots.append((x, caption_for(x, caps)))
+    return {
+        "kind": kind["key"], "slug": slug, "branch": row["branch"], "date": row["date"], "name": strip_md(row["name"]),
+        "what": strip_md(row["what"]), "stack": strip_md(row["stack"]), "tagline": line,
+        "url": "%s/%s/index.html" % (kind["dir"], slug), "app": app, "shot": shot, "thumb": thumb,
+        "findings": bool(findings_text), "shots": shots,
+        "code": "%s/tree/%s" % (source["url"], row["branch"]) if source else None,
+        "_readme": render_markdown(readme_text, published, page_map, line, source) if readme_text else "",
+        "_findings": render_markdown(findings_text, published, page_map, None, source) if findings_text else "",
+    }
 
 
 def build(out, config, cache=None):
+    """Write the whole site into `out`. Returns the daily builds, the branches skipped and the larger projects."""
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         readme = f.read()
-    rows = parse_table(readme)
     cats = {c["id"]: c for c in config["categories"]}
-    cats["other"] = {"id": "other", "name": "Other", "keywords": [], "blurb": "Projects outside the usual themes.",
-                     "color": config.get("otherColor", "#64748b")}
+    cats["other"] = {"id": "other", "name": "Other", "keywords": [], "blurb": "Projects outside the usual themes."}
 
     if os.path.isdir(out):
         shutil.rmtree(out)
-    os.makedirs(os.path.join(out, "projects"))
+    os.makedirs(os.path.join(out, BUILD["dir"]))
     shutil.copytree(os.path.join(HERE, "static"), os.path.join(out, "static"))
 
-    projects, skipped = [], []
-    for row in rows:
-        ref = branch_ref(row["branch"])
-        if not ref:
-            skipped.append(row["branch"])
-            continue
-        slug = slugify(row["branch"])
-        dest = os.path.join(out, "projects", slug)
-        os.makedirs(dest)
-        files = list_files(ref)
-        published = set()
-        for path in files:
-            ext = os.path.splitext(path)[1].lower()
-            if not path.startswith(PUBLISH_DIRS) or ext not in PUBLISH_EXT:
+    projects, larger, skipped = [], [], []
+    for kind, rows, found in ((BUILD, parse_table(readme), projects), (LARGER, parse_projects_table(readme), larger)):
+        for row in rows:
+            if not valid_date(row["date"]):
+                skipped.append((row["branch"], "its date is not written as YYYY-MM-DD"))
                 continue
-            if file_size(ref, path) > MAX_FILE_BYTES:
+            entry = read_branch(row, kind, out, config, cache)
+            if entry is None:
+                skipped.append((row["branch"], "the branch was not found (fetch the branches first)"))
                 continue
-            target = os.path.join(dest, path)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            cached = os.path.join(cache, blob_id(ref, path) + ext) if cache and ext in (".png", ".jpg", ".jpeg") else None
-            if cached and os.path.exists(cached):
-                shutil.copyfile(cached, target)
+            if kind is BUILD:
+                entry["theme"] = strip_md(row["theme"])
+                entry["category"] = categorise(row["theme"], row["branch"], config)
             else:
-                with open(target, "wb") as f:
-                    f.write(read_file(ref, path, binary=True))
-                if ext in (".png", ".jpg", ".jpeg"):
-                    shrink_image(target)
-                    if cached:
-                        shutil.copyfile(target, cached)
-            published.add(path)
-        app = "app/index.html" if "app/index.html" in published else next((p for p in sorted(published) if p.startswith("app/") and p.endswith(".html")), None)
-        readme_text = read_file(ref, "README.md") if "README.md" in files else ""
-        findings_text = read_file(ref, "FINDINGS.md") if "FINDINGS.md" in files else ""
-        page_map = {"README.md": "index.html"}
-        if findings_text:
-            page_map["FINDINGS.md"] = "findings.html"
-        repo = config.get("repo", {})
-        source = {"url": repo["url"].rstrip("/"), "branch": row["branch"], "files": set(files)} if repo.get("public") and repo.get("url") else None
-        category = categorise(row["theme"], row["branch"], config)
-        color = cat_color(cats, category)
-        shot = first_image(readme_text, published)
-        cover = None
-        if shot:
-            key = "cover-dark-%s-%s.jpg" % (blob_id(ref, shot), color.lstrip("#"))
-            cover_cache = os.path.join(cache, key) if cache else None
-            target = os.path.join(dest, "cover.jpg")
-            if cover_cache and os.path.exists(cover_cache):
-                shutil.copyfile(cover_cache, target)
-                made = True
-            else:
-                made = make_cover(os.path.join(dest, shot), target, color)
-                if made and cover_cache:
-                    shutil.copyfile(target, cover_cache)
-            cover = "projects/%s/%s" % (slug, "cover.jpg" if made else shot)
-        line = tagline(readme_text, row["what"], config.get("taglines", {}).get(row["branch"]))
-        caps = image_captions(readme_text)
-        shown = [m.group(1) or m.group(2) for m in re.finditer(r"!\[[^\]]*\]\(([^)\s]+)\)|<img[^>]+src=\"([^\"]+)\"", readme_text)]
-        order = [x.lstrip("./") for x in shown if x.lstrip("./") in published and x.lower().endswith(IMAGE_EXT)]
-        order += sorted(x for x in published if x.startswith("docs/") and x.lower().endswith(IMAGE_EXT) and x not in order)
-        shots = []
-        for x in order:
-            if x not in [pair[0] for pair in shots]:
-                shots.append((x, caption_for(x, caps)))
-        projects.append({
-            "slug": slug, "branch": row["branch"], "date": row["date"], "name": strip_md(row["name"]),
-            "what": strip_md(row["what"]), "theme": strip_md(row["theme"]), "stack": strip_md(row["stack"]),
-            "category": category, "tagline": line,
-            "url": "projects/%s/index.html" % slug, "app": app, "shot": shot, "cover": cover,
-            "findings": bool(findings_text), "shots": shots,
-            "code": "%s/tree/%s" % (source["url"], row["branch"]) if source else None,
-            "_readme": render_markdown(readme_text, published, page_map, line, source) if readme_text else "",
-            "_findings": render_markdown(findings_text, published, page_map, None, source) if findings_text else "",
-        })
+                event = strip_md(row["event"])
+                entry["event"] = "" if event in ("-", "") else event
+                entry["winner"] = "winner" in event.lower()
+            found.append(entry)
 
     # Newest first; ties keep the order of the index (newest first within a day).
-    # Numbers count up from the very first project.
+    # Daily builds are numbered from the very first one; larger projects are not numbered.
     projects.sort(key=lambda p: p["date"], reverse=True)
+    larger.sort(key=lambda p: p["date"], reverse=True)
     for i, p in enumerate(projects):
         p["number"] = len(projects) - i
-    for i, p in enumerate(projects):
-        newer = projects[i - 1] if i > 0 else None
-        older = projects[i + 1] if i + 1 < len(projects) else None
-        write_project(out, p, newer, older, cats, config)
+    for group in (projects, larger):
+        for i, p in enumerate(group):
+            newer = group[i - 1] if i > 0 else None
+            older = group[i + 1] if i + 1 < len(group) else None
+            write_entry(out, p, newer, older, cats, config)
 
-    write_index(out, projects, cats, config)
+    write_index(out, projects, larger, cats, config)
+    write_projects(out, larger, config)
     write_archive(out, projects, cats, config)
     write_about(out, projects, cats, config)
-    public = [{k: v for k, v in p.items() if not k.startswith("_")} for p in projects]
+    public = lambda group: [{k: v for k, v in p.items() if not k.startswith("_")} for p in group]
     with open(os.path.join(out, "projects.json"), "w", encoding="utf-8") as f:
-        json.dump({"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "projects": public}, f, indent=1)
-    return projects, skipped
+        json.dump({"generated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                   "projects": public(projects), "larger": public(larger)}, f, indent=1)
+    return projects, skipped, larger
 
+
+# ---------------------------------------------------------------------------
+# Images
+# ---------------------------------------------------------------------------
 
 def shrink_image(path):
     """Resize and compress a large screenshot in place, keeping its file name."""
@@ -475,69 +486,38 @@ def shrink_image(path):
         pass  # leave the original if it cannot be processed
 
 
+def make_thumb(src, dest, size=THUMB_SIZE):
+    """A plain thumbnail: the top-left corner of a desktop screenshot at a legible size,
+    or the top of a phone screenshot on a pale ground."""
+    if Image is None:
+        return False
+    try:
+        W, H = size
+        thumb = Image.new("RGB", size, PAPER)
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            if im.height > im.width * 1.3:      # a phone screenshot
+                w = round(W * 0.42)
+                shot = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
+                top = round(H * 0.08)
+                thumb.paste(shot.crop((0, 0, w, min(shot.height, H - top))), ((W - w) // 2, top))
+            else:                               # a desktop screenshot
+                cw = min(im.width, 1200)
+                ch = min(im.height, round(cw * H / W))
+                crop = im.crop((0, 0, cw, ch)).resize((W, max(1, round(ch * W / cw))), Image.LANCZOS)
+                thumb.paste(crop, (0, 0))
+        thumb.save(dest, "JPEG", quality=80, optimize=True, progressive=True)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def site_size(out):
     total = 0
     for folder, _dirs, files in os.walk(out):
         for name in files:
             total += os.path.getsize(os.path.join(folder, name))
     return total
-
-
-def _rgb(hex_color):
-    return tuple(int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
-
-
-def _blend(a, b, t):
-    """Blend colour a towards colour b by t (0 to 1)."""
-    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
-
-
-BASE = (11, 12, 16)
-
-
-def make_cover(src, dest, color, size=(960, 600)):
-    """A product shot: the top of the screenshot in a window, lit by its topic's colour on a dark backdrop."""
-    if Image is None:
-        return False
-    try:
-        from PIL import ImageDraw, ImageFilter
-        W, H = size
-        col = _rgb(color)
-        bg = Image.new("RGB", size, BASE)
-        glow = Image.radial_gradient("L").resize((int(W * 1.6), int(H * 1.6)))
-        glow = glow.point(lambda v: 255 - v)               # bright in the middle
-        glow = glow.crop((int(W * 0.15), int(H * 0.55), int(W * 0.15) + W, int(H * 0.55) + H))
-        glow = glow.point(lambda v: int(v * 0.55))
-        bg = Image.composite(Image.new("RGB", size, _blend(BASE, col, 0.85)), bg, glow)
-        with Image.open(src) as im:
-            im = im.convert("RGB")
-            if im.height > im.width * 1.3:      # a phone screenshot: show it like a phone
-                w = 300
-                shot = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
-                x, y, radius = (W - w) // 2, 64, 30
-            else:                               # a desktop screenshot: the top-left corner, legibly
-                cw = min(im.width, 1120)
-                crop = im.crop((0, 0, cw, min(im.height, round(cw * 0.72))))
-                w = 820
-                shot = crop.resize((w, round(crop.height * w / crop.width)), Image.LANCZOS)
-                x, y, radius = (W - w) // 2, 72, 14
-        h = min(shot.height, H - y + radius)
-        shot = shot.crop((0, 0, shot.width, h))
-        shadow = Image.new("L", size, 0)
-        ImageDraw.Draw(shadow).rounded_rectangle((x - 6, y + 6, x + shot.width + 6, y + shot.height + 60), radius=radius, fill=150)
-        shadow = shadow.filter(ImageFilter.GaussianBlur(24))
-        bg = Image.composite(Image.new("RGB", size, (0, 0, 0)), bg, shadow)
-        frame = Image.new("RGB", (shot.width + 2, shot.height + 2), _blend(BASE, (255, 255, 255), 0.22))
-        fmask = Image.new("L", frame.size, 0)
-        ImageDraw.Draw(fmask).rounded_rectangle((0, 0, frame.width - 1, frame.height + radius), radius=radius + 1, fill=255)
-        bg.paste(frame, (x - 1, y - 1), fmask)
-        mask = Image.new("L", shot.size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, shot.width - 1, shot.height + radius), radius=radius, fill=255)
-        bg.paste(shot, (x, y), mask)
-        bg.save(dest, "JPEG", quality=86, optimize=True, progressive=True)
-        return True
-    except (OSError, ValueError):
-        return False
 
 
 def image_captions(readme_text):
@@ -561,8 +541,132 @@ def caption_for(path, caps):
     return text
 
 
-def write_project(out, p, newer, older, cats, config):
-    cat = cats.get(p["category"], cats["other"])
+# ---------------------------------------------------------------------------
+# Page templates
+# ---------------------------------------------------------------------------
+
+def esc(text):
+    return html.escape(str(text), quote=True)
+
+
+def plural(n, word):
+    return "%d %s%s" % (n, word, "" if n == 1 else "s")
+
+
+ARROW = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+EXTERNAL = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 4.5h5.5V10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+SEARCH = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+
+NAV = [("builds", "index.html", "Daily builds"), ("projects", "projects.html", "Projects"),
+       ("archive", "archive.html", "By month"), ("about", "about.html", "About")]
+
+
+def page(title, body, depth, description, config, current=""):
+    up = "../" * depth
+    nav = "".join('<a href="%s%s"%s>%s</a>' % (up, href, ' aria-current="page"' if key == current else "", label)
+                  for key, href, label in NAV)
+    foot_links = "".join('<a href="%s" target="_blank" rel="noopener">%s</a>' % (esc(l["url"]), esc(l["label"]))
+                         for l in config.get("links", []))
+    return """<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%(title)s</title>
+<meta name="description" content="%(desc)s">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<link rel="preload" href="%(up)sstatic/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="%(up)sstatic/style.css">
+<link rel="icon" href="%(up)sstatic/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head"><div class="wrap head-row">
+<a class="brand" href="%(up)sindex.html">%(name)s</a>
+<nav class="site-nav" aria-label="Site">%(nav)s</nav>
+</div></header>
+<main id="main">
+%(body)s
+</main>
+<footer class="site-foot"><div class="wrap foot-row">
+<div><p class="foot-name">%(name)s</p><p>%(foot)s</p></div>
+<nav aria-label="Footer">%(navfoot)s%(links)s</nav>
+</div></footer>
+</body>
+</html>
+""" % {"title": esc(title), "desc": esc(description), "up": up, "name": esc(config["name"]), "nav": nav,
+       "navfoot": "".join('<a href="%s%s">%s</a>' % (up, href, label) for _k, href, label in NAV),
+       "links": foot_links, "body": body, "foot": esc(config["footer"])}
+
+
+def fmt_date(iso, short=False):
+    d = datetime.date.fromisoformat(iso)
+    return "%d %s %d" % (d.day, d.strftime("%b" if short else "%B"), d.year)
+
+
+def topic_name(cats, cid):
+    return cats.get(cid, cats["other"])["name"]
+
+
+def thumb_html(p, up="", cls="thumb"):
+    if p.get("thumb"):
+        return '<span class="%s"><img src="%s%s" alt="" loading="lazy" width="640" height="400"></span>' % (cls, up, esc(p["thumb"]))
+    return '<span class="%s blank" aria-hidden="true"></span>' % cls
+
+
+def entry_html(p, cats, up=""):
+    """One daily build in an index list. Mirrors entry() in static/site.js."""
+    return ('<li class="entry"><a href="%(up)s%(url)s"><span class="e-num"><span class="sr-only">No. </span>%(num)03d</span>'
+            '<time class="e-date" datetime="%(date)s">%(nice)s</time>%(thumb)s'
+            '<span class="e-main"><span class="e-title">%(name)s</span><span class="e-tag">%(tag)s</span></span>'
+            '<span class="e-topic">%(topic)s</span></a></li>') % {
+        "up": up, "url": esc(p["url"]), "num": p["number"], "date": esc(p["date"]), "nice": esc(fmt_date(p["date"], True)),
+        "thumb": thumb_html(p, up, "thumb e-thumb"), "name": esc(p["name"]), "tag": esc(p["tagline"]),
+        "topic": esc(topic_name(cats, p["category"]))}
+
+
+INDEX_HEAD = ('<div class="index-head" aria-hidden="true"><span>No.</span><span>Date</span><span></span>'
+              '<span>Build</span><span>Topic</span></div>')
+
+
+def feature_html(p, cats, label=""):
+    """A build in the 'Start here' row."""
+    return ('<li class="feature"><a href="%(url)s">%(thumb)s<span class="f-meta">%(label)s<span>No. %(num)03d</span>'
+            '<time datetime="%(date)s">%(nice)s</time></span><span class="f-title">%(name)s</span>'
+            '<span class="f-tag">%(tag)s</span><span class="f-topic">%(topic)s</span></a></li>') % {
+        "url": esc(p["url"]), "thumb": thumb_html(p, "", "thumb f-thumb"),
+        "label": '<span class="f-label">%s</span>' % esc(label) if label else "", "num": p["number"],
+        "date": esc(p["date"]), "nice": esc(fmt_date(p["date"], True)), "name": esc(p["name"]),
+        "tag": esc(p["tagline"]), "topic": esc(topic_name(cats, p["category"]))}
+
+
+def event_html(p, cls="event"):
+    """The event a larger project was made for, with a winner badge when it won."""
+    if not p.get("event"):
+        return ""
+    text, badge = p["event"], ""
+    if p.get("winner"):
+        m = re.fullmatch(r"(.+?)\s*\(\s*winners?\s*\)", text, re.I)
+        if m:
+            text = m.group(1)
+        badge = '<span class="badge">Winner</span>'
+    return '<span class="%s"><span>%s</span>%s</span>' % (cls, esc(text), badge)
+
+
+def work_html(p, up=""):
+    """A larger project in a list."""
+    return ('<li class="work"><a href="%(up)s%(url)s">%(thumb)s<span class="w-body">%(event)s'
+            '<span class="w-title">%(name)s</span><span class="w-tag">%(tag)s</span>'
+            '<span class="w-meta"><time datetime="%(date)s">%(nice)s</time><span>%(stack)s</span></span></span></a></li>') % {
+        "up": up, "url": esc(p["url"]), "thumb": thumb_html(p, up, "thumb w-thumb"), "event": event_html(p, "event w-event"),
+        "name": esc(p["name"]), "tag": esc(p["tagline"]), "date": esc(p["date"]), "nice": esc(fmt_date(p["date"])),
+        "stack": esc(p["stack"])}
+
+
+def write_entry(out, p, newer, older, cats, config):
+    """The page for one daily build or larger project: tabs to try it, read how it works and the findings, and a tour."""
+    is_build = p["kind"] == "build"
     up = "../../"
     tabs, panels = [], []
 
@@ -571,25 +675,32 @@ def write_project(out, p, newer, older, cats, config):
         panels.append('<section class="tab-panel" role="tabpanel" id="panel-%s" aria-labelledby="tab-%s" tabindex="0">%s</section>' % (key, key, body))
 
     if p["app"]:
+        fine = ("Everything runs on your device with synthetic data. Nothing you enter is sent anywhere." if is_build
+                else "The app runs in your browser, served from this site.")
         add("try", "Try it", (
-            '<div class="wrap"><div class="window"><div class="window-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>'
-            '<span class="window-title">%(name)s <span>Running live in your browser</span></span>'
-            '<a class="window-link" href="%(app)s" target="_blank" rel="noopener">Full screen %(ext)s</a></div>'
+            '<div class="wrap"><div class="frame"><div class="frame-bar">'
+            '<span class="frame-title">%(name)s<span>, running in your browser</span></span>'
+            '<a class="frame-link" href="%(app)s" target="_blank" rel="noopener">Full screen %(ext)s</a></div>'
             '<iframe src="%(app)s" title="%(name)s: the interactive app" allow="clipboard-write; fullscreen"></iframe></div>'
-            '<p class="fine">Everything runs on your device with synthetic data. Nothing you enter is sent anywhere.</p></div>') % {
-                "app": esc(p["app"]), "name": esc(p["name"]), "ext": EXTERNAL})
-    facts = ('<aside class="facts"><dl>'
-             '<div><dt>Project</dt><dd>No. %03d</dd></div>'
-             '<div><dt>Published</dt><dd><time datetime="%s">%s</time></dd></div>'
-             '<div><dt>Topic</dt><dd>%s</dd></div>'
-             '<div><dt>Built with</dt><dd>%s</dd></div>%s</dl>'
-             '<details><summary>The whole project in one sentence</summary><p>%s</p></details></aside>') % (
-        p["number"], esc(p["date"]), esc(fmt_date(p["date"])), topic_html(cats, p["category"]), esc(p["stack"]),
-        ('<div><dt>Source code</dt><dd><a href="%s" target="_blank" rel="noopener">On GitHub %s</a></dd></div>' % (esc(p["code"]), EXTERNAL)) if p.get("code") else "",
-        esc(p["what"]))
-    add("how", "How it works", '<div class="wrap read-grid"><article class="prose">%s</article>%s</div>' % (p["_readme"], facts))
+            '<p class="fine">%(fine)s</p></div>') % {"app": esc(p["app"]), "name": esc(p["name"]), "ext": EXTERNAL, "fine": esc(fine)})
+
+    when = '<time datetime="%s">%s</time>' % (esc(p["date"]), esc(fmt_date(p["date"])))
+    if is_build:
+        topic = '<a href="%sindex.html#category=%s">%s</a>' % (up, esc(p["category"]), esc(topic_name(cats, p["category"])))
+        facts = [("Daily build", "No. %03d" % p["number"]), ("Published", when), ("Topic", topic)]
+    else:
+        facts = [("Project", '<a href="%sprojects.html">Larger project</a>' % up)]
+        if p.get("event"):
+            facts.append(("Event", event_html(p)))
+        facts.append(("Date", when))
+    facts.append(("Built with", esc(p["stack"])))
+    if p.get("code"):
+        facts.append(("Source code", '<a href="%s" target="_blank" rel="noopener">On GitHub %s</a>' % (esc(p["code"]), EXTERNAL)))
+    aside = ('<aside class="facts"><dl>%s</dl><details><summary>The whole project in one sentence</summary><p>%s</p></details></aside>') % (
+        "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (esc(k), v) for k, v in facts), esc(p["what"]))
+    add("how", "How it works", '<div class="wrap read-grid"><article class="prose">%s</article>%s</div>' % (p["_readme"], aside))
     if p["findings"]:
-        add("findings", "Findings", '<div class="wrap read-grid"><article class="prose">%s</article>%s</div>' % (p["_findings"], facts))
+        add("findings", "Findings", '<div class="wrap read-grid"><article class="prose">%s</article>%s</div>' % (p["_findings"], aside))
     if p["shots"]:
         steps = []
         n = len(p["shots"])
@@ -608,38 +719,51 @@ def write_project(out, p, newer, older, cats, config):
     if p["app"]:
         actions.append('<a class="btn primary" href="#try">Try it live %s</a>' % ARROW)
         actions.append('<a class="btn" href="%s" target="_blank" rel="noopener">Open full screen %s</a>' % (esc(p["app"]), EXTERNAL))
+    elif p["shots"]:
+        actions.append('<a class="btn primary" href="#tour">Take the tour %s</a>' % ARROW)
     if p["findings"]:
         actions.append('<a class="btn" href="#findings">Read the findings</a>')
     if p.get("code"):
         actions.append('<a class="btn" href="%s" target="_blank" rel="noopener">View the code %s</a>' % (esc(p["code"]), EXTERNAL))
-    head = ('<section class="p-hero" style="--c:%(color)s"><div class="wrap">'
-            '<nav class="crumbs" aria-label="Breadcrumb"><a href="%(up)sindex.html#archive">Projects</a><span aria-hidden="true">/</span><a href="%(up)sindex.html#category=%(cid)s">%(cat)s</a></nav>'
-            '<p class="p-meta"><span class="num">No. %(num)03d</span><time datetime="%(date)s">%(nice)s</time>%(topic)s</p>'
-            '<h1>%(name)s</h1><p class="lede">%(tag)s</p><div class="actions">%(actions)s</div></div></section>') % {
-        "up": up, "color": esc(cat_color(cats, p["category"])), "cid": esc(p["category"]), "cat": esc(cat["name"]), "num": p["number"], "date": esc(p["date"]),
-        "nice": esc(fmt_date(p["date"])), "topic": topic_html(cats, p["category"]), "name": esc(p["name"]),
-        "tag": esc(p["tagline"]), "actions": "".join(actions)}
-    nav = '<nav class="prev-next" aria-label="More projects">'
-    nav += ('<a class="older" href="%sprojects/%s/index.html"><span>Previous project</span>%s</a>' % (up, esc(older["slug"]), esc(older["name"]))) if older else "<span></span>"
-    nav += ('<a class="newer" href="%sprojects/%s/index.html"><span>Next project</span>%s</a>' % (up, esc(newer["slug"]), esc(newer["name"]))) if newer else "<span></span>"
+    if is_build:
+        crumbs = ('<a href="%sindex.html#archive">Daily builds</a><span aria-hidden="true">/</span>'
+                  '<a href="%sindex.html#category=%s">%s</a>') % (up, up, esc(p["category"]), esc(topic_name(cats, p["category"])))
+        meta = '<span class="p-kind">Daily build</span><span>No. %03d</span>%s' % (p["number"], when)
+        event = ""
+    else:
+        crumbs = '<a href="%sprojects.html">Projects</a>' % up
+        meta = '<span class="p-kind">Project</span>%s' % when
+        event = event_html(p, "event p-event")
+    head = ('<section class="page-head"><div class="wrap"><nav class="crumbs" aria-label="Breadcrumb">%(crumbs)s</nav>'
+            '%(event)s<h1>%(name)s</h1><p class="lede">%(tag)s</p><p class="p-meta">%(meta)s</p>'
+            '<div class="actions">%(actions)s</div></div></section>') % {
+        "crumbs": crumbs, "event": event, "name": esc(p["name"]), "tag": esc(p["tagline"]), "meta": meta, "actions": "".join(actions)}
+    word = "build" if is_build else "project"
+    nav = '<nav class="prev-next" aria-label="More %ss">' % word
+    nav += ('<a class="older" href="%s%s"><span>Previous %s</span>%s</a>' % (up, esc(older["url"]), word, esc(older["name"]))) if older else "<span></span>"
+    nav += ('<a class="newer" href="%s%s"><span>Next %s</span>%s</a>' % (up, esc(newer["url"]), word, esc(newer["name"]))) if newer else "<span></span>"
     nav += "</nav>"
+    note = config["projectNote"] if is_build else config.get("projectsNote", "")
     body = (head + '<div class="wrap tabs-row"><div class="tabs" role="tablist" aria-label="%s">%s</div></div>' % (esc(p["name"]), "".join(tabs)) +
-            "".join(panels) + '<div class="wrap"><p class="note">%s</p>%s</div>' % (esc(config["projectNote"]), nav) +
+            "".join(panels) + '<div class="wrap">%s%s</div>' % ('<p class="note">%s</p>' % esc(note) if note else "", nav) +
             '<script src="%sstatic/project.js"></script>' % up)
-    with open(os.path.join(out, "projects", p["slug"], "index.html"), "w", encoding="utf-8") as f:
-        f.write(page("%s | %s" % (p["name"], config["name"]), body, 2, p["tagline"], config, "projects"))
+    current = "builds" if is_build else "projects"
+    folder = os.path.join(out, os.path.dirname(p["url"]))
+    with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f:
+        f.write(page("%s | %s" % (p["name"], config["name"]), body, 2, p["tagline"], config, current))
     if p["findings"]:
-        fbody = ('<section class="p-hero"><div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="%(up)sindex.html#archive">Projects</a><span aria-hidden="true">/</span><a href="index.html">%(name)s</a></nav>'
+        fbody = ('<section class="page-head"><div class="wrap"><nav class="crumbs" aria-label="Breadcrumb">%(crumbs)s'
+                 '<span aria-hidden="true">/</span><a href="index.html">%(name)s</a></nav>'
                  '<h1>Findings</h1><p class="lede">%(name)s</p><div class="actions">%(app)s<a class="btn" href="index.html#how">How it works</a></div></div></section>'
                  '<div class="wrap read-grid single"><article class="prose">%(body)s</article></div>') % {
-            "up": up, "name": esc(p["name"]), "body": p["_findings"],
+            "crumbs": crumbs, "name": esc(p["name"]), "body": p["_findings"],
             "app": ('<a class="btn primary" href="index.html#try">Try it live %s</a>' % ARROW) if p["app"] else ""}
-        with open(os.path.join(out, "projects", p["slug"], "findings.html"), "w", encoding="utf-8") as f:
-            f.write(page("Findings: %s | %s" % (p["name"], config["name"]), fbody, 2, p["tagline"], config, "projects"))
+        with open(os.path.join(folder, "findings.html"), "w", encoding="utf-8") as f:
+            f.write(page("Findings: %s | %s" % (p["name"], config["name"]), fbody, 2, p["tagline"], config, current))
 
 
 def year_grid(projects, config, today=None):
-    """One square per day of the first year, shaded by how many projects that day has."""
+    """One square per day of the first year, shaded by how many daily builds that day has."""
     length = int(config.get("yearLength", 365))
     if not projects:
         return "", 0
@@ -659,140 +783,128 @@ def year_grid(projects, config, today=None):
             cls = "d future"
         else:
             cls = "d l%d" % (0 if n == 0 else 1 if n == 1 else 2 if n <= 3 else 3 if n <= 6 else 4)
-        label = "%s: %d project%s" % (fmt_date(d.isoformat()), n, "" if n == 1 else "s") if d <= today else ""
+        label = "%s: %d build%s" % (fmt_date(d.isoformat()), n, "" if n == 1 else "s") if d <= today else ""
         cells.append('<span class="%s"%s></span>' % (cls, ' title="%s"' % esc(label) if label else ""))
     total = sum(per_day.values())
     days_with = sum(1 for k in per_day if first.isoformat() <= k <= today.isoformat())
-    summary = "Year %d, day %d of %d: %d projects on %d days so far." % (year + 1, day_no, length, total, days_with)
+    summary = "Year %d, day %d of %d: %s on %s so far." % (year + 1, day_no, length, plural(total, "build"), plural(days_with, "day"))
     html_out = ('<figure class="year"><figcaption><span>Year %d</span><span>Day %d of %d</span></figcaption>'
                 '<div class="year-scroll"><div class="year-grid" role="img" aria-label="%s">%s</div></div>'
-                '<div class="year-legend" aria-hidden="true"><span>Fewer</span><i class="d l1"></i><i class="d l2"></i><i class="d l3"></i><i class="d l4"></i><span>More</span></div></figure>') % (
+                '<div class="year-legend" aria-hidden="true"><span>None</span><i class="d l0"></i><i class="d l1"></i><i class="d l2"></i>'
+                '<i class="d l3"></i><i class="d l4"></i><span>More</span></div></figure>') % (
         year + 1, day_no, length, esc(summary), "".join(cells))
     return html_out, day_no
 
 
-def wall_html(projects, rows=4, per_row=14):
-    """The moving wall of project covers at the top of the home page (decorative; the archive is the way in)."""
-    pool = [p for p in projects if p.get("cover")][:60]
-    if not pool:
-        return ""
-    out = []
-    for r in range(rows):
-        order = pool[r * 5 % len(pool):] + pool[:r * 5 % len(pool)]
-        row = (order * (per_row // len(order) + 1))[:max(per_row, len(order))]
-        tiles = "".join('<a class="tile" href="%s" tabindex="-1"><img src="%s" alt="" loading="%s" width="480" height="300"></a>' % (
-            esc(p["url"]), esc(p["cover"]), "eager" if r == 0 else "lazy") for p in row)
-        out.append('<div class="wall-row%s"><div class="wall-track">%s%s</div></div>' % (" rev" if r % 2 else "", tiles, tiles))
-    return '<div class="wall" aria-hidden="true"><div class="wall-tilt">%s</div></div>' % "".join(out)
+def section_head(hid, title, aside=""):
+    return '<div class="section-head"><h2 id="%s">%s</h2>%s</div>' % (hid, esc(title), aside)
 
 
-def write_index(out, projects, cats, config):
+def write_index(out, projects, larger, cats, config):
     counts = {}
     for p in projects:
         counts[p["category"]] = counts.get(p["category"], 0) + 1
     used = [c for c in cats.values() if counts.get(c["id"])]
     first = min((p["date"] for p in projects), default=None)
-    days = (datetime.date.today() - datetime.date.fromisoformat(first)).days + 1 if first else 0
     by_branch = {p["branch"]: p for p in projects}
     latest = projects[0] if projects else None
     featured = [by_branch[b] for b in config.get("featured", []) if b in by_branch and by_branch[b] is not latest][:3]
-    for p in projects[1:]:                      # top up with recent projects so the row is always full
+    for p in projects[1:]:                      # top up with recent builds so the row is always full
         if len(featured) >= 3:
             break
         if p not in featured:
             featured.append(p)
     grid, day_no = year_grid(projects, config)
     data = [{"n": p["number"], "date": p["date"], "name": p["name"], "tag": p["tagline"], "what": p["what"], "theme": p["theme"],
-             "cat": p["category"], "url": p["url"], "cover": p["cover"]} for p in projects]
+             "cat": p["category"], "url": p["url"], "thumb": p["thumb"]} for p in projects]
 
-    hero = ('<section class="hero"><div class="hero-bg" aria-hidden="true"></div><div class="wrap hero-copy">'
-            '<a class="pill" href="#archive"><span class="live" aria-hidden="true"></span>%(count)d projects so far<span class="pill-sep" aria-hidden="true"></span>a new one every day %(arrow)s</a>'
-            '<h1>%(title)s</h1><p class="lede">%(tag)s</p>'
-            '<div class="actions center"><a class="btn primary" href="#archive">Explore the projects %(arrow)s</a>%(latest)s</div></div>'
-            '%(wall)s</section>') % {
-        "count": len(projects), "arrow": ARROW, "title": title_html(config["title"]), "tag": esc(config["tagline"]),
-        "latest": ('<a class="btn ghost" href="%s">Try the latest: %s</a>' % (esc(latest["url"]), esc(latest["name"]))) if latest else "",
-        "wall": wall_html(projects)}
-    stats = ('<section class="stats-strip"><div class="wrap stats">'
-             '<div><span class="stat">%d</span><span class="stat-label">projects built</span></div>'
-             '<div><span class="stat">%d</span><span class="stat-label">topics covered</span></div>'
-             '<div><span class="stat">%d</span><span class="stat-label">%s since %s</span></div>'
-             '<div><span class="stat">0</span><span class="stat-label">installs needed to try one</span></div>'
-             '</div></section>') % (len(projects), len(used), days, "day" if days == 1 else "days", esc(fmt_date(first, True)) if first else "")
-
-    spot = ""
+    stats = [("Daily builds", str(len(projects))), ("Topics", str(len(used)))]
+    if first:
+        stats.append(("Started", esc(fmt_date(first, True))))
+    if day_no:
+        stats.append(("Day", "%d of %d" % (day_no, int(config.get("yearLength", 365)))))
+    if larger:
+        stats.append(("Larger projects", '<a href="projects.html">%d</a>' % len(larger)))
     if latest:
-        spot = ('<section class="section reveal" aria-labelledby="h-latest"><div class="wrap">'
-                '<div class="section-head"><div><p class="kicker">Latest</p><h2 id="h-latest">The newest project</h2></div></div>'
-                '<a class="spotlight" href="%(url)s" style="--c:%(color)s"><div class="spot-shot"><img src="%(cover)s" alt="" width="960" height="600"></div>'
-                '<div class="spot-body"><p class="card-meta"><span class="num">No. %(num)03d</span><time datetime="%(date)s">%(nice)s</time></p>'
-                '<h3>%(name)s</h3><p class="spot-tag">%(tag)s</p>%(topic)s<span class="btn primary small">Try it live %(arrow)s</span></div></a>'
-                '</div></section>') % {
-            "url": esc(latest["url"]), "color": esc(cat_color(cats, latest["category"])), "cover": esc(latest["cover"] or ""),
-            "num": latest["number"], "date": esc(latest["date"]), "nice": esc(fmt_date(latest["date"])), "name": esc(latest["name"]),
-            "tag": esc(latest["tagline"]), "topic": topic_html(cats, latest["category"]), "arrow": ARROW}
-    feat = ""
-    if featured:
-        feat = ('<section class="section reveal" aria-labelledby="h-feat"><div class="wrap"><div class="section-head"><div><p class="kicker">Start here</p>'
-                '<h2 id="h-feat">A few favourites</h2></div></div><div class="grid feat">%s</div></div></section>') % "".join(card_html(p, cats) for p in featured)
-    tiles = "".join(('<a class="topic-tile" href="#category=%s" style="--c:%s"><span class="tt-count">%d</span>'
-                     '<span class="tt-name">%s</span><span class="tt-blurb">%s</span></a>') % (
-        esc(c["id"]), esc(c.get("color", "#64748b")), counts[c["id"]], esc(c["name"]), esc(c.get("blurb", ""))) for c in used)
-    topics = ('<section class="section reveal" aria-labelledby="h-topics"><div class="wrap"><div class="section-head"><div><p class="kicker">Topics</p>'
-              '<h2 id="h-topics">What the projects are about</h2></div><p class="head-note">From why AI stalls at the pilot stage to markets, retail and carbon.</p></div>'
-              '<div class="topic-grid">%s</div></div></section>') % tiles
+        stats.append(("Latest", '<a href="%s">%s</a>' % (esc(latest["url"]), esc(latest["name"]))))
+    intro = ('<section class="intro"><div class="wrap"><h1>%s</h1><p class="lede">%s</p><dl class="stats">%s</dl></div></section>') % (
+        esc(config["title"]), esc(config["tagline"]), "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (esc(k), v) for k, v in stats))
 
-    chips = '<button type="button" class="chip" data-cat="" aria-pressed="true">All <span>%d</span></button>' % len(projects)
-    chips += "".join('<button type="button" class="chip" data-cat="%s" aria-pressed="false"><span class="dot" style="--c:%s"></span>%s <span>%d</span></button>' % (
-        esc(c["id"]), esc(c.get("color", "#64748b")), esc(c["name"]), counts[c["id"]]) for c in used)
-    archive = ('<section class="section archive" id="archive" aria-labelledby="h-arch"><div class="wrap">'
-               '<div class="section-head"><div><p class="kicker">Archive</p><h2 id="h-arch">Every project</h2></div>'
-               '<p class="count" id="count" role="status" aria-live="polite">%d projects</p></div>'
-               '<div class="filters"><label class="search">%s<span class="sr-only">Search projects</span>'
-               '<input type="search" id="q" placeholder="Search projects, for example forecasting or AI Act" autocomplete="off"></label>'
-               '<label class="select"><span class="sr-only">Sort</span><select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">A to Z</option></select></label>'
-               '<div class="view" role="group" aria-label="Layout"><button type="button" id="view-grid" aria-pressed="true">Grid</button><button type="button" id="view-list" aria-pressed="false">List</button></div></div>'
-               '<div class="chips" role="group" aria-label="Filter by topic">%s</div>'
+    start = ""
+    if latest:
+        items = feature_html(latest, cats, "Newest") + "".join(feature_html(p, cats) for p in featured)
+        start = ('<section class="section" aria-labelledby="h-start"><div class="wrap">%s<ol class="features">%s</ol></div></section>') % (
+            section_head("h-start", "Start here", '<p class="head-note">The newest build and a few favourites.</p>'), items)
+    works = ""
+    if larger:
+        works = ('<section class="section" aria-labelledby="h-larger"><div class="wrap">%s<ol class="works">%s</ol></div></section>') % (
+            section_head("h-larger", "Larger projects", '<a class="text-link" href="projects.html">All projects %s</a>' % ARROW),
+            "".join(work_html(p) for p in larger[:3]))
+
+    options = '<option value="">All topics (%d)</option>' % len(projects)
+    options += "".join('<option value="%s">%s (%d)</option>' % (esc(c["id"]), esc(c["name"]), counts[c["id"]]) for c in used)
+    archive = ('<section class="section" id="archive" aria-labelledby="h-index"><div class="wrap">%(head)s'
+               '<div class="filters"><label class="search">%(search)s<span class="sr-only">Search the builds</span>'
+               '<input type="search" id="q" placeholder="Search, for example forecasting or AI Act" autocomplete="off"></label>'
+               '<label class="select"><span class="sr-only">Topic</span><select id="topic">%(options)s</select></label>'
+               '<label class="select"><span class="sr-only">Sort</span><select id="sort"><option value="new">Newest first</option>'
+               '<option value="old">Oldest first</option><option value="az">A to Z</option></select></label>'
+               '<div class="view" role="group" aria-label="Layout"><button type="button" id="view-list" aria-pressed="true">List</button>'
+               '<button type="button" id="view-grid" aria-pressed="false">Grid</button></div></div>'
                '<p class="cat-blurb" id="cat-blurb"></p>'
-               '<div class="grid" id="grid">%s</div>'
-               '<p class="empty" id="empty" hidden>No projects match. Try another word or topic.</p>'
-               '<div class="more"><button type="button" class="btn ghost" id="more" hidden>Show more</button></div>'
-               '<noscript><p><a href="archive.html">See every project in the archive</a>.</p></noscript>'
-               '</div></section>') % (len(projects), SEARCH, chips, "".join(card_html(p, cats) for p in projects[:24]))
-    challenge = ('<section class="section reveal" aria-labelledby="h-chal"><div class="wrap challenge"><div class="chal-copy"><p class="kicker">The challenge</p>'
-                 '<h2 id="h-chal">One project a day, for a year</h2><p>%s</p><p><a class="text-link" href="about.html">How I make them %s</a></p></div>%s</div></section>') % (
-        esc(config["how"]), ARROW, grid)
-    cat_data = {c["id"]: {"name": c["name"], "blurb": c.get("blurb", ""), "color": c.get("color", "#64748b")} for c in used}
+               '<div class="index" id="index">%(ihead)s<ol class="entries" id="grid" data-page="%(page)d">%(rows)s</ol></div>'
+               '<p class="empty" id="empty" hidden>No builds match. Try another word or topic.</p>'
+               '<div class="more"><button type="button" class="btn" id="more" hidden>Show more</button></div>'
+               '<noscript><p class="more"><a class="text-link" href="archive.html">See every build, month by month</a></p></noscript>'
+               '</div></section>') % {
+        "head": section_head("h-index", "Every daily build", '<p class="count" id="count" role="status" aria-live="polite">%s</p>' % plural(len(projects), "build")),
+        "search": SEARCH, "options": options, "ihead": INDEX_HEAD, "page": INDEX_PAGE,
+        "rows": "".join(entry_html(p, cats) for p in projects[:INDEX_PAGE])}
+    topic_rows = "".join('<li><a href="#category=%s"><span>%s</span><span class="n">%d</span></a></li>' % (
+        esc(c["id"]), esc(c["name"]), counts[c["id"]]) for c in used)
+    topics = ('<section class="section" aria-labelledby="h-topics"><div class="wrap">%s<ul class="topic-index">%s</ul></div></section>') % (
+        section_head("h-topics", "Topics", '<p class="head-note">Pick one to filter the list above.</p>'), topic_rows)
+    challenge = ('<section class="section" aria-labelledby="h-chal"><div class="wrap">%s<div class="challenge"><div class="chal-copy"><p>%s</p>'
+                 '<p><a class="text-link" href="about.html">How I make them %s</a></p></div>%s</div></div></section>') % (
+        section_head("h-chal", "One a day, for a year"), esc(config["how"]), ARROW, grid)
+    cat_data = {c["id"]: {"name": c["name"], "blurb": c.get("blurb", "")} for c in cats.values()}
     script = ('<script type="application/json" id="data">%s</script><script type="application/json" id="cats">%s</script>'
               '<script src="static/site.js"></script>') % (json.dumps(data).replace("</", "<\\/"), json.dumps(cat_data).replace("</", "<\\/"))
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
-        f.write(page("%s: %s" % (config["name"], config["title"]), hero + stats + spot + feat + topics + archive + challenge + script,
-                     0, config["tagline"], config, "projects"))
+        f.write(page("%s: %s" % (config["name"], config["title"]), intro + start + works + archive + topics + challenge + script,
+                     0, config["tagline"], config, "builds"))
 
 
-def title_html(title):
-    """Highlight the last two words of the headline (\"every day\") with the accent gradient."""
-    words = title.split()
-    if len(words) < 3:
-        return esc(title)
-    return '%s <span class="grad">%s</span>' % (esc(" ".join(words[:-2])), esc(" ".join(words[-2:])))
+def write_projects(out, larger, config):
+    """The Projects page: larger projects and hackathon entries, kept apart from the daily builds."""
+    if larger:
+        listing = '<ol class="works">%s</ol>' % "".join(work_html(p) for p in larger)
+    else:
+        listing = '<p class="empty-note">%s</p>' % esc(config.get("projectsEmpty", "Larger projects and hackathon work will appear here."))
+    body = ('<section class="page-head"><div class="wrap"><h1>Projects</h1><p class="lede">%s</p></div></section>'
+            '<div class="wrap"><div class="listing">%s</div></div>') % (esc(config.get("projectsIntro", "")), listing)
+    with open(os.path.join(out, "projects.html"), "w", encoding="utf-8") as f:
+        f.write(page("Projects | %s" % config["name"], body, 0, config.get("projectsIntro") or config["tagline"], config, "projects"))
 
 
 def write_archive(out, projects, cats, config):
     months = {}
     for p in projects:
         months.setdefault(p["date"][:7], []).append(p)
-    parts = ['<section class="p-hero"><div class="wrap"><h1>Archive</h1><p class="lede">Every project, month by month. %d so far.</p></div></section><div class="wrap">' % len(projects)]
-    for m in sorted(months, reverse=True):
+    order = sorted(months, reverse=True)
+    jump = "".join('<li><a href="#m-%s">%s</a> <span>%d</span></li>' % (
+        esc(m), esc(datetime.date.fromisoformat(m + "-01").strftime("%B %Y")), len(months[m])) for m in order)
+    parts = ['<section class="page-head"><div class="wrap"><h1>By month</h1><p class="lede">Every daily build, month by month. %d so far.</p>'
+             '<ul class="jump" aria-label="Months">%s</ul></div></section><div class="wrap">' % (len(projects), jump)]
+    for m in order:
         d = datetime.date.fromisoformat(m + "-01")
-        parts.append('<section class="month" id="m-%s"><h2>%s <span>%d projects</span></h2><ol class="rows">' % (esc(m), esc(d.strftime("%B %Y")), len(months[m])))
-        for p in months[m]:
-            parts.append('<li><a class="row" href="%s"><span class="num">No. %03d</span><span class="row-main"><strong>%s</strong><span>%s</span></span>%s<time datetime="%s">%s</time></a></li>' % (
-                esc(p["url"]), p["number"], esc(p["name"]), esc(p["tagline"]), topic_html(cats, p["category"]), esc(p["date"]), esc(fmt_date(p["date"], True))))
-        parts.append("</ol></section>")
+        n = len(months[m])
+        parts.append('<section class="month section" id="m-%s" aria-labelledby="h-%s">%s<div class="index">%s<ol class="entries">%s</ol></div></section>' % (
+            esc(m), esc(m), section_head("h-" + esc(m), d.strftime("%B %Y"), '<p class="count">%s</p>' % plural(n, "build")),
+            INDEX_HEAD, "".join(entry_html(p, cats) for p in months[m])))
     parts.append("</div>")
     with open(os.path.join(out, "archive.html"), "w", encoding="utf-8") as f:
-        f.write(page("Archive | %s" % config["name"], "".join(parts), 0, config["tagline"], config, "archive"))
+        f.write(page("By month | %s" % config["name"], "".join(parts), 0, config["tagline"], config, "archive"))
 
 
 def write_about(out, projects, cats, config):
@@ -800,9 +912,9 @@ def write_about(out, projects, cats, config):
     counts = {}
     for p in projects:
         counts[p["category"]] = counts.get(p["category"], 0) + 1
-    topics = "".join('<li><a href="index.html#category=%s">%s</a><span>%d</span></li>' % (esc(c["id"]), topic_html(cats, c["id"]), counts[c["id"]])
+    topics = "".join('<li><a href="index.html#category=%s">%s</a><span>%d</span></li>' % (esc(c["id"]), esc(c["name"]), counts[c["id"]])
                      for c in cats.values() if counts.get(c["id"]))
-    body = ('<section class="p-hero"><div class="wrap"><h1>About</h1><p class="lede">%s</p></div></section>'
+    body = ('<section class="page-head"><div class="wrap"><h1>About</h1><p class="lede">%s</p></div></section>'
             '<div class="wrap read-grid"><article class="prose">%s<h2>How I make them</h2><p>%s</p></article>'
             '<aside class="facts"><h2 class="facts-title">Topics so far</h2><ul class="topic-list">%s</ul></aside></div>') % (
         esc(config["tagline"]), paras, esc(config["how"]), topics)
@@ -818,14 +930,14 @@ def main(argv=None):
     config = load_config()
     if args.cache:
         os.makedirs(args.cache, exist_ok=True)
-    projects, skipped = build(os.path.abspath(args.out), config, os.path.abspath(args.cache) if args.cache else None)
+    projects, skipped, larger = build(os.path.abspath(args.out), config, os.path.abspath(args.cache) if args.cache else None)
     size = site_size(args.out)
-    print("Built %d project pages into %s (%.1f MB)" % (len(projects), args.out, size / 1e6))
+    print("Built %d daily build pages and %d project pages into %s (%.1f MB)" % (len(projects), len(larger), args.out, size / 1e6))
     if size > WARN_SITE_BYTES:
         print("Warning: the site is %.0f MB; GitHub Pages sites should stay under 1 GB. "
               "Lower MAX_IMAGE_WIDTH or publish fewer screenshots." % (size / 1e6), file=sys.stderr)
-    for b in skipped:
-        print("Skipped %s: the branch was not found (fetch the build branches first)" % b, file=sys.stderr)
+    for branch, why in skipped:
+        print("Skipped %s: %s" % (branch, why), file=sys.stderr)
     return 0
 
 

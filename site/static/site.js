@@ -1,24 +1,25 @@
-// Search, topic filter, sort, grid or list view and "show more" for the project archive.
+// Search, topic filter, sort, list or grid view and "show more" for the index of daily builds.
 (function () {
   'use strict';
   var dataEl = document.getElementById('data');
   if (!dataEl) return;
-  var projects = JSON.parse(dataEl.textContent);
+  var builds = JSON.parse(dataEl.textContent);
   var cats = JSON.parse(document.getElementById('cats').textContent);
-  var grid = document.getElementById('grid');
+  var index = document.getElementById('index');
+  var list = document.getElementById('grid');
   var count = document.getElementById('count');
   var empty = document.getElementById('empty');
   var more = document.getElementById('more');
   var q = document.getElementById('q');
+  var topic = document.getElementById('topic');
   var sort = document.getElementById('sort');
   var blurb = document.getElementById('cat-blurb');
-  var viewGrid = document.getElementById('view-grid');
   var viewList = document.getElementById('view-list');
-  var chips = Array.prototype.slice.call(document.querySelectorAll('.chip'));
-  var PAGE = 24;
-  var state = { q: '', cat: '', sort: 'new', shown: PAGE, view: 'grid' };
+  var viewGrid = document.getElementById('view-grid');
+  var PAGE = Number(list.getAttribute('data-page')) || 50;
+  var state = { q: '', cat: '', sort: 'new', shown: PAGE, view: 'list' };
 
-  try { if (localStorage.getItem('view') === 'list') state.view = 'list'; } catch (e) { /* storage may be blocked */ }
+  try { if (localStorage.getItem('index-view') === 'grid') state.view = 'grid'; } catch (e) { /* storage may be blocked */ }
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -32,47 +33,46 @@
     return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + ' ' + p[0];
   }
   function pad(n) { return ('00' + n).slice(-3); }
+  function topicName(id) { return cats[id] ? cats[id].name : 'Other'; }
 
-  // Mirrors card_html() in site/build_site.py.
-  function card(p) {
-    var cat = cats[p.cat] || { name: 'Other', color: '#64748b' };
-    var shot = p.cover ? '<img src="' + esc(p.cover) + '" alt="" loading="lazy" width="960" height="600">'
-      : '<span class="no-shot" aria-hidden="true">' + esc(p.name.charAt(0)) + '</span>';
-    return '<article class="card" style="--c:' + esc(cat.color) + '"><a class="card-link" href="' + esc(p.url) + '">' +
-      '<div class="shot" style="--c:' + esc(cat.color) + '">' + shot + '</div><div class="card-body">' +
-      '<p class="card-meta"><span class="num">No. ' + pad(p.n) + '</span><time datetime="' + esc(p.date) + '">' + esc(shortDate(p.date)) + '</time></p>' +
-      '<h3>' + esc(p.name) + '</h3><p class="tag">' + esc(p.tag) + '</p>' +
-      '<span class="topic"><span class="dot" style="--c:' + esc(cat.color) + '"></span>' + esc(cat.name) + '</span></div></a></article>';
+  // Mirrors entry_html() in site/build_site.py.
+  function entry(p) {
+    var thumb = p.thumb ? '<span class="thumb e-thumb"><img src="' + esc(p.thumb) + '" alt="" loading="lazy" width="640" height="400"></span>'
+      : '<span class="thumb e-thumb blank" aria-hidden="true"></span>';
+    return '<li class="entry"><a href="' + esc(p.url) + '"><span class="e-num"><span class="sr-only">No. </span>' + pad(p.n) + '</span>' +
+      '<time class="e-date" datetime="' + esc(p.date) + '">' + esc(shortDate(p.date)) + '</time>' + thumb +
+      '<span class="e-main"><span class="e-title">' + esc(p.name) + '</span><span class="e-tag">' + esc(p.tag) + '</span></span>' +
+      '<span class="e-topic">' + esc(topicName(p.cat)) + '</span></a></li>';
   }
 
-  // Every word must appear somewhere in the project's name, hook, summary, theme or topic.
+  // Every word must appear somewhere in the build's name, hook, summary, theme or topic.
   function matches(p, words) {
     if (!words.length) return true;
-    var cat = cats[p.cat] ? cats[p.cat].name : '';
-    var hay = (p.name + ' ' + p.tag + ' ' + p.what + ' ' + p.theme + ' ' + cat + ' no. ' + pad(p.n)).toLowerCase();
+    var hay = (p.name + ' ' + p.tag + ' ' + p.what + ' ' + p.theme + ' ' + topicName(p.cat) + ' no. ' + pad(p.n)).toLowerCase();
     return words.every(function (w) { return hay.indexOf(w) >= 0; });
   }
 
   function filtered() {
     var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    var list = projects.filter(function (p) { return (!state.cat || p.cat === state.cat) && matches(p, words); });
-    if (state.sort === 'old') list = list.slice().reverse();
-    else if (state.sort === 'az') list = list.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'en-GB'); });
-    return list;
+    var out = builds.filter(function (p) { return (!state.cat || p.cat === state.cat) && matches(p, words); });
+    if (state.sort === 'old') out = out.slice().reverse();
+    else if (state.sort === 'az') out = out.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'en-GB'); });
+    return out;
   }
 
   function render() {
-    var list = filtered();
-    grid.innerHTML = list.slice(0, state.shown).map(card).join('');
-    grid.classList.toggle('list', state.view === 'list');
-    viewGrid.setAttribute('aria-pressed', String(state.view === 'grid'));
+    var found = filtered();
+    list.innerHTML = found.slice(0, state.shown).map(entry).join('');
+    index.classList.toggle('grid', state.view === 'grid');
     viewList.setAttribute('aria-pressed', String(state.view === 'list'));
-    var n = list.length;
-    count.textContent = n === projects.length ? n + ' projects' : n + ' of ' + projects.length + ' projects';
+    viewGrid.setAttribute('aria-pressed', String(state.view === 'grid'));
+    var n = found.length;
+    var total = builds.length + (builds.length === 1 ? ' build' : ' builds');
+    count.textContent = n === builds.length ? total : n + ' of ' + total;
     empty.hidden = n > 0;
     more.hidden = n <= state.shown;
     more.textContent = 'Show more (' + Math.max(0, n - state.shown) + ' more)';
-    chips.forEach(function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-cat') === state.cat)); });
+    topic.value = state.cat;
     blurb.textContent = state.cat && cats[state.cat] ? cats[state.cat].blurb : '';
   }
 
@@ -103,14 +103,12 @@
     clearTimeout(timer);
     timer = setTimeout(function () { state.q = q.value.trim(); state.shown = PAGE; render(); writeHash(); }, 120);
   });
+  topic.addEventListener('change', function () { state.cat = topic.value; state.shown = PAGE; render(); writeHash(); });
   sort.addEventListener('change', function () { state.sort = sort.value; state.shown = PAGE; render(); writeHash(); });
-  chips.forEach(function (c) {
-    c.addEventListener('click', function () { state.cat = c.getAttribute('data-cat'); state.shown = PAGE; render(); writeHash(); });
-  });
-  [viewGrid, viewList].forEach(function (b) {
+  [viewList, viewGrid].forEach(function (b) {
     b.addEventListener('click', function () {
-      state.view = b === viewList ? 'list' : 'grid';
-      try { localStorage.setItem('view', state.view); } catch (e) { /* storage may be blocked */ }
+      state.view = b === viewGrid ? 'grid' : 'list';
+      try { localStorage.setItem('index-view', state.view); } catch (e) { /* storage may be blocked */ }
       render();
     });
   });
@@ -118,7 +116,7 @@
     var before = state.shown;
     state.shown += PAGE;
     render();
-    var next = grid.children[before];
+    var next = list.children[before];
     if (next) { var link = next.querySelector('a'); if (link) link.focus(); }
   });
 
@@ -133,7 +131,7 @@
     }
     return false;
   }
-  // Topic tiles higher up the page link to #category=..., so follow the address as it changes.
+  // The topic list further down links to #category=..., so follow the address as it changes.
   window.addEventListener('hashchange', applyHash);
   if (!applyHash()) render();
 })();

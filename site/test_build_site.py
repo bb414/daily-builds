@@ -9,10 +9,12 @@ import html
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -42,6 +44,220 @@ class Table(unittest.TestCase):
         self.assertGreater(len(rows), 10)
         self.assertTrue(all(r["branch"].startswith("build/") for r in rows))
         self.assertTrue(all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["date"]) for r in rows))
+
+
+TWO_TABLES = "\n".join([
+    "# Index",
+    "",
+    "## Projects",
+    "",
+    "| Date | Project | What it does | Theme | Stack | Branch |",
+    "|------|---------|--------------|-------|-------|--------|",
+    "| 2026-12-01 | One | Does one thing | Markets and trading | Offline HTML/JavaScript app | [build/2026-12-01-one](https://x) |",
+    "",
+    "## Larger projects and hackathons",
+    "",
+    "| Date | Project | What it does | Event | Stack | Branch |",
+    "|------|---------|--------------|-------|-------|--------|",
+    "| 2026-03-14 | Test Rig | Checks | things | Example hackathon (winner) | HTML, Python | [project/test-rig](https://x) |",
+    "| 2026-02-01 | Plain | Does a plain thing | Example meetup | Python | [project/plain](https://x) |",
+    "",
+])
+
+
+class ProjectsTable(unittest.TestCase):
+    def test_reads_the_larger_projects_table_on_its_own(self):
+        rows = B.parse_projects_table(TWO_TABLES)
+        self.assertEqual([r["branch"] for r in rows], ["project/test-rig", "project/plain"])
+        self.assertEqual(rows[0]["event"], "Example hackathon (winner)")
+        self.assertEqual(rows[0]["stack"], "HTML, Python")
+        self.assertEqual(rows[0]["what"], "Checks | things")  # a stray | stays in the description
+        self.assertEqual(rows[1]["date"], "2026-02-01")
+
+    def test_daily_builds_ignore_the_larger_projects_table(self):
+        rows = B.parse_table(TWO_TABLES)
+        self.assertEqual([r["branch"] for r in rows], ["build/2026-12-01-one"])
+
+    def test_an_empty_table_has_no_rows(self):
+        readme = TWO_TABLES.split("| 2026-03-14")[0]
+        self.assertEqual(B.parse_projects_table(readme), [])
+        self.assertEqual(len(B.parse_table(readme)), 1)
+
+    def test_the_real_index_has_the_larger_projects_table(self):
+        with open(os.path.join(B.ROOT, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("## Larger projects and hackathons\n", readme)
+        tables = [t for t in B.read_tables(readme) if t["heading"] == "Larger projects and hackathons"]
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(tables[0]["columns"], ["date", "project", "what it does", "event", "stack", "branch"])
+        rows = B.parse_projects_table(readme)
+        self.assertTrue(all(r["branch"].startswith("project/") and B.valid_date(r["date"]) for r in rows))
+        self.assertGreater(len(B.parse_table(readme)), 10)
+
+    def test_empty_projects_page_says_what_will_appear(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            B.write_projects(tmp, [], CONFIG)
+            with open(os.path.join(tmp, "projects.html"), encoding="utf-8") as f:
+                text = f.read()
+        self.assertIn("Larger projects and hackathon work will appear here.", text)
+        self.assertIn('<a href="projects.html" aria-current="page">Projects</a>', text)
+
+
+def png(width, height, rgb=(184, 50, 26)):
+    """A small solid-colour PNG, so the fixture needs no image library."""
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+# A throwaway repository for the tests below: one daily build and two larger
+# projects (one with an app, one without), invented for the test only.
+FIXTURE_BRANCHES = {
+    "build/2026-01-02-fake-build": {
+        "README.md": b"# Fake build\n\n**What does a fake build do?**\n\nIt stands in for a daily build.\n\n![First screen](docs/a.png)\n",
+        "app/index.html": b"<!DOCTYPE html><title>Fake build</title><p>App</p>",
+        "docs/a.png": png(40, 25),
+    },
+    "project/test-rig": {
+        "README.md": (b"# Test Rig\n\n**What does a test rig check?**\n\nIt stands in for a larger project. "
+                      b"See [the findings](FINDINGS.md).\n\n![The first screen](docs/1-first.png)\n\n![The second screen](docs/2-second.png)\n"),
+        "FINDINGS.md": b"# Findings\n\nThe fixture builds.\n",
+        "app/index.html": b"<!DOCTYPE html><title>Test Rig</title><p>App</p>",
+        "docs/1-first.png": png(40, 25),
+        "docs/2-second.png": png(40, 25, (20, 20, 20)),
+        "src/rig.py": b"print('source code is linked, not copied')\n",
+    },
+    "project/paper-only": {
+        "README.md": b"# Paper only\n\nA larger project with screenshots but no app to run.\n\n![Overview](docs/overview.png)\n",
+        "docs/overview.png": png(25, 60),
+    },
+}
+FIXTURE_README = "\n".join([
+    "# Fixture",
+    "",
+    "| Date | Project | What it does | Theme | Stack | Branch |",
+    "|------|---------|--------------|-------|-------|--------|",
+    "| 2026-01-02 | Fake build | Stands in for a daily build | Markets and trading | Offline HTML/JavaScript app | [build/2026-01-02-fake-build](https://x) |",
+    "",
+    "## Larger projects and hackathons",
+    "",
+    "| Date | Project | What it does | Event | Stack | Branch |",
+    "|------|---------|--------------|-------|-------|--------|",
+    "| 2026-01-20 | Test Rig | Stands in for a larger project | Example hackathon (winner) | HTML, Python | [project/test-rig](https://x) |",
+    "| 2026-01-10 | Paper only | Stands in for a project without an app | Example meetup | Python | [project/paper-only](https://x) |",
+    "",
+])
+
+
+def make_fixture_repo(root):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
+                       cwd=root, check=True, capture_output=True)
+
+    def write(files):
+        for path, data in files.items():
+            full = os.path.join(root, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "wb") as f:
+                f.write(data)
+
+    git("init", "-q")
+    git("checkout", "-q", "-b", "main")
+    write({"README.md": FIXTURE_README.encode("utf-8")})
+    git("add", "-A")
+    git("commit", "-q", "-m", "Index")
+    for branch, files in FIXTURE_BRANCHES.items():
+        git("checkout", "-q", "-b", branch, "main")
+        write(files)
+        git("add", "-A")
+        git("commit", "-q", "-m", branch)
+    git("checkout", "-q", "main")
+
+
+class LargerProjects(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        repo = os.path.join(cls.tmp.name, "repo")
+        os.makedirs(repo)
+        make_fixture_repo(repo)
+        cls.out = os.path.join(cls.tmp.name, "site")
+        saved = B.ROOT
+        B.ROOT = repo
+        try:
+            cls.projects, cls.skipped, cls.larger = B.build(cls.out, CONFIG)
+        finally:
+            B.ROOT = saved
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def read(self, *path):
+        with open(os.path.join(self.out, *path), encoding="utf-8") as f:
+            return f.read()
+
+    def test_larger_projects_are_read_from_their_branches(self):
+        self.assertEqual(self.skipped, [])
+        self.assertEqual([p["name"] for p in self.larger], ["Test Rig", "Paper only"])
+        rig, paper = self.larger
+        self.assertEqual(rig["url"], "project/test-rig/index.html")
+        self.assertEqual(rig["app"], "app/index.html")
+        self.assertTrue(rig["findings"])
+        self.assertTrue(rig["winner"])
+        self.assertEqual(rig["event"], "Example hackathon (winner)")
+        self.assertEqual([s[0] for s in rig["shots"]], ["docs/1-first.png", "docs/2-second.png"])
+        self.assertIsNone(paper["app"])
+        self.assertFalse(paper["winner"])
+        self.assertFalse(os.path.exists(os.path.join(self.out, "project", "test-rig", "src", "rig.py")))
+
+    def test_project_page_has_the_build_layout_labelled_as_a_project(self):
+        text = self.read("project", "test-rig", "index.html")
+        for tab in ("try", "how", "findings", "tour"):
+            self.assertIn('id="tab-%s"' % tab, text)
+        self.assertRegex(text, r'<iframe src="app/index\.html" title="Test Rig: the interactive app"')
+        self.assertIn('<span class="p-kind">Project</span>', text)
+        self.assertIn('<span class="event p-event"><span>Example hackathon</span><span class="badge">Winner</span></span>', text)
+        self.assertIn('<a href="../../projects.html" aria-current="page">Projects</a>', text)
+        self.assertNotIn('<span class="p-kind">Daily build</span>', text)
+        self.assertNotIn("<dt>Daily build</dt>", text)
+        self.assertNotIn("No. ", text)
+        self.assertIn("https://github.com/bb414/daily-builds/tree/project/test-rig", text)
+        self.assertTrue(os.path.exists(os.path.join(self.out, "project", "test-rig", "findings.html")))
+
+    def test_project_without_an_app_gets_the_tour(self):
+        text = self.read("project", "paper-only", "index.html")
+        self.assertNotIn('id="tab-try"', text)
+        self.assertIn('id="tab-tour"', text)
+        self.assertIn(">Tour</button>", text)
+        self.assertNotIn('class="badge"', text)
+
+    def test_projects_page_lists_them_newest_first_with_events(self):
+        text = self.read("projects.html")
+        self.assertLess(text.index("Test Rig"), text.index("Paper only"))
+        self.assertEqual(text.count('<span class="badge">Winner</span>'), 1)
+        self.assertIn("Example meetup", text)
+        self.assertNotIn("will appear here", text)
+
+    def test_daily_count_numbering_and_calendar_leave_projects_out(self):
+        self.assertEqual([(p["name"], p["number"]) for p in self.projects], [("Fake build", 1)])
+        home = self.read("index.html")
+        data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', home, re.S).group(1))
+        self.assertEqual([d["name"] for d in data], ["Fake build"])
+        self.assertIn('<dt>Daily builds</dt><dd>1</dd>', home)
+        self.assertIn(": 1 build on 1 day so far.", home)
+        self.assertNotIn("Test Rig", self.read("archive.html"))
+        with open(os.path.join(self.out, "projects.json"), encoding="utf-8") as f:
+            listed = json.load(f)
+        self.assertEqual(len(listed["projects"]), 1)
+        self.assertEqual([p["slug"] for p in listed["larger"]], ["test-rig", "paper-only"])
+        self.assertTrue(all("number" not in p for p in listed["larger"]))
+
+    def test_every_internal_link_and_image_resolves(self):
+        check_links(self, self.out)
 
 
 class Categories(unittest.TestCase):
@@ -117,6 +333,29 @@ class Markdown(unittest.TestCase):
         self.assertNotIn("missing.png", out)
 
 
+def site_pages(out):
+    """Every page the site itself writes (not the apps or example outputs it publishes)."""
+    for folder, _dirs, files in os.walk(out):
+        for name in files:
+            path = os.path.join(folder, name).replace(os.sep, "/")
+            if name.endswith(".html") and "/app/" not in path and "/examples/" not in path:
+                yield os.path.join(folder, name)
+
+
+def check_links(test, out):
+    for page in site_pages(out):
+        with open(page, encoding="utf-8") as f:
+            text = f.read()
+        for attr, target in re.findall(r'(href|src)="([^"]+)"', text):
+            target = html.unescape(target)
+            if target.startswith(("#", "mailto:")) or re.match(r"https?://", target):
+                continue
+            path = target.split("#", 1)[0].split("?", 1)[0]
+            full = os.path.normpath(os.path.join(os.path.dirname(page), path))
+            test.assertTrue(os.path.exists(full), "%s: %s %s" % (os.path.relpath(page, out), attr, target))
+        test.assertNotIn("\u2014", text, os.path.relpath(page, out))
+
+
 def have_build_branches():
     try:
         out = subprocess.run(["git", "branch", "-r", "--list", "origin/build/*"], cwd=B.ROOT, capture_output=True, text=True, check=True).stdout
@@ -131,17 +370,11 @@ class FullBuild(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.out = os.path.join(cls.tmp.name, "site")
-        cls.projects, cls.skipped = B.build(cls.out, CONFIG)
+        cls.projects, cls.skipped, cls.larger = B.build(cls.out, CONFIG)
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
-
-    def pages(self):
-        for folder, _dirs, files in os.walk(self.out):
-            for name in files:
-                if name.endswith(".html") and "/app/" not in os.path.join(folder, name).replace(os.sep, "/") and "/examples/" not in folder.replace(os.sep, "/"):
-                    yield os.path.join(folder, name)
 
     def test_every_project_in_the_index_has_a_page_and_an_app(self):
         self.assertEqual(self.skipped, [])
@@ -159,16 +392,24 @@ class FullBuild(unittest.TestCase):
             self.assertIn("static/project.js", text)
 
     def test_every_internal_link_and_image_resolves(self):
-        for page in self.pages():
+        check_links(self, self.out)
+
+    def test_pages_make_no_outside_requests(self):
+        for page in site_pages(self.out):
             with open(page, encoding="utf-8") as f:
                 text = f.read()
-            for attr, target in re.findall(r'(href|src)="([^"]+)"', text):
-                target = html.unescape(target)
-                if target.startswith(("#", "mailto:")) or re.match(r"https?://", target):
-                    continue
-                path = target.split("#", 1)[0].split("?", 1)[0]
-                full = os.path.normpath(os.path.join(os.path.dirname(page), path))
-                self.assertTrue(os.path.exists(full), "%s: %s %s" % (os.path.relpath(page, self.out), attr, target))
+            self.assertIsNone(re.search(r'<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)="(?:https?:)?//', text), os.path.relpath(page, self.out))
+        with open(os.path.join(self.out, "static", "style.css"), encoding="utf-8") as f:
+            self.assertIsNone(re.search(r"url\(\s*[\"']?(?:https?:)?//", f.read()))
+
+    def test_projects_page_is_separate_from_the_daily_builds(self):
+        with open(os.path.join(self.out, "projects.html"), encoding="utf-8") as f:
+            text = f.read()
+        if not self.larger:
+            self.assertIn("Larger projects and hackathon work will appear here.", text)
+        for p in self.larger:
+            self.assertIn(p["url"], text)
+            self.assertNotIn("number", p)
 
     def test_source_code_is_linked_not_copied(self):
         for folder, _dirs, files in os.walk(self.out):
@@ -183,9 +424,6 @@ class FullBuild(unittest.TestCase):
                 self.assertIn(link, text, p["slug"])
             else:
                 self.assertIsNone(re.search(r'href="https?://github\.com/bb414/daily-builds', text), p["slug"])
-        for page in self.pages():
-            with open(page, encoding="utf-8") as f:
-                self.assertNotIn("\u2014", f.read(), os.path.relpath(page, self.out))
 
     def test_index_data_matches_the_pages(self):
         with open(os.path.join(self.out, "projects.json"), encoding="utf-8") as f:

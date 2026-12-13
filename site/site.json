@@ -21,6 +21,9 @@
   ],
   "footer": "One new project every day. Nothing confidential, everything runs in your browser.",
   "projectNote": "The app above runs entirely in your browser and opens on sample data. Anything you load into it stays on your device. The full source code, including any companion version and its tests, is on GitHub.",
+  "projectsIntro": "Bigger pieces of work and hackathon entries, kept apart from the daily builds.",
+  "projectsEmpty": "Larger projects and hackathon work will appear here.",
+  "projectsNote": "Where a project has an app above, it runs in your browser from this site. The project's branch on GitHub holds its code and write-up.",
   "featured": [
     "build/2026-11-25-missing-minutes",
     "build/2026-11-24-pilot-purgatory-simulator",
@@ -35,8 +38,7 @@
         "scaling",
         "pilot"
       ],
-      "blurb": "Why AI gets stuck between a promising pilot and everyday use.",
-      "color": "#4f46e5"
+      "blurb": "Why AI gets stuck between a promising pilot and everyday use."
     },
     {
       "id": "human-ai",
@@ -46,8 +48,7 @@
         "over-reliance",
         "reliance"
       ],
-      "blurb": "How people use, trust and lean on AI advice.",
-      "color": "#db2777"
+      "blurb": "How people use, trust and lean on AI advice."
     },
     {
       "id": "fintech",
@@ -57,8 +58,7 @@
         "financial literacy",
         "scam"
       ],
-      "blurb": "AI in consumer finance and everyday money skills.",
-      "color": "#059669"
+      "blurb": "AI in consumer finance and everyday money skills."
     },
     {
       "id": "innovation",
@@ -66,8 +66,7 @@
       "keywords": [
         "innovation"
       ],
-      "blurb": "How new ideas and tools spread through organisations.",
-      "color": "#d97706"
+      "blurb": "How new ideas and tools spread through organisations."
     },
     {
       "id": "governance",
@@ -79,8 +78,7 @@
         "assurance",
         "oversight"
       ],
-      "blurb": "The EU AI Act, the UK's approach and keeping AI accountable.",
-      "color": "#2563eb"
+      "blurb": "The EU AI Act, the UK's approach and keeping AI accountable."
     },
     {
       "id": "consulting",
@@ -91,8 +89,7 @@
         "business case",
         "issue tree"
       ],
-      "blurb": "Case practice, market sizing and frameworks.",
-      "color": "#7c3aed"
+      "blurb": "Case practice, market sizing and frameworks."
     },
     {
       "id": "markets",
@@ -104,8 +101,7 @@
         "futures",
         "backtest"
       ],
-      "blurb": "Risk, luck and skill in markets.",
-      "color": "#0891b2"
+      "blurb": "Risk, luck and skill in markets."
     },
     {
       "id": "sustainability",
@@ -116,8 +112,7 @@
         "cbam",
         "green"
       ],
-      "blurb": "Carbon, green forecasting and cleaner computing.",
-      "color": "#16a34a"
+      "blurb": "Carbon, green forecasting and cleaner computing."
     },
     {
       "id": "retail",
@@ -127,8 +122,7 @@
         "forecast",
         "inventory"
       ],
-      "blurb": "Demand, stock and pricing decisions in shops.",
-      "color": "#ea580c"
+      "blurb": "Demand, stock and pricing decisions in shops."
     },
     {
       "id": "explainable-ai",
@@ -137,8 +131,7 @@
         "explainable",
         "decision"
       ],
-      "blurb": "Making automated decisions understandable.",
-      "color": "#9333ea"
+      "blurb": "Making automated decisions understandable."
     },
     {
       "id": "sales",
@@ -147,8 +140,7 @@
         "sales",
         "crm"
       ],
-      "blurb": "Pipelines, win rates and the data behind them.",
-      "color": "#0d9488"
+      "blurb": "Pipelines, win rates and the data behind them."
     },
     {
       "id": "sport",
@@ -159,8 +151,7 @@
         "training load",
         "rugby"
       ],
-      "blurb": "Squad planning, training load and leading teams.",
-      "color": "#dc2626"
+      "blurb": "Squad planning, training load and leading teams."
     },
     {
       "id": "languages",
@@ -171,8 +162,7 @@
         "slovak",
         "mandarin"
       ],
-      "blurb": "Tools for learning Czech, Slovak and Mandarin.",
-      "color": "#ca8a04"
+      "blurb": "Tools for learning Czech, Slovak and Mandarin."
     },
     {
       "id": "careers",
@@ -183,8 +173,7 @@
         "application",
         "revision"
       ],
-      "blurb": "Applications, CVs, revision and reading lists.",
-      "color": "#c026d3"
+      "blurb": "Applications, CVs, revision and reading lists."
     },
     {
       "id": "societies",
@@ -194,8 +183,7 @@
         "event",
         "committee"
       ],
-      "blurb": "Running a society, a team or an event.",
-      "color": "#92400e"
+      "blurb": "Running a society, a team or an event."
     },
     {
       "id": "fun",
@@ -204,13 +192,11 @@
         "minecraft",
         "redstone"
       ],
-      "blurb": "The occasional side quest.",
-      "color": "#65a30d"
+      "blurb": "The occasional side quest."
     }
   ],
   "categoryOverrides": {},
   "taglines": {},
-  "otherColor": "#64748b",
   "yearLength": 365,
   "repo": {
     "url": "https://github.com/bb414/daily-builds",

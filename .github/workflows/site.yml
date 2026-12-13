@@ -28,8 +28,11 @@ jobs:
         with:
           ref: main
 
-      - name: Fetch every build branch
-        run: git fetch --no-tags --depth=1 origin '+refs/heads/build/*:refs/remotes/origin/build/*'
+      - name: Fetch every build and project branch
+        run: >-
+          git fetch --no-tags --depth=1 origin
+          '+refs/heads/build/*:refs/remotes/origin/build/*'
+          '+refs/heads/project/*:refs/remotes/origin/project/*'
 
       - uses: actions/setup-python@v5
         with:
