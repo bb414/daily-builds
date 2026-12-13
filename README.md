@@ -11,7 +11,11 @@ There are two versions, built on the same model and checked against each other:
 - **The browser app** (`app/index.html`): one file that works offline when you double-click it. Your files are read on the page and never uploaded.
 - **The Python companion** (`companion/`): the same plan from the command line, for a whole folder of exports at once, plus merging weekly exports into one history, replaying your own past weeks to choose how much spare stock to keep, and checking a delivery note. Standard library only.
 
-![The first screen: the headline, one sentence of result from the sample and the sweet shop after closing](docs/01-first-screen.png)
+![The first screen: the plan printed as a till receipt on the shop counter, one line per supplier order with the total, between a slip on how it works and a slip of things to check](docs/01-first-screen.png)
+
+## How it looks
+
+The plan is printed like a till receipt. The first screen is a receipt coming out of the till onto a dark green counter: what the app does, the sample's result in one sentence, one line per supplier order with its cases and total, and the button to plan your own order. On a wide screen two slips lie beside it, one on how it works and one listing what to check before sending. The six steps are a strip of tear-off tickets, and each step is printed on a long roll of thermal paper with torn zig-zag ends: dashed rules, totals on the right, headings in capitals, inverse black bands for suppliers and routes, and a barcode at the foot. Black ink is the plan, red ink is what runs short, a yellow highlighter marks what goes on this order, green is enough and violet is more than needed. Every control is a real button, box or menu drawn in the same ink. With motion allowed the receipt prints line by line and the slips slide in; with reduced motion everything is simply there.
 
 ## What you put in
 
@@ -121,7 +125,7 @@ What it adds to the app: whole folders of exports in one go; `merge` and `weekly
 | Part | Language | Lines (about) |
 |------|----------|--------------:|
 | The model: reading files, demand, moves, orders, checks, deliveries and every export (`src/model/`, the `MODEL START` block in the app) | JavaScript | 3,660 |
-| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`, `src/hero.svg`) | JavaScript, CSS, HTML, SVG | 2,590 |
+| The interface (`src/ui.js`, `src/styles.css`, `src/shell.html`) | JavaScript, CSS, HTML | 2,490 |
 | The same model, ported to give identical results (`companion/order_day/model.py`) | Python | 5,220 |
 | The command line, folders, merging, the backtest, the report (`companion/order_day/`, the rest) | Python | 2,690 |
 | Tests (`tests/`, `companion/tests/`) | JavaScript and Python | 2,950 |
@@ -183,11 +187,11 @@ The model tests cover dates, numbers, names, CSV, every reader and layout, the s
 ## Files
 
 - `app/index.html`: the app, built by `node tools/build_app.js` from `src/` (fonts, model, interface and the compressed sample are all inside it).
-- `src/`: the app's source: `model/` (six parts, joined into one block), `ui.js`, `styles.css`, `shell.html`, `hero.svg` and the fonts.
+- `src/`: the app's source: `model/` (six parts, joined into one block), `ui.js`, `styles.css`, `shell.html` and the font.
 - `companion/`: the Python companion and its tests.
 - `data/sample/`: the worked example; `data/messy/`: awkward files that prove the import copes (semicolons and totals, a pasted count, a wide count, an online shop's order export, another product list layout, a workbook and a file that is not a spreadsheet); `data/deliveries/`: the sample delivery note; `data/templates/`: empty templates. All made by `python3 tools/make_sample.py`, which is seeded, so running it again gives the same files.
 - `tests/`: the model tests (Node.js) and the browser tests (Playwright).
 - `tools/`: building the app, the shared loader for tests, the cross-language dump, the sample generator and the screenshots.
 - `docs/`: the screenshots above.
 
-The fonts are Rubik and Instrument Sans, both under the SIL Open Font License 1.1 (licences in `src/fonts/`).
+The font is JetBrains Mono (regular, bold and extra bold, Latin subset from the Fontsource package), under the SIL Open Font License 1.1 (licence in `src/fonts/OFL-jetbrains-mono.txt`).

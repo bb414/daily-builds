@@ -77,7 +77,8 @@ class AppTest(unittest.TestCase):
                            ('orders', 'Orders'), ('send', 'Today, ')]:
             page.click('#tab-' + view)
             self.assertTrue(page.is_visible('#view-' + view))
-            self.assertIn(text, page.inner_text('#view-' + view + ' h2'))
+            # headings are printed in capitals, like a receipt, so compare without case
+            self.assertIn(text.lower(), page.inner_text('#view-' + view + ' h2').lower())
         # arrow keys move between the steps
         page.focus('#tab-send')
         page.keyboard.press('ArrowLeft')
@@ -252,7 +253,7 @@ class AppTest(unittest.TestCase):
             sheet = z.read('xl/worksheets/sheet1.xml').decode('utf-8')
         self.assertIn('xl/workbook.xml', names)
         self.assertIn('<f>G2*H2</f>', sheet)
-        self.assertIn("Each shop's week", page.inner_text('#view-send'))
+        self.assertIn("each shop's week", page.inner_text('#view-send').lower())
 
     def test_a_saved_plan_reopens(self):
         page = self.open()

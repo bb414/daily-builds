@@ -161,6 +161,43 @@
       ? 'The shops, suppliers and sales in the sample are invented. Your own files never leave this device.'
       : 'Working on your own files. Nothing you load leaves this device.';
     $('#useOwnBtn').textContent = state.isSample ? 'Plan your own order' : 'Add or change your files';
+    $('#heroShop').textContent = state.isSample ? state.sampleName : 'Your own files';
+    const c = M.civil(r.planDate);
+    $('#heroDate').textContent = M.shortDay(r.planDate) + ' ' + c.y;
+    $('#heroItems').innerHTML = heroItems(r);
+    $('#heroChecks').innerHTML = heroChecks(r);
+  }
+
+  // The receipt on the first screen: one line per order, then the totals.
+  function heroItems(r) {
+    const real = r.orders.filter((o) => o.lines.length && !o.placeholder)
+      .slice().sort((a, b) => (b.sched.today ? 1 : 0) - (a.sched.today ? 1 : 0) || a.sched.orderDay - b.sched.orderDay);
+    const loose = r.orders.filter((o) => o.placeholder).reduce((a, o) => a + o.lines.length, 0);
+    const s = r.summary;
+    if (!real.length && !loose) {
+      return '<p class="rc-empty">' + (state.files.length ? 'Nothing to order this time.' : 'No files yet: nothing to order.') + '</p>';
+    }
+    let out = '<p class="rc-cols" aria-hidden="true"><span>Supplier</span><span>Cases</span><span>Total</span></p><ul class="rc-list">';
+    out += real.map((o) => '<li class="rc-row' + (o.sched.today ? ' is-today' : '') + '"><span class="rc-name">' + h(o.name) + '</span>' +
+      '<span class="rc-qty">' + o.cases + '</span><span class="rc-amt">' + money(o.totalP) + '</span>' +
+      '<span class="rc-sub">' + h((o.sched.today ? 'Order today' : 'Order ' + M.shortDay(o.sched.orderDay)) + ', arrives ' + M.shortDay(o.sched.delivery)) + '</span></li>').join('');
+    if (loose) out += '<li class="rc-row"><span class="rc-name">No supplier yet</span><span class="rc-qty">' + loose + '</span><span class="rc-amt">&nbsp;</span><span class="rc-sub">' + h(plural(loose, 'line')) + ' to buy, add a supplier list</span></li>';
+    out += '</ul>';
+    if (real.length) {
+      out += '<p class="rc-row rc-total"><span class="rc-name">Total, ' + plural(real.length, 'order') + '</span><span class="rc-qty">' + s.cases + '</span><span class="rc-amt">' + money(s.totalP) + '</span></p>';
+    }
+    return out;
+  }
+
+  // The slip beside it: what to look at before anything is sent.
+  function heroChecks(r) {
+    const first = (t) => String(t).split(/(?<=\.)\s/)[0];
+    const warn = r.checks.filter((c) => c.level === 'warn').length;
+    let out = '<h2 class="slip-title">Check before you send</h2>';
+    if (!r.checks.length) return out + '<p class="slip-count">Nothing in the counts or sales looks odd.</p>';
+    out += '<p class="slip-count">' + (warn ? plural(warn, 'thing') + ' to look at' : 'Nothing urgent') + (r.checks.length > warn ? ', ' + plural(r.checks.length - warn, 'note') : '') + '</p>';
+    out += '<ul class="slip-list">' + r.checks.slice(0, 3).map((c) => '<li><span class="dot ' + (c.level === 'warn' ? 'tone-rasp' : 'tone-dust') + '"></span><span>' + h(first(c.text)) + '</span></li>').join('') + '</ul>';
+    return out + '<button type="button" class="link" data-act="seeChecks">See them on the Orders page</button>';
   }
 
   function plural(n, a, b) { return M.plural(n, a, b); }
@@ -291,7 +328,7 @@
     const tpl = [['sales', 'sales'], ['stock', 'stock count'], ['products', 'products'], ['suppliers', 'suppliers'], ['adjustments', 'calendar changes']]
       .map(([k, n]) => '<button type="button" class="link" data-act="template" data-kind="' + k + '">' + n + '</button>').join('');
     return '<div class="drop" id="drop">' +
-      '<svg class="drop-art" viewBox="0 0 86 70" aria-hidden="true"><ellipse cx="46" cy="64" rx="38" ry="4" fill="#07040b" opacity=".6"/><rect x="8" y="20" width="66" height="42" rx="3" fill="#6f5d58"/><rect x="74" y="24" width="8" height="38" fill="#4a3c38"/><rect x="8" y="20" width="66" height="3" fill="#a8958e"/><rect x="36" y="20" width="10" height="42" fill="#b9a9a3" opacity=".6"/><rect x="18" y="4" width="34" height="26" rx="2" fill="#e8f6ef" transform="rotate(-8 35 17)"/><g stroke="#6f6585" stroke-width="2"><line x1="22" y1="12" x2="44" y2="9" /><line x1="23" y1="18" x2="40" y2="16"/></g></svg>' +
+      '<svg class="drop-art" viewBox="0 0 64 76" aria-hidden="true"><path d="M10 4H54V64L48.5 69.5 43 64 37.5 69.5 32 64 26.5 69.5 21 64 15.5 69.5 10 64Z" fill="#fcfdfd" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M18 15H46M18 23H38M18 31H46M18 39H30M34 39H46" stroke="currentColor" stroke-width="2.5" stroke-dasharray="3 2"/><path d="M18 50H46" stroke="currentColor" stroke-width="3"/></svg>' +
       '<div><h3>Drop your files here</h3><p>Till or online-shop sales exports, a stock count, your product list and your supplier list. CSV, Excel .xlsx or pasted text, any column names, in any order. Each one is read on this page and never uploaded.</p></div>' +
       '<div class="drop-actions"><button type="button" class="btn primary" data-act="pick">Choose files</button><button type="button" class="btn" data-act="paste">Paste a list</button></div>' +
       '</div>' +
@@ -620,25 +657,25 @@
     let svg = '<svg class="chart" width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="' + h('Daily sales since ' + M.shortDay(start) + ' and the expected sales for the next two weeks') + '">';
     for (let k = 0; k <= 2; k++) {
       const v = (max * k) / 2;
-      svg += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#2f2540" stroke-width="1"/>';
+      svg += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#d6d7dc" stroke-width="1"/>';
       svg += '<text x="' + (pad.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + M.fmtUnits(v) + '</text>';
     }
     for (let d = start; d < P; d++) {
       if (so.has(d)) {
-        svg += '<rect x="' + (x(d) + 0.5) + '" y="' + (pad.t + ih - 6) + '" width="' + Math.max(1, bw - 1) + '" height="6" fill="#ff5c8a"/>';
+        svg += '<rect x="' + (x(d) + 0.5) + '" y="' + (pad.t + ih - 6) + '" width="' + Math.max(1, bw - 1) + '" height="6" fill="#c1121f"/>';
         continue;
       }
       const v = sales[d];
       if (v == null || v <= 0) continue;
       const o = outl[d];
-      const fill = o ? '#f0d65a' : '#9d8fb1';
+      const fill = o ? '#e0b800' : '#8b8b95';
       svg += '<rect x="' + (x(d) + 0.5) + '" y="' + y(v) + '" width="' + Math.max(1, bw - 1) + '" height="' + (pad.t + ih - y(v)) + '" fill="' + fill + '" rx="1"/>';
     }
-    svg += '<line x1="' + x(P) + '" x2="' + x(P) + '" y1="' + pad.t + '" y2="' + (pad.t + ih) + '" stroke="#e8f6ef" stroke-dasharray="3 3" stroke-width="1"/>';
+    svg += '<line x1="' + x(P) + '" x2="' + x(P) + '" y1="' + pad.t + '" y2="' + (pad.t + ih) + '" stroke="#18181b" stroke-dasharray="3 3" stroke-width="1"/>';
     let path = '';
     fc.forEach((v, i) => { path += (i ? 'L' : 'M') + (x(P + i) + bw / 2).toFixed(1) + ' ' + y(v).toFixed(1); });
-    svg += '<path d="' + path + '" fill="none" stroke="#e8f6ef" stroke-width="2"/>';
-    fc.forEach((v, i) => { svg += '<circle cx="' + (x(P + i) + bw / 2).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.2" fill="#e8f6ef"/>'; });
+    svg += '<path d="' + path + '" fill="none" stroke="#18181b" stroke-width="2"/>';
+    fc.forEach((v, i) => { svg += '<circle cx="' + (x(P + i) + bw / 2).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.2" fill="#18181b"/>'; });
     const marks = [];
     if (l.direct && l.ev) { marks.push([l.ev.A1, 'delivery']); marks.push([l.ev.A2, 'next']); } else if (r.van) marks.push([r.van.next, 'van']);
     // labels go in the first row where they do not run into another one
@@ -649,7 +686,7 @@
       (rows[row] = rows[row] || []).push([x0, x1]);
       return row;
     };
-    const textW = (t) => t.length * 6.2 + 2;
+    const textW = (t) => t.length * 6.7 + 2;
     const todayW = textW('today');
     const todayRow = place(x(P) - 4 - todayW, x(P) - 4);
     svg += '<text class="lbl" x="' + (x(P) - 4) + '" y="' + (pad.t + 10 + 14 * todayRow) + '" text-anchor="end">today</text>';
@@ -659,7 +696,7 @@
       const w = textW(label);
       const right = mx + 4 + w <= W - 2;
       const row = right ? place(mx + 4, mx + 4 + w) : place(mx - 4 - w, mx - 4);
-      svg += '<line x1="' + mx + '" x2="' + mx + '" y1="' + (pad.t + 14 * row) + '" y2="' + (pad.t + ih) + '" stroke="#5fd3b0" stroke-width="1.5"/>';
+      svg += '<line x1="' + mx + '" x2="' + mx + '" y1="' + (pad.t + 14 * row) + '" y2="' + (pad.t + ih) + '" stroke="#0b6e43" stroke-width="1.5" stroke-dasharray="4 2"/>';
       svg += '<text class="lbl" x="' + (right ? mx + 4 : mx - 4) + '" y="' + (pad.t + 10 + 14 * row) + '" text-anchor="' + (right ? 'start' : 'end') + '">' + label + '</text>';
     }
     const step = Math.max(1, Math.ceil(44 / (bw * 7))) * 7;
@@ -1078,7 +1115,7 @@
         btn.setAttribute('aria-pressed', 'true');
         $('#detail').innerHTML = detailHtml();
         const panel = $('#detailPanel');
-        if (panel && window.innerWidth <= 1000) panel.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' });
+        if (panel && window.innerWidth <= 1040) panel.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' });
         drawChart();
         break;
       }
@@ -1094,6 +1131,12 @@
         const c = $('#checks');
         if (c) { c.open = true; setTimeout(() => c.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 60); }
         markDone(btn, 'checks');
+        break;
+      }
+      case 'seeChecks': {
+        showView('orders', { animate: true, scroll: true });
+        const c = $('#checks');
+        if (c) { c.open = true; setTimeout(() => c.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 60); }
         break;
       }
       case 'goOrder': {
@@ -1671,20 +1714,6 @@
     });
     let resizeTimer = null;
     window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
-    // the hero's three layers drift at different speeds as the page scrolls
-    const layers = $$('.scene .layer');
-    let ticking = false;
-    const parallax = () => {
-      ticking = false;
-      const y = window.pageYOffset || 0;
-      const hero = $('.hero');
-      if (!hero || y > hero.offsetHeight + 200) return;
-      for (const layer of layers) {
-        const depth = parseFloat(layer.getAttribute('data-depth')) || 0;
-        layer.style.transform = motionOn() ? 'translate3d(0,' + (y * (0.34 - depth)).toFixed(1) + 'px,0)' : '';
-      }
-    };
-    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; window.requestAnimationFrame(parallax); } }, { passive: true });
   }
 
   function hasFiles(e) {
