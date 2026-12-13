@@ -17,7 +17,13 @@ There are two versions, built on the same model and tested against each other:
 - **The browser app** (`app/index.html`): one file that works offline when you double-click it. Your exports are read on the page and never uploaded.
 - **The Python companion** (`companion/whatmoved`): the same comparison from the command line, plus jobs the browser cannot do as well: a season of weekly exports in one go with each stage's real win rate and a back-test of your forecast, rebuilding weekly snapshots from a CRM's field-history report, merging exports from several CRMs, and a Monday command for a scheduled job. Standard library only.
 
-![The first screen: the headline, the result from the sample and the plant room with the pipeline running through it](docs/01-first-screen.png)
+![The first screen, laid out like a spreadsheet: a toolbar with Compare your own exports, the formula bar explaining the selected £192,500 pushed out, and the sample's figures in cells](docs/01-first-screen.png)
+
+### How it looks
+
+The app is laid out like a generic spreadsheet application. A light grey toolbar holds **Compare your own exports**, Open and Save. Under it, the formula bar shows the "formula" behind whichever figure is selected: click or tab to any total, bridge bar or forecast figure and it shows how the number was worked out (`=411750+20750+750-4750-192500-67000-12000` for the end of the bridge, `=157000/129500` for coverage) with a plain note beside it. Column letters stay frozen at the top, row numbers run down the side, and each part of the review is a range of merged cells on the grid. Deals that moved are coloured with conditional formatting (yellow for pushed out, green for won, red for lost, blue for what came in, grey for gone or cut), and the five steps are sheet tabs along the bottom, with a status bar showing the selected figure. On a phone the tables keep their columns and scroll sideways inside the sheet, with the first column frozen.
+
+Cells are set in [Inter](https://github.com/rsms/inter) and formulas in [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the SIL Open Font License 1.1 (licence texts in [`src/fonts`](src/fonts)), embedded in the page so it works offline.
 
 ## Who it's for
 
@@ -99,7 +105,7 @@ What moved is that groundwork for **sales operations and CRM analytics**: it tur
 
 ## Opening the app and running the companion
 
-**The app:** download the branch from GitHub (Code, then Download ZIP), unzip it and double-click `app/index.html`. It opens in your browser with the sample loaded. Choose **Compare your own exports** and pick this week's and last week's files, or drop them on the page. Nothing is installed and nothing is sent anywhere. Save the review from the top bar; next week, open it and add the new export.
+**The app:** download the branch from GitHub (Code, then Download ZIP), unzip it and double-click `app/index.html`. It opens in your browser with the sample loaded. Choose **Compare your own exports** and pick this week's and last week's files, or drop them on the page. Nothing is installed and nothing is sent anywhere. Save the review from the toolbar; next week, open it and add the new export.
 
 **The companion** needs Python 3.10 or later and nothing else. From the folder you unzipped:
 
@@ -129,7 +135,7 @@ With only the two files in that first command there is no history, so `compare` 
 
 ## Screenshots
 
-![What moved: the bridge from £411,750 to £157,000 with £192,500 pushed out, and the deals behind each bar](docs/02-what-moved.png)
+![What moved: the bridge from £411,750 to £157,000 as a chart on the sheet, with the formula bar showing how the end figure adds up, and the deals behind each bar](docs/02-what-moved.png)
 
 ![Deal checks: each deal's findings together with the question to ask and buttons to mark it discussed, fixed or not an issue](docs/03-deal-checks.png)
 
@@ -143,7 +149,7 @@ With only the two files in that first command there is no history, so `compare` 
 
 ![A messy grouped Salesforce-style report read correctly, with the columns it chose and the subtotal, total and footer rows it skipped](docs/08-exports-messy-report.png)
 
-![The app at phone width](docs/09-phone.png)
+![The app at phone width: the toolbar, the formula bar and the sample figures in cells, with the sheet tabs along the bottom](docs/09-phone.png)
 
 ![The companion's history report: pipeline and won to date over 28 weeks, and what came in and left each week](docs/10-companion-history-report.png)
 
@@ -151,7 +157,7 @@ With only the two files in that first command there is no history, so `compare` 
 
 | Part | Language | Roughly | What it does |
 |------|----------|--------:|--------------|
-| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 3,750 lines | Reading exports, the model (`src/model.js`: matching, bridge, checks, forecast, history, exports) and the five-step interface |
+| Browser app (`src/`, built into `app/index.html`) | HTML, CSS, JavaScript | 3,850 lines | Reading exports, the model (`src/model.js`: matching, bridge, checks, forecast, history, exports) and the spreadsheet-style interface with its five sheet tabs |
 | Python companion (`companion/whatmoved`) | Python, standard library | 4,550 lines | The same model, line for line, plus history, stage win rates, the back-test, the HTML report, rebuild, merge and the weekly command |
 | Tests (`tests/`) | Python and a little JavaScript | 2,700 lines | Agreement between the two models on 32 cases, the companion's own tests and the browser driven end to end |
 | Sample and tools (`data/`, `tools/`) | Python | 680 lines | The seeded sample generator, the app build and the screenshots |

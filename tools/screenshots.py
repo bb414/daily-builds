@@ -22,15 +22,31 @@ def hide_toast(page):
     page.evaluate("document.getElementById('toast').classList.remove('show')")
 
 
-def view_shot(page, view, name, height=None):
+def view_shot(page, view, name, height=None, select=None):
+    """The whole window, as it looks once a sheet tab is chosen: frozen rows at the top, tabs at the bottom."""
+    page.set_viewport_size({"width": 1280, "height": height or 860})
     page.click("#tab-" + view)
     hide_toast(page)
-    page.wait_for_timeout(250)
-    top = page.evaluate("document.getElementById('steps').getBoundingClientRect().top + window.pageYOffset")
-    page.evaluate("window.scrollTo(0, %d)" % top)
+    page.wait_for_timeout(300)
+    if select:
+        page.focus(select)
+        page.evaluate("window.WhatMoved.show(window.WhatMoved.state.view, true)")
+    page.wait_for_timeout(200)
+    page.screenshot(path=os.path.join(DOCS, name))
+
+
+def block_shot(page, selector, name):
+    """One block of the sheet with a row of the grid around it, scrolled to sit just under the frozen rows."""
+    height = page.evaluate("s => document.querySelector(s).getBoundingClientRect().height", selector)
+    frozen = page.evaluate("document.getElementById('frozen').getBoundingClientRect().height")
+    page.set_viewport_size({"width": 1280, "height": int(frozen + height + 160)})
+    page.wait_for_timeout(300)
+    top = page.evaluate("s => document.querySelector(s).getBoundingClientRect().top + window.pageYOffset", selector)
+    page.evaluate("y => window.scrollTo(0, y)", top - frozen - 25)
     page.wait_for_timeout(150)
-    clip = {"x": 0, "y": top, "width": page.viewport_size["width"], "height": height or page.viewport_size["height"]}
-    page.screenshot(path=os.path.join(DOCS, name), clip=clip, full_page=True)
+    box = page.evaluate("""s => { const r = document.querySelector(s).getBoundingClientRect();
+        return { x: 0, y: r.top - 25, width: r.right + 14, height: r.height + 50 }; }""", selector)
+    page.screenshot(path=os.path.join(DOCS, name), clip=box)
 
 
 def main():
@@ -40,16 +56,18 @@ def main():
         page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2, reduced_motion="reduce")
         page.goto(APP)
         page.wait_for_selector("#view-moved h2")
+        page.wait_for_timeout(300)
         page.screenshot(path=os.path.join(DOCS, "01-first-screen.png"))
-        view_shot(page, "moved", "02-what-moved.png", 1000)
+        view_shot(page, "moved", "02-what-moved.png", 1000, '.bridge .row[data-flow="end"]')
         view_shot(page, "checks", "03-deal-checks.png", 1000)
-        view_shot(page, "forecast", "04-forecast.png", 1000)
+        view_shot(page, "forecast", "04-forecast.png", 1000, ".figure.main .big")
+        page.set_viewport_size({"width": 1280, "height": 860})
         page.click("#tab-forecast")
-        section = page.locator("#view-forecast section:has(h3:text('Close dates kept'))")
-        section.screenshot(path=os.path.join(DOCS, "05-close-dates-kept.png"))
+        block_shot(page, "#view-forecast section:has(.lede + .tbl-wrap)", "05-close-dates-kept.png")
         view_shot(page, "pack", "06-review-pack.png", 1000)
+        page.set_viewport_size({"width": 1280, "height": 860})
         page.click("#tab-pack")
-        page.locator("#view-pack section:has(h3:text('Agreed at the last review'))").screenshot(path=os.path.join(DOCS, "07-agreed-last-time.png"))
+        block_shot(page, "#view-pack .section:nth-child(3)", "07-agreed-last-time.png")
         page.click("#tab-exports")
         page.set_input_files("#filePick", [os.path.join(ROOT, "data", "sample", "messy", "report-2026-11-30.csv"),
                                            os.path.join(ROOT, "data", "sample", "messy", "report-2026-12-07.csv")])

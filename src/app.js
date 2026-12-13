@@ -50,6 +50,55 @@
   function pct(x) { return WM.roundHalfUp(x * 100) + '%'; }
   function cov(x) { return (WM.roundHalfUp(x * 10) / 10).toFixed(1); }
 
+  /* ------------------------------------------------------------ cells and their formulas */
+
+  /* Every figure that can be selected carries its "formula": how the number was worked out,
+     shown in the formula bar. Amounts are written the way a sheet writes them, without separators. */
+  function amt(p) { const v = p / 100; return Number.isInteger(v) ? String(v) : v.toFixed(2); }
+  function cell(key, f, note, focusable, v) {
+    return ' data-cell="' + esc(key) + '" data-f="' + esc(f) + '"' + (note ? ' data-n="' + esc(note) + '"' : '') + (v ? ' data-v="' + esc(v) + '"' : '') + (focusable ? ' tabindex="0"' : '');
+  }
+  function crit(w) { return w.mode === 'all' ? 'any' : w.span; }
+  function inWindowWords(w) { return w.mode === 'all' ? 'every open deal' : 'every open deal closing in ' + w.label + ' (' + w.span + ')'; }
+  function sumifsOpen(r) { return '=SUMIFS(Amount, Status, "open", Close date, "' + crit(r.window) + '")'; }
+  function flowFormula(r, f) {
+    const list = r.cmp.pairs.filter(p => p.flow === f).map(p => Math.abs(p.delta)).sort((a, b) => b - a);
+    return list.length && list.length <= 10 ? '=' + list.map(amt).join('+') : '=SUMIFS(Change, Flow, "' + WM.FLOW_LABEL[f] + '")';
+  }
+  function endFormula(r) {
+    const b = r.cmp.bridge;
+    return '=' + amt(b.start) + WM.FLOW_ORDER.filter(f => b[f]).map(f => (WM.FLOW_SIGN[f] > 0 ? '+' : '-') + amt(b[f])).join('');
+  }
+  function endNote(r) { return 'Start plus what came in, minus what left ' + r.window.label + (r.cmp.bridge.balanced ? '. It comes to this week’s figure exactly.' : '.'); }
+  /* Conditional formatting: one fill per kind of move. */
+  function cfOf(flow) { return { new: 'in', pulled: 'in', back: 'in', increased: 'in', pushed: 'pushed', won: 'won', lost: 'lost', gone: 'gone', decreased: 'gone' }[flow] || ''; }
+  function cfCoverage(c) { return c == null ? 'won' : c < 1 ? 'lost' : c < 3 ? 'pushed' : 'won'; }
+
+  function heroCells(r) {
+    if (!r || !r.ok) return '';
+    const b = r.cmp.bridge, t = r.forecastB.total, w = r.window;
+    const ws = /^(quarter|next-quarter)$/.test(w.mode) ? w.label.split(' ')[0] : w.mode === 'month' ? w.short : '';
+    const cells = [];
+    if (r.A) {
+      cells.push(['hero-start', 'Start, ' + fd(r.A.date, false), money(b.start), sumifsOpen(r), 'The ' + fd(r.A.date) + ' export: ' + inWindowWords(w) + '.', '']);
+      const h = WM.headline(r);
+      if (h.biggestOut) {
+        const f = h.biggestOut.flow;
+        cells.push(['hero-out', WM.FLOW_LABEL[f] + ' (' + r.cmp.counts[f] + ')', MINUS + money(h.biggestOut.value), flowFormula(r, f), plural(r.cmp.counts[f], 'deal') + ': ' + flowHelp(f, r) + ' The biggest change this week.', cfOf(f)]);
+      }
+      cells.push(['hero-end', 'End, ' + fd(r.B.date, false), money(b.end), endFormula(r), endNote(r), '']);
+    } else {
+      cells.push(['hero-open', 'Open, ' + fd(r.B.date, false), money(b.end), sumifsOpen(r), 'The ' + fd(r.B.date) + ' export: ' + inWindowWords(w) + '.', '']);
+    }
+    if (t.target == null) cells.push(['hero-won', 'Won' + (ws ? ' in ' + ws : ''), money(t.won), '=SUMIFS(Amount, Status, "won", Close date, "' + crit(w) + '")', plural(t.wonCount, 'deal') + ' won' + (w.mode === 'all' ? '' : ' with a close date in ' + w.label) + '.', '']);
+    if (t.target != null) {
+      cells.push(['hero-gap', 'Left to target', money(t.gap), '=MAX(0, ' + amt(t.targetPence) + '-' + amt(t.won) + ')', 'The ' + money(t.targetPence) + ' target for ' + w.label + ', minus what is already won.', '']);
+      cells.push(['hero-cov', 'Coverage', t.coverage == null ? 'met' : cov(t.coverage) + '×', t.coverage == null ? '=IF(' + amt(t.gap) + '=0, "met")' : '=' + amt(t.open) + '/' + amt(t.gap),
+        'Open deals in ' + w.label + ' divided by what is left to target. Under 1 means even winning every one would miss.', cfCoverage(t.coverage)]);
+    }
+    return cells.map(c => '<div class="kc-col"><dt>' + esc(c[1]) + '</dt><dd class="kc-v' + (c[5] ? ' cf-' + c[5] : '') + '"' + cell(c[0], c[3], c[4], true, c[2]) + '>' + esc(c[2]) + '</dd></div>').join('');
+  }
+
   let toastTimer = null;
   function toast(title, body) {
     const t = $('#toast');
@@ -225,14 +274,16 @@
 
   /* ------------------------------------------------------------ render shell */
 
+  /* The sheet's frozen rows (formula bar and column letters) stay at the top, so a view opens just under them. */
+  function frozenHeight() { const f = $('#frozen'); return f ? f.getBoundingClientRect().height : 0; }
   function show(view, focus) {
     if (VIEWS.indexOf(view) < 0) view = 'moved';
     state.view = view;
     render();
     if (focus) {
       const el = $('#view-' + view);
-      const top = $('#steps').getBoundingClientRect().top + window.pageYOffset;
-      window.scrollTo({ top: Math.max(0, top - 2), behavior: reduceMotion ? 'auto' : 'smooth' });
+      const top = $('#views').getBoundingClientRect().top + window.pageYOffset - frozenHeight();
+      window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
       const h = el.querySelector('h2');
       if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
     }
@@ -252,6 +303,7 @@
     const fn = { exports: viewExports, moved: viewMoved, checks: viewChecks, forecast: viewForecast, pack: viewPack }[state.view];
     el.innerHTML = r && r.ok || state.view === 'exports' ? fn(r) : viewNothing();
     afterRender(el);
+    sheetAfterRender();
   }
 
   function viewNothing() {
@@ -295,8 +347,9 @@
     else if (r && r.ok) ctx.textContent = 'Your exports' + (r.A ? ', ' + fd(r.A.date, false) + ' to ' + fd(r.B.date) : ', ' + fd(r.B.date)) + ' · ' + r.window.label;
     else ctx.textContent = 'No exports yet';
     $('#heroLede').innerHTML = heroSentence(r);
+    $('#heroCells').innerHTML = heroCells(r);
     $('#heroNote').textContent = state.sample
-      ? 'The company, salespeople and deals in the sample are invented. Your own exports are read on this page and never leave your device.'
+      ? 'The company, salespeople and deals in the sample are invented. Choose Compare your own exports to read yours: they are read on this page and never leave your device.'
       : 'Reading your own exports. They stay on this device: nothing is uploaded, and the review is saved only where you save it.';
     const sub = {};
     if (r && r.ok) {
@@ -347,7 +400,7 @@
     if (state.loadProblems && state.loadProblems.length) parts.push('<ul class="warnings" role="alert">' + state.loadProblems.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>');
     parts.push(
       '<div class="drop enter" id="drop" style="--d:40ms">' +
-      '<svg class="drop-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="22" width="52" height="34" rx="3" fill="#24402f"/><rect x="6" y="22" width="52" height="5" fill="#3a5a48"/><path d="M32 6v30M22 26l10 10 10-10" stroke="#7fc3ec" stroke-width="5" fill="none"/><rect x="14" y="44" width="36" height="4" rx="2" fill="#0f1c16"/></svg>' +
+      '<svg class="drop-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="20" width="48" height="38" rx="2" fill="#fff" stroke="#8a939f" stroke-width="2"/><path d="M8 30h48M8 40h48M8 49h48M24 20v38M40 20v38" stroke="#c9ced5" stroke-width="1.5"/><rect x="24" y="30" width="16" height="10" fill="#e8ebfb" stroke="#3346b8" stroke-width="2.5"/><path d="M32 4v20M24 16l8 8 8-8" stroke="#3346b8" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
       '<h3>Drop CRM exports here</h3>' +
       '<p>CSV, TSV or Excel (.xlsx) from HubSpot, Salesforce, Pipedrive, Zoho, Dynamics or a tracker sheet. Add as many weeks as you have; a targets file too, if you keep one.</p>' +
       '<div class="drop-actions"><button type="button" class="btn primary" data-act="pick-files">Choose files</button>' +
@@ -519,7 +572,11 @@
 
   /* ------------------------------------------------------------ 2. what moved */
 
-  const FLOW_COLOUR = { start: '#c9d6cf', end: '#7fc3ec', new: '#7fc3ec', pulled: '#7fc3ec', back: '#7fc3ec', increased: '#7fc3ec', decreased: '#b6c3bd', pushed: '#e9d25a', won: '#6ad49c', lost: '#f07a80', gone: '#b6c3bd' };
+  /* Chart colours, matching the conditional formatting fills in the stylesheet. */
+  const COL = { in: '#4f86d9', pushed: '#e0ad00', won: '#2f9a57', lost: '#d24848', gone: '#9aa2ac', total: '#8792a2', end: '#3346b8', ink: '#1d2126',
+    pushedInk: '#6b5200', wonInk: '#1d7340', lostInk: '#b42828', commit: '#3346b8', best: '#7383d6', pipeline: '#8a939f' };
+  const FLOW_COLOUR = { start: COL.total, end: COL.end, new: COL.in, pulled: COL.in, back: COL.in, increased: COL.in, decreased: COL.gone, pushed: COL.pushed, won: COL.won, lost: COL.lost, gone: COL.gone };
+  function chartWidth() { return Math.min(($('#views').clientWidth || 900) - 34, 980); }
 
   function bridgeRows(r) {
     const b = r.cmp.bridge, c = r.cmp.counts;
@@ -543,6 +600,7 @@
     const sc = v => x0 + (x1 - x0) * (peak ? v / peak : 0);
     const H = top + rows.length * rowH + 6;
     let svg = '<svg class="bridge" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="group" aria-label="How the ' + esc(r.window.label) + ' pipeline moved from ' + esc(money(r.cmp.bridge.start)) + ' to ' + esc(money(r.cmp.bridge.end)) + '">';
+    svg += '<line class="axis" x1="' + x0 + '" x2="' + x0 + '" y1="' + top + '" y2="' + (H - 6) + '"/>';
     level = 0;
     rows.forEach((row, i) => {
       const y = top + i * rowH, bh = rowH - 16, by = y + 8;
@@ -552,21 +610,23 @@
       else { a = level - row.value; z = level; level = a; }
       const sel = state.flow === row.flow;
       const name = row.label + (row.count ? ', ' + plural(row.count, 'deal') : '') + ': ' + (row.total ? money(row.value) : (row.sign > 0 ? '+' : MINUS) + money(row.value));
-      svg += '<g class="row' + (sel ? ' sel' : '') + '" tabindex="0" role="button" aria-pressed="' + (sel ? 'true' : 'false') + '" data-flow="' + row.flow + '" aria-label="' + esc(name) + (row.total ? '' : '. Show these deals') + '">';
-      svg += '<rect class="hit" x="0" y="' + y + '" width="' + W + '" height="' + rowH + '" fill="transparent" rx="4"/>';
-      svg += '<text class="lbl" x="4" y="' + (y + (row.count ? rowH / 2 - 1 : rowH / 2 + 5)) + '">' + esc(row.label) + '</text>';
-      if (row.count) svg += '<text class="cnt" x="4" y="' + (y + rowH / 2 + 14) + '">' + esc(plural(row.count, 'deal')) + '</text>';
+      const v = row.total ? money(row.value) : (row.sign > 0 ? '+' : MINUS) + money(row.value);
+      const formula = row.flow === 'start' ? cell('bridge-start', sumifsOpen(r), 'The ' + fd(r.A.date) + ' export: ' + inWindowWords(r.window) + '.', false, v)
+        : row.flow === 'end' ? cell('bridge-end', endFormula(r), endNote(r), false, v)
+        : cell('bridge-' + row.flow, flowFormula(r, row.flow), plural(row.count, 'deal') + ': ' + flowHelp(row.flow, r), false, v);
+      svg += '<g class="row' + (sel ? ' sel' : '') + '" tabindex="0" role="button" aria-pressed="' + (sel ? 'true' : 'false') + '" data-flow="' + row.flow + '" aria-label="' + esc(name) + (row.total ? '' : '. Show these deals') + '"' + formula + '>';
+      svg += '<rect class="hit" x="0" y="' + y + '" width="' + W + '" height="' + rowH + '" fill="transparent"/>';
+      svg += '<text class="lbl" x="6" y="' + (y + (row.count ? rowH / 2 - 1 : rowH / 2 + 5)) + '">' + esc(row.label) + '</text>';
+      if (row.count) svg += '<text class="cnt" x="6" y="' + (y + rowH / 2 + 14) + '">' + esc(plural(row.count, 'deal')) + '</text>';
       const xa = sc(a), xz = sc(z);
       const fill = FLOW_COLOUR[row.flow];
-      svg += '<rect x="' + (xa + 2).toFixed(1) + '" y="' + (by + 3) + '" width="' + Math.max(2, xz - xa).toFixed(1) + '" height="' + bh + '" fill="rgba(2,8,5,.5)" rx="2"/>';
-      svg += '<rect x="' + xa.toFixed(1) + '" y="' + by + '" width="' + Math.max(2, xz - xa).toFixed(1) + '" height="' + bh + '" fill="' + fill + '" rx="2"' + (row.flow === 'gone' ? ' fill-opacity=".55"' : '') + '/>';
-      svg += '<rect x="' + xa.toFixed(1) + '" y="' + by + '" width="' + Math.max(2, xz - xa).toFixed(1) + '" height="3" fill="#fff" opacity=".25" rx="1"/>';
+      svg += '<rect x="' + xa.toFixed(1) + '" y="' + by + '" width="' + Math.max(2, xz - xa).toFixed(1) + '" height="' + bh + '" fill="' + fill + '"' + (row.flow === 'gone' ? ' fill-opacity=".7"' : '') + '/>';
       if (i < rows.length - 1) {
         const lx = sc(level);
         svg += '<line class="link" x1="' + lx.toFixed(1) + '" y1="' + (by + bh) + '" x2="' + lx.toFixed(1) + '" y2="' + (by + rowH) + '"/>';
       }
-      const v = row.total ? money(row.value) : (row.sign > 0 ? '+' : MINUS) + money(row.value);
-      svg += '<text class="val" x="' + (W - 4) + '" y="' + (y + rowH / 2 + 5) + '" text-anchor="end"' + (row.flow === 'pushed' ? ' fill="#e9d25a"' : row.flow === 'lost' ? ' fill="#f07a80"' : row.flow === 'won' ? ' fill="#6ad49c"' : '') + '>' + esc(v) + '</text>';
+      svg += '<rect class="selbox" x="1" y="' + (y + 1) + '" width="' + (W - 2) + '" height="' + (rowH - 2) + '"/>';
+      svg += '<text class="val" x="' + (W - 6) + '" y="' + (y + rowH / 2 + 5) + '" text-anchor="end"' + (row.flow === 'pushed' ? ' fill="' + COL.pushedInk + '"' : row.flow === 'lost' ? ' fill="' + COL.lostInk + '"' : row.flow === 'won' ? ' fill="' + COL.wonInk + '"' : '') + '>' + esc(v) + '</text>';
       svg += '</g>';
     });
     return svg + '</svg>';
@@ -587,7 +647,8 @@
     const ag0 = (state.project.agreed || {})[d.key];
     const ag = ag0 && (!ag0.on || ag0.on === r.B.date) ? ag0 : null;
     let html = '<li class="move' + (animate ? ' rise' : '') + '" data-key="' + esc(d.key) + '"><div><div class="move-name">' + esc(d.name) + '</div><div class="move-sub">' + esc(d.ownerName) + ' · ' + stage + (d.close ? ' · closes ' + esc(fd(d.close)) : '') + (p.how && p.how !== 'id' ? ' · <span title="Matched to last week’s row by its name">matched by ' + esc(p.how) + '</span>' : '') + '</div></div>' +
-      '<div class="move-val"><span class="num">' + dealValue(d) + '</span><span class="num delta ' + (p.delta > 0 ? 't-in' : 'muted') + '">' + (p.delta ? esc(windowShort(r)) + ' ' + esc(signed(p.delta)) : '') + '</span></div>' +
+      '<div class="move-val cf-' + cfOf(p.flow) + '"' + (p.delta ? cell('move-' + d.key, p.ain && p.bin ? '=' + amt(b.pence) + '-' + amt(a.pence) : p.ain ? '=-' + amt(a.pence) : '=' + amt(b.pence),
+        (p.text ? p.text + '. ' : '') + 'Change to the ' + r.window.label + ' pipeline: ' + signed(p.delta) + '.', false, signed(p.delta)) : '') + '><span class="num">' + dealValue(d) + '</span><span class="num delta">' + (p.delta ? esc(windowShort(r)) + ' ' + esc(signed(p.delta)) : '') + '</span></div>' +
       '<div class="move-what">' + what + '</div>';
     if (ag) html += '<div class="move-what agreed-note">Agreed in review: ' + esc(agreedText(ag)) + '</div>';
     if (b && b.status === 'open') html += '<div class="move-actions"><button type="button" class="link small" data-act="agree-open" data-key="' + esc(d.key) + '" aria-expanded="' + (state.agreeOpen === d.key ? 'true' : 'false') + '">' + (ag ? 'Change what was agreed' : 'Agree a change') + '</button></div>';
@@ -626,7 +687,7 @@
     }
     const h = WM.headline(r);
     parts.push('<header class="enter"><h2>What moved</h2><p class="lede">' + esc(h.text) + '</p><p class="help">The pipeline here is every open deal with a close date in ' + esc(r.window.label) + ' (' + esc(r.window.span) + '). Each bar is one kind of change; pick one to see its deals. ' + (r.cmp.bridge.balanced ? 'Start plus every change comes to the end figure exactly.' : '') + '</p></header>');
-    parts.push('<div class="bridge-wrap enter" id="bridgeWrap" style="--d:60ms">' + bridgeSVG(r, Math.min(($('#views').clientWidth || 900) - 8, 980)) + '</div>');
+    parts.push('<figure class="chart enter" style="--d:60ms"><figcaption class="chart-t">' + esc(r.window.label) + ' pipeline, ' + esc(fd(r.A.date, false)) + ' to ' + esc(fd(r.B.date, false)) + '</figcaption><div class="bridge-wrap" id="bridgeWrap">' + bridgeSVG(r, chartWidth()) + '</div></figure>');
     const owners = r.owners;
     parts.push('<section class="section enter" style="--d:120ms"><div class="section-head"><h3>' + (state.flow && state.flow !== 'start' && state.flow !== 'end' ? esc(WM.FLOW_LABEL[state.flow]) + ' deals' : 'Every deal that moved') + '</h3>' +
       (state.flow ? '<button type="button" class="link" data-act="flow-clear">Show every kind of change</button>' : '') + '</div>');
@@ -639,7 +700,7 @@
       if (!list.length) return;
       any = true;
       const sum = list.reduce((s, p) => s + Math.abs(p.delta), 0);
-      parts.push('<div class="flow-group"><div class="flow-head"><span class="tag ' + f + '">' + esc(WM.FLOW_LABEL[f]) + '</span><h3>' + esc(plural(list.length, 'deal')) + ', ' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(sum)) + '</h3><span class="muted small">' + esc(flowHelp(f, r)) + '</span></div><ul class="moves">' +
+      parts.push('<div class="flow-group f-' + f + '"><div class="flow-head"><span class="tag ' + f + '">' + esc(WM.FLOW_LABEL[f]) + '</span><h3>' + esc(plural(list.length, 'deal')) + ', ' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(sum)) + '</h3><span class="muted small">' + esc(flowHelp(f, r)) + '</span></div><ul class="moves">' +
         capped(list, 'flow:' + f + ':' + state.owner).map((p, k) => moveRow(p, r, k < 12)).join('') + '</ul>' + moreButton(list, 'flow:' + f + ':' + state.owner, WM.FLOW_LABEL[f].toLowerCase() + ' deals') + '</div>');
     });
     if (!any) parts.push('<p class="empty-state">Nothing ' + (state.owner === 'all' ? '' : 'for ' + esc(state.owner) + ' ') + 'moved in ' + esc(r.window.label) + ' between these two exports.</p>');
@@ -648,8 +709,8 @@
     if (r.weekly && r.weekly.weeks.length >= 2) {
       parts.push('<section class="section enter" style="--d:200ms"><div class="section-head"><h3>Week by week</h3><p class="muted">' + plural(r.weekly.weeks.length, 'week') + ' of exports, same window</p></div>' +
         '<p class="help">Each row is one week: what left ' + esc(r.window.label) + ' to the left of the line, what came in to the right, and the pipeline left at the end of the week.</p>' +
-        '<div id="weeksWrap">' + weeksSVG(r, Math.min(($('#views').clientWidth || 900) - 8, 980)) + '</div>' +
-        '<ul class="legend"><li><i style="background:#e9d25a"></i>Pushed out</li><li><i style="background:#6ad49c"></i>Won</li><li><i style="background:#f07a80"></i>Lost</li><li><i style="background:#b6c3bd"></i>Gone or cut</li><li><i style="background:#7fc3ec"></i>New, pulled in or added</li></ul></section>');
+        '<div id="weeksWrap">' + weeksSVG(r, chartWidth()) + '</div>' +
+        '<ul class="legend"><li><i style="background:' + COL.pushed + '"></i>Pushed out</li><li><i style="background:' + COL.won + '"></i>Won</li><li><i style="background:' + COL.lost + '"></i>Lost</li><li><i style="background:' + COL.gone + '"></i>Gone or cut</li><li><i style="background:' + COL.in + '"></i>New, pulled in or added</li></ul></section>');
     }
     return parts.join('');
   }
@@ -665,7 +726,7 @@
     const span = W - labelW - endW - 16;
     const outW = span * maxOut / (maxOut + maxIn), cx = labelW + 8 + outW;
     const sc = v => span * v / (maxOut + maxIn);
-    const col = { pushed: '#e9d25a', won: '#6ad49c', lost: '#f07a80', gone: '#b6c3bd', decreased: '#b6c3bd' };
+    const col = { pushed: COL.pushed, won: COL.won, lost: COL.lost, gone: COL.gone, decreased: COL.gone };
     const H = weeks.length * rowH + 22;
     let svg = '<svg class="fc-chart" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc('Pipeline that left and joined ' + r.window.label + ' in each of the last ' + weeks.length + ' weeks') + '">';
     svg += '<text class="val" x="' + (cx - 6).toFixed(1) + '" y="12" text-anchor="end">left the window</text><text class="val" x="' + (cx + 6).toFixed(1) + '" y="12">came in</text><text class="val" x="' + (W - 4) + '" y="12" text-anchor="end">pipeline after</text>';
@@ -676,10 +737,10 @@
       let x = cx;
       outs.forEach(k => { const v = sc(w.bridge[k]); if (v <= 0) return; x -= v; svg += '<rect x="' + x.toFixed(1) + '" y="' + by + '" width="' + v.toFixed(1) + '" height="' + bh + '" fill="' + col[k] + '"' + (k === 'decreased' || k === 'gone' ? ' fill-opacity=".6"' : '') + '/>'; });
       const vin = sc(sumOf(w.bridge, ins));
-      if (vin > 0) svg += '<rect x="' + cx.toFixed(1) + '" y="' + by + '" width="' + vin.toFixed(1) + '" height="' + bh + '" fill="#7fc3ec"/>';
+      if (vin > 0) svg += '<rect x="' + cx.toFixed(1) + '" y="' + by + '" width="' + vin.toFixed(1) + '" height="' + bh + '" fill="' + COL.in + '"/>';
       svg += '<text class="val" x="' + (W - 4) + '" y="' + (by + 14) + '" text-anchor="end">' + esc(money(w.bridge.end)) + '</text></g>';
     });
-    svg += '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="18" y2="' + (H - 2) + '" stroke="#e7efe9" stroke-width="1.5"/>';
+    svg += '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="18" y2="' + (H - 2) + '" stroke="' + COL.ink + '" stroke-width="1.5"/>';
     return svg + '</svg>';
   }
 
@@ -796,9 +857,8 @@
       const barY = narrow ? y + 24 : y + 10, bh = 22;
       svg += '<text class="lbl" x="0" y="' + (narrow ? y + 16 : y + 26) + '">' + esc(o.name) + '</text>';
       let x = x0;
-      const segs = [['won', '#6ad49c'], ['commit', '#7fc3ec'], ['best', '#4f86b8'], ['pipeline', '#4c6a5b']];
-      const total = o.won + o.commit + o.best + o.pipeline;
-      if (total > 0) svg += '<rect x="' + (x0 + 2) + '" y="' + (barY + 3) + '" width="' + sc(total).toFixed(1) + '" height="' + bh + '" fill="rgba(2,8,5,.5)" rx="2"/>';
+      const segs = [['won', COL.won], ['commit', COL.commit], ['best', COL.best], ['pipeline', COL.pipeline]];
+      svg += '<line class="axis" x1="' + x0 + '" x2="' + x0 + '" y1="' + (barY - 4) + '" y2="' + (barY + bh + 4) + '"/>';
       segs.forEach(([k, c]) => {
         const w = sc(o[k]);
         if (w <= 0) return;
@@ -807,7 +867,7 @@
       });
       if (o.targetPence) {
         const tx = x0 + sc(o.targetPence);
-        svg += '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (barY - 4) + '" y2="' + (barY + bh + 4) + '" stroke="#e7efe9" stroke-width="2.5"/>';
+        svg += '<line x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (barY - 5) + '" y2="' + (barY + bh + 5) + '" stroke="' + COL.ink + '" stroke-width="2.5"/>';
       }
       const note = (o.targetPence ? 'target ' + money(o.targetPence) : 'no target');
       svg += '<text class="val" x="' + (W - 4) + '" y="' + (narrow ? y + 16 : barY + 16) + '" text-anchor="end">' + esc(note) + '</text>';
@@ -828,19 +888,26 @@
       }
     } else lede = 'Won so far in ' + esc(w.label) + ': <strong>' + esc(money(t.won)) + '</strong>. Add targets under Exports to see the gap and how well the open deals cover it.';
     parts.push('<header class="enter"><h2>Forecast</h2><p class="lede">' + lede + '</p></header>');
-    const fig = (cls, label, v, help) => '<div class="figure ' + cls + '"><div class="lbl">' + label + '</div><span class="big">' + esc(money(v)) + '</span><p class="help">' + help + '</p></div>';
+    const fig = (cls, label, v, help, key, formula, note) => '<div class="figure ' + cls + '"><div class="lbl">' + label + '</div><span class="big"' + cell(key, formula, note, true, money(v)) + '>' + esc(money(v)) + '</span><p class="help">' + help + '</p></div>';
     parts.push('<div class="figures enter" style="--d:50ms">' +
-      fig('', 'Won so far', t.won, plural(t.wonCount, 'deal') + ' won in ' + esc(w.label) + '.') +
-      fig('', 'Won and commit', t.commitForecast, 'The floor: what the team has said will close.') +
-      fig('main', 'With best case', t.bestForecast, t.target != null ? (t.bestForecast >= t.targetPence ? 'Enough for target if best case lands.' : esc(money(t.targetPence - t.bestForecast)) + ' short of target even then.') : 'Commit plus the likely upside.') +
-      fig('', 'Weighted', t.weightedForecast, 'Won plus every open deal times its stage’s chance of winning.') + '</div>');
-    parts.push('<section class="section enter" style="--d:100ms"><div class="section-head"><h3>By person</h3></div><div id="fcWrap">' + forecastSVG(r, Math.min(($('#views').clientWidth || 900) - 8, 980)) + '</div>' +
-      '<ul class="legend"><li><i style="background:#6ad49c"></i>Won</li><li><i style="background:#7fc3ec"></i>Commit</li><li><i style="background:#4f86b8"></i>Best case</li><li><i style="background:#4c6a5b"></i>Pipeline</li><li><i style="background:#e7efe9;width:3px"></i>Target</li></ul></section>');
+      fig('', 'Won so far', t.won, plural(t.wonCount, 'deal') + ' won in ' + esc(w.label) + '.', 'fc-won', '=SUMIFS(Amount, Status, "won", Close date, "' + crit(w) + '")', plural(t.wonCount, 'deal') + ' won' + (w.mode === 'all' ? '.' : ' with a close date in ' + w.label + '.')) +
+      fig('', 'Won and commit', t.commitForecast, 'The floor: what the team has said will close.', 'fc-commit', '=' + amt(t.won) + '+' + amt(t.commit), 'Won, plus every open deal in commit.') +
+      fig('main', 'With best case', t.bestForecast, t.target != null ? (t.bestForecast >= t.targetPence ? 'Enough for target if best case lands.' : esc(money(t.targetPence - t.bestForecast)) + ' short of target even then.') : 'Commit plus the likely upside.', 'fc-best', '=' + amt(t.won) + '+' + amt(t.commit) + '+' + amt(t.best), 'Won, plus commit, plus best case.') +
+      fig('', 'Weighted', t.weightedForecast, 'Won plus every open deal times its stage’s chance of winning.', 'fc-weighted', '=' + amt(t.won) + '+SUMPRODUCT(Amount, Chance)', 'Won, plus each open deal times its stage’s chance of winning (' + money(t.weighted) + ' across ' + plural(t.openCount, 'open deal') + ').') + '</div>');
+    parts.push('<section class="section enter" style="--d:100ms"><div class="section-head"><h3>By person</h3></div><div id="fcWrap">' + forecastSVG(r, chartWidth()) + '</div>' +
+      '<ul class="legend"><li><i style="background:' + COL.won + '"></i>Won</li><li><i style="background:' + COL.commit + '"></i>Commit</li><li><i style="background:' + COL.best + '"></i>Best case</li><li><i style="background:' + COL.pipeline + '"></i>Pipeline</li><li><i style="background:' + COL.ink + ';width:3px"></i>Target</li></ul></section>');
     const names = Object.keys(f.owners).sort();
-    const row = (n, o, foot) => '<tr><td data-l="Person">' + esc(n) + '</td>' +
-      (foot ? '<td class="num" data-l="Target">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td>' : '<td class="num" data-l="Target"><input type="text" inputmode="decimal" value="' + (o.target == null ? '' : esc(String(o.target))) + '" data-target="' + esc(n) + '" aria-label="Target for ' + esc(n) + '" style="width:7.5em;text-align:right"></td>') +
-      '<td class="num" data-l="Won">' + esc(money(o.won)) + '</td><td class="num" data-l="Commit">' + esc(money(o.commit)) + '</td><td class="num" data-l="Best case">' + esc(money(o.best)) + '</td><td class="num" data-l="Pipeline">' + esc(money(o.pipeline)) + '</td>' +
-      '<td class="num" data-l="Weighted">' + esc(money(o.weightedForecast)) + '</td><td class="num" data-l="Gap">' + (o.gap == null ? '' : esc(money(o.gap))) + '</td><td class="num" data-l="Coverage">' + (o.coverage == null ? (o.gap === 0 ? 'met' : '') : cov(o.coverage) + '×') + '</td></tr>';
+    const sumifs = (who, what) => '=SUMIFS(Amount, Owner, "' + who + '", ' + what + ')';
+    const fcell = (who, k, foot, formula, note, v) => cell('fct-' + who + '-' + k, foot ? '=SUM(ABOVE)' : formula, note, false, v);
+    const row = (nm, o, foot) => '<tr><td data-l="Person">' + esc(nm) + '</td>' +
+      (foot ? '<td class="num" data-l="Target">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td>' : '<td class="num" data-l="Target"><input type="text" inputmode="decimal" value="' + (o.target == null ? '' : esc(String(o.target))) + '" data-target="' + esc(nm) + '" aria-label="Target for ' + esc(nm) + '" style="width:7.5em;text-align:right"></td>') +
+      '<td class="num" data-l="Won"' + fcell(nm, 'won', foot, sumifs(nm, 'Status, "won"'), 'Won with a close date in ' + w.label + '.', money(o.won)) + '>' + esc(money(o.won)) + '</td>' +
+      '<td class="num" data-l="Commit"' + fcell(nm, 'commit', foot, sumifs(nm, 'Forecast, "Commit"'), 'Open deals in commit, closing in ' + w.label + '.', money(o.commit)) + '>' + esc(money(o.commit)) + '</td>' +
+      '<td class="num" data-l="Best case"' + fcell(nm, 'best', foot, sumifs(nm, 'Forecast, "Best case"'), 'Open deals in best case, closing in ' + w.label + '.', money(o.best)) + '>' + esc(money(o.best)) + '</td>' +
+      '<td class="num" data-l="Pipeline"' + fcell(nm, 'pipeline', foot, sumifs(nm, 'Forecast, "Pipeline"'), 'Other open deals closing in ' + w.label + '.', money(o.pipeline)) + '>' + esc(money(o.pipeline)) + '</td>' +
+      '<td class="num" data-l="Weighted"' + cell('fct-' + nm + '-weighted', '=' + amt(o.won) + '+SUMPRODUCT(Amount, Chance)', 'Won, plus each open deal times its stage’s chance of winning.', false, money(o.weightedForecast)) + '>' + esc(money(o.weightedForecast)) + '</td>' +
+      '<td class="num" data-l="Gap"' + (o.gap == null ? '' : cell('fct-' + nm + '-gap', '=MAX(0, ' + amt(o.targetPence) + '-' + amt(o.won) + ')', 'Target minus what is already won.', false, money(o.gap))) + '>' + (o.gap == null ? '' : esc(money(o.gap))) + '</td>' +
+      '<td class="num' + (o.target != null ? ' cf-' + cfCoverage(o.coverage) : '') + '" data-l="Coverage"' + (o.coverage == null ? '' : cell('fct-' + nm + '-cov', '=' + amt(o.open) + '/' + amt(o.gap), 'Open deals in ' + w.label + ' (' + money(o.open) + ') divided by the gap.', false, cov(o.coverage) + '×')) + '>' + (o.coverage == null ? (o.gap === 0 ? 'met' : '') : cov(o.coverage) + '×') + '</td></tr>';
     parts.push('<section class="section enter" style="--d:140ms"><div class="tbl-wrap"><table class="tbl stack"><thead><tr><th scope="col">Person</th><th class="num" scope="col">Target</th><th class="num" scope="col">Won</th><th class="num" scope="col">Commit</th><th class="num" scope="col">Best case</th><th class="num" scope="col">Pipeline</th><th class="num" scope="col">Weighted</th><th class="num" scope="col">Gap</th><th class="num" scope="col">Coverage</th></tr></thead><tbody>' +
       names.map(n => row(n, f.owners[n])).join('') + '</tbody><tfoot>' + row('Team', t, true) + '</tfoot></table></div>' +
       '<p class="help">Coverage is the open pipeline in ' + esc(w.label) + ' divided by the gap still to find. Under 1 means even winning every open deal would miss target; many teams want 3 or more early in a quarter. Weighted counts a share of every deal, early ones too, so it can sit above best case when much of the value is at early stages.</p></section>');
@@ -848,7 +915,7 @@
       const a = r.forecastA.total;
       const lines = [['Won', 'won'], ['Commit', 'commit'], ['Best case', 'best'], ['Pipeline', 'pipeline'], ['Won and commit', 'commitForecast'], ['With best case', 'bestForecast'], ['Weighted', 'weightedForecast']];
       parts.push('<section class="section enter" style="--d:180ms"><div class="section-head"><h3>Since last week</h3><p class="muted">' + esc(fd(r.A.date)) + ' to ' + esc(fd(r.B.date)) + ', same window</p></div><div class="tbl-wrap"><table class="tbl stack"><thead><tr><th scope="col">Line</th><th class="num" scope="col">Last week</th><th class="num" scope="col">This week</th><th class="num" scope="col">Change</th></tr></thead><tbody>' +
-        lines.map(([l, k]) => { const d = t[k] - a[k]; return '<tr><td data-l="Line">' + l + '</td><td class="num" data-l="Last week">' + esc(money(a[k])) + '</td><td class="num" data-l="This week">' + esc(money(t[k])) + '</td><td class="num ' + (d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'muted') + '" data-l="Change">' + (d ? esc(signed(d)) : 'no change') + '</td></tr>'; }).join('') +
+        lines.map(([l, k]) => { const d = t[k] - a[k]; return '<tr><td data-l="Line">' + l + '</td><td class="num" data-l="Last week">' + esc(money(a[k])) + '</td><td class="num" data-l="This week">' + esc(money(t[k])) + '</td><td class="num ' + (d > 0 ? 'delta-up' : d < 0 ? 'delta-down' : 'muted') + '" data-l="Change"' + cell('since-' + k, '=' + amt(t[k]) + '-' + amt(a[k]), l + ': this week minus last week.', false, d ? signed(d) : '0') + '>' + (d ? esc(signed(d)) : 'no change') + '</td></tr>'; }).join('') +
         '</tbody></table></div></section>');
     }
     const wk = r.weekly;
@@ -857,7 +924,7 @@
       parts.push('<section class="section enter" style="--d:220ms"><div class="section-head"><h3>Close dates kept</h3><p class="muted">' + plural(wk.weeks.length, 'week') + ' of exports</p></div>' +
         '<p class="lede">Of the <strong>' + plural(tt.due, 'deal') + '</strong> due to close before the next export, <strong>' + tt.closed + '</strong> closed (' + tt.won + ' won, ' + tt.lost + ' lost); <strong class="t-pushed">' + tt.pushed + '</strong> ' + (tt.pushed === 1 ? 'was' : 'were') + ' pushed and <strong>' + tt.overdue + '</strong> ' + (tt.overdue === 1 ? 'was' : 'were') + ' left with a date in the past.</p>' +
         '<div class="tbl-wrap"><table class="tbl stack"><thead><tr><th scope="col">Person</th><th class="num" scope="col">Due</th><th class="num" scope="col">Closed</th><th class="num" scope="col">Pushed</th><th class="num" scope="col">Left overdue</th><th class="num" scope="col">Gone</th><th class="num" scope="col">Closed on time</th></tr></thead><tbody>' +
-        wk.people.map(o => '<tr><td data-l="Person">' + esc(o.name) + '</td><td class="num" data-l="Due">' + o.due + '</td><td class="num" data-l="Closed">' + o.closed + '</td><td class="num" data-l="Pushed">' + o.pushed + '</td><td class="num" data-l="Left overdue">' + o.overdue + '</td><td class="num" data-l="Gone">' + o.gone + '</td><td class="num" data-l="Closed on time">' + (o.hitRate == null ? '' : pct(o.hitRate)) + '</td></tr>').join('') +
+        wk.people.map(o => '<tr><td data-l="Person">' + esc(o.name) + '</td><td class="num" data-l="Due">' + o.due + '</td><td class="num" data-l="Closed">' + o.closed + '</td><td class="num" data-l="Pushed">' + o.pushed + '</td><td class="num" data-l="Left overdue">' + o.overdue + '</td><td class="num" data-l="Gone">' + o.gone + '</td><td class="num" data-l="Closed on time"' + (o.hitRate == null ? '' : cell('kept-' + o.name, '=' + o.closed + '/' + o.due, 'Deals closed (won or lost) out of those due before the next export.', false, pct(o.hitRate))) + '>' + (o.hitRate == null ? '' : pct(o.hitRate)) + '</td></tr>').join('') +
         '</tbody></table></div><p class="help">A deal counts as due in a week when its close date fell on or before the next export. Use this to weigh each person\u2019s commit: a date that has held one time in five needs more than a stage to back it.</p></section>');
     }
     const fromCrm = r.B.deals.some(d => d.fcSource === 'crm');
@@ -874,13 +941,13 @@
     parts.push('<h3>Pipeline review, ' + esc(r.window.label) + '</h3><p class="muted">' + (r.A ? esc(fd(r.A.date)) + ' to ' : '') + esc(fd(r.B.date)) + (state.sample ? ' · invented sample' : '') + '</p>');
     if (r.A) {
       parts.push('<p>' + esc(WM.headline(r).text) + '</p>');
-      parts.push('<table class="tbl"><tbody><tr><td>Start</td><td class="num">' + esc(money(b.start)) + '</td></tr>' +
+      parts.push('<div class="tbl-wrap"><table class="tbl"><tbody><tr><td>Start</td><td class="num">' + esc(money(b.start)) + '</td></tr>' +
         WM.FLOW_ORDER.filter(f => b[f]).map(f => '<tr><td>' + esc(WM.FLOW_LABEL[f]) + ' (' + plural(r.cmp.counts[f], 'deal') + ')</td><td class="num">' + (WM.FLOW_SIGN[f] > 0 ? '+' : MINUS) + esc(money(b[f])) + '</td></tr>').join('') +
-        '<tr><td><strong>End</strong></td><td class="num"><strong>' + esc(money(b.end)) + '</strong></td></tr></tbody></table>');
+        '<tr><td><strong>End</strong></td><td class="num"><strong>' + esc(money(b.end)) + '</strong></td></tr></tbody></table></div>');
     }
     const prow = (n, o, strong) => '<tr><td data-l="Person">' + (strong ? '<strong>' + esc(n) + '</strong>' : esc(n)) + '</td><td class="num" data-l="Target">' + (o.target != null ? esc(money(o.targetPence)) : '') + '</td><td class="num" data-l="Won">' + esc(money(o.won)) + '</td><td class="num" data-l="Commit">' + esc(money(o.commit)) + '</td><td class="num" data-l="Best case">' + esc(money(o.best)) + '</td><td class="num" data-l="Gap">' + (o.gap != null ? esc(money(o.gap)) : '') + '</td></tr>';
-    parts.push('<h4>Forecast</h4><table class="tbl stack"><thead><tr><th>Person</th><th class="num">Target</th><th class="num">Won</th><th class="num">Commit</th><th class="num">Best case</th><th class="num">Gap</th></tr></thead><tbody>' +
-      Object.keys(r.forecastB.owners).sort().map(n => prow(n, r.forecastB.owners[n])).join('') + prow('Team', t, true) + '</tbody></table>');
+    parts.push('<h4>Forecast</h4><div class="tbl-wrap"><table class="tbl stack"><thead><tr><th>Person</th><th class="num">Target</th><th class="num">Won</th><th class="num">Commit</th><th class="num">Best case</th><th class="num">Gap</th></tr></thead><tbody>' +
+      Object.keys(r.forecastB.owners).sort().map(n => prow(n, r.forecastB.owners[n])).join('') + prow('Team', t, true) + '</tbody></table></div>');
     if (r.promises && r.promises.length) {
       const counted = r.promises.filter(p => ['kept', 'partly', 'not yet'].indexOf(p.status) >= 0);
       parts.push('<h4>Agreed at the last review (' + esc(fd(r.promises[0].on)) + ')</h4><p>' + counted.filter(p => p.status === 'kept').length + ' of ' + counted.length + ' changes are now in the CRM.</p><ul class="agenda">' +
@@ -958,26 +1025,111 @@
     resizeTimer = setTimeout(() => {
       const r = state.r;
       if (!r || !r.ok) return;
-      const width = Math.min(($('#views').clientWidth || 900) - 8, 980);
+      const width = chartWidth();
       const bw = $('#bridgeWrap');
       if (bw && r.A) bw.innerHTML = bridgeSVG(r, width);
       const fw = $('#fcWrap');
       if (fw) fw.innerHTML = forecastSVG(r, width);
       const ww = $('#weeksWrap');
       if (ww) ww.innerHTML = weeksSVG(r, width);
+      sheetAfterRender();
     }, 120);
   });
 
-  /* Parallax: the far wall moves least, the near pipework most. */
-  const layers = $$('.scene .layer');
-  let ticking = false;
-  function parallax() {
-    ticking = false;
-    const y = window.pageYOffset;
-    if (y > 1400) return;
-    layers.forEach(l => { l.setAttribute('transform', 'translate(0 ' + (y * parseFloat(l.getAttribute('data-depth'))).toFixed(2) + ')'); });
+  /* ------------------------------------------------------------ the sheet: selection, formula bar, rows */
+
+  function findCell(key) { return key ? $$('[data-cell]').find(x => x.getAttribute('data-cell') === key) : null; }
+  function isShown(el) { return !!el && el.getClientRects().length > 0; }
+  function colName(i) { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; }
+  function metrics() {
+    const cs = getComputedStyle($('#cells'));
+    return { cw: parseFloat(cs.getPropertyValue('--cw')) || 104, rh: parseFloat(cs.getPropertyValue('--rh')) || 24 };
   }
-  if (!reduceMotion) window.addEventListener('scroll', () => { if (!ticking) { ticking = true; window.requestAnimationFrame(parallax); } }, { passive: true });
+  function selectCell(el) {
+    $$('.cell-sel').forEach(x => x.classList.remove('cell-sel'));
+    state.cell = el ? el.getAttribute('data-cell') : null;
+    if (el) el.classList.add('cell-sel');
+    const f = $('#formula');
+    const html = el ? '<code class="fx-f">' + esc(el.getAttribute('data-f')) + '</code>' + (el.getAttribute('data-n') ? '<span class="fx-n">' + esc(el.getAttribute('data-n')) + '</span>' : '')
+      : '<span class="fx-n">Add this week’s and last week’s exports to fill the sheet.</span>';
+    if (f.innerHTML !== html) f.innerHTML = html;
+    const v = el && el.getAttribute('data-v');
+    $('#statusSel').textContent = v ? (/[×%]/.test(v) ? 'Value: ' : 'Sum: ') + v : '';
+    placeRef();
+  }
+  /* The name box and the highlighted column letters and row numbers follow where the cell sits on the grid. */
+  function placeRef() {
+    $$('#cols .on, #rowhead .on').forEach(x => x.classList.remove('on'));
+    const el = $('.cell-sel'), cells = $('#cells');
+    if (!el || !cells || !isShown(el)) { $('#nameBox').textContent = 'A1'; return; }
+    const m = metrics(), o = cells.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const c0 = Math.max(0, Math.floor((b.left - o.left + 1) / m.cw)), c1 = Math.max(c0, Math.floor((b.right - o.left - 2) / m.cw));
+    const r0 = Math.max(0, Math.floor((b.top - o.top + 1) / m.rh)), r1 = Math.max(r0, Math.floor((b.bottom - o.top - 2) / m.rh));
+    $('#nameBox').textContent = colName(c0) + (r0 + 1);
+    const cols = $('#cols').children, rows = $('#rowhead').children;
+    for (let i = c0; i <= c1 && i < cols.length; i++) cols[i].classList.add('on');
+    for (let i = r0; i <= r1 && i < rows.length; i++) rows[i].classList.add('on');
+  }
+  function syncTabs() {
+    const wrap = $('#stepsIn'), tab = $('#tab-' + state.view);
+    if (!wrap || !tab || wrap.scrollWidth <= wrap.clientWidth) return;
+    const wr = wrap.getBoundingClientRect(), tr = tab.getBoundingClientRect();
+    if (tr.left < wr.left) wrap.scrollLeft -= wr.left - tr.left + 8;
+    else if (tr.right > wr.right) wrap.scrollLeft += tr.right - wr.right + 8;
+  }
+  function sheetAfterRender() {
+    let el = findCell(state.cell);
+    if (!isShown(el)) el = findCell('hero-out') || $('#heroCells [data-cell]');
+    selectCell(el);
+    syncTabs();
+    scheduleSnap();
+  }
+
+  /* Each block of the sheet is a merged range: its height is rounded up to whole rows (less the 1px gridline
+     under it) and it is followed by one empty row, so every block starts on a row line. */
+  let snapQueued = false;
+  function scheduleSnap() {
+    if (snapQueued) return;
+    snapQueued = true;
+    window.requestAnimationFrame(() => { snapQueued = false; snapRows(); });
+  }
+  function snapRows() {
+    const cells = $('#cells');
+    if (!cells) return;
+    const m = metrics();
+    const hero = $('.hero'), view = $('#view-' + state.view);
+    const blocks = Array.prototype.slice.call(hero.children).concat(view ? Array.prototype.slice.call(view.children) : [], [$('.foot')]).filter(b => b && isShown(b));
+    blocks.forEach(b => {
+      b.style.minHeight = '';
+      const h = b.getBoundingClientRect().height;
+      const rows = Math.max(1, Math.ceil((h + 1 - 0.05) / m.rh));
+      b.style.minHeight = (rows * m.rh - 1) + 'px';
+      const tight = (b.parentNode === hero && b !== hero.lastElementChild) || b.matches('.progress, .filters') || b.classList.contains('foot');
+      const mb = (tight ? 1 : m.rh + 1) + 'px';
+      if (b.style.marginBottom !== mb) b.style.marginBottom = mb;
+    });
+    const need = Math.ceil($('#sheet').getBoundingClientRect().height / m.rh) + 2;
+    const rh = $('#rowhead');
+    if (rh.children.length < need) {
+      let html = '';
+      for (let i = rh.children.length + 1; i <= need; i++) html += '<span>' + i + '</span>';
+      rh.insertAdjacentHTML('beforeend', html);
+    }
+    placeRef();
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(scheduleSnap).observe($('#cells'));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleSnap);
+  document.addEventListener('toggle', scheduleSnap, true);
+
+  /* Selecting a cell, by pointer or keyboard, shows its formula. */
+  document.addEventListener('click', e => {
+    const c = e.target.closest && e.target.closest('[data-cell]');
+    if (c) selectCell(c);
+  }, true);
+  document.addEventListener('focusin', e => {
+    const c = e.target.closest && e.target.closest('[data-cell]');
+    if (c && !c.classList.contains('cell-sel')) selectCell(c);
+  });
 
   /* ------------------------------------------------------------ actions */
 
@@ -1061,6 +1213,13 @@
         break;
       }
       case 'print': printPack(); break;
+      case 'fx-more': {
+        const open = t.getAttribute('aria-expanded') !== 'true';
+        t.setAttribute('aria-expanded', open ? 'true' : 'false');
+        t.setAttribute('aria-label', open ? 'Show the formula on one line' : 'Show the whole formula');
+        $('#fbar').classList.toggle('open', open);
+        break;
+      }
       case 'ics': {
         const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
         const c = WM.followUpsICS(r, state.project.agreed || {}, stamp);

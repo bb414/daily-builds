@@ -18,13 +18,11 @@ SAMPLE = os.path.join(ROOT, "data", "sample")
 
 FONTS = [
     # family, weight, file
-    ("Saira Condensed", 600, "saira-condensed-latin-600-normal.woff2"),
-    ("Saira Condensed", 700, "saira-condensed-latin-700-normal.woff2"),
-    ("Saira Condensed", 800, "saira-condensed-latin-800-normal.woff2"),
-    ("Albert Sans", 400, "albert-sans-latin-400-normal.woff2"),
-    ("Albert Sans", 600, "albert-sans-latin-600-normal.woff2"),
-    ("Albert Sans", 700, "albert-sans-latin-700-normal.woff2"),
-    ("Azeret Mono", 500, "azeret-mono-latin-500-normal.woff2"),
+    ("Inter", 400, "inter-latin-400-normal.woff2"),
+    ("Inter", 600, "inter-latin-600-normal.woff2"),
+    ("Inter", 700, "inter-latin-700-normal.woff2"),
+    ("JetBrains Mono", 400, "jetbrains-mono-latin-400-normal.woff2"),
+    ("JetBrains Mono", 600, "jetbrains-mono-latin-600-normal.woff2"),
 ]
 
 
@@ -34,7 +32,7 @@ def read(*parts):
 
 
 def font_css():
-    rules = ["/* Fonts: Saira Condensed, Albert Sans and Azeret Mono, Latin subsets only, each under the\n"
+    rules = ["/* Fonts: Inter for cells and JetBrains Mono for formulas, Latin subsets only, each under the\n"
              "   SIL Open Font License 1.1 (licence texts in src/fonts). Embedded so the app works offline. */"]
     for family, weight, name in FONTS:
         with open(os.path.join(SRC, "fonts", name), "rb") as f:
