@@ -555,7 +555,7 @@
         '<div><h3 class="doc-name">' + esc(doc.name) + '</h3><p class="doc-facts">' + facts.join(' &middot; ') + '</p>' +
         '<p class="doc-verdict">' + docVerdict(doc) + '</p>' + roles + issues + pw + '</div>' +
         '<div class="doc-actions">' + (doc.status === 'ready' ? '<button type="button" class="btn ' + (idx === 0 ? 'ink' : '') + '" data-open="' + doc.id + '">Place marks</button>' : '') +
-        '<button type="button" class="btn ghost small" data-remove="' + doc.id + '">Remove</button></div>';
+        '<button type="button" class="link quiet" data-remove="' + doc.id + '" aria-label="Remove ' + esc(doc.name) + '">Remove</button></div>';
       list.appendChild(row);
       if (doc.fresh && !REDUCED) {
         row.animate([{ opacity: 0, transform: 'translateY(-18px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.2,0.7,0.2,1)', delay: Math.min(idx, 6) * 40, fill: 'backwards' });
@@ -825,7 +825,11 @@
         return '<option value="' + esc(o.id) + '"' + (cur === o.id ? ' selected' : '') + '>' + esc(o.name) + '</option>';
       }).join('') + '</select></label>';
     }).join('');
-    bar.innerHTML = docSel + roleSel + assignSel + '<div class="progress" id="progress"></div><div class="place-actions"><button type="button" class="btn small" data-act="fill">Fill my places</button><button type="button" class="btn small" data-act="initial-all">Initial every page</button><button type="button" class="btn small ghost" data-act="clear-marks">Clear marks</button><button type="button" class="btn small ghost" data-act="remember" aria-expanded="false">' + (doc.template ? 'Update saved form' : 'Remember this form') + '</button></div>';
+    var moreOpen = S.moreOpen ? ' open' : '';
+    bar.innerHTML = docSel + roleSel + '<div class="progress" id="progress"></div>' +
+      '<details class="more-opts"' + moreOpen + '><summary>More: ' + (assignSel ? 'who else signs, ' : '') + 'initials on every page, remember this form</summary><div class="more-in">' + assignSel +
+      '<div class="place-actions"><button type="button" class="btn small" data-act="fill">Fill my places again</button><button type="button" class="btn small" data-act="initial-all">Initial every page</button><button type="button" class="btn small" data-act="remember" aria-expanded="false">' + (doc.template ? 'Update saved form' : 'Remember this form') + '</button><button type="button" class="btn small ghost" data-act="clear-marks">Clear all marks</button></div></div></details>';
+    $('.more-opts', bar).addEventListener('toggle', function (e) { S.moreOpen = e.target.open; });
     var pd = $('#pick-doc');
     if (pd) pd.addEventListener('change', function () { S.cur.doc = pd.value; S.cur.page = null; renderPlace(); });
     var pr = $('#pick-role');
@@ -882,8 +886,9 @@
     }).join('');
     var head = p.needed ? (p.left ? p.done + ' of ' + p.needed + ' places filled' : 'All ' + p.needed + ' places filled') : plural(doc.marks.length, 'mark') + ' placed';
     var sub = p.left ? p.left + ' left on ' + (p.pagesLeft.length === 1 ? 'page ' : 'pages ') + DL.rangeText(p.pagesLeft.map(function (x) { return x + 1; })) : p.needed ? 'Ready to save in step 4.' : 'No signing places were found; add marks with the buttons below.';
-    el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>';
-    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show where to sign. Click a flag to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
+    el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>' +
+      (p.left ? '<button type="button" class="btn ink small fill-now" data-act="fill">Fill the ' + plural(p.left, 'place') + ' left</button>' : '');
+    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show places still to fill: tap one to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
       var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || roles.indexOf(s.role) >= 0) && s.kind !== 'unknown' && s.kind !== 'tick' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
@@ -981,7 +986,8 @@
       b.setAttribute('data-spot', s.id);
       var label = (other ? s.role + ': ' : '') + KIND_LABEL[s.kind];
       b.setAttribute('aria-label', label + ' place on page ' + (s.page + 1) + (s.confidence === 'possible' ? ' (possible)' : ''));
-      b.innerHTML = '<span class="flag">' + (other ? esc(s.role.toUpperCase()) : FLAG_LABEL[s.kind]) + '</span>';
+      var flagText = other ? (s.w >= 90 ? s.role.toUpperCase() : '') : FLAG_LABEL[s.kind];
+      b.innerHTML = flagText ? '<span class="flag">' + esc(flagText) + '</span>' : '';
       b.title = label + (s.why ? ': found from ' + s.why : '') + (s.kind === 'tick' ? '. Tick boxes are never ticked for you.' : '');
       ov.appendChild(b);
     });
@@ -1008,6 +1014,27 @@
       ov.appendChild(el);
     });
     if (S.selected) showMarkPop(doc);
+    renderPageList(doc);
+  }
+
+  /** Beside the page: every place on it, whose it is and whether it is filled. Picking one fills or selects it. */
+  function renderPageList(doc) {
+    var box = $('#page-list'); if (!box) return;
+    var i = S.cur.page, roles = rolesFor(doc);
+    var spots = doc.spots.filter(function (s) { return s.page === i; });
+    var extra = doc.marks.filter(function (m) { return m.page === i && !spots.some(function (s) { return DL.overlap(m, s) > 0.4; }); });
+    var rows = spots.map(function (s) {
+      var mark = doc.marks.filter(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; })[0];
+      var theirs = s.role && doc.role && roles.indexOf(s.role) < 0;
+      var whose = mark && mark.who ? DL.personOf(S.kit, mark.who).name : theirs ? 'the ' + s.role.toLowerCase() : s.kind === 'tick' || s.kind === 'unknown' ? 'you decide' : 'you';
+      var state = mark ? 'done' : theirs ? 'theirs' : s.kind === 'tick' || s.kind === 'unknown' ? 'maybe' : 'todo';
+      var word = { done: 'Filled', theirs: 'Left for them', maybe: 'Optional', todo: 'To fill' }[state];
+      return '<li class="' + state + '"><button type="button" data-list-spot="' + s.id + '"' + (mark ? ' data-list-mark="' + mark.id + '"' : '') + '><span class="k">' + KIND_LABEL[s.kind] + '</span><span class="w">' + esc(whose) + '</span><span class="st">' + word + '</span></button></li>';
+    }).concat(extra.map(function (m) {
+      return '<li class="done"><button type="button" data-list-mark="' + m.id + '"><span class="k">' + KIND_LABEL[m.kind] + '</span><span class="w">added by you</span><span class="st">Filled</span></button></li>';
+    }));
+    box.innerHTML = '<h3>Page ' + (i + 1) + ' of ' + doc.pages.length + '</h3>' + (rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p class="note">No places found on this page. Add a mark with the buttons above if it needs one.</p>') +
+      '<div class="page-nav"><button type="button" class="btn small" data-step-page="-1"' + (i === 0 ? ' disabled' : '') + '>Previous page</button><button type="button" class="btn small" data-step-page="1"' + (i >= doc.pages.length - 1 ? ' disabled' : '') + '>Next page</button></div>';
   }
 
   function findMark(doc, id) { return doc.marks.filter(function (m) { return m.id === id; })[0]; }
@@ -1045,7 +1072,8 @@
       btns.unshift('<label class="sr" for="mark-who">Whose mark</label><select id="mark-who" class="who">' + peopleOptions(m.who) + '</select>');
     }
     btns.push('<button type="button" data-pop="dup">Duplicate</button>', '<button type="button" class="danger" data-pop="del">Remove</button>');
-    pop.innerHTML = btns.join('');
+    var from = m.spot && doc.spots.filter(function (x) { return x.id === m.spot; })[0];
+    pop.innerHTML = btns.join('') + (from && from.why ? '<p class="why">Found from ' + esc(from.why) + '.</p>' : '');
     var below = m.y + m.h + 30 < pg.H;
     pop.style.left = pct(Math.min(m.x, pg.W * 0.55), pg.W);
     pop.style.top = below ? 'calc(' + pct(m.y + m.h, pg.H) + ' + 14px)' : 'calc(' + pct(m.y, pg.H) + ' - 56px)';
@@ -1685,6 +1713,8 @@
     var prev = S.view;
     S.view = v;
     $$('.step').forEach(function (t) { t.setAttribute('aria-selected', String(t.getAttribute('data-view') === v)); t.setAttribute('tabindex', t.getAttribute('data-view') === v ? '0' : '-1'); });
+    var tabRow = $('.steps-in'), cur = $('.step[data-view="' + v + '"]');
+    if (tabRow.scrollWidth > tabRow.clientWidth) tabRow.scrollTo({ left: Math.max(0, cur.offsetLeft - 16), behavior: REDUCED ? 'auto' : 'smooth' });
     $$('.view').forEach(function (el) { el.hidden = el.id !== 'view-' + v; });
     setAdding(null);
     if (v === 'docs') renderDocs();
@@ -1740,7 +1770,7 @@
     });
 
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit],[data-forget],[data-person]');
+      var t = e.target.closest('[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit],[data-forget],[data-person],[data-list-spot],[data-list-mark],[data-step-page]');
       if (!t) return;
       var act = t.getAttribute('data-act');
       if (act === 'pick-docs') { $('#file-docs').click(); }
@@ -1793,6 +1823,16 @@
         renderKit();
       }
       if (t.hasAttribute('data-forget')) { var fid = t.getAttribute('data-forget'); S.kit.templates = (S.kit.templates || []).filter(function (x) { return x.id !== fid; }); kitChanged(); toast('Forgotten. Marks will no longer be placed from that form automatically.'); }
+      if (t.hasAttribute('data-list-spot') || t.hasAttribute('data-list-mark')) {
+        var ld = curDoc(), mid = t.getAttribute('data-list-mark');
+        if (mid) { S.selected = mid; renderOverlay(ld); var me = $('[data-mark="' + mid + '"]'); if (me) me.focus({ preventScroll: false }); }
+        else {
+          var ls = ld.spots.filter(function (x) { return x.id === t.getAttribute('data-list-spot'); })[0];
+          if (ls && ls.kind === 'unknown') { var se = $('[data-spot="' + ls.id + '"]'); if (se) openSpotMenu(ld, ls, se); }
+          else if (ls) placeMark(ld, ls.kind, ls.page, 0, 0, ls);
+        }
+      }
+      if (t.hasAttribute('data-step-page')) { var pd2 = curDoc(); S.cur.page = DL.clamp(S.cur.page + (+t.getAttribute('data-step-page')), 0, pd2.pages.length - 1); S.selected = null; renderStage(); }
       if (t.hasAttribute('data-fit')) { S.fit = t.getAttribute('data-fit'); S.relayout = true; $$('[data-fit]').forEach(function (b) { b.setAttribute('aria-checked', String(b === t)); }); renderStage(); }
       if (t.hasAttribute('data-tool')) setAdding(S.adding === t.getAttribute('data-tool') ? null : t.getAttribute('data-tool'));
       if (t.hasAttribute('data-page') && t.closest('#thumbs')) { S.cur.page = +t.getAttribute('data-page'); S.selected = null; renderStage(); }

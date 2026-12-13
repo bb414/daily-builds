@@ -209,6 +209,7 @@ class AppTest(unittest.TestCase):
         page.keyboard.press("Delete")
         self.assertEqual(count(), before)
         # Every page gets initials; clearing and filling puts the found places back.
+        page.click(".more-opts summary")
         page.click("[data-act=clear-marks]")
         self.assertIn("10 of 14 places left", page.inner_text("[data-status=place]"))
         page.click("[data-act=fill]")
@@ -252,6 +253,7 @@ class AppTest(unittest.TestCase):
         self.assertIn("saved form \u201cLarchfield RFC kit form\u201d", scan)
         self.view(page, "place")
         page.select_option("#pick-doc", label="sponsorship-agreement.pdf (done)")
+        page.click(".more-opts summary")
         page.click("[data-act=remember]")
         page.fill("#remember-name", "Society sponsorship")
         page.press("#remember-name", "Enter")
@@ -287,6 +289,7 @@ class AppTest(unittest.TestCase):
         self.view(page, "place")
         page.select_option("#pick-doc", label="membership-form.pdf (done)")
         self.assertIn("All 3 places filled", page.inner_text("#progress"))
+        page.click(".more-opts summary")
         page.select_option("[data-assign=Witness]", label="Sam Patel")
         self.assertIn("All 5 places filled", page.inner_text("#progress"))
         sam = page.evaluate("window.DottedLine.state.docs[4].marks.filter(m => m.who === 'p-sam').map(m => m.kind)")

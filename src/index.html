@@ -66,7 +66,7 @@
             <stop offset="0" stop-color="#8b909a"/><stop offset="1" stop-color="#4a4e57"/>
           </linearGradient>
           <linearGradient id="beam" x1="0" y1="0" x2="0.6" y2="1">
-            <stop offset="0" stop-color="#f4f1e8" stop-opacity="0.16"/><stop offset="1" stop-color="#f4f1e8" stop-opacity="0"/>
+            <stop offset="0" stop-color="#f4f1e8" stop-opacity="0.12"/><stop offset="1" stop-color="#f4f1e8" stop-opacity="0"/>
           </linearGradient>
           <filter id="soft" x="-20%" y="-20%" width="140%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
           <filter id="softer" x="-20%" y="-20%" width="140%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>
@@ -93,7 +93,15 @@
             <ellipse cx="183" cy="98" rx="34" ry="9" transform="rotate(10 183 98)" fill="#fbf6e8" opacity="0.85"/>
             <rect x="66" y="244" width="56" height="10" rx="4" fill="#5d626c"/>
           </g>
-          <path d="M146 100 L216 110 L440 470 L40 470z" fill="url(#beam)"/>
+          <path d="M146 100 L216 110 L440 470 L40 470z" fill="url(#beam)" filter="url(#soft)"/>
+          <!-- a mug of tea at the back of the desk -->
+          <g transform="translate(560 214)">
+            <ellipse cx="18" cy="34" rx="22" ry="5" fill="#0b0c0e" opacity="0.6" transform="translate(4 2)"/>
+            <path d="M0 4 h36 v24 a6 6 0 0 1 -6 6 h-24 a6 6 0 0 1 -6 -6z" fill="#7a7f8a"/>
+            <path d="M0 4 h14 v30 h-8 a6 6 0 0 1 -6 -6z" fill="#9aa0ab"/>
+            <path d="M36 10 a9 9 0 0 1 0 16" fill="none" stroke="#6a6f79" stroke-width="4"/>
+            <ellipse cx="18" cy="4" rx="18" ry="3.5" fill="#3a2f2a"/>
+          </g>
         </g>
 
         <!-- Middle: the felt desk pad and the papers on it -->
@@ -224,7 +232,10 @@
       <div class="thumbs" id="thumbs" aria-label="Pages"></div>
       <div class="stage-wrap">
         <div class="palette" id="palette" role="toolbar" aria-label="Add a mark"></div>
-        <div class="stage" id="stage"></div>
+        <div class="stage-row">
+          <div class="stage" id="stage"></div>
+          <aside class="page-list" id="page-list" aria-label="Places on this page"></aside>
+        </div>
         <p class="stage-help" id="stage-help">Drag a mark to move it, drag its corner to resize. With a mark selected: arrow keys nudge it, Delete removes it.</p>
       </div>
     </div>
