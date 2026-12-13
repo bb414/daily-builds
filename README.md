@@ -47,7 +47,7 @@ Open `app/index.html` in a browser (Chrome, Edge, Firefox or Safari). It works o
 
 The app opens with invented samples already worked through:
 
-- **A 7-page tenancy agreement** (`samples/tenancy-agreement.pdf`) with initials boxes for the tenant and the landlord on every page, a landscape inventory page stored as a rotated portrait page, a sentence on page 6 about signing (which it correctly ignores), and signature blocks on page 7. It finds **20 places**: 10 for the tenant and 10 for the landlord. It works out that the signer, Alex Morgan, is the tenant because page 1 names him as such, and fills his 10: initials on all 7 pages, then the signature, date and printed name. The signed copy is 33.9 KB, of which 7.7 KB is the untouched original.
+- **A 7-page tenancy agreement** (`samples/tenancy-agreement.pdf`) with initials boxes for the tenant and the landlord on every page, a landscape inventory page stored as a rotated portrait page, a sentence on page 6 about signing (which it correctly ignores), and signature blocks on page 7. It finds **20 places**: 10 for the tenant and 10 for the landlord. It works out that the signer, Alex Morgan, is the tenant because page 1 names him as such, and fills his 10: initials on all 7 pages, then the signature, date and printed name. The signed copy is 33 KB, of which 7.5 KB is the untouched original.
 - **A second person in the kit.** Sam Patel, the club's welfare officer, sometimes witnesses forms on Alex's laptop. On the membership form (one of the awkward samples below), giving the Witness role to Sam fills Sam's signature and name as well: 5 of 5 places, and the record names both signers.
 - **A sponsorship agreement** (`samples/sponsorship-agreement.pdf`) with real form fields for the society and the sponsor. The society's four places, including the "Position" box, are filled, and the fields are flattened so they cannot be edited afterwards.
 - **A phone scan of a club kit form** (`samples/kit-loan-form-scan.pdf`) with no text at all and a slight skew. Six drawn lines are found. The sample kit already has this form saved from a previous season, so it is recognised (all its drawn lines are in the same places and the file name follows the same pattern) and the name, signature and date go where they went last time. The parent or guardian lines and the squad number stay flagged for you to choose.
@@ -109,12 +109,12 @@ python -m dottedline kit-from-photo ../samples/signature-photo.jpg --name "Alex 
 
 | Part | Language | Lines | What it does |
 |---|---|---|---|
-| `src/model.js` | JavaScript | about 1,700 | The core: reading PDF structure, finding places to sign, geometry for rotated pages, pen strokes, lifting ink from photos, kits, records, writing signed PDFs as appended updates, and the copy check. Runs in the browser and in Node. |
-| `src/ui.js`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | about 2,500 | The five steps, the signature pad, placing marks, previews and downloads. |
+| `src/model.js` | JavaScript | about 2,300 | The core: reading PDF structure, finding places to sign, geometry for rotated pages, pen strokes, lifting ink from photos, kits with saved forms and other people, records, writing signed PDFs as appended updates, saved sessions, and the copy check (including lining up scans). Runs in the browser and in Node. |
+| `src/ui.js`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | about 2,800 | The five steps, the signature pad, placing marks, previews and downloads. |
 | `app/index.html` | (built) | | One self-contained file made by `tools/build_app.py` from `src/`, the two PDF libraries and the fonts. |
-| `companion/dottedline/` | Python | about 3,500 | Folder signing, structural verification, the register and kits from photos, with its own small PDF writer for the marks. |
-| `tests/`, `companion/tests/` | JavaScript, Python | about 3,000 | Model and signing tests in Node, browser tests with Playwright, and Python tests including a check that both languages give identical answers. |
-| `tools/` | Python | about 900 | The seeded sample generator, the app builder and the screenshot script. |
+| `companion/dottedline/` | Python | about 3,900 | Folder signing (with saved forms and other people), structural verification, the register and kits from photos, with its own small PDF writer for the marks. |
+| `tests/`, `companion/tests/` | JavaScript, Python | about 3,700 | Model and signing tests in Node, browser tests with Playwright, and Python tests including a check that both languages give identical answers. |
+| `tools/` | Python | about 1,000 | The seeded sample generator, the app builder and the screenshot script. |
 
 ## How it works
 

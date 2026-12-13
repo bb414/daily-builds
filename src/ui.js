@@ -1678,6 +1678,7 @@
     slot.innerHTML = '<p class="note">Reading ' + esc(name) + '&hellip;</p>';
     $('#verdict').innerHTML = '<p class="note">Comparing the two copies page by page&hellip;</p>';
     $('#check-body').innerHTML = '';
+    if (S.check[which] && S.check[which].pdf) S.check[which].pdf.destroy();
     S.check[which] = await readSide(name, bytes);
     S.check.result = null;
     await runCheck();
@@ -1711,6 +1712,7 @@
 
   function showView(v, opts) {
     var prev = S.view;
+    S.signDate = new Date();   // dates written today, even if the page was opened yesterday
     S.view = v;
     $$('.step').forEach(function (t) { t.setAttribute('aria-selected', String(t.getAttribute('data-view') === v)); t.setAttribute('tabindex', t.getAttribute('data-view') === v ? '0' : '-1'); });
     var tabRow = $('.steps-in'), cur = $('.step[data-view="' + v + '"]');
@@ -1811,7 +1813,7 @@
       else if (act === 'typed-pair') loadCheckPair('tenancy-agreement.pdf', 'returned-tenancy-agreement.pdf');
       else if (act === 'report-check') { download(DL.utf8Bytes(checkSummaryText() + '\n'), 'check-' + S.check.b.name.replace(/\.pdf$/i, '') + '.txt', 'text/plain'); toast('Saved the report.'); }
       if (t.hasAttribute('data-open')) { S.cur.doc = t.getAttribute('data-open'); S.cur.page = null; showView('place', { scroll: true }); }
-      if (t.hasAttribute('data-remove')) { var id = t.getAttribute('data-remove'); S.docs = S.docs.filter(function (x) { return x.id !== id; }); delete S.outputs[id]; if (S.cur.doc === id) S.cur.doc = null; renderDocs(); updateStatus(); }
+      if (t.hasAttribute('data-remove')) { var id = t.getAttribute('data-remove'); S.docs.forEach(function (x) { if (x.id === id && x.pdf) x.pdf.destroy(); }); S.docs = S.docs.filter(function (x) { return x.id !== id; }); delete S.outputs[id]; if (S.cur.doc === id) S.cur.doc = null; renderDocs(); updateStatus(); }
       if (t.hasAttribute('data-goto')) showView(t.getAttribute('data-goto'), { scroll: true });
       if (t.hasAttribute('data-dl')) downloadOne(t.getAttribute('data-dl'));
       if (t.hasAttribute('data-goto-doc')) { S.cur.doc = t.getAttribute('data-goto-doc'); S.cur.page = null; showView('place', { scroll: true }); }

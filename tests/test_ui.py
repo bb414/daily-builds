@@ -245,6 +245,13 @@ class AppTest(unittest.TestCase):
             json.dump(kit, f)
         page.set_input_files("#file-kit", target)
         page.wait_for_function("document.querySelector('#k-name').value === 'Priya Shah'")
+        # The companion reads the same kit, typed initials and all.
+        sys.path.insert(0, os.path.join(ROOT, "companion"))
+        from dottedline.kit import load_kit
+        loaded, problems = load_kit(target)
+        self.assertEqual(loaded["initialsMark"]["type"], "typed")
+        self.assertTrue(loaded["initialsMark"]["png"].startswith("data:image/png;base64,"))
+        self.assertEqual(problems, [])
         self.assert_clean(page)
 
     def test_saved_forms_and_sessions(self):
@@ -385,6 +392,57 @@ class AppTest(unittest.TestCase):
         self.assertIn("Pages were paired up by their wording", verdict)
         self.assertIn("Page added", page.inner_text(".change-list"))
         self.assertEqual(len(page.inner_text(".change-list").strip().split("\n")), 3, "nothing else is flagged")
+        self.assert_clean(page)
+
+    def test_unreadable_files_are_explained(self):
+        page = self.open()
+        files = []
+        for name, data in (("empty.pdf", b""), ("noise.pdf", bytes(range(256)) * 8),
+                           ("broken.pdf", b"%PDF-1.7\n" + bytes(range(256)) * 4), ("letter.docx", b"PK\x03\x04" + b"0" * 64),
+                           ("photo.pdf", open(os.path.join(ROOT, "samples", "signature-photo.jpg"), "rb").read())):
+            path = os.path.join(self.tmp, name)
+            with open(path, "wb") as f:
+                f.write(data)
+            files.append(path)
+        page.set_input_files("#file-docs", files)
+        page.wait_for_function("document.querySelectorAll('.doc').length === 5 && !document.querySelector('.doc .reading')", timeout=60000)
+        text = page.inner_text("#doc-list")
+        self.assertIn("This file is empty", text)
+        self.assertIn("This file is not a PDF", text)
+        self.assertIn("could not be read, even after trying to repair it", text)
+        self.assertIn("This is a Word document", text)
+        self.assertIn("This is a photo (JPEG), not a PDF", text)
+        self.assertIn("5 to fix", page.inner_text("[data-status=docs]"))
+        self.assertEqual(page.outside, [])
+
+    def test_a_long_document_stays_responsive(self):
+        pdf = make_samples.PDF()
+        pages_ref = pdf.reserve()
+        refs = []
+        for i in range(120):
+            c = make_samples.Canvas()
+            c.text(56, 770, "Clause %d" % (i + 1), 14, "F2")
+            c.wrap(56, 740, "The parties agree the terms set out in this clause, which forms part of the agreement. " * 6)
+            c.text(56, 50, "Initials", 9)
+            c.text(100, 50, "__________", 9)
+            refs.append(make_samples.add_page(pdf, pages_ref, c))
+        path = os.path.join(self.tmp, "long-contract.pdf")
+        with open(path, "wb") as f:
+            f.write(make_samples.finish(pdf, pages_ref, refs, "Long contract", file_id="4c4f4e47"))
+        page = self.open()
+        page.set_input_files("#file-docs", path)
+        page.wait_for_selector(".doc .reading", timeout=10000)
+        # The page answers while it reads.
+        t = page.evaluate("(() => { const t = performance.now(); return new Promise(r => setTimeout(() => r(performance.now() - t), 0)); })()")
+        self.assertLess(t, 400)
+        page.wait_for_function("document.querySelector('.doc .tag')", timeout=90000)
+        self.assertIn("120 places to sign", page.inner_text(".doc"))
+        self.view(page, "marks")
+        page.click(".pad-block[data-art=signature] [data-mode=type]")
+        page.fill("[data-typed]", "Sam Patel")
+        self.view(page, "save")
+        page.wait_for_selector("text=1 signed copy ready", timeout=120000)
+        self.assertIn("Opens correctly: 120 pages", page.inner_text("#outputs"))
         self.assert_clean(page)
 
     def test_works_inside_a_frame(self):
