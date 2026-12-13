@@ -709,7 +709,7 @@ var DL = (function () {
         }
       }
     }
-    // Merge runs on neighbouring rows into one line; reject thick bars.
+    // Merge runs on neighbouring rows into one stroke; reject thick bars.
     runs.sort(function (a, b) { return a.x1 - b.x1 || a.y - b.y; });
     var groups = [];
     runs.forEach(function (r) {
@@ -721,9 +721,29 @@ var DL = (function () {
       if (g) { g.y2 = Math.max(g.y2, r.y); g.x1 = Math.min(g.x1, r.x1); g.x2 = Math.max(g.x2, r.x2); }
       else groups.push({ y1: r.y, y2: r.y, x1: r.x1, x2: r.x2 });
     });
-    var out = [];
+    groups = groups.filter(function (g) { return g.y2 - g.y1 + 1 <= maxThick; });
+    // A line on a slightly skewed scan breaks into a staircase of pieces that
+    // overlap end to end: chain those back into one line.
+    groups.sort(function (a, b) { return a.x1 - b.x1; });
+    var lines = [];
     groups.forEach(function (g) {
-      if (g.y2 - g.y1 + 1 > maxThick) return;
+      var mid = (g.y1 + g.y2) / 2, hit = null;
+      for (var i = 0; i < lines.length; i++) {
+        var L = lines[i], endY = L.x2 >= g.x2 ? null : L.yEnd;
+        var near = Math.abs((endY == null ? (L.y1 + L.y2) / 2 : endY) - mid) <= 1.6 * scale;
+        if (near && g.x1 <= L.x2 + 3 * scale) { hit = L; break; }
+      }
+      if (hit) {
+        if (g.x2 > hit.x2) { hit.x2 = g.x2; hit.yEnd = mid; }
+        hit.y1 = Math.min(hit.y1, g.y1); hit.y2 = Math.max(hit.y2, g.y2);
+      } else {
+        lines.push({ x1: g.x1, x2: g.x2, y1: g.y1, y2: g.y2, yEnd: mid });
+      }
+    });
+    var out = [];
+    lines.forEach(function (g) {
+      if (g.x2 - g.x1 + 1 < minLen) return;
+      if (g.y2 - g.y1 + 1 > Math.max(maxThick, (g.x2 - g.x1) * 0.035)) return;   // steeper than about 2 degrees: not a blank
       // A real blank has empty space just above it (room to sign).
       var probe = Math.round(8 * scale), inkAbove = 0, total = 0;
       for (var yy = Math.max(0, g.y1 - probe); yy < g.y1 - 1; yy++) {
@@ -1043,7 +1063,8 @@ var DL = (function () {
       dateFormat: DATE_FORMATS[obj.dateFormat] ? obj.dateFormat : 'dd/mm/yyyy',
       ink: HEX_COLOUR.test(obj.ink || '') ? obj.ink : '#1f2f9e',
       signature: validArt(obj.signature, 'The signature', problems),
-      initialsMark: validArt(obj.initialsMark, 'The initials', problems)
+      initialsMark: validArt(obj.initialsMark, 'The initials', problems),
+      templates: validTemplates(obj.templates, problems)
     };
     if (!kit.signature) problems.push('There is no signature in this kit yet.');
     if (!kit.initials && kit.name) kit.initials = initialsOf(kit.name);
@@ -1057,6 +1078,158 @@ var DL = (function () {
   function hexToRgb01(hex) {
     var n = parseInt(String(hex || '#1f2f9e').slice(1), 16);
     return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  }
+
+  // ------------------------------------------------------------------
+  // Forms you sign again and again: remembering where the marks go
+  // ------------------------------------------------------------------
+
+  /** A file name with its numbers taken out: "timesheet-week-49.pdf" -> "timesheet week #". */
+  function nameStem(name) {
+    return String(name || '').toLowerCase().replace(/\.pdf$/, '').replace(/\d+/g, '#').replace(/[^a-z#]+/g, ' ').replace(/(# ?)+/g, '# ').trim();
+  }
+
+  /** What a form looks like, for recognising it next time (no document text is kept beyond its common words). */
+  function formFingerprint(pages, name) {
+    var words = [];
+    pages.slice(0, 2).forEach(function (p) {
+      textLines(p.items || []).forEach(function (l) {
+        l.text.toLowerCase().split(/[^a-zÀ-ɏ]+/).forEach(function (w) {
+          if (w.length > 2 && words.length < 160 && words.indexOf(w) < 0) words.push(w);
+        });
+      });
+    });
+    return {
+      pages: pages.length,
+      sizes: pages.map(function (p) { return [Math.round(p.W), Math.round(p.H)]; }),
+      words: words,
+      lines: pages.slice(0, 3).map(function (p) { return (p.lines || []).map(function (l) { return Math.round(l.y); }); }),
+      stem: nameStem(name)
+    };
+  }
+
+  function shareMatched(a, b, tol) {
+    if (!a.length || !b.length) return 0;
+    var used = {}, hits = 0;
+    a.forEach(function (v) {
+      for (var i = 0; i < b.length; i++) if (!used[i] && Math.abs(b[i] - v) <= tol) { used[i] = true; hits++; return; }
+    });
+    return hits / Math.max(a.length, b.length);
+  }
+
+  /** How well a new document matches a saved form: {score (0 to 1), why}. */
+  function matchTemplate(fp, tpl) {
+    var t = tpl.fp, need = 0;
+    tpl.marks.forEach(function (m) { need = Math.max(need, m.page); });
+    if (fp.pages <= need) return { score: 0, why: 'it has fewer pages' };
+    for (var i = 0; i <= need; i++) {
+      var a = fp.sizes[i], b = t.sizes[i];
+      if (!a || !b || Math.abs(a[0] - b[0]) > 3 || Math.abs(a[1] - b[1]) > 3) return { score: 0, why: 'its pages are a different size' };
+    }
+    var why = [], score = 0;
+    if (fp.words.length >= 8 && t.words.length >= 8) {
+      var common = fp.words.filter(function (w) { return t.words.indexOf(w) >= 0; }).length;
+      score = common / (fp.words.length + t.words.length - common);
+      why.push(Math.round(score * 100) + '% of its words match');
+    } else if ((fp.lines[0] || []).length >= 2 && (t.lines[0] || []).length >= 2) {
+      var shares = [];
+      for (var k = 0; k < Math.min(fp.lines.length, t.lines.length); k++) if ((t.lines[k] || []).length) shares.push(shareMatched(t.lines[k], fp.lines[k] || [], 4));
+      score = shares.reduce(function (x, y) { return x + y; }, 0) / Math.max(1, shares.length);
+      why.push(Math.round(score * 100) + '% of its drawn lines are in the same places');
+    }
+    if (fp.stem && fp.stem === t.stem) { score = Math.max(score, 0.45) + 0.2; why.push('the file name follows the same pattern'); }
+    if (fp.pages === t.pages) score += 0.05;
+    return { score: round(clamp(score, 0, 1), 3), why: why.join(' and ') || 'nothing in common' };
+  }
+
+  /** The saved form that best matches, if any is close enough. */
+  function bestTemplate(fp, templates) {
+    var best = null;
+    (templates || []).forEach(function (tpl) {
+      var m = matchTemplate(fp, tpl);
+      if (m.score >= 0.6 && (!best || m.score > best.score)) best = { template: tpl, score: m.score, why: m.why };
+    });
+    return best;
+  }
+
+  function makeTemplate(pages, name, marks, role, label, when) {
+    return {
+      id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      label: String(label || nameStem(name) || 'Saved form').slice(0, 80), role: role || null,
+      created: when ? when.getFullYear() + '-' + pad(when.getMonth() + 1, 2) + '-' + pad(when.getDate(), 2) : null,
+      fp: formFingerprint(pages, name),
+      marks: marks.map(function (m) {
+        var out = { kind: m.kind, page: m.page, x: round(m.x, 2), y: round(m.y, 2), w: round(m.w, 2), h: round(m.h, 2) };
+        if (m.text && m.kind === 'text') out.text = m.text;
+        return out;
+      })
+    };
+  }
+
+  /** Marks from a saved form, kept inside each page. */
+  function applyTemplate(tpl, pages) {
+    return tpl.marks.filter(function (m) { return pages[m.page]; }).map(function (m) {
+      var p = pages[m.page], w = Math.min(m.w, p.W), h = Math.min(m.h, p.H);
+      return newMark(m.kind, m.page, { x: clamp(m.x, 0, p.W - w), y: clamp(m.y, 0, p.H - h), w: w, h: h },
+        m.text ? { text: m.text, template: tpl.id } : { template: tpl.id });
+    });
+  }
+
+  var MARK_KINDS = ['signature', 'initials', 'date', 'name', 'text', 'tick'];
+
+  function validMarks(list) {
+    return (Array.isArray(list) ? list : []).filter(function (m) {
+      return m && MARK_KINDS.indexOf(m.kind) >= 0 && m.page === Math.floor(m.page) && m.page >= 0 &&
+        [m.x, m.y, m.w, m.h].every(function (v) { return typeof v === 'number' && isFinite(v); }) && m.w > 0 && m.h > 0;
+    }).map(function (m) {
+      var out = { kind: m.kind, page: m.page, x: m.x, y: m.y, w: m.w, h: m.h };
+      if (typeof m.text === 'string' && m.text) out.text = m.text.slice(0, 120);
+      return out;
+    });
+  }
+
+  function validTemplates(list, problems) {
+    var out = [];
+    (Array.isArray(list) ? list : []).slice(0, 50).forEach(function (t) {
+      var fp = t && t.fp;
+      var ok = fp && typeof fp.pages === 'number' && Array.isArray(fp.sizes) && Array.isArray(fp.words) && Array.isArray(fp.lines);
+      var marks = ok ? validMarks(t.marks) : [];
+      if (!ok || !marks.length) { problems.push('A saved form in the kit could not be read and was left out.'); return; }
+      out.push({ id: String(t.id || 't' + out.length), label: String(t.label || 'Saved form').slice(0, 80), role: t.role ? String(t.role) : null,
+        created: t.created ? String(t.created).slice(0, 10) : null,
+        fp: { pages: fp.pages, sizes: fp.sizes.map(function (s) { return [Number(s[0]) || 0, Number(s[1]) || 0]; }),
+          words: fp.words.map(String).slice(0, 160), lines: fp.lines.map(function (l) { return (Array.isArray(l) ? l : []).map(Number); }),
+          stem: String(fp.stem || '') },
+        marks: marks });
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------
+  // Saving a signing session to finish later (or on another device)
+  // ------------------------------------------------------------------
+
+  function makeProject(docs, kit, settings, when) {
+    return {
+      format: 'dotted-line-project', version: 1, saved: localISO(when || new Date()),
+      docs: docs.map(function (d) { return { name: d.name, pdf: toBase64(d.bytes), role: d.role || null, marks: validMarks(d.marks) }; }),
+      kit: kit || null, settings: settings || null
+    };
+  }
+
+  /** Read a saved session: {docs: [{name, bytes, role, marks}], kit, settings, problems}. */
+  function readProject(obj) {
+    var problems = [];
+    if (!obj || obj.format !== 'dotted-line-project') return { docs: [], problems: ['This is not a saved Dotted line session.'] };
+    var docs = (Array.isArray(obj.docs) ? obj.docs : []).map(function (d, i) {
+      var bytes = typeof d.pdf === 'string' ? fromBase64(d.pdf) : new Uint8Array(0);
+      if (sniff(bytes) !== 'pdf') { problems.push('Document ' + (i + 1) + ' in the session is not a readable PDF and was skipped.'); return null; }
+      return { name: String(d.name || 'document-' + (i + 1) + '.pdf'), bytes: bytes, role: d.role ? String(d.role) : null, marks: validMarks(d.marks) };
+    }).filter(Boolean);
+    var kit = obj.kit ? validateKit(obj.kit) : null;
+    if (kit) problems = problems.concat(kit.problems.filter(function (p) { return !/no signature in this kit/.test(p); }));
+    var settings = obj.settings && typeof obj.settings === 'object' ? obj.settings : null;
+    return { docs: docs, kit: kit ? kit.kit : null, settings: settings, problems: problems };
   }
 
   // ------------------------------------------------------------------
@@ -1725,6 +1898,9 @@ var DL = (function () {
     tickSegments: tickSegments,
     liftInk: liftInk, inkWarnings: inkWarnings,
     validateKit: validateKit, initialsOf: initialsOf, hexToRgb01: hexToRgb01,
+    nameStem: nameStem, formFingerprint: formFingerprint, matchTemplate: matchTemplate, bestTemplate: bestTemplate,
+    makeTemplate: makeTemplate, applyTemplate: applyTemplate, validMarks: validMarks,
+    makeProject: makeProject, readProject: readProject,
     buildRecord: buildRecord, describeMarks: describeMarks, rangeText: rangeText, recordPageLines: recordPageLines,
     flattenForm: flattenForm, signPdf: signPdf, signFromPictures: signFromPictures, readRecord: readRecord,
     earlierRevision: earlierRevision, incrementalSave: incrementalSave,

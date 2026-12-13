@@ -47,11 +47,11 @@ class SignCommandTest(unittest.TestCase):
                 shutil.copy(support.sample(name), d)
             code, out, err = support.run_cli("sign", d, "--kit", support.sample("sample-kit.json"), "--date",
                                              "2026-12-13", "--out", os.path.join(d, "out"), "--record-page")
-            self.assertEqual(code, 1, err)
+            self.assertEqual(code, 0, err)
             self.assertIn("Kit: Alex Morgan, signature drawn, initials drawn.", out)
             self.assertIn("Signed as the Tenant (your name is next to it). 10 of 10 places filled.", out)
-            self.assertIn("Not signed: It is a scan with no text layer", out)
-            self.assertIn("Signed 1 file. 1 could not be signed (see above).", out)
+            self.assertIn("Marks placed from your saved form \u201cLarchfield RFC kit form\u201d.", out)
+            self.assertIn("Signed 2 files.", out)
             self.assertTrue(os.path.exists(os.path.join(d, "out", "tenancy-agreement-signed.pdf")))
             self.assertTrue(os.path.exists(os.path.join(d, "out", "signing-log.csv")))
 

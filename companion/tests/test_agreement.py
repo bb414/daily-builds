@@ -18,7 +18,7 @@ from PIL import Image
 from pypdf import PdfReader
 
 import support
-from dottedline import geometry, ink, kit, marks, rawpdf, record, sign, spots, textdiff
+from dottedline import geometry, ink, kit, marks, rawpdf, record, sign, spots, templates, textdiff
 from dottedline.extract import read_page
 from dottedline.verify import verify
 
@@ -265,6 +265,38 @@ class AgreementTest(unittest.TestCase):
         self.run_pairs([({"fn": "validateKit", "args": [k]}, kit.validate_kit(k)) for k in kits] +
                        [({"fn": "initialsOf", "args": [n]}, kit.initials_of(n))
                         for n in ("Alex Morgan", "jo  bloggs-smith", "", None, "émile zola")])
+
+    def test_saved_forms(self):
+        tpl = self.kit["templates"][0]
+        pairs = []
+        for n in ("timesheet-week-49 (2).pdf", "KIT loan form scan.pdf", "", "2026.pdf", "Dvo\u0159\u00e1k form.PDF"):
+            pairs.append(({"fn": "nameStem", "args": [n]}, templates.name_stem(n)))
+        fps = []
+        for name in PDFS:
+            fp = templates.form_fingerprint(self.pages[name], name)
+            fps.append(fp)
+            pairs.append(({"fn": "formFingerprint", "args": [self.pages[name], name]}, fp))
+        scan_fp = dict(fps[PDFS.index("kit-loan-form-scan.pdf")], lines=[[221, 265, 321, 406]])
+        variants = fps + [scan_fp, dict(scan_fp, stem="other"), dict(scan_fp, sizes=[[612, 792]]), dict(scan_fp, pages=0)]
+        for fp in variants:
+            pairs.append(({"fn": "matchTemplate", "args": [fp, tpl]}, templates.match_template(fp, tpl)))
+            pairs.append(({"fn": "bestTemplate", "args": [fp, self.kit["templates"]]}, templates.best_template(fp, self.kit["templates"])))
+        tenancy = templates.form_fingerprint(self.pages["tenancy-agreement.pdf"], "tenancy-agreement.pdf")
+        own = {"id": "t2", "label": "Tenancy", "role": "Tenant", "created": None, "fp": tenancy,
+               "marks": [{"kind": "initials", "page": 6, "x": 590, "y": 830, "w": 46, "h": 19}, {"kind": "text", "page": 0, "x": 1, "y": 2, "w": 3, "h": 4, "text": "Hi"}]}
+        renamed = templates.form_fingerprint(self.pages["tenancy-agreement.pdf"], "tenancy agreement signed copy.pdf")
+        pairs.append(({"fn": "matchTemplate", "args": [renamed, own]}, templates.match_template(renamed, own)))
+        pairs.append(({"fn": "applyTemplate", "args": [own, self.pages["tenancy-agreement.pdf"]]},
+                      templates.apply_template(own, self.pages["tenancy-agreement.pdf"])))
+        pairs.append(({"fn": "applyTemplate", "args": [tpl, self.pages["kit-loan-form-scan.pdf"]]},
+                      templates.apply_template(tpl, self.pages["kit-loan-form-scan.pdf"])))
+        odd = [{"kind": "tick", "page": 0, "x": 1, "y": 1, "w": 2, "h": 2}, {"kind": "stamp", "page": 0, "x": 1, "y": 1, "w": 2, "h": 2},
+               {"kind": "date", "page": 1.5, "x": 1, "y": 1, "w": 2, "h": 2}, {"kind": "date", "page": 0, "x": "1", "y": 1, "w": 2, "h": 2},
+               {"kind": "name", "page": 2, "x": 0, "y": 0, "w": 0, "h": 2}, None, {"kind": "text", "page": 0, "x": 0, "y": 0, "w": 5, "h": 5, "text": "x" * 130}]
+        pairs.append(({"fn": "validMarks", "args": [odd]}, templates.valid_marks(odd)))
+        kits = [{"templates": [tpl, {"fp": {}}, "no", {"fp": tpl["fp"], "marks": []}, dict(tpl, label=None, id=None, role="Tenant")]}]
+        pairs += [({"fn": "validateKit", "args": [k]}, kit.validate_kit(k)) for k in kits]
+        self.run_pairs(pairs)
 
     def test_word_differences(self):
         a = words("The Tenant will pay the Rent of £725 per calendar month in advance")

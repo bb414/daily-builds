@@ -235,6 +235,12 @@ h3 { font-size: 19px; }
 .warnings { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
 .warnings li { color: var(--mark); font-size: 14px; padding-left: 18px; position: relative; }
 .warnings li::before { content: "!"; position: absolute; left: 2px; font-weight: 700; }
+.forms h3 { margin-bottom: 8px; }
+.forms-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.forms-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.forms-list li.note { display: block; }
+.place-actions { position: relative; }
+.remember-pop input { min-height: 36px; width: 220px; padding: 0 10px; border-radius: 5px; border: 1.5px solid var(--stitch); background: var(--felt-2); color: var(--text); }
 .kit-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding-top: 6px; }
 .check { display: inline-flex; gap: 10px; align-items: center; font-size: 15px; cursor: pointer; min-height: 44px; margin-right: auto; }
 .check input { width: 20px; height: 20px; accent-color: var(--flag); }

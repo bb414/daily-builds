@@ -18,7 +18,7 @@ The job has five steps, one per tab in the app:
 
 1. **Documents.** Bring in one or more PDFs. Each one is read and checked: how many pages, whether it is a scan, whether pages are stored turned on their side, whether it is locked with a password, damaged, or already carries someone's certificate-based digital signature. It then finds the places to sign and whose they are (the tenant's or the landlord's, the society's or the sponsor's).
 2. **Your marks.** Make your signature and initials by drawing them, typing them in one of three handwriting styles, or lifting them from a phone photo of your signature on paper. Add your name, an optional position and how you write dates, and choose an ink.
-3. **Place.** Every place found is already filled for the role you sign as. Flags show anything left. You can add, move, resize or remove marks with a mouse, a finger or the keyboard.
+3. **Place.** Every place found is already filled for the role you sign as. Flags show anything left. You can add, move, resize or remove marks with a mouse, a finger or the keyboard. For a form you sign every week or month, **Remember this form** saves where your marks go; the next copy is recognised (by its wording, its drawn lines or its file name pattern) and your marks go straight onto it, even when it is a scan.
 4. **Save.** Each signed copy is made, opened again to prove it reads, and shown before and after with its size and fingerprint. Download them one by one or as a zip.
 5. **Check a copy.** Put what you signed next to what came back. It lists every change to the wording, marks anything drawn outside the signing places, and says whether your original is still inside the returned file byte for byte.
 
@@ -38,7 +38,8 @@ Open `app/index.html` in a browser (Chrome, Edge, Firefox or Safari). It works o
 - By default the signed copy is the original file with your additions **appended** as a standard PDF update, so the original stays inside it byte for byte. You can choose a tidy rewrite instead. Locked files are rebuilt from pictures of their pages, and the app says so.
 - A small signing record inside the file: who signed, when, where each mark is, and the SHA-256 fingerprint of the document before signing. You can add it as a visible last page too.
 - From the copy check, a plain-text report you can copy into an email or download.
-- Your signing kit as a `.json` file to keep (it holds your signature, so keep it private), or remembered in that browser if you tick the box.
+- Your signing kit as a `.json` file to keep (it holds your signature and your saved forms, so keep it private), or remembered in that browser if you tick the box.
+- A saved session (`signing-session-<date>.json`) holding the documents, every mark and your kit, to finish later or on another device. Drop it back on the page to carry on.
 
 **About the signature itself.** Marks placed with Dotted line are a **simple electronic signature**: a picture of your signature on the page, which is what most letters, forms and tenancy agreements ask for. It is not a certificate-based digital signature, which needs a certificate from an issuing authority.
 
@@ -48,7 +49,7 @@ The app opens with invented samples already worked through:
 
 - **A 7-page tenancy agreement** (`samples/tenancy-agreement.pdf`) with initials boxes for the tenant and the landlord on every page, a landscape inventory page stored as a rotated portrait page, a sentence on page 6 about signing (which it correctly ignores), and signature blocks on page 7. It finds **20 places**: 10 for the tenant and 10 for the landlord. It works out that the signer, Alex Morgan, is the tenant because page 1 names him as such, and fills his 10: initials on all 7 pages, then the signature, date and printed name. The signed copy is 33.9 KB, of which 7.7 KB is the untouched original.
 - **A sponsorship agreement** (`samples/sponsorship-agreement.pdf`) with real form fields for the society and the sponsor. The society's four places, including the "Position" box, are filled, and the fields are flattened so they cannot be edited afterwards.
-- **A phone scan of a club kit form** (`samples/kit-loan-form-scan.pdf`) with no text at all. Nine drawn lines are found and flagged as possible places, and you choose what goes on each.
+- **A phone scan of a club kit form** (`samples/kit-loan-form-scan.pdf`) with no text at all and a slight skew. Six drawn lines are found. The sample kit already has this form saved from a previous season, so it is recognised (all its drawn lines are in the same places and the file name follows the same pattern) and the name, signature and date go where they went last time. The parent or guardian lines and the squad number stay flagged for you to choose.
 - **The landlord's returned copy** (`samples/returned-tenancy-agreement.pdf`). The check finds 24 changes inside the signing places (both sides' initials, signatures, dates and names), and **two changes outside them: page 1 now says £775 where the original said £725**, once in the key terms and once in clause 2.
 
 Three awkward samples are one click away: a form that already carries the university's digital signature, a download cut off part-way, and a locked agreement (its password is `sample`).
@@ -78,7 +79,7 @@ python -m dottedline register signed --csv register.csv
 python -m dottedline kit-from-photo ../samples/signature-photo.jpg --name "Alex Morgan" --out my-kit.json
 ```
 
-- `sign` signs every PDF in a folder with your kit (saved from the app), skips anything already signed, never overwrites without `--force`, and writes `signing-log.csv` with what was found, filled and left for each file.
+- `sign` signs every PDF in a folder with your kit (saved from the app), skips anything already signed, never overwrites without `--force`, and writes `signing-log.csv` with what was found, filled and left for each file. Forms saved in the kit are used here too, so a folder of the same scanned form (a weekly timesheet, a monthly claim) is signed in your usual places even though the companion cannot read scans.
 - `verify` reads the signing record, confirms the original's fingerprint, and checks the appended update page by page: that every original content stream is still there unchanged and only new drawing was added. It exits with 1 when something is wrong, so it can sit in a script.
 - `register` walks a folder of signed PDFs and writes one CSV row per document: who signed, when, the original's fingerprint and how it was saved. Useful for a society secretary keeping records of signed agreements.
 - `kit-from-photo` lifts your signature from a photo exactly as the app does and writes a kit the app can open.
@@ -142,6 +143,5 @@ cd companion && python3 -m unittest discover -s tests   # the companion, includi
 
 ## What could come next
 
-- Remember where the marks go on a form you sign every month, and place them automatically next time.
 - Line up a printed-and-scanned returned copy with the original so it can be compared properly.
 - Several people signing on one device, each with their own kit, for couples and committees.

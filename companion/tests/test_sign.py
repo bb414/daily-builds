@@ -148,8 +148,9 @@ class AwkwardFilesTest(unittest.TestCase):
     def test_locked_scanned_and_unsuitable_files_are_explained(self):
         with self.assertRaisesRegex(SignProblem, "needs a password"):
             sign_sample("locked-agreement.pdf")
+        no_forms = dict(support.sample_kit(), templates=[])
         with self.assertRaisesRegex(SignProblem, "scan"):
-            sign_sample("kit-loan-form-scan.pdf")
+            sign_bytes(support.sample_bytes("kit-loan-form-scan.pdf"), "kit-loan-form-scan.pdf", no_forms, Options())
         with self.assertRaisesRegex(SignProblem, "Landlord, Tenant"):
             sign_sample("tenancy-agreement.pdf", "Guarantor")
         with self.assertRaisesRegex(SignProblem, "not a PDF"):
@@ -245,3 +246,27 @@ class NamesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SavedFormTest(unittest.TestCase):
+    """A form saved in the kit places the marks, even on a scan the companion cannot read."""
+
+    def test_a_scan_is_signed_from_the_saved_form(self):
+        raw, signed, out = sign_sample("kit-loan-form-scan.pdf")
+        self.assertEqual([m["kind"] for m in out.marks], ["name", "signature", "date"])
+        self.assertTrue(any("saved form" in n for n in out.notes))
+        self.assertFalse(any("no text layer" in n for n in out.notes))
+        self.assertTrue(signed.startswith(raw))
+        self.assertEqual(len(read_record(signed)["marks"]), 3)
+
+    def test_the_file_name_pattern_is_what_recognises_a_scan(self):
+        raw = support.sample_bytes("kit-loan-form-scan.pdf")
+        _, out = sign_bytes(raw, "KIT loan form scan.pdf", support.sample_kit(), Options(when=support.WHEN, dry_run=True))
+        self.assertEqual(len(out.marks), 3)
+        with self.assertRaisesRegex(SignProblem, "scan"):
+            sign_bytes(raw, "something else.pdf", support.sample_kit(), Options(when=support.WHEN, dry_run=True))
+
+    def test_a_role_given_on_the_command_line_wins_over_a_saved_form(self):
+        _, _, out = sign_sample("tenancy-agreement.pdf", "Landlord")
+        self.assertEqual(out.role, "Landlord")
+

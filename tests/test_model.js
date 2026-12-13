@@ -354,3 +354,49 @@ test('output names are safe on every system', () => {
   assert.equal(DL.humanBytes(7728), '7.5 KB');
   assert.equal(DL.humanBytes(3 * 1048576), '3 MB');
 });
+
+test('saved forms: recognised by wording, drawn lines or file name, and placed again', async () => {
+  assert.equal(DL.nameStem('Timesheet-week-49 (2).pdf'), 'timesheet week #');
+  assert.equal(DL.nameStem('timesheet-week-50.pdf'), 'timesheet week #');
+  const kit = DL.validateKit(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'samples', 'sample-kit.json'), 'utf8'))).kit;
+  const tpl = kit.templates[0];
+  assert.equal(tpl.label, 'Larchfield RFC kit form');
+  const scanPage = { W: 595.28, H: 841.89, items: [], lines: [{ y: 221.4 }, { y: 265 }, { y: 320 }, { y: 322 }, { y: 406 }, { y: 408 }] };
+  const hit = DL.bestTemplate(DL.formFingerprint([scanPage], 'renamed.pdf'), kit.templates);
+  assert.ok(hit && hit.score >= 0.6, 'the same drawn lines are enough');
+  assert.match(hit.why, /drawn lines/);
+  assert.equal(DL.bestTemplate(DL.formFingerprint([{ W: 612, H: 792, items: [], lines: scanPage.lines }], 'kit-loan-form-scan.pdf'), kit.templates), null, 'a different page size never matches');
+  assert.equal(DL.bestTemplate(DL.formFingerprint([{ W: 595.28, H: 841.89, items: [], lines: [] }], 'other.pdf'), kit.templates), null);
+  const marks = DL.applyTemplate(tpl, [scanPage]);
+  assert.deepEqual(marks.map(m => m.kind), ['name', 'signature', 'date']);
+  assert.ok(marks.every(m => m.template === 't-kit-form'));
+  // A typed form is recognised from its words even under another name.
+  const pages = await readPdf(sample('tenancy-agreement.pdf'));
+  const mine = DL.makeTemplate(pages, 'tenancy-agreement.pdf', [{ kind: 'initials', page: 6, x: 590, y: 830, w: 46, h: 19 }], 'Tenant', 'My tenancy', new Date(2026, 11, 13));
+  assert.equal(mine.created, '2026-12-13');
+  const again = DL.matchTemplate(DL.formFingerprint(pages, 'Flat 2 lease (final).pdf'), mine);
+  assert.ok(again.score > 0.9, again.why);
+  const placed = DL.applyTemplate(mine, pages)[0];
+  assert.ok(placed.x + placed.w <= pages[6].W && placed.y + placed.h <= pages[6].H, 'kept inside the page');
+  assert.equal(DL.matchTemplate(DL.formFingerprint(pages.slice(0, 3), 'x.pdf'), mine).score, 0, 'too few pages');
+  const round = DL.validateKit(Object.assign({}, kit, { templates: [mine, { fp: {} }, 'junk'] }));
+  assert.equal(round.kit.templates.length, 1);
+  assert.ok(round.problems.some(p => /saved form in the kit could not be read/.test(p)));
+});
+
+test('a saved session reopens with its documents, marks and kit', () => {
+  const bytes = sample('tenancy-agreement.pdf');
+  const kit = DL.validateKit(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'samples', 'sample-kit.json'), 'utf8'))).kit;
+  const proj = DL.makeProject([{ name: 'tenancy-agreement.pdf', bytes, role: 'Tenant', marks: [{ id: 'x', kind: 'signature', page: 6, x: 120, y: 150, w: 150, h: 36, spot: 's' }] }], kit, { saveMode: 'append' }, new Date(2027, 0, 2));
+  const back = DL.readProject(JSON.parse(JSON.stringify(proj)));
+  assert.deepEqual(back.problems, []);
+  assert.equal(back.docs.length, 1);
+  assert.deepEqual(back.docs[0].bytes, bytes);
+  assert.deepEqual(back.docs[0].marks, [{ kind: 'signature', page: 6, x: 120, y: 150, w: 150, h: 36 }]);
+  assert.equal(back.kit.name, 'Alex Morgan');
+  assert.equal(back.settings.saveMode, 'append');
+  const broken = DL.readProject({ format: 'dotted-line-project', docs: [{ name: 'a.pdf', pdf: 'aGVsbG8=' }, proj.docs[0]] });
+  assert.equal(broken.docs.length, 1);
+  assert.match(broken.problems[0], /Document 1 in the session is not a readable PDF/);
+  assert.match(DL.readProject({ format: 'dotted-line-kit' }).problems[0], /not a saved Dotted line session/);
+});

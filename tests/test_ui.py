@@ -124,7 +124,7 @@ class AppTest(unittest.TestCase):
         locked = page.inner_text("[data-doc] >> nth=5")
         self.assertIn("rebuilt from pictures of the pages", locked)
         self.view(page, "save")
-        page.wait_for_selector("text=5 signed copies ready", timeout=60000)
+        page.wait_for_selector("text=6 signed copies ready", timeout=60000)
         out = page.inner_text("#outputs")
         self.assertIn("Made from pictures of the pages", out)
         self.assertIn("changed after signing", out)
@@ -236,18 +236,51 @@ class AppTest(unittest.TestCase):
         page.wait_for_function("document.querySelector('#k-name').value === 'Priya Shah'")
         self.assert_clean(page)
 
+    def test_saved_forms_and_sessions(self):
+        page = self.open()
+        scan = page.inner_text("[data-doc] >> nth=2")
+        self.assertIn("saved form \u201cLarchfield RFC kit form\u201d", scan)
+        self.view(page, "place")
+        page.select_option("#pick-doc", label="sponsorship-agreement.pdf (done)")
+        page.click("[data-act=remember]")
+        page.fill("#remember-name", "Society sponsorship")
+        page.press("#remember-name", "Enter")
+        page.wait_for_selector("text=Update saved form")
+        self.view(page, "marks")
+        forms = page.inner_text("#forms-list")
+        self.assertIn("Society sponsorship", forms)
+        self.assertIn("Larchfield RFC kit form", forms)
+        page.click("[data-forget=t-kit-form]")
+        self.assertNotIn("Larchfield RFC kit form", page.inner_text("#forms-list"))
+        # Save the session, then carry on in a fresh page.
+        self.view(page, "docs")
+        with page.expect_download() as dl:
+            page.click("[data-act=save-project]")
+        session = os.path.join(self.tmp, dl.value.suggested_filename)
+        dl.value.save_as(session)
+        with open(session) as f:
+            saved = json.load(f)
+        self.assertEqual(saved["format"], "dotted-line-project")
+        self.assertEqual(len(saved["docs"]), 3)
+        fresh = self.open()
+        fresh.set_input_files("#file-docs", session)
+        fresh.wait_for_function("document.querySelectorAll('.doc').length === 3 && [...document.querySelectorAll('.doc')].every(d => d.textContent.includes('Reopened'))", timeout=60000)
+        self.assertIn("Reopened from your saved session with 10 marks", fresh.inner_text("[data-doc] >> nth=0"))
+        self.assertIn("Your files", fresh.inner_text("#top-note"))
+        self.assert_clean(page)
+        self.assert_clean(fresh)
+
     def test_zip_of_all_signed_copies(self):
         page = self.open()
         self.view(page, "save")
-        page.wait_for_selector("text=2 signed copies ready", timeout=60000)
-        self.assertIn("Nothing has been placed on this one yet", page.inner_text("#outputs"))
+        page.wait_for_selector("text=3 signed copies ready", timeout=60000)
         with page.expect_download() as dl:
             page.click("[data-act=zip]")
         target = os.path.join(self.tmp, dl.value.suggested_filename)
         dl.value.save_as(target)
         with zipfile.ZipFile(target) as z:
             names = sorted(z.namelist())
-            self.assertEqual(names, ["sponsorship-agreement-signed.pdf", "tenancy-agreement-signed.pdf"])
+            self.assertEqual(names, ["kit-loan-form-scan-signed.pdf", "sponsorship-agreement-signed.pdf", "tenancy-agreement-signed.pdf"])
             for n in names:
                 self.assertTrue(PdfReader(io.BytesIO(z.read(n))).pages)
         self.assert_clean(page)
@@ -263,7 +296,7 @@ class AppTest(unittest.TestCase):
         page.wait_for_selector(".page[data-side=b] .hl.fine")
         # Compare a copy signed here with its original: only the places changed.
         self.view(page, "save")
-        page.wait_for_selector("text=2 signed copies ready", timeout=60000)
+        page.wait_for_selector("text=3 signed copies ready", timeout=60000)
         with page.expect_download() as dl:
             page.click("[data-dl] >> nth=0")
         signed = os.path.join(self.tmp, "signed-tenancy.pdf")
@@ -273,7 +306,6 @@ class AppTest(unittest.TestCase):
             page.click("#slot-b")
         fc.value.set_files(signed)
         page.wait_for_function("document.querySelector('#verdict .lvl') && document.querySelector('#slot-b').textContent.includes('signed-tenancy')", timeout=60000)
-        page.wait_for_timeout(500)
         text = page.inner_text("#verdict")
         self.assertIn("Only the signing places changed", text)
         self.assertIn("byte for byte", text)

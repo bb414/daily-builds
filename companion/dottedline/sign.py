@@ -31,6 +31,7 @@ from .overlay import OverlayDocument, draw_mark, draw_record_page
 from .rawpdf import inspect_pdf_bytes, repair_pdf, sha256_hex, signed_field_names
 from .record import build_record, describe_marks, range_text, record_hex_bytes, record_page_lines
 from .spots import find_spots, guess_role, roles_in, text_lines
+from .templates import apply_template, best_template, form_fingerprint
 
 SCAN_NOTE = ("It is a scan with no text layer, and the companion cannot read scans. Open it in the browser "
              "app, which finds the drawn lines on scanned pages.")
@@ -148,8 +149,9 @@ def open_original(raw):
 # Planning: places, role and marks
 # ---------------------------------------------------------------------------
 
-def plan_marks(pages, kit, role=None, initial_every_page=False):
-    """{spots, roles, role, reason, marks, progress} for pages read by extract.read_page."""
+def plan_marks(pages, kit, role=None, initial_every_page=False, file_name=None):
+    """{spots, roles, role, reason, marks, progress, template} for pages read by extract.read_page.
+    A form saved in the kit that matches the document places the marks instead."""
     spots = [s for i, pg in enumerate(pages) for s in find_spots(pg, i)]
     roles = roles_in(spots)
     texts = [[line["text"] for line in text_lines(pg["items"])] for pg in pages]
@@ -169,10 +171,16 @@ def plan_marks(pages, kit, role=None, initial_every_page=False):
                   "a guess; use --role %s to sign as the %s instead" % (tied[0], tied[0]) if tied else
                   "it has the most places" if chosen else "")
     marks = marks_for_spots(spots, chosen, kit)
+    hit = best_template(form_fingerprint(pages, file_name), kit.get("templates")) if not role else None
+    if hit:
+        marks = apply_template(hit["template"], pages)
+        if hit["template"]["role"] and any(r["role"] == hit["template"]["role"] for r in roles):
+            chosen = hit["template"]["role"]
+        reason = "from your saved form \u201c%s\u201d (%s)" % (hit["template"]["label"], hit["why"])
     if initial_every_page:
         marks += initials_every_page(pages, marks, "bottom-right")
     return {"spots": spots, "roles": roles, "role": chosen, "reason": reason, "marks": marks,
-            "progress": progress(spots, marks, chosen)}
+            "progress": progress(spots, marks, chosen), "template": hit and hit["template"]["label"]}
 
 
 # ---------------------------------------------------------------------------
@@ -368,18 +376,21 @@ def sign_bytes(raw, name, kit, options):
     pages = [read_page(p, signed_names) for p in writer.pages]
     out.pages = len(pages)
     scans = [i + 1 for i, pg in enumerate(pages) if not pg["hasText"]]
-    if scans and len(scans) == len(pages):
+    from_form = best_template(form_fingerprint(pages, name), kit.get("templates"))
+    if scans and len(scans) == len(pages) and not from_form:
         out.notes.append(SCAN_NOTE)
-    elif scans:
+    elif scans and not from_form:
         out.notes.append("%s %s no text layer (scanned), so the companion could not look for places there. "
                          "The browser app finds the drawn lines on scanned pages."
                          % (("Pages " if len(scans) > 1 else "Page ") + range_text(scans),
                             "have" if len(scans) > 1 else "has"))
-    plan = plan_marks(pages, kit, options.role, options.initial_every_page)
+    plan = plan_marks(pages, kit, options.role, options.initial_every_page, name)
     prog = plan["progress"]
     out.role, out.role_reason = plan["role"], plan["reason"]
     out.places_found, out.places_filled, out.places_left = prog["needed"], prog["done"], prog["left"]
     out.marks, out.save_mode = plan["marks"], mode
+    if plan["template"]:
+        out.notes.append("Marks placed from your saved form \u201c%s\u201d." % plan["template"])
     if not plan["marks"]:
         if scans and len(scans) == len(pages):
             raise SignProblem(SCAN_NOTE)

@@ -1475,5 +1475,60 @@
     ]
    ]
   ]
- }
+ },
+ "templates": [
+  {
+   "id": "t-kit-form",
+   "label": "Larchfield RFC kit form",
+   "role": null,
+   "created": "2026-09-14",
+   "fp": {
+    "pages": 1,
+    "sizes": [
+     [
+      595,
+      842
+     ]
+    ],
+    "words": [],
+    "lines": [
+     [
+      221,
+      265,
+      320,
+      322,
+      406,
+      408
+     ]
+    ],
+    "stem": "kit loan form scan"
+   },
+   "marks": [
+    {
+     "kind": "name",
+     "page": 0,
+     "x": 184,
+     "y": 208,
+     "w": 170,
+     "h": 14
+    },
+    {
+     "kind": "signature",
+     "page": 0,
+     "x": 184,
+     "y": 288,
+     "w": 150,
+     "h": 36
+    },
+    {
+     "kind": "date",
+     "page": 0,
+     "x": 449,
+     "y": 307,
+     "w": 90,
+     "h": 14
+    }
+   ]
+  }
+ ]
 }

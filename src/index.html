@@ -169,10 +169,10 @@
       <svg class="tray-icon" viewBox="0 0 64 48" aria-hidden="true"><path d="M8 6h36l12 12v26H8z" fill="var(--paper)"/><path d="M44 6v12h12" fill="#cfd3db"/><path d="M16 34h26" stroke="#555b68" stroke-width="2.4" stroke-dasharray="0.1 5" stroke-linecap="round"/><path d="M40 20l10 -2 1 6 -10 2z" fill="var(--flag)"/></svg>
       <div>
         <p class="tray-main"><b>Drop PDFs here</b> or <span class="u">choose files</span></p>
-        <p class="tray-sub">Several at once is fine: contracts, forms, scans, even locked or damaged files. A signing kit (.json) dropped here opens your marks.</p>
+        <p class="tray-sub">Several at once is fine: contracts, forms, scans, even locked or damaged files. A signing kit or a saved session (.json) dropped here opens too.</p>
       </div>
     </div>
-    <p class="tray-more"><button type="button" class="link" data-act="awkward">Try the awkward samples</button> (a locked file, a damaged download and a form that is already digitally signed) <span class="sep">&middot;</span> <button type="button" class="link" data-act="restore-samples">Bring back the first samples</button></p>
+    <p class="tray-more"><button type="button" class="link" data-act="awkward">Try the awkward samples</button> (a locked file, a damaged download and a form that is already digitally signed) <span class="sep">&middot;</span> <button type="button" class="link" data-act="restore-samples">Bring back the first samples</button> <span class="sep">&middot;</span> <button type="button" class="link" data-act="save-project">Save this session to finish later</button></p>
     <div class="doc-list" id="doc-list" aria-live="polite"></div>
   </section>
 
@@ -199,6 +199,10 @@
         <div class="pad-block" data-art="initials">
           <div class="pad-head"><h3>Initials</h3><div class="seg" role="radiogroup" aria-label="How to make your initials"></div></div>
           <div class="pad-body"></div>
+        </div>
+        <div class="forms">
+          <h3>Forms you have saved</h3>
+          <ul class="forms-list" id="forms-list"></ul>
         </div>
         <div class="kit-actions">
           <label class="check"><input type="checkbox" id="k-remember"> Remember my kit in this browser</label>

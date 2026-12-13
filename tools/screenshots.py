@@ -74,7 +74,7 @@ def main():
         shoot(page, "4-place-marks.png")
 
         go(page, "save")
-        page.wait_for_selector("text=2 signed copies ready", timeout=60000)
+        page.wait_for_selector("text=3 signed copies ready", timeout=60000)
         with page.expect_download():
             page.click("[data-act=zip]")
         page.wait_for_selector(".done-note")

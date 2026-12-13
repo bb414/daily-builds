@@ -631,6 +631,19 @@ def sample_kit():
         "ink": "#1f2f9e",
         "signature": {"type": "drawn", "box": [600, 200], "strokes": to_strokes(scribble(7))},
         "initialsMark": {"type": "drawn", "box": [600, 200], "strokes": to_strokes(initials_scribble(11))},
+        # A form Alex has signed before: the club's kit form, which is a scan,
+        # so nothing on it can be found from words. The positions are where
+        # the app finds the drawn lines on kit-loan-form-scan.pdf.
+        "templates": [{
+            "id": "t-kit-form", "label": "Larchfield RFC kit form", "role": None, "created": "2026-09-14",
+            "fp": {"pages": 1, "sizes": [[595, 842]], "words": [], "lines": [[221, 265, 320, 322, 406, 408]],
+                   "stem": "kit loan form scan"},
+            "marks": [
+                {"kind": "name", "page": 0, "x": 184, "y": 208, "w": 170, "h": 14},
+                {"kind": "signature", "page": 0, "x": 184, "y": 288, "w": 150, "h": 36},
+                {"kind": "date", "page": 0, "x": 449, "y": 307, "w": 90, "h": 14},
+            ],
+        }],
     }
 
 

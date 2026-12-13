@@ -169,15 +169,18 @@
   async function addDoc(name, bytes, opts) {
     opts = opts || {};
     var doc = { id: 'd' + (++seq), name: name, bytes: bytes, size: bytes.length, status: 'reading', issues: [], pages: [],
-      spots: [], marks: [], roles: [], role: null, sample: !!opts.sample, fresh: !opts.sample, progress: 0 };
+      spots: [], marks: [], roles: [], role: null, sample: !!opts.sample, fresh: !opts.sample, progress: 0, restore: opts.restore || null };
     S.docs.push(doc);
     if (!S.cur.doc) S.cur.doc = doc.id;
     renderDocs();
     var kind = DL.sniff(bytes);
     if (kind === 'json' && !opts.sample) {
       S.docs.splice(S.docs.indexOf(doc), 1);
-      openKitBytes(bytes, name);
       renderDocs();
+      var parsed = null;
+      try { parsed = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { parsed = null; }
+      if (parsed && parsed.format === 'dotted-line-project') await openProject(parsed, name);
+      else openKitBytes(bytes, name);
       return null;
     }
     if (kind !== 'pdf') {
@@ -251,6 +254,22 @@
     var texts = doc.pages.map(function (p) { return DL.textLines(p.items).map(function (l) { return l.text; }); });
     doc.role = DL.guessRole(texts, S.kit && S.kit.name, doc.roles);
     doc.marks = DL.marksForSpots(doc.spots, doc.role, S.kit || {});
+    doc.fp = DL.formFingerprint(doc.pages, doc.name);
+    var hit = S.kit && !doc.restore ? DL.bestTemplate(doc.fp, S.kit.templates) : null;
+    if (doc.restore) {
+      var known = doc.roles.some(function (r) { return r.role === doc.restore.role; });
+      doc.role = known ? doc.restore.role : doc.role;
+      doc.marks = doc.restore.marks.filter(function (m) { return doc.pages[m.page]; }).map(function (m) {
+        return DL.newMark(m.kind, m.page, m, m.text ? { text: m.text } : null);
+      });
+      doc.issues.push({ level: 'ok', text: 'Reopened from your saved session with ' + plural(doc.marks.length, 'mark') + ' where you left them.' });
+      delete doc.restore;
+    } else if (hit) {
+      doc.marks = DL.applyTemplate(hit.template, doc.pages);
+      if (hit.template.role && doc.roles.some(function (r) { return r.role === hit.template.role; })) doc.role = hit.template.role;
+      doc.template = { id: hit.template.id, label: hit.template.label, why: hit.why };
+      doc.issues.push({ level: 'ok', text: 'This looks like your saved form \u201c' + hit.template.label + '\u201d (' + hit.why + '), so your marks went where you put them last time.' });
+    }
     doc.status = 'ready';
     S.outputsStale = true;
     renderDocs(); updateStatus();
@@ -318,7 +337,7 @@
   // ------------------------------------------------------------------
   function useEmptyKit() {
     var old = S.kit || {};
-    S.kit = { format: 'dotted-line-kit', version: 1, name: '', initials: '', position: '', dateFormat: old.dateFormat || 'dd/mm/yyyy', ink: old.ink || INKS[0].hex, signature: null, initialsMark: null };
+    S.kit = { format: 'dotted-line-kit', version: 1, name: '', initials: '', position: '', dateFormat: old.dateFormat || 'dd/mm/yyyy', ink: old.ink || INKS[0].hex, signature: null, initialsMark: null, templates: [] };
     S.kitIsSample = false;
     S.padMode = { signature: 'draw', initials: 'draw' };
     renderKit();
@@ -361,6 +380,44 @@
     var name = 'signing-kit' + (S.kit.name ? '-' + S.kit.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : '') + '.json';
     download(DL.utf8Bytes(JSON.stringify(out, null, 1)), name, 'application/json');
     toast('Saved ' + name + '. Keep it somewhere private: it holds your signature. Drop it on step 1 or 2 to use it again.', 5200);
+  }
+
+  async function openProject(obj, name) {
+    var res = DL.readProject(obj);
+    if (!res.docs.length) { toast(res.problems[0] || '"' + name + '" holds no documents.'); return; }
+    if (!S.ownFiles || S.docs.some(function (d) { return d.sample; })) {
+      S.ownFiles = true;
+      S.docs = S.docs.filter(function (d) { return !d.sample; });
+      S.outputs = {};
+      S.cur.doc = null;
+      $('#top-note').textContent = 'Your files: read on this device, never uploaded';
+    }
+    if (res.kit) { S.kit = res.kit; S.kitIsSample = false; S.padMode.signature = res.kit.signature ? modeOf(res.kit.signature) : 'draw'; S.padMode.initials = res.kit.initialsMark ? modeOf(res.kit.initialsMark) : 'draw'; artCache = {}; }
+    else if (S.kitIsSample) useEmptyKit();
+    if (res.settings) Object.keys(S.settings).forEach(function (k) { if (res.settings[k] != null && typeof res.settings[k] === typeof S.settings[k]) S.settings[k] = res.settings[k]; });
+    for (var i = 0; i < res.docs.length; i++) await addDoc(res.docs[i].name, res.docs[i].bytes, { restore: { role: res.docs[i].role, marks: res.docs[i].marks } });
+    toast('Reopened ' + plural(res.docs.length, 'document') + ' from ' + name + (res.problems.length ? '. ' + res.problems.join(' ') : '.'), 5200);
+    updateStatus();
+  }
+
+  function saveProject() {
+    var docs = S.docs.filter(function (d) { return d.status === 'ready' || d.status === 'password'; });
+    if (!docs.length) { toast('There are no documents to save yet.'); return; }
+    var proj = DL.makeProject(docs, S.kitIsSample ? null : S.kit, S.settings, new Date());
+    var name = 'signing-session-' + DL.formatDate(new Date(), 'yyyy-mm-dd') + '.json';
+    download(DL.utf8Bytes(JSON.stringify(proj)), name, 'application/json');
+    toast('Saved ' + name + ' with ' + plural(docs.length, 'document') + (S.kitIsSample ? '' : ' and your kit') + '. It holds the documents themselves, so keep it private. Drop it here to carry on.', 6000);
+  }
+
+  function rememberForm(doc, label) {
+    var tpl = DL.makeTemplate(doc.pages, doc.name, doc.marks, doc.role, label, new Date());
+    S.kit.templates = (S.kit.templates || []).filter(function (t) {
+      return !(t.fp.stem === tpl.fp.stem && JSON.stringify(t.fp.sizes) === JSON.stringify(tpl.fp.sizes)) && t.label !== tpl.label;
+    });
+    S.kit.templates.push(tpl);
+    doc.template = { id: tpl.id, label: tpl.label, why: 'saved just now' };
+    kitChanged({ quiet: true });
+    toast('Saved \u201c' + tpl.label + '\u201d. Next time a form like this arrives, your ' + plural(tpl.marks.length, 'mark') + ' go straight onto it.' + (S.kitIsSample ? '' : ' Save your kit to keep it.'), 5600);
   }
 
   // Artwork as pictures, for the page preview and the PDF.
@@ -515,6 +572,10 @@
     $('#marks-lead').innerHTML = S.kitIsSample ? 'This is the sample signer&rsquo;s kit (Alex Morgan, invented). Make your own: draw, type or photograph your signature.'
       : k.signature ? 'Your kit is ready. Changes show straight away on every placed mark.' : 'Make your signature: draw it, type it, or use a photo of it on paper.';
     ['signature', 'initials'].forEach(renderPad);
+    var list = (k.templates || []);
+    $('#forms-list').innerHTML = list.length ? list.map(function (t) {
+      return '<li><span><b>' + esc(t.label) + '</b><span class="note"> ' + plural(t.marks.length, 'mark') + ' on ' + plural(t.fp.pages, 'page') + (t.role ? ', as the ' + esc(t.role.toLowerCase()) : '') + (t.created ? ', saved ' + esc(t.created) : '') + '</span></span><button type="button" class="btn ghost small" data-forget="' + esc(t.id) + '">Forget</button></li>';
+    }).join('') : '<li class="note">None yet. In step 3, <b>Remember this form</b> saves where your marks go, so the next copy of the same form is placed for you.</li>';
   }
 
   function renderPad(which) {
@@ -735,7 +796,7 @@
     var roleSel = doc.roles.length ? '<label class="field"><span>You are signing as</span><select id="pick-role">' + doc.roles.map(function (r) {
       return '<option value="' + esc(r.role) + '"' + (r.role === doc.role ? ' selected' : '') + '>' + esc(r.role) + ' (' + plural(r.count, 'place') + ')</option>';
     }).join('') + '<option value=""' + (!doc.role ? ' selected' : '') + '>Everyone (fill every place)</option></select></label>' : '';
-    bar.innerHTML = docSel + roleSel + '<div class="progress" id="progress"></div><div class="place-actions"><button type="button" class="btn small" data-act="fill">Fill my places</button><button type="button" class="btn small" data-act="initial-all">Initial every page</button><button type="button" class="btn small ghost" data-act="clear-marks">Clear marks</button></div>';
+    bar.innerHTML = docSel + roleSel + '<div class="progress" id="progress"></div><div class="place-actions"><button type="button" class="btn small" data-act="fill">Fill my places</button><button type="button" class="btn small" data-act="initial-all">Initial every page</button><button type="button" class="btn small ghost" data-act="clear-marks">Clear marks</button><button type="button" class="btn small ghost" data-act="remember" aria-expanded="false">' + (doc.template ? 'Update saved form' : 'Remember this form') + '</button></div>';
     var pd = $('#pick-doc');
     if (pd) pd.addEventListener('change', function () { S.cur.doc = pd.value; S.cur.page = null; renderPlace(); });
     var pr = $('#pick-role');
@@ -776,7 +837,7 @@
     var head = p.needed ? (p.left ? p.done + ' of ' + p.needed + ' places filled' : 'All ' + p.needed + ' places filled') : plural(doc.marks.length, 'mark') + ' placed';
     var sub = p.left ? p.left + ' left on ' + (p.pagesLeft.length === 1 ? 'page ' : 'pages ') + DL.rangeText(p.pagesLeft.map(function (x) { return x + 1; })) : p.needed ? 'Ready to save in step 4.' : 'No signing places were found; add marks with the buttons below.';
     el.innerHTML = '<span class="big">' + head + '</span><span class="dots" aria-hidden="true">' + dots + '</span><span class="small">' + sub + '</span>';
-    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: flags show where to sign. Click a flag to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
+    $('#place-lead').innerHTML = '<b>' + esc(doc.name) + '</b>: ' + (doc.template ? 'marks placed from your saved form \u201c' + esc(doc.template.label) + '\u201d. ' : '') + 'Flags show where to sign. Click a flag to fill it, or add a mark anywhere.' + (doc.route === 'pictures' ? ' This file is locked, so the signed copy is made from pictures of its pages.' : '');
     $$('.thumb', $('#thumbs')).forEach(function (t, i) {
       var left = doc.spots.filter(function (s) { return s.page === i && (!s.role || !doc.role || s.role === doc.role) && s.kind !== 'unknown' && !doc.marks.some(function (m) { return m.page === i && DL.overlap(m, s) > 0.4; }); }).length;
       var marks = doc.marks.filter(function (m) { return m.page === i; }).length;
@@ -1096,6 +1157,29 @@
     menu.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSpotMenu(); el.focus(); } });
   }
   function closeSpotMenu() { $$('.spot-menu').forEach(function (m) { m.remove(); }); }
+
+  /** A small form that opens out of the button, for naming a remembered form. */
+  function openRemember(btn) {
+    var doc = curDoc(); if (!doc) return;
+    var old = $('.remember-pop'); if (old) { old.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+    if (!doc.marks.length) { toast('Place your marks first; then the form can be remembered with them.'); return; }
+    var first = DL.textLines(doc.pages[0].items)[0];
+    var guess = doc.template ? doc.template.label : first && first.text.length < 60 ? first.text : doc.name.replace(/\.pdf$/i, '');
+    var pop = document.createElement('form');
+    pop.className = 'remember-pop mark-pop';
+    pop.innerHTML = '<label class="sr" for="remember-name">Name for this form</label><input id="remember-name" maxlength="80" value="' + esc(guess) + '"><button type="submit">Save</button>';
+    btn.parentNode.appendChild(pop);
+    pop.style.left = btn.offsetLeft + 'px'; pop.style.top = btn.offsetTop + btn.offsetHeight + 8 + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    var input = $('input', pop); input.focus(); input.select();
+    pop.addEventListener('submit', function (e) {
+      e.preventDefault();
+      rememberForm(doc, input.value.trim() || guess);
+      pop.remove(); btn.setAttribute('aria-expanded', 'false');
+      btn.textContent = 'Update saved form';
+    });
+    pop.addEventListener('keydown', function (e) { if (e.key === 'Escape') { pop.remove(); btn.setAttribute('aria-expanded', 'false'); btn.focus(); } });
+  }
 
   function setAdding(kind) {
     S.adding = kind;
@@ -1447,6 +1531,8 @@
   async function setCheckSide(which, name, bytes) {
     var slot = $(which === 'a' ? '#slot-a' : '#slot-b');
     slot.innerHTML = '<p class="note">Reading ' + esc(name) + '&hellip;</p>';
+    $('#verdict').innerHTML = '<p class="note">Comparing the two copies page by page&hellip;</p>';
+    $('#check-body').innerHTML = '';
     S.check[which] = await readSide(name, bytes);
     S.check.result = null;
     await runCheck();
@@ -1535,7 +1621,7 @@
     });
 
     document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit]');
+      var t = e.target.closest('[data-act],[data-open],[data-remove],[data-goto],[data-dl],[data-goto-doc],[data-tool],[data-page],[data-cpage],[data-ink],[data-mode],[data-fit],[data-forget]');
       if (!t) return;
       var act = t.getAttribute('data-act');
       if (act === 'pick-docs') { $('#file-docs').click(); }
@@ -1555,6 +1641,8 @@
         var gone = dc.marks; dc.marks = []; S.outputsStale = true; renderOverlay(dc); renderProgress(dc); updateStatus();
         toast('Removed ' + plural(gone.length, 'mark') + '. Use Fill my places to put them back.');
       } else if (act === 'zip') downloadZip();
+      else if (act === 'save-project') saveProject();
+      else if (act === 'remember') openRemember(t);
       else if (act === 'copy-check') copyText(checkSummaryText()).then(function () { toast('Copied the summary, ready to paste into an email.'); }, function () { toast('Copying was blocked here; use Download the report instead.'); });
       else if (act === 'report-check') { download(DL.utf8Bytes(checkSummaryText() + '\n'), 'check-' + S.check.b.name.replace(/\.pdf$/i, '') + '.txt', 'text/plain'); toast('Saved the report.'); }
       if (t.hasAttribute('data-open')) { S.cur.doc = t.getAttribute('data-open'); S.cur.page = null; showView('place', { scroll: true }); }
@@ -1562,6 +1650,7 @@
       if (t.hasAttribute('data-goto')) showView(t.getAttribute('data-goto'), { scroll: true });
       if (t.hasAttribute('data-dl')) downloadOne(t.getAttribute('data-dl'));
       if (t.hasAttribute('data-goto-doc')) { S.cur.doc = t.getAttribute('data-goto-doc'); S.cur.page = null; showView('place', { scroll: true }); }
+      if (t.hasAttribute('data-forget')) { var fid = t.getAttribute('data-forget'); S.kit.templates = (S.kit.templates || []).filter(function (x) { return x.id !== fid; }); kitChanged(); toast('Forgotten. Marks will no longer be placed from that form automatically.'); }
       if (t.hasAttribute('data-fit')) { S.fit = t.getAttribute('data-fit'); S.relayout = true; $$('[data-fit]').forEach(function (b) { b.setAttribute('aria-checked', String(b === t)); }); renderStage(); }
       if (t.hasAttribute('data-tool')) setAdding(S.adding === t.getAttribute('data-tool') ? null : t.getAttribute('data-tool'));
       if (t.hasAttribute('data-page') && t.closest('#thumbs')) { S.cur.page = +t.getAttribute('data-page'); S.selected = null; renderStage(); }

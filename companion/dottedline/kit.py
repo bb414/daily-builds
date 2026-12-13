@@ -15,6 +15,7 @@ from PIL import Image
 
 from .common import JS_SPACE_CHARS, UserError, clamp, js_number, js_slice, js_string
 from .marks import DATE_FORMATS
+from .templates import valid_templates
 
 HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 PNG_URL = re.compile(r"data:image/png;base64,")
@@ -63,8 +64,13 @@ def valid_art(a, label, problems):
             problems.append(label + " is typed but has no text.")
             return None
         font = a.get("font")
-        return {"type": "typed", "text": js_slice(js_string(a["text"]), 80),
-                "font": font if _truthy(font) else "flowing"}
+        typed = {"type": "typed", "text": js_slice(js_string(a["text"]), 80),
+                 "font": font if _truthy(font) else "flowing"}
+        png = a.get("png")
+        if PNG_URL.match(js_string(png) if _truthy(png) else ""):
+            w, h = _number(a, "w"), _number(a, "h")
+            typed.update({"png": png, "w": w if _truthy(w) else 0, "h": h if _truthy(h) else 0})
+        return typed
     if kind == "image":
         png = a.get("png")
         if not PNG_URL.match(js_string(png) if _truthy(png) else ""):
@@ -101,6 +107,7 @@ def validate_kit(obj):
         "ink": ink if isinstance(ink, str) and HEX_COLOUR.fullmatch(ink) else DEFAULT_INK,
         "signature": valid_art(src.get("signature"), "The signature", problems),
         "initialsMark": valid_art(src.get("initialsMark"), "The initials", problems),
+        "templates": valid_templates(src.get("templates"), problems),
     }
     if not kit["signature"]:
         problems.append("There is no signature in this kit yet.")
@@ -133,10 +140,6 @@ def load_kit(path):
     kit = res["kit"]
     if kit is None:
         raise UserError(res["problems"][0])
-    for key in ("signature", "initialsMark"):
-        art, raw = kit[key], obj.get(key) if isinstance(obj, dict) else None
-        if art and art["type"] == "typed" and isinstance(raw, dict) and PNG_URL.match(str(raw.get("png") or "")):
-            art["png"] = raw["png"]
     sig = kit["signature"]
     if not sig:
         raise UserError("This kit has no signature yet. Make one in the browser app (draw it, type it or "
