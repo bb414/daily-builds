@@ -15,6 +15,7 @@ const S = {
   policy: Object.assign({}, TL.DEFAULT_POLICY),
   naming: { pattern: '{name}', order: 'taken', lower: false, spaces: 'keep' },
   whole: { mode: 'none', mb: 14 },
+  alike: [],
   wholeFit: null,
   isSample: true,
   sampleReady: false,

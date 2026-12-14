@@ -85,8 +85,8 @@ test('hidden details are found and grouped', () => {
 test('the batch: places cluster and a shared camera serial shows', () => {
   const names = fs.readdirSync(path.join(ROOT, 'samples')).sort();
   const b = TL.batchSummary(names.map(an));
-  assert.equal(b.withLocation, 7);
-  assert.deepEqual(b.places.map(p => p.count), [5, 1, 1]);
+  assert.equal(b.withLocation, 8);
+  assert.deepEqual(b.places.map(p => p.count), [6, 1, 1]);
   assert.ok(b.places[0].spread < 30);
   assert.ok(b.places[1].fromFirst > 2000 && b.places[1].fromFirst < 3000);
   assert.ok(b.places[2].fromFirst > 70000);
@@ -262,6 +262,27 @@ test('the whole pack: shares of a total, and parts for several emails', () => {
   const w = TL.settingsFromJson(TL.settingsToJson({ preset: 'email', whole: { mode: 'split', mb: 9.5 } }));
   assert.deepEqual(w.settings.whole, { mode: 'split', mb: 9.5 });
   assert.deepEqual(TL.settingsFromJson('{"app":"travel-light","whole":{"mode":"x","mb":-2}}').settings.whole, { mode: 'none', mb: 14 });
+});
+
+test('look-alikes: near-identical shots are grouped and the sharpest kept', () => {
+  const gray = Array.from({ length: 72 }, (v, i) => (i * 37) % 251);
+  const h = TL.dhash(gray);
+  assert.match(h, /^[0-9a-f]{16}$/);
+  assert.equal(TL.hamming(h, h), 0);
+  assert.equal(TL.dhash(gray.map(v => v + 1)), h, 'a slightly brighter copy hashes the same');
+  assert.equal(TL.dhash(new Array(72).fill(9)), '0000000000000000', 'flat areas give no bits');
+  const flipped = ((parseInt(h.slice(0, 8), 16) ^ 7) >>> 0).toString(16).padStart(8, '0') + h.slice(8);
+  assert.equal(TL.hamming(h, flipped), 3);
+  const opposite = h.split('').map(d => (15 - parseInt(d, 16)).toString(16)).join('');
+  assert.equal(TL.hamming(h, opposite), 64);
+  const items = [{ hash: h, sharpness: 300, size: 5 }, { hash: opposite, sharpness: 900 }, { hash: flipped, sharpness: 700, size: 4 }, { hash: null }];
+  assert.deepEqual(TL.lookAlikeGroups(items), [[0, 2]]);
+  assert.equal(TL.sharpestOf([0, 2], items), 2);
+  assert.deepEqual(TL.lookAlikeGroups(items, 0), []);
+  const sharp = Array.from({ length: 100 }, (v, i) => ((i % 10) + Math.floor(i / 10)) % 2 ? 255 : 0);
+  const soft = Array.from({ length: 100 }, (v, i) => (i % 10) * 25);
+  assert.ok(TL.sharpness(sharp, 10, 10) > TL.sharpness(soft, 10, 10) * 10);
+  assert.equal(TL.sharpness([5], 1, 1), 0);
 });
 
 test('names: parts, numbering, order, clashes and unsafe characters', () => {

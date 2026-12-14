@@ -127,6 +127,37 @@ def detail_focus(img, ratio):
     return M.best_crop_focus(list(grey.tobytes()), gw, gh, ratio)
 
 
+def _grey(img, w, h):
+    return list(img.convert('RGB').resize((w, h), Image.BILINEAR).convert('L').tobytes())
+
+
+def look_hash(img):
+    """The look-alike hash: the model's dhash on a 9 x 8 greyscale copy, as the app makes it."""
+    return M.dhash(_grey(img, 9, 8))
+
+
+def look_sharpness(img):
+    """Edge sharpness measured at 1024 pixels across, where a shaky shot shows."""
+    w, h = img.size
+    s = min(1, 1024 / max(w, h))
+    gw, gh = max(1, M.js_round(w * s)), max(1, M.js_round(h * s))
+    return M.sharpness(_grey(img, gw, gh), gw, gh)
+
+
+def look_alikes(pictures):
+    """pictures: [(name, image or None, size)]. Returns [{'names': [...], 'best': name,
+    'sharpness': {name: value}}] for each set of near-identical shots."""
+    items = [{'hash': look_hash(img) if img is not None else None, 'size': size} for _, img, size in pictures]
+    out = []
+    for group in M.look_alike_groups(items):
+        for i in group:
+            items[i]['sharpness'] = look_sharpness(pictures[i][1])
+        best = M.sharpest_of(list(range(len(group))), [items[i] for i in group])
+        out.append({'names': [pictures[i][0] for i in group], 'best': pictures[group[best]][0],
+                    'sharpness': {pictures[i][0]: items[i]['sharpness'] for i in group}})
+    return out
+
+
 def _render(img, plan, scale):
     ow, oh = max(1, M.js_round(plan['width'] * scale)), max(1, M.js_round(plan['height'] * scale))
     c = plan['crop']

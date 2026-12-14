@@ -178,6 +178,10 @@ PY_OPS = {
     'bestCrop': lambda o: M.best_crop_focus(list(base64.b64decode(o['b64'])), o['w'], o['h'], o['ratio']),
     'aspectId': lambda o: M.aspect_id(o['ratio']),
     'shareBudget': lambda o: M.share_budget(o['items'], o['total']),
+    'dhash': lambda o: M.dhash(o['gray']),
+    'hamming': lambda o: M.hamming(o['a'], o['b']),
+    'sharpness': lambda o: M.sharpness(o['gray'], o['w'], o['h']),
+    'lookAlikes': lambda o: (lambda g: {'groups': g, 'best': [M.sharpest_of(x, o['items']) for x in g]})(M.look_alike_groups(o['items'], o.get('bits'))),
     'splitParts': lambda o: M.split_parts(o['sizes'], o['limit']),
     'fit': op_fit,
     'humanBytes': lambda o: [M.human_bytes(v) for v in o['values']],
@@ -401,6 +405,20 @@ def planning_ops():
             for a in M.ASPECTS:
                 if a['ratio']:
                     ops.append({'op': 'bestCrop', 'b64': b64(bytes(gray)), 'w': w, 'h': h, 'ratio': a['ratio']})
+    hashes = []
+    for k in range(30):
+        gray = [rnd.randrange(256) for _ in range(72)] if k % 3 else [100 + (i % 9) * (k % 5) for i in range(72)]
+        ops.append({'op': 'dhash', 'gray': gray})
+        hashes.append(M.dhash(gray))
+    for a, b in zip(hashes, hashes[1:] + hashes[:1]):
+        ops.append({'op': 'hamming', 'a': a, 'b': b})
+    for w, h in ((1, 1), (2, 2), (3, 3), (40, 30), (17, 5)):
+        ops.append({'op': 'sharpness', 'gray': [rnd.randrange(256) for _ in range(w * h)], 'w': w, 'h': h})
+    base = hashes[1]
+    near = ['%016x' % (int(base, 16) ^ (1 << s)) for s in (3, 17, 40)]
+    items = [{'hash': x, 'sharpness': rnd.randrange(900), 'size': rnd.randrange(10 ** 6)} for x in [base] + near + hashes[2:8]] + [{'hash': None}, {'hash': base, 'sharpness': 5, 'size': 1}]
+    for bits in (None, 0, 3, 64):
+        ops.append({'op': 'lookAlikes', 'items': items, 'bits': bits})
     for n in (0, 1, 3, 12, 40):
         sizes = [rnd.randrange(1000, 4_000_000) for _ in range(n)]
         for limit in (14_000_000, 2_000_000, 500_000, 10_000):
@@ -557,7 +575,7 @@ class AgreementTest(unittest.TestCase):
         self.check({'batch', 'haversine'})
 
     def test_planning(self):
-        self.check({'planSize', 'chooseFormat', 'classify', 'fit', 'bestCrop', 'aspectId', 'shareBudget', 'splitParts'})
+        self.check({'planSize', 'chooseFormat', 'classify', 'fit', 'bestCrop', 'aspectId', 'shareBudget', 'splitParts', 'dhash', 'hamming', 'sharpness', 'lookAlikes'})
 
     def test_names_and_records(self):
         self.check({'planNames', 'safeName', 'zip', 'csv', 'reportRows', 'humanBytes', 'dates', 'settingsFrom', 'settingsTo'})

@@ -152,6 +152,8 @@ function sampleRecipes() {
       xmp: { people: ['Sam Reyes', 'Priya Nair'], creators: ['R. Okafor'], rights: 'Copyright R. Okafor 2026' } },
     { name: 'IMG_4127.JPG', kind: 'jpeg', scene: 'stall', w: 4032, h: 3024, quality: 0.93, grain: 0.32, thumb: true,
       exif: Object.assign({}, phone, { dateTime: day + '10:41:07', dateTaken: day + '10:41:07', offset: '+00:00', exposure: { time: [1, 240], fnumber: [18, 10], iso: 50, focal: [69, 10] }, gps: g(STALL, 41.2, 4.7, 212.5) }) },
+    { name: 'IMG_4129.JPG', kind: 'jpeg', scene: 'stall', variant: 3, w: 4032, h: 3024, quality: 0.93, grain: 0.32, thumb: true,
+      exif: Object.assign({}, phone, { dateTime: day + '10:41:08', dateTaken: day + '10:41:08', offset: '+00:00', exposure: { time: [1, 30], fnumber: [18, 10], iso: 50, focal: [69, 10] }, gps: g(nudge(STALL, 1, 1), 41.2, 4.9, 214) }) },
     { name: 'IMG_4128.JPG', kind: 'jpeg', scene: 'cakes', w: 4032, h: 3024, orientation: 6, quality: 0.93, grain: 0.32, thumb: true,
       exif: Object.assign({}, phone, { orientation: 6, dateTime: day + '10:43:52', dateTaken: day + '10:43:52', offset: '+00:00', exposure: { time: [1, 120], fnumber: [18, 10], iso: 64, focal: [69, 10] }, gps: g(nudge(STALL, 9, -6), 41.0, 3.9, 30) }) },
     { name: 'IMG_4131.JPG', kind: 'jpeg', scene: 'queue', w: 4032, h: 3024, quality: 0.92, grain: 0.32, thumb: true, motionVideo: 1900000,

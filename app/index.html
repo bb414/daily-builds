@@ -357,6 +357,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sheet-bar { height: 4px; background: #343a40; border-radius: 2px; overflow: hidden; margin-top: 2px; }
 .sheet-bar i { display: block; height: 100%; background: var(--after-film); }
 
+.alike { background: rgba(255, 255, 255, 0.6); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 0 0 14px; }
+.alike[hidden] { display: none; }
+.alike h3 { margin: 0 0 8px; font-size: 16px; }
+.alike-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.alike-shot { border: 0; background: var(--film); color: var(--film-ink); border-radius: 3px; padding: 5px; display: grid; gap: 2px; width: 150px; cursor: pointer; text-align: left; }
+.alike-shot img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #0b0c0d; display: block; }
+.alike-shot.out img { opacity: 0.4; }
+.alike-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alike-tag { font-family: var(--cond); font-weight: 600; font-size: 14px; color: var(--marker-film); }
+.alike-shot.best .alike-tag { color: var(--after-film); }
+.alike .reason { margin: 4px 0 8px; }
+
 /* Hidden details */
 .hidden-top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; margin-bottom: 18px; }
 .hidden-sum { margin: 0; font-size: 17px; color: var(--ink-2); max-width: 60ch; }
@@ -642,6 +654,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
           <button class="btn-quiet" id="clear-table" type="button">Clear the table</button>
         </div>
       </div>
+      <div class="alike" id="alike" hidden></div>
       <ol class="sheet" id="sheet"></ol>
     </section>
 
@@ -2842,6 +2855,71 @@ function bestCropFocus(gray, w, h, ratio) {
   return horiz ? { x: f, y: 0.5 } : { x: 0.5, y: f };
 }
 
+// ---------------------------------------------------------------------------
+// Look-alikes: near-identical shots (bursts, a second try) and which is sharpest.
+// ---------------------------------------------------------------------------
+
+// A 64-bit difference hash from a 9 x 8 greyscale copy: each bit says whether a pixel
+// is darker than its right-hand neighbour by more than a hair (2 levels), so flat sky
+// and grass do not flip bits. Near-identical pictures differ in few bits.
+function dhash(gray) {
+  let hi = 0, lo = 0;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const bit = gray[y * 9 + x] + 2 < gray[y * 9 + x + 1] ? 1 : 0;
+      if (y < 4) hi = (hi * 2 + bit) >>> 0; else lo = (lo * 2 + bit) >>> 0;
+    }
+  }
+  return ('00000000' + hi.toString(16)).slice(-8) + ('00000000' + lo.toString(16)).slice(-8);
+}
+
+function hamming(a, b) {
+  let n = 0;
+  for (let i = 0; i < 16; i++) {
+    let v = parseInt(a[i], 16) ^ parseInt(b[i], 16);
+    while (v) { n += v & 1; v >>= 1; }
+  }
+  return n;
+}
+
+// How sharp a picture is: the variance of its Laplacian (edges), on a greyscale copy.
+function sharpness(gray, w, h) {
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const v = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - w] - gray[i + w];
+      sum += v; sq += v * v; n++;
+    }
+  }
+  if (!n) return 0;
+  const mean = sum / n;
+  return Math.round(sq / n - mean * mean);
+}
+
+const LOOKALIKE_BITS = 10;
+
+// Groups near-identical shots. items: [{ hash }]. Returns groups of two or more indexes.
+function lookAlikeGroups(items, bits) {
+  bits = bits === undefined || bits === null ? LOOKALIKE_BITS : bits;
+  const parent = items.map((it, i) => i);
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let a = 0; a < items.length; a++) {
+    if (!items[a].hash) continue;
+    for (let b = a + 1; b < items.length; b++) {
+      if (items[b].hash && hamming(items[a].hash, items[b].hash) <= bits) parent[find(b)] = find(a);
+    }
+  }
+  const by = {};
+  items.forEach((it, i) => { if (it.hash) (by[find(i)] || (by[find(i)] = [])).push(i); });
+  return Object.keys(by).map(k => by[k]).filter(g => g.length > 1).sort((a, b) => a[0] - b[0]);
+}
+
+// The one to keep from a group: the sharpest, then the bigger file, then the first.
+function sharpestOf(group, items) {
+  return group.slice().sort((a, b) => (items[b].sharpness || 0) - (items[a].sharpness || 0) || (items[b].size || 0) - (items[a].size || 0) || a - b)[0];
+}
+
 // Pixels to facts: transparency, and whether it is a photo or flat artwork/screenshot.
 function classifyPixels(rgba, w, h) {
   let transparent = 0, flat = 0, pairs = 0;
@@ -3281,6 +3359,8 @@ function sampleRecipes() {
       xmp: { people: ['Sam Reyes', 'Priya Nair'], creators: ['R. Okafor'], rights: 'Copyright R. Okafor 2026' } },
     { name: 'IMG_4127.JPG', kind: 'jpeg', scene: 'stall', w: 4032, h: 3024, quality: 0.93, grain: 0.32, thumb: true,
       exif: Object.assign({}, phone, { dateTime: day + '10:41:07', dateTaken: day + '10:41:07', offset: '+00:00', exposure: { time: [1, 240], fnumber: [18, 10], iso: 50, focal: [69, 10] }, gps: g(STALL, 41.2, 4.7, 212.5) }) },
+    { name: 'IMG_4129.JPG', kind: 'jpeg', scene: 'stall', variant: 3, w: 4032, h: 3024, quality: 0.93, grain: 0.32, thumb: true,
+      exif: Object.assign({}, phone, { dateTime: day + '10:41:08', dateTaken: day + '10:41:08', offset: '+00:00', exposure: { time: [1, 30], fnumber: [18, 10], iso: 50, focal: [69, 10] }, gps: g(nudge(STALL, 1, 1), 41.2, 4.9, 214) }) },
     { name: 'IMG_4128.JPG', kind: 'jpeg', scene: 'cakes', w: 4032, h: 3024, orientation: 6, quality: 0.93, grain: 0.32, thumb: true,
       exif: Object.assign({}, phone, { orientation: 6, dateTime: day + '10:43:52', dateTaken: day + '10:43:52', offset: '+00:00', exposure: { time: [1, 120], fnumber: [18, 10], iso: 64, focal: [69, 10] }, gps: g(nudge(STALL, 9, -6), 41.0, 3.9, 30) }) },
     { name: 'IMG_4131.JPG', kind: 'jpeg', scene: 'queue', w: 4032, h: 3024, quality: 0.92, grain: 0.32, thumb: true, motionVideo: 1900000,
@@ -3347,6 +3427,7 @@ const TravelLight = {
   // writing
   buildTiff, exifApp1, exifSpecFromFields, keptExifSpec, stripBytes, verifyOutput, pngChunk,
   // planning
+  dhash, hamming, sharpness, LOOKALIKE_BITS, lookAlikeGroups, sharpestOf,
   PRESETS, ASPECTS, aspectId, bestCropFocus, resolvePreset, limitToBytes, planSize, classifyPixels, chooseFormat, fitToBytes,
   safeName, planNames, OUT_EXT, EMAIL_MB, WHOLE_MODES, ZIP_ENTRY_BYTES, shareBudget, splitParts,
   // outputs
@@ -3379,6 +3460,7 @@ const S = {
   policy: Object.assign({}, TL.DEFAULT_POLICY),
   naming: { pattern: '{name}', order: 'taken', lower: false, spaces: 'keep' },
   whole: { mode: 'none', mb: 14 },
+  alike: [],
   wholeFit: null,
   isSample: true,
   sampleReady: false,
@@ -3632,6 +3714,22 @@ const SCENES = {
   },
 
   stall(ctx, W, H, rnd, variant) {
+    if (variant === 3) {
+      // A second later with the phone moving: the same scene, nudged and smeared.
+      const c = makeCanvas(W, H);
+      SCENES.stall(c.getContext('2d'), W, H, TL.mulberry32(seedFor('IMG_4127.JPG')), 0);
+      const k = 0.12, s = makeCanvas(Math.round(W * k), Math.round(H * k));
+      s.getContext('2d').drawImage(c, 0, 0, s.width, s.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(s, 0, 0, s.width, s.height, W * 0.006, H * 0.003, W, H);
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(s, 0, 0, s.width, s.height, W * 0.012, H * 0.005, W, H);
+      ctx.globalAlpha = 1;
+      freeCanvas(c); freeCanvas(s);
+      grain(ctx, W, H, rnd, 0.32);
+      return;
+    }
     const shift = variant === 2 ? -W * 0.12 : 0;
     sky(ctx, W, H * 0.45, '#9cc2dc', '#e3eef4');
     trees(ctx, W, H * 0.18, H * 0.3, rnd, ['#3d6b3a', '#4d7c45', '#2f5a30']);
@@ -3852,8 +3950,10 @@ const SCENES = {
 
 // Paints a recipe's scene, turned and cropped as the recipe says. Returns a canvas
 // holding the stored pixels (sideways for a sideways phone photo).
+function seedFor(name) { return name.split('').reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7); }
+
 function paintRecipe(r) {
-  const rnd = TL.mulberry32(r.name.split('').reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7));
+  const rnd = TL.mulberry32(seedFor(r.name));
   const sideways = r.orientation === 6;
   if (r.scene === 'doorstep') {
     // The camera's whole frame (3:2, door on the left) cropped to the 4:5 part with
@@ -4030,6 +4130,9 @@ async function prepareItem(it) {
     for (let i = 0; i < gray.length; i++) gray[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
     it.gray = { data: gray, w: gw, h: gh };
     freeCanvas(gcan);
+    // The 9 x 8 copy behind the look-alike check.
+    it.hash = TL.dhash(grayOf(c, 9, 8));
+    it.sharp = null;
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
     // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
     // preview would make anything look flat.
@@ -4048,6 +4151,44 @@ async function prepareItem(it) {
     it.decodeError = e && e.message ? e.message : 'unknown';
     it.status = 'cannot';
   }
+}
+
+function grayOf(source, w, h) {
+  const g = makeCanvas(w, h);
+  const ctx = g.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
+  freeCanvas(g);
+  return out;
+}
+
+// Finds near-identical shots and, only for those, measures how sharp each is (at 1024
+// pixels across, where a shaky shot shows), so the sharpest can be kept.
+async function findLookAlikes() {
+  const pool = S.files.filter(f => f.hash && f.decodeOk);
+  const groups = TL.lookAlikeGroups(pool.map(f => ({ hash: f.hash })));
+  for (const g of groups) {
+    for (const i of g) {
+      const it = pool[i];
+      if (it.sharp !== null && it.sharp !== undefined) continue;
+      try {
+        const os = orientedSize(it);
+        const s = Math.min(1, 1024 / Math.max(os.w, os.h));
+        const c = await renderAt(it, { width: os.w, height: os.h, crop: null }, s);
+        it.sharp = TL.sharpness(grayOf(c, c.width, c.height), c.width, c.height);
+        freeCanvas(c);
+      } catch (e) { it.sharp = 0; }
+    }
+  }
+  S.alike = groups.map(g => {
+    const items = g.map(i => pool[i]);
+    const best = TL.sharpestOf(items.map((x, k) => k), items.map(x => ({ sharpness: x.sharp, size: x.size })));
+    return { ids: items.map(x => x.id), best: items[best].id };
+  });
 }
 
 function cannotReason(it, short) {
@@ -4321,6 +4462,7 @@ async function addFiles(list, fromDrop) {
   const first = items.find(it => !stopProblem(it)) || items[0];
   S.selected = first.id;
   setRoomStatus();
+  await findLookAlikes();
   scheduleRun(0);
   renderAll();
 }
@@ -4332,6 +4474,7 @@ function clearTable(quiet) {
     if (it.out && it.out.url) URL.revokeObjectURL(it.out.url);
   }
   S.files = [];
+  S.alike = [];
   S.selected = null;
   S.lastPack = null;
   S.gen++;
@@ -4365,6 +4508,7 @@ async function loadSample() {
     setRoomStatus();
     await nextFrame();
   }
+  await findLookAlikes();
   S.sampleReady = true;
   scheduleRun(0);
 }
@@ -4490,12 +4634,16 @@ function updateProgress(done, total) {
 
 // ----- The film strip -----
 
+function alikeOf(it) { return S.alike.find(g => g.ids.indexOf(it.id) >= 0) || null; }
+
 function frameFlag(it) {
   if (!it.rec) return { text: 'reading…', calm: true };
   const stop = stopProblem(it);
   if (stop) return { text: 'not a photo', calm: false };
   if (it.status === 'cannot') return { text: 'can’t open here', calm: false };
-  if (it.exclude) return { text: 'left out', calm: true };
+  const g = alikeOf(it);
+  if (it.exclude) return { text: g && g.best !== it.id ? 'left out: a less sharp look-alike' : 'left out', calm: true };
+  if (g && g.best !== it.id) return { text: 'look-alike, less sharp', calm: false };
   if (it.rec.location) return { text: 'location inside', calm: false };
   if (it.rec.thumbMismatch) return { text: 'old preview inside', calm: false };
   if (it.rec.trailing && it.rec.trailing.kind === 'video') return { text: 'video clip inside', calm: false };
@@ -4889,6 +5037,36 @@ function renderSheet() {
     const li = frameNode(it, S.files.indexOf(it), true);
     ol.appendChild(li);
   });
+  renderAlike();
+}
+
+function renderAlike() {
+  const box = clear($('alike'));
+  const groups = S.alike.filter(g => g.ids.every(id => itemById(id)));
+  box.hidden = !groups.length;
+  if (!groups.length) return;
+  const extra = groups.reduce((n, g) => n + g.ids.length - 1, 0);
+  const allOut = groups.every(g => g.ids.every(id => id === g.best || itemById(id).exclude));
+  const shots = groups.reduce((n, g) => n + g.ids.length, 0);
+  box.append(el('h3', { text: groups.length === 1 ? (shots === 2 ? 'Two shots of the same moment' : plural(shots, 'shot') + ' of the same moment') : plural(groups.length, 'set') + ' of near-identical shots' }));
+  groups.forEach(g => {
+    const row = el('div', { class: 'alike-row' });
+    g.ids.forEach(id => {
+      const it = itemById(id);
+      const best = id === g.best;
+      row.append(el('button', { type: 'button', class: 'alike-shot' + (best ? ' best' : '') + (it.exclude ? ' out' : ''), 'aria-label': it.name + (best ? ', the sharpest' : ', less sharp') + (it.exclude ? ', left out' : ''), onclick: () => { selectItem(id); showView('compare'); } }, [
+        el('img', { src: it.thumbUrl || '', alt: '' }),
+        el('span', { class: 'alike-name', text: it.name }),
+        el('span', { class: 'alike-tag', text: best ? 'sharpest' : (it.exclude ? 'left out' : 'less sharp') })
+      ]));
+    });
+    box.append(row);
+  });
+  const act = el('button', { class: 'btn-line', type: 'button', text: allOut ? 'Put them back in' : 'Leave out the ' + (extra === 1 ? 'less sharp one' : extra + ' less sharp ones'), onclick: () => {
+    groups.forEach(g => g.ids.forEach(id => { if (id !== g.best) itemById(id).exclude = !allOut; }));
+    renderAll();
+  } });
+  box.append(el('p', { class: 'reason', text: 'Found by comparing a tiny copy of each photo; sharpness is measured on the edges at 1024 pixels across. Nothing is left out until you say so.' }), act);
 }
 
 // ----- Hidden details -----

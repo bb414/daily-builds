@@ -71,6 +71,10 @@ const OPS = {
   bestCrop: o => TL.bestCropFocus(Array.from(fromB64(o.b64)), o.w, o.h, o.ratio),
   aspectId: o => TL.aspectId(o.ratio),
   shareBudget: o => TL.shareBudget(o.items, o.total),
+  dhash: o => TL.dhash(o.gray),
+  hamming: o => TL.hamming(o.a, o.b),
+  sharpness: o => TL.sharpness(o.gray, o.w, o.h),
+  lookAlikes: o => { const g = TL.lookAlikeGroups(o.items, o.bits); return { groups: g, best: g.map(x => TL.sharpestOf(x, o.items)) }; },
   splitParts: o => TL.splitParts(o.sizes, o.limit),
   fit: async o => {
     const calls = [];

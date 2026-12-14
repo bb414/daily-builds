@@ -341,6 +341,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sheet-bar { height: 4px; background: #343a40; border-radius: 2px; overflow: hidden; margin-top: 2px; }
 .sheet-bar i { display: block; height: 100%; background: var(--after-film); }
 
+.alike { background: rgba(255, 255, 255, 0.6); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 0 0 14px; }
+.alike[hidden] { display: none; }
+.alike h3 { margin: 0 0 8px; font-size: 16px; }
+.alike-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.alike-shot { border: 0; background: var(--film); color: var(--film-ink); border-radius: 3px; padding: 5px; display: grid; gap: 2px; width: 150px; cursor: pointer; text-align: left; }
+.alike-shot img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #0b0c0d; display: block; }
+.alike-shot.out img { opacity: 0.4; }
+.alike-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alike-tag { font-family: var(--cond); font-weight: 600; font-size: 14px; color: var(--marker-film); }
+.alike-shot.best .alike-tag { color: var(--after-film); }
+.alike .reason { margin: 4px 0 8px; }
+
 /* Hidden details */
 .hidden-top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; margin-bottom: 18px; }
 .hidden-sum { margin: 0; font-size: 17px; color: var(--ink-2); max-width: 60ch; }

@@ -132,6 +132,22 @@ const SCENES = {
   },
 
   stall(ctx, W, H, rnd, variant) {
+    if (variant === 3) {
+      // A second later with the phone moving: the same scene, nudged and smeared.
+      const c = makeCanvas(W, H);
+      SCENES.stall(c.getContext('2d'), W, H, TL.mulberry32(seedFor('IMG_4127.JPG')), 0);
+      const k = 0.12, s = makeCanvas(Math.round(W * k), Math.round(H * k));
+      s.getContext('2d').drawImage(c, 0, 0, s.width, s.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(s, 0, 0, s.width, s.height, W * 0.006, H * 0.003, W, H);
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(s, 0, 0, s.width, s.height, W * 0.012, H * 0.005, W, H);
+      ctx.globalAlpha = 1;
+      freeCanvas(c); freeCanvas(s);
+      grain(ctx, W, H, rnd, 0.32);
+      return;
+    }
     const shift = variant === 2 ? -W * 0.12 : 0;
     sky(ctx, W, H * 0.45, '#9cc2dc', '#e3eef4');
     trees(ctx, W, H * 0.18, H * 0.3, rnd, ['#3d6b3a', '#4d7c45', '#2f5a30']);
@@ -352,8 +368,10 @@ const SCENES = {
 
 // Paints a recipe's scene, turned and cropped as the recipe says. Returns a canvas
 // holding the stored pixels (sideways for a sideways phone photo).
+function seedFor(name) { return name.split('').reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7); }
+
 function paintRecipe(r) {
-  const rnd = TL.mulberry32(r.name.split('').reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7));
+  const rnd = TL.mulberry32(seedFor(r.name));
   const sideways = r.orientation === 6;
   if (r.scene === 'doorstep') {
     // The camera's whole frame (3:2, door on the left) cropped to the 4:5 part with

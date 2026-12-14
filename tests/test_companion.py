@@ -74,7 +74,7 @@ class ModelOnSamples(unittest.TestCase):
         cls.batch = M.batch_summary(list(cls.records.values()))
 
     def test_every_sample_is_read(self):
-        self.assertEqual(len(self.records), 13)
+        self.assertEqual(len(self.records), 14)
         kinds = {n: r['kind'] for n, r in self.records.items()}
         self.assertEqual(kinds['IMG_4188.HEIC'], 'heic')
         self.assertEqual(kinds['received_8817.webp'], 'webp')
@@ -128,8 +128,8 @@ class ModelOnSamples(unittest.TestCase):
 
     def test_places(self):
         places = self.batch['places']
-        self.assertEqual([p['count'] for p in places], [5, 1, 1])
-        self.assertEqual(self.batch['withLocation'], 7)
+        self.assertEqual([p['count'] for p in places], [6, 1, 1])
+        self.assertEqual(self.batch['withLocation'], 8)
         self.assertEqual(places[1]['files'], ['IMG_4152.JPG'])
         self.assertTrue(2000 < places[1]['fromFirst'] < 3000)
 
@@ -179,7 +179,7 @@ class SamplesRebuild(unittest.TestCase):
             encoded, thumb = unassemble(recipe['name'], data, recipe)
             self.assertEqual(M.finish_sample(recipe, encoded, thumb), data, recipe['name'])
             checked.append(recipe['name'])
-        self.assertEqual(len(checked), 9)
+        self.assertEqual(len(checked), 10)
 
     def test_minimal_pdf_is_the_team_sheet(self):
         self.assertEqual(M.minimal_pdf(), sample('team-sheet.jpg'))
@@ -355,11 +355,12 @@ class CommandLine(unittest.TestCase):
 
     def test_inspect(self):
         text = self.ok('inspect', SAMPLES)
-        self.assertIn('Across 13 files', text)
+        self.assertIn('Across 14 files', text)
+        self.assertIn('Near-identical shots: IMG_4127.JPG, IMG_4129.JPG; the sharpest is IMG_4127.JPG', text)
         self.assertIn('Camera serial 3041187 is in 2 files: DSC_0082.JPG, DSC_0090-edit.jpg', text)
         self.assertIn('2.4 km from the first', text)
         data = json.loads(self.ok('inspect', SAMPLES, '--json'))
-        self.assertEqual(len(data['files']), 13)
+        self.assertEqual(len(data['files']), 14)
         self.assertEqual(data['batch']['serials'][0]['serial'], '3041187')
         self.ok('inspect', SAMPLES / 'IMG_4127.JPG', SAMPLES / 'celebration.gif', '--csv', self.tmp / 'details.csv')
         raw = (self.tmp / 'details.csv').read_bytes().decode('utf-8')
@@ -370,10 +371,10 @@ class CommandLine(unittest.TestCase):
     def test_pack_folder_and_zip(self):
         out, zpath = self.tmp / 'packed', self.tmp / 'photos.zip'
         text = self.ok('pack', SAMPLES, '--out', out, '--zip', zpath)
-        self.assertRegex(text, r'12 files, 8\.50 MB -> [0-9.]+ MB; nothing you removed is left')
+        self.assertRegex(text, r'13 files, 9\.53 MB -> [0-9.]+ MB; nothing you removed is left')
         self.assertIn('team-sheet.jpg (a PDF, not a photo)', text)
         packed = sorted(p.name for p in out.iterdir() if not p.name.endswith('.csv'))
-        self.assertEqual(len(packed), 12)
+        self.assertEqual(len(packed), 13)
         self.assertIn('IMG_4188.jpg', packed)
         self.assertIn('received_8817.jpg', packed)
         for name in packed:
@@ -385,7 +386,7 @@ class CommandLine(unittest.TestCase):
         record = next(out.glob('travel-light-record-*.csv')).read_text(encoding='utf-8')
         rows = list(csv.reader(io.StringIO(record[1:])))
         self.assertEqual(rows[0], M.REPORT_HEAD)
-        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(rows), 15)
         self.assertIn(['team-sheet.jpg', '', 'PDF document', '595', '', '', '', '', 'not packed'], [r[:9] for r in rows])
 
     def test_pack_options(self):
@@ -420,7 +421,7 @@ class CommandLine(unittest.TestCase):
             with zipfile.ZipFile(part) as z:
                 self.assertIsNone(z.testzip())
                 names += z.namelist()
-        self.assertEqual(len(names), 12)
+        self.assertEqual(len(names), 13)
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--split-mb', '2').returncode, 2)
         square = self.tmp / 'square'
         self.ok('pack', SAMPLES / 'IMG_4152.JPG', '--out', square, '--aspect', '1:1', '--focus', '0.2,0.5')
@@ -442,7 +443,7 @@ class CommandLine(unittest.TestCase):
 
     def test_check(self):
         text = self.ok('check', SAMPLES, status=1)
-        self.assertIn('11 of 12 pictures carry hidden details that are not allowed', text)
+        self.assertIn('12 of 13 pictures carry hidden details that are not allowed', text)
         self.assertIn('python -m travel_light strip', text)
         self.assertIn('--keep device,when', text)
         clean = self.tmp / 'clean'
@@ -474,7 +475,7 @@ class CommandLine(unittest.TestCase):
         self.ok('sheet', SAMPLES, '--out', page, '--title', 'Saturday')
         html = page.read_text(encoding='utf-8')
         self.assertIsNone(re.search(r'https?://', html))
-        self.assertEqual(html.count('data:image/jpeg;base64,'), 12)
+        self.assertEqual(html.count('data:image/jpeg;base64,'), 13)
         self.assertIn('3041187', html)
         self.assertNotIn('@font-face', html)
         self.assertIn('font: 15px/1.45 Barlow, system-ui', html)

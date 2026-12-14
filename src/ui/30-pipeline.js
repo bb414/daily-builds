@@ -114,6 +114,9 @@ async function prepareItem(it) {
     for (let i = 0; i < gray.length; i++) gray[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
     it.gray = { data: gray, w: gw, h: gh };
     freeCanvas(gcan);
+    // The 9 x 8 copy behind the look-alike check.
+    it.hash = TL.dhash(grayOf(c, 9, 8));
+    it.sharp = null;
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
     // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
     // preview would make anything look flat.
@@ -132,6 +135,44 @@ async function prepareItem(it) {
     it.decodeError = e && e.message ? e.message : 'unknown';
     it.status = 'cannot';
   }
+}
+
+function grayOf(source, w, h) {
+  const g = makeCanvas(w, h);
+  const ctx = g.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
+  freeCanvas(g);
+  return out;
+}
+
+// Finds near-identical shots and, only for those, measures how sharp each is (at 1024
+// pixels across, where a shaky shot shows), so the sharpest can be kept.
+async function findLookAlikes() {
+  const pool = S.files.filter(f => f.hash && f.decodeOk);
+  const groups = TL.lookAlikeGroups(pool.map(f => ({ hash: f.hash })));
+  for (const g of groups) {
+    for (const i of g) {
+      const it = pool[i];
+      if (it.sharp !== null && it.sharp !== undefined) continue;
+      try {
+        const os = orientedSize(it);
+        const s = Math.min(1, 1024 / Math.max(os.w, os.h));
+        const c = await renderAt(it, { width: os.w, height: os.h, crop: null }, s);
+        it.sharp = TL.sharpness(grayOf(c, c.width, c.height), c.width, c.height);
+        freeCanvas(c);
+      } catch (e) { it.sharp = 0; }
+    }
+  }
+  S.alike = groups.map(g => {
+    const items = g.map(i => pool[i]);
+    const best = TL.sharpestOf(items.map((x, k) => k), items.map(x => ({ sharpness: x.sharp, size: x.size })));
+    return { ids: items.map(x => x.id), best: items[best].id };
+  });
 }
 
 function cannotReason(it, short) {
@@ -405,6 +446,7 @@ async function addFiles(list, fromDrop) {
   const first = items.find(it => !stopProblem(it)) || items[0];
   S.selected = first.id;
   setRoomStatus();
+  await findLookAlikes();
   scheduleRun(0);
   renderAll();
 }
@@ -416,6 +458,7 @@ function clearTable(quiet) {
     if (it.out && it.out.url) URL.revokeObjectURL(it.out.url);
   }
   S.files = [];
+  S.alike = [];
   S.selected = null;
   S.lastPack = null;
   S.gen++;
@@ -449,6 +492,7 @@ async function loadSample() {
     setRoomStatus();
     await nextFrame();
   }
+  await findLookAlikes();
   S.sampleReady = true;
   scheduleRun(0);
 }

@@ -392,6 +392,71 @@ function bestCropFocus(gray, w, h, ratio) {
   return horiz ? { x: f, y: 0.5 } : { x: 0.5, y: f };
 }
 
+// ---------------------------------------------------------------------------
+// Look-alikes: near-identical shots (bursts, a second try) and which is sharpest.
+// ---------------------------------------------------------------------------
+
+// A 64-bit difference hash from a 9 x 8 greyscale copy: each bit says whether a pixel
+// is darker than its right-hand neighbour by more than a hair (2 levels), so flat sky
+// and grass do not flip bits. Near-identical pictures differ in few bits.
+function dhash(gray) {
+  let hi = 0, lo = 0;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const bit = gray[y * 9 + x] + 2 < gray[y * 9 + x + 1] ? 1 : 0;
+      if (y < 4) hi = (hi * 2 + bit) >>> 0; else lo = (lo * 2 + bit) >>> 0;
+    }
+  }
+  return ('00000000' + hi.toString(16)).slice(-8) + ('00000000' + lo.toString(16)).slice(-8);
+}
+
+function hamming(a, b) {
+  let n = 0;
+  for (let i = 0; i < 16; i++) {
+    let v = parseInt(a[i], 16) ^ parseInt(b[i], 16);
+    while (v) { n += v & 1; v >>= 1; }
+  }
+  return n;
+}
+
+// How sharp a picture is: the variance of its Laplacian (edges), on a greyscale copy.
+function sharpness(gray, w, h) {
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const v = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - w] - gray[i + w];
+      sum += v; sq += v * v; n++;
+    }
+  }
+  if (!n) return 0;
+  const mean = sum / n;
+  return Math.round(sq / n - mean * mean);
+}
+
+const LOOKALIKE_BITS = 10;
+
+// Groups near-identical shots. items: [{ hash }]. Returns groups of two or more indexes.
+function lookAlikeGroups(items, bits) {
+  bits = bits === undefined || bits === null ? LOOKALIKE_BITS : bits;
+  const parent = items.map((it, i) => i);
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let a = 0; a < items.length; a++) {
+    if (!items[a].hash) continue;
+    for (let b = a + 1; b < items.length; b++) {
+      if (items[b].hash && hamming(items[a].hash, items[b].hash) <= bits) parent[find(b)] = find(a);
+    }
+  }
+  const by = {};
+  items.forEach((it, i) => { if (it.hash) (by[find(i)] || (by[find(i)] = [])).push(i); });
+  return Object.keys(by).map(k => by[k]).filter(g => g.length > 1).sort((a, b) => a[0] - b[0]);
+}
+
+// The one to keep from a group: the sharpest, then the bigger file, then the first.
+function sharpestOf(group, items) {
+  return group.slice().sort((a, b) => (items[b].sharpness || 0) - (items[a].sharpness || 0) || (items[b].size || 0) - (items[a].size || 0) || a - b)[0];
+}
+
 // Pixels to facts: transparency, and whether it is a photo or flat artwork/screenshot.
 function classifyPixels(rgba, w, h) {
   let transparent = 0, flat = 0, pairs = 0;

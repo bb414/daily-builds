@@ -86,12 +86,12 @@ class AppTest(unittest.TestCase):
         try:
             self.wait_packed(page)
             files = page.evaluate("window.TravelLightApp.state.files.map(f => [f.name, f.status, f.out ? f.out.verify.ok : null])")
-            self.assertEqual(len(files), 13)
+            self.assertEqual(len(files), 14)
             done = [f for f in files if f[1] == "done"]
             self.assertGreaterEqual(len(done), 10)
             self.assertTrue(all(f[2] for f in done), files)
             lede = page.inner_text("#lede")
-            self.assertRegex(lede, r"13 files weigh [\d.]+ MB and pack to [\d.]+ MB for email and chat\. Seven say where")
+            self.assertRegex(lede, r"14 files weigh [\d.]+ MB and pack to [\d.]+ MB for email and chat\. Eight say where")
             self.assertEqual(page.get_attribute("#marker", "data-for"), "DSC_0082.JPG")
             for view in ("sheet", "hidden", "tray", "compare"):
                 page.click("#tab-" + view)
@@ -229,7 +229,7 @@ class AppTest(unittest.TestCase):
                     self.assertIsNone(z.testzip())
                     total += len(z.namelist())
                 self.assertLessEqual(pathlib.Path(d.path()).stat().st_size, 2e6)
-            self.assertEqual(total, 11)
+            self.assertEqual(total, 12)
             self.assertIn("Packed into", page.inner_text("#done"))
         finally:
             ctx.close()

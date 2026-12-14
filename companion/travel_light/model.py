@@ -2626,6 +2626,78 @@ def best_crop_focus(gray, w, h, ratio):
     return {'x': f, 'y': 0.5} if horiz else {'x': 0.5, 'y': f}
 
 
+# ---------------------------------------------------------------------------
+# Look-alikes: near-identical shots (bursts, a second try) and which is sharpest.
+# ---------------------------------------------------------------------------
+
+def dhash(gray):
+    """A 64-bit difference hash from a 9 x 8 greyscale copy: each bit says whether a pixel is
+    darker than its right-hand neighbour by more than a hair (2 levels), so flat sky and
+    grass do not flip bits. Near-identical pictures differ in few bits."""
+    hi = lo = 0
+    for y in range(8):
+        for x in range(8):
+            bit = 1 if gray[y * 9 + x] + 2 < gray[y * 9 + x + 1] else 0
+            if y < 4:
+                hi = (hi * 2 + bit) & 0xFFFFFFFF
+            else:
+                lo = (lo * 2 + bit) & 0xFFFFFFFF
+    return '%08x%08x' % (hi, lo)
+
+
+def hamming(a, b):
+    return sum(bin(int(a[i], 16) ^ int(b[i], 16)).count('1') for i in range(16))
+
+
+def sharpness(gray, w, h):
+    """How sharp a picture is: the variance of its Laplacian (edges), on a greyscale copy."""
+    total = sq = n = 0
+    for y in range(1, h - 1):
+        row = y * w
+        for x in range(1, w - 1):
+            i = row + x
+            v = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - w] - gray[i + w]
+            total += v
+            sq += v * v
+            n += 1
+    if not n:
+        return 0
+    mean = total / n
+    return js_round(sq / n - mean * mean)
+
+
+LOOKALIKE_BITS = 10
+
+
+def look_alike_groups(items, bits=None):
+    """Groups near-identical shots. items: [{'hash': ...}]. Groups of two or more indexes."""
+    bits = LOOKALIKE_BITS if bits is None else bits
+    parent = list(range(len(items)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a in range(len(items)):
+        if not items[a].get('hash'):
+            continue
+        for b in range(a + 1, len(items)):
+            if items[b].get('hash') and hamming(items[a]['hash'], items[b]['hash']) <= bits:
+                parent[find(b)] = find(a)
+    groups = {}
+    for i, it in enumerate(items):
+        if it.get('hash'):
+            groups.setdefault(find(i), []).append(i)
+    return sorted((g for g in groups.values() if len(g) > 1), key=lambda g: g[0])
+
+
+def sharpest_of(group, items):
+    """The one to keep from a group: the sharpest, then the bigger file, then the first."""
+    return sorted(group, key=lambda i: (-(items[i].get('sharpness') or 0), -(items[i].get('size') or 0), i))[0]
+
+
 def classify_pixels(rgba, w, h):
     """Pixels to facts: transparency, and whether it is a photo or flat artwork/screenshot."""
     transparent = flat = pairs = 0
@@ -3184,6 +3256,9 @@ def sample_recipes():
         {'name': 'IMG_4127.JPG', 'kind': 'jpeg', 'scene': 'stall', 'w': 4032, 'h': 3024, 'quality': 0.93, 'grain': 0.32, 'thumb': True,
          'exif': dict(phone, dateTime=day + '10:41:07', dateTaken=day + '10:41:07', offset='+00:00',
                       exposure={'time': [1, 240], 'fnumber': [18, 10], 'iso': 50, 'focal': [69, 10]}, gps=g(STALL, 41.2, 4.7, 212.5))},
+        {'name': 'IMG_4129.JPG', 'kind': 'jpeg', 'scene': 'stall', 'variant': 3, 'w': 4032, 'h': 3024, 'quality': 0.93, 'grain': 0.32, 'thumb': True,
+         'exif': dict(phone, dateTime=day + '10:41:08', dateTaken=day + '10:41:08', offset='+00:00',
+                      exposure={'time': [1, 30], 'fnumber': [18, 10], 'iso': 50, 'focal': [69, 10]}, gps=g(nudge(STALL, 1, 1), 41.2, 4.9, 214))},
         {'name': 'IMG_4128.JPG', 'kind': 'jpeg', 'scene': 'cakes', 'w': 4032, 'h': 3024, 'orientation': 6, 'quality': 0.93, 'grain': 0.32, 'thumb': True,
          'exif': dict(phone, orientation=6, dateTime=day + '10:43:52', dateTaken=day + '10:43:52', offset='+00:00',
                       exposure={'time': [1, 120], 'fnumber': [18, 10], 'iso': 64, 'focal': [69, 10]}, gps=g(nudge(STALL, 9, -6), 41.0, 3.9, 30))},

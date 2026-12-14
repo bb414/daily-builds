@@ -32,12 +32,16 @@ function updateProgress(done, total) {
 
 // ----- The film strip -----
 
+function alikeOf(it) { return S.alike.find(g => g.ids.indexOf(it.id) >= 0) || null; }
+
 function frameFlag(it) {
   if (!it.rec) return { text: 'reading…', calm: true };
   const stop = stopProblem(it);
   if (stop) return { text: 'not a photo', calm: false };
   if (it.status === 'cannot') return { text: 'can’t open here', calm: false };
-  if (it.exclude) return { text: 'left out', calm: true };
+  const g = alikeOf(it);
+  if (it.exclude) return { text: g && g.best !== it.id ? 'left out: a less sharp look-alike' : 'left out', calm: true };
+  if (g && g.best !== it.id) return { text: 'look-alike, less sharp', calm: false };
   if (it.rec.location) return { text: 'location inside', calm: false };
   if (it.rec.thumbMismatch) return { text: 'old preview inside', calm: false };
   if (it.rec.trailing && it.rec.trailing.kind === 'video') return { text: 'video clip inside', calm: false };
@@ -431,6 +435,36 @@ function renderSheet() {
     const li = frameNode(it, S.files.indexOf(it), true);
     ol.appendChild(li);
   });
+  renderAlike();
+}
+
+function renderAlike() {
+  const box = clear($('alike'));
+  const groups = S.alike.filter(g => g.ids.every(id => itemById(id)));
+  box.hidden = !groups.length;
+  if (!groups.length) return;
+  const extra = groups.reduce((n, g) => n + g.ids.length - 1, 0);
+  const allOut = groups.every(g => g.ids.every(id => id === g.best || itemById(id).exclude));
+  const shots = groups.reduce((n, g) => n + g.ids.length, 0);
+  box.append(el('h3', { text: groups.length === 1 ? (shots === 2 ? 'Two shots of the same moment' : plural(shots, 'shot') + ' of the same moment') : plural(groups.length, 'set') + ' of near-identical shots' }));
+  groups.forEach(g => {
+    const row = el('div', { class: 'alike-row' });
+    g.ids.forEach(id => {
+      const it = itemById(id);
+      const best = id === g.best;
+      row.append(el('button', { type: 'button', class: 'alike-shot' + (best ? ' best' : '') + (it.exclude ? ' out' : ''), 'aria-label': it.name + (best ? ', the sharpest' : ', less sharp') + (it.exclude ? ', left out' : ''), onclick: () => { selectItem(id); showView('compare'); } }, [
+        el('img', { src: it.thumbUrl || '', alt: '' }),
+        el('span', { class: 'alike-name', text: it.name }),
+        el('span', { class: 'alike-tag', text: best ? 'sharpest' : (it.exclude ? 'left out' : 'less sharp') })
+      ]));
+    });
+    box.append(row);
+  });
+  const act = el('button', { class: 'btn-line', type: 'button', text: allOut ? 'Put them back in' : 'Leave out the ' + (extra === 1 ? 'less sharp one' : extra + ' less sharp ones'), onclick: () => {
+    groups.forEach(g => g.ids.forEach(id => { if (id !== g.best) itemById(id).exclude = !allOut; }));
+    renderAll();
+  } });
+  box.append(el('p', { class: 'reason', text: 'Found by comparing a tiny copy of each photo; sharpness is measured on the edges at 1024 pixels across. Nothing is left out until you say so.' }), act);
 }
 
 // ----- Hidden details -----

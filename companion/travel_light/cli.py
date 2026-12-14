@@ -211,9 +211,38 @@ def describe_batch(s):
     return '\n'.join(lines)
 
 
+def find_look_alikes(read):
+    """Near-identical shots among (source, bytes, record) triples, when Pillow is there."""
+    try:
+        from . import images
+    except ImportError:
+        return []
+    pictures = []
+    for s, data, rec in read:
+        img = None
+        if rec['decode'] != 'no' and not any(p['level'] == 'stop' for p in rec['problems']):
+            try:
+                img, _ = images.open_picture(data, rec)
+            except images.Unreadable:
+                img = None
+        pictures.append((rec['name'], img, rec['size']))
+    return images.look_alikes(pictures)
+
+
+def describe_look_alikes(groups):
+    lines = []
+    for g in groups:
+        others = [n for n in g['names'] if n != g['best']]
+        lines.append('  Near-identical shots: %s; the sharpest is %s (edge sharpness %s against %s)' % (
+            ', '.join(g['names']), g['best'], g['sharpness'][g['best']], ', '.join(str(g['sharpness'][n]) for n in others)))
+    return '\n'.join(lines)
+
+
 def cmd_inspect(args, parser):
-    records = [rec for _, _, rec in read_sources(gather(args.paths, parser))]
+    read = list(read_sources(gather(args.paths, parser)))
+    records = [rec for _, _, rec in read]
     batch = M.batch_summary(records)
+    batch['lookAlikes'] = find_look_alikes(read)
     if args.json:
         drop = {'jpeg', 'png', 'webp', 'gif', 'heif', 'exifRaw', 'xmpText'}
         out = {'files': [{k: v for k, v in r.items() if k not in drop} for r in records], 'batch': batch}
@@ -222,6 +251,8 @@ def cmd_inspect(args, parser):
         for rec in records:
             print(describe(rec) + '\n')
         print(describe_batch(batch))
+        if batch['lookAlikes']:
+            print(describe_look_alikes(batch['lookAlikes']))
     if args.csv:
         rows = [['File', 'Group', 'Detail', 'Value', 'Why']]
         labels = {g['id']: g['label'] for g in M.GROUPS}
@@ -455,6 +486,13 @@ def cmd_pack(args, parser, lossless_only=False):
     if getattr(args, 'split_mb', None) and not zip_path:
         parser.error('--split-mb shares the photos out into several zips, so it needs --zip FILE')
     items = pack_items(sources, preset, policy, images, lossless_only, getattr(args, 'focus', None))
+    if getattr(args, 'skip_lookalikes', False):
+        groups = find_look_alikes([(it['source'], it['source'].path.read_bytes(), it['rec']) for it in items])
+        for g in groups:
+            for it in items:
+                if it['rec']['name'] in g['names'] and it['rec']['name'] != g['best'] and it.get('out'):
+                    del it['out']
+                    it['reason'] = it['short'] = 'left out: a less sharp look-alike of %s' % g['best']
     if getattr(args, 'total_mb', None) and not lossless_only:
         problem = fit_total(items, args.total_mb, preset, policy, images, getattr(args, 'focus', None))
         if problem:
@@ -690,6 +728,8 @@ def build_parser():
                    'the whole pack fits this many MB (14 fits one email); each gets a share in proportion to its size')
     p.add_argument('--split-mb', type=_not_negative(float), metavar='MB', help='with --zip: share the photos out into several '
                    'zips of at most this many MB each, one per email or upload, named FILE-part-1-of-N.zip')
+    p.add_argument('--skip-lookalikes', action='store_true', help='leave out near-identical shots (bursts, second tries), '
+                   'keeping the sharpest of each set')
     p.add_argument('--zip', metavar='FILE', help='also (or instead) pack them into a zip file')
     p.add_argument('--skip-existing', action='store_true', help='leave files already in the output folder as they are')
     add_pack_options(p)
