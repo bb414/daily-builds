@@ -615,12 +615,38 @@ function renderNames() {
 }
 
 function emailNote(after) {
-  if (after <= 15e6) return 'Small enough to attach to one email.';
-  return 'Too big for one email: most services stop at 20 to 25 MB and sending adds about a third. Send it as a link, or in ' + Math.ceil(after / 15e6) + ' emails.';
+  if (after <= TL.EMAIL_MB * 1e6) return 'Small enough to attach to one email.';
+  return 'Too big for one email: most services stop at 20 to 25 MB and sending adds about a third. Choose to shrink or split it above, or send it as a link.';
+}
+
+function wholeLines(sum) {
+  const mb = S.whole.mb, limit = mb * 1e6;
+  const total = sum.after + sum.items.length * TL.ZIP_ENTRY_BYTES;
+  if (S.whole.mode === 'shrink') {
+    if (S.wholeFit && !S.wholeFit.fits) return [S.wholeFit.reason + ' Try splitting it instead.'];
+    return [total <= limit ? 'Fits in one go: ' + fmt(total) + ' of ' + mb + ' MB.' : 'Fitting it into ' + mb + ' MB\u2026'];
+  }
+  if (S.whole.mode === 'split') {
+    const parts = TL.splitParts(sum.items.map(it => it.out.size), limit);
+    const over = parts.filter(p => p.over).length;
+    return [(parts.length === 1 ? 'One zip of ' + fmt(parts[0].bytes) + ', under ' + mb + ' MB.' : plural(parts.length, 'zip') + ', one per email: ' + parts.map(p => fmt(p.bytes)).join(', ') + '.') + (over ? ' ' + plural(over, 'photo') + ' alone ' + (over === 1 ? 'is' : 'are') + ' over ' + mb + ' MB; shrink ' + (over === 1 ? 'it' : 'them') + ' first.' : '')];
+  }
+  return [emailNote(sum.after)];
+}
+
+function renderWhole() {
+  document.querySelectorAll('input[name="whole"]').forEach(r => { r.checked = r.value === S.whole.mode; });
+  $('w-mb').value = S.whole.mb;
+  $('whole-note').textContent = {
+    none: 'Each photo is packed on its own terms; the zip is as big as they come to.',
+    shrink: 'Photos that can shrink share the room, in proportion to their size; the result is one zip under the limit.',
+    split: 'Nothing is shrunk further; the photos are shared out into zips that each fit one email or upload.'
+  }[S.whole.mode] + ' 14 MB is what reliably fits one email.';
 }
 
 function renderTray() {
   renderPresets();
+  renderWhole();
   syncAdjust();
   renderNames();
   const slip = clear($('slip'));
@@ -636,7 +662,7 @@ function renderTray() {
   }
   const ul = el('ul');
   const p = preset();
-  if (sum.items.length) ul.append(el('li', { text: emailNote(sum.after) }));
+  if (sum.items.length) wholeLines(sum).forEach(t => ul.append(el('li', { text: t })));
   if (p.maxBytes) {
     const over = sum.items.filter(it => it.out.size > p.maxBytes);
     ul.append(el('li', { text: over.length ? over.length + ' still over ' + fmt(p.maxBytes) + ': ' + over.map(i => i.name).join(', ') : 'Every photo is under ' + fmt(p.maxBytes) + '.' }));
@@ -646,7 +672,8 @@ function renderTray() {
   slip.append(ul);
   $('pack-zip').disabled = !sum.items.length || working;
   $('pack-each').disabled = !sum.items.length || working;
-  $('pack-zip').textContent = working ? 'Packing…' : 'Pack ' + plural(sum.items.length, 'photo') + ' as one zip';
+  const nParts = S.whole.mode === 'split' && sum.items.length ? TL.splitParts(sum.items.map(it => it.out.size), S.whole.mb * 1e6).length : 1;
+  $('pack-zip').textContent = working ? 'Packing…' : 'Pack ' + plural(sum.items.length, 'photo') + (nParts > 1 ? ' into ' + nParts + ' zips' : ' as one zip');
   renderDone(false);
 }
 
@@ -660,10 +687,12 @@ function renderDone(fresh) {
   const tick = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6"/></svg>';
   const h = el('h3');
   h.innerHTML = tick;
-  h.append(lp.kind === 'zip' ? 'Packed: ' + lp.name : 'Downloaded ' + plural(lp.count, 'photo') + ' one by one');
-  box.append(h,
+  h.append(lp.kind === 'zip' ? (lp.zips && lp.zips.length > 1 ? 'Packed into ' + lp.zips.length + ' zips' : 'Packed: ' + lp.name) : 'Downloaded ' + plural(lp.count, 'photo') + ' one by one');
+  box.append(h);
+  if (lp.zips && lp.zips.length > 1) box.append(el('ul', {}, lp.zips.map(z => el('li', { text: z.name + ': ' + plural(z.count, 'photo') + ', ' + fmt(z.size) + (z.over ? ' (over the limit on its own)' : '') }))));
+  box.append(
     el('p', { text: plural(lp.count, 'photo') + ', ' + fmt(lp.after) + ' in all (from ' + fmt(lp.before) + ')' + (lp.kind === 'zip' ? ', in a zip of ' + fmt(lp.size) : '') + '. ' + (lp.checked === lp.count ? 'Each one was read back before packing: nothing you chose to remove is left.' : '') }),
-    el('p', { text: lp.kind === 'zip' ? 'Attach the zip to an email as it is, or open it (double-click) to upload the photos one at a time. It is in your Downloads folder.' : 'They are in your Downloads folder, named as listed on the left.' }));
+    el('p', { text: lp.kind === 'zip' ? (lp.zips && lp.zips.length > 1 ? 'Attach one zip to each email, in order. They are in your Downloads folder.' : 'Attach the zip to an email as it is, or open it (double-click) to upload the photos one at a time. It is in your Downloads folder.') : 'They are in your Downloads folder, named as listed on the left.' }));
   if (fresh) { showView('tray', true); box.focus({ preventScroll: false }); }
 }
 
@@ -681,6 +710,10 @@ function renderBar() {
     n.append(el('b', { text: plural(sum.items.length, 'photo') }), ': ' + fmt(sum.before) + ' → ', el('span', { class: 'to', text: fmt(sum.after) }));
     if (working) n.append(' so far…');
     if (left && !working) n.append(' · ' + left + ' can’t be packed here');
+    if (S.whole.mode === 'split' && !working) {
+      const parts = TL.splitParts(sum.items.map(it => it.out.size), S.whole.mb * 1e6).length;
+      if (parts > 1) n.append(' · in ' + parts + ' zips');
+    }
   } else n.append(working ? 'Packing…' : 'Nothing that can be packed.');
   const b = $('bar-pack');
   b.disabled = !sum.items.length || working;

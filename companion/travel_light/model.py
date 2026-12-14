@@ -2713,6 +2713,49 @@ def fit_to_bytes(encode, opts):
 
 
 # ---------------------------------------------------------------------------
+# The whole pack: fitting a total, or splitting into parts (one per email).
+# ---------------------------------------------------------------------------
+
+# Email services stop at 20 to 25 MB and sending adds about a third, so 14 MB of files
+# is what reliably fits in one email.
+EMAIL_MB = 14
+WHOLE_MODES = ['none', 'shrink', 'split']
+ZIP_ENTRY_BYTES = 300
+
+
+def share_budget(items, total_bytes):
+    """Shares a total among the photos that can still shrink, in proportion to their size
+    now; photos that cannot (animations, same-pixel copies) keep theirs."""
+    total = sum(it['size'] + ZIP_ENTRY_BYTES for it in items)
+    if not total_bytes or total <= total_bytes:
+        return {'fits': True, 'targets': [None for _ in items], 'factor': 1}
+    fixed = sum(it['size'] + ZIP_ENTRY_BYTES for it in items if js_truthy(it.get('fixed')))
+    flex = [it for it in items if not js_truthy(it.get('fixed'))]
+    flex_bytes = sum(it['size'] for it in flex)
+    room = total_bytes - fixed - len(flex) * ZIP_ENTRY_BYTES
+    if room <= 0 or not flex_bytes:
+        return {'fits': False, 'targets': [None if js_truthy(it.get('fixed')) else 1 for it in items], 'factor': 0}
+    factor = room / flex_bytes
+    return {'fits': False, 'targets': [None if js_truthy(it.get('fixed')) else max(1, math.floor(it['size'] * factor * 0.98)) for it in items],
+            'factor': js_round(factor * 1000) / 1000}
+
+
+def split_parts(sizes, limit):
+    """Splits files into parts of at most `limit` bytes, in their order, each file going in
+    the first part with room (so parts stay few and the order mostly holds)."""
+    parts = []
+    for i, size in enumerate(sizes):
+        need = size + ZIP_ENTRY_BYTES
+        part = next((p for p in parts if p['bytes'] + need <= limit), None)
+        if part is None or need > limit:
+            part = {'indexes': [], 'bytes': 22, 'over': need > limit}
+            parts.append(part)
+        part['indexes'].append(i)
+        part['bytes'] += need
+    return parts
+
+
+# ---------------------------------------------------------------------------
 # Names for the packed copies.
 # ---------------------------------------------------------------------------
 
@@ -2913,6 +2956,7 @@ def settings_to_json(s):
     obj['custom'] = s.get('custom') if js_truthy(s.get('custom')) else {}
     obj['policy'] = dict(DEFAULT_POLICY, **(s.get('policy') or {}))
     obj['naming'] = dict({'pattern': '{name}', 'order': 'taken', 'lower': False, 'spaces': 'keep'}, **(s.get('naming') or {}))
+    obj['whole'] = dict({'mode': 'none', 'mb': EMAIL_MB}, **(s.get('whole') or {}))
     return js_json(obj)
 
 
@@ -2958,7 +3002,11 @@ def settings_from_json(text):
         'lower': js_truthy(n.get('lower')),
         'spaces': n['spaces'] if isinstance(n.get('spaces'), str) and n['spaces'] in ('keep', 'hyphen', 'underscore') else 'keep',
     }
-    return {'ok': True, 'settings': {'preset': preset, 'custom': custom, 'policy': policy, 'naming': naming}}
+    wh = o.get('whole') if isinstance(o.get('whole'), dict) else {}
+    mb = js_parse_float(wh.get('mb'))
+    whole = {'mode': wh['mode'] if isinstance(wh.get('mode'), str) and wh['mode'] in WHOLE_MODES else 'none',
+             'mb': mb if mb == mb and 0 < mb <= 1000 else EMAIL_MB}
+    return {'ok': True, 'settings': {'preset': preset, 'custom': custom, 'policy': policy, 'naming': naming, 'whole': whole}}
 
 
 # ---------------------------------------------------------------------------

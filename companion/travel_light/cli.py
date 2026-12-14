@@ -362,7 +362,31 @@ def pack_items(sources, preset, policy, images, lossless_only=False, focus=None)
     return items
 
 
-def write_outputs(items, out_dir, zip_path, skip_existing, policy):
+def fit_total(items, total_mb, preset, policy, images, focus):
+    """Shrinks the photos that can still shrink until the whole pack fits `total_mb`, as the
+    app's fitWhole does: each gets a share in proportion to its size, a few rounds at most."""
+    total = total_mb * 1e6
+    for _ in range(3):
+        packed = [it for it in items if it.get('out')]
+        share = M.share_budget([{'size': it['out']['size'], 'fixed': M.js_truthy(it['out'].get('lossless'))} for it in packed], total)
+        if share['fits']:
+            return ''
+        if not share['factor']:
+            return 'The photos that cannot shrink (animations and same-pixel copies) already take more than %s MB.' % M.js_str(total_mb)
+        for it, target in zip(packed, share['targets']):
+            if target is None:
+                continue
+            it['budget'] = min(it.get('budget') or target, target)
+            p = dict(preset, maxBytes=min(preset['maxBytes'], it['budget']) if preset['maxBytes'] else it['budget'])
+            out = images.pack_picture(it['source'].path.read_bytes(), it['rec'], p, policy, focus)
+            if out['status'] == 'done':
+                out['notes'] = out['notes'] + ['Squeezed a little more so the whole pack fits in %s MB.' % M.js_str(total_mb)]
+                it['out'] = out
+    after = sum(it['out']['size'] + M.ZIP_ENTRY_BYTES for it in items if it.get('out'))
+    return '' if after <= total else 'Even made smaller, the photos come to %s.' % M.human_bytes(after)
+
+
+def write_outputs(items, out_dir, zip_path, skip_existing, policy, split_mb=None):
     """Writes the packed copies, then reads each one back to check nothing removed is left."""
     packed = [it for it in items if it.get('out')]
     if out_dir:
@@ -376,7 +400,19 @@ def write_outputs(items, out_dir, zip_path, skip_existing, policy):
             it['out']['verify'] = M.verify_output(target.read_bytes(), it['rec']['name'], policy)
     if zip_path:
         zip_path.parent.mkdir(parents=True, exist_ok=True)
-        zip_path.write_bytes(M.make_zip([{'name': it['outName'], 'bytes': it['out']['bytes']} for it in packed], now_stamp()))
+        entries = [{'name': it['outName'], 'bytes': it['out']['bytes']} for it in packed]
+        if not split_mb:
+            zip_path.write_bytes(M.make_zip(entries, now_stamp()))
+            return [zip_path]
+        parts = M.split_parts([len(e['bytes']) for e in entries], split_mb * 1e6)
+        paths = []
+        for n, part in enumerate(parts, 1):
+            name = zip_path.with_name('%s-part-%d-of-%d%s' % (zip_path.stem, n, len(parts), zip_path.suffix or '.zip')) if len(parts) > 1 else zip_path
+            name.write_bytes(M.make_zip([entries[i] for i in part['indexes']], now_stamp()))
+            paths.append(name)
+            print('%s: %s, %s%s' % (name.name, plural(len(part['indexes']), 'file'), M.human_bytes(part['bytes']), ' (one file alone is over the limit)' if part['over'] else ''))
+        return paths
+    return []
 
 
 def report(items, policy, record_path, places):
@@ -416,9 +452,17 @@ def cmd_pack(args, parser, lossless_only=False):
     sources = gather(args.paths, parser, skip=out_dir)
     if not sources:
         parser.error('no pictures found in ' + ', '.join(args.paths))
+    if getattr(args, 'split_mb', None) and not zip_path:
+        parser.error('--split-mb shares the photos out into several zips, so it needs --zip FILE')
     items = pack_items(sources, preset, policy, images, lossless_only, getattr(args, 'focus', None))
+    if getattr(args, 'total_mb', None) and not lossless_only:
+        problem = fit_total(items, args.total_mb, preset, policy, images, getattr(args, 'focus', None))
+        if problem:
+            print('Could not fit %s MB: %s' % (M.js_str(args.total_mb), problem))
     plan_outputs([it for it in items if it.get('out')], naming, args.keep_folders, keep_name=lossless_only)
-    write_outputs(items, out_dir, zip_path, getattr(args, 'skip_existing', False), policy)
+    zips = write_outputs(items, out_dir, zip_path, getattr(args, 'skip_existing', False), policy, getattr(args, 'split_mb', None))
+    if zips and len(zips) > 1:
+        zip_path = zips[0].parent / (zip_path.stem + '-part-*' + zip_path.suffix)
     record_path = (out_dir or zip_path.parent) / ('travel-light-record-%04d-%02d-%02d.csv' % tuple(now_stamp()[k] for k in ('y', 'mo', 'd')))
     write_text(record_path, M.to_csv(M.report_rows([result_row(it, policy) for it in items])))
     return report(items, policy, record_path, [p for p in (out_dir, zip_path) if p])
@@ -642,6 +686,10 @@ def build_parser():
                        'every copy back. A record CSV is written next to them.')
     p.add_argument('paths', nargs='+', metavar='PATH', help='pictures or folders')
     p.add_argument('--out', metavar='DIR', help='folder for the packed copies')
+    p.add_argument('--total-mb', type=_not_negative(float), metavar='MB', help='shrink the photos that can still shrink until '
+                   'the whole pack fits this many MB (14 fits one email); each gets a share in proportion to its size')
+    p.add_argument('--split-mb', type=_not_negative(float), metavar='MB', help='with --zip: share the photos out into several '
+                   'zips of at most this many MB each, one per email or upload, named FILE-part-1-of-N.zip')
     p.add_argument('--zip', metavar='FILE', help='also (or instead) pack them into a zip file')
     p.add_argument('--skip-existing', action='store_true', help='leave files already in the output folder as they are')
     add_pack_options(p)

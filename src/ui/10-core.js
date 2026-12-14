@@ -14,6 +14,8 @@ const S = {
   custom: {},
   policy: Object.assign({}, TL.DEFAULT_POLICY),
   naming: { pattern: '{name}', order: 'taken', lower: false, spaces: 'keep' },
+  whole: { mode: 'none', mb: 14 },
+  wholeFit: null,
   isSample: true,
   sampleReady: false,
   split: 50,
@@ -94,7 +96,7 @@ function recall(key) {
 }
 
 function saveSettingsLocally() {
-  store('settings', TL.settingsFromJson(TL.settingsToJson({ preset: S.preset, custom: S.custom, policy: S.policy, naming: S.naming })).settings);
+  store('settings', TL.settingsFromJson(TL.settingsToJson({ preset: S.preset, custom: S.custom, policy: S.policy, naming: S.naming, whole: S.whole })).settings);
 }
 
 function restoreSettings() {
@@ -109,6 +111,7 @@ function applySettings(s) {
   S.custom = s.custom || {};
   S.policy = Object.assign({}, TL.DEFAULT_POLICY, s.policy);
   S.naming = Object.assign({}, S.naming, s.naming);
+  S.whole = Object.assign({ mode: 'none', mb: TL.EMAIL_MB }, s.whole);
 }
 
 function preset() { return TL.resolvePreset(S.preset, S.custom); }

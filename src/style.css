@@ -393,6 +393,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .preset .p-note { grid-column: 2 / 4; font-size: 14px; color: var(--ink-2); }
 .preset .p-est { font-family: var(--cond); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--after); white-space: nowrap; }
 .preset:has(input:checked) { background: rgba(255, 255, 255, 0.6); box-shadow: inset 4px 0 0 var(--ink); }
+.whole { border: 0; margin: 0 0 8px; padding: 8px 0 0; }
+.whole legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.whole-row { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 14.5px; }
+.whole-row label { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; }
+.whole-row input[type="radio"] { accent-color: var(--ink); width: 17px; height: 17px; margin: 0; }
+.whole-mb input { width: 76px; padding: 6px 8px; border: 1px solid #9fb0bd; border-radius: var(--radius); background: rgba(255, 255, 255, 0.85); min-height: 38px; }
+.whole .reason { margin: 6px 0 0; }
+.done ul { margin: 4px 0; padding-left: 18px; font-size: 14.5px; }
 .adjust { margin: 6px 0 22px; }
 .adjust summary { cursor: pointer; font-weight: 600; padding: 8px 0; min-height: 40px; }
 .adjust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; margin: 8px 0; }

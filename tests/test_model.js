@@ -244,6 +244,26 @@ test('the size search finds the best quality under a limit, then shrinks if it m
   assert.equal(never.fits, false);
 });
 
+test('the whole pack: shares of a total, and parts for several emails', () => {
+  const items = [{ size: 4e6 }, { size: 2e6 }, { size: 1e6, fixed: true }];
+  assert.equal(TL.shareBudget(items, 0).fits, true);
+  assert.equal(TL.shareBudget(items, 8e6).fits, true);
+  const s = TL.shareBudget(items, 4e6);
+  assert.equal(s.fits, false);
+  assert.equal(s.targets[2], null);
+  assert.ok(s.targets[0] > s.targets[1]);
+  assert.ok(s.targets[0] + s.targets[1] + 1e6 + 3 * TL.ZIP_ENTRY_BYTES <= 4e6);
+  assert.equal(TL.shareBudget(items, 5e5).factor, 0);
+  const parts = TL.splitParts([9e6, 9e6, 3e6, 20e6, 1e6], 14e6);
+  assert.deepEqual(parts.map(p => p.indexes), [[0, 2, 4], [1], [3]]);
+  assert.deepEqual(parts.map(p => p.over), [false, false, true]);
+  assert.ok(parts.every(p => p.over || p.bytes <= 14e6));
+  assert.deepEqual(TL.splitParts([], 1e6), []);
+  const w = TL.settingsFromJson(TL.settingsToJson({ preset: 'email', whole: { mode: 'split', mb: 9.5 } }));
+  assert.deepEqual(w.settings.whole, { mode: 'split', mb: 9.5 });
+  assert.deepEqual(TL.settingsFromJson('{"app":"travel-light","whole":{"mode":"x","mb":-2}}').settings.whole, { mode: 'none', mb: 14 });
+});
+
 test('names: parts, numbering, order, clashes and unsafe characters', () => {
   const items = [
     { name: 'IMG_2.JPG', date: '2026:11:28 10:43:52', width: 2048, height: 1536, camera: 'Halden P8', ext: 'jpg' },

@@ -177,6 +177,8 @@ PY_OPS = {
     'classify': lambda o: M.classify_pixels(base64.b64decode(o['b64']), o['w'], o['h']),
     'bestCrop': lambda o: M.best_crop_focus(list(base64.b64decode(o['b64'])), o['w'], o['h'], o['ratio']),
     'aspectId': lambda o: M.aspect_id(o['ratio']),
+    'shareBudget': lambda o: M.share_budget(o['items'], o['total']),
+    'splitParts': lambda o: M.split_parts(o['sizes'], o['limit']),
     'fit': op_fit,
     'humanBytes': lambda o: [M.human_bytes(v) for v in o['values']],
     'dates': lambda o: [[M.plain_date(v), M.iso_date(v)] for v in o['values']],
@@ -399,6 +401,13 @@ def planning_ops():
             for a in M.ASPECTS:
                 if a['ratio']:
                     ops.append({'op': 'bestCrop', 'b64': b64(bytes(gray)), 'w': w, 'h': h, 'ratio': a['ratio']})
+    for n in (0, 1, 3, 12, 40):
+        sizes = [rnd.randrange(1000, 4_000_000) for _ in range(n)]
+        for limit in (14_000_000, 2_000_000, 500_000, 10_000):
+            ops.append({'op': 'splitParts', 'sizes': sizes, 'limit': limit})
+        items = [{'size': s, 'fixed': i % 5 == 0} for i, s in enumerate(sizes)]
+        for total in (0, 14_000_000, 5_000_000, 600_000, 1000):
+            ops.append({'op': 'shareBudget', 'items': items, 'total': total})
     for ratio in (None, [4, 5], [1, 1], [16, 9], [2, 7], [4]):
         ops.append({'op': 'aspectId', 'ratio': ratio})
     for p in M.PRESETS:
@@ -411,7 +420,8 @@ def planning_ops():
                       json.dumps({'app': 'travel-light', 'preset': 'nope', 'policy': 'where', 'custom': {'longEdge': 12345678901234567890123, 'quality': 7, 'limitMB': -3},
                                   'naming': {'pattern': '\U0001F600' * 100, 'order': 'added', 'lower': 0, 'spaces': 'underscore'}}),
                       '{"app":"travel-light","custom":{"longEdge":"  -0x10","quality":".5e1","limitMB":[2.5]},"naming":{"pattern":7}}',
-                      '{"app":"travel-light","custom":{"aspect":null}}', '{"app":"travel-light","custom":{"aspect":[16,9]}}',
+                      '{"app":"travel-light","custom":{"aspect":null}}', '{"app":"travel-light","whole":{"mode":"split","mb":"9.5"}}',
+                      '{"app":"travel-light","whole":{"mode":"zip","mb":-1}}', '{"app":"travel-light","whole":"shrink"}', '{"app":"travel-light","whole":{"mode":"shrink","mb":5000}}', '{"app":"travel-light","custom":{"aspect":[16,9]}}',
                       '{"app":"travel-light","custom":{"aspect":[5,4]}}', '{"app":"travel-light","custom":{"aspect":"4:5"}}',
                       '\ufeff{"app":"travel-light"}', '{"app":"travel-light"} x']
     ops += [{'op': 'settingsFrom', 'text': t} for t in settings_texts]
@@ -547,7 +557,7 @@ class AgreementTest(unittest.TestCase):
         self.check({'batch', 'haversine'})
 
     def test_planning(self):
-        self.check({'planSize', 'chooseFormat', 'classify', 'fit', 'bestCrop', 'aspectId'})
+        self.check({'planSize', 'chooseFormat', 'classify', 'fit', 'bestCrop', 'aspectId', 'shareBudget', 'splitParts'})
 
     def test_names_and_records(self):
         self.check({'planNames', 'safeName', 'zip', 'csv', 'reportRows', 'humanBytes', 'dates', 'settingsFrom', 'settingsTo'})

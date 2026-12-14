@@ -291,6 +291,18 @@ function wireTray() {
   $('n-lower').addEventListener('change', namingChanged);
   $('n-hyphen').addEventListener('change', namingChanged);
   $('sheet-sort').addEventListener('change', e => { S.sort = e.target.value; renderSheet(); });
+  const wholeChanged = () => {
+    const before = S.whole.mode;
+    const r = document.querySelector('input[name="whole"]:checked');
+    const mb = parseFloat($('w-mb').value);
+    S.whole = { mode: r ? r.value : 'none', mb: mb > 0 && mb <= 1000 ? mb : TL.EMAIL_MB };
+    saveSettingsLocally();
+    if (S.whole.mode === 'shrink' || before === 'shrink') scheduleRun(0);
+    renderTray();
+    renderBar();
+  };
+  document.querySelectorAll('input[name="whole"]').forEach(r => r.addEventListener('change', wholeChanged));
+  $('w-mb').addEventListener('change', wholeChanged);
   $('clear-table').addEventListener('click', () => clearTable(false));
 }
 

@@ -201,6 +201,39 @@ class AppTest(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_whole_pack_fits_a_total_or_splits(self):
+        ctx, page = self.open()
+        try:
+            self.wait_packed(page)
+            page.click("#tab-tray")
+            page.fill("#w-mb", "3")
+            page.check("input[name=whole][value=shrink]")
+            page.wait_for_timeout(300)
+            page.wait_for_function(PACKED + " && !window.TravelLightApp.state.running", timeout=120000)
+            self.assertLessEqual(page.evaluate("window.TravelLightApp.packSummary().after"), 3e6)
+            self.assertIn("Fits in one go", page.inner_text("#slip"))
+            page.check("input[name=whole][value=split]")
+            page.fill("#w-mb", "2")
+            page.dispatch_event("#w-mb", "change")
+            page.wait_for_timeout(300)
+            page.wait_for_function(PACKED + " && !window.TravelLightApp.state.running", timeout=120000)
+            got = []
+            page.on("download", lambda d: got.append(d))
+            page.click("#pack-zip")
+            page.wait_for_timeout(2500)
+            self.assertGreaterEqual(len(got), 3)
+            total = 0
+            for d in got:
+                self.assertRegex(d.suggested_filename, r"-part-\d-of-\d\.zip$")
+                with zipfile.ZipFile(d.path()) as z:
+                    self.assertIsNone(z.testzip())
+                    total += len(z.namelist())
+                self.assertLessEqual(pathlib.Path(d.path()).stat().st_size, 2e6)
+            self.assertEqual(total, 11)
+            self.assertIn("Packed into", page.inner_text("#done"))
+        finally:
+            ctx.close()
+
     def test_works_inside_a_frame(self):
         host = pathlib.Path(self.tmp.name) / "host.html"
         host.write_text('<!doctype html><title>host</title><iframe id="f" src="%s" style="width:1100px;height:800px"></iframe>' % APP)

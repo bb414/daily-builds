@@ -217,6 +217,8 @@ function setOut(it, bytes, info) {
 
 async function processItem(it, gen) {
   const p = preset();
+  // Fitting the whole pack in one email can ask a photo to be smaller than its preset.
+  if (it.budgetMax) p.maxBytes = p.maxBytes ? Math.min(p.maxBytes, it.budgetMax) : it.budgetMax;
   if (!it.rec) return;
   if (stopProblem(it)) { it.status = 'skip'; it.out = null; return; }
   const choice = TL.chooseFormat(it.rec, p, it.facts || {}, S.support);
@@ -287,6 +289,7 @@ async function processItem(it, gen) {
   }
   const notes = [];
   if (!best.fit.fits) notes.push('Even at the lowest sensible quality this photo is over the limit, so it was also made smaller.');
+  if (it.budgetMax) notes.push('Squeezed a little more so the whole pack fits in ' + S.whole.mb + ' MB.');
   if (best.fit.scale < 1) notes.push('Made smaller than the preset (' + r.width + ' × ' + r.height + ') to fit under ' + fmt(p.maxBytes) + '.');
   setOut(it, bytes, {
     format: best.format, width: r.width, height: r.height, quality: best.format === 'png' ? null : best.fit.quality,
@@ -323,7 +326,7 @@ async function runQueue() {
   const sel = selectedItem();
   const order = S.files.slice().sort((a, b) => (a === sel ? -1 : b === sel ? 1 : a.order - b.order));
   const todo = order.filter(it => it.rec && !stopProblem(it));
-  todo.forEach(it => { if (it.status !== 'cannot' || it.decodeOk) it.status = 'waiting'; });
+  todo.forEach(it => { it.budgetMax = null; if (it.status !== 'cannot' || it.decodeOk) it.status = 'waiting'; });
   renderStrip();
   let n = 0;
   for (const it of todo) {
@@ -340,9 +343,41 @@ async function runQueue() {
     renderBar();
   }
   if (gen !== S.gen) return;
+  if (S.whole.mode === 'shrink') await fitWhole(gen);
+  if (gen !== S.gen) return;
   S.running = false;
   updateProgress(todo.length, todo.length);
   renderAll();
+}
+
+// Shares the total among the photos that can still shrink and packs those again, a
+// few rounds at most, until the whole pack fits.
+async function fitWhole(gen) {
+  const total = S.whole.mb * 1e6;
+  S.wholeFit = null;
+  for (let round = 0; round < 3; round++) {
+    const items = S.files.filter(packable);
+    const share = TL.shareBudget(items.map(it => ({ size: it.out.size, fixed: !!it.out.lossless })), total);
+    if (share.fits) { S.wholeFit = { fits: true }; return; }
+    if (!share.factor) { S.wholeFit = { fits: false, reason: 'The photos that cannot shrink (animations and same-pixel copies) already take more than ' + S.whole.mb + ' MB.' }; return; }
+    let n = 0;
+    const todo = items.filter((it, i) => share.targets[i] !== null);
+    for (const it of items) {
+      const t = share.targets[items.indexOf(it)];
+      if (t === null) continue;
+      it.budgetMax = it.budgetMax ? Math.min(it.budgetMax, t) : t;
+      it.status = 'working';
+      updateFrame(it);
+      setRoomStatus('Fitting the pack into ' + S.whole.mb + ' MB: ' + (++n) + ' of ' + todo.length + '\u2026');
+      await nextFrame();
+      try { await processItem(it, gen); } catch (e) { it.status = 'cannot'; it.cannot = e.message; }
+      if (gen !== S.gen) return;
+      updateFrame(it);
+      renderBar();
+    }
+  }
+  const sum = S.files.filter(packable).reduce((s, it) => s + it.out.size + TL.ZIP_ENTRY_BYTES, 0);
+  S.wholeFit = { fits: sum <= total, reason: sum <= total ? '' : 'Even made smaller, the photos come to ' + fmt(sum) + '.' };
 }
 
 // Adding the person's own files.
@@ -469,11 +504,18 @@ async function packZip() {
   if (!sum.items.length) return;
   const stamp = today();
   const entries = sum.items.map((it, i) => ({ name: sum.names[i].file, bytes: it.out.bytes }));
-  const zip = TL.makeZip(entries, stamp);
-  const name = 'travel-light-' + stampText(stamp) + '.zip';
-  download(new Blob([zip], { type: 'application/zip' }), name);
-  S.lastPack = { kind: 'zip', name, size: zip.length, count: entries.length, before: sum.before, after: sum.after, checked: sum.checked, at: Date.now() };
-  store('lastPack', { name, count: entries.length, size: zip.length });
+  const base = 'travel-light-' + stampText(stamp);
+  const groups = S.whole.mode === 'split' ? TL.splitParts(entries.map(e => e.bytes.length), S.whole.mb * 1e6) : [{ indexes: entries.map((e, i) => i) }];
+  const zips = [];
+  for (let g = 0; g < groups.length; g++) {
+    const zip = TL.makeZip(groups[g].indexes.map(i => entries[i]), stamp);
+    const name = groups.length > 1 ? base + '-part-' + (g + 1) + '-of-' + groups.length + '.zip' : base + '.zip';
+    download(new Blob([zip], { type: 'application/zip' }), name);
+    zips.push({ name, size: zip.length, count: groups[g].indexes.length, over: !!groups[g].over });
+    if (g + 1 < groups.length) await wait(400);
+  }
+  S.lastPack = { kind: 'zip', name: zips[0].name, zips, size: zips.reduce((s, z) => s + z.size, 0), count: entries.length, before: sum.before, after: sum.after, checked: sum.checked, at: Date.now() };
+  store('lastPack', { name: zips[0].name, count: entries.length, size: S.lastPack.size });
   renderDone(true);
 }
 
@@ -494,6 +536,6 @@ function saveCsv() {
 }
 
 function saveSettingsFile() {
-  const json = TL.settingsToJson({ preset: S.preset, custom: S.custom, policy: S.policy, naming: S.naming });
+  const json = TL.settingsToJson({ preset: S.preset, custom: S.custom, policy: S.policy, naming: S.naming, whole: S.whole });
   download(new Blob([json], { type: 'application/json' }), 'travel-light-settings.json');
 }

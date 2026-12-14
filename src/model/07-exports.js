@@ -15,7 +15,7 @@ const TravelLight = {
   buildTiff, exifApp1, exifSpecFromFields, keptExifSpec, stripBytes, verifyOutput, pngChunk,
   // planning
   PRESETS, ASPECTS, aspectId, bestCropFocus, resolvePreset, limitToBytes, planSize, classifyPixels, chooseFormat, fitToBytes,
-  safeName, planNames, OUT_EXT,
+  safeName, planNames, OUT_EXT, EMAIL_MB, WHOLE_MODES, ZIP_ENTRY_BYTES, shareBudget, splitParts,
   // outputs
   makeZip, toCsv, reportRows, settingsToJson, settingsFromJson,
   // samples

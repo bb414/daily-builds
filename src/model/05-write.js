@@ -473,6 +473,45 @@ async function fitToBytes(encode, opts) {
 }
 
 // ---------------------------------------------------------------------------
+// The whole pack: fitting a total, or splitting into parts (one per email).
+// ---------------------------------------------------------------------------
+
+// Email services stop at 20 to 25 MB and sending adds about a third, so 14 MB of files
+// is what reliably fits in one email.
+const EMAIL_MB = 14;
+const WHOLE_MODES = ['none', 'shrink', 'split'];
+const ZIP_ENTRY_BYTES = 300;
+
+// Shares a total among the photos that can still shrink, in proportion to their size
+// now; photos that cannot (animations, same-pixel copies) keep theirs. Returns a
+// target for each, or null when it already fits.
+function shareBudget(items, totalBytes) {
+  const sum = items.reduce((s, it) => s + it.size + ZIP_ENTRY_BYTES, 0);
+  if (!totalBytes || sum <= totalBytes) return { fits: true, targets: items.map(() => null), factor: 1 };
+  const fixed = items.filter(it => it.fixed).reduce((s, it) => s + it.size + ZIP_ENTRY_BYTES, 0);
+  const flex = items.filter(it => !it.fixed);
+  const flexBytes = flex.reduce((s, it) => s + it.size, 0);
+  const room = totalBytes - fixed - flex.length * ZIP_ENTRY_BYTES;
+  if (room <= 0 || !flexBytes) return { fits: false, targets: items.map(it => (it.fixed ? null : 1)), factor: 0 };
+  const factor = room / flexBytes;
+  return { fits: false, targets: items.map(it => (it.fixed ? null : Math.max(1, Math.floor(it.size * factor * 0.98)))), factor: Math.round(factor * 1000) / 1000 };
+}
+
+// Splits files into parts of at most `limit` bytes, in their order, each file going in
+// the first part with room (so parts stay few and the order mostly holds).
+function splitParts(sizes, limit) {
+  const parts = [];
+  sizes.forEach((size, i) => {
+    const need = size + ZIP_ENTRY_BYTES;
+    let part = parts.find(p => p.bytes + need <= limit);
+    if (!part || need > limit) { part = { indexes: [], bytes: 22, over: need > limit }; parts.push(part); }
+    part.indexes.push(i);
+    part.bytes += need;
+  });
+  return parts;
+}
+
+// ---------------------------------------------------------------------------
 // Names for the packed copies.
 // ---------------------------------------------------------------------------
 
@@ -605,7 +644,8 @@ function settingsToJson(s) {
   return JSON.stringify({
     app: 'travel-light', version: 1,
     preset: s.preset, custom: s.custom || {}, policy: Object.assign({}, DEFAULT_POLICY, s.policy || {}),
-    naming: Object.assign({ pattern: '{name}', order: 'taken', lower: false, spaces: 'keep' }, s.naming || {})
+    naming: Object.assign({ pattern: '{name}', order: 'taken', lower: false, spaces: 'keep' }, s.naming || {}),
+    whole: Object.assign({ mode: 'none', mb: EMAIL_MB }, s.whole || {})
   }, null, 2);
 }
 
@@ -631,5 +671,8 @@ function settingsFromJson(text) {
     lower: !!n.lower,
     spaces: ['keep', 'hyphen', 'underscore'].indexOf(n.spaces) >= 0 ? n.spaces : 'keep'
   };
-  return { ok: true, settings: { preset, custom, policy, naming } };
+  const wh = o.whole || {};
+  const mb = parseFloat(wh.mb);
+  const whole = { mode: WHOLE_MODES.indexOf(wh.mode) >= 0 ? wh.mode : 'none', mb: mb > 0 && mb <= 1000 ? mb : EMAIL_MB };
+  return { ok: true, settings: { preset, custom, policy, naming, whole } };
 }

@@ -70,6 +70,8 @@ const OPS = {
   classify: o => TL.classifyPixels(fromB64(o.b64), o.w, o.h),
   bestCrop: o => TL.bestCropFocus(Array.from(fromB64(o.b64)), o.w, o.h, o.ratio),
   aspectId: o => TL.aspectId(o.ratio),
+  shareBudget: o => TL.shareBudget(o.items, o.total),
+  splitParts: o => TL.splitParts(o.sizes, o.limit),
   fit: async o => {
     const calls = [];
     const encode = async (q, s) => { calls.push([q, s]); return { size: Math.round(1e6 * q * q * s * s) + 1000 }; };
