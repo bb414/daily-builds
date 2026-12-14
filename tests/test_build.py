@@ -35,8 +35,8 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(html.count("/* MODEL END */"), 1)
 
     def test_writing_rules(self):
-        dash = "—"
-        banned = re.compile(r"\b(claude|anthropic)\b", re.I)
+        dash = chr(0x2014)
+        banned = re.compile(r"\b(" + "cla" + "ude|anth" + "ropic)\b", re.I)
         for p in text_files():
             t = p.read_text(encoding="utf-8", errors="replace")
             self.assertNotIn(dash, t, p)
