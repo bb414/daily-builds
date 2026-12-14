@@ -133,4 +133,4 @@ function stampText(t) { return t.y + '-' + String(t.mo).padStart(2, '0') + '-' +
 function itemById(id) { return S.files.find(f => f.id === id); }
 function selectedItem() { return itemById(S.selected) || S.files[0] || null; }
 function stopProblem(it) { return it.rec && it.rec.problems.find(p => p.level === 'stop'); }
-function packable(it) { return !it.exclude && it.out && it.out.bytes; }
+function packable(it) { return !it.exclude && it.out && it.out.blob; }

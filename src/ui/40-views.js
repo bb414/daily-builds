@@ -593,9 +593,8 @@ function renderBackOfPrint() {
   if (!any) list.append(el('p', { class: 'bop-none', text: stopProblem(it) ? stopProblem(it).text : 'Nothing hidden in this file.' }));
   box.append(list);
   const ex = it.rec.exif;
-  if (ex && ex.thumbnail && it.bytes) {
-    const tb = it.bytes.slice(ex.thumbnail.offset, ex.thumbnail.offset + ex.thumbnail.length);
-    const tu = URL.createObjectURL(new Blob([tb], { type: 'image/jpeg' }));
+  if (ex && ex.thumbnail && it.source) {
+    const tu = URL.createObjectURL(it.source.slice(ex.thumbnail.offset, ex.thumbnail.offset + ex.thumbnail.length, 'image/jpeg'));
     const fig = el('div', {}, [
       el('div', { class: 'preview-pair' }, [
         el('figure', {}, [el('img', { src: it.thumbUrl || '', alt: 'The photo as it looks' }), el('figcaption', { text: 'The photo' })]),

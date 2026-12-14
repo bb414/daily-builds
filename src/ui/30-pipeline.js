@@ -12,12 +12,15 @@ function makeItem(name, bytes, lastModified, path) {
   return it;
 }
 
+// Originals are kept as the browser's own File objects (read from disk when needed), not
+// in memory, so a folder of hundreds of photos does not fill the browser's memory.
 function analyseItem(it) {
   it.size = it.bytes.length;
   it.rec = TL.analyseFile(it.bytes, it.name);
+  if (!it.source) it.source = new Blob([it.bytes], { type: it.rec.mime });
   const pv = it.rec.preview;
   // A RAW file is drawn from the JPEG preview inside it.
-  it.blob = pv ? new Blob([it.bytes.subarray(pv.offset, pv.offset + pv.length)], { type: 'image/jpeg' }) : new Blob([it.bytes], { type: it.rec.mime });
+  it.blob = pv ? it.source.slice(pv.offset, pv.offset + pv.length, 'image/jpeg') : it.source;
   const ex = it.rec.exif;
   it.date = (ex && (ex.dateTaken || ex.dateTime)) || '';
   if (!it.date && it.modified) {
@@ -137,6 +140,10 @@ async function prepareItem(it) {
   }
 }
 
+async function bytesOf(it) {
+  return it.bytes || new Uint8Array(await it.source.arrayBuffer());
+}
+
 function grayOf(source, w, h) {
   const g = makeCanvas(w, h);
   const ctx = g.getContext('2d', { willReadFrequently: true });
@@ -238,8 +245,8 @@ async function renderAt(it, plan, scale) {
   return c;
 }
 
-function withKeptDetails(bytes, it, format) {
-  const spec = TL.keptExifSpec(it.bytes, it.rec, S.policy, false);
+function withKeptDetails(bytes, src, it, format) {
+  const spec = TL.keptExifSpec(src, it.rec, S.policy, false);
   if (!spec) return bytes;
   if (format === 'jpeg') return TL.assembleJpeg(bytes, { exif: spec });
   if (format === 'png') return TL.assemblePng(bytes, { exif: spec });
@@ -251,8 +258,9 @@ function setOut(it, bytes, info) {
   if (it.out && it.out.url) URL.revokeObjectURL(it.out.url);
   const mime = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[info.format] || it.rec.mime;
   const blob = new Blob([bytes], { type: mime });
+  // Read back before it is kept: nothing the person chose to remove may be left.
   const verify = TL.verifyOutput(bytes, it.name, S.policy);
-  it.out = Object.assign({ bytes, blob, url: URL.createObjectURL(blob), size: bytes.length, verify }, info);
+  it.out = Object.assign({ blob, url: URL.createObjectURL(blob), size: bytes.length, verify }, info);
   it.status = 'done';
 }
 
@@ -263,8 +271,9 @@ async function processItem(it, gen) {
   if (!it.rec) return;
   if (stopProblem(it)) { it.status = 'skip'; it.out = null; return; }
   const choice = TL.chooseFormat(it.rec, p, it.facts || {}, S.support);
+  const src = await bytesOf(it);
   if (choice.formats[0] === 'keep') {
-    const res = TL.stripBytes(it.bytes, it.rec, S.policy);
+    const res = TL.stripBytes(src, it.rec, S.policy);
     if (gen !== S.gen) return;
     if (!res.bytes) { it.status = 'cannot'; it.cannot = res.notes[0] || cannotReason(it); it.out = null; return; }
     setOut(it, res.bytes, {
@@ -314,11 +323,11 @@ async function processItem(it, gen) {
   if (gen !== S.gen) return;
   const r = best.fit.result;
   let bytes = await blobToBytes(r.blob);
-  bytes = withKeptDetails(bytes, it, best.format);
+  bytes = withKeptDetails(bytes, src, it, best.format);
   // Never hand back a heavier copy: if re-saving did not make it clearly smaller, keep
   // the original pixels and just remove the hidden details.
   if (it.rec.canStrip && !plan.crop && !it.override.rotate && bytes.length >= it.size * 0.95) {
-    const res = TL.stripBytes(it.bytes, it.rec, S.policy);
+    const res = TL.stripBytes(src, it.rec, S.policy);
     if (res.bytes && (!p.maxBytes || res.bytes.length <= p.maxBytes)) {
       setOut(it, res.bytes, {
         format: it.rec.kind, width: it.rec.width, height: it.rec.height, quality: null, lossless: true,
@@ -436,6 +445,7 @@ async function addFiles(list, fromDrop) {
   for (let i = 0; i < files.length; i++) {
     const it = items[i];
     try {
+      it.source = files[i];
       it.bytes = new Uint8Array(await files[i].arrayBuffer());
       await prepareItem(it);
     } catch (e) {
@@ -443,6 +453,7 @@ async function addFiles(list, fromDrop) {
       if (!it.rec) analyseItem(it);
       it.status = 'cannot'; it.cannot = 'The file could not be read: ' + e.message;
     }
+    it.bytes = null;
     updateFrame(it);
   }
   const first = items.find(it => !stopProblem(it)) || items[0];
@@ -492,6 +503,7 @@ async function loadSample() {
     }
     if (!S.isSample) return;
     await prepareItem(it);
+    it.bytes = null;
     updateFrame(it);
     if (it === selectedItem()) renderCompare();
     renderBar();
@@ -553,7 +565,8 @@ async function packZip() {
   const sum = packSummary();
   if (!sum.items.length) return;
   const stamp = today();
-  const entries = sum.items.map((it, i) => ({ name: sum.names[i].file, bytes: it.out.bytes }));
+  const bytes = await Promise.all(sum.items.map(it => blobToBytes(it.out.blob)));
+  const entries = sum.items.map((it, i) => ({ name: sum.names[i].file, bytes: bytes[i] }));
   const base = 'travel-light-' + stampText(stamp);
   const groups = S.whole.mode === 'split' ? TL.splitParts(entries.map(e => e.bytes.length), S.whole.mb * 1e6) : [{ indexes: entries.map((e, i) => i) }];
   const zips = [];

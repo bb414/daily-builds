@@ -240,6 +240,9 @@ def describe_look_alikes(groups):
 
 def cmd_inspect(args, parser):
     read = list(read_sources(gather(args.paths, parser)))
+    if not read:
+        print('No files found in ' + ', '.join(args.paths) + '.')
+        return 0
     records = [rec for _, _, rec in read]
     batch = M.batch_summary(records)
     batch['lookAlikes'] = find_look_alikes(read)
