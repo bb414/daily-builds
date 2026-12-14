@@ -637,11 +637,11 @@ def cmd_check(args, parser):
 def cmd_sheet(args, parser):
     images = need_pillow()
     from . import sheet
-    entries = []
-    for s, data, rec in read_sources(gather(args.paths, parser)):
-        entries.append((rec, images.preview_jpeg(data, rec)))
-    records = [rec for rec, _ in entries]
-    html = sheet.render(entries, M.batch_summary(records), args.title)
+    read = list(read_sources(gather(args.paths, parser)))
+    entries = [(rec, images.preview_jpeg(data, rec)) for _, data, rec in read]
+    batch = M.batch_summary([rec for rec, _ in entries])
+    batch['lookAlikes'] = find_look_alikes(read)
+    html = sheet.render(entries, batch, args.title)
     write_text(Path(args.out), html)
     print('Wrote %s: %s, %s' % (args.out, plural(len(entries), 'file'), M.human_bytes(len(html.encode('utf-8')))))
     return 0

@@ -16,7 +16,7 @@ CSS = """
 body { margin: 0; padding: 32px 24px 48px; background: linear-gradient(180deg, var(--room) 0%, var(--room-deep) 100%) fixed;
   background-color: var(--room); color: var(--room-ink); font: 15px/1.45 Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
 header, main, .summary { max-width: 1240px; margin: 0 auto; }
-h1 { font-size: 28px; font-weight: 600; letter-spacing: 0.01em; margin: 0 0 4px; }
+h1 { font-size: 28px; font-weight: 600; margin: 0 0 4px; }
 .sub { color: var(--room-mute); margin: 0 0 24px; }
 .summary { background: var(--lit); color: var(--ink); border: 1px solid var(--lit-edge); border-radius: 6px; padding: 18px 22px; margin-bottom: 28px; }
 .summary h2 { font-size: 17px; margin: 0 0 8px; }
@@ -42,7 +42,7 @@ h1 { font-size: 28px; font-weight: 600; letter-spacing: 0.01em; margin: 0 0 4px;
 .problem.decode { border-color: var(--after); }
 .clean { color: var(--after); font-size: 14px; margin: 8px 0 0; }
 .group { margin-top: 10px; }
-.group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin: 0 0 4px; }
+.group h3 { font-size: 14px; font-weight: 600; color: var(--ink-2); margin: 0 0 4px; }
 dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 13px; }
 dt { color: var(--mute); } dd { margin: 0; word-break: break-word; }
 footer { max-width: 1240px; margin: 28px auto 0; color: var(--room-mute); font-size: 13px; }
@@ -76,6 +76,8 @@ def _summary(batch):
         lines.append('<li>Names found: %s</li>' % esc(', '.join(s['names'])))
     if s['thumbMismatch']:
         lines.append('<li>%s a hidden preview that may still show what was cropped out.</li>' % _count(s['thumbMismatch'], 'file', 'has', 'have'))
+    for g in s.get('lookAlikes') or []:
+        lines.append('<li>Near-identical shots: %s. The sharpest is %s.</li>' % (esc(', '.join(g['names'])), esc(g['best'])))
     lines.append('</ul><div class="chips">')
     lines += ['<span class="chip">%s: %d</span>' % (esc(g['short']), s['counts'][g['id']]) for g in M.GROUPS if s['counts'][g['id']]]
     lines.append('</div></section>')

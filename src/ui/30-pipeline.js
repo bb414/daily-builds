@@ -430,6 +430,8 @@ async function addFiles(list, fromDrop) {
   items.forEach(it => { it.enterFromSlot = !fromDrop; S.files.push(it); });
   if (!S.selected) S.selected = items[0].id;
   renderStrip();
+  renderCompare();
+  renderBar();
   setRoomStatus();
   for (let i = 0; i < files.length; i++) {
     const it = items[i];
@@ -476,6 +478,8 @@ async function loadSample() {
   items.forEach(it => S.files.push(it));
   S.selected = items[0].id;
   renderStrip();
+  renderCompare();
+  renderBar();
   setRoomStatus();
   try { await document.fonts.load('600 40px "Barlow Condensed"'); await document.fonts.load('700 40px "Barlow Condensed"'); } catch (e) { /* fonts are optional for painting */ }
   for (let i = 0; i < recipes.length; i++) {
@@ -489,6 +493,8 @@ async function loadSample() {
     if (!S.isSample) return;
     await prepareItem(it);
     updateFrame(it);
+    if (it === selectedItem()) renderCompare();
+    renderBar();
     setRoomStatus();
     await nextFrame();
   }

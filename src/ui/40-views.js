@@ -262,20 +262,30 @@ async function renderCompare() {
   renderPhotoCard(it);
   if (!it || !it.rec) {
     before.style.backgroundImage = ''; after.style.backgroundImage = '';
-    msg.hidden = false; clear(msg).appendChild(el('p', { text: it ? 'Reading ' + it.name + '…' : 'Nothing on the table yet. Drop photos anywhere on this page.' }));
+    msg.hidden = false; clear(msg).appendChild(el('p', { text: it ? 'Reading ' + it.name + '…' : 'Nothing on the table yet. Drop photos anywhere on this page, or use the space at the top of the strip.' }));
     stage.style.aspectRatio = '3 / 2';
+    stage.style.width = '';
+    stage.classList.add('msg');
+    $('frame-toggle').hidden = true;
+    $('stage-hint').textContent = '';
     return;
   }
   if (!it.decodeOk && !(it.out && it.out.lossless)) {
     before.style.backgroundImage = ''; after.style.backgroundImage = '';
     msg.hidden = false;
-    clear(msg).appendChild(el('p', { text: it.cannot || cannotReason(it) || 'This file cannot be shown here.' }));
+    // The stage says it short; the card beside it has the whole explanation.
+    const why = cannotReason(it, true) || it.cannot || 'it cannot be shown here';
+    clear(msg).appendChild(el('p', { text: it.name + ': ' + why + '.' }));
     stage.style.aspectRatio = '3 / 2';
     stage.style.width = '';
+    stage.classList.add('msg');
+    $('frame-toggle').hidden = true;
+    $('stage-hint').textContent = '';
     $('label-before').textContent = 'Original'; $('label-after').textContent = '';
     return;
   }
   msg.hidden = true;
+  stage.classList.remove('msg');
   const framing = S.framing && canFrame(it);
   stage.classList.toggle('framing', framing);
   $('frame-box').hidden = !framing;
@@ -739,7 +749,9 @@ function renderBar() {
   const working = S.files.some(f => f.status === 'working' || f.status === 'waiting');
   const left = S.files.filter(f => f.rec && !packable(f) && !f.exclude).length;
   clear(n);
+  const reading = S.files.filter(f => !f.rec).length;
   if (!S.files.length) n.append('Nothing to pack yet.');
+  else if (reading) n.append((S.isSample ? 'Developing the sample: ' : 'Reading your photos: ') + (S.files.length - reading) + ' of ' + S.files.length + ' ready…');
   else if (sum.items.length) {
     n.append(el('b', { text: plural(sum.items.length, 'photo') }), ': ' + fmt(sum.before) + ' → ', el('span', { class: 'to', text: fmt(sum.after) }));
     if (working) n.append(' so far…');
@@ -751,7 +763,8 @@ function renderBar() {
   } else n.append(working ? 'Packing…' : 'Nothing that can be packed.');
   const b = $('bar-pack');
   b.disabled = !sum.items.length || working;
-  b.textContent = working ? 'Packing…' : 'Pack ' + plural(sum.items.length, 'photo');
+  b.disabled = b.disabled || reading > 0;
+  b.textContent = working || reading ? 'Packing…' : sum.items.length ? 'Pack ' + plural(sum.items.length, 'photo') : 'Nothing to pack';
 }
 
 function renderTabs() {
