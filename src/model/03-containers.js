@@ -318,9 +318,10 @@ function inspectWebp(b, rec) {
   if (!w.width) rec.problems.push({ level: 'stop', code: 'no-frame', text: 'No picture data was found in this WebP; it is damaged.' });
   if (w.truncated) rec.problems.push({ level: 'warn', code: 'truncated', text: 'The file is cut short. Part of the picture may be missing.' });
   rec.hasAlpha = !!(w.flags & 0x10) || w.chunks.some(c => c.type === 'ALPH');
+  const frames = w.chunks.filter(c => c.type === 'ANMF').length;
+  if (frames) rec.frames = frames;
   for (const ch of w.chunks) {
     if (ch.type === 'ANIM') rec.animated = true;
-    if (ch.type === 'ANMF') rec.frames = (rec.frames || 0) + 1;
     if (ch.type === 'EXIF') {
       rec.metaBytes += ch.len + 8;
       const at = startsWithAscii(b, ch.start, 'Exif\0\0') ? ch.start + 6 : ch.start;

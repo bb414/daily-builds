@@ -1,0 +1,6 @@
+# Travel light companion (python -m travel_light, run from this folder).
+# inspect, strip and check need only Python 3.9 or later; pack, watch and sheet need Pillow.
+Pillow>=10.1
+
+# Optional: converts HEIC photos from iPhones (without it they are reported, not converted).
+# pillow-heif>=0.16

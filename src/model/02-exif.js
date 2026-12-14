@@ -4,35 +4,6 @@
 
 const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
 
-const TAGS = {
-  ifd0: {
-    0x010E: 'ImageDescription', 0x010F: 'Make', 0x0110: 'Model', 0x0112: 'Orientation',
-    0x011A: 'XResolution', 0x011B: 'YResolution', 0x0128: 'ResolutionUnit', 0x0131: 'Software',
-    0x0132: 'DateTime', 0x013B: 'Artist', 0x013C: 'HostComputer', 0x8298: 'Copyright',
-    0x8769: 'ExifIFD', 0x8825: 'GPSIFD', 0x9C9B: 'XPTitle', 0x9C9C: 'XPComment', 0x9C9D: 'XPAuthor',
-    0x9C9E: 'XPKeywords', 0x9C9F: 'XPSubject', 0x4746: 'Rating', 0x02BC: 'XMP', 0x83BB: 'IPTC',
-    0x8773: 'ICCProfile', 0x0100: 'ImageWidth', 0x0101: 'ImageLength', 0x0103: 'Compression',
-    0x0201: 'JPEGInterchangeFormat', 0x0202: 'JPEGInterchangeFormatLength', 0x014A: 'SubIFDs',
-    0xC612: 'DNGVersion', 0xC614: 'UniqueCameraModel', 0xA431: 'BodySerialNumber'
-  },
-  exif: {
-    0x829A: 'ExposureTime', 0x829D: 'FNumber', 0x8827: 'ISO', 0x9000: 'ExifVersion',
-    0x9003: 'DateTimeOriginal', 0x9004: 'DateTimeDigitized', 0x9010: 'OffsetTime',
-    0x9011: 'OffsetTimeOriginal', 0x9012: 'OffsetTimeDigitized', 0x920A: 'FocalLength',
-    0x927C: 'MakerNote', 0x9286: 'UserComment', 0x9290: 'SubSecTime', 0x9291: 'SubSecTimeOriginal',
-    0xA001: 'ColorSpace', 0xA002: 'PixelXDimension', 0xA003: 'PixelYDimension', 0xA005: 'InteropIFD',
-    0xA420: 'ImageUniqueID', 0xA430: 'CameraOwnerName', 0xA431: 'BodySerialNumber',
-    0xA432: 'LensSpecification', 0xA433: 'LensMake', 0xA434: 'LensModel', 0xA435: 'LensSerialNumber',
-    0x8830: 'SensitivityType', 0xA405: 'FocalLengthIn35mmFilm'
-  },
-  gps: {
-    0x0000: 'GPSVersionID', 0x0001: 'GPSLatitudeRef', 0x0002: 'GPSLatitude', 0x0003: 'GPSLongitudeRef',
-    0x0004: 'GPSLongitude', 0x0005: 'GPSAltitudeRef', 0x0006: 'GPSAltitude', 0x0007: 'GPSTimeStamp',
-    0x000C: 'GPSSpeedRef', 0x000D: 'GPSSpeed', 0x0010: 'GPSImgDirectionRef', 0x0011: 'GPSImgDirection',
-    0x0012: 'GPSMapDatum', 0x001D: 'GPSDateStamp', 0x001F: 'GPSHPositioningError'
-  }
-};
-
 function readIfd(b, base, off, le, warnings) {
   const abs = base + off;
   if (off < 8 || abs + 2 > b.length) { warnings.push('An EXIF directory points outside the file.'); return null; }
@@ -46,14 +17,14 @@ function readIfd(b, base, off, le, warnings) {
     if (!TYPE_SIZE[type]) continue;
     const valAt = size <= 4 ? e + 8 : base + rd32(b, e + 8, le);
     if (size > 4 && valAt + size > b.length) { warnings.push('An EXIF value points outside the file.'); continue; }
-    entries.push({ tag, type, count, size, valAt, value: readValue(b, type, count, valAt, le, size) });
+    entries.push({ tag, type, count, size, valAt, value: readValue(b, type, count, valAt, le) });
   }
   const nextAt = abs + 2 + n * 12;
   const next = nextAt + 4 <= b.length ? rd32(b, nextAt, le) : 0;
   return { entries, next };
 }
 
-function readValue(b, type, count, at, le, size) {
+function readValue(b, type, count, at, le) {
   if (type === 2) {
     let end = at + count;
     for (let i = at; i < at + count; i++) if (b[i] === 0) { end = i; break; }
@@ -78,7 +49,6 @@ function readValue(b, type, count, at, le, size) {
     }
     else if (type === 11 || type === 12) out.push(0);
   }
-  void size;
   return out;
 }
 
@@ -93,7 +63,7 @@ function round6(x) { return Math.round(x * 1e6) / 1e6; }
 
 // Parses a TIFF block (an EXIF payload or a whole TIFF/RAW file). `base` is where the
 // "II" or "MM" byte order mark sits. Returns raw directories and a plain summary.
-function parseTiff(bytes, base, limit) {
+function parseTiff(bytes, base) {
   const b = toBytes(bytes);
   base = base || 0;
   const warnings = [];
@@ -124,7 +94,6 @@ function parseTiff(bytes, base, limit) {
   if (gpsOff) load('gps', gpsOff[0]);
   if (ifd0.next) load('ifd1', ifd0.next);
   out.summary = summariseTiff(b, base, out.ifds, le);
-  void limit;
   return out;
 }
 
@@ -271,10 +240,12 @@ function isSof(m) {
 // parser so the same code runs in Node and the browser.
 // ---------------------------------------------------------------------------
 
+function codePoint(n) { return n > 0x10FFFF ? '\uFFFD' : String.fromCodePoint(n); }
+
 function xmlUnescape(s) {
   return String(s)
-    .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => codePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d) => codePoint(parseInt(d, 10)))
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 

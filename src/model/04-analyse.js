@@ -227,7 +227,7 @@ function analyseFile(bytes, name, opts) {
   if (rec.iccName && /p3|adobe rgb|prophoto/i.test(rec.iccName)) rec.notes.push('Uses a wide colour space (' + rec.iccName + '). The packed copy is converted to standard sRGB, which every screen shows correctly; the most saturated colours may soften a little.');
   if (rec.storedWidth * rec.storedHeight > 100e6) rec.notes.push('Very large picture (' + Math.round(rec.storedWidth * rec.storedHeight / 1e6) + ' megapixels). It is shrunk while it is read to save memory.');
   if (rec.quality && rec.quality < 75 && rec.kind === 'jpeg') rec.notes.push('Already saved at a low quality (about ' + rec.quality + '). Saving it again lower would show; it is better resized than squeezed.');
-  rec.hiddenBytes = rec.metaBytes + (rec.trailing ? rec.trailing.bytes : 0) + (ex && ex.thumbnail ? 0 : 0);
+  rec.hiddenBytes = rec.metaBytes + (rec.trailing ? rec.trailing.bytes : 0);
   return rec;
 }
 

@@ -49,7 +49,14 @@ async function prepareItem(it) {
   if (stop) { it.decodeOk = false; it.status = 'skip'; return; }
   if (it.rec.decode === 'no') { it.decodeOk = false; it.status = 'cannot'; return; }
   try {
-    const w = it.rec.width || 1600, h = it.rec.height || 1200;
+    if (!it.rec.width) {
+      // The header did not say how big the picture is; ask the decoder.
+      const f0 = await decodeBitmap(it, 0, 0);
+      it.rec.width = it.rec.storedWidth = f0.width;
+      it.rec.height = it.rec.storedHeight = f0.height;
+      f0.close && f0.close();
+    }
+    const w = it.rec.width, h = it.rec.height;
     const s = Math.min(1, 320 / Math.max(w, h));
     let bmp;
     try {
@@ -64,7 +71,6 @@ async function prepareItem(it) {
       bmp = await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
       it.rec.notes.push('Repaired so it opens: given a proper ending, the part that arrived is kept and the rest shows grey. If you still have the original, copy it again.');
     }
-    if (!it.rec.width) { it.rec.width = bmp.width; it.rec.height = bmp.height; }
     const c = makeCanvas(bmp.width, bmp.height);
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bmp, 0, 0);
@@ -82,12 +88,13 @@ async function prepareItem(it) {
     if (full) {
       mc.drawImage(full, Math.max(0, full.width / 2 - strip / 2), Math.max(0, full.height / 2 - 32), strip, 64, 0, 0, strip, 64);
       full.close && full.close();
-    } else {
-      mc.drawImage(bmp, 0, 0, strip, 64);
     }
     const alpha = TL.classifyPixels(sc.getImageData(0, 0, sw, sh).data, sw, sh);
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
-    it.facts = { hasAlpha: alpha.hasAlpha, alphaShare: alpha.alphaShare, flatShare: flat.flatShare, distinct: flat.distinct, isGraphic: flat.isGraphic };
+    // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
+    // preview would make anything look flat.
+    const graphic = it.rec.kind !== 'jpeg' && flat.isGraphic;
+    it.facts = { hasAlpha: alpha.hasAlpha, alphaShare: alpha.alphaShare, flatShare: flat.flatShare, distinct: flat.distinct, isGraphic: graphic };
     const tb = await canvasToBlob(c, 'image/png');
     if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
     it.thumbUrl = URL.createObjectURL(tb);
@@ -204,7 +211,8 @@ async function processItem(it, gen) {
   const os = orientedSize(it);
   const plan = TL.planSize(os.w, os.h, p, it.focus);
   const q = it.override.quality || p.quality || 0.85;
-  const bg = it.facts && it.facts.hasAlpha ? '#ffffff' : null;
+  // Anything see-through becomes white in a JPEG (canvases would make it black).
+  const bg = it.rec.hasAlpha || (it.facts && it.facts.hasAlpha) ? '#ffffff' : null;
   const cache = {};
   const encode = format => async (quality, scale) => {
     const key = scale.toFixed(4);
@@ -374,7 +382,7 @@ function packList() {
   const naming = TL.planNames(items.map(it => ({
     name: it.name, date: it.date, width: it.out.width, height: it.out.height,
     camera: it.rec.exif ? [it.rec.exif.make, it.rec.exif.model].filter(Boolean).join(' ').replace(/^(\S+) \1 /, '$1 ') : '',
-    ext: TL.OUT_EXT[it.out.format] || (it.rec.ext === 'jpg' ? 'jpg' : it.rec.ext)
+    ext: TL.OUT_EXT[it.out.format] || it.rec.ext
   })), S.naming.pattern, { order: S.naming.order === 'added' ? 'added' : S.naming.order, lower: S.naming.lower, spaces: S.naming.spaces });
   return { items, names: naming.names, unknown: naming.unknownTokens };
 }

@@ -176,7 +176,12 @@ function keptExifSpec(b, rec, policy, rotateNote) {
       }
     }
     if (policy && policy.where && raw.ifds.gps) {
-      for (const e of raw.ifds.gps.entries) { const c = copyEntry(b, e); if (c) spec.gps.push(c); }
+      // The satellite date and time belong to "when", so they stay only if that is kept too.
+      for (const e of raw.ifds.gps.entries) {
+        if ((e.tag === 0x0007 || e.tag === 0x001D) && !policy.when) continue;
+        const c = copyEntry(b, e);
+        if (c) spec.gps.push(c);
+      }
     }
   }
   if (!spec.ifd0.length && !spec.exif.length && !spec.gps.length) return null;

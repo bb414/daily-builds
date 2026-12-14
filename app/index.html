@@ -777,15 +777,6 @@ function startsWithAscii(b, o, text) {
   return true;
 }
 
-function indexOfAscii(b, text, from, to) {
-  const first = text.charCodeAt(0);
-  const end = Math.min(to === undefined ? b.length : to, b.length) - text.length;
-  for (let i = from || 0; i <= end; i++) {
-    if (b[i] === first && startsWithAscii(b, i, text)) return i;
-  }
-  return -1;
-}
-
 // UTF-8 decoding that never throws. Each byte that does not start a valid sequence
 // becomes one U+FFFD; the Python companion uses the same rule so both agree exactly.
 function utf8(b, s, e) {
@@ -1058,7 +1049,8 @@ function sniff(bytes, name) {
   else if ((startsWithAscii(b, 0, 'II') && (b[2] === 42 || b[2] === 0x55 || b[2] === 0x52) && b[3] === 0) ||
            (startsWithAscii(b, 0, 'MM') && b[2] === 0 && b[3] === 42) ||
            startsWithAscii(b, 0, 'IIRO')) {
-    kind = (RAW_EXTS.indexOf(ext) >= 0 || b[2] !== 42) ? 'raw' : 'tiff';
+    const classic = (b[0] === 0x49 && b[2] === 42) || (b[0] === 0x4D && b[3] === 42);
+    kind = (RAW_EXTS.indexOf(ext) >= 0 || !classic) ? 'raw' : 'tiff';
   }
   else if (startsWithAscii(b, 0, 'FUJIFILMCCD-RAW')) kind = 'raw';
   else if (startsWithAscii(b, 0, '%PDF')) kind = 'pdf';
@@ -1085,35 +1077,6 @@ function sniff(bytes, name) {
 
 const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
 
-const TAGS = {
-  ifd0: {
-    0x010E: 'ImageDescription', 0x010F: 'Make', 0x0110: 'Model', 0x0112: 'Orientation',
-    0x011A: 'XResolution', 0x011B: 'YResolution', 0x0128: 'ResolutionUnit', 0x0131: 'Software',
-    0x0132: 'DateTime', 0x013B: 'Artist', 0x013C: 'HostComputer', 0x8298: 'Copyright',
-    0x8769: 'ExifIFD', 0x8825: 'GPSIFD', 0x9C9B: 'XPTitle', 0x9C9C: 'XPComment', 0x9C9D: 'XPAuthor',
-    0x9C9E: 'XPKeywords', 0x9C9F: 'XPSubject', 0x4746: 'Rating', 0x02BC: 'XMP', 0x83BB: 'IPTC',
-    0x8773: 'ICCProfile', 0x0100: 'ImageWidth', 0x0101: 'ImageLength', 0x0103: 'Compression',
-    0x0201: 'JPEGInterchangeFormat', 0x0202: 'JPEGInterchangeFormatLength', 0x014A: 'SubIFDs',
-    0xC612: 'DNGVersion', 0xC614: 'UniqueCameraModel', 0xA431: 'BodySerialNumber'
-  },
-  exif: {
-    0x829A: 'ExposureTime', 0x829D: 'FNumber', 0x8827: 'ISO', 0x9000: 'ExifVersion',
-    0x9003: 'DateTimeOriginal', 0x9004: 'DateTimeDigitized', 0x9010: 'OffsetTime',
-    0x9011: 'OffsetTimeOriginal', 0x9012: 'OffsetTimeDigitized', 0x920A: 'FocalLength',
-    0x927C: 'MakerNote', 0x9286: 'UserComment', 0x9290: 'SubSecTime', 0x9291: 'SubSecTimeOriginal',
-    0xA001: 'ColorSpace', 0xA002: 'PixelXDimension', 0xA003: 'PixelYDimension', 0xA005: 'InteropIFD',
-    0xA420: 'ImageUniqueID', 0xA430: 'CameraOwnerName', 0xA431: 'BodySerialNumber',
-    0xA432: 'LensSpecification', 0xA433: 'LensMake', 0xA434: 'LensModel', 0xA435: 'LensSerialNumber',
-    0x8830: 'SensitivityType', 0xA405: 'FocalLengthIn35mmFilm'
-  },
-  gps: {
-    0x0000: 'GPSVersionID', 0x0001: 'GPSLatitudeRef', 0x0002: 'GPSLatitude', 0x0003: 'GPSLongitudeRef',
-    0x0004: 'GPSLongitude', 0x0005: 'GPSAltitudeRef', 0x0006: 'GPSAltitude', 0x0007: 'GPSTimeStamp',
-    0x000C: 'GPSSpeedRef', 0x000D: 'GPSSpeed', 0x0010: 'GPSImgDirectionRef', 0x0011: 'GPSImgDirection',
-    0x0012: 'GPSMapDatum', 0x001D: 'GPSDateStamp', 0x001F: 'GPSHPositioningError'
-  }
-};
-
 function readIfd(b, base, off, le, warnings) {
   const abs = base + off;
   if (off < 8 || abs + 2 > b.length) { warnings.push('An EXIF directory points outside the file.'); return null; }
@@ -1127,14 +1090,14 @@ function readIfd(b, base, off, le, warnings) {
     if (!TYPE_SIZE[type]) continue;
     const valAt = size <= 4 ? e + 8 : base + rd32(b, e + 8, le);
     if (size > 4 && valAt + size > b.length) { warnings.push('An EXIF value points outside the file.'); continue; }
-    entries.push({ tag, type, count, size, valAt, value: readValue(b, type, count, valAt, le, size) });
+    entries.push({ tag, type, count, size, valAt, value: readValue(b, type, count, valAt, le) });
   }
   const nextAt = abs + 2 + n * 12;
   const next = nextAt + 4 <= b.length ? rd32(b, nextAt, le) : 0;
   return { entries, next };
 }
 
-function readValue(b, type, count, at, le, size) {
+function readValue(b, type, count, at, le) {
   if (type === 2) {
     let end = at + count;
     for (let i = at; i < at + count; i++) if (b[i] === 0) { end = i; break; }
@@ -1159,7 +1122,6 @@ function readValue(b, type, count, at, le, size) {
     }
     else if (type === 11 || type === 12) out.push(0);
   }
-  void size;
   return out;
 }
 
@@ -1174,7 +1136,7 @@ function round6(x) { return Math.round(x * 1e6) / 1e6; }
 
 // Parses a TIFF block (an EXIF payload or a whole TIFF/RAW file). `base` is where the
 // "II" or "MM" byte order mark sits. Returns raw directories and a plain summary.
-function parseTiff(bytes, base, limit) {
+function parseTiff(bytes, base) {
   const b = toBytes(bytes);
   base = base || 0;
   const warnings = [];
@@ -1205,7 +1167,6 @@ function parseTiff(bytes, base, limit) {
   if (gpsOff) load('gps', gpsOff[0]);
   if (ifd0.next) load('ifd1', ifd0.next);
   out.summary = summariseTiff(b, base, out.ifds, le);
-  void limit;
   return out;
 }
 
@@ -1352,10 +1313,12 @@ function isSof(m) {
 // parser so the same code runs in Node and the browser.
 // ---------------------------------------------------------------------------
 
+function codePoint(n) { return n > 0x10FFFF ? '\uFFFD' : String.fromCodePoint(n); }
+
 function xmlUnescape(s) {
   return String(s)
-    .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => codePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d) => codePoint(parseInt(d, 10)))
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 
@@ -1836,9 +1799,10 @@ function inspectWebp(b, rec) {
   if (!w.width) rec.problems.push({ level: 'stop', code: 'no-frame', text: 'No picture data was found in this WebP; it is damaged.' });
   if (w.truncated) rec.problems.push({ level: 'warn', code: 'truncated', text: 'The file is cut short. Part of the picture may be missing.' });
   rec.hasAlpha = !!(w.flags & 0x10) || w.chunks.some(c => c.type === 'ALPH');
+  const frames = w.chunks.filter(c => c.type === 'ANMF').length;
+  if (frames) rec.frames = frames;
   for (const ch of w.chunks) {
     if (ch.type === 'ANIM') rec.animated = true;
-    if (ch.type === 'ANMF') rec.frames = (rec.frames || 0) + 1;
     if (ch.type === 'EXIF') {
       rec.metaBytes += ch.len + 8;
       const at = startsWithAscii(b, ch.start, 'Exif\0\0') ? ch.start + 6 : ch.start;
@@ -2303,7 +2267,7 @@ function analyseFile(bytes, name, opts) {
   if (rec.iccName && /p3|adobe rgb|prophoto/i.test(rec.iccName)) rec.notes.push('Uses a wide colour space (' + rec.iccName + '). The packed copy is converted to standard sRGB, which every screen shows correctly; the most saturated colours may soften a little.');
   if (rec.storedWidth * rec.storedHeight > 100e6) rec.notes.push('Very large picture (' + Math.round(rec.storedWidth * rec.storedHeight / 1e6) + ' megapixels). It is shrunk while it is read to save memory.');
   if (rec.quality && rec.quality < 75 && rec.kind === 'jpeg') rec.notes.push('Already saved at a low quality (about ' + rec.quality + '). Saving it again lower would show; it is better resized than squeezed.');
-  rec.hiddenBytes = rec.metaBytes + (rec.trailing ? rec.trailing.bytes : 0) + (ex && ex.thumbnail ? 0 : 0);
+  rec.hiddenBytes = rec.metaBytes + (rec.trailing ? rec.trailing.bytes : 0);
   return rec;
 }
 
@@ -2562,7 +2526,12 @@ function keptExifSpec(b, rec, policy, rotateNote) {
       }
     }
     if (policy && policy.where && raw.ifds.gps) {
-      for (const e of raw.ifds.gps.entries) { const c = copyEntry(b, e); if (c) spec.gps.push(c); }
+      // The satellite date and time belong to "when", so they stay only if that is kept too.
+      for (const e of raw.ifds.gps.entries) {
+        if ((e.tag === 0x0007 || e.tag === 0x001D) && !policy.when) continue;
+        const c = copyEntry(b, e);
+        if (c) spec.gps.push(c);
+      }
     }
   }
   if (!spec.ifd0.length && !spec.exif.length && !spec.gps.length) return null;
@@ -3797,7 +3766,14 @@ async function prepareItem(it) {
   if (stop) { it.decodeOk = false; it.status = 'skip'; return; }
   if (it.rec.decode === 'no') { it.decodeOk = false; it.status = 'cannot'; return; }
   try {
-    const w = it.rec.width || 1600, h = it.rec.height || 1200;
+    if (!it.rec.width) {
+      // The header did not say how big the picture is; ask the decoder.
+      const f0 = await decodeBitmap(it, 0, 0);
+      it.rec.width = it.rec.storedWidth = f0.width;
+      it.rec.height = it.rec.storedHeight = f0.height;
+      f0.close && f0.close();
+    }
+    const w = it.rec.width, h = it.rec.height;
     const s = Math.min(1, 320 / Math.max(w, h));
     let bmp;
     try {
@@ -3812,7 +3788,6 @@ async function prepareItem(it) {
       bmp = await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
       it.rec.notes.push('Repaired so it opens: given a proper ending, the part that arrived is kept and the rest shows grey. If you still have the original, copy it again.');
     }
-    if (!it.rec.width) { it.rec.width = bmp.width; it.rec.height = bmp.height; }
     const c = makeCanvas(bmp.width, bmp.height);
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bmp, 0, 0);
@@ -3830,12 +3805,13 @@ async function prepareItem(it) {
     if (full) {
       mc.drawImage(full, Math.max(0, full.width / 2 - strip / 2), Math.max(0, full.height / 2 - 32), strip, 64, 0, 0, strip, 64);
       full.close && full.close();
-    } else {
-      mc.drawImage(bmp, 0, 0, strip, 64);
     }
     const alpha = TL.classifyPixels(sc.getImageData(0, 0, sw, sh).data, sw, sh);
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
-    it.facts = { hasAlpha: alpha.hasAlpha, alphaShare: alpha.alphaShare, flatShare: flat.flatShare, distinct: flat.distinct, isGraphic: flat.isGraphic };
+    // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
+    // preview would make anything look flat.
+    const graphic = it.rec.kind !== 'jpeg' && flat.isGraphic;
+    it.facts = { hasAlpha: alpha.hasAlpha, alphaShare: alpha.alphaShare, flatShare: flat.flatShare, distinct: flat.distinct, isGraphic: graphic };
     const tb = await canvasToBlob(c, 'image/png');
     if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
     it.thumbUrl = URL.createObjectURL(tb);
@@ -3952,7 +3928,8 @@ async function processItem(it, gen) {
   const os = orientedSize(it);
   const plan = TL.planSize(os.w, os.h, p, it.focus);
   const q = it.override.quality || p.quality || 0.85;
-  const bg = it.facts && it.facts.hasAlpha ? '#ffffff' : null;
+  // Anything see-through becomes white in a JPEG (canvases would make it black).
+  const bg = it.rec.hasAlpha || (it.facts && it.facts.hasAlpha) ? '#ffffff' : null;
   const cache = {};
   const encode = format => async (quality, scale) => {
     const key = scale.toFixed(4);
@@ -4122,7 +4099,7 @@ function packList() {
   const naming = TL.planNames(items.map(it => ({
     name: it.name, date: it.date, width: it.out.width, height: it.out.height,
     camera: it.rec.exif ? [it.rec.exif.make, it.rec.exif.model].filter(Boolean).join(' ').replace(/^(\S+) \1 /, '$1 ') : '',
-    ext: TL.OUT_EXT[it.out.format] || (it.rec.ext === 'jpg' ? 'jpg' : it.rec.ext)
+    ext: TL.OUT_EXT[it.out.format] || it.rec.ext
   })), S.naming.pattern, { order: S.naming.order === 'added' ? 'added' : S.naming.order, lower: S.naming.lower, spaces: S.naming.spaces });
   return { items, names: naming.names, unknown: naming.unknownTokens };
 }

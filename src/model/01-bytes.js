@@ -32,15 +32,6 @@ function startsWithAscii(b, o, text) {
   return true;
 }
 
-function indexOfAscii(b, text, from, to) {
-  const first = text.charCodeAt(0);
-  const end = Math.min(to === undefined ? b.length : to, b.length) - text.length;
-  for (let i = from || 0; i <= end; i++) {
-    if (b[i] === first && startsWithAscii(b, i, text)) return i;
-  }
-  return -1;
-}
-
 // UTF-8 decoding that never throws. Each byte that does not start a valid sequence
 // becomes one U+FFFD; the Python companion uses the same rule so both agree exactly.
 function utf8(b, s, e) {
@@ -313,7 +304,8 @@ function sniff(bytes, name) {
   else if ((startsWithAscii(b, 0, 'II') && (b[2] === 42 || b[2] === 0x55 || b[2] === 0x52) && b[3] === 0) ||
            (startsWithAscii(b, 0, 'MM') && b[2] === 0 && b[3] === 42) ||
            startsWithAscii(b, 0, 'IIRO')) {
-    kind = (RAW_EXTS.indexOf(ext) >= 0 || b[2] !== 42) ? 'raw' : 'tiff';
+    const classic = (b[0] === 0x49 && b[2] === 42) || (b[0] === 0x4D && b[3] === 42);
+    kind = (RAW_EXTS.indexOf(ext) >= 0 || !classic) ? 'raw' : 'tiff';
   }
   else if (startsWithAscii(b, 0, 'FUJIFILMCCD-RAW')) kind = 'raw';
   else if (startsWithAscii(b, 0, '%PDF')) kind = 'pdf';
