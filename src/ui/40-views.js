@@ -1,0 +1,682 @@
+// ---------------------------------------------------------------------------
+// Drawing the table.
+// ---------------------------------------------------------------------------
+
+function renderAll() {
+  renderStrip();
+  renderCompare();
+  if (S.view === 'sheet') renderSheet();
+  if (S.view === 'hidden') renderHidden();
+  if (S.view === 'tray') renderTray();
+  renderBar();
+  renderTabs();
+  setRoomStatus();
+}
+
+function batchRecords() { return S.files.filter(f => f.rec).map(f => f.rec); }
+
+function setRoomStatus(text) {
+  const n = $('room-status');
+  if (text) { n.textContent = text; return; }
+  const ready = S.files.filter(f => f.rec);
+  if (!S.files.length) { n.textContent = 'The table is empty'; return; }
+  if (ready.length < S.files.length) { n.textContent = (S.isSample ? 'Developing the sample: ' : 'Reading: ') + ready.length + ' of ' + S.files.length; return; }
+  const bytes = ready.reduce((s, f) => s + f.size, 0);
+  clear(n).append(el('b', { text: plural(S.files.length, S.isSample ? 'sample file' : 'file') }), ' on the table, ' + fmt(bytes));
+}
+
+function updateProgress(done, total) {
+  if (done >= total) { setRoomStatus(); return; }
+  setRoomStatus('Packing ' + (done + 1) + ' of ' + total + '…');
+}
+
+// ----- The film strip -----
+
+function frameFlag(it) {
+  if (!it.rec) return { text: 'reading…', calm: true };
+  const stop = stopProblem(it);
+  if (stop) return { text: 'not a photo', calm: false };
+  if (it.status === 'cannot') return { text: 'can’t open here', calm: false };
+  if (it.exclude) return { text: 'left out', calm: true };
+  if (it.rec.location) return { text: 'location inside', calm: false };
+  if (it.rec.thumbMismatch) return { text: 'old preview inside', calm: false };
+  if (it.rec.trailing && it.rec.trailing.kind === 'video') return { text: 'video clip inside', calm: false };
+  if (it.rec.problems.some(p => p.code === 'truncated')) return { text: 'cut short', calm: false };
+  const n = it.rec.hidden.length;
+  return { text: n ? plural(n, 'hidden detail') : 'nothing hidden', calm: true };
+}
+
+function frameNode(it, idx, inSheet) {
+  const flag = frameFlag(it);
+  const sel = it.id === S.selected;
+  const win = el('span', { class: 'frame-win' });
+  if (it.thumbUrl) win.appendChild(el('img', { src: it.thumbUrl, alt: '' }));
+  else if (it.rec) win.appendChild(el('span', { class: 'cant', text: it.rec.kind === 'heic' ? 'HEIC' : it.rec.label }));
+  const size = el('span', { class: 'frame-size' });
+  if (it.rec) {
+    size.append(fmt(it.size));
+    if (it.out && !it.exclude) size.append(' → ', el('b', { text: it.out.lossless && it.out.size === it.size ? 'same' : fmt(it.out.size) }));
+  }
+  const kids = [
+    el('span', { class: 'frame-no' }, [el('span', { text: String(idx + 1) + (inSheet ? '' : 'A') }), el('span', { text: it.rec ? (it.rec.kind === 'jpeg' ? 'JPG' : it.rec.kind.toUpperCase()) : '' })]),
+    win,
+    el('span', { class: 'frame-name', text: it.name, title: it.path }),
+    size,
+    el('span', { class: 'frame-flag' + (flag.calm ? ' calm' : ''), text: flag.text })
+  ];
+  if (inSheet && it.out && !it.exclude && it.size) {
+    kids.push(el('span', { class: 'sheet-bar', 'aria-hidden': 'true' }, [el('i', { style: 'width:' + Math.max(1.5, Math.min(100, it.out.size / it.size * 100)).toFixed(1) + '%' })]));
+  }
+  const label = it.name + ', ' + (it.rec ? fmt(it.size) : 'reading') + (it.out && !it.exclude ? ', packs to ' + fmt(it.out.size) : '') + ', ' + flag.text;
+  const btn = el('button', { class: 'frame-btn', type: 'button', 'aria-pressed': inSheet ? null : String(sel), 'aria-label': label, 'data-id': it.id }, kids);
+  const li = el('li', { class: 'frame' + (it.status === 'working' ? ' working' : ''), 'data-id': it.id }, [btn]);
+  return li;
+}
+
+function renderStrip() {
+  const ol = $('frames');
+  const keep = {};
+  ol.querySelectorAll('.frame').forEach(n => { keep[n.getAttribute('data-id')] = true; });
+  clear(ol);
+  S.files.forEach((it, i) => {
+    const li = frameNode(it, i, false);
+    if (it.fresh) {
+      li.classList.add('enter');
+      if (it.enterFromSlot) li.classList.add('from-slot');
+      li.style.setProperty('--i', String(Math.min(i, 14)));
+      it.fresh = false;
+    }
+    ol.appendChild(li);
+  });
+  requestAnimationFrame(drawMarker);
+}
+
+function updateFrame(it) {
+  const old = $('frames').querySelector('.frame[data-id="' + it.id + '"]');
+  if (!old) { renderStrip(); return; }
+  const idx = S.files.indexOf(it);
+  const n = frameNode(it, idx, false);
+  old.replaceWith(n);
+  if (S.view === 'sheet') renderSheet();
+  renderTabs();
+  requestAnimationFrame(drawMarker);
+}
+
+// Hand-lettered figures for the china-marker note: rough strokes, nudged a little.
+const GLYPHS = {
+  '0': 'M5 1C1 1 0 13 5 13C10 13 9 1 5 1', '1': 'M3 3L6 1L6 13', '2': 'M1 4C2 0 9 0 8 5C7 8 2 10 1 13L9 13',
+  '3': 'M1 2C4 0 9 1 7 6L4 7M7 6C10 8 9 13 4 13C2 13 1 12 1 11', '4': 'M7 13L7 1L1 9L9 9', '5': 'M8 1L2 1L1 6C4 5 9 5 9 9C9 13 3 14 1 12',
+  '6': 'M8 2C4 0 1 4 1 9C1 13 8 14 8 9C8 6 3 6 1 9', '7': 'M1 1L9 1L4 13', '8': 'M5 7C1 6 2 1 5 1C8 1 9 6 5 7C0 8 1 13 5 13C9 13 10 8 5 7',
+  '9': 'M8 5C8 1 1 1 1 5C1 8 7 9 8 5L7 13', '.': 'M4.5 12.3L5 13', 'M': 'M1 13L2 1L5 8L8 1L9 13', 'B': 'M2 1L2 13M2 1C9 0 9 7 2 7C10 7 10 14 2 13',
+  'K': 'M2 1L2 13M8 1L2 8L8 13', '!': 'M5 1L5 9M5 12L5 13', '?': 'M2 3C3 0 9 0 8 4C7 6 5 6 5 9M5 12L5 13', ' ': ''
+};
+
+function jitterPath(d, rnd, amount) {
+  return d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (m, x, y) => (parseFloat(x) + (rnd() - 0.5) * amount).toFixed(2) + ' ' + (parseFloat(y) + (rnd() - 0.5) * amount).toFixed(2));
+}
+
+function handLettered(text, rnd) {
+  let x = 0;
+  const parts = [];
+  for (const ch of text) {
+    const g = GLYPHS[ch];
+    if (g === undefined) { x += 8; continue; }
+    if (g) parts.push('<path class="note" transform="translate(' + x.toFixed(1) + ' ' + ((rnd() - 0.5) * 1.2).toFixed(2) + ')" d="' + jitterPath(g, rnd, 0.9) + '"/>');
+    x += ch === '.' ? 6 : ch === ' ' ? 6 : ch === '1' ? 8 : 11;
+  }
+  return { svg: parts.join(''), width: x };
+}
+
+function drawMarker() {
+  const svg = $('marker');
+  const strip = svg.parentNode;
+  const heavy = S.files.filter(f => f.rec && !stopProblem(f)).sort((a, b) => b.size - a.size)[0];
+  if (!heavy || S.files.length < 3) { svg.innerHTML = ''; return; }
+  const li = $('frames').querySelector('.frame[data-id="' + heavy.id + '"]');
+  const win = li && li.querySelector('.frame-win');
+  if (!win) { svg.innerHTML = ''; return; }
+  const x = li.offsetLeft + win.offsetLeft, y = li.offsetTop + win.offsetTop;
+  const w = win.offsetWidth, h = win.offsetHeight;
+  svg.setAttribute('width', strip.scrollWidth);
+  svg.setAttribute('height', strip.scrollHeight);
+  const rnd = TL.mulberry32(heavy.size);
+  const cx = x + w / 2, cy = y + h / 2, rx = w / 2 + 7, ry = h / 2 + 8;
+  let d = '';
+  const turns = 1.18, steps = 44;
+  for (let i = 0; i <= steps; i++) {
+    const t = -0.6 + (i / steps) * Math.PI * 2 * turns;
+    const wob = 1 + (rnd() - 0.5) * 0.05 + (i / steps) * 0.06;
+    const px = cx + Math.cos(t) * rx * wob, py = cy + Math.sin(t) * ry * wob;
+    d += (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1);
+  }
+  const mb = heavy.size >= 1e7 ? Math.round(heavy.size / 1e6) : Math.round(heavy.size / 1e5) / 10;
+  const note = handLettered(mb + ' MB!', rnd);
+  const s = 1.05;
+  const nx = x + w - note.width * s - 4, ny = y + h - 18;
+  svg.innerHTML = '<path class="ring" d="' + d + '"/><g transform="translate(' + nx.toFixed(1) + ' ' + ny.toFixed(1) + ') rotate(-7) scale(' + s + ')">' + note.svg + '</g>';
+  svg.setAttribute('data-for', heavy.name);
+}
+
+// ----- Compare -----
+
+function ledeText() {
+  const recs = batchRecords();
+  if (!S.files.length) return 'Lay your photos on the table: drop them anywhere on this page, or use the space at the end of the strip.';
+  if (recs.length < S.files.length) return S.isSample ? 'The sample is being painted and read, one photo at a time…' : 'Reading your photos…';
+  const sum = packSummary();
+  const b = TL.batchSummary(recs);
+  const p = preset();
+  const who = S.isSample ? 'The sample’s ' : 'Your ';
+  const working = S.files.some(f => f.status === 'working' || f.status === 'waiting');
+  const parts = [];
+  if (working) parts.push(who + plural(S.files.length, 'file') + ' weigh ' + fmt(b.bytes) + '; packing them for ' + p.label.toLowerCase() + '…');
+  else parts.push(who + plural(S.files.length, 'file') + ' weigh ' + fmt(b.bytes) + ' and pack to <b>' + fmt(sum.after) + '</b> for ' + p.label.toLowerCase() + '.');
+  if (b.withLocation) parts.push(' ' + (b.withLocation === 1 ? 'One says' : words(b.withLocation).replace(/^./, c => c.toUpperCase()) + ' say') + ' where ' + (b.withLocation === 1 ? 'it was' : 'they were') + ' taken' + (S.policy.where ? ', and you have chosen to keep that.' : '; the packed copies don’t.'));
+  return parts.join('');
+}
+
+function bgFor(it, totalW, totalH, which) {
+  if (which === 'after' || !it.out || !it.out.crop) return { size: totalW + 'px ' + totalH + 'px', pos: [0, 0] };
+  const cr = it.out.crop;
+  const os = orientedSize(it);
+  const k = totalW / cr.width;
+  return { size: (os.w * k) + 'px ' + (os.h * k) + 'px', pos: [-cr.x * k, -cr.y * k] };
+}
+
+let beforePreview = { id: null, key: '', url: null };
+
+async function beforeUrl(it) {
+  if (!it.override.rotate) return it.url;
+  const key = it.id + ':' + it.override.rotate;
+  if (beforePreview.key === key) return beforePreview.url;
+  const os = orientedSize(it);
+  const s = Math.min(1, 1600 / Math.max(os.w, os.h));
+  const c = await renderAt(it, { width: os.w, height: os.h, crop: null }, s);
+  const blob = await canvasToBlob(c, 'image/png');
+  freeCanvas(c);
+  if (beforePreview.url) URL.revokeObjectURL(beforePreview.url);
+  beforePreview = { id: it.id, key, url: URL.createObjectURL(blob) };
+  return beforePreview.url;
+}
+
+function layoutStage() {
+  const it = selectedItem();
+  const stage = $('stage');
+  if (!it) return;
+  const w = it.out ? it.out.width : (it.rec && it.rec.width) || 3;
+  const h = it.out ? it.out.height : (it.rec && it.rec.height) || 2;
+  stage.style.aspectRatio = w + ' / ' + h;
+  const wrapW = stage.parentNode.clientWidth;
+  const maxH = Math.max(220, window.innerHeight * (window.innerWidth < 860 ? 0.58 : 0.6));
+  const displayW = Math.min(wrapW, maxH * w / h);
+  stage.style.width = Math.round(displayW) + 'px';
+  const W = stage.clientWidth, H = stage.clientHeight;
+  for (const which of ['before', 'after']) {
+    const layer = $('layer-' + which);
+    const bg = bgFor(it, W, H, which);
+    layer.style.backgroundSize = bg.size;
+    layer.style.backgroundPosition = bg.pos[0] + 'px ' + bg.pos[1] + 'px';
+  }
+}
+
+async function renderCompare() {
+  $('lede').innerHTML = ledeText();
+  const it = selectedItem();
+  const stage = $('stage'), msg = $('stage-msg');
+  const before = $('layer-before'), after = $('layer-after');
+  renderPhotoCard(it);
+  if (!it || !it.rec) {
+    before.style.backgroundImage = ''; after.style.backgroundImage = '';
+    msg.hidden = false; clear(msg).appendChild(el('p', { text: it ? 'Reading ' + it.name + '…' : 'Nothing on the table yet. Drop photos anywhere on this page.' }));
+    stage.style.aspectRatio = '3 / 2';
+    return;
+  }
+  if (!it.decodeOk && !(it.out && it.out.lossless)) {
+    before.style.backgroundImage = ''; after.style.backgroundImage = '';
+    msg.hidden = false;
+    clear(msg).appendChild(el('p', { text: it.cannot || cannotReason(it) || 'This file cannot be shown here.' }));
+    stage.style.aspectRatio = '3 / 2';
+    stage.style.width = '';
+    $('label-before').textContent = 'Original'; $('label-after').textContent = '';
+    return;
+  }
+  msg.hidden = true;
+  const bu = it.decodeOk ? await beforeUrl(it) : null;
+  if (it !== selectedItem()) return;
+  before.style.backgroundImage = bu ? 'url("' + bu + '")' : '';
+  after.style.backgroundImage = it.out ? 'url("' + it.out.url + '")' : (bu ? 'url("' + bu + '")' : '');
+  $('label-before').textContent = 'Original ' + fmt(it.size);
+  $('label-after').textContent = it.out ? (it.out.lossless ? 'Packed, same pixels ' : 'Packed ') + fmt(it.out.size) : (it.status === 'working' || it.status === 'waiting' ? 'Packing…' : '');
+  stage.style.setProperty('--split', S.split + '%');
+  layoutStage();
+}
+
+function photoFacts(it) {
+  const dl = el('dl', { class: 'facts' });
+  const add = (k, v) => { dl.append(el('dt', { text: k }), el('dd', { text: v })); };
+  const r = it.rec;
+  if (r.width) add('Pixels', r.width + ' × ' + r.height + (it.out ? '  →  ' + it.out.width + ' × ' + it.out.height : ''));
+  if (it.out) {
+    const fmtName = it.out.lossless ? 'unchanged (' + (r.kind === 'jpeg' ? 'JPEG' : r.kind.toUpperCase()) + ')' : it.out.format.toUpperCase() + (it.out.quality ? ', quality ' + Math.round(it.out.quality * 100) : '');
+    add('Saved as', fmtName);
+    const p = preset();
+    if (p.maxBytes) add('Limit', (it.out.size <= p.maxBytes ? 'fits under ' : 'still over ') + fmt(p.maxBytes));
+  } else if (r.quality) add('Saved at', 'quality ' + r.quality);
+  if (it.date && r.exif && r.exif.dateTaken) add('Taken', TL.plainDate(r.exif.dateTaken));
+  return dl;
+}
+
+function renderPhotoCard(it) {
+  const card = clear($('photo-card'));
+  if (!it || !it.rec) return;
+  const r = it.rec;
+  card.append(el('h3', { text: it.name }), el('p', { class: 'kind', text: r.label + (it.path !== it.name ? ' from ' + it.path.replace(/\/[^/]*$/, '/') : '') }));
+  if (it.out && !it.exclude) {
+    const w = el('div', { class: 'weigh' }, [el('span', { class: 'from', text: fmt(it.size) }), el('span', { class: 'arrow', text: '→' }), el('span', { class: 'to', text: fmt(it.out.size) })]);
+    card.append(w);
+    const saved = it.out.lossless
+      ? (it.size - it.out.size > 0 ? fmt(it.size - it.out.size) + ' of hidden details removed, picture untouched' : 'Picture untouched')
+      : pct(it.out.size, it.size) + '% lighter';
+    card.append(el('p', { class: 'saved-line', text: saved }));
+  } else if (it.exclude) {
+    card.append(el('p', { class: 'saved-line', text: 'Left out of the pack.' }));
+  }
+  card.append(photoFacts(it));
+  if (it.out && it.out.reason) card.append(el('p', { class: 'reason', text: it.out.reason }));
+  const probs = r.problems.filter(p => p.level !== 'stop' || !it.out);
+  probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'decode' ? '' : ''), text: p.text })));
+  if (it.cannot && !probs.some(p => p.text === it.cannot)) card.append(el('p', { class: 'problem', text: it.cannot }));
+  const notes = (it.out ? it.out.notes || [] : []).concat(r.notes);
+  notes.forEach(n => card.append(el('p', { class: 'problem info', text: n })));
+
+  // Hidden inside
+  const by = TL.hiddenByGroup(r);
+  const groups = TL.GROUPS.filter(g => by[g.id] && by[g.id].length);
+  const hb = el('div', { class: 'card-block' });
+  if (groups.length) {
+    hb.append(el('h4', { text: 'Hidden inside' }));
+    const ul = el('ul', { class: 'carries' });
+    groups.forEach(g => {
+      const kept = g.canKeep && S.policy[g.id];
+      ul.append(el('li', { class: kept ? 'kept' : '', text: g.short + ': ' + by[g.id].map(h => h.label.toLowerCase()).slice(0, 3).join(', ') + (by[g.id].length > 3 ? ' and more' : '') + (kept ? ' (kept)' : '') }));
+    });
+    hb.append(ul, el('button', { class: 'btn-quiet', type: 'button', text: 'See every hidden detail', onclick: () => showView('hidden') }));
+  } else {
+    hb.append(el('h4', { text: 'Hidden inside' }), el('p', { class: 'bop-none', text: 'Nothing: no location, names or device details.' }));
+  }
+  card.append(hb);
+
+  // This photo's own settings
+  if (it.rec && !stopProblem(it) && it.decodeOk) {
+    const ctl = el('div', { class: 'card-block' });
+    ctl.append(el('h4', { text: 'Just this photo' }));
+    const lossy = it.out && !it.out.lossless && it.out.format !== 'png';
+    if (lossy) {
+      const p = preset();
+      const qv = Math.round((it.override.quality || p.quality || 0.85) * 100);
+      const out = el('span', { text: qv + (it.override.quality ? '' : ' (preset)') });
+      const range = el('input', { type: 'range', min: '40', max: '100', step: '1', value: String(qv), 'aria-label': 'Quality for this photo' });
+      range.addEventListener('input', () => { out.textContent = range.value; });
+      range.addEventListener('change', () => { it.override.quality = parseInt(range.value, 10) / 100; scheduleRun(0); });
+      ctl.append(el('div', { class: 'q-row' }, [el('span', { text: 'Quality' }), out, range]));
+      if (p.maxBytes) ctl.append(el('p', { class: 'reason', text: 'With a size limit, this is the highest quality tried; it goes lower only as far as needed.' }));
+    }
+    const row = el('div', { class: 'card-row' });
+    if (!(it.out && it.out.lossless)) {
+      row.append(
+        el('button', { class: 'btn-line', type: 'button', text: 'Turn left', onclick: () => { it.override.rotate = (it.override.rotate + 270) % 360; scheduleRun(0); } }),
+        el('button', { class: 'btn-line', type: 'button', text: 'Turn right', onclick: () => { it.override.rotate = (it.override.rotate + 90) % 360; scheduleRun(0); } })
+      );
+    }
+    const cb = el('input', { type: 'checkbox', id: 'leave-out' });
+    cb.checked = it.exclude;
+    cb.addEventListener('change', () => { it.exclude = cb.checked; renderAll(); });
+    row.append(el('label', { class: 'btn-quiet', for: 'leave-out' }, [cb, ' Leave out of the pack']));
+    ctl.append(row);
+    if (it.out && !it.exclude) {
+      const row2 = el('div', { class: 'card-row' });
+      row2.append(el('button', { class: 'btn-quiet', type: 'button', text: 'Download just this one', onclick: () => downloadOne(it) }));
+      if (S.support.clipboard) row2.append(el('button', { class: 'btn-quiet', type: 'button', text: 'Copy it', onclick: e => copyOne(it, e.target) }));
+      ctl.append(row2);
+    }
+    card.append(ctl);
+  }
+}
+
+function downloadOne(it) {
+  const sum = packList();
+  const i = sum.items.indexOf(it);
+  download(it.out.blob, i >= 0 ? sum.names[i].file : it.name);
+}
+
+async function copyOne(it, btn) {
+  try {
+    let blob = it.out.blob;
+    if (blob.type !== 'image/png') {
+      const bmp = await createImageBitmap(blob);
+      const c = makeCanvas(bmp.width, bmp.height);
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      blob = await canvasToBlob(c, 'image/png');
+      freeCanvas(c);
+    }
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    btn.textContent = 'Copied: paste it into a message';
+  } catch (e) {
+    btn.textContent = 'This browser blocked copying here';
+  }
+}
+
+// ----- Contact sheet -----
+
+function renderSheet() {
+  const ol = clear($('sheet'));
+  const recs = batchRecords();
+  const sum = packSummary();
+  const cannot = S.files.filter(f => f.rec && (stopProblem(f) || f.status === 'cannot'));
+  $('sheet-sub').textContent = S.files.length
+    ? plural(S.files.length, 'file') + ', ' + fmt(recs.reduce((s, r) => s + r.size, 0)) + '. ' + (sum.items.length ? plural(sum.items.length, 'photo') + ' ready to pack, ' + fmt(sum.after) + ' in all. ' : '') + (cannot.length ? words(cannot.length).replace(/^./, c => c.toUpperCase()) + ' need' + (cannot.length === 1 ? 's' : '') + ' you: ' + cannot.map(f => f.name).join(', ') + '.' : '')
+    : 'Nothing on the table yet.';
+  const order = S.files.slice();
+  const rank = it => (stopProblem(it) ? 0 : it.status === 'cannot' ? 1 : it.rec && it.rec.problems.some(p => p.level === 'warn') ? 2 : it.rec && it.rec.location ? 3 : 4);
+  if (S.sort === 'problems') order.sort((a, b) => rank(a) - rank(b) || a.order - b.order);
+  else if (S.sort === 'size') order.sort((a, b) => b.size - a.size);
+  else if (S.sort === 'name') order.sort((a, b) => a.name.localeCompare(b.name));
+  else if (S.sort === 'taken') order.sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || a.order - b.order);
+  order.forEach(it => {
+    const li = frameNode(it, S.files.indexOf(it), true);
+    ol.appendChild(li);
+  });
+}
+
+// ----- Hidden details -----
+
+function placesSvg(places) {
+  const svg = $('places-svg');
+  const W = 320, H = 112, x0 = 26, x1 = 298, base = 72;
+  const lg = d => Math.log10(Math.max(10, d));
+  const lo = 1, hi = Math.max(3, Math.ceil(lg(Math.max.apply(null, places.map(p => p.fromFirst).concat([1000])))));
+  const X = d => x0 + (lg(d) - lo) / (hi - lo) * (x1 - x0);
+  let s = '<line x1="' + x0 + '" y1="' + base + '" x2="' + x1 + '" y2="' + base + '" stroke="#15202a" stroke-width="1.2"/>';
+  for (let e = lo; e <= hi; e++) {
+    const x = X(Math.pow(10, e));
+    const lab = e < 3 ? Math.pow(10, e) + ' m' : Math.pow(10, e - 3) + ' km';
+    s += '<line x1="' + x.toFixed(1) + '" y1="' + (base - 4) + '" x2="' + x.toFixed(1) + '" y2="' + (base + 4) + '" stroke="#15202a"/>';
+    s += '<text x="' + x.toFixed(1) + '" y="' + (base + 20) + '" text-anchor="middle">' + lab + '</text>';
+  }
+  const placed = [];
+  places.forEach((p, i) => {
+    const x = i === 0 ? x0 : X(p.fromFirst);
+    const r = 5 + Math.sqrt(p.count) * 4;
+    let y = base - r - 1;
+    while (placed.some(q => Math.abs(q.x - x) < q.r + r && Math.abs(q.y - y) < q.r + r)) y -= 2 * r + 2;
+    placed.push({ x, y, r });
+    s += '<circle cx="' + x.toFixed(1) + '" cy="' + y + '" r="' + r.toFixed(1) + '" fill="' + (i === 0 ? '#c41e3a' : 'rgba(196,30,58,0.55)') + '" stroke="#fff" stroke-width="1.5"/>';
+    s += '<text x="' + x.toFixed(1) + '" y="' + (y - r - 4) + '" text-anchor="middle">' + p.count + '</text>';
+  });
+
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.innerHTML = s;
+}
+
+function distanceText(m) { return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
+
+function renderHidden() {
+  const recs = batchRecords();
+  const b = TL.batchSummary(recs);
+  const sumN = $('hidden-sum');
+  const lines = [];
+  if (!recs.length) lines.push('Nothing on the table yet.');
+  else {
+    if (b.withLocation) {
+      const pl = b.places;
+      let t = '<b>' + b.withLocation + ' of ' + recs.length + '</b> say where they were taken';
+      if (pl.length) {
+        const first = pl[0];
+        t += ': ' + (first.count > 1 ? first.count + ' within ' + Math.max(5, first.spread) + ' m of one spot' : 'one spot');
+        pl.slice(1).forEach(p => { t += ', ' + (p.count > 1 ? p.count : 'one') + ' ' + distanceText(p.fromFirst) + ' away'; });
+      }
+      lines.push(t + '.');
+    } else lines.push('None of them carries a GPS position.');
+    b.serials.forEach(s => { if (s.files.length > 1) lines.push(words(s.files.length).replace(/^./, c => c.toUpperCase()) + ' carry the same camera serial number (' + s.serial + '), which ties them to one camera.'); });
+    const tagged = recs.filter(r => r.hidden.some(h => h.key === 'tagged' || h.key === 'owner' || h.key === 'artist' || h.key === 'creator'));
+    if (tagged.length) lines.push(words(tagged.length).replace(/^./, c => c.toUpperCase()) + (tagged.length === 1 ? ' carries' : ' carry') + ' people\u2019s names: an author, the camera\u2019s owner or people tagged in ' + (tagged.length === 1 ? 'it' : 'them') + '.');
+    if (b.thumbMismatch) lines.push(words(b.thumbMismatch).replace(/^./, c => c.toUpperCase()) + ' still carr' + (b.thumbMismatch === 1 ? 'ies' : 'y') + ' a preview from before it was cropped.');
+    const vids = recs.filter(r => r.trailing && r.trailing.kind === 'video');
+    if (vids.length) lines.push(words(vids.length).replace(/^./, c => c.toUpperCase()) + ' hide' + (vids.length === 1 ? 's' : '') + ' a video clip.');
+    lines.push('Everything below is removed from the packed copies unless you keep it.');
+  }
+  sumN.innerHTML = lines.join(' ');
+  const fig = $('places');
+  if (b.places.length) {
+    fig.hidden = false;
+    placesSvg(b.places);
+    $('places-cap').textContent = 'Each circle is a place where photos were taken, set out by its distance from the busiest one (the circle on the left; distances on a log scale). The number above it is how many photos.';
+  } else fig.hidden = true;
+
+  const pol = clear($('policy'));
+  TL.GROUPS.forEach(g => {
+    const count = recs.filter(r => r.hidden.some(h => h.group === g.id)).length;
+    const why = {
+      where: 'GPS position to a few metres, height, the direction the camera faced, place names.',
+      people: 'Author and copyright lines, people tagged by name, contact details.',
+      serials: 'Camera and lens serial numbers, the owner’s name set in the camera, IDs that link edits to originals.',
+      device: 'Make and model, lens, software, exposure settings.',
+      when: 'The date and time it was taken, to the second.',
+      pictures: 'Small previews (sometimes from before a crop), video clips of motion photos, depth maps.',
+      extra: 'Edit history, captions, comments, image generator prompts, maker notes.'
+    }[g.id];
+    const row = el('div', { class: 'policy-row' }, [
+      el('span', { class: 'g-name', text: g.label }),
+      el('span', { class: 'g-count ' + (count ? 'some' : 'none'), text: count ? count + ' of ' + recs.length : 'none' }),
+      el('span', { class: 'g-why', text: why })
+    ]);
+    if (g.canKeep) {
+      const sw = el('span', { class: 'switch', role: 'group', 'aria-label': g.label });
+      const mk = (keep, text) => el('button', { type: 'button', 'aria-pressed': String(!!S.policy[g.id] === keep), text, onclick: () => { if (!!S.policy[g.id] === keep) return; S.policy[g.id] = keep; saveSettingsLocally(); scheduleRun(0); renderHidden(); } });
+      sw.append(mk(false, 'Remove'), mk(true, 'Keep'));
+      row.append(sw);
+    } else row.append(el('span', { class: 'always', text: 'Always removed' }));
+    pol.append(row);
+  });
+  renderBackOfPrint();
+}
+
+function renderBackOfPrint() {
+  const box = clear($('back-of-print'));
+  const it = selectedItem();
+  if (!it || !it.rec) return;
+  const sel = el('select', { 'aria-label': 'Photo to look at' });
+  S.files.forEach(f => { const o = el('option', { value: f.id, text: f.name + (f.rec && f.rec.hidden.length ? ' (' + f.rec.hidden.length + ')' : '') }); if (f.id === it.id) o.selected = true; sel.append(o); });
+  sel.addEventListener('change', () => selectItem(parseInt(sel.value, 10)));
+  box.append(el('div', { class: 'bop-head' }, [el('h3', { class: 'view-title', text: 'Inside one photo' }), sel]));
+  const list = el('div', { class: 'bop-list' });
+  const by = TL.hiddenByGroup(it.rec);
+  let any = false;
+  TL.GROUPS.forEach(g => {
+    const items = by[g.id];
+    if (!items || !items.length) return;
+    any = true;
+    const kept = g.canKeep && S.policy[g.id];
+    const dl = el('dl');
+    items.forEach(h => dl.append(el('dt', { text: h.label }), el('dd', {}, [h.value, h.why ? el('small', { text: h.why }) : null])));
+    list.append(el('section', { class: 'bop-group' }, [el('h4', {}, [g.label, el('small', { text: kept ? 'kept' : 'removed' })]), dl]));
+  });
+  if (!any) list.append(el('p', { class: 'bop-none', text: stopProblem(it) ? stopProblem(it).text : 'Nothing hidden in this file.' }));
+  box.append(list);
+  const ex = it.rec.exif;
+  if (ex && ex.thumbnail && it.bytes) {
+    const tb = it.bytes.slice(ex.thumbnail.offset, ex.thumbnail.offset + ex.thumbnail.length);
+    const tu = URL.createObjectURL(new Blob([tb], { type: 'image/jpeg' }));
+    const fig = el('div', {}, [
+      el('div', { class: 'preview-pair' }, [
+        el('figure', {}, [el('img', { src: it.thumbUrl || '', alt: 'The photo as it looks' }), el('figcaption', { text: 'The photo' })]),
+        el('figure', {}, [el('img', { src: tu, alt: 'The small preview stored inside the file' }), el('figcaption', { text: 'The preview hidden inside it' })])
+      ]),
+      it.rec.thumbMismatch ? el('p', { class: 'preview-note', text: 'These do not match: the preview was saved before the photo was cropped, so it still shows the part that was cut away.' }) : el('p', { class: 'reason', text: 'A small copy kept for quick previews. It is removed from the packed copy.' })
+    ]);
+    box.append(fig);
+  }
+}
+
+// ----- Out tray -----
+
+function renderPresets() {
+  const box = clear($('presets'));
+  const sum = packSummary();
+  TL.PRESETS.forEach(p => {
+    const input = el('input', { type: 'radio', name: 'preset', value: p.id });
+    input.checked = S.preset === p.id;
+    input.addEventListener('change', () => setPreset(p.id));
+    const est = S.preset === p.id && sum.items.length && !S.files.some(f => f.status === 'working' || f.status === 'waiting') ? fmt(sum.after) + ' in all' : '';
+    box.append(el('label', { class: 'preset' }, [input, el('b', { text: p.label }), el('span', { class: 'p-est', text: est }), el('span', { class: 'p-note', text: p.note })]));
+  });
+}
+
+function setPreset(id) {
+  S.preset = id;
+  S.custom = {};
+  saveSettingsLocally();
+  syncAdjust();
+  scheduleRun(0);
+  renderBar();
+  if (S.view === 'tray') renderTray();
+}
+
+function syncAdjust() {
+  const base = TL.resolvePreset(S.preset, {});
+  const p = preset();
+  $('c-long').value = p.longEdge !== undefined ? p.longEdge : (p.width || 0);
+  $('c-long').placeholder = String(base.longEdge || base.width || 0);
+  $('c-quality').value = Math.round((p.quality || 0.85) * 100);
+  $('c-q-out').textContent = Math.round((p.quality || 0.85) * 100) + (S.custom.quality ? '' : ' (preset)');
+  $('c-limit').value = p.limitMB || 0;
+  $('c-format').value = p.format === 'keep' ? 'jpeg' : p.format;
+  const lossless = !!base.lossless;
+  ['c-long', 'c-quality', 'c-limit', 'c-format'].forEach(id => { $(id).disabled = lossless; });
+}
+
+function renderNames() {
+  $('n-pattern').value = S.naming.pattern;
+  $('n-order').value = S.naming.order;
+  $('n-lower').checked = !!S.naming.lower;
+  $('n-hyphen').checked = S.naming.spaces === 'hyphen';
+  const list = clear($('name-list'));
+  const sum = packList();
+  sum.items.forEach((it, i) => list.append(el('li', {}, [el('span', { class: 'old', text: it.name }), el('span', { class: 'arrow', text: '→' }), el('span', { class: 'new', text: sum.names[i].file })])));
+  if (sum.unknown.length) list.append(el('li', { class: 'name-warn', text: 'Not a known part, kept as typed: ' + sum.unknown.join(' ') }));
+}
+
+function emailNote(after) {
+  if (after <= 15e6) return 'Small enough to attach to one email.';
+  return 'Too big for one email: most services stop at 20 to 25 MB and sending adds about a third. Send it as a link, or in ' + Math.ceil(after / 15e6) + ' emails.';
+}
+
+function renderTray() {
+  renderPresets();
+  syncAdjust();
+  renderNames();
+  const slip = clear($('slip'));
+  const sum = packSummary();
+  const working = S.files.some(f => f.status === 'working' || f.status === 'waiting');
+  const left = S.files.filter(f => f.rec && !packable(f));
+  slip.append(el('h3', { text: working ? 'Packing…' : plural(sum.items.length, 'photo') + ' ready' }));
+  if (sum.items.length) {
+    slip.append(el('p', { class: 'big' }, [fmt(sum.after), el('small', { text: '  from ' + fmt(sum.before) })]));
+    const max = Math.max(sum.before, 1);
+    const bar = (cls, label, v) => el('div', { class: 'w-row ' + cls }, [el('span', { text: label }), el('span', { class: 'w-bar', role: 'img', 'aria-label': label + ' ' + fmt(v) }, [el('i', { style: 'width:' + Math.max(0.6, v / max * 100).toFixed(1) + '%' })]), el('span', { class: 'w-val', text: fmt(v) })]);
+    slip.append(el('div', { class: 'weights' }, [bar('w-before', 'As they are', sum.before), bar('w-after', 'Packed', sum.after)]));
+  }
+  const ul = el('ul');
+  const p = preset();
+  if (sum.items.length) ul.append(el('li', { text: emailNote(sum.after) }));
+  if (p.maxBytes) {
+    const over = sum.items.filter(it => it.out.size > p.maxBytes);
+    ul.append(el('li', { text: over.length ? over.length + ' still over ' + fmt(p.maxBytes) + ': ' + over.map(i => i.name).join(', ') : 'Every photo is under ' + fmt(p.maxBytes) + '.' }));
+  }
+  if (sum.items.length) ul.append(el('li', { text: sum.checked === sum.items.length ? 'Every packed copy was read back: none carries what you chose to remove.' : (sum.items.length - sum.checked) + ' packed cop' + (sum.items.length - sum.checked === 1 ? 'y still carries' : 'ies still carry') + ' hidden details; see Compare.' }));
+  left.forEach(f => ul.append(el('li', { text: f.name + ': ' + (f.exclude ? 'left out by you.' : (cannotReason(f, true) || f.cannot || 'not packed') + '.') })));
+  slip.append(ul);
+  $('pack-zip').disabled = !sum.items.length || working;
+  $('pack-each').disabled = !sum.items.length || working;
+  $('pack-zip').textContent = working ? 'Packing…' : 'Pack ' + plural(sum.items.length, 'photo') + ' as one zip';
+  renderDone(false);
+}
+
+function renderDone(fresh) {
+  const box = $('done');
+  const lp = S.lastPack;
+  if (!lp) { box.hidden = true; return; }
+  clear(box);
+  box.hidden = false;
+  box.classList.toggle('fresh', !!fresh);
+  const tick = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6"/></svg>';
+  const h = el('h3');
+  h.innerHTML = tick;
+  h.append(lp.kind === 'zip' ? 'Packed: ' + lp.name : 'Downloaded ' + plural(lp.count, 'photo') + ' one by one');
+  box.append(h,
+    el('p', { text: plural(lp.count, 'photo') + ', ' + fmt(lp.after) + ' in all (from ' + fmt(lp.before) + ')' + (lp.kind === 'zip' ? ', in a zip of ' + fmt(lp.size) : '') + '. ' + (lp.checked === lp.count ? 'Each one was read back before packing: nothing you chose to remove is left.' : '') }),
+    el('p', { text: lp.kind === 'zip' ? 'Attach the zip to an email as it is, or open it (double-click) to upload the photos one at a time. It is in your Downloads folder.' : 'They are in your Downloads folder, named as listed on the left.' }));
+  if (fresh) { showView('tray', true); box.focus({ preventScroll: false }); }
+}
+
+function renderBar() {
+  const sel = $('bar-preset');
+  if (!sel.options.length) TL.PRESETS.forEach(p => sel.append(el('option', { value: p.id, text: p.label })));
+  sel.value = S.preset;
+  const sum = packSummary();
+  const n = $('tray-sum');
+  const working = S.files.some(f => f.status === 'working' || f.status === 'waiting');
+  const left = S.files.filter(f => f.rec && !packable(f) && !f.exclude).length;
+  clear(n);
+  if (!S.files.length) n.append('Nothing to pack yet.');
+  else if (sum.items.length) {
+    n.append(el('b', { text: plural(sum.items.length, 'photo') }), ': ' + fmt(sum.before) + ' → ', el('span', { class: 'to', text: fmt(sum.after) }));
+    if (working) n.append(' so far…');
+    if (left && !working) n.append(' · ' + left + ' can’t be packed here');
+  } else n.append(working ? 'Packing…' : 'Nothing that can be packed.');
+  const b = $('bar-pack');
+  b.disabled = !sum.items.length || working;
+  b.textContent = working ? 'Packing…' : 'Pack ' + plural(sum.items.length, 'photo');
+}
+
+function renderTabs() {
+  const recs = batchRecords();
+  $('tab-sheet-n').textContent = S.files.length ? String(S.files.length) : '';
+  const carrying = recs.filter(r => r.hidden.some(h => !(TL.GROUPS.find(g => g.id === h.group).canKeep && S.policy[h.group]))).length;
+  const hn = $('tab-hidden-n');
+  hn.textContent = carrying ? String(carrying) : '';
+  hn.className = 'tab-n' + (recs.some(r => r.location) ? ' alert' : '');
+  const sum = packSummary();
+  $('tab-tray-n').textContent = sum.items.length && !S.files.some(f => f.status === 'working' || f.status === 'waiting') ? fmt(sum.after) : '';
+}
+
+function showView(v, keepFocus) {
+  S.view = v;
+  document.querySelectorAll('.views [role="tab"]').forEach(t => {
+    const on = t.getAttribute('data-view') === v;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+  });
+  document.querySelectorAll('.view').forEach(p => {
+    const on = p.id === 'view-' + v;
+    if (on && p.hidden) {
+      p.hidden = false;
+      p.classList.remove('entering');
+      void p.offsetWidth;
+      p.classList.add('entering');
+    } else if (!on) p.hidden = true;
+  });
+  if (v === 'sheet') renderSheet();
+  if (v === 'hidden') renderHidden();
+  if (v === 'tray') renderTray();
+  if (v === 'compare') renderCompare();
+  store('view', v);
+  void keepFocus;
+}
+
+function selectItem(id) {
+  S.selected = id;
+  document.querySelectorAll('#frames .frame-btn').forEach(b => b.setAttribute('aria-pressed', String(parseInt(b.getAttribute('data-id'), 10) === id)));
+  renderCompare();
+  if (S.view === 'hidden') renderBackOfPrint();
+}

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Travel light: get photos ready to send</title>
+<meta name="description" content="Shrink, convert and clean phone photos before you send or upload them: right size, right format, no hidden location or serial numbers. Runs in your browser; nothing is uploaded.">
+<style>
+/*{{FONTS}}*/
+/*{{STYLE}}*/
+</style>
+</head>
+<body>
+<a class="skip" href="#desk">Skip to the photos</a>
+<header class="room">
+  <div class="mark" aria-label="Travel light">
+    <svg class="mark-loupe" viewBox="0 0 40 40" aria-hidden="true"><circle cx="17" cy="17" r="11" fill="none" stroke="currentColor" stroke-width="3"/><path d="M25 25 L35 35" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="14" cy="14" r="3.5" fill="currentColor" opacity=".35"/></svg>
+    <span class="mark-word">Travel light</span>
+  </div>
+  <p class="room-status" id="room-status" aria-live="polite">Laying out the sample photos&hellip;</p>
+</header>
+
+<main class="table" id="table" aria-label="Light table">
+  <div class="table-glow" aria-hidden="true"></div>
+
+  <aside class="strip" aria-label="Photos on the table">
+    <ol class="frames" id="frames"></ol>
+    <div class="add-slot" id="add-slot">
+      <label class="add-label" for="file-input">
+        <span class="add-plus" aria-hidden="true">+</span>
+        <span class="add-text"><b>Lay out your own photos</b><span>drop them anywhere, or pick files</span></span>
+      </label>
+      <input id="file-input" type="file" multiple accept="image/*,.heic,.heif,.avif,.webp,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2,.raf">
+      <label class="add-folder" for="folder-input">or a whole folder</label>
+      <input id="folder-input" type="file" webkitdirectory multiple>
+    </div>
+    <svg class="marker" id="marker" aria-hidden="true"></svg>
+  </aside>
+
+  <section class="desk" id="desk" tabindex="-1">
+    <div class="views" role="tablist" aria-label="Views">
+      <button role="tab" id="tab-sheet" aria-controls="view-sheet" aria-selected="false" tabindex="-1" data-view="sheet">Contact sheet <span class="tab-n" id="tab-sheet-n"></span></button>
+      <button role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="true" data-view="compare">Compare <span class="tab-n" id="tab-compare-n"></span></button>
+      <button role="tab" id="tab-hidden" aria-controls="view-hidden" aria-selected="false" tabindex="-1" data-view="hidden">Hidden details <span class="tab-n" id="tab-hidden-n"></span></button>
+      <button role="tab" id="tab-tray" aria-controls="view-tray" aria-selected="false" tabindex="-1" data-view="tray">Out tray <span class="tab-n" id="tab-tray-n"></span></button>
+    </div>
+
+    <section class="view" id="view-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden>
+      <div class="sheet-head">
+        <h2 class="view-title" id="sheet-title">Every photo on the table</h2>
+        <p class="sheet-sub" id="sheet-sub"></p>
+        <div class="sheet-tools">
+          <label>Show <select id="sheet-sort"><option value="problems">problems first</option><option value="size">heaviest first</option><option value="taken">in the order taken</option><option value="name">by name</option></select></label>
+          <button class="btn-quiet" id="clear-table" type="button">Clear the table</button>
+        </div>
+      </div>
+      <ol class="sheet" id="sheet"></ol>
+    </section>
+
+    <section class="view" id="view-compare" role="tabpanel" aria-labelledby="tab-compare">
+      <p class="lede" id="lede"></p>
+      <div class="compare">
+        <div class="stage-wrap">
+          <div class="stage" id="stage" aria-label="Original and packed copy, side by side">
+            <div class="layer before" id="layer-before"></div>
+            <div class="layer after" id="layer-after"></div>
+            <div class="stage-label left" id="label-before">Original</div>
+            <div class="stage-label right" id="label-after">Packed</div>
+            <div class="split" id="split" role="slider" tabindex="0" aria-label="Move the line between original and packed copy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span class="split-grip" aria-hidden="true"></span></div>
+            <div class="loupe" id="loupe" aria-hidden="true"><div class="loupe-in before" id="loupe-before"></div><div class="loupe-in after" id="loupe-after"></div><span class="loupe-zoom" id="loupe-zoom"></span></div>
+            <div class="stage-msg" id="stage-msg" hidden></div>
+          </div>
+          <div class="stage-foot">
+            <span class="hint" id="stage-hint">Drag the line to compare. Hold the loupe over any part to see it closer.</span>
+            <span class="zoom-tools">
+              <button class="btn-quiet" id="loupe-toggle" type="button" aria-pressed="true">Loupe on</button>
+              <select id="loupe-level" aria-label="Loupe magnification"><option value="1">Loupe 1:1</option><option value="2" selected>Loupe 2:1</option><option value="4">Loupe 4:1</option></select>
+            </span>
+          </div>
+        </div>
+        <div class="photo-card" id="photo-card" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-hidden" role="tabpanel" aria-labelledby="tab-hidden" hidden>
+      <div class="hidden-top">
+        <div>
+          <h2 class="view-title">What the photos say about you</h2>
+          <p class="hidden-sum" id="hidden-sum"></p>
+        </div>
+        <figure class="places" id="places" hidden>
+          <svg id="places-svg" role="img" aria-labelledby="places-cap"></svg>
+          <figcaption id="places-cap"></figcaption>
+        </figure>
+      </div>
+      <div class="policy" id="policy" role="group" aria-label="Choose what to keep"></div>
+      <div class="back-of-print" id="back-of-print"></div>
+    </section>
+
+    <section class="view" id="view-tray" role="tabpanel" aria-labelledby="tab-tray" hidden>
+      <div class="tray-grid">
+        <div class="tray-left">
+          <h2 class="view-title">Pack for</h2>
+          <div class="presets" id="presets" role="radiogroup" aria-label="What the photos are for"></div>
+          <details class="adjust" id="adjust">
+            <summary>Adjust size, quality and format</summary>
+            <div class="adjust-grid">
+              <label>Longest side <span class="unit">pixels, 0 keeps the size</span><input id="c-long" type="number" min="0" max="20000" step="1" inputmode="numeric"></label>
+              <label>Quality <span class="unit" id="c-q-out"></span><input id="c-quality" type="range" min="40" max="100" step="1"></label>
+              <label>Size limit per photo <span class="unit">MB, 0 for none</span><input id="c-limit" type="number" min="0" max="500" step="0.1" inputmode="decimal"></label>
+              <label>Format <select id="c-format"><option value="jpeg">JPEG</option><option value="webp">WebP</option><option value="png">PNG</option></select></label>
+            </div>
+            <button class="btn-quiet" id="c-reset" type="button">Back to the preset</button>
+          </details>
+          <h2 class="view-title names-title">Names</h2>
+          <div class="names">
+            <label class="pattern">Pattern <input id="n-pattern" type="text" spellcheck="false" autocomplete="off"></label>
+            <div class="tokens" id="tokens" aria-label="Insert a part"></div>
+            <div class="name-opts">
+              <label>Number in <select id="n-order"><option value="taken">the order taken</option><option value="name">name order</option><option value="added">the order added</option></select></label>
+              <label><input id="n-lower" type="checkbox"> lower case</label>
+              <label><input id="n-hyphen" type="checkbox"> hyphens for spaces</label>
+            </div>
+            <ol class="name-list" id="name-list"></ol>
+          </div>
+        </div>
+        <div class="tray-right">
+          <div class="slip" id="slip"></div>
+          <div class="pack-actions">
+            <button class="btn-main" id="pack-zip" type="button">Pack as one zip</button>
+            <button class="btn-line" id="pack-each" type="button">Download one by one</button>
+          </div>
+          <div class="done" id="done" hidden tabindex="-1"></div>
+          <div class="keep-files">
+            <button class="btn-quiet" id="save-csv" type="button">Record of what changed (CSV)</button>
+            <button class="btn-quiet" id="save-settings" type="button">Save these settings</button>
+            <label class="btn-quiet" for="open-settings">Open saved settings</label>
+            <input id="open-settings" type="file" accept=".json,application/json">
+          </div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <footer class="tray-bar" id="tray-bar">
+    <label class="tray-preset">For <select id="bar-preset" aria-label="What the photos are for"></select></label>
+    <p class="tray-sum" id="tray-sum" aria-live="polite"></p>
+    <button class="btn-main" id="bar-pack" type="button">Pack</button>
+  </footer>
+  <div class="drop-veil" id="drop-veil" hidden><p>Let go to lay them on the table</p></div>
+</main>
+
+<section class="below" id="below">
+  <div class="below-col">
+    <h2>What gets removed</h2>
+    <p>Phones and cameras write a second layer into every photo: where it was taken, to a few metres; the time; the phone or camera, and on many cameras its serial number and owner's name; sometimes a hidden preview that was never updated after you cropped, a few seconds of video, or the names of people tagged in it. Travel light lists all of it and removes it from the copies it packs, keeping only the note that says which way up the photo goes.</p>
+  </div>
+  <div class="below-col">
+    <h2>How small is small enough</h2>
+    <p>A phone photo is 4,000 pixels wide; a laptop screen shows 1,500. Shrinking to the size people will actually see does most of the work, then the quality is set to the lowest setting nobody can tell apart. For an upload limit it searches for the best quality that fits under the limit, aiming a little below, because some sites count 2 MB as 2,000,000 bytes and others as 2,097,152.</p>
+  </div>
+  <div class="below-col">
+    <h2>What stays on your device</h2>
+    <p>Everything. Your photos are read and packed by this page in your browser; nothing is uploaded, there is no account and no watermark. The page works offline once it is open, and you can save it and double-click it later.</p>
+  </div>
+</section>
+
+<footer class="foot">
+  <p>The sample photos, people, places and cameras are invented, and the sample is painted by this page when it opens. Fonts: Barlow and Barlow Condensed (SIL Open Font License). <span id="foot-version"></span></p>
+</footer>
+
+<noscript><p class="noscript">Travel light needs JavaScript to read and pack photos. Everything happens in your browser; nothing is uploaded.</p></noscript>
+
+<script id="embedded-samples" type="application/json">{{EMBEDDED}}</script>
+<script>
+/*{{MODEL}}*/
+</script>
+<script>
+/*{{UI}}*/
+</script>
+</body>
+</html>

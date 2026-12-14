@@ -1,0 +1,449 @@
+// ---------------------------------------------------------------------------
+// Files in, pictures out.
+// ---------------------------------------------------------------------------
+
+function makeItem(name, bytes, lastModified, path) {
+  const it = {
+    id: S.nextId++, name, path: path || name, size: bytes ? bytes.length : 0, bytes,
+    blob: null, url: null, rec: null, facts: null, thumbUrl: null, decodeOk: null, decodeError: '',
+    out: null, status: 'reading', exclude: false, override: { quality: null, rotate: 0 },
+    modified: lastModified || 0, date: '', order: S.added++, fresh: true, cannot: ''
+  };
+  return it;
+}
+
+function analyseItem(it) {
+  it.size = it.bytes.length;
+  it.rec = TL.analyseFile(it.bytes, it.name);
+  it.blob = new Blob([it.bytes], { type: it.rec.mime });
+  const ex = it.rec.exif;
+  it.date = (ex && (ex.dateTaken || ex.dateTime)) || '';
+  if (!it.date && it.modified) {
+    const d = new Date(it.modified);
+    const p = n => String(n).padStart(2, '0');
+    it.date = d.getFullYear() + ':' + p(d.getMonth() + 1) + ':' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+}
+
+function orientedSize(it) {
+  let w = it.rec.width, h = it.rec.height;
+  if (it.override.rotate % 180) { const t = w; w = h; h = t; }
+  return { w, h };
+}
+
+async function decodeBitmap(it, w, h) {
+  const opts = { imageOrientation: 'from-image' };
+  if (w && h) { opts.resizeWidth = Math.max(1, Math.round(w)); opts.resizeHeight = Math.max(1, Math.round(h)); opts.resizeQuality = 'high'; }
+  try {
+    return await createImageBitmap(it.blob, opts);
+  } catch (e) {
+    // Older engines reject the resize options; decode at full size instead.
+    if (w && h) return await createImageBitmap(it.blob, { imageOrientation: 'from-image' });
+    throw e;
+  }
+}
+
+async function prepareItem(it) {
+  analyseItem(it);
+  const stop = stopProblem(it);
+  if (stop) { it.decodeOk = false; it.status = 'skip'; return; }
+  if (it.rec.decode === 'no') { it.decodeOk = false; it.status = 'cannot'; return; }
+  try {
+    const w = it.rec.width || 1600, h = it.rec.height || 1200;
+    const s = Math.min(1, 320 / Math.max(w, h));
+    let bmp;
+    try {
+      bmp = await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
+    } catch (e) {
+      // Browsers refuse a JPEG that stops part way; given a proper ending they show
+      // what is there, with the missing part grey.
+      if (it.rec.kind !== 'jpeg' || !it.rec.problems.some(p => p.code === 'truncated')) throw e;
+      const fixed = TL.stripBytes(it.bytes, it.rec, S.policy);
+      it.blob = new Blob([fixed.bytes], { type: 'image/jpeg' });
+      it.repaired = true;
+      bmp = await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
+      it.rec.notes.push('Repaired so it opens: given a proper ending, the part that arrived is kept and the rest shows grey. If you still have the original, copy it again.');
+    }
+    if (!it.rec.width) { it.rec.width = bmp.width; it.rec.height = bmp.height; }
+    const c = makeCanvas(bmp.width, bmp.height);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0);
+    const sw = Math.min(bmp.width, 96), sh = Math.min(bmp.height, 96);
+    const small = makeCanvas(sw, sh);
+    const sc = small.getContext('2d', { willReadFrequently: true });
+    sc.drawImage(bmp, 0, 0, sw, sh);
+    // Flatness is judged at the picture's own pixels, from a strip in the middle.
+    const strip = Math.min(bmp.width, 256);
+    const mid = makeCanvas(strip, 64);
+    const mc = mid.getContext('2d', { willReadFrequently: true });
+    // A JPEG's own compression noise means it never reads as flat, so the costly
+    // full-size decode is only spent on lossless sources.
+    const full = it.rec.kind === 'jpeg' ? null : await decodeBitmap(it, 0, 0).catch(() => null);
+    if (full) {
+      mc.drawImage(full, Math.max(0, full.width / 2 - strip / 2), Math.max(0, full.height / 2 - 32), strip, 64, 0, 0, strip, 64);
+      full.close && full.close();
+    } else {
+      mc.drawImage(bmp, 0, 0, strip, 64);
+    }
+    const alpha = TL.classifyPixels(sc.getImageData(0, 0, sw, sh).data, sw, sh);
+    const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
+    it.facts = { hasAlpha: alpha.hasAlpha, alphaShare: alpha.alphaShare, flatShare: flat.flatShare, distinct: flat.distinct, isGraphic: flat.isGraphic };
+    const tb = await canvasToBlob(c, 'image/png');
+    if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
+    it.thumbUrl = URL.createObjectURL(tb);
+    it.url = URL.createObjectURL(it.blob);
+    it.decodeOk = true;
+    bmp.close && bmp.close();
+    freeCanvas(c); freeCanvas(small); freeCanvas(mid);
+    it.status = 'waiting';
+  } catch (e) {
+    it.decodeOk = false;
+    it.decodeError = e && e.message ? e.message : 'unknown';
+    it.status = 'cannot';
+  }
+}
+
+function cannotReason(it, short) {
+  const p = it.rec && it.rec.problems.find(x => x.level === 'stop' || x.level === 'decode');
+  if (p) return short && p.short ? p.short : p.text;
+  if (it.decodeOk === false) return 'This browser could not open the picture (' + (it.rec ? it.rec.label : 'file') + '). The file may be damaged, or saved in a format this browser lacks.';
+  return '';
+}
+
+async function encodeCanvas(canvas, format, quality, background) {
+  let c = canvas;
+  if (format === 'jpeg' && background) {
+    c = makeCanvas(canvas.width, canvas.height);
+    const x = c.getContext('2d');
+    x.fillStyle = background; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(canvas, 0, 0);
+  }
+  const blob = await canvasToBlob(c, 'image/' + format, format === 'png' ? undefined : quality);
+  if (c !== canvas) freeCanvas(c);
+  if (blob.type !== 'image/' + format) throw new Error('This browser cannot save ' + format.toUpperCase() + '.');
+  return blob;
+}
+
+// Draws the picture at a given size, with any crop and extra turn applied.
+async function renderAt(it, plan, scale) {
+  const ow = Math.max(1, Math.round(plan.width * scale)), oh = Math.max(1, Math.round(plan.height * scale));
+  const rot = ((it.override.rotate % 360) + 360) % 360;
+  const c = makeCanvas(ow, oh);
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  if (!plan.crop && !rot) {
+    const bmp = await decodeBitmap(it, ow, oh);
+    ctx.drawImage(bmp, 0, 0, ow, oh);
+    bmp.close && bmp.close();
+    return c;
+  }
+  const bmp = await decodeBitmap(it, 0, 0);
+  ctx.save();
+  if (rot) {
+    ctx.translate(ow / 2, oh / 2);
+    ctx.rotate(rot * Math.PI / 180);
+    const swap = rot % 180 !== 0;
+    const dw = swap ? oh : ow, dh = swap ? ow : oh;
+    if (plan.crop) {
+      // Crop is planned in the turned frame; map it back to the source.
+      const cr = plan.crop;
+      const sw = bmp.width, sh = bmp.height;
+      let sx = cr.x, sy = cr.y, w = cr.width, h = cr.height;
+      if (rot === 90) { sx = cr.y; sy = sh - cr.x - cr.width; w = cr.height; h = cr.width; }
+      else if (rot === 270) { sx = sw - cr.y - cr.height; sy = cr.x; w = cr.height; h = cr.width; }
+      else if (rot === 180) { sx = sw - cr.x - cr.width; sy = sh - cr.y - cr.height; }
+      ctx.drawImage(bmp, sx, sy, w, h, -dw / 2, -dh / 2, dw, dh);
+    } else {
+      ctx.drawImage(bmp, -dw / 2, -dh / 2, dw, dh);
+    }
+  } else {
+    const cr = plan.crop;
+    ctx.drawImage(bmp, cr.x, cr.y, cr.width, cr.height, 0, 0, ow, oh);
+  }
+  ctx.restore();
+  bmp.close && bmp.close();
+  return c;
+}
+
+function withKeptDetails(bytes, it, format) {
+  const spec = TL.keptExifSpec(it.bytes, it.rec, S.policy, false);
+  if (!spec) return bytes;
+  if (format === 'jpeg') return TL.assembleJpeg(bytes, { exif: spec });
+  if (format === 'png') return TL.assemblePng(bytes, { exif: spec });
+  if (format === 'webp') return TL.assembleWebp(bytes, { exif: spec, alpha: it.facts && it.facts.hasAlpha });
+  return bytes;
+}
+
+function setOut(it, bytes, info) {
+  if (it.out && it.out.url) URL.revokeObjectURL(it.out.url);
+  const mime = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[info.format] || it.rec.mime;
+  const blob = new Blob([bytes], { type: mime });
+  const verify = TL.verifyOutput(bytes, it.name, S.policy);
+  it.out = Object.assign({ bytes, blob, url: URL.createObjectURL(blob), size: bytes.length, verify }, info);
+  it.status = 'done';
+}
+
+async function processItem(it, gen) {
+  const p = preset();
+  if (!it.rec) return;
+  if (stopProblem(it)) { it.status = 'skip'; it.out = null; return; }
+  const choice = TL.chooseFormat(it.rec, p, it.facts || {}, S.support);
+  if (choice.formats[0] === 'keep') {
+    const res = TL.stripBytes(it.bytes, it.rec, S.policy);
+    if (gen !== S.gen) return;
+    if (!res.bytes) { it.status = 'cannot'; it.cannot = res.notes[0] || cannotReason(it); it.out = null; return; }
+    setOut(it, res.bytes, {
+      format: it.rec.kind === 'jpeg' ? 'jpeg' : it.rec.kind, width: it.rec.width, height: it.rec.height,
+      quality: null, lossless: true, reason: choice.reason, notes: res.notes,
+      fits: !p.maxBytes || res.bytes.length <= p.maxBytes, scale: 1
+    });
+    return;
+  }
+  if (!it.decodeOk) { it.status = 'cannot'; it.cannot = cannotReason(it); it.out = null; return; }
+  const os = orientedSize(it);
+  const plan = TL.planSize(os.w, os.h, p, it.focus);
+  const q = it.override.quality || p.quality || 0.85;
+  const bg = it.facts && it.facts.hasAlpha ? '#ffffff' : null;
+  const cache = {};
+  const encode = format => async (quality, scale) => {
+    const key = scale.toFixed(4);
+    if (!cache[key]) cache[key] = await renderAt(it, plan, scale);
+    const blob = await encodeCanvas(cache[key], format, quality, bg);
+    return { size: blob.size, blob, width: cache[key].width, height: cache[key].height };
+  };
+  let best = null, reason = choice.reason;
+  try {
+    for (const f of choice.formats) {
+      const r = await TL.fitToBytes(encode(f), { quality: q, maxBytes: p.maxBytes, lossless: f === 'png', minQuality: Math.min(q, 0.55) });
+      if (gen !== S.gen) { Object.values(cache).forEach(freeCanvas); return; }
+      const cand = { format: f, fit: r };
+      if (!best) best = cand;
+      else if (choice.formats[0] === 'png' && best.format === 'png' && f === 'jpeg') {
+        // Keep PNG for screenshots unless it is more than twice the size, or misses the limit.
+        if (!best.fit.fits || best.fit.result.size > cand.fit.result.size * 2.2) {
+          best = cand;
+          reason ='Looks like a screenshot or artwork, but as PNG it would be much bigger, so it is saved as a high-quality JPEG.';
+        }
+      } else if (choice.formats[0] === 'webp' && best.format === 'webp' && !best.fit.fits && cand.fit.fits) {
+        best = cand;
+      }
+      if (best.fit.fits && choice.formats[0] !== 'png') break;
+    }
+  } catch (e) {
+    Object.values(cache).forEach(freeCanvas);
+    it.status = 'cannot'; it.cannot = 'The browser could not save this picture: ' + e.message; it.out = null;
+    return;
+  }
+  Object.values(cache).forEach(freeCanvas);
+  if (gen !== S.gen) return;
+  const r = best.fit.result;
+  let bytes = await blobToBytes(r.blob);
+  bytes = withKeptDetails(bytes, it, best.format);
+  // Never hand back a heavier copy: if re-saving did not make it clearly smaller, keep
+  // the original pixels and just remove the hidden details.
+  if (it.rec.canStrip && !plan.crop && !it.override.rotate && bytes.length >= it.size * 0.95) {
+    const res = TL.stripBytes(it.bytes, it.rec, S.policy);
+    if (res.bytes && (!p.maxBytes || res.bytes.length <= p.maxBytes)) {
+      setOut(it, res.bytes, {
+        format: it.rec.kind, width: it.rec.width, height: it.rec.height, quality: null, lossless: true,
+        reason: 'Already compact: re-saving made it ' + (bytes.length > it.size ? 'bigger' : 'barely smaller') + ', so the original pixels are kept and only the hidden details are removed.',
+        notes: res.notes, fits: true, scale: 1
+      });
+      return;
+    }
+  }
+  const notes = [];
+  if (!best.fit.fits) notes.push('Even at the lowest sensible quality this photo is over the limit, so it was also made smaller.');
+  if (best.fit.scale < 1) notes.push('Made smaller than the preset (' + r.width + ' × ' + r.height + ') to fit under ' + fmt(p.maxBytes) + '.');
+  setOut(it, bytes, {
+    format: best.format, width: r.width, height: r.height, quality: best.format === 'png' ? null : best.fit.quality,
+    lossless: false, reason, notes, fits: best.fit.fits, scale: best.fit.scale, tries: best.fit.tries, crop: plan.crop
+  });
+}
+
+let runTimer = 0;
+function scheduleRun(delay) {
+  clearTimeout(runTimer);
+  S.gen++;
+  runTimer = setTimeout(runQueue, delay === undefined ? 120 : delay);
+}
+
+async function runQueue() {
+  const gen = S.gen;
+  const sel = selectedItem();
+  const order = S.files.slice().sort((a, b) => (a === sel ? -1 : b === sel ? 1 : a.order - b.order));
+  const todo = order.filter(it => it.rec && !stopProblem(it));
+  todo.forEach(it => { if (it.status !== 'cannot' || it.decodeOk) it.status = 'waiting'; });
+  renderStrip();
+  let n = 0;
+  for (const it of todo) {
+    if (gen !== S.gen) return;
+    it.status = 'working';
+    updateFrame(it);
+    updateProgress(n, todo.length);
+    await nextFrame();
+    try { await processItem(it, gen); } catch (e) { it.status = 'cannot'; it.cannot = e.message; }
+    if (gen !== S.gen) return;
+    n++;
+    updateFrame(it);
+    if (it === selectedItem()) renderCompare();
+    renderBar();
+  }
+  if (gen !== S.gen) return;
+  updateProgress(todo.length, todo.length);
+  renderAll();
+}
+
+// Adding the person's own files.
+async function addFiles(list, fromDrop) {
+  const files = Array.from(list || []).filter(f => f && f.size !== undefined);
+  if (!files.length) return;
+  if (S.isSample) { clearTable(true); S.isSample = false; }
+  const items = files.map(f => makeItem(f.name, null, f.lastModified, f.webkitRelativePath || f.name));
+  items.forEach(it => { it.enterFromSlot = !fromDrop; S.files.push(it); });
+  if (!S.selected) S.selected = items[0].id;
+  renderStrip();
+  setRoomStatus();
+  for (let i = 0; i < files.length; i++) {
+    const it = items[i];
+    try {
+      it.bytes = new Uint8Array(await files[i].arrayBuffer());
+      await prepareItem(it);
+    } catch (e) {
+      it.bytes = it.bytes || new Uint8Array(0);
+      if (!it.rec) analyseItem(it);
+      it.status = 'cannot'; it.cannot = 'The file could not be read: ' + e.message;
+    }
+    updateFrame(it);
+  }
+  const first = items.find(it => !stopProblem(it)) || items[0];
+  S.selected = first.id;
+  setRoomStatus();
+  scheduleRun(0);
+  renderAll();
+}
+
+function clearTable(quiet) {
+  for (const it of S.files) {
+    if (it.url) URL.revokeObjectURL(it.url);
+    if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
+    if (it.out && it.out.url) URL.revokeObjectURL(it.out.url);
+  }
+  S.files = [];
+  S.selected = null;
+  S.lastPack = null;
+  S.gen++;
+  if (!quiet) { S.isSample = false; renderAll(); setRoomStatus(); }
+}
+
+async function loadSample() {
+  clearTable(true);
+  S.isSample = true;
+  S.sampleReady = false;
+  let embedded = {};
+  try { embedded = JSON.parse($('embedded-samples').textContent || '{}'); } catch (e) { embedded = {}; }
+  const recipes = TL.sampleRecipes().filter(r => r.kind !== 'webp' || S.support.webp);
+  const items = recipes.map(r => makeItem(r.name, null, 0));
+  items.forEach(it => S.files.push(it));
+  S.selected = items[0].id;
+  renderStrip();
+  setRoomStatus();
+  try { await document.fonts.load('600 40px "Barlow Condensed"'); await document.fonts.load('700 40px "Barlow Condensed"'); } catch (e) { /* fonts are optional for painting */ }
+  for (let i = 0; i < recipes.length; i++) {
+    if (!S.isSample) return;
+    const it = items[i];
+    try {
+      it.bytes = await buildSampleFile(recipes[i], embedded);
+    } catch (e) {
+      it.bytes = new Uint8Array(0);
+    }
+    if (!S.isSample) return;
+    await prepareItem(it);
+    updateFrame(it);
+    setRoomStatus();
+    await nextFrame();
+  }
+  S.sampleReady = true;
+  scheduleRun(0);
+}
+
+// Packing.
+function packList() {
+  const items = S.files.filter(packable);
+  const naming = TL.planNames(items.map(it => ({
+    name: it.name, date: it.date, width: it.out.width, height: it.out.height,
+    camera: it.rec.exif ? [it.rec.exif.make, it.rec.exif.model].filter(Boolean).join(' ').replace(/^(\S+) \1 /, '$1 ') : '',
+    ext: TL.OUT_EXT[it.out.format] || (it.rec.ext === 'jpg' ? 'jpg' : it.rec.ext)
+  })), S.naming.pattern, { order: S.naming.order === 'added' ? 'added' : S.naming.order, lower: S.naming.lower, spaces: S.naming.spaces });
+  return { items, names: naming.names, unknown: naming.unknownTokens };
+}
+
+function packSummary() {
+  const list = packList();
+  const before = list.items.reduce((s, it) => s + it.size, 0);
+  const after = list.items.reduce((s, it) => s + it.out.size, 0);
+  const checked = list.items.filter(it => it.out.verify && it.out.verify.ok).length;
+  return Object.assign(list, { before, after, checked });
+}
+
+function results() {
+  const list = packList();
+  const byId = {};
+  list.items.forEach((it, i) => { byId[it.id] = list.names[i]; });
+  return S.files.map(it => ({
+    name: it.name, outName: byId[it.id] ? byId[it.id].file : '', label: it.rec ? it.rec.label : '',
+    size: it.size, outSize: it.out && !it.exclude ? it.out.size : '', width: it.rec ? it.rec.width : 0, height: it.rec ? it.rec.height : 0,
+    outWidth: it.out && !it.exclude ? it.out.width : 0, outHeight: it.out && !it.exclude ? it.out.height : 0,
+    outFormat: it.out && !it.exclude ? (it.out.lossless ? 'same pixels' : it.out.format.toUpperCase()) : (it.exclude ? 'left out' : 'not packed'),
+    outQuality: it.out && !it.exclude ? it.out.quality : null,
+    location: it.rec && it.rec.location,
+    removed: it.out && !it.exclude ? removedList(it) : [],
+    notes: (it.out && !it.exclude ? (it.out.notes || []) : [it.exclude ? 'Left out of the pack.' : (it.cannot || cannotReason(it))]).filter(Boolean)
+  }));
+}
+
+function removedList(it) {
+  const by = TL.hiddenByGroup(it.rec);
+  const out = [];
+  for (const g of TL.GROUPS) {
+    if (!by[g.id] || !by[g.id].length) continue;
+    if (g.canKeep && S.policy[g.id]) continue;
+    out.push(g.short);
+  }
+  return out;
+}
+
+async function packZip() {
+  const sum = packSummary();
+  if (!sum.items.length) return;
+  const stamp = today();
+  const entries = sum.items.map((it, i) => ({ name: sum.names[i].file, bytes: it.out.bytes }));
+  const zip = TL.makeZip(entries, stamp);
+  const name = 'travel-light-' + stampText(stamp) + '.zip';
+  download(new Blob([zip], { type: 'application/zip' }), name);
+  S.lastPack = { kind: 'zip', name, size: zip.length, count: entries.length, before: sum.before, after: sum.after, checked: sum.checked, at: Date.now() };
+  store('lastPack', { name, count: entries.length, size: zip.length });
+  renderDone(true);
+}
+
+async function packEach() {
+  const sum = packSummary();
+  if (!sum.items.length) return;
+  for (let i = 0; i < sum.items.length; i++) {
+    download(sum.items[i].out.blob, sum.names[i].file);
+    await wait(350);
+  }
+  S.lastPack = { kind: 'each', count: sum.items.length, before: sum.before, after: sum.after, checked: sum.checked, at: Date.now() };
+  renderDone(true);
+}
+
+function saveCsv() {
+  const csv = TL.toCsv(TL.reportRows(results()));
+  download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'travel-light-record-' + stampText(today()) + '.csv');
+}
+
+function saveSettingsFile() {
+  const json = TL.settingsToJson({ preset: S.preset, custom: S.custom, policy: S.policy, naming: S.naming });
+  download(new Blob([json], { type: 'application/json' }), 'travel-light-settings.json');
+}
