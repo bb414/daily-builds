@@ -68,6 +68,8 @@ const OPS = {
   csv: o => TL.toCsv(o.rows),
   reportRows: o => TL.reportRows(o.results),
   classify: o => TL.classifyPixels(fromB64(o.b64), o.w, o.h),
+  bestCrop: o => TL.bestCropFocus(Array.from(fromB64(o.b64)), o.w, o.h, o.ratio),
+  aspectId: o => TL.aspectId(o.ratio),
   fit: async o => {
     const calls = [];
     const encode = async (q, s) => { calls.push([q, s]); return { size: Math.round(1e6 * q * q * s * s) + 1000 }; };

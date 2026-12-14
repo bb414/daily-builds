@@ -27,6 +27,16 @@ function analyseItem(it) {
   }
 }
 
+// Where to frame a shaped copy: the person's choice, or the part with the most detail.
+function focusFor(it, p) {
+  if (it.focus) return it.focus;
+  if (!p.aspect || !it.gray || it.override.rotate) return undefined;
+  const key = p.aspect.join(':');
+  it.autoFocus = it.autoFocus || {};
+  if (!it.autoFocus[key]) it.autoFocus[key] = TL.bestCropFocus(it.gray.data, it.gray.w, it.gray.h, p.aspect);
+  return it.autoFocus[key];
+}
+
 function orientedSize(it) {
   let w = it.rec.width, h = it.rec.height;
   if (it.override.rotate % 180) { const t = w; w = h; h = t; }
@@ -93,6 +103,17 @@ async function prepareItem(it) {
       full.close && full.close();
     }
     const alpha = TL.classifyPixels(sc.getImageData(0, 0, sw, sh).data, sw, sh);
+    // A small grey copy, used to frame shaped copies on the detail.
+    const gs = Math.min(1, 64 / Math.max(c.width, c.height));
+    const gw = Math.max(1, Math.round(c.width * gs)), gh = Math.max(1, Math.round(c.height * gs));
+    const gcan = makeCanvas(gw, gh);
+    const gctx = gcan.getContext('2d', { willReadFrequently: true });
+    gctx.drawImage(c, 0, 0, gw, gh);
+    const px = gctx.getImageData(0, 0, gw, gh).data;
+    const gray = new Uint8Array(gw * gh);
+    for (let i = 0; i < gray.length; i++) gray[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
+    it.gray = { data: gray, w: gw, h: gh };
+    freeCanvas(gcan);
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
     // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
     // preview would make anything look flat.
@@ -212,7 +233,7 @@ async function processItem(it, gen) {
   }
   if (!it.decodeOk) { it.status = 'cannot'; it.cannot = cannotReason(it); it.out = null; return; }
   const os = orientedSize(it);
-  const plan = TL.planSize(os.w, os.h, p, it.focus);
+  const plan = TL.planSize(os.w, os.h, p, focusFor(it, p));
   const q = it.override.quality || p.quality || 0.85;
   // Anything see-through becomes white in a JPEG (canvases would make it black).
   const bg = it.rec.hasAlpha || (it.facts && it.facts.hasAlpha) ? '#ffffff' : null;
@@ -277,11 +298,28 @@ let runTimer = 0;
 function scheduleRun(delay) {
   clearTimeout(runTimer);
   S.gen++;
+  S.running = false;
   runTimer = setTimeout(runQueue, delay === undefined ? 120 : delay);
+}
+
+// Re-packs one photo after a change to just that photo, without redoing the batch.
+async function runOne(it) {
+  if (S.running) { scheduleRun(0); return; }
+  const gen = S.gen;
+  it.status = 'working';
+  updateFrame(it);
+  try { await processItem(it, gen); } catch (e) { it.status = 'cannot'; it.cannot = e.message; }
+  if (gen !== S.gen) return;
+  updateFrame(it);
+  if (it === selectedItem()) renderCompare();
+  renderBar();
+  renderTabs();
+  if (S.view === 'tray') renderTray();
 }
 
 async function runQueue() {
   const gen = S.gen;
+  S.running = true;
   const sel = selectedItem();
   const order = S.files.slice().sort((a, b) => (a === sel ? -1 : b === sel ? 1 : a.order - b.order));
   const todo = order.filter(it => it.rec && !stopProblem(it));
@@ -302,6 +340,7 @@ async function runQueue() {
     renderBar();
   }
   if (gen !== S.gen) return;
+  S.running = false;
   updateProgress(todo.length, todo.length);
   renderAll();
 }

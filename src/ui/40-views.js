@@ -199,17 +199,27 @@ async function beforeUrl(it) {
   return beforePreview.url;
 }
 
-function layoutStage() {
-  const it = selectedItem();
+function canFrame(it) {
+  return !!(it && it.decodeOk && it.out && it.out.crop);
+}
+
+function sizeStage(w, h) {
   const stage = $('stage');
-  if (!it) return;
-  const w = it.out ? it.out.width : (it.rec && it.rec.width) || 3;
-  const h = it.out ? it.out.height : (it.rec && it.rec.height) || 2;
   stage.style.aspectRatio = w + ' / ' + h;
   const wrapW = stage.parentNode.clientWidth;
   const maxH = Math.max(220, window.innerHeight * (window.innerWidth < 860 ? 0.58 : 0.6));
   const displayW = Math.min(wrapW, maxH * w / h);
   stage.style.width = Math.round(displayW) + 'px';
+}
+
+function layoutStage() {
+  const it = selectedItem();
+  const stage = $('stage');
+  if (!it) return;
+  if (S.framing && canFrame(it)) { layoutFraming(it); return; }
+  const w = it.out ? it.out.width : (it.rec && it.rec.width) || 3;
+  const h = it.out ? it.out.height : (it.rec && it.rec.height) || 2;
+  sizeStage(w, h);
   const W = stage.clientWidth, H = stage.clientHeight;
   for (const which of ['before', 'after']) {
     const layer = $('layer-' + which);
@@ -217,6 +227,27 @@ function layoutStage() {
     layer.style.backgroundSize = bg.size;
     layer.style.backgroundPosition = bg.pos[0] + 'px ' + bg.pos[1] + 'px';
   }
+}
+
+// Framing: the whole photo with the part that stays outlined, to drag where you want it.
+function layoutFraming(it) {
+  const stage = $('stage'), box = $('frame-box');
+  const os = orientedSize(it);
+  sizeStage(os.w, os.h);
+  const layer = $('layer-before');
+  layer.style.backgroundSize = stage.clientWidth + 'px ' + stage.clientHeight + 'px';
+  layer.style.backgroundPosition = '0px 0px';
+  placeFrameBox(it.out.crop, os);
+  box.hidden = false;
+  $('label-before').textContent = 'Drag the frame to choose what stays';
+}
+
+function placeFrameBox(cr, os) {
+  const box = $('frame-box');
+  box.style.left = (cr.x / os.w * 100) + '%';
+  box.style.top = (cr.y / os.h * 100) + '%';
+  box.style.width = (cr.width / os.w * 100) + '%';
+  box.style.height = (cr.height / os.h * 100) + '%';
 }
 
 async function renderCompare() {
@@ -241,15 +272,25 @@ async function renderCompare() {
     return;
   }
   msg.hidden = true;
+  const framing = S.framing && canFrame(it);
+  stage.classList.toggle('framing', framing);
+  $('frame-box').hidden = !framing;
+  $('frame-toggle').hidden = !canFrame(it);
+  $('frame-toggle').textContent = framing ? 'Done framing' : 'Choose what stays';
+  $('frame-toggle').setAttribute('aria-pressed', String(framing));
+  $('stage-hint').textContent = framing ? 'Drag the frame, or use the arrow keys, to choose what stays. The rest is cut away.' : 'Drag the line to compare. Hold the loupe over any part to see it closer.';
   const bu = it.decodeOk ? await beforeUrl(it) : null;
   if (it !== selectedItem()) return;
   before.style.backgroundImage = bu ? 'url("' + bu + '")' : '';
   after.style.backgroundImage = it.out ? 'url("' + it.out.url + '")' : (bu ? 'url("' + bu + '")' : '');
-  $('label-before').textContent = 'Original ' + fmt(it.size);
+  $('label-before').textContent = (it.out && it.out.crop ? 'Original, cut to shape ' : 'Original ') + fmt(it.size);
   $('label-after').textContent = it.out ? (it.out.lossless ? 'Packed, same pixels ' : 'Packed ') + fmt(it.out.size) : (it.status === 'working' || it.status === 'waiting' ? 'Packing…' : '');
   stage.style.setProperty('--split', S.split + '%');
   layoutStage();
 }
+
+// "Camera settings" becomes "camera settings" mid-sentence, but "GPS position" stays.
+function lowerFirst(s) { return /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s; }
 
 function photoFacts(it) {
   const dl = el('dl', { class: 'facts' });
@@ -283,6 +324,10 @@ function renderPhotoCard(it) {
   }
   card.append(photoFacts(it));
   if (it.out && it.out.reason) card.append(el('p', { class: 'reason', text: it.out.reason }));
+  if (it.out && it.out.crop) {
+    const a = TL.ASPECTS.find(x => x.id === TL.aspectId(preset().aspect));
+    card.append(el('p', { class: 'reason', text: 'Cut to ' + (a ? a.label.split(',')[0] : 'shape') + (it.focus ? ', framed where you put it.' : ', framed on the part with the most detail.') }));
+  }
   const probs = r.problems.filter(p => p.level !== 'stop' || !it.out);
   probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'info' ? ' info' : ''), text: p.text })));
   if (it.cannot && !probs.some(p => p.text === it.cannot)) card.append(el('p', { class: 'problem', text: it.cannot }));
@@ -298,7 +343,7 @@ function renderPhotoCard(it) {
     const ul = el('ul', { class: 'carries' });
     groups.forEach(g => {
       const kept = g.canKeep && S.policy[g.id];
-      ul.append(el('li', { class: kept ? 'kept' : '', text: g.short + ': ' + by[g.id].map(h => h.label.toLowerCase()).slice(0, 3).join(', ') + (by[g.id].length > 3 ? ' and more' : '') + (kept ? ' (kept)' : '') }));
+      ul.append(el('li', { class: kept ? 'kept' : '', text: g.short + ': ' + by[g.id].map(h => lowerFirst(h.label)).slice(0, 3).join(', ') + (by[g.id].length > 3 ? ' and more' : '') + (kept ? ' (kept)' : '') }));
     });
     hb.append(ul, el('button', { class: 'btn-quiet', type: 'button', text: 'See every hidden detail', onclick: () => showView('hidden') }));
   } else {
@@ -317,15 +362,15 @@ function renderPhotoCard(it) {
       const out = el('span', { text: qv + (it.override.quality ? '' : ' (preset)') });
       const range = el('input', { type: 'range', min: '40', max: '100', step: '1', value: String(qv), 'aria-label': 'Quality for this photo' });
       range.addEventListener('input', () => { out.textContent = range.value; });
-      range.addEventListener('change', () => { it.override.quality = parseInt(range.value, 10) / 100; scheduleRun(0); });
+      range.addEventListener('change', () => { it.override.quality = parseInt(range.value, 10) / 100; runOne(it); });
       ctl.append(el('div', { class: 'q-row' }, [el('span', { text: 'Quality' }), out, range]));
       if (p.maxBytes) ctl.append(el('p', { class: 'reason', text: 'With a size limit, this is the highest quality tried; it goes lower only as far as needed.' }));
     }
     const row = el('div', { class: 'card-row' });
     if (!(it.out && it.out.lossless)) {
       row.append(
-        el('button', { class: 'btn-line', type: 'button', text: 'Turn left', onclick: () => { it.override.rotate = (it.override.rotate + 270) % 360; scheduleRun(0); } }),
-        el('button', { class: 'btn-line', type: 'button', text: 'Turn right', onclick: () => { it.override.rotate = (it.override.rotate + 90) % 360; scheduleRun(0); } })
+        el('button', { class: 'btn-line', type: 'button', text: 'Turn left', onclick: () => { it.override.rotate = (it.override.rotate + 270) % 360; it.focus = null; runOne(it); } }),
+        el('button', { class: 'btn-line', type: 'button', text: 'Turn right', onclick: () => { it.override.rotate = (it.override.rotate + 90) % 360; it.focus = null; runOne(it); } })
       );
     }
     const cb = el('input', { type: 'checkbox', id: 'leave-out' });
@@ -551,8 +596,11 @@ function syncAdjust() {
   $('c-q-out').textContent = Math.round((p.quality || 0.85) * 100) + (S.custom.quality ? '' : ' (preset)');
   $('c-limit').value = p.limitMB || 0;
   $('c-format').value = p.format === 'keep' ? 'jpeg' : p.format;
+  const sel = $('c-aspect');
+  if (!sel.options.length) TL.ASPECTS.forEach(a => sel.append(el('option', { value: a.id, text: a.label })));
+  sel.value = TL.aspectId(p.aspect);
   const lossless = !!base.lossless;
-  ['c-long', 'c-quality', 'c-limit', 'c-format'].forEach(id => { $(id).disabled = lossless; });
+  ['c-long', 'c-quality', 'c-limit', 'c-format', 'c-aspect'].forEach(id => { $(id).disabled = lossless; });
 }
 
 function renderNames() {

@@ -284,6 +284,22 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(where['location'], {'lat': 50.84117, 'lon': -0.14561})
         self.assertEqual([h for h in where['hidden'] if h['group'] == 'when'], [])
 
+    def test_shapes_are_framed_on_the_detail(self):
+        # Busy detail on the right of a wide picture: a square cut should move right.
+        from PIL import ImageDraw
+        im = Image.new('RGB', (400, 200), (120, 120, 120))
+        d = ImageDraw.Draw(im)
+        for x in range(300, 400, 20):
+            for y in range(0, 200, 20):
+                d.rectangle([x, y, x + 9, y + 9], fill=(255, 255, 255))
+        f = I.detail_focus(im, [1, 1])
+        self.assertGreater(f['x'], 0.6)
+        self.assertEqual(f['y'], 0.5)
+        flat = I.detail_focus(Image.new('RGB', (400, 200), (90, 90, 90)), [1, 1])
+        self.assertEqual(flat, {'x': 0.5, 'y': 0.5})
+        out = self.pack('IMG_4127.JPG', 'email', custom={'aspect': [1, 1]})
+        self.assertEqual(self.opened(out).size, (1210, 1210))
+
     def test_camera_raw_from_its_preview(self):
         import rawfiles
         dng = rawfiles.dng_with_preview()
@@ -392,6 +408,10 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(self.run_cli('pack', SAMPLES).returncode, 2)
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--keep', 'pictures').returncode, 2)
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--quality', '0').returncode, 2)
+        square = self.tmp / 'square'
+        self.ok('pack', SAMPLES / 'IMG_4152.JPG', '--out', square, '--aspect', '1:1', '--focus', '0.2,0.5')
+        self.assertEqual(Image.open(square / 'IMG_4152.jpg').size, (1210, 1210))
+        self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--focus', '1.5,0').returncode, 2)
 
     def test_strip_matches_the_app(self):
         out = self.tmp / 'clean'

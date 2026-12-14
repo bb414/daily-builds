@@ -113,7 +113,7 @@ function wireStage() {
   let held = false;
   const showLoupe = e => {
     const it = selectedItem();
-    if (!S.loupe || dragging || !it || !it.out || !it.decodeOk) { loupe.classList.remove('on'); return; }
+    if (!S.loupe || dragging || S.framing || !it || !it.out || !it.decodeOk) { loupe.classList.remove('on'); return; }
     const p = fromEvent(e);
     if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) { loupe.classList.remove('on'); return; }
     const L = S.loupeLevel;
@@ -149,8 +149,65 @@ function wireStage() {
   });
   $('loupe-level').addEventListener('change', e => { S.loupeLevel = parseInt(e.target.value, 10) || 2; });
   setSplit(S.split);
+  wireFraming(stage);
   let rt = 0;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layoutStage(); drawMarker(); }, 80); });
+}
+
+function wireFraming(stage) {
+  const box = $('frame-box');
+  let drag = null, keyTimer = 0;
+  const clampMove = (it, cr, x, y) => {
+    const os = orientedSize(it);
+    return { x: Math.max(0, Math.min(os.w - cr.width, x)), y: Math.max(0, Math.min(os.h - cr.height, y)) };
+  };
+  const commit = (it, cr, at) => {
+    const os = orientedSize(it);
+    it.focus = { x: (at.x + cr.width / 2) / os.w, y: (at.y + cr.height / 2) / os.h };
+    runOne(it);
+  };
+  $('frame-toggle').addEventListener('click', () => {
+    S.framing = !S.framing;
+    $('loupe').classList.remove('on');
+    renderCompare();
+    if (S.framing) box.focus({ preventScroll: true });
+  });
+  box.addEventListener('pointerdown', e => {
+    const it = selectedItem();
+    if (!canFrame(it)) return;
+    drag = { x: e.clientX, y: e.clientY, cr: Object.assign({}, it.out.crop), at: { x: it.out.crop.x, y: it.out.crop.y } };
+    box.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const it = selectedItem(), os = orientedSize(it), r = stage.getBoundingClientRect();
+    drag.at = clampMove(it, drag.cr, drag.cr.x + (e.clientX - drag.x) / r.width * os.w, drag.cr.y + (e.clientY - drag.y) / r.height * os.h);
+    placeFrameBox(Object.assign({}, drag.cr, drag.at), os);
+  });
+  const end = () => {
+    if (!drag) return;
+    const it = selectedItem(), d = drag;
+    drag = null;
+    if (d.at.x !== d.cr.x || d.at.y !== d.cr.y) commit(it, d.cr, d.at);
+  };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  box.addEventListener('keydown', e => {
+    const it = selectedItem();
+    if (!canFrame(it)) return;
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!k) { if (e.key === 'Escape' || e.key === 'Enter') { S.framing = false; renderCompare(); $('frame-toggle').focus(); } return; }
+    e.preventDefault();
+    const os = orientedSize(it), cr = it.out.crop;
+    const step = (e.shiftKey ? 0.1 : 0.02);
+    const at = clampMove(it, cr, cr.x + k[0] * step * os.w, cr.y + k[1] * step * os.h);
+    it.out.crop = Object.assign({}, cr, at);
+    placeFrameBox(it.out.crop, os);
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => commit(it, cr, at), 300);
+  });
 }
 
 function wireTabs() {
@@ -203,12 +260,14 @@ function wireTray() {
     if (!isNaN(lim) && lim !== (base.limitMB || 0)) c.limitMB = Math.max(0, lim);
     const f = $('c-format').value;
     if (f !== base.format) c.format = f;
+    const shape = TL.ASPECTS.find(a => a.id === $('c-aspect').value);
+    if (shape && shape.id !== TL.aspectId(base.aspect)) c.aspect = shape.ratio ? shape.ratio.slice() : null;
     S.custom = c;
     saveSettingsLocally();
     syncAdjust();
     scheduleRun(250);
   };
-  ['c-long', 'c-limit', 'c-format'].forEach(id => $(id).addEventListener('change', custom));
+  ['c-long', 'c-limit', 'c-format', 'c-aspect'].forEach(id => $(id).addEventListener('change', custom));
   $('c-quality').addEventListener('input', () => { $('c-q-out').textContent = $('c-quality').value; });
   $('c-quality').addEventListener('change', custom);
   $('c-reset').addEventListener('click', () => { S.custom = {}; saveSettingsLocally(); syncAdjust(); scheduleRun(0); });

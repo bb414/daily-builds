@@ -178,6 +178,29 @@ class AppTest(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_framing_a_shaped_copy(self):
+        ctx, page = self.open()
+        try:
+            self.wait_packed(page)
+            page.select_option("#bar-preset", "social")
+            page.wait_for_timeout(300)
+            page.wait_for_function(PACKED, timeout=120000)
+            page.evaluate("window.TravelLightApp.selectItem(window.TravelLightApp.state.files[1].id)")
+            page.click("#frame-toggle")
+            crop = page.evaluate("window.TravelLightApp.state.files[1].out.crop")
+            self.assertEqual((crop["width"], crop["height"]), (2419, 3024))
+            page.focus("#frame-box")
+            for _ in range(5):
+                page.keyboard.press("ArrowRight")
+            page.wait_for_function("window.TravelLightApp.state.files[1].focus && window.TravelLightApp.state.files[1].status === 'done'", timeout=30000)
+            moved = page.evaluate("window.TravelLightApp.state.files[1].out.crop")
+            self.assertGreater(moved["x"], crop["x"])
+            self.assertEqual((page.evaluate("window.TravelLightApp.state.files[1].out.width"), page.evaluate("window.TravelLightApp.state.files[1].out.height")), (1080, 1350))
+            self.assertIn("framed where you put it", page.inner_text("#photo-card"))
+            self.assertEqual(page.problems, [])
+        finally:
+            ctx.close()
+
     def test_works_inside_a_frame(self):
         host = pathlib.Path(self.tmp.name) / "host.html"
         host.write_text('<!doctype html><title>host</title><iframe id="f" src="%s" style="width:1100px;height:800px"></iframe>' % APP)

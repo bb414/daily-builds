@@ -262,6 +262,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .loupe.on { display: block; }
 .loupe-in { position: absolute; inset: 0; background-repeat: no-repeat; }
 .loupe-zoom { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-family: var(--cond); font-weight: 600; font-size: 13px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.frame-box {
+  position: absolute; z-index: 2; cursor: move; touch-action: none;
+  border: 2px solid #fff; box-shadow: 0 0 0 100vmax rgba(10, 14, 18, 0.58), 3px 4px 8px rgba(var(--shade), 0.5);
+}
+.frame-box[hidden] { display: none; }
+.frame-box .thirds {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.45) calc(33.33% - 0.5px) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.45) calc(66.66% - 0.5px) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)),
+    linear-gradient(180deg, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.45) calc(33.33% - 0.5px) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.45) calc(66.66% - 0.5px) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px));
+}
+.frame-box:focus-visible { outline: 3px solid #2f8f9a; outline-offset: 3px; }
+.stage.framing .layer.after, .stage.framing .split, .stage.framing .stage-label.right { display: none; }
 .stage-msg {
   position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center;
   color: var(--film-ink); background: #15191c; font-size: 16px; line-height: 1.45;
@@ -635,11 +648,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
             <div class="stage-label right" id="label-after">Packed</div>
             <div class="split" id="split" role="slider" tabindex="0" aria-label="Move the line between original and packed copy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span class="split-grip" aria-hidden="true"></span></div>
             <div class="loupe" id="loupe" aria-hidden="true"><div class="loupe-in before" id="loupe-before"></div><div class="loupe-in after" id="loupe-after"></div><span class="loupe-zoom" id="loupe-zoom"></span></div>
+            <div class="frame-box" id="frame-box" tabindex="0" role="group" aria-label="Frame: drag it, or use the arrow keys, to choose what stays in the packed copy" hidden><span class="thirds" aria-hidden="true"></span></div>
             <div class="stage-msg" id="stage-msg" hidden></div>
           </div>
           <div class="stage-foot">
             <span class="hint" id="stage-hint">Drag the line to compare. Hold the loupe over any part to see it closer.</span>
             <span class="zoom-tools">
+              <button class="btn-line" id="frame-toggle" type="button" hidden>Choose what stays</button>
               <button class="btn-quiet" id="loupe-toggle" type="button" aria-pressed="true">Loupe on</button>
               <select id="loupe-level" aria-label="Loupe magnification"><option value="1">Loupe 1:1</option><option value="2" selected>Loupe 2:1</option><option value="4">Loupe 4:1</option></select>
             </span>
@@ -676,6 +691,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
               <label>Quality <span class="unit" id="c-q-out"></span><input id="c-quality" type="range" min="40" max="100" step="1"></label>
               <label>Size limit per photo <span class="unit">MB, 0 for none</span><input id="c-limit" type="number" min="0" max="500" step="0.1" inputmode="decimal"></label>
               <label>Format <select id="c-format"><option value="jpeg">JPEG</option><option value="webp">WebP</option><option value="png">PNG</option></select></label>
+              <label>Shape <span class="unit">cut to a shape, framed on the detail</span><select id="c-aspect"></select></label>
             </div>
             <button class="btn-quiet" id="c-reset" type="button">Back to the preset</button>
           </details>
@@ -2757,6 +2773,56 @@ function planSize(w, h, preset, focus) {
   return out;
 }
 
+// Shapes a packed copy can be cut to. "Keep" leaves the photo's own shape.
+const ASPECTS = [
+  { id: 'keep', label: 'Keep its shape', ratio: null },
+  { id: '4:5', label: '4:5, tall post', ratio: [4, 5] },
+  { id: '1:1', label: '1:1, square', ratio: [1, 1] },
+  { id: '16:9', label: '16:9, wide banner', ratio: [16, 9] },
+  { id: '3:2', label: '3:2, classic print', ratio: [3, 2] },
+  { id: '9:16', label: '9:16, story', ratio: [9, 16] }
+];
+
+function aspectId(ratio) {
+  if (!ratio) return 'keep';
+  const a = ASPECTS.find(x => x.ratio && x.ratio[0] === ratio[0] && x.ratio[1] === ratio[1]);
+  return a ? a.id : 'keep';
+}
+
+// Where to cut a shape from a picture so the most detail stays in: slides the window
+// along the long side over a small greyscale copy, scoring edges (|dx| + |dy|) with a
+// gentle pull towards the middle. Returns the focus as fractions of width and height.
+function bestCropFocus(gray, w, h, ratio) {
+  const a = ratio[0] / ratio[1];
+  const centre = { x: 0.5, y: 0.5 };
+  if (!w || !h) return centre;
+  const horiz = w / h > a;
+  const win = horiz ? Math.round(h * a) : Math.round(w / a);
+  const len = horiz ? w : h;
+  if (win >= len) return centre;
+  const line = new Array(len).fill(0);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const e = (x + 1 < w ? Math.abs(gray[i + 1] - gray[i]) : 0) + (y + 1 < h ? Math.abs(gray[i + w] - gray[i]) : 0);
+      line[horiz ? x : y] += e;
+    }
+  }
+  let sum = 0;
+  for (let i = 0; i < win; i++) sum += line[i];
+  const slack = len - win;
+  let best = -1, bestAt = 0;
+  for (let at = 0; at <= slack; at++) {
+    if (at > 0) sum += line[at + win - 1] - line[at - 1];
+    // A pull of up to 15% towards the middle, so flat pictures stay centred.
+    const off = Math.abs(at - slack / 2) / (slack / 2);
+    const score = sum * (1 - 0.15 * off);
+    if (score > best + 1e-9) { best = score; bestAt = at; }
+  }
+  const f = Math.round((bestAt + win / 2) / len * 1000) / 1000;
+  return horiz ? { x: f, y: 0.5 } : { x: 0.5, y: f };
+}
+
 // Pixels to facts: transparency, and whether it is a photo or flat artwork/screenshot.
 function classifyPixels(rgba, w, h) {
   let transparent = 0, flat = 0, pairs = 0;
@@ -2987,6 +3053,8 @@ function settingsFromJson(text) {
   if (c.quality !== undefined) custom.quality = Math.max(0.3, Math.min(1, parseFloat(c.quality) || 0.82));
   if (c.limitMB !== undefined) custom.limitMB = Math.max(0, Math.min(500, parseFloat(c.limitMB) || 0));
   if (c.format !== undefined && ['jpeg', 'webp', 'png'].indexOf(c.format) >= 0) custom.format = c.format;
+  if (c.aspect === null) custom.aspect = null;
+  else if (Array.isArray(c.aspect)) { const a = ASPECTS.find(x => x.ratio && x.ratio[0] === c.aspect[0] && x.ratio[1] === c.aspect[1]); if (a) custom.aspect = a.ratio.slice(); }
   const n = o.naming || {};
   const naming = {
     pattern: typeof n.pattern === 'string' && n.pattern.length < 200 ? n.pattern : '{name}',
@@ -3217,7 +3285,7 @@ const TravelLight = {
   // writing
   buildTiff, exifApp1, exifSpecFromFields, keptExifSpec, stripBytes, verifyOutput, pngChunk,
   // planning
-  PRESETS, resolvePreset, limitToBytes, planSize, classifyPixels, chooseFormat, fitToBytes,
+  PRESETS, ASPECTS, aspectId, bestCropFocus, resolvePreset, limitToBytes, planSize, classifyPixels, chooseFormat, fitToBytes,
   safeName, planNames, OUT_EXT,
   // outputs
   makeZip, toCsv, reportRows, settingsToJson, settingsFromJson,
@@ -3810,6 +3878,16 @@ function analyseItem(it) {
   }
 }
 
+// Where to frame a shaped copy: the person's choice, or the part with the most detail.
+function focusFor(it, p) {
+  if (it.focus) return it.focus;
+  if (!p.aspect || !it.gray || it.override.rotate) return undefined;
+  const key = p.aspect.join(':');
+  it.autoFocus = it.autoFocus || {};
+  if (!it.autoFocus[key]) it.autoFocus[key] = TL.bestCropFocus(it.gray.data, it.gray.w, it.gray.h, p.aspect);
+  return it.autoFocus[key];
+}
+
 function orientedSize(it) {
   let w = it.rec.width, h = it.rec.height;
   if (it.override.rotate % 180) { const t = w; w = h; h = t; }
@@ -3876,6 +3954,17 @@ async function prepareItem(it) {
       full.close && full.close();
     }
     const alpha = TL.classifyPixels(sc.getImageData(0, 0, sw, sh).data, sw, sh);
+    // A small grey copy, used to frame shaped copies on the detail.
+    const gs = Math.min(1, 64 / Math.max(c.width, c.height));
+    const gw = Math.max(1, Math.round(c.width * gs)), gh = Math.max(1, Math.round(c.height * gs));
+    const gcan = makeCanvas(gw, gh);
+    const gctx = gcan.getContext('2d', { willReadFrequently: true });
+    gctx.drawImage(c, 0, 0, gw, gh);
+    const px = gctx.getImageData(0, 0, gw, gh).data;
+    const gray = new Uint8Array(gw * gh);
+    for (let i = 0; i < gray.length; i++) gray[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
+    it.gray = { data: gray, w: gw, h: gh };
+    freeCanvas(gcan);
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
     // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
     // preview would make anything look flat.
@@ -3995,7 +4084,7 @@ async function processItem(it, gen) {
   }
   if (!it.decodeOk) { it.status = 'cannot'; it.cannot = cannotReason(it); it.out = null; return; }
   const os = orientedSize(it);
-  const plan = TL.planSize(os.w, os.h, p, it.focus);
+  const plan = TL.planSize(os.w, os.h, p, focusFor(it, p));
   const q = it.override.quality || p.quality || 0.85;
   // Anything see-through becomes white in a JPEG (canvases would make it black).
   const bg = it.rec.hasAlpha || (it.facts && it.facts.hasAlpha) ? '#ffffff' : null;
@@ -4060,11 +4149,28 @@ let runTimer = 0;
 function scheduleRun(delay) {
   clearTimeout(runTimer);
   S.gen++;
+  S.running = false;
   runTimer = setTimeout(runQueue, delay === undefined ? 120 : delay);
+}
+
+// Re-packs one photo after a change to just that photo, without redoing the batch.
+async function runOne(it) {
+  if (S.running) { scheduleRun(0); return; }
+  const gen = S.gen;
+  it.status = 'working';
+  updateFrame(it);
+  try { await processItem(it, gen); } catch (e) { it.status = 'cannot'; it.cannot = e.message; }
+  if (gen !== S.gen) return;
+  updateFrame(it);
+  if (it === selectedItem()) renderCompare();
+  renderBar();
+  renderTabs();
+  if (S.view === 'tray') renderTray();
 }
 
 async function runQueue() {
   const gen = S.gen;
+  S.running = true;
   const sel = selectedItem();
   const order = S.files.slice().sort((a, b) => (a === sel ? -1 : b === sel ? 1 : a.order - b.order));
   const todo = order.filter(it => it.rec && !stopProblem(it));
@@ -4085,6 +4191,7 @@ async function runQueue() {
     renderBar();
   }
   if (gen !== S.gen) return;
+  S.running = false;
   updateProgress(todo.length, todo.length);
   renderAll();
 }
@@ -4443,17 +4550,27 @@ async function beforeUrl(it) {
   return beforePreview.url;
 }
 
-function layoutStage() {
-  const it = selectedItem();
+function canFrame(it) {
+  return !!(it && it.decodeOk && it.out && it.out.crop);
+}
+
+function sizeStage(w, h) {
   const stage = $('stage');
-  if (!it) return;
-  const w = it.out ? it.out.width : (it.rec && it.rec.width) || 3;
-  const h = it.out ? it.out.height : (it.rec && it.rec.height) || 2;
   stage.style.aspectRatio = w + ' / ' + h;
   const wrapW = stage.parentNode.clientWidth;
   const maxH = Math.max(220, window.innerHeight * (window.innerWidth < 860 ? 0.58 : 0.6));
   const displayW = Math.min(wrapW, maxH * w / h);
   stage.style.width = Math.round(displayW) + 'px';
+}
+
+function layoutStage() {
+  const it = selectedItem();
+  const stage = $('stage');
+  if (!it) return;
+  if (S.framing && canFrame(it)) { layoutFraming(it); return; }
+  const w = it.out ? it.out.width : (it.rec && it.rec.width) || 3;
+  const h = it.out ? it.out.height : (it.rec && it.rec.height) || 2;
+  sizeStage(w, h);
   const W = stage.clientWidth, H = stage.clientHeight;
   for (const which of ['before', 'after']) {
     const layer = $('layer-' + which);
@@ -4461,6 +4578,27 @@ function layoutStage() {
     layer.style.backgroundSize = bg.size;
     layer.style.backgroundPosition = bg.pos[0] + 'px ' + bg.pos[1] + 'px';
   }
+}
+
+// Framing: the whole photo with the part that stays outlined, to drag where you want it.
+function layoutFraming(it) {
+  const stage = $('stage'), box = $('frame-box');
+  const os = orientedSize(it);
+  sizeStage(os.w, os.h);
+  const layer = $('layer-before');
+  layer.style.backgroundSize = stage.clientWidth + 'px ' + stage.clientHeight + 'px';
+  layer.style.backgroundPosition = '0px 0px';
+  placeFrameBox(it.out.crop, os);
+  box.hidden = false;
+  $('label-before').textContent = 'Drag the frame to choose what stays';
+}
+
+function placeFrameBox(cr, os) {
+  const box = $('frame-box');
+  box.style.left = (cr.x / os.w * 100) + '%';
+  box.style.top = (cr.y / os.h * 100) + '%';
+  box.style.width = (cr.width / os.w * 100) + '%';
+  box.style.height = (cr.height / os.h * 100) + '%';
 }
 
 async function renderCompare() {
@@ -4485,15 +4623,25 @@ async function renderCompare() {
     return;
   }
   msg.hidden = true;
+  const framing = S.framing && canFrame(it);
+  stage.classList.toggle('framing', framing);
+  $('frame-box').hidden = !framing;
+  $('frame-toggle').hidden = !canFrame(it);
+  $('frame-toggle').textContent = framing ? 'Done framing' : 'Choose what stays';
+  $('frame-toggle').setAttribute('aria-pressed', String(framing));
+  $('stage-hint').textContent = framing ? 'Drag the frame, or use the arrow keys, to choose what stays. The rest is cut away.' : 'Drag the line to compare. Hold the loupe over any part to see it closer.';
   const bu = it.decodeOk ? await beforeUrl(it) : null;
   if (it !== selectedItem()) return;
   before.style.backgroundImage = bu ? 'url("' + bu + '")' : '';
   after.style.backgroundImage = it.out ? 'url("' + it.out.url + '")' : (bu ? 'url("' + bu + '")' : '');
-  $('label-before').textContent = 'Original ' + fmt(it.size);
+  $('label-before').textContent = (it.out && it.out.crop ? 'Original, cut to shape ' : 'Original ') + fmt(it.size);
   $('label-after').textContent = it.out ? (it.out.lossless ? 'Packed, same pixels ' : 'Packed ') + fmt(it.out.size) : (it.status === 'working' || it.status === 'waiting' ? 'Packing…' : '');
   stage.style.setProperty('--split', S.split + '%');
   layoutStage();
 }
+
+// "Camera settings" becomes "camera settings" mid-sentence, but "GPS position" stays.
+function lowerFirst(s) { return /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s; }
 
 function photoFacts(it) {
   const dl = el('dl', { class: 'facts' });
@@ -4527,6 +4675,10 @@ function renderPhotoCard(it) {
   }
   card.append(photoFacts(it));
   if (it.out && it.out.reason) card.append(el('p', { class: 'reason', text: it.out.reason }));
+  if (it.out && it.out.crop) {
+    const a = TL.ASPECTS.find(x => x.id === TL.aspectId(preset().aspect));
+    card.append(el('p', { class: 'reason', text: 'Cut to ' + (a ? a.label.split(',')[0] : 'shape') + (it.focus ? ', framed where you put it.' : ', framed on the part with the most detail.') }));
+  }
   const probs = r.problems.filter(p => p.level !== 'stop' || !it.out);
   probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'info' ? ' info' : ''), text: p.text })));
   if (it.cannot && !probs.some(p => p.text === it.cannot)) card.append(el('p', { class: 'problem', text: it.cannot }));
@@ -4542,7 +4694,7 @@ function renderPhotoCard(it) {
     const ul = el('ul', { class: 'carries' });
     groups.forEach(g => {
       const kept = g.canKeep && S.policy[g.id];
-      ul.append(el('li', { class: kept ? 'kept' : '', text: g.short + ': ' + by[g.id].map(h => h.label.toLowerCase()).slice(0, 3).join(', ') + (by[g.id].length > 3 ? ' and more' : '') + (kept ? ' (kept)' : '') }));
+      ul.append(el('li', { class: kept ? 'kept' : '', text: g.short + ': ' + by[g.id].map(h => lowerFirst(h.label)).slice(0, 3).join(', ') + (by[g.id].length > 3 ? ' and more' : '') + (kept ? ' (kept)' : '') }));
     });
     hb.append(ul, el('button', { class: 'btn-quiet', type: 'button', text: 'See every hidden detail', onclick: () => showView('hidden') }));
   } else {
@@ -4561,15 +4713,15 @@ function renderPhotoCard(it) {
       const out = el('span', { text: qv + (it.override.quality ? '' : ' (preset)') });
       const range = el('input', { type: 'range', min: '40', max: '100', step: '1', value: String(qv), 'aria-label': 'Quality for this photo' });
       range.addEventListener('input', () => { out.textContent = range.value; });
-      range.addEventListener('change', () => { it.override.quality = parseInt(range.value, 10) / 100; scheduleRun(0); });
+      range.addEventListener('change', () => { it.override.quality = parseInt(range.value, 10) / 100; runOne(it); });
       ctl.append(el('div', { class: 'q-row' }, [el('span', { text: 'Quality' }), out, range]));
       if (p.maxBytes) ctl.append(el('p', { class: 'reason', text: 'With a size limit, this is the highest quality tried; it goes lower only as far as needed.' }));
     }
     const row = el('div', { class: 'card-row' });
     if (!(it.out && it.out.lossless)) {
       row.append(
-        el('button', { class: 'btn-line', type: 'button', text: 'Turn left', onclick: () => { it.override.rotate = (it.override.rotate + 270) % 360; scheduleRun(0); } }),
-        el('button', { class: 'btn-line', type: 'button', text: 'Turn right', onclick: () => { it.override.rotate = (it.override.rotate + 90) % 360; scheduleRun(0); } })
+        el('button', { class: 'btn-line', type: 'button', text: 'Turn left', onclick: () => { it.override.rotate = (it.override.rotate + 270) % 360; it.focus = null; runOne(it); } }),
+        el('button', { class: 'btn-line', type: 'button', text: 'Turn right', onclick: () => { it.override.rotate = (it.override.rotate + 90) % 360; it.focus = null; runOne(it); } })
       );
     }
     const cb = el('input', { type: 'checkbox', id: 'leave-out' });
@@ -4795,8 +4947,11 @@ function syncAdjust() {
   $('c-q-out').textContent = Math.round((p.quality || 0.85) * 100) + (S.custom.quality ? '' : ' (preset)');
   $('c-limit').value = p.limitMB || 0;
   $('c-format').value = p.format === 'keep' ? 'jpeg' : p.format;
+  const sel = $('c-aspect');
+  if (!sel.options.length) TL.ASPECTS.forEach(a => sel.append(el('option', { value: a.id, text: a.label })));
+  sel.value = TL.aspectId(p.aspect);
   const lossless = !!base.lossless;
-  ['c-long', 'c-quality', 'c-limit', 'c-format'].forEach(id => { $(id).disabled = lossless; });
+  ['c-long', 'c-quality', 'c-limit', 'c-format', 'c-aspect'].forEach(id => { $(id).disabled = lossless; });
 }
 
 function renderNames() {
@@ -5040,7 +5195,7 @@ function wireStage() {
   let held = false;
   const showLoupe = e => {
     const it = selectedItem();
-    if (!S.loupe || dragging || !it || !it.out || !it.decodeOk) { loupe.classList.remove('on'); return; }
+    if (!S.loupe || dragging || S.framing || !it || !it.out || !it.decodeOk) { loupe.classList.remove('on'); return; }
     const p = fromEvent(e);
     if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) { loupe.classList.remove('on'); return; }
     const L = S.loupeLevel;
@@ -5076,8 +5231,65 @@ function wireStage() {
   });
   $('loupe-level').addEventListener('change', e => { S.loupeLevel = parseInt(e.target.value, 10) || 2; });
   setSplit(S.split);
+  wireFraming(stage);
   let rt = 0;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layoutStage(); drawMarker(); }, 80); });
+}
+
+function wireFraming(stage) {
+  const box = $('frame-box');
+  let drag = null, keyTimer = 0;
+  const clampMove = (it, cr, x, y) => {
+    const os = orientedSize(it);
+    return { x: Math.max(0, Math.min(os.w - cr.width, x)), y: Math.max(0, Math.min(os.h - cr.height, y)) };
+  };
+  const commit = (it, cr, at) => {
+    const os = orientedSize(it);
+    it.focus = { x: (at.x + cr.width / 2) / os.w, y: (at.y + cr.height / 2) / os.h };
+    runOne(it);
+  };
+  $('frame-toggle').addEventListener('click', () => {
+    S.framing = !S.framing;
+    $('loupe').classList.remove('on');
+    renderCompare();
+    if (S.framing) box.focus({ preventScroll: true });
+  });
+  box.addEventListener('pointerdown', e => {
+    const it = selectedItem();
+    if (!canFrame(it)) return;
+    drag = { x: e.clientX, y: e.clientY, cr: Object.assign({}, it.out.crop), at: { x: it.out.crop.x, y: it.out.crop.y } };
+    box.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const it = selectedItem(), os = orientedSize(it), r = stage.getBoundingClientRect();
+    drag.at = clampMove(it, drag.cr, drag.cr.x + (e.clientX - drag.x) / r.width * os.w, drag.cr.y + (e.clientY - drag.y) / r.height * os.h);
+    placeFrameBox(Object.assign({}, drag.cr, drag.at), os);
+  });
+  const end = () => {
+    if (!drag) return;
+    const it = selectedItem(), d = drag;
+    drag = null;
+    if (d.at.x !== d.cr.x || d.at.y !== d.cr.y) commit(it, d.cr, d.at);
+  };
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  box.addEventListener('keydown', e => {
+    const it = selectedItem();
+    if (!canFrame(it)) return;
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!k) { if (e.key === 'Escape' || e.key === 'Enter') { S.framing = false; renderCompare(); $('frame-toggle').focus(); } return; }
+    e.preventDefault();
+    const os = orientedSize(it), cr = it.out.crop;
+    const step = (e.shiftKey ? 0.1 : 0.02);
+    const at = clampMove(it, cr, cr.x + k[0] * step * os.w, cr.y + k[1] * step * os.h);
+    it.out.crop = Object.assign({}, cr, at);
+    placeFrameBox(it.out.crop, os);
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => commit(it, cr, at), 300);
+  });
 }
 
 function wireTabs() {
@@ -5130,12 +5342,14 @@ function wireTray() {
     if (!isNaN(lim) && lim !== (base.limitMB || 0)) c.limitMB = Math.max(0, lim);
     const f = $('c-format').value;
     if (f !== base.format) c.format = f;
+    const shape = TL.ASPECTS.find(a => a.id === $('c-aspect').value);
+    if (shape && shape.id !== TL.aspectId(base.aspect)) c.aspect = shape.ratio ? shape.ratio.slice() : null;
     S.custom = c;
     saveSettingsLocally();
     syncAdjust();
     scheduleRun(250);
   };
-  ['c-long', 'c-limit', 'c-format'].forEach(id => $(id).addEventListener('change', custom));
+  ['c-long', 'c-limit', 'c-format', 'c-aspect'].forEach(id => $(id).addEventListener('change', custom));
   $('c-quality').addEventListener('input', () => { $('c-q-out').textContent = $('c-quality').value; });
   $('c-quality').addEventListener('change', custom);
   $('c-reset').addEventListener('click', () => { S.custom = {}; saveSettingsLocally(); syncAdjust(); scheduleRun(0); });

@@ -246,6 +246,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .loupe.on { display: block; }
 .loupe-in { position: absolute; inset: 0; background-repeat: no-repeat; }
 .loupe-zoom { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-family: var(--cond); font-weight: 600; font-size: 13px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.frame-box {
+  position: absolute; z-index: 2; cursor: move; touch-action: none;
+  border: 2px solid #fff; box-shadow: 0 0 0 100vmax rgba(10, 14, 18, 0.58), 3px 4px 8px rgba(var(--shade), 0.5);
+}
+.frame-box[hidden] { display: none; }
+.frame-box .thirds {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.45) calc(33.33% - 0.5px) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.45) calc(66.66% - 0.5px) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)),
+    linear-gradient(180deg, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.45) calc(33.33% - 0.5px) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.45) calc(66.66% - 0.5px) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px));
+}
+.frame-box:focus-visible { outline: 3px solid #2f8f9a; outline-offset: 3px; }
+.stage.framing .layer.after, .stage.framing .split, .stage.framing .stage-label.right { display: none; }
 .stage-msg {
   position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center;
   color: var(--film-ink); background: #15191c; font-size: 16px; line-height: 1.45;

@@ -117,6 +117,16 @@ def picture_facts(img, rec):
     return facts
 
 
+def detail_focus(img, ratio):
+    """Where to cut a shape so the most detail stays in: the model's best_crop_focus on a
+    small grey copy (at most 64 pixels a side), as the app does."""
+    w, h = img.size
+    s = min(1, 320 / max(w, h)) * min(1, 64 / max(1, M.js_round(max(w, h) * min(1, 320 / max(w, h)))))
+    gw, gh = max(1, M.js_round(w * s)), max(1, M.js_round(h * s))
+    grey = img.convert('RGB').resize((gw, gh), Image.BILINEAR).convert('L')
+    return M.best_crop_focus(list(grey.tobytes()), gw, gh, ratio)
+
+
 def _render(img, plan, scale):
     ow, oh = max(1, M.js_round(plan['width'] * scale)), max(1, M.js_round(plan['height'] * scale))
     c = plan['crop']
@@ -188,6 +198,8 @@ def pack_picture(data, rec, preset, policy=None, focus=None):
                      lossless=True, reason=choice['reason'], notes=res['notes'], scale=1,
                      fits=not preset['maxBytes'] or len(res['bytes']) <= preset['maxBytes'])
 
+    if focus is None and preset.get('aspect'):
+        focus = detail_focus(img, preset['aspect'])
     plan = M.plan_size(img.width, img.height, preset, focus)
     q = preset.get('quality') or 0.85
     cache = {}

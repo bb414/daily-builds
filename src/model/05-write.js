@@ -341,6 +341,56 @@ function planSize(w, h, preset, focus) {
   return out;
 }
 
+// Shapes a packed copy can be cut to. "Keep" leaves the photo's own shape.
+const ASPECTS = [
+  { id: 'keep', label: 'Keep its shape', ratio: null },
+  { id: '4:5', label: '4:5, tall post', ratio: [4, 5] },
+  { id: '1:1', label: '1:1, square', ratio: [1, 1] },
+  { id: '16:9', label: '16:9, wide banner', ratio: [16, 9] },
+  { id: '3:2', label: '3:2, classic print', ratio: [3, 2] },
+  { id: '9:16', label: '9:16, story', ratio: [9, 16] }
+];
+
+function aspectId(ratio) {
+  if (!ratio) return 'keep';
+  const a = ASPECTS.find(x => x.ratio && x.ratio[0] === ratio[0] && x.ratio[1] === ratio[1]);
+  return a ? a.id : 'keep';
+}
+
+// Where to cut a shape from a picture so the most detail stays in: slides the window
+// along the long side over a small greyscale copy, scoring edges (|dx| + |dy|) with a
+// gentle pull towards the middle. Returns the focus as fractions of width and height.
+function bestCropFocus(gray, w, h, ratio) {
+  const a = ratio[0] / ratio[1];
+  const centre = { x: 0.5, y: 0.5 };
+  if (!w || !h) return centre;
+  const horiz = w / h > a;
+  const win = horiz ? Math.round(h * a) : Math.round(w / a);
+  const len = horiz ? w : h;
+  if (win >= len) return centre;
+  const line = new Array(len).fill(0);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const e = (x + 1 < w ? Math.abs(gray[i + 1] - gray[i]) : 0) + (y + 1 < h ? Math.abs(gray[i + w] - gray[i]) : 0);
+      line[horiz ? x : y] += e;
+    }
+  }
+  let sum = 0;
+  for (let i = 0; i < win; i++) sum += line[i];
+  const slack = len - win;
+  let best = -1, bestAt = 0;
+  for (let at = 0; at <= slack; at++) {
+    if (at > 0) sum += line[at + win - 1] - line[at - 1];
+    // A pull of up to 15% towards the middle, so flat pictures stay centred.
+    const off = Math.abs(at - slack / 2) / (slack / 2);
+    const score = sum * (1 - 0.15 * off);
+    if (score > best + 1e-9) { best = score; bestAt = at; }
+  }
+  const f = Math.round((bestAt + win / 2) / len * 1000) / 1000;
+  return horiz ? { x: f, y: 0.5 } : { x: 0.5, y: f };
+}
+
 // Pixels to facts: transparency, and whether it is a photo or flat artwork/screenshot.
 function classifyPixels(rgba, w, h) {
   let transparent = 0, flat = 0, pairs = 0;
@@ -571,6 +621,8 @@ function settingsFromJson(text) {
   if (c.quality !== undefined) custom.quality = Math.max(0.3, Math.min(1, parseFloat(c.quality) || 0.82));
   if (c.limitMB !== undefined) custom.limitMB = Math.max(0, Math.min(500, parseFloat(c.limitMB) || 0));
   if (c.format !== undefined && ['jpeg', 'webp', 'png'].indexOf(c.format) >= 0) custom.format = c.format;
+  if (c.aspect === null) custom.aspect = null;
+  else if (Array.isArray(c.aspect)) { const a = ASPECTS.find(x => x.ratio && x.ratio[0] === c.aspect[0] && x.ratio[1] === c.aspect[1]); if (a) custom.aspect = a.ratio.slice(); }
   const n = o.naming || {};
   const naming = {
     pattern: typeof n.pattern === 'string' && n.pattern.length < 200 ? n.pattern : '{name}',

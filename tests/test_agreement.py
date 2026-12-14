@@ -175,6 +175,8 @@ PY_OPS = {
     'csv': lambda o: M.to_csv(o['rows']),
     'reportRows': lambda o: M.report_rows(o['results']),
     'classify': lambda o: M.classify_pixels(base64.b64decode(o['b64']), o['w'], o['h']),
+    'bestCrop': lambda o: M.best_crop_focus(list(base64.b64decode(o['b64'])), o['w'], o['h'], o['ratio']),
+    'aspectId': lambda o: M.aspect_id(o['ratio']),
     'fit': op_fit,
     'humanBytes': lambda o: [M.human_bytes(v) for v in o['values']],
     'dates': lambda o: [[M.plain_date(v), M.iso_date(v)] for v in o['values']],
@@ -388,12 +390,29 @@ def planning_ops():
             for support in (None, {'webp': False}):
                 for animated in (False, True):
                     ops.append({'op': 'chooseFormat', 'rec': {'animated': animated}, 'preset': p['id'], 'custom': {'format': 'png'} if animated and facts else None, 'facts': facts, 'support': support})
+    rnd = random.Random(55)
+    for w, h in ((64, 48), (48, 64), (40, 40), (90, 20), (7, 3), (1, 1), (0, 5)):
+        busy = [rnd.randrange(256) for _ in range(w * h)]
+        flat = [128] * (w * h)
+        corner = [255 if (x > w * 0.7 and y < h * 0.4) else 20 for y in range(h) for x in range(w)]
+        for gray in (busy, flat, corner):
+            for a in M.ASPECTS:
+                if a['ratio']:
+                    ops.append({'op': 'bestCrop', 'b64': b64(bytes(gray)), 'w': w, 'h': h, 'ratio': a['ratio']})
+    for ratio in (None, [4, 5], [1, 1], [16, 9], [2, 7], [4]):
+        ops.append({'op': 'aspectId', 'ratio': ratio})
+    for p in M.PRESETS:
+        for aspect in (None, [1, 1], [16, 9], [9, 16]):
+            for w, h in ((4032, 3024), (3024, 4032), (500, 500)):
+                ops.append({'op': 'planSize', 'preset': p['id'], 'custom': {'aspect': aspect}, 'w': w, 'h': h, 'focus': {'x': 0.9, 'y': 0.1}})
     settings_texts = ['', 'nope', '[]', '0', 'null', '"travel-light"', '{"app":"travel-light"}', '{"app":"travel-light", "x": NaN}',
                       json.dumps({'app': 'travel-light', 'preset': 'web', 'policy': {'where': 1, 'people': 'yes', 'when': 0}, 'custom': {'longEdge': '1600px', 'quality': '0', 'limitMB': 'Infinity', 'format': 'gif'},
                                   'naming': {'pattern': 'x' * 199, 'order': 'name', 'lower': [], 'spaces': 'hyphen'}}),
                       json.dumps({'app': 'travel-light', 'preset': 'nope', 'policy': 'where', 'custom': {'longEdge': 12345678901234567890123, 'quality': 7, 'limitMB': -3},
                                   'naming': {'pattern': '\U0001F600' * 100, 'order': 'added', 'lower': 0, 'spaces': 'underscore'}}),
                       '{"app":"travel-light","custom":{"longEdge":"  -0x10","quality":".5e1","limitMB":[2.5]},"naming":{"pattern":7}}',
+                      '{"app":"travel-light","custom":{"aspect":null}}', '{"app":"travel-light","custom":{"aspect":[16,9]}}',
+                      '{"app":"travel-light","custom":{"aspect":[5,4]}}', '{"app":"travel-light","custom":{"aspect":"4:5"}}',
                       '\ufeff{"app":"travel-light"}', '{"app":"travel-light"} x']
     ops += [{'op': 'settingsFrom', 'text': t} for t in settings_texts]
     ops += [{'op': 'settingsTo', 'settings': s} for s in (
@@ -528,7 +547,7 @@ class AgreementTest(unittest.TestCase):
         self.check({'batch', 'haversine'})
 
     def test_planning(self):
-        self.check({'planSize', 'chooseFormat', 'classify', 'fit'})
+        self.check({'planSize', 'chooseFormat', 'classify', 'fit', 'bestCrop', 'aspectId'})
 
     def test_names_and_records(self):
         self.check({'planNames', 'safeName', 'zip', 'csv', 'reportRows', 'humanBytes', 'dates', 'settingsFrom', 'settingsTo'})

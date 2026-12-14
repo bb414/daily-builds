@@ -68,11 +68,13 @@
             <div class="stage-label right" id="label-after">Packed</div>
             <div class="split" id="split" role="slider" tabindex="0" aria-label="Move the line between original and packed copy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span class="split-grip" aria-hidden="true"></span></div>
             <div class="loupe" id="loupe" aria-hidden="true"><div class="loupe-in before" id="loupe-before"></div><div class="loupe-in after" id="loupe-after"></div><span class="loupe-zoom" id="loupe-zoom"></span></div>
+            <div class="frame-box" id="frame-box" tabindex="0" role="group" aria-label="Frame: drag it, or use the arrow keys, to choose what stays in the packed copy" hidden><span class="thirds" aria-hidden="true"></span></div>
             <div class="stage-msg" id="stage-msg" hidden></div>
           </div>
           <div class="stage-foot">
             <span class="hint" id="stage-hint">Drag the line to compare. Hold the loupe over any part to see it closer.</span>
             <span class="zoom-tools">
+              <button class="btn-line" id="frame-toggle" type="button" hidden>Choose what stays</button>
               <button class="btn-quiet" id="loupe-toggle" type="button" aria-pressed="true">Loupe on</button>
               <select id="loupe-level" aria-label="Loupe magnification"><option value="1">Loupe 1:1</option><option value="2" selected>Loupe 2:1</option><option value="4">Loupe 4:1</option></select>
             </span>
@@ -109,6 +111,7 @@
               <label>Quality <span class="unit" id="c-q-out"></span><input id="c-quality" type="range" min="40" max="100" step="1"></label>
               <label>Size limit per photo <span class="unit">MB, 0 for none</span><input id="c-limit" type="number" min="0" max="500" step="0.1" inputmode="decimal"></label>
               <label>Format <select id="c-format"><option value="jpeg">JPEG</option><option value="webp">WebP</option><option value="png">PNG</option></select></label>
+              <label>Shape <span class="unit">cut to a shape, framed on the detail</span><select id="c-aspect"></select></label>
             </div>
             <button class="btn-quiet" id="c-reset" type="button">Back to the preset</button>
           </details>

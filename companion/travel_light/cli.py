@@ -264,6 +264,10 @@ def preset_from_args(args, parser):
         custom['limitMB'] = args.limit_mb
     if getattr(args, 'format', None) and args.format != base['format']:
         custom['format'] = args.format
+    if getattr(args, 'aspect', None):
+        shape = next(a for a in M.ASPECTS if a['id'] == args.aspect)
+        if shape['id'] != M.aspect_id(base.get('aspect')):
+            custom['aspect'] = list(shape['ratio']) if shape['ratio'] else None
     if args.keep is not None:
         policy = {k: k in parse_groups(args.keep, KEEPABLE, parser, '--keep') for k in M.DEFAULT_POLICY}
     if getattr(args, 'pattern', None) is not None:
@@ -344,12 +348,12 @@ def strip_picture(data, rec, policy):
             'verify': M.verify_output(res['bytes'], rec['name'], policy)}
 
 
-def pack_items(sources, preset, policy, images, lossless_only=False):
+def pack_items(sources, preset, policy, images, lossless_only=False, focus=None):
     """Packs each readable file; returns the items in order with 'out' or a reason."""
     items = []
     for s, data, rec in read_sources(sources):
         it = {'source': s, 'rec': rec, 'date': taken_date(rec, s.path)}
-        out = strip_picture(data, rec, policy) if lossless_only else images.pack_picture(data, rec, preset, policy)
+        out = strip_picture(data, rec, policy) if lossless_only else images.pack_picture(data, rec, preset, policy, focus)
         if out['status'] == 'done':
             it['out'] = out
         else:
@@ -412,7 +416,7 @@ def cmd_pack(args, parser, lossless_only=False):
     sources = gather(args.paths, parser, skip=out_dir)
     if not sources:
         parser.error('no pictures found in ' + ', '.join(args.paths))
-    items = pack_items(sources, preset, policy, images, lossless_only)
+    items = pack_items(sources, preset, policy, images, lossless_only, getattr(args, 'focus', None))
     plan_outputs([it for it in items if it.get('out')], naming, args.keep_folders, keep_name=lossless_only)
     write_outputs(items, out_dir, zip_path, getattr(args, 'skip_existing', False), policy)
     record_path = (out_dir or zip_path.parent) / ('travel-light-record-%04d-%02d-%02d.csv' % tuple(now_stamp()[k] for k in ('y', 'mo', 'd')))
@@ -454,7 +458,7 @@ def cmd_watch(args, parser):
                     ready.append((s, sig))
             packed = 0
             if ready:
-                items = pack_items([s for s, _ in ready], preset, policy, images)
+                items = pack_items([s for s, _ in ready], preset, policy, images, focus=getattr(args, 'focus', None))
                 again = {s.name for s, _ in ready}
                 taken = {v['out'] for k, v in state.items() if v.get('out') and k not in again}
                 done = [it for it in items if it.get('out')]
@@ -586,6 +590,16 @@ def add_keep(p):
                    + '. Everything else is removed; hidden extra pictures and other data are always removed.')
 
 
+def _focus(text):
+    try:
+        x, y = (float(v) for v in text.split(','))
+    except ValueError:
+        raise argparse.ArgumentTypeError('give the point as two fractions, for example 0.5,0.3') from None
+    if not (0 <= x <= 1 and 0 <= y <= 1):
+        raise argparse.ArgumentTypeError('both numbers must be between 0 and 1')
+    return {'x': x, 'y': y}
+
+
 def add_pack_options(p):
     p.add_argument('--preset', choices=[x['id'] for x in M.PRESETS],
                    help='; '.join('%s: %s' % (x['id'], x['label']) for x in M.PRESETS) + ' (default email)')
@@ -593,6 +607,11 @@ def add_pack_options(p):
     p.add_argument('--quality', type=_quality, metavar='1-100', help='JPEG and WebP quality')
     p.add_argument('--limit-mb', type=_not_negative(float), metavar='MB', help='largest file size; the quality, and if need be the size, is lowered to fit')
     p.add_argument('--format', choices=['jpeg', 'webp', 'png'], help='format of the packed copies')
+    p.add_argument('--aspect', choices=[a['id'] for a in M.ASPECTS],
+                   help='cut the copies to a shape (' + '; '.join('%s: %s' % (a['id'], a['label']) for a in M.ASPECTS)
+                   + '), framed on the part of each photo with the most detail')
+    p.add_argument('--focus', type=_focus, metavar='X,Y', help='frame shaped copies around this point instead, as fractions '
+                   'of the width and height (0,0 is the top left; 0.5,0.5 the middle)')
     add_keep(p)
     p.add_argument('--pattern', metavar='TEXT', help='names for the packed copies, from {name} {n} {date} {time} {year} {month} {camera} {w} {h} (default {name})')
     p.add_argument('--order', choices=['taken', 'name', 'added'], help='order for {n}: when taken (default), by name, or as given')

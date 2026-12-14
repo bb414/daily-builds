@@ -2567,6 +2567,64 @@ def plan_size(w, h, preset, focus=None):
     return out
 
 
+# Shapes a packed copy can be cut to. "Keep" leaves the photo's own shape.
+ASPECTS = [
+    {'id': 'keep', 'label': 'Keep its shape', 'ratio': None},
+    {'id': '4:5', 'label': '4:5, tall post', 'ratio': [4, 5]},
+    {'id': '1:1', 'label': '1:1, square', 'ratio': [1, 1]},
+    {'id': '16:9', 'label': '16:9, wide banner', 'ratio': [16, 9]},
+    {'id': '3:2', 'label': '3:2, classic print', 'ratio': [3, 2]},
+    {'id': '9:16', 'label': '9:16, story', 'ratio': [9, 16]},
+]
+
+
+def _aspect_match(ratio):
+    if not isinstance(ratio, list) or len(ratio) < 2:
+        return None
+    return next((a for a in ASPECTS if a['ratio'] and a['ratio'][0] == ratio[0] and a['ratio'][1] == ratio[1]), None)
+
+
+def aspect_id(ratio):
+    if not ratio:
+        return 'keep'
+    a = _aspect_match(ratio)
+    return a['id'] if a else 'keep'
+
+
+def best_crop_focus(gray, w, h, ratio):
+    """Where to cut a shape from a picture so the most detail stays in: slides the window
+    along the long side over a small greyscale copy, scoring edges (|dx| + |dy|) with a
+    gentle pull towards the middle. Returns the focus as fractions of width and height."""
+    a = ratio[0] / ratio[1]
+    centre = {'x': 0.5, 'y': 0.5}
+    if not w or not h:
+        return centre
+    horiz = w / h > a
+    win = js_round(h * a) if horiz else js_round(w / a)
+    ln = w if horiz else h
+    if win >= ln:
+        return centre
+    line = [0] * ln
+    for y in range(h):
+        for x in range(w):
+            i = y * w + x
+            e = (abs(gray[i + 1] - gray[i]) if x + 1 < w else 0) + (abs(gray[i + w] - gray[i]) if y + 1 < h else 0)
+            line[x if horiz else y] += e
+    total = sum(line[:win])
+    slack = ln - win
+    best, best_at = -1, 0
+    for at in range(slack + 1):
+        if at > 0:
+            total += line[at + win - 1] - line[at - 1]
+        # A pull of up to 15% towards the middle, so flat pictures stay centred.
+        off = abs(at - slack / 2) / (slack / 2)
+        score = total * (1 - 0.15 * off)
+        if score > best + 1e-9:
+            best, best_at = score, at
+    f = js_round((best_at + win / 2) / ln * 1000) / 1000
+    return {'x': f, 'y': 0.5} if horiz else {'x': 0.5, 'y': f}
+
+
 def classify_pixels(rgba, w, h):
     """Pixels to facts: transparency, and whether it is a photo or flat artwork/screenshot."""
     transparent = flat = pairs = 0
@@ -2885,6 +2943,12 @@ def settings_from_json(text):
         custom['limitMB'] = max(0, min(500, v if js_truthy(v) else 0))
     if isinstance(c.get('format'), str) and c['format'] in ('jpeg', 'webp', 'png'):
         custom['format'] = c['format']
+    if 'aspect' in c and c['aspect'] is None:
+        custom['aspect'] = None
+    elif isinstance(c.get('aspect'), list):
+        a = _aspect_match(c['aspect'])
+        if a:
+            custom['aspect'] = list(a['ratio'])
     n = o.get('naming') if isinstance(o.get('naming'), dict) else {}
     pattern = n.get('pattern')
     naming = {
