@@ -118,7 +118,7 @@ class AppTest(unittest.TestCase):
             with page.expect_download() as dl:
                 page.click("#bar-pack")
             path = dl.value.path()
-            self.assertRegex(dl.value.suggested_filename, r"^travel-light-\d{4}-\d\d-\d\d\.zip$")
+            self.assertRegex(dl.value.suggested_filename, r"^travel-light-\d{4}-\d\d-\d\d-\d{4}\.zip$")
             with zipfile.ZipFile(path) as z:
                 self.assertIsNone(z.testzip())
                 self.assertEqual(z.namelist(), ["IMG_9001.jpg"])
@@ -231,6 +231,49 @@ class AppTest(unittest.TestCase):
                 self.assertLessEqual(pathlib.Path(d.path()).stat().st_size, 2e6)
             self.assertEqual(total, 12)
             self.assertIn("Packed into", page.inner_text("#done"))
+        finally:
+            ctx.close()
+
+    def test_fixes_from_the_fresh_eyes_audit(self):
+        ctx, page = self.open()
+        try:
+            self.wait_packed(page)
+            # The split line shows on first open and stays on however often a photo is picked.
+            for _ in range(3):
+                self.assertTrue(page.is_visible("#split"))
+                page.evaluate("window.TravelLightApp.selectItem(window.TravelLightApp.state.files[0].id)")
+            # The way to add photos is on the first screen.
+            box = page.locator("#add-slot").bounding_box()
+            self.assertLess(box["y"] + box["height"], 860)
+            self.assertIn("use the slot at the top of the strip", page.inner_text("#lede"))
+            # Upload forms never get WebP.
+            page.select_option("#bar-preset", "portal")
+            page.wait_for_timeout(300)
+            page.wait_for_function(PACKED + " && !window.TravelLightApp.state.running", timeout=120000)
+            formats = page.evaluate("window.TravelLightApp.state.files.filter(f => f.out).map(f => f.out.format)")
+            self.assertNotIn("webp", formats)
+            # The names pattern can be cleared and retyped.
+            page.click("#tab-tray")
+            page.fill("#n-pattern", "")
+            page.type("#n-pattern", "Trip {n}")
+            names = page.locator("#name-list .new").all_inner_texts()
+            self.assertEqual(names[:2], ["Trip 01.jpg", "Trip 02.jpg"])
+            self.assertEqual(page.input_value("#n-pattern"), "Trip {n}")
+        finally:
+            ctx.close()
+
+    def test_the_same_file_twice_is_not_laid_out_again(self):
+        ctx, page = self.open()
+        try:
+            page.wait_for_function(READY, timeout=120000)
+            src = pathlib.Path(self.tmp.name) / "twice.jpg"
+            src.write_bytes(phone_photo())
+            page.set_input_files("#file-input", str(src))
+            page.wait_for_function("window.TravelLightApp.state.files.length === 1 && window.TravelLightApp.state.files[0].status === 'done'", timeout=60000)
+            page.set_input_files("#file-input", str(src))
+            page.wait_for_timeout(500)
+            self.assertEqual(page.evaluate("window.TravelLightApp.state.files.length"), 1)
+            self.assertIn("already on the table", page.inner_text("#room-status"))
         finally:
             ctx.close()
 

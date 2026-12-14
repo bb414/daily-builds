@@ -127,7 +127,8 @@ def render(entries, batch, title='Contact sheet'):
         '<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
         '<title>%s</title><style>%s</style></head><body>' % (esc(title), CSS),
         '<header><h1>%s</h1><p class="sub">Made by Travel light on %s. Everything listed here can be removed with '
-        '<code>python -m travel_light pack</code> or <code>strip</code>.</p></header>' % (esc(title), when),
+        '<code>python -m travel_light pack</code> or <code>strip</code>. This sheet shows those details in plain text, '
+        'so keep it to yourself.</p></header>' % (esc(title), when),
         _summary(batch),
         '<main class="grid">',
         '\n'.join(_card(rec, preview) for rec, preview in entries),

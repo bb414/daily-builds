@@ -409,7 +409,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(self.run_cli('pack', SAMPLES).returncode, 2)
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--keep', 'pictures').returncode, 2)
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--quality', '0').returncode, 2)
-        fitted = self.ok('pack', SAMPLES, '--out', self.tmp / 'fit', '--total-mb', '1.2')
+        self.ok('pack', SAMPLES, '--out', self.tmp / 'fit', '--total-mb', '1.2')
         self.assertLessEqual(sum(p.stat().st_size for p in (self.tmp / 'fit').iterdir() if p.suffix != '.csv'), 1.2e6)
         self.assertIn('Squeezed a little more', (self.tmp / 'fit' / next(p.name for p in (self.tmp / 'fit').iterdir() if p.suffix == '.csv')).read_text(encoding='utf-8-sig'))
         self.ok('pack', SAMPLES, '--zip', self.tmp / 'mail.zip', '--split-mb', '2')
@@ -425,7 +425,11 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--split-mb', '2').returncode, 2)
         square = self.tmp / 'square'
         self.ok('pack', SAMPLES / 'IMG_4152.JPG', '--out', square, '--aspect', '1:1', '--focus', '0.2,0.5')
-        self.assertEqual(Image.open(square / 'IMG_4152.jpg').size, (1210, 1210))
+        with Image.open(square / 'IMG_4152.jpg') as im:
+            self.assertEqual(im.size, (1210, 1210))
+        empty = self.tmp / 'nothing-here'
+        empty.mkdir()
+        self.assertEqual(self.run_cli('check', empty).returncode, 2)
         self.assertEqual(self.run_cli('pack', SAMPLES, '--out', out, '--focus', '1.5,0').returncode, 2)
 
     def test_strip_matches_the_app(self):

@@ -15,6 +15,7 @@ const S = {
   policy: Object.assign({}, TL.DEFAULT_POLICY),
   naming: { pattern: '{name}', order: 'taken', lower: false, spaces: 'keep' },
   whole: { mode: 'none', mb: 14 },
+  framing: false,
   alike: [],
   wholeFit: null,
   isSample: true,
@@ -133,4 +134,5 @@ function stampText(t) { return t.y + '-' + String(t.mo).padStart(2, '0') + '-' +
 function itemById(id) { return S.files.find(f => f.id === id); }
 function selectedItem() { return itemById(S.selected) || S.files[0] || null; }
 function stopProblem(it) { return it.rec && it.rec.problems.find(p => p.level === 'stop'); }
-function packable(it) { return !it.exclude && it.out && it.out.blob; }
+// A copy is packed only if reading it back found nothing the person chose to remove.
+function packable(it) { return !it.exclude && it.out && it.out.blob && it.out.verify && it.out.verify.ok; }

@@ -32,7 +32,7 @@ function wireStrip() {
 }
 
 function wireDrop() {
-  const table = $('table'), veil = $('drop-veil');
+  const veil = $('drop-veil');
   let depth = 0;
   const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
   window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; depth++; veil.hidden = false; e.preventDefault(); });
@@ -45,7 +45,6 @@ function wireDrop() {
     const files = await filesFromDrop(e.dataTransfer);
     addFiles(files, true);
   });
-  void table;
   document.addEventListener('paste', e => {
     const items = Array.from((e.clipboardData && e.clipboardData.items) || []).filter(i => i.kind === 'file');
     if (!items.length) return;
@@ -276,15 +275,18 @@ function wireTray() {
     const inp = $('n-pattern');
     const s = inp.selectionStart === null ? inp.value.length : inp.selectionStart;
     const e2 = inp.selectionEnd === null ? s : inp.selectionEnd;
-    inp.value = inp.value.slice(0, s) + t[0] + inp.value.slice(e2);
+    // A space between parts, so {date} and {n} do not run together.
+    const add = (s > 0 && !/\s$/.test(inp.value.slice(0, s)) ? ' ' : '') + t[0];
+    inp.value = inp.value.slice(0, s) + add + inp.value.slice(e2);
     inp.focus();
-    inp.setSelectionRange(s + t[0].length, s + t[0].length);
+    inp.setSelectionRange(s + add.length, s + add.length);
     namingChanged();
   } })));
   const namingChanged = () => {
-    S.naming = { pattern: $('n-pattern').value || '{name}', order: $('n-order').value, lower: $('n-lower').checked, spaces: $('n-hyphen').checked ? 'hyphen' : 'keep' };
+    // An empty pattern means the old names; the field itself is left as typed.
+    S.naming = { pattern: $('n-pattern').value, order: $('n-order').value, lower: $('n-lower').checked, spaces: $('n-hyphen').checked ? 'hyphen' : 'keep' };
     saveSettingsLocally();
-    renderNames();
+    renderNameList();
   };
   $('n-pattern').addEventListener('input', namingChanged);
   $('n-order').addEventListener('change', namingChanged);

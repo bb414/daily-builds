@@ -493,13 +493,20 @@ function chooseFormat(rec, preset, facts, support) {
   const why = [];
   if (preset.format === 'webp' && !support.webp) why.push('This browser cannot save WebP, so JPEG is used instead.');
   if (facts.hasAlpha && f === 'jpeg') {
-    return { formats: support.webp && preset.maxBytes ? ['webp', 'png'] : ['png'], reason: 'Has see-through parts. JPEG would fill them with a solid colour, so it stays ' + (support.webp && preset.maxBytes ? 'WebP or PNG' : 'PNG') + '.' };
+    return { formats: ['png'], reason: 'Has see-through parts. JPEG would fill them with a solid colour, so it stays PNG.' };
   }
   if (facts.isGraphic && f === 'jpeg') {
     return { formats: ['png', 'jpeg'], reason: 'Looks like a screenshot or artwork: PNG keeps text and edges crisp. JPEG is used only if PNG comes out bigger.' };
   }
   if (f === 'png') return { formats: ['png'], reason: 'PNG keeps every pixel.' };
   return { formats: [f], reason: why.join(' ') || (f === 'webp' ? 'WebP is smaller than JPEG at the same quality, and every current browser shows it.' : 'A photo: JPEG is what every program opens.') };
+}
+
+// Whether a file may go out in its own format under a preset: forms and email want JPEG,
+// PNG or GIF; WebP is fine only when the preset itself makes WebP.
+function formatFits(kind, preset) {
+  if (preset.lossless) return true;
+  return ['jpeg', 'png', 'gif'].indexOf(kind) >= 0 || (kind === 'webp' && preset.format === 'webp');
 }
 
 // Finds the best quality that fits a byte limit, shrinking the picture only if even the
@@ -562,14 +569,14 @@ function shareBudget(items, totalBytes) {
   return { fits: false, targets: items.map(it => (it.fixed ? null : Math.max(1, Math.floor(it.size * factor * 0.98)))), factor: Math.round(factor * 1000) / 1000 };
 }
 
-// Splits files into parts of at most `limit` bytes, in their order, each file going in
-// the first part with room (so parts stay few and the order mostly holds).
+// Splits files into parts of at most `limit` bytes, keeping their order: each file goes
+// in the current part if it fits, otherwise starts the next, so the emails go in order.
 function splitParts(sizes, limit) {
   const parts = [];
   sizes.forEach((size, i) => {
     const need = size + ZIP_ENTRY_BYTES;
-    let part = parts.find(p => p.bytes + need <= limit);
-    if (!part || need > limit) { part = { indexes: [], bytes: 22, over: need > limit }; parts.push(part); }
+    let part = parts[parts.length - 1];
+    if (!part || part.bytes + need > limit || need > limit || part.over) { part = { indexes: [], bytes: 22, over: need > limit }; parts.push(part); }
     part.indexes.push(i);
     part.bytes += need;
   });

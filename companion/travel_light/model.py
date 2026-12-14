@@ -2733,14 +2733,20 @@ def choose_format(rec, preset, facts=None, support=None):
     if preset['format'] == 'webp' and not webp:
         why.append('This browser cannot save WebP, so JPEG is used instead.')
     if js_truthy(facts.get('hasAlpha')) and f == 'jpeg':
-        both = webp and js_truthy(preset.get('maxBytes'))
-        return {'formats': ['webp', 'png'] if both else ['png'],
-                'reason': 'Has see-through parts. JPEG would fill them with a solid colour, so it stays ' + ('WebP or PNG' if both else 'PNG') + '.'}
+        return {'formats': ['png'], 'reason': 'Has see-through parts. JPEG would fill them with a solid colour, so it stays PNG.'}
     if js_truthy(facts.get('isGraphic')) and f == 'jpeg':
         return {'formats': ['png', 'jpeg'], 'reason': 'Looks like a screenshot or artwork: PNG keeps text and edges crisp. JPEG is used only if PNG comes out bigger.'}
     if f == 'png':
         return {'formats': ['png'], 'reason': 'PNG keeps every pixel.'}
     return {'formats': [f], 'reason': ' '.join(why) or ('WebP is smaller than JPEG at the same quality, and every current browser shows it.' if f == 'webp' else 'A photo: JPEG is what every program opens.')}
+
+
+def format_fits(kind, preset):
+    """Whether a file may go out in its own format under a preset: forms and email want JPEG,
+    PNG or GIF; WebP is fine only when the preset itself makes WebP."""
+    if js_truthy(preset.get('lossless')):
+        return True
+    return kind in ('jpeg', 'png', 'gif') or (kind == 'webp' and preset.get('format') == 'webp')
 
 
 def fit_to_bytes(encode, opts):
@@ -2813,13 +2819,13 @@ def share_budget(items, total_bytes):
 
 
 def split_parts(sizes, limit):
-    """Splits files into parts of at most `limit` bytes, in their order, each file going in
-    the first part with room (so parts stay few and the order mostly holds)."""
+    """Splits files into parts of at most `limit` bytes, keeping their order: each file goes in
+    the current part if it fits, otherwise starts the next, so the emails go in order."""
     parts = []
     for i, size in enumerate(sizes):
         need = size + ZIP_ENTRY_BYTES
-        part = next((p for p in parts if p['bytes'] + need <= limit), None)
-        if part is None or need > limit:
+        part = parts[-1] if parts else None
+        if part is None or part['bytes'] + need > limit or need > limit or part['over']:
             part = {'indexes': [], 'bytes': 22, 'over': need > limit}
             parts.append(part)
         part['indexes'].append(i)

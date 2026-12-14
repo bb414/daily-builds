@@ -264,7 +264,7 @@ def pack_picture(data, rec, preset, policy=None, focus=None):
     out = with_kept_details(r['bytes'], data, rec, best['format'], policy, facts)
     # Never hand back a heavier copy: if re-saving did not make it clearly smaller, keep the
     # original pixels and just remove the hidden details.
-    if rec['canStrip'] and not plan['crop'] and len(out) >= rec['size'] * 0.95:
+    if rec['canStrip'] and M.format_fits(rec['kind'], preset) and not plan['crop'] and len(out) >= rec['size'] * 0.95:
         res = M.strip_bytes(data, rec, policy)
         if res['bytes'] and (not preset['maxBytes'] or len(res['bytes']) <= preset['maxBytes']):
             return _done(res['bytes'], rec, policy, format=rec['kind'], width=rec['width'], height=rec['height'], quality=None, lossless=True,

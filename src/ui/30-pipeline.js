@@ -326,7 +326,7 @@ async function processItem(it, gen) {
   bytes = withKeptDetails(bytes, src, it, best.format);
   // Never hand back a heavier copy: if re-saving did not make it clearly smaller, keep
   // the original pixels and just remove the hidden details.
-  if (it.rec.canStrip && !plan.crop && !it.override.rotate && bytes.length >= it.size * 0.95) {
+  if (it.rec.canStrip && TL.formatFits(it.rec.kind, p) && !plan.crop && !it.override.rotate && bytes.length >= it.size * 0.95) {
     const res = TL.stripBytes(src, it.rec, S.policy);
     if (res.bytes && (!p.maxBytes || res.bytes.length <= p.maxBytes)) {
       setOut(it, res.bytes, {
@@ -432,9 +432,15 @@ async function fitWhole(gen) {
 
 // Adding the person's own files.
 async function addFiles(list, fromDrop) {
-  const files = Array.from(list || []).filter(f => f && f.size !== undefined);
+  let files = Array.from(list || []).filter(f => f && f.size !== undefined);
   if (!files.length) return;
   if (S.isSample) { clearTable(true); S.isSample = false; }
+  // The same file added twice (same name, size and date) is not laid out again.
+  const seen = new Set(S.files.map(f => f.name + '|' + f.size + '|' + f.modified));
+  const before = files.length;
+  files = files.filter(f => { const k = f.name + '|' + f.size + '|' + f.lastModified; if (seen.has(k)) return false; seen.add(k); return true; });
+  if (files.length < before) setRoomStatus(plural(before - files.length, 'file') + ' already on the table, not added again');
+  if (!files.length) return;
   const items = files.map(f => makeItem(f.name, null, f.lastModified, f.webkitRelativePath || f.name));
   items.forEach(it => { it.enterFromSlot = !fromDrop; S.files.push(it); });
   if (!S.selected) S.selected = items[0].id;
@@ -522,8 +528,10 @@ function packList() {
     name: it.name, date: it.date, width: it.out.width, height: it.out.height,
     camera: it.rec.exif ? [it.rec.exif.make, it.rec.exif.model].filter(Boolean).join(' ').replace(/^(\S+) \1 /, '$1 ') : '',
     ext: TL.OUT_EXT[it.out.format] || it.rec.ext
-  })), S.naming.pattern, { order: S.naming.order === 'added' ? 'added' : S.naming.order, lower: S.naming.lower, spaces: S.naming.spaces });
-  return { items, names: naming.names, unknown: naming.unknownTokens };
+  })), S.naming.pattern || '{name}', { order: S.naming.order === 'added' ? 'added' : S.naming.order, lower: S.naming.lower, spaces: S.naming.spaces });
+  // In numbering order, so the list, the zip and the parts all run 01, 02, 03.
+  const idx = items.map((it, i) => i).sort((a, b) => naming.names[a].order - naming.names[b].order);
+  return { items: idx.map(i => items[i]), names: idx.map(i => naming.names[i]), unknown: naming.unknownTokens };
 }
 
 function packSummary() {
@@ -567,18 +575,18 @@ async function packZip() {
   const stamp = today();
   const bytes = await Promise.all(sum.items.map(it => blobToBytes(it.out.blob)));
   const entries = sum.items.map((it, i) => ({ name: sum.names[i].file, bytes: bytes[i] }));
-  const base = 'travel-light-' + stampText(stamp);
+  const base = 'travel-light-' + stampText(stamp) + '-' + String(stamp.h).padStart(2, '0') + String(stamp.mi).padStart(2, '0');
   const groups = S.whole.mode === 'split' ? TL.splitParts(entries.map(e => e.bytes.length), S.whole.mb * 1e6) : [{ indexes: entries.map((e, i) => i) }];
   const zips = [];
   for (let g = 0; g < groups.length; g++) {
     const zip = TL.makeZip(groups[g].indexes.map(i => entries[i]), stamp);
     const name = groups.length > 1 ? base + '-part-' + (g + 1) + '-of-' + groups.length + '.zip' : base + '.zip';
-    download(new Blob([zip], { type: 'application/zip' }), name);
-    zips.push({ name, size: zip.length, count: groups[g].indexes.length, over: !!groups[g].over });
+    const blob = new Blob([zip], { type: 'application/zip' });
+    download(blob, name);
+    zips.push({ name, size: zip.length, count: groups[g].indexes.length, over: !!groups[g].over, blob });
     if (g + 1 < groups.length) await wait(400);
   }
   S.lastPack = { kind: 'zip', name: zips[0].name, zips, size: zips.reduce((s, z) => s + z.size, 0), count: entries.length, before: sum.before, after: sum.after, checked: sum.checked, at: Date.now() };
-  store('lastPack', { name: zips[0].name, count: entries.length, size: S.lastPack.size });
   renderDone(true);
 }
 

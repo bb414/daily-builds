@@ -71,6 +71,7 @@ const OPS = {
   bestCrop: o => TL.bestCropFocus(Array.from(fromB64(o.b64)), o.w, o.h, o.ratio),
   aspectId: o => TL.aspectId(o.ratio),
   shareBudget: o => TL.shareBudget(o.items, o.total),
+  formatFits: o => TL.formatFits(o.kind, TL.resolvePreset(o.preset, o.custom)),
   dhash: o => TL.dhash(o.gray),
   hamming: o => TL.hamming(o.a, o.b),
   sharpness: o => TL.sharpness(o.gray, o.w, o.h),

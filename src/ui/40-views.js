@@ -135,12 +135,15 @@ function drawMarker() {
   const svg = $('marker');
   const strip = svg.parentNode;
   const heavy = S.files.filter(f => f.rec && !stopProblem(f)).sort((a, b) => b.size - a.size)[0];
-  if (!heavy || S.files.length < 3) { svg.innerHTML = ''; return; }
+  if (!heavy || S.files.length < 3) { svg.innerHTML = ''; svg.setAttribute('width', 0); svg.setAttribute('height', 0); return; }
   const li = $('frames').querySelector('.frame[data-id="' + heavy.id + '"]');
   const win = li && li.querySelector('.frame-win');
   if (!win) { svg.innerHTML = ''; return; }
   const x = li.offsetLeft + win.offsetLeft, y = li.offsetTop + win.offsetTop;
   const w = win.offsetWidth, h = win.offsetHeight;
+  // Measure without the marker itself, or the strip could never get shorter again.
+  svg.setAttribute('width', 0);
+  svg.setAttribute('height', 0);
   svg.setAttribute('width', strip.scrollWidth);
   svg.setAttribute('height', strip.scrollHeight);
   const rnd = TL.mulberry32(heavy.size);
@@ -165,7 +168,7 @@ function drawMarker() {
 
 function ledeText() {
   const recs = batchRecords();
-  if (!S.files.length) return 'Lay your photos on the table: drop them anywhere on this page, or use the space at the end of the strip.';
+  if (!S.files.length) return 'Put your photos on the table: drop them anywhere on this page, or use the space at the top of the strip.';
   if (recs.length < S.files.length) return S.isSample ? 'The sample is being painted and read, one photo at a time…' : 'Reading your photos…';
   const sum = packSummary();
   const b = TL.batchSummary(recs);
@@ -176,6 +179,7 @@ function ledeText() {
   if (working) parts.push(who + plural(S.files.length, 'file') + ' weigh ' + fmt(b.bytes) + '; packing them for ' + p.label.toLowerCase() + '…');
   else parts.push(who + plural(S.files.length, 'file') + ' weigh ' + fmt(b.bytes) + ' and pack to <b>' + fmt(sum.after) + '</b> for ' + p.label.toLowerCase() + '.');
   if (b.withLocation) parts.push(' ' + (b.withLocation === 1 ? 'One says' : words(b.withLocation).replace(/^./, c => c.toUpperCase()) + ' say') + ' where ' + (b.withLocation === 1 ? 'it was' : 'they were') + ' taken' + (S.policy.where ? ', and you have chosen to keep that.' : '; the packed copies don’t.'));
+  if (S.isSample && !working) parts.push(' To pack yours, drop them anywhere or use the slot at the top of the strip.');
   return parts.join('');
 }
 
@@ -287,7 +291,7 @@ async function renderCompare() {
   msg.hidden = true;
   stage.classList.remove('msg');
   const framing = S.framing && canFrame(it);
-  stage.classList.toggle('framing', framing);
+  stage.classList.toggle('framing', !!framing);
   $('frame-box').hidden = !framing;
   $('frame-toggle').hidden = !canFrame(it);
   $('frame-toggle').textContent = framing ? 'Done framing' : 'Choose what stays';
@@ -345,6 +349,7 @@ function renderPhotoCard(it) {
   const probs = r.problems.filter(p => p.level !== 'stop' || !it.out);
   probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'info' ? ' info' : ''), text: p.text })));
   if (it.cannot && !probs.some(p => p.text === it.cannot)) card.append(el('p', { class: 'problem', text: it.cannot }));
+  if (it.out && it.out.verify && !it.out.verify.ok) card.append(el('p', { class: 'problem', text: 'Not packed: reading the copy back found ' + it.out.verify.left.map(h => lowerFirst(h.label)).join(', ') + ' still inside, which you chose to remove.' }));
   const notes = (it.out ? it.out.notes || [] : []).concat(r.notes);
   notes.forEach(n => card.append(el('p', { class: 'problem info', text: n })));
 
@@ -647,19 +652,28 @@ function syncAdjust() {
 }
 
 function renderNames() {
-  $('n-pattern').value = S.naming.pattern;
+  // Never rewrite the pattern while it is being typed in.
+  if (document.activeElement !== $('n-pattern')) $('n-pattern').value = S.naming.pattern;
   $('n-order').value = S.naming.order;
   $('n-lower').checked = !!S.naming.lower;
   $('n-hyphen').checked = S.naming.spaces === 'hyphen';
+  renderNameList();
+}
+
+function renderNameList() {
   const list = clear($('name-list'));
   const sum = packList();
+  if (sum.unknown.length) list.append(el('li', { class: 'name-warn', text: 'Not a part this tool knows, so it is left out: ' + sum.unknown.join(' ') + '. Use the buttons above.' }));
   sum.items.forEach((it, i) => list.append(el('li', {}, [el('span', { class: 'old', text: it.name }), el('span', { class: 'arrow', text: '→' }), el('span', { class: 'new', text: sum.names[i].file })])));
-  if (sum.unknown.length) list.append(el('li', { class: 'name-warn', text: 'Not a known part, kept as typed: ' + sum.unknown.join(' ') }));
+  // A phone's own file names often carry the date and time: say so when the date is being removed.
+  if (!S.policy.when && /\{name\}/.test(S.naming.pattern || '{name}') && sum.names.some(n => /(19|20)\d\d[-_]?[01]\d[-_]?[0-3]\d[-_ ]?[0-2]\d[-_.]?[0-5]\d/.test(n.base))) {
+    list.prepend(el('li', { class: 'name-warn', text: 'Some names still show when the photo was taken (from the phone\u2019s own file name). To hide it, use a pattern such as photo {n}.' }));
+  }
 }
 
 function emailNote(after) {
   if (after <= TL.EMAIL_MB * 1e6) return 'Small enough to attach to one email.';
-  return 'Too big for one email: most services stop at 20 to 25 MB and sending adds about a third. Choose to shrink or split it above, or send it as a link.';
+  return 'Too big for one email: most services stop at 20 to 25 MB and sending adds about a third. Choose to shrink or split it under \u201CIf the whole pack is too big\u201D, or send it as a link.';
 }
 
 function wholeLines(sum) {
@@ -732,11 +746,15 @@ function renderDone(fresh) {
   h.innerHTML = tick;
   h.append(lp.kind === 'zip' ? (lp.zips && lp.zips.length > 1 ? 'Packed into ' + lp.zips.length + ' zips' : 'Packed: ' + lp.name) : 'Downloaded ' + plural(lp.count, 'photo') + ' one by one');
   box.append(h);
-  if (lp.zips && lp.zips.length > 1) box.append(el('ul', {}, lp.zips.map(z => el('li', { text: z.name + ': ' + plural(z.count, 'photo') + ', ' + fmt(z.size) + (z.over ? ' (over the limit on its own)' : '') }))));
+  const many = lp.zips && lp.zips.length > 1;
+  if (many) {
+    // Links too, in case the browser held back the second and later downloads.
+    box.append(el('ul', {}, lp.zips.map(z => el('li', {}, [el('a', { href: z.url || (z.url = URL.createObjectURL(z.blob)), download: z.name, text: z.name }), ': ' + plural(z.count, 'photo') + ', ' + fmt(z.size) + (z.over ? ' (over the limit on its own)' : '')]))));
+  }
   box.append(
-    el('p', { text: plural(lp.count, 'photo') + ', ' + fmt(lp.after) + ' in all (from ' + fmt(lp.before) + ')' + (lp.kind === 'zip' ? ', in a zip of ' + fmt(lp.size) : '') + '. ' + (lp.checked === lp.count ? 'Each one was read back before packing: nothing you chose to remove is left.' : '') }),
-    el('p', { text: lp.kind === 'zip' ? (lp.zips && lp.zips.length > 1 ? 'Attach one zip to each email, in order. They are in your Downloads folder.' : 'Attach the zip to an email as it is, or open it (double-click) to upload the photos one at a time. It is in your Downloads folder.') : 'They are in your Downloads folder, named as listed on the left.' }));
-  if (fresh) { showView('tray', true); box.focus({ preventScroll: false }); }
+    el('p', { text: plural(lp.count, 'photo') + ', ' + fmt(lp.after) + ' in all (from ' + fmt(lp.before) + ')' + (lp.kind === 'zip' ? (many ? ', in ' + lp.zips.length + ' zips' : ', in a zip of ' + fmt(lp.size)) : '') + '. ' + (lp.checked === lp.count ? 'Each one was read back before packing: nothing you chose to remove is left.' : '') }),
+    el('p', { text: lp.kind === 'zip' ? (many ? 'Attach one zip to each email, in order. They are in your Downloads folder; if your browser asked whether to allow several downloads, allow it, or use the links above.' : 'Attach the zip to an email as it is, or open it (double-click) to upload the photos one at a time. It is in your Downloads folder.') : 'They are in your Downloads folder, named as listed on the left. If your browser asked whether to allow several downloads, allow it.' }));
+  if (fresh) { showView('tray'); box.focus({ preventScroll: false }); }
 }
 
 function renderBar() {
@@ -777,7 +795,7 @@ function renderTabs() {
   $('tab-tray-n').textContent = sum.items.length && !S.files.some(f => f.status === 'working' || f.status === 'waiting') ? fmt(sum.after) : '';
 }
 
-function showView(v, keepFocus) {
+function showView(v) {
   S.view = v;
   document.querySelectorAll('.views [role="tab"]').forEach(t => {
     const on = t.getAttribute('data-view') === v;
@@ -797,8 +815,6 @@ function showView(v, keepFocus) {
   if (v === 'hidden') renderHidden();
   if (v === 'tray') renderTray();
   if (v === 'compare') renderCompare();
-  store('view', v);
-  void keepFocus;
 }
 
 function selectItem(id) {

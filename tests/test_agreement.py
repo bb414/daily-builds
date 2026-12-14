@@ -178,6 +178,7 @@ PY_OPS = {
     'bestCrop': lambda o: M.best_crop_focus(list(base64.b64decode(o['b64'])), o['w'], o['h'], o['ratio']),
     'aspectId': lambda o: M.aspect_id(o['ratio']),
     'shareBudget': lambda o: M.share_budget(o['items'], o['total']),
+    'formatFits': lambda o: M.format_fits(o['kind'], M.resolve_preset(o['preset'], o['custom'])),
     'dhash': lambda o: M.dhash(o['gray']),
     'hamming': lambda o: M.hamming(o['a'], o['b']),
     'sharpness': lambda o: M.sharpness(o['gray'], o['w'], o['h']),
@@ -405,6 +406,10 @@ def planning_ops():
             for a in M.ASPECTS:
                 if a['ratio']:
                     ops.append({'op': 'bestCrop', 'b64': b64(bytes(gray)), 'w': w, 'h': h, 'ratio': a['ratio']})
+    for kind in ('jpeg', 'png', 'gif', 'webp', 'heic', 'bmp', 'raw'):
+        for p in M.PRESETS:
+            for custom in (None, {'format': 'webp'}, {'format': 'png'}):
+                ops.append({'op': 'formatFits', 'kind': kind, 'preset': p['id'], 'custom': custom})
     hashes = []
     for k in range(30):
         gray = [rnd.randrange(256) for _ in range(72)] if k % 3 else [100 + (i % 9) * (k % 5) for i in range(72)]
@@ -575,7 +580,7 @@ class AgreementTest(unittest.TestCase):
         self.check({'batch', 'haversine'})
 
     def test_planning(self):
-        self.check({'planSize', 'chooseFormat', 'classify', 'fit', 'bestCrop', 'aspectId', 'shareBudget', 'splitParts', 'dhash', 'hamming', 'sharpness', 'lookAlikes'})
+        self.check({'planSize', 'chooseFormat', 'classify', 'fit', 'bestCrop', 'aspectId', 'shareBudget', 'splitParts', 'formatFits', 'dhash', 'hamming', 'sharpness', 'lookAlikes'})
 
     def test_names_and_records(self):
         self.check({'planNames', 'safeName', 'zip', 'csv', 'reportRows', 'humanBytes', 'dates', 'settingsFrom', 'settingsTo'})

@@ -60,9 +60,8 @@ function addHidden(rec, group, key, label, value, why) {
   rec.hidden.push({ group, key, label, value: Array.isArray(value) ? value.join(', ') : String(value), why: why || '' });
 }
 
-function analyseFile(bytes, name, opts) {
+function analyseFile(bytes, name) {
   const b = toBytes(bytes);
-  opts = opts || {};
   const rec = blankRecord(name, b.length);
   const s = sniff(b, name);
   rec.kind = s.kind; rec.label = s.label; rec.mime = s.mime; rec.ext = s.ext;

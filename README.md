@@ -17,7 +17,7 @@ Open `app/index.html` (double-click it; it works offline). It opens with an inve
 - The packed photos, as one zip, several zips sized one per email, or one by one, named as you like (`{date} {n}`, `{camera}`, `{name}` and so on, with clashes and unsafe characters handled).
 - A record of what changed (CSV): every file, its old and new size, pixels, format, quality and which hidden details were removed.
 - Your settings as a file to reopen next time (they are also remembered in this browser where it allows).
-- Before anything is packed, every copy is read back to prove nothing you chose to remove is left.
+- Before anything is packed, every copy is read back: a copy that still carries something you chose to remove is held back and named, never packed.
 
 **The four views.**
 
@@ -26,7 +26,7 @@ Open `app/index.html` (double-click it; it works offline). It opens with an inve
 - **Hidden details**: what the batch says about you (places, with a sketch of how far apart they are; shared camera serial numbers; names), and for each group (location, names, serial numbers, device, date) a choice to remove or keep. Pictures inside pictures and edit history are always removed. For one photo at a time, everything it carries, with the hidden preview shown beside the photo when it does not match.
 - **Out tray**: what the photos are for (email and chat, an upload form with a 2 MB limit, a web page, a 4:5 social post, or the same pixels with nothing hidden), size, quality, format and shape (keep it, 4:5, square, 16:9, 3:2, 9:16), what to do if the whole pack is too big (shrink everything to fit, or split it into one zip per email), the names, and the pack button.
 
-Travel light is also deliberately careful in places people get caught out: "2 MB" means 2,000,000 bytes on some sites and 2,097,152 on others, so it aims a little under the smaller; it never hands back a copy heavier than the original (it keeps the original pixels and only strips them instead); screenshots stay PNG so text stays crisp unless that would be much bigger; transparent logos are never flattened into JPEG; animated GIFs are never reduced to their first frame; and a photo stored sideways is turned for good, so programs that ignore the turning note still show it the right way up.
+Travel light is also deliberately careful in places people get caught out: "2 MB" means 2,000,000 bytes on some sites and 2,097,152 on others, so it aims a little under the smaller; when re-saving would not make a photo smaller it keeps the original pixels and only strips them (unless the photo has to change shape or format, as a HEIC or a 4:5 crop must); upload forms and email get JPEG, PNG or GIF, never WebP; screenshots stay PNG so text stays crisp unless that would be much bigger; transparent logos are never flattened into JPEG; animated GIFs are never reduced to their first frame; and a photo stored sideways is turned for good, so programs that ignore the turning note still show it the right way up.
 
 ## Worked example
 
@@ -37,7 +37,7 @@ The sample is an invented Saturday: a bake sale stall in a park in the morning, 
 - `DSC_0090-edit.jpg` was cropped in an editor, but **its hidden preview still shows the whole frame, door number included**. `IMG_4131.JPG` has a 1.9 MB video clip after the picture. All of it is removed; in all, 1.98 MB of the sample is hidden data.
 - `IMG_4127.JPG` and `IMG_4129.JPG` are **two shots of the same moment**; the second is shaken (edge sharpness 368 against 578), so the first is kept.
 - `IMG_4188.HEIC` is listed with its hidden details but cannot be converted in Chrome (Safari can, and the companion does); `team-sheet.jpg` is a PDF, not a photo; `IMG_4190.JPG` is cut short and is repaired so the part that arrived opens.
-- With **Upload form, 2 MB limit**, every photo comes in under 1.94 MB (the largest is 1.93 MB), 14.9 MB in all; split into zips of up to 6 MB, that is three zips of five, four and three photos.
+- With **Upload form, 2 MB limit**, every photo comes in under 1.94 MB (the largest is 1.93 MB) as JPEG or PNG, 15.2 MB in all; split into zips of up to 6 MB, kept in order, that is three zips of three, three and six photos.
 
 ## Why it matters
 
@@ -46,7 +46,7 @@ People do this job with sites like TinyPNG or iLoveIMG, with Photoshop, or by tr
 ## Opening the app and running the companion
 
 - **App:** download the branch (on GitHub: Code, then Download ZIP), unzip it and double-click `app/index.html`. Any current browser works; Chrome, Edge and Firefox also save WebP.
-- **Companion (Python 3):** `pip install -r companion/requirements.txt` (Pillow; `pillow-heif` is optional and adds HEIC). Then from the `companion` folder, or with `PYTHONPATH=companion` from the repository root:
+- **Companion (Python 3):** `pip install -r companion/requirements.txt` (Pillow), and `pip install pillow-heif` too if you have iPhone HEIC photos. Then from the `companion` folder, or with `PYTHONPATH=companion` from the repository root:
 
 ```bash
 python -m travel_light inspect ~/Pictures/Saturday            # what the photos give away, look-alikes included
@@ -58,7 +58,7 @@ python -m travel_light watch ~/ToSend --out ~/ToSend/ready     # packs photos as
 python -m travel_light sheet ~/Pictures/Saturday --out sheet.html
 ```
 
-The companion does what the browser cannot do as well: whole folder trees in one go (keeping the folders with `--keep-folders`), HEIC conversion anywhere, a `check` command that fails a pre-commit hook or CI job when a website's images still carry a location or a serial number, a `watch` command for a "to send" folder, and a self-contained HTML contact sheet to share before anything is sent. It reads the app's saved settings with `--settings`. On the samples in this repository (the same scenes at 40% of the size) it packs the 13 photos among the 14 files, 9.53 MB, to 4.94 MB in about a second.
+The companion does what the browser cannot do as well: whole folder trees in one go (keeping the folders with `--keep-folders`), HEIC conversion anywhere, a `check` command that fails a pre-commit hook or CI job when a website's images still carry a location or a serial number, a `watch` command for a "to send" folder, and a self-contained HTML contact sheet for looking through a folder before anything is sent (keep that one to yourself: it lists what the photos give away). It reads the app's saved settings with `--settings`. On the samples in this repository (the same scenes at 40% of the size) it packs the 13 photos among the 14 files, 9.53 MB, to 4.94 MB in about a second.
 
 - **Tests:** `node --test tests/test_model.js` and `python -m unittest discover -s tests -p "test_*.py"` (the browser tests need Playwright for Python with Chromium; the agreement tests need Node).
 - **Rebuilding:** the app is built from `src/` by `python tools/build_app.py`; `python tools/make_samples.py` remakes `samples/`, and `python tools/screenshots.py` the screenshots.
@@ -75,7 +75,7 @@ The companion does what the browser cannot do as well: whole folder trees in one
 
 ![Framing a 4:5 post: the whole stall photo with the part that stays outlined by a frame that can be dragged](docs/05-framing.jpg)
 
-![The Out tray after packing for a 2 MB upload form, split into three zips of up to 6 MB, with the record of what was packed and a note that every copy was read back](docs/06-out-tray.jpg)
+![The Out tray after packing for a 2 MB upload form, split into three zips of up to 6 MB with a link to each, and a note that every copy was read back](docs/06-out-tray.jpg)
 
 ![The app at phone width: the film strip across the top, the compare view, and the pack bar along the bottom](docs/07-phone.jpg)
 

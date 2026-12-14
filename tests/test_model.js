@@ -192,8 +192,11 @@ test('formats are chosen for good reasons', () => {
   assert.deepEqual(TL.chooseFormat(photo, p, { isGraphic: true }).formats, ['png', 'jpeg']);
   assert.deepEqual(TL.chooseFormat(photo, p, { hasAlpha: true }).formats, ['png']);
   assert.deepEqual(TL.chooseFormat(photo, TL.resolvePreset('web'), { hasAlpha: true }).formats, ['webp']);
-  assert.deepEqual(TL.chooseFormat(photo, TL.resolvePreset('portal'), { hasAlpha: true }).formats, ['webp', 'png']);
-  assert.deepEqual(TL.chooseFormat(photo, TL.resolvePreset('portal'), { hasAlpha: true }, { webp: false }).formats, ['png']);
+  assert.deepEqual(TL.chooseFormat(photo, TL.resolvePreset('portal'), { hasAlpha: true }).formats, ['png'], 'upload forms get PNG, not WebP');
+  assert.equal(TL.formatFits('webp', TL.resolvePreset('portal')), false);
+  assert.equal(TL.formatFits('webp', TL.resolvePreset('web')), true);
+  assert.equal(TL.formatFits('png', TL.resolvePreset('email')), true);
+  assert.equal(TL.formatFits('heic', TL.resolvePreset('original')), true);
   assert.deepEqual(TL.chooseFormat(photo, TL.resolvePreset('web'), {}, { webp: false }).formats, ['jpeg']);
   assert.deepEqual(TL.chooseFormat({ animated: true }, p, {}).formats, ['keep']);
   assert.deepEqual(TL.chooseFormat(photo, TL.resolvePreset('original'), {}).formats, ['keep']);
@@ -255,8 +258,8 @@ test('the whole pack: shares of a total, and parts for several emails', () => {
   assert.ok(s.targets[0] + s.targets[1] + 1e6 + 3 * TL.ZIP_ENTRY_BYTES <= 4e6);
   assert.equal(TL.shareBudget(items, 5e5).factor, 0);
   const parts = TL.splitParts([9e6, 9e6, 3e6, 20e6, 1e6], 14e6);
-  assert.deepEqual(parts.map(p => p.indexes), [[0, 2, 4], [1], [3]]);
-  assert.deepEqual(parts.map(p => p.over), [false, false, true]);
+  assert.deepEqual(parts.map(p => p.indexes), [[0], [1, 2], [3], [4]], 'parts keep the files in order');
+  assert.deepEqual(parts.map(p => p.over), [false, false, true, false]);
   assert.ok(parts.every(p => p.over || p.bytes <= 14e6));
   assert.deepEqual(TL.splitParts([], 1e6), []);
   const w = TL.settingsFromJson(TL.settingsToJson({ preset: 'email', whole: { mode: 'split', mb: 9.5 } }));

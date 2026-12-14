@@ -28,7 +28,20 @@ PICTURE_EXTS = {'jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'heic', 'hei
 GROUP_IDS = [g['id'] for g in M.GROUPS]
 KEEPABLE = [g['id'] for g in M.GROUPS if g['canKeep']]
 SHORT = {g['id']: g['short'] for g in M.GROUPS}
-LEVEL_WORDS = {'stop': 'Cannot be packed', 'warn': 'Warning', 'decode': 'Needs converting'}
+LEVEL_WORDS = {'stop': 'Cannot be packed', 'warn': 'Warning', 'decode': 'Needs converting', 'info': 'Note'}
+
+
+def problem_text(p):
+    """The app's words, except where the companion can do better than a browser."""
+    if p['code'] == 'heic':
+        try:
+            from . import images
+            if images.HEIF:
+                return 'An iPhone HEIC photo. Browsers other than Safari cannot open it, but pack converts it here (pillow-heif is installed).'
+        except ImportError:
+            pass
+        return 'An iPhone HEIC photo. To convert it here, install pillow-heif (pip install pillow-heif), or open the browser app in Safari.'
+    return p['text']
 STATE_FILE = '.travel-light-watch.json'
 
 
@@ -170,7 +183,7 @@ def describe(rec):
         facts.append('animated, %s frames' % M.js_str(rec['frames']))
     lines.append('  ' + ', '.join(facts))
     for p in rec['problems']:
-        lines.append('  %s: %s' % (LEVEL_WORDS.get(p['level'], p['level']), p['text']))
+        lines.append('  %s: %s' % (LEVEL_WORDS.get(p['level'], p['level']), problem_text(p)))
     for n in rec['notes']:
         lines.append('  Note: ' + n)
     by = M.hidden_by_group(rec)
@@ -605,6 +618,10 @@ def cmd_check(args, parser):
             failing.append((s, rec, bad))
     if unreadable:
         print('Not pictures, so not checked: ' + ', '.join(unreadable))
+    if not checked:
+        # A wrong path in a hook must not pass quietly.
+        print('No pictures found to check in ' + ', '.join(args.paths) + '.', file=sys.stderr)
+        return 2
     if not failing:
         print('%s checked: nothing hidden beyond what is allowed (%s).' % (plural(checked, 'picture'), ', '.join(sorted(allowed)) or 'nothing'))
         return 0
