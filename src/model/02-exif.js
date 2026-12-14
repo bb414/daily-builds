@@ -2,7 +2,8 @@
 // EXIF: the TIFF-structured block cameras and phones write inside photos.
 // ---------------------------------------------------------------------------
 
-const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+// Type 13 (IFD) is an offset, read like a LONG; RAW files use it for their extra images.
+const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
 
 function readIfd(b, base, off, le, warnings) {
   const abs = base + off;
@@ -39,7 +40,7 @@ function readValue(b, type, count, at, le) {
   for (let i = 0; i < lim; i++) {
     if (type === 3) out.push(rd16(b, at + i * 2, le));
     else if (type === 8) { const v = rd16(b, at + i * 2, le); out.push(v > 32767 ? v - 65536 : v); }
-    else if (type === 4) out.push(rd32(b, at + i * 4, le));
+    else if (type === 4 || type === 13) out.push(rd32(b, at + i * 4, le));
     else if (type === 9) { const v = rd32(b, at + i * 4, le); out.push(v > 2147483647 ? v - 4294967296 : v); }
     else if (type === 5) out.push([rd32(b, at + i * 8, le), rd32(b, at + i * 8 + 4, le)]);
     else if (type === 10) {
@@ -225,7 +226,7 @@ function jpegFrameSize(b) {
     if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01) { o += 2; continue; }
     if (m === 0xD9 || m === 0xDA) return null;
     const len = rd16(b, o + 2);
-    if (isSof(m) && o + 9 <= b.length) return { height: rd16(b, o + 5), width: rd16(b, o + 7) };
+    if (isSof(m) && o + 9 <= b.length) return { height: rd16(b, o + 5), width: rd16(b, o + 7), lossless: m === 0xC3 || m === 0xC7 || m === 0xCB || m === 0xCF };
     o += 2 + len;
   }
   return null;

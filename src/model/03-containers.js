@@ -549,6 +549,58 @@ function inspectBmp(b, rec) {
   rec.hasAlpha = rd16(b, 28, true) === 32 ? 'maybe' : false;
 }
 
+// Camera RAW files cannot be developed in a browser, but cameras save a JPEG preview
+// inside them (often the full size). This finds the largest one, never the RAW data
+// itself (which is often stored as a lossless JPEG that browsers cannot open).
+function rawPreview(bytes) {
+  const b = toBytes(bytes);
+  const found = [];
+  const add = (off, len) => {
+    if (!(len > 0) || off < 8 || off + len > b.length || b[off] !== 0xFF || b[off + 1] !== 0xD8) return;
+    const f = jpegFrameSize(b.subarray(off, off + len));
+    if (!f || f.lossless || !f.width || !f.height) return;
+    if (found.some(c => c.offset === off)) return;
+    found.push({ offset: off, length: len, width: f.width, height: f.height });
+  };
+  const tiff = (b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4D && b[1] === 0x4D);
+  if (tiff && b.length >= 8) {
+    const le = b[0] === 0x49;
+    const seen = {};
+    const visit = (off, depth) => {
+      if (!off || seen[off] || depth > 5 || off + 2 > b.length) return;
+      seen[off] = true;
+      const ifd = readIfd(b, 0, off, le, []);
+      if (!ifd) return;
+      const v = t => tagValue(ifd, t);
+      const jo = v(0x0201), jl = v(0x0202), comp = v(0x0103), so = v(0x0111), sc = v(0x0117);
+      if (Array.isArray(jo) && Array.isArray(jl)) add(jo[0], jl[0]);
+      if (Array.isArray(so) && Array.isArray(sc) && so.length === 1 && Array.isArray(comp) && (comp[0] === 6 || comp[0] === 7)) add(so[0], sc[0]);
+      const jfr = tagEntry(ifd, 0x002E);
+      if (jfr && jfr.size > 4) add(jfr.valAt, jfr.count);
+      const subs = v(0x014A);
+      if (Array.isArray(subs)) subs.forEach(s => visit(s, depth + 1));
+      if (ifd.next) visit(ifd.next, depth + 1);
+    };
+    visit(rd32(b, 4, le), 0);
+  } else if (startsWithAscii(b, 4, 'ftyp')) {
+    // Canon CR3 keeps its preview in a box marked PRVW.
+    const lim = Math.min(b.length, 4 * 1024 * 1024);
+    for (let i = 0; i + 4 <= lim; i++) {
+      if (b[i] !== 0x50 || !startsWithAscii(b, i, 'PRVW')) continue;
+      for (let k = i + 4; k < Math.min(i + 64, b.length - 2); k++) {
+        if (b[k] === 0xFF && b[k + 1] === 0xD8 && b[k + 2] === 0xFF) {
+          const j = parseJpeg(b.subarray(k));
+          if (j.eoi > 0) add(k, j.eoi + 2);
+          break;
+        }
+      }
+      break;
+    }
+  }
+  found.sort((a, c) => c.width * c.height - a.width * a.height || a.offset - c.offset);
+  return found[0] || null;
+}
+
 function inspectTiffFile(b, rec) {
   const t = parseTiff(b, 0);
   if (t.ok) {

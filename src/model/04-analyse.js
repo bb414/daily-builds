@@ -93,7 +93,18 @@ function analyseFile(bytes, name, opts) {
   if (notImage[s.kind]) rec.problems.push({ level: 'stop', code: 'not-image', text: notImage[s.kind], short: shortNot[s.kind] });
   if (s.kind === 'heic') rec.problems.push({ level: 'decode', code: 'heic', text: 'Most browsers cannot open HEIC photos (Safari on a Mac, iPhone or iPad can). The hidden details are listed below. To convert it, open this page in Safari, or use the companion script, or set the iPhone to save photos as "Most Compatible" (Settings, Camera, Formats).', short: 'HEIC, which this browser cannot open (Safari can, and so can the companion script)' });
   if (s.kind === 'avif') rec.notes.push('AVIF opens in current browsers; the packed copy will be in the format you choose.');
-  if (s.kind === 'raw') rec.problems.push({ level: 'stop', code: 'raw', text: 'This is a camera RAW file, the unprocessed sensor data. Browsers cannot develop it; export a JPEG from your camera software or phone first. Its hidden details are listed below.', short: 'a camera RAW file; export a JPEG first' });
+  if (s.kind === 'raw') {
+    const pv = rec.problems.some(p => p.level === 'stop') ? null : rawPreview(b);
+    if (pv) {
+      rec.preview = pv;
+      rec.decode = 'preview';
+      rec.storedWidth = pv.width; rec.storedHeight = pv.height;
+      const small = Math.max(pv.width, pv.height) < 1600;
+      rec.problems.push({ level: 'info', code: 'raw-preview', text: 'A camera RAW file. Browsers cannot develop RAW data, so the packed copy is made from the ' + pv.width + ' \u00D7 ' + pv.height + ' JPEG the camera saved inside it' + (small ? '. That preview is small; for a bigger copy, export a JPEG from your camera software.' : ', the picture the camera showed on its screen.'), short: 'packed from the JPEG inside the RAW file' });
+    } else {
+      rec.problems.push({ level: 'stop', code: 'raw', text: 'This is a camera RAW file, the unprocessed sensor data, and no usable preview was found inside it. Export a JPEG from your camera software or phone first. Its hidden details are listed below.', short: 'a camera RAW file with no preview inside; export a JPEG first' });
+    }
+  }
   if (s.kind === 'tiff') rec.problems.push({ level: 'decode', code: 'tiff', text: 'Only Safari can open TIFF images in a browser. The hidden details are listed below; in another browser, save it as JPEG or PNG first.', short: 'TIFF, which only Safari opens' });
   if (s.kind === 'jxl') rec.problems.push({ level: 'decode', code: 'jxl', text: 'JPEG XL opens only in some browsers (Safari). If it does not show, convert it with the program that made it.', short: 'JPEG XL, which this browser may not open' });
 
@@ -107,6 +118,8 @@ function analyseFile(bytes, name, opts) {
   if ((rec.kind === 'heic' || rec.kind === 'avif') && (rec.heifRotation === 90 || rec.heifRotation === 270)) {
     rec.width = rec.storedHeight; rec.height = rec.storedWidth;
   }
+  // A RAW file's preview is stored as the sensor saw it; the page turns it when drawing.
+  if (rec.preview) rec.previewTurn = { 3: 180, 6: 90, 8: 270 }[rec.orientation] || 0;
   if (rec.orientation !== 1) {
     const what = { 2: 'mirrored', 3: 'upside down', 4: 'upside down and mirrored', 5: 'on its side and mirrored', 6: 'on its side (turned left)', 7: 'on its side and mirrored', 8: 'on its side (turned right)' }[rec.orientation];
     rec.notes.push('The picture is stored ' + what + ' with a note telling viewers to turn it. Packed copies are turned the right way for good, so programs that ignore the note show it correctly too.');

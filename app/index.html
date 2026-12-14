@@ -1075,7 +1075,8 @@ function sniff(bytes, name) {
 // EXIF: the TIFF-structured block cameras and phones write inside photos.
 // ---------------------------------------------------------------------------
 
-const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+// Type 13 (IFD) is an offset, read like a LONG; RAW files use it for their extra images.
+const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
 
 function readIfd(b, base, off, le, warnings) {
   const abs = base + off;
@@ -1112,7 +1113,7 @@ function readValue(b, type, count, at, le) {
   for (let i = 0; i < lim; i++) {
     if (type === 3) out.push(rd16(b, at + i * 2, le));
     else if (type === 8) { const v = rd16(b, at + i * 2, le); out.push(v > 32767 ? v - 65536 : v); }
-    else if (type === 4) out.push(rd32(b, at + i * 4, le));
+    else if (type === 4 || type === 13) out.push(rd32(b, at + i * 4, le));
     else if (type === 9) { const v = rd32(b, at + i * 4, le); out.push(v > 2147483647 ? v - 4294967296 : v); }
     else if (type === 5) out.push([rd32(b, at + i * 8, le), rd32(b, at + i * 8 + 4, le)]);
     else if (type === 10) {
@@ -1298,7 +1299,7 @@ function jpegFrameSize(b) {
     if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01) { o += 2; continue; }
     if (m === 0xD9 || m === 0xDA) return null;
     const len = rd16(b, o + 2);
-    if (isSof(m) && o + 9 <= b.length) return { height: rd16(b, o + 5), width: rd16(b, o + 7) };
+    if (isSof(m) && o + 9 <= b.length) return { height: rd16(b, o + 5), width: rd16(b, o + 7), lossless: m === 0xC3 || m === 0xC7 || m === 0xCB || m === 0xCF };
     o += 2 + len;
   }
   return null;
@@ -2030,6 +2031,58 @@ function inspectBmp(b, rec) {
   rec.hasAlpha = rd16(b, 28, true) === 32 ? 'maybe' : false;
 }
 
+// Camera RAW files cannot be developed in a browser, but cameras save a JPEG preview
+// inside them (often the full size). This finds the largest one, never the RAW data
+// itself (which is often stored as a lossless JPEG that browsers cannot open).
+function rawPreview(bytes) {
+  const b = toBytes(bytes);
+  const found = [];
+  const add = (off, len) => {
+    if (!(len > 0) || off < 8 || off + len > b.length || b[off] !== 0xFF || b[off + 1] !== 0xD8) return;
+    const f = jpegFrameSize(b.subarray(off, off + len));
+    if (!f || f.lossless || !f.width || !f.height) return;
+    if (found.some(c => c.offset === off)) return;
+    found.push({ offset: off, length: len, width: f.width, height: f.height });
+  };
+  const tiff = (b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4D && b[1] === 0x4D);
+  if (tiff && b.length >= 8) {
+    const le = b[0] === 0x49;
+    const seen = {};
+    const visit = (off, depth) => {
+      if (!off || seen[off] || depth > 5 || off + 2 > b.length) return;
+      seen[off] = true;
+      const ifd = readIfd(b, 0, off, le, []);
+      if (!ifd) return;
+      const v = t => tagValue(ifd, t);
+      const jo = v(0x0201), jl = v(0x0202), comp = v(0x0103), so = v(0x0111), sc = v(0x0117);
+      if (Array.isArray(jo) && Array.isArray(jl)) add(jo[0], jl[0]);
+      if (Array.isArray(so) && Array.isArray(sc) && so.length === 1 && Array.isArray(comp) && (comp[0] === 6 || comp[0] === 7)) add(so[0], sc[0]);
+      const jfr = tagEntry(ifd, 0x002E);
+      if (jfr && jfr.size > 4) add(jfr.valAt, jfr.count);
+      const subs = v(0x014A);
+      if (Array.isArray(subs)) subs.forEach(s => visit(s, depth + 1));
+      if (ifd.next) visit(ifd.next, depth + 1);
+    };
+    visit(rd32(b, 4, le), 0);
+  } else if (startsWithAscii(b, 4, 'ftyp')) {
+    // Canon CR3 keeps its preview in a box marked PRVW.
+    const lim = Math.min(b.length, 4 * 1024 * 1024);
+    for (let i = 0; i + 4 <= lim; i++) {
+      if (b[i] !== 0x50 || !startsWithAscii(b, i, 'PRVW')) continue;
+      for (let k = i + 4; k < Math.min(i + 64, b.length - 2); k++) {
+        if (b[k] === 0xFF && b[k + 1] === 0xD8 && b[k + 2] === 0xFF) {
+          const j = parseJpeg(b.subarray(k));
+          if (j.eoi > 0) add(k, j.eoi + 2);
+          break;
+        }
+      }
+      break;
+    }
+  }
+  found.sort((a, c) => c.width * c.height - a.width * a.height || a.offset - c.offset);
+  return found[0] || null;
+}
+
 function inspectTiffFile(b, rec) {
   const t = parseTiff(b, 0);
   if (t.ok) {
@@ -2133,7 +2186,18 @@ function analyseFile(bytes, name, opts) {
   if (notImage[s.kind]) rec.problems.push({ level: 'stop', code: 'not-image', text: notImage[s.kind], short: shortNot[s.kind] });
   if (s.kind === 'heic') rec.problems.push({ level: 'decode', code: 'heic', text: 'Most browsers cannot open HEIC photos (Safari on a Mac, iPhone or iPad can). The hidden details are listed below. To convert it, open this page in Safari, or use the companion script, or set the iPhone to save photos as "Most Compatible" (Settings, Camera, Formats).', short: 'HEIC, which this browser cannot open (Safari can, and so can the companion script)' });
   if (s.kind === 'avif') rec.notes.push('AVIF opens in current browsers; the packed copy will be in the format you choose.');
-  if (s.kind === 'raw') rec.problems.push({ level: 'stop', code: 'raw', text: 'This is a camera RAW file, the unprocessed sensor data. Browsers cannot develop it; export a JPEG from your camera software or phone first. Its hidden details are listed below.', short: 'a camera RAW file; export a JPEG first' });
+  if (s.kind === 'raw') {
+    const pv = rec.problems.some(p => p.level === 'stop') ? null : rawPreview(b);
+    if (pv) {
+      rec.preview = pv;
+      rec.decode = 'preview';
+      rec.storedWidth = pv.width; rec.storedHeight = pv.height;
+      const small = Math.max(pv.width, pv.height) < 1600;
+      rec.problems.push({ level: 'info', code: 'raw-preview', text: 'A camera RAW file. Browsers cannot develop RAW data, so the packed copy is made from the ' + pv.width + ' \u00D7 ' + pv.height + ' JPEG the camera saved inside it' + (small ? '. That preview is small; for a bigger copy, export a JPEG from your camera software.' : ', the picture the camera showed on its screen.'), short: 'packed from the JPEG inside the RAW file' });
+    } else {
+      rec.problems.push({ level: 'stop', code: 'raw', text: 'This is a camera RAW file, the unprocessed sensor data, and no usable preview was found inside it. Export a JPEG from your camera software or phone first. Its hidden details are listed below.', short: 'a camera RAW file with no preview inside; export a JPEG first' });
+    }
+  }
   if (s.kind === 'tiff') rec.problems.push({ level: 'decode', code: 'tiff', text: 'Only Safari can open TIFF images in a browser. The hidden details are listed below; in another browser, save it as JPEG or PNG first.', short: 'TIFF, which only Safari opens' });
   if (s.kind === 'jxl') rec.problems.push({ level: 'decode', code: 'jxl', text: 'JPEG XL opens only in some browsers (Safari). If it does not show, convert it with the program that made it.', short: 'JPEG XL, which this browser may not open' });
 
@@ -2147,6 +2211,8 @@ function analyseFile(bytes, name, opts) {
   if ((rec.kind === 'heic' || rec.kind === 'avif') && (rec.heifRotation === 90 || rec.heifRotation === 270)) {
     rec.width = rec.storedHeight; rec.height = rec.storedWidth;
   }
+  // A RAW file's preview is stored as the sensor saw it; the page turns it when drawing.
+  if (rec.preview) rec.previewTurn = { 3: 180, 6: 90, 8: 270 }[rec.orientation] || 0;
   if (rec.orientation !== 1) {
     const what = { 2: 'mirrored', 3: 'upside down', 4: 'upside down and mirrored', 5: 'on its side and mirrored', 6: 'on its side (turned left)', 7: 'on its side and mirrored', 8: 'on its side (turned right)' }[rec.orientation];
     rec.notes.push('The picture is stored ' + what + ' with a note telling viewers to turn it. Packed copies are turned the right way for good, so programs that ignore the note show it correctly too.');
@@ -3145,7 +3211,7 @@ const TravelLight = {
   toBytes, utf8, encodeUtf8, crc32, inflateRaw, zlibInflate, concatBytes,
   // reading
   sniff, extOf, baseName, parseJpeg, parsePng, parseWebp, parseGif, parseHeif, parseTiff, parseXmp,
-  parseIptc, iccName, estimateQuality, analyseFile, hiddenByGroup, humanBytes, plainDate, isoDate,
+  parseIptc, iccName, estimateQuality, rawPreview, analyseFile, hiddenByGroup, humanBytes, plainDate, isoDate,
   // batch
   GROUPS, DEFAULT_POLICY, haversine, clusterPlaces, sharedSerials, batchSummary,
   // writing
@@ -3732,7 +3798,9 @@ function makeItem(name, bytes, lastModified, path) {
 function analyseItem(it) {
   it.size = it.bytes.length;
   it.rec = TL.analyseFile(it.bytes, it.name);
-  it.blob = new Blob([it.bytes], { type: it.rec.mime });
+  const pv = it.rec.preview;
+  // A RAW file is drawn from the JPEG preview inside it.
+  it.blob = pv ? new Blob([it.bytes.subarray(pv.offset, pv.offset + pv.length)], { type: 'image/jpeg' }) : new Blob([it.bytes], { type: it.rec.mime });
   const ex = it.rec.exif;
   it.date = (ex && (ex.dateTaken || ex.dateTime)) || '';
   if (!it.date && it.modified) {
@@ -3777,7 +3845,8 @@ async function prepareItem(it) {
     const s = Math.min(1, 320 / Math.max(w, h));
     let bmp;
     try {
-      bmp = await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
+      // A RAW preview is stored as the sensor saw it, so it is drawn turned.
+      bmp = it.rec.previewTurn ? await renderAt(it, { width: w, height: h, crop: null }, s) : await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
     } catch (e) {
       // Browsers refuse a JPEG that stops part way; given a proper ending they show
       // what is there, with the missing part grey.
@@ -3801,7 +3870,7 @@ async function prepareItem(it) {
     const mc = mid.getContext('2d', { willReadFrequently: true });
     // A JPEG's own compression noise means it never reads as flat, so the costly
     // full-size decode is only spent on lossless sources.
-    const full = it.rec.kind === 'jpeg' ? null : await decodeBitmap(it, 0, 0).catch(() => null);
+    const full = ['jpeg', 'heic', 'avif', 'raw'].indexOf(it.rec.kind) >= 0 ? null : await decodeBitmap(it, 0, 0).catch(() => null);
     if (full) {
       mc.drawImage(full, Math.max(0, full.width / 2 - strip / 2), Math.max(0, full.height / 2 - 32), strip, 64, 0, 0, strip, 64);
       full.close && full.close();
@@ -3810,7 +3879,7 @@ async function prepareItem(it) {
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
     // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
     // preview would make anything look flat.
-    const graphic = it.rec.kind !== 'jpeg' && flat.isGraphic;
+    const graphic = ['jpeg', 'heic', 'avif', 'raw'].indexOf(it.rec.kind) < 0 && flat.isGraphic;
     it.facts = { hasAlpha: alpha.hasAlpha, alphaShare: alpha.alphaShare, flatShare: flat.flatShare, distinct: flat.distinct, isGraphic: graphic };
     const tb = await canvasToBlob(c, 'image/png');
     if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
@@ -3851,7 +3920,7 @@ async function encodeCanvas(canvas, format, quality, background) {
 // Draws the picture at a given size, with any crop and extra turn applied.
 async function renderAt(it, plan, scale) {
   const ow = Math.max(1, Math.round(plan.width * scale)), oh = Math.max(1, Math.round(plan.height * scale));
-  const rot = ((it.override.rotate % 360) + 360) % 360;
+  const rot = (((it.override.rotate + (it.rec.previewTurn || 0)) % 360) + 360) % 360;
   const c = makeCanvas(ow, oh);
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = true;
@@ -4361,7 +4430,7 @@ function bgFor(it, totalW, totalH, which) {
 let beforePreview = { id: null, key: '', url: null };
 
 async function beforeUrl(it) {
-  if (!it.override.rotate) return it.url;
+  if (!it.override.rotate && !it.rec.previewTurn) return it.url;
   const key = it.id + ':' + it.override.rotate;
   if (beforePreview.key === key) return beforePreview.url;
   const os = orientedSize(it);
@@ -4459,7 +4528,7 @@ function renderPhotoCard(it) {
   card.append(photoFacts(it));
   if (it.out && it.out.reason) card.append(el('p', { class: 'reason', text: it.out.reason }));
   const probs = r.problems.filter(p => p.level !== 'stop' || !it.out);
-  probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'decode' ? '' : ''), text: p.text })));
+  probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'info' ? ' info' : ''), text: p.text })));
   if (it.cannot && !probs.some(p => p.text === it.cannot)) card.append(el('p', { class: 'problem', text: it.cannot }));
   const notes = (it.out ? it.out.notes || [] : []).concat(r.notes);
   notes.forEach(n => card.append(el('p', { class: 'problem info', text: n })));

@@ -26,6 +26,10 @@ REPAIRED = ('Repaired so it opens: given a proper ending, the part that arrived 
             'If you still have the original, copy it again.')
 
 
+# Sources saved with lossy compression are photos, never flat artwork, so they stay photos.
+LOSSY = ('jpeg', 'heic', 'avif', 'raw')
+
+
 class Unreadable(Exception):
     """The picture could not be opened; the message says why in plain words."""
 
@@ -71,6 +75,9 @@ def open_picture(data, rec):
     if rec['kind'] == 'heic' and not HEIF:
         raise Unreadable('HEIC photos need the optional pillow-heif package to be converted; install it with pip install pillow-heif')
     notes = []
+    pv = rec.get('preview')
+    if pv:  # a RAW file is drawn from the JPEG preview the camera saved inside it
+        data = data[pv['offset']:pv['offset'] + pv['length']]
     try:
         try:
             img = _decode(data, False)
@@ -86,6 +93,9 @@ def open_picture(data, rec):
         raise Unreadable('The picture could not be opened (%s): %s. The file may be damaged.' % (rec['label'], e)) from None
     icc = img.info.get('icc_profile')
     img = ImageOps.exif_transpose(img)
+    turn = rec.get('previewTurn') or 0
+    if turn:  # the preview is stored as the sensor saw it; turn it clockwise as the camera said
+        img = img.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[turn])
     return _normalise(_to_srgb(img, icc)), notes
 
 
@@ -98,7 +108,7 @@ def picture_facts(img, rec):
     small = img.resize((sw, sh), Image.BILINEAR).convert('RGBA')
     alpha = M.classify_pixels(small.tobytes(), sw, sh)
     facts = {'hasAlpha': alpha['hasAlpha'], 'alphaShare': alpha['alphaShare'], 'flatShare': 0, 'distinct': 0, 'isGraphic': False}
-    if rec['kind'] != 'jpeg':  # a JPEG's own compression noise means it never reads as flat
+    if rec['kind'] not in LOSSY:  # a lossy photo's own compression noise means it never reads as flat
         strip = min(pw, 256)
         x0, y0 = max(0, M.js_round(w / 2 - strip / 2)), max(0, M.js_round(h / 2 - 32))
         mid = img.crop((x0, y0, x0 + strip, y0 + 64)).convert('RGBA')

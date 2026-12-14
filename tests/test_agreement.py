@@ -23,7 +23,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'companion'))
+sys.path.insert(0, str(ROOT / 'tests'))
 
+import rawfiles  # noqa: E402
 from travel_light import model as M  # noqa: E402
 
 try:
@@ -103,6 +105,8 @@ def summary(r):
             'heifRotation', 'trailing', 'comments', 'exif', 'xmp', 'iptc', 'contentCredentials', 'mpf']
     out = {k: r.get(k) for k in keys}
     out['thumbMismatch'] = bool(r.get('thumbMismatch'))
+    out['preview'] = r.get('preview')
+    out['previewTurn'] = r.get('previewTurn') or 0
     out['xmpPresentNoText'] = bool(r.get('xmpPresentNoText'))
     out['texts'] = [{'key': t['key'], 'text': t['text']} for t in r['texts']]
     return out
@@ -294,6 +298,8 @@ def make_cases(folder):
         'doc.pdf': M.minimal_pdf(),
         'bad-xmp.jpg': insert_after_jfif(jpg, [M.jpeg_segment(0xE1, b'http://ns.adobe.com/xap/1.0/\x00<x dc:title="&#x110000;"/>')]),
     }
+    for name, build in rawfiles.ALL.items():
+        cases[name] = build()
     long_prompt = 'a castle at dusk, ' * 8 + '\U0001F3F0 tail'
     cases['texts.png'] = with_chunks(encoded('PNG'), [
         png_chunk('zTXt', b'Comment\x00\x00' + zlib.compress('Caf\xe9 by the sea'.encode('latin-1'))),

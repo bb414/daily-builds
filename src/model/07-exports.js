@@ -8,7 +8,7 @@ const TravelLight = {
   toBytes, utf8, encodeUtf8, crc32, inflateRaw, zlibInflate, concatBytes,
   // reading
   sniff, extOf, baseName, parseJpeg, parsePng, parseWebp, parseGif, parseHeif, parseTiff, parseXmp,
-  parseIptc, iccName, estimateQuality, analyseFile, hiddenByGroup, humanBytes, plainDate, isoDate,
+  parseIptc, iccName, estimateQuality, rawPreview, analyseFile, hiddenByGroup, humanBytes, plainDate, isoDate,
   // batch
   GROUPS, DEFAULT_POLICY, haversine, clusterPlaces, sharedSerials, batchSummary,
   // writing

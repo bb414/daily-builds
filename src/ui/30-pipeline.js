@@ -15,7 +15,9 @@ function makeItem(name, bytes, lastModified, path) {
 function analyseItem(it) {
   it.size = it.bytes.length;
   it.rec = TL.analyseFile(it.bytes, it.name);
-  it.blob = new Blob([it.bytes], { type: it.rec.mime });
+  const pv = it.rec.preview;
+  // A RAW file is drawn from the JPEG preview inside it.
+  it.blob = pv ? new Blob([it.bytes.subarray(pv.offset, pv.offset + pv.length)], { type: 'image/jpeg' }) : new Blob([it.bytes], { type: it.rec.mime });
   const ex = it.rec.exif;
   it.date = (ex && (ex.dateTaken || ex.dateTime)) || '';
   if (!it.date && it.modified) {
@@ -60,7 +62,8 @@ async function prepareItem(it) {
     const s = Math.min(1, 320 / Math.max(w, h));
     let bmp;
     try {
-      bmp = await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
+      // A RAW preview is stored as the sensor saw it, so it is drawn turned.
+      bmp = it.rec.previewTurn ? await renderAt(it, { width: w, height: h, crop: null }, s) : await decodeBitmap(it, Math.max(1, w * s), Math.max(1, h * s));
     } catch (e) {
       // Browsers refuse a JPEG that stops part way; given a proper ending they show
       // what is there, with the missing part grey.
@@ -84,7 +87,7 @@ async function prepareItem(it) {
     const mc = mid.getContext('2d', { willReadFrequently: true });
     // A JPEG's own compression noise means it never reads as flat, so the costly
     // full-size decode is only spent on lossless sources.
-    const full = it.rec.kind === 'jpeg' ? null : await decodeBitmap(it, 0, 0).catch(() => null);
+    const full = ['jpeg', 'heic', 'avif', 'raw'].indexOf(it.rec.kind) >= 0 ? null : await decodeBitmap(it, 0, 0).catch(() => null);
     if (full) {
       mc.drawImage(full, Math.max(0, full.width / 2 - strip / 2), Math.max(0, full.height / 2 - 32), strip, 64, 0, 0, strip, 64);
       full.close && full.close();
@@ -93,7 +96,7 @@ async function prepareItem(it) {
     const flat = TL.classifyPixels(mc.getImageData(0, 0, strip, 64).data, strip, 64);
     // A JPEG stays a JPEG: its own compression noise hides flatness, and the squashed
     // preview would make anything look flat.
-    const graphic = it.rec.kind !== 'jpeg' && flat.isGraphic;
+    const graphic = ['jpeg', 'heic', 'avif', 'raw'].indexOf(it.rec.kind) < 0 && flat.isGraphic;
     it.facts = { hasAlpha: alpha.hasAlpha, alphaShare: alpha.alphaShare, flatShare: flat.flatShare, distinct: flat.distinct, isGraphic: graphic };
     const tb = await canvasToBlob(c, 'image/png');
     if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
@@ -134,7 +137,7 @@ async function encodeCanvas(canvas, format, quality, background) {
 // Draws the picture at a given size, with any crop and extra turn applied.
 async function renderAt(it, plan, scale) {
   const ow = Math.max(1, Math.round(plan.width * scale)), oh = Math.max(1, Math.round(plan.height * scale));
-  const rot = ((it.override.rotate % 360) + 360) % 360;
+  const rot = (((it.override.rotate + (it.rec.previewTurn || 0)) % 360) + 360) % 360;
   const c = makeCanvas(ow, oh);
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = true;

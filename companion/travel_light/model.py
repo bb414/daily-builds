@@ -536,7 +536,8 @@ def sniff(data, name=None):
 # EXIF: the TIFF-structured block cameras and phones write inside photos.
 # ---------------------------------------------------------------------------
 
-TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8]
+# Type 13 (IFD) is an offset, read like a LONG; RAW files use it for their extra images.
+TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4]
 
 
 def _idx(v, i):
@@ -590,7 +591,7 @@ def read_value(b, typ, count, at, le):
             out.append(rd16(b, at + i * 2, le))
         elif typ == 8:
             out.append(_signed(rd16(b, at + i * 2, le), 16))
-        elif typ == 4:
+        elif typ in (4, 13):
             out.append(rd32(b, at + i * 4, le))
         elif typ == 9:
             out.append(_signed(rd32(b, at + i * 4, le), 32))
@@ -809,7 +810,7 @@ def jpeg_frame_size(b):
             return None
         ln = rd16(b, o + 2)
         if is_sof(m) and o + 9 <= len(b):
-            return {'height': rd16(b, o + 5), 'width': rd16(b, o + 7)}
+            return {'height': rd16(b, o + 5), 'width': rd16(b, o + 7), 'lossless': m in (0xC3, 0xC7, 0xCB, 0xCF)}
         o += 2 + ln
     return None
 
@@ -1694,6 +1695,67 @@ def inspect_bmp(b, rec):
     rec['hasAlpha'] = 'maybe' if rd16(b, 28, True) == 32 else False
 
 
+def raw_preview(data):
+    """The largest JPEG preview a camera saved inside a RAW file, never the RAW data itself
+    (often a lossless JPEG that browsers cannot open). None if there is none."""
+    b = to_bytes(data)
+    found = []
+
+    def add(off, ln):
+        if not (isinstance(off, int) and isinstance(ln, int)) or ln <= 0 or off < 8 or off + ln > len(b):
+            return
+        if b[off] != 0xFF or b[off + 1] != 0xD8:
+            return
+        f = jpeg_frame_size(b[off:off + ln])
+        if not f or f['lossless'] or not f['width'] or not f['height']:
+            return
+        if any(c['offset'] == off for c in found):
+            return
+        found.append({'offset': off, 'length': ln, 'width': f['width'], 'height': f['height']})
+
+    tiff = len(b) >= 8 and ((b[0] == 0x49 and b[1] == 0x49) or (b[0] == 0x4D and b[1] == 0x4D))
+    if tiff:
+        le = b[0] == 0x49
+        seen = set()
+
+        def visit(off, depth):
+            if not off or off in seen or depth > 5 or off + 2 > len(b):
+                return
+            seen.add(off)
+            ifd = read_ifd(b, 0, off, le, [])
+            if not ifd:
+                return
+            jo, jl = tag_value(ifd, 0x0201), tag_value(ifd, 0x0202)
+            comp, so, sc = tag_value(ifd, 0x0103), tag_value(ifd, 0x0111), tag_value(ifd, 0x0117)
+            if isinstance(jo, list) and isinstance(jl, list) and jo and jl:
+                add(jo[0], jl[0])
+            if (isinstance(so, list) and isinstance(sc, list) and len(so) == 1 and sc
+                    and isinstance(comp, list) and comp and comp[0] in (6, 7)):
+                add(so[0], sc[0])
+            jfr = tag_entry(ifd, 0x002E)
+            if jfr and jfr['size'] > 4:
+                add(jfr['valAt'], jfr['count'])
+            subs = tag_value(ifd, 0x014A)
+            if isinstance(subs, list):
+                for s in subs:
+                    visit(s, depth + 1)
+            if ifd['next']:
+                visit(ifd['next'], depth + 1)
+
+        visit(rd32(b, 4, le), 0)
+    elif starts_with_ascii(b, 4, 'ftyp'):
+        # Canon CR3 keeps its preview in a box marked PRVW.
+        at = b.find(b'PRVW', 0, min(len(b), 4 * 1024 * 1024))
+        if at >= 0:
+            k = b.find(b'\xff\xd8\xff', at + 4, min(at + 64 + 2, len(b)))
+            if k >= 0 and k < min(at + 64, len(b) - 2):
+                j = parse_jpeg(b[k:])
+                if j['eoi'] > 0:
+                    add(k, j['eoi'] + 2)
+    found.sort(key=lambda c: (-(c['width'] * c['height']), c['offset']))
+    return found[0] if found else None
+
+
 def inspect_tiff_file(b, rec):
     t = parse_tiff(b, 0)
     if t['ok']:
@@ -1823,8 +1885,20 @@ def analyse_file(data, name=None):
     if kind == 'avif':
         rec['notes'].append('AVIF opens in current browsers; the packed copy will be in the format you choose.')
     if kind == 'raw':
-        rec['problems'].append(_problem('stop', 'raw', 'This is a camera RAW file, the unprocessed sensor data. Browsers cannot develop it; export a JPEG from your camera software or phone first. Its hidden details are listed below.',
-                                        'a camera RAW file; export a JPEG first'))
+        pv = None if any(p['level'] == 'stop' for p in rec['problems']) else raw_preview(b)
+        if pv:
+            rec['preview'] = pv
+            rec['decode'] = 'preview'
+            rec['storedWidth'], rec['storedHeight'] = pv['width'], pv['height']
+            small = max(pv['width'], pv['height']) < 1600
+            rec['problems'].append(_problem(
+                'info', 'raw-preview',
+                'A camera RAW file. Browsers cannot develop RAW data, so the packed copy is made from the ' + js_str(pv['width']) + ' \u00d7 ' + js_str(pv['height'])
+                + ' JPEG the camera saved inside it' + ('. That preview is small; for a bigger copy, export a JPEG from your camera software.' if small else ', the picture the camera showed on its screen.'),
+                'packed from the JPEG inside the RAW file'))
+        else:
+            rec['problems'].append(_problem('stop', 'raw', 'This is a camera RAW file, the unprocessed sensor data, and no usable preview was found inside it. Export a JPEG from your camera software or phone first. Its hidden details are listed below.',
+                                            'a camera RAW file with no preview inside; export a JPEG first'))
     if kind == 'tiff':
         rec['problems'].append(_problem('decode', 'tiff', 'Only Safari can open TIFF images in a browser. The hidden details are listed below; in another browser, save it as JPEG or PNG first.',
                                         'TIFF, which only Safari opens'))
@@ -1844,6 +1918,9 @@ def analyse_file(data, name=None):
     rec['height'] = rec['storedWidth'] if swap else rec['storedHeight']
     if kind in ('heic', 'avif') and rec['heifRotation'] in (90, 270):
         rec['width'], rec['height'] = rec['storedHeight'], rec['storedWidth']
+    # A RAW file's preview is stored as the sensor saw it; it is turned when drawn.
+    if rec.get('preview'):
+        rec['previewTurn'] = {3: 180, 6: 90, 8: 270}.get(rec['orientation'], 0)
     if rec['orientation'] != 1:
         rec['notes'].append('The picture is stored ' + ORIENTATION_WORDS[rec['orientation']] + ' with a note telling viewers to turn it. Packed copies are turned the right way for good, so programs that ignore the note show it correctly too.')
     if rec['animated']:

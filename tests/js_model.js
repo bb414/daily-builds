@@ -33,7 +33,7 @@ function summary(r) {
     thumbMismatch: !!r.thumbMismatch, xmpPresentNoText: !!r.xmpPresentNoText, pngTime: r.pngTime,
     heifRotation: r.heifRotation, trailing: r.trailing, comments: r.comments,
     texts: r.texts.map(t => ({ key: t.key, text: t.text })), exif: r.exif, xmp: r.xmp, iptc: r.iptc,
-    contentCredentials: r.contentCredentials, mpf: r.mpf
+    contentCredentials: r.contentCredentials, mpf: r.mpf, preview: r.preview || null, previewTurn: r.previewTurn || 0
   };
 }
 

@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 COMPANION = ROOT / 'companion'
 SAMPLES = ROOT / 'samples'
 sys.path.insert(0, str(COMPANION))
+sys.path.insert(0, str(ROOT / 'tests'))
 
 from travel_light import model as M  # noqa: E402
 
@@ -272,12 +273,30 @@ class Pipeline(unittest.TestCase):
         self.assertGreater(min(out.getpixel((1, 1))), 240)
 
     def test_keep_choices_are_written_back(self):
-        # Keeping "where" keeps the whole GPS block, satellite date included, so "when" is kept too.
         out = self.pack('IMG_4127.JPG', policy={'where': True, 'device': True, 'when': True})
         rec = M.analyse_file(out['bytes'], 'x.jpg')
         self.assertEqual(rec['location'], {'lat': 50.84117, 'lon': -0.14561})
         self.assertEqual(hidden(rec, 'camera')['value'], 'Halden P8')
+        self.assertIsNotNone(hidden(rec, 'gps-date'))
         self.assertIsNone(hidden(rec, 'thumbnail'))
+        # Keeping the location alone does not keep the satellite's date and time.
+        where = M.analyse_file(self.pack('IMG_4127.JPG', policy={'where': True})['bytes'], 'x.jpg')
+        self.assertEqual(where['location'], {'lat': 50.84117, 'lon': -0.14561})
+        self.assertEqual([h for h in where['hidden'] if h['group'] == 'when'], [])
+
+    def test_camera_raw_from_its_preview(self):
+        import rawfiles
+        dng = rawfiles.dng_with_preview()
+        rec = M.analyse_file(dng, 'DSC_0101.DNG')
+        out = I.pack_picture(dng, rec, M.resolve_preset('email'), {})
+        self.assertEqual(out['status'], 'done')
+        self.assertEqual((out['format'], self.opened(out).size), ('jpeg', (1200, 1600)))
+        self.assertTrue(out['verify']['ok'])
+        none = rawfiles.raw_without_preview()
+        self.assertEqual(I.pack_picture(none, M.analyse_file(none, 'DSC_0001.NEF'), M.resolve_preset('email'), {})['status'], 'skip')
+        cr3 = rawfiles.cr3_with_prvw()
+        self.assertEqual(I.pack_picture(cr3, M.analyse_file(cr3, 'IMG_0007.CR3'), M.resolve_preset('email'), {})['width'], 1620)
+        self.assertEqual(I.pack_picture(dng, rec, M.resolve_preset('original'), {})['status'], 'cannot')
 
     def test_awkward_files(self):
         repaired = self.pack('IMG_4190.JPG')
@@ -339,7 +358,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn('team-sheet.jpg (a PDF, not a photo)', text)
         packed = sorted(p.name for p in out.iterdir() if not p.name.endswith('.csv'))
         self.assertEqual(len(packed), 12)
-        self.assertIn('IMG_4188.png', packed)
+        self.assertIn('IMG_4188.jpg', packed)
         self.assertIn('received_8817.jpg', packed)
         for name in packed:
             self.assertTrue(M.verify_output((out / name).read_bytes(), name)['ok'], name)

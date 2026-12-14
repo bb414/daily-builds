@@ -186,7 +186,7 @@ function bgFor(it, totalW, totalH, which) {
 let beforePreview = { id: null, key: '', url: null };
 
 async function beforeUrl(it) {
-  if (!it.override.rotate) return it.url;
+  if (!it.override.rotate && !it.rec.previewTurn) return it.url;
   const key = it.id + ':' + it.override.rotate;
   if (beforePreview.key === key) return beforePreview.url;
   const os = orientedSize(it);
@@ -284,7 +284,7 @@ function renderPhotoCard(it) {
   card.append(photoFacts(it));
   if (it.out && it.out.reason) card.append(el('p', { class: 'reason', text: it.out.reason }));
   const probs = r.problems.filter(p => p.level !== 'stop' || !it.out);
-  probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'decode' ? '' : ''), text: p.text })));
+  probs.forEach(p => card.append(el('p', { class: 'problem' + (p.level === 'warn' ? ' warn' : p.level === 'info' ? ' info' : ''), text: p.text })));
   if (it.cannot && !probs.some(p => p.text === it.cannot)) card.append(el('p', { class: 'problem', text: it.cannot }));
   const notes = (it.out ? it.out.notes || [] : []).concat(r.notes);
   notes.forEach(n => card.append(el('p', { class: 'problem info', text: n })));

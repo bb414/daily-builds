@@ -15,6 +15,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "companion"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 from travel_light import model as M  # noqa: E402
 
@@ -132,6 +133,32 @@ class AppTest(unittest.TestCase):
                 page.click("#save-csv")
             csv = pathlib.Path(dl2.value.path()).read_text(encoding="utf-8-sig")
             self.assertIn("IMG_9001.JPG,IMG_9001.jpg,JPEG photo", csv)
+            self.assertEqual(page.problems, [])
+        finally:
+            ctx.close()
+
+    def test_awkward_files_dropped_together(self):
+        import rawfiles
+        ctx, page = self.open()
+        try:
+            page.wait_for_function(READY, timeout=120000)
+            folder = pathlib.Path(self.tmp.name) / "awkward"
+            folder.mkdir(exist_ok=True)
+            for name, build in rawfiles.ALL.items():
+                (folder / name).write_bytes(build())
+            (folder / "empty.jpg").write_bytes(b"")
+            (folder / "page.jpg").write_bytes(b"<!DOCTYPE html><html><body>not a photo</body></html>")
+            page.set_input_files("#file-input", sorted(str(p) for p in folder.iterdir()))
+            page.wait_for_function("window.TravelLightApp.state.files.length === 6 && " + PACKED[len("window.TravelLightApp.state.files.length && "):], timeout=60000)
+            got = dict(page.evaluate("window.TravelLightApp.state.files.map(f => [f.name, [f.status, f.out ? f.out.width : 0, f.out ? f.out.height : 0]])"))
+            self.assertEqual(got["DSC_0101.DNG"], ["done", 1200, 1600])
+            self.assertEqual(got["P1000042.RW2"], ["done", 1200, 800])
+            self.assertEqual(got["IMG_0007.CR3"], ["done", 1620, 1080])
+            self.assertEqual(got["DSC_0001.NEF"][0], "skip")
+            self.assertEqual(got["empty.jpg"][0], "skip")
+            self.assertEqual(got["page.jpg"][0], "skip")
+            page.click("#tab-sheet")
+            self.assertIn("need you", page.inner_text("#sheet-sub"))
             self.assertEqual(page.problems, [])
         finally:
             ctx.close()
