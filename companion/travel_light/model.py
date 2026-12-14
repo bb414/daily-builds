@@ -2612,15 +2612,16 @@ def best_crop_focus(gray, w, h, ratio):
             line[x if horiz else y] += e
     total = sum(line[:win])
     slack = ln - win
-    best, best_at = -1, 0
+    best, best_at, best_off = -1, 0, 2
     for at in range(slack + 1):
         if at > 0:
             total += line[at + win - 1] - line[at - 1]
-        # A pull of up to 15% towards the middle, so flat pictures stay centred.
+        # A pull of up to 15% towards the middle; on a tie the more central place wins,
+        # so flat pictures stay centred.
         off = abs(at - slack / 2) / (slack / 2)
         score = total * (1 - 0.15 * off)
-        if score > best + 1e-9:
-            best, best_at = score, at
+        if score > best + 1e-9 or (abs(score - best) <= 1e-9 and off < best_off):
+            best, best_at, best_off = score, at, off
     f = js_round((best_at + win / 2) / ln * 1000) / 1000
     return {'x': f, 'y': 0.5} if horiz else {'x': 0.5, 'y': f}
 

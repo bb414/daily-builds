@@ -211,6 +211,20 @@ test('pixels: transparency and flat artwork are told apart from photos', () => {
   assert.equal(c.alphaShare, 1);
 });
 
+test('shaped copies are framed on the detail, and flat pictures stay centred', () => {
+  const w = 64, h = 32;
+  assert.deepEqual(TL.bestCropFocus(new Array(w * h).fill(100), w, h, [1, 1]), { x: 0.5, y: 0.5 });
+  const busyRight = Array.from({ length: w * h }, (v, i) => ((i % w) > 48 && ((i % w) + Math.floor(i / w)) % 2 ? 255 : 30));
+  assert.ok(TL.bestCropFocus(busyRight, w, h, [1, 1]).x > 0.6);
+  const tall = Array.from({ length: w * h }, (v, i) => (Math.floor(i / w) < 6 && (i % 2) ? 255 : 30));
+  const f = TL.bestCropFocus(tall, w, h, [4, 1]);
+  assert.equal(f.x, 0.5);
+  assert.ok(f.y < 0.4);
+  assert.deepEqual(TL.bestCropFocus([1, 2, 3, 4], 2, 2, [1, 1]), { x: 0.5, y: 0.5 });
+  assert.equal(TL.aspectId([16, 9]), '16:9');
+  assert.equal(TL.aspectId(null), 'keep');
+});
+
 test('the size search finds the best quality under a limit, then shrinks if it must', async () => {
   const calls = [];
   const enc = (q, s) => { calls.push([q, s]); return Promise.resolve({ size: Math.round(3e6 * q * q * s * s) }); };

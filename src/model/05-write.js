@@ -379,13 +379,14 @@ function bestCropFocus(gray, w, h, ratio) {
   let sum = 0;
   for (let i = 0; i < win; i++) sum += line[i];
   const slack = len - win;
-  let best = -1, bestAt = 0;
+  let best = -1, bestAt = 0, bestOff = 2;
   for (let at = 0; at <= slack; at++) {
     if (at > 0) sum += line[at + win - 1] - line[at - 1];
-    // A pull of up to 15% towards the middle, so flat pictures stay centred.
+    // A pull of up to 15% towards the middle; on a tie the more central place wins,
+    // so flat pictures stay centred.
     const off = Math.abs(at - slack / 2) / (slack / 2);
     const score = sum * (1 - 0.15 * off);
-    if (score > best + 1e-9) { best = score; bestAt = at; }
+    if (score > best + 1e-9 || (Math.abs(score - best) <= 1e-9 && off < bestOff)) { best = score; bestAt = at; bestOff = off; }
   }
   const f = Math.round((bestAt + win / 2) / len * 1000) / 1000;
   return horiz ? { x: f, y: 0.5 } : { x: 0.5, y: f };
