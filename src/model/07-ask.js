@@ -153,7 +153,7 @@ const Ask = (() => {
     if (given) header.given = text.slice(given.index + given[0].length - given[1].length, given.index + given[0].length);
     first(/\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b/g, (m) => add('anonymous', m.index, m.index + m[0].length, true));
 
-    first(/\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b/g, (m) => add('open', m.index, m.index + m[0].length, true));
+    first(/\b(?:(?:(?:must |should |do )?(?:not|never)|(?:is|are|must|should|do)n't) (?:be )?(?:password(?:[- ]?protect(?:ed|ion)?)?|encrypt(?:ed)?|lock(?:ed)?|secured|protected)(?: with a password)?|(?:(?:do )?(?:not|never)|don't) [^.\n]{0,24}\bwith a password|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b/g, (m) => add('open', m.index, m.index + m[0].length, true));
 
     first(/\b(?:black and white|black-and-white|gr[ae]yscale|monochrome)\b/g, (m) => {
       if (/\b(?:not|no|never)\b[^.]{0,20}$/.test(t.slice(Math.max(0, m.index - 30), m.index))) add('colour', m.index, m.index + m[0].length, true); else add('grey', m.index, m.index + m[0].length, true);
@@ -218,7 +218,7 @@ const Ask = (() => {
     let s = raw.replace(/\s+/g, ' ').trim().replace(/^[\s"'(]+|[\s"'.;:,]+$/g, '');
     s = s.replace(/^(?:and|then|plus|finally|followed by|also|lastly|or) /i, '');
     for (let i = 0; i < 3; i++) s = s.replace(/^(?:your|the|a|an|any|all|clear|certified|full|complete|most recent|latest|recent|up-to-date|current|signed|completed|relevant|(?:a )?(?:scanned |certified |clear |colour )?(?:scans?|cop(?:y|ies)|photocop(?:y|ies)) of(?: both sides of)?) (?=\S)/i, '');
-    return s;
+    return s.replace(/ your (?=\S)/gi, ' ');              // "photo page of your passport" is a heading in the pack, and the pack is yours
   }
 
   const TAG = /^(appendix|annex|exhibit|schedule|enclosure|tab) ([a-z]|\d{1,2})\b[:.)]?\s*(?:[-\u2013] )?(?=\(?[a-z])/i;
@@ -243,7 +243,7 @@ const Ask = (() => {
     if (p) item.each = /\beach\b/.test(low);
     if (p) label = label.replace(new RegExp(`[ ,]*(?:of |that is |which is )?(?:${MOST})? ?(?:a )?${NUM}[ -](?:single[- ]sided |a4 |printed )?(?:pages?|sides?)\\b.*$`, 'i'), '');
     label = tidyLabel(label);
-    const c = new RegExp(`^${NUM}(?: ?x)? (?!(?:months?|weeks?|years?|days?|pages?|sides?)\\b)(?:recent |academic |signed |professional )?(?=[a-z])`, 'i').exec(label);
+    const c = new RegExp(`^(?:(?:last|past|previous) )?${NUM}(?: ?x)? (?!(?:months?|weeks?|years?|days?|pages?|sides?)\\b)(?:recent |academic |signed |professional )?(?=[a-z])`, 'i').exec(label);
     if (c) { const n = toNumber(c[1].toLowerCase()); if (n && n <= 12) { item.n = n; label = label.slice(c[0].length); } }
     label = tidyLabel(label);
     item.label = label ? label[0].toUpperCase() + label.slice(1) : '';

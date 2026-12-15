@@ -31,10 +31,10 @@ def verify(name, data, ask_text, fields=None, password=''):
         put(next((r for r in asked['rules'] if r['kind'] == 'open'), {'kind': 'open', 'from': 0, 'quote': 'a PDF that opens'}), 'broken', rec['problem'])
         return rec, checks, ['Nothing else can be checked until it opens.']
     judge = Judge(rec, doc, fields or {})
-    for r in asked['rules']:
-        put(r, *getattr(judge, f'on_{r["kind"].replace("-", "_")}')(r))
     for item, answer in zip(asked['items'], judge.find_items(asked['items'])):
         put(item, *answer)
+    for r in asked['rules']:
+        put(r, *getattr(judge, f'on_{r["kind"].replace("-", "_")}')(r))
     odd = [(word, [i for i, p in enumerate(rec['pages'], 1) if p.get(key)]) for word, key in (('blank', 'blank'), ('lying on its side', 'turn'))]
     remarks = [f'{pages_named(at).capitalize()} {"looks" if len(at) == 1 else "look"} {word}.' for word, at in odd if at]
     return rec, sorted(checks, key=lambda c: c['from']), remarks + rec['notes']
@@ -66,7 +66,7 @@ class Judge:
         return 'you', 'Look for a title sheet before each document.'
 
     def on_order(self, r):
-        return 'you', 'Check the documents run in the order they give.'
+        return ('met', 'The documents seem to run in the order they gave.') if self.ordered else ('you', 'Check the documents run in the order they gave.')
 
     def on_itempages(self, r):
         return 'you', f'Count the pages of that document yourself: {r["value"]} at most.'
@@ -210,4 +210,5 @@ class Judge:
             else:
                 last = -at
                 out.append(('met', f'{it["label"]}: seems to start on page {1 - at}.'))
+        self.ordered = all(state == 'met' for state, _ in out)
         return out

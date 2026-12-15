@@ -218,7 +218,7 @@ def read(text):
         asked['given'] = text[given.start(1):given.end(1)]
     simple('anonymous', r"\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b")
 
-    simple('open', r'\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b')
+    simple('open', r'\b(?:(?:(?:must |should |do )?(?:not|never)|(?:is|are|must|should|do)n\'t) (?:be )?(?:password(?:[- ]?protect(?:ed|ion)?)?|encrypt(?:ed)?|lock(?:ed)?|secured|protected)(?: with a password)?|(?:(?:do )?(?:not|never)|don\'t) [^.\n]{0,24}\bwith a password|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b')
 
     first(r'\b(?:black and white|black-and-white|gr[ae]yscale|monochrome)\b',
           lambda m: add('colour' if before(m, 30, r'\b(?:not|no|never)\b[^.]{0,20}$') else 'grey', m.start(), m.end(), True))
@@ -304,7 +304,7 @@ START = js(r'\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))
 PROTECT = js(r'\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b')
 LABEL_LEAD = js(r'^(?:your|the|a|an|any|all|clear|certified|full|complete|most recent|latest|recent|up-to-date|current|signed|completed|relevant|(?:a )?(?:scanned |certified |clear |colour )?(?:scans?|cop(?:y|ies)|photocop(?:y|ies)) of(?: both sides of)?) (?=\S)', re.I)
 LABEL_PAGES = js(rf'[ ,]*(?:of |that is |which is )?(?:{MOST})? ?(?:a )?{NUM}[ -](?:single[- ]sided |a4 |printed )?(?:pages?|sides?)\b.*$', re.I)
-COUNT = js(rf'^{NUM}(?: ?x)? (?!(?:months?|weeks?|years?|days?|pages?|sides?)\b)(?:recent |academic |signed |professional )?(?=[a-z])', re.I)
+COUNT = js(rf'^(?:(?:last|past|previous) )?{NUM}(?: ?x)? (?!(?:months?|weeks?|years?|days?|pages?|sides?)\b)(?:recent |academic |signed |professional )?(?=[a-z])', re.I)
 WRAPPER = js(r'^[^,;\n]*\b(?:pdf|file|document|mb|kb|attachment)\b[^,;\n]*?\b(?:with|containing|including|includes|of)\s+(?=\S)')
 BULLET = js(r'^\s*(?:[-*•·▪●–]|\(?\d{1,2}[.):]|\(?[a-z][.)])\s+(?=\S)', re.I)
 
@@ -314,7 +314,7 @@ def tidy_label(raw):
     s = js('^(?:and|then|plus|finally|followed by|also|lastly|or) ', re.I).sub('', s)
     for _ in range(3):
         s = LABEL_LEAD.sub('', s)
-    return s
+    return js(r' your (?=\S)', re.I).sub(' ', s)           # "photo page of your passport" is a heading in the pack, and the pack is yours
 
 
 JOINED = js(r' (?:(?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)|(?:by|before|no later than) (?:noon|midday|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d+(?:st|nd|rd|th| ?[ap]m)?))\b[^()]*$', re.I)

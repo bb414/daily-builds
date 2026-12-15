@@ -61,6 +61,7 @@ REQUESTS = [
     'Essay of no more than 3,000 words as one PDF, with Appendix A: survey questions and Appendix B: interview transcript. Deadline 3 May.', 'Send a single PDF containing your dissertation, Appendix 1 (ethics approval) and Appendix 2 (raw data).',
     'We need Exhibit 1: the lease, Exhibit 2: rent statements, Exhibit 3: emails, in that order, under 10 MB.', 'Please send one PDF with:\n1. Your report\n2. Appendix A - payslips\n3. Appendix C - bank statement\n4. Photos\nin the same order',
     'Send the following in this order: passport, bank statements, payslips. Your appendices, which should be lettered: Appendix A the budget, Appendix B the interviews.',
+    'Hi Remi, email us one PDF (max 1.5MB, anything bigger bounces) containing, in this order:\n\n1) photo page of your passport\n2) last 3 payslips\n3) a bank statement from the last three months\n\nMake sure it isn\u2019t password protected and don\'t lock it.',
     'Begin with the cover sheet, and then the report, and finally the appendices. The appendices must be lettered and the pages numbered x of y, top right. In colour. Your name must not appear anywhere.',
 ]
 NAMES = ['IMG_5521.JPG', 'IMG 10.jpg', 'IMG 2.jpg', 'Malinova_CV_final_v3.pdf', 'Reference - Dr Okafor.pdf', 'reference 2.docx', 'Transcript scan 2026-12-03.pdf', 'passport.png', 'bankStatementJan.pdf', 'bank-statement-feb.pdf', 'Payslip 10.pdf', 'payslip_2.pdf',

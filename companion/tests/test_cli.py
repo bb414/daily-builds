@@ -179,8 +179,10 @@ class Check(Commands):
         self.run_it('make', self.applicant('in'), '-o', self.dir, *WHO)
         code, said = self.run_it('check', self.dir / 'Malinova_Tereza_204417.pdf', '--ask', SAMPLES / 'what-they-asked-for.txt', *WHO)
         self.assertEqual(code, 0, said)
-        for words in ('Numbered 1 to 8, bottom centre.', 'CV: seems to start on page 4.', 'It is called Malinova_Tereza_204417.pdf.', 'Nothing in it goes against'):
+        for words in ('Numbered 1 to 8, bottom centre.', 'CV: seems to start on page 4.', 'It is called Malinova_Tereza_204417.pdf.', 'seem to run in the order they gave', 'Nothing in it goes against'):
             self.assertIn(words, said)
+        _, said = self.judge(typed(['Curriculum vitae'], ['Passport']), 'Send these in this order: passport, CV.')
+        self.assertIn('Check the documents run in the order', said)
 
     def test_what_is_wrong_is_found(self):
         code, said = self.judge(typed(['Jan Novak'], ['Two'], size=(612, 792)), 'A4, numbered, at most 1 page, with bookmarks and a contents page. Do not include your name. Call it Surname_CV.pdf.', '--set', 'surname=Novak', '--set', 'firstname=Jan')
