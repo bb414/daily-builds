@@ -6,7 +6,7 @@ import struct
 import unicodedata
 from pathlib import Path
 
-from .core import SPACES, half_up, js
+from .core import SPACES, half_up, js, trim
 
 FOLDER = Path(__file__).resolve().parents[2] / 'vendor' / 'fonts'
 CMAP = ('/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n'
@@ -16,7 +16,7 @@ CMAP = ('/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSys
 
 class TypeFace:
     def __init__(self, data, name):
-        self.data, self.name, self.used = data, name, {0: 0}
+        self.data, self.name, self.used, self.lost, self.lost_count = data, name, {0: 0}, {}, 0
         self.tables = {tag.decode(): (off, length) for tag, _, off, length in (struct.unpack_from('>4sIII', data, 12 + i * 16) for i in range(self.u16(4)))}
         head, hhea = self.tables['head'][0], self.tables['hhea'][0]
         self.em = self.u16(head + 18)
@@ -52,7 +52,17 @@ class TypeFace:
         return self.u16(self.tables['hmtx'][0] + min(g, self.metrics - 1) * 4)
 
     def clean(self, text):                                  # letters this face cannot draw become "?"
-        return ''.join(' ' if c == '\xa0' else c if ord(c) in self.map else '?' for c in unicodedata.normalize('NFC', text))
+        out = ''
+        for c in unicodedata.normalize('NFC', text):
+            if c in '\xa0\u2009\u202f':
+                c = ' '
+            elif ord(c) not in self.map:
+                if trim(c):
+                    self.lost[c] = True
+                    self.lost_count += 1
+                c = '?'
+            out += c
+        return out
 
     def width(self, text, size):
         return sum(self.advance(self.map[ord(c)]) for c in self.clean(text)) * size / self.em
@@ -64,9 +74,19 @@ class TypeFace:
             text = text[:-1]
         return f'{text.rstrip(SPACES)}…'
 
+    def chop(self, word, size, room):                       # a web address longer than the line has to break somewhere
+        out, part, wide = [], '', 0
+        for c in unicodedata.normalize('NFC', word):
+            step = self.advance(self.map[ord(self.clean(c))])
+            if part and (wide + step) * size / self.em > room:
+                out.append(part)
+                part, wide = '', 0
+            part, wide = part + c, wide + step
+        return [*out, part]
+
     def wrap(self, text, size, room):
         lines, line = [], ''
-        for word in filter(None, js(r'\s+').split(text)):
+        for word in (part for w in filter(None, js(r'\s+').split(text)) for part in self.chop(w, size, room)):
             longer = f'{line} {word}' if line else word
             if line and self.width(longer, size) > room:
                 lines.append(line)

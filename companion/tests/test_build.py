@@ -1,6 +1,6 @@
 import unittest
 
-from helpers import Case, photo, saved, scanned, typed, writing
+from helpers import Case, answer, drawn, photo, saved, scanned, typed, writing
 
 from onepdf import build, files, plan
 from onepdf.build import Stream
@@ -80,7 +80,7 @@ class Pages(Case):
     def test_bookmarks_and_links_inside_a_file_still_point_the_right_way(self):
         _, doc = self.opened('a.pdf', typed(['One'], ['Two'], ['Three']))
         pages = [{'kind': 'page', 'section': 's1', 'file': 'f1', 'index': i, 'turn': 0, 'place': None, 'stamps': []} for i in range(3)]
-        out, root, info = build.assemble({'f1': doc}, pages, outline=[{'title': t, 'page': i, 'files': []} for i, t in enumerate(('A', 'B', 'C'))])
+        out, root, info, _ = build.assemble({'f1': doc}, pages, outline=[{'title': t, 'page': i, 'files': []} for i, t in enumerate(('A', 'B', 'C'))])
         out.put(build.Ref(1), {**out.objs[0], '/Annots': [{'/Type': '/Annot', '/Subtype': '/Link', '/Rect': [10, 10, 50, 50], '/Dest': [build.Ref(3), '/XYZ', *NS]}]})
         reader, _, _ = self.built('', ('cover.pdf', typed(['Cover'])), ('marked.pdf', out.finish(root, info)))
         self.assertEqual(where(reader), [('Cover', 0), ('Marked', 1), [('A', 1), ('B', 2), ('C', 3)]])
@@ -104,6 +104,21 @@ class Pages(Case):
         for ask in ('', 'numbered'):
             reader, _, _ = self.built(ask, ('form.pdf', typed(['A form'], extra=fields)))
             self.assertEqual([w.strip() for w in reader.pages[0].extract_text().split('\n') if w.strip()][:4], ['A form', 'Tereza', 'two', 'lines'])
+
+    def test_answers_newer_than_their_drawings_are_drawn_again(self):
+        for stale, words in ((True, 'New'), (False, '')):
+            page = drawn('', annots=[answer('New', '0 0 9 9 re f')], AcroForm={'/Fields': [], '/NeedAppearances': stale})
+            self.assertEqual(self.built('', ('form.pdf', page))[0].pages[0].extract_text().strip(), words)
+
+    def test_a_page_that_forgets_to_tidy_up_does_not_move_what_is_added(self):
+        reader, _, _ = self.built('', ('a.pdf', drawn('q q 0.5 0 0 0.5 0 0 cm BT /F1 12 Tf 60 700 Td (Words) Tj ET', annots=[answer('Typed')])))
+        seen = []
+        reader.pages[0].extract_text(visitor_text=lambda t, cm, tm, f, s: seen.append((t.strip(), build.mul(tm, cm)[4:])))
+        self.assertEqual([[round(v) for v in at] for t, at in seen if t == 'Typed'], [[62, 106]])
+
+    def test_the_part_cut_away_is_not_drawn(self):
+        reader, _, _ = self.built('numbered', ('a.pdf', typed(['Top'])), tweak=lambda job: job['sections'][0]['pages'][0].update(crop=[0, 0, 1, 0.5]))
+        self.assertIn(b'cm 0 420.945 595.28 420.945 re W n /OPPpage Do', reader.pages[0].get_contents().get_data())
 
     def test_cut_pages(self):
         def turned(out, pages):
@@ -153,6 +168,11 @@ class Shrinking(Case):
             self.assertGreater(report['bytes'], limit * 0.5)
             self.assertEqual(len(reader.pages), 4)
             self.assertLess(report['dpi'], 190)
+
+    def test_the_same_picture_in_two_files_is_squeezed_once(self):
+        shot = photo(1600, 2200)
+        reader, report, _ = self.built('One PDF under 300 KB', ('a.jpg', saved(shot, 'JPEG')), ('b.jpg', saved(shot, 'JPEG', comment='again')))
+        self.assertEqual((len(reader.pages), len(report['pictures']), report['fits']), (2, 1, True))
 
     def test_when_it_cannot_fit_it_says_so(self):
         _, report, _ = self.built('max 20 KB', ('a.pdf', scanned(photo())))

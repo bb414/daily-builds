@@ -95,12 +95,22 @@ class Make(Commands):
 
     def test_parts_that_each_fit(self):
         path = self.folder('in', **{f's{i}__pdf': scanned(photo(900 + i, 1200)) for i in range(4)})
-        code, said = self.run_it('make', path, '--ask-text', 'No more than 800 KB per file. Number the pages and add a contents page.', '--split', 'parts', '-o', self.dir / 'out')
+        code, said = self.run_it('make', path, '--ask-text', 'No more than 800 KB per file. Number the pages and add a contents page.', '--split', 'parts', '--list', '-o', self.dir / 'out')
         self.assertEqual(code, 0, said)
-        made = sorted((self.dir / 'out').iterdir())
+        made = sorted((self.dir / 'out').glob('*.pdf'))
+        with open(next((self.dir / 'out').glob('*.csv')), encoding='utf-8-sig', newline='') as f:
+            self.assertEqual([(r['Saved in'] in {p.name for p in made}, r['Page']) for r in csv.DictReader(f)], [(True, str(n)) for n in range(1, 6)])
         self.assertGreater(len(made), 1)
         self.assertTrue(all(p.stat().st_size <= 800000 for p in made))
         self.assertEqual(sum(len(PdfReader(p).pages) for p in made), 5)
+
+    def test_work_marked_blind(self):
+        ask = ['--ask-text', 'One PDF, max 5 MB. Do not include your name.', '-o', self.dir / 'a.pdf', '--set', 'surname=Wu', '--set', 'firstname=Li']
+        for words, title, code, says in ((['Essay', 'linen wuthering'], 'essay', 0, 'Your name is not on any page'), (['Essay', 'by Wu, Li'], 'essay', 1, 'Your name is on page 1.'), (['Essay'], 'Li Wu essay', 1, 'Your name is in the document name "Li Wu essay"')):
+            shutil.rmtree(self.dir / 'in', ignore_errors=True)
+            found, said = self.run_it('make', self.folder('in', **{f'{title}__pdf': typed(words)}), *ask)
+            self.assertEqual((found, says in said), (code, True), said)
+            self.assertFalse(PdfReader(self.dir / 'a.pdf').metadata.title)
 
     def test_one_long_file_is_divided(self):
         path = self.folder('in', everything__pdf=typed(['Curriculum vitae', 'Jan Novak'], ['More'], ['Passport', 'Jan Novak']))
@@ -175,7 +185,7 @@ class Check(Commands):
     def test_what_is_wrong_is_found(self):
         code, said = self.judge(typed(['Jan Novak'], ['Two'], size=(612, 792)), 'A4, numbered, at most 1 page, with bookmarks and a contents page. Do not include your name. Call it Surname_CV.pdf.', '--set', 'surname=Novak', '--set', 'firstname=Jan')
         self.assertEqual(code, 1)
-        for words in ('Pages 1 and 2 are another size.', 'No run of page numbers', '2 pages is 1 too many.', 'no bookmarks', 'No contents page', 'The name is on page 1.', 'They asked for Novak_CV.pdf.'):
+        for words in ('Pages 1 and 2 are another size.', 'No run of page numbers', '2 pages, which is 1 too many.', 'no bookmarks', 'No contents page', 'The name is on page 1.', 'They asked for Novak_CV.pdf.'):
             self.assertIn(words, said)
 
     def test_numbers_in_the_wrong_corner(self):
@@ -239,6 +249,22 @@ class Batch(Commands):
         self.assertIn('All 2 packs are complete', said)
         self.assertIn('Nobody needs chasing', (self.dir / 'packs' / 'messages.txt').read_text(encoding='utf-8'))
 
+    def test_folders_and_the_list_do_not_quite_agree(self):
+        for name in ('tom', 'Ada Okoro', 'sam', 'misc'):
+            self.folder(f'people/{name}', cv__pdf=typed([f'Curriculum vitae {name}']))
+        (self.dir / 'people' / 'people.csv').write_text('Name,Email\n"White, Tom",tom@example.org\n"Okoro, Ada",ada@example.org\n"Black, Sam",sb@example.org\n"Grey, Sam",sg@example.org\n', encoding='utf-8')
+        code, said = self.run_it('batch', self.dir / 'people', '--ask-text', 'Send your CV as one PDF.', '-o', self.dir / 'packs')
+        self.assertEqual(code, 1)
+        self.assertIn('2 of 4 packs are complete. Not counted, because nobody in the list matches: misc and sam.', said)               # two Sams, so "sam" could be either and is not guessed
+        for name in ('sam', 'misc'):
+            self.assertIn(f'{name}: This folder matches nobody in the list of people.', said)
+        for name in ('Sam Black', 'Sam Grey'):
+            self.assertIn(f'{name}: In the list of people, but there is no folder for them.', said)
+        messages = (self.dir / 'packs' / 'messages.txt').read_text(encoding='utf-8')
+        self.assertTrue(messages.startswith('Before you send these: nobody in the list of people matches misc and sam, and there is no folder for Sam Black and Sam Grey.'))
+        self.assertNotIn('tom@example.org', messages)
+        self.assertIn('matches nobody in the list', (self.dir / 'packs' / 'summary.csv').read_text(encoding='utf-8'))
+
     def test_reading_names(self):
         for text, want in (('Malinová, Tereza', ('Malinová', 'Tereza')), ('Ada Grace Okoro', ('Okoro', 'Ada Grace')), ('Ng_Li_204417', ('Ng', 'Li')), ('Li Ng_204417_assignsubmission_file_', ('Ng', 'Li')), ('Novak', ('Novak', None))):
             found = pack.split_name(text)
@@ -251,6 +277,10 @@ class Watch(Commands):
         code, said = self.run_it('watch', self.folder('in', a__pdf=typed(['One'])), '-o', self.dir / 'a.pdf', '--once', '--every', '0.05')
         self.assertEqual(code, 0, said)
         self.assertIn('Starting with 1 file.', said)
+        (self.folder('bare') / 'request.txt').write_text(REQUEST, encoding='utf-8')
+        for asked in ([], ['--ask', self.dir / 'bare' / 'request.txt']):
+            code, said = self.run_it('watch', self.dir / 'bare', *asked, '-o', self.dir / 'b.pdf', '--once', '--every', '0.05')
+            self.assertEqual((code, 'Starting with no files.' in said), (1, True), said)
         self.assertEqual(len(PdfReader(self.dir / 'a.pdf').pages), 1)
 
     def test_it_makes_the_pack_again_when_the_folder_changes(self):

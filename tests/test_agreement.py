@@ -15,11 +15,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLES = ROOT / 'samples'
-sys.path.insert(0, str(ROOT / 'companion'))
+sys.path[:0] = [str(ROOT / 'companion'), str(ROOT / 'companion' / 'tests')]
 
 from pypdf import PdfReader  # noqa: E402
 
-from onepdf import ask, build, files, give, plan, shrink  # noqa: E402
+from helpers import answer, drawn, photo, saved, writing  # noqa: E402
+from onepdf import ask, build, files, give, pack, plan, shrink  # noqa: E402
 
 REQUESTS = [
     (SAMPLES / 'what-they-asked-for.txt').read_text(encoding='utf-8'), '', '   \n\n ', 'Hello, see you on Tuesday.', 'One PDF.',
@@ -53,13 +54,18 @@ REQUESTS = [
     'Please upload in A4 or US letter. 8.5 x 11 is fine.', 'Merge everything into one PDF (max 2 MB) and label it {ref}-{title}', 'We need proof of identity, proof of address and bank statements dated within three months.',
     'Send us your passport, visa and proof of address; then your lease; then two utility bills.', 'An index page first, then bookmarks for each document. The file must be unlocked.', 'Please scan in the front and back of your ID, the signed and dated form, and a photo.',
     'Enclose: your birth certificate; a bank statement; optional photos where available', '1. CV\n2. Cover letter\n3. Research proposal, 4 pages at most\n\nSave it as Surname ID.pdf and send it before 5 May.', 'No page limit, but less than 0.5 GB. Attachments of up to 25 megs per email.',
+    'Please call it PETRAUSKAS Flat 4. Start with the cover sheet, then your report and lastly your appendices, which should be lettered. Max 1,024 KB.', 'Name the file as your surname and flat number. Anything over 1.5 MB will not be opened.',
+    'Coursework: put your candidate number (Z0418) on every page, printed as page 1 of 12. It must reach us by close of play on Friday 18th December.', 'Send one PDF under 2 MB with your payslips, bank statements and passport. Files larger than 5 MB are too big.',
+    'Send your CV, report and appendices as separate files of no more than 4 pages each, numbered bottom left, with a contents page and title sheets. Annexes must be labelled.', 'One PDF per document, at most 3 pages per file. Label the appendices. In greyscale. Do not include your name.',
+    'Begin with the cover sheet, and then the report, and finally the appendices. The appendices must be lettered and the pages numbered x of y, top right. In colour. Your name must not appear anywhere.',
 ]
 NAMES = ['IMG_5521.JPG', 'IMG 10.jpg', 'IMG 2.jpg', 'Malinova_CV_final_v3.pdf', 'Reference - Dr Okafor.pdf', 'reference 2.docx', 'Transcript scan 2026-12-03.pdf', 'passport.png', 'bankStatementJan.pdf', 'bank-statement-feb.pdf', 'Payslip 10.pdf', 'payslip_2.pdf',
-         'scan0001.pdf', 'Müller Zeugnis.pdf', 'coverLetterFinal.pdf', 'form.pdf', 'Annex B.pdf', 'utility bill.jpg', '.pdf', 'Ørsted lease.pdf', 'claim "final".pdf', 'everything.pdf', 'IELTS.pdf', 'essay, report.pdf']
+         'scan0001.pdf', 'Müller Zeugnis.pdf', 'coverLetterFinal.pdf', 'form.pdf', 'Annex B.pdf', 'utility bill.jpg', '.pdf', 'Ørsted lease.pdf', 'claim "final".pdf', 'everything.pdf', 'IELTS.pdf', 'essay, report.pdf',
+         'Appendix 1 budget.pdf', 'appendix_10 plans.pdf', 'appendix 2 interviews.docx', 'Annex C Malinova.pdf', 'cover sheet.pdf', 'Final report.pdf']
 WORDS = ['', 'Curriculum vitae\nTereza Malinová\nEducation', 'Transcript of academic record\nUniversity of Fernmoor', 'To whom it may concern\nReference for Tereza', 'Invoice no. 12\nTotal', 'page 2 of 3\nmore of the same', 'Page 1 of 3\nBank statement',
-         '3 / 4', 'Dear Sir or Madam\nCover letter', 'Passport\nUnited Kingdom', 'Payslip\nMay', 'Proof of address\nUtility bill', 'nothing in particular', 'Education\nExperience\nSkills\nLanguages', 'Dear Ms Orlova\nI am applying for the post', 'Degree certificate', 'Personal statement', 'Appendix B\nPhotographs', 'Application form for payslips and passport details ' * 8]
+         '3 / 4', 'Dear Sir or Madam\nCover letter', 'Passport\nUnited Kingdom', 'Payslip\nMay', 'Proof of address\nUtility bill', 'nothing in particular', 'Education\nExperience\nSkills\nLanguages', 'Dear Ms Orlova\nI am applying for the post', 'Degree certificate', 'Personal statement', 'Appendix B\nPhotographs', 'By Li Wu, in short', 'linen wuthering', 'MALINOVA, Tereza_2026', 'Wu\nLi', 'Tereza told us what Malinová wrote', 'Jan met Ms Berg', 'Application form for payslips and passport details ' * 8]
 PATTERNS = ['', 'Surname_Firstname_ApplicationNumber', '[Surname] [Initials] - {Date}', 'SURNAME_ID', '<your name> CV', 'DDMMYY_docs', 'dd-mm-yyyy title', 'YYYYMMDD Surname', 'lastName-firstName-studentID', '{ref}-{title}', 'Ünal [Ünal] name',
-            'a[b', 'Module code_Candidate number_Essay title', 'Surname ID CV', 'First name Surname', 'Case No. 12/B: id']
+            'a[b', 'Module code_Candidate number_Essay title', 'Surname ID CV', 'First name Surname', 'Case No. 12/B: id', 'Surname and First name', '[Surname], [ID] & [Date]', 'plans and Surname & more']
 WHO = [{}, {'surname': 'Malinová', 'firstname': 'Tereza', 'id': '204417'}, {'surname': 'van der Berg', 'firstname': 'Jan Piet'}, {'surname': 'Ng', 'initials': 'A.B.', 'module': 'LAW 101', 'id': ' 12 '}]
 CROPS = [None, None, None, [0, 0, 0.5, 1], [0.5, 0, 1, 1], [0.113, 0.08, 0.87, 0.941]]
 
@@ -69,7 +75,7 @@ def some_job(r):
     def page():
         w, h = r.choice([(595.28, 841.89), (612, 792), (841.89, 595.28), (595.44, 842.04), (1190.55, 841.89), (round(r.uniform(60, 1900), 2), round(r.uniform(60, 1900), 2))])
         p = {'w': w, 'h': h, 'clear': [r.randint(0, 200) for _ in range(4)], 'picture': r.random() < 0.3, 'blank': r.random() < 0.12, 'turn': r.choice([0, 0, 0, 90, 180, 270]), 'scan': r.random() < 0.3, 'words': r.choice(WORDS)}
-        return {**p, **({'sure': r.random() < 0.5} if p['turn'] else {}), **({'spread': True} if r.random() < 0.08 else {})}
+        return {**p, **({'sure': r.random() < 0.5} if p['turn'] else {}), **({'answers': 'Li Wu'} if r.random() < 0.05 else {}), **({'spread': True} if r.random() < 0.08 else {})}
 
     def file(i, name):
         pages = [page() for _ in range(r.choice([0, 1, 1, 2, 3, 8]))]
@@ -79,13 +85,15 @@ def some_job(r):
     def yes(odds=0.5):
         return r.random() < odds
     marks = {'numbers': {'on': yes(0.7), 'pos': f'{r.choice(["top", "bottom"])}-{r.choice(["left", "centre", "right"])}', 'style': r.choice(['plain', 'of', 'page', 'page-of', 'each']), 'start': r.choice([1, 1, 5, 120])},
-             'header': {'on': yes(), 'text': r.choice(['', ' Case 12/B ', '204417']), 'pos': r.choice(['top-left', 'top-right', 'bottom-right'])}, 'labels': {'on': yes(0.4), 'word': r.choice(['Appendix', 'Exhibit', '']), 'kind': r.choice('A1')},
+             'header': {'on': yes(), 'text': r.choice(['', ' Case 12/B ', '204417', 'Li Wu, 204417']), 'pos': r.choice(['top-left', 'top-right', 'bottom-right'])}, 'labels': {'on': yes(0.4), 'word': r.choice(['Appendix', 'Exhibit', '']), 'kind': r.choice('A1')},
              'contents': yes(), 'titles': yes(), 'bookmarks': yes(0.8), 'paper': r.choice(['keep', 'A4', 'Letter'])}
     finals = [{'name': f'File {i}.pdf', 'bytes': r.choice([r.randint(1, 3000), r.randint(1000, 12000000), 1125000, 999500, 10050000]), 'pages': r.randint(1, 40), 'sizes': [r.choice([[595.3, 841.9], [842, 595.4], [612, 792], [500, 500]]) for _ in range(3)]} for i in range(r.choice([1, 1, 1, 3]))]
     old = {'marks': {'header': {'on': yes(), 'text': 'old', 'pos': 'top-left'}}, 'fields': {'surname': 'Was'}, 'size': {'mode': 'small', 'keep': [], 'mono': True, 'limit': 77}, 'name': 'Old name'}
-    return {'ask': r.choice(REQUESTS), 'files': [file(i, n) for i, n in enumerate(r.sample(NAMES, r.randint(0, 7)), 1)], 'old': old if yes(0.2) else {}, 'fields': r.choice(WHO), 'marks': marks if yes(0.8) else {},
+    return {'ask': r.choice([*REQUESTS, *REQUESTS[-7:] * 4]) + r.choice(['', '', '', ' Do not include your name.']), 'files': [file(i, n) for i, n in enumerate(r.sample(NAMES, r.randint(0, 9)), 1)], 'typed': r.choice(['Li Wu', 'Tereza Malinová', 'Malinova', 'Wu', 'Jan Berg']),
+            'plain': [r.choice([None, None, None, True, False]) for _ in range(12)], 'split': r.choice(['', '', 'one', 'sections']), 'grey': yes(0.3), 'mislaid': r.choice([0, 0, 1]), 'old': old if yes(0.2) else {}, 'fields': r.choice(WHO), 'marks': marks if yes(0.8) else {},
             'crops': [r.choice(CROPS) for _ in range(7)], 'blank': yes(0.1), 'pattern': r.choice(PATTERNS), 'title': r.choice(['', 'Straße & Ørsted: “plan”', '  ..CV.. ']), 'weights': [r.randint(500, 400000) for _ in range(120)], 'limit': r.choice([100000, 500000, 2000000]),
-            'result': {'files': finals, 'dpi': r.choice([0, 90, 180, 300]), 'grey': yes(), 'mono': yes(0.3), 'nameHits': r.choice([None, [], [2], [1, 4, 9]]), 'unread': r.choice([0, 1, 3])}}
+            'result': {'files': finals, 'dpi': r.choice([0, 90, 180, 300]), 'grey': yes(), 'mono': yes(0.3), 'nameHits': r.choice([None, [], [2], [1, 4, 9]]), 'unread': r.choice([0, 1, 3]),
+                       'nameOwn': r.choice(['', '', 'the line printed on every page']), 'inColour': yes(), 'lost': r.choice([[], [], ['Ж'], ['2', '/', 'C']])}}
 
 
 def some_table(r):
@@ -108,12 +116,17 @@ def decided(q):
             p['crop'] = q['crops'][n % len(q['crops'])]
     if q['blank'] and job['sections']:
         job['sections'][0]['pages'].insert(0, {'file': None, 'index': 0, 'turn': 0})
+    for s, choice in zip(job['sections'], q['plain']):
+        s.update({} if choice is None else {'plain': choice})
+    job['split'], job['size']['grey'], start, many = q['split'] or job['split'], q['grey'], job['marks']['numbers']['start'], len(q['result']['files'])
     lay, name = plan.layout(job), plan.file_name(job['name'] or q['pattern'], job['fields'], '2026-12-05', q['title'])
-    found = {s['id']: [i + 1, i + 1 + i % 3] for i, s in enumerate(job['sections'])}
+    found = dict([(s['id'], [i + 1, i + 1 + i % 3]) for i, s in enumerate(job['sections'])][q['mislaid']:])
+    sets = [{'name': f['name'], 'pages': lay['pages'][i::many], 'start': start + i} for i, f in enumerate(q['result']['files'])]
     result, items = {**q['result'], 'missing': name['missing'], 'found': found}, job['items']
     return {'job': {k: v for k, v in job.items() if k != 'files'}, 'lay': lay, 'alone': plan.layout(job, {'section': job['sections'][0]['id']}) if job['sections'] else None, 'name': name, 'pieces': plan.name_parts(q['pattern']),
             'match': ask.match(items, q['files']), 'starts': [ask.starts(f, items) if f['pages'] else [] for f in q['files']], 'divide': [ask.divide(f, items, True) if f['pages'] and items else None for f in q['files']],
-            'parts': plan.parts(lay['pages'], q['weights'], q['limit']), 'checks': plan.checks(job, result), 'index': give.index(job, lay), 'note': give.note(job, result, found)}
+            'parts': plan.parts(lay['pages'], q['weights'], q['limit']), 'checks': plan.checks(job, result), 'index': give.index(job, sets), 'note': give.note(job, result, found),
+            'labelled': [s['id'] for s in plan.labelled(job)], 'search': pack.search_name(job, q['typed'])}
 
 
 def set_marks(job, marks):
@@ -164,6 +177,14 @@ class Agreement(unittest.TestCase):
         samples, awkward = ([str(p) for p in sorted(d.iterdir()) if p.is_file() and p.suffix not in ('.docx', '.txt')] for d in (SAMPLES, SAMPLES / 'awkward'))
         everything = {'numbers': {'style': 'each'}, 'labels': {'on': True, 'word': 'Exhibit', 'kind': '1'}, 'contents': True, 'titles': True}
         packs = [{'files': samples, 'ask': REQUESTS[0], 'marks': {}}, {'files': awkward, 'ask': 'One PDF, numbered at the top right.', 'marks': everything}, {'files': samples[::-1], 'ask': '', 'marks': {'numbers': {'on': True, 'start': 7}}}]
+        black = {'/ColorSpace': {'/S': ['/Separation', '/Black', '/DeviceGray', {'/FunctionType': 2, '/Domain': [0, 1], '/C0': [1], '/C1': [0], '/N': 1}]}}
+        hello = 'BT /F1 12 Tf 60 700 Td (Words typed on the page) Tj ET '
+        shot, stale = photo(), {'/Fields': [], '/NeedAppearances': True}
+        for name, data in (('footer.pdf', drawn(f'q q 0.5 0 0 0.5 0 0 cm 0 0.3 0 rg 0 0 1190 60 re f {hello}', annots=[answer('Typed in')])), ('ink.pdf', drawn('/S cs 1 scn 50 50 200 200 re f', black)),
+                           ('form.pdf', drawn(hello, annots=[answer('New answer', '0 0 140 20 re f')], AcroForm=stale)), ('fax.tif', saved(writing(864, 550).convert('1'), 'TIFF', compression='group4', dpi=(204, 98))),
+                           ('photo.jpg', saved(shot, 'JPEG')), ('photo again.jpg', saved(shot, 'JPEG', comment='the same picture')), ('notes.txt', f'Naïve plan Ж\nhttps://example.org/{"long" * 60}'.encode())):
+            (cls.dir / name).write_bytes(data)
+        packs.append({'files': [str(p) for p in sorted(cls.dir.iterdir())], 'ask': 'One PDF on A4 with a contents page, numbered, no colour.', 'marks': {'header': {'on': True, 'text': 'Case Ж12', 'pos': 'top-left'}}, 'crop': [0, 0, 1, 0.5]})
         cls.questions = {'python': sys.executable, 'requests': REQUESTS, 'jobs': [some_job(r) for _ in range(400)], 'tables': [some_table(r) for _ in range(400)],
                          'packs': [{**p, 'fields': WHO[1], 'password': 'sample', 'out': str(cls.dir / f'app {i}.pdf')} for i, p in enumerate(packs)]}
         (cls.dir / 'questions.json').write_text(json.dumps(cls.questions), encoding='utf-8')
@@ -192,6 +213,13 @@ class Agreement(unittest.TestCase):
         for a in answers:
             kinds |= {s['kind'] for s in a['job']['said']} | {p['kind'] for p in a['lay']['pages']} | {c['kind'] for c in a['checks']} | {'cut' for p in a['lay']['pages'] if 'crop' in p}
         self.assertLessEqual({'split', 'spread', 'spare', 'twin', 'turn', 'contents', 'title', 'blank', 'page', 'cut', 'separate', 'labels', 'itempages', 'numbers', 'header', 'size', 'name', 'item'}, kinds)
+        shorts, said = {c['short'] for a in answers for c in a['checks']}, ' '.join(c['says'] for a in answers for c in a['checks'])
+        self.assertLessEqual({'cannot print it', 'in your labels', 'some coloured print', 'separate files', 'each file', 'not labelled', 'no colour'}, shorts)
+        for words in ('The longest file is', 'They asked for top right.', 'No document has been picked', ' is Appendix B'):
+            self.assertIn(words, said)
+        for what, met in (('the name in a label', lambda a: a['search'].get('nameOwn')), ('the name on a page', lambda a: a['search']['nameHits']), ('a document without a label', lambda a: any(not row['mark'] for row in a['lay']['rows'])),
+                          ('two documents for one thing they asked for', lambda a: a['job']['items'] and len({s['item'] for s in a['job']['sections']}) < len(a['job']['sections']))):
+            self.assertTrue(any(map(met, answers)), what)
 
     def test_choosing_strengths(self):
         for t, theirs in zip(self.questions['tables'], self.answers['tables']):
@@ -200,20 +228,25 @@ class Agreement(unittest.TestCase):
     def test_real_files(self):
         for n, (q, theirs) in enumerate(zip(self.questions['packs'], self.answers['packs'])):
             opened = [files.open_file(f'f{i}', Path(f).name, Path(f).read_bytes(), q['password']) for i, f in enumerate(q['files'], 1)]
-            for (rec, _), other in zip(opened, theirs['files']):
+            for (rec, doc), other in zip(opened, theirs['files']):
                 with self.subTest(pack=n, file=rec['name']):
                     self.assertEqual(rec.get('problem'), other.get('problem'))
                     self.assertEqual([re.sub(r'\s', '', p['words']) for p in rec['pages']], [re.sub(r'\s', '', p['words']) for p in other['pages']])
-                    ours, others = ([{k: v for k, v in p.items() if k not in ('words', 'ink')} for p in x['pages']] for x in (rec, other))
+                    ours, others = ([{k: v for k, v in p.items() if k not in ('words', 'ink', 'colour')} for p in x['pages']] for x in (rec, other))
                     self.same(rec['name'], [ours, rec['outline']], [others, other['outline']])
+                    self.assertEqual([p['colour'] for p in doc.looks] if doc else [], [p['colour'] for p in other['pages']])
                     self.same(rec['name'], [p.get('ink') for p in rec['pages']], [p.get('ink') for p in other['pages']], slack=0.011)        # pictures are averaged down a little differently
             job = plan.start(q['ask'], [r for r, _ in opened], {'fields': q['fields']})
             set_marks(job, q['marks'])
+            if 'crop' in q:
+                job['sections'][0]['pages'][0]['crop'] = q['crop']
             data, report = build.build({r['id']: d for r, d in opened}, job)
             (self.dir / f'companion {n}.pdf').write_bytes(data)
             with self.subTest(pack=n):
                 self.same(q['ask'], {k: v for k, v in job.items() if k != 'files'}, theirs['job'])
-                self.same(q['ask'], [report['layout'], report['found'], report['fits']], [theirs['layout'], theirs['found'], theirs['fits']])
+                for k in ('layout', 'found', 'fits', 'lost', 'inColour'):
+                    self.same(f'{k} of {q["ask"]}', report[k], theirs[k])
+                self.assertEqual(len(report['pictures']), theirs['pictures'])
                 self.same(q['ask'], report['sizes'], theirs['sizes'], slack=0.11)
                 self.same(q['ask'], shape(self.dir / f'companion {n}.pdf'), shape(q['out']), slack=0.11)
 

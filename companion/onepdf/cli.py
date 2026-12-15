@@ -154,7 +154,8 @@ def save_pack(made, out, inputs, args):
     if saved and args.note:
         beside(saved[0])[1].write_text(give.note(made.job, made.result, made.result['found']) + '\n', encoding='utf-8')
     if saved and args.list:
-        beside(saved[0])[2].write_bytes(give.index(made.job, plan.layout(made.job)).encode('utf-8'))
+        sets = [{'name': f['name'], 'pages': f['report']['layout'], 'start': made.job['marks']['numbers']['start'] + f.get('from', 0)} for f in made.finals]
+        beside(saved[0])[2].write_bytes(give.index(made.job, sets).encode('utf-8'))
     return saved
 
 
@@ -226,7 +227,7 @@ def do_watch(args):
         while True:
             now = settled(args, mine)
             if now != seen:
-                say(f'\n{time.strftime("%H:%M:%S")}  {what_changed(seen, now, args.folder)}')
+                say(f'\n{time.strftime("%H:%M:%S")}  {what_changed(seen, now, args)}')
                 seen = now
                 try:
                     made, saved = make_once(args, shelf, mine)
@@ -243,10 +244,12 @@ def do_watch(args):
         return 0 if good else 1
 
 
-def what_changed(before, now, folder):
+def what_changed(before, now, args):
     if before is None:
-        return f'Starting with {plural(len(now), "file")}.'
-    news = [(word, [p for p in paths if p.is_relative_to(folder)]) for word, paths in (('new', now.keys() - before.keys()), ('gone', before.keys() - now.keys()), ('changed', [p for p in now if p in before and now[p] != before[p]]))]
+        asked = Path(args.ask).resolve() if args.ask else None
+        n = sum(1 for p in now if p.resolve() != asked and not (p.suffix.lower() in ('.txt', '.md') and pack.reads_like_a_request(p.name, p.read_bytes())))
+        return f'Starting with {plural(n, "file") if n else "no files"}.'
+    news = [(word, [p for p in paths if p.is_relative_to(args.folder)]) for word, paths in (('new', now.keys() - before.keys()), ('gone', before.keys() - now.keys()), ('changed', [p for p in now if p in before and now[p] != before[p]]))]
     return ', '.join(f'{word}: {", ".join(sorted(p.name for p in paths))}' for word, paths in news if paths) or 'The request has changed.'
 
 
@@ -270,6 +273,8 @@ def do_batch(args):
     (out / 'messages.txt').write_text(words, encoding='utf-8')
     say(f'\n{head}. {missing}'.rstrip())
     for p in everyone:
+        if p.note:
+            say(f'  {p.name}: {p.note}')
         short = [f'missing {list_of(p.short(items))}'] if p.saved else ['has sent nothing that can be used'] if p.problems else ['has sent nothing yet']
         for line in [*(short if p.short(items) or not p.saved else []), *p.wrong(), *(f'{r["name"]}: {r["problem"]}' for r in p.problems)]:
             say(f'  {p.name}: {line}')
@@ -298,9 +303,9 @@ def do_check(args):
 
 SAID = {
     'single': lambda r: 'One PDF with everything in it.', 'separate': lambda r: 'A separate PDF for each document.', 'size': lambda r: f'No more than {say_size(r["value"])}{" for everything together" if r["per"] == "total" else ""}.',
-    'pages': lambda r: f'No more than {plural(r["value"], "page")}.', 'paper': lambda r: f'Every page {r["value"]}.', 'contents': lambda r: 'A contents page at the front.', 'bookmarks': lambda r: 'A bookmark for each document.',
-    'numbers': lambda r: f'Page numbers{", " + r["corner"].replace("-", " ") if r["corner"] else ""}{", written 1 of 10" if r["style"] else ""}.' if r['value'] else 'No page numbers.', 'titles': lambda r: 'A title sheet before each document.',
-    'header': lambda r: f'The {r["value"]} on every page.', 'anonymous': lambda r: 'No name anywhere in it.', 'open': lambda r: 'No password.', 'grey': lambda r: 'No colour.', 'colour': lambda r: 'Colour kept.', 'dpi': lambda r: f'Scans of at least {r["value"]} dpi.',
+    'pages': lambda r: f'No more than {plural(r["value"], "page")}{" in each file" if r["per"] == "file" else ""}.', 'paper': lambda r: f'Every page {r["value"]}.', 'contents': lambda r: 'A contents page at the front.', 'bookmarks': lambda r: 'A bookmark for each document.',
+    'numbers': lambda r: f'Page numbers{", " + r["corner"].replace("-", " ") if r["corner"] else ""}{", written " + {"of": "1 of 10", "page-of": "Page 1 of 10"}[r["style"]] if r["style"] else ""}.' if r['value'] else 'No page numbers.', 'titles': lambda r: 'A title sheet before each document.',
+    'header': lambda r: f'The {r["value"]}{", " + r["given"] + "," if "given" in r else ""} on every page.', 'anonymous': lambda r: 'No name anywhere in it.', 'open': lambda r: 'No password.', 'grey': lambda r: 'No colour.', 'colour': lambda r: 'Colour kept.', 'dpi': lambda r: f'Scans of at least {r["value"]} dpi.',
     'labels': lambda r: f'Each document labelled: {plan.label_text(plan.marks_from([r]), 0)}, {plan.letter(plan.marks_from([r]), 1)} and so on.',
     'itempages': lambda r: f'No more than {plural(r["value"], "page")} for that one.', 'pdfa': lambda r: 'PDF/A, an archive format this tool does not make.', 'other-format': lambda r: f'Perhaps not a PDF at all: they mention {r["value"]}.', 'name': lambda r: f'A file called {r["value"]}.pdf.', 'yours': lambda r: plan.YOURS[r['value']],
 }

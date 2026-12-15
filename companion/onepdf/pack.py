@@ -22,6 +22,7 @@ HERE = [(re.compile(a), b) for a, b in (
     (r'Choose (\w+) under Numbers to fit them\.', r'Add --paper \1 to fit them.'), (r'There is no contents page\. Switch it on under Numbers\.', 'There is no contents page. Add --contents.'),
     (r'Type your (.+) under Numbers and it goes on every page\.', r'Add --header "your \1" and it goes on every page.'), (r'Type your name under Hand in', 'Give the name with --set surname=... --set firstname=...'),
     (r'You can cut it down the middle under Pages\.', 'Add --halve to cut it down the middle.'), (r'Labels are switched off under Numbers\.', 'Labels are switched off.'),
+    (r'Choose one PDF under Hand in to get (\w+)\.', r'Use --split one to get \1.'), (r' Pick them under Numbers\.', ''), (r'made grey\. Switch that off under Size\.', 'made grey. Leave out --grey.'),
     (r'Choose greys under Size\.', 'Add --grey to take it out.'), (r'Switch that off under Size\.', 'Leave out --bw.'), (r'Raise it under Size, or scan it again\.', 'Scan it again, or allow a bigger file.'),
     (r'Fill in (.+) under Hand in\.', r'Fill in \1 with --set, for example --set surname=Novak.'))]
 CLUTTER = re.compile(r'(?:^|/)(?:\.|~\$|__MACOSX|Thumbs\.db$|desktop\.ini$)', re.I)
@@ -163,12 +164,23 @@ def set_field(fields, key, value):
     fields.update({k: v for k, v in split_name(value).items() if k != 'id'} if known[0] == 'name' else {known[0]: value.strip()})
 
 
-def names_in(texts, typed):
-    """Which of these pages carry every part of a name? Counted from 0."""
+def names(typed):
+    """A test for whether some words hold this name. Whole words only, side by side when they are short, so
+    "Li Wu" is found and "linen wuthering" is not."""
     def flat(s):
-        return plan.safe_name(s).lower()
-    names = [w for w in flat(typed).split() if len(w) > 2]
-    return [i for i, t in enumerate(texts) if names and all(w in flat(t.replace('\n', ' ')) for w in names)]
+        return ' ' + ' '.join(re.findall(r'[^\W_]+', plan.safe_name(s).lower())) + ' '
+    parts = flat(typed).split()
+    sides = [flat(' '.join(p)) for p in (parts, parts[::-1])]
+
+    def found(text):
+        words = flat(text)
+        return any(s in words for s in sides) or (len(parts) > 1 and all(len(p) > 3 and f' {p} ' in words for p in parts))
+    return found
+
+
+def words_on(facts):
+    """Everything that can be read on a page, with what has been typed into its form."""
+    return f'{facts["words"]}\n{facts.get("answers", "")}'
 
 
 # ---- making --------------------------------------------------------------------------------------
@@ -179,7 +191,7 @@ def make(found, ask_text, shelf, fields=None, tweak=None, title='', tell=None):
     records, docs = [r for r, _ in opened], {r['id']: d for r, d in opened}
     job = plan.start(ask_text or EMPTY_ASK, records, {'fields': fields or {}})
     if job['marks']['header']['on']:                        # "candidate number on every page": the number is already known
-        job['marks']['header']['text'] = job['fields'].get('id', '')
+        job['marks']['header']['text'] = job['fields'].get('id') or job['marks']['header']['text']
     if tweak:
         tweak(job)
     pack = Pack(job, records)
@@ -193,7 +205,7 @@ def make(found, ask_text, shelf, fields=None, tweak=None, title='', tell=None):
 
 def build_files(job, docs, name, tell):
     anonymous = any(r['kind'] == 'anonymous' for r in job['rules'])
-    title, marks = 'Documents' if anonymous else name['name'].removesuffix('.pdf').replace('_', ' '), job['marks']['numbers']
+    title, marks = '' if anonymous else name['name'].removesuffix('.pdf').replace('_', ' '), job['marks']['numbers']
     filled = [s for s in job['sections'] if s['pages']]
     if job['split'] == 'sections' and len(filled) > 1:
         used, finals = set(), []
@@ -208,8 +220,8 @@ def build_files(job, docs, name, tell):
         for i, (a, b) in enumerate(((c['from'], c['to']) for c in cuts), 1):
             pages = [{**p, 'links': [{**x, 'to': x['to'] - a} for x in p.get('links', ()) if a <= x['to'] < b]} for p in lay['pages'][a:b]]
             part = {'pages': pages, 'rows': [], 'labels': [{'from': 0, 'style': 'D', 'start': marks['start'] + a}], 'outline': [{**o, 'page': o['page'] - a} for o in lay['outline'] if a <= o['page'] < b]}
-            data, made = build.build(docs, job, part, f'{title}, part {i} of {len(cuts)}', tell)
-            finals.append({'name': name['name'].replace('.pdf', f' part {i} of {len(cuts)}.pdf') if len(cuts) > 1 else name['name'], 'data': data, 'report': {**made, 'found': report['found']}})
+            data, made = build.build(docs, job, part, f'Part {i} of {len(cuts)}', tell)
+            finals.append({'name': name['name'].replace('.pdf', f' part {i} of {len(cuts)}.pdf') if len(cuts) > 1 else name['name'], 'data': data, 'report': {**made, 'found': report['found']}, 'from': a})
         return finals
     data, report = build.build(docs, job, None, title, tell)
     return [{'name': name['name'], 'data': data, 'report': report}]
@@ -233,20 +245,27 @@ def unique(name, used):
     return out
 
 
+def search_name(job, typed):
+    """Work that is marked blind: which pages still carry the name, how many are pictures that cannot be
+    read, and whether the name is in something this tool adds."""
+    if not typed or not any(r['kind'] == 'anonymous' for r in job['rules']):
+        return {'nameHits': None, 'unread': 0}
+    named, marks = names(typed), job['marks']
+    facts = [(n, plan.facts_of(job, p)) for n, p in enumerate(plan.layout(job)['pages'], marks['numbers']['start']) if p['kind'] == 'page']
+    titled = next((s['title'] for s in job['sections'] if s['pages'] and named(s['title'])), '') if marks['bookmarks'] or marks['contents'] or marks['titles'] else ''
+    own = 'the line printed on every page' if marks['header']['on'] and named(marks['header']['text']) else f'the document name "{titled}"' if titled else ''
+    return {'nameHits': [n for n, f in facts if named(words_on(f))], 'unread': sum(1 for _, f in facts if f['scan'] or f['picture']), 'nameOwn': own}
+
+
 def measure(pack, name):
     """Set what came out against what was asked."""
     job, reports = pack.job, [f['report'] for f in pack.finals]
     dpis = [r['dpi'] for r in reports if r['dpi']]
-    hits, unread = None, 0
-    typed = plan.full_name(job['fields'])
-    if typed and any(r['kind'] == 'anonymous' for r in job['rules']):
-        facts = [plan.facts_of(job, p) if p['kind'] == 'page' else {'words': ''} for p in plan.layout(job)['pages']]
-        hits = [i + job['marks']['numbers']['start'] for i in names_in([f['words'] for f in facts], typed)]
-        unread = sum(1 for f in facts if f.get('scan') or f.get('picture'))
     pack.result = {
         'files': [{'name': f['name'], 'bytes': len(f['data']), 'pages': f['report']['pages'], 'sizes': f['report']['sizes']} for f in pack.finals],
-        'found': {k: v for r in reports for k, v in r['found'].items()}, 'missing': [m for m in name['missing'] if len(pack.finals) == 1 or m['field'] != 'title'], 'dpi': min(dpis, default=0),
-        'grey': job['size']['grey'] and not any(r['colourLeft'] for r in reports), 'mono': job['size']['mono'], 'nameHits': hits, 'unread': unread,
+        'found': {k: v for r in reports for k, v in r['found'].items()}, 'missing': [m for m in name['missing'] if job['split'] != 'sections' or m['field'] != 'title'], 'dpi': min(dpis, default=0),
+        'lost': list(dict.fromkeys(c for r in reports for c in r['lost'])), 'inColour': any(r['inColour'] for r in reports),
+        'grey': job['size']['grey'] and not any(r['colourLeft'] for r in reports), 'mono': job['size']['mono'], **search_name(job, plan.full_name(job['fields'])),
     }
     pack.checks = plan.checks(job, pack.result)
     limit, biggest = job['size']['limit'], max(len(f['data']) for f in pack.finals)

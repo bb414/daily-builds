@@ -28,6 +28,16 @@ class Sorting(unittest.TestCase):
         job = plan.start('Please send your passport and payslips.', [file(i, n, [page()]) for i, n in enumerate(('payslip 10.pdf', 'Payslip 2.pdf', 'passport.jpg'))])
         self.assertEqual([p['file'] for p in job['sections'][1]['pages']], ['f1', 'f0'])
 
+    def test_appendices_in_several_files_stay_apart(self):
+        job = plan.start('Start with the cover sheet, then the essay, and then your appendices. Appendices should be lettered.',
+                         [file(i, n, [page()]) for i, n in enumerate(('appendix 2 notes.pdf', 'essay.pdf', 'cover sheet.pdf', 'appendix 1 questions.pdf'))])
+        self.assertEqual([(s['id'], s['title'], s['item']) for s in job['sections']], [('s1', 'Cover sheet', 0), ('s2', 'Essay', 1), ('s3', 'Appendix 1 questions', 2), ('s4', 'Appendix 2 notes', 2)])
+        self.assertEqual([r['mark'] for r in plan.layout(job)['rows']], ['', '', 'A', 'B'])
+        job['sections'][2]['plain'] = True
+        self.assertEqual([s['title'] for s in plan.labelled(job)], ['Appendix 2 notes'])
+        said = {c['quote']: c['says'] for c in plan.checks(job, {'files': [], 'found': {'s3': [3, 3], 's4': [4, 4]}})}
+        self.assertEqual((said['Appendices should be lettered'], said['Appendices']), ('Appendix 2 notes is Appendix A.', 'Appendices: pages 3 and 4.'))
+
     def test_titles(self):
         for name, text, title in (('bankStatement_jan-feb.pdf', '', 'Bank Statement jan-feb'), ('IMG_2041.jpg', '\nMy essay title\n', 'My essay title'), ('scan 12.pdf', '', 'scan 12'), ('.pdf', '', 'Document')):
             self.assertEqual(plan.title_of({'name': name, 'text': text}), title)
@@ -81,7 +91,7 @@ class Names(unittest.TestCase):
         return plan.file_name(pattern, {**self.who, **more}, '2026-12-05', 'Essay')['name']
 
     def test_patterns(self):
-        for pattern, name in (('Surname_Firstname_ApplicationNumber', 'Malinova_Tereza_204417.pdf'), ('SURNAME-CV', 'MALINOVA-CV.pdf'), ('[Initials] <student no> {Date}', 'TM 204417 2026-12-05.pdf'), ('DDMMYY-Full name', '051226-Tereza Malinova.pdf'), ('', 'Essay.pdf')):
+        for pattern, name in (('Surname_Firstname_ApplicationNumber', 'Malinova_Tereza_204417.pdf'), ('SURNAME-CV', 'MALINOVA-CV.pdf'), ('[Initials] <student no> {Date}', 'TM 204417 2026-12-05.pdf'), ('DDMMYY-Full name', '051226-Tereza Malinova.pdf'), ('', 'Essay.pdf'), ('Surname and first name', 'Malinova Tereza.pdf')):
             self.assertEqual(self.name(pattern), name)
 
     def test_gaps_are_named(self):
@@ -93,8 +103,10 @@ class Names(unittest.TestCase):
 
 
 class Checks(unittest.TestCase):
-    def check(self, ask, files=None, **result):
+    def check(self, ask, files=None, tweak=None, **result):
         job = plan.start(ask, [file(1, 'cv.pdf', [page(), page(), page()])])
+        if tweak:
+            tweak(job)
         files = files or [{'name': 'x.pdf', 'bytes': 1125000, 'pages': 3, 'sizes': [[595.3, 841.9]] * 2 + [[612, 792]]}]
         return {(c['kind'], c['quote']): (c['state'], c['says']) for c in plan.checks(job, {'files': files, 'missing': [], **result})}
 
@@ -103,9 +115,22 @@ class Checks(unittest.TestCase):
         self.assertEqual(found['single', 'One PDF'], ('met', 'Everything is in one file of 3 pages.'))
         self.assertEqual(found['size', 'max 1 MB'], ('broken', 'It comes to 1.13 MB, which is 125 KB over their limit.'))
         self.assertEqual(found['paper', 'A4'], ('broken', '1 page is another size. Choose A4 under Numbers to fit them.'))
-        self.assertEqual(found['pages', 'at most 2 pages'], ('broken', '3 pages is 1 too many.'))
+        self.assertEqual(found['pages', 'at most 2 pages'], ('broken', '3 pages, which is 1 too many.'))
         self.assertEqual(found['dpi', '300 dpi'][0], 'broken')
         self.assertEqual(found['anonymous', 'Do not include your name'], ('broken', 'Your name is on page 2.'))
+
+    def test_files_of_their_own(self):
+        two = [{'name': f'{n}.pdf', 'bytes': 10, 'pages': n, 'sizes': []} for n in (2, 3)]
+        found = {k[0]: v for k, v in self.check('Separate files, max 2 pages, numbered, with a contents page', two).items()}
+        self.assertEqual(found['pages'], ('broken', 'The longest file is 3 pages, which is 1 too many.'))
+        self.assertEqual(found['numbers'], ('met', 'Each file is numbered from 1, bottom centre.'))
+        self.assertEqual(found['contents'], ('broken', 'Separate files have no contents page. Choose one PDF under Hand in to get it.'))
+
+    def test_what_is_printed(self):
+        found = self.check('Number the pages top right. Put your case number on every page. Greyscale.', tweak=lambda job: (job['marks']['numbers'].update(pos='bottom-left'), job['marks']['header'].update(text='Ж12')), lost=['Ж'], grey=True, inColour=True)
+        self.assertEqual([(k[0], *v) for k, v in found.items()][:2], [('numbers', 'broken', 'The numbers are bottom left. They asked for top right.'),
+                                                                      ('header', 'broken', 'The tool has no typeface for Ж, so this line would print with question marks.')])
+        self.assertIn('some typed words or drawings are in colour', found['grey', 'Greyscale'][1])
 
     def test_items(self):
         found = self.check('Please send your CV (two pages at most), passport and a portfolio if available.')
@@ -132,7 +157,9 @@ class Handing(unittest.TestCase):
         self.assertIn('1. CV, pages 1 and 2', note)
         self.assertIn('Still to come: Degree transcript, Degree certificate, English language certificate and References.', note)
         self.assertTrue(note.endswith('Kind regards,\nLi Ng'))
-        self.assertEqual(give.index(job, plan.layout(job)).split('\r\n')[2], '2,CV,"my, cv.pdf",2,90 degrees')
+        pages = plan.layout(job)['pages']
+        self.assertEqual(give.index(job, [{'name': 'Ng.pdf', 'pages': pages, 'start': 1}]).split('\r\n')[2], '2,CV,"my, cv.pdf",2,90 degrees')
+        self.assertEqual(give.index(job, [{'name': f'{n}.pdf', 'pages': pages[:1], 'start': n} for n in (1, 2)]).split('\r\n')[0::2], ['\ufeffSaved in,Page,Document,From file,Page in that file,Turned', '2.pdf,2,CV,"my, cv.pdf",1,', ])
 
 
 if __name__ == '__main__':

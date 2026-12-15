@@ -76,7 +76,7 @@ MOST = (r'no (?:larger|bigger|more|longer|greater) than|not (?:be )?(?:larger|bi
         r'|cannot (?:exceed|be (?:larger|bigger|more|longer) than|be over)|not exceed(?:ing)?|(?:a |the )?max(?:imum)?\.?(?: file)?(?: size| length)?(?: of| is|:)?|up to|under|below|less than|fewer than|smaller than'
         r'|within|(?:file )?(?:size )?limit(?:ed)?(?: of| is| to|:)?|at most|(?:file )?size:?')
 AFTER = 'or (?:less|smaller|under|fewer)|max(?:imum)?|limit|at most|or below'
-SIZE = js(rf'(?:({MOST}|at least|minimum(?: of)?|more than|over) )?(?:a )?(\d+(?:[.,]\d+)?) ?-?(mb|mib|megabytes?|megs?|kb|kib|kilobytes?|gb|gigabytes?)\b(?:[ ,(]{{1,2}}({AFTER}))?')
+SIZE = js(rf'(?:({MOST}|at least|minimum(?: of)?|more than|over) )?(?:a )?(\d{{1,3}}(?:,\d{{3}})+|\d+(?:[.,]\d+)?) ?-?(mb|mib|megabytes?|megs?|kb|kib|kilobytes?|gb|gigabytes?)\b(?:[ ,(]{{1,2}}({AFTER}))?')
 PAGES = js(rf'(?:({MOST}|at least|minimum(?: of)?|exactly) )?(?:a )?(?:total of )?{NUM}(?: \(\d+\))?[ -](?:single[- ]sided |a4 |printed )?(pages?|sides?|pp)\b(?: of a4)?(?: in (?:total|length))?(?:[ ,(]{{1,2}}({AFTER}))?')
 AT_LEAST = js('^(?:at least|min)')
 
@@ -146,10 +146,10 @@ def read(text):
         if AT_LEAST.match(lead):
             continue
         if (lead.startswith(('more', 'over')) and not before(m, 50, r"\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$")
-                and not js(r'[^.]{0,30}\b(?:reject|refus|not be accepted|not accepted|returned|bounce|fail)').match(t[m.end():])):
+                and not js(r"[^.]{0,40}\b(?:reject|refus|(?:not|never|can't|won't|cannot) (?:be )?(?:accept|allow|permit|process|open|upload|go through)|returned|bounce|fail|too (?:big|large))").match(t[m.end():])):
             continue
         unit = {'k': 1e3, 'g': 1e9}.get(m[3][0], 1e6)
-        value = half_up(float(m[2].replace(',', '.', 1)) * unit)
+        value = half_up(float(m[2].replace(',', '') if js(r',\d{3}$').search(m[2]) else m[2].replace(',', '.', 1)) * unit)     # "1,024 KB" and "1,5 MB"
         if not (m[1] or m[4]) and not around(m, r'\b(?:size|limit|max|maximum|exceed|larger|bigger|less than|under|attachments?|upload)\b'):
             continue
         if value < 1e4 or value > 5e9:
@@ -165,7 +165,7 @@ def read(text):
         about, most = types_in(f' {sentence(t, m.start())[2]} '), to_number(m[2])
         named = [k for k, i in enumerate(items) if about.keys() & types_in(f' {plain(i["label"])} ').keys()]
         if len(named) != 1 or around(m, r'\b(?:in total|altogether|overall|whole|entire|combined|single|one pdf|one file|one document)\b'):
-            add('pages', m.start(), m.end(), most)
+            add('pages', m.start(), m.end(), most, per='file' if js(r'\W{0,3}(?:each|per (?:file|document|pdf))\b').match(t[m.end():m.end() + 24]) else 'total')
         else:                                               # "Your CV should be two pages at most", in a sentence of its own
             items[named[0]]['max'] = most
             add('itempages', m.start(), m.end(), most, item=named[0])
@@ -183,7 +183,8 @@ def read(text):
         across = next((name for name, word in (('right', r'\bright\b'), ('left', r'\bleft\b'), ('centre', r'\bcent(?:re|er)\b')) if around(m, word)), '')
         off = before(m, 24, r"\b(?:do not|don't|no|without) (?:add |include |use )?$") or js(r'\bnot\b').search(m[0])
         corner = f'{"top" if top else "bottom"}-{across or "centre"}' if across or top else ''
-        add('numbers', m.start(), m.end(), not off, corner=corner, style='of' if around(m, r'\b(?:page )?x of y\b|\b1 of \d+\b') else '')
+        style = 'page-of' if around(m, r'\bpage (?:x|1) of (?:y|\d+)\b') else 'of' if around(m, r'\bx of y\b|\b1 of \d+\b') else ''
+        add('numbers', m.start(), m.end(), not off, corner=corner, style=style)
     first(r'\b(?:page numbers?|(?:pages? (?:(?:must|should|to|need to|are to|will) )?(?:not )?(?:be )?(?:clearly |consecutively |sequentially )?)?(?:numbered|paginated)(?: consecutively| sequentially)?(?: pages?)?|number (?:all |the |each |every |your )*pages?|pagination)\b', numbers)
 
     simple('contents', r'\b(?:(?:an? |the )?(?:contents page|table of contents|list of contents|contents list|index page|index of (?:the )?documents|index))\b')
@@ -196,7 +197,7 @@ def read(text):
         word = {'app': 'Appendix', 'exh': 'Exhibit', 'ann': 'Annex', 'enc': 'Enclosure', 'tab': 'Tab', 'sch': 'Schedule'}[stem]
         add('labels', m.start(), m.end(), {'word': word, 'kind': 'A' if around(m, r'\b(?:a, b|letters?|lettered)\b') or stem in ('app', 'ann') else '1'})
     things = 'appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?'
-    first(rf'\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*({things})\b|\b({things}) (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b', labels)
+    first(rf'\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*({things})\b|\b({things}),?(?: which| that)? (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b', labels)
 
     # A number or name to print on every page, and names that must not appear
     def header(m):
@@ -204,6 +205,10 @@ def read(text):
     first(r'\b(?:your |the )?((?:candidate|student|exam|examination|registration|application|applicant|case|claim|reference|membership|order) (?:number|no\.?|id|reference)|student id|candidate id)\b[^.\n]{0,40}\b(?:on|at the top of|in the header of|to) (?:each|every|all)(?: of the)?(?: single)? pages?\b', header)
     if not has('header'):
         first(r'\b(?:each|every|all) pages? (?:must|should|needs? to|to)? ?(?:show|carry|include|have|bear|be (?:marked|labelled) with)s? (?:your |the )?((?:candidate|student|exam|registration|application|case|claim|reference) (?:number|no\.?|id)|student id)\b', header)
+    # "... your candidate number (Z0418)": they have already said what it is
+    given = js(r'(?:number|no\.?|id|reference)\)?(?: is|:)? ?\(?([A-Z]{0,4}-?\d{3,12}[A-Z]?)\b').search(text)
+    if given and has('header'):
+        next(r for r in rules if r['kind'] == 'header')['given'] = given[1]
     simple('anonymous', r"\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b")
 
     simple('open', r'\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b')
@@ -239,7 +244,7 @@ def read(text):
 YOURS = (
     (r'\bcertified(?: true)? (?:cop(?:y|ies)|translations?)\b', 'certified'), (r'\b(?:notari[sz]ed|apostilled?)\b', 'notarised'), (r'\b(?:must be |should be |be )?signed(?: and dated)?\b', 'signed'),
     (r'\btranslat(?:ed|ions?)(?: into english)?\b', 'translated'), (r'\b(?:dated|issued) (?:with)?in the (?:last|past) [a-z0-9 ]{3,14}', 'recent'), (r'\b(?:clear(?:ly)?|legible|readable)(?: and legible)?\b', 'legible'),
-    (r'\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:\d{1,2}[:.]\d\d|noon|midday|midnight|\d{1,2} ?[ap]m)[a-z ,]{0,8})?(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)?(?:day)? ?\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?', 'deadline'),
+    (r'\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:close of (?:play|business)|(?:the )?end of (?:the )?day|\d{1,2}[:.]\d\d ?(?:[ap]m)?|noon|midday|midnight|\d{1,2} ?(?:[ap]m|noon|midday))[ ,]{0,2})?(?:on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)(?:day)?,? ?)?(?:the )?\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?', 'deadline'),
 )
 
 
@@ -251,7 +256,12 @@ NAMES = (js('["“‘\']([^"”’\']{3,80})["”’\']'), js(r'([A-Za-z0-9[\]<>
 NAME_LEAD = js('^(?:(?:it|the|this|your|file|files|pdf|document|as|is|must|should|be|in|format|using|please|following|convention|to|of|combined) )+', re.I)
 
 
+# "Please call it PETRAUSKAS Flat 4": no underscores and no quotes, so only a direct instruction counts.
+CALL_IT = js(r'^ (?:it|the (?:file|pdf|document|attachment)|your (?:file|pdf|document|attachment))(?: as)? (?!(?:with|using|after|by|in|so|A |I ))((?=[A-Z0-9]|your |surname|last|first)[^.,;:!?\n]{3,60})')
+
+
 def find_name(text, t, add):
+    plainly = None
     for m in NAMING.finditer(t):
         s = sentence(t, m.start())[1]
         if t[s:s + 4] == '.pdf':
@@ -259,6 +269,11 @@ def find_name(text, t, add):
         rest = text[m.end():min(s + 5, m.start() + 160)]
         hit = next(filter(None, (p.search(rest) for p in NAMES)), None)
         if not hit:
+            loose = m[0] in ('call', 'name', 'title', 'save') and CALL_IT.match(text[m.end():m.end() + 110])
+            if loose and not plainly:
+                value = js('^your ').sub('', trim(loose[1]))
+                start = m.end() + loose[0].find(value, 3)
+                plainly = start, start + len(value), value
             continue
         value = js(r'\.pdf$', re.I).sub('', trim(hit[1]))
         lead = NAME_LEAD.match(value)
@@ -269,15 +284,18 @@ def find_name(text, t, add):
         end = start + len(value)
         add('name', start, end + (4 if text[end:end + 4].lower() == '.pdf' else 0), value)
         return
+    if plainly:
+        add('name', *plainly)
 
 
 # ---- what to put in, and in which order ------------------------------------------------------
 
-START = js(r'\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:we|you)(?:\x27ll| will)?(?: also)? (?:need|require)))\b')
+START = js(r'\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:start(?:ing)?|begin(?:ning)?) with|(?:we|you)(?:\x27ll| will)?(?: also)? (?:need|require)))\b')
 PROTECT = js(r'\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b')
 LABEL_LEAD = js(r'^(?:your|the|a|an|any|all|clear|certified|full|complete|most recent|latest|recent|up-to-date|current|signed|completed|relevant|(?:a )?(?:scanned |certified |clear |colour )?(?:scans?|cop(?:y|ies)|photocop(?:y|ies)) of(?: both sides of)?) (?=\S)', re.I)
 LABEL_PAGES = js(rf'[ ,]*(?:of |that is |which is )?(?:{MOST})? ?(?:a )?{NUM}[ -](?:single[- ]sided |a4 |printed )?(?:pages?|sides?)\b.*$', re.I)
 COUNT = js(rf'^{NUM}(?: ?x)? (?!(?:months?|weeks?|years?|days?|pages?|sides?)\b)(?:recent |academic |signed |professional )?(?=[a-z])', re.I)
+WRAPPER = js(r'^[^,;\n]*\b(?:pdf|file|document|mb|kb|attachment)\b[^,;\n]*?\b(?:with|containing|including|includes|of)\s+(?=\S)')
 BULLET = js(r'^\s*(?:[-*•·▪●–]|\(?\d{1,2}[.):]|\(?[a-z][.)])\s+(?=\S)', re.I)
 
 
@@ -358,6 +376,8 @@ def find_items(text, t, items):
                 continue
             a = solid.start()
         b = max(a, min(sentence(t, min(a + 1, len(t)))[1], len(t)))
+        wrapper = WRAPPER.match(t[a:b])                     # "one PDF under 2 MB with your payslip, ..."
+        a += wrapper.end() if wrapper else 0
         parts = [i for i in (make_item(text, x, y) for x, y in split_list(t, a, b)) if i]
         right = known(parts)
         score = right * 2 + (1 if js('order|following|required|needed').search(m[0]) else 0) + (1 if colon >= 0 else 0)
@@ -371,7 +391,7 @@ def find_items(text, t, items):
         i.pop('each', None)
 
 
-CUT = js(r'\s*(?:[,;]\s*(?:and |then |plus |followed by )?| and (?:then |finally )?| then | plus | followed by | & )\s*')
+CUT = js(r'\s*(?:[,;]\s*(?:and )?(?:then |finally |lastly |plus |followed by )?| and (?:then |finally |lastly )?| then | plus | followed by | & )\s*')
 
 
 def split_list(t, a, b):

@@ -8,6 +8,8 @@ const source = html.slice(html.indexOf('/* MODEL START */'), html.indexOf('/* MO
 new Function('fflate', 'module', source)(require(at('vendor/fflate.js')), app);
 const { Ask, Plan, Give, Shrink, Engine } = app.exports;
 const ask = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+// The search for a name belongs to the page rather than the model, so it is lifted out of the page's script.
+const search = new Function('app', 'Plan', `${html.match(/function searchName\(\) \{[^]*?\n\}/)[0]}\nreturn searchName();`);
 
 function job(q) {                                         // every decision about one job
   const out = Plan.start(q.ask, q.files, q.old), m = q.marks, first = out.sections[0];
@@ -16,12 +18,16 @@ function job(q) {                                         // every decision abou
   let n = 0;
   for (const s of out.sections) for (const p of s.pages) { const crop = q.crops[n++ % q.crops.length]; if (crop) p.crop = crop; }
   if (q.blank && first) first.pages.unshift({ file: null, index: 0, turn: 0 });
+  out.sections.forEach((s, i) => { if (q.plain[i] !== null) s.plain = q.plain[i]; });
+  out.split = q.split || out.split; out.size.grey = q.grey;
   const lay = Plan.layout(out), name = Plan.fileName(out.name || q.pattern, out.fields, '2026-12-05', q.title);
-  const found = Object.fromEntries(out.sections.map((s, i) => [s.id, [i + 1, i + 1 + (i % 3)]])), result = { ...q.result, missing: name.missing, found };
+  const found = Object.fromEntries(out.sections.map((s, i) => [s.id, [i + 1, i + 1 + (i % 3)]]).slice(q.mislaid)), result = { ...q.result, missing: name.missing, found };
+  const start = out.marks.numbers.start, sets = q.result.files.map(({ name: file }, i, all) => ({ name: file, pages: lay.pages.filter((_, k) => k % all.length === i), start: start + i }));
   return {
     job: { ...out, files: undefined }, lay, alone: first ? Plan.layout(out, { section: first.id }) : null, name, pieces: Plan.nameParts(q.pattern),
     match: Ask.match(out.items, q.files), starts: q.files.map((f) => (f.pages.length ? Ask.starts(f, out.items) : [])), divide: q.files.map((f) => (f.pages.length && out.items.length ? Ask.divide(f, out.items, true) : null)),
-    parts: Plan.parts(lay.pages, q.weights, q.limit), checks: Plan.checks(out, result), index: Give.index(out, lay), note: Give.note(out, result, found),
+    parts: Plan.parts(lay.pages, q.weights, q.limit), checks: Plan.checks(out, result), index: Give.index(out, sets), note: Give.note(out, result, found),
+    labelled: Plan.labelled(out).map((s) => s.id), search: search({ job: out, yourName: q.typed }, Plan),
   };
 }
 
@@ -52,9 +58,10 @@ async function pack(q) {                                  // real files, all the
   }
   const plan = Plan.start(q.ask, files, { fields: q.fields });
   for (const k of Object.keys(q.marks)) plan.marks[k] = typeof q.marks[k] === 'object' ? { ...plan.marks[k], ...q.marks[k] } : q.marks[k];
+  if (q.crop) plan.sections[0].pages[0].crop = q.crop;
   const { bytes, report } = await engine.build(plan);
   fs.writeFileSync(q.out, bytes);
-  return { files, job: { ...plan, files: undefined }, layout: report.layout, sizes: report.sizes, found: report.found, fits: report.fits };
+  return { files, job: { ...plan, files: undefined }, layout: report.layout, sizes: report.sizes, found: report.found, fits: report.fits, lost: report.lost, inColour: report.inColour, pictures: report.pictures.length };
 }
 
 (async () => {

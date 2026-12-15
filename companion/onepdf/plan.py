@@ -43,13 +43,13 @@ def marks_from(rules, old=None):
     n, h, paper, labels = has('numbers'), has('header'), has('paper'), has('labels')
     marks = {
         'numbers': {'on': bool(n), 'pos': (n and n['corner']) or 'bottom-centre', 'style': 'of' if n and n['style'] else 'plain', 'start': 1},
-        'header': {'on': bool(h), 'text': '', 'pos': 'top-left' if n and n['corner'] == 'top-right' else 'top-right'},
+        'header': {'on': bool(h), 'text': (h or {}).get('given', ''), 'pos': 'top-left' if n and n['corner'] == 'top-right' else 'top-right'},
         'labels': {'on': bool(labels), 'word': '', 'kind': 'A', **(labels['value'] if labels else {})},
         'contents': bool(has('contents')), 'titles': bool(has('titles')), 'bookmarks': True, 'paper': paper['value'] if paper else 'keep', 'comments': 'keep',
     }
     if old:
         was = old.get('header') or {}
-        marks['header']['text'] = was.get('text', '')
+        marks['header']['text'] = was.get('text') or marks['header']['text']
         if not h and was.get('on'):
             marks['header'] = dict(was)
     return marks
@@ -103,9 +103,12 @@ def sort(job):
         if len(loose) == 1 and len(gaps) == 1:              # one stretch of pages, one gap
             loose[0]['item'] = gaps[0]
         for i, it in enumerate(items):
-            pages = [p for f in sorted(by_name(m['items'][i]), key=lambda f: natural(f['name'])) for p in pages_of(f)]
-            pages += [p for f, r in runs for x in r if x.get('item') == i for p in pages_of(f, x['pages'])]
-            job['sections'].append({'id': f's{i + 1}', 'title': it['label'], 'item': i, 'pages': pages})
+            own = sorted(by_name(m['items'][i]), key=lambda f: natural(f['name']))
+            pages = [p for f in own for p in pages_of(f)] + [p for f, r in runs for x in r if x.get('item') == i for p in pages_of(f, x['pages'])]
+            # "Appendices" in three files are three appendices, each with its own label and bookmark.
+            each = len(own) > 1 and it['n'] == 1 and 'appendix' in kinds_in(it['label'])
+            for title, mine in [(title_of(f), [p for p in pages if p['file'] == f['id']]) for f in own] if each else [(it['label'], pages)]:
+                job['sections'].append({'id': f's{len(job["sections"]) + 1}', 'title': title, 'item': i, 'pages': mine})
         for f, r in runs:
             places = [(page_range(x['pages'][0] + 1, x['pages'][-1] + 1), x) for x in r]
             placed = list_of(f'{at} as {items[x["item"]]["label"]}' for at, x in places if 'item' in x)
@@ -124,6 +127,10 @@ def sort(job):
     return job
 
 
+def kinds_in(title):
+    return asking.types_in(f' {asking.plain(title)} ')
+
+
 def title_of(f):
     base = js(r'\.[A-Za-z0-9]{2,5}$').sub('', f['name'])
     if js(r'^(?:img|dsc|dscn|pxl|scan|photo|image|p|screenshot)?[ _-]?\d[\d _.-]*$', re.I).match(base):
@@ -132,6 +139,17 @@ def title_of(f):
     t = re.sub('_+', ' ', base if js('[ _]').search(base) else js('([A-Za-z])-(?=[A-Za-z])').sub(r'\1 ', base))
     t = trim(js(r'\s+').sub(' ', js('([a-z])([A-Z])').sub(r'\1 \2', t)))
     return t[0].upper() + t[1:] if t else 'Document'
+
+
+def pages_for(job, i):
+    """The pages that answer the thing they asked for at place i, which may be several documents."""
+    return [p for s in job['sections'] if s['item'] == i for p in s['pages']]
+
+
+def place_of(job, i, found):
+    """Where those pages are in the finished file, or how many there are when that is not known."""
+    spans = [found[s['id']] for s in job['sections'] if s['item'] == i and found.get(s['id'])]
+    return page_range(min(a for a, _ in spans), max(b for _, b in spans)) if spans else plural(len(pages_for(job, i)), 'page')
 
 
 def facts_of(job, p):
@@ -202,7 +220,7 @@ def layout(job, only=None):
     if header:
         need[marks['header']['pos'].split('-')[0]] = BAND
 
-    each, labelled, short, inside = marks['numbers']['style'] == 'each', marks['labels']['on'], '', 0
+    each, named, short, inside = marks['numbers']['style'] == 'each', labelled(job) if marks['labels']['on'] else [], '', 0
 
     def mark(size):                                         # each: every document is numbered on its own
         return stamps(marks, size, (f'{short}{inside}' if inside else '') if each else number_text(marks, first_number + len(pages), total), header)
@@ -213,8 +231,8 @@ def layout(job, only=None):
         sheet('contents', None)
     filled = [s for s in job['sections'] if s['pages']]
     for s in sections:
-        i = filled.index(s)
-        first, tag, short, inside = len(pages), label_text(marks, i) if labelled else '', letter(marks, i) if labelled else f'{i + 1}.', 0
+        i, n = filled.index(s), named.index(s) if s in named else None
+        first, tag, short, inside = len(pages), '' if n is None else label_text(marks, n), f'{i + 1}.' if n is None else letter(marks, n), 0
         if titled:
             sheet('title', s['id'], title_sheet(paper, tag or f'{i + 1}', s['title']))
         for p in s['pages']:
@@ -226,7 +244,7 @@ def layout(job, only=None):
             at = place_page(facts_of(job, p), p['turn'], marks, {**need, 'top': BAND} if opens else need, crop)
             pages.append({'kind': 'page', 'section': s['id'], 'file': p['file'], 'index': p['index'], 'turn': p['turn'], **at, **({'crop': crop} if crop else {}),
                           'stamps': mark(at['size']) + ([label_stamp(marks, at['size'], tag)] if opens else [])})
-        rows.append({'title': s['title'], 'page': first, 'number': first_number + first, 'shown': f'{short}1' if each else f'{first_number + first}', 'mark': letter(marks, i) if labelled else f'{i + 1}'})
+        rows.append({'title': s['title'], 'page': first, 'number': first_number + first, 'shown': f'{short}1' if each else f'{first_number + first}', 'mark': short if tag else '' if marks['labels']['on'] else f'{i + 1}'})
         outline.append({'title': f'{tag}: {s["title"]}' if tag else s['title'], 'page': first, 'files': list(dict.fromkeys(p['file'] for p in s['pages'] if p['file']))})
     if wants:
         W, H = paper
@@ -241,6 +259,19 @@ def layout(job, only=None):
         outline.insert(0, {'title': 'Contents', 'page': 0, 'files': []})
     labels = [{'from': 0, 'style': 'D', 'start': first_number}] if first_number != 1 else []
     return {'pages': pages, 'outline': outline if marks['bookmarks'] else [], 'labels': labels, 'rows': rows, 'total': total}
+
+
+def labelled(job):
+    """The documents that carry a label. "Appendices lettered A, B, C" does not mean the cover sheet. `plain` on
+    a section is the person's own choice; without one, label the appendices if the request names them, and
+    otherwise everything but cover sheets and the work itself."""
+    filled = [s for s in job['sections'] if s['pages']]
+    kinds = [kinds_in(s['title']) for s in filled]
+    first = next((i for i, k in enumerate(kinds) if 'appendix' in k), None) if job['marks']['labels']['word'] in ('Appendix', 'Annex') else None
+
+    def own(i):
+        return i >= first if first is not None else 'cover-sheet' not in kinds[i] and not ('report' in kinds[i] and len(filled) > 1)
+    return [s for i, s in enumerate(filled) if (own(i) if s.get('plain') is None else not s['plain'])]
 
 
 def letter(marks, i):
@@ -300,7 +331,16 @@ def name_parts(pattern):
             out += [*name_parts(a), {'text': ' '}, *name_parts(b)]
             continue
         out.append({'field': f[0], 'label': say_label(word) if f[0] == 'id' else f[1], 'as': word} if f else {'text': word or m[5]})
-    return out
+    runs = []
+    for p in out:
+        if 'text' in p and runs and 'text' in runs[-1]:
+            runs[-1]['text'] += p['text']
+        else:
+            runs.append(p)
+    for i in range(1, len(runs) - 1):                       # "surname and first name" is a space, not a word
+        if 'field' in runs[i - 1] and 'field' in runs[i + 1] and js('^ *(?:and|&|,) *$', re.I).match(runs[i].get('text', '')):
+            runs[i] = {'text': ' '}
+    return runs
 
 
 def say_label(word):
@@ -361,10 +401,11 @@ def date_as(iso, given):
 # ---- does it do what they asked? -----------------------------------------------------------------
 
 def checks(job, result):
-    """result: {files: [{name, bytes, pages, sizes}], dpi, grey, mono, nameHits, unread, missing, found}"""
+    """result: {files: [{name, bytes, pages, sizes}], dpi, grey, mono, inColour, lost, nameHits, nameOwn, unread, missing, found}"""
     marks, out, files = job['marks'], [], result['files']
     total, sizes = sum(f['pages'] for f in files), [f['bytes'] for f in files]
     used, many = [s for s in job['sections'] if s['pages']], len(files) > 1
+    apart = many and job['split'] == 'sections'             # separate files share no contents page and no running numbers
 
     def put(rule, state, short, says, view):
         out.append({'kind': rule['kind'], 'from': rule['from'], 'to': rule['to'], 'quote': rule['quote'], 'state': state, 'short': short, 'says': says, 'view': view})
@@ -384,20 +425,34 @@ def checks(job, result):
             lead = 'The largest file is' if many and r['per'] != 'total' else 'It comes to'
             put(r, 'met' if v <= want else 'broken', say_size(v), f'{lead} {say_size(v)}. The limit is {say_size(want)}.' if v <= want else f'It comes to {say_size(v)}, which is {say_size(v - want)} over their limit.', 'size')
         elif kind == 'pages':
-            put(r, 'met' if total <= want else 'broken', plural(total, 'page'), f'{plural(total, "page")}. The most they will take is {want}.' if total <= want else f'{total} pages is {total - want} too many.', 'pages')
+            n = max((f['pages'] for f in files), default=0) if r['per'] == 'file' or apart else total
+            lead = 'The longest file is ' if n != total else ''
+            put(r, 'met' if n <= want else 'broken', plural(n, 'page'), f'{lead}{plural(n, "page")}. The most they will take is {want}.' if n <= want else f'{lead}{n} pages, which is {n - want} too many.', 'pages')
         elif kind == 'paper':
             a, b = PAPER[want]
             odd = sum(1 for f in files for w, h in f['sizes'] if not (near(w, a) and near(h, b)) and not (near(w, b) and near(h, a)))
             put(r, 'broken' if odd else 'met', f'{odd} not {want}' if odd else f'all {want}',
                 f'{plural(odd, "page is", "pages are")} another size. Choose {want} under Numbers to fit them.' if odd else f'Every page is {want}.', 'marks')
         elif kind == 'numbers':
-            ok, n = want == marks['numbers']['on'], marks['numbers']['start']
-            how = 'Each document is numbered on its own' if marks['numbers']['style'] == 'each' else f'Numbered {n} to {n + total - 1}'
-            says = f'{how}, {marks["numbers"]["pos"].replace("-", " ", 1)}.' if want else 'No page numbers have been added.'
-            put(r, 'met' if ok else 'broken', (f'{n} to {n + total - 1}' if ok else 'not numbered') if want else 'none added' if ok else 'numbered', says if ok else 'Page numbers are switched the other way from what they asked.', 'marks')
+            n, on = marks['numbers']['start'], marks['numbers']['on']
+            at, asked, span = marks['numbers']['pos'].replace('-', ' ', 1), r['corner'].replace('-', ' ', 1), f'{n} to {n + total - 1}'
+            if want and on and asked not in ('', at):
+                put(r, 'broken', at, f'The numbers are {at}. They asked for {asked}.', 'marks')
+            elif want != on:
+                put(r, 'broken', 'not numbered' if want else 'numbered', 'Page numbers are switched the other way from what they asked.', 'marks')
+            elif not want:
+                put(r, 'met', 'none added', 'No page numbers have been added.', 'marks')
+            else:
+                how = f'Each file is numbered from {n}' if apart else 'Each document is numbered on its own' if marks['numbers']['style'] == 'each' else f'Numbered {span}'
+                put(r, 'met', 'each file' if apart else span, f'{how}, {at}.', 'marks')
+        elif apart and kind in ('contents', 'titles'):
+            what, it = ('contents page', 'it') if kind == 'contents' else ('title sheets', 'them')
+            put(r, 'broken', 'separate files', f'Separate files have no {what}. Choose one PDF under Hand in to get {it}.', 'give')
         elif kind == 'labels':
-            first, n = label_text(marks, 0), len(used)
-            switch(r, marks['labels']['on'], f'{first} to {letter(marks, n - 1)}' if n > 1 else first, f'Each document opens with its label, starting with {first}.', 'not labelled', 'Labels are switched off under Numbers.')
+            first, named = label_text(marks, 0), labelled(job)
+            each = list_of(f'{s["title"]} is {label_text(marks, i)}' for i, s in enumerate(named[:8]))
+            switch(r, marks['labels']['on'] and named, f'{first} to {letter(marks, len(named) - 1)}' if len(named) > 1 else first, f'{each}.', 'not labelled',
+                   'No document has been picked to carry a label. Pick them under Numbers.' if marks['labels']['on'] else 'Labels are switched off under Numbers.')
         elif kind == 'itempages':
             n, label = next((len(s['pages']) for s in job['sections'] if s['item'] == r['item']), 0), job['items'][r['item']]['label']
             put(r, 'met' if n <= want else 'broken', plural(n, 'page'), f'{label} is {plural(n, "page")}.' if n <= want else f'{label} is {n} pages and they will take {want}.', 'pages')
@@ -408,12 +463,16 @@ def checks(job, result):
         elif kind == 'titles':
             switch(r, marks['titles'], 'added', 'A title sheet comes before each document.', 'none', 'Title sheets are switched off.')
         elif kind == 'header':
-            text = trim(marks['header']['text'])
-            switch(r, marks['header']['on'] and text, text, f'"{text}" is printed on every page.', 'fill it in', f'Type your {want} under Numbers and it goes on every page.')
+            text, on = trim(marks['header']['text']), marks['header']['on']
+            odd = [c for c in result.get('lost') or [] if c in text]
+            switch(r, on and text and not odd, text, f'"{text}" is printed on every page.', 'cannot print it' if odd else 'fill it in',
+                   f'The tool has no typeface for {list_of(odd[:5])}, so this line would print with question marks.' if odd and on else f'Type your {want} under Numbers and it goes on every page.')
         elif kind == 'anonymous':
             hits, unread = result.get('nameHits'), result.get('unread')
             if hits is None:
                 put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give')
+            elif result.get('nameOwn'):
+                put(r, 'broken', 'in your labels', f'Your name is in {result["nameOwn"]}, which goes into the file. Change it and it is gone.', 'marks')
             elif hits:
                 put(r, 'broken', f'on {plural(len(hits), "page")}', f'Your name is on {pages_named(hits)}.', 'pages')
             elif unread:
@@ -423,11 +482,15 @@ def checks(job, result):
         elif kind == 'open':
             put(r, 'met', 'no password', 'The finished file opens without a password.', 'give')
         elif kind == 'grey':
-            grey = result.get('grey')
-            put(r, 'met' if grey else 'you', 'no colour' if grey else 'has colour', 'Every picture is stored in greys.' if grey else 'Some pages still have colour in them. Choose greys under Size.', 'size')
+            if not result.get('grey'):
+                put(r, 'you', 'has colour', 'Some pages still have colour in them. Choose greys under Size.', 'size')
+            elif result.get('inColour'):
+                put(r, 'you', 'some coloured print', 'Every picture is in greys, but some typed words or drawings are in colour and stay that way. Print it in greys to a new PDF if that matters.', 'size')
+            else:
+                put(r, 'met', 'no colour', 'Every picture is stored in greys.', 'size')
         elif kind == 'colour':
-            mono = result.get('mono')
-            put(r, 'broken' if mono else 'met', 'black and white' if mono else 'colour kept', 'Scans are being made black and white. Switch that off under Size.' if mono else 'Pages scanned in colour stay in colour.', 'size')
+            lost = ('black and white', 'black and white') if result.get('mono') else ('no colour', 'grey') if job['size']['grey'] else None
+            put(r, 'broken' if lost else 'met', lost[0] if lost else 'colour kept', f'Scans are being made {lost[1]}. Switch that off under Size.' if lost else 'Pages scanned in colour stay in colour.', 'size')
         elif kind == 'dpi':
             dpi = result.get('dpi')
             ok = not dpi or dpi >= want * 0.95
@@ -442,11 +505,8 @@ def checks(job, result):
         elif kind == 'yours':
             put(r, 'you', 'yours to meet' if want == 'deadline' else 'for you to check', YOURS.get(want, 'Only you can check this.'), '' if want == 'deadline' else 'pages')
     for i, it in enumerate(job['items']):
-        s = next((x for x in job['sections'] if x['item'] == i), None)
-        mine = s['pages'] if s else []
+        mine, where = pages_for(job, i), place_of(job, i, result.get('found') or {})
         n, sources, rule = len(mine), len({p['file'] for p in mine}), {'kind': 'item', 'from': it['from'], 'to': it['to'], 'quote': it['label']}
-        span = (result.get('found') or {}).get(s['id']) if s else None
-        where = page_range(*span) if span else plural(n, 'page')
         if not n:
             put(rule, 'you' if it['optional'] else 'broken', 'none, optional' if it['optional'] else 'missing', f'No {it["label"]}. They said it is optional.' if it['optional'] else f'Nothing here for {it["label"]} yet.', 'pages')
         elif it['max'] and n > it['max'] * it['n']:

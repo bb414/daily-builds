@@ -16,11 +16,15 @@ TO_THEM = {'empty': 'arrived empty, with nothing in it', 'password': 'is locked 
            'locked': 'is locked so that only one program can open it, so please send an ordinary copy', 'damaged': 'is damaged and will not open, so please send it again'}
 
 
+STRANGER, NO_FOLDER = 'This folder matches nobody in the list of people.', 'In the list of people, but there is no folder for them.'
+
+
 @dataclass
 class Person:
     folder: str
     fields: dict
     email: str = ''
+    note: str = ''                                          # why this folder and the list of people do not agree
     pack: packing.Pack = None
     saved: list = field(default_factory=list)               # paths of the finished files
 
@@ -41,7 +45,7 @@ class Person:
     def gap(self, i, item):
         """What has not arrived of one thing: its label, with how many have come when several were
         wanted, or '' when there is nothing to chase."""
-        pages = next((s['pages'] for s in self.pack.job['sections'] if s['item'] == i), []) if self.pack else []
+        pages = plan.pages_for(self.pack.job, i) if self.pack else []
         have = max(len({p['file'] for p in pages}), min(len(pages), item['n']))
         if have >= item['n'] or (item['optional'] and not have):
             return ''
@@ -56,7 +60,8 @@ class Person:
         return [says.get(c['kind']) or packing.here(c['says']) for c in self.pack.broken if c['short'] != 'missing'] if self.pack else []
 
     def look(self):
-        return [f'{n} is not like anything on the list. Have a look at it.' for n in self.unplaced] + [packing.here(c['says']) for c in self.pack.checks if c['state'] == 'you' and c['kind'] not in ('yours', 'item')] if self.pack else []
+        checks = self.pack.checks if self.pack else []
+        return [self.note] * bool(self.note) + [f'{n} is not like anything on the list. Have a look at it.' for n in self.unplaced] + [packing.here(c['says']) for c in checks if c['state'] == 'you' and c['kind'] not in ('yours', 'item')]
 
     def state(self, items):
         if not self.saved:
@@ -95,13 +100,14 @@ def bare(text):                                             # "Malinová, Tereza
 
 
 def belongs(person, folder):
-    """Does this row describe this folder? 3 for sure, 2 by full name, 1 by number, 0 no."""
+    """Does this row describe this folder? 4 for sure, 3 by full name, 2 by number, 1 by a first name or
+    surname alone, 0 no."""
     words, f = bare(folder), person['fields']
     if person['folder'] and bare(person['folder']) == words:
-        return 3
+        return 4
     if f.get('firstname') and f.get('surname') and bare(plan.full_name(f)) <= words:
-        return 2
-    return 1 if f.get('id') and bare(f['id']) <= words else 0
+        return 3
+    return 2 if f.get('id') and bare(f['id']) <= words else 1 if words and words <= bare(plan.full_name(f)) else 0
 
 
 def filled(folder, known):
@@ -115,15 +121,17 @@ def filled(folder, known):
 
 def line_up(folders, people):
     """One Person for each folder, and one for everybody on the list who has no folder."""
-    pairs = sorted(((belongs(p, f), f, i) for f in folders for i, p in enumerate(people)), key=lambda x: -x[0])
+    fits = sorted(((belongs(p, f), f, i) for f in folders for i, p in enumerate(people) if belongs(p, f)), key=lambda x: -x[0])
     row_of = {}
-    for sure, folder, i in pairs:                           # the surest matches first
-        if sure and folder not in row_of and i not in row_of.values():
+    for sure, folder, i in fits:                            # the surest matches first
+        if folder in row_of or i in row_of.values():
+            continue
+        if sure > 1 or not any((f == folder) != (k == i) and f not in row_of for _, f, k in fits):       # "tom" is Tom White when there is one Tom
             row_of[folder] = i
-    out = [Person(f, filled(f, people[row_of[f]]['fields']), people[row_of[f]]['email']) if f in row_of else Person(f, packing.split_name(f)) for f in folders]
+    out = [Person(f, filled(f, people[row_of[f]]['fields']), people[row_of[f]]['email']) if f in row_of else Person(f, packing.split_name(f), note=STRANGER if people else '') for f in folders]
     for i, p in enumerate(people):
         if i not in row_of.values():
-            out.append(Person(p['folder'] or plan.full_name(p['fields']), p['fields'], p['email']))
+            out.append(Person(p['folder'] or plan.full_name(p['fields']), p['fields'], p['email'], NO_FOLDER))
     return out
 
 
@@ -178,10 +186,10 @@ def summary_rows(everyone, items, out):
 def message(person, items, deadline):
     """What to send somebody whose pack has a gap, or '' when there is nothing to ask for."""
     short, bad = person.short(items), [r for r in person.problems if r['code'] != 'office']
-    if not short and not bad:
+    if (person.saved or person.problems) and not short and not bad:
         return ''
     lines = [f'Dear {person.fields.get("firstname") or person.name},', '']
-    start = 'Thank you for sending your documents.' if person.saved else 'Thank you for your files, but we have not been able to use any of them.' if bad else 'We have not received anything from you yet.'
+    start = 'Thank you for sending your documents.' if person.saved else 'Thank you for your files, but we have not been able to use any of them.' if person.problems else 'We have not received anything from you yet.'
     if short:
         lines += [f'{start} We {"still " if person.saved else ""}need {"this" if len(short) == 1 else "these"}:', '', *(f'  - {s}' for s in short)]
     else:
@@ -190,7 +198,7 @@ def message(person, items, deadline):
         lines += ['', *(f'Your file "{r["name"]}" {TO_THEM.get(r["code"], "is not a kind of file we can use, so please send it as a PDF")}.' for r in bad)]
     if short and person.unplaced:
         lines += ['', f'We could not tell what {list_of(person.unplaced)} {"is" if len(person.unplaced) == 1 else "are"}. If {"it is" if len(person.unplaced) == 1 else "they are"} something on this list, please tell us which.']
-    lines += ['', f'Please send {"it" if len(short) + len(bad) == 1 else "them"}{f" {deadline}" if deadline else " as soon as you can"}.', '', 'Kind regards,']
+    lines += ['', f'Please send {("your documents", "it", "them")[min(2, len(short) + len(bad))]}{f" {deadline}" if deadline else " as soon as you can"}.', '', 'Kind regards,']
     return '\n'.join(lines)
 
 
@@ -205,17 +213,28 @@ def messages(everyone, ask_text):
         text = message(p, items, deadline)
         if text:
             out.append(f'To: {p.email or f"(no address for {p.name})"}\nSubject: Documents we still need from you\n\n{text}\n')
-    return ('\n' + '-' * 60 + '\n\n').join(out) or 'Nobody needs chasing: every pack is complete.\n'
+    strangers, without = ([p.name for p in everyone if p.note == note] for note in (STRANGER, NO_FOLDER))
+    if strangers and without and out:                       # perhaps the same person twice, and then one of the letters is wrong
+        out.insert(0, f'Before you send these: nobody in the list of people matches {list_of(strangers)}, and there is no folder for {list_of(without)}. Could any of these be the same person?\n')
+    return ('\n' + '-' * 60 + '\n\n').join(out) or 'Nobody needs chasing.\n'
+
+
+def counted(everyone):
+    """The people to count: a folder that matches nobody in the list is pointed out, not taken for one more."""
+    return [p for p in everyone if p.note != STRANGER] or everyone
 
 
 def headline(everyone, items):
-    done = sum(1 for p in everyone if p.state(items) == 'complete')
-    return f'{"All" if done == len(everyone) else done} {"" if done == len(everyone) else "of "}{plural(len(everyone), "pack")} {"is" if len(everyone) == 1 else "are"} complete'.replace('All 1 pack is', 'The one pack is')
+    people = counted(everyone)
+    done, n = sum(1 for p in people if p.state(items) == 'complete'), len(people)
+    if n == 1:
+        return f'The one pack is {"" if done else "not "}complete'
+    return f'{"All" if done == n else f"{done} of"} {n} packs are complete'
 
 
 def gaps(everyone, items):
     """One line on what is missing most often: "References from 4 people, Passport from 1"."""
-    counts = {it['label']: sum(1 for p in everyone if p.gap(i, it)) for i, it in enumerate(items)}
+    counts = {it['label']: sum(1 for p in counted(everyone) if p.gap(i, it)) for i, it in enumerate(items)}
     worst = sorted((k for k in counts if counts[k]), key=counts.get, reverse=True)
-    said = [f'{k} from {plural(counts[k], "person", "people")}' for k in worst]
-    return f'Still to come: {list_of(said)}.' if said else ''
+    said, strangers = [f'{k} from {plural(counts[k], "person", "people")}' for k in worst], [p.name for p in everyone if p.note == STRANGER]
+    return ' '.join([f'Still to come: {list_of(said)}.'] * bool(said) + [f'Not counted, because nobody in the list matches: {list_of(strangers)}.'] * bool(strangers))

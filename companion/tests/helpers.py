@@ -34,6 +34,20 @@ def typed(*pages, size=A4, extra=None):
     return files.bound(out, made)
 
 
+def drawn(content, resources=None, annots=(), **root):
+    """A page drawn by hand. Anything else goes into the file's own root, such as AcroForm."""
+    out = Builder()
+    tree, font = out.add(None, True), out.add({'/Type': '/Font', '/Subtype': '/Type1', '/BaseFont': '/Helvetica'})
+    page = {'/Type': '/Page', '/Parent': tree, '/MediaBox': [0, 0, *A4], '/Resources': {'/Font': {'/F1': font}, **(resources or {})}, '/Contents': out.add(Stream({}, content.encode('latin-1')))}
+    out.put(tree, {'/Type': '/Pages', '/Kids': [out.add({**page, '/Annots': [out.add({**a, '/AP': {'/N': out.add(a['/AP'])}} if '/AP' in a else a) for a in annots]}, True)], '/Count': 1})
+    return out.finish(out.add({'/Type': '/Catalog', '/Pages': tree, **{f'/{k}': v for k, v in root.items()}}, True))
+
+
+def answer(words, shown=''):
+    """A box in a form with something typed into it. shown: the orders that draw what it says in the file."""
+    return {'/Type': '/Annot', '/Subtype': '/Widget', '/FT': '/Tx', '/T': b'box', '/V': words.encode(), '/Rect': [60, 100, 200, 120], **({'/AP': Stream({'/Type': '/XObject', '/Subtype': '/Form', '/BBox': [0, 0, 140, 20]}, shown.encode())} if shown else {})}
+
+
 def writing(w=1240, h=1754, lines=34, ink=20, paper=250):
     """What a scanner sees of a typed page: left edge straight, right edge ragged."""
     im = Image.new('L', (w, h), paper)

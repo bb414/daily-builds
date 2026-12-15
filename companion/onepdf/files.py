@@ -25,7 +25,7 @@ from pypdf.errors import DependencyError
 from pypdf.generic import ArrayObject, ByteStringObject, ContentStream, DictionaryObject, FloatObject, IndirectObject, NameObject, NumberObject, StreamObject, TextStringObject
 
 from .build import PRODUCER, SAME, Builder, Stream, boxed, mul, number, numbers_in
-from .core import Problem, get, half_up, list_of, pages_named, plural, rounded, solid, trim
+from .core import Problem, get, half_up, js, list_of, pages_named, plural, rounded, solid, trim, units
 from .shrink import Picture, fax, image_dict, is_grey, small_grey
 from .typeface import faces
 
@@ -107,8 +107,9 @@ def as_text(b):
 
 # ---- making pages out of what is not a PDF -------------------------------------------------------
 
-def sheet(out, ref, w, h, orientation=1, dpi=0):
-    """One page showing one picture, A4 at most."""
+def sheet(out, ref, w, h, orientation=1, dpi=0, tall=1):
+    """One page showing one picture, A4 at most. tall: faxes have flat dots, so their rows are stretched."""
+    h *= tall
     mirror, turn = {2: (1, 0), 3: (0, 180), 4: (1, 180), 5: (1, 270), 6: (0, 90), 7: (1, 90), 8: (0, 270)}.get(orientation, (0, 0))
     k = min(841.89 / max(w, h), 595.28 / min(w, h))
     if dpi >= 100:                                          # a scanner that says how big the paper was
@@ -157,12 +158,12 @@ def jpeg_pdf(b):
 
 def lossless(out, im):
     """Put a picture into a PDF without losing anything: fax coding for black and white, PNG for the rest."""
-    if im.mode == '1':
-        raw, d = fax(im)
-        return out.add(Stream(d, raw))
     if 'A' in im.getbands() or 'transparency' in im.info:   # see-through parts become white paper
         im = im.convert('RGBA')
         im = Image.alpha_composite(Image.new('RGBA', im.size, 'white'), im)
+    elif im.mode == '1':
+        raw, d = fax(im)
+        return out.add(Stream(d, raw))
     im = im if im.mode == 'L' else im.point(lambda v: v / 257).convert('L') if im.mode.startswith('I') else im.convert('RGB')
     im = im.convert('L') if is_grey(im) else im
     n, png = len(im.getbands()), BytesIO()
@@ -188,7 +189,9 @@ def tiff_pdf(b):
     with Image.open(BytesIO(b)) as tiff:
         for i, im in enumerate(ImageSequence.Iterator(tiff), 1):
             try:
-                tags, dpi = im.tag_v2, half_up(float(im.info.get('dpi', (0, 0))[0]))
+                tags = im.tag_v2
+                across, down = (v if v > 0 else 0 for v in (float(tags.get(t, 0)) for t in (282, 283)))
+                dpi, tall = half_up(across * (2.54 if tags.get(296, 2) == 3 else 1)), max(0.25, min(4, across / down)) if across and down else 1
                 at, size, tables = tags.get(273, ()), tags.get(279, ()), tags.get(347, b'')
                 if im.info.get('compression') == 'jpeg' and tags.get(262) in (1, 6) and tags.get(274, 1) == 1 and len(at) == 1:
                     data = b[at[0]:at[0] + size[0]]         # photo data goes in untouched
@@ -196,7 +199,7 @@ def tiff_pdf(b):
                 else:
                     im.load()
                     ref = lossless(out, im)
-                pages.append(sheet(out, ref, *im.size, 1, dpi))
+                pages.append(sheet(out, ref, *im.size, 1, dpi, tall))
             except Exception:
                 skipped.append(i)
     if not pages:
@@ -204,16 +207,23 @@ def tiff_pdf(b):
     return bound(out, pages), skipped
 
 
-def text_pdf(text):
+def text_pdf(text, notes):
     """Plain text keeps its own line breaks and its indents."""
     if len(text) > 1_000_000:
         raise Problem('format', 'This text file would run to hundreds of pages, so it has been left out. Cut it down to the part they need.')
     W, H, left, top, size, lead = 595.28, 841.89, 64, 62, 10.5, 10.5 * 1.34
     out, face, sheets, y = Builder(), faces()['text'], [''], H - top
+    face.clean(text)
+    some = ' '.join(list(face.lost)[:4])
+    if face.lost_count * 3 > len(js(r'\s+').sub('', units(text))) * 0.4:      # the app counts a letter each time it is measured or drawn
+        raise Problem('letters', f'This is written in letters the tool has no typeface for (such as {some}), so it would come out as question marks. Save it as a PDF from the program it was written in, and add that.')
+    if some:
+        notes.append(f'It uses some letters the tool has no typeface for (such as {some}), which show as question marks. If they matter, save it as a PDF from the program it was written in and use that.')
     for line in text.replace('\t', '    ').replace('\f', '').split('\n'):
         indent, rows, row, wide = min(160, (len(line) - len(line.lstrip())) * 4), [], '', 0
-        for word in re.findall(r'\S+\s?|\s', trim(line)):
-            if row and wide + face.width(word.rstrip(), size) > W - 2 * left - indent:
+        room = W - 2 * left - indent
+        for word in (part for w in re.findall(r'\S+\s?|\s', trim(line)) for part in (face.chop(w, size, room) if len(w) > 24 else [w])):
+            if row and wide + face.width(word.rstrip(), size) > room:
                 rows.append(row)
                 row, wide = '', 0
             row, wide = row + word, wide + face.width(word, size)
@@ -306,7 +316,7 @@ class Doc:
             box = box if box[2] - box[0] >= 1 and box[3] - box[1] >= 1 else better
         rot, unit = get(p, '/Rotate'), get(p, '/UserUnit')
         resources = get(p, '/Resources')
-        return {'obj': p, 'num': p.indirect_reference.idnum if p.indirect_reference else -1, 'resources': resources if isinstance(resources, DictionaryObject) else DictionaryObject(), 'box': box,
+        return {'obj': p, 'num': p.indirect_reference.idnum if p.indirect_reference else -1, 'resources': resources if isinstance(resources, DictionaryObject) and not isinstance(resources, StreamObject) else DictionaryObject(), 'box': box,
                 'rotate': half_up(float(rot) / 90) * 90 % 360 if isinstance(rot, NUMERIC) else 0, 'unit': float(unit) if isinstance(unit, NUMERIC) and unit > 0 else 1}
 
     def content_streams(self, pg):
@@ -347,6 +357,7 @@ class Doc:
                 seen.add(id(o))
                 page, title = self.dest_index(get(o, '/Dest') or get(get(o, '/A'), '/D')), trim(str(get(o, '/Title', '')))
                 kids = read(get(o, '/First'), depth + 1) if depth < 2 else []
+                page = kids[0]['page'] if page < 0 and kids else page
                 if title and page >= 0:
                     items.append({'title': title, 'page': page, 'kids': kids})
                 o = get(o, '/Next')
@@ -413,14 +424,14 @@ def mend(data):
 def look_at(doc, pg):
     """Which pictures a page shows and how large, how much writing, which way it runs, and the box
     everything falls inside, without drawing anything."""
-    out = {'images': [], 'text': 0, 'hidden': 0, 'paints': 0, 'angles': {}, 'extent': None}
+    out = {'images': [], 'text': 0, 'hidden': 0, 'paints': 0, 'angles': {}, 'extent': None, 'colour': False, 'line': 'grey', 'unclosed': 0}
     try:
         streams = [solid(s).get_data() for s in doc.content_streams(pg)]
         if sum(map(len, streams)) > 24e6:
             return {**out, 'paints': 1, 'huge': True}
         page = StreamObject()
         page._data = b'\n'.join(streams)
-        walk(doc, page, pg['resources'], SAME, out, 0)
+        out['unclosed'] = walk(doc, page, pg['resources'], SAME, out, 0)
     except Exception:
         out['paints'] += 1
     for im in out['images']:
@@ -430,21 +441,61 @@ def look_at(doc, pg):
     return out
 
 
+PLAIN = {'/DeviceGray': 'grey', '/G': 'grey', '/CalGray': 'grey', '/DeviceRGB': 'rgb', '/RGB': 'rgb', '/CalRGB': 'rgb', '/DeviceCMYK': 'cmyk', '/CMYK': 'cmyk'}
+COLOURS = {b'g': 'grey', b'rg': 'rgb', b'k': 'cmyk', b'sc': '', b'scn': ''}
+
+
+def inks(v, spaces, depth=0):
+    """What `sc` and `scn` are choosing from: plain colours, inks by name, or something else."""
+    v = solid(v)
+    if isinstance(v, NameObject):
+        return PLAIN.get(v) or (inks(dict.get(spaces, v), spaces, depth + 1) if v in spaces and depth < 3 else 'other')
+    kind = solid(v[0]) if isinstance(v, ArrayObject) and v else None
+    if kind == '/ICCBased':
+        return {1: 'grey', 3: 'rgb', 4: 'cmyk'}.get(get(solid(v[1]), '/N'), 'other')
+    if kind == '/Separation':
+        return 'black-ink' if solid(v[1]) in ('/Black', '/All', '/None') else 'ink'
+    return 'ink' if kind == '/DeviceN' else PLAIN.get(kind, 'other') if isinstance(kind, NameObject) else 'other'
+
+
+def tinted(kind, n):
+    if kind in ('rgb', 'cmyk'):
+        return len(n) >= (3 if kind == 'rgb' else 4) and max(n[:3]) - min(n[:3]) > 0.03
+    return any(v > 0 for v in n) if kind == 'ink' else kind == 'other'
+
+
+def grown(box, b):
+    return [min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3])] if box else b
+
+
 def walk(doc, stream, resources, ctm, out, depth):
-    stack, white, tm, tlm, hidden = [], False, SAME, SAME, False
+    """Read one stream of drawing orders. Returns how many times it saves its state without putting it back."""
+    stack, white, space, path, tm, tlm, hidden, size, spaces = [], False, 'grey', None, SAME, SAME, False, 0, get(resources, '/ColorSpace', {})
 
     def reach(b):
-        e = out['extent']
-        out['extent'] = [min(e[0], b[0]), min(e[1], b[1]), max(e[2], b[2]), max(e[3], b[3])] if e else b
+        out['extent'] = grown(out['extent'], b)
+
+    def painted():
+        out['paints'] += 1
+        if path:
+            reach(path)
 
     def length(s):
         return len(s.original_bytes.strip(b'\t\n\x0b\x0c\r \xa0')) if isinstance(s, (TextStringObject, ByteStringObject)) else 0
     for args, op in ContentStream(stream, doc.reader).operations:
         nums = [float(a) for a in args if isinstance(a, NUMERIC)] if isinstance(args, list) else []
         if op == b'q':
-            stack.append((ctm, white))
+            stack.append((ctm, white, space))
         elif op == b'Q':
-            ctm, white = stack.pop() if stack else (ctm, white)
+            ctm, white, space = stack.pop() if stack else (ctm, white, space)
+        elif op in (b'm', b'l', b'c', b'v', b'y'):
+            for x, y in zip(nums[::2], nums[1::2]):
+                path = grown(path, boxed(ctm, [x, y, x, y]))
+        elif op == b're' and len(nums) >= 4:
+            x, y, w, h = nums[-4:]
+            path = grown(path, boxed(ctm, [x, y, x + w, y + h]))
+        elif op == b'Tf':
+            size = nums[-1] if nums else size
         elif op == b'cm' and len(nums) >= 6:
             ctm = mul(nums[-6:], ctm)
         elif op == b'BT':
@@ -463,13 +514,28 @@ def walk(doc, stream, resources, ctm, out, depth):
                 out['angles'][turn] = out['angles'].get(turn, 0) + n
                 out['hidden' if hidden else 'text'] += n
                 if not hidden:
-                    reach([m[4], m[5], m[4], m[5]])
-        elif op in (b'g', b'rg', b'k', b'sc', b'scn'):
-            white = len(nums) == 4 and not any(nums) if op == b'k' else len(nums) not in (0, 4) and min(nums) >= 0.99
-        elif op in (b'f', b'F', b'f*'):
-            out['paints'] += not white
-        elif op in (b'S', b's', b'B', b'B*', b'b', b'b*', b'sh', b'INLINE IMAGE'):
+                    reach(boxed(m, [0, 0, 0, size * 0.75]))
+        elif op == b'cs':
+            space, white = inks(args[-1] if args else None, spaces), False
+        elif op == b'CS':
+            out['line'] = inks(args[-1] if args else None, spaces)
+        elif op in COLOURS:
+            space = COLOURS[op] or space
+            white = bool(nums) and (min(nums) >= 0.99 if space in ('grey', 'rgb') else space != 'other' and not any(nums))
+            out['colour'] |= tinted(space, nums)
+        elif op.lower() in COLOURS:                         # the same in capitals is for lines
+            out['colour'] |= tinted(COLOURS[op.lower()] or out['line'], nums)
+        elif op in (b'f', b'F', b'f*', b'S', b's', b'B', b'B*', b'b', b'b*'):
+            if op.lower()[:1] != b'f' or not white:
+                painted()
+            path = None
+        elif op == b'n':
+            path = None
+        elif op in (b'sh', b'INLINE IMAGE'):
             out['paints'] += 1
+            out['colour'] = True
+            if op != b'sh':
+                reach(boxed(ctm, [0, 0, 1, 1]))
         elif op == b'Do' and args and isinstance(args[-1], NameObject):
             ref = dict.get(get(resources, '/XObject', {}), args[-1])
             x = solid(ref)
@@ -481,6 +547,7 @@ def walk(doc, stream, resources, ctm, out, depth):
             elif get(x, '/Subtype') == '/Form' and depth < 10:
                 inner = get(x, '/Resources')
                 walk(doc, x, inner if isinstance(inner, DictionaryObject) else resources, mul(numbers_in(get(x, '/Matrix'), 6) or SAME, ctm), out, depth + 1)
+    return len(stack)
 
 
 def clear_space(look, pg):
@@ -577,14 +644,15 @@ def scan_turn(found):
     return 270 if top < bottom else 90, abs(top - bottom) > 3
 
 
-def judge(facts, grey, look):
-    """Is this scan blank, two pages side by side, or lying on its side?"""
+def judge(facts, grey, hidden, full, alone):
+    """Is this scan blank, two pages side by side, or lying on its side? full: the picture is the whole
+    page; alone: there is nothing else on it."""
     found = ink(grey)
-    facts.update({'ink': found['box']} if found['box'] else {})
-    if found['share'] < 0.0006 and look['hidden'] <= 20:     # blank paper still has a little grain
-        facts['blank'] = True
+    facts.update({'ink': found['box']} if found['box'] and full else {})
+    if found['share'] < 0.0006:                             # blank paper still has a little grain
+        facts['blank'] = alone and hidden <= 20
         return
-    turn, sure = scan_turn(found) if look['hidden'] <= 40 and not facts['turn'] else (0, False)     # the hidden text of a searchable scan already says
+    turn, sure = scan_turn(found) if hidden <= 40 and not facts['turn'] else (0, False)     # the hidden text of a searchable scan already says
     if turn:
         facts.update(turn=turn, sure=sure)
     elif not facts['turn'] and is_spread(found):
@@ -634,7 +702,7 @@ def to_pdf(data, what, notes):
         return pdf
     if kind == 'text':
         notes.append('Plain text, laid out on A4 pages.')
-        return text_pdf(what['text'])
+        return text_pdf(what['text'], notes)
     if kind == 'tiff':
         try:
             pdf, skipped = tiff_pdf(data)
@@ -738,6 +806,8 @@ def about_page(doc, pg, picture):
     kinds, marks = [k for _, k in annots], [bool(get(a, '/AP')) for a, k in annots if k and k not in ('/Link', '/Widget', '/Popup')]
     facts = {'w': w, 'h': h, 'clear': clear_space(look, pg), 'picture': picture, 'blank': False, 'turn': text_turn(look, pg['rotate']), 'scan': scan,
              'comments': sum(marks), 'unseen': len(marks) - sum(marks), 'chars': look['text'], 'words': ''}
+    answers = [v for v in (get(a, '/V') or get(get(a, '/Parent'), '/V') for a, k in annots if k == '/Widget') if v and isinstance(v, TextStringObject)]
+    facts.update({'answers': '\n'.join(answers)} if answers else {})
     if not (look['text'] or look['hidden'] or look['paints'] or look['images'] or kinds):
         facts['blank'] = True
     if (look['text'] or look['hidden']) and 'huge' not in look:
@@ -749,7 +819,9 @@ def about_page(doc, pg, picture):
         facts['dpi'] = half_up(big['dpi'])
         grey = grey_of(doc, look, pg)
         if grey:
-            judge(facts, grey, look)
+            strips, (a, b, c, d, *_) = big['cover'] <= 0.5, big['ctm']
+            judge(facts, grey, look['hidden'], strips or (big['cover'] > 0.9 and abs(a * b) + abs(c * d) < 1),
+                  not (look['text'] or look['paints'] or sum(marks) or answers) and (strips or len(look['images']) == 1))
         else:
             facts['ask'] = True                             # it cannot be judged here, so the notes say so
     return facts

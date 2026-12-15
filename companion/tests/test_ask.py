@@ -29,13 +29,14 @@ class Reading(unittest.TestCase):
 
     def test_sizes(self):
         for text, value, per in (('no larger than 500 KB', 500000, 'file'), ('must not exceed 1,5 MB', 1500000, 'file'), ('20 MB in total', None, None), ('up to 20 MB in total', 20000000, 'total'),
-                                 ("We can't accept anything over 4MB", 4000000, 'file'), ('at least 1 MB', None, None), ('max 2 MB. Files no bigger than 1 MB', 1000000, 'file')):
+                                 ("We can't accept anything over 4MB", 4000000, 'file'), ('at least 1 MB', None, None), ('max 2 MB. Files no bigger than 1 MB', 1000000, 'file'),
+                                 ('max 1,024 KB', 1024000, 'file'), ("Anything over 3 MB can't be accepted", 3000000, 'file')):
             found = rules(text).get('size', {})
             self.assertEqual((found.get('value'), found.get('per')), (value, per), text)
 
     def test_page_numbers(self):
         self.assertEqual(rules('paginated at the top right')['numbers']['corner'], 'top-right')
-        self.assertEqual(rules('Numbered as page x of y')['numbers']['style'], 'of')
+        self.assertEqual([rules(t)['numbers']['style'] for t in ('Numbered as page x of y', 'Numbered 1 of 12', 'Numbered')], ['page-of', 'of', ''])
         self.assertFalse(rules('Do not add page numbers')['numbers']['value'])
 
     def test_other_rules(self):
@@ -47,6 +48,13 @@ class Reading(unittest.TestCase):
         self.assertEqual(rules('Scan at 300 dpi')['dpi']['value'], 300)
         self.assertNotIn('separate', rules('One file, rather than separate files'))
         self.assertEqual(rules('Send them by 14 January 2027')['yours']['value'], 'deadline')
+
+    def test_what_they_have_already_told_you(self):
+        self.assertEqual(rules('Put your candidate number (Z0418) on every page')['header']['given'], 'Z0418')
+        self.assertEqual(rules('Please call it PETRAUSKAS Flat 4, and send it to us.')['name']['value'], 'PETRAUSKAS Flat 4')
+        self.assertNotIn('name', rules('Call it with your surname in front'))
+        self.assertEqual([rules(t)['pages']['per'] for t in ('max 4 pages per file', 'max 4 pages')], ['file', 'total'])
+        self.assertEqual(rules('By close of play on Friday, 18th December.')['yours']['quote'], 'By close of play on Friday, 18th December')
 
     def test_saying_no(self):
         self.assertIn('separate', rules('Do not combine your documents into one file.'))
@@ -67,6 +75,10 @@ class Reading(unittest.TestCase):
 
 
 class Lists(unittest.TestCase):
+    def test_lists_inside_a_sentence(self):
+        for text in ('Start with the cover sheet, then your CV and lastly your passport.', 'Send one PDF under 2 MB with your cover sheet, CV and passport.'):
+            self.assertEqual([i[0] for i in labels(text)], ['Cover sheet', 'CV', 'Passport'], text)
+
     def test_bullets(self):
         text = 'Please send:\n\n1. Passport (photo page)\n2. Two recent payslips\n3) Proof of address (max 1 page)\n• a portfolio, if applicable\n'
         self.assertEqual(labels(text), [('Passport', 1, 0, False), ('Payslips', 2, 0, False), ('Proof of address', 1, 1, False), ('Portfolio', 1, 0, True)])

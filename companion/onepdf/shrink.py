@@ -121,7 +121,7 @@ class Picture:
     def open(self, quick=False):
         """The picture in greys or RGB, or None for a kind best left exactly as it is. quick: a
         smaller copy of a photo is enough, and so are kinds that are only looked at, never changed."""
-        if not self.w or not self.h or self.w * self.h > MOST_PIXELS or self.codec == '/JBIG2Decode':
+        if self.w < 1 or self.h < 1 or self.w * self.h > MOST_PIXELS or self.codec == '/JBIG2Decode':
             return None
         try:
             if self.codec:
@@ -174,7 +174,7 @@ def ladder(pic, dpi, want):
     """Every strength of one picture, [{raw, dict, dpi}], the first being the picture as it is, and
     whether it is free of colour. want: {grey, mono, colour}. A dict of None means "keep the one it has".
     """
-    steps, plain = [{'raw': pic.raw, 'dict': None, 'dpi': dpi}], pic.bits == 1 or pic.space == (1, None)
+    steps, plain = [{'raw': pic.raw, 'dict': None, 'dpi': dpi}], pic.space == (1, None)
     if pic.stencil:
         return steps, plain
     if not pic.codec and pic.bits == 1 and pic.space == (1, None) and pic.plain and not pic.soft:
@@ -185,7 +185,7 @@ def ladder(pic, dpi, want):
                 steps[0] = {'raw': raw, 'dict': d, 'dpi': dpi}
         return steps, plain
     inks = pic.space == (4, None)
-    if len(pic.raw) < 5000 or pic.masked or not (pic.plain or inks) or pic.codec == '/CCITTFaxDecode' or (pic.codec == '/DCTDecode' and (not pic.space or pic.space[1])):
+    if (len(pic.raw) < 5000 and not want['grey']) or pic.masked or not (pic.plain or inks) or pic.codec == '/CCITTFaxDecode' or (pic.codec == '/DCTDecode' and (not pic.space or pic.space[1])):
         return steps, plain
     im = pic.open()
     if not im:

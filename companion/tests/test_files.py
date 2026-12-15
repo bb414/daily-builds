@@ -3,7 +3,7 @@ import unittest
 import zipfile
 from unittest import mock
 
-from helpers import SAMPLES, Case, photo, saved, scanned, typed, writing
+from helpers import SAMPLES, Case, answer, drawn, photo, saved, scanned, typed, writing
 from PIL import Image
 from pypdf import PdfWriter
 
@@ -61,6 +61,10 @@ class Pictures(Case):
         rec, _ = self.opened('claim.tif', (AWKWARD / 'Office scanner claim.tif').read_bytes())
         self.assertEqual([(p['blank'], p['turn'], p['dpi']) for p in rec['pages']], [(False, 0, 209)] * 2)
 
+    def test_fax_dots_are_flat(self):
+        rec, _ = self.opened('fax.tif', saved(writing(1728, 1100).convert('1'), 'TIFF', compression='group4', dpi=(204, 98)))
+        self.assertAlmostEqual(rec['pages'][0]['h'] / rec['pages'][0]['w'], 1100 * 204 / 98 / 1728, places=2)
+
     def test_a_photo_cut_short_says_so(self):
         rec, _ = self.opened('a.jpg', saved(photo(), 'JPEG')[:60000])
         self.assertIn('cut off', rec['notes'][0])
@@ -104,7 +108,26 @@ class Scans(Case):
     def test_typed_pages(self):
         rec, _ = self.opened('a.pdf', typed(['Hello'], []))
         self.assertEqual([(p['blank'], p['scan'], p['chars'], p['words']) for p in rec['pages']], [(False, False, 5, 'Hello'), (True, False, 0, '')])
-        self.assertEqual(rec['pages'][0]['clear'], [90, 523, 752, 72])
+        self.assertEqual(rec['pages'][0]['clear'], [81, 523, 752, 72])
+
+    def test_drawings_are_seen_and_so_is_colour(self):
+        ink = {'/ColorSpace': {'/S': ['/Separation', '/Black', '/DeviceGray', {'/FunctionType': 2, '/Domain': [0, 1], '/C0': [1], '/C1': [0], '/N': 1}]}}
+        for content, resources, blank, colour, clear in (('1 g 0 0 595 842 re f', None, True, False, None), ('/S cs 1 scn 50 60 200 200 re f', ink, False, False, [582, 345, 60, 50]), ('0 0.3 0 rg 0 0 595 30 re f', None, False, True, [812, 0, 0, 0]),
+                                                         ('0.2 0.2 0.21 RG 100 100 m 300 200 l S', None, False, False, [642, 295, 100, 100])):
+            rec, doc = self.opened('a.pdf', drawn(content, resources))
+            self.assertEqual((rec['pages'][0]['blank'], doc.looks[0]['colour']), (blank, colour), content)
+            self.assertEqual(rec['pages'][0]['clear'], clear or rec['pages'][0]['clear'], content)
+
+    def test_a_blank_picture_behind_something_is_not_a_blank_page(self):
+        def over(out, pages):
+            white = Image.new('L', (800, 1130), 250)
+            show = {'/XObject': {'/I': out.add(Stream({**files.image_dict(800, 1130, 1), '/Filter': '/DCTDecode'}, saved(white, 'JPEG')))}}
+            for page, more in zip(pages, (b'', b' 0 g 100 100 200 3 re f', b'')):
+                page.update({'/Resources': show, '/Contents': out.add(Stream({}, b'q 595 0 0 842 0 0 cm /I Do Q' + more))})
+            pages[2]['/Annots'] = [answer('Typed in')]
+        rec, _ = self.opened('a.pdf', typed([], [], [], extra=over))
+        self.assertEqual([p['blank'] for p in rec['pages']], [True, False, False])
+        self.assertEqual(rec['pages'][2]['answers'], 'Typed in')
 
 
 class Locks(Case):
@@ -161,6 +184,18 @@ class Documents(Case):
         self.assertEqual([s.strip() for s in rec['pages'][0]['words'].split('\n') if s.strip()][:2], ['Řeřicha', 'Indented'])
         self.assertGreaterEqual(rec['pages'][0]['clear'][1], 60)
 
+    def test_letters_it_cannot_print_are_admitted(self):
+        rec, _ = files.open_file('f1', 'a.txt', 'Договор аренды квартиры'.encode())
+        self.assertEqual((rec['code'], 'no typeface for (such as Д о г в)' in rec['problem']), ('letters', True))
+        rec, _ = self.opened('a.txt', ('A long letter about a flat. ' * 5 + 'Да').encode())
+        self.assertIn('show as question marks', rec['notes'][1])
+
+    def test_a_word_longer_than_the_line_carries_on(self):
+        address = 'https://example.org/' + 'abcdefghij' * 30
+        rec, _ = self.opened('a.txt', f'See {address} for more'.encode())
+        self.assertIn(address, rec['text'].replace('\n', ''))
+        self.assertGreaterEqual(rec['pages'][0]['clear'][1], 60)
+
     def test_office_files_need_libreoffice(self):
         data = (SAMPLES / 'Reference - J Lindqvist.docx').read_bytes()
         with mock.patch.object(files, 'find_soffice', return_value=None):
@@ -182,7 +217,7 @@ class Documents(Case):
             self.assertEqual(files.kind_of(b.getvalue())['label'], label)
 
     def test_made_pages_are_sound(self):
-        for data in (files.text_pdf('Hello'), files.jpeg_pdf(saved(photo(), 'JPEG')), files.picture_pdf(saved(photo(), 'PNG'))):
+        for data in (files.text_pdf('Hello', []), files.jpeg_pdf(saved(photo(), 'JPEG')), files.picture_pdf(saved(photo(), 'PNG'))):
             self.assertEqual(len(self.sound(data).pages), 1)
 
 

@@ -4,7 +4,8 @@ from datetime import date
 from html import escape
 from pathlib import Path
 
-from .core import list_of, page_range, plural, size as say_size
+from .core import list_of, plural, size as say_size
+from .plan import pages_for, place_of
 from .typeface import FOLDER
 
 STYLE = '''
@@ -46,12 +47,10 @@ def fonts():
 
 def cell(person, i, item):
     """One square of the table: where a document is in somebody's pack, or that it is not there."""
-    section = next((s for s in person.pack.job['sections'] if s['item'] == i and s['pages']), None) if person.pack else None
-    if section is None:
+    if not person.pack or not pages_for(person.pack.job, i):
         return '<td>none, optional</td>' if item['optional'] else '<td class="gap">missing</td>'
     check = next((c for c in person.pack.checks if c['kind'] == 'item' and c['from'] == item['from']), {'state': 'met'})
-    span = person.pack.result['found'].get(section['id'])
-    where = page_range(*span) if span else plural(len(section['pages']), 'page')
+    where = place_of(person.pack.job, i, person.pack.result['found'])
     if check['state'] == 'met':
         return f'<td class="fine">{where}</td>'
     return f'<td class="gap">{where}<small>{escape(check["short"])}</small></td>'

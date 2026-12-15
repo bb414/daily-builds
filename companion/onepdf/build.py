@@ -52,7 +52,7 @@ def boxed(m, b):
 def number(n):
     if isinstance(n, int) or n == int(n):
         return str(int(n))
-    s = f'{n:.5f}'.rstrip('0').rstrip('.')
+    s = f'{n:.{10 if abs(n) < 0.01 else 5}f}'.rstrip('0').rstrip('.')
     return '0' if s == '-0' else s
 
 
@@ -117,7 +117,7 @@ class Builder:
         purpose, one at a time), otherwise one page would drag its whole document along."""
         memo, queue = self.memo.setdefault(id(doc), {}), []
 
-        def copy(x):
+        def copy(x, top=False):
             if isinstance(x, IndirectObject):
                 if x.idnum in memo:
                     return memo[x.idnum]
@@ -138,14 +138,15 @@ class Builder:
             if isinstance(x, FloatObject):
                 return float(x)
             if isinstance(x, StreamObject):
-                return Stream({k: copy(y) for k, y in x.items() if k not in SKIP and k != '/Length'}, x._data)
+                made = Stream({k: copy(y) for k, y in x.items() if k not in SKIP and k != '/Length'}, x._data)
+                return made if top else self.add(made)      # a stream cannot sit inside another value
             if isinstance(x, dict):
                 return {str(k): copy(y) for k, y in x.items() if k not in SKIP}
             return [copy(y) for y in x] if isinstance(x, ArrayObject) else None
-        out = copy(v)
+        out = copy(v, True)
         while queue:
             ref, target = queue.pop()
-            self.put(ref, copy(target))
+            self.put(ref, copy(target, True))
         return out
 
     def merge_twins(self):
@@ -160,7 +161,7 @@ class Builder:
         for _ in range(6):
             seen, changed = {}, False
             for n, v in enumerate(self.objs, 1):
-                if rep[n] != n or n in self.own or not isinstance(v, (Stream, dict, list)):
+                if rep[n] != n or n in self.own or not isinstance(v, (Stream, dict, list)) or (isinstance(v, dict) and v.get('/Type') == '/OCG'):      # two layers with one name stay two
                     continue
                 key = (v.raw, written(v.dict, find)) if isinstance(v, Stream) else written(v, find)
                 if seen.setdefault(key, n) != n:
@@ -333,6 +334,7 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
             src = doc.pages[p['index']]
             turn, links, drawn, after, typed = (src['rotate'] + p['turn']) % 360, [], {}, '', ''
             used_docs[id(doc)] = doc
+            stale = getattr(get(get(doc.root, '/AcroForm'), '/NeedAppearances'), 'value', False)    # its drawings may be out of date
             for an in doc.annotations(src):
                 kind = get(an, '/Subtype', '')
                 if kind == '/Popup' or int(get(an, '/F', 0)) & HIDDEN:
@@ -340,12 +342,13 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
                 if kind == '/Link':
                     links.append(an)
                     continue
-                ap = appearance(an) if kind == '/Widget' or comments != 'drop' else None
+                fresh = field_text(an) if kind == '/Widget' and stale else ''
+                ap = appearance(an) if not fresh and (kind == '/Widget' or comments != 'drop') else None
                 if ap:                                      # form fields and comments become part of the page
                     drawn[f'/OPPa{len(drawn)}'] = out.take(doc, ap[0])
                     after += f'q {mat(ap[1])} cm /OPPa{len(drawn) - 1} Do Q\n'
                 elif kind == '/Widget':
-                    typed += field_text(an)
+                    typed += fresh or field_text(an)
             after, box = after + typed, crop_box(src, p['crop']) if p.get('crop') else src['box']
             streams = doc.content_streams(src)
             resources = out.take(doc, src['resources']) or {}
@@ -360,7 +363,8 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
                     body = Stream({**form, **{k: v for k, v in copy.dict.items() if k in ('/Filter', '/DecodeParms')}}, copy.raw)
                 else:
                     body = out.packed(b''.join(solid(s).get_data() + b'\n' for s in streams), form)
-                content = f'q {mat(m)} cm /OPPpage Do {after}Q\n'.encode() + stamp_text(p['stamps'])
+                clip = f'{mat([box[0], box[1], box[2] - box[0], box[3] - box[1]])} re W n ' if p.get('crop') else ''
+                content = f'q {mat(m)} cm {clip}/OPPpage Do {after}Q\n'.encode() + stamp_text(p['stamps'])
                 d.update({'/MediaBox': [0, 0, *p['size']], '/Resources': {'/XObject': {**drawn, '/OPPpage': out.add(body)}, '/Font': font_res()}, '/Contents': out.add(out.packed(content), True)})
             else:
                 d['/MediaBox'] = [rounded(v, 4) for v in box]
@@ -373,7 +377,8 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
                     if typed:
                         resources['/Font'] = font_res()
                         resources['/Font'].update(had.get('/Font', {}))
-                    contents = [out.add(Stream({}, b'q\n')), *contents, out.add(out.packed(f'\nQ\n{after}'.encode()))]
+                    ends = 'Q\n' * (1 + doc.looks[p['index']]['unclosed'])
+                    contents = [out.add(Stream({}, b'q\n')), *contents, out.add(out.packed(f'\n{ends}{after}'.encode()))]
                 d.update({'/Resources': resources, **({'/Contents': contents[0] if len(contents) == 1 else contents} if contents else {}), **group})
             for an in links:
                 rect, act = numbers_in(get(an, '/Rect'), 4), get(an, '/A')
@@ -434,7 +439,7 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
     if labels:
         root['/PageLabels'] = {'/Nums': [x for v in labels for x in (v['from'], {'/S': '/' + v['style'], '/St': v['start']})]}
     root['/ViewerPreferences'] = {'/DisplayDocTitle': True}
-    return out, out.add(root, True), out.add({'/Title': text_string(title), '/Producer': PRODUCER})
+    return out, out.add(root, True), out.add({'/Title': text_string(title), '/Producer': PRODUCER}), list({**fonts['text'].lost, **fonts['bold'].lost})
 
 
 # ---- building to a size --------------------------------------------------------------------------
@@ -446,10 +451,10 @@ def build(docs, job, only=None, title='', tell=None):
     """
     lay = only if only and 'pages' in only else plan.layout(job, only)
     wants = job['size']
-    out, root, info = assemble(docs, lay['pages'], title, lay['outline'], lay['labels'], job['marks']['comments'])
+    out, root, info, lost = assemble(docs, lay['pages'], title, lay['outline'], lay['labels'], job['marks']['comments'])
+    out.merge_twins()
     pics = shown_pictures(docs, lay['pages'], out)
     before = sum(len(p['pic'].raw) for p in pics)
-    out.merge_twins()
     data = out.finish(root, info)
     whole, limit, small = len(data), wants.get('limit') or 0, wants['mode'] == 'small'
     want = {k: bool(wants.get(k)) for k in ('grey', 'mono', 'colour')}
@@ -458,7 +463,7 @@ def build(docs, job, only=None, title='', tell=None):
         steps, greys = zip(*ladders(pics, want, tell))
         colour_left = greys.count(False)
         inputs = [{'sizes': [len(s['raw']) for s in st], 'area': p['area'], 'keep': bool(p['sections'] & set(wants['keep']))} for p, st in zip(pics, steps)]
-        total = 0 if small else limit
+        total = limit if wants['mode'] == 'limit' else 0
         for _ in range(4):
             if small:
                 level = 5
@@ -467,14 +472,17 @@ def build(docs, job, only=None, title='', tell=None):
                 c = shrink.choose(inputs, total - (whole - before) - half_up(total * 0.004))
                 picked, level, fits = c['pick'], c['level'], c['fits']
             for p, st, k in zip(pics, steps, picked):
-                out.put(p['ref'], lighter(out, p, st[k]))
+                better = lighter(out, p, st[k])
+                for ref in p['refs']:
+                    out.put(ref, better)
             out.merge_twins()
             data = out.finish(root, info)
             if not total or len(data) <= limit or not fits:
                 break
             total -= len(data) - limit + 2000
         fits = not limit or len(data) <= limit
-    return data, reported(data, lay, job, pics, steps, picked, {'fits': fits, 'level': level, 'colourLeft': colour_left})
+    return data, reported(data, lay, job, pics, steps, picked, {'fits': fits, 'level': level, 'colourLeft': colour_left, 'lost': lost,
+                                                                  'inColour': any(p['kind'] == 'page' and docs[p['file']].looks[p['index']]['colour'] for p in lay['pages'])})
 
 
 def shown_pictures(docs, pages, out):
@@ -483,13 +491,15 @@ def shown_pictures(docs, pages, out):
     for i, p in enumerate(pages):
         if p['kind'] != 'page':
             continue
-        doc, k = docs[p['file']], p['place']['scale'] if p['place'] else 1
+        doc, k = docs[p['file']], (p['place']['scale'] or 1e-5) if p['place'] else 1       # a page a mile wide ends up this small
         for im in doc.looks[p['index']]['images']:
             ref = out.memo.get(id(doc), {}).get(im['num'])
             if not ref:
                 continue
-            e = pics.setdefault((p['file'], im['num']), {'doc': doc, 'num': im['num'], 'ref': ref, 'pic': doc.picture(im), 'stream': im['stream'], 'dpi': math.inf, 'area': 0, 'sections': set(), 'pages': []})
+            # The same picture in two files counts once.
+            e = pics.setdefault(out.twin(ref.num), {'doc': doc, 'num': im['num'], 'refs': set(), 'pic': doc.picture(im), 'stream': im['stream'], 'dpi': math.inf, 'area': 0, 'sections': set(), 'pages': []})
             e['dpi'], e['area'] = min(e['dpi'], im['dpi'] / k), max(e['area'], im['w'] * im['h'] * k * k / 1000)
+            e['refs'].add(ref)
             e['sections'].add(p['section'])
             e['pages'].append(i)
     return list(pics.values())
@@ -516,7 +526,7 @@ def lighter(out, p, step):
     doc, src = p['doc'], p['stream']
     if step['dict'] is None:
         return Stream(out.take(doc, src).dict, step['raw'])
-    d, space = dict(step['dict']), src.raw_get('/ColorSpace') if '/ColorSpace' in src else None
+    d, space = {**step['dict'], **{k: out.take(doc, src.raw_get(k)) for k in ('/OC', '/Interpolate', '/Intent') if k in src}}, src.raw_get('/ColorSpace') if '/ColorSpace' in src else None
     if p['pic'].soft:
         d['/SMask'] = out.take(doc, src.raw_get('/SMask'))
     if d['/ColorSpace'] == '/DeviceRGB' and p['pic'].codec == '/DCTDecode' and p['pic'].space == (3, None) and isinstance(space, IndirectObject):
@@ -545,4 +555,4 @@ def reported(data, lay, job, pics, steps, picked, report):
             found[s['id']] = [first + mine[0], first + mine[-1]]
     scans = [p['dpi'] for p in shown if p['cover'] > 120]
     return {**report, 'bytes': len(data), 'pages': len(sizes), 'sizes': sizes, 'weights': [half_up(w + rest) for w in weights], 'pictures': shown, 'dpi': min(scans, default=0), 'found': found,
-            'layout': [{k: p[k] for k in ('kind', 'section', 'file', 'index', 'turn') if k in p} for p in lay['pages']]}
+            'layout': [{k: p[k] for k in ('kind', 'section', 'file', 'index', 'turn', 'crop') if k in p} for p in lay['pages']]}

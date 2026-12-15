@@ -10,7 +10,7 @@ from . import plan
 from .build import boxed, mul, turn_matrix
 from .core import Problem, get, list_of, pages_named, plural, size as say_size, trim
 from .files import open_file
-from .pack import names_in
+from .pack import names, words_on
 from .shrink import has_colour
 
 NUMBERED = re.compile(r'(?:page |p\.? ?|- ?)?(\d{1,4})(?: ?(?:of|/) ?\d{1,4})?(?: ?-)?', re.I)
@@ -83,7 +83,7 @@ class Judge:
 
     def on_pages(self, r):
         n, most = len(self.pages), r['value']
-        return yes(n <= most, f'{plural(n, "page")}. The most they will take is {most}.', f'{n} pages is {n - most} too many.')
+        return yes(n <= most, f'{plural(n, "page")}. The most they will take is {most}.', f'{n} pages, which is {n - most} too many.')
 
     def on_paper(self, r):
         a, b = plan.PAPER[r['value']]
@@ -134,7 +134,7 @@ class Judge:
         return f'{"top" if y > h / 2 else "bottom"}{f" {across}" if NUMBERED.fullmatch(text) else ""}'
 
     def on_header(self, r):
-        text = self.fields.get('id', '')
+        text = self.fields.get('id') or r.get('given', '')
         if not text:
             return 'you', f'Give your {r["value"]} with --set id=... and every page is searched for it.'
         without = [i for i, p in enumerate(self.pages, 1) if text.lower() not in p['words'].lower()]
@@ -146,10 +146,11 @@ class Judge:
         typed, about = plan.full_name(self.fields), get(self.doc.reader.trailer, '/Info', {})
         if not typed:
             return 'you', 'Give the name with --set surname=... --set firstname=... and every page is searched for it.'
-        last, hits = self.fields.get('surname', typed), names_in([p['words'] for p in self.pages], typed)
-        places = [f'on {pages_named([i + 1 for i in hits])}'] if hits else []
-        places += [f'in the file\'s {k[1:].lower()}' for k in ('/Title', '/Author', '/Subject') if names_in([str(get(about, k, ''))], last)]
-        places += ['in the file name'] if names_in([self.rec['name']], last) else []
+        last, whole = names(self.fields.get('surname', typed)), names(typed)
+        hits = [i for i, p in enumerate(self.pages, 1) if whole(words_on(p))]
+        places = [f'on {pages_named(hits)}'] if hits else []
+        places += [f'in the file\'s {k[1:].lower()}' for k in ('/Title', '/Author', '/Subject') if last(str(get(about, k, '')))]
+        places += ['in the file name'] if last(plan.CAMEL.sub(r'\1 \2', self.rec['name'])) else []
         if places:
             return 'broken', f'The name is {list_of(places)}.'
         return ('you', f'The name is not in any text it can read, but {plural(len(self.scans), "page is a picture", "pages are pictures")}, so look at those yourself.') if self.scans else ('met', 'The name is not on any page or in the file\'s details.')
