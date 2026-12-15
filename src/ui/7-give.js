@@ -29,7 +29,7 @@ function paintGive() {
       <li><button type="button" class="word" data-do="as-pictures">Pages as pictures</button><span>A zip of JPEGs, one for each page, for places that will not take a PDF.</span></li>
       <li><button type="button" class="word" data-do="as-text">The words as text</button><span>Everything typed in the pack, page by page. Scans have no words to take.</span></li>
       <li><button type="button" class="word" data-do="as-index">A list of what is where</button><span>A spreadsheet (CSV) with each page, its document and the file it came from.</span></li>
-      <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files and every choice. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`;
+      <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`;
   if (focus) { const el = box.querySelector(`[name="${focus[0]}"]`); if (el) { el.focus(); if (focus[1] !== null && el.type === 'text') el.setSelectionRange(focus[1], focus[1]); } }
 }
 function freshNote() { app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.turn; return app.note; }

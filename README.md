@@ -51,7 +51,7 @@ There is no template to fill in. The request can be as messy as the real thing. 
 - The finished PDF (or a zip of several), with bookmarks, a title, no password, and nothing private left over from the originals' editing history.
 - An email draft (`.eml`) with the note written and the PDF attached, for Outlook, Apple Mail or Thunderbird.
 - A list of what is on which page (CSV), the pages as JPEGs, or the words as text.
-- The whole pack as a zip, to finish later: drop it back on the page and everything is where you left it.
+- The whole pack as a zip, to finish later: drop it back on the page and everything is where you left it. It holds your files and any passwords you typed, so treat it as private.
 
 ![Your own files: a messier request for receipts, a claim form and photos, with what was decided about each file listed underneath](docs/6-your-own-files.jpg)
 

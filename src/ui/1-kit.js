@@ -40,9 +40,23 @@ async function decodePicture(bytes) {
 const engine = (() => {
   const glue = `${decodePicture}
     let engine;
+    const idle = [], queue = [], busy = new Map();
+    function next() { while (idle.length && queue.length) { const hand = idle.pop(), t = queue.shift(); busy.set(hand, t); hand.postMessage({ id: 1, call: 'squeeze', args: t.args }); } }
+    function hire(url, count) {                           // spare workers for the heavy part, where the browser allows them
+      for (let i = 0; i < count; i++) {
+        let hand;
+        try { hand = new Worker(url); } catch (e) { return; }
+        const done = (ok, value) => { const t = busy.get(hand); busy.delete(hand); if (t) t[ok ? 'yes' : 'no'](value); };
+        hand.onmessage = ({ data }) => { if (data.ready) { engine.env.lanes = idle.push(hand) + busy.size; engine.env.squeeze = (...args) => new Promise((yes, no) => { queue.push({ args, yes, no }); next(); }); return; } done(!data.error, data.ok); idle.push(hand); next(); };
+        hand.onerror = () => done(false);
+        hand.postMessage({ id: 0, call: 'ready' });
+      }
+    }
     onmessage = async ({ data: { id, call, args } }) => {
       try {
-        if (call === 'start') { engine = new OnePdf.Engine(args[0], { decode: decodePicture }); engine.progress = (p) => postMessage({ note: p }); postMessage({ id, ok: typeof OffscreenCanvas !== 'undefined' }); return; }
+        if (call === 'ready') { postMessage({ ready: typeof OffscreenCanvas !== 'undefined' }); return; }
+        if (call === 'squeeze') { const ok = OnePdf.Engine.squeeze(await decodePicture(args[0]), args[1]); postMessage({ id, ok }); return; }
+        if (call === 'start') { engine = new OnePdf.Engine(args[0], { decode: decodePicture }); engine.progress = (p) => postMessage({ note: p }); postMessage({ id, ok: typeof OffscreenCanvas !== 'undefined' }); hire(args[1], args[2]); return; }
         const ok = await engine[call](...args);
         postMessage({ id, ok }, ok && ok.bytes instanceof Uint8Array && ok.bytes.byteLength === ok.bytes.buffer.byteLength ? [ok.bytes.buffer] : []);
       } catch (e) { postMessage({ id, error: String((e && e.message) || e) }); }
@@ -59,18 +73,17 @@ const engine = (() => {
   const here = () => {                                    // no worker: run in the page, pausing often
     const e = new OnePdf.Engine(FONTS, { decode: decodePicture });
     e.progress = async (p) => { if (api.note) api.note(p); await wait(0); };
-    e.yield = () => wait(0);
     post = async ({ id, call, args }) => { try { settle({ id, ok: await e[call](...args) }); } catch (err) { settle({ id, error: String(err.message || err) }); } };
   };
   const send = (call, args) => new Promise((yes, no) => { const id = ++serial; waiting.set(id, { yes, no }); post({ id, call, args }); });
   ready = new Promise((done) => {
     try {
       const src = `${$('s-fflate').textContent}\n${$('s-model').textContent}\n${glue}`;
-      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url);
       w.onmessage = (e) => settle(e.data);
       w.onerror = () => { here(); done(); };
       post = (m) => w.postMessage(m);
-      send('start', [FONTS]).then((ok) => { if (!ok) here(); done(); });
+      send('start', [FONTS, url, Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))]).then((ok) => { if (!ok) here(); done(); });
     } catch (e) { here(); done(); }
   });
   for (const call of ['open', 'build', 'forget']) api[call] = async (...args) => { await ready; return send(call, args); };
@@ -85,10 +98,10 @@ const drawing = (async () => {
   document.head.append(s);
   const lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
   lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([unpackText('b-pdfworker')], { type: 'text/javascript' }));
-  return lib;
+  return { lib, worker: new lib.PDFWorker({ name: 'draw' }) };
 })();
 
-const openForDrawing = async (bytes) => (await drawing).getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise;
+const openForDrawing = async (bytes) => { const { lib, worker } = await drawing; return lib.getDocument({ data: bytes.slice(), worker, isEvalSupported: false, verbosity: 0 }).promise; };
 
 // Draw one page upright at a given width in CSS pixels. `turn` adds to the page's own rotation.
 const turnCrop = ([a, b, c, d], turn) => (turn === 90 ? [1 - d, a, 1 - b, c] : turn === 180 ? [1 - c, 1 - d, 1 - a, 1 - b] : turn === 270 ? [b, 1 - c, d, 1 - a] : [a, b, c, d]);
@@ -124,6 +137,9 @@ async function pictureOf(fileId, index) {
     })());
   }
   return pictures.get(key);
+}
+function dropPictures(start) {
+  for (const [k, p] of pictures) if (k.startsWith(start)) { pictures.delete(k); p.then((x) => URL.revokeObjectURL(x.url)).catch(() => {}); }
 }
 function judgeDrawn(facts, c) {                           // scans in formats only pdf.js can read
   delete facts.ask;

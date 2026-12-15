@@ -80,7 +80,7 @@ function paintStrip() {
   const strip = $('strip');
   $('start-own').hidden = !app.sample;
   if (!app.result || !app.finals) { strip.innerHTML = app.sample ? '' : blankSheet(); drawString(); return; }
-  const lay = app.finals.flatMap((f) => f.report.layout), n0 = app.job.marks.numbers.start;
+  const lay = app.finals.flatMap((f) => f.report.layout), sizes = app.finals.flatMap((f) => f.report.sizes), n0 = app.job.marks.numbers.start;
   const key = JSON.stringify(lay) + app.result.files.map((f) => f.bytes).join();
   if (strip.dataset.key === key) return;
   strip.dataset.key = key;
@@ -88,31 +88,32 @@ function paintStrip() {
   const html = `${blankSheet()}${lay.slice(0, 60).map((p, i) => {
     const s = p.section ? section(p.section) : null, head = p.section !== last && s ? s.title : p.kind === 'contents' && !i ? 'Contents' : '';
     last = p.section;
-    return `<figure class="leaf" style="--i:${i}"><div class="sheet" data-final="${i}"></div><figcaption><b>${n0 + i}</b> ${esc(head)}</figcaption></figure>`;
+    return `<figure class="leaf" style="--i:${i}"><div class="sheet${sizes[i][0] > sizes[i][1] ? ' flat' : ''}" style="aspect-ratio:${sizes[i].join(' / ')}" data-final="${i}"></div><figcaption><b>${n0 + i}</b> ${esc(head)}</figcaption></figure>`;
   }).join('')}${lay.length > 60 ? `<p class="rest">and ${lay.length - 60} more</p>` : ''}`;
   // Same pages in the same places: swap the pictures as they are drawn instead of starting again.
   const probe = document.createElement('div');
   probe.innerHTML = html;
-  if (strip.querySelectorAll('[data-final]').length !== probe.querySelectorAll('[data-final]').length || strip.textContent !== probe.textContent) strip.innerHTML = html;
-  fillStrip(app.turn);
+  const shape = (el) => [...el.querySelectorAll('[data-final]')].map((x) => x.className + parseFloat(x.style.aspectRatio).toFixed(1)).join() + el.textContent;
+  if (shape(strip) !== shape(probe)) strip.innerHTML = html;
+  fillStrip();
 }
 const blankSheet = () => `<button type="button" class="leaf blank" data-do="${app.sample ? 'own' : 'pick'}"><span class="sheet"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8.6c.3 7 .1 15.4.2 22.8M8.7 20.2c7.2-.5 15.3.1 22.7-.3"/></svg><span class="cap">${app.sample ? 'Start a new pack' : app.order.length ? 'Add another file' : 'Add files'}</span></span></button>`;
 
-async function fillStrip(turn) {
-  const { finals } = app;
-  let at = 0;
-  for (let f = 0; f < finals.length; f++) {
-    const n = finals[f].report.pages;
-    for (let i = 0; i < n && at < 60; i++, at++) {
-      const pdf = await finalPdf(f);
-      const c = await drawPage(pdf, i + 1, { width: stripWidth(finals[f].report.sizes[i]) }).catch(() => null);
-      if (turn !== app.turn) return;
-      const box = $('strip').querySelector(`[data-final="${at}"]`);
-      if (box && c) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${at + app.job.marks.numbers.start}`); box.replaceChildren(c); box.style.aspectRatio = `${c.width} / ${c.height}`; box.classList.toggle('flat', c.width > c.height); }
-      if (at % 4 === 0) drawString();
-    }
-  }
+// Pages are drawn as they come into sight, one at a time, so a long pack does not hold things up.
+let stripQueue = Promise.resolve();
+const stripWatch = 'IntersectionObserver' in window ? new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { stripWatch.unobserve(e.target); drawLeaf(e.target, app.turn); } }, { root: $('strip'), rootMargin: '0px 700px' }) : null;
+function fillStrip() {
   drawString();
+  for (const box of $('strip').querySelectorAll('[data-final]')) if (stripWatch) { stripWatch.unobserve(box); stripWatch.observe(box); } else drawLeaf(box, app.turn);
+}
+function drawLeaf(box, turn) {
+  stripQueue = stripQueue.then(async () => {
+    if (turn !== app.turn || !app.finals || !box.isConnected) return;
+    const n = Number(box.dataset.final), [f, i] = whichFinal(n), c = await drawPage(await finalPdf(f), i + 1, { width: stripWidth(app.finals[f].report.sizes[i]) });
+    if (turn !== app.turn) return;
+    c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${n + app.job.marks.numbers.start}`);
+    box.replaceChildren(c);
+  }).catch(() => {});
 }
 const stripWidth = ([w, h]) => (w > h ? Math.round(190 * w / h) : Math.round(236 * w / h));
 

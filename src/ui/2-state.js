@@ -2,7 +2,7 @@
 
 const app = {
   files: new Map(), order: [], job: null, result: null, finals: null, view: 'ask', sample: true, hand: false,
-  picked: new Set(), undo: [], turn: 0, working: false, serial: 1, proof: 0, saved: null, today: new Date().toISOString().slice(0, 10), opening: 0, yourName: '',
+  picked: new Set(), undo: [], turn: 0, working: false, serial: 1, proof: 0, saved: null, today: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), opening: 0, yourName: '', era: 0,
 };
 const EMPTY_ASK = 'One PDF.';
 
@@ -61,9 +61,11 @@ async function addFiles(list) {
   if (app.view === 'ask') showAsk(!app.job.ask.trim() && !$('ask-text').value.trim() ? null : false);
   const added = [];
   app.opening += incoming.length; paintFiles();
+  const { era } = app;
   for (const f of incoming) {
     const id = `f${app.serial++}`;
     await openOne(id, f.name, f.bytes);
+    if (era !== app.era) return;
     added.push(id); app.opening--;
     paintFiles();
   }
@@ -74,7 +76,8 @@ async function addFiles(list) {
 }
 
 async function openOne(id, name, bytes, password = '') {
-  const rec = await engine.open({ id, name, bytes, password });
+  const { era } = app, rec = await engine.open({ id, name, bytes, password });
+  if (era !== app.era) { engine.forget(id); return null; }    // the pack it was meant for has been put away
   const f = { rec, bytes, password, pdf: null };
   app.files.set(id, f);
   if (!app.order.includes(id)) app.order.push(id);
@@ -84,7 +87,8 @@ async function openOne(id, name, bytes, password = '') {
   try {
     const pdf = await f.pdf, n = Math.min(pdf.numPages, rec.pages.length);
     if (pdf.numPages !== rec.pages.length) { rec.pages.length = n; rec.notes.push('Some of its pages could not be drawn, so they are left out.'); }
-    for (let i = 0; i < Math.min(n, 60); i++) {           // the words, for matching and for the name search
+    for (let i = 0; i < n; i++) {                         // the words, for matching and for the name search
+      if (i % 25 === 24) progress({ step: 'read', name, done: i + 1, of: n });
       const t = await (await pdf.getPage(i + 1)).getTextContent();
       rec.pages[i].words = t.items.map((x) => x.str + (x.hasEOL ? '\n' : '')).join('');
     }
@@ -96,6 +100,7 @@ async function openOne(id, name, bytes, password = '') {
 
 // Files added after the pages were arranged by hand are slotted in without disturbing anything.
 function placeNew(ids) {
+  app.undo = [];                                          // an older arrangement would not know these files
   if (!app.hand) {
     const had = new Map(app.job.sections.filter((s) => s.item !== null).flatMap((s) => s.pages.map((p) => [p.file, s.item])));
     replan();
@@ -124,7 +129,7 @@ function removeFile(id) {
   const name = fileOf(id).name;
   engine.forget(id);
   app.files.delete(id); app.order = app.order.filter((x) => x !== id);
-  for (const k of [...pictures.keys()]) if (k.startsWith(`${id}/`)) pictures.delete(k);
+  dropPictures(`${id}/`);
   if (app.hand) {
     for (const s of app.job.sections) s.pages = s.pages.filter((p) => p.file !== id);
     app.job.sections = app.job.sections.filter((s) => s.pages.length || s.item !== null);
@@ -148,8 +153,8 @@ function nextPack() {
 
 function clearAll() {
   for (const id of app.order) engine.forget(id);
-  app.turn++;                                             // anything still being built or drawn is no longer wanted
-  app.files.clear(); app.order = []; pictures.clear();
+  app.turn++; app.era++; app.opening = 0;                 // anything still being opened, built or drawn is no longer wanted
+  app.files.clear(); app.order = []; dropPictures('');
   Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0 });
   app.picked.clear();
   document.body.classList.remove('is-sample');
@@ -212,7 +217,7 @@ function finish(files, name) {
   const found = files.length > 1 && !files.found ? Object.assign({}, ...files.map((f) => f.report.found)) : files.found || files[0].report.found;
   const dpis = files.map((f) => f.report.dpi).filter(Boolean);
   app.finals = files;
-  app.drawn = null;
+  letGo(app.drawn); app.drawn = null;
   app.result = {
     files: files.map((f) => ({ name: f.name, bytes: f.report.bytes, pages: f.report.pages, sizes: f.report.sizes })), found, missing: app.job.split === 'sections' ? name.missing.filter((m) => m.field !== 'title') : name.missing,
     dpi: dpis.length ? Math.min(...dpis) : 0, grey: app.job.size.grey && !files.some((f) => f.report.colourLeft), mono: app.job.size.mono, fits: files.every((f) => f.report.fits),
@@ -237,6 +242,8 @@ function searchName() {
   return { nameHits: hits, unread };
 }
 
+// Finished files that have been replaced: give anything still drawing them a moment, then free them.
+const letGo = (drawn) => { if (drawn) setTimeout(() => drawn.forEach((p) => p.then((d) => d.destroy()).catch(() => {})), 4000); };
 const finalPdf = (i = 0) => { if (!app.drawn) app.drawn = new Map(); if (!app.drawn.has(i)) app.drawn.set(i, openForDrawing(app.finals[i].bytes)); return app.drawn.get(i); };
 
 // ---- keeping a pack to finish later --------------------------------------------------------------
@@ -248,18 +255,38 @@ function packFile() {
   return Zip.make([{ name: 'pack.json', bytes: Core.utf8(JSON.stringify(info, null, 1)) }, ...files.map(({ f, path }) => ({ name: path, bytes: f.bytes }))]);
 }
 
+// A pack may have been edited or come from somebody else, so only what makes sense is taken from it.
+function soundJob(info) {
+  const { job } = info, ids = new Set(info.files.map((f) => f.id)), whole = (v, d = 0) => (Number.isInteger(v) && v >= 0 ? v : d);
+  if (info.files.some((f) => !/^f\d+$/.test(f.id))) throw new Error('That pack has been changed in a way this page cannot follow.');
+  const fresh = Plan.start(String(job.ask || ''), [], { marks: job.marks, fields: job.fields, size: job.size });
+  const page = (p) => ({ file: p.file === null ? null : p.file, index: whole(p.index), turn: [0, 90, 180, 270].includes(p.turn) ? p.turn : 0, ...(Array.isArray(p.crop) && p.crop.length === 4 && p.crop.every((v) => v >= 0 && v <= 1) ? { crop: p.crop } : {}), ...(p.why ? { why: String(p.why) } : {}) });
+  const list = (a) => (Array.isArray(a) ? a : []).filter((p) => p.file === null || ids.has(p.file)).map(page);
+  const m = job.marks || {}, n = { ...fresh.marks.numbers, ...m.numbers };
+  return {
+    ...fresh, name: String(job.name || ''), split: ['one', 'sections', 'parts'].includes(job.split) ? job.split : 'one',
+    marks: { ...fresh.marks, ...m, numbers: { ...n, start: whole(n.start, 1) || 1 }, header: { ...fresh.marks.header, ...m.header }, labels: { ...fresh.marks.labels, ...m.labels } },
+    size: { ...fresh.size, ...job.size, limit: whole((job.size || {}).limit) },
+    sections: (job.sections || []).map((s, i) => ({ id: `s${i + 1}`, title: String(s.title || 'Untitled'), item: fresh.items[s.item] ? s.item : null, pages: list(s.pages), keep: true })), serial: (job.sections || []).length + 1,
+    aside: list(job.aside), said: (job.said || []).map((s) => ({ ...s, says: String(s.says) })), files: [],
+  };
+}
+
 async function reopen(bytes, entries, pack) {
   const info = JSON.parse(new TextDecoder().decode(Zip.read(bytes, pack)));
   if (!info.job || !Array.isArray(info.files)) throw new Error('That zip has a pack.json, but not one this page made.');
   clearAll();
-  app.opening = info.files.length; app.job = { ...info.job, files: [] }; showAsk(false); paintFiles();
+  const job = soundJob(info);
+  app.opening = info.files.length; app.job = job; showAsk(false); paintFiles();
   for (const f of info.files) {
     const e = entries.find((x) => x.name === f.path);
     if (e) await openOne(f.id, f.name, Zip.read(bytes, e), f.password || '');
     app.serial = Math.max(app.serial, Number(f.id.slice(1)) + 1);
     app.opening--; paintFiles();
   }
-  app.hand = info.hand; app.yourName = info.yourName || '';
+  const there = (p) => p.file === null || (fileOf(p.file) && p.index < fileOf(p.file).pages.length);
+  for (const x of [...app.job.sections, { pages: app.job.aside }]) x.pages.splice(0, x.pages.length, ...x.pages.filter(there));
+  app.hand = Boolean(info.hand); app.yourName = String(info.yourName || '');
   toast('Your pack is back as you left it.');
   refresh();
 }

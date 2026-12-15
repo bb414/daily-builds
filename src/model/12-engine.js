@@ -54,16 +54,16 @@ class Engine {
       this.docs.set(id, doc);
       rec.outline = sourceOutline(doc).map(({ title, page }) => ({ title, page }));
       const list = doc.pages();
-      let comments = 0;
+      let comments = 0, unseen = 0;
       for (let i = 0; i < list.length; i++) {
         const pg = list[i], look = Look.page(doc, pg);
         this.looks.set(`${id}/${i}`, look);
         const w = Core.round((pg.rotate % 180 ? pg.box[3] - pg.box[1] : pg.box[2] - pg.box[0]) * pg.unit, 2), h = Core.round((pg.rotate % 180 ? pg.box[2] - pg.box[0] : pg.box[3] - pg.box[1]) * pg.unit, 2);
         const big = look.images.slice().sort((a, b) => b.cover - a.cover)[0], strips = look.images.reduce((n, x) => n + x.cover, 0) > 0.5, scan = Boolean(big && (big.cover > 0.5 || strips) && look.text < 40);
         const annots = [].concat(doc.get(pg.dict.get('Annots')) || []).map((a) => doc.get(a)).filter((a) => a instanceof Map);
-        const kinds = annots.map((a) => { const s = doc.get(a.get('Subtype')); return s instanceof Name ? s.name : ''; });
-        const marks = kinds.filter((k) => k && !['Link', 'Widget', 'Popup'].includes(k)).length;
-        comments += marks;
+        const kinds = annots.map((a) => { const s = doc.get(a.get('Subtype')); return s instanceof Name ? s.name : ''; }), left = annots.filter((a, k) => kinds[k] && !['Link', 'Widget', 'Popup'].includes(kinds[k]));
+        const marks = left.filter((a) => doc.get(a.get('AP')) instanceof Map).length;
+        comments += marks; unseen += left.length - marks;
         const facts = { w, h, clear: Look.clear(look, pg), picture: rec.picture, blank: false, turn: Look.textTurn(look, pg.rotate), scan, comments: marks, chars: look.text };
         if (!look.text && !look.hiddenText && !look.paints && !look.images.length && !kinds.length) facts.blank = true;
         if (scan) {
@@ -75,6 +75,7 @@ class Engine {
         if (this.progress && i % 5 === 4) await this.progress({ step: 'read', name, done: i + 1, of: list.length });
       }
       if (comments) rec.notes.push(`${Core.plural(comments, 'comment or mark-up', 'comments or mark-ups')} ${comments === 1 ? 'is' : 'are'} in this file and will show. You can leave them out under Numbers.`);
+      if (unseen) rec.notes.push(`${Core.plural(unseen, 'comment or mark-up', 'comments or mark-ups')} in this file ${unseen === 1 ? 'was' : 'were'} saved without a picture of ${unseen === 1 ? 'itself' : 'themselves'}, so ${unseen === 1 ? 'it' : 'they'} will not show in the pack.`);
       if (own || doc.locked || doc.repaired) rec.view = own ? pdf : this.clean(id);
     } catch (e) {
       rec.problem = e instanceof PdfProblem ? e.message : 'This file could not be read. It may be damaged; try opening it yourself and saving it again.';
@@ -137,55 +138,69 @@ class Engine {
     return out.finish(root, null);
   }
 
-  // Every strength of one picture, worked out once and remembered.
-  async ladder(fileId, pic, want) {
+  // The strengths of one picture. Each is worked out only when the choice calls for it, and then
+  // remembered: `steps` fills up as it goes, and `top` is the furthest this picture can be taken.
+  ladder(fileId, pic, want) {
     const key = `${fileId}/${pic.num}/${Math.round(pic.dpi)}/${want.grey ? 'g' : ''}${want.mono ? 'm' : ''}${want.colour ? 'c' : ''}`;
     if (this.ladders.has(key)) return this.ladders.get(key);
-    const doc = this.docs.get(fileId), { stream } = pic, raw = stream.raw, d = stream.dict, steps = [{ raw, dict: null, dpi: pic.dpi }];
-    const out = { steps, grey: doc.get(d.get('BitsPerComponent')) === 1, text: false };
-    this.ladders.set(key, out);
-    const plainDecode = () => { const a = doc.get(d.get('Decode')); return !Array.isArray(a) || a.every((v, i) => doc.get(v) === i % 2); };
-    const { data, codec } = doc.open(stream);
+    const doc = this.docs.get(fileId), { stream } = pic, raw = stream.raw, d = stream.dict;
     const bits = doc.get(d.get('BitsPerComponent')), cs = Pictures.colourSpace(doc, d.get('ColorSpace'));
-    if (!codec && bits === 1 && cs && cs.n === 1 && !cs.palette && plainDecode() && !d.has('SMask')) {        // already black and white: fax coding loses nothing
+    const out = { steps: [{ raw, dict: null, dpi: pic.dpi }], top: 0, grey: bits === 1 || (cs && cs.n === 1 && !cs.palette), looked: true };
+    this.ladders.set(key, out);
+    const decode = doc.get(d.get('Decode')), plain = !Array.isArray(decode) || decode.every((v, i) => doc.get(v) === i % 2), { data, codec } = doc.open(stream);
+    if (!codec && bits === 1 && cs && cs.n === 1 && !cs.palette && plain && !d.has('SMask')) {        // already black and white: fax coding loses nothing
       const row = (pic.w + 7) >> 3;
       if (data.length >= row * pic.h) {
         const packed = Pictures.encodeG4({ w: pic.w, h: pic.h, row, bits: data.slice(0, row * pic.h).map((v) => v ^ 255) });
-        if (packed.length < raw.length) steps[0] = { raw: packed, dict: Engine.faxDict(pic.w, pic.h), dpi: pic.dpi };
+        if (packed.length < raw.length) out.steps[0] = { raw: packed, dict: Engine.faxDict(pic.w, pic.h), dpi: pic.dpi };
       }
       return out;
     }
-    if ((raw.length < 5000 && !want.grey) || d.has('Mask') || !plainDecode() || (codec && codec !== 'DCTDecode')) return out;
-    const img = await this.pixels(doc, stream);
-    if (!img || (codec && cs && cs.palette) || (codec && !cs)) return out;
-    const colour = img.n > 1 && (want.colour || Pictures.hasColour(img)) && !want.grey, extra = d.has('SMask') ? [['SMask', d.get('SMask')]] : [];
-    out.grey = !colour;
-    if (want.mono && !colour && Pictures.looksLikeText(img) && !extra.length) {
-      const k = Math.min(1, 300 / pic.dpi), g = Pictures.resize(img, Math.round(pic.w * k), Math.round(pic.h * k), true);
-      steps.length = 0;
-      steps.push({ raw: Pictures.encodeG4(Pictures.threshold(g)), dict: Engine.faxDict(g.w, g.h), dpi: pic.dpi * k });
-      out.text = true;
-      return out;
-    }
-    if (want.grey && img.n > 1) {                        // colour has to go even when nothing else does
-      const whole = Pictures.resize(img, pic.w, pic.h, true), dict = BringIn.imageDict(pic.w, pic.h, 1);
-      dict.set('Filter', N('DCTDecode'));
-      for (const [k, v] of extra) dict.set(k, v);
-      steps[0] = { raw: Pictures.encodeJpeg(whole, 88, pic.dpi), dict, dpi: pic.dpi };
-    }
-    let prev = null;
-    for (let l = 1; l < Shrink.LEVELS.length; l++) {
-      const [w, h] = Shrink.target({ w: pic.w, h: pic.h, dpi: pic.dpi }, l);
-      const small = prev && prev.w === w && prev.h === h ? prev : Pictures.resize(img, w, h, !colour);
-      prev = small;
-      const dict = BringIn.imageDict(w, h, small.n);
-      if (colour && codec && cs && cs.n === 3 && d.get('ColorSpace') instanceof Ref) dict.set('ColorSpace', d.get('ColorSpace'));
-      dict.set('Filter', N('DCTDecode'));
-      for (const [k, v] of extra) dict.set(k, v);
-      steps.push({ raw: Pictures.encodeJpeg(small, Shrink.LEVELS[l][1], pic.dpi * w / pic.w), dict, dpi: pic.dpi * w / pic.w });
-      if (this.yield) await this.yield();
-    }
+    if ((raw.length < 5000 && !want.grey) || d.has('Mask') || !plain || (codec && codec !== 'DCTDecode') || (codec && (!cs || cs.palette))) return out;
+    const info = codec ? Pictures.jpegInfo(data) : null, extra = d.has('SMask');
+    if (codec && (!info || info.n === 4 || info.w * info.h > 120e6)) return out;
+    const must = want.mono || (want.grey && !out.grey), task = { w: pic.w, h: pic.h, dpi: pic.dpi, grey: want.grey, mono: want.mono && !extra, colour: want.colour };
+    out.top = Shrink.LEVELS.length - 1;
+    out.looked = !must;
+    out.compute = async (levels) => {
+      const job = { ...task, levels: levels.filter((l) => !out.steps[l] || (l === 0 && !out.looked)) };
+      let made;
+      try {
+        if (codec && this.env.squeeze) made = await this.env.squeeze(data, job);
+        else { const img = codec ? await this.env.decode(data) : Pictures.unpackRaw(doc, stream, data); made = img ? Engine.squeeze(img, job) : null; }
+      } catch (e) { made = null; }
+      out.looked = true;
+      if (!made) { out.top = 0; return; }                 // cannot be opened after all: it goes in as it is
+      out.grey = !made.colour;
+      if (made.fax) { out.steps = [{ raw: made.fax.raw, dict: Engine.faxDict(made.fax.w, made.fax.h), dpi: pic.dpi * made.fax.w / pic.w }]; out.top = 0; return; }
+      for (const m of made.steps) {
+        const dict = BringIn.imageDict(m.w, m.h, m.n);
+        if (m.n === 3 && codec && d.get('ColorSpace') instanceof Ref) dict.set('ColorSpace', d.get('ColorSpace'));
+        dict.set('Filter', N('DCTDecode'));
+        if (extra) dict.set('SMask', d.get('SMask'));
+        out.steps[m.level] = { raw: m.raw, dict, dpi: pic.dpi * m.w / pic.w };
+      }
+    };
     return out;
+  }
+
+  // The heavy part, free of everything else so that it can run on a spare worker.
+  static squeeze(img, { w, h, dpi, grey, mono, colour, levels }) {
+    const tint = img.n > 1 && (colour || Pictures.hasColour(img)) && !grey;
+    if (mono && !tint && Pictures.looksLikeText(img)) {
+      const k = Math.min(1, 300 / dpi), g = Pictures.resize(img, Math.round(w * k), Math.round(h * k), true);
+      return { colour: false, fax: { raw: Pictures.encodeG4(Pictures.threshold(g)), w: g.w, h: g.h } };
+    }
+    const steps = [];
+    let prev = null;
+    for (const level of levels.slice().sort((a, b) => a - b)) {
+      if (level === 0 && (!grey || img.n === 1)) continue;                          // 0 only changes when colour has to go
+      const [tw, th] = level ? Shrink.target({ w, h, dpi }, level) : [w, h], from = prev && prev.w >= tw * 1.6 ? prev : img;
+      const small = prev && prev.w === tw && prev.h === th ? prev : Pictures.resize(from, tw, th, !tint);
+      prev = small;
+      steps.push({ level, raw: Pictures.encodeJpeg(small, level ? Shrink.LEVELS[level][1] : 88, dpi * tw / w), w: tw, h: th, n: small.n });
+    }
+    return { colour: tint, steps };
   }
 
   static faxDict(w, h) {
@@ -220,21 +235,36 @@ class Engine {
     let colourLeft = 0, picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
     const must = size.mode === 'small' || want.grey || want.mono || (size.mode === 'limit' && !fits);
     if (must && list.length) {
-      const room = (total) => total - (plain - before) - Math.round(total * 0.004);
-      steps = [];
-      for (let i = 0; i < list.length; i++) {
-        if (this.progress) await this.progress({ step: 'shrink', done: i, of: list.length });
-        const l = await this.ladder(list[i].file, list[i], want);
-        steps.push(l.steps);
-        if (!l.grey) colourLeft++;
-      }
-      const inputs = list.map((p, i) => ({ sizes: steps[i].map((s) => s.raw.length), area: p.area, keep: [...p.sections].some((s) => size.keep.includes(s)) }));
+      const room = (total) => total - (plain - before) - Math.round(total * 0.004), ladders = list.map((p) => this.ladder(p.file, p, want)), top = Shrink.LEVELS.length - 1;
+      const work = async (jobs) => {                      // a few at a time: each one holds a whole picture open
+        let next = 0, done = 0;
+        const lane = async () => { while (next < jobs.length) { const [i, levels] = jobs[next++]; await ladders[i].compute(levels); done++; if (this.progress) await this.progress({ step: 'shrink', done, of: jobs.length }); } };
+        await Promise.all(Array.from({ length: Math.min(this.env.lanes || 1, jobs.length) }, lane));
+      };
+      await work(ladders.flatMap((l, i) => (l.looked ? [] : [[i, [0]]])));
+      const open = list.map((p, i) => i).filter((i) => ladders[i].top), probe = open.slice().sort((a, b) => list[b].stream.raw.length - list[a].stream.raw.length)[0];
+      if (probe !== undefined) await work([[probe, Array.from({ length: top }, (_, l) => l + 1)]]);
+      // One picture tried at every strength says roughly what the rest will come to, so only the
+      // strengths near the answer are worked out for them.
+      const guess = (i, l) => {
+        const known = ladders[i].steps[l], like = ladders[probe], box = (k) => Shrink.target({ w: list[k].w, h: list[k].h, dpi: list[k].dpi }, l).reduce((n, v) => n * v, 1);
+        return known ? known.raw.length : Math.min(ladders[i].steps[0].raw.length, Math.round(like.steps[l].raw.length * box(i) / box(probe)));
+      };
+      const choose = async (total) => {
+        for (;;) {
+          const inputs = list.map((p, i) => ({ sizes: Array.from({ length: ladders[i].top + 1 }, (_, l) => guess(i, l)), area: p.area, keep: [...p.sections].some((s) => size.keep.includes(s)) }));
+          if (size.mode === 'small') { level = 5; picked = inputs.map((p) => Shrink.cheapest(p.sizes)[Math.min(p.keep ? Shrink.GENTLE : level, p.sizes.length - 1)]); } else if (total) { const c = Shrink.choose(inputs, room(total)); picked = c.pick; level = c.level; fits = c.fits; }
+          const missing = picked.flatMap((l, i) => (ladders[i].steps[l] ? [] : [[i, l > 1 && !ladders[i].steps[l - 1] ? [l, l - 1] : [l]]]));
+          if (!missing.length) return;
+          await work(missing);
+        }
+      };
+      steps = ladders;
       let total = size.mode === 'small' || !limit ? 0 : limit;
       for (let tries = 0; tries < 4; tries++) {
-        if (size.mode === 'small') { level = 5; picked = inputs.map((p) => Shrink.cheapest(p.sizes)[Math.min(level, p.keep ? Shrink.GENTLE : level, p.sizes.length - 1)]); }
-        else if (total) { const c = Shrink.choose(inputs, room(total)); picked = c.pick; level = c.level; fits = c.fits; }
+        await choose(total);
         list.forEach((p, i) => {
-          const s = steps[i][picked[i]], dict = s.dict ? new Map([...s.dict].map(([k, v]) => [k, v instanceof Ref ? out.take(this.docs.get(p.file), v) : v])) : null;
+          const s = steps[i].steps[picked[i]], dict = s.dict ? new Map([...s.dict].map(([k, v]) => [k, v instanceof Ref ? out.take(this.docs.get(p.file), v) : v])) : null;
           const was = out.take(this.docs.get(p.file), p.stream).dict;
           out.objs[p.ref.num - 1] = new Stream(dict || was, s.raw);
         });
@@ -244,6 +274,7 @@ class Engine {
         if (!total || bytes.length <= limit || !fits) break;
         total -= bytes.length - limit + 2000;
       }
+      colourLeft = ladders.filter((l) => !l.grey).length;
       if (limit) fits = bytes.length <= limit;
     }
     // Read the finished file back: what is reported is what is really in it.
@@ -252,15 +283,15 @@ class Engine {
     const sections = new Map(job.sections.map((s) => [s.id, { before: 0, after: 0 }]));
     const weights = lay.pages.map(() => 0);
     list.forEach((p, i) => {
-      const a = steps ? steps[i][picked[i]].raw.length : p.stream.raw.length;
+      const a = steps ? steps[i].steps[picked[i]].raw.length : p.stream.raw.length;
       for (const s of p.sections) { const e = sections.get(s); if (e) { e.before += p.stream.raw.length / p.sections.size; e.after += a / p.sections.size; } }
       for (const i2 of p.pages) weights[i2] += a / p.pages.length;
     });
     const rest = Math.max(0, bytes.length - weights.reduce((n, v) => n + v, 0));
     for (let i = 0; i < weights.length; i++) weights[i] += rest / weights.length;
     const shown = list.map((p, i) => {
-      const s = steps ? steps[i][picked[i]] : null;
-      return { page: p.pages[0], section: [...p.sections][0], dpi: Math.round(s ? s.dpi : p.dpi), was: Math.round(p.dpi), level: picked[i], before: p.stream.raw.length, after: s ? s.raw.length : p.stream.raw.length, cover: p.area, fax: Boolean(steps && steps[i].length === 1 && steps[i][0].dict) };
+      const s = steps ? steps[i].steps[picked[i]] : null;
+      return { page: p.pages[0], section: [...p.sections][0], dpi: Math.round(s ? s.dpi : p.dpi), was: Math.round(p.dpi), level: picked[i], before: p.stream.raw.length, after: s ? s.raw.length : p.stream.raw.length, cover: p.area, fax: Boolean(steps && !steps[i].top && steps[i].steps[0].dict) };
     });
     const scans = shown.filter((p) => p.cover > 120), found = {};
     lay.rows.forEach((r, i) => { const s = job.sections.filter((x) => x.pages.length && (!only || !only.section || x.id === only.section))[i]; const n = lay.pages.filter((p) => p.section === s.id && p.kind !== 'title').length, t = lay.pages.filter((p) => p.section === s.id && p.kind === 'title').length; found[s.id] = [r.number + t, r.number + t + n - 1]; });

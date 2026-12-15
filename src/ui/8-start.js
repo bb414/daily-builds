@@ -209,11 +209,12 @@ async function boot() {
   app.sampleAsk = SAMPLE.ask;
   const old = { fields: { ...SAMPLE.fields } };
   app.job = Plan.start(SAMPLE.ask, [], old);
-  for (const f of SAMPLE.files) { await openOne(`f${app.serial++}`, f.name, sampleBytes(f)); if (!app.sample) return; }
+  for (const f of SAMPLE.files) { await openOne(`f${app.serial++}`, f.name, sampleBytes(f)); if (!app.sample) { app.booting = false; return; } }
   app.job = Plan.start(SAMPLE.ask, recs(), old);
   app.job.files = recs();
   await build();
   app.booting = false;
+  if (!app.sample) return;
   document.body.classList.add('is-ready');
 }
 boot();

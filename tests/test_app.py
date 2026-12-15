@@ -52,7 +52,7 @@ class App(unittest.TestCase):
     def own(self, page, ask, *files):
         """Put the sample away, type a request and add files."""
         page.click('[data-go=ask]')
-        page.click('[data-do=own]')
+        page.click('#start-own')
         page.fill('#ask-text', ask)
         page.click('#ask-read')
         if files:
@@ -205,7 +205,7 @@ class App(unittest.TestCase):
         page = self.open(url=host.as_uri())
         frame = page.frame_locator('iframe')
         frame.locator('body.is-ready').wait_for(timeout=60000)
-        frame.locator('[data-do=own]').click()
+        frame.locator('#start-own').click()
         frame.locator('#ask-text').fill('One PDF')
         frame.locator('#ask-read').click()
         frame.locator('#picker').set_input_files(str(SAMPLES / 'english-test-result.pdf'))

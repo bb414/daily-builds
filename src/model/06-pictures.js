@@ -196,18 +196,18 @@ const Pictures = (() => {
       return { first, count, weight: Float32Array.from(weight) };
     };
     const px = plan(W, w), py = plan(H, h), out = new Uint8Array(w * h * (grey ? 1 : 3));
-    const line = new Float32Array(W * c), row = new Float32Array(w * c), sum = new Float32Array(w * c);
+    const row = new Float32Array(w * c), sum = new Float32Array(w * c), weight = px.weight;
     let at = -1, wy = 0;
-    const load = (y) => {                                 // read one old row and squeeze it sideways
+    const load = (y) => {                                 // read one old row, squeezed sideways
       if (at === y) return;
       at = y;
-      let p = y * W * n;
-      if (c === 1) { for (let x = 0; x < W; x++, p += n) line[x] = n === 1 ? data[p] : data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114; }
-      else for (let x = 0, o = 0; x < W; x++, p += n) { line[o++] = data[p]; line[o++] = data[p + 1]; line[o++] = data[p + 2]; }
-      for (let x = 0, k = 0; x < w; x++) {
-        let r = 0, g = 0, b = 0;
-        for (let j = 0, q = px.first[x] * c; j < px.count[x]; j++, q += c, k++) { const f = px.weight[k]; r += line[q] * f; if (c === 3) { g += line[q + 1] * f; b += line[q + 2] * f; } }
-        row[x * c] = r; if (c === 3) { row[x * c + 1] = g; row[x * c + 2] = b; }
+      const start = y * W * n;
+      for (let x = 0, k = 0, o = 0; x < w; x++) {
+        let q = start + px.first[x] * n, r = 0, g = 0, b = 0;
+        const end = k + px.count[x];
+        if (n === 1) for (; k < end; k++) r += data[q++] * weight[k];
+        else for (; k < end; k++, q += n) { const f = weight[k]; r += data[q] * f; g += data[q + 1] * f; b += data[q + 2] * f; }
+        if (c === 3) { row[o++] = r; row[o++] = g; row[o++] = b; } else row[o++] = n === 1 ? r : r * 0.299 + g * 0.587 + b * 0.114;
       }
     };
     for (let y = 0, o = 0; y < h; y++) {

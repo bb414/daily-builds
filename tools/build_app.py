@@ -85,7 +85,9 @@ def first_paint(path):
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(path.as_uri())
         page.wait_for_selector('body.is-ready', timeout=90000)
+        page.evaluate("document.getElementById('strip').scrollLeft = 900")
         page.wait_for_function("document.querySelectorAll('#strip canvas').length >= document.querySelectorAll('#strip [data-final]').length")
+        page.evaluate("document.getElementById('strip').scrollLeft = 0")
         page.wait_for_timeout(400)
         if errors:
             raise SystemExit('The app reported an error while building: ' + errors[0])

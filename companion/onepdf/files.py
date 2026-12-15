@@ -692,6 +692,9 @@ def open_file(file_id, name, data, password=''):
     comments = sum(p['comments'] for p in rec['pages'])
     if comments:
         rec['notes'].append(f'{plural(comments, "comment or mark-up", "comments or mark-ups")} {"is" if comments == 1 else "are"} in this file and will show. Use --no-comments to leave them out.')
+    unseen = sum(p.pop('unseen') for p in rec['pages'])
+    if unseen:
+        rec['notes'].append(f'{plural(unseen, "comment or mark-up", "comments or mark-ups")} in this file {"was" if unseen == 1 else "were"} saved without a picture of {"itself" if unseen == 1 else "themselves"}, so {"it" if unseen == 1 else "they"} will not show in the pack.')
     unseen = [i for i, p in enumerate(rec['pages'], 1) if p.get('ask')]
     if unseen:
         rec['notes'].append(f'The scan on {pages_named(unseen)} could not be looked at closely, so check it is not blank or sideways.')
@@ -731,9 +734,10 @@ def about_page(doc, pg, picture):
     w, h = (h, w) if pg['rotate'] % 180 else (w, h)
     big = max(look['images'], key=lambda im: im['cover'], default=None)
     scan = bool(big and sum(im['cover'] for im in look['images']) > 0.5 and look['text'] < 40)
-    kinds = [str(get(a, '/Subtype', '')) for a in doc.annotations(pg)]
+    annots = [(a, str(get(a, '/Subtype', ''))) for a in doc.annotations(pg)]
+    kinds, marks = [k for _, k in annots], [bool(get(a, '/AP')) for a, k in annots if k and k not in ('/Link', '/Widget', '/Popup')]
     facts = {'w': w, 'h': h, 'clear': clear_space(look, pg), 'picture': picture, 'blank': False, 'turn': text_turn(look, pg['rotate']), 'scan': scan,
-             'comments': sum(1 for k in kinds if k and k not in ('/Link', '/Widget', '/Popup')), 'chars': look['text'], 'words': ''}
+             'comments': sum(marks), 'unseen': len(marks) - sum(marks), 'chars': look['text'], 'words': ''}
     if not (look['text'] or look['hidden'] or look['paints'] or look['images'] or kinds):
         facts['blank'] = True
     if (look['text'] or look['hidden']) and 'huge' not in look:

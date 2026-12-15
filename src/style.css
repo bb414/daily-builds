@@ -68,10 +68,9 @@ main{background:var(--sheet);margin-right:var(--rail);min-height:100vh;box-shado
 .strung{position:relative;margin:10px -56px 0;overflow:hidden}
 .strip{display:flex;gap:20px;align-items:flex-start;overflow-x:auto;padding:46px 90px 22px 56px;scrollbar-color:var(--ink) transparent;scrollbar-width:thin}
 .leaf{flex:none;margin:0;position:relative}
-.sheet{display:block;background:var(--paper);box-shadow:4px 6px 10px var(--shade);height:236px;min-width:150px;position:relative;cursor:zoom-in}
+.sheet{display:block;background:var(--paper);box-shadow:4px 6px 10px var(--shade);height:236px;position:relative;cursor:zoom-in}
 .sheet canvas,.sheet img{height:100%;width:100%;display:block}
-.leaf .sheet:not(:empty){min-width:0}
-figure.leaf .sheet{width:auto}.sheet.flat{height:190px}
+.sheet.flat{height:190px}
 figure.leaf .sheet::after{content:'';position:absolute;left:11px;top:11px;width:12px;height:12px;border-radius:50%;background:var(--sheet);box-shadow:inset 1.5px 2px 2px var(--shade)}
 .leaf figcaption,.leaf .cap{font-size:13px;margin-top:9px;max-width:190px;line-height:1.3;display:block}
 .leaf.blank{border:0;background:none;padding:0;cursor:pointer;text-align:left;margin-right:86px}
