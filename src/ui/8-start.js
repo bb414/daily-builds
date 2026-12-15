@@ -28,6 +28,12 @@ function paint() {
   paintActions();
 }
 
+// From a phrase in their request to the document it is about.
+function toItem(from) {
+  const i = app.job.items.findIndex((it) => it.from === from), s = app.job.sections.find((x) => x.item === i), el = s && document.querySelector(`[data-section="${s.id}"]`);
+  if (el) { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -12); }
+}
+
 function progress(p) {
   const words = { read: `Reading ${p.name}, page ${p.done} of ${p.of}`, shrink: `Squeezing picture ${p.done + 1} of ${p.of}`, draw: `Drawing page ${p.done + 1} of ${p.of}` }[p.step];
   if (p.of < 4 || app.booting) return;
@@ -36,7 +42,7 @@ function progress(p) {
 
 function offerAsks() {
   const recent = (recall().asks || []).map((a, i) => `<button type="button" class="word" data-recent="${i}">${esc(a.length > 46 ? `${a.slice(0, 44).trimEnd()}\u2026` : a)}</button>`);
-  $('presets').innerHTML = `${PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ')}${recent.length ? `<br>Used before: ${recent.join(', ')}` : ''}`;
+  $('presets').innerHTML = `${PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ')}${recent.length ? `<br>Used before: ${recent.join(', ')}` : ''}${Object.keys(recall()).length ? '<br><small>Your name, number and last few requests are remembered in this browser. <button type="button" class="word" data-do="forget">Forget them</button></small>' : ''}`;
 }
 
 function ownPack() {                                      // put the sample away and start clean
@@ -54,18 +60,43 @@ function ownPack() {                                      // put the sample away
 }
 
 function readAsk() {
-  const text = $('ask-text').value.trim() || EMPTY_ASK, fields = app.job ? app.job.fields : {};
-  if (app.hand && app.job) {                              // keep the pages where they were put
-    const fresh = Plan.start(text, recs(), { marks: app.job.marks, fields, size: app.job.size });
-    change('Read again. Your pages are where you left them.', (job) => { const had = job.items.length; Object.assign(job, { ask: text, rules: fresh.rules, items: fresh.items, marks: fresh.marks, size: { ...fresh.size, keep: job.size.keep }, name: fresh.name || job.name, split: fresh.split }); if (!had || job.items.length !== had) { job.sections = fresh.sections; job.aside = fresh.aside; job.said = fresh.said; app.hand = false; } else job.sections.forEach((s) => { if (s.item !== null && s.item < job.items.length) s.title = job.items[s.item].label; }); });
+  const text = $('ask-text').value.trim() || EMPTY_ASK, { job } = app, fields = job ? job.fields : {};
+  if (job && app.hand) {
+    const fresh = Plan.start(text, recs(), { marks: job.marks, fields, size: job.size });
+    change('Read again. Your pages are where you left them.', () => { Object.assign(job, { ask: text, rules: fresh.rules, marks: fresh.marks, size: { ...fresh.size, keep: job.size.keep }, split: fresh.split, name: app.typedName ? job.name : fresh.name || job.name }); carryOver(job, fresh); });
   } else { replan(text); app.job.fields = fields; refresh(); }
   keepAsk(text);
   showAsk(false);
 }
 
+// A changed request, after the pages were arranged by hand. Documents it still asks for keep their
+// pages and their place; new ones are filled from what is left; turns and cuts are never undone.
+function carryOver(job, fresh) {
+  const old = job.sections, labels = (items, list) => list.filter((s) => s.item !== null).map((s) => items[s.item] && items[s.item].label);
+  const was = new Map(old.filter((s) => s.item !== null && job.items[s.item]).map((s) => [job.items[s.item].label, s])), key = (p) => `${p.file}/${p.index}`, edits = new Map();
+  for (const p of old.flatMap((s) => s.pages)) if (p.file) edits.set(key(p), [...(edits.get(key(p)) || []), p]);
+  const kept = new Set(), sections = fresh.sections.map((s) => { const label = s.item !== null ? fresh.items[s.item].label : null, twin = was.get(label); if (!twin || kept.has(twin) || !twin.pages.length) return { ...s, mine: false }; kept.add(twin); return { ...twin, item: s.item, mine: true }; });
+  const placed = new Set(sections.filter((s) => s.mine).flatMap((s) => s.pages.map(key)));
+  for (const s of sections) if (!s.mine) { s.pages = s.pages.filter((p) => !placed.has(key(p))).flatMap((p) => edits.get(key(p)) || [p]); s.pages.forEach((p) => placed.add(key(p))); }
+  // Documents made by hand that the request says nothing about stay, after the ones it does.
+  for (const s of old) { if (kept.has(s)) continue; const left = s.pages.filter((p) => p.file === null || !placed.has(key(p))); if (left.length && left.some((p) => p.file)) { sections.push({ ...s, item: null, pages: left }); left.forEach((p) => placed.add(key(p))); } }
+  const same = labels(job.items, old).join('|') === labels(fresh.items, fresh.sections).join('|') || [...labels(job.items, old)].sort().join('|') === [...labels(fresh.items, fresh.sections)].sort().join('|');
+  if (same) sections.sort((a, b) => old.findIndex((s) => s.title === a.title) - old.findIndex((s) => s.title === b.title));
+  const aside = [...job.aside, ...fresh.aside].filter((p, i, all) => !placed.has(key(p)) && all.findIndex((q) => key(q) === key(p)) === i);
+  sections.forEach((s, i) => { s.id = `s${i + 1}`; delete s.mine; });
+  Object.assign(job, { items: fresh.items, sections, aside, said: fresh.said, serial: sections.length + 1 });
+  job.files = recs(); strays();
+}
+
 const DO = {
   pick: () => $('picker').click(),
-  own: ownPack,
+  own: (b) => {
+    if (!app.sample && app.order.length && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Clear this pack and start again?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Start a new pack'; }, 5000); return; }
+    delete b.dataset.sure; if (b.id === 'start-own') b.textContent = 'Start a new pack';
+    ownPack();
+  },
+  'see-bad': () => { const row = document.querySelector('.file.is-bad'); if (row) { row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); const i = row.querySelector('input'); if (i) i.focus({ preventScroll: true }); } },
+  forget: () => { try { localStorage.removeItem('one-pdf-please'); } catch (e) { /* nothing was kept */ } offerAsks(); toast('Forgotten. Nothing about you or your requests is kept in this browser.'); },
   undo,
   save: saveAll,
   unsave: () => { app.saved = null; paint(); },
@@ -78,11 +109,11 @@ const DO = {
   'as-email': asEmail,
   burst: (b) => change('Each page is its own document now.', (job) => { const i = job.sections.findIndex((s) => s.id === b.dataset.id), s = job.sections[i]; job.sections.splice(i, 1, ...s.pages.map((p, k) => ({ id: `s${job.serial++}`, title: `${s.title}, page ${k + 1}`, item: null, pages: [p] }))); }),
   'new-section': () => change('Empty document added at the end.', (job) => { job.sections.push({ id: `s${job.serial++}`, title: 'New document', item: null, pages: [], keep: true }); }),
-  'lens-move': () => { const spots = [[0.5, 0.34], [0.25, 0.14], [0.75, 0.14], [0.5, 0.6], [0.75, 0.8], [0.25, 0.8]], i = spots.findIndex(([x, y]) => x === cmp.x && y === cmp.y); [cmp.x, cmp.y] = spots[(i + 1) % spots.length]; paintSize(); },
+  'lens-move': () => { const spots = SPOTS_TO_SEE, i = spots.findIndex(([x, y]) => x === cmp.x && y === cmp.y); [cmp.x, cmp.y] = spots[(i + 1) % spots.length]; paintSize(); },
   'copy-note': async () => { const t = $('note'); try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); } toast('Note copied. Paste it into your email.'); },
   'as-pictures': asPictures,
   'as-text': asText,
-  'as-index': () => { save(`${app.result.files[0].name.replace(/\.pdf$/, '')} contents.csv`, Core.utf8(Give.index(app.job, Plan.layout(app.job))), 'text/csv'); toast('List saved as a CSV.'); },
+  'as-index': async () => { if (!await upToDate()) return; save(`${app.result.files[0].name.replace(/\.pdf$/, '')} contents.csv`, Core.utf8(Give.index(app.job, sets())), 'text/csv'); toast('List saved as a CSV.'); },
   'keep-pack': () => { save(`${Plan.fileName(app.job.name, app.job.fields, app.today).name.replace(/\.pdf$/, '')} (unfinished pack).zip`, packFile(), 'application/zip'); toast('Pack saved. Drop that zip on this page to carry on.'); },
 };
 
@@ -93,9 +124,10 @@ function listen() {
     for (const d of document.querySelectorAll('details.more[open]')) if (!d.contains(e.target)) d.open = false;
     if (!b) return;
     const d = b.dataset;
-    if (d.go) go(d.go, true);
+    if (d.place) { const pages = app.job.aside.filter((p) => p.file === d.place); moveTo(pages, d.to, -1); }
+    else if (d.go) { go(d.go, true); if (d.item) toItem(Number(d.item)); }
     else if (d.do && DO[d.do]) DO[d.do](b);
-    else if (d.act) act(d.act);
+    else if (d.act) { for (const x of document.querySelectorAll('details.more[open]')) x.open = false; act(d.act); }
     else if (d.remove) removeFile(d.remove);
     else if (d.shift) shiftSection(d.shift, Number(d.by));
     else if (d.cmp) { cmp.pic = Number(d.cmp); paintSize(); }
@@ -147,7 +179,7 @@ function listen() {
     if (e.target.id === 'lens' && /^Arrow(?:Left|Right)$/.test(e.key)) { e.preventDefault(); setSplit(cmp.split + (e.key === 'ArrowLeft' ? -4 : 4)); return; }
     if (app.view !== 'pages' || !app.picked.size) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); act('out'); }
-    if (e.key === 'Escape') act('none');
+    if (e.key === 'Escape') { const open = document.querySelector('details.more[open]'); if (open) { open.open = false; open.querySelector('summary').focus(); } else act('none'); }
     if (e.key === 'r') act(e.shiftKey ? 'left' : 'right');
     if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); act('back'); }
     if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); act('on'); }
@@ -162,7 +194,8 @@ function listen() {
   document.addEventListener('dragover', (e) => { if (carries(e)) e.preventDefault(); });
   document.addEventListener('drop', async (e) => { if (!carries(e)) return; e.preventDefault(); depth = 0; $('dropping').classList.remove('on'); addFiles(await dropped(e.dataTransfer)); });
   let wide = window.innerWidth;
-  window.addEventListener('resize', () => { if (window.innerWidth === wide) return; wide = window.innerWidth; drawString(); if (app.view === 'marks') paintProof(); if (app.view === 'size') { cmp.key = ''; paintSize(); } });
+  window.addEventListener('beforeunload', (e) => { if (!app.sample && app.order.length && !app.saved) e.preventDefault(); });
+  window.addEventListener('resize', () => { if (window.innerWidth === wide) return; wide = window.innerWidth; drawString(); tuck(); if (app.view === 'marks') paintProof(); if (app.view === 'size') { cmp.key = ''; paintSize(); } });
 }
 
 async function dropped(dt) {                              // a dropped folder gives up everything in it

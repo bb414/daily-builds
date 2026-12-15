@@ -64,11 +64,11 @@ const Give = (() => {
   const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const csv = (rows) => `﻿${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 
-  // What is where, for your own records.
-  function index(job, lay) {
-    const rows = [['Page', 'Document', 'From file', 'Page in that file', 'Turned']];
+  // What is where, for your own records. sets: one { name, pages, start } for each finished file.
+  function index(job, sets) {
+    const many = sets.length > 1, rows = [[...(many ? ['Saved in'] : []), 'Page', 'Document', 'From file', 'Page in that file', 'Turned']];
     const name = (id) => (job.files.find((f) => f.id === id) || {}).name || '', title = (id) => (job.sections.find((s) => s.id === id) || {}).title || '';
-    lay.pages.forEach((p, i) => rows.push([job.marks.numbers.start + i, p.kind === 'contents' ? 'Contents' : title(p.section), p.kind === 'page' ? name(p.file) : `(${{ contents: 'contents page', title: 'title sheet', blank: 'blank page' }[p.kind]})`, p.kind === 'page' ? p.index + 1 : '', p.kind === 'page' && p.turn ? `${p.turn} degrees` : '']));
+    for (const { name: file, pages, start } of sets) pages.forEach((p, i) => rows.push([...(many ? [file] : []), start + i, p.kind === 'contents' ? 'Contents' : title(p.section), p.kind === 'page' ? name(p.file) : `(${{ contents: 'contents page', title: 'title sheet', blank: 'blank page' }[p.kind]})`, p.kind === 'page' ? p.index + 1 : '', p.kind === 'page' && p.turn ? `${p.turn} degrees` : '']));
     return csv(rows);
   }
 
@@ -77,7 +77,7 @@ const Give = (() => {
     const f = result.files, many = f.length > 1, pages = f.reduce((n, x) => n + x.pages, 0);
     const lines = ['Hello,', '', many ? `Please find attached the documents you asked for, as ${f.length} PDFs:` : `Please find attached the documents you asked for, as one PDF (${f[0].name}, ${Core.plural(pages, 'page')}, ${Core.size(f[0].bytes)}):`, ''];
     if (many) f.forEach((x, i) => lines.push(`${i + 1}. ${x.name} (${Core.plural(x.pages, 'page')})`));
-    else job.sections.filter((s) => s.pages.length).forEach((s, i) => lines.push(`${i + 1}. ${s.title}, ${Core.range(...found[s.id])}`));
+    else job.sections.filter((s) => s.pages.length && found[s.id]).forEach((s, i) => lines.push(`${i + 1}. ${s.title}, ${Core.range(...found[s.id])}`));
     const missing = job.items.filter((it, i) => !it.optional && !job.sections.some((s) => s.item === i && s.pages.length));
     if (missing.length) lines.push('', `Still to come: ${Core.listOf(missing.map((m) => m.label))}.`);
     lines.push('', 'Please let me know if anything is missing or hard to read.', '', 'Kind regards,', [job.fields.firstname, job.fields.surname].filter(Boolean).join(' '));
@@ -89,7 +89,10 @@ const Give = (() => {
     const b64 = (bytes) => { let out = ''; for (let i = 0; i < bytes.length; i += 57 * 600) out += btoa(Core.str(bytes, i, Math.min(bytes.length, i + 57 * 600))).replace(/.{76}/g, '$&\r\n').trimEnd() + '\r\n'; return out; };
     const head = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${btoa(Core.str(Core.utf8(s)))}?=`), plain = (s) => s.replace(/[\r\n]+/g, ' ');
     const parts = [`X-Unsent: 1\r\n${to ? `To: ${plain(to)}\r\n` : ''}Subject: ${head(plain(subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(Core.utf8(body.replace(/\n/g, '\r\n')))}`];
-    for (const f of files) parts.push(`--${boundary}\r\nContent-Type: application/pdf; name="${f.name}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${f.name}"\r\n\r\n${b64(f.bytes)}`);
+    for (const f of files) {                              // names outside plain Latin letters need spelling out
+      const latin = /^[\x20-\x7e]*$/.test(f.name) ? f.name.replace(/["\\]/g, '') : 'attachment.pdf', full = latin === f.name ? '' : `; filename*=UTF-8''${encodeURIComponent(f.name)}`;
+      parts.push(`--${boundary}\r\nContent-Type: application/pdf; name="${latin}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${latin}"${full}\r\n\r\n${b64(f.bytes)}`);
+    }
     return Core.bin(`${parts.join('')}--${boundary}--\r\n`);
   }
 

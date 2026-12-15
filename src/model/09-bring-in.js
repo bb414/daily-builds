@@ -72,15 +72,15 @@ const BringIn = (() => {
   // EXIF's eight orientations: an optional mirror, then a clockwise turn.
   const TURN = { 1: [0, 0], 2: [1, 0], 3: [0, 180], 4: [1, 180], 5: [1, 270], 6: [0, 90], 7: [1, 90], 8: [0, 270] };
 
-  function sheet(out, strips, w, h, orientation, dpi) {   // one page showing one picture, A4 at most
-    const [mirror, turn] = TURN[orientation] || TURN[1], long = Math.max(w, h), short = Math.min(w, h);
+  function sheet(out, strips, w, h, orientation, dpi, tall = 1) {    // tall: faxes have flat dots, so their rows are stretched   // one page showing one picture, A4 at most
+    const [mirror, turn] = TURN[orientation] || TURN[1], long = Math.max(w, h * tall), short = Math.min(w, h * tall);
     let k = Math.min(841.89 / long, 595.28 / short);
     if (dpi >= 100 && 72 / dpi < k) k = 72 / dpi;         // a scanner that says how big the paper was
-    const W = Core.round(w * k, 2), H = Core.round(h * k, 2), xo = new Map();
+    const W = Core.round(w * k, 2), H = Core.round(h * k * tall, 2), xo = new Map();
     let s = mirror ? `q -1 0 0 1 ${W} 0 cm\n` : 'q\n';
     strips.forEach((st, i) => {
       xo.set(`P${i}`, st.ref);
-      s += `q ${formatNumber(W)} 0 0 ${formatNumber(st.h * k)} 0 ${formatNumber(H - (st.y + st.h) * k)} cm /P${i} Do Q\n`;
+      s += `q ${formatNumber(W)} 0 0 ${formatNumber(st.h * k * tall)} 0 ${formatNumber(H - (st.y + st.h) * k * tall)} cm /P${i} Do Q\n`;
     });
     const page = new Map([['Type', N('Page')], ['MediaBox', [0, 0, W, H]], ['Resources', new Map([['XObject', xo]])], ['Contents', out.add(new Stream(new Map(), Core.bin(`${s}Q\n`)))]]);
     if (turn) page.set('Rotate', turn);
@@ -154,12 +154,15 @@ const BringIn = (() => {
     const raw = unpredict(inflate(Core.concat(idat)), new Map([['Predictor', 15], ['Colors', n], ['BitsPerComponent', bits], ['Columns', w]]));
     const row = (w * n * bits + 7) >> 3, out = new Uint8Array(w * h * 4), max = (1 << Math.min(bits, 8)) - 1;
     const at = (y, i) => (bits === 8 ? raw[y * row + i] : bits === 16 ? raw[y * row + i * 2] : (raw[y * row + ((i * bits) >> 3)] >> (8 - bits - ((i * bits) & 7))) & max);
+    const key = clear && type === 0 ? [(clear[0] << 8) | clear[1]] : clear && type === 2 ? [0, 2, 4].map((k) => (clear[k] << 8) | clear[k + 1]) : null;   // one colour that stands for "see-through"
+    const full = (y, i) => (bits === 16 ? (raw[y * row + i * 2] << 8) | raw[y * row + i * 2 + 1] : at(y, i));
     let coloured = false;
     for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) {
       let r, g, bl, a = 255;
       if (type === 3) { const i = at(y, x); r = palette[i * 3]; g = palette[i * 3 + 1]; bl = palette[i * 3 + 2]; if (clear && i < clear.length) a = clear[i]; }
       else if (n <= 2) { r = g = bl = bits < 8 ? at(y, x * n) * 255 / max : at(y, x * n); if (n === 2) a = at(y, x * 2 + 1); }
       else { r = at(y, x * n); g = at(y, x * n + 1); bl = at(y, x * n + 2); if (n === 4) a = at(y, x * 4 + 3); }
+      if (key && key.every((v, c) => v === full(y, x * n + c))) a = 0;
       if (r !== g || g !== bl) coloured = true;
       out[o] = r; out[o + 1] = g; out[o + 2] = bl; out[o + 3] = a;
     }
@@ -212,6 +215,11 @@ const BringIn = (() => {
         if (get(317, 1) === 2) data = unpredict(data, new Map([['Predictor', 2], ['Colors', spp], ['BitsPerComponent', bits], ['Columns', w]]));
         data = data.slice(0, row * sh);
         if (photo === 0) data = data.map((x) => 255 - x);
+        if (spp === 4 && photo !== 5) {                   // red, green, blue and a see-through channel nobody needs on paper
+          const rgb = new Uint8Array(w * sh * 3);
+          for (let p = 0, o = 0; o < rgb.length; p += 4) { rgb[o++] = data[p]; rgb[o++] = data[p + 1]; rgb[o++] = data[p + 2]; }
+          data = rgb; d.set('ColorSpace', N('DeviceRGB'));
+        }
         if (photo === 3 && tags.has(320)) {
           const map = tags.get(320), k = map.length / 3, pal = new Uint8Array(k * 3);
           for (let c = 0; c < k; c++) for (let j = 0; j < 3; j++) pal[c * 3 + j] = map[j * k + c] >> 8;
@@ -232,7 +240,7 @@ const BringIn = (() => {
       if (strips.some((s) => !s || !s.ref)) skipped.push(pages.length + skipped.length + 1);
       else {
         const per = get(296, 2) === 3 ? 2.54 : 1;
-        pages.push(sheet(out, strips, w, h, get(274, 1), Math.round(get(282, 0) * per)));
+        pages.push(sheet(out, strips, w, h, get(274, 1), Math.round(get(282, 0) * per), get(282, 0) > 0 && get(283, 0) > 0 ? Math.max(0.25, Math.min(4, get(282, 0) / get(283, 0))) : 1));
       }
       ifd = u32(ifd + 2 + n * 12);
     }
@@ -241,6 +249,7 @@ const BringIn = (() => {
   }
 
   // Plain text keeps its own line breaks and its indents.
+  // Returns { pdf, notes }.
   const textPdf = (text, faces) => Setter.lay(text.replace(/\t/g, '    ').replace(/\f/g, '').split('\n').map((line) => ({ runs: line.trim() ? [{ text: line.trim() }] : [], size: 10.5, indent: Math.min(160, (line.length - line.trimStart().length) * 4) })), faces);
 
   return { kindOf, jpegPdf, pixelsPdf, packPixels, readPng, tiffPdf, textPdf, plainJpeg, imageDict, finish };

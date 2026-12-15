@@ -29,11 +29,11 @@ const Plan = (() => {
     const has = (k) => rules.find((r) => r.kind === k && r.value), n = has('numbers'), h = has('header');
     const marks = {
       numbers: { on: Boolean(n), pos: (n && n.corner) || 'bottom-centre', style: n && n.style ? 'of' : 'plain', start: 1 },
-      header: { on: Boolean(h), text: '', pos: n && n.corner === 'top-right' ? 'top-left' : 'top-right' },
+      header: { on: Boolean(h), text: (h && h.given) || '', pos: n && n.corner === 'top-right' ? 'top-left' : 'top-right' },
       labels: { on: Boolean(has('labels')), word: '', kind: 'A', ...((has('labels') || {}).value || {}) },
       contents: Boolean(has('contents')), titles: Boolean(has('titles')), bookmarks: true, paper: (has('paper') || {}).value || 'keep', comments: 'keep',
     };
-    if (old) { marks.header.text = old.header ? old.header.text : ''; if (!h && old.header && old.header.on) marks.header = { ...old.header }; }
+    if (old) { marks.header.text = (old.header && old.header.text) || marks.header.text; if (!h && old.header && old.header.on) marks.header = { ...old.header }; }
     return marks;
   }
 
@@ -76,7 +76,10 @@ const Plan = (() => {
       items.forEach((it, i) => {
         const list = byName(m.items[i]).sort((a, b) => natural(a.name, b.name)), pages = list.flatMap((f) => pagesOf(f));
         for (const [id, r] of runs) for (const x of r) if (x.item === i) pages.push(...pagesOf(files.find((f) => f.id === id), x.pages));
-        job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
+        // "Appendices" in three files are three appendices, each with its own label and bookmark.
+        const each = list.length > 1 && it.n === 1 && Ask.typesIn(` ${Ask.plain(it.label)} `).appendix;
+        if (each) for (const f of list) job.sections.push({ id: `s${serial++}`, title: titleOf(f), item: i, pages: pages.filter((p) => p.file === f.id) });
+        else job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
       });
       for (const [id, r] of runs) {
         const f = files.find((x) => x.id === id), say = r.filter((x) => x.item !== undefined).map((x) => `${Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1)} as ${items[x.item].label}`);
@@ -163,10 +166,10 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     const mark = (size) => stamps(marks, size, marks.numbers.style === 'each' ? (inside ? `${short}${inside}` : '') : numberText(marks, start + pages.length, total), header);
     for (let i = 0; i < contentsPages; i++) pages.push({ kind: 'contents', section: null, size: paper.slice(), stamps: mark(paper), links: [] });
     const rows = [];
-    const all = job.sections.filter((s) => s.pages.length);
+    const all = job.sections.filter((s) => s.pages.length), named = marks.labels.on ? labelled(job) : [];
     sections.forEach((s) => {
-      const i = all.indexOf(s), first = pages.length, tag = marks.labels.on ? labelText(marks, i) : '';
-      short = marks.labels.on ? letter(marks, i) : `${i + 1}.`; inside = 0;
+      const i = all.indexOf(s), n = named.indexOf(s), first = pages.length, tag = n >= 0 ? labelText(marks, n) : '';
+      short = n >= 0 ? letter(marks, n) : `${i + 1}.`; inside = 0;
       if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, tag || `${i + 1}`, s.title)], links: [] });
       for (const p of s.pages) {
         inside++;
@@ -177,7 +180,7 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
         if (opens && tag) page.stamps.push(labelStamp(marks, at.size, tag));
         pages.push(page);
       }
-      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: marks.labels.on ? letter(marks, i) : `${i + 1}` });
+      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: n >= 0 ? letter(marks, n) : marks.labels.on ? '' : `${i + 1}` });
       outline.push({ title: tag ? `${tag}: ${s.title}` : s.title, page: first, files: [...new Set(s.pages.filter((p) => p.file).map((p) => p.file))] });
     });
     if (wants) rows.forEach((row, i) => {
@@ -188,6 +191,15 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     });
     if (wants) outline.unshift({ title: 'Contents', page: 0, files: [] });
     return { pages, outline: marks.bookmarks ? outline : [], labels: start !== 1 ? [{ from: 0, style: 'D', start }] : [], rows, total };
+  }
+
+  // "Appendices lettered A, B, C" does not mean the cover sheet. `plain` on a section is the
+  // person's own choice; without one, label the appendices if the request names them, and
+  // otherwise everything but cover sheets and the work itself.
+  function labelled(job) {
+    const list = job.sections.filter((s) => s.pages.length), kinds = list.map((s) => Object.keys(Ask.typesIn(` ${Ask.plain(s.title)} `)));
+    const from = job.marks.labels.word === 'Appendix' || job.marks.labels.word === 'Annex' ? kinds.findIndex((k) => k.includes('appendix')) : -1;
+    return list.filter((s, i) => (s.plain !== undefined ? !s.plain : from >= 0 ? i >= from : !kinds[i].includes('cover-sheet') && !(kinds[i].includes('report') && list.length > 1)));
   }
 
   // "Appendix B" in a free top corner of the page a document opens on.
@@ -224,8 +236,9 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
       if (!f && !inner && word && word.includes(' ')) { const [a, b] = word.split(' '); out.push(...nameParts(a), { text: ' ' }, ...nameParts(b)); continue; }
       if (f) out.push({ field: f[0], label: f[0] === 'id' ? sayLabel(word) : f[2], as: word }); else out.push({ text: inner || m[4] || m[5] || m[0] });
     }
-    return out;
+    return joinUp(out.reduce((list, p) => { const last = list[list.length - 1]; if (p.text !== undefined && last && last.text !== undefined) last.text += p.text; else list.push(p); return list; }, []));
   }
+  const joinUp = (parts) => parts.map((p, i) => (p.text && /^ *(?:and|&|,) *$/i.test(p.text) && i && parts[i - 1].field && parts[i + 1] && parts[i + 1].field ? { text: ' ' } : p));
   const sayLabel = (w) => { const s = w.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
 
   // File names travel badly with accents and punctuation, so both are flattened.
@@ -263,33 +276,38 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     const { rules, marks } = job, out = [], files = result.files, total = files.reduce((n, f) => n + f.pages, 0);
     const pagesIn = (s) => s.pages.length, biggest = Math.max(0, ...files.map((f) => f.bytes)), all = files.reduce((n, f) => n + f.bytes, 0);
     const put = (rule, state, short, says, view) => out.push({ kind: rule.kind, from: rule.from, to: rule.to, quote: rule.quote, state, short, says, view });
-    const many = files.length > 1;
+    const many = files.length > 1, apart = many && job.split === 'sections';   // separate files share no contents page and no running numbers
     for (const r of rules) {
       if (r.kind === 'single') put(r, many ? 'broken' : 'met', many ? `${files.length} files` : `${Core.plural(total, 'page')}, one file`, many ? `You have chosen to save ${files.length} files. They asked for one.` : `Everything is in one file of ${Core.plural(total, 'page')}.`, 'give');
       else if (r.kind === 'separate') put(r, many || job.sections.filter(pagesIn).length < 2 ? 'met' : 'broken', many ? `${files.length} files` : 'one file', many ? `${files.length} separate files, one for each document.` : 'You have chosen one file. They asked for separate ones.', 'give');
       else if (r.kind === 'size') {
         const v = r.per === 'total' ? all : biggest, ok = v <= r.value;
         put(r, ok ? 'met' : 'broken', Core.size(v), ok ? `${many && r.per !== 'total' ? 'The largest file is' : 'It comes to'} ${Core.size(v)}. The limit is ${Core.size(r.value)}.` : `It comes to ${Core.size(v)}, which is ${Core.size(v - r.value)} over their limit.`, 'size');
-      } else if (r.kind === 'pages') put(r, total <= r.value ? 'met' : 'broken', Core.plural(total, 'page'), total <= r.value ? `${Core.plural(total, 'page')}. The most they will take is ${r.value}.` : `${total} pages is ${total - r.value} too many.`, 'pages');
+      } else if (r.kind === 'pages') {
+        const n = r.per === 'file' || apart ? Math.max(0, ...files.map((f) => f.pages)) : total, long = n !== total ? 'The longest file is ' : '';
+        put(r, n <= r.value ? 'met' : 'broken', Core.plural(n, 'page'), n <= r.value ? `${long}${Core.plural(n, 'page')}. The most they will take is ${r.value}.` : `${long}${n} pages, which is ${n - r.value} too many.`, 'pages');
+      }
       else if (r.kind === 'paper') {
         const [a, b] = PAPER[r.value], odd = files.flatMap((f) => f.sizes).filter(([w, h]) => !(near(w, a) && near(h, b)) && !(near(w, b) && near(h, a))).length;
         put(r, odd ? 'broken' : 'met', odd ? `${odd} not ${r.value}` : `all ${r.value}`, odd ? `${Core.plural(odd, 'page is', 'pages are')} another size. Choose ${r.value} under Numbers to fit them.` : `Every page is ${r.value}.`, 'marks');
       } else if (r.kind === 'numbers') {
-        const ok = r.value === marks.numbers.on, last = marks.numbers.start + total - 1;
-        put(r, ok ? 'met' : 'broken', r.value ? (ok ? `${marks.numbers.start} to ${last}` : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `${marks.numbers.style === 'each' ? 'Each document is numbered on its own' : `Numbered ${marks.numbers.start} to ${last}`}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : 'Page numbers are switched the other way from what they asked.', 'marks');
-      } else if (r.kind === 'labels') { const n = job.sections.filter(pagesIn).length; put(r, marks.labels.on ? 'met' : 'broken', marks.labels.on ? (n > 1 ? `${labelText(marks, 0)} to ${letter(marks, n - 1)}` : labelText(marks, 0)) : 'not labelled', marks.labels.on ? `Each document opens with its label, starting with ${labelText(marks, 0)}.` : 'Labels are switched off under Numbers.', 'marks'); }
+        const moved = r.value && r.corner && marks.numbers.on && marks.numbers.pos !== r.corner, ok = r.value === marks.numbers.on && !moved, last = marks.numbers.start + total - 1;
+        put(r, ok ? 'met' : 'broken', moved ? `${marks.numbers.pos.replace('-', ' ')}` : r.value ? (ok ? (apart ? 'each file' : `${marks.numbers.start} to ${last}`) : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `${apart ? `Each file is numbered from ${marks.numbers.start}` : marks.numbers.style === 'each' ? 'Each document is numbered on its own' : `Numbered ${marks.numbers.start} to ${last}`}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : moved ? `The numbers are ${marks.numbers.pos.replace('-', ' ')}. They asked for ${r.corner.replace('-', ' ')}.` : 'Page numbers are switched the other way from what they asked.', 'marks');
+      } else if (apart && (r.kind === 'contents' || r.kind === 'titles')) put(r, 'broken', 'separate files', `Separate files have no ${r.kind === 'contents' ? 'contents page' : 'title sheets'}. Choose one PDF under Hand in to get ${r.kind === 'contents' ? 'it' : 'them'}.`, 'give');
+      else if (r.kind === 'labels') { const n = labelled(job).length; put(r, marks.labels.on && n ? 'met' : 'broken', marks.labels.on && n ? (n > 1 ? `${labelText(marks, 0)} to ${letter(marks, n - 1)}` : labelText(marks, 0)) : 'not labelled', marks.labels.on && n ? `${Core.listOf(labelled(job).slice(0, 8).map((s, i) => `${s.title} is ${labelText(marks, i)}`))}.` : marks.labels.on ? 'No document has been picked to carry a label. Pick them under Numbers.' : 'Labels are switched off under Numbers.', 'marks'); }
       else if (r.kind === 'itempages') { const s = job.sections.find((x) => x.item === r.item), n = s ? s.pages.length : 0, ok = n <= r.value; put(r, ok ? 'met' : 'broken', Core.plural(n, 'page'), ok ? `${job.items[r.item].label} is ${Core.plural(n, 'page')}.` : `${job.items[r.item].label} is ${n} pages and they will take ${r.value}.`, 'pages'); }
       else if (r.kind === 'contents') put(r, marks.contents ? 'met' : 'broken', marks.contents ? 'page 1' : 'none', marks.contents ? 'A contents page comes first, and its lines are links.' : 'There is no contents page. Switch it on under Numbers.', 'marks');
       else if (r.kind === 'bookmarks') put(r, marks.bookmarks ? 'met' : 'broken', marks.bookmarks ? Core.plural(job.sections.filter(pagesIn).length, 'bookmark') : 'none', marks.bookmarks ? 'Each document has a bookmark.' : 'Bookmarks are switched off.', 'marks');
       else if (r.kind === 'titles') put(r, marks.titles ? 'met' : 'broken', marks.titles ? 'added' : 'none', marks.titles ? 'A title sheet comes before each document.' : 'Title sheets are switched off.', 'marks');
-      else if (r.kind === 'header') { const ok = marks.header.on && marks.header.text.trim(); put(r, ok ? 'met' : 'broken', ok ? marks.header.text.trim() : 'fill it in', ok ? `"${marks.header.text.trim()}" is printed on every page.` : `Type your ${r.value} under Numbers and it goes on every page.`, 'marks'); }
+      else if (r.kind === 'header') { const text = marks.header.text.trim(), odd = (result.lost || []).filter((c) => text.includes(c)), ok = marks.header.on && text && !odd.length; put(r, ok ? 'met' : 'broken', ok ? text : odd.length ? 'cannot print it' : 'fill it in', odd.length && marks.header.on ? `The tool has no typeface for ${Core.listOf(odd.slice(0, 5))}, so this line would print with question marks.` : ok ? `"${text}" is printed on every page.` : `Type your ${r.value} under Numbers and it goes on every page.`, 'marks'); }
       else if (r.kind === 'anonymous') {
         const hits = result.nameHits;
         if (hits === null) put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give');
+        else if (result.nameOwn) put(r, 'broken', 'in your labels', `Your name is in ${result.nameOwn}, which goes into the file. Change it and it is gone.`, 'marks');
         else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on ${hits.length === 1 ? 'page' : 'pages'} ${Core.listOf(hits.map(String))}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
       } else if (r.kind === 'open') put(r, 'met', 'no password', 'The finished file opens without a password.', 'give');
-      else if (r.kind === 'grey') put(r, result.grey ? 'met' : 'you', result.grey ? 'no colour' : 'has colour', result.grey ? 'Every picture is stored in greys.' : 'Some pages still have colour in them. Choose greys under Size.', 'size');
-      else if (r.kind === 'colour') put(r, result.mono ? 'broken' : 'met', result.mono ? 'black and white' : 'colour kept', result.mono ? 'Scans are being made black and white. Switch that off under Size.' : 'Pages scanned in colour stay in colour.', 'size');
+      else if (r.kind === 'grey') put(r, result.grey && !result.inColour ? 'met' : 'you', result.grey && !result.inColour ? 'no colour' : result.grey ? 'some coloured print' : 'has colour', result.grey && result.inColour ? 'Every picture is in greys, but some typed words or drawings are in colour and stay that way. Print it in greys to a new PDF if that matters.' : result.grey ? 'Every picture is stored in greys.' : 'Some pages still have colour in them. Choose greys under Size.', 'size');
+      else if (r.kind === 'colour') put(r, result.mono || job.size.grey ? 'broken' : 'met', result.mono ? 'black and white' : job.size.grey ? 'no colour' : 'colour kept', result.mono || job.size.grey ? `Scans are being made ${result.mono ? 'black and white' : 'grey'}. Switch that off under Size.` : 'Pages scanned in colour stay in colour.', 'size');
       else if (r.kind === 'dpi') { const ok = !result.dpi || result.dpi >= r.value * 0.95; put(r, ok ? 'met' : 'broken', result.dpi ? `${result.dpi} dpi` : 'no scans', ok ? (result.dpi ? `The coarsest scan is ${result.dpi} dpi.` : 'There are no scans, so print is sharp at any size.') : `At least one scan is down to ${result.dpi} dpi. Raise it under Size, or scan it again.`, 'size'); }
       else if (r.kind === 'pdfa') put(r, 'broken', 'not PDF/A', 'PDF/A is an archive format this tool does not make. Open the finished file in LibreOffice Draw or Acrobat and export it as PDF/A.', 'give');
       else if (r.kind === 'other-format') put(r, 'you', 'this makes PDFs', `They may want ${r.quote}, and this tool only makes PDFs. Check before you send it.`, 'give');
@@ -297,8 +315,8 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
       else if (r.kind === 'yours') put(r, 'you', { deadline: 'yours to meet' }[r.value] || 'for you to check', YOURS[r.value] || 'Only you can check this.', r.value === 'deadline' ? '' : 'pages');
     }
     job.items.forEach((it, i) => {
-      const s = job.sections.find((x) => x.item === i), n = s ? s.pages.length : 0, range = s && result.found ? result.found[s.id] : null;
-      const sources = s ? new Set(s.pages.map((p) => p.file)).size : 0, rule = { kind: 'item', from: it.from, to: it.to, quote: it.label };
+      const mine = job.sections.filter((x) => x.item === i), n = mine.reduce((t, s) => t + s.pages.length, 0), spans = mine.map((s) => (result.found || {})[s.id]).filter(Boolean);
+      const range = spans.length ? [Math.min(...spans.map((x) => x[0])), Math.max(...spans.map((x) => x[1]))] : null, sources = new Set(mine.flatMap((s) => s.pages.map((p) => p.file))).size, rule = { kind: 'item', from: it.from, to: it.to, quote: it.label };
       const where = range ? Core.range(...range) : Core.plural(n, 'page');
       if (!n) put(rule, it.optional ? 'you' : 'broken', it.optional ? 'none, optional' : 'missing', it.optional ? `No ${it.label}. They said it is optional.` : `Nothing here for ${it.label} yet.`, 'pages');
       else if (it.max && n > it.max * it.n) put(rule, 'broken', `${n} pages, not ${it.max}`, `${it.label} is ${n} pages and they will take ${it.max}.`, 'pages');
@@ -331,5 +349,5 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     return out;
   }
 
-  return { start, sort, layout, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
+  return { start, sort, layout, labelled, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
 })();

@@ -98,7 +98,11 @@ const drawing = (async () => {
   document.head.append(s);
   const lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
   lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([unpackText('b-pdfworker')], { type: 'text/javascript' }));
-  return { lib, worker: new lib.PDFWorker({ name: 'draw' }) };
+  // Started here rather than by pdf.js, which will not start one for a page opened from a folder
+  // and would quietly do all its work in the page instead.
+  let port = null;
+  try { port = new Worker(lib.GlobalWorkerOptions.workerSrc); } catch (e) { /* pdf.js falls back by itself */ }
+  return { lib, worker: new lib.PDFWorker({ port, verbosity: 0 }) };
 })();
 
 const openForDrawing = async (bytes) => { const { lib, worker } = await drawing; return lib.getDocument({ data: bytes.slice(), worker, isEvalSupported: false, verbosity: 0 }).promise; };

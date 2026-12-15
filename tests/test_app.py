@@ -75,7 +75,7 @@ class App(unittest.TestCase):
     def test_the_first_screen_shows_the_finished_sample(self):
         page = self.ready()
         self.assertEqual(page.inner_text('#n-ask'), '11 of 11 met')
-        self.assertIn('Everything they asked for is met', page.inner_text('#verdict'))
+        self.assertIn('Everything highlighted is met', page.inner_text('#verdict'))
         self.assertEqual(page.locator('#strip figure').count(), 8)
         self.assertIn('the only gap', page.inner_text('#files'))
 
@@ -198,6 +198,66 @@ class App(unittest.TestCase):
         self.assertTrue(all('Candidate 4417' in t for t in text))
         self.assertIn('Appendix B', text[2])
         self.assertTrue(text[2].rstrip().endswith('Appendix B') or 'B1' in text[2])
+
+    def test_saving_straight_after_a_change_saves_the_change(self):
+        page = self.ready()
+        self.own(page, 'One PDF', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'english-test-result.pdf')
+        page.click('[data-go=pages]')
+        page.click('[data-tile="s1:0"]')
+        page.click('[data-act=out]')
+        page.click('[data-go=give]')
+        self.assertEqual(len(PdfReader(self.saved(page, '#v-give [data-do=save]')).pages), 2)
+        self.assertIn('2 pages', page.inner_text('.saved'))
+
+    def test_a_changed_request_keeps_what_was_done_by_hand(self):
+        page = self.ready()
+        self.own(page, 'One PDF. We need: your CV and your passport.', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'IMG_5521.JPG', AWKWARD / 'Open book.jpg')
+        page.click('[data-go=pages]')
+        page.click('[data-tile="s1:1"]')
+        page.click('[data-act=right]')
+        page.click('[data-place] >> text=Open book.jpg')
+        self.settle(page)
+        page.click('[data-go=ask]')
+        page.click('[data-do=edit-ask]')
+        page.fill('#ask-text', 'One PDF. We need: your CV, a utility bill and your passport.')
+        page.click('#ask-read')
+        self.settle(page)
+        page.click('[data-go=pages]')
+        self.assertEqual([n.input_value() for n in page.locator('.g-name').all()], ['CV', 'Utility bill', 'Passport'])
+        self.assertEqual([page.locator(f'[data-lane="s{i}"] .tile').count() for i in (1, 2, 3)], [2, 0, 1])
+        self.assertEqual(page.locator('[data-tile="s1:1"] .paper').get_attribute('data-turn'), '90')
+
+    def test_removing_a_file_can_be_undone(self):
+        page = self.ready()
+        self.own(page, 'One PDF', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'english-test-result.pdf')
+        page.click('[data-remove] >> nth=0')
+        self.settle(page)
+        self.assertEqual(page.inner_text('#n-pages'), '1 in')
+        page.click('[data-do=undo]')
+        self.settle(page)
+        self.assertEqual(page.inner_text('#n-pages'), '3 in, 1 out')
+        self.assertEqual(page.locator('#files .file').count(), 2)
+
+    def test_starting_again_while_the_sample_is_still_being_read(self):
+        page = self.open()
+        page.wait_for_timeout(500)
+        page.click('#start-own')
+        page.fill('#ask-text', 'One PDF, number the pages')
+        page.click('#ask-read')
+        page.wait_for_timeout(4000)
+        self.assertIn('Choose files', page.inner_text('#verdict'))
+        page.set_input_files('#picker', str(SAMPLES / 'english-test-result.pdf'))
+        self.settle(page)
+        self.assertEqual(page.locator('#files .file').count(), 1)
+        self.assertEqual(page.inner_text('#n-pages'), '1 in')
+
+    def test_separate_files_do_not_claim_a_shared_contents_page(self):
+        page = self.ready()
+        self.own(page, 'Separate PDFs with a contents page, no more than 2 pages each.', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'english-test-result.pdf')
+        page.click('[data-go=give]')
+        said = page.inner_text('.checks')
+        self.assertIn('Separate files have no contents page', said)
+        self.assertIn('The longest file is 2 pages', said)
 
     def test_it_works_inside_a_frame(self):
         host = Path(self.tmp.name) / 'host.html'

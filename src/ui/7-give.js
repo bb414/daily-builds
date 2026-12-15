@@ -7,7 +7,7 @@ function paintGive() {
   for (const p of parts) if (p.field && p.field !== 'date' && p.field !== 'title') { if (p.field === 'name' || p.field === 'initials') { asks.set('firstname', 'First name'); asks.set('surname', 'Surname'); } else asks.set(p.field, p.label); }
   if (job.rules.some((r) => r.kind === 'anonymous') && !asks.has('surname')) asks.set('you', 'Your name, to search for');
   const ok = Boolean(app.result), t = ok ? tally() : null;
-  $('give-says').textContent = !ok ? 'Add files first, then everything here fills itself in.' : t.broken.length ? `${Core.plural(t.broken.length, 'thing is', 'things are')} not as they asked yet. You can still save it.` : 'Checked against what they asked, line by line.';
+  $('give-says').textContent = !ok ? 'Add files first, then everything here fills itself in.' : !t.all ? 'Name it, save it, send it.' : t.broken.length ? `${Core.plural(t.broken.length, 'thing is', 'things are')} not as they asked yet. You can still save it.` : 'Checked against what they asked, line by line.';
   const focus = document.activeElement && box.contains(document.activeElement) && document.activeElement.name ? [document.activeElement.name, document.activeElement.selectionStart] : null;
   const many = job.sections.filter((s) => s.pages.length).length > 1, limit = job.size.limit;
   const how = (v, label, help, off) => `<label class="choice"><input type="radio" name="split" value="${v}" ${job.split === v ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${label}</b><small>${help}</small></span></label>`;
@@ -23,7 +23,7 @@ function paintGive() {
     </div>
     <div class="against">${ok && app.checks.length ? `<h3>What they asked, and what they get</h3><ul class="checks">${app.checks.map((c) => `<li class="${c.state}"><span class="c-mark">${ICON[c.state]}<span class="sr">${STATE[c.state]}</span></span><div><q>${esc(c.quote)}</q><p>${esc(c.says)}</p></div>${c.state === 'met' || c.view === 'give' || !c.view ? '' : `<button type="button" class="word" data-go="${c.view}">Go there</button>`}</li>`).join('')}</ul>` : ok ? '<p class="quiet">They set no rules, so there is nothing to check it against. Paste their instructions under The ask and each one is checked here.</p>' : ''}</div>
   </div>
-  ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(app.note !== undefined && app.noteFor === app.turn ? app.note : freshNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button></div>
+  ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(app.note !== undefined && app.noteFor === app.made ? app.note : freshNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button></div>
     <div class="others"><h3>Other ways out</h3><ul>
       <li><button type="button" class="word" data-do="as-email">An email with it attached</button><span>${app.result.files.length > 1 && job.split === 'parts' ? `${app.result.files.length} drafts, one for each part.` : 'A draft your mail program opens, note and all.'} Email adds about a third to the size, so allow ${Core.size(Math.round(Math.max(...app.result.files.map((f) => f.bytes)) * 1.37))}.</span></li>
       <li><button type="button" class="word" data-do="as-pictures">Pages as pictures</button><span>A zip of JPEGs, one for each page, for places that will not take a PDF.</span></li>
@@ -32,7 +32,7 @@ function paintGive() {
       <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`;
   if (focus) { const el = box.querySelector(`[name="${focus[0]}"]`); if (el) { el.focus(); if (focus[1] !== null && el.type === 'text') el.setSelectionRange(focus[1], focus[1]); } }
 }
-function freshNote() { app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.turn; return app.note; }
+function freshNote() { app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.made; return app.note; }
 
 function savedCard() {
   const s = app.saved;
@@ -40,7 +40,7 @@ function savedCard() {
 }
 
 async function saveAll() {
-  if (!app.result) return;
+  if (!await upToDate()) return;
   const files = app.finals, many = files.length > 1;
   const proof = await proveWords();
   const total = files.reduce((n, f) => n + f.report.bytes, 0), pages = files.reduce((n, f) => n + f.report.pages, 0);
@@ -72,8 +72,10 @@ async function proveWords() {
 const pages_ = (files) => Core.plural(files.reduce((n, f) => n + f.report.pages, 0), 'page');
 
 async function asPictures() {
-  const out = [], total = app.finals.reduce((n, f) => n + f.report.pages, 0);
-  for (let f = 0; f < app.finals.length; f++) for (let i = 0; i < app.finals[f].report.pages; i++) {
+  if (!await upToDate()) return;
+  const { finals, made } = app, out = [], total = finals.reduce((n, f) => n + f.report.pages, 0);
+  for (let f = 0; f < finals.length; f++) for (let i = 0; i < finals[f].report.pages; i++) {
+    if (made !== app.made) { toast('The pack changed part way through. Press it again for the new pages.'); return; }
     progress({ step: 'draw', done: out.length, of: total });
     const c = await drawPage(await finalPdf(f), i + 1, { scale: 200 / 72 }), b = await toBlob(c, 'image/jpeg', 0.88);
     out.push({ name: `page ${String(out.length + app.job.marks.numbers.start).padStart(3, '0')}.jpg`, bytes: new Uint8Array(await b.arrayBuffer()) });
@@ -82,14 +84,17 @@ async function asPictures() {
   save(`${name} pages.zip`, Zip.make(out), 'application/zip');
   toast(`${Core.plural(out.length, 'picture')} saved, 200 dots per inch.`);
 }
-function asText() {
-  let n = app.job.marks.numbers.start - 1;
-  const out = Plan.layout(app.job).pages.map((p) => { n++; const facts = p.kind === 'page' ? Plan.factsOf(app.job, p) : null; return `--- Page ${n} ---\n${facts ? (facts.words || '').trim() || '(a scan or photo, so no words to take)' : ''}`; });
+// Each finished file with its pages and the number its first page carries.
+const sets = () => app.finals.map((f) => ({ name: f.name, pages: f.report.layout, start: app.job.marks.numbers.start + (f.from || 0) }));
+async function asText() {
+  if (!await upToDate()) return;
+  const all = sets(), out = all.flatMap(({ name, pages, start }) => [...(all.length > 1 ? [`=== ${name} ===`] : []), ...pages.map((p, i) => { const facts = p.kind === 'page' ? Plan.factsOf(app.job, p) : null; return `--- Page ${start + i} ---\n${facts ? [facts.words, facts.answers].filter(Boolean).join('\n').trim() || '(a scan or photo, so no words to take)' : ''}`; })]);
   save(`${app.result.files[0].name.replace(/\.pdf$/, '')}.txt`, Core.utf8(`${out.join('\n\n')}\n`), 'text/plain');
   toast('The words are saved as a text file.');
 }
 
-function asEmail() {
+async function asEmail() {
+  if (!await upToDate()) return;
   const files = app.finals, apart = app.job.split === 'parts' && files.length > 1, note = $('note') ? $('note').value : freshNote(), title = titleFor(Plan.fileName(app.job.name, app.job.fields, app.today).name);
   const make = (list, subject, body) => Give.email({ subject, body, files: list, boundary: `pack-${Core.quickHash(list[0].bytes)}` });
   if (!apart) save(`${title}.eml`, make(files, title, note), 'message/rfc822');
@@ -100,13 +105,13 @@ function asEmail() {
 function giveChanged(el) {
   const { name, value } = el;
   if (name === 'split') { change('', (job) => { job.split = value; }, { quiet: true }); return; }
-  if (name === 'field-you') app.yourName = value; else if (name === 'name') app.job.name = value.replace(/\.pdf$/i, ''); else if (name.startsWith('field-')) app.job.fields[name.slice(6)] = value;
+  if (name === 'field-you') app.yourName = value; else if (name === 'name') { app.job.name = value.replace(/\.pdf$/i, ''); app.typedName = true; } else if (name.startsWith('field-')) app.job.fields[name.slice(6)] = value;
   app.saved = null;
   remember();
   schedule();
 }
 
-// Names and numbers people type every time are kept in this browser, when it allows that.
+// Names, numbers and the last few requests are kept in this browser, when it allows that, until told to forget.
 function remember() { try { if (!app.sample) localStorage.setItem('one-pdf-please', JSON.stringify({ ...recall(), fields: app.job.fields, yourName: app.yourName })); } catch (e) { /* private window or frame: fine without */ } }
 // The last few requests are kept too, so a form that comes round every month is one click away.
 function keepAsk(text) {

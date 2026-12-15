@@ -99,7 +99,7 @@ figure.leaf .sheet::after{content:'';position:absolute;left:11px;top:11px;width:
 .blank:hover .sheet{background:rgba(255,255,255,.5)}.blank svg{width:56px;fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
 .blank .cap{font:700 18px/1.2 var(--head);margin:0;max-width:7em;text-align:center;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .string{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
-.rest{align-self:center;white-space:nowrap}
+.and-more{align-self:center;white-space:nowrap}
 
 .went-in{margin-top:26px}.went-in h2,.also h3,.tray h3,.against h3{font:700 23px/1.2 var(--head);margin-bottom:8px}
 .file{display:grid;grid-template-columns:minmax(210px,290px) 1fr auto;gap:4px 30px;padding:14px 0;border-top:1px solid var(--line)}
@@ -127,6 +127,9 @@ select{cursor:pointer}
 .tile{border:0;background:none;padding:6px;margin:-6px;cursor:grab;width:142px;text-align:left;border-radius:4px;touch-action:manipulation}
 .tile .paper{display:block;background:var(--paper);box-shadow:3px 4px 7px var(--shade);aspect-ratio:210/297;position:relative;overflow:hidden;transition:transform .18s var(--ease)}
 .spin{position:absolute;left:50%;top:50%;overflow:hidden;display:block}.spin img{position:absolute;display:block;height:auto}
+.offers{align-self:center;max-width:34em}.which legend{font-weight:400!important}.which small{display:block;font-size:13.5px}
+.tight{display:none!important}
+.presets small{font-size:14px}
 .hint{margin:0 0 12px;font-size:15px;background:rgba(255,255,255,.45);display:inline-block;padding:8px 12px}
 .tile:hover .paper{transform:translateY(-3px)}
 .tile.on .paper{outline:4px solid var(--tag);outline-offset:1px}
@@ -247,7 +250,8 @@ select{cursor:pointer}
   .file{grid-template-columns:1fr auto}.f-said{grid-column:1/-1}.f-out{grid-row:1;grid-column:2;min-height:44px}
   .view-head h2{font-size:36px}.view-head p{font-size:16px}
   .g-head{grid-template-columns:auto 1fr}.g-tools{grid-column:1/-1;gap:22px}.tile{width:calc(33.3vw - 14px);max-width:142px}.lane{gap:14px 10px}
-  .actions{left:8px;right:8px;bottom:80px;transform:none;flex-wrap:wrap;justify-content:center}.actions>button,.actions summary{padding:0 10px}
+  .roomy{display:none!important}.tight{display:flex!important}
+  .actions{left:8px;right:8px;font-size:15px;bottom:80px;transform:none;flex-wrap:wrap;justify-content:center}.actions>button,.actions summary{padding:0 7px}.actions select{max-width:112px;min-height:40px;padding:6px}.count{padding:0 6px}
   @keyframes rise{from{opacity:0;transform:translateY(14px)}}
   .toast{left:12px;right:12px;bottom:84px}.has-actions .toast{bottom:190px}
   .actions .more.up>div{position:fixed;left:8px;right:8px;bottom:84px;max-height:60vh;overflow:auto}
@@ -277,7 +281,7 @@ select{cursor:pointer}
   <div class="masthead"><h1 id="h-ask">One PDF, please</h1><p>Paste what they asked for. Drop in your files. Get the one PDF they will accept.</p><button type="button" class="word" id="start-own" data-do="own">Start a new pack</button></div>
 
   <div id="request" class="request">
-    <p class="asked" id="asked" aria-live="off">Thank you for applying. To complete your application, please upload your supporting documents <button type="button" class="req met" style="--i:0" data-go="give" title="Everything is in one file of 8 pages."><span><span class="w">as a single PDF</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>8 pages, one file</span></button> <button type="button" class="req met" style="--i:1" data-go="size" title="It comes to 947 KB. The limit is 1 MB."><span><span class="w">no larger than 1 MB</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>947 KB</span></button> in this order: <button type="button" class="req met" style="--i:2" data-go="pages" title="Degree transcript: pages 1 and 2."><span><span class="w">degree transcript</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>pages 1 and 2</span></button> <button type="button" class="req met" style="--i:3" data-go="pages" title="Degree certificate: page 3."><span><span class="w">degree certificate</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>page 3</span></button> <button type="button" class="req met" style="--i:4" data-go="pages" title="CV: pages 4 and 5."><span><span class="w">CV (two pages at most)</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>pages 4 and 5</span></button> <button type="button" class="req met" style="--i:5" data-go="pages" title="English language certificate: page 6."><span><span class="w">English language certificate</span></span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>page 6</span></button> and <button type="button" class="req met" style="--i:6" data-go="pages" title="References: pages 7 and 8."><span><span class="w">two references</span>.</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>pages 7 and 8</span></button> Every page should be <button type="button" class="req met" style="--i:7" data-go="marks" title="Every page is A4."><span><span class="w">A4</span></span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>all A4</span></button> and <button type="button" class="req met" style="--i:8" data-go="marks" title="Numbered 1 to 8, bottom centre."><span><span class="w">numbered</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>1 to 8</span></button> and the file <button type="button" class="req met" style="--i:9" data-go="give" title="The finished file opens without a password."><span><span class="w">must not be password protected</span>.</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>no password</span></button> Please name it <button type="button" class="req met" style="--i:10" data-go="give" title="Saved as Malinova_Tereza_204417.pdf."><span><span class="w">Surname_<wbr>Firstname_<wbr>ApplicationNumber.pdf</span>.</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>Malinova_Tereza_204417.pdf</span></button></p>
+    <p class="asked" id="asked" aria-live="off">Thank you for applying. To complete your application, please upload your supporting documents <button type="button" class="req met" style="--i:0" data-go="give" title="Everything is in one file of 8 pages."><span><span class="w">as a single PDF</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>8 pages, one file</span></button> <button type="button" class="req met" style="--i:1" data-go="size" title="It comes to 947 KB. The limit is 1 MB."><span><span class="w">no larger than 1 MB</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>947 KB</span></button> in this order: <button type="button" class="req met" style="--i:2" data-go="pages" data-item="147" title="Degree transcript: pages 1 and 2."><span><span class="w">degree transcript</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>pages 1 and 2</span></button> <button type="button" class="req met" style="--i:3" data-go="pages" data-item="166" title="Degree certificate: page 3."><span><span class="w">degree certificate</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>page 3</span></button> <button type="button" class="req met" style="--i:4" data-go="pages" data-item="186" title="CV: pages 4 and 5."><span><span class="w">CV (two pages at most)</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>pages 4 and 5</span></button> <button type="button" class="req met" style="--i:5" data-go="pages" data-item="210" title="English language certificate: page 6."><span><span class="w">English language certificate</span></span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>page 6</span></button> and <button type="button" class="req met" style="--i:6" data-go="pages" data-item="243" title="References: pages 7 and 8."><span><span class="w">two references</span>.</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>pages 7 and 8</span></button> Every page should be <button type="button" class="req met" style="--i: 7; margin-right: -16px;" data-go="marks" title="Every page is A4."><span><span class="w">A4</span></span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>all A4</span></button> and <button type="button" class="req met" style="--i:8" data-go="marks" title="Numbered 1 to 8, bottom centre."><span><span class="w">numbered</span>,</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>1 to 8</span></button> and the file <button type="button" class="req met" style="--i:9" data-go="give" title="The finished file opens without a password."><span><span class="w">must not be password protected</span>.</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>no password</span></button> Please name it <button type="button" class="req met" style="--i:10" data-go="give" title="Saved as Malinova_Tereza_204417.pdf."><span><span class="w">Surname_<wbr>Firstname_<wbr>ApplicationNumber.pdf</span>.</span><span class="g"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"></path></svg><span class="sr">Done: </span>Malinova_Tereza_204417.pdf</span></button></p>
     <div class="ask-edit" id="ask-edit" hidden>
       <label for="ask-text">What did they ask for? Paste the email or the upload page's instructions, word for word.</label>
       <textarea id="ask-text" rows="6" spellcheck="false" placeholder="Please upload your documents as a single PDF, no larger than 5 MB..."></textarea>
@@ -286,7 +290,7 @@ select{cursor:pointer}
     </div>
   </div>
 
-  <div class="verdict" id="verdict"><div class="words"><p class="call ">Ready. Everything they asked for is met.</p><p class="how"><strong>Malinova_Tereza_204417.pdf</strong> is 8 pages and 947 KB. 6 files went in at 2.38 MB.</p></div><button type="button" class="slip big" data-do="save">Save the PDF</button></div>
+  <div class="verdict" id="verdict"><div class="words"><p class="call ">Ready. Everything highlighted is met.</p><p class="how"><strong>Malinova_Tereza_204417.pdf</strong> is 8 pages and 947 KB. 6 files went in at 2.38 MB.</p></div><button type="button" class="slip big" data-do="save">Save the PDF</button></div>
 
   <div class="strung" id="strung">
     <div class="strip" id="strip" tabindex="0" role="group" aria-label="The finished pack, page by page"><button type="button" class="leaf blank" data-do="own"><span class="sheet"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8.6c.3 7 .1 15.4.2 22.8M8.7 20.2c7.2-.5 15.3.1 22.7-.3"></path></svg><span class="cap">Start a new pack</span></span></button><figure class="leaf" style="--i:0"><div class="sheet" style="aspect-ratio:595.4 / 842" data-final="0"><img src="data:image/jpeg;base64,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" alt="Page 1"></div><figcaption><b>1</b> Degree transcript</figcaption></figure><figure class="leaf" style="--i:1"><div class="sheet flat" style="aspect-ratio:842 / 595.4" data-final="1"><img src="data:image/jpeg;base64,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" alt="Page 2"></div><figcaption><b>2</b> </figcaption></figure><figure class="leaf" style="--i:2"><div class="sheet flat" style="aspect-ratio:841.9 / 595.3" data-final="2"><img src="data:image/jpeg;base64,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" alt="Page 3"></div><figcaption><b>3</b> Degree certificate</figcaption></figure><figure class="leaf" style="--i:3"><div class="sheet" style="aspect-ratio:595.3 / 841.9" data-final="3"><img src="data:image/jpeg;base64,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" alt="Page 4"></div><figcaption><b>4</b> CV</figcaption></figure><figure class="leaf" style="--i:4"><div class="sheet" style="aspect-ratio:595.3 / 841.9" data-final="4"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCACSAGcDASIAAhEBAxEB/8QAGgABAAMBAQEAAAAAAAAAAAAAAAEDBAIFB//EADAQAAICAQIEAwcDBQAAAAAAAAABAgMRBBITITFRFEGRM2FxgaGx0SJTkgUkNFJi/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/APpwAAAAAAAAAAAAAAAAAAHn69NXRbsugnHC2XRgvfyfyPQMOs1Gmru4d2ournt3Yim1j0aAzdIxxqL8+/UwNb1y2pxrjLOVhWw5dvP5FqoeItai7k853Ln9AtO1JS8Rc/c5LH2ApX9QT6Qg89MXQ5/Unx8crEa3HCeeNH8lkdK0/wDJ1D+Ml+CY6ZrP9xe8rHOS5fQDmrVxnJ8TZWs4i3ZF5fbl8vUs8Vp/36v5o5emeEvEXcvPcs/YuhHZFRy3hJZfV/EDiOoonJRhdXJvolJMsAAAAAAABh1duzUJcSa5ZxG2EfozcZdRdZC1xS0zjjpZbtf2YGSdzhJp3Xryy7qyY3S4yjuvXNdbq8PPn3Ndeqry1dZpodMbbt2fVI7eo0yk07qk11/UvgBg47kk5WXwWOT49XN9h4l4UnO5Lp7evD7nocfTJ+2qy1/sh4jT/vVfyQGB6iWXPdem2/08evkuuepoTpxjx8uTeXxI/gv49DSaurw/+kTG2ib2xsrk35JpgTTHbD2srMvO6TT+x2AAAAAAAA0n1QAEbV2Q2rsiQBG2PZegwuyJAEbV2Qwl0SJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQpJzccPKSeccvX5EgAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=" alt="Page 5"></div><figcaption><b>5</b> </figcaption></figure><figure class="leaf" style="--i:5"><div class="sheet flat" style="aspect-ratio:841.9 / 595.3" data-final="5"><img src="data:image/jpeg;base64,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" alt="Page 6"></div><figcaption><b>6</b> English language certificate</figcaption></figure><figure class="leaf" style="--i:6"><div class="sheet" style="aspect-ratio:595.3 / 841.9" data-final="6"><img src="data:image/jpeg;base64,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" alt="Page 7"></div><figcaption><b>7</b> References</figcaption></figure><figure class="leaf" style="--i:7"><div class="sheet" style="aspect-ratio:595.3 / 841.9" data-final="7"><img src="data:image/jpeg;base64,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" alt="Page 8"></div><figcaption><b>8</b> </figcaption></figure></div>
@@ -295,7 +299,7 @@ select{cursor:pointer}
 
   <div class="went-in">
     <h2>What went in</h2>
-    <ul class="files" id="files"><li class="file "><div class="f-name"><strong>Transcript scan 2026-12-03.pdf</strong><span>PDF, 3 pages, 1.64 MB</span></div><div class="f-said"><p>Goes in as <b>Degree transcript</b>.</p><p>Page 2 is blank, so it is left out.</p><p>Page 3 was lying on its side, so it has been turned upright.</p></div><button type="button" class="word f-out" data-remove="f1" aria-label="Remove Transcript scan 2026-12-03.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>IMG_5521.JPG</strong><span>photo, 1 page, 730 KB</span></div><div class="f-said"><p>Goes in as <b>Degree certificate</b>. It was the only file left and this was the only gap, so check it belongs there.</p></div><button type="button" class="word f-out" data-remove="f2" aria-label="Remove IMG_5521.JPG">Remove</button></li><li class="file "><div class="f-name"><strong>Malinova_CV_final_v3.pdf</strong><span>PDF, 3 pages, 4 KB</span></div><div class="f-said"><p>Goes in as <b>CV</b>.</p><p>Page 3 is blank, so it is left out.</p></div><button type="button" class="word f-out" data-remove="f3" aria-label="Remove Malinova_CV_final_v3.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>english-test-result.pdf</strong><span>PDF, 1 page, 2 KB</span></div><div class="f-said"><p>Goes in as <b>English language certificate</b>.</p></div><button type="button" class="word f-out" data-remove="f4" aria-label="Remove english-test-result.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>Reference - Dr Okafor.pdf</strong><span>PDF, 1 page, 2 KB</span></div><div class="f-said"><p>Goes in as <b>References</b>.</p></div><button type="button" class="word f-out" data-remove="f5" aria-label="Remove Reference - Dr Okafor.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>Reference - J Lindqvist.docx</strong><span>Word document, 1 page, 3 KB</span></div><div class="f-said"><p>Goes in as <b>References</b>.</p><p>Laid out again from the Word file: the words, lists, tables and pictures are all there, but line and page breaks may differ. If the exact look matters, save it as a PDF from Word and use that.</p></div><button type="button" class="word f-out" data-remove="f6" aria-label="Remove Reference - J Lindqvist.docx">Remove</button></li></ul>
+    <ul class="files" id="files"><li class="file "><div class="f-name"><strong>Transcript scan 2026-12-03.pdf</strong><span>PDF, 3 pages, 1.64 MB</span></div><div class="f-said"><p>Goes in as <b>Degree transcript</b>.</p><p>Page 2 is blank, so it is left out.</p><p>Page 3 was lying on its side, so it has been turned upright.</p></div><button type="button" class="word f-out" data-remove="f1" aria-label="Remove Transcript scan 2026-12-03.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>IMG_5521.JPG</strong><span>photo, 1 page, 730 KB</span></div><div class="f-said"><p>Goes in as <b>Degree certificate</b>. It was the only file left and this was the only gap, so check it belongs there.</p></div><button type="button" class="word f-out" data-remove="f2" aria-label="Remove IMG_5521.JPG">Remove</button></li><li class="file "><div class="f-name"><strong>Malinova_CV_final_v3.pdf</strong><span>PDF, 3 pages, 4 KB</span></div><div class="f-said"><p>Goes in as <b>CV</b>.</p><p>Page 3 is blank, so it is left out.</p></div><button type="button" class="word f-out" data-remove="f3" aria-label="Remove Malinova_CV_final_v3.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>english-test-result.pdf</strong><span>PDF, 1 page, 2 KB</span></div><div class="f-said"><p>Goes in as <b>English language certificate</b>.</p></div><button type="button" class="word f-out" data-remove="f4" aria-label="Remove english-test-result.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>Reference - Dr Okafor.pdf</strong><span>PDF, 1 page, 2 KB</span></div><div class="f-said"><p>Goes in as <b>References</b>.</p></div><button type="button" class="word f-out" data-remove="f5" aria-label="Remove Reference - Dr Okafor.pdf">Remove</button></li><li class="file "><div class="f-name"><strong>Reference - J Lindqvist.docx</strong><span>Word document, 1 page, 3 KB</span></div><div class="f-said"><p>Goes in as <b>References</b>.</p><p>Laid out again from the Word file, so line and page breaks may differ. If the exact look matters, save it as a PDF from Word and use that.</p></div><button type="button" class="word f-out" data-remove="f6" aria-label="Remove Reference - J Lindqvist.docx">Remove</button></li></ul>
     <div class="add-more"><button type="button" class="slip" data-do="pick">Add files</button> <span id="awkward">or try one that usually causes trouble: <button type="button" class="word" data-awkward="0">a locked PDF</button>, <button type="button" class="word" data-awkward="1">a download that stopped early</button>, <button type="button" class="word" data-awkward="2">an office scanner's TIFF</button>, <button type="button" class="word" data-awkward="3">a book laid open on the glass</button></span></div>
   </div>
 
@@ -960,7 +964,7 @@ class PdfDoc {
           const off = lx.next(false), gen = lx.next(false), kind = lx.next(false);
           if (!(kind instanceof Op)) throw new PdfProblem('xref', 'bad row');
           if (kind.op === 'n' && !this.xref.has(start + i)) this.xref.set(start + i, { off: off + this.shift, gen });
-          else if (kind.op === 'f' && !this.xref.has(start + i)) this.xref.set(start + i, null);
+         
         }
       }
       const t = lx.next();
@@ -979,7 +983,7 @@ class PdfDoc {
       for (let i = 0; i < index[k + 1] && p < data.length; i++) {
         const type = read(w[0], 1), a = read(w[1], 0), b = read(w[2], 0), num = index[k] + i;
         if (this.xref.has(num)) continue;
-        this.xref.set(num, type === 1 ? { off: a + this.shift, gen: b } : type === 2 ? { stm: a, idx: b } : null);
+        if (type === 1) this.xref.set(num, { off: a + this.shift, gen: b }); else if (type === 2) this.xref.set(num, { stm: a, idx: b });
       }
     }
     return dict;
@@ -1283,11 +1287,10 @@ class PdfDoc {
     const walk = (v, inherited, ref) => {
       const d = this.get(v);
       if (!(d instanceof Map) || seen.has(d) || out.length > 20000) return;
-      seen.add(d);
       const own = { ...inherited };
       for (const k of ['Resources', 'MediaBox', 'CropBox', 'Rotate']) if (d.has(k)) own[k] = d.get(k);
       const kids = this.get(d.get('Kids'));
-      if (Array.isArray(kids) && !isName(this.get(d.get('Type')), 'Page')) { for (const k of kids) walk(k, own, k); return; }
+      if (Array.isArray(kids) && !isName(this.get(d.get('Type')), 'Page')) { seen.add(d); for (const k of kids) walk(k, own, k); seen.delete(d); return; }   // `seen` only stops a branch looping
       out.push({ dict: d, ref: ref instanceof Ref ? ref : null, inherited: own });
     };
     walk(this.get(this.trailer.get('Root')).get('Pages'), {}, null);
@@ -1368,15 +1371,32 @@ const Look = (() => {
       const d = doc.get(resources.get(kind));
       return d instanceof Map ? d.get(name) : undefined;
     };
-    const stack = [];
-    let args = [], white = false, tm = Mat.id, tlm = Mat.id, hidden = false;
+    const stack = [], spaces = doc.get(resources.get('ColorSpace'));
+    let args = [], white = false, tm = Mat.id, tlm = Mat.id, hidden = false, size = 0, space = 'grey', path = null;
+    // What kind of colours `sc` and `scn` are choosing from: plain ones, inks by name, or something else.
+    const spaceOf = (v, depth = 0) => {
+      v = doc.get(v);
+      if (v instanceof Name) return { DeviceGray: 'grey', G: 'grey', CalGray: 'grey', DeviceRGB: 'rgb', RGB: 'rgb', DeviceCMYK: 'cmyk', CMYK: 'cmyk' }[v.name] || (spaces instanceof Map && spaces.has(v.name) && depth < 3 ? spaceOf(spaces.get(v.name), depth + 1) : 'other');
+      const kind = Array.isArray(v) ? doc.get(v[0]) : null, name = kind instanceof Name ? kind.name : '';
+      if (name === 'ICCBased') { const s = doc.get(v[1]); return { 1: 'grey', 3: 'rgb', 4: 'cmyk' }[s instanceof Stream ? doc.get(s.dict.get('N')) : 0] || 'other'; }
+      if (name === 'CalRGB' || name === 'CalGray') return name === 'CalRGB' ? 'rgb' : 'grey';
+      if (name === 'Separation') { const ink = doc.get(v[1]); return ink instanceof Name && /^(?:Black|All|None)$/.test(ink.name) ? 'black-ink' : 'ink'; }
+      return name === 'DeviceN' ? 'ink' : 'other';
+    };
+    const tinted = (kind, n) => (kind === 'rgb' ? n.length > 2 && Math.max(...n) - Math.min(...n) > 0.03 : kind === 'cmyk' ? n.length > 3 && Math.max(...n.slice(0, 3)) - Math.min(...n.slice(0, 3)) > 0.03 : kind === 'ink' ? n.some((v) => v > 0) : kind === 'other');
+    const touch = (x, y) => { const [a, b] = Mat.at(ctm, x, y); path = path ? [Math.min(path[0], a), Math.min(path[1], b), Math.max(path[2], a), Math.max(path[3], b)] : [a, b, a, b]; };
+    const painted = () => { out.paints++; if (path) reach(out, path); };
     for (;;) {
       const t = lx.next(false);
       if (t === undefined) break;
       if (!(t instanceof Op)) { args.push(t); if (args.length > 400) args.shift(); continue; }
       const op = t.op;
-      if (op === 'q') stack.push([ctm, white]);
-      else if (op === 'Q') { if (stack.length) [ctm, white] = stack.pop(); }
+      if (op === 'q') stack.push([ctm, white, space]);
+      else if (op === 'Q') { if (stack.length) [ctm, white, space] = stack.pop(); }
+      else if (op === 'm' || op === 'l') { if (numbers(args, 2)) touch(...args.slice(-2)); }
+      else if (op === 'c' || op === 'v' || op === 'y') { for (let k = 0; k + 1 < args.length; k += 2) if (isNum(args[k]) && isNum(args[k + 1])) touch(args[k], args[k + 1]); }
+      else if (op === 're') { if (numbers(args, 4)) { const [x, y, w, h] = args.slice(-4); touch(x, y); touch(x + w, y + h); } }
+      else if (op === 'Tf') size = isNum(args[args.length - 1]) ? args[args.length - 1] : size;
       else if (op === 'cm') { if (numbers(args, 6)) ctm = Mat.mul(args.slice(-6), ctm); }
       else if (op === 'BT') { tm = Mat.id; tlm = Mat.id; }
       else if (op === 'Tm') { if (numbers(args, 6)) { tm = args.slice(-6); tlm = tm; } }
@@ -1388,16 +1408,22 @@ const Look = (() => {
         if (n) {
           const m = Mat.mul(tm, ctm), turn = ((Math.round(Math.atan2(m[1], m[0]) / (Math.PI / 2)) * 90) + 360) % 360;
           out.angles[turn] = (out.angles[turn] || 0) + n;
-          if (hidden) out.hiddenText += n; else { out.text += n; reach(out, [m[4], m[5], m[4], m[5]]); }
+          if (hidden) out.hiddenText += n; else { out.text += n; const [tx, ty] = Mat.at(m, 0, size * 0.75); reach(out, [Math.min(m[4], tx), Math.min(m[5], ty), Math.max(m[4], tx), Math.max(m[5], ty)]); }
         }
-      } else if (op === 'g' || op === 'rg' || op === 'k' || op === 'sc' || op === 'scn') {
-        const n = args.filter(isNum);
-        white = op === 'k' ? n.every((v) => v === 0) && n.length === 4 : n.length > 0 && n.length !== 4 && n.every((v) => v >= 0.99);
-      } else if (op === 'f' || op === 'F' || op === 'f*') { if (!white) out.paints++; }
-      else if (op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*' || op === 'sh') out.paints++;
+      } else if (op === 'cs' || op === 'CS') { if (op === 'cs') { space = spaceOf(args[args.length - 1]); white = false; } else out.line = spaceOf(args[args.length - 1]); }
+      else if (op === 'g' || op === 'rg' || op === 'k' || op === 'sc' || op === 'scn') {
+        const n = args.filter(isNum), kind = { g: 'grey', rg: 'rgb', k: 'cmyk' }[op] || space;
+        if (op.length < 3 && op !== 'sc') space = kind;
+        white = n.length > 0 && (kind === 'grey' || kind === 'rgb' ? n.every((v) => v >= 0.99) : kind !== 'other' && n.every((v) => v === 0));
+        if (tinted(kind, n)) out.colour = true;
+      } else if (op === 'G' || op === 'RG' || op === 'K' || op === 'SC' || op === 'SCN') { if (tinted({ G: 'grey', RG: 'rgb', K: 'cmyk' }[op] || out.line || 'grey', args.filter(isNum))) out.colour = true; }
+      else if (op === 'f' || op === 'F' || op === 'f*') { if (!white) painted(); path = null; }
+      else if (op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*') { painted(); path = null; } else if (op === 'n') path = null;
+      else if (op === 'sh') { out.paints++; out.colour = true; }
       else if (op === 'BI') {
         skipInline(lx);
-        out.paints++; out.inline++;
+        out.paints++; out.inline++; out.colour = true;
+        reach(out, Mat.box(ctm, [0, 0, 1, 1]));
       } else if (op === 'Do' && args[args.length - 1] instanceof Name) {
         const ref = res('XObject', args[args.length - 1].name), x = doc.get(ref);
         if (x instanceof Stream) {
@@ -1429,8 +1455,16 @@ const Look = (() => {
     lx.p = lx.end;
   }
 
+  // How many times a page saves its state without putting it back.
+  function unclosed(data) {
+    const lx = new Lexer(data);
+    let n = 0;
+    for (let t = lx.next(false); t !== undefined; t = lx.next(false)) { if (!(t instanceof Op)) continue; if (t.op === 'q') n++; else if (t.op === 'Q') n = Math.max(0, n - 1); else if (t.op === 'BI') skipInline(lx); }
+    return n;
+  }
+
   function page(doc, pg) {
-    const out = { images: [], text: 0, hiddenText: 0, paints: 0, inline: 0, angles: {}, extent: null, huge: false };
+    const out = { images: [], text: 0, hiddenText: 0, paints: 0, inline: 0, angles: {}, extent: null, huge: false, colour: false };
     const data = doc.contents(pg);
     if (data.length > 24e6) { out.huge = true; out.paints = 1; return out; }
     try { walk(doc, data, pg.resources, Mat.id, out, 0); } catch (e) { out.paints++; out.broken = true; }
@@ -1555,7 +1589,7 @@ const Look = (() => {
     return { turn: top < bottom ? 270 : 90, sure: Math.abs(top - bottom) > 3 };
   }
 
-  return { page, clear, textTurn, shrinkGrey, ink, isBlankInk, isSpread, scanTurn };
+  return { page, unclosed, clear, textTurn, shrinkGrey, ink, isBlankInk, isSpread, scanTurn };
 })();
 
 // The typeface used for page numbers, headers, contents pages and title sheets. It is put inside
@@ -1563,7 +1597,7 @@ const Look = (() => {
 
 class TypeFace {
   constructor(bytes, name) {
-    this.bytes = bytes; this.name = name; this.used = new Map([[0, 0]]);
+    this.bytes = bytes; this.name = name; this.used = new Map([[0, 0]]); this.lost = new Set(); this.lostCount = 0;
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), n = v.getUint16(4);
     this.tables = {};
     for (let i = 0; i < n; i++) {
@@ -1601,7 +1635,7 @@ class TypeFace {
   has(ch) { return this.map.has(ch.codePointAt(0)); }
   advance(g) { return this.v.getUint16(this.tables.hmtx.off + Math.min(g, this.metrics - 1) * 4); }
   clean(text) {                                           // letters this face cannot draw become "?"
-    return Array.from(text.normalize('NFC')).map((c) => (c === ' ' ? ' ' : this.has(c) ? c : '?')).join('');
+    return Array.from(text.normalize('NFC')).map((c) => { if (/^[\u00a0\u2009\u202f]$/.test(c)) return ' '; if (this.has(c)) return c; if (c.trim()) { this.lost.add(c); this.lostCount++; } return '?'; }).join('');
   }
   width(text, size) {
     let w = 0;
@@ -1614,10 +1648,17 @@ class TypeFace {
     while (t.length > 1 && this.width(`${t.join('').trimEnd()}…`, size) > room) t = t.slice(0, -1);
     return `${t.join('').trimEnd()}…`;
   }
+  chop(word, size, room) {                                // a web address longer than the line has to break somewhere
+    if (this.width(word, size) <= room) return [word];
+    const out = [];
+    let part = '';
+    for (const c of word) { if (part && this.width(part + c, size) > room) { out.push(part); part = c; } else part += c; }
+    return [...out, part];
+  }
   wrap(text, size, room) {
     const lines = [];
     let line = '';
-    for (const word of text.split(/\s+/).filter(Boolean)) {
+    for (const word of text.split(/\s+/).filter(Boolean).flatMap((w) => this.chop(w, size, room))) {
       const next = line ? `${line} ${word}` : word;
       if (line && this.width(next, size) > room) { lines.push(line); line = word; } else line = next;
     }
@@ -1705,6 +1746,7 @@ const deflate = (bytes, level = 6) => fflate.zlibSync(bytes, { level });
 function formatNumber(n) {
   if (Number.isInteger(n)) return String(n);
   if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n) < 0.01) return n.toFixed(10).replace(/0+$/, '').replace(/\.$/, '').replace(/^-0$/, '0');
   return n.toFixed(5).replace(/0+$/, '').replace(/\.$/, '').replace(/^-0$/, '0');
 }
 function formatName(name) {
@@ -1795,7 +1837,7 @@ class Builder {
       let changed = 0;
       for (let i = 0; i < this.objs.length; i++) {
         const n = i + 1, v = this.objs[i];
-        if (rep[i] !== n || this.own.has(n) || v === null || typeof v !== 'object') continue;
+        if (rep[i] !== n || this.own.has(n) || v === null || typeof v !== 'object' || (v instanceof Map && isName(v.get('Type'), 'OCG'))) continue;   // two layers with one name stay two
         let key;
         if (v instanceof Stream) {
           const raw = Builder.rawOf(v);
@@ -1930,6 +1972,8 @@ function assemble(docs, pages, opts) {
     }
     return s;
   };
+  // "NeedAppearances" means the drawings kept in the form may be out of date.
+  const unsure = (doc) => { const f = doc.get(doc.get(doc.trailer.get('Root')).get('AcroForm')); return f instanceof Map && doc.get(f.get('NeedAppearances')) === true; };
   // Some programs fill in a form without drawing the answer, leaving that to whoever opens it.
   const fieldText = (doc, an) => {
     const up = (k) => { for (let d = an, n = 0; d instanceof Map && n < 8; d = doc.get(d.get('Parent')), n++) if (d.has(k)) return doc.get(d.get(k)); return null; };
@@ -1962,6 +2006,8 @@ function assemble(docs, pages, opts) {
         if (kind === 'Popup' || (flags & (HIDDEN | NOVIEW))) continue;
         if (kind === 'Link') { keepLinks.push(an); continue; }
         if (kind !== 'Widget' && opts.comments === 'drop') continue;
+        const redraw = kind === 'Widget' && unsure(doc) ? fieldText(doc, an) : '';
+        if (redraw) { typed += redraw; continue; }
         const ap = appearance(doc, an);
         if (ap) draw.push(ap); else if (kind === 'Widget') typed += fieldText(doc, an);
       }
@@ -1983,7 +2029,7 @@ function assemble(docs, pages, opts) {
           body = new Stream(form, null); body.from = copy.from;
         } else body = out.packed(doc.contents(src), form);
         xo.set('OPPpage', out.add(body));
-        const content = `q ${mat(m)} cm /OPPpage Do ${after}Q\n${stampText(p.stamps || [])}`;
+        const clip = p.crop ? `${mat([box[0], box[1], box[2] - box[0], box[3] - box[1]])} re W n ` : '', content = `q ${mat(m)} cm ${clip}/OPPpage Do ${after}Q\n${stampText(p.stamps || [])}`;
         dict.set('MediaBox', [0, 0, ...p.size]);
         dict.set('Resources', new Map([['XObject', xo], ['Font', fontRes()]]));
         dict.set('Contents', out.add(out.packed(Core.bin(content), new Map()), true));
@@ -1999,7 +2045,7 @@ function assemble(docs, pages, opts) {
           own.set('XObject', new Map([...part('XObject'), ...xo]));
           if (typed) { const mine = fontRes(); for (const [k, v] of part('Font')) mine.set(k, v); own.set('Font', mine); }
           dict.set('Resources', own);
-          dict.set('Contents', [out.add(new Stream(new Map(), Core.bin('q\n'))), ...contents, out.add(out.packed(Core.bin(`\nQ\n${after}`), new Map()))]);
+          dict.set('Contents', [out.add(new Stream(new Map(), Core.bin('q\n'))), ...contents, out.add(out.packed(Core.bin(`\n${'Q\n'.repeat(1 + Look.unclosed(doc.contents(src)))}${after}`), new Map()))]);
         } else { dict.set('Resources', res); if (contents.length) dict.set('Contents', contents.length === 1 ? contents[0] : contents); }
         if (src.dict.has('Group')) dict.set('Group', out.take(doc, src.dict.get('Group')));
       }
@@ -2063,7 +2109,7 @@ function assemble(docs, pages, opts) {
   if (opts.labels && opts.labels.length) root.set('PageLabels', new Map([['Nums', opts.labels.flatMap((l) => [l.from, l.style ? new Map([['S', N(l.style)], ...(l.prefix ? [['P', toTextString(l.prefix)]] : []), ['St', l.start]]) : new Map([['P', toTextString(l.prefix || '')]])])]]));
   root.set('ViewerPreferences', new Map([['DisplayDocTitle', true]]));
   const info = out.add(new Map([['Title', toTextString(opts.title || '')], ['Producer', new Str('One PDF, please')]]));
-  return { out, root: out.add(root, true), info };
+  return { out, root: out.add(root, true), info, lost: [...new Set([...fonts.text.lost, ...fonts.bold.lost])] };
 }
 
 function namedDest(doc, name) {
@@ -2096,7 +2142,8 @@ function sourceOutline(doc) {
       seen.add(o);
       const a = doc.get(o.get('A'));
       const page = pageIndex(o.get('Dest') || (a instanceof Map ? a.get('D') : null));
-      items.push({ title: textString(doc.get(o.get('Title'))).trim(), page, kids: depth < 2 ? read(o.get('First'), depth + 1) : [] });
+      const kids = depth < 2 ? read(o.get('First'), depth + 1) : [];
+      items.push({ title: textString(doc.get(o.get('Title'))).trim(), page: page < 0 && kids.length ? kids[0].page : page, kids });
     }
     return items.filter((o) => o.title && o.page >= 0);
   };
@@ -2582,7 +2629,7 @@ const Ask = (() => {
 
   const MOST = 'no (?:larger|bigger|more|longer|greater) than|not (?:be )?(?:larger|bigger|more|longer|greater) than|(?:must|should|can|may|do) ?not (?:exceed|be (?:larger|bigger|more|longer|greater) than|be over|go over)|cannot (?:exceed|be (?:larger|bigger|more|longer) than|be over)|not exceed(?:ing)?|(?:a |the )?max(?:imum)?\\.?(?: file)?(?: size| length)?(?: of| is|:)?|up to|under|below|less than|fewer than|smaller than|within|(?:file )?(?:size )?limit(?:ed)?(?: of| is| to|:)?|at most|(?:file )?size:?';
   const AFTER = 'or (?:less|smaller|under|fewer)|max(?:imum)?|limit|at most|or below';
-  const SIZE = new RegExp(`(?:(${MOST}|at least|minimum(?: of)?|more than|over) )?(?:a )?(\\d+(?:[.,]\\d+)?) ?-?(mb|mib|megabytes?|megs?|kb|kib|kilobytes?|gb|gigabytes?)\\b(?:[ ,(]{1,2}(${AFTER}))?`, 'g');
+  const SIZE = new RegExp(`(?:(${MOST}|at least|minimum(?: of)?|more than|over) )?(?:a )?(\\d{1,3}(?:,\\d{3})+|\\d+(?:[.,]\\d+)?) ?-?(mb|mib|megabytes?|megs?|kb|kib|kilobytes?|gb|gigabytes?)\\b(?:[ ,(]{1,2}(${AFTER}))?`, 'g');
   const PAGES = new RegExp(`(?:(${MOST}|at least|minimum(?: of)?|exactly) )?(?:a )?(?:total of )?${NUM}(?: \\(\\d+\\))?[ -](?:single[- ]sided |a4 |printed )?(pages?|sides?|pp)\\b(?: of a4)?(?: in (?:total|length))?(?:[ ,(]{1,2}(${AFTER}))?`, 'g');
 
   // The sentence around a position: from the last full stop, semicolon or new line to the next.
@@ -2622,8 +2669,8 @@ const Ask = (() => {
     // File size. "Each" or "per file" limits one file; "in total" limits everything together.
     each(SIZE, (m) => {
       if (/^(?:at least|min)/.test(m[1] || '')) return;
-      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index)) && !/^[^.]{0,30}\b(?:reject|refus|not be accepted|not accepted|returned|bounce|fail)/.test(t.slice(m.index + m[0].length))) return;
-      const unit = m[3][0] === 'k' ? 1e3 : m[3][0] === 'g' ? 1e9 : 1e6, value = Math.round(Number(m[2].replace(',', '.')) * unit);
+      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index)) && !/^[^.]{0,40}\b(?:reject|refus|(?:not|never|can't|won't|cannot) (?:be )?(?:accept|allow|permit|process|open|upload|go through)|returned|bounce|fail|too (?:big|large))/.test(t.slice(m.index + m[0].length))) return;
+      const unit = m[3][0] === 'k' ? 1e3 : m[3][0] === 'g' ? 1e9 : 1e6, value = Math.round(Number(/,\d{3}$/.test(m[2]) ? m[2].replace(/,/g, '') : m[2].replace(',', '.')) * unit);
       const s = sentence(t, m.index).text, next = t.slice(m.index + m[0].length, m.index + m[0].length + 30);
       if (!(m[1] || m[4]) && !/\b(?:size|limit|max|maximum|exceed|larger|bigger|less than|under|attachments?|upload)\b/.test(s)) return;
       if (value < 1e4 || value > 5e9) return;
@@ -2635,7 +2682,8 @@ const Ask = (() => {
       if (inItem(m.index) || /^(?:at least|min)/.test(m[1] || '') || !(m[1] || m[4])) return;
       const s = sentence(t, m.index).text, about = typesIn(` ${s} `), named = items.map((it, i) => i).filter((i) => Object.keys(typesIn(` ${plain(items[i].label)} `)).some((k) => about[k])), [who] = named;
       if (named.length === 1 && !/\b(?:in total|altogether|overall|whole|entire|combined|single|one pdf|one file|one document)\b/.test(s)) { items[who].max = toNumber(m[2]); add('itempages', m.index, m.index + m[0].length, toNumber(m[2]), { item: who }); return; }
-      add('pages', m.index, m.index + m[0].length, toNumber(m[2]));
+      const next = t.slice(m.index + m[0].length, m.index + m[0].length + 24);
+      add('pages', m.index, m.index + m[0].length, toNumber(m[2]), { per: /^\W{0,3}(?:each|per (?:file|document|pdf))\b/.test(next) ? 'file' : 'total' });
     });
 
     first(/\b(?:(?:in |on |to |all )?a4(?:[- ]sized?)?(?: pages?| paper| format| portrait)?)\b/g, (m) => { const p = t.slice(Math.max(0, m.index - 14), m.index); if (!/(?:sides?|pages?) of $/.test(p) || !rules.some((r) => r.kind === 'pages')) add('paper', m.index, m.index + m[0].length, 'A4'); });
@@ -2646,7 +2694,7 @@ const Ask = (() => {
       const s = sentence(t, m.index).text, v = /\btop\b/.test(s) ? 'top' : 'bottom', h = /\bright\b/.test(s) ? 'right' : /\bleft\b/.test(s) ? 'left' : /\bcent(?:re|er)\b/.test(s) ? 'centre' : '';
       const off = /\b(?:do not|don't|no|without) (?:add |include |use )?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) || /\bnot\b/.test(m[0]);
       const corner = h || /\btop\b/.test(s) ? `${v}-${h || 'centre'}` : '';
-      const style = /\b(?:page )?x of y\b|\b1 of \d+\b/.test(s) ? 'of' : '';
+      const style = /\bpage (?:x|1) of (?:y|\d+)\b/.test(s) ? 'page-of' : /\bx of y\b|\b1 of \d+\b/.test(s) ? 'of' : '';
       add('numbers', m.index, m.index + m[0].length, !off, { corner, style });
     });
 
@@ -2655,7 +2703,7 @@ const Ask = (() => {
     first(/\b(?:divider|separator|section title|title sheet)(?: pages?| sheets?)?s?\b/g, (m) => add('titles', m.index, m.index + m[0].length, true));
 
     // "Label each appendix A, B, C", "exhibits must be marked"
-    first(/\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?) (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
+    first(/\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?),?(?: which| that)? (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
       const stem = (m[1] || m[2]).slice(0, 3), word = { app: 'Appendix', exh: 'Exhibit', ann: 'Annex', enc: 'Enclosure', tab: 'Tab', sch: 'Schedule' }[stem];
       add('labels', m.index, m.index + m[0].length, { word, kind: /\b(?:a, b|letters?|lettered)\b/.test(sentence(t, m.index).text) || stem === 'app' || stem === 'ann' ? 'A' : '1' });
     });
@@ -2663,6 +2711,9 @@ const Ask = (() => {
     // A number or name to print on every page, and names that must not appear
     first(/\b(?:your |the )?((?:candidate|student|exam|examination|registration|application|applicant|case|claim|reference|membership|order) (?:number|no\.?|id|reference)|student id|candidate id)\b[^.\n]{0,40}\b(?:on|at the top of|in the header of|to) (?:each|every|all)(?: of the)?(?: single)? pages?\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
     if (!rules.some((r) => r.kind === 'header')) first(/\b(?:each|every|all) pages? (?:must|should|needs? to|to)? ?(?:show|carry|include|have|bear|be (?:marked|labelled) with)s? (?:your |the )?((?:candidate|student|exam|registration|application|case|claim|reference) (?:number|no\.?|id)|student id)\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
+    // "... your candidate number (Z0418)": they have already said what it is
+    const header = rules.find((r) => r.kind === 'header'), given = header && /(?:number|no\.?|id|reference)\)?(?: is|:)? ?\(?([A-Z]{0,4}-?\d{3,12}[A-Z]?)\b/.exec(text);
+    if (given) header.given = given[1];
     first(/\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b/g, (m) => add('anonymous', m.index, m.index + m[0].length, true));
 
     first(/\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b/g, (m) => add('open', m.index, m.index + m[0].length, true));
@@ -2680,7 +2731,7 @@ const Ask = (() => {
     // Things only a person can check
     const yours = [[/\bcertified(?: true)? (?:cop(?:y|ies)|translations?)\b/g, 'certified'], [/\b(?:notari[sz]ed|apostilled?)\b/g, 'notarised'], [/\b(?:must be |should be |be )?signed(?: and dated)?\b/g, 'signed'],
       [/\btranslat(?:ed|ions?)(?: into english)?\b/g, 'translated'], [/\b(?:dated|issued) (?:with)?in the (?:last|past) [a-z0-9 ]{3,14}/g, 'recent'], [/\b(?:clear(?:ly)?|legible|readable)(?: and legible)?\b/g, 'legible'],
-      [/\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:\d{1,2}[:.]\d\d|noon|midday|midnight|\d{1,2} ?[ap]m)[a-z ,]{0,8})?(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)?(?:day)? ?\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?/g, 'deadline']];
+      [/\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:close of (?:play|business)|(?:the )?end of (?:the )?day|\d{1,2}[:.]\d\d ?(?:[ap]m)?|noon|midday|midnight|\d{1,2} ?(?:[ap]m|noon|midday))[ ,]{0,2})?(?:on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)(?:day)?,? ?)?(?:the )?\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?/g, 'deadline']];
     for (const [re, why] of yours) first(re, (m) => { if (!rules.some((r) => m.index < r.to && m.index + m[0].length > r.from)) add('yours', m.index, m.index + m[0].length, why); });
 
     rules.sort((a, b) => a.from - b.from || b.to - a.to);
@@ -2696,12 +2747,21 @@ const Ask = (() => {
   // ---- what to call the file -----------------------------------------------------------------
   function findName(text, t, add) {
     const re = /\b(?:file ?names?|names?|named|call(?:ed)?|sav(?:e|ed|ing)|titled?|label(?:led)?)\b/g;
+    // "Please call it PETRAUSKAS Flat 4": no underscores and no quotes, so only a direct instruction counts.
+    let plainly = null;
+    const loose = (at, verb) => {
+      if (plainly || !/^(?:call|name|title|save)$/.test(verb)) return;
+      const g = /^ (?:it|the (?:file|pdf|document|attachment)|your (?:file|pdf|document|attachment))(?: as)? ([^.,;:!?\n]{3,60})/.exec(text.slice(at, at + 110));
+      if (!g || !/^(?:[A-Z0-9]|your |surname|last|first)/.test(g[1]) || /^(?:with|using|after|by|in|so|A |I )/.test(g[1])) return;
+      const value = g[1].trim().replace(/^your /, ''), from = at + g[0].indexOf(value, 3);
+      plainly = [from, from + value.length, value];
+    };
     for (let m = re.exec(t); m; m = re.exec(t)) {
       let s = sentence(t, m.index).to;
       if (t.slice(s, s + 4) === '.pdf') s = sentence(t, s + 1).to;
       const rest = text.slice(m.index + m[0].length, Math.min(s + 5, m.index + 160));
       const hit = /["“‘']([^"”’']{3,80})["”’']/.exec(rest) || /([A-Za-z0-9[\]<>{}()+&-]+(?:[_ ,-]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b/i.exec(rest) || /((?:[A-Za-z0-9[\]<>{}()-]+_)+[A-Za-z0-9[\]<>{}()-]+)/.exec(rest) || /((?:[[<{][^\]>}\n]{2,30}[\]>}][ _-]*){2,6})/.exec(rest);
-      if (!hit) continue;
+      if (!hit) { loose(m.index + m[0].length, m[0]); continue; }
       let value = hit[1].trim().replace(/\.pdf$/i, '');
       const lead = /^(?:(?:it|the|this|your|file|files|pdf|document|as|is|must|should|be|in|format|using|please|following|convention|to|of|combined) )+/i.exec(value);
       if (lead) value = value.slice(lead[0].length);
@@ -2710,10 +2770,11 @@ const Ask = (() => {
       add('name', from, from + value.length + (/^\.pdf/i.test(text.slice(from + value.length)) ? 4 : 0), value);
       return;
     }
+    if (plainly) add('name', ...plainly);
   }
 
   // ---- what to put in, and in which order -----------------------------------------------------
-  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:we|you)(?:'ll| will)?(?: also)? (?:need|require)))\b/g;
+  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:start(?:ing)?|begin(?:ning)?) with|(?:we|you)(?:'ll| will)?(?: also)? (?:need|require)))\b/g;
   const PROTECT = /\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b/g;
 
   function tidyLabel(raw) {
@@ -2774,6 +2835,8 @@ const Ask = (() => {
       if (colon >= 0 && colon < 70) a += colon + 1; else if (/^\s*$/.test(gap)) { const nl = t.slice(a).search(/\S/); if (nl < 0) continue; a += nl; }
       let b = sentence(t, Math.min(a + 1, t.length)).to;
       b = Math.max(a, Math.min(b, t.length));
+      const wrapper = /^[^,;\n]*\b(?:pdf|file|document|mb|kb|attachment)\b[^,;\n]*?\b(?:with|containing|including|includes|of)\s+(?=\S)/.exec(t.slice(a, b));   // "one PDF under 2 MB with your payslip, ..."
+      if (wrapper) a += wrapper[0].length;
       const parts = splitList(t, a, b).map(([x, y]) => makeItem(text, x, y)).filter(Boolean);
       const known = parts.filter((i) => Object.keys(typesIn(` ${plain(i.label)} `)).length).length;
       const score = known * 2 + (strong ? 1 : 0) + (colon >= 0 ? 1 : 0);
@@ -2789,7 +2852,7 @@ const Ask = (() => {
     let s = t.slice(a, b).replace(PROTECT, (x) => x.replace(/[ ,&]/g, '_'));
     let depth = 0;
     s = Array.from(s, (c) => { if (c === '(' || c === '[') depth++; if (c === ')' || c === ']') depth = Math.max(0, depth - 1); return depth && /[,; ]/.test(c) ? '_' : c; }).join('');
-    const out = [], cut = /\s*(?:[,;]\s*(?:and |then |plus |followed by )?| and (?:then |finally )?| then | plus | followed by | & )\s*/g;
+    const out = [], cut = /\s*(?:[,;]\s*(?:and )?(?:then |finally |lastly |plus |followed by )?| and (?:then |finally |lastly )?| then | plus | followed by | & )\s*/g;
     let p = 0;
     for (let m = cut.exec(s); m; m = cut.exec(s)) { if (m.index > p) out.push([a + p, a + m.index]); p = m.index + m[0].length; }
     if (p < s.length) out.push([a + p, b]);
@@ -2916,11 +2979,11 @@ const Plan = (() => {
     const has = (k) => rules.find((r) => r.kind === k && r.value), n = has('numbers'), h = has('header');
     const marks = {
       numbers: { on: Boolean(n), pos: (n && n.corner) || 'bottom-centre', style: n && n.style ? 'of' : 'plain', start: 1 },
-      header: { on: Boolean(h), text: '', pos: n && n.corner === 'top-right' ? 'top-left' : 'top-right' },
+      header: { on: Boolean(h), text: (h && h.given) || '', pos: n && n.corner === 'top-right' ? 'top-left' : 'top-right' },
       labels: { on: Boolean(has('labels')), word: '', kind: 'A', ...((has('labels') || {}).value || {}) },
       contents: Boolean(has('contents')), titles: Boolean(has('titles')), bookmarks: true, paper: (has('paper') || {}).value || 'keep', comments: 'keep',
     };
-    if (old) { marks.header.text = old.header ? old.header.text : ''; if (!h && old.header && old.header.on) marks.header = { ...old.header }; }
+    if (old) { marks.header.text = (old.header && old.header.text) || marks.header.text; if (!h && old.header && old.header.on) marks.header = { ...old.header }; }
     return marks;
   }
 
@@ -2963,7 +3026,10 @@ const Plan = (() => {
       items.forEach((it, i) => {
         const list = byName(m.items[i]).sort((a, b) => natural(a.name, b.name)), pages = list.flatMap((f) => pagesOf(f));
         for (const [id, r] of runs) for (const x of r) if (x.item === i) pages.push(...pagesOf(files.find((f) => f.id === id), x.pages));
-        job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
+        // "Appendices" in three files are three appendices, each with its own label and bookmark.
+        const each = list.length > 1 && it.n === 1 && Ask.typesIn(` ${Ask.plain(it.label)} `).appendix;
+        if (each) for (const f of list) job.sections.push({ id: `s${serial++}`, title: titleOf(f), item: i, pages: pages.filter((p) => p.file === f.id) });
+        else job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
       });
       for (const [id, r] of runs) {
         const f = files.find((x) => x.id === id), say = r.filter((x) => x.item !== undefined).map((x) => `${Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1)} as ${items[x.item].label}`);
@@ -3050,10 +3116,10 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     const mark = (size) => stamps(marks, size, marks.numbers.style === 'each' ? (inside ? `${short}${inside}` : '') : numberText(marks, start + pages.length, total), header);
     for (let i = 0; i < contentsPages; i++) pages.push({ kind: 'contents', section: null, size: paper.slice(), stamps: mark(paper), links: [] });
     const rows = [];
-    const all = job.sections.filter((s) => s.pages.length);
+    const all = job.sections.filter((s) => s.pages.length), named = marks.labels.on ? labelled(job) : [];
     sections.forEach((s) => {
-      const i = all.indexOf(s), first = pages.length, tag = marks.labels.on ? labelText(marks, i) : '';
-      short = marks.labels.on ? letter(marks, i) : `${i + 1}.`; inside = 0;
+      const i = all.indexOf(s), n = named.indexOf(s), first = pages.length, tag = n >= 0 ? labelText(marks, n) : '';
+      short = n >= 0 ? letter(marks, n) : `${i + 1}.`; inside = 0;
       if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, tag || `${i + 1}`, s.title)], links: [] });
       for (const p of s.pages) {
         inside++;
@@ -3064,7 +3130,7 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
         if (opens && tag) page.stamps.push(labelStamp(marks, at.size, tag));
         pages.push(page);
       }
-      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: marks.labels.on ? letter(marks, i) : `${i + 1}` });
+      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: n >= 0 ? letter(marks, n) : marks.labels.on ? '' : `${i + 1}` });
       outline.push({ title: tag ? `${tag}: ${s.title}` : s.title, page: first, files: [...new Set(s.pages.filter((p) => p.file).map((p) => p.file))] });
     });
     if (wants) rows.forEach((row, i) => {
@@ -3075,6 +3141,15 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     });
     if (wants) outline.unshift({ title: 'Contents', page: 0, files: [] });
     return { pages, outline: marks.bookmarks ? outline : [], labels: start !== 1 ? [{ from: 0, style: 'D', start }] : [], rows, total };
+  }
+
+  // "Appendices lettered A, B, C" does not mean the cover sheet. `plain` on a section is the
+  // person's own choice; without one, label the appendices if the request names them, and
+  // otherwise everything but cover sheets and the work itself.
+  function labelled(job) {
+    const list = job.sections.filter((s) => s.pages.length), kinds = list.map((s) => Object.keys(Ask.typesIn(` ${Ask.plain(s.title)} `)));
+    const from = job.marks.labels.word === 'Appendix' || job.marks.labels.word === 'Annex' ? kinds.findIndex((k) => k.includes('appendix')) : -1;
+    return list.filter((s, i) => (s.plain !== undefined ? !s.plain : from >= 0 ? i >= from : !kinds[i].includes('cover-sheet') && !(kinds[i].includes('report') && list.length > 1)));
   }
 
   // "Appendix B" in a free top corner of the page a document opens on.
@@ -3111,8 +3186,9 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
       if (!f && !inner && word && word.includes(' ')) { const [a, b] = word.split(' '); out.push(...nameParts(a), { text: ' ' }, ...nameParts(b)); continue; }
       if (f) out.push({ field: f[0], label: f[0] === 'id' ? sayLabel(word) : f[2], as: word }); else out.push({ text: inner || m[4] || m[5] || m[0] });
     }
-    return out;
+    return joinUp(out.reduce((list, p) => { const last = list[list.length - 1]; if (p.text !== undefined && last && last.text !== undefined) last.text += p.text; else list.push(p); return list; }, []));
   }
+  const joinUp = (parts) => parts.map((p, i) => (p.text && /^ *(?:and|&|,) *$/i.test(p.text) && i && parts[i - 1].field && parts[i + 1] && parts[i + 1].field ? { text: ' ' } : p));
   const sayLabel = (w) => { const s = w.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
 
   // File names travel badly with accents and punctuation, so both are flattened.
@@ -3150,33 +3226,38 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     const { rules, marks } = job, out = [], files = result.files, total = files.reduce((n, f) => n + f.pages, 0);
     const pagesIn = (s) => s.pages.length, biggest = Math.max(0, ...files.map((f) => f.bytes)), all = files.reduce((n, f) => n + f.bytes, 0);
     const put = (rule, state, short, says, view) => out.push({ kind: rule.kind, from: rule.from, to: rule.to, quote: rule.quote, state, short, says, view });
-    const many = files.length > 1;
+    const many = files.length > 1, apart = many && job.split === 'sections';   // separate files share no contents page and no running numbers
     for (const r of rules) {
       if (r.kind === 'single') put(r, many ? 'broken' : 'met', many ? `${files.length} files` : `${Core.plural(total, 'page')}, one file`, many ? `You have chosen to save ${files.length} files. They asked for one.` : `Everything is in one file of ${Core.plural(total, 'page')}.`, 'give');
       else if (r.kind === 'separate') put(r, many || job.sections.filter(pagesIn).length < 2 ? 'met' : 'broken', many ? `${files.length} files` : 'one file', many ? `${files.length} separate files, one for each document.` : 'You have chosen one file. They asked for separate ones.', 'give');
       else if (r.kind === 'size') {
         const v = r.per === 'total' ? all : biggest, ok = v <= r.value;
         put(r, ok ? 'met' : 'broken', Core.size(v), ok ? `${many && r.per !== 'total' ? 'The largest file is' : 'It comes to'} ${Core.size(v)}. The limit is ${Core.size(r.value)}.` : `It comes to ${Core.size(v)}, which is ${Core.size(v - r.value)} over their limit.`, 'size');
-      } else if (r.kind === 'pages') put(r, total <= r.value ? 'met' : 'broken', Core.plural(total, 'page'), total <= r.value ? `${Core.plural(total, 'page')}. The most they will take is ${r.value}.` : `${total} pages is ${total - r.value} too many.`, 'pages');
+      } else if (r.kind === 'pages') {
+        const n = r.per === 'file' || apart ? Math.max(0, ...files.map((f) => f.pages)) : total, long = n !== total ? 'The longest file is ' : '';
+        put(r, n <= r.value ? 'met' : 'broken', Core.plural(n, 'page'), n <= r.value ? `${long}${Core.plural(n, 'page')}. The most they will take is ${r.value}.` : `${long}${n} pages, which is ${n - r.value} too many.`, 'pages');
+      }
       else if (r.kind === 'paper') {
         const [a, b] = PAPER[r.value], odd = files.flatMap((f) => f.sizes).filter(([w, h]) => !(near(w, a) && near(h, b)) && !(near(w, b) && near(h, a))).length;
         put(r, odd ? 'broken' : 'met', odd ? `${odd} not ${r.value}` : `all ${r.value}`, odd ? `${Core.plural(odd, 'page is', 'pages are')} another size. Choose ${r.value} under Numbers to fit them.` : `Every page is ${r.value}.`, 'marks');
       } else if (r.kind === 'numbers') {
-        const ok = r.value === marks.numbers.on, last = marks.numbers.start + total - 1;
-        put(r, ok ? 'met' : 'broken', r.value ? (ok ? `${marks.numbers.start} to ${last}` : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `${marks.numbers.style === 'each' ? 'Each document is numbered on its own' : `Numbered ${marks.numbers.start} to ${last}`}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : 'Page numbers are switched the other way from what they asked.', 'marks');
-      } else if (r.kind === 'labels') { const n = job.sections.filter(pagesIn).length; put(r, marks.labels.on ? 'met' : 'broken', marks.labels.on ? (n > 1 ? `${labelText(marks, 0)} to ${letter(marks, n - 1)}` : labelText(marks, 0)) : 'not labelled', marks.labels.on ? `Each document opens with its label, starting with ${labelText(marks, 0)}.` : 'Labels are switched off under Numbers.', 'marks'); }
+        const moved = r.value && r.corner && marks.numbers.on && marks.numbers.pos !== r.corner, ok = r.value === marks.numbers.on && !moved, last = marks.numbers.start + total - 1;
+        put(r, ok ? 'met' : 'broken', moved ? `${marks.numbers.pos.replace('-', ' ')}` : r.value ? (ok ? (apart ? 'each file' : `${marks.numbers.start} to ${last}`) : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `${apart ? `Each file is numbered from ${marks.numbers.start}` : marks.numbers.style === 'each' ? 'Each document is numbered on its own' : `Numbered ${marks.numbers.start} to ${last}`}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : moved ? `The numbers are ${marks.numbers.pos.replace('-', ' ')}. They asked for ${r.corner.replace('-', ' ')}.` : 'Page numbers are switched the other way from what they asked.', 'marks');
+      } else if (apart && (r.kind === 'contents' || r.kind === 'titles')) put(r, 'broken', 'separate files', `Separate files have no ${r.kind === 'contents' ? 'contents page' : 'title sheets'}. Choose one PDF under Hand in to get ${r.kind === 'contents' ? 'it' : 'them'}.`, 'give');
+      else if (r.kind === 'labels') { const n = labelled(job).length; put(r, marks.labels.on && n ? 'met' : 'broken', marks.labels.on && n ? (n > 1 ? `${labelText(marks, 0)} to ${letter(marks, n - 1)}` : labelText(marks, 0)) : 'not labelled', marks.labels.on && n ? `${Core.listOf(labelled(job).slice(0, 8).map((s, i) => `${s.title} is ${labelText(marks, i)}`))}.` : marks.labels.on ? 'No document has been picked to carry a label. Pick them under Numbers.' : 'Labels are switched off under Numbers.', 'marks'); }
       else if (r.kind === 'itempages') { const s = job.sections.find((x) => x.item === r.item), n = s ? s.pages.length : 0, ok = n <= r.value; put(r, ok ? 'met' : 'broken', Core.plural(n, 'page'), ok ? `${job.items[r.item].label} is ${Core.plural(n, 'page')}.` : `${job.items[r.item].label} is ${n} pages and they will take ${r.value}.`, 'pages'); }
       else if (r.kind === 'contents') put(r, marks.contents ? 'met' : 'broken', marks.contents ? 'page 1' : 'none', marks.contents ? 'A contents page comes first, and its lines are links.' : 'There is no contents page. Switch it on under Numbers.', 'marks');
       else if (r.kind === 'bookmarks') put(r, marks.bookmarks ? 'met' : 'broken', marks.bookmarks ? Core.plural(job.sections.filter(pagesIn).length, 'bookmark') : 'none', marks.bookmarks ? 'Each document has a bookmark.' : 'Bookmarks are switched off.', 'marks');
       else if (r.kind === 'titles') put(r, marks.titles ? 'met' : 'broken', marks.titles ? 'added' : 'none', marks.titles ? 'A title sheet comes before each document.' : 'Title sheets are switched off.', 'marks');
-      else if (r.kind === 'header') { const ok = marks.header.on && marks.header.text.trim(); put(r, ok ? 'met' : 'broken', ok ? marks.header.text.trim() : 'fill it in', ok ? `"${marks.header.text.trim()}" is printed on every page.` : `Type your ${r.value} under Numbers and it goes on every page.`, 'marks'); }
+      else if (r.kind === 'header') { const text = marks.header.text.trim(), odd = (result.lost || []).filter((c) => text.includes(c)), ok = marks.header.on && text && !odd.length; put(r, ok ? 'met' : 'broken', ok ? text : odd.length ? 'cannot print it' : 'fill it in', odd.length && marks.header.on ? `The tool has no typeface for ${Core.listOf(odd.slice(0, 5))}, so this line would print with question marks.` : ok ? `"${text}" is printed on every page.` : `Type your ${r.value} under Numbers and it goes on every page.`, 'marks'); }
       else if (r.kind === 'anonymous') {
         const hits = result.nameHits;
         if (hits === null) put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give');
+        else if (result.nameOwn) put(r, 'broken', 'in your labels', `Your name is in ${result.nameOwn}, which goes into the file. Change it and it is gone.`, 'marks');
         else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on ${hits.length === 1 ? 'page' : 'pages'} ${Core.listOf(hits.map(String))}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
       } else if (r.kind === 'open') put(r, 'met', 'no password', 'The finished file opens without a password.', 'give');
-      else if (r.kind === 'grey') put(r, result.grey ? 'met' : 'you', result.grey ? 'no colour' : 'has colour', result.grey ? 'Every picture is stored in greys.' : 'Some pages still have colour in them. Choose greys under Size.', 'size');
-      else if (r.kind === 'colour') put(r, result.mono ? 'broken' : 'met', result.mono ? 'black and white' : 'colour kept', result.mono ? 'Scans are being made black and white. Switch that off under Size.' : 'Pages scanned in colour stay in colour.', 'size');
+      else if (r.kind === 'grey') put(r, result.grey && !result.inColour ? 'met' : 'you', result.grey && !result.inColour ? 'no colour' : result.grey ? 'some coloured print' : 'has colour', result.grey && result.inColour ? 'Every picture is in greys, but some typed words or drawings are in colour and stay that way. Print it in greys to a new PDF if that matters.' : result.grey ? 'Every picture is stored in greys.' : 'Some pages still have colour in them. Choose greys under Size.', 'size');
+      else if (r.kind === 'colour') put(r, result.mono || job.size.grey ? 'broken' : 'met', result.mono ? 'black and white' : job.size.grey ? 'no colour' : 'colour kept', result.mono || job.size.grey ? `Scans are being made ${result.mono ? 'black and white' : 'grey'}. Switch that off under Size.` : 'Pages scanned in colour stay in colour.', 'size');
       else if (r.kind === 'dpi') { const ok = !result.dpi || result.dpi >= r.value * 0.95; put(r, ok ? 'met' : 'broken', result.dpi ? `${result.dpi} dpi` : 'no scans', ok ? (result.dpi ? `The coarsest scan is ${result.dpi} dpi.` : 'There are no scans, so print is sharp at any size.') : `At least one scan is down to ${result.dpi} dpi. Raise it under Size, or scan it again.`, 'size'); }
       else if (r.kind === 'pdfa') put(r, 'broken', 'not PDF/A', 'PDF/A is an archive format this tool does not make. Open the finished file in LibreOffice Draw or Acrobat and export it as PDF/A.', 'give');
       else if (r.kind === 'other-format') put(r, 'you', 'this makes PDFs', `They may want ${r.quote}, and this tool only makes PDFs. Check before you send it.`, 'give');
@@ -3184,8 +3265,8 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
       else if (r.kind === 'yours') put(r, 'you', { deadline: 'yours to meet' }[r.value] || 'for you to check', YOURS[r.value] || 'Only you can check this.', r.value === 'deadline' ? '' : 'pages');
     }
     job.items.forEach((it, i) => {
-      const s = job.sections.find((x) => x.item === i), n = s ? s.pages.length : 0, range = s && result.found ? result.found[s.id] : null;
-      const sources = s ? new Set(s.pages.map((p) => p.file)).size : 0, rule = { kind: 'item', from: it.from, to: it.to, quote: it.label };
+      const mine = job.sections.filter((x) => x.item === i), n = mine.reduce((t, s) => t + s.pages.length, 0), spans = mine.map((s) => (result.found || {})[s.id]).filter(Boolean);
+      const range = spans.length ? [Math.min(...spans.map((x) => x[0])), Math.max(...spans.map((x) => x[1]))] : null, sources = new Set(mine.flatMap((s) => s.pages.map((p) => p.file))).size, rule = { kind: 'item', from: it.from, to: it.to, quote: it.label };
       const where = range ? Core.range(...range) : Core.plural(n, 'page');
       if (!n) put(rule, it.optional ? 'you' : 'broken', it.optional ? 'none, optional' : 'missing', it.optional ? `No ${it.label}. They said it is optional.` : `Nothing here for ${it.label} yet.`, 'pages');
       else if (it.max && n > it.max * it.n) put(rule, 'broken', `${n} pages, not ${it.max}`, `${it.label} is ${n} pages and they will take ${it.max}.`, 'pages');
@@ -3218,7 +3299,7 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     return out;
   }
 
-  return { start, sort, layout, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
+  return { start, sort, layout, labelled, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
 })();
 
 // Bringing files in: work out what each one really is (whatever its name says), turn photos, scans
@@ -3295,15 +3376,15 @@ const BringIn = (() => {
   // EXIF's eight orientations: an optional mirror, then a clockwise turn.
   const TURN = { 1: [0, 0], 2: [1, 0], 3: [0, 180], 4: [1, 180], 5: [1, 270], 6: [0, 90], 7: [1, 90], 8: [0, 270] };
 
-  function sheet(out, strips, w, h, orientation, dpi) {   // one page showing one picture, A4 at most
-    const [mirror, turn] = TURN[orientation] || TURN[1], long = Math.max(w, h), short = Math.min(w, h);
+  function sheet(out, strips, w, h, orientation, dpi, tall = 1) {    // tall: faxes have flat dots, so their rows are stretched   // one page showing one picture, A4 at most
+    const [mirror, turn] = TURN[orientation] || TURN[1], long = Math.max(w, h * tall), short = Math.min(w, h * tall);
     let k = Math.min(841.89 / long, 595.28 / short);
     if (dpi >= 100 && 72 / dpi < k) k = 72 / dpi;         // a scanner that says how big the paper was
-    const W = Core.round(w * k, 2), H = Core.round(h * k, 2), xo = new Map();
+    const W = Core.round(w * k, 2), H = Core.round(h * k * tall, 2), xo = new Map();
     let s = mirror ? `q -1 0 0 1 ${W} 0 cm\n` : 'q\n';
     strips.forEach((st, i) => {
       xo.set(`P${i}`, st.ref);
-      s += `q ${formatNumber(W)} 0 0 ${formatNumber(st.h * k)} 0 ${formatNumber(H - (st.y + st.h) * k)} cm /P${i} Do Q\n`;
+      s += `q ${formatNumber(W)} 0 0 ${formatNumber(st.h * k * tall)} 0 ${formatNumber(H - (st.y + st.h) * k * tall)} cm /P${i} Do Q\n`;
     });
     const page = new Map([['Type', N('Page')], ['MediaBox', [0, 0, W, H]], ['Resources', new Map([['XObject', xo]])], ['Contents', out.add(new Stream(new Map(), Core.bin(`${s}Q\n`)))]]);
     if (turn) page.set('Rotate', turn);
@@ -3377,12 +3458,15 @@ const BringIn = (() => {
     const raw = unpredict(inflate(Core.concat(idat)), new Map([['Predictor', 15], ['Colors', n], ['BitsPerComponent', bits], ['Columns', w]]));
     const row = (w * n * bits + 7) >> 3, out = new Uint8Array(w * h * 4), max = (1 << Math.min(bits, 8)) - 1;
     const at = (y, i) => (bits === 8 ? raw[y * row + i] : bits === 16 ? raw[y * row + i * 2] : (raw[y * row + ((i * bits) >> 3)] >> (8 - bits - ((i * bits) & 7))) & max);
+    const key = clear && type === 0 ? [(clear[0] << 8) | clear[1]] : clear && type === 2 ? [0, 2, 4].map((k) => (clear[k] << 8) | clear[k + 1]) : null;   // one colour that stands for "see-through"
+    const full = (y, i) => (bits === 16 ? (raw[y * row + i * 2] << 8) | raw[y * row + i * 2 + 1] : at(y, i));
     let coloured = false;
     for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) {
       let r, g, bl, a = 255;
       if (type === 3) { const i = at(y, x); r = palette[i * 3]; g = palette[i * 3 + 1]; bl = palette[i * 3 + 2]; if (clear && i < clear.length) a = clear[i]; }
       else if (n <= 2) { r = g = bl = bits < 8 ? at(y, x * n) * 255 / max : at(y, x * n); if (n === 2) a = at(y, x * 2 + 1); }
       else { r = at(y, x * n); g = at(y, x * n + 1); bl = at(y, x * n + 2); if (n === 4) a = at(y, x * 4 + 3); }
+      if (key && key.every((v, c) => v === full(y, x * n + c))) a = 0;
       if (r !== g || g !== bl) coloured = true;
       out[o] = r; out[o + 1] = g; out[o + 2] = bl; out[o + 3] = a;
     }
@@ -3435,6 +3519,11 @@ const BringIn = (() => {
         if (get(317, 1) === 2) data = unpredict(data, new Map([['Predictor', 2], ['Colors', spp], ['BitsPerComponent', bits], ['Columns', w]]));
         data = data.slice(0, row * sh);
         if (photo === 0) data = data.map((x) => 255 - x);
+        if (spp === 4 && photo !== 5) {                   // red, green, blue and a see-through channel nobody needs on paper
+          const rgb = new Uint8Array(w * sh * 3);
+          for (let p = 0, o = 0; o < rgb.length; p += 4) { rgb[o++] = data[p]; rgb[o++] = data[p + 1]; rgb[o++] = data[p + 2]; }
+          data = rgb; d.set('ColorSpace', N('DeviceRGB'));
+        }
         if (photo === 3 && tags.has(320)) {
           const map = tags.get(320), k = map.length / 3, pal = new Uint8Array(k * 3);
           for (let c = 0; c < k; c++) for (let j = 0; j < 3; j++) pal[c * 3 + j] = map[j * k + c] >> 8;
@@ -3455,7 +3544,7 @@ const BringIn = (() => {
       if (strips.some((s) => !s || !s.ref)) skipped.push(pages.length + skipped.length + 1);
       else {
         const per = get(296, 2) === 3 ? 2.54 : 1;
-        pages.push(sheet(out, strips, w, h, get(274, 1), Math.round(get(282, 0) * per)));
+        pages.push(sheet(out, strips, w, h, get(274, 1), Math.round(get(282, 0) * per), get(282, 0) > 0 && get(283, 0) > 0 ? Math.max(0.25, Math.min(4, get(282, 0) / get(283, 0))) : 1));
       }
       ifd = u32(ifd + 2 + n * 12);
     }
@@ -3464,6 +3553,7 @@ const BringIn = (() => {
   }
 
   // Plain text keeps its own line breaks and its indents.
+  // Returns { pdf, notes }.
   const textPdf = (text, faces) => Setter.lay(text.replace(/\t/g, '    ').replace(/\f/g, '').split('\n').map((line) => ({ runs: line.trim() ? [{ text: line.trim() }] : [], size: 10.5, indent: Math.min(160, (line.length - line.trimStart().length) * 4) })), faces);
 
   return { kindOf, jpegPdf, pixelsPdf, packPixels, readPng, tiffPdf, textPdf, plainJpeg, imageDict, finish };
@@ -3590,11 +3680,11 @@ const Give = (() => {
   const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const csv = (rows) => `﻿${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 
-  // What is where, for your own records.
-  function index(job, lay) {
-    const rows = [['Page', 'Document', 'From file', 'Page in that file', 'Turned']];
+  // What is where, for your own records. sets: one { name, pages, start } for each finished file.
+  function index(job, sets) {
+    const many = sets.length > 1, rows = [[...(many ? ['Saved in'] : []), 'Page', 'Document', 'From file', 'Page in that file', 'Turned']];
     const name = (id) => (job.files.find((f) => f.id === id) || {}).name || '', title = (id) => (job.sections.find((s) => s.id === id) || {}).title || '';
-    lay.pages.forEach((p, i) => rows.push([job.marks.numbers.start + i, p.kind === 'contents' ? 'Contents' : title(p.section), p.kind === 'page' ? name(p.file) : `(${{ contents: 'contents page', title: 'title sheet', blank: 'blank page' }[p.kind]})`, p.kind === 'page' ? p.index + 1 : '', p.kind === 'page' && p.turn ? `${p.turn} degrees` : '']));
+    for (const { name: file, pages, start } of sets) pages.forEach((p, i) => rows.push([...(many ? [file] : []), start + i, p.kind === 'contents' ? 'Contents' : title(p.section), p.kind === 'page' ? name(p.file) : `(${{ contents: 'contents page', title: 'title sheet', blank: 'blank page' }[p.kind]})`, p.kind === 'page' ? p.index + 1 : '', p.kind === 'page' && p.turn ? `${p.turn} degrees` : '']));
     return csv(rows);
   }
 
@@ -3603,7 +3693,7 @@ const Give = (() => {
     const f = result.files, many = f.length > 1, pages = f.reduce((n, x) => n + x.pages, 0);
     const lines = ['Hello,', '', many ? `Please find attached the documents you asked for, as ${f.length} PDFs:` : `Please find attached the documents you asked for, as one PDF (${f[0].name}, ${Core.plural(pages, 'page')}, ${Core.size(f[0].bytes)}):`, ''];
     if (many) f.forEach((x, i) => lines.push(`${i + 1}. ${x.name} (${Core.plural(x.pages, 'page')})`));
-    else job.sections.filter((s) => s.pages.length).forEach((s, i) => lines.push(`${i + 1}. ${s.title}, ${Core.range(...found[s.id])}`));
+    else job.sections.filter((s) => s.pages.length && found[s.id]).forEach((s, i) => lines.push(`${i + 1}. ${s.title}, ${Core.range(...found[s.id])}`));
     const missing = job.items.filter((it, i) => !it.optional && !job.sections.some((s) => s.item === i && s.pages.length));
     if (missing.length) lines.push('', `Still to come: ${Core.listOf(missing.map((m) => m.label))}.`);
     lines.push('', 'Please let me know if anything is missing or hard to read.', '', 'Kind regards,', [job.fields.firstname, job.fields.surname].filter(Boolean).join(' '));
@@ -3615,7 +3705,10 @@ const Give = (() => {
     const b64 = (bytes) => { let out = ''; for (let i = 0; i < bytes.length; i += 57 * 600) out += btoa(Core.str(bytes, i, Math.min(bytes.length, i + 57 * 600))).replace(/.{76}/g, '$&\r\n').trimEnd() + '\r\n'; return out; };
     const head = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${btoa(Core.str(Core.utf8(s)))}?=`), plain = (s) => s.replace(/[\r\n]+/g, ' ');
     const parts = [`X-Unsent: 1\r\n${to ? `To: ${plain(to)}\r\n` : ''}Subject: ${head(plain(subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(Core.utf8(body.replace(/\n/g, '\r\n')))}`];
-    for (const f of files) parts.push(`--${boundary}\r\nContent-Type: application/pdf; name="${f.name}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${f.name}"\r\n\r\n${b64(f.bytes)}`);
+    for (const f of files) {                              // names outside plain Latin letters need spelling out
+      const latin = /^[\x20-\x7e]*$/.test(f.name) ? f.name.replace(/["\\]/g, '') : 'attachment.pdf', full = latin === f.name ? '' : `; filename*=UTF-8''${encodeURIComponent(f.name)}`;
+      parts.push(`--${boundary}\r\nContent-Type: application/pdf; name="${latin}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${latin}"${full}\r\n\r\n${b64(f.bytes)}`);
+    }
     return Core.bin(`${parts.join('')}--${boundary}--\r\n`);
   }
 
@@ -3645,7 +3738,7 @@ class Engine {
       if (what.kind === 'docx') {
         const d = Word.toPdf(bytes, this.fonts);
         pdf = d.pdf; own = true; rec.notes.push(...d.notes);
-      } else if (what.kind === 'text') { pdf = BringIn.textPdf(what.text, this.fonts); own = true; rec.notes.push('Plain text, laid out on A4 pages.'); }
+      } else if (what.kind === 'text') { const t = BringIn.textPdf(what.text, this.fonts); ({ pdf } = t); own = true; rec.notes.push('Plain text, laid out on A4 pages.', ...t.notes); }
       else if (what.kind === 'tiff') {
         const t = BringIn.tiffPdf(bytes);
         pdf = t.pdf; own = true;
@@ -3688,12 +3781,14 @@ class Engine {
         const kinds = annots.map((a) => { const s = doc.get(a.get('Subtype')); return s instanceof Name ? s.name : ''; }), left = annots.filter((a, k) => kinds[k] && !['Link', 'Widget', 'Popup'].includes(kinds[k]));
         const marks = left.filter((a) => doc.get(a.get('AP')) instanceof Map).length;
         comments += marks; unseen += left.length - marks;
-        const facts = { w, h, clear: Look.clear(look, pg), picture: rec.picture, blank: false, turn: Look.textTurn(look, pg.rotate), scan, comments: marks, chars: look.text };
+        const facts = { w, h, clear: Look.clear(look, pg), picture: rec.picture, blank: false, turn: Look.textTurn(look, pg.rotate), scan, comments: marks, chars: look.text, colour: look.colour };
+        const answers = annots.filter((a, k) => kinds[k] === 'Widget').map((a) => textString(doc.get(a.get('V')) || doc.get((doc.get(a.get('Parent')) || new Map()).get('V')))).filter(Boolean);
+        if (answers.length) facts.answers = answers.join('\n');
         if (!look.text && !look.hiddenText && !look.paints && !look.images.length && !kinds.length) facts.blank = true;
         if (scan) {
           facts.dpi = Math.round(big.dpi);
           const grey = big.cover > 0.5 ? await this.greyOf(doc, big, pg.rotate) : null;   // a scan in strips is judged whole, once drawn
-          if (grey) Engine.judge(facts, grey, look); else facts.ask = true;        // the page will be drawn and judged then
+          if (grey) Engine.judge(facts, grey, { ...look, full: big.cover > 0.9 && Math.abs(big.ctm[0] * big.ctm[1]) + Math.abs(big.ctm[2] * big.ctm[3]) < 1, alone: !look.text && !look.paints && look.images.length === 1 && !marks && !answers.length }); else facts.ask = true;        // the page will be drawn and judged then
         }
         rec.pages.push(facts);
         if (this.progress && i % 5 === 4) await this.progress({ step: 'read', name, done: i + 1, of: list.length });
@@ -3712,10 +3807,11 @@ class Engine {
     return rec;
   }
 
-  static judge(facts, grey, look = { hiddenText: 0 }) {   // blank? lying on its side?
+  // full: the picture is the whole page; alone: there is nothing else on it.
+  static judge(facts, grey, look = { hiddenText: 0, full: true, alone: true }) {   // blank? lying on its side?
     const found = Look.ink(grey);
-    if (found.box) facts.ink = found.box;
-    if (Look.isBlankInk(found) && !(look.hiddenText > 20)) { facts.blank = true; return facts; }
+    if (found.box && look.full) facts.ink = found.box;
+    if (Look.isBlankInk(found)) { if (look.alone && !(look.hiddenText > 20)) facts.blank = true; return facts; }
     if (!facts.turn && Look.isSpread(grey, found)) facts.spread = true;
     if (look.hiddenText > 40 || facts.turn) return facts; // the hidden text of a searchable scan already says
     const t = Look.scanTurn(grey, found);
@@ -3769,7 +3865,7 @@ class Engine {
     if (this.ladders.has(key)) return this.ladders.get(key);
     const doc = this.docs.get(fileId), { stream } = pic, raw = stream.raw, d = stream.dict;
     const bits = doc.get(d.get('BitsPerComponent')), cs = Pictures.colourSpace(doc, d.get('ColorSpace'));
-    const out = { steps: [{ raw, dict: null, dpi: pic.dpi }], top: 0, grey: bits === 1 || (cs && cs.n === 1 && !cs.palette), looked: true };
+    const out = { steps: [{ raw, dict: null, dpi: pic.dpi }], top: 0, grey: Boolean(cs ? cs.n === 1 && !cs.palette : d.get('ImageMask')), looked: true };
     this.ladders.set(key, out);
     const decode = doc.get(d.get('Decode')), plain = !Array.isArray(decode) || decode.every((v, i) => doc.get(v) === i % 2), { data, codec } = doc.open(stream);
     if (!codec && bits === 1 && cs && cs.n === 1 && !cs.palette && plain && !d.has('SMask')) {        // already black and white: fax coding loses nothing
@@ -3837,8 +3933,9 @@ class Engine {
   // Build one PDF from a job. Returns { bytes, report }.
   async build(job, only = null) {
     const lay = only && only.pages ? only : Plan.layout(job, only), { size } = job;
-    const { out, root, info } = assemble(this.docs, lay.pages, { fonts: this.fonts, outline: lay.outline, labels: lay.labels, title: (only && only.title) || job.title || '', comments: job.marks.comments });
+    const { out, root, info, lost } = assemble(this.docs, lay.pages, { fonts: this.fonts, outline: lay.outline, labels: lay.labels, title: (only && only.title) || job.title || '', comments: job.marks.comments });
     // Which pictures does the pack show, how big, and on whose pages?
+    out.mergeTwins();
     const pics = new Map();
     lay.pages.forEach((p, i) => {
       if (p.kind !== 'page') return;
@@ -3846,14 +3943,13 @@ class Engine {
       for (const im of look.images) {
         const ref = im.num > 0 && memo ? memo.get(im.num) : null;
         if (!ref) continue;
-        const key = `${p.file}/${im.num}`, dpi = im.dpi / k;
-        const e = pics.get(key) || { file: p.file, num: im.num, ref, stream: im.stream, w: im.pw, h: im.ph, dpi: Infinity, area: 0, sections: new Set(), pages: [] };
-        e.dpi = Math.min(e.dpi, dpi); e.area = Math.max(e.area, im.w * im.h * k * k / 1000); e.sections.add(p.section); e.pages.push(i);
+        const key = out.find(ref.num), dpi = im.dpi / k;    // the same picture in two files counts once
+        const e = pics.get(key) || { file: p.file, num: im.num, refs: new Set(), stream: im.stream, w: im.pw, h: im.ph, dpi: Infinity, area: 0, sections: new Set(), pages: [] };
+        e.refs.add(ref.num); e.dpi = Math.min(e.dpi, dpi); e.area = Math.max(e.area, im.w * im.h * k * k / 1000); e.sections.add(p.section); e.pages.push(i);
         pics.set(key, e);
       }
     });
     const list = [...pics.values()], before = list.reduce((n, p) => n + p.stream.raw.length, 0);
-    out.mergeTwins();
     let bytes = out.finish(root, info);
     const plain = bytes.length, limit = size.limit || 0, want = { grey: Boolean(size.grey), mono: Boolean(size.mono), colour: Boolean(size.colour) };
     let colourLeft = 0, picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
@@ -3884,13 +3980,14 @@ class Engine {
         }
       };
       steps = ladders;
-      let total = size.mode === 'small' || !limit ? 0 : limit;
+      let total = size.mode === 'limit' && limit ? limit : 0;
       for (let tries = 0; tries < 4; tries++) {
         await choose(total);
         list.forEach((p, i) => {
           const s = steps[i].steps[picked[i]], dict = s.dict ? new Map([...s.dict].map(([k, v]) => [k, v instanceof Ref ? out.take(this.docs.get(p.file), v) : v])) : null;
           const was = out.take(this.docs.get(p.file), p.stream).dict;
-          out.objs[p.ref.num - 1] = new Stream(dict || was, s.raw);
+          if (dict) for (const k of ['OC', 'Interpolate', 'Intent']) if (was.has(k)) dict.set(k, was.get(k));
+          for (const n of p.refs) out.objs[n - 1] = new Stream(dict || was, s.raw);
         });
         out.mergeTwins();
         bytes = out.finish(root, info);
@@ -3922,7 +4019,7 @@ class Engine {
     return {
       bytes,
       report: {
-        bytes: bytes.length, plain, fits, colourLeft, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return (p.rotate % 180 ? [h, w] : [w, h]).map((v) => Core.round(v * p.unit, 1)); }),
+        bytes: bytes.length, plain, fits, colourLeft, lost, inColour: lay.pages.some((p) => p.kind === 'page' && this.looks.get(`${p.file}/${p.index}`).colour), level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return (p.rotate % 180 ? [h, w] : [w, h]).map((v) => Core.round(v * p.unit, 1)); }),
         sections: Object.fromEntries([...sections].map(([k, v]) => [k, { before: Math.round(v.before), after: Math.round(v.after) }])), weights: weights.map(Math.round), pictures: shown,
         dpi: scans.length ? Math.min(...scans.map((p) => p.dpi)) : 0, changed: shown.filter((p) => p.after !== p.before).length, found, layout: lay.pages.map((p) => ({ kind: p.kind, section: p.section, file: p.file, index: p.index, turn: p.turn, crop: p.crop })),
       },
@@ -3942,7 +4039,7 @@ const Word = (() => {
     const root = { tag: '', at: {}, kids: [] }, stack = [root], re = /<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|<[?!][^>]*>|([^<]+)/g;
     for (let m = re.exec(xml); m; m = re.exec(xml)) {
       const top = stack[stack.length - 1];
-      if (m[5] !== undefined) { if (top.tag === 'w:t' || top.tag === 'w:delText') top.text = (top.text || '') + unescape(m[5]); continue; }
+      if (m[5] !== undefined) { if (top.tag === 'w:t' || top.tag === 'm:t') top.text = (top.text || '') + unescape(m[5]); continue; }
       if (!m[2]) continue;
       if (m[1]) { if (stack.length > 1) stack.pop(); continue; }
       const node = { tag: m[2], at: {}, kids: [] };
@@ -3989,7 +4086,10 @@ const Word = (() => {
     }
     const rels = new Map(), rx = xml('word/_rels/document.xml.rels');
     if (rx) for (const r of all(rx, 'Relationship')) rels.set(r.at.Id, r.at.Target);
-    return { body, styles, base, kinds, picture: (id) => { const t = rels.get(id); return t ? get(t.startsWith('/') ? t.slice(1) : `word/${t}`) : null; }, all: entries.map((e) => e.name) };
+    // Footnotes and endnotes: their words, by number.
+    const notes = new Map();
+    for (const kind of ['footnote', 'endnote']) { const x = xml(`word/${kind}s.xml`); if (x) for (const n of all(x, `w:${kind}`)) notes.set(`${kind}${n.at['w:id']}`, all(n, 'w:t').map((t) => t.text || '').join('')); }
+    return { body, styles, base, kinds, notes, picture: (id) => { const t = rels.get(id); return t ? get(t.startsWith('/') ? t.slice(1) : `word/${t}`) : null; }, all: entries.map((e) => e.name) };
   }
 
   function look(r, p) {
@@ -4008,6 +4108,8 @@ const Word = (() => {
       if (sp && sp.at['w:after']) out.after = Number(sp.at['w:after']) / 20;
       if (ind && (ind.at['w:left'] || ind.at['w:start'])) out.left = Number(ind.at['w:left'] || ind.at['w:start']) / 20;
       if (on(p, 'w:pageBreakBefore')) out.breakBefore = true;
+      const np = kid(p, 'w:numPr');
+      if (np) { if (val(np, 'w:numId') !== undefined) out.list = val(np, 'w:numId'); if (val(np, 'w:ilvl') !== undefined) out.level = Number(val(np, 'w:ilvl')); }
     }
     return out;
   }
@@ -4023,7 +4125,7 @@ const Word = (() => {
 
   // Turn the document into blocks for the typesetter.
   function blocks(d) {
-    const out = [], counts = new Map(), left = { changes: 0, pictures: 0, boxes: 0 };
+    const out = [], counts = new Map(), left = { changes: 0, pictures: 0, sums: 0 }, cited = [];
     const paragraph = (p, extra = {}) => {
       const pr = kid(p, 'w:pPr'), style = { ...d.base, ...(pr && d.styles.get(val(pr, 'w:pStyle'))) };
       const own = { ...style, ...look(pr ? kid(pr, 'w:rPr') : null, pr) };
@@ -4046,19 +4148,25 @@ const Word = (() => {
               else if (c.tag === 'w:drawing' || c.tag === 'w:pict' || c.tag === 'mc:AlternateContent') {
                 const blip = all(c, 'a:blip')[0] || all(c, 'v:imagedata')[0], ext = all(c, 'wp:extent')[0];
                 const img = blip ? d.picture(blip.at['r:embed'] || blip.at['r:id']) : null;
-                if (img) block.picture = { bytes: img, w: ext ? Number(ext.at.cx) / 12700 : 300 };
-                else if (all(c, 'w:txbxContent').length) { left.boxes++; for (const x of all(c, 'w:txbxContent').slice(0, 1)) content(x); }
+                if (img) {                                // words, picture, words: each keeps its place
+                  if (block.runs.length) push({ ...block, runs: block.runs.splice(0), after: 0 });
+                  push({ ...block, runs: [], after: 0, picture: { bytes: img, w: ext ? Number(ext.at.cx) / 12700 : 300 } });
+                  block.gap = 0; block.shown = true;
+                } else if (all(c, 'w:txbxContent').length) content(all(c, 'w:txbxContent')[0]);
                 else left.pictures++;
+              } else if (c.tag === 'w:footnoteReference' || c.tag === 'w:endnoteReference') {
+                const note = d.notes.get(`${c.tag === 'w:footnoteReference' ? 'footnote' : 'endnote'}${c.at['w:id']}`);
+                if (note) { cited.push(note); block.runs.push({ text: ` [${cited.length}]`, bold: false }); }
               }
             }
-          } else if (['w:hyperlink', 'w:ins', 'w:smartTag', 'w:sdt', 'w:sdtContent', 'w:moveTo', 'w:fldSimple'].includes(k.tag)) walk(k);
+          } else if (k.tag === 'm:oMath' || k.tag === 'm:oMathPara') { left.sums++; block.runs.push({ text: ` ${all(k, 'm:t').map((t) => t.text || '').join('')} `, bold: false }); }
+          else if (['w:hyperlink', 'w:ins', 'w:smartTag', 'w:sdt', 'w:sdtContent', 'w:moveTo', 'w:fldSimple'].includes(k.tag)) walk(k);
         }
       };
       walk(p);
       if (biggest) block.size = biggest;
-      const np = pr && kid(pr, 'w:numPr');
-      if (np && block.runs.length) {
-        const id = val(np, 'w:numId'), lvl = Number(val(np, 'w:ilvl') || 0), kind = (d.kinds.get(id) || [])[lvl];
+      if (own.list && block.runs.length) {
+        const id = own.list, lvl = own.level || 0, kind = (d.kinds.get(id) || [])[lvl];
         if (kind && id !== '0') {
           const key = `${id}/${lvl}`;
           let mark = '•';
@@ -4070,7 +4178,7 @@ const Word = (() => {
           block.mark = mark; block.indent = 18 + lvl * 18;
         }
       }
-      push(block);
+      if (block.runs.length || !block.shown) push(block);
     };
     const content = (n) => {
       for (const k of n.kids) {
@@ -4088,15 +4196,20 @@ const Word = (() => {
       }
     };
     content(d.body);
+    if (cited.length) {
+      out.push({ runs: [{ text: 'Notes', bold: true }], size: 11, gap: 16, after: 4 });
+      cited.forEach((t, i) => out.push({ runs: [{ text: `[${i + 1}] ${t.trim()}` }], size: 9, after: 2 }));
+    }
     return { out, left };
   }
 
   function toPdf(bytes, faces) {
-    const d = read(bytes), { out, left } = blocks(d), notes = [];
-    const pdf = Setter.lay(out, faces);
-    notes.push('Laid out again from the Word file: the words, lists, tables and pictures are all there, but line and page breaks may differ. If the exact look matters, save it as a PDF from Word and use that.');
+    const d = read(bytes), { out, left } = blocks(d), { pdf, notes, pictures } = Setter.lay(out, faces);
+    left.pictures += pictures;
+    notes.unshift('Laid out again from the Word file, so line and page breaks may differ. If the exact look matters, save it as a PDF from Word and use that.');
     if (left.changes) notes.push('It had tracked changes. They are shown as accepted.');
-    if (left.pictures) notes.push(`${Core.plural(left.pictures, 'drawing or picture', 'drawings or pictures')} in it could not be carried over.`);
+    if (left.pictures) notes.push(`${Core.plural(left.pictures, 'drawing or picture', 'drawings or pictures')} in it could not be carried over. Save it as a PDF from Word if ${left.pictures === 1 ? 'it matters' : 'they matter'}.`);
+    if (left.sums) notes.push('Its equations are written out as plain text, so check they still read properly.');
     if (d.all.some((n) => /^word\/(?:header|footer)\d/.test(n))) notes.push('Its headers and footers are left out.');
     return { pdf, notes };
   }
@@ -4114,15 +4227,17 @@ const Setter = (() => {
     let y = H - T, pics = 0;
     const page = () => sheets[sheets.length - 1], fresh = () => { sheets.push({ s: [], xo: new Map() }); y = H - T; };
 
+    let missed = 0;
     const toLines = (b, room) => {                        // break runs into lines of [{text, bold, width}]
       const lines = [];
       let line = [], width = 0;
       const close = () => { while (line.length && !line[line.length - 1].text.trim()) width -= line.pop().width; lines.push({ words: line, width }); line = []; width = 0; };
       for (const r of b.runs) for (const part of r.text.split(/(\n)/)) {
         if (part === '\n') { close(); continue; }
-        for (const word of part.split(/(?<=\s)/)) {
+        const face = f[r.bold ? 'bold' : 'text'];
+        for (const word of part.split(/(?<=\s)/).flatMap((x) => (x.length > 24 ? face.chop(x, b.size, room) : [x]))) {
           if (!word) continue;
-          const face = f[r.bold ? 'bold' : 'text'], w = face.width(word, b.size), bare = face.width(word.trimEnd(), b.size);
+          const w = face.width(word, b.size), bare = face.width(word.trimEnd(), b.size);
           if (line.length && width + bare > room) close();
           line.push({ text: word, bold: r.bold, width: w }); width += w;
         }
@@ -4140,24 +4255,31 @@ const Setter = (() => {
         cx += width; i = j;
       }
     };
-    const picture = (b, x, room) => {
-      const p = b.picture, info = Pictures.jpegInfo(p.bytes);
+    const open = (p) => {                                 // put a picture in the file once: { ref, w, h }, or null
+      if (p.open !== undefined) return p.open;
+      p.open = null;
+      const info = Pictures.jpegInfo(p.bytes);
       let w, h, ref;
       if (info && info.n !== 4) { const d = BringIn.imageDict(info.w, info.h, info.n); d.set('Filter', N('DCTDecode')); ref = out.add(new Stream(d, BringIn.plainJpeg(p.bytes))); ({ w, h } = info); }
       else if (Core.str(p.bytes, 0, 4) === '\x89PNG') {
         const img = BringIn.readPng(p.bytes);
-        if (!img) return;
+        if (!img) { missed++; return null; }
         let { data } = img;
         if (img.n === 4) { data = new Uint8Array(img.w * img.h * 3); for (let i = 0, o = 0; i < img.data.length; i += 4) { const a = img.data[i + 3] / 255; for (let c = 0; c < 3; c++) data[o++] = img.data[i + c] * a + 255 * (1 - a) + 0.5; } }
         ref = out.add(new Stream(...BringIn.packPixels(data, img.w, img.h, img.n === 4 ? 3 : 1))); ({ w, h } = img);
-      } else return;
-      let pw = Math.min(room, p.w), ph = pw * h / w;
-      if (ph > H - T - B) { ph = H - T - B; pw = ph * w / h; }
+      } else { missed++; return null; }
+      p.open = { ref, w, h };
+      return p.open;
+    };
+    const fitted = (p, room) => { const o = open(p); if (!o) return null; const w = Math.min(room, p.w), h = w * o.h / o.w, most = H - T - B; return h > most ? [most * o.w / o.h, most] : [w, h]; };
+    const place = (p, x, at, w, h) => { const name = `P${pics++}`; page().xo.set(name, open(p).ref); page().s.push(`q ${num(w)} 0 0 ${num(h)} ${num(x)} ${num(at)} cm /${name} Do Q`); };
+    const picture = (b, x, room) => {
+      const size = fitted(b.picture, room);
+      if (!size) return;
+      const [pw, ph] = size;
       if (y - ph < B) fresh();
       y -= ph;
-      const name = `P${pics++}`;
-      page().xo.set(name, ref);
-      page().s.push(`q ${num(pw)} 0 0 ${num(ph)} ${num(b.align === 'centre' ? x + (room - pw) / 2 : x)} ${num(y)} cm /${name} Do Q`);
+      place(b.picture, b.align === 'centre' ? x + (room - pw) / 2 : x, y, pw, ph);
       y -= 6;
     };
     const block = (b, x, room) => {
@@ -4177,23 +4299,34 @@ const Setter = (() => {
     const table = (b, x, room) => {
       const cols = Math.max(1, b.grid.length || Math.max(...b.table.map((r) => r.reduce((n, c) => n + c.span, 0)))), sum = b.grid.reduce((n, v) => n + v, 0);
       const widths = Array.from({ length: cols }, (_, i) => (sum ? b.grid[i] / sum : 1 / cols) * room);
+      // What a cell holds, as a list of things with heights: lines of words, pictures, and a table
+      // inside the cell as one line for each of its rows.
+      const inside = (blocks, w) => blocks.flatMap((q) => {
+        if (q.table) return q.table.flatMap((r) => inside([{ ...r.map((c) => c.blocks).flat().find((z) => z.size) || { size: 10 }, table: null, picture: null, mark: null, runs: r.flatMap((c, i) => [...(i ? [{ text: '   ' }] : []), ...c.blocks.flatMap((z) => z.runs)]) }], w));
+        if (q.picture) { const size = fitted(q.picture, w); return size ? [{ p: q.picture, pw: size[0], tall: Math.min(size[1], H - T - B - 8) + 4 }] : []; }
+        return toLines({ ...q, runs: q.mark ? [{ text: `${q.mark} ` }, ...q.runs] : q.runs }, w).map((l) => ({ l, b: q, tall: q.size * 1.3 }));
+      });
       for (const row of b.table) {
-        let col = 0, tall = 0;
+        let col = 0;
         const cells = row.map((c) => {
           const w = widths.slice(col, col + c.span).reduce((n, v) => n + v, 0), left = x + widths.slice(0, col).reduce((n, v) => n + v, 0);
           col += c.span;
-          const lines = c.blocks.filter((q) => !q.table).flatMap((q) => toLines({ ...q, runs: q.mark ? [{ text: `${q.mark} ` }, ...q.runs] : q.runs }, Math.max(20, w - 10)).map((l) => ({ l, b: q })));
-          tall = Math.max(tall, lines.reduce((n, q) => n + q.b.size * 1.3, 0) + 8);
-          return { lines, left, w };
+          return { left, w, rest: inside(c.blocks, Math.max(20, w - 10)) };
         });
-        if (y - tall < B && tall < H - T - B) fresh();
-        const top = y;
-        for (const c of cells) {
-          let cy = top - 2;
-          for (const { l, b: q } of c.lines) { cy -= q.size * 1.3; if (cy < B) break; drawLine(l, q, c.left + 5, c.w - 10, cy + 2); }
-          page().s.push(`q 0.5 w 0.6 G ${num(c.left)} ${num(top - tall)} ${num(c.w)} ${num(tall)} re S Q`);
-        }
-        y = top - tall;
+        const height = (c) => c.rest.reduce((n, q) => n + q.tall, 0) + 8, whole = Math.max(16, ...cells.map(height));
+        if (y - whole < B && (whole < H - T - B || y - B < 90)) fresh();
+        do {                                              // a row longer than the page carries on overleaf
+          const space = y - B, parts = cells.map((c) => { const take = []; let used = 8; while (c.rest.length && (used + c.rest[0].tall <= space || (!take.length && used === 8 && y === H - T))) { used += c.rest[0].tall; take.push(c.rest.shift()); } return { take, used }; });
+          const tall = Math.max(16, ...parts.map((p) => p.used)), top = y;
+          parts.forEach(({ take }, i) => {
+            const c = cells[i];
+            let cy = top - 2;
+            for (const q of take) { cy -= q.tall; if (q.p) place(q.p, c.left + 5, cy + 2, q.pw, q.tall - 4); else drawLine(q.l, q.b, c.left + 5, c.w - 10, cy + 2); }
+            page().s.push(`q 0.5 w 0.6 G ${num(c.left)} ${num(top - tall)} ${num(c.w)} ${num(tall)} re S Q`);
+          });
+          y = top - tall;
+          if (cells.some((c) => c.rest.length)) fresh(); else break;
+        } while (true);
       }
       y -= 8;
     };
@@ -4201,7 +4334,13 @@ const Setter = (() => {
     const fonts = new Map();
     const pages = sheets.map(({ s, xo }) => new Map([['Type', N('Page')], ['MediaBox', [0, 0, W, H]], ['Resources', new Map([['Font', fonts], ...(xo.size ? [['XObject', xo]] : [])])], ['Contents', out.add(out.packed(Core.bin(s.join('\n')), new Map()))]]));
     fonts.set('T', f.text.embed(out)); fonts.set('B', f.bold.embed(out));
-    return BringIn.finish(out, pages);
+    const letters = blocks.reduce((n, b) => n + b.runs.reduce((k, r) => k + r.text.replace(/\s/g, '').length, 0), 0), gone = new Set([...f.text.lost, ...f.bold.lost]), notes = [];
+    if (gone.size) {
+      const some = [...gone].slice(0, 4).join(' ');
+      if (f.text.lostCount + f.bold.lostCount > letters * 0.4) throw new PdfProblem('letters', `This is written in letters the tool has no typeface for (such as ${some}), so it would come out as question marks. Save it as a PDF from the program it was written in, and add that.`);
+      notes.push(`It uses some letters the tool has no typeface for (such as ${some}), which show as question marks. If they matter, save it as a PDF from the program it was written in and use that.`);
+    }
+    return { pdf: BringIn.finish(out, pages), notes, pictures: missed };
   }
 
   return { lay };
@@ -4313,7 +4452,11 @@ const drawing = (async () => {
   document.head.append(s);
   const lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
   lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([unpackText('b-pdfworker')], { type: 'text/javascript' }));
-  return { lib, worker: new lib.PDFWorker({ name: 'draw' }) };
+  // Started here rather than by pdf.js, which will not start one for a page opened from a folder
+  // and would quietly do all its work in the page instead.
+  let port = null;
+  try { port = new Worker(lib.GlobalWorkerOptions.workerSrc); } catch (e) { /* pdf.js falls back by itself */ }
+  return { lib, worker: new lib.PDFWorker({ port, verbosity: 0 }) };
 })();
 
 const openForDrawing = async (bytes) => { const { lib, worker } = await drawing; return lib.getDocument({ data: bytes.slice(), worker, isEvalSupported: false, verbosity: 0 }).promise; };
@@ -4381,9 +4524,10 @@ function toast(html, undo) {
 
 // What the page knows, and what happens when it changes.
 
+let timer = 0;
 const app = {
   files: new Map(), order: [], job: null, result: null, finals: null, view: 'ask', sample: true, hand: false,
-  picked: new Set(), undo: [], turn: 0, working: false, serial: 1, proof: 0, saved: null, today: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), opening: 0, yourName: '', era: 0,
+  picked: new Set(), undo: [], turn: 0, working: false, serial: 1, proof: 0, saved: null, today: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), opening: 0, yourName: '', era: 0, made: 0, typedName: false,
 };
 const EMPTY_ASK = 'One PDF.';
 
@@ -4394,25 +4538,40 @@ const pageKey = (p) => `${p.file}/${p.index}/${p.copy || 0}`;
 
 // Every edit goes through here, so every edit can be undone.
 function change(says, fn, { quiet = false } = {}) {
-  app.undo.push(JSON.stringify({ job: { ...app.job, files: undefined } }));
-  if (app.undo.length > 60) app.undo.shift();
+  mark();
   fn(app.job);
   app.hand = true; app.saved = null;
   if (says && !quiet) toast(esc(says), true);
   refresh();
 }
+// What you type about yourself is left out of it: undoing a page turn should not undo your name.
+function mark(removed) {
+  app.undo.push({ job: JSON.stringify({ ...app.job, files: undefined, fields: undefined, name: undefined }), removed });
+  if (app.undo.length > 60) app.undo.shift();
+}
 function undo() {
   const last = app.undo.pop();
   if (!last) { toast('Nothing left to undo.'); return; }
-  app.job = { ...JSON.parse(last).job, files: recs() };
+  if (last.removed) { const { id, f, at: k } = last.removed; app.files.set(id, f); app.order.splice(k, 0, id); }
+  app.job = { ...JSON.parse(last.job), fields: app.job.fields, name: app.job.name, files: recs() };
+  strays();
   app.picked.clear(); app.saved = null;
   toast('Undone.');
   refresh();
 }
 
+// Pages of files this arrangement has never heard of wait in the tray rather than vanish.
+function strays() {
+  const { job } = app, known = new Set([...job.sections.flatMap((s) => s.pages), ...job.aside].map((p) => `${p.file}/${p.index}`)), here = (p) => p.file === null || app.files.has(p.file);
+  for (const s of job.sections) s.pages = s.pages.filter(here);
+  job.aside = job.aside.filter(here);
+  for (const r of recs()) r.pages.forEach((p, index) => { if (!known.has(`${r.id}/${index}`)) job.aside.push({ file: r.id, index, turn: p.turn || 0, why: 'spare' }); });
+}
+
 function replan(ask = app.job ? app.job.ask : '') {
   const old = app.job || {};
   app.job = Plan.start(ask, recs(), { marks: old.marks, fields: old.fields, name: old.name, size: old.size && { mode: old.size.mode, keep: [], mono: old.size.mono } });
+  if (app.typedName) app.job.name = old.name;
   app.hand = false; app.picked.clear(); app.saved = null;
 }
 
@@ -4481,7 +4640,6 @@ async function openOne(id, name, bytes, password = '') {
 
 // Files added after the pages were arranged by hand are slotted in without disturbing anything.
 function placeNew(ids) {
-  app.undo = [];                                          // an older arrangement would not know these files
   if (!app.hand) {
     const had = new Map(app.job.sections.filter((s) => s.item !== null).flatMap((s) => s.pages.map((p) => [p.file, s.item])));
     replan();
@@ -4507,18 +4665,18 @@ function placeNew(ids) {
 }
 
 function removeFile(id) {
-  const name = fileOf(id).name;
-  engine.forget(id);
+  if (!app.files.has(id)) return;
+  const { name } = fileOf(id);
+  mark({ id, f: app.files.get(id), at: app.order.indexOf(id) });      // kept to one side, in case it is wanted back
   app.files.delete(id); app.order = app.order.filter((x) => x !== id);
-  dropPictures(`${id}/`);
   if (app.hand) {
     for (const s of app.job.sections) s.pages = s.pages.filter((p) => p.file !== id);
     app.job.sections = app.job.sections.filter((s) => s.pages.length || s.item !== null);
     app.job.aside = app.job.aside.filter((p) => p.file !== id); app.job.said = app.job.said.filter((x) => x.file !== id);
     app.job.files = recs();
   } else replan();
-  app.undo = []; app.saved = null;
-  toast(`${esc(name)} removed.`);
+  app.saved = null;
+  toast(`${esc(name)} removed.`, true);
   refresh();
 }
 
@@ -4533,11 +4691,11 @@ function nextPack() {
 }
 
 function clearAll() {
-  for (const id of app.order) engine.forget(id);
+  for (const id of [...app.order, ...app.undo.filter((u) => u.removed).map((u) => u.removed.id)]) engine.forget(id);
   app.turn++; app.era++; app.opening = 0;                 // anything still being opened, built or drawn is no longer wanted
   app.files.clear(); app.order = []; dropPictures('');
-  Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0 });
-  app.picked.clear();
+  Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0, working: false, checks: null, typedName: false, note: undefined });
+  app.picked.clear(); clearTimeout(timer); timer = 0; document.body.classList.remove('working');
   document.body.classList.remove('is-sample');
 }
 
@@ -4549,15 +4707,22 @@ function refresh() {
   schedule();
 }
 
-let timer = 0;
-function schedule() { clearTimeout(timer); timer = setTimeout(build, 180); }
+function schedule() { clearTimeout(timer); timer = setTimeout(() => { timer = 0; build(); }, 180); }
+
+// Nothing leaves the page until the last change is in it.
+async function upToDate() {
+  if (timer || app.working) toast('One moment, finishing your last change.');
+  while (timer || app.working) await wait(60);
+  return Boolean(app.result);
+}
 
 async function build() {
   const turn = ++app.turn, { job } = app;
-  if (!job.sections.some((s) => s.pages.length)) { app.result = null; app.finals = null; paint(); return; }
+  if (!job.sections.some((s) => s.pages.length)) { Object.assign(app, { result: null, finals: null, checks: null, working: false }); document.body.classList.remove('working'); paint(); return; }
   app.working = true; document.body.classList.add('working');
   const name = Plan.fileName(job.name, job.fields, app.today);
-  const plain = JSON.parse(JSON.stringify({ ...job, title: titleFor(name.name), files: recs().map((r) => ({ ...r, text: '', pages: r.pages.map((p) => ({ ...p, words: undefined })) })) }));
+  const hideName = job.rules.some((r) => r.kind === 'anonymous');
+  const plain = JSON.parse(JSON.stringify({ ...job, title: hideName ? '' : titleFor(name.name), files: recs().map((r) => ({ ...r, text: '', pages: r.pages.map((p) => ({ ...p, words: undefined })) })) }));
   engine.note = (p) => { if (turn === app.turn) progress(p); };
   try {
     const files = [];
@@ -4576,7 +4741,7 @@ async function build() {
         const { from, to } = cuts[i], pages = lay.pages.slice(from, to).map((p) => (p.links ? { ...p, links: p.links.filter((l) => l.to >= from && l.to < to).map((l) => ({ ...l, to: l.to - from })) } : p));
         const b = await engine.build(plain, { pages, rows: [], labels: [{ from: 0, style: 'D', start: job.marks.numbers.start + from }], outline: lay.outline.filter((o) => o.page >= from && o.page < to).map((o) => ({ ...o, page: o.page - from })), title: `Part ${i + 1} of ${cuts.length}` });
         if (turn !== app.turn) return;
-        files.push({ ...b, name: name.name.replace(/\.pdf$/, ` part ${i + 1} of ${cuts.length}.pdf`), title: `Part ${i + 1}` });
+        files.push({ ...b, name: cuts.length > 1 ? name.name.replace(/\.pdf$/, ` part ${i + 1} of ${cuts.length}.pdf`) : name.name, from, title: `Part ${i + 1}` });
       }
       files.found = whole.report.found;
     } else files.push({ ...(await engine.build(plain)), name: name.name });
@@ -4597,11 +4762,11 @@ function uniqueName(n, used) { let out = n; for (let k = 2; used.has(out.toLower
 function finish(files, name) {
   const found = files.length > 1 && !files.found ? Object.assign({}, ...files.map((f) => f.report.found)) : files.found || files[0].report.found;
   const dpis = files.map((f) => f.report.dpi).filter(Boolean);
-  app.finals = files;
+  app.finals = files; app.made += 1;
   letGo(app.drawn); app.drawn = null;
   app.result = {
     files: files.map((f) => ({ name: f.name, bytes: f.report.bytes, pages: f.report.pages, sizes: f.report.sizes })), found, missing: app.job.split === 'sections' ? name.missing.filter((m) => m.field !== 'title') : name.missing,
-    dpi: dpis.length ? Math.min(...dpis) : 0, grey: app.job.size.grey && !files.some((f) => f.report.colourLeft), mono: app.job.size.mono, fits: files.every((f) => f.report.fits),
+    dpi: dpis.length ? Math.min(...dpis) : 0, lost: [...new Set(files.flatMap((f) => f.report.lost))], inColour: files.some((f) => f.report.inColour), grey: app.job.size.grey && !files.some((f) => f.report.colourLeft), mono: app.job.size.mono, fits: files.every((f) => f.report.fits),
     pictures: files.flatMap((f) => f.report.pictures), ...searchName(),
   };
   app.checks = Plan.checks(app.job, app.result);
@@ -4611,16 +4776,21 @@ function finish(files, name) {
 function searchName() {
   const { fields } = app.job, typed = app.yourName.trim() || [fields.firstname, fields.surname].filter(Boolean).join(' ');
   if (!typed || !app.job.rules.some((r) => r.kind === 'anonymous')) return { nameHits: null, unread: 0 };
-  const flat = (s) => Plan.safeName(s).toLowerCase(), names = flat(typed).split(/\s+/).filter((w) => w.length > 2), hits = [];
-  let unread = 0, n = app.job.marks.numbers.start - 1;
-  for (const p of Plan.layout(app.job).pages) {
+  // Whole words only, side by side when they are short, so "Li Wu" is found and "linen wuthering" is not.
+  const flat = (s) => ` ${Plan.safeName(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `, names = flat(typed).trim().split(' '), pair = [names, names.slice().reverse()].map((n) => ` ${n.join(' ')} `);
+  const has = (s) => { const t = flat(s); return pair.some((n) => t.includes(n)) || (names.length > 1 && names.every((n) => n.length > 3 && t.includes(` ${n} `))); };
+  const { job } = app, { marks } = job, hits = [];
+  let unread = 0, n = marks.numbers.start - 1;
+  for (const p of Plan.layout(job).pages) {
     n++;
     if (p.kind !== 'page') continue;
-    const facts = Plan.factsOf(app.job, p), words = ` ${flat((facts.words || '').replace(/\n/g, ' '))} `;
+    const facts = Plan.factsOf(job, p);
     if (facts.scan || facts.picture) unread++;
-    if (names.length && names.every((w) => words.includes(w))) hits.push(n);
+    if (has(`${facts.words || ''}\n${facts.answers || ''}`)) hits.push(n);
   }
-  return { nameHits: hits, unread };
+  const titled = marks.bookmarks || marks.contents || marks.titles ? job.sections.find((s) => s.pages.length && has(s.title)) : null;
+  const nameOwn = marks.header.on && has(marks.header.text) ? 'the line printed on every page' : titled ? `the document name "${titled.title}"` : '';
+  return { nameHits: hits, unread, nameOwn };
 }
 
 // Finished files that have been replaced: give anything still drawing them a moment, then free them.
@@ -4701,10 +4871,13 @@ function marked(text, checks) {
   }
   let html = '', at = 0;
   list.forEach((c, i) => {
-    html += esc(text.slice(at, c.from));
+    let before = text.slice(at, c.from);
+    const bullet = (/(?:^|\n)[ \t]*((?:[-*\u2022\u00b7\u2013]|\(?[\da-z]{1,2}[.):])[ \t]+)$/i.exec(before) || [])[1] || '';   // so a dash is never left alone on its line
+    if (bullet) before = before.slice(0, -bullet.length);
+    html += esc(before);
     const tail = (/^[.,;:)?!"'\u201d\u2019]+/.exec(text.slice(c.to)) || [''])[0];
     const gloss = c.also && c.state === 'met' ? `${c.short}, for you to check` : c.short;
-    html += `<button type="button" class="req ${c.also && c.state === 'met' ? 'you' : c.state}" style="--i:${i}" data-go="${c.view}" title="${esc(c.says)}"><span><span class="w">${breakable(text.slice(c.from, c.to))}</span>${esc(tail)}</span><span class="g">${ICON[c.also && c.state === 'met' ? 'you' : c.state]}<span class="sr">${STATE[c.state]}</span>${esc(gloss)}</span></button>`;
+    html += `<button type="button" class="req ${c.also && c.state === 'met' ? 'you' : c.state}" style="--i:${i}" data-go="${c.view}"${c.kind === 'item' ? ` data-item="${c.from}"` : ''} title="${esc(c.says)}"><span>${esc(bullet)}<span class="w">${breakable(text.slice(c.from, c.to))}</span>${esc(tail)}</span><span class="g">${ICON[c.also && c.state === 'met' ? 'you' : c.state]}<span class="sr">${STATE[c.state]}</span>${esc(gloss)}</span></button>`;
     at = c.to + tail.length;
   });
   html += esc(text.slice(at));
@@ -4723,9 +4896,23 @@ function paintAsk() {
   if (now.length === next.length && words($('asked')) === words(probe) && Boolean($('asked').querySelector('.reword')) === !app.sample) {
     next.forEach((n, i) => { now[i].className = n.className; now[i].title = n.title; now[i].dataset.go = n.dataset.go; now[i].lastElementChild.innerHTML = n.lastElementChild.innerHTML; });
   } else { $('asked').innerHTML = html; settleSoon(); }
+  tuck();
   paintVerdict();
 }
 const markedWaiting = (text, checks) => marked(text, checks).replace(/<svg class="i"[\s\S]*?<\/svg>|undefined/g, '');
+
+// A long answer under a short phrase would push the next words along, so it is let out underneath
+// them, as far as there is room before the next answer.
+function tuck() {
+  const reqs = [...$('asked').querySelectorAll('.req')];
+  for (const r of reqs) r.style.marginRight = '';
+  reqs.forEach((r, i) => {
+    const spare = r.lastElementChild.offsetWidth - r.firstElementChild.offsetWidth;
+    if (spare < 4) return;
+    const next = reqs[i + 1], a = r.getBoundingClientRect(), b = next ? next.getBoundingClientRect() : null, gap = b && Math.abs(b.top - a.top) < 4 ? b.left - a.right - 12 : spare;
+    if (gap > 0) r.style.marginRight = `${-Math.min(spare, gap)}px`;
+  });
+}
 
 let settling = 0;
 function settleSoon() { document.body.classList.remove('settled'); clearTimeout(settling); settling = setTimeout(() => document.body.classList.add('settled'), 1600); }
@@ -4743,27 +4930,25 @@ function paintVerdict() {
     return;
   }
   const t = tally(), f = app.result.files, one = f.length === 1, total = f.reduce((n, x) => n + x.bytes, 0), pages = f.reduce((n, x) => n + x.pages, 0);
-  const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0);
-  const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : 'Ready. Everything they asked for is met.';
-  const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
-  box.innerHTML = `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p></div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`;
+  const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0), bad = recs().filter((r) => r.problem);
+  const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : t.all ? 'Ready. Everything highlighted is met.' : 'Ready.';
+  const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.${app.sample || !t.all ? '' : ' If they said anything that is not highlighted, check that yourself.'}` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
+  box.innerHTML = `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`;
 }
 
 // The finished pack, strung together.
 function paintStrip() {
   const strip = $('strip');
-  $('start-own').hidden = !app.sample;
   if (!app.result || !app.finals) { strip.innerHTML = app.sample ? '' : blankSheet(); drawString(); return; }
   const lay = app.finals.flatMap((f) => f.report.layout), sizes = app.finals.flatMap((f) => f.report.sizes), n0 = app.job.marks.numbers.start;
-  const key = JSON.stringify(lay) + app.result.files.map((f) => f.bytes).join();
-  if (strip.dataset.key === key) return;
-  strip.dataset.key = key;
+  if (strip.dataset.key === String(app.made)) return;
+  strip.dataset.key = app.made;
   let last = null;
   const html = `${blankSheet()}${lay.slice(0, 60).map((p, i) => {
     const s = p.section ? section(p.section) : null, head = p.section !== last && s ? s.title : p.kind === 'contents' && !i ? 'Contents' : '';
     last = p.section;
     return `<figure class="leaf" style="--i:${i}"><div class="sheet${sizes[i][0] > sizes[i][1] ? ' flat' : ''}" style="aspect-ratio:${sizes[i].join(' / ')}" data-final="${i}"></div><figcaption><b>${n0 + i}</b> ${esc(head)}</figcaption></figure>`;
-  }).join('')}${lay.length > 60 ? `<p class="rest">and ${lay.length - 60} more</p>` : ''}`;
+  }).join('')}${lay.length > 60 ? `<p class="and-more">and ${lay.length - 60} more</p>` : ''}`;
   // Same pages in the same places: swap the pictures as they are drawn instead of starting again.
   const probe = document.createElement('div');
   probe.innerHTML = html;
@@ -4814,9 +4999,8 @@ function drawString() {
 // The files that went in, with everything that was decided about each.
 function paintFiles() {
   const rows = app.order.map((id) => {
-    const { rec } = app.files.get(id), said = (app.job ? app.job.said : []).filter((s) => s.file === id);
+    const { rec } = app.files.get(id), home = app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : [], said = (app.job ? app.job.said : []).filter((s) => s.file === id && !(s.kind === 'spare' && home.length && /does not match/.test(s.says)));
     const what = rec.problem ? '' : `${Plan.KINDS[rec.kind] || { jpeg: 'photo', png: 'picture', image: 'picture', docx: 'Word document', heic: 'photo' }[rec.kind] || 'file'}, ${Core.plural(rec.pages.length, 'page')}, ${Core.size(rec.size)}`;
-    const home = app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : [];
     const notes = [...said.map((s) => short(s, rec)), ...rec.notes.map(esc)];
     const locked = rec.code === 'password' || rec.code === 'wrong-password';
     return `<li class="file ${rec.problem ? 'is-bad' : ''}"><div class="f-name"><strong>${esc(rec.name)}</strong><span>${what}</span></div><div class="f-said">${rec.problem ? `<p class="bad">${esc(rec.problem)}</p>` : `<p>${home.length ? `Goes in as <b>${home.map((s) => esc(s.title)).join(', ')}</b>.` : 'Set aside.'}${home.length && app.job.items.length && !said.some((s) => s.kind === 'spare') && lonely(id, home) ? ' It was the only file left and this was the only gap, so check it belongs there.' : ''}</p>`}${locked ? `<form class="unlock" data-unlock="${id}"><label for="pw-${id}">Password</label><input id="pw-${id}" type="password" autocomplete="off"><button class="slip">Unlock</button></form>` : ''}${notes.map((n) => `<p>${n}</p>`).join('')}</div><button type="button" class="word f-out" data-remove="${id}" aria-label="Remove ${esc(rec.name)}">Remove</button></li>`;
@@ -4846,11 +5030,17 @@ function paintPages() {
     return `<section class="group" data-section="${s.id}"><div class="g-head"><span class="g-no">${i + 1}</span><div><label class="sr" for="t-${s.id}">Name of document ${i + 1}</label><input type="text" class="g-name" id="t-${s.id}" data-rename="${s.id}" value="${esc(s.title)}" spellcheck="false">
       <p class="g-says ${c ? c.state : ''}">${c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
       <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${canDivide(s) ? `<button type="button" data-do="divide" data-id="${s.id}">Divide where each document starts</button>` : ''}${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
-      ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty'}</button>`}</div></section>`;
+      ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty. Move pages here.'}</button>${it ? offers(s.id) : ''}`}</div></section>`;
   }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : '');
   $('tray').innerHTML = out ? `<h3>Left out</h3><p>These pages stay out of the file. Nothing is deleted.</p><div class="lane" data-lane="aside">${job.aside.map((p, k) => tile(p, 'aside', k)).join('')}</div>` : '';
   paintActions();
   watchTiles();
+}
+
+// Files waiting in the tray are offered where something is missing.
+function offers(id) {
+  const spare = [...new Set(app.job.aside.filter((p) => p.why === 'spare').map((p) => p.file))].slice(0, 4);
+  return spare.length ? `<p class="offers">or is it ${spare.map((f) => `<button type="button" class="word" data-place="${f}" data-to="${id}">${esc(fileOf(f).name)}</button>`).join(', ')}?</p>` : '';
 }
 
 // Things worth suggesting but not worth doing unasked.
@@ -4863,7 +5053,7 @@ const WHY = { blank: 'blank', twin: 'same file twice', spare: 'not on their list
 function tile(p, where, k) {
   const key = `${where}:${k}`, on = app.picked.has(key), f = p.file ? fileOf(p.file) : null;
   const name = f ? `${f.name}${f.pages.length > 1 ? `, page ${p.index + 1}` : ''}` : 'Blank page';
-  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"${p.crop ? ` data-crop="${p.crop.join()}"` : ''}` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? esc(WHY[p.why] || '') : esc(f ? shortName(f.name, f.pages.length > 1 ? p.index + 1 : 0) : 'blank')}</span></button>`;
+  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"${p.crop ? ` data-crop="${p.crop.join()}"` : ''}` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? `${esc(shortName(f.name, f.pages.length > 1 ? p.index + 1 : 0))}<br>${esc(WHY[p.why] || '')}` : esc(f ? shortName(f.name, f.pages.length > 1 ? p.index + 1 : 0) : 'blank')}</span></button>`;
 }
 const shortName = (n, page) => { const b = n.replace(/\.[^.]+$/, ''), room = page ? 13 : 18; return `${b.length > room ? `${b.slice(0, room - 1).trimEnd()}…` : b}${page ? `, p${page}` : ''}`; };
 
@@ -4890,9 +5080,9 @@ function paintActions() {
   document.body.classList.toggle('has-actions', Boolean(n && inView));
   if (bar.hidden) return;
   const onlyOut = chosen().every((x) => x.where === 'aside');
-  bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back">Earlier</button><button type="button" data-act="on">Later</button>'}
+  bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back" class="roomy">Earlier</button><button type="button" data-act="on" class="roomy">Later</button>'}
     <label class="sr" for="move-to">Move to</label><select id="move-to"><option value="">${onlyOut ? 'Put back in' : 'Move to'}</option>${app.job.sections.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.title)}</option>`).join('')}<option value="new">A new document</option></select>
-    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
+    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="back" class="tight">Move earlier</button><button type="button" data-act="on" class="tight">Move later</button><button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
 }
 
 function act(what, value) {
@@ -4991,15 +5181,17 @@ function shuffle(id) {
   });
 }
 
+let looking = 0;
 async function look(p, finalIndex) {
-  const d = $('zoom');
+  const d = $('zoom'), mine = ++looking;
   $('zoom-page').innerHTML = '<p>Drawing the page</p>';
   $('zoom-name').textContent = p && p.file ? `${fileOf(p.file).name}, page ${p.index + 1}` : `Page ${finalIndex + app.job.marks.numbers.start} of the finished file`;
   if (!d.open) d.showModal();
   let pdf, n, turn = 0;
   if (p && p.file) { pdf = await app.files.get(p.file).pdf; n = p.index + 1; turn = p.turn || 0; }
   else if (p) { $('zoom-page').innerHTML = '<p>A blank page.</p>'; return; } else { const [f, i] = whichFinal(finalIndex); pdf = await finalPdf(f); n = i + 1; }
-  $('zoom-page').replaceChildren(await drawPage(pdf, n, { width: Math.min(980, window.innerWidth - 40), turn, crop: p ? p.crop : null }));
+  const c = await drawPage(pdf, n, { width: Math.min(980, window.innerWidth - 40), turn, crop: p ? p.crop : null });
+  if (mine === looking) $('zoom-page').replaceChildren(c);
 }
 function whichFinal(i) { for (let f = 0; f < app.finals.length; f++) { const n = app.finals[f].report.pages; if (i < n) return [f, i]; i -= n; } return [0, 0]; }
 
@@ -5048,7 +5240,7 @@ function paintMarks() {
   $('marks-says').textContent = marks.numbers.on ? `Every page is numbered, ${marks.numbers.pos.replace('-', ' ')}. What you see here is the finished file.` : 'No page numbers at the moment. Switch them on and every page shows where it belongs.';
   const spots = (name, value, taken) => `<fieldset class="spots"><legend>Where</legend><div class="mini">${SPOTS.map(([v, label]) => `<label title="${label}"><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''} ${v === taken ? 'disabled' : ''}><span class="sr">${label}</span><i></i></label>`).join('')}</div></fieldset>`;
   const sw = (key, on, label, help) => `<label class="switch"><input type="checkbox" name="${key}" ${on ? 'checked' : ''}><i></i><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
-  const n = marks.numbers.start, last = n + Math.max(0, total - 1), head = app.job.rules.find((r) => r.kind === 'header');
+  const named = Plan.labelled(job), n = marks.numbers.start, last = n + Math.max(0, total - 1), head = app.job.rules.find((r) => r.kind === 'header');
   const focus = document.activeElement && $('marks-form').contains(document.activeElement) ? [document.activeElement.name, document.activeElement.value, document.activeElement.selectionStart] : null;
   $('marks-form').innerHTML = `
     <div class="set">${sw('numbers', marks.numbers.on, 'Page numbers', '')}
@@ -5057,9 +5249,10 @@ function paintMarks() {
         <div class="pair"><label for="m-start">Starting at</label><input id="m-start" name="start" type="number" min="1" max="9999" value="${n}" inputmode="numeric"></div></div></div>
     <div class="set">${sw('header', marks.header.on, head ? `Your ${esc(head.value)} on every page` : 'A line on every page', head ? 'They asked for this.' : 'A candidate number, a case name, a reference.')}
       <div class="inner" ${marks.header.on ? '' : 'hidden'}><div class="pair wide"><label for="m-header">What it says</label><input id="m-header" name="text" type="text" maxlength="80" value="${esc(marks.header.text)}" autocomplete="off"></div>${spots('hpos', marks.header.pos, marks.numbers.on ? marks.numbers.pos : '')}</div></div>
-    <div class="set">${sw('labels', marks.labels.on, 'Label each document', 'Appendix A, Exhibit 1. Printed on its first page.')}
+    <div class="set">${sw('labels', marks.labels.on, 'Label each document', 'Appendix A, Exhibit 1. Printed on a document\'s first page.')}
       <div class="inner" ${marks.labels.on ? '' : 'hidden'}><div class="pair"><label for="m-word">Called</label><select id="m-word" name="word">${['Appendix', 'Exhibit', 'Annex', 'Enclosure', 'Schedule', 'Tab', ''].map((w) => `<option value="${w}" ${marks.labels.word === w ? 'selected' : ''}>${w || 'just the letter'}</option>`).join('')}</select></div>
-        <div class="pair"><label for="m-kind">Counted in</label><select id="m-kind" name="kind"><option value="A" ${marks.labels.kind === 'A' ? 'selected' : ''}>letters</option><option value="1" ${marks.labels.kind === '1' ? 'selected' : ''}>numbers</option></select></div></div></div>
+        <div class="pair"><label for="m-kind">Counted in</label><select id="m-kind" name="kind"><option value="A" ${marks.labels.kind === 'A' ? 'selected' : ''}>letters</option><option value="1" ${marks.labels.kind === '1' ? 'selected' : ''}>numbers</option></select></div>
+        <fieldset class="which"><legend>On these documents</legend>${job.sections.filter((s) => s.pages.length).map((s) => { const n = named.indexOf(s); return `<label class="tick"><input type="checkbox" name="labelled" value="${s.id}" ${n >= 0 ? 'checked' : ''}><span>${esc(s.title)}${n >= 0 ? `<small>${esc(Plan.labelText(marks, n))}</small>` : ''}</span></label>`; }).join('')}</fieldset></div></div>
     <div class="set"><div class="pair"><label for="m-paper">Paper size</label><select id="m-paper" name="paper"><option value="keep" ${marks.paper === 'keep' ? 'selected' : ''}>Leave pages as they are</option><option value="A4" ${marks.paper === 'A4' ? 'selected' : ''}>Fit everything to A4</option><option value="Letter" ${marks.paper === 'Letter' ? 'selected' : ''}>Fit everything to US Letter</option></select></div></div>
     <div class="set">${sw('contents', marks.contents, 'Contents page', 'Goes first. Each line is a link.')}${sw('titles', marks.titles, 'Title sheet before each document', '')}${sw('bookmarks', marks.bookmarks, 'Bookmarks', 'The list down the side in a PDF reader.')}${recs().some((r) => r.pages.some((p) => p.comments)) ? sw('comments', marks.comments === 'keep', 'Show comments and highlights', 'Notes other people left in the files.') : ''}</div>`;
   if (focus) { const el = [...$('marks-form').elements].find((x) => x.name === focus[0] && (x.type !== 'radio' || x.value === focus[1])); if (el) { el.focus(); if (focus[2] !== null && el.type === 'text') el.setSelectionRange(focus[2], focus[2]); } }
@@ -5102,6 +5295,7 @@ function marksChanged(el) {
     else if (name === 'text') m.header.text = el.value;
     else if (name === 'hpos') m.header.pos = el.value;
     else if (name === 'labels') { m.labels.on = el.checked; if (el.checked && !m.labels.word) m.labels.word = 'Appendix'; } else if (name === 'word') m.labels.word = el.value;
+    else if (name === 'labelled') section(el.value).plain = !el.checked;
     else if (name === 'kind') m.labels.kind = el.value;
     else if (name === 'paper') m.paper = el.value;
     else if (name === 'comments') m.comments = el.checked ? 'keep' : 'drop';
@@ -5121,7 +5315,7 @@ function paintSize() {
   const { size } = job, files = app.finals, total = files.reduce((n, f) => n + f.report.bytes, 0), plain = files.reduce((n, f) => n + f.report.plain, 0);
   const pics = files.flatMap((f, k) => { const off = files.slice(0, k).reduce((n, x) => n + x.report.pages, 0); return f.report.pictures.map((p) => ({ ...p, page: p.page + off })); });
   const heavy = pics.filter((p) => p.before > 5000), lim = size.limit, over = lim && files.some((f) => f.report.bytes > lim);
-  $('size-says').innerHTML = over ? `Even at its smallest this comes to ${Core.size(Math.max(...files.map((f) => f.report.bytes)))}, over the ${Core.size(lim)} limit. Leave a page out, or split it into parts under <button type="button" class="word" data-go="give">Hand in</button>.`
+  $('size-says').innerHTML = over ? `${size.mode === 'leave' ? 'With the pictures left alone this comes to' : size.keep.length ? 'With those documents kept sharp this comes to' : size.mode === 'small' ? 'This comes to' : 'Even at its smallest this comes to'} ${Core.size(Math.max(...files.map((f) => f.report.bytes)))}, over the ${Core.size(lim)} limit. ${size.mode !== 'limit' || size.keep.length ? 'Let it squeeze more, leave' : 'Leave'} a page out, or split it into parts under <button type="button" class="word" data-go="give">Hand in</button>.`
     : plain - total > 2000 ? `Squeezed from ${Core.size(plain)}${lim ? `, only as far as the ${Core.size(lim)} limit needs` : ''}.` : lim ? `It fits under ${Core.size(lim)} as it is, so not one picture has been touched.` : 'No limit to meet, so every picture is exactly as you gave it.';
   const sum = (k) => job.sections.filter((s) => s.pages.length).map((s) => ({ s, v: files.reduce((n, f) => n + ((f.report.sections[s.id] || {})[k] || 0), 0) }));
   const before = sum('before'), after = sum('after'), top = Math.max(plain, lim || 0, 1);
@@ -5148,14 +5342,14 @@ function paintCompare(pics, heavy) {
   const n0 = app.job.marks.numbers.start, word = p.fax ? 'black and white' : Shrink.word(p.dpi);
   $('compare').innerHTML = `<div class="c-pick" role="group" aria-label="Which page to compare">${heavy.map((q) => `<button type="button" class="word ${q === p ? 'on' : ''}" data-cmp="${pics.indexOf(q)}" aria-pressed="${q === p}">Page ${q.page + n0}</button>`).join('')}</div>
     <div class="lens" id="lens" tabindex="0" role="slider" aria-label="Slide between the page as given and the page as finished" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${cmp.split}" style="--split:${cmp.split}%"><div class="side was" id="lens-was"></div><div class="side now" id="lens-now"></div><span class="tag t-was">as given, ${Core.size(p.before)}</span><span class="tag t-now">finished, ${Core.size(p.after)}</span><i class="edge"></i></div>
-    <p class="quiet">${p.after === p.before ? `This page is untouched at ${p.dpi} dots per inch.` : `${p.was} dots per inch became ${p.dpi}, which prints ${word}.`} Drag the line to compare. <button type="button" class="word" data-do="lens-move">Look at another part</button></p>`;
+    <p class="quiet">${p.after === p.before ? `This page is untouched at ${p.dpi} dots per inch.` : p.was - p.dpi < 3 ? `Still ${p.dpi} dots per inch${p.fax ? ', in black and white' : ', only stored more tightly'}.` : `${p.was} dots per inch became ${p.dpi}, which prints ${word}.`} Drag the line to compare. <button type="button" class="word" data-do="lens-move">Look at another part</button></p>`;
   drawLens(p);
 }
 
 async function drawLens(p) {
   const turn = ++cmp.busy, lens = $('lens'), [f, i] = whichFinal(p.page), lay = app.finals[f].report.layout[i], src = fileOf(lay.file);
   if (!src) return;
-  const W = lens.clientWidth, H = lens.clientHeight, size = app.finals[f].report.sizes[i], key = `${app.turn}/${p.page}`;
+  const W = lens.clientWidth, H = lens.clientHeight, size = app.finals[f].report.sizes[i], key = `${app.made}/${p.page}`;
   if (cmp.key !== key) {
     const px = Math.min(2600, size[0] * cmp.zoom * 1.5);
     const now = await drawPage(await finalPdf(f), i + 1, { width: px, density: 1 });
@@ -5166,11 +5360,23 @@ async function drawLens(p) {
     const facts = src.pages[lay.index], w = lay.turn % 180 ? facts.h : facts.w, k = scale.place ? scale.place.scale : 1, unit = now.width / size[0];
     const was = await drawPage(await app.files.get(lay.file).pdf, lay.index + 1, { width: w * k * unit, density: 1, turn: lay.turn, crop: lay.crop });
     if (turn !== cmp.busy) return;
+    if (cmp.spot !== p.page) { cmp.spot = p.page; [cmp.x, cmp.y] = busiest(now, W, H); }
     Object.assign(cmp, { key, now, was, off: scale.place ? [scale.place.x * unit, now.height - scale.place.y * unit - was.height] : [0, 0] });
   }
   const { now, was, off } = cmp, left = Math.min(0, Math.max(W - now.width, W / 2 - now.width * cmp.x)), up = Math.min(0, Math.max(H - now.height, H / 2 - now.height * cmp.y));
   now.style.transform = `translate(${left}px,${up}px)`; was.style.transform = `translate(${left + off[0]}px,${up + off[1]}px)`;
   $('lens-now').replaceChildren(now); $('lens-was').replaceChildren(was);
+}
+// Open the comparison where there is something to compare: the spot with the most going on.
+const SPOTS_TO_SEE = [[0.5, 0.34], [0.25, 0.14], [0.75, 0.14], [0.5, 0.6], [0.75, 0.8], [0.25, 0.8]];
+function busiest(c, W, H) {
+  const s = document.createElement('canvas'), k = 160 / c.width;
+  s.width = 160; s.height = Math.max(1, Math.round(c.height * k));
+  const g = s.getContext('2d', { willReadFrequently: true });
+  g.drawImage(c, 0, 0, s.width, s.height);
+  const w = Math.max(8, Math.round(Math.min(c.width, W) * k)), h = Math.max(8, Math.round(Math.min(c.height, H) * k));
+  const life = ([x, y]) => { const { data } = g.getImageData(Math.max(0, Math.min(s.width - w, Math.round(s.width * x - w / 2))), Math.max(0, Math.min(s.height - h, Math.round(s.height * y - h / 2))), w, h); let n = 0; for (let i = 4; i < data.length; i += 4) n += Math.abs(data[i + 1] - data[i - 3]); return n; };
+  return SPOTS_TO_SEE.slice().sort((a, b) => life(b) - life(a))[0];
 }
 function bands() {
   const m = app.job.marks, need = { top: 0, bottom: 0 };
@@ -5200,7 +5406,7 @@ function paintGive() {
   for (const p of parts) if (p.field && p.field !== 'date' && p.field !== 'title') { if (p.field === 'name' || p.field === 'initials') { asks.set('firstname', 'First name'); asks.set('surname', 'Surname'); } else asks.set(p.field, p.label); }
   if (job.rules.some((r) => r.kind === 'anonymous') && !asks.has('surname')) asks.set('you', 'Your name, to search for');
   const ok = Boolean(app.result), t = ok ? tally() : null;
-  $('give-says').textContent = !ok ? 'Add files first, then everything here fills itself in.' : t.broken.length ? `${Core.plural(t.broken.length, 'thing is', 'things are')} not as they asked yet. You can still save it.` : 'Checked against what they asked, line by line.';
+  $('give-says').textContent = !ok ? 'Add files first, then everything here fills itself in.' : !t.all ? 'Name it, save it, send it.' : t.broken.length ? `${Core.plural(t.broken.length, 'thing is', 'things are')} not as they asked yet. You can still save it.` : 'Checked against what they asked, line by line.';
   const focus = document.activeElement && box.contains(document.activeElement) && document.activeElement.name ? [document.activeElement.name, document.activeElement.selectionStart] : null;
   const many = job.sections.filter((s) => s.pages.length).length > 1, limit = job.size.limit;
   const how = (v, label, help, off) => `<label class="choice"><input type="radio" name="split" value="${v}" ${job.split === v ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${label}</b><small>${help}</small></span></label>`;
@@ -5216,7 +5422,7 @@ function paintGive() {
     </div>
     <div class="against">${ok && app.checks.length ? `<h3>What they asked, and what they get</h3><ul class="checks">${app.checks.map((c) => `<li class="${c.state}"><span class="c-mark">${ICON[c.state]}<span class="sr">${STATE[c.state]}</span></span><div><q>${esc(c.quote)}</q><p>${esc(c.says)}</p></div>${c.state === 'met' || c.view === 'give' || !c.view ? '' : `<button type="button" class="word" data-go="${c.view}">Go there</button>`}</li>`).join('')}</ul>` : ok ? '<p class="quiet">They set no rules, so there is nothing to check it against. Paste their instructions under The ask and each one is checked here.</p>' : ''}</div>
   </div>
-  ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(app.note !== undefined && app.noteFor === app.turn ? app.note : freshNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button></div>
+  ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(app.note !== undefined && app.noteFor === app.made ? app.note : freshNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button></div>
     <div class="others"><h3>Other ways out</h3><ul>
       <li><button type="button" class="word" data-do="as-email">An email with it attached</button><span>${app.result.files.length > 1 && job.split === 'parts' ? `${app.result.files.length} drafts, one for each part.` : 'A draft your mail program opens, note and all.'} Email adds about a third to the size, so allow ${Core.size(Math.round(Math.max(...app.result.files.map((f) => f.bytes)) * 1.37))}.</span></li>
       <li><button type="button" class="word" data-do="as-pictures">Pages as pictures</button><span>A zip of JPEGs, one for each page, for places that will not take a PDF.</span></li>
@@ -5225,7 +5431,7 @@ function paintGive() {
       <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`;
   if (focus) { const el = box.querySelector(`[name="${focus[0]}"]`); if (el) { el.focus(); if (focus[1] !== null && el.type === 'text') el.setSelectionRange(focus[1], focus[1]); } }
 }
-function freshNote() { app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.turn; return app.note; }
+function freshNote() { app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.made; return app.note; }
 
 function savedCard() {
   const s = app.saved;
@@ -5233,7 +5439,7 @@ function savedCard() {
 }
 
 async function saveAll() {
-  if (!app.result) return;
+  if (!await upToDate()) return;
   const files = app.finals, many = files.length > 1;
   const proof = await proveWords();
   const total = files.reduce((n, f) => n + f.report.bytes, 0), pages = files.reduce((n, f) => n + f.report.pages, 0);
@@ -5265,8 +5471,10 @@ async function proveWords() {
 const pages_ = (files) => Core.plural(files.reduce((n, f) => n + f.report.pages, 0), 'page');
 
 async function asPictures() {
-  const out = [], total = app.finals.reduce((n, f) => n + f.report.pages, 0);
-  for (let f = 0; f < app.finals.length; f++) for (let i = 0; i < app.finals[f].report.pages; i++) {
+  if (!await upToDate()) return;
+  const { finals, made } = app, out = [], total = finals.reduce((n, f) => n + f.report.pages, 0);
+  for (let f = 0; f < finals.length; f++) for (let i = 0; i < finals[f].report.pages; i++) {
+    if (made !== app.made) { toast('The pack changed part way through. Press it again for the new pages.'); return; }
     progress({ step: 'draw', done: out.length, of: total });
     const c = await drawPage(await finalPdf(f), i + 1, { scale: 200 / 72 }), b = await toBlob(c, 'image/jpeg', 0.88);
     out.push({ name: `page ${String(out.length + app.job.marks.numbers.start).padStart(3, '0')}.jpg`, bytes: new Uint8Array(await b.arrayBuffer()) });
@@ -5275,14 +5483,17 @@ async function asPictures() {
   save(`${name} pages.zip`, Zip.make(out), 'application/zip');
   toast(`${Core.plural(out.length, 'picture')} saved, 200 dots per inch.`);
 }
-function asText() {
-  let n = app.job.marks.numbers.start - 1;
-  const out = Plan.layout(app.job).pages.map((p) => { n++; const facts = p.kind === 'page' ? Plan.factsOf(app.job, p) : null; return `--- Page ${n} ---\n${facts ? (facts.words || '').trim() || '(a scan or photo, so no words to take)' : ''}`; });
+// Each finished file with its pages and the number its first page carries.
+const sets = () => app.finals.map((f) => ({ name: f.name, pages: f.report.layout, start: app.job.marks.numbers.start + (f.from || 0) }));
+async function asText() {
+  if (!await upToDate()) return;
+  const all = sets(), out = all.flatMap(({ name, pages, start }) => [...(all.length > 1 ? [`=== ${name} ===`] : []), ...pages.map((p, i) => { const facts = p.kind === 'page' ? Plan.factsOf(app.job, p) : null; return `--- Page ${start + i} ---\n${facts ? [facts.words, facts.answers].filter(Boolean).join('\n').trim() || '(a scan or photo, so no words to take)' : ''}`; })]);
   save(`${app.result.files[0].name.replace(/\.pdf$/, '')}.txt`, Core.utf8(`${out.join('\n\n')}\n`), 'text/plain');
   toast('The words are saved as a text file.');
 }
 
-function asEmail() {
+async function asEmail() {
+  if (!await upToDate()) return;
   const files = app.finals, apart = app.job.split === 'parts' && files.length > 1, note = $('note') ? $('note').value : freshNote(), title = titleFor(Plan.fileName(app.job.name, app.job.fields, app.today).name);
   const make = (list, subject, body) => Give.email({ subject, body, files: list, boundary: `pack-${Core.quickHash(list[0].bytes)}` });
   if (!apart) save(`${title}.eml`, make(files, title, note), 'message/rfc822');
@@ -5293,13 +5504,13 @@ function asEmail() {
 function giveChanged(el) {
   const { name, value } = el;
   if (name === 'split') { change('', (job) => { job.split = value; }, { quiet: true }); return; }
-  if (name === 'field-you') app.yourName = value; else if (name === 'name') app.job.name = value.replace(/\.pdf$/i, ''); else if (name.startsWith('field-')) app.job.fields[name.slice(6)] = value;
+  if (name === 'field-you') app.yourName = value; else if (name === 'name') { app.job.name = value.replace(/\.pdf$/i, ''); app.typedName = true; } else if (name.startsWith('field-')) app.job.fields[name.slice(6)] = value;
   app.saved = null;
   remember();
   schedule();
 }
 
-// Names and numbers people type every time are kept in this browser, when it allows that.
+// Names, numbers and the last few requests are kept in this browser, when it allows that, until told to forget.
 function remember() { try { if (!app.sample) localStorage.setItem('one-pdf-please', JSON.stringify({ ...recall(), fields: app.job.fields, yourName: app.yourName })); } catch (e) { /* private window or frame: fine without */ } }
 // The last few requests are kept too, so a form that comes round every month is one click away.
 function keepAsk(text) {
@@ -5341,6 +5552,12 @@ function paint() {
   paintActions();
 }
 
+// From a phrase in their request to the document it is about.
+function toItem(from) {
+  const i = app.job.items.findIndex((it) => it.from === from), s = app.job.sections.find((x) => x.item === i), el = s && document.querySelector(`[data-section="${s.id}"]`);
+  if (el) { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -12); }
+}
+
 function progress(p) {
   const words = { read: `Reading ${p.name}, page ${p.done} of ${p.of}`, shrink: `Squeezing picture ${p.done + 1} of ${p.of}`, draw: `Drawing page ${p.done + 1} of ${p.of}` }[p.step];
   if (p.of < 4 || app.booting) return;
@@ -5349,7 +5566,7 @@ function progress(p) {
 
 function offerAsks() {
   const recent = (recall().asks || []).map((a, i) => `<button type="button" class="word" data-recent="${i}">${esc(a.length > 46 ? `${a.slice(0, 44).trimEnd()}\u2026` : a)}</button>`);
-  $('presets').innerHTML = `${PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ')}${recent.length ? `<br>Used before: ${recent.join(', ')}` : ''}`;
+  $('presets').innerHTML = `${PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ')}${recent.length ? `<br>Used before: ${recent.join(', ')}` : ''}${Object.keys(recall()).length ? '<br><small>Your name, number and last few requests are remembered in this browser. <button type="button" class="word" data-do="forget">Forget them</button></small>' : ''}`;
 }
 
 function ownPack() {                                      // put the sample away and start clean
@@ -5367,18 +5584,43 @@ function ownPack() {                                      // put the sample away
 }
 
 function readAsk() {
-  const text = $('ask-text').value.trim() || EMPTY_ASK, fields = app.job ? app.job.fields : {};
-  if (app.hand && app.job) {                              // keep the pages where they were put
-    const fresh = Plan.start(text, recs(), { marks: app.job.marks, fields, size: app.job.size });
-    change('Read again. Your pages are where you left them.', (job) => { const had = job.items.length; Object.assign(job, { ask: text, rules: fresh.rules, items: fresh.items, marks: fresh.marks, size: { ...fresh.size, keep: job.size.keep }, name: fresh.name || job.name, split: fresh.split }); if (!had || job.items.length !== had) { job.sections = fresh.sections; job.aside = fresh.aside; job.said = fresh.said; app.hand = false; } else job.sections.forEach((s) => { if (s.item !== null && s.item < job.items.length) s.title = job.items[s.item].label; }); });
+  const text = $('ask-text').value.trim() || EMPTY_ASK, { job } = app, fields = job ? job.fields : {};
+  if (job && app.hand) {
+    const fresh = Plan.start(text, recs(), { marks: job.marks, fields, size: job.size });
+    change('Read again. Your pages are where you left them.', () => { Object.assign(job, { ask: text, rules: fresh.rules, marks: fresh.marks, size: { ...fresh.size, keep: job.size.keep }, split: fresh.split, name: app.typedName ? job.name : fresh.name || job.name }); carryOver(job, fresh); });
   } else { replan(text); app.job.fields = fields; refresh(); }
   keepAsk(text);
   showAsk(false);
 }
 
+// A changed request, after the pages were arranged by hand. Documents it still asks for keep their
+// pages and their place; new ones are filled from what is left; turns and cuts are never undone.
+function carryOver(job, fresh) {
+  const old = job.sections, labels = (items, list) => list.filter((s) => s.item !== null).map((s) => items[s.item] && items[s.item].label);
+  const was = new Map(old.filter((s) => s.item !== null && job.items[s.item]).map((s) => [job.items[s.item].label, s])), key = (p) => `${p.file}/${p.index}`, edits = new Map();
+  for (const p of old.flatMap((s) => s.pages)) if (p.file) edits.set(key(p), [...(edits.get(key(p)) || []), p]);
+  const kept = new Set(), sections = fresh.sections.map((s) => { const label = s.item !== null ? fresh.items[s.item].label : null, twin = was.get(label); if (!twin || kept.has(twin) || !twin.pages.length) return { ...s, mine: false }; kept.add(twin); return { ...twin, item: s.item, mine: true }; });
+  const placed = new Set(sections.filter((s) => s.mine).flatMap((s) => s.pages.map(key)));
+  for (const s of sections) if (!s.mine) { s.pages = s.pages.filter((p) => !placed.has(key(p))).flatMap((p) => edits.get(key(p)) || [p]); s.pages.forEach((p) => placed.add(key(p))); }
+  // Documents made by hand that the request says nothing about stay, after the ones it does.
+  for (const s of old) { if (kept.has(s)) continue; const left = s.pages.filter((p) => p.file === null || !placed.has(key(p))); if (left.length && left.some((p) => p.file)) { sections.push({ ...s, item: null, pages: left }); left.forEach((p) => placed.add(key(p))); } }
+  const same = labels(job.items, old).join('|') === labels(fresh.items, fresh.sections).join('|') || [...labels(job.items, old)].sort().join('|') === [...labels(fresh.items, fresh.sections)].sort().join('|');
+  if (same) sections.sort((a, b) => old.findIndex((s) => s.title === a.title) - old.findIndex((s) => s.title === b.title));
+  const aside = [...job.aside, ...fresh.aside].filter((p, i, all) => !placed.has(key(p)) && all.findIndex((q) => key(q) === key(p)) === i);
+  sections.forEach((s, i) => { s.id = `s${i + 1}`; delete s.mine; });
+  Object.assign(job, { items: fresh.items, sections, aside, said: fresh.said, serial: sections.length + 1 });
+  job.files = recs(); strays();
+}
+
 const DO = {
   pick: () => $('picker').click(),
-  own: ownPack,
+  own: (b) => {
+    if (!app.sample && app.order.length && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Clear this pack and start again?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Start a new pack'; }, 5000); return; }
+    delete b.dataset.sure; if (b.id === 'start-own') b.textContent = 'Start a new pack';
+    ownPack();
+  },
+  'see-bad': () => { const row = document.querySelector('.file.is-bad'); if (row) { row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); const i = row.querySelector('input'); if (i) i.focus({ preventScroll: true }); } },
+  forget: () => { try { localStorage.removeItem('one-pdf-please'); } catch (e) { /* nothing was kept */ } offerAsks(); toast('Forgotten. Nothing about you or your requests is kept in this browser.'); },
   undo,
   save: saveAll,
   unsave: () => { app.saved = null; paint(); },
@@ -5391,11 +5633,11 @@ const DO = {
   'as-email': asEmail,
   burst: (b) => change('Each page is its own document now.', (job) => { const i = job.sections.findIndex((s) => s.id === b.dataset.id), s = job.sections[i]; job.sections.splice(i, 1, ...s.pages.map((p, k) => ({ id: `s${job.serial++}`, title: `${s.title}, page ${k + 1}`, item: null, pages: [p] }))); }),
   'new-section': () => change('Empty document added at the end.', (job) => { job.sections.push({ id: `s${job.serial++}`, title: 'New document', item: null, pages: [], keep: true }); }),
-  'lens-move': () => { const spots = [[0.5, 0.34], [0.25, 0.14], [0.75, 0.14], [0.5, 0.6], [0.75, 0.8], [0.25, 0.8]], i = spots.findIndex(([x, y]) => x === cmp.x && y === cmp.y); [cmp.x, cmp.y] = spots[(i + 1) % spots.length]; paintSize(); },
+  'lens-move': () => { const spots = SPOTS_TO_SEE, i = spots.findIndex(([x, y]) => x === cmp.x && y === cmp.y); [cmp.x, cmp.y] = spots[(i + 1) % spots.length]; paintSize(); },
   'copy-note': async () => { const t = $('note'); try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); } toast('Note copied. Paste it into your email.'); },
   'as-pictures': asPictures,
   'as-text': asText,
-  'as-index': () => { save(`${app.result.files[0].name.replace(/\.pdf$/, '')} contents.csv`, Core.utf8(Give.index(app.job, Plan.layout(app.job))), 'text/csv'); toast('List saved as a CSV.'); },
+  'as-index': async () => { if (!await upToDate()) return; save(`${app.result.files[0].name.replace(/\.pdf$/, '')} contents.csv`, Core.utf8(Give.index(app.job, sets())), 'text/csv'); toast('List saved as a CSV.'); },
   'keep-pack': () => { save(`${Plan.fileName(app.job.name, app.job.fields, app.today).name.replace(/\.pdf$/, '')} (unfinished pack).zip`, packFile(), 'application/zip'); toast('Pack saved. Drop that zip on this page to carry on.'); },
 };
 
@@ -5406,9 +5648,10 @@ function listen() {
     for (const d of document.querySelectorAll('details.more[open]')) if (!d.contains(e.target)) d.open = false;
     if (!b) return;
     const d = b.dataset;
-    if (d.go) go(d.go, true);
+    if (d.place) { const pages = app.job.aside.filter((p) => p.file === d.place); moveTo(pages, d.to, -1); }
+    else if (d.go) { go(d.go, true); if (d.item) toItem(Number(d.item)); }
     else if (d.do && DO[d.do]) DO[d.do](b);
-    else if (d.act) act(d.act);
+    else if (d.act) { for (const x of document.querySelectorAll('details.more[open]')) x.open = false; act(d.act); }
     else if (d.remove) removeFile(d.remove);
     else if (d.shift) shiftSection(d.shift, Number(d.by));
     else if (d.cmp) { cmp.pic = Number(d.cmp); paintSize(); }
@@ -5460,7 +5703,7 @@ function listen() {
     if (e.target.id === 'lens' && /^Arrow(?:Left|Right)$/.test(e.key)) { e.preventDefault(); setSplit(cmp.split + (e.key === 'ArrowLeft' ? -4 : 4)); return; }
     if (app.view !== 'pages' || !app.picked.size) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); act('out'); }
-    if (e.key === 'Escape') act('none');
+    if (e.key === 'Escape') { const open = document.querySelector('details.more[open]'); if (open) { open.open = false; open.querySelector('summary').focus(); } else act('none'); }
     if (e.key === 'r') act(e.shiftKey ? 'left' : 'right');
     if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); act('back'); }
     if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); act('on'); }
@@ -5475,7 +5718,8 @@ function listen() {
   document.addEventListener('dragover', (e) => { if (carries(e)) e.preventDefault(); });
   document.addEventListener('drop', async (e) => { if (!carries(e)) return; e.preventDefault(); depth = 0; $('dropping').classList.remove('on'); addFiles(await dropped(e.dataTransfer)); });
   let wide = window.innerWidth;
-  window.addEventListener('resize', () => { if (window.innerWidth === wide) return; wide = window.innerWidth; drawString(); if (app.view === 'marks') paintProof(); if (app.view === 'size') { cmp.key = ''; paintSize(); } });
+  window.addEventListener('beforeunload', (e) => { if (!app.sample && app.order.length && !app.saved) e.preventDefault(); });
+  window.addEventListener('resize', () => { if (window.innerWidth === wide) return; wide = window.innerWidth; drawString(); tuck(); if (app.view === 'marks') paintProof(); if (app.view === 'size') { cmp.key = ''; paintSize(); } });
 }
 
 async function dropped(dt) {                              // a dropped folder gives up everything in it

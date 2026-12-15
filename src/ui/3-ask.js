@@ -27,10 +27,13 @@ function marked(text, checks) {
   }
   let html = '', at = 0;
   list.forEach((c, i) => {
-    html += esc(text.slice(at, c.from));
+    let before = text.slice(at, c.from);
+    const bullet = (/(?:^|\n)[ \t]*((?:[-*\u2022\u00b7\u2013]|\(?[\da-z]{1,2}[.):])[ \t]+)$/i.exec(before) || [])[1] || '';   // so a dash is never left alone on its line
+    if (bullet) before = before.slice(0, -bullet.length);
+    html += esc(before);
     const tail = (/^[.,;:)?!"'\u201d\u2019]+/.exec(text.slice(c.to)) || [''])[0];
     const gloss = c.also && c.state === 'met' ? `${c.short}, for you to check` : c.short;
-    html += `<button type="button" class="req ${c.also && c.state === 'met' ? 'you' : c.state}" style="--i:${i}" data-go="${c.view}" title="${esc(c.says)}"><span><span class="w">${breakable(text.slice(c.from, c.to))}</span>${esc(tail)}</span><span class="g">${ICON[c.also && c.state === 'met' ? 'you' : c.state]}<span class="sr">${STATE[c.state]}</span>${esc(gloss)}</span></button>`;
+    html += `<button type="button" class="req ${c.also && c.state === 'met' ? 'you' : c.state}" style="--i:${i}" data-go="${c.view}"${c.kind === 'item' ? ` data-item="${c.from}"` : ''} title="${esc(c.says)}"><span>${esc(bullet)}<span class="w">${breakable(text.slice(c.from, c.to))}</span>${esc(tail)}</span><span class="g">${ICON[c.also && c.state === 'met' ? 'you' : c.state]}<span class="sr">${STATE[c.state]}</span>${esc(gloss)}</span></button>`;
     at = c.to + tail.length;
   });
   html += esc(text.slice(at));
@@ -49,9 +52,23 @@ function paintAsk() {
   if (now.length === next.length && words($('asked')) === words(probe) && Boolean($('asked').querySelector('.reword')) === !app.sample) {
     next.forEach((n, i) => { now[i].className = n.className; now[i].title = n.title; now[i].dataset.go = n.dataset.go; now[i].lastElementChild.innerHTML = n.lastElementChild.innerHTML; });
   } else { $('asked').innerHTML = html; settleSoon(); }
+  tuck();
   paintVerdict();
 }
 const markedWaiting = (text, checks) => marked(text, checks).replace(/<svg class="i"[\s\S]*?<\/svg>|undefined/g, '');
+
+// A long answer under a short phrase would push the next words along, so it is let out underneath
+// them, as far as there is room before the next answer.
+function tuck() {
+  const reqs = [...$('asked').querySelectorAll('.req')];
+  for (const r of reqs) r.style.marginRight = '';
+  reqs.forEach((r, i) => {
+    const spare = r.lastElementChild.offsetWidth - r.firstElementChild.offsetWidth;
+    if (spare < 4) return;
+    const next = reqs[i + 1], a = r.getBoundingClientRect(), b = next ? next.getBoundingClientRect() : null, gap = b && Math.abs(b.top - a.top) < 4 ? b.left - a.right - 12 : spare;
+    if (gap > 0) r.style.marginRight = `${-Math.min(spare, gap)}px`;
+  });
+}
 
 let settling = 0;
 function settleSoon() { document.body.classList.remove('settled'); clearTimeout(settling); settling = setTimeout(() => document.body.classList.add('settled'), 1600); }
@@ -69,27 +86,25 @@ function paintVerdict() {
     return;
   }
   const t = tally(), f = app.result.files, one = f.length === 1, total = f.reduce((n, x) => n + x.bytes, 0), pages = f.reduce((n, x) => n + x.pages, 0);
-  const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0);
-  const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : 'Ready. Everything they asked for is met.';
-  const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
-  box.innerHTML = `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p></div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`;
+  const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0), bad = recs().filter((r) => r.problem);
+  const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : t.all ? 'Ready. Everything highlighted is met.' : 'Ready.';
+  const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.${app.sample || !t.all ? '' : ' If they said anything that is not highlighted, check that yourself.'}` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
+  box.innerHTML = `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`;
 }
 
 // The finished pack, strung together.
 function paintStrip() {
   const strip = $('strip');
-  $('start-own').hidden = !app.sample;
   if (!app.result || !app.finals) { strip.innerHTML = app.sample ? '' : blankSheet(); drawString(); return; }
   const lay = app.finals.flatMap((f) => f.report.layout), sizes = app.finals.flatMap((f) => f.report.sizes), n0 = app.job.marks.numbers.start;
-  const key = JSON.stringify(lay) + app.result.files.map((f) => f.bytes).join();
-  if (strip.dataset.key === key) return;
-  strip.dataset.key = key;
+  if (strip.dataset.key === String(app.made)) return;
+  strip.dataset.key = app.made;
   let last = null;
   const html = `${blankSheet()}${lay.slice(0, 60).map((p, i) => {
     const s = p.section ? section(p.section) : null, head = p.section !== last && s ? s.title : p.kind === 'contents' && !i ? 'Contents' : '';
     last = p.section;
     return `<figure class="leaf" style="--i:${i}"><div class="sheet${sizes[i][0] > sizes[i][1] ? ' flat' : ''}" style="aspect-ratio:${sizes[i].join(' / ')}" data-final="${i}"></div><figcaption><b>${n0 + i}</b> ${esc(head)}</figcaption></figure>`;
-  }).join('')}${lay.length > 60 ? `<p class="rest">and ${lay.length - 60} more</p>` : ''}`;
+  }).join('')}${lay.length > 60 ? `<p class="and-more">and ${lay.length - 60} more</p>` : ''}`;
   // Same pages in the same places: swap the pictures as they are drawn instead of starting again.
   const probe = document.createElement('div');
   probe.innerHTML = html;
@@ -140,9 +155,8 @@ function drawString() {
 // The files that went in, with everything that was decided about each.
 function paintFiles() {
   const rows = app.order.map((id) => {
-    const { rec } = app.files.get(id), said = (app.job ? app.job.said : []).filter((s) => s.file === id);
+    const { rec } = app.files.get(id), home = app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : [], said = (app.job ? app.job.said : []).filter((s) => s.file === id && !(s.kind === 'spare' && home.length && /does not match/.test(s.says)));
     const what = rec.problem ? '' : `${Plan.KINDS[rec.kind] || { jpeg: 'photo', png: 'picture', image: 'picture', docx: 'Word document', heic: 'photo' }[rec.kind] || 'file'}, ${Core.plural(rec.pages.length, 'page')}, ${Core.size(rec.size)}`;
-    const home = app.job ? app.job.sections.filter((s) => s.pages.some((p) => p.file === id)) : [];
     const notes = [...said.map((s) => short(s, rec)), ...rec.notes.map(esc)];
     const locked = rec.code === 'password' || rec.code === 'wrong-password';
     return `<li class="file ${rec.problem ? 'is-bad' : ''}"><div class="f-name"><strong>${esc(rec.name)}</strong><span>${what}</span></div><div class="f-said">${rec.problem ? `<p class="bad">${esc(rec.problem)}</p>` : `<p>${home.length ? `Goes in as <b>${home.map((s) => esc(s.title)).join(', ')}</b>.` : 'Set aside.'}${home.length && app.job.items.length && !said.some((s) => s.kind === 'spare') && lonely(id, home) ? ' It was the only file left and this was the only gap, so check it belongs there.' : ''}</p>`}${locked ? `<form class="unlock" data-unlock="${id}"><label for="pw-${id}">Password</label><input id="pw-${id}" type="password" autocomplete="off"><button class="slip">Unlock</button></form>` : ''}${notes.map((n) => `<p>${n}</p>`).join('')}</div><button type="button" class="word f-out" data-remove="${id}" aria-label="Remove ${esc(rec.name)}">Remove</button></li>`;

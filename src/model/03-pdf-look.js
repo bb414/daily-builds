@@ -27,15 +27,32 @@ const Look = (() => {
       const d = doc.get(resources.get(kind));
       return d instanceof Map ? d.get(name) : undefined;
     };
-    const stack = [];
-    let args = [], white = false, tm = Mat.id, tlm = Mat.id, hidden = false;
+    const stack = [], spaces = doc.get(resources.get('ColorSpace'));
+    let args = [], white = false, tm = Mat.id, tlm = Mat.id, hidden = false, size = 0, space = 'grey', path = null;
+    // What kind of colours `sc` and `scn` are choosing from: plain ones, inks by name, or something else.
+    const spaceOf = (v, depth = 0) => {
+      v = doc.get(v);
+      if (v instanceof Name) return { DeviceGray: 'grey', G: 'grey', CalGray: 'grey', DeviceRGB: 'rgb', RGB: 'rgb', DeviceCMYK: 'cmyk', CMYK: 'cmyk' }[v.name] || (spaces instanceof Map && spaces.has(v.name) && depth < 3 ? spaceOf(spaces.get(v.name), depth + 1) : 'other');
+      const kind = Array.isArray(v) ? doc.get(v[0]) : null, name = kind instanceof Name ? kind.name : '';
+      if (name === 'ICCBased') { const s = doc.get(v[1]); return { 1: 'grey', 3: 'rgb', 4: 'cmyk' }[s instanceof Stream ? doc.get(s.dict.get('N')) : 0] || 'other'; }
+      if (name === 'CalRGB' || name === 'CalGray') return name === 'CalRGB' ? 'rgb' : 'grey';
+      if (name === 'Separation') { const ink = doc.get(v[1]); return ink instanceof Name && /^(?:Black|All|None)$/.test(ink.name) ? 'black-ink' : 'ink'; }
+      return name === 'DeviceN' ? 'ink' : 'other';
+    };
+    const tinted = (kind, n) => (kind === 'rgb' ? n.length > 2 && Math.max(...n) - Math.min(...n) > 0.03 : kind === 'cmyk' ? n.length > 3 && Math.max(...n.slice(0, 3)) - Math.min(...n.slice(0, 3)) > 0.03 : kind === 'ink' ? n.some((v) => v > 0) : kind === 'other');
+    const touch = (x, y) => { const [a, b] = Mat.at(ctm, x, y); path = path ? [Math.min(path[0], a), Math.min(path[1], b), Math.max(path[2], a), Math.max(path[3], b)] : [a, b, a, b]; };
+    const painted = () => { out.paints++; if (path) reach(out, path); };
     for (;;) {
       const t = lx.next(false);
       if (t === undefined) break;
       if (!(t instanceof Op)) { args.push(t); if (args.length > 400) args.shift(); continue; }
       const op = t.op;
-      if (op === 'q') stack.push([ctm, white]);
-      else if (op === 'Q') { if (stack.length) [ctm, white] = stack.pop(); }
+      if (op === 'q') stack.push([ctm, white, space]);
+      else if (op === 'Q') { if (stack.length) [ctm, white, space] = stack.pop(); }
+      else if (op === 'm' || op === 'l') { if (numbers(args, 2)) touch(...args.slice(-2)); }
+      else if (op === 'c' || op === 'v' || op === 'y') { for (let k = 0; k + 1 < args.length; k += 2) if (isNum(args[k]) && isNum(args[k + 1])) touch(args[k], args[k + 1]); }
+      else if (op === 're') { if (numbers(args, 4)) { const [x, y, w, h] = args.slice(-4); touch(x, y); touch(x + w, y + h); } }
+      else if (op === 'Tf') size = isNum(args[args.length - 1]) ? args[args.length - 1] : size;
       else if (op === 'cm') { if (numbers(args, 6)) ctm = Mat.mul(args.slice(-6), ctm); }
       else if (op === 'BT') { tm = Mat.id; tlm = Mat.id; }
       else if (op === 'Tm') { if (numbers(args, 6)) { tm = args.slice(-6); tlm = tm; } }
@@ -47,16 +64,22 @@ const Look = (() => {
         if (n) {
           const m = Mat.mul(tm, ctm), turn = ((Math.round(Math.atan2(m[1], m[0]) / (Math.PI / 2)) * 90) + 360) % 360;
           out.angles[turn] = (out.angles[turn] || 0) + n;
-          if (hidden) out.hiddenText += n; else { out.text += n; reach(out, [m[4], m[5], m[4], m[5]]); }
+          if (hidden) out.hiddenText += n; else { out.text += n; const [tx, ty] = Mat.at(m, 0, size * 0.75); reach(out, [Math.min(m[4], tx), Math.min(m[5], ty), Math.max(m[4], tx), Math.max(m[5], ty)]); }
         }
-      } else if (op === 'g' || op === 'rg' || op === 'k' || op === 'sc' || op === 'scn') {
-        const n = args.filter(isNum);
-        white = op === 'k' ? n.every((v) => v === 0) && n.length === 4 : n.length > 0 && n.length !== 4 && n.every((v) => v >= 0.99);
-      } else if (op === 'f' || op === 'F' || op === 'f*') { if (!white) out.paints++; }
-      else if (op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*' || op === 'sh') out.paints++;
+      } else if (op === 'cs' || op === 'CS') { if (op === 'cs') { space = spaceOf(args[args.length - 1]); white = false; } else out.line = spaceOf(args[args.length - 1]); }
+      else if (op === 'g' || op === 'rg' || op === 'k' || op === 'sc' || op === 'scn') {
+        const n = args.filter(isNum), kind = { g: 'grey', rg: 'rgb', k: 'cmyk' }[op] || space;
+        if (op.length < 3 && op !== 'sc') space = kind;
+        white = n.length > 0 && (kind === 'grey' || kind === 'rgb' ? n.every((v) => v >= 0.99) : kind !== 'other' && n.every((v) => v === 0));
+        if (tinted(kind, n)) out.colour = true;
+      } else if (op === 'G' || op === 'RG' || op === 'K' || op === 'SC' || op === 'SCN') { if (tinted({ G: 'grey', RG: 'rgb', K: 'cmyk' }[op] || out.line || 'grey', args.filter(isNum))) out.colour = true; }
+      else if (op === 'f' || op === 'F' || op === 'f*') { if (!white) painted(); path = null; }
+      else if (op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*') { painted(); path = null; } else if (op === 'n') path = null;
+      else if (op === 'sh') { out.paints++; out.colour = true; }
       else if (op === 'BI') {
         skipInline(lx);
-        out.paints++; out.inline++;
+        out.paints++; out.inline++; out.colour = true;
+        reach(out, Mat.box(ctm, [0, 0, 1, 1]));
       } else if (op === 'Do' && args[args.length - 1] instanceof Name) {
         const ref = res('XObject', args[args.length - 1].name), x = doc.get(ref);
         if (x instanceof Stream) {
@@ -88,8 +111,16 @@ const Look = (() => {
     lx.p = lx.end;
   }
 
+  // How many times a page saves its state without putting it back.
+  function unclosed(data) {
+    const lx = new Lexer(data);
+    let n = 0;
+    for (let t = lx.next(false); t !== undefined; t = lx.next(false)) { if (!(t instanceof Op)) continue; if (t.op === 'q') n++; else if (t.op === 'Q') n = Math.max(0, n - 1); else if (t.op === 'BI') skipInline(lx); }
+    return n;
+  }
+
   function page(doc, pg) {
-    const out = { images: [], text: 0, hiddenText: 0, paints: 0, inline: 0, angles: {}, extent: null, huge: false };
+    const out = { images: [], text: 0, hiddenText: 0, paints: 0, inline: 0, angles: {}, extent: null, huge: false, colour: false };
     const data = doc.contents(pg);
     if (data.length > 24e6) { out.huge = true; out.paints = 1; return out; }
     try { walk(doc, data, pg.resources, Mat.id, out, 0); } catch (e) { out.paints++; out.broken = true; }
@@ -214,5 +245,5 @@ const Look = (() => {
     return { turn: top < bottom ? 270 : 90, sure: Math.abs(top - bottom) > 3 };
   }
 
-  return { page, clear, textTurn, shrinkGrey, ink, isBlankInk, isSpread, scanTurn };
+  return { page, unclosed, clear, textTurn, shrinkGrey, ink, isBlankInk, isSpread, scanTurn };
 })();

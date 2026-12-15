@@ -78,7 +78,7 @@ figure.leaf .sheet::after{content:'';position:absolute;left:11px;top:11px;width:
 .blank:hover .sheet{background:rgba(255,255,255,.5)}.blank svg{width:56px;fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
 .blank .cap{font:700 18px/1.2 var(--head);margin:0;max-width:7em;text-align:center;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .string{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
-.rest{align-self:center;white-space:nowrap}
+.and-more{align-self:center;white-space:nowrap}
 
 .went-in{margin-top:26px}.went-in h2,.also h3,.tray h3,.against h3{font:700 23px/1.2 var(--head);margin-bottom:8px}
 .file{display:grid;grid-template-columns:minmax(210px,290px) 1fr auto;gap:4px 30px;padding:14px 0;border-top:1px solid var(--line)}
@@ -106,6 +106,9 @@ select{cursor:pointer}
 .tile{border:0;background:none;padding:6px;margin:-6px;cursor:grab;width:142px;text-align:left;border-radius:4px;touch-action:manipulation}
 .tile .paper{display:block;background:var(--paper);box-shadow:3px 4px 7px var(--shade);aspect-ratio:210/297;position:relative;overflow:hidden;transition:transform .18s var(--ease)}
 .spin{position:absolute;left:50%;top:50%;overflow:hidden;display:block}.spin img{position:absolute;display:block;height:auto}
+.offers{align-self:center;max-width:34em}.which legend{font-weight:400!important}.which small{display:block;font-size:13.5px}
+.tight{display:none!important}
+.presets small{font-size:14px}
 .hint{margin:0 0 12px;font-size:15px;background:rgba(255,255,255,.45);display:inline-block;padding:8px 12px}
 .tile:hover .paper{transform:translateY(-3px)}
 .tile.on .paper{outline:4px solid var(--tag);outline-offset:1px}
@@ -226,7 +229,8 @@ select{cursor:pointer}
   .file{grid-template-columns:1fr auto}.f-said{grid-column:1/-1}.f-out{grid-row:1;grid-column:2;min-height:44px}
   .view-head h2{font-size:36px}.view-head p{font-size:16px}
   .g-head{grid-template-columns:auto 1fr}.g-tools{grid-column:1/-1;gap:22px}.tile{width:calc(33.3vw - 14px);max-width:142px}.lane{gap:14px 10px}
-  .actions{left:8px;right:8px;bottom:80px;transform:none;flex-wrap:wrap;justify-content:center}.actions>button,.actions summary{padding:0 10px}
+  .roomy{display:none!important}.tight{display:flex!important}
+  .actions{left:8px;right:8px;font-size:15px;bottom:80px;transform:none;flex-wrap:wrap;justify-content:center}.actions>button,.actions summary{padding:0 7px}.actions select{max-width:112px;min-height:40px;padding:6px}.count{padding:0 6px}
   @keyframes rise{from{opacity:0;transform:translateY(14px)}}
   .toast{left:12px;right:12px;bottom:84px}.has-actions .toast{bottom:190px}
   .actions .more.up>div{position:fixed;left:8px;right:8px;bottom:84px;max-height:60vh;overflow:auto}

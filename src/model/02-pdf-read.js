@@ -328,7 +328,7 @@ class PdfDoc {
           const off = lx.next(false), gen = lx.next(false), kind = lx.next(false);
           if (!(kind instanceof Op)) throw new PdfProblem('xref', 'bad row');
           if (kind.op === 'n' && !this.xref.has(start + i)) this.xref.set(start + i, { off: off + this.shift, gen });
-          else if (kind.op === 'f' && !this.xref.has(start + i)) this.xref.set(start + i, null);
+         
         }
       }
       const t = lx.next();
@@ -347,7 +347,7 @@ class PdfDoc {
       for (let i = 0; i < index[k + 1] && p < data.length; i++) {
         const type = read(w[0], 1), a = read(w[1], 0), b = read(w[2], 0), num = index[k] + i;
         if (this.xref.has(num)) continue;
-        this.xref.set(num, type === 1 ? { off: a + this.shift, gen: b } : type === 2 ? { stm: a, idx: b } : null);
+        if (type === 1) this.xref.set(num, { off: a + this.shift, gen: b }); else if (type === 2) this.xref.set(num, { stm: a, idx: b });
       }
     }
     return dict;
@@ -651,11 +651,10 @@ class PdfDoc {
     const walk = (v, inherited, ref) => {
       const d = this.get(v);
       if (!(d instanceof Map) || seen.has(d) || out.length > 20000) return;
-      seen.add(d);
       const own = { ...inherited };
       for (const k of ['Resources', 'MediaBox', 'CropBox', 'Rotate']) if (d.has(k)) own[k] = d.get(k);
       const kids = this.get(d.get('Kids'));
-      if (Array.isArray(kids) && !isName(this.get(d.get('Type')), 'Page')) { for (const k of kids) walk(k, own, k); return; }
+      if (Array.isArray(kids) && !isName(this.get(d.get('Type')), 'Page')) { seen.add(d); for (const k of kids) walk(k, own, k); seen.delete(d); return; }   // `seen` only stops a branch looping
       out.push({ dict: d, ref: ref instanceof Ref ? ref : null, inherited: own });
     };
     walk(this.get(this.trailer.get('Root')).get('Pages'), {}, null);

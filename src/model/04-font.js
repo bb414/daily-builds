@@ -3,7 +3,7 @@
 
 class TypeFace {
   constructor(bytes, name) {
-    this.bytes = bytes; this.name = name; this.used = new Map([[0, 0]]);
+    this.bytes = bytes; this.name = name; this.used = new Map([[0, 0]]); this.lost = new Set(); this.lostCount = 0;
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), n = v.getUint16(4);
     this.tables = {};
     for (let i = 0; i < n; i++) {
@@ -41,7 +41,7 @@ class TypeFace {
   has(ch) { return this.map.has(ch.codePointAt(0)); }
   advance(g) { return this.v.getUint16(this.tables.hmtx.off + Math.min(g, this.metrics - 1) * 4); }
   clean(text) {                                           // letters this face cannot draw become "?"
-    return Array.from(text.normalize('NFC')).map((c) => (c === ' ' ? ' ' : this.has(c) ? c : '?')).join('');
+    return Array.from(text.normalize('NFC')).map((c) => { if (/^[\u00a0\u2009\u202f]$/.test(c)) return ' '; if (this.has(c)) return c; if (c.trim()) { this.lost.add(c); this.lostCount++; } return '?'; }).join('');
   }
   width(text, size) {
     let w = 0;
@@ -54,10 +54,17 @@ class TypeFace {
     while (t.length > 1 && this.width(`${t.join('').trimEnd()}…`, size) > room) t = t.slice(0, -1);
     return `${t.join('').trimEnd()}…`;
   }
+  chop(word, size, room) {                                // a web address longer than the line has to break somewhere
+    if (this.width(word, size) <= room) return [word];
+    const out = [];
+    let part = '';
+    for (const c of word) { if (part && this.width(part + c, size) > room) { out.push(part); part = c; } else part += c; }
+    return [...out, part];
+  }
   wrap(text, size, room) {
     const lines = [];
     let line = '';
-    for (const word of text.split(/\s+/).filter(Boolean)) {
+    for (const word of text.split(/\s+/).filter(Boolean).flatMap((w) => this.chop(w, size, room))) {
       const next = line ? `${line} ${word}` : word;
       if (line && this.width(next, size) > room) { lines.push(line); line = word; } else line = next;
     }

@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert'), cp = require
 
 const ROOT = path.join(__dirname, '..'), html = fs.readFileSync(path.join(ROOT, 'app/index.html'), 'utf8'), app = { exports: {} };
 new Function('fflate', 'module', html.slice(html.indexOf('/* MODEL START */'), html.indexOf('/* MODEL END */')))(require('../vendor/fflate.js'), app);
-const { Core, PdfDoc, Pictures, Plan, Shrink, Zip, Give, BringIn, Engine, TypeFace, Word } = app.exports;
+const { Core, Look, PdfDoc, Pictures, Plan, Shrink, Zip, Give, BringIn, Engine, TypeFace, Word } = app.exports;
 const PY = process.env.PYTHON || 'python3', read = (p) => new Uint8Array(fs.readFileSync(p)), sample = (n) => read(path.join(ROOT, 'samples', n));
 const fonts = { text: read(path.join(ROOT, 'vendor/fonts/HankenGrotesk-text.ttf')), bold: read(path.join(ROOT, 'vendor/fonts/HankenGrotesk-bold.ttf')) };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-')), odd = (n) => read(path.join(tmp, n));
@@ -226,4 +226,65 @@ test('a page count of hundreds is split between documents, not through them', ()
   const pages = [...Array(10)].map((_, i) => ({ section: i < 4 ? 'a' : i < 7 ? 'b' : 'c' }));
   assert.deepEqual(Plan.parts(pages, Array(10).fill(1e5), 8e5), [{ from: 0, to: 7 }, { from: 7, to: 10 }]);
   for (const p of Plan.parts(pages, Array(10).fill(3e5), 7e5)) assert.ok(p.to - p.from <= 2);
+});
+
+// ---- things found by using it -------------------------------------------------------------------
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', para = (t, pr = '') => `<w:p>${pr}<w:r><w:t>${t}</w:t></w:r></w:p>`;
+const docx = (body, extra = {}) => Word.toPdf(Zip.make([{ name: 'word/document.xml', bytes: Core.utf8(`<w:document ${W}><w:body>${body}</w:body></w:document>`) }, ...Object.entries(extra).map(([name, x]) => ({ name, bytes: Core.utf8(x) }))]), fonts);
+const raw = (content, more = '', resources = '') => {      // a one-page PDF written by hand
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Count 1/Kids[3 0 R]>>', `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>${resources}>>${more}>>`, `<</Length ${content.length}>>stream\n${content}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+  return Core.bin(`%PDF-1.4\n${objs.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join('')}trailer\n<</Root 1 0 R/Size 6>>\n`);
+};
+
+test('a table row longer than a page carries on, and a table inside a table keeps its words', () => {
+  const lines = [...Array(90)].map((_, i) => para(`Line ${i}`)).join(''), cell = (x) => `<w:tc>${x}</w:tc>`, inner = `<w:tbl><w:tr>${cell(para('deep one'))}${cell(para('deep two'))}</w:tr></w:tbl>`;
+  const t = textOf(docx(`<w:tbl><w:tr>${cell(para('Side') + inner)}${cell(lines)}</w:tr></w:tbl>`).pdf).join('\n');
+  for (const want of ['Line 0', 'Line 45', 'Line 89', 'deep one', 'deep two']) assert.ok(t.includes(want), want);
+});
+
+test('lists made with styles are numbered, and footnotes come at the end', () => {
+  const r = docx(`${para('First', '<w:pPr><w:pStyle w:val="ListNumber"/></w:pPr>')}${para('Second', '<w:pPr><w:pStyle w:val="ListNumber"/></w:pPr>')}<w:p><w:r><w:t>Claim</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>`, {
+    'word/styles.xml': `<w:styles ${W}><w:style w:type="paragraph" w:styleId="ListNumber"><w:name w:val="List Number"/><w:pPr><w:numPr><w:numId w:val="3"/></w:numPr></w:pPr></w:style></w:styles>`,
+    'word/numbering.xml': `<w:numbering ${W}><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
+    'word/footnotes.xml': `<w:footnotes ${W}><w:footnote w:id="2">${para('See the annual report')}</w:footnote></w:footnotes>`,
+  });
+  const [t] = textOf(r.pdf);
+  assert.match(t, /1\.[\s\S]*First[\s\S]*2\.[\s\S]*Second/); assert.match(t, /Claim \[1\]/); assert.match(t, /Notes[\s\S]*See the annual report/);
+});
+
+test('letters it cannot print are admitted, not turned into question marks', async () => {
+  const e = engine(), r = await e.open({ id: 'a', name: 'a.txt', bytes: Core.utf8('Договор аренды квартиры') });
+  assert.match(r.problem, /no typeface/);
+  const p = await pack({ 'cv.pdf': sample('english-test-result.pdf') }, 'One PDF. Put your case number on every page.', (j) => { j.marks.header.text = 'Иванов 12'; });
+  const c = Plan.checks(p.job, { files: [{ name: 'x.pdf', bytes: 1, pages: 1, sizes: p.report.sizes }], lost: p.report.lost, nameHits: null, found: p.report.found }).find((x) => x.kind === 'header');
+  assert.equal(c.state, 'broken');
+});
+
+test('black ink by name, a picture behind words and a lone drawing are not blank pages', async () => {
+  const e = engine(), open = async (b) => (await e.open({ id: 'a', name: 'a.pdf', bytes: b })).pages[0];
+  assert.equal((await open(raw('/S cs 1 scn 50 50 200 200 re f', '', '/ColorSpace<</S[/Separation/Black/DeviceGray<</FunctionType 2/Domain[0 1]/C0[1]/C1[0]/N 1>>]>>'))).blank, false);
+  assert.equal((await open(raw('1 g 0 0 595 842 re f'))).blank, true);
+  assert.equal((await open(raw('0 0 1 rg BT /F1 12 Tf 60 700 Td (Blue words) Tj ET'))).colour, true);
+});
+
+test('numbers move aside for a drawn footer, and unbalanced pages do not drag them about', async () => {
+  const r = await pack({ 'a.pdf': raw('0 0.3 0 rg 0 0 595 30 re f BT /F1 12 Tf 60 700 Td (Words) Tj ET') }, 'One PDF, number the pages', null);
+  assert.equal(Plan.layout(r.job).pages[0].squeezed, true);
+  const two = await pack({ 'b.pdf': raw('q q 0.5 0 0 0.5 0 0 cm BT /F1 12 Tf 60 700 Td (Words) Tj ET', '/Annots[<</Subtype/Widget/FT/Tx/V(Typed)/Rect[60 100 200 120]>>]') }, 'One PDF'), d = new PdfDoc(two.bytes), box = Look.page(d, d.pages()[0]).extent;
+  assert.ok(Math.abs(box[1] - 107) < 6, `typed answer at ${box}`);
+});
+
+test('the same picture in two files is squeezed once and still fits', async () => {
+  const a = sample('IMG_5521.JPG'), b = a.slice();
+  b[Core.indexOf(b, 'Invented Phones')] = 66;              // another camera's name, the same picture
+  const r = await pack({ 'a.jpg': a, 'b.jpg': b }, 'One PDF under 300 KB');
+  assert.equal(r.job.sections.length, 2); assert.ok(r.bytes.length <= 3e5 && r.report.fits); assert.equal(r.report.pictures.length, 1);
+});
+
+test('labels go on the appendices, not the cover sheet', () => {
+  const page = { w: 595, h: 842, clear: [50, 50, 50, 50], turn: 0, words: '' }, f = (i, name) => ({ id: `f${i}`, name, hash: `${i}`, pages: [page], text: '' });
+  const job = Plan.start('Start with the coversheet, then the essay, and then your appendices. Appendices should be lettered. Include a contents page.', [f(1, 'cover sheet.pdf'), f(2, 'essay.pdf'), f(3, 'appendix questionnaire.pdf'), f(4, 'appendix interview notes.pdf')]);
+  assert.deepEqual(Plan.layout(job).rows.map((r) => [r.mark, r.title]), [['', 'Coversheet'], ['', 'Essay'], ['A', 'Appendix interview notes'], ['B', 'Appendix questionnaire']]);
+  job.sections[2].plain = true;
+  assert.deepEqual(Plan.layout(job).rows.map((r) => r.mark), ['', '', '', 'A']);
 });

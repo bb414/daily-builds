@@ -6,6 +6,7 @@ const deflate = (bytes, level = 6) => fflate.zlibSync(bytes, { level });
 function formatNumber(n) {
   if (Number.isInteger(n)) return String(n);
   if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n) < 0.01) return n.toFixed(10).replace(/0+$/, '').replace(/\.$/, '').replace(/^-0$/, '0');
   return n.toFixed(5).replace(/0+$/, '').replace(/\.$/, '').replace(/^-0$/, '0');
 }
 function formatName(name) {
@@ -96,7 +97,7 @@ class Builder {
       let changed = 0;
       for (let i = 0; i < this.objs.length; i++) {
         const n = i + 1, v = this.objs[i];
-        if (rep[i] !== n || this.own.has(n) || v === null || typeof v !== 'object') continue;
+        if (rep[i] !== n || this.own.has(n) || v === null || typeof v !== 'object' || (v instanceof Map && isName(v.get('Type'), 'OCG'))) continue;   // two layers with one name stay two
         let key;
         if (v instanceof Stream) {
           const raw = Builder.rawOf(v);
@@ -231,6 +232,8 @@ function assemble(docs, pages, opts) {
     }
     return s;
   };
+  // "NeedAppearances" means the drawings kept in the form may be out of date.
+  const unsure = (doc) => { const f = doc.get(doc.get(doc.trailer.get('Root')).get('AcroForm')); return f instanceof Map && doc.get(f.get('NeedAppearances')) === true; };
   // Some programs fill in a form without drawing the answer, leaving that to whoever opens it.
   const fieldText = (doc, an) => {
     const up = (k) => { for (let d = an, n = 0; d instanceof Map && n < 8; d = doc.get(d.get('Parent')), n++) if (d.has(k)) return doc.get(d.get(k)); return null; };
@@ -263,6 +266,8 @@ function assemble(docs, pages, opts) {
         if (kind === 'Popup' || (flags & (HIDDEN | NOVIEW))) continue;
         if (kind === 'Link') { keepLinks.push(an); continue; }
         if (kind !== 'Widget' && opts.comments === 'drop') continue;
+        const redraw = kind === 'Widget' && unsure(doc) ? fieldText(doc, an) : '';
+        if (redraw) { typed += redraw; continue; }
         const ap = appearance(doc, an);
         if (ap) draw.push(ap); else if (kind === 'Widget') typed += fieldText(doc, an);
       }
@@ -284,7 +289,7 @@ function assemble(docs, pages, opts) {
           body = new Stream(form, null); body.from = copy.from;
         } else body = out.packed(doc.contents(src), form);
         xo.set('OPPpage', out.add(body));
-        const content = `q ${mat(m)} cm /OPPpage Do ${after}Q\n${stampText(p.stamps || [])}`;
+        const clip = p.crop ? `${mat([box[0], box[1], box[2] - box[0], box[3] - box[1]])} re W n ` : '', content = `q ${mat(m)} cm ${clip}/OPPpage Do ${after}Q\n${stampText(p.stamps || [])}`;
         dict.set('MediaBox', [0, 0, ...p.size]);
         dict.set('Resources', new Map([['XObject', xo], ['Font', fontRes()]]));
         dict.set('Contents', out.add(out.packed(Core.bin(content), new Map()), true));
@@ -300,7 +305,7 @@ function assemble(docs, pages, opts) {
           own.set('XObject', new Map([...part('XObject'), ...xo]));
           if (typed) { const mine = fontRes(); for (const [k, v] of part('Font')) mine.set(k, v); own.set('Font', mine); }
           dict.set('Resources', own);
-          dict.set('Contents', [out.add(new Stream(new Map(), Core.bin('q\n'))), ...contents, out.add(out.packed(Core.bin(`\nQ\n${after}`), new Map()))]);
+          dict.set('Contents', [out.add(new Stream(new Map(), Core.bin('q\n'))), ...contents, out.add(out.packed(Core.bin(`\n${'Q\n'.repeat(1 + Look.unclosed(doc.contents(src)))}${after}`), new Map()))]);
         } else { dict.set('Resources', res); if (contents.length) dict.set('Contents', contents.length === 1 ? contents[0] : contents); }
         if (src.dict.has('Group')) dict.set('Group', out.take(doc, src.dict.get('Group')));
       }
@@ -364,7 +369,7 @@ function assemble(docs, pages, opts) {
   if (opts.labels && opts.labels.length) root.set('PageLabels', new Map([['Nums', opts.labels.flatMap((l) => [l.from, l.style ? new Map([['S', N(l.style)], ...(l.prefix ? [['P', toTextString(l.prefix)]] : []), ['St', l.start]]) : new Map([['P', toTextString(l.prefix || '')]])])]]));
   root.set('ViewerPreferences', new Map([['DisplayDocTitle', true]]));
   const info = out.add(new Map([['Title', toTextString(opts.title || '')], ['Producer', new Str('One PDF, please')]]));
-  return { out, root: out.add(root, true), info };
+  return { out, root: out.add(root, true), info, lost: [...new Set([...fonts.text.lost, ...fonts.bold.lost])] };
 }
 
 function namedDest(doc, name) {
@@ -397,7 +402,8 @@ function sourceOutline(doc) {
       seen.add(o);
       const a = doc.get(o.get('A'));
       const page = pageIndex(o.get('Dest') || (a instanceof Map ? a.get('D') : null));
-      items.push({ title: textString(doc.get(o.get('Title'))).trim(), page, kids: depth < 2 ? read(o.get('First'), depth + 1) : [] });
+      const kids = depth < 2 ? read(o.get('First'), depth + 1) : [];
+      items.push({ title: textString(doc.get(o.get('Title'))).trim(), page: page < 0 && kids.length ? kids[0].page : page, kids });
     }
     return items.filter((o) => o.title && o.page >= 0);
   };

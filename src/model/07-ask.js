@@ -60,7 +60,7 @@ const Ask = (() => {
 
   const MOST = 'no (?:larger|bigger|more|longer|greater) than|not (?:be )?(?:larger|bigger|more|longer|greater) than|(?:must|should|can|may|do) ?not (?:exceed|be (?:larger|bigger|more|longer|greater) than|be over|go over)|cannot (?:exceed|be (?:larger|bigger|more|longer) than|be over)|not exceed(?:ing)?|(?:a |the )?max(?:imum)?\\.?(?: file)?(?: size| length)?(?: of| is|:)?|up to|under|below|less than|fewer than|smaller than|within|(?:file )?(?:size )?limit(?:ed)?(?: of| is| to|:)?|at most|(?:file )?size:?';
   const AFTER = 'or (?:less|smaller|under|fewer)|max(?:imum)?|limit|at most|or below';
-  const SIZE = new RegExp(`(?:(${MOST}|at least|minimum(?: of)?|more than|over) )?(?:a )?(\\d+(?:[.,]\\d+)?) ?-?(mb|mib|megabytes?|megs?|kb|kib|kilobytes?|gb|gigabytes?)\\b(?:[ ,(]{1,2}(${AFTER}))?`, 'g');
+  const SIZE = new RegExp(`(?:(${MOST}|at least|minimum(?: of)?|more than|over) )?(?:a )?(\\d{1,3}(?:,\\d{3})+|\\d+(?:[.,]\\d+)?) ?-?(mb|mib|megabytes?|megs?|kb|kib|kilobytes?|gb|gigabytes?)\\b(?:[ ,(]{1,2}(${AFTER}))?`, 'g');
   const PAGES = new RegExp(`(?:(${MOST}|at least|minimum(?: of)?|exactly) )?(?:a )?(?:total of )?${NUM}(?: \\(\\d+\\))?[ -](?:single[- ]sided |a4 |printed )?(pages?|sides?|pp)\\b(?: of a4)?(?: in (?:total|length))?(?:[ ,(]{1,2}(${AFTER}))?`, 'g');
 
   // The sentence around a position: from the last full stop, semicolon or new line to the next.
@@ -100,8 +100,8 @@ const Ask = (() => {
     // File size. "Each" or "per file" limits one file; "in total" limits everything together.
     each(SIZE, (m) => {
       if (/^(?:at least|min)/.test(m[1] || '')) return;
-      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index)) && !/^[^.]{0,30}\b(?:reject|refus|not be accepted|not accepted|returned|bounce|fail)/.test(t.slice(m.index + m[0].length))) return;
-      const unit = m[3][0] === 'k' ? 1e3 : m[3][0] === 'g' ? 1e9 : 1e6, value = Math.round(Number(m[2].replace(',', '.')) * unit);
+      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index)) && !/^[^.]{0,40}\b(?:reject|refus|(?:not|never|can't|won't|cannot) (?:be )?(?:accept|allow|permit|process|open|upload|go through)|returned|bounce|fail|too (?:big|large))/.test(t.slice(m.index + m[0].length))) return;
+      const unit = m[3][0] === 'k' ? 1e3 : m[3][0] === 'g' ? 1e9 : 1e6, value = Math.round(Number(/,\d{3}$/.test(m[2]) ? m[2].replace(/,/g, '') : m[2].replace(',', '.')) * unit);
       const s = sentence(t, m.index).text, next = t.slice(m.index + m[0].length, m.index + m[0].length + 30);
       if (!(m[1] || m[4]) && !/\b(?:size|limit|max|maximum|exceed|larger|bigger|less than|under|attachments?|upload)\b/.test(s)) return;
       if (value < 1e4 || value > 5e9) return;
@@ -113,7 +113,8 @@ const Ask = (() => {
       if (inItem(m.index) || /^(?:at least|min)/.test(m[1] || '') || !(m[1] || m[4])) return;
       const s = sentence(t, m.index).text, about = typesIn(` ${s} `), named = items.map((it, i) => i).filter((i) => Object.keys(typesIn(` ${plain(items[i].label)} `)).some((k) => about[k])), [who] = named;
       if (named.length === 1 && !/\b(?:in total|altogether|overall|whole|entire|combined|single|one pdf|one file|one document)\b/.test(s)) { items[who].max = toNumber(m[2]); add('itempages', m.index, m.index + m[0].length, toNumber(m[2]), { item: who }); return; }
-      add('pages', m.index, m.index + m[0].length, toNumber(m[2]));
+      const next = t.slice(m.index + m[0].length, m.index + m[0].length + 24);
+      add('pages', m.index, m.index + m[0].length, toNumber(m[2]), { per: /^\W{0,3}(?:each|per (?:file|document|pdf))\b/.test(next) ? 'file' : 'total' });
     });
 
     first(/\b(?:(?:in |on |to |all )?a4(?:[- ]sized?)?(?: pages?| paper| format| portrait)?)\b/g, (m) => { const p = t.slice(Math.max(0, m.index - 14), m.index); if (!/(?:sides?|pages?) of $/.test(p) || !rules.some((r) => r.kind === 'pages')) add('paper', m.index, m.index + m[0].length, 'A4'); });
@@ -124,7 +125,7 @@ const Ask = (() => {
       const s = sentence(t, m.index).text, v = /\btop\b/.test(s) ? 'top' : 'bottom', h = /\bright\b/.test(s) ? 'right' : /\bleft\b/.test(s) ? 'left' : /\bcent(?:re|er)\b/.test(s) ? 'centre' : '';
       const off = /\b(?:do not|don't|no|without) (?:add |include |use )?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) || /\bnot\b/.test(m[0]);
       const corner = h || /\btop\b/.test(s) ? `${v}-${h || 'centre'}` : '';
-      const style = /\b(?:page )?x of y\b|\b1 of \d+\b/.test(s) ? 'of' : '';
+      const style = /\bpage (?:x|1) of (?:y|\d+)\b/.test(s) ? 'page-of' : /\bx of y\b|\b1 of \d+\b/.test(s) ? 'of' : '';
       add('numbers', m.index, m.index + m[0].length, !off, { corner, style });
     });
 
@@ -133,7 +134,7 @@ const Ask = (() => {
     first(/\b(?:divider|separator|section title|title sheet)(?: pages?| sheets?)?s?\b/g, (m) => add('titles', m.index, m.index + m[0].length, true));
 
     // "Label each appendix A, B, C", "exhibits must be marked"
-    first(/\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?) (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
+    first(/\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?),?(?: which| that)? (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
       const stem = (m[1] || m[2]).slice(0, 3), word = { app: 'Appendix', exh: 'Exhibit', ann: 'Annex', enc: 'Enclosure', tab: 'Tab', sch: 'Schedule' }[stem];
       add('labels', m.index, m.index + m[0].length, { word, kind: /\b(?:a, b|letters?|lettered)\b/.test(sentence(t, m.index).text) || stem === 'app' || stem === 'ann' ? 'A' : '1' });
     });
@@ -141,6 +142,9 @@ const Ask = (() => {
     // A number or name to print on every page, and names that must not appear
     first(/\b(?:your |the )?((?:candidate|student|exam|examination|registration|application|applicant|case|claim|reference|membership|order) (?:number|no\.?|id|reference)|student id|candidate id)\b[^.\n]{0,40}\b(?:on|at the top of|in the header of|to) (?:each|every|all)(?: of the)?(?: single)? pages?\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
     if (!rules.some((r) => r.kind === 'header')) first(/\b(?:each|every|all) pages? (?:must|should|needs? to|to)? ?(?:show|carry|include|have|bear|be (?:marked|labelled) with)s? (?:your |the )?((?:candidate|student|exam|registration|application|case|claim|reference) (?:number|no\.?|id)|student id)\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
+    // "... your candidate number (Z0418)": they have already said what it is
+    const header = rules.find((r) => r.kind === 'header'), given = header && /(?:number|no\.?|id|reference)\)?(?: is|:)? ?\(?([A-Z]{0,4}-?\d{3,12}[A-Z]?)\b/.exec(text);
+    if (given) header.given = given[1];
     first(/\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b/g, (m) => add('anonymous', m.index, m.index + m[0].length, true));
 
     first(/\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b/g, (m) => add('open', m.index, m.index + m[0].length, true));
@@ -158,7 +162,7 @@ const Ask = (() => {
     // Things only a person can check
     const yours = [[/\bcertified(?: true)? (?:cop(?:y|ies)|translations?)\b/g, 'certified'], [/\b(?:notari[sz]ed|apostilled?)\b/g, 'notarised'], [/\b(?:must be |should be |be )?signed(?: and dated)?\b/g, 'signed'],
       [/\btranslat(?:ed|ions?)(?: into english)?\b/g, 'translated'], [/\b(?:dated|issued) (?:with)?in the (?:last|past) [a-z0-9 ]{3,14}/g, 'recent'], [/\b(?:clear(?:ly)?|legible|readable)(?: and legible)?\b/g, 'legible'],
-      [/\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:\d{1,2}[:.]\d\d|noon|midday|midnight|\d{1,2} ?[ap]m)[a-z ,]{0,8})?(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)?(?:day)? ?\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?/g, 'deadline']];
+      [/\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:close of (?:play|business)|(?:the )?end of (?:the )?day|\d{1,2}[:.]\d\d ?(?:[ap]m)?|noon|midday|midnight|\d{1,2} ?(?:[ap]m|noon|midday))[ ,]{0,2})?(?:on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)(?:day)?,? ?)?(?:the )?\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?/g, 'deadline']];
     for (const [re, why] of yours) first(re, (m) => { if (!rules.some((r) => m.index < r.to && m.index + m[0].length > r.from)) add('yours', m.index, m.index + m[0].length, why); });
 
     rules.sort((a, b) => a.from - b.from || b.to - a.to);
@@ -174,12 +178,21 @@ const Ask = (() => {
   // ---- what to call the file -----------------------------------------------------------------
   function findName(text, t, add) {
     const re = /\b(?:file ?names?|names?|named|call(?:ed)?|sav(?:e|ed|ing)|titled?|label(?:led)?)\b/g;
+    // "Please call it PETRAUSKAS Flat 4": no underscores and no quotes, so only a direct instruction counts.
+    let plainly = null;
+    const loose = (at, verb) => {
+      if (plainly || !/^(?:call|name|title|save)$/.test(verb)) return;
+      const g = /^ (?:it|the (?:file|pdf|document|attachment)|your (?:file|pdf|document|attachment))(?: as)? ([^.,;:!?\n]{3,60})/.exec(text.slice(at, at + 110));
+      if (!g || !/^(?:[A-Z0-9]|your |surname|last|first)/.test(g[1]) || /^(?:with|using|after|by|in|so|A |I )/.test(g[1])) return;
+      const value = g[1].trim().replace(/^your /, ''), from = at + g[0].indexOf(value, 3);
+      plainly = [from, from + value.length, value];
+    };
     for (let m = re.exec(t); m; m = re.exec(t)) {
       let s = sentence(t, m.index).to;
       if (t.slice(s, s + 4) === '.pdf') s = sentence(t, s + 1).to;
       const rest = text.slice(m.index + m[0].length, Math.min(s + 5, m.index + 160));
       const hit = /["“‘']([^"”’']{3,80})["”’']/.exec(rest) || /([A-Za-z0-9[\]<>{}()+&-]+(?:[_ ,-]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b/i.exec(rest) || /((?:[A-Za-z0-9[\]<>{}()-]+_)+[A-Za-z0-9[\]<>{}()-]+)/.exec(rest) || /((?:[[<{][^\]>}\n]{2,30}[\]>}][ _-]*){2,6})/.exec(rest);
-      if (!hit) continue;
+      if (!hit) { loose(m.index + m[0].length, m[0]); continue; }
       let value = hit[1].trim().replace(/\.pdf$/i, '');
       const lead = /^(?:(?:it|the|this|your|file|files|pdf|document|as|is|must|should|be|in|format|using|please|following|convention|to|of|combined) )+/i.exec(value);
       if (lead) value = value.slice(lead[0].length);
@@ -188,10 +201,11 @@ const Ask = (() => {
       add('name', from, from + value.length + (/^\.pdf/i.test(text.slice(from + value.length)) ? 4 : 0), value);
       return;
     }
+    if (plainly) add('name', ...plainly);
   }
 
   // ---- what to put in, and in which order -----------------------------------------------------
-  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:we|you)(?:'ll| will)?(?: also)? (?:need|require)))\b/g;
+  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:start(?:ing)?|begin(?:ning)?) with|(?:we|you)(?:'ll| will)?(?: also)? (?:need|require)))\b/g;
   const PROTECT = /\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b/g;
 
   function tidyLabel(raw) {
@@ -252,6 +266,8 @@ const Ask = (() => {
       if (colon >= 0 && colon < 70) a += colon + 1; else if (/^\s*$/.test(gap)) { const nl = t.slice(a).search(/\S/); if (nl < 0) continue; a += nl; }
       let b = sentence(t, Math.min(a + 1, t.length)).to;
       b = Math.max(a, Math.min(b, t.length));
+      const wrapper = /^[^,;\n]*\b(?:pdf|file|document|mb|kb|attachment)\b[^,;\n]*?\b(?:with|containing|including|includes|of)\s+(?=\S)/.exec(t.slice(a, b));   // "one PDF under 2 MB with your payslip, ..."
+      if (wrapper) a += wrapper[0].length;
       const parts = splitList(t, a, b).map(([x, y]) => makeItem(text, x, y)).filter(Boolean);
       const known = parts.filter((i) => Object.keys(typesIn(` ${plain(i.label)} `)).length).length;
       const score = known * 2 + (strong ? 1 : 0) + (colon >= 0 ? 1 : 0);
@@ -267,7 +283,7 @@ const Ask = (() => {
     let s = t.slice(a, b).replace(PROTECT, (x) => x.replace(/[ ,&]/g, '_'));
     let depth = 0;
     s = Array.from(s, (c) => { if (c === '(' || c === '[') depth++; if (c === ')' || c === ']') depth = Math.max(0, depth - 1); return depth && /[,; ]/.test(c) ? '_' : c; }).join('');
-    const out = [], cut = /\s*(?:[,;]\s*(?:and |then |plus |followed by )?| and (?:then |finally )?| then | plus | followed by | & )\s*/g;
+    const out = [], cut = /\s*(?:[,;]\s*(?:and )?(?:then |finally |lastly |plus |followed by )?| and (?:then |finally |lastly )?| then | plus | followed by | & )\s*/g;
     let p = 0;
     for (let m = cut.exec(s); m; m = cut.exec(s)) { if (m.index > p) out.push([a + p, a + m.index]); p = m.index + m[0].length; }
     if (p < s.length) out.push([a + p, b]);

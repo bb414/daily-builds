@@ -1,8 +1,9 @@
 // What the page knows, and what happens when it changes.
 
+let timer = 0;
 const app = {
   files: new Map(), order: [], job: null, result: null, finals: null, view: 'ask', sample: true, hand: false,
-  picked: new Set(), undo: [], turn: 0, working: false, serial: 1, proof: 0, saved: null, today: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), opening: 0, yourName: '', era: 0,
+  picked: new Set(), undo: [], turn: 0, working: false, serial: 1, proof: 0, saved: null, today: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), opening: 0, yourName: '', era: 0, made: 0, typedName: false,
 };
 const EMPTY_ASK = 'One PDF.';
 
@@ -13,25 +14,40 @@ const pageKey = (p) => `${p.file}/${p.index}/${p.copy || 0}`;
 
 // Every edit goes through here, so every edit can be undone.
 function change(says, fn, { quiet = false } = {}) {
-  app.undo.push(JSON.stringify({ job: { ...app.job, files: undefined } }));
-  if (app.undo.length > 60) app.undo.shift();
+  mark();
   fn(app.job);
   app.hand = true; app.saved = null;
   if (says && !quiet) toast(esc(says), true);
   refresh();
 }
+// What you type about yourself is left out of it: undoing a page turn should not undo your name.
+function mark(removed) {
+  app.undo.push({ job: JSON.stringify({ ...app.job, files: undefined, fields: undefined, name: undefined }), removed });
+  if (app.undo.length > 60) app.undo.shift();
+}
 function undo() {
   const last = app.undo.pop();
   if (!last) { toast('Nothing left to undo.'); return; }
-  app.job = { ...JSON.parse(last).job, files: recs() };
+  if (last.removed) { const { id, f, at: k } = last.removed; app.files.set(id, f); app.order.splice(k, 0, id); }
+  app.job = { ...JSON.parse(last.job), fields: app.job.fields, name: app.job.name, files: recs() };
+  strays();
   app.picked.clear(); app.saved = null;
   toast('Undone.');
   refresh();
 }
 
+// Pages of files this arrangement has never heard of wait in the tray rather than vanish.
+function strays() {
+  const { job } = app, known = new Set([...job.sections.flatMap((s) => s.pages), ...job.aside].map((p) => `${p.file}/${p.index}`)), here = (p) => p.file === null || app.files.has(p.file);
+  for (const s of job.sections) s.pages = s.pages.filter(here);
+  job.aside = job.aside.filter(here);
+  for (const r of recs()) r.pages.forEach((p, index) => { if (!known.has(`${r.id}/${index}`)) job.aside.push({ file: r.id, index, turn: p.turn || 0, why: 'spare' }); });
+}
+
 function replan(ask = app.job ? app.job.ask : '') {
   const old = app.job || {};
   app.job = Plan.start(ask, recs(), { marks: old.marks, fields: old.fields, name: old.name, size: old.size && { mode: old.size.mode, keep: [], mono: old.size.mono } });
+  if (app.typedName) app.job.name = old.name;
   app.hand = false; app.picked.clear(); app.saved = null;
 }
 
@@ -100,7 +116,6 @@ async function openOne(id, name, bytes, password = '') {
 
 // Files added after the pages were arranged by hand are slotted in without disturbing anything.
 function placeNew(ids) {
-  app.undo = [];                                          // an older arrangement would not know these files
   if (!app.hand) {
     const had = new Map(app.job.sections.filter((s) => s.item !== null).flatMap((s) => s.pages.map((p) => [p.file, s.item])));
     replan();
@@ -126,18 +141,18 @@ function placeNew(ids) {
 }
 
 function removeFile(id) {
-  const name = fileOf(id).name;
-  engine.forget(id);
+  if (!app.files.has(id)) return;
+  const { name } = fileOf(id);
+  mark({ id, f: app.files.get(id), at: app.order.indexOf(id) });      // kept to one side, in case it is wanted back
   app.files.delete(id); app.order = app.order.filter((x) => x !== id);
-  dropPictures(`${id}/`);
   if (app.hand) {
     for (const s of app.job.sections) s.pages = s.pages.filter((p) => p.file !== id);
     app.job.sections = app.job.sections.filter((s) => s.pages.length || s.item !== null);
     app.job.aside = app.job.aside.filter((p) => p.file !== id); app.job.said = app.job.said.filter((x) => x.file !== id);
     app.job.files = recs();
   } else replan();
-  app.undo = []; app.saved = null;
-  toast(`${esc(name)} removed.`);
+  app.saved = null;
+  toast(`${esc(name)} removed.`, true);
   refresh();
 }
 
@@ -152,11 +167,11 @@ function nextPack() {
 }
 
 function clearAll() {
-  for (const id of app.order) engine.forget(id);
+  for (const id of [...app.order, ...app.undo.filter((u) => u.removed).map((u) => u.removed.id)]) engine.forget(id);
   app.turn++; app.era++; app.opening = 0;                 // anything still being opened, built or drawn is no longer wanted
   app.files.clear(); app.order = []; dropPictures('');
-  Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0 });
-  app.picked.clear();
+  Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0, working: false, checks: null, typedName: false, note: undefined });
+  app.picked.clear(); clearTimeout(timer); timer = 0; document.body.classList.remove('working');
   document.body.classList.remove('is-sample');
 }
 
@@ -168,15 +183,22 @@ function refresh() {
   schedule();
 }
 
-let timer = 0;
-function schedule() { clearTimeout(timer); timer = setTimeout(build, 180); }
+function schedule() { clearTimeout(timer); timer = setTimeout(() => { timer = 0; build(); }, 180); }
+
+// Nothing leaves the page until the last change is in it.
+async function upToDate() {
+  if (timer || app.working) toast('One moment, finishing your last change.');
+  while (timer || app.working) await wait(60);
+  return Boolean(app.result);
+}
 
 async function build() {
   const turn = ++app.turn, { job } = app;
-  if (!job.sections.some((s) => s.pages.length)) { app.result = null; app.finals = null; paint(); return; }
+  if (!job.sections.some((s) => s.pages.length)) { Object.assign(app, { result: null, finals: null, checks: null, working: false }); document.body.classList.remove('working'); paint(); return; }
   app.working = true; document.body.classList.add('working');
   const name = Plan.fileName(job.name, job.fields, app.today);
-  const plain = JSON.parse(JSON.stringify({ ...job, title: titleFor(name.name), files: recs().map((r) => ({ ...r, text: '', pages: r.pages.map((p) => ({ ...p, words: undefined })) })) }));
+  const hideName = job.rules.some((r) => r.kind === 'anonymous');
+  const plain = JSON.parse(JSON.stringify({ ...job, title: hideName ? '' : titleFor(name.name), files: recs().map((r) => ({ ...r, text: '', pages: r.pages.map((p) => ({ ...p, words: undefined })) })) }));
   engine.note = (p) => { if (turn === app.turn) progress(p); };
   try {
     const files = [];
@@ -195,7 +217,7 @@ async function build() {
         const { from, to } = cuts[i], pages = lay.pages.slice(from, to).map((p) => (p.links ? { ...p, links: p.links.filter((l) => l.to >= from && l.to < to).map((l) => ({ ...l, to: l.to - from })) } : p));
         const b = await engine.build(plain, { pages, rows: [], labels: [{ from: 0, style: 'D', start: job.marks.numbers.start + from }], outline: lay.outline.filter((o) => o.page >= from && o.page < to).map((o) => ({ ...o, page: o.page - from })), title: `Part ${i + 1} of ${cuts.length}` });
         if (turn !== app.turn) return;
-        files.push({ ...b, name: name.name.replace(/\.pdf$/, ` part ${i + 1} of ${cuts.length}.pdf`), title: `Part ${i + 1}` });
+        files.push({ ...b, name: cuts.length > 1 ? name.name.replace(/\.pdf$/, ` part ${i + 1} of ${cuts.length}.pdf`) : name.name, from, title: `Part ${i + 1}` });
       }
       files.found = whole.report.found;
     } else files.push({ ...(await engine.build(plain)), name: name.name });
@@ -216,11 +238,11 @@ function uniqueName(n, used) { let out = n; for (let k = 2; used.has(out.toLower
 function finish(files, name) {
   const found = files.length > 1 && !files.found ? Object.assign({}, ...files.map((f) => f.report.found)) : files.found || files[0].report.found;
   const dpis = files.map((f) => f.report.dpi).filter(Boolean);
-  app.finals = files;
+  app.finals = files; app.made += 1;
   letGo(app.drawn); app.drawn = null;
   app.result = {
     files: files.map((f) => ({ name: f.name, bytes: f.report.bytes, pages: f.report.pages, sizes: f.report.sizes })), found, missing: app.job.split === 'sections' ? name.missing.filter((m) => m.field !== 'title') : name.missing,
-    dpi: dpis.length ? Math.min(...dpis) : 0, grey: app.job.size.grey && !files.some((f) => f.report.colourLeft), mono: app.job.size.mono, fits: files.every((f) => f.report.fits),
+    dpi: dpis.length ? Math.min(...dpis) : 0, lost: [...new Set(files.flatMap((f) => f.report.lost))], inColour: files.some((f) => f.report.inColour), grey: app.job.size.grey && !files.some((f) => f.report.colourLeft), mono: app.job.size.mono, fits: files.every((f) => f.report.fits),
     pictures: files.flatMap((f) => f.report.pictures), ...searchName(),
   };
   app.checks = Plan.checks(app.job, app.result);
@@ -230,16 +252,21 @@ function finish(files, name) {
 function searchName() {
   const { fields } = app.job, typed = app.yourName.trim() || [fields.firstname, fields.surname].filter(Boolean).join(' ');
   if (!typed || !app.job.rules.some((r) => r.kind === 'anonymous')) return { nameHits: null, unread: 0 };
-  const flat = (s) => Plan.safeName(s).toLowerCase(), names = flat(typed).split(/\s+/).filter((w) => w.length > 2), hits = [];
-  let unread = 0, n = app.job.marks.numbers.start - 1;
-  for (const p of Plan.layout(app.job).pages) {
+  // Whole words only, side by side when they are short, so "Li Wu" is found and "linen wuthering" is not.
+  const flat = (s) => ` ${Plan.safeName(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `, names = flat(typed).trim().split(' '), pair = [names, names.slice().reverse()].map((n) => ` ${n.join(' ')} `);
+  const has = (s) => { const t = flat(s); return pair.some((n) => t.includes(n)) || (names.length > 1 && names.every((n) => n.length > 3 && t.includes(` ${n} `))); };
+  const { job } = app, { marks } = job, hits = [];
+  let unread = 0, n = marks.numbers.start - 1;
+  for (const p of Plan.layout(job).pages) {
     n++;
     if (p.kind !== 'page') continue;
-    const facts = Plan.factsOf(app.job, p), words = ` ${flat((facts.words || '').replace(/\n/g, ' '))} `;
+    const facts = Plan.factsOf(job, p);
     if (facts.scan || facts.picture) unread++;
-    if (names.length && names.every((w) => words.includes(w))) hits.push(n);
+    if (has(`${facts.words || ''}\n${facts.answers || ''}`)) hits.push(n);
   }
-  return { nameHits: hits, unread };
+  const titled = marks.bookmarks || marks.contents || marks.titles ? job.sections.find((s) => s.pages.length && has(s.title)) : null;
+  const nameOwn = marks.header.on && has(marks.header.text) ? 'the line printed on every page' : titled ? `the document name "${titled.title}"` : '';
+  return { nameHits: hits, unread, nameOwn };
 }
 
 // Finished files that have been replaced: give anything still drawing them a moment, then free them.

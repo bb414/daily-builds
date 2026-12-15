@@ -11,11 +11,17 @@ function paintPages() {
     return `<section class="group" data-section="${s.id}"><div class="g-head"><span class="g-no">${i + 1}</span><div><label class="sr" for="t-${s.id}">Name of document ${i + 1}</label><input type="text" class="g-name" id="t-${s.id}" data-rename="${s.id}" value="${esc(s.title)}" spellcheck="false">
       <p class="g-says ${c ? c.state : ''}">${c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
       <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${canDivide(s) ? `<button type="button" data-do="divide" data-id="${s.id}">Divide where each document starts</button>` : ''}${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
-      ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty'}</button>`}</div></section>`;
+      ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty. Move pages here.'}</button>${it ? offers(s.id) : ''}`}</div></section>`;
   }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : '');
   $('tray').innerHTML = out ? `<h3>Left out</h3><p>These pages stay out of the file. Nothing is deleted.</p><div class="lane" data-lane="aside">${job.aside.map((p, k) => tile(p, 'aside', k)).join('')}</div>` : '';
   paintActions();
   watchTiles();
+}
+
+// Files waiting in the tray are offered where something is missing.
+function offers(id) {
+  const spare = [...new Set(app.job.aside.filter((p) => p.why === 'spare').map((p) => p.file))].slice(0, 4);
+  return spare.length ? `<p class="offers">or is it ${spare.map((f) => `<button type="button" class="word" data-place="${f}" data-to="${id}">${esc(fileOf(f).name)}</button>`).join(', ')}?</p>` : '';
 }
 
 // Things worth suggesting but not worth doing unasked.
@@ -28,7 +34,7 @@ const WHY = { blank: 'blank', twin: 'same file twice', spare: 'not on their list
 function tile(p, where, k) {
   const key = `${where}:${k}`, on = app.picked.has(key), f = p.file ? fileOf(p.file) : null;
   const name = f ? `${f.name}${f.pages.length > 1 ? `, page ${p.index + 1}` : ''}` : 'Blank page';
-  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"${p.crop ? ` data-crop="${p.crop.join()}"` : ''}` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? esc(WHY[p.why] || '') : esc(f ? shortName(f.name, f.pages.length > 1 ? p.index + 1 : 0) : 'blank')}</span></button>`;
+  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"${p.crop ? ` data-crop="${p.crop.join()}"` : ''}` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? `${esc(shortName(f.name, f.pages.length > 1 ? p.index + 1 : 0))}<br>${esc(WHY[p.why] || '')}` : esc(f ? shortName(f.name, f.pages.length > 1 ? p.index + 1 : 0) : 'blank')}</span></button>`;
 }
 const shortName = (n, page) => { const b = n.replace(/\.[^.]+$/, ''), room = page ? 13 : 18; return `${b.length > room ? `${b.slice(0, room - 1).trimEnd()}…` : b}${page ? `, p${page}` : ''}`; };
 
@@ -55,9 +61,9 @@ function paintActions() {
   document.body.classList.toggle('has-actions', Boolean(n && inView));
   if (bar.hidden) return;
   const onlyOut = chosen().every((x) => x.where === 'aside');
-  bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back">Earlier</button><button type="button" data-act="on">Later</button>'}
+  bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back" class="roomy">Earlier</button><button type="button" data-act="on" class="roomy">Later</button>'}
     <label class="sr" for="move-to">Move to</label><select id="move-to"><option value="">${onlyOut ? 'Put back in' : 'Move to'}</option>${app.job.sections.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.title)}</option>`).join('')}<option value="new">A new document</option></select>
-    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
+    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="back" class="tight">Move earlier</button><button type="button" data-act="on" class="tight">Move later</button><button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
 }
 
 function act(what, value) {
@@ -156,15 +162,17 @@ function shuffle(id) {
   });
 }
 
+let looking = 0;
 async function look(p, finalIndex) {
-  const d = $('zoom');
+  const d = $('zoom'), mine = ++looking;
   $('zoom-page').innerHTML = '<p>Drawing the page</p>';
   $('zoom-name').textContent = p && p.file ? `${fileOf(p.file).name}, page ${p.index + 1}` : `Page ${finalIndex + app.job.marks.numbers.start} of the finished file`;
   if (!d.open) d.showModal();
   let pdf, n, turn = 0;
   if (p && p.file) { pdf = await app.files.get(p.file).pdf; n = p.index + 1; turn = p.turn || 0; }
   else if (p) { $('zoom-page').innerHTML = '<p>A blank page.</p>'; return; } else { const [f, i] = whichFinal(finalIndex); pdf = await finalPdf(f); n = i + 1; }
-  $('zoom-page').replaceChildren(await drawPage(pdf, n, { width: Math.min(980, window.innerWidth - 40), turn, crop: p ? p.crop : null }));
+  const c = await drawPage(pdf, n, { width: Math.min(980, window.innerWidth - 40), turn, crop: p ? p.crop : null });
+  if (mine === looking) $('zoom-page').replaceChildren(c);
 }
 function whichFinal(i) { for (let f = 0; f < app.finals.length; f++) { const n = app.finals[f].report.pages; if (i < n) return [f, i]; i -= n; } return [0, 0]; }
 

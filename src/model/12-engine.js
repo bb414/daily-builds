@@ -21,7 +21,7 @@ class Engine {
       if (what.kind === 'docx') {
         const d = Word.toPdf(bytes, this.fonts);
         pdf = d.pdf; own = true; rec.notes.push(...d.notes);
-      } else if (what.kind === 'text') { pdf = BringIn.textPdf(what.text, this.fonts); own = true; rec.notes.push('Plain text, laid out on A4 pages.'); }
+      } else if (what.kind === 'text') { const t = BringIn.textPdf(what.text, this.fonts); ({ pdf } = t); own = true; rec.notes.push('Plain text, laid out on A4 pages.', ...t.notes); }
       else if (what.kind === 'tiff') {
         const t = BringIn.tiffPdf(bytes);
         pdf = t.pdf; own = true;
@@ -64,12 +64,14 @@ class Engine {
         const kinds = annots.map((a) => { const s = doc.get(a.get('Subtype')); return s instanceof Name ? s.name : ''; }), left = annots.filter((a, k) => kinds[k] && !['Link', 'Widget', 'Popup'].includes(kinds[k]));
         const marks = left.filter((a) => doc.get(a.get('AP')) instanceof Map).length;
         comments += marks; unseen += left.length - marks;
-        const facts = { w, h, clear: Look.clear(look, pg), picture: rec.picture, blank: false, turn: Look.textTurn(look, pg.rotate), scan, comments: marks, chars: look.text };
+        const facts = { w, h, clear: Look.clear(look, pg), picture: rec.picture, blank: false, turn: Look.textTurn(look, pg.rotate), scan, comments: marks, chars: look.text, colour: look.colour };
+        const answers = annots.filter((a, k) => kinds[k] === 'Widget').map((a) => textString(doc.get(a.get('V')) || doc.get((doc.get(a.get('Parent')) || new Map()).get('V')))).filter(Boolean);
+        if (answers.length) facts.answers = answers.join('\n');
         if (!look.text && !look.hiddenText && !look.paints && !look.images.length && !kinds.length) facts.blank = true;
         if (scan) {
           facts.dpi = Math.round(big.dpi);
           const grey = big.cover > 0.5 ? await this.greyOf(doc, big, pg.rotate) : null;   // a scan in strips is judged whole, once drawn
-          if (grey) Engine.judge(facts, grey, look); else facts.ask = true;        // the page will be drawn and judged then
+          if (grey) Engine.judge(facts, grey, { ...look, full: big.cover > 0.9 && Math.abs(big.ctm[0] * big.ctm[1]) + Math.abs(big.ctm[2] * big.ctm[3]) < 1, alone: !look.text && !look.paints && look.images.length === 1 && !marks && !answers.length }); else facts.ask = true;        // the page will be drawn and judged then
         }
         rec.pages.push(facts);
         if (this.progress && i % 5 === 4) await this.progress({ step: 'read', name, done: i + 1, of: list.length });
@@ -88,10 +90,11 @@ class Engine {
     return rec;
   }
 
-  static judge(facts, grey, look = { hiddenText: 0 }) {   // blank? lying on its side?
+  // full: the picture is the whole page; alone: there is nothing else on it.
+  static judge(facts, grey, look = { hiddenText: 0, full: true, alone: true }) {   // blank? lying on its side?
     const found = Look.ink(grey);
-    if (found.box) facts.ink = found.box;
-    if (Look.isBlankInk(found) && !(look.hiddenText > 20)) { facts.blank = true; return facts; }
+    if (found.box && look.full) facts.ink = found.box;
+    if (Look.isBlankInk(found)) { if (look.alone && !(look.hiddenText > 20)) facts.blank = true; return facts; }
     if (!facts.turn && Look.isSpread(grey, found)) facts.spread = true;
     if (look.hiddenText > 40 || facts.turn) return facts; // the hidden text of a searchable scan already says
     const t = Look.scanTurn(grey, found);
@@ -145,7 +148,7 @@ class Engine {
     if (this.ladders.has(key)) return this.ladders.get(key);
     const doc = this.docs.get(fileId), { stream } = pic, raw = stream.raw, d = stream.dict;
     const bits = doc.get(d.get('BitsPerComponent')), cs = Pictures.colourSpace(doc, d.get('ColorSpace'));
-    const out = { steps: [{ raw, dict: null, dpi: pic.dpi }], top: 0, grey: bits === 1 || (cs && cs.n === 1 && !cs.palette), looked: true };
+    const out = { steps: [{ raw, dict: null, dpi: pic.dpi }], top: 0, grey: Boolean(cs ? cs.n === 1 && !cs.palette : d.get('ImageMask')), looked: true };
     this.ladders.set(key, out);
     const decode = doc.get(d.get('Decode')), plain = !Array.isArray(decode) || decode.every((v, i) => doc.get(v) === i % 2), { data, codec } = doc.open(stream);
     if (!codec && bits === 1 && cs && cs.n === 1 && !cs.palette && plain && !d.has('SMask')) {        // already black and white: fax coding loses nothing
@@ -213,8 +216,9 @@ class Engine {
   // Build one PDF from a job. Returns { bytes, report }.
   async build(job, only = null) {
     const lay = only && only.pages ? only : Plan.layout(job, only), { size } = job;
-    const { out, root, info } = assemble(this.docs, lay.pages, { fonts: this.fonts, outline: lay.outline, labels: lay.labels, title: (only && only.title) || job.title || '', comments: job.marks.comments });
+    const { out, root, info, lost } = assemble(this.docs, lay.pages, { fonts: this.fonts, outline: lay.outline, labels: lay.labels, title: (only && only.title) || job.title || '', comments: job.marks.comments });
     // Which pictures does the pack show, how big, and on whose pages?
+    out.mergeTwins();
     const pics = new Map();
     lay.pages.forEach((p, i) => {
       if (p.kind !== 'page') return;
@@ -222,14 +226,13 @@ class Engine {
       for (const im of look.images) {
         const ref = im.num > 0 && memo ? memo.get(im.num) : null;
         if (!ref) continue;
-        const key = `${p.file}/${im.num}`, dpi = im.dpi / k;
-        const e = pics.get(key) || { file: p.file, num: im.num, ref, stream: im.stream, w: im.pw, h: im.ph, dpi: Infinity, area: 0, sections: new Set(), pages: [] };
-        e.dpi = Math.min(e.dpi, dpi); e.area = Math.max(e.area, im.w * im.h * k * k / 1000); e.sections.add(p.section); e.pages.push(i);
+        const key = out.find(ref.num), dpi = im.dpi / k;    // the same picture in two files counts once
+        const e = pics.get(key) || { file: p.file, num: im.num, refs: new Set(), stream: im.stream, w: im.pw, h: im.ph, dpi: Infinity, area: 0, sections: new Set(), pages: [] };
+        e.refs.add(ref.num); e.dpi = Math.min(e.dpi, dpi); e.area = Math.max(e.area, im.w * im.h * k * k / 1000); e.sections.add(p.section); e.pages.push(i);
         pics.set(key, e);
       }
     });
     const list = [...pics.values()], before = list.reduce((n, p) => n + p.stream.raw.length, 0);
-    out.mergeTwins();
     let bytes = out.finish(root, info);
     const plain = bytes.length, limit = size.limit || 0, want = { grey: Boolean(size.grey), mono: Boolean(size.mono), colour: Boolean(size.colour) };
     let colourLeft = 0, picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
@@ -260,13 +263,14 @@ class Engine {
         }
       };
       steps = ladders;
-      let total = size.mode === 'small' || !limit ? 0 : limit;
+      let total = size.mode === 'limit' && limit ? limit : 0;
       for (let tries = 0; tries < 4; tries++) {
         await choose(total);
         list.forEach((p, i) => {
           const s = steps[i].steps[picked[i]], dict = s.dict ? new Map([...s.dict].map(([k, v]) => [k, v instanceof Ref ? out.take(this.docs.get(p.file), v) : v])) : null;
           const was = out.take(this.docs.get(p.file), p.stream).dict;
-          out.objs[p.ref.num - 1] = new Stream(dict || was, s.raw);
+          if (dict) for (const k of ['OC', 'Interpolate', 'Intent']) if (was.has(k)) dict.set(k, was.get(k));
+          for (const n of p.refs) out.objs[n - 1] = new Stream(dict || was, s.raw);
         });
         out.mergeTwins();
         bytes = out.finish(root, info);
@@ -298,7 +302,7 @@ class Engine {
     return {
       bytes,
       report: {
-        bytes: bytes.length, plain, fits, colourLeft, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return (p.rotate % 180 ? [h, w] : [w, h]).map((v) => Core.round(v * p.unit, 1)); }),
+        bytes: bytes.length, plain, fits, colourLeft, lost, inColour: lay.pages.some((p) => p.kind === 'page' && this.looks.get(`${p.file}/${p.index}`).colour), level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return (p.rotate % 180 ? [h, w] : [w, h]).map((v) => Core.round(v * p.unit, 1)); }),
         sections: Object.fromEntries([...sections].map(([k, v]) => [k, { before: Math.round(v.before), after: Math.round(v.after) }])), weights: weights.map(Math.round), pictures: shown,
         dpi: scans.length ? Math.min(...scans.map((p) => p.dpi)) : 0, changed: shown.filter((p) => p.after !== p.before).length, found, layout: lay.pages.map((p) => ({ kind: p.kind, section: p.section, file: p.file, index: p.index, turn: p.turn, crop: p.crop })),
       },
