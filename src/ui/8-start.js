@@ -35,7 +35,7 @@ function toItem(from) {
 }
 
 function progress(p) {
-  const words = { read: `Reading ${p.name}, page ${p.done} of ${p.of}`, shrink: `Squeezing picture ${p.done + 1} of ${p.of}`, draw: `Drawing page ${p.done + 1} of ${p.of}` }[p.step];
+  const words = { read: `Reading ${p.name}, page ${p.done} of ${p.of}`, shrink: `Squeezed ${Math.min(p.done, p.of)} of ${p.of} pictures`, draw: `Drawing page ${p.done + 1} of ${p.of}` }[p.step];
   if (p.of < 4 || app.booting) return;
   const t = $('toast'); t.textContent = words; t.classList.add('up'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('up'), 2500);
 }
@@ -70,22 +70,35 @@ function readAsk() {
 }
 
 // A changed request, after the pages were arranged by hand. Documents it still asks for keep their
-// pages and their place; new ones are filled from what is left; turns and cuts are never undone.
+// pages as they were left, new ones are filled from the rest, and nothing turned, cut or left out
+// by hand is undone. Their order changes only if the order asked for has.
 function carryOver(job, fresh) {
-  const old = job.sections, labels = (items, list) => list.filter((s) => s.item !== null).map((s) => items[s.item] && items[s.item].label);
-  const was = new Map(old.filter((s) => s.item !== null && job.items[s.item]).map((s) => [job.items[s.item].label, s])), key = (p) => `${p.file}/${p.index}`, edits = new Map();
-  for (const p of old.flatMap((s) => s.pages)) if (p.file) edits.set(key(p), [...(edits.get(key(p)) || []), p]);
-  const kept = new Set(), sections = fresh.sections.map((s) => { const label = s.item !== null ? fresh.items[s.item].label : null, twin = was.get(label); if (!twin || kept.has(twin) || !twin.pages.length) return { ...s, mine: false }; kept.add(twin); return { ...twin, item: s.item, mine: true }; });
-  const placed = new Set(sections.filter((s) => s.mine).flatMap((s) => s.pages.map(key)));
-  for (const s of sections) if (!s.mine) { s.pages = s.pages.filter((p) => !placed.has(key(p))).flatMap((p) => edits.get(key(p)) || [p]); s.pages.forEach((p) => placed.add(key(p))); }
-  // Documents made by hand that the request says nothing about stay, after the ones it does.
-  for (const s of old) { if (kept.has(s)) continue; const left = s.pages.filter((p) => p.file === null || !placed.has(key(p))); if (left.length && left.some((p) => p.file)) { sections.push({ ...s, item: null, pages: left }); left.forEach((p) => placed.add(key(p))); } }
-  const same = labels(job.items, old).join('|') === labels(fresh.items, fresh.sections).join('|') || [...labels(job.items, old)].sort().join('|') === [...labels(fresh.items, fresh.sections)].sort().join('|');
-  if (same) sections.sort((a, b) => old.findIndex((s) => s.title === a.title) - old.findIndex((s) => s.title === b.title));
-  const aside = [...job.aside, ...fresh.aside].filter((p, i, all) => !placed.has(key(p)) && all.findIndex((q) => key(q) === key(p)) === i);
-  sections.forEach((s, i) => { s.id = `s${i + 1}`; delete s.mine; });
-  Object.assign(job, { items: fresh.items, sections, aside, said: fresh.said, serial: sections.length + 1 });
-  job.files = recs(); strays();
+  const old = job.sections, sheet = (p) => `${p.file}/${p.index}`, exact = (p) => `${sheet(p)}/${(p.crop || []).join()}`, was = (s) => (s.item !== null && job.items[s.item] ? job.items[s.item].label : null);
+  const owner = new Map(), free = () => old.filter((s) => s.pages.length && !owner.has(s)), filled = (i) => [...owner.values()].includes(i);
+  fresh.items.forEach((it, i) => { for (const s of free()) if (was(s) === it.label) owner.set(s, i); });
+  fresh.items.forEach((it, i) => {                        // asked for in other words: the document that is mostly the same pages
+    if (filled(i)) return;
+    const want = new Set(fresh.sections.filter((s) => s.item === i).flatMap((s) => s.pages.map(sheet))), shared = (s) => s.pages.filter((p) => want.has(sheet(p))).length;
+    const [best] = free().filter((s) => shared(s) * 2 >= s.pages.length && shared(s)).sort((a, b) => shared(b) - shared(a));
+    if (best) for (const s of free()) if (s === best || (s.item !== null && s.item === best.item && shared(s))) owner.set(s, i);
+  });
+  const placed = new Set([...owner.keys()].flatMap((s) => s.pages.map(sheet))), out = new Set(job.aside.filter((p) => p.why === 'hand').map(sheet)), loose = new Map(), moved = new Set();
+  for (const p of free().flatMap((s) => s.pages)) if (p.file) loose.set(sheet(p), [...(loose.get(sheet(p)) || []), p]);
+  const made = fresh.sections.filter((s) => !filled(s.item)).map((s) => ({ ...s, pages: s.pages.filter((p) => !placed.has(sheet(p))).flatMap((p) => loose.get(sheet(p)) || (out.has(sheet(p)) ? [] : [p])) }));
+  for (const p of made.flatMap((s) => s.pages)) moved.add(p);
+  const named = (s) => { const p = s.pages.find((x) => x.file), own = was(s) || (p && fileOf(p.file) ? Plan.titleOf(fileOf(p.file)) : ''); return s.title === own ? fresh.items[owner.get(s)].label : s.title; };
+  const stays = old.map((s) => (owner.has(s) ? { ...s, item: owner.get(s), title: named(s), was: s.item } : { ...s, item: null, pages: s.pages.filter((p) => !moved.has(p)), rest: true })).filter((s) => !s.rest || s.keep || s.pages.some((p) => p.file));
+  const asked = fresh.items.map((_, i) => (stays.find((s) => s.item === i) || {}).was).filter((x) => x !== undefined && x !== null), steady = !fresh.items.length || (asked.length > 0 && asked.every((x, i) => !i || x >= asked[i - 1]));
+  let sections;
+  if (steady) {
+    sections = stays;
+    for (const s of made) { let k = -1; sections.forEach((x, i) => { if (x.item !== null && x.item <= s.item) k = i; }); sections.splice(k + 1, 0, s); }
+  } else sections = [...fresh.items.flatMap((_, i) => [...stays, ...made].filter((s) => s.item === i)), ...stays.filter((s) => s.rest)];
+  const here = new Set(sections.flatMap((s) => s.pages.map(exact))), any = new Set(sections.flatMap((s) => s.pages.map(sheet))), known = new Set(job.aside.map(sheet));
+  const aside = [...job.aside.filter((p) => !here.has(exact(p))), ...fresh.aside.filter((p) => !any.has(sheet(p)) && !known.has(sheet(p)))];
+  sections = sections.map(({ was: _, rest, ...s }, i) => ({ ...s, id: `s${i + 1}` }));
+  Object.assign(job, { items: fresh.items, sections, aside, said: fresh.said, serial: sections.length + 1, files: recs() });
+  app.picked.clear(); strays();
 }
 
 const DO = {
@@ -96,7 +109,7 @@ const DO = {
     ownPack();
   },
   'see-bad': () => { const row = document.querySelector('.file.is-bad'); if (row) { row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); const i = row.querySelector('input'); if (i) i.focus({ preventScroll: true }); } },
-  forget: () => { try { localStorage.removeItem('one-pdf-please'); } catch (e) { /* nothing was kept */ } offerAsks(); toast('Forgotten. Nothing about you or your requests is kept in this browser.'); },
+  forget: () => { try { localStorage.removeItem('one-pdf-please'); } catch (e) { /* nothing was kept */ } app.forgot = true; app.yourName = ''; app.job.fields = {}; offerAsks(); toast('Forgotten, and nothing more is kept until you next open this page.'); refresh(); },
   undo,
   save: saveAll,
   unsave: () => { app.saved = null; paint(); },
@@ -114,7 +127,8 @@ const DO = {
   'as-pictures': asPictures,
   'as-text': asText,
   'as-index': async () => { if (!await upToDate()) return; save(`${app.result.files[0].name.replace(/\.pdf$/, '')} contents.csv`, Core.utf8(Give.index(app.job, sets())), 'text/csv'); toast('List saved as a CSV.'); },
-  'keep-pack': () => { save(`${Plan.fileName(app.job.name, app.job.fields, app.today).name.replace(/\.pdf$/, '')} (unfinished pack).zip`, packFile(), 'application/zip'); toast('Pack saved. Drop that zip on this page to carry on.'); },
+  'keep-pack': () => { save(`${Plan.fileName(app.job.name, app.job.fields, app.today).name.replace(/\.pdf$/, '')} (unfinished pack).zip`, packFile(), 'application/zip'); app.kept = app.made; toast('Pack saved. Drop that zip on this page to carry on.'); },
+  'fresh-note': () => { freshNote(); paintGive(); },
 };
 
 function listen() {
@@ -124,7 +138,7 @@ function listen() {
     for (const d of document.querySelectorAll('details.more[open]')) if (!d.contains(e.target)) d.open = false;
     if (!b) return;
     const d = b.dataset;
-    if (d.place) { const pages = app.job.aside.filter((p) => p.file === d.place); moveTo(pages, d.to, -1); }
+    if (d.place) { moveTo(app.job.aside.filter((p) => p.file === d.place && p.why === 'spare').sort((x, y) => x.index - y.index), d.to, -1); }
     else if (d.go) { go(d.go, true); if (d.item) toItem(Number(d.item)); }
     else if (d.do && DO[d.do]) DO[d.do](b);
     else if (d.act) { for (const x of document.querySelectorAll('details.more[open]')) x.open = false; act(d.act); }
@@ -142,8 +156,8 @@ function listen() {
       paintActions();
     }
   });
-  document.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tile]'); if (t) look(at(t.dataset.tile).page); });
-  $('strip').addEventListener('click', (e) => { const s = e.target.closest('[data-final]'); if (s) look(null, Number(s.dataset.final)); });
+  document.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tile]'); if (t) { const x = at(t.dataset.tile); app.looked = [x.where, x.k]; look(x.page); } });
+  $('strip').addEventListener('click', (e) => { const s = e.target.closest('[data-final]'); if (s) { app.looked = null; look(null, Number(s.dataset.final)); } });
   $('strip').addEventListener('scroll', () => { $('string').style.transform = `translateX(${-$('strip').scrollLeft}px)`; }, { passive: true });
   document.addEventListener('change', (e) => {
     const el = e.target;
@@ -155,7 +169,7 @@ function listen() {
     else if (el.name === 'split') giveChanged(el);
     else if (el.closest('#give-form')) { giveChanged(el); }
   });
-  document.addEventListener('input', (e) => { if (e.target.closest('#give-form') && e.target.type === 'text') giveChanged(e.target); if (e.target.id === 'note') app.note = e.target.value; });
+  document.addEventListener('input', (e) => { if (e.target.closest('#give-form') && e.target.type === 'text') giveChanged(e.target); if (e.target.id === 'note') { app.note = e.target.value; app.ownNote = true; $('note-own').hidden = false; } });
   document.addEventListener('submit', async (e) => {
     const id = e.target.dataset.unlock;
     e.preventDefault();
@@ -171,15 +185,17 @@ function listen() {
   $('proof-back').addEventListener('click', () => { app.proof -= app.proofStep; paintProof(); });
   $('proof-on').addEventListener('click', () => { app.proof += app.proofStep; paintProof(); });
   $('zoom-close').addEventListener('click', () => $('zoom').close());
+  $('zoom').addEventListener('close', () => { const a = document.activeElement; if (app.looked && (a === document.body || !a.offsetWidth || $('zoom').contains(a))) land(...app.looked); });
   $('zoom').addEventListener('click', (e) => { if (e.target === $('zoom')) $('zoom').close(); });
   document.addEventListener('keydown', (e) => {
     const typing = /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'radio';
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
+    if (e.key === 'Escape') { const open = document.querySelector('details.more[open]'); if (open) { open.open = false; open.querySelector('summary').focus(); return; } }
     if (typing) return;
     if (e.target.id === 'lens' && /^Arrow(?:Left|Right)$/.test(e.key)) { e.preventDefault(); setSplit(cmp.split + (e.key === 'ArrowLeft' ? -4 : 4)); return; }
     if (app.view !== 'pages' || !app.picked.size) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); act('out'); }
-    if (e.key === 'Escape') { const open = document.querySelector('details.more[open]'); if (open) { open.open = false; open.querySelector('summary').focus(); } else act('none'); }
+    if (e.key === 'Escape') act('none');
     if (e.key === 'r') act(e.shiftKey ? 'left' : 'right');
     if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); act('back'); }
     if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); act('on'); }
@@ -194,7 +210,7 @@ function listen() {
   document.addEventListener('dragover', (e) => { if (carries(e)) e.preventDefault(); });
   document.addEventListener('drop', async (e) => { if (!carries(e)) return; e.preventDefault(); depth = 0; $('dropping').classList.remove('on'); addFiles(await dropped(e.dataTransfer)); });
   let wide = window.innerWidth;
-  window.addEventListener('beforeunload', (e) => { if (!app.sample && app.order.length && !app.saved) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (!app.sample && app.order.length && !app.saved && app.kept !== app.made) e.preventDefault(); });
   window.addEventListener('resize', () => { if (window.innerWidth === wide) return; wide = window.innerWidth; drawString(); tuck(); if (app.view === 'marks') paintProof(); if (app.view === 'size') { cmp.key = ''; paintSize(); } });
 }
 

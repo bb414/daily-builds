@@ -215,9 +215,9 @@ const BringIn = (() => {
         if (get(317, 1) === 2) data = unpredict(data, new Map([['Predictor', 2], ['Colors', spp], ['BitsPerComponent', bits], ['Columns', w]]));
         data = data.slice(0, row * sh);
         if (photo === 0) data = data.map((x) => 255 - x);
-        if (spp === 4 && photo !== 5) {                   // red, green, blue and a see-through channel nobody needs on paper
-          const rgb = new Uint8Array(w * sh * 3);
-          for (let p = 0, o = 0; o < rgb.length; p += 4) { rgb[o++] = data[p]; rgb[o++] = data[p + 1]; rgb[o++] = data[p + 2]; }
+        if (spp === 4 && photo !== 5) {                   // red, green, blue and a see-through channel: what shows through is white paper
+          const rgb = new Uint8Array(w * sh * 3), kind = get(338, 0);
+          for (let p = 0, o = 0; o < rgb.length; p += 4) for (let c = 0; c < 3; c++) { const a = kind ? data[p + 3] : 255; rgb[o++] = (kind === 2 ? data[p + c] * a / 255 : data[p + c]) + 255 - a + 0.5; }
           data = rgb; d.set('ColorSpace', N('DeviceRGB'));
         }
         if (photo === 3 && tags.has(320)) {

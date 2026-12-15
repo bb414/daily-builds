@@ -125,7 +125,7 @@ def read(text):
     # One file or several
     single = js(r'\b(?:(?:as |into |in |to |be )?(?:a |one |1 )?(?:single|combined|merged)(?: combined| merged)? (?:pdf|file|document|attachment|upload)(?: file| document)?|(?:as|into|in|to) (?:one|1) (?:pdf|file|document|attachment)(?: file| document)?|one pdf(?: file| document)?|(?:merge|combine)d? (?:them |everything |all [a-z ]{0,24})?(?:into|in|as|to) (?:a single|one)(?: pdf| file| document)*)\b').search(t)
     apart = None
-    if single:
+    if single and not js(r'^ (?:each|per|for (?:each|every))\b').match(t[single.end():]):       # "one PDF per document" is several
         start, end, _ = sentence(t, single.start())
         if js(r"\b(?:do not|don't|not|never|cannot|rather than|instead of)\b[^.,;]{0,40}$").search(t[start:single.start()]):
             apart = (start, end)
@@ -165,7 +165,7 @@ def read(text):
         about, most = types_in(f' {sentence(t, m.start())[2]} '), to_number(m[2])
         named = [k for k, i in enumerate(items) if about.keys() & types_in(f' {plain(i["label"])} ').keys()]
         if len(named) != 1 or around(m, r'\b(?:in total|altogether|overall|whole|entire|combined|single|one pdf|one file|one document)\b'):
-            add('pages', m.start(), m.end(), most, per='file' if js(r'\W{0,3}(?:each|per (?:file|document|pdf))\b').match(t[m.end():m.end() + 24]) else 'total')
+            add('pages', m.start(), m.end(), most, per='file' if js(r' ?\(?(?:each|per (?:file|document|pdf))\b').match(t[m.end():m.end() + 24]) else 'total')
         else:                                               # "Your CV should be two pages at most", in a sentence of its own
             items[named[0]]['max'] = most
             add('itempages', m.start(), m.end(), most, item=named[0])
@@ -190,6 +190,8 @@ def read(text):
     simple('contents', r'\b(?:(?:an? |the )?(?:contents page|table of contents|list of contents|contents list|index page|index of (?:the )?documents|index))\b')
     simple('bookmarks', r'\bbookmark(?:s|ed)?\b')
     simple('titles', r'\b(?:divider|separator|section title|title sheet)(?: pages?| sheets?)?s?\b')
+    if len(items) > 1:
+        simple('order', r'\bin (?:this|that|the following|the given|the same) order\b')
 
     # "Label each appendix A, B, C", "exhibits must be marked"
     def labels(m):
@@ -198,6 +200,10 @@ def read(text):
         add('labels', m.start(), m.end(), {'word': word, 'kind': 'A' if around(m, r'\b(?:a, b|letters?|lettered)\b') or stem in ('app', 'ann') else '1'})
     things = 'appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?'
     first(rf'\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*({things})\b|\b({things}),?(?: which| that)? (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b', labels)
+    tag = next((i for i in items if i.get('mark')), None)   # "Appendix A: the letter" asks for a label without the word
+    if tag and not has('labels'):
+        m = TAG.match(text[tag['from']:])
+        add('labels', tag['from'], tag['from'] + len(m[1]) + len(m[2]) + 1, {'word': m[1].capitalize(), 'kind': '1' if tag['mark'].isdigit() else 'A'})
 
     # A number or name to print on every page, and names that must not appear
     def header(m):
@@ -206,9 +212,10 @@ def read(text):
     if not has('header'):
         first(r'\b(?:each|every|all) pages? (?:must|should|needs? to|to)? ?(?:show|carry|include|have|bear|be (?:marked|labelled) with)s? (?:your |the )?((?:candidate|student|exam|registration|application|case|claim|reference) (?:number|no\.?|id)|student id)\b', header)
     # "... your candidate number (Z0418)": they have already said what it is
-    given = js(r'(?:number|no\.?|id|reference)\)?(?: is|:)? ?\(?([A-Z]{0,4}-?\d{3,12}[A-Z]?)\b').search(text)
-    if given and has('header'):
-        next(r for r in rules if r['kind'] == 'header')['given'] = given[1]
+    asked = next((r for r in rules if r['kind'] == 'header'), None)
+    given = asked and js(rf'{asked["value"]}\)?(?: is|:)? ?\(?([a-z]{{0,4}}-?\d{{3,12}}[a-z]?)\b').search(t)
+    if given:
+        asked['given'] = text[given.start(1):given.end(1)]
     simple('anonymous', r"\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b")
 
     simple('open', r'\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b')
@@ -257,7 +264,10 @@ NAME_LEAD = js('^(?:(?:it|the|this|your|file|files|pdf|document|as|is|must|shoul
 
 
 # "Please call it PETRAUSKAS Flat 4": no underscores and no quotes, so only a direct instruction counts.
-CALL_IT = js(r'^ (?:it|the (?:file|pdf|document|attachment)|your (?:file|pdf|document|attachment))(?: as)? (?!(?:with|using|after|by|in|so|A |I ))((?=[A-Z0-9]|your |surname|last|first)[^.,;:!?\n]{3,60})')
+CALL_IT = js(r'^ (?:it|the (?:file|pdf|document|attachment)|your (?:file|pdf|document|attachment))(?: as)? (?!(?:with|using|after|by|in|so|A |I |(?:PDF|Word|JPE?G|DOCX?)\b))((?=[A-Z0-9]|your |surname|last|first)[^.,;:!?\n]{3,60})')
+
+
+THEN = js(r' (?:and|so|then|when|before|by|to|for|please|if|because)\b.*$')
 
 
 def find_name(text, t, add):
@@ -271,7 +281,7 @@ def find_name(text, t, add):
         if not hit:
             loose = m[0] in ('call', 'name', 'title', 'save') and CALL_IT.match(text[m.end():m.end() + 110])
             if loose and not plainly:
-                value = js('^your ').sub('', trim(loose[1]))
+                value = THEN.sub('', js('^your ').sub('', trim(loose[1])))
                 start = m.end() + loose[0].find(value, 3)
                 plainly = start, start + len(value), value
             continue
@@ -310,22 +320,33 @@ def tidy_label(raw):
 JOINED = js(r' (?:(?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)|(?:by|before|no later than) (?:noon|midday|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d+(?:st|nd|rd|th| ?[ap]m)?))\b[^()]*$', re.I)
 
 
+TAG = js(r'^(appendix|annex|exhibit|schedule|enclosure|tab) ([a-z]|\d{1,2})\b[:.)]?\s*(?:[-\u2013] )?(?=\(?[a-z])', re.I)
+TAGGED = js(r'\b(?:appendix|annex|exhibit|schedule|enclosure) (?:[a-z]|\d{1,2})\b[:.)]? *(?:- )?(?!(?:and|or|to|must|should|in|on|for|of|is|at)\b)\(?[a-z](?:(?! (?:and|plus|then) (?:appendix|annex|exhibit|schedule|enclosure) )[^.,;:\n]){2,60}')
+FAMILY = js(r'^(?:appendix|appendices|annex(?:es)?|exhibits?|enclosures?|schedules?)$', re.I)
+MAIN = js(r'(?:^|\n|[.:] |\b(?:your|the|an?) )((?:essay|report|dissertation|coursework|assignment|portfolio|proposal))\b')
+
+
 def make_item(text, start, end):
     while start < end and js(r'[\s,;]').match(text[start]):
         start += 1
     joined = JOINED.search(text[start:end])                 # "... and references as a single PDF of ten pages"
     if joined:
         end = start + joined.start()
+    which = js(r'^which (?:should|must|need to|are to)\b[^:]*:\s*', re.I).match(text[start:end])      # "..., which should be lettered: Appendix A ..."
+    if which:
+        start += which.end()
     while end > start and js(r'[\s,;.]').match(text[end - 1]):
         end -= 1
     raw = text[start:end]
     low = plain(raw)
-    item = {'from': start, 'to': end, 'n': 1, 'max': 0, 'optional': False}
+    item, tag = {'from': start, 'to': end, 'n': 1, 'max': 0, 'optional': False}, TAG.match(raw)
+    if tag:
+        item['mark'] = tag[2].upper()
     item['optional'] = bool(js(r'\b(?:optional|if (?:applicable|relevant|available|you have)|where (?:applicable|relevant|available))\b').search(low))
     p = PAGES.search(low)
     if p and not AT_LEAST.match(p[1] or ''):
         item['max'] = to_number(p[2])
-    label = js(r' in (?:this|that|the same|the given) order\b.*$', re.I).sub('', js(r'\s*[([][^)\]]*[)\]]').sub('', raw), 1)
+    label = js(r' in (?:this|that|the same|the given) order\b.*$', re.I).sub('', js(r'\s*[([][^)\]]*[)\]]').sub('', js(r'^\(([^)]*)\)?').sub(r'\1 ', raw[tag.end():], 1) if tag else raw), 1)
     label = js(r'(?:,| -| –|:)\s.*$').sub('', label, 1)
     if p:
         item['each'] = bool(js(r'\beach\b').search(low))
@@ -338,7 +359,7 @@ def make_item(text, start, end):
         label = label[c.end():]
     label = tidy_label(label)
     item['label'] = whole(label[:1].upper() + label[1:])
-    if js(r'^in (?:this|that|the) (?:[a-z]+ )?order$', re.I).search(label):
+    if js(r'^(?:in (?:this|that|the) (?:[a-z]+ )?order$|which |(?:call|ring|phone|e-?mail|let|contact|reply|speak|tell|write|text|message|thank|thanks)(?: |$))', re.I).search(label):
         return None
     return item if 2 <= len(label) <= 90 else None
 
@@ -368,7 +389,7 @@ def find_items(text, t, items):
         a = m.end()
         gap = t[a:sentence(t, m.start())[1]]
         colon = gap.find(':')
-        if 0 <= colon < 70:
+        if 0 <= colon < 70 and ',' not in gap[:colon]:
             a += colon + 1
         elif not trim(gap):
             solid = js(r'\S').search(t, a)
@@ -384,6 +405,15 @@ def find_items(text, t, items):
         if len(parts) >= 2 and right >= max(1, (len(parts) + 1) // 2) and (not pick or score > pick[0]):
             pick = (score, parts)
     items.extend(pick[1] if pick else [])
+    # "Appendix A: questionnaire. Appendix B: interview transcript." names each one, wherever it stands.
+    tagged = [] if any('mark' in i for i in items) else [i for i in (make_item(text, m.start(), m.end()) for m in TAGGED.finditer(t)) if i and 'mark' in i]
+    if len(tagged) > 1:
+        main = None if items else MAIN.search(t[:tagged[0]['from']])
+        if main:
+            items.append(make_item(text, main.start(1), main.end(1)))
+        items.extend(tagged)
+    if any('mark' in i for i in items):
+        items[:] = [i for i in items if 'mark' in i or not FAMILY.match(i['label'])]
     shared = next((i for i in items if i['max'] and i.get('each')), None)      # "a CV and cover letter (two sides each)"
     for i in items:
         if shared:

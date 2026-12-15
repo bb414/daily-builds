@@ -142,7 +142,7 @@ function placeNew(ids) {
 
 function removeFile(id) {
   if (!app.files.has(id)) return;
-  const { name } = fileOf(id);
+  const { name } = fileOf(id), k = app.order.indexOf(id);
   mark({ id, f: app.files.get(id), at: app.order.indexOf(id) });      // kept to one side, in case it is wanted back
   app.files.delete(id); app.order = app.order.filter((x) => x !== id);
   if (app.hand) {
@@ -154,6 +154,8 @@ function removeFile(id) {
   app.saved = null;
   toast(`${esc(name)} removed.`, true);
   refresh();
+  const rest = document.querySelectorAll('[data-remove]'), next = rest[Math.min(k, rest.length - 1)] || document.querySelector('#verdict [data-do="pick"], #strip [data-do="pick"]');
+  if (next) next.focus({ preventScroll: true });
 }
 
 // The same request again, for the next person: their words and the settings stay, the files go.
@@ -170,7 +172,7 @@ function clearAll() {
   for (const id of [...app.order, ...app.undo.filter((u) => u.removed).map((u) => u.removed.id)]) engine.forget(id);
   app.turn++; app.era++; app.opening = 0;                 // anything still being opened, built or drawn is no longer wanted
   app.files.clear(); app.order = []; dropPictures('');
-  Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0, working: false, checks: null, typedName: false, note: undefined });
+  Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0, working: false, checks: null, typedName: false, note: undefined, ownNote: false });
   app.picked.clear(); clearTimeout(timer); timer = 0; document.body.classList.remove('working');
   document.body.classList.remove('is-sample');
 }
@@ -255,15 +257,14 @@ function searchName() {
   // Whole words only, side by side when they are short, so "Li Wu" is found and "linen wuthering" is not.
   const flat = (s) => ` ${Plan.safeName(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `, names = flat(typed).trim().split(' '), pair = [names, names.slice().reverse()].map((n) => ` ${n.join(' ')} `);
   const has = (s) => { const t = flat(s); return pair.some((n) => t.includes(n)) || (names.length > 1 && names.every((n) => n.length > 3 && t.includes(` ${n} `))); };
-  const { job } = app, { marks } = job, hits = [];
-  let unread = 0, n = marks.numbers.start - 1;
-  for (const p of Plan.layout(job).pages) {
-    n++;
-    if (p.kind !== 'page') continue;
+  const { job, finals } = app, { marks } = job, hits = [];
+  let unread = 0;
+  for (const f of finals) f.report.layout.forEach((p, i) => {
+    if (p.kind !== 'page') return;
     const facts = Plan.factsOf(job, p);
     if (facts.scan || facts.picture) unread++;
-    if (has(`${facts.words || ''}\n${facts.answers || ''}`)) hits.push(n);
-  }
+    if (has(`${facts.words || ''}\n${facts.answers || ''}`)) hits.push(finals.length > 1 ? `page ${i + 1} of ${f.name}` : marks.numbers.start + i);
+  });
   const titled = marks.bookmarks || marks.contents || marks.titles ? job.sections.find((s) => s.pages.length && has(s.title)) : null;
   const nameOwn = marks.header.on && has(marks.header.text) ? 'the line printed on every page' : titled ? `the document name "${titled.title}"` : '';
   return { nameHits: hits, unread, nameOwn };
@@ -294,7 +295,7 @@ function soundJob(info) {
     ...fresh, name: String(job.name || ''), split: ['one', 'sections', 'parts'].includes(job.split) ? job.split : 'one',
     marks: { ...fresh.marks, ...m, numbers: { ...n, start: whole(n.start, 1) || 1 }, header: { ...fresh.marks.header, ...m.header }, labels: { ...fresh.marks.labels, ...m.labels } },
     size: { ...fresh.size, ...job.size, limit: whole((job.size || {}).limit) },
-    sections: (job.sections || []).map((s, i) => ({ id: `s${i + 1}`, title: String(s.title || 'Untitled'), item: fresh.items[s.item] ? s.item : null, pages: list(s.pages), keep: true })), serial: (job.sections || []).length + 1,
+    sections: (job.sections || []).map((s, i) => ({ id: `s${i + 1}`, title: String(s.title || 'Untitled'), item: fresh.items[s.item] ? s.item : null, pages: list(s.pages), keep: true, ...(typeof s.plain === 'boolean' ? { plain: s.plain } : {}) })), serial: (job.sections || []).length + 1,
     aside: list(job.aside), said: (job.said || []).map((s) => ({ ...s, says: String(s.says) })), files: [],
   };
 }

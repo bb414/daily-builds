@@ -38,6 +38,11 @@ class Sorting(unittest.TestCase):
         said = {c['quote']: c['says'] for c in plan.checks(job, {'files': [], 'found': {'s3': [3, 3], 's4': [4, 4]}})}
         self.assertEqual((said['Appendices should be lettered'], said['Appendices']), ('Appendix 2 notes is Appendix A.', 'Appendices: pages 3 and 4.'))
 
+    def test_an_appendix_inside_a_longer_file_is_not_lost(self):
+        whole = file(1, 'everything.pdf', [page(words=w) for w in ('Curriculum vitae', 'more', 'Appendix A', 'more')])
+        job = plan.start('Please send your CV and appendices, at most 3 pages of appendices.', [whole, *(file(i, f'Appendix {n}.pdf', [page(words=f'Appendix {n}')]) for i, n in ((2, 'B'), (3, 'C')))])
+        self.assertEqual([(s['title'], len(s['pages'])) for s in job['sections']], [('CV', 2), ('Appendix B', 1), ('Appendix C', 1), ('Appendices', 2)])
+
     def test_titles(self):
         for name, text, title in (('bankStatement_jan-feb.pdf', '', 'Bank Statement jan-feb'), ('IMG_2041.jpg', '\nMy essay title\n', 'My essay title'), ('scan 12.pdf', '', 'scan 12'), ('.pdf', '', 'Document')):
             self.assertEqual(plan.title_of({'name': name, 'text': text}), title)

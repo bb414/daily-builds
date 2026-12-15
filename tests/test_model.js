@@ -129,7 +129,7 @@ test('the sample: blank pages out, the sideways one turned, everything matched a
   const { name, missing } = Plan.fileName(r.job.name, r.job.fields, '2026-12-15');
   assert.deepEqual([name, missing.length], ['Malinova_Tereza_204417.pdf', 0]);
   const c = Plan.checks(r.job, { files: [{ name, bytes: r.bytes.length, pages: 8, sizes: r.report.sizes }], dpi: r.report.dpi, nameHits: null, found: r.report.found });
-  assert.equal(c.length, 11); assert.ok(c.every((x) => x.state === 'met'));
+  assert.equal(c.length, 12); assert.ok(c.every((x) => x.state === 'met'));
   sound(r.bytes);
   const t = textOf(r.bytes);
   assert.match(t[3], /Tereza Malinová/); assert.match(t[3], /4\s*$/); assert.match(t[7], /One shared delivery/);
@@ -287,4 +287,14 @@ test('labels go on the appendices, not the cover sheet', () => {
   assert.deepEqual(Plan.layout(job).rows.map((r) => [r.mark, r.title]), [['', 'Coversheet'], ['', 'Essay'], ['A', 'Appendix interview notes'], ['B', 'Appendix questionnaire']]);
   job.sections[2].plain = true;
   assert.deepEqual(Plan.layout(job).rows.map((r) => r.mark), ['', '', '', 'A']);
+});
+
+test('appendices keep the letters the request gave them, and the order is checked', () => {
+  const page = { w: 595, h: 842, clear: [50, 50, 50, 50], turn: 0, words: '' }, f = (i, name) => ({ id: `f${i}`, name, hash: `${i}`, pages: [page], text: '' });
+  const job = Plan.start('Send these in this order: your essay, Appendix A: ethics approval, Appendix B: interview transcript, Appendix C: consent form.', [f(1, 'essay.pdf'), f(2, 'consent form.pdf'), f(3, 'interview transcript.pdf')]);
+  assert.deepEqual(Plan.layout(job).outline.map((o) => o.title), ['Essay', 'Appendix B: Interview transcript', 'Appendix C: Consent form']);
+  const says = (kind) => Plan.checks(job, { files: [{ name: 'a.pdf', bytes: 1, pages: 3, sizes: [] }], nameHits: null }).find((c) => c.kind === kind);
+  assert.deepEqual([says('labels').short, says('order').state], ['Appendix B to C', 'met']);
+  job.sections.reverse();
+  assert.deepEqual([says('order').state, says('order').says], ['broken', 'They asked for Interview transcript before Consent form.']);
 });

@@ -16,7 +16,7 @@ CMAP = ('/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSys
 
 class TypeFace:
     def __init__(self, data, name):
-        self.data, self.name, self.used, self.lost, self.lost_count = data, name, {0: 0}, {}, 0
+        self.data, self.name, self.used, self.lost = data, name, {0: 0}, {}
         self.tables = {tag.decode(): (off, length) for tag, _, off, length in (struct.unpack_from('>4sIII', data, 12 + i * 16) for i in range(self.u16(4)))}
         head, hhea = self.tables['head'][0], self.tables['hhea'][0]
         self.em = self.u16(head + 18)
@@ -59,7 +59,6 @@ class TypeFace:
             elif ord(c) not in self.map:
                 if trim(c):
                     self.lost[c] = True
-                    self.lost_count += 1
                 c = '?'
             out += c
         return out

@@ -306,7 +306,7 @@ SAID = {
     'pages': lambda r: f'No more than {plural(r["value"], "page")}{" in each file" if r["per"] == "file" else ""}.', 'paper': lambda r: f'Every page {r["value"]}.', 'contents': lambda r: 'A contents page at the front.', 'bookmarks': lambda r: 'A bookmark for each document.',
     'numbers': lambda r: f'Page numbers{", " + r["corner"].replace("-", " ") if r["corner"] else ""}{", written " + {"of": "1 of 10", "page-of": "Page 1 of 10"}[r["style"]] if r["style"] else ""}.' if r['value'] else 'No page numbers.', 'titles': lambda r: 'A title sheet before each document.',
     'header': lambda r: f'The {r["value"]}{", " + r["given"] + "," if "given" in r else ""} on every page.', 'anonymous': lambda r: 'No name anywhere in it.', 'open': lambda r: 'No password.', 'grey': lambda r: 'No colour.', 'colour': lambda r: 'Colour kept.', 'dpi': lambda r: f'Scans of at least {r["value"]} dpi.',
-    'labels': lambda r: f'Each document labelled: {plan.label_text(plan.marks_from([r]), 0)}, {plan.letter(plan.marks_from([r]), 1)} and so on.',
+    'labels': lambda r: f'Each document labelled: {r["value"]["word"]} {r["value"]["kind"]}, {"B" if r["value"]["kind"] == "A" else 2} and so on.', 'order': lambda r: 'In the order they give.',
     'itempages': lambda r: f'No more than {plural(r["value"], "page")} for that one.', 'pdfa': lambda r: 'PDF/A, an archive format this tool does not make.', 'other-format': lambda r: f'Perhaps not a PDF at all: they mention {r["value"]}.', 'name': lambda r: f'A file called {r["value"]}.pdf.', 'yours': lambda r: plan.YOURS[r['value']],
 }
 

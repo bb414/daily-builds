@@ -16,7 +16,7 @@ def labels(text):
 class Reading(unittest.TestCase):
     def test_the_sample_request(self):
         found = ask.read(REQUEST)
-        self.assertEqual([(r['kind'], r['value']) for r in found['rules']], [('single', True), ('size', 1000000), ('paper', 'A4'), ('numbers', True), ('open', True), ('name', 'Surname_Firstname_ApplicationNumber')])
+        self.assertEqual([(r['kind'], r['value']) for r in found['rules']], [('single', True), ('size', 1000000), ('order', True), ('paper', 'A4'), ('numbers', True), ('open', True), ('name', 'Surname_Firstname_ApplicationNumber')])
         self.assertEqual([(i['label'], i['n'], i['max']) for i in found['items']], [('Degree transcript', 1, 0), ('Degree certificate', 1, 0), ('CV', 1, 2), ('English language certificate', 1, 0), ('References', 2, 0)])
 
     def test_every_rule_quotes_their_own_words(self):
@@ -47,12 +47,16 @@ class Reading(unittest.TestCase):
         self.assertEqual(rules('US letter only')['paper']['value'], 'Letter')
         self.assertEqual(rules('Scan at 300 dpi')['dpi']['value'], 300)
         self.assertNotIn('separate', rules('One file, rather than separate files'))
+        self.assertNotIn('single', rules('One PDF per document'))
         self.assertEqual(rules('Send them by 14 January 2027')['yours']['value'], 'deadline')
 
     def test_what_they_have_already_told_you(self):
         self.assertEqual(rules('Put your candidate number (Z0418) on every page')['header']['given'], 'Z0418')
         self.assertEqual(rules('Please call it PETRAUSKAS Flat 4, and send it to us.')['name']['value'], 'PETRAUSKAS Flat 4')
-        self.assertNotIn('name', rules('Call it with your surname in front'))
+        self.assertNotIn('given', rules('Quote job reference 48213. Put your candidate number on every page')['header'])
+        self.assertEqual(rules('Call the file Flat 4 and email it to us')['name']['value'], 'Flat 4')
+        for text in ('Call it with your surname in front', 'Please save it as PDF and email it to us.'):
+            self.assertNotIn('name', rules(text))
         self.assertEqual([rules(t)['pages']['per'] for t in ('max 4 pages per file', 'max 4 pages')], ['file', 'total'])
         self.assertEqual(rules('By close of play on Friday, 18th December.')['yours']['quote'], 'By close of play on Friday, 18th December')
 

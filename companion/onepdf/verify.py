@@ -65,6 +65,9 @@ class Judge:
     def on_titles(self, r):
         return 'you', 'Look for a title sheet before each document.'
 
+    def on_order(self, r):
+        return 'you', 'Check the documents run in the order they give.'
+
     def on_itempages(self, r):
         return 'you', f'Count the pages of that document yourself: {r["value"]} at most.'
 
@@ -163,7 +166,7 @@ class Judge:
         return ('you', 'The first pages are scans, so look for a contents page yourself.') if all(map(unread, self.pages[:4])) else yes(at, f'The contents are on page {at}.', 'No contents page was found near the front.')
 
     def on_labels(self, r):
-        first = plan.label_text(plan.marks_from([r]), 0)
+        first = r['quote'] if asking.TAG.match(r['quote'] + ' x') else f'{r["value"]["word"]} {r["value"]["kind"]}'
         at = next((i for i, p in enumerate(self.pages, 1) if re.search(rf'\b{first}\b', p['words'], re.I)), 0)
         return ('met', f'{first} is on page {at}.') if at else ('you', f'"{first}" was not found in any words it can read. Look for yourself.')
 

@@ -3,7 +3,7 @@
 
 class TypeFace {
   constructor(bytes, name) {
-    this.bytes = bytes; this.name = name; this.used = new Map([[0, 0]]); this.lost = new Set(); this.lostCount = 0;
+    this.bytes = bytes; this.name = name; this.used = new Map([[0, 0]]); this.lost = new Set();
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), n = v.getUint16(4);
     this.tables = {};
     for (let i = 0; i < n; i++) {
@@ -41,7 +41,7 @@ class TypeFace {
   has(ch) { return this.map.has(ch.codePointAt(0)); }
   advance(g) { return this.v.getUint16(this.tables.hmtx.off + Math.min(g, this.metrics - 1) * 4); }
   clean(text) {                                           // letters this face cannot draw become "?"
-    return Array.from(text.normalize('NFC')).map((c) => { if (/^[\u00a0\u2009\u202f]$/.test(c)) return ' '; if (this.has(c)) return c; if (c.trim()) { this.lost.add(c); this.lostCount++; } return '?'; }).join('');
+    return Array.from(text.normalize('NFC')).map((c) => { if (/^[\u00a0\u2009\u202f]$/.test(c)) return ' '; if (this.has(c)) return c; if (c.trim()) this.lost.add(c); return '?'; }).join('');
   }
   width(text, size) {
     let w = 0;

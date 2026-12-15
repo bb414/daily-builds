@@ -23,7 +23,7 @@ function paintGive() {
     </div>
     <div class="against">${ok && app.checks.length ? `<h3>What they asked, and what they get</h3><ul class="checks">${app.checks.map((c) => `<li class="${c.state}"><span class="c-mark">${ICON[c.state]}<span class="sr">${STATE[c.state]}</span></span><div><q>${esc(c.quote)}</q><p>${esc(c.says)}</p></div>${c.state === 'met' || c.view === 'give' || !c.view ? '' : `<button type="button" class="word" data-go="${c.view}">Go there</button>`}</li>`).join('')}</ul>` : ok ? '<p class="quiet">They set no rules, so there is nothing to check it against. Paste their instructions under The ask and each one is checked here.</p>' : ''}</div>
   </div>
-  ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(app.note !== undefined && app.noteFor === app.made ? app.note : freshNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button></div>
+  ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(theNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button><p class="quiet" id="note-own" ${app.ownNote ? '' : 'hidden'}>Your wording is kept when the pack changes, so check any page numbers in it. <button type="button" class="word" data-do="fresh-note">Write it afresh</button></p></div>
     <div class="others"><h3>Other ways out</h3><ul>
       <li><button type="button" class="word" data-do="as-email">An email with it attached</button><span>${app.result.files.length > 1 && job.split === 'parts' ? `${app.result.files.length} drafts, one for each part.` : 'A draft your mail program opens, note and all.'} Email adds about a third to the size, so allow ${Core.size(Math.round(Math.max(...app.result.files.map((f) => f.bytes)) * 1.37))}.</span></li>
       <li><button type="button" class="word" data-do="as-pictures">Pages as pictures</button><span>A zip of JPEGs, one for each page, for places that will not take a PDF.</span></li>
@@ -32,7 +32,8 @@ function paintGive() {
       <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`;
   if (focus) { const el = box.querySelector(`[name="${focus[0]}"]`); if (el) { el.focus(); if (focus[1] !== null && el.type === 'text') el.setSelectionRange(focus[1], focus[1]); } }
 }
-function freshNote() { app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.made; return app.note; }
+const theNote = () => (app.ownNote || (app.note !== undefined && app.noteFor === app.made) ? app.note : freshNote());
+function freshNote() { app.ownNote = false; app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.made; return app.note; }
 
 function savedCard() {
   const s = app.saved;
@@ -95,7 +96,7 @@ async function asText() {
 
 async function asEmail() {
   if (!await upToDate()) return;
-  const files = app.finals, apart = app.job.split === 'parts' && files.length > 1, note = $('note') ? $('note').value : freshNote(), title = titleFor(Plan.fileName(app.job.name, app.job.fields, app.today).name);
+  const files = app.finals, apart = app.job.split === 'parts' && files.length > 1, note = theNote(), title = titleFor(Plan.fileName(app.job.name, app.job.fields, app.today).name);
   const make = (list, subject, body) => Give.email({ subject, body, files: list, boundary: `pack-${Core.quickHash(list[0].bytes)}` });
   if (!apart) save(`${title}.eml`, make(files, title, note), 'message/rfc822');
   else save(`${title} emails.zip`, Zip.make(files.map((f, i) => ({ name: `${i + 1} of ${files.length}.eml`, bytes: make([f], `${title} (${i + 1} of ${files.length})`, i ? `Hello,\n\nPart ${i + 1} of ${files.length} is attached.\n\nKind regards,\n${[app.job.fields.firstname, app.job.fields.surname].filter(Boolean).join(' ')}` : note) }))), 'application/zip');
@@ -112,11 +113,11 @@ function giveChanged(el) {
 }
 
 // Names, numbers and the last few requests are kept in this browser, when it allows that, until told to forget.
-function remember() { try { if (!app.sample) localStorage.setItem('one-pdf-please', JSON.stringify({ ...recall(), fields: app.job.fields, yourName: app.yourName })); } catch (e) { /* private window or frame: fine without */ } }
+function remember() { try { if (!app.sample && !app.forgot) localStorage.setItem('one-pdf-please', JSON.stringify({ ...recall(), fields: app.job.fields, yourName: app.yourName })); } catch (e) { /* private window or frame: fine without */ } }
 // The last few requests are kept too, so a form that comes round every month is one click away.
 function keepAsk(text) {
   try {
-    if (app.sample || text.length < 30 || PRESETS.some((p) => p[1] === text)) return;
+    if (app.sample || app.forgot || text.length < 30 || PRESETS.some((p) => p[1] === text)) return;
     const r = recall(), asks = [text, ...(r.asks || []).filter((a) => a !== text)].slice(0, 5);
     localStorage.setItem('one-pdf-please', JSON.stringify({ ...r, asks }));
   } catch (e) { /* fine without */ }

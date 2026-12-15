@@ -68,6 +68,12 @@ function tuck() {
     const next = reqs[i + 1], a = r.getBoundingClientRect(), b = next ? next.getBoundingClientRect() : null, gap = b && Math.abs(b.top - a.top) < 4 ? b.left - a.right - 12 : spare;
     if (gap > 0) r.style.marginRight = `${-Math.min(spare, gap)}px`;
   });
+  // Letting one out can bring the next one up beside it, so any two answers that now touch are put back.
+  for (let pass = 0; pass < 4; pass++) {
+    const at = reqs.map((r) => r.lastElementChild.getBoundingClientRect()), close = reqs.filter((r, i) => r.style.marginRight && reqs[i + 1] && Math.abs(at[i].top - at[i + 1].top) < 8 && at[i].right > at[i + 1].left - 6);
+    if (!close.length) break;
+    for (const r of close) r.style.marginRight = '';
+  }
 }
 
 let settling = 0;

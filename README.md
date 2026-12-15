@@ -6,7 +6,7 @@ Someone sends you an email or an upload page: *"a single PDF, no larger than 1 M
 
 This tool reads the request itself, sorts the files into it, and shows its answer under their own words. Your files are opened and combined in the page on your computer or phone and never uploaded, which is the main difference from the merge-and-compress websites.
 
-![The first screen: the request as large running text with each requirement highlighted and answered underneath (8 pages, 947 KB, pages 1 and 2, all A4, no password), the verdict "Ready. Everything they asked for is met", and the finished pages strung together on a green treasury tag, with coloured index dividers down the right-hand side](docs/1-the-ask.jpg)
+![The first screen: the request as large running text with each requirement highlighted and answered underneath (8 pages, 947 KB, pages 1 and 2, all A4, no password), the verdict "Ready. Everything highlighted is met", and the finished pages strung together on a green treasury tag, with coloured index dividers down the right-hand side](docs/1-the-ask.jpg)
 
 ## Who it is for and the job it does
 
@@ -17,9 +17,9 @@ This tool reads the request itself, sorts the files into it, and shows its answe
 
 The job has five parts, one behind each coloured divider in the app:
 
-1. **The ask.** Paste the email or the upload page's instructions, word for word. It finds the rules in them (one file or several, size limit, page limit, paper size, page numbers and where, contents page, bookmarks, labels, candidate number, anonymity, colour, resolution, file name) and the list of documents, and highlights each one. Under each phrase is what your pack does about it: a tick, a cross, or a question mark for the things only you can check, such as "signed" or a deadline.
+1. **The ask.** Paste the email or the upload page's instructions, word for word. It finds the rules in them (one file or several, size limit, page limit, paper size, page numbers and where, contents page, bookmarks, labels, candidate number, anonymity, colour, resolution, file name) and the list of documents with their order, and highlights each one. Under each phrase is what your pack does about it: a tick, a cross, or a question mark for the things only you can check, such as "signed" or a deadline.
 2. **Pages.** Every page laid out under the document it belongs to. Files are matched by name and by what is written on them; a file that holds several documents is divided; blank sheets are left out; sideways pages are turned. Everything it decided is listed and can be undone. Drag pages, or pick them and turn, move, leave out, repeat, cut in half (a book laid open on the scanner), trim, or fix a scan that did all the fronts and then all the backs.
-3. **Numbers.** Page numbers in any of six positions, a line on every page, labels such as Appendix A or Exhibit 1, a contents page with working links, title sheets, and fitting odd paper sizes to A4. The page shown is the finished one, not a mock-up. Pages are only shrunk when something is already printed where the number has to go.
+3. **Numbers.** Page numbers in any of six positions, a line on every page, labels such as Appendix A or Exhibit 1 (with the letters they gave, if they wrote "Appendix B: transcript"), a contents page with working links, title sheets, and fitting odd paper sizes to A4. The page shown is the finished one, not a mock-up. Pages are only shrunk when something is already printed where the number has to go.
 4. **Size.** What each document weighs before and after, the limit drawn to scale, and a sliding comparison of any scan as given and as finished. It squeezes only as far as the limit needs and spends every spare byte putting sharpness back where the most paper will show it. You can keep chosen documents sharp, remove colour, or turn plain text scans into crisp black and white.
 5. **Hand in.** Your details fill in the file name they asked for. Save one PDF, one for each document, or parts that each fit the limit. The finished file is opened again and its words compared with your originals. There is a covering note ready to paste, an email draft with the PDF already attached, and the pages as pictures or text.
 
@@ -44,7 +44,9 @@ Open [`app/index.html`](app/index.html) in a browser (Chrome, Edge, Firefox or S
 
 Excel, PowerPoint, Pages and older Office files cannot be opened in a browser; it names the program and the menu to use. (The companion converts them, if LibreOffice is installed.)
 
-There is no template to fill in. The request can be as messy as the real thing. If it misreads something, every setting can be changed by hand in the other views.
+There is no template to fill in. The request can be as messy as the real thing. If it misreads something, every setting can be changed by hand in the other views, and changing the wording later leaves the pages as you arranged them.
+
+Your name, number and last five requests are remembered in that browser, so a form that comes round every month is one click away ("Used before"). **Forget them**, next to the list, clears it. Files are never kept.
 
 **What you get back**
 
@@ -67,7 +69,7 @@ The app opens on an invented applicant's pack, already worked through. `samples/
 | `english-test-result.pdf` | Landscape, and stays landscape. |
 | `Reference - Dr Okafor.pdf` and `Reference - J Lindqvist.docx` | Two references, as they asked. The Word one is laid out as a PDF. |
 
-Six files at 2.38 MB became **`Malinova_Tereza_204417.pdf`: 8 pages and 947 KB, under the 1 MB limit, with all 11 things they asked for met.** Untouched, the same pack would be 2.3 MB. To fit, the first transcript page kept its full 208 dots per inch and the other two pictures came down to 180, which still prints clearly. The transcript's third page turned out to have no real colour in it, so it is stored in greys, which is most of its saving.
+Six files at 2.38 MB became **`Malinova_Tereza_204417.pdf`: 8 pages and 947 KB, under the 1 MB limit, with all 12 things they asked for met.** Untouched, the same pack would be 2.3 MB. To fit, the first transcript page kept its full 208 dots per inch and the other two pictures came down to 180, which still prints clearly. The transcript's third page turned out to have no real colour in it, so it is stored in greys, which is most of its saving.
 
 ![The Size view: two bars to scale showing 2.3 MB becoming 947 KB with the 1 MB limit marked, and a sliding before-and-after comparison of a scanned page](docs/4-size.jpg)
 
@@ -89,7 +91,7 @@ Doing it on your own device means nothing to upload, no watermark and no account
 
 `companion/` is a command line tool in Python for the jobs a page in a browser is wrong for. It makes the same decisions as the app (the tests prove it) and adds:
 
-- **`batch`**: a folder for each person in, a finished pack for each person out, with a summary page of who is complete and who is missing what, a CSV, and a ready-to-send message for everyone who still owes something.
+- **`batch`**: a folder for each person in, a finished pack for each person out (a spreadsheet of names is matched to the folders, middle names and underscores and all), with a summary page of who is complete and who is missing what, a CSV, and a ready-to-send message for everyone who still owes something.
 - **`check`**: judge a PDF somebody else made against the request, with an exit code a script can use.
 - **`watch`**: rebuild the pack whenever the scanner drops another file in the folder.
 - **Word, PowerPoint, Excel, OpenDocument and RTF files**, converted by LibreOffice when it is installed, with their exact layout.
@@ -112,10 +114,10 @@ python -m onepdf ask request.txt               # just say what was understood
 
 | Part | Language | Lines, roughly |
 |---|---|---|
-| The browser app: `src/model/` (reading the request, planning, reading and writing PDFs, pictures, Word files) | JavaScript | 3,800 |
-| The browser app: `src/ui/`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | 1,550 |
-| The companion: `companion/onepdf/` | Python | 4,100 |
-| Tests: `tests/` and `companion/tests/` | Python, JavaScript | 1,950 |
+| The browser app: `src/model/` (reading the request, planning, reading and writing PDFs, pictures, Word files) | JavaScript | 4,000 |
+| The browser app: `src/ui/`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | 1,800 |
+| The companion: `companion/onepdf/` | Python | 4,400 |
+| Tests: `tests/` and `companion/tests/` | Python, JavaScript | 2,350 |
 | Building the app, the samples and the screenshots: `tools/` | Python | 680 |
 
 The app is one file with nothing to install. The companion is there for folders, schedules and LibreOffice.
@@ -139,7 +141,7 @@ python -m unittest discover -s tests                   # the app in a real brows
 python -m unittest discover -s companion/tests         # the companion
 ```
 
-They need Node.js, and for the browser part Playwright for Python with Chromium. The finished PDFs are opened with other people's software (pypdf in strict mode, and qpdf and poppler when installed), never only with the app's own reader. The agreement test runs the built app's model in Node.js on 80 or so request wordings, 400 invented jobs and the real sample files, and checks that the companion makes the same decisions.
+They need Node.js, and for the browser part Playwright for Python with Chromium, which takes about two minutes. The finished PDFs are opened with other people's software (pypdf in strict mode, and qpdf and poppler when installed), never only with the app's own reader. The agreement test runs the built app's model in Node.js on 80 or so request wordings, 400 invented jobs and the real sample files, and checks that the companion makes the same decisions.
 
 ## Limitations
 
@@ -149,6 +151,7 @@ They need Node.js, and for the browser part Playwright for Python with Chromium.
 - Trimming or cutting a page hides the rest; it does not remove it from the file. This is not a redaction tool.
 - A certificate-based digital signature cannot survive being combined with other pages. It warns you; keep the original too.
 - It does not make PDF/A files, and tagged (accessible) structure is not carried over.
+- Forty or more large scans can take up to a minute to squeeze. The page stays usable and says how far it has got.
 - CMYK, JPEG 2000 and JBIG2 pictures go in as they are and are not squeezed in the app.
 - The companion's JPEGs come from a different encoder, so its files are a little different in size (819 KB for the sample).
 

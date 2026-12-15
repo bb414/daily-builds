@@ -18,16 +18,17 @@ function job(q) {                                         // every decision abou
   let n = 0;
   for (const s of out.sections) for (const p of s.pages) { const crop = q.crops[n++ % q.crops.length]; if (crop) p.crop = crop; }
   if (q.blank && first) first.pages.unshift({ file: null, index: 0, turn: 0 });
+  if (q.swap) out.sections.reverse();
   out.sections.forEach((s, i) => { if (q.plain[i] !== null) s.plain = q.plain[i]; });
   out.split = q.split || out.split; out.size.grey = q.grey;
   const lay = Plan.layout(out), name = Plan.fileName(out.name || q.pattern, out.fields, '2026-12-05', q.title);
   const found = Object.fromEntries(out.sections.map((s, i) => [s.id, [i + 1, i + 1 + (i % 3)]]).slice(q.mislaid)), result = { ...q.result, missing: name.missing, found };
   const start = out.marks.numbers.start, sets = q.result.files.map(({ name: file }, i, all) => ({ name: file, pages: lay.pages.filter((_, k) => k % all.length === i), start: start + i }));
   return {
-    job: { ...out, files: undefined }, lay, alone: first ? Plan.layout(out, { section: first.id }) : null, name, pieces: Plan.nameParts(q.pattern),
+    job: { ...out, files: undefined }, lay, alone: first ? Plan.layout(out, { section: out.sections[0].id }) : null, name, pieces: Plan.nameParts(q.pattern),
     match: Ask.match(out.items, q.files), starts: q.files.map((f) => (f.pages.length ? Ask.starts(f, out.items) : [])), divide: q.files.map((f) => (f.pages.length && out.items.length ? Ask.divide(f, out.items, true) : null)),
     parts: Plan.parts(lay.pages, q.weights, q.limit), checks: Plan.checks(out, result), index: Give.index(out, sets), note: Give.note(out, result, found),
-    labelled: Plan.labelled(out).map((s) => s.id), search: search({ job: out, yourName: q.typed }, Plan),
+    labelled: Plan.labelled(out).map((s) => s.id), tags: Object.fromEntries(Plan.tagsOf(out)), search: search({ job: out, yourName: q.typed, finals: sets.map((s) => ({ name: s.name, report: { layout: s.pages } })) }, Plan),
   };
 }
 

@@ -207,7 +207,7 @@ def build_files(job, docs, name, tell):
     anonymous = any(r['kind'] == 'anonymous' for r in job['rules'])
     title, marks = '' if anonymous else name['name'].removesuffix('.pdf').replace('_', ' '), job['marks']['numbers']
     filled = [s for s in job['sections'] if s['pages']]
-    if job['split'] == 'sections' and len(filled) > 1:
+    if job['split'] == 'sections':
         used, finals = set(), []
         for s in filled:
             data, report = build.build(docs, job, {'section': s['id']}, s['title'], tell)
@@ -245,13 +245,14 @@ def unique(name, used):
     return out
 
 
-def search_name(job, typed):
+def search_name(job, typed, finals):
     """Work that is marked blind: which pages still carry the name, how many are pictures that cannot be
     read, and whether the name is in something this tool adds."""
     if not typed or not any(r['kind'] == 'anonymous' for r in job['rules']):
         return {'nameHits': None, 'unread': 0}
     named, marks = names(typed), job['marks']
-    facts = [(n, plan.facts_of(job, p)) for n, p in enumerate(plan.layout(job)['pages'], marks['numbers']['start']) if p['kind'] == 'page']
+    facts = [(f'page {n} of {f["name"]}' if len(finals) > 1 else n + marks['numbers']['start'] - 1, plan.facts_of(job, p))
+             for f in finals for n, p in enumerate(f['report']['layout'], 1) if p['kind'] == 'page']
     titled = next((s['title'] for s in job['sections'] if s['pages'] and named(s['title'])), '') if marks['bookmarks'] or marks['contents'] or marks['titles'] else ''
     own = 'the line printed on every page' if marks['header']['on'] and named(marks['header']['text']) else f'the document name "{titled}"' if titled else ''
     return {'nameHits': [n for n, f in facts if named(words_on(f))], 'unread': sum(1 for _, f in facts if f['scan'] or f['picture']), 'nameOwn': own}
@@ -265,7 +266,7 @@ def measure(pack, name):
         'files': [{'name': f['name'], 'bytes': len(f['data']), 'pages': f['report']['pages'], 'sizes': f['report']['sizes']} for f in pack.finals],
         'found': {k: v for r in reports for k, v in r['found'].items()}, 'missing': [m for m in name['missing'] if job['split'] != 'sections' or m['field'] != 'title'], 'dpi': min(dpis, default=0),
         'lost': list(dict.fromkeys(c for r in reports for c in r['lost'])), 'inColour': any(r['inColour'] for r in reports),
-        'grey': job['size']['grey'] and not any(r['colourLeft'] for r in reports), 'mono': job['size']['mono'], **search_name(job, plan.full_name(job['fields'])),
+        'grey': job['size']['grey'] and not any(r['colourLeft'] for r in reports), 'mono': job['size']['mono'], **search_name(job, plan.full_name(job['fields']), pack.finals),
     }
     pack.checks = plan.checks(job, pack.result)
     limit, biggest = job['size']['limit'], max(len(f['data']) for f in pack.finals)

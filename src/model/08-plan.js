@@ -28,7 +28,7 @@ const Plan = (() => {
   function marksFrom(rules, old) {
     const has = (k) => rules.find((r) => r.kind === k && r.value), n = has('numbers'), h = has('header');
     const marks = {
-      numbers: { on: Boolean(n), pos: (n && n.corner) || 'bottom-centre', style: n && n.style ? 'of' : 'plain', start: 1 },
+      numbers: { on: Boolean(n), pos: (n && n.corner) || 'bottom-centre', style: (n && n.style) || 'plain', start: 1 },
       header: { on: Boolean(h), text: (h && h.given) || '', pos: n && n.corner === 'top-right' ? 'top-left' : 'top-right' },
       labels: { on: Boolean(has('labels')), word: '', kind: 'A', ...((has('labels') || {}).value || {}) },
       contents: Boolean(has('contents')), titles: Boolean(has('titles')), bookmarks: true, paper: (has('paper') || {}).value || 'keep', comments: 'keep',
@@ -78,14 +78,17 @@ const Plan = (() => {
         for (const [id, r] of runs) for (const x of r) if (x.item === i) pages.push(...pagesOf(files.find((f) => f.id === id), x.pages));
         // "Appendices" in three files are three appendices, each with its own label and bookmark.
         const each = list.length > 1 && it.n === 1 && Ask.typesIn(` ${Ask.plain(it.label)} `).appendix;
-        if (each) for (const f of list) job.sections.push({ id: `s${serial++}`, title: titleOf(f), item: i, pages: pages.filter((p) => p.file === f.id) });
-        else job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
+        if (each) {
+          for (const f of list) job.sections.push({ id: `s${serial++}`, title: titleOf(f), item: i, pages: pages.filter((p) => p.file === f.id) });
+          const rest = pages.filter((p) => !list.some((f) => f.id === p.file));       // an appendix found inside a longer file
+          if (rest.length) job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages: rest });
+        } else job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
       });
       for (const [id, r] of runs) {
         const f = files.find((x) => x.id === id), say = r.filter((x) => x.item !== undefined).map((x) => `${Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1)} as ${items[x.item].label}`);
         said.unshift({ kind: 'split', file: id, says: `${f.name} holds several documents, so it has been divided: ${Core.listOf(say)}.` });
         for (const x of r) if (x.item === undefined) {
-const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1);
+          const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1);
           said.push({ kind: 'spare', file: id, says: `P${where.slice(1)} of ${f.name} ${many ? 'match' : 'matches'} nothing they asked for, so ${many ? 'they are' : 'it is'} set aside.` });
           pagesOf(f, x.pages).forEach((p) => job.aside.push({ ...p, why: 'spare' }));
         }
@@ -166,10 +169,10 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     const mark = (size) => stamps(marks, size, marks.numbers.style === 'each' ? (inside ? `${short}${inside}` : '') : numberText(marks, start + pages.length, total), header);
     for (let i = 0; i < contentsPages; i++) pages.push({ kind: 'contents', section: null, size: paper.slice(), stamps: mark(paper), links: [] });
     const rows = [];
-    const all = job.sections.filter((s) => s.pages.length), named = marks.labels.on ? labelled(job) : [];
+    const all = job.sections.filter((s) => s.pages.length), tags = marks.labels.on ? tagsOf(job) : new Map();
     sections.forEach((s) => {
-      const i = all.indexOf(s), n = named.indexOf(s), first = pages.length, tag = n >= 0 ? labelText(marks, n) : '';
-      short = n >= 0 ? letter(marks, n) : `${i + 1}.`; inside = 0;
+      const i = all.indexOf(s), mine = tags.get(s.id), first = pages.length, tag = mine ? labelText(marks, mine) : '';
+      short = mine || `${i + 1}.`; inside = 0;
       if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, tag || `${i + 1}`, s.title)], links: [] });
       for (const p of s.pages) {
         inside++;
@@ -180,7 +183,7 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
         if (opens && tag) page.stamps.push(labelStamp(marks, at.size, tag));
         pages.push(page);
       }
-      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: n >= 0 ? letter(marks, n) : marks.labels.on ? '' : `${i + 1}` });
+      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: mine || (marks.labels.on ? '' : `${i + 1}`) });
       outline.push({ title: tag ? `${tag}: ${s.title}` : s.title, page: first, files: [...new Set(s.pages.filter((p) => p.file).map((p) => p.file))] });
     });
     if (wants) rows.forEach((row, i) => {
@@ -194,17 +197,25 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
   }
 
   // "Appendices lettered A, B, C" does not mean the cover sheet. `plain` on a section is the
-  // person's own choice; without one, label the appendices if the request names them, and
-  // otherwise everything but cover sheets and the work itself.
+  // person's own choice; without one, label what the request gave a letter ("Appendix B:
+  // transcript"), or the appendices if it names them, and otherwise everything but cover
+  // sheets and the work itself.
   function labelled(job) {
     const list = job.sections.filter((s) => s.pages.length), kinds = list.map((s) => Object.keys(Ask.typesIn(` ${Ask.plain(s.title)} `)));
-    const from = job.marks.labels.word === 'Appendix' || job.marks.labels.word === 'Annex' ? kinds.findIndex((k) => k.includes('appendix')) : -1;
-    return list.filter((s, i) => (s.plain !== undefined ? !s.plain : from >= 0 ? i >= from : !kinds[i].includes('cover-sheet') && !(kinds[i].includes('report') && list.length > 1)));
+    const behind = /^(?:Appendix|Annex)$/.test(job.marks.labels.word), from = behind ? kinds.findIndex((k) => k.includes('appendix')) : -1, given = (s) => (job.items[s.item] || {}).mark, some = job.items.some((i) => i.mark);
+    return list.filter((s, i) => (s.plain !== undefined ? !s.plain : some ? given(s) : from >= 0 ? i >= from : !kinds[i].includes('cover-sheet') && !(behind && kinds[i].includes('report') && list.length > 1)));
   }
 
   // "Appendix B" in a free top corner of the page a document opens on.
   const letter = (marks, i) => (marks.labels.kind === 'A' ? (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26)) : `${i + 1}`);
-  const labelText = (marks, i) => `${marks.labels.word} ${letter(marks, i)}`.trim();
+  const labelText = (marks, tag) => `${marks.labels.word} ${tag}`.trim();
+  // The letter each labelled document carries: the one they gave it, or the next one free.
+  function tagsOf(job) {
+    const named = labelled(job), given = new Map(named.map((s) => [s.id, (job.items[s.item] || {}).mark])), taken = new Set(given.values()), out = new Map();
+    let n = 0;
+    for (const s of named) { let t = given.get(s.id); if (!t) { do t = letter(job.marks, n++); while (taken.has(t)); } out.set(s.id, t); }
+    return out;
+  }
   function labelStamp(marks, [W, H], text) {
     const taken = [marks.numbers.on ? marks.numbers.pos : '', marks.header.on && marks.header.text.trim() ? marks.header.pos : ''], pos = ['top-right', 'top-left', 'top-centre'].find((p) => !taken.includes(p));
     return { text, bold: true, size: 12, x: pos === 'top-left' ? 36 : pos === 'top-right' ? r2(W - 36) : r2(W / 2), y: r2(H - 26), align: pos.slice(4) };
@@ -293,18 +304,19 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
       } else if (r.kind === 'numbers') {
         const moved = r.value && r.corner && marks.numbers.on && marks.numbers.pos !== r.corner, ok = r.value === marks.numbers.on && !moved, last = marks.numbers.start + total - 1;
         put(r, ok ? 'met' : 'broken', moved ? `${marks.numbers.pos.replace('-', ' ')}` : r.value ? (ok ? (apart ? 'each file' : `${marks.numbers.start} to ${last}`) : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `${apart ? `Each file is numbered from ${marks.numbers.start}` : marks.numbers.style === 'each' ? 'Each document is numbered on its own' : `Numbered ${marks.numbers.start} to ${last}`}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : moved ? `The numbers are ${marks.numbers.pos.replace('-', ' ')}. They asked for ${r.corner.replace('-', ' ')}.` : 'Page numbers are switched the other way from what they asked.', 'marks');
-      } else if (apart && (r.kind === 'contents' || r.kind === 'titles')) put(r, 'broken', 'separate files', `Separate files have no ${r.kind === 'contents' ? 'contents page' : 'title sheets'}. Choose one PDF under Hand in to get ${r.kind === 'contents' ? 'it' : 'them'}.`, 'give');
-      else if (r.kind === 'labels') { const n = labelled(job).length; put(r, marks.labels.on && n ? 'met' : 'broken', marks.labels.on && n ? (n > 1 ? `${labelText(marks, 0)} to ${letter(marks, n - 1)}` : labelText(marks, 0)) : 'not labelled', marks.labels.on && n ? `${Core.listOf(labelled(job).slice(0, 8).map((s, i) => `${s.title} is ${labelText(marks, i)}`))}.` : marks.labels.on ? 'No document has been picked to carry a label. Pick them under Numbers.' : 'Labels are switched off under Numbers.', 'marks'); }
-      else if (r.kind === 'itempages') { const s = job.sections.find((x) => x.item === r.item), n = s ? s.pages.length : 0, ok = n <= r.value; put(r, ok ? 'met' : 'broken', Core.plural(n, 'page'), ok ? `${job.items[r.item].label} is ${Core.plural(n, 'page')}.` : `${job.items[r.item].label} is ${n} pages and they will take ${r.value}.`, 'pages'); }
+      } else if (job.split === 'sections' && (r.kind === 'contents' || r.kind === 'titles')) put(r, 'broken', 'separate files', `Separate files have no ${r.kind === 'contents' ? 'contents page' : 'title sheets'}. Choose one PDF under Hand in to get ${r.kind === 'contents' ? 'it' : 'them'}.`, 'give');
+      else if (r.kind === 'labels') { const named = tagsOf(job), all = [...named.values()], n = all.length, first = labelText(marks, all[0]); put(r, marks.labels.on && n ? 'met' : 'broken', marks.labels.on && n ? (n > 1 ? `${first} to ${all[n - 1]}` : first) : 'not labelled', marks.labels.on && n ? `${Core.listOf(labelled(job).slice(0, 8).map((s) => `${s.title} is ${labelText(marks, named.get(s.id))}`))}.` : marks.labels.on ? 'No document has been picked to carry a label. Pick them under Numbers.' : 'Labels are switched off under Numbers.', 'marks'); }
+      else if (r.kind === 'order') { const run = job.sections.filter((s) => s.pages.length && s.item !== null).map((s) => s.item), k = run.findIndex((x, i) => i && x < run[i - 1]); put(r, k < 0 ? 'met' : 'broken', k < 0 ? 'in order' : 'out of order', k < 0 ? 'The documents are in the order they gave.' : `They asked for ${job.items[run[k]].label} before ${job.items[run[k - 1]].label}.`, 'pages'); }
+      else if (r.kind === 'itempages') { const n = job.sections.reduce((k, s) => k + (s.item === r.item ? s.pages.length : 0), 0), ok = n <= r.value; put(r, ok ? 'met' : 'broken', Core.plural(n, 'page'), ok ? `${job.items[r.item].label} is ${Core.plural(n, 'page')}.` : `${job.items[r.item].label} is ${n} pages and they will take ${r.value}.`, 'pages'); }
       else if (r.kind === 'contents') put(r, marks.contents ? 'met' : 'broken', marks.contents ? 'page 1' : 'none', marks.contents ? 'A contents page comes first, and its lines are links.' : 'There is no contents page. Switch it on under Numbers.', 'marks');
       else if (r.kind === 'bookmarks') put(r, marks.bookmarks ? 'met' : 'broken', marks.bookmarks ? Core.plural(job.sections.filter(pagesIn).length, 'bookmark') : 'none', marks.bookmarks ? 'Each document has a bookmark.' : 'Bookmarks are switched off.', 'marks');
       else if (r.kind === 'titles') put(r, marks.titles ? 'met' : 'broken', marks.titles ? 'added' : 'none', marks.titles ? 'A title sheet comes before each document.' : 'Title sheets are switched off.', 'marks');
       else if (r.kind === 'header') { const text = marks.header.text.trim(), odd = (result.lost || []).filter((c) => text.includes(c)), ok = marks.header.on && text && !odd.length; put(r, ok ? 'met' : 'broken', ok ? text : odd.length ? 'cannot print it' : 'fill it in', odd.length && marks.header.on ? `The tool has no typeface for ${Core.listOf(odd.slice(0, 5))}, so this line would print with question marks.` : ok ? `"${text}" is printed on every page.` : `Type your ${r.value} under Numbers and it goes on every page.`, 'marks'); }
       else if (r.kind === 'anonymous') {
-        const hits = result.nameHits;
+        const hits = result.nameHits, where = hits && hits.length ? (typeof hits[0] === 'string' ? Core.listOf(hits) : `${hits.length === 1 ? 'page' : 'pages'} ${Core.listOf(hits.map(String))}`) : '';
         if (hits === null) put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give');
-        else if (result.nameOwn) put(r, 'broken', 'in your labels', `Your name is in ${result.nameOwn}, which goes into the file. Change it and it is gone.`, 'marks');
-        else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on ${hits.length === 1 ? 'page' : 'pages'} ${Core.listOf(hits.map(String))}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
+        else if (result.nameOwn) put(r, 'broken', 'in your labels', hits.length ? `Your name is in ${result.nameOwn}, and on ${where}.` : `Your name is in ${result.nameOwn}, which goes into the file. Change it and it is gone.`, 'marks');
+        else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on ${where}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
       } else if (r.kind === 'open') put(r, 'met', 'no password', 'The finished file opens without a password.', 'give');
       else if (r.kind === 'grey') put(r, result.grey && !result.inColour ? 'met' : 'you', result.grey && !result.inColour ? 'no colour' : result.grey ? 'some coloured print' : 'has colour', result.grey && result.inColour ? 'Every picture is in greys, but some typed words or drawings are in colour and stay that way. Print it in greys to a new PDF if that matters.' : result.grey ? 'Every picture is stored in greys.' : 'Some pages still have colour in them. Choose greys under Size.', 'size');
       else if (r.kind === 'colour') put(r, result.mono || job.size.grey ? 'broken' : 'met', result.mono ? 'black and white' : job.size.grey ? 'no colour' : 'colour kept', result.mono || job.size.grey ? `Scans are being made ${result.mono ? 'black and white' : 'grey'}. Switch that off under Size.` : 'Pages scanned in colour stay in colour.', 'size');
@@ -349,5 +361,5 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     return out;
   }
 
-  return { start, sort, layout, labelled, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
+  return { start, sort, layout, labelled, tagsOf, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
 })();

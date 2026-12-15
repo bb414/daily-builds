@@ -42,7 +42,7 @@ def marks_from(rules, old=None):
         return next((r for r in rules if r['kind'] == kind and r['value']), None)
     n, h, paper, labels = has('numbers'), has('header'), has('paper'), has('labels')
     marks = {
-        'numbers': {'on': bool(n), 'pos': (n and n['corner']) or 'bottom-centre', 'style': 'of' if n and n['style'] else 'plain', 'start': 1},
+        'numbers': {'on': bool(n), 'pos': (n and n['corner']) or 'bottom-centre', 'style': (n and n['style']) or 'plain', 'start': 1},
         'header': {'on': bool(h), 'text': (h or {}).get('given', ''), 'pos': 'top-left' if n and n['corner'] == 'top-right' else 'top-right'},
         'labels': {'on': bool(labels), 'word': '', 'kind': 'A', **(labels['value'] if labels else {})},
         'contents': bool(has('contents')), 'titles': bool(has('titles')), 'bookmarks': True, 'paper': paper['value'] if paper else 'keep', 'comments': 'keep',
@@ -107,7 +107,9 @@ def sort(job):
             pages = [p for f in own for p in pages_of(f)] + [p for f, r in runs for x in r if x.get('item') == i for p in pages_of(f, x['pages'])]
             # "Appendices" in three files are three appendices, each with its own label and bookmark.
             each = len(own) > 1 and it['n'] == 1 and 'appendix' in kinds_in(it['label'])
-            for title, mine in [(title_of(f), [p for p in pages if p['file'] == f['id']]) for f in own] if each else [(it['label'], pages)]:
+            apart = [(title_of(f), [p for p in pages if p['file'] == f['id']]) for f in own] if each else []
+            rest = [p for p in pages if not each or p['file'] not in m['items'][i]]        # each: an appendix found inside a longer file
+            for title, mine in apart + ([(it['label'], rest)] if rest or not each else []):
                 job['sections'].append({'id': f's{len(job["sections"]) + 1}', 'title': title, 'item': i, 'pages': mine})
         for f, r in runs:
             places = [(page_range(x['pages'][0] + 1, x['pages'][-1] + 1), x) for x in r]
@@ -220,7 +222,7 @@ def layout(job, only=None):
     if header:
         need[marks['header']['pos'].split('-')[0]] = BAND
 
-    each, named, short, inside = marks['numbers']['style'] == 'each', labelled(job) if marks['labels']['on'] else [], '', 0
+    each, named, short, inside = marks['numbers']['style'] == 'each', tags_of(job) if marks['labels']['on'] else {}, '', 0
 
     def mark(size):                                         # each: every document is numbered on its own
         return stamps(marks, size, (f'{short}{inside}' if inside else '') if each else number_text(marks, first_number + len(pages), total), header)
@@ -231,8 +233,8 @@ def layout(job, only=None):
         sheet('contents', None)
     filled = [s for s in job['sections'] if s['pages']]
     for s in sections:
-        i, n = filled.index(s), named.index(s) if s in named else None
-        first, tag, short, inside = len(pages), '' if n is None else label_text(marks, n), f'{i + 1}.' if n is None else letter(marks, n), 0
+        i, mine = filled.index(s), named.get(s['id'])
+        first, tag, short, inside = len(pages), label_text(marks, mine) if mine else '', mine or f'{i + 1}.', 0
         if titled:
             sheet('title', s['id'], title_sheet(paper, tag or f'{i + 1}', s['title']))
         for p in s['pages']:
@@ -263,14 +265,18 @@ def layout(job, only=None):
 
 def labelled(job):
     """The documents that carry a label. "Appendices lettered A, B, C" does not mean the cover sheet. `plain` on
-    a section is the person's own choice; without one, label the appendices if the request names them, and
-    otherwise everything but cover sheets and the work itself."""
+    a section is the person's own choice; without one, label what the request gave a letter ("Appendix B:
+    transcript"), or the appendices if it names them, and otherwise everything but cover sheets and the work
+    itself."""
     filled = [s for s in job['sections'] if s['pages']]
     kinds = [kinds_in(s['title']) for s in filled]
-    first = next((i for i, k in enumerate(kinds) if 'appendix' in k), None) if job['marks']['labels']['word'] in ('Appendix', 'Annex') else None
+    behind = job['marks']['labels']['word'] in ('Appendix', 'Annex')
+    first = next((i for i, k in enumerate(kinds) if 'appendix' in k), None) if behind else None
+
+    some = any(i.get('mark') for i in job['items'])
 
     def own(i):
-        return i >= first if first is not None else 'cover-sheet' not in kinds[i] and not ('report' in kinds[i] and len(filled) > 1)
+        return bool(given_mark(job, filled[i])) if some else i >= first if first is not None else 'cover-sheet' not in kinds[i] and not (behind and 'report' in kinds[i] and len(filled) > 1)
     return [s for i, s in enumerate(filled) if (own(i) if s.get('plain') is None else not s['plain'])]
 
 
@@ -280,8 +286,24 @@ def letter(marks, i):
     return (chr(64 + i // 26) if i > 25 else '') + chr(65 + i % 26)
 
 
-def label_text(marks, i):
-    return trim(f'{marks["labels"]["word"]} {letter(marks, i)}')
+def label_text(marks, tag):
+    return trim(f'{marks["labels"]["word"]} {tag}')
+
+
+def given_mark(job, section):
+    return None if section['item'] is None else job['items'][section['item']].get('mark')
+
+
+def tags_of(job):
+    """The letter each labelled document carries: the one they gave it, or the next one free."""
+    named, out, n = labelled(job), {}, 0
+    taken = {given_mark(job, s) for s in named}
+    for s in named:
+        tag = given_mark(job, s)
+        while not tag or (tag in taken and not given_mark(job, s)):
+            tag, n = letter(job['marks'], n), n + 1
+        out[s['id']] = tag
+    return out
 
 
 def label_stamp(marks, size, text):
@@ -445,16 +467,23 @@ def checks(job, result):
             else:
                 how = f'Each file is numbered from {n}' if apart else 'Each document is numbered on its own' if marks['numbers']['style'] == 'each' else f'Numbered {span}'
                 put(r, 'met', 'each file' if apart else span, f'{how}, {at}.', 'marks')
-        elif apart and kind in ('contents', 'titles'):
+        elif job['split'] == 'sections' and kind in ('contents', 'titles'):
             what, it = ('contents page', 'it') if kind == 'contents' else ('title sheets', 'them')
             put(r, 'broken', 'separate files', f'Separate files have no {what}. Choose one PDF under Hand in to get {it}.', 'give')
         elif kind == 'labels':
-            first, named = label_text(marks, 0), labelled(job)
-            each = list_of(f'{s["title"]} is {label_text(marks, i)}' for i, s in enumerate(named[:8]))
-            switch(r, marks['labels']['on'] and named, f'{first} to {letter(marks, len(named) - 1)}' if len(named) > 1 else first, f'{each}.', 'not labelled',
+            tags, named = tags_of(job), labelled(job)
+            run = list(tags.values())
+            first = label_text(marks, run[0]) if run else ''
+            each = list_of(f'{s["title"]} is {label_text(marks, tags[s["id"]])}' for s in named[:8])
+            switch(r, marks['labels']['on'] and named, f'{first} to {run[-1]}' if len(named) > 1 else first, f'{each}.', 'not labelled',
                    'No document has been picked to carry a label. Pick them under Numbers.' if marks['labels']['on'] else 'Labels are switched off under Numbers.')
+        elif kind == 'order':
+            run = [s['item'] for s in used if s['item'] is not None]
+            wrong = next(((b, a) for a, b in zip(run, run[1:]) if b < a), None)
+            put(r, 'broken' if wrong else 'met', 'out of order' if wrong else 'in order',
+                'They asked for {} before {}.'.format(*(job['items'][i]['label'] for i in wrong)) if wrong else 'The documents are in the order they gave.', 'pages')
         elif kind == 'itempages':
-            n, label = next((len(s['pages']) for s in job['sections'] if s['item'] == r['item']), 0), job['items'][r['item']]['label']
+            n, label = len(pages_for(job, r['item'])), job['items'][r['item']]['label']
             put(r, 'met' if n <= want else 'broken', plural(n, 'page'), f'{label} is {plural(n, "page")}.' if n <= want else f'{label} is {n} pages and they will take {want}.', 'pages')
         elif kind == 'contents':
             switch(r, marks['contents'], 'page 1', 'A contents page comes first, and its lines are links.', 'none', 'There is no contents page. Switch it on under Numbers.')
@@ -469,12 +498,13 @@ def checks(job, result):
                    f'The tool has no typeface for {list_of(odd[:5])}, so this line would print with question marks.' if odd and on else f'Type your {want} under Numbers and it goes on every page.')
         elif kind == 'anonymous':
             hits, unread = result.get('nameHits'), result.get('unread')
+            where = '' if not hits else list_of(hits) if isinstance(hits[0], str) else pages_named(hits)
             if hits is None:
                 put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give')
             elif result.get('nameOwn'):
-                put(r, 'broken', 'in your labels', f'Your name is in {result["nameOwn"]}, which goes into the file. Change it and it is gone.', 'marks')
+                put(r, 'broken', 'in your labels', f'Your name is in {result["nameOwn"]}, and on {where}.' if hits else f'Your name is in {result["nameOwn"]}, which goes into the file. Change it and it is gone.', 'marks')
             elif hits:
-                put(r, 'broken', f'on {plural(len(hits), "page")}', f'Your name is on {pages_named(hits)}.', 'pages')
+                put(r, 'broken', f'on {plural(len(hits), "page")}', f'Your name is on {where}.', 'pages')
             elif unread:
                 put(r, 'you', 'check scans', f'Your name is not in any text it can read, but {plural(unread, "page is a picture", "pages are pictures")}, so look at those yourself.', 'pages')
             else:

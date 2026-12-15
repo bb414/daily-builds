@@ -215,7 +215,7 @@ def text_pdf(text, notes):
     out, face, sheets, y = Builder(), faces()['text'], [''], H - top
     face.clean(text)
     some = ' '.join(list(face.lost)[:4])
-    if face.lost_count * 3 > len(js(r'\s+').sub('', units(text))) * 0.4:      # the app counts a letter each time it is measured or drawn
+    if sum(map(text.count, face.lost)) > len(js(r'\s+').sub('', units(text))) * 0.4:
         raise Problem('letters', f'This is written in letters the tool has no typeface for (such as {some}), so it would come out as question marks. Save it as a PDF from the program it was written in, and add that.')
     if some:
         notes.append(f'It uses some letters the tool has no typeface for (such as {some}), which show as question marks. If they matter, save it as a PDF from the program it was written in and use that.')

@@ -306,9 +306,10 @@ const Setter = (() => {
     const pages = sheets.map(({ s, xo }) => new Map([['Type', N('Page')], ['MediaBox', [0, 0, W, H]], ['Resources', new Map([['Font', fonts], ...(xo.size ? [['XObject', xo]] : [])])], ['Contents', out.add(out.packed(Core.bin(s.join('\n')), new Map()))]]));
     fonts.set('T', f.text.embed(out)); fonts.set('B', f.bold.embed(out));
     const letters = blocks.reduce((n, b) => n + b.runs.reduce((k, r) => k + r.text.replace(/\s/g, '').length, 0), 0), gone = new Set([...f.text.lost, ...f.bold.lost]), notes = [];
+    const unprinted = blocks.reduce((n, b) => n + b.runs.reduce((k, r) => k + Array.from(r.text).filter((c) => gone.has(c)).length, 0), 0);
     if (gone.size) {
       const some = [...gone].slice(0, 4).join(' ');
-      if (f.text.lostCount + f.bold.lostCount > letters * 0.4) throw new PdfProblem('letters', `This is written in letters the tool has no typeface for (such as ${some}), so it would come out as question marks. Save it as a PDF from the program it was written in, and add that.`);
+      if (unprinted > letters * 0.4) throw new PdfProblem('letters', `This is written in letters the tool has no typeface for (such as ${some}), so it would come out as question marks. Save it as a PDF from the program it was written in, and add that.`);
       notes.push(`It uses some letters the tool has no typeface for (such as ${some}), which show as question marks. If they matter, save it as a PDF from the program it was written in and use that.`);
     }
     return { pdf: BringIn.finish(out, pages), notes, pictures: missed };

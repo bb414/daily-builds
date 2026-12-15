@@ -74,7 +74,7 @@ class App(unittest.TestCase):
 
     def test_the_first_screen_shows_the_finished_sample(self):
         page = self.ready()
-        self.assertEqual(page.inner_text('#n-ask'), '11 of 11 met')
+        self.assertEqual(page.inner_text('#n-ask'), '12 of 12 met')
         self.assertIn('Everything highlighted is met', page.inner_text('#verdict'))
         self.assertEqual(page.locator('#strip figure').count(), 8)
         self.assertIn('the only gap', page.inner_text('#files'))
@@ -226,6 +226,91 @@ class App(unittest.TestCase):
         self.assertEqual([n.input_value() for n in page.locator('.g-name').all()], ['CV', 'Utility bill', 'Passport'])
         self.assertEqual([page.locator(f'[data-lane="s{i}"] .tile').count() for i in (1, 2, 3)], [2, 0, 1])
         self.assertEqual(page.locator('[data-tile="s1:1"] .paper').get_attribute('data-turn'), '90')
+
+    def ask_again(self, page, ask):
+        page.click('[data-go=ask]')
+        page.click('[data-do=edit-ask]')
+        page.fill('#ask-text', ask)
+        page.click('#ask-read')
+        self.settle(page)
+        page.click('[data-go=pages]')
+
+    def test_what_was_left_out_or_cut_stays_so_when_the_request_changes(self):
+        page = self.ready()
+        self.own(page, 'We need: your CV, your English test certificate and your portfolio.', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'english-test-result.pdf', AWKWARD / 'Open book.jpg')
+        page.click('[data-go=pages]')
+        page.click('[data-tile="s1:0"]')
+        page.click('[data-act=out]')                         # half of the CV out by hand
+        page.click('[data-do=halve-all]')                    # the book cut down the middle, and one half out
+        page.click('[data-tile="s3:0"]')
+        page.click('[data-act=out]')
+        self.settle(page)
+        lanes = lambda: {n.input_value(): page.locator(f'[data-lane="{n.get_attribute("data-rename")}"] .tile').count() for n in page.locator('.g-name').all()}
+        out = page.locator('[data-lane="aside"] .tile').count()
+        self.assertEqual(lanes(), {'CV': 1, 'English test certificate': 1, 'Portfolio': 1})
+        self.ask_again(page, 'We need: your CV, your portfolio and your English language certificate.')
+        self.assertEqual(lanes(), {'CV': 1, 'Portfolio': 1, 'English language certificate': 1})
+        self.assertEqual([n.input_value() for n in page.locator('.g-name').all()], ['CV', 'Portfolio', 'English language certificate'])
+        self.assertEqual(page.locator('[data-lane="aside"] .tile').count(), out)
+        self.ask_again(page, 'One PDF under 2 MB.')          # nothing listed any more: leave the pages as they are
+        self.assertEqual(sum(lanes().values()), 3)
+
+    def test_the_keyboard_keeps_its_place(self):
+        page = self.ready()
+        self.own(page, 'One PDF', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'english-test-result.pdf')
+        focus = lambda: page.evaluate("document.activeElement.dataset.tile || document.activeElement.dataset.act || document.activeElement.dataset.remove || document.activeElement.tagName")
+        page.click('[data-go=pages]')
+        page.focus('[data-tile="s1:0"]')
+        page.keyboard.press('Space')
+        page.focus('[data-act=right]')
+        page.keyboard.press('Enter')
+        self.assertEqual(focus(), 'right')
+        page.focus('#actions summary')
+        page.keyboard.press('Enter')
+        page.keyboard.press('Escape')                        # closes the menu and nothing else
+        self.assertEqual(page.locator('#actions details[open]').count(), 0)
+        self.assertTrue(page.is_visible('#actions'))
+        page.click('#actions summary')
+        page.click('[data-act=look]')
+        page.click('#zoom-close')
+        page.wait_for_timeout(100)
+        self.assertEqual(focus(), 's1:0')
+        page.keyboard.press('Delete')
+        self.assertEqual(focus(), 's1:0')
+        self.settle(page)
+        page.click('[data-go=ask]')
+        page.focus('[data-remove] >> nth=0')
+        page.keyboard.press('Enter')
+        self.assertEqual(focus(), 'f8')
+
+    def test_a_note_you_wrote_is_kept_and_forgetting_forgets(self):
+        page = self.ready()
+        self.own(page, 'One PDF called Surname_CV.pdf. Do not include your name.', SAMPLES / 'Malinova_CV_final_v3.pdf')
+        page.click('[data-go=give]')
+        page.fill('#note', 'Dear Ann, as promised.')
+        page.fill('#f-surname', 'Malinová')
+        self.settle(page)
+        self.assertEqual(page.input_value('#note'), 'Dear Ann, as promised.')
+        self.assertIn('Malinov', page.evaluate("localStorage.getItem('one-pdf-please')"))
+        page.click('[data-do=fresh-note]')
+        self.assertIn('Please find', page.input_value('#note'))
+        page.click('[data-go=ask]')
+        page.click('[data-do=edit-ask]')
+        page.click('[data-do=forget]')
+        page.click('#ask-cancel')
+        page.click('[data-go=give]')
+        self.assertEqual(page.input_value('#f-surname'), '')
+        page.fill('#f-surname', 'Again')
+        self.settle(page)
+        self.assertIsNone(page.evaluate("localStorage.getItem('one-pdf-please')"))
+
+    def test_separate_files_say_which_one_has_your_name(self):
+        page = self.ready()
+        self.own(page, 'Separate PDFs. Do not include your name anywhere.', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'IMG_5521.JPG')
+        page.click('[data-go=give]')
+        page.fill('#f-you', 'Tereza Malinová')
+        self.settle(page)
+        self.assertIn('Your name is on page 1 of Malinova CV final v3.pdf', page.inner_text('.checks'))
 
     def test_removing_a_file_can_be_undone(self):
         page = self.ready()

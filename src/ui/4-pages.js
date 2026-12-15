@@ -56,7 +56,7 @@ const chosen = () => [...app.picked].map(at).filter((x) => x.page);
 const inOrder = () => { const order = new Map([...app.job.sections.map((s, i) => [s.id, i]), ['aside', 999]]); return chosen().sort((a, b) => order.get(a.where) - order.get(b.where) || a.k - b.k); };
 
 function paintActions() {
-  const bar = $('actions'), n = chosen().length, inView = app.view === 'pages';
+  const bar = $('actions'), n = chosen().length, inView = app.view === 'pages', held = bar.contains(document.activeElement) ? document.activeElement.dataset.act || document.activeElement.id : '';
   bar.hidden = !(n && inView);
   document.body.classList.toggle('has-actions', Boolean(n && inView));
   if (bar.hidden) return;
@@ -64,15 +64,22 @@ function paintActions() {
   bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back" class="roomy">Earlier</button><button type="button" data-act="on" class="roomy">Later</button>'}
     <label class="sr" for="move-to">Move to</label><select id="move-to"><option value="">${onlyOut ? 'Put back in' : 'Move to'}</option>${app.job.sections.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.title)}</option>`).join('')}<option value="new">A new document</option></select>
     ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="back" class="tight">Move earlier</button><button type="button" data-act="on" class="tight">Move later</button><button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
+  if (held) { const b = [...bar.querySelectorAll('[data-act], #move-to')].find((x) => (x.dataset.act === held || x.id === held) && x.offsetWidth) || bar.querySelector('summary'); b.focus({ preventScroll: true }); }
+}
+// After something is done to pages, the keyboard carries on from where they were.
+function land(where, k) {
+  const all = document.querySelectorAll(`[data-lane="${where}"] [data-tile]`), el = all[Math.min(k, all.length - 1)] || document.querySelector('[data-tile]');
+  if (el) el.focus({ preventScroll: true });
 }
 
 function act(what, value) {
   const picks = inOrder(), n = picks.length, pages = picks.map((x) => x.page);
-  if (what === 'none') { app.picked.clear(); paintPages(); return; }
+  const home = picks[0] && [picks[0].where, picks[0].k];
+  if (what === 'none') { app.picked.clear(); paintPages(); if (home) land(...home); return; }
   if (!n) return;
-  if (what === 'look') { look(pages[0]); return; }
+  if (what === 'look') { app.looked = home; look(pages[0]); return; }
   if (what === 'left' || what === 'right') { const by = what === 'left' ? 270 : 90; change(`${Core.plural(n, 'page')} turned ${what}.`, () => pages.forEach((p) => { p.turn = ((p.turn || 0) + by) % 360; }), { quiet: true }); return; }
-  if (what === 'out') { lift(picks); change(`${Core.plural(n, 'page')} left out.`, (job) => { for (const s of job.sections) s.pages = s.pages.filter((p) => !pages.includes(p)); job.aside.push(...pages.filter((p) => p.file !== null).map((p) => ({ ...p, why: 'hand' }))); }); return; }
+  if (what === 'out') { lift(picks); change(`${Core.plural(n, 'page')} left out.`, (job) => { for (const s of job.sections) s.pages = s.pages.filter((p) => !pages.includes(p)); job.aside.push(...pages.filter((p) => p.file !== null).map((p) => ({ ...p, why: 'hand' }))); }); land(...home); return; }
   if (what === 'back' || what === 'on') {
     const { list, where } = picks[0];
     if (picks.some((x) => x.where !== where)) { toast('Choose pages from one document to move them along.'); return; }
@@ -81,9 +88,9 @@ function act(what, value) {
     change('', () => { const rest = list.filter((p) => !pages.includes(p)), to = what === 'back' ? Math.max(0, first - 1) : Math.min(rest.length, first + 1); rest.splice(to, 0, ...pages); list.splice(0, list.length, ...rest); app.picked = new Set(pages.map((p) => `${where}:${list.indexOf(p)}`)); }, { quiet: true });
     return;
   }
-  if (what === 'twice') { change(`${Core.plural(n, 'page')} put in twice.`, () => { for (const x of picks.slice().reverse()) if (x.where !== 'aside') x.list.splice(x.k + 1, 0, { ...x.page }); app.picked.clear(); }); return; }
-  if (what === 'blank') { change('Blank page added.', () => { const x = picks[n - 1]; x.list.splice(x.k + 1, 0, { file: null, index: 0, turn: 0 }); app.picked.clear(); }); return; }
-  if (what === 'halve') { halve(pages); return; }
+  if (what === 'twice') { change(`${Core.plural(n, 'page')} put in twice.`, () => { for (const x of picks.slice().reverse()) if (x.where !== 'aside') x.list.splice(x.k + 1, 0, { ...x.page }); app.picked.clear(); }); land(...home); return; }
+  if (what === 'blank') { change('Blank page added.', () => { const x = picks[n - 1]; x.list.splice(x.k + 1, 0, { file: null, index: 0, turn: 0 }); app.picked.clear(); }); land(home[0], picks[n - 1].k + 1); return; }
+  if (what === 'halve') { halve(pages); land(...home); return; }
   if (what === 'trim') {
     const can = pages.filter((p) => p.file && inkOf(p));
     if (!can.length) { toast('Trimming works on scans and photos of paper. These pages are typed, so there are no edges to take off.'); return; }
@@ -91,7 +98,7 @@ function act(what, value) {
   }
   if (what === 'uncut') { change('Back to whole pages.', () => pages.forEach((p) => { delete p.crop; }), { quiet: true }); return; }
   if (what === 'split') { const x = picks[0]; splitAt(x.where, x.k); return; }
-  if (what === 'move' && value) moveTo(pages, value, -1);
+  if (what === 'move' && value) { moveTo(pages, value, -1); const to = value === 'new' ? app.job.sections[app.job.sections.length - 1] : section(value); if (to) land(to.id, to.pages.length - n); }
 }
 const lift = () => { app.picked.clear(); };
 const inkOf = (p) => Plan.factsOf(app.job, p).ink;
