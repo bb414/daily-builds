@@ -6,14 +6,14 @@ function paintPages() {
   const n = job.sections.reduce((t, s) => t + s.pages.length, 0), out = job.aside.length;
   $('pages-says').innerHTML = n ? `${Core.plural(n, 'page')} going in${out ? `, ${out} left out` : ''}. Pick pages to turn, move or leave out; drag them to a new place.` : 'Nothing here yet. Add files and their pages are laid out here.';
   const checks = new Map((app.checks || []).filter((c) => c.kind === 'item').map((c) => [`${c.from}`, c]));
-  $('sections').innerHTML = job.sections.map((s, i) => {
+  redraw($('sections'), job.sections.map((s, i) => {
     const it = s.item !== null ? job.items[s.item] : null, c = it ? checks.get(`${it.from}`) : null;
     return `<section class="group" data-section="${s.id}"><div class="g-head"><span class="g-no">${i + 1}</span><div><label class="sr" for="t-${s.id}">Name of document ${i + 1}</label><input type="text" class="g-name" id="t-${s.id}" data-rename="${s.id}" value="${esc(s.title)}" spellcheck="false">
       <p class="g-says ${c ? c.state : ''}">${c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
       <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${canDivide(s) ? `<button type="button" data-do="divide" data-id="${s.id}">Divide where each document starts</button>` : ''}${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
       ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty. Move pages here.'}</button>${it ? offers(s.id) : ''}`}</div></section>`;
-  }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : '');
-  $('tray').innerHTML = out ? `<h3>Left out</h3><p>These pages stay out of the file. Nothing is deleted.</p><div class="lane" data-lane="aside">${job.aside.map((p, k) => tile(p, 'aside', k)).join('')}</div>` : '';
+  }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : ''));
+  redraw($('tray'), out ? `<h3>Left out</h3><p>These pages stay out of the file. Nothing is deleted.</p><div class="lane" data-lane="aside">${job.aside.map((p, k) => tile(p, 'aside', k)).join('')}</div>` : '');
   paintActions();
   watchTiles();
 }
@@ -40,7 +40,7 @@ const shortName = (n, page) => { const b = n.replace(/\.[^.]+$/, ''), room = pag
 
 // Page pictures are drawn as they come into sight.
 const watcher = 'IntersectionObserver' in window ? new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { watcher.unobserve(e.target); fillTile(e.target); } }, { rootMargin: '300px' }) : null;
-function watchTiles() { for (const el of document.querySelectorAll('.paper[data-pic]')) if (watcher) watcher.observe(el); else fillTile(el); }
+function watchTiles() { for (const el of document.querySelectorAll('.paper[data-pic]:empty')) if (watcher) watcher.observe(el); else fillTile(el); }
 async function fillTile(el) {
   const [file, index] = el.dataset.pic.split('/'), turn = Number(el.dataset.turn), [x0, y0, x1, y1] = (el.dataset.crop || '0,0,1,1').split(',').map(Number);
   try {
@@ -56,15 +56,14 @@ const chosen = () => [...app.picked].map(at).filter((x) => x.page);
 const inOrder = () => { const order = new Map([...app.job.sections.map((s, i) => [s.id, i]), ['aside', 999]]); return chosen().sort((a, b) => order.get(a.where) - order.get(b.where) || a.k - b.k); };
 
 function paintActions() {
-  const bar = $('actions'), n = chosen().length, inView = app.view === 'pages', held = bar.contains(document.activeElement) ? document.activeElement.dataset.act || document.activeElement.id : '';
+  const bar = $('actions'), n = chosen().length, inView = app.view === 'pages';
   bar.hidden = !(n && inView);
   document.body.classList.toggle('has-actions', Boolean(n && inView));
   if (bar.hidden) return;
   const onlyOut = chosen().every((x) => x.where === 'aside');
-  bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back" class="roomy">Earlier</button><button type="button" data-act="on" class="roomy">Later</button>'}
+  redraw(bar, `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back" class="roomy">Earlier</button><button type="button" data-act="on" class="roomy">Later</button>'}
     <label class="sr" for="move-to">Move to</label><select id="move-to"><option value="">${onlyOut ? 'Put back in' : 'Move to'}</option>${app.job.sections.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.title)}</option>`).join('')}<option value="new">A new document</option></select>
-    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="back" class="tight">Move earlier</button><button type="button" data-act="on" class="tight">Move later</button><button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
-  if (held) { const b = [...bar.querySelectorAll('[data-act], #move-to')].find((x) => (x.dataset.act === held || x.id === held) && x.offsetWidth) || bar.querySelector('summary'); b.focus({ preventScroll: true }); }
+    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="back" class="tight">Move earlier</button><button type="button" data-act="on" class="tight">Move later</button><button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`);
 }
 // After something is done to pages, the keyboard carries on from where they were.
 function land(where, k) {
@@ -77,7 +76,7 @@ function act(what, value) {
   const home = picks[0] && [picks[0].where, picks[0].k];
   if (what === 'none') { app.picked.clear(); paintPages(); if (home) land(...home); return; }
   if (!n) return;
-  if (what === 'look') { app.looked = home; look(pages[0]); return; }
+  if (what === 'look') { look(pages[0]); return; }
   if (what === 'left' || what === 'right') { const by = what === 'left' ? 270 : 90; change(`${Core.plural(n, 'page')} turned ${what}.`, () => pages.forEach((p) => { p.turn = ((p.turn || 0) + by) % 360; }), { quiet: true }); return; }
   if (what === 'out') { lift(picks); change(`${Core.plural(n, 'page')} left out.`, (job) => { for (const s of job.sections) s.pages = s.pages.filter((p) => !pages.includes(p)); job.aside.push(...pages.filter((p) => p.file !== null).map((p) => ({ ...p, why: 'hand' }))); }); land(...home); return; }
   if (what === 'back' || what === 'on') {

@@ -8,10 +8,9 @@ function paintGive() {
   if (job.rules.some((r) => r.kind === 'anonymous') && !asks.has('surname')) asks.set('you', 'Your name, to search for');
   const ok = Boolean(app.result), t = ok ? tally() : null;
   $('give-says').textContent = !ok ? 'Add files first, then everything here fills itself in.' : !t.all ? 'Name it, save it, send it.' : t.broken.length ? `${Core.plural(t.broken.length, 'thing is', 'things are')} not as they asked yet. You can still save it.` : 'Checked against what they asked, line by line.';
-  const focus = document.activeElement && box.contains(document.activeElement) && document.activeElement.name ? [document.activeElement.name, document.activeElement.selectionStart] : null;
   const many = job.sections.filter((s) => s.pages.length).length > 1, limit = job.size.limit;
   const how = (v, label, help, off) => `<label class="choice"><input type="radio" name="split" value="${v}" ${job.split === v ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${label}</b><small>${help}</small></span></label>`;
-  box.innerHTML = `<div class="desk">
+  redraw(box, `<div class="desk">
     <div class="ready">${app.saved ? savedCard() : `
       <form class="naming" id="give-form" onsubmit="return false">
         ${[...asks].map(([k, label]) => `<div class="pair wide"><label for="f-${k}">${esc(label)}</label><input id="f-${k}" name="field-${k}" type="text" value="${esc(k === 'you' ? app.yourName : job.fields[k] || '')}" autocomplete="off"></div>`).join('')}
@@ -29,8 +28,7 @@ function paintGive() {
       <li><button type="button" class="word" data-do="as-pictures">Pages as pictures</button><span>A zip of JPEGs, one for each page, for places that will not take a PDF.</span></li>
       <li><button type="button" class="word" data-do="as-text">The words as text</button><span>Everything typed in the pack, page by page. Scans have no words to take.</span></li>
       <li><button type="button" class="word" data-do="as-index">A list of what is where</button><span>A spreadsheet (CSV) with each page, its document and the file it came from.</span></li>
-      <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`;
-  if (focus) { const el = box.querySelector(`[name="${focus[0]}"]`); if (el) { el.focus(); if (focus[1] !== null && el.type === 'text') el.setSelectionRange(focus[1], focus[1]); } }
+      <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`);
 }
 const theNote = () => (app.ownNote || (app.note !== undefined && app.noteFor === app.made) ? app.note : freshNote());
 function freshNote() { app.ownNote = false; app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.made; return app.note; }

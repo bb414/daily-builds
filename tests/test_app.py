@@ -273,8 +273,7 @@ class App(unittest.TestCase):
         page.click('#actions summary')
         page.click('[data-act=look]')
         page.click('#zoom-close')
-        page.wait_for_timeout(100)
-        self.assertEqual(focus(), 's1:0')
+        self.assertEqual(page.evaluate('document.activeElement.textContent'), 'More')
         page.keyboard.press('Delete')
         self.assertEqual(focus(), 's1:0')
         self.settle(page)
@@ -282,6 +281,33 @@ class App(unittest.TestCase):
         page.focus('[data-remove] >> nth=0')
         page.keyboard.press('Enter')
         self.assertEqual(focus(), 'f8')
+
+    def test_typing_and_clicking_are_not_lost_to_a_redraw(self):
+        page = self.ready()
+        self.own(page, 'One PDF', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'english-test-result.pdf')
+        page.click('[data-go=marks]')
+        page.click('label:has([name=header])')
+        page.focus('#m-header')
+        page.keyboard.type('Case 12')
+        box = page.locator('label:has([name=contents])').bounding_box()
+        page.mouse.move(box['x'] + 60, box['y'] + 12)
+        page.mouse.down()                                    # leaving the box redraws the form under the pointer
+        page.wait_for_timeout(120)
+        page.mouse.up()
+        self.assertTrue(page.is_checked('[name=contents]'))
+        page.click('[data-go=pages]')
+        page.focus('#t-s1')
+        page.keyboard.press('Control+a')
+        page.keyboard.type('My C')
+        page.wait_for_timeout(1500)                          # the pack is built again meanwhile
+        page.keyboard.type('V')
+        page.keyboard.press('Tab')
+        self.settle(page)
+        self.assertEqual(page.input_value('#t-s1'), 'My CV')
+        page.click('[data-go=give]')
+        text = PdfReader(self.saved(page, '#v-give [data-do=save]')).pages[0].extract_text()
+        self.assertIn('My CV', text)
+        self.assertIn('Case 12', text)
 
     def test_a_note_you_wrote_is_kept_and_forgetting_forgets(self):
         page = self.ready()

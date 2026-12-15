@@ -3922,6 +3922,7 @@ class Engine {
       } catch (e) { made = null; }
       out.looked = true;
       if (!made) { out.top = 0; return; }                 // cannot be opened after all: it goes in as it is
+      out.faded = !out.grey && !made.colour && !want.grey && !want.mono;       // a faint tint went with it
       out.grey = !made.colour;
       if (made.fax) { out.steps = [{ raw: made.fax.raw, dict: Engine.faxDict(made.fax.w, made.fax.h), dpi: pic.dpi * made.fax.w / pic.w }]; out.top = 0; return; }
       for (const m of made.steps) {
@@ -4043,7 +4044,7 @@ class Engine {
     for (let i = 0; i < weights.length; i++) weights[i] += rest / weights.length;
     const shown = list.map((p, i) => {
       const s = steps ? steps[i].steps[picked[i]] : null;
-      return { page: p.pages[0], section: [...p.sections][0], dpi: Math.round(s ? s.dpi : p.dpi), was: Math.round(p.dpi), level: picked[i], before: p.stream.raw.length, after: s ? s.raw.length : p.stream.raw.length, cover: p.area, fax: Boolean(steps && !steps[i].top && steps[i].steps[0].dict) };
+      return { page: p.pages[0], section: [...p.sections][0], dpi: Math.round(s ? s.dpi : p.dpi), was: Math.round(p.dpi), level: picked[i], before: p.stream.raw.length, after: s ? s.raw.length : p.stream.raw.length, cover: p.area, faded: Boolean(s && s.dict && steps[i].faded), fax: Boolean(steps && !steps[i].top && steps[i].steps[0].dict) };
     });
     const scans = shown.filter((p) => p.cover > 120), found = {};
     lay.rows.forEach((r, i) => { const s = job.sections.filter((x) => x.pages.length && (!only || !only.section || x.id === only.section))[i]; const n = lay.pages.filter((p) => p.section === s.id && p.kind !== 'title').length, t = lay.pages.filter((p) => p.section === s.id && p.kind === 'title').length; found[s.id] = [r.number + t, r.number + t + n - 1]; });
@@ -4397,6 +4398,34 @@ const ICON = {
   you: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 5.6C4.8 2 11.4 2 11.2 5.6 11 8 8 7.8 8 10.2M8 13.2v.4"/></svg>',
 };
 const STATE = { met: 'Done: ', broken: 'To fix: ', you: 'For you to check: ' };
+
+// Redrawing a view changes only what is different. So the keyboard keeps its place, half-typed
+// words stay, and a click that began just before the redraw still lands on something.
+function redraw(box, html) {
+  const next = document.createElement(box.tagName);
+  next.innerHTML = html;
+  match(box, next);
+}
+function match(was, now) {
+  const old = [...was.childNodes], next = [...now.childNodes];
+  next.forEach((n, i) => {
+    const o = old[i];
+    if (!o) was.append(n);
+    else if (o.nodeName !== n.nodeName || (n.nodeType === 1 && n.dataset.pic !== o.dataset.pic)) o.replaceWith(n);
+    else if (n.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; } else same(o, n);
+  });
+  for (const o of old.slice(next.length)) o.remove();
+}
+function same(o, n) {
+  const typing = o === document.activeElement && o.defaultValue === n.defaultValue;     // half typed, and nothing new to say about it
+  if (n.dataset.pic && ['turn', 'crop'].some((k) => o.dataset[k] !== n.dataset[k])) { o.replaceWith(n); return; }
+  if (n.dataset.pic) return;                              // a page picture that is already drawn
+  for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+  for (const a of [...o.attributes]) if (!n.hasAttribute(a.name) && a.name !== 'open') o.removeAttribute(a.name);
+  if (n.dataset.own === undefined) match(o, n);           // data-own: filled in by somebody else
+  if (o.type === 'checkbox' || o.type === 'radio') o.checked = n.checked;
+  else if (/^(?:INPUT|SELECT|TEXTAREA)$/.test(o.nodeName) && !typing && o.value !== n.value) o.value = n.value;
+}
 
 function fromBase64(id) {
   const s = atob($(id).textContent.trim()), out = new Uint8Array(s.length);
@@ -4965,14 +4994,14 @@ function paintVerdict() {
   const box = $('verdict');
   if (!app.result) {
     const n = app.opening;
-    box.innerHTML = n ? `<p class="call">Reading ${Core.plural(n, 'file')}</p>` : app.working ? '<p class="call">Putting it together</p>' : `<p class="call">Now the files.</p><div class="hand"><button type="button" class="go" data-do="pick">Choose files</button><span>or drop them anywhere on this page: PDFs, photos, scans, Word documents, text, or a zip of them.</span></div>`;
+    redraw(box, n ? `<p class="call">Reading ${Core.plural(n, 'file')}</p>` : app.working ? '<p class="call">Putting it together</p>' : `<p class="call">Now the files.</p><div class="hand"><button type="button" class="go" data-do="pick">Choose files</button><span>or drop them anywhere on this page: PDFs, photos, scans, Word documents, text, or a zip of them.</span></div>`);
     return;
   }
   const t = tally(), f = app.result.files, one = f.length === 1, total = f.reduce((n, x) => n + x.bytes, 0), pages = f.reduce((n, x) => n + x.pages, 0);
   const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0), bad = recs().filter((r) => r.problem);
   const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : t.all ? 'Ready. Everything highlighted is met.' : 'Ready.';
   const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.${app.sample || !t.all ? '' : ' If they said anything that is not highlighted, check that yourself.'}` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
-  box.innerHTML = `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`;
+  redraw(box, `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`);
 }
 
 // The finished pack, strung together.
@@ -5045,9 +5074,7 @@ function paintFiles() {
     return `<li class="file ${rec.problem ? 'is-bad' : ''}"><div class="f-name"><strong>${esc(rec.name)}</strong><span>${what}</span></div><div class="f-said">${rec.problem ? `<p class="bad">${esc(rec.problem)}</p>` : `<p>${home.length ? `Goes in as <b>${home.map((s) => esc(s.title)).join(', ')}</b>.` : 'Set aside.'}${home.length && app.job.items.length && !said.some((s) => s.kind === 'spare') && lonely(id, home) ? ' It was the only file left and this was the only gap, so check it belongs there.' : ''}</p>`}${locked ? `<form class="unlock" data-unlock="${id}"><label for="pw-${id}">Password</label><input id="pw-${id}" type="password" autocomplete="off"><button class="slip">Unlock</button></form>` : ''}${notes.map((n) => `<p>${n}</p>`).join('')}</div><button type="button" class="word f-out" data-remove="${id}" aria-label="Remove ${esc(rec.name)}">Remove</button></li>`;
   });
   if (app.opening) rows.push(`<li class="file reading"><div class="f-name"><strong>Reading ${Core.plural(app.opening, 'file')}</strong></div></li>`);
-  const probe = document.createElement('ul');
-  probe.innerHTML = rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>';
-  if (probe.textContent !== $('files').textContent || probe.childElementCount !== $('files').childElementCount) $('files').innerHTML = probe.innerHTML;
+  redraw($('files'), rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>');
   $('awkward').hidden = !app.sample;
 }
 const short = (s, rec) => esc(s.says.replace(`Page ${s.index + 1} of ${rec.name}`, `Page ${s.index + 1}`).replace(` of ${rec.name}`, '').replace(`${rec.name} `, 'It '));
@@ -5064,14 +5091,14 @@ function paintPages() {
   const n = job.sections.reduce((t, s) => t + s.pages.length, 0), out = job.aside.length;
   $('pages-says').innerHTML = n ? `${Core.plural(n, 'page')} going in${out ? `, ${out} left out` : ''}. Pick pages to turn, move or leave out; drag them to a new place.` : 'Nothing here yet. Add files and their pages are laid out here.';
   const checks = new Map((app.checks || []).filter((c) => c.kind === 'item').map((c) => [`${c.from}`, c]));
-  $('sections').innerHTML = job.sections.map((s, i) => {
+  redraw($('sections'), job.sections.map((s, i) => {
     const it = s.item !== null ? job.items[s.item] : null, c = it ? checks.get(`${it.from}`) : null;
     return `<section class="group" data-section="${s.id}"><div class="g-head"><span class="g-no">${i + 1}</span><div><label class="sr" for="t-${s.id}">Name of document ${i + 1}</label><input type="text" class="g-name" id="t-${s.id}" data-rename="${s.id}" value="${esc(s.title)}" spellcheck="false">
       <p class="g-says ${c ? c.state : ''}">${c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
       <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${canDivide(s) ? `<button type="button" data-do="divide" data-id="${s.id}">Divide where each document starts</button>` : ''}${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
       ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty. Move pages here.'}</button>${it ? offers(s.id) : ''}`}</div></section>`;
-  }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : '');
-  $('tray').innerHTML = out ? `<h3>Left out</h3><p>These pages stay out of the file. Nothing is deleted.</p><div class="lane" data-lane="aside">${job.aside.map((p, k) => tile(p, 'aside', k)).join('')}</div>` : '';
+  }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : ''));
+  redraw($('tray'), out ? `<h3>Left out</h3><p>These pages stay out of the file. Nothing is deleted.</p><div class="lane" data-lane="aside">${job.aside.map((p, k) => tile(p, 'aside', k)).join('')}</div>` : '');
   paintActions();
   watchTiles();
 }
@@ -5098,7 +5125,7 @@ const shortName = (n, page) => { const b = n.replace(/\.[^.]+$/, ''), room = pag
 
 // Page pictures are drawn as they come into sight.
 const watcher = 'IntersectionObserver' in window ? new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { watcher.unobserve(e.target); fillTile(e.target); } }, { rootMargin: '300px' }) : null;
-function watchTiles() { for (const el of document.querySelectorAll('.paper[data-pic]')) if (watcher) watcher.observe(el); else fillTile(el); }
+function watchTiles() { for (const el of document.querySelectorAll('.paper[data-pic]:empty')) if (watcher) watcher.observe(el); else fillTile(el); }
 async function fillTile(el) {
   const [file, index] = el.dataset.pic.split('/'), turn = Number(el.dataset.turn), [x0, y0, x1, y1] = (el.dataset.crop || '0,0,1,1').split(',').map(Number);
   try {
@@ -5114,15 +5141,14 @@ const chosen = () => [...app.picked].map(at).filter((x) => x.page);
 const inOrder = () => { const order = new Map([...app.job.sections.map((s, i) => [s.id, i]), ['aside', 999]]); return chosen().sort((a, b) => order.get(a.where) - order.get(b.where) || a.k - b.k); };
 
 function paintActions() {
-  const bar = $('actions'), n = chosen().length, inView = app.view === 'pages', held = bar.contains(document.activeElement) ? document.activeElement.dataset.act || document.activeElement.id : '';
+  const bar = $('actions'), n = chosen().length, inView = app.view === 'pages';
   bar.hidden = !(n && inView);
   document.body.classList.toggle('has-actions', Boolean(n && inView));
   if (bar.hidden) return;
   const onlyOut = chosen().every((x) => x.where === 'aside');
-  bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back" class="roomy">Earlier</button><button type="button" data-act="on" class="roomy">Later</button>'}
+  redraw(bar, `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back" class="roomy">Earlier</button><button type="button" data-act="on" class="roomy">Later</button>'}
     <label class="sr" for="move-to">Move to</label><select id="move-to"><option value="">${onlyOut ? 'Put back in' : 'Move to'}</option>${app.job.sections.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.title)}</option>`).join('')}<option value="new">A new document</option></select>
-    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="back" class="tight">Move earlier</button><button type="button" data-act="on" class="tight">Move later</button><button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
-  if (held) { const b = [...bar.querySelectorAll('[data-act], #move-to')].find((x) => (x.dataset.act === held || x.id === held) && x.offsetWidth) || bar.querySelector('summary'); b.focus({ preventScroll: true }); }
+    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="back" class="tight">Move earlier</button><button type="button" data-act="on" class="tight">Move later</button><button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`);
 }
 // After something is done to pages, the keyboard carries on from where they were.
 function land(where, k) {
@@ -5135,7 +5161,7 @@ function act(what, value) {
   const home = picks[0] && [picks[0].where, picks[0].k];
   if (what === 'none') { app.picked.clear(); paintPages(); if (home) land(...home); return; }
   if (!n) return;
-  if (what === 'look') { app.looked = home; look(pages[0]); return; }
+  if (what === 'look') { look(pages[0]); return; }
   if (what === 'left' || what === 'right') { const by = what === 'left' ? 270 : 90; change(`${Core.plural(n, 'page')} turned ${what}.`, () => pages.forEach((p) => { p.turn = ((p.turn || 0) + by) % 360; }), { quiet: true }); return; }
   if (what === 'out') { lift(picks); change(`${Core.plural(n, 'page')} left out.`, (job) => { for (const s of job.sections) s.pages = s.pages.filter((p) => !pages.includes(p)); job.aside.push(...pages.filter((p) => p.file !== null).map((p) => ({ ...p, why: 'hand' }))); }); land(...home); return; }
   if (what === 'back' || what === 'on') {
@@ -5287,8 +5313,7 @@ function paintMarks() {
   const spots = (name, value, taken) => `<fieldset class="spots"><legend>Where</legend><div class="mini">${SPOTS.map(([v, label]) => `<label title="${label}"><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''} ${v === taken ? 'disabled' : ''}><span class="sr">${label}</span><i></i></label>`).join('')}</div></fieldset>`;
   const sw = (key, on, label, help) => `<label class="switch"><input type="checkbox" name="${key}" ${on ? 'checked' : ''}><i></i><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
   const named = Plan.tagsOf(job), firsts = [...named.values()], n = marks.numbers.start, last = n + Math.max(0, total - 1), head = app.job.rules.find((r) => r.kind === 'header');
-  const focus = document.activeElement && $('marks-form').contains(document.activeElement) ? [document.activeElement.name, document.activeElement.value, document.activeElement.selectionStart] : null;
-  $('marks-form').innerHTML = `
+  redraw($('marks-form'), `
     <div class="set">${sw('numbers', marks.numbers.on, 'Page numbers', '')}
       <div class="inner" ${marks.numbers.on ? '' : 'hidden'}>${spots('pos', marks.numbers.pos, marks.header.on ? marks.header.pos : '')}
         <div class="pair"><label for="m-style">Written as</label><select id="m-style" name="style">${[['plain', `${n}`], ['of', `${n} of ${last}`], ['page', `Page ${n}`], ['page-of', `Page ${n} of ${last}`], ['each', marks.labels.on ? `${firsts[0] || 'A'}1, ${firsts[0] || 'A'}2, then ${firsts[1] || 'B'}1` : '1.1, 1.2, then 2.1']].map(([v, t]) => `<option value="${v}" ${marks.numbers.style === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -5300,8 +5325,7 @@ function paintMarks() {
         <div class="pair"><label for="m-kind">Counted in</label><select id="m-kind" name="kind"><option value="A" ${marks.labels.kind === 'A' ? 'selected' : ''}>letters</option><option value="1" ${marks.labels.kind === '1' ? 'selected' : ''}>numbers</option></select></div>
         <fieldset class="which"><legend>On these documents</legend>${job.sections.filter((s) => s.pages.length).map((s) => { const tag = named.get(s.id); return `<label class="tick"><input type="checkbox" name="labelled" value="${s.id}" ${tag ? 'checked' : ''}><span>${esc(s.title)}${tag ? `<small>${esc(Plan.labelText(marks, tag))}</small>` : ''}</span></label>`; }).join('')}</fieldset></div></div>
     <div class="set"><div class="pair"><label for="m-paper">Paper size</label><select id="m-paper" name="paper"><option value="keep" ${marks.paper === 'keep' ? 'selected' : ''}>Leave pages as they are</option><option value="A4" ${marks.paper === 'A4' ? 'selected' : ''}>Fit everything to A4</option><option value="Letter" ${marks.paper === 'Letter' ? 'selected' : ''}>Fit everything to US Letter</option></select></div></div>
-    <div class="set">${sw('contents', marks.contents, 'Contents page', 'Goes first. Each line is a link.')}${sw('titles', marks.titles, 'Title sheet before each document', '')}${sw('bookmarks', marks.bookmarks, 'Bookmarks', 'The list down the side in a PDF reader.')}${recs().some((r) => r.pages.some((p) => p.comments)) ? sw('comments', marks.comments === 'keep', 'Show comments and highlights', 'Notes other people left in the files.') : ''}</div>`;
-  if (focus) { const el = [...$('marks-form').elements].find((x) => x.name === focus[0] && (x.type !== 'radio' || x.value === focus[1])); if (el) { el.focus(); if (focus[2] !== null && el.type === 'text') el.setSelectionRange(focus[2], focus[2]); } }
+    <div class="set">${sw('contents', marks.contents, 'Contents page', 'Goes first. Each line is a link.')}${sw('titles', marks.titles, 'Title sheet before each document', '')}${sw('bookmarks', marks.bookmarks, 'Bookmarks', 'The list down the side in a PDF reader.')}${recs().some((r) => r.pages.some((p) => p.comments)) ? sw('comments', marks.comments === 'keep', 'Show comments and highlights', 'Notes other people left in the files.') : ''}</div>`);
   paintProof();
 }
 
@@ -5368,17 +5392,17 @@ function paintSize() {
   const bar = (list, all, label) => { const used = list.reduce((n, x) => n + x.v, 0); return `<div class="bar-row"><span class="b-name">${label}</span><div class="bar"><div class="fill" style="width:${100 * all / top}%">${list.filter((x) => x.v > all * 0.004).map((x) => `<i data-c="${job.sections.indexOf(x.s) % 6}" style="flex:${x.v}" title="${esc(x.s.title)}: ${Core.size(Math.round(x.v))}">${x.v / top > 0.13 ? `<em>${esc(x.s.title)}</em>` : ''}</i>`).join('')}${all - used > all * 0.004 ? `<i class="rest" style="flex:${all - used}" title="Words, fonts and structure: ${Core.size(Math.round(all - used))}"></i>` : ''}</div></div><b class="b-size">${Core.size(all)}</b></div>`; };
   const radio = (v, label, help) => `<label class="choice"><input type="radio" name="mode" value="${v}" ${size.mode === v ? 'checked' : ''}><span><b>${label}</b><small>${help}</small></span></label>`;
   const unit = lim && lim < 1e6 ? 'KB' : 'MB';
-  box.innerHTML = `
+  redraw(box, `
     <div class="scale" style="--lim:${lim ? 100 * Math.min(1, lim / top) : 0}%">${bar(before, plain, 'As given')}${bar(after, total, 'Finished')}${lim && files.length === 1 ? `<div class="limit"><span>limit ${Core.size(lim)}</span></div>` : ''}</div>
     <div class="bench">
-      <div class="compare" id="compare">${heavy.length ? '' : '<p class="quiet">There are no scans or photos in this pack, so there is nothing to squeeze. Typed pages weigh next to nothing.</p>'}</div>
+      <div class="compare" id="compare" ${heavy.length ? 'data-own' : ''}>${heavy.length ? '' : '<p class="quiet">There are no scans or photos in this pack, so there is nothing to squeeze. Typed pages weigh next to nothing.</p>'}</div>
       <form class="settings" id="size-form" onsubmit="return false">
         <div class="set"><div class="pair"><label for="s-limit">Keep each file under</label><span class="with-unit"><input id="s-limit" name="limit" type="text" inputmode="decimal" value="${lim ? Core.round(lim / (unit === 'KB' ? 1e3 : 1e6), 2) : ''}" placeholder="no limit"><select name="unit" aria-label="Unit"><option ${unit === 'MB' ? 'selected' : ''}>MB</option><option ${unit === 'KB' ? 'selected' : ''}>KB</option></select></span></div></div>
         <fieldset class="set"><legend>How hard to squeeze</legend>${radio('limit', 'Only as much as the limit needs', 'Spends every spare byte on keeping pages sharp.')}${radio('small', 'As small as still reads well', 'About 125 dots per inch. Good for email.')}${radio('leave', 'Leave the pictures alone', 'Even if that means going over.')}</fieldset>
         <div class="set"><label class="switch"><input type="checkbox" name="mono" ${size.mono ? 'checked' : ''}><i></i><span><b>Crisp black and white for plain text scans</b><small>Like a fax, only sharp. Photos and colour pages are left alone.</small></span></label><label class="switch"><input type="checkbox" name="grey" ${size.grey ? 'checked' : ''}><i></i><span><b>No colour</b><small>Every scan and photo in greys.</small></span></label></div>
         ${heavy.length > 1 ? `<fieldset class="set"><legend>Keep these as sharp as possible</legend>${before.filter((x) => x.v).map(({ s }) => `<label class="tick"><input type="checkbox" name="keep" value="${s.id}" ${size.keep.includes(s.id) ? 'checked' : ''}><span>${esc(s.title)}</span></label>`).join('')}</fieldset>` : ''}
       </form>
-    </div>`;
+    </div>`);
   if (heavy.length) { const worst = heavy.map((p) => [p, pics.indexOf(p)]).sort((a, b) => (b[0].level - a[0].level) || (b[0].before - a[0].before)); if (!heavy.includes(pics[cmp.pic])) cmp.pic = worst[0][1]; paintCompare(pics, heavy); }
 }
 
@@ -5386,9 +5410,9 @@ function paintCompare(pics, heavy) {
   const p = pics[cmp.pic];
   if (!p) return;
   const n0 = app.job.marks.numbers.start, word = p.fax ? 'black and white' : Shrink.word(p.dpi);
-  $('compare').innerHTML = `<div class="c-pick" role="group" aria-label="Which page to compare">${heavy.map((q) => `<button type="button" class="word ${q === p ? 'on' : ''}" data-cmp="${pics.indexOf(q)}" aria-pressed="${q === p}">Page ${q.page + n0}</button>`).join('')}</div>
-    <div class="lens" id="lens" tabindex="0" role="slider" aria-label="Slide between the page as given and the page as finished" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${cmp.split}" style="--split:${cmp.split}%"><div class="side was" id="lens-was"></div><div class="side now" id="lens-now"></div><span class="tag t-was">as given, ${Core.size(p.before)}</span><span class="tag t-now">finished, ${Core.size(p.after)}</span><i class="edge"></i></div>
-    <p class="quiet">${p.after === p.before ? `This page is untouched at ${p.dpi} dots per inch.` : p.was - p.dpi < 3 ? `Still ${p.dpi} dots per inch${p.fax ? ', in black and white' : ', only stored more tightly'}.` : `${p.was} dots per inch became ${p.dpi}, which prints ${word}.`} Drag the line to compare. <button type="button" class="word" data-do="lens-move">Look at another part</button></p>`;
+  redraw($('compare'), `<div class="c-pick" role="group" aria-label="Which page to compare">${heavy.map((q) => `<button type="button" class="word ${q === p ? 'on' : ''}" data-cmp="${pics.indexOf(q)}" aria-pressed="${q === p}">Page ${q.page + n0}</button>`).join('')}</div>
+    <div class="lens" id="lens" tabindex="0" role="slider" aria-label="Slide between the page as given and the page as finished" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${cmp.split}" style="--split:${cmp.split}%"><div class="side was" id="lens-was" data-own></div><div class="side now" id="lens-now" data-own></div><span class="tag t-was">as given, ${Core.size(p.before)}</span><span class="tag t-now">finished, ${Core.size(p.after)}</span><i class="edge"></i></div>
+    <p class="quiet">${p.after === p.before ? `This page is untouched at ${p.dpi} dots per inch.` : p.was - p.dpi < 3 ? `Still ${p.dpi} dots per inch${p.fax ? ', in black and white' : ', only stored more tightly'}.` : `${p.was} dots per inch became ${p.dpi}, which is ${word} in print.`}${p.faded ? ' It had no more than a faint tint, so it is stored in greys.' : ''} Drag the line to compare. <button type="button" class="word" data-do="lens-move">Look at another part</button></p>`);
   drawLens(p);
 }
 
@@ -5453,10 +5477,9 @@ function paintGive() {
   if (job.rules.some((r) => r.kind === 'anonymous') && !asks.has('surname')) asks.set('you', 'Your name, to search for');
   const ok = Boolean(app.result), t = ok ? tally() : null;
   $('give-says').textContent = !ok ? 'Add files first, then everything here fills itself in.' : !t.all ? 'Name it, save it, send it.' : t.broken.length ? `${Core.plural(t.broken.length, 'thing is', 'things are')} not as they asked yet. You can still save it.` : 'Checked against what they asked, line by line.';
-  const focus = document.activeElement && box.contains(document.activeElement) && document.activeElement.name ? [document.activeElement.name, document.activeElement.selectionStart] : null;
   const many = job.sections.filter((s) => s.pages.length).length > 1, limit = job.size.limit;
   const how = (v, label, help, off) => `<label class="choice"><input type="radio" name="split" value="${v}" ${job.split === v ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${label}</b><small>${help}</small></span></label>`;
-  box.innerHTML = `<div class="desk">
+  redraw(box, `<div class="desk">
     <div class="ready">${app.saved ? savedCard() : `
       <form class="naming" id="give-form" onsubmit="return false">
         ${[...asks].map(([k, label]) => `<div class="pair wide"><label for="f-${k}">${esc(label)}</label><input id="f-${k}" name="field-${k}" type="text" value="${esc(k === 'you' ? app.yourName : job.fields[k] || '')}" autocomplete="off"></div>`).join('')}
@@ -5474,8 +5497,7 @@ function paintGive() {
       <li><button type="button" class="word" data-do="as-pictures">Pages as pictures</button><span>A zip of JPEGs, one for each page, for places that will not take a PDF.</span></li>
       <li><button type="button" class="word" data-do="as-text">The words as text</button><span>Everything typed in the pack, page by page. Scans have no words to take.</span></li>
       <li><button type="button" class="word" data-do="as-index">A list of what is where</button><span>A spreadsheet (CSV) with each page, its document and the file it came from.</span></li>
-      <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`;
-  if (focus) { const el = box.querySelector(`[name="${focus[0]}"]`); if (el) { el.focus(); if (focus[1] !== null && el.type === 'text') el.setSelectionRange(focus[1], focus[1]); } }
+      <li><button type="button" class="word" data-do="keep-pack">The whole pack, to finish later</button><span>A zip with your files, every choice and any passwords you typed, so keep it to yourself. Drop it back on this page to carry on.</span></li></ul></div></div>` : ''}`);
 }
 const theNote = () => (app.ownNote || (app.note !== undefined && app.noteFor === app.made) ? app.note : freshNote());
 function freshNote() { app.ownNote = false; app.note = Give.note(app.job, app.result, app.result.found); app.noteFor = app.made; return app.note; }
@@ -5708,11 +5730,12 @@ function listen() {
     const b = e.target.closest('button, [data-tile]');
     for (const d of document.querySelectorAll('details.more[open]')) if (!d.contains(e.target)) d.open = false;
     if (!b) return;
-    const d = b.dataset;
+    const d = b.dataset, menu = b.closest('details.more');
+    if (menu) { menu.open = false; menu.querySelector('summary').focus({ preventScroll: true }); }
     if (d.place) { moveTo(app.job.aside.filter((p) => p.file === d.place && p.why === 'spare').sort((x, y) => x.index - y.index), d.to, -1); }
     else if (d.go) { go(d.go, true); if (d.item) toItem(Number(d.item)); }
     else if (d.do && DO[d.do]) DO[d.do](b);
-    else if (d.act) { for (const x of document.querySelectorAll('details.more[open]')) x.open = false; act(d.act); }
+    else if (d.act) act(d.act);
     else if (d.remove) removeFile(d.remove);
     else if (d.shift) shiftSection(d.shift, Number(d.by));
     else if (d.cmp) { cmp.pic = Number(d.cmp); paintSize(); }
@@ -5727,8 +5750,8 @@ function listen() {
       paintActions();
     }
   });
-  document.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tile]'); if (t) { const x = at(t.dataset.tile); app.looked = [x.where, x.k]; look(x.page); } });
-  $('strip').addEventListener('click', (e) => { const s = e.target.closest('[data-final]'); if (s) { app.looked = null; look(null, Number(s.dataset.final)); } });
+  document.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tile]'); if (t) look(at(t.dataset.tile).page); });
+  $('strip').addEventListener('click', (e) => { const s = e.target.closest('[data-final]'); if (s) look(null, Number(s.dataset.final)); });
   $('strip').addEventListener('scroll', () => { $('string').style.transform = `translateX(${-$('strip').scrollLeft}px)`; }, { passive: true });
   document.addEventListener('change', (e) => {
     const el = e.target;
@@ -5756,7 +5779,6 @@ function listen() {
   $('proof-back').addEventListener('click', () => { app.proof -= app.proofStep; paintProof(); });
   $('proof-on').addEventListener('click', () => { app.proof += app.proofStep; paintProof(); });
   $('zoom-close').addEventListener('click', () => $('zoom').close());
-  $('zoom').addEventListener('close', () => { const a = document.activeElement; if (app.looked && (a === document.body || !a.offsetWidth || $('zoom').contains(a))) land(...app.looked); });
   $('zoom').addEventListener('click', (e) => { if (e.target === $('zoom')) $('zoom').close(); });
   document.addEventListener('keydown', (e) => {
     const typing = /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'radio';

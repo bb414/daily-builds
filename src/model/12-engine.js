@@ -174,6 +174,7 @@ class Engine {
       } catch (e) { made = null; }
       out.looked = true;
       if (!made) { out.top = 0; return; }                 // cannot be opened after all: it goes in as it is
+      out.faded = !out.grey && !made.colour && !want.grey && !want.mono;       // a faint tint went with it
       out.grey = !made.colour;
       if (made.fax) { out.steps = [{ raw: made.fax.raw, dict: Engine.faxDict(made.fax.w, made.fax.h), dpi: pic.dpi * made.fax.w / pic.w }]; out.top = 0; return; }
       for (const m of made.steps) {
@@ -295,7 +296,7 @@ class Engine {
     for (let i = 0; i < weights.length; i++) weights[i] += rest / weights.length;
     const shown = list.map((p, i) => {
       const s = steps ? steps[i].steps[picked[i]] : null;
-      return { page: p.pages[0], section: [...p.sections][0], dpi: Math.round(s ? s.dpi : p.dpi), was: Math.round(p.dpi), level: picked[i], before: p.stream.raw.length, after: s ? s.raw.length : p.stream.raw.length, cover: p.area, fax: Boolean(steps && !steps[i].top && steps[i].steps[0].dict) };
+      return { page: p.pages[0], section: [...p.sections][0], dpi: Math.round(s ? s.dpi : p.dpi), was: Math.round(p.dpi), level: picked[i], before: p.stream.raw.length, after: s ? s.raw.length : p.stream.raw.length, cover: p.area, faded: Boolean(s && s.dict && steps[i].faded), fax: Boolean(steps && !steps[i].top && steps[i].steps[0].dict) };
     });
     const scans = shown.filter((p) => p.cover > 120), found = {};
     lay.rows.forEach((r, i) => { const s = job.sections.filter((x) => x.pages.length && (!only || !only.section || x.id === only.section))[i]; const n = lay.pages.filter((p) => p.section === s.id && p.kind !== 'title').length, t = lay.pages.filter((p) => p.section === s.id && p.kind === 'title').length; found[s.id] = [r.number + t, r.number + t + n - 1]; });

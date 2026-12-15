@@ -88,14 +88,14 @@ function paintVerdict() {
   const box = $('verdict');
   if (!app.result) {
     const n = app.opening;
-    box.innerHTML = n ? `<p class="call">Reading ${Core.plural(n, 'file')}</p>` : app.working ? '<p class="call">Putting it together</p>' : `<p class="call">Now the files.</p><div class="hand"><button type="button" class="go" data-do="pick">Choose files</button><span>or drop them anywhere on this page: PDFs, photos, scans, Word documents, text, or a zip of them.</span></div>`;
+    redraw(box, n ? `<p class="call">Reading ${Core.plural(n, 'file')}</p>` : app.working ? '<p class="call">Putting it together</p>' : `<p class="call">Now the files.</p><div class="hand"><button type="button" class="go" data-do="pick">Choose files</button><span>or drop them anywhere on this page: PDFs, photos, scans, Word documents, text, or a zip of them.</span></div>`);
     return;
   }
   const t = tally(), f = app.result.files, one = f.length === 1, total = f.reduce((n, x) => n + x.bytes, 0), pages = f.reduce((n, x) => n + x.pages, 0);
   const went = recs().filter((r) => !r.problem), was = went.reduce((n, r) => n + r.size, 0), bad = recs().filter((r) => r.problem);
   const call = t.broken.length ? `${t.broken.length === 1 ? 'One thing' : `${t.broken.length} things`} to fix: ${esc(t.broken[0].says)}` : t.you.length ? `Ready, once you have checked ${t.you.length === 1 ? 'one thing' : `${t.you.length} things`} only you can.` : t.all ? 'Ready. Everything highlighted is met.' : 'Ready.';
   const how = one ? `<strong>${esc(f[0].name)}</strong> is ${Core.plural(pages, 'page')} and ${Core.size(total)}. ${Core.plural(went.length, 'file')} went in at ${Core.size(was)}.${app.sample || !t.all ? '' : ' If they said anything that is not highlighted, check that yourself.'}` : `<strong>${f.length} PDFs</strong>, ${Core.plural(pages, 'page')} and ${Core.size(total)} between them.`;
-  box.innerHTML = `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`;
+  redraw(box, `<div class="words"><p class="call ${t.broken.length ? 'is-broken' : ''}">${call}</p><p class="how">${how}</p>${bad.length ? `<p class="how"><b>${bad.length === 1 ? `${esc(bad[0].name)} is not in it.` : `${bad.length} files are not in it.`}</b> <button type="button" class="word" data-do="see-bad">${bad.length === 1 && /password/.test(bad[0].code) ? 'Type its password' : 'See why'}</button></p>` : ''}</div><button type="button" class="${app.sample ? 'slip' : 'go'} big" data-do="save">${one ? 'Save the PDF' : 'Save them all'}</button>`);
 }
 
 // The finished pack, strung together.
@@ -168,9 +168,7 @@ function paintFiles() {
     return `<li class="file ${rec.problem ? 'is-bad' : ''}"><div class="f-name"><strong>${esc(rec.name)}</strong><span>${what}</span></div><div class="f-said">${rec.problem ? `<p class="bad">${esc(rec.problem)}</p>` : `<p>${home.length ? `Goes in as <b>${home.map((s) => esc(s.title)).join(', ')}</b>.` : 'Set aside.'}${home.length && app.job.items.length && !said.some((s) => s.kind === 'spare') && lonely(id, home) ? ' It was the only file left and this was the only gap, so check it belongs there.' : ''}</p>`}${locked ? `<form class="unlock" data-unlock="${id}"><label for="pw-${id}">Password</label><input id="pw-${id}" type="password" autocomplete="off"><button class="slip">Unlock</button></form>` : ''}${notes.map((n) => `<p>${n}</p>`).join('')}</div><button type="button" class="word f-out" data-remove="${id}" aria-label="Remove ${esc(rec.name)}">Remove</button></li>`;
   });
   if (app.opening) rows.push(`<li class="file reading"><div class="f-name"><strong>Reading ${Core.plural(app.opening, 'file')}</strong></div></li>`);
-  const probe = document.createElement('ul');
-  probe.innerHTML = rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>';
-  if (probe.textContent !== $('files').textContent || probe.childElementCount !== $('files').childElementCount) $('files').innerHTML = probe.innerHTML;
+  redraw($('files'), rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>');
   $('awkward').hidden = !app.sample;
 }
 const short = (s, rec) => esc(s.says.replace(`Page ${s.index + 1} of ${rec.name}`, `Page ${s.index + 1}`).replace(` of ${rec.name}`, '').replace(`${rec.name} `, 'It '));

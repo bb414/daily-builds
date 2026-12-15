@@ -69,7 +69,7 @@ The app opens on an invented applicant's pack, already worked through. `samples/
 | `english-test-result.pdf` | Landscape, and stays landscape. |
 | `Reference - Dr Okafor.pdf` and `Reference - J Lindqvist.docx` | Two references, as they asked. The Word one is laid out as a PDF. |
 
-Six files at 2.38 MB became **`Malinova_Tereza_204417.pdf`: 8 pages and 947 KB, under the 1 MB limit, with all 12 things they asked for met.** Untouched, the same pack would be 2.3 MB. To fit, the first transcript page kept its full 208 dots per inch and the other two pictures came down to 180, which still prints clearly. The transcript's third page turned out to have no real colour in it, so it is stored in greys, which is most of its saving.
+Six files at 2.38 MB became **`Malinova_Tereza_204417.pdf`: 8 pages and 947 KB, under the 1 MB limit, with all 12 things they asked for met.** Untouched, the same pack would be 2.3 MB. To fit, the first transcript page kept its full 208 dots per inch and the other two pictures came down to 180, which still prints clearly. The transcript's third page has no colour in it beyond a pale tint behind the table heading, so it is stored in greys, which is most of its saving (ask for colour and it stays in colour).
 
 ![The Size view: two bars to scale showing 2.3 MB becoming 947 KB with the 1 MB limit marked, and a sliding before-and-after comparison of a scanned page](docs/4-size.jpg)
 
@@ -128,7 +128,7 @@ The app is one file with nothing to install. The companion is there for folders,
 - **Matching** scores every file against every document asked for, by name, by the heading on its first page and by what it looks like (a CV has its sections; a photo is a photo).
 - **Scans** are judged by arithmetic on a small grey copy: how much ink there is (blank or not), and whether the rows or the columns jump up and down more (upright or sideways). The straight left edge of the writing says which way to turn.
 - **PDFs** are read and written by the app's own code. Pages are placed, not redrawn, so typed pages stay sharp text and scans keep their original bytes unless the limit forces otherwise. Anything that appears twice (a font, a letterhead) is stored once.
-- **Squeezing** tries each picture at seven strengths, finds the gentlest common one that fits, then spends what is left on the pages where it shows most. Scans with no real colour are stored in greys.
+- **Squeezing** tries each picture at seven strengths, finds the gentlest common one that fits, then spends what is left on the pages where it shows most. Scans with no more than a faint tint are stored in greys, and the Size view says which.
 - All of that runs in a background worker, so the page does not freeze. pdf.js draws the pages. The companion's `ask.py`, `plan.py` and `shrink.py` follow the JavaScript function by function.
 
 `app/index.html` is built from `src/`, `vendor/` and `samples/` by `python tools/build_app.py`, which also opens the app once to fill in the first screen, so the result is there before any script runs.

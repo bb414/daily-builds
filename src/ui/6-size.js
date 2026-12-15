@@ -16,17 +16,17 @@ function paintSize() {
   const bar = (list, all, label) => { const used = list.reduce((n, x) => n + x.v, 0); return `<div class="bar-row"><span class="b-name">${label}</span><div class="bar"><div class="fill" style="width:${100 * all / top}%">${list.filter((x) => x.v > all * 0.004).map((x) => `<i data-c="${job.sections.indexOf(x.s) % 6}" style="flex:${x.v}" title="${esc(x.s.title)}: ${Core.size(Math.round(x.v))}">${x.v / top > 0.13 ? `<em>${esc(x.s.title)}</em>` : ''}</i>`).join('')}${all - used > all * 0.004 ? `<i class="rest" style="flex:${all - used}" title="Words, fonts and structure: ${Core.size(Math.round(all - used))}"></i>` : ''}</div></div><b class="b-size">${Core.size(all)}</b></div>`; };
   const radio = (v, label, help) => `<label class="choice"><input type="radio" name="mode" value="${v}" ${size.mode === v ? 'checked' : ''}><span><b>${label}</b><small>${help}</small></span></label>`;
   const unit = lim && lim < 1e6 ? 'KB' : 'MB';
-  box.innerHTML = `
+  redraw(box, `
     <div class="scale" style="--lim:${lim ? 100 * Math.min(1, lim / top) : 0}%">${bar(before, plain, 'As given')}${bar(after, total, 'Finished')}${lim && files.length === 1 ? `<div class="limit"><span>limit ${Core.size(lim)}</span></div>` : ''}</div>
     <div class="bench">
-      <div class="compare" id="compare">${heavy.length ? '' : '<p class="quiet">There are no scans or photos in this pack, so there is nothing to squeeze. Typed pages weigh next to nothing.</p>'}</div>
+      <div class="compare" id="compare" ${heavy.length ? 'data-own' : ''}>${heavy.length ? '' : '<p class="quiet">There are no scans or photos in this pack, so there is nothing to squeeze. Typed pages weigh next to nothing.</p>'}</div>
       <form class="settings" id="size-form" onsubmit="return false">
         <div class="set"><div class="pair"><label for="s-limit">Keep each file under</label><span class="with-unit"><input id="s-limit" name="limit" type="text" inputmode="decimal" value="${lim ? Core.round(lim / (unit === 'KB' ? 1e3 : 1e6), 2) : ''}" placeholder="no limit"><select name="unit" aria-label="Unit"><option ${unit === 'MB' ? 'selected' : ''}>MB</option><option ${unit === 'KB' ? 'selected' : ''}>KB</option></select></span></div></div>
         <fieldset class="set"><legend>How hard to squeeze</legend>${radio('limit', 'Only as much as the limit needs', 'Spends every spare byte on keeping pages sharp.')}${radio('small', 'As small as still reads well', 'About 125 dots per inch. Good for email.')}${radio('leave', 'Leave the pictures alone', 'Even if that means going over.')}</fieldset>
         <div class="set"><label class="switch"><input type="checkbox" name="mono" ${size.mono ? 'checked' : ''}><i></i><span><b>Crisp black and white for plain text scans</b><small>Like a fax, only sharp. Photos and colour pages are left alone.</small></span></label><label class="switch"><input type="checkbox" name="grey" ${size.grey ? 'checked' : ''}><i></i><span><b>No colour</b><small>Every scan and photo in greys.</small></span></label></div>
         ${heavy.length > 1 ? `<fieldset class="set"><legend>Keep these as sharp as possible</legend>${before.filter((x) => x.v).map(({ s }) => `<label class="tick"><input type="checkbox" name="keep" value="${s.id}" ${size.keep.includes(s.id) ? 'checked' : ''}><span>${esc(s.title)}</span></label>`).join('')}</fieldset>` : ''}
       </form>
-    </div>`;
+    </div>`);
   if (heavy.length) { const worst = heavy.map((p) => [p, pics.indexOf(p)]).sort((a, b) => (b[0].level - a[0].level) || (b[0].before - a[0].before)); if (!heavy.includes(pics[cmp.pic])) cmp.pic = worst[0][1]; paintCompare(pics, heavy); }
 }
 
@@ -34,9 +34,9 @@ function paintCompare(pics, heavy) {
   const p = pics[cmp.pic];
   if (!p) return;
   const n0 = app.job.marks.numbers.start, word = p.fax ? 'black and white' : Shrink.word(p.dpi);
-  $('compare').innerHTML = `<div class="c-pick" role="group" aria-label="Which page to compare">${heavy.map((q) => `<button type="button" class="word ${q === p ? 'on' : ''}" data-cmp="${pics.indexOf(q)}" aria-pressed="${q === p}">Page ${q.page + n0}</button>`).join('')}</div>
-    <div class="lens" id="lens" tabindex="0" role="slider" aria-label="Slide between the page as given and the page as finished" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${cmp.split}" style="--split:${cmp.split}%"><div class="side was" id="lens-was"></div><div class="side now" id="lens-now"></div><span class="tag t-was">as given, ${Core.size(p.before)}</span><span class="tag t-now">finished, ${Core.size(p.after)}</span><i class="edge"></i></div>
-    <p class="quiet">${p.after === p.before ? `This page is untouched at ${p.dpi} dots per inch.` : p.was - p.dpi < 3 ? `Still ${p.dpi} dots per inch${p.fax ? ', in black and white' : ', only stored more tightly'}.` : `${p.was} dots per inch became ${p.dpi}, which prints ${word}.`} Drag the line to compare. <button type="button" class="word" data-do="lens-move">Look at another part</button></p>`;
+  redraw($('compare'), `<div class="c-pick" role="group" aria-label="Which page to compare">${heavy.map((q) => `<button type="button" class="word ${q === p ? 'on' : ''}" data-cmp="${pics.indexOf(q)}" aria-pressed="${q === p}">Page ${q.page + n0}</button>`).join('')}</div>
+    <div class="lens" id="lens" tabindex="0" role="slider" aria-label="Slide between the page as given and the page as finished" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${cmp.split}" style="--split:${cmp.split}%"><div class="side was" id="lens-was" data-own></div><div class="side now" id="lens-now" data-own></div><span class="tag t-was">as given, ${Core.size(p.before)}</span><span class="tag t-now">finished, ${Core.size(p.after)}</span><i class="edge"></i></div>
+    <p class="quiet">${p.after === p.before ? `This page is untouched at ${p.dpi} dots per inch.` : p.was - p.dpi < 3 ? `Still ${p.dpi} dots per inch${p.fax ? ', in black and white' : ', only stored more tightly'}.` : `${p.was} dots per inch became ${p.dpi}, which is ${word} in print.`}${p.faded ? ' It had no more than a faint tint, so it is stored in greys.' : ''} Drag the line to compare. <button type="button" class="word" data-do="lens-move">Look at another part</button></p>`);
   drawLens(p);
 }
 

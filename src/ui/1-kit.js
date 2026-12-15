@@ -12,6 +12,34 @@ const ICON = {
 };
 const STATE = { met: 'Done: ', broken: 'To fix: ', you: 'For you to check: ' };
 
+// Redrawing a view changes only what is different. So the keyboard keeps its place, half-typed
+// words stay, and a click that began just before the redraw still lands on something.
+function redraw(box, html) {
+  const next = document.createElement(box.tagName);
+  next.innerHTML = html;
+  match(box, next);
+}
+function match(was, now) {
+  const old = [...was.childNodes], next = [...now.childNodes];
+  next.forEach((n, i) => {
+    const o = old[i];
+    if (!o) was.append(n);
+    else if (o.nodeName !== n.nodeName || (n.nodeType === 1 && n.dataset.pic !== o.dataset.pic)) o.replaceWith(n);
+    else if (n.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; } else same(o, n);
+  });
+  for (const o of old.slice(next.length)) o.remove();
+}
+function same(o, n) {
+  const typing = o === document.activeElement && o.defaultValue === n.defaultValue;     // half typed, and nothing new to say about it
+  if (n.dataset.pic && ['turn', 'crop'].some((k) => o.dataset[k] !== n.dataset[k])) { o.replaceWith(n); return; }
+  if (n.dataset.pic) return;                              // a page picture that is already drawn
+  for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+  for (const a of [...o.attributes]) if (!n.hasAttribute(a.name) && a.name !== 'open') o.removeAttribute(a.name);
+  if (n.dataset.own === undefined) match(o, n);           // data-own: filled in by somebody else
+  if (o.type === 'checkbox' || o.type === 'radio') o.checked = n.checked;
+  else if (/^(?:INPUT|SELECT|TEXTAREA)$/.test(o.nodeName) && !typing && o.value !== n.value) o.value = n.value;
+}
+
 function fromBase64(id) {
   const s = atob($(id).textContent.trim()), out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
