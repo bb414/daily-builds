@@ -533,12 +533,23 @@ def ink(grey):
 
 
 def is_spread(found):
-    """Two book pages scanned side by side: a landscape sheet with a clean gutter and writing both sides."""
-    w, h, total = len(found['columns']), len(found['rows']), found['total']
-
-    def between(a, b):
-        return sum(found['down'][half_up(w * a):half_up(w * b)])
-    return h * 1.2 <= w <= h * 1.75 and found['share'] >= 0.01 and between(0.475, 0.525) < total * 0.002 and between(0, 0.475) > total * 0.3 and between(0.525, 1) > total * 0.3
+    """Two book pages scanned side by side: a landscape sheet with writing left and right and, between
+    them, a gutter that is either clean paper or one solid shadow from top to bottom."""
+    w, h, down = len(found['columns']), len(found['rows']), found['down']
+    if not h * 1.2 <= w <= h * 1.75 or found['share'] < 0.01:
+        return False
+    run = best = middle = dark = 0
+    for x in range(half_up(w * 0.4), half_up(w * 0.6)):
+        solid = down[x] > h * 0.6
+        dark += down[x] if solid else 0
+        run = run + 1 if solid or down[x] < h * 0.012 else 0
+        if run > best:
+            best, middle = run, x - run / 2
+    if best < w * 0.02:
+        return False
+    writing = [n if n <= h * 0.6 else 0 for n in down]
+    left = sum(n for x, n in enumerate(writing) if x < middle)
+    return min(left, sum(writing) - left) > (found['total'] - dark) * 0.3
 
 
 def scan_turn(found):

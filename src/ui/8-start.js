@@ -33,14 +33,20 @@ function progress(p) {
   const t = $('toast'); t.textContent = words; t.classList.add('up'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('up'), 2500);
 }
 
+function offerAsks() {
+  const recent = (recall().asks || []).map((a, i) => `<button type="button" class="word" data-recent="${i}">${esc(a.length > 46 ? `${a.slice(0, 44).trimEnd()}\u2026` : a)}</button>`);
+  $('presets').innerHTML = `${PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ')}${recent.length ? `<br>Used before: ${recent.join(', ')}` : ''}`;
+}
+
 function ownPack() {                                      // put the sample away and start clean
   clearAll();
+  $('toast').classList.remove('up');
   replan('');
   const r = recall();
   if (r.fields) app.job.fields = r.fields;
   app.yourName = r.yourName || '';
   $('ask-text').value = '';
-  showAsk(true); $('ask-cancel').hidden = true;
+  offerAsks(); showAsk(true); $('ask-cancel').hidden = true;
   $('strip').dataset.key = '';
   go('ask');
   $('ask-text').focus();
@@ -52,6 +58,7 @@ function readAsk() {
     const fresh = Plan.start(text, recs(), { marks: app.job.marks, fields, size: app.job.size });
     change('Read again. Your pages are where you left them.', (job) => { const had = job.items.length; Object.assign(job, { ask: text, rules: fresh.rules, items: fresh.items, marks: fresh.marks, size: { ...fresh.size, keep: job.size.keep }, name: fresh.name || job.name, split: fresh.split }); if (!had || job.items.length !== had) { job.sections = fresh.sections; job.aside = fresh.aside; job.said = fresh.said; app.hand = false; } else job.sections.forEach((s) => { if (s.item !== null && s.item < job.items.length) s.title = job.items[s.item].label; }); });
   } else { replan(text); app.job.fields = fields; refresh(); }
+  keepAsk(text);
   showAsk(false);
 }
 
@@ -61,9 +68,13 @@ const DO = {
   undo,
   save: saveAll,
   unsave: () => { app.saved = null; paint(); },
-  'edit-ask': () => { $('ask-text').value = app.job.ask; $('ask-cancel').hidden = false; showAsk(true); },
+  'edit-ask': () => { offerAsks(); $('ask-text').value = app.job.ask; $('ask-cancel').hidden = false; showAsk(true); },
   reverse: (b) => change('Pages put in reverse order.', () => { section(b.dataset.id).pages.reverse(); }),
   shuffle: (b) => shuffle(b.dataset.id),
+  divide: (b) => divideHere(b.dataset.id),
+  'halve-all': (b) => halve(section(b.dataset.id).pages.filter((p) => p.file && !p.crop && Plan.factsOf(app.job, p).spread)),
+  next: nextPack,
+  'as-email': asEmail,
   burst: (b) => change('Each page is its own document now.', (job) => { const i = job.sections.findIndex((s) => s.id === b.dataset.id), s = job.sections[i]; job.sections.splice(i, 1, ...s.pages.map((p, k) => ({ id: `s${job.serial++}`, title: `${s.title}, page ${k + 1}`, item: null, pages: [p] }))); }),
   'new-section': () => change('Empty document added at the end.', (job) => { job.sections.push({ id: `s${job.serial++}`, title: 'New document', item: null, pages: [], keep: true }); }),
   'lens-move': () => { const spots = [[0.5, 0.34], [0.25, 0.14], [0.75, 0.14], [0.5, 0.6], [0.75, 0.8], [0.25, 0.8]], i = spots.findIndex(([x, y]) => x === cmp.x && y === cmp.y); [cmp.x, cmp.y] = spots[(i + 1) % spots.length]; paintSize(); },
@@ -88,6 +99,7 @@ function listen() {
     else if (d.shift) shiftSection(d.shift, Number(d.by));
     else if (d.cmp) { cmp.pic = Number(d.cmp); paintSize(); }
     else if (d.awkward) addAwkward(Number(d.awkward));
+    else if (d.recent) { $('ask-text').value = (recall().asks || [])[Number(d.recent)] || ''; $('ask-text').focus(); }
     else if (d.preset) { $('ask-text').value = PRESETS[Number(d.preset)][1]; $('ask-text').focus(); }
     else if (d.tile) {
       const all = [...document.querySelectorAll('[data-tile]')], i = all.indexOf(b);
@@ -172,13 +184,11 @@ async function addAwkward(i) {
   app.keepSample = true;
   await addFiles([{ name: f.name, bytes: sampleBytes(f) }]);
   app.keepSample = false;
-  const rec = recs()[app.order.length - 1]; rec.awkward = true;
   go('ask');
   const row = $('files').lastElementChild; if (row) row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
 }
 
 async function boot() {
-  $('presets').innerHTML = PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ');
   listen(); wireDragging();
   app.booting = true;
   app.sampleAsk = SAMPLE.ask;

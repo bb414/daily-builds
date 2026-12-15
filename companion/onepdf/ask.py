@@ -239,7 +239,7 @@ def read(text):
 YOURS = (
     (r'\bcertified(?: true)? (?:cop(?:y|ies)|translations?)\b', 'certified'), (r'\b(?:notari[sz]ed|apostilled?)\b', 'notarised'), (r'\b(?:must be |should be |be )?signed(?: and dated)?\b', 'signed'),
     (r'\btranslat(?:ed|ions?)(?: into english)?\b', 'translated'), (r'\b(?:dated|issued) (?:with)?in the (?:last|past) [a-z0-9 ]{3,14}', 'recent'), (r'\b(?:clear(?:ly)?|legible|readable)(?: and legible)?\b', 'legible'),
-    (r'\b(?:before|by|no later than) (?:(?:\d{1,2}[:.]\d\d|noon|midday|midnight|\d{1,2} ?[ap]m)[a-z ,]{0,8})?(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)?(?:day)? ?\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?', 'deadline'),
+    (r'\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:\d{1,2}[:.]\d\d|noon|midday|midnight|\d{1,2} ?[ap]m)[a-z ,]{0,8})?(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)?(?:day)? ?\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?', 'deadline'),
 )
 
 
@@ -404,7 +404,7 @@ def keywords(s):
 
 
 def score(label, file):
-    """How well a file ({name, text}) fits one thing they asked for."""
+    """How well a file ({name, text, picture}) fits one thing they asked for."""
     text = units(file['text'][:1500])
     want, name, head, body = types_in(f' {plain(label)} '), words(file['name']), words(text[:220]), words(text[:1500])
     in_name, in_head, in_body = types_in(f' {name} '), types_in(f' {head} '), types_in(f' {body} ')
@@ -420,6 +420,13 @@ def score(label, file):
         stem = js('(?:ies|s)$').sub('', w)
         s += 2 if stem in name else 0
         s += 1.5 if stem in head else 0.5 if stem in body else 0
+    # Some documents never say what they are, but a CV has its headings and a letter its "I am applying".
+    if 'cv' in want and len(set(js(r'\b(?:education|experience|employment|skills|languages|interests|volunteering|referees|projects|achievements)\b').findall(body))) >= 3:
+        s += 5
+    if 'cover-letter' in want and js(r'\bdear\b').search(body) and js(r'\b(?:apply|applying|application)\b').search(body):
+        s += 5
+    if 'photo' in want and file.get('picture'):
+        s += 4
     return half_up(s * 100) / 100
 
 
@@ -457,8 +464,10 @@ def starts(file, items=()):
     for i, p in enumerate(file['pages']):
         said = units(p.get('words') or '')
         text, head = plain(said), types_in(f' {words(said[:220])} ')
+        top = ' '.join([line for line in map(trim, said.split('\n')) if line][:3])
+        up = types_in(f' {words(top)} ')
         if not i:
-            kinds = head
+            kinds = up
         if not i or p.get('blank'):
             continue
         prev = file['pages'][i - 1]
@@ -470,12 +479,11 @@ def starts(file, items=()):
         s += 1.5 if prev.get('scan') != p.get('scan') else 0
         s += 2 if OPENING.search(text[:500]) else 0
         # A heading counts in full only at the very top, and "References" alone is a section of a CV.
-        top = ' '.join([line for line in map(trim, said.split('\n')) if line][:3])
         fresh = set() if js(r'^(?:references|referees)\b', re.I).search(top) else head.keys() - kinds.keys()
-        s += 0 if not fresh else 1.5 if not fresh & types_in(f' {words(top)} ').keys() else 4.5 if fresh & wanted else 3
+        s += 0 if not fresh else 1.5 if not fresh & up.keys() else 4.5 if fresh & wanted else 3
         if s >= 4:
             out.append(i)
-            kinds = head
+            kinds = up
     return out
 
 

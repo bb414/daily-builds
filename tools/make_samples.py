@@ -407,6 +407,47 @@ def fax():
     return b.getvalue()
 
 
+BOOK = ('A shop keeps two sets of time. There is the time on the door, which customers read, and the time in the back room, which nobody sees and which decides everything: when the flour comes, when the oven is hot enough, when the last tray goes in.',
+        'New tools are sold for the first kind. They promise a faster till, a tidier queue, a message when the order is ready. The owners I spoke to bought them for that reason and kept them, when they kept them, for another. The tool that lasted was the one that gave the back room ten minutes.',
+        'One baker put it plainly. The tablet could go tomorrow, she said, but nobody was taking the list off the wall. The list had started life on the tablet. By spring it was a sheet of paper again, and better for having been through the machine.',
+        'It would be easy to call that a failure. The licence lapsed, the screen went dark, and the supplier counted one more shop that had stalled at the trial. Yet the orders were still right, the van still came once, and the bread still sold out by two.')
+
+
+def open_book():
+    """Two pages of a book laid open on the scanner: one landscape picture, two pages of reading."""
+    w, h = 2000, 1414
+    img = Image.new('L', (w, h), 250)
+    d = ImageDraw.Draw(img)
+    body, small = font(27), font(22)
+    for side, (number, paras) in enumerate(((48, BOOK[:2] + BOOK[2:3]), (49, BOOK[3:] + BOOK[:2]))):
+        x, y, width = 150 + side * 900, 190, 740
+        d.text((x, 110), 'Small shops, long hours' if side == 0 else 'The back room', font=small, fill=70)
+        for para in paras:
+            line = ''
+            for word in para.split():
+                t = f'{line} {word}'.strip()
+                if d.textlength(t, font=body) > width:
+                    d.text((x, y), line, font=body, fill=30)
+                    y, line = y + 40, word
+                else:
+                    line = t
+            d.text((x, y), line, font=body, fill=30)
+            y += 62
+        d.text((x + (0 if side == 0 else width - 30), 1290), str(number), font=small, fill=70)
+    a = np.asarray(img, np.float32) - (np.exp(-((np.arange(w) - w / 2) / 46) ** 2) * 60)[None, :] + RNG.normal(0, 2, (h, w))
+    return jpeg(Image.fromarray(a.clip(0, 255).astype(np.uint8)), 62, dpi=(170, 170))
+
+
+def all_in_one():
+    """What an office scanner or a helpful relative sends: every document in a single file."""
+    w = PdfWriter()
+    for data in (cv(), english(), reference_pdf(LETTER, 'Dr Ifeoma Okafor', 'Senior Lecturer in Management', UNI, '1 December 2026')):
+        w.append(PdfReader(io.BytesIO(data)), import_outline=False)
+    b = io.BytesIO()
+    w.write(b)
+    return b.getvalue()
+
+
 ASK = ('Thank you for applying. To complete your application, please upload your supporting documents as a single PDF, no larger than 1 MB, in this order: degree transcript, degree certificate, CV (two pages at most), '
        'English language certificate and two references. Every page should be A4 and numbered, and the file must not be password protected. Please name it Surname_Firstname_ApplicationNumber.pdf.\n')
 
@@ -424,6 +465,8 @@ def main():
         'awkward/Locked reference (password is sample).pdf': locked(),
         'awkward/Receipts download cut short.pdf': damaged(),
         'awkward/Office scanner claim.tif': fax(),
+        'awkward/Open book.jpg': open_book(),
+        'awkward/Everything in one file.pdf': all_in_one(),
     }
     (OUT / 'awkward').mkdir(exist_ok=True)
     for name, data in files.items():

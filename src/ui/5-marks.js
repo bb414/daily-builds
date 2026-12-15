@@ -14,10 +14,13 @@ function paintMarks() {
   $('marks-form').innerHTML = `
     <div class="set">${sw('numbers', marks.numbers.on, 'Page numbers', '')}
       <div class="inner" ${marks.numbers.on ? '' : 'hidden'}>${spots('pos', marks.numbers.pos, marks.header.on ? marks.header.pos : '')}
-        <div class="pair"><label for="m-style">Written as</label><select id="m-style" name="style">${[['plain', `${n}`], ['of', `${n} of ${last}`], ['page', `Page ${n}`], ['page-of', `Page ${n} of ${last}`]].map(([v, t]) => `<option value="${v}" ${marks.numbers.style === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="pair"><label for="m-style">Written as</label><select id="m-style" name="style">${[['plain', `${n}`], ['of', `${n} of ${last}`], ['page', `Page ${n}`], ['page-of', `Page ${n} of ${last}`], ['each', marks.labels.on ? `${Plan.letter(marks, 0)}1, ${Plan.letter(marks, 0)}2, then ${Plan.letter(marks, 1)}1` : '1.1, 1.2, then 2.1']].map(([v, t]) => `<option value="${v}" ${marks.numbers.style === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="pair"><label for="m-start">Starting at</label><input id="m-start" name="start" type="number" min="1" max="9999" value="${n}" inputmode="numeric"></div></div></div>
     <div class="set">${sw('header', marks.header.on, head ? `Your ${esc(head.value)} on every page` : 'A line on every page', head ? 'They asked for this.' : 'A candidate number, a case name, a reference.')}
       <div class="inner" ${marks.header.on ? '' : 'hidden'}><div class="pair wide"><label for="m-header">What it says</label><input id="m-header" name="text" type="text" maxlength="80" value="${esc(marks.header.text)}" autocomplete="off"></div>${spots('hpos', marks.header.pos, marks.numbers.on ? marks.numbers.pos : '')}</div></div>
+    <div class="set">${sw('labels', marks.labels.on, 'Label each document', 'Appendix A, Exhibit 1. Printed on its first page.')}
+      <div class="inner" ${marks.labels.on ? '' : 'hidden'}><div class="pair"><label for="m-word">Called</label><select id="m-word" name="word">${['Appendix', 'Exhibit', 'Annex', 'Enclosure', 'Schedule', 'Tab', ''].map((w) => `<option value="${w}" ${marks.labels.word === w ? 'selected' : ''}>${w || 'just the letter'}</option>`).join('')}</select></div>
+        <div class="pair"><label for="m-kind">Counted in</label><select id="m-kind" name="kind"><option value="A" ${marks.labels.kind === 'A' ? 'selected' : ''}>letters</option><option value="1" ${marks.labels.kind === '1' ? 'selected' : ''}>numbers</option></select></div></div></div>
     <div class="set"><div class="pair"><label for="m-paper">Paper size</label><select id="m-paper" name="paper"><option value="keep" ${marks.paper === 'keep' ? 'selected' : ''}>Leave pages as they are</option><option value="A4" ${marks.paper === 'A4' ? 'selected' : ''}>Fit everything to A4</option><option value="Letter" ${marks.paper === 'Letter' ? 'selected' : ''}>Fit everything to US Letter</option></select></div></div>
     <div class="set">${sw('contents', marks.contents, 'Contents page', 'Goes first. Each line is a link.')}${sw('titles', marks.titles, 'Title sheet before each document', '')}${sw('bookmarks', marks.bookmarks, 'Bookmarks', 'The list down the side in a PDF reader.')}${recs().some((r) => r.pages.some((p) => p.comments)) ? sw('comments', marks.comments === 'keep', 'Show comments and highlights', 'Notes other people left in the files.') : ''}</div>`;
   if (focus) { const el = [...$('marks-form').elements].find((x) => x.name === focus[0] && (x.type !== 'radio' || x.value === focus[1])); if (el) { el.focus(); if (focus[2] !== null && el.type === 'text') el.setSelectionRange(focus[2], focus[2]); } }
@@ -52,6 +55,8 @@ function marksChanged(el) {
     else if (name === 'header') m.header.on = el.checked;
     else if (name === 'text') m.header.text = el.value;
     else if (name === 'hpos') m.header.pos = el.value;
+    else if (name === 'labels') { m.labels.on = el.checked; if (el.checked && !m.labels.word) m.labels.word = 'Appendix'; } else if (name === 'word') m.labels.word = el.value;
+    else if (name === 'kind') m.labels.kind = el.value;
     else if (name === 'paper') m.paper = el.value;
     else if (name === 'comments') m.comments = el.checked ? 'keep' : 'drop';
     else m[name] = el.checked;

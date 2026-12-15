@@ -29,7 +29,7 @@ class Sorting(unittest.TestCase):
         self.assertEqual([p['file'] for p in job['sections'][1]['pages']], ['f1', 'f0'])
 
     def test_titles(self):
-        for name, text, title in (('bankStatement_jan-feb.pdf', '', 'Bank Statement jan - feb'), ('IMG_2041.jpg', '\nMy essay title\n', 'My essay title'), ('scan 12.pdf', '', 'scan 12'), ('.pdf', '', 'Document')):
+        for name, text, title in (('bankStatement_jan-feb.pdf', '', 'Bank Statement jan-feb'), ('IMG_2041.jpg', '\nMy essay title\n', 'My essay title'), ('scan 12.pdf', '', 'scan 12'), ('.pdf', '', 'Document')):
             self.assertEqual(plan.title_of({'name': name, 'text': text}), title)
 
 

@@ -98,7 +98,7 @@ def sort(job):
             if parts_of:
                 runs.append((f, parts_of))
         divided, stretches = [f['id'] for f, _ in runs], [x for _, r in runs for x in r]
-        m = asking.match(items, [{'id': f['id'], 'name': f['name'], 'text': f.get('text') or ''} for f in use if f['id'] not in divided])
+        m = asking.match(items, [{'id': f['id'], 'name': f['name'], 'text': f.get('text') or '', 'picture': f.get('picture')} for f in use if f['id'] not in divided])
         loose, gaps = [x for x in stretches if 'item' not in x], [i for i in range(len(items)) if not m['items'][i] and not any(x.get('item') == i for x in stretches)]
         if len(loose) == 1 and len(gaps) == 1:              # one stretch of pages, one gap
             loose[0]['item'] = gaps[0]
@@ -129,7 +129,7 @@ def title_of(f):
     if js(r'^(?:img|dsc|dscn|pxl|scan|photo|image|p|screenshot)?[ _-]?\d[\d _.-]*$', re.I).match(base):
         line = next((s for s in map(trim, (f.get('text') or '').split('\n')) if 3 < len(s) < 60), None)
         return line or re.sub('_+', ' ', base)
-    t = js(r'\s*[-–]\s*').sub(' - ', re.sub('_+', ' ', base))
+    t = re.sub('_+', ' ', base if js('[ _]').search(base) else js('([A-Za-z])-(?=[A-Za-z])').sub(r'\1 ', base))
     t = trim(js(r'\s+').sub(' ', js('([a-z])([A-Z])').sub(r'\1 \2', t)))
     return t[0].upper() + t[1:] if t else 'Document'
 

@@ -57,7 +57,7 @@ REQUESTS = [
 NAMES = ['IMG_5521.JPG', 'IMG 10.jpg', 'IMG 2.jpg', 'Malinova_CV_final_v3.pdf', 'Reference - Dr Okafor.pdf', 'reference 2.docx', 'Transcript scan 2026-12-03.pdf', 'passport.png', 'bankStatementJan.pdf', 'bank-statement-feb.pdf', 'Payslip 10.pdf', 'payslip_2.pdf',
          'scan0001.pdf', 'Müller Zeugnis.pdf', 'coverLetterFinal.pdf', 'form.pdf', 'Annex B.pdf', 'utility bill.jpg', '.pdf', 'Ørsted lease.pdf', 'claim "final".pdf', 'everything.pdf', 'IELTS.pdf', 'essay, report.pdf']
 WORDS = ['', 'Curriculum vitae\nTereza Malinová\nEducation', 'Transcript of academic record\nUniversity of Fernmoor', 'To whom it may concern\nReference for Tereza', 'Invoice no. 12\nTotal', 'page 2 of 3\nmore of the same', 'Page 1 of 3\nBank statement',
-         '3 / 4', 'Dear Sir or Madam\nCover letter', 'Passport\nUnited Kingdom', 'Payslip\nMay', 'Proof of address\nUtility bill', 'nothing in particular', 'Degree certificate', 'Personal statement', 'Appendix B\nPhotographs', 'Application form for payslips and passport details ' * 8]
+         '3 / 4', 'Dear Sir or Madam\nCover letter', 'Passport\nUnited Kingdom', 'Payslip\nMay', 'Proof of address\nUtility bill', 'nothing in particular', 'Education\nExperience\nSkills\nLanguages', 'Dear Ms Orlova\nI am applying for the post', 'Degree certificate', 'Personal statement', 'Appendix B\nPhotographs', 'Application form for payslips and passport details ' * 8]
 PATTERNS = ['', 'Surname_Firstname_ApplicationNumber', '[Surname] [Initials] - {Date}', 'SURNAME_ID', '<your name> CV', 'DDMMYY_docs', 'dd-mm-yyyy title', 'YYYYMMDD Surname', 'lastName-firstName-studentID', '{ref}-{title}', 'Ünal [Ünal] name',
             'a[b', 'Module code_Candidate number_Essay title', 'Surname ID CV', 'First name Surname', 'Case No. 12/B: id']
 WHO = [{}, {'surname': 'Malinová', 'firstname': 'Tereza', 'id': '204417'}, {'surname': 'van der Berg', 'firstname': 'Jan Piet'}, {'surname': 'Ng', 'initials': 'A.B.', 'module': 'LAW 101', 'id': ' 12 '}]
@@ -74,7 +74,7 @@ def some_job(r):
     def file(i, name):
         pages = [page() for _ in range(r.choice([0, 1, 1, 2, 3, 8]))]
         outline = [{'title': r.choice(['CV', 'Passport', 'References', 'Chapter 1', 'Transcript']), 'page': r.randrange(len(pages))} for _ in range(r.choice([0, 0, 2, 4]))] if pages else []
-        return {'id': f'f{i}', 'name': name, 'hash': r.choice([f'h{i}', f'h{i}', f'h{i}', 'same']), 'pages': pages, 'outline': outline, 'text': '\n'.join(p['words'] for p in pages[:2])}
+        return {'id': f'f{i}', 'name': name, 'hash': r.choice([f'h{i}', f'h{i}', f'h{i}', 'same']), 'pages': pages, 'outline': outline, 'picture': r.random() < 0.2, 'text': '\n'.join(p['words'] for p in pages[:2])}
 
     def yes(odds=0.5):
         return r.random() < odds

@@ -269,7 +269,7 @@ class Engine {
       report: {
         bytes: bytes.length, plain, fits, colourLeft, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return (p.rotate % 180 ? [h, w] : [w, h]).map((v) => Core.round(v * p.unit, 1)); }),
         sections: Object.fromEntries([...sections].map(([k, v]) => [k, { before: Math.round(v.before), after: Math.round(v.after) }])), weights: weights.map(Math.round), pictures: shown,
-        dpi: scans.length ? Math.min(...scans.map((p) => p.dpi)) : 0, changed: shown.filter((p) => p.after !== p.before).length, found, layout: lay.pages.map((p) => ({ kind: p.kind, section: p.section, file: p.file, index: p.index, turn: p.turn })),
+        dpi: scans.length ? Math.min(...scans.map((p) => p.dpi)) : 0, changed: shown.filter((p) => p.after !== p.before).length, found, layout: lay.pages.map((p) => ({ kind: p.kind, section: p.section, file: p.file, index: p.index, turn: p.turn, crop: p.crop })),
       },
     };
   }

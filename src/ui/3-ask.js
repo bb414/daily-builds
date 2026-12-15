@@ -86,15 +86,16 @@ function paintStrip() {
   if (strip.querySelectorAll('[data-final]').length !== probe.querySelectorAll('[data-final]').length || strip.textContent !== probe.textContent) strip.innerHTML = html;
   fillStrip(app.turn);
 }
-const blankSheet = () => `<button type="button" class="leaf blank" data-do="${app.sample ? 'own' : 'pick'}"><span class="sheet"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8.6c.3 7 .1 15.4.2 22.8M8.7 20.2c7.2-.5 15.3.1 22.7-.3"/></svg><span class="cap">${app.sample ? 'Start a new pack' : 'Add another file'}</span></span></button>`;
+const blankSheet = () => `<button type="button" class="leaf blank" data-do="${app.sample ? 'own' : 'pick'}"><span class="sheet"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8.6c.3 7 .1 15.4.2 22.8M8.7 20.2c7.2-.5 15.3.1 22.7-.3"/></svg><span class="cap">${app.sample ? 'Start a new pack' : app.order.length ? 'Add another file' : 'Add files'}</span></span></button>`;
 
 async function fillStrip(turn) {
+  const { finals } = app;
   let at = 0;
-  for (let f = 0; f < app.finals.length; f++) {
-    const n = app.finals[f].report.pages;
+  for (let f = 0; f < finals.length; f++) {
+    const n = finals[f].report.pages;
     for (let i = 0; i < n && at < 60; i++, at++) {
       const pdf = await finalPdf(f);
-      const c = await drawPage(pdf, i + 1, { width: stripWidth(app.finals[f].report.sizes[i]) }).catch(() => null);
+      const c = await drawPage(pdf, i + 1, { width: stripWidth(finals[f].report.sizes[i]) }).catch(() => null);
       if (turn !== app.turn) return;
       const box = $('strip').querySelector(`[data-final="${at}"]`);
       if (box && c) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${at + app.job.marks.numbers.start}`); box.replaceChildren(c); box.style.aspectRatio = `${c.width} / ${c.height}`; box.classList.toggle('wide', c.width > c.height); }
@@ -137,10 +138,10 @@ function paintFiles() {
   });
   if (app.opening) rows.push(`<li class="file reading"><div class="f-name"><strong>Reading ${Core.plural(app.opening, 'file')}</strong></div></li>`);
   $('files').innerHTML = rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>';
-  $('awkward').hidden = app.order.some((id) => fileOf(id).awkward);
+  $('awkward').hidden = !app.sample;
 }
-const short = (s, rec) => esc(s.says.replace(`Page ${s.index + 1} of ${rec.name}`, `Page ${s.index + 1}`).replace(`${rec.name} `, 'It '));
+const short = (s, rec) => esc(s.says.replace(`Page ${s.index + 1} of ${rec.name}`, `Page ${s.index + 1}`).replace(` of ${rec.name}`, '').replace(`${rec.name} `, 'It '));
 function lonely(id, home) {
   const s = home[0], rec = fileOf(id);
-  return s.item !== null && Ask.score(app.job.items[s.item].label, rec) < 3 && !app.hand;
+  return home.length === 1 && s.item !== null && Ask.score(app.job.items[s.item].label, rec) < 3 && !app.hand;
 }

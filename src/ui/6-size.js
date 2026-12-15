@@ -48,9 +48,11 @@ async function drawLens(p) {
     const px = Math.min(2600, size[0] * cmp.zoom * 1.5);
     const now = await drawPage(await finalPdf(f), i + 1, { width: px, density: 1 });
     if (turn !== cmp.busy) return;
-    const scale = Plan.placePage(src.pages[lay.index], lay.turn, app.job.marks, bands());
+    const opens = i === 0 || app.finals[f].report.layout[i - 1].section !== lay.section || app.finals[f].report.layout[i - 1].kind === 'title', need = bands();
+    if (opens && app.job.marks.labels.on) need.top = 34;
+    const scale = Plan.placePage(src.pages[lay.index], lay.turn, app.job.marks, need, lay.crop);
     const facts = src.pages[lay.index], w = lay.turn % 180 ? facts.h : facts.w, k = scale.place ? scale.place.scale : 1, unit = now.width / size[0];
-    const was = await drawPage(await app.files.get(lay.file).pdf, lay.index + 1, { width: w * k * unit, density: 1, turn: lay.turn });
+    const was = await drawPage(await app.files.get(lay.file).pdf, lay.index + 1, { width: w * k * unit, density: 1, turn: lay.turn, crop: lay.crop });
     if (turn !== cmp.busy) return;
     Object.assign(cmp, { key, now, was, off: scale.place ? [scale.place.x * unit, now.height - scale.place.y * unit - was.height] : [0, 0] });
   }

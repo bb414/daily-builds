@@ -39,7 +39,7 @@ function replan(ask = app.job ? app.job.ask : '') {
 
 async function addFiles(list) {
   const incoming = [];
-  for (const f of list) incoming.push({ name: f.webkitRelativePath || f.name, bytes: f.bytes || new Uint8Array(await f.arrayBuffer()) });
+  for (const f of list) incoming.push({ name: f.webkitRelativePath || f.name, bytes: f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(await f.arrayBuffer()) });
   // A saved pack, or a zip of documents, opens up into what is inside it.
   for (let i = 0; i < incoming.length; i++) {
     const f = incoming[i];
@@ -96,7 +96,20 @@ async function openOne(id, name, bytes, password = '') {
 
 // Files added after the pages were arranged by hand are slotted in without disturbing anything.
 function placeNew(ids) {
-  if (!app.hand) { replan(); return; }
+  if (!app.hand) {
+    const had = new Map(app.job.sections.filter((s) => s.item !== null).flatMap((s) => s.pages.map((p) => [p.file, s.item])));
+    replan();
+    // A file placed by elimination keeps its place when more files arrive, unless a better one turns up.
+    for (const s of app.job.sections) {
+      if (s.item === null || s.pages.length) continue;
+      const back = app.job.aside.filter((p) => p.why === 'spare' && had.get(p.file) === s.item);
+      if (!back.length) continue;
+      s.pages = back.map(({ file, index, turn }) => ({ file, index, turn }));
+      app.job.aside = app.job.aside.filter((p) => !back.includes(p));
+      app.job.said = app.job.said.filter((x) => x.kind !== 'spare' || !back.some((p) => p.file === x.file));
+    }
+    return;
+  }
   const fresh = Plan.start(app.job.ask, recs().filter((r) => ids.includes(r.id)));
   app.job.files = recs();
   for (const s of fresh.sections) {
@@ -123,8 +136,19 @@ function removeFile(id) {
   refresh();
 }
 
+// The same request again, for the next person: their words and the settings stay, the files go.
+function nextPack() {
+  const { ask, marks, size } = app.job;
+  clearAll();
+  app.job = Plan.start(ask, [], { marks: { ...marks, header: { ...marks.header, text: '' } }, size: { mode: size.mode, keep: [], mono: size.mono } });
+  $('strip').dataset.key = '';
+  showAsk(false); go('ask');
+  toast('Same request, empty pack. Add the next person\'s files.');
+}
+
 function clearAll() {
   for (const id of app.order) engine.forget(id);
+  app.turn++;                                             // anything still being built or drawn is no longer wanted
   app.files.clear(); app.order = []; pictures.clear();
   Object.assign(app, { job: null, result: null, finals: null, sample: false, hand: false, undo: [], saved: null, proof: 0 });
   app.picked.clear();
@@ -190,8 +214,8 @@ function finish(files, name) {
   app.finals = files;
   app.drawn = null;
   app.result = {
-    files: files.map((f) => ({ name: f.name, bytes: f.report.bytes, pages: f.report.pages, sizes: f.report.sizes })), found, missing: name.missing,
-    dpi: dpis.length ? Math.min(...dpis) : 0, grey: app.job.size.grey, mono: app.job.size.mono, fits: files.every((f) => f.report.fits),
+    files: files.map((f) => ({ name: f.name, bytes: f.report.bytes, pages: f.report.pages, sizes: f.report.sizes })), found, missing: app.job.split === 'sections' ? name.missing.filter((m) => m.field !== 'title') : name.missing,
+    dpi: dpis.length ? Math.min(...dpis) : 0, grey: app.job.size.grey && !files.some((f) => f.report.colourLeft), mono: app.job.size.mono, fits: files.every((f) => f.report.fits),
     pictures: files.flatMap((f) => f.report.pictures), ...searchName(),
   };
   app.checks = Plan.checks(app.job, app.result);

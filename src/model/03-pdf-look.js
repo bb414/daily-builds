@@ -166,11 +166,21 @@ const Look = (() => {
     return { mark, total, share: total / Math.max(1, (w - 2 * mx) * (h - 2 * my)), mx, my, box, cols };
   }
 
-  // Two book pages scanned side by side: a landscape sheet with a clean gutter and writing both sides.
+  // Two book pages scanned side by side: a landscape sheet with writing left and right and, between
+  // them, a gutter that is either clean paper or one solid shadow from top to bottom.
   function isSpread({ w, h }, { cols, total, share }) {
     if (w < h * 1.2 || w > h * 1.75 || share < 0.01) return false;
-    const sum = (a, b) => { let s = 0; for (let x = Math.round(w * a); x < Math.round(w * b); x++) s += cols[x]; return s; };
-    return sum(0.475, 0.525) < total * 0.002 && sum(0, 0.475) > total * 0.3 && sum(0.525, 1) > total * 0.3;
+    const from = Math.round(w * 0.4), to = Math.round(w * 0.6);
+    let run = 0, best = 0, mid = 0, dark = 0;
+    for (let x = from; x < to; x++) {
+      const solid = cols[x] > h * 0.6;
+      if (solid) dark += cols[x];
+      if (solid || cols[x] < h * 0.012) { run++; if (run > best) { best = run; mid = x - run / 2; } } else run = 0;
+    }
+    if (best < w * 0.02) return false;
+    let left = 0, right = 0;
+    for (let x = 0; x < w; x++) if (cols[x] <= h * 0.6) { if (x < mid) left += cols[x]; else right += cols[x]; }
+    return left > (total - dark) * 0.3 && right > (total - dark) * 0.3;
   }
 
   // A blank page still has paper grain, so ask for a little real ink before calling it used.

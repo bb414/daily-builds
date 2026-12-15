@@ -158,7 +158,7 @@ const Ask = (() => {
     // Things only a person can check
     const yours = [[/\bcertified(?: true)? (?:cop(?:y|ies)|translations?)\b/g, 'certified'], [/\b(?:notari[sz]ed|apostilled?)\b/g, 'notarised'], [/\b(?:must be |should be |be )?signed(?: and dated)?\b/g, 'signed'],
       [/\btranslat(?:ed|ions?)(?: into english)?\b/g, 'translated'], [/\b(?:dated|issued) (?:with)?in the (?:last|past) [a-z0-9 ]{3,14}/g, 'recent'], [/\b(?:clear(?:ly)?|legible|readable)(?: and legible)?\b/g, 'legible'],
-      [/\b(?:before|by|no later than) (?:(?:\d{1,2}[:.]\d\d|noon|midday|midnight|\d{1,2} ?[ap]m)[a-z ,]{0,8})?(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)?(?:day)? ?\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?/g, 'deadline']];
+      [/\b(?:before|by|no later than|deadline(?: is)?:?|due(?: on| by)?:?) (?:(?:\d{1,2}[:.]\d\d|noon|midday|midnight|\d{1,2} ?[ap]m)[a-z ,]{0,8})?(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)?(?:day)? ?\d{1,2}(?:st|nd|rd|th)? (?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{4})?/g, 'deadline']];
     for (const [re, why] of yours) first(re, (m) => { if (!rules.some((r) => m.index < r.to && m.index + m[0].length > r.from)) add('yours', m.index, m.index + m[0].length, why); });
 
     rules.sort((a, b) => a.from - b.from || b.to - a.to);
@@ -281,7 +281,7 @@ const Ask = (() => {
   }
   const keywords = (s) => words(s).split(' ').filter((w) => w.length >= 4 && !STOP.has(w));
 
-  function score(label, file) {                           // file: { name, text }
+  function score(label, file) {                           // file: { name, text, picture }
     const want = typesIn(` ${plain(label)} `), name = words(file.name), head = words(file.text.slice(0, 220)), body = words(file.text.slice(0, 1500));
     const inName = typesIn(` ${name} `), inHead = typesIn(` ${head} `), inBody = typesIn(` ${body} `);
     let s = 0;
@@ -293,6 +293,10 @@ const Ask = (() => {
       const stem = w.replace(/(?:ies|s)$/, '');
       if (name.includes(stem)) s += 2; if (head.includes(stem)) s += 1.5; else if (body.includes(stem)) s += 0.5;
     }
+    // Some documents never say what they are, but a CV has its headings and a letter its "I am applying".
+    if (want.cv && new Set(body.match(/\b(?:education|experience|employment|skills|languages|interests|volunteering|referees|projects|achievements)\b/g)).size >= 3) s += 5;
+    if (want['cover-letter'] && /\bdear\b/.test(body) && /\b(?:apply|applying|application)\b/.test(body)) s += 5;
+    if (want.photo && file.picture) s += 4;
     return Math.round(s * 100) / 100;
   }
 
@@ -319,7 +323,8 @@ const Ask = (() => {
     let kinds = null;
     file.pages.forEach((p, i) => {
       const text = plain(p.words || ''), head = Object.keys(typesIn(` ${words((p.words || '').slice(0, 220))} `)), prev = file.pages[i - 1];
-      if (!i || p.blank) { if (!i) kinds = head; return; }
+      const top = (p.words || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' '), up = Object.keys(typesIn(` ${words(top)} `));
+      if (!i || p.blank) { if (!i) kinds = up; return; }
       let s = 0;
       if (marks.size > 1 && marks.has(i)) s += 5;
       if (/\bpage 1 (?:of|\/) ?\d+\b|(?:^|\n) *1 ?(?:of|\/) ?\d+ *(?:\n|$)/.test(text)) s += 4;
@@ -329,10 +334,9 @@ const Ask = (() => {
       if (prev.scan !== p.scan) s += 1.5;
       if (/\bdear [a-z]|\bto whom it may concern\b/.test(text.slice(0, 500))) s += 2;
       // A heading counts in full only at the very top, and "References" alone is a section of a CV.
-      const top = (p.words || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' '), up = Object.keys(typesIn(` ${words(top)} `));
       const fresh = head.filter((k) => !kinds.includes(k) && !/^(?:references|referees)\b/i.test(top));
       if (fresh.length) s += !fresh.some((k) => up.includes(k)) ? 1.5 : fresh.some((k) => wanted.has(k)) ? 4.5 : 3;
-      if (s >= 4) { out.push(i); kinds = head; }
+      if (s >= 4) { out.push(i); kinds = up; }
     });
     return out;
   }

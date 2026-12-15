@@ -70,7 +70,7 @@ const Plan = (() => {
     if (items.length) {
       const runs = new Map();                             // files that hold several of the documents
       if (items.length > 1) for (const f of use) if (f.pages.length > 1) { const r = Ask.divide(f, items, use.length === 1); if (r) runs.set(f.id, r); }
-      const whole = use.filter((f) => !runs.has(f.id)), m = Ask.match(items, whole.map((f) => ({ id: f.id, name: f.name, text: f.text || '' })));
+      const whole = use.filter((f) => !runs.has(f.id)), m = Ask.match(items, whole.map((f) => ({ id: f.id, name: f.name, text: f.text || '', picture: f.picture })));
       const loose = [...runs].flatMap(([id, r]) => r.filter((x) => x.item === undefined).map((x) => ({ id, x }))), gaps = items.map((_, i) => i).filter((i) => !m.items[i].length && ![...runs.values()].some((r) => r.some((x) => x.item === i)));
       if (loose.length === 1 && gaps.length === 1) loose[0].x.item = gaps[0];         // one stretch of pages, one gap
       items.forEach((it, i) => {
@@ -102,9 +102,9 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     const base = f.name.replace(/\.[A-Za-z0-9]{2,5}$/, '');
     if (/^(?:img|dsc|dscn|pxl|scan|photo|image|p|screenshot)?[ _-]?\d[\d _.-]*$/i.test(base)) {
       const line = (f.text || '').split('\n').map((s) => s.trim()).find((s) => s.length > 3 && s.length < 60);
-      return line || base.replace(/[_]+/g, ' ');
+      return line || base.replace(/_+/g, ' ');
     }
-    const t = base.replace(/[_]+/g, ' ').replace(/\s*[-–]\s*/g, ' - ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
+    const t = (/[ _]/.test(base) ? base : base.replace(/([A-Za-z])-(?=[A-Za-z])/g, '$1 ')).replace(/_+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
     return t ? t[0].toUpperCase() + t.slice(1) : 'Document';
   }
 

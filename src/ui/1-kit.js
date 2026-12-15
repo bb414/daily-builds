@@ -91,7 +91,8 @@ const drawing = (async () => {
 const openForDrawing = async (bytes) => (await drawing).getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise;
 
 // Draw one page upright at a given width in CSS pixels. `turn` adds to the page's own rotation.
-async function drawPage(pdf, number, { width, turn = 0, scale = 0, density = Math.min(2, window.devicePixelRatio || 1) }) {
+const turnCrop = ([a, b, c, d], turn) => (turn === 90 ? [1 - d, a, 1 - b, c] : turn === 180 ? [1 - c, 1 - d, 1 - a, 1 - b] : turn === 270 ? [b, 1 - c, d, 1 - a] : [a, b, c, d]);
+async function drawPage(pdf, number, { width, turn = 0, scale = 0, crop = null, density = Math.min(2, window.devicePixelRatio || 1) }) {
   const page = await pdf.getPage(number), rotation = (page.rotate + turn) % 360;
   const base = page.getViewport({ scale: 1, rotation }), k = scale || (width / base.width) * density;
   const view = page.getViewport({ scale: k, rotation });
@@ -101,7 +102,11 @@ async function drawPage(pdf, number, { width, turn = 0, scale = 0, density = Mat
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   await page.render({ canvasContext: g, viewport: view }).promise;
   page.cleanup();
-  return c;
+  if (!crop) return c;
+  const [x0, y0, x1, y1] = turnCrop(crop, turn), cut = document.createElement('canvas');
+  cut.width = Math.max(1, Math.round((x1 - x0) * c.width)); cut.height = Math.max(1, Math.round((y1 - y0) * c.height));
+  cut.getContext('2d').drawImage(c, -Math.round(x0 * c.width), -Math.round(y0 * c.height));
+  return cut;
 }
 
 const toBlob = (canvas, type = 'image/jpeg', q = 0.86) => new Promise((r) => { canvas.toBlob(r, type, q); });

@@ -1,0 +1,243 @@
+"""Uses the built app in a real browser, the way a person would: python -m unittest discover -s tests
+
+Needs Playwright for Python with Chromium (skipped without it)."""
+import io
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from pypdf import PdfReader
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+ROOT = Path(__file__).resolve().parent.parent
+SAMPLES, AWKWARD = ROOT / 'samples', ROOT / 'samples' / 'awkward'
+APP = (ROOT / 'app' / 'index.html').as_uri()
+
+
+@unittest.skipIf(sync_playwright is None, 'Playwright is not installed')
+class App(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.play = sync_playwright().start()
+        cls.browser = cls.play.chromium.launch()
+        cls.tmp = tempfile.TemporaryDirectory()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.play.stop()
+        cls.tmp.cleanup()
+
+    def open(self, width=1280, url=APP, **kw):
+        page = self.browser.new_context(viewport={'width': width, 'height': 800}, accept_downloads=True, **{'reduced_motion': 'reduce', **kw}).new_page()
+        self.troubles = []
+        page.on('pageerror', lambda e: self.troubles.append(f'error: {e}'))
+        page.on('console', lambda m: self.troubles.append(m.text) if m.type in ('error', 'warning') else None)
+        page.on('request', lambda r: None if r.url.startswith(('file:', 'data:', 'blob:')) else self.troubles.append(f'asked the network for {r.url}'))
+        self.addCleanup(lambda: self.assertEqual(self.troubles, []))
+        self.addCleanup(page.context.close)
+        page.goto(url)
+        return page
+
+    def ready(self, **kw):
+        page = self.open(**kw)
+        page.wait_for_selector('body.is-ready', timeout=60000)
+        return page
+
+    def own(self, page, ask, *files):
+        """Put the sample away, type a request and add files."""
+        page.click('[data-go=ask]')
+        page.click('[data-do=own]')
+        page.fill('#ask-text', ask)
+        page.click('#ask-read')
+        if files:
+            page.set_input_files('#picker', [str(f) for f in files])
+            self.settle(page)
+
+    def settle(self, page):
+        page.wait_for_timeout(450)
+        page.wait_for_function("!document.body.classList.contains('working') && !document.querySelector('.file.reading')", timeout=60000)
+        page.wait_for_timeout(250)
+        page.wait_for_function("!document.body.classList.contains('working')", timeout=60000)
+
+    def saved(self, page, what):
+        with page.expect_download() as d:
+            page.click(what)
+        path = Path(self.tmp.name) / d.value.suggested_filename
+        d.value.save_as(path)
+        return path
+
+    def test_the_first_screen_shows_the_finished_sample(self):
+        page = self.ready()
+        self.assertEqual(page.inner_text('#n-ask'), '11 of 11 met')
+        self.assertIn('Everything they asked for is met', page.inner_text('#verdict'))
+        self.assertEqual(page.locator('#strip figure').count(), 8)
+        self.assertIn('the only gap', page.inner_text('#files'))
+
+    def test_it_says_something_before_any_script_runs(self):
+        page = self.open(java_script_enabled=False)
+        self.assertIn('no larger than 1 MB', page.inner_text('#asked'))
+        self.assertIn('Malinova_Tereza_204417.pdf', page.inner_text('#verdict'))
+        self.assertEqual(page.locator('#strip figure img').count(), 8)
+
+    def test_saving_the_sample(self):
+        page = self.ready()
+        page.click('[data-go=give]')
+        path = self.saved(page, '#v-give [data-do=save]')
+        self.assertEqual(path.name, 'Malinova_Tereza_204417.pdf')
+        self.assertLess(path.stat().st_size, 1_000_000)
+        reader = PdfReader(path, strict=True)
+        self.assertEqual([o.title for o in reader.outline], ['Degree transcript', 'Degree certificate', 'CV', 'English language certificate', 'References'])
+        self.assertIn('match the originals exactly', page.inner_text('.saved'))
+
+    def test_own_files_from_request_to_email(self):
+        page = self.ready()
+        self.own(page, 'Please send one PDF under 300 KB, in this order: English language certificate, CV and a reference. Number the pages. Name it Surname_Firstname.pdf', AWKWARD / 'Everything in one file.pdf')
+        self.assertIn('has been divided', page.inner_text('#files'))
+        self.assertEqual(page.inner_text('#n-give'), '1 to fix')
+        page.click('[data-go=give]')
+        page.fill('[name=field-surname]', 'Dvořák')
+        page.fill('[name=field-firstname]', 'Ema')
+        self.settle(page)
+        self.assertEqual(page.inner_text('.files-out b'), 'Dvorak_Ema.pdf')
+        path = self.saved(page, '#v-give [data-do=save]')
+        self.assertEqual(len(PdfReader(path).pages), 4)
+        self.assertIn(b'filename="Dvorak_Ema.pdf"', self.saved(page, '[data-do=as-email]').read_bytes())
+        self.assertIn('CV', self.saved(page, '[data-do=as-index]').read_text('utf-8-sig'))
+        self.assertIn('--- Page 4 ---', self.saved(page, '[data-do=as-text]').read_text('utf-8'))
+        with zipfile.ZipFile(self.saved(page, '[data-do=as-pictures]')) as z:
+            self.assertEqual(len(z.namelist()), 4)
+
+    def test_pages_can_be_turned_moved_left_out_and_put_back(self):
+        page = self.ready()
+        self.own(page, 'One PDF', SAMPLES / 'Malinova_CV_final_v3.pdf', SAMPLES / 'english-test-result.pdf')
+        page.click('[data-go=pages]')
+        page.click('[data-tile="s1:0"]')
+        page.click('[data-act=right]')
+        self.settle(page)
+        self.assertEqual(page.inner_text('#n-pages'), '3 in, 1 out')
+        page.keyboard.press('Delete')
+        self.settle(page)
+        self.assertEqual(page.inner_text('#n-pages'), '2 in, 2 out')
+        page.keyboard.press('Control+z')
+        self.settle(page)
+        self.assertEqual(page.inner_text('#n-pages'), '3 in, 1 out')
+        page.click('[data-tile="aside:0"]')
+        page.select_option('#move-to', 's2')
+        self.settle(page)
+        page.drag_and_drop('[data-tile="s1:0"]', '[data-lane="s2"]')
+        self.settle(page)
+        page.click('[data-go=give]')
+        pages = PdfReader(self.saved(page, '#v-give [data-do=save]')).pages
+        self.assertEqual(len(pages), 4)
+        self.assertEqual(pages[3].rotation, 90)
+
+    def test_awkward_files_are_explained(self):
+        page = self.ready()
+        self.own(page, 'One PDF', AWKWARD / 'Locked reference (password is sample).pdf', AWKWARD / 'Receipts download cut short.pdf', AWKWARD / 'Office scanner claim.tif')
+        page.set_input_files('#picker', [{'name': 'empty.pdf', 'mimeType': 'application/pdf', 'buffer': b''}, {'name': 'song.mp3', 'mimeType': 'audio/mpeg', 'buffer': bytes(range(256)) * 4}])
+        self.settle(page)
+        said = page.inner_text('#files')
+        for words in ('needs a password', 'has been rebuilt', 'This file is empty', 'not a kind of file it recognises'):
+            self.assertIn(words, said)
+        page.fill('.unlock input', 'wrong')
+        page.click('.unlock button')
+        page.wait_for_selector('text=That password does not open this file')
+        page.fill('.unlock input', 'sample')
+        page.click('.unlock button')
+        self.settle(page)
+        self.assertIn('Unlocked with the password you gave', page.inner_text('#files'))
+        self.assertEqual(page.inner_text('#n-pages'), '6 in')
+
+    def test_separate_files_parts_and_a_pack_to_finish_later(self):
+        page = self.ready()
+        self.own(page, 'Send separate PDFs, one per document. Maximum 900 KB each.', SAMPLES / 'Transcript scan 2026-12-03.pdf', SAMPLES / 'english-test-result.pdf')
+        page.click('[data-go=give]')
+        with zipfile.ZipFile(self.saved(page, '#v-give [data-do=save]')) as z:
+            self.assertEqual(sorted(z.namelist()), ['English test result.pdf', 'Transcript scan 2026-12-03.pdf'])
+            self.assertTrue(all(i.file_size < 900_000 for i in z.infolist()))
+        page.click('[data-do=unsave]')
+        page.check('[name=split][value=parts]')
+        self.settle(page)
+        self.assertGreaterEqual(page.locator('.files-out p').count(), 1)
+        keep = self.saved(page, '[data-do=keep-pack]')
+        page.reload()
+        page.wait_for_selector('body.is-ready', timeout=60000)
+        page.set_input_files('#picker', str(keep))
+        self.settle(page)
+        self.assertIn('Maximum 900 KB', page.inner_text('#asked'))
+        self.assertEqual(page.inner_text('#n-pages'), '3 in, 1 out')
+
+    def test_a_request_dropped_with_the_files_is_read_as_the_request(self):
+        page = self.ready()
+        page.set_input_files('#picker', [str(p) for p in sorted(SAMPLES.iterdir()) if p.is_file()])
+        self.settle(page)
+        self.assertIn('no larger than 1 MB', page.inner_text('#asked'))
+        self.assertEqual(page.locator('#files .file').count(), 6)
+
+    def test_numbers_labels_contents_and_candidate_number(self):
+        page = self.ready()
+        self.own(page, 'One PDF. Your candidate number must appear on every page. Do not put your name anywhere.', SAMPLES / 'Reference - Dr Okafor.pdf', SAMPLES / 'english-test-result.pdf')
+        page.click('[data-go=marks]')
+        page.fill('[name=text]', 'Candidate 4417')
+        page.check('[name=labels]', force=True)
+        page.check('[name=contents]', force=True)
+        page.check('[name=numbers]', force=True)
+        page.select_option('[name=style]', 'each')
+        self.settle(page)
+        page.click('[data-go=give]')
+        page.fill('[name=field-you]', 'Tereza Malinova')
+        self.settle(page)
+        self.assertIn('Your name is on pages 2 and 3', page.inner_text('.checks'))
+        text = [p.extract_text() for p in PdfReader(self.saved(page, '#v-give [data-do=save]')).pages]
+        self.assertTrue(all('Candidate 4417' in t for t in text))
+        self.assertIn('Appendix B', text[2])
+        self.assertTrue(text[2].rstrip().endswith('Appendix B') or 'B1' in text[2])
+
+    def test_it_works_inside_a_frame(self):
+        host = Path(self.tmp.name) / 'host.html'
+        host.write_text(f'<iframe src="{APP}" style="width:1000px;height:700px" sandbox="allow-scripts allow-downloads allow-forms allow-modals"></iframe>')
+        page = self.open(url=host.as_uri())
+        frame = page.frame_locator('iframe')
+        frame.locator('body.is-ready').wait_for(timeout=60000)
+        frame.locator('[data-do=own]').click()
+        frame.locator('#ask-text').fill('One PDF')
+        frame.locator('#ask-read').click()
+        frame.locator('#picker').set_input_files(str(SAMPLES / 'english-test-result.pdf'))
+        frame.locator('#verdict [data-do=save]').wait_for(timeout=20000)
+        with page.expect_download() as d:
+            frame.locator('#verdict [data-do=save]').click()
+        self.assertTrue(d.value.suggested_filename.endswith('.pdf'))
+
+    def test_every_view_fits_a_phone_and_every_control_has_a_name(self):
+        page = self.ready(width=390)
+        for view in ('ask', 'pages', 'marks', 'size', 'give'):
+            page.click(f'.divider[data-go={view}]')
+            page.wait_for_timeout(500)
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390, view)
+            unnamed = page.evaluate('''() => [...document.querySelectorAll('button,input:not([type=file]),select,textarea,summary')].filter(e => e.offsetParent && !e.textContent.trim() && !e.getAttribute('aria-label') && !(e.labels && [...e.labels].some(l => l.textContent.trim())) && !e.title).map(e => e.outerHTML.slice(0, 120))''')
+            self.assertEqual(unnamed, [], view)
+
+    def test_a_long_file_stays_usable(self):
+        big = io.BytesIO()
+        from pypdf import PdfWriter
+        w = PdfWriter()
+        for _ in range(100):
+            w.append(SAMPLES / 'Malinova_CV_final_v3.pdf')
+        w.write(big)
+        page = self.ready()
+        self.own(page, 'One PDF with page numbers')
+        page.evaluate('window.__gap = 0; let last = performance.now(); setInterval(() => { const n = performance.now(); window.__gap = Math.max(window.__gap, n - last); last = n; }, 50)')
+        page.set_input_files('#picker', [{'name': 'long.pdf', 'mimeType': 'application/pdf', 'buffer': big.getvalue()}])
+        self.settle(page)
+        self.assertEqual(page.inner_text('#n-pages'), '200 in, 100 out')
+        self.assertLess(page.evaluate('window.__gap'), 1500)
+
+
+if __name__ == '__main__':
+    unittest.main()

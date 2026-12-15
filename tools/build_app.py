@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SLOTS = ('n-ask', 'n-pages', 'n-marks', 'n-size', 'n-give', 'asked', 'verdict', 'strip', 'string', 'files')
 SAMPLE_ORDER = ('Transcript scan 2026-12-03.pdf', 'IMG_5521.JPG', 'Malinova_CV_final_v3.pdf', 'english-test-result.pdf', 'Reference - Dr Okafor.pdf', 'Reference - J Lindqvist.docx')
-AWKWARD = ('Locked reference (password is sample).pdf', 'Receipts download cut short.pdf', 'Office scanner claim.tif')
+AWKWARD = ('Locked reference (password is sample).pdf', 'Receipts download cut short.pdf', 'Office scanner claim.tif', 'Open book.jpg')
 FIELDS = {'surname': 'Malinová', 'firstname': 'Tereza', 'id': '204417'}
 
 b64 = lambda data: base64.b64encode(data).decode('ascii')  # noqa: E731

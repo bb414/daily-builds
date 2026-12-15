@@ -25,6 +25,7 @@ function paintGive() {
   </div>
   ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(app.note !== undefined && app.noteFor === app.turn ? app.note : freshNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button></div>
     <div class="others"><h3>Other ways out</h3><ul>
+      <li><button type="button" class="word" data-do="as-email">An email with it attached</button><span>${app.result.files.length > 1 && job.split === 'parts' ? `${app.result.files.length} drafts, one for each part.` : 'A draft your mail program opens, note and all.'} Email adds about a third to the size, so allow ${Core.size(Math.round(Math.max(...app.result.files.map((f) => f.bytes)) * 1.37))}.</span></li>
       <li><button type="button" class="word" data-do="as-pictures">Pages as pictures</button><span>A zip of JPEGs, one for each page, for places that will not take a PDF.</span></li>
       <li><button type="button" class="word" data-do="as-text">The words as text</button><span>Everything typed in the pack, page by page. Scans have no words to take.</span></li>
       <li><button type="button" class="word" data-do="as-index">A list of what is where</button><span>A spreadsheet (CSV) with each page, its document and the file it came from.</span></li>
@@ -35,7 +36,7 @@ function freshNote() { app.note = Give.note(app.job, app.result, app.result.foun
 
 function savedCard() {
   const s = app.saved;
-  return `<div class="saved"><svg class="done" viewBox="0 0 64 64" aria-hidden="true"><path d="M10 35 C18 41 23 48 26 53 C32 36 42 20 56 9"/></svg><h3>${s.many ? `${s.many} PDFs saved` : 'Saved'}</h3><p><b>${esc(s.name)}</b> is in your downloads: ${Core.plural(s.pages, 'page')}, ${Core.size(s.bytes)}.</p><p>${s.proof}</p><p>${s.next}</p><button type="button" class="slip" data-do="unsave">Change something</button></div>`;
+  return `<div class="saved"><svg class="done" viewBox="0 0 64 64" aria-hidden="true"><path d="M10 35 C18 41 23 48 26 53 C32 36 42 20 56 9"/></svg><h3>${s.many ? `${s.many} PDFs saved` : 'Saved'}</h3><p><b>${esc(s.name)}</b> is in your downloads: ${Core.plural(s.pages, 'page')}, ${Core.size(s.bytes)}.</p><p>${s.proof}</p><p>${s.next}</p><div class="hand"><button type="button" class="slip" data-do="unsave">Change something</button>${app.sample ? '<button type="button" class="slip" data-do="own">Start a new pack</button>' : '<button type="button" class="slip" data-do="next">Same request, next person</button>'}</div></div>`;
 }
 
 async function saveAll() {
@@ -88,6 +89,14 @@ function asText() {
   toast('The words are saved as a text file.');
 }
 
+function asEmail() {
+  const files = app.finals, apart = app.job.split === 'parts' && files.length > 1, note = $('note') ? $('note').value : freshNote(), title = titleFor(Plan.fileName(app.job.name, app.job.fields, app.today).name);
+  const make = (list, subject, body) => Give.email({ subject, body, files: list, boundary: `pack-${Core.quickHash(list[0].bytes)}` });
+  if (!apart) save(`${title}.eml`, make(files, title, note), 'message/rfc822');
+  else save(`${title} emails.zip`, Zip.make(files.map((f, i) => ({ name: `${i + 1} of ${files.length}.eml`, bytes: make([f], `${title} (${i + 1} of ${files.length})`, i ? `Hello,\n\nPart ${i + 1} of ${files.length} is attached.\n\nKind regards,\n${[app.job.fields.firstname, app.job.fields.surname].filter(Boolean).join(' ')}` : note) }))), 'application/zip');
+  toast(apart ? `${files.length} email drafts saved in a zip.` : 'Draft saved. Open it and your mail program fills in the rest.');
+}
+
 function giveChanged(el) {
   const { name, value } = el;
   if (name === 'split') { change('', (job) => { job.split = value; }, { quiet: true }); return; }
@@ -98,5 +107,13 @@ function giveChanged(el) {
 }
 
 // Names and numbers people type every time are kept in this browser, when it allows that.
-function remember() { try { if (!app.sample) localStorage.setItem('one-pdf-please', JSON.stringify({ fields: app.job.fields, yourName: app.yourName })); } catch (e) { /* private window or frame: fine without */ } }
+function remember() { try { if (!app.sample) localStorage.setItem('one-pdf-please', JSON.stringify({ ...recall(), fields: app.job.fields, yourName: app.yourName })); } catch (e) { /* private window or frame: fine without */ } }
+// The last few requests are kept too, so a form that comes round every month is one click away.
+function keepAsk(text) {
+  try {
+    if (app.sample || text.length < 30 || PRESETS.some((p) => p[1] === text)) return;
+    const r = recall(), asks = [text, ...(r.asks || []).filter((a) => a !== text)].slice(0, 5);
+    localStorage.setItem('one-pdf-please', JSON.stringify({ ...r, asks }));
+  } catch (e) { /* fine without */ }
+}
 function recall() { try { return JSON.parse(localStorage.getItem('one-pdf-please')) || {}; } catch (e) { return {}; } }

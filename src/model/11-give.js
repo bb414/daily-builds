@@ -84,5 +84,14 @@ const Give = (() => {
     return lines.join('\n').trimEnd();
   }
 
-  return { csv, index, note };
+  // An email draft with the PDF already attached, in the format Outlook, Apple Mail and Thunderbird open.
+  function email({ to, subject, body, files, boundary }) {
+    const b64 = (bytes) => { let out = ''; for (let i = 0; i < bytes.length; i += 57 * 600) out += btoa(Core.str(bytes, i, Math.min(bytes.length, i + 57 * 600))).replace(/.{76}/g, '$&\r\n').trimEnd() + '\r\n'; return out; };
+    const head = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${btoa(Core.str(Core.utf8(s)))}?=`), plain = (s) => s.replace(/[\r\n]+/g, ' ');
+    const parts = [`X-Unsent: 1\r\n${to ? `To: ${plain(to)}\r\n` : ''}Subject: ${head(plain(subject))}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n--${boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(Core.utf8(body.replace(/\n/g, '\r\n')))}`];
+    for (const f of files) parts.push(`--${boundary}\r\nContent-Type: application/pdf; name="${f.name}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${f.name}"\r\n\r\n${b64(f.bytes)}`);
+    return Core.bin(`${parts.join('')}--${boundary}--\r\n`);
+  }
+
+  return { csv, index, note, email };
 })();

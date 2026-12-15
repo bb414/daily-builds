@@ -10,19 +10,25 @@ function paintPages() {
     const it = s.item !== null ? job.items[s.item] : null, c = it ? checks.get(`${it.from}`) : null;
     return `<section class="group" data-section="${s.id}"><div class="g-head"><span class="g-no">${i + 1}</span><div><label class="sr" for="t-${s.id}">Name of document ${i + 1}</label><input type="text" class="g-name" id="t-${s.id}" data-rename="${s.id}" value="${esc(s.title)}" spellcheck="false">
       <p class="g-says ${c ? c.state : ''}">${c ? `${ICON[c.state]}${esc(c.state === 'met' ? `They asked for this: ${c.short}` : c.says)}` : Core.plural(s.pages.length, 'page')}</p></div>
-      <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
-      <div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty'}</button>`}</div></section>`;
+      <div class="g-tools"><button type="button" class="word" data-shift="${s.id}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.title)} earlier">Earlier</button><button type="button" class="word" data-shift="${s.id}" data-by="1" ${i < job.sections.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.title)} later">Later</button>${s.pages.length > 1 ? `<details class="more"><summary>More</summary><div><button type="button" data-do="reverse" data-id="${s.id}">Put its pages in reverse order</button><button type="button" data-do="shuffle" data-id="${s.id}">Fix fronts then backs (double-sided scan)</button>${canDivide(s) ? `<button type="button" data-do="divide" data-id="${s.id}">Divide where each document starts</button>` : ''}${s.item === null ? `<button type="button" data-do="burst" data-id="${s.id}">Make each page its own document</button>` : ''}</div></details>` : ''}</div></div>
+      ${hint(s)}<div class="lane" data-lane="${s.id}">${s.pages.map((p, k) => tile(p, s.id, k)).join('') || `<button type="button" class="gap" data-do="pick">${it ? (it.optional ? 'Optional. Nothing here.' : 'Still missing. Drop it here or choose a file.') : 'Empty'}</button>`}</div></section>`;
   }).join('') + (job.sections.length ? '<button type="button" class="word new-doc" data-do="new-section">Add an empty document to move pages into</button>' : '');
   $('tray').innerHTML = out ? `<h3>Left out</h3><p>These pages stay out of the file. Nothing is deleted.</p><div class="lane" data-lane="aside">${job.aside.map((p, k) => tile(p, 'aside', k)).join('')}</div>` : '';
   paintActions();
   watchTiles();
 }
 
+// Things worth suggesting but not worth doing unasked.
+function hint(s) {
+  const n = s.pages.filter((p) => p.file && !p.crop && Plan.factsOf(app.job, p).spread).length;
+  return n ? `<p class="hint">${n === 1 ? 'One of these looks' : `${n} of these look`} like two book pages side by side. <button type="button" class="word" data-do="halve-all" data-id="${s.id}">Cut ${n === 1 ? 'it' : 'them'} down the middle</button></p>` : '';
+}
+
 const WHY = { blank: 'blank', twin: 'same file twice', spare: 'not on their list', hand: 'you left it out' };
 function tile(p, where, k) {
   const key = `${where}:${k}`, on = app.picked.has(key), f = p.file ? fileOf(p.file) : null;
   const name = f ? `${f.name}${f.pages.length > 1 ? `, page ${p.index + 1}` : ''}` : 'Blank page';
-  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? esc(WHY[p.why] || '') : esc(f ? shortName(f.name) : 'blank')}</span></button>`;
+  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"${p.crop ? ` data-crop="${p.crop.join()}"` : ''}` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? esc(WHY[p.why] || '') : esc(f ? shortName(f.name) : 'blank')}</span></button>`;
 }
 const shortName = (n) => { const b = n.replace(/\.[^.]+$/, ''); return b.length > 19 ? `${b.slice(0, 17)}…` : b; };
 
@@ -30,11 +36,11 @@ const shortName = (n) => { const b = n.replace(/\.[^.]+$/, ''); return b.length 
 const watcher = 'IntersectionObserver' in window ? new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { watcher.unobserve(e.target); fillTile(e.target); } }, { rootMargin: '300px' }) : null;
 function watchTiles() { for (const el of document.querySelectorAll('.paper[data-pic]')) if (watcher) watcher.observe(el); else fillTile(el); }
 async function fillTile(el) {
-  const [file, index] = el.dataset.pic.split('/'), turn = Number(el.dataset.turn);
+  const [file, index] = el.dataset.pic.split('/'), turn = Number(el.dataset.turn), [x0, y0, x1, y1] = (el.dataset.crop || '0,0,1,1').split(',').map(Number);
   try {
-    const p = await pictureOf(file, Number(index)), side = turn % 180 !== 0, w = side ? p.h : p.w, h = side ? p.w : p.h;
+    const p = await pictureOf(file, Number(index)), side = turn % 180 !== 0, pw = p.w * (x1 - x0), ph = p.h * (y1 - y0), w = side ? ph : pw, h = side ? pw : ph;
     el.style.aspectRatio = `${w} / ${h}`;
-    el.innerHTML = `<img src="${p.url}" alt="" draggable="false" style="${side ? `width:${100 * h / w}%;` : 'width:100%;'}transform:translate(-50%,-50%) rotate(${turn}deg)">`;
+    el.innerHTML = `<span class="spin" style="width:${side ? 100 * h / w : 100}%;aspect-ratio:${pw} / ${ph};transform:translate(-50%,-50%) rotate(${turn}deg)"><img src="${p.url}" alt="" draggable="false" style="width:${100 / (x1 - x0)}%;left:${-100 * x0 / (x1 - x0)}%;top:${-100 * y0 / (y1 - y0)}%"></span>`;
   } catch (e) { el.textContent = 'cannot be drawn'; }
 }
 
@@ -51,7 +57,7 @@ function paintActions() {
   const onlyOut = chosen().every((x) => x.where === 'aside');
   bar.innerHTML = `<span class="count">${Core.plural(n, 'page')}</span>${onlyOut ? '' : '<button type="button" data-act="left">Turn left</button><button type="button" data-act="right">Turn right</button><button type="button" data-act="back">Earlier</button><button type="button" data-act="on">Later</button>'}
     <label class="sr" for="move-to">Move to</label><select id="move-to"><option value="">${onlyOut ? 'Put back in' : 'Move to'}</option>${app.job.sections.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.title)}</option>`).join('')}<option value="new">A new document</option></select>
-    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
+    ${onlyOut ? '' : '<button type="button" data-act="out">Leave out</button>'}<details class="more up"><summary>More</summary><div>${n === 1 ? '<button type="button" data-act="look">Look closely</button>' : ''}${onlyOut ? '' : '<button type="button" data-act="halve">Cut down the middle into two</button><button type="button" data-act="trim">Trim the empty edges</button><button type="button" data-act="uncut">Undo any cutting</button><button type="button" data-act="twice">Put in twice</button><button type="button" data-act="blank">Add a blank page after</button><button type="button" data-act="split">Start a new document here</button>'}</div></details><button type="button" data-act="none" aria-label="Let go of these pages">Done</button>`;
 }
 
 function act(what, value) {
@@ -71,10 +77,45 @@ function act(what, value) {
   }
   if (what === 'twice') { change(`${Core.plural(n, 'page')} put in twice.`, () => { for (const x of picks.slice().reverse()) if (x.where !== 'aside') x.list.splice(x.k + 1, 0, { ...x.page }); app.picked.clear(); }); return; }
   if (what === 'blank') { change('Blank page added.', () => { const x = picks[n - 1]; x.list.splice(x.k + 1, 0, { file: null, index: 0, turn: 0 }); app.picked.clear(); }); return; }
+  if (what === 'halve') { halve(pages); return; }
+  if (what === 'trim') {
+    const can = pages.filter((p) => p.file && inkOf(p));
+    if (!can.length) { toast('Trimming works on scans and photos of paper. These pages are typed, so there are no edges to take off.'); return; }
+    change(`${Core.plural(can.length, 'page')} trimmed to what is on the paper.`, () => can.forEach((p) => { p.crop = inkOf(p).slice(); })); return;
+  }
+  if (what === 'uncut') { change('Back to whole pages.', () => pages.forEach((p) => { delete p.crop; }), { quiet: true }); return; }
   if (what === 'split') { const x = picks[0]; splitAt(x.where, x.k); return; }
   if (what === 'move' && value) moveTo(pages, value, -1);
 }
 const lift = () => { app.picked.clear(); };
+const inkOf = (p) => Plan.factsOf(app.job, p).ink;
+
+// Two book pages on one sheet become two pages, left then right as they are read.
+function halve(pages) {
+  change(`${Core.plural(pages.filter((p) => p.file).length, 'page')} cut down the middle.`, (job) => {
+    for (const s of job.sections) s.pages = s.pages.flatMap((p) => {
+      if (!pages.includes(p) || !p.file) return [p];
+      const [a, b, c, d] = p.crop || [0, 0, 1, 1], t = p.turn || 0, x = (a + c) / 2, y = (b + d) / 2;
+      const [one, two] = t % 180 ? [[a, b, c, y], [a, y, c, d]] : [[a, b, x, d], [x, b, c, d]];
+      return (t === 180 || t === 90 ? [two, one] : [one, two]).map((crop) => ({ ...p, crop }));
+    });
+    app.picked.clear();
+  });
+}
+
+// A long file divided by what is written on its pages: bookmarks, headings, "page 1 of 3".
+function divideHere(id) {
+  const s = section(id), f = fileOf(s.pages[0].file), at = Ask.starts(f, app.job.items);
+  change(`Divided into ${at.length} documents. Check the names.`, (job) => {
+    const i = job.sections.indexOf(s), titles = new Map(f.outline.map((o) => [o.page, o.title]));
+    const runs = at.map((from, k) => ({ from, pages: s.pages.filter((p) => p.file === f.id && p.index >= from && (k === at.length - 1 || p.index < at[k + 1])) })).filter((r) => r.pages.length);
+    const line = (n) => (f.pages[n].words || '').split('\n').map((x) => x.trim()).find((x) => x.length > 3 && x.length < 60);
+    const rest = s.pages.filter((p) => p.file !== f.id);
+    runs[0].pages.push(...rest);
+    job.sections.splice(i, 1, ...runs.map((r, k) => ({ id: k ? `s${job.serial++}` : s.id, title: titles.get(r.from) || line(r.from) || `${s.title}, part ${k + 1}`, item: k ? null : s.item, pages: r.pages })));
+  });
+}
+const canDivide = (s) => { const p = s.pages.find((x) => x.file); if (!p) return false; const f = fileOf(p.file); return f.pages.length > 1 && s.pages.filter((x) => x.file === f.id).length > 1 && Ask.starts(f, app.job.items).length > 1; };
 
 function splitAt(where, k) {
   if (!k) { toast('This page already starts a document.'); return; }
@@ -92,7 +133,7 @@ function moveTo(pages, where, index) {
     const list = target === 'aside' ? job.aside : job.sections.find((s) => s.id === target).pages;
     const before = index >= 0 ? list.slice(0, index).filter((p) => !pages.includes(p)).length : -1;
     for (const l of [job.aside, ...job.sections.map((s) => s.pages)]) for (const p of pages) { const i = l.indexOf(p); if (i >= 0) l.splice(i, 1); }
-    const clean = pages.map((p) => (target === 'aside' ? { ...p, why: 'hand' } : { file: p.file, index: p.index, turn: p.turn || 0 }));
+    const clean = pages.map((p) => (target === 'aside' ? { ...p, why: 'hand' } : { file: p.file, index: p.index, turn: p.turn || 0, ...(p.crop ? { crop: p.crop } : {}) }));
     list.splice(before >= 0 ? before : list.length, 0, ...clean);
     job.sections = job.sections.filter((s) => s.pages.length || s.item !== null || s.keep);
     app.picked.clear();
@@ -123,7 +164,7 @@ async function look(p, finalIndex) {
   let pdf, n, turn = 0;
   if (p && p.file) { pdf = await app.files.get(p.file).pdf; n = p.index + 1; turn = p.turn || 0; }
   else if (p) { $('zoom-page').innerHTML = '<p>A blank page.</p>'; return; } else { const [f, i] = whichFinal(finalIndex); pdf = await finalPdf(f); n = i + 1; }
-  $('zoom-page').replaceChildren(await drawPage(pdf, n, { width: Math.min(980, window.innerWidth - 40), turn }));
+  $('zoom-page').replaceChildren(await drawPage(pdf, n, { width: Math.min(980, window.innerWidth - 40), turn, crop: p ? p.crop : null }));
 }
 function whichFinal(i) { for (let f = 0; f < app.finals.length; f++) { const n = app.finals[f].report.pages; if (i < n) return [f, i]; i -= n; } return [0, 0]; }
 
