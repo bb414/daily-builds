@@ -28,9 +28,9 @@ const WHY = { blank: 'blank', twin: 'same file twice', spare: 'not on their list
 function tile(p, where, k) {
   const key = `${where}:${k}`, on = app.picked.has(key), f = p.file ? fileOf(p.file) : null;
   const name = f ? `${f.name}${f.pages.length > 1 ? `, page ${p.index + 1}` : ''}` : 'Blank page';
-  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"${p.crop ? ` data-crop="${p.crop.join()}"` : ''}` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? esc(WHY[p.why] || '') : esc(f ? shortName(f.name) : 'blank')}</span></button>`;
+  return `<button type="button" class="tile ${on ? 'on' : ''}" data-tile="${key}" aria-pressed="${on}" draggable="true" title="${esc(name)}"><span class="paper" ${f ? `data-pic="${p.file}/${p.index}" data-turn="${p.turn}"${p.crop ? ` data-crop="${p.crop.join()}"` : ''}` : 'data-blank'}></span><span class="t-cap">${where === 'aside' ? esc(WHY[p.why] || '') : esc(f ? shortName(f.name, f.pages.length > 1 ? p.index + 1 : 0) : 'blank')}</span></button>`;
 }
-const shortName = (n) => { const b = n.replace(/\.[^.]+$/, ''); return b.length > 19 ? `${b.slice(0, 17)}…` : b; };
+const shortName = (n, page) => { const b = n.replace(/\.[^.]+$/, ''), room = page ? 13 : 18; return `${b.length > room ? `${b.slice(0, room - 1).trimEnd()}…` : b}${page ? `, p${page}` : ''}`; };
 
 // Page pictures are drawn as they come into sight.
 const watcher = 'IntersectionObserver' in window ? new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { watcher.unobserve(e.target); fillTile(e.target); } }, { rootMargin: '300px' }) : null;

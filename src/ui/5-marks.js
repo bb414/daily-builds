@@ -6,7 +6,7 @@ function paintMarks() {
   const { job } = app;
   if (!job) return;
   const { marks } = job, total = app.result ? app.result.files.reduce((n, f) => n + f.pages, 0) : 0;
-  $('marks-says').textContent = marks.numbers.on ? `Every page is numbered, ${marks.numbers.pos.replace('-', ' ')}. The page you see here is the finished one.` : 'No page numbers at the moment. Switch them on and every page shows where it belongs.';
+  $('marks-says').textContent = marks.numbers.on ? `Every page is numbered, ${marks.numbers.pos.replace('-', ' ')}. What you see here is the finished file.` : 'No page numbers at the moment. Switch them on and every page shows where it belongs.';
   const spots = (name, value, taken) => `<fieldset class="spots"><legend>Where</legend><div class="mini">${SPOTS.map(([v, label]) => `<label title="${label}"><input type="radio" name="${name}" value="${v}" ${v === value ? 'checked' : ''} ${v === taken ? 'disabled' : ''}><span class="sr">${label}</span><i></i></label>`).join('')}</div></fieldset>`;
   const sw = (key, on, label, help) => `<label class="switch"><input type="checkbox" name="${key}" ${on ? 'checked' : ''}><i></i><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
   const n = marks.numbers.start, last = n + Math.max(0, total - 1), head = app.job.rules.find((r) => r.kind === 'header');
@@ -34,14 +34,21 @@ async function paintProof() {
   if (!app.finals) { box.innerHTML = ''; $('proof-at').textContent = ''; return; }
   const total = app.result.files.reduce((n, f) => n + f.pages, 0), turn = ++proofTurn;
   app.proof = Math.max(0, Math.min(total - 1, app.proof));
-  $('proof-at').textContent = `${app.proof + 1} of ${total}`;
-  $('proof-back').disabled = app.proof === 0; $('proof-on').disabled = app.proof === total - 1;
-  const [f, i] = whichFinal(app.proof), [w, h] = app.finals[f].report.sizes[i];
-  const room = box.clientWidth || 560, tall = Math.max(420, Math.min(820, window.innerHeight - 230)), width = Math.min(room, tall * w / h);
-  const c = await drawPage(await finalPdf(f), i + 1, { width });
-  if (turn !== proofTurn) return;
-  c.style.width = `${width}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Finished page ${app.proof + 1}`);
-  box.replaceChildren(c);
+  // Two pages side by side where there is room, as they would lie on a table.
+  const room = box.clientWidth || 560, tall = Math.max(420, Math.min(820, window.innerHeight - 230)), shape = (n) => { const [f, i] = whichFinal(n); return app.finals[f].report.sizes[i]; };
+  const upright = (n) => n < total && shape(n)[1] > shape(n)[0], pair = room > 600 && upright(app.proof) && app.proof + 1 < total, even = pair && upright(app.proof + 1);
+  const first = Math.min(even ? (room - 26) / 2 : room, tall * shape(app.proof)[0] / shape(app.proof)[1]);
+  app.proofStep = pair ? 2 : 1;
+  $('proof-at').textContent = pair ? `${app.proof + 1} and ${app.proof + 2} of ${total}` : `${app.proof + 1} of ${total}`;
+  $('proof-back').disabled = app.proof === 0; $('proof-on').disabled = app.proof + app.proofStep >= total;
+  const drawn = [];
+  for (let n = app.proof; n < app.proof + app.proofStep; n++) {
+    const [f, i] = whichFinal(n), [w, h] = shape(n), width = n === app.proof ? first : Math.min(room - first - 26, tall * w / h), c = await drawPage(await finalPdf(f), i + 1, { width });
+    if (turn !== proofTurn) return;
+    c.style.width = `${width}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Finished page ${n + 1}`);
+    drawn.push(c);
+  }
+  box.replaceChildren(...drawn);
 }
 
 function marksChanged(el) {

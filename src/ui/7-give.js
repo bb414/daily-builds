@@ -21,7 +21,7 @@ function paintGive() {
       ${ok ? `<div class="files-out">${app.result.files.map((f) => `<p><b>${esc(f.name)}</b><span>${Core.plural(f.pages, 'page')}, ${Core.size(f.bytes)}</span></p>`).join('')}</div>
       <button type="button" class="go big" data-do="save">${app.result.files.length > 1 ? `Save ${app.result.files.length} PDFs as a zip` : 'Save the PDF'}</button>` : ''}`}
     </div>
-    <div class="against">${ok && app.checks.length ? `<h3>What they asked, and what they get</h3><ul class="checks">${app.checks.map((c) => `<li class="${c.state}"><span class="c-mark">${ICON[c.state]}<span class="sr">${STATE[c.state]}</span></span><div><q>${esc(c.quote)}</q><p>${esc(c.says)}</p></div>${c.state === 'met' || c.view === 'give' ? '' : `<button type="button" class="word" data-go="${c.view}">Go there</button>`}</li>`).join('')}</ul>` : ok ? '<p class="quiet">They set no rules, so there is nothing to check it against. Paste their instructions under The ask and each one is checked here.</p>' : ''}</div>
+    <div class="against">${ok && app.checks.length ? `<h3>What they asked, and what they get</h3><ul class="checks">${app.checks.map((c) => `<li class="${c.state}"><span class="c-mark">${ICON[c.state]}<span class="sr">${STATE[c.state]}</span></span><div><q>${esc(c.quote)}</q><p>${esc(c.says)}</p></div>${c.state === 'met' || c.view === 'give' || !c.view ? '' : `<button type="button" class="word" data-go="${c.view}">Go there</button>`}</li>`).join('')}</ul>` : ok ? '<p class="quiet">They set no rules, so there is nothing to check it against. Paste their instructions under The ask and each one is checked here.</p>' : ''}</div>
   </div>
   ${ok ? `<div class="also"><div class="note"><h3>A note to go with it</h3><textarea id="note" rows="12" aria-label="Covering note">${esc(app.note !== undefined && app.noteFor === app.turn ? app.note : freshNote())}</textarea><button type="button" class="slip" data-do="copy-note">Copy the note</button></div>
     <div class="others"><h3>Other ways out</h3><ul>
@@ -47,7 +47,7 @@ async function saveAll() {
   let { name } = files[0];
   if (many) { name = `${Plan.fileName(app.job.name, app.job.fields, app.today).name.replace(/\.pdf$/, '')}.zip`; save(name, Zip.make(files.map((f) => ({ name: f.name, bytes: f.bytes }))), 'application/zip'); } else save(name, files[0].bytes);
   const you = tally().you;
-  app.saved = { name, many: many ? files.length : 0, bytes: total, pages, proof, next: you.length ? `Before you send it: ${esc(you[0].says)}` : 'Attach it or upload it as it is. The note below is ready to paste.' };
+  app.saved = { name, many: many ? files.length : 0, bytes: total, pages, proof, next: you.length ? (you[0].short === 'yours to meet' ? `Now send it in time. They said: ${esc(you[0].quote)}.` : `Before you send it: ${esc(you[0].says)}`) : 'Attach it or upload it as it is. The note below is ready to paste.' };
   go('give');
   toast(`${esc(name)} saved.`);
 }

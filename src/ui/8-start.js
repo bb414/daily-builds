@@ -4,6 +4,7 @@ const VIEWS = ['ask', 'pages', 'marks', 'size', 'give'];
 
 function go(view, focus) {
   if (!VIEWS.includes(view)) return;
+  if (view !== app.view && !app.saved) $('toast').classList.remove('up');
   app.view = view;
   document.body.dataset.view = view;
   for (const v of VIEWS) $(`v-${v}`).hidden = v !== view;
@@ -20,8 +21,8 @@ function paint() {
   $('n-ask').textContent = t && t.all ? `${t.met} of ${t.all} met` : job.rules.length + job.items.length ? `${job.rules.length + job.items.length} things` : 'paste it here';
   $('n-pages').textContent = pages ? `${pages} in${job.aside.length ? `, ${job.aside.length} out` : ''}` : 'none yet';
   $('n-marks').textContent = m.numbers.on ? (result ? `${m.numbers.start} to ${m.numbers.start + result.files.reduce((n, f) => n + f.pages, 0) - 1}` : 'on') : 'off';
-  $('n-size').textContent = result ? `${Core.size(bytes)}${job.size.limit ? ` of ${Core.size(job.size.limit)}` : ''}` : 'nothing yet';
-  $('n-give').textContent = app.saved ? 'saved' : t ? (t.broken.length ? `${t.broken.length} to fix` : 'ready') : 'not yet';
+  $('n-size').innerHTML = result ? `${Core.size(bytes)}${job.size.limit ? `<span class="wide"> of ${Core.size(job.size.limit)}</span>` : ''}` : 'nothing yet';
+  $('n-give').textContent = app.saved ? 'saved' : t ? (t.broken.length ? `${t.broken.length} to fix` : 'ready') : app.working ? 'one moment' : 'not yet';
   for (const [v, bad] of [['size', result && !result.fits], ['give', t && t.broken.length > 0]]) document.querySelector(`.divider[data-go="${v}"]`).classList.toggle('is-off', Boolean(bad));
   ({ ask: () => { paintAsk(); paintStrip(); paintFiles(); }, pages: paintPages, marks: paintMarks, size: paintSize, give: paintGive })[app.view]();
   paintActions();
@@ -135,8 +136,8 @@ function listen() {
   $('ask-read').addEventListener('click', readAsk);
   $('ask-cancel').addEventListener('click', () => showAsk(false));
   $('ask-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) readAsk(); });
-  $('proof-back').addEventListener('click', () => { app.proof--; paintProof(); });
-  $('proof-on').addEventListener('click', () => { app.proof++; paintProof(); });
+  $('proof-back').addEventListener('click', () => { app.proof -= app.proofStep; paintProof(); });
+  $('proof-on').addEventListener('click', () => { app.proof += app.proofStep; paintProof(); });
   $('zoom-close').addEventListener('click', () => $('zoom').close());
   $('zoom').addEventListener('click', (e) => { if (e.target === $('zoom')) $('zoom').close(); });
   document.addEventListener('keydown', (e) => {
@@ -188,7 +189,21 @@ async function addAwkward(i) {
   const row = $('files').lastElementChild; if (row) row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
 }
 
+// Arriving: the pages are dealt and strung, then rows further down slide in as they are reached.
+function arrive() {
+  if (calm.matches) return;
+  document.documentElement.classList.add('js');
+  settleSoon();
+  const strung = $('strung');
+  strung.classList.add('deal');
+  setTimeout(() => strung.classList.remove('deal'), 1500);
+  if (!('IntersectionObserver' in window)) return;
+  const seen = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { e.target.classList.add('arrive'); seen.unobserve(e.target); } }, { rootMargin: '0px 0px -40px' });
+  for (const el of document.querySelectorAll('.file, .colophon p')) if (el.getBoundingClientRect().top > window.innerHeight) seen.observe(el);
+}
+
 async function boot() {
+  arrive();
   listen(); wireDragging();
   app.booting = true;
   app.sampleAsk = SAMPLE.ask;

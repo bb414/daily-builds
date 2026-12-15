@@ -440,7 +440,7 @@ def checks(job, result):
             miss, name = result.get('missing') or [], files[0]['name'] if files else ''
             put(r, 'broken' if miss else 'met', 'fill it in' if miss else name, f'Fill in {list_of(m["label"].lower() for m in miss)} under Hand in.' if miss else f'Saved as {name}.', 'give')
         elif kind == 'yours':
-            put(r, 'you', 'yours to meet' if want == 'deadline' else 'for you to check', YOURS.get(want, 'Only you can check this.'), 'pages')
+            put(r, 'you', 'yours to meet' if want == 'deadline' else 'for you to check', YOURS.get(want, 'Only you can check this.'), '' if want == 'deadline' else 'pages')
     for i, it in enumerate(job['items']):
         s = next((x for x in job['sections'] if x['item'] == i), None)
         mine = s['pages'] if s else []

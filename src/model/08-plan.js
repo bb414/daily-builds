@@ -294,7 +294,7 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
       else if (r.kind === 'pdfa') put(r, 'broken', 'not PDF/A', 'PDF/A is an archive format this tool does not make. Open the finished file in LibreOffice Draw or Acrobat and export it as PDF/A.', 'give');
       else if (r.kind === 'other-format') put(r, 'you', 'this makes PDFs', `They may want ${r.quote}, and this tool only makes PDFs. Check before you send it.`, 'give');
       else if (r.kind === 'name') { const miss = result.missing || []; put(r, miss.length ? 'broken' : 'met', miss.length ? 'fill it in' : files[0] ? files[0].name : '', miss.length ? `Fill in ${Core.listOf(miss.map((m) => m.label.toLowerCase()))} under Hand in.` : `Saved as ${files[0] ? files[0].name : ''}.`, 'give'); }
-      else if (r.kind === 'yours') put(r, 'you', { deadline: 'yours to meet' }[r.value] || 'for you to check', YOURS[r.value] || 'Only you can check this.', 'pages');
+      else if (r.kind === 'yours') put(r, 'you', { deadline: 'yours to meet' }[r.value] || 'for you to check', YOURS[r.value] || 'Only you can check this.', r.value === 'deadline' ? '' : 'pages');
     }
     job.items.forEach((it, i) => {
       const s = job.sections.find((x) => x.item === i), n = s ? s.pages.length : 0, range = s && result.found ? result.found[s.id] : null;

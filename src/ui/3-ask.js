@@ -41,11 +41,20 @@ function paintAsk() {
   const { job } = app, has = job && job.ask.trim();
   if (!job) return;
   const checks = app.result ? app.checks : Plan.checks(job, { files: [], dpi: 0, nameHits: null, missing: [], found: null }).map((c) => ({ ...c, state: 'wait', short: c.kind === 'item' && job.sections.some((s) => s.item !== null && s.pages.length) ? 'one moment' : 'waiting' }));
-  $('asked').innerHTML = has ? `${app.result ? marked(job.ask, checks) : markedWaiting(job.ask, checks)} <button type="button" class="word reword" data-do="edit-ask">${app.sample ? '' : 'Change the wording'}</button>` : '';
-  if (app.sample) { const r = $('asked').querySelector('.reword'); if (r) r.remove(); }
+  const html = has ? `${app.result ? marked(job.ask, checks) : markedWaiting(job.ask, checks)}${app.sample ? '' : ' <button type="button" class="word reword" data-do="edit-ask">Change the wording</button>'}` : '';
+  // Same words as before: change only the answers underneath, so the highlighter does not run again.
+  const probe = document.createElement('div'), words = (el) => [...el.querySelectorAll('.w')].map((w) => w.textContent).join('|');
+  probe.innerHTML = html;
+  const now = [...$('asked').querySelectorAll('.req')], next = [...probe.querySelectorAll('.req')];
+  if (now.length === next.length && words($('asked')) === words(probe) && Boolean($('asked').querySelector('.reword')) === !app.sample) {
+    next.forEach((n, i) => { now[i].className = n.className; now[i].title = n.title; now[i].dataset.go = n.dataset.go; now[i].lastElementChild.innerHTML = n.lastElementChild.innerHTML; });
+  } else { $('asked').innerHTML = html; settleSoon(); }
   paintVerdict();
 }
 const markedWaiting = (text, checks) => marked(text, checks).replace(/<svg class="i"[\s\S]*?<\/svg>|undefined/g, '');
+
+let settling = 0;
+function settleSoon() { document.body.classList.remove('settled'); clearTimeout(settling); settling = setTimeout(() => document.body.classList.add('settled'), 1600); }
 
 function tally() {
   const c = app.checks || [];
@@ -69,6 +78,7 @@ function paintVerdict() {
 // The finished pack, strung together.
 function paintStrip() {
   const strip = $('strip');
+  $('start-own').hidden = !app.sample;
   if (!app.result || !app.finals) { strip.innerHTML = app.sample ? '' : blankSheet(); drawString(); return; }
   const lay = app.finals.flatMap((f) => f.report.layout), n0 = app.job.marks.numbers.start;
   const key = JSON.stringify(lay) + app.result.files.map((f) => f.bytes).join();
@@ -98,7 +108,7 @@ async function fillStrip(turn) {
       const c = await drawPage(pdf, i + 1, { width: stripWidth(finals[f].report.sizes[i]) }).catch(() => null);
       if (turn !== app.turn) return;
       const box = $('strip').querySelector(`[data-final="${at}"]`);
-      if (box && c) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${at + app.job.marks.numbers.start}`); box.replaceChildren(c); box.style.aspectRatio = `${c.width} / ${c.height}`; box.classList.toggle('wide', c.width > c.height); }
+      if (box && c) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${at + app.job.marks.numbers.start}`); box.replaceChildren(c); box.style.aspectRatio = `${c.width} / ${c.height}`; box.classList.toggle('flat', c.width > c.height); }
       if (at % 4 === 0) drawString();
     }
   }
@@ -137,7 +147,9 @@ function paintFiles() {
     return `<li class="file ${rec.problem ? 'is-bad' : ''}"><div class="f-name"><strong>${esc(rec.name)}</strong><span>${what}</span></div><div class="f-said">${rec.problem ? `<p class="bad">${esc(rec.problem)}</p>` : `<p>${home.length ? `Goes in as <b>${home.map((s) => esc(s.title)).join(', ')}</b>.` : 'Set aside.'}${home.length && app.job.items.length && !said.some((s) => s.kind === 'spare') && lonely(id, home) ? ' Nothing in its name says so, but it was the only file left and this was the only gap.' : ''}</p>`}${locked ? `<form class="unlock" data-unlock="${id}"><label for="pw-${id}">Password</label><input id="pw-${id}" type="password" autocomplete="off"><button class="slip">Unlock</button></form>` : ''}${notes.map((n) => `<p>${n}</p>`).join('')}</div><button type="button" class="word f-out" data-remove="${id}" aria-label="Remove ${esc(rec.name)}">Remove</button></li>`;
   });
   if (app.opening) rows.push(`<li class="file reading"><div class="f-name"><strong>Reading ${Core.plural(app.opening, 'file')}</strong></div></li>`);
-  $('files').innerHTML = rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>';
+  const probe = document.createElement('ul');
+  probe.innerHTML = rows.join('') || '<li class="file none"><p>Nothing yet. PDFs, photos, scans, Word documents and text files all go in, and a zip opens up into whatever is inside it.</p></li>';
+  if (probe.textContent !== $('files').textContent || probe.childElementCount !== $('files').childElementCount) $('files').innerHTML = probe.innerHTML;
   $('awkward').hidden = !app.sample;
 }
 const short = (s, rec) => esc(s.says.replace(`Page ${s.index + 1} of ${rec.name}`, `Page ${s.index + 1}`).replace(` of ${rec.name}`, '').replace(`${rec.name} `, 'It '));
