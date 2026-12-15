@@ -273,7 +273,7 @@ def find_name(text, t, add):
 
 # ---- what to put in, and in which order ------------------------------------------------------
 
-START = js(r'\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b')
+START = js(r'\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:we|you)(?:\x27ll| will)?(?: also)? (?:need|require)))\b')
 PROTECT = js(r'\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b')
 LABEL_LEAD = js(r'^(?:your|the|a|an|any|all|clear|certified|full|complete|most recent|latest|recent|up-to-date|current|signed|completed|relevant|(?:a )?(?:scanned |certified |clear |colour )?(?:scans?|cop(?:y|ies)|photocop(?:y|ies)) of(?: both sides of)?) (?=\S)', re.I)
 LABEL_PAGES = js(rf'[ ,]*(?:of |that is |which is )?(?:{MOST})? ?(?:a )?{NUM}[ -](?:single[- ]sided |a4 |printed )?(?:pages?|sides?)\b.*$', re.I)
@@ -289,7 +289,7 @@ def tidy_label(raw):
     return s
 
 
-JOINED = js(r' (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b[^()]*$', re.I)
+JOINED = js(r' (?:(?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)|(?:by|before|no later than) (?:noon|midday|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d+(?:st|nd|rd|th| ?[ap]m)?))\b[^()]*$', re.I)
 
 
 def make_item(text, start, end):

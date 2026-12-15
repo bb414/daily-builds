@@ -191,7 +191,7 @@ const Ask = (() => {
   }
 
   // ---- what to put in, and in which order -----------------------------------------------------
-  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b/g;
+  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?|(?:we|you)(?:'ll| will)?(?: also)? (?:need|require)))\b/g;
   const PROTECT = /\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b/g;
 
   function tidyLabel(raw) {
@@ -201,7 +201,7 @@ const Ask = (() => {
     return s;
   }
 
-  const JOINED = / (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b[^()]*$/i;
+  const JOINED = / (?:(?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)|(?:by|before|no later than) (?:noon|midday|midnight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d+(?:st|nd|rd|th| ?[ap]m)?))\b[^()]*$/i;
 
   function makeItem(text, from, to) {
     while (from < to && /[\s,;]/.test(text[from])) from++;
