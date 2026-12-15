@@ -1,0 +1,194 @@
+// Moving between views, listening, and opening on the sample.
+
+const VIEWS = ['ask', 'pages', 'marks', 'size', 'give'];
+
+function go(view, focus) {
+  if (!VIEWS.includes(view)) return;
+  app.view = view;
+  document.body.dataset.view = view;
+  for (const v of VIEWS) $(`v-${v}`).hidden = v !== view;
+  for (const b of document.querySelectorAll('.divider')) if (b.dataset.go === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  paint();
+  window.scrollTo(0, 0);
+  if (focus) { const h = $(`v-${view}`).querySelector('h1, h2'); h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+}
+
+function paint() {
+  if (!app.job) return;
+  const { job, result } = app, pages = job.sections.reduce((n, s) => n + s.pages.length, 0), t = result ? tally() : null;
+  const bytes = result ? Math.max(...result.files.map((f) => f.bytes)) : 0, m = job.marks;
+  $('n-ask').textContent = t && t.all ? `${t.met} of ${t.all} met` : job.rules.length + job.items.length ? `${job.rules.length + job.items.length} things` : 'paste it here';
+  $('n-pages').textContent = pages ? `${pages} in${job.aside.length ? `, ${job.aside.length} out` : ''}` : 'none yet';
+  $('n-marks').textContent = m.numbers.on ? (result ? `${m.numbers.start} to ${m.numbers.start + result.files.reduce((n, f) => n + f.pages, 0) - 1}` : 'on') : 'off';
+  $('n-size').textContent = result ? `${Core.size(bytes)}${job.size.limit ? ` of ${Core.size(job.size.limit)}` : ''}` : 'nothing yet';
+  $('n-give').textContent = app.saved ? 'saved' : t ? (t.broken.length ? `${t.broken.length} to fix` : 'ready') : 'not yet';
+  for (const [v, bad] of [['size', result && !result.fits], ['give', t && t.broken.length > 0]]) document.querySelector(`.divider[data-go="${v}"]`).classList.toggle('is-off', Boolean(bad));
+  ({ ask: () => { paintAsk(); paintStrip(); paintFiles(); }, pages: paintPages, marks: paintMarks, size: paintSize, give: paintGive })[app.view]();
+  paintActions();
+}
+
+function progress(p) {
+  const words = { read: `Reading ${p.name}, page ${p.done} of ${p.of}`, shrink: `Squeezing picture ${p.done + 1} of ${p.of}`, draw: `Drawing page ${p.done + 1} of ${p.of}` }[p.step];
+  if (p.of < 4 || app.booting) return;
+  const t = $('toast'); t.textContent = words; t.classList.add('up'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('up'), 2500);
+}
+
+function ownPack() {                                      // put the sample away and start clean
+  clearAll();
+  replan('');
+  const r = recall();
+  if (r.fields) app.job.fields = r.fields;
+  app.yourName = r.yourName || '';
+  $('ask-text').value = '';
+  showAsk(true); $('ask-cancel').hidden = true;
+  $('strip').dataset.key = '';
+  go('ask');
+  $('ask-text').focus();
+}
+
+function readAsk() {
+  const text = $('ask-text').value.trim() || EMPTY_ASK, fields = app.job ? app.job.fields : {};
+  if (app.hand && app.job) {                              // keep the pages where they were put
+    const fresh = Plan.start(text, recs(), { marks: app.job.marks, fields, size: app.job.size });
+    change('Read again. Your pages are where you left them.', (job) => { const had = job.items.length; Object.assign(job, { ask: text, rules: fresh.rules, items: fresh.items, marks: fresh.marks, size: { ...fresh.size, keep: job.size.keep }, name: fresh.name || job.name, split: fresh.split }); if (!had || job.items.length !== had) { job.sections = fresh.sections; job.aside = fresh.aside; job.said = fresh.said; app.hand = false; } else job.sections.forEach((s) => { if (s.item !== null && s.item < job.items.length) s.title = job.items[s.item].label; }); });
+  } else { replan(text); app.job.fields = fields; refresh(); }
+  showAsk(false);
+}
+
+const DO = {
+  pick: () => $('picker').click(),
+  own: ownPack,
+  undo,
+  save: saveAll,
+  unsave: () => { app.saved = null; paint(); },
+  'edit-ask': () => { $('ask-text').value = app.job.ask; $('ask-cancel').hidden = false; showAsk(true); },
+  reverse: (b) => change('Pages put in reverse order.', () => { section(b.dataset.id).pages.reverse(); }),
+  shuffle: (b) => shuffle(b.dataset.id),
+  burst: (b) => change('Each page is its own document now.', (job) => { const i = job.sections.findIndex((s) => s.id === b.dataset.id), s = job.sections[i]; job.sections.splice(i, 1, ...s.pages.map((p, k) => ({ id: `s${job.serial++}`, title: `${s.title}, page ${k + 1}`, item: null, pages: [p] }))); }),
+  'new-section': () => change('Empty document added at the end.', (job) => { job.sections.push({ id: `s${job.serial++}`, title: 'New document', item: null, pages: [], keep: true }); }),
+  'lens-move': () => { const spots = [[0.5, 0.34], [0.25, 0.14], [0.75, 0.14], [0.5, 0.6], [0.75, 0.8], [0.25, 0.8]], i = spots.findIndex(([x, y]) => x === cmp.x && y === cmp.y); [cmp.x, cmp.y] = spots[(i + 1) % spots.length]; paintSize(); },
+  'copy-note': async () => { const t = $('note'); try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); } toast('Note copied. Paste it into your email.'); },
+  'as-pictures': asPictures,
+  'as-text': asText,
+  'as-index': () => { save(`${app.result.files[0].name.replace(/\.pdf$/, '')} contents.csv`, Core.utf8(Give.index(app.job, Plan.layout(app.job))), 'text/csv'); toast('List saved as a CSV.'); },
+  'keep-pack': () => { save(`${Plan.fileName(app.job.name, app.job.fields, app.today).name.replace(/\.pdf$/, '')} (unfinished pack).zip`, packFile(), 'application/zip'); toast('Pack saved. Drop that zip on this page to carry on.'); },
+};
+
+function listen() {
+  let anchor = null;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button, [data-tile]');
+    for (const d of document.querySelectorAll('details.more[open]')) if (!d.contains(e.target)) d.open = false;
+    if (!b) return;
+    const d = b.dataset;
+    if (d.go) go(d.go, true);
+    else if (d.do && DO[d.do]) DO[d.do](b);
+    else if (d.act) act(d.act);
+    else if (d.remove) removeFile(d.remove);
+    else if (d.shift) shiftSection(d.shift, Number(d.by));
+    else if (d.cmp) { cmp.pic = Number(d.cmp); paintSize(); }
+    else if (d.awkward) addAwkward(Number(d.awkward));
+    else if (d.preset) { $('ask-text').value = PRESETS[Number(d.preset)][1]; $('ask-text').focus(); }
+    else if (d.tile) {
+      const all = [...document.querySelectorAll('[data-tile]')], i = all.indexOf(b);
+      if (e.shiftKey && anchor !== null) for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) app.picked.add(all[k].dataset.tile);
+      else { if (app.picked.has(d.tile)) app.picked.delete(d.tile); else app.picked.add(d.tile); anchor = i; }
+      for (const t of all) { const on = app.picked.has(t.dataset.tile); t.classList.toggle('on', on); t.setAttribute('aria-pressed', on); }
+      paintActions();
+    }
+  });
+  document.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tile]'); if (t) look(at(t.dataset.tile).page); });
+  $('strip').addEventListener('click', (e) => { const s = e.target.closest('[data-final]'); if (s) look(null, Number(s.dataset.final)); });
+  $('strip').addEventListener('scroll', () => { $('string').style.transform = `translateX(${-$('strip').scrollLeft}px)`; }, { passive: true });
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.id === 'picker') { const list = [...el.files]; el.value = ''; if (list.length) addFiles(list); }
+    else if (el.id === 'move-to') { if (el.value) act('move', el.value); }
+    else if (el.dataset.rename) change('', () => { section(el.dataset.rename).title = el.value.trim() || 'Untitled'; }, { quiet: true });
+    else if (el.closest('#marks-form')) marksChanged(el);
+    else if (el.closest('#size-form')) sizeChanged(el);
+    else if (el.name === 'split') giveChanged(el);
+    else if (el.closest('#give-form')) { giveChanged(el); }
+  });
+  document.addEventListener('input', (e) => { if (e.target.closest('#give-form') && e.target.type === 'text') giveChanged(e.target); if (e.target.id === 'note') app.note = e.target.value; });
+  document.addEventListener('submit', async (e) => {
+    const id = e.target.dataset.unlock;
+    e.preventDefault();
+    if (!id) return;
+    const f = app.files.get(id), pw = e.target.querySelector('input').value;
+    await openOne(id, f.rec.name, f.bytes, pw);
+    if (fileOf(id).problem) { paintFiles(); const i = $(`pw-${id}`); if (i) i.focus(); return; }
+    placeNew([id]); refresh(); toast(`${esc(f.rec.name)} is unlocked and in the pack.`);
+  });
+  $('ask-read').addEventListener('click', readAsk);
+  $('ask-cancel').addEventListener('click', () => showAsk(false));
+  $('ask-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) readAsk(); });
+  $('proof-back').addEventListener('click', () => { app.proof--; paintProof(); });
+  $('proof-on').addEventListener('click', () => { app.proof++; paintProof(); });
+  $('zoom-close').addEventListener('click', () => $('zoom').close());
+  $('zoom').addEventListener('click', (e) => { if (e.target === $('zoom')) $('zoom').close(); });
+  document.addEventListener('keydown', (e) => {
+    const typing = /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'radio';
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
+    if (typing) return;
+    if (e.target.id === 'lens' && /^Arrow(?:Left|Right)$/.test(e.key)) { e.preventDefault(); setSplit(cmp.split + (e.key === 'ArrowLeft' ? -4 : 4)); return; }
+    if (app.view !== 'pages' || !app.picked.size) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); act('out'); }
+    if (e.key === 'Escape') act('none');
+    if (e.key === 'r') act(e.shiftKey ? 'left' : 'right');
+    if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); act('back'); }
+    if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); act('on'); }
+  });
+  const slide = (e) => { const r = $('lens').getBoundingClientRect(); setSplit((e.clientX - r.left) / r.width * 100); };
+  document.addEventListener('pointerdown', (e) => { const l = e.target.closest('#lens'); if (!l) return; l.setPointerCapture(e.pointerId); slide(e); const stop = () => { l.removeEventListener('pointermove', slide); l.removeEventListener('pointerup', stop); l.removeEventListener('pointercancel', stop); }; l.addEventListener('pointermove', slide); l.addEventListener('pointerup', stop); l.addEventListener('pointercancel', stop); });
+  // Files can be dropped anywhere.
+  let depth = 0;
+  const carries = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  document.addEventListener('dragenter', (e) => { if (carries(e)) { depth++; $('dropping').classList.add('on'); } });
+  document.addEventListener('dragleave', (e) => { if (carries(e) && --depth <= 0) { depth = 0; $('dropping').classList.remove('on'); } });
+  document.addEventListener('dragover', (e) => { if (carries(e)) e.preventDefault(); });
+  document.addEventListener('drop', async (e) => { if (!carries(e)) return; e.preventDefault(); depth = 0; $('dropping').classList.remove('on'); addFiles(await dropped(e.dataTransfer)); });
+  let wide = window.innerWidth;
+  window.addEventListener('resize', () => { if (window.innerWidth === wide) return; wide = window.innerWidth; drawString(); if (app.view === 'marks') paintProof(); if (app.view === 'size') { cmp.key = ''; paintSize(); } });
+}
+
+async function dropped(dt) {                              // a dropped folder gives up everything in it
+  const entries = [...dt.items].map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null));
+  if (!entries.some((x) => x && x.isDirectory)) return [...dt.files];
+  const out = [];
+  const walk = async (e) => {
+    if (e.isFile) { const f = await new Promise((y, n) => { e.file(y, n); }); if (!/^(?:\.|Thumbs\.db|desktop\.ini)/.test(f.name)) out.push(f); return; }
+    const r = e.createReader();
+    for (;;) { const some = await new Promise((y, n) => { r.readEntries(y, n); }); if (!some.length) break; for (const x of some) await walk(x); }
+  };
+  for (const e of entries) if (e) await walk(e);
+  return out.sort((a, b) => Plan.natural(a.name, b.name));
+}
+
+const SAMPLE = JSON.parse($('b-sample').textContent);
+const sampleBytes = (f) => { const s = atob(f.data), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+async function addAwkward(i) {
+  const f = SAMPLE.awkward[i];
+  app.keepSample = true;
+  await addFiles([{ name: f.name, bytes: sampleBytes(f) }]);
+  app.keepSample = false;
+  const rec = recs()[app.order.length - 1]; rec.awkward = true;
+  go('ask');
+  const row = $('files').lastElementChild; if (row) row.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+}
+
+async function boot() {
+  $('presets').innerHTML = PRESETS.map(([name], i) => `<button type="button" class="word" data-preset="${i}">${name}</button>`).join(', ');
+  listen(); wireDragging();
+  app.booting = true;
+  app.sampleAsk = SAMPLE.ask;
+  const old = { fields: { ...SAMPLE.fields } };
+  app.job = Plan.start(SAMPLE.ask, [], old);
+  for (const f of SAMPLE.files) { await openOne(`f${app.serial++}`, f.name, sampleBytes(f)); if (!app.sample) return; }
+  app.job = Plan.start(SAMPLE.ask, recs(), old);
+  app.job.files = recs();
+  await build();
+  app.booting = false;
+  document.body.classList.add('is-ready');
+}
+boot();

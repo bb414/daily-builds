@@ -1,0 +1,144 @@
+// Small helpers, the two workers (ours for building, pdf.js for drawing) and the page pictures.
+
+const { Core, Ask, Plan, Shrink, Zip, Give } = OnePdf;
+const $ = (id) => document.getElementById(id);
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const ICON = {
+  met: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.8 6.2 12.4 13.6 3.6"/></svg>',
+  broken: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 3.4 12.6 12.6M12.8 3.2 3.2 12.8"/></svg>',
+  you: '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 5.6C4.8 2 11.4 2 11.2 5.6 11 8 8 7.8 8 10.2M8 13.2v.4"/></svg>',
+};
+const STATE = { met: 'Done: ', broken: 'To fix: ', you: 'For you to check: ' };
+
+function fromBase64(id) {
+  const s = atob($(id).textContent.trim()), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+const unpackText = (id) => new TextDecoder().decode(fflate.unzlibSync(fromBase64(id)));
+
+const FONTS = (() => {
+  const all = fflate.unzlibSync(fromBase64('b-fonts')), cut = new DataView(all.buffer, all.byteOffset).getUint32(0);
+  return { text: all.slice(4, 4 + cut), bold: all.slice(4 + cut) };
+})();
+const faces = { text: new OnePdf.TypeFace(FONTS.text, 'text'), bold: new OnePdf.TypeFace(FONTS.bold, 'bold') };
+
+// ---- the engine, in a worker when the browser allows one -------------------------------------
+
+async function decodePicture(bytes) {
+  const bmp = await createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none', imageOrientation: 'none' }).catch(() => createImageBitmap(new Blob([bytes])));
+  const w = bmp.width, h = bmp.height;
+  const c = typeof OffscreenCanvas === 'undefined' ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : new OffscreenCanvas(w, h);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  return { w, h, n: 4, data: g.getImageData(0, 0, w, h).data };
+}
+
+const engine = (() => {
+  const glue = `${decodePicture}
+    let engine;
+    onmessage = async ({ data: { id, call, args } }) => {
+      try {
+        if (call === 'start') { engine = new OnePdf.Engine(args[0], { decode: decodePicture }); engine.progress = (p) => postMessage({ note: p }); postMessage({ id, ok: typeof OffscreenCanvas !== 'undefined' }); return; }
+        const ok = await engine[call](...args);
+        postMessage({ id, ok }, ok && ok.bytes instanceof Uint8Array && ok.bytes.byteLength === ok.bytes.buffer.byteLength ? [ok.bytes.buffer] : []);
+      } catch (e) { postMessage({ id, error: String((e && e.message) || e) }); }
+    };`;
+  const waiting = new Map();
+  let serial = 0, post, ready;
+  const api = { note: null };
+  const settle = ({ id, ok, error, note }) => {
+    if (note) { if (api.note) api.note(note); return; }
+    const w = waiting.get(id);
+    waiting.delete(id);
+    if (w) { if (error) w.no(new Error(error)); else w.yes(ok); }
+  };
+  const here = () => {                                    // no worker: run in the page, pausing often
+    const e = new OnePdf.Engine(FONTS, { decode: decodePicture });
+    e.progress = async (p) => { if (api.note) api.note(p); await wait(0); };
+    e.yield = () => wait(0);
+    post = async ({ id, call, args }) => { try { settle({ id, ok: await e[call](...args) }); } catch (err) { settle({ id, error: String(err.message || err) }); } };
+  };
+  const send = (call, args) => new Promise((yes, no) => { const id = ++serial; waiting.set(id, { yes, no }); post({ id, call, args }); });
+  ready = new Promise((done) => {
+    try {
+      const src = `${$('s-fflate').textContent}\n${$('s-model').textContent}\n${glue}`;
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      w.onmessage = (e) => settle(e.data);
+      w.onerror = () => { here(); done(); };
+      post = (m) => w.postMessage(m);
+      send('start', [FONTS]).then((ok) => { if (!ok) here(); done(); });
+    } catch (e) { here(); done(); }
+  });
+  for (const call of ['open', 'build', 'forget']) api[call] = async (...args) => { await ready; return send(call, args); };
+  return api;
+})();
+
+// ---- pdf.js, for drawing pages ---------------------------------------------------------------
+
+const drawing = (async () => {
+  const s = document.createElement('script');
+  s.textContent = unpackText('b-pdfjs');
+  document.head.append(s);
+  const lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+  lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([unpackText('b-pdfworker')], { type: 'text/javascript' }));
+  return lib;
+})();
+
+const openForDrawing = async (bytes) => (await drawing).getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise;
+
+// Draw one page upright at a given width in CSS pixels. `turn` adds to the page's own rotation.
+async function drawPage(pdf, number, { width, turn = 0, scale = 0, density = Math.min(2, window.devicePixelRatio || 1) }) {
+  const page = await pdf.getPage(number), rotation = (page.rotate + turn) % 360;
+  const base = page.getViewport({ scale: 1, rotation }), k = scale || (width / base.width) * density;
+  const view = page.getViewport({ scale: k, rotation });
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(view.width)); c.height = Math.max(1, Math.round(view.height));
+  const g = c.getContext('2d', { alpha: false });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: g, viewport: view }).promise;
+  page.cleanup();
+  return c;
+}
+
+const toBlob = (canvas, type = 'image/jpeg', q = 0.86) => new Promise((r) => { canvas.toBlob(r, type, q); });
+
+// Page pictures, drawn once each and kept.
+const pictures = new Map();
+async function pictureOf(fileId, index) {
+  const key = `${fileId}/${index}`;
+  if (!pictures.has(key)) {
+    pictures.set(key, (async () => {
+      const f = app.files.get(fileId);
+      const c = await drawPage(await f.pdf, index + 1, { width: 190, density: 2 });
+      if (f.rec.pages[index].ask) judgeDrawn(f.rec.pages[index], c);
+      return { url: URL.createObjectURL(await toBlob(c)), w: c.width, h: c.height };
+    })());
+  }
+  return pictures.get(key);
+}
+function judgeDrawn(facts, c) {                           // scans in formats only pdf.js can read
+  delete facts.ask;
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  OnePdf.Engine.judge(facts, OnePdf.Look.shrinkGrey({ w: c.width, h: c.height, n: 4, data: d.data }, 480));
+}
+
+function save(name, bytes, type = 'application/pdf') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+let toastTimer = 0;
+function toast(html, undo) {
+  const t = $('toast');
+  t.innerHTML = `<span>${html}</span>${undo ? '<button type="button" class="word" data-do="undo">Undo</button>' : ''}`;
+  t.classList.add('up');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('up'), undo ? 7000 : 4200);
+}

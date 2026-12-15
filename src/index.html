@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One PDF, please</title>
+<meta name="description" content="Paste what you were asked for, drop in your files, and get the one PDF they will accept. Runs on your own device.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23F4B6C2'/%3E%3Cpath d='M8 4h12l5 5v19H8z' fill='%23fff'/%3E%3Ccircle cx='12' cy='9' r='2' fill='%23F4B6C2'/%3E%3Cpath d='M2 12c5-6 8-4 10-3' fill='none' stroke='%2314694A' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>/*FONTS*/
+/*STYLE*/</style>
+</head>
+<body data-view="ask" class="is-sample">
+<a class="skip" href="#main">Skip to the pack</a>
+
+<nav class="dividers" aria-label="Parts of the job">
+  <button type="button" class="divider" data-go="ask" aria-current="page"><span class="d-name">The ask</span><span class="d-note" id="n-ask">/*P:n-ask*/</span></button>
+  <button type="button" class="divider" data-go="pages"><span class="d-name">Pages</span><span class="d-note" id="n-pages">/*P:n-pages*/</span></button>
+  <button type="button" class="divider" data-go="marks"><span class="d-name">Numbers</span><span class="d-note" id="n-marks">/*P:n-marks*/</span></button>
+  <button type="button" class="divider" data-go="size"><span class="d-name">Size</span><span class="d-note" id="n-size">/*P:n-size*/</span></button>
+  <button type="button" class="divider" data-go="give"><span class="d-name">Hand in</span><span class="d-note" id="n-give">/*P:n-give*/</span></button>
+</nav>
+
+<main id="main">
+
+<section class="view" id="v-ask" aria-labelledby="h-ask">
+  <div class="masthead"><h1 id="h-ask">One PDF, please</h1><p>Paste what they asked for. Drop in your files. Get the one PDF they will accept.</p></div>
+
+  <div id="request" class="request">
+    <p class="asked" id="asked" aria-live="off">/*P:asked*/</p>
+    <div class="ask-edit" id="ask-edit" hidden>
+      <label for="ask-text">What did they ask for? Paste the email or the upload page's instructions, word for word.</label>
+      <textarea id="ask-text" rows="6" spellcheck="false" placeholder="Please upload your documents as a single PDF, no larger than 5 MB..."></textarea>
+      <div class="presets"><span>No instructions? Start from</span><span id="presets" class="preset-list"></span></div>
+      <div class="edit-go"><button type="button" class="go" id="ask-read">Read it</button><button type="button" class="plain" id="ask-cancel">Never mind</button></div>
+    </div>
+  </div>
+
+  <div class="verdict" id="verdict">/*P:verdict*/</div>
+
+  <div class="strung" id="strung">
+    <div class="strip" id="strip" tabindex="0" role="group" aria-label="The finished pack, page by page">/*P:strip*/</div>
+    <svg class="string" id="string" aria-hidden="true">/*P:string*/</svg>
+  </div>
+
+  <div class="went-in">
+    <h2>What went in</h2>
+    <ul class="files" id="files">/*P:files*/</ul>
+    <div class="add-more"><button type="button" class="slip" data-do="pick">Add files</button> <span id="awkward">or try one that usually causes trouble: <button type="button" class="word" data-awkward="0">a locked PDF</button>, <button type="button" class="word" data-awkward="1">a download that stopped early</button>, <button type="button" class="word" data-awkward="2">an office scanner's TIFF</button></span></div>
+  </div>
+
+  <footer class="colophon">
+    <p>Your files are opened and combined on this device and never uploaded. Close the page and they are gone from it.</p>
+    <p>The applicant, university, bakery and test centre in the sample are invented.</p>
+    <p>Built with pdf.js (Apache 2.0) to draw pages and fflate (MIT) to unpack them, both inside this file. Type: Familjen Grotesk and Hanken Grotesk (SIL Open Font License).</p>
+  </footer>
+</section>
+
+<section class="view" id="v-pages" aria-labelledby="h-pages" hidden>
+  <div class="view-head"><h2 id="h-pages">Pages</h2><p id="pages-says"></p></div>
+  <div id="sections"></div>
+  <div class="tray" id="tray"></div>
+</section>
+
+<section class="view" id="v-marks" aria-labelledby="h-marks" hidden>
+  <div class="view-head"><h2 id="h-marks">Numbers</h2><p id="marks-says"></p></div>
+  <div class="bench">
+    <div class="proof">
+      <div class="proof-page" id="proof"></div>
+      <div class="turner"><button type="button" class="slip" id="proof-back" aria-label="Previous page">Back</button><span id="proof-at"></span><button type="button" class="slip" id="proof-on" aria-label="Next page">Next</button></div>
+    </div>
+    <form class="settings" id="marks-form" onsubmit="return false"></form>
+  </div>
+</section>
+
+<section class="view" id="v-size" aria-labelledby="h-size" hidden>
+  <div class="view-head"><h2 id="h-size">Size</h2><p id="size-says"></p></div>
+  <div id="size-body"></div>
+</section>
+
+<section class="view" id="v-give" aria-labelledby="h-give" hidden>
+  <div class="view-head"><h2 id="h-give">Hand in</h2><p id="give-says"></p></div>
+  <div id="give-body"></div>
+</section>
+
+</main>
+
+<div class="actions" id="actions" role="toolbar" aria-label="What to do with the chosen pages" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="dropping" id="dropping" aria-hidden="true"><p>Let go and they join the pack</p></div>
+<dialog class="zoom" id="zoom" aria-label="Page at full size"><div class="zoom-bar"><span id="zoom-name"></span><button type="button" class="slip" id="zoom-close">Close</button></div><div class="zoom-page" id="zoom-page"></div></dialog>
+<input type="file" id="picker" multiple hidden aria-label="Choose files to add">
+
+<script type="application/octet-stream" id="b-fonts">/*FONTDATA*/</script>
+<script type="application/octet-stream" id="b-pdfjs">/*PDFJS*/</script>
+<script type="application/octet-stream" id="b-pdfworker">/*PDFWORKER*/</script>
+<script type="application/json" id="b-sample">/*SAMPLE*/</script>
+<script id="s-fflate">/*FFLATE*/</script>
+<script id="s-model">/*MODEL*/</script>
+<script>/*UI*/</script>
+</body>
+</html>
