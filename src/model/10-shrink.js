@@ -11,7 +11,7 @@ const Shrink = (() => {
   // pictures: [{ sizes: [bytes at level 0..7], area, keep }]; room: bytes they may take together.
   function choose(pictures, room) {
     const top = LEVELS.length - 1, best = pictures.map((p) => cheapest(p.sizes));
-    const at = (i, level) => best[i][Math.min(level, pictures[i].keep ? GENTLE : top)];
+    const at = (i, level) => best[i][Math.min(level, pictures[i].keep ? GENTLE : top, best[i].length - 1)];
     const sum = (level) => pictures.reduce((n, p, i) => n + p.sizes[at(i, level)], 0);
     let level = 0;
     while (level < top && sum(level) > room) level++;

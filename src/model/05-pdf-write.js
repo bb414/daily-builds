@@ -173,6 +173,13 @@ function turnMatrix(box, turn) {                          // page box to an upri
   return { m: Mat.mul([1, 0, 0, 1, -box[0], -box[1]], m), w: turn % 180 ? h : w, h: turn % 180 ? w : h };
 }
 
+// A cut is given as fractions of the page as it is read, from the top left; pages think otherwise.
+function cropBox(src, [x0, y0, x1, y1]) {
+  const t = turnMatrix(src.box, src.rotate), m = t.m, det = m[0] * m[3] - m[1] * m[2];
+  const back = [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+  return Mat.box(back, [x0 * t.w, (1 - y1) * t.h, x1 * t.w, (1 - y0) * t.h]);
+}
+
 // Where an annotation's drawing lands on the page (PDF 32000-1, 12.5.5).
 function appearance(doc, annot) {
   const ap = doc.get(annot.get('AP'));
@@ -224,6 +231,15 @@ function assemble(docs, pages, opts) {
     }
     return s;
   };
+  // Some programs fill in a form without drawing the answer, leaving that to whoever opens it.
+  const fieldText = (doc, an) => {
+    const up = (k) => { for (let d = an, n = 0; d instanceof Map && n < 8; d = doc.get(d.get('Parent')), n++) if (d.has(k)) return doc.get(d.get(k)); return null; };
+    const v = up('V'), r = (doc.get(an.get('Rect')) || []).map((x) => doc.get(x));
+    if (!isName(up('FT'), 'Tx') || !(v instanceof Str) || !textString(v).trim() || r.length < 4) return '';
+    const lines = textString(v).split(/\r\n?|\n/), h = Math.abs(r[3] - r[1]), size = Math.max(6, Math.min(11, h * 0.62 / (h < 30 ? 1 : 2)));
+    usedFonts.add('text');
+    return lines.slice(0, 40).map((line, i) => `q BT 0.1 g /OPPtext ${num(size)} Tf ${num(Math.min(r[0], r[2]) + 2)} ${num(h < 30 ? Math.min(r[1], r[3]) + (h - size) / 2 + size * 0.18 : Math.max(r[1], r[3]) - size * 1.2 * (i + 1))} Td ${fonts.text.hex(line)} Tj ET Q\n`).join('');
+  };
   const fontRefs = { text: out.add(null), bold: out.add(null) };
   const fontMaps = [], fontRes = () => { const m = new Map([['OPPtext', fontRefs.text], ['OPPbold', fontRefs.bold]]); fontMaps.push(m); return m; };
 
@@ -239,6 +255,7 @@ function assemble(docs, pages, opts) {
       const doc = docs.get(p.file), src = doc.pages()[p.index], turn = (src.rotate + p.turn) % 360;
       usedDocs.add(doc);
       const keepLinks = [], draw = [];
+      let typed = '';
       for (const a of [].concat(doc.get(src.dict.get('Annots')) || [])) {
         const an = doc.get(a);
         if (!(an instanceof Map)) continue;
@@ -247,17 +264,18 @@ function assemble(docs, pages, opts) {
         if (kind === 'Link') { keepLinks.push(an); continue; }
         if (kind !== 'Widget' && opts.comments === 'drop') continue;
         const ap = appearance(doc, an);
-        if (ap) draw.push(ap);
+        if (ap) draw.push(ap); else if (kind === 'Widget') typed += fieldText(doc, an);
       }
-      const t = turnMatrix(src.box, turn);
+      const box = p.crop ? cropBox(src, p.crop) : src.box, t = turnMatrix(box, turn);
       const xo = new Map();
       let after = '';
       draw.forEach((d, k) => { xo.set(`OPPa${k}`, out.take(doc, d.ref instanceof Ref ? d.ref : d.stream)); after += `q ${mat(d.m)} cm /OPPa${k} Do Q\n`; });
+      after += typed;
       let m;
       if (p.place) {
-        m = Mat.mul(t.m, [p.place.scale, 0, 0, p.place.scale, p.place.x, p.place.y]);
+        m = Mat.mul(t.m, [p.place.scale * src.unit, 0, 0, p.place.scale * src.unit, p.place.x, p.place.y]);
         const streams = [].concat(doc.get(src.dict.get('Contents')) || []).map((c) => doc.get(c)).filter((c) => c instanceof Stream);
-        const form = new Map([['Type', N('XObject')], ['Subtype', N('Form')], ['BBox', src.box.map((v) => Core.round(v, 4))], ['Resources', out.take(doc, src.resources)]]);
+        const form = new Map([['Type', N('XObject')], ['Subtype', N('Form')], ['BBox', box.map((v) => Core.round(v, 4))], ['Resources', out.take(doc, src.resources)]]);
         if (src.dict.has('Group')) form.set('Group', out.take(doc, src.dict.get('Group')));
         let body;
         if (streams.length === 1) {
@@ -272,14 +290,15 @@ function assemble(docs, pages, opts) {
         dict.set('Contents', out.add(out.packed(Core.bin(content), new Map()), true));
       } else {
         m = Mat.id;
-        dict.set('MediaBox', src.box.map((v) => Core.round(v, 4)));
+        dict.set('MediaBox', box.map((v) => Core.round(v, 4)));
         if (turn) dict.set('Rotate', turn);
         if (src.unit !== 1) dict.set('UserUnit', src.unit);
         const res = out.take(doc, src.resources), contents = [].concat(doc.get(src.dict.get('Contents')) || []).map((c) => out.take(doc, c)).filter((c) => c !== null);
         for (let k = 0; k < contents.length; k++) if (contents[k] instanceof Stream) contents[k] = out.add(contents[k]);
         if (after) {
-          const own = new Map(res), x0 = own.get('XObject') instanceof Ref ? out.at(own.get('XObject')) : own.get('XObject');
-          own.set('XObject', new Map([...(x0 || []), ...xo]));
+          const own = new Map(res), part = (k) => (own.get(k) instanceof Ref ? out.at(own.get(k)) : own.get(k)) || [];
+          own.set('XObject', new Map([...part('XObject'), ...xo]));
+          if (typed) { const mine = fontRes(); for (const [k, v] of part('Font')) mine.set(k, v); own.set('Font', mine); }
           dict.set('Resources', own);
           dict.set('Contents', [out.add(new Stream(new Map(), Core.bin('q\n'))), ...contents, out.add(out.packed(Core.bin(`\nQ\n${after}`), new Map()))]);
         } else { dict.set('Resources', res); if (contents.length) dict.set('Contents', contents.length === 1 ? contents[0] : contents); }

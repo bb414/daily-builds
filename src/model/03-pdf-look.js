@@ -108,7 +108,7 @@ const Look = (() => {
     if (!e) return look.paints ? [0, 0, 0, 0] : [b[3] - b[1], b[2] - b[0], b[3] - b[1], b[2] - b[0]].map((v) => Math.round(v / 2));
     const gap = [b[3] - e[3], b[2] - e[2], e[1] - b[1], e[0] - b[0]].map((v) => Math.max(0, Math.round(v)));
     const k = pg.rotate / 90;
-    return gap.map((_, i) => gap[(i - k + 4) % 4]);
+    return gap.map((_, i) => Math.round(gap[(i - k + 4) % 4] * pg.unit));
   }
 
   // How far the writing on a page must be turned (clockwise, as the reader sees it) to stand upright.
@@ -157,7 +157,20 @@ const Look = (() => {
       const p = paper[Math.floor(y / cell) * gw + Math.floor(x / cell)];
       if (data[y * w + x] < p - 28) { mark[y * w + x] = 1; total++; }
     }
-    return { mark, total, share: total / Math.max(1, (w - 2 * mx) * (h - 2 * my)), mx, my };
+    // The box nearly all the ink falls in, as fractions, with a little room to breathe.
+    const rows = new Uint32Array(h), cols = new Uint32Array(w);
+    for (let y = my; y < h - my; y++) for (let x = mx; x < w - mx; x++) if (mark[y * w + x]) { rows[y]++; cols[x]++; }
+    const span = (a) => { let s = 0, from = 0, to = a.length - 1; for (; from < to && s + a[from] <= total * 0.002; from++) s += a[from]; for (s = 0; to > from && s + a[to] <= total * 0.002; to--) s += a[to]; return [from, to + 1]; };
+    const [x0, x1] = span(cols), [y0, y1] = span(rows), pad = 0.03;
+    const box = total > 40 ? [x0 / w - pad, y0 / h - pad, x1 / w + pad, y1 / h + pad].map((v) => Core.round(Math.max(0, Math.min(1, v)), 3)) : null;
+    return { mark, total, share: total / Math.max(1, (w - 2 * mx) * (h - 2 * my)), mx, my, box, cols };
+  }
+
+  // Two book pages scanned side by side: a landscape sheet with a clean gutter and writing both sides.
+  function isSpread({ w, h }, { cols, total, share }) {
+    if (w < h * 1.2 || w > h * 1.75 || share < 0.01) return false;
+    const sum = (a, b) => { let s = 0; for (let x = Math.round(w * a); x < Math.round(w * b); x++) s += cols[x]; return s; };
+    return sum(0.475, 0.525) < total * 0.002 && sum(0, 0.475) > total * 0.3 && sum(0.525, 1) > total * 0.3;
   }
 
   // A blank page still has paper grain, so ask for a little real ink before calling it used.
@@ -191,5 +204,5 @@ const Look = (() => {
     return { turn: top < bottom ? 270 : 90, sure: Math.abs(top - bottom) > 3 };
   }
 
-  return { page, clear, textTurn, shrinkGrey, ink, isBlankInk, scanTurn };
+  return { page, clear, textTurn, shrinkGrey, ink, isBlankInk, isSpread, scanTurn };
 })();

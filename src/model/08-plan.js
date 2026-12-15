@@ -30,6 +30,7 @@ const Plan = (() => {
     const marks = {
       numbers: { on: Boolean(n), pos: (n && n.corner) || 'bottom-centre', style: n && n.style ? 'of' : 'plain', start: 1 },
       header: { on: Boolean(h), text: '', pos: n && n.corner === 'top-right' ? 'top-left' : 'top-right' },
+      labels: { on: Boolean(has('labels')), word: '', kind: 'A', ...((has('labels') || {}).value || {}) },
       contents: Boolean(has('contents')), titles: Boolean(has('titles')), bookmarks: true, paper: (has('paper') || {}).value || 'keep', comments: 'keep',
     };
     if (old) { marks.header.text = old.header ? old.header.text : ''; if (!h && old.header && old.header.on) marks.header = { ...old.header }; }
@@ -49,15 +50,17 @@ const Plan = (() => {
         f.pages.forEach((_, index) => job.aside.push({ file: f.id, index, turn: 0, why: 'twin' }));
       } else { seen.set(f.hash, f); use.push(f); }
     }
-    const pagesOf = (f) => {
+    const pagesOf = (f, only) => {
       const out = [];
       f.pages.forEach((p, index) => {
+        if (only && !only.includes(index)) return;
         if (p.blank && f.pages.length > 1) {
           job.aside.push({ file: f.id, index, turn: 0, why: 'blank' });
           said.push({ kind: 'blank', file: f.id, index, says: `Page ${index + 1} of ${f.name} is blank, so it is left out.` });
           return;
         }
         if (p.turn) said.push({ kind: 'turn', file: f.id, index, sure: p.sure !== false, says: `${f.pages.length > 1 ? `Page ${index + 1} of ${f.name}` : f.name} was lying on its side, so it has been turned${p.sure === false ? '. Check it is the right way up' : ' upright'}.` });
+        if (p.spread) said.push({ kind: 'spread', file: f.id, index, says: `${f.pages.length > 1 ? `Page ${index + 1} of ${f.name}` : f.name} looks like two pages side by side. You can cut it down the middle under Pages.` });
         out.push({ file: f.id, index, turn: p.turn || 0 });
       });
       return out;
@@ -65,11 +68,25 @@ const Plan = (() => {
     const byName = (ids) => ids.map((id) => files.find((f) => f.id === id));
     let serial = 1;
     if (items.length) {
-      const m = Ask.match(items, use.map((f) => ({ id: f.id, name: f.name, text: f.text || '' })));
+      const runs = new Map();                             // files that hold several of the documents
+      if (items.length > 1) for (const f of use) if (f.pages.length > 1) { const r = Ask.divide(f, items, use.length === 1); if (r) runs.set(f.id, r); }
+      const whole = use.filter((f) => !runs.has(f.id)), m = Ask.match(items, whole.map((f) => ({ id: f.id, name: f.name, text: f.text || '' })));
+      const loose = [...runs].flatMap(([id, r]) => r.filter((x) => x.item === undefined).map((x) => ({ id, x }))), gaps = items.map((_, i) => i).filter((i) => !m.items[i].length && ![...runs.values()].some((r) => r.some((x) => x.item === i)));
+      if (loose.length === 1 && gaps.length === 1) loose[0].x.item = gaps[0];         // one stretch of pages, one gap
       items.forEach((it, i) => {
-        const list = byName(m.items[i]).sort((a, b) => natural(a.name, b.name));
-        job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages: list.flatMap(pagesOf) });
+        const list = byName(m.items[i]).sort((a, b) => natural(a.name, b.name)), pages = list.flatMap((f) => pagesOf(f));
+        for (const [id, r] of runs) for (const x of r) if (x.item === i) pages.push(...pagesOf(files.find((f) => f.id === id), x.pages));
+        job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
       });
+      for (const [id, r] of runs) {
+        const f = files.find((x) => x.id === id), say = r.filter((x) => x.item !== undefined).map((x) => `${Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1)} as ${items[x.item].label}`);
+        said.unshift({ kind: 'split', file: id, says: `${f.name} holds several documents, so it has been divided: ${Core.listOf(say)}.` });
+        for (const x of r) if (x.item === undefined) {
+const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1);
+          said.push({ kind: 'spare', file: id, says: `P${where.slice(1)} of ${f.name} ${many ? 'match' : 'matches'} nothing they asked for, so ${many ? 'they are' : 'it is'} set aside.` });
+          pagesOf(f, x.pages).forEach((p) => job.aside.push({ ...p, why: 'spare' }));
+        }
+      }
       for (const f of byName(m.spare)) {
         said.push({ kind: 'spare', file: f.id, says: `${f.name} does not match anything they asked for, so it is set aside.` });
         pagesOf(f).forEach((p) => job.aside.push({ ...p, why: 'spare' }));
@@ -100,9 +117,11 @@ const Plan = (() => {
   }
 
   // Scale and position that fits a page onto the paper and leaves room for what is printed on it.
-  function placePage(facts, turn, marks, need) {
-    const k = turn / 90, w = turn % 180 ? facts.h : facts.w, h = turn % 180 ? facts.w : facts.h;
-    const clear = facts.clear.map((_, i) => facts.clear[(i - k + 4) % 4]);
+  function placePage(facts, turn, marks, need, crop) {
+    const k = turn / 90, fw = crop ? facts.w * (crop[2] - crop[0]) : facts.w, fh = crop ? facts.h * (crop[3] - crop[1]) : facts.h;
+    const w = turn % 180 ? fh : fw, h = turn % 180 ? fw : fh;
+    const cut = crop ? [crop[1] * facts.h, (1 - crop[2]) * facts.w, (1 - crop[3]) * facts.h, crop[0] * facts.w] : [0, 0, 0, 0];
+    const clear = facts.clear.map((_, i) => Math.max(0, facts.clear[(i - k + 4) % 4] - cut[(i - k + 4) % 4]));
     let W = w, H = h;
     if (marks.paper !== 'keep') { const [a, b] = PAPER[marks.paper]; if (w > h) { W = b; H = a; } else { W = a; H = b; } }
     let s = Math.min(W / w, H / h);
@@ -115,7 +134,7 @@ const Plan = (() => {
       y = need.bottom + (H - need.top - need.bottom - h * s) / 2;
     }
     const same = s === 1 && W === w && H === h;
-    return { size: [r2(W), r2(H)], place: same && !need.top && !need.bottom ? null : { scale: Core.round(s, 5), x: r2((W - w * s) / 2), y: r2(y) }, squeezed: tight };
+    return { size: [r2(W), r2(H)], place: same && !need.top && !need.bottom ? null : { scale: Core.round(s, 5), x: r2((W - w * s) / 2), y: r2(y) }, squeezed: Boolean(tight) };
   }
   const r2 = (v) => Core.round(v, 2);
 
@@ -124,7 +143,7 @@ const Plan = (() => {
       const [v, h] = pos.split('-');
       return { text: t, size: 9.5, x: h === 'left' ? 36 : h === 'right' ? r2(W - 36) : r2(W / 2), y: v === 'top' ? r2(H - 25) : 18, align: h };
     };
-    if (marks.numbers.on) out.push(at(marks.numbers.pos, text));
+    if (marks.numbers.on && text) out.push(at(marks.numbers.pos, text));
     if (header) out.push(at(marks.header.pos, header));
     return out;
   }
@@ -140,32 +159,46 @@ const Plan = (() => {
     const need = { top: 0, bottom: 0 };
     if (marks.numbers.on) need[marks.numbers.pos.startsWith('top') ? 'top' : 'bottom'] = BAND;
     if (header) need[marks.header.pos.startsWith('top') ? 'top' : 'bottom'] = BAND;
-    const mark = (size) => stamps(marks, size, numberText(marks, start + pages.length, total), header);
+    let short = '', inside = 0;                           // for numbering each document on its own
+    const mark = (size) => stamps(marks, size, marks.numbers.style === 'each' ? (inside ? `${short}${inside}` : '') : numberText(marks, start + pages.length, total), header);
     for (let i = 0; i < contentsPages; i++) pages.push({ kind: 'contents', section: null, size: paper.slice(), stamps: mark(paper), links: [] });
     const rows = [];
     sections.forEach((s, i) => {
-      const first = pages.length;
-      if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, i + 1, s.title)], links: [] });
+      const first = pages.length, tag = marks.labels.on ? labelText(marks, i) : '';
+      short = marks.labels.on ? letter(marks, i) : `${i + 1}.`; inside = 0;
+      if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, tag || `${i + 1}`, s.title)], links: [] });
       for (const p of s.pages) {
+        inside++;
         if (p.file === null) { pages.push({ kind: 'blank', section: s.id, size: paper.slice(), stamps: mark(paper), links: [] }); continue; }
-        const at = placePage(factsOf(job, p), p.turn, marks, need);
-        pages.push({ kind: 'page', section: s.id, file: p.file, index: p.index, turn: p.turn, size: at.size, place: at.place, squeezed: at.squeezed, stamps: mark(at.size) });
+        const opens = pages.length === first + (titled ? 1 : 0), at = placePage(factsOf(job, p), p.turn, marks, opens && tag ? { ...need, top: BAND } : need, p.crop);
+        const page = { kind: 'page', section: s.id, file: p.file, index: p.index, turn: p.turn, size: at.size, place: at.place, squeezed: at.squeezed, stamps: mark(at.size) };
+        if (p.crop) page.crop = p.crop;
+        if (opens && tag) page.stamps.push(labelStamp(marks, at.size, tag));
+        pages.push(page);
       }
-      rows.push({ title: s.title, page: first, number: start + first });
-      outline.push({ title: s.title, page: first, files: [...new Set(s.pages.filter((p) => p.file).map((p) => p.file))] });
+      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: marks.labels.on ? letter(marks, i) : `${i + 1}` });
+      outline.push({ title: tag ? `${tag}: ${s.title}` : s.title, page: first, files: [...new Set(s.pages.filter((p) => p.file).map((p) => p.file))] });
     });
     if (wants) rows.forEach((row, i) => {
       const sheet = pages[Math.floor(i / rowsPerPage)], k = i % rowsPerPage, [W, H] = paper, y = r2(H - 138 - k * 24);
       if (!k) sheet.stamps.push({ text: i ? 'Contents, continued' : 'Contents', bold: true, size: 22, x: 64, y: r2(H - 92), align: 'left' });
-      sheet.stamps.push({ text: `${i + 1}`, size: 11, x: 64, y, align: 'left' }, { text: row.title, size: 11, x: 92, y, align: 'left', room: r2(W - 64 - 92 - 44) }, { text: `${row.number}`, bold: true, size: 11, x: r2(W - 64), y, align: 'right' }, { rule: r2(W - 128), x: 64, y: r2(y - 8) });
+      sheet.stamps.push({ text: row.mark, size: 11, x: 64, y, align: 'left' }, { text: row.title, size: 11, x: 92, y, align: 'left', room: r2(W - 64 - 92 - 44) }, { text: row.shown, bold: true, size: 11, x: r2(W - 64), y, align: 'right' }, { rule: r2(W - 128), x: 64, y: r2(y - 8) });
       sheet.links.push({ rect: [64, r2(y - 8), r2(W - 64), r2(y + 14)], to: row.page });
     });
     if (wants) outline.unshift({ title: 'Contents', page: 0, files: [] });
     return { pages, outline: marks.bookmarks ? outline : [], labels: start !== 1 ? [{ from: 0, style: 'D', start }] : [], rows, total };
   }
 
+  // "Appendix B" in a free top corner of the page a document opens on.
+  const letter = (marks, i) => (marks.labels.kind === 'A' ? (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26)) : `${i + 1}`);
+  const labelText = (marks, i) => `${marks.labels.word} ${letter(marks, i)}`.trim();
+  function labelStamp(marks, [W, H], text) {
+    const taken = [marks.numbers.on ? marks.numbers.pos : '', marks.header.on && marks.header.text.trim() ? marks.header.pos : ''], pos = ['top-right', 'top-left', 'top-centre'].find((p) => !taken.includes(p));
+    return { text, bold: true, size: 12, x: pos === 'top-left' ? 36 : pos === 'top-right' ? r2(W - 36) : r2(W / 2), y: r2(H - 26), align: pos.slice(4) };
+  }
+
   function titleSheet([W, H], n, title) {
-    return [{ text: `${n}`, size: 13, x: 64, y: r2(H / 2 + 46), align: 'left' }, { rule: r2(W - 128), x: 64, y: r2(H / 2 + 34), weight: 1.2, ink: true }, { text: title, bold: true, size: 26, x: 64, y: r2(H / 2), align: 'left', wrap: r2(W - 128) }];
+    return [{ text: n, size: 13, x: 64, y: r2(H / 2 + 46), align: 'left' }, { rule: r2(W - 128), x: 64, y: r2(H / 2 + 34), weight: 1.2, ink: true }, { text: title, bold: true, size: 26, x: 64, y: r2(H / 2), align: 'left', wrap: r2(W - 128) }];
   }
 
   // ---- the file name ---------------------------------------------------------------------------
@@ -187,6 +220,7 @@ const Plan = (() => {
     for (const m of pattern.matchAll(re)) {
       const inner = m[1] || m[2] || m[3], word = inner || m[4];
       const f = word ? fieldFor(word) : null;
+      if (!f && !inner && word && word.includes(' ')) { const [a, b] = word.split(' '); out.push(...nameParts(a), { text: ' ' }, ...nameParts(b)); continue; }
       if (f) out.push({ field: f[0], label: f[0] === 'id' ? sayLabel(word) : f[2], as: word }); else out.push({ text: inner || m[4] || m[5] || m[0] });
     }
     return out;
@@ -241,15 +275,17 @@ const Plan = (() => {
         put(r, odd ? 'broken' : 'met', odd ? `${odd} not ${r.value}` : `all ${r.value}`, odd ? `${Core.plural(odd, 'page is', 'pages are')} another size. Choose ${r.value} under Numbers to fit them.` : `Every page is ${r.value}.`, 'marks');
       } else if (r.kind === 'numbers') {
         const ok = r.value === marks.numbers.on, last = marks.numbers.start + total - 1;
-        put(r, ok ? 'met' : 'broken', r.value ? (ok ? `${marks.numbers.start} to ${last}` : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `Numbered ${marks.numbers.start} to ${last}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : 'Page numbers are switched the other way from what they asked.', 'marks');
-      } else if (r.kind === 'contents') put(r, marks.contents ? 'met' : 'broken', marks.contents ? 'page 1' : 'none', marks.contents ? 'A contents page comes first, and its lines are links.' : 'There is no contents page. Switch it on under Numbers.', 'marks');
+        put(r, ok ? 'met' : 'broken', r.value ? (ok ? `${marks.numbers.start} to ${last}` : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `${marks.numbers.style === 'each' ? 'Each document is numbered on its own' : `Numbered ${marks.numbers.start} to ${last}`}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : 'Page numbers are switched the other way from what they asked.', 'marks');
+      } else if (r.kind === 'labels') { const n = job.sections.filter(pagesIn).length; put(r, marks.labels.on ? 'met' : 'broken', marks.labels.on ? (n > 1 ? `${labelText(marks, 0)} to ${letter(marks, n - 1)}` : labelText(marks, 0)) : 'not labelled', marks.labels.on ? `Each document opens with its label, starting with ${labelText(marks, 0)}.` : 'Labels are switched off under Numbers.', 'marks'); }
+      else if (r.kind === 'itempages') { const s = job.sections.find((x) => x.item === r.item), n = s ? s.pages.length : 0, ok = n <= r.value; put(r, ok ? 'met' : 'broken', Core.plural(n, 'page'), ok ? `${job.items[r.item].label} is ${Core.plural(n, 'page')}.` : `${job.items[r.item].label} is ${n} pages and they will take ${r.value}.`, 'pages'); }
+      else if (r.kind === 'contents') put(r, marks.contents ? 'met' : 'broken', marks.contents ? 'page 1' : 'none', marks.contents ? 'A contents page comes first, and its lines are links.' : 'There is no contents page. Switch it on under Numbers.', 'marks');
       else if (r.kind === 'bookmarks') put(r, marks.bookmarks ? 'met' : 'broken', marks.bookmarks ? Core.plural(job.sections.filter(pagesIn).length, 'bookmark') : 'none', marks.bookmarks ? 'Each document has a bookmark.' : 'Bookmarks are switched off.', 'marks');
       else if (r.kind === 'titles') put(r, marks.titles ? 'met' : 'broken', marks.titles ? 'added' : 'none', marks.titles ? 'A title sheet comes before each document.' : 'Title sheets are switched off.', 'marks');
       else if (r.kind === 'header') { const ok = marks.header.on && marks.header.text.trim(); put(r, ok ? 'met' : 'broken', ok ? marks.header.text.trim() : 'fill it in', ok ? `"${marks.header.text.trim()}" is printed on every page.` : `Type your ${r.value} under Numbers and it goes on every page.`, 'marks'); }
       else if (r.kind === 'anonymous') {
         const hits = result.nameHits;
         if (hits === null) put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give');
-        else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on page ${Core.listOf(hits.map(String))}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
+        else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on ${hits.length === 1 ? 'page' : 'pages'} ${Core.listOf(hits.map(String))}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
       } else if (r.kind === 'open') put(r, 'met', 'no password', 'The finished file opens without a password.', 'give');
       else if (r.kind === 'grey') put(r, result.grey ? 'met' : 'you', result.grey ? 'no colour' : 'has colour', result.grey ? 'Every picture is stored in greys.' : 'Some pages still have colour in them. Choose greys under Size.', 'size');
       else if (r.kind === 'colour') put(r, result.mono ? 'broken' : 'met', result.mono ? 'black and white' : 'colour kept', result.mono ? 'Scans are being made black and white. Switch that off under Size.' : 'Pages scanned in colour stay in colour.', 'size');
@@ -294,5 +330,5 @@ const Plan = (() => {
     return out;
   }
 
-  return { start, sort, layout, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
+  return { start, sort, layout, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
 })();

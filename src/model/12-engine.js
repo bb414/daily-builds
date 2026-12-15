@@ -52,13 +52,14 @@ class Engine {
         rec.form = true;
       }
       this.docs.set(id, doc);
+      rec.outline = sourceOutline(doc).map(({ title, page }) => ({ title, page }));
       const list = doc.pages();
       let comments = 0;
       for (let i = 0; i < list.length; i++) {
         const pg = list[i], look = Look.page(doc, pg);
         this.looks.set(`${id}/${i}`, look);
         const w = Core.round((pg.rotate % 180 ? pg.box[3] - pg.box[1] : pg.box[2] - pg.box[0]) * pg.unit, 2), h = Core.round((pg.rotate % 180 ? pg.box[2] - pg.box[0] : pg.box[3] - pg.box[1]) * pg.unit, 2);
-        const big = look.images.slice().sort((a, b) => b.cover - a.cover)[0], scan = Boolean(big && big.cover > 0.5 && look.text < 40);
+        const big = look.images.slice().sort((a, b) => b.cover - a.cover)[0], strips = look.images.reduce((n, x) => n + x.cover, 0) > 0.5, scan = Boolean(big && (big.cover > 0.5 || strips) && look.text < 40);
         const annots = [].concat(doc.get(pg.dict.get('Annots')) || []).map((a) => doc.get(a)).filter((a) => a instanceof Map);
         const kinds = annots.map((a) => { const s = doc.get(a.get('Subtype')); return s instanceof Name ? s.name : ''; });
         const marks = kinds.filter((k) => k && !['Link', 'Widget', 'Popup'].includes(k)).length;
@@ -67,7 +68,7 @@ class Engine {
         if (!look.text && !look.hiddenText && !look.paints && !look.images.length && !kinds.length) facts.blank = true;
         if (scan) {
           facts.dpi = Math.round(big.dpi);
-          const grey = await this.greyOf(doc, big, pg.rotate);
+          const grey = big.cover > 0.5 ? await this.greyOf(doc, big, pg.rotate) : null;   // a scan in strips is judged whole, once drawn
           if (grey) Engine.judge(facts, grey, look); else facts.ask = true;        // the page will be drawn and judged then
         }
         rec.pages.push(facts);
@@ -88,10 +89,12 @@ class Engine {
 
   static judge(facts, grey, look = { hiddenText: 0 }) {   // blank? lying on its side?
     const found = Look.ink(grey);
+    if (found.box) facts.ink = found.box;
     if (Look.isBlankInk(found) && !(look.hiddenText > 20)) { facts.blank = true; return facts; }
+    if (!facts.turn && Look.isSpread(grey, found)) facts.spread = true;
     if (look.hiddenText > 40 || facts.turn) return facts; // the hidden text of a searchable scan already says
     const t = Look.scanTurn(grey, found);
-    if (t.turn) { facts.turn = t.turn; facts.sure = t.sure; }
+    if (t.turn) { facts.turn = t.turn; facts.sure = t.sure; delete facts.spread; }
     return facts;
   }
 
@@ -114,8 +117,13 @@ class Engine {
   }
 
   async pixels(doc, stream) {
-    const { data, codec } = doc.open(stream);
+    const { data, codec, parms } = doc.open(stream);
     if (!codec) return Pictures.unpackRaw(doc, stream, data);
+    if (codec === 'CCITTFaxDecode' && (parms.get('K') || 0) < 0) {
+      const w = parms.get('Columns') || 1728, h = doc.get(stream.dict.get('Height')), g = Pictures.decodeG4(data, w, h), grey = new Uint8Array(w * h), ink = parms.get('BlackIs1') ? 255 : 0;
+      for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++) grey[o++] = g.bits[y * g.row + (x >> 3)] & (128 >> (x & 7)) ? ink : 255 - ink;
+      return { w, h, n: 1, data: grey };
+    }
     if (codec !== 'DCTDecode') return null;
     const info = Pictures.jpegInfo(data);
     if (!info || info.n === 4 || info.w * info.h > 120e6) return null;
@@ -134,7 +142,7 @@ class Engine {
     const key = `${fileId}/${pic.num}/${Math.round(pic.dpi)}/${want.grey ? 'g' : ''}${want.mono ? 'm' : ''}${want.colour ? 'c' : ''}`;
     if (this.ladders.has(key)) return this.ladders.get(key);
     const doc = this.docs.get(fileId), { stream } = pic, raw = stream.raw, d = stream.dict, steps = [{ raw, dict: null, dpi: pic.dpi }];
-    const out = { steps, grey: false, text: false };
+    const out = { steps, grey: doc.get(d.get('BitsPerComponent')) === 1, text: false };
     this.ladders.set(key, out);
     const plainDecode = () => { const a = doc.get(d.get('Decode')); return !Array.isArray(a) || a.every((v, i) => doc.get(v) === i % 2); };
     const { data, codec } = doc.open(stream);
@@ -158,6 +166,12 @@ class Engine {
       steps.push({ raw: Pictures.encodeG4(Pictures.threshold(g)), dict: Engine.faxDict(g.w, g.h), dpi: pic.dpi * k });
       out.text = true;
       return out;
+    }
+    if (want.grey && img.n > 1 && Pictures.hasColour(img)) {                        // colour has to go even when nothing else does
+      const whole = Pictures.resize(img, pic.w, pic.h, true), dict = BringIn.imageDict(pic.w, pic.h, 1);
+      dict.set('Filter', N('DCTDecode'));
+      for (const [k, v] of extra) dict.set(k, v);
+      steps[0] = { raw: Pictures.encodeJpeg(whole, 88, pic.dpi), dict, dpi: pic.dpi };
     }
     let prev = null;
     for (let l = 1; l < Shrink.LEVELS.length; l++) {
@@ -203,14 +217,16 @@ class Engine {
     out.mergeTwins();
     let bytes = out.finish(root, info);
     const plain = bytes.length, limit = size.limit || 0, want = { grey: Boolean(size.grey), mono: Boolean(size.mono), colour: Boolean(size.colour) };
-    let picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
+    let colourLeft = 0, picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
     const must = size.mode === 'small' || want.grey || want.mono || (size.mode === 'limit' && !fits);
     if (must && list.length) {
       const room = (total) => total - (plain - before) - Math.round(total * 0.004);
       steps = [];
       for (let i = 0; i < list.length; i++) {
         if (this.progress) await this.progress({ step: 'shrink', done: i, of: list.length });
-        steps.push((await this.ladder(list[i].file, list[i], want)).steps);
+        const l = await this.ladder(list[i].file, list[i], want);
+        steps.push(l.steps);
+        if (!l.grey) colourLeft++;
       }
       const inputs = list.map((p, i) => ({ sizes: steps[i].map((s) => s.raw.length), area: p.area, keep: [...p.sections].some((s) => size.keep.includes(s)) }));
       let total = size.mode === 'small' || !limit ? 0 : limit;
@@ -251,7 +267,7 @@ class Engine {
     return {
       bytes,
       report: {
-        bytes: bytes.length, plain, fits, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return p.rotate % 180 ? [Core.round(h, 1), Core.round(w, 1)] : [Core.round(w, 1), Core.round(h, 1)]; }),
+        bytes: bytes.length, plain, fits, colourLeft, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return (p.rotate % 180 ? [h, w] : [w, h]).map((v) => Core.round(v * p.unit, 1)); }),
         sections: Object.fromEntries([...sections].map(([k, v]) => [k, { before: Math.round(v.before), after: Math.round(v.after) }])), weights: weights.map(Math.round), pictures: shown,
         dpi: scans.length ? Math.min(...scans.map((p) => p.dpi)) : 0, changed: shown.filter((p) => p.after !== p.before).length, found, layout: lay.pages.map((p) => ({ kind: p.kind, section: p.section, file: p.file, index: p.index, turn: p.turn })),
       },

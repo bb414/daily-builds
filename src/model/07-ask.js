@@ -85,26 +85,34 @@ const Ask = (() => {
     const inItem = (p) => items.find((i) => p >= i.from && p < i.to);
 
     // One file or several
-    first(/\b(?:(?:as |into |in |to |be )?(?:a |one |1 )?(?:single|combined|merged)(?: combined| merged)? (?:pdf|file|document|attachment|upload)(?: file| document)?|(?:as|into|in|to) (?:one|1) (?:pdf|file|document|attachment)(?: file| document)?|one pdf(?: file| document)?|(?:merge|combine)d? (?:them |everything |all [a-z ]{0,24})?(?:into|in|as|to) (?:a single|one)(?: pdf| file| document)*)\b/g, (m) => add('single', m.index, m.index + m[0].length, true));
+    let apart = null;
+    first(/\b(?:(?:as |into |in |to |be )?(?:a |one |1 )?(?:single|combined|merged)(?: combined| merged)? (?:pdf|file|document|attachment|upload)(?: file| document)?|(?:as|into|in|to) (?:one|1) (?:pdf|file|document|attachment)(?: file| document)?|one pdf(?: file| document)?|(?:merge|combine)d? (?:them |everything |all [a-z ]{0,24})?(?:into|in|as|to) (?:a single|one)(?: pdf| file| document)*)\b/g, (m) => {
+      const s = sentence(t, m.index);
+      if (/\b(?:do not|don't|not|never|cannot|rather than|instead of)\b[^.,;]{0,40}$/.test(t.slice(s.from, m.index))) apart = s; else add('single', m.index, m.index + m[0].length, true);
+    });
     first(/\b(?:(?:as |in )?(?:separate|individual) (?:pdfs?|files?|documents?|attachments?|uploads?)|(?:one|a) (?:pdf|file|document) (?:per|for each) [a-z]+|each (?:document|file|item) (?:separately|as a separate (?:pdf|file|document)|in its own (?:pdf|file)))\b/g, (m) => {
       if (/\b(?:not|don't|no|rather than|instead of)\b[^.]{0,24}$/.test(t.slice(Math.max(0, m.index - 40), m.index))) return;
       add('separate', m.index, m.index + m[0].length, true);
     });
 
+    if (apart && !rules.some((r) => r.kind === 'separate')) add('separate', apart.from, apart.to, true);
+
     // File size. "Each" or "per file" limits one file; "in total" limits everything together.
     each(SIZE, (m) => {
       if (/^(?:at least|min)/.test(m[1] || '')) return;
-      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index))) return;
+      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index)) && !/^[^.]{0,30}\b(?:reject|refus|not be accepted|not accepted|returned|bounce|fail)/.test(t.slice(m.index + m[0].length))) return;
       const unit = m[3][0] === 'k' ? 1e3 : m[3][0] === 'g' ? 1e9 : 1e6, value = Math.round(Number(m[2].replace(',', '.')) * unit);
-      const s = sentence(t, m.index).text;
-      if (!(m[1] || m[4]) && !/\b(?:size|limit|max|maximum|exceed|larger|bigger|attachments?|upload)\b/.test(s)) return;
+      const s = sentence(t, m.index).text, next = t.slice(m.index + m[0].length, m.index + m[0].length + 30);
+      if (!(m[1] || m[4]) && !/\b(?:size|limit|max|maximum|exceed|larger|bigger|less than|under|attachments?|upload)\b/.test(s)) return;
       if (value < 1e4 || value > 5e9) return;
-      add('size', m.index, m.index + m[0].length, value, { per: /\b(?:in total|total|combined size|altogether|per email|overall)\b/.test(s) && !/\b(?:each|per file|per document)\b/.test(s) ? 'total' : 'file' });
+      add('size', m.index, m.index + m[0].length, value, { per: /^\W{0,3}(?:in total|total|altogether|combined|overall|per email|for everything)\b/.test(next) || (/\b(?:in total|total|combined size|altogether|per email|overall)\b/.test(s) && !/\b(?:each|per file|per document)\b/.test(s)) ? 'total' : 'file' });
     });
 
     // Page limits for the whole file (limits on one item were read with the item)
     each(PAGES, (m) => {
       if (inItem(m.index) || /^(?:at least|min)/.test(m[1] || '') || !(m[1] || m[4])) return;
+      const s = sentence(t, m.index).text, about = typesIn(` ${s} `), who = items.findIndex((i) => Object.keys(typesIn(` ${plain(i.label)} `)).some((k) => about[k]));
+      if (who >= 0 && !/\b(?:in total|altogether|overall|whole|entire|combined)\b/.test(s)) { items[who].max = toNumber(m[2]); add('itempages', m.index, m.index + m[0].length, toNumber(m[2]), { item: who }); return; }
       add('pages', m.index, m.index + m[0].length, toNumber(m[2]));
     });
 
@@ -112,9 +120,9 @@ const Ask = (() => {
     if (!rules.some((r) => r.kind === 'paper')) first(/\b(?:us letter|letter[- ]sized?|8\.5 ?(?:x|by) ?11)\b/g, (m) => add('paper', m.index, m.index + m[0].length, 'Letter'));
 
     // Page numbers, and where they said to put them
-    first(/\b(?:page numbers?|(?:pages? (?:(?:must|should|to|need to|are to|will) )?(?:be )?(?:clearly |consecutively |sequentially )?)?(?:numbered|paginated)(?: consecutively| sequentially)?(?: pages?)?|number (?:all |the |each |every |your )*pages?|pagination)\b/g, (m) => {
+    first(/\b(?:page numbers?|(?:pages? (?:(?:must|should|to|need to|are to|will) )?(?:not )?(?:be )?(?:clearly |consecutively |sequentially )?)?(?:numbered|paginated)(?: consecutively| sequentially)?(?: pages?)?|number (?:all |the |each |every |your )*pages?|pagination)\b/g, (m) => {
       const s = sentence(t, m.index).text, v = /\btop\b/.test(s) ? 'top' : 'bottom', h = /\bright\b/.test(s) ? 'right' : /\bleft\b/.test(s) ? 'left' : /\bcent(?:re|er)\b/.test(s) ? 'centre' : '';
-      const off = /\b(?:do not|don't|no|without) (?:add |include |use )?$/.test(t.slice(Math.max(0, m.index - 24), m.index));
+      const off = /\b(?:do not|don't|no|without) (?:add |include |use )?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) || /\bnot\b/.test(m[0]);
       const corner = h || /\btop\b/.test(s) ? `${v}-${h || 'centre'}` : '';
       const style = /\b(?:page )?x of y\b|\b1 of \d+\b/.test(s) ? 'of' : '';
       add('numbers', m.index, m.index + m[0].length, !off, { corner, style });
@@ -124,17 +132,23 @@ const Ask = (() => {
     first(/\bbookmark(?:s|ed)?\b/g, (m) => add('bookmarks', m.index, m.index + m[0].length, true));
     first(/\b(?:divider|separator|section title|title sheet)(?: pages?| sheets?)?s?\b/g, (m) => add('titles', m.index, m.index + m[0].length, true));
 
+    // "Label each appendix A, B, C", "exhibits must be marked"
+    first(/\b(?:label(?:led)?|mark(?:ed)?|number(?:ed)?|letter(?:ed)?)\b[^.\n]{0,24}\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b[^.\n]{0,30}\b(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
+      const stem = (m[1] || m[2]).slice(0, 3), word = { app: 'Appendix', exh: 'Exhibit', ann: 'Annex', enc: 'Enclosure', tab: 'Tab', sch: 'Schedule' }[stem];
+      add('labels', m.index, m.index + m[0].length, { word, kind: /\b(?:a, b|letters?|lettered)\b/.test(sentence(t, m.index).text) || stem === 'app' || stem === 'ann' ? 'A' : '1' });
+    });
+
     // A number or name to print on every page, and names that must not appear
     first(/\b(?:your |the )?((?:candidate|student|exam|examination|registration|application|applicant|case|claim|reference|membership|order) (?:number|no\.?|id|reference)|student id|candidate id)\b[^.\n]{0,40}\b(?:on|at the top of|in the header of|to) (?:each|every|all)(?: of the)?(?: single)? pages?\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
     if (!rules.some((r) => r.kind === 'header')) first(/\b(?:each|every|all) pages? (?:must|should|needs? to|to)? ?(?:show|carry|include|have|bear|be (?:marked|labelled) with)s? (?:your |the )?((?:candidate|student|exam|registration|application|case|claim|reference) (?:number|no\.?|id)|student id)\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
-    first(/\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should) not (?:appear|be (?:included|shown|on))|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b/g, (m) => add('anonymous', m.index, m.index + m[0].length, true));
+    first(/\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b/g, (m) => add('anonymous', m.index, m.index + m[0].length, true));
 
     first(/\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b/g, (m) => add('open', m.index, m.index + m[0].length, true));
 
     first(/\b(?:black and white|black-and-white|gr[ae]yscale|monochrome)\b/g, (m) => {
       if (/\b(?:not|no|never)\b[^.]{0,20}$/.test(t.slice(Math.max(0, m.index - 30), m.index))) add('colour', m.index, m.index + m[0].length, true); else add('grey', m.index, m.index + m[0].length, true);
     });
-    if (!rules.some((r) => r.kind === 'colour')) first(/\b(?:(?:in |full )colou?r|colou?r (?:scans?|copy|copies|pdf))\b/g, (m) => add('colour', m.index, m.index + m[0].length, true));
+    if (!rules.some((r) => r.kind === 'colour')) first(/\b(?:(?:in |full )colou?r|colou?r (?:scans?|copy|copies|pdf))\b/g, (m) => add(/^[^.]{0,24}\bnot (?:be )?(?:accepted|allowed|permitted|needed)/.test(t.slice(m.index + m[0].length)) ? 'grey' : 'colour', m.index, m.index + m[0].length, true));
     each(/\b(\d{2,4}) ?(?:dpi|ppi)\b/g, (m) => { if (!rules.some((r) => r.kind === 'dpi')) add('dpi', m.index, m.index + m[0].length, Number(m[1])); });
     first(/\bpdf\/a(?:-\d[abu]?)?\b/g, (m) => add('pdfa', m.index, m.index + m[0].length, true));
     if (!/\bpdf/.test(t)) first(/\b(?:word (?:document|file|format)|\.?docx?|jpe?g|\.?png|excel)\b/g, (m) => add('other-format', m.index, m.index + m[0].length, m[0]));
@@ -164,7 +178,7 @@ const Ask = (() => {
       let s = sentence(t, m.index).to;
       if (t.slice(s, s + 4) === '.pdf') s = sentence(t, s + 1).to;
       const rest = text.slice(m.index + m[0].length, Math.min(s + 5, m.index + 160));
-      const hit = /["“‘']([^"”’']{3,80})["”’']/.exec(rest) || /([A-Za-z0-9[\]<>{}()+&-]+(?:[_ -]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b/i.exec(rest) || /((?:[A-Za-z0-9[\]<>{}()-]+_)+[A-Za-z0-9[\]<>{}()-]+)/.exec(rest) || /((?:[[<{][^\]>}\n]{2,30}[\]>}][ _-]*){2,6})/.exec(rest);
+      const hit = /["“‘']([^"”’']{3,80})["”’']/.exec(rest) || /([A-Za-z0-9[\]<>{}()+&-]+(?:[_ ,-]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b/i.exec(rest) || /((?:[A-Za-z0-9[\]<>{}()-]+_)+[A-Za-z0-9[\]<>{}()-]+)/.exec(rest) || /((?:[[<{][^\]>}\n]{2,30}[\]>}][ _-]*){2,6})/.exec(rest);
       if (!hit) continue;
       let value = hit[1].trim().replace(/\.pdf$/i, '');
       const lead = /^(?:(?:it|the|this|your|file|files|pdf|document|as|is|must|should|be|in|format|using|please|following|convention|to|of|combined) )+/i.exec(value);
@@ -177,7 +191,7 @@ const Ask = (() => {
   }
 
   // ---- what to put in, and in which order -----------------------------------------------------
-  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b/g;
+  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b/g;
   const PROTECT = /\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b/g;
 
   function tidyLabel(raw) {
@@ -195,7 +209,7 @@ const Ask = (() => {
     PAGES.lastIndex = 0;
     const p = PAGES.exec(low);
     if (p && !/^(?:at least|min)/.test(p[1] || '')) item.max = toNumber(p[2]);
-    let label = raw.replace(/\s*[([][^)\]]*[)\]]/g, '');
+    let label = raw.replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/ in (?:this|that|the same|the given) order\b.*$/i, '');
     label = label.replace(/(?:,| -| –|:)\s.*$/, '');
     label = label.replace(/ (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b.*$/i, '');
     if (p) item.each = /\beach\b/.test(low);
@@ -293,5 +307,48 @@ const Ask = (() => {
     return { items: out, spare, why };
   }
 
-  return { read, match, score, typesIn, words, plain };
+  // Where does each document begin inside one long file? Clues are added up page by page: a
+  // bookmark, "page 1 of 3", a new kind of heading, a letter's opening, a blank page before it.
+  function starts(file, items = []) {
+    const marks = new Map((file.outline || []).map((o) => [o.page, o.title])), out = [0];
+    const wanted = new Set(items.flatMap((i) => Object.keys(typesIn(` ${plain(i.label)} `))));
+    let kinds = null;
+    file.pages.forEach((p, i) => {
+      const text = plain(p.words || ''), head = Object.keys(typesIn(` ${words((p.words || '').slice(0, 220))} `)), prev = file.pages[i - 1];
+      if (!i || p.blank) { if (!i) kinds = head; return; }
+      let s = 0;
+      if (marks.size > 1 && marks.has(i)) s += 5;
+      if (/\bpage 1 (?:of|\/) ?\d+\b|(?:^|\n) *1 ?(?:of|\/) ?\d+ *(?:\n|$)/.test(text)) s += 4;
+      if (/\bpage (?:[2-9]|\d\d+) (?:of|\/) ?\d+\b/.test(text)) s -= 6;
+      if (prev.blank) s += 2;
+      if (Math.abs(prev.w - p.w) > 20 || Math.abs(prev.h - p.h) > 20) s += 1.5;
+      if (prev.scan !== p.scan) s += 1.5;
+      if (/\bdear [a-z]|\bto whom it may concern\b/.test(text.slice(0, 500))) s += 2;
+      const fresh = head.filter((k) => !kinds.includes(k));
+      if (fresh.length) s += fresh.some((k) => wanted.has(k)) ? 4.5 : 3;
+      if (s >= 4) { out.push(i); kinds = head; }
+    });
+    return out;
+  }
+
+  // Divide a file that holds several of the documents asked for. Null means "leave it whole".
+  function divide(file, items, alone) {
+    const used = (from, to) => file.pages.map((p, i) => i).slice(from, to), titles = new Map((file.outline || []).map((o) => [o.page, o.title]));
+    if (file.pages.every((p) => !(p.words || '').trim())) {     // nothing to read: trust blank sheets between documents
+      const runs = [];
+      file.pages.forEach((p, i) => { if (p.blank) { runs.push(null); return; } const last = runs[runs.length - 1]; if (last) last.pages.push(i); else runs.push({ pages: [i] }); });
+      const real = runs.filter(Boolean);
+      return alone && real.length === items.length && real.length > 1 ? real.map((r, k) => ({ ...r, item: k })) : null;
+    }
+    const at = starts(file, items), runs = [];
+    at.forEach((from, k) => {
+      const text = file.pages.slice(from, from + 2).map((p) => p.words || '').join('\n'), name = titles.get(from) || '';
+      const s = items.map((it) => score(it.label, { name, text })), best = s.indexOf(Math.max(...s)), item = s[best] >= 3 ? best : -1, last = runs[runs.length - 1];
+      const pages = used(from, at[k + 1]);
+      if (last && (item < 0 || item === last.item)) last.pages.push(...pages); else runs.push({ pages, item });
+    });
+    return new Set(runs.map((r) => r.item).filter((i) => i >= 0)).size > 1 ? runs.map((r) => (r.item < 0 ? { pages: r.pages } : r)) : null;
+  }
+
+  return { read, match, score, starts, divide, typesIn, words, plain };
 })();

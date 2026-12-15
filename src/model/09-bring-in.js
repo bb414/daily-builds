@@ -7,7 +7,7 @@ const BringIn = (() => {
   function kindOf(b, name = '') {
     const ext = (/\.([a-z0-9]{1,6})$/i.exec(name) || [])[1] || '';
     if (!b.length) return { kind: 'empty' };
-    if (Core.indexOf(b, '%PDF-', 0, Math.min(b.length, 4096)) >= 0) return { kind: 'pdf' };
+    if (!starts(b, 'PK\x03\x04') && Core.indexOf(b, '%PDF-', 0, Math.min(b.length, 4096)) >= 0) return { kind: 'pdf' };
     if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { kind: 'jpeg' };
     if (starts(b, '\x89PNG')) return { kind: 'png' };
     if (starts(b, 'GIF8') || starts(b, 'BM') || (starts(b, 'RIFF') && starts(b, 'WEBP', 8))) return { kind: 'image', label: starts(b, 'GIF8') ? 'GIF' : starts(b, 'BM') ? 'BMP' : 'WebP' };
@@ -187,11 +187,16 @@ const BringIn = (() => {
       const w = get(256, 0), h = get(257, 0), bits = get(258, 1), comp = get(259, 1), photo = get(262, 0), spp = get(277, 1), rps = Math.min(h, get(278, h));
       const offs = tags.get(273), lens = tags.get(279);
       if (!w || !h || !offs || !lens || get(284, 1) !== 1 || (bits !== 1 && bits !== 8) || ![1, 3, 4].includes(spp)) { skipped.push(pages.length + skipped.length + 1); ifd = u32(ifd + 2 + n * 12); continue; }
-      const strips = offs.map((o, i) => {
+      const rows = [];                                    // strips that can simply be joined up
+      let strips = offs.map((o, i) => {
         let raw = b.subarray(o, o + lens[i]);
         const y = i * rps, sh = Math.min(rps, h - y), row = (w * spp * bits + 7) >> 3;
         if (get(266, 1) === 2) raw = raw.map((x) => { let r = 0; for (let k = 0; k < 8; k++) r |= ((x >> k) & 1) << (7 - k); return r; });
         const d = imageDict(w, sh, spp, bits);
+        if (comp === 4 && offs.length > 1) {              // join the strips, or their edges show as faint seams
+          const s = Pictures.decodeG4(raw, w, sh);
+          if (s.rows === sh) { rows.push(s.bits); return { fax: true, y, h: sh }; }
+        }
         if (comp === 4 || comp === 3 || comp === 2) {
           d.set('Filter', N('CCITTFaxDecode'));
           d.set('DecodeParms', new Map([['K', comp === 4 ? -1 : comp === 3 && get(292, 0) & 1 ? 1 : 0], ['Columns', w], ['Rows', sh], ['BlackIs1', photo === 1], ...(comp === 2 ? [['EncodedByteAlign', true]] : [])]));
@@ -212,10 +217,19 @@ const BringIn = (() => {
           for (let c = 0; c < k; c++) for (let j = 0; j < 3; j++) pal[c * 3 + j] = map[j * k + c] >> 8;
           d.set('ColorSpace', [N('Indexed'), N('DeviceRGB'), k - 1, new Str(Core.str(pal))]);
         }
-        d.set('Filter', N('FlateDecode'));
-        return { ref: out.add(new Stream(d, deflate(data, 7))), y, h: sh };
+        rows.push(data);
+        return { dict: d, y, h: sh };
       });
-      if (strips.some((s) => !s)) skipped.push(pages.length + skipped.length + 1);
+      if (rows.length === strips.length && strips[0].fax) {
+        const d = Engine.faxDict(w, h);
+        d.get('DecodeParms').set('BlackIs1', photo === 1);
+        strips = [{ ref: out.add(new Stream(d, Pictures.encodeG4({ w, h, row: (w + 7) >> 3, bits: Core.concat(rows) }))), y: 0, h }];
+      } else if (rows.length === strips.length) {
+        const [{ dict }] = strips;
+        dict.set('Height', h); dict.set('Filter', N('FlateDecode'));
+        strips = [{ ref: out.add(new Stream(dict, deflate(Core.concat(rows), 7))), y: 0, h }];
+      }
+      if (strips.some((s) => !s || !s.ref)) skipped.push(pages.length + skipped.length + 1);
       else {
         const per = get(296, 2) === 3 ? 2.54 : 1;
         pages.push(sheet(out, strips, w, h, get(274, 1), Math.round(get(282, 0) * per)));

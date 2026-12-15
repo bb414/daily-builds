@@ -321,6 +321,56 @@ const Pictures = (() => {
     return buf.slice(0, len);
   }
 
+  // And the reader, for scanner files that cut a page into strips and for judging fax-coded scans.
+  let codes = null;
+  function decodeG4(data, w, h) {
+    if (!codes) {
+      codes = [new Map(), new Map()];
+      [[WHITE, WHITE64], [BLACK, BLACK64]].forEach(([short, long], c) => {
+        short.forEach((s, i) => codes[c].set(s, i)); long.forEach((s, i) => codes[c].set(s, (i + 1) * 64)); LONG.forEach((s, i) => codes[c].set(s, 1792 + i * 64));
+      });
+      codes = codes.map((m) => { const t = new Map(); for (const [s, v] of m) t.set((s.length << 13) | parseInt(s, 2), v); return t; });
+    }
+    const row = (w + 7) >> 3, bits = new Uint8Array(row * h), end = data.length * 8;
+    let p = 0, ref = [], y = 0;
+    const bit = () => { const b = p < end ? (data[p >> 3] >> (7 - (p & 7))) & 1 : 0; p++; return b; };
+    const run = (c) => {
+      for (let total = 0; ;) {
+        let v = 0, n = 0, hit;
+        do { v = (v << 1) | bit(); hit = codes[c].get((++n << 13) | v); } while (hit === undefined && n < 14);
+        if (hit === undefined) return -1;
+        total += hit;
+        if (hit < 64) return total;
+      }
+    };
+    for (; y < h && p < end; y++) {
+      const cur = [];
+      let a0 = -1, c = 0, ri = 0, bad = false;
+      while (a0 < w) {
+        while (ri > 0 && ref[ri - 1] > a0) ri--;
+        while (ri < ref.length && (ref[ri] <= a0 || (ri & 1) !== c)) ri++;
+        const b1 = ri < ref.length ? ref[ri] : w, b2 = ri + 1 < ref.length ? ref[ri + 1] : w;
+        let zeros = 0;
+        while (zeros < 8 && !bit()) zeros++;
+        if (zeros > 6) { bad = true; break; }             // end of the picture, or something unreadable
+        if (zeros === 3) { a0 = b2; continue; }           // pass
+        if (zeros === 2) {                                // two runs spelled out
+          const r1 = run(c), r2 = run(c ^ 1);
+          if (r1 < 0 || r2 < 0) { bad = true; break; }
+          const a1 = Math.max(a0, 0) + r1;
+          cur.push(Math.min(w, a1), Math.min(w, a1 + r2)); a0 = a1 + r2;
+          continue;
+        }
+        const shift = zeros === 0 ? 0 : (bit() ? 1 : -1) * { 1: 1, 4: 2, 5: 3 }[zeros];
+        a0 = b1 + shift; cur.push(Math.max(0, Math.min(w, a0))); c ^= 1;
+      }
+      if (bad) break;
+      for (let i = 0; i < cur.length; i += 2) for (let x = cur[i], to = i + 1 < cur.length ? cur[i + 1] : w; x < to;) { if (!(x & 7) && to - x >= 8) { bits[y * row + (x >> 3)] = 255; x += 8; } else { bits[y * row + (x >> 3)] |= 128 >> (x & 7); x++; } }
+      ref = cur;
+    }
+    return { w, h, row, bits, rows: y };
+  }
+
   // ---- pictures already inside a PDF ----------------------------------------------------------
   function colourSpace(doc, v, depth = 0) {
     v = doc.get(v);
@@ -361,5 +411,5 @@ const Pictures = (() => {
     return { w, h, n, data: out, bpc };
   }
 
-  return { jpegInfo, encodeJpeg, encodeG4, resize, hasColour, looksLikeText, threshold, unpackRaw, colourSpace };
+  return { jpegInfo, encodeJpeg, encodeG4, decodeG4, resize, hasColour, looksLikeText, threshold, unpackRaw, colourSpace };
 })();
