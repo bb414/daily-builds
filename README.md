@@ -6,7 +6,7 @@ Someone sends you an email or an upload page: *"a single PDF, no larger than 1 M
 
 This tool reads the request itself, sorts the files into it, and shows its answer under their own words. Your files are opened and combined in the page on your computer or phone and never uploaded, which is the main difference from the merge-and-compress websites.
 
-![The first screen: the request as large running text with each requirement highlighted and answered underneath (8 pages, 947 KB, pages 1 and 2, all A4, no password), the verdict "Ready. Everything highlighted is met", and the finished pages strung together on a green treasury tag, with coloured index dividers down the right-hand side](docs/1-the-ask.jpg)
+![The first screen: the request as large running text with each requirement highlighted and answered underneath (8 pages, 949 KB, pages 1 and 2, all A4, no password), the verdict "Ready. Everything highlighted is met", and the finished pages strung together on a green treasury tag, with coloured index dividers down the right-hand side](docs/1-the-ask.jpg)
 
 ## Who it is for and the job it does
 
@@ -64,14 +64,14 @@ The app opens on an invented applicant's pack, already worked through. `samples/
 | File in | What it noticed |
 |---|---|
 | `Transcript scan 2026-12-03.pdf` (1.64 MB, 3 pages) | Page 2 is the blank back of page 1, so it is left out. Page 3 was scanned on its side, so it is turned. |
-| `IMG_5521.JPG` (730 KB) | Its name says nothing, but it was the only file left and the degree certificate was the only gap. |
+| `IMG_5521.JPG` (733 KB) | Its name says nothing, but it was the only file left and the degree certificate was the only gap. |
 | `Malinova_CV_final_v3.pdf` | US Letter paper, fitted to A4. The third page is empty, so the CV is two pages, as they asked. |
 | `english-test-result.pdf` | Landscape, and stays landscape. |
 | `Reference - Dr Okafor.pdf` and `Reference - J Lindqvist.docx` | Two references, as they asked. The Word one is laid out as a PDF. |
 
-Six files at 2.38 MB became **`Malinova_Tereza_204417.pdf`: 8 pages and 947 KB, under the 1 MB limit, with all 12 things they asked for met.** Untouched, the same pack would be 2.3 MB. To fit, the first transcript page kept its full 208 dots per inch and the other two pictures came down to 180, which still prints clearly. The transcript's third page has no colour in it beyond a pale tint behind the table heading, so it is stored in greys, which is most of its saving (ask for colour and it stays in colour).
+Six files at 2.38 MB became **`Malinova_Tereza_204417.pdf`: 8 pages and 949 KB, under the 1 MB limit, with all 12 things they asked for met.** Untouched, the same pack would be 2.3 MB. To fit, the first transcript page kept its full 208 dots per inch and the other two pictures came down to 180, which still prints clearly. The transcript's third page has no colour in it beyond a pale tint behind the table heading, so it is stored in greys, which is most of its saving (ask for colour and it stays in colour).
 
-![The Size view: two bars to scale showing 2.3 MB becoming 947 KB with the 1 MB limit marked, and a sliding before-and-after comparison of a scanned page](docs/4-size.jpg)
+![The Size view: two bars to scale showing 2.3 MB becoming 949 KB with the 1 MB limit marked, and a sliding before-and-after comparison of a scanned page](docs/4-size.jpg)
 
 `samples/awkward/` has the difficult ones: a locked reference (the password is `sample`), a download that stopped early, a two-page TIFF from an office scanner, a book laid open on the glass, and one long file that holds a CV, a certificate and a reference. The first four are one click away in the app, under "What went in".
 
@@ -153,7 +153,7 @@ They need Node.js, and for the browser part Playwright for Python with Chromium,
 - It does not make PDF/A files, and tagged (accessible) structure is not carried over.
 - Forty or more large scans can take up to a minute to squeeze. The page stays usable and says how far it has got.
 - CMYK, JPEG 2000 and JBIG2 pictures go in as they are and are not squeezed in the app.
-- The companion's JPEGs come from a different encoder, so its files are a little different in size (819 KB for the sample).
+- The companion's JPEGs come from a different encoder, so its files are a little different in size (823 KB for the sample).
 
 ## What could come next
 

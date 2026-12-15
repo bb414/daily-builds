@@ -49,9 +49,9 @@ def printed(base, draw_fn, blur=0.6):
     return Image.fromarray((base * ink).clip(0, 255).astype(np.uint8))
 
 
-MODULES_1 = [('Management of Innovation', 72), ('Statistics for Business', 74), ('Company Law', 68), ('Operations and Processes', 71), ('Consumer Behaviour', 66),
-             ('Financial Accounting', 69), ('Contract Law', 70), ('Data Skills with Python', 78)]
-MODULES_2 = [('Strategy in Practice', 73), ('Artificial Intelligence and Work', 81), ('Competition Law', 70), ('Forecasting Methods', 76), ('Dissertation', 79)]
+MODULES_1 = [('Introduction to Geography', 72), ('Statistics for Ecologists', 74), ('Soils and Landforms', 68), ('Rivers and Floodplains', 71), ('Cities and Migration', 66),
+             ('Field Methods', 69), ('Climate Systems', 70), ('Mapping with Python', 78)]
+MODULES_2 = [('River Restoration', 73), ('Remote Sensing and Satellites', 81), ('Woodland Ecology', 70), ('Flood Forecasting', 76), ('Dissertation', 79)]
 
 
 def transcript_front(d, w, h):
@@ -61,7 +61,7 @@ def transcript_front(d, w, h):
     d.text((150 * s, 224 * s), 'Academic Registry', font=f(30), fill=(60, 60, 70))
     d.line((150 * s, 290 * s, w - 150 * s, 290 * s), fill=(38, 52, 92), width=int(5 * s))
     d.text((150 * s, 340 * s), 'Transcript of academic record', font=f(44, True), fill=(20, 20, 24))
-    rows = [('Student', NAME), ('Student number', '204417'), ('Programme', 'BSc Business with Law'), ('Dates of study', 'September 2024 to June 2026'), ('Language of study', 'English')]
+    rows = [('Student', NAME), ('Student number', '204417'), ('Programme', 'BSc Geography with Ecology'), ('Dates of study', 'September 2024 to June 2026'), ('Language of study', 'English')]
     for i, (a, b) in enumerate(rows):
         y = (430 + i * 50) * s
         d.text((150 * s, y), a, font=f(28), fill=(90, 90, 96))
@@ -70,7 +70,7 @@ def transcript_front(d, w, h):
     d.rectangle((150 * s, y * s, w - 150 * s, (y + 56) * s), fill=(222, 228, 240))
     for x, t in ((170, 'Year 1 and 2 modules'), (1010, 'Credits'), (1230, 'Mark'), (1370, 'Grade')):
         d.text((x * s, (y + 12) * s), t, font=f(26, True), fill=(30, 36, 60))
-    for i, (m, mark) in enumerate(MODULES_1 + [('Marketing Principles', 67), ('Economics for Managers', 64), ('Tort Law', 69), ('Project Management', 75)]):
+    for i, (m, mark) in enumerate(MODULES_1 + [('Plant Identification', 67), ('Population Ecology', 64), ('Coasts and Estuaries', 69), ('Upland Field Course', 75)]):
         yy = (y + 76 + i * 54) * s
         d.text((170 * s, yy), m, font=f(27), fill=(24, 24, 28))
         d.text((1030 * s, yy), '15', font=f(27), fill=(24, 24, 28))
@@ -172,7 +172,7 @@ def certificate(w, h):
     mid(540, NAME, 64, True)
     mid(630, 'having satisfied the examiners was admitted to the degree of', 34)
     mid(716, 'Bachelor of Science', 54, True)
-    mid(790, 'with First Class Honours in Business with Law', 38)
+    mid(790, 'with First Class Honours in Geography with Ecology', 38)
     mid(866, '14 July 2026', 34)
     d.text((170 * s, 940 * s), 'M. Harcastle', font=f(44), fill=(30, 40, 110))
     d.line((170 * s, 1000 * s, 520 * s, 1000 * s), fill=(80, 80, 90), width=int(2 * s))
@@ -252,14 +252,14 @@ def cv():
     c.drawString(64, H - 90, 'tereza.malinova@example.org    07700 900 417    Fernmoor')
     c.line(64, H - 98, W - 64, H - 98)
     y = H - 124
-    blocks = [('Education', ['BSc Business with Law, First Class Honours, University of Fernmoor, 2024 to 2026', 'Dissertation: how small shops decide whether a new tool is worth keeping (79)', 'Saltmarsh College, 2022 to 2024: Mathematics A, Economics A, German B']),
+    blocks = [('Education', ['BSc Geography with Ecology, First Class Honours, University of Fernmoor, 2024 to 2026', 'Dissertation: how hill farms decide which hedges are worth keeping (79)', 'Saltmarsh College, 2022 to 2024: Biology A, Geography A, German B']),
               ('Experience', ['Operations assistant, Pebble Lane Bakery, 2025 to 2026', '   Rebuilt the weekly order sheet so three shops could share one delivery', '   Cut unsold bread from 14% to 9% of the bake over two terms', 'Student caller, University of Fernmoor, 2024 to 2025', '   Spoke to 340 graduates and wrote the guide new callers are trained with']),
-              ('Projects', ['Built a spreadsheet that forecasts stock for a student-run cafe', 'Ran a 24-person case competition with four judges and two rounds']),
+              ('Projects', ['Mapped 62 km of hedgerow with two other students and put the map online', 'Ran a weekend plant survey for 24 volunteers on four sites']),
               ('Languages', ['Czech (first language), English (C1), German (B1)'])]
     for head, items in blocks:
         y = lines(c, 64, y, ['#' + head] + items) - 12
     c.showPage()
-    y = lines(c, 64, H - 72, ['#Volunteering', 'Treasurer, Fernmoor Debating Society, 2025 to 2026', '   Kept the accounts for 90 members and closed the year 210 pounds ahead', 'Homework club volunteer, Saltmarsh Library, 2023 to 2024', '',
+    y = lines(c, 64, H - 72, ['#Volunteering', 'Treasurer, Fernmoor Hillwalking Society, 2025 to 2026', '   Kept the accounts for 90 members and closed the year 210 pounds ahead', 'Homework club volunteer, Saltmarsh Library, 2023 to 2024', '',
                               '#Skills', 'Excel and Google Sheets: pivot tables, lookups, charts people can read', 'Python: cleaning data with pandas, simple forecasts, tests', 'Writing: committee papers, two published articles in the student paper', '', '#Referees', 'Dr Ifeoma Okafor and Johan Lindqvist. Their letters are enclosed.'])
     c.showPage()
     c.showPage()                                          # the stray empty page every template seems to grow
@@ -306,7 +306,7 @@ def english():
 
 
 LETTER = ('I have taught Tereza since her first year and supervised her dissertation, which I marked at 79. She read more widely than the topic needed and then cut most of it, which is rarer than it sounds.',
-          'Her project compared how eleven small shops decided whether to keep a new piece of software. She arranged the interviews herself, wrote up her notes the same evening and changed her mind twice when the evidence asked her to.',
+          'Her project compared how eleven hill farms decided which of their old hedges to keep. She arranged the interviews herself, wrote up her notes the same evening and changed her mind twice when the evidence asked her to.',
           'In seminars she is the person who asks what would have to be true for a claim to hold. Other students found that useful, and so did I.',
           'I recommend her for postgraduate study without hesitation and would be glad to answer any questions.')
 
@@ -407,10 +407,10 @@ def fax():
     return b.getvalue()
 
 
-BOOK = ('A shop keeps two sets of time. There is the time on the door, which customers read, and the time in the back room, which nobody sees and which decides everything: when the flour comes, when the oven is hot enough, when the last tray goes in.',
-        'New tools are sold for the first kind. They promise a faster till, a tidier queue, a message when the order is ready. The owners I spoke to bought them for that reason and kept them, when they kept them, for another. The tool that lasted was the one that gave the back room ten minutes.',
-        'One baker put it plainly. The tablet could go tomorrow, she said, but nobody was taking the list off the wall. The list had started life on the tablet. By spring it was a sheet of paper again, and better for having been through the machine.',
-        'It would be easy to call that a failure. The licence lapsed, the screen went dark, and the supplier counted one more shop that had stalled at the trial. Yet the orders were still right, the van still came once, and the bread still sold out by two.')
+BOOK = ('A river keeps two sets of time. There is the time on the surface, which anybody can watch from the bridge, and the time in the bed, which nobody sees and which decides everything: where the gravel settles, where the bank gives way, where the trout lay.',
+        'Repairs are sold for the first kind. They promise a straighter channel, a tidier bank, a path that stays dry in March. The farmers I spoke to paid for that reason and kept them, when they kept them, for another. The work that lasted was the work that let the river move.',
+        'One farmer put it plainly. The wall could go tomorrow, she said, but nobody was touching the willows. The willows had started as stakes to hold a fence. By the third spring they were a small wood, and the fence had been forgotten inside it.',
+        'It would be easy to call that a failure. The fence leaned, the map went out of date, and the survey counted one more field that had been given up. Yet the lane stayed dry, the bank held through two winters, and the kingfishers came back by May.')
 
 
 def open_book():
@@ -421,7 +421,7 @@ def open_book():
     body, small = font(27), font(22)
     for side, (number, paras) in enumerate(((48, BOOK[:2] + BOOK[2:3]), (49, BOOK[3:] + BOOK[:2]))):
         x, y, width = 150 + side * 900, 190, 740
-        d.text((x, 110), 'Small shops, long hours' if side == 0 else 'The back room', font=small, fill=70)
+        d.text((x, 110), 'Small rivers, long winters' if side == 0 else 'The river bed', font=small, fill=70)
         for para in paras:
             line = ''
             for word in para.split():
@@ -441,7 +441,7 @@ def open_book():
 def all_in_one():
     """What an office scanner or a helpful relative sends: every document in a single file."""
     w = PdfWriter()
-    for data in (cv(), english(), reference_pdf(LETTER, 'Dr Ifeoma Okafor', 'Senior Lecturer in Management', UNI, '1 December 2026')):
+    for data in (cv(), english(), reference_pdf(LETTER, 'Dr Ifeoma Okafor', 'Senior Lecturer in Geography', UNI, '1 December 2026')):
         w.append(PdfReader(io.BytesIO(data)), import_outline=False)
     b = io.BytesIO()
     w.write(b)
@@ -460,7 +460,7 @@ def main():
         'IMG_5521.JPG': photo(),
         'Malinova_CV_final_v3.pdf': cv(),
         'english-test-result.pdf': english(),
-        'Reference - Dr Okafor.pdf': reference_pdf(LETTER, 'Dr Ifeoma Okafor', 'Senior Lecturer in Management', UNI, '1 December 2026'),
+        'Reference - Dr Okafor.pdf': reference_pdf(LETTER, 'Dr Ifeoma Okafor', 'Senior Lecturer in Geography', UNI, '1 December 2026'),
         'Reference - J Lindqvist.docx': reference_docx(),
         'awkward/Locked reference (password is sample).pdf': locked(),
         'awkward/Receipts download cut short.pdf': damaged(),
