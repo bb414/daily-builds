@@ -2,6 +2,7 @@
 import re
 
 from .core import list_of, page_range, plural, size
+from .plan import full_name
 
 
 def cell(v):
@@ -39,5 +40,4 @@ def note(job, result, found):
     missing = [it['label'] for i, it in enumerate(job['items']) if not it['optional'] and not any(s['item'] == i for s in filled)]
     if missing:
         lines += ['', f'Still to come: {list_of(missing)}.']
-    signed = ' '.join(v for v in (job['fields'].get('firstname'), job['fields'].get('surname')) if v)
-    return '\n'.join([*lines, '', 'Please let me know if anything is missing or hard to read.', '', 'Kind regards,', signed]).rstrip()
+    return '\n'.join([*lines, '', 'Please let me know if anything is missing or hard to read.', '', 'Kind regards,', full_name(job['fields'])]).rstrip()

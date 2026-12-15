@@ -228,6 +228,23 @@ def turn_matrix(box, turn):
     return mul([1, 0, 0, 1, -box[0], -box[1]], m)
 
 
+def crop_box(src, crop):
+    """A cut is given as fractions of the page as it is read, from the top left; pages think otherwise."""
+    a, b, c, d, e, f = turn_matrix(src['box'], src['rotate'])
+    w, h = boxed([a, b, c, d, e, f], src['box'])[2:]
+    k = a * d - b * c
+    return boxed([d / k, -b / k, -c / k, a / k, (c * f - d * e) / k, (b * e - a * f) / k], [crop[0] * w, (1 - crop[3]) * h, crop[2] * w, (1 - crop[1]) * h])
+
+
+def inherited(annot, key):
+    """A form field's own value, or the one it shares with the rest of its group."""
+    for _ in range(8):
+        if get(annot, key) is not None:
+            return get(annot, key)
+        annot = get(annot, '/Parent')
+    return None
+
+
 def numbers_in(v, least):
     """A list of plain numbers, or an empty list when the file does not hold one."""
     v = [solid(x) for x in v] if isinstance(v, ArrayObject) else []
@@ -286,6 +303,19 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
                 s.append(f'BT 0.1 g /OPP{face} {number(size)} Tf {number(x)} {number(t["y"] - k * size * 1.2)} Td {f.hex(line)} Tj ET\n')
         return ''.join(s).encode()
 
+    def field_text(an):
+        """Some programs fill in a form without drawing the answer, leaving that to whoever opens it."""
+        v, r = inherited(an, '/V'), numbers_in(get(an, '/Rect'), 4)
+        if inherited(an, '/FT') not in ('/Tx', '/Ch') or not isinstance(v, (TextStringObject, ByteStringObject)) or not str(v).strip() or not r:
+            return ''
+        left, low, _, top = boxed(SAME, r)
+        h, out = top - low, ''
+        size, f = max(6, min(11, h * 0.62 / (1 if h < 30 else 2))), used.setdefault('text', fonts['text'])
+        for i, line in enumerate(re.split(r'\r\n?|\n', str(v))[:40]):
+            y = low + (h - size) / 2 + size * 0.18 if h < 30 else top - size * 1.2 * (i + 1)
+            out += f'q BT 0.1 g /OPPtext {number(size)} Tf {number(left + 2)} {number(y)} Td {f.hex(line)} Tj ET Q\n'
+        return out
+
     def font_res():
         font_maps.append({f'/OPP{f}': r for f, r in font_refs.items()})
         return font_maps[-1]
@@ -301,7 +331,7 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
         else:
             doc = docs[p['file']]
             src = doc.pages[p['index']]
-            turn, links, drawn, after = (src['rotate'] + p['turn']) % 360, [], {}, ''
+            turn, links, drawn, after, typed = (src['rotate'] + p['turn']) % 360, [], {}, '', ''
             used_docs[id(doc)] = doc
             for an in doc.annotations(src):
                 kind = get(an, '/Subtype', '')
@@ -314,14 +344,17 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
                 if ap:                                      # form fields and comments become part of the page
                     drawn[f'/OPPa{len(drawn)}'] = out.take(doc, ap[0])
                     after += f'q {mat(ap[1])} cm /OPPa{len(drawn) - 1} Do Q\n'
+                elif kind == '/Widget':
+                    typed += field_text(an)
+            after, box = after + typed, crop_box(src, p['crop']) if p.get('crop') else src['box']
             streams = doc.content_streams(src)
             resources = out.take(doc, src['resources']) or {}
             group = {'/Group': out.take(doc, src['obj'].raw_get('/Group'))} if '/Group' in src['obj'] else {}
             m = SAME
             if p['place']:
                 at, scale = p['place'], p['place']['scale'] * src['unit']
-                m = mul(turn_matrix(src['box'], turn), [scale, 0, 0, scale, at['x'], at['y']])
-                form = {'/Type': '/XObject', '/Subtype': '/Form', '/BBox': [rounded(v, 4) for v in src['box']], '/Resources': resources, **group}
+                m = mul(turn_matrix(box, turn), [scale, 0, 0, scale, at['x'], at['y']])
+                form = {'/Type': '/XObject', '/Subtype': '/Form', '/BBox': [rounded(v, 4) for v in box], '/Resources': resources, **group}
                 if len(streams) == 1:                       # the original bytes, untouched
                     copy = out.take(doc, solid(streams[0]))
                     body = Stream({**form, **{k: v for k, v in copy.dict.items() if k in ('/Filter', '/DecodeParms')}}, copy.raw)
@@ -330,13 +363,16 @@ def assemble(docs, pages, title='', outline=(), labels=(), comments='keep'):
                 content = f'q {mat(m)} cm /OPPpage Do {after}Q\n'.encode() + stamp_text(p['stamps'])
                 d.update({'/MediaBox': [0, 0, *p['size']], '/Resources': {'/XObject': {**drawn, '/OPPpage': out.add(body)}, '/Font': font_res()}, '/Contents': out.add(out.packed(content), True)})
             else:
-                d['/MediaBox'] = [rounded(v, 4) for v in src['box']]
+                d['/MediaBox'] = [rounded(v, 4) for v in box]
                 d.update({k: v for k, v in (('/Rotate', turn), ('/UserUnit', src['unit'] if src['unit'] != 1 else 0)) if v})
                 contents = [out.take(doc, s) for s in streams]
                 contents = [out.add(c) if isinstance(c, Stream) else c for c in contents]
                 if after:
-                    was = resources.get('/XObject')
-                    resources = {**resources, '/XObject': {**((out.objs[was.num - 1] if isinstance(was, Ref) else was) or {}), **drawn}}
+                    had = {k: (out.objs[v.num - 1] if isinstance(v, Ref) else v) or {} for k, v in resources.items() if k in ('/XObject', '/Font')}
+                    resources = {**resources, '/XObject': {**had.get('/XObject', {}), **drawn}}
+                    if typed:
+                        resources['/Font'] = font_res()
+                        resources['/Font'].update(had.get('/Font', {}))
                     contents = [out.add(Stream({}, b'q\n')), *contents, out.add(out.packed(f'\nQ\n{after}'.encode()))]
                 d.update({'/Resources': resources, **({'/Contents': contents[0] if len(contents) == 1 else contents} if contents else {}), **group})
             for an in links:
@@ -417,9 +453,10 @@ def build(docs, job, only=None, title='', tell=None):
     data = out.finish(root, info)
     whole, limit, small = len(data), wants.get('limit') or 0, wants['mode'] == 'small'
     want = {k: bool(wants.get(k)) for k in ('grey', 'mono', 'colour')}
-    picked, steps, fits, level = [0] * len(pics), None, not limit or whole <= limit, 0
+    picked, steps, fits, level, colour_left = [0] * len(pics), None, not limit or whole <= limit, 0, 0
     if pics and (small or want['grey'] or want['mono'] or (wants['mode'] == 'limit' and not fits)):
-        steps = ladders(pics, want, tell)
+        steps, greys = zip(*ladders(pics, want, tell))
+        colour_left = greys.count(False)
         inputs = [{'sizes': [len(s['raw']) for s in st], 'area': p['area'], 'keep': bool(p['sections'] & set(wants['keep']))} for p, st in zip(pics, steps)]
         total = 0 if small else limit
         for _ in range(4):
@@ -437,7 +474,7 @@ def build(docs, job, only=None, title='', tell=None):
                 break
             total -= len(data) - limit + 2000
         fits = not limit or len(data) <= limit
-    return data, reported(data, lay, job, pics, steps, picked, {'plain': whole, 'fits': fits, 'level': level})
+    return data, reported(data, lay, job, pics, steps, picked, {'fits': fits, 'level': level, 'colourLeft': colour_left})
 
 
 def shown_pictures(docs, pages, out):
@@ -497,11 +534,10 @@ def reported(data, lay, job, pics, steps, picked, report):
         w, h = (rounded(float(v) * page.user_unit, 1) for v in (page.mediabox.width, page.mediabox.height))
         sizes.append([h, w] if page.rotation % 180 else [w, h])
     for i, p in enumerate(pics):
-        was, step = len(p['pic'].raw), steps[i][picked[i]] if steps else None
-        now = len(step['raw']) if step else was
+        step = steps[i][picked[i]] if steps else None
         for k in p['pages']:
-            weights[k] += now / len(p['pages'])
-        shown.append({'page': p['pages'][0], 'section': lay['pages'][p['pages'][0]]['section'], 'dpi': half_up(step['dpi'] if step else p['dpi']), 'was': half_up(p['dpi']), 'level': picked[i], 'before': was, 'after': now, 'cover': p['area']})
+            weights[k] += len(step['raw'] if step else p['pic'].raw) / len(p['pages'])
+        shown.append({'dpi': half_up(step['dpi'] if step else p['dpi']), 'level': picked[i], 'cover': p['area']})
     rest, found = max(0, len(data) - sum(weights)) / max(1, len(weights)), {}
     for s in job['sections']:
         mine = [i for i, p in enumerate(lay['pages']) if p['section'] == s['id'] and p['kind'] != 'title']

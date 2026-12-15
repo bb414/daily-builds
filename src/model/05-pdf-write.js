@@ -235,7 +235,7 @@ function assemble(docs, pages, opts) {
   const fieldText = (doc, an) => {
     const up = (k) => { for (let d = an, n = 0; d instanceof Map && n < 8; d = doc.get(d.get('Parent')), n++) if (d.has(k)) return doc.get(d.get(k)); return null; };
     const v = up('V'), r = (doc.get(an.get('Rect')) || []).map((x) => doc.get(x));
-    if (!isName(up('FT'), 'Tx') || !(v instanceof Str) || !textString(v).trim() || r.length < 4) return '';
+    if (!(isName(up('FT'), 'Tx') || isName(up('FT'), 'Ch')) || !(v instanceof Str) || !textString(v).trim() || r.length < 4) return '';
     const lines = textString(v).split(/\r\n?|\n/), h = Math.abs(r[3] - r[1]), size = Math.max(6, Math.min(11, h * 0.62 / (h < 30 ? 1 : 2)));
     usedFonts.add('text');
     return lines.slice(0, 40).map((line, i) => `q BT 0.1 g /OPPtext ${num(size)} Tf ${num(Math.min(r[0], r[2]) + 2)} ${num(h < 30 ? Math.min(r[1], r[3]) + (h - size) / 2 + size * 0.18 : Math.max(r[1], r[3]) - size * 1.2 * (i + 1))} Td ${fonts.text.hex(line)} Tj ET Q\n`).join('');

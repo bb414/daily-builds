@@ -155,7 +155,7 @@ class Engine {
       }
       return out;
     }
-    if (raw.length < 5000 || d.has('Mask') || !plainDecode() || (codec && codec !== 'DCTDecode')) return out;
+    if ((raw.length < 5000 && !want.grey) || d.has('Mask') || !plainDecode() || (codec && codec !== 'DCTDecode')) return out;
     const img = await this.pixels(doc, stream);
     if (!img || (codec && cs && cs.palette) || (codec && !cs)) return out;
     const colour = img.n > 1 && (want.colour || Pictures.hasColour(img)) && !want.grey, extra = d.has('SMask') ? [['SMask', d.get('SMask')]] : [];
@@ -167,7 +167,7 @@ class Engine {
       out.text = true;
       return out;
     }
-    if (want.grey && img.n > 1 && Pictures.hasColour(img)) {                        // colour has to go even when nothing else does
+    if (want.grey && img.n > 1) {                        // colour has to go even when nothing else does
       const whole = Pictures.resize(img, pic.w, pic.h, true), dict = BringIn.imageDict(pic.w, pic.h, 1);
       dict.set('Filter', N('DCTDecode'));
       for (const [k, v] of extra) dict.set(k, v);

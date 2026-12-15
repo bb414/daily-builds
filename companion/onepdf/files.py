@@ -25,8 +25,8 @@ from pypdf.errors import DependencyError
 from pypdf.generic import ArrayObject, ByteStringObject, ContentStream, DictionaryObject, FloatObject, IndirectObject, NameObject, NumberObject, StreamObject, TextStringObject
 
 from .build import PRODUCER, SAME, Builder, Stream, boxed, mul, number, numbers_in
-from .core import Problem, get, half_up, list_of, plural, rounded, solid, trim
-from .shrink import MOST_PIXELS, Picture, fax, image_dict, is_grey, small_grey
+from .core import Problem, get, half_up, list_of, pages_named, plural, rounded, solid, trim
+from .shrink import Picture, fax, image_dict, is_grey, small_grey
 from .typeface import faces
 
 logging.getLogger('pypdf').setLevel(logging.CRITICAL)       # its warnings are turned into plain notes below
@@ -177,8 +177,6 @@ def lossless(out, im):
 
 def picture_pdf(b):
     with Image.open(BytesIO(b)) as im:
-        if im.width * im.height > MOST_PIXELS:
-            raise Problem('format', 'This picture is far bigger than any page needs. Make a smaller copy in a photo app and use that.')
         im.load()
         out = Builder()
         return bound(out, [sheet(out, lossless(out, im), im.width, im.height)])
@@ -262,7 +260,7 @@ class Doc:
 
     def __init__(self, data, password=''):
         self.locked = self.restricted = self.repaired = False
-        self.looks, self.ladders, self.pictures, self.bookmarks = [], {}, {}, None
+        self.looks, self.ladders, self.pictures, self.bookmarks, self.names = [], {}, {}, None, None
         try:
             self.load(data, password)
         except Problem:
@@ -328,24 +326,16 @@ class Doc:
         """The page a link or bookmark points at, counted from 0, or -1."""
         d = solid(d)
         if isinstance(d, (NameObject, TextStringObject, ByteStringObject)):
-            d = self.named(d)
-        d = get(d, '/D') if isinstance(d, DictionaryObject) else d
-        if not isinstance(d, ArrayObject) or not d:
-            return -1
-        to = d[0]
+            if self.names is None:
+                try:
+                    self.names = self.reader.named_destinations
+                except Exception:                           # a damaged list of names only costs the links that use it
+                    self.names = {}
+            to = self.names[str(d)].get('/Page') if str(d) in self.names else None
+        else:
+            d = get(d, '/D') if isinstance(d, DictionaryObject) else d
+            to = d[0] if isinstance(d, ArrayObject) and d else None
         return self.at.get(to.idnum, -1) if isinstance(to, IndirectObject) else int(to) if isinstance(to, NUMERIC) else -1
-
-    def named(self, name):
-        if isinstance(name, NameObject):
-            return get(get(self.root, '/Dests'), name)
-        waiting = [get(get(self.root, '/Names'), '/Dests')]
-        for node in waiting:                                   # grows while it is read; the limit stops a loop
-            pairs = get(solid(node), '/Names', [])
-            for k in range(0, len(pairs) - 1, 2):
-                if solid(pairs[k]) == name:
-                    return solid(pairs[k + 1])
-            waiting += get(solid(node), '/Kids', []) if len(waiting) < 5000 else []
-        return None
 
     def outline(self):
         """Bookmarks already in the file: [{title, page, kids}]."""
@@ -355,16 +345,14 @@ class Doc:
             items = []
             while isinstance(o, DictionaryObject) and id(o) not in seen and len(items) < 400:
                 seen.add(id(o))
-                act = get(o, '/A')
-                page, title = self.dest_index(get(o, '/Dest') or get(act, '/D')), trim(str(get(o, '/Title', '')))
+                page, title = self.dest_index(get(o, '/Dest') or get(get(o, '/A'), '/D')), trim(str(get(o, '/Title', '')))
                 kids = read(get(o, '/First'), depth + 1) if depth < 2 else []
                 if title and page >= 0:
                     items.append({'title': title, 'page': page, 'kids': kids})
                 o = get(o, '/Next')
             return items
         if self.bookmarks is None:
-            top = get(self.root, '/Outlines')
-            self.bookmarks = read(get(top, '/First'), 0)
+            self.bookmarks = read(get(get(self.root, '/Outlines'), '/First'), 0)
         return self.bookmarks
 
 
@@ -415,9 +403,9 @@ def mend(data):
         for num, text in ((root, f'<</Type/Catalog/Pages {pages} 0 R>>'), (pages, f'<</Type/Pages/Count {len(kids)}/Kids[{" ".join(f"{k} 0 R" for k in kids)}]>>')):
             found[num] = len(out)
             out += f'{num} 0 obj\n{text}\nendobj\n'.encode()
-    start, last = len(out), max(found) + 1
-    out += b'xref\n0 %d\n' % last + b''.join(b'%010d %05d %b \n' % ((found[n], 0, b'n') if n in found else (0, 65535, b'f')) for n in range(last))
-    return bytes(out + b'trailer\n<</Size %d/Root %d 0 R>>\nstartxref\n%d\n%%%%EOF\n' % (last, root, start))
+    start = len(out)                                        # one run for each object, however far apart their numbers are
+    out += b'xref\n0 1\n0000000000 65535 f \n' + b''.join(b'%d 1\n%010d 00000 n \n' % (n, found[n]) for n in sorted(found))
+    return bytes(out + b'trailer\n<</Size %d/Root %d 0 R>>\nstartxref\n%d\n%%%%EOF\n' % (max(found) + 1, root, start))
 
 
 # ---- what is on a page ---------------------------------------------------------------------------
@@ -501,7 +489,7 @@ def clear_space(look, pg):
     if not e:
         return [0, 0, 0, 0] if look['paints'] else [half_up(v / 2) for v in (b[3] - b[1], b[2] - b[0]) * 2]
     gap = [max(0, half_up(v)) for v in (b[3] - e[3], b[2] - e[2], e[1] - b[1], e[0] - b[0])]
-    return [gap[(i - k + 4) % 4] for i in range(4)]
+    return [half_up(gap[(i - k + 4) % 4] * pg['unit']) for i in range(4)]
 
 
 def text_turn(look, rotate):
@@ -517,7 +505,7 @@ def ink(grey):
     """Pixels clearly darker than the paper around them. The outer edge is ignored, because scanner
     lids and punched holes leave shadows there."""
     (w, h), data, cell = grey.size, grey.tobytes(), 24
-    mx, my, rows = half_up(w * 0.05), half_up(h * 0.05), [b''] * h
+    mx, my, rows = half_up(w * 0.05), half_up(h * 0.05), [bytes(w)] * h
     for top in range(0, h, cell):
         band = [data[y * w:(y + 1) * w] for y in range(top, min(h, top + cell))]
         limit = []
@@ -527,27 +515,48 @@ def ink(grey):
         for y, r in enumerate(band, top):
             if my <= y < h - my:
                 rows[y] = bytes(v < p and mx <= x < w - mx for x, (v, p) in enumerate(zip(r, limit)))
-    rows = [r or bytes(w) for r in rows]
-    return {'rows': rows, 'share': sum(map(sum, rows)) / max(1, (w - 2 * mx) * (h - 2 * my)), 'mx': mx, 'my': my}
+    columns = [bytes(c) for c in zip(*rows)]
+    across, down = [sum(r) for r in rows], [sum(c) for c in columns]
+    total = sum(across)
+
+    def edge(sums):                                         # how far in the first real ink is
+        seen = 0
+        for i, n in enumerate(sums):
+            seen += n
+            if seen > total * 0.002:
+                return i
+        return len(sums) - 1
+    # The box nearly all the ink falls in, as fractions, with a little room to breathe.
+    box = [edge(down) / w - 0.03, edge(across) / h - 0.03, 1 - edge(down[::-1]) / w + 0.03, 1 - edge(across[::-1]) / h + 0.03] if total > 40 else None
+    return {'rows': rows, 'columns': columns, 'across': across, 'down': down, 'total': total, 'share': total / max(1, (w - 2 * mx) * (h - 2 * my)), 'mx': mx, 'my': my,
+            'box': box and [rounded(max(0, min(1, v)), 3) for v in box]}
+
+
+def is_spread(found):
+    """Two book pages scanned side by side: a landscape sheet with a clean gutter and writing both sides."""
+    w, h, total = len(found['columns']), len(found['rows']), found['total']
+
+    def between(a, b):
+        return sum(found['down'][half_up(w * a):half_up(w * b)])
+    return h * 1.2 <= w <= h * 1.75 and found['share'] >= 0.01 and between(0.475, 0.525) < total * 0.002 and between(0, 0.475) > total * 0.3 and between(0.525, 1) > total * 0.3
 
 
 def scan_turn(found):
     """Lines of writing make the row totals jump up and down; turned pages do the same by column. The
     straight left edge of writing then says which way is up. Returns (turn, sure)."""
-    rows, mx, my, share = found['rows'], found['mx'], found['my'], found['share']
-    if not 0.004 <= share <= 0.45:
+    columns, mx, my = found['columns'], found['mx'], found['my']
+    w, h = len(columns), len(found['rows'])
+    if not 0.004 <= found['share'] <= 0.45:
         return 0, False
-    columns = [bytes(c) for c in zip(*rows)]
-    w, h = len(columns), len(rows)
 
     def jump(totals, span):
         steps = sum(((b - a) / span) ** 2 for a, b in zip(totals, totals[1:]))
         return steps * span / sum(totals[1:]) if any(totals[1:]) else 0
-    across, down = jump([sum(r) for r in rows[my:h - my]], w), jump([sum(c) for c in columns[mx:w - mx]], h)
+    across, down = jump(found['across'][my:h - my], w), jump(found['down'][mx:w - mx], h)
     if down < across * 1.8:
         return 0, across > down * 1.3
     # Sideways. Read the columns as lines: how ragged is each end?
-    lines = [c for c in columns[mx:w - mx] if sum(c) >= h * 0.02]
+    lines = [c for c, n in zip(columns, found['down']) if n >= max(1, h * 0.02)]
 
     def ragged(ends):
         low = sorted(ends)[int(len(ends) * 0.1)] if ends else 0
@@ -558,27 +567,45 @@ def scan_turn(found):
 
 
 def judge(facts, grey, look):
-    """Is this scan blank, or lying on its side?"""
+    """Is this scan blank, two pages side by side, or lying on its side?"""
     found = ink(grey)
+    facts.update({'ink': found['box']} if found['box'] else {})
     if found['share'] < 0.0006 and look['hidden'] <= 20:     # blank paper still has a little grain
         facts['blank'] = True
-    elif look['hidden'] <= 40 and not facts['turn']:        # the hidden text of a searchable scan already says
-        turn, sure = scan_turn(found)
-        if turn:
-            facts.update(turn=turn, sure=sure)
-    return facts
+        return
+    turn, sure = scan_turn(found) if look['hidden'] <= 40 and not facts['turn'] else (0, False)     # the hidden text of a searchable scan already says
+    if turn:
+        facts.update(turn=turn, sure=sure)
+    elif not facts['turn'] and is_spread(found):
+        facts['spread'] = True
 
 
-def grey_of(doc, im, rotate):
-    """A small grey copy of a scan, turned the way the page shows it."""
-    pic = doc.picture(im)
-    whole = pic.open(quick=True)
-    if not whole:
-        return None
-    ccw = half_up(math.atan2(im['ctm'][1], im['ctm'][0]) / (math.pi / 2)) * 90
-    turn = (rotate - ccw) % 360
-    grey = small_grey(whole)
+def grey_of(doc, look, pg):
+    """A small grey copy of a scan, turned the way the page shows it, or None if it cannot be read."""
+    big = max(look['images'], key=lambda im: im['cover'])
+    if big['cover'] <= 0.5:
+        return from_strips(doc, look, pg)
+    whole = doc.picture(big).open(quick=True)
+    ccw = half_up(math.atan2(big['ctm'][1], big['ctm'][0]) / (math.pi / 2)) * 90
+    return whole and upright(small_grey(whole), (pg['rotate'] - ccw) % 360)
+
+
+def upright(grey, turn):
     return grey.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[turn]) if turn else grey
+
+
+def from_strips(doc, look, pg):
+    """Some scanners cut a page into strips. Put them back together on one small sheet."""
+    box = pg['box']
+    k = 480 / max(box[2] - box[0], box[3] - box[1])
+    sheet_ = Image.new('L', (half_up((box[2] - box[0]) * k), half_up((box[3] - box[1]) * k)), 255)
+    for im in look['images']:
+        strip = doc.picture(im).open(quick=True)
+        if not strip or im['ctm'][0] <= 0 or im['ctm'][3] <= 0 or im['ctm'][1]:
+            return None
+        x0, y0, x1, y1 = (half_up(v * k) for v in (im['ctm'][4] - box[0], box[3] - im['ctm'][5] - im['h'], im['ctm'][4] - box[0] + im['w'], box[3] - im['ctm'][5]))
+        sheet_.paste(strip.convert('L').resize((min(960, max(1, x1 - x0)), min(960, max(1, y1 - y0))), Image.BOX), (x0, y0))
+    return upright(sheet_, pg['rotate'])
 
 
 # ---- opening any file ----------------------------------------------------------------------------
@@ -642,6 +669,7 @@ def open_file(file_id, name, data, password=''):
     try:
         doc = Doc(to_pdf(data, what, rec['notes']), password)
         rec['picture'] = what['kind'] in ('jpeg', 'png', 'image', 'heic')
+        rec['outline'] = [{'title': o['title'], 'page': o['page']} for o in doc.outline()]
         about_file(doc, rec)
         for pg in doc.pages:
             rec['pages'].append(about_page(doc, pg, rec['picture']))
@@ -655,7 +683,7 @@ def open_file(file_id, name, data, password=''):
         rec['notes'].append(f'{plural(comments, "comment or mark-up", "comments or mark-ups")} {"is" if comments == 1 else "are"} in this file and will show. Use --no-comments to leave them out.')
     unseen = [i for i, p in enumerate(rec['pages'], 1) if p.get('ask')]
     if unseen:
-        rec['notes'].append(f'The scan on {"page" if len(unseen) == 1 else "pages"} {list_of(map(str, unseen))} could not be looked at closely, so check it is not blank or sideways.')
+        rec['notes'].append(f'The scan on {pages_named(unseen)} could not be looked at closely, so check it is not blank or sideways.')
     return rec, doc
 
 
@@ -674,18 +702,15 @@ def about_file(doc, rec):
     rec['form'] = True
     if '/XFA' in form:
         rec['notes'].append('This is an older fill-in form that only Adobe can show properly. If its pages look wrong here, open it in Adobe Reader and print it to PDF first.')
-    signed, unseen, waiting = False, 0, [(f, 0) for f in get(form, '/Fields', [])]
+    signed, waiting = False, [(f, 0) for f in get(form, '/Fields', [])]
     for ref, depth in waiting:                                 # grows while it is read: fields sit inside fields
         f = solid(ref)
         if not isinstance(f, DictionaryObject) or depth > 8:
             continue
         signed = signed or (get(f, '/FT') == '/Sig' and get(f, '/V') is not None)
-        unseen += get(f, '/FT') in ('/Tx', '/Ch') and bool(get(f, '/V')) and '/AP' not in f and '/Kids' not in f
         waiting += [(k, depth + 1) for k in get(f, '/Kids', [])]
     if signed:
         rec['notes'].append('This file carries a certificate-based digital signature. The pages will look the same in the pack, but the certificate cannot survive being combined, so keep the original and send it too if they need to verify it.')
-    if unseen:
-        rec['notes'].append(f'{plural(unseen, "filled-in box", "filled-in boxes")} in this form {"was" if unseen == 1 else "were"} saved without a picture of what was typed, so {"it" if unseen == 1 else "they"} will come out empty. Open the form, print it to PDF and use that copy.')
 
 
 def about_page(doc, pg, picture):
@@ -694,7 +719,7 @@ def about_page(doc, pg, picture):
     w, h = rounded((box[2] - box[0]) * unit, 2), rounded((box[3] - box[1]) * unit, 2)
     w, h = (h, w) if pg['rotate'] % 180 else (w, h)
     big = max(look['images'], key=lambda im: im['cover'], default=None)
-    scan = bool(big and big['cover'] > 0.5 and look['text'] < 40)
+    scan = bool(big and sum(im['cover'] for im in look['images']) > 0.5 and look['text'] < 40)
     kinds = [str(get(a, '/Subtype', '')) for a in doc.annotations(pg)]
     facts = {'w': w, 'h': h, 'clear': clear_space(look, pg), 'picture': picture, 'blank': False, 'turn': text_turn(look, pg['rotate']), 'scan': scan,
              'comments': sum(1 for k in kinds if k and k not in ('/Link', '/Widget', '/Popup')), 'chars': look['text'], 'words': ''}
@@ -707,7 +732,7 @@ def about_page(doc, pg, picture):
             facts['words'] = ''
     if scan:
         facts['dpi'] = half_up(big['dpi'])
-        grey = grey_of(doc, big, pg['rotate'])
+        grey = grey_of(doc, look, pg)
         if grey:
             judge(facts, grey, look)
         else:

@@ -21,6 +21,7 @@ EMPTY_ASK = 'One PDF.'
 HERE = [(re.compile(a), b) for a, b in (
     (r'Choose (\w+) under Numbers to fit them\.', r'Add --paper \1 to fit them.'), (r'There is no contents page\. Switch it on under Numbers\.', 'There is no contents page. Add --contents.'),
     (r'Type your (.+) under Numbers and it goes on every page\.', r'Add --header "your \1" and it goes on every page.'), (r'Type your name under Hand in', 'Give the name with --set surname=... --set firstname=...'),
+    (r'You can cut it down the middle under Pages\.', 'Add --halve to cut it down the middle.'), (r'Labels are switched off under Numbers\.', 'Labels are switched off.'),
     (r'Choose greys under Size\.', 'Add --grey to take it out.'), (r'Switch that off under Size\.', 'Leave out --bw.'), (r'Raise it under Size, or scan it again\.', 'Scan it again, or allow a bigger file.'),
     (r'Fill in (.+) under Hand in\.', r'Fill in \1 with --set, for example --set surname=Novak.'))]
 CLUTTER = re.compile(r'(?:^|/)(?:\.|~\$|__MACOSX|Thumbs\.db$|desktop\.ini$)', re.I)
@@ -60,15 +61,13 @@ class Pack:
 class Shelf:
     """Opens files and remembers them, so a watched folder only opens again what has changed."""
 
-    def __init__(self, passwords=None, tell=None):
-        self.passwords, self.tell, self.kept, self.serial = {k.lower(): v for k, v in (passwords or {}).items()}, tell, {}, 0
+    def __init__(self, passwords=None):
+        self.passwords, self.kept, self.serial = {k.lower(): v for k, v in (passwords or {}).items()}, {}, 0
 
     def open(self, name, data):
         password = next((self.passwords[k] for k in (name.lower(), name.rsplit('/', 1)[-1].lower(), '') if k in self.passwords), '')
         key = (name, data, password)
         if key not in self.kept:
-            if self.tell:
-                self.tell(f'Opening {name}')
             self.serial += 1
             self.kept[key] = files.open_file(f'f{self.serial}', name, data, password)
         return self.kept[key]
@@ -239,7 +238,7 @@ def measure(pack, name):
     job, reports = pack.job, [f['report'] for f in pack.finals]
     dpis = [r['dpi'] for r in reports if r['dpi']]
     hits, unread = None, 0
-    typed = ' '.join(v for v in (job['fields'].get('firstname'), job['fields'].get('surname')) if v)
+    typed = plan.full_name(job['fields'])
     if typed and any(r['kind'] == 'anonymous' for r in job['rules']):
         facts = [plan.facts_of(job, p) if p['kind'] == 'page' else {'words': ''} for p in plan.layout(job)['pages']]
         hits = [i + job['marks']['numbers']['start'] for i in names_in([f['words'] for f in facts], typed)]
@@ -247,7 +246,7 @@ def measure(pack, name):
     pack.result = {
         'files': [{'name': f['name'], 'bytes': len(f['data']), 'pages': f['report']['pages'], 'sizes': f['report']['sizes']} for f in pack.finals],
         'found': {k: v for r in reports for k, v in r['found'].items()}, 'missing': [m for m in name['missing'] if len(pack.finals) == 1 or m['field'] != 'title'], 'dpi': min(dpis, default=0),
-        'grey': job['size']['grey'], 'mono': job['size']['mono'], 'nameHits': hits, 'unread': unread,
+        'grey': job['size']['grey'] and not any(r['colourLeft'] for r in reports), 'mono': job['size']['mono'], 'nameHits': hits, 'unread': unread,
     }
     pack.checks = plan.checks(job, pack.result)
     limit, biggest = job['size']['limit'], max(len(f['data']) for f in pack.finals)
@@ -283,20 +282,13 @@ def ours(path):
         return False
 
 
-def shrunk(pack):
-    """What had to be done to the pictures, or '' when nothing was."""
-    changed = [p for f in pack.finals for p in f['report']['pictures'] if p['level']]
-    if not changed:
-        return ''
-    low = min(p['dpi'] for p in changed)
-    return f'{plural(len(changed), "picture was", "pictures were")} made smaller. The coarsest is now {low} dpi, which is {word(low)} on paper.'
-
-
-def advice(pack):
-    """What to try when the pack is still too big."""
-    if not any(c['kind'] == 'size' for c in pack.broken):
-        return ''
-    at = min((p['dpi'] for f in pack.finals for p in f['report']['pictures']), default=0)
-    state = f'The scans are already down to {at} dpi.' if at else 'There are no pictures left to shrink.'
-    split = f'--split parts to save several PDFs, each under {say_size(pack.job["size"]["limit"])}'
-    return f'{state} Try {split}.' if pack.job['size']['mono'] else f'{state} Try --bw to store typed scans in black and white, or {split}.'
+def about_size(pack):
+    """What had to be done to the pictures, and what to try when the pack is still too big."""
+    said, pictures = [], [p for f in pack.finals for p in f['report']['pictures']]
+    changed, limit = [p['dpi'] for p in pictures if p['level']], say_size(pack.job['size']['limit'])
+    if changed:
+        said.append(f'{plural(len(changed), "picture was", "pictures were")} made smaller. The coarsest is now {min(changed)} dpi, which is {word(min(changed))} on paper.')
+    if any(c['kind'] == 'size' for c in pack.broken):
+        bw = '' if pack.job['size']['mono'] or not pictures else '--bw to store typed scans in black and white, or '
+        said.append(f'Try {bw}--split parts to save several PDFs, each under {limit}.')
+    return ' '.join(said)

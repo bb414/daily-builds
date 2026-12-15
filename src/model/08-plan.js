@@ -163,8 +163,9 @@ const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pa
     const mark = (size) => stamps(marks, size, marks.numbers.style === 'each' ? (inside ? `${short}${inside}` : '') : numberText(marks, start + pages.length, total), header);
     for (let i = 0; i < contentsPages; i++) pages.push({ kind: 'contents', section: null, size: paper.slice(), stamps: mark(paper), links: [] });
     const rows = [];
-    sections.forEach((s, i) => {
-      const first = pages.length, tag = marks.labels.on ? labelText(marks, i) : '';
+    const all = job.sections.filter((s) => s.pages.length);
+    sections.forEach((s) => {
+      const i = all.indexOf(s), first = pages.length, tag = marks.labels.on ? labelText(marks, i) : '';
       short = marks.labels.on ? letter(marks, i) : `${i + 1}.`; inside = 0;
       if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, tag || `${i + 1}`, s.title)], links: [] });
       for (const p of s.pages) {

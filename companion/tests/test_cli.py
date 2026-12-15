@@ -9,6 +9,7 @@ import unittest.mock
 import zipfile
 
 from helpers import REQUEST, SAMPLES, Case, photo, saved, scanned, typed, writing
+from PIL import Image
 from pypdf import PdfReader
 
 from onepdf import cli, pack
@@ -100,6 +101,26 @@ class Make(Commands):
         self.assertGreater(len(made), 1)
         self.assertTrue(all(p.stat().st_size <= 800000 for p in made))
         self.assertEqual(sum(len(PdfReader(p).pages) for p in made), 5)
+
+    def test_one_long_file_is_divided(self):
+        path = self.folder('in', everything__pdf=typed(['Curriculum vitae', 'Jan Novak'], ['More'], ['Passport', 'Jan Novak']))
+        args = ['make', path, '--ask-text', 'Please upload your passport and CV as one PDF.', '-o', self.dir / 'a.pdf']
+        code, said = self.run_it(*args)
+        self.assertEqual(code, 0, said)
+        self.assertIn('everything.pdf holds several documents, so it has been divided: pages 1 and 2 as CV and page 3 as Passport.', said)
+        self.assertEqual([p.extract_text().split('\n')[0] for p in PdfReader(self.dir / 'a.pdf').pages], ['Passport', 'Curriculum vitae', 'More'])
+        self.assertEqual(self.run_it(*args, '--whole')[0], 1)
+
+    def test_labels_and_halves(self):
+        sheet = Image.new('L', (2480, 1754), 250)
+        for x in (0, 1240):
+            sheet.paste(writing(), (x, 0))
+        path = self.folder('in', book__pdf=scanned(sheet), other__pdf=typed(['Other']))
+        code, said = self.run_it('make', path, '--halve', '--labels', 'Exhibit A', '-o', self.dir / 'a.pdf')
+        self.assertEqual(code, 0, said)
+        pages = PdfReader(self.dir / 'a.pdf').pages
+        self.assertEqual([round(float(p.mediabox.width)) for p in pages], [421, 421, 595])
+        self.assertEqual(['Exhibit A' in pages[0].extract_text(), 'Exhibit B' in pages[2].extract_text()], [True, True])
 
     def test_a_limit_of_your_own(self):
         path = self.folder('in', a__pdf=scanned(photo(1200, 1600)))

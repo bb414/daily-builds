@@ -1444,7 +1444,7 @@ const Look = (() => {
     if (!e) return look.paints ? [0, 0, 0, 0] : [b[3] - b[1], b[2] - b[0], b[3] - b[1], b[2] - b[0]].map((v) => Math.round(v / 2));
     const gap = [b[3] - e[3], b[2] - e[2], e[1] - b[1], e[0] - b[0]].map((v) => Math.max(0, Math.round(v)));
     const k = pg.rotate / 90;
-    return gap.map((_, i) => gap[(i - k + 4) % 4]);
+    return gap.map((_, i) => Math.round(gap[(i - k + 4) % 4] * pg.unit));
   }
 
   // How far the writing on a page must be turned (clockwise, as the reader sees it) to stand upright.
@@ -1493,7 +1493,20 @@ const Look = (() => {
       const p = paper[Math.floor(y / cell) * gw + Math.floor(x / cell)];
       if (data[y * w + x] < p - 28) { mark[y * w + x] = 1; total++; }
     }
-    return { mark, total, share: total / Math.max(1, (w - 2 * mx) * (h - 2 * my)), mx, my };
+    // The box nearly all the ink falls in, as fractions, with a little room to breathe.
+    const rows = new Uint32Array(h), cols = new Uint32Array(w);
+    for (let y = my; y < h - my; y++) for (let x = mx; x < w - mx; x++) if (mark[y * w + x]) { rows[y]++; cols[x]++; }
+    const span = (a) => { let s = 0, from = 0, to = a.length - 1; for (; from < to && s + a[from] <= total * 0.002; from++) s += a[from]; for (s = 0; to > from && s + a[to] <= total * 0.002; to--) s += a[to]; return [from, to + 1]; };
+    const [x0, x1] = span(cols), [y0, y1] = span(rows), pad = 0.03;
+    const box = total > 40 ? [x0 / w - pad, y0 / h - pad, x1 / w + pad, y1 / h + pad].map((v) => Core.round(Math.max(0, Math.min(1, v)), 3)) : null;
+    return { mark, total, share: total / Math.max(1, (w - 2 * mx) * (h - 2 * my)), mx, my, box, cols };
+  }
+
+  // Two book pages scanned side by side: a landscape sheet with a clean gutter and writing both sides.
+  function isSpread({ w, h }, { cols, total, share }) {
+    if (w < h * 1.2 || w > h * 1.75 || share < 0.01) return false;
+    const sum = (a, b) => { let s = 0; for (let x = Math.round(w * a); x < Math.round(w * b); x++) s += cols[x]; return s; };
+    return sum(0.475, 0.525) < total * 0.002 && sum(0, 0.475) > total * 0.3 && sum(0.525, 1) > total * 0.3;
   }
 
   // A blank page still has paper grain, so ask for a little real ink before calling it used.
@@ -1527,7 +1540,7 @@ const Look = (() => {
     return { turn: top < bottom ? 270 : 90, sure: Math.abs(top - bottom) > 3 };
   }
 
-  return { page, clear, textTurn, shrinkGrey, ink, isBlankInk, scanTurn };
+  return { page, clear, textTurn, shrinkGrey, ink, isBlankInk, isSpread, scanTurn };
 })();
 
 // The typeface used for page numbers, headers, contents pages and title sheets. It is put inside
@@ -1844,6 +1857,13 @@ function turnMatrix(box, turn) {                          // page box to an upri
   return { m: Mat.mul([1, 0, 0, 1, -box[0], -box[1]], m), w: turn % 180 ? h : w, h: turn % 180 ? w : h };
 }
 
+// A cut is given as fractions of the page as it is read, from the top left; pages think otherwise.
+function cropBox(src, [x0, y0, x1, y1]) {
+  const t = turnMatrix(src.box, src.rotate), m = t.m, det = m[0] * m[3] - m[1] * m[2];
+  const back = [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+  return Mat.box(back, [x0 * t.w, (1 - y1) * t.h, x1 * t.w, (1 - y0) * t.h]);
+}
+
 // Where an annotation's drawing lands on the page (PDF 32000-1, 12.5.5).
 function appearance(doc, annot) {
   const ap = doc.get(annot.get('AP'));
@@ -1895,6 +1915,15 @@ function assemble(docs, pages, opts) {
     }
     return s;
   };
+  // Some programs fill in a form without drawing the answer, leaving that to whoever opens it.
+  const fieldText = (doc, an) => {
+    const up = (k) => { for (let d = an, n = 0; d instanceof Map && n < 8; d = doc.get(d.get('Parent')), n++) if (d.has(k)) return doc.get(d.get(k)); return null; };
+    const v = up('V'), r = (doc.get(an.get('Rect')) || []).map((x) => doc.get(x));
+    if (!(isName(up('FT'), 'Tx') || isName(up('FT'), 'Ch')) || !(v instanceof Str) || !textString(v).trim() || r.length < 4) return '';
+    const lines = textString(v).split(/\r\n?|\n/), h = Math.abs(r[3] - r[1]), size = Math.max(6, Math.min(11, h * 0.62 / (h < 30 ? 1 : 2)));
+    usedFonts.add('text');
+    return lines.slice(0, 40).map((line, i) => `q BT 0.1 g /OPPtext ${num(size)} Tf ${num(Math.min(r[0], r[2]) + 2)} ${num(h < 30 ? Math.min(r[1], r[3]) + (h - size) / 2 + size * 0.18 : Math.max(r[1], r[3]) - size * 1.2 * (i + 1))} Td ${fonts.text.hex(line)} Tj ET Q\n`).join('');
+  };
   const fontRefs = { text: out.add(null), bold: out.add(null) };
   const fontMaps = [], fontRes = () => { const m = new Map([['OPPtext', fontRefs.text], ['OPPbold', fontRefs.bold]]); fontMaps.push(m); return m; };
 
@@ -1910,6 +1939,7 @@ function assemble(docs, pages, opts) {
       const doc = docs.get(p.file), src = doc.pages()[p.index], turn = (src.rotate + p.turn) % 360;
       usedDocs.add(doc);
       const keepLinks = [], draw = [];
+      let typed = '';
       for (const a of [].concat(doc.get(src.dict.get('Annots')) || [])) {
         const an = doc.get(a);
         if (!(an instanceof Map)) continue;
@@ -1918,17 +1948,18 @@ function assemble(docs, pages, opts) {
         if (kind === 'Link') { keepLinks.push(an); continue; }
         if (kind !== 'Widget' && opts.comments === 'drop') continue;
         const ap = appearance(doc, an);
-        if (ap) draw.push(ap);
+        if (ap) draw.push(ap); else if (kind === 'Widget') typed += fieldText(doc, an);
       }
-      const t = turnMatrix(src.box, turn);
+      const box = p.crop ? cropBox(src, p.crop) : src.box, t = turnMatrix(box, turn);
       const xo = new Map();
       let after = '';
       draw.forEach((d, k) => { xo.set(`OPPa${k}`, out.take(doc, d.ref instanceof Ref ? d.ref : d.stream)); after += `q ${mat(d.m)} cm /OPPa${k} Do Q\n`; });
+      after += typed;
       let m;
       if (p.place) {
-        m = Mat.mul(t.m, [p.place.scale, 0, 0, p.place.scale, p.place.x, p.place.y]);
+        m = Mat.mul(t.m, [p.place.scale * src.unit, 0, 0, p.place.scale * src.unit, p.place.x, p.place.y]);
         const streams = [].concat(doc.get(src.dict.get('Contents')) || []).map((c) => doc.get(c)).filter((c) => c instanceof Stream);
-        const form = new Map([['Type', N('XObject')], ['Subtype', N('Form')], ['BBox', src.box.map((v) => Core.round(v, 4))], ['Resources', out.take(doc, src.resources)]]);
+        const form = new Map([['Type', N('XObject')], ['Subtype', N('Form')], ['BBox', box.map((v) => Core.round(v, 4))], ['Resources', out.take(doc, src.resources)]]);
         if (src.dict.has('Group')) form.set('Group', out.take(doc, src.dict.get('Group')));
         let body;
         if (streams.length === 1) {
@@ -1943,14 +1974,15 @@ function assemble(docs, pages, opts) {
         dict.set('Contents', out.add(out.packed(Core.bin(content), new Map()), true));
       } else {
         m = Mat.id;
-        dict.set('MediaBox', src.box.map((v) => Core.round(v, 4)));
+        dict.set('MediaBox', box.map((v) => Core.round(v, 4)));
         if (turn) dict.set('Rotate', turn);
         if (src.unit !== 1) dict.set('UserUnit', src.unit);
         const res = out.take(doc, src.resources), contents = [].concat(doc.get(src.dict.get('Contents')) || []).map((c) => out.take(doc, c)).filter((c) => c !== null);
         for (let k = 0; k < contents.length; k++) if (contents[k] instanceof Stream) contents[k] = out.add(contents[k]);
         if (after) {
-          const own = new Map(res), x0 = own.get('XObject') instanceof Ref ? out.at(own.get('XObject')) : own.get('XObject');
-          own.set('XObject', new Map([...(x0 || []), ...xo]));
+          const own = new Map(res), part = (k) => (own.get(k) instanceof Ref ? out.at(own.get(k)) : own.get(k)) || [];
+          own.set('XObject', new Map([...part('XObject'), ...xo]));
+          if (typed) { const mine = fontRes(); for (const [k, v] of part('Font')) mine.set(k, v); own.set('Font', mine); }
           dict.set('Resources', own);
           dict.set('Contents', [out.add(new Stream(new Map(), Core.bin('q\n'))), ...contents, out.add(out.packed(Core.bin(`\nQ\n${after}`), new Map()))]);
         } else { dict.set('Resources', res); if (contents.length) dict.set('Contents', contents.length === 1 ? contents[0] : contents); }
@@ -2380,6 +2412,56 @@ const Pictures = (() => {
     return buf.slice(0, len);
   }
 
+  // And the reader, for scanner files that cut a page into strips and for judging fax-coded scans.
+  let codes = null;
+  function decodeG4(data, w, h) {
+    if (!codes) {
+      codes = [new Map(), new Map()];
+      [[WHITE, WHITE64], [BLACK, BLACK64]].forEach(([short, long], c) => {
+        short.forEach((s, i) => codes[c].set(s, i)); long.forEach((s, i) => codes[c].set(s, (i + 1) * 64)); LONG.forEach((s, i) => codes[c].set(s, 1792 + i * 64));
+      });
+      codes = codes.map((m) => { const t = new Map(); for (const [s, v] of m) t.set((s.length << 13) | parseInt(s, 2), v); return t; });
+    }
+    const row = (w + 7) >> 3, bits = new Uint8Array(row * h), end = data.length * 8;
+    let p = 0, ref = [], y = 0;
+    const bit = () => { const b = p < end ? (data[p >> 3] >> (7 - (p & 7))) & 1 : 0; p++; return b; };
+    const run = (c) => {
+      for (let total = 0; ;) {
+        let v = 0, n = 0, hit;
+        do { v = (v << 1) | bit(); hit = codes[c].get((++n << 13) | v); } while (hit === undefined && n < 14);
+        if (hit === undefined) return -1;
+        total += hit;
+        if (hit < 64) return total;
+      }
+    };
+    for (; y < h && p < end; y++) {
+      const cur = [];
+      let a0 = -1, c = 0, ri = 0, bad = false;
+      while (a0 < w) {
+        while (ri > 0 && ref[ri - 1] > a0) ri--;
+        while (ri < ref.length && (ref[ri] <= a0 || (ri & 1) !== c)) ri++;
+        const b1 = ri < ref.length ? ref[ri] : w, b2 = ri + 1 < ref.length ? ref[ri + 1] : w;
+        let zeros = 0;
+        while (zeros < 8 && !bit()) zeros++;
+        if (zeros > 6) { bad = true; break; }             // end of the picture, or something unreadable
+        if (zeros === 3) { a0 = b2; continue; }           // pass
+        if (zeros === 2) {                                // two runs spelled out
+          const r1 = run(c), r2 = run(c ^ 1);
+          if (r1 < 0 || r2 < 0) { bad = true; break; }
+          const a1 = Math.max(a0, 0) + r1;
+          cur.push(Math.min(w, a1), Math.min(w, a1 + r2)); a0 = a1 + r2;
+          continue;
+        }
+        const shift = zeros === 0 ? 0 : (bit() ? 1 : -1) * { 1: 1, 4: 2, 5: 3 }[zeros];
+        a0 = b1 + shift; cur.push(Math.max(0, Math.min(w, a0))); c ^= 1;
+      }
+      if (bad) break;
+      for (let i = 0; i < cur.length; i += 2) for (let x = cur[i], to = i + 1 < cur.length ? cur[i + 1] : w; x < to;) { if (!(x & 7) && to - x >= 8) { bits[y * row + (x >> 3)] = 255; x += 8; } else { bits[y * row + (x >> 3)] |= 128 >> (x & 7); x++; } }
+      ref = cur;
+    }
+    return { w, h, row, bits, rows: y };
+  }
+
   // ---- pictures already inside a PDF ----------------------------------------------------------
   function colourSpace(doc, v, depth = 0) {
     v = doc.get(v);
@@ -2420,7 +2502,7 @@ const Pictures = (() => {
     return { w, h, n, data: out, bpc };
   }
 
-  return { jpegInfo, encodeJpeg, encodeG4, resize, hasColour, looksLikeText, threshold, unpackRaw, colourSpace };
+  return { jpegInfo, encodeJpeg, encodeG4, decodeG4, resize, hasColour, looksLikeText, threshold, unpackRaw, colourSpace };
 })();
 
 // Reading the request itself: "a single PDF, no larger than 2 MB, in this order...". Every rule
@@ -2510,26 +2592,34 @@ const Ask = (() => {
     const inItem = (p) => items.find((i) => p >= i.from && p < i.to);
 
     // One file or several
-    first(/\b(?:(?:as |into |in |to |be )?(?:a |one |1 )?(?:single|combined|merged)(?: combined| merged)? (?:pdf|file|document|attachment|upload)(?: file| document)?|(?:as|into|in|to) (?:one|1) (?:pdf|file|document|attachment)(?: file| document)?|one pdf(?: file| document)?|(?:merge|combine)d? (?:them |everything |all [a-z ]{0,24})?(?:into|in|as|to) (?:a single|one)(?: pdf| file| document)*)\b/g, (m) => add('single', m.index, m.index + m[0].length, true));
+    let apart = null;
+    first(/\b(?:(?:as |into |in |to |be )?(?:a |one |1 )?(?:single|combined|merged)(?: combined| merged)? (?:pdf|file|document|attachment|upload)(?: file| document)?|(?:as|into|in|to) (?:one|1) (?:pdf|file|document|attachment)(?: file| document)?|one pdf(?: file| document)?|(?:merge|combine)d? (?:them |everything |all [a-z ]{0,24})?(?:into|in|as|to) (?:a single|one)(?: pdf| file| document)*)\b/g, (m) => {
+      const s = sentence(t, m.index);
+      if (/\b(?:do not|don't|not|never|cannot|rather than|instead of)\b[^.,;]{0,40}$/.test(t.slice(s.from, m.index))) apart = s; else add('single', m.index, m.index + m[0].length, true);
+    });
     first(/\b(?:(?:as |in )?(?:separate|individual) (?:pdfs?|files?|documents?|attachments?|uploads?)|(?:one|a) (?:pdf|file|document) (?:per|for each) [a-z]+|each (?:document|file|item) (?:separately|as a separate (?:pdf|file|document)|in its own (?:pdf|file)))\b/g, (m) => {
       if (/\b(?:not|don't|no|rather than|instead of)\b[^.]{0,24}$/.test(t.slice(Math.max(0, m.index - 40), m.index))) return;
       add('separate', m.index, m.index + m[0].length, true);
     });
 
+    if (apart && !rules.some((r) => r.kind === 'separate')) add('separate', apart.from, apart.to, true);
+
     // File size. "Each" or "per file" limits one file; "in total" limits everything together.
     each(SIZE, (m) => {
       if (/^(?:at least|min)/.test(m[1] || '')) return;
-      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index))) return;
+      if (/^(?:more|over)/.test(m[1] || '') && !/\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$/.test(t.slice(Math.max(0, m.index - 50), m.index)) && !/^[^.]{0,30}\b(?:reject|refus|not be accepted|not accepted|returned|bounce|fail)/.test(t.slice(m.index + m[0].length))) return;
       const unit = m[3][0] === 'k' ? 1e3 : m[3][0] === 'g' ? 1e9 : 1e6, value = Math.round(Number(m[2].replace(',', '.')) * unit);
-      const s = sentence(t, m.index).text;
-      if (!(m[1] || m[4]) && !/\b(?:size|limit|max|maximum|exceed|larger|bigger|attachments?|upload)\b/.test(s)) return;
+      const s = sentence(t, m.index).text, next = t.slice(m.index + m[0].length, m.index + m[0].length + 30);
+      if (!(m[1] || m[4]) && !/\b(?:size|limit|max|maximum|exceed|larger|bigger|less than|under|attachments?|upload)\b/.test(s)) return;
       if (value < 1e4 || value > 5e9) return;
-      add('size', m.index, m.index + m[0].length, value, { per: /\b(?:in total|total|combined size|altogether|per email|overall)\b/.test(s) && !/\b(?:each|per file|per document)\b/.test(s) ? 'total' : 'file' });
+      add('size', m.index, m.index + m[0].length, value, { per: /^\W{0,3}(?:in total|total|altogether|combined|overall|per email|for everything)\b/.test(next) || (/\b(?:in total|total|combined size|altogether|per email|overall)\b/.test(s) && !/\b(?:each|per file|per document)\b/.test(s)) ? 'total' : 'file' });
     });
 
     // Page limits for the whole file (limits on one item were read with the item)
     each(PAGES, (m) => {
       if (inItem(m.index) || /^(?:at least|min)/.test(m[1] || '') || !(m[1] || m[4])) return;
+      const s = sentence(t, m.index).text, about = typesIn(` ${s} `), named = items.map((it, i) => i).filter((i) => Object.keys(typesIn(` ${plain(items[i].label)} `)).some((k) => about[k])), [who] = named;
+      if (named.length === 1 && !/\b(?:in total|altogether|overall|whole|entire|combined|single|one pdf|one file|one document)\b/.test(s)) { items[who].max = toNumber(m[2]); add('itempages', m.index, m.index + m[0].length, toNumber(m[2]), { item: who }); return; }
       add('pages', m.index, m.index + m[0].length, toNumber(m[2]));
     });
 
@@ -2537,9 +2627,9 @@ const Ask = (() => {
     if (!rules.some((r) => r.kind === 'paper')) first(/\b(?:us letter|letter[- ]sized?|8\.5 ?(?:x|by) ?11)\b/g, (m) => add('paper', m.index, m.index + m[0].length, 'Letter'));
 
     // Page numbers, and where they said to put them
-    first(/\b(?:page numbers?|(?:pages? (?:(?:must|should|to|need to|are to|will) )?(?:be )?(?:clearly |consecutively |sequentially )?)?(?:numbered|paginated)(?: consecutively| sequentially)?(?: pages?)?|number (?:all |the |each |every |your )*pages?|pagination)\b/g, (m) => {
+    first(/\b(?:page numbers?|(?:pages? (?:(?:must|should|to|need to|are to|will) )?(?:not )?(?:be )?(?:clearly |consecutively |sequentially )?)?(?:numbered|paginated)(?: consecutively| sequentially)?(?: pages?)?|number (?:all |the |each |every |your )*pages?|pagination)\b/g, (m) => {
       const s = sentence(t, m.index).text, v = /\btop\b/.test(s) ? 'top' : 'bottom', h = /\bright\b/.test(s) ? 'right' : /\bleft\b/.test(s) ? 'left' : /\bcent(?:re|er)\b/.test(s) ? 'centre' : '';
-      const off = /\b(?:do not|don't|no|without) (?:add |include |use )?$/.test(t.slice(Math.max(0, m.index - 24), m.index));
+      const off = /\b(?:do not|don't|no|without) (?:add |include |use )?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) || /\bnot\b/.test(m[0]);
       const corner = h || /\btop\b/.test(s) ? `${v}-${h || 'centre'}` : '';
       const style = /\b(?:page )?x of y\b|\b1 of \d+\b/.test(s) ? 'of' : '';
       add('numbers', m.index, m.index + m[0].length, !off, { corner, style });
@@ -2549,17 +2639,23 @@ const Ask = (() => {
     first(/\bbookmark(?:s|ed)?\b/g, (m) => add('bookmarks', m.index, m.index + m[0].length, true));
     first(/\b(?:divider|separator|section title|title sheet)(?: pages?| sheets?)?s?\b/g, (m) => add('titles', m.index, m.index + m[0].length, true));
 
+    // "Label each appendix A, B, C", "exhibits must be marked"
+    first(/\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?) (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
+      const stem = (m[1] || m[2]).slice(0, 3), word = { app: 'Appendix', exh: 'Exhibit', ann: 'Annex', enc: 'Enclosure', tab: 'Tab', sch: 'Schedule' }[stem];
+      add('labels', m.index, m.index + m[0].length, { word, kind: /\b(?:a, b|letters?|lettered)\b/.test(sentence(t, m.index).text) || stem === 'app' || stem === 'ann' ? 'A' : '1' });
+    });
+
     // A number or name to print on every page, and names that must not appear
     first(/\b(?:your |the )?((?:candidate|student|exam|examination|registration|application|applicant|case|claim|reference|membership|order) (?:number|no\.?|id|reference)|student id|candidate id)\b[^.\n]{0,40}\b(?:on|at the top of|in the header of|to) (?:each|every|all)(?: of the)?(?: single)? pages?\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
     if (!rules.some((r) => r.kind === 'header')) first(/\b(?:each|every|all) pages? (?:must|should|needs? to|to)? ?(?:show|carry|include|have|bear|be (?:marked|labelled) with)s? (?:your |the )?((?:candidate|student|exam|registration|application|case|claim|reference) (?:number|no\.?|id)|student id)\b/g, (m) => add('header', m.index, m.index + m[0].length, m[1]));
-    first(/\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should) not (?:appear|be (?:included|shown|on))|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b/g, (m) => add('anonymous', m.index, m.index + m[0].length, true));
+    first(/\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b/g, (m) => add('anonymous', m.index, m.index + m[0].length, true));
 
     first(/\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b/g, (m) => add('open', m.index, m.index + m[0].length, true));
 
     first(/\b(?:black and white|black-and-white|gr[ae]yscale|monochrome)\b/g, (m) => {
       if (/\b(?:not|no|never)\b[^.]{0,20}$/.test(t.slice(Math.max(0, m.index - 30), m.index))) add('colour', m.index, m.index + m[0].length, true); else add('grey', m.index, m.index + m[0].length, true);
     });
-    if (!rules.some((r) => r.kind === 'colour')) first(/\b(?:(?:in |full )colou?r|colou?r (?:scans?|copy|copies|pdf))\b/g, (m) => add('colour', m.index, m.index + m[0].length, true));
+    if (!rules.some((r) => r.kind === 'colour')) first(/\b(?:(?:in |full )colou?r|colou?r (?:scans?|copy|copies|pdf))\b/g, (m) => add(/^[^.]{0,24}\bnot (?:be )?(?:accepted|allowed|permitted|needed)/.test(t.slice(m.index + m[0].length)) ? 'grey' : 'colour', m.index, m.index + m[0].length, true));
     each(/\b(\d{2,4}) ?(?:dpi|ppi)\b/g, (m) => { if (!rules.some((r) => r.kind === 'dpi')) add('dpi', m.index, m.index + m[0].length, Number(m[1])); });
     first(/\bpdf\/a(?:-\d[abu]?)?\b/g, (m) => add('pdfa', m.index, m.index + m[0].length, true));
     if (!/\bpdf/.test(t)) first(/\b(?:word (?:document|file|format)|\.?docx?|jpe?g|\.?png|excel)\b/g, (m) => add('other-format', m.index, m.index + m[0].length, m[0]));
@@ -2576,7 +2672,7 @@ const Ask = (() => {
     // One answer per question: keep the strictest size and the first of anything else.
     const out = [];
     for (const r of rules) {
-      const twin = out.find((o) => o.kind === r.kind && (o.per || '') === (r.per || '') && (r.kind !== 'yours' || o.value === r.value));
+      const twin = out.find((o) => o.kind === r.kind && (o.per || '') === (r.per || '') && (r.kind !== 'yours' || o.value === r.value) && o.item === r.item);
       if (!twin) out.push(r); else if ((r.kind === 'size' || r.kind === 'pages') && r.value < twin.value) out[out.indexOf(twin)] = r;
     }
     return { rules: out, items };
@@ -2589,7 +2685,7 @@ const Ask = (() => {
       let s = sentence(t, m.index).to;
       if (t.slice(s, s + 4) === '.pdf') s = sentence(t, s + 1).to;
       const rest = text.slice(m.index + m[0].length, Math.min(s + 5, m.index + 160));
-      const hit = /["“‘']([^"”’']{3,80})["”’']/.exec(rest) || /([A-Za-z0-9[\]<>{}()+&-]+(?:[_ -]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b/i.exec(rest) || /((?:[A-Za-z0-9[\]<>{}()-]+_)+[A-Za-z0-9[\]<>{}()-]+)/.exec(rest) || /((?:[[<{][^\]>}\n]{2,30}[\]>}][ _-]*){2,6})/.exec(rest);
+      const hit = /["“‘']([^"”’']{3,80})["”’']/.exec(rest) || /([A-Za-z0-9[\]<>{}()+&-]+(?:[_ ,-]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b/i.exec(rest) || /((?:[A-Za-z0-9[\]<>{}()-]+_)+[A-Za-z0-9[\]<>{}()-]+)/.exec(rest) || /((?:[[<{][^\]>}\n]{2,30}[\]>}][ _-]*){2,6})/.exec(rest);
       if (!hit) continue;
       let value = hit[1].trim().replace(/\.pdf$/i, '');
       const lead = /^(?:(?:it|the|this|your|file|files|pdf|document|as|is|must|should|be|in|format|using|please|following|convention|to|of|combined) )+/i.exec(value);
@@ -2602,7 +2698,7 @@ const Ask = (() => {
   }
 
   // ---- what to put in, and in which order -----------------------------------------------------
-  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b/g;
+  const START = /\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b/g;
   const PROTECT = /\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b/g;
 
   function tidyLabel(raw) {
@@ -2612,17 +2708,20 @@ const Ask = (() => {
     return s;
   }
 
+  const JOINED = / (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b[^()]*$/i;
+
   function makeItem(text, from, to) {
     while (from < to && /[\s,;]/.test(text[from])) from++;
+    const joined = JOINED.exec(text.slice(from, to));     // "... and references as a single PDF of ten pages"
+    if (joined) to = from + joined.index;
     while (to > from && /[\s,;.]/.test(text[to - 1])) to--;
     const raw = text.slice(from, to), low = plain(raw), item = { from, to, n: 1, max: 0, optional: false };
     item.optional = /\b(?:optional|if (?:applicable|relevant|available|you have)|where (?:applicable|relevant|available))\b/.test(low);
     PAGES.lastIndex = 0;
     const p = PAGES.exec(low);
     if (p && !/^(?:at least|min)/.test(p[1] || '')) item.max = toNumber(p[2]);
-    let label = raw.replace(/\s*[([][^)\]]*[)\]]/g, '');
+    let label = raw.replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/ in (?:this|that|the same|the given) order\b.*$/i, '');
     label = label.replace(/(?:,| -| –|:)\s.*$/, '');
-    label = label.replace(/ (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b.*$/i, '');
     if (p) item.each = /\beach\b/.test(low);
     if (p) label = label.replace(new RegExp(`[ ,]*(?:of |that is |which is )?(?:${MOST})? ?(?:a )?${NUM}[ -](?:single[- ]sided |a4 |printed )?(?:pages?|sides?)\\b.*$`, 'i'), '');
     label = tidyLabel(label);
@@ -2630,6 +2729,7 @@ const Ask = (() => {
     if (c) { const n = toNumber(c[1].toLowerCase()); if (n && n <= 12) { item.n = n; label = label.slice(c[0].length); } }
     label = tidyLabel(label);
     item.label = label ? label[0].toUpperCase() + label.slice(1) : '';
+    if (/^in (?:this|that|the) (?:[a-z]+ )?order$/i.test(label)) return null;
     return item.label.length >= 2 && item.label.length <= 90 ? item : null;
   }
 
@@ -2718,7 +2818,52 @@ const Ask = (() => {
     return { items: out, spare, why };
   }
 
-  return { read, match, score, typesIn, words, plain };
+  // Where does each document begin inside one long file? Clues are added up page by page: a
+  // bookmark, "page 1 of 3", a new kind of heading, a letter's opening, a blank page before it.
+  function starts(file, items = []) {
+    const marks = new Map((file.outline || []).map((o) => [o.page, o.title])), out = [0];
+    const wanted = new Set(items.flatMap((i) => Object.keys(typesIn(` ${plain(i.label)} `))));
+    let kinds = null;
+    file.pages.forEach((p, i) => {
+      const text = plain(p.words || ''), head = Object.keys(typesIn(` ${words((p.words || '').slice(0, 220))} `)), prev = file.pages[i - 1];
+      if (!i || p.blank) { if (!i) kinds = head; return; }
+      let s = 0;
+      if (marks.size > 1 && marks.has(i)) s += 5;
+      if (/\bpage 1 (?:of|\/) ?\d+\b|(?:^|\n) *1 ?(?:of|\/) ?\d+ *(?:\n|$)/.test(text)) s += 4;
+      if (/\bpage (?:[2-9]|\d\d+) (?:of|\/) ?\d+\b/.test(text)) s -= 6;
+      if (prev.blank) s += 2;
+      if (Math.abs(prev.w - p.w) > 20 || Math.abs(prev.h - p.h) > 20) s += 1.5;
+      if (prev.scan !== p.scan) s += 1.5;
+      if (/\bdear [a-z]|\bto whom it may concern\b/.test(text.slice(0, 500))) s += 2;
+      // A heading counts in full only at the very top, and "References" alone is a section of a CV.
+      const top = (p.words || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' '), up = Object.keys(typesIn(` ${words(top)} `));
+      const fresh = head.filter((k) => !kinds.includes(k) && !/^(?:references|referees)\b/i.test(top));
+      if (fresh.length) s += !fresh.some((k) => up.includes(k)) ? 1.5 : fresh.some((k) => wanted.has(k)) ? 4.5 : 3;
+      if (s >= 4) { out.push(i); kinds = head; }
+    });
+    return out;
+  }
+
+  // Divide a file that holds several of the documents asked for. Null means "leave it whole".
+  function divide(file, items, alone) {
+    const used = (from, to) => file.pages.map((p, i) => i).slice(from, to), titles = new Map((file.outline || []).map((o) => [o.page, o.title]));
+    if (file.pages.every((p) => !(p.words || '').trim())) {     // nothing to read: trust blank sheets between documents
+      const runs = [];
+      file.pages.forEach((p, i) => { if (p.blank) { runs.push(null); return; } const last = runs[runs.length - 1]; if (last) last.pages.push(i); else runs.push({ pages: [i] }); });
+      const real = runs.filter(Boolean);
+      return alone && real.length === items.length && real.length > 1 ? real.map((r, k) => ({ ...r, item: k })) : null;
+    }
+    const at = starts(file, items), runs = [];
+    at.forEach((from, k) => {
+      const text = file.pages.slice(from, Math.min(from + 2, at[k + 1] || Infinity)).map((p) => p.words || '').join('\n'), name = titles.get(from) || '';
+      const s = items.map((it) => score(it.label, { name, text })), best = s.indexOf(Math.max(...s)), item = s[best] >= 3 ? best : -1, last = runs[runs.length - 1];
+      const pages = used(from, at[k + 1]);
+      if (last && (item < 0 || item === last.item)) last.pages.push(...pages); else runs.push({ pages, item });
+    });
+    return new Set(runs.map((r) => r.item).filter((i) => i >= 0)).size > 1 ? runs.map((r) => (r.item < 0 ? { pages: r.pages } : r)) : null;
+  }
+
+  return { read, match, score, starts, divide, typesIn, words, plain };
 })();
 
 // The pack: which page goes where, what gets printed on it, what the file is called, and whether
@@ -2753,6 +2898,7 @@ const Plan = (() => {
     const marks = {
       numbers: { on: Boolean(n), pos: (n && n.corner) || 'bottom-centre', style: n && n.style ? 'of' : 'plain', start: 1 },
       header: { on: Boolean(h), text: '', pos: n && n.corner === 'top-right' ? 'top-left' : 'top-right' },
+      labels: { on: Boolean(has('labels')), word: '', kind: 'A', ...((has('labels') || {}).value || {}) },
       contents: Boolean(has('contents')), titles: Boolean(has('titles')), bookmarks: true, paper: (has('paper') || {}).value || 'keep', comments: 'keep',
     };
     if (old) { marks.header.text = old.header ? old.header.text : ''; if (!h && old.header && old.header.on) marks.header = { ...old.header }; }
@@ -2772,15 +2918,17 @@ const Plan = (() => {
         f.pages.forEach((_, index) => job.aside.push({ file: f.id, index, turn: 0, why: 'twin' }));
       } else { seen.set(f.hash, f); use.push(f); }
     }
-    const pagesOf = (f) => {
+    const pagesOf = (f, only) => {
       const out = [];
       f.pages.forEach((p, index) => {
+        if (only && !only.includes(index)) return;
         if (p.blank && f.pages.length > 1) {
           job.aside.push({ file: f.id, index, turn: 0, why: 'blank' });
           said.push({ kind: 'blank', file: f.id, index, says: `Page ${index + 1} of ${f.name} is blank, so it is left out.` });
           return;
         }
         if (p.turn) said.push({ kind: 'turn', file: f.id, index, sure: p.sure !== false, says: `${f.pages.length > 1 ? `Page ${index + 1} of ${f.name}` : f.name} was lying on its side, so it has been turned${p.sure === false ? '. Check it is the right way up' : ' upright'}.` });
+        if (p.spread) said.push({ kind: 'spread', file: f.id, index, says: `${f.pages.length > 1 ? `Page ${index + 1} of ${f.name}` : f.name} looks like two pages side by side. You can cut it down the middle under Pages.` });
         out.push({ file: f.id, index, turn: p.turn || 0 });
       });
       return out;
@@ -2788,11 +2936,25 @@ const Plan = (() => {
     const byName = (ids) => ids.map((id) => files.find((f) => f.id === id));
     let serial = 1;
     if (items.length) {
-      const m = Ask.match(items, use.map((f) => ({ id: f.id, name: f.name, text: f.text || '' })));
+      const runs = new Map();                             // files that hold several of the documents
+      if (items.length > 1) for (const f of use) if (f.pages.length > 1) { const r = Ask.divide(f, items, use.length === 1); if (r) runs.set(f.id, r); }
+      const whole = use.filter((f) => !runs.has(f.id)), m = Ask.match(items, whole.map((f) => ({ id: f.id, name: f.name, text: f.text || '' })));
+      const loose = [...runs].flatMap(([id, r]) => r.filter((x) => x.item === undefined).map((x) => ({ id, x }))), gaps = items.map((_, i) => i).filter((i) => !m.items[i].length && ![...runs.values()].some((r) => r.some((x) => x.item === i)));
+      if (loose.length === 1 && gaps.length === 1) loose[0].x.item = gaps[0];         // one stretch of pages, one gap
       items.forEach((it, i) => {
-        const list = byName(m.items[i]).sort((a, b) => natural(a.name, b.name));
-        job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages: list.flatMap(pagesOf) });
+        const list = byName(m.items[i]).sort((a, b) => natural(a.name, b.name)), pages = list.flatMap((f) => pagesOf(f));
+        for (const [id, r] of runs) for (const x of r) if (x.item === i) pages.push(...pagesOf(files.find((f) => f.id === id), x.pages));
+        job.sections.push({ id: `s${serial++}`, title: it.label, item: i, pages });
       });
+      for (const [id, r] of runs) {
+        const f = files.find((x) => x.id === id), say = r.filter((x) => x.item !== undefined).map((x) => `${Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1)} as ${items[x.item].label}`);
+        said.unshift({ kind: 'split', file: id, says: `${f.name} holds several documents, so it has been divided: ${Core.listOf(say)}.` });
+        for (const x of r) if (x.item === undefined) {
+const many = x.pages.length > 1, where = Core.range(x.pages[0] + 1, x.pages[x.pages.length - 1] + 1);
+          said.push({ kind: 'spare', file: id, says: `P${where.slice(1)} of ${f.name} ${many ? 'match' : 'matches'} nothing they asked for, so ${many ? 'they are' : 'it is'} set aside.` });
+          pagesOf(f, x.pages).forEach((p) => job.aside.push({ ...p, why: 'spare' }));
+        }
+      }
       for (const f of byName(m.spare)) {
         said.push({ kind: 'spare', file: f.id, says: `${f.name} does not match anything they asked for, so it is set aside.` });
         pagesOf(f).forEach((p) => job.aside.push({ ...p, why: 'spare' }));
@@ -2823,9 +2985,11 @@ const Plan = (() => {
   }
 
   // Scale and position that fits a page onto the paper and leaves room for what is printed on it.
-  function placePage(facts, turn, marks, need) {
-    const k = turn / 90, w = turn % 180 ? facts.h : facts.w, h = turn % 180 ? facts.w : facts.h;
-    const clear = facts.clear.map((_, i) => facts.clear[(i - k + 4) % 4]);
+  function placePage(facts, turn, marks, need, crop) {
+    const k = turn / 90, fw = crop ? facts.w * (crop[2] - crop[0]) : facts.w, fh = crop ? facts.h * (crop[3] - crop[1]) : facts.h;
+    const w = turn % 180 ? fh : fw, h = turn % 180 ? fw : fh;
+    const cut = crop ? [crop[1] * facts.h, (1 - crop[2]) * facts.w, (1 - crop[3]) * facts.h, crop[0] * facts.w] : [0, 0, 0, 0];
+    const clear = facts.clear.map((_, i) => Math.max(0, facts.clear[(i - k + 4) % 4] - cut[(i - k + 4) % 4]));
     let W = w, H = h;
     if (marks.paper !== 'keep') { const [a, b] = PAPER[marks.paper]; if (w > h) { W = b; H = a; } else { W = a; H = b; } }
     let s = Math.min(W / w, H / h);
@@ -2838,7 +3002,7 @@ const Plan = (() => {
       y = need.bottom + (H - need.top - need.bottom - h * s) / 2;
     }
     const same = s === 1 && W === w && H === h;
-    return { size: [r2(W), r2(H)], place: same && !need.top && !need.bottom ? null : { scale: Core.round(s, 5), x: r2((W - w * s) / 2), y: r2(y) }, squeezed: tight };
+    return { size: [r2(W), r2(H)], place: same && !need.top && !need.bottom ? null : { scale: Core.round(s, 5), x: r2((W - w * s) / 2), y: r2(y) }, squeezed: Boolean(tight) };
   }
   const r2 = (v) => Core.round(v, 2);
 
@@ -2847,7 +3011,7 @@ const Plan = (() => {
       const [v, h] = pos.split('-');
       return { text: t, size: 9.5, x: h === 'left' ? 36 : h === 'right' ? r2(W - 36) : r2(W / 2), y: v === 'top' ? r2(H - 25) : 18, align: h };
     };
-    if (marks.numbers.on) out.push(at(marks.numbers.pos, text));
+    if (marks.numbers.on && text) out.push(at(marks.numbers.pos, text));
     if (header) out.push(at(marks.header.pos, header));
     return out;
   }
@@ -2863,32 +3027,47 @@ const Plan = (() => {
     const need = { top: 0, bottom: 0 };
     if (marks.numbers.on) need[marks.numbers.pos.startsWith('top') ? 'top' : 'bottom'] = BAND;
     if (header) need[marks.header.pos.startsWith('top') ? 'top' : 'bottom'] = BAND;
-    const mark = (size) => stamps(marks, size, numberText(marks, start + pages.length, total), header);
+    let short = '', inside = 0;                           // for numbering each document on its own
+    const mark = (size) => stamps(marks, size, marks.numbers.style === 'each' ? (inside ? `${short}${inside}` : '') : numberText(marks, start + pages.length, total), header);
     for (let i = 0; i < contentsPages; i++) pages.push({ kind: 'contents', section: null, size: paper.slice(), stamps: mark(paper), links: [] });
     const rows = [];
-    sections.forEach((s, i) => {
-      const first = pages.length;
-      if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, i + 1, s.title)], links: [] });
+    const all = job.sections.filter((s) => s.pages.length);
+    sections.forEach((s) => {
+      const i = all.indexOf(s), first = pages.length, tag = marks.labels.on ? labelText(marks, i) : '';
+      short = marks.labels.on ? letter(marks, i) : `${i + 1}.`; inside = 0;
+      if (titled) pages.push({ kind: 'title', section: s.id, size: paper.slice(), stamps: [...mark(paper), ...titleSheet(paper, tag || `${i + 1}`, s.title)], links: [] });
       for (const p of s.pages) {
+        inside++;
         if (p.file === null) { pages.push({ kind: 'blank', section: s.id, size: paper.slice(), stamps: mark(paper), links: [] }); continue; }
-        const at = placePage(factsOf(job, p), p.turn, marks, need);
-        pages.push({ kind: 'page', section: s.id, file: p.file, index: p.index, turn: p.turn, size: at.size, place: at.place, squeezed: at.squeezed, stamps: mark(at.size) });
+        const opens = pages.length === first + (titled ? 1 : 0), at = placePage(factsOf(job, p), p.turn, marks, opens && tag ? { ...need, top: BAND } : need, p.crop);
+        const page = { kind: 'page', section: s.id, file: p.file, index: p.index, turn: p.turn, size: at.size, place: at.place, squeezed: at.squeezed, stamps: mark(at.size) };
+        if (p.crop) page.crop = p.crop;
+        if (opens && tag) page.stamps.push(labelStamp(marks, at.size, tag));
+        pages.push(page);
       }
-      rows.push({ title: s.title, page: first, number: start + first });
-      outline.push({ title: s.title, page: first, files: [...new Set(s.pages.filter((p) => p.file).map((p) => p.file))] });
+      rows.push({ title: s.title, page: first, number: start + first, shown: marks.numbers.style === 'each' ? `${short}1` : `${start + first}`, mark: marks.labels.on ? letter(marks, i) : `${i + 1}` });
+      outline.push({ title: tag ? `${tag}: ${s.title}` : s.title, page: first, files: [...new Set(s.pages.filter((p) => p.file).map((p) => p.file))] });
     });
     if (wants) rows.forEach((row, i) => {
       const sheet = pages[Math.floor(i / rowsPerPage)], k = i % rowsPerPage, [W, H] = paper, y = r2(H - 138 - k * 24);
       if (!k) sheet.stamps.push({ text: i ? 'Contents, continued' : 'Contents', bold: true, size: 22, x: 64, y: r2(H - 92), align: 'left' });
-      sheet.stamps.push({ text: `${i + 1}`, size: 11, x: 64, y, align: 'left' }, { text: row.title, size: 11, x: 92, y, align: 'left', room: r2(W - 64 - 92 - 44) }, { text: `${row.number}`, bold: true, size: 11, x: r2(W - 64), y, align: 'right' }, { rule: r2(W - 128), x: 64, y: r2(y - 8) });
+      sheet.stamps.push({ text: row.mark, size: 11, x: 64, y, align: 'left' }, { text: row.title, size: 11, x: 92, y, align: 'left', room: r2(W - 64 - 92 - 44) }, { text: row.shown, bold: true, size: 11, x: r2(W - 64), y, align: 'right' }, { rule: r2(W - 128), x: 64, y: r2(y - 8) });
       sheet.links.push({ rect: [64, r2(y - 8), r2(W - 64), r2(y + 14)], to: row.page });
     });
     if (wants) outline.unshift({ title: 'Contents', page: 0, files: [] });
     return { pages, outline: marks.bookmarks ? outline : [], labels: start !== 1 ? [{ from: 0, style: 'D', start }] : [], rows, total };
   }
 
+  // "Appendix B" in a free top corner of the page a document opens on.
+  const letter = (marks, i) => (marks.labels.kind === 'A' ? (i > 25 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + (i % 26)) : `${i + 1}`);
+  const labelText = (marks, i) => `${marks.labels.word} ${letter(marks, i)}`.trim();
+  function labelStamp(marks, [W, H], text) {
+    const taken = [marks.numbers.on ? marks.numbers.pos : '', marks.header.on && marks.header.text.trim() ? marks.header.pos : ''], pos = ['top-right', 'top-left', 'top-centre'].find((p) => !taken.includes(p));
+    return { text, bold: true, size: 12, x: pos === 'top-left' ? 36 : pos === 'top-right' ? r2(W - 36) : r2(W / 2), y: r2(H - 26), align: pos.slice(4) };
+  }
+
   function titleSheet([W, H], n, title) {
-    return [{ text: `${n}`, size: 13, x: 64, y: r2(H / 2 + 46), align: 'left' }, { rule: r2(W - 128), x: 64, y: r2(H / 2 + 34), weight: 1.2, ink: true }, { text: title, bold: true, size: 26, x: 64, y: r2(H / 2), align: 'left', wrap: r2(W - 128) }];
+    return [{ text: n, size: 13, x: 64, y: r2(H / 2 + 46), align: 'left' }, { rule: r2(W - 128), x: 64, y: r2(H / 2 + 34), weight: 1.2, ink: true }, { text: title, bold: true, size: 26, x: 64, y: r2(H / 2), align: 'left', wrap: r2(W - 128) }];
   }
 
   // ---- the file name ---------------------------------------------------------------------------
@@ -2910,6 +3089,7 @@ const Plan = (() => {
     for (const m of pattern.matchAll(re)) {
       const inner = m[1] || m[2] || m[3], word = inner || m[4];
       const f = word ? fieldFor(word) : null;
+      if (!f && !inner && word && word.includes(' ')) { const [a, b] = word.split(' '); out.push(...nameParts(a), { text: ' ' }, ...nameParts(b)); continue; }
       if (f) out.push({ field: f[0], label: f[0] === 'id' ? sayLabel(word) : f[2], as: word }); else out.push({ text: inner || m[4] || m[5] || m[0] });
     }
     return out;
@@ -2964,15 +3144,17 @@ const Plan = (() => {
         put(r, odd ? 'broken' : 'met', odd ? `${odd} not ${r.value}` : `all ${r.value}`, odd ? `${Core.plural(odd, 'page is', 'pages are')} another size. Choose ${r.value} under Numbers to fit them.` : `Every page is ${r.value}.`, 'marks');
       } else if (r.kind === 'numbers') {
         const ok = r.value === marks.numbers.on, last = marks.numbers.start + total - 1;
-        put(r, ok ? 'met' : 'broken', r.value ? (ok ? `${marks.numbers.start} to ${last}` : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `Numbered ${marks.numbers.start} to ${last}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : 'Page numbers are switched the other way from what they asked.', 'marks');
-      } else if (r.kind === 'contents') put(r, marks.contents ? 'met' : 'broken', marks.contents ? 'page 1' : 'none', marks.contents ? 'A contents page comes first, and its lines are links.' : 'There is no contents page. Switch it on under Numbers.', 'marks');
+        put(r, ok ? 'met' : 'broken', r.value ? (ok ? `${marks.numbers.start} to ${last}` : 'not numbered') : ok ? 'none added' : 'numbered', ok ? (r.value ? `${marks.numbers.style === 'each' ? 'Each document is numbered on its own' : `Numbered ${marks.numbers.start} to ${last}`}, ${marks.numbers.pos.replace('-', ' ')}.` : 'No page numbers have been added.') : 'Page numbers are switched the other way from what they asked.', 'marks');
+      } else if (r.kind === 'labels') { const n = job.sections.filter(pagesIn).length; put(r, marks.labels.on ? 'met' : 'broken', marks.labels.on ? (n > 1 ? `${labelText(marks, 0)} to ${letter(marks, n - 1)}` : labelText(marks, 0)) : 'not labelled', marks.labels.on ? `Each document opens with its label, starting with ${labelText(marks, 0)}.` : 'Labels are switched off under Numbers.', 'marks'); }
+      else if (r.kind === 'itempages') { const s = job.sections.find((x) => x.item === r.item), n = s ? s.pages.length : 0, ok = n <= r.value; put(r, ok ? 'met' : 'broken', Core.plural(n, 'page'), ok ? `${job.items[r.item].label} is ${Core.plural(n, 'page')}.` : `${job.items[r.item].label} is ${n} pages and they will take ${r.value}.`, 'pages'); }
+      else if (r.kind === 'contents') put(r, marks.contents ? 'met' : 'broken', marks.contents ? 'page 1' : 'none', marks.contents ? 'A contents page comes first, and its lines are links.' : 'There is no contents page. Switch it on under Numbers.', 'marks');
       else if (r.kind === 'bookmarks') put(r, marks.bookmarks ? 'met' : 'broken', marks.bookmarks ? Core.plural(job.sections.filter(pagesIn).length, 'bookmark') : 'none', marks.bookmarks ? 'Each document has a bookmark.' : 'Bookmarks are switched off.', 'marks');
       else if (r.kind === 'titles') put(r, marks.titles ? 'met' : 'broken', marks.titles ? 'added' : 'none', marks.titles ? 'A title sheet comes before each document.' : 'Title sheets are switched off.', 'marks');
       else if (r.kind === 'header') { const ok = marks.header.on && marks.header.text.trim(); put(r, ok ? 'met' : 'broken', ok ? marks.header.text.trim() : 'fill it in', ok ? `"${marks.header.text.trim()}" is printed on every page.` : `Type your ${r.value} under Numbers and it goes on every page.`, 'marks'); }
       else if (r.kind === 'anonymous') {
         const hits = result.nameHits;
         if (hits === null) put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give');
-        else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on page ${Core.listOf(hits.map(String))}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
+        else put(r, hits.length ? 'broken' : result.unread ? 'you' : 'met', hits.length ? `on ${Core.plural(hits.length, 'page')}` : result.unread ? 'check scans' : 'not found', hits.length ? `Your name is on ${hits.length === 1 ? 'page' : 'pages'} ${Core.listOf(hits.map(String))}.` : result.unread ? `Your name is not in any text it can read, but ${Core.plural(result.unread, 'page is a picture', 'pages are pictures')}, so look at those yourself.` : 'Your name is not on any page or in the file\'s details.', 'pages');
       } else if (r.kind === 'open') put(r, 'met', 'no password', 'The finished file opens without a password.', 'give');
       else if (r.kind === 'grey') put(r, result.grey ? 'met' : 'you', result.grey ? 'no colour' : 'has colour', result.grey ? 'Every picture is stored in greys.' : 'Some pages still have colour in them. Choose greys under Size.', 'size');
       else if (r.kind === 'colour') put(r, result.mono ? 'broken' : 'met', result.mono ? 'black and white' : 'colour kept', result.mono ? 'Scans are being made black and white. Switch that off under Size.' : 'Pages scanned in colour stay in colour.', 'size');
@@ -3017,7 +3199,7 @@ const Plan = (() => {
     return out;
   }
 
-  return { start, sort, layout, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
+  return { start, sort, layout, letter, labelText, checks, fileName, nameParts, safeName, parts, placePage, titleOf, factsOf, PAPER, KINDS, natural };
 })();
 
 // Bringing files in: work out what each one really is (whatever its name says), turn photos, scans
@@ -3029,7 +3211,7 @@ const BringIn = (() => {
   function kindOf(b, name = '') {
     const ext = (/\.([a-z0-9]{1,6})$/i.exec(name) || [])[1] || '';
     if (!b.length) return { kind: 'empty' };
-    if (Core.indexOf(b, '%PDF-', 0, Math.min(b.length, 4096)) >= 0) return { kind: 'pdf' };
+    if (!starts(b, 'PK\x03\x04') && Core.indexOf(b, '%PDF-', 0, Math.min(b.length, 4096)) >= 0) return { kind: 'pdf' };
     if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { kind: 'jpeg' };
     if (starts(b, '\x89PNG')) return { kind: 'png' };
     if (starts(b, 'GIF8') || starts(b, 'BM') || (starts(b, 'RIFF') && starts(b, 'WEBP', 8))) return { kind: 'image', label: starts(b, 'GIF8') ? 'GIF' : starts(b, 'BM') ? 'BMP' : 'WebP' };
@@ -3209,11 +3391,16 @@ const BringIn = (() => {
       const w = get(256, 0), h = get(257, 0), bits = get(258, 1), comp = get(259, 1), photo = get(262, 0), spp = get(277, 1), rps = Math.min(h, get(278, h));
       const offs = tags.get(273), lens = tags.get(279);
       if (!w || !h || !offs || !lens || get(284, 1) !== 1 || (bits !== 1 && bits !== 8) || ![1, 3, 4].includes(spp)) { skipped.push(pages.length + skipped.length + 1); ifd = u32(ifd + 2 + n * 12); continue; }
-      const strips = offs.map((o, i) => {
+      const rows = [];                                    // strips that can simply be joined up
+      let strips = offs.map((o, i) => {
         let raw = b.subarray(o, o + lens[i]);
         const y = i * rps, sh = Math.min(rps, h - y), row = (w * spp * bits + 7) >> 3;
         if (get(266, 1) === 2) raw = raw.map((x) => { let r = 0; for (let k = 0; k < 8; k++) r |= ((x >> k) & 1) << (7 - k); return r; });
         const d = imageDict(w, sh, spp, bits);
+        if (comp === 4 && offs.length > 1) {              // join the strips, or their edges show as faint seams
+          const s = Pictures.decodeG4(raw, w, sh);
+          if (s.rows === sh) { rows.push(s.bits); return { fax: true, y, h: sh }; }
+        }
         if (comp === 4 || comp === 3 || comp === 2) {
           d.set('Filter', N('CCITTFaxDecode'));
           d.set('DecodeParms', new Map([['K', comp === 4 ? -1 : comp === 3 && get(292, 0) & 1 ? 1 : 0], ['Columns', w], ['Rows', sh], ['BlackIs1', photo === 1], ...(comp === 2 ? [['EncodedByteAlign', true]] : [])]));
@@ -3234,10 +3421,19 @@ const BringIn = (() => {
           for (let c = 0; c < k; c++) for (let j = 0; j < 3; j++) pal[c * 3 + j] = map[j * k + c] >> 8;
           d.set('ColorSpace', [N('Indexed'), N('DeviceRGB'), k - 1, new Str(Core.str(pal))]);
         }
-        d.set('Filter', N('FlateDecode'));
-        return { ref: out.add(new Stream(d, deflate(data, 7))), y, h: sh };
+        rows.push(data);
+        return { dict: d, y, h: sh };
       });
-      if (strips.some((s) => !s)) skipped.push(pages.length + skipped.length + 1);
+      if (rows.length === strips.length && strips[0].fax) {
+        const d = Engine.faxDict(w, h);
+        d.get('DecodeParms').set('BlackIs1', photo === 1);
+        strips = [{ ref: out.add(new Stream(d, Pictures.encodeG4({ w, h, row: (w + 7) >> 3, bits: Core.concat(rows) }))), y: 0, h }];
+      } else if (rows.length === strips.length) {
+        const [{ dict }] = strips;
+        dict.set('Height', h); dict.set('Filter', N('FlateDecode'));
+        strips = [{ ref: out.add(new Stream(dict, deflate(Core.concat(rows), 7))), y: 0, h }];
+      }
+      if (strips.some((s) => !s || !s.ref)) skipped.push(pages.length + skipped.length + 1);
       else {
         const per = get(296, 2) === 3 ? 2.54 : 1;
         pages.push(sheet(out, strips, w, h, get(274, 1), Math.round(get(282, 0) * per)));
@@ -3267,7 +3463,7 @@ const Shrink = (() => {
   // pictures: [{ sizes: [bytes at level 0..7], area, keep }]; room: bytes they may take together.
   function choose(pictures, room) {
     const top = LEVELS.length - 1, best = pictures.map((p) => cheapest(p.sizes));
-    const at = (i, level) => best[i][Math.min(level, pictures[i].keep ? GENTLE : top)];
+    const at = (i, level) => best[i][Math.min(level, pictures[i].keep ? GENTLE : top, best[i].length - 1)];
     const sum = (level) => pictures.reduce((n, p, i) => n + p.sizes[at(i, level)], 0);
     let level = 0;
     while (level < top && sum(level) > room) level++;
@@ -3452,13 +3648,14 @@ class Engine {
         rec.form = true;
       }
       this.docs.set(id, doc);
+      rec.outline = sourceOutline(doc).map(({ title, page }) => ({ title, page }));
       const list = doc.pages();
       let comments = 0;
       for (let i = 0; i < list.length; i++) {
         const pg = list[i], look = Look.page(doc, pg);
         this.looks.set(`${id}/${i}`, look);
         const w = Core.round((pg.rotate % 180 ? pg.box[3] - pg.box[1] : pg.box[2] - pg.box[0]) * pg.unit, 2), h = Core.round((pg.rotate % 180 ? pg.box[2] - pg.box[0] : pg.box[3] - pg.box[1]) * pg.unit, 2);
-        const big = look.images.slice().sort((a, b) => b.cover - a.cover)[0], scan = Boolean(big && big.cover > 0.5 && look.text < 40);
+        const big = look.images.slice().sort((a, b) => b.cover - a.cover)[0], strips = look.images.reduce((n, x) => n + x.cover, 0) > 0.5, scan = Boolean(big && (big.cover > 0.5 || strips) && look.text < 40);
         const annots = [].concat(doc.get(pg.dict.get('Annots')) || []).map((a) => doc.get(a)).filter((a) => a instanceof Map);
         const kinds = annots.map((a) => { const s = doc.get(a.get('Subtype')); return s instanceof Name ? s.name : ''; });
         const marks = kinds.filter((k) => k && !['Link', 'Widget', 'Popup'].includes(k)).length;
@@ -3467,7 +3664,7 @@ class Engine {
         if (!look.text && !look.hiddenText && !look.paints && !look.images.length && !kinds.length) facts.blank = true;
         if (scan) {
           facts.dpi = Math.round(big.dpi);
-          const grey = await this.greyOf(doc, big, pg.rotate);
+          const grey = big.cover > 0.5 ? await this.greyOf(doc, big, pg.rotate) : null;   // a scan in strips is judged whole, once drawn
           if (grey) Engine.judge(facts, grey, look); else facts.ask = true;        // the page will be drawn and judged then
         }
         rec.pages.push(facts);
@@ -3488,10 +3685,12 @@ class Engine {
 
   static judge(facts, grey, look = { hiddenText: 0 }) {   // blank? lying on its side?
     const found = Look.ink(grey);
+    if (found.box) facts.ink = found.box;
     if (Look.isBlankInk(found) && !(look.hiddenText > 20)) { facts.blank = true; return facts; }
+    if (!facts.turn && Look.isSpread(grey, found)) facts.spread = true;
     if (look.hiddenText > 40 || facts.turn) return facts; // the hidden text of a searchable scan already says
     const t = Look.scanTurn(grey, found);
-    if (t.turn) { facts.turn = t.turn; facts.sure = t.sure; }
+    if (t.turn) { facts.turn = t.turn; facts.sure = t.sure; delete facts.spread; }
     return facts;
   }
 
@@ -3514,8 +3713,13 @@ class Engine {
   }
 
   async pixels(doc, stream) {
-    const { data, codec } = doc.open(stream);
+    const { data, codec, parms } = doc.open(stream);
     if (!codec) return Pictures.unpackRaw(doc, stream, data);
+    if (codec === 'CCITTFaxDecode' && (parms.get('K') || 0) < 0) {
+      const w = parms.get('Columns') || 1728, h = doc.get(stream.dict.get('Height')), g = Pictures.decodeG4(data, w, h), grey = new Uint8Array(w * h), ink = parms.get('BlackIs1') ? 255 : 0;
+      for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++) grey[o++] = g.bits[y * g.row + (x >> 3)] & (128 >> (x & 7)) ? ink : 255 - ink;
+      return { w, h, n: 1, data: grey };
+    }
     if (codec !== 'DCTDecode') return null;
     const info = Pictures.jpegInfo(data);
     if (!info || info.n === 4 || info.w * info.h > 120e6) return null;
@@ -3534,7 +3738,7 @@ class Engine {
     const key = `${fileId}/${pic.num}/${Math.round(pic.dpi)}/${want.grey ? 'g' : ''}${want.mono ? 'm' : ''}${want.colour ? 'c' : ''}`;
     if (this.ladders.has(key)) return this.ladders.get(key);
     const doc = this.docs.get(fileId), { stream } = pic, raw = stream.raw, d = stream.dict, steps = [{ raw, dict: null, dpi: pic.dpi }];
-    const out = { steps, grey: false, text: false };
+    const out = { steps, grey: doc.get(d.get('BitsPerComponent')) === 1, text: false };
     this.ladders.set(key, out);
     const plainDecode = () => { const a = doc.get(d.get('Decode')); return !Array.isArray(a) || a.every((v, i) => doc.get(v) === i % 2); };
     const { data, codec } = doc.open(stream);
@@ -3547,7 +3751,7 @@ class Engine {
       }
       return out;
     }
-    if (raw.length < 5000 || d.has('Mask') || !plainDecode() || (codec && codec !== 'DCTDecode')) return out;
+    if ((raw.length < 5000 && !want.grey) || d.has('Mask') || !plainDecode() || (codec && codec !== 'DCTDecode')) return out;
     const img = await this.pixels(doc, stream);
     if (!img || (codec && cs && cs.palette) || (codec && !cs)) return out;
     const colour = img.n > 1 && (want.colour || Pictures.hasColour(img)) && !want.grey, extra = d.has('SMask') ? [['SMask', d.get('SMask')]] : [];
@@ -3558,6 +3762,12 @@ class Engine {
       steps.push({ raw: Pictures.encodeG4(Pictures.threshold(g)), dict: Engine.faxDict(g.w, g.h), dpi: pic.dpi * k });
       out.text = true;
       return out;
+    }
+    if (want.grey && img.n > 1) {                        // colour has to go even when nothing else does
+      const whole = Pictures.resize(img, pic.w, pic.h, true), dict = BringIn.imageDict(pic.w, pic.h, 1);
+      dict.set('Filter', N('DCTDecode'));
+      for (const [k, v] of extra) dict.set(k, v);
+      steps[0] = { raw: Pictures.encodeJpeg(whole, 88, pic.dpi), dict, dpi: pic.dpi };
     }
     let prev = null;
     for (let l = 1; l < Shrink.LEVELS.length; l++) {
@@ -3603,14 +3813,16 @@ class Engine {
     out.mergeTwins();
     let bytes = out.finish(root, info);
     const plain = bytes.length, limit = size.limit || 0, want = { grey: Boolean(size.grey), mono: Boolean(size.mono), colour: Boolean(size.colour) };
-    let picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
+    let colourLeft = 0, picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
     const must = size.mode === 'small' || want.grey || want.mono || (size.mode === 'limit' && !fits);
     if (must && list.length) {
       const room = (total) => total - (plain - before) - Math.round(total * 0.004);
       steps = [];
       for (let i = 0; i < list.length; i++) {
         if (this.progress) await this.progress({ step: 'shrink', done: i, of: list.length });
-        steps.push((await this.ladder(list[i].file, list[i], want)).steps);
+        const l = await this.ladder(list[i].file, list[i], want);
+        steps.push(l.steps);
+        if (!l.grey) colourLeft++;
       }
       const inputs = list.map((p, i) => ({ sizes: steps[i].map((s) => s.raw.length), area: p.area, keep: [...p.sections].some((s) => size.keep.includes(s)) }));
       let total = size.mode === 'small' || !limit ? 0 : limit;
@@ -3651,7 +3863,7 @@ class Engine {
     return {
       bytes,
       report: {
-        bytes: bytes.length, plain, fits, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return p.rotate % 180 ? [Core.round(h, 1), Core.round(w, 1)] : [Core.round(w, 1), Core.round(h, 1)]; }),
+        bytes: bytes.length, plain, fits, colourLeft, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return (p.rotate % 180 ? [h, w] : [w, h]).map((v) => Core.round(v * p.unit, 1)); }),
         sections: Object.fromEntries([...sections].map(([k, v]) => [k, { before: Math.round(v.before), after: Math.round(v.after) }])), weights: weights.map(Math.round), pictures: shown,
         dpi: scans.length ? Math.min(...scans.map((p) => p.dpi)) : 0, changed: shown.filter((p) => p.after !== p.before).length, found, layout: lay.pages.map((p) => ({ kind: p.kind, section: p.section, file: p.file, index: p.index, turn: p.turn })),
       },

@@ -96,6 +96,37 @@ class Pages(Case):
             self.assertEqual([w.strip() for w in reader.pages[0].extract_text().split('\n') if w.strip()], words)
             self.assertNotIn('/Annots', reader.pages[0])
 
+    def test_answers_nobody_drew_are_drawn(self):
+        def fields(out, pages):
+            group = out.add({'/FT': '/Tx', '/T': b'who', '/V': b'Tereza'})
+            pages[0]['/Annots'] = [{'/Type': '/Annot', '/Subtype': '/Widget', '/Rect': [72, 600, 300, 620], '/Parent': group},
+                                   {'/Type': '/Annot', '/Subtype': '/Widget', '/FT': '/Tx', '/V': b'two\nlines', '/Rect': [72, 500, 300, 590]}]
+        for ask in ('', 'numbered'):
+            reader, _, _ = self.built(ask, ('form.pdf', typed(['A form'], extra=fields)))
+            self.assertEqual([w.strip() for w in reader.pages[0].extract_text().split('\n') if w.strip()][:4], ['A form', 'Tereza', 'two', 'lines'])
+
+    def test_cut_pages(self):
+        def turned(out, pages):
+            pages[1]['/Rotate'] = 90
+        halves = ([0, 0, 1, 0.5], [0, 0.5, 1, 1])
+
+        def cut(job):
+            job['sections'][0]['pages'] = [{**p, 'crop': c} for p in job['sections'][0]['pages'] for c in halves]
+        for ask, boxes in (('', [[0, 420.95, 595.28, 841.89], [0, 0, 595.28, 420.945], [0, 0, 297.64, 841.89], [297.64, 0, 595.28, 841.89]]), ('numbered', None)):
+            reader, report, _ = self.built(ask, ('a.pdf', typed(['Top'], ['Side'], extra=turned)), tweak=cut)
+            self.assertEqual([[round(v) for v in size] for size in report['sizes']], [[595, 421]] * 2 + [[842, 298]] * 2)
+            for page, box in zip(reader.pages, boxes or []):
+                for a, b in zip(page.mediabox, box):
+                    self.assertAlmostEqual(float(a), b, places=2)
+
+    def test_labels_and_each_numbered_on_its_own(self):
+        reader, _, _ = self.built('Label each exhibit and number the pages, with a contents page', ('one.pdf', typed(['One'], ['Two'])), ('two.pdf', typed(['Three'])), tweak=lambda job: job['marks']['numbers'].update(style='each'))
+        words = [p.extract_text() for p in reader.pages]
+        self.assertIn('Exhibit 1', words[1])
+        self.assertNotIn('Exhibit', words[2])
+        self.assertEqual([last_line(p) for p in reader.pages][2], '12')
+        self.assertEqual([o.title for o in reader.outline], ['Contents', 'Exhibit 1: One', 'Exhibit 2: Two'])
+
     def test_the_same_thing_twice_is_stored_once(self):
         letterhead = scanned(photo())
         once, twice = (len(self.packed(*[(f'{i}.pdf', letterhead + b'\n%' + str(i).encode()) for i in range(n)])) for n in (1, 2))

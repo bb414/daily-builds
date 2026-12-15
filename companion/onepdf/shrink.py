@@ -4,6 +4,7 @@ quality back where the most paper will show it. The choosing follows src/model/1
 the pictures themselves are read, resized and written by Pillow.
 """
 import struct
+import warnings
 import zlib
 from io import BytesIO
 
@@ -69,8 +70,9 @@ def target(w, h, dpi, level):
 
 # ---- pictures already inside a PDF ---------------------------------------------------------------
 
-Image.MAX_IMAGE_PIXELS = None                               # big scans are normal here; MOST_PIXELS is the real limit
-MOST_PIXELS = 120e6
+MOST_PIXELS = 120_000_000
+Image.MAX_IMAGE_PIXELS = MOST_PIXELS // 2                   # Pillow warns at this many and refuses twice as many
+warnings.simplefilter('ignore', Image.DecompressionBombWarning)
 PICTURE_CODECS = ('/DCTDecode', '/JPXDecode', '/CCITTFaxDecode', '/JBIG2Decode')
 SHORT_NAMES = {'/DCT': '/DCTDecode', '/CCF': '/CCITTFaxDecode', '/Fl': '/FlateDecode'}
 
@@ -169,33 +171,32 @@ class Picture:
 
 
 def ladder(pic, dpi, want):
-    """Every strength of one picture: [{raw, dict, dpi}], the first being the picture as it is.
-
-    want: {grey, mono, colour}. A dict of None means "keep the one it has".
+    """Every strength of one picture, [{raw, dict, dpi}], the first being the picture as it is, and
+    whether it is free of colour. want: {grey, mono, colour}. A dict of None means "keep the one it has".
     """
-    steps = [{'raw': pic.raw, 'dict': None, 'dpi': dpi}]
+    steps, plain = [{'raw': pic.raw, 'dict': None, 'dpi': dpi}], pic.bits == 1 or pic.space == (1, None)
     if pic.stencil:
-        return steps
+        return steps, plain
     if not pic.codec and pic.bits == 1 and pic.space == (1, None) and pic.plain and not pic.soft:
         im = pic.open()                                     # already black and white: fax coding loses nothing
         if im:
             raw, d = fax(im)
             if len(raw) < len(pic.raw):
                 steps[0] = {'raw': raw, 'dict': d, 'dpi': dpi}
-        return steps
+        return steps, plain
     inks = pic.space == (4, None)
     if len(pic.raw) < 5000 or pic.masked or not (pic.plain or inks) or pic.codec == '/CCITTFaxDecode' or (pic.codec == '/DCTDecode' and (not pic.space or pic.space[1])):
-        return steps
+        return steps, plain
     im = pic.open()
     if not im:
-        return steps
+        return steps, plain
     colour = im.mode == 'RGB' and (want['colour'] or has_colour(im)) and not want['grey']
     tinted, im = not is_grey(im), im if colour else im.convert('L')
     if want['mono'] and not colour and not pic.soft and looks_like_text(im):
         k = min(1, 300 / dpi)
         small = im.resize((max(1, half_up(pic.w * k)), max(1, half_up(pic.h * k))), Image.BOX)
         raw, d = fax(threshold(small))
-        return [{'raw': raw, 'dict': d, 'dpi': dpi * k}]
+        return [{'raw': raw, 'dict': d, 'dpi': dpi * k}], True
 
     def step(w, h, quality):
         shown, out = dpi * w / pic.w, BytesIO()
@@ -203,8 +204,8 @@ def ladder(pic, dpi, want):
         small.save(out, 'JPEG', quality=quality, optimize=True, subsampling=2, dpi=(half_up(shown),) * 2)
         return {'raw': out.getvalue(), 'dict': {**image_dict(w, h, 3 if colour else 1), '/Filter': '/DCTDecode'}, 'dpi': shown}
     if tinted and want['grey']:                             # no colour may stay, even where nothing needs shrinking
-        steps[0] = step(pic.w, pic.h, 90)
-    return steps + [step(*target(pic.w, pic.h, dpi, level), LEVELS[level][1]) for level in range(1, len(LEVELS))]
+        steps[0] = step(pic.w, pic.h, 88)
+    return steps + [step(*target(pic.w, pic.h, dpi, level), LEVELS[level][1]) for level in range(1, len(LEVELS))], not colour
 
 
 def image_dict(w, h, channels, bits=8):

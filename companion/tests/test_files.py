@@ -5,9 +5,10 @@ from unittest import mock
 
 from helpers import SAMPLES, Case, photo, saved, scanned, typed, writing
 from PIL import Image
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfWriter
 
 from onepdf import files
+from onepdf.build import Stream
 
 AWKWARD = SAMPLES / 'awkward'
 
@@ -72,6 +73,29 @@ class Scans(Case):
             rec, _ = self.opened('scan.pdf', scanned(page.rotate(turned, expand=True)))
             self.assertEqual((rec['pages'][0]['turn'], rec['pages'][0]['blank']), (back, False))
 
+    def test_two_book_pages_side_by_side(self):
+        sheet = Image.new('L', (2480, 1754), 250)
+        for x in (0, 1240):
+            sheet.paste(writing(), (x, 0))
+        rec, _ = self.opened('book.pdf', scanned(sheet))
+        self.assertTrue(rec['pages'][0]['spread'])
+        self.assertNotIn('spread', self.opened('scan.pdf', scanned(writing()))[0]['pages'][0])
+
+    def test_a_page_cut_into_strips_is_judged_whole(self):
+        def strips(out, pages):
+            page, show, shown = writing().rotate(90, expand=True), '', {}
+            for k in range(8):
+                part = page.crop((0, page.height * k // 8, page.width, page.height * (k + 1) // 8))
+                shown[f'/S{k}'] = out.add(Stream({**files.image_dict(part.width, part.height, 1), '/Filter': '/DCTDecode'}, saved(part, 'JPEG')))
+                show += f'q 842 0 0 {595 / 8} 0 {595 * (7 - k) / 8} cm /S{k} Do Q\n'
+            pages[0].update({'/MediaBox': [0, 0, 842, 595], '/Resources': {'/XObject': shown}, '/Contents': out.add(Stream({}, show.encode()))})
+        rec, _ = self.opened('strips.pdf', typed([], extra=strips))
+        self.assertEqual((rec['pages'][0]['scan'], rec['pages'][0]['turn'], rec['pages'][0]['blank']), (True, 90, False))
+
+    def test_where_the_ink_is(self):
+        x0, y0, x1, y1 = self.opened('scan.pdf', scanned(writing()))[0]['pages'][0]['ink']
+        self.assertTrue(0.05 < x0 < 0.1 and 0.03 < y0 < 0.1 and 0.6 < x1 < 1 and 0.8 < y1 < 0.95)
+
     def test_blank_sheets(self):
         grain = Image.effect_noise((1240, 1754), 6).point(lambda v: min(255, v + 110))
         rec, _ = self.opened('scan.pdf', scanned(writing(), grain))
@@ -118,6 +142,11 @@ class Damage(Case):
         rec, _ = self.opened('a.pdf', data)
         self.assertEqual((rec['text'], len(rec['notes'])), ('Still here', 1))
 
+    def test_a_wild_object_number_costs_nothing(self):
+        data = (AWKWARD / 'Receipts download cut short.pdf').read_bytes()
+        rec, _ = self.opened('cut.pdf', data + b'\n99999999 0 obj\n<<>>\nendobj\n')
+        self.assertEqual(len(rec['pages']), 3)
+
     def test_nothing_crashes_on_shortened_files(self):
         for data in (typed(['One'], ['Two']), saved(writing(300, 400), 'PNG'), (AWKWARD / 'Office scanner claim.tif').read_bytes()):
             for part in range(0, len(data), max(1, len(data) // 25)):
@@ -155,17 +184,6 @@ class Documents(Case):
     def test_made_pages_are_sound(self):
         for data in (files.text_pdf('Hello'), files.jpeg_pdf(saved(photo(), 'JPEG')), files.picture_pdf(saved(photo(), 'PNG'))):
             self.assertEqual(len(self.sound(data).pages), 1)
-
-    def test_a_box_filled_in_without_a_picture_of_it_is_mentioned(self):
-        def fields(out, pages):
-            pages[0]['/Annots'] = [out.add({'/Type': '/Annot', '/Subtype': '/Widget', '/FT': '/Tx', '/T': b'name', '/V': b'Tereza', '/Rect': [72, 600, 300, 620]})]
-        w = PdfWriter(io.BytesIO(typed(['A form'], extra=fields)))
-        w.root_object[files.NameObject('/AcroForm')] = files.DictionaryObject({files.NameObject('/Fields'): w.pages[0]['/Annots']})
-        b = io.BytesIO()
-        w.write(b)
-        rec, _ = self.opened('form.pdf', b.getvalue())
-        self.assertIn('1 filled-in box in this form', rec['notes'][0])
-        self.assertEqual(len(PdfReader(b).pages), 1)
 
 
 if __name__ == '__main__':

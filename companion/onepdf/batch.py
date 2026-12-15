@@ -26,7 +26,7 @@ class Person:
 
     @property
     def name(self):
-        return ' '.join(v for v in (self.fields.get('firstname'), self.fields.get('surname')) if v) or self.folder
+        return plan.full_name(self.fields) or self.folder
 
     @property
     def problems(self):
@@ -97,17 +97,16 @@ def bare(text):                                             # "Malinová, Tereza
 def belongs(person, folder):
     """Does this row describe this folder? 3 for sure, 2 by full name, 1 by number, 0 no."""
     words, f = bare(folder), person['fields']
-    full = bare(f'{f.get("firstname", "")} {f.get("surname", "")}')
     if person['folder'] and bare(person['folder']) == words:
         return 3
-    if f.get('firstname') and f.get('surname') and full <= words:
+    if f.get('firstname') and f.get('surname') and bare(plan.full_name(f)) <= words:
         return 2
     return 1 if f.get('id') and bare(f['id']) <= words else 0
 
 
 def filled(folder, known):
     """What the list says about somebody, with the gaps filled from the name of their folder."""
-    guess, names = packing.split_name(folder), bare(f'{known.get("firstname", "")} {known.get("surname", "")}')
+    guess, names = packing.split_name(folder), bare(plan.full_name(known))
     if names:                                               # "Okoro Ada" with surname Okoro leaves Ada
         rest = ' '.join(w for w in re.findall(r"[^\W\d_][^\W_]*(?:['’-]\w+)*", folder) if not bare(w) <= names)
         guess.update(surname=rest, firstname=rest)
@@ -124,7 +123,7 @@ def line_up(folders, people):
     out = [Person(f, filled(f, people[row_of[f]]['fields']), people[row_of[f]]['email']) if f in row_of else Person(f, packing.split_name(f)) for f in folders]
     for i, p in enumerate(people):
         if i not in row_of.values():
-            out.append(Person(p['folder'] or f'{p["fields"].get("firstname", "")} {p["fields"].get("surname", "")}'.strip(), p['fields'], p['email']))
+            out.append(Person(p['folder'] or plan.full_name(p['fields']), p['fields'], p['email']))
     return out
 
 

@@ -97,6 +97,11 @@ def page_range(a, b):
     return f'page {a}' if a == b else f'pages {a} and {b}' if b == a + 1 else f'pages {a} to {b}'
 
 
+def pages_named(numbers):
+    """"page 3" or "pages 2, 3 and 7"."""
+    return f'{"page" if len(numbers) == 1 else "pages"} {list_of(map(str, numbers))}'
+
+
 def list_of(words):
     words = list(words)
     return ''.join(words) if len(words) < 2 else f'{", ".join(words[:-1])} and {words[-1]}'

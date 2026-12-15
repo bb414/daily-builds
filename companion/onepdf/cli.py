@@ -61,11 +61,19 @@ def tweak_from(args):
     """The choices made on the command line, applied on top of what the request asked for."""
     def tweak(job):
         marks, size = job['marks'], job['size']
+        if args.whole:
+            job['whole'] = True
+            plan.sort(job)
+        if args.halve:
+            halve(job)
         for key in ('contents', 'titles', 'bookmarks', 'paper'):
             if getattr(args, key) is not None:
                 marks[key] = getattr(args, key)
         chosen = {k: v for k, v in (('on', args.numbers), ('pos', args.numbers_at), ('style', args.number_style), ('start', args.start)) if v is not None}
         marks['numbers'].update({'on': True, **chosen} if chosen else {})
+        if args.labels:                                     # "Exhibit" counts 1, 2, 3 and "Appendix" goes A, B, C, unless told otherwise
+            word, _, kind = args.labels.strip().rpartition(' ') if args.labels.strip()[-2:] in (' A', ' 1') else (args.labels.strip(), '', '')
+            marks['labels'] = {'on': True, 'word': word, 'kind': kind or ('A' if word[:3].lower() in ('app', 'ann') else '1')}
         if args.header is not None:
             marks['header'].update(on=bool(args.header.strip()), text=args.header)
         if marks['header']['on'] and marks['numbers']['on'] and marks['header']['pos'] == marks['numbers']['pos']:
@@ -75,6 +83,12 @@ def tweak_from(args):
         job['split'] = {'documents': 'sections', None: job['split']}.get(args.split, args.split)
         job['name'] = re.sub(r'\.pdf$', '', args.name, flags=re.I) if args.name else job['name']
     return tweak
+
+
+def halve(job):
+    """Cut every page that looks like two book pages side by side down the middle."""
+    for s in job['sections']:
+        s['pages'] = [{**p, **({'crop': cut} if cut else {})} for p in s['pages'] for cut in (([0, 0, 0.5, 1], [0.5, 0, 1, 1]) if plan.facts_of(job, p).get('spread') else (None,))]
 
 
 # ---- make ----------------------------------------------------------------------------------------
@@ -90,7 +104,7 @@ def show_pack(made, saved):
     if job['said']:
         say('\nSorted out for you')
         for s in job['said']:
-            say(f'  {s["says"]}')
+            say(f'  {pack.here(s["says"])}')
     notes = [(r['name'], n) for r in made.records if not r.get('problem') for n in r['notes']]
     notes += [(r['name'], 'This is a pack made earlier by this tool. Take it out of the folder if it should not go in again.') for r in made.records if r.get('ours')]
     if notes:
@@ -104,8 +118,8 @@ def show_pack(made, saved):
     if made.checks:
         say('\nWhat they asked, and what they get')
         show_checks(made.checks)
-    for line in filter(None, (pack.shrunk(made), pack.advice(made))):
-        say(f'\n{line}')
+    if pack.about_size(made):
+        say(f'\n{pack.about_size(made)}')
     for path, f in zip(saved, made.result.get('files', [])):
         say(f'\nSaved {path}\n{plural(f["pages"], "page")}, {say_size(f["bytes"])}.{" " + made.proof if path == saved[-1] else ""}')
 
@@ -287,7 +301,8 @@ SAID = {
     'pages': lambda r: f'No more than {plural(r["value"], "page")}.', 'paper': lambda r: f'Every page {r["value"]}.', 'contents': lambda r: 'A contents page at the front.', 'bookmarks': lambda r: 'A bookmark for each document.',
     'numbers': lambda r: f'Page numbers{", " + r["corner"].replace("-", " ") if r["corner"] else ""}{", written 1 of 10" if r["style"] else ""}.' if r['value'] else 'No page numbers.', 'titles': lambda r: 'A title sheet before each document.',
     'header': lambda r: f'The {r["value"]} on every page.', 'anonymous': lambda r: 'No name anywhere in it.', 'open': lambda r: 'No password.', 'grey': lambda r: 'No colour.', 'colour': lambda r: 'Colour kept.', 'dpi': lambda r: f'Scans of at least {r["value"]} dpi.',
-    'pdfa': lambda r: 'PDF/A, an archive format this tool does not make.', 'other-format': lambda r: f'Perhaps not a PDF at all: they mention {r["value"]}.', 'name': lambda r: f'A file called {r["value"]}.pdf.', 'yours': lambda r: plan.YOURS[r['value']],
+    'labels': lambda r: f'Each document labelled: {plan.label_text(plan.marks_from([r]), 0)}, {plan.letter(plan.marks_from([r]), 1)} and so on.',
+    'itempages': lambda r: f'No more than {plural(r["value"], "page")} for that one.', 'pdfa': lambda r: 'PDF/A, an archive format this tool does not make.', 'other-format': lambda r: f'Perhaps not a PDF at all: they mention {r["value"]}.', 'name': lambda r: f'A file called {r["value"]}.pdf.', 'yours': lambda r: plan.YOURS[r['value']],
 }
 
 
@@ -327,11 +342,12 @@ def parser():
     g, yes_no = changes.add_argument_group('changes to what the request says'), argparse.BooleanOptionalAction
     g.add_argument('--numbers', action=yes_no, help='print page numbers')
     g.add_argument('--numbers-at', metavar='WHERE', choices=[f'{v}-{h}' for v in ('top', 'bottom') for h in ('left', 'centre', 'right')], help='top or bottom, then left, centre or right: bottom-centre')
-    g.add_argument('--number-style', choices=['plain', 'of', 'page', 'page-of'], help='1, 1 of 9, Page 1, or Page 1 of 9')
+    g.add_argument('--number-style', choices=['plain', 'of', 'page', 'page-of', 'each'], help='1, 1 of 9, Page 1, Page 1 of 9, or each document on its own')
     g.add_argument('--start', type=int, metavar='N', help='the first page number')
     g.add_argument('--header', metavar='TEXT', help='a line printed on every page, such as a candidate number')
     g.add_argument('--contents', action=yes_no, help='a contents page at the front')
     g.add_argument('--titles', action=yes_no, help='a title sheet before each document')
+    g.add_argument('--labels', metavar='WORD', help='print Appendix A, Exhibit 1, Tab 1 and so on where each document opens')
     g.add_argument('--bookmarks', action=yes_no, help='a bookmark for each document')
     g.add_argument('--comments', action=yes_no, help='show comments and highlights left in the files')
     g.add_argument('--paper', choices=['A4', 'Letter', 'keep'], help='fit every page to this size')
@@ -340,6 +356,8 @@ def parser():
     g.add_argument('--grey', action='store_true', help='no colour in pictures')
     g.add_argument('--bw', action='store_true', help='typed scans in pure black and white, which is very small')
     g.add_argument('--split', choices=['one', 'documents', 'parts'], help='one PDF, one for each document, or parts that each fit the limit')
+    g.add_argument('--whole', action='store_true', help='do not divide a long file that holds several documents')
+    g.add_argument('--halve', action='store_true', help='cut pages that show two book pages side by side down the middle')
     g.add_argument('--name', metavar='PATTERN', help='the file name, such as Surname_Firstname_ID')
     extras = argparse.ArgumentParser(add_help=False)
     extras.add_argument('--deep', action='store_true', help='also use what is in folders inside the folder')

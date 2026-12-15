@@ -111,8 +111,8 @@ const Ask = (() => {
     // Page limits for the whole file (limits on one item were read with the item)
     each(PAGES, (m) => {
       if (inItem(m.index) || /^(?:at least|min)/.test(m[1] || '') || !(m[1] || m[4])) return;
-      const s = sentence(t, m.index).text, about = typesIn(` ${s} `), who = items.findIndex((i) => Object.keys(typesIn(` ${plain(i.label)} `)).some((k) => about[k]));
-      if (who >= 0 && !/\b(?:in total|altogether|overall|whole|entire|combined)\b/.test(s)) { items[who].max = toNumber(m[2]); add('itempages', m.index, m.index + m[0].length, toNumber(m[2]), { item: who }); return; }
+      const s = sentence(t, m.index).text, about = typesIn(` ${s} `), named = items.map((it, i) => i).filter((i) => Object.keys(typesIn(` ${plain(items[i].label)} `)).some((k) => about[k])), [who] = named;
+      if (named.length === 1 && !/\b(?:in total|altogether|overall|whole|entire|combined|single|one pdf|one file|one document)\b/.test(s)) { items[who].max = toNumber(m[2]); add('itempages', m.index, m.index + m[0].length, toNumber(m[2]), { item: who }); return; }
       add('pages', m.index, m.index + m[0].length, toNumber(m[2]));
     });
 
@@ -133,7 +133,7 @@ const Ask = (() => {
     first(/\b(?:divider|separator|section title|title sheet)(?: pages?| sheets?)?s?\b/g, (m) => add('titles', m.index, m.index + m[0].length, true));
 
     // "Label each appendix A, B, C", "exhibits must be marked"
-    first(/\b(?:label(?:led)?|mark(?:ed)?|number(?:ed)?|letter(?:ed)?)\b[^.\n]{0,24}\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b[^.\n]{0,30}\b(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
+    first(/\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?)\b|\b(appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?) (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b/g, (m) => {
       const stem = (m[1] || m[2]).slice(0, 3), word = { app: 'Appendix', exh: 'Exhibit', ann: 'Annex', enc: 'Enclosure', tab: 'Tab', sch: 'Schedule' }[stem];
       add('labels', m.index, m.index + m[0].length, { word, kind: /\b(?:a, b|letters?|lettered)\b/.test(sentence(t, m.index).text) || stem === 'app' || stem === 'ann' ? 'A' : '1' });
     });
@@ -165,7 +165,7 @@ const Ask = (() => {
     // One answer per question: keep the strictest size and the first of anything else.
     const out = [];
     for (const r of rules) {
-      const twin = out.find((o) => o.kind === r.kind && (o.per || '') === (r.per || '') && (r.kind !== 'yours' || o.value === r.value));
+      const twin = out.find((o) => o.kind === r.kind && (o.per || '') === (r.per || '') && (r.kind !== 'yours' || o.value === r.value) && o.item === r.item);
       if (!twin) out.push(r); else if ((r.kind === 'size' || r.kind === 'pages') && r.value < twin.value) out[out.indexOf(twin)] = r;
     }
     return { rules: out, items };
@@ -201,8 +201,12 @@ const Ask = (() => {
     return s;
   }
 
+  const JOINED = / (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b[^()]*$/i;
+
   function makeItem(text, from, to) {
     while (from < to && /[\s,;]/.test(text[from])) from++;
+    const joined = JOINED.exec(text.slice(from, to));     // "... and references as a single PDF of ten pages"
+    if (joined) to = from + joined.index;
     while (to > from && /[\s,;.]/.test(text[to - 1])) to--;
     const raw = text.slice(from, to), low = plain(raw), item = { from, to, n: 1, max: 0, optional: false };
     item.optional = /\b(?:optional|if (?:applicable|relevant|available|you have)|where (?:applicable|relevant|available))\b/.test(low);
@@ -211,7 +215,6 @@ const Ask = (() => {
     if (p && !/^(?:at least|min)/.test(p[1] || '')) item.max = toNumber(p[2]);
     let label = raw.replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/ in (?:this|that|the same|the given) order\b.*$/i, '');
     label = label.replace(/(?:,| -| –|:)\s.*$/, '');
-    label = label.replace(/ (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b.*$/i, '');
     if (p) item.each = /\beach\b/.test(low);
     if (p) label = label.replace(new RegExp(`[ ,]*(?:of |that is |which is )?(?:${MOST})? ?(?:a )?${NUM}[ -](?:single[- ]sided |a4 |printed )?(?:pages?|sides?)\\b.*$`, 'i'), '');
     label = tidyLabel(label);
@@ -219,6 +222,7 @@ const Ask = (() => {
     if (c) { const n = toNumber(c[1].toLowerCase()); if (n && n <= 12) { item.n = n; label = label.slice(c[0].length); } }
     label = tidyLabel(label);
     item.label = label ? label[0].toUpperCase() + label.slice(1) : '';
+    if (/^in (?:this|that|the) (?:[a-z]+ )?order$/i.test(label)) return null;
     return item.label.length >= 2 && item.label.length <= 90 ? item : null;
   }
 
@@ -324,8 +328,10 @@ const Ask = (() => {
       if (Math.abs(prev.w - p.w) > 20 || Math.abs(prev.h - p.h) > 20) s += 1.5;
       if (prev.scan !== p.scan) s += 1.5;
       if (/\bdear [a-z]|\bto whom it may concern\b/.test(text.slice(0, 500))) s += 2;
-      const fresh = head.filter((k) => !kinds.includes(k));
-      if (fresh.length) s += fresh.some((k) => wanted.has(k)) ? 4.5 : 3;
+      // A heading counts in full only at the very top, and "References" alone is a section of a CV.
+      const top = (p.words || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' '), up = Object.keys(typesIn(` ${words(top)} `));
+      const fresh = head.filter((k) => !kinds.includes(k) && !/^(?:references|referees)\b/i.test(top));
+      if (fresh.length) s += !fresh.some((k) => up.includes(k)) ? 1.5 : fresh.some((k) => wanted.has(k)) ? 4.5 : 3;
       if (s >= 4) { out.push(i); kinds = head; }
     });
     return out;
@@ -342,7 +348,7 @@ const Ask = (() => {
     }
     const at = starts(file, items), runs = [];
     at.forEach((from, k) => {
-      const text = file.pages.slice(from, from + 2).map((p) => p.words || '').join('\n'), name = titles.get(from) || '';
+      const text = file.pages.slice(from, Math.min(from + 2, at[k + 1] || Infinity)).map((p) => p.words || '').join('\n'), name = titles.get(from) || '';
       const s = items.map((it) => score(it.label, { name, text })), best = s.indexOf(Math.max(...s)), item = s[best] >= 3 ? best : -1, last = runs[runs.length - 1];
       const pages = used(from, at[k + 1]);
       if (last && (item < 0 || item === last.item)) last.pages.push(...pages); else runs.push({ pages, item });

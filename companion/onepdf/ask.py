@@ -123,33 +123,52 @@ def read(text):
     find_items(text, t, items)
 
     # One file or several
-    simple('single', r'\b(?:(?:as |into |in |to |be )?(?:a |one |1 )?(?:single|combined|merged)(?: combined| merged)? (?:pdf|file|document|attachment|upload)(?: file| document)?|(?:as|into|in|to) (?:one|1) (?:pdf|file|document|attachment)(?: file| document)?|one pdf(?: file| document)?|(?:merge|combine)d? (?:them |everything |all [a-z ]{0,24})?(?:into|in|as|to) (?:a single|one)(?: pdf| file| document)*)\b')
+    single = js(r'\b(?:(?:as |into |in |to |be )?(?:a |one |1 )?(?:single|combined|merged)(?: combined| merged)? (?:pdf|file|document|attachment|upload)(?: file| document)?|(?:as|into|in|to) (?:one|1) (?:pdf|file|document|attachment)(?: file| document)?|one pdf(?: file| document)?|(?:merge|combine)d? (?:them |everything |all [a-z ]{0,24})?(?:into|in|as|to) (?:a single|one)(?: pdf| file| document)*)\b').search(t)
+    apart = None
+    if single:
+        start, end, _ = sentence(t, single.start())
+        if js(r"\b(?:do not|don't|not|never|cannot|rather than|instead of)\b[^.,;]{0,40}$").search(t[start:single.start()]):
+            apart = (start, end)
+        else:
+            add('single', single.start(), single.end(), True)
 
     def separate(m):
         if not before(m, 40, r"\b(?:not|don't|no|rather than|instead of)\b[^.]{0,24}$"):
             add('separate', m.start(), m.end(), True)
     first(r'\b(?:(?:as |in )?(?:separate|individual) (?:pdfs?|files?|documents?|attachments?|uploads?)|(?:one|a) (?:pdf|file|document) (?:per|for each) [a-z]+|each (?:document|file|item) (?:separately|as a separate (?:pdf|file|document)|in its own (?:pdf|file)))\b', separate)
 
+    if apart and not has('separate'):                       # "do not combine them" asks for separate files too
+        add('separate', *apart, True)
+
     # File size. "Each" or "per file" limits one file; "in total" limits everything together.
     for m in SIZE.finditer(t):
         lead = m[1] or ''
         if AT_LEAST.match(lead):
             continue
-        if lead.startswith(('more', 'over')) and not before(m, 50, r"\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$"):
+        if (lead.startswith(('more', 'over')) and not before(m, 50, r"\b(?:not|n't|won't|can't|cannot|nothing|reject(?:s|ed)?|never|don't|unable)\b[^.]{0,40}$")
+                and not js(r'[^.]{0,30}\b(?:reject|refus|not be accepted|not accepted|returned|bounce|fail)').match(t[m.end():])):
             continue
         unit = {'k': 1e3, 'g': 1e9}.get(m[3][0], 1e6)
         value = half_up(float(m[2].replace(',', '.', 1)) * unit)
-        if not (m[1] or m[4]) and not around(m, r'\b(?:size|limit|max|maximum|exceed|larger|bigger|attachments?|upload)\b'):
+        if not (m[1] or m[4]) and not around(m, r'\b(?:size|limit|max|maximum|exceed|larger|bigger|less than|under|attachments?|upload)\b'):
             continue
         if value < 1e4 or value > 5e9:
             continue
-        total = around(m, r'\b(?:in total|total|combined size|altogether|per email|overall)\b') and not around(m, r'\b(?:each|per file|per document)\b')
+        total = (js(r'\W{0,3}(?:in total|total|altogether|combined|overall|per email|for everything)\b').match(t[m.end():m.end() + 30])
+                 or (around(m, r'\b(?:in total|total|combined size|altogether|per email|overall)\b') and not around(m, r'\b(?:each|per file|per document)\b')))
         add('size', m.start(), m.end(), value, per='total' if total else 'file')
 
     # Page limits for the whole file (limits on one item were read with the item)
     for m in PAGES.finditer(t):
-        if not any(i['from'] <= m.start() < i['to'] for i in items) and not AT_LEAST.match(m[1] or '') and (m[1] or m[4]):
-            add('pages', m.start(), m.end(), to_number(m[2]))
+        if any(i['from'] <= m.start() < i['to'] for i in items) or AT_LEAST.match(m[1] or '') or not (m[1] or m[4]):
+            continue
+        about, most = types_in(f' {sentence(t, m.start())[2]} '), to_number(m[2])
+        named = [k for k, i in enumerate(items) if about.keys() & types_in(f' {plain(i["label"])} ').keys()]
+        if len(named) != 1 or around(m, r'\b(?:in total|altogether|overall|whole|entire|combined|single|one pdf|one file|one document)\b'):
+            add('pages', m.start(), m.end(), most)
+        else:                                               # "Your CV should be two pages at most", in a sentence of its own
+            items[named[0]]['max'] = most
+            add('itempages', m.start(), m.end(), most, item=named[0])
 
     def paper(m):
         if not before(m, 14, '(?:sides?|pages?) of $') or not has('pages'):
@@ -162,14 +181,22 @@ def read(text):
     def numbers(m):
         top = around(m, r'\btop\b')
         across = next((name for name, word in (('right', r'\bright\b'), ('left', r'\bleft\b'), ('centre', r'\bcent(?:re|er)\b')) if around(m, word)), '')
-        off = before(m, 24, r"\b(?:do not|don't|no|without) (?:add |include |use )?$")
+        off = before(m, 24, r"\b(?:do not|don't|no|without) (?:add |include |use )?$") or js(r'\bnot\b').search(m[0])
         corner = f'{"top" if top else "bottom"}-{across or "centre"}' if across or top else ''
         add('numbers', m.start(), m.end(), not off, corner=corner, style='of' if around(m, r'\b(?:page )?x of y\b|\b1 of \d+\b') else '')
-    first(r'\b(?:page numbers?|(?:pages? (?:(?:must|should|to|need to|are to|will) )?(?:be )?(?:clearly |consecutively |sequentially )?)?(?:numbered|paginated)(?: consecutively| sequentially)?(?: pages?)?|number (?:all |the |each |every |your )*pages?|pagination)\b', numbers)
+    first(r'\b(?:page numbers?|(?:pages? (?:(?:must|should|to|need to|are to|will) )?(?:not )?(?:be )?(?:clearly |consecutively |sequentially )?)?(?:numbered|paginated)(?: consecutively| sequentially)?(?: pages?)?|number (?:all |the |each |every |your )*pages?|pagination)\b', numbers)
 
     simple('contents', r'\b(?:(?:an? |the )?(?:contents page|table of contents|list of contents|contents list|index page|index of (?:the )?documents|index))\b')
     simple('bookmarks', r'\bbookmark(?:s|ed)?\b')
     simple('titles', r'\b(?:divider|separator|section title|title sheet)(?: pages?| sheets?)?s?\b')
+
+    # "Label each appendix A, B, C", "exhibits must be marked"
+    def labels(m):
+        stem = (m[1] or m[2])[:3]
+        word = {'app': 'Appendix', 'exh': 'Exhibit', 'ann': 'Annex', 'enc': 'Enclosure', 'tab': 'Tab', 'sch': 'Schedule'}[stem]
+        add('labels', m.start(), m.end(), {'word': word, 'kind': 'A' if around(m, r'\b(?:a, b|letters?|lettered)\b') or stem in ('app', 'ann') else '1'})
+    things = 'appendix|appendices|exhibits?|annex(?:es)?|enclosures?|tabs?|schedules?'
+    first(rf'\b(?:label|mark|number|letter)(?:led|ed)? (?:up )?(?:each |every |all |any |your |the |of )*({things})\b|\b({things}) (?:must|should|need to|needs to|to|are to) (?:all |each )?be (?:clearly )?(?:label|mark|number|letter)(?:led|ed)\b', labels)
 
     # A number or name to print on every page, and names that must not appear
     def header(m):
@@ -177,14 +204,15 @@ def read(text):
     first(r'\b(?:your |the )?((?:candidate|student|exam|examination|registration|application|applicant|case|claim|reference|membership|order) (?:number|no\.?|id|reference)|student id|candidate id)\b[^.\n]{0,40}\b(?:on|at the top of|in the header of|to) (?:each|every|all)(?: of the)?(?: single)? pages?\b', header)
     if not has('header'):
         first(r'\b(?:each|every|all) pages? (?:must|should|needs? to|to)? ?(?:show|carry|include|have|bear|be (?:marked|labelled) with)s? (?:your |the )?((?:candidate|student|exam|registration|application|case|claim|reference) (?:number|no\.?|id)|student id)\b', header)
-    simple('anonymous', r"\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should) not (?:appear|be (?:included|shown|on))|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b")
+    simple('anonymous', r"\b(?:(?:do not|don't|must not|should not|never) (?:include|put|write|state|give|show|add) your (?:own )?name|your name (?:must|should|does|may|can|is) ?not (?:to )?(?:appear|be (?:included|shown|on)|included|shown)|(?:but|and) not your (?:own )?name|(?:without|remove) your name|anonymous(?:ly)?(?: marking| marked)?|marked anonymously)\b")
 
     simple('open', r'\b(?:(?:must |should )?(?:not|never) (?:be )?(?:password|encrypted|locked|secured|protected)[a-z -]{0,12}|(?:no|without)(?: a)? passwords?(?: protection)?|unlocked|unprotected|not have a password|remove any passwords?)\b')
 
     first(r'\b(?:black and white|black-and-white|gr[ae]yscale|monochrome)\b',
           lambda m: add('colour' if before(m, 30, r'\b(?:not|no|never)\b[^.]{0,20}$') else 'grey', m.start(), m.end(), True))
     if not has('colour'):
-        simple('colour', r'\b(?:(?:in |full )colou?r|colou?r (?:scans?|copy|copies|pdf))\b')
+        first(r'\b(?:(?:in |full )colou?r|colou?r (?:scans?|copy|copies|pdf))\b',
+              lambda m: add('grey' if js(r'[^.]{0,24}\bnot (?:be )?(?:accepted|allowed|permitted|needed)').match(t[m.end():]) else 'colour', m.start(), m.end(), True))
     first(r'\b(\d{2,4}) ?(?:dpi|ppi)\b', lambda m: add('dpi', m.start(), m.end(), int(m[1])))
     simple('pdfa', r'\bpdf/a(?:-\d[abu]?)?\b')
     if not js(r'\bpdf').search(t):
@@ -200,7 +228,7 @@ def read(text):
     # One answer per question: keep the strictest size and the first of anything else.
     out = []
     for r in rules:
-        twin = next((k for k, o in enumerate(out) if o['kind'] == r['kind'] and o.get('per') == r.get('per') and (r['kind'] != 'yours' or o['value'] == r['value'])), None)
+        twin = next((k for k, o in enumerate(out) if o['kind'] == r['kind'] and o.get('per') == r.get('per') and (r['kind'] != 'yours' or o['value'] == r['value']) and o.get('item') == r.get('item')), None)
         if twin is None:
             out.append(r)
         elif r['kind'] in ('size', 'pages') and r['value'] < out[twin]['value']:
@@ -218,7 +246,7 @@ YOURS = (
 # ---- what to call the file -------------------------------------------------------------------
 
 NAMING = js(r'\b(?:file ?names?|names?|named|call(?:ed)?|sav(?:e|ed|ing)|titled?|label(?:led)?)\b')
-NAMES = (js('["“‘\']([^"”’\']{3,80})["”’\']'), js(r'([A-Za-z0-9[\]<>{}()+&-]+(?:[_ -]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b', re.I),
+NAMES = (js('["“‘\']([^"”’\']{3,80})["”’\']'), js(r'([A-Za-z0-9[\]<>{}()+&-]+(?:[_ ,-]+[A-Za-z0-9[\]<>{}()+&-]+){0,7}\.pdf)\b', re.I),
          js(r'((?:[A-Za-z0-9[\]<>{}()-]+_)+[A-Za-z0-9[\]<>{}()-]+)'), js(r'((?:[[<{][^\]>}\n]{2,30}[\]>}][ _-]*){2,6})'))
 NAME_LEAD = js('^(?:(?:it|the|this|your|file|files|pdf|document|as|is|must|should|be|in|format|using|please|following|convention|to|of|combined) )+', re.I)
 
@@ -245,7 +273,7 @@ def find_name(text, t, add):
 
 # ---- what to put in, and in which order ------------------------------------------------------
 
-START = js(r'\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b')
+START = js(r'\b(?:in (?:this|the following|the) order(?: (?:given|shown|listed))?(?: below)?|the following(?: (?:documents|items|files|evidence|supporting documents|information))?(?: in (?:this|the following|the) order)?|(?:documents|evidence|items) (?:required|needed)|(?:supporting |required )?(?:documents|items|evidence|attachments)(?= ?:)|(?:please )?(?:include|including|includes|containing|contains|contain|comprising|consisting of|made up of|attach|provide|submit|upload|send(?: us| me)?|enclose|scan(?: in)?))\b')
 PROTECT = js(r'\b(?:front and back|terms and conditions|black and white|name and address|health and safety|profit and loss|research and development|signed and dated|terms & conditions|both sides)\b')
 LABEL_LEAD = js(r'^(?:your|the|a|an|any|all|clear|certified|full|complete|most recent|latest|recent|up-to-date|current|signed|completed|relevant|(?:a )?(?:scanned |certified |clear |colour )?(?:scans?|cop(?:y|ies)|photocop(?:y|ies)) of(?: both sides of)?) (?=\S)', re.I)
 LABEL_PAGES = js(rf'[ ,]*(?:of |that is |which is )?(?:{MOST})? ?(?:a )?{NUM}[ -](?:single[- ]sided |a4 |printed )?(?:pages?|sides?)\b.*$', re.I)
@@ -261,9 +289,15 @@ def tidy_label(raw):
     return s
 
 
+JOINED = js(r' (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b[^()]*$', re.I)
+
+
 def make_item(text, start, end):
     while start < end and js(r'[\s,;]').match(text[start]):
         start += 1
+    joined = JOINED.search(text[start:end])                 # "... and references as a single PDF of ten pages"
+    if joined:
+        end = start + joined.start()
     while end > start and js(r'[\s,;.]').match(text[end - 1]):
         end -= 1
     raw = text[start:end]
@@ -273,9 +307,8 @@ def make_item(text, start, end):
     p = PAGES.search(low)
     if p and not AT_LEAST.match(p[1] or ''):
         item['max'] = to_number(p[2])
-    label = js(r'\s*[([][^)\]]*[)\]]').sub('', raw)
+    label = js(r' in (?:this|that|the same|the given) order\b.*$', re.I).sub('', js(r'\s*[([][^)\]]*[)\]]').sub('', raw), 1)
     label = js(r'(?:,| -| –|:)\s.*$').sub('', label, 1)
-    label = js(r' (?:as|in|into|to) (?:a |an |one |1 )?(?:single|separate|combined|individual|one|pdf)\b.*$', re.I).sub('', label, 1)
     if p:
         item['each'] = bool(js(r'\beach\b').search(low))
         label = LABEL_PAGES.sub('', label, 1)
@@ -287,6 +320,8 @@ def make_item(text, start, end):
         label = label[c.end():]
     label = tidy_label(label)
     item['label'] = whole(label[:1].upper() + label[1:])
+    if js(r'^in (?:this|that|the) (?:[a-z]+ )?order$', re.I).search(label):
+        return None
     return item if 2 <= len(label) <= 90 else None
 
 
@@ -405,3 +440,65 @@ def match(items, files):
         why[spare[0]] = 0
         out[empty[0]].append(spare.pop())
     return {'items': out, 'spare': spare, 'why': why}
+
+
+# ---- one long file that holds several of the documents ---------------------------------------
+
+FIRST_OF = js(r'\bpage 1 (?:of|/) ?\d+\b|(?:^|\n) *1 ?(?:of|/) ?\d+ *(?:\n|$)')
+LATER_OF = js(r'\bpage (?:[2-9]|\d\d+) (?:of|/) ?\d+\b')
+OPENING = js(r'\bdear [a-z]|\bto whom it may concern\b')
+
+
+def starts(file, items=()):
+    """Where does each document begin inside one long file? Clues are added up page by page: a bookmark,
+    "page 1 of 3", a new kind of heading, a letter's opening, a blank page before it."""
+    marks, out, kinds = {o['page'] for o in file.get('outline') or []}, [0], None
+    wanted = {k for i in items for k in types_in(f' {plain(i["label"])} ')}
+    for i, p in enumerate(file['pages']):
+        said = units(p.get('words') or '')
+        text, head = plain(said), types_in(f' {words(said[:220])} ')
+        if not i:
+            kinds = head
+        if not i or p.get('blank'):
+            continue
+        prev = file['pages'][i - 1]
+        s = 5 if len(marks) > 1 and i in marks else 0
+        s += 4 if FIRST_OF.search(text) else 0
+        s -= 6 if LATER_OF.search(text) else 0
+        s += 2 if prev.get('blank') else 0
+        s += 1.5 if abs(prev['w'] - p['w']) > 20 or abs(prev['h'] - p['h']) > 20 else 0
+        s += 1.5 if prev.get('scan') != p.get('scan') else 0
+        s += 2 if OPENING.search(text[:500]) else 0
+        # A heading counts in full only at the very top, and "References" alone is a section of a CV.
+        top = ' '.join([line for line in map(trim, said.split('\n')) if line][:3])
+        fresh = set() if js(r'^(?:references|referees)\b', re.I).search(top) else head.keys() - kinds.keys()
+        s += 0 if not fresh else 1.5 if not fresh & types_in(f' {words(top)} ').keys() else 4.5 if fresh & wanted else 3
+        if s >= 4:
+            out.append(i)
+            kinds = head
+    return out
+
+
+def divide(file, items, alone):
+    """Divide a file that holds several of the documents asked for: [{pages, item}], the item missing
+    where nothing fits. None means "leave it whole"."""
+    pages, titles, runs = file['pages'], {o['page']: o['title'] for o in file.get('outline') or []}, []
+    if not any(trim(p.get('words') or '') for p in pages):  # nothing to read: trust blank sheets between documents
+        for i, p in enumerate(pages):
+            if not p.get('blank') and (not i or pages[i - 1].get('blank')):
+                runs.append({'pages': []})
+            if not p.get('blank'):
+                runs[-1]['pages'].append(i)
+        return [{**r, 'item': k} for k, r in enumerate(runs)] if alone and len(runs) == len(items) and len(runs) > 1 else None
+    at = starts(file, items)
+    for start, end in zip(at, [*at[1:], len(pages)]):
+        here = {'name': titles.get(start) or '', 'text': '\n'.join(p.get('words') or '' for p in pages[start:min(start + 2, end)])}
+        marks = [score(it['label'], here) for it in items]
+        best = marks.index(max(marks))
+        item, mine = best if marks[best] >= 3 else -1, list(range(start, end))
+        if runs and item in (-1, runs[-1]['item']):
+            runs[-1]['pages'] += mine
+        else:
+            runs.append({'pages': mine, 'item': item})
+    several = len({r['item'] for r in runs} - {-1}) > 1
+    return [r if r['item'] >= 0 else {'pages': r['pages']} for r in runs] if several else None

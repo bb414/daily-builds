@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 from . import ask as asking
-from .core import SPECIAL, js, list_of, natural, page_range, plural, rounded, size as say_size, trim
+from .core import SPECIAL, js, list_of, natural, page_range, pages_named, plural, rounded, size as say_size, trim
 
 PAPER = {'A4': [595.28, 841.89], 'Letter': [612, 792]}
 BAND = 34                                                   # room kept clear for a page number or header
@@ -40,10 +40,11 @@ def limit_from(rules):
 def marks_from(rules, old=None):
     def has(kind):
         return next((r for r in rules if r['kind'] == kind and r['value']), None)
-    n, h, paper = has('numbers'), has('header'), has('paper')
+    n, h, paper, labels = has('numbers'), has('header'), has('paper'), has('labels')
     marks = {
         'numbers': {'on': bool(n), 'pos': (n and n['corner']) or 'bottom-centre', 'style': 'of' if n and n['style'] else 'plain', 'start': 1},
         'header': {'on': bool(h), 'text': '', 'pos': 'top-left' if n and n['corner'] == 'top-right' else 'top-right'},
+        'labels': {'on': bool(labels), 'word': '', 'kind': 'A', **(labels['value'] if labels else {})},
         'contents': bool(has('contents')), 'titles': bool(has('titles')), 'bookmarks': True, 'paper': paper['value'] if paper else 'keep', 'comments': 'keep',
     }
     if old:
@@ -69,27 +70,51 @@ def sort(job):
             seen[f.get('hash')] = f
             use.append(f)
 
-    def pages_of(f):
+    def pages_of(f, only=None):
         out, many = [], len(f['pages']) > 1
         for index, p in enumerate(f['pages']):
+            if only and index not in only:
+                continue
+            here = f'Page {index + 1} of {f["name"]}' if many else f['name']
             if p.get('blank') and many:
                 job['aside'].append({'file': f['id'], 'index': index, 'turn': 0, 'why': 'blank'})
-                said.append({'kind': 'blank', 'file': f['id'], 'index': index, 'says': f'Page {index + 1} of {f["name"]} is blank, so it is left out.'})
+                said.append({'kind': 'blank', 'file': f['id'], 'index': index, 'says': f'{here} is blank, so it is left out.'})
                 continue
             if p.get('turn'):
                 sure = p.get('sure') is not False
                 said.append({'kind': 'turn', 'file': f['id'], 'index': index, 'sure': sure,
-                             'says': f'{f"Page {index + 1} of " if many else ""}{f["name"]} was lying on its side, so it has been turned{" upright" if sure else ". Check it is the right way up"}.'})
+                             'says': f'{here} was lying on its side, so it has been turned{" upright" if sure else ". Check it is the right way up"}.'})
+            if p.get('spread'):
+                said.append({'kind': 'spread', 'file': f['id'], 'index': index, 'says': f'{here} looks like two pages side by side. You can cut it down the middle under Pages.'})
             out.append({'file': f['id'], 'index': index, 'turn': p.get('turn') or 0})
         return out
 
     def by_name(ids):
         return [next(f for f in files if f['id'] == i) for i in ids]
     if items:
-        m = asking.match(items, [{'id': f['id'], 'name': f['name'], 'text': f.get('text') or ''} for f in use])
+        runs = []                                           # files that hold several of the documents
+        for f in use if len(items) > 1 and not job.get('whole') else []:
+            parts_of = asking.divide(f, items, len(use) == 1) if len(f['pages']) > 1 else None
+            if parts_of:
+                runs.append((f, parts_of))
+        divided, stretches = [f['id'] for f, _ in runs], [x for _, r in runs for x in r]
+        m = asking.match(items, [{'id': f['id'], 'name': f['name'], 'text': f.get('text') or ''} for f in use if f['id'] not in divided])
+        loose, gaps = [x for x in stretches if 'item' not in x], [i for i in range(len(items)) if not m['items'][i] and not any(x.get('item') == i for x in stretches)]
+        if len(loose) == 1 and len(gaps) == 1:              # one stretch of pages, one gap
+            loose[0]['item'] = gaps[0]
         for i, it in enumerate(items):
-            mine = sorted(by_name(m['items'][i]), key=lambda f: natural(f['name']))
-            job['sections'].append({'id': f's{i + 1}', 'title': it['label'], 'item': i, 'pages': [p for f in mine for p in pages_of(f)]})
+            pages = [p for f in sorted(by_name(m['items'][i]), key=lambda f: natural(f['name'])) for p in pages_of(f)]
+            pages += [p for f, r in runs for x in r if x.get('item') == i for p in pages_of(f, x['pages'])]
+            job['sections'].append({'id': f's{i + 1}', 'title': it['label'], 'item': i, 'pages': pages})
+        for f, r in runs:
+            places = [(page_range(x['pages'][0] + 1, x['pages'][-1] + 1), x) for x in r]
+            placed = list_of(f'{at} as {items[x["item"]]["label"]}' for at, x in places if 'item' in x)
+            said.insert(0, {'kind': 'split', 'file': f['id'], 'says': f'{f["name"]} holds several documents, so it has been divided: {placed}.'})
+            for at, x in places:
+                if 'item' not in x:
+                    many = len(x['pages']) > 1
+                    said.append({'kind': 'spare', 'file': f['id'], 'says': f'P{at[1:]} of {f["name"]} {"match" if many else "matches"} nothing they asked for, so {"they are" if many else "it is"} set aside.'})
+                    job['aside'] += [{**p, 'why': 'spare'} for p in pages_of(f, x['pages'])]
         for f in by_name(m['spare']):
             said.append({'kind': 'spare', 'file': f['id'], 'says': f'{f["name"]} does not match anything they asked for, so it is set aside.'})
             job['aside'] += [{**p, 'why': 'spare'} for p in pages_of(f)]
@@ -121,10 +146,15 @@ def number_text(marks, n, total):
     return {'of': f'{n} of {last}', 'page': f'Page {n}', 'page-of': f'Page {n} of {last}'}.get(marks['numbers']['style'], f'{n}')
 
 
-def place_page(facts, turn, marks, need):
-    """Scale and position that fits a page onto the paper and leaves room for what is printed on it."""
-    k, (w, h) = turn // 90, (facts['h'], facts['w']) if turn % 180 else (facts['w'], facts['h'])
-    clear = [facts['clear'][(i - k + 4) % 4] for i in range(4)]
+def place_page(facts, turn, marks, need, crop=None):
+    """Scale and position that fits a page onto the paper and leaves room for what is printed on it.
+    crop: the part of the page to keep, as fractions from its top left."""
+    k, fw, fh, clear = turn // 90, facts['w'], facts['h'], facts['clear']
+    if crop:
+        cut = [crop[1] * fh, (1 - crop[2]) * fw, (1 - crop[3]) * fh, crop[0] * fw]
+        fw, fh, clear = fw * (crop[2] - crop[0]), fh * (crop[3] - crop[1]), [max(0, c - gone) for c, gone in zip(clear, cut)]
+    w, h = (fh, fw) if turn % 180 else (fw, fh)
+    clear = [clear[(i - k + 4) % 4] for i in range(4)]
     W, H = w, h
     if marks['paper'] != 'keep':
         a, b = PAPER[marks['paper']]
@@ -141,7 +171,7 @@ def place_page(facts, turn, marks, need):
         y = need['bottom'] + (H - need['top'] - need['bottom'] - h * s) / 2
     same = s == 1 and W == w and H == h
     place = None if same and not need['top'] and not need['bottom'] else {'scale': rounded(s, 5), 'x': r2((W - w * s) / 2), 'y': r2(y)}
-    return {'size': [r2(W), r2(H)], 'place': place, 'squeezed': tight}
+    return {'size': [r2(W), r2(H)], 'place': place, 'squeezed': bool(tight)}
 
 
 def r2(v):
@@ -154,7 +184,7 @@ def stamps(marks, size, text, header):
     def at(pos, t):
         v, h = pos.split('-')
         return {'text': t, 'size': 9.5, 'x': 36 if h == 'left' else r2(W - 36) if h == 'right' else r2(W / 2), 'y': r2(H - 25) if v == 'top' else 18, 'align': h}
-    return ([at(marks['numbers']['pos'], text)] if marks['numbers']['on'] else []) + ([at(marks['header']['pos'], header)] if header else [])
+    return ([at(marks['numbers']['pos'], text)] if marks['numbers']['on'] and text else []) + ([at(marks['header']['pos'], header)] if header else [])
 
 
 def layout(job, only=None):
@@ -172,25 +202,32 @@ def layout(job, only=None):
     if header:
         need[marks['header']['pos'].split('-')[0]] = BAND
 
-    def mark(size):
-        return stamps(marks, size, number_text(marks, first_number + len(pages), total), header)
+    each, labelled, short, inside = marks['numbers']['style'] == 'each', marks['labels']['on'], '', 0
+
+    def mark(size):                                         # each: every document is numbered on its own
+        return stamps(marks, size, (f'{short}{inside}' if inside else '') if each else number_text(marks, first_number + len(pages), total), header)
 
     def sheet(kind, section, extra=()):
         pages.append({'kind': kind, 'section': section, 'size': list(paper), 'stamps': [*mark(paper), *extra], 'links': []})
     for _ in range(contents_pages):
         sheet('contents', None)
-    for i, s in enumerate(sections):
-        first = len(pages)
+    filled = [s for s in job['sections'] if s['pages']]
+    for s in sections:
+        i = filled.index(s)
+        first, tag, short, inside = len(pages), label_text(marks, i) if labelled else '', letter(marks, i) if labelled else f'{i + 1}.', 0
         if titled:
-            sheet('title', s['id'], title_sheet(paper, i + 1, s['title']))
+            sheet('title', s['id'], title_sheet(paper, tag or f'{i + 1}', s['title']))
         for p in s['pages']:
+            inside += 1
             if p['file'] is None:
                 sheet('blank', s['id'])
                 continue
-            at = place_page(facts_of(job, p), p['turn'], marks, need)
-            pages.append({'kind': 'page', 'section': s['id'], 'file': p['file'], 'index': p['index'], 'turn': p['turn'], **at, 'stamps': mark(at['size'])})
-        rows.append({'title': s['title'], 'page': first, 'number': first_number + first})
-        outline.append({'title': s['title'], 'page': first, 'files': list(dict.fromkeys(p['file'] for p in s['pages'] if p['file']))})
+            crop, opens = p.get('crop'), tag and len(pages) == first + (1 if titled else 0)
+            at = place_page(facts_of(job, p), p['turn'], marks, {**need, 'top': BAND} if opens else need, crop)
+            pages.append({'kind': 'page', 'section': s['id'], 'file': p['file'], 'index': p['index'], 'turn': p['turn'], **at, **({'crop': crop} if crop else {}),
+                          'stamps': mark(at['size']) + ([label_stamp(marks, at['size'], tag)] if opens else [])})
+        rows.append({'title': s['title'], 'page': first, 'number': first_number + first, 'shown': f'{short}1' if each else f'{first_number + first}', 'mark': letter(marks, i) if labelled else f'{i + 1}'})
+        outline.append({'title': f'{tag}: {s["title"]}' if tag else s['title'], 'page': first, 'files': list(dict.fromkeys(p['file'] for p in s['pages'] if p['file']))})
     if wants:
         W, H = paper
         for i, row in enumerate(rows):
@@ -198,17 +235,35 @@ def layout(job, only=None):
             y = r2(H - 138 - k * 24)
             if not k:
                 page['stamps'].append({'text': 'Contents, continued' if i else 'Contents', 'bold': True, 'size': 22, 'x': 64, 'y': r2(H - 92), 'align': 'left'})
-            page['stamps'] += [{'text': f'{i + 1}', 'size': 11, 'x': 64, 'y': y, 'align': 'left'}, {'text': row['title'], 'size': 11, 'x': 92, 'y': y, 'align': 'left', 'room': r2(W - 64 - 92 - 44)},
-                               {'text': f'{row["number"]}', 'bold': True, 'size': 11, 'x': r2(W - 64), 'y': y, 'align': 'right'}, {'rule': r2(W - 128), 'x': 64, 'y': r2(y - 8)}]
+            page['stamps'] += [{'text': row['mark'], 'size': 11, 'x': 64, 'y': y, 'align': 'left'}, {'text': row['title'], 'size': 11, 'x': 92, 'y': y, 'align': 'left', 'room': r2(W - 64 - 92 - 44)},
+                               {'text': row['shown'], 'bold': True, 'size': 11, 'x': r2(W - 64), 'y': y, 'align': 'right'}, {'rule': r2(W - 128), 'x': 64, 'y': r2(y - 8)}]
             page['links'].append({'rect': [64, r2(y - 8), r2(W - 64), r2(y + 14)], 'to': row['page']})
         outline.insert(0, {'title': 'Contents', 'page': 0, 'files': []})
     labels = [{'from': 0, 'style': 'D', 'start': first_number}] if first_number != 1 else []
     return {'pages': pages, 'outline': outline if marks['bookmarks'] else [], 'labels': labels, 'rows': rows, 'total': total}
 
 
+def letter(marks, i):
+    if marks['labels']['kind'] != 'A':
+        return f'{i + 1}'
+    return (chr(64 + i // 26) if i > 25 else '') + chr(65 + i % 26)
+
+
+def label_text(marks, i):
+    return trim(f'{marks["labels"]["word"]} {letter(marks, i)}')
+
+
+def label_stamp(marks, size, text):
+    """"Appendix B" in a free top corner of the page a document opens on."""
+    W, H = size
+    taken = [marks['numbers']['pos'] if marks['numbers']['on'] else '', marks['header']['pos'] if marks['header']['on'] and trim(marks['header']['text']) else '']
+    pos = next(p for p in ('top-right', 'top-left', 'top-centre') if p not in taken)
+    return {'text': text, 'bold': True, 'size': 12, 'x': {'top-left': 36, 'top-right': r2(W - 36), 'top-centre': r2(W / 2)}[pos], 'y': r2(H - 26), 'align': pos[4:]}
+
+
 def title_sheet(paper, n, title):
     W, H = paper
-    return [{'text': f'{n}', 'size': 13, 'x': 64, 'y': r2(H / 2 + 46), 'align': 'left'}, {'rule': r2(W - 128), 'x': 64, 'y': r2(H / 2 + 34), 'weight': 1.2, 'ink': True},
+    return [{'text': n, 'size': 13, 'x': 64, 'y': r2(H / 2 + 46), 'align': 'left'}, {'rule': r2(W - 128), 'x': 64, 'y': r2(H / 2 + 34), 'weight': 1.2, 'ink': True},
             {'text': title, 'bold': True, 'size': 26, 'x': 64, 'y': r2(H / 2), 'align': 'left', 'wrap': r2(W - 128)}]
 
 
@@ -240,6 +295,10 @@ def name_parts(pattern):
         inner = m[1] or m[2] or m[3]
         word = inner or m[4]
         f = field_for(word) if word else None
+        if not f and not inner and word and ' ' in word:    # "Surname ID" is two fields
+            a, b = word.split(' ')
+            out += [*name_parts(a), {'text': ' '}, *name_parts(b)]
+            continue
         out.append({'field': f[0], 'label': say_label(word) if f[0] == 'id' else f[1], 'as': word} if f else {'text': word or m[5]})
     return out
 
@@ -256,9 +315,12 @@ def safe_name(s):
     return js(r'\s+').sub(' ', s).strip(' .')
 
 
+def full_name(fields):
+    return ' '.join(v for v in (fields.get('firstname'), fields.get('surname')) if v)
+
+
 def file_name(pattern, fields, today, title=''):
     missing, name = [], ''
-    full = [v for v in (fields.get('firstname'), fields.get('surname')) if v]
     for p in name_parts(pattern or ''):
         if 'text' in p:
             name += p['text']
@@ -269,9 +331,9 @@ def file_name(pattern, fields, today, title=''):
         elif field == 'title':
             v = title or fields.get('title') or ''
         elif field == 'name':
-            v = ' '.join(full)
+            v = full_name(fields)
         elif field == 'initials':
-            v = fields.get('initials') or ''.join(s[0] for s in full)
+            v = fields.get('initials') or ''.join(fields[k][0] for k in ('firstname', 'surname') if fields.get(k))
         else:
             v = fields.get(field) or ''
         v = trim(v)
@@ -330,8 +392,15 @@ def checks(job, result):
                 f'{plural(odd, "page is", "pages are")} another size. Choose {want} under Numbers to fit them.' if odd else f'Every page is {want}.', 'marks')
         elif kind == 'numbers':
             ok, n = want == marks['numbers']['on'], marks['numbers']['start']
-            says = f'Numbered {n} to {n + total - 1}, {marks["numbers"]["pos"].replace("-", " ", 1)}.' if want else 'No page numbers have been added.'
+            how = 'Each document is numbered on its own' if marks['numbers']['style'] == 'each' else f'Numbered {n} to {n + total - 1}'
+            says = f'{how}, {marks["numbers"]["pos"].replace("-", " ", 1)}.' if want else 'No page numbers have been added.'
             put(r, 'met' if ok else 'broken', (f'{n} to {n + total - 1}' if ok else 'not numbered') if want else 'none added' if ok else 'numbered', says if ok else 'Page numbers are switched the other way from what they asked.', 'marks')
+        elif kind == 'labels':
+            first, n = label_text(marks, 0), len(used)
+            switch(r, marks['labels']['on'], f'{first} to {letter(marks, n - 1)}' if n > 1 else first, f'Each document opens with its label, starting with {first}.', 'not labelled', 'Labels are switched off under Numbers.')
+        elif kind == 'itempages':
+            n, label = next((len(s['pages']) for s in job['sections'] if s['item'] == r['item']), 0), job['items'][r['item']]['label']
+            put(r, 'met' if n <= want else 'broken', plural(n, 'page'), f'{label} is {plural(n, "page")}.' if n <= want else f'{label} is {n} pages and they will take {want}.', 'pages')
         elif kind == 'contents':
             switch(r, marks['contents'], 'page 1', 'A contents page comes first, and its lines are links.', 'none', 'There is no contents page. Switch it on under Numbers.')
         elif kind == 'bookmarks':
@@ -346,7 +415,7 @@ def checks(job, result):
             if hits is None:
                 put(r, 'you', 'your name?', 'Type your name under Hand in and every page is searched for it.', 'give')
             elif hits:
-                put(r, 'broken', f'on {plural(len(hits), "page")}', f'Your name is on page {list_of(map(str, hits))}.', 'pages')
+                put(r, 'broken', f'on {plural(len(hits), "page")}', f'Your name is on {pages_named(hits)}.', 'pages')
             elif unread:
                 put(r, 'you', 'check scans', f'Your name is not in any text it can read, but {plural(unread, "page is a picture", "pages are pictures")}, so look at those yourself.', 'pages')
             else:
