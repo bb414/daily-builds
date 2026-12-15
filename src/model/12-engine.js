@@ -1,0 +1,260 @@
+// The engine room: opens files, remembers what it learnt about every page, and builds the pack.
+// It runs inside a worker so the page never freezes; in Node.js the tests call it directly.
+// `env.decode(bytes)` turns a JPEG or other picture into pixels, the one job left to the browser.
+
+class Engine {
+  constructor(fonts, env) { this.fonts = fonts; this.env = env; this.docs = new Map(); this.files = new Map(); this.looks = new Map(); this.ladders = new Map(); }
+
+  forget(id) { this.docs.delete(id); this.files.delete(id); for (const k of [...this.looks.keys(), ...this.ladders.keys()]) if (k.startsWith(`${id}/`)) { this.looks.delete(k); this.ladders.delete(k); } }
+
+  // Returns a plain record: { id, name, kind, size, hash, pages: [...], notes: [...] } or one with
+  // `problem` (and `code`) when the file cannot be used.
+  async open({ id, name, bytes, password = '' }) {
+    const rec = { id, name, size: bytes.length, hash: `${bytes.length}.${Core.quickHash(bytes)}`, notes: [], pages: [], text: '' };
+    const what = BringIn.kindOf(bytes, name);
+    rec.kind = what.kind;
+    try {
+      let pdf = bytes, own = false;
+      if (what.kind === 'empty') throw new PdfProblem('empty', 'This file is empty: 0 bytes. It may not have finished downloading or syncing.');
+      if (what.kind === 'no') throw new PdfProblem('format', what.why);
+      if (what.kind === 'office') throw new PdfProblem('office', `This is ${what.label}, which needs the program that made it. ${what.how}`);
+      if (what.kind === 'docx') {
+        const d = Word.toPdf(bytes, this.fonts);
+        pdf = d.pdf; own = true; rec.notes.push(...d.notes);
+      } else if (what.kind === 'text') { pdf = BringIn.textPdf(what.text, this.fonts); own = true; rec.notes.push('Plain text, laid out on A4 pages.'); }
+      else if (what.kind === 'tiff') {
+        const t = BringIn.tiffPdf(bytes);
+        pdf = t.pdf; own = true;
+        if (t.skipped.length) rec.notes.push(`${Core.plural(t.skipped.length, 'page')} in this TIFF could not be read (number ${Core.listOf(t.skipped.map(String))}). Check nothing you need is missing.`);
+      } else if (what.kind === 'jpeg') {
+        const j = BringIn.jpegPdf(bytes);
+        pdf = j.pdf; own = true;
+        if (j.cut) rec.notes.push('This photo was cut off before it finished copying, so the bottom may be missing. Copy it from the phone again if you can.');
+      } else if (what.kind !== 'pdf') {
+        let img = what.kind === 'png' ? BringIn.readPng(bytes) : null;
+        if (!img) {
+          try { img = await this.env.decode(bytes); } catch (e) {
+            throw new PdfProblem('format', what.kind === 'heic' ? 'This is an iPhone HEIC photo, which this browser cannot open. On the phone, share it to yourself by Mail (it arrives as a JPEG), or open this page in Safari.' : 'This picture could not be opened. It may be damaged; try saving it again as a JPEG or PNG.');
+          }
+        }
+        pdf = BringIn.pixelsPdf(img); own = true;
+      }
+      const doc = new PdfDoc(pdf, password), root = doc.get(doc.trailer.get('Root'));
+      rec.picture = ['jpeg', 'png', 'image', 'heic'].includes(what.kind);
+      if (doc.repaired) rec.notes.push('This file was damaged. It has been rebuilt from the parts that survived, so check its pages are all there.');
+      if (doc.locked) rec.notes.push('Unlocked with the password you gave. The copy in your pack has no password.');
+      else if (doc.restricted) rec.notes.push('This file opens freely but asks not to be edited or copied from. Check you are allowed to reuse it.');
+      const form = doc.get(root.get('AcroForm'));
+      if (form instanceof Map) {
+        if (form.has('XFA')) rec.notes.push('This is an older fill-in form that only Adobe can show properly. If its pages look wrong here, open it in Adobe Reader and print it to PDF first.');
+        const signed = (list, depth) => (doc.get(list) || []).some((f) => { const d = doc.get(f); return d instanceof Map && ((isName(doc.get(d.get('FT')), 'Sig') && doc.get(d.get('V'))) || (depth < 4 && d.has('Kids') && signed(d.get('Kids'), depth + 1))); });
+        if (signed(form.get('Fields'), 0)) rec.notes.push('This file carries a certificate-based digital signature. The pages will look the same in the pack, but the certificate cannot survive being combined, so keep the original and send it too if they need to verify it.');
+        rec.form = true;
+      }
+      this.docs.set(id, doc);
+      const list = doc.pages();
+      let comments = 0;
+      for (let i = 0; i < list.length; i++) {
+        const pg = list[i], look = Look.page(doc, pg);
+        this.looks.set(`${id}/${i}`, look);
+        const w = Core.round((pg.rotate % 180 ? pg.box[3] - pg.box[1] : pg.box[2] - pg.box[0]) * pg.unit, 2), h = Core.round((pg.rotate % 180 ? pg.box[2] - pg.box[0] : pg.box[3] - pg.box[1]) * pg.unit, 2);
+        const big = look.images.slice().sort((a, b) => b.cover - a.cover)[0], scan = Boolean(big && big.cover > 0.5 && look.text < 40);
+        const annots = [].concat(doc.get(pg.dict.get('Annots')) || []).map((a) => doc.get(a)).filter((a) => a instanceof Map);
+        const kinds = annots.map((a) => { const s = doc.get(a.get('Subtype')); return s instanceof Name ? s.name : ''; });
+        const marks = kinds.filter((k) => k && !['Link', 'Widget', 'Popup'].includes(k)).length;
+        comments += marks;
+        const facts = { w, h, clear: Look.clear(look, pg), picture: rec.picture, blank: false, turn: Look.textTurn(look, pg.rotate), scan, comments: marks, chars: look.text };
+        if (!look.text && !look.hiddenText && !look.paints && !look.images.length && !kinds.length) facts.blank = true;
+        if (scan) {
+          facts.dpi = Math.round(big.dpi);
+          const grey = await this.greyOf(doc, big, pg.rotate);
+          if (grey) Engine.judge(facts, grey, look); else facts.ask = true;        // the page will be drawn and judged then
+        }
+        rec.pages.push(facts);
+        if (this.progress && i % 5 === 4) await this.progress({ step: 'read', name, done: i + 1, of: list.length });
+      }
+      if (comments) rec.notes.push(`${Core.plural(comments, 'comment or mark-up', 'comments or mark-ups')} ${comments === 1 ? 'is' : 'are'} in this file and will show. You can leave them out under Numbers.`);
+      if (own || doc.locked || doc.repaired) rec.view = own ? pdf : this.clean(id);
+    } catch (e) {
+      rec.problem = e instanceof PdfProblem ? e.message : 'This file could not be read. It may be damaged; try opening it yourself and saving it again.';
+      rec.code = e instanceof PdfProblem ? e.code : 'damaged';
+      if (!(e instanceof PdfProblem)) rec.detail = String(e && e.message);
+      rec.pages = [];
+    }
+    const keep = { ...rec }; delete keep.view;
+    this.files.set(id, keep);
+    return rec;
+  }
+
+  static judge(facts, grey, look = { hiddenText: 0 }) {   // blank? lying on its side?
+    const found = Look.ink(grey);
+    if (Look.isBlankInk(found) && !(look.hiddenText > 20)) { facts.blank = true; return facts; }
+    if (look.hiddenText > 40 || facts.turn) return facts; // the hidden text of a searchable scan already says
+    const t = Look.scanTurn(grey, found);
+    if (t.turn) { facts.turn = t.turn; facts.sure = t.sure; }
+    return facts;
+  }
+
+  // A small grey copy of a scan, turned the way the page shows it.
+  async greyOf(doc, im, rotate) {
+    const img = await this.pixels(doc, im.stream);
+    if (!img) return null;
+    const g = Look.shrinkGrey(img), ccw = ((Math.round(Math.atan2(im.ctm[1], im.ctm[0]) / (Math.PI / 2)) * 90) + 360) % 360;
+    return Engine.turnGrey(g, (rotate - ccw + 360) % 360);
+  }
+
+  static turnGrey(g, turn) {
+    if (!turn) return g;
+    const { w, h, data } = g, W = turn % 180 ? h : w, H = turn % 180 ? w : h, out = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const [sx, sy] = turn === 90 ? [y, h - 1 - x] : turn === 180 ? [w - 1 - x, h - 1 - y] : [w - 1 - y, x];
+      out[y * W + x] = data[sy * w + sx];
+    }
+    return { w: W, h: H, data: out };
+  }
+
+  async pixels(doc, stream) {
+    const { data, codec } = doc.open(stream);
+    if (!codec) return Pictures.unpackRaw(doc, stream, data);
+    if (codec !== 'DCTDecode') return null;
+    const info = Pictures.jpegInfo(data);
+    if (!info || info.n === 4 || info.w * info.h > 120e6) return null;
+    try { return await this.env.decode(data); } catch (e) { return null; }
+  }
+
+  // A tidy, unlocked copy of one file, for showing on screen.
+  clean(id) {
+    const doc = this.docs.get(id);
+    const { out, root } = assemble(new Map([[id, doc]]), doc.pages().map((_, index) => ({ kind: 'page', file: id, index, turn: 0, place: null })), { fonts: this.fonts, comments: 'keep' });
+    return out.finish(root, null);
+  }
+
+  // Every strength of one picture, worked out once and remembered.
+  async ladder(fileId, pic, want) {
+    const key = `${fileId}/${pic.num}/${Math.round(pic.dpi)}/${want.grey ? 'g' : ''}${want.mono ? 'm' : ''}${want.colour ? 'c' : ''}`;
+    if (this.ladders.has(key)) return this.ladders.get(key);
+    const doc = this.docs.get(fileId), { stream } = pic, raw = stream.raw, d = stream.dict, steps = [{ raw, dict: null, dpi: pic.dpi }];
+    const out = { steps, grey: false, text: false };
+    this.ladders.set(key, out);
+    const plainDecode = () => { const a = doc.get(d.get('Decode')); return !Array.isArray(a) || a.every((v, i) => doc.get(v) === i % 2); };
+    const { data, codec } = doc.open(stream);
+    const bits = doc.get(d.get('BitsPerComponent')), cs = Pictures.colourSpace(doc, d.get('ColorSpace'));
+    if (!codec && bits === 1 && cs && cs.n === 1 && !cs.palette && plainDecode() && !d.has('SMask')) {        // already black and white: fax coding loses nothing
+      const row = (pic.w + 7) >> 3;
+      if (data.length >= row * pic.h) {
+        const packed = Pictures.encodeG4({ w: pic.w, h: pic.h, row, bits: data.slice(0, row * pic.h).map((v) => v ^ 255) });
+        if (packed.length < raw.length) steps[0] = { raw: packed, dict: Engine.faxDict(pic.w, pic.h), dpi: pic.dpi };
+      }
+      return out;
+    }
+    if (raw.length < 5000 || d.has('Mask') || !plainDecode() || (codec && codec !== 'DCTDecode')) return out;
+    const img = await this.pixels(doc, stream);
+    if (!img || (codec && cs && cs.palette) || (codec && !cs)) return out;
+    const colour = img.n > 1 && (want.colour || Pictures.hasColour(img)) && !want.grey, extra = d.has('SMask') ? [['SMask', d.get('SMask')]] : [];
+    out.grey = !colour;
+    if (want.mono && !colour && Pictures.looksLikeText(img) && !extra.length) {
+      const k = Math.min(1, 300 / pic.dpi), g = Pictures.resize(img, Math.round(pic.w * k), Math.round(pic.h * k), true);
+      steps.length = 0;
+      steps.push({ raw: Pictures.encodeG4(Pictures.threshold(g)), dict: Engine.faxDict(g.w, g.h), dpi: pic.dpi * k });
+      out.text = true;
+      return out;
+    }
+    let prev = null;
+    for (let l = 1; l < Shrink.LEVELS.length; l++) {
+      const [w, h] = Shrink.target({ w: pic.w, h: pic.h, dpi: pic.dpi }, l);
+      const small = prev && prev.w === w && prev.h === h ? prev : Pictures.resize(img, w, h, !colour);
+      prev = small;
+      const dict = BringIn.imageDict(w, h, small.n);
+      if (colour && codec && cs && cs.n === 3 && d.get('ColorSpace') instanceof Ref) dict.set('ColorSpace', d.get('ColorSpace'));
+      dict.set('Filter', N('DCTDecode'));
+      for (const [k, v] of extra) dict.set(k, v);
+      steps.push({ raw: Pictures.encodeJpeg(small, Shrink.LEVELS[l][1], pic.dpi * w / pic.w), dict, dpi: pic.dpi * w / pic.w });
+      if (this.yield) await this.yield();
+    }
+    return out;
+  }
+
+  static faxDict(w, h) {
+    const d = BringIn.imageDict(w, h, 1, 1);
+    d.set('Filter', N('CCITTFaxDecode'));
+    d.set('DecodeParms', new Map([['K', -1], ['Columns', w], ['Rows', h]]));
+    return d;
+  }
+
+  // Build one PDF from a job. Returns { bytes, report }.
+  async build(job, only = null) {
+    const lay = only && only.pages ? only : Plan.layout(job, only), { size } = job;
+    const { out, root, info } = assemble(this.docs, lay.pages, { fonts: this.fonts, outline: lay.outline, labels: lay.labels, title: (only && only.title) || job.title || '', comments: job.marks.comments });
+    // Which pictures does the pack show, how big, and on whose pages?
+    const pics = new Map();
+    lay.pages.forEach((p, i) => {
+      if (p.kind !== 'page') return;
+      const doc = this.docs.get(p.file), memo = out.memo.get(doc), look = this.looks.get(`${p.file}/${p.index}`), k = p.place ? p.place.scale : 1;
+      for (const im of look.images) {
+        const ref = im.num > 0 && memo ? memo.get(im.num) : null;
+        if (!ref) continue;
+        const key = `${p.file}/${im.num}`, dpi = im.dpi / k;
+        const e = pics.get(key) || { file: p.file, num: im.num, ref, stream: im.stream, w: im.pw, h: im.ph, dpi: Infinity, area: 0, sections: new Set(), pages: [] };
+        e.dpi = Math.min(e.dpi, dpi); e.area = Math.max(e.area, im.w * im.h * k * k / 1000); e.sections.add(p.section); e.pages.push(i);
+        pics.set(key, e);
+      }
+    });
+    const list = [...pics.values()], before = list.reduce((n, p) => n + p.stream.raw.length, 0);
+    out.mergeTwins();
+    let bytes = out.finish(root, info);
+    const plain = bytes.length, limit = size.limit || 0, want = { grey: Boolean(size.grey), mono: Boolean(size.mono), colour: Boolean(size.colour) };
+    let picked = list.map(() => 0), fits = !limit || plain <= limit, steps = null, level = 0;
+    const must = size.mode === 'small' || want.grey || want.mono || (size.mode === 'limit' && !fits);
+    if (must && list.length) {
+      const room = (total) => total - (plain - before) - Math.round(total * 0.004);
+      steps = [];
+      for (let i = 0; i < list.length; i++) {
+        if (this.progress) await this.progress({ step: 'shrink', done: i, of: list.length });
+        steps.push((await this.ladder(list[i].file, list[i], want)).steps);
+      }
+      const inputs = list.map((p, i) => ({ sizes: steps[i].map((s) => s.raw.length), area: p.area, keep: [...p.sections].some((s) => size.keep.includes(s)) }));
+      let total = size.mode === 'small' || !limit ? 0 : limit;
+      for (let tries = 0; tries < 4; tries++) {
+        if (size.mode === 'small') { level = 5; picked = inputs.map((p) => Shrink.cheapest(p.sizes)[Math.min(level, p.keep ? Shrink.GENTLE : level, p.sizes.length - 1)]); }
+        else if (total) { const c = Shrink.choose(inputs, room(total)); picked = c.pick; level = c.level; fits = c.fits; }
+        list.forEach((p, i) => {
+          const s = steps[i][picked[i]], dict = s.dict ? new Map([...s.dict].map(([k, v]) => [k, v instanceof Ref ? out.take(this.docs.get(p.file), v) : v])) : null;
+          const was = out.take(this.docs.get(p.file), p.stream).dict;
+          out.objs[p.ref.num - 1] = new Stream(dict || was, s.raw);
+        });
+        out.mergeTwins();
+        bytes = out.finish(root, info);
+        if (size.mode === 'small') { fits = !limit || bytes.length <= limit; break; }
+        if (!total || bytes.length <= limit || !fits) break;
+        total -= bytes.length - limit + 2000;
+      }
+      if (limit) fits = bytes.length <= limit;
+    }
+    // Read the finished file back: what is reported is what is really in it.
+    const check = new PdfDoc(bytes), made = check.pages();
+    if (made.length !== lay.pages.length) throw new Error(`Expected ${lay.pages.length} pages and found ${made.length}`);
+    const sections = new Map(job.sections.map((s) => [s.id, { before: 0, after: 0 }]));
+    const weights = lay.pages.map(() => 0);
+    list.forEach((p, i) => {
+      const a = steps ? steps[i][picked[i]].raw.length : p.stream.raw.length;
+      for (const s of p.sections) { const e = sections.get(s); if (e) { e.before += p.stream.raw.length / p.sections.size; e.after += a / p.sections.size; } }
+      for (const i2 of p.pages) weights[i2] += a / p.pages.length;
+    });
+    const rest = Math.max(0, bytes.length - weights.reduce((n, v) => n + v, 0));
+    for (let i = 0; i < weights.length; i++) weights[i] += rest / weights.length;
+    const shown = list.map((p, i) => {
+      const s = steps ? steps[i][picked[i]] : null;
+      return { page: p.pages[0], section: [...p.sections][0], dpi: Math.round(s ? s.dpi : p.dpi), was: Math.round(p.dpi), level: picked[i], before: p.stream.raw.length, after: s ? s.raw.length : p.stream.raw.length, cover: p.area, fax: Boolean(steps && steps[i].length === 1 && steps[i][0].dict) };
+    });
+    const scans = shown.filter((p) => p.cover > 120), found = {};
+    lay.rows.forEach((r, i) => { const s = job.sections.filter((x) => x.pages.length && (!only || !only.section || x.id === only.section))[i]; const n = lay.pages.filter((p) => p.section === s.id && p.kind !== 'title').length, t = lay.pages.filter((p) => p.section === s.id && p.kind === 'title').length; found[s.id] = [r.number + t, r.number + t + n - 1]; });
+    return {
+      bytes,
+      report: {
+        bytes: bytes.length, plain, fits, level, pages: made.length, sizes: made.map((p) => { const w = p.box[2] - p.box[0], h = p.box[3] - p.box[1]; return p.rotate % 180 ? [Core.round(h, 1), Core.round(w, 1)] : [Core.round(w, 1), Core.round(h, 1)]; }),
+        sections: Object.fromEntries([...sections].map(([k, v]) => [k, { before: Math.round(v.before), after: Math.round(v.after) }])), weights: weights.map(Math.round), pictures: shown,
+        dpi: scans.length ? Math.min(...scans.map((p) => p.dpi)) : 0, changed: shown.filter((p) => p.after !== p.before).length, found, layout: lay.pages.map((p) => ({ kind: p.kind, section: p.section, file: p.file, index: p.index, turn: p.turn })),
+      },
+    };
+  }
+}
