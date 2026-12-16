@@ -6,17 +6,17 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from .browser import SPACE, SPACES, percent_encoded, trim
+from .browser import SPACE, SPACES, cut, percent_encoded, trim
 from .decode import read_picture
 from .draw import plain_print
 from .encode import Code, TooLong
 from .payload import EMAIL, Payload, build_payload, code_for, inspect_link, looks_like_link
-from .table import write_csv
+from .table import LINK_HEADING, write_csv
 
 HEADINGS = {name: re.compile(rf"({words})\b", re.I | re.A) for name, words in {
     "link": "link|links|url|urls|web ?(site|page|address|link)?|website|address|href|qr|qr ?code|code|form|page|destination|target|odkaz|sign ?up",
     "title": "title|name|label|item|product|stall|table|room|station|stop|team|event|heading|what|session|asset|full ?name",
-    "line": "line|sub ?title|subtitle|caption|detail|details|note|notes|description|price|where|location|place|time|date|role|job ?title|position",
+    "line": "second ?line|line|sub ?title|subtitle|caption|detail|details|note|notes|description|price|where|location|place|time|date|role|job ?title|position",
     "copies": "copies|qty|quantity|how many|number of|count|prints?|labels",
     "phone": "phone|mobile|tel|telephone|cell|number",
     "email": "e-?mail",
@@ -25,7 +25,7 @@ HEADINGS = {name: re.compile(rf"({words})\b", re.I | re.A) for name, words in {
 COLUMNS = ("link", "title", "line", "copies", "phone", "email", "org")
 PHONE = re.compile(rf"\+?[0-9{SPACE}().-]{{9,}}")
 # Notes that only say what was tidied, so are no reason for a second look.
-QUIET_NOTES = {"added-https", "trackers-off", "unwrapped", "as-phone", "as-email", "spaces"}
+QUIET_NOTES = {"added-https", "trackers-off", "unwrapped", "as-phone", "as-email", "spaces", "number"}
 
 
 @dataclass
@@ -88,7 +88,7 @@ def guess_columns(table):
     out.phone = named("phone")
     if out.phone >= 0 and share(out.phone, lambda c: len(re.sub("[^0-9]", "", c)) >= 7) < 0.4:
         out.phone = -1
-    out.copies = holding(lambda i: HEADINGS["copies"].match(trim(headers[i])) and share(i, re.compile("[0-9]{0,3}").fullmatch) == 1)
+    out.copies = holding(lambda i: HEADINGS["copies"].match(trim(headers[i])) and share(i, re.compile(r"([0-9]+(\.0+)?)?").fullmatch) >= 0.5)
     out.org = named("org")
     out.title = named("title")
     if out.title < 0:
@@ -99,8 +99,11 @@ def guess_columns(table):
     if out.link < 0 and (out.phone >= 0 or out.email >= 0):
         out.mode = "contact"
     elif out.link < 0:
-        out.mode = "pattern"
-        out.pattern = "https://example.org/?item={" + headers[max(0, out.title)] + "}"
+        # A column called Link that holds no links is a list to finish, not a
+        # reason to make links up.
+        out.link = next((i for i, h in enumerate(headers) if LINK_HEADING.match(trim(h)) and i != out.title), -1)
+        if out.link < 0:
+            out.mode = "pattern"
     return out
 
 
@@ -135,6 +138,9 @@ def _row_payload(row, columns, headers, cell, clean, country):
         if not cell["phone"] and not cell["email"]:
             p.problem("empty", "No phone number or email address in this row.")
         return p
+    if columns.mode == "pattern" and not trim(columns.pattern):
+        name = headers[max(0, columns.title)] if headers else "Name"
+        return Payload("", problems=[{"id": "no-pattern", "say": f"There is no link yet. Write one that uses a column name in curly brackets, like {{{name}}}."}])
     if columns.mode == "pattern":
         text, missing, unknown = fill_pattern(columns.pattern, headers, row.cells)
         p = inspect_link(text, clean)
@@ -171,9 +177,13 @@ def build_list(table, columns, level="M", clean=True, country="44", even=True):
         p = _row_payload(row, columns, table.headers, cell, clean, country)
         item = Item(row.line, cell["title"], cell["line"], p.text, f"{k + 1:0{digits}d} {safe_name(cell['title'], 'code')}",
                     notes=p.notes, problems=p.problems)
-        if cell["copies"]:
-            number = re.match(r"[+-]?[0-9]+", cell["copies"])
-            item.copies = max(0, min(500, int(number[0]))) if number else 0
+        copies = cell["copies"]
+        if re.fullmatch(r"[0-9]+(\.0+)?", copies):
+            item.copies = min(500, int(copies.partition(".")[0]))
+            if int(copies.partition(".")[0]) > 500:
+                item.notes.insert(0, {"id": "copies", "say": f"This prints 500 copies at most, not {copies}."})
+        elif copies:
+            item.notes.insert(0, {"id": "copies", "say": f"“{cut(copies, 20)}” is not a number of copies, so there will be one."})
         if not item.problems:
             try:
                 item.code = code_for(Payload(item.text), level)

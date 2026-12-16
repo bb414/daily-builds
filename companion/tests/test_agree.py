@@ -24,7 +24,7 @@ from quietzone.proof import compare_proof
 from quietzone.sheets import LABELS, PIECES, Piece, layout_sheets
 from quietzone.table import NotAList, read_table
 
-from .helpers import greys, photograph, poster, stall_workbook
+from .helpers import dated_workbook, greys, photograph, poster, stall_workbook
 
 MODEL = Path(__file__).resolve().parents[2] / "src" / "model"
 NODE = shutil.which("node")
@@ -92,13 +92,13 @@ class Agree(unittest.TestCase):
             {"start": "22:00", "end": "01:00", "endDate": "2026-12-30"}, {"endDate": "2027-01-02"})]
         given += [("message", {"app": a, "number": n, "body": "Hi & bye? 50% 😀"}) for a in ("sms", "whatsapp") for n in ("07700 900123", "", "+420 601 123 456", "12")]
         given += [("email", f) for f in ({}, {"to": "a@b", "subject": "x"}, {"to": "a@example.org", "subject": "Hi there", "body": "one\ntwo"})]
-        given += [("phone", {"number": n}) for n in ("01632960001", "", "999", "12", "0049301234567")]
+        given += [("phone", {"number": n}) for n in ("01632960001", "", "999", "12", "0049301234567", "447700900123", "(555) 123-4567", "+1 555 123 4567")]
         given += [("text", {"text": t}) for t in ("", " hi\r\nyou ", "x" * 301)]
         for scheme, accounts in (("sepa", ("DE89 3704 0044 0532 0130 00", "DE89370400440532013001", "", "GB82WEST12345698765432")),
                                  ("cz", ("19-2000145399/0800", "19-2000145398/0800", "CZ6508000000192000145399", "")),
                                  ("paynow", ("201812345K", "+65 9123 4567", "12", "T08GB0001A"))):
             for account in accounts:
-                for amount in ("", "1.234,56", "0", "9999999999"):
+                for amount in ("", "1.234,56", "0", "9999999999", "-5", "0.125", "100,-", "abc", "1,234,567", "12.3456"):
                     given.append(("pay", {"scheme": scheme, "account": account, "amount": amount, "name": "Žofie *Příkladová*", "reference": "Účet  č. 5 for " + "May " * 14,
                                           "bic": "cobadeffxxx", "symbol": "123 456", "expiry": "2026-12-31"}))
         given.append(("pay", {"account": "DE89370400440532013000", "reference": "r" * 141}))
@@ -118,7 +118,7 @@ class Agree(unittest.TestCase):
 
     def test_lists_and_proofs(self):
         sources = [s.encode("utf-8") for s in LISTS] + ["Name,Link\né,https://example.org".encode(c) for c in ("cp1252", "utf-16")] + [
-            stall_workbook(), b"", b"PK\x03\x04junk", b"\xd0\xcf\x11\xe0" * 9]
+            stall_workbook(), dated_workbook(), b"", b"PK\x03\x04junk", b"\xd0\xcf\x11\xe0" * 9]
         theirs = ask_app("""const out = [];
             for (const raw of given) { try {
               const t = await readTable(new Uint8Array(Buffer.from(raw, 'base64')), 'it');
@@ -130,7 +130,7 @@ class Agree(unittest.TestCase):
               const cell = x => (x && typeof x === 'object' ? [x.text, x.link] : x);
               out.push([t.headers, t.rows.map(r => [r.line, r.cells.map(cell), r.links]), t.notes, t.sheet, t.headed, g,
                 l.items.map(i => [i.row, i.title, i.line, i.copies, i.text, i.notes, i.problems, i.file, i.code ? [i.code.version, i.code.level, i.code.mask] : null]),
-                l.warned, listIndex(l.items, 'svg'), codes.map(x => [x.text, x.where]),
+                listIndex(l.items, 'svg'), codes.map(x => [x.text, x.where]),
                 c.rows.map(r => [r.row, r.state, r.got, r.where]), c.extras.map(e => [e.text, e.where, e.like ? e.like.row : null, e.how]), c.ok]);
             } catch (e) { out.push('stopped: ' + e.message); } }
             return out;""", [base64.b64encode(s).decode() for s in sources])
@@ -143,10 +143,10 @@ class Agree(unittest.TestCase):
                 continue
             g = guess_columns(t)
             items = build_list(t, g)
-            c = compare_proof(items, answer[9])
+            c = compare_proof(items, answer[8])
             mine.append([t.headers, t.rows, t.notes, t.sheet, t.headed, asdict(g),
                          [[i.row, i.title, i.line, i.copies, i.text, i.notes, i.problems, i.file, [i.code.version, i.code.level, i.code.mask] if i.code else None] for i in items],
-                         sum(i.warned for i in items), list_index(items, "svg"), answer[9],
+                         list_index(items, "svg"), answer[8],
                          [[r.row, r.state, r.got, r.where] for r in c.rows], [[e.text, e.where, e.like.row if e.like else None, e.how] for e in c.extras], c.ok])
         self.same(mine, theirs, sources)
 
@@ -210,7 +210,8 @@ class Agree(unittest.TestCase):
         self.same(mine, theirs, [f"picture {i} {Image.fromarray(p).size}" for i, p in enumerate(pictures)])
 
 
-LINKS = """example.org | www.example.org/a b | <https://example.org/x?utm_source=a&b=2#frag> | http://example.org | HTTPS://Example.ORG/Path | https://bit.ly/abc
+LINKS = """https://example.org/wiki/Bath_(city) | (https://example.org/a) | "<https://example.org/b_(c)>" | https://example.org/a(b))
+example.org | www.example.org/a b | <https://example.org/x?utm_source=a&b=2#frag> | http://example.org | HTTPS://Example.ORG/Path | https://bit.ly/abc
 https://docs.google.com/forms/d/abc/edit#q | https://docs.google.com/document/d/1/edit?usp=sharing | https://forms.office.com/Pages/DesignPageV2.aspx?x=1
 https://www.canva.com/design/DAF/xyz/edit | http://192.168.1.5/x | http://localhost:3000 | printer.local/x | https://chat.whatsapp.com/abc
 https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.org%2Fa%3Futm_id%3D1&data=x | https://www.google.com/url?q=https://example.org/&sa=D
@@ -228,6 +229,7 @@ OTHER_CODES = [
     "mailto:a@example.org?subject=x&cc=b@example.org&body=1%", "hello", "www.example.org", "y" * 61, "", "https://wa.me/44", "http://exa mple"]
 
 LISTS = [
+    "名称,链接\n泳道,https://example.org/1", '"a, b"\n"https://example.org/q"', "Name,Link,Second line,Copies\nA,,x,two\nB,,y,900\nC,,z,2.0",
     "Name,Link\nOne,https://example.org/1\nTwo,example.org/2\n\nThree,\n",
     'My list\n\nStall;Web address;Qty;Price\n"Cakes; pies";www.example.org/cakes;2;£3\nJam;www.example.org/jam;;"4"\nJam;www.example.org/jam2;0;x\nTea;www.example.org/cakes;abc;x',
     "sep=|\na|b\nhttps://example.org|x", "https://example.org/a\nhttps://example.org/b", "Table\n1\n2\n3\n", "Item,Item,Item\na,b,c\n", "hello",

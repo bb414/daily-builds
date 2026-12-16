@@ -92,7 +92,7 @@ def photograph(code, size, seed, angle=0.0, lean=0.1, blur=0.8, noise=6, dim=0.2
     return np.clip(grey, 0, 255).astype(np.uint8)
 
 
-def workbook(*sheets, shared=(), hyperlinks=None):
+def workbook(*sheets, shared=(), hyperlinks=None, styles=""):
     """The bytes of a small .xlsx. Each sheet is (name, rows as XML, extra)."""
     held = io.BytesIO()
     with zipfile.ZipFile(held, "w", zipfile.ZIP_DEFLATED) as z:
@@ -100,6 +100,7 @@ def workbook(*sheets, shared=(), hyperlinks=None):
         z.writestr("xl/workbook.xml", f"<workbook><sheets>{names}</sheets></workbook>")
         links = "".join(f'<Relationship Id="rId{i}" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(sheets) + 1))
         z.writestr("xl/_rels/workbook.xml.rels", f"<Relationships>{links}</Relationships>")
+        z.writestr("xl/styles.xml", styles)
         z.writestr("xl/sharedStrings.xml", "<sst>" + "".join(f"<si>{s}</si>" for s in shared) + "</sst>")
         for i, (_, rows, _) in enumerate(sheets, 1):
             tail = ""
@@ -109,6 +110,21 @@ def workbook(*sheets, shared=(), hyperlinks=None):
                 z.writestr("xl/worksheets/_rels/sheet1.xml.rels", f"<Relationships>{to}</Relationships>")
             z.writestr(f"xl/worksheets/sheet{i}.xml", f"<worksheet><sheetData>{rows}</sheetData>{tail}</worksheet>")
     return held.getvalue()
+
+
+def dated_workbook():
+    """Dates, times, prices and percentages kept the way Excel keeps them, rows
+    left out where they were blank, and a link from a formula never worked out."""
+    formats = ['yyyy\\-mm\\-dd', 'h:mm AM/PM', '[$£-809]#,##0.00', '"Week "0', 'd mmm yyyy h:mm', '#,##0.00\\ "Kč"', '[Red]0.0%', 'mmm']
+    styles = ("<styleSheet><numFmts>" + "".join(f'<numFmt numFmtId="{164 + i}" formatCode="{f.replace(chr(34), "&quot;")}"/>' for i, f in enumerate(formats))
+              + '</numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/>' + "".join(f'<xf numFmtId="{164 + i}" applyNumberFormat="1"><alignment/></xf>' for i in range(len(formats)))
+              + '<xf numFmtId="22"/><xf numFmtId="9"/><xf numFmtId="20"/></cellXfs></styleSheet>')
+    heads = "".join(f'<c r="{c}5" t="str"><v>{v}</v></c>' for c, v in zip("ABCDEFGHIJKLM", ("Item", "Link", "Date", "Start", "Price", "Week", "When", "Koruna", "Share", "Month", "Stamp", "Half", "Clock")))
+    values = (("46396", 1), ("0.8125", 3), ("1234.5", 4), ("7", 5), ("46396.5", 6), ("99", 7), ("0.125", 8), ("46396", 9), ("46396.75", 10), ("0.5", 11), ("0.25", 12))
+    cells = "".join(f'<c r="{c}9" s="{s}"><v>{v}</v></c>' for c, (v, s) in zip("CDEFGHIJKLM", values))
+    rows = (f'<row r="5">{heads}</row><row r="9"><c r="A9" t="str"><v>One</v></c><c r="B9"><f>"https://"&amp;A9</f></c>{cells}</row>'
+            '<row r="10"/><row r="12"><c r="A12" t="str"><v>Two</v></c><c r="B12" t="str"><v>https://example.org/2</v></c></row>')
+    return workbook(("Dates", rows, ""), styles=styles)
 
 
 def stall_workbook():

@@ -293,7 +293,7 @@ def reflectance(v):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
-def _light_of(colour):
+def light_of(colour):
     r, g, b = map(reflectance, rgb_of(colour))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
@@ -301,7 +301,7 @@ def _light_of(colour):
 def judge_colours(ink, paper):
     """Contrast as scanners grade it: how much more light comes off the light
     parts than the dark ones. Returns the gap, a grade and what to say."""
-    gap = _light_of("#ffffff" if paper == "none" else paper) - _light_of(ink)
+    gap = light_of("#ffffff" if paper == "none" else paper) - light_of(ink)
     if gap < -0.2:
         return gap, "flipped", "This is a light code on a dark background. Most phones cope, but some scanners and older apps do not. Dark on light is safer."
     if gap < 0.2:

@@ -10,8 +10,8 @@ const FORMS = {
   contact: [['name', 'Name', { type: 'text' }, 'half'], ['org', 'Organisation', { type: 'text' }, 'half'], ['title', 'Role', { type: 'text' }, 'half'], ['phone', 'Mobile', { type: 'tel' }, 'half'],
     ['email', 'Email', { type: 'email' }, 'half'], ['url', 'Website', { type: 'text', inputmode: 'url' }, 'half']],
   event: [['title', 'Event', { type: 'text' }], ['date', 'Date', { type: 'date' }, 'third'], ['start', 'Starts', { type: 'time' }, 'third'], ['end', 'Ends', { type: 'time' }, 'third'], ['place', 'Place', { type: 'text' }]],
-  pay: [['scheme', 'Which banks', [['sepa', 'Euro transfer (most of Europe)'], ['cz', 'Czech QR platba'], ['paynow', 'PayNow, Singapore']], 'half'], ['account', 'Account', { type: 'text', spellcheck: 'false' }, 'half'],
-    ['name', 'Paid to', { type: 'text' }, 'half'], ['amount', 'Amount', { type: 'text', inputmode: 'decimal' }, 'half'], ['reference', 'Message or reference', { type: 'text' }, 'half'], ['symbol', 'Variable symbol', { type: 'text', inputmode: 'numeric' }, 'half']],
+  pay: [['scheme', 'Which banks', [['sepa', 'Euro transfer (most of Europe)'], ['cz', 'Czech QR platba'], ['paynow', 'PayNow, Singapore']]], ['account', 'Account', { type: 'text', spellcheck: 'false' }],
+    ['name', 'Paid to', { type: 'text' }, 'half'], ['amount', 'Amount', { type: 'text', inputmode: 'decimal' }, 'half'], ['reference', 'Message or reference', { type: 'text' }], ['symbol', 'Variable symbol', { type: 'text', inputmode: 'numeric' }]],
   message: [['app', 'In', [['whatsapp', 'WhatsApp'], ['sms', 'Text message']], 'half'], ['number', 'To this number', { type: 'tel' }, 'half'], ['body', 'Already written for them', 'area']],
   email: [['to', 'To', { type: 'email' }, 'half'], ['subject', 'Subject', { type: 'text' }, 'half'], ['body', 'Already written for them', 'area']],
   phone: [['number', 'Number', { type: 'tel' }]],
@@ -70,7 +70,7 @@ function drawFields() {
         : el('input', Object.assign({ id, value: f[key] || '', oninput: set }, how));
     return field(label, input, cls);
   });
-  fill($('fields'), nodes);
+  keepFocus($('fields'), () => fill($('fields'), nodes));
 }
 function sayNotes() {
   const p = S.payload;
@@ -83,7 +83,7 @@ function sayNotes() {
     if (n.id === 'trackers') line.append(el('button', { type: 'button', onclick: () => { S.clean = true; remake(); } }, 'Leave it out'));
     out.push(line);
   }
-  fill($('say-notes'), out);
+  keepFocus($('say-notes'), () => fill($('say-notes'), out));
 }
 
 /* ---- making it ---- */
@@ -94,6 +94,12 @@ function currentPayload() {
 }
 function remake(opts) {
   S.payload = currentPayload();
+  S.reach = null;
+  $('test').classList.add('waiting');
+  $('saved').textContent = '';
+  if ($('print-done')) $('print-done').textContent = '';
+  const colours = judgeColours(S.style.ink, S.style.paper);
+  if (colours.grade === 'stop') S.payload.problems.push({ id: 'colours', say: colours.say + ' Change one under Colours, shape and logo.' });
   let code = null;
   if (!S.payload.problems.length) {
     try { code = S.exact || codeFor(S.payload, { level: S.level }); } catch (e) { S.payload.problems.push({ id: 'too-long', say: e.message }); }
@@ -102,7 +108,16 @@ function remake(opts) {
   $('save').setAttribute('aria-disabled', String(!code));
   $('panel').classList.toggle('stale', !code);
   $('stale').hidden = !!code;
-  if (!code) { $('far').textContent = '…'; $('far-say').textContent = 'until that is put right'; return; }
+  if (!code) {
+    tester.stop();
+    reachRun++;
+    $('far').textContent = '…';
+    $('far-say').textContent = 'until that is put right';
+    lookChanged();
+    return;
+  }
+  $('far').textContent = '…';
+  $('far-say').textContent = 'measuring how far away it reads';
   suggestWords();
   const before = S.code;
   S.code = code;
@@ -110,7 +125,9 @@ function remake(opts) {
   S.drawing = drawCode(code, S.style);
   layTiles(before, opts && opts.still);
   sayLook();
-  if ($('look-keep').checked) rememberLook(true);
+  if ($('look-keep').checked && !rememberLook(true)) $('look-keep').checked = false;
+  lookChanged();
+  drawPreview();
   measureLater();
 }
 // Until someone writes their own, the words on the printed piece follow what
@@ -130,24 +147,42 @@ function suggestWords() {
 let reachRun = 0;
 async function measureReach() {
   const run = ++reachRun;
+  tester.stop();
   const want = S.code.text;
   const print = await printOf(S.drawing);
   if (run !== reachRun) return;
   S.print = print;
-  const limits = await work('limits', print, want);
-  if (run !== reachRun) return;
-  S.reach = limits;
+  try {
+    const reach = { steady: await tester.run('limit', print, want, 'steady') };
+    if (run !== reachRun) return;
+    S.reach = reach;
+  } catch (e) { if (e !== STOPPED) throw e; return; }
   sayReach();
   for (const fn of watchers) fn();
+}
+// The list follows the look chosen here, once it has settled.
+const relist = later(() => { if (L.table) runList(true); }, 300);
+function lookChanged() {
+  const s = S.style;
+  const look = JSON.stringify([s.ink, s.paper, s.shape, s.corner, s.logo ? s.logo.length : 0, s.logoSize, S.level]);
+  if (S.look && S.look !== look) relist();
+  S.look = look;
 }
 function metresAt(how) {
   const p = S.reach && S.reach[how];
   return p ? PHONE_PIXELS * S.mm / S.code.size / p : 0;
 }
+// Never call a distance easy when the design itself gives out sooner.
+function easyFor(mm) {
+  const easy = easyDistance(mm, S.code.size);
+  if (!S.reach) return easy;
+  return S.reach.steady ? Math.min(easy, PHONE_PIXELS * mm / S.code.size / S.reach.steady) : 0;
+}
 function sayReach() {
+  if (!S.reach || S.payload.problems.length) return;
   const far = metresAt('steady');
   $('far').textContent = far ? sayDistance(far) : 'No luck';
-  $('far-say').textContent = far ? 'is how far away a steady phone can be' : 'this code does not read. See the notes under Colours, shape and logo.';
+  $('far-say').textContent = far ? 'is how far away a steady phone can be' : 'this design does not read. Try plainer colours, squares or a smaller logo.';
 }
 
 /* ---- the wall of tiles ---- */
@@ -283,7 +318,8 @@ function sampleShape(shape, corner) {
   else for (const l of traceCells((x, y) => cells.some(c => c[0] === x && c[1] === y), 3)) loopPath(cmds, l, shape === 'soft' ? 0.36 : 0, 0, 0);
   return '<svg viewBox="-.2 -.2 3.4 3.4" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="' + pathData(cmds) + '"/></svg>';
 }
-function drawLook() {
+function drawLook() { keepFocus($('look'), drawLookNow); }
+function drawLookNow() {
   const group = (id, list, key) => fill($(id), list.map(([v, t]) => el('button', { type: 'button', 'aria-pressed': String(S.style[key] === v), html: (key === 'shape' ? sampleShape(v) : sampleShape('', v)) + t, onclick: () => { S.style[key] = v; drawLook(); remake({ still: true }); } })));
   group('shape', SHAPES, 'shape');
   group('corner', CORNERS, 'corner');
@@ -308,9 +344,8 @@ function sayLook() {
 async function setLogo(file) {
   try {
     const src = await new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result); r.onerror = no; r.readAsDataURL(file); });
-    const i = await picture(src);
-    S.style.logo = src;
-    S.style.logoRatio = i.naturalWidth / i.naturalHeight || 1;
+    Object.assign(S.style, await smallLogo(src));
+    PICTURES.delete(src);
     S.logoSet = false;
     S.levelBefore = S.level;
     S.level = 'Q';
@@ -362,8 +397,10 @@ function say(node, text) { node.textContent = text; }
 function setMm(v) {
   S.mm = Math.max(8, Math.min(2000, Math.round(v) || 40));
   for (const i of document.querySelectorAll('[data-mm]')) if (i !== document.activeElement) i.value = S.mm;
-  if (S.reach) { sayReach(); for (const fn of watchers) fn(); }
+  sayReach();
+  resized();
 }
+const resized = later(() => { if (S.reach && !S.payload.problems.length) for (const fn of watchers) fn(); }, 160);
 function startMake() {
   glaze();
   fill($('kind'), options(KINDS.map(k => [k, KIND_WORDS[k]]), S.kind));

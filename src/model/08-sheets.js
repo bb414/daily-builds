@@ -154,7 +154,9 @@ function layoutSheets(items, job, fonts) {
       page.marks.push({ type: 'line', x1: cell.x, y1: cell.y + cell.h / 2, x2: cell.x + cell.w, y2: cell.y + cell.h / 2, dash: true });
       smallest = Math.min(smallest, a.codeMm);
     } else {
-      const a = layoutPiece(it, cell, fonts, { pad: piece && piece.full ? 16 : 3 });
+      // A label sheet keeps its own white, so light words would vanish on it.
+      const words = grid && it.paper && it.paper !== 'none' && lightOf(it.ink) > lightOf(it.paper) ? it.paper : it.ink;
+      const a = layoutPiece(Object.assign({}, it, { ink: words }), cell, fonts, { pad: piece && piece.full ? 16 : 3 });
       page.marks.push(...a.marks);
       smallest = Math.min(smallest, a.codeMm);
     }
@@ -190,7 +192,7 @@ function pageSvg(page, opts) {
       const d = m.drawing;
       const k = m.side / d.span;
       const l = d.logo && fitInside(d.logo, d.logo.ratio);
-      out.push('<g transform="translate(' + short(m.x) + ' ' + short(m.y) + ') scale(' + (m.turned ? '-' : '') + k.toFixed(5) + ')">' + (d.paper === 'none' ? '' : '<rect width="' + d.span + '" height="' + d.span + '" fill="' + d.paper + '"/>') + d.shapes.map(s => '<path fill="' + s.fill + '" fill-rule="evenodd" d="' + pathData(s.cmds) + '"/>').join('') + (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(d.logo.src) + '"/>' : '') + '</g>');
+      out.push('<g transform="translate(' + short(m.x) + ' ' + short(m.y) + ') scale(' + (m.turned ? '-' : '') + k.toFixed(5) + ')">' + (d.paper === 'none' ? '' : '<rect width="' + d.span + '" height="' + d.span + '" fill="' + d.paper + '"/>') + d.shapes.map(s => '<path fill="' + s.fill + '" fill-rule="evenodd" d="' + pathData(s.cmds) + '"/>').join('') + (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(o.logoSrc || d.logo.src) + '"/>' : '') + '</g>');
     }
   }
   out.push('</svg>');
@@ -203,6 +205,7 @@ async function pagesPdf(pages, fonts, opts) {
   const o = opts || {};
   const pdf = new PdfWriter(fonts, { title: o.title });
   for (const p of pages) {
+    if (o.pause) await o.pause();
     const page = pdf.addPage(p.w, p.h);
     for (const m of p.marks) {
       if (m.type === 'rect') pdf.rect(page, m.x, m.y, m.w, m.h, m.fill);

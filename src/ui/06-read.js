@@ -27,7 +27,7 @@ async function openPicture(blob, name) {
 }
 async function readCanvas(canvas, name, extra) {
   const img = greyOf(canvas);
-  const out = await work('read', img, {});
+  const out = await work.run('read', img, {});
   const entry = Object.assign({ name, w: canvas.width, h: canvas.height, codes: out.codes, nearly: out.nearly }, extra || {});
   // Keep a smaller copy to show, so twenty photos do not fill the memory.
   const k = Math.min(1, 1300 / Math.max(canvas.width, canvas.height));
@@ -131,14 +131,15 @@ async function copyText(text, button) {
   }
   setTimeout(() => { button.textContent = was; }, 1800);
 }
+function fieldsFrom(text) {
+  const e = explain(text);
+  S.kind = e.kind === 'wifi' ? 'wifi' : /^https?:/i.test(text) ? 'link' : 'text';
+  S.fields[S.kind] = S.kind === 'wifi' ? Object.assign({}, e.fields) : S.kind === 'link' ? { url: text } : { text };
+}
 // The very same squares, redrawn sharp, at the top of the page.
 function takeUp(c) {
-  const e = explain(c.text);
   S.own = true;
-  S.kind = e.kind === 'wifi' ? 'wifi' : /^https?:/i.test(c.text) ? 'link' : 'text';
-  if (S.kind === 'wifi') S.fields.wifi = Object.assign({}, e.fields);
-  else if (S.kind === 'link') S.fields.link = { url: c.text };
-  else S.fields.text = { text: c.text };
+  fieldsFrom(c.text);
   S.exact = exactCode(c);
   if (c.mm) setMm(c.mm);
   $('kind').value = S.kind;
@@ -146,7 +147,8 @@ function takeUp(c) {
   remake();
   $('make').scrollIntoView();
 }
-function drawRead() {
+function drawRead() { keepFocus($('read-out'), drawReadNow); }
+function drawReadNow() {
   if (!$('read-in').firstChild) {
     const pick = el('input', { type: 'file', multiple: true, accept: READ_TYPES, hidden: true, onchange: e => { if (e.target.files.length) takeFiles(e.target.files, 'read'); e.target.value = ''; } });
     fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
@@ -168,7 +170,9 @@ const READ_TYPES = 'image/*,.svg,.pdf,.docx,.pptx,.odt,.odp,.zip';
 const READ_SAY = 'Pictures, PDFs, Word files, slides and zips, several at once. Slanted, sideways and scruffy is fine.';
 async function startRead() {
   const blob = new Blob([unpack64('app-photo')], { type: 'image/jpeg' });
-  R.files = [await readCanvas(await openPicture(blob, 'noticeboard.jpg'), 'noticeboard.jpg')];
+  const photo = await readCanvas(await openPicture(blob, 'noticeboard.jpg'), 'noticeboard.jpg');
+  if (!R.sample) return;
+  R.files = [photo];
   drawRead();
   // The poster needs the PDF reader, so it can wait until the page is idle.
   await new Promise(r => setTimeout(r, 700));

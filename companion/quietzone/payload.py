@@ -93,9 +93,18 @@ def looks_like_link(s):
     return bool(LINKISH.match(s) if SCHEME.match(s) else BARE_LINK.fullmatch(s))
 
 
+def _bare_link(s):
+    """Takes off quotes and brackets round a link, but not one that belongs to
+    it, as in /wiki/Bath_(city)."""
+    s = s.lstrip("<\"'(")
+    while s.endswith((">", '"', "'")) or s.endswith(")") and s.count(")") > s.count("("):
+        s = s[:-1]
+    return s
+
+
 def inspect_link(raw, clean=True):
     """Tidies a link and says what it found. clean drops tracking."""
-    s = re.sub(r"^[<\"'(]+|[>\"')]+\Z", "", tidy_text(raw))
+    s = _bare_link(tidy_text(raw))
     out = Payload(s)
     if not s:
         out.problem("empty", "Type or paste the link.")
@@ -187,21 +196,35 @@ def build_wifi(f):
 # ---- phone numbers ----
 
 def phone_number(raw, country="44"):
-    """The number in full, and whether it could be a real one."""
+    """The number in full, whether it could be a real one, and whether its
+    country had to be guessed."""
+    code = country or "44"
     s = re.sub("^tel:", "", tidy_text(raw), flags=re.I)
     if not s:
-        return "", False
+        return "", False, False
     plus = re.match(rf"[{SPACE}]*(\+|00)", s)
     s = re.sub("[^0-9]", "", s.replace("(0)", ""))
     if plus:
         s = s.removeprefix("00")
     elif s.startswith("0"):
-        s = (country or "44") + s.lstrip("0")
+        s = code + s.lstrip("0")
+    elif s.startswith(code) and len(s) >= len(code) + 9:
+        pass  # The country code is there, just without its plus.
     elif len(s) >= 7:
-        s = (country or "44") + s
+        return "+" + code + s, 8 <= len(code + s) <= 15, True
     else:
-        return s, len(s) >= 3
-    return "+" + s, 8 <= len(s) <= 15
+        return s, len(s) >= 3, False
+    return "+" + s, 8 <= len(s) <= 15, False
+
+
+def _note_number(out, number, ok, guessed, country):
+    """What will really be dialled, so a wrong guess is easy to spot."""
+    if not ok or not number.startswith("+"):
+        return
+    if guessed:
+        out.note("country", f"This goes to {number}. There was no country code, so +{country or '44'} was added. If that is wrong, type the number with a + and its own code.")
+    else:
+        out.note("number", f"This goes to {number}.")
 
 
 # ---- contacts (vCard 3.0) ----
@@ -227,9 +250,11 @@ def build_contact(f):
     add("TITLE", f.get("title"))
     for key, value in (("TEL;TYPE=CELL", f.get("phone")), ("TEL;TYPE=WORK", f.get("workPhone"))):
         if tidy_text(value):
-            number, ok = phone_number(value, f.get("country"))
+            number, ok, guessed = phone_number(value, f.get("country"))
             if not ok:
                 out.problem("phone", f"“{tidy_text(value)}” is not a complete phone number.")
+            if guessed:
+                _note_number(out, number, ok, guessed, f.get("country"))
             card.append(f"{key}:{number}")
     if email and not EMAIL.fullmatch(email):
         out.problem("email", f"“{email}” is not a complete email address.")
@@ -294,12 +319,13 @@ def build_event(f):
 # ---- messages, email, calls ----
 
 def build_message(f):
-    number, ok = phone_number(f.get("number"), f.get("country"))
+    number, ok, guessed = phone_number(f.get("number"), f.get("country"))
     body = tidy_text(f.get("body"))
     if f.get("app") == "sms":
         out = Payload(f"SMSTO:{number}:{body}")
     else:
         out = Payload(f"https://wa.me/{number.replace('+', '')}" + ("?text=" + percent_encoded(body) if body else ""))
+    _note_number(out, number, ok, guessed, f.get("country"))
     if not number:
         out.problem("empty", "Type the number the message should go to.")
     elif not ok:
@@ -319,8 +345,9 @@ def build_email(f):
 
 
 def build_phone(f):
-    number, ok = phone_number(f.get("number"), f.get("country"))
+    number, ok, guessed = phone_number(f.get("number"), f.get("country"))
     out = Payload("tel:" + number)
+    _note_number(out, number, ok, guessed, f.get("country"))
     if not ok:
         out.problem("phone" if number else "empty", "That is not a complete phone number." if number else "Type the number to call.")
     return out
@@ -350,14 +377,20 @@ def _czech_iban(s):
 def _amount_of(raw):
     """1,234.56 and 1.234,56 and 1234,5 all mean what they look like. None if
     nothing was given, 0 if it makes no sense."""
-    s = re.sub("[^0-9.,]", "", tidy_text(raw))
-    if not s:
+    said = re.sub(rf"[.,][{SPACE}]*[-\u2013]+\Z", "", tidy_text(raw))
+    if not said:
         return None
+    s = re.sub("[^0-9.,]", "", said)
+    if not re.search("[0-9]", s) or re.search("[-\u2212]", said):
+        return 0
     last = max(s.rfind("."), s.rfind(","))
+    after = len(s) - last - 1 if last >= 0 else 0
     plain = re.sub("[.,]", "", s)
-    if last >= 0 and len(s) - last - 1 <= 2:
+    if last >= 0 and after <= 2:
         pence = s[last + 1:]
         plain = plain[:len(plain) - len(pence)] + "." + pence
+    elif last >= 0 and (after != 3 or re.match("0*[.,]", s)):
+        return 0  # More than two decimals is not an amount of money.
     try:
         value = float(plain)
     except ValueError:
@@ -382,7 +415,7 @@ def build_pay(f):
     out = Payload("", rules={"level": "M", "boost": False})
     amount = _amount_of(f.get("amount"))
     if amount == 0:
-        out.problem("amount", "That amount is not a number above zero.")
+        out.problem("amount", "That is not an amount of money above zero.")
     if amount is None:
         out.note("open-amount", "No amount given, so the person paying types it in.")
     account = re.sub(rf"[{SPACE}.]", "", tidy_text(f.get("account")).upper())

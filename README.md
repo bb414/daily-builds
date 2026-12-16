@@ -82,10 +82,10 @@ Try it on the samples: `python -m quietzone check ../samples --distance 2m`.
 
 | Part | Language | Lines, roughly | What it covers |
 |---|---|---|---|
-| `src/model/` | JavaScript | 3,000 | Writing and reading QR codes, what goes in them, the camera test, label layouts, the PDF, zip and Excel handling |
-| `src/ui/`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | 1,900 | The page |
-| `companion/quietzone/` | Python | 5,300 | The same rules, plus the seven commands |
-| `tests/`, `companion/tests/` | JavaScript and Python | 1,900 | See below |
+| `src/model/` | JavaScript | 3,100 | Writing and reading QR codes, what goes in them, the camera test, label layouts, the PDF, zip and Excel handling |
+| `src/ui/`, `src/style.css`, `src/index.html` | JavaScript, CSS, HTML | 2,100 | The page |
+| `companion/quietzone/` | Python | 5,500 | The same rules, plus the seven commands |
+| `tests/`, `companion/tests/` | JavaScript and Python | 2,000 | See below |
 | `tools/` | Python | 350 | Puts the app together and makes the samples |
 
 `python tools/build.py` joins `src/` and `vendor/` into `app/index.html`.

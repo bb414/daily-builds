@@ -21,13 +21,20 @@ function field(label, input, cls) { return el('label', { class: 'f ' + (cls || '
 function options(list, chosen) { return list.map(([v, t]) => el('option', { value: v, selected: String(v) === String(chosen) }, t)); }
 
 /* ---- slow work goes to the background, so the page never freezes ---- */
-const work = (function () {
+const STOPPED = new Error('stopped');
+const WORKER_URL = (function () {
+  try {
+    const src = $('model').textContent + '\nonmessage=e=>{const{id,job,args}=e.data;try{postMessage({id,ok:JOBS[job](...args)})}catch(err){postMessage({id,err:String(err&&err.message||err)})}}';
+    return URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  } catch (e) { return null; }
+})();
+function crew() {
   let worker = null;
   let next = 1;
   const waiting = new Map();
-  try {
-    const src = $('model').textContent + '\nonmessage=e=>{const{id,job,args}=e.data;try{postMessage({id,ok:JOBS[job](...args)})}catch(err){postMessage({id,err:String(err&&err.message||err)})}}';
-    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  const here = (job, args) => new Promise((yes, no) => setTimeout(() => { try { yes(JOBS[job](...args)); } catch (e) { no(e); } }, 20));
+  const open = () => {
+    try { worker = new Worker(WORKER_URL); } catch (e) { worker = null; return; }
     worker.onmessage = e => {
       const w = waiting.get(e.data.id);
       waiting.delete(e.data.id);
@@ -39,13 +46,52 @@ const work = (function () {
       waiting.clear();
       for (const w of jobs) here(w.job, w.args).then(w.yes, w.no);
     };
-  } catch (e) { worker = null; }
-  function here(job, args) { return new Promise((yes, no) => setTimeout(() => { try { yes(JOBS[job](...args)); } catch (e) { no(e); } }, 20)); }
-  return (job, ...args) => {
-    if (!worker) return here(job, args);
-    return new Promise((yes, no) => { const id = next++; waiting.set(id, { yes, no, job, args }); worker.postMessage({ id, job, args }); });
   };
-})();
+  if (WORKER_URL) open();
+  return {
+    run(job, ...args) {
+      if (!worker) return here(job, args);
+      return new Promise((yes, no) => { const id = next++; waiting.set(id, { yes, no, job, args }); worker.postMessage({ id, job, args }); });
+    },
+    // Drops whatever it was doing, for when the question has changed.
+    stop() {
+      if (!worker || !waiting.size) return;
+      worker.terminate();
+      for (const w of waiting.values()) w.no(STOPPED);
+      waiting.clear();
+      open();
+    }
+  };
+}
+const work = crew();
+const tester = crew();
+
+/* ---- redrawing a section without losing the reader's place in it ---- */
+function keepFocus(node, draw) {
+  const at = document.activeElement;
+  const all = () => Array.from(node.querySelectorAll('button,input,select,textarea,summary,a[href],[tabindex]'));
+  const i = at && node.contains(at) ? all().indexOf(at) : -1;
+  const spot = i >= 0 && at.selectionStart != null ? [at.selectionStart, at.selectionEnd] : null;
+  draw();
+  if (i < 0 || document.contains(at)) return;
+  const to = (at.id && $(at.id)) || all()[i];
+  if (!to) return;
+  to.focus({ preventScroll: true });
+  if (spot && to.tagName === at.tagName) { try { to.setSelectionRange(...spot); } catch (e) { /* number boxes have no caret to set */ } }
+}
+// Arrow keys move between the choices of any one-of-these group.
+addEventListener('keydown', e => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  const group = step && e.target.closest && e.target.closest('[role=radiogroup]');
+  if (!group) return;
+  e.preventDefault();
+  const all = Array.from(group.querySelectorAll('[role=radio]'));
+  const i = (all.indexOf(e.target) + step + all.length) % all.length;
+  const name = group.getAttribute('aria-label');
+  all[i].click();
+  const now = document.querySelector('[role=radiogroup][aria-label="' + name + '"]');
+  if (now) now.querySelectorAll('[role=radio]')[i].focus();
+});
 
 /* ---- files out ---- */
 function download(name, data, type) {
@@ -104,6 +150,23 @@ function splitPixels(im) {
     if (alpha[i] < 255) solid = false;
   }
   return { w: im.width, h: im.height, rgb, alpha: solid ? null : alpha };
+}
+// A logo is kept small: it is never printed large, and a sheet repeats it on
+// every label. The thumbnail is for previews.
+async function smallLogo(src) {
+  const i = await picture(src);
+  const w = i.naturalWidth || 300;
+  const h = i.naturalHeight || 300;
+  const at = side => {
+    const k = Math.min(1, side / Math.max(w, h));
+    const c = el('canvas', { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) });
+    c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0, c.width, c.height);
+    return c;
+  };
+  const big = at(700);
+  const solid = big.getContext('2d').getImageData(0, 0, big.width, big.height).data.every((v, k) => k % 4 !== 3 || v === 255);
+  const out = c => (solid ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png'));
+  return { logo: out(big), logoThumb: out(at(140)), logoRatio: w / h };
 }
 const PICTURES = new Map();
 function picture(src) {

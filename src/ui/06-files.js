@@ -63,7 +63,7 @@ async function readBundle(bytes, name, progress) {
   let zip;
   try { zip = await openZip(bytes); } catch (e) { throw new Error('“' + name + '” is damaged or cut short.'); }
   const office = zip.names.some(n => /^(word|ppt|xl)\//.test(n)) || zip.names.includes('content.xml');
-  const inside = zip.names.filter(n => /\.(png|jpe?g|gif|webp|bmp|pdf)$/i.test(n) && !/(^|\/)(\._|__MACOSX)/.test(n)).slice(0, 200);
+  const inside = zip.names.filter(n => /\.(png|jpe?g|gif|webp|bmp|svg|pdf)$/i.test(n) && !/(^|\/)(\._|__MACOSX)/.test(n)).slice(0, 200);
   if (!inside.length) throw new Error('“' + name + '” has no pictures inside it' + (office ? '. If the code was drawn with shapes, save the file as a PDF and drop that in.' : '.'));
   const out = [];
   let empty = 0;
@@ -71,9 +71,9 @@ async function readBundle(bytes, name, progress) {
     progress((i + 1) + ' of ' + inside.length);
     const short = part.split('/').pop();
     let data;
-    try { data = await zip.read(part); } catch (e) { throw new Error('“' + name + '” is protected with a password.'); }
+    try { data = await zip.read(part); } catch (e) { throw new Error('“' + name + '” ' + (/password/.test(e.message) ? 'is protected with a password.' : 'is damaged, so what is inside it cannot be opened.')); }
     try {
-      const got = /\.pdf$/i.test(short) ? await readPdf(data, short, '', progress) : [await readCanvas(await openPicture(new Blob([data]), short), office ? name : short, office ? { note: 'Picture ' + short + ' inside the file' } : {})];
+      const got = /\.pdf$/i.test(short) ? await readPdf(data, short, '', progress) : [await readCanvas(await openPicture(new Blob([data], /\.svg$/i.test(short) ? { type: 'image/svg+xml' } : {}), short), office ? name : short, office ? { note: 'Picture ' + short + ' inside the file' } : {})];
       for (const g of got) if (g.codes.length || g.nearly.length) out.push(g); else empty++;
     } catch (e) { empty++; }
   }

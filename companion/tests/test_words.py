@@ -1,5 +1,5 @@
-"""What codes say, and the lists they come from: the parts where the companion
-puts right what the app gets wrong, and the parts easiest to break."""
+"""What codes say, and the lists they come from: the awkward passwords, links,
+numbers, dates and gaps that are easiest to get wrong."""
 
 import unittest
 
@@ -10,7 +10,7 @@ from quietzone.payload import build_payload, code_for, explain, inspect_link
 from quietzone.proof import compare_proof, edit_distance, near_miss
 from quietzone.table import Linked, NotAList, read_table, read_workbook
 
-from .helpers import stall_workbook
+from .helpers import dated_workbook, stall_workbook
 
 
 def ids(notes):
@@ -77,7 +77,7 @@ class Lists(unittest.TestCase):
         items = build_list(table, guess_columns(table))
         # The link behind the words wins over the words.
         self.assertEqual([i.text for i in items], ["https://example.org/bees?a=1&b=2", "https://example.org/4"])
-        self.assertIn(Linked("Sign up", "https://example.org/bees?a=1&b=2"), read_workbook(stall_workbook())[0][1][1])
+        self.assertIn(Linked("Sign up", "https://example.org/bees?a=1&b=2"), read_workbook(stall_workbook())[0][1][2][1])
 
     def test_files_that_are_not_lists(self):
         for raw, say in ((b"", "nothing in “x”"), (b"PK\x03\x04junk", "cut short"), (b"\xd0\xcf\x11\xe0" * 40, "old .xls file"),
@@ -93,6 +93,27 @@ class Lists(unittest.TestCase):
         self.assertEqual([ids(i.problems) for i in items], [[], ["missing"]])
         items = build_list(table, Columns(mode="pattern", pattern="https://example.org/?t={Tabel}"))
         self.assertIn("There is no column called “Tabel”.", items[0].problems[0]["say"])
+
+    def test_excel_dates_prices_and_gaps(self):
+        table = read_table(dated_workbook())
+        self.assertEqual(table.rows[0].cells, ["One", "", "9 January 2027", "19:30", "£1,234.50", "7", "9 January 2027, 12:00", "99.00 Kč", "12.5%",
+                                               "9 January 2027", "9 January 2027, 18:00", "50%", "06:00"])
+        self.assertEqual([r.line for r in table.rows], [9, 12])
+        self.assertEqual(table.notes, ["One cell holds a formula that was never worked out, so it is blank here. Open the file in Excel, save it and try again.",
+                                       "Passed over 5 blank rows."])
+        items = build_list(table, guess_columns(table))
+        self.assertEqual([(i.row, bool(i.code)) for i in items], [(9, False), (12, True)])
+
+    def test_copies_that_are_not_numbers(self):
+        table = read_table("Name,Link,Copies\nA,https://example.org/1,two\nB,https://example.org/2,900\nC,https://example.org/3,2.0")
+        items = build_list(table, guess_columns(table))
+        self.assertEqual([i.copies for i in items], [1, 500, 2])
+        self.assertEqual([ids(i.notes) for i in items], [["copies"], ["copies"], []])
+
+    def test_numbers_say_where_they_go(self):
+        self.assertEqual(ids(build_payload("phone", {"number": "447700900123"}).notes), ["number"])
+        self.assertIn("+447700900123.", build_payload("phone", {"number": "447700900123"}).notes[0]["say"])
+        self.assertEqual(ids(build_payload("phone", {"number": "(555) 123-4567"}).notes), ["country"])
 
     def test_twins_and_even_sizes(self):
         table = read_table("Name,Link\nA,https://example.org/1\nB,https://example.org/1\nA,https://example.org/" + "long" * 20)

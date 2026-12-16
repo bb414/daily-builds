@@ -102,17 +102,19 @@ function canRead(print, pixels, how, want) {
     if (seed === 3) return { ok: false, shot, tries: 3 };
   }
 }
-/* The farthest a print can be read from under each condition, in pixels per
-   module. Halves the gap until it is found to within about four per cent. */
+/* The farthest a print can be read from, as pixels per module, or null if it
+   does not read at all. Looks halfway between what reads and what does not
+   until they are neighbours on the ladder, each about 15 per cent apart. */
+const LADDER = [12, 8, 6, 5, 4.2, 3.5, 3, 2.6, 2.3, 2, 1.75, 1.5, 1.3, 1.15, 1];
 function readingLimit(print, how, want) {
-  const ladder = [12, 8, 6, 5, 4.2, 3.5, 3, 2.6, 2.3, 2, 1.75, 1.5, 1.3, 1.15, 1];
-  let last = null;
-  let misses = 0;
-  for (const p of ladder) {
-    const r = canRead(print, p, how, want);
-    if (r.ok) { last = p; misses = 0; } else if (++misses === 2) break;
+  const steps = print.modules > 100 ? LADDER.slice(2) : LADDER;
+  let reads = -1;
+  let fails = steps.length;
+  while (fails - reads > 1) {
+    const mid = (reads + fails) >> 1;
+    if (canRead(print, steps[mid], how, want).ok) reads = mid; else fails = mid;
   }
-  return last;
+  return reads < 0 ? null : steps[reads];
 }
 // A plain print from the grid alone, for tests and for batch checks.
 function plainPrint(code, quiet, scale) {

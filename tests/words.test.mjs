@@ -29,6 +29,16 @@ test('links that would not work for other people are stopped', () => {
   assert.ok(ids(make('link', { url: 'http://example.org' }).notes).includes('http'));
 });
 
+test('a bracket that belongs to the link is kept', () => {
+  assert.equal(make('link', { url: 'https://example.org/wiki/Bath_(city)' }).text, 'https://example.org/wiki/Bath_(city)');
+  assert.equal(make('link', { url: '(https://example.org/a)' }).text, 'https://example.org/a');
+});
+
+test('the number that will be dialled is always shown', () => {
+  assert.match(make('phone', { number: '447700900482' }).notes[0].say, /\+447700900482\./);
+  assert.deepEqual(ids(make('phone', { number: '(555) 123-4567' }).notes), ['country']);
+});
+
 test('a broken wrapped link does not crash the check', () => {
   assert.equal(make('link', { url: 'https://www.google.com/url?q=https://' }).text, 'https://www.google.com/url?q=https://');
 });
@@ -89,7 +99,8 @@ test('amounts are read the way they were meant', () => {
   assert.equal(of('1.234,50'), '1234.50');
   assert.equal(of('12,5'), '12.50');
   assert.equal(of('3,000'), '3000.00');
-  assert.ok(Q.amountOf('0').bad);
+  assert.equal(of('100,-'), '100.00');
+  for (const s of ['0', '-5', '0.125', 'lots']) assert.ok(Q.amountOf(s).bad, s);
   assert.ok(Q.amountOf('').blank);
 });
 

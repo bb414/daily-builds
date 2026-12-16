@@ -7,7 +7,7 @@
 const HEADINGS = {
   link: /^(link|links|url|urls|web ?(site|page|address|link)?|website|address|href|qr|qr ?code|code|form|page|destination|target|odkaz|sign ?up)\b/i,
   title: /^(title|name|label|item|product|stall|table|room|station|stop|team|event|heading|what|session|asset|full ?name)\b/i,
-  line: /^(line|sub ?title|subtitle|caption|detail|details|note|notes|description|price|where|location|place|time|date|role|job ?title|position)\b/i,
+  line: /^(second ?line|line|sub ?title|subtitle|caption|detail|details|note|notes|description|price|where|location|place|time|date|role|job ?title|position)\b/i,
   copies: /^(copies|qty|quantity|how many|number of|count|prints?|labels)\b/i,
   phone: /^(phone|mobile|tel|telephone|cell|number)\b/i,
   email: /^(e-?mail)\b/i,
@@ -26,7 +26,7 @@ function guessColumns(table) {
   if (out.email < 0) out.email = headers.findIndex((h, i) => share(i, c => /^[^\s@]+@[^\s@]+\.\w+$/.test(c)) > 0.5);
   out.phone = find(HEADINGS.phone, used());
   if (out.phone >= 0 && share(out.phone, c => c.replace(/\D/g, '').length >= 7) < 0.4) out.phone = -1;
-  out.copies = headers.findIndex((h, i) => !used().includes(i) && HEADINGS.copies.test(h.trim()) && share(i, c => /^\d{0,3}$/.test(c)) === 1);
+  out.copies = headers.findIndex((h, i) => !used().includes(i) && HEADINGS.copies.test(h.trim()) && share(i, c => /^(\d+(\.0+)?)?$/.test(c)) >= 0.5);
   out.org = find(HEADINGS.org, used());
   out.title = find(HEADINGS.title, used());
   if (out.title < 0) out.title = headers.findIndex((h, i) => !used().includes(i) && share(i, c => /[a-z]/i.test(c) && !looksLikeLink(c)) > 0.6);
@@ -34,8 +34,10 @@ function guessColumns(table) {
   out.line = find(HEADINGS.line, used());
   if (out.link < 0 && (out.phone >= 0 || out.email >= 0)) out.mode = 'contact';
   else if (out.link < 0) {
-    out.mode = 'pattern';
-    out.pattern = 'https://example.org/?item={' + headers[Math.max(0, out.title)] + '}';
+    // A column called Link that holds no links is a list to finish, not a
+    // reason to make links up.
+    out.link = headers.findIndex((h, i) => LINK_HEADING.test(h.trim()) && i !== out.title);
+    if (out.link < 0) out.mode = 'pattern';
   }
   return out;
 }
@@ -65,11 +67,17 @@ function buildList(table, map, opts) {
   table.rows.forEach((r, k) => {
     const it = { row: r.line, title: cell(r, map.title), line: cell(r, map.line), copies: 1, problems: [], notes: [] };
     const copies = cell(r, map.copies);
-    if (copies !== '') it.copies = Math.max(0, Math.min(500, parseInt(copies, 10) || 0));
+    const aside = [];
+    if (/^\d+(\.0+)?$/.test(copies)) {
+      it.copies = Math.min(500, parseInt(copies, 10));
+      if (parseInt(copies, 10) > 500) aside.push({ id: 'copies', say: 'This prints 500 copies at most, not ' + copies + '.' });
+    } else if (copies !== '') aside.push({ id: 'copies', say: '“' + copies.slice(0, 20) + '” is not a number of copies, so there will be one.' });
     let p;
     if (map.mode === 'contact') {
       p = buildPayload('contact', { name: it.title, phone: cell(r, map.phone), email: cell(r, map.email), org: cell(r, map.org), title: it.line, country: o.country });
       if (!cell(r, map.phone) && !cell(r, map.email)) p.problems.push({ id: 'empty', say: 'No phone number or email address in this row.' });
+    } else if (map.mode === 'pattern' && !(map.pattern || '').trim()) {
+      p = { text: '', notes: [], problems: [{ id: 'no-pattern', say: 'There is no link yet. Write one that uses a column name in curly brackets, like {' + (table.headers[Math.max(0, map.title)] || 'Name') + '}.' }] };
     } else if (map.mode === 'pattern') {
       const f = fillPattern(map.pattern || '', table.headers, r.cells);
       p = inspectLink(f.text, o.clean);
@@ -84,7 +92,7 @@ function buildList(table, map, opts) {
       else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) { p = buildPayload('email', { to: raw }); p.notes.push({ id: 'as-email', say: 'This is an email address, so the code starts an email.' }); }
       else { p = { text: raw, notes: [{ id: 'as-text', say: 'This is not a link, so phones will just show it as text.' }], problems: [] }; }
     }
-    Object.assign(it, { text: p.text, notes: p.notes, problems: p.problems });
+    Object.assign(it, { text: p.text, notes: aside.concat(p.notes), problems: p.problems });
     it.file = String(k + 1).padStart(Math.max(2, digits), '0') + ' ' + safeName(it.title, 'code');
     if (!it.problems.length) {
       try { it.code = codeFor({ text: it.text }, { level: o.level }); } catch (e) { it.problems.push({ id: 'too-long', say: e.message }); }
@@ -109,18 +117,10 @@ function buildList(table, map, opts) {
   const good = items.filter(i => i.code);
   const top = good.reduce((v, i) => Math.max(v, i.code.version), 1);
   if (o.even !== false) for (const it of good) if (it.code.version < top) it.code = codeFor({ text: it.text }, { level: o.level, minVersion: top });
-  return { items, good: good.length, bad: items.length - good.length, version: top, warned: good.filter(i => i.notes.some(n => !QUIET_NOTES.has(n.id))).length };
+  return { items, good: good.length, bad: items.length - good.length, version: top };
 }
-const QUIET_NOTES = new Set(['added-https', 'trackers-off', 'unwrapped', 'as-phone', 'as-email', 'spaces']);
+const QUIET_NOTES = new Set(['added-https', 'trackers-off', 'unwrapped', 'as-phone', 'as-email', 'spaces', 'number']);
 
-/* Reads every code back from a fresh drawing, as a last check. */
-function readBackAll(items) {
-  return items.map(it => {
-    if (!it.code) return false;
-    const r = readPicture(plainPrint(it.code, 4, 4), { quick: true, invert: false });
-    return !!(r.codes[0] && r.codes[0].text === it.text);
-  });
-}
 function listIndex(items, ext) {
   return writeCsv([['Row', 'Title', 'Second line', 'Opens', 'File', 'Notes']].concat(items.map(it => [it.row, it.title, it.line, it.text, it.code ? it.file + '.' + ext : '', it.problems.concat(it.notes).map(n => n.say).join(' ')])));
 }

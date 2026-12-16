@@ -47,7 +47,7 @@ function wearChanged() {
   const lost = new Set(K.lost);
   const d = damageOf(S.code, lost);
   const drawing = drawCode(S.code, Object.assign({}, S.style, { logo: null }), lost);
-  printOf(drawing).then(print => work('read', { w: print.w, h: print.h, px: print.px }, { quick: true, invert: print.flip })).then(r => {
+  printOf(drawing).then(print => work.run('read', { w: print.w, h: print.h, px: print.px }, { quick: true, invert: print.flip })).then(r => {
     if (run !== K.run) return;
     const ok = r.codes.some(c => c.text === S.code.text);
     const share = lost.size / (S.code.size * S.code.size);
@@ -59,12 +59,13 @@ function wearChanged() {
     $('knock').classList.toggle('dead', !ok);
   });
 }
-function drawWear() {
-  if (K.code === S.code && $('knock-code')) { drawKnocked($('knock-code')); return; }
+function drawWear() { keepFocus($('knock'), drawWearNow); }
+function drawWearNow() {
   const first = !K.code;
+  if (K.code !== S.code) K.lost = new Set();
   K.code = S.code;
-  K.lost = new Set();
-  const fixed = S.payload.rules && S.payload.rules.level;
+  const fixed = explain(S.code.text).kind === 'pay';
+  const level = S.exact ? S.exact.level : S.level;
   const canvas = el('canvas', { id: 'knock-code', role: 'img', 'aria-label': 'The code, with tiles you can knock off. The buttons beside it do the same.' });
   const at = e => {
     const r = canvas.getBoundingClientRect();
@@ -92,7 +93,7 @@ function drawWear() {
     el('div', { class: 'knock-right' }, el('h3', {}, 'How much can it lose?'), el('p', { id: 'knock-say', role: 'status' }),
       el('h3', { style: 'margin-top:26px' }, 'How tough should it be?'),
       fixed ? el('p', { class: 'say', style: 'margin-top:8px' }, 'Payment codes have their strength set by the banks, so there is nothing to choose.')
-        : el('div', { class: 'tough', role: 'radiogroup', 'aria-label': 'How tough' }, choices.map(c => el('button', { type: 'button', role: 'radio', 'aria-checked': String(S.level === c.level), onclick: () => { S.level = c.level; S.exact = null; remake(); } },
+        : el('div', { class: 'tough', role: 'radiogroup', 'aria-label': 'How tough' }, choices.map(c => el('button', { type: 'button', role: 'radio', 'aria-checked': String(level === c.level), onclick: () => { S.level = c.level; S.exact = null; remake(); } },
           el('b', {}, c.name), el('span', {}, c.use), el('span', {}, c.size + ' squares across, easy from ' + sayDistance(c.far)))))));
   if (first) knockPreset('sticker'); else wearChanged();
 }

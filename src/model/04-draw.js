@@ -135,7 +135,7 @@ function codeSvg(drawing, opts) {
     (o.title ? '<title>' + escapeXml(o.title) + '</title>' : '') +
     (d.paper === 'none' ? '' : '<rect width="' + d.span + '" height="' + d.span + '" fill="' + d.paper + '"/>') +
     d.shapes.map(s => '<path fill="' + s.fill + '" fill-rule="evenodd" d="' + pathData(s.cmds) + '"/>').join('') +
-    (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(d.logo.src) + '"/>' : '') + '</svg>';
+    (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(o.logoSrc || d.logo.src) + '"/>' : '') + '</svg>';
 }
 
 /* ---- how much of the repair allowance something uses ---- */

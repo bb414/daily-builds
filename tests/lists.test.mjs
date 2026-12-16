@@ -24,7 +24,9 @@ test('the sample list: titles skipped, columns found, every slip noticed', async
   assert.deepEqual(by('Gala').problems.map(p => p.id), ['edit-link']);
   assert.equal(by('First aid').text, 'tel:+447700900482');
   assert.equal(new Set(job.items.filter(i => i.code).map(i => i.code.size)).size, 1, 'all the same size');
-  assert.deepEqual(Q.readBackAll(job.items).filter(Boolean).length, 11);
+  const pictures = job.items.filter(i => i.code).map(i => Object.assign(Q.plainPrint(i.code, 4, 4), { want: i.text }));
+  assert.deepEqual(Q.JOBS.readBack(pictures), new Array(11).fill(true));
+  assert.deepEqual(Q.JOBS.readBack([Object.assign(pictures[0], { want: 'something else' })]), [false]);
 });
 
 test('Excel files, with links hidden behind words', async () => {
@@ -62,6 +64,27 @@ test('links built from a pattern, and contacts from columns', async () => {
   assert.equal(people.m.mode, 'contact');
   assert.match(people.job.items[0].text, /^BEGIN:VCARD[\s\S]*TEL;TYPE=CELL:\+447700900111/);
   assert.deepEqual(people.job.items[1].problems.map(p => p.id), ['empty']);
+});
+
+test('a link column with nothing in it is a list to finish, not a reason to invent links', async () => {
+  const { m, job } = await listOf('Name,Link\nA,\nB,\n');
+  assert.equal(m.mode, 'link');
+  assert.deepEqual(job.items.map(i => i.problems[0].id), ['empty', 'empty']);
+  const bare = await listOf('Room,Floor\nA,1\n');
+  assert.equal(bare.m.mode, 'pattern');
+  assert.deepEqual(bare.job.items[0].problems.map(p => p.id), ['no-pattern']);
+});
+
+test('the blank list the app hands out reads back with every column', async () => {
+  const { m } = await listOf('Name,Link,Second line,Copies\r\nA,https://example.org/a,Scan to book,1\r\n');
+  assert.deepEqual([m.title, m.link, m.line, m.copies], [0, 1, 2, 3]);
+});
+
+test('light words do not vanish on white labels', () => {
+  const item = { drawing: Q.drawCode(Q.makeCode('https://example.org'), { ink: '#ffffff', paper: '#0b2e4a' }), title: 'Pool', line: '', ink: '#ffffff', paper: '#0b2e4a', copies: 1 };
+  const fill = sheet => Q.layoutSheets([item], { sheet }, fonts).pages[0].marks.find(m => m.type === 'text').fill;
+  assert.equal(fill('L7160'), '#0b2e4a');
+  assert.equal(fill('sign'), '#ffffff');
 });
 
 test('files that are not lists are named for what they are', async () => {

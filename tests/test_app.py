@@ -7,6 +7,7 @@ import contextlib
 import functools
 import http.server
 import io
+import json
 import pathlib
 import sys
 import tempfile
@@ -169,6 +170,7 @@ class AppTest(unittest.TestCase):
         page = self.open()
         page.click("#list-in >> text=Paste rows")
         page.fill("#paste", "Table\tArea\n1\tTerrace\n2\tBar & grill\n")
+        page.wait_for_selector("text=Write the link above")
         page.wait_for_selector("#pattern")
         page.fill("#pattern", "https://example.org/order?t={Table}&a=")
         page.press("#pattern", "End")
@@ -222,6 +224,58 @@ class AppTest(unittest.TestCase):
         wrong.write_text("{}")
         fresh.set_input_files("#keep-file", str(wrong))
         fresh.wait_for_selector("text=not something this page kept")
+        self.assertEqual(self.trouble, [])
+
+    def test_the_list_follows_the_look_and_nothing_stale_is_saved(self):
+        page = self.open()
+        page.wait_for_selector("text=Every code has been read back")
+        page.click("#look summary")
+        page.click("#swatches button >> nth=2")
+        page.fill("#f-url", "https://example.org/changed")
+        path = self.save(page, "#print-opts .go")
+        self.assertEqual(set(texts_in(path)), {"https://example.org/changed"})
+        page.wait_for_function("document.querySelector('.rows svg path').getAttribute('fill') === '#7a1420'")
+        page.evaluate("""() => { for (const [id, v] of [['ink', '#f2f2f2'], ['paper', '#ffffff']]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); } }""")
+        self.assertIn("too alike", page.inner_text("#say-notes"))
+        page.wait_for_selector("text=These colours are too alike to scan")
+        page.click("text=Save the sheets")
+        self.assertIn("Nothing was saved", page.inner_text("#list-done"))
+        self.assertEqual(self.trouble, [])
+
+    def test_a_huge_logo_is_shrunk_before_it_is_used(self):
+        page = self.open()
+        photo = self.tmp / "photo.png"
+        Image.effect_noise((2400, 1600), 90).convert("RGB").save(photo)
+        page.click("#look summary")
+        page.set_input_files("#logo-file", str(photo))
+        page.wait_for_selector("text=The logo uses")
+        page.wait_for_function("document.querySelector('.rows image')")
+        self.assertLess(page.evaluate("document.body.innerHTML.length"), 6_000_000)
+        page.wait_for_selector("text=Every code has been read back")
+
+    def test_focus_stays_put_when_a_section_redraws(self):
+        page = self.open()
+        for selector in [".things button >> nth=3", "#how button >> nth=2", ".tough button >> nth=2", ".tally button >> nth=0", ".filebar button >> nth=1"]:
+            page.locator(selector).focus()
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(900)
+            self.assertNotEqual(page.evaluate("document.activeElement.tagName"), "BODY", selector)
+        page.locator(".tough button >> nth=2").focus()
+        page.keyboard.press("ArrowDown")
+        self.assertIn("Toughest", page.evaluate("document.activeElement.textContent"))
+
+    def test_a_tampered_set_up_shows_what_the_code_really_holds(self):
+        page = self.open()
+        page.click(".code >> nth=0 >> text=Use a clean copy")
+        kept = json.loads(self.save(page, "#keep").read_text())
+        kept["fields"]["url"] = "https://bank.example"
+        kept["custom"] = {"w": 40}
+        kept["style"]["logo"] = "data:image/png;base64,AAAA"
+        path = self.tmp / "tampered.json"
+        path.write_text(json.dumps(kept))
+        page.set_input_files("#keep-file", str(path))
+        page.wait_for_selector("text=without its logo")
+        self.assertEqual(page.input_value("#f-url"), "https://example.org/wexcombe-lido/lanes")
         self.assertEqual(self.trouble, [])
 
     def test_the_look_is_remembered_when_asked(self):

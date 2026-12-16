@@ -121,6 +121,8 @@ async function readWorkbook(bytes) {
     const to = /\bTarget="([^"]*)"/.exec(m[1]);
     if (id && to) rels[id[1]] = to[1].startsWith('/') ? to[1].slice(1) : 'xl/' + to[1];
   }
+  const formats = cellFormats(await text('xl/styles.xml'));
+  const since1904 = /date1904="(1|true)"/i.test(book);
   const sheets = [];
   for (const m of book.matchAll(/<sheet\s([^>]*)\/?>/g)) {
     const name = unescape((/\bname="([^"]*)"/.exec(m[1]) || [])[1] || 'Sheet');
@@ -134,27 +136,75 @@ async function readWorkbook(bytes) {
     if (relPath && /<hyperlink\s/.test(xml)) for (const r of (await text(relPath)).matchAll(/<Relationship\s([^>]*)\/?>/g)) targets[(/\bId="([^"]*)"/.exec(r[1]) || [])[1]] = unescape((/\bTarget="([^"]*)"/.exec(r[1]) || [])[1] || '');
     for (const h of xml.matchAll(/<hyperlink\s([^>]*)\/?>/g)) { const ref = /\bref="([A-Z]+\d+)/.exec(h[1]); const id = /r:id="([^"]*)"/.exec(h[1]); if (ref && id && targets[id[1]]) links[ref[1]] = targets[id[1]]; }
     const rows = [];
-    for (const r of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+    let unworked = 0;
+    for (const r of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       const row = [];
-      for (const c of r[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const c of (r[2] || '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const ref = (/\br="([A-Z]+)(\d+)"/.exec(c[1]) || []);
         const col = ref[1] ? Array.from(ref[1]).reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : row.length;
         const type = (/\bt="([^"]*)"/.exec(c[1]) || [])[1];
         const v = (/<v>([\s\S]*?)<\/v>/.exec(c[2] || '') || [])[1];
         let value = type === 's' ? shared[+v] || '' : type === 'inlineStr' ? runs(c[2] || '') : v == null ? '' : unescape(v);
-        if (type !== 's' && type !== 'str' && type !== 'inlineStr' && /^\d+\.\d{9,}$/.test(value)) value = String(+(+value).toPrecision(12));
+        if (v == null && /<f\b/.test(c[2] || '')) unworked++;
+        if ((!type || type === 'n') && value !== '') value = shownNumber(value, formats[+(/\bs="(\d+)"/.exec(c[1]) || [])[1] || 0], since1904);
         const link = links[ref[1] + ref[2]];
         row[col] = link && !looksLikeLink(value.trim()) ? { text: value, link } : value;
       }
-      rows.push(Array.from(row, x => x || ''));
+      const cells = Array.from(row, x => x || '');
+      cells.line = +(/\br="(\d+)"/.exec(r[1]) || [])[1] || rows.length + 1;
+      rows.push(cells);
     }
-    if (rows.length) sheets.push({ name, rows });
+    if (rows.some(r => r.length)) sheets.push({ name, rows, unworked });
   }
   if (!sheets.length) throw new Error('The workbook has no rows in it.');
   return sheets;
 }
 
+const LINK_HEADING = /^(links?|urls?|href|web ?(site|page|address|link)|website|sign ?up|odkaz)\b/i;
 function isLinked(c) { return !!c && typeof c === 'object'; }
+
+// Excel keeps dates, prices and percentages as bare numbers and says in the
+// cell's format how to show them. Returns how, for each style in the book.
+function cellFormats(xml) {
+  const custom = {};
+  for (const m of xml.matchAll(/<numFmt\s([^>]*)\/?>/g)) custom[(/numFmtId="(\d+)"/.exec(m[1]) || [])[1]] = ((/formatCode="([^"]*)"/.exec(m[1]) || [])[1] || '').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const block = (/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml) || [])[1] || '';
+  return Array.from(block.matchAll(/<xf\b([^>]*)>/g), m => {
+    const id = +(/numFmtId="(\d+)"/.exec(m[1]) || [])[1];
+    if ((id >= 14 && id <= 17)) return { date: true };
+    if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47)) return { time: true };
+    if (id === 22) return { date: true, time: true };
+    if (id === 9 || id === 10) return { percent: true, places: id === 10 ? 2 : 0 };
+    const code = (custom[id] || '').split(';')[0];
+    if (!code || /^(general|standard)$/i.test(code)) return null;
+    const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '').toLowerCase();
+    const places = (/\.(0+)/.exec(bare) || ['', ''])[1].length;
+    if (/[#0]/.test(bare)) {
+      if (bare.includes('%')) return { percent: true, places };
+      const money = /[£€$¥]|K\u010d|z\u0142/.exec(code.replace(/\[\$([^\]-]*)[^\]]*\]/g, '$1'));
+      return money ? { money: money[0], places, after: code.search(/[£€$¥]|K\u010d|z\u0142/) > code.search(/[#0]/) } : null;
+    }
+    const time = /[hs]/.test(bare);
+    const date = /[dy]/.test(bare) || (/m/.test(bare) && !time);
+    return time || date ? { date, time } : null;
+  });
+}
+function shownNumber(value, how, since1904) {
+  const n = Number(value);
+  if (!isFinite(n)) return value;
+  if (how && (how.date || how.time) && n >= 0 && n < 2958466) {
+    const minutes = Math.round(n * 1440);
+    const d = new Date(Date.UTC(1899, 11, 30) + (minutes + (since1904 ? 1462 * 1440 : 0)) * 60000);
+    const pad = v => String(v).padStart(2, '0');
+    const day = d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+    const clock = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+    return how.date && how.time ? day + ', ' + clock : how.date ? day : clock;
+  }
+  const neat = (v, places) => { const [whole, part] = v.toFixed(places).split('.'); return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (part ? '.' + part : ''); };
+  if (how && how.percent) return neat(n * 100, how.places) + '%';
+  if (how && how.money) return how.after ? neat(n, how.places) + ' ' + how.money : (n < 0 ? '-' : '') + how.money + neat(Math.abs(n), how.places);
+  return /^-?\d+\.\d{9,}$/.test(value) ? String(+n.toPrecision(12)) : value;
+}
 
 /* Any list in, one table out: { headers, rows, notes, sheet }. */
 async function readTable(source, name) {
@@ -168,6 +218,7 @@ async function readTable(source, name) {
       sheets.sort((a, c) => c.rows.length - a.rows.length);
       rows = sheets[0].rows;
       sheet = sheets[0].name;
+      if (sheets[0].unworked) notes.push(sheets[0].unworked === 1 ? 'One cell holds a formula that was never worked out, so it is blank here. Open the file in Excel, save it and try again.' : sheets[0].unworked + ' cells hold formulas that were never worked out, so they are blank here. Open the file in Excel, save it and try again.');
       if (sheets.length > 1) notes.push('Read the sheet “' + sheet + '”, the longest of ' + sheets.length + '.');
     } else if (b[0] === 0xd0 && b[1] === 0xcf) throw new Error('This is an old .xls file or one with a password. Save it as .xlsx or .csv and try again.');
     else if (b[0] === 0x25 && b[1] === 0x50) throw new Error('This is a PDF, not a list. To check the codes on it, drop it under Read one.');
@@ -177,11 +228,12 @@ async function readTable(source, name) {
     const text = source.replace(/^﻿/, '');
     const first = /^sep=(.)\r?\n/i.exec(text);
     const sep = first ? first[1] : guessSeparator(text);
-    rows = sep ? parseDelimited(first ? text.slice(first[0].length) : text, sep) : text.split(/\r?\n/).map(l => [l]);
+    rows = parseDelimited(first ? text.slice(first[0].length) : text, sep);
   }
   const flat = c => (isLinked(c) ? c.text : String(c == null ? '' : c)).trim();
-  const blank = rows.filter(r => !r.some(c => flat(c))).length;
-  const numbered = rows.map((r, i) => ({ r, line: i + 1 })).filter(x => x.r.some(c => flat(c)));
+  const numbered = rows.map((r, i) => ({ r, line: r.line || i + 1 })).filter(x => x.r.some(c => flat(c)));
+  // Excel leaves blank rows out of the file, so count the gaps instead.
+  const blank = sheet == null ? rows.length - numbered.length : numbered.length && numbered[numbered.length - 1].line - numbered[0].line + 1 - numbered.length;
   if (!numbered.length) throw new Error('There is nothing in ' + (name ? '“' + name + '”' : 'that list') + ' to read.');
   // Titles above the real headings have fewer cells than the rows below.
   const width = r => r.filter(c => flat(c)).length;
@@ -191,7 +243,7 @@ async function readTable(source, name) {
   if (top) notes.push('Skipped ' + top + (top === 1 ? ' line' : ' lines') + ' above the headings.');
   const body = numbered.slice(top);
   const cells = body[0].r.map(flat);
-  const isHead = body.length > 1 && cells.every(c => !looksLikeLink(c) || /^(link|url|web|website)$/i.test(c)) && cells.some(c => /[a-z]/i.test(c)) && !cells.some(c => /^\+?[\d\s().-]{9,}$/.test(c));
+  const isHead = body.length > 1 && cells.every(c => !looksLikeLink(c) || /^(link|url|web|website)$/i.test(c)) && cells.some(c => /\p{L}/u.test(c)) && !cells.some(c => /^\+?[\d\s().-]{9,}$/.test(c));
   const cols = Math.max(...body.map(x => x.r.length));
   const headers = [];
   for (let i = 0; i < cols; i++) {
@@ -204,7 +256,7 @@ async function readTable(source, name) {
   }
   const data = body.slice(isHead ? 1 : 0).map(x => ({ line: x.line, cells: headers.map((_, i) => flat(x.r[i])), links: x.r.map(c => (isLinked(c) ? c.link : null)) }));
   // Columns nobody filled in are noise.
-  const keep = headers.map((h, i) => data.some(r => r.cells[i] || r.links[i]));
+  const keep = headers.map((h, i) => data.some(r => r.cells[i] || r.links[i]) || LINK_HEADING.test(h));
   if (blank) notes.push('Passed over ' + blank + ' blank ' + (blank === 1 ? 'row' : 'rows') + '.');
   return {
     headers: headers.filter((_, i) => keep[i]),

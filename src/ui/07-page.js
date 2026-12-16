@@ -7,10 +7,9 @@ function takeFiles(list, where) {
   const lists = where === 'read' ? [] : files.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
   const rest = files.filter(f => !lists.includes(f));
   if (lists.length) {
-    L.sample = false;
     $('paste').hidden = true;
     $('paste').value = '';
-    lists[0].arrayBuffer().then(b => loadList(new Uint8Array(b), lists[0].name));
+    lists[0].arrayBuffer().then(b => loadList(new Uint8Array(b), lists[0].name, true));
     $('list').scrollIntoView();
   }
   if (rest.length) {

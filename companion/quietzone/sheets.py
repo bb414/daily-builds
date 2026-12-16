@@ -3,10 +3,10 @@ and business cards. Everything is laid out in millimetres as a list of simple
 marks, which the PDF then follows."""
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .browser import SPACES, trim
-from .draw import Drawing, fit_inside, logo_picture
+from .draw import Drawing, fit_inside, light_of, logo_picture
 from .pdf import PdfWriter
 from .words import draw_words
 
@@ -176,7 +176,9 @@ def layout_sheets(items, sheet, fonts, start=1, custom=None, outlines=False):
             page.marks += marks + layout_piece(item, (x, y, w, h / 2), fonts, 5, turned=True)[0]
             page.marks.append({"type": "line", "x1": x, "y1": y + h / 2, "x2": x + w, "y2": y + h / 2, "dash": True})
         else:
-            marks, code_mm = layout_piece(item, cells[at], fonts, 16 if piece.get("full") else 3)
+            # A label sheet keeps its own white, so light words would vanish on it.
+            light = not piece and item.paper and item.paper != "none" and light_of(item.ink) > light_of(item.paper)
+            marks, code_mm = layout_piece(replace(item, ink=item.paper) if light else item, cells[at], fonts, 16 if piece.get("full") else 3)
             page.marks += marks
         sizes.append(code_mm)
         page.used.append(at)

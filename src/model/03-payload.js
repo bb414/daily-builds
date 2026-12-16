@@ -5,6 +5,7 @@
    code being made; notes are worth knowing before it goes to print.
    ------------------------------------------------------------------ */
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const KINDS = ['link', 'wifi', 'contact', 'event', 'pay', 'message', 'email', 'phone', 'text'];
 
 // Services that stand between the code and the page. If the service stops,
@@ -38,11 +39,19 @@ function looksLikeLink(s) {
   return /^[a-z][a-z0-9+.-]*:/i.test(s) ? /^(https?|mailto|tel|sms|geo|ftp|intent|market|whatsapp|facetime|webcal):/i.test(s)
     : /^(www\.)?([a-z0-9¡-￿](?:[a-z0-9¡-￿-]*[a-z0-9¡-￿])?\.)+[a-z¡-￿]{2,}(:\d+)?([/?#]\S*)?$/i.test(s);
 }
+// Takes off quotes and brackets round a link, but not one that belongs to it,
+// as in /wiki/Bath_(city).
+function bareLink(s) {
+  s = s.replace(/^[<"'(]+/, '');
+  const extra = () => (s.match(/\)/g) || []).length > (s.match(/\(/g) || []).length;
+  while (/[>"']$/.test(s) || (s.endsWith(')') && extra())) s = s.slice(0, -1);
+  return s;
+}
 /* Tidies a link and says what it found. `clean` drops tracking. */
 function inspectLink(raw, clean) {
   const notes = [];
   const problems = [];
-  let s = tidyText(raw).replace(/^[<"'(]+|[>"')]+$/g, '');
+  let s = bareLink(tidyText(raw));
   if (!s) return { text: '', notes, problems: [{ id: 'empty', say: 'Type or paste the link.' }] };
   if (/\s/.test(s)) {
     s = s.replace(/[\r\n]+\s*/g, '').replace(/\s+/g, '%20');
@@ -115,12 +124,21 @@ function phoneNumber(raw, country) {
   let s = tidyText(raw).replace(/^tel:/i, '');
   if (!s) return { text: '', ok: false };
   const plus = /^\s*(\+|00)/.test(s);
+  const code = country || '44';
+  let guessed = false;
   s = s.replace(/\(0\)/g, '').replace(/[^\d]/g, '');
   if (plus) s = s.replace(/^00/, '');
-  else if (s.startsWith('0')) s = (country || '44') + s.replace(/^0+/, '');
-  else if (s.length >= 7) s = (country || '44') + s;
-  else return { text: s, ok: s.length >= 3, short: true };
-  return { text: '+' + s, ok: s.length >= 8 && s.length <= 15 };
+  else if (s.startsWith('0')) s = code + s.replace(/^0+/, '');
+  else if (s.startsWith(code) && s.length >= code.length + 9) { /* the country code is there, just without its plus */ }
+  else if (s.length >= 7) { s = code + s; guessed = true; }
+  else return { text: s, ok: s.length >= 3, guessed };
+  return { text: '+' + s, ok: s.length >= 8 && s.length <= 15, guessed };
+}
+// What will really be dialled, so a wrong guess is easy to spot.
+function phoneNote(p, country) {
+  if (!p.ok || !p.text.startsWith('+')) return [];
+  if (p.guessed) return [{ id: 'country', say: 'This goes to ' + p.text + '. There was no country code, so +' + (country || '44') + ' was added. If that is wrong, type the number with a + and its own code.' }];
+  return [{ id: 'number', say: 'This goes to ' + p.text + '.' }];
 }
 
 /* ---- contacts (vCard 3.0) ---- */
@@ -140,6 +158,7 @@ function buildContact(f) {
     if (!tidyText(v)) continue;
     const p = phoneNumber(v, f.country);
     if (!p.ok) problems.push({ id: 'phone', say: '“' + tidyText(v) + '” is not a complete phone number.' });
+    if (p.guessed) notes.push(...phoneNote(p, f.country));
     out.push(key + ':' + p.text);
   }
   if (tidyText(f.email)) {
@@ -197,8 +216,9 @@ function buildMessage(f) {
   const p = phoneNumber(f.number, f.country);
   const problems = p.text ? (p.ok ? [] : [{ id: 'phone', say: 'That is not a complete phone number.' }]) : [{ id: 'empty', say: 'Type the number the message should go to.' }];
   const body = tidyText(f.body);
-  if (f.app === 'sms') return { text: 'SMSTO:' + p.text + ':' + body, notes: [], problems };
-  return { text: 'https://wa.me/' + p.text.replace('+', '') + (body ? '?text=' + encodeURIComponent(body) : ''), notes: [], problems };
+  const notes = phoneNote(p, f.country);
+  if (f.app === 'sms') return { text: 'SMSTO:' + p.text + ':' + body, notes, problems };
+  return { text: 'https://wa.me/' + p.text.replace('+', '') + (body ? '?text=' + encodeURIComponent(body) : ''), notes, problems };
 }
 function buildEmail(f) {
   const to = tidyText(f.to);
@@ -208,7 +228,7 @@ function buildEmail(f) {
 }
 function buildPhone(f) {
   const p = phoneNumber(f.number, f.country);
-  return { text: 'tel:' + p.text, notes: [], problems: p.ok ? [] : [{ id: p.text ? 'phone' : 'empty', say: p.text ? 'That is not a complete phone number.' : 'Type the number to call.' }] };
+  return { text: 'tel:' + p.text, notes: phoneNote(p, f.country), problems: p.ok ? [] : [{ id: p.text ? 'phone' : 'empty', say: p.text ? 'That is not a complete phone number.' : 'Type the number to call.' }] };
 }
 
 /* ---- payments ---- */
@@ -231,11 +251,16 @@ function czechIban(s) {
   return { iban: 'CZ' + String(98 - r).padStart(2, '0') + body };
 }
 function amountOf(raw) {
-  let s = tidyText(raw).replace(/[^\d.,]/g, '');
-  if (!s) return { blank: true };
-  // 1,234.56 and 1.234,56 and 1234,5 all mean what they look like.
+  const said = tidyText(raw).replace(/[.,]\s*[-\u2013]+$/, '');
+  if (!said) return { blank: true };
+  let s = said.replace(/[^\d.,]/g, '');
+  if (!/\d/.test(s) || /[-\u2212]/.test(said)) return { bad: true };
+  // 1,234.56 and 1.234,56 and 1234,5 all mean what they look like. Anything
+  // with more than two decimals is not an amount of money.
   const last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
-  if (last >= 0 && s.length - last - 1 <= 2) s = s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1);
+  const after = last < 0 ? 0 : s.length - last - 1;
+  if (last >= 0 && after <= 2) s = s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1);
+  else if (last >= 0 && (after !== 3 || /^0*[.,]/.test(s))) return { bad: true };
   else s = s.replace(/[.,]/g, '');
   const n = Number(s);
   return n > 0 && isFinite(n) ? { value: n, text: n.toFixed(2) } : { bad: true };
@@ -256,7 +281,7 @@ function buildPay(f) {
   const name = tidyText(f.name);
   const ref = tidyText(f.reference);
   const amount = amountOf(f.amount);
-  if (amount.bad) problems.push({ id: 'amount', say: 'That amount is not a number above zero.' });
+  if (amount.bad) problems.push({ id: 'amount', say: 'That is not an amount of money above zero.' });
   if (amount.blank) notes.push({ id: 'open-amount', say: 'No amount given, so the person paying types it in.' });
   const scheme = ['sepa', 'cz', 'paynow'].includes(f.scheme) ? f.scheme : 'sepa';
   const account = tidyText(f.account).toUpperCase().replace(/[\s.]/g, '');
@@ -334,8 +359,7 @@ function splitEscaped(s) {
 function readStamp(v) {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/.exec(v || '');
   if (!m) return v || '';
-  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  return +m[3] + ' ' + (months[m[2] - 1] || m[2]) + ' ' + m[1] + (m[4] ? ' at ' + m[4] + ':' + m[5] : '') + (/Z$/.test(v) ? ' UTC' : '');
+  return +m[3] + ' ' + (MONTHS[m[2] - 1] || m[2]) + ' ' + m[1] + (m[4] ? ' at ' + m[4] + ':' + m[5] : '') + (/Z$/.test(v) ? ' UTC' : '');
 }
 function readTlv(s) {
   const out = {};

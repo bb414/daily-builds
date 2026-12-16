@@ -108,7 +108,8 @@ details>summary::-webkit-details-marker{display:none}
 details>summary::before{content:'';width:10px;height:10px;border-right:3px solid;border-bottom:3px solid;transform:rotate(-45deg);transition:transform .16s ease-out;margin:0 4px 0 2px}
 details[open]>summary::before{transform:rotate(45deg) translate(-2px,-2px)}
 #look{margin-top:16px}
-.look{padding:6px 0 8px;display:grid;gap:14px}
+.look{padding:6px 0 8px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.look>.f{grid-column:1}
 .pair{display:flex;gap:20px;flex-wrap:wrap}
 .pair label{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15.5px}
 input[type=color]{width:52px;height:44px;padding:3px;border:2px solid var(--navy);border-radius:3px;background:var(--white);cursor:pointer}
@@ -161,6 +162,9 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .tough button[aria-checked=true]{background:var(--navy);color:var(--white)}
 .tough button:not([aria-checked=true]):hover{background:var(--d1)}
 
+#test .head p,#ruler{transition:opacity .2s ease-out}
+#test.waiting .head p,#test.waiting #ruler{opacity:.4}
+
 /* ---- print ---- */
 .twocol{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:56px;align-items:start}
 .things{display:grid;gap:0;border-top:2px solid var(--navy)}
@@ -170,6 +174,8 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .things button[aria-pressed=true]{background:var(--navy);color:var(--white)}
 .things button:not([aria-pressed=true]):hover{background:rgba(255,255,255,.3)}
 .grid6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:18px}
+.ruler{margin-top:0}
+#list-out .ruler{margin-top:14px}
 .go{border:0;border-radius:3px;background:var(--rope);color:#fff;font-weight:700;font-size:20px;min-height:54px;padding:10px 24px;box-shadow:var(--lift);transition:background-color .15s ease-out}
 .go:disabled{background:#5c7f8c;cursor:default}
 .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:20px}
@@ -1697,6 +1703,7 @@ function readPicture(img, opts) {
    code being made; notes are worth knowing before it goes to print.
    ------------------------------------------------------------------ */
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const KINDS = ['link', 'wifi', 'contact', 'event', 'pay', 'message', 'email', 'phone', 'text'];
 
 // Services that stand between the code and the page. If the service stops,
@@ -1730,11 +1737,19 @@ function looksLikeLink(s) {
   return /^[a-z][a-z0-9+.-]*:/i.test(s) ? /^(https?|mailto|tel|sms|geo|ftp|intent|market|whatsapp|facetime|webcal):/i.test(s)
     : /^(www\.)?([a-z0-9¡-￿](?:[a-z0-9¡-￿-]*[a-z0-9¡-￿])?\.)+[a-z¡-￿]{2,}(:\d+)?([/?#]\S*)?$/i.test(s);
 }
+// Takes off quotes and brackets round a link, but not one that belongs to it,
+// as in /wiki/Bath_(city).
+function bareLink(s) {
+  s = s.replace(/^[<"'(]+/, '');
+  const extra = () => (s.match(/\)/g) || []).length > (s.match(/\(/g) || []).length;
+  while (/[>"']$/.test(s) || (s.endsWith(')') && extra())) s = s.slice(0, -1);
+  return s;
+}
 /* Tidies a link and says what it found. `clean` drops tracking. */
 function inspectLink(raw, clean) {
   const notes = [];
   const problems = [];
-  let s = tidyText(raw).replace(/^[<"'(]+|[>"')]+$/g, '');
+  let s = bareLink(tidyText(raw));
   if (!s) return { text: '', notes, problems: [{ id: 'empty', say: 'Type or paste the link.' }] };
   if (/\s/.test(s)) {
     s = s.replace(/[\r\n]+\s*/g, '').replace(/\s+/g, '%20');
@@ -1807,12 +1822,21 @@ function phoneNumber(raw, country) {
   let s = tidyText(raw).replace(/^tel:/i, '');
   if (!s) return { text: '', ok: false };
   const plus = /^\s*(\+|00)/.test(s);
+  const code = country || '44';
+  let guessed = false;
   s = s.replace(/\(0\)/g, '').replace(/[^\d]/g, '');
   if (plus) s = s.replace(/^00/, '');
-  else if (s.startsWith('0')) s = (country || '44') + s.replace(/^0+/, '');
-  else if (s.length >= 7) s = (country || '44') + s;
-  else return { text: s, ok: s.length >= 3, short: true };
-  return { text: '+' + s, ok: s.length >= 8 && s.length <= 15 };
+  else if (s.startsWith('0')) s = code + s.replace(/^0+/, '');
+  else if (s.startsWith(code) && s.length >= code.length + 9) { /* the country code is there, just without its plus */ }
+  else if (s.length >= 7) { s = code + s; guessed = true; }
+  else return { text: s, ok: s.length >= 3, guessed };
+  return { text: '+' + s, ok: s.length >= 8 && s.length <= 15, guessed };
+}
+// What will really be dialled, so a wrong guess is easy to spot.
+function phoneNote(p, country) {
+  if (!p.ok || !p.text.startsWith('+')) return [];
+  if (p.guessed) return [{ id: 'country', say: 'This goes to ' + p.text + '. There was no country code, so +' + (country || '44') + ' was added. If that is wrong, type the number with a + and its own code.' }];
+  return [{ id: 'number', say: 'This goes to ' + p.text + '.' }];
 }
 
 /* ---- contacts (vCard 3.0) ---- */
@@ -1832,6 +1856,7 @@ function buildContact(f) {
     if (!tidyText(v)) continue;
     const p = phoneNumber(v, f.country);
     if (!p.ok) problems.push({ id: 'phone', say: '“' + tidyText(v) + '” is not a complete phone number.' });
+    if (p.guessed) notes.push(...phoneNote(p, f.country));
     out.push(key + ':' + p.text);
   }
   if (tidyText(f.email)) {
@@ -1889,8 +1914,9 @@ function buildMessage(f) {
   const p = phoneNumber(f.number, f.country);
   const problems = p.text ? (p.ok ? [] : [{ id: 'phone', say: 'That is not a complete phone number.' }]) : [{ id: 'empty', say: 'Type the number the message should go to.' }];
   const body = tidyText(f.body);
-  if (f.app === 'sms') return { text: 'SMSTO:' + p.text + ':' + body, notes: [], problems };
-  return { text: 'https://wa.me/' + p.text.replace('+', '') + (body ? '?text=' + encodeURIComponent(body) : ''), notes: [], problems };
+  const notes = phoneNote(p, f.country);
+  if (f.app === 'sms') return { text: 'SMSTO:' + p.text + ':' + body, notes, problems };
+  return { text: 'https://wa.me/' + p.text.replace('+', '') + (body ? '?text=' + encodeURIComponent(body) : ''), notes, problems };
 }
 function buildEmail(f) {
   const to = tidyText(f.to);
@@ -1900,7 +1926,7 @@ function buildEmail(f) {
 }
 function buildPhone(f) {
   const p = phoneNumber(f.number, f.country);
-  return { text: 'tel:' + p.text, notes: [], problems: p.ok ? [] : [{ id: p.text ? 'phone' : 'empty', say: p.text ? 'That is not a complete phone number.' : 'Type the number to call.' }] };
+  return { text: 'tel:' + p.text, notes: phoneNote(p, f.country), problems: p.ok ? [] : [{ id: p.text ? 'phone' : 'empty', say: p.text ? 'That is not a complete phone number.' : 'Type the number to call.' }] };
 }
 
 /* ---- payments ---- */
@@ -1923,11 +1949,16 @@ function czechIban(s) {
   return { iban: 'CZ' + String(98 - r).padStart(2, '0') + body };
 }
 function amountOf(raw) {
-  let s = tidyText(raw).replace(/[^\d.,]/g, '');
-  if (!s) return { blank: true };
-  // 1,234.56 and 1.234,56 and 1234,5 all mean what they look like.
+  const said = tidyText(raw).replace(/[.,]\s*[-\u2013]+$/, '');
+  if (!said) return { blank: true };
+  let s = said.replace(/[^\d.,]/g, '');
+  if (!/\d/.test(s) || /[-\u2212]/.test(said)) return { bad: true };
+  // 1,234.56 and 1.234,56 and 1234,5 all mean what they look like. Anything
+  // with more than two decimals is not an amount of money.
   const last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
-  if (last >= 0 && s.length - last - 1 <= 2) s = s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1);
+  const after = last < 0 ? 0 : s.length - last - 1;
+  if (last >= 0 && after <= 2) s = s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1);
+  else if (last >= 0 && (after !== 3 || /^0*[.,]/.test(s))) return { bad: true };
   else s = s.replace(/[.,]/g, '');
   const n = Number(s);
   return n > 0 && isFinite(n) ? { value: n, text: n.toFixed(2) } : { bad: true };
@@ -1948,7 +1979,7 @@ function buildPay(f) {
   const name = tidyText(f.name);
   const ref = tidyText(f.reference);
   const amount = amountOf(f.amount);
-  if (amount.bad) problems.push({ id: 'amount', say: 'That amount is not a number above zero.' });
+  if (amount.bad) problems.push({ id: 'amount', say: 'That is not an amount of money above zero.' });
   if (amount.blank) notes.push({ id: 'open-amount', say: 'No amount given, so the person paying types it in.' });
   const scheme = ['sepa', 'cz', 'paynow'].includes(f.scheme) ? f.scheme : 'sepa';
   const account = tidyText(f.account).toUpperCase().replace(/[\s.]/g, '');
@@ -2026,8 +2057,7 @@ function splitEscaped(s) {
 function readStamp(v) {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/.exec(v || '');
   if (!m) return v || '';
-  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  return +m[3] + ' ' + (months[m[2] - 1] || m[2]) + ' ' + m[1] + (m[4] ? ' at ' + m[4] + ':' + m[5] : '') + (/Z$/.test(v) ? ' UTC' : '');
+  return +m[3] + ' ' + (MONTHS[m[2] - 1] || m[2]) + ' ' + m[1] + (m[4] ? ' at ' + m[4] + ':' + m[5] : '') + (/Z$/.test(v) ? ' UTC' : '');
 }
 function readTlv(s) {
   const out = {};
@@ -2274,7 +2304,7 @@ function codeSvg(drawing, opts) {
     (o.title ? '<title>' + escapeXml(o.title) + '</title>' : '') +
     (d.paper === 'none' ? '' : '<rect width="' + d.span + '" height="' + d.span + '" fill="' + d.paper + '"/>') +
     d.shapes.map(s => '<path fill="' + s.fill + '" fill-rule="evenodd" d="' + pathData(s.cmds) + '"/>').join('') +
-    (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(d.logo.src) + '"/>' : '') + '</svg>';
+    (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(o.logoSrc || d.logo.src) + '"/>' : '') + '</svg>';
 }
 
 /* ---- how much of the repair allowance something uses ---- */
@@ -2434,17 +2464,19 @@ function canRead(print, pixels, how, want) {
     if (seed === 3) return { ok: false, shot, tries: 3 };
   }
 }
-/* The farthest a print can be read from under each condition, in pixels per
-   module. Halves the gap until it is found to within about four per cent. */
+/* The farthest a print can be read from, as pixels per module, or null if it
+   does not read at all. Looks halfway between what reads and what does not
+   until they are neighbours on the ladder, each about 15 per cent apart. */
+const LADDER = [12, 8, 6, 5, 4.2, 3.5, 3, 2.6, 2.3, 2, 1.75, 1.5, 1.3, 1.15, 1];
 function readingLimit(print, how, want) {
-  const ladder = [12, 8, 6, 5, 4.2, 3.5, 3, 2.6, 2.3, 2, 1.75, 1.5, 1.3, 1.15, 1];
-  let last = null;
-  let misses = 0;
-  for (const p of ladder) {
-    const r = canRead(print, p, how, want);
-    if (r.ok) { last = p; misses = 0; } else if (++misses === 2) break;
+  const steps = print.modules > 100 ? LADDER.slice(2) : LADDER;
+  let reads = -1;
+  let fails = steps.length;
+  while (fails - reads > 1) {
+    const mid = (reads + fails) >> 1;
+    if (canRead(print, steps[mid], how, want).ok) reads = mid; else fails = mid;
   }
-  return last;
+  return reads < 0 ? null : steps[reads];
 }
 // A plain print from the grid alone, for tests and for batch checks.
 function plainPrint(code, quiet, scale) {
@@ -2880,7 +2912,9 @@ function layoutSheets(items, job, fonts) {
       page.marks.push({ type: 'line', x1: cell.x, y1: cell.y + cell.h / 2, x2: cell.x + cell.w, y2: cell.y + cell.h / 2, dash: true });
       smallest = Math.min(smallest, a.codeMm);
     } else {
-      const a = layoutPiece(it, cell, fonts, { pad: piece && piece.full ? 16 : 3 });
+      // A label sheet keeps its own white, so light words would vanish on it.
+      const words = grid && it.paper && it.paper !== 'none' && lightOf(it.ink) > lightOf(it.paper) ? it.paper : it.ink;
+      const a = layoutPiece(Object.assign({}, it, { ink: words }), cell, fonts, { pad: piece && piece.full ? 16 : 3 });
       page.marks.push(...a.marks);
       smallest = Math.min(smallest, a.codeMm);
     }
@@ -2916,7 +2950,7 @@ function pageSvg(page, opts) {
       const d = m.drawing;
       const k = m.side / d.span;
       const l = d.logo && fitInside(d.logo, d.logo.ratio);
-      out.push('<g transform="translate(' + short(m.x) + ' ' + short(m.y) + ') scale(' + (m.turned ? '-' : '') + k.toFixed(5) + ')">' + (d.paper === 'none' ? '' : '<rect width="' + d.span + '" height="' + d.span + '" fill="' + d.paper + '"/>') + d.shapes.map(s => '<path fill="' + s.fill + '" fill-rule="evenodd" d="' + pathData(s.cmds) + '"/>').join('') + (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(d.logo.src) + '"/>' : '') + '</g>');
+      out.push('<g transform="translate(' + short(m.x) + ' ' + short(m.y) + ') scale(' + (m.turned ? '-' : '') + k.toFixed(5) + ')">' + (d.paper === 'none' ? '' : '<rect width="' + d.span + '" height="' + d.span + '" fill="' + d.paper + '"/>') + d.shapes.map(s => '<path fill="' + s.fill + '" fill-rule="evenodd" d="' + pathData(s.cmds) + '"/>').join('') + (l ? '<image x="' + short(l.x) + '" y="' + short(l.y) + '" width="' + short(l.w) + '" height="' + short(l.h) + '" href="' + escapeXml(o.logoSrc || d.logo.src) + '"/>' : '') + '</g>');
     }
   }
   out.push('</svg>');
@@ -2929,6 +2963,7 @@ async function pagesPdf(pages, fonts, opts) {
   const o = opts || {};
   const pdf = new PdfWriter(fonts, { title: o.title });
   for (const p of pages) {
+    if (o.pause) await o.pause();
     const page = pdf.addPage(p.w, p.h);
     for (const m of p.marks) {
       if (m.type === 'rect') pdf.rect(page, m.x, m.y, m.w, m.h, m.fill);
@@ -3083,6 +3118,8 @@ async function readWorkbook(bytes) {
     const to = /\bTarget="([^"]*)"/.exec(m[1]);
     if (id && to) rels[id[1]] = to[1].startsWith('/') ? to[1].slice(1) : 'xl/' + to[1];
   }
+  const formats = cellFormats(await text('xl/styles.xml'));
+  const since1904 = /date1904="(1|true)"/i.test(book);
   const sheets = [];
   for (const m of book.matchAll(/<sheet\s([^>]*)\/?>/g)) {
     const name = unescape((/\bname="([^"]*)"/.exec(m[1]) || [])[1] || 'Sheet');
@@ -3096,27 +3133,75 @@ async function readWorkbook(bytes) {
     if (relPath && /<hyperlink\s/.test(xml)) for (const r of (await text(relPath)).matchAll(/<Relationship\s([^>]*)\/?>/g)) targets[(/\bId="([^"]*)"/.exec(r[1]) || [])[1]] = unescape((/\bTarget="([^"]*)"/.exec(r[1]) || [])[1] || '');
     for (const h of xml.matchAll(/<hyperlink\s([^>]*)\/?>/g)) { const ref = /\bref="([A-Z]+\d+)/.exec(h[1]); const id = /r:id="([^"]*)"/.exec(h[1]); if (ref && id && targets[id[1]]) links[ref[1]] = targets[id[1]]; }
     const rows = [];
-    for (const r of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+    let unworked = 0;
+    for (const r of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       const row = [];
-      for (const c of r[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const c of (r[2] || '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const ref = (/\br="([A-Z]+)(\d+)"/.exec(c[1]) || []);
         const col = ref[1] ? Array.from(ref[1]).reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : row.length;
         const type = (/\bt="([^"]*)"/.exec(c[1]) || [])[1];
         const v = (/<v>([\s\S]*?)<\/v>/.exec(c[2] || '') || [])[1];
         let value = type === 's' ? shared[+v] || '' : type === 'inlineStr' ? runs(c[2] || '') : v == null ? '' : unescape(v);
-        if (type !== 's' && type !== 'str' && type !== 'inlineStr' && /^\d+\.\d{9,}$/.test(value)) value = String(+(+value).toPrecision(12));
+        if (v == null && /<f\b/.test(c[2] || '')) unworked++;
+        if ((!type || type === 'n') && value !== '') value = shownNumber(value, formats[+(/\bs="(\d+)"/.exec(c[1]) || [])[1] || 0], since1904);
         const link = links[ref[1] + ref[2]];
         row[col] = link && !looksLikeLink(value.trim()) ? { text: value, link } : value;
       }
-      rows.push(Array.from(row, x => x || ''));
+      const cells = Array.from(row, x => x || '');
+      cells.line = +(/\br="(\d+)"/.exec(r[1]) || [])[1] || rows.length + 1;
+      rows.push(cells);
     }
-    if (rows.length) sheets.push({ name, rows });
+    if (rows.some(r => r.length)) sheets.push({ name, rows, unworked });
   }
   if (!sheets.length) throw new Error('The workbook has no rows in it.');
   return sheets;
 }
 
+const LINK_HEADING = /^(links?|urls?|href|web ?(site|page|address|link)|website|sign ?up|odkaz)\b/i;
 function isLinked(c) { return !!c && typeof c === 'object'; }
+
+// Excel keeps dates, prices and percentages as bare numbers and says in the
+// cell's format how to show them. Returns how, for each style in the book.
+function cellFormats(xml) {
+  const custom = {};
+  for (const m of xml.matchAll(/<numFmt\s([^>]*)\/?>/g)) custom[(/numFmtId="(\d+)"/.exec(m[1]) || [])[1]] = ((/formatCode="([^"]*)"/.exec(m[1]) || [])[1] || '').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const block = (/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml) || [])[1] || '';
+  return Array.from(block.matchAll(/<xf\b([^>]*)>/g), m => {
+    const id = +(/numFmtId="(\d+)"/.exec(m[1]) || [])[1];
+    if ((id >= 14 && id <= 17)) return { date: true };
+    if ((id >= 18 && id <= 21) || (id >= 45 && id <= 47)) return { time: true };
+    if (id === 22) return { date: true, time: true };
+    if (id === 9 || id === 10) return { percent: true, places: id === 10 ? 2 : 0 };
+    const code = (custom[id] || '').split(';')[0];
+    if (!code || /^(general|standard)$/i.test(code)) return null;
+    const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '').toLowerCase();
+    const places = (/\.(0+)/.exec(bare) || ['', ''])[1].length;
+    if (/[#0]/.test(bare)) {
+      if (bare.includes('%')) return { percent: true, places };
+      const money = /[£€$¥]|K\u010d|z\u0142/.exec(code.replace(/\[\$([^\]-]*)[^\]]*\]/g, '$1'));
+      return money ? { money: money[0], places, after: code.search(/[£€$¥]|K\u010d|z\u0142/) > code.search(/[#0]/) } : null;
+    }
+    const time = /[hs]/.test(bare);
+    const date = /[dy]/.test(bare) || (/m/.test(bare) && !time);
+    return time || date ? { date, time } : null;
+  });
+}
+function shownNumber(value, how, since1904) {
+  const n = Number(value);
+  if (!isFinite(n)) return value;
+  if (how && (how.date || how.time) && n >= 0 && n < 2958466) {
+    const minutes = Math.round(n * 1440);
+    const d = new Date(Date.UTC(1899, 11, 30) + (minutes + (since1904 ? 1462 * 1440 : 0)) * 60000);
+    const pad = v => String(v).padStart(2, '0');
+    const day = d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+    const clock = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+    return how.date && how.time ? day + ', ' + clock : how.date ? day : clock;
+  }
+  const neat = (v, places) => { const [whole, part] = v.toFixed(places).split('.'); return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (part ? '.' + part : ''); };
+  if (how && how.percent) return neat(n * 100, how.places) + '%';
+  if (how && how.money) return how.after ? neat(n, how.places) + ' ' + how.money : (n < 0 ? '-' : '') + how.money + neat(Math.abs(n), how.places);
+  return /^-?\d+\.\d{9,}$/.test(value) ? String(+n.toPrecision(12)) : value;
+}
 
 /* Any list in, one table out: { headers, rows, notes, sheet }. */
 async function readTable(source, name) {
@@ -3130,6 +3215,7 @@ async function readTable(source, name) {
       sheets.sort((a, c) => c.rows.length - a.rows.length);
       rows = sheets[0].rows;
       sheet = sheets[0].name;
+      if (sheets[0].unworked) notes.push(sheets[0].unworked === 1 ? 'One cell holds a formula that was never worked out, so it is blank here. Open the file in Excel, save it and try again.' : sheets[0].unworked + ' cells hold formulas that were never worked out, so they are blank here. Open the file in Excel, save it and try again.');
       if (sheets.length > 1) notes.push('Read the sheet “' + sheet + '”, the longest of ' + sheets.length + '.');
     } else if (b[0] === 0xd0 && b[1] === 0xcf) throw new Error('This is an old .xls file or one with a password. Save it as .xlsx or .csv and try again.');
     else if (b[0] === 0x25 && b[1] === 0x50) throw new Error('This is a PDF, not a list. To check the codes on it, drop it under Read one.');
@@ -3139,11 +3225,12 @@ async function readTable(source, name) {
     const text = source.replace(/^﻿/, '');
     const first = /^sep=(.)\r?\n/i.exec(text);
     const sep = first ? first[1] : guessSeparator(text);
-    rows = sep ? parseDelimited(first ? text.slice(first[0].length) : text, sep) : text.split(/\r?\n/).map(l => [l]);
+    rows = parseDelimited(first ? text.slice(first[0].length) : text, sep);
   }
   const flat = c => (isLinked(c) ? c.text : String(c == null ? '' : c)).trim();
-  const blank = rows.filter(r => !r.some(c => flat(c))).length;
-  const numbered = rows.map((r, i) => ({ r, line: i + 1 })).filter(x => x.r.some(c => flat(c)));
+  const numbered = rows.map((r, i) => ({ r, line: r.line || i + 1 })).filter(x => x.r.some(c => flat(c)));
+  // Excel leaves blank rows out of the file, so count the gaps instead.
+  const blank = sheet == null ? rows.length - numbered.length : numbered.length && numbered[numbered.length - 1].line - numbered[0].line + 1 - numbered.length;
   if (!numbered.length) throw new Error('There is nothing in ' + (name ? '“' + name + '”' : 'that list') + ' to read.');
   // Titles above the real headings have fewer cells than the rows below.
   const width = r => r.filter(c => flat(c)).length;
@@ -3153,7 +3240,7 @@ async function readTable(source, name) {
   if (top) notes.push('Skipped ' + top + (top === 1 ? ' line' : ' lines') + ' above the headings.');
   const body = numbered.slice(top);
   const cells = body[0].r.map(flat);
-  const isHead = body.length > 1 && cells.every(c => !looksLikeLink(c) || /^(link|url|web|website)$/i.test(c)) && cells.some(c => /[a-z]/i.test(c)) && !cells.some(c => /^\+?[\d\s().-]{9,}$/.test(c));
+  const isHead = body.length > 1 && cells.every(c => !looksLikeLink(c) || /^(link|url|web|website)$/i.test(c)) && cells.some(c => /\p{L}/u.test(c)) && !cells.some(c => /^\+?[\d\s().-]{9,}$/.test(c));
   const cols = Math.max(...body.map(x => x.r.length));
   const headers = [];
   for (let i = 0; i < cols; i++) {
@@ -3166,7 +3253,7 @@ async function readTable(source, name) {
   }
   const data = body.slice(isHead ? 1 : 0).map(x => ({ line: x.line, cells: headers.map((_, i) => flat(x.r[i])), links: x.r.map(c => (isLinked(c) ? c.link : null)) }));
   // Columns nobody filled in are noise.
-  const keep = headers.map((h, i) => data.some(r => r.cells[i] || r.links[i]));
+  const keep = headers.map((h, i) => data.some(r => r.cells[i] || r.links[i]) || LINK_HEADING.test(h));
   if (blank) notes.push('Passed over ' + blank + ' blank ' + (blank === 1 ? 'row' : 'rows') + '.');
   return {
     headers: headers.filter((_, i) => keep[i]),
@@ -3187,7 +3274,7 @@ function writeCsv(rows) {
 const HEADINGS = {
   link: /^(link|links|url|urls|web ?(site|page|address|link)?|website|address|href|qr|qr ?code|code|form|page|destination|target|odkaz|sign ?up)\b/i,
   title: /^(title|name|label|item|product|stall|table|room|station|stop|team|event|heading|what|session|asset|full ?name)\b/i,
-  line: /^(line|sub ?title|subtitle|caption|detail|details|note|notes|description|price|where|location|place|time|date|role|job ?title|position)\b/i,
+  line: /^(second ?line|line|sub ?title|subtitle|caption|detail|details|note|notes|description|price|where|location|place|time|date|role|job ?title|position)\b/i,
   copies: /^(copies|qty|quantity|how many|number of|count|prints?|labels)\b/i,
   phone: /^(phone|mobile|tel|telephone|cell|number)\b/i,
   email: /^(e-?mail)\b/i,
@@ -3206,7 +3293,7 @@ function guessColumns(table) {
   if (out.email < 0) out.email = headers.findIndex((h, i) => share(i, c => /^[^\s@]+@[^\s@]+\.\w+$/.test(c)) > 0.5);
   out.phone = find(HEADINGS.phone, used());
   if (out.phone >= 0 && share(out.phone, c => c.replace(/\D/g, '').length >= 7) < 0.4) out.phone = -1;
-  out.copies = headers.findIndex((h, i) => !used().includes(i) && HEADINGS.copies.test(h.trim()) && share(i, c => /^\d{0,3}$/.test(c)) === 1);
+  out.copies = headers.findIndex((h, i) => !used().includes(i) && HEADINGS.copies.test(h.trim()) && share(i, c => /^(\d+(\.0+)?)?$/.test(c)) >= 0.5);
   out.org = find(HEADINGS.org, used());
   out.title = find(HEADINGS.title, used());
   if (out.title < 0) out.title = headers.findIndex((h, i) => !used().includes(i) && share(i, c => /[a-z]/i.test(c) && !looksLikeLink(c)) > 0.6);
@@ -3214,8 +3301,10 @@ function guessColumns(table) {
   out.line = find(HEADINGS.line, used());
   if (out.link < 0 && (out.phone >= 0 || out.email >= 0)) out.mode = 'contact';
   else if (out.link < 0) {
-    out.mode = 'pattern';
-    out.pattern = 'https://example.org/?item={' + headers[Math.max(0, out.title)] + '}';
+    // A column called Link that holds no links is a list to finish, not a
+    // reason to make links up.
+    out.link = headers.findIndex((h, i) => LINK_HEADING.test(h.trim()) && i !== out.title);
+    if (out.link < 0) out.mode = 'pattern';
   }
   return out;
 }
@@ -3245,11 +3334,17 @@ function buildList(table, map, opts) {
   table.rows.forEach((r, k) => {
     const it = { row: r.line, title: cell(r, map.title), line: cell(r, map.line), copies: 1, problems: [], notes: [] };
     const copies = cell(r, map.copies);
-    if (copies !== '') it.copies = Math.max(0, Math.min(500, parseInt(copies, 10) || 0));
+    const aside = [];
+    if (/^\d+(\.0+)?$/.test(copies)) {
+      it.copies = Math.min(500, parseInt(copies, 10));
+      if (parseInt(copies, 10) > 500) aside.push({ id: 'copies', say: 'This prints 500 copies at most, not ' + copies + '.' });
+    } else if (copies !== '') aside.push({ id: 'copies', say: '“' + copies.slice(0, 20) + '” is not a number of copies, so there will be one.' });
     let p;
     if (map.mode === 'contact') {
       p = buildPayload('contact', { name: it.title, phone: cell(r, map.phone), email: cell(r, map.email), org: cell(r, map.org), title: it.line, country: o.country });
       if (!cell(r, map.phone) && !cell(r, map.email)) p.problems.push({ id: 'empty', say: 'No phone number or email address in this row.' });
+    } else if (map.mode === 'pattern' && !(map.pattern || '').trim()) {
+      p = { text: '', notes: [], problems: [{ id: 'no-pattern', say: 'There is no link yet. Write one that uses a column name in curly brackets, like {' + (table.headers[Math.max(0, map.title)] || 'Name') + '}.' }] };
     } else if (map.mode === 'pattern') {
       const f = fillPattern(map.pattern || '', table.headers, r.cells);
       p = inspectLink(f.text, o.clean);
@@ -3264,7 +3359,7 @@ function buildList(table, map, opts) {
       else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) { p = buildPayload('email', { to: raw }); p.notes.push({ id: 'as-email', say: 'This is an email address, so the code starts an email.' }); }
       else { p = { text: raw, notes: [{ id: 'as-text', say: 'This is not a link, so phones will just show it as text.' }], problems: [] }; }
     }
-    Object.assign(it, { text: p.text, notes: p.notes, problems: p.problems });
+    Object.assign(it, { text: p.text, notes: aside.concat(p.notes), problems: p.problems });
     it.file = String(k + 1).padStart(Math.max(2, digits), '0') + ' ' + safeName(it.title, 'code');
     if (!it.problems.length) {
       try { it.code = codeFor({ text: it.text }, { level: o.level }); } catch (e) { it.problems.push({ id: 'too-long', say: e.message }); }
@@ -3289,18 +3384,10 @@ function buildList(table, map, opts) {
   const good = items.filter(i => i.code);
   const top = good.reduce((v, i) => Math.max(v, i.code.version), 1);
   if (o.even !== false) for (const it of good) if (it.code.version < top) it.code = codeFor({ text: it.text }, { level: o.level, minVersion: top });
-  return { items, good: good.length, bad: items.length - good.length, version: top, warned: good.filter(i => i.notes.some(n => !QUIET_NOTES.has(n.id))).length };
+  return { items, good: good.length, bad: items.length - good.length, version: top };
 }
-const QUIET_NOTES = new Set(['added-https', 'trackers-off', 'unwrapped', 'as-phone', 'as-email', 'spaces']);
+const QUIET_NOTES = new Set(['added-https', 'trackers-off', 'unwrapped', 'as-phone', 'as-email', 'spaces', 'number']);
 
-/* Reads every code back from a fresh drawing, as a last check. */
-function readBackAll(items) {
-  return items.map(it => {
-    if (!it.code) return false;
-    const r = readPicture(plainPrint(it.code, 4, 4), { quick: true, invert: false });
-    return !!(r.codes[0] && r.codes[0].text === it.text);
-  });
-}
 function listIndex(items, ext) {
   return writeCsv([['Row', 'Title', 'Second line', 'Opens', 'File', 'Notes']].concat(items.map(it => [it.row, it.title, it.line, it.text, it.code ? it.file + '.' + ext : '', it.problems.concat(it.notes).map(n => n.say).join(' ')])));
 }
@@ -3383,12 +3470,8 @@ const JOBS = {
       }))
     };
   },
-  // How far each condition can be pushed, in camera pixels per module.
-  limits(print, want) {
-    const out = {};
-    for (const how of Object.keys(CONDITIONS)) out[how] = readingLimit(print, how, want);
-    return out;
-  },
+  // How far one condition can be pushed, in camera pixels per module.
+  limit(print, want, how) { return readingLimit(print, how, want); },
   // What the phone sees at each distance, given as pixels per module.
   shots(print, want, how, ladder) {
     return ladder.map(p => {
@@ -3396,10 +3479,19 @@ const JOBS = {
       return { ok: r.ok, w: r.shot.w, h: r.shot.h, px: r.shot.px };
     });
   },
-  readBack(items) { return readBackAll(items); }
+  // The list, with the largest logo that every code on it can stand.
+  list(table, map, opts, logo) {
+    const out = buildList(table, map, opts);
+    if (logo) out.logoSize = out.items.reduce((s, i) => (i.code ? Math.min(s, Math.max(0.1, bestLogoShare(i.code))) : s), logo);
+    return out;
+  },
+  // Which of these finished pictures really read as they should.
+  readBack(pictures) {
+    return pictures.map(p => readPicture(p, { quick: true, invert: p.flip }).codes.some(c => c.text === p.want));
+  }
 };
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { LEVELS, LEVEL_BITS, LEVEL_FROM_BITS, ALNUM, ECC_PER_BLOCK, ECC_BLOCKS, GF_EXP, GF_LOG, gfMul, GENERATORS, rsGenerator, rsRemainder, rawModules, totalCodewords, dataCodewords, alignmentCentres, utf8, countBits, segmentText, segmentLength, segmentBits, writeBits, segmentsToBits, blankGrid, FUNCTION_CACHE, functionModules, PATH_CACHE, dataPath, maskBit, formatWord, versionWord, formatPlaces, drawFurniture, drawFormat, penalty, blockLayout, interleave, gridFromCodewords, gridFromData, makeCode, greyFromRgba, shrink, enlarge, sampleGrey, inverted, localThreshold, globalThreshold, ratioOk, crossRuns, findCorners, noteCorner, cornerShape, pickTriples, pickNeighbours, squareOnes, solve, fitPerspective, project, unitAlong, findAlignment, sampleGrid, decideGrid, rsRepair, gfSolve, bitCount, readFormat, furnitureAgrees, ECI_NAMES, decodeBytes, readBits, decodeGrid, transpose, timingScore, tryTriple, tryVersion, refine, invert, outline, inside, settle, scanOnce, inReadingOrder, readPicture, KINDS, MIDDLEMEN, TRACKERS, tidyText, unwrapLink, withoutTrackers, decodeURIComponentSafe, looksLikeLink, inspectLink, wifiEscape, buildWifi, phoneNumber, cardEscape, buildContact, stamp, nextDay, buildEvent, buildMessage, buildEmail, buildPhone, ibanOk, czechIban, amountOf, plainCapitals, crc16, tlv, buildPay, plainName, buildPayload, unfoldFields, splitEscaped, readStamp, readTlv, explain, splitRaw, codeFor, PLAIN_STYLE, traceCells, loopPath, roundRect, logoPatch, inPatch, drawCode, fitInside, short, pathData, escapeXml, codeSvg, damageOf, patchModules, bestLogoShare, rgbOf, reflectance, lightOf, judgeColours, PHONE_PIXELS, EASY_PIXELS, easyDistance, sizeForDistance, seeded, blurImage, CONDITIONS, photograph, canRead, readingLimit, plainPrint, measureCode, areaOf, SIDE_NAMES, judgeCode, sayDistance, sayMm, bytesOf, joinBytes, readFont, MM, pdfNumber, pdfColour, PdfWriter, squash, LABELS, PIECES, fitText, layoutPiece, layoutSheets, cutMarks, pageSvg, pagesPdf, CRC_TABLE, crc32, makeZip, openZip, decodeText, guessSeparator, splitRow, parseDelimited, readWorkbook, isLinked, readTable, writeCsv, HEADINGS, guessColumns, fillPattern, safeName, buildList, QUIET_NOTES, readBackAll, listIndex, nearMiss, editDistance, compareProof, JOBS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { LEVELS, LEVEL_BITS, LEVEL_FROM_BITS, ALNUM, ECC_PER_BLOCK, ECC_BLOCKS, GF_EXP, GF_LOG, gfMul, GENERATORS, rsGenerator, rsRemainder, rawModules, totalCodewords, dataCodewords, alignmentCentres, utf8, countBits, segmentText, segmentLength, segmentBits, writeBits, segmentsToBits, blankGrid, FUNCTION_CACHE, functionModules, PATH_CACHE, dataPath, maskBit, formatWord, versionWord, formatPlaces, drawFurniture, drawFormat, penalty, blockLayout, interleave, gridFromCodewords, gridFromData, makeCode, greyFromRgba, shrink, enlarge, sampleGrey, inverted, localThreshold, globalThreshold, ratioOk, crossRuns, findCorners, noteCorner, cornerShape, pickTriples, pickNeighbours, squareOnes, solve, fitPerspective, project, unitAlong, findAlignment, sampleGrid, decideGrid, rsRepair, gfSolve, bitCount, readFormat, furnitureAgrees, ECI_NAMES, decodeBytes, readBits, decodeGrid, transpose, timingScore, tryTriple, tryVersion, refine, invert, outline, inside, settle, scanOnce, inReadingOrder, readPicture, MONTHS, KINDS, MIDDLEMEN, TRACKERS, tidyText, unwrapLink, withoutTrackers, decodeURIComponentSafe, looksLikeLink, bareLink, inspectLink, wifiEscape, buildWifi, phoneNumber, phoneNote, cardEscape, buildContact, stamp, nextDay, buildEvent, buildMessage, buildEmail, buildPhone, ibanOk, czechIban, amountOf, plainCapitals, crc16, tlv, buildPay, plainName, buildPayload, unfoldFields, splitEscaped, readStamp, readTlv, explain, splitRaw, codeFor, PLAIN_STYLE, traceCells, loopPath, roundRect, logoPatch, inPatch, drawCode, fitInside, short, pathData, escapeXml, codeSvg, damageOf, patchModules, bestLogoShare, rgbOf, reflectance, lightOf, judgeColours, PHONE_PIXELS, EASY_PIXELS, easyDistance, sizeForDistance, seeded, blurImage, CONDITIONS, photograph, canRead, LADDER, readingLimit, plainPrint, measureCode, areaOf, SIDE_NAMES, judgeCode, sayDistance, sayMm, bytesOf, joinBytes, readFont, MM, pdfNumber, pdfColour, PdfWriter, squash, LABELS, PIECES, fitText, layoutPiece, layoutSheets, cutMarks, pageSvg, pagesPdf, CRC_TABLE, crc32, makeZip, openZip, decodeText, guessSeparator, splitRow, parseDelimited, readWorkbook, LINK_HEADING, isLinked, cellFormats, shownNumber, readTable, writeCsv, HEADINGS, guessColumns, fillPattern, safeName, buildList, QUIET_NOTES, listIndex, nearMiss, editDistance, compareProof, JOBS };
 /* MODEL END */
 </script>
 <script>
@@ -3426,13 +3518,20 @@ function field(label, input, cls) { return el('label', { class: 'f ' + (cls || '
 function options(list, chosen) { return list.map(([v, t]) => el('option', { value: v, selected: String(v) === String(chosen) }, t)); }
 
 /* ---- slow work goes to the background, so the page never freezes ---- */
-const work = (function () {
+const STOPPED = new Error('stopped');
+const WORKER_URL = (function () {
+  try {
+    const src = $('model').textContent + '\nonmessage=e=>{const{id,job,args}=e.data;try{postMessage({id,ok:JOBS[job](...args)})}catch(err){postMessage({id,err:String(err&&err.message||err)})}}';
+    return URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  } catch (e) { return null; }
+})();
+function crew() {
   let worker = null;
   let next = 1;
   const waiting = new Map();
-  try {
-    const src = $('model').textContent + '\nonmessage=e=>{const{id,job,args}=e.data;try{postMessage({id,ok:JOBS[job](...args)})}catch(err){postMessage({id,err:String(err&&err.message||err)})}}';
-    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  const here = (job, args) => new Promise((yes, no) => setTimeout(() => { try { yes(JOBS[job](...args)); } catch (e) { no(e); } }, 20));
+  const open = () => {
+    try { worker = new Worker(WORKER_URL); } catch (e) { worker = null; return; }
     worker.onmessage = e => {
       const w = waiting.get(e.data.id);
       waiting.delete(e.data.id);
@@ -3444,13 +3543,52 @@ const work = (function () {
       waiting.clear();
       for (const w of jobs) here(w.job, w.args).then(w.yes, w.no);
     };
-  } catch (e) { worker = null; }
-  function here(job, args) { return new Promise((yes, no) => setTimeout(() => { try { yes(JOBS[job](...args)); } catch (e) { no(e); } }, 20)); }
-  return (job, ...args) => {
-    if (!worker) return here(job, args);
-    return new Promise((yes, no) => { const id = next++; waiting.set(id, { yes, no, job, args }); worker.postMessage({ id, job, args }); });
   };
-})();
+  if (WORKER_URL) open();
+  return {
+    run(job, ...args) {
+      if (!worker) return here(job, args);
+      return new Promise((yes, no) => { const id = next++; waiting.set(id, { yes, no, job, args }); worker.postMessage({ id, job, args }); });
+    },
+    // Drops whatever it was doing, for when the question has changed.
+    stop() {
+      if (!worker || !waiting.size) return;
+      worker.terminate();
+      for (const w of waiting.values()) w.no(STOPPED);
+      waiting.clear();
+      open();
+    }
+  };
+}
+const work = crew();
+const tester = crew();
+
+/* ---- redrawing a section without losing the reader's place in it ---- */
+function keepFocus(node, draw) {
+  const at = document.activeElement;
+  const all = () => Array.from(node.querySelectorAll('button,input,select,textarea,summary,a[href],[tabindex]'));
+  const i = at && node.contains(at) ? all().indexOf(at) : -1;
+  const spot = i >= 0 && at.selectionStart != null ? [at.selectionStart, at.selectionEnd] : null;
+  draw();
+  if (i < 0 || document.contains(at)) return;
+  const to = (at.id && $(at.id)) || all()[i];
+  if (!to) return;
+  to.focus({ preventScroll: true });
+  if (spot && to.tagName === at.tagName) { try { to.setSelectionRange(...spot); } catch (e) { /* number boxes have no caret to set */ } }
+}
+// Arrow keys move between the choices of any one-of-these group.
+addEventListener('keydown', e => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  const group = step && e.target.closest && e.target.closest('[role=radiogroup]');
+  if (!group) return;
+  e.preventDefault();
+  const all = Array.from(group.querySelectorAll('[role=radio]'));
+  const i = (all.indexOf(e.target) + step + all.length) % all.length;
+  const name = group.getAttribute('aria-label');
+  all[i].click();
+  const now = document.querySelector('[role=radiogroup][aria-label="' + name + '"]');
+  if (now) now.querySelectorAll('[role=radio]')[i].focus();
+});
 
 /* ---- files out ---- */
 function download(name, data, type) {
@@ -3509,6 +3647,23 @@ function splitPixels(im) {
     if (alpha[i] < 255) solid = false;
   }
   return { w: im.width, h: im.height, rgb, alpha: solid ? null : alpha };
+}
+// A logo is kept small: it is never printed large, and a sheet repeats it on
+// every label. The thumbnail is for previews.
+async function smallLogo(src) {
+  const i = await picture(src);
+  const w = i.naturalWidth || 300;
+  const h = i.naturalHeight || 300;
+  const at = side => {
+    const k = Math.min(1, side / Math.max(w, h));
+    const c = el('canvas', { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) });
+    c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0, c.width, c.height);
+    return c;
+  };
+  const big = at(700);
+  const solid = big.getContext('2d').getImageData(0, 0, big.width, big.height).data.every((v, k) => k % 4 !== 3 || v === 255);
+  const out = c => (solid ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png'));
+  return { logo: out(big), logoThumb: out(at(140)), logoRatio: w / h };
 }
 const PICTURES = new Map();
 function picture(src) {
@@ -3576,8 +3731,8 @@ const FORMS = {
   contact: [['name', 'Name', { type: 'text' }, 'half'], ['org', 'Organisation', { type: 'text' }, 'half'], ['title', 'Role', { type: 'text' }, 'half'], ['phone', 'Mobile', { type: 'tel' }, 'half'],
     ['email', 'Email', { type: 'email' }, 'half'], ['url', 'Website', { type: 'text', inputmode: 'url' }, 'half']],
   event: [['title', 'Event', { type: 'text' }], ['date', 'Date', { type: 'date' }, 'third'], ['start', 'Starts', { type: 'time' }, 'third'], ['end', 'Ends', { type: 'time' }, 'third'], ['place', 'Place', { type: 'text' }]],
-  pay: [['scheme', 'Which banks', [['sepa', 'Euro transfer (most of Europe)'], ['cz', 'Czech QR platba'], ['paynow', 'PayNow, Singapore']], 'half'], ['account', 'Account', { type: 'text', spellcheck: 'false' }, 'half'],
-    ['name', 'Paid to', { type: 'text' }, 'half'], ['amount', 'Amount', { type: 'text', inputmode: 'decimal' }, 'half'], ['reference', 'Message or reference', { type: 'text' }, 'half'], ['symbol', 'Variable symbol', { type: 'text', inputmode: 'numeric' }, 'half']],
+  pay: [['scheme', 'Which banks', [['sepa', 'Euro transfer (most of Europe)'], ['cz', 'Czech QR platba'], ['paynow', 'PayNow, Singapore']]], ['account', 'Account', { type: 'text', spellcheck: 'false' }],
+    ['name', 'Paid to', { type: 'text' }, 'half'], ['amount', 'Amount', { type: 'text', inputmode: 'decimal' }, 'half'], ['reference', 'Message or reference', { type: 'text' }], ['symbol', 'Variable symbol', { type: 'text', inputmode: 'numeric' }]],
   message: [['app', 'In', [['whatsapp', 'WhatsApp'], ['sms', 'Text message']], 'half'], ['number', 'To this number', { type: 'tel' }, 'half'], ['body', 'Already written for them', 'area']],
   email: [['to', 'To', { type: 'email' }, 'half'], ['subject', 'Subject', { type: 'text' }, 'half'], ['body', 'Already written for them', 'area']],
   phone: [['number', 'Number', { type: 'tel' }]],
@@ -3636,7 +3791,7 @@ function drawFields() {
         : el('input', Object.assign({ id, value: f[key] || '', oninput: set }, how));
     return field(label, input, cls);
   });
-  fill($('fields'), nodes);
+  keepFocus($('fields'), () => fill($('fields'), nodes));
 }
 function sayNotes() {
   const p = S.payload;
@@ -3649,7 +3804,7 @@ function sayNotes() {
     if (n.id === 'trackers') line.append(el('button', { type: 'button', onclick: () => { S.clean = true; remake(); } }, 'Leave it out'));
     out.push(line);
   }
-  fill($('say-notes'), out);
+  keepFocus($('say-notes'), () => fill($('say-notes'), out));
 }
 
 /* ---- making it ---- */
@@ -3660,6 +3815,12 @@ function currentPayload() {
 }
 function remake(opts) {
   S.payload = currentPayload();
+  S.reach = null;
+  $('test').classList.add('waiting');
+  $('saved').textContent = '';
+  if ($('print-done')) $('print-done').textContent = '';
+  const colours = judgeColours(S.style.ink, S.style.paper);
+  if (colours.grade === 'stop') S.payload.problems.push({ id: 'colours', say: colours.say + ' Change one under Colours, shape and logo.' });
   let code = null;
   if (!S.payload.problems.length) {
     try { code = S.exact || codeFor(S.payload, { level: S.level }); } catch (e) { S.payload.problems.push({ id: 'too-long', say: e.message }); }
@@ -3668,7 +3829,16 @@ function remake(opts) {
   $('save').setAttribute('aria-disabled', String(!code));
   $('panel').classList.toggle('stale', !code);
   $('stale').hidden = !!code;
-  if (!code) { $('far').textContent = '…'; $('far-say').textContent = 'until that is put right'; return; }
+  if (!code) {
+    tester.stop();
+    reachRun++;
+    $('far').textContent = '…';
+    $('far-say').textContent = 'until that is put right';
+    lookChanged();
+    return;
+  }
+  $('far').textContent = '…';
+  $('far-say').textContent = 'measuring how far away it reads';
   suggestWords();
   const before = S.code;
   S.code = code;
@@ -3676,7 +3846,9 @@ function remake(opts) {
   S.drawing = drawCode(code, S.style);
   layTiles(before, opts && opts.still);
   sayLook();
-  if ($('look-keep').checked) rememberLook(true);
+  if ($('look-keep').checked && !rememberLook(true)) $('look-keep').checked = false;
+  lookChanged();
+  drawPreview();
   measureLater();
 }
 // Until someone writes their own, the words on the printed piece follow what
@@ -3696,24 +3868,42 @@ function suggestWords() {
 let reachRun = 0;
 async function measureReach() {
   const run = ++reachRun;
+  tester.stop();
   const want = S.code.text;
   const print = await printOf(S.drawing);
   if (run !== reachRun) return;
   S.print = print;
-  const limits = await work('limits', print, want);
-  if (run !== reachRun) return;
-  S.reach = limits;
+  try {
+    const reach = { steady: await tester.run('limit', print, want, 'steady') };
+    if (run !== reachRun) return;
+    S.reach = reach;
+  } catch (e) { if (e !== STOPPED) throw e; return; }
   sayReach();
   for (const fn of watchers) fn();
+}
+// The list follows the look chosen here, once it has settled.
+const relist = later(() => { if (L.table) runList(true); }, 300);
+function lookChanged() {
+  const s = S.style;
+  const look = JSON.stringify([s.ink, s.paper, s.shape, s.corner, s.logo ? s.logo.length : 0, s.logoSize, S.level]);
+  if (S.look && S.look !== look) relist();
+  S.look = look;
 }
 function metresAt(how) {
   const p = S.reach && S.reach[how];
   return p ? PHONE_PIXELS * S.mm / S.code.size / p : 0;
 }
+// Never call a distance easy when the design itself gives out sooner.
+function easyFor(mm) {
+  const easy = easyDistance(mm, S.code.size);
+  if (!S.reach) return easy;
+  return S.reach.steady ? Math.min(easy, PHONE_PIXELS * mm / S.code.size / S.reach.steady) : 0;
+}
 function sayReach() {
+  if (!S.reach || S.payload.problems.length) return;
   const far = metresAt('steady');
   $('far').textContent = far ? sayDistance(far) : 'No luck';
-  $('far-say').textContent = far ? 'is how far away a steady phone can be' : 'this code does not read. See the notes under Colours, shape and logo.';
+  $('far-say').textContent = far ? 'is how far away a steady phone can be' : 'this design does not read. Try plainer colours, squares or a smaller logo.';
 }
 
 /* ---- the wall of tiles ---- */
@@ -3849,7 +4039,8 @@ function sampleShape(shape, corner) {
   else for (const l of traceCells((x, y) => cells.some(c => c[0] === x && c[1] === y), 3)) loopPath(cmds, l, shape === 'soft' ? 0.36 : 0, 0, 0);
   return '<svg viewBox="-.2 -.2 3.4 3.4" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="' + pathData(cmds) + '"/></svg>';
 }
-function drawLook() {
+function drawLook() { keepFocus($('look'), drawLookNow); }
+function drawLookNow() {
   const group = (id, list, key) => fill($(id), list.map(([v, t]) => el('button', { type: 'button', 'aria-pressed': String(S.style[key] === v), html: (key === 'shape' ? sampleShape(v) : sampleShape('', v)) + t, onclick: () => { S.style[key] = v; drawLook(); remake({ still: true }); } })));
   group('shape', SHAPES, 'shape');
   group('corner', CORNERS, 'corner');
@@ -3874,9 +4065,8 @@ function sayLook() {
 async function setLogo(file) {
   try {
     const src = await new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result); r.onerror = no; r.readAsDataURL(file); });
-    const i = await picture(src);
-    S.style.logo = src;
-    S.style.logoRatio = i.naturalWidth / i.naturalHeight || 1;
+    Object.assign(S.style, await smallLogo(src));
+    PICTURES.delete(src);
     S.logoSet = false;
     S.levelBefore = S.level;
     S.level = 'Q';
@@ -3928,8 +4118,10 @@ function say(node, text) { node.textContent = text; }
 function setMm(v) {
   S.mm = Math.max(8, Math.min(2000, Math.round(v) || 40));
   for (const i of document.querySelectorAll('[data-mm]')) if (i !== document.activeElement) i.value = S.mm;
-  if (S.reach) { sayReach(); for (const fn of watchers) fn(); }
+  sayReach();
+  resized();
 }
+const resized = later(() => { if (S.reach && !S.payload.problems.length) for (const fn of watchers) fn(); }, 160);
 function startMake() {
   glaze();
   fill($('kind'), options(KINDS.map(k => [k, KIND_WORDS[k]]), S.kind));
@@ -3985,35 +4177,34 @@ function chooseDistances() {
 }
 async function drawShots() {
   const run = ++shotRun;
-  const steps = chooseDistances();
+  const reach = S.reach;
+  let steps;
+  let shots;
+  try {
+    if (!(how in reach)) reach[how] = await tester.run('limit', S.print, S.code.text, how);
+    if (run !== shotRun || reach !== S.reach) return;
+    steps = chooseDistances();
+    shots = await tester.run('shots', S.print, S.code.text, how, steps.map(s => s.pixels));
+  } catch (e) { if (e !== STOPPED) throw e; return; }
+  if (run !== shotRun || reach !== S.reach) return;
   const limit = metresAt(how);
-  const shots = await work('shots', S.print, S.code.text, how, steps.map(s => s.pixels));
-  if (run !== shotRun) return;
   const words = { steady: 'a steady hand', shaky: 'someone walking past', dim: 'dim light', side: 'a view from the side' }[how];
-  const easy = easyDistance(S.mm, S.code.size);
+  const easy = easyFor(S.mm);
   fill($('test-say'), el('b', {}, limit ? 'At ' + sayMm(S.mm) + ' wide it still reads from ' + sayDistance(limit) + ' with ' + words + '.' : 'It does not read at all with ' + words + '.'),
-    ' Plan for ' + sayDistance(easy) + ', where any phone manages at once. Each picture below is your code as a camera would see it, blurred and shrunk by the distance, then read by this page.');
+    (easy ? ' Plan for ' + sayDistance(easy) + ', where any phone manages at once.' : '') + ' Each picture below is your code as a camera would see it, blurred and shrunk by the distance, then read by this page.');
+  $('test').classList.remove('waiting');
   fill($('ruler'), shots.map((s, i) => {
     const c = el('canvas', { width: s.w, height: s.h, role: 'img', 'aria-label': 'The code as seen from ' + sayDistance(steps[i].mm) });
     const g = c.getContext('2d');
     const im = g.createImageData(s.w, s.h);
     for (let k = 0; k < s.px.length; k++) { im.data[k * 4] = s.px[k]; im.data[k * 4 + 1] = Math.min(255, s.px[k] + 3); im.data[k * 4 + 2] = Math.min(255, s.px[k] + 7); im.data[k * 4 + 3] = 255; }
     g.putImageData(im, 0, 0);
-    return el('figure', { class: 'shot' + (s.ok ? '' : ' lost') }, c, el('figcaption', {}, sayDistance(steps[i].mm), el('small', {}, s.ok ? (steps[i].mm <= easy ? 'Reads easily' : 'Reads') : 'Too far')));
+    return el('figure', { class: 'shot' + (s.ok ? '' : ' lost') }, c, el('figcaption', {}, sayDistance(steps[i].mm), el('small', {}, s.ok ? (steps[i].mm <= easy ? 'Reads easily' : 'Reads') : limit ? 'Too far' : 'Not read')));
   }));
 }
 function startTest() {
-  const draw = () => fill($('how'), HOW.map(([k, t]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(k === how), onclick: () => { how = k; draw(); if (S.reach) drawShots(); } }, t)));
+  const draw = () => keepFocus($('how'), () => fill($('how'), HOW.map(([k, t]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(k === how), onclick: () => { how = k; draw(); if (S.reach) { tester.stop(); drawShots(); } } }, t))));
   draw();
-  $('how').addEventListener('keydown', e => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    how = HOW[(HOW.findIndex(h => h[0] === how) + step + HOW.length) % HOW.length][0];
-    draw();
-    $('how').querySelector('[aria-checked=true]').focus();
-    if (S.reach) drawShots();
-  });
   onCode(drawShots);
   onCode(drawWear);
 }
@@ -4067,7 +4258,7 @@ function wearChanged() {
   const lost = new Set(K.lost);
   const d = damageOf(S.code, lost);
   const drawing = drawCode(S.code, Object.assign({}, S.style, { logo: null }), lost);
-  printOf(drawing).then(print => work('read', { w: print.w, h: print.h, px: print.px }, { quick: true, invert: print.flip })).then(r => {
+  printOf(drawing).then(print => work.run('read', { w: print.w, h: print.h, px: print.px }, { quick: true, invert: print.flip })).then(r => {
     if (run !== K.run) return;
     const ok = r.codes.some(c => c.text === S.code.text);
     const share = lost.size / (S.code.size * S.code.size);
@@ -4079,12 +4270,13 @@ function wearChanged() {
     $('knock').classList.toggle('dead', !ok);
   });
 }
-function drawWear() {
-  if (K.code === S.code && $('knock-code')) { drawKnocked($('knock-code')); return; }
+function drawWear() { keepFocus($('knock'), drawWearNow); }
+function drawWearNow() {
   const first = !K.code;
+  if (K.code !== S.code) K.lost = new Set();
   K.code = S.code;
-  K.lost = new Set();
-  const fixed = S.payload.rules && S.payload.rules.level;
+  const fixed = explain(S.code.text).kind === 'pay';
+  const level = S.exact ? S.exact.level : S.level;
   const canvas = el('canvas', { id: 'knock-code', role: 'img', 'aria-label': 'The code, with tiles you can knock off. The buttons beside it do the same.' });
   const at = e => {
     const r = canvas.getBoundingClientRect();
@@ -4112,7 +4304,7 @@ function drawWear() {
     el('div', { class: 'knock-right' }, el('h3', {}, 'How much can it lose?'), el('p', { id: 'knock-say', role: 'status' }),
       el('h3', { style: 'margin-top:26px' }, 'How tough should it be?'),
       fixed ? el('p', { class: 'say', style: 'margin-top:8px' }, 'Payment codes have their strength set by the banks, so there is nothing to choose.')
-        : el('div', { class: 'tough', role: 'radiogroup', 'aria-label': 'How tough' }, choices.map(c => el('button', { type: 'button', role: 'radio', 'aria-checked': String(S.level === c.level), onclick: () => { S.level = c.level; S.exact = null; remake(); } },
+        : el('div', { class: 'tough', role: 'radiogroup', 'aria-label': 'How tough' }, choices.map(c => el('button', { type: 'button', role: 'radio', 'aria-checked': String(level === c.level), onclick: () => { S.level = c.level; S.exact = null; remake(); } },
           el('b', {}, c.name), el('span', {}, c.use), el('span', {}, c.size + ' squares across, easy from ' + sayDistance(c.far)))))));
   if (first) knockPreset('sticker'); else wearChanged();
 }
@@ -4127,7 +4319,7 @@ const THINGS = [
   ['label', 'Sticky labels', 'standard sheets', '<path d="M3 4h24M3 11h24M3 18h24M3 25h24M3 4v21M15 4v21M27 4v21" stroke="currentColor" stroke-width="2"/>']
 ];
 const STANDS = [[250, 'holding it'], [500, 'sitting at the table'], [1500, 'a step or two back'], [3000, 'across a room'], [6000, 'across the street']];
-const P = { thing: 'tent', label: 'L7160', start: 1, stand: 500, pages: null, touched: false };
+const P = { thing: 'tent', label: 'L7160', start: 1, stand: 500, touched: false };
 
 function printJob() {
   const item = { drawing: S.drawing, title: S.title, line: S.line, ink: S.style.ink, paper: S.style.paper, copies: 1 };
@@ -4138,32 +4330,32 @@ function printJob() {
   item.copies = Math.max(1, per - start + 1);
   return layoutSheets([item], { sheet, start, custom }, fonts());
 }
-function drawPrintOpts() {
+function drawPrintOpts() { keepFocus($('print-opts'), drawPrintOptsNow); }
+function drawPrintOptsNow() {
   const set = key => e => { S[key] = e.target.value; P.touched = true; drawPreview(); };
   fill($('print-opts'),
     el('div', { class: 'things', role: 'group', 'aria-label': 'What to print on' }, THINGS.map(([k, t, small, svg]) => el('button', { type: 'button', 'aria-pressed': String(P.thing === k), onclick: () => { P.thing = k; P.stand = { tent: 500, sign: 1500, a5: 1500 }[k] || 250; drawPrintOpts(); drawPreview(); } }, el('span', { html: '<svg viewBox="0 0 30 32" aria-hidden="true">' + svg + '</svg>', style: 'display:contents' }), t, el('small', {}, small)))),
     el('div', { class: 'grid6' },
       P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPrintOpts(); drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, k + ', ' + LABELS[k].name]).concat([['custom', 'Another size: measure it']]), P.label))) : null,
-      P.thing === 'label' && P.label === 'custom' ? customBox(() => { P.start = 1; drawPreview(); }) : null,
+      P.thing === 'label' && P.label === 'custom' ? customBox(() => { P.start = 1; drawPreview(); if (L.sheet === 'custom') drawListOut(); }) : null,
       field('Words above the code', el('input', { id: 'words-title', type: 'text', value: S.title, oninput: set('title') })),
       field('Words below it', el('input', { id: 'words-line', type: 'text', value: S.line, oninput: set('line') })),
       field('People will scan it', el('select', { onchange: e => { P.stand = +e.target.value; drawPreview(); } }, options(STANDS, P.stand)))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'go', onclick: savePages }, 'Save the PDF to print')),
     el('p', { id: 'print-done', class: 'done', role: 'status' }));
 }
-function drawPreview() {
-  if (!S.drawing) return;
+function drawPreview() { if (S.drawing) keepFocus($('print-view'), drawPreviewNow); }
+function drawPreviewNow() {
   const job = printJob();
-  P.pages = job.pages;
   const page = job.pages[0];
-  const far = easyDistance(job.codeMm, S.code.size);
+  const far = easyFor(job.codeMm);
   const enough = far >= P.stand * 0.95;
   const where = STANDS.find(s => s[0] === P.stand)[1];
-  const verdict = el('p', { class: 'verdict' }, 'The code comes out ', el('b', {}, sayMm(job.codeMm) + ' wide'), enough ? '. That is plenty for someone ' + where + '.'
+  const verdict = el('p', { class: 'verdict' }, 'The code comes out ', el('b', {}, sayMm(job.codeMm) + ' wide'), !far ? ', but this design does not read at any distance. Try plainer colours, squares or a smaller logo.' : enough ? '. That is plenty for someone ' + where + '.'
     : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. It would need to be ' + sayMm(sizeForDistance(P.stand, S.code.size)) + ' wide.');
   const grid = P.thing === 'label' ? sheetGrid(P.label) : null;
-  const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { cells: !!grid, label: 'Preview of the printed page' }) });
-  if (grid) addStartPicker(holder, page, i => { P.start = i; drawPreview(); const again = $('print-view').querySelectorAll('rect.hit')[i - 1]; if (again) again.focus(); });
+  const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { logoSrc: S.style.logoThumb, cells: !!grid, label: 'Preview of the printed page' }) });
+  if (grid) addStartPicker(holder, page, i => { P.start = i; drawPreview(); });
   fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Choose the first empty label.') : null, holder);
 }
 // Clicking a label on the preview starts printing there.
@@ -4181,7 +4373,7 @@ function addStartPicker(holder, page, choose) {
 async function savePages() {
   if (S.payload.problems.length) { say($('print-done'), 'The code itself needs fixing first. Look at the line marked in red at the top.'); return; }
   const name = fileTitle().replace(/^qr /, '') + ' ' + THINGS.find(t => t[0] === P.thing)[1].toLowerCase() + '.pdf';
-  const bytes = await pagesPdf(P.pages, fonts(), { title: S.title || 'QR code', logoPixels, drawText });
+  const bytes = await pagesPdf(printJob().pages, fonts(), { title: S.title || 'QR code', logoPixels, drawText });
   download(name, bytes, 'application/pdf');
   say($('print-done'), 'Saved ' + name + ' (' + sizeOf(bytes) + '). In the print box choose “Actual size” or 100%, then scan one copy before you print the rest.');
 }
@@ -4191,38 +4383,69 @@ function startPrint() {
 }
 
 /* A whole list: bring it in, check every row, take away sheets or files. */
-const L = { table: null, map: null, job: null, name: '', show: 'all', sheet: 'L7160', start: 1, sample: true, error: '', readBack: null };
+const L = { table: null, map: null, job: null, name: '', show: 'all', sheet: 'L7160', start: 1, sample: true, error: '', readBack: null, proof: null, columns: false, run: 0 };
 const LIST_SHEETS = () => Object.keys(LABELS).map(k => [k, 'Labels ' + k + ', ' + LABELS[k].name])
   .concat([['custom', 'Labels of another size: measure them'], ['tags', 'Shelf tags to cut out, 14 a sheet'], ['stickers', 'Square stickers to cut out, 12 a sheet'], ['cards', 'Business cards, 10 a sheet'], ['tent', 'Folded table cards, 2 a sheet'], ['a5', 'A5 signs, 2 a sheet'], ['sign', 'A4 signs, one a page']]);
 const TEMPLATE = 'Name,Link,Second line,Copies\r\nPool side noticeboard,https://example.org/wexcombe-lido/join,Scan to book a lane,1\r\nChanging rooms,https://example.org/wexcombe-lido/lost-property,Lost something?,2\r\n';
 
-async function loadList(source, name) {
+// own: this came from the reader, not the sample.
+async function loadList(source, name, own) {
   L.error = '';
   try {
-    L.table = await readTable(source, name);
-    L.map = guessColumns(L.table);
+    const table = await readTable(source, name);
+    L.table = table;
+    L.map = guessColumns(table);
     L.name = name || 'the list you pasted';
     L.start = 1;
-    runList();
+    if (own) L.sample = false;
+    await runList();
   } catch (e) {
     L.error = e.message;
     drawListIn();
   }
 }
-function runList() {
-  L.job = buildList(L.table, L.map, { level: S.style.logo ? 'Q' : 'M', clean: S.clean });
+// same: the rows have not changed, only how they look, so keep the place.
+async function runList(same) {
+  const run = ++L.run;
+  if (L.table.rows.length > 400) fill($('list-say'), el('span', { class: 'busy', 'aria-hidden': 'true' }), 'Working through ' + plural(L.table.rows.length, 'row') + '…');
+  const job = await work.run('list', L.table, L.map, { level: S.level, clean: S.clean }, S.style.logo ? S.style.logoSize : 0);
+  if (run !== L.run) return;
+  L.job = job;
   L.readBack = null;
   L.proof = null;
-  L.show = L.job.bad ? 'fix' : 'all';
+  if (!same) L.show = job.bad ? 'fix' : 'all';
   drawListIn();
   drawListOut();
-  const job = L.job;
-  work('readBack', job.items.map(i => ({ text: i.text, code: i.code && { size: i.code.size, grid: i.code.grid } }))).then(ok => { if (L.job === job) { L.readBack = ok; drawListOut(); } }, () => {});
+  checkList(job);
+}
+function listDrawing(it) { return drawCode(it.code, L.job.logoSize ? Object.assign({}, S.style, { logoSize: L.job.logoSize }) : S.style); }
+// Draws every code as it will be printed, colours, logo and all, and reads it.
+async function checkList(job) {
+  const good = job.items.filter(i => i.code);
+  const failed = [];
+  const flip = lightOf(S.style.ink) > lightOf(S.style.paper === 'none' ? '#ffffff' : S.style.paper);
+  for (let i = 0; i < good.length; i += 30) {
+    const part = good.slice(i, i + 30);
+    const pictures = [];
+    for (const it of part) { const d = listDrawing(it); const g = greyOf(await paintCode(d, d.span * 5)); pictures.push({ w: g.w, h: g.h, px: g.px, want: it.text, flip }); }
+    const ok = await work.run('readBack', pictures);
+    if (L.job !== job) return;
+    part.forEach((it, k) => { if (!ok[k]) failed.push(it); });
+    if ($('list-check') && i + 30 < good.length) $('list-check').textContent = 'Read back ' + (i + 30) + ' of ' + good.length + '…';
+  }
+  L.readBack = failed;
+  if ($('list-check')) $('list-check').textContent = readBackSay();
+}
+function readBackSay() {
+  if (judgeColours(S.style.ink, S.style.paper).grade === 'stop') return 'These colours are too alike to scan. Change one at the top of the page first.';
+  if (!L.readBack) return 'Reading every code back to check it…';
+  if (!L.readBack.length) return 'Every code has been read back and matches its row.';
+  return plural(L.readBack.length, 'code does', 'codes do') + ' not read back with this look: ' + L.readBack.slice(0, 5).map(i => i.title || 'row ' + i.row).join(', ') + (L.readBack.length > 5 ? ' and others' : '') + '. Try plainer colours or a smaller logo.';
 }
 function drawListIn() {
   if (!$('list-in').firstChild) {
     const pick = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm', hidden: true, onchange: e => { if (e.target.files[0]) takeFiles(e.target.files); e.target.value = ''; } });
-    const paste = el('textarea', { id: 'paste', 'aria-label': 'Paste a list', placeholder: 'Paste rows from a spreadsheet, or one link on each line', hidden: true, oninput: later(() => { if (paste.value.trim()) { L.sample = false; loadList(paste.value, ''); } }, 350) });
+    const paste = el('textarea', { id: 'paste', 'aria-label': 'Paste a list', placeholder: 'Paste rows from a spreadsheet, or one link on each line', hidden: true, oninput: later(() => { if (paste.value.trim()) loadList(paste.value, '', true); }, 350) });
     fill($('list-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a spreadsheet here'), el('br'), 'Excel, CSV or rows copied from anywhere. One row makes one code.'),
       el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose a file'),
       el('button', { type: 'button', class: 'plain', onclick: () => { paste.hidden = !paste.hidden; if (!paste.hidden) paste.focus(); } }, 'Paste rows'),
@@ -4236,21 +4459,32 @@ function drawListIn() {
   fill($('list-say'), L.sample ? 'Here is an invented lido’s list of notices, exactly as it was exported. ' : '', plural(L.job.good, 'code') + ' ready from ' + plural(L.job.items.length, 'row') + (c !== L.job.good ? ', ' + plural(c, 'copy', 'copies') + ' in all' : '') + '.' + (L.job.bad ? ' ' + plural(L.job.bad, 'row') + (L.job.bad === 1 ? ' needs' : ' need') + ' something from you first.' : ''));
 }
 const loud = it => it.problems.length > 0 || it.notes.some(n => !QUIET_NOTES.has(n.id));
-function listItems() {
-  return L.job.items.filter(i => i.code && i.copies > 0).map(i => ({ drawing: drawCode(i.code, S.style), title: i.title, line: i.line, ink: S.style.ink, paper: S.style.paper, copies: i.copies }));
+const printable = () => L.job.items.filter(i => i.code && i.copies > 0);
+const piecesOf = items => items.map(i => ({ drawing: listDrawing(i), title: i.title, line: i.line, ink: S.style.ink, paper: S.style.paper, copies: i.copies }));
+const sheetJob = () => ({ sheet: L.sheet, start: sheetGrid(L.sheet) ? L.start : 1, custom: CUSTOM.grid });
+// Only the first page is laid out for the preview, however long the list.
+function previewSheet(items) {
+  const one = layoutSheets([Object.assign(piecesOf(items.slice(0, 1))[0], { copies: 1 })], sheetJob(), fonts());
+  const start = Math.min(sheetJob().start, one.perPage);
+  const some = [];
+  for (let room = one.perPage - start + 1, i = 0; room > 0 && i < items.length; room -= items[i++].copies) some.push(items[i]);
+  const laid = layoutSheets(piecesOf(some), sheetJob(), fonts());
+  const total = items.reduce((n, i) => n + i.copies, 0);
+  return { page: laid.pages[0], codeMm: laid.codeMm, pages: Math.ceil((start - 1 + total) / one.perPage), modules: items[0].code.size };
 }
-function drawListOut() {
+function drawListOut() { if (L.job) keepFocus($('list-out'), drawListOutNow); }
+function drawListOutNow() {
   const job = L.job;
   const t = L.table;
   const cols = [[-1, 'None']].concat(t.headers.map((h, i) => [i, h]));
   const set = key => e => { L.map[key] = +e.target.value; if (key === 'link' && L.map.link >= 0) L.map.mode = 'link'; L.start = 1; runList(); };
   const choose = (label, key) => el('label', {}, label, el('select', { onchange: set(key) }, options(cols, L.map[key])));
   const modes = [['link', 'Opens the link in a column'], ['pattern', 'Opens a link built from the row'], ['contact', 'Saves a contact']];
-  const mode = el('label', {}, 'Each code', el('select', { id: 'list-mode', onchange: e => { L.map.mode = e.target.value; if (L.map.mode === 'pattern' && !L.map.pattern) L.map.pattern = 'https://example.org/?item={' + t.headers[Math.max(0, L.map.title)] + '}'; L.start = 1; runList(); } }, options(modes, L.map.mode)));
+  const mode = el('label', {}, 'Each code', el('select', { id: 'list-mode', onchange: e => { L.map.mode = e.target.value; L.start = 1; runList(); } }, options(modes, L.map.mode)));
   const pickers = { link: [choose('Goes to', 'link'), choose('Name on it', 'title')], pattern: [choose('Name on it', 'title')], contact: [choose('Person', 'title'), choose('Mobile', 'phone'), choose('Email', 'email'), choose('Organisation', 'org')] }[L.map.mode];
   const toFix = job.items.filter(loud);
   const shown = L.show === 'fix' ? toFix : job.items;
-  const allRead = L.readBack && job.items.every((it, i) => !it.code || L.readBack[i]);
+  const waiting = L.map.mode === 'pattern' && !L.map.pattern.trim();
   const table = el('div', { class: 'slab' },
     el('div', { class: 'tally' }, el('span', {}, el('b', {}, L.name === 'the list you pasted' ? 'Pasted list' : L.name)),
       el('span', {}, t.notes.join(' ')),
@@ -4258,29 +4492,30 @@ function drawListOut() {
         el('button', { type: 'button', 'aria-checked': String(L.show === 'all'), 'aria-pressed': String(L.show === 'all'), onclick: () => { L.show = 'all'; drawListOut(); } }, 'All ' + job.items.length),
         el('button', { type: 'button', 'aria-checked': String(L.show === 'fix'), 'aria-pressed': String(L.show === 'fix'), onclick: () => { L.show = 'fix'; drawListOut(); } }, 'Worth a look ' + toFix.length)) : null),
     el('ul', { class: 'rows', tabindex: '0', 'aria-label': 'Rows in the list' }, shown.slice(0, 150).map(it => {
-      const pic = it.code ? el('span', { style: 'display:contents', html: codeSvg(drawCode(it.code, S.style)).replace('<svg ', '<svg aria-hidden="true" ') }) : el('span', { class: 'none', 'aria-hidden': 'true' }, '?');
+      const pic = it.code ? el('span', { style: 'display:contents', html: codeSvg(listDrawing(it), { logoSrc: S.style.logoThumb }).replace('<svg ', '<svg aria-hidden="true" ') }) : el('span', { class: 'none', 'aria-hidden': 'true' }, '?');
       return el('li', {}, pic, el('b', {}, it.title || 'Row ' + it.row), el('span', { class: 'times' }, it.code ? (it.copies === 1 ? '' : '× ' + it.copies) : ''), el('span', { class: 'to' }, it.text ? it.text.replace(/^https?:\/\//, '').replace(/\n/g, ' · ') : 'Row ' + it.row),
         it.problems.map(n => el('span', { class: 'why bad' }, n.say)), it.notes.filter(n => L.show === 'fix' ? !QUIET_NOTES.has(n.id) : true).map(n => el('span', { class: 'why' }, n.say)));
     }), shown.length > 150 ? el('li', {}, '', el('span', { class: 'to' }, 'and ' + (shown.length - 150) + ' more, all included in what you save.')) : null));
-  const items = listItems();
-  const first = items.length ? layoutSheets(items, { sheet: L.sheet, start: sheetGrid(L.sheet) ? L.start : 1, custom: CUSTOM.grid }, fonts()) : null;
+  const items = printable();
+  const first = items.length ? previewSheet(items) : null;
+  const easy = first ? easyFor(first.codeMm * S.code.size / first.modules) : 0;
   const side = el('div', {},
-    el('p', { class: 'verdict' }, first ? [el('b', {}, plural(first.pages.length, 'sheet')), ', codes ' + sayMm(first.codeMm) + ' wide, easy to read from ' + sayDistance(easyDistance(first.codeMm, items[0].drawing.modules)) + '.'] : 'Nothing to print yet.'),
+    el('p', { class: 'verdict' }, first ? [el('b', {}, plural(first.pages, 'sheet')), ', codes ' + sayMm(first.codeMm) + ' wide' + (easy ? ', easy to read from ' + sayDistance(easy) : '') + '.'] : 'Nothing to print yet.'),
     el('label', { class: 'f' }, el('span', {}, 'Print them on'), el('select', { onchange: e => { L.sheet = e.target.value; L.start = 1; drawListOut(); } }, options(LIST_SHEETS(), L.sheet))),
-    L.sheet === 'custom' ? customBox(later(() => { L.start = 1; drawListOut(); }, 900)) : null,
+    L.sheet === 'custom' ? customBox(() => { L.start = 1; drawListSoon(); if (P.thing === 'label' && P.label === 'custom') drawPreview(); }) : null,
     first && sheetGrid(L.sheet) ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Choose the first empty label.') : null,
-    first ? el('div', { class: 'page' + (first.pages[0].w > first.pages[0].h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.pages[0], { cells: !!sheetGrid(L.sheet), label: 'The first sheet' }) }) : null,
-    first ? el('div', { class: 'row', style: 'margin-top:0' }, el('button', { type: 'button', class: 'go', onclick: () => saveSheets(first) }, 'Save the sheets'),
+    first ? el('div', { class: 'page' + (first.page.w > first.page.h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.page, { logoSrc: S.style.logoThumb, cells: !!sheetGrid(L.sheet), label: 'The first sheet' }) }) : null,
+    first ? el('div', { class: 'row', style: 'margin-top:0' }, el('button', { type: 'button', class: 'go', onclick: saveSheets }, 'Save the sheets'),
       el('button', { type: 'button', class: 'plain', onclick: () => saveEach('svg') }, 'Each code as SVG'), el('button', { type: 'button', class: 'plain', onclick: () => saveEach('png') }, 'Each as PNG')) : null,
-    el('p', { class: 'say', style: 'margin-top:14px' }, allRead ? 'Every code has been read back and matches its row.' : L.readBack ? 'One of the codes did not read back. Save them one at a time and check before printing.' : 'Reading every code back to check it…'),
+    first ? el('p', { class: 'say', id: 'list-check', style: 'margin-top:14px' }, readBackSay()) : null,
     el('p', { id: 'list-done', class: 'done', role: 'status' }));
   const name = k => (L.map[k] >= 0 ? '“' + t.headers[L.map[k]] + '”' : 'nothing');
   const read = { link: 'Each code opens ' + name('link') + ', under the name in ' + name('title'), pattern: 'Each code opens a link built from the row, under the name in ' + name('title'), contact: 'Each code saves the contact in ' + name('title') }[L.map.mode] + (L.map.line >= 0 ? ', with ' + name('line') + ' below' : '') + (L.map.copies >= 0 ? ', as many times as ' + name('copies') + ' says' : '') + '. ';
   const columns = el('details', { class: 'columns', open: L.columns, ontoggle: e => { L.columns = e.target.open; } }, el('summary', {}, el('span', {}, read, el('u', {}, 'Change'))),
     el('div', { class: 'pick', id: 'list-cols' }, mode, pickers, choose(L.map.mode === 'contact' ? 'Role' : 'Second line', 'line'), choose('Copies', 'copies')));
-  const left = el('div', {}, columns, L.map.mode === 'pattern' ? patternBox(t) : null, table, proofBox());
+  const left = el('div', {}, columns, L.map.mode === 'pattern' ? patternBox(t) : null, waiting ? el('p', { class: 'verdict' }, 'Write the link above, or press a column name to put it in, and every row gets its own code.') : table, waiting ? null : proofBox());
   const page = side.querySelector('.page');
-  if (page && sheetGrid(L.sheet)) addStartPicker(page, first.pages[0], i => { L.start = i; drawListOut(); });
+  if (page && sheetGrid(L.sheet)) addStartPicker(page, first.page, i => { L.start = i; drawListOut(); });
   const keep = $('list-out').querySelector('.rows');
   const at = keep && keep.scrollTop;
   fill($('list-out'), left, side);
@@ -4288,8 +4523,8 @@ function drawListOut() {
 }
 // A link with {Column} in it, filled in from each row.
 function patternBox(t) {
-  const input = el('input', { type: 'text', id: 'pattern', inputmode: 'url', spellcheck: 'false', value: L.map.pattern, onchange: e => { L.map.pattern = e.target.value.trim(); runList(); } });
-  const add = h => { const at = input.selectionStart == null ? input.value.length : input.selectionStart; input.value = input.value.slice(0, at) + '{' + h + '}' + input.value.slice(input.selectionEnd || at); L.map.pattern = input.value; runList(); };
+  const input = el('input', { type: 'text', id: 'pattern', inputmode: 'url', spellcheck: 'false', placeholder: 'https://', value: L.map.pattern, onchange: e => { L.map.pattern = e.target.value.trim(); runList(); } });
+  const add = h => { const at = input.selectionStart == null ? input.value.length : input.selectionStart; if (!input.value) input.value = 'https://'; input.value = input.value.slice(0, Math.max(at, 8)) + '{' + h + '}' + input.value.slice(Math.max(input.selectionEnd || at, 8)); L.map.pattern = input.value; runList(); };
   return el('div', { class: 'pattern' }, field('The link, with a column name in curly brackets wherever it should change', input),
     el('div', { class: 'row', style: 'margin:10px 0 18px;gap:8px' }, el('span', {}, 'Put in:'), t.headers.map(h => el('button', { type: 'button', class: 'plain small', onmousedown: e => e.preventDefault(), onclick: () => add(h) }, h))));
 }
@@ -4304,9 +4539,9 @@ function proofBox() {
   const r = p.result;
   const wrong = r.rows.filter(x => x.state !== 'there');
   out.append(el('div', { class: 'slab code', role: 'status' },
-    el('p', { class: 'does' }, r.ok ? 'All ' + plural(r.rows.length, 'row') + ' are on it, the right number of times.' : r.there + ' of ' + plural(r.rows.length, 'row') + ' are right. ' + plural(wrong.length + r.extras.length, 'thing') + ' to look at.'),
+    el('p', { class: 'does' }, r.ok && !p.bad.length ? 'All ' + plural(r.rows.length, 'row') + ' are on it, the right number of times.' : r.there + ' of ' + plural(r.rows.length, 'row') + ' are right. ' + plural(wrong.length + r.extras.length + p.bad.length, 'thing') + ' to look at.'),
     el('p', { class: 'say' }, 'Read ' + plural(p.codes, 'code') + ' from ' + p.name + (p.unread ? '. ' + plural(p.unread, 'more code') + ' could be seen but not read' : '') + '.'),
-    el('ul', { class: 'marks' }, wrong.map(x => el('li', { class: x.state === 'missing' ? 'fix' : 'note' }, el('b', {}, x.title || 'Row ' + x.row), { missing: ' is missing.', short: ' is there ' + x.got + (x.got === 1 ? ' time' : ' times') + ', and the list asks for ' + x.want + '.', over: ' is there ' + x.got + ' times, and the list asks for ' + x.want + '.' }[x.state])),
+    el('ul', { class: 'marks' }, p.bad.map(b => el('li', { class: 'fix' }, b)), wrong.map(x => el('li', { class: x.state === 'missing' ? 'fix' : 'note' }, el('b', {}, x.title || 'Row ' + x.row), { missing: ' is missing.', short: ' is there ' + x.got + (x.got === 1 ? ' time' : ' times') + ', and the list asks for ' + x.want + '.', over: ' is there ' + x.got + ' times, and the list asks for ' + x.want + '.' }[x.state])),
       r.extras.map(x => el('li', { class: 'fix' }, 'Not on your list: ', el('b', {}, x.text.replace(/^https?:\/\//, '').slice(0, 90)), ' (' + x.where + '). ', x.like ? 'It is close to ' + (x.like.title || 'row ' + x.like.row) + ', with ' + x.how + '.' : null))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'plain', onclick: saveProof }, 'Save this as a spreadsheet'))));
   return out;
@@ -4325,10 +4560,11 @@ async function checkProof(files) {
         page.codes.forEach(c => codes.push({ text: c.text, where: page.name }));
       }
     } catch (e) { bad.push(e instanceof Locked ? '“' + f.name + '” needs a password. Save a copy without one and try that.' : e.message); }
+    // A new list came in meanwhile, so this proof no longer answers anything.
+    if (L.job !== job) return;
   }
-  if (L.job !== job) return;
   L.proof = !codes.length ? { error: bad.join(' ') || 'No codes could be read on ' + (files.length === 1 ? files[0].name : 'those files') + '. Try a sharper scan or the PDF itself.' }
-    : { name: files.length === 1 ? files[0].name : plural(files.length, 'file'), codes: codes.length, unread, result: compareProof(job.items.filter(i => i.copies > 0), codes) };
+    : { name: files.length === 1 ? files[0].name : plural(files.length - bad.length, 'file'), codes: codes.length, unread, bad, result: compareProof(printable(), codes) };
   drawListOut();
   $('proof').scrollIntoView({ block: 'nearest' });
 }
@@ -4337,19 +4573,31 @@ function saveProof() {
   const words = { there: 'Right', missing: 'Missing', short: 'Too few', over: 'Too many' };
   download('proof check.csv', writeCsv([['Row', 'Name', 'Opens', 'Wanted', 'Found', 'Result']].concat(r.rows.map(x => [x.row, x.title, x.text, x.want, x.got, words[x.state]]), r.extras.map(x => ['', '', x.text, 0, 1, 'Not on the list' + (x.like ? '. Close to ' + x.like.title + ': ' + x.how : '')]))), 'text/csv');
 }
-async function saveSheets(laid) {
-  const name = safeName(L.name.replace(/\.\w+$/, ''), 'codes') + ' ' + L.sheet + '.pdf';
-  const bytes = await pagesPdf(laid.pages, fonts(), { title: L.name, logoPixels, drawText });
+const drawListSoon = later(drawListOut, 500);
+const breathe = () => new Promise(r => setTimeout(r));
+function lookStops() {
+  const c = judgeColours(S.style.ink, S.style.paper);
+  if (c.grade === 'stop') say($('list-done'), c.say + ' Nothing was saved.');
+  return c.grade === 'stop';
+}
+async function saveSheets() {
+  if (lookStops()) return;
+  const name = safeName(L.name.replace(/\.\w+$/, ''), 'codes') + ' ' + (L.sheet === 'custom' ? 'labels' : L.sheet) + '.pdf';
+  say($('list-done'), 'Laying out ' + name + '…');
+  await breathe();
+  const laid = layoutSheets(piecesOf(printable()), sheetJob(), fonts());
+  const bytes = await pagesPdf(laid.pages, fonts(), { title: L.name, logoPixels, drawText, pause: breathe });
   download(name, bytes, 'application/pdf');
   say($('list-done'), 'Saved ' + name + ': ' + plural(laid.pieces, 'code') + ' on ' + plural(laid.pages.length, 'sheet') + '. Print at actual size. Try one sheet of plain paper first and hold it against the labels.');
 }
 async function saveEach(ext) {
+  if (lookStops()) return;
   const files = [];
   const good = L.job.items.filter(i => i.code);
   for (const it of good) {
-    const d = drawCode(it.code, S.style);
+    const d = listDrawing(it);
     files.push({ name: it.file + '.' + ext, bytes: ext === 'svg' ? utf8(codeSvg(d, { mm: S.mm, title: it.title })) : (await pngOf(d, S.mm)).bytes });
-    if (files.length % 10 === 0) { say($('list-done'), 'Drawing ' + files.length + ' of ' + good.length + '…'); await new Promise(r => setTimeout(r)); }
+    if (files.length % 10 === 0) { say($('list-done'), 'Drawing ' + files.length + ' of ' + good.length + '…'); await breathe(); }
   }
   files.push({ name: 'which code is which.csv', bytes: utf8(listIndex(L.job.items, ext)) });
   const name = safeName(L.name.replace(/\.\w+$/, ''), 'codes') + ' ' + ext + '.zip';
@@ -4426,7 +4674,7 @@ async function readBundle(bytes, name, progress) {
   let zip;
   try { zip = await openZip(bytes); } catch (e) { throw new Error('“' + name + '” is damaged or cut short.'); }
   const office = zip.names.some(n => /^(word|ppt|xl)\//.test(n)) || zip.names.includes('content.xml');
-  const inside = zip.names.filter(n => /\.(png|jpe?g|gif|webp|bmp|pdf)$/i.test(n) && !/(^|\/)(\._|__MACOSX)/.test(n)).slice(0, 200);
+  const inside = zip.names.filter(n => /\.(png|jpe?g|gif|webp|bmp|svg|pdf)$/i.test(n) && !/(^|\/)(\._|__MACOSX)/.test(n)).slice(0, 200);
   if (!inside.length) throw new Error('“' + name + '” has no pictures inside it' + (office ? '. If the code was drawn with shapes, save the file as a PDF and drop that in.' : '.'));
   const out = [];
   let empty = 0;
@@ -4434,9 +4682,9 @@ async function readBundle(bytes, name, progress) {
     progress((i + 1) + ' of ' + inside.length);
     const short = part.split('/').pop();
     let data;
-    try { data = await zip.read(part); } catch (e) { throw new Error('“' + name + '” is protected with a password.'); }
+    try { data = await zip.read(part); } catch (e) { throw new Error('“' + name + '” ' + (/password/.test(e.message) ? 'is protected with a password.' : 'is damaged, so what is inside it cannot be opened.')); }
     try {
-      const got = /\.pdf$/i.test(short) ? await readPdf(data, short, '', progress) : [await readCanvas(await openPicture(new Blob([data]), short), office ? name : short, office ? { note: 'Picture ' + short + ' inside the file' } : {})];
+      const got = /\.pdf$/i.test(short) ? await readPdf(data, short, '', progress) : [await readCanvas(await openPicture(new Blob([data], /\.svg$/i.test(short) ? { type: 'image/svg+xml' } : {}), short), office ? name : short, office ? { note: 'Picture ' + short + ' inside the file' } : {})];
       for (const g of got) if (g.codes.length || g.nearly.length) out.push(g); else empty++;
     } catch (e) { empty++; }
   }
@@ -4456,10 +4704,10 @@ async function readAny(file, password, tell) {
 
 /* Keeping work for next time: one small file with the code, its look, the
    list and the sheet it prints on. Dropping it on the page opens it again. */
-const LOOK_KEYS = ['ink', 'paper', 'shape', 'corner', 'logo', 'logoRatio', 'logoSize'];
+const LOOK_KEYS = ['ink', 'paper', 'shape', 'corner', 'logo', 'logoThumb', 'logoRatio', 'logoSize'];
 
 function setUpFile() {
-  const out = { quietZone: 1, kind: S.kind, fields: S.fields[S.kind], level: S.level, mm: S.mm, clean: S.clean, style: {}, words: { title: S.title, line: S.line }, print: { thing: P.thing, label: P.label, stand: P.stand }, custom: CUSTOM.on ? CUSTOM.grid : null };
+  const out = { quietZone: 1, kind: S.kind, fields: S.fields[S.kind], level: S.level, mm: S.mm, clean: S.clean, style: {}, words: { title: S.title, line: S.line }, print: { thing: P.thing, label: P.label, stand: P.stand }, custom: CUSTOM.grid };
   for (const k of LOOK_KEYS) out.style[k] = S.style[k];
   if (S.exact) out.exact = Object.assign({}, S.exact, { grid: S.exact.grid.map(r => Array.from(r).join('')) });
   if (L.table && !L.sample) out.list = { name: L.name, table: L.table, map: L.map, sheet: L.sheet };
@@ -4477,46 +4725,65 @@ async function openSetUp(file) {
   try { f = JSON.parse(await file.text()); } catch (e) { f = null; }
   if (!f || f.quietZone !== 1) { say($('kept'), '“' + file.name + '” is not something this page kept.'); $('make').scrollIntoView(); return; }
   const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
+  const part = v => (v && typeof v === 'object' ? v : {});
   const words = v => (typeof v === 'string' ? v.slice(0, 4000) : '');
+  const missing = [];
   S.own = true;
   S.kind = pick(f.kind, KINDS, 'link');
-  const clean = {};
-  for (const [k, v] of Object.entries(f.fields || {})) clean[k] = typeof v === 'boolean' ? v : words(v);
-  S.fields[S.kind] = clean;
+  const fields = {};
+  for (const [k, v] of Object.entries(part(f.fields))) fields[k] = typeof v === 'boolean' ? v : words(v);
+  S.fields[S.kind] = fields;
   S.level = pick(f.level, LEVELS, 'M');
   S.clean = f.clean !== false;
-  const st = f.style || {};
+  const st = part(f.style);
   const colour = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
   S.style = Object.assign({}, PLAIN_STYLE, { ink: colour(st.ink, PLAIN_STYLE.ink), paper: colour(st.paper, PLAIN_STYLE.paper), shape: pick(st.shape, SHAPES.map(s => s[0]), 'square'), corner: pick(st.corner, CORNERS.map(s => s[0]), 'square') });
-  if (typeof st.logo === 'string' && /^data:image\//.test(st.logo)) Object.assign(S.style, { logo: st.logo, logoRatio: +st.logoRatio || 1, logoSize: Math.min(0.34, Math.max(0.1, +st.logoSize || 0.2)) });
+  if (typeof st.logo === 'string' && /^data:image\//.test(st.logo)) {
+    try { Object.assign(S.style, await smallLogo(st.logo), { logoSize: Math.min(0.34, Math.max(0.1, +st.logoSize || 0.2)) }); } catch (e) { missing.push('its logo, which would not open'); }
+  }
   S.logoSet = true;
   S.exact = null;
-  const x = f.exact;
-  if (x && Array.isArray(x.grid) && x.grid.length === x.size) {
+  const x = part(f.exact);
+  if (Array.isArray(x.grid) && x.grid.length === x.size) {
     const back = decodeGrid(x.grid.map(r => Uint8Array.from(String(r), c => (c === '1' ? 1 : 0))));
-    if (back) S.exact = exactCode(back);
+    // The squares decide what the boxes say, never the other way round.
+    if (back) { S.exact = exactCode(back); fieldsFrom(back.text); }
   }
-  if (f.words) { P.touched = true; S.title = words(f.words.title); S.line = words(f.words.line); }
-  if (f.custom && customProblem(f.custom) === '') { CUSTOM.grid = f.custom; CUSTOM.on = true; }
-  if (f.print) { P.thing = pick(f.print.thing, THINGS.map(t => t[0]), 'tent'); P.label = pick(f.print.label, Object.keys(LABELS).concat('custom'), 'L7160'); P.stand = pick(+f.print.stand, STANDS.map(s => s[0]), 500); }
-  if (P.label === 'custom' && !CUSTOM.on) P.label = 'L7160';
+  if (f.words) { P.touched = true; S.title = words(part(f.words).title); S.line = words(part(f.words).line); }
+  const grid = part(f.custom);
+  const numbers = {};
+  for (const k of ['w', 'h', 'cols', 'rows', 'x', 'y', 'dx', 'dy']) numbers[k] = +grid[k];
+  const measured = customProblem(numbers) === '';
+  if (measured) Object.assign(CUSTOM.grid, numbers);
+  const label = v => pick(v, Object.keys(LABELS).concat(measured ? 'custom' : []), 'L7160');
+  const pr = part(f.print);
+  P.thing = pick(pr.thing, THINGS.map(t => t[0]), 'tent');
+  P.label = label(pr.label);
+  P.stand = pick(+pr.stand, STANDS.map(s => s[0]), 500);
+  P.start = 1;
   setMm(+f.mm);
   $('kind').value = S.kind;
   drawFields();
   drawLook();
   remake();
   drawPrintOpts();
-  const t = f.list && f.list.table;
-  if (t && Array.isArray(t.headers) && Array.isArray(t.rows)) {
-    L.table = { headers: t.headers.map(words), rows: t.rows.filter(r => r && Array.isArray(r.cells)).map((r, i) => ({ line: +r.line || i + 1, cells: t.headers.map((_, k) => words(r.cells[k])), links: t.headers.map((_, k) => (r.links && typeof r.links[k] === 'string' ? r.links[k] : null)) })), notes: [], sheet: null, headed: true };
-    L.map = Object.assign(guessColumns(L.table), f.list.map || {});
-    L.name = words(f.list.name) || 'list';
-    L.sheet = pick(f.list.sheet, LIST_SHEETS().map(s => s[0]), 'L7160');
+  const list = part(f.list);
+  const t = part(list.table);
+  if (Array.isArray(t.headers) && Array.isArray(t.rows)) {
+    const headers = t.headers.map(words);
+    L.table = { headers, rows: t.rows.filter(r => r && Array.isArray(r.cells)).map((r, i) => ({ line: +r.line || i + 1, cells: headers.map((_, k) => words(r.cells[k])), links: headers.map((_, k) => (r.links && typeof r.links[k] === 'string' ? r.links[k] : null)) })), notes: [], sheet: null, headed: true };
+    L.map = guessColumns(L.table);
+    const map = part(list.map);
+    for (const k of Object.keys(L.map)) if (Number.isInteger(map[k]) && map[k] >= -1 && map[k] < headers.length) L.map[k] = map[k];
+    L.map.mode = pick(map.mode, ['link', 'pattern', 'contact'], L.map.mode);
+    L.map.pattern = words(map.pattern);
+    L.name = words(list.name) || 'list';
+    L.sheet = list.sheet === 'custom' || LABELS[list.sheet] ? label(list.sheet) : pick(list.sheet, LIST_SHEETS().map(s => s[0]), 'L7160');
     L.sample = false;
     L.start = 1;
-    runList();
-  }
-  say($('kept'), 'Opened ' + file.name + (t ? ', with its list of ' + plural(L.table.rows.length, 'row') : '') + '.');
+    await runList();
+  } else if (f.list) missing.push('its list, which was damaged');
+  say($('kept'), 'Opened ' + file.name + (missing.length ? ', without ' + missing.join(' or ') : Array.isArray(t.rows) ? ', with its list of ' + plural(L.table.rows.length, 'row') : '') + '.');
   $('make').scrollIntoView();
 }
 
@@ -4540,10 +4807,10 @@ function recallLook() {
 }
 
 /* ---- labels that are not in the list: measured with a ruler ---- */
-const CUSTOM = { on: false, grid: { w: 40, h: 40, cols: 4, rows: 6, x: 12, y: 18, dx: 48.67, dy: 44.2 } };
+const CUSTOM = { grid: { w: 40, h: 40, cols: 4, rows: 6, x: 12, y: 18, dx: 48.67, dy: 44.2 } };
 const RULER = [['w', 'One label, across'], ['h', 'One label, down'], ['cols', 'Labels across'], ['rows', 'Labels down'], ['x', 'Left edge to first label'], ['y', 'Top edge to first label']];
 function customProblem(g) {
-  if (!g || RULER.some(([k]) => !(+g[k] >= 0)) || g.w < 10 || g.h < 10) return 'Each label needs to be at least 10 mm each way.';
+  if (['w', 'h', 'cols', 'rows', 'x', 'y', 'dx', 'dy'].some(k => !(g[k] >= 0)) || g.w < 10 || g.h < 10) return 'Each label needs to be at least 10 mm each way.';
   if (g.cols < 1 || g.rows < 1 || g.cols > 20 || g.rows > 40) return 'Count the labels across and down.';
   if (g.x + (g.cols - 1) * g.dx + g.w > 210.6 || g.y + (g.rows - 1) * g.dy + g.h > 297.6 || (g.cols > 1 && g.dx < g.w - 0.05) || (g.rows > 1 && g.dy < g.h - 0.05)) return 'That is more than fits on A4. Check the count and the sizes.';
   return '';
@@ -4551,17 +4818,24 @@ function customProblem(g) {
 // Sheets are nearly always even, so the gaps follow from the edges.
 function customBox(changed) {
   const g = CUSTOM.grid;
+  const boxes = {};
   const note = el('p', { class: 'note bad', hidden: true });
-  const inputs = RULER.map(([k, label]) => field(label + (k === 'cols' || k === 'rows' ? '' : ', mm'), el('input', { type: 'number', step: k === 'cols' || k === 'rows' ? 1 : 0.1, min: 0, value: g[k], oninput: e => {
-    const next = Object.assign({}, g, { [k]: k === 'cols' || k === 'rows' ? Math.round(+e.target.value) : +e.target.value });
+  const measure = () => {
+    // All six boxes count every time, so what they show is what is printed.
+    const next = Object.fromEntries(RULER.map(([k]) => [k, k === 'cols' || k === 'rows' ? Math.round(+boxes[k].value) : +boxes[k].value]));
     next.dx = next.cols > 1 ? (210 - 2 * next.x - next.w) / (next.cols - 1) : next.w;
     next.dy = next.rows > 1 ? (297 - 2 * next.y - next.h) / (next.rows - 1) : next.h;
     const wrong = customProblem(next);
     note.hidden = !wrong;
-    note.textContent = wrong;
-    if (!wrong) { Object.assign(g, next); CUSTOM.on = true; changed(); }
-  } }), 'half'));
-  return el('div', { class: 'grid6 ruler', style: 'grid-column:span 6;margin-top:0' }, inputs, el('div', { class: 'f' }, note, el('button', { type: 'button', class: 'plain small', style: 'margin-top:4px', onclick: async () => {
+    note.textContent = wrong && wrong + ' The sheet below still uses the last sizes that fitted.';
+    if (!wrong) { Object.assign(g, next); changed(); }
+  };
+  const inputs = RULER.map(([k, label]) => {
+    const count = k === 'cols' || k === 'rows';
+    boxes[k] = el('input', { type: 'number', step: count ? 1 : 0.1, min: 0, value: g[k], oninput: measure });
+    return field(label + (count ? '' : ', mm'), boxes[k], 'half');
+  });
+  return el('div', { class: 'grid6 ruler', style: 'grid-column:span 6' }, inputs, el('div', { class: 'f' }, note, el('button', { type: 'button', class: 'plain small', style: 'margin-top:4px', onclick: async () => {
     const laid = layoutSheets([{ drawing: S.drawing, title: '', line: '', ink: S.style.ink, paper: '#ffffff', copies: 1 }], { sheet: 'custom', custom: g, outlines: true }, fonts());
     download('label outlines.pdf', await pagesPdf(laid.pages, fonts(), { title: 'Label outlines', logoPixels, drawText }), 'application/pdf');
   } }, 'Print the outlines on plain paper to check')));
@@ -4604,7 +4878,7 @@ async function openPicture(blob, name) {
 }
 async function readCanvas(canvas, name, extra) {
   const img = greyOf(canvas);
-  const out = await work('read', img, {});
+  const out = await work.run('read', img, {});
   const entry = Object.assign({ name, w: canvas.width, h: canvas.height, codes: out.codes, nearly: out.nearly }, extra || {});
   // Keep a smaller copy to show, so twenty photos do not fill the memory.
   const k = Math.min(1, 1300 / Math.max(canvas.width, canvas.height));
@@ -4708,14 +4982,15 @@ async function copyText(text, button) {
   }
   setTimeout(() => { button.textContent = was; }, 1800);
 }
+function fieldsFrom(text) {
+  const e = explain(text);
+  S.kind = e.kind === 'wifi' ? 'wifi' : /^https?:/i.test(text) ? 'link' : 'text';
+  S.fields[S.kind] = S.kind === 'wifi' ? Object.assign({}, e.fields) : S.kind === 'link' ? { url: text } : { text };
+}
 // The very same squares, redrawn sharp, at the top of the page.
 function takeUp(c) {
-  const e = explain(c.text);
   S.own = true;
-  S.kind = e.kind === 'wifi' ? 'wifi' : /^https?:/i.test(c.text) ? 'link' : 'text';
-  if (S.kind === 'wifi') S.fields.wifi = Object.assign({}, e.fields);
-  else if (S.kind === 'link') S.fields.link = { url: c.text };
-  else S.fields.text = { text: c.text };
+  fieldsFrom(c.text);
   S.exact = exactCode(c);
   if (c.mm) setMm(c.mm);
   $('kind').value = S.kind;
@@ -4723,7 +4998,8 @@ function takeUp(c) {
   remake();
   $('make').scrollIntoView();
 }
-function drawRead() {
+function drawRead() { keepFocus($('read-out'), drawReadNow); }
+function drawReadNow() {
   if (!$('read-in').firstChild) {
     const pick = el('input', { type: 'file', multiple: true, accept: READ_TYPES, hidden: true, onchange: e => { if (e.target.files.length) takeFiles(e.target.files, 'read'); e.target.value = ''; } });
     fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
@@ -4745,7 +5021,9 @@ const READ_TYPES = 'image/*,.svg,.pdf,.docx,.pptx,.odt,.odp,.zip';
 const READ_SAY = 'Pictures, PDFs, Word files, slides and zips, several at once. Slanted, sideways and scruffy is fine.';
 async function startRead() {
   const blob = new Blob([unpack64('app-photo')], { type: 'image/jpeg' });
-  R.files = [await readCanvas(await openPicture(blob, 'noticeboard.jpg'), 'noticeboard.jpg')];
+  const photo = await readCanvas(await openPicture(blob, 'noticeboard.jpg'), 'noticeboard.jpg');
+  if (!R.sample) return;
+  R.files = [photo];
   drawRead();
   // The poster needs the PDF reader, so it can wait until the page is idle.
   await new Promise(r => setTimeout(r, 700));
@@ -4763,10 +5041,9 @@ function takeFiles(list, where) {
   const lists = where === 'read' ? [] : files.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
   const rest = files.filter(f => !lists.includes(f));
   if (lists.length) {
-    L.sample = false;
     $('paste').hidden = true;
     $('paste').value = '';
-    lists[0].arrayBuffer().then(b => loadList(new Uint8Array(b), lists[0].name));
+    lists[0].arrayBuffer().then(b => loadList(new Uint8Array(b), lists[0].name, true));
     $('list').scrollIntoView();
   }
   if (rest.length) {
