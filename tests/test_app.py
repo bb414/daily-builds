@@ -142,6 +142,35 @@ class AppTest(unittest.TestCase):
         self.assertTrue(sheet.read_bytes().startswith(b"%PDF"))
         self.assertEqual(self.trouble, [])
 
+    def test_links_built_from_a_pattern_and_contact_cards(self):
+        page = self.open()
+        page.click("#list-in >> text=Paste rows")
+        page.fill("#paste", "Table\tArea\n1\tTerrace\n2\tBar & grill\n")
+        page.wait_for_selector("#pattern")
+        page.fill("#pattern", "https://example.org/order?t={Table}&a=")
+        page.press("#pattern", "End")
+        page.click(".pattern button:has-text('Area')")
+        page.wait_for_selector("text=order?t=2&a=Bar%20%26%20grill")
+        page.fill("#paste", "Name\tMobile\tRole\nIvo Marsh\t07700 900111\tCoach\nPriya Dell\t07700 900222\tCoach\n")
+        page.wait_for_selector("text=Ivo Marsh")
+        self.assertEqual(page.input_value("#list-mode"), "contact")
+        self.assertEqual(page.locator(".rows svg").count(), 2)
+
+    def test_a_proof_is_checked_against_the_list(self):
+        page = self.open()
+        sheet = self.save(page, "text=Save the sheets")
+        proof = page.locator("#proof input[type=file]")
+        proof.set_input_files(str(sheet))
+        page.wait_for_selector("text=All 11 rows are on it", timeout=60000)
+        page.locator("#proof input[type=file]").set_input_files(str(SAMPLES / "noticeboard.jpg"))
+        page.wait_for_selector("text=Not on your list")
+        words = page.inner_text("#proof")
+        self.assertIn("2 of 11 rows are right" if "2 of 11" in words else "1 of 11 rows are right", words)
+        self.assertIn("Cycle racks is missing", words)
+        self.assertIn("wexcombe-gala-sample", words)
+        self.assertIn("Missing", self.save(page, "text=Save this as a spreadsheet").read_text("utf-8-sig"))
+        self.assertEqual(self.trouble, [])
+
     def test_reading_awkward_pictures(self):
         page = self.open()
         pick = page.locator("#read-in input[type=file]")

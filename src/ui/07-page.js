@@ -5,7 +5,8 @@ function takeFiles(list, where) {
   const rest = files.filter(f => !lists.includes(f));
   if (lists.length) {
     L.sample = false;
-    L.pasting = '';
+    $('paste').hidden = true;
+    $('paste').value = '';
     lists[0].arrayBuffer().then(b => loadList(new Uint8Array(b), lists[0].name));
     $('list').scrollIntoView();
   }

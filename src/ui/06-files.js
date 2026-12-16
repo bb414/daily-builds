@@ -81,10 +81,10 @@ async function readBundle(bytes, name, progress) {
   if (empty) out[0].note = (out[0].note ? out[0].note + '. ' : '') + plural(empty, 'other picture') + ' had no code';
   return out;
 }
-async function readAny(file, password) {
+async function readAny(file, password, tell) {
   const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
   const start = String.fromCharCode(...head);
-  const progress = t => sayReading('Reading ' + file.name + ', ' + t + '…');
+  const progress = tell || (() => {});
   if (start.includes('%PDF')) return readPdf(new Uint8Array(await file.arrayBuffer()), file.name, password, progress);
   if (start.startsWith('PK')) return readBundle(new Uint8Array(await file.arrayBuffer()), file.name, progress);
   if (start.startsWith('ÐÏ')) throw new Error('“' + file.name + '” is an old-style or password-protected Office file. Save it as a PDF and drop that in.');

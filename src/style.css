@@ -186,6 +186,11 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .tally .switch{margin-left:auto;font-size:15px}
 .tally .switch button{min-height:40px;padding:6px 12px;font-size:15px}
 
+.plain.small{min-height:40px;padding:4px 12px;font-size:15.5px;font-weight:500}
+#proof{margin-top:22px}
+#proof .code{margin-top:16px}
+#proof .say{margin-top:6px}
+
 /* ---- read ---- */
 .found{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px;margin-top:34px;align-items:start}
 .pic{position:relative}

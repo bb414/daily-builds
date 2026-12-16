@@ -42,8 +42,9 @@ async function readFiles(files) {
   if (R.sample) { R.files = []; R.locked = []; R.sample = false; }
   const total = files.length;
   for (let i = 0; i < total; i++) {
-    sayReading('Reading ' + files[i].name + (total > 1 ? ' (' + (i + 1) + ' of ' + total + ')' : '') + '…');
-    try { fresh.push(...await readAny(files[i])); } catch (e) {
+    const which = files[i].name + (total > 1 ? ' (' + (i + 1) + ' of ' + total + ')' : '');
+    sayReading('Reading ' + which + '…');
+    try { fresh.push(...await readAny(files[i], '', t => sayReading('Reading ' + which + ', ' + t + '…'))); } catch (e) {
       if (e instanceof Locked) R.locked.push({ file: files[i], wrong: false });
       else R.trouble.push(e.message);
     }
@@ -54,7 +55,7 @@ async function readFiles(files) {
 }
 async function unlock(item, password) {
   try {
-    const got = await readAny(item.file, password);
+    const got = await readAny(item.file, password, t => sayReading('Reading ' + item.file.name + ', ' + t + '…'));
     R.locked = R.locked.filter(l => l !== item);
     R.at = R.files.length;
     R.files.push(...got);

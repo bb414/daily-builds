@@ -43,19 +43,18 @@ function drawPreview() {
     : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. It would need to be ' + sayMm(sizeForDistance(P.stand, S.code.size)) + ' wide.');
   const grid = P.thing === 'label' ? LABELS[P.label] : null;
   const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { cells: !!grid, label: 'Preview of the printed page' }) });
-  if (grid) addStartPicker(holder, page);
+  if (grid) addStartPicker(holder, page, i => { P.start = i; drawPreview(); const again = $('print-view').querySelectorAll('rect.hit')[i - 1]; if (again) again.focus(); });
   fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Click the first empty label.') : null, holder);
 }
 // Clicking a label on the preview starts printing there.
-function addStartPicker(holder, page) {
+function addStartPicker(holder, page, choose) {
   const svg = holder.querySelector('svg');
   svg.classList.add('startpick');
   page.cells.forEach((c, i) => {
     const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     for (const [k, v] of Object.entries({ class: 'hit', x: c.x, y: c.y, width: c.w, height: c.h, tabindex: 0, role: 'button', 'aria-label': 'Start at label ' + (i + 1) })) r.setAttribute(k, v);
-    const go = () => { P.start = i + 1; drawPreview(); const again = $('print-view').querySelectorAll('rect.hit')[i]; if (again) again.focus(); };
-    r.addEventListener('click', go);
-    r.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    r.addEventListener('click', () => choose(i + 1));
+    r.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(i + 1); } });
     svg.append(r);
   });
 }

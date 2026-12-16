@@ -20,6 +20,7 @@ async function loadList(source, name) {
 function runList() {
   L.job = buildList(L.table, L.map, { level: S.style.logo ? 'Q' : 'M', clean: S.clean });
   L.readBack = null;
+  L.proof = null;
   L.show = L.job.bad ? 'fix' : 'all';
   drawListIn();
   drawListOut();
@@ -27,14 +28,14 @@ function runList() {
   work('readBack', job.items.map(i => ({ text: i.text, code: i.code && { size: i.code.size, grid: i.code.grid } }))).then(ok => { if (L.job === job) { L.readBack = ok; drawListOut(); } }, () => {});
 }
 function drawListIn() {
-  const pick = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm', hidden: true, onchange: e => { if (e.target.files[0]) takeFiles(e.target.files); e.target.value = ''; } });
-  const paste = el('textarea', { id: 'paste', 'aria-label': 'Paste a list', placeholder: 'Paste rows from a spreadsheet, or one link on each line', hidden: true, oninput: later(e => { if (paste.value.trim()) { L.sample = false; loadList(paste.value, ''); } }, 350) });
-  if (L.pasting) { paste.hidden = false; paste.value = L.pasting; }
-  const drop = el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a spreadsheet here'), el('br'), 'Excel, CSV or rows copied from anywhere. One row makes one code.'),
-    el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose a file'),
-    el('button', { type: 'button', class: 'plain', onclick: () => { paste.hidden = !paste.hidden; if (!paste.hidden) paste.focus(); } }, 'Paste rows'),
-    el('button', { type: 'button', class: 'link', onclick: () => download('list for qr codes.csv', '﻿' + TEMPLATE, 'text/csv') }, 'Blank list to fill in'), pick);
-  if (paste.hidden || !$('list-in').contains(document.activeElement) || document.activeElement.tagName !== 'TEXTAREA') fill($('list-in'), drop, paste);
+  if (!$('list-in').firstChild) {
+    const pick = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm', hidden: true, onchange: e => { if (e.target.files[0]) takeFiles(e.target.files); e.target.value = ''; } });
+    const paste = el('textarea', { id: 'paste', 'aria-label': 'Paste a list', placeholder: 'Paste rows from a spreadsheet, or one link on each line', hidden: true, oninput: later(() => { if (paste.value.trim()) { L.sample = false; loadList(paste.value, ''); } }, 350) });
+    fill($('list-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a spreadsheet here'), el('br'), 'Excel, CSV or rows copied from anywhere. One row makes one code.'),
+      el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose a file'),
+      el('button', { type: 'button', class: 'plain', onclick: () => { paste.hidden = !paste.hidden; if (!paste.hidden) paste.focus(); } }, 'Paste rows'),
+      el('button', { type: 'button', class: 'link', onclick: () => download('list for qr codes.csv', '\ufeff' + TEMPLATE, 'text/csv') }, 'Blank list to fill in'), pick), paste);
+  }
   const old = $('list-trouble');
   if (old) old.remove();
   if (L.error) $('list-in').append(el('p', { id: 'list-trouble', class: 'trouble', role: 'alert' }, L.error));
@@ -52,6 +53,9 @@ function drawListOut() {
   const cols = [[-1, 'None']].concat(t.headers.map((h, i) => [i, h]));
   const set = key => e => { L.map[key] = +e.target.value; if (key === 'link' && L.map.link >= 0) L.map.mode = 'link'; L.start = 1; runList(); };
   const choose = (label, key) => el('label', {}, label, el('select', { onchange: set(key) }, options(cols, L.map[key])));
+  const modes = [['link', 'Opens the link in a column'], ['pattern', 'Opens a link built from the row'], ['contact', 'Saves a contact']];
+  const mode = el('label', {}, 'Each code', el('select', { id: 'list-mode', onchange: e => { L.map.mode = e.target.value; if (L.map.mode === 'pattern' && !L.map.pattern) L.map.pattern = 'https://example.org/?item={' + t.headers[Math.max(0, L.map.title)] + '}'; L.start = 1; runList(); } }, options(modes, L.map.mode)));
+  const pickers = { link: [choose('Goes to', 'link'), choose('Name on it', 'title')], pattern: [choose('Name on it', 'title')], contact: [choose('Person', 'title'), choose('Mobile', 'phone'), choose('Email', 'email'), choose('Organisation', 'org')] }[L.map.mode];
   const toFix = job.items.filter(loud);
   const shown = L.show === 'fix' ? toFix : job.items;
   const allRead = L.readBack && job.items.every((it, i) => !it.code || L.readBack[i]);
@@ -71,13 +75,70 @@ function drawListOut() {
   const side = el('div', {},
     el('p', { class: 'verdict' }, first ? [el('b', {}, plural(first.pages.length, 'sheet')), ', codes ' + sayMm(first.codeMm) + ' wide, easy to read from ' + sayDistance(easyDistance(first.codeMm, items[0].drawing.modules)) + '.'] : 'Nothing to print yet.'),
     el('label', { class: 'f' }, el('span', {}, 'Print them on'), el('select', { onchange: e => { L.sheet = e.target.value; L.start = 1; drawListOut(); } }, options(LIST_SHEETS(), L.sheet))),
+    first && LABELS[L.sheet] ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Click the first empty label.') : null,
     first ? el('div', { class: 'page' + (first.pages[0].w > first.pages[0].h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.pages[0], { cells: !!LABELS[L.sheet], label: 'The first sheet' }) }) : null,
     first ? el('div', { class: 'row', style: 'margin-top:0' }, el('button', { type: 'button', class: 'go', onclick: () => saveSheets(first) }, 'Save the sheets'),
       el('button', { type: 'button', class: 'plain', onclick: () => saveEach('svg') }, 'Each code as SVG'), el('button', { type: 'button', class: 'plain', onclick: () => saveEach('png') }, 'Each as PNG')) : null,
     el('p', { class: 'say', style: 'margin-top:14px' }, allRead ? 'Every code has been read back and matches its row.' : L.readBack ? 'One of the codes did not read back. Save them one at a time and check before printing.' : 'Reading every code back to check it…'),
     el('p', { id: 'list-done', class: 'done', role: 'status' }));
-  const left = el('div', {}, el('div', { class: 'pick', id: 'list-cols' }, choose('Goes to', 'link'), choose('Name on it', 'title'), choose('Second line', 'line'), choose('Copies', 'copies')), table);
+  const left = el('div', {}, el('div', { class: 'pick', id: 'list-cols' }, mode, pickers, choose(L.map.mode === 'contact' ? 'Role' : 'Second line', 'line'), choose('Copies', 'copies')), L.map.mode === 'pattern' ? patternBox(t) : null, table, proofBox());
+  const page = side.querySelector('.page');
+  if (page && LABELS[L.sheet]) addStartPicker(page, first.pages[0], i => { L.start = i; drawListOut(); });
+  const keep = $('list-out').querySelector('.rows');
+  const at = keep && keep.scrollTop;
   fill($('list-out'), left, side);
+  if (at) left.querySelector('.rows').scrollTop = at;
+}
+// A link with {Column} in it, filled in from each row.
+function patternBox(t) {
+  const input = el('input', { type: 'text', id: 'pattern', inputmode: 'url', spellcheck: 'false', value: L.map.pattern, onchange: e => { L.map.pattern = e.target.value.trim(); runList(); } });
+  const add = h => { const at = input.selectionStart == null ? input.value.length : input.selectionStart; input.value = input.value.slice(0, at) + '{' + h + '}' + input.value.slice(input.selectionEnd || at); L.map.pattern = input.value; runList(); };
+  return el('div', { class: 'pattern' }, field('The link, with a column name in curly brackets wherever it should change', input),
+    el('div', { class: 'row', style: 'margin:10px 0 18px;gap:8px' }, el('span', {}, 'Put in:'), t.headers.map(h => el('button', { type: 'button', class: 'plain small', onmousedown: e => e.preventDefault(), onclick: () => add(h) }, h))));
+}
+
+/* ---- is everything on the printed sheet? ---- */
+function proofBox() {
+  const pick = el('input', { type: 'file', multiple: true, accept: READ_TYPES, hidden: true, onchange: e => { if (e.target.files.length) checkProof(Array.from(e.target.files)); e.target.value = ''; } });
+  const p = L.proof;
+  const out = el('div', { id: 'proof' }, el('div', { class: 'row' }, el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Check a printed sheet or proof against this list'), pick));
+  if (!p) return out;
+  if (p.busy || p.error) { out.append(el('p', { class: p.error ? 'trouble' : 'say', style: 'margin-top:14px', role: 'status' }, p.busy ? el('span', { class: 'busy', 'aria-hidden': 'true' }) : null, p.busy || p.error)); return out; }
+  const r = p.result;
+  const wrong = r.rows.filter(x => x.state !== 'there');
+  out.append(el('div', { class: 'slab code', role: 'status' },
+    el('p', { class: 'does' }, r.ok ? 'All ' + plural(r.rows.length, 'row') + ' are on it, the right number of times.' : r.there + ' of ' + plural(r.rows.length, 'row') + ' are right. ' + plural(wrong.length + r.extras.length, 'thing') + ' to look at.'),
+    el('p', { class: 'say' }, 'Read ' + plural(p.codes, 'code') + ' from ' + p.name + (p.unread ? '. ' + plural(p.unread, 'more code') + ' could be seen but not read' : '') + '.'),
+    el('ul', { class: 'marks' }, wrong.map(x => el('li', { class: x.state === 'missing' ? 'fix' : 'note' }, el('b', {}, x.title || 'Row ' + x.row), { missing: ' is missing.', short: ' is there ' + x.got + (x.got === 1 ? ' time' : ' times') + ', and the list asks for ' + x.want + '.', over: ' is there ' + x.got + ' times, and the list asks for ' + x.want + '.' }[x.state])),
+      r.extras.map(x => el('li', { class: 'fix' }, 'Not on your list: ', el('b', {}, x.text.replace(/^https?:\/\//, '').slice(0, 90)), ' (' + x.where + '). ', x.like ? 'It is close to ' + (x.like.title || 'row ' + x.like.row) + ', with ' + x.how + '.' : null))),
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'plain', onclick: saveProof }, 'Save this as a spreadsheet'))));
+  return out;
+}
+async function checkProof(files) {
+  const job = L.job;
+  const codes = [];
+  let unread = 0;
+  const bad = [];
+  for (const f of files) {
+    L.proof = { busy: 'Reading ' + f.name + '…' };
+    drawListOut();
+    try {
+      for (const page of await readAny(f)) {
+        unread += page.nearly.length;
+        page.codes.forEach(c => codes.push({ text: c.text, where: page.name }));
+      }
+    } catch (e) { bad.push(e instanceof Locked ? '“' + f.name + '” needs a password. Save a copy without one and try that.' : e.message); }
+  }
+  if (L.job !== job) return;
+  L.proof = !codes.length ? { error: bad.join(' ') || 'No codes could be read on ' + (files.length === 1 ? files[0].name : 'those files') + '. Try a sharper scan or the PDF itself.' }
+    : { name: files.length === 1 ? files[0].name : plural(files.length, 'file'), codes: codes.length, unread, result: compareProof(job.items.filter(i => i.copies > 0), codes) };
+  drawListOut();
+  $('proof').scrollIntoView({ block: 'nearest' });
+}
+function saveProof() {
+  const r = L.proof.result;
+  const words = { there: 'Right', missing: 'Missing', short: 'Too few', over: 'Too many' };
+  download('proof check.csv', writeCsv([['Row', 'Name', 'Opens', 'Wanted', 'Found', 'Result']].concat(r.rows.map(x => [x.row, x.title, x.text, x.want, x.got, words[x.state]]), r.extras.map(x => ['', '', x.text, 0, 1, 'Not on the list' + (x.like ? '. Close to ' + x.like.title + ': ' + x.how : '')]))), 'text/csv');
 }
 async function saveSheets(laid) {
   const name = safeName(L.name.replace(/\.\w+$/, ''), 'codes') + ' ' + L.sheet + '.pdf';
