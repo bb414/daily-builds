@@ -1,6 +1,6 @@
 # Quiet zone
 
-**Makes QR codes that cannot expire, shows how far away they scan, prints them on labels and signs, does a whole spreadsheet at once, and checks the ones already on your posters, all on your own device.**
+**Makes QR codes that cannot expire, shows how far away they scan, prints them on labels and signs, and checks the ones already on your posters.**
 
 ![The first screen: a large QR code laid in navy and white pool tiles with one tile fallen off, beside the form that made it and a reading distance of 1.3 m](docs/1-make.jpg)
 
