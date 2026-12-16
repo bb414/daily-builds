@@ -1,0 +1,218 @@
+"""Drives the finished app in a real browser, the way a person would: types,
+drops files in, saves things, then opens what was saved.
+
+    python -m unittest tests/test_app.py        (needs Playwright and Chromium)
+"""
+import functools
+import http.server
+import io
+import pathlib
+import sys
+import tempfile
+import threading
+import unittest
+import zipfile
+
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "companion"))
+
+from quietzone import files  # noqa: E402
+
+APP = (ROOT / "app" / "index.html").as_uri()
+SAMPLES = ROOT / "samples"
+
+
+def texts(picture):
+    """Reads codes with the companion, a separate reader from the app's."""
+    return [c.text for c in files.Picture("", picture).read().codes]
+
+
+def texts_in(path):
+    return [c.text for p in files.open_pictures(path) for c in p.read().codes]
+
+
+class AppTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.play = sync_playwright().start()
+        cls.browser = cls.play.chromium.launch()
+        cls.tmp = pathlib.Path(tempfile.mkdtemp())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.play.stop()
+
+    def open(self, width=1280, height=800, url=APP, **more):
+        context = self.browser.new_context(viewport={"width": width, "height": height}, accept_downloads=True, **more)
+        self.addCleanup(context.close)
+        page = context.new_page()
+        self.trouble = []
+        page.on("pageerror", lambda e: self.trouble.append(str(e)))
+        page.on("console", lambda m: self.trouble.append(m.text) if m.type == "error" else None)
+        page.on("request", lambda r: self.trouble.append("asked for " + r.url) if not r.url.startswith(("file:", "data:", "blob:", "http://127.0.0.1")) else None)
+        page.goto(url)
+        page.wait_for_selector(".shot")
+        page.wait_for_selector(".code")
+        return page
+
+    def save(self, page, selector):
+        with page.expect_download() as d:
+            page.click(selector)
+        path = self.tmp / d.value.suggested_filename
+        d.value.save_as(path)
+        return path
+
+    def test_opens_worked_through_without_errors_or_requests(self):
+        page = self.open()
+        self.assertIn("m", page.inner_text("#far"))
+        self.assertEqual(page.locator(".shot").count(), 6)
+        self.assertEqual(page.locator(".code").count(), 3)
+        page.wait_for_selector("text=Every code has been read back")
+        self.assertEqual(self.trouble, [])
+
+    def test_the_tiled_code_on_the_first_screen_scans(self):
+        page = self.open(reduced_motion="reduce")
+        shot = Image.open(io.BytesIO(page.screenshot()))
+        self.assertEqual(texts(shot), ["https://example.org/wexcombe-lido/join"])
+        page.click("#loose")
+        self.assertTrue(page.locator("#loose").is_hidden())
+
+    def test_typing_remakes_the_code_and_every_format_saves(self):
+        page = self.open()
+        page.fill("#f-url", "example.org/rugby/kit?utm_source=x")
+        page.wait_for_selector("text=Left out")
+        page.fill("#mm", "60")
+        want = "https://example.org/rugby/kit"
+        png = self.save(page, "[data-save=png]")
+        with Image.open(png) as im:
+            self.assertEqual(texts(im.convert("RGB")), [want])
+            span = im.width / im.info["dpi"][0] * 25.4
+        self.assertAlmostEqual(span * 29 / 37, 60, delta=0.1)
+        svg = self.save(page, "[data-save=svg]").read_text()
+        self.assertIn("mm", svg)
+        self.assertNotIn("NaN", svg)
+        pdf = self.save(page, "[data-save=pdf]")
+        self.assertEqual(texts_in(pdf), [want])
+        self.assertIn("Saved", page.inner_text("#saved"))
+        self.assertEqual(self.trouble, [])
+
+    def test_each_kind_of_code_has_a_form_that_works(self):
+        page = self.open()
+        for kind in ["wifi", "contact", "event", "pay", "message", "email", "phone", "text"]:
+            page.select_option("#kind", kind)
+            self.assertEqual(page.get_attribute("#save", "aria-disabled"), "false", kind)
+            self.assertEqual(page.locator("#say-notes .bad").count(), 0, kind)
+        page.select_option("#kind", "wifi")
+        page.fill("#f-password", "short")
+        self.assertIn("at least 8", page.inner_text("#say-notes"))
+        self.assertEqual(page.get_attribute("#save", "aria-disabled"), "true")
+
+    def test_a_logo_is_fitted_and_still_reads(self):
+        page = self.open()
+        logo = self.tmp / "logo.png"
+        Image.new("RGB", (300, 200), (215, 38, 30)).save(logo)
+        page.click("#look summary")
+        page.set_input_files("#logo-file", str(logo))
+        page.wait_for_selector("text=The logo uses")
+        with Image.open(self.save(page, "[data-save=png]")) as im:
+            self.assertEqual(texts(im.convert("RGB")), ["https://example.org/wexcombe-lido/join"])
+
+    def test_printing_labels_from_the_first_empty_one(self):
+        page = self.open()
+        page.click(".things button:has-text('Sticky labels')")
+        page.locator("rect.hit").nth(19).click()
+        path = self.save(page, "#print-opts .go")
+        self.assertEqual(texts_in(path), ["https://example.org/wexcombe-lido/join"] * 2)
+
+    def test_a_list_of_your_own(self):
+        page = self.open()
+        page.click("#list-in >> text=Paste rows")
+        page.fill("#paste", "Stall\tLink\nFudge\thttps://example.org/fudge\nBrittle\thttps://example.org/brittle\n")
+        page.wait_for_selector("text=2 codes ready from 2 rows")
+        box = self.save(page, "text=Each as PNG")
+        with zipfile.ZipFile(box) as z:
+            self.assertEqual(z.namelist(), ["01 Fudge.png", "02 Brittle.png", "which code is which.csv"])
+            self.assertEqual(texts(Image.open(io.BytesIO(z.read("02 Brittle.png"))).convert("RGB")), ["https://example.org/brittle"])
+        sheet = self.save(page, "text=Save the sheets")
+        self.assertTrue(sheet.read_bytes().startswith(b"%PDF"))
+        self.assertEqual(self.trouble, [])
+
+    def test_reading_awkward_pictures(self):
+        page = self.open()
+        pick = page.locator("#read-in input[type=file]")
+        pick.set_input_files([str(SAMPLES / "awkward" / "window sticker from inside.jpg"), str(SAMPLES / "awkward" / "only copy left.jpg")])
+        page.wait_for_selector("text=back to front")
+        page.click(".filebar button:has-text('only copy')")
+        page.wait_for_selector("text=1934-opening")
+        page.click("text=Use a clean copy")
+        self.assertIn("exact copy", page.inner_text("#say-notes"))
+        with Image.open(self.save(page, "[data-save=png]")) as im:
+            self.assertEqual(texts(im.convert("RGB")), ["https://example.org/wexcombe-lido/history/1934-opening"])
+
+    def test_bad_files_are_explained(self):
+        page = self.open()
+        for name, data, say in [("empty.png", b"", "is empty"), ("notes.jpg", b"not a picture at all, sorry", "damaged or is not a picture"), ("IMG_1.heic", b"\0\0\0\x18ftypheic\0\0\0\0", "HEIC")]:
+            path = self.tmp / name
+            path.write_bytes(data)
+            page.locator("#read-in input[type=file]").set_input_files(str(path))
+            page.wait_for_selector(".trouble >> text=" + say)
+        blank = self.tmp / "blank.png"
+        Image.new("RGB", (600, 400), "white").save(blank)
+        page.locator("#read-in input[type=file]").set_input_files(str(blank))
+        page.wait_for_selector("text=No QR code found")
+        old = self.tmp / "old.xls"
+        old.write_bytes(bytes([0xD0, 0xCF, 0x11, 0xE0]) * 20)
+        page.locator("#list-in input[type=file]").set_input_files(str(old))
+        page.wait_for_selector("#list-trouble")
+        self.assertIn(".xls", page.inner_text("#list-trouble"))
+        self.assertEqual(self.trouble, [])
+
+    def test_phone_width_has_no_sideways_scroll_and_big_targets(self):
+        page = self.open(390, 844, reduced_motion="reduce")
+        wide = page.evaluate("document.documentElement.scrollWidth")
+        self.assertLessEqual(wide, 390)
+        small = page.evaluate("""() => Array.from(document.querySelectorAll('button,select,input:not([type=checkbox]):not([type=file]):not([type=range]),#gauge a'))
+            .filter(e => e.offsetParent && e.getBoundingClientRect().height < 40).map(e => e.outerHTML.slice(0, 80))""")
+        self.assertEqual([s for s in small if 'class="link"' not in s], [])
+
+    def test_works_inside_a_frame(self):
+        (self.tmp / "frame.html").write_text('<iframe src="/app/index.html" style="width:1000px;height:700px" allow="clipboard-write; fullscreen"></iframe>')
+        root = self.tmp / "site"
+        (root / "app").mkdir(parents=True, exist_ok=True)
+        (root / "app" / "index.html").write_bytes((ROOT / "app" / "index.html").read_bytes())
+        (root / "frame.html").write_text((self.tmp / "frame.html").read_text())
+        quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(quiet, directory=str(root)))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        context = self.browser.new_context(viewport={"width": 1100, "height": 800}, accept_downloads=True)
+        self.addCleanup(context.close)
+        page = context.new_page()
+        bad = []
+        page.on("pageerror", lambda e: bad.append(str(e)))
+        page.goto("http://127.0.0.1:%d/frame.html" % server.server_port)
+        frame = page.frames[1]
+        frame.wait_for_selector(".code")
+        frame.locator("#read-in input[type=file]").set_input_files(str(SAMPLES / "awkward" / "only copy left.jpg"))
+        frame.wait_for_selector("text=1934-opening")
+        with page.expect_download() as d:
+            frame.click("[data-save=svg]")
+        self.assertTrue(d.value.suggested_filename.endswith(".svg"))
+        self.assertEqual(bad, [])
+
+    def test_every_control_has_a_name(self):
+        page = self.open()
+        unnamed = page.evaluate("""() => Array.from(document.querySelectorAll('button,input:not([type=file]),select,textarea,a,canvas,[role=img]')).filter(e => {
+            const l = e.labels && e.labels.length ? e.labels[0].textContent : '';
+            return !(e.getAttribute('aria-label') || l || e.textContent || e.title || '').trim();
+        }).map(e => e.outerHTML.slice(0, 90))""")
+        self.assertEqual(unnamed, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

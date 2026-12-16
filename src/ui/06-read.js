@@ -1,0 +1,148 @@
+/* Reading codes that already exist, from photos, screenshots and posters. */
+const R = { files: [], at: 0, trouble: [], stand: 1500, sample: true };
+
+async function openPicture(blob, name) {
+  let im = null;
+  try { im = await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch (e) { /* try the slower way */ }
+  if (!im) {
+    const url = URL.createObjectURL(blob);
+    try { im = await picture(url); } catch (e) {
+      const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+      const tag = String.fromCharCode(...head.slice(4, 12));
+      if (/ftyp(heic|heix|mif1|hevc|msf1)/.test(tag)) throw new Error('“' + name + '” is an iPhone HEIC photo, which this browser cannot open. Take a screenshot of it, or share it as “Most Compatible”, and try that.');
+      if ((head[0] === 73 && head[1] === 73) || (head[0] === 77 && head[1] === 77)) throw new Error('“' + name + '” is a TIFF, which browsers cannot open. Save it as PNG or JPEG first.');
+      throw new Error(blob.size ? '“' + name + '” is damaged or is not a picture.' : '“' + name + '” is empty.');
+    }
+  }
+  const w = im.naturalWidth || im.width || 1200;
+  const h = im.naturalHeight || im.height || 1200;
+  const vector = /svg/.test(blob.type);
+  const k = vector ? 1600 / Math.max(w, h) : Math.min(1, 3600 / Math.max(w, h));
+  const c = el('canvas', { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) });
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(im, 0, 0, c.width, c.height);
+  return c;
+}
+async function readCanvas(canvas, name, extra) {
+  const img = greyOf(canvas);
+  const out = await work('read', img, {});
+  const entry = Object.assign({ name, w: canvas.width, h: canvas.height, codes: out.codes, nearly: out.nearly }, extra || {});
+  // Keep a smaller copy to show, so twenty photos do not fill the memory.
+  const k = Math.min(1, 1300 / Math.max(canvas.width, canvas.height));
+  entry.view = el('canvas', { width: Math.round(canvas.width * k), height: Math.round(canvas.height * k) });
+  entry.view.getContext('2d').drawImage(canvas, 0, 0, entry.view.width, entry.view.height);
+  entry.k = k;
+  return entry;
+}
+async function readFiles(files) {
+  const fresh = [];
+  R.trouble = [];
+  if (R.sample) { R.files = []; R.sample = false; }
+  const total = files.length;
+  for (let i = 0; i < total; i++) {
+    sayReading('Reading ' + files[i].name + (total > 1 ? ' (' + (i + 1) + ' of ' + total + ')' : '') + '…');
+    try { fresh.push(...await readAny(files[i])); } catch (e) { R.trouble.push(e.message); }
+  }
+  R.at = fresh.length ? R.files.length : R.at;
+  R.files.push(...fresh);
+  drawRead();
+}
+async function readAny(file) { return [await readCanvas(await openPicture(file, file.name), file.name)]; }
+function sayReading(text) { fill($('read-out'), el('p', { class: 'verdict', style: 'margin-top:30px' }, el('span', { class: 'busy', 'aria-hidden': 'true' }), text)); }
+
+function showPicture(f) {
+  const c = el('canvas', { width: f.view.width, height: f.view.height, role: 'img', 'aria-label': f.name + (f.codes.length ? ', with ' + plural(f.codes.length, 'code') + ' outlined' : '') });
+  const g = c.getContext('2d');
+  g.drawImage(f.view, 0, 0);
+  const trace = (pts, colour, dash) => {
+    g.strokeStyle = colour;
+    g.lineWidth = Math.max(4, f.view.width / 130);
+    g.setLineDash(dash || []);
+    g.lineJoin = 'round';
+    g.beginPath();
+    pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x * f.k, y * f.k));
+    g.closePath();
+    g.stroke();
+  };
+  f.codes.forEach((code, i) => {
+    const mid = [0, 1].map(k => code.outline.reduce((s, p) => s + p[k], 0) / 4);
+    trace(code.outline.map(([x, y]) => [mid[0] + (x - mid[0]) * 1.1, mid[1] + (y - mid[1]) * 1.1]), '#d7261e');
+    if (f.codes.length > 1) {
+      const [x, y] = code.outline[0];
+      const r = Math.max(15, f.view.width / 34);
+      g.fillStyle = '#d7261e';
+      g.beginPath(); g.arc(x * f.k, y * f.k, r, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = '700 ' + r * 1.2 + 'px Jost'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(i + 1), x * f.k, y * f.k + 1);
+    }
+  });
+  for (const n of f.nearly) trace([n.corners[0], n.corners[1], [n.corners[1][0] + n.corners[2][0] - n.corners[0][0], n.corners[1][1] + n.corners[2][1] - n.corners[0][1]], n.corners[2]], '#ffb703', [14, 10]);
+  return el('figure', { class: 'pic' }, c, el('figcaption', {}, f.name + (f.note ? '. ' + f.note : '')));
+}
+function exactCode(c) { return { text: c.text, version: c.version, level: c.level, mask: c.mask, size: c.size, grid: c.grid }; }
+function codeCard(f, c, i) {
+  const e = explain(c.text);
+  const marks = judgeCode(c, c.measure, { mm: c.mm, distance: c.mm ? R.stand : 0 });
+  for (const n of e.notes) marks.push({ level: n.id === 'middleman' || n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
+  if (c.series) marks.push({ level: 'note', say: 'This is part ' + c.series.part + ' of a message split over ' + c.series.of + ' codes.' });
+  if (!marks.length) marks.push({ level: 'fine', say: 'Nothing wrong with it. The margin is clear, the contrast is good and no repairs were needed.' });
+  return el('article', { class: 'slab code' },
+    el('p', { class: 'does' }, (f.codes.length > 1 ? (i + 1) + '. ' : '') + e.does),
+    el('dl', {}, e.lines.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]).flat(), c.mm ? [el('dt', {}, 'Printed size'), el('dd', {}, sayMm(c.mm) + ' wide, easy to read from ' + sayDistance(easyDistance(c.mm, c.size)))] : null),
+    el('ul', { class: 'marks' }, marks.map(m => el('li', { class: m.level }, m.say))),
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'go', onclick: () => takeUp(c) }, 'Use a clean copy'),
+      el('button', { type: 'button', class: 'plain', onclick: ev => { copyText(c.text, ev.target); } }, 'Copy what it says')));
+}
+async function copyText(text, button) {
+  const was = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch (e) {
+    const t = el('textarea', { style: 'position:fixed;left:-99px' }, text);
+    document.body.append(t);
+    t.select();
+    button.textContent = document.execCommand('copy') ? 'Copied' : 'Select it and copy by hand';
+    t.remove();
+  }
+  setTimeout(() => { button.textContent = was; }, 1800);
+}
+// The very same squares, redrawn sharp, at the top of the page.
+function takeUp(c) {
+  const e = explain(c.text);
+  S.own = true;
+  S.kind = e.kind === 'wifi' ? 'wifi' : /^https?:/i.test(c.text) ? 'link' : 'text';
+  if (S.kind === 'wifi') S.fields.wifi = Object.assign({}, e.fields);
+  else if (S.kind === 'link') S.fields.link = { url: c.text };
+  else S.fields.text = { text: c.text };
+  S.exact = exactCode(c);
+  if (c.mm) setMm(c.mm);
+  $('kind').value = S.kind;
+  drawFields();
+  remake();
+  $('make').scrollIntoView();
+}
+function drawRead() {
+  if (!$('read-in').firstChild) {
+    const pick = el('input', { type: 'file', multiple: true, accept: READ_TYPES, hidden: true, onchange: e => { if (e.target.files.length) takeFiles(e.target.files, 'read'); e.target.value = ''; } });
+    fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
+  }
+  const f = R.files[R.at];
+  const out = R.trouble.map(t => el('p', { class: 'trouble', role: 'alert' }, t));
+  if (f) {
+    if (R.files.length > 1) out.push(el('div', { class: 'filebar', role: 'group', 'aria-label': 'Files' }, R.files.map((x, i) => el('button', { type: 'button', 'aria-pressed': String(i === R.at), onclick: () => { R.at = i; R.trouble = []; drawRead(); } }, x.name + (x.codes.length === 1 ? '' : x.codes.length ? ' (' + x.codes.length + ')' : ' (none)')))));
+    const right = el('div', {});
+    if (f.codes.some(c => c.mm)) right.append(el('label', { class: 'f', style: 'margin-bottom:16px' }, el('span', {}, 'People will scan it'), el('select', { onchange: e => { R.stand = +e.target.value; drawRead(); } }, options(STANDS, R.stand))));
+    f.codes.forEach((c, i) => right.append(codeCard(f, c, i)));
+    for (const n of f.nearly) right.append(el('article', { class: 'slab code' }, el('p', { class: 'does' }, 'There is a code here that will not read.'), el('p', { style: 'margin-top:10px' }, 'The corners are there, but too much of the middle is missing, blurred or too small in this picture. Try a sharper photo taken square on, filling the frame.')));
+    if (!f.codes.length && !f.nearly.length) right.append(el('article', { class: 'slab code' }, el('p', { class: 'does' }, 'No QR code found in this one.'), el('p', { style: 'margin-top:10px' }, 'If you can see one, crop the picture closer to it, or take the photo again with the code filling more of the frame. Barcodes with lines rather than squares are not read here.')));
+    out.push(el('div', { class: 'found' }, showPicture(f), right));
+  }
+  fill($('read-out'), out);
+}
+const READ_TYPES = 'image/*,.svg';
+const READ_SAY = 'Several at once is fine. Slanted, sideways and low-quality pictures are too.';
+async function startRead() {
+  const blob = new Blob([unpack64('app-photo')], { type: 'image/jpeg' });
+  R.files = [await readCanvas(await openPicture(blob, 'noticeboard.jpg'), 'noticeboard.jpg')];
+  drawRead();
+}

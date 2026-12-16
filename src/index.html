@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiet zone</title>
+<meta name="description" content="Make, test, print and check QR codes on your own device. Nothing to sign up for and nothing that can expire.">
+<!-- Typefaces: Jost and Albert Sans, both under the SIL Open Font License 1.1.
+     Reading PDFs: pdf.js 3.11.174 by Mozilla, Apache License 2.0.
+     Everything is inside this file; nothing is fetched. -->
+<style>
+{{css}}
+</style>
+</head>
+<body>
+<div id="wall" aria-hidden="true"></div>
+<nav id="gauge" aria-label="Parts of the job">
+  <i id="float" aria-hidden="true"></i>
+  <a href="#make">Make one</a>
+  <a href="#test">Walk away</a>
+  <a href="#print">Print it</a>
+  <a href="#list">Do a list</a>
+  <a href="#read">Read one</a>
+</nav>
+
+<main>
+  <section id="make" class="depth" aria-labelledby="name">
+    <div id="panel">
+      <canvas id="mosaic" role="img" aria-label="The QR code, laid in tiles"></canvas>
+      <noscript><p class="noscript">Quiet zone needs JavaScript to lay the tiles. Everything it does happens on your own device.</p></noscript>
+    </div>
+    <button id="loose" type="button"><span></span></button>
+    <div id="beside">
+      <header>
+        <h1 id="name">Quiet zone</h1>
+        <p>QR codes that go straight where you point them. No forwarding service in the middle, so nothing can expire.</p>
+      </header>
+      <form id="say" autocomplete="off">
+        <div class="kind"><label for="kind">When someone scans it,</label>
+          <select id="kind"></select></div>
+        <div id="fields"></div>
+        <div id="say-notes" aria-live="polite"></div>
+      </form>
+      <div id="reach">
+        <p><b id="far">1.4 m</b><span id="far-say">is how far away a phone can be</span></p>
+        <div class="mm"><label for="mm">printed</label><span class="stepper"><button type="button" id="mm-less" aria-label="Smaller">−</button><input id="mm" type="number" inputmode="numeric" min="8" max="2000" value="40"><button type="button" id="mm-more" aria-label="Bigger">+</button></span><span>mm wide</span></div>
+      </div>
+      <div id="save" role="group" aria-label="Save this code">
+        <button type="button" data-save="pdf">PDF<small>for a printer</small></button>
+        <button type="button" data-save="svg">SVG<small>for a designer</small></button>
+        <button type="button" data-save="png">PNG<small>for slides and email</small></button>
+        <button type="button" data-save="copy">Copy<small>to paste in</small></button>
+      </div>
+      <p id="saved" class="done" role="status"></p>
+      <details id="look">
+        <summary>Colours, shape and logo</summary>
+        <div class="look">
+          <div class="pair"><label>Dark part <input type="color" id="ink" value="#0b2e4a"></label><label>Background <input type="color" id="paper" value="#ffffff"></label></div>
+          <div id="swatches" role="group" aria-label="Ready-made colours"></div>
+          <fieldset><legend>Squares</legend><div class="opts" id="shape"></div></fieldset>
+          <fieldset><legend>Corners</legend><div class="opts" id="corner"></div></fieldset>
+          <div class="logo"><button type="button" id="logo-pick">Put a logo in the middle</button><input type="file" id="logo-file" accept="image/*" hidden><span id="logo-say"></span><div id="logo-size" hidden><label for="logo-range">Logo size</label><input type="range" id="logo-range" min="10" max="34" step="1"></div></div>
+          <p id="look-say" class="say" aria-live="polite"></p>
+        </div>
+      </details>
+      <p class="quiet">Everything happens on this page. Nothing you type or open is sent anywhere.</p>
+    </div>
+  </section>
+
+  <section id="test" class="depth" aria-labelledby="test-h">
+    <div class="head">
+      <h2 id="test-h">Now walk away from it</h2>
+      <p id="test-say">The same code as a phone camera would see it, from close up to too far. Each picture is blurred, darkened and shrunk like the real thing, then read by the app.</p>
+    </div>
+    <div class="switch" id="how" role="radiogroup" aria-label="Conditions"></div>
+    <div id="ruler" aria-live="polite"></div>
+    <div id="knock" class="slab"></div>
+  </section>
+
+  <section id="print" class="depth" aria-labelledby="print-h">
+    <div class="head"><h2 id="print-h">Put it on something</h2><p>Laid out to the millimetre. Print at actual size, not “fit to page”.</p></div>
+    <div class="twocol">
+      <div id="print-opts"></div>
+      <div id="print-view"></div>
+    </div>
+  </section>
+
+  <section id="list" class="depth" aria-labelledby="list-h">
+    <div class="head"><h2 id="list-h">A whole list at once</h2><p id="list-say"></p></div>
+    <div id="list-in"></div>
+    <div id="list-out"></div>
+  </section>
+
+  <section id="read" class="depth" aria-labelledby="read-h">
+    <div class="head"><h2 id="read-h">Read one that already exists</h2><p>See where it really goes, whether it will last, and get a clean copy to print again.</p></div>
+    <div id="read-in"></div>
+    <div id="read-out" aria-live="polite"></div>
+  </section>
+</main>
+<footer>
+  <p>The lido, its sessions and every link in the sample are invented. A code made here holds the address itself, so it works for as long as the page it opens does.</p>
+  <p>The distances are worked out for a typical phone (1,920 pixels across a 65 degree view) and checked with this app’s own reader. Phones differ, so test one print before you order two hundred.</p>
+  <p>Typefaces: Jost and Albert Sans (SIL Open Font License). PDF pages are read with pdf.js (Apache License 2.0). “QR Code” is a registered trademark of Denso Wave.</p>
+</footer>
+
+<div id="dropveil" hidden><p>Drop a photo, poster or list</p></div>
+
+<script type="text/plain" id="pdfjs-gz">{{pdfjs}}</script>
+<script type="text/plain" id="pdfworker-gz">{{pdfworker}}</script>
+{{samples}}
+<script id="model">
+{{model}}
+</script>
+<script>
+{{ui}}
+</script>
+</body>
+</html>

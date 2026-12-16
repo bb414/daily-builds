@@ -1,0 +1,72 @@
+/* Putting the code on something: a sign, a table card, a sheet of labels. */
+const THINGS = [
+  ['tent', 'Table cards', 'folded', '<path d="M4 26 12 5h9l7 21z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 5 8 26" stroke="currentColor" stroke-width="1.6"/>'],
+  ['sign', 'Wall sign', 'A4', '<rect x="6" y="3" width="18" height="25" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="10" y="11" width="10" height="10" fill="currentColor"/>'],
+  ['a5', 'Small signs', 'A5, two a sheet', '<rect x="2" y="7" width="12" height="17" fill="none" stroke="currentColor" stroke-width="2"/><rect x="16" y="7" width="12" height="17" fill="none" stroke="currentColor" stroke-width="2"/>'],
+  ['cards', 'Business cards', '10 a sheet', '<rect x="2" y="8" width="26" height="16" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="6" y="12" width="8" height="8" fill="currentColor"/>'],
+  ['stickers', 'Square stickers', '12 a sheet', '<rect x="5" y="6" width="20" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="10" y="11" width="10" height="10" fill="currentColor"/>'],
+  ['label', 'Sticky labels', 'standard sheets', '<path d="M3 4h24M3 11h24M3 18h24M3 25h24M3 4v21M15 4v21M27 4v21" stroke="currentColor" stroke-width="2"/>']
+];
+const STANDS = [[250, 'holding it'], [500, 'sitting at the table'], [1500, 'a step or two back'], [3000, 'across a room'], [6000, 'across the street']];
+const P = { thing: 'tent', label: 'L7160', start: 1, stand: 500, pages: null, touched: false };
+
+function printJob() {
+  const item = { drawing: S.drawing, title: S.title, line: S.line, ink: S.style.ink, paper: S.style.paper, copies: 1 };
+  const sheet = P.thing === 'label' ? P.label : P.thing;
+  const grid = LABELS[sheet];
+  const start = grid ? P.start : 1;
+  const per = layoutSheets([item], { sheet }, fonts()).perPage;
+  item.copies = Math.max(1, per - start + 1);
+  return layoutSheets([item], { sheet, start }, fonts());
+}
+function drawPrintOpts() {
+  const set = key => e => { S[key] = e.target.value; drawPreview(); };
+  fill($('print-opts'),
+    el('div', { class: 'things', role: 'group', 'aria-label': 'What to print on' }, THINGS.map(([k, t, small, svg]) => el('button', { type: 'button', 'aria-pressed': String(P.thing === k), onclick: () => { P.thing = k; P.stand = { tent: 500, sign: 1500, a5: 1500 }[k] || 250; drawPrintOpts(); drawPreview(); } }, el('span', { html: '<svg viewBox="0 0 30 32" aria-hidden="true">' + svg + '</svg>', style: 'display:contents' }), t, el('small', {}, small)))),
+    el('div', { class: 'grid6' },
+      P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, k + ', ' + LABELS[k].name]), P.label))) : null,
+      field('Words above the code', el('input', { type: 'text', value: S.title, oninput: set('title') })),
+      field('Words below it', el('input', { type: 'text', value: S.line, oninput: set('line') })),
+      field('People will scan it', el('select', { onchange: e => { P.stand = +e.target.value; drawPreview(); } }, options(STANDS, P.stand)))),
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'go', onclick: savePages }, 'Save the PDF to print')),
+    el('p', { id: 'print-done', class: 'done', role: 'status' }));
+}
+function drawPreview() {
+  if (!S.drawing) return;
+  const job = printJob();
+  P.pages = job.pages;
+  const page = job.pages[0];
+  const far = easyDistance(job.codeMm, S.code.size);
+  const enough = far >= P.stand * 0.95;
+  const where = STANDS.find(s => s[0] === P.stand)[1];
+  const verdict = el('p', { class: 'verdict' }, 'The code comes out ', el('b', {}, sayMm(job.codeMm) + ' wide'), enough ? '. That is plenty for someone ' + where + '.'
+    : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. It would need to be ' + sayMm(sizeForDistance(P.stand, S.code.size)) + ' wide.');
+  const grid = P.thing === 'label' ? LABELS[P.label] : null;
+  const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { cells: !!grid, label: 'Preview of the printed page' }) });
+  if (grid) addStartPicker(holder, page);
+  fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Click the first empty label.') : null, holder);
+}
+// Clicking a label on the preview starts printing there.
+function addStartPicker(holder, page) {
+  const svg = holder.querySelector('svg');
+  svg.classList.add('startpick');
+  page.cells.forEach((c, i) => {
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    for (const [k, v] of Object.entries({ class: 'hit', x: c.x, y: c.y, width: c.w, height: c.h, tabindex: 0, role: 'button', 'aria-label': 'Start at label ' + (i + 1) })) r.setAttribute(k, v);
+    const go = () => { P.start = i + 1; drawPreview(); const again = $('print-view').querySelectorAll('rect.hit')[i]; if (again) again.focus(); };
+    r.addEventListener('click', go);
+    r.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    svg.append(r);
+  });
+}
+async function savePages() {
+  if (S.payload.problems.length) { say($('print-done'), 'The code itself needs fixing first. Look at the line marked in red at the top.'); return; }
+  const name = fileTitle().replace(/^qr /, '') + ' ' + THINGS.find(t => t[0] === P.thing)[1].toLowerCase() + '.pdf';
+  const bytes = await pagesPdf(P.pages, fonts(), { title: S.title || 'QR code', logoPixels, drawText });
+  download(name, bytes, 'application/pdf');
+  say($('print-done'), 'Saved ' + name + ' (' + sizeOf(bytes) + '). In the print box choose “Actual size” or 100%, then scan one copy before you print the rest.');
+}
+function startPrint() {
+  drawPrintOpts();
+  onCode(drawPreview);
+}
