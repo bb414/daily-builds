@@ -124,7 +124,8 @@ legend{padding:0;font-weight:700;font-size:16px;margin-bottom:6px}
 #logo-pick:hover,.plain:hover{background:rgba(255,255,255,.28)}
 input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .say{font-size:15.5px}
-.quiet{margin-top:20px;font-size:15px;max-width:44ch}
+.quiet{margin-top:16px;font-size:15px;max-width:46ch}
+.quiet .link{font-size:inherit;padding:0;min-height:24px}
 
 /* the tile that came off */
 #loose{position:absolute;z-index:4;left:calc(var(--panel) - var(--u)*.35);top:calc(var(--panel) - var(--u)*2.6);width:44px;height:44px;border:0;background:none;padding:0;transform:translate(-4px,-6px)}
@@ -345,8 +346,11 @@ footer>*{position:relative;z-index:2}
           <fieldset><legend>Corners</legend><div class="opts" id="corner"></div></fieldset>
           <div class="logo"><button type="button" id="logo-pick">Put a logo in the middle</button><input type="file" id="logo-file" accept="image/*" hidden><span id="logo-say"></span><div id="logo-size" hidden><label for="logo-range">Logo size</label><input type="range" id="logo-range" min="10" max="34" step="1"></div></div>
           <p id="look-say" class="say" aria-live="polite"></p>
+          <label class="f tick"><input type="checkbox" id="look-keep"><span>Start with this look every time, on this device</span></label>
         </div>
       </details>
+      <p class="quiet">Coming back to it? <button type="button" class="link" id="keep">Keep it as a file</button> and drop that on this page next time, or <button type="button" class="link" id="keep-open">open one here</button>.<input type="file" id="keep-file" accept=".json,application/json" hidden aria-label="A file this page kept"></p>
+      <p id="kept" class="done" role="status"></p>
       <p class="quiet">Everything happens on this page. Nothing you type or open is sent anywhere.</p>
     </div>
   </section>
@@ -3652,6 +3656,7 @@ function remake(opts) {
   S.drawing = drawCode(code, S.style);
   layTiles(before, opts && opts.still);
   sayLook();
+  if ($('look-keep').checked) rememberLook(true);
   measureLater();
 }
 let reachRun = 0;
@@ -3914,6 +3919,8 @@ function startMake() {
   $('logo-file').addEventListener('change', e => { if (e.target.files[0]) setLogo(e.target.files[0]); e.target.value = ''; });
   $('logo-range').addEventListener('input', e => { S.style.logoSize = e.target.value / 100; S.logoSet = true; remake({ still: true }); });
   $('loose').addEventListener('click', () => { S.loose = false; layTiles(null, true); $('kind').focus({ preventScroll: true }); });
+  recallLook();
+  startKeep();
   drawFields();
   drawLook();
   remake({ still: true });
@@ -4040,6 +4047,7 @@ function wearChanged() {
 }
 function drawWear() {
   if (K.code === S.code && $('knock-code')) { drawKnocked($('knock-code')); return; }
+  const first = !K.code;
   K.code = S.code;
   K.lost = new Set();
   const fixed = S.payload.rules && S.payload.rules.level;
@@ -4072,7 +4080,7 @@ function drawWear() {
       fixed ? el('p', { class: 'say', style: 'margin-top:8px' }, 'Payment codes have their strength set by the banks, so there is nothing to choose.')
         : el('div', { class: 'tough', role: 'radiogroup', 'aria-label': 'How tough' }, choices.map(c => el('button', { type: 'button', role: 'radio', 'aria-checked': String(S.level === c.level), onclick: () => { S.level = c.level; S.exact = null; remake(); } },
           el('b', {}, c.name), el('span', {}, c.use), el('span', {}, c.size + ' squares across, easy from ' + sayDistance(c.far)))))));
-  wearChanged();
+  if (first) knockPreset('sticker'); else wearChanged();
 }
 
 /* Putting the code on something: a sign, a table card, a sheet of labels. */
@@ -4090,18 +4098,19 @@ const P = { thing: 'tent', label: 'L7160', start: 1, stand: 500, pages: null, to
 function printJob() {
   const item = { drawing: S.drawing, title: S.title, line: S.line, ink: S.style.ink, paper: S.style.paper, copies: 1 };
   const sheet = P.thing === 'label' ? P.label : P.thing;
-  const grid = LABELS[sheet];
-  const start = grid ? P.start : 1;
-  const per = layoutSheets([item], { sheet }, fonts()).perPage;
+  const custom = CUSTOM.grid;
+  const start = sheetGrid(sheet) ? P.start : 1;
+  const per = layoutSheets([item], { sheet, custom }, fonts()).perPage;
   item.copies = Math.max(1, per - start + 1);
-  return layoutSheets([item], { sheet, start }, fonts());
+  return layoutSheets([item], { sheet, start, custom }, fonts());
 }
 function drawPrintOpts() {
   const set = key => e => { S[key] = e.target.value; drawPreview(); };
   fill($('print-opts'),
     el('div', { class: 'things', role: 'group', 'aria-label': 'What to print on' }, THINGS.map(([k, t, small, svg]) => el('button', { type: 'button', 'aria-pressed': String(P.thing === k), onclick: () => { P.thing = k; P.stand = { tent: 500, sign: 1500, a5: 1500 }[k] || 250; drawPrintOpts(); drawPreview(); } }, el('span', { html: '<svg viewBox="0 0 30 32" aria-hidden="true">' + svg + '</svg>', style: 'display:contents' }), t, el('small', {}, small)))),
     el('div', { class: 'grid6' },
-      P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, k + ', ' + LABELS[k].name]), P.label))) : null,
+      P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPrintOpts(); drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, k + ', ' + LABELS[k].name]).concat([['custom', 'Another size: measure it']]), P.label))) : null,
+      P.thing === 'label' && P.label === 'custom' ? customBox(() => { P.start = 1; drawPreview(); }) : null,
       field('Words above the code', el('input', { type: 'text', value: S.title, oninput: set('title') })),
       field('Words below it', el('input', { type: 'text', value: S.line, oninput: set('line') })),
       field('People will scan it', el('select', { onchange: e => { P.stand = +e.target.value; drawPreview(); } }, options(STANDS, P.stand)))),
@@ -4118,7 +4127,7 @@ function drawPreview() {
   const where = STANDS.find(s => s[0] === P.stand)[1];
   const verdict = el('p', { class: 'verdict' }, 'The code comes out ', el('b', {}, sayMm(job.codeMm) + ' wide'), enough ? '. That is plenty for someone ' + where + '.'
     : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. It would need to be ' + sayMm(sizeForDistance(P.stand, S.code.size)) + ' wide.');
-  const grid = P.thing === 'label' ? LABELS[P.label] : null;
+  const grid = P.thing === 'label' ? sheetGrid(P.label) : null;
   const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { cells: !!grid, label: 'Preview of the printed page' }) });
   if (grid) addStartPicker(holder, page, i => { P.start = i; drawPreview(); const again = $('print-view').querySelectorAll('rect.hit')[i - 1]; if (again) again.focus(); });
   fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Click the first empty label.') : null, holder);
@@ -4150,7 +4159,7 @@ function startPrint() {
 /* A whole list: bring it in, check every row, take away sheets or files. */
 const L = { table: null, map: null, job: null, name: '', show: 'all', sheet: 'L7160', start: 1, sample: true, error: '', readBack: null };
 const LIST_SHEETS = () => Object.keys(LABELS).map(k => [k, 'Labels ' + k + ', ' + LABELS[k].name])
-  .concat([['tags', 'Shelf tags to cut out, 14 a sheet'], ['stickers', 'Square stickers to cut out, 12 a sheet'], ['cards', 'Business cards, 10 a sheet'], ['tent', 'Folded table cards, 2 a sheet'], ['a5', 'A5 signs, 2 a sheet'], ['sign', 'A4 signs, one a page']]);
+  .concat([['custom', 'Labels of another size: measure them'], ['tags', 'Shelf tags to cut out, 14 a sheet'], ['stickers', 'Square stickers to cut out, 12 a sheet'], ['cards', 'Business cards, 10 a sheet'], ['tent', 'Folded table cards, 2 a sheet'], ['a5', 'A5 signs, 2 a sheet'], ['sign', 'A4 signs, one a page']]);
 const TEMPLATE = 'Name,Link,Second line,Copies\r\nPool side noticeboard,https://example.org/wexcombe-lido/join,Scan to book a lane,1\r\nChanging rooms,https://example.org/wexcombe-lido/lost-property,Lost something?,2\r\n';
 
 async function loadList(source, name) {
@@ -4220,19 +4229,20 @@ function drawListOut() {
         it.problems.map(n => el('span', { class: 'why bad' }, n.say)), it.notes.filter(n => L.show === 'fix' ? !QUIET_NOTES.has(n.id) : true).map(n => el('span', { class: 'why' }, n.say)));
     }), shown.length > 300 ? el('li', {}, '', el('span', { class: 'to' }, 'and ' + (shown.length - 300) + ' more, all included in what you save.')) : null));
   const items = listItems();
-  const first = items.length ? layoutSheets(items, { sheet: L.sheet, start: LABELS[L.sheet] ? L.start : 1 }, fonts()) : null;
+  const first = items.length ? layoutSheets(items, { sheet: L.sheet, start: sheetGrid(L.sheet) ? L.start : 1, custom: CUSTOM.grid }, fonts()) : null;
   const side = el('div', {},
     el('p', { class: 'verdict' }, first ? [el('b', {}, plural(first.pages.length, 'sheet')), ', codes ' + sayMm(first.codeMm) + ' wide, easy to read from ' + sayDistance(easyDistance(first.codeMm, items[0].drawing.modules)) + '.'] : 'Nothing to print yet.'),
     el('label', { class: 'f' }, el('span', {}, 'Print them on'), el('select', { onchange: e => { L.sheet = e.target.value; L.start = 1; drawListOut(); } }, options(LIST_SHEETS(), L.sheet))),
-    first && LABELS[L.sheet] ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Click the first empty label.') : null,
-    first ? el('div', { class: 'page' + (first.pages[0].w > first.pages[0].h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.pages[0], { cells: !!LABELS[L.sheet], label: 'The first sheet' }) }) : null,
+    L.sheet === 'custom' ? customBox(later(() => { L.start = 1; drawListOut(); }, 900)) : null,
+    first && sheetGrid(L.sheet) ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Click the first empty label.') : null,
+    first ? el('div', { class: 'page' + (first.pages[0].w > first.pages[0].h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.pages[0], { cells: !!sheetGrid(L.sheet), label: 'The first sheet' }) }) : null,
     first ? el('div', { class: 'row', style: 'margin-top:0' }, el('button', { type: 'button', class: 'go', onclick: () => saveSheets(first) }, 'Save the sheets'),
       el('button', { type: 'button', class: 'plain', onclick: () => saveEach('svg') }, 'Each code as SVG'), el('button', { type: 'button', class: 'plain', onclick: () => saveEach('png') }, 'Each as PNG')) : null,
     el('p', { class: 'say', style: 'margin-top:14px' }, allRead ? 'Every code has been read back and matches its row.' : L.readBack ? 'One of the codes did not read back. Save them one at a time and check before printing.' : 'Reading every code back to check it…'),
     el('p', { id: 'list-done', class: 'done', role: 'status' }));
   const left = el('div', {}, el('div', { class: 'pick', id: 'list-cols' }, mode, pickers, choose(L.map.mode === 'contact' ? 'Role' : 'Second line', 'line'), choose('Copies', 'copies')), L.map.mode === 'pattern' ? patternBox(t) : null, table, proofBox());
   const page = side.querySelector('.page');
-  if (page && LABELS[L.sheet]) addStartPicker(page, first.pages[0], i => { L.start = i; drawListOut(); });
+  if (page && sheetGrid(L.sheet)) addStartPicker(page, first.pages[0], i => { L.start = i; drawListOut(); });
   const keep = $('list-out').querySelector('.rows');
   const at = keep && keep.scrollTop;
   fill($('list-out'), left, side);
@@ -4404,6 +4414,127 @@ async function readAny(file, password, tell) {
   if (start.startsWith('PK')) return readBundle(new Uint8Array(await file.arrayBuffer()), file.name, progress);
   if (start.startsWith('ÐÏ')) throw new Error('“' + file.name + '” is an old-style or password-protected Office file. Save it as a PDF and drop that in.');
   return [await readCanvas(await openPicture(file, file.name), file.name)];
+}
+
+/* Keeping work for next time: one small file with the code, its look, the
+   list and the sheet it prints on. Dropping it on the page opens it again. */
+const LOOK_KEYS = ['ink', 'paper', 'shape', 'corner', 'logo', 'logoRatio', 'logoSize'];
+
+function setUpFile() {
+  const out = { quietZone: 1, kind: S.kind, fields: S.fields[S.kind], level: S.level, mm: S.mm, clean: S.clean, style: {}, words: { title: S.title, line: S.line }, print: { thing: P.thing, label: P.label, stand: P.stand }, custom: CUSTOM.on ? CUSTOM.grid : null };
+  for (const k of LOOK_KEYS) out.style[k] = S.style[k];
+  if (S.exact) out.exact = Object.assign({}, S.exact, { grid: S.exact.grid.map(r => Array.from(r).join('')) });
+  if (L.table && !L.sample) out.list = { name: L.name, table: L.table, map: L.map, sheet: L.sheet };
+  return out;
+}
+function keepSetUp() {
+  const f = setUpFile();
+  const name = (f.list ? safeName(f.list.name.replace(/\.\w+$/, ''), 'list') : fileTitle().replace(/^qr /, '')) + '.quietzone.json';
+  download(name, JSON.stringify(f, null, 1), 'application/json');
+  say($('kept'), 'Kept as ' + name + (f.list ? ', list and all' : '') + '.');
+}
+// Anything could be in a file, so each part is checked before it is used.
+async function openSetUp(file) {
+  let f;
+  try { f = JSON.parse(await file.text()); } catch (e) { f = null; }
+  if (!f || f.quietZone !== 1) { say($('kept'), '“' + file.name + '” is not something this page kept.'); $('make').scrollIntoView(); return; }
+  const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
+  const words = v => (typeof v === 'string' ? v.slice(0, 4000) : '');
+  S.own = true;
+  S.kind = pick(f.kind, KINDS, 'link');
+  const clean = {};
+  for (const [k, v] of Object.entries(f.fields || {})) clean[k] = typeof v === 'boolean' ? v : words(v);
+  S.fields[S.kind] = clean;
+  S.level = pick(f.level, LEVELS, 'M');
+  S.clean = f.clean !== false;
+  const st = f.style || {};
+  const colour = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
+  S.style = Object.assign({}, PLAIN_STYLE, { ink: colour(st.ink, PLAIN_STYLE.ink), paper: colour(st.paper, PLAIN_STYLE.paper), shape: pick(st.shape, SHAPES.map(s => s[0]), 'square'), corner: pick(st.corner, CORNERS.map(s => s[0]), 'square') });
+  if (typeof st.logo === 'string' && /^data:image\//.test(st.logo)) Object.assign(S.style, { logo: st.logo, logoRatio: +st.logoRatio || 1, logoSize: Math.min(0.34, Math.max(0.1, +st.logoSize || 0.2)) });
+  S.logoSet = true;
+  S.exact = null;
+  const x = f.exact;
+  if (x && Array.isArray(x.grid) && x.grid.length === x.size) {
+    const back = decodeGrid(x.grid.map(r => Uint8Array.from(String(r), c => (c === '1' ? 1 : 0))));
+    if (back) S.exact = exactCode(back);
+  }
+  if (f.words) { S.title = words(f.words.title); S.line = words(f.words.line); }
+  if (f.custom && customProblem(f.custom) === '') { CUSTOM.grid = f.custom; CUSTOM.on = true; }
+  if (f.print) { P.thing = pick(f.print.thing, THINGS.map(t => t[0]), 'tent'); P.label = pick(f.print.label, Object.keys(LABELS).concat('custom'), 'L7160'); P.stand = pick(+f.print.stand, STANDS.map(s => s[0]), 500); }
+  if (P.label === 'custom' && !CUSTOM.on) P.label = 'L7160';
+  setMm(+f.mm);
+  $('kind').value = S.kind;
+  drawFields();
+  drawLook();
+  remake();
+  drawPrintOpts();
+  const t = f.list && f.list.table;
+  if (t && Array.isArray(t.headers) && Array.isArray(t.rows)) {
+    L.table = { headers: t.headers.map(words), rows: t.rows.filter(r => r && Array.isArray(r.cells)).map((r, i) => ({ line: +r.line || i + 1, cells: t.headers.map((_, k) => words(r.cells[k])), links: t.headers.map((_, k) => (r.links && typeof r.links[k] === 'string' ? r.links[k] : null)) })), notes: [], sheet: null, headed: true };
+    L.map = Object.assign(guessColumns(L.table), f.list.map || {});
+    L.name = words(f.list.name) || 'list';
+    L.sheet = pick(f.list.sheet, LIST_SHEETS().map(s => s[0]), 'L7160');
+    L.sample = false;
+    L.start = 1;
+    runList();
+  }
+  say($('kept'), 'Opened ' + file.name + (t ? ', with its list of ' + plural(L.table.rows.length, 'row') : '') + '.');
+  $('make').scrollIntoView();
+}
+
+/* ---- a look to use every time, on this device only ---- */
+function rememberLook(on) {
+  try {
+    if (on) localStorage.setItem('quiet-zone-look', JSON.stringify(Object.fromEntries(LOOK_KEYS.map(k => [k, S.style[k]]).concat([['level', S.level]]))));
+    else localStorage.removeItem('quiet-zone-look');
+    return true;
+  } catch (e) { return false; }
+}
+function recallLook() {
+  try {
+    const v = JSON.parse(localStorage.getItem('quiet-zone-look'));
+    if (!v) return;
+    for (const k of LOOK_KEYS) if (v[k] != null) S.style[k] = v[k];
+    if (LEVELS.includes(v.level)) S.level = v.level;
+    S.logoSet = true;
+    $('look-keep').checked = true;
+  } catch (e) { /* no storage here, so nothing to recall */ }
+}
+
+/* ---- labels that are not in the list: measured with a ruler ---- */
+const CUSTOM = { on: false, grid: { w: 40, h: 40, cols: 4, rows: 6, x: 12, y: 18, dx: 48.67, dy: 44.2 } };
+const RULER = [['w', 'One label, across'], ['h', 'One label, down'], ['cols', 'Labels across'], ['rows', 'Labels down'], ['x', 'Left edge to first label'], ['y', 'Top edge to first label']];
+function customProblem(g) {
+  if (!g || RULER.some(([k]) => !(+g[k] >= 0)) || g.w < 10 || g.h < 10) return 'Each label needs to be at least 10 mm each way.';
+  if (g.cols < 1 || g.rows < 1 || g.cols > 20 || g.rows > 40) return 'Count the labels across and down.';
+  if (g.x + (g.cols - 1) * g.dx + g.w > 210.6 || g.y + (g.rows - 1) * g.dy + g.h > 297.6 || (g.cols > 1 && g.dx < g.w - 0.05) || (g.rows > 1 && g.dy < g.h - 0.05)) return 'That is more than fits on A4. Check the count and the sizes.';
+  return '';
+}
+// Sheets are nearly always even, so the gaps follow from the edges.
+function customBox(changed) {
+  const g = CUSTOM.grid;
+  const note = el('p', { class: 'note bad', hidden: true });
+  const inputs = RULER.map(([k, label]) => field(label + (k === 'cols' || k === 'rows' ? '' : ', mm'), el('input', { type: 'number', step: k === 'cols' || k === 'rows' ? 1 : 0.1, min: 0, value: g[k], oninput: e => {
+    const next = Object.assign({}, g, { [k]: k === 'cols' || k === 'rows' ? Math.round(+e.target.value) : +e.target.value });
+    next.dx = next.cols > 1 ? (210 - 2 * next.x - next.w) / (next.cols - 1) : next.w;
+    next.dy = next.rows > 1 ? (297 - 2 * next.y - next.h) / (next.rows - 1) : next.h;
+    const wrong = customProblem(next);
+    note.hidden = !wrong;
+    note.textContent = wrong;
+    if (!wrong) { Object.assign(g, next); CUSTOM.on = true; changed(); }
+  } }), 'half'));
+  return el('div', { class: 'grid6 ruler', style: 'grid-column:span 6;margin-top:0' }, inputs, el('div', { class: 'f' }, note, el('button', { type: 'button', class: 'plain small', style: 'margin-top:4px', onclick: async () => {
+    const laid = layoutSheets([{ drawing: S.drawing, title: '', line: '', ink: S.style.ink, paper: '#ffffff', copies: 1 }], { sheet: 'custom', custom: g, outlines: true }, fonts());
+    download('label outlines.pdf', await pagesPdf(laid.pages, fonts(), { title: 'Label outlines', logoPixels, drawText }), 'application/pdf');
+  } }, 'Print the outlines on plain paper to check')));
+}
+function sheetGrid(sheet) { return sheet === 'custom' ? CUSTOM.grid : LABELS[sheet] || null; }
+
+function startKeep() {
+  $('keep').addEventListener('click', keepSetUp);
+  $('keep-open').addEventListener('click', () => $('keep-file').click());
+  $('keep-file').addEventListener('change', e => { if (e.target.files[0]) openSetUp(e.target.files[0]); e.target.value = ''; });
+  $('look-keep').addEventListener('change', e => { if (!rememberLook(e.target.checked)) { e.target.checked = false; say($('kept'), 'This browser will not let the page remember things. Keep it as a file instead.'); } });
 }
 
 /* Reading codes that already exist, from photos, screenshots and posters. */
@@ -4582,7 +4713,10 @@ async function startRead() {
 
 /* The page itself: dropping files anywhere, the gauge, and settling in. */
 function takeFiles(list, where) {
-  const files = Array.from(list);
+  const all = Array.from(list);
+  const kept = all.find(f => /\.json$/i.test(f.name));
+  if (kept) openSetUp(kept);
+  const files = all.filter(f => !/\.json$/i.test(f.name));
   const lists = where === 'read' ? [] : files.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
   const rest = files.filter(f => !lists.includes(f));
   if (lists.length) {

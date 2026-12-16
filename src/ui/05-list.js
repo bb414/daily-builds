@@ -1,7 +1,7 @@
 /* A whole list: bring it in, check every row, take away sheets or files. */
 const L = { table: null, map: null, job: null, name: '', show: 'all', sheet: 'L7160', start: 1, sample: true, error: '', readBack: null };
 const LIST_SHEETS = () => Object.keys(LABELS).map(k => [k, 'Labels ' + k + ', ' + LABELS[k].name])
-  .concat([['tags', 'Shelf tags to cut out, 14 a sheet'], ['stickers', 'Square stickers to cut out, 12 a sheet'], ['cards', 'Business cards, 10 a sheet'], ['tent', 'Folded table cards, 2 a sheet'], ['a5', 'A5 signs, 2 a sheet'], ['sign', 'A4 signs, one a page']]);
+  .concat([['custom', 'Labels of another size: measure them'], ['tags', 'Shelf tags to cut out, 14 a sheet'], ['stickers', 'Square stickers to cut out, 12 a sheet'], ['cards', 'Business cards, 10 a sheet'], ['tent', 'Folded table cards, 2 a sheet'], ['a5', 'A5 signs, 2 a sheet'], ['sign', 'A4 signs, one a page']]);
 const TEMPLATE = 'Name,Link,Second line,Copies\r\nPool side noticeboard,https://example.org/wexcombe-lido/join,Scan to book a lane,1\r\nChanging rooms,https://example.org/wexcombe-lido/lost-property,Lost something?,2\r\n';
 
 async function loadList(source, name) {
@@ -71,19 +71,20 @@ function drawListOut() {
         it.problems.map(n => el('span', { class: 'why bad' }, n.say)), it.notes.filter(n => L.show === 'fix' ? !QUIET_NOTES.has(n.id) : true).map(n => el('span', { class: 'why' }, n.say)));
     }), shown.length > 300 ? el('li', {}, '', el('span', { class: 'to' }, 'and ' + (shown.length - 300) + ' more, all included in what you save.')) : null));
   const items = listItems();
-  const first = items.length ? layoutSheets(items, { sheet: L.sheet, start: LABELS[L.sheet] ? L.start : 1 }, fonts()) : null;
+  const first = items.length ? layoutSheets(items, { sheet: L.sheet, start: sheetGrid(L.sheet) ? L.start : 1, custom: CUSTOM.grid }, fonts()) : null;
   const side = el('div', {},
     el('p', { class: 'verdict' }, first ? [el('b', {}, plural(first.pages.length, 'sheet')), ', codes ' + sayMm(first.codeMm) + ' wide, easy to read from ' + sayDistance(easyDistance(first.codeMm, items[0].drawing.modules)) + '.'] : 'Nothing to print yet.'),
     el('label', { class: 'f' }, el('span', {}, 'Print them on'), el('select', { onchange: e => { L.sheet = e.target.value; L.start = 1; drawListOut(); } }, options(LIST_SHEETS(), L.sheet))),
-    first && LABELS[L.sheet] ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Click the first empty label.') : null,
-    first ? el('div', { class: 'page' + (first.pages[0].w > first.pages[0].h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.pages[0], { cells: !!LABELS[L.sheet], label: 'The first sheet' }) }) : null,
+    L.sheet === 'custom' ? customBox(later(() => { L.start = 1; drawListOut(); }, 900)) : null,
+    first && sheetGrid(L.sheet) ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Click the first empty label.') : null,
+    first ? el('div', { class: 'page' + (first.pages[0].w > first.pages[0].h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.pages[0], { cells: !!sheetGrid(L.sheet), label: 'The first sheet' }) }) : null,
     first ? el('div', { class: 'row', style: 'margin-top:0' }, el('button', { type: 'button', class: 'go', onclick: () => saveSheets(first) }, 'Save the sheets'),
       el('button', { type: 'button', class: 'plain', onclick: () => saveEach('svg') }, 'Each code as SVG'), el('button', { type: 'button', class: 'plain', onclick: () => saveEach('png') }, 'Each as PNG')) : null,
     el('p', { class: 'say', style: 'margin-top:14px' }, allRead ? 'Every code has been read back and matches its row.' : L.readBack ? 'One of the codes did not read back. Save them one at a time and check before printing.' : 'Reading every code back to check it…'),
     el('p', { id: 'list-done', class: 'done', role: 'status' }));
   const left = el('div', {}, el('div', { class: 'pick', id: 'list-cols' }, mode, pickers, choose(L.map.mode === 'contact' ? 'Role' : 'Second line', 'line'), choose('Copies', 'copies')), L.map.mode === 'pattern' ? patternBox(t) : null, table, proofBox());
   const page = side.querySelector('.page');
-  if (page && LABELS[L.sheet]) addStartPicker(page, first.pages[0], i => { L.start = i; drawListOut(); });
+  if (page && sheetGrid(L.sheet)) addStartPicker(page, first.pages[0], i => { L.start = i; drawListOut(); });
   const keep = $('list-out').querySelector('.rows');
   const at = keep && keep.scrollTop;
   fill($('list-out'), left, side);

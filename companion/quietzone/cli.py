@@ -4,6 +4,7 @@ Every command ends with 0 if all is well, 1 if there is something to fix and 2
 if it could not run."""
 
 import argparse
+import base64
 import io
 import json
 import math
@@ -189,11 +190,11 @@ def message_from(args):
 def style_from(args):
     style = {k: getattr(args, k) for k in ("ink", "paper", "shape", "corner")}
     if getattr(args, "logo", None):
-        raw = read_file(args.logo)
+        raw = base64.b64decode(args.logo.partition(",")[2]) if args.logo.startswith("data:") else read_file(args.logo)
         try:
-            picture = next(pictures_in(raw, args.logo)).image
+            picture = next(pictures_in(raw, "The logo")).image
         except CannotOpen as e:
-            raise Stop(f"{args.logo}: {e}") from None
+            raise Stop(f"The logo would not open. {e}") from None
         kind = "png" if raw.startswith(b"\x89PNG") else "jpeg" if raw.startswith(b"\xff\xd8") else None
         if not kind:
             raise Stop("A logo needs to be a PNG or a JPEG.")
@@ -382,7 +383,7 @@ def cmd_sheet(args):
 def save_job(args, folder):
     kept = {k: v for k, v in vars(args).items() if k not in ("run", "save_job", "job")}
     kept["list"], kept["out"] = str(Path(args.list).resolve()), str(folder.resolve())
-    if args.logo:
+    if args.logo and not args.logo.startswith("data:"):
         kept["logo"] = str(Path(args.logo).resolve())
     write(args.save_job, json.dumps(kept, indent=2, ensure_ascii=False) + "\n")
     print(f"Saved these choices in {args.save_job}. Next time: python -m quietzone sheet --job {args.save_job}")
@@ -692,7 +693,7 @@ def build_parser():
     p.add_argument("-o", "--out", metavar="FOLDER", help="where to put everything (normally the name of the list, then codes)")
     p.add_argument("--strict", action="store_true", help="stop, and make nothing, if any row has something to fix")
     p.add_argument("--save-job", metavar="FILE", help="save all these choices for next time")
-    p.add_argument("--job", metavar="FILE", help="use choices saved before")
+    p.add_argument("--job", metavar="FILE", help="use choices saved before, here or by the browser app")
 
     p = command("check", cmd_check, "check the codes on photos, scans, posters and PDFs")
     p.add_argument("files", nargs="+", help="files or whole folders")
@@ -736,6 +737,26 @@ def build_parser():
     return parser, sheet
 
 
+def choices_from_app(kept):
+    """The look, sheet and columns from a file the browser app kept, so a sheet
+    designed there can be run from here every week."""
+    style, chosen = kept.get("style") or {}, kept.get("list") or {}
+    out = {k: style[k] for k in ("ink", "paper", "shape", "corner", "logo") if style.get(k)}
+    out.update(mm=kept.get("mm", 40), level=kept.get("level", "M"), keep_tracking=kept.get("clean") is False)
+    sheet, grid = chosen.get("sheet"), kept.get("custom")
+    if sheet == "custom" and grid:
+        out["custom"] = [[grid[a], grid[b]] for a, b in (("w", "h"), ("cols", "rows"), ("x", "y"), ("dx", "dy"))]
+    elif sheet:
+        out["sheet"] = sheet
+    headers, columns = (chosen.get("table") or {}).get("headers") or [], chosen.get("map") or {}
+    wanted = {"link": ("link", "title", "line", "copies"), "pattern": ("title", "line", "copies")}.get(
+        columns.get("mode"), ("title", "line", "copies", "phone", "email", "org"))
+    out.update({k: headers[columns[k]] for k in wanted if 0 <= columns.get(k, -1) < len(headers)})
+    if columns.get("mode") == "pattern":
+        out["pattern"] = columns.get("pattern")
+    return out
+
+
 def read_job(path, known):
     try:
         saved = json.loads(read_file(path))
@@ -743,6 +764,8 @@ def read_job(path, known):
         saved = None
     if not isinstance(saved, dict):
         raise Stop(f"{path} does not hold saved choices.")
+    if saved.get("quietZone") == 1:
+        saved = choices_from_app(saved)
     strange = set(saved) - known
     if strange:
         raise Stop(f"{path} has choices this does not know: {', '.join(sorted(strange))}.")

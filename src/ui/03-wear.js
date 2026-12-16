@@ -61,6 +61,7 @@ function wearChanged() {
 }
 function drawWear() {
   if (K.code === S.code && $('knock-code')) { drawKnocked($('knock-code')); return; }
+  const first = !K.code;
   K.code = S.code;
   K.lost = new Set();
   const fixed = S.payload.rules && S.payload.rules.level;
@@ -93,5 +94,5 @@ function drawWear() {
       fixed ? el('p', { class: 'say', style: 'margin-top:8px' }, 'Payment codes have their strength set by the banks, so there is nothing to choose.')
         : el('div', { class: 'tough', role: 'radiogroup', 'aria-label': 'How tough' }, choices.map(c => el('button', { type: 'button', role: 'radio', 'aria-checked': String(S.level === c.level), onclick: () => { S.level = c.level; S.exact = null; remake(); } },
           el('b', {}, c.name), el('span', {}, c.use), el('span', {}, c.size + ' squares across, easy from ' + sayDistance(c.far)))))));
-  wearChanged();
+  if (first) knockPreset('sticker'); else wearChanged();
 }

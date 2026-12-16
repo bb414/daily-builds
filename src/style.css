@@ -113,7 +113,8 @@ legend{padding:0;font-weight:700;font-size:16px;margin-bottom:6px}
 #logo-pick:hover,.plain:hover{background:rgba(255,255,255,.28)}
 input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .say{font-size:15.5px}
-.quiet{margin-top:20px;font-size:15px;max-width:44ch}
+.quiet{margin-top:16px;font-size:15px;max-width:46ch}
+.quiet .link{font-size:inherit;padding:0;min-height:24px}
 
 /* the tile that came off */
 #loose{position:absolute;z-index:4;left:calc(var(--panel) - var(--u)*.35);top:calc(var(--panel) - var(--u)*2.6);width:44px;height:44px;border:0;background:none;padding:0;transform:translate(-4px,-6px)}

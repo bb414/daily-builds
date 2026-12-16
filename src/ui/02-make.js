@@ -107,6 +107,7 @@ function remake(opts) {
   S.drawing = drawCode(code, S.style);
   layTiles(before, opts && opts.still);
   sayLook();
+  if ($('look-keep').checked) rememberLook(true);
   measureLater();
 }
 let reachRun = 0;
@@ -369,6 +370,8 @@ function startMake() {
   $('logo-file').addEventListener('change', e => { if (e.target.files[0]) setLogo(e.target.files[0]); e.target.value = ''; });
   $('logo-range').addEventListener('input', e => { S.style.logoSize = e.target.value / 100; S.logoSet = true; remake({ still: true }); });
   $('loose').addEventListener('click', () => { S.loose = false; layTiles(null, true); $('kind').focus({ preventScroll: true }); });
+  recallLook();
+  startKeep();
   drawFields();
   drawLook();
   remake({ still: true });

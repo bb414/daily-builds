@@ -1,6 +1,9 @@
 /* The page itself: dropping files anywhere, the gauge, and settling in. */
 function takeFiles(list, where) {
-  const files = Array.from(list);
+  const all = Array.from(list);
+  const kept = all.find(f => /\.json$/i.test(f.name));
+  if (kept) openSetUp(kept);
+  const files = all.filter(f => !/\.json$/i.test(f.name));
   const lists = where === 'read' ? [] : files.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
   const rest = files.filter(f => !lists.includes(f));
   if (lists.length) {

@@ -61,8 +61,11 @@
           <fieldset><legend>Corners</legend><div class="opts" id="corner"></div></fieldset>
           <div class="logo"><button type="button" id="logo-pick">Put a logo in the middle</button><input type="file" id="logo-file" accept="image/*" hidden><span id="logo-say"></span><div id="logo-size" hidden><label for="logo-range">Logo size</label><input type="range" id="logo-range" min="10" max="34" step="1"></div></div>
           <p id="look-say" class="say" aria-live="polite"></p>
+          <label class="f tick"><input type="checkbox" id="look-keep"><span>Start with this look every time, on this device</span></label>
         </div>
       </details>
+      <p class="quiet">Coming back to it? <button type="button" class="link" id="keep">Keep it as a file</button> and drop that on this page next time, or <button type="button" class="link" id="keep-open">open one here</button>.<input type="file" id="keep-file" accept=".json,application/json" hidden aria-label="A file this page kept"></p>
+      <p id="kept" class="done" role="status"></p>
       <p class="quiet">Everything happens on this page. Nothing you type or open is sent anywhere.</p>
     </div>
   </section>

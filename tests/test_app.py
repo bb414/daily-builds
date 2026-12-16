@@ -3,6 +3,7 @@ drops files in, saves things, then opens what was saved.
 
     python -m unittest tests/test_app.py        (needs Playwright and Chromium)
 """
+import contextlib
 import functools
 import http.server
 import io
@@ -19,7 +20,7 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "companion"))
 
-from quietzone import files  # noqa: E402
+from quietzone import cli, files  # noqa: E402
 
 APP = (ROOT / "app" / "index.html").as_uri()
 SAMPLES = ROOT / "samples"
@@ -144,6 +145,8 @@ class AppTest(unittest.TestCase):
 
     def test_knocking_tiles_off_and_choosing_toughness(self):
         page = self.open()
+        page.wait_for_selector("#knock-say >> text=Still reads")
+        page.click("text=Mend it")
         page.wait_for_selector("text=Nothing missing yet")
         page.click("text=Cover a bit")
         page.wait_for_selector("#knock-say >> text=Still reads")
@@ -190,6 +193,45 @@ class AppTest(unittest.TestCase):
         self.assertIn("wexcombe-gala-sample", words)
         self.assertIn("Missing", self.save(page, "text=Save this as a spreadsheet").read_text("utf-8-sig"))
         self.assertEqual(self.trouble, [])
+
+    def test_a_kept_set_up_opens_again_and_runs_the_weekly_command(self):
+        page = self.open()
+        page.click("#look summary")
+        page.click("#swatches button >> nth=2")
+        page.click("#shape button:has-text('Soft')")
+        page.locator("#list-in input[type=file]").set_input_files(str(SAMPLES / "class-registers.xlsx"))
+        page.wait_for_selector("text=4 codes ready from 4 rows")
+        page.locator("#list-out select").last.select_option("custom")
+        page.locator(".ruler input").first.fill("42")
+        page.wait_for_timeout(1200)
+        kept = self.save(page, "#keep")
+        self.assertIn("list and all", page.inner_text("#kept"))
+        fresh = self.open()
+        fresh.set_input_files("#keep-file", str(kept))
+        fresh.wait_for_selector("text=4 codes ready from 4 rows")
+        self.assertEqual(fresh.input_value("#ink"), "#7a1420")
+        self.assertEqual(fresh.locator("#list-out select").last.input_value(), "custom")
+        out = self.tmp / "weekly"
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            code = cli.main(["sheet", str(SAMPLES / "class-registers.xlsx"), "--job", str(kept), "-o", str(out)])
+        self.assertEqual(code, 0, said.getvalue())
+        self.assertEqual(len(texts_in(out / "class-registers.pdf")), 5)
+        self.assertIn("#7a1420", (out / "codes" / "01 Tadpoles.svg").read_text())
+        wrong = self.tmp / "other.json"
+        wrong.write_text("{}")
+        fresh.set_input_files("#keep-file", str(wrong))
+        fresh.wait_for_selector("text=not something this page kept")
+        self.assertEqual(self.trouble, [])
+
+    def test_the_look_is_remembered_when_asked(self):
+        page = self.open()
+        page.click("#look summary")
+        page.click("#swatches button >> nth=3")
+        page.check("#look-keep")
+        page.reload()
+        page.wait_for_selector(".filebar")
+        self.assertEqual(page.input_value("#ink"), "#0d4a3c")
 
     def test_reading_awkward_pictures(self):
         page = self.open()
