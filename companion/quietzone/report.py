@@ -23,6 +23,7 @@ article { display: flex; gap: 20px; padding: 22px 0; border-bottom: 2px solid va
 article img { width: 132px; height: auto; align-self: flex-start; border: 1px solid var(--aqua); }
 article > div { flex: 1; min-width: 0; }
 p { margin: 4px 0; overflow-wrap: anywhere; }
+header p { margin: 4px auto; }
 .says { white-space: pre-wrap; }
 .mark { display: inline-block; padding: 1px 10px; border-radius: 99px; font-size: 0.85rem; font-weight: 600; background: var(--aqua); }
 .wrong .mark { background: var(--red); color: #fff; }

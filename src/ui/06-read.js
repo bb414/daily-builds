@@ -76,26 +76,31 @@ function showPicture(f) {
   const c = el('canvas', { width: f.view.width, height: f.view.height, role: 'img', 'aria-label': f.name + (f.codes.length ? ', with ' + plural(f.codes.length, 'code') + ' outlined' : '') });
   const g = c.getContext('2d');
   g.drawImage(f.view, 0, 0);
+  const wide = Math.max(4, f.view.width / 150);
   const trace = (pts, colour, dash) => {
-    g.strokeStyle = colour;
-    g.lineWidth = Math.max(4, f.view.width / 130);
-    g.setLineDash(dash || []);
     g.lineJoin = 'round';
     g.beginPath();
     pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x * f.k, y * f.k));
     g.closePath();
-    g.stroke();
+    // A white edge, so the outline shows up on a red poster too.
+    for (const [c, w] of [['#fff', wide * 2], [colour, wide]]) { g.strokeStyle = c; g.lineWidth = w; g.setLineDash(c === '#fff' ? [] : dash || []); g.stroke(); }
   };
   f.codes.forEach((code, i) => {
     const mid = [0, 1].map(k => code.outline.reduce((s, p) => s + p[k], 0) / 4);
     trace(code.outline.map(([x, y]) => [mid[0] + (x - mid[0]) * 1.1, mid[1] + (y - mid[1]) * 1.1]), '#d7261e');
     if (f.codes.length > 1) {
-      const [x, y] = code.outline[0];
-      const r = Math.max(15, f.view.width / 34);
-      g.fillStyle = '#d7261e';
-      g.beginPath(); g.arc(x * f.k, y * f.k, r, 0, 7); g.fill();
+      // The number sits just outside the corner, clear of the code itself.
+      const r = Math.max(16, f.view.width / 36);
+      const [cx, cy] = code.outline[0];
+      const away = Math.hypot(cx - mid[0], cy - mid[1]) || 1;
+      const x = Math.max(r, cx * f.k + (cx - mid[0]) / away * r * 1.5);
+      const y = Math.max(r, cy * f.k + (cy - mid[1]) / away * r * 1.5);
+      g.setLineDash([]);
+      g.beginPath(); g.arc(x, y, r, 0, 7);
+      g.strokeStyle = '#fff'; g.lineWidth = wide; g.stroke();
+      g.fillStyle = '#d7261e'; g.fill();
       g.fillStyle = '#fff'; g.font = '700 ' + r * 1.2 + 'px Jost'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(String(i + 1), x * f.k, y * f.k + 1);
+      g.fillText(String(i + 1), x, y + 1);
     }
   });
   for (const n of f.nearly) trace([n.corners[0], n.corners[1], [n.corners[1][0] + n.corners[2][0] - n.corners[0][0], n.corners[1][1] + n.corners[2][1] - n.corners[0][1]], n.corners[2]], '#ffb703', [14, 10]);

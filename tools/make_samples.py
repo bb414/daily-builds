@@ -222,7 +222,7 @@ def gala_poster():
         y = 196 + k * 9
         page.path([("M", 0, y)] + [("L", x, y + 4 * math.sin(x / 17 + k)) for x in range(0, 301, 3)]
                   + [("L", x, y + 3 + 4 * math.sin(x / 17 + k)) for x in range(300, -3, -3)] + [("Z",)], "#ffd65c", 0, 0, 1)
-    for weight, size, words, y in ((700, 62, "Summer gala", 86), (500, 19, "Wexcombe Lido, Saturday 12 June", 116), (500, 19, "Races from 2. Brass band from 4.", 142)):
+    for weight, size, words, y in ((700, 46, "Summer gala", 82), (500, 16, "Wexcombe Lido, Saturday 12 June", 112), (500, 16, "Races from 2. Brass band from 4.", 136)):
         page.text(weight, size, words, 24, y, "#ffffff")
 
     def put(words, x, y, mm):
