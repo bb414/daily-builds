@@ -1,8 +1,8 @@
 # Compass
 
-**Find your bearings.** Compass is an embedded onboarding assistant that already knows an employee's systems, their role, and their first ninety days — mentor, tutor and compliance record in one.
+**Find your bearings.** Compass is an embedded onboarding assistant that already knows an employee's systems, their role, and their first ninety days: mentor, tutor and compliance record in one.
 
-Compass is a Next.js App Router application backed by Supabase. Authentication is invite-only OTP email. Two roles — **supervisor** and **intern** — are enforced by JWT `app_metadata` and Postgres RLS. The application is also used for demo presentations; onboarding content (topics, quiz) is seeded from static TypeScript files until the knowledge backend is wired.
+Compass is a Next.js App Router application backed by Supabase. Authentication is invite-only OTP email. Two roles, **supervisor** and **intern**, are enforced by JWT `app_metadata` and Postgres RLS. The application is also used for demo presentations; onboarding content (topics, quiz) is seeded from static TypeScript files until the knowledge backend is wired.
 
 ---
 
@@ -34,28 +34,28 @@ Requires Node 18 or later.
 
 ## Two roles
 
-Sign-in is a two-step OTP flow: email → six-digit code. The system is invite-only — only provisioned accounts receive a code. Roles are read from the account's JWT `app_metadata`; there is no role chooser at sign-in.
+Sign-in is a two-step OTP flow: email → six-digit code. The system is invite-only: only provisioned accounts receive a code. Roles are read from the account's JWT `app_metadata`; there is no role chooser at sign-in.
 
 ### New starter
 
 The new starter sees three tabs:
 
-**Mentor** — A question-and-answer assistant. Type any question into the sidebar; Compass matches it to the closest onboarding topic and presents the answer as a swipeable card carousel. Each card steps through the answer sentence by sentence, with a progress bar. The final card collapses into detail rows and offers a rephrase button (which swaps in the alternate wording) and a link to the report panel.
+**Mentor**: A question-and-answer assistant. Type any question into the sidebar; Compass matches it to the closest onboarding topic and presents the answer as a swipeable card carousel. Each card steps through the answer sentence by sentence, with a progress bar. The final card collapses into detail rows and offers a rephrase button (which swaps in the alternate wording) and a link to the report panel.
 
-**Tutor** — The quiz view. Days are listed in the left panel and can be dragged to reorder. Each day holds a set of multiple-choice or written questions. Results, scores and acknowledgements are all hardcoded seed data — no scoring logic runs in the browser.
+**Tutor**: The quiz view. Days are listed in the left panel and can be dragged to reorder. Each day holds a set of multiple-choice or written questions. Results, scores and acknowledgements are all hardcoded seed data; no scoring logic runs in the browser.
 
-**Profile** — Identity card, employment details, the proportional programme strip (clicking a segment jumps to that topic in the Mentor tab), gamification progress and connected systems.
+**Profile**: Identity card, employment details, the proportional programme strip (clicking a segment jumps to that topic in the Mentor tab), gamification progress and connected systems.
 
 ### Supervisor
 
 The supervisor sees three tabs:
 
-**Supervisor** — A roster of eight new starters. A search box filters the list. Each card shows a name, role, setup completion percentage and knowledge average. Tapping a card opens a detail view with two sub-tabs:
+**Supervisor**: A roster of eight new starters. A search box filters the list. Each card shows a name, role, setup completion percentage and knowledge average. Tapping a card opens a detail view with two sub-tabs:
 
-- *Checklist* — The starter's setup tasks, grouped waiting → not started → done.
-- *Knowledge* — The full Tutor view for that starter: days on the left, questions on the right. Dragging reorders days; locked days (nothing attempted) cannot be opened.
+- *Checklist*: The starter's setup tasks, grouped waiting → not started → done.
+- *Knowledge*: The full Tutor view for that starter: days on the left, questions on the right. Dragging reorders days; locked days (nothing attempted) cannot be opened.
 
-**Profile** — The supervisor's own identity card and a summary of the roster.
+**Profile**: The supervisor's own identity card and a summary of the roster.
 
 ---
 
@@ -63,8 +63,8 @@ The supervisor sees three tabs:
 
 Each starter in the supervisor roster has two independent scores:
 
-- **Setup completion** — how far through the onboarding checklist they are
-- **Knowledge average** — the mean quiz score across attempted questions
+- **Setup completion**: how far through the onboarding checklist they are
+- **Knowledge average**: the mean quiz score across attempted questions
 
 These two dimensions are deliberately designed to disagree. Daniel Iqbal's card, for example, shows a full setup bar next to a failing knowledge average: his tasks are ticked off but the quiz results are poor. Ella Whitmore has no attempted questions at all, so her days read as locked. This asymmetry is the demo's central point: task completion and genuine understanding are different things, and Compass tracks both.
 
@@ -74,9 +74,9 @@ These two dimensions are deliberately designed to disagree. Daniel Iqbal's card,
 
 The report panel (opened from the closing card in the Mentor tab) offers two output formats:
 
-**Manager summary** — One sheet per six topics. Each sheet has a two-column layout: a 2×3 picture grid on the left (source-system illustrations + answers) and a detail column on the right (where each topic lives in the system, source, any note). The first sheet adds a policy acknowledgements panel. A specification strip runs across the foot of every sheet.
+**Manager summary**: One sheet per six topics. Each sheet has a two-column layout: a 2×3 picture grid on the left (source-system illustrations + answers) and a detail column on the right (where each topic lives in the system, source, any note). The first sheet adds a policy acknowledgements panel. A specification strip runs across the foot of every sheet.
 
-**Compliance evidence pack** — One sheet per four questions. Each cell shows the question, the illustration, the result (pass/fail or percentage for written questions), and the attempt timestamp. The detail column shows the explanation and the acknowledgement sentence.
+**Compliance evidence pack**: One sheet per four questions. Each cell shows the question, the illustration, the result (pass/fail or percentage for written questions), and the attempt timestamp. The detail column shows the explanation and the acknowledgement sentence.
 
 Both formats support A4 (210×297 mm) and US Letter (215.9×279.4 mm). Choosing "Export PDF" calls the browser's native print dialog; choose "Save as PDF" there. Each sheet is drawn 1 mm shorter than its nominal height to prevent sub-pixel rounding from inserting a blank page between sheets.
 
@@ -86,7 +86,7 @@ Illustrations can be toggled off; without them, more items fit per sheet.
 
 ## Data model
 
-All types are declared in [`lib/types.ts`](lib/types.ts). All seed data is in [`lib/data.ts`](lib/data.ts) — two fully worked profiles (Priya Shah, a permanent employee in Platform Engineering, and Marcus Webb, a Restricted-tier QA contractor) each with ten Mentor topics and twenty Tutor questions across five onboarding days.
+All types are declared in [`lib/types.ts`](lib/types.ts). All seed data is in [`lib/data.ts`](lib/data.ts): two fully worked profiles (Priya Shah, a permanent employee in Platform Engineering, and Marcus Webb, a Restricted-tier QA contractor) each with ten Mentor topics and twenty Tutor questions across five onboarding days.
 
 The supervisor roster is in [`lib/supervisorData.ts`](lib/supervisorData.ts).
 
@@ -184,7 +184,7 @@ Once a supervisor is signed in, they use the **Invite new starter** button in th
 
 ### Seeding demonstration data
 
-The `seed-demo` script populates the supervisor dashboards with fake new starters — fifteen in a Development team under one supervisor, fifteen in a Project Management team under a second, and (optionally) fifteen more in a second Project Management team under a third. It is safe to run more than once; it skips any person whose email already exists.
+The `seed-demo` script populates the supervisor dashboards with fake new starters: fifteen in a Development team under one supervisor, fifteen in a Project Management team under a second, and (optionally) fifteen more in a second Project Management team under a third. It is safe to run more than once; it skips any person whose email already exists.
 
 All supervisors must already exist in the database (created via `provision`). Pass their email addresses as flags.
 
@@ -212,13 +212,13 @@ The script:
 1. Confirms all provided supervisors exist, have the `supervisor` role, and belong to the same organisation. Aborts if anything is wrong.
 2. Creates (or reuses) a `Development` and a `Project Management` job role for the organisation.
 3. Creates (or reuses) ten task templates per role describing real onboarding steps.
-4. Creates (or reuses) two to three multiple-choice quizzes per role, attached to the job role so auto-assignment works. The third team reuses the existing Project Management role, templates, and quizzes — no duplicates are created.
+4. Creates (or reuses) two to three multiple-choice quizzes per role, attached to the job role so auto-assignment works. The third team reuses the existing Project Management role, templates, and quizzes, so no duplicates are created.
 5. Creates fifteen fake interns per supervisor (email domain `@demo-seed.internal`). Accounts are email-confirmed immediately; no invitation emails are sent.
 6. Copies tasks from the role templates, marks a randomised proportion done with backdated timestamps.
 7. Assigns the role's quizzes to each starter and simulates a realistic spread of completion states: never started, partially answered, fully graded, and graded with supervisor feedback.
-8. Writes `user_questions` rows so the supervisor heatmap is populated. Each person draws from a department-specific category set — Development starters ask software-engineering questions (repo & Git, CI/CD, local dev environment, code review, deployments, monitoring, secrets, testing, incident response, architecture, security, dependency management, on-call, documentation); Project Management starters ask delivery-management questions (project intake, stakeholder management, risk register, RAID log, sprint ceremonies, delivery metrics, change control, budget tracking, resource planning, status reporting, dependency tracking, retrospectives, governance, escalation paths). Every category in a team's set is guaranteed at least one question across the team; volume is distributed unevenly so the heatmap has a real shape. Each question that names a specific product carries a platform identifier on the row (for example `git`, `docker`, `node`, `npm`, `dependabot`, `confluence`, `jira`, `slack`); questions about process rather than tooling leave the platform column empty.
+8. Writes `user_questions` rows so the supervisor heatmap is populated. Each person draws from a department-specific category set: Development starters ask software-engineering questions (repo & Git, CI/CD, local dev environment, code review, deployments, monitoring, secrets, testing, incident response, architecture, security, dependency management, on-call, documentation); Project Management starters ask delivery-management questions (project intake, stakeholder management, risk register, RAID log, sprint ceremonies, delivery metrics, change control, budget tracking, resource planning, status reporting, dependency tracking, retrospectives, governance, escalation paths). Every category in a team's set is guaranteed at least one question across the team; volume is distributed unevenly so the heatmap has a real shape. Each question that names a specific product carries a platform identifier on the row (for example `git`, `docker`, `node`, `npm`, `dependabot`, `confluence`, `jira`, `slack`); questions about process rather than tooling leave the platform column empty.
 
-**Teardown** — to delete all fake starters (and everything they own) without touching the supervisors or shared quiz/role data:
+**Teardown**: to delete all fake starters (and everything they own) without touching the supervisors or shared quiz/role data:
 
 ```bash
 npm run seed-demo -- \
@@ -227,9 +227,9 @@ npm run seed-demo -- \
   --teardown
 ```
 
-Teardown matches solely on the `@demo-seed.internal` email domain, so it removes every seeded starter regardless of which supervisor owns them — whether you seeded two teams or three, the same command cleans everything up.
+Teardown matches solely on the `@demo-seed.internal` email domain, so it removes every seeded starter regardless of which supervisor owns them. Whether you seeded two teams or three, the same command cleans everything up.
 
-**Refreshing question rows only** — to replace asked-question rows for people who already exist without recreating anyone:
+**Refreshing question rows only**: to replace asked-question rows for people who already exist without recreating anyone:
 
 ```bash
 npm run seed-demo -- \
