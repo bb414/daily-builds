@@ -18,16 +18,15 @@
 
 /* A lido wall: glazed tiles that get deeper as you go down the page. */
 :root{
-  --navy:#062b45; --glaze:#0b2e4a; --white:#f5fcfc; --rope:#d7261e; --ropedark:#a81b15;
+  --navy:#062b45; --white:#f5fcfc; --rope:#d7261e; --ropedark:#a81b15;
   --d1:#93dbda; --d2:#6ccad0; --d3:#4bb3c1; --d4:#11657f; --d5:#083f59;
   --u:20px; --gauge:104px; --panel:min(100vh - 78px,56vw);
-  --shadow:0 2px 0 rgba(6,43,69,.28);
   --lift:3px 5px 0 rgba(6,43,69,.22);
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--d1);color:var(--navy);font:400 17px/1.5 'Albert Sans',system-ui,sans-serif;position:relative;overflow-x:hidden}
-h1,h2,h3,legend,summary,button,select,.jost{font-family:'Jost','Albert Sans',system-ui,sans-serif}
+h1,h2,h3,legend,summary,button,select{font-family:'Jost','Albert Sans',system-ui,sans-serif}
 h2{font-size:clamp(34px,4.4vw,58px);line-height:1.02;font-weight:700;margin:0;letter-spacing:-.012em;text-wrap:balance}
 h3{font-size:22px;line-height:1.2;font-weight:700;margin:0}
 p{margin:0}
@@ -35,7 +34,9 @@ a{color:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
-:focus-visible{outline:3px solid var(--rope);outline-offset:2px}
+:focus-visible{outline:3px solid var(--ring,var(--navy));outline-offset:2px}
+#list,#read,footer{--ring:#fff}
+.slab,#gauge{--ring:var(--navy)}
 
 /* the grout, laid over every depth and lined up with the code's own squares */
 #wall{position:absolute;inset:0;pointer-events:none;z-index:1;mix-blend-mode:soft-light;
@@ -62,7 +63,8 @@ main,footer{position:relative}
 
 /* ---- make ---- */
 #make{display:grid;grid-template-columns:var(--panel) minmax(0,1fr);padding:0;min-height:100vh;align-items:start}
-#panel{width:var(--panel);height:var(--panel);background:var(--white);box-shadow:5px 6px 0 rgba(6,43,69,.24);z-index:3}
+#wallside{position:sticky;top:0;width:var(--panel);z-index:3}
+#panel{position:relative;width:var(--panel);height:var(--panel);background:var(--white);box-shadow:5px 6px 0 rgba(6,43,69,.24)}
 #mosaic{display:block;width:100%;height:100%;transition:opacity .2s ease-out}
 #panel.stale #mosaic{opacity:.28}
 #stale{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(84%,330px);text-align:center;font:700 23px/1.25 'Jost',sans-serif;padding:20px 24px;background:var(--navy);color:var(--white)}
@@ -135,17 +137,21 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 #loose:hover span{transform:rotate(8deg)}
 #loose-say{position:absolute;z-index:4;right:calc(100% - var(--panel) + var(--u)*5 + 10px);top:calc(var(--panel) + 22px);font-size:15.5px;white-space:nowrap}
 #loose[hidden]+#loose-say{display:none}
+#mini{display:none}
+#print.stale #print-view,#print.stale #print-opts .go{opacity:.4}
+.pager{display:flex;align-items:center;gap:14px;margin:0 0 18px;font:500 17px 'Jost',sans-serif}
+.pager button:disabled{opacity:.4;cursor:default}
 
 /* ---- walk away ---- */
 .switch{display:inline-flex;flex-wrap:wrap;border:2px solid var(--navy);border-radius:3px;background:var(--white);overflow:hidden}
 .switch button{border:0;background:transparent;padding:9px 18px;min-height:46px;font-weight:700;font-size:17px;border-left:2px solid var(--navy)}
 .switch button:first-child{border-left:0}
 .switch button[aria-checked=true]{background:var(--navy);color:var(--white)}
-#ruler{margin-top:30px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 18px;padding-bottom:30px;border-bottom:6px solid var(--navy);position:relative;
-  background:repeating-linear-gradient(90deg,var(--navy) 0 2px,transparent 2px calc(100%/30)) left bottom/100% 12px no-repeat}
-.shot{margin:0;display:flex;flex-direction:column;justify-content:flex-end}
+#ruler{margin-top:30px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 18px;padding-bottom:26px;border-bottom:6px solid var(--navy)}
+.shot{position:relative;margin:0;display:flex;flex-direction:column;justify-content:flex-end}
 .shot canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;background:#8aa;display:block;box-shadow:var(--lift)}
 .shot figcaption{font:700 30px/1 'Jost',sans-serif;margin-top:14px;letter-spacing:-.02em}
+.shot::after{content:'';position:absolute;left:0;bottom:-26px;width:4px;height:16px;background:var(--navy)}
 .shot figcaption small{display:block;font:600 15px/1.3 'Albert Sans',sans-serif;letter-spacing:0;margin-top:5px}
 .shot.lost figcaption small{color:#8e120c}
 .shot.lost canvas{opacity:.72}
@@ -153,6 +159,8 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 #knock{margin-top:52px;display:grid;grid-template-columns:minmax(260px,400px) minmax(0,1fr);gap:40px;padding:28px 32px 30px}
 #knock:empty{display:none}
 #knock-code{width:100%;aspect-ratio:1;display:block;cursor:crosshair;touch-action:pan-y;outline:2px solid var(--navy)}
+
+.knocks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 #knock.dead #knock-code{outline:4px solid var(--rope)}
 #knock-say{margin-top:8px;font-size:17px;min-height:4.4em;max-width:52ch}
 #knock-say b{font:700 25px/1.25 'Jost',sans-serif;display:block}
@@ -176,6 +184,9 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .grid6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:18px}
 .ruler{margin-top:0}
 #list-out .ruler{margin-top:14px}
+#list-out .row{gap:10px}
+#list-out .go{padding:10px 17px}
+#list-out .row .plain{padding:8px 12px}
 .go{border:0;border-radius:3px;background:var(--rope);color:#fff;font-weight:700;font-size:20px;min-height:54px;padding:10px 24px;box-shadow:var(--lift);transition:background-color .15s ease-out}
 .go:disabled{background:#5c7f8c;cursor:default}
 .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:20px}
@@ -203,7 +214,7 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .columns summary{font-weight:500;font-size:17.5px;line-height:1.4;padding:8px 0}
 .columns summary span{flex:1}
 .columns summary u{text-underline-offset:3px;font-weight:700}
-.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin:8px 0 6px}
+.pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:8px 0 6px}
 .pick label{font-weight:600;font-size:15px}
 .pick label:first-child{grid-column:1/-1}
 .pick select{margin-top:4px;min-height:44px;padding:8px}
@@ -281,9 +292,16 @@ footer>*{position:relative;z-index:2}
   #float{top:0;width:34px;height:7px;border-radius:0 0 5px 5px;box-shadow:none}
   #make{grid-template-columns:minmax(0,1fr)}
   #panel{box-shadow:0 5px 0 rgba(6,43,69,.24)}
-  #beside{padding:30px 18px 44px;max-width:none}
-  #loose{left:calc(100vw - 62px);top:calc(100vw + 4px)}
-  #loose-say{display:none}
+  #beside{padding:56px 18px 44px;max-width:none}
+  #wallside{position:static}
+  #loose{left:calc(100vw - 58px);top:calc(100vw + 10px)}
+  #loose-say{right:60px;top:calc(100vw + 20px);font-size:15px}
+  #mini{display:block;position:sticky;top:8px;z-index:5;width:76px;height:76px;justify-self:end;margin-bottom:-90px;box-shadow:var(--lift)}
+  .pair{flex-direction:column;gap:8px}
+  .shot::after{display:none}
+  .plain.small,.tally .switch button{min-height:44px}
+  .link{min-height:44px}
+  .quiet .link{min-height:44px;padding:8px 0}
   .depth{padding:56px 18px 64px}
   #make.depth{padding:0}
   .head p{font-size:17px}
@@ -304,7 +322,6 @@ footer>*{position:relative;z-index:2}
   .tough button{grid-template-columns:84px minmax(0,1fr)}
   footer{grid-template-columns:minmax(0,1fr);gap:16px;padding:32px 18px 98px}
   .rows{max-height:none}
-  .pick{grid-template-columns:repeat(2,minmax(0,1fr))}
   .code{padding:16px}
   .code dl{grid-template-columns:minmax(0,1fr);gap:0}
   .code dd{margin-bottom:7px}
@@ -324,7 +341,7 @@ footer>*{position:relative;z-index:2}
 <nav id="gauge" aria-label="Parts of the job">
   <i id="float" aria-hidden="true"></i>
   <a href="#make">Make one</a>
-  <a href="#test">Walk away</a>
+  <a href="#test">Will it scan?</a>
   <a href="#print">Print it</a>
   <a href="#list">Do a list</a>
   <a href="#read">Read one</a>
@@ -332,6 +349,7 @@ footer>*{position:relative;z-index:2}
 
 <main>
   <section id="make" class="depth" aria-labelledby="name">
+    <div id="wallside">
     <div id="panel">
       <canvas id="mosaic" role="img" aria-label="The QR code, laid in tiles"></canvas>
       <p id="stale" hidden>The last one that worked. See the note in red.</p>
@@ -339,6 +357,7 @@ footer>*{position:relative;z-index:2}
     </div>
     <button id="loose" type="button"><span></span></button>
     <p id="loose-say">One came off. It still scans.</p>
+    </div>
     <div id="beside">
       <header>
         <h1 id="name">Quiet zone</h1>
@@ -351,7 +370,7 @@ footer>*{position:relative;z-index:2}
         <div id="say-notes" aria-live="polite"></div>
       </form>
       <div id="reach">
-        <p><b id="far">1.4 m</b><span id="far-say">is how far away a phone can be</span></p>
+        <p><b id="far">1.3 m</b><span id="far-say">is how far away a phone can be</span></p>
         <div class="mm"><label for="mm">printed</label><span class="stepper"><button type="button" id="mm-less" aria-label="Smaller">−</button><input id="mm" type="number" inputmode="numeric" min="8" max="2000" value="40"><button type="button" id="mm-more" aria-label="Bigger">+</button></span><span>mm wide</span></div>
       </div>
       <div id="save" role="group" aria-label="Save this code">
@@ -364,6 +383,7 @@ footer>*{position:relative;z-index:2}
       <details id="look">
         <summary>Colours, shape and logo</summary>
         <div class="look">
+          <div id="mini" aria-hidden="true"></div>
           <div class="pair"><label>Dark part <input type="color" id="ink" value="#0b2e4a"></label><label>Background <input type="color" id="paper" value="#ffffff"></label></div>
           <div id="swatches" role="group" aria-label="Ready-made colours"></div>
           <fieldset><legend>Squares</legend><div class="opts" id="shape"></div></fieldset>
@@ -431,7 +451,6 @@ footer>*{position:relative;z-index:2}
 
 const LEVELS = ['L', 'M', 'Q', 'H'];
 const LEVEL_BITS = { L: 1, M: 0, Q: 3, H: 2 };
-const LEVEL_FROM_BITS = { 1: 'L', 0: 'M', 3: 'Q', 2: 'H' };
 const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 
 // Repair codewords in each block, then the number of blocks, by version.
@@ -2478,17 +2497,6 @@ function readingLimit(print, how, want) {
   }
   return reads < 0 ? null : steps[reads];
 }
-// A plain print from the grid alone, for tests and for batch checks.
-function plainPrint(code, quiet, scale) {
-  const q = quiet == null ? 4 : quiet;
-  const s = scale || 6;
-  const n = code.size + 2 * q;
-  const px = new Uint8Array(n * n * s * s).fill(255);
-  for (let y = 0; y < code.size; y++) for (let x = 0; x < code.size; x++) if (code.grid[y][x]) {
-    for (let j = 0; j < s; j++) px.fill(0, ((y + q) * s + j) * n * s + (x + q) * s, ((y + q) * s + j) * n * s + (x + q + 1) * s);
-  }
-  return { w: n * s, h: n * s, px, modules: n };
-}
 
 /* ------------------------------------------------------------------
    Judging a code that already exists: is the margin clear, is there
@@ -2573,7 +2581,8 @@ function judgeCode(r, m, opts) {
     if (cut) add('note', 'margin-cut', 'The picture stops too close to the code to see its margin ' + list + '. Leave at least four squares of blank space there.');
     else add(worst < 1.5 ? 'fix' : 'note', 'margin', 'There is ' + (worst < 0.5 ? 'no' : 'only about ' + worst + (worst === 1 ? ' square' : ' squares') + ' of') + ' blank margin ' + list + '. There should be four squares. Some phones will not see the code at all.');
   }
-  if (m.gap < 0.2) add('fix', 'contrast', 'The dark and light parts are very alike in this picture. In print, use a darker ink or a lighter background.');
+  if (m.gap < 0.4 && Math.max(m.dark, m.light) < 130) add('note', 'dark', 'The photo is dark, so there is no telling how strong the print is. The notice itself may be fine.');
+  else if (m.gap < 0.2) add('fix', 'contrast', 'The dark and light parts are very alike in this picture. In print, use a darker ink or a lighter background.');
   else if (m.gap < 0.4) add('note', 'contrast', 'The contrast is on the weak side, so it may fail in dim light.');
   if (r.flipped) add('note', 'flipped', 'It is light on dark. Most phones manage, but some scanners do not.');
   if (r.mirrored) add('fix', 'mirrored', 'It is back to front. It may be a photo of the back of a window sticker, or a transfer printed the wrong way round.');
@@ -2589,7 +2598,8 @@ function judgeCode(r, m, opts) {
   }
   return out;
 }
-function sayDistance(mm) { return mm < 995 ? Math.round(mm / 10) + ' cm' : (Math.round(mm / 100) / 10).toFixed(1).replace('.0', '') + ' m'; }
+// Always rounded down, so a distance is never promised that is not there.
+function sayDistance(mm) { return mm < 1000 ? Math.floor(mm / 10 + 1e-6) + ' cm' : (Math.floor(mm / 100 + 1e-6) / 10).toFixed(1).replace('.0', '') + ' m'; }
 function sayMm(mm) { return mm >= 1000 ? (mm / 1000).toFixed(2).replace(/0$/, '') + ' m' : (mm < 10 ? Math.round(mm * 10) / 10 : Math.round(mm)) + ' mm'; }
 
 /* ------------------------------------------------------------------
@@ -2809,65 +2819,73 @@ function fitText(font, text, box, start, smallest, maxLines) {
   return { size: smallest, lines: [t.trim() + '…'], cut: true };
 }
 
+const tall = fit => (fit ? fit.lines.length * fit.size * 1.16 : 0);
+// Fits one item's words, and says how much room that leaves its code.
+// caps holds the largest letters the rest of the sheet can manage.
+function fitWords(item, box, fonts, most, caps) {
+  const pad = Math.min(most, box.w * 0.07, box.h * 0.1);
+  const inner = { x: box.x + pad, y: box.y + pad, w: box.w - pad * 2, h: box.h - pad * 2 };
+  const title = (item.title || '').trim();
+  const line = (item.line || '').trim();
+  const cap = caps || { title: Infinity, line: Infinity };
+  if (box.w / box.h > 1.3 && (title || line)) {
+    const side = Math.min(inner.h, inner.w * 0.56);
+    const gap = Math.max(1, side * 0.02);
+    const w = inner.w - side - gap;
+    const a = title ? fitText(fonts[700], title, { w, h: inner.h * (line ? 0.62 : 0.94) }, Math.min(inner.h * 0.3, 12, cap.title), 1.7, 3) : null;
+    const b = line ? fitText(fonts[500], line, { w, h: (inner.h - tall(a)) * 0.94 }, Math.min(a ? a.size * 0.72 : 6, 7, cap.line), 1.5, 4) : null;
+    return { inner, wide: true, a, b, side, left: inner.x + side + gap, w };
+  }
+  const head = inner.h * (line ? 0.2 : 0.22);
+  const foot = inner.h * (title ? 0.11 : 0.18);
+  const a = title ? fitText(fonts[700], title, { w: inner.w, h: head }, Math.min(head * 0.8, inner.w * 0.16, cap.title), 1.8, 3) : null;
+  const b = line ? fitText(fonts[500], line, { w: inner.w, h: foot }, Math.min(foot * 0.6, inner.w * 0.075, cap.line), 1.6, 3) : null;
+  return { inner, wide: false, a, b, side: Math.min(inner.w, inner.h - tall(a) - tall(b)), left: inner.x, w: inner.w };
+}
+// Labels side by side look wrong in different sizes of type, so a sheet uses
+// the size that four in five of its names can manage. Longer ones shrink.
+function wordCaps(items, box, fonts, pad) {
+  const caps = { title: Infinity, line: Infinity };
+  for (const [part, key] of [['a', 'title'], ['b', 'line']]) {
+    const sizes = items.map(it => fitWords(it, box, fonts, pad, caps)[part]).filter(Boolean).map(f => f.size).sort((x, y) => x - y);
+    if (sizes.length) caps[key] = sizes[Math.floor((sizes.length - 1) * 0.2)];
+  }
+  return caps;
+}
+
 /* One code and its words inside a box. Returns marks in mm. */
 function layoutPiece(item, box, fonts, opts) {
   const o = Object.assign({ pad: 3 }, opts || {});
   const marks = [];
-  const pad = Math.min(o.pad, box.w * 0.07, box.h * 0.1);
-  const inner = { x: box.x + pad, y: box.y + pad, w: box.w - pad * 2, h: box.h - pad * 2 };
-  const title = (item.title || '').trim();
-  const line = (item.line || '').trim();
-  const words = title || line;
-  const wide = box.w / box.h > 1.3;
-  const d = item.drawing;
   // The drawing already carries its blank margin, so it can sit hard against
   // the words or the edge and still scan.
-  const turned = !!o.turned;
   const put = (m) => {
-    if (!turned) { marks.push(m); return; }
-    const cx = 2 * box.x + box.w;
-    const cy = 2 * box.y + box.h;
-    marks.push(Object.assign({}, m, { turned: true, x: cx - m.x, y: cy - m.y }));
+    if (o.turned) marks.push(Object.assign({}, m, { turned: true, x: 2 * box.x + box.w - m.x, y: 2 * box.y + box.h - m.y }));
+    else marks.push(m);
   };
-  const write = (fit, font, x, top, width, centre) => {
-    fit.lines.forEach((t, i) => {
-      const tw = fonts[font].measure(t, fit.size);
-      put({ type: 'text', font, size: fit.size, text: t, x: centre ? x + (width - tw) / 2 : x, y: top + fit.size * (0.86 + i * 1.16), fill: item.ink, width: tw });
-    });
-  };
-  let side;
-  if (wide && words) {
-    side = Math.min(inner.h, inner.w * 0.56);
-    const cy = inner.y + (inner.h - side) / 2;
-    put({ type: 'code', drawing: d, x: inner.x, y: cy, side });
-    const gap = Math.max(1, side * 0.02);
-    const tx = inner.x + side + gap;
-    const tw = inner.x + inner.w - tx;
-    const a = title ? fitText(fonts[700], title, { w: tw, h: inner.h * (line ? 0.62 : 0.94) }, Math.min(inner.h * 0.3, 12), 1.7, 3) : null;
-    const left = inner.h - (a ? a.lines.length * a.size * 1.16 : 0);
-    const b = line ? fitText(fonts[500], line, { w: tw, h: left * 0.94 }, Math.min(a ? a.size * 0.72 : 6, 7), 1.5, 4) : null;
-    const total = (a ? a.lines.length * a.size * 1.16 : 0) + (b ? b.lines.length * b.size * 1.16 + b.size * 0.35 : 0);
-    let top = inner.y + (inner.h - total) / 2;
-    if (a) { write(a, 700, tx, top, tw, false); top += a.lines.length * a.size * 1.16; }
-    if (b) write(b, 500, tx, top + b.size * 0.35, tw, false);
+  const f = fitWords(item, box, fonts, o.pad, o.caps);
+  const write = (fit, font, top) => fit.lines.forEach((t, i) => {
+    const tw = fonts[font].measure(t, fit.size);
+    put({ type: 'text', font, size: fit.size, text: t, x: f.wide ? f.left : f.left + (f.w - tw) / 2, y: top + fit.size * (0.86 + i * 1.16), fill: item.ink, width: tw });
+  });
+  const { inner, a, b, side } = f;
+  if (f.wide) {
+    put({ type: 'code', drawing: item.drawing, x: inner.x, y: inner.y + (inner.h - side) / 2, side });
+    const top = inner.y + (inner.h - tall(a) - (b ? tall(b) + b.size * 0.35 : 0)) / 2;
+    if (a) write(a, 700, top);
+    if (b) write(b, 500, top + tall(a) + b.size * 0.35);
   } else {
-    const headRoom = title ? inner.h * (line ? 0.2 : 0.22) : 0;
-    const footRoom = line ? inner.h * (title ? 0.11 : 0.18) : 0;
-    side = Math.min(inner.w, inner.h - headRoom - footRoom);
-    const a = title ? fitText(fonts[700], title, { w: inner.w, h: headRoom }, Math.min(headRoom * 0.8, inner.w * 0.16), 1.8, 3) : null;
-    const b = line ? fitText(fonts[500], line, { w: inner.w, h: footRoom }, Math.min(footRoom * 0.6, inner.w * 0.075), 1.6, 3) : null;
-    const ah = a ? a.lines.length * a.size * 1.16 : 0;
-    const bh = b ? b.lines.length * b.size * 1.16 : 0;
-    let top = inner.y + (inner.h - ah - side - bh) / 2;
-    if (a) write(a, 700, inner.x, top, inner.w, true);
-    put({ type: 'code', drawing: d, x: inner.x + (inner.w - side) / 2, y: top + ah, side });
-    if (b) write(b, 500, inner.x, top + ah + side, inner.w, true);
+    const top = inner.y + (inner.h - tall(a) - side - tall(b)) / 2;
+    if (a) write(a, 700, top);
+    put({ type: 'code', drawing: item.drawing, x: inner.x + (inner.w - side) / 2, y: top + tall(a), side });
+    if (b) write(b, 500, top + tall(a) + side);
   }
-  return { marks, codeMm: side / d.span * d.modules };
+  return { marks, codeMm: side / item.drawing.span * item.drawing.modules };
 }
 
 /* Lays items out over as many pages as they need. Each item: { drawing,
-   title, line, ink, paper, copies }. start skips labels already used. */
+   title, line, ink, paper, copies }. start skips labels already used, and all
+   is the whole list, when items is only the part of it to be shown. */
 function layoutSheets(items, job, fonts) {
   const label = LABELS[job.sheet];
   const custom = job.sheet === 'custom' ? job.custom : null;
@@ -2894,6 +2912,8 @@ function layoutSheets(items, job, fonts) {
   let page = null;
   let at = Math.min(cells.length - 1, Math.max(0, (job.start || 1) - 1));
   let smallest = Infinity;
+  const pad = piece && piece.full ? 16 : piece && piece.fold ? 5 : 3;
+  const caps = wordCaps(job.all || items, { x: 0, y: 0, w: shape.w, h: piece && piece.fold ? shape.h / 2 : shape.h }, fonts, pad);
   const queue = [];
   for (const it of items) for (let k = 0; k < (it.copies || 1); k++) queue.push(it);
   for (const it of queue) {
@@ -2907,14 +2927,14 @@ function layoutSheets(items, job, fonts) {
     if (piece && piece.fold) {
       const half = { x: cell.x, y: cell.y + cell.h / 2, w: cell.w, h: cell.h / 2 };
       const other = { x: cell.x, y: cell.y, w: cell.w, h: cell.h / 2 };
-      const a = layoutPiece(it, half, fonts, { pad: 5 });
-      page.marks.push(...a.marks, ...layoutPiece(it, other, fonts, { pad: 5, turned: true }).marks);
+      const a = layoutPiece(it, half, fonts, { pad, caps });
+      page.marks.push(...a.marks, ...layoutPiece(it, other, fonts, { pad, caps, turned: true }).marks);
       page.marks.push({ type: 'line', x1: cell.x, y1: cell.y + cell.h / 2, x2: cell.x + cell.w, y2: cell.y + cell.h / 2, dash: true });
       smallest = Math.min(smallest, a.codeMm);
     } else {
       // A label sheet keeps its own white, so light words would vanish on it.
       const words = grid && it.paper && it.paper !== 'none' && lightOf(it.ink) > lightOf(it.paper) ? it.paper : it.ink;
-      const a = layoutPiece(Object.assign({}, it, { ink: words }), cell, fonts, { pad: piece && piece.full ? 16 : 3 });
+      const a = layoutPiece(Object.assign({}, it, { ink: words }), cell, fonts, { pad, caps });
       page.marks.push(...a.marks);
       smallest = Math.min(smallest, a.codeMm);
     }
@@ -3232,6 +3252,10 @@ async function readTable(source, name) {
   // Excel leaves blank rows out of the file, so count the gaps instead.
   const blank = sheet == null ? rows.length - numbered.length : numbered.length && numbered[numbered.length - 1].line - numbered[0].line + 1 - numbered.length;
   if (!numbered.length) throw new Error('There is nothing in ' + (name ? '“' + name + '”' : 'that list') + ' to read.');
+  // A total at the bottom is not something to make a code for.
+  const sums = [];
+  while (numbered.length > 2 && numbered[numbered.length - 1].r.some(c => /^((grand|sub)[ -]?)?totals?:?$/i.test(flat(c)))) sums.push(numbered.pop());
+  if (sums.length) notes.push('Passed over the total at the bottom.');
   // Titles above the real headings have fewer cells than the rows below.
   const width = r => r.filter(c => flat(c)).length;
   const typical = numbered.map(x => width(x.r)).sort((a, b) => a - b)[numbered.length >> 1];
@@ -3294,8 +3318,13 @@ function guessColumns(table) {
   out.phone = find(HEADINGS.phone, used());
   if (out.phone >= 0 && share(out.phone, c => c.replace(/\D/g, '').length >= 7) < 0.4) out.phone = -1;
   out.copies = headers.findIndex((h, i) => !used().includes(i) && HEADINGS.copies.test(h.trim()) && share(i, c => /^(\d+(\.0+)?)?$/.test(c)) >= 0.5);
-  out.org = find(HEADINGS.org, used());
-  out.title = find(HEADINGS.title, used());
+  // Contact cards have a person and an organisation. Anything else has one
+  // name, which may well be a society, so words are preferred to numbers.
+  const people = out.link < 0 && (out.phone >= 0 || out.email >= 0);
+  if (people) out.org = find(HEADINGS.org, used());
+  const named = headers.map((h, i) => i).filter(i => !used().includes(i) && (HEADINGS.title.test(headers[i].trim()) || (!people && HEADINGS.org.test(headers[i].trim()))));
+  out.title = named.find(i => share(i, c => /\p{L}/u.test(c)) >= 0.5);
+  if (out.title == null) out.title = named.length ? named[0] : -1;
   if (out.title < 0) out.title = headers.findIndex((h, i) => !used().includes(i) && share(i, c => /[a-z]/i.test(c) && !looksLikeLink(c)) > 0.6);
   if (out.title < 0) out.title = headers.findIndex((h, i) => !used().includes(i));
   out.line = find(HEADINGS.line, used());
@@ -3320,7 +3349,7 @@ function fillPattern(pattern, headers, cells) {
   return { text, missing, unknown };
 }
 function safeName(s, fallback) {
-  const t = s.normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 60).trim();
+  const t = s.normalize('NFC').replace(/[^\p{L}\p{N} ._'\u2019&+()-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 60).trim();
   return t || fallback;
 }
 
@@ -3491,12 +3520,13 @@ const JOBS = {
   }
 };
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { LEVELS, LEVEL_BITS, LEVEL_FROM_BITS, ALNUM, ECC_PER_BLOCK, ECC_BLOCKS, GF_EXP, GF_LOG, gfMul, GENERATORS, rsGenerator, rsRemainder, rawModules, totalCodewords, dataCodewords, alignmentCentres, utf8, countBits, segmentText, segmentLength, segmentBits, writeBits, segmentsToBits, blankGrid, FUNCTION_CACHE, functionModules, PATH_CACHE, dataPath, maskBit, formatWord, versionWord, formatPlaces, drawFurniture, drawFormat, penalty, blockLayout, interleave, gridFromCodewords, gridFromData, makeCode, greyFromRgba, shrink, enlarge, sampleGrey, inverted, localThreshold, globalThreshold, ratioOk, crossRuns, findCorners, noteCorner, cornerShape, pickTriples, pickNeighbours, squareOnes, solve, fitPerspective, project, unitAlong, findAlignment, sampleGrid, decideGrid, rsRepair, gfSolve, bitCount, readFormat, furnitureAgrees, ECI_NAMES, decodeBytes, readBits, decodeGrid, transpose, timingScore, tryTriple, tryVersion, refine, invert, outline, inside, settle, scanOnce, inReadingOrder, readPicture, MONTHS, KINDS, MIDDLEMEN, TRACKERS, tidyText, unwrapLink, withoutTrackers, decodeURIComponentSafe, looksLikeLink, bareLink, inspectLink, wifiEscape, buildWifi, phoneNumber, phoneNote, cardEscape, buildContact, stamp, nextDay, buildEvent, buildMessage, buildEmail, buildPhone, ibanOk, czechIban, amountOf, plainCapitals, crc16, tlv, buildPay, plainName, buildPayload, unfoldFields, splitEscaped, readStamp, readTlv, explain, splitRaw, codeFor, PLAIN_STYLE, traceCells, loopPath, roundRect, logoPatch, inPatch, drawCode, fitInside, short, pathData, escapeXml, codeSvg, damageOf, patchModules, bestLogoShare, rgbOf, reflectance, lightOf, judgeColours, PHONE_PIXELS, EASY_PIXELS, easyDistance, sizeForDistance, seeded, blurImage, CONDITIONS, photograph, canRead, LADDER, readingLimit, plainPrint, measureCode, areaOf, SIDE_NAMES, judgeCode, sayDistance, sayMm, bytesOf, joinBytes, readFont, MM, pdfNumber, pdfColour, PdfWriter, squash, LABELS, PIECES, fitText, layoutPiece, layoutSheets, cutMarks, pageSvg, pagesPdf, CRC_TABLE, crc32, makeZip, openZip, decodeText, guessSeparator, splitRow, parseDelimited, readWorkbook, LINK_HEADING, isLinked, cellFormats, shownNumber, readTable, writeCsv, HEADINGS, guessColumns, fillPattern, safeName, buildList, QUIET_NOTES, listIndex, nearMiss, editDistance, compareProof, JOBS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { LEVELS, LEVEL_BITS, ALNUM, ECC_PER_BLOCK, ECC_BLOCKS, GF_EXP, GF_LOG, gfMul, GENERATORS, rsGenerator, rsRemainder, rawModules, totalCodewords, dataCodewords, alignmentCentres, utf8, countBits, segmentText, segmentLength, segmentBits, writeBits, segmentsToBits, blankGrid, FUNCTION_CACHE, functionModules, PATH_CACHE, dataPath, maskBit, formatWord, versionWord, formatPlaces, drawFurniture, drawFormat, penalty, blockLayout, interleave, gridFromCodewords, gridFromData, makeCode, greyFromRgba, shrink, enlarge, sampleGrey, inverted, localThreshold, globalThreshold, ratioOk, crossRuns, findCorners, noteCorner, cornerShape, pickTriples, pickNeighbours, squareOnes, solve, fitPerspective, project, unitAlong, findAlignment, sampleGrid, decideGrid, rsRepair, gfSolve, bitCount, readFormat, furnitureAgrees, ECI_NAMES, decodeBytes, readBits, decodeGrid, transpose, timingScore, tryTriple, tryVersion, refine, invert, outline, inside, settle, scanOnce, inReadingOrder, readPicture, MONTHS, KINDS, MIDDLEMEN, TRACKERS, tidyText, unwrapLink, withoutTrackers, decodeURIComponentSafe, looksLikeLink, bareLink, inspectLink, wifiEscape, buildWifi, phoneNumber, phoneNote, cardEscape, buildContact, stamp, nextDay, buildEvent, buildMessage, buildEmail, buildPhone, ibanOk, czechIban, amountOf, plainCapitals, crc16, tlv, buildPay, plainName, buildPayload, unfoldFields, splitEscaped, readStamp, readTlv, explain, splitRaw, codeFor, PLAIN_STYLE, traceCells, loopPath, roundRect, logoPatch, inPatch, drawCode, fitInside, short, pathData, escapeXml, codeSvg, damageOf, patchModules, bestLogoShare, rgbOf, reflectance, lightOf, judgeColours, PHONE_PIXELS, EASY_PIXELS, easyDistance, sizeForDistance, seeded, blurImage, CONDITIONS, photograph, canRead, LADDER, readingLimit, measureCode, areaOf, SIDE_NAMES, judgeCode, sayDistance, sayMm, bytesOf, joinBytes, readFont, MM, pdfNumber, pdfColour, PdfWriter, squash, LABELS, PIECES, fitText, fitWords, wordCaps, layoutPiece, layoutSheets, cutMarks, pageSvg, pagesPdf, CRC_TABLE, crc32, makeZip, openZip, decodeText, guessSeparator, splitRow, parseDelimited, readWorkbook, LINK_HEADING, isLinked, cellFormats, shownNumber, readTable, writeCsv, HEADINGS, guessColumns, fillPattern, safeName, buildList, QUIET_NOTES, listIndex, nearMiss, editDistance, compareProof, JOBS };
 /* MODEL END */
 </script>
 <script>
 /* Small helpers, the background worker, and everything that saves a file. */
 const $ = id => document.getElementById(id);
+const TOUCH = matchMedia('(hover: none)').matches;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function el(tag, props, ...kids) {
@@ -3727,7 +3757,7 @@ const KIND_WORDS = {
 const FORMS = {
   link: [['url', 'The address', { type: 'text', inputmode: 'url', placeholder: 'https://', spellcheck: 'false' }]],
   wifi: [['ssid', 'Network name', { type: 'text', spellcheck: 'false' }, 'half'], ['password', 'Password', { type: 'text', spellcheck: 'false' }, 'half'],
-    ['security', 'Protection', [['WPA', 'WPA, WPA2 or WPA3'], ['nopass', 'No password'], ['WEP', 'WEP (old routers)']], 'half'], ['hidden', 'It is a hidden network', 'tick', 'half']],
+    ['security', 'Protection', [['WPA', 'WPA (most)'], ['nopass', 'No password'], ['WEP', 'WEP (very old)']], 'half'], ['hidden', 'It is a hidden network', 'tick', 'half']],
   contact: [['name', 'Name', { type: 'text' }, 'half'], ['org', 'Organisation', { type: 'text' }, 'half'], ['title', 'Role', { type: 'text' }, 'half'], ['phone', 'Mobile', { type: 'tel' }, 'half'],
     ['email', 'Email', { type: 'email' }, 'half'], ['url', 'Website', { type: 'text', inputmode: 'url' }, 'half']],
   event: [['title', 'Event', { type: 'text' }], ['date', 'Date', { type: 'date' }, 'third'], ['start', 'Starts', { type: 'time' }, 'third'], ['end', 'Ends', { type: 'time' }, 'third'], ['place', 'Place', { type: 'text' }]],
@@ -3739,12 +3769,13 @@ const FORMS = {
   text: [['text', 'The words', 'area']]
 };
 const ACCOUNT_LABEL = { sepa: 'IBAN', cz: 'Account number or IBAN', paynow: 'UEN or mobile number' };
+const SAMPLE_ACCOUNT = { sepa: 'DE89 3704 0044 0532 0130 00', cz: '19-2000145399/0800', paynow: '201812345K' };
 const FIRST_FIELDS = {
   link: { url: 'https://example.org/wexcombe-lido/join' },
   wifi: { ssid: 'Wexcombe Lido Guest', password: 'cold-water-2027', security: 'WPA' },
   contact: { name: 'Nerys Haddow', org: 'Wexcombe Lido', title: 'Duty manager', phone: '07700 900482', email: 'nerys@example.org' },
   event: { title: 'First swim of the year', date: '2027-01-01', start: '10:00', end: '12:00', place: 'Wexcombe Lido' },
-  pay: { scheme: 'sepa', account: 'DE89 3704 0044 0532 0130 00', name: 'Wexcombe Lido', amount: '12.50', reference: 'Guest swim' },
+  pay: { scheme: 'sepa', account: SAMPLE_ACCOUNT.sepa, name: 'Wexcombe Lido', amount: '12.50', reference: 'Guest swim' },
   message: { app: 'whatsapp', number: '07700 900482', body: 'Hello, is the pool open today?' },
   email: { to: 'nerys@example.org', subject: 'Lane booking' },
   phone: { number: '07700 900482' },
@@ -3757,6 +3788,7 @@ const SWATCHES = [['#0b2e4a', '#ffffff', 'Navy on white'], ['#000000', '#ffffff'
 const S = {
   kind: 'link',
   fields: JSON.parse(JSON.stringify(FIRST_FIELDS)),
+  samples: new Set(KINDS),
   own: false,
   clean: true,
   style: Object.assign({}, PLAIN_STYLE),
@@ -3778,9 +3810,15 @@ function drawFields() {
     if (S.kind === 'pay' && key === 'account') label = ACCOUNT_LABEL[f.scheme];
     if (S.kind === 'wifi' && key === 'password' && f.security === 'nopass') return null;
     const set = e => {
-      f[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
       S.own = true;
       S.exact = null;
+      const was = S.samples.has(S.kind);
+      f[key] = value;
+      // The first thing typed clears the invented details, so none of them can
+      // end up in a real code.
+      if (was && !Array.isArray(how)) { clearSamples(key); drawFields(); }
+      if (key === 'scheme') f.account = was ? SAMPLE_ACCOUNT[value] : '';
       if (key === 'scheme' || key === 'security') drawFields();
       remake();
     };
@@ -3793,11 +3831,15 @@ function drawFields() {
   });
   keepFocus($('fields'), () => fill($('fields'), nodes));
 }
+function clearSamples(keep) {
+  for (const kind of S.samples) for (const [key, , how] of FORMS[kind]) if (!Array.isArray(how) && !(kind === S.kind && key === keep)) S.fields[kind][key] = '';
+  S.samples.clear();
+}
 function sayNotes() {
   const p = S.payload;
   const out = [];
   if (S.exact) out.push(el('p', { class: 'note' }, 'This is an exact copy of the code you read. Change anything above to make a new one.'));
-  for (const n of p.problems) if (n.id !== 'empty' || S.own) out.push(el('p', { class: 'note bad' }, n.say));
+  for (const n of p.problems) out.push(el('p', { class: n.id === 'empty' ? 'note' : 'note bad' }, n.say));
   for (const n of p.notes) {
     const line = el('p', { class: 'note' }, n.say + ' ');
     if (n.id === 'trackers-off') line.append(el('button', { type: 'button', onclick: () => { S.clean = false; remake(); } }, 'Keep the tracking'));
@@ -3829,6 +3871,8 @@ function remake(opts) {
   $('save').setAttribute('aria-disabled', String(!code));
   $('panel').classList.toggle('stale', !code);
   $('stale').hidden = !!code;
+  $('stale').textContent = S.payload.problems.every(p => p.id === 'empty') ? 'Waiting for the details.' : 'The last one that worked. See the note in red.';
+  $('print').classList.toggle('stale', !code);
   if (!code) {
     tester.stop();
     reachRun++;
@@ -3846,6 +3890,7 @@ function remake(opts) {
   S.drawing = drawCode(code, S.style);
   layTiles(before, opts && opts.still);
   sayLook();
+  $('mini').innerHTML = codeSvg(S.drawing, { logoSrc: S.style.logoThumb });
   if ($('look-keep').checked && !rememberLook(true)) $('look-keep').checked = false;
   lookChanged();
   drawPreview();
@@ -3854,7 +3899,7 @@ function remake(opts) {
 // Until someone writes their own, the words on the printed piece follow what
 // the code does.
 function suggestWords() {
-  if (P.touched || (!S.own && S.kind === 'link')) return;
+  if (P.touched || (S.samples.has('link') && S.kind === 'link')) return;
   const f = S.fields[S.kind];
   const site = /^https?:\/\/(?:www\.)?([^/?#]+)/.exec(S.payload.text);
   const words = {
@@ -4008,7 +4053,8 @@ function layTiles(before, still) {
       tile(x + 4, y + 4, code.grid[y][x] && !inPatch(patch, x, y), 0.55 + 0.45 * ease);
       if (k === 1) done.add(at);
     }
-    if (done.size < changed.length) requestAnimationFrame(step);
+    // One clean pass at the end puts the logo and the grout back on top.
+    if (done.size < changed.length) requestAnimationFrame(step); else whole(null);
   };
   requestAnimationFrame(step);
 }
@@ -4298,7 +4344,7 @@ function drawWearNow() {
     return { level, name, use, size: c.size, far: easyDistance(S.mm, c.size), logo };
   }).filter(Boolean);
   fill($('knock'),
-    el('div', { class: 'knock-left' }, canvas, el('div', { class: 'row', style: 'margin-top:14px;gap:8px' },
+    el('div', { class: 'knock-left' }, canvas, el('div', { class: 'knocks' },
       [['scratch', 'Scratch it'], ['sticker', 'Cover a bit'], ['corner', 'Tear a corner']].map(([k, t]) => el('button', { type: 'button', class: 'plain small', onclick: () => knockPreset(k) }, t)),
       el('button', { type: 'button', class: 'plain small', onclick: () => { K.lost = new Set(); wearChanged(); } }, 'Mend it'))),
     el('div', { class: 'knock-right' }, el('h3', {}, 'How much can it lose?'), el('p', { id: 'knock-say', role: 'status' }),
@@ -4321,9 +4367,9 @@ const THINGS = [
 const STANDS = [[250, 'holding it'], [500, 'sitting at the table'], [1500, 'a step or two back'], [3000, 'across a room'], [6000, 'across the street']];
 const P = { thing: 'tent', label: 'L7160', start: 1, stand: 500, touched: false };
 
-function printJob() {
+function printJob(thing) {
   const item = { drawing: S.drawing, title: S.title, line: S.line, ink: S.style.ink, paper: S.style.paper, copies: 1 };
-  const sheet = P.thing === 'label' ? P.label : P.thing;
+  const sheet = thing || (P.thing === 'label' ? P.label : P.thing);
   const custom = CUSTOM.grid;
   const start = sheetGrid(sheet) ? P.start : 1;
   const per = layoutSheets([item], { sheet, custom }, fonts()).perPage;
@@ -4336,13 +4382,21 @@ function drawPrintOptsNow() {
   fill($('print-opts'),
     el('div', { class: 'things', role: 'group', 'aria-label': 'What to print on' }, THINGS.map(([k, t, small, svg]) => el('button', { type: 'button', 'aria-pressed': String(P.thing === k), onclick: () => { P.thing = k; P.stand = { tent: 500, sign: 1500, a5: 1500 }[k] || 250; drawPrintOpts(); drawPreview(); } }, el('span', { html: '<svg viewBox="0 0 30 32" aria-hidden="true">' + svg + '</svg>', style: 'display:contents' }), t, el('small', {}, small)))),
     el('div', { class: 'grid6' },
-      P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPrintOpts(); drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, k + ', ' + LABELS[k].name]).concat([['custom', 'Another size: measure it']]), P.label))) : null,
+      P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPrintOpts(); drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, labelName(k)]).concat([['custom', 'Another size: measure it']]), P.label))) : null,
       P.thing === 'label' && P.label === 'custom' ? customBox(() => { P.start = 1; drawPreview(); if (L.sheet === 'custom') drawListOut(); }) : null,
       field('Words above the code', el('input', { id: 'words-title', type: 'text', value: S.title, oninput: set('title') })),
       field('Words below it', el('input', { id: 'words-line', type: 'text', value: S.line, oninput: set('line') })),
       field('People will scan it', el('select', { onchange: e => { P.stand = +e.target.value; drawPreview(); } }, options(STANDS, P.stand)))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'go', onclick: savePages }, 'Save the PDF to print')),
     el('p', { id: 'print-done', class: 'done', role: 'status' }));
+}
+// Something that can be done about a code too small for where it will hang.
+function biggerIdea() {
+  const need = sizeForDistance(P.stand, S.code.size);
+  for (const [thing, name] of [['tent', 'A table card'], ['a5', 'A small sign'], ['sign', 'An A4 wall sign']]) {
+    if (thing !== P.thing && easyFor(printJob(thing).codeMm) >= P.stand * 0.95) return name + ' would give it room.';
+  }
+  return 'It needs to be ' + sayMm(need) + ' wide. Set that size at the top, save the PDF there and have it printed large.';
 }
 function drawPreview() { if (S.drawing) keepFocus($('print-view'), drawPreviewNow); }
 function drawPreviewNow() {
@@ -4352,11 +4406,11 @@ function drawPreviewNow() {
   const enough = far >= P.stand * 0.95;
   const where = STANDS.find(s => s[0] === P.stand)[1];
   const verdict = el('p', { class: 'verdict' }, 'The code comes out ', el('b', {}, sayMm(job.codeMm) + ' wide'), !far ? ', but this design does not read at any distance. Try plainer colours, squares or a smaller logo.' : enough ? '. That is plenty for someone ' + where + '.'
-    : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. It would need to be ' + sayMm(sizeForDistance(P.stand, S.code.size)) + ' wide.');
+    : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. ' + biggerIdea());
   const grid = P.thing === 'label' ? sheetGrid(P.label) : null;
   const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { logoSrc: S.style.logoThumb, cells: !!grid, label: 'Preview of the printed page' }) });
   if (grid) addStartPicker(holder, page, i => { P.start = i; drawPreview(); });
-  fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Choose the first empty label.') : null, holder);
+  fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Choose the first empty label. Not sure they line up? ', el('button', { type: 'button', class: 'link', onclick: () => saveOutlines(P.label) }, 'Print the outlines first')) : null, holder);
 }
 // Clicking a label on the preview starts printing there.
 function addStartPicker(holder, page, choose) {
@@ -4383,9 +4437,10 @@ function startPrint() {
 }
 
 /* A whole list: bring it in, check every row, take away sheets or files. */
-const L = { table: null, map: null, job: null, name: '', show: 'all', sheet: 'L7160', start: 1, sample: true, error: '', readBack: null, proof: null, columns: false, run: 0 };
-const LIST_SHEETS = () => Object.keys(LABELS).map(k => [k, 'Labels ' + k + ', ' + LABELS[k].name])
-  .concat([['custom', 'Labels of another size: measure them'], ['tags', 'Shelf tags to cut out, 14 a sheet'], ['stickers', 'Square stickers to cut out, 12 a sheet'], ['cards', 'Business cards, 10 a sheet'], ['tent', 'Folded table cards, 2 a sheet'], ['a5', 'A5 signs, 2 a sheet'], ['sign', 'A4 signs, one a page']]);
+const L = { table: null, map: null, job: null, name: '', show: 'all', sheet: 'L7160', start: 1, sample: true, error: '', readBack: null, proof: null, columns: false, run: 0, page: 0 };
+const labelName = k => k + ', ' + LABELS[k].name.replace(' to a sheet', ' a sheet');
+const LIST_SHEETS = () => Object.keys(LABELS).map(k => [k, labelName(k)])
+  .concat([['custom', 'Other labels: measure them'], ['tags', 'Shelf tags to cut out, 14 a sheet'], ['stickers', 'Square stickers to cut out, 12 a sheet'], ['cards', 'Business cards, 10 a sheet'], ['tent', 'Folded table cards, 2 a sheet'], ['a5', 'A5 signs, 2 a sheet'], ['sign', 'A4 signs, one a page']]);
 const TEMPLATE = 'Name,Link,Second line,Copies\r\nPool side noticeboard,https://example.org/wexcombe-lido/join,Scan to book a lane,1\r\nChanging rooms,https://example.org/wexcombe-lido/lost-property,Lost something?,2\r\n';
 
 // own: this came from the reader, not the sample.
@@ -4393,10 +4448,11 @@ async function loadList(source, name, own) {
   L.error = '';
   try {
     const table = await readTable(source, name);
+    // The same list with its mistakes put right keeps the choices made for it.
+    const again = L.table && !L.sample && L.table.headers.join('\n') === table.headers.join('\n');
     L.table = table;
-    L.map = guessColumns(table);
+    if (!again) L.map = guessColumns(table);
     L.name = name || 'the list you pasted';
-    L.start = 1;
     if (own) L.sample = false;
     await runList();
   } catch (e) {
@@ -4446,7 +4502,7 @@ function drawListIn() {
   if (!$('list-in').firstChild) {
     const pick = el('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm', hidden: true, onchange: e => { if (e.target.files[0]) takeFiles(e.target.files); e.target.value = ''; } });
     const paste = el('textarea', { id: 'paste', 'aria-label': 'Paste a list', placeholder: 'Paste rows from a spreadsheet, or one link on each line', hidden: true, oninput: later(() => { if (paste.value.trim()) loadList(paste.value, '', true); }, 350) });
-    fill($('list-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a spreadsheet here'), el('br'), 'Excel, CSV or rows copied from anywhere. One row makes one code.'),
+    fill($('list-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, TOUCH ? 'Choose a spreadsheet' : 'Drop a spreadsheet here'), el('br'), 'Excel, CSV or rows copied from anywhere. One row makes one code.'),
       el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose a file'),
       el('button', { type: 'button', class: 'plain', onclick: () => { paste.hidden = !paste.hidden; if (!paste.hidden) paste.focus(); } }, 'Paste rows'),
       el('button', { type: 'button', class: 'link', onclick: () => download('list for qr codes.csv', '\ufeff' + TEMPLATE, 'text/csv') }, 'Blank list to fill in'), pick), paste);
@@ -4462,25 +4518,38 @@ const loud = it => it.problems.length > 0 || it.notes.some(n => !QUIET_NOTES.has
 const printable = () => L.job.items.filter(i => i.code && i.copies > 0);
 const piecesOf = items => items.map(i => ({ drawing: listDrawing(i), title: i.title, line: i.line, ink: S.style.ink, paper: S.style.paper, copies: i.copies }));
 const sheetJob = () => ({ sheet: L.sheet, start: sheetGrid(L.sheet) ? L.start : 1, custom: CUSTOM.grid });
-// Only the first page is laid out for the preview, however long the list.
+// Only the page on show is laid out, however long the list.
 function previewSheet(items) {
-  const one = layoutSheets([Object.assign(piecesOf(items.slice(0, 1))[0], { copies: 1 })], sheetJob(), fonts());
-  const start = Math.min(sheetJob().start, one.perPage);
-  const some = [];
-  for (let room = one.perPage - start + 1, i = 0; room > 0 && i < items.length; room -= items[i++].copies) some.push(items[i]);
-  const laid = layoutSheets(piecesOf(some), sheetJob(), fonts());
+  const job = Object.assign(sheetJob(), { all: items });
+  const per = layoutSheets([Object.assign(piecesOf(items.slice(0, 1))[0], { copies: 1 })], job, fonts()).perPage;
+  const start = Math.min(job.start, per);
   const total = items.reduce((n, i) => n + i.copies, 0);
-  return { page: laid.pages[0], codeMm: laid.codeMm, pages: Math.ceil((start - 1 + total) / one.perPage), modules: items[0].code.size };
+  const pages = Math.ceil((start - 1 + total) / per);
+  L.page = Math.min(L.page, pages - 1);
+  // The run of pieces that falls on this page, counted along the whole list.
+  const from = Math.max(0, L.page * per - start + 1);
+  const to = (L.page + 1) * per - start + 1;
+  const some = [];
+  let at = 0;
+  for (const it of items) {
+    const n = Math.min(to, at + it.copies) - Math.max(from, at);
+    if (n > 0) some.push(Object.assign({}, it, { copies: n }));
+    at += it.copies;
+    if (at >= to) break;
+  }
+  const laid = layoutSheets(piecesOf(some), Object.assign(job, { start: L.page ? 1 : start }), fonts());
+  return { page: laid.pages[0], codeMm: laid.codeMm, pages, modules: items[0].code.size };
 }
+function turnTo(page) { L.page = page; drawListOut(); }
 function drawListOut() { if (L.job) keepFocus($('list-out'), drawListOutNow); }
 function drawListOutNow() {
   const job = L.job;
   const t = L.table;
   const cols = [[-1, 'None']].concat(t.headers.map((h, i) => [i, h]));
-  const set = key => e => { L.map[key] = +e.target.value; if (key === 'link' && L.map.link >= 0) L.map.mode = 'link'; L.start = 1; runList(); };
+  const set = key => e => { L.map[key] = +e.target.value; if (key === 'link' && L.map.link >= 0) L.map.mode = 'link'; runList(); };
   const choose = (label, key) => el('label', {}, label, el('select', { onchange: set(key) }, options(cols, L.map[key])));
   const modes = [['link', 'Opens the link in a column'], ['pattern', 'Opens a link built from the row'], ['contact', 'Saves a contact']];
-  const mode = el('label', {}, 'Each code', el('select', { id: 'list-mode', onchange: e => { L.map.mode = e.target.value; L.start = 1; runList(); } }, options(modes, L.map.mode)));
+  const mode = el('label', {}, 'Each code', el('select', { id: 'list-mode', onchange: e => { L.map.mode = e.target.value; runList(); } }, options(modes, L.map.mode)));
   const pickers = { link: [choose('Goes to', 'link'), choose('Name on it', 'title')], pattern: [choose('Name on it', 'title')], contact: [choose('Person', 'title'), choose('Mobile', 'phone'), choose('Email', 'email'), choose('Organisation', 'org')] }[L.map.mode];
   const toFix = job.items.filter(loud);
   const shown = L.show === 'fix' ? toFix : job.items;
@@ -4501,21 +4570,22 @@ function drawListOutNow() {
   const easy = first ? easyFor(first.codeMm * S.code.size / first.modules) : 0;
   const side = el('div', {},
     el('p', { class: 'verdict' }, first ? [el('b', {}, plural(first.pages, 'sheet')), ', codes ' + sayMm(first.codeMm) + ' wide' + (easy ? ', easy to read from ' + sayDistance(easy) : '') + '.'] : 'Nothing to print yet.'),
-    el('label', { class: 'f' }, el('span', {}, 'Print them on'), el('select', { onchange: e => { L.sheet = e.target.value; L.start = 1; drawListOut(); } }, options(LIST_SHEETS(), L.sheet))),
+    el('label', { class: 'f' }, el('span', {}, 'Print them on'), el('select', { onchange: e => { L.sheet = e.target.value; L.start = 1; L.page = 0; drawListOut(); } }, options(LIST_SHEETS(), L.sheet))),
     L.sheet === 'custom' ? customBox(() => { L.start = 1; drawListSoon(); if (P.thing === 'label' && P.label === 'custom') drawPreview(); }) : null,
-    first && sheetGrid(L.sheet) ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Choose the first empty label.') : null,
-    first ? el('div', { class: 'page' + (first.page.w > first.page.h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.page, { logoSrc: S.style.logoThumb, cells: !!sheetGrid(L.sheet), label: 'The first sheet' }) }) : null,
+    first && sheetGrid(L.sheet) ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Choose the first empty label. Not sure they line up? ', el('button', { type: 'button', class: 'link', onclick: () => saveOutlines(L.sheet) }, 'Print the outlines first')) : null,
+    first ? el('div', { class: 'page' + (first.page.w > first.page.h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.page, { logoSrc: S.style.logoThumb, cells: !!sheetGrid(L.sheet), label: 'Sheet ' + (L.page + 1) }) }) : null,
+    first && first.pages > 1 ? el('div', { class: 'pager' }, el('button', { type: 'button', class: 'plain small', disabled: !L.page, onclick: () => turnTo(L.page - 1) }, 'Back'), el('span', {}, 'Sheet ' + (L.page + 1) + ' of ' + first.pages), el('button', { type: 'button', class: 'plain small', disabled: L.page >= first.pages - 1, onclick: () => turnTo(L.page + 1) }, 'Next')) : null,
     first ? el('div', { class: 'row', style: 'margin-top:0' }, el('button', { type: 'button', class: 'go', onclick: saveSheets }, 'Save the sheets'),
-      el('button', { type: 'button', class: 'plain', onclick: () => saveEach('svg') }, 'Each code as SVG'), el('button', { type: 'button', class: 'plain', onclick: () => saveEach('png') }, 'Each as PNG')) : null,
+      el('button', { type: 'button', class: 'plain', onclick: () => saveEach('svg') }, 'SVG files'), el('button', { type: 'button', class: 'plain', onclick: () => saveEach('png') }, 'PNG files')) : null,
     first ? el('p', { class: 'say', id: 'list-check', style: 'margin-top:14px' }, readBackSay()) : null,
     el('p', { id: 'list-done', class: 'done', role: 'status' }));
   const name = k => (L.map[k] >= 0 ? '“' + t.headers[L.map[k]] + '”' : 'nothing');
-  const read = { link: 'Each code opens ' + name('link') + ', under the name in ' + name('title'), pattern: 'Each code opens a link built from the row, under the name in ' + name('title'), contact: 'Each code saves the contact in ' + name('title') }[L.map.mode] + (L.map.line >= 0 ? ', with ' + name('line') + ' below' : '') + (L.map.copies >= 0 ? ', as many times as ' + name('copies') + ' says' : '') + '. ';
+  const read = { link: 'Each code opens ' + name('link') + ', with the name from ' + name('title'), pattern: 'Each code opens a link built from the row, with the name from ' + name('title'), contact: 'Each code saves the contact in ' + name('title') }[L.map.mode] + (L.map.line >= 0 ? ' and ' + name('line') + ' under it' : '') + (L.map.copies >= 0 ? ', as many times as ' + name('copies') + ' says' : '') + '. ';
   const columns = el('details', { class: 'columns', open: L.columns, ontoggle: e => { L.columns = e.target.open; } }, el('summary', {}, el('span', {}, read, el('u', {}, 'Change'))),
     el('div', { class: 'pick', id: 'list-cols' }, mode, pickers, choose(L.map.mode === 'contact' ? 'Role' : 'Second line', 'line'), choose('Copies', 'copies')));
   const left = el('div', {}, columns, L.map.mode === 'pattern' ? patternBox(t) : null, waiting ? el('p', { class: 'verdict' }, 'Write the link above, or press a column name to put it in, and every row gets its own code.') : table, waiting ? null : proofBox());
   const page = side.querySelector('.page');
-  if (page && sheetGrid(L.sheet)) addStartPicker(page, first.page, i => { L.start = i; drawListOut(); });
+  if (page && sheetGrid(L.sheet) && !L.page) addStartPicker(page, first.page, i => { L.start = i; drawListOut(); });
   const keep = $('list-out').querySelector('.rows');
   const at = keep && keep.scrollTop;
   fill($('list-out'), left, side);
@@ -4761,6 +4831,7 @@ async function openSetUp(file) {
   P.label = label(pr.label);
   P.stand = pick(+pr.stand, STANDS.map(s => s[0]), 500);
   P.start = 1;
+  S.samples.clear();
   setMm(+f.mm);
   $('kind').value = S.kind;
   drawFields();
@@ -4781,6 +4852,7 @@ async function openSetUp(file) {
     L.sheet = list.sheet === 'custom' || LABELS[list.sheet] ? label(list.sheet) : pick(list.sheet, LIST_SHEETS().map(s => s[0]), 'L7160');
     L.sample = false;
     L.start = 1;
+    L.page = 0;
     await runList();
   } else if (f.list) missing.push('its list, which was damaged');
   say($('kept'), 'Opened ' + file.name + (missing.length ? ', without ' + missing.join(' or ') : Array.isArray(t.rows) ? ', with its list of ' + plural(L.table.rows.length, 'row') : '') + '.');
@@ -4835,10 +4907,12 @@ function customBox(changed) {
     boxes[k] = el('input', { type: 'number', step: count ? 1 : 0.1, min: 0, value: g[k], oninput: measure });
     return field(label + (count ? '' : ', mm'), boxes[k], 'half');
   });
-  return el('div', { class: 'grid6 ruler', style: 'grid-column:span 6' }, inputs, el('div', { class: 'f' }, note, el('button', { type: 'button', class: 'plain small', style: 'margin-top:4px', onclick: async () => {
-    const laid = layoutSheets([{ drawing: S.drawing, title: '', line: '', ink: S.style.ink, paper: '#ffffff', copies: 1 }], { sheet: 'custom', custom: g, outlines: true }, fonts());
-    download('label outlines.pdf', await pagesPdf(laid.pages, fonts(), { title: 'Label outlines', logoPixels, drawText }), 'application/pdf');
-  } }, 'Print the outlines on plain paper to check')));
+  return el('div', { class: 'grid6 ruler', style: 'grid-column:span 6' }, inputs, el('div', { class: 'f' }, note));
+}
+// Every label's edge, with one code in the first, to hold up to the real sheet.
+async function saveOutlines(sheet) {
+  const laid = layoutSheets([{ drawing: S.drawing, title: '', line: '', ink: S.style.ink, paper: '#ffffff', copies: 1 }], { sheet, custom: CUSTOM.grid, outlines: true }, fonts());
+  download((sheet === 'custom' ? 'label' : sheet) + ' outlines.pdf', await pagesPdf(laid.pages, fonts(), { title: 'Label outlines', logoPixels, drawText }), 'application/pdf');
 }
 function sheetGrid(sheet) { return sheet === 'custom' ? CUSTOM.grid : LABELS[sheet] || null; }
 
@@ -4961,7 +5035,7 @@ function exactCode(c) { return { text: c.text, version: c.version, level: c.leve
 function codeCard(f, c, i) {
   const e = explain(c.text);
   const marks = judgeCode(c, c.measure, { mm: c.mm, distance: c.mm ? R.stand : 0 });
-  for (const n of e.notes) marks.push({ level: n.id === 'middleman' || n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
+  for (const n of e.notes) marks.push({ level: n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
   if (c.series) marks.push({ level: 'note', say: 'This is part ' + c.series.part + ' of a message split over ' + c.series.of + ' codes.' });
   if (!marks.length) marks.push({ level: 'fine', say: 'Nothing wrong with it. The margin is clear, the contrast is good and no repairs were needed.' });
   return el('article', { class: 'slab code' },
@@ -4985,6 +5059,7 @@ async function copyText(text, button) {
 function fieldsFrom(text) {
   const e = explain(text);
   S.kind = e.kind === 'wifi' ? 'wifi' : /^https?:/i.test(text) ? 'link' : 'text';
+  clearSamples();
   S.fields[S.kind] = S.kind === 'wifi' ? Object.assign({}, e.fields) : S.kind === 'link' ? { url: text } : { text };
 }
 // The very same squares, redrawn sharp, at the top of the page.
@@ -5002,7 +5077,7 @@ function drawRead() { keepFocus($('read-out'), drawReadNow); }
 function drawReadNow() {
   if (!$('read-in').firstChild) {
     const pick = el('input', { type: 'file', multiple: true, accept: READ_TYPES, hidden: true, onchange: e => { if (e.target.files.length) takeFiles(e.target.files, 'read'); e.target.value = ''; } });
-    fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
+    fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, TOUCH ? 'Choose a photo, screenshot or poster' : 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
   }
   const f = R.files[R.at];
   const out = R.trouble.map(t => el('p', { class: 'trouble', role: 'alert' }, t)).concat(R.locked.map(lockCard));

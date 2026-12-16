@@ -81,7 +81,8 @@ function judgeCode(r, m, opts) {
     if (cut) add('note', 'margin-cut', 'The picture stops too close to the code to see its margin ' + list + '. Leave at least four squares of blank space there.');
     else add(worst < 1.5 ? 'fix' : 'note', 'margin', 'There is ' + (worst < 0.5 ? 'no' : 'only about ' + worst + (worst === 1 ? ' square' : ' squares') + ' of') + ' blank margin ' + list + '. There should be four squares. Some phones will not see the code at all.');
   }
-  if (m.gap < 0.2) add('fix', 'contrast', 'The dark and light parts are very alike in this picture. In print, use a darker ink or a lighter background.');
+  if (m.gap < 0.4 && Math.max(m.dark, m.light) < 130) add('note', 'dark', 'The photo is dark, so there is no telling how strong the print is. The notice itself may be fine.');
+  else if (m.gap < 0.2) add('fix', 'contrast', 'The dark and light parts are very alike in this picture. In print, use a darker ink or a lighter background.');
   else if (m.gap < 0.4) add('note', 'contrast', 'The contrast is on the weak side, so it may fail in dim light.');
   if (r.flipped) add('note', 'flipped', 'It is light on dark. Most phones manage, but some scanners do not.');
   if (r.mirrored) add('fix', 'mirrored', 'It is back to front. It may be a photo of the back of a window sticker, or a transfer printed the wrong way round.');
@@ -97,5 +98,6 @@ function judgeCode(r, m, opts) {
   }
   return out;
 }
-function sayDistance(mm) { return mm < 995 ? Math.round(mm / 10) + ' cm' : (Math.round(mm / 100) / 10).toFixed(1).replace('.0', '') + ' m'; }
+// Always rounded down, so a distance is never promised that is not there.
+function sayDistance(mm) { return mm < 1000 ? Math.floor(mm / 10 + 1e-6) + ' cm' : (Math.floor(mm / 100 + 1e-6) / 10).toFixed(1).replace('.0', '') + ' m'; }
 function sayMm(mm) { return mm >= 1000 ? (mm / 1000).toFixed(2).replace(/0$/, '') + ' m' : (mm < 10 ? Math.round(mm * 10) / 10 : Math.round(mm)) + ' mm'; }

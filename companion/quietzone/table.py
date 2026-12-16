@@ -295,6 +295,12 @@ def read_table(source, name=None):
         raise NotAList(f"There is nothing in {f'“{name}”' if name else 'that list'} to read.")
     # Excel leaves blank rows out of the file, so count the gaps instead.
     blank = (body[-1][0] - body[0][0] + 1 if sheet else len(numbered)) - len(body)
+    # A total at the bottom is not something to make a code for.
+    told = len(body)
+    while len(body) > 2 and any(re.fullmatch("((grand|sub)[ -]?)?totals?:?", flat(c), re.I) for c in body[-1][1]):
+        body.pop()
+    if len(body) < told:
+        notes.append("Passed over the total at the bottom.")
     # Titles above the real headings have fewer cells than the rows below.
     typical = sorted(width(row) for _, row in body)[len(body) // 2]
     top = 0

@@ -235,6 +235,10 @@ async function readTable(source, name) {
   // Excel leaves blank rows out of the file, so count the gaps instead.
   const blank = sheet == null ? rows.length - numbered.length : numbered.length && numbered[numbered.length - 1].line - numbered[0].line + 1 - numbered.length;
   if (!numbered.length) throw new Error('There is nothing in ' + (name ? '“' + name + '”' : 'that list') + ' to read.');
+  // A total at the bottom is not something to make a code for.
+  const sums = [];
+  while (numbered.length > 2 && numbered[numbered.length - 1].r.some(c => /^((grand|sub)[ -]?)?totals?:?$/i.test(flat(c)))) sums.push(numbered.pop());
+  if (sums.length) notes.push('Passed over the total at the bottom.');
   // Titles above the real headings have fewer cells than the rows below.
   const width = r => r.filter(c => flat(c)).length;
   const typical = numbered.map(x => width(x.r)).sort((a, b) => a - b)[numbered.length >> 1];

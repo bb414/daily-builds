@@ -141,8 +141,8 @@ def summary(sightings):
     """One sentence for the end of a run."""
     found = [s for s in sightings if s.state in ("read", "unread")]
     wrong = sum(s.wrong for s in found)
-    files = len({s.file for s in sightings})
-    out = [f"{counted(len(found), 'code', 'codes')} in {counted(files, 'file', 'files')}."]
+    files, held = len({s.file for s in sightings}), len({s.file for s in found})
+    out = [f"{counted(len(found), 'code', 'codes')} in {held if 0 < held < files else ''}{' of ' if 0 < held < files else ''}{counted(files, 'file', 'files')}."]
     if found:
         out.append(f"{counted(wrong, 'needs', 'need')} fixing." if wrong else "Nothing needs fixing.")
     for state, one, many in (("none", "file has no code on it", "files have no code on them"),

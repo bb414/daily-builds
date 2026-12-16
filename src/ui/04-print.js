@@ -10,9 +10,9 @@ const THINGS = [
 const STANDS = [[250, 'holding it'], [500, 'sitting at the table'], [1500, 'a step or two back'], [3000, 'across a room'], [6000, 'across the street']];
 const P = { thing: 'tent', label: 'L7160', start: 1, stand: 500, touched: false };
 
-function printJob() {
+function printJob(thing) {
   const item = { drawing: S.drawing, title: S.title, line: S.line, ink: S.style.ink, paper: S.style.paper, copies: 1 };
-  const sheet = P.thing === 'label' ? P.label : P.thing;
+  const sheet = thing || (P.thing === 'label' ? P.label : P.thing);
   const custom = CUSTOM.grid;
   const start = sheetGrid(sheet) ? P.start : 1;
   const per = layoutSheets([item], { sheet, custom }, fonts()).perPage;
@@ -25,13 +25,21 @@ function drawPrintOptsNow() {
   fill($('print-opts'),
     el('div', { class: 'things', role: 'group', 'aria-label': 'What to print on' }, THINGS.map(([k, t, small, svg]) => el('button', { type: 'button', 'aria-pressed': String(P.thing === k), onclick: () => { P.thing = k; P.stand = { tent: 500, sign: 1500, a5: 1500 }[k] || 250; drawPrintOpts(); drawPreview(); } }, el('span', { html: '<svg viewBox="0 0 30 32" aria-hidden="true">' + svg + '</svg>', style: 'display:contents' }), t, el('small', {}, small)))),
     el('div', { class: 'grid6' },
-      P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPrintOpts(); drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, k + ', ' + LABELS[k].name]).concat([['custom', 'Another size: measure it']]), P.label))) : null,
+      P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPrintOpts(); drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, labelName(k)]).concat([['custom', 'Another size: measure it']]), P.label))) : null,
       P.thing === 'label' && P.label === 'custom' ? customBox(() => { P.start = 1; drawPreview(); if (L.sheet === 'custom') drawListOut(); }) : null,
       field('Words above the code', el('input', { id: 'words-title', type: 'text', value: S.title, oninput: set('title') })),
       field('Words below it', el('input', { id: 'words-line', type: 'text', value: S.line, oninput: set('line') })),
       field('People will scan it', el('select', { onchange: e => { P.stand = +e.target.value; drawPreview(); } }, options(STANDS, P.stand)))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'go', onclick: savePages }, 'Save the PDF to print')),
     el('p', { id: 'print-done', class: 'done', role: 'status' }));
+}
+// Something that can be done about a code too small for where it will hang.
+function biggerIdea() {
+  const need = sizeForDistance(P.stand, S.code.size);
+  for (const [thing, name] of [['tent', 'A table card'], ['a5', 'A small sign'], ['sign', 'An A4 wall sign']]) {
+    if (thing !== P.thing && easyFor(printJob(thing).codeMm) >= P.stand * 0.95) return name + ' would give it room.';
+  }
+  return 'It needs to be ' + sayMm(need) + ' wide. Set that size at the top, save the PDF there and have it printed large.';
 }
 function drawPreview() { if (S.drawing) keepFocus($('print-view'), drawPreviewNow); }
 function drawPreviewNow() {
@@ -41,11 +49,11 @@ function drawPreviewNow() {
   const enough = far >= P.stand * 0.95;
   const where = STANDS.find(s => s[0] === P.stand)[1];
   const verdict = el('p', { class: 'verdict' }, 'The code comes out ', el('b', {}, sayMm(job.codeMm) + ' wide'), !far ? ', but this design does not read at any distance. Try plainer colours, squares or a smaller logo.' : enough ? '. That is plenty for someone ' + where + '.'
-    : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. It would need to be ' + sayMm(sizeForDistance(P.stand, S.code.size)) + ' wide.');
+    : '. That reads easily from ' + sayDistance(far) + ', so ' + where + ' is a stretch. ' + biggerIdea());
   const grid = P.thing === 'label' ? sheetGrid(P.label) : null;
   const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { logoSrc: S.style.logoThumb, cells: !!grid, label: 'Preview of the printed page' }) });
   if (grid) addStartPicker(holder, page, i => { P.start = i; drawPreview(); });
-  fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Choose the first empty label.') : null, holder);
+  fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Choose the first empty label. Not sure they line up? ', el('button', { type: 'button', class: 'link', onclick: () => saveOutlines(P.label) }, 'Print the outlines first')) : null, holder);
 }
 // Clicking a label on the preview starts printing there.
 function addStartPicker(holder, page, choose) {

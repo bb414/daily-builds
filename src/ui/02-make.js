@@ -6,7 +6,7 @@ const KIND_WORDS = {
 const FORMS = {
   link: [['url', 'The address', { type: 'text', inputmode: 'url', placeholder: 'https://', spellcheck: 'false' }]],
   wifi: [['ssid', 'Network name', { type: 'text', spellcheck: 'false' }, 'half'], ['password', 'Password', { type: 'text', spellcheck: 'false' }, 'half'],
-    ['security', 'Protection', [['WPA', 'WPA, WPA2 or WPA3'], ['nopass', 'No password'], ['WEP', 'WEP (old routers)']], 'half'], ['hidden', 'It is a hidden network', 'tick', 'half']],
+    ['security', 'Protection', [['WPA', 'WPA (most)'], ['nopass', 'No password'], ['WEP', 'WEP (very old)']], 'half'], ['hidden', 'It is a hidden network', 'tick', 'half']],
   contact: [['name', 'Name', { type: 'text' }, 'half'], ['org', 'Organisation', { type: 'text' }, 'half'], ['title', 'Role', { type: 'text' }, 'half'], ['phone', 'Mobile', { type: 'tel' }, 'half'],
     ['email', 'Email', { type: 'email' }, 'half'], ['url', 'Website', { type: 'text', inputmode: 'url' }, 'half']],
   event: [['title', 'Event', { type: 'text' }], ['date', 'Date', { type: 'date' }, 'third'], ['start', 'Starts', { type: 'time' }, 'third'], ['end', 'Ends', { type: 'time' }, 'third'], ['place', 'Place', { type: 'text' }]],
@@ -18,12 +18,13 @@ const FORMS = {
   text: [['text', 'The words', 'area']]
 };
 const ACCOUNT_LABEL = { sepa: 'IBAN', cz: 'Account number or IBAN', paynow: 'UEN or mobile number' };
+const SAMPLE_ACCOUNT = { sepa: 'DE89 3704 0044 0532 0130 00', cz: '19-2000145399/0800', paynow: '201812345K' };
 const FIRST_FIELDS = {
   link: { url: 'https://example.org/wexcombe-lido/join' },
   wifi: { ssid: 'Wexcombe Lido Guest', password: 'cold-water-2027', security: 'WPA' },
   contact: { name: 'Nerys Haddow', org: 'Wexcombe Lido', title: 'Duty manager', phone: '07700 900482', email: 'nerys@example.org' },
   event: { title: 'First swim of the year', date: '2027-01-01', start: '10:00', end: '12:00', place: 'Wexcombe Lido' },
-  pay: { scheme: 'sepa', account: 'DE89 3704 0044 0532 0130 00', name: 'Wexcombe Lido', amount: '12.50', reference: 'Guest swim' },
+  pay: { scheme: 'sepa', account: SAMPLE_ACCOUNT.sepa, name: 'Wexcombe Lido', amount: '12.50', reference: 'Guest swim' },
   message: { app: 'whatsapp', number: '07700 900482', body: 'Hello, is the pool open today?' },
   email: { to: 'nerys@example.org', subject: 'Lane booking' },
   phone: { number: '07700 900482' },
@@ -36,6 +37,7 @@ const SWATCHES = [['#0b2e4a', '#ffffff', 'Navy on white'], ['#000000', '#ffffff'
 const S = {
   kind: 'link',
   fields: JSON.parse(JSON.stringify(FIRST_FIELDS)),
+  samples: new Set(KINDS),
   own: false,
   clean: true,
   style: Object.assign({}, PLAIN_STYLE),
@@ -57,9 +59,15 @@ function drawFields() {
     if (S.kind === 'pay' && key === 'account') label = ACCOUNT_LABEL[f.scheme];
     if (S.kind === 'wifi' && key === 'password' && f.security === 'nopass') return null;
     const set = e => {
-      f[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
       S.own = true;
       S.exact = null;
+      const was = S.samples.has(S.kind);
+      f[key] = value;
+      // The first thing typed clears the invented details, so none of them can
+      // end up in a real code.
+      if (was && !Array.isArray(how)) { clearSamples(key); drawFields(); }
+      if (key === 'scheme') f.account = was ? SAMPLE_ACCOUNT[value] : '';
       if (key === 'scheme' || key === 'security') drawFields();
       remake();
     };
@@ -72,11 +80,15 @@ function drawFields() {
   });
   keepFocus($('fields'), () => fill($('fields'), nodes));
 }
+function clearSamples(keep) {
+  for (const kind of S.samples) for (const [key, , how] of FORMS[kind]) if (!Array.isArray(how) && !(kind === S.kind && key === keep)) S.fields[kind][key] = '';
+  S.samples.clear();
+}
 function sayNotes() {
   const p = S.payload;
   const out = [];
   if (S.exact) out.push(el('p', { class: 'note' }, 'This is an exact copy of the code you read. Change anything above to make a new one.'));
-  for (const n of p.problems) if (n.id !== 'empty' || S.own) out.push(el('p', { class: 'note bad' }, n.say));
+  for (const n of p.problems) out.push(el('p', { class: n.id === 'empty' ? 'note' : 'note bad' }, n.say));
   for (const n of p.notes) {
     const line = el('p', { class: 'note' }, n.say + ' ');
     if (n.id === 'trackers-off') line.append(el('button', { type: 'button', onclick: () => { S.clean = false; remake(); } }, 'Keep the tracking'));
@@ -108,6 +120,8 @@ function remake(opts) {
   $('save').setAttribute('aria-disabled', String(!code));
   $('panel').classList.toggle('stale', !code);
   $('stale').hidden = !!code;
+  $('stale').textContent = S.payload.problems.every(p => p.id === 'empty') ? 'Waiting for the details.' : 'The last one that worked. See the note in red.';
+  $('print').classList.toggle('stale', !code);
   if (!code) {
     tester.stop();
     reachRun++;
@@ -125,6 +139,7 @@ function remake(opts) {
   S.drawing = drawCode(code, S.style);
   layTiles(before, opts && opts.still);
   sayLook();
+  $('mini').innerHTML = codeSvg(S.drawing, { logoSrc: S.style.logoThumb });
   if ($('look-keep').checked && !rememberLook(true)) $('look-keep').checked = false;
   lookChanged();
   drawPreview();
@@ -133,7 +148,7 @@ function remake(opts) {
 // Until someone writes their own, the words on the printed piece follow what
 // the code does.
 function suggestWords() {
-  if (P.touched || (!S.own && S.kind === 'link')) return;
+  if (P.touched || (S.samples.has('link') && S.kind === 'link')) return;
   const f = S.fields[S.kind];
   const site = /^https?:\/\/(?:www\.)?([^/?#]+)/.exec(S.payload.text);
   const words = {
@@ -287,7 +302,8 @@ function layTiles(before, still) {
       tile(x + 4, y + 4, code.grid[y][x] && !inPatch(patch, x, y), 0.55 + 0.45 * ease);
       if (k === 1) done.add(at);
     }
-    if (done.size < changed.length) requestAnimationFrame(step);
+    // One clean pass at the end puts the logo and the grout back on top.
+    if (done.size < changed.length) requestAnimationFrame(step); else whole(null);
   };
   requestAnimationFrame(step);
 }

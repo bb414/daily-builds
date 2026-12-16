@@ -531,7 +531,7 @@ def cmd_proof(args):
 # ---- links ----
 
 def cmd_links(args):
-    places, wrong = {}, 0
+    places, wrong, rows = {}, 0, 0
     for path in args.sources:
         if Path(path).suffix.lower() in LISTS:
             for i in load_list(path, args):
@@ -539,7 +539,7 @@ def cmd_links(args):
                     places.setdefault(i.text, []).append(row_name(i))
                 elif i.problems:
                     print(f"To fix: {row_name(i)}: {i.problems[0]['say']}")
-                    wrong += 1
+                    rows += 1
         else:
             for s in (s for file in files_in([path])[0] for s in look.look_at(file)):
                 if re.match("https?://", s.text, re.I):
@@ -556,11 +556,12 @@ def cmd_links(args):
         for f in v.findings:
             print(("  To fix: " if f["level"] == "fix" else "  Worth knowing: ") + f["say"])
         wrong += v.wrong
-    print(f"\n{counted(len(visits), 'address', 'addresses')} checked. " + (f"{counted(wrong, 'needs', 'need')} fixing." if wrong else "Nothing needs fixing."))
+    print(f"\n{counted(len(visits), 'address', 'addresses')} checked. " + (f"{counted(wrong, 'needs', 'need')} fixing." if wrong else "Nothing needs fixing.")
+          + (f" {counted(rows, 'row on the list has', 'rows on the list have')} no address to visit." if rows else ""))
     if args.csv:
         write(args.csv, links.as_csv(visits, places))
         print(f"Wrote {args.csv}.")
-    return TO_FIX if wrong else FINE
+    return TO_FIX if wrong or rows else FINE
 
 
 # ---- stamp ----

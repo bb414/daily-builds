@@ -116,14 +116,3 @@ function readingLimit(print, how, want) {
   }
   return reads < 0 ? null : steps[reads];
 }
-// A plain print from the grid alone, for tests and for batch checks.
-function plainPrint(code, quiet, scale) {
-  const q = quiet == null ? 4 : quiet;
-  const s = scale || 6;
-  const n = code.size + 2 * q;
-  const px = new Uint8Array(n * n * s * s).fill(255);
-  for (let y = 0; y < code.size; y++) for (let x = 0; x < code.size; x++) if (code.grid[y][x]) {
-    for (let j = 0; j < s; j++) px.fill(0, ((y + q) * s + j) * n * s + (x + q) * s, ((y + q) * s + j) * n * s + (x + q + 1) * s);
-  }
-  return { w: n * s, h: n * s, px, modules: n };
-}

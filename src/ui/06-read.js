@@ -110,7 +110,7 @@ function exactCode(c) { return { text: c.text, version: c.version, level: c.leve
 function codeCard(f, c, i) {
   const e = explain(c.text);
   const marks = judgeCode(c, c.measure, { mm: c.mm, distance: c.mm ? R.stand : 0 });
-  for (const n of e.notes) marks.push({ level: n.id === 'middleman' || n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
+  for (const n of e.notes) marks.push({ level: n.id === 'crc' || n.id === 'iban' ? 'fix' : 'note', say: n.say });
   if (c.series) marks.push({ level: 'note', say: 'This is part ' + c.series.part + ' of a message split over ' + c.series.of + ' codes.' });
   if (!marks.length) marks.push({ level: 'fine', say: 'Nothing wrong with it. The margin is clear, the contrast is good and no repairs were needed.' });
   return el('article', { class: 'slab code' },
@@ -134,6 +134,7 @@ async function copyText(text, button) {
 function fieldsFrom(text) {
   const e = explain(text);
   S.kind = e.kind === 'wifi' ? 'wifi' : /^https?:/i.test(text) ? 'link' : 'text';
+  clearSamples();
   S.fields[S.kind] = S.kind === 'wifi' ? Object.assign({}, e.fields) : S.kind === 'link' ? { url: text } : { text };
 }
 // The very same squares, redrawn sharp, at the top of the page.
@@ -151,7 +152,7 @@ function drawRead() { keepFocus($('read-out'), drawReadNow); }
 function drawReadNow() {
   if (!$('read-in').firstChild) {
     const pick = el('input', { type: 'file', multiple: true, accept: READ_TYPES, hidden: true, onchange: e => { if (e.target.files.length) takeFiles(e.target.files, 'read'); e.target.value = ''; } });
-    fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
+    fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, TOUCH ? 'Choose a photo, screenshot or poster' : 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
   }
   const f = R.files[R.at];
   const out = R.trouble.map(t => el('p', { class: 'trouble', role: 'alert' }, t)).concat(R.locked.map(lockCard));

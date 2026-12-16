@@ -89,8 +89,14 @@ def guess_columns(table):
     if out.phone >= 0 and share(out.phone, lambda c: len(re.sub("[^0-9]", "", c)) >= 7) < 0.4:
         out.phone = -1
     out.copies = holding(lambda i: HEADINGS["copies"].match(trim(headers[i])) and share(i, re.compile(r"([0-9]+(\.0+)?)?").fullmatch) >= 0.5)
-    out.org = named("org")
-    out.title = named("title")
+    # Contact cards have a person and an organisation. Anything else has one
+    # name, which may well be a society, so words are preferred to numbers.
+    people = out.link < 0 and (out.phone >= 0 or out.email >= 0)
+    if people:
+        out.org = named("org")
+    kinds = ("title",) if people else ("title", "org")
+    known = [i for i, h in enumerate(headers) if free(i) and any(HEADINGS[k].match(trim(h)) for k in kinds)]
+    out.title = next((i for i in known if share(i, lambda c: any(map(str.isalpha, c))) >= 0.5), known[0] if known else -1)
     if out.title < 0:
         out.title = holding(lambda i: share(i, lambda c: re.search("[a-z]", c, re.I | re.A) and not looks_like_link(c)) > 0.6)
     if out.title < 0:
@@ -126,7 +132,7 @@ def fill_pattern(pattern, headers, cells):
 
 
 def safe_name(s, fallback):
-    s = "".join(ch if ch in " ._-" or unicodedata.category(ch)[0] in "LN" else " " for ch in unicodedata.normalize("NFC", s))
+    s = "".join(ch if ch in " ._'\u2019&+()-" or unicodedata.category(ch)[0] in "LN" else " " for ch in unicodedata.normalize("NFC", s))
     s = trim(SPACES.sub(" ", s)).strip(".")
     return trim(s[:60]) or fallback
 

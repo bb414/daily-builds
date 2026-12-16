@@ -87,7 +87,7 @@ function drawWearNow() {
     return { level, name, use, size: c.size, far: easyDistance(S.mm, c.size), logo };
   }).filter(Boolean);
   fill($('knock'),
-    el('div', { class: 'knock-left' }, canvas, el('div', { class: 'row', style: 'margin-top:14px;gap:8px' },
+    el('div', { class: 'knock-left' }, canvas, el('div', { class: 'knocks' },
       [['scratch', 'Scratch it'], ['sticker', 'Cover a bit'], ['corner', 'Tear a corner']].map(([k, t]) => el('button', { type: 'button', class: 'plain small', onclick: () => knockPreset(k) }, t)),
       el('button', { type: 'button', class: 'plain small', onclick: () => { K.lost = new Set(); wearChanged(); } }, 'Mend it'))),
     el('div', { class: 'knock-right' }, el('h3', {}, 'How much can it lose?'), el('p', { id: 'knock-say', role: 'status' }),

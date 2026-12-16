@@ -1,7 +1,7 @@
 // Writing, reading, drawing and judging codes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Q, text } from './load.mjs';
+import { Q, plainPrint, text } from './load.mjs';
 
 const LINK = 'https://example.org/wexcombe-lido/join';
 
@@ -61,7 +61,7 @@ test('damage up to the repair limit is mended, and beyond it is refused', () => 
 test('reads codes that are small, turned, mirrored, flipped or side by side', () => {
   const code = Q.makeCode(LINK);
   for (const scale of [1, 2, 3, 9]) assert.deepEqual(text(code, scale), [LINK], scale + ' pixels a square');
-  const p = Q.plainPrint(code, 4, 5);
+  const p = plainPrint(code, 4, 5);
   const spun = { w: p.h, h: p.w, px: new Uint8Array(p.px.length) };
   const back = { w: p.w, h: p.h, px: new Uint8Array(p.px.length) };
   for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
@@ -75,7 +75,7 @@ test('reads codes that are small, turned, mirrored, flipped or side by side', ()
   const flipped = Q.readPicture(Q.inverted(p)).codes[0];
   assert.equal(flipped.text, LINK);
   assert.equal(flipped.flipped, true);
-  const other = Q.plainPrint(Q.makeCode('Second one here, please', { minVersion: code.version }), 4, 5);
+  const other = plainPrint(Q.makeCode('Second one here, please', { minVersion: code.version }), 4, 5);
   const pair = { w: p.w * 2, h: p.h, px: new Uint8Array(p.px.length * 2) };
   for (let y = 0; y < p.h; y++) { pair.px.set(p.px.subarray(y * p.w, (y + 1) * p.w), y * 2 * p.w); pair.px.set(other.px.subarray(y * p.w, (y + 1) * p.w), (y * 2 + 1) * p.w); }
   assert.deepEqual(Q.readPicture(pair).codes.map(c => c.text), [LINK, 'Second one here, please']);
@@ -90,7 +90,7 @@ test('finds nothing in a blank picture, noise or a single dot', () => {
 
 test('a phone sees less from farther away, and worse when moving', () => {
   const code = Q.makeCode(LINK);
-  const print = Q.plainPrint(code);
+  const print = plainPrint(code);
   const limit = how => Q.readingLimit(print, how, LINK);
   const steady = limit('steady');
   assert.ok(steady <= 2, 'steady ' + steady);
@@ -131,15 +131,19 @@ test('colours are judged on contrast and on which way round they are', () => {
   assert.equal(Q.judgeColours('#ffffff', '#0b2e4a').grade, 'flipped');
 });
 
+test('distances are rounded down, never up', () => {
+  assert.deepEqual([404, 999, 1000, 1379, 2000].map(Q.sayDistance), ['40 cm', '99 cm', '1 m', '1.3 m', '2 m']);
+});
+
 function judged(img, opts) {
   const c = Q.readPicture(img).codes[0];
   return Q.judgeCode(c, Q.measureCode(img, c), opts).map(m => m.id);
 }
 test('a sound code has nothing wrong with it; a cramped or small one does', () => {
   const code = Q.makeCode(LINK);
-  assert.deepEqual(judged(Q.plainPrint(code, 6, 6)), []);
-  assert.deepEqual(judged(Q.plainPrint(code, 6, 6), { mm: 20, distance: 2000 }), ['small']);
-  const cramped = Q.plainPrint(code, 6, 6);
+  assert.deepEqual(judged(plainPrint(code, 6, 6)), []);
+  assert.deepEqual(judged(plainPrint(code, 6, 6), { mm: 20, distance: 2000 }), ['small']);
+  const cramped = plainPrint(code, 6, 6);
   for (let y = 0; y < cramped.h; y++) cramped.px.fill(0, y * cramped.w, y * cramped.w + 5 * 6);
   assert.deepEqual(judged(cramped), ['margin']);
 });

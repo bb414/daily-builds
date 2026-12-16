@@ -22,7 +22,7 @@ class Check(InFolder):
         self.expect(0, "make", "https://example.org/menu", "--mm", "40", "-o", "menu.pdf")
         said = self.expect(0, "check", "menu.pdf", "--distance", "45cm")
         self.assertIn("Opens example.org in the browser.", said)
-        self.assertIn("40 mm wide, reads easily from 48 cm.", said)
+        self.assertIn("40 mm wide, reads easily from 47 cm.", said)
         self.assertIn("Nothing wrong with it.", said)
         said = self.expect(1, "check", "menu.pdf", "--distance", "1.5m")
         self.assertIn("For people 1.5 m away, make it at least 125 mm.", said)
@@ -32,7 +32,7 @@ class Check(InFolder):
         poster(("https://docs.google.com/forms/d/abc/edit", 6, 60, 60), ("Tea & <cake>", 6, 600, 900)).save("board.png")
         self.put("notes.pdf", (lambda b: (poster().save(b, "PDF"), b.getvalue())[1])(io.BytesIO()))
         said = self.expect(1, "check", "board.png", "notes.pdf", "--html", "out/r.html", "--csv", "r.csv", "--distance", "2m", "--quiet")
-        self.assertTrue(said.startswith("2 codes in 2 files. 1 needs fixing. 1 file has no code on it."), said)
+        self.assertTrue(said.startswith("2 codes in 1 of 2 files. 1 needs fixing. 1 file has no code on it."), said)
         rows = rows_of("r.csv")
         self.assertEqual([(r["Where"], r["Result"]) for r in rows], [("top left", "Read"), ("middle", "Read"), ("", "No code")])
         self.assertIn("editing link", rows[0]["To fix"])
@@ -95,7 +95,7 @@ class Check(InFolder):
             with self.subTest(name=name):
                 self.assertIn(say, self.expect(2, "check", name))
         self.assertIn("needs a password", self.expect(2, "check", "locked.pdf"))
-        self.assertIn("1 code in 2 files. Nothing needs fixing. 1 file could not be opened.", self.expect(1, "check", "menu.pdf", "words.png"))
+        self.assertIn("1 code in 1 of 2 files. Nothing needs fixing. 1 file could not be opened.", self.expect(1, "check", "menu.pdf", "words.png"))
         self.assertIn("nothing at nowhere", self.expect(2, "check", "nowhere"))
 
 

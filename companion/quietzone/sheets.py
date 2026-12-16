@@ -93,13 +93,44 @@ def _tall(fit):
     return len(fit[1]) * fit[0] * 1.16 if fit else 0
 
 
-def layout_piece(item, box, fonts, pad=3, turned=False):
+def _fit_words(item, w, h, fonts, pad, title_cap=math.inf, line_cap=math.inf):
+    """Fits one item's words in a box and says how much room that leaves its
+    code. The caps are the largest letters the rest of the sheet can manage.
+    Returns the padding, whether the words go beside the code, the two fits,
+    the side of the code, and how far in and how wide the words are."""
+    pad = min(pad, w * 0.07, h * 0.1)
+    beside = w / h > 1.3
+    w, h = w - pad * 2, h - pad * 2
+    title, line = trim(item.title), trim(item.line)
+    if beside and (title or line):
+        side = min(h, w * 0.56)
+        left = side + max(1, side * 0.02)
+        a = _fit_text(fonts[700], title, w - left, h * (0.62 if line else 0.94), min(h * 0.3, 12, title_cap), 1.7, 3) if title else None
+        b = _fit_text(fonts[500], line, w - left, (h - _tall(a)) * 0.94, min(a[0] * 0.72 if a else 6, 7, line_cap), 1.5, 4) if line else None
+        return pad, True, a, b, side, left, w - left
+    head, foot = h * (0.2 if line else 0.22), h * (0.11 if title else 0.18)
+    a = _fit_text(fonts[700], title, w, head, min(head * 0.8, w * 0.16, title_cap), 1.8, 3) if title else None
+    b = _fit_text(fonts[500], line, w, foot, min(foot * 0.6, w * 0.075, line_cap), 1.6, 3) if line else None
+    return pad, False, a, b, min(w, h - _tall(a) - _tall(b)), 0, w
+
+
+def _word_caps(items, w, h, fonts, pad):
+    """Labels side by side look wrong in different sizes of type, so a sheet
+    uses the size four in five of its names can manage. Longer ones shrink."""
+    caps = [math.inf, math.inf]
+    for k in (0, 1):
+        sizes = sorted(fit[0] for fit in (_fit_words(i, w, h, fonts, pad, *caps)[2 + k] for i in items) if fit)
+        if sizes:
+            caps[k] = sizes[math.floor((len(sizes) - 1) * 0.2)]
+    return caps
+
+
+def layout_piece(item, box, fonts, pad=3, caps=(math.inf, math.inf), turned=False):
     """One code and its words inside a box (x, y, w, h). Returns marks in mm and
     the width of the code itself."""
     bx, by, bw, bh = box
-    pad = min(pad, bw * 0.07, bh * 0.1)
+    pad, beside, a, b, side, left, width = _fit_words(item, bw, bh, fonts, pad, *caps)
     x, y, w, h = bx + pad, by + pad, bw - pad * 2, bh - pad * 2
-    title, line = trim(item.title), trim(item.line)
     marks = []
 
     def put(mark):
@@ -107,40 +138,29 @@ def layout_piece(item, box, fonts, pad=3, turned=False):
             mark.update(turned=True, x=2 * bx + bw - mark["x"], y=2 * by + bh - mark["y"])
         marks.append(mark)
 
-    def write(fit, weight, left, top, width, centre):
+    def write(fit, weight, top):
         size, lines = fit
         for i, text in enumerate(lines):
             long = fonts[weight].measure(text, size)
-            put({"type": "text", "font": weight, "size": size, "text": text, "x": left + (width - long) / 2 if centre else left,
+            put({"type": "text", "font": weight, "size": size, "text": text, "x": x + left + (0 if beside else (width - long) / 2),
                  "y": top + size * (0.86 + i * 1.16), "fill": item.ink, "width": long})
 
     # The drawing already carries its blank margin, so it can sit hard against
     # the words or the edge and still scan.
-    if bw / bh > 1.3 and (title or line):
-        side = min(h, w * 0.56)
+    if beside:
         put({"type": "code", "drawing": item.drawing, "x": x, "y": y + (h - side) / 2, "side": side})
-        left = x + side + max(1, side * 0.02)
-        width = x + w - left
-        a = _fit_text(fonts[700], title, width, h * (0.62 if line else 0.94), min(h * 0.3, 12), 1.7, 3) if title else None
-        b = _fit_text(fonts[500], line, width, (h - _tall(a)) * 0.94, min(a[0] * 0.72 if a else 6, 7), 1.5, 4) if line else None
-        total = _tall(a) + (_tall(b) + b[0] * 0.35 if b else 0)
-        top = y + (h - total) / 2
+        top = y + (h - _tall(a) - (_tall(b) + b[0] * 0.35 if b else 0)) / 2
         if a:
-            write(a, 700, left, top, width, False)
+            write(a, 700, top)
         if b:
-            write(b, 500, left, top + _tall(a) + b[0] * 0.35, width, False)
+            write(b, 500, top + _tall(a) + b[0] * 0.35)
     else:
-        head = h * (0.2 if line else 0.22) if title else 0
-        foot = h * (0.11 if title else 0.18) if line else 0
-        side = min(w, h - head - foot)
-        a = _fit_text(fonts[700], title, w, head, min(head * 0.8, w * 0.16), 1.8, 3) if title else None
-        b = _fit_text(fonts[500], line, w, foot, min(foot * 0.6, w * 0.075), 1.6, 3) if line else None
         top = y + (h - _tall(a) - side - _tall(b)) / 2
         if a:
-            write(a, 700, x, top, w, True)
+            write(a, 700, top)
         put({"type": "code", "drawing": item.drawing, "x": x + (w - side) / 2, "y": top + _tall(a), "side": side})
         if b:
-            write(b, 500, x, top + _tall(a) + side, w, True)
+            write(b, 500, top + _tall(a) + side)
     return marks, side / item.drawing.span * item.drawing.modules
 
 
@@ -160,6 +180,8 @@ def layout_sheets(items, sheet, fonts, start=1, custom=None, outlines=False):
                 "w": piece["w"], "h": piece["h"], "dx": piece["w"], "dy": piece["h"]}
     cells = [(grid["x"] + c * grid["dx"], grid["y"] + r * grid["dy"], grid["w"], grid["h"])
              for r in range(grid["rows"]) for c in range(grid["cols"])]
+    pad = 16 if piece.get("full") else 5 if piece.get("fold") else 3
+    caps = _word_caps(items, grid["w"], grid["h"] / (2 if piece.get("fold") else 1), fonts, pad)
     queue = [item for item in items for _ in range(item.copies or 1)]
     pages, sizes = [], []
     at = min(len(cells) - 1, max(0, (start or 1) - 1))
@@ -172,13 +194,13 @@ def layout_sheets(items, sheet, fonts, start=1, custom=None, outlines=False):
         if piece and item.paper and item.paper.lower() not in ("none", "#ffffff"):
             page.marks.append({"type": "rect", "x": x, "y": y, "w": w, "h": h, "fill": item.paper})
         if piece.get("fold"):
-            marks, code_mm = layout_piece(item, (x, y + h / 2, w, h / 2), fonts, 5)
-            page.marks += marks + layout_piece(item, (x, y, w, h / 2), fonts, 5, turned=True)[0]
+            marks, code_mm = layout_piece(item, (x, y + h / 2, w, h / 2), fonts, pad, caps)
+            page.marks += marks + layout_piece(item, (x, y, w, h / 2), fonts, pad, caps, turned=True)[0]
             page.marks.append({"type": "line", "x1": x, "y1": y + h / 2, "x2": x + w, "y2": y + h / 2, "dash": True})
         else:
             # A label sheet keeps its own white, so light words would vanish on it.
             light = not piece and item.paper and item.paper != "none" and light_of(item.ink) > light_of(item.paper)
-            marks, code_mm = layout_piece(replace(item, ink=item.paper) if light else item, cells[at], fonts, 16 if piece.get("full") else 3)
+            marks, code_mm = layout_piece(replace(item, ink=item.paper) if light else item, cells[at], fonts, pad, caps)
             page.marks += marks
         sizes.append(code_mm)
         page.used.append(at)

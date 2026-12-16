@@ -2,7 +2,7 @@
 
 **Makes QR codes that cannot expire, shows how far away they scan, prints them on labels and signs, does a whole spreadsheet at once, and checks the ones already on your posters, all on your own device.**
 
-![The first screen: a large QR code laid in navy and white pool tiles with one tile fallen off, beside the form that made it and a reading distance of 1.4 m](docs/1-make.jpg)
+![The first screen: a large QR code laid in navy and white pool tiles with one tile fallen off, beside the form that made it and a reading distance of 1.3 m](docs/1-make.jpg)
 
 ## Who it is for
 
@@ -30,7 +30,7 @@ Download this branch (the green **Code** button, then **Download ZIP**), unzip i
 | What you have | Where it goes | What you get back |
 |---|---|---|
 | A link, Wi-Fi details, a contact, an event, a payment and so on | Type it in at the top | SVG, PDF or PNG at the exact size you asked for, or a copy on the clipboard |
-| A code and somewhere to put it | **Print it** | A print-ready PDF: folded table cards, A4 and A5 signs, business cards, stickers, eight standard label sheets or any sheet you measure yourself |
+| A code and somewhere to put it | **Print it** | A print-ready PDF: folded table cards, A4 and A5 signs, business cards, stickers, eight standard label sheets, or any sheet you measure yourself |
 | A spreadsheet: `.xlsx`, `.csv`, `.tsv` or rows pasted from anywhere | **Do a list**, or drop it anywhere | Label sheets as a PDF, or a zip with one file per row and an index saying which is which |
 | A photo, screenshot, scan, PDF, `.docx`, `.pptx`, `.odt`, SVG or a zip of them | **Read one**, or drop it anywhere | What each code does, what is wrong with it, its true printed size (PDFs), and a clean copy |
 | A printed sheet or a designer's proof | **Check a printed sheet or proof against this list** | Which rows are missing, wrong or repeated |
@@ -43,10 +43,12 @@ For a list, any column names will do; the app works out which is the link, the n
 
 Everything here is made by `tools/make_samples.py` and is in `samples/`.
 
-- **One code.** The sample link makes a code 29 squares across. Printed 40 mm wide, it reads easily from 41 cm, and the app's camera test still reads it from 1.4 m with a steady hand.
+- **One code.** The sample link makes a code 29 squares across. Printed 40 mm wide, it reads easily from 41 cm, and the app's camera test still reads it from 1.3 m with a steady hand.
 - **A list.** `lido-notices.csv` is the sort of export people really have: a title above the headings, blank rows, a link copied out of Outlook, tracking on the end of another. Of its 13 rows, 11 become codes, which with the copies asked for fill 17 labels on one L7160 sheet. The other two are stopped with a reason: one has no link, and one is the *editing* link for a Google Form, which nobody else could open. It also points out that Lane 3 has Lane 2's link, and that the cycle racks code depends on a short-link service.
 - **A photo.** `noticeboard.jpg` has three notices at a slant. One is sound, one goes through a short link, and one has no margin because the corner is torn.
+- **A spreadsheet with hidden links.** `class-registers.xlsx` shows the words "Open register" in every row; the codes use the links behind them.
 - **A poster.** `gala poster.pdf` is A3. Its main code is 88 mm wide and easy to read from 80 cm, but the raffle code is 14 mm and needs a phone 14 cm away.
+- **Awkward files.** `samples/awkward/` holds a window sticker photographed sideways from the wrong side of the glass, the last tiny copy of an old code, a Word file with a code in it, a poster locked with a password and a PDF that was cut short. The last two are there to show what it says when it cannot open something.
 
 ![Six views of the same code as a phone camera would see it, from 25 cm to 2 m, and below them a code with a patch missing that still reads](docs/2-walk-away.jpg)
 ![Printing folded table cards, with the code's printed size and whether it suits someone sitting at the table](docs/3-print.jpg)
@@ -76,7 +78,7 @@ python -m quietzone --help
 | `watch posters/` | Checks each new file as it lands in a folder and writes what it found beside it |
 | `make --kind wifi "Guest" --password ... -o wifi.png` | Makes one code without opening a browser, or prints it in the terminal |
 
-Try it on the samples: `python -m quietzone check ../samples --distance 2m`.
+Try it on the samples: `python -m quietzone check ../samples --distance 2m`. It reads eight codes, finds four to fix, and says why two of the files will not open.
 
 ## Which language does what
 
@@ -114,7 +116,7 @@ The last set runs the app's own code in Node.js beside the Python and checks the
 - It reads QR codes only, not barcodes, Data Matrix, Micro QR or Aztec codes.
 - iPhone HEIC photos open only in browsers that support them (Safari does). Elsewhere, share the photo as a JPEG.
 - Payment codes cover euro transfers (the European EPC format), Czech QR platba and Singapore's PayNow. UK banks have no shared format, so use a payment link there. Always test one with your own banking app first.
-- Label positions follow the sizes in LibreOffice's label list. Printers vary by a millimetre or so: print the outlines on plain paper first.
+- Label positions follow the sizes in LibreOffice's label list. Printers vary by a millimetre or so, so use **Print the outlines first** and hold the page up to the labels.
 - A code cannot be changed after it is printed. To keep the freedom to move a page, point the code at an address you control.
 
 ## What could come next

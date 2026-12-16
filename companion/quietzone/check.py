@@ -108,7 +108,9 @@ def judge_code(r, m, mm=None, distance=None):
             wide = f"only about {number_text(m.margin)} {'square' if m.margin == 1 else 'squares'} of blank margin"
             add("fix" if m.margin < 1.5 else "note", "margin",
                 f"There is {wide if m.margin else 'no blank margin'} {where}. There should be four squares. Some phones will not see the code at all.")
-    if m.gap < 0.2:
+    if m.gap < 0.4 and max(m.dark, m.light) < 130:
+        add("note", "dark", "The photo is dark, so there is no telling how strong the print is. The notice itself may be fine.")
+    elif m.gap < 0.2:
         add("fix", "contrast", "The dark and light parts are very alike in this picture. In print, use a darker ink or a lighter background.")
     elif m.gap < 0.4:
         add("note", "contrast", "The contrast is on the weak side, so it may fail in dim light.")
@@ -131,9 +133,10 @@ def judge_code(r, m, mm=None, distance=None):
 
 
 def say_distance(mm):
-    if mm < 995:
-        return f"{half_up(mm / 10)} cm"
-    return to_fixed(half_up(mm / 100) / 10, 1).removesuffix(".0") + " m"
+    """Always rounded down, so a distance is never promised that is not there."""
+    if mm < 1000:
+        return f"{math.floor(mm / 10 + 1e-6)} cm"
+    return to_fixed(math.floor(mm / 100 + 1e-6) / 10, 1).removesuffix(".0") + " m"
 
 
 def say_mm(mm):

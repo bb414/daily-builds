@@ -229,6 +229,8 @@ OTHER_CODES = [
     "mailto:a@example.org?subject=x&cc=b@example.org&body=1%", "hello", "www.example.org", "y" * 61, "", "https://wa.me/44", "http://exa mple"]
 
 LISTS = [
+    "Stall no.,Society,Sign-up link,Fee\n1,Film Club,https://example.org/film,2\n2,Women’s Rugby,https://example.org/rugby,3\nTotal,,,5\n",
+    "Person,Club,Mobile\nBo,Rowing,07700 900123",
     "名称,链接\n泳道,https://example.org/1", '"a, b"\n"https://example.org/q"', "Name,Link,Second line,Copies\nA,,x,two\nB,,y,900\nC,,z,2.0",
     "Name,Link\nOne,https://example.org/1\nTwo,example.org/2\n\nThree,\n",
     'My list\n\nStall;Web address;Qty;Price\n"Cakes; pies";www.example.org/cakes;2;£3\nJam;www.example.org/jam;;"4"\nJam;www.example.org/jam2;0;x\nTea;www.example.org/cakes;abc;x',

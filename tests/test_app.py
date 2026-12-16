@@ -110,9 +110,38 @@ class AppTest(unittest.TestCase):
             self.assertEqual(page.get_attribute("#save", "aria-disabled"), "false", kind)
             self.assertEqual(page.locator("#say-notes .bad").count(), 0, kind)
         page.select_option("#kind", "wifi")
+        page.fill("#f-ssid", "Our hall")
         page.fill("#f-password", "short")
         self.assertIn("at least 8", page.inner_text("#say-notes"))
         self.assertEqual(page.get_attribute("#save", "aria-disabled"), "true")
+
+    def test_invented_details_never_reach_a_real_code(self):
+        page = self.open()
+        page.select_option("#kind", "pay")
+        page.select_option("#f-scheme", "cz")
+        self.assertEqual(page.locator("#say-notes .bad").count(), 0)
+        page.fill("#f-name", "Our own club")
+        self.assertEqual([page.input_value("#f-" + k) for k in ("account", "amount", "reference")], ["", "", ""])
+        self.assertEqual(page.get_attribute("#save", "aria-disabled"), "true")
+        self.assertIn("Waiting for the details", page.inner_text("#stale"))
+        page.select_option("#kind", "contact")
+        self.assertEqual(page.input_value("#f-email"), "")
+
+    def test_a_corrected_list_keeps_its_choices_and_turns_pages(self):
+        page = self.open()
+        page.click("#list-in >> text=Paste rows")
+        rows = "Stall no.\tSociety\tSign-up link\n" + "".join("%d\tSociety %d\thttps://example.org/%d\n" % (i, i, i) for i in range(1, 25))
+        page.fill("#paste", rows)
+        page.wait_for_selector("text=24 codes ready")
+        self.assertIn("with the name from “Society”", page.inner_text(".columns summary"))
+        page.locator("rect.hit").nth(2).click()
+        page.fill("#paste", rows.replace("example.org/7", "example.org/seven"))
+        page.wait_for_selector("text=example.org/seven")
+        page.click(".pager button:has-text('Next')")
+        self.assertIn("Sheet 2 of 2", page.inner_text(".pager"))
+        sheet = texts_in(self.save(page, "text=Save the sheets"))
+        self.assertEqual(len(sheet), 24)
+        self.assertEqual(len(set(sheet)), 24)
 
     def test_a_logo_is_fitted_and_still_reads(self):
         page = self.open()
@@ -136,7 +165,7 @@ class AppTest(unittest.TestCase):
         page.click("#list-in >> text=Paste rows")
         page.fill("#paste", "Stall\tLink\nFudge\thttps://example.org/fudge\nBrittle\thttps://example.org/brittle\n")
         page.wait_for_selector("text=2 codes ready from 2 rows")
-        box = self.save(page, "text=Each as PNG")
+        box = self.save(page, "text=PNG files")
         with zipfile.ZipFile(box) as z:
             self.assertEqual(z.namelist(), ["01 Fudge.png", "02 Brittle.png", "which code is which.csv"])
             self.assertEqual(texts(Image.open(io.BytesIO(z.read("02 Brittle.png"))).convert("RGB")), ["https://example.org/brittle"])

@@ -57,6 +57,7 @@ async function openSetUp(file) {
   P.label = label(pr.label);
   P.stand = pick(+pr.stand, STANDS.map(s => s[0]), 500);
   P.start = 1;
+  S.samples.clear();
   setMm(+f.mm);
   $('kind').value = S.kind;
   drawFields();
@@ -77,6 +78,7 @@ async function openSetUp(file) {
     L.sheet = list.sheet === 'custom' || LABELS[list.sheet] ? label(list.sheet) : pick(list.sheet, LIST_SHEETS().map(s => s[0]), 'L7160');
     L.sample = false;
     L.start = 1;
+    L.page = 0;
     await runList();
   } else if (f.list) missing.push('its list, which was damaged');
   say($('kept'), 'Opened ' + file.name + (missing.length ? ', without ' + missing.join(' or ') : Array.isArray(t.rows) ? ', with its list of ' + plural(L.table.rows.length, 'row') : '') + '.');
@@ -131,10 +133,12 @@ function customBox(changed) {
     boxes[k] = el('input', { type: 'number', step: count ? 1 : 0.1, min: 0, value: g[k], oninput: measure });
     return field(label + (count ? '' : ', mm'), boxes[k], 'half');
   });
-  return el('div', { class: 'grid6 ruler', style: 'grid-column:span 6' }, inputs, el('div', { class: 'f' }, note, el('button', { type: 'button', class: 'plain small', style: 'margin-top:4px', onclick: async () => {
-    const laid = layoutSheets([{ drawing: S.drawing, title: '', line: '', ink: S.style.ink, paper: '#ffffff', copies: 1 }], { sheet: 'custom', custom: g, outlines: true }, fonts());
-    download('label outlines.pdf', await pagesPdf(laid.pages, fonts(), { title: 'Label outlines', logoPixels, drawText }), 'application/pdf');
-  } }, 'Print the outlines on plain paper to check')));
+  return el('div', { class: 'grid6 ruler', style: 'grid-column:span 6' }, inputs, el('div', { class: 'f' }, note));
+}
+// Every label's edge, with one code in the first, to hold up to the real sheet.
+async function saveOutlines(sheet) {
+  const laid = layoutSheets([{ drawing: S.drawing, title: '', line: '', ink: S.style.ink, paper: '#ffffff', copies: 1 }], { sheet, custom: CUSTOM.grid, outlines: true }, fonts());
+  download((sheet === 'custom' ? 'label' : sheet) + ' outlines.pdf', await pagesPdf(laid.pages, fonts(), { title: 'Label outlines', logoPixels, drawText }), 'application/pdf');
 }
 function sheetGrid(sheet) { return sheet === 'custom' ? CUSTOM.grid : LABELS[sheet] || null; }
 

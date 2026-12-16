@@ -171,7 +171,7 @@ class Reading(unittest.TestCase):
 class Distances(unittest.TestCase):
     def test_distance_and_size_agree(self):
         self.assertAlmostEqual(size_for_distance(easy_distance(40, 29), 29), 40)
-        self.assertEqual([say_distance(v) for v in (404, 994, 995, 1250, 2000, 12345)], ["40 cm", "99 cm", "1 m", "1.3 m", "2 m", "12.3 m"])
+        self.assertEqual([say_distance(v) for v in (404, 994, 995, 1250, 2000, 12345)], ["40 cm", "99 cm", "99 cm", "1.2 m", "2 m", "12.3 m"])
         self.assertEqual([say_mm(v) for v in (4.26, 12.5, 999, 1000, 1125, 1250)], ["4.3 mm", "13 mm", "999 mm", "1.0 m", "1.13 m", "1.25 m"])
 
 

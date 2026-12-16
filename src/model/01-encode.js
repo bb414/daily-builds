@@ -6,7 +6,6 @@
 
 const LEVELS = ['L', 'M', 'Q', 'H'];
 const LEVEL_BITS = { L: 1, M: 0, Q: 3, H: 2 };
-const LEVEL_FROM_BITS = { 1: 'L', 0: 'M', 3: 'Q', 2: 'H' };
 const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 
 // Repair codewords in each block, then the number of blocks, by version.

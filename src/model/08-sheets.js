@@ -51,65 +51,73 @@ function fitText(font, text, box, start, smallest, maxLines) {
   return { size: smallest, lines: [t.trim() + '…'], cut: true };
 }
 
+const tall = fit => (fit ? fit.lines.length * fit.size * 1.16 : 0);
+// Fits one item's words, and says how much room that leaves its code.
+// caps holds the largest letters the rest of the sheet can manage.
+function fitWords(item, box, fonts, most, caps) {
+  const pad = Math.min(most, box.w * 0.07, box.h * 0.1);
+  const inner = { x: box.x + pad, y: box.y + pad, w: box.w - pad * 2, h: box.h - pad * 2 };
+  const title = (item.title || '').trim();
+  const line = (item.line || '').trim();
+  const cap = caps || { title: Infinity, line: Infinity };
+  if (box.w / box.h > 1.3 && (title || line)) {
+    const side = Math.min(inner.h, inner.w * 0.56);
+    const gap = Math.max(1, side * 0.02);
+    const w = inner.w - side - gap;
+    const a = title ? fitText(fonts[700], title, { w, h: inner.h * (line ? 0.62 : 0.94) }, Math.min(inner.h * 0.3, 12, cap.title), 1.7, 3) : null;
+    const b = line ? fitText(fonts[500], line, { w, h: (inner.h - tall(a)) * 0.94 }, Math.min(a ? a.size * 0.72 : 6, 7, cap.line), 1.5, 4) : null;
+    return { inner, wide: true, a, b, side, left: inner.x + side + gap, w };
+  }
+  const head = inner.h * (line ? 0.2 : 0.22);
+  const foot = inner.h * (title ? 0.11 : 0.18);
+  const a = title ? fitText(fonts[700], title, { w: inner.w, h: head }, Math.min(head * 0.8, inner.w * 0.16, cap.title), 1.8, 3) : null;
+  const b = line ? fitText(fonts[500], line, { w: inner.w, h: foot }, Math.min(foot * 0.6, inner.w * 0.075, cap.line), 1.6, 3) : null;
+  return { inner, wide: false, a, b, side: Math.min(inner.w, inner.h - tall(a) - tall(b)), left: inner.x, w: inner.w };
+}
+// Labels side by side look wrong in different sizes of type, so a sheet uses
+// the size that four in five of its names can manage. Longer ones shrink.
+function wordCaps(items, box, fonts, pad) {
+  const caps = { title: Infinity, line: Infinity };
+  for (const [part, key] of [['a', 'title'], ['b', 'line']]) {
+    const sizes = items.map(it => fitWords(it, box, fonts, pad, caps)[part]).filter(Boolean).map(f => f.size).sort((x, y) => x - y);
+    if (sizes.length) caps[key] = sizes[Math.floor((sizes.length - 1) * 0.2)];
+  }
+  return caps;
+}
+
 /* One code and its words inside a box. Returns marks in mm. */
 function layoutPiece(item, box, fonts, opts) {
   const o = Object.assign({ pad: 3 }, opts || {});
   const marks = [];
-  const pad = Math.min(o.pad, box.w * 0.07, box.h * 0.1);
-  const inner = { x: box.x + pad, y: box.y + pad, w: box.w - pad * 2, h: box.h - pad * 2 };
-  const title = (item.title || '').trim();
-  const line = (item.line || '').trim();
-  const words = title || line;
-  const wide = box.w / box.h > 1.3;
-  const d = item.drawing;
   // The drawing already carries its blank margin, so it can sit hard against
   // the words or the edge and still scan.
-  const turned = !!o.turned;
   const put = (m) => {
-    if (!turned) { marks.push(m); return; }
-    const cx = 2 * box.x + box.w;
-    const cy = 2 * box.y + box.h;
-    marks.push(Object.assign({}, m, { turned: true, x: cx - m.x, y: cy - m.y }));
+    if (o.turned) marks.push(Object.assign({}, m, { turned: true, x: 2 * box.x + box.w - m.x, y: 2 * box.y + box.h - m.y }));
+    else marks.push(m);
   };
-  const write = (fit, font, x, top, width, centre) => {
-    fit.lines.forEach((t, i) => {
-      const tw = fonts[font].measure(t, fit.size);
-      put({ type: 'text', font, size: fit.size, text: t, x: centre ? x + (width - tw) / 2 : x, y: top + fit.size * (0.86 + i * 1.16), fill: item.ink, width: tw });
-    });
-  };
-  let side;
-  if (wide && words) {
-    side = Math.min(inner.h, inner.w * 0.56);
-    const cy = inner.y + (inner.h - side) / 2;
-    put({ type: 'code', drawing: d, x: inner.x, y: cy, side });
-    const gap = Math.max(1, side * 0.02);
-    const tx = inner.x + side + gap;
-    const tw = inner.x + inner.w - tx;
-    const a = title ? fitText(fonts[700], title, { w: tw, h: inner.h * (line ? 0.62 : 0.94) }, Math.min(inner.h * 0.3, 12), 1.7, 3) : null;
-    const left = inner.h - (a ? a.lines.length * a.size * 1.16 : 0);
-    const b = line ? fitText(fonts[500], line, { w: tw, h: left * 0.94 }, Math.min(a ? a.size * 0.72 : 6, 7), 1.5, 4) : null;
-    const total = (a ? a.lines.length * a.size * 1.16 : 0) + (b ? b.lines.length * b.size * 1.16 + b.size * 0.35 : 0);
-    let top = inner.y + (inner.h - total) / 2;
-    if (a) { write(a, 700, tx, top, tw, false); top += a.lines.length * a.size * 1.16; }
-    if (b) write(b, 500, tx, top + b.size * 0.35, tw, false);
+  const f = fitWords(item, box, fonts, o.pad, o.caps);
+  const write = (fit, font, top) => fit.lines.forEach((t, i) => {
+    const tw = fonts[font].measure(t, fit.size);
+    put({ type: 'text', font, size: fit.size, text: t, x: f.wide ? f.left : f.left + (f.w - tw) / 2, y: top + fit.size * (0.86 + i * 1.16), fill: item.ink, width: tw });
+  });
+  const { inner, a, b, side } = f;
+  if (f.wide) {
+    put({ type: 'code', drawing: item.drawing, x: inner.x, y: inner.y + (inner.h - side) / 2, side });
+    const top = inner.y + (inner.h - tall(a) - (b ? tall(b) + b.size * 0.35 : 0)) / 2;
+    if (a) write(a, 700, top);
+    if (b) write(b, 500, top + tall(a) + b.size * 0.35);
   } else {
-    const headRoom = title ? inner.h * (line ? 0.2 : 0.22) : 0;
-    const footRoom = line ? inner.h * (title ? 0.11 : 0.18) : 0;
-    side = Math.min(inner.w, inner.h - headRoom - footRoom);
-    const a = title ? fitText(fonts[700], title, { w: inner.w, h: headRoom }, Math.min(headRoom * 0.8, inner.w * 0.16), 1.8, 3) : null;
-    const b = line ? fitText(fonts[500], line, { w: inner.w, h: footRoom }, Math.min(footRoom * 0.6, inner.w * 0.075), 1.6, 3) : null;
-    const ah = a ? a.lines.length * a.size * 1.16 : 0;
-    const bh = b ? b.lines.length * b.size * 1.16 : 0;
-    let top = inner.y + (inner.h - ah - side - bh) / 2;
-    if (a) write(a, 700, inner.x, top, inner.w, true);
-    put({ type: 'code', drawing: d, x: inner.x + (inner.w - side) / 2, y: top + ah, side });
-    if (b) write(b, 500, inner.x, top + ah + side, inner.w, true);
+    const top = inner.y + (inner.h - tall(a) - side - tall(b)) / 2;
+    if (a) write(a, 700, top);
+    put({ type: 'code', drawing: item.drawing, x: inner.x + (inner.w - side) / 2, y: top + tall(a), side });
+    if (b) write(b, 500, top + tall(a) + side);
   }
-  return { marks, codeMm: side / d.span * d.modules };
+  return { marks, codeMm: side / item.drawing.span * item.drawing.modules };
 }
 
 /* Lays items out over as many pages as they need. Each item: { drawing,
-   title, line, ink, paper, copies }. start skips labels already used. */
+   title, line, ink, paper, copies }. start skips labels already used, and all
+   is the whole list, when items is only the part of it to be shown. */
 function layoutSheets(items, job, fonts) {
   const label = LABELS[job.sheet];
   const custom = job.sheet === 'custom' ? job.custom : null;
@@ -136,6 +144,8 @@ function layoutSheets(items, job, fonts) {
   let page = null;
   let at = Math.min(cells.length - 1, Math.max(0, (job.start || 1) - 1));
   let smallest = Infinity;
+  const pad = piece && piece.full ? 16 : piece && piece.fold ? 5 : 3;
+  const caps = wordCaps(job.all || items, { x: 0, y: 0, w: shape.w, h: piece && piece.fold ? shape.h / 2 : shape.h }, fonts, pad);
   const queue = [];
   for (const it of items) for (let k = 0; k < (it.copies || 1); k++) queue.push(it);
   for (const it of queue) {
@@ -149,14 +159,14 @@ function layoutSheets(items, job, fonts) {
     if (piece && piece.fold) {
       const half = { x: cell.x, y: cell.y + cell.h / 2, w: cell.w, h: cell.h / 2 };
       const other = { x: cell.x, y: cell.y, w: cell.w, h: cell.h / 2 };
-      const a = layoutPiece(it, half, fonts, { pad: 5 });
-      page.marks.push(...a.marks, ...layoutPiece(it, other, fonts, { pad: 5, turned: true }).marks);
+      const a = layoutPiece(it, half, fonts, { pad, caps });
+      page.marks.push(...a.marks, ...layoutPiece(it, other, fonts, { pad, caps, turned: true }).marks);
       page.marks.push({ type: 'line', x1: cell.x, y1: cell.y + cell.h / 2, x2: cell.x + cell.w, y2: cell.y + cell.h / 2, dash: true });
       smallest = Math.min(smallest, a.codeMm);
     } else {
       // A label sheet keeps its own white, so light words would vanish on it.
       const words = grid && it.paper && it.paper !== 'none' && lightOf(it.ink) > lightOf(it.paper) ? it.paper : it.ink;
-      const a = layoutPiece(Object.assign({}, it, { ink: words }), cell, fonts, { pad: piece && piece.full ? 16 : 3 });
+      const a = layoutPiece(Object.assign({}, it, { ink: words }), cell, fonts, { pad, caps });
       page.marks.push(...a.marks);
       smallest = Math.min(smallest, a.codeMm);
     }

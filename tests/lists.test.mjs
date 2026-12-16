@@ -5,7 +5,7 @@ import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { Q, fonts, sample } from './load.mjs';
+import { Q, fonts, plainPrint, sample } from './load.mjs';
 
 const listOf = async (src, opts) => { const t = await Q.readTable(src); return { t, m: Q.guessColumns(t), job: Q.buildList(t, Q.guessColumns(t), opts) }; };
 
@@ -24,7 +24,7 @@ test('the sample list: titles skipped, columns found, every slip noticed', async
   assert.deepEqual(by('Gala').problems.map(p => p.id), ['edit-link']);
   assert.equal(by('First aid').text, 'tel:+447700900482');
   assert.equal(new Set(job.items.filter(i => i.code).map(i => i.code.size)).size, 1, 'all the same size');
-  const pictures = job.items.filter(i => i.code).map(i => Object.assign(Q.plainPrint(i.code, 4, 4), { want: i.text }));
+  const pictures = job.items.filter(i => i.code).map(i => Object.assign(plainPrint(i.code, 4, 4), { want: i.text }));
   assert.deepEqual(Q.JOBS.readBack(pictures), new Array(11).fill(true));
   assert.deepEqual(Q.JOBS.readBack([Object.assign(pictures[0], { want: 'something else' })]), [false]);
 });
@@ -78,6 +78,22 @@ test('a link column with nothing in it is a list to finish, not a reason to inve
 test('the blank list the app hands out reads back with every column', async () => {
   const { m } = await listOf('Name,Link,Second line,Copies\r\nA,https://example.org/a,Scan to book,1\r\n');
   assert.deepEqual([m.title, m.link, m.line, m.copies], [0, 1, 2, 3]);
+});
+
+test('a society is a name, a stall number is not, and a total is neither', async () => {
+  const { t, m, job } = await listOf('Stall no.,Society,Sign-up link,Fee\n1,Film Club,https://example.org/film,2\n2,Women’s Rugby,https://example.org/rugby,3\nTotal,,,5\n');
+  assert.equal(t.headers[m.title], 'Society');
+  assert.deepEqual(job.items.map(i => i.title), ['Film Club', 'Women’s Rugby']);
+  assert.equal(job.items[1].file, '02 Women’s Rugby');
+  assert.deepEqual(t.notes, ['Passed over the total at the bottom.']);
+  assert.equal((await listOf('Table,Area\n4,Terrace\n5,Bar\n')).m.title, 0);
+});
+
+test('names on one sheet share a size, and only long ones shrink', () => {
+  const item = title => ({ drawing: Q.drawCode(Q.makeCode('https://example.org')), title, line: '', ink: '#000000', paper: '#ffffff', copies: 1 });
+  const sizes = Q.layoutSheets(['Chess', 'Baking', 'Film Club', 'Rowing', 'Salsa', 'Mountaineering and Outdoor Pursuits'].map(item), { sheet: 'L7160' }, fonts).pages[0].marks.filter(m => m.type === 'text').map(m => m.size);
+  assert.equal(new Set(sizes.slice(0, 5)).size, 1);
+  assert.ok(sizes[sizes.length - 1] < sizes[0]);
 });
 
 test('light words do not vanish on white labels', () => {

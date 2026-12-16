@@ -27,8 +27,13 @@ function guessColumns(table) {
   out.phone = find(HEADINGS.phone, used());
   if (out.phone >= 0 && share(out.phone, c => c.replace(/\D/g, '').length >= 7) < 0.4) out.phone = -1;
   out.copies = headers.findIndex((h, i) => !used().includes(i) && HEADINGS.copies.test(h.trim()) && share(i, c => /^(\d+(\.0+)?)?$/.test(c)) >= 0.5);
-  out.org = find(HEADINGS.org, used());
-  out.title = find(HEADINGS.title, used());
+  // Contact cards have a person and an organisation. Anything else has one
+  // name, which may well be a society, so words are preferred to numbers.
+  const people = out.link < 0 && (out.phone >= 0 || out.email >= 0);
+  if (people) out.org = find(HEADINGS.org, used());
+  const named = headers.map((h, i) => i).filter(i => !used().includes(i) && (HEADINGS.title.test(headers[i].trim()) || (!people && HEADINGS.org.test(headers[i].trim()))));
+  out.title = named.find(i => share(i, c => /\p{L}/u.test(c)) >= 0.5);
+  if (out.title == null) out.title = named.length ? named[0] : -1;
   if (out.title < 0) out.title = headers.findIndex((h, i) => !used().includes(i) && share(i, c => /[a-z]/i.test(c) && !looksLikeLink(c)) > 0.6);
   if (out.title < 0) out.title = headers.findIndex((h, i) => !used().includes(i));
   out.line = find(HEADINGS.line, used());
@@ -53,7 +58,7 @@ function fillPattern(pattern, headers, cells) {
   return { text, missing, unknown };
 }
 function safeName(s, fallback) {
-  const t = s.normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 60).trim();
+  const t = s.normalize('NFC').replace(/[^\p{L}\p{N} ._'\u2019&+()-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 60).trim();
   return t || fallback;
 }
 
