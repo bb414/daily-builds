@@ -142,6 +142,26 @@ class AppTest(unittest.TestCase):
         self.assertTrue(sheet.read_bytes().startswith(b"%PDF"))
         self.assertEqual(self.trouble, [])
 
+    def test_knocking_tiles_off_and_choosing_toughness(self):
+        page = self.open()
+        page.wait_for_selector("text=Nothing missing yet")
+        page.click("text=Cover a bit")
+        page.wait_for_selector("#knock-say >> text=Still reads")
+        box = page.locator("#knock-code").bounding_box()
+        page.locator("#knock-code").scroll_into_view_if_needed()
+        box = page.locator("#knock-code").bounding_box()
+        page.mouse.move(box["x"] + 20, box["y"] + 20)
+        page.mouse.down()
+        for k in range(7):
+            page.mouse.move(box["x"] + 22 + (k % 2) * 80, box["y"] + 20 + k * 12, steps=12)
+        page.mouse.up()
+        page.wait_for_selector("text=corner squares has gone")
+        page.click("text=Mend it")
+        page.wait_for_selector("text=Nothing missing yet")
+        page.click(".tough button:has-text('Toughest')")
+        page.wait_for_selector(".tough button[aria-checked=true]:has-text('Toughest')")
+        self.assertEqual(self.trouble, [])
+
     def test_links_built_from_a_pattern_and_contact_cards(self):
         page = self.open()
         page.click("#list-in >> text=Paste rows")

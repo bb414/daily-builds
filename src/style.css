@@ -134,8 +134,17 @@ input[type=range]{width:100%;accent-color:var(--navy);height:32px}
 .shot.lost figcaption small{color:#8e120c}
 .shot.lost canvas{opacity:.72}
 .slab{background:var(--white);color:var(--navy);box-shadow:var(--lift)}
-#knock{margin-top:46px}
+#knock{margin-top:52px;display:grid;grid-template-columns:minmax(260px,400px) minmax(0,1fr);gap:40px;padding:28px 32px 30px}
 #knock:empty{display:none}
+#knock-code{width:100%;aspect-ratio:1;display:block;cursor:crosshair;touch-action:pan-y;outline:2px solid var(--navy)}
+#knock.dead #knock-code{outline:4px solid var(--rope)}
+#knock-say{margin-top:8px;font-size:17px;min-height:4.4em;max-width:52ch}
+#knock-say b{font:700 25px/1.25 'Jost',sans-serif;display:block}
+.tough{margin-top:10px;border-top:2px solid var(--navy)}
+.tough button{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 12px;width:100%;text-align:left;border:0;border-bottom:2px solid var(--navy);background:transparent;padding:9px 10px;font:400 15.5px/1.35 'Albert Sans',sans-serif;min-height:56px;transition:background-color .15s ease-out}
+.tough button b{font:700 19px/1.2 'Jost',sans-serif;grid-row:span 2}
+.tough button[aria-checked=true]{background:var(--navy);color:var(--white)}
+.tough button:not([aria-checked=true]):hover{background:var(--d1)}
 
 /* ---- print ---- */
 .twocol{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:56px;align-items:start}
@@ -233,6 +242,7 @@ footer>*{position:relative;z-index:2}
   #beside{padding-left:30px;padding-right:calc(var(--gauge) + 20px)}
   #save button{font-size:18px}#save button small{font-size:12.5px}
   .twocol,#list-out,.found{grid-template-columns:minmax(0,1fr);gap:30px}
+  #knock{grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:26px;padding:22px}
 }
 @media (max-width:820px){
   :root{--panel:100vw;--gauge:0px}
@@ -257,6 +267,8 @@ footer>*{position:relative;z-index:2}
   #save button:nth-child(3){border-left:0}
   #save button:nth-child(n+3){border-top:2px solid rgba(255,255,255,.35)}
   .tally .switch{margin-left:0;flex-basis:100%}
+  #knock{grid-template-columns:minmax(0,1fr);padding:16px;gap:22px}
+  .tough button{grid-template-columns:84px minmax(0,1fr)}
   footer{grid-template-columns:minmax(0,1fr);gap:16px;padding:32px 18px 40px}
   .rows{max-height:none}
   .code{padding:16px}

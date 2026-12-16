@@ -52,4 +52,5 @@ function startTest() {
     if (S.reach) drawShots();
   });
   onCode(drawShots);
+  onCode(drawWear);
 }
