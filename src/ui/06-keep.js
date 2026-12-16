@@ -40,7 +40,7 @@ async function openSetUp(file) {
     const back = decodeGrid(x.grid.map(r => Uint8Array.from(String(r), c => (c === '1' ? 1 : 0))));
     if (back) S.exact = exactCode(back);
   }
-  if (f.words) { S.title = words(f.words.title); S.line = words(f.words.line); }
+  if (f.words) { P.touched = true; S.title = words(f.words.title); S.line = words(f.words.line); }
   if (f.custom && customProblem(f.custom) === '') { CUSTOM.grid = f.custom; CUSTOM.on = true; }
   if (f.print) { P.thing = pick(f.print.thing, THINGS.map(t => t[0]), 'tent'); P.label = pick(f.print.label, Object.keys(LABELS).concat('custom'), 'L7160'); P.stand = pick(+f.print.stand, STANDS.map(s => s[0]), 500); }
   if (P.label === 'custom' && !CUSTOM.on) P.label = 'L7160';

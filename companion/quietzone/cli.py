@@ -180,7 +180,7 @@ def message_from(args):
             raise Stop(f"“{fields[name]}” is not a time. Write it like 09:30.")
     payload = build_payload(kind, fields)
     for n in payload.problems:
-        say = n["say"].replace("Choose Words", "Use --kind text").replace("choose “No password”", "use --security nopass")
+        say = n["say"].replace("Choose “show some words” above", "Use --kind text").replace("choose “No password”", "use --security nopass")
         print("To fix:", say)
     if payload.problems:
         raise Stop("Nothing was made.", TO_FIX)

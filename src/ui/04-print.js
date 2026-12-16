@@ -20,14 +20,14 @@ function printJob() {
   return layoutSheets([item], { sheet, start, custom }, fonts());
 }
 function drawPrintOpts() {
-  const set = key => e => { S[key] = e.target.value; drawPreview(); };
+  const set = key => e => { S[key] = e.target.value; P.touched = true; drawPreview(); };
   fill($('print-opts'),
     el('div', { class: 'things', role: 'group', 'aria-label': 'What to print on' }, THINGS.map(([k, t, small, svg]) => el('button', { type: 'button', 'aria-pressed': String(P.thing === k), onclick: () => { P.thing = k; P.stand = { tent: 500, sign: 1500, a5: 1500 }[k] || 250; drawPrintOpts(); drawPreview(); } }, el('span', { html: '<svg viewBox="0 0 30 32" aria-hidden="true">' + svg + '</svg>', style: 'display:contents' }), t, el('small', {}, small)))),
     el('div', { class: 'grid6' },
       P.thing === 'label' ? field('Label sheet, by the number on the packet', el('select', { onchange: e => { P.label = e.target.value; P.start = 1; drawPrintOpts(); drawPreview(); } }, options(Object.keys(LABELS).map(k => [k, k + ', ' + LABELS[k].name]).concat([['custom', 'Another size: measure it']]), P.label))) : null,
       P.thing === 'label' && P.label === 'custom' ? customBox(() => { P.start = 1; drawPreview(); }) : null,
-      field('Words above the code', el('input', { type: 'text', value: S.title, oninput: set('title') })),
-      field('Words below it', el('input', { type: 'text', value: S.line, oninput: set('line') })),
+      field('Words above the code', el('input', { id: 'words-title', type: 'text', value: S.title, oninput: set('title') })),
+      field('Words below it', el('input', { id: 'words-line', type: 'text', value: S.line, oninput: set('line') })),
       field('People will scan it', el('select', { onchange: e => { P.stand = +e.target.value; drawPreview(); } }, options(STANDS, P.stand)))),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'go', onclick: savePages }, 'Save the PDF to print')),
     el('p', { id: 'print-done', class: 'done', role: 'status' }));
@@ -45,7 +45,7 @@ function drawPreview() {
   const grid = P.thing === 'label' ? sheetGrid(P.label) : null;
   const holder = el('div', { class: 'page' + (page.w > page.h ? ' land' : ''), html: pageSvg(page, { cells: !!grid, label: 'Preview of the printed page' }) });
   if (grid) addStartPicker(holder, page, i => { P.start = i; drawPreview(); const again = $('print-view').querySelectorAll('rect.hit')[i - 1]; if (again) again.focus(); });
-  fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Click the first empty label.') : null, holder);
+  fill($('print-view'), verdict, grid ? el('p', { class: 'say', style: 'margin-bottom:12px' }, 'Part-used sheet? Choose the first empty label.') : null, holder);
 }
 // Clicking a label on the preview starts printing there.
 function addStartPicker(holder, page, choose) {

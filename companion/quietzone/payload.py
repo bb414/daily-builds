@@ -106,7 +106,8 @@ def inspect_link(raw, clean=True):
     out.text = s
     if not SCHEME.match(s) or re.match(r"[a-z0-9.-]+\.[a-z]{2,}:[0-9]", s, re.I):
         if not looks_like_link(s):
-            out.problem("not-link", f"“{cut(s, 60)}” does not look like a web address. Choose Words if you want the code to show text.")
+            out.notes.clear()
+            out.problem("not-link", f"“{cut(tidy_text(raw), 60)}” does not look like a web address. Choose “show some words” above if you want the code to show text.")
             return out
         out.text = s = "https://" + s
         out.note("added-https", "Added https:// so phones open it as a page.")

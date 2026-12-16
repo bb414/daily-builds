@@ -27,13 +27,15 @@
   <section id="make" class="depth" aria-labelledby="name">
     <div id="panel">
       <canvas id="mosaic" role="img" aria-label="The QR code, laid in tiles"></canvas>
+      <p id="stale" hidden>The last one that worked. See the note in red.</p>
       <noscript><p class="noscript">Quiet zone needs JavaScript to lay the tiles. Everything it does happens on your own device.</p></noscript>
     </div>
     <button id="loose" type="button"><span></span></button>
+    <p id="loose-say">One came off. It still scans.</p>
     <div id="beside">
       <header>
         <h1 id="name">Quiet zone</h1>
-        <p>QR codes that go straight where you point them. No forwarding service in the middle, so nothing can expire.</p>
+        <p>QR codes that go straight where you point them. There is no service in the middle to expire, and nothing you type or open leaves this page.</p>
       </header>
       <form id="say" autocomplete="off">
         <div class="kind"><label for="kind">When someone scans it,</label>
@@ -66,7 +68,6 @@
       </details>
       <p class="quiet">Coming back to it? <button type="button" class="link" id="keep">Keep it as a file</button> and drop that on this page next time, or <button type="button" class="link" id="keep-open">open one here</button>.<input type="file" id="keep-file" accept=".json,application/json" hidden aria-label="A file this page kept"></p>
       <p id="kept" class="done" role="status"></p>
-      <p class="quiet">Everything happens on this page. Nothing you type or open is sent anywhere.</p>
     </div>
   </section>
 

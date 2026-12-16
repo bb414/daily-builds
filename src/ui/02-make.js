@@ -100,7 +100,10 @@ function remake(opts) {
   }
   sayNotes();
   $('save').setAttribute('aria-disabled', String(!code));
-  if (!code) { $('far').textContent = '…'; return; }
+  $('panel').classList.toggle('stale', !code);
+  $('stale').hidden = !!code;
+  if (!code) { $('far').textContent = '…'; $('far-say').textContent = 'until that is put right'; return; }
+  suggestWords();
   const before = S.code;
   S.code = code;
   if (S.style.logo && !S.logoSet) S.style.logoSize = Math.max(0.12, bestLogoShare(code));
@@ -109,6 +112,20 @@ function remake(opts) {
   sayLook();
   if ($('look-keep').checked) rememberLook(true);
   measureLater();
+}
+// Until someone writes their own, the words on the printed piece follow what
+// the code does.
+function suggestWords() {
+  if (P.touched || (!S.own && S.kind === 'link')) return;
+  const f = S.fields[S.kind];
+  const site = /^https?:\/\/(?:www\.)?([^/?#]+)/.exec(S.payload.text);
+  const words = {
+    link: ['Scan me', site ? site[1] : ''], wifi: ['Free Wi-Fi', f.ssid], contact: [f.name || f.org, f.name ? f.org : ''], event: [f.title, f.place ? 'At ' + f.place + '. Scan to add it' : 'Scan to add it to your calendar'],
+    pay: ['Scan to pay', [f.name, f.amount].filter(Boolean).join(', ')], message: ['Message us', 'Scan to start'], email: ['Email us', f.to], phone: ['Call us', f.number], text: ['', '']
+  }[S.kind];
+  S.title = words[0] || '';
+  S.line = words[1] || '';
+  for (const [id, v] of [['words-title', S.title], ['words-line', S.line]]) if ($(id)) $(id).value = v;
 }
 let reachRun = 0;
 async function measureReach() {

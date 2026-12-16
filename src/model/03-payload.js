@@ -50,8 +50,8 @@ function inspectLink(raw, clean) {
   }
   if (!/^[a-z][a-z0-9+.-]*:/i.test(s) || /^[a-z0-9.-]+\.[a-z]{2,}:\d/i.test(s)) {
     if (!looksLikeLink(s)) {
-      problems.push({ id: 'not-link', say: '“' + s.slice(0, 60) + '” does not look like a web address. Choose Words if you want the code to show text.' });
-      return { text: s, notes, problems };
+      problems.push({ id: 'not-link', say: '“' + tidyText(raw).slice(0, 60) + '” does not look like a web address. Choose “show some words” above if you want the code to show text.' });
+      return { text: s, notes: [], problems };
     }
     s = 'https://' + s;
     notes.push({ id: 'added-https', say: 'Added https:// so phones open it as a page.' });

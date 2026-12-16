@@ -65,24 +65,28 @@ function drawListOut() {
       toFix.length ? el('div', { class: 'switch', role: 'group', 'aria-label': 'Rows to show' },
         el('button', { type: 'button', 'aria-checked': String(L.show === 'all'), 'aria-pressed': String(L.show === 'all'), onclick: () => { L.show = 'all'; drawListOut(); } }, 'All ' + job.items.length),
         el('button', { type: 'button', 'aria-checked': String(L.show === 'fix'), 'aria-pressed': String(L.show === 'fix'), onclick: () => { L.show = 'fix'; drawListOut(); } }, 'Worth a look ' + toFix.length)) : null),
-    el('ul', { class: 'rows', tabindex: '0', 'aria-label': 'Rows in the list' }, shown.slice(0, 300).map(it => {
+    el('ul', { class: 'rows', tabindex: '0', 'aria-label': 'Rows in the list' }, shown.slice(0, 150).map(it => {
       const pic = it.code ? el('span', { style: 'display:contents', html: codeSvg(drawCode(it.code, S.style)).replace('<svg ', '<svg aria-hidden="true" ') }) : el('span', { class: 'none', 'aria-hidden': 'true' }, '?');
       return el('li', {}, pic, el('b', {}, it.title || 'Row ' + it.row), el('span', { class: 'times' }, it.code ? (it.copies === 1 ? '' : '× ' + it.copies) : ''), el('span', { class: 'to' }, it.text ? it.text.replace(/^https?:\/\//, '').replace(/\n/g, ' · ') : 'Row ' + it.row),
         it.problems.map(n => el('span', { class: 'why bad' }, n.say)), it.notes.filter(n => L.show === 'fix' ? !QUIET_NOTES.has(n.id) : true).map(n => el('span', { class: 'why' }, n.say)));
-    }), shown.length > 300 ? el('li', {}, '', el('span', { class: 'to' }, 'and ' + (shown.length - 300) + ' more, all included in what you save.')) : null));
+    }), shown.length > 150 ? el('li', {}, '', el('span', { class: 'to' }, 'and ' + (shown.length - 150) + ' more, all included in what you save.')) : null));
   const items = listItems();
   const first = items.length ? layoutSheets(items, { sheet: L.sheet, start: sheetGrid(L.sheet) ? L.start : 1, custom: CUSTOM.grid }, fonts()) : null;
   const side = el('div', {},
     el('p', { class: 'verdict' }, first ? [el('b', {}, plural(first.pages.length, 'sheet')), ', codes ' + sayMm(first.codeMm) + ' wide, easy to read from ' + sayDistance(easyDistance(first.codeMm, items[0].drawing.modules)) + '.'] : 'Nothing to print yet.'),
     el('label', { class: 'f' }, el('span', {}, 'Print them on'), el('select', { onchange: e => { L.sheet = e.target.value; L.start = 1; drawListOut(); } }, options(LIST_SHEETS(), L.sheet))),
     L.sheet === 'custom' ? customBox(later(() => { L.start = 1; drawListOut(); }, 900)) : null,
-    first && sheetGrid(L.sheet) ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Click the first empty label.') : null,
+    first && sheetGrid(L.sheet) ? el('p', { class: 'say', style: 'margin-top:12px' }, 'Part-used sheet? Choose the first empty label.') : null,
     first ? el('div', { class: 'page' + (first.pages[0].w > first.pages[0].h ? ' land' : ''), style: 'margin:16px 0 20px', html: pageSvg(first.pages[0], { cells: !!sheetGrid(L.sheet), label: 'The first sheet' }) }) : null,
     first ? el('div', { class: 'row', style: 'margin-top:0' }, el('button', { type: 'button', class: 'go', onclick: () => saveSheets(first) }, 'Save the sheets'),
       el('button', { type: 'button', class: 'plain', onclick: () => saveEach('svg') }, 'Each code as SVG'), el('button', { type: 'button', class: 'plain', onclick: () => saveEach('png') }, 'Each as PNG')) : null,
     el('p', { class: 'say', style: 'margin-top:14px' }, allRead ? 'Every code has been read back and matches its row.' : L.readBack ? 'One of the codes did not read back. Save them one at a time and check before printing.' : 'Reading every code back to check it…'),
     el('p', { id: 'list-done', class: 'done', role: 'status' }));
-  const left = el('div', {}, el('div', { class: 'pick', id: 'list-cols' }, mode, pickers, choose(L.map.mode === 'contact' ? 'Role' : 'Second line', 'line'), choose('Copies', 'copies')), L.map.mode === 'pattern' ? patternBox(t) : null, table, proofBox());
+  const name = k => (L.map[k] >= 0 ? '“' + t.headers[L.map[k]] + '”' : 'nothing');
+  const read = { link: 'Each code opens ' + name('link') + ', under the name in ' + name('title'), pattern: 'Each code opens a link built from the row, under the name in ' + name('title'), contact: 'Each code saves the contact in ' + name('title') }[L.map.mode] + (L.map.line >= 0 ? ', with ' + name('line') + ' below' : '') + (L.map.copies >= 0 ? ', as many times as ' + name('copies') + ' says' : '') + '. ';
+  const columns = el('details', { class: 'columns', open: L.columns, ontoggle: e => { L.columns = e.target.open; } }, el('summary', {}, el('span', {}, read, el('u', {}, 'Change'))),
+    el('div', { class: 'pick', id: 'list-cols' }, mode, pickers, choose(L.map.mode === 'contact' ? 'Role' : 'Second line', 'line'), choose('Copies', 'copies')));
+  const left = el('div', {}, columns, L.map.mode === 'pattern' ? patternBox(t) : null, table, proofBox());
   const page = side.querySelector('.page');
   if (page && sheetGrid(L.sheet)) addStartPicker(page, first.pages[0], i => { L.start = i; drawListOut(); });
   const keep = $('list-out').querySelector('.rows');

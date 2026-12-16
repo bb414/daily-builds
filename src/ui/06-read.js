@@ -112,7 +112,7 @@ function codeCard(f, c, i) {
     el('p', { class: 'does' }, (f.codes.length > 1 ? (i + 1) + '. ' : '') + e.does),
     el('dl', {}, e.lines.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]).flat(), c.mm ? [el('dt', {}, 'Printed size'), el('dd', {}, sayMm(c.mm) + ' wide, easy to read from ' + sayDistance(easyDistance(c.mm, c.size)))] : null),
     el('ul', { class: 'marks' }, marks.map(m => el('li', { class: m.level }, m.say))),
-    el('div', { class: 'row' }, el('button', { type: 'button', class: 'go', onclick: () => takeUp(c) }, 'Use a clean copy'),
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'use', onclick: () => takeUp(c) }, 'Use a clean copy'),
       el('button', { type: 'button', class: 'plain', onclick: ev => { copyText(c.text, ev.target); } }, 'Copy what it says')));
 }
 async function copyText(text, button) {
