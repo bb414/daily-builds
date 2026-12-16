@@ -56,7 +56,7 @@ class AppTest(unittest.TestCase):
         page.on("request", lambda r: self.trouble.append("asked for " + r.url) if not r.url.startswith(("file:", "data:", "blob:", "http://127.0.0.1")) else None)
         page.goto(url)
         page.wait_for_selector(".shot")
-        page.wait_for_selector(".code")
+        page.wait_for_selector(".filebar")
         return page
 
     def save(self, page, selector):
@@ -71,6 +71,7 @@ class AppTest(unittest.TestCase):
         self.assertIn("m", page.inner_text("#far"))
         self.assertEqual(page.locator(".shot").count(), 6)
         self.assertEqual(page.locator(".code").count(), 3)
+        self.assertEqual(page.locator(".filebar button").count(), 2)
         page.wait_for_selector("text=Every code has been read back")
         self.assertEqual(self.trouble, [])
 
@@ -153,6 +154,28 @@ class AppTest(unittest.TestCase):
         with Image.open(self.save(page, "[data-save=png]")) as im:
             self.assertEqual(texts(im.convert("RGB")), ["https://example.org/wexcombe-lido/history/1934-opening"])
 
+    def test_posters_locked_files_and_documents(self):
+        page = self.open()
+        page.click(".filebar button:has-text('gala poster')")
+        page.wait_for_selector("text=14 mm wide, easy to read from 14 cm")
+        self.assertIn("A3", page.inner_text(".pic figcaption"))
+        self.assertIn("Nothing on page 2", page.inner_text(".pic figcaption"))
+        self.assertIn("make it at least 145 mm", page.inner_text("#read-out"))
+        awkward = SAMPLES / "awkward"
+        page.locator("#read-in input[type=file]").set_input_files([str(awkward / n) for n in ("wifi notice.docx", "poster cut short.pdf", "locked poster (password is heron).pdf")])
+        page.wait_for_selector("form.trouble")
+        self.assertIn("Joins the Wi-Fi network", page.inner_text("#read-out"))
+        self.assertIn("damaged or cut short", page.inner_text("#read-out"))
+        page.fill("form.trouble input", "wrong")
+        page.click("form.trouble button")
+        page.wait_for_selector("text=did not open it")
+        page.fill("form.trouble input", "heron")
+        page.click("form.trouble button")
+        page.wait_for_selector("text=gala/enter")
+        page.click("text=Use a clean copy >> nth=0")
+        self.assertEqual(page.input_value("#mm"), "88")
+        self.assertEqual(self.trouble, [])
+
     def test_bad_files_are_explained(self):
         page = self.open()
         for name, data, say in [("empty.png", b"", "is empty"), ("notes.jpg", b"not a picture at all, sorry", "damaged or is not a picture"), ("IMG_1.heic", b"\0\0\0\x18ftypheic\0\0\0\0", "HEIC")]:
@@ -197,7 +220,7 @@ class AppTest(unittest.TestCase):
         page.on("pageerror", lambda e: bad.append(str(e)))
         page.goto("http://127.0.0.1:%d/frame.html" % server.server_port)
         frame = page.frames[1]
-        frame.wait_for_selector(".code")
+        frame.wait_for_selector(".filebar")
         frame.locator("#read-in input[type=file]").set_input_files(str(SAMPLES / "awkward" / "only copy left.jpg"))
         frame.wait_for_selector("text=1934-opening")
         with page.expect_download() as d:

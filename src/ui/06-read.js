@@ -1,5 +1,5 @@
 /* Reading codes that already exist, from photos, screenshots and posters. */
-const R = { files: [], at: 0, trouble: [], stand: 1500, sample: true };
+const R = { files: [], at: 0, trouble: [], locked: [], stand: 1500, sample: true };
 
 async function openPicture(blob, name) {
   let im = null;
@@ -39,17 +39,36 @@ async function readCanvas(canvas, name, extra) {
 async function readFiles(files) {
   const fresh = [];
   R.trouble = [];
-  if (R.sample) { R.files = []; R.sample = false; }
+  if (R.sample) { R.files = []; R.locked = []; R.sample = false; }
   const total = files.length;
   for (let i = 0; i < total; i++) {
     sayReading('Reading ' + files[i].name + (total > 1 ? ' (' + (i + 1) + ' of ' + total + ')' : '') + '…');
-    try { fresh.push(...await readAny(files[i])); } catch (e) { R.trouble.push(e.message); }
+    try { fresh.push(...await readAny(files[i])); } catch (e) {
+      if (e instanceof Locked) R.locked.push({ file: files[i], wrong: false });
+      else R.trouble.push(e.message);
+    }
   }
   R.at = fresh.length ? R.files.length : R.at;
   R.files.push(...fresh);
   drawRead();
 }
-async function readAny(file) { return [await readCanvas(await openPicture(file, file.name), file.name)]; }
+async function unlock(item, password) {
+  try {
+    const got = await readAny(item.file, password);
+    R.locked = R.locked.filter(l => l !== item);
+    R.at = R.files.length;
+    R.files.push(...got);
+  } catch (e) {
+    if (e instanceof Locked) item.wrong = true;
+    else { R.locked = R.locked.filter(l => l !== item); R.trouble.push(e.message); }
+  }
+  drawRead();
+}
+function lockCard(item) {
+  const box = el('input', { type: 'password', autocomplete: 'off', 'aria-label': 'Password for ' + item.file.name });
+  return el('form', { class: 'trouble', onsubmit: e => { e.preventDefault(); unlock(item, box.value); } }, el('p', {}, '“' + item.file.name + '” needs its password' + (item.wrong ? '. That one did not open it.' : '. It is used here and nowhere else.')),
+    el('div', { class: 'row', style: 'margin-top:8px' }, el('span', { class: 'f', style: 'flex:0 1 240px' }, box), el('button', { type: 'submit', class: 'plain' }, 'Open it')));
+}
 function sayReading(text) { fill($('read-out'), el('p', { class: 'verdict', style: 'margin-top:30px' }, el('span', { class: 'busy', 'aria-hidden': 'true' }), text)); }
 
 function showPicture(f) {
@@ -127,7 +146,7 @@ function drawRead() {
     fill($('read-in'), el('div', { class: 'drop' }, el('p', {}, el('b', {}, 'Drop a photo, screenshot or poster'), el('br'), READ_SAY), el('button', { type: 'button', class: 'plain', onclick: () => pick.click() }, 'Choose files'), pick));
   }
   const f = R.files[R.at];
-  const out = R.trouble.map(t => el('p', { class: 'trouble', role: 'alert' }, t));
+  const out = R.trouble.map(t => el('p', { class: 'trouble', role: 'alert' }, t)).concat(R.locked.map(lockCard));
   if (f) {
     if (R.files.length > 1) out.push(el('div', { class: 'filebar', role: 'group', 'aria-label': 'Files' }, R.files.map((x, i) => el('button', { type: 'button', 'aria-pressed': String(i === R.at), onclick: () => { R.at = i; R.trouble = []; drawRead(); } }, x.name + (x.codes.length === 1 ? '' : x.codes.length ? ' (' + x.codes.length + ')' : ' (none)')))));
     const right = el('div', {});
@@ -139,10 +158,15 @@ function drawRead() {
   }
   fill($('read-out'), out);
 }
-const READ_TYPES = 'image/*,.svg';
-const READ_SAY = 'Several at once is fine. Slanted, sideways and low-quality pictures are too.';
+const READ_TYPES = 'image/*,.svg,.pdf,.docx,.pptx,.odt,.odp,.zip';
+const READ_SAY = 'Pictures, PDFs, Word files, slides and zips, several at once. Slanted, sideways and scruffy is fine.';
 async function startRead() {
   const blob = new Blob([unpack64('app-photo')], { type: 'image/jpeg' });
   R.files = [await readCanvas(await openPicture(blob, 'noticeboard.jpg'), 'noticeboard.jpg')];
   drawRead();
+  // The poster needs the PDF reader, so it can wait until the page is idle.
+  await new Promise(r => setTimeout(r, 700));
+  if (!R.sample) return;
+  const poster = await readPdf(unpack64('app-poster'), 'gala poster.pdf', '', () => {});
+  if (R.sample) { R.files.push(...poster); drawRead(); }
 }

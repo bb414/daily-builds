@@ -1,13 +1,13 @@
 /* The page itself: dropping files anywhere, the gauge, and settling in. */
 function takeFiles(list, where) {
   const files = Array.from(list);
-  const lists = files.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
+  const lists = where === 'read' ? [] : files.filter(f => /\.(csv|tsv|txt|xlsx|xlsm|xls)$/i.test(f.name));
   const rest = files.filter(f => !lists.includes(f));
   if (lists.length) {
     L.sample = false;
     L.pasting = '';
     lists[0].arrayBuffer().then(b => loadList(new Uint8Array(b), lists[0].name));
-    if (where !== 'read') $('list').scrollIntoView();
+    $('list').scrollIntoView();
   }
   if (rest.length) {
     $('read').scrollIntoView();

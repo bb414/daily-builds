@@ -9,6 +9,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 VENDOR = ROOT / "vendor"
 
+# The samples the app opens with, by the id the app looks for.
+SAMPLES = {"app-list": "lido-notices.csv", "app-photo": "noticeboard.jpg", "app-poster": "gala poster.pdf"}
 EXPORTS = re.compile(r"^(?:async )?(?:function|class) (\w+)|^const ([A-Z][A-Z_]+) =", re.M)
 
 
@@ -36,9 +38,7 @@ def main():
     for name in ("Jost-500.ttf", "Jost-700.ttf", "AlbertSans-400.woff2", "AlbertSans-600.woff2"):
         css = css.replace("{{" + name + "}}", b64(VENDOR / "fonts" / name))
     ui = "\n\n".join(p.read_text(encoding="utf-8").strip() for p in sorted((SRC / "ui").glob("*.js")))
-    samples = []
-    for p in sorted((ROOT / "samples").glob("app-*")):
-        samples.append('<script type="text/plain" id="%s">%s</script>' % (p.stem, b64(p)))
+    samples = ['<script type="text/plain" id="%s">%s</script>' % (name, b64(ROOT / "samples" / file)) for name, file in SAMPLES.items()]
     fill = {
         "css": css,
         "model": model_source(),

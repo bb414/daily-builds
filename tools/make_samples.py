@@ -13,12 +13,13 @@ import sys
 import zipfile
 
 import numpy as np
+import pypdf
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "companion"))
 
-from quietzone import draw, encode  # noqa: E402
+from quietzone import draw, encode, pdf, sheets  # noqa: E402
 
 OUT = ROOT / "samples"
 BASE = "https://example.org/wexcombe-lido/"
@@ -167,12 +168,16 @@ def workbook():
         "xl/worksheets/sheet1.xml": '<?xml version="1.0" encoding="UTF-8"?><worksheet %s><sheetData>%s</sheetData><hyperlinks>%s</hyperlinks></worksheet>' % (ns, body, "".join('<hyperlink ref="C%d" r:id="rId%d"/>' % (r, i) for i, (r, _) in enumerate(links, 1))),
         "xl/worksheets/_rels/sheet1.xml.rels": rel % "".join('<Relationship Id="rId%d" Type="%shyperlink" Target="%s" TargetMode="External"/>' % (i, kind, u) for i, (_, u) in enumerate(links, 1)),
     }
+    return zipped(parts)
+
+
+def zipped(parts):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, text in parts.items():
+        for name, content in parts.items():
             info = zipfile.ZipInfo(name, (2026, 12, 16, 9, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, text)
+            z.writestr(info, content)
     return out.getvalue()
 
 
@@ -207,15 +212,72 @@ def low_quality():
     return im
 
 
+def gala_poster():
+    """An A3 poster as a designer would send it, with one good code, one far
+    too small to read from where people stand, and a second page without any."""
+    book = pdf.PdfWriter(pdf.load_fonts(), "Wexcombe Lido summer gala")
+    page = book.add_page(297, 420)
+    page.rect(0, 0, 297, 420, "#d7261e")
+    for k in range(6):
+        y = 196 + k * 9
+        page.path([("M", 0, y)] + [("L", x, y + 4 * math.sin(x / 17 + k)) for x in range(0, 301, 3)]
+                  + [("L", x, y + 3 + 4 * math.sin(x / 17 + k)) for x in range(300, -3, -3)] + [("Z",)], "#ffd65c", 0, 0, 1)
+    for weight, size, words, y in ((700, 62, "Summer gala", 86), (500, 19, "Wexcombe Lido, Saturday 12 June", 116), (500, 19, "Races from 2. Brass band from 4.", 142)):
+        page.text(weight, size, words, 24, y, "#ffffff")
+
+    def put(words, x, y, mm):
+        made = draw.draw_code(encode.make_code(words))
+        sheets.put_code(page, made, x, y, mm / made.modules * made.span)
+
+    put(BASE + "gala/enter", 24, 286, 88)
+    page.text(700, 15, "Enter a race", 142, 320, "#ffffff")
+    page.text(500, 10.5, "Entries close on Sunday 6 June", 142, 336, "#ffffff")
+    page.text(500, 10.5, "or ask at the desk", 142, 350, "#ffffff")
+    put("https://bit.ly/wexcombe-raffle-sample", 252, 384, 14)
+    page.text(500, 7, "Raffle", 230, 396, "#ffffff")
+    page = book.add_page(297, 420)
+    page.rect(0, 0, 297, 420, "#ffffff")
+    page.text(700, 34, "Order of the day", 24, 62, "#062b45")
+    for i, words in enumerate(("2.00  Tadpoles, one width", "2.30  Masters, 400 metres", "3.15  Inflatable crocodile relay", "4.00  Band, cake, prizes")):
+        page.text(500, 17, words, 24, 100 + i * 24, "#062b45")
+    return book.finish()
+
+
+def locked(raw):
+    book = pypdf.PdfWriter(clone_from=io.BytesIO(raw))
+    book.encrypt("heron", algorithm="RC4-128")
+    out = io.BytesIO()
+    book.write(out)
+    return out.getvalue()
+
+
+def letter_with_picture():
+    """A Word file with the code pasted in as a picture."""
+    b = io.BytesIO()
+    code_picture("WIFI:T:WPA;S:Wexcombe Lido Guest;P:cold-water-2027;;", 8).save(b, "PNG")
+    word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    parts = {
+        "[Content_Types].xml": b'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        "_rels/.rels": b'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+        "word/_rels/document.xml.rels": b'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>',
+        "word/document.xml": ('<?xml version="1.0" encoding="UTF-8"?><w:document %s xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body><w:p><w:r><w:t>Guest Wi-Fi for the upstairs room. Scan to join.</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline><wp:extent cx="1620000" cy="1620000"/><wp:docPr id="1" name="Code"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Code"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1620000" cy="1620000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:body></w:document>' % word).encode(),
+        "word/media/image1.png": b.getvalue(),
+    }
+    return zipped(parts)
+
+
 def main():
     awkward = OUT / "awkward"
     awkward.mkdir(parents=True, exist_ok=True)
     board = noticeboard()
-    save_jpeg(board, OUT / "noticeboard.jpg", 86)
-    save_jpeg(board.resize((1200, 900), Image.LANCZOS), OUT / "app-photo.jpg", 74)
+    save_jpeg(board.resize((1200, 900), Image.LANCZOS), OUT / "noticeboard.jpg", 76)
     (OUT / "lido-notices.csv").write_bytes(table_list())
-    (OUT / "app-list.csv").write_bytes(table_list())
     (OUT / "class-registers.xlsx").write_bytes(workbook())
+    poster_pdf = gala_poster()
+    (OUT / "gala poster.pdf").write_bytes(poster_pdf)
+    (awkward / "locked poster (password is heron).pdf").write_bytes(locked(poster_pdf))
+    (awkward / "poster cut short.pdf").write_bytes(poster_pdf[: len(poster_pdf) // 3])
+    (awkward / "wifi notice.docx").write_bytes(letter_with_picture())
     sticker, exif = window_sticker()
     save_jpeg(sticker, awkward / "window sticker from inside.jpg", 84, exif)
     save_jpeg(low_quality(), awkward / "only copy left.jpg", 60)
