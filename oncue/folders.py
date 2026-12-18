@@ -180,8 +180,9 @@ def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, pres
     if res['confidence'] == 'low':
         row['status'] = 'low confidence: check it by ear'
     if os.path.exists(target) and disk.same_file(target, sub) and not force:
-        row['status'] = 'already named for its film, so left as it is (use --force to rewrite it in place)'
-        return
+        # already named for its film: the original stays, the synced copy sits beside it
+        target = disk.tagged(target, 'synced')
+        row['status'] = (row.get('status', '') + '; ' if row.get('status') else '') + 'the original was left as it is (use --force to rewrite it in place)'
     try:
         disk.write_text(target, disk.render(doc, cues, fmt), 'utf-8', force)
         row['written'] = rel(target)

@@ -18,7 +18,8 @@ _STYLE = """
 body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 1100px; margin: 0 auto; }
 h1 { font-size: 26px; margin: 0 0 4px; }
-h2 { font-size: 19px; margin: 32px 0 8px; }
+h2 { font-size: 19px; margin: 32px 0 8px; overflow-wrap: anywhere; }
+td { overflow-wrap: anywhere; }
 h3 { font-size: 16px; margin: 20px 0 6px; overflow-wrap: anywhere; }
 p { margin: 6px 0; }
 .muted { color: var(--muted); }
@@ -55,12 +56,28 @@ def plural(n, word):
 
 
 def counts_text(counts, serious_only=False):
-    """'Too fast to read 2, Line too long 5', in the order the app lists them."""
+    """'Too fast to read 2, line too long 5', in the order the app lists
+    them. Sound labels are left out: they are only a problem for some files."""
     parts = []
     for kind, info in M.PROBLEM_KINDS.items():
-        if counts.get(kind) and (not serious_only or info['sev'] >= 2):
-            parts.append(info['label'] + ' ' + str(counts[kind]))
+        if counts.get(kind) and info['sev'] >= (2 if serious_only else 1):
+            parts.append((info['label'] if not parts else info['label'].lower()) + ' ' + str(counts[kind]))
     return ', '.join(parts)
+
+
+def labels_text(counts):
+    """The lines with sound labels, said apart from the problems."""
+    n = counts.get('hi', 0)
+    return (plural(n, 'line') + ' with sound labels or speaker names, which only matter if the file is for viewers who can hear') if n else ''
+
+
+def needing_a_look(check):
+    """The problems that count, line by line (sound labels left out)."""
+    rows = {}
+    for prob in check['problems']:
+        if M.PROBLEM_KINDS[prob['kind']]['sev'] >= 1:
+            rows.setdefault(prob['i'], []).append(prob)
+    return rows
 
 
 def lines_needing_a_look(check):
@@ -87,11 +104,11 @@ def check_report(results, rejected, preset):
         body.append('<h2>' + esc(doc['label']) + '</h2>')
         verdict = ('<span class="bad">Not ready</span>' if serious(check) else ('<span class="warn">Worth a look</span>' if n else '<span class="good">Ready</span>'))
         body.append('<p>' + verdict + ': ' + (esc(plural(n, 'line')) + ' of ' + str(len(doc['cues'])) + (' needs' if n == 1 else ' need') + ' a look.' if n else 'every line reads well at this pace.') + '</p>')
-        if check['counts']:
-            body.append('<p class="muted">' + esc(counts_text(check['counts'])) + '</p>')
-        rows = {}
-        for prob in check['problems']:
-            rows.setdefault(prob['i'], []).append(prob)
+        if counts_text(check['counts']):
+            body.append('<p class="muted">' + esc(counts_text(check['counts'])) + '.</p>')
+        if labels_text(check['counts']):
+            body.append('<p class="muted">Also ' + esc(labels_text(check['counts'])) + '.</p>')
+        rows = needing_a_look(check)
         if rows:
             body.append('<div class="wrap"><table><tr><th>Line</th><th>Time</th><th>Words</th><th>What needs a look</th></tr>')
             for i in sorted(rows):
@@ -121,8 +138,9 @@ def season_report(folder, pairs, unmatched_subs, unmatched_films, rejected, pres
             conf_html = '<span class="' + {'high': 'good', 'medium': 'warn', 'low': 'bad'}.get(conf, '') + '">' + esc(conf) + '</span>' if conf else ''
             agree = (str(p['before']) + '% before, ' + str(p['after']) + '% after') if p.get('after') is not None else ''
             counts = p.get('counts')
-            check = ('<span class="bad">' + esc(counts_text(counts, True)) + '</span>' if counts and counts_text(counts, True)
-                     else ('<span class="good">reads well</span>' if counts is not None and not counts else esc(counts_text(counts or {}))))
+            serious_text, minor_text = counts_text(counts or {}, True), counts_text(counts or {})
+            check = ('<span class="bad">' + esc(serious_text) + '</span>' if serious_text
+                     else ('<span class="good">reads well</span>' if counts is not None and not minor_text else esc(minor_text)))
             saved = ('<code>' + esc(p['written']) + '</code>' if p.get('written') else '') + (('<br>' if p.get('written') else '') + '<span class="muted">' + esc(p['status']) + '</span>' if p.get('status') else '')
             body.append('<tr><td class="file">' + esc(p['film']) + '</td><td class="file">' + esc(p['subs']) + '</td><td>' + esc(p.get('lang') or 'not known')
                         + '</td><td>' + esc(p.get('describe') or '') + '</td><td>' + esc(p.get('fps') or ('none' if p.get('describe') else '')) + '</td><td>' + conf_html

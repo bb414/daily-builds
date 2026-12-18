@@ -1,4 +1,4 @@
-"""python -m oncue: the command line (see cli.py)."""
+"""python3 -m oncue: the command line (see cli.py)."""
 
 import sys
 

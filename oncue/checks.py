@@ -103,7 +103,8 @@ def check_cues(cues, preset, opts=None):
             if js_trim(plain(nxt['text'])) == js_trim(txt) and nxt['start'] - c['end'] < 1000:
                 add(i, 'dup', 'the same words appear again straight after', 0, 0)
         if RX_AD.search(txt):
-            add(i, 'ad', 'looks like an advert or credit: \u201c' + js_slice(txt.replace('\n', ' '), 0, 60) + '\u201d', 0, 0)
+            shown = txt.replace('\n', ' ')
+            add(i, 'ad', 'looks like an advert or credit: \u201c' + (js_slice(shown, 0, 59) + '\u2026' if js_len(shown) > 60 else shown) + '\u201d', 0, 0)
         o = ocr_fix(c['text'], opts.get('lang'))
         if o['count']:
             add(i, 'ocr', js_num(o['count']) + ' likely scanning slip' + ('s' if o['count'] > 1 else '') + ' (such as \u201cl\u201d for \u201cI\u201d)', o['count'], 0)
@@ -151,8 +152,12 @@ def hi_remove(text):
 _DIALOGUE_LINE = js_regex(r'^(<[ibu]>)*\s*[-\u2013]')
 _DIALOGUE_START = js_regex(r'^\s*(<[ibu]>)*\s*[-\u2013]')
 _SPACES = js_regex(r' +')
-_ENDS_CLAUSE = js_regex(r'[.,!?;:\u2026]$')
-_WEAK_WORD = js_regex(r'^(a|an|the|to|of|and|or|but|in|on|at|for|my|your|his|her|I)$', 'i')
+_ENDS_FULL = js_regex(r'[.!?\u2026]$')
+_ENDS_COMMA = js_regex(r'[,;:]$')
+# words a line should not end on (they belong with what follows), and words
+# a new line starts well on (a clause or a phrase begins there)
+_WEAK_WORD = js_regex(r'^(a|an|the|to|of|and|or|but|in|on|at|for|with|from|by|into|as|this|that|these|those|my|your|his|her|its|our|their|I)$', 'i')
+_GOOD_START = js_regex(r'^(and|but|or|so|because|which|who|that|when|while|if|then|to|in|on|at|for|with|from|by|into|as|the|a|an)$', 'i')
 
 
 def reflow(text, max_chars, max_lines):
@@ -215,10 +220,14 @@ def best_break(words, n, max_chars, length):
         cost = longest * 10
         for c in cuts:
             before = plain(words[c - 1])
-            if _ENDS_CLAUSE.search(before):
-                cost -= 25
+            if _ENDS_FULL.search(before):
+                cost -= 80
+            elif _ENDS_COMMA.search(before):
+                cost -= 40
             if _WEAK_WORD.search(before):
-                cost += 30
+                cost += 100
+            if _GOOD_START.search(plain(words[c])):
+                cost -= 35
         if len(lens) == 2 and lens[0] > lens[1]:
             cost += 4
         fits = longest <= max_chars

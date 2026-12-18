@@ -1,4 +1,4 @@
-"""The command line: python -m oncue <command>.
+"""The command line: python3 -m oncue <command>.
 
 Every command reads files the way the browser app does, says in plain words
 why a file could not be read, and carries on with the rest. Nothing is ever
@@ -44,11 +44,12 @@ def read_all(paths, args, out):
 
 def target_for(doc, fmt, tag, out_dir=None, always=False):
     """Where to save a document's new version: in out_dir or next to the
-    original, named so players find it. The tag goes into the name when the
-    name would otherwise be the original's own (or always, if asked)."""
+    original, named so players find it. The tag goes into the name when a
+    file of that name is already there, the original or another (say the
+    first version of a file that has since been synced), or always, if asked."""
     name = disk.name_for(doc.get('name') or os.path.basename(doc['path']), fmt, disk.lang_code(doc))
     path = os.path.join(out_dir or os.path.dirname(doc['path']), name)
-    if always or (os.path.exists(path) and disk.same_file(path, doc['path'])):
+    if always or os.path.exists(path):
         path = disk.tagged(path, tag)
     return path
 
@@ -143,7 +144,7 @@ def _retime(args, out, a, b, done, tag):
 def cmd_shift(args, out):
     ms = M.parse_time_input(args.by, 25)
     if ms is None:
-        out('That amount was not understood. Try -2.5 or 1:02.5 (negative amounts need an equals sign: --by=-1:02.5).')
+        out('That amount was not understood. Try -2.5 or 1:02.5 (a negative amount with a colon needs an equals sign: --by=-1:02.5).')
         return 2
     def done(doc, cues):
         return plural(len(cues), 'line') + ' moved ' + ('earlier' if ms < 0 else 'later') + ' by ' + M.fmt_span(ms) + '.'
@@ -259,10 +260,16 @@ def cmd_caption(args, out):
             out(os.path.basename(args.to) + ' is subtitles, not a film or recording; captions are timed to talking.')
             return 2
     res = M.time_script(pieces, act, args.preset, {'startMs': start, 'endMs': end})
+    if not res['cues']:
+        out('No captions came out of ' + os.path.basename(args.script) + ', so nothing was saved.')
+        return 1
     lang = args.lang or M.guess_language(res['cues'], '')['code'] or 'en'
-    if res['fromSound']:
+    if res['fromSound'] and res.get('shared'):
+        out(plural(len(res['cues']), 'caption') + ' cut from ' + os.path.basename(args.script) + ' and spread over the talking in '
+            + os.path.basename(args.to) + ' by their length, as its pauses were too few to match sentence by sentence. A rough draft: check every line.')
+    elif res['fromSound']:
         out(plural(len(res['cues']), 'caption') + ' cut from ' + os.path.basename(args.script) + ' and timed to the talking in '
-            + os.path.basename(args.to) + ' (about ' + js_num(res['rate']) + ' ms of talking a character). A first draft: play it through.')
+            + os.path.basename(args.to) + '. A first draft: play it through.')
     else:
         out(plural(len(res['cues']), 'caption') + ' cut from ' + os.path.basename(args.script) + ' and laid out at reading pace'
             + (' (no talking was found in the sound).' if args.to else ' (give --to FILM to time them to the talking).'))
@@ -303,6 +310,8 @@ def cmd_pair(args, out):
     out(a['label'] + ' with ' + b['label'] + ': ' + str(paired['both']) + ' lines paired'
         + ('; ' + str(paired['onlyA']) + ' only in ' + names[0] if paired['onlyA'] else '')
         + ('; ' + str(paired['onlyB']) + ' only in ' + names[1] if paired['onlyB'] else '') + '.')
+    if sum(prep['dropped']):
+        out('  Left out as adverts or credits: ' + ', '.join(plural(n, 'line') + ' from ' + nm for n, nm in zip(prep['dropped'], names) if n) + '.')
     if prep['note']:
         out('  ' + prep['note'])
     codes = (disk.lang_code(a) or 'a') + '-' + (disk.lang_code(b) or 'b')
@@ -330,10 +339,14 @@ def cmd_pair(args, out):
 
 
 def problem_rows(doc, check):
-    by_line = {}
-    for p in check['problems']:
-        by_line.setdefault(p['i'], []).append(p)
+    by_line = report.needing_a_look(check)
     return [(i, by_line[i]) for i in sorted(by_line)]
+
+
+def preview(text, room=60):
+    """A line's words on one line, cut with an ellipsis if longer than room."""
+    flat = M.plain(text).replace('\n', ' / ')
+    return flat if len(flat) <= room else flat[:room - 1] + '\u2026'
 
 
 def cmd_check(args, out):
@@ -345,12 +358,14 @@ def cmd_check(args, out):
         n = report.lines_needing_a_look(check)
         out(doc['label'] + ' (judged as ' + preset['label'] + ': ' + preset['hint'] + ')')
         out('  ' + (plural(n, 'line') + ' of ' + str(len(doc['cues'])) + (' needs' if n == 1 else ' need') + ' a look.' if n else 'Every line reads well at this pace.'))
-        if check['counts']:
+        if report.counts_text(check['counts']):
             out('  ' + report.counts_text(check['counts']) + '.')
         for i, probs in problem_rows(doc, check):
             c = doc['cues'][i]
-            out('  Line ' + str(i + 1) + ' at ' + M.fmt_time(c['start'], 'default') + ' (' + M.plain(c['text']).replace('\n', ' / ')[:60] + '): '
+            out('  Line ' + str(i + 1) + ' at ' + M.fmt_time(c['start'], 'default') + ' (' + preview(c['text']) + '): '
                 + '; '.join(p['msg'] for p in probs) + '.')
+        if report.labels_text(check['counts']):
+            out('  Also ' + report.labels_text(check['counts']) + '.')
         serious = serious or report.serious(check)
     if args.csv:
         with open(args.csv, 'w', encoding='utf-8-sig', newline='') as fh:
@@ -442,11 +457,11 @@ def cmd_mux(args, out):
 
 def build_parser():
     p = argparse.ArgumentParser(
-        prog='python -m oncue',
+        prog='python3 -m oncue',
         description='On cue: read, check, fix, sync and convert subtitle files, offline. The same model as the browser app, '
                     'plus what a browser cannot do: films of any size (through ffmpeg), whole seasons at once, a watched '
                     'downloads folder, and subtitles put inside a copy of a film.',
-        epilog='Run "python -m oncue COMMAND --help" for the details of one command. Nothing is ever written over an '
+        epilog='Run "python3 -m oncue COMMAND --help" for the details of one command. Nothing is ever written over an '
                'existing file unless you add --force.')
     sub = p.add_subparsers(dest='command', metavar='COMMAND', required=True)
 
@@ -479,7 +494,7 @@ def build_parser():
     q = sub.add_parser('shift', help='move every line earlier or later',
                        description='Move every line by the same amount. Amounts are read as the app reads them: 2.5 or 2,5 '
                                    '(seconds), 1:02.5, 1m 2s, 800ms or 00:00:01:12 (frames at 25 a second). Negative amounts move '
-                                   'lines earlier; write them with an equals sign so they are not taken for an option: --by=-1:02.5.')
+                                   'lines earlier: --by -2.5 works as it is, but one with a colon needs an equals sign so it is not taken for an option: --by=-1:02.5.')
     q.add_argument('file', metavar='FILE', help='the subtitle file to move')
     q.add_argument('--by', required=True, metavar='AMOUNT', help='how far to move: positive is later, negative earlier')
     q.add_argument('--format', choices=FORMATS, metavar='FORMAT', help='save in this format (default: the file\u2019s own)')
@@ -506,19 +521,19 @@ def build_parser():
                                    'talk in the film or recording. Music and other steady sounds are skipped. A first draft to check by ear.')
     q.add_argument('script', metavar='SCRIPT', help='a text file of the words (.txt, any common encoding)')
     q.add_argument('--to', metavar='FILM_OR_SOUND', help='the film or recording to time them to (leave off to lay them out at reading pace)')
-    q.add_argument('--preset', choices=PRESETS, default='social', help='the caption style (default: social, short lines for phone video)')
+    q.add_argument('--preset', choices=PRESETS, default='streaming', help='the caption style (default: streaming, as in the app; social gives short lines for phone video)')
     q.add_argument('--start', metavar='TIME', help='where the talking starts, to skip an intro (e.g. 0:12)')
     q.add_argument('--end', metavar='TIME', help='where the talking ends, to skip an outro')
     q.add_argument('--lang', metavar='CODE', help='language code for the file name (default: worked out from the words)')
     q.add_argument('--format', choices=FORMATS, metavar='FORMAT', help='save in this format (default: srt)')
-    q.add_argument('--out', metavar='FILE', help='where to save (default: named after the film, ending .captions.<lang>.srt)')
+    q.add_argument('--out', metavar='FILE', help='where to save (default: named after the film, ending .<lang>.captions.srt)')
     q.add_argument('--force', action='store_true', help='replace a file that is already there')
     q.set_defaults(run=cmd_caption)
 
     q = sub.add_parser('pair', help='two languages in one file, a study sheet or a spreadsheet',
                        description='Pair the lines of two subtitle files for the same film (say Czech and English) and write '
                                    'them as one dual-language subtitle file, a two-column study sheet to print, or a spreadsheet. '
-                                   'The second file is lined up with the first first, drift and different cuts included; lines '
+                                   'The second file is first lined up with the first, drift and different cuts included; lines '
                                    'with no partner are counted, so a missing translation shows.')
     q.add_argument('first', metavar='FIRST', help='the main language, shown at the bottom')
     q.add_argument('second', metavar='SECOND', help='the other language')
@@ -631,6 +646,12 @@ def main(argv=None):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(errors='replace')
     args = build_parser().parse_args(argv)
+    # "~/Films" in quotes reaches us as it is; read it as the shell would
+    for key, value in vars(args).items():
+        if isinstance(value, str) and value.startswith('~'):
+            setattr(args, key, os.path.expanduser(value))
+        elif isinstance(value, list):
+            setattr(args, key, [os.path.expanduser(v) if isinstance(v, str) and v.startswith('~') else v for v in value])
 
     def out(line=''):
         print(line, flush=True)

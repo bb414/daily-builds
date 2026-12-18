@@ -226,7 +226,7 @@ Object.keys(M.CODEPAGES).forEach(enc => {
 });
 units.utf = ['utf-8', 'utf-8-bom', 'utf-16le', 'utf-16be'].map(enc => b64(M.encodeText('a\u00e9\u20ac\ud83d\ude00', enc)));
 units.decodeUtf8 = [[0xC3, 0xA9], [0xED, 0xA0, 0x80], [0xE0, 0x80, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xF0, 0x9F, 0x98, 0x80], [0xC0, 0xAF], [0xE2, 0x82], [0x80], [0xEF, 0xBB, 0xBF, 0x41]].map(b => M.decodeUtf8(new Uint8Array(b)));
-units.mojibake = ['Nothing wrong here, caf\u00e9.', 'M\u00c3\u00a1me zav\u00c5\u2122eno.', 'P\u0102\u0159\u0102\u00ad', 'mixed \u00c3\u00a9 and \u4e00', 'Ji\u00c5\u2122\u00c3\u00ad\nsecond \u00c3\u00a1'].map(M.fixMojibake);
+units.mojibake = ['Nothing wrong here, caf\u00e9.', 'M\u00c3\u00a1me zav\u00c5\u2122eno.', 'P\u0102\u0159\u0102\u00ad', 'mixed \u00c3\u00a9 and \u4e00', 'Ji\u00c5\u2122\u00c3\u00ad\nsecond \u00c3\u00a1', 'The Society\u00e2\u20ac\u2122s \u00e2\u20ac\u0153fa\u00c3\u00a7ade\u00e2\u20ac\u009d \u00e2\u20ac\u201c \u00c2\u00a35\u00e2\u20ac\u00a6'].map(M.fixMojibake);
 units.sniff = [[], [0x50, 0x4B], [0x50, 0x47], [0xFF], [0xFF, 0xE0], [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]].map(b => [M.sniffBinary(new Uint8Array(b), 'x.mp3'), M.sniffBinary(new Uint8Array(b), 'x.srt')]);
 units.detectFormat = ['WEBVTT\n', '\uFEFF  WEBVTT', '# VobSub index file', '[Script Info]\nScriptType: v4.00\n', '[V4 Styles]\n', 'Dialogue: 0,0:00:01.00,0:00:02.00,,,,,,,x', 'Dialogue: Marked=0,x', '<sami>', '<SYNC Start=1>', '<tt><p>x</p></tt>', '<tt>no paragraph', '<!DOCTYPE html>', '<head></head><body>', '{1}{2}x', '{1}{}x', '[INFORMATION]', '00:00:01.00,00:00:02.00', '0:00:01.000,0:00:02.000', '1:02:03,4 -> 1:02:04', '01:02.500 --> 01:03.000', '[00:01.00]a\n[00:02]b', '[00:01.00] only one', 'start,end,text\n0:01,0:02,x\n0:03,0:04,y', '0:01 hello\n0:02 there', 'nothing', '\u2028WEBVTT'].map(t => [M.detectFormat(t, 'x.srt'), M.detectFormat(t, 'x.doc')]);
 units.reflow = [['Does the tide decide when the ferry leaves?', 42, 2], ['Does the tide decide when the ferry leaves?', 20, 2], ['- Yes.\n- No.', 42, 2], ['- Yes, that is how it is and always has been.\n- No, it is not, and it never was, not once.', 20, 2], ['a b c d e f g h i j k l m n o p q r s t u v w x y z', 9, 3], ['Supercalifragilisticexpialidocious', 10, 2], ['The end. And then a new start, of a kind, in the', 20, 2], ['one two', 3, 2], ['x', 1, 4], ['one two three four five six seven', 10, 4]].map(a => M.reflow(a[0], a[1], a[2]));
@@ -235,7 +235,7 @@ units.ocr = ["l'm sure he wiII.", 'lt is.', 'l think | was right', 'AII good. We
 units.hi = ['[DOOR SLAMS]', 'MARA: (SIGHS) Fine.', '- [GASPS] What?\n- MARA: Nothing.', '<i>(on radio) Mayday</i>', '(Mr. Smith) Hello', '\u266a # \u266a', 'JOHN-PAUL: Yes\nANN: No'].map(M.hiRemove);
 units.fps = { pairs: M.FPS_PAIRS, ratios: M.FPS_PAIRS.map(p => M.fpsRatio(p.from, p.to)), describe: [1, 1.0000005, 1.001, 1.0427, M.fpsRatio(25, 23.976), M.fpsRatio(29.97, 30), 0.96, 1.013].map(M.describeRatio) };
 units.twoPoint = [M.twoPoint({ was: 10000, now: 12000 }, { was: 110000, now: 116280 }), M.twoPoint({ was: 5, now: 1 }, { was: 5, now: 2 }), M.twoPoint({ was: 1000, now: 500 }, { was: 3000, now: 2500 })];
-units.outputName = [['Low.Tide.2026.cs.srt', 'srt', { lang: 'cs' }], ['Low.Tide.2026.cs.srt', 'vtt', { lang: 'cs', videoName: 'Low Tide (2026).mp4' }], ['episode.srt', 'ass', {}], ['subs.en.forced.srt', 'srt', { lang: 'en' }], ['film.pt-BR.sdh.srt', 'srt', { lang: 'pt' }], ['the.end.srt', 'srt', {}], ['site.com.srt', 'smi', {}], ['', 'srt', {}], [null, 'csv', { tag: 'x' }], ['noext', 'subviewer', {}], ['a.b.c.d.toolong', 'txt', {}], ['dir/x.srt', 'weird', {}], ['.srt', 'srt', { lang: 'en' }]].map(a => M.outputName(a[0], a[1], a[2]));
+units.outputName = [['Low.Tide.2026.cs.srt', 'srt', { lang: 'cs' }], ['Low.Tide.2026.cs.srt', 'vtt', { lang: 'cs', videoName: 'Low Tide (2026).mp4' }], ['episode.srt', 'ass', {}], ['subs.en.forced.srt', 'srt', { lang: 'en' }], ['film.pt-BR.sdh.srt', 'srt', { lang: 'pt' }], ['the.end.srt', 'srt', {}], ['site.com.srt', 'smi', {}], ['', 'srt', {}], [null, 'csv', { tag: 'x' }], ['noext', 'subviewer', {}], ['a.b.c.d.toolong', 'txt', {}], ['dir/x.srt', 'weird', {}], ['.srt', 'srt', { lang: 'en' }], ['film.en.synced.en.fixed.en.ass', 'srt', { lang: 'en', tag: 'fixed' }], ['Low.Tide.2026.cs.utf8.srt', 'srt', { lang: 'cs' }], ['Mad.Max.srt', 'srt', {}], ['x.EN.Synced.srt', 'vtt', {}]].map(a => M.outputName(a[0], a[1], a[2]));
 units.sample = { timeline7: M.sampleTimeline(7), timeline3: M.sampleTimeline(3), english: M.sampleEnglishCues(7), czech: M.sampleCzechCues(7), messy: M.messySRT(M.sampleCzechCues(7)), files: M.sampleFiles(7) };
 const made = M.makeZip([{ name: 'a.srt', data: utf8('hello') }, { name: '\u010d.txt', data: utf8('sv\u011bt') }]);
 const hacked = new Uint8Array(made); hacked[made.length - 22 + 16] = 0xFF;
@@ -328,6 +328,15 @@ script.rolling = {};
 Object.keys(files).forEach(name => { const r = files[name].read; if (r && r.cues) script.rolling[name] = M.isRolling(r.cues); });
 script.unrolled = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'social');
 script.unrolledTv = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'tv');
+script.accents = M.splitScript('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\nTom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no', 'streaming');
+// talking that hardly pauses (one long run) and talking in two short runs
+const flatFrames = [], flatEnergy = [];
+for (let k = 0; k < 3000; k++) { flatFrames.push(k >= 100 && k < 2900 ? 1 : 0); flatEnergy.push(-20 - (k % 25 >= 20 ? 12 : 0) - (k % 7) * 0.5); }
+const fewFrames = flatFrames.map((v, k) => (k >= 200 && k < 300) || (k >= 500 && k < 600) ? 1 : 0);
+const hardScript = Array.from({ length: 24 }, (v, k) => 'Line number ' + (k + 1) + ' is said ' + 'quite '.repeat(k % 5) + 'fast.').join('\n');
+script.hard = { split: M.timeScript(M.splitScript(hardScript, 'streaming'), { frames: flatFrames, energy: flatEnergy }, 'streaming'),
+  shared: M.timeScript(M.splitScript(hardScript, 'streaming'), { frames: fewFrames, energy: flatEnergy }, 'streaming'),
+  runs: M.speechRuns(flatFrames, 120, flatEnergy) };
 script.aligned = M.alignRuns([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]);
 
 // ------------------------------------------------------------ two languages

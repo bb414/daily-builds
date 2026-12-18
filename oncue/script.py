@@ -14,9 +14,11 @@ from .compat import INF, js_regex, js_trim, rnd
 from .core import clamp, plain, visible_length
 from .sync import FRAME_MS
 
-_PARAGRAPHS = js_regex(r'\n\s*\n|\n(?=[A-Z][A-Za-z .\'-]{0,24}:\s)')
+_BLOCKS = js_regex(r'\n\s*\n')
 _SPACES = js_regex(r'\s+')
-_SPEAKER = js_regex(r'^([A-Z][A-Za-z .\'-]{0,24}):\s+([\s\S]*)$')
+_LABEL = js_regex(r'^([^:\n]+):\s+([\s\S]*)$')
+_LABEL_MARK = js_regex(r'[ .\'\u2019-]')
+_NAME_WORDS = js_regex(r' +')
 _SENTENCE = js_regex(r'[^.!?\u2026]+(?:[.!?\u2026]+["\'\u201d\u2019)]*|$)\s*')
 _CLAUSE_END = js_regex(r'[,;:\u2013]$')
 _JOINER = js_regex(r'^(and|but|or|so|because|which|who|that|when|while|if|then)$', 'i')
@@ -32,15 +34,25 @@ def split_script(text, preset):
     lines. "NAME: words" at the start of a paragraph becomes the speaker."""
     p = _preset(preset)
     room = p['maxChars'] * p['maxLines']
-    out, group = [], -1
-    for para in _PARAGRAPHS.split(str(text).replace('\r\n', '\n').replace('\r', '\n')):
+    out, group, paras = [], -1, []
+    # a blank line, or a new line that starts with a speaker, starts a turn
+    for block in _BLOCKS.split(str(text).replace('\r\n', '\n').replace('\r', '\n')):
+        cur = []
+        for line in block.split('\n'):
+            if cur and speaker_label(js_trim(line)):
+                paras.append('\n'.join(cur))
+                cur = []
+            cur.append(line)
+        if cur:
+            paras.append('\n'.join(cur))
+    for para in paras:
         para = js_trim(_SPACES.sub(' ', para))
         if not para:
             continue
         speaker = ''
-        sm = _SPEAKER.match(para)
+        sm = speaker_label(para)
         if sm:
-            speaker, para = sm[1], sm[2]
+            speaker, para = sm['name'], sm['rest']
         sentences = [m[0] for m in _SENTENCE.finditer(para) if m[0]] or [para]
         pending = ''
         for s in sentences:
@@ -59,6 +71,24 @@ def split_script(text, preset):
             out += [{'text': c, 'speaker': speaker, 'group': group} for c in cut_sentence(pending, room)]
     return [{'text': reflow(c['text'], p['maxChars'], p['maxLines'])['text'], 'speaker': c['speaker'], 'group': c['group']}
             for c in out]
+
+
+def speaker_label(line):
+    """"Name: words", where the name starts with a capital, is up to four
+    words and 25 characters, and has only letters (of any alphabet, so "Zoë"
+    and "Jiří" count), spaces, full stops, apostrophes and hyphens."""
+    m = _LABEL.match(line)
+    if not m:
+        return None
+    name = m[1]
+    first = name[0]
+    if len(name) > 25 or first.upper() != first or first.lower() == first:
+        return None
+    if not all(ch.lower() != ch.upper() or _LABEL_MARK.search(ch) for ch in name):
+        return None
+    if len(_NAME_WORDS.split(js_trim(name))) > 4:
+        return None
+    return {'name': name, 'rest': m[2]}
 
 
 def cut_sentence(s, room):
@@ -82,7 +112,9 @@ def cut_sentence(s, room):
 def speech_runs(frames, min_ms=150, energy=None):
     """Runs of speech in the sound, in milliseconds. Given the frame loudness,
     long runs that hardly rise and fall are left out: talking goes up and
-    down with every syllable, while music, a hum or traffic holds steady."""
+    down with every syllable, while music, a hum or traffic holds steady.
+    "Hardly" is judged against this recording's own talking, so a flat
+    voice on a noisy track is not mistaken for music."""
     runs, i, n = [], 0, len(frames)
     while i < n:
         if not frames[i]:
@@ -91,17 +123,48 @@ def speech_runs(frames, min_ms=150, energy=None):
         j = i
         while j < n and frames[j]:
             j += 1
-        keep = (j - i) * FRAME_MS >= (min_ms or 150)
-        if keep and energy is not None and j - i >= 150:
-            mean = sum(energy[i:j]) / (j - i)
-            sq = 0
-            for k in range(i, j):
-                sq += (energy[k] - mean) * (energy[k] - mean)
-            if math.sqrt(sq / (j - i)) < 5:
-                keep = False
-        if keep:
-            runs.append({'s': i * FRAME_MS, 'e': j * FRAME_MS})
+        if (j - i) * FRAME_MS >= (min_ms or 150):
+            runs.append({'s': i * FRAME_MS, 'e': j * FRAME_MS, 'sd': _spread(energy, i, j) if energy is not None and j - i >= 150 else -1})
         i = j
+    sds = sorted(r['sd'] for r in runs if r['sd'] >= 0)
+    typical = sds[len(sds) // 2] if len(sds) >= 3 else INF
+    return [{'s': r['s'], 'e': r['e']} for r in runs
+            if not (energy is not None and r['e'] - r['s'] >= 3000 and r['sd'] < 4.5 and r['sd'] < typical * 0.6)]
+
+
+def _spread(energy, i, j):
+    mean = 0
+    for k in range(i, j):
+        mean += energy[k]
+    mean /= j - i
+    sq = 0
+    for k in range(i, j):
+        sq += (energy[k] - mean) * (energy[k] - mean)
+    return math.sqrt(sq / (j - i))
+
+
+def split_runs(runs, energy, want):
+    """When the talking hardly pauses (a quick speaker, or a noisy room) there
+    are far fewer runs than sentences, so the longest runs are cut at their
+    quietest moment until there are enough to share out."""
+    runs = [{'s': r['s'], 'e': r['e']} for r in runs]
+    while len(runs) < want:
+        at, longest = -1, 0
+        for k, r in enumerate(runs):
+            if r['e'] - r['s'] > longest:
+                longest, at = r['e'] - r['s'], k
+        if longest < 1200:
+            break
+        r = runs[at]
+        cut = math.floor((r['s'] + r['e']) / 2 / FRAME_MS)
+        if energy is not None:
+            low = INF
+            f = (r['s'] + 400) / FRAME_MS
+            while f < (r['e'] - 400) / FRAME_MS:
+                if energy[int(f)] < low:
+                    low, cut = energy[int(f)], int(f)
+                f += 1
+        runs[at:at + 1] = [{'s': r['s'], 'e': cut * FRAME_MS}, {'s': (cut + 1) * FRAME_MS, 'e': r['e']}]
     return runs
 
 
@@ -181,6 +244,8 @@ def time_script(pieces, activity, preset, opts=None):
         else:
             units.append({'group': c.get('group'), 'pieces': [i]})
     uw = [sum(weight[i] for i in u['pieces']) for u in units]
+    if len(runs) * 2 < len(units):
+        runs = split_runs(runs, activity.get('energy'), math.ceil(len(units) * 0.75))
     lengths = [r['e'] - r['s'] for r in runs]
     gaps = [runs[k + 1]['s'] - r['e'] if k + 1 < len(runs) else 0 for k, r in enumerate(runs)]
     rate = sum(lengths) / sum(uw)
@@ -233,6 +298,12 @@ def time_script(pieces, activity, preset, opts=None):
             chosen += units[u]['pieces']
         for k, span in enumerate(share_runs(chosen, runs[g['j']:g['j'] + g['n']])):
             cues.append(_cue(rnd(span['s']), rnd(span['e']), pieces[chosen[k]]))
+    # if the runs could not be matched sentence by sentence, the captions
+    # share all the talking by their length instead
+    shared = len(cues) < len(pieces)
+    if shared:
+        rate = sum(lengths) / sum(uw)
+        cues = [_cue(rnd(span['s']), rnd(span['e']), pieces[k]) for k, span in enumerate(share_runs(list(range(len(pieces))), runs))]
     # in order, and a little time to finish reading, into the silence after
     for z in range(1, len(cues)):
         if cues[z]['start'] < cues[z - 1]['start'] + 300:
@@ -243,7 +314,7 @@ def time_script(pieces, activity, preset, opts=None):
         c['end'] = max(min(c['end'], limit), min(want, limit, c['start'] + p['maxDur']))
         if c['end'] <= c['start']:
             c['end'] = c['start'] + 1
-    return {'cues': cues, 'fromSound': True, 'rate': rnd(rate * 10) / 10}
+    return {'cues': cues, 'fromSound': True, 'shared': shared, 'rate': rnd(rate * 10) / 10}
 
 
 def _cue(start, end, piece):

@@ -488,7 +488,8 @@ class CommandLine(unittest.TestCase):
             code, out = run('sync', src, '--to', wav)
             self.assertEqual(code, 0, out)
             self.assertIn('in 2 parts (made for a different cut): Lines 1 to 21: 1.1 s late; Lines 22 to 46: 10.8 s late.', out)
-            synced = M.read_subtitle_bytes(open(os.path.join(tmp, 'Low.Tide.2026.directors-cut.en.synced.srt'), 'rb').read(), 'x.srt')['cues']
+            with open(os.path.join(tmp, 'Low.Tide.2026.directors-cut.en.synced.srt'), 'rb') as fh:
+                synced = M.read_subtitle_bytes(fh.read(), 'x.srt')['cues']
             truth = M.sample_timeline(7)['lines']
             self.assertTrue(all(abs(c['start'] - t['start']) <= 250 for c, t in zip(synced, truth)))
             code, out = run('sync', src, '--to', wav, '--parts', 'off', '--force')
@@ -501,7 +502,8 @@ class CommandLine(unittest.TestCase):
             code, out = run('caption', os.path.join(tmp, 'Low.Tide.2026.script.txt'), '--to', os.path.join(tmp, 'Low.Tide.2026.wav'), '--preset', 'streaming')
             self.assertEqual(code, 0, out)
             self.assertIn('49 captions cut from Low.Tide.2026.script.txt and timed to the talking', out)
-            made = M.read_subtitle_bytes(open(os.path.join(tmp, 'Low.Tide.2026.en.captions.srt'), 'rb').read(), 'x.srt')
+            with open(os.path.join(tmp, 'Low.Tide.2026.en.captions.srt'), 'rb') as fh:
+                made = M.read_subtitle_bytes(fh.read(), 'x.srt')
             self.assertEqual(made['cues'][0]['text'], 'We\u2019re closed.')
             self.assertLess(abs(made['cues'][0]['start'] - 5400), 400)
             code, out = run('caption', os.path.join(tmp, 'Low.Tide.2026.script.txt'), '--out', os.path.join(tmp, 'flat.srt'))
@@ -520,7 +522,8 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(code, 0, out)
             self.assertIn('46 lines paired.', out)
             self.assertIn('made for a 25 frames-a-second release', out)
-            dual = open(os.path.join(tmp, 'Low.Tide.2026.en-cs.srt'), encoding='utf-8').read()
+            with open(os.path.join(tmp, 'Low.Tide.2026.en-cs.srt'), encoding='utf-8') as fh:
+                dual = fh.read()
             self.assertIn('We\u2019re closed.\n<i>M\u00e1me zav\u0159eno.</i>', dual)
             for to, ext in (('ass', '.ass'), ('html', '.study.html'), ('csv', '.csv')):
                 code, out = run('pair', en, cs, '--to', to, '--layout', 'top')

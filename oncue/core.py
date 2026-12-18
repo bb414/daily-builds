@@ -173,11 +173,3 @@ def note(warnings, kind, text, count=1):
             w['count'] += count
             return
     warnings.append({'kind': kind, 'text': text, 'count': count})
-
-
-def first_index(seq, item):
-    """Array.prototype.indexOf for identity, as used on lists of dicts."""
-    for i, x in enumerate(seq):
-        if x is item:
-            return i
-    return -1

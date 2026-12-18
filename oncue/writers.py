@@ -282,7 +282,8 @@ def write_subtitles(cues, fmt, opts=None, meta=None):
 
 
 _EXTENSION = js_regex(r'\.[^.\/\\]{1,5}$')
-_LANG_SUFFIX = js_regex(r'\.([a-z]{2,3})(?:[-_][A-Za-z]{2,4})?(?:\.(?:forced|sdh|hi|cc))?$', 'i')
+_NAME_SUFFIX = js_regex(r'\.([A-Za-z][A-Za-z0-9]{1,8})(?:[-_]([A-Za-z]{2,4}))?$')
+NAME_TAGS = ['synced', 'fixed', 'retimed', 'shifted', 'unrolled', 'converted', 'captions', 'utf8', 'forced', 'sdh', 'hi', 'cc']
 # Language codes players understand at the end of a subtitle file's name
 # (ISO 639-1 and the common ISO 639-2 forms), so "Mad.Max.srt" keeps "Max".
 LANG_CODES = ('en cs sk pl de fr es it pt ru uk hu ro hr sl sr bg el tr nl da no nb nn sv fi et lv lt zh ja ko ar he hi th vi id ms ca eu gl is ga cy mk sq bs fa '
@@ -294,8 +295,13 @@ def output_name(source_name, fmt, opts=None):
     "Film.Name.mp4" is found by VLC, Plex, Jellyfin, Kodi and Infuse."""
     opts = opts or {}
     base = _EXTENSION.sub('', str(opts.get('videoName') or source_name or 'subtitles'), count=1)
+    # language codes and earlier steps' tags come off the end ("film.en.synced.en"
+    # is "film"), so a name does not pile up as the file goes through several
     if not opts.get('videoName'):
-        base = _LANG_SUFFIX.sub(lambda m: '' if m[1].lower() in LANG_CODES else m[0], base, count=1)
+        was = None
+        while was != base:
+            was = base
+            base = _NAME_SUFFIX.sub(lambda m: '' if (not m[2] and m[1].lower() in NAME_TAGS) or m[1].lower() in LANG_CODES else m[0], base, count=1)
     lang = '.' + opts['lang'] if opts.get('lang') else ''
     tag = '.' + opts['tag'] if opts.get('tag') else ''
     ext = OUTPUTS[fmt]['ext'] if fmt in OUTPUTS else fmt

@@ -242,7 +242,8 @@ class Agreement(unittest.TestCase):
                [0xE2, 0x82], [0x80], [0xEF, 0xBB, 0xBF, 0x41]]
         self.same([M.decode_utf8(bytes(b)) for b in raw], u['decodeUtf8'], 'decodeUtf8')
         garbled = ['Nothing wrong here, caf\u00e9.', 'M\u00c3\u00a1me zav\u00c5\u2122eno.', 'P\u0102\u0159\u0102\u00ad', 'mixed \u00c3\u00a9 and \u4e00',
-                   'Ji\u00c5\u2122\u00c3\u00ad\nsecond \u00c3\u00a1']
+                   'Ji\u00c5\u2122\u00c3\u00ad\nsecond \u00c3\u00a1',
+                   'The Society\u00e2\u20ac\u2122s \u00e2\u20ac\u0153fa\u00c3\u00a7ade\u00e2\u20ac\u009d \u00e2\u20ac\u201c \u00c2\u00a35\u00e2\u20ac\u00a6']
         self.same([M.fix_mojibake(t) for t in garbled], u['mojibake'], 'fixMojibake')
 
     def test_recognising_files(self):
@@ -284,7 +285,9 @@ class Agreement(unittest.TestCase):
         names = [('Low.Tide.2026.cs.srt', 'srt', {'lang': 'cs'}), ('Low.Tide.2026.cs.srt', 'vtt', {'lang': 'cs', 'videoName': 'Low Tide (2026).mp4'}),
                  ('episode.srt', 'ass', {}), ('subs.en.forced.srt', 'srt', {'lang': 'en'}), ('film.pt-BR.sdh.srt', 'srt', {'lang': 'pt'}),
                  ('the.end.srt', 'srt', {}), ('site.com.srt', 'smi', {}), ('', 'srt', {}), (None, 'csv', {'tag': 'x'}), ('noext', 'subviewer', {}),
-                 ('a.b.c.d.toolong', 'txt', {}), ('dir/x.srt', 'weird', {}), ('.srt', 'srt', {'lang': 'en'})]
+                 ('a.b.c.d.toolong', 'txt', {}), ('dir/x.srt', 'weird', {}), ('.srt', 'srt', {'lang': 'en'}),
+                 ('film.en.synced.en.fixed.en.ass', 'srt', {'lang': 'en', 'tag': 'fixed'}), ('Low.Tide.2026.cs.utf8.srt', 'srt', {'lang': 'cs'}),
+                 ('Mad.Max.srt', 'srt', {}), ('x.EN.Synced.srt', 'vtt', {})]
         self.same([M.output_name(*a) for a in names], u['outputName'], 'outputName')
 
     def test_the_sample_film(self):
@@ -458,6 +461,16 @@ class Agreement(unittest.TestCase):
             auto = M.read_subtitle_bytes(fh.read(), 'auto-captions.youtube.vtt')
         self.same(M.unroll(auto['cues'], 'social'), js['unrolled'], 'unrolled')
         self.same(M.unroll(auto['cues'], 'tv'), js['unrolledTv'], 'unrolled for television')
+        self.same(M.split_script('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\n'
+                                 'Tom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no', 'streaming'), js['accents'], 'speakers with accents')
+        flat_frames = [1 if 100 <= k < 2900 else 0 for k in range(3000)]
+        flat_energy = [-20 - (12 if k % 25 >= 20 else 0) - (k % 7) * 0.5 for k in range(3000)]
+        few_frames = [1 if 200 <= k < 300 or 500 <= k < 600 else 0 for k in range(3000)]
+        hard = '\n'.join('Line number ' + str(k + 1) + ' is said ' + 'quite ' * (k % 5) + 'fast.' for k in range(24))
+        got = {'split': M.time_script(M.split_script(hard, 'streaming'), {'frames': flat_frames, 'energy': flat_energy}, 'streaming'),
+               'shared': M.time_script(M.split_script(hard, 'streaming'), {'frames': few_frames, 'energy': flat_energy}, 'streaming'),
+               'runs': M.speech_runs(flat_frames, 120, flat_energy)}
+        self.same(got, js['hard'], 'talking with few pauses')
         self.same(M.align_runs([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]), js['aligned'], 'alignment')
 
     def test_two_languages(self):

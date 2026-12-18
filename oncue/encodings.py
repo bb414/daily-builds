@@ -223,8 +223,14 @@ def detect_encoding(data, forced=None):
     margin = top['score'] - second['score']
     conf = 'likely' if top['score'] > 0.9 and margin > 0.15 else 'guess'
     lang_name = LANG_NAMES.get(top['lang'], '')
-    reason = ('it is not valid UTF-8, and read this way its accented letters '
-              + ('all fit ' if top['score'] > 0.9 else 'mostly fit ') + (lang_name or 'one language'))
+    # a handful of accented letters (a "café" and a pound sign) says which
+    # family of languages, not which language
+    if sum(1 for b in data if b >= 128) < 20:
+        reason = ('it is not valid UTF-8, and read this way its few accented letters fit '
+                  + _FAMILY.sub('', ENCODING_LABELS[top['enc']]) + ' languages')
+    else:
+        reason = ('it is not valid UTF-8, and read this way its accented letters '
+                  + ('all fit ' if top['score'] > 0.9 else 'mostly fit ') + (lang_name or 'one language'))
     res = decode_as(data, top['enc'], reason, conf)
     res['lang'] = top['lang']
     res['alternatives'] = [{'encoding': s['enc'], 'label': ENCODING_LABELS[s['enc']], 'score': rnd(s['score'] * 100) / 100}
@@ -251,7 +257,8 @@ def decode_as(data, enc, reason, conf):
 
 # Text that was UTF-8, read as Windows-1252 or 1250 and saved again
 # ("JiÅ™Ã­" for "Jiří"). Lines that read better when turned back are fixed.
-MOJIBAKE = js_regex(r'(?:[\u00c2-\u00c5\u00c3\u00c4\u0102\u0139\u0143\u0154\u0158][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122\u0104-\u017c])', 'g')
+_FAMILY = js_regex(r' \(.*\)$')
+MOJIBAKE = js_regex(r'(?:[\u00c2-\u00c5\u00e2\u0102\u0139\u0143\u0154\u0158][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122\u0104-\u017c])', 'g')
 
 
 def _mojibake_hits(s):

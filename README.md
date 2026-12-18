@@ -18,9 +18,9 @@ Open `app/index.html` (double-click it; it works offline) and drop your files an
 | What you bring | Read as |
 |---|---|
 | Subtitles | SubRip `.srt` (including messy ones: missing numbers, full stops in the times, blank lines inside, ASS tags, a time line cut off part way), WebVTT `.vtt` (Teams and Zoom captions with speaker names, YouTube automatic captions with word timings), Advanced SubStation `.ass` and `.ssa` (styles kept), YouTube `.sbv`, MicroDVD `.sub` (frame counts), SubViewer 2 `.sub`, Timed Text `.ttml`, `.dfxp` and `.xml` (clock times, frames or ticks), SAMI `.smi`, lyrics `.lrc`, EBU `.stl` (the broadcast format), a table of times as `.csv` or `.tsv` (see [`samples/template.csv`](samples/template.csv)), a timed transcript copied from a video page, a `.zip` from a subtitle site, or an On cue project file |
-| Letters | UTF-8, UTF-16 (as Teams writes), and the old Windows and ISO code pages for Central European, Western, Cyrillic, Greek, Turkish and Baltic languages, worked out from the bytes with the reason shown, and the language guessed. Text garbled by an earlier wrong conversion ("Å™" for "ř") is turned back |
+| Letters | UTF-8, UTF-16 (as Teams writes), and the old Windows and ISO code pages for Central European, Western, Cyrillic, Greek, Turkish and Baltic languages, worked out from the bytes with the reason shown, and the language guessed. Text garbled by an earlier wrong conversion ("Å™" for "ř", "â€™" for an apostrophe) is turned back |
 | A film or its sound | Anything your browser plays: MP4, MOV, MKV, WebM, MP3, M4A, WAV, Ogg. MP4, MOV, MKV and WebM films of any size are read a slice at a time, so a two-hour film works |
-| A script | The words of your video, one speaker's turn a line, `Name: words` for the speaker |
+| A script | The words of your video as a `.txt` file or pasted in, one speaker's turn a line, `Name: words` for the speaker (accented names such as `Zoë:` or `Jiří:` included) |
 
 Files it cannot use are named with the reason: a web page saved as `.srt`, DVD or Blu-ray subtitles stored as pictures, a RAR archive, an empty file, or a film whose sound is Dolby Digital or DTS (browsers do not decode those; the Python version does, with ffmpeg).
 
@@ -37,7 +37,7 @@ The page opens on *Low Tide*, a three-minute film invented for this tool, with t
 
 - **The English file was 2.47 s late.** The tool found that from the sound alone. Afterwards, words are on screen while someone talks (and off in the pauses) 75% of the time, up from 47%. Every line is then within 0.1 s of when it is said.
 - **The Czech file is in Windows-1250** (read as "very likely", from its letters: "Pořád je uvázaný"). It was made for the 25 frames-a-second television copy, so it runs fast: the first line was 1.09 s late and the last 6.25 s early. The tool tried each common frame-rate mix-up, found this one, and put every line within 0.15 s.
-- **The director's cut file** is right for 21 lines, then 9.6 s late after a scene this copy has shorter. No single shift fits, so the tool suggests two parts: "Lines 1 to 21: 1.1 s late; Lines 22 to 46: 10.8 s late". After that, agreement with the sound rises from 66% to 75%.
+- **The director's cut file** is right for 21 lines, then 9.6 s late after a scene this copy has shorter. No single shift fits (the best one would reach 66% agreement), so the tool lines it up in two parts on its own: "Lines 1 to 21: 1.1 s late; Lines 22 to 46: 10.8 s late". Agreement with the sound rises from 50% as it came to 75%, and one shift for every line stays a click away.
 - **Checked against a streaming service's style** (42 characters a line, 20 a second), 12 English lines need a look between them: two too fast to read, one that flashes by, five with a line too long, one with three lines, an overlap, a flicker, two scanning slips ("l'm", "wiII") and an advert. One click makes 13 changes: the advert out, both slips fixed, six lines re-broken, the overlap and the flicker ended, and two fast lines given more time.
 - **From the script alone** (`samples/Low.Tide.2026.script.txt`), the 43 spoken lines become 49 captions. 36 lines start within half a second of when they are said; the median gap is 0.19 s and the worst 1.6 s. The music sting before the kettle scene is not mistaken for talking.
 - **English and Czech paired:** all 46 lines match once the Czech drift is taken out, and come back as one file with the Czech in italics under the English.
@@ -56,20 +56,26 @@ On cue does the same jobs on your own device, with no account, no upload, no adv
 ## Open it and run the companion
 
 - **The app:** download the branch (Code, then Download ZIP on GitHub), unzip it, and double-click `app/index.html`. Nothing else is needed.
-- **The Python companion** needs Python 3.10 or later and the standard library. [ffmpeg](https://ffmpeg.org) (a program, not a Python package) is needed only for films other than WAV and for `mux`; numpy is used if present, for speed. From the branch folder:
+- **The Python companion** needs Python 3.10 or later and the standard library. [ffmpeg](https://ffmpeg.org) (a program, not a Python package) is needed only for films other than WAV and for `mux`; numpy is used if present, for speed. From the branch folder, on a copy of the samples so the originals stay as they are:
 
 ```
-python3 -m oncue info samples/Low.Tide.2026.cs.srt
-python3 -m oncue sync samples/Low.Tide.2026.cs.srt --to samples/Low.Tide.2026.wav
-python3 -m oncue season "~/Films/Low Tide/Season 1" --report report.html
-python3 -m oncue caption samples/Low.Tide.2026.script.txt --to samples/Low.Tide.2026.wav --preset streaming
-python3 -m oncue pair samples/Low.Tide.2026.en.srt samples/Low.Tide.2026.cs.srt --to html
-python3 -m oncue check samples/*.srt --preset tv --report check.html
+cp -r samples my-try
+python3 -m oncue info my-try/Low.Tide.2026.cs.srt
+python3 -m oncue check my-try/Low.Tide.2026.en.srt my-try/Low.Tide.2026.cs.srt --preset tv --report my-try/check.html
+python3 -m oncue sync my-try/Low.Tide.2026.cs.srt --to my-try/Low.Tide.2026.wav
+python3 -m oncue caption my-try/Low.Tide.2026.script.txt --to my-try/Low.Tide.2026.wav
+python3 -m oncue pair my-try/Low.Tide.2026.en.srt my-try/Low.Tide.2026.cs.srt --to html
+```
+
+`check` ends with exit status 1 when any line breaks a rule that matters before uploading (the sample's English file does, on purpose), so it can stop a build. These three are patterns for your own folders and films, with your own names in place of these:
+
+```
+python3 -m oncue season ~/Films/Low.Tide.Season.1 --report report.html
 python3 -m oncue watch ~/Downloads
 python3 -m oncue mux film.mkv film.cs.srt film.en.srt
 ```
 
-`python3 -m oncue --help` lists every command: `info`, `convert`, `shift`, `fps`, `sync`, `caption`, `pair`, `unroll`, `check`, `fix`, `season`, `watch` and `mux`. Nothing is ever overwritten without `--force`. Negative shifts need an equals sign (`--by=-2.5`).
+`season` matches each subtitle file in a folder to its episode (`S01E02` or `1x02` in the names), syncs it and writes a report; a file already named for its episode keeps its name, and the synced copy goes beside it with `.synced` in the name. `python3 -m oncue --help` lists every command: `info`, `convert`, `shift`, `fps`, `sync`, `caption`, `pair`, `unroll`, `check`, `fix`, `season`, `watch` and `mux`. Nothing is ever overwritten without `--force`. A negative shift written with a colon needs an equals sign (`--by=-1:02.5`); `--by -2.5` works as it is.
 
 - **Tests:** `node --test tests/*.test.js` (the browser app's model, and films made with ffmpeg if it is installed) and `python3 -m unittest discover -s tests` (the Python companion; that the two versions give identical results on every sample; and the page itself in headless Chromium if Playwright is installed).
 
@@ -79,7 +85,7 @@ python3 -m oncue mux film.mkv film.cs.srt film.en.srt
 
 ![The Sync view: the film's screen with a subtitle, the timeline of the sound with the voices found, the subtitles as they came and on cue, and the result: 2.47 s late, with agreement up from 47% to 75%](docs/02-sync.png)
 
-![The director's cut file: still out in places, with the suggestion to line it up in two parts, lines 1 to 21 1.1 s late and lines 22 to 46 10.8 s late](docs/03-parts.png)
+![The director's cut file lined up in two parts on its own: lines 1 to 21 1.1 s late and lines 22 to 46 10.8 s late, with agreement up from 50% to 75% and a button to use one shift instead](docs/03-parts.png)
 
 ![The Check view: 12 lines need a look against a streaming service's style, a reading-speed chart with two red bars, the problems by kind, and the 13 changes ready to make](docs/04-check.png)
 
@@ -105,8 +111,8 @@ python3 -m oncue mux film.mkv film.cs.srt film.en.srt
 - **Sync.** Where the subtitles say someone is talking is compared with where the sound says so, at every possible shift at once, by FFT cross-correlation in 100 ms steps. Lines that are only sound labels ("[DOOR SLAMS]") are left out of the comparison. The same search runs for each common frame-rate mix-up (25 and 23.976, 24 and 25, and others); a speed change has to win clearly. The best answer is then fine-tuned to 10 ms. Another subtitle file that is already in time can stand in for the sound.
 - **Part-by-part sync.** Every line gets its own shift on a 100 ms grid. Keeping the previous line's shift is free and changing it costs a fixed penalty, with lines kept in order. Dynamic programming finds the best overall answer, the idea behind the alass tool, and runs of one shift become the parts.
 - **Long films.** MP4, MOV (including fragmented recordings), MKV and WebM are read through their own index or block structure a slice at a time. Only the sound is decoded, by the browser's WebCodecs, and fed to a speech finder that keeps one number per 10 ms. An hour-long 800 MB film takes about 18 seconds in Chromium.
-- **Captions from a script.** The words are cut into captions that fit the chosen style. Whole sentences are then matched to runs of talking by dynamic programming, the way sentence aligners match two translations (Gale and Church), and each sentence's time is shared among its captions at the pauses. Long, steady sounds such as music are not taken for talking.
-- **Checks and mends** follow the chosen style: characters a line, lines, characters a second, shortest and longest time on screen, and the gap between lines. Re-breaking chooses balanced lines that break after punctuation and not after "the".
+- **Captions from a script.** The words are cut into captions that fit the chosen style. Whole sentences are then matched to runs of talking by dynamic programming, the way sentence aligners match two translations (Gale and Church), and each sentence's time is shared among its captions at the pauses. Long sounds much steadier than the recording's own talking, such as music, are not taken for talking. When the talking hardly pauses, the longest runs are cut at their quietest moments; if the sentences still cannot be matched one by one, the captions share the talking by their length and the tool says so.
+- **Checks and mends** follow the chosen style: characters a line, lines, characters a second, shortest and longest time on screen, and the gap between lines. Re-breaking chooses balanced lines, breaking after a full stop or a comma, or before "and" or "at the end", and never leaving "the", "to" or "this" at the end of a line when another break fits.
 - **Two languages.** The second file is lined up with the first (in parts if needed), then each line of it goes with the line of the first it overlaps most.
 
 ## Limitations

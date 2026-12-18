@@ -96,16 +96,6 @@ def biquad(kind, f0, fs, q):
     return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0]
 
 
-def run_filter(x, k):
-    """Filter a list of samples in place."""
-    x1 = x2 = y1 = y2 = 0
-    k0, k1, k2, k3, k4 = k
-    for i, x0 in enumerate(x):
-        y0 = k0 * x0 + k1 * x1 + k2 * x2 - k3 * y1 - k4 * y2
-        x2, x1, y2, y1 = x1, x0, y1, y0
-        x[i] = y0
-
-
 class SpeechMeter:
     """Speech activity worked out piece by piece.
 

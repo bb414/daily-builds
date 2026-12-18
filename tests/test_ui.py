@@ -108,6 +108,19 @@ class BrowserApp(unittest.TestCase):
         self.assertIn('web page saved under a subtitle name', panel)
         self.assertIn('Máme zavřeno.', panel)
         self.assertIsNone(self.state(page, 's.media'))
+        # the slate now speaks of this file, not the sample
+        self.assertEqual(page.inner_text('#heroValue'), '47')
+        self.assertIn('Low.Tide.2026.cs.srt', page.inner_text('#heroLine'))
+        self.assertEqual(self.errors, [])
+        page.close()
+
+    def test_a_script_dropped_as_a_file_opens_under_from_a_script(self):
+        page = self.open()
+        page.set_input_files('#fileInput', [os.path.join(SAMPLES, 'Low.Tide.2026.script.txt')])
+        page.wait_for_function('() => window.OnCueApp.state.mode === "script"')
+        self.assertIn('Mara: We\u2019re closed.', page.input_value('#scriptText'))
+        self.assertEqual(self.state(page, 's.files.length'), 0)
+        self.assertIn('has no times', page.inner_text('#busy'))
         self.assertEqual(self.errors, [])
         page.close()
 
@@ -183,16 +196,23 @@ class BrowserApp(unittest.TestCase):
         self.assertNotIn('example-subs', texts)
         self.assertIn('I\u2019m starting', texts)
         self.assertIn('Already on cue', page.inner_text('#panel'))
-        # an edited line survives lining up in parts
+        # the director's cut is lined up in parts on its own; one shift is a click away
         page.click('.reel[data-i="2"]')
+        self.assertEqual(self.state(page, 'f.sync.source'), 'parts')
+        page.click('[data-act="one-shift"]')
+        self.assertEqual(self.state(page, 'f.sync.source'), 'sound')
+        self.assertIn('still out in places', page.inner_text('#panel').lower())
+        page.click('[data-act="parts"]')
+        self.assertEqual(self.state(page, 'f.sync.source'), 'parts')
+        # an edited line survives syncing again, in parts
         page.click('#tab-edit')
         page.click('.cue[data-cue="0"]')
         page.fill('#edText', 'We are closed, I said.')
         page.press('#edText', 'Tab')
         page.click('#tab-sync')
-        page.click('[data-act="parts"]')
+        page.click('[data-act="sync-sound"]')
+        page.wait_for_function('() => document.getElementById("busy").hidden')
         self.assertEqual(self.state(page, 'f.cues[0].text'), 'We are closed, I said.')
-        self.assertEqual(self.state(page, 'f.sync.source'), 'parts')
         truth = page.evaluate('() => OnCue.sampleTimeline(7).lines.map(l => l.start)')
         starts = self.state(page, 'f.cues.map(c => c.start)')
         self.assertTrue(all(abs(a - b) <= 250 for a, b in zip(starts, truth)))

@@ -64,7 +64,7 @@ def prepare_dual(a, b, opts=None):
                 said = _FIRST_LINE.sub('its first line', _EVERY_LINE.sub('it was', said, count=1), count=1)
                 second = apply_linear(second, res['a'], res['b'])
                 note = 'The second file was lined up with the first: ' + said
-    return {'a': first, 'b': second, 'note': note}
+    return {'a': first, 'b': second, 'note': note, 'dropped': [len(a) - len(first), len(b) - len(clean(b))]}
 
 
 def _wrap(text, how):

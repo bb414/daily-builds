@@ -335,7 +335,7 @@ def read_project(text):
         enc = {}
         if 'encoding' in f:
             enc = {'encoding': f['encoding'], 'label': ENCODING_LABELS.get(f['encoding']) or f['encoding']}
-        entry['encoding'] = dict(enc, confidence='certain', reason='as saved in the project', alternatives=[])
+        entry['encoding'] = dict(enc, confidence='certain', reason='it was saved that way in the project', alternatives=[])
         lang = f.get('lang')
         entry['lang'] = {'code': lang or '', 'name': LANG_NAMES.get(lang) or '', 'sure': True}
         entry.update({'cues': cues, 'original': f['original'] if truthy(f.get('original')) else None,
