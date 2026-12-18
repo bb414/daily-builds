@@ -1870,9 +1870,15 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   // keeping dialogue (lines that start with a dash) one speaker per line.
   function reflow(text, maxChars, maxLines) {
     var lines = text.split('\n');
-    var isDialogue = lines.length > 1 && lines.every(function (l) { return /^(<[ibu]>)*\s*[-\u2013]/.test(plain(l) ? l : '-'); }) && lines.filter(function (l) { return /^\s*(<[ibu]>)*\s*[-\u2013]/.test(l); }).length >= 2;
-    // two speakers stay on their own lines, even when one is too long
-    if (isDialogue) return { text: text, fits: lines.length <= maxLines && lines.every(function (l) { return Array.from(plain(l)).length <= maxChars; }) };
+    var dash = function (l) { return /^\s*(<[ibu]>)*\s*[-\u2013]/.test(l); };
+    // two speakers stay on their own lines: a turn wrapped onto a second line
+    // goes back to its speaker, and nothing else is moved
+    if (lines.length > 1 && dash(lines[0]) && lines.filter(dash).length >= 2) {
+      var turns = [];
+      lines.forEach(function (l) { if (dash(l)) turns.push(l.trim()); else if (plain(l).trim()) turns[turns.length - 1] += ' ' + l.trim(); });
+      var fit = turns.length <= maxLines && turns.every(function (t) { return Array.from(plain(t)).length <= maxChars; });
+      return { text: fit && turns.length < lines.length ? turns.join('\n') : text, fits: fit };
+    }
     var words = text.replace(/\n/g, ' ').split(/ +/).filter(Boolean);
     var len = function (ws) { return Array.from(plain(ws.join(' '))).length; };
     var total = len(words);
@@ -3160,15 +3166,16 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 
   // "Name: words", where the name starts with a capital, is up to four words
   // and 25 characters, and has only letters (of any alphabet, so "Zoë" and
-  // "Jiří" count), spaces, full stops, apostrophes and hyphens, perhaps ending in a number.
+  // "Jiří" count), spaces, full stops, apostrophes and hyphens, or "Speaker 2".
+  var RX_NUMBERED = /^(speaker|person|voice|participant|guest|caller|interviewer|host|student|narrator|man|woman|child)$/i;
   function speakerLabel(line) {
     var m = /^([^:\n]+):\s+([\s\S]*)$/.exec(line);
     if (!m) return null;
-    var name = m[1], chars = Array.from(name), words = name.trim().split(/ +/);
+    var name = m[1].normalize('NFC'), chars = Array.from(name), words = name.trim().split(/ +/);
     var capital = function (w) { var c = Array.from(w)[0]; return c.toUpperCase() === c && c.toLowerCase() !== c; };
     if (!name.trim() || chars.length > 25 || words.length > 4 || !capital(words[0])) return null;
-    // "Speaker 2": a number may end a name whose words are all capitalised
-    var numbered = words.length > 1 && /^[0-9]+$/.test(words[words.length - 1]) && words.slice(0, -1).every(capital);
+    // "Speaker 2", as transcripts number unnamed voices (not "Step 2")
+    var numbered = words.length === 2 && /^[0-9]+$/.test(words[1]) && RX_NUMBERED.test(words[0]);
     var letters = Array.from(numbered ? words.slice(0, -1).join(' ') : name);
     if (!letters.every(function (ch) { return ch.toLowerCase() !== ch.toUpperCase() || /[ .'\u2019\u0300-\u036f-]/.test(ch); })) return null;
     return { name: name, rest: m[2] };
@@ -3197,13 +3204,15 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     while (i < n) {
       if (!frames[i]) { i++; continue; }
       var j = i; while (j < n && frames[j]) j++;
-      if ((j - i) * FRAME_MS >= (minMs || 150)) runs.push({ s: i * FRAME_MS, e: j * FRAME_MS, sd: energy && j - i >= 150 ? spread(energy, i, j) : -1 });
+      if ((j - i) * FRAME_MS >= (minMs || 150)) runs.push({ s: i * FRAME_MS, e: j * FRAME_MS, sd: energy && j - i >= 50 ? spread(energy, i, j) : -1 });
       i = j;
     }
     var sds = runs.filter(function (r) { return r.sd >= 0; }).map(function (r) { return r.sd; }).sort(function (a, b) { return a - b; });
-    // with too little talking to compare against, only a near-constant sound
-    // (a tone or a hum) counts as steady
-    var limit = sds.length >= 3 ? Math.min(4.5, sds[Math.floor(sds.length / 2)] * 0.6) : 2.5;
+    // the typical rise and fall of this recording's sounds of half a second
+    // or more; with only one to go by, only a near-constant sound (a tone or
+    // a hum) counts as steady
+    var typical = sds.length >= 3 ? sds[Math.floor(sds.length / 2)] : sds.length === 2 ? sds[1] : 0;
+    var limit = sds.length >= 2 ? Math.min(4.5, typical * 0.6) : 2.5;
     return runs.filter(function (r) { return !(energy && r.e - r.s >= 3000 && r.sd < limit); }).map(function (r) { return { s: r.s, e: r.e }; });
   }
   function spread(energy, i, j) {
@@ -3252,6 +3261,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       return laid;
     }
     if (!pieces.length || !runs.length) return { cues: readingPace(from), fromSound: false };
+    // so little talking for so many words that timing them to it would cram
+    // the captions: they are laid out at reading pace from where it starts
+    var laid = readingPace(runs[0].s);
+    if (runs[runs.length - 1].e - runs[0].s < (laid[laid.length - 1].end - laid[0].start) * 0.4) return { cues: laid, fromSound: false, tooLittle: true };
     // sentences (pieces cut from one sentence travel together) against runs
     var units = [], unitOf = [];
     pieces.forEach(function (c, i) {
@@ -3300,10 +3313,6 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     // share all the talking by their length instead
     var shared = cues.length < pieces.length;
     if (shared) {
-      // so little talking that sharing it out would cram the captions: lay
-      // them out at reading pace from where the talking starts instead
-      var laid = readingPace(runs[0].s);
-      if (runs[runs.length - 1].e - runs[0].s < (laid[laid.length - 1].end - laid[0].start) * 0.4) return { cues: laid, fromSound: false, tooLittle: true };
       cues = [];
       rate = len.reduce(function (x, y) { return x + y; }, 0) / uw.reduce(function (x, y) { return x + y; }, 0);
       shareRuns(pieces.map(function (c, i) { return i; }), runs).forEach(function (span, k) {
@@ -3641,7 +3650,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
             if (!res.ok && /\.(txt|text|md)$/i.test(fl.name)) {
               // words without times: a script for the From a script view
               var words = M.detectEncoding(bytes).text.trim();
-              if (words) { scriptDraft = words; gotScript = fl.name; return; }
+              if (words) { scriptDraft = words; state.scriptMine = true; gotScript = fl.name; return; }
             }
             if (!res.ok) { state.rejected.push({ name: fl.name, why: res.why }); return; }
             subs.push(addDoc(res, bytes));
@@ -3863,7 +3872,11 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     if (!state.media || !state.media.activity) return;
     var res = M.findSync(f.cues, state.media.activity);
     if (!res.ok) return;
-    if (res.confidence === 'low') { f.weakMatch = Object.assign({ source: 'sound', sourceName: state.media.name }, res); return; }
+    if (res.confidence === 'low') {
+      // the timing stays as it is, but no longer as the project had it checked
+      if (f.sync && f.sync.source === 'project') f.sync = null;
+      f.weakMatch = Object.assign({ source: 'sound', sourceName: state.media.name }, res); return;
+    }
     var before = M.cloneCues(f.cues);
     var base = f.cues;
     pushHistory(f, 'finding the timing from the sound');
@@ -3882,7 +3895,9 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var secs = function (ms) { var x = Math.abs(ms) / 1000; return x >= 100 ? String(Math.round(x)) : (Math.round(x * 10) / 10).toFixed(1); };
     var soundNote = m ? (m.activity ? '' : esc(m.note || 'No sound could be read from ' + m.name + '.')) : '';
     if (!f) {
-      if (m && m.activity) { val = M.fmtTime(m.activity.durationMs, 'clock'); word = 'of sound'; line = esc(m.name) + ' is open, with voices in ' + Math.round(m.activity.speechShare * 100) + '% of it. Drop the subtitle file that goes with it.'; }
+      var waiting = state.scriptMine && scriptDraft;
+      if (m && m.activity) { val = M.fmtTime(m.activity.durationMs, 'clock'); word = 'of sound'; line = esc(m.name) + ' is open, with voices in ' + Math.round(m.activity.speechShare * 100) + '% of it. ' + (waiting ? 'Your script is ready to time to it under From a script.' : 'Drop the subtitle file that goes with it.'); }
+      else if (waiting) { val = '0'; word = 'subtitle files'; line = 'Your script is waiting under From a script: drop the film or its sound to time it to the talking, or lay it out at reading pace.'; }
       else if (m) { val = '0'; word = 'subtitle files'; line = soundNote + ' Drop the subtitle file, and line it up by ear under Sync.'; }
       else { val = '0'; word = 'subtitle files'; line = 'Nothing is open yet: drop subtitles and a film, or time a script under From a script.'; }
     } else {
@@ -3899,8 +3914,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
         line = nm + ', opened from a project with the timing as you left it.';
       } else if (s && (s.source === 'manual' || s.source === 'ear' || s.source === 'fps')) {
         var step = s.step && Math.abs(s.step.a - 1) < 1e-9 ? s.step.b : null;
-        if (step !== null) { val = secs(step); word = 'seconds ' + (step < 0 ? 'earlier' : 'later'); line = 'You moved every line of ' + nm + ' by hand; ' + movedText(f) + ' than it came. Press play below to check by ear.'; }
-        else { var d0 = f.cues.length && f.original.length ? f.cues[0].start - f.original[0].start : 0; val = secs(d0); word = 'seconds ' + (d0 < 0 ? 'earlier' : 'later'); line = nm + ' was stretched by hand: ' + movedText(f) + ' than it came. Press play below to check by ear.'; }
+        if (step !== null) { val = secs(step); word = 'seconds ' + (step < 0 ? 'earlier' : 'later'); line = 'You moved every line of ' + nm + ' by hand: ' + movedText(f) + '. Press play below to check by ear.'; }
+        else { var d0 = f.cues.length && f.original.length ? f.cues[0].start - f.original[0].start : 0; val = secs(d0); word = 'seconds ' + (d0 < 0 ? 'earlier' : 'later'); line = nm + ' was stretched by hand: ' + movedText(f) + '. Press play below to check by ear.'; }
       } else if (s) {
         var first = s.baseFirst !== undefined ? s.baseFirst : f.original[0].start, d = -((s.a * first + s.b) - first);
         var drift = Math.abs(s.a - 1) > 1e-9, against = s.source === 'reference' ? 'the lines of ' + esc(s.sourceName) : 'the voices';
@@ -3923,10 +3938,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   // how far a file now sits from how it came, in words
   function movedText(f) {
     var o = f.original, c = f.cues;
-    if (!o.length || !c.length) return 'it sits where it was';
+    if (!o.length || !c.length) return 'its lines are where they were';
     var d1 = c[0].start - o[0].start, d2 = c[c.length - 1].start - o[o.length - 1].start;
-    var w = function (d) { return Math.abs(d) < 60 ? 'where it was' : span(Math.abs(d)) + (d < 0 ? ' earlier' : ' later'); };
-    return Math.abs(d1 - d2) < 60 ? 'every line now starts ' + w(d1) : 'the first line now starts ' + w(d1) + ' and the last ' + w(d2);
+    var w = function (d) { return Math.abs(d) < 60 ? 'where it came' : span(Math.abs(d)) + (d < 0 ? ' earlier' : ' later') + ' than it came'; };
+    return Math.abs(d1 - d2) < 60 ? 'every line now starts ' + w(d1) : 'its first line now starts ' + w(d1) + ', and its last ' + w(d2);
   }
 
   // ---------------------------------------------------------- the sample
@@ -4066,7 +4081,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       var head = s.source === 'project' ? '<b>Timing as you left it</b> in the project.' : s.source === 'script' ? '<b>' + plural(f.cues.length, 'caption') + '</b> timed to the talking.' : s.source === 'parts' ? '<b>In ' + s.parts.length + ' parts</b>, and now on cue.'
         : byHand ? (Math.abs(s.a - 1) < 1e-9 && s.step && Math.abs(s.step.a - 1) < 1e-9
           ? '<b>Moved ' + span(Math.abs(s.step.b)) + ' ' + (s.step.b < 0 ? 'earlier' : 'later') + '</b>' + (Math.abs(dFirst - s.step.b) >= 60 ? ', which leaves it ' + (Math.abs(dFirst) < 60 ? 'where it came.' : span(Math.abs(dFirst)) + ' ' + (dFirst < 0 ? 'earlier' : 'later') + ' than it came.') : '.')
-          : '<b>Stretched by hand</b>: ' + movedText(f) + ' than it came.')
+          : '<b>Stretched by hand</b>: ' + movedText(f) + '.')
         : Math.abs(s.a - 1) < 1e-9
         ? (Math.abs(s.b) < 60 ? 'Already on cue.' : '<b>' + span(dFirst < 0 ? -dFirst : dFirst) + ' ' + (dFirst < 0 ? 'late' : 'early') + '</b>' + (f.partsCheck && f.partsCheck.better ? ' for most of it, but not all of it: see below.' : ', and now on cue.'))
         : '<b>Drifting</b>, and now on cue. ' + esc(M.describeSync(s, f.syncBase || f.original));
@@ -4321,7 +4336,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
         if (e === null) eEl.value = eEl.getAttribute('data-was');
         say('A time was not understood, so it was put back. Try 1:02.5 or 0:01:02,500.'); return;
       }
-      if (s >= e) { sEl.value = sEl.getAttribute('data-was'); eEl.value = eEl.getAttribute('data-was'); say('A line has to end after it starts, so the times were put back.'); return; }
+      var sMoved = s !== c.start, eMoved = e !== c.end;
+      // a new start past the end takes the end along, keeping the length
+      if (sMoved && !eMoved && s >= e) e = s + Math.max(c.end - c.start, M.PRESETS[state.preset].minDur);
+      if ((sMoved || eMoved) && s >= e) { sEl.value = sEl.getAttribute('data-was'); eEl.value = eEl.getAttribute('data-was'); say('A line has to end after it starts, so the times were put back.'); return; }
       if (s === c.start && e === c.end && t === c.text) return;
       pushHistory(f, 'editing line ' + (i + 1));
       c.start = s; c.end = e; c.text = t.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
@@ -4465,10 +4483,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var vid = state.media && state.media.kind === 'video' ? state.media.name : '';
     return M.outputName(f.name, fmt, { lang: langCode(f), videoName: vid, tag: f.nameTag || '' });
   }
-  // speaker names from WebVTT voice tags or the ASS Name field go into the
-  // words when saving to a format with no place for them (as the command
-  // line does), unless you said otherwise
-  function speakersOn(f, fmt) { return f.outSpeakers !== undefined ? f.outSpeakers : ['vtt', 'ass', 'ssa'].indexOf(f.format) >= 0 && fmt !== 'vtt' && fmt !== 'ass'; }
+  // speaker names read from a field of their own (WebVTT voice tags, the ASS
+  // Name field, a column) go into the words when saving to a format with no
+  // such field, as the command line does, unless you said otherwise
+  function speakersOn(f, fmt) { return f.outSpeakers !== undefined ? f.outSpeakers : ['vtt', 'ass', 'ssa', 'ttml', 'csv', 'transcript'].indexOf(f.format) >= 0 && ['vtt', 'ass', 'csv'].indexOf(fmt) < 0; }
   function currentOut(f) {
     var fmtEl = document.querySelector('input[name="outFmt"]:checked');
     return {
@@ -4748,7 +4766,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     });
     // the ways to sync stay open or closed as you left them
     $('panel').addEventListener('toggle', function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-tool'); if (k) state.openTools[k] = e.target.open; }, true);
-    $('panel').addEventListener('input', function (e) { if (e.target.id === 'scriptText') scriptDraft = e.target.value; if (state.mode === 'save' && e.target.id !== 'outName') updateSavePreview(file()); });
+    $('panel').addEventListener('input', function (e) { if (e.target.id === 'scriptText') { scriptDraft = e.target.value; state.scriptMine = true; } if (state.mode === 'save' && e.target.id !== 'outName') updateSavePreview(file()); });
 
     $('playBtn').addEventListener('click', togglePlay);
     $('backBtn').addEventListener('click', function () { seek(currentTime() - 5000); });

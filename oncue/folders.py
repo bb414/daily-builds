@@ -84,11 +84,23 @@ def find_files(folder):
     return films, subs
 
 
+_MADE_TAG = re.compile(r'^(.+?)(?:\.(?:synced|fixed|retimed|shifted|unrolled|converted|utf8)|-\d+)$', re.I)
+
+
 def made_here(path):
-    """A subtitle file this tool wrote on an earlier run ("film.en.synced.srt"):
-    one of the tags it adds just before the extension."""
-    stem = os.path.splitext(os.path.basename(path))[0]
-    return stem.rsplit('.', 1)[-1].lower() in ('synced', 'fixed', 'retimed', 'shifted', 'unrolled', 'converted', 'utf8') and '.' in stem
+    """A subtitle file this tool wrote beside another on an earlier run: its
+    name is the other's with a tag this tool adds (film.en.synced.srt,
+    film.en-2.srt) and the other is still there. A download that merely has
+    "synced" in its name, with nothing beside it, is not one."""
+    folder, name = os.path.split(path)
+    stem, ext = os.path.splitext(name)
+    while True:
+        m = _MADE_TAG.match(stem)
+        if not m:
+            return False
+        stem = m[1]
+        if os.path.exists(os.path.join(folder, stem + ext)):
+            return True
 
 
 def season(folder, lang='auto', fmt='srt', preset='streaming', force=False, report_path=None, ffmpeg='auto', say=print, anyway=False):
@@ -189,7 +201,7 @@ def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, pres
     taken.add(target)
     if res['confidence'] == 'low':
         if not anyway:
-            row['status'] = 'no clear match, so nothing was written: is it the right film? (--anyway saves the closest fit)'
+            row.update(status='no clear match, so nothing was written: is it the right film? (--anyway saves the closest fit)', failed=True)
             return
         row['status'] = 'low confidence: check it by ear'
     if os.path.exists(target) and disk.same_file(target, sub) and not force:
@@ -311,4 +323,4 @@ class Watcher:
                 return '; '.join(notes + [os.path.basename(target) + ' already exists, so nothing was written'])
             what = letters or 'taken out of the zip'
             return '; '.join(notes + [what + '; saved as ' + saved])
-        return '; '.join(notes + ['already in UTF-8 with no film of the same name here, so left as it is'])
+        return '; '.join(notes + ['already in UTF-8, so left as it is' if notes else 'already in UTF-8 with no film of the same name here, so left as it is'])

@@ -711,7 +711,9 @@ class CommandLine(unittest.TestCase):
             with open(first, 'w', encoding='utf-8') as fh:
                 fh.write('1\n00:00:01,000 --> 00:00:02,000\nChanged by hand\n')
             code, out = run('season', tmp, '--force', '--to', 'srt')
-            self.assertEqual(code, 0, out)
+            # the one hand-made line cannot be matched to the talking, which counts as a failure
+            self.assertEqual(code, 1, out)
+            self.assertIn('no clear match, so nothing was written', out)
             self.assertEqual(len(doc_at(first)['cues']), 47, 'with --force the file is made again from the download')
 
     def test_season_keeps_an_original_already_named_for_its_film(self):
@@ -724,6 +726,22 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(file_bytes(os.path.join(tmp, 'Low.Tide.S01E01.en.srt')), sample_bytes('Low.Tide.2026.en.srt'))
             self.assertIn('Low.Tide.S01E01.en.synced.srt: not matched: made by an earlier run, so left alone.', out)
             self.assertEqual(sorted(os.listdir(tmp)), ['Low.Tide.S01E01.en.srt', 'Low.Tide.S01E01.en.synced.srt', 'Low.Tide.S01E01.wav'])
+
+    def test_season_run_again_makes_nothing_new(self):
+        with tempfile.TemporaryDirectory(prefix='oncue-season-') as tmp:
+            shutil.copy(os.path.join(SAMPLES, 'Low.Tide.2026.wav'), os.path.join(tmp, 'Show.S01E01.wav'))
+            for name in ('one.S01E01.en.srt', 'two.S01E01.en.srt'):
+                shutil.copy(os.path.join(SAMPLES, 'Low.Tide.2026.en.srt'), os.path.join(tmp, name))
+            run('season', tmp)
+            after_first = sorted(os.listdir(tmp))
+            self.assertIn('Show.S01E01.en-2.srt', after_first)
+            for attempt in range(2):
+                run('season', tmp)
+            self.assertEqual(sorted(os.listdir(tmp)), after_first)
+            # a download that only has "synced" in its name is still used
+            os.remove(os.path.join(tmp, 'two.S01E01.en.srt'))
+            os.rename(os.path.join(tmp, 'one.S01E01.en.srt'), os.path.join(tmp, 'one.S01E01.en.synced.srt'))
+            self.assertFalse(folders.made_here(os.path.join(tmp, 'one.S01E01.en.synced.srt')))
 
     def test_a_weak_match_is_saved_only_when_asked(self):
         with in_folder() as tmp:

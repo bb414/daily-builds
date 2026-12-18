@@ -149,7 +149,6 @@ def hi_remove(text):
     return {'text': tidy_tags(t)}
 
 
-_DIALOGUE_LINE = js_regex(r'^(<[ibu]>)*\s*[-\u2013]')
 _DIALOGUE_START = js_regex(r'^\s*(<[ibu]>)*\s*[-\u2013]')
 _SPACES = js_regex(r' +')
 _ENDS_FULL = js_regex(r'[.!?\u2026]$')
@@ -164,11 +163,17 @@ def reflow(text, max_chars, max_lines):
     """Re-break a cue's words into balanced lines no longer than max_chars,
     keeping dialogue (lines that start with a dash) one speaker per line."""
     lines = text.split('\n')
-    is_dialogue = (len(lines) > 1 and all(_DIALOGUE_LINE.search(line if plain(line) else '-') for line in lines)
-                   and sum(1 for line in lines if _DIALOGUE_START.search(line)) >= 2)
-    # two speakers stay on their own lines, even when one is too long
-    if is_dialogue:
-        return {'text': text, 'fits': len(lines) <= max_lines and all(len(plain(line)) <= max_chars for line in lines)}
+    # two speakers stay on their own lines: a turn wrapped onto a second line
+    # goes back to its speaker, and nothing else is moved
+    if len(lines) > 1 and _DIALOGUE_START.search(lines[0]) and sum(1 for line in lines if _DIALOGUE_START.search(line)) >= 2:
+        turns = []
+        for line in lines:
+            if _DIALOGUE_START.search(line):
+                turns.append(js_trim(line))
+            elif js_trim(plain(line)):
+                turns[-1] += ' ' + js_trim(line)
+        fit = len(turns) <= max_lines and all(len(plain(t)) <= max_chars for t in turns)
+        return {'text': '\n'.join(turns) if fit and len(turns) < len(lines) else text, 'fits': fit}
     words = [w for w in _SPACES.split(text.replace('\n', ' ')) if w]
 
     def length(ws):

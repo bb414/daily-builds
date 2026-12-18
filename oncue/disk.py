@@ -89,18 +89,21 @@ def output_format(doc, wanted=None):
     return wanted or WRITABLE.get(doc['format'], 'srt')
 
 
-# formats whose speaker names (voice tags, the Name field) would be lost in
-# a format with no place for them, so they go into the words, as in the app
-SPEAKER_FORMATS = ('vtt', 'ass', 'ssa')
+# formats that read speaker names from a field of their own (voice tags, the
+# Name field, an agent, a column); saved to a format with no such field
+# (KEEPS_SPEAKERS has one), the names go into the words, as in the app
+SPEAKER_FORMATS = ('vtt', 'ass', 'ssa', 'ttml', 'csv', 'transcript')
+KEEPS_SPEAKERS = ('vtt', 'ass', 'csv')
 
 
-def render(doc, cues, fmt, crlf=False, speakers=True):
-    """Text for saving, with the options and kept styling the app's Save view uses."""
+def render(doc, cues, fmt, crlf=False, speakers=None):
+    """Text for saving, with the options and kept styling the app's Save view
+    uses; speakers is None for the usual choice, or True or False."""
     meta = doc.get('meta') or {}
     keep = meta if doc['format'] == fmt or (doc['format'] == 'ssa' and fmt == 'ass') else (None if fmt == 'ass' else meta)
     title = os.path.splitext(str(doc.get('name') or 'subtitles'))[0]
     opts = {'crlf': crlf, 'stamps': True, 'lang': lang_code(doc), 'fps': meta.get('fps') or 23.976, 'title': title,
-            'speakers': bool(speakers and doc['format'] in SPEAKER_FORMATS and fmt not in ('vtt', 'ass'))}
+            'speakers': (doc['format'] in SPEAKER_FORMATS and fmt not in KEEPS_SPEAKERS) if speakers is None else speakers}
     return M.write_subtitles(cues, fmt, opts, keep)
 
 

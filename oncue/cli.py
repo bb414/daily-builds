@@ -56,7 +56,7 @@ def target_for(doc, fmt, tag, out_dir=None, always=False, force=False):
 
 def save(doc, cues, fmt, path, args, out, encoding='utf-8', crlf=False):
     """Write one file and say so; False when it was left alone."""
-    text = disk.render(doc, cues, fmt, crlf, not getattr(args, 'no_speakers', False))
+    text = disk.render(doc, cues, fmt, crlf, False if getattr(args, 'no_speakers', False) else (True if getattr(args, 'speakers', False) else None))
     missing = M.unencodable(text, encoding)
     try:
         disk.write_text(path, text, encoding, getattr(args, 'force', False))
@@ -210,8 +210,9 @@ def cmd_sync(args, out):
             failed += 1
             continue
         if res['confidence'] == 'low' and kind == 'sound' and not args.anyway:
+            fit = M.describe_sync(res, doc['cues'])
             out('  No clear match between these lines and the talking, so nothing was saved. The closest fit: '
-                + M.describe_sync(res, doc['cues']) + ' Words and talking would agree only '
+                + fit[0].lower() + fit[1:] + ' Words and talking would agree only '
                 + str(folders.percent(res['agreementAfter'])) + '% of the time. Is it the right film? If it is, add --anyway to save the closest fit.')
             failed += 1
             continue
@@ -544,6 +545,7 @@ def build_parser():
     q.add_argument('--lang', metavar='CODE', help='language code for the file name (default: worked out from the words)')
     q.add_argument('--format', choices=FORMATS, metavar='FORMAT', help='save in this format (default: srt)')
     q.add_argument('--out', metavar='FILE', help='where to save (default: named after the film, ending .<lang>.captions.srt)')
+    q.add_argument('--speakers', action='store_true', help='write each caption\u2019s speaker (from \u201cName: words\u201d) into its words')
     q.add_argument('--force', action='store_true', help='replace a file that is already there')
     q.set_defaults(run=cmd_caption)
 
