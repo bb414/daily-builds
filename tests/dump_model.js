@@ -289,6 +289,11 @@ const docs = {
   'Low.Tide.2026.en.srt': files['Low.Tide.2026.en.srt'].read,
   'Low.Tide.2026.cs.srt': files['Low.Tide.2026.cs.srt'].read
 };
+const parts = {};
+['Low.Tide.2026.en.srt', 'Low.Tide.2026.cs.srt', 'Low.Tide.2026.directors-cut.en.srt'].forEach(name => {
+  const cues = files[name].read.cues, r = M.findSyncParts(cues, act);
+  parts[name] = { sound: r, describe: M.describeParts(r, cues), applied: M.applyParts(cues, r).map(c => [c.start, c.end]), narrow: M.findSyncParts(cues, act, { rangeBlocks: 200 }) };
+});
 const sync = {};
 Object.keys(docs).forEach(name => {
   const other = docs[name === 'Low.Tide.2026.en.srt' ? 'Low.Tide.2026.cs.srt' : 'Low.Tide.2026.en.srt'];
@@ -315,5 +320,6 @@ process.stdout.write(JSON.stringify({
   units,
   wav: { sampleRate: w.sampleRate, channels: w.channels, bits: w.bits, length: w.samples.length, head: Array.from(w.samples.subarray(0, 64)) },
   speech: { frames: Array.from(act.frames).join(''), floor: act.floor, level: act.level, weak: act.weak, speechShare: act.speechShare, durationMs: act.durationMs, frameMs: act.frameMs },
-  sync
+  sync,
+  parts
 }));

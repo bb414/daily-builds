@@ -220,11 +220,22 @@ def voice(x, fs, t0, dur, f0, vowel, amp, consonant, r):
             x[s0 + j] += amp * 0.5 * y * (1 - j / cl)
 
 
+def sample_cut_cues(seed=None):
+    """Subtitles made for the director's cut, which has a longer pause before
+    the kettle scene: right for the first 21 lines, then 9.6 s late."""
+    out = []
+    for i, line in enumerate(sample_timeline(seed)['lines']):
+        d = 1000 if i < 21 else 10600
+        out.append({'start': line['start'] + d, 'end': line['end'] + d, 'text': line['en'], 'speaker': '', 'pos': '', 'style': ''})
+    return out
+
+
 def sample_files(seed=None):
-    """The three sample files as the app offers them."""
+    """The sample files as the app offers them."""
     en, cs = sample_english_cues(seed), sample_czech_cues(seed)
     return {
         'english': {'name': 'Low.Tide.2026.en.srt', 'text': write_srt(en, {})},
         'czech': {'name': 'Low.Tide.2026.cs.srt', 'text': messy_srt(cs), 'encoding': 'windows-1250'},
+        'cut': {'name': 'Low.Tide.2026.directors-cut.en.srt', 'text': write_srt(sample_cut_cues(seed), {})},
         'sound': {'name': 'Low.Tide.2026.wav'},
     }

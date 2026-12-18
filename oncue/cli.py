@@ -203,18 +203,20 @@ def cmd_sync(args, out):
         return 1
     for doc in docs:
         out(doc['label'] + ', against ' + what + ':')
-        res = M.find_sync(doc['cues'], act)
+        res, cues, split = folders.best_timing(doc['cues'], act, args.parts)
         if not res['ok']:
             out('  ' + res['why'])
             failed += 1
             continue
-        out('  ' + M.describe_sync(res, doc['cues']))
+        if split:
+            out('  One shift does not fit every line, so it was lined up ' + folders.describe_timing(res, split, doc['cues']))
+        else:
+            out('  ' + M.describe_sync(res, doc['cues']))
         reason = {'high': 'the best fit stands well clear of any other', 'medium': 'the best fit is ahead, but not by much',
                   'low': 'little to go on, so check it by ear'}[res['confidence']]
         out('  Confidence: ' + res['confidence'] + ' (' + reason + ').')
         out('  Agreement with the ' + ('sound' if kind == 'sound' else 'other file') + ': ' + str(folders.percent(res['agreementBefore']))
-            + '% before, ' + str(folders.percent(res['agreementAfter'])) + '% after.')
-        cues = M.apply_linear(doc['cues'], res['a'], res['b'])
+            + '% before, ' + str(folders.percent(M.agreement(act['frames'], cues, 1, 0) if split else res['agreementAfter'])) + '% after.')
         fmt = disk.output_format(doc, args.format)
         path = args.out
         if not path and kind == 'sound' and media.is_video_name(args.to):
@@ -406,6 +408,9 @@ def build_parser():
                                    'how sure it is, and how well the lines and the voices agree before and after.')
     q.add_argument('subs', metavar='SUBS', help='the subtitle file to line up')
     q.add_argument('--to', required=True, metavar='FILM_SOUND_OR_SUBTITLES', help='the film, sound file or subtitle file to line up with')
+    q.add_argument('--parts', choices=('auto', 'on', 'off'), default='auto',
+                   help='subtitles made for a different cut need a different shift in each part: auto (the default) splits '
+                        'only when that clearly fits better, on always tries, off keeps one shift for the whole file')
     q.add_argument('--format', choices=FORMATS, metavar='FORMAT', help='save in this format (default: the file\u2019s own)')
     q.add_argument('--out', metavar='FILE', help='where to save (default: named after the film next to it, or next to the '
                                                  'subtitles with .synced in the name)')

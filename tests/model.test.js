@@ -278,6 +278,22 @@ test('sync admits when there is nothing to go on', () => {
   assert.equal(M.findSync([], SOUND).ok, false);
 });
 
+test('subtitles made for another cut are lined up in parts', () => {
+  const cut = read('Low.Tide.2026.directors-cut.en.srt');
+  const r = M.findSyncParts(cut.cues, SOUND);
+  assert.ok(r.better);
+  assert.deepEqual(r.parts.map(p => [p.from, p.to]), [[0, 20], [21, 45]]);
+  const truth = M.sampleTimeline(7).lines;
+  M.applyParts(cut.cues, r).forEach((c, i) => assert.ok(Math.abs(c.start - truth[i].start) <= 250, 'line ' + i));
+  assert.deepEqual(M.describeParts(r, cut.cues).map(p => p.text), ['Lines 1 to 21: 1.1 s late', 'Lines 22 to 46: 10.8 s late']);
+  // files that need one shift are left as one part
+  for (const name of ['Low.Tide.2026.en.srt', 'Low.Tide.2026.cs.srt']) {
+    const one = M.findSyncParts(read(name).cues, SOUND);
+    assert.equal(one.parts.length, 1, name);
+    assert.equal(one.better, false, name);
+  }
+});
+
 test('two lines heard by ear set offset and speed', () => {
   const tp = M.twoPoint({ was: 10000, now: 12000 }, { was: 110000, now: 116280 });
   assert.ok(Math.abs(tp.a - 1.0428) < 1e-4);

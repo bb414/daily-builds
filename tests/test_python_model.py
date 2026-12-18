@@ -480,6 +480,20 @@ class CommandLine(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 cli.main(['season', '--help'])
 
+    def test_sync_splits_a_file_made_for_another_cut_into_parts(self):
+        with in_folder() as tmp:
+            for name in ('Low.Tide.2026.directors-cut.en.srt', 'Low.Tide.2026.wav'):
+                shutil.copy(os.path.join(SAMPLES, name), tmp)
+            src, wav = os.path.join(tmp, 'Low.Tide.2026.directors-cut.en.srt'), os.path.join(tmp, 'Low.Tide.2026.wav')
+            code, out = run('sync', src, '--to', wav)
+            self.assertEqual(code, 0, out)
+            self.assertIn('in 2 parts (made for a different cut): Lines 1 to 21: 1.1 s late; Lines 22 to 46: 10.8 s late.', out)
+            synced = M.read_subtitle_bytes(open(os.path.join(tmp, 'Low.Tide.2026.directors-cut.en.synced.srt'), 'rb').read(), 'x.srt')['cues']
+            truth = M.sample_timeline(7)['lines']
+            self.assertTrue(all(abs(c['start'] - t['start']) <= 250 for c, t in zip(synced, truth)))
+            code, out = run('sync', src, '--to', wav, '--parts', 'off', '--force')
+            self.assertNotIn('parts', out)
+
     def test_info_says_what_was_read_and_why_a_file_was_not(self):
         with in_folder() as tmp:
             code, out = run('info', os.path.join(tmp, 'empty.srt'), os.path.join(tmp, 'Low.Tide.2026.cs.srt'), os.path.join(SAMPLES, 'awkward', 'subtitles-pack.zip'))

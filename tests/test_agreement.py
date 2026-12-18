@@ -425,6 +425,23 @@ class Agreement(unittest.TestCase):
                 with self.subTest(source=source, file=name):
                     self.check_sync(name, activity, js['sync'][name])
 
+    def test_part_by_part_sync(self):
+        """findSyncParts splits only the director's cut, at the same line and
+        with the same shifts in both languages."""
+        with open(os.path.join(SAMPLES, 'Low.Tide.2026.wav'), 'rb') as fh:
+            w = M.read_wav(fh.read())
+        act = M.speech_activity(w['samples'], w['sampleRate'])
+        for name, expected in self.js['parts'].items():
+            with self.subTest(file=name):
+                with open(os.path.join(SAMPLES, name), 'rb') as fh:
+                    cues = M.read_subtitle_bytes(fh.read(), name)['cues']
+                r = M.find_sync_parts(cues, act)
+                got = {'sound': r, 'describe': M.describe_parts(r, cues),
+                       'applied': [[c['start'], c['end']] for c in M.apply_parts(cues, r)],
+                       'narrow': M.find_sync_parts(cues, act, {'rangeBlocks': 200})}
+                self.same(got, expected, name + ' parts')
+        self.assertEqual(len(self.js['parts']['Low.Tide.2026.directors-cut.en.srt']['sound']['parts']), 2)
+
     def check_sync(self, name, act, expected):
         def read(n):
             with open(os.path.join(SAMPLES, n), 'rb') as fh:

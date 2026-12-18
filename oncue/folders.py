@@ -140,16 +140,37 @@ def season(folder, lang='auto', fmt='srt', preset='streaming', force=False, repo
     return pairs, unmatched_subs, unmatched_films, rejected
 
 
+def best_timing(cues, activity, parts='auto'):
+    """The global sync, then part-by-part sync when it clearly fits better
+    (parts='auto'), always ('on') or never ('off'). Returns the sync result,
+    the moved lines and the parts result (None when one shift is used)."""
+    res = M.find_sync(cues, activity)
+    if not res['ok']:
+        return res, None, None
+    split = None if parts == 'off' else M.find_sync_parts(cues, activity, {'base': res})
+    if split and (len(split['parts']) < 2 or (parts == 'auto' and not split['better'])):
+        split = None
+    if split:
+        return res, M.apply_parts(cues, split), split
+    return res, M.apply_linear(cues, res['a'], res['b']), None
+
+
+def describe_timing(res, split, cues):
+    """One sentence for the command line and the report."""
+    if split:
+        return 'in ' + str(len(split['parts'])) + ' parts (made for a different cut): ' + '; '.join(p['text'] for p in M.describe_parts(split, cues)) + '.'
+    return M.describe_sync(res, cues)
+
+
 def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, preset, force, taken, rel):
     if trouble:
         row.update(status=trouble, failed=True)
         return
-    res = M.find_sync(doc['cues'], activity)
+    res, cues, split = best_timing(doc['cues'], activity)
     if not res['ok']:
         row.update(status=res['why'], failed=True)
         return
-    cues = M.apply_linear(doc['cues'], res['a'], res['b'])
-    row.update(describe=M.describe_sync(res, doc['cues']), fps=res['fps']['label'] if res['fps'] else '',
+    row.update(describe=describe_timing(res, split, doc['cues']), fps=res['fps']['label'] if res['fps'] else '',
                confidence=res['confidence'], before=percent(res['agreementBefore']), after=percent(res['agreementAfter']))
     row['counts'] = M.check_cues(cues, preset, {'lang': code, 'mediaEnd': activity['durationMs']})['counts']
     while target in taken:
@@ -249,14 +270,13 @@ class Watcher:
         notes = []
         if film:
             try:
-                res = M.find_sync(doc['cues'], self._activity(film))
+                res, cues, _ = best_timing(doc['cues'], self._activity(film))
             except media.MediaError as e:
-                res = {'ok': False, 'why': str(e)}
+                res, cues = {'ok': False, 'why': str(e)}, None
             if res['ok']:
                 target = os.path.join(self.folder, M.output_name(doc['name'], fmt, {'lang': code, 'videoName': os.path.basename(film)}))
                 if os.path.exists(target) and disk.same_file(target, doc['path']):
                     target = disk.tagged(target, 'synced')
-                cues = M.apply_linear(doc['cues'], res['a'], res['b'])
                 try:
                     saved = self._save(doc, cues, target, fmt)
                 except disk.Exists:

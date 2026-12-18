@@ -14,7 +14,8 @@ import re
 from array import array
 
 from .compat import INF, ceil, floor, rnd
-from .core import clone_cue, fmt_span
+from .checks import hi_remove
+from .core import clone_cue, fmt_span, plain
 
 try:
     import numpy
@@ -200,6 +201,17 @@ def drop_short(fr, min_run):
             fr[i:j] = bytes(j - i)
 
 
+def is_spoken(c):
+    """Lines someone says: not positioned signs, and not sound labels such as
+    [DOOR SLAMS], which have no voice under them and would pull the match."""
+    return not c.get('sign') and plain(hi_remove(c['text'])['text']).strip() != ''
+
+
+def spoken_cues(cues):
+    found = [c for c in cues if is_spoken(c)]
+    return found if found else [c for c in cues if not c.get('sign')]
+
+
 def presence_frames(cues, a, b, n_frames):
     """1 for every 10 ms frame a cue is on screen after moving it to a * t + b."""
     fr = bytearray(n_frames)
@@ -321,7 +333,7 @@ def find_sync(cues, ref, opts=None):
     opts = opts or {}
     frames = ref['frames']
     n_frames = len(frames)
-    spoken = [c for c in cues if not c.get('sign')]
+    spoken = spoken_cues(cues)
     if not spoken or n_frames < 50:
         return {'ok': False, 'why': 'There is not enough sound or too few subtitles to compare.'}
     max_shift = opts.get('maxShiftMs') or 600000
@@ -395,6 +407,168 @@ def find_sync(cues, ref, opts=None):
             'margin': rnd(margin * 1000) / 1000, 'agreementBefore': rnd(agree_before * 1000) / 1000,
             'agreementAfter': rnd(agree_after * 1000) / 1000,
             'tried': [{'ratio': x['ratio'], 'offsetMs': x['lag'] * BLOCK * FRAME_MS, 'score': x['score']} for x in results]}
+
+
+# ------------------------------------------------------------ part-by-part sync
+
+PART_PENALTY, PART_MIN_LINES = 600, 3
+
+
+def find_sync_parts(cues, ref, opts=None):
+    """Subtitles made for a different cut of the film (an extra scene, an
+    advert break, a longer opening) are right in some stretches and wrong in
+    others. Every line gets its own offset on a 100 ms grid; keeping the
+    offset of the line before is free, changing it costs a fixed penalty, and
+    lines stay in order. Dynamic programming finds the best whole answer, and
+    runs of one offset become the parts."""
+    opts = opts or {}
+    base = opts.get('base') or find_sync(cues, ref, opts)
+    if not base.get('ok'):
+        return base
+    idx = [i for i, c in enumerate(cues) if is_spoken(c)] or [i for i, c in enumerate(cues) if not c.get('sign')]
+    n, frames = len(idx), ref['frames']
+    n_frames = len(frames)
+    k_blocks, r = floor(n_frames / BLOCK), base['a']
+    if n < 2 * PART_MIN_LINES:
+        return {'ok': True, 'a': r, 'parts': [{'from': 0, 'to': len(cues) - 1, 'b': base['b']}], 'better': False, 'gain': 0, 'single': base}
+    pre = [0] * (k_blocks + 1)
+    for k in range(k_blocks):
+        pre[k + 1] = pre[k] + sum(frames[k * BLOCK:(k + 1) * BLOCK])
+    unit = FRAME_MS * BLOCK
+    S = [floor(r * cues[i]['start'] / unit) for i in idx]
+    E = [max(S[j] + 1, floor(r * cues[i]['end'] / unit)) for j, i in enumerate(idx)]
+    centre = rnd(base['b'] / unit)
+    R = min(opts.get('rangeBlocks') or 3000, max(50, ceil(k_blocks / 2)))
+    step = 1
+    while n * ceil((2 * R + 1) / step) > 6e6:
+        step += 1
+    KO, lo = floor(2 * R / step) + 1, centre - R
+
+    def score(i, o):
+        a, b = S[i] + o, E[i] + o
+        aa = 0 if a < 0 else (k_blocks if a > k_blocks else a)
+        bb = 0 if b < 0 else (k_blocks if b > k_blocks else b)
+        return 2 * (pre[bb] - pre[aa]) - BLOCK * (E[i] - S[i])
+
+    offsets = [lo + q * step for q in range(KO)]
+    prev = [score(0, o) for o in offsets]
+    back = [None] * n
+    for i in range(1, n):
+        pmax, parg, best, arg = [0] * KO, [0] * KO, -INF, 0
+        for q in range(KO):
+            if prev[q] > best:
+                best, arg = prev[q], q
+            pmax[q], parg[q] = best, arg
+        room = S[i] - E[i - 1] + 2
+        cur, row = [0] * KO, [0] * KO
+        for q in range(KO):
+            o2, stay = offsets[q], prev[q]
+            lim = min(floor((o2 + room - lo) / step), KO - 1)
+            sw = pmax[lim] - PART_PENALTY if lim >= 0 else -INF
+            if sw > stay:
+                row[q], value = parg[lim], sw
+            else:
+                row[q], value = q, stay
+            cur[q] = value + score(i, o2)
+        back[i], prev = row, cur
+    end_q = 0
+    for q in range(1, KO):
+        if prev[q] > prev[end_q]:
+            end_q = q
+    path = [0] * n
+    path[n - 1] = end_q
+    for i in range(n - 1, 0, -1):
+        path[i - 1] = back[i][path[i]]
+    runs = []
+    for i in range(n):
+        if runs and runs[-1]['q'] == path[i]:
+            runs[-1]['to'] = i
+        else:
+            runs.append({'from': i, 'to': i, 'q': path[i]})
+    merged = True
+    while merged and len(runs) > 1:
+        merged = False
+        for k in range(len(runs)):
+            if runs[k]['to'] - runs[k]['from'] + 1 >= PART_MIN_LINES:
+                continue
+            left = runs[k - 1] if k > 0 else None
+            right = runs[k + 1] if k + 1 < len(runs) else None
+
+            def sc(rr, k=k):
+                return sum(score(x, offsets[rr['q']]) for x in range(runs[k]['from'], runs[k]['to'] + 1))
+            into = right if left is None else (left if right is None else (left if sc(left) >= sc(right) else right))
+            if into is left:
+                left['to'] = runs[k]['to']
+            else:
+                right['from'] = runs[k]['from']
+            runs.pop(k)
+            merged = True
+            break
+        for k in range(1, len(runs)):
+            if runs[k]['q'] == runs[k - 1]['q']:
+                runs[k - 1]['to'] = runs[k]['to']
+                runs.pop(k)
+                merged = True
+                break
+
+    def tune(run):
+        chosen = [cues[idx[x]] for x in range(run['from'], run['to'] + 1)]
+        centre_f, best_sc = offsets[run['q']] * BLOCK, -INF
+        best_off = centre_f
+        first = floor(r * chosen[0]['start'] / FRAME_MS)
+        last = ceil(r * chosen[-1]['end'] / FRAME_MS)
+        pres = presence_frames(chosen, r, 0, last + 1)
+        for d in range(-15, 16):
+            lag, sc_f = centre_f + d, 0
+            for y in range(first, len(pres)):
+                a2 = y + lag
+                if 0 <= a2 < n_frames:
+                    sc_f += (1 if frames[a2] else -1) * (1 if pres[y] else -1)
+            if sc_f > best_sc or (sc_f == best_sc and abs(d) < abs(best_off - centre_f)):
+                best_sc, best_off = sc_f, lag
+        return {'from': idx[run['from']], 'to': idx[run['to']], 'b': best_off * FRAME_MS, 'lines': run['to'] - run['from'] + 1}
+    parts = [tune(run) for run in runs]
+    # lines not matched against speech between two parts go with whichever
+    # spoken neighbour is nearer in time
+    for k in range(1, len(parts)):
+        last, nxt = parts[k - 1]['to'], parts[k]['from']
+        cut = last
+        for g in range(last + 1, nxt):
+            if cues[g]['start'] - cues[last]['end'] <= cues[nxt]['start'] - cues[g]['end']:
+                cut = g
+        parts[k - 1]['to'], parts[k]['from'] = cut, cut + 1
+    parts[0]['from'], parts[-1]['to'] = 0, len(cues) - 1
+    sq = floor((centre - lo) / step)
+    single = sum(score(i, offsets[sq]) for i in range(n))
+    possible = sum(BLOCK * (E[i] - S[i]) for i in range(n))
+    split = 0
+    for p in parts:
+        o = rnd(p['b'] / unit)
+        split += sum(score(x, o) for x in range(n) if p['from'] <= idx[x] <= p['to'])
+    gain = (split - single) / possible if possible else 0
+    return {'ok': True, 'a': r, 'parts': parts, 'gain': rnd(gain * 1000) / 1000, 'better': len(parts) > 1 and gain >= 0.03, 'single': base}
+
+
+def apply_parts(cues, res):
+    """Each line moved by its own part's shift."""
+    out = []
+    for i, c in enumerate(cues):
+        p = next((q for q in res['parts'] if q['from'] <= i <= q['to']), res['parts'][-1])
+        o = clone_cue(c)
+        o['start'], o['end'] = rnd(res['a'] * c['start'] + p['b']), rnd(res['a'] * c['end'] + p['b'])
+        out.append(o)
+    return out
+
+
+def describe_parts(res, cues):
+    """One plain sentence per part: which lines, and how late or early they were."""
+    out = []
+    for p in res['parts']:
+        c = cues[p['from']]
+        d = (res['a'] * c['start'] + p['b']) - c['start']
+        words = 'on time' if abs(d) < 60 else fmt_span(d) + (' late' if d < 0 else ' early')
+        out.append({'from': p['from'], 'to': p['to'], 'at': c['start'], 'text': 'Lines ' + str(p['from'] + 1) + ' to ' + str(p['to'] + 1) + ': ' + words})
+    return out
 
 
 def reference_activity(ref_cues, extra_ms=None):

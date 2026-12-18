@@ -23,6 +23,7 @@ function put(dir, name, data) {
 const s = M.sampleFiles(7);
 put(ROOT, s.english.name, Buffer.from(M.encodeUtf8(s.english.text)));
 put(ROOT, s.czech.name, Buffer.from(M.encodeText(s.czech.text, 'windows-1250')));
+put(ROOT, s.cut.name, Buffer.from(M.encodeUtf8(s.cut.text)));
 const audio = M.sampleAudio(7);
 put(ROOT, s.sound.name, Buffer.from(M.writeWav(audio.pcm, audio.sampleRate)));
 put(ROOT, 'template.csv', Buffer.from('start,end,speaker,text\n00:00:01.000,00:00:03.500,,"First line, as it should appear"\n00:00:04.000,00:00:06.200,Sam,"A second line\\non two lines"\n'));
