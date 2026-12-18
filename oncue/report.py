@@ -31,6 +31,7 @@ th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom
 th { font-size: 13px; color: var(--muted); font-weight: 600; }
 td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+td.file { min-width: 11em; font-size: 14px; overflow-wrap: anywhere; }
 ul { margin: 6px 0; padding-left: 20px; }
 footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
 """
@@ -123,7 +124,7 @@ def season_report(folder, pairs, unmatched_subs, unmatched_films, rejected, pres
             check = ('<span class="bad">' + esc(counts_text(counts, True)) + '</span>' if counts and counts_text(counts, True)
                      else ('<span class="good">reads well</span>' if counts is not None and not counts else esc(counts_text(counts or {}))))
             saved = ('<code>' + esc(p['written']) + '</code>' if p.get('written') else '') + (('<br>' if p.get('written') else '') + '<span class="muted">' + esc(p['status']) + '</span>' if p.get('status') else '')
-            body.append('<tr><td><code>' + esc(p['film']) + '</code></td><td><code>' + esc(p['subs']) + '</code></td><td>' + esc(p.get('lang') or 'not known')
+            body.append('<tr><td class="file">' + esc(p['film']) + '</td><td class="file">' + esc(p['subs']) + '</td><td>' + esc(p.get('lang') or 'not known')
                         + '</td><td>' + esc(p.get('describe') or '') + '</td><td>' + esc(p.get('fps') or ('none' if p.get('describe') else '')) + '</td><td>' + conf_html
                         + '</td><td class="num">' + esc(agree) + '</td><td>' + check + '</td><td>' + saved + '</td></tr>')
         body.append('</table></div>')

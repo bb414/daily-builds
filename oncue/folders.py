@@ -171,7 +171,8 @@ def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, pres
         row.update(status=res['why'], failed=True)
         return
     row.update(describe=describe_timing(res, split, doc['cues']), fps=res['fps']['label'] if res['fps'] else '',
-               confidence=res['confidence'], before=percent(res['agreementBefore']), after=percent(res['agreementAfter']))
+               confidence=res['confidence'], before=percent(res['agreementBefore']),
+               after=percent(M.agreement(activity['frames'], cues, 1, 0) if split else res['agreementAfter']))
     row['counts'] = M.check_cues(cues, preset, {'lang': code, 'mediaEnd': activity['durationMs']})['counts']
     while target in taken:
         target = re.sub(r'(\.[^.]+)$', r'-2\1', target)

@@ -75,7 +75,7 @@ a { color: inherit; }
 .top p { margin: 0; max-width: 60ch; font-size: 16px; color: var(--ink-soft); }
 
 /* ---------- the slate */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 34px; align-items: end; padding: 52px 0 40px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 34px; align-items: end; padding: 52px 0 40px; }
 .slate { position: relative; padding-top: 58px; }
 .sticks { position: absolute; left: 0; right: 0; top: 0; height: 64px; pointer-events: none; }
 .stick { position: absolute; left: 0; right: 0; height: 30px; border-radius: 2px; box-shadow: var(--drop-soft);
@@ -83,10 +83,12 @@ a { color: inherit; }
 .stick.lower { top: 31px; }
 .stick.upper { top: 0; transform-origin: 14px 28px; transform: rotate(-3.2deg); transition: transform 0.42s var(--ease-out); }
 .slate.clap .stick.upper { transform: rotate(0deg); transition: transform 0.16s var(--ease-in); }
+.slate.opening .stick.upper { transform: rotate(-11deg); transition: none; }
+.slate .stick.upper { transition: transform 0.6s var(--ease-out); }
 .hinge { position: absolute; left: 4px; top: 18px; width: 22px; height: 22px; border-radius: 50%; background: var(--card-light); border: 3px solid var(--slate); }
 .board {
   background: var(--slate); color: var(--chalk); border-radius: 0 0 6px 6px; box-shadow: var(--drop);
-  display: grid; grid-template-columns: 1fr 1fr 1fr; position: relative;
+  display: grid; grid-template-columns: 1fr 1fr 1fr; position: relative; overflow: hidden;
 }
 .board .cell { border-right: 2px solid rgba(241, 242, 236, 0.55); border-bottom: 2px solid rgba(241, 242, 236, 0.55); padding: 10px 16px 12px; min-width: 0; }
 .board .cell:nth-child(3n) { border-right: 0; }
@@ -135,7 +137,7 @@ a { color: inherit; }
 .reel:nth-child(2n) { transform: rotate(0.7deg); }
 .reel b { font: 800 17px/1.1 var(--display); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
 .reel span { font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
-.reel[aria-selected="true"] { background: var(--tape); }
+.reel[aria-pressed="true"] { background: var(--tape); }
 .reel.bad { background: #d9b3ae; }
 .reel.add { background: transparent; color: var(--chalk); border: 2px dashed var(--chalk-dim); clip-path: none; box-shadow: none; transform: none; align-self: stretch; justify-content: center; min-height: 48px; }
 
@@ -254,6 +256,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 .diff ins { color: var(--ok); text-decoration: none; white-space: pre-line; }
 
 .outs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.more-formats { border-top: 2px solid var(--slate-3); margin: 0 0 12px; }
+.more-formats .outs { margin: 0; }
 .out { display: flex; gap: 10px; padding: 9px 10px; border: 2px solid var(--slate-3); border-radius: 3px; cursor: pointer; align-items: flex-start; }
 .out input { accent-color: var(--tape); width: 18px; height: 18px; margin-top: 3px; flex: none; }
 .out b { display: block; font-size: 16px; }
@@ -276,8 +280,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 .notes ul { margin: 0; padding-left: 18px; }
 
 /* section entrances, only once the page knows it can animate */
-.motion .rise { opacity: 0; transform: translateY(18px); }
-.motion .rise.in { opacity: 1; transform: none; transition: opacity 0.5s var(--ease-out), transform 0.5s var(--ease-out); }
+.motion .rise { opacity: 0.55; transform: translateY(26px); }
+.motion .rise.in { opacity: 1; transform: none; transition: opacity 0.5s var(--ease-out), transform 0.55s var(--ease-out); }
 
 @media (max-width: 980px) {
   .hero { grid-template-columns: 1fr; gap: 22px; }
@@ -305,6 +309,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   .modes { padding: 12px 8px 0; }
   .mode { padding: 10px 10px 11px; font-size: 19px; }
   .outs { grid-template-columns: 1fr; }
+  .btn.small, .counts li button, .linkish, .compare button { min-height: 44px; }
+  .reel span { white-space: normal; max-width: 250px; }
   .cue { grid-template-columns: 34px minmax(0, 1fr); }
   .cue .t { grid-column: 2; }
   .cue .x, .cue .why { grid-column: 1 / -1; }
@@ -317,6 +323,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 }
 @media print {
   body { background: #fff; }
+  .rise { opacity: 1 !important; transform: none !important; }
   .route, .modes, .transport, .timeline-wrap, .reels .add, .tools, .compare { display: none !important; }
   .bay, .board { box-shadow: none; }
 }
@@ -398,7 +405,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     </div>
   </section>
 </main>
-<footer class="wrap notes">
+<footer class="wrap notes rise">
   <div>
     <h2>The sample</h2>
     <p><em>Low Tide</em> is a short film invented for this tool, and all three of its subtitle files are made up. The English file arrived late; the Czech one was made for the 25 frames-a-second television copy, so it drifts further out with every line; the director&rsquo;s cut file is right until a scene that this copy has shorter. Its actors speak in made-up syllables, so the subtitles are the only way to know what anyone says.</p>
@@ -3447,6 +3454,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function span(a) { return M.fmtSpan(a); }
 
   function pushHistory(f, label) {
+    f.savedAs = null;
     f.history.push({ label: label, cues: M.cloneCues(f.cues), sync: f.sync });
     if (f.history.length > 30) f.history.shift();
   }
@@ -3754,15 +3762,22 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   // ---------------------------------------------------------- reels and modes
   function renderReels() {
     var el = $('reels'), html = '';
+    el.setAttribute('role', 'group');
     state.files.forEach(function (f, i) {
-      var sub = (f.lang && f.lang.name ? f.lang.name + ' \u00b7 ' : '') + plural(f.cues.length, 'line');
-      html += '<button class="reel" role="tab" type="button" data-i="' + i + '" aria-selected="' + (i === state.active) + '" title="' + esc(f.name) + '"><b>' + esc(f.name) + '</b><span>' + esc(sub) + '</span></button>';
+      var sub = (f.lang && f.lang.name ? f.lang.name + ' \u00b7 ' : '') + plural(f.cues.length, 'line') + ' \u00b7 ' + reelStatus(f);
+      html += '<button class="reel" type="button" data-i="' + i + '" aria-pressed="' + (i === state.active) + '" title="' + esc(f.name) + '"><b>' + esc(f.name) + '</b><span>' + esc(sub) + '</span></button>';
     });
     if (state.rejected.length) html += '<button class="reel bad" type="button" data-rejected="1"><b>' + plural(state.rejected.length, 'file') + ' not read</b><span>see why under Read</span></button>';
     html += '<button class="reel add" type="button" id="addMore">+ Add files</button>';
     el.innerHTML = html;
   }
 
+  function reelStatus(f) {
+    if (f.savedAs) return 'saved';
+    var look = linesNeedingLook(M.checkCues(f.cues, state.preset, { lang: langCode(f) }));
+    var timing = f.sync ? (f.sync.source === 'parts' ? 'on cue in ' + f.sync.parts.length + ' parts' : 'on cue') : (f.weakMatch ? 'no clear match' : (state.media && state.media.activity ? 'not synced' : ''));
+    return [timing, look ? look + ' to check' : 'reads well'].filter(Boolean).join(', ');
+  }
   function renderModes() {
     var f = file(), probs = f ? linesNeedingLook(M.checkCues(f.cues, state.preset, { lang: langCode(f) })) : 0;
     Array.prototype.forEach.call(document.querySelectorAll('.mode'), function (b) {
@@ -3812,7 +3827,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     if (f.format === 'microdvd' || f.forced.fps) h += '<label class="field">Frames a second<select class="select" id="fpsPick">' + [23.976, 24, 25, 29.97, 30].map(function (v) { return '<option' + ((f.meta.fps || 23.976) === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label>';
     h += '</div>';
     if (M.isRolling(f.cues)) h += '<div class="parts-note"><h4>Automatic captions that roll</h4><p>Each caption here repeats the line before and adds a few words, as automatic captions from video sites do. Turned into whole lines, each shows once, when its words are said.</p><button class="btn go" type="button" data-act="unroll">Make them whole lines</button></div>';
-    h += '<h4>First lines, as read</h4><div class="preview">' + f.cues.slice(0, 5).map(function (c) { return esc(M.fmtTime(c.start, 'srt')) + '  ' + esc(M.plain(c.text)); }).join('\n') + '</div>';
+    h += '<h4>First lines, as read</h4><div class="preview">' + f.cues.slice(0, 5).map(function (c) { return esc(M.fmtTime(c.start, 'srt')) + '  ' + esc(M.plain(c.text).replace(/\n/g, ' / ')); }).join('\n') + '</div>';
     h += '<p class="note">If letters look wrong here (\u201cMбme\u201d, \u201cMÃ¡me\u201d or question marks), choose another setting above and the file is read again.</p>';
     if (f.warnings.length) h += '<h4>What was odd about it</h4><ul class="diff">' + f.warnings.map(function (w) { return '<li>' + (w.count > 1 ? '<b>' + w.count + '</b> ' : '') + esc(w.count > 1 ? w.text : w.text.replace(/^subtitles had/, 'a subtitle had').replace(/^lines /, 'a line ').replace(/^rows /, 'a row ')) + '</li>'; }).join('') + '</ul>';
     else h += '<p class="muted">Nothing odd about the file itself.</p>';
@@ -3871,7 +3886,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       else h += '<p class="result-line">No timing found yet.</p><p>Drop the film or its sound to find the timing automatically, or use one of the ways below.</p>';
     }
     h += '<div class="row">';
-    if (state.media && state.media.activity) h += '<button class="btn go" type="button" data-act="sync-sound">' + (s ? 'Find it from the sound again' : 'Find the timing from the sound') + '</button>';
+    if (state.media && state.media.activity) h += '<button class="btn' + (s ? '' : ' go') + '" type="button" data-act="sync-sound">' + (s ? 'Find it from the sound again' : 'Find the timing from the sound') + '</button>';
     if (f.history.length) h += '<button class="btn dark" type="button" data-act="undo">Undo ' + esc(f.history[f.history.length - 1].label) + '</button>';
     h += '</div>';
     if (state.media && state.media.note) h += '<p class="warn">' + esc(state.media.note) + '</p>';
@@ -4016,7 +4031,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       ['dedupe', 'Join repeated lines', 'the same words twice in a row'],
       ['removeHI', 'Take out sound labels', '[DOOR SLAMS], (SIGHS) and NAME: for hearing viewers']
     ];
-    h += opts.map(function (o) { return '<label class="check"><input type="checkbox" data-fix="' + o[0] + '"' + (state.fixOpts[o[0]] ? ' checked' : '') + '><span>' + esc(o[1]) + (tally[fixKind(o[0])] ? ' <b class="mono">(' + tally[fixKind(o[0])] + ')</b>' : '') + '<small>' + esc(o[2]) + '</small></span></label>'; }).join('');
+    var box = function (o) { return '<label class="check"><input type="checkbox" data-fix="' + o[0] + '"' + (state.fixOpts[o[0]] ? ' checked' : '') + '><span>' + esc(o[1]) + (tally[fixKind(o[0])] ? ' <b class="mono">(' + tally[fixKind(o[0])] + ')</b>' : '') + '<small>' + esc(o[2]) + '</small></span></label>'; };
+    var rare = ['split', 'dedupe', 'removeHI'], moreOn = rare.some(function (k) { return state.fixOpts[k] !== M.FIX_DEFAULTS[k]; });
+    h += opts.filter(function (o) { return rare.indexOf(o[0]) < 0; }).map(box).join('');
+    h += '<details class="tool"' + (moreOn ? ' open' : '') + '><summary>More ways to mend <span>split, join repeats, sound labels</span></summary><div class="body">' + opts.filter(function (o) { return rare.indexOf(o[0]) >= 0; }).map(box).join('') + '</div></details>';
     h += '<div class="row"><button class="btn go" type="button" data-act="apply-fix"' + (fix.log.length ? '' : ' disabled') + '>' + (fix.log.length ? 'Make ' + plural(fix.log.length, 'change') : 'Nothing to change') + '</button>' + (f.history.length ? '<button class="btn dark" type="button" data-act="undo">Undo</button>' : '') + '</div>';
     if (fix.log.length) h += '<ul class="diff" aria-label="Changes to be made">' + fix.log.slice(0, 40).map(function (l) { return '<li><span class="tag">' + esc(fixLabel(l.kind)) + '</span> ' + (l.before ? '<del>' + cueHTML(l.before) + '</del> ' : '') + (l.after ? '\u2192 <ins>' + cueHTML(l.after) + '</ins>' : '') + '</li>'; }).join('') + (fix.log.length > 40 ? '<li class="muted">and ' + (fix.log.length - 40) + ' more</li>' : '') + '</ul>';
     return h;
@@ -4150,10 +4168,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   }
   function saveHTML(f) {
     var fmt = state.out.format || defaultOut(f);
-    var h = '<h3>Save</h3><div class="outs" role="radiogroup" aria-label="Format">' + ['srt', 'vtt', 'ass', 'sbv', 'ttml', 'txt', 'csv', 'sub', 'subviewer', 'smi', 'lrc'].map(function (k) {
-      var o = M.OUTPUTS[k];
-      return '<label class="out"><input type="radio" name="outFmt" value="' + k + '"' + (k === fmt ? ' checked' : '') + '><span><b>' + esc(o.label) + '</b><small>' + esc(o.note) + '</small></span></label>';
-    }).join('') + '</div>';
+    var card = function (k) { var o = M.OUTPUTS[k]; return '<label class="out"><input type="radio" name="outFmt" value="' + k + '"' + (k === fmt ? ' checked' : '') + '><span><b>' + esc(o.label) + '</b><small>' + esc(o.note) + '</small></span></label>'; };
+    var main = ['srt', 'vtt', 'ass', 'txt'], more = ['sbv', 'ttml', 'csv', 'sub', 'subviewer', 'smi', 'lrc'];
+    var h = '<h3>Save</h3><div role="radiogroup" aria-label="Format"><div class="outs">' + main.map(card).join('') + '</div>';
+    h += '<details class="tool more-formats"' + (more.indexOf(fmt) >= 0 ? ' open' : '') + '><summary>More formats <span>YouTube, Timed Text, spreadsheet, older players</span></summary><div class="body"><div class="outs">' + more.map(card).join('') + '</div></div></details></div>';
     h += '<div class="row"><label class="field">Letters<select class="select" id="outEnc">' + ['utf-8', 'utf-8-bom', 'utf-16le', 'windows-1250', 'windows-1252', 'windows-1251', 'iso-8859-2'].map(function (k) { return '<option value="' + k + '"' + (k === state.out.encoding ? ' selected' : '') + '>' + esc(k === 'utf-8' ? 'UTF-8 (recommended)' : (k === 'utf-8-bom' ? 'UTF-8 with marker (older televisions)' : M.ENCODING_LABELS[k])) + '</option>'; }).join('') + '</select></label>';
     h += '<label class="field">Line ends<select class="select" id="outCrlf"><option value="0"' + (state.out.crlf ? '' : ' selected') + '>Standard (\\n)</option><option value="1"' + (state.out.crlf ? ' selected' : '') + '>Windows (\\r\\n)</option></select></label></div>';
     var hasSpeakers = f.cues.some(function (c) { return c.speaker; });
@@ -4252,6 +4270,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       download(name, M.encodeText(text, o.encoding), 'text/plain');
       var lines = o.format === 'txt' ? 'transcript' : plural(f.cues.filter(function (c) { return M.plain(c.text).trim(); }).length, 'line');
       state.lastSaved = { name: name, detail: lines + ', ' + (o.encoding === 'utf-8' ? 'UTF-8' : M.ENCODING_LABELS[o.encoding]), next: o.format === 'txt' || o.format === 'csv' ? 'It is in your downloads folder.' : 'It is in your downloads folder: move it next to the film with the same name, or upload it where the video lives.' };
+      f.savedAs = name; renderReels();
       $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
     } else if (act === 'copy') {
       var t = buildText(f, o);
@@ -4267,6 +4286,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       var zname = 'subtitles-on-cue.zip';
       download(zname, M.makeZip(files), 'application/zip');
       state.lastSaved = { name: zname, detail: plural(files.length, 'file') + ' as ' + M.OUTPUTS[o.format].label, next: 'Unzip it and keep each file next to its film.' };
+      state.files.forEach(function (g, k) { g.savedAs = files[k].name; }); renderReels();
       $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
     } else if (act === 'project') {
       var pj = M.projectFile({ files: state.files, settings: { preset: state.preset, out: { format: o.format, encoding: o.encoding, crlf: o.crlf } }, saved: new Date().toISOString().slice(0, 10) });
@@ -4414,8 +4434,12 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       var sx = Math.round(x(f.cues[p.from].start)) - 3; if (sx < 0 || sx > W) return;
       g.fillStyle = '#f1f2ec'; for (var yy = laneA - 4; yy < laneB + lh + 4; yy += 6) g.fillRect(sx, yy, 2, 3);
     });
-    g.fillStyle = '#a9aca5'; g.font = '700 11px "Atkinson Hyperlegible Next", sans-serif'; g.textBaseline = 'top';
-    if (W > 380) { g.fillText('AS IT CAME', 6, laneA - 13); g.fillText('ON CUE', 6, laneB - 13); }
+    g.font = '700 11px "Atkinson Hyperlegible Next", sans-serif'; g.textBaseline = 'top';
+    [['AS IT CAME', laneA - 15], ['ON CUE', laneB - 15]].forEach(function (lab) {
+      var tw = g.measureText(lab[0]).width;
+      g.fillStyle = 'rgba(11,12,11,0.85)'; g.fillRect(2, lab[1] - 1, tw + 8, 14);
+      g.fillStyle = '#a9aca5'; g.fillText(lab[0], 6, lab[1]);
+    });
     var ph = x(currentTime());
     if (ph >= 0 && ph <= W) { g.fillStyle = '#ff3b30'; g.fillRect(Math.round(ph) - 1, 0, 2, H); }
   }
@@ -4472,8 +4496,9 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
         renderPanel();
       }
       else if (state.mode === 'save') {
-        if (t.name === 'outFmt') { state.out.format = t.value; renderPanel(); }
-        else updateSavePreview(f);
+        var o = currentOut(f);
+        state.out.format = o.format; state.out.encoding = o.encoding; state.out.crlf = o.crlf; state.out.speakers = o.speakers; state.out.stamps = o.stamps;
+        if (t.name === 'outFmt' || t.id === 'outEnc') renderPanel(); else updateSavePreview(f);
       }
     });
     $('panel').addEventListener('input', function (e) { if (e.target.id === 'scriptText') scriptDraft = e.target.value; if (state.mode === 'save' && e.target.id !== 'outName') updateSavePreview(file()); });
@@ -4534,12 +4559,17 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     Array.prototype.forEach.call(els, function (el) { if (below.indexOf(el) >= 0) io.observe(el); else el.classList.add('in'); });
   }
 
+  function settle() {
+    var sl = $('slate'); if (REDUCE || !sl) return;
+    sl.classList.add('opening');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sl.classList.remove('opening'); }); });
+  }
   function start() {
     var p = recall('preset'); if (p && M.PRESETS[p]) state.preset = p;
     var o = recall('out'); if (o) { state.out.encoding = o.encoding || 'utf-8'; state.out.crlf = !!o.crlf; }
     loadSample();
     heroFromSample();
-    bind(); entrances();
+    bind(); entrances(); settle();
     renderAll(); syncScroll();
     requestAnimationFrame(loop);
     window.OnCueApp = { state: state, addFiles: addFiles, renderAll: renderAll, seek: seek };
