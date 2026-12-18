@@ -207,9 +207,20 @@ def is_spoken(c):
     return not c.get('sign') and plain(hi_remove(c['text'])['text']).strip() != ''
 
 
+LONGEST_MATCH = 15000
+
+
+def clip_cue(c):
+    """A line left on screen for minutes (a typing slip in the file) counts
+    as 15 seconds when matched against speech, so it cannot swamp the match."""
+    if c['end'] - c['start'] > LONGEST_MATCH:
+        return {'start': c['start'], 'end': c['start'] + LONGEST_MATCH, 'text': c['text'], 'sign': c.get('sign')}
+    return c
+
+
 def spoken_cues(cues):
     found = [c for c in cues if is_spoken(c)]
-    return found if found else [c for c in cues if not c.get('sign')]
+    return [clip_cue(c) for c in (found if found else [c for c in cues if not c.get('sign')])]
 
 
 def presence_frames(cues, a, b, n_frames):
@@ -437,7 +448,7 @@ def find_sync_parts(cues, ref, opts=None):
         pre[k + 1] = pre[k] + sum(frames[k * BLOCK:(k + 1) * BLOCK])
     unit = FRAME_MS * BLOCK
     S = [floor(r * cues[i]['start'] / unit) for i in idx]
-    E = [max(S[j] + 1, floor(r * cues[i]['end'] / unit)) for j, i in enumerate(idx)]
+    E = [max(S[j] + 1, floor(r * clip_cue(cues[i])['end'] / unit)) for j, i in enumerate(idx)]
     centre = rnd(base['b'] / unit)
     R = min(opts.get('rangeBlocks') or 3000, max(50, ceil(k_blocks / 2)))
     step = 1
@@ -513,7 +524,7 @@ def find_sync_parts(cues, ref, opts=None):
                 break
 
     def tune(run):
-        chosen = [cues[idx[x]] for x in range(run['from'], run['to'] + 1)]
+        chosen = [clip_cue(cues[idx[x]]) for x in range(run['from'], run['to'] + 1)]
         centre_f, best_sc = offsets[run['q']] * BLOCK, -INF
         best_off = centre_f
         first = floor(r * chosen[0]['start'] / FRAME_MS)
@@ -574,6 +585,7 @@ def describe_parts(res, cues):
 
 def reference_activity(ref_cues, extra_ms=None):
     """A subtitle file already in time, as if it were heard speech."""
+    ref_cues = [clip_cue(c) for c in ref_cues]
     end = 0
     for c in ref_cues:
         end = max(end, c['end'])

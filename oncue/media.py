@@ -201,6 +201,12 @@ def mux(film, subtitles, out=None, force=False, langs=None, ffmpeg='auto'):
                          'ffmpeg.org or with your system\u2019s package manager, then try again.')
     if not os.path.isfile(film):
         raise MediaError(os.path.basename(film) + ' could not be found.')
+    if not is_media_name(film):
+        with open(film, 'rb') as fh:
+            head = fh.read(64)
+        sniffed = M.sniff_binary(head, os.path.basename(film))
+        if not sniffed or sniffed['kind'] != 'media':
+            raise MediaError(os.path.basename(film) + ' is not a film or recording; name the film first, then the subtitle files.')
     if not out:
         base, ext = os.path.splitext(film)
         out = base + '.subtitled' + (ext if _container(film) else '.mkv')

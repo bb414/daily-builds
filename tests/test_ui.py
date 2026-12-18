@@ -172,6 +172,33 @@ class BrowserApp(unittest.TestCase):
         self.assertEqual(self.state(page, 'f.cues.length'), before)
         page.close()
 
+    def test_syncing_again_keeps_mends_and_edits(self):
+        page = self.open()
+        page.click('#tab-check')
+        page.click('[data-act="apply-fix"]')
+        page.click('#tab-sync')
+        page.click('[data-act="sync-sound"]')
+        page.wait_for_function('() => document.getElementById("busy").hidden')
+        texts = self.state(page, 'f.cues.map(c => c.text).join("|")')
+        self.assertNotIn('example-subs', texts)
+        self.assertIn('I\u2019m starting', texts)
+        self.assertIn('Already on cue', page.inner_text('#panel'))
+        # an edited line survives lining up in parts
+        page.click('.reel[data-i="2"]')
+        page.click('#tab-edit')
+        page.click('.cue[data-cue="0"]')
+        page.fill('#edText', 'We are closed, I said.')
+        page.press('#edText', 'Tab')
+        page.click('#tab-sync')
+        page.click('[data-act="parts"]')
+        self.assertEqual(self.state(page, 'f.cues[0].text'), 'We are closed, I said.')
+        self.assertEqual(self.state(page, 'f.sync.source'), 'parts')
+        truth = page.evaluate('() => OnCue.sampleTimeline(7).lines.map(l => l.start)')
+        starts = self.state(page, 'f.cues.map(c => c.start)')
+        self.assertTrue(all(abs(a - b) <= 250 for a, b in zip(starts, truth)))
+        self.assertEqual(self.errors, [])
+        page.close()
+
     def test_captions_from_a_script(self):
         page = self.open()
         page.click('#tab-script')

@@ -73,7 +73,7 @@ _F_HEAD, _F_BODY = js_regex(r'<head[\s>]', 'i'), js_regex(r'<body[\s>]', 'i')
 _F_MDVD = js_regex(r'^\s*\{\d+\}\{\d*\}', 'm')
 _F_SUBVIEWER = [js_regex(r'^\s*\[INFORMATION\]', 'mi'),
                 js_regex(r'^\s*\d{2}:\d{2}:\d{2}\.\d{2},\d{2}:\d{2}:\d{2}\.\d{2}\s*$', 'm')]
-_F_SBV = js_regex(r'^\s*\d{1,2}:\d{2}:\d{2}\.\d{3},\d{1,2}:\d{2}:\d{2}\.\d{3}\s*$', 'm')
+_F_SBV = js_regex(r'^\s*\d{1,3}:\d{2}:\d{2}\.\d{3},\d{1,3}:\d{2}:\d{2}\.\d{3}\s*$', 'm')
 _F_SRT = js_regex(r'^\s*-?\d{1,3}:\d{1,2}:\d{1,2}(?:[,.:]\d{1,3})?\s*-{1,2}>\s*-?\d{1,3}:\d{1,2}:\d{1,2}', 'm')
 _F_SRT_SHORT = js_regex(r'^\s*\d{1,2}:\d{2}[,.]\d{1,3}\s*-{1,2}>\s*\d{1,2}:\d{2}[,.]\d{1,3}', 'm')
 _F_LRC = js_regex(r'^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]', 'gm')
@@ -105,7 +105,7 @@ def detect_format(text, name=None):
         return 'sbv'
     if _F_SRT.search(head) or _F_SRT_SHORT.search(head):
         return 'srt'
-    if count_matches(_F_LRC, head) >= 2:
+    if count_matches(_F_LRC, head) >= (1 if lower.endswith('.lrc') else 2):
         return 'lrc'
     if looks_like_table(head):
         return 'csv'

@@ -170,6 +170,20 @@ def reflow(text, max_chars, max_lines):
 
     if length(words) <= max_chars:
         return {'text': ' '.join(words), 'fits': True}
+    # a wall of words can never fit a caption: fill lines in turn rather than
+    # trying every way of cutting it (which grows with the cube of its length)
+    if len(words) > 60:
+        filled, cur = [], ''
+        for w in words:
+            cand = cur + ' ' + w if cur else w
+            if cur and len(plain(cand)) > max_chars:
+                filled.append(cur)
+                cur = w
+            else:
+                cur = cand
+        if cur:
+            filled.append(cur)
+        return {'text': '\n'.join(filled), 'fits': len(filled) <= max_lines and all(len(plain(line)) <= max_chars for line in filled)}
     best = None
     for n in range(2, max(2, max_lines) + 1):
         cand = best_break(words, n, max_chars, length)
@@ -233,9 +247,10 @@ def split_cue(c, min_gap=0):
     words = [w for w in _SPACES.split(c['text'].replace('\n', ' ')) if w] if plain(c['text']) == c['text'] else None
     if not words or len(words) < 4:
         return None
-    total, best, best_cost = js_len(' '.join(words)), -1, INF
+    total, best, best_cost, left = js_len(' '.join(words)), -1, INF, 0
     for k in range(1, len(words)):
-        cost = abs(js_len(' '.join(words[:k])) - total / 2)
+        left += js_len(words[k - 1]) + (1 if k > 1 else 0)
+        cost = abs(left - total / 2)
         if _ENDS_SENTENCE.search(words[k - 1]):
             cost -= total * 0.25
         elif _ENDS_PAUSE.search(words[k - 1]):

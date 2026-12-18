@@ -810,10 +810,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     if (/^\s*<(?:!doctype\s+html|html[\s>])/i.test(head) || (/<head[\s>]/i.test(head) && /<body[\s>]/i.test(head))) return 'html';
     if (/^\s*\{\d+\}\{\d*\}/m.test(head)) return 'microdvd';
     if (/^\s*\[INFORMATION\]/mi.test(head) || /^\s*\d{2}:\d{2}:\d{2}\.\d{2},\d{2}:\d{2}:\d{2}\.\d{2}\s*$/m.test(head)) return 'subviewer';
-    if (/^\s*\d{1,2}:\d{2}:\d{2}\.\d{3},\d{1,2}:\d{2}:\d{2}\.\d{3}\s*$/m.test(head)) return 'sbv';
+    if (/^\s*\d{1,3}:\d{2}:\d{2}\.\d{3},\d{1,3}:\d{2}:\d{2}\.\d{3}\s*$/m.test(head)) return 'sbv';
     if (/^\s*-?\d{1,3}:\d{1,2}:\d{1,2}(?:[,.:]\d{1,3})?\s*-{1,2}>\s*-?\d{1,3}:\d{1,2}:\d{1,2}/m.test(head)) return 'srt';
     if (/^\s*\d{1,2}:\d{2}[,.]\d{1,3}\s*-{1,2}>\s*\d{1,2}:\d{2}[,.]\d{1,3}/m.test(head)) return 'srt';
-    if ((head.match(/^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/gm) || []).length >= 2) return 'lrc';
+    if ((head.match(/^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/gm) || []).length >= (/\.lrc$/.test(lower) ? 1 : 2)) return 'lrc';
     if (looksLikeTable(head)) return 'csv';
     if (countTranscriptStamps(head) >= 2) return 'transcript';
     if (/\.(srt|vtt|ass|ssa|sub|sbv|ttml|dfxp|smi|lrc)$/.test(lower)) return 'unknown-sub';
@@ -1857,6 +1857,14 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var len = function (ws) { return Array.from(plain(ws.join(' '))).length; };
     var total = len(words);
     if (total <= maxChars) return { text: words.join(' '), fits: true };
+    // a wall of words can never fit a caption: fill lines in turn rather than
+    // trying every way of cutting it (which grows with the cube of its length)
+    if (words.length > 60) {
+      var gl = [], cur = '';
+      words.forEach(function (w) { var cand = cur ? cur + ' ' + w : w; if (cur && Array.from(plain(cand)).length > maxChars) { gl.push(cur); cur = w; } else cur = cand; });
+      if (cur) gl.push(cur);
+      return { text: gl.join('\n'), fits: gl.length <= maxLines && gl.every(function (l) { return Array.from(plain(l)).length <= maxChars; }) };
+    }
     var best = null;
     for (var n = 2; n <= Math.max(2, maxLines); n++) {
       var cand = bestBreak(words, n, maxChars, len);
@@ -1894,9 +1902,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function splitCue(c, minGap) {
     var words = plain(c.text) === c.text ? c.text.replace(/\n/g, ' ').split(/ +/).filter(Boolean) : null;
     if (!words || words.length < 4) return null;
-    var total = words.join(' ').length, best = -1, bestCost = Infinity;
+    var total = words.join(' ').length, best = -1, bestCost = Infinity, left = 0;
     for (var k = 1; k < words.length; k++) {
-      var left = words.slice(0, k).join(' ').length, cost = Math.abs(left - total / 2);
+      left += words[k - 1].length + (k > 1 ? 1 : 0);
+      var cost = Math.abs(left - total / 2);
       if (/[.!?\u2026]$/.test(words[k - 1])) cost -= total * 0.25; else if (/[,;:]$/.test(words[k - 1])) cost -= total * 0.12;
       if (cost < bestCost) { bestCost = cost; best = k; }
     }
@@ -2079,9 +2088,13 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   // Lines someone says: not positioned signs, and not sound labels such as
   // [DOOR SLAMS], which have no voice under them and would pull the match.
   function isSpoken(c) { return !c.sign && plain(hiRemove(c.text).text).trim() !== ''; }
+  // A line left on screen for minutes (a typing slip in the file) counts
+  // as 15 seconds when matched against speech, so it cannot swamp the match.
+  var LONGEST_MATCH = 15000;
+  function clipCue(c) { return c.end - c.start > LONGEST_MATCH ? { start: c.start, end: c.start + LONGEST_MATCH, text: c.text, sign: c.sign } : c; }
   function spokenCues(cues) {
     var list = cues.filter(isSpoken);
-    return list.length ? list : cues.filter(function (c) { return !c.sign; });
+    return (list.length ? list : cues.filter(function (c) { return !c.sign; })).map(clipCue);
   }
 
   function presenceFrames(cues, a, b, nFrames) {
@@ -2231,7 +2244,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var pre = new Int32Array(K + 1);
     for (k = 0; k < K; k++) { var s0 = 0; for (var j = 0; j < BLOCK; j++) s0 += frames[k * BLOCK + j]; pre[k + 1] = pre[k] + s0; }
     var S = new Int32Array(n), E = new Int32Array(n);
-    for (i = 0; i < n; i++) { var c = cues[idx[i]]; S[i] = Math.floor(r * c.start / (FRAME_MS * BLOCK)); E[i] = Math.max(S[i] + 1, Math.floor(r * c.end / (FRAME_MS * BLOCK))); }
+    for (i = 0; i < n; i++) { var c = clipCue(cues[idx[i]]); S[i] = Math.floor(r * c.start / (FRAME_MS * BLOCK)); E[i] = Math.max(S[i] + 1, Math.floor(r * c.end / (FRAME_MS * BLOCK))); }
     var centre = rnd(base.b / (FRAME_MS * BLOCK)), R = Math.min(opts.rangeBlocks || 3000, Math.max(50, Math.ceil(K / 2)));
     var step = 1; while (n * Math.ceil((2 * R + 1) / step) > 6e6) step++;
     var KO = Math.floor(2 * R / step) + 1, lo = centre - R;
@@ -2278,7 +2291,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     }
     // fine-tune each part to 10 ms, as findSync does for the whole file
     var parts = runs.map(function (run) {
-      var list = []; for (var x = run.from; x <= run.to; x++) list.push(cues[idx[x]]);
+      var list = []; for (var x = run.from; x <= run.to; x++) list.push(clipCue(cues[idx[x]]));
       var centreF = offAt(run.q) * BLOCK, bestSc = -Infinity, bestOff = centreF;
       var first = Math.floor(r * list[0].start / FRAME_MS), last = Math.ceil(r * list[list.length - 1].end / FRAME_MS);
       var pres = presenceFrames(list, r, 0, last + 1);
@@ -2319,6 +2332,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   }
 
   function referenceActivity(refCues, extraMs) {
+    refCues = refCues.map(clipCue);
     var end = refCues.reduce(function (m, c) { return Math.max(m, c.end); }, 0) + (extraMs || 30000);
     var nf = Math.ceil(end / FRAME_MS);
     return { frames: presenceFrames(refCues, 1, 0, nf), durationMs: nf * FRAME_MS, weak: false, fromSubtitles: true };
@@ -3454,13 +3468,13 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function span(a) { return M.fmtSpan(a); }
 
   function pushHistory(f, label) {
-    f.savedAs = null;
+    f.savedAs = null; f.version = (f.version || 0) + 1;
     f.history.push({ label: label, cues: M.cloneCues(f.cues), sync: f.sync });
     if (f.history.length > 30) f.history.shift();
   }
   function undo() {
     var f = file(); if (!f || !f.history.length) return;
-    var h = f.history.pop(); f.cues = h.cues; f.sync = h.sync;
+    var h = f.history.pop(); f.cues = h.cues; f.sync = h.sync; f.version = (f.version || 0) + 1;
     say('Undone: ' + h.label + '.');
     renderAll();
   }
@@ -3715,16 +3729,28 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     });
   }
 
+  // The lines a sync starts from: the file as it came, unless its words have
+  // been changed since (mended, edited, split), so a sync never throws work away.
+  function syncBase(f) {
+    var edited = f.cues.length !== f.original.length || f.cues.some(function (c, i) { return c.text !== f.original[i].text; });
+    return edited ? f.cues : f.original;
+  }
+  function recordSync(f, base, res, ref, extra) {
+    f.sync = Object.assign({}, extra, res);
+    if (base !== f.original) f.sync.baseFirst = base[0].start;
+    f.partsCheck = M.findSyncParts(base, ref, { base: res });
+    f.syncBase = base; f.syncRef = ref; f.syncVersion = f.version; f.weakMatch = null;
+  }
   function autoSync(f) {
     if (!state.media || !state.media.activity) return;
     var res = M.findSync(f.cues, state.media.activity);
     if (!res.ok) return;
     if (res.confidence === 'low') { f.weakMatch = Object.assign({ source: 'sound', sourceName: state.media.name }, res); return; }
     var before = M.cloneCues(f.cues);
+    var base = f.cues;
     pushHistory(f, 'finding the timing from the sound');
-    f.cues = M.applyLinear(f.cues, res.a, res.b);
-    f.sync = Object.assign({ source: 'sound', sourceName: state.media.name }, res);
-    f.partsCheck = M.findSyncParts(f.original, state.media.activity, { base: res });
+    f.cues = M.applyLinear(base, res.a, res.b);
+    recordSync(f, base, res, state.media.activity, { source: 'sound', sourceName: state.media.name });
     animateFrom(f, before);
   }
 
@@ -3772,14 +3798,20 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     el.innerHTML = html;
   }
 
+  // the check of a file, worked out once per change and style
+  function checked(f) {
+    var key = (f.version || 0) + ':' + state.preset + ':' + f.cues.length + ':' + (state.media && state.media.durationMs || 0);
+    if (!f._chk || f._chk.key !== key) f._chk = { key: key, res: M.checkCues(f.cues, state.preset, { lang: langCode(f), mediaEnd: state.media && state.media.durationMs ? state.media.durationMs : 0 }) };
+    return f._chk.res;
+  }
   function reelStatus(f) {
     if (f.savedAs) return 'saved';
-    var look = linesNeedingLook(M.checkCues(f.cues, state.preset, { lang: langCode(f) }));
-    var timing = f.sync ? (f.sync.source === 'parts' ? 'on cue in ' + f.sync.parts.length + ' parts' : 'on cue') : (f.weakMatch ? 'no clear match' : (state.media && state.media.activity ? 'not synced' : ''));
+    var look = linesNeedingLook(checked(f));
+    var timing = f.sync ? (f.sync.source === 'parts' ? 'on cue in ' + f.sync.parts.length + ' parts' : (f.partsCheck && f.partsCheck.better ? 'out in places' : 'on cue')) : (f.weakMatch ? 'no clear match' : (state.media && state.media.activity ? 'not synced' : ''));
     return [timing, look ? look + ' to check' : 'reads well'].filter(Boolean).join(', ');
   }
   function renderModes() {
-    var f = file(), probs = f ? linesNeedingLook(M.checkCues(f.cues, state.preset, { lang: langCode(f) })) : 0;
+    var f = file(), probs = f ? linesNeedingLook(checked(f)) : 0;
     Array.prototype.forEach.call(document.querySelectorAll('.mode'), function (b) {
       var on = b.getAttribute('data-mode') === state.mode;
       b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
@@ -3849,9 +3881,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   }
 
   function reread(f) {
-    if (!f.bytes) return;
+    if (!f.bytes) { say('This file came from a project or a script, so there are no original bytes to read again.'); renderPanel(); return; }
     var res = M.readSubtitleBytes(f.bytes, f.name, { encoding: f.forced.encoding, fps: f.forced.fps });
     if (!res.ok) { say(res.why); return; }
+    f.version = (f.version || 0) + 1;
     f.cues = res.cues; f.original = M.cloneCues(res.cues); f.encoding = res.encoding; f.warnings = res.warnings; f.meta = res.meta; f.lang = res.lang; f.history = []; f.sync = null;
     say('Read again. Any changes to this file were reset.');
     renderAll();
@@ -3861,13 +3894,13 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function syncHTML(f) {
     var h = '', s = f.sync;
     if (s) {
-      var first = f.original[0].start, dFirst = (s.a * first + s.b) - first;
+      var first = s.baseFirst !== undefined ? s.baseFirst : f.original[0].start, dFirst = (s.a * first + s.b) - first;
       var head = s.source === 'parts' ? '<b>In ' + s.parts.length + ' parts</b>, and now on cue.' : Math.abs(s.a - 1) < 1e-9
         ? (Math.abs(s.b) < 60 ? 'Already on cue.' : '<b>' + span(dFirst < 0 ? -dFirst : dFirst) + ' ' + (dFirst < 0 ? 'late' : 'early') + '</b>' + (f.partsCheck && f.partsCheck.better ? ' for most of it, but not all of it: see below.' : ', and now on cue.'))
-        : '<b>Drifting</b>, and now on cue. ' + esc(M.describeSync(s, f.original));
+        : '<b>Drifting</b>, and now on cue. ' + esc(M.describeSync(s, f.syncBase || f.original));
       var src = s.source === 'script' ? 'Timed from a script to the talking in ' + esc(s.sourceName) + '.' : s.source === 'parts' ? 'These subtitles were made for a different cut of the film; each part has its own shift.' : s.source === 'reference' ? 'Found by lining it up with ' + esc(s.sourceName) + '.' : (s.source === 'ear' ? 'Set from two lines you heard.' : (s.source === 'manual' ? 'Moved by hand.' : (s.source === 'fps' ? 'Frame rate changed by hand.' : 'Found from the sound of ' + esc(s.sourceName) + '.')));
       h += '<h3>Sync</h3><p class="result-line">' + head + '</p><p>' + src + '</p>';
-      if (s.source === 'parts') h += partsList({ a: s.a, parts: s.parts }, f);
+      if (s.source === 'parts') h += partsList({ a: s.a, parts: s.parts }, f.syncBase || f.original);
       if (s.agreementAfter !== undefined) {
         h += '<div class="meter" aria-label="How often words are on screen while someone talks">' +
           '<span>As it came</span><span class="bar"><i style="width:' + Math.round(s.agreementBefore * 100) + '%"></i></span><span class="mono">' + Math.round(s.agreementBefore * 100) + '%</span>' +
@@ -3891,7 +3924,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     h += '</div>';
     if (state.media && state.media.note) h += '<p class="warn">' + esc(state.media.note) + '</p>';
     if (s && s.source !== 'parts' && f.partsCheck && f.partsCheck.better) {
-      h += '<div class="parts-note"><h4>Still out in places</h4><p>One shift does not fit every line. These subtitles look made for a different cut of the film (an extra scene, an advert break or a longer opening). In ' + f.partsCheck.parts.length + ' parts, every line is on cue:</p>' + partsList(f.partsCheck, f) +
+      h += '<div class="parts-note"><h4>Still out in places</h4><p>One shift does not fit every line. These subtitles look made for a different cut of the film (an extra scene, an advert break or a longer opening). In ' + f.partsCheck.parts.length + ' parts, every line is on cue:</p>' + partsList(f.partsCheck, f.syncBase || f.original) +
         '<button class="btn go" type="button" data-act="parts">Line up in ' + f.partsCheck.parts.length + ' parts</button></div>';
     }
     var others = state.files.filter(function (o) { return o !== f; });
@@ -3904,18 +3937,18 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     h += '</div>';
     return h;
   }
-  function partsList(res, f) {
-    return '<ol class="parts">' + M.describeParts(res, f.original).map(function (p) { return '<li><button type="button" class="linkish" data-seek="' + Math.round(res.a * f.original[p.from].start + res.parts.filter(function (q) { return q.from === p.from; })[0].b) + '">' + esc(p.text) + '</button></li>'; }).join('') + '</ol>';
+  function partsList(res, cues) {
+    return '<ol class="parts">' + M.describeParts(res, cues).map(function (p) { return '<li><button type="button" class="linkish" data-seek="' + Math.round(res.a * cues[p.from].start + res.parts.filter(function (q) { return q.from === p.from; })[0].b) + '">' + esc(p.text) + '</button></li>'; }).join('') + '</ol>';
   }
   function scopePick(id) {
     return state.files.length > 1 ? '<label class="field">Apply to<select class="select" id="' + id + '"><option value="one">this file</option><option value="all">every open file</option></select></label>' : '';
   }
   function earHTML(f) {
     var n = f.cues.length, a = Math.min(n - 1, 1), b = Math.max(0, n - 3);
-    var opts = function (sel) { return f.cues.map(function (c, i) { return '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(M.plain(c.text).replace(/\n/g, ' ').slice(0, 48)) + '</option>'; }).join(''); };
+    var opts = function (sel, from, to) { var o = ''; for (var i = Math.max(0, from); i < Math.min(n, to); i++) { var c = f.cues[i]; o += '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(M.plain(c.text).replace(/\n/g, ' ').slice(0, 48)) + '</option>'; } return o; };
     return '<p class="note">Pick a line near the start and one near the end. Play the film, and when you hear each one press \u201cHeard it now\u201d (or type the time).</p>' +
-      '<div class="row"><select class="select" id="earA" aria-label="First line">' + opts(a) + '</select></div><div class="row"><input class="input time" id="earAt" placeholder="heard at" aria-label="Time the first line is really said"><button class="btn small" type="button" data-act="earA">Heard it now</button></div>' +
-      '<div class="row"><select class="select" id="earB" aria-label="Second line">' + opts(b) + '</select></div><div class="row"><input class="input time" id="earBt" placeholder="heard at" aria-label="Time the second line is really said"><button class="btn small" type="button" data-act="earB">Heard it now</button></div>' +
+      '<div class="row"><select class="select" id="earA" aria-label="First line">' + opts(a, 0, 200) + '</select></div><div class="row"><input class="input time" id="earAt" placeholder="heard at" aria-label="Time the first line is really said"><button class="btn small" type="button" data-act="earA">Heard it now</button></div>' +
+      '<div class="row"><select class="select" id="earB" aria-label="Second line">' + opts(b, n - 200, n) + '</select></div><div class="row"><input class="input time" id="earBt" placeholder="heard at" aria-label="Time the second line is really said"><button class="btn small" type="button" data-act="earB">Heard it now</button></div>' +
       '<div class="row"><button class="btn small go" type="button" data-act="ear">Line them up</button></div>';
   }
 
@@ -3944,28 +3977,25 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       if (!state.media || !state.media.activity) return;
       busy('Comparing the subtitles with the sound\u2026');
       setTimeout(function () {
-        var res = M.findSync(f.original, state.media.activity);
+        var base = syncBase(f), res = M.findSync(base, state.media.activity);
         busy('');
         if (!res.ok) { say(res.why); return; }
-        f.weakMatch = null;
         var before = M.cloneCues(f.cues);
         pushHistory(f, 'finding the timing from the sound');
-        f.cues = M.applyLinear(f.original, res.a, res.b);
-        f.sync = Object.assign({ source: 'sound', sourceName: state.media.name }, res);
-        f.partsCheck = M.findSyncParts(f.original, state.media.activity, { base: res });
+        f.cues = M.applyLinear(base, res.a, res.b);
+        recordSync(f, base, res, state.media.activity, { source: 'sound', sourceName: state.media.name });
         animateFrom(f, before); renderAll();
       }, 20);
     } else if (act === 'sync-ref') {
       var id = +$('refPick').value, ref = state.files.filter(function (o) { return o.id === id; })[0];
       if (!ref) return;
-      var act2 = M.referenceActivity(ref.cues);
-      var res = M.findSync(f.original, act2);
+      var act2 = M.referenceActivity(ref.cues), base = syncBase(f);
+      var res = M.findSync(base, act2);
       if (!res.ok) { say(res.why); return; }
       var before = M.cloneCues(f.cues);
       pushHistory(f, 'lining up with ' + ref.name);
-      f.cues = M.applyLinear(f.original, res.a, res.b);
-      f.sync = Object.assign({ source: 'reference', sourceName: ref.name }, res);
-      f.partsCheck = M.findSyncParts(f.original, act2, { base: res });
+      f.cues = M.applyLinear(base, res.a, res.b);
+      recordSync(f, base, res, act2, { source: 'reference', sourceName: ref.name });
       animateFrom(f, before); renderAll();
     } else if (act === 'shift') {
       var ms = M.parseTimeInput($('shiftBy').value, 25);
@@ -3989,13 +4019,23 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       var wm = f.weakMatch; if (!wm) return;
       var before3 = M.cloneCues(f.cues);
       pushHistory(f, 'applying the closest fit');
-      f.cues = M.applyLinear(f.original, wm.a, wm.b); f.sync = wm; f.weakMatch = null;
+      var wbase = syncBase(f);
+      f.cues = M.applyLinear(wbase, wm.a, wm.b); recordSync(f, wbase, wm, state.media.activity, {});
       animateFrom(f, before3); renderAll();
     } else if (act === 'parts') {
       var pc = f.partsCheck; if (!pc) return;
+      var pbase = f.syncBase || f.original;
+      if (f.version !== f.syncVersion && f.syncRef) {
+        // changed since the sync: work the parts out again from the lines as they are now
+        pbase = f.cues; var again = M.findSync(pbase, f.syncRef);
+        if (!again.ok) { say(again.why); return; }
+        pc = M.findSyncParts(pbase, f.syncRef, { base: again });
+        if (pc.parts.length < 2) { say('Since your changes, one shift fits every line.'); return; }
+        f.syncBase = pbase;
+      }
       var before2 = M.cloneCues(f.cues);
       pushHistory(f, 'lining up in ' + pc.parts.length + ' parts');
-      f.cues = M.applyParts(f.original, pc);
+      f.cues = M.applyParts(pbase, pc); f.partsCheck = pc;
       f.sync = Object.assign({}, f.sync, { source: 'parts', parts: pc.parts, a: pc.a, partsFrom: f.sync.source, agreementAfter: state.media && state.media.activity && f.sync.source !== 'reference' ? Math.round(M.agreement(state.media.activity.frames, f.cues, 1, 0) * 1000) / 1000 : f.sync.agreementAfter });
       animateFrom(f, before2); renderAll();
     } else if (act === 'undo') undo();
@@ -4003,7 +4043,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 
   // ---------------------------------------------------------- Check
   function checkHTML(f) {
-    var chk = M.checkCues(f.cues, state.preset, { lang: langCode(f), mediaEnd: state.media && state.media.durationMs ? state.media.durationMs : 0 });
+    var chk = checked(f);
     f.lastCheck = chk;
     var p = chk.preset, kinds = Object.keys(M.PROBLEM_KINDS);
     var n = linesNeedingLook(chk);
@@ -4016,8 +4056,9 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var byCue = {}; rows.forEach(function (q) { (byCue[q.i] = byCue[q.i] || []).push(q); });
     var idx = Object.keys(byCue).map(Number).sort(function (a, b) { return a - b; });
     if (idx.length) h += '<div class="cuelist" style="max-height:260px">' + idx.slice(0, 300).map(function (i) { return cueRow(f, i, byCue[i].map(function (q) { return q.msg; }).join('; ')); }).join('') + '</div>';
-    var fix = M.fixCues(f.cues, state.preset, state.fixOpts, langCode(f));
-    f.pendingFix = fix;
+    var fixKey = (f.version || 0) + ':' + state.preset + ':' + JSON.stringify(state.fixOpts);
+    if (!f.pendingFix || f.pendingFixKey !== fixKey) { f.pendingFix = M.fixCues(f.cues, state.preset, state.fixOpts, langCode(f)); f.pendingFixKey = fixKey; }
+    var fix = f.pendingFix;
     var tally = {}; fix.log.forEach(function (l) { tally[l.kind] = (tally[l.kind] || 0) + 1; });
     h += '<h4>Mend them</h4>';
     var opts = [
@@ -4047,7 +4088,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function fixLabel(k) { return { ad: 'Advert out', ocr: 'Slip fixed', reflow: 'Re-broken', split: 'Split', extend: 'More time', overlap: 'Overlap ended', gap: 'Gap closed', dup: 'Joined', hi: 'Label out', empty: 'Empty out' }[k] || k; }
   function cueRow(f, i, why) {
     var c = f.cues[i];
-    return '<button class="cue" type="button" data-cue="' + i + '"' + (i === state.selected ? ' aria-current="true"' : '') + '><span class="n">' + (i + 1) + '</span><span class="t">' + M.fmtTime(c.start, 'default') + '</span><span class="x">' + cueHTML(c.text) + '</span>' + (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</button>';
+    return '<button class="cue" type="button" data-cue="' + i + '"' + (i === state.selected ? ' aria-current="true"' : '') + '><span class="n">' + (i + 1) + '</span><span class="t">' + signedTime(c.start) + '</span><span class="x">' + cueHTML(c.text) + '</span>' + (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</button>';
   }
 
   function drawSpeed(f) {
@@ -4072,20 +4113,26 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     if (i >= 0) {
       var c = f.cues[i];
       h += '<h4>Line ' + (i + 1) + ' of ' + f.cues.length + '</h4>';
-      h += '<div class="row"><label class="field">Starts<input class="input time" id="edStart" value="' + M.fmtTime(c.start, 'default') + '"></label><label class="field">Ends<input class="input time" id="edEnd" value="' + M.fmtTime(c.end, 'default') + '"></label><span class="note" style="align-self:flex-end">' + (M.cps(c) === Infinity ? '' : M.cps(c).toFixed(1) + ' characters a second') + '</span></div>';
+      h += '<div class="row"><label class="field">Starts<input class="input time" id="edStart" value="' + signedTime(c.start) + '" data-was="' + signedTime(c.start) + '"></label><label class="field">Ends<input class="input time" id="edEnd" value="' + signedTime(c.end) + '" data-was="' + signedTime(c.end) + '"></label><span class="note" style="align-self:flex-end">' + (M.cps(c) === Infinity ? '' : M.cps(c).toFixed(1) + ' characters a second') + '</span></div>';
       h += '<label class="field" style="display:flex">Words (line breaks as they will show)<textarea class="input" id="edText">' + esc(c.text) + '</textarea></label>';
       h += '<div class="row"><button class="btn small" type="button" data-act="ed-start-now">Start at playhead</button><button class="btn small" type="button" data-act="ed-end-now">End at playhead</button><button class="btn small" type="button" data-act="ed-split">Split in two</button>' + (i + 1 < f.cues.length ? '<button class="btn small" type="button" data-act="ed-join">Join with next</button>' : '') + '<button class="btn small" type="button" data-act="ed-add">Add a line after</button><button class="btn small dark" type="button" data-act="ed-del">Delete</button></div>';
     } else h += '<p class="note">Pick a line from the list or the timeline to change its words or times.</p>';
-    h += '<div class="cuelist" id="editList" style="margin-top:12px">' + f.cues.map(function (c, k) { return cueRow(f, k, ''); }).join('') + '</div>';
+    var from = Math.max(0, Math.min((i >= 0 ? i : 0) - 100, f.cues.length - 400)), to = Math.min(f.cues.length, from + 400), rows = '';
+    for (var k = from; k < to; k++) rows += cueRow(f, k, '');
+    h += '<div class="cuelist" id="editList" style="margin-top:12px">' + (from > 0 ? '<button class="linkish" type="button" data-cue="' + Math.max(0, from - 200) + '">Lines before ' + (from + 1) + '</button>' : '') + rows + (to < f.cues.length ? '<button class="linkish" type="button" data-cue="' + Math.min(f.cues.length - 1, to + 199) + '">Lines after ' + to + ' (of ' + f.cues.length + ')</button>' : '') + '</div>';
     if (f.history.length) h += '<div class="row" style="margin-top:10px"><button class="btn dark small" type="button" data-act="undo">Undo ' + esc(f.history[f.history.length - 1].label) + '</button></div>';
     return h;
   }
+  // times before the start of the film are shown as they are, with a minus
+  function signedTime(ms) { return (ms < 0 ? '-' : '') + M.fmtTime(Math.abs(ms), 'default'); }
   function bindEdit(f) {
     var cur = $('editList') && $('editList').querySelector('[aria-current="true"]');
     if (cur) cur.scrollIntoView({ block: 'nearest' });
     var commit = function () {
       var i = state.selected, c = f.cues[i]; if (!c) return;
-      var s = M.parseTimeInput($('edStart').value), e = M.parseTimeInput($('edEnd').value), t = $('edText').value.replace(/\r/g, '');
+      // a time is only changed when its box was changed
+      var sEl = $('edStart'), eEl = $('edEnd');
+      var s = sEl.value === sEl.getAttribute('data-was') ? c.start : M.parseTimeInput(sEl.value), e = eEl.value === eEl.getAttribute('data-was') ? c.end : M.parseTimeInput(eEl.value), t = $('edText').value.replace(/\r/g, '');
       if (s === null || e === null) { say('A time was not understood; it was left as it was.'); return; }
       if (s === c.start && e === c.end && t === c.text) return;
       pushHistory(f, 'editing line ' + (i + 1));

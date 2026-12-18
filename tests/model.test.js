@@ -378,6 +378,28 @@ test('two languages are lined up, paired and written as one', () => {
   assert.equal(M.pairCues(cut.a, cut.b).both, 46);
 });
 
+test('found in the audit: odd files stay quick and readable', () => {
+  // a wall of text is re-broken in milliseconds, not hours
+  let t = Date.now();
+  const r = M.reflow('word '.repeat(20000), 47, 3);
+  assert.ok(Date.now() - t < 1000);
+  assert.equal(r.fits, false);
+  t = Date.now();
+  assert.ok(M.splitCue({ start: 0, end: 1000, text: 'word '.repeat(20000) }, 83));
+  assert.ok(Date.now() - t < 1000);
+  // a line left on screen for 50 hours does not swamp the sync
+  const cues = read('Low.Tide.2026.en.srt').cues.slice(0, 20);
+  cues[4] = Object.assign({}, cues[4], { end: 180000000 });
+  t = Date.now();
+  const s = M.findSync(cues, SOUND);
+  assert.ok(Date.now() - t < 1500, 'sync took ' + (Date.now() - t) + ' ms');
+  assert.ok(Math.abs(s.b + 2400) <= 120, "offset " + s.b);
+  // a one-line lyrics file and times past 99 hours read back
+  assert.equal(M.readSubtitleBytes(M.encodeUtf8('[00:01.00]Only line\n'), 'one.lrc').cues.length, 1);
+  const longSbv = M.writeSubtitles([{ start: 360000000, end: 360002000, text: 'late' }], 'sbv', {});
+  assert.equal(M.readSubtitleBytes(M.encodeUtf8(longSbv), 'x.sbv').cues[0].start, 360000000);
+});
+
 test('two lines heard by ear set offset and speed', () => {
   const tp = M.twoPoint({ was: 10000, now: 12000 }, { was: 110000, now: 116280 });
   assert.ok(Math.abs(tp.a - 1.0428) < 1e-4);

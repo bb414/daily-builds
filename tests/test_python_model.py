@@ -530,6 +530,13 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn('already exists', out)
 
+    def test_mux_refuses_subtitles_named_as_the_film(self):
+        with in_folder() as tmp:
+            srt = os.path.join(tmp, 'Low.Tide.2026.en.srt')
+            code, out = run('mux', srt, srt)
+            self.assertEqual(code, 1)
+            self.assertIn('is not a film or recording', out)
+
     def test_info_says_what_was_read_and_why_a_file_was_not(self):
         with in_folder() as tmp:
             code, out = run('info', os.path.join(tmp, 'empty.srt'), os.path.join(tmp, 'Low.Tide.2026.cs.srt'), os.path.join(SAMPLES, 'awkward', 'subtitles-pack.zip'))
