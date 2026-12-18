@@ -494,6 +494,25 @@ class CommandLine(unittest.TestCase):
             code, out = run('sync', src, '--to', wav, '--parts', 'off', '--force')
             self.assertNotIn('parts', out)
 
+    def test_caption_times_a_script_and_unroll_mends_rolling_captions(self):
+        with in_folder() as tmp:
+            shutil.copy(os.path.join(SAMPLES, 'Low.Tide.2026.script.txt'), tmp)
+            shutil.copy(os.path.join(SAMPLES, 'awkward', 'auto-captions.youtube.vtt'), tmp)
+            code, out = run('caption', os.path.join(tmp, 'Low.Tide.2026.script.txt'), '--to', os.path.join(tmp, 'Low.Tide.2026.wav'), '--preset', 'streaming')
+            self.assertEqual(code, 0, out)
+            self.assertIn('49 captions cut from Low.Tide.2026.script.txt and timed to the talking', out)
+            made = M.read_subtitle_bytes(open(os.path.join(tmp, 'Low.Tide.2026.en.captions.srt'), 'rb').read(), 'x.srt')
+            self.assertEqual(made['cues'][0]['text'], 'We\u2019re closed.')
+            self.assertLess(abs(made['cues'][0]['start'] - 5400), 400)
+            code, out = run('caption', os.path.join(tmp, 'Low.Tide.2026.script.txt'), '--out', os.path.join(tmp, 'flat.srt'))
+            self.assertEqual(code, 0, out)
+            self.assertIn('laid out at reading pace', out)
+            code, out = run('unroll', os.path.join(tmp, 'auto-captions.youtube.vtt'))
+            self.assertEqual(code, 0, out)
+            self.assertIn('4 rolling captions became 3 whole lines', out)
+            code, out = run('unroll', os.path.join(tmp, 'Low.Tide.2026.en.srt'))
+            self.assertIn('nothing to unroll', out)
+
     def test_info_says_what_was_read_and_why_a_file_was_not(self):
         with in_folder() as tmp:
             code, out = run('info', os.path.join(tmp, 'empty.srt'), os.path.join(tmp, 'Low.Tide.2026.cs.srt'), os.path.join(SAMPLES, 'awkward', 'subtitles-pack.zip'))

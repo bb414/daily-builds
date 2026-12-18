@@ -313,6 +313,23 @@ Object.keys(docs).forEach(name => {
   };
 });
 
+// ------------------------------------------------------------ captions from a script
+
+const NAMES = { M: 'Mara', T: 'Tomas', R: 'Radio' };
+const scriptText = M.sampleTimeline(7).lines.filter(l => l.who !== 'H').map(l => NAMES[l.who] + ': ' + M.plain(l.en).replace(/\n/g, ' ')).join('\n');
+const oddScript = 'Welcome back\u2026 This is the bit where we talk for a very long time without stopping or using any punctuation at all because that is how people speak in videos\r\n\r\nSAM: "Short." Yes!\r\nNo label here, just words; and a clause, then another clause, and so on until the end of the line.\n\n\n   \nLast.';
+const script = { runs: M.speechRuns(act.frames, 120, act.energy), runsPlain: M.speechRuns(act.frames, 150), odd: M.splitScript(oddScript, 'social'), presets: {} };
+Object.keys(M.PRESETS).forEach(pre => {
+  const pieces = M.splitScript(scriptText, pre);
+  script.presets[pre] = { pieces, timed: M.timeScript(pieces, act, pre), noSound: M.timeScript(pieces, null, pre, { startMs: 1000 }), window: M.timeScript(pieces, act, pre, { startMs: 30000, endMs: 120000 }) };
+});
+script.oddTimed = M.timeScript(script.odd, act, 'social');
+script.rolling = {};
+Object.keys(files).forEach(name => { const r = files[name].read; if (r && r.cues) script.rolling[name] = M.isRolling(r.cues); });
+script.unrolled = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'social');
+script.unrolledTv = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'tv');
+script.aligned = M.alignRuns([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]);
+
 process.stdout.write(JSON.stringify({
   version: M.VERSION,
   files,
@@ -321,5 +338,6 @@ process.stdout.write(JSON.stringify({
   wav: { sampleRate: w.sampleRate, channels: w.channels, bits: w.bits, length: w.samples.length, head: Array.from(w.samples.subarray(0, 64)) },
   speech: { frames: Array.from(act.frames).join(''), floor: act.floor, level: act.level, weak: act.weak, speechShare: act.speechShare, durationMs: act.durationMs, frameMs: act.frameMs },
   sync,
-  parts
+  parts,
+  script
 }));

@@ -227,6 +227,66 @@ def cmd_sync(args, out):
         failed += not save(doc, cues, fmt, path or target_for(doc, fmt, 'synced', always=True), args, out)
     return 1 if failed else 0
 
+# ------------------------------------------------------------ captions from a script
+
+
+def cmd_caption(args, out):
+    """A script or untimed transcript, cut into captions and timed to the talking in a film."""
+    try:
+        with open(args.script, 'rb') as fh:
+            raw = fh.read()
+    except OSError as e:
+        out(os.path.basename(args.script) + ' could not be opened (' + (e.strerror or str(e)).lower() + ').')
+        return 1
+    text = M.detect_encoding(raw)['text']
+    pieces = M.split_script(text, args.preset)
+    if not pieces:
+        out(os.path.basename(args.script) + ' has no words to make captions from.')
+        return 1
+    start = M.parse_time_input(args.start) if args.start else 0
+    end = M.parse_time_input(args.end) if args.end else None
+    if start is None or (args.end and end is None):
+        out('A --start or --end time was not understood. Try 0:45 or 1:02:30.')
+        return 2
+    act = None
+    if args.to:
+        try:
+            act, what, kind = reference_for(args.to, out)
+        except media.MediaError as e:
+            out(str(e))
+            return 1
+        if kind != 'sound':
+            out(os.path.basename(args.to) + ' is subtitles, not a film or recording; captions are timed to talking.')
+            return 2
+    res = M.time_script(pieces, act, args.preset, {'startMs': start, 'endMs': end})
+    lang = args.lang or M.guess_language(res['cues'], '')['code'] or 'en'
+    if res['fromSound']:
+        out(plural(len(res['cues']), 'caption') + ' cut from ' + os.path.basename(args.script) + ' and timed to the talking in '
+            + os.path.basename(args.to) + ' (about ' + js_num(res['rate']) + ' ms of talking a character). A first draft: play it through.')
+    else:
+        out(plural(len(res['cues']), 'caption') + ' cut from ' + os.path.basename(args.script) + ' and laid out at reading pace'
+            + (' (no talking was found in the sound).' if args.to else ' (give --to FILM to time them to the talking).'))
+    fmt = args.format or 'srt'
+    base = args.to or args.script
+    path = args.out or os.path.join(os.path.dirname(base), M.output_name(os.path.basename(base), fmt, {'lang': lang, 'tag': 'captions', 'videoName': os.path.basename(base)}))
+    doc = {'name': os.path.basename(path), 'path': path, 'format': 'srt', 'meta': {}, 'lang': {'code': lang}}
+    return 0 if save(doc, res['cues'], fmt, path, args, out) else 1
+
+
+def cmd_unroll(args, out):
+    """Rolling automatic captions turned into whole lines."""
+    docs, rejected = read_all(args.files, args, out)
+    failed = len(rejected)
+    for doc in docs:
+        if not M.is_rolling(doc['cues']):
+            out(doc['label'] + ': these captions do not roll (each one is new words), so there is nothing to unroll.')
+            continue
+        cues = M.unroll(doc['cues'], args.preset)
+        out(doc['label'] + ': ' + plural(len(doc['cues']), 'rolling caption') + ' became ' + plural(len(cues), 'whole line') + '.')
+        fmt = disk.output_format(doc, args.format)
+        failed += not save(doc, cues, fmt, target_for(doc, fmt, 'unrolled', args.out, always=not args.out), args, out)
+    return 1 if failed else 0
+
 # ------------------------------------------------------------ check and fix
 
 
@@ -400,6 +460,32 @@ def build_parser():
     q.add_argument('--force', action='store_true', help='replace the file named by --out if it is already there')
     reading(q)
     q.set_defaults(run=cmd_fps)
+
+    q = sub.add_parser('caption', help='cut a script into captions and time them to the talking in a film',
+                       description='Turn the words of a video (a script, or a transcript without times; one speaker\u2019s turn '
+                                   'a line, \u201cName: words\u201d for the speaker) into captions cut to a style, timed to where people '
+                                   'talk in the film or recording. Music and other steady sounds are skipped. A first draft to check by ear.')
+    q.add_argument('script', metavar='SCRIPT', help='a text file of the words (.txt, any common encoding)')
+    q.add_argument('--to', metavar='FILM_OR_SOUND', help='the film or recording to time them to (leave off to lay them out at reading pace)')
+    q.add_argument('--preset', choices=PRESETS, default='social', help='the caption style (default: social, short lines for phone video)')
+    q.add_argument('--start', metavar='TIME', help='where the talking starts, to skip an intro (e.g. 0:12)')
+    q.add_argument('--end', metavar='TIME', help='where the talking ends, to skip an outro')
+    q.add_argument('--lang', metavar='CODE', help='language code for the file name (default: worked out from the words)')
+    q.add_argument('--format', choices=FORMATS, metavar='FORMAT', help='save in this format (default: srt)')
+    q.add_argument('--out', metavar='FILE', help='where to save (default: named after the film, ending .captions.<lang>.srt)')
+    q.add_argument('--force', action='store_true', help='replace a file that is already there')
+    q.set_defaults(run=cmd_caption)
+
+    q = sub.add_parser('unroll', help='turn rolling automatic captions into whole lines',
+                       description='Automatic captions downloaded from video sites roll up: each caption repeats the line before '
+                                   'and adds a few words. This turns them into ordinary captions that each show once.')
+    q.add_argument('files', nargs='+', metavar='FILE', help='caption files (.vtt, .srt, .zip)')
+    q.add_argument('--preset', choices=PRESETS, default='streaming', help='line length to keep to (default: streaming)')
+    q.add_argument('--format', choices=FORMATS, metavar='FORMAT', help='save in this format (default: the file\u2019s own)')
+    q.add_argument('--out', metavar='DIR', help='save into this folder (default: next to each file, with .unrolled in the name)')
+    q.add_argument('--force', action='store_true', help='replace a file that is already there')
+    reading(q)
+    q.set_defaults(run=cmd_unroll)
 
     q = sub.add_parser('sync', help='line subtitles up with a film\u2019s sound or with another subtitle file',
                        description='Find how far out the subtitles are, and whether they were made for another frame rate, by '

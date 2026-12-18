@@ -294,6 +294,62 @@ test('subtitles made for another cut are lined up in parts', () => {
   }
 });
 
+test('a script is cut into captions that fit the style', () => {
+  const pieces = M.splitScript('Mara: We\u2019re closed. Twenty minutes ago, the tide was going out and nobody, not even the man who drives the ferry, could have stopped it.\r\nTomas: Oh.\n\nNo name on this one.', 'social');
+  assert.equal(pieces[0].speaker, 'Mara');
+  assert.ok(pieces.every(p => M.lineLengths(p.text).every(n => n <= 32) && p.text.split('\n').length <= 2));
+  assert.ok(pieces.some(p => p.speaker === 'Tomas' && p.text === 'Oh.'));
+  assert.equal(pieces[pieces.length - 1].speaker, '');
+  const groups = new Set(pieces.filter(p => p.speaker === 'Mara').map(p => p.group));
+  assert.ok(groups.size >= 2 && groups.size < pieces.length);
+  assert.deepEqual(M.splitScript('   \n\n  ', 'social'), []);
+});
+
+test('script captions are timed to the talking: the sample within half a second', () => {
+  const tl = M.sampleTimeline(7).lines.filter(l => l.who !== 'H'), names = { M: 'Mara', T: 'Tomas', R: 'Radio' };
+  const script = fs.readFileSync(path.join(SAMPLES, 'Low.Tide.2026.script.txt'), 'utf8');
+  assert.equal(script.trim().split('\n').length, tl.length);
+  for (const pre of ['streaming', 'social']) {
+    const pieces = M.splitScript(script, pre), r = M.timeScript(pieces, SOUND, pre);
+    assert.ok(r.fromSound);
+    let k = 0; const errs = [];
+    tl.forEach(l => { errs.push(Math.abs(r.cues[k].start - l.start)); k += M.splitScript(names[l.who] + ': ' + M.plain(l.en).replace(/\n/g, ' '), pre).length; });
+    errs.sort((a, b) => a - b);
+    assert.ok(errs[errs.length >> 1] <= 250, pre + ' median ' + errs[errs.length >> 1]);
+    assert.ok(errs.filter(e => e <= 500).length >= 34, pre + ' within half a second');
+    assert.ok(errs[errs.length - 1] <= 2000, pre + ' worst ' + errs[errs.length - 1]);
+    for (let i = 1; i < r.cues.length; i++) assert.ok(r.cues[i].start >= r.cues[i - 1].end, pre + ' overlap at ' + i);
+  }
+  // with no sound they are laid out at reading pace
+  const flat = M.timeScript(M.splitScript('One. Two.', 'social'), null, 'social', { startMs: 5000 });
+  assert.equal(flat.fromSound, false);
+  assert.equal(flat.cues[0].start, 5000);
+});
+
+test('steady sound such as music is not taken for talking when timing a script', () => {
+  const kept = M.speechRuns(SOUND.frames, 120, SOUND.energy), all = M.speechRuns(SOUND.frames, 120);
+  const music = all.filter(r => !kept.some(k => k.s === r.s));
+  assert.equal(music.length, 1);
+  assert.ok(music[0].s > 78000 && music[0].e < 92000, 'the music sting before the kettle scene');
+});
+
+test('rolling automatic captions become whole lines', () => {
+  const auto = read('awkward', 'auto-captions.youtube.vtt');
+  assert.ok(M.isRolling(auto.cues));
+  assert.ok(!M.isRolling(read('Low.Tide.2026.en.srt').cues));
+  const lines = M.unroll(auto.cues, 'social');
+  assert.deepEqual(lines.map(c => c.text), ['we are closed', 'the sign says the last ferry', 'goes at ten']);
+  assert.deepEqual(lines.map(c => c.start), [1040, 3280, 6110]);
+  for (let i = 1; i < lines.length; i++) assert.ok(lines[i].start > lines[i - 1].end);
+});
+
+test('drift is not claimed from a file shorter than a minute', () => {
+  const short = read('Low.Tide.2026.cs.srt').cues.slice(0, 8);
+  const r = M.findSync(short, SOUND);
+  assert.equal(r.a, 1);
+  assert.equal(r.tried.length, 1);
+});
+
 test('two lines heard by ear set offset and speed', () => {
   const tp = M.twoPoint({ was: 10000, now: 12000 }, { was: 110000, now: 116280 });
   assert.ok(Math.abs(tp.a - 1.0428) < 1e-4);

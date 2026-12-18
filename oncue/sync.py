@@ -339,7 +339,8 @@ def find_sync(cues, ref, opts=None):
     max_shift = opts.get('maxShiftMs') or 600000
     xs, cache = blocks(frames), {}
     ratios = [1.0]
-    if opts.get('ratios') is not False:
+    # drift can only be measured over a long enough stretch: at least a minute
+    if opts.get('ratios') is not False and spoken[-1]['end'] - spoken[0]['start'] >= 60000:
         ratios += [fps_ratio(p['from'], p['to']) for p in FPS_PAIRS]
     last_end_ms = 0
     for c in spoken:

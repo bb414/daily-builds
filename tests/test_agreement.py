@@ -425,6 +425,41 @@ class Agreement(unittest.TestCase):
                 with self.subTest(source=source, file=name):
                     self.check_sync(name, activity, js['sync'][name])
 
+    def test_captions_from_a_script(self):
+        """Script cutting, timing, speech runs, rolling captions: the same in both."""
+        with open(os.path.join(SAMPLES, 'Low.Tide.2026.wav'), 'rb') as fh:
+            w = M.read_wav(fh.read())
+        act = M.speech_activity(w['samples'], w['sampleRate'])
+        js = self.js['script']
+        names = {'M': 'Mara', 'T': 'Tomas', 'R': 'Radio'}
+        text = '\n'.join(names[l['who']] + ': ' + M.plain(l['en']).replace('\n', ' ') for l in M.sample_timeline(7)['lines'] if l['who'] != 'H')
+        odd = ('Welcome back\u2026 This is the bit where we talk for a very long time without stopping or using any punctuation at all '
+               'because that is how people speak in videos\r\n\r\nSAM: "Short." Yes!\r\nNo label here, just words; and a clause, then '
+               'another clause, and so on until the end of the line.\n\n\n   \nLast.')
+        self.same(M.speech_runs(act['frames'], 120, act['energy']), js['runs'], 'speech runs')
+        self.same(M.speech_runs(act['frames'], 150), js['runsPlain'], 'speech runs without loudness')
+        odd_pieces = M.split_script(odd, 'social')
+        self.same(odd_pieces, js['odd'], 'an awkward script')
+        self.same(M.time_script(odd_pieces, act, 'social'), js['oddTimed'], 'an awkward script timed')
+        for pre, expected in js['presets'].items():
+            with self.subTest(preset=pre):
+                pieces = M.split_script(text, pre)
+                got = {'pieces': pieces, 'timed': M.time_script(pieces, act, pre),
+                       'noSound': M.time_script(pieces, None, pre, {'startMs': 1000}),
+                       'window': M.time_script(pieces, act, pre, {'startMs': 30000, 'endMs': 120000})}
+                self.same(got, expected, pre + ' script')
+        rolling = {}
+        for name in js['rolling']:
+            with open(os.path.join(SAMPLES, name), 'rb') as fh:
+                doc = M.read_subtitle_bytes(fh.read(), os.path.basename(name))
+            rolling[name] = M.is_rolling(doc['cues'])
+        self.same(rolling, js['rolling'], 'rolling captions spotted')
+        with open(os.path.join(SAMPLES, 'awkward', 'auto-captions.youtube.vtt'), 'rb') as fh:
+            auto = M.read_subtitle_bytes(fh.read(), 'auto-captions.youtube.vtt')
+        self.same(M.unroll(auto['cues'], 'social'), js['unrolled'], 'unrolled')
+        self.same(M.unroll(auto['cues'], 'tv'), js['unrolledTv'], 'unrolled for television')
+        self.same(M.align_runs([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]), js['aligned'], 'alignment')
+
     def test_part_by_part_sync(self):
         """findSyncParts splits only the director's cut, at the same line and
         with the same shifts in both languages."""
