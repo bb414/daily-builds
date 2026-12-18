@@ -818,7 +818,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function decodeEntities(s) {
     return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, function (m, e) {
       if (e[0] === '#') { var n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m; }
-      var v = ENTITIES[e.toLowerCase()]; return v === undefined ? m : v;
+      var k = e.toLowerCase(); return Object.prototype.hasOwnProperty.call(ENTITIES, k) ? ENTITIES[k] : m;
     });
   }
   function escapeXml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -1239,7 +1239,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
           if (cur.base.italic) cur.parts.push('</i>');
           var txt = cur.parts.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/[ \t\r]+/g, ' ');
           if (cur.end === null) { note(warnings, 'no-end', 'paragraphs had no end time; they end where the next begins', 1); }
-          cues.push({ start: cur.start, end: cur.end, text: cleanLines(tidyTags(txt)), speaker: cur.speaker, pos: cur.pos, style: '' });
+          cues.push({ start: cur.start, end: cur.end, text: decodeEntities(cleanLines(tidyTags(txt))), speaker: cur.speaker, pos: cur.pos, style: '' });
           cur = null;
         }
         if (top.name === 'body') inBody = false;
@@ -1731,12 +1731,17 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     return text;
   }
 
+  // Language codes players understand at the end of a subtitle file's name
+  // (ISO 639-1 and the common ISO 639-2 forms), so "Mad.Max.srt" keeps "Max".
+  var LANG_CODES = ('en cs sk pl de fr es it pt ru uk hu ro hr sl sr bg el tr nl da no nb nn sv fi et lv lt zh ja ko ar he hi th vi id ms ca eu gl is ga cy mk sq bs fa ' +
+    'eng cze ces slo slk pol ger deu fre fra spa ita por rus ukr hun rum ron hrv slv srp bul gre ell tur dut nld dan nor swe fin est lav lit chi zho jpn kor ara heb hin tha vie ind may msa cat').split(' ');
+
   // Names that players pick up on their own: "Film.Name.cs.srt" next to
   // "Film.Name.mp4" is found by VLC, Plex, Jellyfin, Kodi and Infuse.
   function outputName(sourceName, format, opts) {
     opts = opts || {};
     var base = String(opts.videoName || sourceName || 'subtitles').replace(/\.[^.\/\\]{1,5}$/, '');
-    if (!opts.videoName) base = base.replace(/\.(?:[a-z]{2,3}(?:-[A-Za-z]{2,4})?)(?:\.(?:forced|sdh|hi|cc))?$/i, function (m) { return /^\.(?:the|and|for|com|net|org|mp4|mkv|avi)$/i.test(m) ? m : ''; });
+    if (!opts.videoName) base = base.replace(/\.([a-z]{2,3})(?:[-_][A-Za-z]{2,4})?(?:\.(?:forced|sdh|hi|cc))?$/i, function (m, code) { return LANG_CODES.indexOf(code.toLowerCase()) >= 0 ? '' : m; });
     var lang = opts.lang ? '.' + opts.lang : '';
     var tag = opts.tag ? '.' + opts.tag : '';
     var ext = OUTPUTS[format] ? OUTPUTS[format].ext : format;
@@ -2161,7 +2166,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var chosen = top.coarse, r = top.ratio, bestOff = top.off;
     var b = bestOff * FRAME_MS;
     var agreeAfter = top.agree, agreeBefore = agreement(frames, spoken, 1, 0);
-    var margin = chosen.score > 0 ? (chosen.score - chosen.second) / chosen.score : 0;
+    var margin = chosen.score > 0 && isFinite(chosen.second) ? (chosen.score - chosen.second) / chosen.score : 0;
     var confidence = margin > 0.12 && agreeAfter > 0.68 ? 'high' : (margin > 0.04 && agreeAfter > 0.6 ? 'medium' : 'low');
     if (ref.weak) confidence = 'low';
     return {
@@ -2425,7 +2430,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       if (at + 46 > bytes.length || dv.getUint32(at, true) !== 0x02014b50) return { ok: false, why: 'The zip file is damaged part way through its table of contents.' };
       var flags = dv.getUint16(at + 8, true), method = dv.getUint16(at + 10, true), csize = dv.getUint32(at + 20, true), usize = dv.getUint32(at + 24, true);
       var nl = dv.getUint16(at + 28, true), xl = dv.getUint16(at + 30, true), cl = dv.getUint16(at + 32, true), lo = dv.getUint32(at + 42, true);
-      var nb = bytes.subarray(at + 46, at + 46 + nl), name = (flags & 0x800) ? decodeUtf8(nb, 0) : decodeSingle(nb, 'windows-1252');
+      var nb = bytes.subarray(at + 46, at + 46 + nl), name = decodeUtf8(nb, 0);
+      if (name === null) name = decodeSingle(nb, 'windows-1252');
       at += 46 + nl + xl + cl;
       if (/\/$/.test(name) || /^__MACOSX\//.test(name) || /(^|\/)\._/.test(name)) continue;
       if (lo + 30 > bytes.length) { entries.push({ name: name, error: 'cut short' }); continue; }
@@ -2453,13 +2459,17 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var at = 12, fmt = null, data = null;
     while (at + 8 <= bytes.length) {
       var id = String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]), size = dv.getUint32(at + 4, true);
-      if (id === 'fmt ') fmt = { tag: dv.getUint16(at + 8, true), ch: dv.getUint16(at + 10, true), rate: dv.getUint32(at + 12, true), bits: dv.getUint16(at + 22, true) };
+      if (id === 'fmt ') {
+        fmt = { tag: dv.getUint16(at + 8, true), ch: dv.getUint16(at + 10, true), rate: dv.getUint32(at + 12, true), bits: dv.getUint16(at + 22, true) };
+        // WAVE_FORMAT_EXTENSIBLE keeps the real format code in its sub-format
+        if (fmt.tag === 0xFFFE && size >= 26 && at + 34 <= bytes.length) fmt.tag = dv.getUint16(at + 32, true);
+      }
       if (id === 'data') { data = { at: at + 8, size: Math.min(size, bytes.length - at - 8) }; break; }
       at += 8 + size + (size & 1);
     }
     if (!fmt || !data) return null;
     var bps = fmt.bits / 8, frame = bps * fmt.ch, n = Math.floor(data.size / frame), out = new Float64Array(n);
-    var isFloat = fmt.tag === 3 || (fmt.tag === 0xFFFE && fmt.bits === 32 && false);
+    var isFloat = fmt.tag === 3;
     for (var i = 0; i < n; i++) {
       var sum = 0;
       for (var c = 0; c < fmt.ch; c++) {
@@ -2972,7 +2982,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var n = linesNeedingLook(chk);
     var h = '<h3>Check</h3><div class="row"><label class="field">Judge it as<select class="select" id="presetPick">' + Object.keys(M.PRESETS).map(function (k) { return '<option value="' + k + '"' + (k === state.preset ? ' selected' : '') + '>' + esc(M.PRESETS[k].label) + '</option>'; }).join('') + '</select></label></div>';
     h += '<p class="note">' + esc(p.hint.charAt(0).toUpperCase() + p.hint.slice(1)) + '.</p>';
-    h += '<p class="result-line">' + (n ? '<b>' + plural(n, 'line') + '</b> of ' + f.cues.length + ' need a look.' : '<b>Every line reads well</b> at this pace.') + '</p>';
+    h += '<p class="result-line">' + (n ? '<b>' + plural(n, 'line') + '</b> of ' + f.cues.length + (n === 1 ? ' needs' : ' need') + ' a look.' : '<b>Every line reads well</b> at this pace.') + '</p>';
     h += '<div class="speed" id="speed" aria-label="Reading speed of every line"></div>';
     h += '<ul class="counts">' + kinds.filter(function (k) { return chk.counts[k]; }).map(function (k) { return '<li><button type="button" data-filter="' + k + '" aria-pressed="' + (state.filter === k) + '"><span>' + esc(M.PROBLEM_KINDS[k].label) + '</span><b>' + chk.counts[k] + '</b></button></li>'; }).join('') + '</ul>';
     var rows = chk.problems.filter(function (q) { return !state.filter || q.kind === state.filter; });

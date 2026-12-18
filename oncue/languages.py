@@ -15,12 +15,6 @@ ISO639_2 = {
     'mk': ('mac', 'mkd'), 'sq': ('alb', 'sqi'), 'bs': ('bos', 'bos'), 'vi': ('vie', 'vie'), 'th': ('tha', 'tha'),
     'id': ('ind', 'ind'), 'ms': ('may', 'msa'), 'fa': ('per', 'fas'), 'ta': ('tam', 'tam'), 'te': ('tel', 'tel'),
 }
-KNOWN = set(ISO639_2) | {code for pair in ISO639_2.values() for code in pair} | {'und', 'zxx', 'mul'}
-
-
-def is_language_code(word):
-    """True for a code such as 'en', 'cze' or 'pt-BR' (judged by its first part)."""
-    return word.split('-')[0].lower() in KNOWN
 
 
 def track_tag(code, container):

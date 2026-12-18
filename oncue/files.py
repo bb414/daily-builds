@@ -64,7 +64,9 @@ def read_zip(data):
         flags, method, csize, usize = u16(at + 8), u16(at + 10), u32(at + 20), u32(at + 24)
         nl, xl, cl, lo = u16(at + 28), u16(at + 30), u16(at + 32), u32(at + 42)
         raw_name = b[at + 46:at + 46 + nl]
-        name = decode_utf8(raw_name) if flags & 0x800 else decode_single(raw_name, 'windows-1252')
+        name = decode_utf8(raw_name)
+        if name is None:
+            name = decode_single(raw_name, 'windows-1252')
         at += 46 + nl + xl + cl
         tested = 'null' if name is None else name
         if _ZIP_FOLDER.search(tested) or _ZIP_MAC.search(tested) or _ZIP_FORK.search(tested):
@@ -116,13 +118,16 @@ def wav_header(read_at, size):
         return None
     at, fmt, data = 12, None, None
     while at + 8 <= size:
-        h = read_at(at, 24)
+        h = read_at(at, 34)
         chunk, length = h[0:4], struct.unpack_from('<I', h, 4)[0]
         if chunk == b'fmt ':
             if len(h) < 24:
                 raise ValueError('The WAV file stops part way through its header.')
             tag, ch, rate = struct.unpack_from('<HHI', h, 8)
             fmt = {'tag': tag, 'ch': ch, 'rate': rate, 'bits': struct.unpack_from('<H', h, 22)[0]}
+            # WAVE_FORMAT_EXTENSIBLE keeps the real format code in its sub-format
+            if tag == 0xFFFE and length >= 26 and len(h) >= 34:
+                fmt['tag'] = struct.unpack_from('<H', h, 32)[0]
         if chunk == b'data':
             data = {'at': at + 8, 'size': min(length, size - at - 8)}
             break

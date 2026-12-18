@@ -282,8 +282,11 @@ def write_subtitles(cues, fmt, opts=None, meta=None):
 
 
 _EXTENSION = js_regex(r'\.[^.\/\\]{1,5}$')
-_LANG_SUFFIX = js_regex(r'\.(?:[a-z]{2,3}(?:-[A-Za-z]{2,4})?)(?:\.(?:forced|sdh|hi|cc))?$', 'i')
-_NOT_LANG = js_regex(r'^\.(?:the|and|for|com|net|org|mp4|mkv|avi)$', 'i')
+_LANG_SUFFIX = js_regex(r'\.([a-z]{2,3})(?:[-_][A-Za-z]{2,4})?(?:\.(?:forced|sdh|hi|cc))?$', 'i')
+# Language codes players understand at the end of a subtitle file's name
+# (ISO 639-1 and the common ISO 639-2 forms), so "Mad.Max.srt" keeps "Max".
+LANG_CODES = ('en cs sk pl de fr es it pt ru uk hu ro hr sl sr bg el tr nl da no nb nn sv fi et lv lt zh ja ko ar he hi th vi id ms ca eu gl is ga cy mk sq bs fa '
+              'eng cze ces slo slk pol ger deu fre fra spa ita por rus ukr hun rum ron hrv slv srp bul gre ell tur dut nld dan nor swe fin est lav lit chi zho jpn kor ara heb hin tha vie ind may msa cat').split(' ')
 
 
 def output_name(source_name, fmt, opts=None):
@@ -292,7 +295,7 @@ def output_name(source_name, fmt, opts=None):
     opts = opts or {}
     base = _EXTENSION.sub('', str(opts.get('videoName') or source_name or 'subtitles'), count=1)
     if not opts.get('videoName'):
-        base = _LANG_SUFFIX.sub(lambda m: m[0] if _NOT_LANG.search(m[0]) else '', base, count=1)
+        base = _LANG_SUFFIX.sub(lambda m: '' if m[1].lower() in LANG_CODES else m[0], base, count=1)
     lang = '.' + opts['lang'] if opts.get('lang') else ''
     tag = '.' + opts['tag'] if opts.get('tag') else ''
     ext = OUTPUTS[fmt]['ext'] if fmt in OUTPUTS else fmt

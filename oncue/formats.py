@@ -129,10 +129,6 @@ FORMAT_NAMES = {
 ENTITIES = {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", 'nbsp': '\u00a0', 'lrm': '\u200e',
             'rlm': '\u200f', 'hellip': '\u2026', 'ndash': '\u2013', 'rsquo': '\u2019', 'lsquo': '\u2018',
             'ldquo': '\u201c', 'rdquo': '\u201d'}
-# The browser looks entity names up on a plain object, so "&constructor;"
-# finds the object's own constructor and writes out its source text. Kept
-# so both versions give the same text.
-_INHERITED = {'constructor': 'function Object() { [native code] }'}
 _ENTITY = js_regex(r'&(#x[0-9a-f]+|#\d+|[a-z]+);', 'gi')
 
 
@@ -143,7 +139,7 @@ def decode_entities(s):
             n = int(e[2:], 16) if e[1] in 'xX' else int(e[1:], 10)
             return chr(n) if 0 < n < 0x110000 else m[0]
         key = e.lower()
-        v = ENTITIES.get(key, _INHERITED.get(key))
+        v = ENTITIES.get(key)
         return m[0] if v is None else v
     return _ENTITY.sub(one, s)
 
@@ -879,7 +875,7 @@ def parse_ttml(text):
                 txt = _TT_SPACE_RUN.sub(' ', _TT_LINE_BREAK.sub('\n', ''.join(cur['parts'])))
                 if cur['end'] is None:
                     note(warnings, 'no-end', 'paragraphs had no end time; they end where the next begins', 1)
-                cues.append(_cue(cur['start'], cur['end'], clean_lines(tidy_tags(txt)), cur['speaker'], cur['pos']))
+                cues.append(_cue(cur['start'], cur['end'], decode_entities(clean_lines(tidy_tags(txt))), cur['speaker'], cur['pos']))
                 cur = None
             if top['name'] == 'body':
                 in_body = False

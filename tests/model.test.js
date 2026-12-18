@@ -1,4 +1,4 @@
-// Tests for the browser app's model, run in Node.js: node --test tests/
+// Tests for the browser app's model, run in Node.js: node --test tests/*.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -301,6 +301,25 @@ test('file names follow the film so players pick them up', () => {
   assert.equal(M.outputName('Low.Tide.2026.cs.srt', 'vtt', { lang: 'cs', videoName: 'Low Tide (2026).mp4' }), 'Low Tide (2026).cs.vtt');
   assert.equal(M.outputName('episode.srt', 'ass', {}), 'episode.ass');
   assert.equal(M.outputName('subs.en.forced.srt', 'srt', { lang: 'en' }), 'subs.en.srt');
+  assert.equal(M.outputName('Mad.Max.srt', 'srt', { lang: 'en' }), 'Mad.Max.en.srt');
+  assert.equal(M.outputName('Star.Wars.Episode.IV.pt-BR.srt', 'srt', { lang: 'pt' }), 'Star.Wars.Episode.IV.pt.srt');
+});
+
+test('fixes found by porting the model to Python stay fixed', () => {
+  assert.equal(M.parseTTML('<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="1s" end="2s">Tom &amp; Jerry</p></div></body></tt>').cues[0].text, 'Tom & Jerry');
+  assert.equal(M.parseSRT('1\n00:00:01,000 --> 00:00:02,000\n&constructor; &amp;\n').cues[0].text, '&constructor; &');
+  // a 32-bit float WAV in the extensible layout is read as float, not noise
+  const n = 8, buf = Buffer.alloc(68 + n * 4);
+  buf.write('RIFF', 0); buf.writeUInt32LE(60 + n * 4, 4); buf.write('WAVE', 8); buf.write('fmt ', 12); buf.writeUInt32LE(40, 16);
+  buf.writeUInt16LE(0xFFFE, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(8000, 24); buf.writeUInt32LE(32000, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(32, 34);
+  buf.writeUInt16LE(22, 36); buf.writeUInt16LE(32, 38); buf.writeUInt32LE(4, 40); buf.writeUInt16LE(3, 44); buf.write('data', 60); buf.writeUInt32LE(n * 4, 64);
+  for (let i = 0; i < n; i++) buf.writeFloatLE(i / 10, 68 + i * 4);
+  const w = M.readWav(new Uint8Array(buf));
+  assert.ok(Math.abs(w.samples[5] - 0.5) < 1e-6);
+  // too little sound to compare against: no claim of a clear match
+  const short = M.speechActivity(new Float64Array(8000 * 1.5).map((_, i) => (Math.floor(i / 2000) % 2) * Math.sin(i)), 8000);
+  const r = M.findSync([{ start: 0, end: 500, text: 'a' }, { start: 1000, end: 1400, text: 'b' }], short);
+  assert.notEqual(r.confidence, 'high');
 });
 
 test('a project file saves and reopens every file', () => {

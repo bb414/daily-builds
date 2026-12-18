@@ -387,7 +387,7 @@ def find_sync(cues, ref, opts=None):
     chosen, r = top['coarse'], top['ratio']
     b = top['off'] * FRAME_MS
     agree_after, agree_before = top['agree'], _agreement(frame_bits, n_frames, spoken, 1, 0)
-    margin = (chosen['score'] - chosen['second']) / chosen['score'] if chosen['score'] > 0 else 0
+    margin = (chosen['score'] - chosen['second']) / chosen['score'] if chosen['score'] > 0 and chosen['second'] != -INF else 0
     confidence = 'high' if margin > 0.12 and agree_after > 0.68 else ('medium' if margin > 0.04 and agree_after > 0.6 else 'low')
     if ref.get('weak'):
         confidence = 'low'

@@ -3,10 +3,8 @@ the way the app does, and writing results without overwriting anything that
 is already there unless asked to."""
 
 import os
-import re
 
 from . import model as M
-from .languages import is_language_code
 
 SUBTITLE_EXTENSIONS = ('.srt', '.vtt', '.ass', '.ssa', '.sub', '.sbv', '.ttml', '.dfxp', '.smi', '.sami', '.lrc', '.stl')
 # The output format for each input format, as the app's Save view picks it.
@@ -78,19 +76,12 @@ def _read_zip(data, path, opts):
     return docs, rejected
 
 
-_LANG_LIKE = re.compile(r'\.([a-z]{2,3}(?:-[a-z]{2,4})?)(?:\.(?:forced|sdh|hi|cc))?$', re.I)
 
 
 def name_for(source, fmt, lang='', tag=None):
-    """The model's output name, except that a last word which only looks like
-    a language code ("Mad.Max", "Episode.IV") is kept: the app's outputName
-    would drop it."""
-    base = os.path.splitext(os.path.basename(source))[0]
-    m = _LANG_LIKE.search(base)
-    opts = {'lang': lang, 'tag': tag}
-    if m and not is_language_code(m.group(1)):
-        opts['videoName'] = os.path.basename(source)
-    return M.output_name(os.path.basename(source), fmt, opts)
+    """The model's output name for a file on disk: the film's or source's
+    name, the language code and the new format's extension."""
+    return M.output_name(os.path.basename(source), fmt, {'lang': lang, 'tag': tag})
 
 
 def output_format(doc, wanted=None):

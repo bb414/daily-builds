@@ -215,11 +215,10 @@ class Readers(unittest.TestCase):
         self.assertEqual((tr['format'], len(tr['cues'])), ('transcript', 8))
         self.assertLessEqual(tr['cues'][0]['end'], tr['cues'][1]['start'])
 
-    def test_entities_in_timed_text_paragraphs_stay_as_written(self):
-        # The browser version leaves "&amp;" in paragraph text as it is; the
-        # port does the same so both give the same words.
+    def test_entities_in_timed_text_paragraphs_are_turned_into_characters(self):
         doc = M.parse_ttml('<tt><body><div><p begin="1s" end="2s">Tom &amp; Jerry</p></div></body></tt>')
-        self.assertEqual(doc['cues'][0]['text'], 'Tom &amp; Jerry')
+        self.assertEqual(doc['cues'][0]['text'], 'Tom & Jerry')
+        self.assertEqual(M.decode_entities('&constructor; &amp;'), '&constructor; &')
 
     def test_files_that_are_not_subtitles_are_refused_with_a_reason(self):
         self.assertIn('web page', read('awkward', 'not-really-subtitles.srt')['why'])
@@ -286,10 +285,9 @@ class Writers(unittest.TestCase):
         self.assertEqual(M.output_name('Low.Tide.2026.cs.srt', 'vtt', {'lang': 'cs', 'videoName': 'Low Tide (2026).mp4'}), 'Low Tide (2026).cs.vtt')
         self.assertEqual(M.output_name('episode.srt', 'ass', {}), 'episode.ass')
         self.assertEqual(M.output_name('subs.en.forced.srt', 'srt', {'lang': 'en'}), 'subs.en.srt')
-        # The browser takes any last word of two or three letters for a
-        # language code; the port does the same (see disk.name_for).
-        self.assertEqual(M.output_name('Mad.Max.srt', 'srt', {'lang': 'en'}), 'Mad.en.srt')
-        self.assertEqual(M.output_name('the.end.srt', 'srt', {}), 'the.srt')
+        self.assertEqual(M.output_name('Mad.Max.srt', 'srt', {'lang': 'en'}), 'Mad.Max.en.srt')
+        self.assertEqual(M.output_name('the.end.srt', 'srt', {}), 'the.end.srt')
+        self.assertEqual(M.output_name('Film.cze.srt', 'srt', {'lang': 'cs'}), 'Film.cs.srt')
 
 
 class ChecksAndFixes(unittest.TestCase):
