@@ -84,7 +84,11 @@ def find_files(folder):
     return films, subs
 
 
-_MADE_TAG = re.compile(r'^(.+?)(?:\.(?:synced|fixed|retimed|shifted|unrolled|converted|utf8)|-\d+)$', re.I)
+_TAGS = 'synced|fixed|retimed|shifted|unrolled|converted|utf8'
+_TAGGED = re.compile(r'^(.+)\.(?:' + _TAGS + r')$', re.I)
+# a number this tool adds to a taken name comes after a language code or a
+# tag ("film.en-2"), so "Paddington-2" is a film of its own
+_NUMBERED = re.compile(r'^(.+\.(?:[a-z]{2,3}(?:[-_][a-z]{2,4})?|' + _TAGS + r'))-\d+$', re.I)
 
 
 def made_here(path):
@@ -95,7 +99,7 @@ def made_here(path):
     folder, name = os.path.split(path)
     stem, ext = os.path.splitext(name)
     while True:
-        m = _MADE_TAG.match(stem)
+        m = _NUMBERED.match(stem) or _TAGGED.match(stem)
         if not m:
             return False
         stem = m[1]
@@ -196,14 +200,15 @@ def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, pres
                confidence=res['confidence'], before=percent(res['agreementBefore']),
                after=percent(M.agreement(activity['frames'], cues, 1, 0) if split else res['agreementAfter']))
     row['counts'] = M.check_cues(cues, preset, {'lang': code, 'mediaEnd': activity['durationMs']})['counts']
-    while target in taken:
-        target = re.sub(r'(\.[^.]+)$', r'-2\1', target)
-    taken.add(target)
     if res['confidence'] == 'low':
         if not anyway:
+            # nothing written, so the name stays free for a file that does match
             row.update(status='no clear match, so nothing was written: is it the right film? (--anyway saves the closest fit)', failed=True)
             return
         row['status'] = 'low confidence: check it by ear'
+    while target in taken:
+        target = re.sub(r'(\.[^.]+)$', r'-2\1', target)
+    taken.add(target)
     if os.path.exists(target) and disk.same_file(target, sub) and not force:
         # already named for its film: the original stays, the synced copy sits beside it
         target = disk.tagged(target, 'synced')

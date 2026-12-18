@@ -90,9 +90,10 @@ def output_format(doc, wanted=None):
 
 
 # formats that read speaker names from a field of their own (voice tags, the
-# Name field, an agent, a column); saved to a format with no such field
-# (KEEPS_SPEAKERS has one), the names go into the words, as in the app
-SPEAKER_FORMATS = ('vtt', 'ass', 'ssa', 'ttml', 'csv', 'transcript')
+# Name field, a column); saved to a format with no such field (KEEPS_SPEAKERS
+# has one), the names go into the words, as in the app. Timed Text agents are
+# identifiers rather than names, so they are left out.
+SPEAKER_FORMATS = ('vtt', 'ass', 'ssa', 'csv', 'transcript')
 KEEPS_SPEAKERS = ('vtt', 'ass', 'csv')
 
 

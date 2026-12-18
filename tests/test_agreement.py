@@ -462,7 +462,7 @@ class Agreement(unittest.TestCase):
         self.same(M.unroll(auto['cues'], 'social'), js['unrolled'], 'unrolled')
         self.same(M.unroll(auto['cues'], 'tv'), js['unrolledTv'], 'unrolled for television')
         self.same(M.split_script('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\n'
-                                 'Tom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no\nSpeaker 2: Yes.\nZoe\u0308: Decomposed.\nnote 3: lower', 'streaming'), js['accents'], 'speakers with accents')
+                                 'Tom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no\nSpeaker 2: Yes.\nZoe\u0308: Decomposed.\nnote 3: lower\nGuard 1: Halt.\nStep 2: Open it.\nOld Man 2: Hm.', 'streaming'), js['accents'], 'speakers with accents')
         flat_frames = [1 if 100 <= k < 2900 else 0 for k in range(3000)]
         flat_energy = [-20 - (12 if k % 25 >= 20 else 0) - (k % 7) * 0.5 for k in range(3000)]
         few_frames = [1 if 200 <= k < 300 or 500 <= k < 600 else 0 for k in range(3000)]

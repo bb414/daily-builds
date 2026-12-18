@@ -3166,16 +3166,16 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 
   // "Name: words", where the name starts with a capital, is up to four words
   // and 25 characters, and has only letters (of any alphabet, so "Zoë" and
-  // "Jiří" count), spaces, full stops, apostrophes and hyphens, or "Speaker 2".
-  var RX_NUMBERED = /^(speaker|person|voice|participant|guest|caller|interviewer|host|student|narrator|man|woman|child)$/i;
+  // "Jiří" count), spaces, full stops, apostrophes and hyphens, or "Guard 2".
+  var RX_NOT_A_SPEAKER = /^(step|part|chapter|section|page|scene|act|line|item|number|no|question|q|figure|table|track|episode|season|verse|rule|point|option|level|day|week|room|task|exercise|lesson|unit|round|stage|phase|slide|note|tip|example)$/i;
   function speakerLabel(line) {
     var m = /^([^:\n]+):\s+([\s\S]*)$/.exec(line);
     if (!m) return null;
     var name = m[1].normalize('NFC'), chars = Array.from(name), words = name.trim().split(/ +/);
     var capital = function (w) { var c = Array.from(w)[0]; return c.toUpperCase() === c && c.toLowerCase() !== c; };
     if (!name.trim() || chars.length > 25 || words.length > 4 || !capital(words[0])) return null;
-    // "Speaker 2", as transcripts number unnamed voices (not "Step 2")
-    var numbered = words.length === 2 && /^[0-9]+$/.test(words[1]) && RX_NUMBERED.test(words[0]);
+    // "Speaker 2" or "Guard 1", as scripts number unnamed voices (not "Step 2")
+    var numbered = words.length > 1 && /^[0-9]+$/.test(words[words.length - 1]) && words.slice(0, -1).every(capital) && !(words.length === 2 && RX_NOT_A_SPEAKER.test(words[0]));
     var letters = Array.from(numbered ? words.slice(0, -1).join(' ') : name);
     if (!letters.every(function (ch) { return ch.toLowerCase() !== ch.toUpperCase() || /[ .'\u2019\u0300-\u036f-]/.test(ch); })) return null;
     return { name: name, rest: m[2] };
@@ -3940,7 +3940,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var o = f.original, c = f.cues;
     if (!o.length || !c.length) return 'its lines are where they were';
     var d1 = c[0].start - o[0].start, d2 = c[c.length - 1].start - o[o.length - 1].start;
-    var w = function (d) { return Math.abs(d) < 60 ? 'where it came' : span(Math.abs(d)) + (d < 0 ? ' earlier' : ' later') + ' than it came'; };
+    var w = function (d) { return Math.abs(d) < 60 ? 'at its original time' : span(Math.abs(d)) + (d < 0 ? ' earlier' : ' later') + ' than it came'; };
     return Math.abs(d1 - d2) < 60 ? 'every line now starts ' + w(d1) : 'its first line now starts ' + w(d1) + ', and its last ' + w(d2);
   }
 
@@ -4098,7 +4098,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     } else if (f.weakMatch) {
       var wm = f.weakMatch;
       h += '<h3>Sync</h3><p class="result-line"><b>No clear match</b> between these lines and the talking in ' + esc(wm.sourceName) + ', so nothing was moved.</p>';
-      h += '<p>The closest fit would move them: ' + esc(M.describeSync(wm, f.cues)) + ' Only ' + Math.round(wm.agreementAfter * 100) + '% of the time would words and talking agree. Is this the right film? If it is, play a line and use two lines you can hear, below, or apply the closest fit and check it by ear.</p>';
+      var fitText = M.describeSync(wm, f.cues);
+      h += '<p>The closest fit would move them: ' + esc(fitText.charAt(0).toLowerCase() + fitText.slice(1)) + ' Only ' + Math.round(wm.agreementAfter * 100) + '% of the time would words and talking agree. Is this the right film? If it is, play a line and use two lines you can hear, below, or apply the closest fit and check it by ear.</p>';
       h += '<div class="row"><button class="btn" type="button" data-act="apply-weak">Apply the closest fit anyway</button></div>';
     } else {
       h += '<h3>Sync</h3>';
@@ -4363,7 +4364,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     }
     if (!c && act !== 'undo') return;
     if (act === 'ed-apply') { if (state.editCommit) state.editCommit(); return; }
-    if (act === 'ed-start-now') { pushHistory(f, 'moving the start of line ' + (i + 1)); c.start = Math.min(t, c.end - 1); }
+    if (act === 'ed-start-now') { pushHistory(f, 'moving the start of line ' + (i + 1)); if (t >= c.end) c.end = t + Math.max(c.end - c.start, M.PRESETS[state.preset].minDur); c.start = t; }
     else if (act === 'ed-end-now') { pushHistory(f, 'moving the end of line ' + (i + 1)); c.end = Math.max(t, c.start + 1); }
     else if (act === 'ed-split') {
       var parts = M.splitCue({ start: c.start, end: c.end, text: M.plain(c.text), speaker: c.speaker, pos: c.pos, style: c.style }, M.PRESETS[state.preset].minGap);
@@ -4486,7 +4487,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   // speaker names read from a field of their own (WebVTT voice tags, the ASS
   // Name field, a column) go into the words when saving to a format with no
   // such field, as the command line does, unless you said otherwise
-  function speakersOn(f, fmt) { return f.outSpeakers !== undefined ? f.outSpeakers : ['vtt', 'ass', 'ssa', 'ttml', 'csv', 'transcript'].indexOf(f.format) >= 0 && ['vtt', 'ass', 'csv'].indexOf(fmt) < 0; }
+  function speakersOn(f, fmt) { return f.outSpeakers !== undefined ? f.outSpeakers : ['vtt', 'ass', 'ssa', 'csv', 'transcript'].indexOf(f.format) >= 0 && ['vtt', 'ass', 'csv'].indexOf(fmt) < 0; }
   function currentOut(f) {
     var fmtEl = document.querySelector('input[name="outFmt"]:checked');
     return {

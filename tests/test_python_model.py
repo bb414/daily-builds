@@ -738,6 +738,20 @@ class CommandLine(unittest.TestCase):
             for attempt in range(2):
                 run('season', tmp)
             self.assertEqual(sorted(os.listdir(tmp)), after_first)
+            # a file that does not match leaves the episode's name to one that does
+            os.remove(os.path.join(tmp, 'Show.S01E01.en-2.srt'))
+            os.remove(os.path.join(tmp, 'Show.S01E01.en.srt'))
+            shutil.copy(os.path.join(SAMPLES, 'awkward', 'low-tide.styled.ass'), os.path.join(tmp, 'one.S01E01.en.ass'))
+            os.remove(os.path.join(tmp, 'one.S01E01.en.srt'))
+            code, out = run('season', tmp)
+            self.assertIn('no clear match', out)
+            self.assertIn('Show.S01E01.en.srt', os.listdir(tmp))
+            self.assertNotIn('Show.S01E01.en-2.srt', os.listdir(tmp))
+            # a sequel is a film of its own, not an earlier run's copy
+            for name in ('Paddington.srt', 'Paddington-2.srt'):
+                open(os.path.join(tmp, name), 'w').close()
+            self.assertFalse(folders.made_here(os.path.join(tmp, 'Paddington-2.srt')))
+            shutil.copy(os.path.join(tmp, 'two.S01E01.en.srt'), os.path.join(tmp, 'one.S01E01.en.srt'))
             # a download that only has "synced" in its name is still used
             os.remove(os.path.join(tmp, 'two.S01E01.en.srt'))
             os.rename(os.path.join(tmp, 'one.S01E01.en.srt'), os.path.join(tmp, 'one.S01E01.en.synced.srt'))

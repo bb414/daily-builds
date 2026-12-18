@@ -328,7 +328,7 @@ script.rolling = {};
 Object.keys(files).forEach(name => { const r = files[name].read; if (r && r.cues) script.rolling[name] = M.isRolling(r.cues); });
 script.unrolled = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'social');
 script.unrolledTv = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'tv');
-script.accents = M.splitScript('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\nTom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no\nSpeaker 2: Yes.\nZoe\u0308: Decomposed.\nnote 3: lower', 'streaming');
+script.accents = M.splitScript('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\nTom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no\nSpeaker 2: Yes.\nZoe\u0308: Decomposed.\nnote 3: lower\nGuard 1: Halt.\nStep 2: Open it.\nOld Man 2: Hm.', 'streaming');
 // talking that hardly pauses (one long run) and talking in two short runs
 const flatFrames = [], flatEnergy = [];
 for (let k = 0; k < 3000; k++) { flatFrames.push(k >= 100 && k < 2900 ? 1 : 0); flatEnergy.push(-20 - (k % 25 >= 20 ? 12 : 0) - (k % 7) * 0.5); }

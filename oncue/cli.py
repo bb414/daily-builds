@@ -482,8 +482,8 @@ def build_parser():
 
     def writing(q):
         q.add_argument('--no-speakers', action='store_true',
-                       help='leave speaker names out of the words; by default, names from WebVTT voice tags or the ASS Name field '
-                            'are written as "Name: words" when saving to a format with no place of its own for them')
+                       help='leave speaker names out of the words; by default, names read from a field of their own (WebVTT voice tags, '
+                            'the ASS Name field, a spreadsheet column) are written as "Name: words" when saving to a format with no such field')
 
     q = sub.add_parser('info', help='what was read from each file: format, letters, language, lines and oddities',
                        description='Show what was read from each subtitle file: its format, how its letters were encoded and why '

@@ -20,7 +20,7 @@ _SPACES = js_regex(r'\s+')
 _LABEL = js_regex(r'^([^:\n]+):\s+([\s\S]*)$')
 _LABEL_MARK = js_regex(r'[ .\'\u2019\u0300-\u036f-]')
 _DIGITS = js_regex(r'^[0-9]+$')
-_NUMBERED = js_regex(r'^(speaker|person|voice|participant|guest|caller|interviewer|host|student|narrator|man|woman|child)$', 'i')
+_NOT_A_SPEAKER = js_regex(r'^(step|part|chapter|section|page|scene|act|line|item|number|no|question|q|figure|table|track|episode|season|verse|rule|point|option|level|day|week|room|task|exercise|lesson|unit|round|stage|phase|slide|note|tip|example)$', 'i')
 _NAME_WORDS = js_regex(r' +')
 _SENTENCE = js_regex(r'[^.!?\u2026]+(?:[.!?\u2026]+["\'\u201d\u2019)]*|$)\s*')
 _CLAUSE_END = js_regex(r'[,;:\u2013]$')
@@ -79,7 +79,7 @@ def split_script(text, preset):
 def speaker_label(line):
     """"Name: words", where the name starts with a capital, is up to four
     words and 25 characters, and has only letters (of any alphabet, so "Zoë"
-    and "Jiří" count), spaces, full stops, apostrophes and hyphens, or "Speaker 2"."""
+    and "Jiří" count), spaces, full stops, apostrophes and hyphens, or "Guard 2"."""
     m = _LABEL.match(line)
     if not m:
         return None
@@ -90,8 +90,9 @@ def speaker_label(line):
         return w[0].upper() == w[0] and w[0].lower() != w[0]
     if not js_trim(name) or len(name) > 25 or len(words) > 4 or not capital(words[0]):
         return None
-    # "Speaker 2", as transcripts number unnamed voices (not "Step 2")
-    numbered = len(words) == 2 and _DIGITS.search(words[1]) and _NUMBERED.search(words[0])
+    # "Speaker 2" or "Guard 1", as scripts number unnamed voices (not "Step 2")
+    numbered = (len(words) > 1 and _DIGITS.search(words[-1]) and all(capital(w) for w in words[:-1])
+                and not (len(words) == 2 and _NOT_A_SPEAKER.search(words[0])))
     letters = ' '.join(words[:-1]) if numbered else name
     if not all(ch.lower() != ch.upper() or _LABEL_MARK.search(ch) for ch in letters):
         return None
