@@ -2654,6 +2654,413 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     return { ok: true, files: files, settings: j.settings || {} };
   }
 
+
+  // ------------------------------------------------------------ long films, a piece at a time
+
+  // The speech finder fed in pieces: exactly the numbers of speechActivity()
+  // on the whole recording, keeping one number per 10 ms frame, so the sound
+  // of a two-hour film never has to sit in memory.
+  function createSpeechMeter(sampleRate) {
+    var fl = rnd(sampleRate * FRAME_MS / 1000), hp = biquad('highpass', 250, sampleRate, Math.SQRT1_2);
+    var lp = sampleRate / 2 > 3400 ? biquad('lowpass', 3000, sampleRate, Math.SQRT1_2) : null;
+    var x1 = 0, x2 = 0, y1 = 0, y2 = 0, u1 = 0, u2 = 0, w1 = 0, w2 = 0, acc = 0, count = 0, energy = [];
+    return {
+      push: function (samples) {
+        for (var i = 0; i < samples.length; i++) {
+          var x0 = samples[i], y0 = hp[0] * x0 + hp[1] * x1 + hp[2] * x2 - hp[3] * y1 - hp[4] * y2;
+          x2 = x1; x1 = x0; y2 = y1; y1 = y0;
+          var v = y0;
+          if (lp) { v = lp[0] * y0 + lp[1] * u1 + lp[2] * u2 - lp[3] * w1 - lp[4] * w2; u2 = u1; u1 = y0; w2 = w1; w1 = v; }
+          acc += v * v; count++;
+          if (count === fl) { energy.push(10 * Math.log10(acc / fl + 1e-10)); acc = 0; count = 0; }
+        }
+      },
+      frames: function () { return energy.length; },
+      result: function () { return activityFromEnergy(Float64Array.from(energy)); }
+    };
+  }
+
+  function activityFromEnergy(energy) {
+    var nf = energy.length, sorted = Array.prototype.slice.call(energy).sort(function (a, b) { return a - b; });
+    var floor = nf ? sorted[Math.floor(0.1 * (nf - 1))] : -100, level = nf ? sorted[Math.floor(0.95 * (nf - 1))] : -100;
+    var on = floor + 0.45 * (level - floor), off = on - 3, frames = new Uint8Array(nf), state = 0;
+    for (var g = 0; g < nf; g++) { if (state) { if (energy[g] < off) state = 0; } else if (energy[g] > on) state = 1; frames[g] = state; }
+    fillGaps(frames, 20); dropShort(frames, 8);
+    var speech = 0; for (var h = 0; h < nf; h++) speech += frames[h];
+    return { frames: frames, energy: energy, floor: floor, level: level, frameMs: FRAME_MS, durationMs: nf * FRAME_MS, weak: level - floor < 6, speechShare: nf ? speech / nf : 0 };
+  }
+
+  // downsampleTo8k() fed in pieces: the same numbers, a chunk at a time.
+  function createDownsampler(rate) {
+    var ratio = rate / 8000, buf = [], offset = 0, index = 0;
+    return function push(samples, last) {
+      for (var i = 0; i < samples.length; i++) buf.push(samples[i]);
+      var out = [];
+      for (;;) {
+        var a = Math.floor(index * ratio), b = Math.max(a + 1, Math.floor((index + 1) * ratio));
+        if (b - offset > buf.length) break;
+        var s = 0; for (var j = a; j < b; j++) s += buf[j - offset];
+        out.push(s / (b - a)); index++;
+        var drop = Math.floor(index * ratio) - offset;
+        if (drop > 4096) { buf.splice(0, drop); offset += drop; }
+      }
+      if (last) buf = [];
+      return out;
+    };
+  }
+
+  // Codecs by the names film files use, with what to say when a browser
+  // cannot decode them.
+  var CODEC_NAMES = {
+    'ac-3': 'Dolby Digital (AC-3)', 'ec-3': 'Dolby Digital Plus (E-AC-3)', 'A_AC3': 'Dolby Digital (AC-3)', 'A_EAC3': 'Dolby Digital Plus (E-AC-3)',
+    'dtsc': 'DTS', 'dtsh': 'DTS-HD', 'dtsl': 'DTS-HD Master Audio', 'dtse': 'DTS Express', 'A_DTS': 'DTS', 'A_TRUEHD': 'Dolby TrueHD', 'mlpa': 'Dolby TrueHD',
+    'alac': 'Apple Lossless', 'A_ALAC': 'Apple Lossless', 'samr': 'AMR (a phone voice recording)', 'sawb': 'AMR wideband', 'A_MS/ACM': 'Windows audio (ACM)',
+    'A_REAL/COOK': 'RealAudio', 'A_WAVPACK4': 'WavPack', 'A_TTA1': 'True Audio'
+  };
+
+  function u32(b, o) { return ((b[o] << 24) >>> 0) + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3]; }
+  function u64(b, o) { return u32(b, o) * 4294967296 + u32(b, o + 4); }
+  function u16(b, o) { return (b[o] << 8) | b[o + 1]; }
+  function fourcc(b, o) { return String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]); }
+
+  function sniffContainer(head) {
+    if (head.length >= 8 && fourcc(head, 4) === 'ftyp') return 'mp4';
+    if (head.length >= 8 && (fourcc(head, 4) === 'moov' || fourcc(head, 4) === 'mdat' || fourcc(head, 4) === 'wide' || fourcc(head, 4) === 'free')) return 'mp4';
+    if (head.length >= 4 && head[0] === 0x1A && head[1] === 0x45 && head[2] === 0xDF && head[3] === 0xA3) return 'mkv';
+    return '';
+  }
+
+  // Boxes inside a block of bytes already read.
+  function mp4Boxes(b, start, end) {
+    var out = [], p = start;
+    while (p + 8 <= end) {
+      var size = u32(b, p), type = fourcc(b, p + 4), hdr = 8;
+      if (size === 1) { size = u64(b, p + 8); hdr = 16; } else if (size === 0) size = end - p;
+      if (size < hdr || p + size > end) break;
+      out.push({ type: type, start: p + hdr, end: p + size });
+      p += size;
+    }
+    return out;
+  }
+  function mp4Find(b, box, path) {
+    var cur = box;
+    for (var i = 0; i < path.length; i++) {
+      var kids = mp4Boxes(b, cur.start, cur.end), next = null;
+      for (var k = 0; k < kids.length; k++) if (kids[k].type === path[i]) { next = kids[k]; break; }
+      if (!next) return null;
+      cur = next;
+    }
+    return cur;
+  }
+  function descLen(b, p) { var len = 0, n = 0; for (;;) { var c = b[p + n]; len = (len << 7) | (c & 0x7F); n++; if (!(c & 0x80) || n === 4) break; } return { len: len, n: n }; }
+
+  // The codec of an MP4 sound track from its sample entry.
+  function mp4SampleEntry(b, stsd) {
+    var e = { start: stsd.start + 8 }, size = u32(b, e.start), type = fourcc(b, e.start + 4), p = e.start + 8;
+    var version = u16(b, p + 8), channels = u16(b, p + 16), bits = u16(b, p + 18), rate = u32(b, p + 24) / 65536;
+    var kidsAt = p + 28 + (version === 1 ? 16 : (version === 2 ? 36 : 0));
+    if (version === 2) { var dv = new DataView(b.buffer, b.byteOffset + p + 32, 8); rate = dv.getFloat64(0); channels = u32(b, p + 40); bits = u32(b, p + 48); }
+    var info = { type: type, channels: channels, sampleRate: rate, bits: bits, codec: '', description: null, pcm: null };
+    var kids = mp4Boxes(b, kidsAt, e.start + size);
+    var wave = kids.filter(function (k) { return k.type === 'wave'; })[0];
+    if (wave) kids = kids.concat(mp4Boxes(b, wave.start, wave.end));
+    var esds = kids.filter(function (k) { return k.type === 'esds'; })[0];
+    if (type === 'mp4a' && esds) {
+      var q = esds.start + 4;
+      if (b[q] === 0x03) { var d = descLen(b, q + 1); q += 1 + d.n; var fl = b[q + 2]; q += 3; if (fl & 0x80) q += 2; if (fl & 0x40) q += 1 + b[q]; if (fl & 0x20) q += 2; }
+      if (b[q] === 0x04) {
+        var d4 = descLen(b, q + 1), oti = b[q + 1 + d4.n]; q += 1 + d4.n + 13;
+        if (oti === 0x40 || oti === 0x66 || oti === 0x67 || oti === 0x68) {
+          if (b[q] === 0x05) { var d5 = descLen(b, q + 1); info.description = b.slice(q + 1 + d5.n, q + 1 + d5.n + d5.len); }
+          var aot = info.description ? info.description[0] >> 3 : 2;
+          if (aot === 31 && info.description) aot = 32 + (((info.description[0] & 7) << 3) | (info.description[1] >> 5));
+          info.codec = 'mp4a.40.' + aot;
+        } else if (oti === 0x69 || oti === 0x6B) info.codec = 'mp3';
+        else info.codecName = 'an unusual MPEG-4 sound type (' + oti + ')';
+      }
+    } else if (type === 'Opus') {
+      var dops = kids.filter(function (k) { return k.type === 'dOps'; })[0];
+      if (dops) {
+        var o = dops.start, head = [0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, b[o + 1], b[o + 2 + 1], b[o + 2], b[o + 7], b[o + 6], b[o + 5], b[o + 4], b[o + 9], b[o + 8], b[o + 10]];
+        for (var m = o + 11; m < dops.end; m++) head.push(b[m]);
+        info.description = new Uint8Array(head); info.codec = 'opus'; info.sampleRate = 48000;
+      }
+    } else if (type === 'fLaC') {
+      var dfla = kids.filter(function (k) { return k.type === 'dfLa'; })[0];
+      if (dfla) { var fb = [0x66, 0x4C, 0x61, 0x43]; for (var f = dfla.start + 4; f < dfla.end; f++) fb.push(b[f]); info.description = new Uint8Array(fb); info.codec = 'flac'; }
+    } else if (type === '.mp3' || type === 'mp3 ') info.codec = 'mp3';
+    else if (type === 'sowt' || type === 'twos' || type === 'lpcm' || type === 'in24' || type === 'in32' || type === 'fl32' || type === 'raw ' || type === 'ipcm' || type === 'fpcm') {
+      var big = type === 'twos' || type === 'in24' || type === 'in32' || type === 'fl32';
+      if (type === 'lpcm' && version === 2) { var flags = u32(b, p + 52); big = !!(flags & 2); info.pcm = { bits: bits, float: !!(flags & 1), big: big }; }
+      else info.pcm = { bits: type === 'in24' ? 24 : (type === 'in32' || type === 'fl32' ? 32 : (type === 'raw ' ? 8 : (bits || 16))), float: type === 'fl32', big: big, unsigned: type === 'raw ' };
+      info.codec = 'pcm';
+    }
+    if (!info.codec) info.codecName = info.codecName || CODEC_NAMES[type] || ('\u201c' + type.trim() + '\u201d sound');
+    return info;
+  }
+
+  // An MP4, MOV or M4A file's sound track: codec, and where every piece of
+  // compressed sound sits in the file with its time. read(offset, length)
+  // returns a promise of bytes, so a film of any size is read by the slice.
+  async function mp4Audio(read, size) {
+    var pos = 0, tops = [];
+    while (pos + 8 <= size) {
+      var h = await read(pos, 16), s = u32(h, 0), type = fourcc(h, 4), hdr = 8;
+      if (s === 1) { s = u64(h, 8); hdr = 16; } else if (s === 0) s = size - pos;
+      if (s < 8 || !/^[\x20-\x7e]{4}$/.test(type)) break;
+      tops.push({ type: type, at: pos, hdr: hdr, size: s });
+      pos += s;
+    }
+    return Promise.resolve().then(function () {
+      var moov = tops.filter(function (t) { return t.type === 'moov'; })[0];
+      if (!moov) return { ok: false, why: tops.some(function (t) { return t.type === 'mdat'; }) ? 'This video has no index (its \u201cmoov\u201d part is missing), which happens when a recording stops before it finishes saving. A repair tool such as untrunc, or the Python version with ffmpeg, may rescue the sound.' : 'This does not look like a complete MP4 or MOV file.' };
+      if (moov.at + moov.size > size) return { ok: false, why: 'This video is cut short: its index runs past the end of the file.' };
+      return read(moov.at, moov.size).then(function (b) {
+        var root = { start: moov.hdr, end: moov.size }, mvhd = mp4Find(b, root, ['mvhd']), movieScale = mvhd ? u32(b, mvhd.start + (b[mvhd.start] === 1 ? 20 : 12)) : 1000;
+        var traks = mp4Boxes(b, root.start, root.end).filter(function (k) { return k.type === 'trak'; }), track = null;
+        traks.forEach(function (t) {
+          if (track) return;
+          var hdlr = mp4Find(b, t, ['mdia', 'hdlr']);
+          if (hdlr && fourcc(b, hdlr.start + 8) === 'soun') track = t;
+        });
+        if (!track) return { ok: false, why: 'This video has no sound track to listen to.' };
+        var tkhd = mp4Find(b, track, ['tkhd']), trackId = tkhd ? u32(b, tkhd.start + (b[tkhd.start] === 1 ? 20 : 12)) : 1;
+        var mdhd = mp4Find(b, track, ['mdia', 'mdhd']), scale = u32(b, mdhd.start + (b[mdhd.start] === 1 ? 20 : 12));
+        var stbl = mp4Find(b, track, ['mdia', 'minf', 'stbl']), stsd = mp4Find(b, stbl, ['stsd']);
+        var info = mp4SampleEntry(b, stsd);
+        // where the sound starts: an empty edit delays it, a media time skips encoder priming
+        var startMs = 0, elst = mp4Find(b, track, ['edts', 'elst']);
+        if (elst) {
+          var v1 = b[elst.start] === 1, n = u32(b, elst.start + 4), q = elst.start + 8;
+          for (var k = 0; k < n; k++) {
+            var dur = v1 ? u64(b, q) : u32(b, q), mt = v1 ? u64(b, q + 8) : u32(b, q + 4);
+            if (!v1 && mt === 0xFFFFFFFF) mt = -1;
+            if (v1 && mt >= 18446744073709550000) mt = -1;
+            if (mt === -1) startMs += dur / movieScale * 1000; else { startMs -= mt / scale * 1000; break; }
+            q += v1 ? 20 : 12;
+          }
+        }
+        var samples = [];
+        var stsz = mp4Find(b, stbl, ['stsz']), stco = mp4Find(b, stbl, ['stco']) || mp4Find(b, stbl, ['co64']), stsc = mp4Find(b, stbl, ['stsc']), stts = mp4Find(b, stbl, ['stts']);
+        if (stsz && stco && stsc && stts) {
+          var fixed = u32(b, stsz.start + 4), count = u32(b, stsz.start + 8), sizes = [];
+          for (var i = 0; i < count; i++) sizes.push(fixed || u32(b, stsz.start + 12 + i * 4));
+          var c64 = fourcc(b, stco.start - 4) === 'co64', nChunks = u32(b, stco.start + 4), offs = [];
+          for (i = 0; i < nChunks; i++) offs.push(c64 ? u64(b, stco.start + 8 + i * 8) : u32(b, stco.start + 8 + i * 4));
+          var nsc = u32(b, stsc.start + 4), runs = [];
+          for (i = 0; i < nsc; i++) runs.push([u32(b, stsc.start + 8 + i * 12), u32(b, stsc.start + 12 + i * 12)]);
+          var si = 0;
+          for (var ch = 0; ch < nChunks && si < count; ch++) {
+            var per = 0; for (var r2 = 0; r2 < runs.length; r2++) if (runs[r2][0] <= ch + 1) per = runs[r2][1];
+            var off = offs[ch];
+            for (var j = 0; j < per && si < count; j++) { samples.push({ offset: off, size: sizes[si] }); off += sizes[si]; si++; }
+          }
+          var ns = u32(b, stts.start + 4), t = 0, idx = 0;
+          for (i = 0; i < ns && idx < samples.length; i++) {
+            var cnt = u32(b, stts.start + 8 + i * 8), delta = u32(b, stts.start + 12 + i * 8);
+            for (var z = 0; z < cnt && idx < samples.length; z++) { samples[idx++].ts = t / scale * 1000 + startMs; t += delta; }
+          }
+          for (; idx < samples.length; idx++) samples[idx].ts = t / scale * 1000 + startMs;
+        }
+        var frags = tops.filter(function (x) { return x.type === 'moof'; });
+        var base = { ok: true, container: 'mp4', trackId: trackId, codec: info.codec, codecName: info.codecName || '', sampleRate: info.sampleRate, channels: info.channels, description: info.description, pcm: info.pcm, samples: samples, fragmented: frags.length > 0, startMs: startMs };
+        if (!frags.length) return finishIndex(base, size);
+        var trex = mp4Find(b, root, ['mvex', 'trex']), dflt = { dur: 0, size: 0 };
+        mp4Boxes(b, root.start, root.end).filter(function (x) { return x.type === 'mvex'; }).forEach(function (mv) {
+          mp4Boxes(b, mv.start, mv.end).forEach(function (tx) { if (tx.type === 'trex' && u32(b, tx.start + 4) === trackId) dflt = { dur: u32(b, tx.start + 12), size: u32(b, tx.start + 16) }; });
+        });
+        if (!trex) dflt = { dur: 1024, size: 0 };
+        var running = samples.length ? samples[samples.length - 1].ts : startMs;
+        return frags.reduce(function (p, fr) {
+          return p.then(function () {
+            return read(fr.at, fr.size).then(function (mb) {
+              mp4Boxes(mb, fr.hdr, fr.size).filter(function (x) { return x.type === 'traf'; }).forEach(function (traf) {
+                var tf = mp4Find(mb, traf, ['tfhd']); if (!tf || u32(mb, tf.start + 4) !== trackId) return;
+                var tflags = u32(mb, tf.start) & 0xFFFFFF, q2 = tf.start + 8, baseOff = fr.at, dd = dflt.dur, ds = dflt.size;
+                if (tflags & 1) { baseOff = u64(mb, q2); q2 += 8; } if (tflags & 2) q2 += 4; if (tflags & 8) { dd = u32(mb, q2); q2 += 4; } if (tflags & 0x10) { ds = u32(mb, q2); q2 += 4; }
+                var tfdt = mp4Find(mb, traf, ['tfdt']), tdec = tfdt ? (mb[tfdt.start] === 1 ? u64(mb, tfdt.start + 4) : u32(mb, tfdt.start + 4)) / scale * 1000 + startMs : running;
+                mp4Boxes(mb, traf.start, traf.end).filter(function (x) { return x.type === 'trun'; }).forEach(function (tr) {
+                  var rf = u32(mb, tr.start) & 0xFFFFFF, n2 = u32(mb, tr.start + 4), q3 = tr.start + 8, dataOff = baseOff;
+                  if (rf & 1) { dataOff = baseOff + (new DataView(mb.buffer, mb.byteOffset + q3, 4)).getInt32(0); q3 += 4; }
+                  if (rf & 4) q3 += 4;
+                  for (var s2 = 0; s2 < n2; s2++) {
+                    var sd = dd, sz = ds;
+                    if (rf & 0x100) { sd = u32(mb, q3); q3 += 4; } if (rf & 0x200) { sz = u32(mb, q3); q3 += 4; } if (rf & 0x400) q3 += 4; if (rf & 0x800) q3 += 4;
+                    samples.push({ offset: dataOff, size: sz, ts: tdec }); dataOff += sz; tdec += sd / scale * 1000;
+                  }
+                });
+                running = tdec;
+              });
+            });
+          });
+        }, Promise.resolve()).then(function () { return finishIndex(base, size); });
+      });
+    });
+  }
+
+  function finishIndex(base, size) {
+    var s = base.samples, cut = 0;
+    while (s.length && s[s.length - 1].offset + s[s.length - 1].size > size) { s.pop(); cut++; }
+    base.cutShort = cut > 0;
+    base.durationMs = s.length ? s[s.length - 1].ts - (s[0].ts || 0) : 0;
+    if (!s.length && base.ok) return { ok: false, why: 'The sound track in this file is empty.' };
+    return base;
+  }
+
+  // Matroska and WebM (.mkv, .webm, .mka): read in large slices from start to
+  // end, keeping the sound track's blocks and skipping the picture's.
+  var MKV = { EBML: 0x1A45DFA3, Segment: 0x18538067, Info: 0x1549A966, TimecodeScale: 0x2AD7B1, Tracks: 0x1654AE6B, TrackEntry: 0xAE, TrackNumber: 0xD7, TrackType: 0x83, CodecID: 0x86, CodecPrivate: 0x63A2, Audio: 0xE1, SamplingFrequency: 0xB5, Channels: 0x9F, Cluster: 0x1F43B675, Timecode: 0xE7, SimpleBlock: 0xA3, BlockGroup: 0xA0, Block: 0xA1, ContentEncodings: 0x6D80 };
+  var MKV_TOP = [0x1F43B675, 0x1C53BB6B, 0x1254C367, 0x1043A770, 0x1941A469, 0x114D9B74, 0x1549A966, 0x1654AE6B];
+
+  function ebmlId(b, p) {
+    var first = b[p]; if (first === undefined) return null;
+    var len = first & 0x80 ? 1 : first & 0x40 ? 2 : first & 0x20 ? 3 : first & 0x10 ? 4 : 0;
+    if (!len || p + len > b.length) return null;
+    var id = 0; for (var i = 0; i < len; i++) id = id * 256 + b[p + i];
+    return { id: id, n: len };
+  }
+  function ebmlSize(b, p) {
+    var first = b[p]; if (first === undefined) return null;
+    var len = 1, mask = 0x80; while (len <= 8 && !(first & mask)) { len++; mask >>= 1; }
+    if (len > 8 || p + len > b.length) return null;
+    var v = first & (mask - 1), all = v === mask - 1;
+    for (var i = 1; i < len; i++) { v = v * 256 + b[p + i]; if (b[p + i] !== 255) all = false; }
+    return { size: all ? -1 : v, n: len };
+  }
+  function ebmlUint(b, p, n) { var v = 0; for (var i = 0; i < n; i++) v = v * 256 + b[p + i]; return v; }
+  function ebmlFloat(b, p, n) { var dv = new DataView(b.buffer, b.byteOffset + p, n); return n === 4 ? dv.getFloat32(0) : dv.getFloat64(0); }
+
+  // Frames in a Matroska block: none, Xiph, EBML or fixed lacing.
+  function blockFrames(b, p, end) {
+    var tn = ebmlSize(b, p); if (!tn) return null;
+    var q = p + tn.n, tc = (b[q] << 8) | b[q + 1]; if (tc & 0x8000) tc -= 0x10000;
+    var flags = b[q + 2], lacing = (flags >> 1) & 3; q += 3;
+    var sizes = [];
+    if (lacing === 0) sizes = [end - q];
+    else {
+      var count = b[q] + 1; q++;
+      if (lacing === 1) { for (var i = 0; i < count - 1; i++) { var s = 0, c; do { c = b[q++]; s += c; } while (c === 255); sizes.push(s); } }
+      else if (lacing === 3) {
+        var f = ebmlSize(b, q); sizes.push(f.size); q += f.n;
+        for (var j = 1; j < count - 1; j++) { var d = ebmlSize(b, q), bias = Math.pow(2, 7 * d.n - 1) - 1; sizes.push(sizes[j - 1] + d.size - bias); q += d.n; }
+      } else { var each = Math.floor((end - q) / count); for (var k = 0; k < count - 1; k++) sizes.push(each); }
+      var used = sizes.reduce(function (a, x) { return a + x; }, 0); sizes.push(end - q - used);
+    }
+    var frames = [], at = q;
+    sizes.forEach(function (sz) { frames.push(b.subarray(at, at + sz)); at += sz; });
+    return { track: tn.size, timecode: tc, frames: frames };
+  }
+
+  // Walk a Matroska file. onFrame(bytes, ms) receives the sound track's
+  // frames in order; onProgress(fraction) is told how far through it is.
+  async function mkvAudio(read, size, onFrame, onProgress) {
+    var WINDOW = 8 * 1024 * 1024, buf = new Uint8Array(0), bufAt = 0, told = -1;
+    async function ensure(p, n) {
+      if (p >= bufAt && p + n <= bufAt + buf.length) return;
+      buf = await read(p, Math.min(Math.max(WINDOW, n), size - p)); bufAt = p;
+    }
+    async function head(p) {
+      if (!(p >= bufAt && p + 12 <= bufAt + buf.length)) await ensure(p, Math.min(12, size - p));
+      var o = p - bufAt, id = ebmlId(buf, o); if (!id) return null;
+      var sz = ebmlSize(buf, o + id.n); if (!sz) return null;
+      return { id: id.id, at: p, data: p + id.n + sz.n, size: sz.size };
+    }
+    async function body(e) { await ensure(e.data, e.size); return buf.subarray(e.data - bufAt, e.data - bufAt + e.size); }
+    function kids(b, from, to) {
+      var out = [], p = from;
+      while (p < to) { var id = ebmlId(b, p); if (!id) break; var sz = ebmlSize(b, p + id.n); if (!sz || sz.size < 0) break; out.push({ id: id.id, data: p + id.n + sz.n, size: sz.size }); p += id.n + sz.n + sz.size; }
+      return out;
+    }
+    var info = { ok: true, container: 'mkv', scale: 1000000, track: null, codec: '', codecName: '', sampleRate: 0, channels: 0, description: null, frames: 0, startMs: null, lastMs: 0, cutShort: false };
+    var eh = await head(0);
+    if (!eh || eh.id !== MKV.EBML) return { ok: false, why: 'This does not look like a Matroska or WebM file.' };
+    var seg = await head(eh.data + eh.size);
+    if (!seg || seg.id !== MKV.Segment) return { ok: false, why: 'This Matroska file has no segment to read.' };
+    var segEnd = seg.size < 0 ? size : Math.min(size, seg.data + seg.size), p = seg.data, clusterEnd = -1, clusterTc = 0;
+    while (p < segEnd) {
+      if (onProgress && p - told > 4194304) { told = p; onProgress(p / size); }
+      var e = p + 2 <= size ? await head(p) : null;
+      if (!e) { info.cutShort = p < size; break; }
+      if (clusterEnd >= 0 && (p >= clusterEnd || MKV_TOP.indexOf(e.id) >= 0)) clusterEnd = -1;
+      if (e.id === MKV.Cluster) { clusterTc = 0; clusterEnd = e.size < 0 ? segEnd : e.data + e.size; p = e.data; continue; }
+      if (e.size < 0 || e.data + e.size > size) { info.cutShort = true; break; }
+      if (e.id === MKV.Info) { var bi = await body(e); kids(bi, 0, bi.length).forEach(function (k) { if (k.id === MKV.TimecodeScale) info.scale = ebmlUint(bi, k.data, k.size); }); }
+      else if (e.id === MKV.Tracks) {
+        var bt = await body(e); mkvTracks(bt, kids, info);
+        if (info.track && !info.codec) return info;
+      }
+      else if (clusterEnd >= 0 && e.id === MKV.Timecode) { var bc = await body(e); clusterTc = ebmlUint(bc, 0, e.size); }
+      else if (clusterEnd >= 0 && info.track && (e.id === MKV.SimpleBlock || e.id === MKV.BlockGroup)) {
+        await ensure(e.data, Math.min(e.size, 16));
+        var o = e.data - bufAt, isGroup = e.id === MKV.BlockGroup, start = 0, ok = true;
+        if (isGroup) { var inner = ebmlId(buf, o); if (!inner || inner.id !== MKV.Block) ok = false; else start = inner.n + ebmlSize(buf, o + inner.n).n; }
+        var tn = ok ? ebmlSize(buf, o + start) : null;
+        if (tn && tn.size === info.track) {
+          var bb = await body(e), end = bb.length;
+          if (isGroup) { var inner2 = ebmlId(bb, 0), isz2 = ebmlSize(bb, inner2.n); end = inner2.n + isz2.n + isz2.size; }
+          var blk = blockFrames(bb, start, end);
+          if (blk) {
+            var ms = (clusterTc + blk.timecode) * info.scale / 1e6;
+            if (info.startMs === null) info.startMs = ms;
+            for (var i = 0; i < blk.frames.length; i++) { info.frames++; var wait = onFrame(blk.frames[i].slice(), ms, i, info); if (wait && wait.then) await wait; }
+            info.lastMs = ms;
+          }
+        }
+      }
+      p = e.data + e.size;
+    }
+    if (onProgress) onProgress(1);
+    if (!info.track) return { ok: false, why: 'This file has no sound track to listen to.' };
+    if (!info.frames && !info.codecName) return { ok: false, why: 'The sound track in this file is empty.' };
+    info.durationMs = info.lastMs - info.startMs;
+    return info;
+  }
+
+  function mkvTracks(b, kids, info) {
+    kids(b, 0, b.length).forEach(function (te) {
+      if (te.id !== MKV.TrackEntry || info.track) return;
+      var t = { number: 0, type: 0, codec: '', priv: null, rate: 8000, channels: 1, encoded: false };
+      kids(b, te.data, te.data + te.size).forEach(function (k) {
+        if (k.id === MKV.TrackNumber) t.number = ebmlUint(b, k.data, k.size);
+        else if (k.id === MKV.TrackType) t.type = ebmlUint(b, k.data, k.size);
+        else if (k.id === MKV.CodecID) t.codec = String.fromCharCode.apply(null, b.subarray(k.data, k.data + k.size)).replace(/\0+$/, '');
+        else if (k.id === MKV.CodecPrivate) t.priv = b.slice(k.data, k.data + k.size);
+        else if (k.id === MKV.ContentEncodings) t.encoded = true;
+        else if (k.id === MKV.Audio) kids(b, k.data, k.data + k.size).forEach(function (a) { if (a.id === MKV.SamplingFrequency) t.rate = ebmlFloat(b, a.data, a.size); if (a.id === MKV.Channels) t.channels = ebmlUint(b, a.data, a.size); });
+      });
+      if (t.type !== 2) return;
+      info.track = t.number; info.sampleRate = t.rate; info.channels = t.channels; info.description = t.priv; info.rawCodec = t.codec;
+      if (t.encoded) { info.codecName = 'sound stored with Matroska header compression'; return; }
+      if (t.codec === 'A_OPUS') { info.codec = 'opus'; info.sampleRate = 48000; }
+      else if (t.codec === 'A_VORBIS') info.codec = 'vorbis';
+      else if (/^A_AAC/.test(t.codec)) { info.codec = 'mp4a.40.' + (t.priv && t.priv.length ? t.priv[0] >> 3 : 2); }
+      else if (t.codec === 'A_MPEG/L3' || t.codec === 'A_MPEG/L2') info.codec = 'mp3';
+      else if (t.codec === 'A_FLAC') info.codec = 'flac';
+      else if (/^A_PCM\/INT\/(LIT|BIG)$/.test(t.codec) || t.codec === 'A_PCM/FLOAT/IEEE') info.codec = 'pcm';
+      else info.codecName = CODEC_NAMES[t.codec] || ('\u201c' + t.codec + '\u201d sound');
+    });
+  }
+
+  // Raw PCM samples (camera .mov files and some Matroska files carry these)
+  // to mono floats between -1 and 1.
+  function pcmToMono(bytes, bits, channels, isFloat, big, unsigned) {
+    var bps = bits / 8, frame = bps * channels, n = Math.floor(bytes.length / frame), out = new Float64Array(n);
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), le = !big;
+    for (var i = 0; i < n; i++) {
+      var s = 0;
+      for (var c = 0; c < channels; c++) {
+        var o = i * frame + c * bps, v;
+        if (isFloat) v = bits === 64 ? dv.getFloat64(o, le) : dv.getFloat32(o, le);
+        else if (bits === 16) v = dv.getInt16(o, le) / 32768;
+        else if (bits === 24) { var u = le ? bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) : (bytes[o] << 16) | (bytes[o + 1] << 8) | bytes[o + 2]; if (u & 0x800000) u -= 0x1000000; v = u / 8388608; }
+        else if (bits === 32) v = dv.getInt32(o, le) / 2147483648;
+        else v = unsigned ? (bytes[o] - 128) / 128 : dv.getInt8(o) / 128;
+        s += v;
+      }
+      out[i] = s / channels;
+    }
+    return out;
+  }
   var api = {
     VERSION: VERSION, rnd: rnd, clamp: clamp, rng: rng, fmtTime: fmtTime, fmtSpan: fmtSpan, parseTimeInput: parseTimeInput,
     plain: plain, visibleLength: visibleLength, lineLengths: lineLengths, cloneCues: cloneCues, cps: cps,
@@ -2666,7 +3073,9 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     speechActivity: speechActivity, referenceActivity: referenceActivity, findSync: findSync, findSyncParts: findSyncParts, applyParts: applyParts, describeParts: describeParts, describeSync: describeSync, agreement: agreement, presenceFrames: presenceFrames, fft: fft,
     SAMPLE_LINES: SAMPLE_LINES, sampleTimeline: sampleTimeline, sampleEnglishCues: sampleEnglishCues, sampleCzechCues: sampleCzechCues, sampleCutCues: sampleCutCues, sampleAudio: sampleAudio, sampleFiles: sampleFiles, messySRT: messySRT,
     crc32: crc32, makeZip: makeZip, readZip: readZip, writeWav: writeWav, readWav: readWav, downsampleTo8k: downsampleTo8k,
-    projectFile: projectFile, readProject: readProject
+    projectFile: projectFile, readProject: readProject,
+    createSpeechMeter: createSpeechMeter, activityFromEnergy: activityFromEnergy, createDownsampler: createDownsampler, CODEC_NAMES: CODEC_NAMES,
+    sniffContainer: sniffContainer, mp4Audio: mp4Audio, mkvAudio: mkvAudio, blockFrames: blockFrames, pcmToMono: pcmToMono
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.OnCue = api;
@@ -2833,20 +3242,118 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     el.src = url; $('video').hidden = !isVideo;
     $('noPicture').textContent = isVideo ? '' : 'Sound only: ' + fl.name;
     $('slSound').textContent = fl.name;
-    if (fl.size > BIG_FILE) {
-      state.media.note = 'This file is ' + (fl.size / 1e9).toFixed(1) + ' GB, more than a browser can take the sound out of in one go. You can still play it and line subtitles up by ear (Sync, two lines you can hear), or run the Python version, which reads films of any size with ffmpeg.';
-      return Promise.resolve();
-    }
-    busy('Listening for voices in ' + fl.name + '\u2026');
-    return fl.arrayBuffer().then(function (buf) { return decodeSound(buf); }).then(function (pcm) {
-      busy('Finding where people talk\u2026');
-      return tick().then(function () {
-        state.media.activity = M.speechActivity(pcm, 8000);
-        state.media.durationMs = state.media.activity.durationMs;
-        if (state.media.activity.weak) state.media.note = 'The sound is very even all the way through (music, or a quiet recording), so voices are hard to pick out. Check the result by ear.';
+    return listen(fl).then(function (act) {
+      state.media.activity = act;
+      state.media.durationMs = act.durationMs;
+      if (act.weak) state.media.note = 'The sound is very even all the way through (music, or a quiet recording), so voices are hard to pick out. Check the result by ear.';
+    }).catch(function (e) {
+      state.media.note = (e && e.plain) ? e.message : 'This browser could not take the sound out of ' + fl.name + '. If the film plays, line up by ear (Sync, two lines you can hear), or use the Python version with ffmpeg.';
+    });
+  }
+
+  function plainError(msg) { var e = new Error(msg); e.plain = true; return e; }
+
+  // Films in MP4, MOV, MKV or WebM are read a slice at a time and their
+  // sound decoded piece by piece, so a two-hour, several-gigabyte film works;
+  // anything else (and any film this fails on) is decoded whole if it is
+  // small enough.
+  function listen(fl) {
+    return fl.slice(0, 16).arrayBuffer().then(function (hb) {
+      var kind = M.sniffContainer(new Uint8Array(hb));
+      var canStream = kind && typeof window.AudioDecoder !== 'undefined';
+      if (canStream) return streamSound(fl, kind).catch(function (e) {
+        if (e && e.plain) throw e;
+        if (fl.size <= BIG_FILE) return decodeWhole(fl);
+        throw e;
       });
-    }).catch(function () {
-      state.media.note = 'This browser could not take the sound out of ' + fl.name + '. Films often carry Dolby Digital or DTS sound, which browsers do not decode. If the film plays, line up by ear (Sync, two lines you can hear), or use the Python version with ffmpeg.';
+      if (fl.size > BIG_FILE) throw plainError('This file is ' + (fl.size / 1e9).toFixed(1) + ' GB' + (kind ? ', and this browser cannot decode film sound piece by piece (it lacks WebCodecs; current Chrome, Edge, Firefox and Safari have it).' : ', more than a browser can take the sound out of in one go.') + ' You can still play it and line subtitles up by ear (Sync, two lines you can hear), or run the Python version, which reads films of any size with ffmpeg.');
+      return decodeWhole(fl);
+    });
+  }
+  function decodeWhole(fl) {
+    return fl.arrayBuffer().then(decodeSound).then(function (pcm) {
+      busy('Finding where people talk\u2026');
+      return tick().then(function () { return M.speechActivity(pcm, 8000); });
+    }, function () { throw plainError('This browser could not take the sound out of ' + fl.name + '. If the film plays, line up by ear (Sync, two lines you can hear), or use the Python version with ffmpeg.'); });
+  }
+
+  function streamSound(fl, kind) {
+    var size = fl.size, read = function (o, n) { return fl.slice(o, o + n).arrayBuffer().then(function (b) { return new Uint8Array(b); }); };
+    var meter = M.createSpeechMeter(8000), ds = null, expected = null, decoder = null, failed = null, configured = null;
+    var lastShown = -1, show = function (f) { var pc = Math.floor(f * 100); if (pc !== lastShown) { lastShown = pc; busy('Listening for voices in ' + fl.name + '\u2026 ' + pc + '%'); } };
+    function place(mono, rate, tsMs) {
+      if (!ds) { ds = M.createDownsampler(rate); expected = 0; }
+      var skip = 0;
+      if (tsMs - expected > 150) { meter.push(new Float64Array(Math.round((tsMs - expected) * 8))); expected = tsMs; }
+      else if (expected === 0 && tsMs < 0) skip = Math.min(mono.length, Math.round(-tsMs * rate / 1000));
+      if (skip) mono = mono.subarray(skip);
+      meter.push(ds(mono));
+      expected += mono.length / rate * 1000;
+    }
+    function setup(info) {
+      if (configured !== null) return configured;
+      if (info.codec === 'pcm') { configured = Promise.resolve(); return configured; }
+      if (!info.codec) throw plainError('The sound in ' + fl.name + ' is ' + (info.codecName || 'in a format browsers do not decode') + ', which browsers cannot decode. If the film plays, line up by ear (Sync, two lines you can hear), or use the Python version, which reads it with ffmpeg.');
+      var cfg = { codec: info.codec, sampleRate: Math.round(info.sampleRate) || 48000, numberOfChannels: info.channels || 2 };
+      if (info.description && info.description.length) cfg.description = info.description;
+      decoder = new window.AudioDecoder({
+        output: function (ad) {
+          var n = ad.numberOfFrames, ch = ad.numberOfChannels, mono = new Float32Array(n), tmp = new Float32Array(n);
+          for (var c = 0; c < ch; c++) { ad.copyTo(tmp, { planeIndex: c, format: 'f32-planar' }); for (var i = 0; i < n; i++) mono[i] += tmp[i] / ch; }
+          place(mono, ad.sampleRate, ad.timestamp / 1000); ad.close();
+        },
+        error: function (e) { failed = e; }
+      });
+      configured = window.AudioDecoder.isConfigSupported(cfg).then(function (ok) {
+        if (!ok.supported) throw plainError('This browser cannot decode the ' + (M.CODEC_NAMES[info.rawCodec] || info.codec) + ' sound in ' + fl.name + '. Another browser may; or use the Python version with ffmpeg.');
+        decoder.configure(cfg);
+      });
+      return configured;
+    }
+    function feed(bytes, ms) {
+      if (failed) throw plainError('The sound in ' + fl.name + ' could not be decoded: ' + (failed.message || failed) + '.');
+      decoder.decode(new window.EncodedAudioChunk({ type: 'key', timestamp: Math.round(ms * 1000), data: bytes }));
+      if (decoder.decodeQueueSize > 48) return new Promise(function (r) { setTimeout(r, 0); });
+    }
+    function finish() {
+      return (decoder ? decoder.flush() : Promise.resolve()).then(function () {
+        if (failed) throw plainError('The sound in ' + fl.name + ' could not be decoded: ' + (failed.message || failed) + '.');
+        busy('Finding where people talk\u2026');
+        return tick().then(function () { return meter.result(); });
+      });
+    }
+    if (kind === 'mp4') {
+      return M.mp4Audio(read, size).then(function (info) {
+        if (!info.ok) throw plainError(info.why);
+        return Promise.resolve(setup(info)).then(function () {
+          var s = info.samples, i = 0;
+          function next() {
+            if (i >= s.length) return finish();
+            var j = i, from = s[i].offset, to = s[i].offset + s[i].size;
+            while (j + 1 < s.length && s[j + 1].offset === to && to - from < 4194304) { j++; to += s[j].size; }
+            show(i / s.length);
+            return read(from, to - from).then(function (bytes) {
+              var wait = null;
+              if (info.codec === 'pcm') place(M.pcmToMono(bytes, info.pcm.bits, info.channels, info.pcm.float, info.pcm.big, info.pcm.unsigned), info.sampleRate, s[i].ts);
+              else for (var k = i; k <= j; k++) wait = feed(bytes.subarray(s[k].offset - from, s[k].offset - from + s[k].size), s[k].ts) || wait;
+              i = j + 1;
+              return Promise.resolve(wait).then(next);
+            });
+          }
+          return next();
+        });
+      });
+    }
+    var pending = Promise.resolve();
+    return M.mkvAudio(read, size, function (bytes, ms, k, info) {
+      if (configured === null) { pending = setup(info); }
+      if (info.codec === 'pcm') { var big = /BIG/.test(info.rawCodec), fl32 = /FLOAT/.test(info.rawCodec); place(M.pcmToMono(bytes, fl32 ? 32 : 16, info.channels, fl32, big, false), info.sampleRate, ms); return null; }
+      return pending.then(function () { return feed(bytes, ms); });
+    }, show).then(function (info) {
+      if (!info.ok) throw plainError(info.why);
+      if (!info.codec) setup(info);
+      if (info.cutShort) state.media.note = 'The film seems cut short (it ends part way through); the sound up to that point was used.';
+      return pending.then(finish);
     });
   }
 
@@ -2938,7 +3445,9 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function renderPanel(enter) {
     var p = $('panel'), f = file();
     if (!f) {
-      p.innerHTML = '<h3>Nothing open</h3><p>Drop subtitle files anywhere on the page, or use the button at the top.</p>' + rejectedHTML();
+      p.innerHTML = state.media
+        ? '<h3>Film ready</h3><p class="result-line"><b>' + esc(state.media.name) + '</b>' + (state.media.activity ? ': ' + M.fmtTime(state.media.activity.durationMs, 'clock') + ' long, with voices in ' + Math.round(state.media.activity.speechShare * 100) + '% of it.' : '.') + '</p>' + (state.media.note ? '<p class="warn">' + esc(state.media.note) + '</p>' : '') + '<p>Now drop the subtitle file that goes with it, and it will be lined up straight away.</p>' + rejectedHTML()
+        : '<h3>Nothing open</h3><p>Drop subtitle files anywhere on the page, or use the button at the top.</p>' + rejectedHTML();
       return;
     }
     var html = { read: readHTML, sync: syncHTML, check: checkHTML, edit: editHTML, save: saveHTML }[state.mode](f);
@@ -2999,7 +3508,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     if (s) {
       var first = f.original[0].start, dFirst = (s.a * first + s.b) - first;
       var head = s.source === 'parts' ? '<b>In ' + s.parts.length + ' parts</b>, and now on cue.' : Math.abs(s.a - 1) < 1e-9
-        ? (Math.abs(s.b) < 60 ? 'Already on cue.' : '<b>' + span(dFirst < 0 ? -dFirst : dFirst) + ' ' + (dFirst < 0 ? 'late' : 'early') + '</b>, and now on cue.')
+        ? (Math.abs(s.b) < 60 ? 'Already on cue.' : '<b>' + span(dFirst < 0 ? -dFirst : dFirst) + ' ' + (dFirst < 0 ? 'late' : 'early') + '</b>' + (f.partsCheck && f.partsCheck.better ? ' for most of it, but not all of it: see below.' : ', and now on cue.'))
         : '<b>Drifting</b>, and now on cue. ' + esc(M.describeSync(s, f.original));
       var src = s.source === 'parts' ? 'These subtitles were made for a different cut of the film; each part has its own shift.' : s.source === 'reference' ? 'Found by lining it up with ' + esc(s.sourceName) + '.' : (s.source === 'ear' ? 'Set from two lines you heard.' : (s.source === 'manual' ? 'Moved by hand.' : (s.source === 'fps' ? 'Frame rate changed by hand.' : 'Found from the sound of ' + esc(s.sourceName) + '.')));
       h += '<h3>Sync</h3><p class="result-line">' + head + '</p><p>' + src + '</p>';
