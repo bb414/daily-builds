@@ -1,0 +1,24 @@
+1
+00:00:05,400 --> 00:00:06,813
+MÃ¡me zavÅ™eno.
+
+2
+00:00:07,181 --> 00:00:10,668
+Na ceduli stojÃ­, Å¾e poslednÃ­ trajekt jede v deset.
+
+3
+00:00:11,111 --> 00:00:13,635
+Ta cedule je hodnÄ› optimistickÃ¡.
+
+4
+00:00:15,450 --> 00:00:16,863
+TakÅ¾e uÅ¾ odjel?
+
+5
+00:00:18,262 --> 00:00:21,897
+PÅ™ed dvaceti minutami.
+Odliv zaÄÃ­nal.
+
+6
+00:00:23,029 --> 00:00:26,664
+To odliv rozhoduje, kdy trajekt jede?

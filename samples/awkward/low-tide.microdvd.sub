@@ -1,0 +1,8 @@
+{1}{1}25
+{135}{170}We’re closed.
+{180}{267}The sign says the last ferry goes at ten.
+{278}{341}The sign is very optimistic.
+{386}{422}So it’s gone?
+{457}{547}Twenty minutes ago.|The tide was going out.
+{576}{667}Does the tide decide when the ferry leaves?
+{1403}{1516}{y:i}Coastguard to all vessels,|{y:i}fog expected after midnight.

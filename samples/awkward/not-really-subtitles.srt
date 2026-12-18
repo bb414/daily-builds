@@ -1,0 +1,2 @@
+<!DOCTYPE html>
+<html><head><title>Download</title></head><body><h1>Your download will start shortly</h1><p>Please wait 30 seconds.</p></body></html>

@@ -1,0 +1,20 @@
+<SAMI>
+<HEAD><TITLE>Low Tide</TITLE><STYLE TYPE="text/css"><!--
+.ENCC { Name: English; lang: en-GB; }
+.CSCC { Name: Czech; lang: cs-CZ; }
+--></STYLE></HEAD>
+<BODY>
+<SYNC Start=5400><P Class=ENCC>We’re closed.
+<SYNC Start=5400><P Class=CSCC>Máme zavřeno.
+<SYNC Start=6813><P Class=ENCC>&nbsp;
+<SYNC Start=7181><P Class=ENCC>The sign says the last ferry goes at ten.
+<SYNC Start=7181><P Class=CSCC>Na ceduli stojí, že poslední trajekt jede v deset.
+<SYNC Start=10668><P Class=ENCC>&nbsp;
+<SYNC Start=11111><P Class=ENCC>The sign is very optimistic.
+<SYNC Start=11111><P Class=CSCC>Ta cedule je hodně optimistická.
+<SYNC Start=13635><P Class=ENCC>&nbsp;
+<SYNC Start=15450><P Class=ENCC>So it’s gone?
+<SYNC Start=15450><P Class=CSCC>Takže už odjel?
+<SYNC Start=16863><P Class=ENCC>&nbsp;
+</BODY>
+</SAMI>

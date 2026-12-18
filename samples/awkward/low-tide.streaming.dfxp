@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:tickRate="10000000" ttp:timeBase="media" xml:lang="en">
+<head><styling><style xml:id="s1" tts:fontStyle="italic"/></styling><layout><region xml:id="topRegion" tts:origin="10% 5%" tts:extent="80% 20%" tts:displayAlign="before"/><region xml:id="bottomRegion" tts:origin="10% 75%" tts:extent="80% 20%" tts:displayAlign="after"/></layout></head>
+<body><div>
+<p begin="54000000t" end="68130000t" region="bottomRegion">We’re closed.</p>
+<p begin="71810000t" end="106680000t" region="bottomRegion">The sign says the last ferry goes at ten.</p>
+<p begin="111110000t" end="136350000t" region="bottomRegion">The sign is very optimistic.</p>
+<p begin="154500000t" end="168630000t" region="bottomRegion">So it’s gone?</p>
+<p begin="182620000t" end="218970000t" region="bottomRegion">Twenty minutes ago.<br/>The tide was going out.</p>
+<p begin="230290000t" end="266640000t" region="bottomRegion">Does the tide decide when the ferry leaves?</p>
+<p begin="561030000t" end="606270000t" region="topRegion"><span style="s1">Coastguard to all vessels,<br/>fog expected after midnight.</span></p>
+</div></body></tt>

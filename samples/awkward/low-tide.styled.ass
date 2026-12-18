@@ -1,0 +1,22 @@
+[Script Info]
+; written by hand for the On cue samples
+Title: Low Tide
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,64,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,2,80,80,60,1
+Style: Radio,Arial,58,&H0000FFFF,&H000000FF,&H00000000,&H80000000,0,1,0,0,100,100,0,0,1,3,1,8,80,80,60,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:07.80,0:00:09.21,Default,Mara,0,0,0,,We’re closed.
+Dialogue: 0,0:00:13.51,0:00:16.04,Default,Mara,0,0,0,,The sign is {\i1}very{\i0} optimistic.
+Dialogue: 0,0:00:09.58,0:00:13.07,Default,Tomas,0,0,0,,The sign says the last ferry\Ngoes at ten.
+Comment: 0,0:00:17.85,0:00:19.26,Default,,0,0,0,,check this line against the script
+Dialogue: 0,0:00:17.85,0:00:19.26,Default,Tomas,0,0,0,,So it’s gone?
+Dialogue: 1,0:00:02.00,0:00:05.00,Default,,0,0,0,,{\pos(960,200)\fs90}HARBOUR OFFICE
+Dialogue: 2,0:00:02.00,0:00:05.00,Default,,0,0,0,,{\p1}m 0 0 l 100 0 100 100 0 100{\p0}
+Dialogue: 0,0:00:58.50,0:01:03.03,Radio,,0,0,0,,{\an8}Coastguard to all vessels,\Nfog expected after midnight.
