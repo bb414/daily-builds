@@ -1,0 +1,9 @@
+# On cue's Python companion needs Python 3.10 or later and nothing else to run.
+#
+# Optional: numpy makes the cross-correlation in sync faster on long films
+# (the results are the same with or without it):
+#   numpy
+#
+# ffmpeg is a program, not a Python package. It is needed only to take the
+# sound out of films and recordings other than WAV, and for the mux command.
+# Install it from https://ffmpeg.org or with your system's package manager.
