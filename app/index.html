@@ -3271,6 +3271,126 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     });
   }
 
+
+  // ------------------------------------------------------------ two languages at once
+
+  // Pair the lines of two subtitle files for the same film. Each line of the
+  // second goes with the line of the first it overlaps most (if they share
+  // at least a third of the shorter one's time); what is left on either side
+  // is kept as a line of its own and counted, so a missing translation shows.
+  function pairCues(a, b) {
+    var owner = b.map(function (cb) {
+      var best = -1, bestOv = 0;
+      for (var i = 0; i < a.length; i++) {
+        var ca = a[i];
+        if (ca.start >= cb.end) break;
+        var ov = Math.min(ca.end, cb.end) - Math.max(ca.start, cb.start);
+        if (ov > bestOv) { bestOv = ov; best = i; }
+      }
+      if (best < 0) return -1;
+      var shorter = Math.min(a[best].end - a[best].start, cb.end - cb.start);
+      return bestOv >= Math.min(300, shorter / 3) ? best : -1;
+    });
+    var pairs = [];
+    a.forEach(function (ca, i) { pairs.push({ a: [i], b: [], start: ca.start, end: ca.end }); });
+    owner.forEach(function (i, j) {
+      if (i >= 0) { var p = pairs[i]; p.b.push(j); p.end = Math.max(p.end, b[j].end); }
+      else pairs.push({ a: [], b: [j], start: b[j].start, end: b[j].end });
+    });
+    pairs = pairs.map(function (p, k) { return [p, k]; }).sort(function (x, y) { return (x[0].start - y[0].start) || (x[1] - y[1]); }).map(function (x) { return x[0]; });
+    return {
+      pairs: pairs,
+      onlyA: pairs.filter(function (p) { return !p.b.length; }).length,
+      onlyB: pairs.filter(function (p) { return !p.a.length; }).length,
+      both: pairs.filter(function (p) { return p.a.length && p.b.length; }).length
+    };
+  }
+
+  // Get two files ready to pair: adverts and credits out, sound labels kept,
+  // and the second lined up with the first (drift and cuts included) unless
+  // they already agree.
+  function prepareDual(a, b, opts) {
+    opts = opts || {};
+    var clean = function (cues) { return cues.filter(function (c) { return !RX_AD.test(plain(c.text)); }); };
+    var first = clean(a), second = clean(b), note = '';
+    if (opts.align !== false && first.length && second.length) {
+      var ref = referenceActivity(first), res = findSync(second, ref);
+      if (res.ok && (Math.abs(res.a - 1) > 1e-9 || Math.abs(res.b) >= 100) && res.agreementAfter > res.agreementBefore + 0.02) {
+        var parts = findSyncParts(second, ref, { base: res });
+        if (parts.better) { second = applyParts(second, parts); note = 'The second file was lined up with the first in ' + parts.parts.length + ' parts.'; }
+        else { second = applyLinear(second, res.a, res.b); note = 'The second file was lined up with the first: ' + describeSync(res, b.filter(function (c) { return !RX_AD.test(plain(c.text)); })).replace(/^Every line was/, 'it was').replace(/^The first line/, 'its first line'); }
+      }
+    }
+    return { a: first, b: second, note: note };
+  }
+
+  function wrapLang(text, how) {
+    if (how === 'italic') return text.split('\n').map(function (l) { return /^<i>.*<\/i>$/.test(l) ? l : '<i>' + plain(l) + '</i>'; }).join('\n');
+    if (how === 'yellow') return '<font color="#ffe14d">' + plain(text) + '</font>';
+    return text;
+  }
+
+  // Cues that show both languages: stacked in one caption (the second in
+  // italics or yellow under the first), or the second on its own at the top
+  // of the picture.
+  function dualCues(a, b, paired, opts) {
+    opts = opts || {};
+    var layout = opts.layout || 'stack', how = opts.second || 'italic', out = [];
+    paired.pairs.forEach(function (p) {
+      var ta = p.a.map(function (i) { return a[i].text; }).join('\n'), tb = p.b.map(function (j) { return b[j].text; }).join('\n');
+      if (layout === 'top') {
+        if (ta) out.push({ start: p.start, end: p.a.length ? a[p.a[p.a.length - 1]].end : p.end, text: ta, speaker: '', pos: '', style: 'Main' });
+        if (tb) out.push({ start: p.b.length ? b[p.b[0]].start : p.start, end: p.b.length ? b[p.b[p.b.length - 1]].end : p.end, text: plain(tb), speaker: '', pos: 'top', style: 'Second' });
+      } else out.push({ start: p.start, end: p.end, text: ta && tb ? ta + '\n' + wrapLang(tb, how) : (ta || wrapLang(tb, how)), speaker: '', pos: '', style: '' });
+    });
+    return out;
+  }
+
+  // ASS keeps the two languages in two styles a player shows as designed:
+  // the first at the bottom in white, the second smaller in yellow, at the
+  // top or just above.
+  function writeDualASS(a, b, paired, opts) {
+    opts = opts || {};
+    var top = opts.layout === 'top';
+    var ev = [];
+    paired.pairs.forEach(function (p) {
+      if (p.a.length) ev.push('Dialogue: 0,' + fmtTime(p.start, 'ass') + ',' + fmtTime(a[p.a[p.a.length - 1]].end, 'ass') + ',Main,,0,0,0,,' + assEscape(p.a.map(function (i) { return a[i].text; }).join('\n'), ''));
+      if (p.b.length) ev.push('Dialogue: 1,' + fmtTime(b[p.b[0]].start, 'ass') + ',' + fmtTime(b[p.b[p.b.length - 1]].end, 'ass') + ',Second,,0,0,0,,' + assEscape(plain(p.b.map(function (j) { return b[j].text; }).join('\n')), ''));
+    });
+    return '[Script Info]\nTitle: ' + (opts.title || 'Two languages') + '\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\nPlayResX: 1920\nPlayResY: 1080\n\n' +
+      '[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n' +
+      'Style: Main,Arial,64,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,1,2,80,80,60,1\n' +
+      'Style: Second,Arial,52,&H004DE1FF,&H000000FF,&H00000000,&H80000000,0,1,0,0,100,100,0,0,1,3,1,' + (top ? '8,80,80,50' : '2,80,80,200') + ',1\n\n' +
+      '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n' + ev.join('\n') + '\n';
+  }
+
+  function pairsCSV(a, b, paired, names) {
+    var rows = [['number', 'start', 'end', names[0] || 'first', names[1] || 'second']];
+    paired.pairs.forEach(function (p, k) {
+      rows.push([k + 1, fmtTime(p.start, 'vtt'), fmtTime(p.end, 'vtt'), p.a.map(function (i) { return plain(a[i].text).replace(/\n/g, ' '); }).join(' '), p.b.map(function (j) { return plain(b[j].text).replace(/\n/g, ' '); }).join(' ')]);
+    });
+    return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\n') + '\n';
+  }
+
+  // A two-column study sheet: a page of its own that prints on A4.
+  function studySheet(a, b, paired, opts) {
+    opts = opts || {};
+    var names = opts.names || ['First language', 'Second language'];
+    var rows = paired.pairs.map(function (p) {
+      var ta = p.a.map(function (i) { return escapeXml(plain(a[i].text)); }).join('<br>').replace(/\n/g, '<br>');
+      var tb = p.b.map(function (j) { return escapeXml(plain(b[j].text)); }).join('<br>').replace(/\n/g, '<br>');
+      return '<tr' + (ta && tb ? '' : ' class="alone"') + '><td class="t">' + fmtTime(p.start, 'clock') + '</td><td>' + (ta || '<span class="gap">no line</span>') + '</td><td>' + (tb || '<span class="gap">no line</span>') + '</td></tr>';
+    }).join('\n');
+    return '<!doctype html>\n<html lang="en-GB">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + escapeXml(opts.title || 'Study sheet') + '</title>\n<style>\n' +
+      'body { font: 15px/1.45 "Segoe UI", system-ui, sans-serif; color: #111; background: #fff; margin: 24px auto; max-width: 960px; padding: 0 16px; }\n' +
+      'h1 { font-size: 22px; margin: 0 0 4px; } p { color: #555; margin: 0 0 16px; }\n' +
+      'table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #ddd; }\n' +
+      'th { font-size: 13px; color: #555; border-bottom: 2px solid #111; } td.t { font-family: ui-monospace, monospace; color: #777; white-space: nowrap; width: 4.5em; }\n' +
+      'td:nth-child(3) { color: #333; font-style: italic; } tr.alone td { background: #f4f4f0; } .gap { color: #aaa; font-style: normal; }\n' +
+      '@page { size: A4; margin: 16mm; } @media print { body { margin: 0; max-width: none; } tr { break-inside: avoid; } }\n' +
+      '</style>\n</head>\n<body>\n<h1>' + escapeXml(opts.title || 'Study sheet') + '</h1>\n<p>' + paired.both + ' lines in both languages' + (paired.onlyA ? ', ' + paired.onlyA + ' only in ' + escapeXml(names[0]) : '') + (paired.onlyB ? ', ' + paired.onlyB + ' only in ' + escapeXml(names[1]) : '') + '.</p>\n' +
+      '<table>\n<thead><tr><th>Time</th><th>' + escapeXml(names[0]) + '</th><th>' + escapeXml(names[1]) + '</th></tr></thead>\n<tbody>\n' + rows + '\n</tbody>\n</table>\n</body>\n</html>\n';
+  }
   var api = {
     VERSION: VERSION, rnd: rnd, clamp: clamp, rng: rng, fmtTime: fmtTime, fmtSpan: fmtSpan, parseTimeInput: parseTimeInput,
     plain: plain, visibleLength: visibleLength, lineLengths: lineLengths, cloneCues: cloneCues, cps: cps,
@@ -3286,7 +3406,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     projectFile: projectFile, readProject: readProject,
     createSpeechMeter: createSpeechMeter, activityFromEnergy: activityFromEnergy, createDownsampler: createDownsampler, CODEC_NAMES: CODEC_NAMES,
     sniffContainer: sniffContainer, mp4Audio: mp4Audio, mkvAudio: mkvAudio, blockFrames: blockFrames, pcmToMono: pcmToMono,
-    splitScript: splitScript, timeScript: timeScript, alignRuns: alignRuns, speechRuns: speechRuns, isRolling: isRolling, unroll: unroll
+    splitScript: splitScript, timeScript: timeScript, alignRuns: alignRuns, speechRuns: speechRuns, isRolling: isRolling, unroll: unroll,
+    pairCues: pairCues, prepareDual: prepareDual, dualCues: dualCues, writeDualASS: writeDualASS, pairsCSV: pairsCSV, studySheet: studySheet
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.OnCue = api;
@@ -3308,7 +3429,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     files: [], active: 0, mode: 'sync', preset: 'streaming', media: null, compare: 'new', rejected: [],
     out: { format: '', encoding: 'utf-8', crlf: false, speakers: false, stamps: true, name: '' },
     fixOpts: Object.assign({}, M.FIX_DEFAULTS), selected: -1, filter: null, view: { start: 0, span: 60000 },
-    anim: null, lastSaved: null, sample: true
+    anim: null, lastSaved: null, sample: true, dual: { other: null, layout: 'stack-italic', fmt: 'srt' }
   };
 
   // ---------------------------------------------------------- small helpers
@@ -4043,8 +4164,46 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     h += '<div id="encWarn"></div><div class="preview" id="outPreview" aria-label="The start of the saved file"></div>';
     h += '<div class="row"><button class="btn go" type="button" data-act="save">Save the file</button><button class="btn" type="button" data-act="copy">Copy the text</button>' + (state.files.length > 1 ? '<button class="btn" type="button" data-act="zip">All ' + state.files.length + ' files as a zip</button>' : '') + '</div>';
     h += '<div id="savedMsg">' + (state.lastSaved ? savedHTML(state.lastSaved) : '') + '</div>';
+    h += dualHTML(f);
     h += '<h4>Keep working later</h4><p class="note">A project file holds every open file with your changes and settings. Drop it on this page to carry on.</p><div class="row"><button class="btn small" type="button" data-act="project">Save a project file</button></div>';
     return h;
+  }
+  // Two languages in one file, for learners and for checking a translation
+  var dualCache = { key: '', val: null };
+  function dualFor(f, other) {
+    var key = f.id + ':' + f.history.length + ':' + f.cues.length + '|' + other.id + ':' + other.history.length + ':' + other.cues.length;
+    if (dualCache.key !== key) {
+      var prep = M.prepareDual(f.cues, other.cues);
+      dualCache = { key: key, val: { prep: prep, paired: M.pairCues(prep.a, prep.b) } };
+    }
+    return dualCache.val;
+  }
+  function langName(f) { return f.lang && f.lang.name ? f.lang.name : f.name; }
+  function dualHTML(f) {
+    var others = state.files.filter(function (o) { return o !== f; });
+    if (!others.length) return '';
+    var other = others.filter(function (o) { return o.id === state.dual.other; })[0] || others.filter(function (o) { return langCode(o) && langCode(o) !== langCode(f); })[0] || others[0];
+    state.dual.other = other.id;
+    var d = dualFor(f, other), pc = d.paired;
+    var h = '<h4>Two languages in one file</h4><p class="note">For learning a language with the film, or checking a translation line by line.</p>';
+    h += '<div class="row"><label class="field">With<select class="select" id="dualOther">' + others.map(function (o) { return '<option value="' + o.id + '"' + (o === other ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select></label>';
+    h += '<label class="field">Shown<select class="select" id="dualLayout">' + [['stack-italic', 'under it, in italics'], ['stack-yellow', 'under it, in yellow'], ['top', 'at the top of the picture']].map(function (o) { return '<option value="' + o[0] + '"' + (state.dual.layout === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+    h += '<label class="field">As<select class="select" id="dualFmt">' + [['srt', 'SubRip .srt'], ['ass', 'Advanced SubStation .ass'], ['html', 'Study sheet to print .html'], ['csv', 'Spreadsheet .csv']].map(function (o) { return '<option value="' + o[0] + '"' + (state.dual.fmt === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>';
+    h += '<p><b>' + pc.both + '</b> lines paired' + (pc.onlyA ? '; <b>' + pc.onlyA + '</b> only in ' + esc(langName(f)) : '') + (pc.onlyB ? '; <b>' + pc.onlyB + '</b> only in ' + esc(langName(other)) : '') + '. ' + (d.prep.note ? esc(d.prep.note) : '') + '</p>';
+    h += '<div class="row"><button class="btn" type="button" data-act="dual">Save both languages</button></div>';
+    return h;
+  }
+  function onDual(f) {
+    var other = state.files.filter(function (o) { return o.id === state.dual.other; })[0]; if (!other) return;
+    var d = dualFor(f, other), lay = state.dual.layout, fmt = state.dual.fmt, base = suggestName(f, 'srt').replace(/\.[a-z]{2,3}\.srt$|\.srt$/i, '');
+    var codes = (langCode(f) || 'a') + '-' + (langCode(other) || 'b'), names = [langName(f), langName(other)], text, name, type = 'text/plain';
+    if (fmt === 'ass') { text = M.writeDualASS(d.prep.a, d.prep.b, d.paired, { layout: lay === 'top' ? 'top' : 'stack', title: base }); name = base + '.' + codes + '.ass'; }
+    else if (fmt === 'html') { text = M.studySheet(d.prep.a, d.prep.b, d.paired, { names: names, title: base.replace(/[._]/g, ' ') + ': ' + names.join(' and ') }); name = base + '.' + codes + '.study.html'; type = 'text/html'; }
+    else if (fmt === 'csv') { text = M.pairsCSV(d.prep.a, d.prep.b, d.paired, names); name = base + '.' + codes + '.csv'; type = 'text/csv'; }
+    else { text = M.writeSubtitles(M.dualCues(d.prep.a, d.prep.b, d.paired, { layout: lay === 'top' ? 'top' : 'stack', second: lay === 'stack-yellow' ? 'yellow' : 'italic' }), 'srt', {}); name = base + '.' + codes + '.srt'; }
+    download(name, M.encodeText(text, 'utf-8'), type);
+    state.lastSaved = { name: name, detail: d.paired.both + ' lines in both languages', next: fmt === 'html' ? 'Open it in a browser and print it, or keep it beside the film.' : (fmt === 'csv' ? 'Open it in a spreadsheet.' : 'Keep it next to the film and choose it as the subtitle track in VLC or your player.') };
+    $('savedMsg').innerHTML = savedHTML(state.lastSaved); clap();
   }
   function suggestName(f, fmt) {
     var vid = state.media && state.media.kind === 'video' ? state.media.name : '';
@@ -4087,6 +4246,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var o = currentOut(f);
     state.out.format = o.format; state.out.encoding = o.encoding; state.out.crlf = o.crlf; state.out.speakers = o.speakers; state.out.stamps = o.stamps;
     store('out', { format: o.format, encoding: o.encoding, crlf: o.crlf });
+    if (act === 'dual') { onDual(f); return; }
     if (act === 'save') {
       var text = buildText(f, o), name = o.name || suggestName(f, o.format);
       download(name, M.encodeText(text, o.encoding), 'text/plain');
@@ -4307,6 +4467,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       else if (t.id === 'fpsPick') { f.forced.fps = +t.value; reread(f); }
       else if (t.id === 'presetPick') { state.preset = t.value; store('preset', state.preset); renderAll(); }
       else if (t.getAttribute('data-fix')) { state.fixOpts[t.getAttribute('data-fix')] = t.checked; renderPanel(); }
+      else if (t.id === 'dualOther' || t.id === 'dualLayout' || t.id === 'dualFmt') {
+        if (t.id === 'dualOther') state.dual.other = +t.value; else if (t.id === 'dualLayout') state.dual.layout = t.value; else state.dual.fmt = t.value;
+        renderPanel();
+      }
       else if (state.mode === 'save') {
         if (t.name === 'outFmt') { state.out.format = t.value; renderPanel(); }
         else updateSavePreview(f);

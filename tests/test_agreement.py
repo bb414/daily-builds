@@ -460,6 +460,27 @@ class Agreement(unittest.TestCase):
         self.same(M.unroll(auto['cues'], 'tv'), js['unrolledTv'], 'unrolled for television')
         self.same(M.align_runs([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]), js['aligned'], 'alignment')
 
+    def test_two_languages(self):
+        """Pairing, lining up and every two-language output: the same in both."""
+        def read(name):
+            with open(os.path.join(SAMPLES, name), 'rb') as fh:
+                return M.read_subtitle_bytes(fh.read(), os.path.basename(name))['cues']
+        for key, expected in self.js['dual'].items():
+            with self.subTest(pair=key):
+                a, b = (read(n) for n in key.split(' + '))
+                prep = M.prepare_dual(a, b)
+                paired = M.pair_cues(prep['a'], prep['b'])
+                got = {'prep': prep, 'paired': paired, 'raw': M.pair_cues(a, b), 'noAlign': M.prepare_dual(a, b, {'align': False})['note'],
+                       'stack': M.dual_cues(prep['a'], prep['b'], paired, {}),
+                       'yellow': M.dual_cues(prep['a'], prep['b'], paired, {'second': 'yellow'}),
+                       'top': M.dual_cues(prep['a'], prep['b'], paired, {'layout': 'top'}),
+                       'srt': M.write_subtitles(M.dual_cues(prep['a'], prep['b'], paired, {}), 'srt', {}),
+                       'ass': M.write_dual_ass(prep['a'], prep['b'], paired, {'layout': 'top', 'title': 'T'}),
+                       'assStack': M.write_dual_ass(prep['a'], prep['b'], paired, {}),
+                       'csv': M.pairs_csv(prep['a'], prep['b'], paired, ['English', 'Czech']),
+                       'sheet': M.study_sheet(prep['a'], prep['b'], paired, {'names': ['A & B', 'C'], 'title': 'Low <Tide>'})}
+                self.same(got, expected, key)
+
     def test_part_by_part_sync(self):
         """findSyncParts splits only the director's cut, at the same line and
         with the same shifts in both languages."""

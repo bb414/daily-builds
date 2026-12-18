@@ -350,6 +350,34 @@ test('drift is not claimed from a file shorter than a minute', () => {
   assert.equal(r.tried.length, 1);
 });
 
+test('two languages are lined up, paired and written as one', () => {
+  const en = read('Low.Tide.2026.en.srt').cues, cs = read('Low.Tide.2026.cs.srt').cues;
+  const prep = M.prepareDual(en, cs);
+  assert.match(prep.note, /25 frames-a-second/);
+  assert.equal(prep.a.length, 46); assert.equal(prep.b.length, 46);
+  const pc = M.pairCues(prep.a, prep.b);
+  assert.deepEqual([pc.both, pc.onlyA, pc.onlyB], [46, 0, 0]);
+  pc.pairs.forEach((p, i) => assert.deepEqual([p.a, p.b], [[i], [i]]));
+  const srt = M.writeSubtitles(M.dualCues(prep.a, prep.b, pc, {}), 'srt', {});
+  assert.ok(srt.includes('We\u2019re closed.\n<i>M\u00e1me zav\u0159eno.</i>'));
+  const top = M.dualCues(prep.a, prep.b, pc, { layout: 'top' });
+  assert.equal(top.length, 92); assert.equal(top.filter(c => c.pos === 'top').length, 46);
+  const ass = M.writeDualASS(prep.a, prep.b, pc, { layout: 'top' });
+  assert.equal(M.parseASS(ass).cues.length, 92);
+  assert.ok(/Style: Second,Arial,52,.*,8,80,80,50,1/.test(ass));
+  const sheet = M.studySheet(prep.a, prep.b, pc, { names: ['English', 'Czech'], title: 'Low Tide' });
+  assert.ok(sheet.includes('<td>We\u2019re closed.</td><td>M\u00e1me zav\u0159eno.</td>'));
+  assert.ok(!/<script|src=|href=/.test(sheet));
+  assert.match(M.pairsCSV(prep.a, prep.b, pc, ['English', 'Czech']), /^number,start,end,English,Czech\n1,/);
+  // a missing line shows as a line of its own
+  const fewer = M.pairCues(prep.a, prep.b.filter((c, i) => i !== 10));
+  assert.deepEqual([fewer.both, fewer.onlyA, fewer.onlyB], [45, 1, 0]);
+  // subtitles for another cut are lined up in parts before pairing
+  const cut = M.prepareDual(cs, read('Low.Tide.2026.directors-cut.en.srt').cues);
+  assert.match(cut.note, /in 2 parts/);
+  assert.equal(M.pairCues(cut.a, cut.b).both, 46);
+});
+
 test('two lines heard by ear set offset and speed', () => {
   const tp = M.twoPoint({ was: 10000, now: 12000 }, { was: 110000, now: 116280 });
   assert.ok(Math.abs(tp.a - 1.0428) < 1e-4);

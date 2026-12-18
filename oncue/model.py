@@ -29,6 +29,7 @@ from .sync import (BLOCK, FPS_PAIRS, FRAME_MS, SpeechMeter, agreement, apply_lin
                    cross_correlate, describe_parts, describe_ratio, describe_sync, exact_fps, fft, find_sync,
                    find_sync_parts, fps_ratio, is_spoken, presence_frames, reference_activity, speech_activity, spoken_cues,
                    two_point)
+from .dual import dual_cues, pair_cues, pairs_csv, prepare_dual, study_sheet, write_dual_ass
 from .script import ALIGN_SHAPES, align_runs, cut_sentence, is_rolling, speech_runs, split_script, time_script, unroll
 from .writers import OUTPUTS, output_name, write_subtitles
 
@@ -39,15 +40,16 @@ __all__ = ['ALIGN_SHAPES', 'BLOCK', 'CODEPAGES', 'ENCODING_LABELS', 'ENC_LANGS',
            'check_cues', 'clamp', 'clean_lines', 'clone_cue', 'clone_cues', 'cps', 'crc32', 'cross_correlate',
            'cut_sentence', 'decode_as', 'decode_entities', 'decode_single', 'decode_utf16', 'decode_utf8',
            'describe_parts', 'describe_ratio', 'describe_sync', 'detect_encoding', 'detect_format',
-           'downsample_to_8k', 'encode_text', 'encode_utf8', 'escape_xml', 'exact_fps', 'fft', 'find_sync',
-           'find_sync_parts', 'finish_doc', 'fix_cues', 'fix_mojibake', 'fmt_span', 'fmt_time', 'fps_ratio',
-           'guess_language', 'hi_remove', 'inflate_entry', 'is_rolling', 'is_spoken', 'line_lengths', 'make_zip',
-           'messy_srt', 'ocr_fix', 'output_name', 'parse_ass', 'parse_lrc', 'parse_microdvd', 'parse_sami',
-           'parse_sbv', 'parse_srt', 'parse_stl', 'parse_subviewer', 'parse_table', 'parse_time_input',
-           'parse_transcript', 'parse_ttml', 'parse_vtt', 'plain', 'presence_frames', 'project_file', 'read_project',
-           'read_subtitle_bytes', 'read_wav', 'read_zip', 'reference_activity', 'reflow', 'reverse_table', 'rnd',
-           'rng', 'sample_audio', 'sample_cut_cues', 'sample_czech_cues', 'sample_english_cues', 'sample_files',
-           'sample_timeline', 'score_single', 'sniff_binary', 'speech_activity', 'speech_runs', 'split_cue',
-           'split_script', 'spoken_cues', 'tidy_tags', 'time_script', 'two_point', 'unencodable', 'unroll',
-           'visible_length', 'wav_frames_to_mono', 'wav_header', 'write_subtitles', 'write_wav', 'xml_tokens',
+           'downsample_to_8k', 'dual_cues', 'encode_text', 'encode_utf8', 'escape_xml', 'exact_fps', 'fft',
+           'find_sync', 'find_sync_parts', 'finish_doc', 'fix_cues', 'fix_mojibake', 'fmt_span', 'fmt_time',
+           'fps_ratio', 'guess_language', 'hi_remove', 'inflate_entry', 'is_rolling', 'is_spoken', 'line_lengths',
+           'make_zip', 'messy_srt', 'ocr_fix', 'output_name', 'pair_cues', 'pairs_csv', 'parse_ass', 'parse_lrc',
+           'parse_microdvd', 'parse_sami', 'parse_sbv', 'parse_srt', 'parse_stl', 'parse_subviewer', 'parse_table',
+           'parse_time_input', 'parse_transcript', 'parse_ttml', 'parse_vtt', 'plain', 'prepare_dual',
+           'presence_frames', 'project_file', 'read_project', 'read_subtitle_bytes', 'read_wav', 'read_zip',
+           'reference_activity', 'reflow', 'reverse_table', 'rnd', 'rng', 'sample_audio', 'sample_cut_cues',
+           'sample_czech_cues', 'sample_english_cues', 'sample_files', 'sample_timeline', 'score_single',
+           'sniff_binary', 'speech_activity', 'speech_runs', 'split_cue', 'split_script', 'spoken_cues',
+           'study_sheet', 'tidy_tags', 'time_script', 'two_point', 'unencodable', 'unroll', 'visible_length',
+           'wav_frames_to_mono', 'wav_header', 'write_dual_ass', 'write_subtitles', 'write_wav', 'xml_tokens',
            'zip_wanted']

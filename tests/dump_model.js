@@ -330,6 +330,19 @@ script.unrolled = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues,
 script.unrolledTv = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'tv');
 script.aligned = M.alignRuns([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]);
 
+// ------------------------------------------------------------ two languages
+
+const dual = {};
+[['Low.Tide.2026.en.srt', 'Low.Tide.2026.cs.srt'], ['Low.Tide.2026.cs.srt', 'Low.Tide.2026.directors-cut.en.srt'], ['Low.Tide.2026.en.srt', 'awkward/script-timings.csv']].forEach(([x, y]) => {
+  const a = files[x].read.cues, b = files[y].read.cues, prep = M.prepareDual(a, b), paired = M.pairCues(prep.a, prep.b);
+  dual[x + ' + ' + y] = {
+    prep, paired, raw: M.pairCues(a, b), noAlign: M.prepareDual(a, b, { align: false }).note,
+    stack: M.dualCues(prep.a, prep.b, paired, {}), yellow: M.dualCues(prep.a, prep.b, paired, { second: 'yellow' }), top: M.dualCues(prep.a, prep.b, paired, { layout: 'top' }),
+    srt: M.writeSubtitles(M.dualCues(prep.a, prep.b, paired, {}), 'srt', {}), ass: M.writeDualASS(prep.a, prep.b, paired, { layout: 'top', title: 'T' }), assStack: M.writeDualASS(prep.a, prep.b, paired, {}),
+    csv: M.pairsCSV(prep.a, prep.b, paired, ['English', 'Czech']), sheet: M.studySheet(prep.a, prep.b, paired, { names: ['A & B', 'C'], title: 'Low <Tide>' })
+  };
+});
+
 process.stdout.write(JSON.stringify({
   version: M.VERSION,
   files,
@@ -339,5 +352,6 @@ process.stdout.write(JSON.stringify({
   speech: { frames: Array.from(act.frames).join(''), floor: act.floor, level: act.level, weak: act.weak, speechShare: act.speechShare, durationMs: act.durationMs, frameMs: act.frameMs },
   sync,
   parts,
-  script
+  script,
+  dual
 }));

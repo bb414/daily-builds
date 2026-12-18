@@ -287,6 +287,45 @@ def cmd_unroll(args, out):
         failed += not save(doc, cues, fmt, target_for(doc, fmt, 'unrolled', args.out, always=not args.out), args, out)
     return 1 if failed else 0
 
+# ------------------------------------------------------------ two languages
+
+
+def cmd_pair(args, out):
+    """Two subtitle files for one film, paired line by line into one file."""
+    docs, rejected = read_all([args.first, args.second], args, out)
+    if len(docs) != 2:
+        out('Pairing needs two readable subtitle files' + (' (a zip holding more than one counts as several).' if not rejected else '.'))
+        return 1
+    a, b = docs
+    prep = M.prepare_dual(a['cues'], b['cues'], {'align': not args.no_align})
+    paired = M.pair_cues(prep['a'], prep['b'])
+    names = [(a.get('lang') or {}).get('name') or a['name'], (b.get('lang') or {}).get('name') or b['name']]
+    out(a['label'] + ' with ' + b['label'] + ': ' + str(paired['both']) + ' lines paired'
+        + ('; ' + str(paired['onlyA']) + ' only in ' + names[0] if paired['onlyA'] else '')
+        + ('; ' + str(paired['onlyB']) + ' only in ' + names[1] if paired['onlyB'] else '') + '.')
+    if prep['note']:
+        out('  ' + prep['note'])
+    codes = (disk.lang_code(a) or 'a') + '-' + (disk.lang_code(b) or 'b')
+    base = os.path.splitext(M.output_name(a['name'], 'srt', {}))[0]
+    layout = 'top' if args.layout == 'top' else 'stack'
+    if args.to == 'ass':
+        text, ext = M.write_dual_ass(prep['a'], prep['b'], paired, {'layout': layout, 'title': base}), '.ass'
+    elif args.to == 'html':
+        text, ext = M.study_sheet(prep['a'], prep['b'], paired, {'names': names, 'title': base.replace('.', ' ').replace('_', ' ') + ': ' + ' and '.join(names)}), '.study.html'
+    elif args.to == 'csv':
+        text, ext = M.pairs_csv(prep['a'], prep['b'], paired, names), '.csv'
+    else:
+        cues = M.dual_cues(prep['a'], prep['b'], paired, {'layout': layout, 'second': 'yellow' if args.layout == 'stack-yellow' else 'italic'})
+        text, ext = M.write_subtitles(cues, 'srt', {}), '.srt'
+    path = args.out or os.path.join(os.path.dirname(a['path']), base + '.' + codes + ext)
+    try:
+        disk.write_text(path, text, 'utf-8', args.force)
+    except disk.Exists:
+        out('  Not saved: ' + path + ' already exists (use --force to replace it).')
+        return 1
+    out('  Saved as ' + path + '.')
+    return 0
+
 # ------------------------------------------------------------ check and fix
 
 
@@ -475,6 +514,22 @@ def build_parser():
     q.add_argument('--out', metavar='FILE', help='where to save (default: named after the film, ending .captions.<lang>.srt)')
     q.add_argument('--force', action='store_true', help='replace a file that is already there')
     q.set_defaults(run=cmd_caption)
+
+    q = sub.add_parser('pair', help='two languages in one file, a study sheet or a spreadsheet',
+                       description='Pair the lines of two subtitle files for the same film (say Czech and English) and write '
+                                   'them as one dual-language subtitle file, a two-column study sheet to print, or a spreadsheet. '
+                                   'The second file is lined up with the first first, drift and different cuts included; lines '
+                                   'with no partner are counted, so a missing translation shows.')
+    q.add_argument('first', metavar='FIRST', help='the main language, shown at the bottom')
+    q.add_argument('second', metavar='SECOND', help='the other language')
+    q.add_argument('--to', choices=('srt', 'ass', 'html', 'csv'), default='srt', help='what to write (default: srt)')
+    q.add_argument('--layout', choices=('stack-italic', 'stack-yellow', 'top'), default='stack-italic',
+                   help='the second language under the first in italics or yellow, or at the top of the picture')
+    q.add_argument('--no-align', action='store_true', help='pair the files as they are, without lining up the second first')
+    q.add_argument('--out', metavar='FILE', help='where to save (default: next to the first file, named with both language codes)')
+    q.add_argument('--force', action='store_true', help='replace a file that is already there')
+    reading(q)
+    q.set_defaults(run=cmd_pair)
 
     q = sub.add_parser('unroll', help='turn rolling automatic captions into whole lines',
                        description='Automatic captions downloaded from video sites roll up: each caption repeats the line before '

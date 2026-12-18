@@ -513,6 +513,23 @@ class CommandLine(unittest.TestCase):
             code, out = run('unroll', os.path.join(tmp, 'Low.Tide.2026.en.srt'))
             self.assertIn('nothing to unroll', out)
 
+    def test_pair_writes_two_languages_in_one(self):
+        with in_folder() as tmp:
+            en, cs = os.path.join(tmp, 'Low.Tide.2026.en.srt'), os.path.join(tmp, 'Low.Tide.2026.cs.srt')
+            code, out = run('pair', en, cs)
+            self.assertEqual(code, 0, out)
+            self.assertIn('46 lines paired.', out)
+            self.assertIn('made for a 25 frames-a-second release', out)
+            dual = open(os.path.join(tmp, 'Low.Tide.2026.en-cs.srt'), encoding='utf-8').read()
+            self.assertIn('We\u2019re closed.\n<i>M\u00e1me zav\u0159eno.</i>', dual)
+            for to, ext in (('ass', '.ass'), ('html', '.study.html'), ('csv', '.csv')):
+                code, out = run('pair', en, cs, '--to', to, '--layout', 'top')
+                self.assertEqual(code, 0, out)
+                self.assertTrue(os.path.exists(os.path.join(tmp, 'Low.Tide.2026.en-cs' + ext)))
+            code, out = run('pair', en, cs)
+            self.assertEqual(code, 1)
+            self.assertIn('already exists', out)
+
     def test_info_says_what_was_read_and_why_a_file_was_not(self):
         with in_folder() as tmp:
             code, out = run('info', os.path.join(tmp, 'empty.srt'), os.path.join(tmp, 'Low.Tide.2026.cs.srt'), os.path.join(SAMPLES, 'awkward', 'subtitles-pack.zip'))
