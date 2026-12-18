@@ -75,7 +75,7 @@ python3 -m oncue watch ~/Downloads
 python3 -m oncue mux film.mkv film.cs.srt film.en.srt
 ```
 
-`season` matches each subtitle file in a folder to its episode (`S01E02` or `1x02` in the names), syncs it and writes a report; a file already named for its episode keeps its name, and the synced copy goes beside it with `.synced` in the name. `python3 -m oncue --help` lists every command: `info`, `convert`, `shift`, `fps`, `sync`, `caption`, `pair`, `unroll`, `check`, `fix`, `season`, `watch` and `mux`. Nothing is ever overwritten without `--force`. A negative shift written with a colon needs an equals sign (`--by=-1:02.5`); `--by -2.5` works as it is.
+`season` matches each subtitle file in a folder to its episode (`S01E02` or `1x02` in the names), syncs it and writes a report; a file already named for its episode keeps its name, and the synced copy goes beside it with `.synced` in the name. `python3 -m oncue --help` lists every command: `info`, `convert`, `shift`, `fps`, `sync`, `caption`, `pair`, `unroll`, `check`, `fix`, `season`, `watch` and `mux`. Nothing is ever overwritten without `--force`: if a name is taken, the new file gets `-2` added. Speaker names from WebVTT voice tags or the ASS Name field are written into the words when the new format has no place for them (`--no-speakers` leaves them out), as in the app. A negative shift written with a colon needs an equals sign (`--by=-1:02.5`); `--by -2.5` works as it is.
 
 - **Tests:** `node --test tests/*.test.js` (the browser app's model, and films made with ffmpeg if it is installed) and `python3 -m unittest discover -s tests` (the Python companion; that the two versions give identical results on every sample; and the page itself in headless Chromium if Playwright is installed).
 
@@ -99,9 +99,9 @@ python3 -m oncue mux film.mkv film.cs.srt film.en.srt
 
 | Part | Language | Lines (roughly) | What it does |
 |---|---|---|---|
-| `app/index.html` | HTML, CSS, JavaScript | 4,560 (3,000 model, 1,160 page, 400 styles and markup) | The whole job in a browser: reading, syncing by sound or by another file, part-by-part sync, checks and mends, captions from a script, two languages, saving in 11 formats, long films a slice at a time |
-| `oncue/` | Python (standard library; ffmpeg and numpy optional) | 6,100 | The same model, giving identical results, plus what a browser cannot do: whole season folders matched to their episodes with an HTML report, any film or sound codec through ffmpeg, a watched downloads folder, putting subtitles into a film as tracks, a check that fails a build, and every job as a command |
-| `tests/` | JavaScript and Python | 2,540 | Every reader and writer, the sync accuracy against the sample's true timings, the media readers on real films, the page in a browser and inside a frame, and a test that the two versions agree exactly |
+| `app/index.html` | HTML, CSS, JavaScript | 4,830 (3,110 model, 1,280 page, 420 styles and markup) | The whole job in a browser: reading, syncing by sound or by another file, part-by-part sync, checks and mends, captions from a script, two languages, saving in 11 formats, long films a slice at a time |
+| `oncue/` | Python (standard library; ffmpeg and numpy optional) | 6,300 | The same model, giving identical results, plus what a browser cannot do: whole season folders matched to their episodes with an HTML report, any film or sound codec through ffmpeg, a watched downloads folder, putting subtitles into a film as tracks, a check that fails a build, and every job as a command |
+| `tests/` | JavaScript and Python | 2,690 | Every reader and writer, the sync accuracy against the sample's true timings, the media readers on real films, the page in a browser and inside a frame, and a test that the two versions agree exactly |
 | `tools/make_samples.js` | JavaScript | 190 | Writes every sample file from a fixed seed |
 
 ## How it works
@@ -118,7 +118,7 @@ python3 -m oncue mux film.mkv film.cs.srt film.en.srt
 ## Limitations
 
 - It does not write subtitles from speech. Captions are timed from a script or file you bring, or typed in Edit.
-- Sync by sound needs talking and pauses. A film with music under every word, or a file of mostly sound labels, gives a weak match; the tool says so and does not move anything. You can then line up by ear using two lines you can hear.
+- Sync by sound needs talking and pauses. A film with music under every word, or a file of mostly sound labels, gives a weak match; the tool says so and does not move anything (the command line saves the closest fit only if you add `--anyway`). You can then line up by ear using two lines you can hear.
 - Browsers cannot decode Dolby Digital, DTS or TrueHD sound. For those films, sync by ear or use the Python version with ffmpeg. Files of picture subtitles (VobSub, PGS) need OCR first.
 - Part-by-part sync assumes the parts differ by a shift, not by speed. Scanning-slip fixes are for English.
 - Timing a script is a first draft: on the sample, seven lines in 43 start more than half a second out. Check it by ear.

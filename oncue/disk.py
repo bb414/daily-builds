@@ -89,12 +89,18 @@ def output_format(doc, wanted=None):
     return wanted or WRITABLE.get(doc['format'], 'srt')
 
 
-def render(doc, cues, fmt, crlf=False):
+# formats whose speaker names (voice tags, the Name field) would be lost in
+# a format with no place for them, so they go into the words, as in the app
+SPEAKER_FORMATS = ('vtt', 'ass', 'ssa')
+
+
+def render(doc, cues, fmt, crlf=False, speakers=True):
     """Text for saving, with the options and kept styling the app's Save view uses."""
     meta = doc.get('meta') or {}
     keep = meta if doc['format'] == fmt or (doc['format'] == 'ssa' and fmt == 'ass') else (None if fmt == 'ass' else meta)
     title = os.path.splitext(str(doc.get('name') or 'subtitles'))[0]
-    opts = {'crlf': crlf, 'stamps': True, 'lang': lang_code(doc), 'fps': meta.get('fps') or 23.976, 'title': title}
+    opts = {'crlf': crlf, 'stamps': True, 'lang': lang_code(doc), 'fps': meta.get('fps') or 23.976, 'title': title,
+            'speakers': bool(speakers and doc['format'] in SPEAKER_FORMATS and fmt not in ('vtt', 'ass'))}
     return M.write_subtitles(cues, fmt, opts, keep)
 
 
@@ -123,6 +129,16 @@ def write_text(path, text, encoding='utf-8', force=False):
         os.makedirs(folder, exist_ok=True)
     with open(path, 'wb') as fh:
         fh.write(M.encode_text(text, encoding))
+    return path
+
+
+def free_path(path):
+    """path, or with -2, -3 and so on before the extension if that is taken."""
+    base, ext = os.path.splitext(path)
+    n = 2
+    while os.path.exists(path):
+        path = '%s-%d%s' % (base, n, ext)
+        n += 1
     return path
 
 

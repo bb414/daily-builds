@@ -114,6 +114,25 @@ class BrowserApp(unittest.TestCase):
         self.assertEqual(self.errors, [])
         page.close()
 
+    def test_the_slate_follows_what_is_open(self):
+        page = self.open()
+        page.click('.reel[data-i="2"]')
+        page.click('[data-act="one-shift"]')
+        self.assertIn('one shift does not fit every line', page.inner_text('#heroLine'))
+        page.click('.reel[data-i="0"]')
+        page.click('summary:has-text("Move every line")')
+        page.fill('#shiftBy', '1,5')
+        page.click('[data-act="shift"]')
+        self.assertEqual(page.inner_text('#heroValue'), '1.5')
+        self.assertIn('later', page.inner_text('#heroWord').lower())
+        self.assertIn('Move every line', page.inner_text('details[open]'))
+        page.set_input_files('#fileInput', [os.path.join(SAMPLES, 'Low.Tide.2026.wav')])
+        page.wait_for_function('() => { const s = window.OnCueApp.state; return !s.files.length && s.media && s.media.activity; }', timeout=60000)
+        self.assertIn('of sound', page.inner_text('#heroWord').lower())
+        self.assertEqual(page.inner_text('#slFile'), 'none open')
+        self.assertEqual(self.errors, [])
+        page.close()
+
     def test_a_script_dropped_as_a_file_opens_under_from_a_script(self):
         page = self.open()
         page.set_input_files('#fileInput', [os.path.join(SAMPLES, 'Low.Tide.2026.script.txt')])

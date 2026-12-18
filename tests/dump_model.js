@@ -328,7 +328,7 @@ script.rolling = {};
 Object.keys(files).forEach(name => { const r = files[name].read; if (r && r.cues) script.rolling[name] = M.isRolling(r.cues); });
 script.unrolled = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'social');
 script.unrolledTv = M.unroll(files['awkward/auto-captions.youtube.vtt'].read.cues, 'tv');
-script.accents = M.splitScript('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\nTom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no', 'streaming');
+script.accents = M.splitScript('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\nTom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no\nSpeaker 2: Yes.\nZoe\u0308: Decomposed.\nnote 3: lower', 'streaming');
 // talking that hardly pauses (one long run) and talking in two short runs
 const flatFrames = [], flatEnergy = [];
 for (let k = 0; k < 3000; k++) { flatFrames.push(k >= 100 && k < 2900 ? 1 : 0); flatEnergy.push(-20 - (k % 25 >= 20 ? 12 : 0) - (k % 7) * 0.5); }
@@ -336,6 +336,7 @@ const fewFrames = flatFrames.map((v, k) => (k >= 200 && k < 300) || (k >= 500 &&
 const hardScript = Array.from({ length: 24 }, (v, k) => 'Line number ' + (k + 1) + ' is said ' + 'quite '.repeat(k % 5) + 'fast.').join('\n');
 script.hard = { split: M.timeScript(M.splitScript(hardScript, 'streaming'), { frames: flatFrames, energy: flatEnergy }, 'streaming'),
   shared: M.timeScript(M.splitScript(hardScript, 'streaming'), { frames: fewFrames, energy: flatEnergy }, 'streaming'),
+  spread: M.timeScript(M.splitScript(hardScript.split('\n').slice(0, 20).join('\n'), 'streaming'), { frames: flatFrames.map((v, k) => k % 500 >= 100 && k % 500 < 200 ? 1 : 0), energy: flatEnergy }, 'streaming'),
   runs: M.speechRuns(flatFrames, 120, flatEnergy) };
 script.aligned = M.alignRuns([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]);
 

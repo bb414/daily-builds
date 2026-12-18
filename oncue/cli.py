@@ -42,21 +42,21 @@ def read_all(paths, args, out):
     return docs, rejected
 
 
-def target_for(doc, fmt, tag, out_dir=None, always=False):
+def target_for(doc, fmt, tag, out_dir=None, always=False, force=False):
     """Where to save a document's new version: in out_dir or next to the
     original, named so players find it. The tag goes into the name when a
     file of that name is already there, the original or another (say the
     first version of a file that has since been synced), or always, if asked."""
     name = disk.name_for(doc.get('name') or os.path.basename(doc['path']), fmt, disk.lang_code(doc))
     path = os.path.join(out_dir or os.path.dirname(doc['path']), name)
-    if always or os.path.exists(path):
+    if always or (os.path.exists(path) and (disk.same_file(path, doc['path']) or not force)):
         path = disk.tagged(path, tag)
-    return path
+    return path if force else disk.free_path(path)
 
 
 def save(doc, cues, fmt, path, args, out, encoding='utf-8', crlf=False):
     """Write one file and say so; False when it was left alone."""
-    text = disk.render(doc, cues, fmt, crlf)
+    text = disk.render(doc, cues, fmt, crlf, not getattr(args, 'no_speakers', False))
     missing = M.unencodable(text, encoding)
     try:
         disk.write_text(path, text, encoding, getattr(args, 'force', False))
@@ -119,7 +119,7 @@ def cmd_convert(args, out):
     failed = len(rejected)
     for doc in docs:
         out(doc['label'] + ': ' + plural(len(doc['cues']), 'line') + ' read as ' + str(doc.get('formatName')) + '.')
-        path = target_for(doc, args.to, 'converted', args.out)
+        path = target_for(doc, args.to, 'converted', args.out, force=args.force)
         failed += not save(doc, doc['cues'], args.to, path, args, out, args.encoding, args.crlf)
     return 1 if failed else 0
 
@@ -137,7 +137,7 @@ def _retime(args, out, a, b, done, tag):
         if early:
             out('  ' + plural(early, 'line') + ' now start before the film does; they are saved as starting at 0:00.')
         fmt = disk.output_format(doc, args.format)
-        failed += not save(doc, cues, fmt, args.out or target_for(doc, fmt, tag, always=True), args, out)
+        failed += not save(doc, cues, fmt, args.out or target_for(doc, fmt, tag, always=True, force=args.force), args, out)
     return 1 if failed else 0
 
 
@@ -209,6 +209,12 @@ def cmd_sync(args, out):
             out('  ' + res['why'])
             failed += 1
             continue
+        if res['confidence'] == 'low' and kind == 'sound' and not args.anyway:
+            out('  No clear match between these lines and the talking, so nothing was saved. The closest fit: '
+                + M.describe_sync(res, doc['cues']) + ' Words and talking would agree only '
+                + str(folders.percent(res['agreementAfter'])) + '% of the time. Is it the right film? If it is, add --anyway to save the closest fit.')
+            failed += 1
+            continue
         if split:
             out('  One shift does not fit every line, so it was lined up ' + folders.describe_timing(res, split, doc['cues']))
         else:
@@ -225,7 +231,7 @@ def cmd_sync(args, out):
             path = os.path.join(os.path.dirname(args.to), name)
             if os.path.exists(path) and disk.same_file(path, doc['path']):
                 path = disk.tagged(path, 'synced')
-        failed += not save(doc, cues, fmt, path or target_for(doc, fmt, 'synced', always=True), args, out)
+        failed += not save(doc, cues, fmt, path or target_for(doc, fmt, 'synced', always=True, force=args.force), args, out)
     return 1 if failed else 0
 
 # ------------------------------------------------------------ captions from a script
@@ -264,7 +270,10 @@ def cmd_caption(args, out):
         out('No captions came out of ' + os.path.basename(args.script) + ', so nothing was saved.')
         return 1
     lang = args.lang or M.guess_language(res['cues'], '')['code'] or 'en'
-    if res['fromSound'] and res.get('shared'):
+    if res.get('tooLittle'):
+        out(plural(len(res['cues']), 'caption') + ' cut from ' + os.path.basename(args.script) + ' and laid out at reading pace from where the talking starts in '
+            + os.path.basename(args.to) + ', as too little talking was found to time them to. A rough draft: check every line.')
+    elif res['fromSound'] and res.get('shared'):
         out(plural(len(res['cues']), 'caption') + ' cut from ' + os.path.basename(args.script) + ' and spread over the talking in '
             + os.path.basename(args.to) + ' by their length, as its pauses were too few to match sentence by sentence. A rough draft: check every line.')
     elif res['fromSound']:
@@ -291,7 +300,7 @@ def cmd_unroll(args, out):
         cues = M.unroll(doc['cues'], args.preset)
         out(doc['label'] + ': ' + plural(len(doc['cues']), 'rolling caption') + ' became ' + plural(len(cues), 'whole line') + '.')
         fmt = disk.output_format(doc, args.format)
-        failed += not save(doc, cues, fmt, target_for(doc, fmt, 'unrolled', args.out, always=not args.out), args, out)
+        failed += not save(doc, cues, fmt, target_for(doc, fmt, 'unrolled', args.out, always=not args.out, force=args.force), args, out)
     return 1 if failed else 0
 
 # ------------------------------------------------------------ two languages
@@ -402,7 +411,7 @@ def cmd_fix(args, out):
         if report.lines_needing_a_look(left):
             out('  Still worth a look by eye: ' + report.counts_text(left['counts']) + '.')
         fmt = disk.output_format(doc, args.to)
-        failed += not save(doc, fixed['cues'], fmt, target_for(doc, fmt, 'fixed', args.out, always=not args.out), args, out)
+        failed += not save(doc, fixed['cues'], fmt, target_for(doc, fmt, 'fixed', args.out, always=not args.out, force=args.force), args, out)
     return 1 if failed else 0
 
 # ------------------------------------------------------------ folders and films
@@ -412,7 +421,7 @@ def cmd_season(args, out):
     if not os.path.isdir(args.folder):
         out(args.folder + ' is not a folder.')
         return 2
-    pairs, unmatched, lonely, rejected = folders.season(args.folder, args.lang, args.to, args.preset, args.force, args.report, say=out)
+    pairs, unmatched, lonely, rejected = folders.season(args.folder, args.lang, args.to, args.preset, args.force, args.report, say=out, anyway=args.anyway)
     written = sum(1 for p in pairs if p.get('written'))
     out(plural(len(pairs), 'subtitle file') + ' matched to a film, ' + str(written) + ' saved; ' + plural(len(unmatched), 'subtitle file')
         + ' and ' + plural(len(lonely), 'film') + ' not matched.')
@@ -470,6 +479,11 @@ def build_parser():
                        help='read the letters in this encoding instead of working it out, for example windows-1250 '
                             '(one of: ' + ', '.join(ENCODINGS) + ')')
 
+    def writing(q):
+        q.add_argument('--no-speakers', action='store_true',
+                       help='leave speaker names out of the words; by default, names from WebVTT voice tags or the ASS Name field '
+                            'are written as "Name: words" when saving to a format with no place of its own for them')
+
     q = sub.add_parser('info', help='what was read from each file: format, letters, language, lines and oddities',
                        description='Show what was read from each subtitle file: its format, how its letters were encoded and why '
                                    'that was decided, the language, the number of lines, the time they span and anything odd about the '
@@ -489,6 +503,7 @@ def build_parser():
     q.add_argument('--out', metavar='DIR', help='the folder to save in (default: next to each file)')
     q.add_argument('--force', action='store_true', help='replace files that are already there')
     reading(q)
+    writing(q)
     q.set_defaults(run=cmd_convert)
 
     q = sub.add_parser('shift', help='move every line earlier or later',
@@ -501,6 +516,7 @@ def build_parser():
     q.add_argument('--out', metavar='FILE', help='where to save (default: next to the file, with .shifted in the name)')
     q.add_argument('--force', action='store_true', help='replace the file named by --out if it is already there')
     reading(q)
+    writing(q)
     q.set_defaults(run=cmd_shift)
 
     q = sub.add_parser('fps', help='retime a file made for another frame rate',
@@ -513,6 +529,7 @@ def build_parser():
     q.add_argument('--out', metavar='FILE', help='where to save (default: next to the file, with .retimed in the name)')
     q.add_argument('--force', action='store_true', help='replace the file named by --out if it is already there')
     reading(q)
+    writing(q)
     q.set_defaults(run=cmd_fps)
 
     q = sub.add_parser('caption', help='cut a script into captions and time them to the talking in a film',
@@ -555,6 +572,7 @@ def build_parser():
     q.add_argument('--out', metavar='DIR', help='save into this folder (default: next to each file, with .unrolled in the name)')
     q.add_argument('--force', action='store_true', help='replace a file that is already there')
     reading(q)
+    writing(q)
     q.set_defaults(run=cmd_unroll)
 
     q = sub.add_parser('sync', help='line subtitles up with a film\u2019s sound or with another subtitle file',
@@ -571,7 +589,9 @@ def build_parser():
     q.add_argument('--out', metavar='FILE', help='where to save (default: named after the film next to it, or next to the '
                                                  'subtitles with .synced in the name)')
     q.add_argument('--force', action='store_true', help='replace a file that is already there')
+    q.add_argument('--anyway', action='store_true', help='save the closest fit even when there is no clear match')
     reading(q)
+    writing(q)
     q.set_defaults(run=cmd_sync)
 
     q = sub.add_parser('check', help='check files against a house style; exits 1 if anything serious is found',
@@ -600,6 +620,7 @@ def build_parser():
     q.add_argument('--out', metavar='DIR', help='the folder to save in, under the original names (default: next to each file)')
     q.add_argument('--force', action='store_true', help='replace files that are already there')
     reading(q)
+    writing(q)
     q.set_defaults(run=cmd_fix)
 
     q = sub.add_parser('season', help='sync every subtitle file in a folder to its own film',
@@ -613,6 +634,7 @@ def build_parser():
     q.add_argument('--preset', default='streaming', choices=PRESETS, help='the house style to check against (default streaming)')
     q.add_argument('--report', metavar='FILE.html', help='also save a report of every pair, unmatched file and problem')
     q.add_argument('--force', action='store_true', help='replace files that are already there')
+    q.add_argument('--anyway', action='store_true', help='save the closest fit even where there is no clear match')
     q.set_defaults(run=cmd_season)
 
     q = sub.add_parser('watch', help='watch a downloads folder and tidy up new subtitle files as they arrive',

@@ -401,8 +401,15 @@ def find_sync(cues, ref, opts=None):
     chosen, r = top['coarse'], top['ratio']
     b = top['off'] * FRAME_MS
     agree_after, agree_before = top['agree'], _agreement(frame_bits, n_frames, spoken, 1, 0)
+    # a big jump that hardly improves the fit is a coincidence of a few
+    # lines, not a sync: a file that already fits is left where it is
+    if r == 1 and abs(b) > 5000 and agree_after - agree_before < 0.04:
+        b, agree_after = 0, agree_before
     margin = (chosen['score'] - chosen['second']) / chosen['score'] if chosen['score'] > 0 and chosen['second'] != -INF else 0
     confidence = 'high' if margin > 0.12 and agree_after > 0.68 else ('medium' if margin > 0.04 and agree_after > 0.6 else 'low')
+    # a handful of lines cannot make a clear match
+    if confidence == 'high' and len(spoken) < 8:
+        confidence = 'medium'
     if ref.get('weak'):
         confidence = 'low'
     return {'ok': True, 'a': r, 'b': b, 'ratio': r, 'offsetMs': b, 'fps': describe_ratio(r), 'confidence': confidence,

@@ -84,7 +84,14 @@ def find_files(folder):
     return films, subs
 
 
-def season(folder, lang='auto', fmt='srt', preset='streaming', force=False, report_path=None, ffmpeg='auto', say=print):
+def made_here(path):
+    """A subtitle file this tool wrote on an earlier run ("film.en.synced.srt"):
+    one of the tags it adds just before the extension."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return stem.rsplit('.', 1)[-1].lower() in ('synced', 'fixed', 'retimed', 'shifted', 'unrolled', 'converted', 'utf8') and '.' in stem
+
+
+def season(folder, lang='auto', fmt='srt', preset='streaming', force=False, report_path=None, ffmpeg='auto', say=print, anyway=False):
     """Sync every subtitle file in a folder tree to its own film's sound.
 
     Writes '<film base name>.<language>.<ext>' next to each film (never over
@@ -97,6 +104,9 @@ def season(folder, lang='auto', fmt='srt', preset='streaming', force=False, repo
     films, subs = find_files(folder)
     by_film, unmatched_subs = {}, []
     for sub in subs:
+        if made_here(sub):
+            unmatched_subs.append((rel(sub), 'made by an earlier run, so left alone'))
+            continue
         film, why = match_film(sub, films)
         if film:
             by_film.setdefault(film, []).append(sub)
@@ -130,7 +140,7 @@ def season(folder, lang='auto', fmt='srt', preset='streaming', force=False, repo
                 # most likely saved by an earlier run from the other file
                 row['status'] = 'already named for its film; left alone, as ' + rel(others[0]) + ' gives the same name'
             else:
-                _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, preset, force, taken, rel)
+                _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, preset, force, taken, rel, anyway)
             say(_season_line(row))
     for name, why in unmatched_subs + unmatched_films:
         say(name + ': not matched: ' + why + '.')
@@ -162,7 +172,7 @@ def describe_timing(res, split, cues):
     return M.describe_sync(res, cues)
 
 
-def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, preset, force, taken, rel):
+def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, preset, force, taken, rel, anyway=False):
     if trouble:
         row.update(status=trouble, failed=True)
         return
@@ -178,6 +188,9 @@ def _season_pair(row, film, sub, doc, code, target, activity, trouble, fmt, pres
         target = re.sub(r'(\.[^.]+)$', r'-2\1', target)
     taken.add(target)
     if res['confidence'] == 'low':
+        if not anyway:
+            row['status'] = 'no clear match, so nothing was written: is it the right film? (--anyway saves the closest fit)'
+            return
         row['status'] = 'low confidence: check it by ear'
     if os.path.exists(target) and disk.same_file(target, sub) and not force:
         # already named for its film: the original stays, the synced copy sits beside it
@@ -275,6 +288,8 @@ class Watcher:
                 res, cues, _ = best_timing(doc['cues'], self._activity(film))
             except media.MediaError as e:
                 res, cues = {'ok': False, 'why': str(e)}, None
+            if res['ok'] and res['confidence'] == 'low':
+                res = {'ok': False, 'why': 'no clear match between the lines and its talking'}
             if res['ok']:
                 target = os.path.join(self.folder, M.output_name(doc['name'], fmt, {'lang': code, 'videoName': os.path.basename(film)}))
                 if os.path.exists(target) and disk.same_file(target, doc['path']):

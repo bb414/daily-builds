@@ -17,7 +17,8 @@ from .sync import FRAME_MS
 _BLOCKS = js_regex(r'\n\s*\n')
 _SPACES = js_regex(r'\s+')
 _LABEL = js_regex(r'^([^:\n]+):\s+([\s\S]*)$')
-_LABEL_MARK = js_regex(r'[ .\'\u2019-]')
+_LABEL_MARK = js_regex(r'[ .\'\u2019\u0300-\u036f-]')
+_DIGITS = js_regex(r'^[0-9]+$')
 _NAME_WORDS = js_regex(r' +')
 _SENTENCE = js_regex(r'[^.!?\u2026]+(?:[.!?\u2026]+["\'\u201d\u2019)]*|$)\s*')
 _CLAUSE_END = js_regex(r'[,;:\u2013]$')
@@ -76,17 +77,21 @@ def split_script(text, preset):
 def speaker_label(line):
     """"Name: words", where the name starts with a capital, is up to four
     words and 25 characters, and has only letters (of any alphabet, so "Zoë"
-    and "Jiří" count), spaces, full stops, apostrophes and hyphens."""
+    and "Jiří" count), spaces, full stops, apostrophes and hyphens, perhaps ending in a number."""
     m = _LABEL.match(line)
     if not m:
         return None
     name = m[1]
-    first = name[0]
-    if len(name) > 25 or first.upper() != first or first.lower() == first:
+    words = _NAME_WORDS.split(js_trim(name))
+
+    def capital(w):
+        return w[0].upper() == w[0] and w[0].lower() != w[0]
+    if not js_trim(name) or len(name) > 25 or len(words) > 4 or not capital(words[0]):
         return None
-    if not all(ch.lower() != ch.upper() or _LABEL_MARK.search(ch) for ch in name):
-        return None
-    if len(_NAME_WORDS.split(js_trim(name))) > 4:
+    # "Speaker 2": a number may end a name whose words are all capitalised
+    numbered = len(words) > 1 and _DIGITS.search(words[-1]) and all(capital(w) for w in words[:-1])
+    letters = ' '.join(words[:-1]) if numbered else name
+    if not all(ch.lower() != ch.upper() or _LABEL_MARK.search(ch) for ch in letters):
         return None
     return {'name': name, 'rest': m[2]}
 
@@ -127,9 +132,11 @@ def speech_runs(frames, min_ms=150, energy=None):
             runs.append({'s': i * FRAME_MS, 'e': j * FRAME_MS, 'sd': _spread(energy, i, j) if energy is not None and j - i >= 150 else -1})
         i = j
     sds = sorted(r['sd'] for r in runs if r['sd'] >= 0)
-    typical = sds[len(sds) // 2] if len(sds) >= 3 else INF
+    # with too little talking to compare against, only a near-constant sound
+    # (a tone or a hum) counts as steady
+    limit = min(4.5, sds[len(sds) // 2] * 0.6) if len(sds) >= 3 else 2.5
     return [{'s': r['s'], 'e': r['e']} for r in runs
-            if not (energy is not None and r['e'] - r['s'] >= 3000 and r['sd'] < 4.5 and r['sd'] < typical * 0.6)]
+            if not (energy is not None and r['e'] - r['s'] >= 3000 and r['sd'] < limit)]
 
 
 def _spread(energy, i, j):
@@ -229,13 +236,15 @@ def time_script(pieces, activity, preset, opts=None):
     runs = []
     if activity:
         runs = [r for r in speech_runs(activity['frames'], 120, activity.get('energy')) if r['e'] > start_ms and r['s'] < end_ms]
-    if not pieces or not runs:
-        t = start_ms
+    def reading_pace(t):
+        laid = []
         for c in pieces:
             d = clamp(rnd(visible_length(c['text']) / (p['maxCps'] * 0.8) * 1000), p['minDur'], p['maxDur'])
-            cues.append(_cue(t, t + d, c))
+            laid.append(_cue(t, t + d, c))
             t += d + 300
-        return {'cues': cues, 'fromSound': False}
+        return laid
+    if not pieces or not runs:
+        return {'cues': reading_pace(start_ms), 'fromSound': False}
     # sentences (pieces cut from one sentence travel together) against runs
     units = []
     for i, c in enumerate(pieces):
@@ -302,6 +311,11 @@ def time_script(pieces, activity, preset, opts=None):
     # share all the talking by their length instead
     shared = len(cues) < len(pieces)
     if shared:
+        # so little talking that sharing it out would cram the captions: lay
+        # them out at reading pace from where the talking starts instead
+        laid = reading_pace(runs[0]['s'])
+        if runs[-1]['e'] - runs[0]['s'] < (laid[-1]['end'] - laid[0]['start']) * 0.4:
+            return {'cues': laid, 'fromSound': False, 'tooLittle': True}
         rate = sum(lengths) / sum(uw)
         cues = [_cue(rnd(span['s']), rnd(span['e']), pieces[k]) for k, span in enumerate(share_runs(list(range(len(pieces))), runs))]
     # in order, and a little time to finish reading, into the silence after

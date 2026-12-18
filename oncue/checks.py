@@ -166,8 +166,9 @@ def reflow(text, max_chars, max_lines):
     lines = text.split('\n')
     is_dialogue = (len(lines) > 1 and all(_DIALOGUE_LINE.search(line if plain(line) else '-') for line in lines)
                    and sum(1 for line in lines if _DIALOGUE_START.search(line)) >= 2)
-    if is_dialogue and all(len(plain(line)) <= max_chars for line in lines):
-        return {'text': text, 'fits': len(lines) <= max_lines}
+    # two speakers stay on their own lines, even when one is too long
+    if is_dialogue:
+        return {'text': text, 'fits': len(lines) <= max_lines and all(len(plain(line)) <= max_chars for line in lines)}
     words = [w for w in _SPACES.split(text.replace('\n', ' ')) if w]
 
     def length(ws):

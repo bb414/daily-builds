@@ -1871,7 +1871,8 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   function reflow(text, maxChars, maxLines) {
     var lines = text.split('\n');
     var isDialogue = lines.length > 1 && lines.every(function (l) { return /^(<[ibu]>)*\s*[-\u2013]/.test(plain(l) ? l : '-'); }) && lines.filter(function (l) { return /^\s*(<[ibu]>)*\s*[-\u2013]/.test(l); }).length >= 2;
-    if (isDialogue && lines.every(function (l) { return Array.from(plain(l)).length <= maxChars; })) return { text: text, fits: lines.length <= maxLines };
+    // two speakers stay on their own lines, even when one is too long
+    if (isDialogue) return { text: text, fits: lines.length <= maxLines && lines.every(function (l) { return Array.from(plain(l)).length <= maxChars; }) };
     var words = text.replace(/\n/g, ' ').split(/ +/).filter(Boolean);
     var len = function (ws) { return Array.from(plain(ws.join(' '))).length; };
     var total = len(words);
@@ -2234,8 +2235,13 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var chosen = top.coarse, r = top.ratio, bestOff = top.off;
     var b = bestOff * FRAME_MS;
     var agreeAfter = top.agree, agreeBefore = agreement(frames, spoken, 1, 0);
+    // a big jump that hardly improves the fit is a coincidence of a few
+    // lines, not a sync: a file that already fits is left where it is
+    if (r === 1 && Math.abs(b) > 5000 && agreeAfter - agreeBefore < 0.04) { b = 0; agreeAfter = agreeBefore; }
     var margin = chosen.score > 0 && isFinite(chosen.second) ? (chosen.score - chosen.second) / chosen.score : 0;
     var confidence = margin > 0.12 && agreeAfter > 0.68 ? 'high' : (margin > 0.04 && agreeAfter > 0.6 ? 'medium' : 'low');
+    // a handful of lines cannot make a clear match
+    if (confidence === 'high' && spoken.length < 8) confidence = 'medium';
     if (ref.weak) confidence = 'low';
     return {
       ok: true, a: r, b: b, ratio: r, offsetMs: b, fps: describeRatio(r), confidence: confidence, margin: rnd(margin * 1000) / 1000,
@@ -3154,14 +3160,17 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 
   // "Name: words", where the name starts with a capital, is up to four words
   // and 25 characters, and has only letters (of any alphabet, so "Zoë" and
-  // "Jiří" count), spaces, full stops, apostrophes and hyphens.
+  // "Jiří" count), spaces, full stops, apostrophes and hyphens, perhaps ending in a number.
   function speakerLabel(line) {
     var m = /^([^:\n]+):\s+([\s\S]*)$/.exec(line);
     if (!m) return null;
-    var name = m[1], chars = Array.from(name), first = chars[0];
-    if (chars.length > 25 || first.toUpperCase() !== first || first.toLowerCase() === first) return null;
-    if (!chars.every(function (ch) { return ch.toLowerCase() !== ch.toUpperCase() || /[ .'\u2019-]/.test(ch); })) return null;
-    if (name.trim().split(/ +/).length > 4) return null;
+    var name = m[1], chars = Array.from(name), words = name.trim().split(/ +/);
+    var capital = function (w) { var c = Array.from(w)[0]; return c.toUpperCase() === c && c.toLowerCase() !== c; };
+    if (!name.trim() || chars.length > 25 || words.length > 4 || !capital(words[0])) return null;
+    // "Speaker 2": a number may end a name whose words are all capitalised
+    var numbered = words.length > 1 && /^[0-9]+$/.test(words[words.length - 1]) && words.slice(0, -1).every(capital);
+    var letters = Array.from(numbered ? words.slice(0, -1).join(' ') : name);
+    if (!letters.every(function (ch) { return ch.toLowerCase() !== ch.toUpperCase() || /[ .'\u2019\u0300-\u036f-]/.test(ch); })) return null;
     return { name: name, rest: m[2] };
   }
 
@@ -3192,8 +3201,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       i = j;
     }
     var sds = runs.filter(function (r) { return r.sd >= 0; }).map(function (r) { return r.sd; }).sort(function (a, b) { return a - b; });
-    var typical = sds.length >= 3 ? sds[Math.floor(sds.length / 2)] : Infinity;
-    return runs.filter(function (r) { return !(energy && r.e - r.s >= 3000 && r.sd < 4.5 && r.sd < typical * 0.6); }).map(function (r) { return { s: r.s, e: r.e }; });
+    // with too little talking to compare against, only a near-constant sound
+    // (a tone or a hum) counts as steady
+    var limit = sds.length >= 3 ? Math.min(4.5, sds[Math.floor(sds.length / 2)] * 0.6) : 2.5;
+    return runs.filter(function (r) { return !(energy && r.e - r.s >= 3000 && r.sd < limit); }).map(function (r) { return { s: r.s, e: r.e }; });
   }
   function spread(energy, i, j) {
     var mean = 0, sq = 0;
@@ -3235,11 +3246,12 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     var cues = [], weight = pieces.map(function (c) { return visibleLength(c.text) + 3; });
     var from = opts.startMs || 0, to = opts.endMs || Infinity;
     var runs = activity ? speechRuns(activity.frames, 120, activity.energy).filter(function (r) { return r.e > from && r.s < to; }) : [];
-    if (!pieces.length || !runs.length) {
-      var t = from;
-      pieces.forEach(function (c) { var d = clamp(rnd(visibleLength(c.text) / (p.maxCps * 0.8) * 1000), p.minDur, p.maxDur); cues.push({ start: t, end: t + d, text: c.text, speaker: c.speaker || '', pos: '', style: '' }); t += d + 300; });
-      return { cues: cues, fromSound: false };
+    function readingPace(t) {
+      var laid = [];
+      pieces.forEach(function (c) { var d = clamp(rnd(visibleLength(c.text) / (p.maxCps * 0.8) * 1000), p.minDur, p.maxDur); laid.push({ start: t, end: t + d, text: c.text, speaker: c.speaker || '', pos: '', style: '' }); t += d + 300; });
+      return laid;
     }
+    if (!pieces.length || !runs.length) return { cues: readingPace(from), fromSound: false };
     // sentences (pieces cut from one sentence travel together) against runs
     var units = [], unitOf = [];
     pieces.forEach(function (c, i) {
@@ -3288,6 +3300,10 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     // share all the talking by their length instead
     var shared = cues.length < pieces.length;
     if (shared) {
+      // so little talking that sharing it out would cram the captions: lay
+      // them out at reading pace from where the talking starts instead
+      var laid = readingPace(runs[0].s);
+      if (runs[runs.length - 1].e - runs[0].s < (laid[laid.length - 1].end - laid[0].start) * 0.4) return { cues: laid, fromSound: false, tooLittle: true };
       cues = [];
       rate = len.reduce(function (x, y) { return x + y; }, 0) / uw.reduce(function (x, y) { return x + y; }, 0);
       shareRuns(pieces.map(function (c, i) { return i; }), runs).forEach(function (span, k) {
@@ -3641,16 +3657,17 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
         state.active = state.files.indexOf(subs[0]);
         state.selected = -1;
         if (state.media && state.media.activity) {
-          subs.forEach(function (f) { if (!f.sync) autoSync(f); });
+          subs.forEach(function (f) { if (!f.sync || f.sync.source === 'project') autoSync(f); });
           state.mode = 'sync';
         } else state.mode = 'read';
         fitView();
       } else if (media.length && file()) {
-        state.files.forEach(function (f) { if (!f.sync) autoSync(f); });
+        state.files.forEach(function (f) { if (!f.sync || f.sync.source === 'project') autoSync(f); });
         state.mode = 'sync';
         fitView();
       }
       if (state.rejected.length && !subs.length && !media.length) state.mode = 'read';
+      if (gotScript && subs.length) say(gotScript + ' has no times, so it is under From a script, ready to time.');
       if (gotScript && !subs.length) { state.mode = 'script'; say(gotScript + ' has no times, so it is ready below as a script to time to the talking.'); }
       renderAll();
       if (subs.length || media.length || gotScript) document.getElementById('bay').scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth', block: 'start' });
@@ -3860,42 +3877,56 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   // was, the parts it was cut into, or what was read when there is no sound.
   var heroSample = null;
   function heroUpdate() {
-    var f = file(), val = '', word = '', line = '';
+    var f = file(), val = '', word = '', line = '', m = state.media;
     if (heroSample === null) heroSample = $('heroLine').innerHTML;
-    if (!f) return;
-    var s = f.sync, nm = esc(f.name);
-    if (f.fromSample && f === state.files[0] && s && s.source === 'sound') {
-      line = heroSample;
-    }
-    if (s && s.source === 'parts') {
-      val = String(s.parts.length); word = 'parts';
-      line = line || nm + ' was made for a different cut of the film, so each part was moved by its own amount. Press play below to check by ear.';
-    } else if (s && s.source === 'script') {
-      val = String(f.cues.length); word = 'captions';
-      line = 'Cut from a script and timed to the talking in ' + esc(s.sourceName) + '. A first draft: play it through below.';
-    } else if (s && s.source === 'project') {
-      val = String(f.cues.length); word = 'lines';
-      line = nm + ', opened from a project with the timing as you left it.';
-    } else if (s) {
-      var first = s.baseFirst !== undefined ? s.baseFirst : f.original[0].start, d = -((s.a * first + s.b) - first), sec = Math.abs(d) / 1000;
-      var drift = Math.abs(s.a - 1) > 1e-9;
-      if (s.source === 'manual' || s.source === 'ear' || s.source === 'fps') {
-        val = sec >= 100 ? String(Math.round(sec)) : (Math.round(sec * 10) / 10).toFixed(1); word = 'seconds ' + (d >= 0 ? 'earlier' : 'later');
-        line = nm + (drift ? ' has been stretched by hand; its first line now starts ' : ' has been moved by hand, so every line starts ') + span(Math.abs(d)) + (d >= 0 ? ' earlier' : ' later') + ' than it came. Press play below to check by ear.';
-      } else if (Math.abs(d) < 60 && !drift) { val = '0.0'; word = 'seconds out'; line = nm + ' was already on cue with ' + esc(s.sourceName || 'the sound') + '.'; }
-      else {
-        val = sec >= 100 ? String(Math.round(sec)) : (Math.round(sec * 10) / 10).toFixed(1);
-        word = 'seconds ' + (d >= 0 ? 'late' : 'early');
-        var how = s.source === 'manual' ? 'You moved every line by hand.' : s.source === 'ear' ? 'Set from two lines you heard.' : s.source === 'fps' ? 'You changed the frame rate by hand.' : s.source === 'reference' ? 'Found by lining it up with ' + esc(s.sourceName) + ', and every line moved.' : 'On cue heard it in the sound alone and moved every line.';
-        line = line || 'That is how far the first line of ' + nm + (d >= 0 ? ' trailed' : ' ran ahead of') + ' the voices' + (drift ? ', drifting further as it went' : '') + '. ' + how + ' Press play below to check by ear.';
-      }
-    } else if (f.weakMatch) {
-      val = '?'; word = 'no clear match'; line = nm + ' and the talking in ' + esc(f.weakMatch.sourceName) + ' do not clearly line up, so nothing was moved. Is it the right film?';
+    var secs = function (ms) { var x = Math.abs(ms) / 1000; return x >= 100 ? String(Math.round(x)) : (Math.round(x * 10) / 10).toFixed(1); };
+    var soundNote = m ? (m.activity ? '' : esc(m.note || 'No sound could be read from ' + m.name + '.')) : '';
+    if (!f) {
+      if (m && m.activity) { val = M.fmtTime(m.activity.durationMs, 'clock'); word = 'of sound'; line = esc(m.name) + ' is open, with voices in ' + Math.round(m.activity.speechShare * 100) + '% of it. Drop the subtitle file that goes with it.'; }
+      else if (m) { val = '0'; word = 'subtitle files'; line = soundNote + ' Drop the subtitle file, and line it up by ear under Sync.'; }
+      else { val = '0'; word = 'subtitle files'; line = 'Nothing is open yet: drop subtitles and a film, or time a script under From a script.'; }
     } else {
-      val = String(f.cues.length); word = f.cues.length === 1 ? 'line read' : 'lines read';
-      line = nm + ': ' + esc(f.formatName) + ', letters read as ' + esc(f.encoding.label) + '. ' + (state.media && state.media.activity ? 'Not lined up with the sound yet.' : 'Add the film or its sound to check the timing.');
+      var s = f.sync, nm = esc(f.name), sample = f.fromSample && f === state.files[0] && s && s.source === 'sound';
+      if (s && s.source === 'parts') {
+        val = String(s.parts.length); word = 'parts';
+        line = nm + ' was made for a different cut of the film, so each part was moved by its own amount. Press play below to check by ear.';
+      } else if (s && s.source === 'script') {
+        val = String(f.cues.length); word = 'captions';
+        line = f.scriptShared ? 'Cut from a script and spread over the talking in ' + esc(s.sourceName) + ' by length, as its pauses were too few to match line by line: check every line.'
+          : 'Cut from a script and timed to the talking in ' + esc(s.sourceName) + '. A first draft: play it through below.';
+      } else if (s && s.source === 'project') {
+        val = String(f.cues.length); word = 'lines';
+        line = nm + ', opened from a project with the timing as you left it.';
+      } else if (s && (s.source === 'manual' || s.source === 'ear' || s.source === 'fps')) {
+        var step = s.step && Math.abs(s.step.a - 1) < 1e-9 ? s.step.b : null;
+        if (step !== null) { val = secs(step); word = 'seconds ' + (step < 0 ? 'earlier' : 'later'); line = 'You moved every line of ' + nm + ' by hand; ' + movedText(f) + ' than it came. Press play below to check by ear.'; }
+        else { var d0 = f.cues.length && f.original.length ? f.cues[0].start - f.original[0].start : 0; val = secs(d0); word = 'seconds ' + (d0 < 0 ? 'earlier' : 'later'); line = nm + ' was stretched by hand: ' + movedText(f) + ' than it came. Press play below to check by ear.'; }
+      } else if (s) {
+        var first = s.baseFirst !== undefined ? s.baseFirst : f.original[0].start, d = -((s.a * first + s.b) - first);
+        var drift = Math.abs(s.a - 1) > 1e-9, against = s.source === 'reference' ? 'the lines of ' + esc(s.sourceName) : 'the voices';
+        var how = s.source === 'reference' ? 'Found by lining it up with ' + esc(s.sourceName) + '.' : 'On cue heard it in the sound alone.';
+        val = secs(d); word = 'seconds ' + (d >= 0 ? 'late' : 'early');
+        if (Math.abs(d) < 60 && !drift) { val = '0.0'; word = 'seconds out'; line = nm + ' was already on cue with ' + esc(s.sourceName || 'the sound') + '.'; }
+        else if (drift) line = nm + ' ran at a different speed from the film. ' + esc(M.describeSync(s, f.syncBase || f.original)) + ' ' + how + ' Every line was moved; press play below to check by ear.';
+        else if (f.partsCheck && f.partsCheck.better) line = 'That is how far most of ' + nm + (d >= 0 ? ' trailed ' : ' ran ahead of ') + against + ', but one shift does not fit every line: see Sync below.';
+        else line = sample ? heroSample : 'That is how far ' + nm + (d >= 0 ? ' trailed ' : ' ran ahead of ') + against + '. ' + how + ' Every line was moved; press play below to check by ear.';
+      } else if (f.weakMatch) {
+        val = '?'; word = 'no clear match'; line = nm + ' and the talking in ' + esc(f.weakMatch.sourceName) + ' do not clearly line up, so nothing was moved. Is it the right film?';
+      } else {
+        val = String(f.cues.length); word = f.cues.length === 1 ? 'line read' : 'lines read';
+        line = nm + ': ' + esc(f.formatName) + ', letters read as ' + esc(f.encoding.label) + '. ' + (m ? (m.activity ? 'Not lined up with the sound yet.' : soundNote + ' Line it up by ear under Sync.') : 'Add the film or its sound to check the timing.');
+      }
     }
     $('heroValue').textContent = val; $('heroWord').textContent = word; $('heroLine').innerHTML = line;
+    $('slFile').textContent = f ? f.name : 'none open'; $('slSound').textContent = m ? m.name : 'none open';
+  }
+  // how far a file now sits from how it came, in words
+  function movedText(f) {
+    var o = f.original, c = f.cues;
+    if (!o.length || !c.length) return 'it sits where it was';
+    var d1 = c[0].start - o[0].start, d2 = c[c.length - 1].start - o[o.length - 1].start;
+    var w = function (d) { return Math.abs(d) < 60 ? 'where it was' : span(Math.abs(d)) + (d < 0 ? ' earlier' : ' later'); };
+    return Math.abs(d1 - d2) < 60 ? 'every line now starts ' + w(d1) : 'the first line now starts ' + w(d1) + ' and the last ' + w(d2);
   }
 
   // ---------------------------------------------------------- the sample
@@ -3960,9 +3991,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
 
   function renderAll() {
     renderReels(); renderModes(); renderPanel(); drawTimeline(); updateOverlay(true); heroUpdate();
-    var f = file();
-    if (f) $('slFile').textContent = f.name;
-    if (state.media) $('slSound').textContent = state.media.name;
+
   }
 
   function renderPanel(enter) {
@@ -4037,7 +4066,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       var head = s.source === 'project' ? '<b>Timing as you left it</b> in the project.' : s.source === 'script' ? '<b>' + plural(f.cues.length, 'caption') + '</b> timed to the talking.' : s.source === 'parts' ? '<b>In ' + s.parts.length + ' parts</b>, and now on cue.'
         : byHand ? (Math.abs(s.a - 1) < 1e-9 && s.step && Math.abs(s.step.a - 1) < 1e-9
           ? '<b>Moved ' + span(Math.abs(s.step.b)) + ' ' + (s.step.b < 0 ? 'earlier' : 'later') + '</b>' + (Math.abs(dFirst - s.step.b) >= 60 ? ', which leaves it ' + (Math.abs(dFirst) < 60 ? 'where it came.' : span(Math.abs(dFirst)) + ' ' + (dFirst < 0 ? 'earlier' : 'later') + ' than it came.') : '.')
-          : '<b>Stretched</b>: ' + esc(M.describeSync(s, f.syncBase || f.original)))
+          : '<b>Stretched by hand</b>: ' + movedText(f) + ' than it came.')
         : Math.abs(s.a - 1) < 1e-9
         ? (Math.abs(s.b) < 60 ? 'Already on cue.' : '<b>' + span(dFirst < 0 ? -dFirst : dFirst) + ' ' + (dFirst < 0 ? 'late' : 'early') + '</b>' + (f.partsCheck && f.partsCheck.better ? ' for most of it, but not all of it: see below.' : ', and now on cue.'))
         : '<b>Drifting</b>, and now on cue. ' + esc(M.describeSync(s, f.syncBase || f.original));
@@ -4292,6 +4321,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
         if (e === null) eEl.value = eEl.getAttribute('data-was');
         say('A time was not understood, so it was put back. Try 1:02.5 or 0:01:02,500.'); return;
       }
+      if (s >= e) { sEl.value = sEl.getAttribute('data-was'); eEl.value = eEl.getAttribute('data-was'); say('A line has to end after it starts, so the times were put back.'); return; }
       if (s === c.start && e === c.end && t === c.text) return;
       pushHistory(f, 'editing line ' + (i + 1));
       c.start = s; c.end = e; c.text = t.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
@@ -4358,15 +4388,15 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
     if (!pieces.length) { say('There are no words to time yet.'); return; }
     var act = state.media && state.media.activity, res = M.timeScript(pieces, act, preset, { startMs: from, endMs: to || undefined });
     if (!res.cues.length) { say('No captions came out of those words.'); return; }
-    var base = state.media ? state.media.name : 'captions';
-    var name = M.outputName(base, 'srt', { lang: (M.guessLanguage(res.cues, '').code || 'en'), tag: 'captions', videoName: base });
+    var base = state.media ? state.media.name : 'captions', lang0 = M.guessLanguage(res.cues, '').code || 'en';
+    var name = state.media ? M.outputName(base, 'srt', { lang: lang0, tag: 'captions', videoName: base }) : M.outputName(base, 'srt', { lang: lang0 });
     var doc = { name: name, format: 'srt', formatName: 'Captions from a script', encoding: { encoding: 'utf-8', label: 'UTF-8', confidence: 'certain', reason: 'it was typed here', alternatives: [] }, lang: M.guessLanguage(res.cues, ''), cues: res.cues, meta: {}, warnings: [] };
     var f = addDoc(doc, null);
     f.sync = res.fromSound ? { ok: true, source: 'script', a: 1, b: 0, sourceName: state.media.name } : null;
-    f.fromSample = !!(state.media && state.media.kind === 'sample'); f.fromScript = true;
+    f.fromSample = !!(state.media && state.media.kind === 'sample'); f.fromScript = true; f.scriptShared = !!res.shared; f.nameTag = state.media ? 'captions' : '';
     state.active = state.files.indexOf(f); state.selected = 0; state.mode = 'edit';
     fitView(); renderAll();
-    say(res.shared ? plural(res.cues.length, 'caption') + ' spread over the talking by length: its pauses were too few to match line by line, so check each one.' : res.fromSound ? plural(res.cues.length, 'caption') + ' timed to the talking. A first draft: play it through and nudge any that are off.' : plural(res.cues.length, 'caption') + ' laid out at reading pace.');
+    say(res.tooLittle ? plural(res.cues.length, 'caption') + ' laid out at reading pace from where the talking starts: too little talking was found to time them to.' : res.shared ? plural(res.cues.length, 'caption') + ' spread over the talking by length: its pauses were too few to match line by line, so check each one.' : res.fromSound ? plural(res.cues.length, 'caption') + ' timed to the talking. A first draft: play it through and nudge any that are off.' : plural(res.cues.length, 'caption') + ' laid out at reading pace.');
   }
 
   // ---------------------------------------------------------- Save
@@ -4433,11 +4463,12 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
   }
   function suggestName(f, fmt) {
     var vid = state.media && state.media.kind === 'video' ? state.media.name : '';
-    return M.outputName(f.name, fmt, { lang: langCode(f), videoName: vid });
+    return M.outputName(f.name, fmt, { lang: langCode(f), videoName: vid, tag: f.nameTag || '' });
   }
-  // speaker names go into the words unless the format keeps them itself
-  // (WebVTT voice tags, the ASS Name field), or you said otherwise
-  function speakersOn(f, fmt) { return f.outSpeakers !== undefined ? f.outSpeakers : !(fmt === 'vtt' || fmt === 'ass'); }
+  // speaker names from WebVTT voice tags or the ASS Name field go into the
+  // words when saving to a format with no place for them (as the command
+  // line does), unless you said otherwise
+  function speakersOn(f, fmt) { return f.outSpeakers !== undefined ? f.outSpeakers : ['vtt', 'ass', 'ssa'].indexOf(f.format) >= 0 && fmt !== 'vtt' && fmt !== 'ass'; }
   function currentOut(f) {
     var fmtEl = document.querySelector('input[name="outFmt"]:checked');
     return {
@@ -4691,7 +4722,7 @@ textarea.input { width: 100%; min-height: 84px; resize: vertical; line-height: 1
       var b = e.target.closest('[data-act]'); if (!b) return;
       var act = b.getAttribute('data-act');
       if (act === 'unroll') { pushHistory(f, 'turning rolling captions into whole lines'); var was = f.cues.length; f.cues = M.unroll(f.cues, state.preset); f.original = M.cloneCues(f.cues); say(was + ' rolling captions became ' + f.cues.length + ' lines.'); renderAll(); return; }
-      if (act === 'apply-fix') { pushHistory(f, 'mending: ' + plural(f.pendingFix.log.length, 'change')); var before = f.cues; f.cues = f.pendingFix.cues; animateFrom(f, before); state.selected = -1; say(plural(f.pendingFix.log.length, 'change') + ' made.'); renderAll(); return; }
+      if (act === 'apply-fix') { pushHistory(f, 'making ' + plural(f.pendingFix.log.length, 'change')); var before = f.cues; f.cues = f.pendingFix.cues; animateFrom(f, before); state.selected = -1; say(plural(f.pendingFix.log.length, 'change') + ' made.'); renderAll(); return; }
       if (state.mode === 'sync' || act === 'undo' && state.mode === 'sync') return onSyncAction(act, f);
       if (act === 'time-script') return timeTheScript();
       if (state.mode === 'edit' || /^ed-/.test(act)) return onEditAction(act, f);

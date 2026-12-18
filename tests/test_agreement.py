@@ -462,13 +462,15 @@ class Agreement(unittest.TestCase):
         self.same(M.unroll(auto['cues'], 'social'), js['unrolled'], 'unrolled')
         self.same(M.unroll(auto['cues'], 'tv'), js['unrolledTv'], 'unrolled for television')
         self.same(M.split_script('Mrs Okafor: Hello there.\nZo\u00eb: Hi.\nJi\u0159\u00ed: Ahoj.\nNote that 10: thing\n'
-                                 'Tom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no', 'streaming'), js['accents'], 'speakers with accents')
+                                 'Tom\u00e1\u0161 Nov\u00e1k ml.: Dobr\u00fd den.\n\u00c9mile: Oui.\nthe end: no\nSpeaker 2: Yes.\nZoe\u0308: Decomposed.\nnote 3: lower', 'streaming'), js['accents'], 'speakers with accents')
         flat_frames = [1 if 100 <= k < 2900 else 0 for k in range(3000)]
         flat_energy = [-20 - (12 if k % 25 >= 20 else 0) - (k % 7) * 0.5 for k in range(3000)]
         few_frames = [1 if 200 <= k < 300 or 500 <= k < 600 else 0 for k in range(3000)]
         hard = '\n'.join('Line number ' + str(k + 1) + ' is said ' + 'quite ' * (k % 5) + 'fast.' for k in range(24))
         got = {'split': M.time_script(M.split_script(hard, 'streaming'), {'frames': flat_frames, 'energy': flat_energy}, 'streaming'),
                'shared': M.time_script(M.split_script(hard, 'streaming'), {'frames': few_frames, 'energy': flat_energy}, 'streaming'),
+               'spread': M.time_script(M.split_script('\n'.join(hard.split('\n')[:20]), 'streaming'), {'frames': [1 if 100 <= k % 500 < 200 else 0 for k in range(3000)],
+                                                                          'energy': flat_energy}, 'streaming'),
                'runs': M.speech_runs(flat_frames, 120, flat_energy)}
         self.same(got, js['hard'], 'talking with few pauses')
         self.same(M.align_runs([10, 4, 30, 8], [800, 200, 2500, 300, 900], 70, [100, 900, 1500, 50, 0]), js['aligned'], 'alignment')

@@ -569,8 +569,8 @@ class CommandLine(unittest.TestCase):
                 self.assertIn('Po\u0159\u00e1d je uv\u00e1zan\u00fd', fh.read().decode('utf-8'))
             self.assertEqual(sample_bytes('Low.Tide.2026.cs.srt'), file_bytes(src), 'the original is untouched')
             code, out = run('convert', src, '--to', 'srt')
-            self.assertEqual(code, 1)
-            self.assertIn('already exists (use --force to replace it)', out)
+            self.assertEqual(code, 0, out)
+            self.assertTrue(os.path.exists(os.path.join(tmp, 'Low.Tide.2026.cs.converted-2.srt')), 'a taken name gets a number, never overwritten')
             code, out = run('convert', src, '--to', 'srt', '--encoding', 'windows-1252', '--crlf', '--force')
             self.assertEqual(code, 0)
             self.assertIn('has no room for', out)
@@ -713,6 +713,40 @@ class CommandLine(unittest.TestCase):
             code, out = run('season', tmp, '--force', '--to', 'srt')
             self.assertEqual(code, 0, out)
             self.assertEqual(len(doc_at(first)['cues']), 47, 'with --force the file is made again from the download')
+
+    def test_season_keeps_an_original_already_named_for_its_film(self):
+        with tempfile.TemporaryDirectory(prefix='oncue-season-') as tmp:
+            shutil.copy(os.path.join(SAMPLES, 'Low.Tide.2026.wav'), os.path.join(tmp, 'Low.Tide.S01E01.wav'))
+            shutil.copy(os.path.join(SAMPLES, 'Low.Tide.2026.en.srt'), os.path.join(tmp, 'Low.Tide.S01E01.en.srt'))
+            for attempt in range(2):
+                code, out = run('season', tmp)
+                self.assertEqual(code, 0, out)
+            self.assertEqual(file_bytes(os.path.join(tmp, 'Low.Tide.S01E01.en.srt')), sample_bytes('Low.Tide.2026.en.srt'))
+            self.assertIn('Low.Tide.S01E01.en.synced.srt: not matched: made by an earlier run, so left alone.', out)
+            self.assertEqual(sorted(os.listdir(tmp)), ['Low.Tide.S01E01.en.srt', 'Low.Tide.S01E01.en.synced.srt', 'Low.Tide.S01E01.wav'])
+
+    def test_a_weak_match_is_saved_only_when_asked(self):
+        with in_folder() as tmp:
+            src = os.path.join(tmp, 'low-tide.styled.ass')
+            shutil.copy(os.path.join(SAMPLES, 'awkward', 'low-tide.styled.ass'), src)
+            code, out = run('sync', src, '--to', os.path.join(tmp, 'Low.Tide.2026.wav'))
+            self.assertEqual(code, 1, out)
+            self.assertIn('No clear match', out)
+            self.assertFalse(any('synced' in n for n in os.listdir(tmp)))
+            code, out = run('sync', src, '--to', os.path.join(tmp, 'Low.Tide.2026.wav'), '--anyway')
+            self.assertEqual(code, 0, out)
+
+    def test_speaker_names_survive_a_change_of_format(self):
+        with tempfile.TemporaryDirectory(prefix='oncue-speakers-') as tmp:
+            src = os.path.join(tmp, 'meeting.vtt')
+            with open(src, 'w', encoding='utf-8') as fh:
+                fh.write('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Zo\u00eb>Good evening.\n')
+            code, out = run('convert', src, '--to', 'srt', '--out', os.path.join(tmp, 'with'))
+            self.assertEqual(code, 0, out)
+            code, out = run('convert', src, '--to', 'srt', '--no-speakers', '--out', os.path.join(tmp, 'without'))
+            self.assertEqual(code, 0, out)
+            texts = [doc_at(os.path.join(tmp, d, os.listdir(os.path.join(tmp, d))[0]))['cues'][0]['text'] for d in ('with', 'without')]
+            self.assertEqual(texts, ['Zo\u00eb: Good evening.', 'Good evening.'])
 
     def test_episode_codes_and_names_decide_the_matches(self):
         films = ['/x/Show S01E02.mkv', '/x/Other Show S01E02.mkv', '/x/Film (2026).mp4', '/y/Show.S02E01.mkv']
