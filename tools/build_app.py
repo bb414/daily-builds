@@ -8,6 +8,10 @@ offline when double-clicked and makes no outside requests.
     python tools/build_app.py
 
 Run it after changing anything in app/src/, vendor/ or samples/.
+
+vendor/ holds the libraries exactly as published, except that one character
+in pdf-lib's code (a dash in its table of Windows characters) is written as
+the JavaScript escape \\u2014 instead, which means the same thing.
 """
 
 import base64
