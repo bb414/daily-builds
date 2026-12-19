@@ -55,7 +55,7 @@ The sample is invented: Mira Okafor is applying for a flat and the letting agent
 - **Her budget spreadsheet** (Excel): a hidden "Card number" column, a hidden sheet of notes to herself, a comment, her account number in a cell, and the folder it was saved in (`C:\Users\mira.okafor\...`).
 - **A banking app screenshot**, with boxes over the account details.
 
-Sealing gives five copies and a stamp on each: "Nothing underneath", after reading each one back and searching for every detail removed (none found). The 2-page statement goes from 11 KB to about 350 KB, because rebuilt pages are pictures; the 150 dpi setting makes them smaller.
+Sealing gives five copies and a stamp on each: "Nothing underneath", after reading each one back and searching for every detail removed (none found). The 2-page statement goes from 11 KB to about 300 KB, because rebuilt pages are pictures; the Screen setting (150 dpi) makes them smaller.
 
 ## Why it matters
 
