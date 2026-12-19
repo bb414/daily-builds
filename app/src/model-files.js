@@ -66,6 +66,51 @@ function redactionLog(entries, withText) {
   return toCsv(entries, cols);
 }
 
+/* ---------- Handing over: a note to send with the files ---------- */
+
+const KIND_PHRASE = {
+  word: 'some names and words', covered: 'details someone had blacked out but left in the file', txn: 'what my payments were for',
+  email: 'email addresses', phone: 'phone numbers', iban: 'IBANs', card: 'card numbers', cardend: 'the last digits of cards and accounts',
+  sortcode: 'sort codes', account: 'account numbers', ni: 'my National Insurance number', nhs: 'NHS numbers', dob: 'dates of birth',
+  ref: 'reference numbers', postcode: 'postcodes', address: 'addresses', name: 'names', money: 'amounts', date: 'dates',
+  url: 'web addresses', ip: 'IP addresses', box: 'areas I covered by hand'
+};
+
+const KEEP_SENTENCE = {
+  landlord: 'My name, address, the dates and the amounts are as they were.',
+  official: 'Everything else, including my name, is as it was.',
+  public: 'Names, addresses and contact details are covered as well.',
+  anonymise: 'People, places and dates have been replaced with blocks.'
+};
+
+function listWords(items) {
+  if (items.length <= 1) return items.join('');
+  return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+}
+
+// Count what a redaction record took out, by kind, most first.
+function summariseLog(log) {
+  const counts = new Map();
+  for (const l of log || []) counts.set(l.kind, (counts.get(l.kind) || 0) + 1);
+  return [...counts].map(([kind, count]) => ({ kind, count, label: (KIND_BY_ID[kind] || { short: kind === 'box' ? 'Box drawn by hand' : kind }).short }))
+    .sort((a, b) => b.count - a.count || PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind));
+}
+
+// A short note to paste into the email the files go with, saying what was
+// taken out (in words, never the details themselves) and what was not.
+function handoverNote(files, purposeId) {
+  const names = files.map(f => f.outName);
+  const kinds = [];
+  for (const f of files) for (const k of summariseLog(f.log)) if (!kinds.includes(k.kind)) kinds.push(k.kind);
+  const phrases = kinds.map(k => KIND_PHRASE[k] || k).filter((v, i, a) => a.indexOf(v) === i);
+  const lines = [];
+  lines.push('Attached ' + (names.length === 1 ? 'is ' : 'are ') + listWords(names) + '.');
+  if (phrases.length) lines.push('Before sending, I took out ' + listWords(phrases) + '.');
+  if (KEEP_SENTENCE[purposeId]) lines.push(KEEP_SENTENCE[purposeId]);
+  lines.push((names.length === 1 ? 'The copy was' : 'Each copy was') + ' checked afterwards: the details are removed from the file, not just covered over.');
+  return lines.join(' ');
+}
+
 function outputName(name, suffix) {
   const m = /^([\s\S]*?)(\.[A-Za-z0-9]{1,5})?$/.exec(String(name || 'document').replace(/[\r\n\t]+/g, ' '));
   const stem = (m[1] || 'document').replace(/[^\p{L}\p{N} ._\-]+/gu, '').trim() || 'document';

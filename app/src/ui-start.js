@@ -235,6 +235,7 @@ function wireForms() {
   $('#optFlattenAll').addEventListener('change', ev => { S.rules.extras.flattenAll = ev.target.checked; S.sealed = null; renderSealSummary(); saveRulesLocally(); });
   $('#optPng').addEventListener('change', ev => { S.rules.quality.format = ev.target.checked ? 'png' : 'jpeg'; S.sealed = null; renderSealSummary(); saveRulesLocally(); });
   $('#sealBtn').addEventListener('click', sealAll);
+  $('#rulesInput').addEventListener('change', async ev => { const f = ev.target.files[0]; if (f) loadRulesFile(await f.text()); ev.target.value = ''; });
   $('#loadAwkward').addEventListener('click', () => { addFiles(sampleFiles('awkward'), { sample: true }); toast('Added the awkward samples. The locked payslip\'s password is "sample".'); });
   wireDrop($('#ledeSlot'), $('#ledeInput'), files => { addFiles(files); document.getElementById('sending').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth' }); });
   wireDrop($('#sending'), $('#addInput'), files => addFiles(files));

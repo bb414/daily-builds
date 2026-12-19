@@ -314,6 +314,11 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
 .verdict-pic { position: relative; align-self: start; }
 .verdict-pic canvas { width: 100%; height: auto; display: block; box-shadow: 2px 3px 0 var(--shadow); }
 .verdict .fix { margin-top: 8px; }
+.earlier { border-left: 4px solid var(--leak); padding: 6px 0 8px 12px; margin: 4px 0 12px; }
+.earlier p { margin: 4px 0; font-size: 15px; }
+.earlier ul { margin: 4px 0 8px; padding-left: 18px; font-size: 14.5px; }
+.rules-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.rules-line .small-btn { display: inline-flex; align-items: center; }
 
 .foot { margin-left: var(--margin-w); padding: 34px clamp(18px, 4vw, 64px) 60px; border-top: 2px solid var(--ink); background: var(--tint-light); font-size: 15px; }
 .foot p { max-width: 56em; margin: 0 0 10px; }
@@ -378,7 +383,15 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
   .seal-btn { width: 100%; }
 }
 
+.handover { background: var(--paper); border: 2px solid var(--ink); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.handover .small-btn { align-self: flex-start; }
+.print-record { display: none; }
+
 @media print {
+  body.printing-record > *:not(.print-record) { display: none !important; }
+  body.printing-record .print-record { display: block; padding: 0; font-size: 12pt; }
+  .print-record h2 { font-size: 20pt; margin-bottom: 8pt; }
+  .print-record h3 { font-size: 13pt; margin: 14pt 0 4pt; }
   .margin, .slot, .toast, .seal-go, .seal-settings, .awkward-line, .box-tools, .viewer-bar, .doc-tabs { display: none !important; }
   main, .foot { margin-left: 0; }
   body { background: #fff; }

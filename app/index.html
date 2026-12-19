@@ -328,6 +328,11 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
 .verdict-pic { position: relative; align-self: start; }
 .verdict-pic canvas { width: 100%; height: auto; display: block; box-shadow: 2px 3px 0 var(--shadow); }
 .verdict .fix { margin-top: 8px; }
+.earlier { border-left: 4px solid var(--leak); padding: 6px 0 8px 12px; margin: 4px 0 12px; }
+.earlier p { margin: 4px 0; font-size: 15px; }
+.earlier ul { margin: 4px 0 8px; padding-left: 18px; font-size: 14.5px; }
+.rules-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.rules-line .small-btn { display: inline-flex; align-items: center; }
 
 .foot { margin-left: var(--margin-w); padding: 34px clamp(18px, 4vw, 64px) 60px; border-top: 2px solid var(--ink); background: var(--tint-light); font-size: 15px; }
 .foot p { max-width: 56em; margin: 0 0 10px; }
@@ -392,7 +397,15 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
   .seal-btn { width: 100%; }
 }
 
+.handover { background: var(--paper); border: 2px solid var(--ink); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.handover .small-btn { align-self: flex-start; }
+.print-record { display: none; }
+
 @media print {
+  body.printing-record > *:not(.print-record) { display: none !important; }
+  body.printing-record .print-record { display: block; padding: 0; font-size: 12pt; }
+  .print-record h2 { font-size: 20pt; margin-bottom: 8pt; }
+  .print-record h3 { font-size: 13pt; margin: 14pt 0 4pt; }
   .margin, .slot, .toast, .seal-go, .seal-settings, .awkward-line, .box-tools, .viewer-bar, .doc-tabs { display: none !important; }
   main, .foot { margin-left: 0; }
   body { background: #fff; }
@@ -513,6 +526,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
         <div id="kindList" class="kind-list"></div>
         <label class="keep-label" for="keepInput">Never take out (one per line)</label>
         <textarea id="keepInput" rows="3" placeholder="e.g. Fenmoor Building Society"></textarea>
+        <p class="rules-line"><label class="small-btn" for="rulesInput">Open saved choices</label><input type="file" id="rulesInput" accept=".json,application/json" class="sr"> <span class="hint">a choices file saved here before, or made for the Python companion</span></p>
       </details>
     </div>
   </div>
@@ -1708,7 +1722,7 @@ function pdfInventoryItems(facts) {
   if (blank.length) add('invisible', 'Words you cannot see', 'Text in the file that does not show on the page: white on white, behind a picture, off the edge or too small to read.', 'high', blank.map(h => h.text), blank.length);
   if (facts.versions > 1) {
     const dropped = facts.droppedWords || [];
-    add('earlier', 'Earlier versions inside the file', 'This file was edited and saved ' + (facts.versions - 1) + ' time' + (facts.versions === 2 ? '' : 's') + ' on top of itself, and the earlier version is still inside it.' + (dropped.length ? ' Words that only the earlier version has:' : ' The earlier version has the same words.'), dropped.length ? 'high' : 'low', dropped, facts.versions - 1);
+    add('earlier', 'Earlier versions inside the file', 'This file was edited and saved ' + (facts.versions === 2 ? 'once' : (facts.versions - 1) + ' times') + ' on top of itself, and the earlier version' + (facts.versions === 2 ? ' is' : 's are') + ' still inside it.' + (dropped.length ? ' Words that only the earlier version has:' : ' The earlier version has the same words.'), dropped.length ? 'high' : 'low', dropped, facts.versions - 1);
   }
   const comments = ann.filter(a => MARKUP.includes(a.subtype) && a.subtype !== 'Popup');
   if (comments.length) {
@@ -1800,6 +1814,51 @@ function redactionLog(entries, withText) {
   ];
   if (withText) cols.push({ label: 'Original text (keep this file private)', key: 'text' });
   return toCsv(entries, cols);
+}
+
+/* ---------- Handing over: a note to send with the files ---------- */
+
+const KIND_PHRASE = {
+  word: 'some names and words', covered: 'details someone had blacked out but left in the file', txn: 'what my payments were for',
+  email: 'email addresses', phone: 'phone numbers', iban: 'IBANs', card: 'card numbers', cardend: 'the last digits of cards and accounts',
+  sortcode: 'sort codes', account: 'account numbers', ni: 'my National Insurance number', nhs: 'NHS numbers', dob: 'dates of birth',
+  ref: 'reference numbers', postcode: 'postcodes', address: 'addresses', name: 'names', money: 'amounts', date: 'dates',
+  url: 'web addresses', ip: 'IP addresses', box: 'areas I covered by hand'
+};
+
+const KEEP_SENTENCE = {
+  landlord: 'My name, address, the dates and the amounts are as they were.',
+  official: 'Everything else, including my name, is as it was.',
+  public: 'Names, addresses and contact details are covered as well.',
+  anonymise: 'People, places and dates have been replaced with blocks.'
+};
+
+function listWords(items) {
+  if (items.length <= 1) return items.join('');
+  return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+}
+
+// Count what a redaction record took out, by kind, most first.
+function summariseLog(log) {
+  const counts = new Map();
+  for (const l of log || []) counts.set(l.kind, (counts.get(l.kind) || 0) + 1);
+  return [...counts].map(([kind, count]) => ({ kind, count, label: (KIND_BY_ID[kind] || { short: kind === 'box' ? 'Box drawn by hand' : kind }).short }))
+    .sort((a, b) => b.count - a.count || PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind));
+}
+
+// A short note to paste into the email the files go with, saying what was
+// taken out (in words, never the details themselves) and what was not.
+function handoverNote(files, purposeId) {
+  const names = files.map(f => f.outName);
+  const kinds = [];
+  for (const f of files) for (const k of summariseLog(f.log)) if (!kinds.includes(k.kind)) kinds.push(k.kind);
+  const phrases = kinds.map(k => KIND_PHRASE[k] || k).filter((v, i, a) => a.indexOf(v) === i);
+  const lines = [];
+  lines.push('Attached ' + (names.length === 1 ? 'is ' : 'are ') + listWords(names) + '.');
+  if (phrases.length) lines.push('Before sending, I took out ' + listWords(phrases) + '.');
+  if (KEEP_SENTENCE[purposeId]) lines.push(KEEP_SENTENCE[purposeId]);
+  lines.push((names.length === 1 ? 'The copy was' : 'Each copy was') + ' checked afterwards: the details are removed from the file, not just covered over.');
+  return lines.join(' ');
 }
 
 function outputName(name, suffix) {
@@ -2812,7 +2871,7 @@ return {
   findAll, findStatementRows, statementRowsToHide, parseMoney,
   buildPageText, boxesForRange, charsCovered, keptRuns, unionBox, boxOverlap, templateRect, rectToTemplate, parsePageList,
   classifyInk, inkStats, columnFinder, pdfInventoryItems, MARKUP, pageWords, pageChars, wordClasses, inkFindings, pdfVersionEnds, rescuePdf, wordsDropped, proveGone, latin1,
-  DEFAULT_RULES, parseRules, rulesToJson, toCsv, redactionLog, outputName, fileKind,
+  DEFAULT_RULES, parseRules, summariseLog, handoverNote, KIND_PHRASE, rulesToJson, toCsv, redactionLog, outputName, fileKind,
   crc32, unzip, unzipRescue, zip, utf8, fromUtf8, xmlTokens, xmlJoin, decodeXml, encodeXml,
   docxParagraphs, paraString, cleanPropsPart, xlsxRead, xlsxFindList, xlsxInventory, xlsxRedact, xlsxAllTextFrom, columnKind, docxInventory, docxReadParts, docxFindList, docxPrepared, docxRedact, docxAllText, acceptChanges, dropHiddenRuns
 };
@@ -3093,17 +3152,22 @@ async function pdfFacts(doc, pages, bytes, password) {
   facts.versions = Math.max(1, v.versions);
   if (v.versions > 1) {
     const latest = pages.map(p => p.text.text).join('\n');
-    const dropped = [];
+    const dropped = [], lines = [];
     for (const end of v.ends.slice(0, -1).slice(-3)) {
       try {
         const old = await openPdfJs(bytes.slice(0, end), password);
         let t = '';
         for (let i = 0; i < Math.min(old.numPages, 60); i++) { const pg = await old.getPage(i + 1); const tc = await pg.getTextContent(); t += NU.buildPageText(tc.items).text + '\n'; }
-        for (const w of NU.wordsDropped(t, latest)) if (!dropped.includes(w)) dropped.push(w);
+        const fresh = NU.wordsDropped(t, latest);
+        for (const w of fresh) if (!dropped.includes(w)) dropped.push(w);
+        // The lines of the earlier version those words sat on, for context.
+        for (const line of t.split('\n')) if (fresh.some(w => line.includes(w)) && !lines.includes(line.trim())) lines.push(line.trim());
         old.destroy();
       } catch (e) { /* an earlier version that cannot be opened on its own */ }
     }
     facts.droppedWords = dropped;
+    facts.droppedLines = lines.slice(0, 6);
+    facts.versionEnds = v.ends;
   }
   facts.encrypted = !!password || /\/Encrypt\b/.test(NU.latin1(bytes.subarray(Math.max(0, bytes.length - 4096))));
   return facts;
@@ -4148,9 +4212,48 @@ function showResults(results) {
       h('p', null, 'Everything in one go'),
       ok.length > 1 ? h('button', { type: 'button', class: 'dl', onclick: saveZip }, 'Save all as a zip') : null,
       h('button', { type: 'button', class: 'dl ghost', onclick: saveLog }, 'Save the record (CSV)'),
+      h('button', { type: 'button', class: 'dl ghost', onclick: printRecord }, 'Print the record'),
       h('button', { type: 'button', class: 'dl ghost', onclick: saveRules }, 'Save these choices for next time')));
+    const note = NU.handoverNote(ok.map(r => ({ outName: r.name, log: r.log })), S.rules.purpose);
+    const ta = h('textarea', { id: 'handover', rows: '4', 'aria-label': 'A note to send with the files' });
+    ta.value = note;
+    box.append(h('div', { class: 'handover' },
+      h('label', { for: 'handover', class: 'set-label' }, 'A note to send with them'),
+      h('p', { class: 'hint' }, 'It says what kind of thing was taken out, never the details themselves. Change it as you like.'),
+      ta,
+      h('button', { type: 'button', class: 'small-btn', onclick: () => copyText(ta.value) }, 'Copy the note')));
   }
   if (!REDUCED()) $$('.stamp.thump', box).forEach((s, i) => { s.style.animationDelay = i * 70 + 'ms'; });
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into your email.'); }
+  catch (e) {
+    const ta = $('#handover');
+    if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); toast('Copied. Paste it into your email.'); } catch (e2) { toast('Select the note and copy it with your keyboard.'); } }
+  }
+}
+
+// A one-page record to print or keep as a PDF: what went from each file,
+// by kind and count, and the proof, never the removed details.
+function printRecord() {
+  const ok = S.sealed.results.filter(r => !r.error);
+  const old = $('#printRecord');
+  if (old) old.remove();
+  const rec = h('section', { id: 'printRecord', class: 'print-record' },
+    h('h2', null, 'Redaction record'),
+    h('p', null, 'Made with Nothing underneath on ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ', for: ' + (NU.PURPOSE_BY_ID[S.rules.purpose] || {}).short + '.'),
+    ...ok.map(r => h('div', { class: 'pr-file' },
+      h('h3', null, r.doc.name + ' → ' + r.name),
+      h('p', null, fmtBytes(r.doc.size) + ' before, ' + fmtBytes(r.bytes.length) + ' after. ' + (r.proof && r.proof.checked ? (r.proof.left.length ? r.proof.left.length + ' removed detail(s) still readable.' : 'Read back and searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : '')),
+      h('ul', null, ...NU.summariseLog(r.log).map(k => h('li', null, k.label + ': ' + k.count))))),
+    h('p', { class: 'hint' }, 'This record lists what kind of thing was taken out and where, not the details themselves.'));
+  document.body.append(rec);
+  document.body.classList.add('printing-record');
+  const done = () => { document.body.classList.remove('printing-record'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  try { window.print(); } catch (e) { done(); }
+  setTimeout(done, 1500);
 }
 
 function mimeFor(d) {
@@ -4261,7 +4364,7 @@ async function drawCheckPicture(c, canvas, width) {
   const { view, ctx } = await renderToCanvas(page, width / v1.width * dpr, canvas, true);
   ctx.lineWidth = 2.5 * dpr;
   for (const g of c.groups.filter(g => g.page === pi)) {
-    const r = toViewRect(view, g.box);
+    const r = toViewRect(view, g.darkBox || g.box);
     ctx.strokeStyle = '#d4173c';
     ctx.strokeRect(r[0] - 4 * dpr, r[1] - 4 * dpr, r[2] - r[0] + 8 * dpr, r[3] - r[1] + 8 * dpr);
   }
@@ -4286,8 +4389,18 @@ function renderChecks() {
     for (const g of c.groups.slice(0, 12)) {
       list.append(h('li', null, h('b', null, NU.INK_WORDS[g.cls] + ', page ' + (g.page + 1)), h('span', { class: 'lt' }, g.text.replace(/\n/g, ' / '))));
     }
-    for (const it of c.items.filter(i => !['undercover', 'invisible'].includes(i.id))) {
+    for (const it of c.items.filter(i => !['undercover', 'invisible'].includes(i.id) && !(i.id === 'earlier' && c.facts && c.facts.versionEnds))) {
       list.append(h('li', null, h('b', null, it.label), it.detail, it.samples && it.samples.length ? h('span', null, ' ', ...it.samples.slice(0, 4).map((s, k) => [k ? ', ' : '', h('span', { class: 'lt' }, String(s).slice(0, 100))])) : null));
+    }
+    const f = c.facts || {};
+    let earlier = null;
+    if (f.versions > 1 && f.versionEnds) {
+      const first = f.versionEnds[0];
+      earlier = h('div', { class: 'earlier' },
+        h('b', null, 'The earlier version inside'),
+        f.droppedLines && f.droppedLines.length ? h('p', null, 'Lines it has that the version you see does not:') : h('p', null, 'It has the same words as the version you see.'),
+        f.droppedLines && f.droppedLines.length ? h('ul', null, ...f.droppedLines.map(l => h('li', null, h('span', { class: 'lt' }, l)))) : null,
+        h('button', { type: 'button', class: 'small-btn', onclick: () => { const name = NU.outputName(c.name, 'earlier version 1 of ' + f.versions); download(c.bytes.slice(0, first), name, 'application/pdf'); toast('Saved ' + name + ': the file as it was before it was edited'); } }, 'Save the earlier version'));
     }
     const pic = h('div', { class: 'verdict-pic' });
     const cv = h('canvas', { 'aria-label': 'Page of ' + c.name + ' with the leaking areas outlined in red' });
@@ -4297,6 +4410,7 @@ function renderChecks() {
       h('h3', null, c.name),
       h('p', { class: 'vbig' + (v.bad ? ' bad' : '') }, v.text),
       list.children.length ? list : null,
+      earlier,
       c.rescued ? h('p', { class: 'hint' }, 'This file was cut short or damaged; ' + plural(c.rescued.pages, 'page was', 'pages were') + ' rescued and checked.') : null,
       fix ? h('p', { class: 'hint' }, 'This puts it with your files above, with every leak already marked to take out for real.') : null,
       fix), pic));
@@ -4610,6 +4724,7 @@ function wireForms() {
   $('#optFlattenAll').addEventListener('change', ev => { S.rules.extras.flattenAll = ev.target.checked; S.sealed = null; renderSealSummary(); saveRulesLocally(); });
   $('#optPng').addEventListener('change', ev => { S.rules.quality.format = ev.target.checked ? 'png' : 'jpeg'; S.sealed = null; renderSealSummary(); saveRulesLocally(); });
   $('#sealBtn').addEventListener('click', sealAll);
+  $('#rulesInput').addEventListener('change', async ev => { const f = ev.target.files[0]; if (f) loadRulesFile(await f.text()); ev.target.value = ''; });
   $('#loadAwkward').addEventListener('click', () => { addFiles(sampleFiles('awkward'), { sample: true }); toast('Added the awkward samples. The locked payslip\'s password is "sample".'); });
   wireDrop($('#ledeSlot'), $('#ledeInput'), files => { addFiles(files); document.getElementById('sending').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth' }); });
   wireDrop($('#sending'), $('#addInput'), files => addFiles(files));

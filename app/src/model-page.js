@@ -474,7 +474,7 @@ function pdfInventoryItems(facts) {
   if (blank.length) add('invisible', 'Words you cannot see', 'Text in the file that does not show on the page: white on white, behind a picture, off the edge or too small to read.', 'high', blank.map(h => h.text), blank.length);
   if (facts.versions > 1) {
     const dropped = facts.droppedWords || [];
-    add('earlier', 'Earlier versions inside the file', 'This file was edited and saved ' + (facts.versions - 1) + ' time' + (facts.versions === 2 ? '' : 's') + ' on top of itself, and the earlier version is still inside it.' + (dropped.length ? ' Words that only the earlier version has:' : ' The earlier version has the same words.'), dropped.length ? 'high' : 'low', dropped, facts.versions - 1);
+    add('earlier', 'Earlier versions inside the file', 'This file was edited and saved ' + (facts.versions === 2 ? 'once' : (facts.versions - 1) + ' times') + ' on top of itself, and the earlier version' + (facts.versions === 2 ? ' is' : 's are') + ' still inside it.' + (dropped.length ? ' Words that only the earlier version has:' : ' The earlier version has the same words.'), dropped.length ? 'high' : 'low', dropped, facts.versions - 1);
   }
   const comments = ann.filter(a => MARKUP.includes(a.subtype) && a.subtype !== 'Popup');
   if (comments.length) {

@@ -348,9 +348,48 @@ function showResults(results) {
       h('p', null, 'Everything in one go'),
       ok.length > 1 ? h('button', { type: 'button', class: 'dl', onclick: saveZip }, 'Save all as a zip') : null,
       h('button', { type: 'button', class: 'dl ghost', onclick: saveLog }, 'Save the record (CSV)'),
+      h('button', { type: 'button', class: 'dl ghost', onclick: printRecord }, 'Print the record'),
       h('button', { type: 'button', class: 'dl ghost', onclick: saveRules }, 'Save these choices for next time')));
+    const note = NU.handoverNote(ok.map(r => ({ outName: r.name, log: r.log })), S.rules.purpose);
+    const ta = h('textarea', { id: 'handover', rows: '4', 'aria-label': 'A note to send with the files' });
+    ta.value = note;
+    box.append(h('div', { class: 'handover' },
+      h('label', { for: 'handover', class: 'set-label' }, 'A note to send with them'),
+      h('p', { class: 'hint' }, 'It says what kind of thing was taken out, never the details themselves. Change it as you like.'),
+      ta,
+      h('button', { type: 'button', class: 'small-btn', onclick: () => copyText(ta.value) }, 'Copy the note')));
   }
   if (!REDUCED()) $$('.stamp.thump', box).forEach((s, i) => { s.style.animationDelay = i * 70 + 'ms'; });
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into your email.'); }
+  catch (e) {
+    const ta = $('#handover');
+    if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); toast('Copied. Paste it into your email.'); } catch (e2) { toast('Select the note and copy it with your keyboard.'); } }
+  }
+}
+
+// A one-page record to print or keep as a PDF: what went from each file,
+// by kind and count, and the proof, never the removed details.
+function printRecord() {
+  const ok = S.sealed.results.filter(r => !r.error);
+  const old = $('#printRecord');
+  if (old) old.remove();
+  const rec = h('section', { id: 'printRecord', class: 'print-record' },
+    h('h2', null, 'Redaction record'),
+    h('p', null, 'Made with Nothing underneath on ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) + ', for: ' + (NU.PURPOSE_BY_ID[S.rules.purpose] || {}).short + '.'),
+    ...ok.map(r => h('div', { class: 'pr-file' },
+      h('h3', null, r.doc.name + ' → ' + r.name),
+      h('p', null, fmtBytes(r.doc.size) + ' before, ' + fmtBytes(r.bytes.length) + ' after. ' + (r.proof && r.proof.checked ? (r.proof.left.length ? r.proof.left.length + ' removed detail(s) still readable.' : 'Read back and searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : '')),
+      h('ul', null, ...NU.summariseLog(r.log).map(k => h('li', null, k.label + ': ' + k.count))))),
+    h('p', { class: 'hint' }, 'This record lists what kind of thing was taken out and where, not the details themselves.'));
+  document.body.append(rec);
+  document.body.classList.add('printing-record');
+  const done = () => { document.body.classList.remove('printing-record'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  try { window.print(); } catch (e) { done(); }
+  setTimeout(done, 1500);
 }
 
 function mimeFor(d) {

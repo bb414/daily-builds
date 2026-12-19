@@ -145,17 +145,22 @@ async function pdfFacts(doc, pages, bytes, password) {
   facts.versions = Math.max(1, v.versions);
   if (v.versions > 1) {
     const latest = pages.map(p => p.text.text).join('\n');
-    const dropped = [];
+    const dropped = [], lines = [];
     for (const end of v.ends.slice(0, -1).slice(-3)) {
       try {
         const old = await openPdfJs(bytes.slice(0, end), password);
         let t = '';
         for (let i = 0; i < Math.min(old.numPages, 60); i++) { const pg = await old.getPage(i + 1); const tc = await pg.getTextContent(); t += NU.buildPageText(tc.items).text + '\n'; }
-        for (const w of NU.wordsDropped(t, latest)) if (!dropped.includes(w)) dropped.push(w);
+        const fresh = NU.wordsDropped(t, latest);
+        for (const w of fresh) if (!dropped.includes(w)) dropped.push(w);
+        // The lines of the earlier version those words sat on, for context.
+        for (const line of t.split('\n')) if (fresh.some(w => line.includes(w)) && !lines.includes(line.trim())) lines.push(line.trim());
         old.destroy();
       } catch (e) { /* an earlier version that cannot be opened on its own */ }
     }
     facts.droppedWords = dropped;
+    facts.droppedLines = lines.slice(0, 6);
+    facts.versionEnds = v.ends;
   }
   facts.encrypted = !!password || /\/Encrypt\b/.test(NU.latin1(bytes.subarray(Math.max(0, bytes.length - 4096))));
   return facts;

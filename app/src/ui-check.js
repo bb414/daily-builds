@@ -82,7 +82,7 @@ async function drawCheckPicture(c, canvas, width) {
   const { view, ctx } = await renderToCanvas(page, width / v1.width * dpr, canvas, true);
   ctx.lineWidth = 2.5 * dpr;
   for (const g of c.groups.filter(g => g.page === pi)) {
-    const r = toViewRect(view, g.box);
+    const r = toViewRect(view, g.darkBox || g.box);
     ctx.strokeStyle = '#d4173c';
     ctx.strokeRect(r[0] - 4 * dpr, r[1] - 4 * dpr, r[2] - r[0] + 8 * dpr, r[3] - r[1] + 8 * dpr);
   }
@@ -107,8 +107,18 @@ function renderChecks() {
     for (const g of c.groups.slice(0, 12)) {
       list.append(h('li', null, h('b', null, NU.INK_WORDS[g.cls] + ', page ' + (g.page + 1)), h('span', { class: 'lt' }, g.text.replace(/\n/g, ' / '))));
     }
-    for (const it of c.items.filter(i => !['undercover', 'invisible'].includes(i.id))) {
+    for (const it of c.items.filter(i => !['undercover', 'invisible'].includes(i.id) && !(i.id === 'earlier' && c.facts && c.facts.versionEnds))) {
       list.append(h('li', null, h('b', null, it.label), it.detail, it.samples && it.samples.length ? h('span', null, ' ', ...it.samples.slice(0, 4).map((s, k) => [k ? ', ' : '', h('span', { class: 'lt' }, String(s).slice(0, 100))])) : null));
+    }
+    const f = c.facts || {};
+    let earlier = null;
+    if (f.versions > 1 && f.versionEnds) {
+      const first = f.versionEnds[0];
+      earlier = h('div', { class: 'earlier' },
+        h('b', null, 'The earlier version inside'),
+        f.droppedLines && f.droppedLines.length ? h('p', null, 'Lines it has that the version you see does not:') : h('p', null, 'It has the same words as the version you see.'),
+        f.droppedLines && f.droppedLines.length ? h('ul', null, ...f.droppedLines.map(l => h('li', null, h('span', { class: 'lt' }, l)))) : null,
+        h('button', { type: 'button', class: 'small-btn', onclick: () => { const name = NU.outputName(c.name, 'earlier version 1 of ' + f.versions); download(c.bytes.slice(0, first), name, 'application/pdf'); toast('Saved ' + name + ': the file as it was before it was edited'); } }, 'Save the earlier version'));
     }
     const pic = h('div', { class: 'verdict-pic' });
     const cv = h('canvas', { 'aria-label': 'Page of ' + c.name + ' with the leaking areas outlined in red' });
@@ -118,6 +128,7 @@ function renderChecks() {
       h('h3', null, c.name),
       h('p', { class: 'vbig' + (v.bad ? ' bad' : '') }, v.text),
       list.children.length ? list : null,
+      earlier,
       c.rescued ? h('p', { class: 'hint' }, 'This file was cut short or damaged; ' + plural(c.rescued.pages, 'page was', 'pages were') + ' rescued and checked.') : null,
       fix ? h('p', { class: 'hint' }, 'This puts it with your files above, with every leak already marked to take out for real.') : null,
       fix), pic));
