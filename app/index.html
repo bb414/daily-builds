@@ -4355,7 +4355,14 @@ async function checkFile(name, bytes, password) {
       c.scan = pages.every(p => !p.text.text.trim());
     } else if (c.kind === 'docx') {
       const entries = await NU.unzip(bytes);
+      if (!entries.some(e => e.name === 'word/document.xml')) { c.state = 'failed'; c.problem = 'This zip is not a Word document (it has no word/document.xml inside).'; return c; }
       c.items = NU.docxInventory(entries).items;
+      c.rescuedZip = !!entries.rescued;
+    } else if (c.kind === 'xlsx') {
+      const entries = await NU.unzip(bytes);
+      if (!entries.some(e => e.name === 'xl/workbook.xml')) { c.state = 'failed'; c.problem = 'This zip is not an Excel workbook (it has no xl/workbook.xml inside).'; return c; }
+      c.items = NU.xlsxInventory(entries).items;
+      c.rescuedZip = !!entries.rescued;
     } else if (['png', 'jpeg', 'webp', 'gif'].includes(c.kind)) {
       c.items = [];
       c.picture = true;
@@ -4436,7 +4443,7 @@ function renderChecks() {
     const pic = h('div', { class: 'verdict-pic' });
     const cv = h('canvas', { 'aria-label': 'Page of ' + c.name + ' with the leaking areas outlined in red' });
     if (c.doc) { pic.append(cv); drawCheckPicture(c, cv, 360); }
-    const fix = (c.kind === 'pdf' || c.kind === 'docx') && c.leaks ? h('button', { type: 'button', class: 'dl fix', onclick: () => fixChecked(c) }, 'Redact it properly') : null;
+    const fix = (c.kind === 'pdf' || c.kind === 'docx' || c.kind === 'xlsx') && c.leaks ? h('button', { type: 'button', class: 'dl fix', onclick: () => fixChecked(c) }, 'Redact it properly') : null;
     box.append(h('div', { class: 'verdict' }, h('div', null,
       h('h3', null, c.name),
       h('p', { class: 'vbig' + (v.bad ? ' bad' : '') }, v.text),
@@ -4462,7 +4469,9 @@ async function fixChecked(c) {
   toast(c.name + ' is on the desk with its leaks marked');
 }
 
-async function addChecks(files) {
+async function addChecks(list) {
+  // Copy the list first: the file picker is emptied as soon as this starts.
+  const files = Array.from(list || []);
   for (const f of files) {
     const bytes = new Uint8Array(await f.arrayBuffer());
     const c = { id: 'c' + (++S.seq), name: f.name, state: 'reading', groups: [], items: [] };
