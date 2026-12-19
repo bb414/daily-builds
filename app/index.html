@@ -3678,10 +3678,13 @@ function toggleFind(d, key) {
 }
 
 function afterMarksChanged() {
+  // Keep keyboard focus where it was, even though the list is redrawn.
+  const focusId = document.activeElement && document.activeElement.id;
   drawMarks();
   const d = curDoc();
   if (d && (d.kind === 'docx' || d.kind === 'xlsx')) renderReadView(d);
   renderTabs(); renderFindList(); renderShelfMeta(); renderSealSummary(); renderStatus(); renderStatement();
+  if (focusId) { const el = document.getElementById(focusId); if (el && el !== document.activeElement) el.focus({ preventScroll: true }); }
 }
 
 function renderShelfMeta() {
