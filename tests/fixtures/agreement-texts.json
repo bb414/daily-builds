@@ -1,0 +1,277 @@
+{
+ "note": "Texts for checking that the Python finders give exactly what the app gives. Page texts were read from the sample PDFs with the Python reader.",
+ "texts": [
+  {
+   "source": "samples/statement-march.pdf page 1",
+   "text": "Fenmoor Building Society   Current account statement\nMs Mira Okafor   Statement period\nFlat 3   1 March 2026 to 31 March 2026\n27 Larch Row\nSort code: 52-41-08\nHove\nAccount number: 31926604\nBN3 9ZX\nIBAN: GB11 FENM 5241 0831 9266 04\nBIC: FENMGB21\nOpening balance 1,420.36 Money in 1,958.57 Money out 1,741.16 Closing balance 1,637.77\nDate   Description   Paid out   Paid in   Balance\n01 Mar   Rent: Larch Row Properties   895.00   525.36\n01 Mar   Card payment Book Barn Lewes   21.57   503.79\n03 Mar   Transfer to A Okafor   400.00   103.79\n03 Mar   Card payment Lanes Laundrette   7.14   96.65\n05 Mar   Card payment Lanes Laundrette   10.76   85.89\n06 Mar   Card ending 7899 Brightside Gym   29.99   55.90\n06 Mar   Card payment Corner Cafe Hove   4.01   51.89\n07 Mar   Card payment Moonrise Cinema   10.02   41.87\n12 Mar   Card payment Greengate Grocers   56.26   -14.39\n13 Mar   Card payment Greengate Grocers   26.75   -41.14\n14 Mar   Card payment Greengate Grocers   53.79   -94.93\n15 Mar   Student Loans Co refund   46.20   -48.73\n15 Mar   Card payment Lanes Laundrette   11.05   -59.78\n16 Mar   Card payment Moonrise Cinema   13.18   -72.96\n17 Mar   Card payment Northline Rail   24.09   -97.05\n18 Mar   Card payment Book Barn Lewes   23.93   -120.98\n21 Mar   Card payment Brightside Gym   29.99   -150.97\nSample document made for Nothing underneath. The society, the person and every number are invented.   Page 1 of 2"
+  },
+  {
+   "source": "samples/statement-march.pdf page 2",
+   "text": "Fenmoor Building Society   Current account statement\nMs Mira Okafor Account 31926604 continued\nDate   Description   Paid out   Paid in   Balance\n22 Mar   Card payment Lanes Laundrette   10.60   -161.57\n23 Mar   Card payment Corner Cafe Hove   5.40   -166.97\n26 Mar   Card payment Brightside Gym   29.99   -196.96\n27 Mar   Card payment Stream Plus subscription   10.99   -207.95\n28 Mar   Salary Copperleaf Studios Ltd   1,912.37   1,704.42\n28 Mar   Card payment Northline Rail   27.69   1,676.73\n29 Mar   Card payment Moonrise Cinema   12.87   1,663.86\n30 Mar   Card payment Spoke and Pedal Repairs   12.65   1,651.21\n31 Mar   Card payment Northline Rail   13.44   1,637.77\nClosing balance on 31 March 2026: 1,637.77\nYour arranged overdraft limit is 500.00. Your new debit card ending 7899 was sent on 12 March.\nQuestions? Call 01632 960 418 or write to help@fenmoor.example\nSample document made for Nothing underneath. The society, the person and every number are invented.   Page 2 of 2"
+  },
+  {
+   "source": "samples/payslip-march.pdf page 1",
+   "text": "Copperleaf Studios Ltd   Payslip\nEmployee: Mira Okafor   Pay date: 27/03/2026\nEmployee number: CL-0417   Tax period: Month 12 (March 2026)\nNational Insurance number: PX 52 71 06 A   Employer PAYE reference: 120/CA48211\nTax code: 1257L   Department: Animation\nPayments and deductions\nBasic pay   2,450.00\nIncome tax (PAYE)   -280.50\nNational Insurance   -112.16\nStudent loan plan 2   -6.97\nPension (5%)   -122.50\nNet pay   1,927.87\nPaid to: Fenmoor Building Society, sort code 52-41-08, account ending 6604\nHome address\nFlat 3\n27 Larch Row\nHove\nBN3 9ZX\nSample document made for Nothing underneath. The employer, the person and every number are invented."
+  },
+  {
+   "source": "samples/statement-february-blacked-out.pdf page 1",
+   "text": "Fenmoor Building Society   Current account statement\nMs Mira Okafor   Statement period\nFlat 3   1 February 2026 to 28 February 2026\n27 Larch Row\nSort code: 52-41-08\nHove\nAccount number: 31926604\nBN3 9ZX\nIBAN: GB11 FENM 5241 0831 9266 04\nBIC: FENMGB21\nOpening balance 1,233.20 Money in 2,208.57 Money out 1,729.80 Closing balance 1,711.97\nDate   Description   Paid out   Paid in   Balance\n01 Feb   Rent: Larch Row Properties   895.00   338.20\n01 Feb   Card payment Quickbite Delivery   20.71   317.49\n02 Feb   Card payment Book Barn Lewes   8.60   308.89\n03 Feb   Transfer to A Okafor   400.00   -91.11\n05 Feb   Card payment Northline Rail   23.31   -114.42\n06 Feb   Card ending 7899 Brightside Gym   29.99   -144.41\n06 Feb   Card payment Northline Rail   27.18   -171.59\n07 Feb   Card payment Lanes Laundrette   6.74   -178.33\n08 Feb   Card payment Moonrise Cinema   16.79   -195.12\n09 Feb   Card payment Lanes Laundrette   8.38   -203.50\n10 Feb   Transfer in   250.00   46.50\n11 Feb   Card payment Quickbite Delivery   18.92   27.58\n12 Feb   Card payment Northline Rail   27.84   -0.26\n15 Feb   Student Loans Co refund   46.20   45.94\n15 Feb   Card payment Lanes Laundrette   9.83   36.11\n16 Feb   Card payment Book Barn Lewes   19.11   17.00\n19 Feb   Card payment Book Barn Lewes   14.27   2.73\nSample document made for Nothing underneath. The society, the person and every number are invented.   Page 1 of 2"
+  },
+  {
+   "source": "samples/statement-february-blacked-out.pdf page 2",
+   "text": "Fenmoor Building Society   Current account statement\nMs Mira Okafor Account 31926604 continued\nDate   Description   Paid out   Paid in   Balance\n20 Feb   Card payment Lanes Laundrette   11.54   -8.81\n21 Feb   Card payment Brightside Gym   29.99   -38.80\n23 Feb   Card payment Lanes Laundrette   7.80   -46.60\n24 Feb   Card payment Spoke and Pedal Repairs   43.37   -89.97\n25 Feb   Card payment Northline Rail   12.90   -102.87\n26 Feb   Card payment Spoke and Pedal Repairs   18.54   -121.41\n27 Feb   Card payment Greengate Grocers   62.25   -183.66\n28 Feb   Salary Copperleaf Studios Ltd   1,912.37   1,728.71\n28 Feb   Card payment Book Barn Lewes   16.74   1,711.97\nClosing balance on 28 February 2026: 1,711.97\nYour arranged overdraft limit is 500.00. Your new debit card ending 7899 was sent on 12 March.\nQuestions? Call 01632 960 418 or write to help@fenmoor.example\nSample document made for Nothing underneath. The society, the person and every number are invented.   Page 2 of 2"
+  },
+  {
+   "source": "samples/awkward/payslip-february-locked.pdf page 1",
+   "text": "Copperleaf Studios Ltd   Payslip\nEmployee: Mira Okafor   Pay date: 27/02/2026\nEmployee number: CL-0417   Tax period: Month 11 (February 2026)\nNational Insurance number: PX 52 71 06 A   Employer PAYE reference: 120/CA48211\nTax code: 1257L   Department: Animation\nPayments and deductions\nBasic pay   2,450.00\nIncome tax (PAYE)   -280.50\nNational Insurance   -112.16\nStudent loan plan 2   -6.97\nPension (5%)   -122.50\nNet pay   1,927.87\nPaid to: Fenmoor Building Society, sort code 52-41-08, account ending 6604\nHome address\nFlat 3\n27 Larch Row\nHove\nBN3 9ZX\nSample document made for Nothing underneath. The employer, the person and every number are invented."
+  },
+  {
+   "source": "samples/awkward/council-tax-letter-scan.pdf page 1",
+   "text": ""
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Sort code: 52-41-08\nAccount number: 31926604\nStatement date 12-03-26"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Paid 52-41-08 on Tuesday"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "sort code 524108 account 31926604"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Invoice 31926604"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Card 4000 0012 3456 7899 expires 09/28"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Ref 4000 0012 3456 7898"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Debit card ending 7899 used"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "**** **** **** 1234"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "IBAN: GB11 FENM 5241 0831 9266 04 BIC"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "NI number PX 52 71 06 A thanks"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "NI number PX527106A"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Call 07700 900461 or 01632 960 418"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Call +44 (0)7700 900461 now"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Ring +33 1 23 45 67 89"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Paid 1,912.37 on 2026"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Email help@fenmoor.example today"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Hove BN3 9ZX"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "date of birth 14/07/2003"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "DOB: 3 March 1999"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "NHS number 943 476 5919"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Order 943 476 5919"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Employee number: CL-0417"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Policy no. AB123456X"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Customer reference: none"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Ms Mira Okafor   Account 31926604"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Dear Harriet Lowe,"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Dear Sir or Madam"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Employee: Mira Okafor"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Ms Mira Okafor\nFlat 3\n27 Larch Row\nHove\nBN3 9ZX\n\nDear Mira"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "She lives at 14 Larch Row, Hove BN3 9ZX now"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Transfer to A Okafor. Okafor, Ada signed. ADA OKAFOR. Mira Okafor stays."
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Contact Ada\nOkafor"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Write to help@fenmoor.example"
+  },
+  {
+   "source": "tests/js/model.test.js",
+   "text": "Date Description Paid out Paid in Balance\n01 Mar Rent: Larch Row Properties 895.00 525.36\n03 Mar Transfer to A Okafor 400.00 125.36\n   ref 2026-03\n28 Mar Salary Copperleaf Studios Ltd 1,912.37 2,037.73\nClosing balance 2,037.73"
+  },
+  {
+   "source": "edge case",
+   "text": ""
+  },
+  {
+   "source": "edge case",
+   "text": "   "
+  },
+  {
+   "source": "edge case",
+   "text": "Zoë Brontë wrote to ZOË BRONTË and Brontë, Zoë"
+  },
+  {
+   "source": "edge case",
+   "text": "İSTANBUL office, card ending 1234; ıstanbul"
+  },
+  {
+   "source": "edge case",
+   "text": "ſort code: 52-41-08 and Kelvin ending 4321"
+  },
+  {
+   "source": "edge case",
+   "text": "Sort code: 52-41-08 Account number 31926604"
+  },
+  {
+   "source": "edge case",
+   "text": "Line one Flat 9 Hove BN3 9ZX"
+  },
+  {
+   "source": "edge case",
+   "text": "Call 07700 900461 😀 or email a.b@c.example"
+  },
+  {
+   "source": "edge case",
+   "text": "Postcodes GIR 0AA, SW1A 1AA, EC1A1BB and W1 not one"
+  },
+  {
+   "source": "edge case",
+   "text": "IBAN GB11FENM52410831926604BIC and DE89 3704 0044 0532 0130 00."
+  },
+  {
+   "source": "edge case",
+   "text": "Phones +44 7700 900461, 0044 7700 900461, (01632) 960418, +1 (212) 555-0100"
+  },
+  {
+   "source": "edge case",
+   "text": "Dates 1st January 2024, Jan 3, 2024, 3 Sept, 2024-03-01 and 12.03.26"
+  },
+  {
+   "source": "edge case",
+   "text": "Money £1,234.56, $5, € 12.00, 1,234 and 0.5"
+  },
+  {
+   "source": "edge case",
+   "text": "See https://example.org/a?b=c), and www.test.example. Done"
+  },
+  {
+   "source": "edge case",
+   "text": "IPs 192.168.0.1, 256.1.1.1 and 10.0.0.255."
+  },
+  {
+   "source": "edge case",
+   "text": "Passport number 123456789; Driving licence: OKAFO901234MO9AB; UTR 1234567890; booking ref is ABC1234; year 2024"
+  },
+  {
+   "source": "edge case",
+   "text": "Dr. J. Smith met Mr John Smith Account and Mrs Jane Doe-Brown. Name: Mrs Jane Doe. Signed by: Alex Brown Statement"
+  },
+  {
+   "source": "edge case",
+   "text": "Prof Ada Okafor and Ms A. Okafor and A.Okafor and okafor, ada (Harriet  Lowe; Lowe, Harriet; H. Lowe)"
+  },
+  {
+   "source": "edge case",
+   "text": "Card no. ending in 4455, card number: 7788, xxxx-xxxx-xxxx-9911 and ••••1234"
+  },
+  {
+   "source": "edge case",
+   "text": "NHS no: 943-476-5919 Born on 1 Jan 1990, birth date: 02/03/1991"
+  },
+  {
+   "source": "edge case",
+   "text": "Account no 1234 5678 and a/c 87654321 after 40-12-77 then 12345678"
+  },
+  {
+   "source": "edge case",
+   "text": "Tenancy agreement 2023/TA/0098 and claim 12/03/2024 and roll 1999"
+  },
+  {
+   "source": "edge case",
+   "text": "Flat 2B\nThe Old Mill\nUpper Street\nLONDON\nN1 2XX"
+  },
+  {
+   "source": "edge case",
+   "text": "To Mr Smith\n12 High Street, Lewes, BN7 2QQ"
+  },
+  {
+   "source": "edge case",
+   "text": "Café 9.99 Résumé ﬁnance 12.00 tab\there"
+  },
+  {
+   "source": "edge case",
+   "text": "Sort code\n52-41-08 split, s/c 524108, S/C: 524109"
+  },
+  {
+   "source": "edge case",
+   "text": "card 4111 1111 1111 1111 and 5500-0000-0000-0004 and 378282246310005"
+  }
+ ]
+}

@@ -1,0 +1,322 @@
+{
+ "note": "What PDFs carry besides their pages, in the shape pdfInventoryItems takes; the last five were gathered from the sample PDFs by the Python reader.",
+ "facts": [
+  {
+   "annots": [
+    {
+     "page": 1,
+     "subtype": "Redact"
+    },
+    {
+     "page": 1,
+     "subtype": "Text",
+     "contents": "note to self",
+     "author": "Mira"
+    },
+    {
+     "page": 2,
+     "subtype": "Link",
+     "url": "https://example.org"
+    }
+   ],
+   "hiddenText": [
+    {
+     "page": 1,
+     "text": "31926604",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "white words",
+     "cls": "blank"
+    }
+   ],
+   "forms": [
+    {
+     "name": "Name",
+     "value": "Mira"
+    }
+   ],
+   "attachments": [
+    "spending.csv"
+   ],
+   "outline": [
+    "Statement"
+   ],
+   "info": {
+    "Author": "Mira Okafor"
+   },
+   "xmp": true,
+   "js": 1,
+   "hiddenLayers": [
+    "Draft"
+   ],
+   "versions": 2,
+   "droppedWords": [
+    "Payday"
+   ],
+   "encrypted": true
+  },
+  {},
+  {
+   "annots": [
+    {
+     "page": 3,
+     "subtype": "Redact",
+     "rect": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "versions": 3,
+   "droppedWords": []
+  },
+  {
+   "annots": [
+    {
+     "page": 1,
+     "subtype": "Highlight",
+     "author": "A"
+    },
+    {
+     "page": 2,
+     "subtype": "Popup"
+    },
+    {
+     "page": 2,
+     "subtype": "Ink",
+     "author": "B"
+    },
+    {
+     "page": 2,
+     "subtype": "Square",
+     "author": "A",
+     "contents": ""
+    },
+    {
+     "page": 4,
+     "subtype": "Link",
+     "url": ""
+    },
+    {
+     "page": 4,
+     "subtype": "Widget"
+    }
+   ],
+   "forms": [
+    {
+     "name": "Agree",
+     "value": "Off"
+    },
+    {
+     "name": "",
+     "value": "x"
+    },
+    {
+     "name": "Blank",
+     "value": "  "
+    },
+    {
+     "name": "Count",
+     "value": 0
+    },
+    {
+     "name": "None",
+     "value": null
+    }
+   ],
+   "info": {
+    "Creator": "Writer",
+    "Producer": "pdfTeX",
+    "Subject": "",
+    "Keywords": "tax, rent"
+   },
+   "xmp": false,
+   "js": 0,
+   "hiddenLayers": [],
+   "versions": 1,
+   "encrypted": false
+  },
+  {
+   "info": {},
+   "xmp": true,
+   "outline": [
+    "One",
+    "",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven"
+   ],
+   "attachments": [
+    "a.csv",
+    "b.xlsx"
+   ],
+   "hiddenText": [
+    {
+     "page": 2,
+     "text": "tiny print",
+     "cls": "tiny"
+    },
+    {
+     "page": 2,
+     "text": "far away",
+     "cls": "offpage"
+    }
+   ]
+  },
+  {
+   "annots": [
+    {
+     "page": 1,
+     "subtype": "Text",
+     "contents": "Ask Dad about the 400 transfer before sending this",
+     "author": "Mira",
+     "url": "",
+     "rect": [
+      520.0,
+      640.0,
+      540.0,
+      660.0
+     ]
+    }
+   ],
+   "hiddenText": [],
+   "forms": [],
+   "attachments": [],
+   "outline": [],
+   "hiddenLayers": [],
+   "info": {
+    "Title": "March statement",
+    "Author": "Mira Okafor",
+    "Creator": "Fenmoor online banking",
+    "Producer": "Statement printer 4.1"
+   },
+   "xmp": false,
+   "js": 0,
+   "versions": 1,
+   "droppedWords": [],
+   "encrypted": false
+  },
+  {
+   "annots": [],
+   "hiddenText": [],
+   "forms": [],
+   "attachments": [],
+   "outline": [],
+   "hiddenLayers": [],
+   "info": {
+    "Title": "Payslip Month 12 (March 2026)",
+    "Author": "Payroll",
+    "Creator": "PayGrid 7"
+   },
+   "xmp": false,
+   "js": 0,
+   "versions": 1,
+   "droppedWords": [],
+   "encrypted": false
+  },
+  {
+   "annots": [],
+   "hiddenText": [
+    {
+     "page": 1,
+     "text": "Ms Mira Okafor",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "Flat 3",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "27 Larch Row",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "52-41-08",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "Hove",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "31926604",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "BN3 9ZX",
+     "cls": "covered"
+    },
+    {
+     "page": 1,
+     "text": "GB11 FENM 5241 0831 9266 04",
+     "cls": "covered"
+    }
+   ],
+   "forms": [],
+   "attachments": [],
+   "outline": [],
+   "hiddenLayers": [],
+   "info": {
+    "Title": "February statement",
+    "Author": "Mira Okafor",
+    "Creator": "Fenmoor online banking"
+   },
+   "xmp": false,
+   "js": 0,
+   "versions": 2,
+   "droppedWords": [
+    "Payday",
+    "advance",
+    "Swiftcash"
+   ],
+   "encrypted": false
+  },
+  {
+   "annots": [],
+   "hiddenText": [],
+   "forms": [],
+   "attachments": [],
+   "outline": [],
+   "hiddenLayers": [],
+   "info": {
+    "Title": "Payslip Month 11 (February 2026)",
+    "Author": "Payroll",
+    "Creator": "PayGrid 7"
+   },
+   "xmp": false,
+   "js": 0,
+   "versions": 1,
+   "droppedWords": [],
+   "encrypted": true
+  },
+  {
+   "annots": [],
+   "hiddenText": [],
+   "forms": [],
+   "attachments": [],
+   "outline": [],
+   "hiddenLayers": [],
+   "info": {
+    "Producer": "Office scanner"
+   },
+   "xmp": false,
+   "js": 0,
+   "versions": 1,
+   "droppedWords": [],
+   "encrypted": false
+  }
+ ]
+}

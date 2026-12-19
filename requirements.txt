@@ -1,0 +1,6 @@
+# Writes the sealed PDFs and reads what files carry besides their pages (comments, forms, attachments, bookmarks).
+pypdf>=4
+# Reads each character with its box and draws pages, to see what a reader sees and to rebuild pages as pictures.
+pypdfium2>=4
+# Paints the boxes and labels onto rebuilt pages and saves them as JPEG or PNG.
+Pillow>=10
