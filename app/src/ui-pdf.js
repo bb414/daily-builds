@@ -205,6 +205,22 @@ async function readDocx(d) {
   d.numPages = 1;
 }
 
+/* --- Excel --- */
+
+async function readXlsx(d) {
+  try { d.entries = await NU.unzip(d.bytes); }
+  catch (e) { d.state = 'failed'; d.problem = 'This workbook could not be opened: ' + plainError(e); return; }
+  try { const inv = NU.xlsxInventory(d.entries); d.inventory = inv.items; NU.xlsxRead(d.entries); }
+  catch (e) { d.state = 'failed'; d.problem = plainError(e); return; }
+  d.numPages = 1;
+}
+
+function xlsxFinds(d) {
+  const res = NU.xlsxFindList(d.entries, S.rules, findOpts());
+  d.book = res.book;
+  d.finds = res.list.map(f => Object.assign(f, { page: 0 }));
+}
+
 /* --- Pictures --- */
 
 async function readImage(d) {

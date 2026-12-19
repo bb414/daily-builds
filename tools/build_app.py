@@ -19,9 +19,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "app", "src")
 VENDOR = os.path.join(ROOT, "vendor")
 
-MODEL_PARTS = ["model-text.js", "model-page.js", "model-files.js", "model-docx.js", "model-exports.js"]
+MODEL_PARTS = ["model-text.js", "model-page.js", "model-files.js", "model-docx.js", "model-xlsx.js", "model-exports.js"]
 UI_PARTS = ["ui-core.js", "ui-pdf.js", "ui-views.js", "ui-seal.js", "ui-check.js", "ui-start.js"]
-SAMPLES = ["statement-march.pdf", "payslip-march.pdf", "reference-letter.docx", "banking-app-screenshot.png"]
+SAMPLES = ["statement-march.pdf", "payslip-march.pdf", "reference-letter.docx", "affordability-budget.xlsx", "banking-app-screenshot.png"]
 CHECK_SAMPLE = "statement-february-blacked-out.pdf"
 AWKWARD = ["payslip-february-locked.pdf", "council-tax-letter-scan.pdf", "statement-cut-short.pdf", "not-really-a.pdf"]
 

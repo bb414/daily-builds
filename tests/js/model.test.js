@@ -27,6 +27,8 @@ test('bank details are found only with their context', () => {
   assert.deepEqual(find('Paid 52-41-08 on Tuesday', { sortcode: true }), [], 'six digits alone are not a sort code');
   assert.deepEqual(find('sort code 524108 account 31926604', { sortcode: true, account: true }), ['sortcode:524108', 'account:31926604']);
   assert.deepEqual(find('Invoice 31926604', { account: true }), [], 'eight digits without a label are left alone');
+  assert.deepEqual(find('current account 31926604, sort code', { account: true }), ['account:31926604'], 'a comma after the number');
+  assert.deepEqual(find('account 31926604,90', { account: true }), [], 'not a number with a decimal comma');
 });
 
 test('cards, IBANs and National Insurance numbers', () => {

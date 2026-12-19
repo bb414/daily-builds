@@ -356,7 +356,7 @@ function findSortCodes(text) {
 
 function findAccounts(text) {
   const out = [];
-  allMatches(/(?<![\d\-\/.,£])(\d{8}|\d{4} \d{4})(?![\d\/,]|\.\d)/g, text, m => {
+  allMatches(/(?<![\d\-\/.,£])(\d{8}|\d{4} \d{4})(?![\d\/]|[.,]\d)/g, text, m => {
     const pre = before(text, m.index, 44);
     const nearLabel = /(account|acc(?:t)?\.?\s*(?:no|number)|a\/c)\b[^\n]{0,30}$/i.test(pre);
     const afterSort = /\d{2}[\- ]\d{2}[\- ]\d{2}\D{0,22}$/.test(pre);

@@ -383,7 +383,7 @@ def find_sort_codes(text, page=None):
 
 def find_accounts(text, page=None):
     out = []
-    for m in all_matches(_rx(r'(?<![\d\-\/.,£])(\d{8}|\d{4} \d{4})(?![\d\/,]|\.\d)'), text):
+    for m in all_matches(_rx(r'(?<![\d\-\/.,£])(\d{8}|\d{4} \d{4})(?![\d\/]|[.,]\d)'), text):
         pre = _before(text, m.start(), 44)
         near = _rx(r'(account|acc(?:t)?\.?\s*(?:no|number)|a\/c)\b[^\n]{0,30}$', 'i').search(pre)
         after_sort = _rx(r'\d{2}[\- ]\d{2}[\- ]\d{2}\D{0,22}$').search(pre)

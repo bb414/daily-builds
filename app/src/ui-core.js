@@ -110,9 +110,9 @@ const EXTRA_KEY = {
   comments: 'comments', changes: 'changes', hidden: 'hidden', metadata: 'metadata', custom: 'metadata', template: 'metadata',
   templatepath: 'metadata', rsids: 'metadata', docvars: 'metadata', people: 'metadata', thumbnail: 'metadata', attachments: 'attachments',
   scripts: 'scripts', layers: 'layers', earlier: 'earlier', undercover: 'rebuildHidden', invisible: 'rebuildHidden',
-  bookmarks: 'bookmarks', links: 'links'
+  bookmarks: 'bookmarks', links: 'links', hiddensheets: 'hidden', hiddencells: 'hidden', abspath: 'metadata'
 };
-const ALWAYS = { earlier: 'A sealed copy is written from scratch, so earlier versions never come with it.', redactmarks: 'These marks become real redactions: they are in the list above.', blackbox: 'These words are taken out for real: they are in the list above.', undercover: 'These words are taken out for real: they are in the list above.', locked: '', embedded: '', pictures: '', forms: 'Filled-in answers are written onto the page and the fillable form is removed.', white: 'Left as it is: white text on a dark background is fine, so check it in Word and delete it there if it should not be in the file.', exif: '', pngtext: '', alttext: 'Descriptions that hold something being removed are replaced.' };
+const ALWAYS = { earlier: 'A sealed copy is written from scratch, so earlier versions never come with it.', redactmarks: 'These marks become real redactions: they are in the list above.', blackbox: 'These words are taken out for real: they are in the list above.', undercover: 'These words are taken out for real: they are in the list above.', locked: '', embedded: '', pictures: '', pivot: 'Anything taken out of the cells is taken out of this copy of the data too.', extlinks: '', forms: 'Filled-in answers are written onto the page and the fillable form is removed.', white: 'Left as it is: white text on a dark background is fine, so check it in Word and delete it there if it should not be in the file.', exif: '', pngtext: '', alttext: 'Descriptions that hold something being removed are replaced.' };
 
 function extraOn(id) {
   const k = EXTRA_KEY[id];

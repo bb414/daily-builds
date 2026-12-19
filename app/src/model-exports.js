@@ -6,5 +6,5 @@ return {
   classifyInk, inkStats, columnFinder, pdfInventoryItems, MARKUP, pageWords, pageChars, wordClasses, inkFindings, pdfVersionEnds, wordsDropped, proveGone, latin1,
   DEFAULT_RULES, parseRules, rulesToJson, toCsv, redactionLog, outputName, fileKind,
   crc32, unzip, zip, utf8, fromUtf8, xmlTokens, xmlJoin, decodeXml, encodeXml,
-  docxParagraphs, paraString, docxInventory, docxReadParts, docxFindList, docxPrepared, docxRedact, docxAllText, acceptChanges, dropHiddenRuns
+  docxParagraphs, paraString, cleanPropsPart, xlsxRead, xlsxFindList, xlsxInventory, xlsxRedact, xlsxAllTextFrom, columnKind, docxInventory, docxReadParts, docxFindList, docxPrepared, docxRedact, docxAllText, acceptChanges, dropHiddenRuns
 };

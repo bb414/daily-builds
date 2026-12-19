@@ -178,6 +178,15 @@ async function sealDocx(d) {
   return { bytes, log: res.log, removed: res.log.map(l => ({ text: l.text, kind: l.kind })), counts: res.counts };
 }
 
+async function sealXlsx(d) {
+  const skip = new Set(d.finds.filter(f => d.off.has(f.key)).map(f => f.key));
+  const res = NU.xlsxRedact(d.entries, S.rules, findOpts(), skip);
+  const bytes = await NU.zip(res.entries);
+  return { bytes, log: res.log, removed: res.log.map(l => ({ text: l.text, kind: l.kind })), xcounts: res.counts };
+}
+
+async function xlsxAllText(bytes) { return NU.xlsxAllTextFrom(await NU.unzip(bytes)); }
+
 async function sealImage(d) {
   const c = document.createElement('canvas');
   c.width = d.w; c.height = d.h;
@@ -220,8 +229,10 @@ async function proveFile(d, res) {
     const back = await NU.unzip(res.bytes);
     text = NU.docxAllText(back);
     leftovers = NU.docxInventory(back).items.filter(i => i.risk === 'high');
-  } else if (d.kind === 'xlsx' && typeof xlsxAllText === 'function') {
-    text = await xlsxAllText(res.bytes);
+  } else if (d.kind === 'xlsx') {
+    const back = await NU.unzip(res.bytes);
+    text = NU.xlsxAllTextFrom(back);
+    leftovers = NU.xlsxInventory(back).items.filter(i => i.risk === 'high');
   }
   const proof = NU.proveGone(res.removed || [], text);
   return { proof, leftovers };
@@ -302,6 +313,15 @@ function showResults(results) {
     const facts = [];
     facts.push(fmtBytes(d.size) + ' before, ' + fmtBytes(r.bytes.length) + ' now');
     if (d.kind === 'pdf') facts.push(r.rebuilt ? plural(r.rebuilt, 'page') + ' rebuilt, ' + (r.pages - r.rebuilt) + ' kept exactly' : 'every page kept exactly');
+    if (d.kind === 'xlsx' && r.xcounts) {
+      const c = r.xcounts;
+      const bits = [];
+      if (c.cells) bits.push(plural(c.cells, 'cell') + ' redacted');
+      if (c.emptied) bits.push(plural(c.emptied, 'hidden cell') + ' emptied');
+      if (c.comments) bits.push('comments removed');
+      if (c.properties) bits.push('properties cleared');
+      if (bits.length) facts.push(bits.join(', '));
+    }
     if (d.kind === 'docx' && r.counts) {
       const c = r.counts;
       const bits = [];
@@ -313,7 +333,7 @@ function showResults(results) {
     }
     const leftHere = r.proof ? r.proof.left : [];
     const stamp = h('span', { class: 'stamp thump' + (leftHere.length ? ' bad' : '') }, leftHere.length ? 'STILL READABLE' : 'NOTHING UNDERNEATH');
-    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"').join(', ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
+    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"').join(', ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
     const actions = h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'dl', onclick: () => { download(r.bytes, r.name, mimeFor(d)); toast('Saved ' + r.name); } }, 'Save ' + r.name));
     box.append(h('div', { class: 'res' }, pic, h('div', null,

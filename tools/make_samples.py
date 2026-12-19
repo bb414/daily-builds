@@ -581,6 +581,114 @@ def reference_letter():
     return buf.getvalue()
 
 
+# ------------------------------------------------------------ the Excel budget
+
+def affordability_workbook():
+    """The budget a letting agent asked for, as Mira keeps it: a hidden card
+    column, a hidden sheet of notes to herself, a comment and the folder it
+    was saved in."""
+    S_NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    strings = []
+
+    def si(text):
+        if text not in strings:
+            strings.append(text)
+        return strings.index(text)
+
+    def cell(ref, value, style=0):
+        if isinstance(value, str) and value.startswith('='):
+            return '<c r="%s"><f>%s</f><v>0</v></c>' % (ref, esc(value[1:]))
+        if isinstance(value, (int, float)):
+            return '<c r="%s" s="%d"><v>%s</v></c>' % (ref, style, value)
+        return '<c r="%s" t="s"><v>%d</v></c>' % (ref, si(value))
+
+    rows1 = [
+        ("What", "Amount", "Paid from", "Card number", "Notes"),
+        ("Rent", 895.00, "Fenmoor current account 31926604, sort code " + SORT, "", "Standing order on the 1st"),
+        ("Council tax", 160.42, "Direct Debit from the account ending 6604", "", "Ten months a year"),
+        ("Phone", 18.00, "Card", "4000 0012 3456 7899", ""),
+        ("Gym", 29.99, "Card", "4000 0012 3456 7899", "Could cancel"),
+        ("Food", 220.00, "Card", "4000 0012 3456 7899", ""),
+        ("Travel", 64.00, "Card", "4000 0012 3456 7899", ""),
+        ("Total out", "=SUM(B2:B7)", "", "", ""),
+        ("Salary after tax", 1912.37, "Copperleaf Studios Ltd, employee number CL-0417", "", "Paid on the 28th"),
+        ("Left over", "=B9-B8", "", "", ""),
+    ]
+    xml_rows = []
+    for r, row in enumerate(rows1, start=1):
+        cells = "".join(cell("%s%d" % ("ABCDE"[k], r), v, 1 if isinstance(v, float) else 0) for k, v in enumerate(row) if v != "")
+        xml_rows.append('<row r="%d">%s</row>' % (r, cells))
+    sheet1 = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet %s><dimension ref="A1:E10"/>'
+              '<cols><col min="1" max="1" width="18" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/>'
+              '<col min="4" max="4" width="22" hidden="1" customWidth="1"/><col min="5" max="5" width="26" customWidth="1"/></cols>'
+              '<sheetData>%s</sheetData><legacyDrawing r:id="rIdVml"/></worksheet>') % (S_NS, "".join(xml_rows))
+    rows2 = [("Notes to self",), ("Swiftcash advance of 250, to repay by 30 April. Their number is 07700 900183.",),
+             ("Ada sends 100 when I am short. Her account: sort code 52-41-77, account 66120458.",)]
+    sheet2 = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet %s><sheetData>%s</sheetData></worksheet>') % (
+        S_NS, "".join('<row r="%d">%s</row>' % (r, cell("A%d" % r, row[0])) for r, row in enumerate(rows2, start=1)))
+    shared = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="%d" uniqueCount="%d">%s</sst>'
+              % (len(strings), len(strings), "".join('<si><t xml:space="preserve">%s</t></si>' % esc(t) for t in strings)))
+    workbook = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+                'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x15" xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main">'
+                '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x15">'
+                '<x15ac:absPath url="C:\\Users\\mira.okafor\\Documents\\Flat hunting\\" xmlns:x15ac="http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac"/>'
+                '</mc:Choice></mc:AlternateContent>'
+                '<bookViews><workbookView/></bookViews><sheets>'
+                '<sheet name="Monthly budget" sheetId="1" r:id="rId1"/><sheet name="Notes to self" sheetId="2" state="hidden" r:id="rId2"/>'
+                '</sheets><calcPr calcId="191029"/></workbook>')
+    wb_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+               '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+               '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+               '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>'
+               '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+               '</Relationships>')
+    sheet1_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/>'
+                   '<Relationship Id="rIdVml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/>'
+                   '</Relationships>')
+    comments = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<authors><author>Mira Okafor</author></authors><commentList><comment ref="B2" authorId="0"><text><r><t>Dad pays half the rent if I am short this month.</t></r></text></comment></commentList></comments>')
+    vml = ('<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">'
+           '<v:shape type="#_x0000_t202" style="position:absolute;margin-left:120pt;margin-top:10pt;width:150pt;height:50pt;visibility:hidden" fillcolor="#ffffe1">'
+           '<v:textbox/><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Row>1</x:Row><x:Column>1</x:Column></x:ClientData></v:shape></xml>')
+    styles = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+              '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+              '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+              '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+              '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>')
+    content_types = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                     '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>'
+                     '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                     '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                     '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                     '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+                     '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+                     '<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>'
+                     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+                     '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>')
+    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+            '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>')
+    core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            '<dc:creator>Mira Okafor</dc:creator><cp:lastModifiedBy>Mira Okafor</cp:lastModifiedBy>'
+            '<dcterms:created xsi:type="dcterms:W3CDTF">2026-03-02T20:10:00Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">2026-03-30T21:45:00Z</dcterms:modified></cp:coreProperties>')
+    app = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in [("[Content_Types].xml", content_types), ("_rels/.rels", rels), ("xl/workbook.xml", workbook),
+                           ("xl/_rels/workbook.xml.rels", wb_rels), ("xl/worksheets/sheet1.xml", sheet1), ("xl/worksheets/sheet2.xml", sheet2),
+                           ("xl/worksheets/_rels/sheet1.xml.rels", sheet1_rels), ("xl/sharedStrings.xml", shared), ("xl/styles.xml", styles),
+                           ("xl/comments1.xml", comments), ("xl/drawings/vmlDrawing1.vml", vml), ("docProps/core.xml", core), ("docProps/app.xml", app)]:
+            zi = zipfile.ZipInfo(name, date_time=(2026, 3, 30, 21, 45, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(zi, data)
+    return buf.getvalue()
+
+
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
@@ -593,6 +701,7 @@ def main():
     write(os.path.join(OUT, "payslip-march.pdf"), payslip("Month 12 (March 2026)", "27/03/2026", 2450.00))
     write(os.path.join(OUT, "reference-letter.docx"), reference_letter())
     write(os.path.join(OUT, "banking-app-screenshot.png"), phone_screenshot())
+    write(os.path.join(OUT, "affordability-budget.xlsx"), affordability_workbook())
     write(os.path.join(OUT, "statement-february-blacked-out.pdf"), statement_february_blacked_out())
     write(os.path.join(AWK, "payslip-february-locked.pdf"), payslip("Month 11 (February 2026)", "27/02/2026", 2450.00, locked=True))
     write(os.path.join(AWK, "council-tax-letter-scan.pdf"), scanned_letter())

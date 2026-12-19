@@ -240,10 +240,52 @@ function drawMarks() {
   }
 }
 
+function markedText(text, finds, d) {
+  const frag = document.createDocumentFragment();
+  let pos = 0;
+  for (const f of finds.slice().sort((a, b) => a.start - b.start)) {
+    if (f.start < pos) continue;
+    frag.append(text.slice(pos, f.start));
+    const off = d.off.has(f.key);
+    frag.append(h('mark', { class: off ? 'off' : '', title: kindShort(f.kind) + ': ' + f.why + (off ? ' (kept)' : ''), dataset: { key: f.key }, tabindex: '0', role: 'button', 'aria-pressed': String(!off), 'aria-label': (off ? 'Kept: ' : 'Taking out: ') + f.text.slice(f.start, f.end) }, text.slice(f.start, f.end)));
+    pos = f.end;
+  }
+  frag.append(text.slice(pos));
+  return frag;
+}
+
+// A workbook is shown sheet by sheet as a small grid of its first rows.
+function renderSheets(d) {
+  const read = $('#readView');
+  const byCell = new Map();
+  for (const f of d.finds) { const k = f.sheet + '|' + f.ref; if (!byCell.has(k)) byCell.set(k, []); byCell.get(k).push(f); }
+  (d.book ? d.book.sheets : []).forEach((sh, si) => {
+    read.append(h('div', { class: 'part-label' }, sh.name + (sh.state !== 'visible' ? ' (hidden sheet' + (S.rules.extras.hidden ? ', will be emptied)' : ')') : '')));
+    const maxRow = Math.min(40, sh.cells.reduce((m, c) => Math.max(m, c.row), 0));
+    const maxCol = Math.min(10, sh.cells.reduce((m, c) => Math.max(m, c.col), 0));
+    if (!maxRow) { read.append(h('p', { class: 'hint' }, 'Empty.')); return; }
+    const grid = new Map(sh.cells.map(c => [c.row + ':' + c.col, c]));
+    const table = h('table', { class: 'xgrid' });
+    for (let r = 1; r <= maxRow; r++) {
+      const tr = h('tr', null, h('th', { scope: 'row' }, String(r)));
+      for (let c = 1; c <= maxCol; c++) {
+        const cell = grid.get(r + ':' + c);
+        const td = h('td', { class: cell && cell.hidden ? 'hid' : '' });
+        if (cell && cell.text) td.append(markedText(cell.type === 'n' || !cell.type ? cell.text : cell.text, byCell.get(si + '|' + cell.ref) || [], d));
+        else if (cell && cell.f) td.append(h('span', { class: 'hint' }, '=' + cell.f));
+        tr.append(td);
+      }
+      table.append(tr);
+    }
+    read.append(h('div', { class: 'xgrid-wrap' }, table));
+  });
+}
+
 function renderReadView(d) {
   const read = $('#readView');
   read.textContent = '';
   read.classList.toggle('sealed', S.mode === 'sealed');
+  if (d.kind === 'xlsx') { renderSheets(d); return; }
   const byPara = new Map();
   for (const f of d.finds) {
     const k = f.part + '|' + f.para;

@@ -203,6 +203,11 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
 .read-view mark { background: var(--mark); color: inherit; box-shadow: 0 0 0 1px var(--mark-edge); cursor: pointer; }
 .read-view mark.off { background: none; box-shadow: none; text-decoration: underline dashed var(--ink-3); }
 .read-view.sealed mark:not(.off) { background: var(--bar); color: transparent; box-shadow: none; }
+.xgrid-wrap { overflow-x: auto; margin-bottom: 14px; }
+.xgrid { border-collapse: collapse; font-size: 13.5px; min-width: 100%; }
+.xgrid th { background: var(--tint-light); color: var(--ink-3); font-weight: 600; padding: 3px 6px; border: 1px solid #d7d9ee; text-align: right; }
+.xgrid td { border: 1px solid #d7d9ee; padding: 4px 7px; max-width: 260px; vertical-align: top; overflow-wrap: anywhere; }
+.xgrid td.hid { background: repeating-linear-gradient(135deg, #fff 0 5px, var(--leak-soft) 5px 10px); color: var(--ink-3); }
 .viewer-help { font-size: 14px; color: var(--ink-2); margin: 10px 0 0; }
 .box-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; background: var(--paper); border: 2px solid var(--leak); }
 .box-tools span { font-weight: 600; font-size: 14px; margin-right: auto; }

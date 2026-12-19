@@ -375,29 +375,8 @@ function docxRedact(entries, rules, findOpts, skip) {
       toks = dropElements(toks, tag => tag === 'w:rsids' || tag === 'w:attachedTemplate' || tag === 'w:docVars').toks;
       data = utf8(stripRsids(xmlJoin(toks)));
     } else if (PROP_PARTS.includes(name)) {
-      let xml = partText(e);
-      if (ex.metadata) {
-        const toks = xmlTokens(xml);
-        const blank = /^(dc:creator|cp:lastModifiedBy|dc:title|dc:subject|dc:description|cp:keywords|cp:category|cp:contentStatus|Company|Manager|HyperlinkBase)$/;
-        let t2 = dropElements(toks, tag => tag === 'cp:lastPrinted' || tag === 'property').toks;
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && blank.test(t2[i - 1].tag)) ? { t: '', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'cp:revision') ? { t: '1', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'TotalTime') ? { t: '0', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'Template') ? { t: 'Normal.dotm', text: true } : x);
-        xml = xmlJoin(t2);
-        counts.properties++;
-      } else {
-        const toks = xmlTokens(xml).map(x => {
-          if (!x.text) return x;
-          const v = decodeXml(x.t);
-          const fi = findAll(v, findOpts);
-          if (!fi.length) return x;
-          let s = v; fi.slice().sort((a, b) => b.start - a.start).forEach(f => { s = s.slice(0, f.start) + blockFor(f, rules) + s.slice(f.end); });
-          return { t: encodeXml(s), text: true };
-        });
-        xml = xmlJoin(toks);
-      }
-      data = utf8(xml);
+      data = utf8(cleanPropsPart(partText(e), ex, findOpts, rules));
+      if (ex.metadata) counts.properties++;
     }
     out.push({ name, data });
   }
@@ -408,6 +387,30 @@ function docxRedact(entries, rules, findOpts, skip) {
     }
   }
   return { entries: out, log, counts };
+}
+
+// Document properties (docProps/core.xml, app.xml, custom.xml), shared by
+// Word and Excel: names and notes blanked when asked, otherwise redacted.
+function cleanPropsPart(xml, ex, findOpts, rules) {
+  if (ex.metadata) {
+    const toks = xmlTokens(xml);
+    const blank = /^(dc:creator|cp:lastModifiedBy|dc:title|dc:subject|dc:description|cp:keywords|cp:category|cp:contentStatus|Company|Manager|HyperlinkBase)$/;
+    let t2 = dropElements(toks, tag => tag === 'cp:lastPrinted' || tag === 'property').toks;
+    t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && blank.test(t2[i - 1].tag)) ? { t: '', text: true } : x);
+    t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'cp:revision') ? { t: '1', text: true } : x);
+    t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'TotalTime') ? { t: '0', text: true } : x);
+    t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'Template') ? { t: 'Normal.dotm', text: true } : x);
+    return xmlJoin(t2);
+  }
+  const toks = xmlTokens(xml).map(x => {
+    if (!x.text) return x;
+    const v = decodeXml(x.t);
+    const fi = findAll(v, findOpts);
+    if (!fi.length) return x;
+    let s = v; fi.slice().sort((a, b) => b.start - a.start).forEach(f => { s = s.slice(0, f.start) + blockFor(f, rules) + s.slice(f.end); });
+    return { t: encodeXml(s), text: true };
+  });
+  return xmlJoin(toks);
 }
 
 function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
