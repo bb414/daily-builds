@@ -89,7 +89,7 @@ h3 { font-size: 18px; font-weight: 720; font-stretch: 110%; }
 .contents .st { display: block; font-size: 13px; color: var(--ink-3); line-height: 1.3; margin-top: 2px; }
 .contents .st.warn { color: var(--leak); }
 
-main { margin-left: var(--margin-w); padding: 0 clamp(18px, 4vw, 64px) 40px; max-width: 1240px; }
+main { overflow-wrap: break-word; margin-left: var(--margin-w); padding: 0 clamp(18px, 4vw, 64px) 40px; max-width: 1240px; }
 
 /* ---------- The opening ---------- */
 .lede { padding: 44px 0 34px; }
@@ -268,7 +268,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
 .xitem:first-child { border-top: 0; }
 .xitem input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--ink); }
 .xitem .xl { font-weight: 700; }
-.xitem .xd { grid-column: 2 / 4; font-size: 14.5px; color: var(--ink-2); }
+.xitem .xd { grid-column: 2 / 4; font-size: 14.5px; color: var(--ink-2); overflow-wrap: anywhere; }
 .xitem .xs { grid-column: 2 / 4; font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
 .xitem .xs span { background: var(--leak-soft); border: 1px solid rgba(212, 23, 60, 0.35); padding: 1px 7px; max-width: 100%; overflow-wrap: anywhere; }
 .risk { font-size: 12.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; border: 1.5px solid currentColor; white-space: nowrap; }
@@ -370,7 +370,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
   .margin { position: sticky; top: 0; bottom: auto; width: auto; flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid rgba(17, 23, 67, 0.25); background: rgba(221, 224, 248, 0.96); overflow: hidden; }
   .wordmark { font-size: 15px; flex: none; }
   .wm-bar { width: 44px; height: 8px; margin-bottom: 5px; }
-  .contents { overflow-x: auto; scrollbar-width: none; flex: 1; }
+  .contents { overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
   .contents ol { flex-direction: row; gap: 2px; }
   .contents a { white-space: nowrap; padding: 6px 10px 6px 14px; }
   .contents .st { display: none; }
@@ -386,7 +386,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
   .res { grid-template-columns: minmax(0, 1fr); }
   .res-pic { max-width: 180px; }
   .verdict { grid-template-columns: minmax(0, 1fr); }
-  .sheet-wrap { padding: 10px; max-height: none; }
+  .sheet-wrap { padding: 8px; max-height: none; }
   .read-view { padding: 18px 16px; }
   .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
   .file-sheet { height: 120px; }
@@ -435,7 +435,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
 
 <section id="lede" class="lede" aria-labelledby="lede-h">
   <h1 id="lede-h">Black boxes are not redaction.</h1>
-  <p class="dek">Someone hid Mira's bank details on this statement by drawing boxes over them. <span class="nowrap">The words are</span> still in the file, a copy and paste away. Nothing underneath takes them out properly and proves it, and your documents never leave this page.</p>
+  <p class="dek">Someone hid Mira's bank details on this statement by drawing boxes over them. <span class="nowrap">The words are</span> still in the file, a copy and paste away. Nothing underneath takes them out properly and proves it, all on this device: your documents are never uploaded anywhere.</p>
   <figure class="xray" id="xray">
     <div class="xray-sheet" id="xraySheet">
       <canvas id="xrayCanvas" width="900" height="320" aria-hidden="true"></canvas>
@@ -493,7 +493,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
       </div>
       <div class="sheet-wrap" id="sheetWrap">
         <div class="sheet" id="sheet">
-          <canvas id="pageCanvas" aria-label="Page picture"></canvas>
+          <canvas id="pageCanvas" role="img" aria-label="The page, with everything to take out highlighted"></canvas>
           <svg id="markLayer" class="mark-layer" aria-hidden="true"></svg>
           <div id="readView" class="read-view" hidden></div>
         </div>
@@ -577,8 +577,8 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
 </main>
 
 <footer class="foot">
-  <p><strong>Your files stay on this device.</strong> Nothing underneath reads, redacts and checks them inside this page; nothing you put in is uploaded or sent anywhere, and it works with the internet switched off.</p>
-  <p>A sealed copy is a new file. Keep your original somewhere safe, and send only the sealed one.</p>
+  <p>A sealed copy is a new file. Keep your original somewhere safe, and send only the sealed one. This page works with the internet switched off.</p>
+  <p>A box drawn here is a redaction, not a signature or a certified copy: if someone needs to know a document is genuine, ask whether they accept a redacted copy before you send one.</p>
   <p class="libs">Built with pdf.js (Mozilla, Apache License 2.0) to read and draw PDF pages and pdf-lib (Andrew Dillon, MIT License) to write them, both inside this file. Type: Anybody and Public Sans, SIL Open Font License.</p>
   <p class="joke"><span class="joke-bar" aria-hidden="true"></span> <span>We checked: there is nothing under this one.</span></p>
 </footer>
@@ -3405,6 +3405,33 @@ async function thumbFor(d) {
       const c = document.createElement('canvas');
       await renderToCanvas(page, 300 / v.width, c, true);
       d.thumb = c.toDataURL('image/jpeg', 0.8);
+    } else if ((d.kind === 'docx' || d.kind === 'xlsx') && d.state === 'ready') {
+      // A small page of the document's own words, so it is recognisable.
+      const c = document.createElement('canvas');
+      c.width = 300; c.height = 200;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 300, 200);
+      x.fillStyle = '#3b4480'; x.font = '9px sans-serif';
+      let y = 18;
+      if (d.kind === 'docx') {
+        const words = (d.readParts && d.readParts[0] ? d.readParts[0].paras : []).filter(t => t.trim());
+        for (const para of words) {
+          let line = '';
+          for (const w of para.split(/\s+/)) {
+            if (x.measureText(line + ' ' + w).width > 270) { x.fillText(line, 16, y); y += 11; line = w; if (y > 195) break; }
+            else line = line ? line + ' ' + w : w;
+          }
+          if (y > 195) break;
+          x.fillText(line, 16, y); y += 15;
+        }
+      } else if (d.book && d.book.sheets[0]) {
+        const sh = d.book.sheets[0];
+        x.strokeStyle = '#d7d9ee';
+        for (let r = 0; r < 14; r++) { x.beginPath(); x.moveTo(8, 8 + r * 14); x.lineTo(292, 8 + r * 14); x.stroke(); }
+        for (let col = 0; col < 5; col++) { x.beginPath(); x.moveTo(8 + col * 57, 8); x.lineTo(8 + col * 57, 190); x.stroke(); }
+        for (const cell of sh.cells) if (cell.row <= 13 && cell.col <= 5 && cell.text) x.fillText(cell.text.slice(0, 11), 11 + (cell.col - 1) * 57, 18 + (cell.row - 1) * 14);
+      }
+      d.thumb = c.toDataURL('image/png');
     } else if (d.img) {
       const c = document.createElement('canvas');
       const s = 300 / d.w;
@@ -4369,7 +4396,7 @@ async function drawCheckPicture(c, canvas, width) {
     ctx.strokeStyle = '#d4173c';
     ctx.strokeRect(r[0] - 4 * dpr, r[1] - 4 * dpr, r[2] - r[0] + 8 * dpr, r[3] - r[1] + 8 * dpr);
   }
-  canvas.style.width = width + 'px';
+  canvas.style.maxWidth = width + 'px';
   return pi;
 }
 

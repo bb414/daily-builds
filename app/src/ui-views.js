@@ -73,6 +73,33 @@ async function thumbFor(d) {
       const c = document.createElement('canvas');
       await renderToCanvas(page, 300 / v.width, c, true);
       d.thumb = c.toDataURL('image/jpeg', 0.8);
+    } else if ((d.kind === 'docx' || d.kind === 'xlsx') && d.state === 'ready') {
+      // A small page of the document's own words, so it is recognisable.
+      const c = document.createElement('canvas');
+      c.width = 300; c.height = 200;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 300, 200);
+      x.fillStyle = '#3b4480'; x.font = '9px sans-serif';
+      let y = 18;
+      if (d.kind === 'docx') {
+        const words = (d.readParts && d.readParts[0] ? d.readParts[0].paras : []).filter(t => t.trim());
+        for (const para of words) {
+          let line = '';
+          for (const w of para.split(/\s+/)) {
+            if (x.measureText(line + ' ' + w).width > 270) { x.fillText(line, 16, y); y += 11; line = w; if (y > 195) break; }
+            else line = line ? line + ' ' + w : w;
+          }
+          if (y > 195) break;
+          x.fillText(line, 16, y); y += 15;
+        }
+      } else if (d.book && d.book.sheets[0]) {
+        const sh = d.book.sheets[0];
+        x.strokeStyle = '#d7d9ee';
+        for (let r = 0; r < 14; r++) { x.beginPath(); x.moveTo(8, 8 + r * 14); x.lineTo(292, 8 + r * 14); x.stroke(); }
+        for (let col = 0; col < 5; col++) { x.beginPath(); x.moveTo(8 + col * 57, 8); x.lineTo(8 + col * 57, 190); x.stroke(); }
+        for (const cell of sh.cells) if (cell.row <= 13 && cell.col <= 5 && cell.text) x.fillText(cell.text.slice(0, 11), 11 + (cell.col - 1) * 57, 18 + (cell.row - 1) * 14);
+      }
+      d.thumb = c.toDataURL('image/png');
     } else if (d.img) {
       const c = document.createElement('canvas');
       const s = 300 / d.w;

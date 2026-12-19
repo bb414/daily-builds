@@ -28,7 +28,7 @@
 
 <section id="lede" class="lede" aria-labelledby="lede-h">
   <h1 id="lede-h">Black boxes are not redaction.</h1>
-  <p class="dek">Someone hid Mira's bank details on this statement by drawing boxes over them. <span class="nowrap">The words are</span> still in the file, a copy and paste away. Nothing underneath takes them out properly and proves it, and your documents never leave this page.</p>
+  <p class="dek">Someone hid Mira's bank details on this statement by drawing boxes over them. <span class="nowrap">The words are</span> still in the file, a copy and paste away. Nothing underneath takes them out properly and proves it, all on this device: your documents are never uploaded anywhere.</p>
   <figure class="xray" id="xray">
     <div class="xray-sheet" id="xraySheet">
       <canvas id="xrayCanvas" width="900" height="320" aria-hidden="true"></canvas>
@@ -86,7 +86,7 @@
       </div>
       <div class="sheet-wrap" id="sheetWrap">
         <div class="sheet" id="sheet">
-          <canvas id="pageCanvas" aria-label="Page picture"></canvas>
+          <canvas id="pageCanvas" role="img" aria-label="The page, with everything to take out highlighted"></canvas>
           <svg id="markLayer" class="mark-layer" aria-hidden="true"></svg>
           <div id="readView" class="read-view" hidden></div>
         </div>
@@ -170,8 +170,8 @@
 </main>
 
 <footer class="foot">
-  <p><strong>Your files stay on this device.</strong> Nothing underneath reads, redacts and checks them inside this page; nothing you put in is uploaded or sent anywhere, and it works with the internet switched off.</p>
-  <p>A sealed copy is a new file. Keep your original somewhere safe, and send only the sealed one.</p>
+  <p>A sealed copy is a new file. Keep your original somewhere safe, and send only the sealed one. This page works with the internet switched off.</p>
+  <p>A box drawn here is a redaction, not a signature or a certified copy: if someone needs to know a document is genuine, ask whether they accept a redacted copy before you send one.</p>
   <p class="libs">Built with pdf.js (Mozilla, Apache License 2.0) to read and draw PDF pages and pdf-lib (Andrew Dillon, MIT License) to write them, both inside this file. Type: Anybody and Public Sans, SIL Open Font License.</p>
   <p class="joke"><span class="joke-bar" aria-hidden="true"></span> <span>We checked: there is nothing under this one.</span></p>
 </footer>

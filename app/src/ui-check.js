@@ -86,7 +86,7 @@ async function drawCheckPicture(c, canvas, width) {
     ctx.strokeStyle = '#d4173c';
     ctx.strokeRect(r[0] - 4 * dpr, r[1] - 4 * dpr, r[2] - r[0] + 8 * dpr, r[3] - r[1] + 8 * dpr);
   }
-  canvas.style.width = width + 'px';
+  canvas.style.maxWidth = width + 'px';
   return pi;
 }
 
