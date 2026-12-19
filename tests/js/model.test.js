@@ -207,6 +207,16 @@ test('earlier versions inside a PDF', () => {
   assert.deepEqual(NU.wordsDropped('Balance 1,233.20', 'Balance 1,233.20'), []);
 });
 
+test('a PDF cut short is rescued with a new table of contents', () => {
+  const r = NU.rescuePdf(NU.sample('awkward/statement-cut-short.pdf'));
+  assert.equal(r.pages, 1);
+  assert.equal(r.rebuiltTree, true, 'the page tree pointed at a page that was lost');
+  const tail = new TextDecoder('latin1').decode(r.bytes.slice(-300));
+  assert.match(tail, /trailer\n<< \/Size \d+ \/Root \d+ 0 R >>\nstartxref\n\d+\n%%EOF/);
+  assert.equal(NU.rescuePdf(new TextEncoder().encode('not a pdf')), null);
+  assert.equal(NU.rescuePdf(new TextEncoder().encode('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj')), null, 'no pages, nothing to rescue');
+});
+
 test('the sample February statement keeps its first version inside', () => {
   const v = NU.pdfVersionEnds(NU.sample('statement-february-blacked-out.pdf'));
   assert.equal(v.versions, 2);
@@ -288,6 +298,8 @@ test('zip round trip and damaged zips', async () => {
   const back = await NU.unzip(z);
   assert.deepEqual(back.map(e => e.name), ['a.txt', 'dir/b.txt']);
   assert.equal(NU.fromUtf8(back[0].data), 'hello '.repeat(50));
-  await assert.rejects(NU.unzip(z.slice(0, z.length - 30)), /table of contents|cut short|damaged/);
+  const rescued = await NU.unzip(z.slice(0, z.length - 30));
+  assert.equal(rescued.rescued, true);
+  assert.deepEqual(rescued.map(e => e.name), ['a.txt', 'dir/b.txt']);
   assert.equal(NU.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
 });

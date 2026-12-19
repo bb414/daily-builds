@@ -16,7 +16,7 @@ class RulesFiles(unittest.TestCase):
         self.assertEqual(len(back['rules']['templates']), 1)
         text = R.rules_to_json(R.default_rules())
         self.assertTrue(text.startswith('{\n  "tool": "nothing-underneath",\n  "version": 1,'))
-        self.assertIn('"jpegQuality": 0.9', text)
+        self.assertIn('"jpegQuality": 0.82', text)
         self.assertFalse(R.default_rules()['extras']['links'], 'links are kept unless asked')
         self.assertIn('Unknown purpose "constructor"', R.parse_rules({'purpose': 'constructor'})['notes'][0])
 

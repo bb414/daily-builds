@@ -90,5 +90,8 @@ test('a password-protected or damaged Word file gives a plain message', async ()
   const b = bytes;
   for (let i = b.length - 22; i > 0; i--) if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 1 && b[i + 3] === 2) { b[i + 8] |= 1; break; }
   await assert.rejects(NU.unzip(b), /password-protected/);
-  await assert.rejects(NU.unzip(NU.sample('reference-letter.docx').slice(0, 2000)), /cut short|table of contents/);
+  const cut = await NU.unzip(NU.sample('reference-letter.docx').slice(0, 2000));
+  assert.equal(cut.rescued, true, 'a file cut short is read from the parts that survived');
+  assert.ok(cut.length >= 1 && cut[0].name === '[Content_Types].xml');
+  await assert.rejects(NU.unzip(new Uint8Array([1, 2, 3, 4, 5])), /not a complete zip/);
 });
