@@ -10,7 +10,7 @@ import json
 import unicodedata
 
 from . import js
-from .finders import KIND_BY_ID, PURPOSE_BY_ID, PURPOSES, VERSION, kinds_for_purpose
+from .finders import KIND_BY_ID, PRIORITY, PURPOSE_BY_ID, PURPOSES, VERSION, kinds_for_purpose
 from .page import kind_short
 
 
@@ -162,6 +162,60 @@ def redaction_log(entries, with_text=False):
     if with_text:
         cols.append({'label': 'Original text (keep this file private)', 'key': 'text'})
     return to_csv(entries, cols)
+
+
+# ------------------------------------------------------------ handing over
+
+KIND_PHRASE = {
+    'word': 'some names and words', 'covered': 'details someone had blacked out but left in the file', 'txn': 'what my payments were for',
+    'email': 'email addresses', 'phone': 'phone numbers', 'iban': 'IBANs', 'card': 'card numbers', 'cardend': 'the last digits of cards and accounts',
+    'sortcode': 'sort codes', 'account': 'account numbers', 'ni': 'my National Insurance number', 'nhs': 'NHS numbers', 'dob': 'dates of birth',
+    'ref': 'reference numbers', 'postcode': 'postcodes', 'address': 'addresses', 'name': 'names', 'money': 'amounts', 'date': 'dates',
+    'url': 'web addresses', 'ip': 'IP addresses', 'box': 'areas I covered by hand',
+}
+
+KEEP_SENTENCE = {
+    'landlord': 'My name, address, the dates and the amounts are as they were.',
+    'official': 'Everything else, including my name, is as it was.',
+    'public': 'Names, addresses and contact details are covered as well.',
+    'anonymise': 'People, places and dates have been replaced with blocks.',
+}
+
+
+def _list_words(items):
+    if len(items) <= 1:
+        return ''.join(items)
+    return ', '.join(items[:-1]) + ' and ' + items[-1]
+
+
+def summarise_log(log):
+    """Count what a redaction record took out, by kind, most first."""
+    counts = {}
+    for entry in log or []:
+        counts[entry.get('kind')] = counts.get(entry.get('kind'), 0) + 1
+    out = [{'kind': k, 'count': n, 'label': (KIND_BY_ID.get(k) or {'short': 'Box drawn by hand' if k == 'box' else k})['short']}
+           for k, n in counts.items()]
+    out.sort(key=lambda x: (-x['count'], PRIORITY.get(x['kind'], -1)))
+    return out
+
+
+def handover_note(files, purpose_id):
+    """A short note to paste into the email the files go with, saying what
+    was taken out (in words, never the details themselves) and what was not.
+    ``files`` are dicts with 'outName' and 'log'."""
+    names = [f['outName'] for f in files]
+    kinds = []
+    for f in files:
+        kinds += [k['kind'] for k in summarise_log(f.get('log')) if k['kind'] not in kinds]
+    # Only kinds of detail are described; a page that could not be drawn is not one.
+    phrases = list(dict.fromkeys(KIND_PHRASE[k] for k in kinds if isinstance(k, str) and KIND_PHRASE.get(k)))
+    lines = ['Attached ' + ('is ' if len(names) == 1 else 'are ') + _list_words(names) + '.']
+    if phrases:
+        lines.append('Before sending, I took out ' + _list_words(phrases) + '.')
+    if isinstance(purpose_id, str) and KEEP_SENTENCE.get(purpose_id):
+        lines.append(KEEP_SENTENCE[purpose_id])
+    lines.append(('The copy was' if len(names) == 1 else 'Each copy was') + ' checked afterwards: the details are removed from the file, not just covered over.')
+    return ' '.join(lines)
 
 
 # ------------------------------------------------------------ names and kinds of file

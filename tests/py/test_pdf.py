@@ -231,9 +231,12 @@ class Locked(unittest.TestCase):
         self.assertIn('ni', [f['kind'] for f in finds])
 
     def test_damaged_files(self):
-        for name in ('statement-cut-short.pdf', 'not-really-a.pdf'):
-            with self.assertRaisesRegex(P.PdfProblem, 'damaged or it is cut short'):
-                P.PdfDoc(name, read(sample('awkward', name)))
+        with self.assertRaisesRegex(P.PdfProblem, 'damaged or it is cut short. Nothing in it could be rescued.'):
+            P.PdfDoc('not-really-a.pdf', read(sample('awkward', 'not-really-a.pdf')))
+        doc = P.PdfDoc('cut.pdf', read(sample('awkward', 'statement-cut-short.pdf')))
+        self.assertEqual((len(doc.pages), doc.rescued['pages'], doc.rescued['rebuiltTree']), (1, 1, True))
+        self.assertIn('Sort code: 52-41-08', doc.pages[0]['text']['text'])
+        doc.close()
 
 
 class CheckSomeoneElses(unittest.TestCase):

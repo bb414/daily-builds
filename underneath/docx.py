@@ -36,9 +36,48 @@ def _u32(b, o):
     return int.from_bytes(b[o:o + 4].ljust(4, b'\0'), 'little') if o >= 0 else 0
 
 
+class Rescued(list):
+    """The parts read from a zip that was cut short."""
+    rescued = True
+
+
+def _inflate(raw):
+    d = zlib.decompressobj(-15)
+    body = d.decompress(raw) + d.flush()
+    if not d.eof:
+        raise zlib.error('incomplete')
+    return body
+
+
+def unzip_rescue(data):
+    """When a zip's table of contents is missing (the file was cut short),
+    read the parts one after another from the start and keep every complete
+    one. Returns a Rescued list."""
+    b, p, entries = data, 0, Rescued()
+    while p + 30 <= len(b) and _u32(b, p) == 0x04034b50:
+        flags, method, csize = _u16(b, p + 6), _u16(b, p + 8), _u32(b, p + 18)
+        nlen, elen = _u16(b, p + 26), _u16(b, p + 28)
+        name = from_utf8(b[p + 30:p + 30 + nlen])
+        start = p + 30 + nlen + elen
+        if flags & 1:
+            raise DocxError('This document is password-protected. Open it, remove the password and save a copy.')
+        if flags & 8 or start + csize > len(b):
+            break
+        raw = bytes(b[start:start + csize])
+        try:
+            entries.append({'name': name, 'data': raw if method == 0 else _inflate(raw)})
+        except zlib.error:
+            break
+        p = start + csize
+    if not entries:
+        raise DocxError('The file is not a complete zip and nothing in it could be rescued.')
+    return entries
+
+
 def unzip(data):
     """The parts of a zip as [{'name', 'data'}], in the order of its table
-    of contents. Raises DocxError with the app's wording when it cannot."""
+    of contents, or rescued from the start when the table is missing. Raises
+    DocxError with the app's wording when it cannot."""
     b = data
     eocd = -1
     for i in range(len(b) - 22, max(0, len(b) - 65557) - 1, -1):
@@ -46,6 +85,8 @@ def unzip(data):
             eocd = i
             break
     if eocd < 0:
+        if _u32(b, 0) == 0x04034b50:
+            return unzip_rescue(b)
         raise DocxError('The file is not a complete zip: its table of contents is missing (it may be cut short).')
     count, p = _u16(b, eocd + 10), _u32(b, eocd + 16)
     if p == 0xffffffff or count == 0xffff:
@@ -69,13 +110,10 @@ def unzip(data):
         if method == 0:
             body = bytes(raw)
         elif method == 8:
-            d = zlib.decompressobj(-15)
             try:
-                body = d.decompress(raw) + d.flush()
+                body = _inflate(raw)
             except zlib.error:
                 raise DocxError('A part of the zip ("%s") is damaged.' % name) from None
-            if not d.eof:
-                raise DocxError('A part of the zip ("%s") is damaged.' % name)
         else:
             raise DocxError('"%s" uses a compression this tool cannot unpack.' % name)
         entries.append({'name': name, 'data': body})

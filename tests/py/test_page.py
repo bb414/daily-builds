@@ -116,6 +116,23 @@ class VersionsAndProof(unittest.TestCase):
         self.assertEqual(G.words_dropped('Payday advance Swiftcash Loans 250.00', 'Transfer in 250.00 Student Loans'), ['Payday', 'advance', 'Swiftcash'])
         self.assertEqual(G.words_dropped('Balance 1,233.20', 'Balance 1,233.20'), [])
 
+    def test_rescuing_a_pdf_cut_short(self):
+        r = G.rescue_pdf(read(sample('awkward', 'statement-cut-short.pdf')))
+        self.assertEqual((r['pages'], r['rebuiltTree']), (1, True), 'the page tree pointed at a page that was lost')
+        self.assertRegex(r['bytes'][-300:].decode('latin-1'), r'trailer\n<< /Size \d+ /Root \d+ 0 R >>\nstartxref\n\d+\n%%EOF')
+        self.assertIsNone(G.rescue_pdf(b'not a pdf'))
+        self.assertIsNone(G.rescue_pdf(b'%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj'), 'no pages, nothing to rescue')
+        whole = G.rescue_pdf(make_pdf([{'content': text_op(40, 700, 'Fine')}]))
+        self.assertFalse(whole['rebuiltTree'], 'a sound page tree is kept')
+        self.assertEqual(G.rescue_pdf(make_pdf([{'content': b''}]).replace(b'/Kids [5 0 R]', b'/Kids []'))['pages'], 1,
+                         'an empty page list is read as nothing missing')
+
+    def test_earlier_versions_are_counted_in_words(self):
+        once = G.pdf_inventory_items({'versions': 2})[0]['detail']
+        self.assertTrue(once.startswith('This file was edited and saved once on top of itself, and the earlier version is still inside it.'))
+        thrice = G.pdf_inventory_items({'versions': 4})[0]['detail']
+        self.assertIn('saved 3 times on top of itself, and the earlier versions are still inside it.', thrice)
+
     def test_proof(self):
         removed = [{'text': '52-41-08', 'kind': 'sortcode'}, {'text': 'Mira Okafor', 'kind': 'word'}, {'text': '31926604', 'kind': 'account'}]
         self.assertEqual(G.prove_gone(removed, 'Sort code: \u2588\u2588 Account')['left'], [])

@@ -55,6 +55,22 @@ class Record(unittest.TestCase):
         self.assertEqual(out, '\ufeffA\r\n"\'=SUM(A1)"\r\n"say ""hi"", twice"\r\n')
 
 
+class HandingOver(unittest.TestCase):
+    def test_summary_most_first(self):
+        log = [{'kind': 'phone'}, {'kind': 'txn'}, {'kind': 'phone'}, {'kind': 'box'}, {'kind': 'email'}]
+        self.assertEqual([(x['label'], x['count']) for x in R.summarise_log(log)],
+                         [('Phone', 2), ('Box drawn by hand', 1), ('Payment description', 1), ('Email', 1)], 'ties go in the order of the kinds')
+
+    def test_note_says_what_kind_of_thing_went_never_the_thing(self):
+        note = R.handover_note([{'outName': 'statement redacted.pdf', 'log': [{'kind': 'account', 'text': '31926604'}, {'kind': 'txn', 'text': 'Rent'}]}], 'landlord')
+        self.assertEqual(note, 'Attached is statement redacted.pdf. Before sending, I took out what my payments were for and account numbers. '
+                               'My name, address, the dates and the amounts are as they were. '
+                               'The copy was checked afterwards: the details are removed from the file, not just covered over.')
+        self.assertNotIn('31926604', note)
+        two = R.handover_note([{'outName': 'a.pdf', 'log': []}, {'outName': 'b.docx', 'log': []}], 'nonsense')
+        self.assertEqual(two, 'Attached are a.pdf and b.docx. Each copy was checked afterwards: the details are removed from the file, not just covered over.')
+
+
 class Names(unittest.TestCase):
     def test_kinds_and_output_names(self):
         self.assertEqual(R.file_kind('a.pdf', b'%PDF-1.7'), 'pdf')

@@ -17,12 +17,13 @@ from .finders import PURPOSE_BY_ID, kinds_for_purpose
 from .page import INK_WORDS, kind_short, prove_gone, words_dropped
 from .pdf import PdfDoc, PdfProblem, check_groups, compute_finds, document_text, earlier_versions, open_pdf, read_back, seal_pdf, worst_page_picture
 from .report import html_report
-from .rules import UNSUPPORTED, default_rules, file_kind, output_name, parse_rules, redaction_log, to_csv
+from .rules import UNSUPPORTED, default_rules, file_kind, handover_note, output_name, parse_rules, redaction_log, to_csv
 from .xlsx import WorkbookError, xlsx_all_text_from, xlsx_find_list, xlsx_inventory, xlsx_read, xlsx_redact
 
 PICTURES = ('png', 'jpeg', 'webp', 'gif', 'heic')
 PICTURE_NOTE = 'Pictures have no words to search: open it in the app and drag boxes over what to take out. A rules file\'s page boxes do not apply to pictures.'
 RECORD = 'redaction record.csv'
+ZIP_RESCUED = 'This file was cut short. It was read from the parts that survived; check the sealed copy against the original.'
 EXTRA_KEY = {'comments': 'comments', 'changes': 'changes', 'hidden': 'hidden', 'metadata': 'metadata', 'custom': 'metadata',
              'template': 'metadata', 'templatepath': 'metadata', 'rsids': 'metadata', 'docvars': 'metadata', 'people': 'metadata',
              'thumbnail': 'metadata', 'attachments': 'attachments', 'forms': 'forms', 'scripts': 'scripts', 'layers': 'layers',
@@ -208,7 +209,8 @@ def seal_file(path, rules, out_dir, password=None, taken=None):
         back = unzip(out)
         text = xlsx_all_text_from(back)
         leftovers = [i['label'].lower() for i in xlsx_inventory(back)['items'] if i['risk'] == 'high']
-        res.update(xcounts=red['counts'], log=red['log'], extras=extras_removed(xlsx_inventory(entries)['items'], rules['extras'], 'xlsx'))
+        res.update(xcounts=red['counts'], log=red['log'], extras=extras_removed(xlsx_inventory(entries)['items'], rules['extras'], 'xlsx'),
+                   notes=[ZIP_RESCUED] if getattr(entries, 'rescued', False) else [])
         removed = [{'text': x['text'], 'kind': x['kind']} for x in red['log']]
     else:
         entries = open_word(data)
@@ -220,7 +222,8 @@ def seal_file(path, rules, out_dir, password=None, taken=None):
         back = unzip(out)
         text = docx_all_text(back)
         leftovers = [i['label'].lower() for i in docx_inventory(back)['items'] if i['risk'] == 'high']
-        res.update(counts=red['counts'], log=red['log'], extras=extras_removed(docx_inventory(entries)['items'], rules['extras'], 'docx'))
+        res.update(counts=red['counts'], log=red['log'], extras=extras_removed(docx_inventory(entries)['items'], rules['extras'], 'docx'),
+                   notes=[ZIP_RESCUED] if getattr(entries, 'rescued', False) else [])
         removed = [{'text': x['text'], 'kind': x['kind']} for x in red['log']]
     os.makedirs(out_dir, exist_ok=True)
     target = output_name(name, 'redacted')
@@ -343,6 +346,12 @@ def cmd_redact(args):
     results, unreadable, leaks = seal_many(files, rules, args, out_for)
     if results:
         write_records(results, args.record, args.with_text)
+        note = handover_note([{'outName': os.path.basename(r['out']), 'log': r['log']} for r in results], rules['purpose'])
+        say('', 'A note to send with them:', note, '')
+        if args.note:
+            with open(args.note, 'w', encoding='utf-8') as f:
+                f.write(note + '\n')
+            say('The note is saved in ' + args.note)
     say(summary_line(results, leaks, unreadable + len(missing)))
     return 2 if unreadable or missing else (1 if leaks else 0)
 
@@ -387,14 +396,17 @@ def check_file(path, password=None, picture=False):
             try:
                 c['items'], c['groups'], c['scan'] = doc.inventory, check_groups(doc), doc.scan
                 c['dropped'] = doc.facts['droppedWords']
+                if doc.rescued:
+                    c['rescued'] = doc.rescued['pages']
                 if picture:
                     c['picture_page'], c['picture_png'] = worst_page_picture(doc, c['groups'])
             finally:
                 doc.close()
-        elif kind == 'docx':
-            c['items'] = docx_inventory(open_word(data))['items']
-        elif kind == 'xlsx':
-            c['items'] = xlsx_inventory(open_workbook(data))['items']
+        elif kind in ('docx', 'xlsx'):
+            entries = open_word(data) if kind == 'docx' else open_workbook(data)
+            c['items'] = (docx_inventory if kind == 'docx' else xlsx_inventory)(entries)['items']
+            if getattr(entries, 'rescued', False):
+                c['notes'] = [ZIP_RESCUED]
         elif kind in PICTURES:
             c['picture'] = True
         else:
@@ -421,6 +433,9 @@ def check_lines(c):
             continue
         samples = (' ' + ', '.join(_quoted(str(s)[:100]) for s in it['samples'][:4])) if it['samples'] else ''
         lines.append('  - %s: %s%s' % (it['label'], it['detail'], samples))
+    if c.get('rescued'):
+        lines.append('  This file was cut short or damaged; %s rescued and checked.' % plural(c['rescued'], 'page was', 'pages were'))
+    lines += ['  ' + n for n in c.get('notes', [])]
     return lines
 
 
@@ -429,7 +444,7 @@ def cmd_check(args):
     checks = [check_file(p, args.password, picture=bool(args.html)) for p in files + pictures]
     checks += [{'path': p, 'name': os.path.basename(p), 'state': 'failed', 'problem': 'There is no such file or folder.', 'groups': [], 'items': []} for p in missing]
     if args.json:
-        keep = ('name', 'path', 'kind', 'state', 'problem', 'verdict', 'leaks', 'items', 'dropped')
+        keep = ('name', 'path', 'kind', 'state', 'problem', 'verdict', 'leaks', 'items', 'dropped', 'rescued', 'notes')
         out = [dict({k: c[k] for k in keep if k in c}, groups=[{'cls': g['cls'], 'page': g['page'] + 1, 'text': g['text'], 'box': g['box']} for g in c['groups']]) for c in checks]
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
@@ -456,6 +471,8 @@ def find_rows(path, rules, password):
         doc = open_doc(path, data, password)
         try:
             finds, boxes = compute_finds(doc, rules)
+            if doc.rescued:
+                say('%s: %s' % (name, doc.notes[0]))
         finally:
             doc.close()
         rows = [{'file': name, 'where': 'page %d' % (f['page'] + 1), 'kind': f['kind'], 'why': f['why'], 'text': f['text']} for f in finds]
@@ -464,12 +481,15 @@ def find_rows(path, rules, password):
             rows.append({'file': name, 'where': 'page %d' % (b['page'] + 1), 'kind': 'covered' if marked else 'box',
                          'why': 'Marked for redaction in another program' if marked else 'A box on every page', 'text': ''})
         return rows
-    if kind == 'docx':
-        return [{'file': name, 'where': '%s paragraph %d' % (f['partLabel'], f['para'] + 1), 'kind': f['kind'], 'why': f['why'], 'text': f['text']}
-                for f in docx_find_list(open_word(data), rules, finder_opts(rules))]
-    if kind == 'xlsx':
+    if kind in ('docx', 'xlsx'):
+        entries = open_word(data) if kind == 'docx' else open_workbook(data)
+        if getattr(entries, 'rescued', False):
+            say('%s: %s' % (name, ZIP_RESCUED))
+        if kind == 'docx':
+            return [{'file': name, 'where': '%s paragraph %d' % (f['partLabel'], f['para'] + 1), 'kind': f['kind'], 'why': f['why'], 'text': f['text']}
+                    for f in docx_find_list(entries, rules, finder_opts(rules))]
         return [{'file': name, 'where': f['where'], 'kind': f['kind'], 'why': f['why'], 'text': f['text']}
-                for f in xlsx_find_list(open_workbook(data), rules, finder_opts(rules))['list']]
+                for f in xlsx_find_list(entries, rules, finder_opts(rules))['list']]
     raise Unreadable(('Skipped. ' + PICTURE_NOTE) if kind in PICTURES else not_handled(kind))
 
 
@@ -591,7 +611,9 @@ def watch_pass(args, rules, seen):
             continue
         proof = res['proof']
         state = ('STILL READABLE: ' + ', '.join('"%s"' % x['text'] for x in proof['left'])) if proof['left'] else 'nothing underneath'
-        say('%s: sealed as %s, %s taken out, %s.' % (res['name'], os.path.basename(res['out']), plural(len(res['log']), 'thing'), state))
+        rescued = [n for n in res['notes'] if 'cut short' in n]
+        say('%s: sealed as %s, %s taken out, %s.%s' % (res['name'], os.path.basename(res['out']), plural(len(res['log']), 'thing'), state,
+                                                     (' ' + rescued[0]) if rescued else ''))
         append_record(os.path.join(args.out, RECORD), [dict(e, file=res['name']) for e in res['log']], args.with_text)
         worst = max(worst, 1 if proof['left'] else 0)
     return worst
@@ -640,6 +662,7 @@ def parser():
     _seal_options(p)
     p.add_argument('--out', metavar='FOLDER', help='where the sealed copies go (normally a folder called "sealed" next to each file)')
     p.add_argument('--record', metavar='FILE.csv', help='where to write the record (normally "redaction record.csv" in the output folder)')
+    p.add_argument('--note', metavar='FILE.txt', help='also save the note to send with the files (it says what kind of thing was taken out, never the details)')
     p.set_defaults(run=cmd_redact)
     p = sub.add_parser('check', help='look for words left under black boxes and other leaks in files someone else redacted',
                        description='Read each file the way anyone who receives it could, and say what it still gives away. '

@@ -111,14 +111,19 @@ class Pieces(unittest.TestCase):
                 break
         with self.assertRaisesRegex(D.DocxError, 'password-protected'):
             D.unzip(bytes(data))
-        with self.assertRaisesRegex(D.DocxError, 'cut short|table of contents'):
-            D.unzip(read(sample('reference-letter.docx'))[:2000])
+        cut = D.unzip(read(sample('reference-letter.docx'))[:2000])
+        self.assertTrue(cut.rescued, 'a file cut short is read from the parts that survived')
+        self.assertEqual(cut[0]['name'], '[Content_Types].xml')
+        with self.assertRaisesRegex(D.DocxError, 'not a complete zip'):
+            D.unzip(bytes([1, 2, 3, 4, 5]))
 
     def test_zip_round_trip(self):
         z = D.zip_entries([{'name': 'a.txt', 'data': 'hello ' * 50}, {'name': 'dir/b.txt', 'data': b'\x01\x02\x03'}, {'name': 'c.bin', 'data': b'x' * 100, 'store': True}])
         back = D.unzip(z)
         self.assertEqual([e['name'] for e in back], ['a.txt', 'dir/b.txt', 'c.bin'])
         self.assertEqual(back[0]['data'], b'hello ' * 50)
+        self.assertFalse(getattr(back, 'rescued', False))
+        self.assertEqual([e['name'] for e in D.unzip(z[:-30])], ['a.txt', 'dir/b.txt', 'c.bin'])
 
 
 if __name__ == '__main__':

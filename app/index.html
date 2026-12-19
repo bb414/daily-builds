@@ -1569,7 +1569,7 @@ function rescuePdf(bytes) {
     if (rootOk) {
       const tree = objs.get(parseInt(pm[1], 10)).body;
       const kids = /\/Kids\s*\[([^\]]*)\]/.exec(tree);
-      if (kids && kids[1].match(/(\d+)\s+\d+\s+R/g).some(r => !objs.has(parseInt(r, 10)))) rootOk = false;
+      if (kids && (kids[1].match(/(\d+)\s+\d+\s+R/g) || []).some(r => !objs.has(parseInt(r, 10)))) rootOk = false;
     }
   }
   if (!rootOk) {
@@ -1818,20 +1818,20 @@ function redactionLog(entries, withText) {
 
 /* ---------- Handing over: a note to send with the files ---------- */
 
-const KIND_PHRASE = {
+const KIND_PHRASE = Object.assign(Object.create(null), {
   word: 'some names and words', covered: 'details someone had blacked out but left in the file', txn: 'what my payments were for',
   email: 'email addresses', phone: 'phone numbers', iban: 'IBANs', card: 'card numbers', cardend: 'the last digits of cards and accounts',
   sortcode: 'sort codes', account: 'account numbers', ni: 'my National Insurance number', nhs: 'NHS numbers', dob: 'dates of birth',
   ref: 'reference numbers', postcode: 'postcodes', address: 'addresses', name: 'names', money: 'amounts', date: 'dates',
   url: 'web addresses', ip: 'IP addresses', box: 'areas I covered by hand'
-};
+});
 
-const KEEP_SENTENCE = {
+const KEEP_SENTENCE = Object.assign(Object.create(null), {
   landlord: 'My name, address, the dates and the amounts are as they were.',
   official: 'Everything else, including my name, is as it was.',
   public: 'Names, addresses and contact details are covered as well.',
   anonymise: 'People, places and dates have been replaced with blocks.'
-};
+});
 
 function listWords(items) {
   if (items.length <= 1) return items.join('');
@@ -1852,7 +1852,8 @@ function handoverNote(files, purposeId) {
   const names = files.map(f => f.outName);
   const kinds = [];
   for (const f of files) for (const k of summariseLog(f.log)) if (!kinds.includes(k.kind)) kinds.push(k.kind);
-  const phrases = kinds.map(k => KIND_PHRASE[k] || k).filter((v, i, a) => a.indexOf(v) === i);
+  // Only kinds of detail are described; a page that could not be drawn is not one.
+  const phrases = kinds.filter(k => KIND_PHRASE[k]).map(k => KIND_PHRASE[k]).filter((v, i, a) => a.indexOf(v) === i);
   const lines = [];
   lines.push('Attached ' + (names.length === 1 ? 'is ' : 'are ') + listWords(names) + '.');
   if (phrases.length) lines.push('Before sending, I took out ' + listWords(phrases) + '.');

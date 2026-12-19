@@ -10,6 +10,7 @@ them, so even their positions agree.
 
 import base64
 import copy
+import io
 import json
 import os
 import random
@@ -228,6 +229,64 @@ HEADERS = ['Email address', 'E-mail', 'Mobile', 'Contact number', 'Sort code', '
            'Names', 'Telephone bill', 'Teleworking']
 
 
+def _b64(data):
+    return base64.b64encode(data).decode('ascii')
+
+
+def _rescue_inputs():
+    """PDFs to rescue: the cut-short sample, one whose page tree names a page
+    that is gone, one whose table of contents is wrong but whose pages are
+    all there, a statement cut at several places, a text file and a PDF
+    with no pages."""
+    from .helpers import make_pdf, text_op
+    with open(os.path.join(ROOT, 'samples', 'awkward', 'statement-cut-short.pdf'), 'rb') as f:
+        cut = f.read()
+    with open(os.path.join(ROOT, 'samples', 'statement-march.pdf'), 'rb') as f:
+        march = f.read()
+    two = make_pdf([{'content': text_op(40, 700, 'Page one')}, {'content': text_op(40, 700, 'Page two')}])
+    missing = two.replace(b'/Kids [5 0 R 7 0 R]', b'/Kids [5 0 R 70 0 R]')
+    assert missing != two
+    wrong_xref = march.replace(b'startxref\n', b'startxref\n9', 1)
+    return [cut, missing, wrong_xref, march[:len(march) // 3], march[:len(march) * 9 // 10], b'This is a text file, not a PDF\n',
+            b'%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj', b'%PDF-1.4\n3 0 obj\n<< /Type /Page >>\nstream\nno end', two]
+
+
+def _zip_inputs():
+    """Zips to read: the letter cut at several places, a zip written as a
+    stream (each part followed by a data descriptor), one with a locked part
+    and some that are not zips at all."""
+    import zipfile
+
+    class Unseekable(io.RawIOBase):
+        def __init__(self):
+            self.buf = bytearray()
+
+        def writable(self):
+            return True
+
+        def write(self, b):
+            self.buf += b
+            return len(b)
+    with open(os.path.join(ROOT, LETTER), 'rb') as f:
+        letter = f.read()
+    stream = Unseekable()
+    with zipfile.ZipFile(stream, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('a.txt', 'hello ' * 40)
+        z.writestr('b.txt', 'world')
+    locked = bytearray(D.zip_entries([{'name': 'x.txt', 'data': 'secret ' * 20}]))
+    locked[6] |= 1
+    return [letter[:2000], letter[:6000], letter[:len(letter) - 30], bytes(stream.buf[:-40]), bytes(locked[:60]),
+            bytes([1, 2, 3, 4, 5]), b'PK\x03\x04' + b'\0' * 10, D.zip_entries([{'name': 'a.txt', 'data': 'hi ' * 30}])[:-22]]
+
+
+def _unzip_result(data):
+    try:
+        entries = D.unzip(data)
+    except D.DocxError as e:
+        return {'error': str(e)}
+    return {'rescued': bool(getattr(entries, 'rescued', False)), 'entries': [{'name': e['name'], 'data': e['data']} for e in entries]}
+
+
 def build_cases():
     """(group, case for the app, Python function giving the same result)."""
     cases = []
@@ -403,6 +462,20 @@ def build_cases():
     skip = [f['key'] for f in D.docx_find_list(letter_entries(), skip_rules, opts_of(skip_rules)) if f['kind'] == 'phone'][:1]
     add('docx', {'op': 'docxRedact', 'file': LETTER, 'rules': skip_rules, 'opts': opts_of(skip_rules), 'skip': skip},
         lambda skip=skip: docx_result(D.docx_redact(letter_entries(), skip_rules, opts_of(skip_rules), set(skip))))
+    for data in _rescue_inputs():
+        add('rescue', {'op': 'rescuePdf', 'data': _b64(data)}, lambda data=data: G.rescue_pdf(data))
+    for data in _zip_inputs():
+        add('rescue', {'op': 'unzip', 'data': _b64(data)}, lambda data=data: _unzip_result(data))
+    logs = [[], [{'kind': 'phone'}, {'kind': 'txn'}, {'kind': 'phone'}, {'kind': 'box'}, {'kind': 'page'}, {'kind': 'email'}, {'kind': 'txn'}],
+            [{'kind': 'covered', 'text': 'x'}, {'kind': 'word'}, {'kind': 'url'}, {'kind': 'money'}, {'kind': 'ip'}, {'kind': 'ni'}, {'kind': 'nosuch'}]]
+    for log in logs:
+        add('handover', {'op': 'summariseLog', 'log': log}, lambda log=log: R.summarise_log(log))
+    sets = [[{'outName': 'statement redacted.pdf', 'log': logs[1]}],
+            [{'outName': 'a redacted.pdf', 'log': logs[1]}, {'outName': 'b redacted.docx', 'log': logs[2]}, {'outName': 'c redacted.xlsx', 'log': []}],
+            [{'outName': 'plain redacted.pdf', 'log': []}], []]
+    for purpose in ('landlord', 'official', 'public', 'anonymise', 'nonsense'):
+        for files in sets:
+            add('handover', {'op': 'handoverNote', 'files': files, 'purpose': purpose}, lambda files=files, purpose=purpose: R.handover_note(files, purpose))
     add('xlsx', {'op': 'columnKind', 'headers': HEADERS}, lambda: [X.column_kind(h) for h in HEADERS])
     add('xlsx', {'op': 'xlsxRead', 'file': BUDGET}, lambda: book_json(X.xlsx_read(budget_entries())))
     add('xlsx', {'op': 'xlsxInventory', 'file': BUDGET}, lambda: X.xlsx_inventory(budget_entries())['items'])
@@ -476,14 +549,15 @@ class Agreement(unittest.TestCase):
             raise RuntimeError('The app\'s model could not be run: ' + run.stderr)
         cls.js_results = json.loads(run.stdout)
 
-    def compare(self, group):
+    def compare(self, group, errors_allowed=False):
         checked = 0
         for k, (g, case, fn) in enumerate(self.cases):
             if g != group:
                 continue
             with self.subTest(op=case['op'], case=k):
                 want = self.js_results[k]
-                self.assertNotIn('error', want if isinstance(want, dict) else {}, 'the app failed on this case')
+                if not errors_allowed:
+                    self.assertNotIn('error', want if isinstance(want, dict) else {}, 'the app failed on this case')
                 got = norm(json.loads(json.dumps(norm(fn()))))
                 self.assertEqual(got, want, json.dumps(case, ensure_ascii=False)[:300])
             checked += 1
@@ -532,6 +606,12 @@ class Agreement(unittest.TestCase):
 
     def test_word_documents_byte_for_byte(self):
         self.compare('docx')
+
+    def test_rescuing_files_cut_short(self):
+        self.compare('rescue', errors_allowed=True)
+
+    def test_summary_and_note_to_send(self):
+        self.compare('handover')
 
     def test_excel_workbooks_byte_for_byte(self):
         self.assertGreaterEqual(self.compare('xlsx'), 30)

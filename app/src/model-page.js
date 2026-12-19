@@ -321,7 +321,7 @@ function rescuePdf(bytes) {
     if (rootOk) {
       const tree = objs.get(parseInt(pm[1], 10)).body;
       const kids = /\/Kids\s*\[([^\]]*)\]/.exec(tree);
-      if (kids && kids[1].match(/(\d+)\s+\d+\s+R/g).some(r => !objs.has(parseInt(r, 10)))) rootOk = false;
+      if (kids && (kids[1].match(/(\d+)\s+\d+\s+R/g) || []).some(r => !objs.has(parseInt(r, 10)))) rootOk = false;
     }
   }
   if (!rootOk) {

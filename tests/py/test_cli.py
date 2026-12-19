@@ -62,8 +62,7 @@ class Redact(unittest.TestCase):
         doc = os.path.join(self.tmp, 'old letter.doc')
         with open(doc, 'wb') as f:
             f.write(b'\xd0\xcf\x11\xe0' + b'\0' * 60)
-        for path, words in ((sample('awkward', 'statement-cut-short.pdf'), 'its structure is damaged or it is cut short'),
-                            (sample('awkward', 'not-really-a.pdf'), 'does not start like a PDF'),
+        for path, words in ((sample('awkward', 'not-really-a.pdf'), 'does not start like a PDF'),
                             (sample('awkward', 'payslip-february-locked.pdf'), 'locked with a password'),
                             (doc, 'old-style Word, Excel or Outlook file'),
                             (os.path.join(self.tmp, 'missing.pdf'), 'no such file')):
@@ -72,6 +71,27 @@ class Redact(unittest.TestCase):
                 self.assertEqual(code, 2, text)
                 self.assertIn(words, text)
                 self.assertNotIn('Traceback', text)
+
+    def test_files_cut_short_are_rescued_and_a_note_is_written(self):
+        out, note = os.path.join(self.tmp, 'out'), os.path.join(self.tmp, 'note.txt')
+        letter = os.path.join(self.tmp, 'letter.docx')
+        with open(letter, 'wb') as f:
+            f.write(read(sample('reference-letter.docx'))[:6000])
+        code, text = run_cli('redact', sample('awkward', 'statement-cut-short.pdf'), letter, '--out', out, '--note', note)
+        self.assertEqual(code, 0, text)
+        self.assertIn('Its table of contents was rebuilt and 1 page was rescued; anything after the damage is lost', text)
+        self.assertIn('This file was cut short. It was read from the parts that survived', text)
+        self.assertIn('A note to send with them:', text)
+        with open(note, encoding='utf-8') as f:
+            self.assertTrue(f.read().startswith('Attached are statement-cut-short redacted.pdf and letter redacted.docx. Before sending, I took out '))
+        code, text = run_cli('check', sample('awkward', 'statement-cut-short.pdf'))
+        self.assertIn('This file was cut short or damaged; 1 page was rescued and checked.', text)
+        broken = os.path.join(self.tmp, 'broken.pdf')
+        with open(broken, 'wb') as f:
+            f.write(b'%PDF-1.4\nnothing whole here')
+        code, text = run_cli('redact', broken, '--out', out)
+        self.assertEqual(code, 2)
+        self.assertIn('its structure is damaged or it is cut short. Nothing in it could be rescued.', text)
 
     def test_locked_payslip_with_its_password(self):
         out = os.path.join(self.tmp, 'out')

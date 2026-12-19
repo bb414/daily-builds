@@ -26,7 +26,7 @@ from .docx import decode_uri_component_safe
 from .finders import char_width, find_all, find_statement_rows
 from .page import (MARKUP, box_overlap, boxes_for_range, build_page_text, chars_covered, classify_ink, column_finder,
                    ink_findings, ink_stats, kept_runs, kind_short, page_chars, page_words, parse_page_list,
-                   pdf_inventory_items, pdf_version_ends, sample_lums, template_rect, union_box, word_classes,
+                   pdf_inventory_items, pdf_version_ends, rescue_pdf, sample_lums, template_rect, union_box, word_classes,
                    words_dropped)
 
 KEEP_PAGE_KEYS = ('/Type', '/Parent', '/MediaBox', '/CropBox', '/BleedBox', '/TrimBox', '/ArtBox', '/Rotate', '/Resources',
@@ -206,7 +206,7 @@ def _lum(rgb, w, x, y):
     return (0.2126 * rgb[i] + 0.7152 * rgb[i + 1] + 0.0722 * rgb[i + 2]) / 255
 
 
-def read_page(doc, index, with_ink=True):
+def read_page(doc, index, with_ink=True, detail=1):
     """One page: its words with their places, and what a reader actually
     sees where each word sits (to catch words under boxes and words nobody
     can see)."""
@@ -217,7 +217,7 @@ def read_page(doc, index, with_ink=True):
         p = {'index': index, 'w': v1.width, 'h': v1.height, 'rotate': v1.rot, 'view': v1, 'text': text, 'words': [], 'classes': [],
              'groups': [], 'annots': [], 'pageBox': [v1.x0, v1.y0, v1.x1, v1.y1], 'failed': False}
         if with_ink and js.trim(text['text']):
-            scale = max(1, min(2, 1100 / max(v1.width, v1.height)))
+            scale = max(1, min(2, 1100 / max(v1.width, v1.height))) * detail
             img = render(page, scale)
             W, H = img.size
             rgb = img.tobytes()
@@ -457,21 +457,23 @@ class PdfDoc:
     """A PDF read for redacting or checking: its pages, finds, extras."""
 
     def __init__(self, name, data, password=None, with_ink=True):
-        self.name, self.data = name, data
-        self.pdoc = open_pdf(data, password)
-        self.encrypted = pdfium_c.FPDF_GetSecurityHandlerRevision(self.pdoc.raw) != -1
-        self.reader = None
+        self.name, self.data, self.rescued, self.notes = name, data, None, []
         try:
-            self.reader = PdfReader(io.BytesIO(data), strict=False)
-            if self.reader.is_encrypted and not self.reader.decrypt(password or ''):
-                self.reader = None
-        except Exception:  # pypdf could not follow the file: words and pictures still come from pdfium
-            self.reader = None
+            self.pdoc = open_pdf(data, password)
+            self.reader = _pypdf_reader(data, password)
+            if self.reader is None and not _encrypted(self.pdoc):
+                self._rescue(data, password, keep_open=True)
+        except PdfProblem as e:
+            if e.locked:
+                raise
+            self._rescue(data, password)
+        self.encrypted = _encrypted(self.pdoc)
         self.password = password if self.encrypted else None
-        self.pages, self.notes = [], []
+        self.pages = []
+        detail = 0.75 if len(self.pdoc) > 60 else 1  # long files are checked a little less finely, as in the app
         for i in range(len(self.pdoc)):
             try:
-                p = read_page(self.pdoc, i, with_ink)
+                p = read_page(self.pdoc, i, with_ink, detail)
             except Exception:
                 p = {'index': i, 'w': 595, 'h': 842, 'rotate': 0, 'view': None, 'pageBox': [0, 0, 595, 842], 'failed': True,
                      'text': {'text': '', 'boxes': [], 'lines': []}, 'words': [], 'classes': [], 'groups': [], 'annots': []}
@@ -492,12 +494,51 @@ class PdfDoc:
         if failed:
             self.notes.append('%s could not be read; %s rebuilt as a picture if it can be drawn, or left out.' % (_plural(failed, 'page'), 'it will be' if failed == 1 else 'they will be'))
 
+    def _rescue(self, data, password, keep_open=False):
+        """Rebuild a damaged or cut-short PDF's table of contents from its
+        complete objects (the app's rescuePdf) and read that instead. With
+        keep_open, pdfium could already read the file and only pypdf could
+        not: the rescue is used only if both can read it."""
+        r = rescue_pdf(data)
+        try:
+            pdoc = open_pdf(r['bytes'], password) if r else None
+        except PdfProblem:
+            pdoc = None
+        reader = _pypdf_reader(r['bytes'], password) if pdoc else None
+        if keep_open:
+            if pdoc is None or reader is None:
+                if pdoc is not None:
+                    pdoc.close()
+                return
+            self.pdoc.close()
+        elif pdoc is None:
+            raise PdfProblem(DAMAGED + ' Nothing in it could be rescued.')
+        self.pdoc, self.reader, self.data, self.rescued = pdoc, reader, r['bytes'], r
+        self.notes.append('This PDF was cut short or damaged. Its table of contents was rebuilt and %s rescued; anything after the damage is lost, '
+                          'so check it against the original.' % _plural(r['pages'], 'page was', 'pages were'))
+
     @property
     def scan(self):
         return all(not js.trim(p['text']['text']) for p in self.pages)
 
     def close(self):
         self.pdoc.close()
+
+
+def _encrypted(pdoc):
+    return pdfium_c.FPDF_GetSecurityHandlerRevision(pdoc.raw) != -1
+
+
+def _pypdf_reader(data, password):
+    """pypdf's view of the file, or None when it cannot follow it."""
+    try:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        if reader.is_encrypted and not reader.decrypt(password or ''):
+            return None
+        len(reader.pages)
+        return reader
+    except Exception:  # pypdf could not follow the file: words and pictures still come from pdfium
+        return None
 
 
 def _plural(n, one, many=None):
@@ -979,7 +1020,7 @@ def worst_page_picture(doc, groups, width=640):
     for g in groups:
         if g['page'] != pi:
             continue
-        r = view.rect(g['box'])
+        r = view.rect(g.get('darkBox') or g['box'])
         draw.rectangle([r[0] - 6, r[1] - 6, r[2] + 6, r[3] + 6], outline=(0xd4, 0x17, 0x3c), width=4)
     buf = io.BytesIO()
     img.save(buf, 'PNG', optimize=True)

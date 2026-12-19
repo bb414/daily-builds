@@ -390,6 +390,66 @@ def pdf_version_ends(data):
     return {'ends': ends, 'linearised': linear, 'versions': len(ends)}
 
 
+def rescue_pdf(data):
+    """Rescue a PDF that is cut short or has a broken table of contents: keep
+    every object that is complete, find the catalogue (or, failing that, the
+    pages) and write a fresh table of contents after them. Returns
+    {'bytes', 'pages', 'kept', 'rebuiltTree'}, or None when nothing usable
+    is left. The bytes are exactly those the app's rescuePdf makes."""
+    s = data.decode('latin-1')
+    if '%PDF-' not in s[:1024]:
+        return None
+    objs = {}
+    nested, has_stream, has_end = _rx(r'\b\d+\s+\d+\s+obj\b'), _rx(r'\bstream\b'), _rx(r'\bendstream\b')
+    for m in all_matches(_rx(r'(\d+)\s+(\d+)\s+obj\b'), s):
+        end = s.find('endobj', m.start())
+        if end < 0:
+            break
+        body = s[m.end():end]
+        if nested.search(body) or (has_stream.search(body) and not has_end.search(body)):
+            continue
+        objs[int(m.group(1))] = {'offset': m.start(), 'gen': int(m.group(2)), 'body': body, 'end': end + 6}
+    if not objs:
+        return None
+    root, pages = None, []
+    for n, o in objs.items():
+        if _rx(r'\/Type\s*\/Catalog\b').search(o['body']):
+            root = n
+        if _rx(r'\/Type\s*\/Page\b(?!s)').search(o['body']):
+            pages.append(n)
+    if not pages:
+        return None
+    cut = max(o['end'] for o in objs.values())
+    max_num = max(objs)
+    offsets = {n: o['offset'] for n, o in objs.items()}
+    # Check the catalogue's page tree still exists; otherwise make a new one.
+    root_ok = False
+    if root is not None:
+        pm = _rx(r'\/Pages\s+(\d+)\s+\d+\s+R').search(objs[root]['body'])
+        root_ok = bool(pm and int(pm.group(1)) in objs)
+        if root_ok:
+            kids = _rx(r'\/Kids\s*\[([^\]]*)\]').search(objs[int(pm.group(1))]['body'])
+            refs = [m.group(1) for m in all_matches(_rx(r'(\d+)\s+\d+\s+R'), kids.group(1))] if kids else []
+            if any(int(r) not in objs for r in refs):
+                root_ok = False
+    extra = ''
+    if not root_ok:
+        pages_num, cat_num = max_num + 1, max_num + 2
+        max_num += 2
+        pages_obj = '%d 0 obj\n<< /Type /Pages /Kids [%s] /Count %d >>\nendobj\n' % (pages_num, ' '.join('%d 0 R' % n for n in pages), len(pages))
+        offsets[pages_num] = cut + 1
+        cat_obj = '%d 0 obj\n<< /Type /Catalog /Pages %d 0 R >>\nendobj\n' % (cat_num, pages_num)
+        offsets[cat_num] = cut + 1 + len(pages_obj)
+        extra = pages_obj + cat_obj
+        root = cat_num
+    size = max_num + 1
+    xref = 'xref\n0 %d\n0000000000 65535 f \n' % size + ''.join(
+        '%010d 00000 n \n' % offsets[n] if n in offsets else '0000000000 65535 f \n' for n in range(1, size))
+    head = '\n' + extra
+    tail = head + xref + 'trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (size, root, cut + len(head))
+    return {'bytes': data[:cut] + tail.encode('latin-1'), 'pages': len(pages), 'kept': len(objs), 'rebuiltTree': not root_ok}
+
+
 def latin1(data):
     return data.decode('latin-1')
 
@@ -556,8 +616,9 @@ def pdf_inventory_items(facts):
     versions = facts.get('versions') or 0
     if versions > 1:
         dropped = facts.get('droppedWords') or []
-        add('earlier', 'Earlier versions inside the file', 'This file was edited and saved %s time%s on top of itself, and the earlier version is still inside it.%s'
-            % (s(versions - 1), '' if versions == 2 else 's', ' Words that only the earlier version has:' if dropped else ' The earlier version has the same words.'),
+        add('earlier', 'Earlier versions inside the file', 'This file was edited and saved %s on top of itself, and the earlier version%s still inside it.%s'
+            % ('once' if versions == 2 else s(versions - 1) + ' times', ' is' if versions == 2 else 's are',
+               ' Words that only the earlier version has:' if dropped else ' The earlier version has the same words.'),
             'high' if dropped else 'low', dropped, versions - 1)
     comments = [a for a in ann if a.get('subtype') in MARKUP and a.get('subtype') != 'Popup']
     if comments:

@@ -77,6 +77,10 @@ const OPS = {
     const res = NU.docxRedact(await docxEntries(c.file), c.rules, finderOpts(c.opts), new Set(c.skip || []));
     return { entries: res.entries.map(e => ({ name: e.name, data: b64(e.data) })), log: res.log, counts: res.counts, allText: NU.docxAllText(res.entries) };
   },
+  rescuePdf: c => { const r = NU.rescuePdf(new Uint8Array(Buffer.from(c.data, 'base64'))); return r && Object.assign({}, r, { bytes: b64(r.bytes) }); },
+  unzip: async c => { const e = await NU.unzip(new Uint8Array(Buffer.from(c.data, 'base64'))); return { rescued: !!e.rescued, entries: e.map(x => ({ name: x.name, data: b64(x.data) })) }; },
+  summariseLog: c => NU.summariseLog(c.log),
+  handoverNote: c => NU.handoverNote(c.files, c.purpose),
   columnKind: c => c.headers.map(NU.columnKind),
   xlsxRead: async c => bookJson(NU.xlsxRead(await bookEntries(c))),
   xlsxFindList: async c => { const r = NU.xlsxFindList(await bookEntries(c), c.rules, finderOpts(c.opts)); return { list: r.list, book: bookJson(r.book) }; },
