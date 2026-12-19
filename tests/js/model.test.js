@@ -217,6 +217,9 @@ test('proof: removed details searched for in the finished text', () => {
   assert.deepEqual(NU.proveGone(removed, 'MIRA  OKAFOR').left.map(x => x.text), ['Mira Okafor']);
   assert.deepEqual(NU.proveGone(removed, '3192 6604').left.map(x => x.text), ['31926604']);
   assert.equal(NU.proveGone(removed, 'balances 12.50 300.00 41.20').left.length, 0);
+  assert.equal(NU.proveGone([{ text: 'A Okafor', kind: 'word' }], 'Ms Mira Okafor').left.length, 0, 'whole words only');
+  assert.equal(NU.proveGone([{ text: '7899', kind: 'cardend' }], 'paid 43.37 899.72').left.length, 0, 'not across neighbouring amounts');
+  assert.equal(NU.proveGone([{ text: '7899', kind: 'cardend' }], 'card ending 7899.').left.length, 1);
 });
 
 test('PDF inventory items', () => {

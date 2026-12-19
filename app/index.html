@@ -1541,6 +1541,9 @@ function wordsDropped(earlierText, laterText) {
 
 function squash(s) { return String(s).toLowerCase().replace(/[\s\u00a0\-\u2013.,()\/]+/g, ''); }
 
+// Text as a run of whole words with single spaces, ready for a whole-word search.
+function spaced(s) { return ' ' + String(s).toLowerCase().replace(/[\s\u00a0\-\u2013.,()\/:;'"\u2019]+/g, ' ').trim() + ' '; }
+
 // The numbers in some text, each with its separators taken out. A number
 // written in short groups ("3192 6604", "52 41 08") is also tried joined up.
 function numberCandidates(text) {
@@ -1555,11 +1558,12 @@ function numberCandidates(text) {
 }
 
 // Search the text read back out of a finished file for everything that was
-// meant to go. Words are compared without spaces and punctuation; numbers are
+// meant to go. Words are compared as whole words, ignoring spacing and
+// punctuation (so "A Okafor" is not found in "Mira Okafor"); numbers are
 // compared as whole numbers, so "40-12-77" is caught as "401277" but a card
 // ending is not "found" inside two neighbouring amounts.
 function proveGone(removed, finishedText) {
-  const hay = squash(finishedText);
+  const hay = spaced(finishedText);
   const numbers = numberCandidates(finishedText);
   const results = [];
   const seen = new Set();
@@ -1573,8 +1577,8 @@ function proveGone(removed, finishedText) {
     if (numeric) {
       found = numbers.has(d);
       if (!found && d.length >= 6) for (const n of numbers) if (n.length > d.length && n.includes(d)) { found = true; break; }
-      if (!found && d.length < key.length) found = hay.includes(key);
-    } else found = hay.includes(key);
+      if (!found && d.length < key.length) found = hay.includes(spaced(r.text));
+    } else found = hay.includes(spaced(r.text));
     results.push({ text: r.text, kind: r.kind, found });
   }
   return { checked: results.length, left: results.filter(r => r.found), results };
@@ -2492,10 +2496,10 @@ function findOpts(page) {
 const EXTRA_KEY = {
   comments: 'comments', changes: 'changes', hidden: 'hidden', metadata: 'metadata', custom: 'metadata', template: 'metadata',
   templatepath: 'metadata', rsids: 'metadata', docvars: 'metadata', people: 'metadata', thumbnail: 'metadata', attachments: 'attachments',
-  forms: 'forms', scripts: 'scripts', layers: 'layers', earlier: 'earlier', undercover: 'rebuildHidden', invisible: 'rebuildHidden',
+  scripts: 'scripts', layers: 'layers', earlier: 'earlier', undercover: 'rebuildHidden', invisible: 'rebuildHidden',
   bookmarks: 'bookmarks', links: 'links'
 };
-const ALWAYS = { earlier: 'A sealed copy is written from scratch, so earlier versions never come with it.', redactmarks: 'These marks become real redactions: they are in the list above.', blackbox: 'These words are taken out for real: they are in the list above.', undercover: 'These words are taken out for real: they are in the list above.', locked: '', embedded: '', pictures: '', white: 'Left as it is: white text on a dark background is fine, so check it in Word and delete it there if it should not be in the file.', exif: '', pngtext: '', alttext: 'Descriptions that hold something being removed are replaced.' };
+const ALWAYS = { earlier: 'A sealed copy is written from scratch, so earlier versions never come with it.', redactmarks: 'These marks become real redactions: they are in the list above.', blackbox: 'These words are taken out for real: they are in the list above.', undercover: 'These words are taken out for real: they are in the list above.', locked: '', embedded: '', pictures: '', forms: 'Filled-in answers are written onto the page and the fillable form is removed.', white: 'Left as it is: white text on a dark background is fine, so check it in Word and delete it there if it should not be in the file.', exif: '', pngtext: '', alttext: 'Descriptions that hold something being removed are replaced.' };
 
 function extraOn(id) {
   const k = EXTRA_KEY[id];
@@ -3335,7 +3339,7 @@ async function cleanSource(d, PDFLib) {
     for (const ref of keep) {
       const a = src.context.lookup(ref);
       if (!a || !a.delete) continue;
-      for (const k of ['P', 'Parent', 'Popup', 'IRT', 'Dest']) if (k !== 'Parent' || ex.forms !== 'keep') a.delete(PDFName.of(k));
+      for (const k of ['P', 'Parent', 'Popup', 'IRT', 'Dest']) a.delete(PDFName.of(k));
     }
     if (keep.length) page.node.set(PDFName.of('Annots'), src.context.obj(keep)); else page.node.delete(PDFName.of('Annots'));
   }

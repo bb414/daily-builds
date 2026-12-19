@@ -44,7 +44,7 @@ async function cleanSource(d, PDFLib) {
     for (const ref of keep) {
       const a = src.context.lookup(ref);
       if (!a || !a.delete) continue;
-      for (const k of ['P', 'Parent', 'Popup', 'IRT', 'Dest']) if (k !== 'Parent' || ex.forms !== 'keep') a.delete(PDFName.of(k));
+      for (const k of ['P', 'Parent', 'Popup', 'IRT', 'Dest']) a.delete(PDFName.of(k));
     }
     if (keep.length) page.node.set(PDFName.of('Annots'), src.context.obj(keep)); else page.node.delete(PDFName.of('Annots'));
   }

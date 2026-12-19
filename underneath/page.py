@@ -420,6 +420,11 @@ def squash(s):
     return _rx(r'[\s\u00a0\-–.,()\/]+').sub('', js.string(s).lower())
 
 
+def spaced(s):
+    """Text as a run of whole words with single spaces, for a whole-word search."""
+    return ' ' + js.trim(_rx(r'[\s\u00a0\-\u2013.,()\/:;\'"\u2019]+').sub(' ', js.string(s).lower())) + ' '
+
+
 def number_candidates(text):
     """The numbers in some text, each with its separators taken out. A number
     written in short groups ("3192 6604", "52 41 08") is also tried joined up."""
@@ -440,10 +445,11 @@ def number_candidates(text):
 
 def prove_gone(removed, finished_text):
     """Search the text read back out of a finished file for everything that
-    was meant to go. Words are compared without spaces and punctuation;
-    numbers are compared as whole numbers, so "40-12-77" is caught as
+    was meant to go. Words are compared as whole words, ignoring spacing and
+    punctuation (so "A Okafor" is not found in "Mira Okafor"); numbers are
+    compared as whole numbers, so "40-12-77" is caught as
     "401277" but a card ending is not "found" inside two neighbouring amounts."""
-    hay = squash(finished_text)
+    hay = spaced(finished_text)
     numbers = number_candidates(finished_text)
     results, seen = [], set()
     for r in removed:
@@ -458,9 +464,9 @@ def prove_gone(removed, finished_text):
             if not found and len(d) >= 6:
                 found = any(len(n) > len(d) and d in n for n in numbers)
             if not found and len(d) < len(key):
-                found = key in hay
+                found = spaced(text) in hay
         else:
-            found = key in hay
+            found = spaced(text) in hay
         results.append({'text': text, 'kind': r.get('kind'), 'found': found})
     return {'checked': len(results), 'left': [r for r in results if r['found']], 'results': results}
 

@@ -313,6 +313,9 @@ function wordsDropped(earlierText, laterText) {
 
 function squash(s) { return String(s).toLowerCase().replace(/[\s\u00a0\-\u2013.,()\/]+/g, ''); }
 
+// Text as a run of whole words with single spaces, ready for a whole-word search.
+function spaced(s) { return ' ' + String(s).toLowerCase().replace(/[\s\u00a0\-\u2013.,()\/:;'"\u2019]+/g, ' ').trim() + ' '; }
+
 // The numbers in some text, each with its separators taken out. A number
 // written in short groups ("3192 6604", "52 41 08") is also tried joined up.
 function numberCandidates(text) {
@@ -327,11 +330,12 @@ function numberCandidates(text) {
 }
 
 // Search the text read back out of a finished file for everything that was
-// meant to go. Words are compared without spaces and punctuation; numbers are
+// meant to go. Words are compared as whole words, ignoring spacing and
+// punctuation (so "A Okafor" is not found in "Mira Okafor"); numbers are
 // compared as whole numbers, so "40-12-77" is caught as "401277" but a card
 // ending is not "found" inside two neighbouring amounts.
 function proveGone(removed, finishedText) {
-  const hay = squash(finishedText);
+  const hay = spaced(finishedText);
   const numbers = numberCandidates(finishedText);
   const results = [];
   const seen = new Set();
@@ -345,8 +349,8 @@ function proveGone(removed, finishedText) {
     if (numeric) {
       found = numbers.has(d);
       if (!found && d.length >= 6) for (const n of numbers) if (n.length > d.length && n.includes(d)) { found = true; break; }
-      if (!found && d.length < key.length) found = hay.includes(key);
-    } else found = hay.includes(key);
+      if (!found && d.length < key.length) found = hay.includes(spaced(r.text));
+    } else found = hay.includes(spaced(r.text));
     results.push({ text: r.text, kind: r.kind, found });
   }
   return { checked: results.length, left: results.filter(r => r.found), results };
