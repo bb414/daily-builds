@@ -1,0 +1,490 @@
+/* ---------- Views ---------- */
+
+const GROUP_ORDER = ['covered', 'word', 'iban', 'card', 'cardend', 'sortcode', 'account', 'ni', 'nhs', 'dob', 'ref', 'email', 'phone', 'name', 'address', 'postcode', 'txn', 'money', 'date', 'url', 'ip'];
+
+function kindShort(k) { return (NU.KIND_BY_ID[k] || { short: k }).short; }
+
+function recomputeAll() {
+  for (const d of S.docs) computeFinds(d);
+  S.sealed = null;
+  renderAll();
+}
+
+function renderAll() {
+  renderPurposes();
+  renderShelf();
+  renderTabs();
+  renderPage();
+  renderWords();
+  renderStatement();
+  renderFindList();
+  renderKinds();
+  renderExtras();
+  renderSealSummary();
+  renderStatus();
+}
+
+/* --- Who it is for --- */
+function renderPurposes() {
+  const box = $('#purposes');
+  if (!box.children.length || box.dataset.p !== S.rules.purpose) {
+    box.querySelectorAll('.purpose').forEach(x => x.remove());
+    for (const p of NU.PURPOSES) {
+      const id = 'pur-' + p.id;
+      box.append(h('label', { class: 'purpose', for: id, title: p.label },
+        h('input', { type: 'radio', name: 'purpose', id, value: p.id, checked: S.rules.purpose === p.id, onchange: () => {
+          S.rules.purpose = p.id;
+          S.rules.kinds = NU.kindsForPurpose(p.id);
+          S.rules.statement = p.statement;
+          for (const d of S.docs) d.picks = {};
+          recomputeAll();
+          saveRulesLocally();
+        } }),
+        h('span', null, p.short)));
+    }
+    box.dataset.p = S.rules.purpose;
+  }
+  const p = NU.PURPOSE_BY_ID[S.rules.purpose];
+  $('#purposeNote').textContent = p ? p.note : '';
+}
+
+/* --- The files --- */
+function docMeta(d) {
+  if (d.state === 'reading') return [h('span', null, 'Reading' + (d.progress ? ' ' + Math.round(d.progress * 100) + '%' : '') + '...')];
+  if (d.state === 'locked' || d.state === 'failed') return [];
+  const c = docCounts(d);
+  const bits = [];
+  const what = d.kind === 'pdf' ? plural(d.numPages, 'page') : (d.kind === 'docx' ? 'Word document' : (d.kind === 'xlsx' ? 'Excel workbook' : 'picture, ' + d.w + ' by ' + d.h));
+  bits.push(h('span', null, what + ', ' + fmtBytes(d.size)));
+  bits.push(h('br'));
+  bits.push(h('span', null, c.total ? plural(c.total, 'thing') + ' to take out' : 'nothing marked yet'));
+  const risky = (d.inventory || []).filter(i => i.risk === 'high').length;
+  if (risky) { bits.push(h('br')); bits.push(h('span', { class: 'warn' }, plural(risky, 'hidden risk'))); }
+  return bits;
+}
+
+async function thumbFor(d) {
+  if (d.thumb !== undefined) return d.thumb;
+  d.thumb = null;
+  try {
+    if (d.kind === 'pdf' && d.pdf) {
+      const page = await d.pdf.getPage(1);
+      const v = page.getViewport({ scale: 1 });
+      const c = document.createElement('canvas');
+      await renderToCanvas(page, 300 / v.width, c, true);
+      d.thumb = c.toDataURL('image/jpeg', 0.8);
+    } else if (d.img) {
+      const c = document.createElement('canvas');
+      const s = 300 / d.w;
+      c.width = 300; c.height = Math.round(d.h * s);
+      c.getContext('2d').drawImage(d.img, 0, 0, c.width, c.height);
+      d.thumb = c.toDataURL('image/jpeg', 0.8);
+    }
+  } catch (e) { d.thumb = null; }
+  return d.thumb;
+}
+
+function renderShelf() {
+  const shelf = $('#shelf');
+  const keep = new Map($$('.file', shelf).map(li => [li.dataset.id, li]));
+  shelf.textContent = '';
+  S.docs.forEach((d, i) => {
+    const li = h('li', { class: 'file' + (i === S.cur ? ' current' : '') + (keep.has(d.id) ? '' : ' arrive'), dataset: { id: d.id } });
+    if (!keep.has(d.id)) li.style.animationDelay = Math.min(i, 6) * 45 + 'ms';
+    const sheet = h('button', { type: 'button', class: 'file-sheet', 'aria-label': 'Open ' + d.name + ' on the desk', onclick: () => { selectDoc(i); document.getElementById('saying').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth' }); } });
+    if (d.thumb) sheet.append(h('img', { src: d.thumb, alt: '' }));
+    else sheet.append(h('span', { class: 'doc-ico', 'aria-hidden': 'true' }, d.kind === 'docx' ? 'W' : (d.kind === 'xlsx' ? 'X' : (d.kind === 'pdf' ? 'PDF' : '?'))));
+    li.append(sheet, h('div', { class: 'file-name' }, d.name), h('div', { class: 'file-meta' }, ...docMeta(d)));
+    if (d.state === 'locked') {
+      const inp = h('input', { type: 'password', 'aria-label': 'Password for ' + d.name, autocomplete: 'off' });
+      li.append(h('div', { class: 'file-problem' }, d.problem),
+        h('form', { class: 'pw-form', onsubmit: async ev => { ev.preventDefault(); d.password = inp.value; d.state = 'reading'; d.problem = ''; renderShelf(); await readDoc(d, () => renderShelf()); await thumbFor(d); renderAll(); } }, inp, h('button', { type: 'submit', class: 'small-btn' }, 'Open')));
+    } else if (d.state === 'failed') {
+      li.append(h('div', { class: 'file-problem' }, d.problem));
+    } else if (d.notes && d.notes.length) {
+      li.append(h('div', { class: 'file-meta' }, d.notes[0]));
+    }
+    li.append(h('button', { type: 'button', class: 'file-x', 'aria-label': 'Remove ' + d.name, title: 'Remove', onclick: () => removeDoc(d) }, '\u00d7'));
+    shelf.append(li);
+  });
+  if (!S.docs.length) shelf.append(h('li', { class: 'fempty' }, 'No files yet. Put in the documents you are about to send.'));
+  $('#sampleNote').hidden = !S.docs.some(d => d.sample);
+}
+
+function removeDoc(d) {
+  const i = S.docs.indexOf(d);
+  if (i < 0) return;
+  S.docs.splice(i, 1);
+  if (S.cur >= S.docs.length) S.cur = Math.max(0, S.docs.length - 1);
+  S.page = 0; S.sel = null; S.sealed = null;
+  renderAll();
+}
+
+function selectDoc(i) {
+  S.cur = i; S.page = 0; S.sel = null;
+  renderShelf(); renderTabs(); renderPage(); renderStatement(); renderFindList();
+}
+
+/* --- The desk --- */
+function renderTabs() {
+  const tabs = $('#docTabs');
+  tabs.textContent = '';
+  S.docs.forEach((d, i) => {
+    if (d.state !== 'ready') return;
+    const c = docCounts(d);
+    tabs.append(h('button', { type: 'button', role: 'tab', class: 'doc-tab', 'aria-selected': String(i === S.cur), title: d.name, onclick: () => selectDoc(i) }, d.name, h('span', { class: 'n', 'aria-label': c.total + ' to take out' }, String(c.total))));
+  });
+}
+
+let renderToken = 0;
+async function renderPage() {
+  const token = ++renderToken;
+  const d = curDoc();
+  const canvas = $('#pageCanvas'), svg = $('#markLayer'), read = $('#readView'), sheet = $('#sheet');
+  const help = $('#viewerHelp');
+  $('#boxTools').hidden = !S.sel;
+  const ready = d && d.state === 'ready';
+  $('#pager').hidden = !ready || d.kind !== 'pdf';
+  $('#drawToggle').hidden = !ready || d.kind === 'docx' || d.kind === 'xlsx';
+  if (!ready) {
+    canvas.hidden = true; svg.style.display = 'none'; read.hidden = false;
+    read.textContent = '';
+    read.append(h('p', null, S.docs.length ? 'Pick a file that opened to see it here.' : 'Put in a file above and it appears here with everything to take out highlighted.'));
+    help.textContent = '';
+    return;
+  }
+  if (d.kind === 'docx' || d.kind === 'xlsx') {
+    canvas.hidden = true; svg.style.display = 'none'; read.hidden = false;
+    renderReadView(d);
+    help.textContent = d.kind === 'docx' ? 'Word documents are shown as their words, without the layout. Click a highlight to keep it.' : 'Workbooks are shown sheet by sheet. Click a highlight to keep it.';
+    return;
+  }
+  read.hidden = true; canvas.hidden = false; svg.style.display = '';
+  const avail = Math.max(260, $('#sheetWrap').clientWidth - 40);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (d.kind === 'pdf') {
+    S.page = Math.max(0, Math.min(S.page, d.numPages - 1));
+    $('#pageLabel').textContent = 'Page ' + (S.page + 1) + ' of ' + d.numPages;
+    $('#prevPage').disabled = S.page === 0;
+    $('#nextPage').disabled = S.page >= d.numPages - 1;
+    const p = d.pages[S.page];
+    let page;
+    try { page = await d.pdf.getPage(S.page + 1); } catch (e) { return; }
+    if (token !== renderToken) return;
+    const v1 = page.getViewport({ scale: 1 });
+    const scale = Math.min(1.7, avail / v1.width);
+    const off = document.createElement('canvas');
+    const { view } = await renderToCanvas(page, scale * dpr, off, true);
+    if (token !== renderToken) return;
+    canvas.width = off.width; canvas.height = off.height;
+    canvas.getContext('2d').drawImage(off, 0, 0);
+    canvas.style.width = Math.round(view.width / dpr) + 'px';
+    S.view = page.getViewport({ scale });
+    svg.setAttribute('viewBox', '0 0 ' + S.view.width + ' ' + S.view.height);
+    sheet.style.width = Math.round(S.view.width) + 'px';
+    help.textContent = (p && !p.text.text.trim() ? 'No words on this page to search (it is a picture). ' : '') + 'Click a highlight to keep it readable. Use Draw a box for anything it did not find.';
+  } else {
+    const scale = Math.min(1, avail / d.w, 900 / d.h);
+    canvas.width = Math.round(d.w * scale * dpr); canvas.height = Math.round(d.h * scale * dpr);
+    canvas.getContext('2d').drawImage(d.img, 0, 0, canvas.width, canvas.height);
+    canvas.style.width = Math.round(d.w * scale) + 'px';
+    S.view = null;
+    svg.setAttribute('viewBox', '0 0 ' + d.w + ' ' + d.h);
+    sheet.style.width = Math.round(d.w * scale) + 'px';
+    help.textContent = 'Drag over anything to take out: account numbers, names, faces, anything in the picture.';
+  }
+  drawMarks();
+}
+
+function rectToView(r) {
+  if (!S.view) return [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])];
+  return toViewRect(S.view, r);
+}
+
+function drawMarks() {
+  const d = curDoc();
+  const svg = $('#markLayer');
+  svg.textContent = '';
+  svg.classList.toggle('sealed', S.mode === 'sealed');
+  if (!d || d.state !== 'ready' || d.kind === 'docx' || d.kind === 'xlsx') return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const add = (r, cls, data, title) => {
+    const v = rectToView(r);
+    const el = document.createElementNS(NS, 'rect');
+    el.setAttribute('x', v[0]); el.setAttribute('y', v[1]); el.setAttribute('width', Math.max(1, v[2] - v[0])); el.setAttribute('height', Math.max(1, v[3] - v[1]));
+    el.setAttribute('class', cls);
+    for (const [k, val] of Object.entries(data)) el.dataset[k] = val;
+    if (title) { const t = document.createElementNS(NS, 'title'); t.textContent = title; el.append(t); }
+    svg.append(el);
+    return el;
+  };
+  for (const f of d.finds) {
+    if ((f.page || 0) !== S.page) continue;
+    const off = d.off.has(f.key);
+    for (const r of f.rects) add(r, 'm' + (off ? ' off' : '') + (f.kind === 'covered' ? ' found-under' : ''), { key: f.key }, kindShort(f.kind) + ': ' + f.why + (off ? ' (kept)' : ''));
+  }
+  for (const b of allBoxes(d)) {
+    if (b.page !== S.page) continue;
+    add(b.rect, 'm drawn' + (S.sel === b.id ? ' sel' : ''), { box: b.id }, b.source === 'marked' ? 'Marked for redaction in another program' : (b.source === 'template' ? 'A box on every page' : 'A box you drew'));
+  }
+  if (S.mode === 'sealed' && S.rules.style.label) {
+    // Show labels as they will be written.
+    for (const f of activeFinds(d)) {
+      if ((f.page || 0) !== S.page) continue;
+      const v = rectToView(f.rects[0]);
+      const t = document.createElementNS(NS, 'text');
+      t.setAttribute('x', v[0] + 2); t.setAttribute('y', v[3] - 2); t.setAttribute('class', 'lbl');
+      t.textContent = '[' + kindShort(f.kind) + ']';
+      svg.append(t);
+    }
+  }
+}
+
+function renderReadView(d) {
+  const read = $('#readView');
+  read.textContent = '';
+  read.classList.toggle('sealed', S.mode === 'sealed');
+  const byPara = new Map();
+  for (const f of d.finds) {
+    const k = f.part + '|' + f.para;
+    if (!byPara.has(k)) byPara.set(k, []);
+    byPara.get(k).push(f);
+  }
+  for (const part of d.readParts || []) {
+    if (part.label !== 'Body') read.append(h('div', { class: 'part-label' }, part.label));
+    part.paras.forEach((text, pi) => {
+      const finds = (byPara.get(part.name + '|' + pi) || []).slice().sort((a, b) => a.start - b.start);
+      const p = h('p');
+      let pos = 0;
+      for (const f of finds) {
+        if (f.start < pos) continue;
+        p.append(text.slice(pos, f.start));
+        const off = d.off.has(f.key);
+        p.append(h('mark', { class: off ? 'off' : '', title: kindShort(f.kind) + ': ' + f.why + (off ? ' (kept)' : ''), dataset: { key: f.key }, tabindex: '0', role: 'button', 'aria-pressed': String(!off), 'aria-label': (off ? 'Kept: ' : 'Taking out: ') + f.text }, text.slice(f.start, f.end)));
+        pos = f.end;
+      }
+      p.append(text.slice(pos));
+      if (text.trim() || finds.length) read.append(p);
+    });
+  }
+}
+
+function toggleFind(d, key) {
+  if (d.off.has(key)) d.off.delete(key); else d.off.add(key);
+  if (key.startsWith('row|')) { d.picks[key] = false; computeFinds(d); }
+  S.sealed = null;
+  afterMarksChanged();
+}
+
+function afterMarksChanged() {
+  drawMarks();
+  const d = curDoc();
+  if (d && (d.kind === 'docx' || d.kind === 'xlsx')) renderReadView(d);
+  renderTabs(); renderFindList(); renderShelfMeta(); renderSealSummary(); renderStatus(); renderStatement();
+}
+
+function renderShelfMeta() {
+  S.docs.forEach(d => {
+    const li = $('.file[data-id="' + d.id + '"]');
+    if (!li) return;
+    const meta = $('.file-meta', li);
+    if (meta) { meta.textContent = ''; meta.append(...docMeta(d)); }
+  });
+}
+
+/* --- Words, statement lines, what it looks for --- */
+function renderWords() {
+  const chips = $('#wordChips');
+  chips.textContent = '';
+  for (const w of S.rules.words) {
+    chips.append(h('span', { class: 'chip' }, w, h('button', { type: 'button', 'aria-label': 'Stop taking out ' + w, onclick: () => { S.rules.words = S.rules.words.filter(x => x !== w); recomputeAll(); saveRulesLocally(); } }, '\u00d7')));
+  }
+}
+
+function renderStatement() {
+  const box = $('#statementBox');
+  const rows = S.docs.flatMap(d => d.rows || []);
+  box.hidden = !rows.length;
+  if (!rows.length) return;
+  const out = rows.filter(r => r.direction !== 'in').length, inn = rows.filter(r => r.direction === 'in').length;
+  const hidden = rows.filter(r => r.hide).length;
+  $('#statementHint').textContent = 'Found ' + plural(rows.length, 'payment line') + ' on statements (' + out + ' out, ' + inn + ' in). ' + (hidden ? plural(hidden, 'description') + ' will be blacked out; dates and amounts stay readable.' : 'All descriptions stay readable.');
+  const row = $('#statementRule');
+  row.textContent = '';
+  for (const [v, label] of [['none', 'Hide none'], ['spending', 'Hide spending'], ['all', 'Hide all']]) {
+    row.append(h('button', { type: 'button', role: 'radio', class: 'seg', 'aria-checked': String(S.rules.statement === v), onclick: () => { S.rules.statement = v; for (const d of S.docs) d.picks = {}; recomputeAll(); saveRulesLocally(); } }, label));
+  }
+}
+
+function renderKinds() {
+  const list = $('#kindList');
+  if (list.children.length) {
+    $$('input', list).forEach(i => { i.checked = !!S.rules.kinds[i.value]; });
+  } else {
+    for (const k of NU.KINDS) {
+      if (k.id === 'word' || k.id === 'covered' || k.id === 'txn') continue;
+      list.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k.id, checked: !!S.rules.kinds[k.id], onchange: ev => { S.rules.kinds[k.id] = ev.target.checked; recomputeAll(); saveRulesLocally(); } }), k.label));
+    }
+  }
+  const keep = $('#keepInput');
+  if (document.activeElement !== keep) keep.value = S.rules.keep.join('\n');
+}
+
+/* --- The list of finds --- */
+function renderFindList() {
+  const box = $('#findList');
+  const d = curDoc();
+  const openGroups = new Set($$('details.fgroup[open]', box).map(x => x.dataset.kind));
+  const firstRender = !box.dataset.rendered;
+  box.textContent = '';
+  box.dataset.rendered = '1';
+  if (!d || d.state !== 'ready') return;
+  const boxes = allBoxes(d);
+  if (!d.finds.length && !boxes.length) {
+    box.append(h('p', { class: 'fempty' }, d.kind === 'pdf' || d.kind === 'docx' ? 'Nothing found to take out for this purpose. Add words above, or draw a box over anything.' : 'Drag over the picture to cover anything you want gone.'));
+    return;
+  }
+  const groups = new Map();
+  for (const f of d.finds) { if (!groups.has(f.kind)) groups.set(f.kind, []); groups.get(f.kind).push(f); }
+  const kinds = [...groups.keys()].sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b));
+  for (const k of kinds) {
+    const items = groups.get(k);
+    const on = items.filter(f => !d.off.has(f.key)).length;
+    const gcheck = h('input', { type: 'checkbox', class: 'gcheck', 'aria-label': 'Take out every ' + kindShort(k).toLowerCase(), onclick: ev => ev.stopPropagation(), onchange: ev => {
+      for (const f of items) { if (ev.target.checked) d.off.delete(f.key); else d.off.add(f.key); }
+      S.sealed = null; afterMarksChanged();
+    } });
+    gcheck.checked = on === items.length;
+    gcheck.indeterminate = on > 0 && on < items.length;
+    const det = h('details', { class: 'fgroup', dataset: { kind: k } }, h('summary', null, gcheck, kindShort(k), h('span', { class: 'count' }, on === items.length ? String(items.length) : on + ' of ' + items.length)));
+    if (openGroups.has(k) || (firstRender && kinds.length <= 4) || (firstRender && k === 'covered')) det.open = true;
+    for (const f of items.slice(0, 300)) {
+      const id = 'f-' + d.id + '-' + f.key.replace(/[^\w-]/g, '_');
+      const where = d.kind === 'pdf' ? 'page ' + (f.page + 1) : (f.partLabel && f.partLabel !== 'Body' ? f.partLabel.toLowerCase() : (d.kind === 'xlsx' ? f.where || '' : ''));
+      det.append(h('div', { class: 'fitem' },
+        h('input', { type: 'checkbox', id, checked: !d.off.has(f.key), onchange: () => toggleFind(d, f.key) }),
+        h('label', { class: 'ft', for: id }, f.text.length > 90 ? f.text.slice(0, 88) + '...' : f.text, f.row && f.amount != null ? h('span', { class: 'ctx' }, '  ' + f.date + ', ' + f.amount.toFixed(2)) : null),
+        h('span', { class: 'fw' }, where ? h('button', { type: 'button', class: 'goto', onclick: () => gotoFind(d, f) }, where) : null, where ? ' \u00b7 ' : '', f.why)));
+    }
+    if (items.length > 300) det.append(h('p', { class: 'hint' }, 'and ' + (items.length - 300) + ' more of the same kind.'));
+    box.append(det);
+  }
+  if (boxes.length) {
+    const det = h('details', { class: 'fgroup', open: true, dataset: { kind: 'boxes' } }, h('summary', null, 'Boxes', h('span', { class: 'count' }, String(boxes.length))));
+    for (const b of boxes) {
+      det.append(h('div', { class: 'fitem' }, h('span'), h('span', { class: 'ft' }, b.source === 'marked' ? 'Marked for redaction elsewhere' : (b.source === 'template' ? 'Same place on every page' : 'A box you drew')),
+        h('span', { class: 'fw' }, d.kind === 'pdf' ? h('button', { type: 'button', class: 'goto', onclick: () => { S.page = b.page; S.sel = b.id; renderPage(); } }, 'page ' + (b.page + 1)) : null, d.kind === 'pdf' ? ' \u00b7 ' : '', h('button', { type: 'button', class: 'goto', onclick: () => deleteBox(d, b) }, 'remove'))));
+    }
+    box.append(det);
+  }
+}
+
+function gotoFind(d, f) {
+  if (d.kind === 'pdf' && f.page !== S.page) { S.page = f.page; renderPage().then(() => flash(f.key)); }
+  else flash(f.key);
+}
+
+function flash(key) {
+  const els = $$('[data-key="' + CSS.escape(key) + '"]');
+  els.forEach(el => { el.classList.add('focus'); setTimeout(() => el.classList.remove('focus'), 1400); });
+  if (els[0] && els[0].scrollIntoView) els[0].scrollIntoView({ block: 'center', behavior: REDUCED() ? 'auto' : 'smooth' });
+}
+
+function deleteBox(d, b) {
+  if (b.source === 'template') S.rules.templates.splice(b.tpl, 1);
+  else d.boxes = d.boxes.filter(x => x.id !== b.id);
+  S.sel = null; S.sealed = null;
+  computeFinds(d);
+  for (const o of S.docs) if (o !== d) computeFinds(o);
+  afterMarksChanged();
+  $('#boxTools').hidden = true;
+}
+
+/* --- Hidden extras --- */
+function renderExtras() {
+  const box = $('#extras');
+  box.textContent = '';
+  const ready = S.docs.filter(d => d.state === 'ready');
+  if (!ready.length) { box.append(h('p', { class: 'fempty' }, 'Put in a file to see what it carries besides its pages.')); return; }
+  for (const d of ready) {
+    const items = d.inventory || [];
+    const sec = h('div', { class: 'xfile' }, h('h3', null, d.name, h('span', { class: 'sub' }, items.length ? plural(items.length, 'thing') + ' besides the words' : 'nothing besides the words')));
+    const ul = h('ul', { class: 'xlist' });
+    if (!items.length) ul.append(h('li', { class: 'xnone' }, d.kind === 'pdf' ? 'No comments, attachments, properties, hidden words or earlier versions.' : 'Nothing hidden found.'));
+    for (const it of items) {
+      const key = EXTRA_KEY[it.id];
+      const always = ALWAYS[it.id];
+      const id = 'x-' + d.id + '-' + it.id;
+      let control;
+      if (key && always == null) {
+        control = h('input', { type: 'checkbox', id, checked: extraOn(it.id), 'aria-label': 'Take out: ' + it.label, onchange: ev => {
+          S.rules.extras[key] = key === 'forms' ? (ev.target.checked ? 'flatten' : 'keep') : ev.target.checked;
+          if (key === 'changes' || key === 'hidden' || key === 'comments') recomputeAll(); else renderAll();
+          saveRulesLocally();
+        } });
+      } else control = h('span', { 'aria-hidden': 'true' });
+      const note = always != null ? always : (key ? '' : 'Left as it is.');
+      ul.append(h('li', { class: 'xitem' }, control,
+        h('label', { class: 'xl', for: key && always == null ? id : null }, it.label),
+        h('span', { class: 'risk ' + it.risk }, it.risk === 'high' ? 'risky' : (it.risk === 'medium' ? 'worth a look' : 'minor')),
+        h('span', { class: 'xd' }, it.detail + (note ? ' ' + note : '')),
+        it.samples && it.samples.length ? h('span', { class: 'xs' }, ...it.samples.map(s => h('span', null, String(s).length > 120 ? String(s).slice(0, 118) + '...' : String(s)))) : null));
+    }
+    sec.append(ul);
+    box.append(sec);
+  }
+}
+
+/* --- Totals and the contents margin --- */
+function totals() {
+  const ready = S.docs.filter(d => d.state === 'ready');
+  let marks = 0, extras = 0, risky = 0, pagesRebuilt = 0;
+  for (const d of ready) {
+    const c = docCounts(d);
+    marks += c.total;
+    extras += c.extras;
+    risky += (d.inventory || []).filter(i => i.risk === 'high').length;
+    if (d.kind === 'pdf') pagePlan(d).forEach((p, i) => { if (p.rects.length || S.rules.extras.flattenAll || (S.rules.extras.rebuildHidden && d.pages[i] && d.pages[i].groups.some(g => g.cls !== 'covered'))) pagesRebuilt++; });
+  }
+  return { ready, marks, extras, risky, pagesRebuilt };
+}
+
+function renderSealSummary() {
+  const t = totals();
+  const btn = $('#sealBtn');
+  btn.disabled = !t.ready.length || S.busy;
+  btn.textContent = S.busy ? 'Sealing...' : (t.ready.length ? 'Seal ' + plural(t.ready.length, 'file') : 'Seal the files');
+  $('#sealSum').textContent = t.ready.length ? plural(t.marks, 'thing') + ' to take out and ' + plural(t.extras, 'hidden extra') + ' to remove. ' + (t.pagesRebuilt ? plural(t.pagesRebuilt, 'PDF page') + ' will be rebuilt; the rest are kept exactly.' : '') : 'Put in a file first.';
+  if (!S.sealed) { const r = $('#results'); if (r.dataset.state === 'done') { r.textContent = ''; r.dataset.state = ''; r.append(h('p', { class: 'hint' }, 'You changed something since sealing. Seal again to get files that match.')); } }
+  const row = $('#dpiRow');
+  if (!row.children.length || row.dataset.dpi !== String(S.rules.quality.dpi)) {
+    row.textContent = '';
+    for (const [v, label] of [[150, 'Screen'], [200, 'Standard'], [300, 'Print']]) {
+      row.append(h('button', { type: 'button', role: 'radio', class: 'seg', 'aria-checked': String(S.rules.quality.dpi === v), onclick: () => { S.rules.quality.dpi = v; S.sealed = null; renderSealSummary(); saveRulesLocally(); } }, label));
+    }
+    row.dataset.dpi = String(S.rules.quality.dpi);
+  }
+  $('#dpiHint').textContent = { 150: 'Fine for reading on screen; smallest files.', 200: 'Sharp on screen and fine printed. Recommended.', 300: 'For printing or small print; larger files.' }[S.rules.quality.dpi] || '';
+  $('#optLabels').checked = !!S.rules.style.label;
+  $('#optWhite').checked = S.rules.style.fill === 'white';
+  $('#optFlattenAll').checked = !!S.rules.extras.flattenAll;
+  $('#optPng').checked = S.rules.quality.format === 'png';
+}
+
+function renderStatus() {
+  const t = totals();
+  const set = (k, v, warn) => { const el = $('[data-status="' + k + '"]'); if (el) { el.textContent = v; el.classList.toggle('warn', !!warn); } };
+  const p = NU.PURPOSE_BY_ID[S.rules.purpose];
+  set('sending', S.docs.length ? plural(S.docs.length, 'file') + ', ' + (p ? p.short.toLowerCase() : '') : 'no files yet');
+  set('saying', t.ready.length ? plural(t.marks, 'thing') + ' to take out' : '');
+  set('hiding', t.ready.length ? plural(t.extras, 'extra') + (t.risky ? ', ' + t.risky + ' risky' : '') : '', t.risky > 0);
+  set('sealing', S.sealed ? (S.sealed.left ? S.sealed.left + ' still readable' : 'sealed, nothing left') : 'not sealed yet', S.sealed && S.sealed.left);
+  const leaks = S.checks.reduce((s, c) => s + (c.leaks || 0), 0);
+  set('checking', S.checks.length ? plural(S.checks.length, 'file') + ', ' + (leaks ? plural(leaks, 'leak') : 'clean') : '', leaks > 0);
+}
+
+let saveTimer = null;
+function saveRulesLocally() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => store('rules', JSON.parse(NU.rulesToJson(S.rules))), 300);
+}
