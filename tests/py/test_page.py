@@ -91,7 +91,7 @@ class PageText(unittest.TestCase):
         self.assertEqual(page['text'], 'total: (12')
         page = G.build_page_text([item('Mem', 40, 700, 10, 15), item('bership', 55, 700, 10, 35)])
         self.assertEqual(page['text'], 'Membership', 'a word split in two pieces stays whole')
-        page = G.build_page_text([item('far', 40, 700, 10, 15), item('Over', 50, 700, 10, 20)])
+        page = G.build_page_text([item('far', 40, 700, 10, 15), item('Over', 48, 700, 10, 20)])
         self.assertEqual(page['text'], 'farOver', 'too much overlap is not a word boundary')
 
     def test_page_lists_and_templates(self):

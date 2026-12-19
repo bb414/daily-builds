@@ -284,7 +284,7 @@ def xlsx_inventory(entries):
         for a, b in sh['hiddenCols']:
             cols += b - a + 1
         hidden_cells += ['%s!%s: %s' % (sh['name'], c['ref'], c['text']) for c in sh['cells'] if c['hidden'] and c['text']]
-    if js.truthy(rows) or js.truthy(cols):
+    if (js.truthy(rows) or js.truthy(cols)) and hidden_cells:
         detail = ((plural0(rows, 'row') if js.truthy(rows) else '') + (' and ' if js.truthy(rows) and js.truthy(cols) else '')
                   + (plural0(cols, 'column') if js.truthy(cols) else '') + ' hidden, holding ' + plural0(len(hidden_cells), 'filled cell') + '. Anyone can unhide them.')
         add('hiddencells', 'Hidden rows and columns', detail, 'high' if hidden_cells else 'low', hidden_cells, len(hidden_cells))

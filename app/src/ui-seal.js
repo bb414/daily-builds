@@ -212,13 +212,16 @@ async function sealImage(d) {
 async function proveFile(d, res) {
   let text = '';
   let leftovers = [];
+  const pageTexts = [];
   if (d.kind === 'pdf') {
     const doc = await openPdfJs(res.bytes);
     const pages = [];
     for (let i = 0; i < doc.numPages; i++) {
       const pg = await doc.getPage(i + 1);
       const tc = await pg.getTextContent();
-      text += NU.buildPageText(tc.items).text + '\n';
+      const pt = NU.buildPageText(tc.items).text;
+      pageTexts.push(pt);
+      text += pt + '\n';
       try { for (const a of (await pg.getAnnotations()) || []) if (a.url) text += '\n' + a.url; } catch (e) { /* none */ }
       pages.push(pg);
     }
@@ -237,6 +240,8 @@ async function proveFile(d, res) {
     leftovers = NU.xlsxInventory(back).items.filter(i => i.risk === 'high');
   }
   const proof = NU.proveGone(res.removed || [], text);
+  // Say which page anything found again is on.
+  for (const l of proof.left) l.pages = pageTexts.map((t, i) => NU.proveGone([l], t).left.length ? i + 1 : 0).filter(Boolean);
   return { proof, leftovers };
 }
 
@@ -337,7 +342,7 @@ function showResults(results) {
     }
     const leftHere = r.proof ? r.proof.left : [];
     const stamp = h('span', { class: 'stamp thump' + (leftHere.length ? ' bad' : '') }, leftHere.length ? 'STILL READABLE' : 'NOTHING UNDERNEATH');
-    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"').join(', ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
+    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"' + (x.pages && x.pages.length ? ' on page ' + x.pages.join(', ') : '')).join('; ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
     const actions = h('div', { class: 'actions' },
       h('button', { type: 'button', class: leftHere.length ? 'dl ghost' : 'dl', onclick: () => { download(r.bytes, r.name, mimeFor(d)); toast('Saved ' + r.name + (leftHere.length ? ', with details still readable' : '')); } }, (leftHere.length ? 'Save anyway: ' : 'Save ') + r.name));
     box.append(h('div', { class: 'res' }, pic, h('div', null,
@@ -401,13 +406,16 @@ function mimeFor(d) {
 }
 
 async function saveZip() {
-  const ok = S.sealed.results.filter(r => !r.error);
+  // Copies with details still readable stay out of the zip; they can be saved one by one.
+  const all = S.sealed.results.filter(r => !r.error);
+  const ok = all.filter(r => !(r.proof && r.proof.left.length));
+  if (!ok.length) { toast('Every copy still has something readable. Fix them and seal again first.'); return; }
   const used = new Set();
   const entries = ok.map(r => { let n = r.name; let k = 2; while (used.has(n)) n = r.name.replace(/(\.[^.]+)$/, ' ' + (k++) + '$1'); used.add(n); return { name: n, data: r.bytes, store: true }; });
   entries.push({ name: 'redaction record.csv', data: NU.utf8(NU.redactionLog(logRows(), !!$('#optLogText').checked)) });
   const z = await NU.zip(entries);
   download(z, 'sealed copies.zip', 'application/zip');
-  toast('Saved sealed copies.zip with ' + plural(ok.length, 'file') + ' and the record');
+  toast('Saved sealed copies.zip with ' + plural(ok.length, 'file') + ' and the record' + (all.length > ok.length ? '; left out ' + plural(all.length - ok.length, 'copy', 'copies') + ' with details still readable' : ''));
 }
 
 function saveLog() {

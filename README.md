@@ -90,7 +90,7 @@ python -m unittest discover -s tests/py -t .
 python -m unittest tests.ui.test_app
 ```
 
-The JavaScript tests run the app's own model (cut out of `app/index.html`) in Node. The Python tests include an agreement test that runs the app's model and the Python companion on the same 600-odd inputs (texts, statements, inventories, rules, the sample Word file and workbook) and checks they give identical results, down to the bytes of every Word and Excel part. The browser tests drive the real page in headless Chromium: sealing and downloading every sample, opening a locked file, rescuing a damaged one, drawing a box on every page, working inside a frame and at phone width, with no console errors and no network requests.
+The JavaScript tests run the app's own model (cut out of `app/index.html`) in Node. The Python tests include an agreement test that runs the app's model and the Python companion on the same 700-odd inputs (texts, statements, inventories, rules, the sample Word file and workbook) and checks they give identical results, down to the bytes of every Word and Excel part. The browser tests drive the real page in headless Chromium: sealing and downloading every sample, opening a locked file, rescuing a damaged one, drawing a box on every page, working inside a frame and at phone width, with no console errors and no network requests.
 
 `tools/make_samples.py` makes the sample files (seeded, so they are the same every time) and `tools/take_screenshots.py` takes the pictures below.
 
@@ -115,9 +115,9 @@ The JavaScript tests run the app's own model (cut out of `app/index.html`) in No
 | Part | Language | Roughly |
 |---|---|---|
 | Browser app: finders, page text, statements, ink checks, rescue, Word and Excel handling, rules, records (`app/src/model-*.js`) | JavaScript | 2,300 lines |
-| Browser app: interface, reading PDFs with pdf.js, sealing with pdf-lib, checking (`app/src/ui-*.js`, `style.css`, `template.html`) | JavaScript, CSS, HTML | 2,500 lines |
-| Python companion (`underneath/`): the same model, reading PDFs with pdfium, sealing with pypdf, folders, reports, earlier versions, watching a folder | Python | 5,200 lines |
-| Tests (`tests/`) | JavaScript and Python | 2,700 lines |
+| Browser app: interface, reading PDFs with pdf.js, sealing with pdf-lib, checking (`app/src/ui-*.js`, `style.css`, `template.html`) | JavaScript, CSS, HTML | 2,550 lines |
+| Python companion (`underneath/`): the same model, reading PDFs with pdfium, sealing with pypdf, folders, reports, earlier versions, watching a folder | Python | 5,300 lines |
+| Tests (`tests/`) | JavaScript and Python | 3,000 lines, plus the agreement fixtures |
 | Sample maker, app builder, screenshots (`tools/`) | Python | 900 lines |
 
 The browser app is the one anyone can use. The companion is for jobs that come round every month: a folder of statements sealed in one go with saved choices, a check that fails a script when something leaks, an HTML report, every earlier version saved as its own file and a folder that seals what you drop in it.

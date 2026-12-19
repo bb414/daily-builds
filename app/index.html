@@ -397,15 +397,18 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
   .lede .xray { order: 3; }
   .lede-foot { order: 2; margin: 0 0 22px; }
   .glow { text-shadow: none; }
-  .fitem { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+  .fitem { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
+  .fitem .ft { display: block; padding: 12px 0; }
+  .fitem .fw { padding-bottom: 8px; }
+  .fgroup > summary { min-height: 48px; }
   .fitem button.goto { padding: 12px 6px; margin: -12px 0; }
   .check { min-height: 44px; align-items: center; }
   .file-x { width: 44px; height: 44px; top: -12px; right: -12px; }
   .doc-tab { min-height: 44px; }
-  .contents a { padding-top: 12px; padding-bottom: 12px; }
+  .contents a { padding-top: 13px; padding-bottom: 13px; }
   .contents a::before { top: 15px; }
   .awkward-line .linkish { display: inline-block; padding: 11px 0; }
-  .fgroup .gcheck, .fitem input, .xitem input { width: 24px; height: 24px; }
+  .fgroup .gcheck, .fitem input, .xitem input { width: 28px; height: 28px; }
 }
 @media (max-width: 420px) {
   .viewer-bar { gap: 6px; }
@@ -1329,7 +1332,7 @@ function buildPageText(items, opts) {
         // Two pieces of text that touch, or overlap a little, where the
         // second starts a new word ("Our member" + "Tomasz"): a space was
         // meant, even though the writing program measured the gap wrongly.
-        const touching = gap > -p.size * 0.4 && /[a-z0-9.,:;)]/.test(lastCh || '') && /^[A-Z0-9(]/.test(p.str);
+        const touching = gap > -p.size * 0.6 && /[a-z0-9.,:;)]/.test(lastCh || '') && /^[A-Z0-9(]/.test(p.str);
         if ((gap > p.size * 0.12 || touching) && lastCh !== ' ' && p.str[0] !== ' ') {
           // A wide gap is a column break: keep it visible as a run of spaces.
           const n = gap > p.size * 2.5 ? 3 : 1;
@@ -1852,7 +1855,7 @@ const KIND_PHRASE = Object.assign(Object.create(null), {
 const KEEP_SENTENCE = Object.assign(Object.create(null), {
   landlord: 'My name, address, the dates and the amounts are as they were.',
   official: 'Everything else, including my name, is as it was.',
-  public: 'Names, addresses and contact details are covered as well.',
+  public: 'Anything else that could identify someone is covered too.',
   anonymise: 'People, places and dates have been replaced with blocks.'
 });
 
@@ -2721,7 +2724,7 @@ function xlsxInventory(entries) {
     rows += sh.hiddenRows.size; cols += sh.hiddenCols.reduce((s, [a, b]) => s + (b - a + 1), 0);
     for (const c of sh.cells) if (c.hidden && c.text) hiddenCells.push(sh.name + '!' + c.ref + ': ' + c.text);
   }
-  if (rows || cols) add('hiddencells', 'Hidden rows and columns', (rows ? plural0(rows, 'row') : '') + (rows && cols ? ' and ' : '') + (cols ? plural0(cols, 'column') : '') + ' hidden, holding ' + plural0(hiddenCells.length, 'filled cell') + '. Anyone can unhide them.', hiddenCells.length ? 'high' : 'low', hiddenCells, hiddenCells.length);
+  if ((rows || cols) && hiddenCells.length) add('hiddencells', 'Hidden rows and columns', (rows ? plural0(rows, 'row') : '') + (rows && cols ? ' and ' : '') + (cols ? plural0(cols, 'column') : '') + ' hidden, holding ' + plural0(hiddenCells.length, 'filled cell') + '. Anyone can unhide them.', hiddenCells.length ? 'high' : 'low', hiddenCells, hiddenCells.length);
   const notes = [], authors = new Set();
   for (const e of entries) {
     if (/^xl\/comments\d*\.xml$/.test(e.name)) {
@@ -3879,7 +3882,8 @@ function renderExtras() {
           saveRulesLocally();
         } });
       } else control = h('span', { 'aria-hidden': 'true' });
-      const note = it._note || (always != null ? always : (key ? '' : 'Left as it is.'));
+      const many = S.docs.filter(x => x.state === 'ready').length > 1;
+      const note = it._note || (always != null ? always : (key ? (many ? 'This choice applies to every file.' : '') : 'Left as it is.'));
       ul.append(h('li', { class: 'xitem' }, control,
         h('label', { class: 'xl', for: key && always == null && !sharedWith ? id : null }, it.label),
         h('span', { class: 'risk ' + it.risk }, it.risk === 'high' ? 'risky' : (it.risk === 'medium' ? 'worth a look' : 'minor')),
@@ -3910,7 +3914,7 @@ function renderSealSummary() {
   const btn = $('#sealBtn');
   btn.disabled = !t.ready.length || S.busy;
   btn.textContent = S.busy ? 'Sealing...' : (t.ready.length ? 'Seal ' + plural(t.ready.length, 'file') : 'Seal the files');
-  $('#sealSum').textContent = t.ready.length ? plural(t.marks, 'thing') + ' to take out and ' + plural(t.extras, 'hidden extra') + ' to remove. ' + (t.pagesRebuilt ? plural(t.pagesRebuilt, 'PDF page') + ' will be rebuilt; the rest are kept exactly.' : '') : 'Put in a file first.';
+  $('#sealSum').textContent = t.ready.length && !t.marks && !t.extras ? 'Nothing to take out yet. Sealing still makes clean copies, but there is nothing to remove.' : t.ready.length ? plural(t.marks, 'thing') + ' to take out and ' + plural(t.extras, 'hidden extra') + ' to remove. ' + (t.pagesRebuilt ? plural(t.pagesRebuilt, 'PDF page') + ' will be rebuilt; the rest are kept exactly.' : '') : 'Put in a file first.';
   if (!S.sealed) { const r = $('#results'); if (r.dataset.state === 'done') { r.textContent = ''; r.dataset.state = ''; r.append(h('p', { class: 'hint' }, 'You changed something since sealing. Seal again to get files that match.')); } }
   const row = $('#dpiRow');
   if (!row.children.length || row.dataset.dpi !== String(S.rules.quality.dpi)) {
@@ -4159,13 +4163,16 @@ async function sealImage(d) {
 async function proveFile(d, res) {
   let text = '';
   let leftovers = [];
+  const pageTexts = [];
   if (d.kind === 'pdf') {
     const doc = await openPdfJs(res.bytes);
     const pages = [];
     for (let i = 0; i < doc.numPages; i++) {
       const pg = await doc.getPage(i + 1);
       const tc = await pg.getTextContent();
-      text += NU.buildPageText(tc.items).text + '\n';
+      const pt = NU.buildPageText(tc.items).text;
+      pageTexts.push(pt);
+      text += pt + '\n';
       try { for (const a of (await pg.getAnnotations()) || []) if (a.url) text += '\n' + a.url; } catch (e) { /* none */ }
       pages.push(pg);
     }
@@ -4184,6 +4191,8 @@ async function proveFile(d, res) {
     leftovers = NU.xlsxInventory(back).items.filter(i => i.risk === 'high');
   }
   const proof = NU.proveGone(res.removed || [], text);
+  // Say which page anything found again is on.
+  for (const l of proof.left) l.pages = pageTexts.map((t, i) => NU.proveGone([l], t).left.length ? i + 1 : 0).filter(Boolean);
   return { proof, leftovers };
 }
 
@@ -4284,7 +4293,7 @@ function showResults(results) {
     }
     const leftHere = r.proof ? r.proof.left : [];
     const stamp = h('span', { class: 'stamp thump' + (leftHere.length ? ' bad' : '') }, leftHere.length ? 'STILL READABLE' : 'NOTHING UNDERNEATH');
-    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"').join(', ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
+    const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"' + (x.pages && x.pages.length ? ' on page ' + x.pages.join(', ') : '')).join('; ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
     const actions = h('div', { class: 'actions' },
       h('button', { type: 'button', class: leftHere.length ? 'dl ghost' : 'dl', onclick: () => { download(r.bytes, r.name, mimeFor(d)); toast('Saved ' + r.name + (leftHere.length ? ', with details still readable' : '')); } }, (leftHere.length ? 'Save anyway: ' : 'Save ') + r.name));
     box.append(h('div', { class: 'res' }, pic, h('div', null,
@@ -4348,13 +4357,16 @@ function mimeFor(d) {
 }
 
 async function saveZip() {
-  const ok = S.sealed.results.filter(r => !r.error);
+  // Copies with details still readable stay out of the zip; they can be saved one by one.
+  const all = S.sealed.results.filter(r => !r.error);
+  const ok = all.filter(r => !(r.proof && r.proof.left.length));
+  if (!ok.length) { toast('Every copy still has something readable. Fix them and seal again first.'); return; }
   const used = new Set();
   const entries = ok.map(r => { let n = r.name; let k = 2; while (used.has(n)) n = r.name.replace(/(\.[^.]+)$/, ' ' + (k++) + '$1'); used.add(n); return { name: n, data: r.bytes, store: true }; });
   entries.push({ name: 'redaction record.csv', data: NU.utf8(NU.redactionLog(logRows(), !!$('#optLogText').checked)) });
   const z = await NU.zip(entries);
   download(z, 'sealed copies.zip', 'application/zip');
-  toast('Saved sealed copies.zip with ' + plural(ok.length, 'file') + ' and the record');
+  toast('Saved sealed copies.zip with ' + plural(ok.length, 'file') + ' and the record' + (all.length > ok.length ? '; left out ' + plural(all.length - ok.length, 'copy', 'copies') + ' with details still readable' : ''));
 }
 
 function saveLog() {
@@ -4609,6 +4621,8 @@ async function addFiles(list, opts) {
   if (!opts.sample && S.docs.length && S.docs.every(d => d.sample)) {
     // Your own files replace the samples, and bring back your saved choices.
     S.docs = [];
+    // The sample's check result makes way too.
+    if (S.checks.some(c => c.sample)) { S.checks = S.checks.filter(c => !c.sample); renderChecks(); }
     const saved = store('rules');
     S.rules = saved ? NU.parseRules(saved).rules : NU.DEFAULT_RULES();
     if (saved) toast('Using the words and choices you saved last time');
@@ -4636,7 +4650,7 @@ async function addFiles(list, opts) {
   if (!opts.sample) {
     const bad = added.filter(d => d.state === 'failed').length;
     const marks = added.reduce((n, d) => n + (d.state === 'ready' ? docCounts(d).total : 0), 0);
-    toast(plural(added.length - bad, 'file') + ' read' + (bad ? ', ' + bad + ' could not be' : '') + '. ' + (marks ? plural(marks, 'thing') + ' to take out, highlighted below.' : 'Nothing found to take out yet: add words, or draw boxes.'));
+    toast(plural(added.length - bad, 'file') + ' read' + (bad ? ', ' + bad + ' could not be' : '') + '. ' + (marks ? plural(marks, 'thing') + ' to take out, highlighted below.' : 'Nothing found to take out yet: add words to take out, or draw boxes on pages and pictures.'));
   }
 }
 

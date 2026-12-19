@@ -505,7 +505,8 @@ function renderExtras() {
           saveRulesLocally();
         } });
       } else control = h('span', { 'aria-hidden': 'true' });
-      const note = it._note || (always != null ? always : (key ? '' : 'Left as it is.'));
+      const many = S.docs.filter(x => x.state === 'ready').length > 1;
+      const note = it._note || (always != null ? always : (key ? (many ? 'This choice applies to every file.' : '') : 'Left as it is.'));
       ul.append(h('li', { class: 'xitem' }, control,
         h('label', { class: 'xl', for: key && always == null && !sharedWith ? id : null }, it.label),
         h('span', { class: 'risk ' + it.risk }, it.risk === 'high' ? 'risky' : (it.risk === 'medium' ? 'worth a look' : 'minor')),
@@ -536,7 +537,7 @@ function renderSealSummary() {
   const btn = $('#sealBtn');
   btn.disabled = !t.ready.length || S.busy;
   btn.textContent = S.busy ? 'Sealing...' : (t.ready.length ? 'Seal ' + plural(t.ready.length, 'file') : 'Seal the files');
-  $('#sealSum').textContent = t.ready.length ? plural(t.marks, 'thing') + ' to take out and ' + plural(t.extras, 'hidden extra') + ' to remove. ' + (t.pagesRebuilt ? plural(t.pagesRebuilt, 'PDF page') + ' will be rebuilt; the rest are kept exactly.' : '') : 'Put in a file first.';
+  $('#sealSum').textContent = t.ready.length && !t.marks && !t.extras ? 'Nothing to take out yet. Sealing still makes clean copies, but there is nothing to remove.' : t.ready.length ? plural(t.marks, 'thing') + ' to take out and ' + plural(t.extras, 'hidden extra') + ' to remove. ' + (t.pagesRebuilt ? plural(t.pagesRebuilt, 'PDF page') + ' will be rebuilt; the rest are kept exactly.' : '') : 'Put in a file first.';
   if (!S.sealed) { const r = $('#results'); if (r.dataset.state === 'done') { r.textContent = ''; r.dataset.state = ''; r.append(h('p', { class: 'hint' }, 'You changed something since sealing. Seal again to get files that match.')); } }
   const row = $('#dpiRow');
   if (!row.children.length || row.dataset.dpi !== String(S.rules.quality.dpi)) {

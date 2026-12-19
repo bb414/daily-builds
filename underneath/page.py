@@ -84,7 +84,7 @@ def build_page_text(items, opts=None, units=False):
                 # Two pieces of text that touch, or overlap a little, where the
                 # second starts a new word ("Our member" + "Tomasz"): a space was
                 # meant, even though the writing program measured the gap wrongly.
-                touching = gap > -p['size'] * 0.4 and last in 'abcdefghijklmnopqrstuvwxyz0123456789.,:;)' and last != '' and (
+                touching = gap > -p['size'] * 0.6 and last in 'abcdefghijklmnopqrstuvwxyz0123456789.,:;)' and last != '' and (
                     'A' <= p['str'][0] <= 'Z' or p['str'][0] in '0123456789(')
                 if (gap > p['size'] * 0.12 or touching) and last != ' ' and p['str'][0] != ' ':
                     # A wide gap is a column break: keep it visible as a run of spaces.

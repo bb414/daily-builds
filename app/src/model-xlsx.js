@@ -172,7 +172,7 @@ function xlsxInventory(entries) {
     rows += sh.hiddenRows.size; cols += sh.hiddenCols.reduce((s, [a, b]) => s + (b - a + 1), 0);
     for (const c of sh.cells) if (c.hidden && c.text) hiddenCells.push(sh.name + '!' + c.ref + ': ' + c.text);
   }
-  if (rows || cols) add('hiddencells', 'Hidden rows and columns', (rows ? plural0(rows, 'row') : '') + (rows && cols ? ' and ' : '') + (cols ? plural0(cols, 'column') : '') + ' hidden, holding ' + plural0(hiddenCells.length, 'filled cell') + '. Anyone can unhide them.', hiddenCells.length ? 'high' : 'low', hiddenCells, hiddenCells.length);
+  if ((rows || cols) && hiddenCells.length) add('hiddencells', 'Hidden rows and columns', (rows ? plural0(rows, 'row') : '') + (rows && cols ? ' and ' : '') + (cols ? plural0(cols, 'column') : '') + ' hidden, holding ' + plural0(hiddenCells.length, 'filled cell') + '. Anyone can unhide them.', hiddenCells.length ? 'high' : 'low', hiddenCells, hiddenCells.length);
   const notes = [], authors = new Set();
   for (const e of entries) {
     if (/^xl\/comments\d*\.xml$/.test(e.name)) {

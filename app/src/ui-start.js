@@ -18,6 +18,8 @@ async function addFiles(list, opts) {
   if (!opts.sample && S.docs.length && S.docs.every(d => d.sample)) {
     // Your own files replace the samples, and bring back your saved choices.
     S.docs = [];
+    // The sample's check result makes way too.
+    if (S.checks.some(c => c.sample)) { S.checks = S.checks.filter(c => !c.sample); renderChecks(); }
     const saved = store('rules');
     S.rules = saved ? NU.parseRules(saved).rules : NU.DEFAULT_RULES();
     if (saved) toast('Using the words and choices you saved last time');
@@ -45,7 +47,7 @@ async function addFiles(list, opts) {
   if (!opts.sample) {
     const bad = added.filter(d => d.state === 'failed').length;
     const marks = added.reduce((n, d) => n + (d.state === 'ready' ? docCounts(d).total : 0), 0);
-    toast(plural(added.length - bad, 'file') + ' read' + (bad ? ', ' + bad + ' could not be' : '') + '. ' + (marks ? plural(marks, 'thing') + ' to take out, highlighted below.' : 'Nothing found to take out yet: add words, or draw boxes.'));
+    toast(plural(added.length - bad, 'file') + ' read' + (bad ? ', ' + bad + ' could not be' : '') + '. ' + (marks ? plural(marks, 'thing') + ' to take out, highlighted below.' : 'Nothing found to take out yet: add words to take out, or draw boxes on pages and pictures.'));
   }
 }
 

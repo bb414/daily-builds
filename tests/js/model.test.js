@@ -152,6 +152,12 @@ test('page text: lines, spaces between items and character boxes', () => {
   assert.equal(two.length, 2, 'one box per line');
 });
 
+test('pieces of text that touch or overlap get a space before a new word', () => {
+  const it = (str, x, w) => ({ str, transform: [11, 0, 0, 11, x, 661], width: w, height: 11, fontName: 'f', hasEOL: false });
+  assert.equal(NU.buildPageText([it('Membership number', 60, 92), it('HHS-2026-0193', 147.2, 80)]).text, 'Membership number HHS-2026-0193');
+  assert.equal(NU.buildPageText([it('Mem', 40, 17), it('bership', 57, 40)]).text, 'Membership', 'a word split in two stays whole');
+});
+
 test('rotated and monospaced text', () => {
   const rot = { str: 'UP', transform: [0, 10, -10, 0, 50, 50], width: 12, height: 10, fontName: 'f', hasEOL: false };
   const page = NU.buildPageText([item('Flat', 40, 700), rot]);

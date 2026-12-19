@@ -383,15 +383,18 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
   .lede .xray { order: 3; }
   .lede-foot { order: 2; margin: 0 0 22px; }
   .glow { text-shadow: none; }
-  .fitem { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+  .fitem { min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; }
+  .fitem .ft { display: block; padding: 12px 0; }
+  .fitem .fw { padding-bottom: 8px; }
+  .fgroup > summary { min-height: 48px; }
   .fitem button.goto { padding: 12px 6px; margin: -12px 0; }
   .check { min-height: 44px; align-items: center; }
   .file-x { width: 44px; height: 44px; top: -12px; right: -12px; }
   .doc-tab { min-height: 44px; }
-  .contents a { padding-top: 12px; padding-bottom: 12px; }
+  .contents a { padding-top: 13px; padding-bottom: 13px; }
   .contents a::before { top: 15px; }
   .awkward-line .linkish { display: inline-block; padding: 11px 0; }
-  .fgroup .gcheck, .fitem input, .xitem input { width: 24px; height: 24px; }
+  .fgroup .gcheck, .fitem input, .xitem input { width: 28px; height: 28px; }
 }
 @media (max-width: 420px) {
   .viewer-bar { gap: 6px; }

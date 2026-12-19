@@ -79,7 +79,7 @@ const KIND_PHRASE = Object.assign(Object.create(null), {
 const KEEP_SENTENCE = Object.assign(Object.create(null), {
   landlord: 'My name, address, the dates and the amounts are as they were.',
   official: 'Everything else, including my name, is as it was.',
-  public: 'Names, addresses and contact details are covered as well.',
+  public: 'Anything else that could identify someone is covered too.',
   anonymise: 'People, places and dates have been replaced with blocks.'
 });
 

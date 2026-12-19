@@ -57,7 +57,7 @@ function buildPageText(items, opts) {
         // Two pieces of text that touch, or overlap a little, where the
         // second starts a new word ("Our member" + "Tomasz"): a space was
         // meant, even though the writing program measured the gap wrongly.
-        const touching = gap > -p.size * 0.4 && /[a-z0-9.,:;)]/.test(lastCh || '') && /^[A-Z0-9(]/.test(p.str);
+        const touching = gap > -p.size * 0.6 && /[a-z0-9.,:;)]/.test(lastCh || '') && /^[A-Z0-9(]/.test(p.str);
         if ((gap > p.size * 0.12 || touching) && lastCh !== ' ' && p.str[0] !== ' ') {
           // A wide gap is a column break: keep it visible as a run of spaces.
           const n = gap > p.size * 2.5 ? 3 : 1;
