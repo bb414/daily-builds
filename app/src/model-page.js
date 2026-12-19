@@ -283,6 +283,68 @@ function pdfVersionEnds(bytes) {
   return { ends: list, linearised: linear, versions: list.length };
 }
 
+/* Rescue a PDF that is cut short or has a broken table of contents: keep
+   every object that is complete, find the catalogue (or, failing that, the
+   pages) and write a fresh table of contents after them. Returns null when
+   nothing usable is left. */
+function rescuePdf(bytes) {
+  const s = latin1(bytes);
+  if (!/%PDF-/.test(s.slice(0, 1024))) return null;
+  const objs = new Map();
+  const re = /(\d+)\s+(\d+)\s+obj\b/g;
+  let m;
+  while ((m = re.exec(s))) {
+    const end = s.indexOf('endobj', m.index);
+    if (end < 0) break;
+    const next = s.slice(m.index + m[0].length, end);
+    if (/\b\d+\s+\d+\s+obj\b/.test(next)) continue;
+    if (/\bstream\b/.test(next) && !/\bendstream\b/.test(next)) continue;
+    objs.set(parseInt(m[1], 10), { offset: m.index, gen: parseInt(m[2], 10), body: next, end: end + 6 });
+  }
+  if (!objs.size) return null;
+  let root = null;
+  const pages = [];
+  for (const [n, o] of objs) {
+    if (/\/Type\s*\/Catalog\b/.test(o.body)) root = n;
+    if (/\/Type\s*\/Page\b(?!s)/.test(o.body)) pages.push(n);
+  }
+  if (!pages.length) return null;
+  const cut = Math.max(...[...objs.values()].map(o => o.end));
+  let extra = '';
+  let maxNum = Math.max(...objs.keys());
+  const offsets = new Map([...objs].map(([n, o]) => [n, o.offset]));
+  // Check the catalogue's page tree still exists; otherwise make a new one.
+  let rootOk = false;
+  if (root != null) {
+    const pm = /\/Pages\s+(\d+)\s+\d+\s+R/.exec(objs.get(root).body);
+    rootOk = !!(pm && objs.has(parseInt(pm[1], 10)));
+    if (rootOk) {
+      const tree = objs.get(parseInt(pm[1], 10)).body;
+      const kids = /\/Kids\s*\[([^\]]*)\]/.exec(tree);
+      if (kids && kids[1].match(/(\d+)\s+\d+\s+R/g).some(r => !objs.has(parseInt(r, 10)))) rootOk = false;
+    }
+  }
+  if (!rootOk) {
+    const pagesNum = ++maxNum, catNum = ++maxNum;
+    let pos = cut + 1;
+    const pagesObj = pagesNum + ' 0 obj\n<< /Type /Pages /Kids [' + pages.map(n => n + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>\nendobj\n';
+    offsets.set(pagesNum, pos); extra += pagesObj; pos += pagesObj.length;
+    const catObj = catNum + ' 0 obj\n<< /Type /Catalog /Pages ' + pagesNum + ' 0 R >>\nendobj\n';
+    offsets.set(catNum, pos); extra += catObj;
+    root = catNum;
+  }
+  const size = maxNum + 1;
+  let xref = 'xref\n0 ' + size + '\n0000000000 65535 f \n';
+  for (let n = 1; n < size; n++) xref += offsets.has(n) ? String(offsets.get(n)).padStart(10, '0') + ' 00000 n \n' : '0000000000 65535 f \n';
+  const head = '\n' + extra;
+  const xrefAt = cut + head.length;
+  const tail = head + xref + 'trailer\n<< /Size ' + size + ' /Root ' + root + ' 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF\n';
+  const out = new Uint8Array(cut + tail.length);
+  out.set(bytes.subarray(0, cut), 0);
+  for (let i = 0; i < tail.length; i++) out[cut + i] = tail.charCodeAt(i) & 0xff;
+  return { bytes: out, pages: pages.length, kept: objs.size, rebuiltTree: !rootOk };
+}
+
 function latin1(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));

@@ -23,7 +23,7 @@ def default_rules():
         'statement': 'spending', 'statementKeep': [],
         'templates': [],
         'style': {'fill': 'black', 'label': False},
-        'quality': {'dpi': 200, 'format': 'jpeg', 'jpegQuality': 0.9},
+        'quality': {'dpi': 200, 'format': 'jpeg', 'jpegQuality': 0.82},
         'extras': {'metadata': True, 'comments': True, 'changes': True, 'hidden': True, 'attachments': True, 'forms': 'flatten',
                    'links': False, 'bookmarks': True, 'scripts': True, 'layers': True, 'earlier': True, 'rebuildHidden': True,
                    'flattenAll': False},

@@ -44,6 +44,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
@@ -494,7 +495,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
     <div class="finds" id="finds">
       <div class="words-box">
         <label for="wordInput" class="words-label">Words to take out wherever they appear</label>
-        <p class="hint">Names, an address line, a company, a nickname. Names are also found as initials and surname on their own.</p>
+        <p class="hint">Names, an address line, a company, a nickname. A name is also found as initial and surname, or surname first.</p>
         <div class="chips" id="wordChips"></div>
         <form class="word-form" id="wordForm">
           <input type="text" id="wordInput" autocomplete="off" placeholder="e.g. Mira Okafor">
@@ -1516,6 +1517,68 @@ function pdfVersionEnds(bytes) {
   return { ends: list, linearised: linear, versions: list.length };
 }
 
+/* Rescue a PDF that is cut short or has a broken table of contents: keep
+   every object that is complete, find the catalogue (or, failing that, the
+   pages) and write a fresh table of contents after them. Returns null when
+   nothing usable is left. */
+function rescuePdf(bytes) {
+  const s = latin1(bytes);
+  if (!/%PDF-/.test(s.slice(0, 1024))) return null;
+  const objs = new Map();
+  const re = /(\d+)\s+(\d+)\s+obj\b/g;
+  let m;
+  while ((m = re.exec(s))) {
+    const end = s.indexOf('endobj', m.index);
+    if (end < 0) break;
+    const next = s.slice(m.index + m[0].length, end);
+    if (/\b\d+\s+\d+\s+obj\b/.test(next)) continue;
+    if (/\bstream\b/.test(next) && !/\bendstream\b/.test(next)) continue;
+    objs.set(parseInt(m[1], 10), { offset: m.index, gen: parseInt(m[2], 10), body: next, end: end + 6 });
+  }
+  if (!objs.size) return null;
+  let root = null;
+  const pages = [];
+  for (const [n, o] of objs) {
+    if (/\/Type\s*\/Catalog\b/.test(o.body)) root = n;
+    if (/\/Type\s*\/Page\b(?!s)/.test(o.body)) pages.push(n);
+  }
+  if (!pages.length) return null;
+  const cut = Math.max(...[...objs.values()].map(o => o.end));
+  let extra = '';
+  let maxNum = Math.max(...objs.keys());
+  const offsets = new Map([...objs].map(([n, o]) => [n, o.offset]));
+  // Check the catalogue's page tree still exists; otherwise make a new one.
+  let rootOk = false;
+  if (root != null) {
+    const pm = /\/Pages\s+(\d+)\s+\d+\s+R/.exec(objs.get(root).body);
+    rootOk = !!(pm && objs.has(parseInt(pm[1], 10)));
+    if (rootOk) {
+      const tree = objs.get(parseInt(pm[1], 10)).body;
+      const kids = /\/Kids\s*\[([^\]]*)\]/.exec(tree);
+      if (kids && kids[1].match(/(\d+)\s+\d+\s+R/g).some(r => !objs.has(parseInt(r, 10)))) rootOk = false;
+    }
+  }
+  if (!rootOk) {
+    const pagesNum = ++maxNum, catNum = ++maxNum;
+    let pos = cut + 1;
+    const pagesObj = pagesNum + ' 0 obj\n<< /Type /Pages /Kids [' + pages.map(n => n + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>\nendobj\n';
+    offsets.set(pagesNum, pos); extra += pagesObj; pos += pagesObj.length;
+    const catObj = catNum + ' 0 obj\n<< /Type /Catalog /Pages ' + pagesNum + ' 0 R >>\nendobj\n';
+    offsets.set(catNum, pos); extra += catObj;
+    root = catNum;
+  }
+  const size = maxNum + 1;
+  let xref = 'xref\n0 ' + size + '\n0000000000 65535 f \n';
+  for (let n = 1; n < size; n++) xref += offsets.has(n) ? String(offsets.get(n)).padStart(10, '0') + ' 00000 n \n' : '0000000000 65535 f \n';
+  const head = '\n' + extra;
+  const xrefAt = cut + head.length;
+  const tail = head + xref + 'trailer\n<< /Size ' + size + ' /Root ' + root + ' 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF\n';
+  const out = new Uint8Array(cut + tail.length);
+  out.set(bytes.subarray(0, cut), 0);
+  for (let i = 0; i < tail.length; i++) out[cut + i] = tail.charCodeAt(i) & 0xff;
+  return { bytes: out, pages: pages.length, kept: objs.size, rebuiltTree: !rootOk };
+}
+
 function latin1(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
@@ -1681,7 +1744,7 @@ const DEFAULT_RULES = () => ({
   statement: 'spending', statementKeep: [],
   templates: [],
   style: { fill: 'black', label: false },
-  quality: { dpi: 200, format: 'jpeg', jpegQuality: 0.9 },
+  quality: { dpi: 200, format: 'jpeg', jpegQuality: 0.82 },
   extras: { metadata: true, comments: true, changes: true, hidden: true, attachments: true, forms: 'flatten', links: false, bookmarks: true, scripts: true, layers: true, earlier: true, rebuildHidden: true, flattenAll: false }
 });
 
@@ -1800,11 +1863,36 @@ async function deflateRaw(bytes) { return streamThrough(bytes, new CompressionSt
 function u16(b, o) { return b[o] | (b[o + 1] << 8); }
 function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
 
+// When a zip's table of contents is missing (the file was cut short), read
+// the parts one after another from the start and keep every complete one.
+async function unzipRescue(bytes) {
+  const b = bytes;
+  const entries = [];
+  let p = 0;
+  while (p + 30 <= b.length && u32(b, p) === 0x04034b50) {
+    const flags = u16(b, p + 6), method = u16(b, p + 8);
+    const csize = u32(b, p + 18), nlen = u16(b, p + 26), elen = u16(b, p + 28);
+    const name = fromUtf8(b.subarray(p + 30, p + 30 + nlen));
+    const start = p + 30 + nlen + elen;
+    if (flags & 1) throw new Error('This document is password-protected. Open it, remove the password and save a copy.');
+    if (flags & 8 || start + csize > b.length) break;
+    const raw = b.subarray(start, start + csize);
+    try { entries.push({ name, data: method === 0 ? raw.slice() : await inflateRaw(raw) }); } catch (e) { break; }
+    p = start + csize;
+  }
+  if (!entries.length) throw new Error('The file is not a complete zip and nothing in it could be rescued.');
+  entries.rescued = true;
+  return entries;
+}
+
 async function unzip(bytes) {
   const b = bytes;
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (u32(b, i) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error('The file is not a complete zip: its table of contents is missing (it may be cut short).');
+  if (eocd < 0) {
+    if (u32(b, 0) === 0x04034b50) return unzipRescue(b);
+    throw new Error('The file is not a complete zip: its table of contents is missing (it may be cut short).');
+  }
   const count = u16(b, eocd + 10);
   let p = u32(b, eocd + 16);
   if (p === 0xffffffff || count === 0xffff) throw new Error('This file uses the large zip format, which is not supported.');
@@ -2723,9 +2811,9 @@ return {
   kindsForPurpose, luhnValid, ibanValid, nhsValid, niValid, digitsOnly, charWidth, wordVariants,
   findAll, findStatementRows, statementRowsToHide, parseMoney,
   buildPageText, boxesForRange, charsCovered, keptRuns, unionBox, boxOverlap, templateRect, rectToTemplate, parsePageList,
-  classifyInk, inkStats, columnFinder, pdfInventoryItems, MARKUP, pageWords, pageChars, wordClasses, inkFindings, pdfVersionEnds, wordsDropped, proveGone, latin1,
+  classifyInk, inkStats, columnFinder, pdfInventoryItems, MARKUP, pageWords, pageChars, wordClasses, inkFindings, pdfVersionEnds, rescuePdf, wordsDropped, proveGone, latin1,
   DEFAULT_RULES, parseRules, rulesToJson, toCsv, redactionLog, outputName, fileKind,
-  crc32, unzip, zip, utf8, fromUtf8, xmlTokens, xmlJoin, decodeXml, encodeXml,
+  crc32, unzip, unzipRescue, zip, utf8, fromUtf8, xmlTokens, xmlJoin, decodeXml, encodeXml,
   docxParagraphs, paraString, cleanPropsPart, xlsxRead, xlsxFindList, xlsxInventory, xlsxRedact, xlsxAllTextFrom, columnKind, docxInventory, docxReadParts, docxFindList, docxPrepared, docxRedact, docxAllText, acceptChanges, dropHiddenRuns
 };
 
@@ -2929,7 +3017,7 @@ async function renderToCanvas(page, scale, canvas, withAnnots) {
 
 // Read one page: its words with their places, and what a reader actually sees
 // where each word sits (to catch words under boxes and words nobody can see).
-async function readPdfPage(doc, i, withInk) {
+async function readPdfPage(doc, i, withInk, detail) {
   const page = await doc.getPage(i + 1);
   const view1 = page.getViewport({ scale: 1 });
   const tc = await page.getTextContent();
@@ -2941,7 +3029,7 @@ async function readPdfPage(doc, i, withInk) {
     p.annots = (await page.getAnnotations()) || [];
   } catch (e) { p.annots = []; }
   if (withInk && text.text.trim()) {
-    const scale = Math.max(1, Math.min(2, 1100 / Math.max(view1.width, view1.height)));
+    const scale = Math.max(1, Math.min(2, 1100 / Math.max(view1.width, view1.height))) * (detail || 1);
     const c = document.createElement('canvas');
     const { view, ctx } = await renderToCanvas(page, scale, c, true);
     const img = ctx.getImageData(0, 0, c.width, c.height).data;
@@ -3030,15 +3118,22 @@ async function readPdf(d, onProgress) {
       d.problem = e.code === 2 ? 'That password did not open it. Check it and try again.' : 'This PDF is locked with a password. Type it here to open it; it stays on this device.';
       return;
     }
-    d.state = 'failed';
-    d.problem = 'This PDF could not be read: ' + plainError(e);
-    return;
+    // A file cut short or with a broken table of contents: rebuild it from
+    // the complete parts and keep whatever pages survived.
+    const r = NU.rescuePdf(d.bytes);
+    if (r) { try { doc = await openPdfJs(r.bytes); d.bytes = r.bytes; d.rescued = r; } catch (e2) { doc = null; } }
+    if (!doc) {
+      d.state = 'failed';
+      d.problem = 'This PDF could not be read: ' + plainError(e) + ' Nothing in it could be rescued.';
+      return;
+    }
+    d.notes = (d.notes || []).concat('This PDF was cut short or damaged. Its table of contents was rebuilt and ' + plural(r.pages, 'page was', 'pages were') + ' rescued; anything after the damage is lost, so check it against the original.');
   }
   d.pdf = doc;
   d.numPages = doc.numPages;
   d.pages = [];
   for (let i = 0; i < doc.numPages; i++) {
-    try { d.pages.push(await readPdfPage(doc, i, true)); }
+    try { d.pages.push(await readPdfPage(doc, i, true, doc.numPages > 60 ? 0.75 : 1)); }
     catch (e) { d.pages.push({ index: i, w: 595, h: 842, text: { text: '', boxes: [], lines: [] }, words: [], classes: [], groups: [], annots: [], failed: true, view: null }); }
     d.progress = (i + 1) / doc.numPages;
     if (onProgress) onProgress(d);
@@ -3059,6 +3154,7 @@ async function readPdf(d, onProgress) {
 async function readDocx(d) {
   try { d.entries = await NU.unzip(d.bytes); }
   catch (e) { d.state = 'failed'; d.problem = 'This Word file could not be opened: ' + plainError(e); return; }
+  if (d.entries.rescued) d.notes = ['This file was cut short. It was read from the parts that survived; check the sealed copy against the original.'];
   if (!d.entries.some(e => e.name === 'word/document.xml')) { d.state = 'failed'; d.problem = 'This zip is not a Word document (it has no word/document.xml inside).'; return; }
   const inv = NU.docxInventory(d.entries);
   d.inventory = inv.items;
@@ -3070,6 +3166,7 @@ async function readDocx(d) {
 async function readXlsx(d) {
   try { d.entries = await NU.unzip(d.bytes); }
   catch (e) { d.state = 'failed'; d.problem = 'This workbook could not be opened: ' + plainError(e); return; }
+  if (d.entries.rescued) d.notes = ['This file was cut short. It was read from the parts that survived; check the sealed copy against the original.'];
   try { const inv = NU.xlsxInventory(d.entries); d.inventory = inv.items; NU.xlsxRead(d.entries); }
   catch (e) { d.state = 'failed'; d.problem = plainError(e); return; }
   d.numPages = 1;
@@ -4108,7 +4205,10 @@ async function checkFile(name, bytes, password) {
       try { doc = await openPdfJs(bytes, password); }
       catch (e) {
         if (e && e.name === 'PasswordException') { c.state = 'locked'; c.problem = e.code === 2 ? 'That password did not open it.' : 'This PDF is locked. Type its password to check it.'; return c; }
-        throw e;
+        const r = NU.rescuePdf(bytes);
+        if (!r) throw e;
+        doc = await openPdfJs(r.bytes);
+        c.rescued = r;
       }
       const pages = [];
       for (let i = 0; i < doc.numPages; i++) { pages.push(await readPdfPage(doc, i, true)); if (i % 3 === 2) await nextFrame(); }
@@ -4197,6 +4297,7 @@ function renderChecks() {
       h('h3', null, c.name),
       h('p', { class: 'vbig' + (v.bad ? ' bad' : '') }, v.text),
       list.children.length ? list : null,
+      c.rescued ? h('p', { class: 'hint' }, 'This file was cut short or damaged; ' + plural(c.rescued.pages, 'page was', 'pages were') + ' rescued and checked.') : null,
       fix ? h('p', { class: 'hint' }, 'This puts it with your files above, with every leak already marked to take out for real.') : null,
       fix), pic));
   }
@@ -4298,7 +4399,7 @@ async function addFiles(list, opts) {
   }
   const added = [];
   for (const f of files) {
-    const bytes = f.bytes || new Uint8Array(await f.arrayBuffer());
+    const bytes = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(await f.arrayBuffer());
     if (/\.json$/i.test(f.name) && bytes[0] === 0x7b) { loadRulesFile(NU.fromUtf8(bytes)); continue; }
     const d = newDoc(f.name, bytes);
     d.sample = !!opts.sample;

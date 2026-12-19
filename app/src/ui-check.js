@@ -26,7 +26,10 @@ async function checkFile(name, bytes, password) {
       try { doc = await openPdfJs(bytes, password); }
       catch (e) {
         if (e && e.name === 'PasswordException') { c.state = 'locked'; c.problem = e.code === 2 ? 'That password did not open it.' : 'This PDF is locked. Type its password to check it.'; return c; }
-        throw e;
+        const r = NU.rescuePdf(bytes);
+        if (!r) throw e;
+        doc = await openPdfJs(r.bytes);
+        c.rescued = r;
       }
       const pages = [];
       for (let i = 0; i < doc.numPages; i++) { pages.push(await readPdfPage(doc, i, true)); if (i % 3 === 2) await nextFrame(); }
@@ -115,6 +118,7 @@ function renderChecks() {
       h('h3', null, c.name),
       h('p', { class: 'vbig' + (v.bad ? ' bad' : '') }, v.text),
       list.children.length ? list : null,
+      c.rescued ? h('p', { class: 'hint' }, 'This file was cut short or damaged; ' + plural(c.rescued.pages, 'page was', 'pages were') + ' rescued and checked.') : null,
       fix ? h('p', { class: 'hint' }, 'This puts it with your files above, with every leak already marked to take out for real.') : null,
       fix), pic));
   }

@@ -69,7 +69,7 @@ async function renderToCanvas(page, scale, canvas, withAnnots) {
 
 // Read one page: its words with their places, and what a reader actually sees
 // where each word sits (to catch words under boxes and words nobody can see).
-async function readPdfPage(doc, i, withInk) {
+async function readPdfPage(doc, i, withInk, detail) {
   const page = await doc.getPage(i + 1);
   const view1 = page.getViewport({ scale: 1 });
   const tc = await page.getTextContent();
@@ -81,7 +81,7 @@ async function readPdfPage(doc, i, withInk) {
     p.annots = (await page.getAnnotations()) || [];
   } catch (e) { p.annots = []; }
   if (withInk && text.text.trim()) {
-    const scale = Math.max(1, Math.min(2, 1100 / Math.max(view1.width, view1.height)));
+    const scale = Math.max(1, Math.min(2, 1100 / Math.max(view1.width, view1.height))) * (detail || 1);
     const c = document.createElement('canvas');
     const { view, ctx } = await renderToCanvas(page, scale, c, true);
     const img = ctx.getImageData(0, 0, c.width, c.height).data;
@@ -170,15 +170,22 @@ async function readPdf(d, onProgress) {
       d.problem = e.code === 2 ? 'That password did not open it. Check it and try again.' : 'This PDF is locked with a password. Type it here to open it; it stays on this device.';
       return;
     }
-    d.state = 'failed';
-    d.problem = 'This PDF could not be read: ' + plainError(e);
-    return;
+    // A file cut short or with a broken table of contents: rebuild it from
+    // the complete parts and keep whatever pages survived.
+    const r = NU.rescuePdf(d.bytes);
+    if (r) { try { doc = await openPdfJs(r.bytes); d.bytes = r.bytes; d.rescued = r; } catch (e2) { doc = null; } }
+    if (!doc) {
+      d.state = 'failed';
+      d.problem = 'This PDF could not be read: ' + plainError(e) + ' Nothing in it could be rescued.';
+      return;
+    }
+    d.notes = (d.notes || []).concat('This PDF was cut short or damaged. Its table of contents was rebuilt and ' + plural(r.pages, 'page was', 'pages were') + ' rescued; anything after the damage is lost, so check it against the original.');
   }
   d.pdf = doc;
   d.numPages = doc.numPages;
   d.pages = [];
   for (let i = 0; i < doc.numPages; i++) {
-    try { d.pages.push(await readPdfPage(doc, i, true)); }
+    try { d.pages.push(await readPdfPage(doc, i, true, doc.numPages > 60 ? 0.75 : 1)); }
     catch (e) { d.pages.push({ index: i, w: 595, h: 842, text: { text: '', boxes: [], lines: [] }, words: [], classes: [], groups: [], annots: [], failed: true, view: null }); }
     d.progress = (i + 1) / doc.numPages;
     if (onProgress) onProgress(d);
@@ -199,6 +206,7 @@ async function readPdf(d, onProgress) {
 async function readDocx(d) {
   try { d.entries = await NU.unzip(d.bytes); }
   catch (e) { d.state = 'failed'; d.problem = 'This Word file could not be opened: ' + plainError(e); return; }
+  if (d.entries.rescued) d.notes = ['This file was cut short. It was read from the parts that survived; check the sealed copy against the original.'];
   if (!d.entries.some(e => e.name === 'word/document.xml')) { d.state = 'failed'; d.problem = 'This zip is not a Word document (it has no word/document.xml inside).'; return; }
   const inv = NU.docxInventory(d.entries);
   d.inventory = inv.items;
@@ -210,6 +218,7 @@ async function readDocx(d) {
 async function readXlsx(d) {
   try { d.entries = await NU.unzip(d.bytes); }
   catch (e) { d.state = 'failed'; d.problem = 'This workbook could not be opened: ' + plainError(e); return; }
+  if (d.entries.rescued) d.notes = ['This file was cut short. It was read from the parts that survived; check the sealed copy against the original.'];
   try { const inv = NU.xlsxInventory(d.entries); d.inventory = inv.items; NU.xlsxRead(d.entries); }
   catch (e) { d.state = 'failed'; d.problem = plainError(e); return; }
   d.numPages = 1;

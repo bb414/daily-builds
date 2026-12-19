@@ -24,7 +24,7 @@ async function addFiles(list, opts) {
   }
   const added = [];
   for (const f of files) {
-    const bytes = f.bytes || new Uint8Array(await f.arrayBuffer());
+    const bytes = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(await f.arrayBuffer());
     if (/\.json$/i.test(f.name) && bytes[0] === 0x7b) { loadRulesFile(NU.fromUtf8(bytes)); continue; }
     const d = newDoc(f.name, bytes);
     d.sample = !!opts.sample;

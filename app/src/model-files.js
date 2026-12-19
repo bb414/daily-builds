@@ -8,7 +8,7 @@ const DEFAULT_RULES = () => ({
   statement: 'spending', statementKeep: [],
   templates: [],
   style: { fill: 'black', label: false },
-  quality: { dpi: 200, format: 'jpeg', jpegQuality: 0.9 },
+  quality: { dpi: 200, format: 'jpeg', jpegQuality: 0.82 },
   extras: { metadata: true, comments: true, changes: true, hidden: true, attachments: true, forms: 'flatten', links: false, bookmarks: true, scripts: true, layers: true, earlier: true, rebuildHidden: true, flattenAll: false }
 });
 
@@ -127,11 +127,36 @@ async function deflateRaw(bytes) { return streamThrough(bytes, new CompressionSt
 function u16(b, o) { return b[o] | (b[o + 1] << 8); }
 function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
 
+// When a zip's table of contents is missing (the file was cut short), read
+// the parts one after another from the start and keep every complete one.
+async function unzipRescue(bytes) {
+  const b = bytes;
+  const entries = [];
+  let p = 0;
+  while (p + 30 <= b.length && u32(b, p) === 0x04034b50) {
+    const flags = u16(b, p + 6), method = u16(b, p + 8);
+    const csize = u32(b, p + 18), nlen = u16(b, p + 26), elen = u16(b, p + 28);
+    const name = fromUtf8(b.subarray(p + 30, p + 30 + nlen));
+    const start = p + 30 + nlen + elen;
+    if (flags & 1) throw new Error('This document is password-protected. Open it, remove the password and save a copy.');
+    if (flags & 8 || start + csize > b.length) break;
+    const raw = b.subarray(start, start + csize);
+    try { entries.push({ name, data: method === 0 ? raw.slice() : await inflateRaw(raw) }); } catch (e) { break; }
+    p = start + csize;
+  }
+  if (!entries.length) throw new Error('The file is not a complete zip and nothing in it could be rescued.');
+  entries.rescued = true;
+  return entries;
+}
+
 async function unzip(bytes) {
   const b = bytes;
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (u32(b, i) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error('The file is not a complete zip: its table of contents is missing (it may be cut short).');
+  if (eocd < 0) {
+    if (u32(b, 0) === 0x04034b50) return unzipRescue(b);
+    throw new Error('The file is not a complete zip: its table of contents is missing (it may be cut short).');
+  }
   const count = u16(b, eocd + 10);
   let p = u32(b, eocd + 16);
   if (p === 0xffffffff || count === 0xffff) throw new Error('This file uses the large zip format, which is not supported.');

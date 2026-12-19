@@ -3,8 +3,8 @@ return {
   kindsForPurpose, luhnValid, ibanValid, nhsValid, niValid, digitsOnly, charWidth, wordVariants,
   findAll, findStatementRows, statementRowsToHide, parseMoney,
   buildPageText, boxesForRange, charsCovered, keptRuns, unionBox, boxOverlap, templateRect, rectToTemplate, parsePageList,
-  classifyInk, inkStats, columnFinder, pdfInventoryItems, MARKUP, pageWords, pageChars, wordClasses, inkFindings, pdfVersionEnds, wordsDropped, proveGone, latin1,
+  classifyInk, inkStats, columnFinder, pdfInventoryItems, MARKUP, pageWords, pageChars, wordClasses, inkFindings, pdfVersionEnds, rescuePdf, wordsDropped, proveGone, latin1,
   DEFAULT_RULES, parseRules, rulesToJson, toCsv, redactionLog, outputName, fileKind,
-  crc32, unzip, zip, utf8, fromUtf8, xmlTokens, xmlJoin, decodeXml, encodeXml,
+  crc32, unzip, unzipRescue, zip, utf8, fromUtf8, xmlTokens, xmlJoin, decodeXml, encodeXml,
   docxParagraphs, paraString, cleanPropsPart, xlsxRead, xlsxFindList, xlsxInventory, xlsxRedact, xlsxAllTextFrom, columnKind, docxInventory, docxReadParts, docxFindList, docxPrepared, docxRedact, docxAllText, acceptChanges, dropHiddenRuns
 };
