@@ -1,6 +1,6 @@
 /* ---------- Sealing: make the redacted copies and prove them ---------- */
 
-const KEEP_PAGE_KEYS = ['Type', 'Parent', 'MediaBox', 'CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Rotate', 'Resources', 'Contents', 'UserUnit', 'Group'];
+const KEEP_PAGE_KEYS = ['Type', 'Parent', 'MediaBox', 'CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Rotate', 'Resources', 'Contents', 'UserUnit', 'Group', 'Annots'];
 
 function canvasBlob(canvas, type, q) {
   return new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('The page picture could not be made.')), type, q));
@@ -27,10 +27,24 @@ async function cleanSource(d, PDFLib) {
       const a = annots.lookup(i);
       const sub = a && a.get && a.get(PDFName.of('Subtype'));
       const name = sub ? sub.toString().replace('/', '') : '';
-      if (name === 'Link') { if (!ex.links) keep.push(ref); continue; }
+      if (name === 'Link') {
+        // Only web links survive; jumps to other pages would drag those pages
+        // (and the words being taken out of them) along into the copy.
+        const act = a.lookup(PDFName.of('A'));
+        const isWeb = act && act.get && String(act.get(PDFName.of('S'))) === '/URI';
+        if (!ex.links && isWeb) { a.delete(PDFName.of('Dest')); a.delete(PDFName.of('P')); keep.push(ref); }
+        continue;
+      }
       if (name === 'Widget') { if (ex.forms === 'keep') keep.push(ref); continue; }
       if (name === 'Redact' || name === 'FileAttachment') continue;
       if (NU.MARKUP.includes(name) && !ex.comments) keep.push(ref);
+    }
+    // Kept annotations must not point at other pages, fields or replies, or
+    // copying this page would copy those too.
+    for (const ref of keep) {
+      const a = src.context.lookup(ref);
+      if (!a || !a.delete) continue;
+      for (const k of ['P', 'Parent', 'Popup', 'IRT', 'Dest']) if (k !== 'Parent' || ex.forms !== 'keep') a.delete(PDFName.of(k));
     }
     if (keep.length) page.node.set(PDFName.of('Annots'), src.context.obj(keep)); else page.node.delete(PDFName.of('Annots'));
   }
@@ -38,7 +52,9 @@ async function cleanSource(d, PDFLib) {
 }
 
 function linkHoldsRemoved(url, removed) {
-  const u = decodeURIComponent(String(url || '')).toLowerCase();
+  let u = String(url || '');
+  try { u = decodeURIComponent(u); } catch (e) { /* keep it as written */ }
+  u = u.toLowerCase();
   return removed.some(r => r.text && r.text.length > 3 && u.includes(r.text.toLowerCase()));
 }
 
@@ -60,7 +76,10 @@ async function sealPdf(d, onStep) {
     const p = d.pages[i];
     const pl = plan[i];
     const hiddenWords = p.groups && p.groups.some(g => g.cls !== 'covered');
-    const raster = !src || pl.rects.length > 0 || ex.flattenAll || (ex.rebuildHidden && hiddenWords) || p.failed || d.formTrouble;
+    // Switched-off layers would show on a copied page (the copy has no layer
+    // settings), so a file with hidden layers has every page rebuilt.
+    const layers = ex.layers && d.facts && d.facts.hiddenLayers && d.facts.hiddenLayers.length;
+    const raster = !src || pl.rects.length > 0 || ex.flattenAll || (ex.rebuildHidden && hiddenWords) || p.failed || d.formTrouble || layers;
     if (onStep) onStep(i, d.numPages);
     if (!raster) {
       const [copy] = await out.copyPages(src, [i]);
@@ -110,12 +129,17 @@ async function sealPdf(d, onStep) {
       for (const r of runs) {
         const txt = Array.from(r.text).map(ch => charset.has(ch.codePointAt(0)) ? ch : (/\s/.test(ch) ? ' ' : '')).join('').replace(/\s+/g, ' ').trim();
         if (!txt) continue;
-        const v = toViewRect(v1, r.box);
-        const hgt = v[3] - v[1], wid = v[2] - v[0];
-        const size = Math.max(1, hgt / 1.16);
+        // Work in the page's own coordinates, then turn into the rebuilt
+        // page's, so turned pages get words running the right way.
+        const size = r.size || Math.max(1, (r.box[3] - r.box[1]) / 1.16);
+        const o = v1.convertToViewportPoint(r.box[0], r.box[1] + size * 0.24);
+        const e2 = v1.convertToViewportPoint(r.box[2], r.box[1] + size * 0.24);
+        const dx = e2[0] - o[0], dy = -(e2[1] - o[1]);
+        const len = Math.hypot(dx, dy) || 1;
+        const cos = dx / len, sin = dy / len;
         const natural = font.widthOfTextAtSize(txt, size) || 1;
         ops.push(PDFLib.beginText(), PDFLib.setFontAndSize(key, size), PDFLib.setTextRenderingMode(PDFLib.TextRenderingMode.Invisible),
-          PDFLib.setCharacterSqueeze(Math.max(10, Math.min(400, 100 * wid / natural))), PDFLib.setTextMatrix(1, 0, 0, 1, v[0], H - v[3] + size * 0.24),
+          PDFLib.setCharacterSqueeze(Math.max(10, Math.min(400, 100 * len / natural))), PDFLib.setTextMatrix(cos, sin, -sin, cos, o[0], H - o[1]),
           PDFLib.showText(font.encodeText(txt)), PDFLib.endText());
       }
       if (ops.length) np.pushOperators(...ops);

@@ -85,23 +85,28 @@ class PagesKeptAsTheyAre(unittest.TestCase):
         self.assertIsNone(reader.metadata)
         self.assertNotIn(b'Mira Okafor', res['bytes'])
 
-    def test_links_go_unless_asked_to_keep_them(self):
+    def test_links_stay_unless_they_hold_something_taken_out(self):
         link = b'<< /Type /Annot /Subtype /Link /Rect [40 690 200 712] /A << /S /URI /URI (https://example.org/help) >> >>'
         bad = b'<< /Type /Annot /Subtype /Link /Rect [40 650 200 672] /A << /S /URI /URI (https://example.org/?ref=Ada%20Okafor) >> >>'
-        data = make_pdf([{'content': text_op(40, 700, 'Help pages') + text_op(40, 660, 'Ada'), 'annots': [link, bad]}])
-        res, _, _ = seal(data)
-        self.assertNotIn('/Annots', PdfReader(io.BytesIO(res['bytes'])).pages[0])
+        jump = b'<< /Type /Annot /Subtype /Link /Rect [40 600 200 622] /Dest [%PAGE% /Fit] /P %PAGE% >>'
+        two = make_pdf([{'content': text_op(40, 700, 'Paid to Ada Okafor')}, {'content': text_op(40, 700, 'Help pages'), 'annots': [link, bad, jump]}])
         rules = R.default_rules()
-        rules['extras']['links'] = False
-        rules['words'] = ['Ada Okafor', 'Ada']
-        res, _, _ = seal(data, rules)
-        self.assertEqual(res['rebuilt'], 1, 'a rebuilt page has no links at all')
-        two = make_pdf([{'content': text_op(40, 700, 'Paid to Ada Okafor')}, {'content': text_op(40, 700, 'Help pages'), 'annots': [link, bad]}])
         rules['words'] = ['Ada Okafor']
         res, _, _ = seal(two, rules)
-        self.assertEqual(res['rebuilt'], 1)
-        urls = [a.get_object()['/A']['/URI'] for a in PdfReader(io.BytesIO(res['bytes'])).pages[1]['/Annots']]
-        self.assertEqual(urls, ['https://example.org/help'], 'the link holding a removed name went')
+        self.assertEqual(res['rebuilt'], 1, 'a rebuilt page has no links at all')
+        annots = [a.get_object() for a in PdfReader(io.BytesIO(res['bytes'])).pages[1]['/Annots']]
+        self.assertEqual([a['/A']['/URI'] for a in annots if '/A' in a], ['https://example.org/help'], 'the link holding a removed name went')
+        self.assertTrue(all('/P' not in a and '/Dest' not in a for a in annots), 'kept links are cut loose from other pages')
+        rules['extras']['links'] = True
+        res, _, _ = seal(two, rules)
+        self.assertNotIn('/Annots', PdfReader(io.BytesIO(res['bytes'])).pages[1], 'taking links out takes them all')
+
+    def test_invisible_words_are_the_size_of_their_line(self):
+        data = make_pdf([{'content': text_op(40, 700, 'Sort code 52-41-08 ') + b'BT /F1 7 Tf 200 700 Td (small print) Tj ET\n'}])
+        res, _, _ = seal(data)
+        page = P.page_text(pdfium.PdfDocument(res['bytes'])[0])
+        k = page['text'].index('small')
+        self.assertAlmostEqual(page['boxes'][k][3] - page['boxes'][k][1], 12 * 1.16, delta=0.01, msg='written at the size of the line it is on')
 
     def test_forms_are_written_onto_the_page(self):
         ap = (b'<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 3 0 R >> >> /Length 43 >>\n'

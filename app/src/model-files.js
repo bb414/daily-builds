@@ -9,7 +9,7 @@ const DEFAULT_RULES = () => ({
   templates: [],
   style: { fill: 'black', label: false },
   quality: { dpi: 200, format: 'jpeg', jpegQuality: 0.9 },
-  extras: { metadata: true, comments: true, changes: true, hidden: true, attachments: true, forms: 'flatten', links: true, bookmarks: true, scripts: true, layers: true, earlier: true, rebuildHidden: true, flattenAll: false }
+  extras: { metadata: true, comments: true, changes: true, hidden: true, attachments: true, forms: 'flatten', links: false, bookmarks: true, scripts: true, layers: true, earlier: true, rebuildHidden: true, flattenAll: false }
 });
 
 // Read a saved rules file (from this app or the Python companion), keeping
@@ -67,7 +67,7 @@ function redactionLog(entries, withText) {
 }
 
 function outputName(name, suffix) {
-  const m = /^(.*?)(\.[A-Za-z0-9]{1,5})?$/.exec(String(name || 'document'));
+  const m = /^([\s\S]*?)(\.[A-Za-z0-9]{1,5})?$/.exec(String(name || 'document').replace(/[\r\n\t]+/g, ' '));
   const stem = (m[1] || 'document').replace(/[^\p{L}\p{N} ._\-]+/gu, '').trim() || 'document';
   return stem + ' ' + (suffix || 'redacted') + (m[2] || '');
 }

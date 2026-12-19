@@ -70,6 +70,14 @@ def sample_items(name, pw=None):
     return out
 
 
+def coverage(items, start, end, pad=None, ink=None, units=False):
+    """Boxes over characters start..end, what they cover and the words left."""
+    pg = G.build_page_text(items, units=units)
+    rects = G.boxes_for_range(pg, start, end, pad)
+    covered = G.chars_covered(pg, rects)
+    return {'rects': rects, 'covered': covered, 'runs': G.kept_runs(pg, covered, ink)}
+
+
 def letter_entries():
     with open(os.path.join(ROOT, LETTER), 'rb') as f:
         return D.unzip(f.read())
@@ -172,14 +180,13 @@ def build_cases():
            {'str': 'Upside', 'transform': [-9, 0, 0, -9, 400, 400], 'width': 30, 'height': 9, 'fontName': 'f', 'hasEOL': False}]
     for o in ({}, {'monoFonts': {'m': True}}):
         add('page', {'op': 'buildPageText', 'items': odd, 'opts': o}, lambda o=o: G.build_page_text(odd, o))
+    astral = [item('Call \U0001F600 07700 900461', 40, 700), item('\U0001D400\U0001D401 after', 40, 680)]
+    add('page', {'op': 'buildPageText', 'items': astral}, lambda: G.build_page_text(astral, units=True))
+    add('page', {'op': 'coverage', 'items': astral, 'start': 8, 'end': 20, 'pad': None, 'inkOk': None}, lambda: coverage(astral, 8, 20, units=True))
     line = [item('Account 31926604 ok', 40, 700, 10, 95), item('Second line here', 40, 686)]
     for start, end, pad, ink in ((8, 16, None, None), (0, 7, 0, None), (8, 16, 2.5, [False] * 7 + [True] * 40), (0, 40, None, None)):
-        def coverage(start=start, end=end, pad=pad, ink=ink):
-            pg = G.build_page_text(line)
-            rects = G.boxes_for_range(pg, start, end, pad)
-            covered = G.chars_covered(pg, rects)
-            return {'rects': rects, 'covered': covered, 'runs': G.kept_runs(pg, covered, ink)}
-        add('page', {'op': 'coverage', 'items': line, 'start': start, 'end': end, 'pad': pad, 'inkOk': ink}, coverage)
+        add('page', {'op': 'coverage', 'items': line, 'start': start, 'end': end, 'pad': pad, 'inkOk': ink},
+            lambda start=start, end=end, pad=pad, ink=ink: coverage(line, start, end, pad, ink))
     ink_items = [item('Sort code 52-41-08', 340, 728), item('Ghost', 700, 728), item('tiny words here', 40, 500, 1.5), item('Under the box', 40, 480)]
     for classes in (['visible'], ['covered', 'visible', 'covered'], ['blank'], ['covered'], ['unknown', 'blank', 'blank']):
         def ink_page(classes=classes):
@@ -207,8 +214,15 @@ def build_cases():
         add('versions', {'op': 'wordsDropped', 'earlier': a, 'later': b}, lambda a=a, b=b: G.words_dropped(a, b))
     removed = [{'text': '52-41-08', 'kind': 'sortcode'}, {'text': 'Mira Okafor', 'kind': 'word'}, {'text': '31926604', 'kind': 'account'},
                {'text': '7899', 'kind': 'cardend'}, {'text': 'ab', 'kind': 'word'}, {'text': '52 41 08', 'kind': 'sortcode'}, {'text': '(0)', 'kind': 'phone'}]
-    for t in ('Sort code: \u2588\u2588 Account', 'sort code 524108', 'MIRA  OKAFOR', '3192 6604', 'balances 12.50 300.00 41.20', '43.37 899.72', '5-2-4-1-0-8 x'):
-        add('proof', {'op': 'proveGone', 'removed': removed, 'text': t}, lambda t=t: G.prove_gone(removed, t))
+    numbers = [{'text': '401277', 'kind': 'sortcode'}, {'text': '4000 0012 3456 7899', 'kind': 'card'}, {'text': '07700 900461', 'kind': 'phone'},
+               {'text': 'GB11 FENM 5241 0831 9266 04', 'kind': 'iban'}, {'text': 'Flat 3', 'kind': 'address'}, {'text': 'CL-0417', 'kind': 'ref'},
+               {'text': '120/CA48211', 'kind': 'ref'}, {'text': '£1,234.56', 'kind': 'money'}, {'text': '123', 'kind': 'word'}]
+    proof_texts = ('Sort code: \u2588\u2588 Account', 'sort code 524108', 'MIRA  OKAFOR', '3192 6604', 'balances 12.50 300.00 41.20', '43.37 899.72',
+                   '5-2-4-1-0-8 x', 'Card 4000001234567899 ends (7899).', 'ref 40-12-77; call 07700900461', 'x 1234.56 y and 0417',
+                   'IBAN GB11FENM52410831926604', 'Flat 3, 27 Larch Row', 'cl0417 and 120 CA48211', 'a 12 34 56 78 90 b', '\u00a052\u00a041\u00a008\u00a0', '', '1123 and 1234')
+    for t in proof_texts:
+        for rm in (removed, numbers):
+            add('proof', {'op': 'proveGone', 'removed': rm, 'text': t}, lambda t=t, rm=rm: G.prove_gone(rm, t))
     inputs = ['{not json', 'null', '5', '"str"', '[]', '{}', 'NaN', '{"purpose": "official", "words": ["x"]}',
               {'purpose': 'nope', 'kinds': {'email': False, 'wizard': True}, 'quality': {'dpi': 9000}, 'templates': [{'x': 3}]},
               {'purpose': 'public', 'words': [' Ada ', 5, None, True, '', [1, 2], 1.5], 'keep': 'notalist', 'statement': 'all',
@@ -218,7 +232,9 @@ def build_cases():
                'extras': {'forms': 'remove', 'links': 0, 'flattenAll': 'x', 'unknownExtra': True}},
               {'tool': 'other', 'purpose': ['official'], 'kinds': ['a', 'b'], 'quality': {'dpi': 72.5}, 'extras': {'forms': 'weird'}},
               {'style': 'black', 'quality': 5, 'extras': [1]}, {'purpose': 'anonymise', 'kinds': {'name': 0, 'date': 'yes'}, 'quality': {'dpi': [150], 'jpegQuality': 1}},
-              {'quality': {'dpi': 600.5}}, {'quality': {'dpi': 599.5, 'jpegQuality': 0.29}}, {'purpose': 5, 'statement': 'some'}, {'tool': 'nothing-underneath', 'purpose': ''}]
+              {'quality': {'dpi': 600.5}}, {'quality': {'dpi': 599.5, 'jpegQuality': 0.29}}, {'purpose': 5, 'statement': 'some'}, {'tool': 'nothing-underneath', 'purpose': ''},
+              {'purpose': 'constructor'}, {'purpose': 'toString', 'kinds': {'constructor': True, 'hasOwnProperty': False, 'email': False}},
+              '{"purpose": "__proto__", "kinds": {"__proto__": true, "valueOf": true}}', {'extras': {'links': True}}]
     for x in inputs:
         add('rules', {'op': 'parseRules', 'input': x}, lambda x=x: R.parse_rules(copy.deepcopy(x)))
     custom = R.default_rules()
@@ -237,7 +253,8 @@ def build_cases():
     add('csv', {'op': 'toCsv', 'rows': rows, 'cols': cols}, lambda: R.to_csv(rows, cols))
     for name, suffix in (('statement-march.pdf', None), ('a/b:c?.pdf', None), ('', None), (None, 'fixed'), ('.pdf', None), ('name.', None),
                          ('a.tar.gz', None), ('Résumé (final).docx', None), ('日本語.pdf', None), ('x.verylongext', None), ('émoji \U0001F600.pdf', None),
-                         ('   .pdf', None), ('file.PDF', 'fixed'), ('a_b-c d.e.f', None)):
+                         ('   .pdf', None), ('file.PDF', 'fixed'), ('a_b-c d.e.f', None), ('two\nlines.pdf', None), ('tab\there\r\n.pdf', None),
+                         ('a\u2028b.pdf', None), ('end\n', 'fixed'), ('\n\n.docx', None)):
         add('names', {'op': 'outputName', 'name': name, 'suffix': suffix}, lambda n=name, s=suffix: R.output_name(n, s))
     heads = [('a.pdf', b'%PDF-1.7'), ('a.pdf', b'hello'), ('a.docx', b'PK\x03\x04'), ('A.XLSX', b'PK\x03\x04'), ('a.zip', b'PK'), ('a.dotx', b'PK'),
              ('x.png', b'\x89PNG\r\n'), ('x.jpg', b'\xff\xd8\xff'), ('x', b'RIFF\0\0\0\0WEBPVP8 '), ('x', b'GIF89a'), ('a.doc', b'\xd0\xcf\x11\xe0'),
@@ -251,7 +268,7 @@ def build_cases():
         add('xml', {'op': 'xml', 'xml': xml}, lambda x=xml: {'tokens': D.xml_tokens(x), 'decoded': D.decode_xml(x)})
     add('docx', {'op': 'docxInventory', 'file': LETTER}, lambda: D.docx_inventory(letter_entries()))
     variants = []
-    for change in ('default', 'labels', 'keep-changes', 'words', 'keep-metadata', 'keep-comments-hidden', 'public'):
+    for change in ('default', 'labels', 'keep-changes', 'words', 'keep-metadata', 'keep-comments-hidden', 'public', 'remove-links'):
         rules = R.default_rules()
         if change == 'labels':
             rules['style']['label'] = True
@@ -268,6 +285,8 @@ def build_cases():
             rules['words'] = ['Mira']
         elif change == 'public':
             rules.update(kinds=F.kinds_for_purpose('public'), words=['Harriet Lowe'])
+        elif change == 'remove-links':
+            rules['extras']['links'] = True
         variants.append(rules)
     for rules in variants:
         add('docx', {'op': 'docxFindList', 'file': LETTER, 'rules': rules, 'opts': opts_of(rules)}, lambda r=rules: D.docx_find_list(letter_entries(), r, opts_of(r)))
@@ -278,10 +297,10 @@ def build_cases():
     skip = [f['key'] for f in D.docx_find_list(letter_entries(), skip_rules, opts_of(skip_rules)) if f['kind'] == 'phone'][:1]
     add('docx', {'op': 'docxRedact', 'file': LETTER, 'rules': skip_rules, 'opts': opts_of(skip_rules), 'skip': skip},
         lambda: docx_result(D.docx_redact(letter_entries(), skip_rules, opts_of(skip_rules), set(skip))))
-    for metadata in (True, False):
+    for metadata, links in ((True, False), (False, False), (True, True)):
         rules = R.default_rules()
         rules.update(kinds=F.kinds_for_purpose('public'), words=['Ada Okafor', 'Harriet Lowe'])
-        rules['extras']['metadata'] = metadata
+        rules['extras'].update(metadata=metadata, links=links)
 
         def synthetic(r=rules):
             parts = [{'name': p['name'], 'data': js.utf8(p['xml'])} for p in SYNTHETIC]

@@ -24,11 +24,16 @@ from .js import all_matches, is_space
 _rx = js.jsre
 
 
-def build_page_text(items, opts=None):
+def build_page_text(items, opts=None, units=False):
     """Turn text items into one string per page with a box for every
     character. Items on one baseline become one line, read left to right;
     lines run top to bottom. A gap wider than 0.12 of the font size becomes
-    one space, wider than 2.5 font sizes three spaces (a column break)."""
+    one space, wider than 2.5 font sizes three spaces (a column break).
+
+    The app counts in UTF-16 units, so a character beyond U+FFFF is two
+    places with the same box; ``units=True`` does the same. The PDF reader
+    keeps whole characters (one place and one box each), which is what the
+    rest of the companion expects."""
     mono = (opts or {}).get('monoFonts') or {}
     prepared = []
     for idx, it in enumerate(items):
@@ -82,9 +87,10 @@ def build_page_text(items, opts=None):
                     boxes += [None] * n
                     length += n
             for ch, box in p['chars']:
+                ch = js.to_units(ch) if units else ch
                 text.append(ch)
-                boxes.append(box)
-                length += 1
+                boxes += [box] * len(ch)
+                length += len(ch)
             last_end = p['x'] + p['width']
         info.append({'start': start, 'end': length, 'y': L['y'], 'size': L['size']})
         if li < len(lines) - 1:
@@ -176,9 +182,12 @@ def kept_runs(page, covered, ink_ok=None):
             cur = None
     if cur:
         runs.append(cur)
+    def size_at(i):
+        line = next((L for L in page.get('lines') or [] if L['start'] <= i < L['end']), None)
+        return line['size'] if line else None
     out = []
     for r in runs:
-        r = dict(r, text=js.trim_end(r['text']))
+        r = dict(r, text=js.trim_end(r['text']), size=size_at(r['first']))
         if js.trim(r['text']):
             out.append(r)
     return out
@@ -411,12 +420,31 @@ def squash(s):
     return _rx(r'[\s\u00a0\-–.,()\/]+').sub('', js.string(s).lower())
 
 
+def number_candidates(text):
+    """The numbers in some text, each with its separators taken out. A number
+    written in short groups ("3192 6604", "52 41 08") is also tried joined up."""
+    toks = [_rx(r'^[^\d]+|[^\d]+$').sub('', t) for t in _rx(r'[\s\u00a0]+').split(js.string(text))]
+    toks = [t for t in toks if _rx(r'^\d[\d\-.\/]*$').search(t)]
+    group = _rx(r'^\d{2,4}$')
+    out = set()
+    for i, t in enumerate(toks):
+        joined = digits_only(t)
+        out.add(joined)
+        k = i + 1
+        while k < min(len(toks), i + 4) and group.search(toks[k - 1]) and group.search(toks[k]):
+            joined += toks[k]
+            out.add(joined)
+            k += 1
+    return out
+
+
 def prove_gone(removed, finished_text):
     """Search the text read back out of a finished file for everything that
-    was meant to go. Numbers are also searched as bare digits, so "40-12-77"
-    is caught as "401277"."""
+    was meant to go. Words are compared without spaces and punctuation;
+    numbers are compared as whole numbers, so "40-12-77" is caught as
+    "401277" but a card ending is not "found" inside two neighbouring amounts."""
     hay = squash(finished_text)
-    digits = '|'.join(digits_only(m.group(0)) for m in all_matches(_rx(r'(?:\d[ \-.\/]?){5,}\d'), finished_text))
+    numbers = number_candidates(finished_text)
     results, seen = [], set()
     for r in removed:
         text = r.get('text', js.UNDEFINED)
@@ -425,9 +453,14 @@ def prove_gone(removed, finished_text):
             continue
         seen.add(key)
         d = digits_only(js.string(text))
-        found = key in hay
-        if not found and len(d) >= 6 and len(d) >= len(key) * 0.6:
-            found = d in digits
+        if len(d) >= 3 and len(d) >= len(key) * 0.6:
+            found = d in numbers
+            if not found and len(d) >= 6:
+                found = any(len(n) > len(d) and d in n for n in numbers)
+            if not found and len(d) < len(key):
+                found = key in hay
+        else:
+            found = key in hay
         results.append({'text': text, 'kind': r.get('kind'), 'found': found})
     return {'checked': len(results), 'left': [r for r in results if r['found']], 'results': results}
 

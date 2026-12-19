@@ -60,7 +60,7 @@ function buildPageText(items, opts) {
           for (let s = 0; s < n; s++) { text += ' '; boxes.push(null); }
         }
       }
-      for (const c of p.chars) { text += c.ch; boxes.push(c.box); }
+      for (const c of p.chars) { text += c.ch; boxes.push(c.box); if (c.ch.length > 1) boxes.push(c.box); }
       lastEnd = p.x + p.width;
     });
     lineInfo.push({ start: lineStart, end: text.length, y: L.y, size: L.size });
@@ -132,7 +132,8 @@ function keptRuns(page, covered, inkOk) {
     } else if (cur) { runs.push(cur); cur = null; }
   });
   if (cur) runs.push(cur);
-  return runs.map(r => ({ ...r, text: r.text.replace(/\s+$/, '') })).filter(r => r.text.trim());
+  const sizeAt = i => { const L = (page.lines || []).find(L => i >= L.start && i < L.end); return L ? L.size : null; };
+  return runs.map(r => ({ ...r, text: r.text.replace(/\s+$/, ''), size: sizeAt(r.first) })).filter(r => r.text.trim());
 }
 
 // Boxes that someone drew as fractions of the page, so the same place can be
@@ -310,16 +311,28 @@ function wordsDropped(earlierText, laterText) {
 
 /* ---------- Proof: nothing removed is left in the finished file ---------- */
 
-function squash(s) { return String(s).toLowerCase().replace(/[\s\u00a0\-–.,()\/]+/g, ''); }
+function squash(s) { return String(s).toLowerCase().replace(/[\s\u00a0\-\u2013.,()\/]+/g, ''); }
+
+// The numbers in some text, each with its separators taken out. A number
+// written in short groups ("3192 6604", "52 41 08") is also tried joined up.
+function numberCandidates(text) {
+  const toks = String(text).split(/[\s\u00a0]+/).map(t => t.replace(/^[^\d]+|[^\d]+$/g, '')).filter(t => /^\d[\d\-.\/]*$/.test(t));
+  const out = new Set();
+  toks.forEach((t, i) => {
+    out.add(digitsOnly(t));
+    let joined = digitsOnly(t);
+    for (let k = i + 1; k < Math.min(toks.length, i + 4) && /^\d{2,4}$/.test(toks[k - 1]) && /^\d{2,4}$/.test(toks[k]); k++) { joined += toks[k]; out.add(joined); }
+  });
+  return out;
+}
 
 // Search the text read back out of a finished file for everything that was
-// meant to go. Numbers are also searched as bare digits, so "40-12-77" is
-// caught as "401277".
+// meant to go. Words are compared without spaces and punctuation; numbers are
+// compared as whole numbers, so "40-12-77" is caught as "401277" but a card
+// ending is not "found" inside two neighbouring amounts.
 function proveGone(removed, finishedText) {
   const hay = squash(finishedText);
-  const digitRuns = [];
-  allMatches(/(?:\d[ \-.\/]?){5,}\d/g, String(finishedText), m => digitRuns.push(digitsOnly(m[0])));
-  const digits = digitRuns.join('|');
+  const numbers = numberCandidates(finishedText);
   const results = [];
   const seen = new Set();
   for (const r of removed) {
@@ -327,8 +340,13 @@ function proveGone(removed, finishedText) {
     if (!key || key.length < 3 || seen.has(key)) continue;
     seen.add(key);
     const d = digitsOnly(r.text);
-    let found = hay.includes(key);
-    if (!found && d.length >= 6 && d.length >= key.length * 0.6) found = digits.includes(d);
+    const numeric = d.length >= 3 && d.length >= key.length * 0.6;
+    let found;
+    if (numeric) {
+      found = numbers.has(d);
+      if (!found && d.length >= 6) for (const n of numbers) if (n.length > d.length && n.includes(d)) { found = true; break; }
+      if (!found && d.length < key.length) found = hay.includes(key);
+    } else found = hay.includes(key);
     results.push({ text: r.text, kind: r.kind, found });
   }
   return { checked: results.length, left: results.filter(r => r.found), results };

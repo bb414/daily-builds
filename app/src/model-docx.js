@@ -365,6 +365,7 @@ function docxRedact(entries, rules, findOpts, skip) {
       toks = toks.map(x => {
         if (x.text || x.tag !== 'Relationship' || !/External/.test(attr(x.t, 'TargetMode') || '')) return x;
         const tgt = attr(x.t, 'Target') || '';
+        if (ex.links && /hyperlink/.test(attr(x.t, 'Type') || '') && tgt !== '#') { counts.links++; return { ...x, t: setAttr(x.t, 'Target', '#') }; }
         if (findInAttr(decodeURIComponentSafe(tgt.replace(/^mailto:/i, '')), findOpts)) { counts.links++; log.push({ where: 'link address', kind: 'url', why: 'A link address held a detail being removed', text: tgt }); return { ...x, t: setAttr(x.t, 'Target', '#') }; }
         return x;
       });
@@ -380,9 +381,9 @@ function docxRedact(entries, rules, findOpts, skip) {
         const blank = /^(dc:creator|cp:lastModifiedBy|dc:title|dc:subject|dc:description|cp:keywords|cp:category|cp:contentStatus|Company|Manager|HyperlinkBase)$/;
         let t2 = dropElements(toks, tag => tag === 'cp:lastPrinted' || tag === 'property').toks;
         t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && blank.test(t2[i - 1].tag)) ? { t: '', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && t2[i - 1].tag === 'cp:revision') ? { t: '1', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && t2[i - 1].tag === 'TotalTime') ? { t: '0', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && t2[i - 1].tag === 'Template') ? { t: 'Normal.dotm', text: true } : x);
+        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'cp:revision') ? { t: '1', text: true } : x);
+        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'TotalTime') ? { t: '0', text: true } : x);
+        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'Template') ? { t: 'Normal.dotm', text: true } : x);
         xml = xmlJoin(t2);
         counts.properties++;
       } else {

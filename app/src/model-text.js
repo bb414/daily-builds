@@ -104,7 +104,7 @@ const KINDS = [
   { id: 'url', label: 'Web addresses', short: 'Link', reason: 'Link' },
   { id: 'ip', label: 'IP addresses', short: 'IP address', reason: 'IP' }
 ];
-const KIND_BY_ID = Object.fromEntries(KINDS.map(k => [k.id, k]));
+const KIND_BY_ID = Object.assign(Object.create(null), Object.fromEntries(KINDS.map(k => [k.id, k])));
 const PRIORITY = KINDS.map(k => k.id);
 
 // What the document is for decides what must stay readable. A letting agent
@@ -139,7 +139,7 @@ const PURPOSES = [
     note: 'Hides people, places, contact details and dates so a reader cannot work out who is involved.'
   }
 ];
-const PURPOSE_BY_ID = Object.fromEntries(PURPOSES.map(p => [p.id, p]));
+const PURPOSE_BY_ID = Object.assign(Object.create(null), Object.fromEntries(PURPOSES.map(p => [p.id, p])));
 
 function kindsForPurpose(id) {
   const p = PURPOSE_BY_ID[id] || PURPOSES[0];

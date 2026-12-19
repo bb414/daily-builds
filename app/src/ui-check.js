@@ -64,7 +64,7 @@ function verdictLine(c) {
   if (c.scan) return { bad: c.leaks > 0, text: 'This is a scan, so there are no words under its boxes. ' + (c.leaks ? 'But the file carries ' + plural(c.leaks, 'other risk') + '.' : 'Nothing else hidden either.') };
   if (covered) return { bad: true, text: plural(covered, 'black box', 'black boxes') + ' on this file ' + (covered === 1 ? 'hides' : 'hide') + ' words that are still there.' + (unseen ? ' And ' + plural(unseen, 'piece') + ' of text nobody can see.' : '') };
   if (unseen) return { bad: true, text: plural(unseen, 'piece') + ' of text in this file cannot be seen on the page, but anyone can copy it out.' };
-  if (c.leaks) return { bad: true, text: 'No words under boxes, but ' + plural(c.leaks, 'other thing') + ' in the file give more away.' };
+  if (c.leaks) return { bad: true, text: 'No words under boxes, but ' + plural(c.leaks, 'other thing') + ' in the file ' + (c.leaks === 1 ? 'gives' : 'give') + ' more away.' };
   return { bad: false, text: 'Nothing found under the boxes, and nothing hidden in the file.' };
 }
 

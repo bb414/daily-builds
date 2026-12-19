@@ -678,7 +678,7 @@ const KINDS = [
   { id: 'url', label: 'Web addresses', short: 'Link', reason: 'Link' },
   { id: 'ip', label: 'IP addresses', short: 'IP address', reason: 'IP' }
 ];
-const KIND_BY_ID = Object.fromEntries(KINDS.map(k => [k.id, k]));
+const KIND_BY_ID = Object.assign(Object.create(null), Object.fromEntries(KINDS.map(k => [k.id, k])));
 const PRIORITY = KINDS.map(k => k.id);
 
 // What the document is for decides what must stay readable. A letting agent
@@ -713,7 +713,7 @@ const PURPOSES = [
     note: 'Hides people, places, contact details and dates so a reader cannot work out who is involved.'
   }
 ];
-const PURPOSE_BY_ID = Object.fromEntries(PURPOSES.map(p => [p.id, p]));
+const PURPOSE_BY_ID = Object.assign(Object.create(null), Object.fromEntries(PURPOSES.map(p => [p.id, p])));
 
 function kindsForPurpose(id) {
   const p = PURPOSE_BY_ID[id] || PURPOSES[0];
@@ -1288,7 +1288,7 @@ function buildPageText(items, opts) {
           for (let s = 0; s < n; s++) { text += ' '; boxes.push(null); }
         }
       }
-      for (const c of p.chars) { text += c.ch; boxes.push(c.box); }
+      for (const c of p.chars) { text += c.ch; boxes.push(c.box); if (c.ch.length > 1) boxes.push(c.box); }
       lastEnd = p.x + p.width;
     });
     lineInfo.push({ start: lineStart, end: text.length, y: L.y, size: L.size });
@@ -1360,7 +1360,8 @@ function keptRuns(page, covered, inkOk) {
     } else if (cur) { runs.push(cur); cur = null; }
   });
   if (cur) runs.push(cur);
-  return runs.map(r => ({ ...r, text: r.text.replace(/\s+$/, '') })).filter(r => r.text.trim());
+  const sizeAt = i => { const L = (page.lines || []).find(L => i >= L.start && i < L.end); return L ? L.size : null; };
+  return runs.map(r => ({ ...r, text: r.text.replace(/\s+$/, ''), size: sizeAt(r.first) })).filter(r => r.text.trim());
 }
 
 // Boxes that someone drew as fractions of the page, so the same place can be
@@ -1538,16 +1539,28 @@ function wordsDropped(earlierText, laterText) {
 
 /* ---------- Proof: nothing removed is left in the finished file ---------- */
 
-function squash(s) { return String(s).toLowerCase().replace(/[\s\u00a0\-–.,()\/]+/g, ''); }
+function squash(s) { return String(s).toLowerCase().replace(/[\s\u00a0\-\u2013.,()\/]+/g, ''); }
+
+// The numbers in some text, each with its separators taken out. A number
+// written in short groups ("3192 6604", "52 41 08") is also tried joined up.
+function numberCandidates(text) {
+  const toks = String(text).split(/[\s\u00a0]+/).map(t => t.replace(/^[^\d]+|[^\d]+$/g, '')).filter(t => /^\d[\d\-.\/]*$/.test(t));
+  const out = new Set();
+  toks.forEach((t, i) => {
+    out.add(digitsOnly(t));
+    let joined = digitsOnly(t);
+    for (let k = i + 1; k < Math.min(toks.length, i + 4) && /^\d{2,4}$/.test(toks[k - 1]) && /^\d{2,4}$/.test(toks[k]); k++) { joined += toks[k]; out.add(joined); }
+  });
+  return out;
+}
 
 // Search the text read back out of a finished file for everything that was
-// meant to go. Numbers are also searched as bare digits, so "40-12-77" is
-// caught as "401277".
+// meant to go. Words are compared without spaces and punctuation; numbers are
+// compared as whole numbers, so "40-12-77" is caught as "401277" but a card
+// ending is not "found" inside two neighbouring amounts.
 function proveGone(removed, finishedText) {
   const hay = squash(finishedText);
-  const digitRuns = [];
-  allMatches(/(?:\d[ \-.\/]?){5,}\d/g, String(finishedText), m => digitRuns.push(digitsOnly(m[0])));
-  const digits = digitRuns.join('|');
+  const numbers = numberCandidates(finishedText);
   const results = [];
   const seen = new Set();
   for (const r of removed) {
@@ -1555,8 +1568,13 @@ function proveGone(removed, finishedText) {
     if (!key || key.length < 3 || seen.has(key)) continue;
     seen.add(key);
     const d = digitsOnly(r.text);
-    let found = hay.includes(key);
-    if (!found && d.length >= 6 && d.length >= key.length * 0.6) found = digits.includes(d);
+    const numeric = d.length >= 3 && d.length >= key.length * 0.6;
+    let found;
+    if (numeric) {
+      found = numbers.has(d);
+      if (!found && d.length >= 6) for (const n of numbers) if (n.length > d.length && n.includes(d)) { found = true; break; }
+      if (!found && d.length < key.length) found = hay.includes(key);
+    } else found = hay.includes(key);
     results.push({ text: r.text, kind: r.kind, found });
   }
   return { checked: results.length, left: results.filter(r => r.found), results };
@@ -1655,7 +1673,7 @@ const DEFAULT_RULES = () => ({
   templates: [],
   style: { fill: 'black', label: false },
   quality: { dpi: 200, format: 'jpeg', jpegQuality: 0.9 },
-  extras: { metadata: true, comments: true, changes: true, hidden: true, attachments: true, forms: 'flatten', links: true, bookmarks: true, scripts: true, layers: true, earlier: true, rebuildHidden: true, flattenAll: false }
+  extras: { metadata: true, comments: true, changes: true, hidden: true, attachments: true, forms: 'flatten', links: false, bookmarks: true, scripts: true, layers: true, earlier: true, rebuildHidden: true, flattenAll: false }
 });
 
 // Read a saved rules file (from this app or the Python companion), keeping
@@ -1713,7 +1731,7 @@ function redactionLog(entries, withText) {
 }
 
 function outputName(name, suffix) {
-  const m = /^(.*?)(\.[A-Za-z0-9]{1,5})?$/.exec(String(name || 'document'));
+  const m = /^([\s\S]*?)(\.[A-Za-z0-9]{1,5})?$/.exec(String(name || 'document').replace(/[\r\n\t]+/g, ' '));
   const stem = (m[1] || 'document').replace(/[^\p{L}\p{N} ._\-]+/gu, '').trim() || 'document';
   return stem + ' ' + (suffix || 'redacted') + (m[2] || '');
 }
@@ -2280,6 +2298,7 @@ function docxRedact(entries, rules, findOpts, skip) {
       toks = toks.map(x => {
         if (x.text || x.tag !== 'Relationship' || !/External/.test(attr(x.t, 'TargetMode') || '')) return x;
         const tgt = attr(x.t, 'Target') || '';
+        if (ex.links && /hyperlink/.test(attr(x.t, 'Type') || '') && tgt !== '#') { counts.links++; return { ...x, t: setAttr(x.t, 'Target', '#') }; }
         if (findInAttr(decodeURIComponentSafe(tgt.replace(/^mailto:/i, '')), findOpts)) { counts.links++; log.push({ where: 'link address', kind: 'url', why: 'A link address held a detail being removed', text: tgt }); return { ...x, t: setAttr(x.t, 'Target', '#') }; }
         return x;
       });
@@ -2295,9 +2314,9 @@ function docxRedact(entries, rules, findOpts, skip) {
         const blank = /^(dc:creator|cp:lastModifiedBy|dc:title|dc:subject|dc:description|cp:keywords|cp:category|cp:contentStatus|Company|Manager|HyperlinkBase)$/;
         let t2 = dropElements(toks, tag => tag === 'cp:lastPrinted' || tag === 'property').toks;
         t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && blank.test(t2[i - 1].tag)) ? { t: '', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && t2[i - 1].tag === 'cp:revision') ? { t: '1', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && t2[i - 1].tag === 'TotalTime') ? { t: '0', text: true } : x);
-        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && t2[i - 1].tag === 'Template') ? { t: 'Normal.dotm', text: true } : x);
+        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'cp:revision') ? { t: '1', text: true } : x);
+        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'TotalTime') ? { t: '0', text: true } : x);
+        t2 = t2.map((x, i) => (x.text && i > 0 && !t2[i - 1].text && !t2[i - 1].close && t2[i - 1].tag === 'Template') ? { t: 'Normal.dotm', text: true } : x);
         xml = xmlJoin(t2);
         counts.properties++;
       } else {
@@ -2471,12 +2490,12 @@ function findOpts(page) {
 }
 
 const EXTRA_KEY = {
-  comments: 'comments', changes: 'changes', hidden: 'hidden', white: 'hidden', metadata: 'metadata', custom: 'metadata', template: 'metadata',
+  comments: 'comments', changes: 'changes', hidden: 'hidden', metadata: 'metadata', custom: 'metadata', template: 'metadata',
   templatepath: 'metadata', rsids: 'metadata', docvars: 'metadata', people: 'metadata', thumbnail: 'metadata', attachments: 'attachments',
   forms: 'forms', scripts: 'scripts', layers: 'layers', earlier: 'earlier', undercover: 'rebuildHidden', invisible: 'rebuildHidden',
   bookmarks: 'bookmarks', links: 'links'
 };
-const ALWAYS = { earlier: 'A sealed copy is written from scratch, so earlier versions never come with it.', redactmarks: 'These marks become real redactions: they are in the list above.', blackbox: 'These words are taken out for real: they are in the list above.', undercover: 'These words are taken out for real: they are in the list above.', locked: '', embedded: '', pictures: '', alttext: 'Descriptions that hold something being removed are replaced.' };
+const ALWAYS = { earlier: 'A sealed copy is written from scratch, so earlier versions never come with it.', redactmarks: 'These marks become real redactions: they are in the list above.', blackbox: 'These words are taken out for real: they are in the list above.', undercover: 'These words are taken out for real: they are in the list above.', locked: '', embedded: '', pictures: '', white: 'Left as it is: white text on a dark background is fine, so check it in Word and delete it there if it should not be in the file.', exif: '', pngtext: '', alttext: 'Descriptions that hold something being removed are replaced.' };
 
 function extraOn(id) {
   const k = EXTRA_KEY[id];
@@ -3272,7 +3291,7 @@ function saveRulesLocally() {
 
 /* ---------- Sealing: make the redacted copies and prove them ---------- */
 
-const KEEP_PAGE_KEYS = ['Type', 'Parent', 'MediaBox', 'CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Rotate', 'Resources', 'Contents', 'UserUnit', 'Group'];
+const KEEP_PAGE_KEYS = ['Type', 'Parent', 'MediaBox', 'CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Rotate', 'Resources', 'Contents', 'UserUnit', 'Group', 'Annots'];
 
 function canvasBlob(canvas, type, q) {
   return new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('The page picture could not be made.')), type, q));
@@ -3299,10 +3318,24 @@ async function cleanSource(d, PDFLib) {
       const a = annots.lookup(i);
       const sub = a && a.get && a.get(PDFName.of('Subtype'));
       const name = sub ? sub.toString().replace('/', '') : '';
-      if (name === 'Link') { if (!ex.links) keep.push(ref); continue; }
+      if (name === 'Link') {
+        // Only web links survive; jumps to other pages would drag those pages
+        // (and the words being taken out of them) along into the copy.
+        const act = a.lookup(PDFName.of('A'));
+        const isWeb = act && act.get && String(act.get(PDFName.of('S'))) === '/URI';
+        if (!ex.links && isWeb) { a.delete(PDFName.of('Dest')); a.delete(PDFName.of('P')); keep.push(ref); }
+        continue;
+      }
       if (name === 'Widget') { if (ex.forms === 'keep') keep.push(ref); continue; }
       if (name === 'Redact' || name === 'FileAttachment') continue;
       if (NU.MARKUP.includes(name) && !ex.comments) keep.push(ref);
+    }
+    // Kept annotations must not point at other pages, fields or replies, or
+    // copying this page would copy those too.
+    for (const ref of keep) {
+      const a = src.context.lookup(ref);
+      if (!a || !a.delete) continue;
+      for (const k of ['P', 'Parent', 'Popup', 'IRT', 'Dest']) if (k !== 'Parent' || ex.forms !== 'keep') a.delete(PDFName.of(k));
     }
     if (keep.length) page.node.set(PDFName.of('Annots'), src.context.obj(keep)); else page.node.delete(PDFName.of('Annots'));
   }
@@ -3310,7 +3343,9 @@ async function cleanSource(d, PDFLib) {
 }
 
 function linkHoldsRemoved(url, removed) {
-  const u = decodeURIComponent(String(url || '')).toLowerCase();
+  let u = String(url || '');
+  try { u = decodeURIComponent(u); } catch (e) { /* keep it as written */ }
+  u = u.toLowerCase();
   return removed.some(r => r.text && r.text.length > 3 && u.includes(r.text.toLowerCase()));
 }
 
@@ -3332,7 +3367,10 @@ async function sealPdf(d, onStep) {
     const p = d.pages[i];
     const pl = plan[i];
     const hiddenWords = p.groups && p.groups.some(g => g.cls !== 'covered');
-    const raster = !src || pl.rects.length > 0 || ex.flattenAll || (ex.rebuildHidden && hiddenWords) || p.failed || d.formTrouble;
+    // Switched-off layers would show on a copied page (the copy has no layer
+    // settings), so a file with hidden layers has every page rebuilt.
+    const layers = ex.layers && d.facts && d.facts.hiddenLayers && d.facts.hiddenLayers.length;
+    const raster = !src || pl.rects.length > 0 || ex.flattenAll || (ex.rebuildHidden && hiddenWords) || p.failed || d.formTrouble || layers;
     if (onStep) onStep(i, d.numPages);
     if (!raster) {
       const [copy] = await out.copyPages(src, [i]);
@@ -3382,12 +3420,17 @@ async function sealPdf(d, onStep) {
       for (const r of runs) {
         const txt = Array.from(r.text).map(ch => charset.has(ch.codePointAt(0)) ? ch : (/\s/.test(ch) ? ' ' : '')).join('').replace(/\s+/g, ' ').trim();
         if (!txt) continue;
-        const v = toViewRect(v1, r.box);
-        const hgt = v[3] - v[1], wid = v[2] - v[0];
-        const size = Math.max(1, hgt / 1.16);
+        // Work in the page's own coordinates, then turn into the rebuilt
+        // page's, so turned pages get words running the right way.
+        const size = r.size || Math.max(1, (r.box[3] - r.box[1]) / 1.16);
+        const o = v1.convertToViewportPoint(r.box[0], r.box[1] + size * 0.24);
+        const e2 = v1.convertToViewportPoint(r.box[2], r.box[1] + size * 0.24);
+        const dx = e2[0] - o[0], dy = -(e2[1] - o[1]);
+        const len = Math.hypot(dx, dy) || 1;
+        const cos = dx / len, sin = dy / len;
         const natural = font.widthOfTextAtSize(txt, size) || 1;
         ops.push(PDFLib.beginText(), PDFLib.setFontAndSize(key, size), PDFLib.setTextRenderingMode(PDFLib.TextRenderingMode.Invisible),
-          PDFLib.setCharacterSqueeze(Math.max(10, Math.min(400, 100 * wid / natural))), PDFLib.setTextMatrix(1, 0, 0, 1, v[0], H - v[3] + size * 0.24),
+          PDFLib.setCharacterSqueeze(Math.max(10, Math.min(400, 100 * len / natural))), PDFLib.setTextMatrix(cos, sin, -sin, cos, o[0], H - o[1]),
           PDFLib.showText(font.encodeText(txt)), PDFLib.endText());
       }
       if (ops.length) np.pushOperators(...ops);
@@ -3671,7 +3714,7 @@ function verdictLine(c) {
   if (c.scan) return { bad: c.leaks > 0, text: 'This is a scan, so there are no words under its boxes. ' + (c.leaks ? 'But the file carries ' + plural(c.leaks, 'other risk') + '.' : 'Nothing else hidden either.') };
   if (covered) return { bad: true, text: plural(covered, 'black box', 'black boxes') + ' on this file ' + (covered === 1 ? 'hides' : 'hide') + ' words that are still there.' + (unseen ? ' And ' + plural(unseen, 'piece') + ' of text nobody can see.' : '') };
   if (unseen) return { bad: true, text: plural(unseen, 'piece') + ' of text in this file cannot be seen on the page, but anyone can copy it out.' };
-  if (c.leaks) return { bad: true, text: 'No words under boxes, but ' + plural(c.leaks, 'other thing') + ' in the file give more away.' };
+  if (c.leaks) return { bad: true, text: 'No words under boxes, but ' + plural(c.leaks, 'other thing') + ' in the file ' + (c.leaks === 1 ? 'gives' : 'give') + ' more away.' };
   return { bad: false, text: 'Nothing found under the boxes, and nothing hidden in the file.' };
 }
 

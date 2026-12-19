@@ -1,4 +1,4 @@
-// Tests for the browser app's model, run with: node --test tests/js
+// Tests for the browser app's model, run with: node --test tests/js/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const NU = require('./load-model');

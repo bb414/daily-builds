@@ -134,6 +134,8 @@ class Check(unittest.TestCase):
             code, text = run_cli('check', path)
             self.assertEqual(code, 0, text)
             self.assertIn('Nothing found under the boxes, and nothing hidden in the file.', text)
+        code, text = run_cli('check', sample('statement-march.pdf'))
+        self.assertIn('No words under boxes, but 1 other thing in the file gives more away.', text)
         code, text = run_cli('check', sample('reference-letter.docx'), sample('banking-app-screenshot.png'), '--json')
         self.assertEqual(code, 1)
         found = json.loads(text)
@@ -199,6 +201,7 @@ class EntryPoint(unittest.TestCase):
         run = subprocess.run([sys.executable, '-m', 'underneath', 'redact', '--help'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0)
         self.assertIn('--purpose', run.stdout)
+        self.assertIn('--remove-links', run.stdout)
         self.assertNotIn(chr(0x2014), run.stdout, 'no long dashes in the help')
 
 

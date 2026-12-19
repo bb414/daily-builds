@@ -17,6 +17,8 @@ class RulesFiles(unittest.TestCase):
         text = R.rules_to_json(R.default_rules())
         self.assertTrue(text.startswith('{\n  "tool": "nothing-underneath",\n  "version": 1,'))
         self.assertIn('"jpegQuality": 0.9', text)
+        self.assertFalse(R.default_rules()['extras']['links'], 'links are kept unless asked')
+        self.assertIn('Unknown purpose "constructor"', R.parse_rules({'purpose': 'constructor'})['notes'][0])
 
     def test_bad_input(self):
         self.assertFalse(R.parse_rules('{not json')['ok'])
@@ -63,6 +65,7 @@ class Names(unittest.TestCase):
         self.assertEqual(R.output_name('statement-march.pdf'), 'statement-march redacted.pdf')
         self.assertEqual(R.output_name('a/b:c?.pdf'), 'abc redacted.pdf')
         self.assertEqual(R.output_name('Résumé (final).docx', 'fixed'), 'Résumé final fixed.docx')
+        self.assertEqual(R.output_name('two\nlines.pdf'), 'two lines redacted.pdf')
 
     def test_unsupported_wording(self):
         self.assertIn('.doc', R.UNSUPPORTED['ole'])

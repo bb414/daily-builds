@@ -64,6 +64,21 @@ class Letter(unittest.TestCase):
         self.assertIn('Telephone 07700 900461, email [Email]', body)
         self.assertIn('my mobile is [Phone]', body)
 
+    def test_taking_links_out_blanks_every_link_address(self):
+        rules = R.default_rules()
+        rules['kinds'] = {'phone': True}
+        kept = D.docx_redact(letter(), rules, opts(rules), set())
+        self.assertIn('mailto:harriet@larchrow.example', D.docx_all_text(kept['entries']), 'links stay unless asked')
+        rules['extras']['links'] = True
+        gone = D.docx_redact(letter(), rules, opts(rules), set())
+        self.assertNotIn('mailto:', D.docx_all_text(gone['entries']))
+        self.assertEqual(gone['counts']['links'], 1)
+
+    def test_properties_keep_their_layout(self):
+        xml = '<cp:coreProperties>\n  <cp:revision>9</cp:revision>\n  <dc:title>T</dc:title>\n</cp:coreProperties>'
+        out = D.docx_redact([{'name': 'docProps/core.xml', 'data': js.utf8(xml)}], R.default_rules(), {'kinds': {}}, set())
+        self.assertEqual(out['entries'][0]['data'].decode(), '<cp:coreProperties>\n  <cp:revision>1</cp:revision>\n  <dc:title></dc:title>\n</cp:coreProperties>')
+
     def test_keeping_tracked_changes_still_redacts_inside_them(self):
         rules = R.default_rules()
         rules['extras']['changes'] = False

@@ -697,7 +697,11 @@ def docx_redact(entries, rules, find_opts, skip=None):
             for x in toks:
                 if not x.get('text') and x['tag'] == 'Relationship' and 'External' in (attr(x['t'], 'TargetMode') or ''):
                     tgt = attr(x['t'], 'Target') or ''
-                    if _find_in_attr(decode_uri_component_safe(_rx('^mailto:', 'i').sub('', tgt, count=1)), find_opts):
+                    if on('links') and 'hyperlink' in (attr(x['t'], 'Type') or '') and tgt != '#':
+                        # Taking links out: every web or mail address goes.
+                        counts['links'] += 1
+                        x = dict(x, t=set_attr(x['t'], 'Target', '#'))
+                    elif _find_in_attr(decode_uri_component_safe(_rx('^mailto:', 'i').sub('', tgt, count=1)), find_opts):
                         counts['links'] += 1
                         log.append({'where': 'link address', 'kind': 'url', 'why': 'A link address held a detail being removed', 'text': tgt})
                         x = dict(x, t=set_attr(x['t'], 'Target', '#'))
@@ -742,19 +746,19 @@ _BLANK_PROPS = _rx(r'^(dc:creator|cp:lastModifiedBy|dc:title|dc:subject|dc:descr
 
 def _clear_properties(xml):
     """Empty the names and notes in a properties part and reset the revision
-    count, editing time and template name. As in the app, the reset replaces
-    the text token that follows any of those tags, closing tags included."""
+    count, editing time and template name: the text inside each of those
+    elements is replaced, one step after another as in the app."""
     t2 = drop_elements(xml_tokens(xml), lambda tag, x: tag in ('cp:lastPrinted', 'property'))[0]
 
-    def after(i, test, with_close_check):
+    def inside(i, test):
         if not t2[i].get('text') or i == 0:
             return False
         prev = t2[i - 1]
-        return not prev.get('text') and (not with_close_check or not prev['close']) and test(prev['tag'])
+        return not prev.get('text') and not prev['close'] and test(prev['tag'])
 
-    t2 = [{'t': '', 'text': True} if after(i, lambda g: bool(_BLANK_PROPS.search(g)), True) else x for i, x in enumerate(t2)]
+    t2 = [{'t': '', 'text': True} if inside(i, lambda g: bool(_BLANK_PROPS.search(g))) else x for i, x in enumerate(t2)]
     for tag, value in (('cp:revision', '1'), ('TotalTime', '0'), ('Template', 'Normal.dotm')):
-        t2 = [{'t': value, 'text': True} if after(i, lambda g: g == tag, False) else x for i, x in enumerate(t2)]
+        t2 = [{'t': value, 'text': True} if inside(i, lambda g: g == tag) else x for i, x in enumerate(t2)]
     return xml_join(t2)
 
 

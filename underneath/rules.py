@@ -25,7 +25,7 @@ def default_rules():
         'style': {'fill': 'black', 'label': False},
         'quality': {'dpi': 200, 'format': 'jpeg', 'jpegQuality': 0.9},
         'extras': {'metadata': True, 'comments': True, 'changes': True, 'hidden': True, 'attachments': True, 'forms': 'flatten',
-                   'links': True, 'bookmarks': True, 'scripts': True, 'layers': True, 'earlier': True, 'rebuildHidden': True,
+                   'links': False, 'bookmarks': True, 'scripts': True, 'layers': True, 'earlier': True, 'rebuildHidden': True,
                    'flattenAll': False},
     }
 
@@ -166,11 +166,14 @@ def redaction_log(entries, with_text=False):
 
 # ------------------------------------------------------------ names and kinds of file
 
+_rx_breaks = js.jsre(r'[\r\n\t]+')
+
+
 def output_name(name, suffix=None):
-    """'statement-march.pdf' becomes 'statement-march redacted.pdf'; anything
-    but letters, digits, spaces, dots, underscores and hyphens is dropped
-    from the name."""
-    name = js.string(name) if js.truthy(name) else 'document'
+    """'statement-march.pdf' becomes 'statement-march redacted.pdf'. Line
+    breaks and tabs become a space, and anything but letters, digits,
+    spaces, dots, underscores and hyphens is dropped from the name."""
+    name = _rx_breaks.sub(' ', js.string(name) if js.truthy(name) else 'document')
     stem, ext = name, ''
     dot = name.rfind('.')
     if dot >= 0 and 1 <= len(name) - dot - 1 <= 5 and name[dot + 1:].isascii() and name[dot + 1:].isalnum():

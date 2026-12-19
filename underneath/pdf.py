@@ -30,7 +30,7 @@ from .page import (MARKUP, box_overlap, boxes_for_range, build_page_text, chars_
                    words_dropped)
 
 KEEP_PAGE_KEYS = ('/Type', '/Parent', '/MediaBox', '/CropBox', '/BleedBox', '/TrimBox', '/ArtBox', '/Rotate', '/Resources',
-                  '/Contents', '/UserUnit', '/Group')
+                  '/Contents', '/UserUnit', '/Group', '/Annots')
 LOCKED = 'This PDF is locked with a password. Give it with --password to open it; it stays on this computer.'
 WRONG_PASSWORD = 'That password did not open it. Check it and try again.'
 DAMAGED = 'This PDF could not be read: its structure is damaged or it is cut short.'
@@ -743,9 +743,11 @@ def _text_layer(p, rects):
         txt = _winansi(r['text'])
         if not txt:
             continue
+        # The page keeps its own coordinates and turn, so each run is written
+        # where it was, at the size of the line it starts on.
         b = r['box']
-        hgt, wid = b[3] - b[1], b[2] - b[0]
-        size = max(1, hgt / 1.16)
+        wid = b[2] - b[0]
+        size = r.get('size') or max(1, (b[3] - b[1]) / 1.16)
         natural = sum(char_width(c) for c in txt) * size / 1000 or 1
         squeeze = max(10, min(400, 100 * wid / natural))
         ops.append('BT /F1 %s Tf 3 Tr %s Tz 1 0 0 1 %s %s Tm <%s> Tj ET' % (_num(size), _num(squeeze), _num(b[0]), _num(b[1] + size * 0.24), txt.encode('cp1252').hex()))
@@ -818,9 +820,8 @@ def seal_pdf(doc, rules, finds, boxes, on_page=None):
     comments, page extras or anything the file carries besides its pages.
     Returns {'bytes', 'rebuilt', 'pages', 'log', 'removed'}.
 
-    One thing differs from the app on purpose: when the file has layers
-    switched off, every page is rebuilt, because a page copied into a file
-    without the layer settings would show the hidden layer."""
+    When the file has layers switched off, every page is rebuilt, because a
+    page copied into a file without the layer settings would show them."""
     ex, quality, style = rules['extras'], rules['quality'], rules['style']
     plan = page_plan(doc, finds, boxes)
     removed = [{'text': f['text'], 'kind': f['kind']} for f in finds]
@@ -870,24 +871,40 @@ def seal_pdf(doc, rules, finds, boxes, on_page=None):
 
 
 def _copy_page(writer, page, ex, removed):
-    """Copy a page as it is, keeping only what draws it (and, when links are
-    kept, the links that do not hold anything being taken out)."""
-    links = []
-    if not ex['links']:
-        for ref in _get(page, '/Annots') or []:
-            a = ref.get_object()
-            if isinstance(a, dict) and a.get('/Subtype') == '/Link' and not (_annot_url(a) and link_holds_removed(_annot_url(a), removed)):
-                for k in ('/P', '/Popup', '/StructParent', '/IRT'):
-                    if k in a:
-                        del a[k]
-                links.append(ref)
+    """Copy a page as it is, keeping only what draws it and the annotations
+    the cleaning kept (links, unless they hold something being taken out)."""
+    keep = []
+    for ref in _get(page, '/Annots') or []:
+        a = ref.get_object()
+        if not isinstance(a, dict):
+            continue
+        url = _annot_url(a)
+        if not ex['links'] and url and link_holds_removed(url, removed):
+            continue
+        _detach(a)
+        keep.append(ref)
     for k in list(page.keys()):
         if k not in KEEP_PAGE_KEYS:
             del page[k]
     _strip_hidden_data(page, set())
-    if links:
-        page[NameObject('/Annots')] = ArrayObject(links)
+    if keep:
+        page[NameObject('/Annots')] = ArrayObject(keep)
     writer.add_page(page)
+
+
+def _detach(a):
+    """Cut an annotation's ties to the rest of the file (its page, its form
+    field, other pages it jumps to), so copying it cannot bring along a page
+    that is being rebuilt. Web links keep working; jumps within the file
+    and other actions are dropped."""
+    for k in ('/P', '/IRT', '/StructParent', '/Dest') + (() if _get(a, '/Subtype') == '/Popup' else ('/Parent',)):
+        if k in a:
+            del a[k]
+    act = _get(a, '/A')
+    if act is not None and not (isinstance(act, dict) and _get(act, '/S') == '/URI'):
+        del a['/A']
+    if '/AA' in a:
+        del a['/AA']
 
 
 # ------------------------------------------------------------ proof

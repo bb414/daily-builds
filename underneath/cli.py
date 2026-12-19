@@ -22,7 +22,7 @@ from .rules import UNSUPPORTED, default_rules, file_kind, output_name, parse_rul
 PICTURES = ('png', 'jpeg', 'webp', 'gif', 'heic')
 PICTURE_NOTE = 'Pictures have no words to search: open it in the app and drag boxes over what to take out. A rules file\'s page boxes do not apply to pictures.'
 RECORD = 'redaction record.csv'
-EXTRA_KEY = {'comments': 'comments', 'changes': 'changes', 'hidden': 'hidden', 'white': 'hidden', 'metadata': 'metadata', 'custom': 'metadata',
+EXTRA_KEY = {'comments': 'comments', 'changes': 'changes', 'hidden': 'hidden', 'metadata': 'metadata', 'custom': 'metadata',
              'template': 'metadata', 'templatepath': 'metadata', 'rsids': 'metadata', 'docvars': 'metadata', 'people': 'metadata',
              'thumbnail': 'metadata', 'attachments': 'attachments', 'forms': 'forms', 'scripts': 'scripts', 'layers': 'layers',
              'earlier': 'earlier', 'bookmarks': 'bookmarks', 'links': 'links', 'invisible': 'rebuildHidden'}
@@ -107,8 +107,8 @@ def build_rules(args):
         rules['extras']['flattenAll'] = True
     if getattr(args, 'png', False):
         rules['quality']['format'] = 'png'
-    if getattr(args, 'keep_links', False):
-        rules['extras']['links'] = False
+    if getattr(args, 'remove_links', False):
+        rules['extras']['links'] = True
     return rules
 
 
@@ -142,10 +142,10 @@ def open_doc(path, data, password):
         raise Unreadable(str(e))
 
 
-# What sealing really takes away, by kind of file (a Word file's links and
-# white text stay unless they hold something found).
+# What sealing really takes away, by kind of file (white text in a Word file
+# is only pointed out, as in the app).
 CLEANED = {'pdf': {'comments', 'metadata', 'attachments', 'forms', 'scripts', 'bookmarks', 'layers', 'links', 'earlier', 'invisible'},
-           'docx': {'changes', 'comments', 'hidden', 'metadata', 'custom', 'template', 'templatepath', 'rsids', 'docvars', 'people', 'thumbnail'}}
+           'docx': {'changes', 'comments', 'hidden', 'metadata', 'custom', 'template', 'templatepath', 'rsids', 'docvars', 'people', 'thumbnail', 'links'}}
 
 
 def extras_removed(items, extras, kind):
@@ -336,7 +336,7 @@ def verdict_line(c):
     if unseen:
         return {'bad': True, 'text': '%s of text in this file cannot be seen on the page, but anyone can copy it out.' % plural(unseen, 'piece')}
     if c['leaks']:
-        return {'bad': True, 'text': 'No words under boxes, but %s in the file give more away.' % plural(c['leaks'], 'other thing')}
+        return {'bad': True, 'text': 'No words under boxes, but %s in the file %s more away.' % (plural(c['leaks'], 'other thing'), 'gives' if c['leaks'] == 1 else 'give')}
     return {'bad': False, 'text': 'Nothing found under the boxes, and nothing hidden in the file.'}
 
 
@@ -582,7 +582,7 @@ def _seal_options(p):
     g.add_argument('--white', action='store_true', help='white boxes instead of black ones')
     g.add_argument('--flatten-all', action='store_true', help='rebuild every page as a picture, not just pages with something taken out')
     g.add_argument('--png', action='store_true', help='rebuild pages as PNG pictures (sharper, larger files) instead of JPEG')
-    g.add_argument('--keep-links', action='store_true', help='keep clickable links on pages copied as they are (links holding anything taken out still go)')
+    g.add_argument('--remove-links', action='store_true', help='take out every clickable link and link address (normally links stay, unless they hold something taken out)')
     g.add_argument('--with-text', action='store_true', help='put the removed words in the record too (then keep the record private)')
 
 

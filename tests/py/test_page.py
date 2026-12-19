@@ -33,6 +33,9 @@ class PageText(unittest.TestCase):
         page = G.build_page_text([item('Flat', 40, 700), rot])
         bx = page['boxes'][page['text'].index('U')]
         self.assertGreater(bx[2] - bx[0], bx[3] - bx[1], 'a letter on its side is wider than tall')
+        emoji = G.build_page_text([item('a\U0001F600b', 0, 0)], units=True)
+        self.assertEqual((len(emoji['text']), len(emoji['boxes'])), (4, 4), 'counted in UTF-16 units, as in the app')
+        self.assertEqual(len(G.build_page_text([item('a\U0001F600b', 0, 0)])['boxes']), 3)
         mono = G.build_page_text([{'str': 'iiWW', 'transform': [10, 0, 0, 10, 0, 0], 'width': 24, 'height': 10, 'fontName': 'm'}], {'monoFonts': {'m': True}})
         self.assertAlmostEqual(mono['boxes'][0][2] - mono['boxes'][0][0], mono['boxes'][3][2] - mono['boxes'][3][0])
 
@@ -60,7 +63,7 @@ class PageText(unittest.TestCase):
         s = page['text'].index('3')
         covered = G.chars_covered(page, G.boxes_for_range(page, s, s + 8))
         self.assertEqual(sum(1 for i, c in enumerate(covered) if c and page['text'][i] != ' '), 8)
-        self.assertEqual([r['text'] for r in G.kept_runs(page, covered)], ['Account', 'ok'])
+        self.assertEqual([(r['text'], r['size']) for r in G.kept_runs(page, covered)], [('Account', 10), ('ok', 10)])
         ink = [False] * 7 + [True] * 40
         self.assertEqual([r['text'] for r in G.kept_runs(page, covered, ink)], ['ok'], 'words nobody could see are not written back')
 
@@ -120,6 +123,10 @@ class VersionsAndProof(unittest.TestCase):
         self.assertEqual([x['text'] for x in G.prove_gone(removed, 'MIRA  OKAFOR')['left']], ['Mira Okafor'])
         self.assertEqual([x['text'] for x in G.prove_gone(removed, '3192 6604')['left']], ['31926604'])
         self.assertEqual(G.prove_gone(removed, 'balances 12.50 300.00 41.20')['left'], [])
+        ending = [{'text': '7899', 'kind': 'cardend'}]
+        self.assertEqual(G.prove_gone(ending, '43.37 899.72')['left'], [], 'not found inside two neighbouring amounts')
+        self.assertEqual(len(G.prove_gone(ending, 'card ending 7899.')['left']), 1)
+        self.assertEqual(G.number_candidates('a 3192 6604, b'), {'3192', '6604', '31926604'})
 
     def test_inventory(self):
         items = G.pdf_inventory_items({
