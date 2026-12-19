@@ -18,6 +18,7 @@ from .page import INK_WORDS, kind_short, prove_gone, words_dropped
 from .pdf import PdfDoc, PdfProblem, check_groups, compute_finds, document_text, earlier_versions, open_pdf, read_back, seal_pdf, worst_page_picture
 from .report import html_report
 from .rules import UNSUPPORTED, default_rules, file_kind, output_name, parse_rules, redaction_log, to_csv
+from .xlsx import WorkbookError, xlsx_all_text_from, xlsx_find_list, xlsx_inventory, xlsx_read, xlsx_redact
 
 PICTURES = ('png', 'jpeg', 'webp', 'gif', 'heic')
 PICTURE_NOTE = 'Pictures have no words to search: open it in the app and drag boxes over what to take out. A rules file\'s page boxes do not apply to pictures.'
@@ -25,7 +26,8 @@ RECORD = 'redaction record.csv'
 EXTRA_KEY = {'comments': 'comments', 'changes': 'changes', 'hidden': 'hidden', 'metadata': 'metadata', 'custom': 'metadata',
              'template': 'metadata', 'templatepath': 'metadata', 'rsids': 'metadata', 'docvars': 'metadata', 'people': 'metadata',
              'thumbnail': 'metadata', 'attachments': 'attachments', 'forms': 'forms', 'scripts': 'scripts', 'layers': 'layers',
-             'earlier': 'earlier', 'bookmarks': 'bookmarks', 'links': 'links', 'invisible': 'rebuildHidden'}
+             'earlier': 'earlier', 'bookmarks': 'bookmarks', 'links': 'links', 'invisible': 'rebuildHidden',
+             'hiddensheets': 'hidden', 'hiddencells': 'hidden', 'abspath': 'metadata'}
 KIND_WORDS = {'box': 'Box on the page', 'page': 'Page left out'}
 
 
@@ -55,7 +57,7 @@ def say(*lines):
 
 def gather(paths, skip_dirs=()):
     """Files to work on: named files as they are, folders searched (sorted,
-    all the way down) for PDFs and Word files. Folders called "sealed" and
+    all the way down) for PDFs, Word documents and Excel workbooks. Folders called "sealed" and
     the output folder are left alone, so sealed copies are never sealed again.
     Returns (files, pictures found in folders, paths that do not exist)."""
     files, pictures, missing = [], [], []
@@ -68,7 +70,7 @@ def gather(paths, skip_dirs=()):
                 dirs[:] = sorted(d for d in dirs if d != 'sealed' and os.path.abspath(os.path.join(root, d)) not in skip)
                 for n in sorted(names):
                     ext = os.path.splitext(n)[1].lower()
-                    if ext in ('.pdf', '.docx'):
+                    if ext in ('.pdf', '.docx', '.xlsx'):
                         files.append(os.path.join(root, n))
                     elif ext in ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic'):
                         pictures.append(os.path.join(root, n))
@@ -135,6 +137,18 @@ def open_word(data):
     return entries
 
 
+def open_workbook(data):
+    try:
+        entries = unzip(data)
+    except DocxError as e:
+        raise Unreadable('This workbook could not be opened: %s' % e)
+    try:
+        xlsx_read(entries)
+    except (WorkbookError, ValueError) as e:
+        raise Unreadable(str(e))
+    return entries
+
+
 def open_doc(path, data, password):
     try:
         return PdfDoc(os.path.basename(path), data, password)
@@ -145,7 +159,8 @@ def open_doc(path, data, password):
 # What sealing really takes away, by kind of file (white text in a Word file
 # is only pointed out, as in the app).
 CLEANED = {'pdf': {'comments', 'metadata', 'attachments', 'forms', 'scripts', 'bookmarks', 'layers', 'links', 'earlier', 'invisible'},
-           'docx': {'changes', 'comments', 'hidden', 'metadata', 'custom', 'template', 'templatepath', 'rsids', 'docvars', 'people', 'thumbnail', 'links'}}
+           'docx': {'changes', 'comments', 'hidden', 'metadata', 'custom', 'template', 'templatepath', 'rsids', 'docvars', 'people', 'thumbnail', 'links'},
+           'xlsx': {'hiddensheets', 'hiddencells', 'comments', 'abspath', 'metadata', 'thumbnail'}}
 
 
 def extras_removed(items, extras, kind):
@@ -155,8 +170,6 @@ def extras_removed(items, extras, kind):
 
 
 def not_handled(kind):
-    if kind == 'xlsx':
-        return 'Excel workbooks are redacted in the app; the command-line companion handles PDFs and Word documents.'
     return UNSUPPORTED.get(kind, UNSUPPORTED['unknown'])
 
 
@@ -169,7 +182,7 @@ def seal_file(path, rules, out_dir, password=None, taken=None):
     name = os.path.basename(path)
     if kind in PICTURES:
         return {'path': path, 'skipped': PICTURE_NOTE}
-    if kind not in ('pdf', 'docx'):
+    if kind not in ('pdf', 'docx', 'xlsx'):
         raise Unreadable(not_handled(kind))
     res = {'path': path, 'name': name, 'kind': kind, 'size': len(data), 'notes': [], 'extras': []}
     if kind == 'pdf':
@@ -185,6 +198,18 @@ def seal_file(path, rules, out_dir, password=None, taken=None):
         res.update(rebuilt=sealed['rebuilt'], pages=sealed['pages'], log=sealed['log'])
         text, leftovers = read_back(out), []
         removed = sealed['removed']
+    elif kind == 'xlsx':
+        entries = open_workbook(data)
+        try:
+            red = xlsx_redact(entries, rules, finder_opts(rules), set())
+        except ValueError as e:
+            raise Unreadable('This workbook could not be opened: %s.' % e)
+        out = zip_entries(red['entries'])
+        back = unzip(out)
+        text = xlsx_all_text_from(back)
+        leftovers = [i['label'].lower() for i in xlsx_inventory(back)['items'] if i['risk'] == 'high']
+        res.update(xcounts=red['counts'], log=red['log'], extras=extras_removed(xlsx_inventory(entries)['items'], rules['extras'], 'xlsx'))
+        removed = [{'text': x['text'], 'kind': x['kind']} for x in red['log']]
     else:
         entries = open_word(data)
         try:
@@ -219,6 +244,18 @@ def describe(res):
     facts = fmt_bytes(res['size']) + ' before, ' + fmt_bytes(res['out_size']) + ' now'
     if res['kind'] == 'pdf':
         facts += '. ' + (plural(res['rebuilt'], 'page') + ' rebuilt, %d kept exactly' % (res['pages'] - res['rebuilt']) if res['rebuilt'] else 'every page kept exactly')
+    elif res['kind'] == 'xlsx':
+        c, bits = res['xcounts'], []
+        if c['cells']:
+            bits.append(plural(c['cells'], 'cell') + ' redacted')
+        if c['emptied']:
+            bits.append(plural(c['emptied'], 'hidden cell') + ' emptied')
+        if c['comments']:
+            bits.append('comments removed')
+        if c['properties']:
+            bits.append('properties cleared')
+        if bits:
+            facts += '. ' + ', '.join(bits).capitalize()
     else:
         c, bits = res['counts'], []
         if c['changes']:
@@ -301,7 +338,7 @@ def cmd_redact(args):
     for p in pictures:
         say(p, '  Skipped: ' + PICTURE_NOTE, '')
     if not files and not missing:
-        say('No PDFs or Word documents were found there.')
+        say('No PDFs, Word documents or Excel workbooks were found there.')
     out_for = (lambda p: args.out) if args.out else (lambda p: os.path.join(os.path.dirname(os.path.abspath(p)), 'sealed'))
     results, unreadable, leaks = seal_many(files, rules, args, out_for)
     if results:
@@ -356,6 +393,8 @@ def check_file(path, password=None, picture=False):
                 doc.close()
         elif kind == 'docx':
             c['items'] = docx_inventory(open_word(data))['items']
+        elif kind == 'xlsx':
+            c['items'] = xlsx_inventory(open_workbook(data))['items']
         elif kind in PICTURES:
             c['picture'] = True
         else:
@@ -428,6 +467,9 @@ def find_rows(path, rules, password):
     if kind == 'docx':
         return [{'file': name, 'where': '%s paragraph %d' % (f['partLabel'], f['para'] + 1), 'kind': f['kind'], 'why': f['why'], 'text': f['text']}
                 for f in docx_find_list(open_word(data), rules, finder_opts(rules))]
+    if kind == 'xlsx':
+        return [{'file': name, 'where': f['where'], 'kind': f['kind'], 'why': f['why'], 'text': f['text']}
+                for f in xlsx_find_list(open_workbook(data), rules, finder_opts(rules))['list']]
     raise Unreadable(('Skipped. ' + PICTURE_NOTE) if kind in PICTURES else not_handled(kind))
 
 
@@ -587,13 +629,13 @@ def _seal_options(p):
 
 
 def parser():
-    top = argparse.ArgumentParser(prog='python -m underneath', description='Nothing underneath, on your own computer: redact PDFs and Word documents so the '
+    top = argparse.ArgumentParser(prog='python -m underneath', description='Nothing underneath, on your own computer: redact PDFs, Word documents and Excel workbooks so the '
                                   'words are really gone, and check files other people redacted. Nothing is sent anywhere.')
     sub = top.add_subparsers(dest='command', metavar='COMMAND', required=True)
-    p = sub.add_parser('redact', help='make sealed copies with personal details taken out', description='Make a sealed copy of each PDF and Word document, '
+    p = sub.add_parser('redact', help='make sealed copies with personal details taken out', description='Make a sealed copy of each PDF, Word document and Excel workbook, '
                        'read it back to prove the details are gone, and write a record of what was taken out. Exit code 0: all clean; '
                        '1: something taken out was found again; 2: a file could not be read.')
-    p.add_argument('paths', nargs='+', metavar='PATH', help='files or folders (folders are searched for PDFs and Word documents)')
+    p.add_argument('paths', nargs='+', metavar='PATH', help='files or folders (folders are searched for PDFs, Word documents and Excel workbooks)')
     _rule_options(p)
     _seal_options(p)
     p.add_argument('--out', metavar='FOLDER', help='where the sealed copies go (normally a folder called "sealed" next to each file)')
@@ -621,7 +663,7 @@ def parser():
     p.add_argument('--password', metavar='PASSWORD', help='the password of a locked PDF')
     p.set_defaults(run=cmd_earlier)
     p = sub.add_parser('watch', help='seal anything put in a "to send" folder', description='Keep an eye on a folder and seal each new or changed '
-                       'PDF or Word document into the output folder, one line per file.')
+                       'PDF, Word document or Excel workbook into the output folder, one line per file.')
     p.add_argument('folder', metavar='FOLDER', help='the folder to watch')
     p.add_argument('--out', metavar='FOLDER', required=True, help='where the sealed copies go')
     p.add_argument('--interval', type=float, default=5, metavar='SECONDS', help='how often to look (default: every 5 seconds)')

@@ -78,17 +78,17 @@ function xlsxRead(entries) {
     const e = sh.path && m.get(sh.path);
     if (!e) { sh.missing = true; continue; }
     const toks = xmlTokens(partText(e));
-    let cell = null, inV = false, inF = false, inIs = 0, inT = false;
+    let cell = null, inV = false, inF = false, inIs = 0, inT = false, inPh = 0;
     for (let i = 0; i < toks.length; i++) {
       const x = toks[i];
       if (x.text) {
         if (!cell) continue;
         if (inV) cell.v += decodeXml(x.t);
         else if (inF) cell.f += decodeXml(x.t);
-        else if (inIs && inT) cell.is += decodeXml(x.t);
+        else if (inIs && inT && !inPh) cell.is += decodeXml(x.t);
         continue;
       }
-      if (x.tag === 'row' && !x.close && /\bhidden="(1|true)"/.test(x.t)) sh.hiddenRows.add(parseInt(attr(x.t, 'r') || '0', 10));
+      if (x.tag === 'row' && !x.close && /\bhidden="(1|true)"/.test(x.t)) { const r = parseInt(attr(x.t, 'r') || '', 10); if (r > 0) sh.hiddenRows.add(r); }
       else if (x.tag === 'col' && !x.close && /\bhidden="(1|true)"/.test(x.t)) sh.hiddenCols.push([parseInt(attr(x.t, 'min'), 10), parseInt(attr(x.t, 'max'), 10)]);
       else if (x.tag === 'c') {
         if (x.close) { if (cell) sh.cells.push(cell); cell = null; continue; }
@@ -99,6 +99,7 @@ function xlsxRead(entries) {
       else if (x.tag === 'f' && !x.self) inF = !x.close;
       else if (x.tag === 'is' && !x.self) inIs += x.close ? -1 : 1;
       else if (x.tag === 't' && !x.self && inIs) inT = !x.close;
+      else if (x.tag === 'rPh' && !x.self && inIs) inPh += x.close ? -1 : 1;
     }
     for (const c of sh.cells) {
       c.row = rowNumber(c.ref); c.col = colIndex(colLetters(c.ref));
@@ -203,8 +204,17 @@ function xlsxRedact(entries, rules, findOpts, skip) {
   const log = [];
   const counts = { cells: 0, emptied: 0, comments: 0, properties: 0 };
   const byCell = new Map();
-  for (const f of list) {
-    if (skip && skip.has(f.key)) continue;
+  const active = list.filter(f => !(skip && skip.has(f.key)));
+  const wholeValues = new Set(active.filter(f => f.start === 0 && f.end === f.text.length).map(f => f.text));
+  // A value shown elsewhere (a pivot table's data store, a chart's cache) is
+  // blocked when it holds a find, or is the whole of a cell being taken out.
+  const scrub = v => {
+    const fi = findAll(v, findOpts);
+    if (fi.length) return redactString(v, fi, rules);
+    if (wholeValues.has(v)) return blockFor({ kind: 'word' }, rules);
+    return null;
+  };
+  for (const f of active) {
     const k = f.sheet + '|' + f.ref;
     if (!byCell.has(k)) byCell.set(k, []);
     byCell.get(k).push(f);
@@ -276,9 +286,14 @@ function xlsxRedact(entries, rules, findOpts, skip) {
         if (x.text || x.close || !/^(s|n)$/.test(x.tag) && x.tag !== 'cacheField') return x;
         const v = attr(x.t, 'v');
         if (v == null) return x;
-        const fi = findAll(v, findOpts);
-        if (!fi.length && !(book && list.some(f => f.text === v && f.start === 0 && f.end === v.length))) return x;
-        return { ...x, t: setAttr(x.t, 'v', fi.length ? redactString(v, fi, rules) : blockFor({ kind: 'word' }, rules)) };
+        const nv = scrub(v);
+        return nv == null ? x : { ...x, t: setAttr(x.t, 'v', nv) };
+      }));
+    } else if (/^xl\/charts\/chart\d*\.xml$/.test(name)) {
+      xml = xmlJoin(xmlTokens(partText(e)).map(x => {
+        if (!x.text) return x;
+        const nv = scrub(decodeXml(x.t));
+        return nv == null ? x : { t: encodeXml(nv), text: true };
       }));
     } else if (name === 'xl/workbook.xml') {
       let toks = xmlTokens(partText(e));
@@ -307,10 +322,10 @@ function xlsxRedact(entries, rules, findOpts, skip) {
     if (xml != null) outEntries.push({ name, data: utf8(xml) });
     else outEntries.push(e);
   }
-  if (ex.metadata) for (const e of outEntries) {
-    if (e.name === '_rels/.rels') e.data = utf8(xmlJoin(dropElements(xmlTokens(partText(e)), (tag, x) => tag === 'Relationship' && /thumbnail/.test(attr(x.t, 'Type') || '')).toks));
-    if (e.name === '[Content_Types].xml') e.data = utf8(xmlJoin(dropElements(xmlTokens(partText(e)), (tag, x) => tag === 'Override' && /thumbnail/i.test(attr(x.t, 'PartName') || '')).toks));
-  }
+  if (ex.metadata) outEntries.forEach((e, i) => {
+    if (e.name === '_rels/.rels') outEntries[i] = { name: e.name, data: utf8(xmlJoin(dropElements(xmlTokens(partText(e)), (tag, x) => tag === 'Relationship' && /thumbnail/.test(attr(x.t, 'Type') || '')).toks)) };
+    if (e.name === '[Content_Types].xml') outEntries[i] = { name: e.name, data: utf8(xmlJoin(dropElements(xmlTokens(partText(e)), (tag, x) => tag === 'Override' && /thumbnail/i.test(attr(x.t, 'PartName') || '')).toks)) };
+  });
   return { entries: outEntries, log, counts };
 }
 

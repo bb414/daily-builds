@@ -24,10 +24,12 @@ from underneath import js
 from underneath import page as G
 from underneath import pdf as P
 from underneath import rules as R
+from underneath import xlsx as X
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NODE = shutil.which('node')
 LETTER = 'samples/reference-letter.docx'
+BUDGET = 'samples/affordability-budget.xlsx'
 
 
 def fixture(name):
@@ -87,6 +89,24 @@ def opts_of(rules):
     return {'kinds': rules['kinds'], 'words': rules['words'], 'keep': rules['keep']}
 
 
+def budget_entries():
+    with open(os.path.join(ROOT, BUDGET), 'rb') as f:
+        return D.unzip(f.read())
+
+
+def book_json(book):
+    return {'shared': book['shared'], 'sheets': [dict(s, hiddenRows=list(s['hiddenRows'])) for s in book['sheets']]}
+
+
+def parts_entries(parts):
+    return [{'name': p['name'], 'data': js.utf8(p['xml'])} for p in parts]
+
+
+def xlsx_result(res):
+    return {'entries': [{'name': e['name'], 'data': e['data']} for e in res['entries']], 'log': res['log'], 'counts': res['counts'],
+            'allText': X.xlsx_all_text_from(res['entries'])}
+
+
 def docx_result(res):
     return {'entries': [{'name': e['name'], 'data': e['data']} for e in res['entries']], 'log': res['log'], 'counts': res['counts'],
             'allText': D.docx_all_text(res['entries'])}
@@ -120,6 +140,92 @@ SYNTHETIC = [
     {'name': 'docProps/custom.xml', 'xml': '<Properties><property name="Client"><vt:lpwstr>Ada Okafor</vt:lpwstr></property></Properties>'},
     {'name': 'docProps/thumbnail.jpeg', 'xml': 'not really a picture'},
 ]
+
+
+S_NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+
+
+def _is(ref, text, extra=''):
+    return '<c r="%s" t="inlineStr"%s><is><t>%s</t></is></c>' % (ref, extra, text)
+
+
+MEMBERS = [
+    {'name': '[Content_Types].xml', 'xml': '<Types><Default Extension="xml" ContentType="application/xml"/><Override PartName="/docProps/thumbnail.jpeg" ContentType="image/jpeg"/></Types>'},
+    {'name': '_rels/.rels', 'xml': '<Relationships><Relationship Id="r1" Type="http://x/officeDocument" Target="xl/workbook.xml"/>'
+                                   '<Relationship Id="r2" Type="http://x/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/></Relationships>'},
+    {'name': 'docProps/thumbnail.jpeg', 'xml': 'not really a picture'},
+    {'name': 'xl/workbook.xml', 'xml': (
+        '<?xml version="1.0"?>\n<workbook %s><mc:AlternateContent><mc:Choice Requires="x15"><x15ac:absPath url="C:\\Users\\ada.okafor\\Club\\" '
+        'xmlns:x15ac="http://x/ac"/></mc:Choice></mc:AlternateContent><sheets><sheet name="Members" sheetId="1" r:id="rId1"/>'
+        '<sheet name="Archive" sheetId="2" state="veryHidden" r:id="rId2"/><sheet name="Spare" sheetId="3" state="hidden" r:id="rId3"/>'
+        '<sheet name="Lost" sheetId="4" r:id="rId9"/></sheets><calcPr calcId="191029"/></workbook>') % S_NS},
+    {'name': 'xl/_rels/workbook.xml.rels', 'xml': (
+        '<Relationships><Relationship Id="rId1" Type="http://x/worksheet" Target="worksheets/sheet1.xml"/>'
+        '<Relationship Id="rId2" Type="http://x/worksheet" Target="/xl/worksheets/sheet2.xml"/>'
+        '<Relationship Id="rId3" Type="http://x/worksheet" Target="worksheets/../worksheets/sheet3.xml"/>'
+        '<Relationship Id="rId4" Type="http://x/sharedStrings" Target="sharedStrings.xml"/>'
+        '<Relationship Id="rId5" Type="http://x/externalLink" Target="file:///C:/Users/ada/Other.xlsx" TargetMode="External"/></Relationships>')},
+    {'name': 'xl/sharedStrings.xml', 'xml': (
+        '<sst %s><si><t>Name</t></si><si><t>Email address</t></si><si><t>Mobile</t></si><si><t>Date of birth</t></si><si><t>Membership no</t></si>'
+        '<si><t>Ada Okafor</t></si><si><r><t xml:space="preserve">Harriet </t></r><r><rPr><b/></rPr><t>Lowe</t></r><rPh sb="0" eb="7"><t>ハリエット</t></rPh></si>'
+        '<si><t>harriet@lowe.example</t></si><si/><si><t>Unused secret 31926604</t></si><si><t>Notes &amp; extras</t></si></sst>') % S_NS},
+    {'name': 'xl/worksheets/sheet1.xml', 'xml': (
+        '<worksheet %s><cols><col min="6" max="6" width="9" hidden="true"/></cols><sheetData>'
+        '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c></row>'
+        '<row r="2"><c r="A2" t="s" s="2"><v>5</v></c>' + _is('B2', 'ada@okafor.example') + '<c r="C2"><v>7700900461</v></c><c r="D2" s="3"><v>36526</v></c>'
+        '<c r="E2" t="str"><f>"M-"&amp;"0042"</f><v>M-0042</v></c>' + _is('F2', 'Sort code 52-41-08 account 31926604') + '<c r="G2" s="1"/></row>'
+        '<row r="3"><c r="A3" t="s"><v>6</v></c><c r="B3" t="s"><v>7</v></c><c r="C3" t="inlineStr"><is><r><t xml:space="preserve">07700 </t></r><r><t>900183</t></r>'
+        '<rPh><t>ignored?</t></rPh></is></c>' + _is('D3', '14/07/2003') + '<c r="E3" t="s"><v>8</v></c></row>'
+        '<row r="4" hidden="1">' + _is('A4', 'Hidden Person') + _is('B4', 'hidden@example.org') + '</row>'
+        '<row r="5">' + _is('A5', 'Tom &amp; Jerry, call 01632 960 418') + '<c r="B5" t="s"><v>10</v></c><c r="C5" t="s"><v>x</v></c><c r="D5" t="s"><v>-1</v></c></row>'
+        '</sheetData></worksheet>') % S_NS},
+    {'name': 'xl/worksheets/sheet2.xml', 'xml': '<worksheet %s><sheetData><row r="1">%s</row></sheetData></worksheet>' % (S_NS, _is('A1', 'Secret note: NI PX 52 71 06 A'))},
+    {'name': 'xl/worksheets/sheet3.xml', 'xml': '<worksheet %s><sheetData><row r="1"><c r="A1"/></row></sheetData></worksheet>' % S_NS},
+    {'name': 'xl/comments1.xml', 'xml': ('<comments %s><authors><author>Ada Okafor</author><author>tc={1}</author></authors><commentList>'
+                                         '<comment ref="A2" authorId="0"><text><r><t>Ada Okafor: </t></r><r><t>call 07700 900461</t></r></text></comment>'
+                                         '<comment ref="B2" authorId="1"><text><t xml:space="preserve">  </t></text></comment></commentList></comments>') % S_NS},
+    {'name': 'xl/threadedComments/threadedComment1.xml', 'xml': '<ThreadedComments><threadedComment ref="A2" personId="{1}"><text>Ring Ada Okafor on 07700 900461</text></threadedComment></ThreadedComments>'},
+    {'name': 'xl/persons/person.xml', 'xml': '<personList><person displayName="Ada Okafor" id="{1}" userId="ada@okafor.example" providerId="AD"/></personList>'},
+    {'name': 'xl/pivotCache/pivotCacheDefinition1.xml', 'xml': ('<pivotCacheDefinition><cacheFields><cacheField name="Email address"><sharedItems>'
+                                                               '<s v="ada@okafor.example"/><s v="Plain value"/></sharedItems></cacheField></cacheFields></pivotCacheDefinition>')},
+    {'name': 'xl/pivotCache/pivotCacheRecords1.xml', 'xml': '<pivotCacheRecords><r><s v="Ada Okafor"/><n v="7700900461"/><s v="M-0042"/><x v="0"/><s v="Nothing here"/></r></pivotCacheRecords>'},
+    {'name': 'xl/externalLinks/_rels/externalLink1.xml.rels', 'xml': '<Relationships><Relationship Id="rId1" Type="http://x/externalLinkPath" Target="file:///C:/Users/ada/Other%20book.xlsx" TargetMode="External"/></Relationships>'},
+    {'name': 'docProps/core.xml', 'xml': '<cp:coreProperties><dc:creator>Ada Okafor</dc:creator><cp:lastModifiedBy>Club secretary 07700 900461</cp:lastModifiedBy><dc:title>Members</dc:title></cp:coreProperties>'},
+    {'name': 'docProps/app.xml', 'xml': '<Properties><Company>Okafor Rowing Club</Company><Manager>Harriet Lowe</Manager></Properties>'},
+]
+
+ODD_BOOK = [
+    {'name': 'xl/workbook.xml', 'xml': '<workbook><sheets><sheet r:id="rId1"/><sheet name="Gone" r:id="rId7"/><sheet name="Odd" state="hidden" r:id="rId2"/></sheets></workbook>'},
+    {'name': 'xl/_rels/workbook.xml.rels', 'xml': '<Relationships><Relationship Id="rId1" Target="sheet1.xml"/><Relationship Id="rId2" Target="sheet2.xml"></Relationship></Relationships>'},
+    {'name': 'xl/sheet1.xml', 'xml': ('<worksheet><cols><col max="3" hidden="1"/><col min="2" max="2" hidden="false"/></cols><sheetData>'
+                                      '<row hidden="true">' + _is('A1', 'Card ending 1234') + '</row><row r="x" hidden="1">' + _is('B2', 'a@b.example') + '</row>'
+                                      '<row r="3">' + _is('C3', 'Two words') + _is('D3', 'Phone') + '</row><row r="4"><c r="D4"><v>07700900461</v></c><c r="AA4" t="b"><v>1</v></c></row>'
+                                      '</sheetData></worksheet>')},
+    {'name': 'xl/sheet2.xml', 'xml': '<worksheet><sheetData><row r="1">' + _is('A1', 'Kept out of sight') + '</row></sheetData></worksheet>'},
+]
+
+CHART_BOOK = [
+    {'name': 'xl/workbook.xml', 'xml': '<workbook><sheets><sheet name="Club" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>'},
+    {'name': 'xl/_rels/workbook.xml.rels', 'xml': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'},
+    {'name': 'xl/worksheets/sheet1.xml', 'xml': (
+        '<worksheet><sheetData><row r="1">' + _is('A1', 'Name') + _is('B1', 'Mobile') + _is('C1', 'Notes') + '</row>'
+        '<row r="2">' + _is('A2', 'Ada Okafor') + '<c r="B2"><v>7700900461</v></c>' + _is('C2', 'Sort code 52-41-08') + '</row>'
+        '<row r="3">' + _is('A3', 'Harriet Lowe') + _is('B3', '07700 900183') + _is('C3', 'Account 31926604 kept') + '</row>'
+        '<row hidden="1">' + _is('A9', 'Row with no number') + '</row><row r="0" hidden="1"/><row r="7" hidden="true">' + _is('A7', 'Seventh') + '</row>'
+        '<row r="8"><c r="A8" t="inlineStr"><is><t>Zoe</t><rPh sb="0" eb="3"><t>ゾーイ</t></rPh></is></c></row></sheetData></worksheet>')},
+    {'name': 'xl/charts/chart1.xml', 'xml': (
+        '<c:chartSpace><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Calls to 07700 900183</a:t></a:r></a:p></c:rich></c:tx></c:title>'
+        '<c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>Ada Okafor</c:v></c:pt><c:pt idx="1"><c:v>Harriet Lowe</c:v></c:pt></c:strCache></c:strRef></c:cat>'
+        '<c:val><c:numCache><c:pt idx="0"><c:v>7700900461</c:v></c:pt><c:pt idx="1"><c:v>12</c:v></c:pt></c:numCache></c:val>'
+        '<c:tx><c:v>Sort code 52-41-08</c:v></c:tx></c:chart></c:chartSpace>')},
+    {'name': 'xl/charts/chart2a.xml', 'xml': '<c:chartSpace><c:v>Ada Okafor</c:v></c:chartSpace>'},
+    {'name': 'xl/pivotCache/pivotCacheRecords1.xml', 'xml': '<pivotCacheRecords><r><s v="Harriet Lowe"/><s v="Ada Okafor"/><n v="7700900461"/><s v="12"/></r></pivotCacheRecords>'},
+]
+
+HEADERS = ['Email address', 'E-mail', 'Mobile', 'Contact number', 'Sort code', 'Account no', 'Bank account', 'National Insurance', 'NI number',
+           'Date of birth', 'DOB', 'Birthday', 'Post code', 'Zip', 'Address', 'Address line 2', 'Town', 'Home address', 'Name', 'Surname', 'Player',
+           'IBAN', 'Card number', 'NHS no', 'Student ID', 'Membership no', 'Passport', 'Payroll number', 'Amount', '', None, 'x' * 41, '  Name  ',
+           'Names', 'Telephone bill', 'Teleworking']
 
 
 def build_cases():
@@ -296,7 +402,51 @@ def build_cases():
     skip_rules = variants[1]
     skip = [f['key'] for f in D.docx_find_list(letter_entries(), skip_rules, opts_of(skip_rules)) if f['kind'] == 'phone'][:1]
     add('docx', {'op': 'docxRedact', 'file': LETTER, 'rules': skip_rules, 'opts': opts_of(skip_rules), 'skip': skip},
-        lambda: docx_result(D.docx_redact(letter_entries(), skip_rules, opts_of(skip_rules), set(skip))))
+        lambda skip=skip: docx_result(D.docx_redact(letter_entries(), skip_rules, opts_of(skip_rules), set(skip))))
+    add('xlsx', {'op': 'columnKind', 'headers': HEADERS}, lambda: [X.column_kind(h) for h in HEADERS])
+    add('xlsx', {'op': 'xlsxRead', 'file': BUDGET}, lambda: book_json(X.xlsx_read(budget_entries())))
+    add('xlsx', {'op': 'xlsxInventory', 'file': BUDGET}, lambda: X.xlsx_inventory(budget_entries())['items'])
+    budgets = []
+    for change in ('default', 'keep-hidden', 'labels', 'public'):
+        rules = R.default_rules()
+        if change == 'keep-hidden':
+            rules['extras']['hidden'] = False
+        elif change == 'labels':
+            rules['style']['label'] = True
+        elif change == 'public':
+            rules.update(kinds=F.kinds_for_purpose('public'), words=['Mira Okafor'])
+        budgets.append(rules)
+    for rules in budgets:
+        add('xlsx', {'op': 'xlsxFindList', 'file': BUDGET, 'rules': rules, 'opts': opts_of(rules)},
+            lambda r=rules: (lambda res: {'list': res['list'], 'book': book_json(res['book'])})(X.xlsx_find_list(budget_entries(), r, opts_of(r))))
+        add('xlsx', {'op': 'xlsxRedact', 'file': BUDGET, 'rules': rules, 'opts': opts_of(rules)},
+            lambda r=rules: xlsx_result(X.xlsx_redact(budget_entries(), r, opts_of(r), set())))
+    skip = [f['key'] for f in X.xlsx_find_list(budget_entries(), budgets[1], opts_of(budgets[1]))['list'] if f['text'] == 'CL-0417']
+    add('xlsx', {'op': 'xlsxRedact', 'file': BUDGET, 'rules': budgets[1], 'opts': opts_of(budgets[1]), 'skip': skip},
+        lambda skip=skip: xlsx_result(X.xlsx_redact(budget_entries(), budgets[1], opts_of(budgets[1]), set(skip))))
+    chart_rules = R.default_rules()
+    chart_rules.update(kinds=F.kinds_for_purpose('public'))
+    harriet = [f['key'] for f in X.xlsx_find_list(parts_entries(CHART_BOOK), chart_rules, opts_of(chart_rules))['list'] if f['text'] == 'Harriet Lowe']
+    for skipped in ([], harriet):
+        add('xlsx', {'op': 'xlsxRedact', 'parts': CHART_BOOK, 'rules': chart_rules, 'opts': opts_of(chart_rules), 'skip': skipped},
+            lambda skipped=skipped: xlsx_result(X.xlsx_redact(parts_entries(CHART_BOOK), chart_rules, opts_of(chart_rules), set(skipped))))
+    for parts in (MEMBERS, ODD_BOOK, CHART_BOOK):
+        add('xlsx', {'op': 'xlsxRead', 'parts': parts}, lambda p=parts: book_json(X.xlsx_read(parts_entries(p))))
+        add('xlsx', {'op': 'xlsxInventory', 'parts': parts}, lambda p=parts: X.xlsx_inventory(parts_entries(p))['items'])
+        for change in ('default', 'public', 'keep-everything', 'labels'):
+            rules = R.default_rules()
+            if change == 'public':
+                rules.update(kinds=F.kinds_for_purpose('public'), words=['Ada Okafor'])
+            elif change == 'keep-everything':
+                rules['extras'].update(hidden=False, comments=False, metadata=False)
+                rules['words'] = ['Harriet Lowe', 'Plain value']
+            elif change == 'labels':
+                rules.update(kinds=F.kinds_for_purpose('anonymise'))
+                rules['style']['label'] = True
+            add('xlsx', {'op': 'xlsxFindList', 'parts': parts, 'rules': rules, 'opts': opts_of(rules)},
+                lambda p=parts, r=rules: (lambda res: {'list': res['list'], 'book': book_json(res['book'])})(X.xlsx_find_list(parts_entries(p), r, opts_of(r))))
+            add('xlsx', {'op': 'xlsxRedact', 'parts': parts, 'rules': rules, 'opts': opts_of(rules)},
+                lambda p=parts, r=rules: xlsx_result(X.xlsx_redact(parts_entries(p), r, opts_of(r), set())))
     for metadata, links in ((True, False), (False, False), (True, True)):
         rules = R.default_rules()
         rules.update(kinds=F.kinds_for_purpose('public'), words=['Ada Okafor', 'Harriet Lowe'])
@@ -382,6 +532,9 @@ class Agreement(unittest.TestCase):
 
     def test_word_documents_byte_for_byte(self):
         self.compare('docx')
+
+    def test_excel_workbooks_byte_for_byte(self):
+        self.assertGreaterEqual(self.compare('xlsx'), 30)
 
 
 if __name__ == '__main__':

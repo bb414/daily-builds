@@ -12,6 +12,15 @@ async function docxEntries(file) {
   return NU.unzip(new Uint8Array(fs.readFileSync(path.join(NU.ROOT, file))));
 }
 
+// A workbook from a sample file, or from parts written out in the case.
+async function bookEntries(c) {
+  if (c.file) return docxEntries(c.file);
+  return c.parts.map(p => ({ name: p.name, data: NU.utf8(p.xml) }));
+}
+
+// A workbook as read, with each sheet's set of hidden rows as a list.
+const bookJson = book => ({ shared: book.shared, sheets: book.sheets.map(s => Object.assign({}, s, { hiddenRows: [...s.hiddenRows] })) });
+
 function finderOpts(o) {
   const out = Object.assign({}, o || {});
   if (typeof out.kinds === 'string') out.kinds = NU.kindsForPurpose(out.kinds);
@@ -67,6 +76,14 @@ const OPS = {
   docxRedact: async c => {
     const res = NU.docxRedact(await docxEntries(c.file), c.rules, finderOpts(c.opts), new Set(c.skip || []));
     return { entries: res.entries.map(e => ({ name: e.name, data: b64(e.data) })), log: res.log, counts: res.counts, allText: NU.docxAllText(res.entries) };
+  },
+  columnKind: c => c.headers.map(NU.columnKind),
+  xlsxRead: async c => bookJson(NU.xlsxRead(await bookEntries(c))),
+  xlsxFindList: async c => { const r = NU.xlsxFindList(await bookEntries(c), c.rules, finderOpts(c.opts)); return { list: r.list, book: bookJson(r.book) }; },
+  xlsxInventory: async c => NU.xlsxInventory(await bookEntries(c)).items,
+  xlsxRedact: async c => {
+    const res = NU.xlsxRedact(await bookEntries(c), c.rules, finderOpts(c.opts), new Set(c.skip || []));
+    return { entries: res.entries.map(e => ({ name: e.name, data: b64(e.data) })), log: res.log, counts: res.counts, allText: NU.xlsxAllTextFrom(res.entries) };
   },
   docxXml: async c => {
     const entries = c.parts.map(p => ({ name: p.name, data: NU.utf8(p.xml) }));

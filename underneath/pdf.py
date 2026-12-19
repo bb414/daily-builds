@@ -638,7 +638,9 @@ def _clean_source(data, extras):
             a = ref.get_object()
             sub = _name(a.get('/Subtype')) if isinstance(a, dict) else ''
             if sub == 'Link':
-                if not extras['links']:
+                # Only web links survive; jumps to other pages would drag those
+                # pages (and the words being taken out of them) along.
+                if not extras['links'] and _annot_url(a):
                     keep.append(ref)
             elif sub == 'Widget':
                 if extras['forms'] == 'keep':
@@ -894,10 +896,10 @@ def _copy_page(writer, page, ex, removed):
 
 def _detach(a):
     """Cut an annotation's ties to the rest of the file (its page, its form
-    field, other pages it jumps to), so copying it cannot bring along a page
-    that is being rebuilt. Web links keep working; jumps within the file
-    and other actions are dropped."""
-    for k in ('/P', '/IRT', '/StructParent', '/Dest') + (() if _get(a, '/Subtype') == '/Popup' else ('/Parent',)):
+    field, its pop-up and replies, other pages it jumps to), as the app does,
+    so copying it cannot bring along a page that is being rebuilt. Web links
+    keep working; other actions are dropped."""
+    for k in ('/P', '/Parent', '/Popup', '/IRT', '/Dest', '/StructParent'):
         if k in a:
             del a[k]
     act = _get(a, '/A')

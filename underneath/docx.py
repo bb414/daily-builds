@@ -711,13 +711,9 @@ def docx_redact(entries, rules, find_opts, skip=None):
             toks = drop_elements(xml_tokens(part_text(e)), lambda tag, x: tag in ('w:rsids', 'w:attachedTemplate', 'w:docVars'))[0]
             data = utf8(strip_rsids(xml_join(toks)))
         elif name in PROP_PARTS:
-            xml = part_text(e)
+            data = utf8(clean_props_part(part_text(e), ex, find_opts, rules))
             if on('metadata'):
-                xml = _clear_properties(xml)
                 counts['properties'] += 1
-            else:
-                xml = xml_join([_redact_text_token(x, find_opts, rules) for x in xml_tokens(xml)])
-            data = utf8(xml)
         out.append({'name': name, 'data': data})
     if remove_thumb:
         for e in out:
@@ -744,35 +740,34 @@ def _clean_attrs(x, find_opts):
 _BLANK_PROPS = _rx(r'^(dc:creator|cp:lastModifiedBy|dc:title|dc:subject|dc:description|cp:keywords|cp:category|cp:contentStatus|Company|Manager|HyperlinkBase)$')
 
 
-def _clear_properties(xml):
-    """Empty the names and notes in a properties part and reset the revision
-    count, editing time and template name: the text inside each of those
-    elements is replaced, one step after another as in the app."""
-    t2 = drop_elements(xml_tokens(xml), lambda tag, x: tag in ('cp:lastPrinted', 'property'))[0]
+def clean_props_part(xml, ex, find_opts, rules):
+    """Document properties (docProps/core.xml, app.xml, custom.xml), shared by
+    Word and Excel: names and notes blanked and the revision count, editing
+    time and template name reset when asked, otherwise redacted like text."""
+    if js.truthy(ex.get('metadata')):
+        t2 = drop_elements(xml_tokens(xml), lambda tag, x: tag in ('cp:lastPrinted', 'property'))[0]
 
-    def inside(i, test):
-        if not t2[i].get('text') or i == 0:
-            return False
-        prev = t2[i - 1]
-        return not prev.get('text') and not prev['close'] and test(prev['tag'])
+        def inside(i, test):
+            if not t2[i].get('text') or i == 0:
+                return False
+            prev = t2[i - 1]
+            return not prev.get('text') and not prev['close'] and test(prev['tag'])
 
-    t2 = [{'t': '', 'text': True} if inside(i, lambda g: bool(_BLANK_PROPS.search(g))) else x for i, x in enumerate(t2)]
-    for tag, value in (('cp:revision', '1'), ('TotalTime', '0'), ('Template', 'Normal.dotm')):
-        t2 = [{'t': value, 'text': True} if inside(i, lambda g: g == tag) else x for i, x in enumerate(t2)]
-    return xml_join(t2)
-
-
-def _redact_text_token(x, find_opts, rules):
-    if not x.get('text'):
-        return x
-    v = decode_xml(x['t'])
-    fi = find_all(v, find_opts)
-    if not fi:
-        return x
-    s = v
-    for f in sorted(fi, key=lambda f: -f['start']):
-        s = s[:f['start']] + block_for(f, rules) + s[f['end']:]
-    return {'t': encode_xml(s), 'text': True}
+        t2 = [{'t': '', 'text': True} if inside(i, lambda g: bool(_BLANK_PROPS.search(g))) else x for i, x in enumerate(t2)]
+        for tag, value in (('cp:revision', '1'), ('TotalTime', '0'), ('Template', 'Normal.dotm')):
+            t2 = [{'t': value, 'text': True} if inside(i, lambda g: g == tag) else x for i, x in enumerate(t2)]
+        return xml_join(t2)
+    out = []
+    for x in xml_tokens(xml):
+        if x.get('text'):
+            v = decode_xml(x['t'])
+            fi = find_all(v, find_opts)
+            if fi:
+                for f in sorted(fi, key=lambda f: -f['start']):
+                    v = v[:f['start']] + block_for(f, rules) + v[f['end']:]
+                x = {'t': encode_xml(v), 'text': True}
+        out.append(x)
+    return xml_join(out)
 
 
 def docx_all_text(entries):
