@@ -780,20 +780,32 @@ def _text_layer(p, rects):
     text = p['text']
     if not text['text']:
         return b''
-    runs = kept_runs(text, chars_covered(text, rects), ink_ok_chars(p))
+    chars = text['text']
+    covered = chars_covered(text, rects)
+    runs = kept_runs(text, covered, ink_ok_chars(p))
     ops = []
-    for r in runs:
+    for n, r in enumerate(runs):
         txt = _winansi(r['text'])
         if not txt:
             continue
-        # The page keeps its own coordinates and turn, so each run is written
+        # The page keeps its own coordinates and turn, so each word is written
         # where it was, at the size of the line it starts on.
         b = r['box']
         wid = b[2] - b[0]
         size = r.get('size') or max(1, (b[3] - b[1]) / 1.16)
         natural = sum(char_width(c) for c in txt) * size / 1000 or 1
         squeeze = max(10, min(400, 100 * wid / natural))
-        ops.append('BT /F1 %s Tf 3 Tr %s Tz 1 0 0 1 %s %s Tm <%s> Tj ET' % (_num(size), _num(squeeze), _num(b[0]), _num(b[1] + size * 0.24), txt.encode('cp1252').hex()))
+        # Words are written one at a time, so a reader has to guess the spaces
+        # from the gaps, and simpler readers guess wrong ("Statementperiod").
+        # A word followed on the same line by another kept word, with only an
+        # ordinary space between them (nothing taken out, no column gap), gets
+        # a real space after it; the word itself still lands exactly on its box.
+        nxt = runs[n + 1] if n + 1 < len(runs) else None
+        between = range(r['last'] + 1, nxt['first']) if nxt else range(0)
+        spaced = (len(between) > 0 and nxt['box'][0] - b[2] < size
+                  and all(chars[k] != '\n' and js.is_space(chars[k]) and not covered[k] for k in between))
+        ops.append('BT /F1 %s Tf 3 Tr %s Tz 1 0 0 1 %s %s Tm <%s> Tj ET' % (_num(size), _num(squeeze), _num(b[0]), _num(b[1] + size * 0.24),
+                                                                             (txt + (' ' if spaced else '')).encode('cp1252').hex()))
     return ('\n'.join(ops) + '\n').encode('ascii') if ops else b''
 
 

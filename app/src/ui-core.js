@@ -41,7 +41,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
 }
 
 // Save a file. Works inside a frame too: the link is clicked in this page.

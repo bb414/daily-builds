@@ -20,6 +20,21 @@ function columnKind(header) {
   return null;
 }
 
+// What a cell under a heading must look like to count: a "Membership no"
+// column's "Paid members" total is not a membership number.
+const COLUMN_VALUE = {
+  email: v => /@/.test(v), phone: v => digitsOnly(v).length >= 9, ref: v => /\d/.test(v), card: v => digitsOnly(v).length >= 12,
+  account: v => digitsOnly(v).length >= 6, sortcode: v => digitsOnly(v).length === 6, ni: v => /\d/.test(v), nhs: v => digitsOnly(v).length === 10,
+  iban: v => /\d/.test(v), dob: v => /\d/.test(v), postcode: v => /\d/.test(v),
+  name: v => /[A-Za-z]/.test(v) && !/\d/.test(v) && !/\b(total|totals|subtotal|members|count|sum|average)\b/i.test(v)
+};
+
+// Excel keeps dates as day numbers counted from 30 December 1899.
+function excelDate(n) {
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(n)) * 86400000);
+  return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + d.getUTCFullYear();
+}
+
 function colLetters(ref) { const m = /^([A-Z]+)/.exec(ref || ''); return m ? m[1] : ''; }
 function colIndex(letters) { let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n; }
 function rowNumber(ref) { const m = /(\d+)$/.exec(ref || ''); return m ? parseInt(m[1], 10) : 0; }
@@ -129,8 +144,12 @@ function xlsxFindList(entries, rules, findOpts) {
       if (!c.text || (ex.hidden && c.hidden)) continue;
       const where = sh.name + '!' + c.ref;
       const ck = sh.columnKinds[c.col];
-      if (ck && on[ck.kind] && c.row > sh.headRow && c.text.trim()) {
-        list.push({ kind: ck.kind, start: 0, end: c.text.length, text: c.text, why: 'In the "' + ck.label + '" column', sheet: si, ref: c.ref, where, key: si + '|' + c.ref + '|0|' + c.text.length });
+      if (ck && on[ck.kind] && c.row > sh.headRow && c.text.trim() && (!COLUMN_VALUE[ck.kind] || COLUMN_VALUE[ck.kind](c.text))) {
+        let why = 'In the "' + ck.label + '" column';
+        const isNum = c.type === 'n' && /^\d+(\.\d+)?$/.test(c.text);
+        if (ck.kind === 'dob' && isNum && +c.text > 0 && +c.text < 80000) why += ' (a date saved as a day number: ' + excelDate(c.text) + ')';
+        else if (ck.kind === 'phone' && isNum && !/^0/.test(c.text)) why += ' (saved as a number, so its first 0 is missing)';
+        list.push({ kind: ck.kind, start: 0, end: c.text.length, text: c.text, why, sheet: si, ref: c.ref, where, key: si + '|' + c.ref + '|0|' + c.text.length });
         continue;
       }
       for (const f of findAll(c.text, findOpts)) list.push(Object.assign({}, f, { sheet: si, ref: c.ref, where, key: si + '|' + c.ref + '|' + f.start + '|' + f.end }));

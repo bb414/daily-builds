@@ -53,12 +53,15 @@ class Finders(unittest.TestCase):
         self.assertEqual(find('Email help@fenmoor.example today', {'email': True}), ['email:help@fenmoor.example'])
         self.assertEqual(find('Hove BN3 9ZX', {'postcode': True}), ['postcode:BN3 9ZX'])
         self.assertEqual(find('DOB: 3 March 1999', {'dob': True}), ['dob:3 March 1999'])
+        self.assertEqual(find('Date of birth is 3 March 1999; DOB was 14/07/2003', {'dob': True}), ['dob:3 March 1999', 'dob:14/07/2003'])
         self.assertEqual(find('NHS number 943 476 5919', {'nhs': True}), ['nhs:943 476 5919'])
         self.assertEqual(find('Order 943 476 5919', {'nhs': True}), [])
 
     def test_references_and_names(self):
         self.assertEqual(find('Employee number: CL-0417', {'ref': True}), ['ref:CL-0417'])
         self.assertEqual(find('Customer reference: none', {'ref': True}), [])
+        self.assertEqual(find('Membership number 1234 5678 is active', {'ref': True}), ['ref:1234 5678'], 'single spaces between digits')
+        self.assertEqual(find('Reference 1234  5678 and Ref 1234 AB 34', {'ref': True}), ['ref:1234', 'ref:1234'], 'not two spaces, nor beside letters')
         self.assertEqual(find('Ms Mira Okafor   Account 31926604', {'name': True}), ['name:Ms Mira Okafor'])
         self.assertEqual(find('Dear Harriet Lowe,', {'name': True}), ['name:Harriet Lowe'])
         self.assertEqual(find('Dear Sir or Madam', {'name': True}), [])
@@ -103,6 +106,19 @@ class StatementLines(unittest.TestCase):
         self.assertEqual([r['date'] for r in F.statement_rows_to_hide(rows, 'spending')], ['01 Mar', '03 Mar'])
         self.assertEqual([r['date'] for r in F.statement_rows_to_hide(rows, 'spending', ['rent'])], ['03 Mar'])
         self.assertEqual(F.statement_rows_to_hide(rows, 'none'), [])
+
+    def test_descriptions_that_run_on_with_the_balance(self):
+        text = '\n'.join(['01 Mar Card payment 12.50', 'TESCO STORES HOVE 512.86', '02 Mar Transfer from J SMITH 250.00', 'holiday money 762.86',
+                          '03 Mar Gym 29.99', 'Monthly fee 1.00 2.00 3.00', '04 Mar Bus 2.40', '12/03 a line that starts with a date',
+                          '05 Mar Rent 895.00', 'Balance carried forward 1.00'])
+        rows = F.find_statement_rows(text)['rows']
+        self.assertEqual([x['text'] for x in rows[0]['extra']], ['TESCO STORES HOVE'])
+        self.assertEqual([a['text'] for a in rows[0]['amounts']], ['12.50', '512.86'], 'the balance at the end of the next line joins the row')
+        self.assertEqual((rows[1]['direction'], rows[1]['balance']), ('in', 762.86), 'and the running balance can then be followed')
+        self.assertEqual([x['text'] for x in rows[2]['extra']], ['Monthly fee 1.00'], 'at most two amounts are taken from the end')
+        self.assertEqual([a['text'] for a in rows[2]['amounts']], ['29.99', '2.00', '3.00'])
+        self.assertEqual(rows[3]['extra'], [], 'a line starting with a date is not a continuation')
+        self.assertEqual(rows[4]['extra'], [])
 
     def test_money_tokens(self):
         self.assertEqual(F.parse_money('1,234.56 DR'), -1234.56)

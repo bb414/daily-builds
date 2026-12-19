@@ -67,6 +67,7 @@ class HandingOver(unittest.TestCase):
                                'My name, address, the dates and the amounts are as they were. '
                                'The copy was checked afterwards: the details are removed from the file, not just covered over.')
         self.assertNotIn('31926604', note)
+        self.assertIn('I took out National Insurance numbers.', R.handover_note([{'outName': 'p.pdf', 'log': [{'kind': 'ni'}]}], 'landlord'))
         two = R.handover_note([{'outName': 'a.pdf', 'log': []}, {'outName': 'b.docx', 'log': []}], 'nonsense')
         self.assertEqual(two, 'Attached are a.pdf and b.docx. Each copy was checked afterwards: the details are removed from the file, not just covered over.')
 

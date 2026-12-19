@@ -10,10 +10,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import pypdfium2 as pdfium
 from pypdf import PdfReader
 
+from underneath import cli
 from underneath import pdf as P
 
 from .helpers import ROOT, make_pdf, read, run_cli, sample, text_op
@@ -128,6 +130,27 @@ class Redact(unittest.TestCase):
         self.assertNotIn('Quiet', back)
         self.assertIn('Body text', back)
 
+    def test_a_two_column_page_passes_its_own_check(self):
+        # Words are written back one at a time, so the right-hand column's
+        # invisible text sits on its own words, not spread across the gap
+        # (which the check would rightly report as text nobody can see).
+        left = ['Account holder: Jo Bloggs', 'Address: 4 Mill Lane', 'Town: Lewes', 'Member since 2019']
+        right = ['Sort code: 12-34-56', 'Account number: 31926604', 'Branch: High Street', 'Statement date 3 March']
+        ops = b''.join(text_op(40, 700 - 18 * k, a, 11) + text_op(330, 700 - 18 * k, b, 11) for k, (a, b) in enumerate(zip(left, right)))
+        path = os.path.join(self.tmp, 'two columns.pdf')
+        with open(path, 'wb') as f:
+            f.write(make_pdf([{'content': ops}]))
+        code, text = run_cli('redact', path, '--out', os.path.join(self.tmp, 'out'))
+        self.assertEqual(code, 0, text)
+        sealed = os.path.join(self.tmp, 'out', 'two columns redacted.pdf')
+        code, text = run_cli('check', sealed)
+        self.assertEqual(code, 0, text)
+        self.assertIn('Nothing found under the boxes, and nothing hidden in the file.', text)
+        back = P.read_back(read(sealed))
+        self.assertIn('Branch: High Street', back)
+        self.assertNotIn('31926604', back)
+        self.assertIn('Address: 4 Mill Lane', PdfReader(sealed).pages[0].extract_text(), 'simpler readers see the spaces too')
+
 
 class Check(unittest.TestCase):
     def test_someone_elses_blacked_out_statement(self):
@@ -155,16 +178,34 @@ class Check(unittest.TestCase):
             self.assertEqual(code, 0, text)
             self.assertIn('Nothing found under the boxes, and nothing hidden in the file.', text)
         code, text = run_cli('check', sample('statement-march.pdf'))
-        self.assertIn('No words under boxes, but 1 other thing in the file gives more away.', text)
+        self.assertIn('No words under boxes, but 1 risky thing in the file gives more away.', text)
+        self.assertIn('- Comments and markup (risky): ', text)
+        self.assertIn('- Document properties (worth a look): ', text)
         code, text = run_cli('check', sample('reference-letter.docx'), sample('banking-app-screenshot.png'), '--json')
         self.assertEqual(code, 1)
         found = json.loads(text)
-        self.assertEqual(found[0]['verdict']['text'], 'No words under boxes, but 4 other things in the file give more away.')
+        self.assertEqual(found[0]['verdict']['text'], '4 risky things in this file give away more than it shows.')
         self.assertFalse(found[1]['verdict']['bad'])
         code, text = run_cli('check', sample('awkward', 'payslip-february-locked.pdf'))
         self.assertEqual(code, 2)
         code, text = run_cli('check', sample('awkward', 'payslip-february-locked.pdf'), '--password', 'sample')
         self.assertEqual(code, 0, text)
+
+
+    def test_verdicts_in_the_apps_words(self):
+        risky, minor = {'risk': 'high'}, {'risk': 'low'}
+        word = lambda items, leaks: cli.verdict_line({'kind': 'docx', 'groups': [], 'items': items, 'leaks': leaks})
+        self.assertEqual(word([risky], 1)['text'], '1 risky thing in this file gives away more than it shows.')
+        self.assertEqual(word([minor], 0), {'bad': False, 'text': 'Nothing risky hidden in this file; the minor details it carries are listed below.'})
+        self.assertEqual(word([], 0)['text'], 'Nothing hidden in this file.')
+        book = cli.verdict_line({'kind': 'xlsx', 'groups': [], 'items': [risky, risky], 'leaks': 2})
+        self.assertEqual(book['text'], '2 risky things in this file give away more than it shows.')
+        pdf = lambda items, leaks: cli.verdict_line({'kind': 'pdf', 'groups': [], 'items': items, 'leaks': leaks})['text']
+        self.assertEqual(pdf([minor, {'risk': 'medium'}], 0), 'Nothing under the boxes and nothing risky hidden; the minor details it carries are listed below.')
+        self.assertEqual(pdf([], 0), 'Nothing found under the boxes, and nothing hidden in the file.')
+        self.assertEqual(pdf([risky, risky, risky], 3), 'No words under boxes, but 3 risky things in the file give more away.')
+        self.assertEqual([cli.risk_label({'label': 'Comments', 'risk': r}) for r in ('high', 'medium', 'low')],
+                         ['Comments (risky)', 'Comments (worth a look)', 'Comments (minor)'])
 
 
 class FindEarlierWatch(unittest.TestCase):
@@ -197,6 +238,30 @@ class FindEarlierWatch(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn('nothing earlier', text)
 
+    def test_earlier_takes_several_files_and_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, text = run_cli('earlier', sample('statement-march.pdf'), sample('statement-february-blacked-out.pdf'), '--out', tmp)
+            self.assertEqual(code, 1, text)
+            self.assertIn('statement-march.pdf: only one version is saved in this file; there is nothing earlier.', text)
+            self.assertIn('statement-february-blacked-out.pdf holds 1 earlier version saved before the latest.', text)
+            missing = os.path.join(tmp, 'no such.pdf')
+            code, text = run_cli('earlier', missing, sample('reference-letter.docx'), sample('statement-march.pdf'))
+            self.assertEqual(code, 2, 'one unreadable file gives 2, and the rest are still looked at')
+            self.assertIn('there is no such file or folder', text)
+            self.assertIn('reference-letter.docx: Only PDFs keep earlier versions', text)
+            self.assertIn('statement-march.pdf: only one version', text)
+            folder = os.path.join(tmp, 'statements')
+            os.makedirs(folder)
+            shutil.copy(sample('statement-february-blacked-out.pdf'), folder)
+            shutil.copy(sample('reference-letter.docx'), folder)
+            code, text = run_cli('earlier', folder)
+            self.assertEqual(code, 1, text)
+            self.assertNotIn('reference-letter', text, 'only PDFs are taken from folders')
+            self.assertTrue(os.path.exists(os.path.join(folder, 'statement-february-blacked-out version 1 of 2.pdf')))
+            code, text = run_cli('earlier', folder)
+            self.assertNotIn('version 1 of 2 holds', text, 'copies saved before are not unpacked again')
+            self.assertEqual(text.count(' holds '), 1)
+
     def test_watch_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             inbox, out = os.path.join(tmp, 'to send'), os.path.join(tmp, 'sent')
@@ -211,9 +276,46 @@ class FindEarlierWatch(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(out)), ['payslip-march redacted.pdf', 'redaction record.csv', 'reference-letter redacted.docx'])
             code, text = run_cli('watch', inbox, '--out', out, '--once')
             self.assertNotIn('sealed as', text, 'nothing new or changed the second time')
+            self.assertEqual(text.splitlines()[-1], 'Nothing new or changed in %s.' % inbox, 'a quiet look says so in one line')
             shutil.copy(sample('awkward', 'not-really-a.pdf'), inbox)
             code, text = run_cli('watch', inbox, '--out', out, '--once')
             self.assertEqual(code, 2)
+            self.assertNotIn('Nothing new', text)
+
+    def test_watch_puts_a_copy_that_failed_its_proof_aside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox, out = os.path.join(tmp, 'to send'), os.path.join(tmp, 'sent')
+            os.makedirs(inbox)
+            # The name is taken out where it was blacked out on page 1, but
+            # page 2 still prints it, so the proof finds it again.
+            shutil.copy(sample('statement-february-blacked-out.pdf'), inbox)
+            shutil.copy(sample('payslip-march.pdf'), inbox)
+            code, text = run_cli('watch', inbox, '--out', out, '--once')
+            self.assertEqual(code, 1, text)
+            aside = os.path.join(out, 'needs a look', 'statement-february-blacked-out redacted.pdf')
+            self.assertIn('statement-february-blacked-out.pdf: NOT SAFE TO SEND. After sealing, 1 detail could still be read: "Ms Mira Okafor". '
+                          'The copy was put in %s, away from the sealed copies; do not send it.' % aside, text)
+            self.assertTrue(os.path.exists(aside))
+            self.assertEqual(sorted(os.listdir(out)), ['needs a look', 'payslip-march redacted.pdf', 'redaction record.csv'],
+                             'nothing that failed its proof sits beside the good copies')
+            code, text = run_cli('watch', inbox, '--out', out, '--once')
+            self.assertEqual(code, 0, 'the copy put aside is not made again until the file changes')
+            self.assertIn('Nothing new or changed', text)
+
+    def test_watching_says_once_when_the_folder_goes_quiet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inbox, out = os.path.join(tmp, 'to send'), os.path.join(tmp, 'sent')
+            os.makedirs(inbox)
+            shutil.copy(sample('payslip-march.pdf'), inbox)
+            # Four looks: the file is seen, then sealed once it has stopped
+            # changing, then two quiet looks, then Ctrl+C.
+            with mock.patch('underneath.cli.time.sleep', side_effect=[None, None, None, KeyboardInterrupt]):
+                code, text = run_cli('watch', inbox, '--out', out)
+            self.assertEqual(code, 0, text)
+            lines = text.splitlines()
+            self.assertEqual(sum('sealed as' in ln for ln in lines), 1)
+            self.assertEqual(lines.count('Nothing new or changed in %s.' % inbox), 1, 'said once per quiet spell, not every few seconds')
+            self.assertEqual(lines[-1], 'Stopped watching.')
 
 
 class EntryPoint(unittest.TestCase):

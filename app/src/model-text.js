@@ -415,7 +415,7 @@ function findNhs(text) {
 
 function findDob(text) {
   const out = [];
-  const re = new RegExp('(date\\s+of\\s+birth|d\\.?\\s?o\\.?\\s?b\\.?|born(?:\\s+on)?|birth\\s*date)\\s*[:\\-]?\\s*(' + DATE_SRC + ')', 'gi');
+  const re = new RegExp('(date\\s+of\\s+birth|d\\.?\\s?o\\.?\\s?b\\.?|born(?:\\s+on)?|birth\\s*date)\\s*[:\\-]?\\s*(?:(?:is|was)\\s+)?(' + DATE_SRC + ')', 'gi');
   allMatches(re, text, m => {
     const s = m.index + m[0].length - m[2].length;
     out.push({ kind: 'dob', start: s, end: m.index + m[0].length, why: 'A date next to "' + m[1].trim() + '"' });
@@ -427,7 +427,7 @@ const REF_LABELS = 'customer|membership|member|policy|reference|ref|employee|emp
 
 function findRefs(text) {
   const out = [];
-  const re = new RegExp('\\b(' + REF_LABELS + ')\\s*(?:number|no\\.?|num|id|ref(?:erence)?|code)?\\s*[:#.]?\\s*(?:is\\s+)?([A-Z0-9][A-Z0-9\\/\\-]{3,24})(?![A-Za-z0-9])', 'gi');
+  const re = new RegExp('\\b(' + REF_LABELS + ')\\s*(?:number|no\\.?|num|id|ref(?:erence)?|code)?\\s*[:#.]?\\s*(?:is\\s+)?([A-Z0-9](?:[A-Z0-9\\/\\-]|(?<=\\d) (?=\\d)){3,24})(?![A-Za-z0-9])', 'gi');
   allMatches(re, text, m => {
     const v = m[2];
     if (!/\d/.test(v)) return;
@@ -601,14 +601,23 @@ function findStatementRows(text, columnOf) {
       extra: []
     });
   });
-  // Lines that continue a description (no date, no amount) belong to the row above.
+  // Lines that continue a description belong to the row above: no date of
+  // their own, and at most the amounts that did not fit on the first line
+  // (often the balance), which are added to the row.
   for (let r = 0; r < rows.length; r++) {
     const next = r + 1 < rows.length ? rows[r + 1].line : Math.min(lines.length, rows[r].line + 3);
     for (let i = rows[r].line + 1; i < next && i <= rows[r].line + 2; i++) {
-      const t = lines[i].t.trim();
-      if (!t || t.length > 60 || MONEY_TOKEN.test(t.split(/\s+/).pop()) || /balance|page|continued|total/i.test(t)) break;
-      const off = lines[i].t.length - lines[i].t.trimStart().length;
+      const raw = lines[i].t;
+      if (!raw.trim() || ROW_DATE.test(raw)) break;
+      const toks = splitTokens(raw);
+      const tail = [];
+      for (let k = toks.length - 1; k >= 0 && tail.length < 2; k--) { if (MONEY_TOKEN.test(toks[k].t)) tail.unshift(toks[k]); else break; }
+      const textEnd = tail.length ? tail[0].s : raw.length;
+      const t = raw.slice(0, textEnd).trim();
+      if (!t || t.length > 60 || /balance|page|continued|total|brought forward|carried forward/i.test(t)) break;
+      const off = raw.length - raw.trimStart().length;
       rows[r].extra.push({ start: lines[i].s + off, end: lines[i].s + off + t.length, text: t });
+      for (const a of tail) rows[r].amounts.push({ start: lines[i].s + a.s, end: lines[i].s + a.e, text: a.t, value: parseMoney(a.t), column: columnOf ? columnOf(lines[i].s + a.s, lines[i].s + a.e) : null });
     }
   }
   // Direction: the column it sits in, else the change in the running balance.

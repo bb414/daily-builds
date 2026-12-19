@@ -36,7 +36,7 @@ def build_page_text(items, opts=None, units=False):
     rest of the companion expects."""
     mono = (opts or {}).get('monoFonts') or {}
     prepared = []
-    for idx, it in enumerate(items):
+    for it in items:
         if not it or not isinstance(it.get('str'), str) or not it['str']:
             continue
         a, b, c, d, e, f = it['transform']
@@ -80,7 +80,13 @@ def build_page_text(items, opts=None, units=False):
         for p in L['items']:
             if last_end is not None:
                 gap = p['x'] - last_end
-                if gap > p['size'] * 0.12 and not (text and text[-1] == ' ') and p['str'][0] != ' ':
+                last = text[-1][-1] if text else ''
+                # Two pieces of text that touch, or overlap a little, where the
+                # second starts a new word ("Our member" + "Tomasz"): a space was
+                # meant, even though the writing program measured the gap wrongly.
+                touching = gap > -p['size'] * 0.4 and last in 'abcdefghijklmnopqrstuvwxyz0123456789.,:;)' and last != '' and (
+                    'A' <= p['str'][0] <= 'Z' or p['str'][0] in '0123456789(')
+                if (gap > p['size'] * 0.12 or touching) and last != ' ' and p['str'][0] != ' ':
                     # A wide gap is a column break: keep it visible as a run of spaces.
                     n = 3 if gap > p['size'] * 2.5 else 1
                     text += [' '] * n
@@ -158,16 +164,16 @@ def chars_covered(page, rects):
 
 
 def kept_runs(page, covered, ink_ok=None):
-    """The text left readable once some characters are removed: runs of kept
-    characters with their boxes, ready to be written back as invisible text."""
+    """The text left readable once some characters are removed, word by word,
+    each with its box and the size of its line, ready to be written back as
+    invisible text exactly where it shows on the page."""
     runs, cur = [], None
     text = page['text']
     for i, b in enumerate(page['boxes']):
         ch = text[i]
-        keep = bool(b) and not covered[i] and (ink_ok is None or ink_ok[i] is not False)
-        if keep and ch != '\n':
+        if b and not covered[i] and (ink_ok is None or ink_ok[i] is not False) and not is_space(ch):
             h = b[3] - b[1]
-            if cur and abs(cur['box'][1] - b[1]) < h * 0.5 and b[0] >= cur['box'][2] - h * 0.6:
+            if cur and b[0] >= cur['box'][2] - h * 0.6 and b[0] - cur['box'][2] < h * 0.3:
                 cur['text'] += ch
                 cur['box'] = union_box(cur['box'], b)
                 cur['last'] = i
@@ -175,22 +181,16 @@ def kept_runs(page, covered, ink_ok=None):
                 if cur:
                     runs.append(cur)
                 cur = {'text': ch, 'box': list(b), 'first': i, 'last': i}
-        elif not b and ch == ' ' and cur:
-            cur['text'] += ' '
         elif cur:
             runs.append(cur)
             cur = None
     if cur:
         runs.append(cur)
+
     def size_at(i):
         line = next((L for L in page.get('lines') or [] if L['start'] <= i < L['end']), None)
         return line['size'] if line else None
-    out = []
-    for r in runs:
-        r = dict(r, text=js.trim_end(r['text']), size=size_at(r['first']))
-        if js.trim(r['text']):
-            out.append(r)
-    return out
+    return [dict(r, size=size_at(r['first'])) for r in runs]
 
 
 def template_rect(t, page_w, page_h):
@@ -448,10 +448,6 @@ def rescue_pdf(data):
     head = '\n' + extra
     tail = head + xref + 'trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (size, root, cut + len(head))
     return {'bytes': data[:cut] + tail.encode('latin-1'), 'pages': len(pages), 'kept': len(objs), 'rebuiltTree': not root_ok}
-
-
-def latin1(data):
-    return data.decode('latin-1')
 
 
 def _word_key(w):

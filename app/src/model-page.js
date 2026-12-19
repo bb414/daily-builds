@@ -54,7 +54,11 @@ function buildPageText(items, opts) {
       if (lastEnd != null) {
         const gap = p.x - lastEnd;
         const lastCh = text[text.length - 1];
-        if (gap > p.size * 0.12 && lastCh !== ' ' && p.str[0] !== ' ') {
+        // Two pieces of text that touch, or overlap a little, where the
+        // second starts a new word ("Our member" + "Tomasz"): a space was
+        // meant, even though the writing program measured the gap wrongly.
+        const touching = gap > -p.size * 0.4 && /[a-z0-9.,:;)]/.test(lastCh || '') && /^[A-Z0-9(]/.test(p.str);
+        if ((gap > p.size * 0.12 || touching) && lastCh !== ' ' && p.str[0] !== ' ') {
           // A wide gap is a column break: keep it visible as a run of spaces.
           const n = gap > p.size * 2.5 ? 3 : 1;
           for (let s = 0; s < n; s++) { text += ' '; boxes.push(null); }
@@ -112,28 +116,23 @@ function charsCovered(page, rects) {
   return hit;
 }
 
-// The text left readable once some characters are removed: runs of kept
-// characters with their boxes, ready to be written back as invisible text.
+// The text left readable once some characters are removed, word by word,
+// each with its box, ready to be written back as invisible text exactly where
+// it shows on the page.
 function keptRuns(page, covered, inkOk) {
   const runs = [];
   let cur = null;
   page.boxes.forEach((b, i) => {
     const ch = page.text[i];
-    const keep = b && !covered[i] && (!inkOk || inkOk[i] !== false);
-    if (keep && ch !== '\n') {
-      if (cur && Math.abs(cur.box[1] - b[1]) < (b[3] - b[1]) * 0.5 && b[0] >= cur.box[2] - (b[3] - b[1]) * 0.6) {
-        cur.text += ch; cur.box = unionBox(cur.box, b); cur.last = i;
-      } else {
-        if (cur) runs.push(cur);
-        cur = { text: ch, box: b.slice(), first: i, last: i };
-      }
-    } else if (!b && ch === ' ' && cur) {
-      cur.text += ' ';
+    const keep = b && !covered[i] && (!inkOk || inkOk[i] !== false) && !/\s/.test(ch);
+    if (keep) {
+      if (cur && b[0] >= cur.box[2] - (b[3] - b[1]) * 0.6 && b[0] - cur.box[2] < (b[3] - b[1]) * 0.3) { cur.text += ch; cur.box = unionBox(cur.box, b); cur.last = i; }
+      else { if (cur) runs.push(cur); cur = { text: ch, box: b.slice(), first: i, last: i }; }
     } else if (cur) { runs.push(cur); cur = null; }
   });
   if (cur) runs.push(cur);
   const sizeAt = i => { const L = (page.lines || []).find(L => i >= L.start && i < L.end); return L ? L.size : null; };
-  return runs.map(r => ({ ...r, text: r.text.replace(/\s+$/, ''), size: sizeAt(r.first) })).filter(r => r.text.trim());
+  return runs.map(r => ({ ...r, size: sizeAt(r.first) }));
 }
 
 // Boxes that someone drew as fractions of the page, so the same place can be

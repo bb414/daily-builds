@@ -476,7 +476,7 @@ def docx_inventory(entries):
         items.append({'id': id_, 'label': label, 'detail': detail, 'risk': risk,
                       'samples': [s for s in samples or [] if js.truthy(s)][:6], 'count': 1 if count is None else count})
 
-    authors = {}
+    authors, commenters = {}, {}
     ins = dele = comments = 0
     del_text, comment_text, hidden, black, white, alt, links = [], [], [], [], [], [], []
     for e in entries:
@@ -504,7 +504,7 @@ def docx_inventory(entries):
                     comments += 1
                     a = attr(x['t'], 'w:author')
                     if a:
-                        authors[a] = True
+                        commenters[a] = True
             comment_text += [t for t in (''.join(s['text'] for s in p['segs'] if s['kind'] == 't') for p in docx_paragraphs(toks)) if t]
             continue
         for p in docx_paragraphs(toks):
@@ -536,7 +536,7 @@ def docx_inventory(entries):
         detail = (_plural(dele, 'deletion') if dele else '') + (' and ' if dele and ins else '') + (_plural(ins, 'insertion') if ins else '') + who
         add('changes', 'Tracked changes', detail + '. Deleted words are still in the file and show again with one click.', 'high' if del_text else 'medium', del_text, dele + ins)
     if comments:
-        add('comments', 'Comments', _plural(comments, 'comment') + ', with the names of the people who wrote them.', 'high', comment_text, comments)
+        add('comments', 'Comments', _plural(comments, 'comment') + (', by ' + ', '.join(commenters) if commenters else '') + '.', 'high', comment_text, comments)
     if hidden:
         add('hidden', 'Hidden text', 'Text formatted as hidden. Word does not show or print it, but it is in the file.', 'high', hidden, len(hidden))
     if white:

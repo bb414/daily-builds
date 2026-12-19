@@ -126,9 +126,13 @@ async function sealPdf(d, onStep) {
       const runs = NU.keptRuns(p.text, covered, inkOkChars(p));
       const key = np.node.newFontDictionary(font.name, font.ref);
       const ops = [];
-      for (const r of runs) {
+      runs.forEach((r, ri) => {
+        // A kept word followed, after only a space, by another kept word gets
+        // a real space after it, so text pulled out of the page reads as words.
+        const nx = runs[ri + 1];
+        const spaceAfter = nx && nx.first > r.last + 1 && !/\S/.test(p.text.text.slice(r.last + 1, nx.first));
         const txt = Array.from(r.text).map(ch => charset.has(ch.codePointAt(0)) ? ch : (/\s/.test(ch) ? ' ' : '')).join('').replace(/\s+/g, ' ').trim();
-        if (!txt) continue;
+        if (!txt) return;
         // Work in the page's own coordinates, then turn into the rebuilt
         // page's, so turned pages get words running the right way.
         const size = r.size || Math.max(1, (r.box[3] - r.box[1]) / 1.16);
@@ -140,8 +144,8 @@ async function sealPdf(d, onStep) {
         const natural = font.widthOfTextAtSize(txt, size) || 1;
         ops.push(PDFLib.beginText(), PDFLib.setFontAndSize(key, size), PDFLib.setTextRenderingMode(PDFLib.TextRenderingMode.Invisible),
           PDFLib.setCharacterSqueeze(Math.max(10, Math.min(400, 100 * len / natural))), PDFLib.setTextMatrix(cos, sin, -sin, cos, o[0], H - o[1]),
-          PDFLib.showText(font.encodeText(txt)), PDFLib.endText());
-      }
+          PDFLib.showText(font.encodeText(spaceAfter ? txt + ' ' : txt)), PDFLib.endText());
+      });
       if (ops.length) np.pushOperators(...ops);
     }
     rebuilt++;
@@ -184,8 +188,6 @@ async function sealXlsx(d) {
   const bytes = await NU.zip(res.entries);
   return { bytes, log: res.log, removed: res.log.map(l => ({ text: l.text, kind: l.kind })), xcounts: res.counts };
 }
-
-async function xlsxAllText(bytes) { return NU.xlsxAllTextFrom(await NU.unzip(bytes)); }
 
 async function sealImage(d) {
   const c = document.createElement('canvas');
@@ -302,7 +304,9 @@ function showResults(results) {
   const left = ok.reduce((s, r) => s + (r.proof ? r.proof.left.length : 0), 0);
   const checked = ok.reduce((s, r) => s + (r.proof ? r.proof.checked : 0), 0);
   box.append(h('p', { class: 'done-line' }, left ? left + ' detail' + (left === 1 ? ' is' : 's are') + ' still readable. Look below before sending.' : plural(ok.length, 'sealed copy', 'sealed copies') + ' ready. ' + plural(removedTotal, 'thing') + ' taken out, nothing left underneath.'));
-  box.append(h('p', { class: 'done-next' }, 'Each copy was read back the way anyone who receives it could read it, and searched for all ' + plural(checked, 'removed detail') + '. Send these copies and keep your originals somewhere safe.'));
+  box.append(h('p', { class: 'done-next' }, left
+    ? 'Each copy was read back and searched for all ' + plural(checked, 'removed detail') + '. Where something was found again, it is named below: add it under "Words to take out" (or draw a box over it) and seal again before sending.'
+    : 'Each copy was read back the way anyone who receives it could read it, and searched for all ' + plural(checked, 'removed detail') + '. Send these copies and keep your originals somewhere safe.'));
   for (const r of results) {
     const d = r.doc;
     if (r.error) { box.append(h('div', { class: 'res' }, h('div'), h('div', null, h('h3', null, d.name), h('p', { class: 'res-left' }, 'This one could not be sealed: ' + r.error)))); continue; }
@@ -335,7 +339,7 @@ function showResults(results) {
     const stamp = h('span', { class: 'stamp thump' + (leftHere.length ? ' bad' : '') }, leftHere.length ? 'STILL READABLE' : 'NOTHING UNDERNEATH');
     const proofText = r.proof && r.proof.checked ? (leftHere.length ? 'Found again: ' + leftHere.map(x => '"' + x.text + '"').join(', ') : 'Searched for ' + plural(r.proof.checked, 'removed detail') + ': none found.') : (d.kind === 'pdf' || d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing was marked to take out, so there was nothing to search for.' : 'A picture has no words to search; the boxes are painted into it.');
     const actions = h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'dl', onclick: () => { download(r.bytes, r.name, mimeFor(d)); toast('Saved ' + r.name); } }, 'Save ' + r.name));
+      h('button', { type: 'button', class: leftHere.length ? 'dl ghost' : 'dl', onclick: () => { download(r.bytes, r.name, mimeFor(d)); toast('Saved ' + r.name + (leftHere.length ? ', with details still readable' : '')); } }, (leftHere.length ? 'Save anyway: ' : 'Save ') + r.name));
     box.append(h('div', { class: 'res' }, pic, h('div', null,
       h('h3', null, r.name),
       h('p', { class: 'facts' }, facts.join('. ') + '.'),

@@ -8,6 +8,7 @@ checked file leaks), 2 when a file could not be read.
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -16,7 +17,7 @@ from .docx import DocxError, docx_all_text, docx_find_list, docx_inventory, docx
 from .finders import PURPOSE_BY_ID, kinds_for_purpose
 from .page import INK_WORDS, kind_short, prove_gone, words_dropped
 from .pdf import PdfDoc, PdfProblem, check_groups, compute_finds, document_text, earlier_versions, open_pdf, read_back, seal_pdf, worst_page_picture
-from .report import html_report
+from .report import html_report, risk_label
 from .rules import UNSUPPORTED, default_rules, file_kind, handover_note, output_name, parse_rules, redaction_log, to_csv
 from .xlsx import WorkbookError, xlsx_all_text_from, xlsx_find_list, xlsx_inventory, xlsx_read, xlsx_redact
 
@@ -30,6 +31,8 @@ EXTRA_KEY = {'comments': 'comments', 'changes': 'changes', 'hidden': 'hidden', '
              'earlier': 'earlier', 'bookmarks': 'bookmarks', 'links': 'links', 'invisible': 'rebuildHidden',
              'hiddensheets': 'hidden', 'hiddencells': 'hidden', 'abspath': 'metadata'}
 KIND_WORDS = {'box': 'Box on the page', 'page': 'Page left out'}
+SAVED_VERSION = re.compile(r' version \d+ of \d+\.pdf$', re.I)
+NEEDS_A_LOOK = 'needs a look'
 
 
 class Unreadable(Exception):
@@ -176,9 +179,11 @@ def not_handled(kind):
 
 # ------------------------------------------------------------ redact
 
-def seal_file(path, rules, out_dir, password=None, taken=None):
+def seal_file(path, rules, out_dir, password=None, taken=None, failed_dir=None):
     """Seal one file into out_dir and prove it by reading it back. Returns a
-    result dict; raises Unreadable when the file cannot be read."""
+    result dict; raises Unreadable when the file cannot be read. With
+    failed_dir, a copy whose proof found something again is written there
+    instead, so nobody sending everything in out_dir sends it by mistake."""
     data, kind = read_file(path)
     name = os.path.basename(path)
     if kind in PICTURES:
@@ -225,6 +230,9 @@ def seal_file(path, rules, out_dir, password=None, taken=None):
         res.update(counts=red['counts'], log=red['log'], extras=extras_removed(docx_inventory(entries)['items'], rules['extras'], 'docx'),
                    notes=[ZIP_RESCUED] if getattr(entries, 'rescued', False) else [])
         removed = [{'text': x['text'], 'kind': x['kind']} for x in red['log']]
+    proof = prove_gone(removed, text)
+    if proof['left'] and failed_dir:
+        out_dir = failed_dir
     os.makedirs(out_dir, exist_ok=True)
     target = output_name(name, 'redacted')
     taken = taken if taken is not None else set()
@@ -237,7 +245,7 @@ def seal_file(path, rules, out_dir, password=None, taken=None):
     taken.add(target)
     with open(target, 'wb') as f:
         f.write(out)
-    res.update(out=target, out_size=len(out), proof=prove_gone(removed, text), leftovers=leftovers)
+    res.update(out=target, out_size=len(out), proof=proof, leftovers=leftovers)
     return res
 
 
@@ -371,8 +379,13 @@ def verdict_line(c):
     """The verdict in the same words as the app's."""
     covered = sum(1 for g in c['groups'] if g['cls'] == 'covered')
     unseen = len(c['groups']) - covered
+    minor = sum(1 for i in c['items'] if i['risk'] != 'high')
     if c.get('picture'):
         return {'bad': False, 'text': 'A picture cannot hide words under its boxes: what you see is what there is.'}
+    if c.get('kind') in ('docx', 'xlsx'):
+        if c['leaks']:
+            return {'bad': True, 'text': '%s in this file %s away more than it shows.' % (plural(c['leaks'], 'risky thing'), 'gives' if c['leaks'] == 1 else 'give')}
+        return {'bad': False, 'text': 'Nothing risky hidden in this file; the minor details it carries are listed below.' if minor else 'Nothing hidden in this file.'}
     if c.get('scan'):
         return {'bad': c['leaks'] > 0, 'text': 'This is a scan, so there are no words under its boxes. ' +
                 ('But the file carries %s.' % plural(c['leaks'], 'other risk') if c['leaks'] else 'Nothing else hidden either.')}
@@ -382,8 +395,9 @@ def verdict_line(c):
     if unseen:
         return {'bad': True, 'text': '%s of text in this file cannot be seen on the page, but anyone can copy it out.' % plural(unseen, 'piece')}
     if c['leaks']:
-        return {'bad': True, 'text': 'No words under boxes, but %s in the file %s more away.' % (plural(c['leaks'], 'other thing'), 'gives' if c['leaks'] == 1 else 'give')}
-    return {'bad': False, 'text': 'Nothing found under the boxes, and nothing hidden in the file.'}
+        return {'bad': True, 'text': 'No words under boxes, but %s in the file %s more away.' % (plural(c['leaks'], 'risky thing'), 'gives' if c['leaks'] == 1 else 'give')}
+    return {'bad': False, 'text': 'Nothing under the boxes and nothing risky hidden; the minor details it carries are listed below.' if minor
+            else 'Nothing found under the boxes, and nothing hidden in the file.'}
 
 
 def check_file(path, password=None, picture=False):
@@ -432,7 +446,7 @@ def check_lines(c):
         if it['id'] in ('undercover', 'invisible'):
             continue
         samples = (' ' + ', '.join(_quoted(str(s)[:100]) for s in it['samples'][:4])) if it['samples'] else ''
-        lines.append('  - %s: %s%s' % (it['label'], it['detail'], samples))
+        lines.append('  - %s: %s%s' % (risk_label(it), it['detail'], samples))
     if c.get('rescued'):
         lines.append('  This file was cut short or damaged; %s rescued and checked.' % plural(c['rescued'], 'page was', 'pages were'))
     lines += ['  ' + n for n in c.get('notes', [])]
@@ -527,14 +541,39 @@ def cmd_find(args):
 # ------------------------------------------------------------ earlier
 
 def cmd_earlier(args):
-    path = args.file
+    """Each file is handled on its own, so one unreadable file does not stop
+    the rest; the exit code is the worst of them (2 unreadable, 1 an earlier
+    version says more, 0 nothing earlier says more). Folders are searched for
+    PDFs, as the other commands do; only PDFs keep earlier versions. Copies
+    this command saved before ("... version 1 of 2.pdf") are passed over in
+    folders, so running it twice does not unpack them again."""
+    worst, paths = 0, []
+    for path in args.files:
+        if os.path.isdir(path):
+            paths += [f for f in gather([path], [args.out])[0] if f.lower().endswith('.pdf') and not SAVED_VERSION.search(os.path.basename(f))]
+        else:
+            paths.append(path)
+    if not paths:
+        say('No PDFs were found there.')
+    for n, path in enumerate(paths):
+        if n:
+            say('')
+        worst = max(worst, earlier_file(path, args))
+    return worst
+
+
+def earlier_file(path, args):
+    name = os.path.basename(path)
+    if not os.path.exists(path):
+        say(path + ': there is no such file or folder.')
+        return 2
     try:
         data, kind = read_file(path)
         if kind != 'pdf':
             raise Unreadable('Only PDFs keep earlier versions inside them like this, and this is not a PDF.')
         latest = open_pdf(data, args.password)
     except (Unreadable, PdfProblem) as e:
-        say(os.path.basename(path) + ': ' + str(e))
+        say(name + ': ' + str(e))
         return 2
     try:
         latest_text = document_text(latest)
@@ -542,7 +581,6 @@ def cmd_earlier(args):
         latest.close()
     versions = earlier_versions(data, args.password)
     total = len(versions) + 1
-    name = os.path.basename(path)
     if not versions:
         say('%s: only one version is saved in this file; there is nothing earlier.' % name)
         return 0
@@ -569,11 +607,18 @@ def cmd_watch(args):
     if not os.path.isdir(args.folder):
         say('%s is not a folder.' % args.folder)
         return 2
-    seen, worst = {}, 0
+    seen, worst, quiet = {}, 0, False
     say('Watching %s; sealed copies go to %s.%s' % (args.folder, args.out, '' if args.once else ' Press Ctrl+C to stop.'))
     try:
         while True:
-            worst = max(worst, watch_pass(args, rules, seen))
+            code, busy = watch_pass(args, rules, seen)
+            worst = max(worst, code)
+            # Say so when a look finds nothing to do, so a silent screen is never
+            # mistaken for a stuck program; while watching, say it once per quiet
+            # spell rather than every few seconds.
+            if not busy and not quiet:
+                say('Nothing new or changed in %s.' % args.folder)
+            quiet = not busy
             if args.once:
                 return worst
             time.sleep(max(1.0, args.interval))
@@ -585,9 +630,15 @@ def cmd_watch(args):
 def watch_pass(args, rules, seen):
     """One look at the folder: seal anything new or changed (by size and time
     of last change). Without --once a file must look the same on two looks
-    in a row first, so a file still being copied in is not sealed half done."""
+    in a row first, so a file still being copied in is not sealed half done.
+    Returns (exit code, whether anything was sealed, tried or is waiting).
+
+    A copy whose proof finds something again goes into a "needs a look"
+    folder inside the output folder, never beside the good copies, because
+    people often send the whole output folder without opening each file."""
     files, _, _ = gather([args.folder], [args.out])
-    worst, taken = 0, set()
+    failed_dir = os.path.join(args.out, NEEDS_A_LOOK)
+    worst, busy, taken = 0, False, set()
     for path in files:
         st = os.stat(path)
         stamp = (st.st_size, st.st_mtime_ns)
@@ -596,13 +647,15 @@ def watch_pass(args, rules, seen):
             continue
         if not args.once and (not before or before[0] != stamp):
             seen[path] = (stamp, False)
+            busy = True
             continue
         seen[path] = (stamp, True)
-        target = os.path.join(args.out, output_name(os.path.basename(path), 'redacted'))
-        if os.path.exists(target) and os.path.getmtime(target) >= st.st_mtime:
+        name = output_name(os.path.basename(path), 'redacted')
+        if any(os.path.exists(t) and os.path.getmtime(t) >= st.st_mtime for t in (os.path.join(args.out, name), os.path.join(failed_dir, name))):
             continue  # sealed on an earlier run and not changed since
+        busy = True
         try:
-            res = seal_file(path, rules, args.out, args.password, taken)
+            res = seal_file(path, rules, args.out, args.password, taken, failed_dir)
         except Exception as e:  # one bad file must not stop the watching
             say('%s: could not be sealed: %s' % (os.path.basename(path), plain_error(e)))
             worst = 2
@@ -610,13 +663,19 @@ def watch_pass(args, rules, seen):
         if res.get('skipped'):
             continue
         proof = res['proof']
-        state = ('STILL READABLE: ' + ', '.join('"%s"' % x['text'] for x in proof['left'])) if proof['left'] else 'nothing underneath'
-        rescued = [n for n in res['notes'] if 'cut short' in n]
-        say('%s: sealed as %s, %s taken out, %s.%s' % (res['name'], os.path.basename(res['out']), plural(len(res['log']), 'thing'), state,
-                                                     (' ' + rescued[0]) if rescued else ''))
+        rescued = ''.join(' ' + n for n in res['notes'] if 'cut short' in n)
+        if proof['left']:
+            # A copy sealed on an earlier look, before the file changed, may
+            # still sit in the output folder under the usual name: say so.
+            older = os.path.join(args.out, name)
+            say('%s: NOT SAFE TO SEND. After sealing, %s could still be read: %s. The copy was put in %s, away from the sealed copies; '
+                'do not send it.%s%s' % (res['name'], plural(len(proof['left']), 'detail'), ', '.join('"%s"' % x['text'] for x in proof['left']), res['out'],
+                                       ' The copy in %s was made from the file before it changed.' % older if os.path.exists(older) else '', rescued))
+        else:
+            say('%s: sealed as %s, %s taken out, nothing underneath.%s' % (res['name'], os.path.basename(res['out']), plural(len(res['log']), 'thing'), rescued))
         append_record(os.path.join(args.out, RECORD), [dict(e, file=res['name']) for e in res['log']], args.with_text)
         worst = max(worst, 1 if proof['left'] else 0)
-    return worst
+    return worst, busy
 
 
 def append_record(dest, rows, with_text):
@@ -680,13 +739,15 @@ def parser():
     p.set_defaults(run=cmd_find)
     p = sub.add_parser('earlier', help='save the earlier versions a PDF keeps inside it, and show what they say that the latest does not',
                        description='A PDF edited and saved again often keeps the earlier version inside. This saves each one as its own file '
-                       '("<name> version 1 of 2.pdf" and so on). Exit code 0: nothing earlier says more; 1: an earlier version has words the latest does not.')
-    p.add_argument('file', metavar='FILE.pdf')
+                       '("<name> version 1 of 2.pdf" and so on). Exit code 0: nothing earlier says more; 1: an earlier version has words the latest does not; '
+                       '2: a file could not be read.')
+    p.add_argument('files', nargs='+', metavar='PATH', help='PDFs to look inside, or folders to search for PDFs')
     p.add_argument('--out', metavar='FOLDER', help='where to save them (normally the folder the PDF is in)')
     p.add_argument('--password', metavar='PASSWORD', help='the password of a locked PDF')
     p.set_defaults(run=cmd_earlier)
     p = sub.add_parser('watch', help='seal anything put in a "to send" folder', description='Keep an eye on a folder and seal each new or changed '
-                       'PDF, Word document or Excel workbook into the output folder, one line per file.')
+                       'PDF, Word document or Excel workbook into the output folder, one line per file. A copy that still shows something '
+                       'it should not goes into a "needs a look" folder inside the output folder instead, so it is never sent by mistake.')
     p.add_argument('folder', metavar='FOLDER', help='the folder to watch')
     p.add_argument('--out', metavar='FOLDER', required=True, help='where the sealed copies go')
     p.add_argument('--interval', type=float, default=5, metavar='SECONDS', help='how often to look (default: every 5 seconds)')

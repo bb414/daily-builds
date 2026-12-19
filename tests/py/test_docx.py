@@ -29,6 +29,16 @@ class Letter(unittest.TestCase):
         self.assertIn('9 Cobb Lane', next(i for i in inv['items'] if i['id'] == 'blackbox')['samples'][0])
         self.assertEqual(inv['props']['creator'], 'Harriet Lowe')
 
+    def test_commenters_and_editors_are_named_separately(self):
+        doc = ('<w:document><w:body><w:p><w:ins w:author="Editor One"><w:r><w:t>new</w:t></w:r></w:ins>'
+               '<w:r><w:rPr><w:rPrChange w:author="Formatter"/></w:rPr><w:t>bold</w:t></w:r></w:p></w:body></w:document>')
+        comments = ('<w:comments><w:comment w:id="1" w:author="Ada Okafor"><w:p/></w:comment><w:comment w:id="2" w:author="Harriet Lowe"><w:p/></w:comment>'
+                    '<w:comment w:id="3" w:author="Ada Okafor"><w:p/></w:comment></w:comments>')
+        items = {i['id']: i['detail'] for i in D.docx_inventory([{'name': 'word/document.xml', 'data': doc.encode()},
+                                                                 {'name': 'word/comments.xml', 'data': comments.encode()}])['items']}
+        self.assertEqual(items['comments'], '3 comments, by Ada Okafor, Harriet Lowe.')
+        self.assertTrue(items['changes'].startswith('1 insertion, by Editor One.'), 'commenters and formatting changes are not editors')
+
     def test_finds_including_words_blacked_out_with_highlighting(self):
         rules = R.default_rules()
         found = D.docx_find_list(letter(), rules, opts(rules))

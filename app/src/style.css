@@ -326,7 +326,7 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
 .joke { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 13.5px; }
 .joke-bar { display: inline-block; width: 118px; height: 14px; background: var(--bar); transform: rotate(-1.2deg) translateY(1px); }
 
-.toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); visibility: hidden; background: var(--ink); color: #fff; padding: 12px 18px; font-weight: 600; z-index: 60; max-width: min(92vw, 560px); transition: transform 220ms var(--ease-out); box-shadow: 3px 5px 0 var(--shadow); }
+.toast { pointer-events: none; position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); visibility: hidden; background: var(--ink); color: #fff; padding: 12px 18px; font-weight: 600; z-index: 60; max-width: min(92vw, 560px); transition: transform 220ms var(--ease-out); box-shadow: 3px 5px 0 var(--shadow); }
 .toast.show { transform: translate(-50%, 0); visibility: visible; }
 
 /* ---------- Motion (only with JavaScript and only when allowed) ---------- */
@@ -377,6 +377,21 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: no
   .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
   .file-sheet { height: 120px; }
   .tag { font-size: 12px; padding: 3px 7px; }
+}
+@media (max-width: 860px) {
+  .lede { display: flex; flex-direction: column; }
+  .lede .xray { order: 3; }
+  .lede-foot { order: 2; margin: 0 0 22px; }
+  .glow { text-shadow: none; }
+  .fitem { min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+  .fitem button.goto { padding: 12px 6px; margin: -12px 0; }
+  .check { min-height: 44px; align-items: center; }
+  .file-x { width: 44px; height: 44px; top: -12px; right: -12px; }
+  .doc-tab { min-height: 44px; }
+  .contents a { padding-top: 12px; padding-bottom: 12px; }
+  .contents a::before { top: 15px; }
+  .awkward-line .linkish { display: inline-block; padding: 11px 0; }
+  .fgroup .gcheck, .fitem input, .xitem input { width: 24px; height: 24px; }
 }
 @media (max-width: 420px) {
   .viewer-bar { gap: 6px; }

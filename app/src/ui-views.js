@@ -375,7 +375,8 @@ function renderWords() {
 
 function renderStatement() {
   const box = $('#statementBox');
-  const rows = S.docs.flatMap(d => d.rows || []);
+  const cd = curDoc();
+  const rows = cd && cd.rows && cd.rows.length ? S.docs.flatMap(d => d.rows || []) : [];
   box.hidden = !rows.length;
   if (!rows.length) return;
   const out = rows.filter(r => r.direction !== 'in').length, inn = rows.filter(r => r.direction === 'in').length;
@@ -413,7 +414,7 @@ function renderFindList() {
   if (!d || d.state !== 'ready') return;
   const boxes = allBoxes(d);
   if (!d.finds.length && !boxes.length) {
-    box.append(h('p', { class: 'fempty' }, d.kind === 'pdf' || d.kind === 'docx' ? 'Nothing found to take out for this purpose. Add words above, or draw a box over anything.' : 'Drag over the picture to cover anything you want gone.'));
+    box.append(h('p', { class: 'fempty' }, d.kind === 'pdf' ? 'Nothing found to take out for this purpose. Add words above, or draw a box over anything.' : (d.kind === 'docx' || d.kind === 'xlsx' ? 'Nothing found to take out for this purpose. Add words above to take out anything else.' : 'Drag over the picture to cover anything you want gone.')));
     return;
   }
   const groups = new Map();
@@ -483,21 +484,30 @@ function renderExtras() {
     const sec = h('div', { class: 'xfile' }, h('h3', null, d.name, h('span', { class: 'sub' }, items.length ? plural(items.length, 'thing') + ' besides the words' : 'nothing besides the words')));
     const ul = h('ul', { class: 'xlist' });
     if (!items.length) ul.append(h('li', { class: 'xnone' }, d.kind === 'pdf' ? 'No comments, attachments, properties, hidden words or earlier versions.' : 'Nothing hidden found.'));
+    const firstFor = {};
     for (const it of items) {
       const key = EXTRA_KEY[it.id];
       const always = ALWAYS[it.id];
       const id = 'x-' + d.id + '-' + it.id;
       let control;
-      if (key && always == null) {
+      // Several items can share one choice (the author, the template path and
+      // the editing codes all go with "document properties"): only the first
+      // has the tick box, the others say they go with it.
+      const sharedWith = key && always == null && firstFor[key] ? firstFor[key] : null;
+      if (key && always == null && !sharedWith) firstFor[key] = it.label;
+      if (sharedWith) {
+        control = h('span', { 'aria-hidden': 'true' });
+        it._note = extraOn(it.id) ? 'Taken out with "' + sharedWith + '" above.' : 'Kept, like "' + sharedWith + '" above.';
+      } else if (key && always == null) {
         control = h('input', { type: 'checkbox', id, checked: extraOn(it.id), 'aria-label': 'Take out: ' + it.label, onchange: ev => {
           S.rules.extras[key] = key === 'forms' ? (ev.target.checked ? 'flatten' : 'keep') : ev.target.checked;
           if (key === 'changes' || key === 'hidden' || key === 'comments') recomputeAll(); else renderAll();
           saveRulesLocally();
         } });
       } else control = h('span', { 'aria-hidden': 'true' });
-      const note = always != null ? always : (key ? '' : 'Left as it is.');
+      const note = it._note || (always != null ? always : (key ? '' : 'Left as it is.'));
       ul.append(h('li', { class: 'xitem' }, control,
-        h('label', { class: 'xl', for: key && always == null ? id : null }, it.label),
+        h('label', { class: 'xl', for: key && always == null && !sharedWith ? id : null }, it.label),
         h('span', { class: 'risk ' + it.risk }, it.risk === 'high' ? 'risky' : (it.risk === 'medium' ? 'worth a look' : 'minor')),
         h('span', { class: 'xd' }, it.detail + (note ? ' ' + note : '')),
         it.samples && it.samples.length ? h('span', { class: 'xs' }, ...it.samples.map(s => h('span', null, String(s).length > 120 ? String(s).slice(0, 118) + '...' : String(s)))) : null));

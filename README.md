@@ -79,7 +79,7 @@ python -m underneath earlier samples/statement-february-blacked-out.pdf --out ea
 python -m underneath watch "To send" --out "Sent" --rules choices.json
 ```
 
-`redact` seals whole folders of PDFs, Word documents and Excel workbooks with the same choices as the app, prints a summary and the note to send, and writes the record. It exits with 0 when everything is clean, 1 when something taken out was found again and 2 when a file could not be read, so it can sit in a script. `check` writes a self-contained HTML report with a picture of the worst page. `earlier` saves each earlier version inside a PDF as its own file. `watch` seals anything put in a "to send" folder.
+`redact` seals whole folders of PDFs, Word documents and Excel workbooks with the same choices as the app, prints a summary and the note to send, and writes the record. It exits with 0 when everything is clean, 1 when something taken out was found again and 2 when a file could not be read, so it can sit in a script. `check` writes a self-contained HTML report with a picture of the worst page. `earlier` saves each earlier version inside one or more PDFs as its own file. `watch` seals anything put in a "to send" folder; a copy whose proof fails is put in a "needs a look" folder instead, never beside the copies that are safe to send.
 
 **Tests.**
 

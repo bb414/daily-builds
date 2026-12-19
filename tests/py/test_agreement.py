@@ -223,6 +223,92 @@ CHART_BOOK = [
     {'name': 'xl/pivotCache/pivotCacheRecords1.xml', 'xml': '<pivotCacheRecords><r><s v="Harriet Lowe"/><s v="Ada Okafor"/><n v="7700900461"/><s v="12"/></r></pivotCacheRecords>'},
 ]
 
+# A membership list: the "Membership no" column ends in a "Paid members"
+# total, dates of birth and phone numbers are saved as numbers, and some
+# cells under a heading do not look like what the heading promises.
+MEMBERSHIP = [
+    {'name': 'xl/workbook.xml', 'xml': '<workbook %s><sheets><sheet name="Members 2026" sheetId="1" r:id="rId1"/></sheets></workbook>' % S_NS},
+    {'name': 'xl/_rels/workbook.xml.rels', 'xml': '<Relationships><Relationship Id="rId1" Type="http://x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'},
+    {'name': 'xl/worksheets/sheet1.xml', 'xml': (
+        '<worksheet %s><sheetData><row r="1">' % S_NS + ''.join(_is('%s1' % c, h) for c, h in zip(
+            'ABCDEFGHIJKL', ['Name', 'Membership no', 'Date of birth', 'Mobile', 'Email', 'Sort code', 'Account no', 'NHS no', 'NI number',
+                             'Post code', 'IBAN', 'Card number'])) + '</row>'
+        '<row r="2">' + _is('A2', 'Ada Okafor') + _is('B2', 'M-0042') + '<c r="C2" s="3"><v>36526</v></c><c r="D2"><v>7700900461</v></c>'
+        + _is('E2', 'ada@okafor.example') + '<c r="F2"><v>524108</v></c><c r="G2"><v>31926604</v></c><c r="H2"><v>9434765919</v></c>'
+        + _is('I2', 'PX527106A') + _is('J2', 'BN3 9ZX') + _is('K2', 'GB11FENM52410831926604') + _is('L2', '4000 0012 3456 7899') + '</row>'
+        '<row r="3">' + _is('A3', 'Harriet Lowe') + '<c r="B3"><v>1043</v></c>' + _is('C3', '14/07/2003') + _is('D3', '07700 900183')
+        + _is('E3', 'harriet at lowe dot example') + _is('F3', '52-41-08') + '<c r="G3"><v>1234</v></c>' + _is('H3', '943 476 5919')
+        + _is('I3', 'QQ 12 34 56 C') + _is('J3', 'Hove') + _is('K3', 'see the form') + _is('L3', 'ending 7899') + '</row>'
+        '<row r="4">' + _is('A4', 'Zoe Brook') + _is('B4', 'none yet') + '<c r="C4"><v>36526.6</v></c><c r="D4"><v>0</v></c>'
+        + _is('E4', 'none') + _is('F4', 'n/a') + '<c r="G4" t="str"><v>unknown</v></c><c r="H4"><v>12345</v></c>' + _is('I4', 'to follow')
+        + _is('J4', '-') + _is('K4', '-') + _is('L4', '-') + '</row>'
+        '<row r="5">' + _is('A5', 'Theo Marsh') + '<c r="B5" t="str"><v>M-0107</v></c><c r="C5"><v>0</v></c><c r="D5"><v>447700900461</v></c>'
+        + '<c r="E5"><v>12</v></c><c r="F5"><v>52410</v></c><c r="G5"><v>12345678.5</v></c><c r="H5"><v>-9434765919</v></c></row>'
+        '<row r="6">' + _is('A6', 'Paid members') + _is('B6', 'Paid members') + '<c r="C6"><v>90000</v></c><c r="D6"><v>07700900461</v></c></row>'
+        '<row r="7">' + _is('A7', 'Total') + '<c r="B7"><f>COUNTA(B2:B5)</f><v>4</v></c><c r="C7"><v>1e5</v></c><c r="D7"><v>7.7009E9</v></c></row>'
+        '</sheetData></worksheet>')},
+]
+
+# Comments by one set of people and tracked changes by another: the
+# inventory names each separately.
+COMMENTED = [
+    {'name': 'word/document.xml', 'xml': (
+        '<w:document><w:body><w:p><w:ins w:id="1" w:author="Tracked Person"><w:r><w:t>added words</w:t></w:r></w:ins>'
+        '<w:del w:id="2" w:author="Tracked Person"><w:r><w:delText>old words</w:delText></w:r></w:del>'
+        '<w:del w:id="3" w:author="Second Editor"><w:r><w:delText>more</w:delText></w:r></w:del><w:ins w:id="4"><w:r><w:t>no author</w:t></w:r></w:ins>'
+        '<w:r><w:rPr><w:b/><w:rPrChange w:id="5" w:author="Format Person"><w:rPr/></w:rPrChange></w:rPr><w:t>formatted</w:t></w:r></w:p>'
+        '<w:p><w:commentRangeStart w:id="1"/><w:r><w:t>Commented text</w:t></w:r><w:commentRangeEnd w:id="1"/></w:p></w:body></w:document>')},
+    {'name': 'word/comments.xml', 'xml': (
+        '<w:comments><w:comment w:id="1" w:author="Ada Okafor" w:initials="AO"><w:p><w:r><w:t>First</w:t></w:r></w:p></w:comment>'
+        '<w:comment w:id="2" w:author="Harriet Lowe"><w:p><w:r><w:t>Second</w:t></w:r></w:p></w:comment>'
+        '<w:comment w:id="3" w:author="Ada Okafor"><w:p><w:r><w:t>Third</w:t></w:r></w:p></w:comment>'
+        '<w:comment w:id="4"><w:p><w:r><w:t>Nobody wrote this</w:t></w:r></w:p></w:comment></w:comments>')},
+]
+ONE_COMMENT = [
+    {'name': 'word/document.xml', 'xml': '<w:document><w:body><w:p><w:r><w:t>Plain words</w:t></w:r></w:p></w:body></w:document>'},
+    {'name': 'word/comments.xml', 'xml': '<w:comments><w:comment w:id="1" w:author="Tracked Person"><w:p><w:r><w:t>Only one</w:t></w:r></w:p></w:comment></w:comments>'},
+]
+NOBODY_COMMENTED = [
+    {'name': 'word/document.xml', 'xml': '<w:document><w:body><w:p><w:del w:author="Editor"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p></w:body></w:document>'},
+    {'name': 'word/comments.xml', 'xml': '<w:comments><w:comment w:id="1"><w:p/></w:comment><w:comment w:id="2" w:author=""><w:p/></w:comment></w:comments>'},
+]
+
+# Statements whose descriptions run on to the next lines, some with the
+# balance (or two amounts) at the end; a line that starts with a date, a
+# long line, a line of amounts alone and the stop words all end the run.
+STATEMENT_TEXTS = [
+    'Date Description Paid out Paid in Balance\n'
+    '01 Mar 2026 Card payment 12.50\nTESCO STORES HOVE 512.86\n'
+    '02 Mar 2026 Transfer from J SMITH 250.00\nholiday money 762.86\n'
+    '03 Mar 2026 Council tax 120.00 642.86\nBalance carried forward 642.86\n'
+    '04 Mar 2026 Gym 29.99\nMonthly fee 1.00 2.00 3.00\n'
+    '05 Mar 2026 Rent 895.00\nTotal 895.00\n'
+    '06 Mar 2026 Coffee 3.10\nA very long continuation line that goes on and on well past sixty characters in all 3.10\n'
+    '07 Mar 2026 Lunch 7.50\n9.99 10.00\n'
+    '08 Mar 2026 Bus 2.40\n12/03 note written on a line that starts with a date\nmore words\n'
+    '09 Mar 2026 Books 15.00\nPage 2 of 3\n'
+    '10 Mar 2026 Salary COPPERLEAF 1,912.37\nSTUDIOS LTD\nPAYROLL REF 2,554.88\n'
+    '11 Mar 2026 Fuel 40.00\nfirst line\n  second line, indented 1.00\nthird line',
+    'Date Details Money out Money in Balance\nBalance brought forward 500.00\n'
+    '01/03/2026 Card payment 12.50\nTESCO STORES 487.50\n'
+    '02/03/2026 Transfer from savings 250.00\n737.50\n'
+    '03/03/2026 Direct debit 100.00\nCOUNCIL TAX REF 1234 5678 637.50\n'
+    '04/03/2026 Refund 5.00\n   \nNot joined after a blank line 642.50\n'
+    '05/03/2026 Cash -20.00\ncontinued overleaf\n'
+    '2026-03-06 Interest paid 0.12\ngross 642.62',
+]
+
+# References written with single spaces between digits, and dates of birth
+# with "is" or "was" between the label and the date.
+FINDER_TEXTS = [
+    'Membership number 1234 5678 is active. Customer ref: AB12 3456 7890, call us. Policy no. 12 345 678 9 and nothing else. '
+    'Reference 1234  5678 has two spaces. Member no 1234 5678 9012 3456 7890 1234 5678 9012 3456 is too long. '
+    'Account ref 1234 then 5678. Our ref: 4521 / 2026. Ref 12 AB 34. Booking reference 77 12 and student id 2026 0001.\n'
+    'Loan agreement number 1234 5678 9 ends here. Claim no: 2019 2020 2021',
+    'Date of birth is 3 March 1999. DOB was 14/07/2003. date of birth: is 01/02/1990. Birth date   was   5 May 1990.\n'
+    'D.O.B. is 12.12.2012 and born was 2001, born on is 4 April 1988, Date of birth was: 1 May 1970, dob  IS  02-03-2004.',
+]
+
 HEADERS = ['Email address', 'E-mail', 'Mobile', 'Contact number', 'Sort code', 'Account no', 'Bank account', 'National Insurance', 'NI number',
            'Date of birth', 'DOB', 'Birthday', 'Post code', 'Zip', 'Address', 'Address line 2', 'Town', 'Home address', 'Name', 'Surname', 'Player',
            'IBAN', 'Card number', 'NHS no', 'Student ID', 'Membership no', 'Passport', 'Payroll number', 'Amount', '', None, 'x' * 41, '  Name  ',
@@ -291,7 +377,7 @@ def build_cases():
     """(group, case for the app, Python function giving the same result)."""
     cases = []
     add = lambda group, case, fn: cases.append((group, case, fn))  # noqa: E731
-    texts = [t['text'] for t in fixture('agreement-texts.json')['texts']]
+    texts = [t['text'] for t in fixture('agreement-texts.json')['texts']] + STATEMENT_TEXTS + FINDER_TEXTS
     words = ['Ada Okafor', 'Harriet Lowe']
     for purpose in ('landlord', 'official', 'public', 'anonymise'):
         kinds = F.kinds_for_purpose(purpose)
@@ -309,7 +395,7 @@ def build_cases():
     values = ['4000 0012 3456 7899', '4000 0012 3456 7898', 'GB11 FENM 5241 0831 9266 04', 'gb11fenm52410831926604', 'DE89 3704 0044 0532 0130 00',
               '943 476 5919', '943 476 5918', 'PX 52 71 06 A', 'QQ 12 34 56 C', 'GB 12 34 56 A', 'AB 12 34 56 E', '', 'NO9386011117947']
     add('validators', {'op': 'validators', 'values': values}, lambda: [[F.luhn_valid(v), F.iban_valid(v), F.nhs_valid(v), F.ni_valid(v)] for v in values])
-    statement_texts = [t['text'] for t in fixture('agreement-texts.json')['texts'] if 'statement' in t['source'] or 'Balance' in t['text']]
+    statement_texts = [t['text'] for t in fixture('agreement-texts.json')['texts'] if 'statement' in t['source'] or 'Balance' in t['text']] + STATEMENT_TEXTS
     for t in statement_texts:
         add('statement', {'op': 'statementRows', 'text': t}, lambda t=t: F.find_statement_rows(t)['rows'])
         for rule, keep in (('spending', []), ('all', ['rent', 'Gym']), ('none', []), ('spending', ['  SALARY '])):
@@ -322,6 +408,20 @@ def build_cases():
          item('01 Mar', 40, 620), item('Rent', 100, 620), item('895.00', 360, 620, 10, 30), item('525.36', 525, 620, 10, 30),
          item('15 Mar', 40, 605), item('Refund', 100, 605), item('46.20', 445, 605, 10, 25), item('571.56', 525, 605, 10, 30)],
         [item('World', 100, 700), item('Hello', 40, 700), item('Below', 40, 680), item(' spaced', 140, 700), item('', 10, 10)],
+        # Descriptions running on to a second line, the balance at its end
+        # landing in the balance column.
+        [item('Date', 40, 640), item('Description', 100, 640), item('Paid out', 350, 640, 10, 40), item('Paid in', 435, 640, 10, 35), item('Balance', 520, 640, 10, 35),
+         item('01 Mar', 40, 620), item('Card payment', 100, 620), item('12.50', 360, 620, 10, 25),
+         item('TESCO STORES HOVE', 100, 607), item('512.86', 525, 607, 10, 30),
+         item('02 Mar', 40, 594), item('Transfer from', 100, 594), item('250.00', 445, 594, 10, 30),
+         item('J SMITH holiday', 100, 581), item('762.86', 525, 581, 10, 30),
+         item('03 Mar', 40, 568), item('Council tax', 100, 568), item('120.00', 360, 568, 10, 30), item('642.86', 525, 568, 10, 30),
+         item('Balance carried forward', 100, 555), item('642.86', 525, 555, 10, 30)],
+        # Pieces that touch or overlap a little: a space only where a new word starts.
+        [item('Our member', 40, 700, 10, 50), item('Tomasz', 89, 700, 10, 30), item('total:', 40, 680, 10, 30), item('(12', 70, 680, 10, 15),
+         item('Mem', 40, 660, 10, 15), item('bership', 55, 660, 10, 35), item('far', 40, 640, 10, 15), item('Over', 50, 640, 10, 20),
+         item('ref 12', 40, 620, 10, 30), item('34', 69, 620, 10, 10), item('Ends.', 40, 600, 10, 25), item('Next', 65, 600, 10, 20),
+         item('x)', 40, 580, 10, 10), item('Y', 50.5, 580, 10, 5), item('ab', 40, 560, 10, 10), item('Cd', 46, 560, 10, 10)],
     ]
     for name in ('samples/statement-march.pdf', 'samples/statement-february-blacked-out.pdf', 'samples/payslip-march.pdf'):
         pages += sample_items(name)
@@ -352,6 +452,12 @@ def build_cases():
     for start, end, pad, ink in ((8, 16, None, None), (0, 7, 0, None), (8, 16, 2.5, [False] * 7 + [True] * 40), (0, 40, None, None)):
         add('page', {'op': 'coverage', 'items': line, 'start': start, 'end': end, 'pad': pad, 'inkOk': ink},
             lambda start=start, end=end, pad=pad, ink=ink: coverage(line, start, end, pad, ink))
+    # Two columns on the same lines: the words left are written back one by one.
+    columns = [item('Account holder: Jo Bloggs', 40, 700, 11), item('Sort code: 12-34-56', 330, 700, 11),
+               item('Address: 4 Mill Lane', 40, 682, 11), item('Branch: High Street', 330, 682, 9), item('wide  gap', 40, 664, 10, 80)]
+    for start, end in ((40, 48), (0, 0), (60, 75)):
+        add('page', {'op': 'coverage', 'items': columns, 'start': start, 'end': end, 'pad': None, 'inkOk': None},
+            lambda start=start, end=end: coverage(columns, start, end))
     ink_items = [item('Sort code 52-41-08', 340, 728), item('Ghost', 700, 728), item('tiny words here', 40, 500, 1.5), item('Under the box', 40, 480)]
     for classes in (['visible'], ['covered', 'visible', 'covered'], ['blank'], ['covered'], ['unknown', 'blank', 'blank']):
         def ink_page(classes=classes):
@@ -467,12 +573,14 @@ def build_cases():
     for data in _zip_inputs():
         add('rescue', {'op': 'unzip', 'data': _b64(data)}, lambda data=data: _unzip_result(data))
     logs = [[], [{'kind': 'phone'}, {'kind': 'txn'}, {'kind': 'phone'}, {'kind': 'box'}, {'kind': 'page'}, {'kind': 'email'}, {'kind': 'txn'}],
-            [{'kind': 'covered', 'text': 'x'}, {'kind': 'word'}, {'kind': 'url'}, {'kind': 'money'}, {'kind': 'ip'}, {'kind': 'ni'}, {'kind': 'nosuch'}]]
+            [{'kind': 'covered', 'text': 'x'}, {'kind': 'word'}, {'kind': 'url'}, {'kind': 'money'}, {'kind': 'ip'}, {'kind': 'ni'}, {'kind': 'nosuch'}],
+            [{'kind': 'ni'}, {'kind': 'ni'}, {'kind': 'nhs'}], [{'kind': 'ni'}]]
     for log in logs:
         add('handover', {'op': 'summariseLog', 'log': log}, lambda log=log: R.summarise_log(log))
     sets = [[{'outName': 'statement redacted.pdf', 'log': logs[1]}],
             [{'outName': 'a redacted.pdf', 'log': logs[1]}, {'outName': 'b redacted.docx', 'log': logs[2]}, {'outName': 'c redacted.xlsx', 'log': []}],
-            [{'outName': 'plain redacted.pdf', 'log': []}], []]
+            [{'outName': 'plain redacted.pdf', 'log': []}], [], [{'outName': 'payslip redacted.pdf', 'log': logs[3]}],
+            [{'outName': 'p60 redacted.pdf', 'log': logs[4]}, {'outName': 'members redacted.xlsx', 'log': logs[3]}]]
     for purpose in ('landlord', 'official', 'public', 'anonymise', 'nonsense'):
         for files in sets:
             add('handover', {'op': 'handoverNote', 'files': files, 'purpose': purpose}, lambda files=files, purpose=purpose: R.handover_note(files, purpose))
@@ -503,7 +611,7 @@ def build_cases():
     for skipped in ([], harriet):
         add('xlsx', {'op': 'xlsxRedact', 'parts': CHART_BOOK, 'rules': chart_rules, 'opts': opts_of(chart_rules), 'skip': skipped},
             lambda skipped=skipped: xlsx_result(X.xlsx_redact(parts_entries(CHART_BOOK), chart_rules, opts_of(chart_rules), set(skipped))))
-    for parts in (MEMBERS, ODD_BOOK, CHART_BOOK):
+    for parts in (MEMBERS, ODD_BOOK, CHART_BOOK, MEMBERSHIP):
         add('xlsx', {'op': 'xlsxRead', 'parts': parts}, lambda p=parts: book_json(X.xlsx_read(parts_entries(p))))
         add('xlsx', {'op': 'xlsxInventory', 'parts': parts}, lambda p=parts: X.xlsx_inventory(parts_entries(p))['items'])
         for change in ('default', 'public', 'keep-everything', 'labels'):
@@ -525,12 +633,22 @@ def build_cases():
         rules.update(kinds=F.kinds_for_purpose('public'), words=['Ada Okafor', 'Harriet Lowe'])
         rules['extras'].update(metadata=metadata, links=links)
 
-        def synthetic(r=rules):
-            parts = [{'name': p['name'], 'data': js.utf8(p['xml'])} for p in SYNTHETIC]
-            res = D.docx_redact(copy.deepcopy(parts), r, opts_of(r), set())
-            return {'entries': [{'name': e['name'], 'data': e['data']} for e in res['entries']], 'log': res['log'], 'inventory': D.docx_inventory(parts)['items']}
-        add('docx', {'op': 'docxXml', 'parts': SYNTHETIC, 'rules': rules, 'opts': opts_of(rules)}, synthetic)
+        add('docx', {'op': 'docxXml', 'parts': SYNTHETIC, 'rules': rules, 'opts': opts_of(rules)}, lambda r=rules: docx_xml(SYNTHETIC, r))
+    for parts in (COMMENTED, ONE_COMMENT, NOBODY_COMMENTED):
+        for change in ('default', 'keep-comments-changes'):
+            rules = R.default_rules()
+            if change == 'keep-comments-changes':
+                rules['extras'].update(comments=False, changes=False)
+            add('docx', {'op': 'docxXml', 'parts': parts, 'rules': rules, 'opts': opts_of(rules)}, lambda p=parts, r=rules: docx_xml(p, r))
     return cases
+
+
+def docx_xml(parts, rules):
+    """A Word file made of the parts given: what sealing leaves and what the
+    file was found to carry before."""
+    entries = parts_entries(parts)
+    res = D.docx_redact(copy.deepcopy(entries), rules, opts_of(rules), set())
+    return {'entries': [{'name': e['name'], 'data': e['data']} for e in res['entries']], 'log': res['log'], 'inventory': D.docx_inventory(entries)['items']}
 
 
 @unittest.skipUnless(NODE, 'node is not on PATH, so the app\'s own model cannot be run to compare with; install Node.js to run these')

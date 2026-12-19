@@ -71,7 +71,7 @@ function redactionLog(entries, withText) {
 const KIND_PHRASE = Object.assign(Object.create(null), {
   word: 'some names and words', covered: 'details someone had blacked out but left in the file', txn: 'what my payments were for',
   email: 'email addresses', phone: 'phone numbers', iban: 'IBANs', card: 'card numbers', cardend: 'the last digits of cards and accounts',
-  sortcode: 'sort codes', account: 'account numbers', ni: 'my National Insurance number', nhs: 'NHS numbers', dob: 'dates of birth',
+  sortcode: 'sort codes', account: 'account numbers', ni: 'National Insurance numbers', nhs: 'NHS numbers', dob: 'dates of birth',
   ref: 'reference numbers', postcode: 'postcodes', address: 'addresses', name: 'names', money: 'amounts', date: 'dates',
   url: 'web addresses', ip: 'IP addresses', box: 'areas I covered by hand'
 });

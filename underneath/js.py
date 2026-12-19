@@ -49,10 +49,6 @@ def trim_start(s):
     return s.lstrip(SPACES)
 
 
-def trim_end(s):
-    return s.rstrip(SPACES)
-
-
 # ------------------------------------------------------------ case folding
 
 _canon_table = None

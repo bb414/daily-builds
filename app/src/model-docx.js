@@ -183,7 +183,7 @@ function docxInventory(entries) {
   const m = entryMap(entries);
   const items = [];
   const add = (id, label, detail, risk, samples, count) => items.push({ id, label, detail, risk, samples: (samples || []).filter(Boolean).slice(0, 6), count: count == null ? 1 : count });
-  const authors = new Set();
+  const authors = new Set(), commenters = new Set();
   let ins = 0, del = 0, delText = [], comments = 0, commentText = [], hidden = [], black = [], white = [], alt = [], links = [];
   for (const e of entries) {
     if (!BODY_PART.test(e.name) && !CHART_PART.test(e.name)) continue;
@@ -196,7 +196,7 @@ function docxInventory(entries) {
       if (x.tag === 'wp:docPr' || x.tag === 'pic:cNvPr') { const d = attr(x.t, 'descr') || attr(x.t, 'title'); if (d) alt.push(d); }
     });
     if (/comments\.xml$/.test(e.name)) {
-      toks.forEach(x => { if (!x.text && !x.close && x.tag === 'w:comment') { comments++; const a = attr(x.t, 'w:author'); if (a) authors.add(a); } });
+      toks.forEach(x => { if (!x.text && !x.close && x.tag === 'w:comment') { comments++; const a = attr(x.t, 'w:author'); if (a) commenters.add(a); } });
       commentText.push(...docxParagraphs(toks).map(p => p.segs.filter(s => s.kind === 't').map(s => s.text).join('')).filter(Boolean));
       continue;
     }
@@ -217,7 +217,7 @@ function docxInventory(entries) {
   }
   if (black.length) add('blackbox', 'Words blacked out with highlighting', 'Someone coloured these words black to hide them. The words are still in the file: anyone can copy them or change the colour back.', 'high', black, black.length);
   if (del || ins) add('changes', 'Tracked changes', (del ? del + ' deletion' + (del === 1 ? '' : 's') : '') + (del && ins ? ' and ' : '') + (ins ? ins + ' insertion' + (ins === 1 ? '' : 's') : '') + (authors.size ? ', by ' + [...authors].join(', ') : '') + '. Deleted words are still in the file and show again with one click.', delText.length ? 'high' : 'medium', delText, del + ins);
-  if (comments) add('comments', 'Comments', comments + ' comment' + (comments === 1 ? '' : 's') + ', with the names of the people who wrote them.', 'high', commentText, comments);
+  if (comments) add('comments', 'Comments', comments + ' comment' + (comments === 1 ? '' : 's') + (commenters.size ? ', by ' + [...commenters].join(', ') : '') + '.', 'high', commentText, comments);
   if (hidden.length) add('hidden', 'Hidden text', 'Text formatted as hidden. Word does not show or print it, but it is in the file.', 'high', hidden, hidden.length);
   if (white.length) add('white', 'White text', 'Text coloured white, invisible on a white page but still in the file.', 'medium', white, white.length);
   const core = m.get('docProps/core.xml'), app = m.get('docProps/app.xml'), custom = m.get('docProps/custom.xml');

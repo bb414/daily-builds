@@ -67,6 +67,33 @@ class PageText(unittest.TestCase):
         ink = [False] * 7 + [True] * 40
         self.assertEqual([r['text'] for r in G.kept_runs(page, covered, ink)], ['ok'], 'words nobody could see are not written back')
 
+    def test_words_written_back_one_at_a_time(self):
+        # Two columns on the same lines: every word is its own run with its
+        # own box, so invisible text cannot drift across the gap.
+        page = G.build_page_text([item('Name: Jo Bloggs', 40, 700, 10, 75), item('Branch: High Street', 330, 700, 10, 95),
+                                  item('Small print', 40, 680, 8, 44)])
+        runs = G.kept_runs(page, [False] * len(page['text']))
+        self.assertEqual([r['text'] for r in runs], ['Name:', 'Jo', 'Bloggs', 'Branch:', 'High', 'Street', 'Small', 'print'])
+        self.assertEqual([r['size'] for r in runs], [10] * 6 + [8] * 2, 'each word carries the size of its line')
+        branch = runs[3]['box']
+        self.assertAlmostEqual(branch[0], 330)
+        self.assertLess(branch[2], 370)
+        # Letters further apart than 0.3 of their height are separate words
+        # even with no space between them in the text.
+        gap = G.build_page_text([{'str': 'ab', 'transform': [10, 0, 0, 10, 0, 0], 'width': 10, 'height': 10, 'fontName': 'f',
+                                  'chars': [('a', [0, -2.4, 5, 9.2]), ('b', [9, -2.4, 14, 9.2])]}])
+        self.assertEqual([r['text'] for r in G.kept_runs(gap, [False, False])], ['a', 'b'])
+
+    def test_touching_items_get_a_space_when_a_new_word_starts(self):
+        page = G.build_page_text([item('Our member', 40, 700, 10, 50), item('Tomasz', 89, 700, 10, 30)])
+        self.assertEqual(page['text'], 'Our member Tomasz')
+        page = G.build_page_text([item('total:', 40, 700, 10, 30), item('(12', 70, 700, 10, 15)])
+        self.assertEqual(page['text'], 'total: (12')
+        page = G.build_page_text([item('Mem', 40, 700, 10, 15), item('bership', 55, 700, 10, 35)])
+        self.assertEqual(page['text'], 'Membership', 'a word split in two pieces stays whole')
+        page = G.build_page_text([item('far', 40, 700, 10, 15), item('Over', 50, 700, 10, 20)])
+        self.assertEqual(page['text'], 'farOver', 'too much overlap is not a word boundary')
+
     def test_page_lists_and_templates(self):
         self.assertEqual(G.parse_page_list('all', 3), [1, 2, 3])
         self.assertEqual(G.parse_page_list('odd', 5), [1, 3, 5])

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nothing underneath: redaction that takes the words out</title>
-<meta name="description" content="Redact PDFs, Word documents and screenshots on your own device, remove what the file hides, prove nothing is left underneath, and check documents other people blacked out.">
+<meta name="description" content="Redact PDFs, Word documents, Excel workbooks and screenshots on your own device, remove what the file hides, prove nothing is left underneath, and check documents other people blacked out.">
 <!--STYLE-->
 </head>
 <body>
@@ -40,7 +40,7 @@
     <p class="lede-fact" id="ledeFact" aria-live="polite">Reading the sample&hellip;</p>
     <label class="slot" id="ledeSlot" for="ledeInput">
       <span class="slot-window" aria-hidden="true"></span>
-      <span class="slot-text"><strong>Put in what you are about to send</strong><span>PDFs, Word documents or screenshots. Drop them here or choose them.</span></span>
+      <span class="slot-text"><strong>Put in what you are about to send</strong><span>PDFs, Word or Excel files, or screenshots. Drop them here or choose them.</span></span>
       <input type="file" id="ledeInput" multiple accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*">
     </label>
   </div>
@@ -127,7 +127,7 @@
 
 <section id="hiding" class="chapter" aria-labelledby="hiding-h">
   <h2 id="hiding-h"><span class="h-bar" aria-hidden="true"></span>What else is in the file?</h2>
-  <p class="lead">Files carry more than their pages: who wrote them, comments, deleted words, earlier versions. Everything ticked here is taken out when you seal.</p>
+  <p class="lead">Files carry more than their pages: who wrote them, comments, deleted words, earlier versions. Everything ticked here is taken out when you seal; a choice applies to every file.</p>
   <div class="extras" id="extras"></div>
 </section>
 
@@ -161,7 +161,7 @@
   <p class="lead">Check a document someone else redacted before you trust it, or before you pass it on: what is still under the boxes, words nobody can see, deleted text, and earlier versions saved inside the file.</p>
   <label class="slot slot-small" for="checkInput" id="checkSlot">
     <span class="slot-window" aria-hidden="true"></span>
-    <span class="slot-text"><strong>Check a file</strong><span>a PDF or Word document; it is only read, never changed</span></span>
+    <span class="slot-text"><strong>Check a file</strong><span>a PDF, Word document or Excel workbook; it is only read, never changed</span></span>
     <input type="file" id="checkInput" multiple accept=".pdf,.docx,.xlsx,application/pdf">
   </label>
   <div class="check-results" id="checkResults" aria-live="polite"></div>

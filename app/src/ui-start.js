@@ -44,7 +44,8 @@ async function addFiles(list, opts) {
   renderAll();
   if (!opts.sample) {
     const bad = added.filter(d => d.state === 'failed').length;
-    toast(plural(added.length - bad, 'file') + ' read' + (bad ? ', ' + bad + ' could not be' : '') + '. Everything to take out is highlighted below.');
+    const marks = added.reduce((n, d) => n + (d.state === 'ready' ? docCounts(d).total : 0), 0);
+    toast(plural(added.length - bad, 'file') + ' read' + (bad ? ', ' + bad + ' could not be' : '') + '. ' + (marks ? plural(marks, 'thing') + ' to take out, highlighted below.' : 'Nothing found to take out yet: add words, or draw boxes.'));
   }
 }
 
@@ -133,7 +134,7 @@ function wireDesk() {
     S.drawing = !S.drawing;
     $('#drawToggle').setAttribute('aria-pressed', String(S.drawing));
     $('#sheet').classList.toggle('drawing', S.drawing);
-    if (S.drawing) toast('Drag over the page to cover anything. Press Escape to stop drawing.');
+    $('#viewerHelp').textContent = S.drawing ? 'Drawing: drag over the page to cover anything. Press Escape or the button again to stop.' : 'Click a highlight to keep it readable. Use Draw a box for anything it did not find.';
   });
   $('#prevPage').addEventListener('click', () => { S.page = Math.max(0, S.page - 1); S.sel = null; renderPage(); });
   $('#nextPage').addEventListener('click', () => { const d = curDoc(); S.page = Math.min((d.numPages || 1) - 1, S.page + 1); S.sel = null; renderPage(); });
@@ -156,7 +157,7 @@ function wireDesk() {
     saveRulesLocally();
   });
   document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && S.drawing) { S.drawing = false; $('#drawToggle').setAttribute('aria-pressed', 'false'); $('#sheet').classList.remove('drawing'); }
+    if (ev.key === 'Escape' && S.drawing) { S.drawing = false; $('#drawToggle').setAttribute('aria-pressed', 'false'); $('#sheet').classList.remove('drawing'); $('#viewerHelp').textContent = 'Click a highlight to keep it readable. Use Draw a box for anything it did not find.'; }
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { $('#boxDelete').click(); }
   });
 }
@@ -259,6 +260,7 @@ async function start() {
   // The check sample first, so the opening figure fills in quickly.
   const [chk] = sampleFiles('check');
   const c = await checkFile(chk.name, chk.bytes);
+  c.sample = true;
   S.ledeCheck = c;
   S.checks = [c];
   renderChecks();

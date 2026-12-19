@@ -70,12 +70,17 @@ async function checkFile(name, bytes, password) {
 function verdictLine(c) {
   const covered = c.groups.filter(g => g.cls === 'covered').length;
   const unseen = c.groups.length - covered;
+  const minor = c.items.filter(i => i.risk !== 'high').length;
   if (c.picture) return { bad: false, text: 'A picture cannot hide words under its boxes: what you see is what there is.' };
+  if (c.kind === 'docx' || c.kind === 'xlsx') {
+    if (c.leaks) return { bad: true, text: plural(c.leaks, 'risky thing') + ' in this file ' + (c.leaks === 1 ? 'gives' : 'give') + ' away more than it shows.' };
+    return { bad: false, text: minor ? 'Nothing risky hidden in this file; the minor details it carries are listed below.' : 'Nothing hidden in this file.' };
+  }
   if (c.scan) return { bad: c.leaks > 0, text: 'This is a scan, so there are no words under its boxes. ' + (c.leaks ? 'But the file carries ' + plural(c.leaks, 'other risk') + '.' : 'Nothing else hidden either.') };
   if (covered) return { bad: true, text: plural(covered, 'black box', 'black boxes') + ' on this file ' + (covered === 1 ? 'hides' : 'hide') + ' words that are still there.' + (unseen ? ' And ' + plural(unseen, 'piece') + ' of text nobody can see.' : '') };
   if (unseen) return { bad: true, text: plural(unseen, 'piece') + ' of text in this file cannot be seen on the page, but anyone can copy it out.' };
-  if (c.leaks) return { bad: true, text: 'No words under boxes, but ' + plural(c.leaks, 'other thing') + ' in the file ' + (c.leaks === 1 ? 'gives' : 'give') + ' more away.' };
-  return { bad: false, text: 'Nothing found under the boxes, and nothing hidden in the file.' };
+  if (c.leaks) return { bad: true, text: 'No words under boxes, but ' + plural(c.leaks, 'risky thing') + ' in the file ' + (c.leaks === 1 ? 'gives' : 'give') + ' more away.' };
+  return { bad: false, text: minor ? 'Nothing under the boxes and nothing risky hidden; the minor details it carries are listed below.' : 'Nothing found under the boxes, and nothing hidden in the file.' };
 }
 
 async function drawCheckPicture(c, canvas, width) {
@@ -115,7 +120,7 @@ function renderChecks() {
       list.append(h('li', null, h('b', null, NU.INK_WORDS[g.cls] + ', page ' + (g.page + 1)), h('span', { class: 'lt' }, g.text.replace(/\n/g, ' / '))));
     }
     for (const it of c.items.filter(i => !['undercover', 'invisible'].includes(i.id) && !(i.id === 'earlier' && c.facts && c.facts.versionEnds))) {
-      list.append(h('li', null, h('b', null, it.label), it.detail, it.samples && it.samples.length ? h('span', null, ' ', ...it.samples.slice(0, 4).map((s, k) => [k ? ', ' : '', h('span', { class: 'lt' }, String(s).slice(0, 100))])) : null));
+      list.append(h('li', null, h('b', null, it.label + (it.risk === 'high' ? ' (risky)' : (it.risk === 'medium' ? ' (worth a look)' : ' (minor)'))), it.detail, it.samples && it.samples.length ? h('span', null, ' ', ...it.samples.slice(0, 4).map((s, k) => [k ? ', ' : '', h('span', { class: 'lt' }, String(s).slice(0, 100))])) : null));
     }
     const f = c.facts || {};
     let earlier = null;
@@ -159,6 +164,7 @@ async function fixChecked(c) {
 async function addChecks(list) {
   // Copy the list first: the file picker is emptied as soon as this starts.
   const files = Array.from(list || []);
+  if (files.length) S.checks = S.checks.filter(c => !c.sample);
   for (const f of files) {
     const bytes = new Uint8Array(await f.arrayBuffer());
     const c = { id: 'c' + (++S.seq), name: f.name, state: 'reading', groups: [], items: [] };

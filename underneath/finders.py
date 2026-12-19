@@ -437,7 +437,7 @@ def find_nhs(text, page=None):
 
 
 def find_dob(text, page=None):
-    rx = _rx(r'(date\s+of\s+birth|d\.?\s?o\.?\s?b\.?|born(?:\s+on)?|birth\s*date)\s*[:\-]?\s*(' + DATE_SRC + ')', 'gi')
+    rx = _rx(r'(date\s+of\s+birth|d\.?\s?o\.?\s?b\.?|born(?:\s+on)?|birth\s*date)\s*[:\-]?\s*(?:(?:is|was)\s+)?(' + DATE_SRC + ')', 'gi')
     return [_find('dob', m.end() - len(m.group(2)), m.end(), 'A date next to "' + trim(m.group(1)) + '"')
             for m in all_matches(rx, text)]
 
@@ -449,7 +449,7 @@ REF_LABELS = (r'customer|membership|member|policy|reference|ref|employee|employe
 
 def find_refs(text, page=None):
     out = []
-    rx = _rx(r'\b(' + REF_LABELS + r')\s*(?:number|no\.?|num|id|ref(?:erence)?|code)?\s*[:#.]?\s*(?:is\s+)?([A-Z0-9][A-Z0-9\/\-]{3,24})(?![A-Za-z0-9])', 'gi')
+    rx = _rx(r'\b(' + REF_LABELS + r')\s*(?:number|no\.?|num|id|ref(?:erence)?|code)?\s*[:#.]?\s*(?:is\s+)?([A-Z0-9](?:[A-Z0-9\/\-]|(?<=\d) (?=\d)){3,24})(?![A-Za-z0-9])', 'gi')
     for m in all_matches(rx, text):
         v = m.group(2)
         if not _rx(r'\d').search(v) or _rx(r'^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$').search(v) or _rx(r'^(19|20)\d{2}$').search(v):
@@ -628,16 +628,29 @@ def find_statement_rows(text, column_of=None):
             'amounts': [{'start': s0 + a['s'], 'end': s0 + a['e'], 'text': a['t'], 'value': parse_money(a['t']),
                          'column': column_of(s0 + a['s'], s0 + a['e']) if column_of else None} for a in amounts],
             'extra': []})
-    # Lines that continue a description (no date, no amount) belong to the row above.
+    # Lines that continue a description belong to the row above: no date of
+    # their own, and at most the amounts that did not fit on the first line
+    # (often the balance), which are added to the row.
     for r, row in enumerate(rows):
         nxt = rows[r + 1]['line'] if r + 1 < len(rows) else min(len(lines), row['line'] + 3)
         i = row['line'] + 1
         while i < nxt and i <= row['line'] + 2:
-            t = trim(lines[i]['t'])
-            if not t or len(t) > 60 or MONEY_TOKEN.search(_rx(r'\s+').split(t)[-1]) or _rx('balance|page|continued|total', 'i').search(t):
+            raw, s0 = lines[i]['t'], lines[i]['s']
+            if not trim(raw) or ROW_DATE.search(raw):
                 break
-            off = len(lines[i]['t']) - len(trim_start(lines[i]['t']))
-            row['extra'].append({'start': lines[i]['s'] + off, 'end': lines[i]['s'] + off + len(t), 'text': t})
+            toks = split_tokens(raw)
+            tail = []
+            for k in range(len(toks) - 1, -1, -1):
+                if len(tail) >= 2 or not MONEY_TOKEN.search(toks[k]['t']):
+                    break
+                tail.insert(0, toks[k])
+            t = trim(raw[:tail[0]['s'] if tail else len(raw)])
+            if not t or len(t) > 60 or _rx('balance|page|continued|total|brought forward|carried forward', 'i').search(t):
+                break
+            off = len(raw) - len(trim_start(raw))
+            row['extra'].append({'start': s0 + off, 'end': s0 + off + len(t), 'text': t})
+            row['amounts'] += [{'start': s0 + a['s'], 'end': s0 + a['e'], 'text': a['t'], 'value': parse_money(a['t']),
+                                'column': column_of(s0 + a['s'], s0 + a['e']) if column_of else None} for a in tail]
             i += 1
     # Direction: the column it sits in, else the change in the running balance.
     prev_bal = None

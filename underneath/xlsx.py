@@ -6,12 +6,13 @@ the same input and rules every part comes out byte for byte the same as the
 app makes it. Text is in UTF-16 units, as in the Word pipeline.
 """
 
+import datetime
 import functools
 
 from . import js
 from .docx import (PROP_PARTS, attr, block_for, clean_props_part, decode_xml, drop_elements, element_end, encode_xml, merge_finds,
                    part_text, prop_values, set_attr, text_nodes, utf8, xml_join, xml_tokens)
-from .finders import find_all
+from .finders import digits_only, find_all
 from .js import trim
 
 _rx = functools.lru_cache(maxsize=256)(js.jsre)
@@ -41,6 +42,27 @@ def column_kind(header):
     if not t or len(t) > 40:
         return None
     return next((kind for rx, kind in COLUMN_LABELS if rx.search(t)), None)
+
+
+def _has_digit(v):
+    return any('0' <= ch <= '9' for ch in v)
+
+
+# What a cell under a heading must look like to count: a "Membership no"
+# column's "Paid members" total is not a membership number.
+COLUMN_VALUE = {
+    'email': lambda v: '@' in v, 'phone': lambda v: len(digits_only(v)) >= 9, 'ref': _has_digit, 'card': lambda v: len(digits_only(v)) >= 12,
+    'account': lambda v: len(digits_only(v)) >= 6, 'sortcode': lambda v: len(digits_only(v)) == 6, 'ni': _has_digit,
+    'nhs': lambda v: len(digits_only(v)) == 10, 'iban': _has_digit, 'dob': _has_digit, 'postcode': _has_digit,
+    'name': lambda v: bool(_rx(r'[A-Za-z]').search(v)) and not _rx(r'\d').search(v)
+    and not _rx(r'\b(total|totals|subtotal|members|count|sum|average)\b', 'i').search(v),
+}
+
+
+def excel_date(n):
+    """Excel keeps dates as day numbers counted from 30 December 1899."""
+    d = datetime.date(1899, 12, 30) + datetime.timedelta(days=js.js_round(float(n)))
+    return '%02d/%02d/%d' % (d.day, d.month, d.year)
 
 
 def parse_int(s):
@@ -212,9 +234,17 @@ def xlsx_find_list(entries, rules, find_opts):
                 continue
             where = sh['name'] + '!' + c['ref']
             ck = sh.get('columnKinds', {}).get(c['col'])
-            if ck and js.truthy(on.get(ck['kind'])) and 'headRow' in sh and c['row'] > sh['headRow'] and trim(c['text']):
+            fits = COLUMN_VALUE.get(ck['kind']) if ck else None
+            if (ck and js.truthy(on.get(ck['kind'])) and 'headRow' in sh and c['row'] > sh['headRow'] and trim(c['text'])
+                    and (fits is None or fits(c['text']))):
                 n = len(c['text'])
-                out.append({'kind': ck['kind'], 'start': 0, 'end': n, 'text': c['text'], 'why': 'In the "%s" column' % ck['label'], 'sheet': si,
+                why = 'In the "%s" column' % ck['label']
+                number = c['type'] == 'n' and bool(_rx(r'^\d+(\.\d+)?$').search(c['text']))
+                if ck['kind'] == 'dob' and number and 0 < float(c['text']) < 80000:
+                    why += ' (a date saved as a day number: %s)' % excel_date(c['text'])
+                elif ck['kind'] == 'phone' and number and not c['text'].startswith('0'):
+                    why += ' (saved as a number, so its first 0 is missing)'
+                out.append({'kind': ck['kind'], 'start': 0, 'end': n, 'text': c['text'], 'why': why, 'sheet': si,
                             'ref': c['ref'], 'where': where, 'key': '%d|%s|0|%d' % (si, c['ref'], n)})
                 continue
             for f in find_all(c['text'], find_opts):

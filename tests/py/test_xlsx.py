@@ -46,6 +46,25 @@ class Reading(unittest.TestCase):
                              ('Membership no', 'ref'), ('Amount', None), ('', None)):
             self.assertEqual(X.column_kind(header), kind, header)
 
+    def test_a_heading_marks_only_cells_that_look_the_part(self):
+        sheet = ('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Membership no</t></is></c><c r="B1" t="inlineStr"><is><t>Date of birth</t></is></c>'
+                 '<c r="C1" t="inlineStr"><is><t>Mobile</t></is></c><c r="D1" t="inlineStr"><is><t>Email</t></is></c></row>'
+                 '<row r="2"><c r="A2" t="inlineStr"><is><t>M-0042</t></is></c><c r="B2"><v>36526</v></c><c r="C2"><v>7700900461</v></c>'
+                 '<c r="D2" t="inlineStr"><is><t>none</t></is></c></row>'
+                 '<row r="3"><c r="A3" t="inlineStr"><is><t>Paid members</t></is></c><c r="B3" t="inlineStr"><is><t>unknown</t></is></c>'
+                 '<c r="C3"><v>0</v></c></row></sheetData></worksheet>')
+        entries = [{'name': 'xl/workbook.xml', 'data': b'<workbook><sheets><sheet name="Members" r:id="rId1"/></sheets></workbook>'},
+                   {'name': 'xl/_rels/workbook.xml.rels', 'data': b'<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'},
+                   {'name': 'xl/worksheets/sheet1.xml', 'data': sheet.encode('utf-8')}]
+        rules = R.default_rules()
+        rules['kinds'] = F.kinds_for_purpose('public')
+        found = {f['ref']: f['why'] for f in X.xlsx_find_list(entries, rules, opts(rules))['list']}
+        self.assertEqual(found, {'A2': 'In the "Membership no" column',
+                                 'B2': 'In the "Date of birth" column (a date saved as a day number: 01/01/2000)',
+                                 'C2': 'In the "Mobile" column (saved as a number, so its first 0 is missing)'},
+                         'the "Paid members" total, "unknown", 0 and "none" are not what their headings promise')
+        self.assertEqual([X.excel_date(n) for n in ('45000', '45000.4', '45000.6')], ['15/03/2023', '15/03/2023', '16/03/2023'], 'a time of day past noon rounds up')
+
     def test_text_beside_the_cells(self):
         toks = D.xml_tokens('<si><r><t>Harriet </t></r><r><t>Lowe</t></r><rPh><t>ハリエット</t></rPh></si>')
         self.assertEqual(X.si_text(toks, 0, len(toks) - 1), 'Harriet Lowe', 'phonetic guides are not part of the words')
@@ -133,8 +152,8 @@ class Commands(unittest.TestCase):
             self.assertIn('This zip is not an Excel workbook (it has no xl/workbook.xml inside).', text)
         code, text = run_cli('check', sample('affordability-budget.xlsx'))
         self.assertEqual(code, 1)
-        self.assertIn('No words under boxes, but 3 other things in the file give more away.', text)
-        self.assertIn('Hidden sheets: 1 sheet hidden from view', text)
+        self.assertIn('3 risky things in this file give away more than it shows.', text)
+        self.assertIn('Hidden sheets (risky): 1 sheet hidden from view', text)
         code, text = run_cli('find', sample('affordability-budget.xlsx'))
         self.assertEqual(code, 0)
         self.assertIn('Monthly budget!C9', text)

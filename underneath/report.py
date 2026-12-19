@@ -51,6 +51,14 @@ def _samples(samples):
     return ' ' + ', '.join('<span class="lt">%s</span>' % _e(str(s)[:100]) for s in samples[:4])
 
 
+RISK_WORDS = {'high': 'risky', 'medium': 'worth a look', 'low': 'minor'}
+
+
+def risk_label(item):
+    """An item's name with how much it matters, as the app shows it."""
+    return '%s (%s)' % (item['label'], RISK_WORDS.get(item['risk'], 'minor'))
+
+
 def file_section(c):
     """One file's verdict, its leaks and the picture of its worst page."""
     if c['state'] != 'ready':
@@ -63,7 +71,8 @@ def file_section(c):
         if it['id'] in ('undercover', 'invisible'):
             continue
         rows.append('<li class="risk-%s"><b>%s</b><span class="detail">%s%s</span></li>'
-                    % (_e(it['risk']), _e(it['label']), _e(it['detail']), _samples(it.get('samples'))))
+                    % (_e(it['risk']), _e(risk_label(it)), _e(it['detail']),
+                       _samples(it.get('samples'))))
     pic = ''
     if c.get('picture_png'):
         pic = ('<figure><img alt="Page %d of %s with the leaking areas outlined in red" src="data:image/png;base64,%s">'
