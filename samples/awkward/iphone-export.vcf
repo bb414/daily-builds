@@ -1,0 +1,26 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iPhone OS 18.1//EN
+N:Fairbairn;Morag;;;
+FN:Morag Fairbairn
+ORG:Copperbeech Surveyors;Valuations;
+TITLE:Senior Surveyor
+item1.EMAIL;type=INTERNET;type=pref:morag.f@example.org
+item1.X-ABLabel:_$!<Other>!$_
+TEL;type=CELL;type=VOICE;type=pref:+44 7700 900917
+item2.TEL:01632 960481
+item2.X-ABLabel:Allotment shed
+item3.ADR;type=HOME;type=pref:;;12 Ferry Row;Lewes;;BN7 2XX;United Kingdom
+item3.X-ABADR:gb
+BDAY;X-APPLE-OMIT-YEAR=1604:1604-07-22
+NOTE:Plot 14\, by the gate.\nBrings eggs on Saturdays.
+X-SOCIALPROFILE;type=x-ln:https://example.org/in/morag
+PHOTO;ENCODING=b;TYPE=JPEG:iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABv
+ FaqvAAAAH0lEQVR42mOwyYuiCmIYNWjUoFGDRg0aNWjUoIE3CAAEpkkfERrjnwAAAABJRU5ErkJggg==
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Mills;Adam;;;
+FN:Adam Mills
+TEL;type=CELL;type=VOICE;type=pref:+44 7700 900024
+END:VCARD

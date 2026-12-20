@@ -1,0 +1,25 @@
+dn: cn=Imogen Price,mail=imogen.price@example.com
+objectclass: top
+objectclass: person
+objectclass: organizationalPerson
+objectclass: inetOrgPerson
+objectclass: mozillaAbPersonAlpha
+givenName: Imogen
+sn: Price
+cn: Imogen Price
+mail: imogen.price@example.com
+mobile: 07700 900512
+telephoneNumber: 0117 496 0201
+description:: Q2Fmw6kgb24gVHVlc2RheXMsCmJyaW5nIHRoZSBmb3Jtcw==
+modifytimestamp: 0Z
+
+dn: cn=Aleš Krejčí,mail=ales@example.cz
+objectclass: top
+objectclass: person
+givenName:: QWxlxaE=
+sn:: S3JlasSNw60=
+cn:: QWxlxaEgS3JlasSNw60=
+mail: ales@example.cz
+mobile: +420 777 555 01
+ 2
+
