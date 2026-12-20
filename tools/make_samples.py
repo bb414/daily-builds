@@ -647,6 +647,22 @@ def make_awkward():
     # Empty.
     write(os.path.join(AWK, "empty.csv"), b"")
 
+    # Excel saves a workbook with a password as an older kind of container;
+    # this is only the start of one, which is all that is needed to recognise it.
+    write(os.path.join(AWK, "password-locked.xlsx"), bytes([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) + bytes(504))
+
+    # A zip sent on inside another zip, as happens when a backup is emailed.
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w", zipfile.ZIP_DEFLATED) as z:
+        info = zipfile.ZipInfo("contacts/old-phone.vcf", date_time=(2026, 9, 1, 19, 30, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, "\r\n".join(phone_cards[9:12]) + "\r\n")
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w", zipfile.ZIP_STORED) as z:
+        info = zipfile.ZipInfo("backup-from-email.zip", date_time=(2026, 9, 1, 19, 31, 0))
+        z.writestr(info, inner.getvalue())
+    write(os.path.join(AWK, "zip-in-a-zip.zip"), outer.getvalue())
+
     # LinkedIn's connections export starts with a note above the headings, and
     # most people's emails are hidden.
     linked = ('Notes:\r\n"When exporting your connection data, you may notice that some of the email addresses are missing. '

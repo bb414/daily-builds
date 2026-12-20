@@ -1064,22 +1064,28 @@ def read_file(name, data, settings=None):
         for en in z.entries:
             if test(r'\/$', en['name']) or test(r'(^|\/)(__MACOSX|\.)', en['name']):
                 continue
-            if not test(r'\.(vcf|vcard|csv|tsv|txt|xlsx|ods|ldif|ldi)$', en['name'], 'i'):
+            if not test(r'\.(vcf|vcard|csv|tsv|txt|xlsx|ods|ldif|ldi)$', en['name'], 'i') and not (test(r'\.zip$', en['name'], 'i') and not settings.get('inZip')):
                 continue
             try:
                 inner_data = z.read(en)
             except Exception as e3:  # noqa: BLE001
                 res['issues'].append(_issue('warn', en['name'], 'could not be unpacked (' + _message(e3) + ')'))
                 continue
-            r = read_file(en['name'].split('/')[-1], inner_data, {})
-            r['bytes'] = inner_data
-            r['path'] = en['name']
-            res['inner'].append(r)
+            r = read_file(en['name'].split('/')[-1], inner_data, {'inZip': True})
+            if r.get('inner') is not None:
+                for x in r['inner']:
+                    x['path'] = en['name'] + '/' + x['name']
+                    res['inner'].append(x)
+            else:
+                r['bytes'] = inner_data
+                r['path'] = en['name']
+                res['inner'].append(r)
         if not res['inner']:
             return fail('there are no contact files inside this zip (looked for .vcf, .csv, .xlsx, .ods, .ldif and .txt)')
         return res
     if starts_with(b, [0xd0, 0xcf, 0x11, 0xe0]):
-        return fail('this is an old Excel .xls file. Open it in Excel and save it as .xlsx or CSV, then bring that in')
+        return fail('this Excel file is locked with a password. Take the password off in Excel, or save a copy as CSV, and bring that in'
+                    if ext == 'xlsx' else 'this is an old Excel .xls file. Open it in Excel and save it as .xlsx or CSV, then bring that in')
     if starts_with(b, [0x25, 0x50, 0x44, 0x46]):
         return fail('this is a PDF, not an address book. Export the contacts from the app they live in instead')
     if sniff_image(b):

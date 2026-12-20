@@ -28,7 +28,7 @@ def _country(id_, cc, name, trunk, length, valid=None, mobile=None, nongeo=None,
 # prefix dialled at home (trunk), how long the number after the code is, which
 # ones are mobiles, and how the digits are grouped when written out.
 COUNTRIES = [
-    _country('GB', '44', 'United Kingdom', '0', [9, 10], valid=r'^(1\d{8,9}|[23789]\d{9}|5[56]\d{8})$', mobile=r'^7[1-57-9]\d{8}$', nongeo=r'^[389]',
+    _country('GB', '44', 'United Kingdom', '0', [9, 10], valid=r'^(1\d{8,9}|[23789]\d{9}|5[56]\d{8}|800\d{6})$', mobile=r'^7([1-57-9]\d{8}|624\d{6})$', nongeo=r'^([389]|7[06])',
              fmt=[(r'^2', [2, 4, 4]), (r'^1(1\d|\d1)', [3, 3, 4]), (r'^1', [4, 0]), (r'^7', [4, 6]), (r'^[389]', [3, 3, 4])]),
     _country('IE', '353', 'Ireland', '0', [7, 9], mobile=r'^8[35-9]\d{7}$', fmt=[(r'^8', [2, 3, 4]), (r'^1', [1, 3, 0]), (r'.', [2, 3, 0])]),
     _country('US', '1', 'United States or Canada', '1', [10, 10], valid=r'^[2-9]\d{2}[2-9]\d{6}$', fmt=[(r'.', [3, 3, 4])]),
