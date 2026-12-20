@@ -3431,8 +3431,11 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       var p = personOfCard[kept[0].id];
       result = '<div class="result" id="result">' + personHTML(p, it.id) + '</div>';
     } else {
-      var names = cards.map(function (c) { return esc(c.display); });
-      result = '<div class="result apart" id="result"><div class="tag">Goes through as ' + plural(cards.length, 'separate contact') + '</div><ul>' + names.map(function (n) { return '<li>' + n + '</li>'; }).join('') + '</ul></div>';
+      var ppl = [];
+      cards.forEach(function (c) { var pp = personOfCard[c.id]; if (pp && ppl.indexOf(pp) < 0) ppl.push(pp); });
+      result = '<div class="result apart" id="result"><div class="tag">Goes through as ' + plural(ppl.length, 'separate contact') + '</div><ul>' + ppl.map(function (pp) {
+        return '<li>' + esc(pp.display) + (pp.nick.length ? ' <span class="small">(' + esc(pp.nick.join(', ')) + ')</span>' : '') + (pp.cardIds.length > 1 ? ' <span class="small">from ' + pp.cardIds.length + ' cards</span>' : '') + '</li>';
+      }).join('') + '</ul></div>';
     }
     var sharedVals = sh.map(function (x) { return x.v; });
     var slips = cards.map(function (c) { return slipHTML(c, sharedVals, entry.type === 'group' && cards.length > 2 && action === 'merge', out.indexOf(c.id) >= 0); }).join('');
