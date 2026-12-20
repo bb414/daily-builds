@@ -333,6 +333,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
 .dests { display: flex; flex-wrap: wrap; gap: 14px 10px; margin: 4px 0 22px; position: relative; }
 .dests .jackbox { width: 104px; }
 .put { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.put > div, .calls > div, .lines-top > div { min-width: 0; }
 .who { margin: 0 0 18px; }
 .who h3, .opts h3 { font: 800 16px/1.2 var(--cond); margin: 0 0 8px; }
 .opts { margin: 0 0 18px; }
@@ -364,6 +365,15 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   border: 3px dashed var(--crimson); border-radius: 10px; background: rgba(28, 30, 27, .55); color: #fff; font: 800 24px/1.2 var(--sans); pointer-events: none;
 }
 #print-area { display: none; }
+.readback { margin: 10px 0 6px; padding: 8px 10px; border-left: 4px solid var(--green); background: rgba(40, 86, 56, .08); font-size: 15px; }
+.readback.warn { border-left-color: var(--crimson); background: rgba(163, 23, 45, .07); }
+.verdict-line { display: flex; gap: 12px; align-items: baseline; font-size: 18px; margin: 0 0 18px; }
+.verdict-line .lamp { flex: none; transform: translateY(2px); }
+.verdict-line p { margin: 0; }
+.checklist { list-style: none; padding: 0; margin: 0 0 18px; border-top: 1px solid var(--rule); }
+.checklist li { padding: 7px 2px; border-bottom: 1px solid var(--rule); }
+.checklist.cols { columns: 3 220px; column-gap: 24px; border-top: 0; }
+.checklist.cols li { break-inside: avoid; }
 
 /* ---------------------------------------------------------------- motion */
 @media (prefers-reduced-motion: no-preference) {
@@ -485,6 +495,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   <button class="tab" role="tab" id="tab-doubles" aria-controls="view-doubles" data-act="tab" data-tab="doubles">Doubles <span class="count" id="n-doubles"></span></button>
   <button class="tab" role="tab" id="tab-everyone" aria-controls="view-everyone" data-act="tab" data-tab="everyone">Everyone <span class="count" id="n-everyone"></span></button>
   <button class="tab" role="tab" id="tab-put" aria-controls="view-put" data-act="tab" data-tab="put">Put through</button>
+  <button class="tab" role="tab" id="tab-check" aria-controls="view-check" data-act="tab" data-tab="check">Check the move <span class="count" id="n-check" hidden></span></button>
 </nav>
 
 <main class="desk" id="desk">
@@ -493,6 +504,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   <section class="view" id="view-doubles" role="tabpanel" aria-labelledby="tab-doubles"></section>
   <section class="view" id="view-everyone" role="tabpanel" aria-labelledby="tab-everyone" hidden></section>
   <section class="view" id="view-put" role="tabpanel" aria-labelledby="tab-put" hidden></section>
+  <section class="view" id="view-check" role="tabpanel" aria-labelledby="tab-check" hidden></section>
 </main>
 
 <footer class="foot">
@@ -500,6 +512,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   <p>Putting you through is one file with no outside connections. It works offline once saved. Its typefaces are Sofia Sans and Sofia Sans Condensed (SIL Open Font License).</p>
 </footer>
 
+<input type="file" id="check-input" multiple hidden accept=".vcf,.vcard,.csv,.tsv,.txt,.xlsx,.ldif,.zip,text/vcard,text/csv">
 <input type="file" id="file-input" multiple hidden accept=".vcf,.vcard,.csv,.tsv,.txt,.xlsx,.ldif,.ldi,.zip,.json,text/vcard,text/csv">
 <div id="print-area" aria-hidden="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -1178,7 +1191,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     var res = { raw: String(raw === null || raw === undefined ? '' : raw).replace(/\s+/g, ' ').trim(), e164: '', cc: '', country: '', nsn: '', ext: '', type: 'unknown', status: 'invalid', fixes: [] };
     var s = res.raw;
     if (!s) { res.status = 'empty'; return res; }
-    s = s.replace(/^tel:/i, '').replace(/^(?:phone|tel|mob|mobile|cell|home|work)\s*[:.]\s*/i, '');
+    s = s.replace(/^tel:/i, '').replace(/^(?:phone|tel|mob|mobile|cell|home|work|other|main|fax|pager|car)\b\.?\s*:?\s*(?=[+(0-9])/i, '');
     var sci = /^(\d)[.,](\d+)E\+?(\d+)$/i.exec(s.replace(/\s/g, ''));
     if (sci) {
       var mant = sci[1] + sci[2], exp = parseInt(sci[3], 10);
@@ -2791,7 +2804,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
         if (used[i]) return;
         if (score[i] > bestScore) { best = i; bestScore = score[i]; }
       });
-      if (best < 0) { missing.push({ display: p.display, phones: p.phones.map(function (x) { return x.value; }), emails: p.emails.map(function (x) { return x.value; }) }); return; }
+      if (best < 0) { missing.push({ id: p.id, display: p.display, phones: p.phones.map(function (x) { return x.value; }), emails: p.emails.map(function (x) { return x.value; }) }); return; }
       used[best] = true; matched++;
       var q = after[best], lost = [];
       var have = {}; keys(q).forEach(function (k) { have[k] = 1; });
@@ -2800,10 +2813,28 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       if (fold(p.display) !== fold(q.display) && !(q.noName && p.noName)) lost.push('the name (it arrived as ' + q.display + ')');
       if (p.bday && !q.bday) lost.push('the birthday');
       if (p.org && !q.org) lost.push('the company');
-      if (lost.length) changed.push({ display: p.display, lost: lost });
+      if (lost.length) changed.push({ id: p.id, display: p.display, lost: lost });
     });
     var extra = after.filter(function (q, i) { return !used[i]; }).map(function (q) { return { display: q.display }; });
     return { before: before.length, after: after.length, matched: matched, missing: missing, changed: changed, extra: extra };
+  }
+
+  // Reads files as they are, one person per card with nothing merged: how an
+  // address book that has just been imported somewhere looks.
+  function peopleOf(results, home) {
+    var flat = [], people = [];
+    results.forEach(function (r) { (r.inner && r.inner.length ? r.inner : [r]).forEach(function (x) { if (!x.failed) flat.push(x); }); });
+    flat.forEach(function (r, i) {
+      r.contacts.forEach(function (c) { people.push(copyCard(tidyContact(c, { country: home || 'GB' }, 'r' + (i + 1) + ':' + c.src.at))); });
+    });
+    return people;
+  }
+
+  // Reads a file this page has just written and compares it with the people it
+  // was meant to hold, so a save is proved rather than assumed.
+  function readBack(files, sent, home) {
+    var results = files.map(function (f) { return readFile(f.name, f.data, {}); });
+    return compareBooks(sent, peopleOf(results, home));
   }
 
   // A record of everything changed, merged and flagged, for the person to keep.
@@ -2834,7 +2865,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     parseVCards: parseVCards, parseLdif: parseLdif, parseLines: parseLines, guessHeading: guessHeading, FIELDS: FIELDS, FIELD_LABEL: FIELD_LABEL,
     readFile: readFile, tidyContact: tidyContact, findDoubles: findDoubles, nameRelation: nameRelation, namesAgree: namesAgree, mergeCards: mergeCards, resolve: resolve,
     build: build, vcard: vcard, googleCsv: googleCsv, outlookCsv: outlookCsv, sheetRows: sheetRows, exportPeople: exportPeople,
-    DESTINATIONS: DESTINATIONS, changesCsv: changesCsv, compareBooks: compareBooks, templateCsv: templateCsv, safeName: safeName
+    DESTINATIONS: DESTINATIONS, changesCsv: changesCsv, compareBooks: compareBooks, peopleOf: peopleOf, readBack: readBack, templateCsv: templateCsv, safeName: safeName
   });
 
   root.PuttingYouThroughModel = M;
@@ -2946,7 +2977,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (!files.length) return;
     Promise.all(files.map(function (f) {
       return f.arrayBuffer().then(function (buf) { return { name: f.name, bytes: new Uint8Array(buf) }; });
-    })).then(function (list) { addFiles(list); });
+    })).then(function (list) { if (S.view === 'check') readCheck(list); else addFiles(list); });
   }
 
   function readEntries(items) {
@@ -3085,14 +3116,17 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     nd.className = 'count' + (w ? ' lit' : '');
     nd.setAttribute('aria-label', w ? w + ' waiting' : 'none waiting');
     $('#n-everyone').textContent = S.book.summary.people;
-    ['lines', 'doubles', 'everyone', 'put'].forEach(function (v) {
+    var nc = $('#n-check');
+    if (S.check && S.check.cmp) { nc.hidden = false; nc.textContent = S.check.cmp.missing.length; nc.className = 'count' + (S.check.cmp.missing.length ? ' lit' : ''); }
+    else nc.hidden = true;
+    ORDER.forEach(function (v) {
       var t = $('#tab-' + v);
       t.setAttribute('aria-selected', String(S.view === v));
       t.tabIndex = S.view === v ? 0 : -1;
     });
   }
 
-  var ORDER = ['lines', 'doubles', 'everyone', 'put'];
+  var ORDER = ['lines', 'doubles', 'everyone', 'put', 'check'];
   function showView(v, opts) {
     var from = ORDER.indexOf(S.view), to = ORDER.indexOf(v);
     S.view = v;
@@ -3112,6 +3146,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (v === 'doubles') renderDoubles();
     else if (v === 'lines') renderLines();
     else if (v === 'everyone') renderEveryone();
+    else if (v === 'check') renderCheck();
     else renderPut();
     watchRises();
   }
@@ -3531,7 +3566,8 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       through = '<div class="through enter" id="through"><h3><span class="lamp lit" aria-hidden="true"></span>You\'re through.</h3><p style="margin:0">Saved <b>' + esc(ex.name) + '</b> (' + bytesLabel(ex.size) + ') with ' + plural(ex.count, 'contact') + ' for ' + esc(ex.label) + '. Now:</p><ol>' +
         (STEPS[ex.dest] || []).map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
         (ex.notes.length ? '<p class="small">' + esc(plural(ex.notes.length, 'detail')) + ' this format cannot hold were left out: ' + esc(ex.notes.slice(0, 3).join('; ')) + (ex.notes.length > 3 ? '\u2026' : '') + '</p>' : '') +
-        '<p class="small" style="margin-bottom:0">Once they are in, export them from the new place and bring that file back here: Doubles and Everyone will show if anyone went missing on the way.</p></div>';
+        readBackHTML(ex) +
+        '<p class="small" style="margin-bottom:0">Once they are in, export them from the new place and <button class="linkish" type="button" data-act="tab" data-tab="check">check nobody went missing on the way</button>.</p></div>';
     }
     el.innerHTML = '<h2>Put through</h2><p class="lede">Choose where the contacts are going. The file is written the way that place reads it best.</p>' +
       '<div class="dests" role="group" aria-label="Where they are going">' + dests + '</div>' +
@@ -3550,6 +3586,70 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       '</div><div><div class="preview-head"><span>The start of the file</span><span>' + esc(out.files[0] ? out.files[0].name : '') + '</span></div><pre class="preview" tabindex="0" aria-label="Preview of the file">' + esc(previewText(out)) + '</pre></div></div>';
   }
 
+  function readBackHTML(ex) {
+    var rb = ex.readBack;
+    if (!rb) return '<p class="small">The saved file could not be read back to check it.</p>';
+    var allOn = Object.keys(S.include).every(function (k) { return S.include[k]; });
+    if (!rb.missing.length && (!rb.changed.length || !allOn)) return '<p class="readback"><b>Read back from the saved file:</b> all ' + plural(rb.matched, 'person', 'people') + (rb.changed.length ? ', with the details you chose to leave out left out.' : ', every number and email in place.') + '</p>';
+    return '<p class="readback warn"><b>Read back from the saved file:</b> ' + rb.matched + ' of ' + rb.before + ' found' + (rb.missing.length ? '; missing: ' + esc(rb.missing.slice(0, 5).map(function (m) { return m.display; }).join(', ')) : '') +
+      (rb.changed.length ? '; ' + plural(rb.changed.length, 'person', 'people') + ' without something, such as ' + esc(rb.changed[0].display) + ' (' + esc(rb.changed[0].lost.join(', ')) + ')' : '') + '.</p>';
+  }
+
+  // ------------------------------------------------------- checking a move
+  var CHECK_HOW = {
+    iphone: 'On a computer, open Contacts at iCloud.com, select all and export a vCard.',
+    android: 'Open contacts.google.com, choose Export and pick vCard or Google CSV.',
+    google: 'Open contacts.google.com, choose Export and pick Google CSV.',
+    outlook: 'In Outlook, export your contacts to a CSV file (classic Outlook: File, Open and Export, Import/Export, Export to a file).',
+    sheet: 'Bring the spreadsheet back as it is now.',
+    oldphone: 'Export the contacts from the phone as a .vcf file.',
+    csv: 'Bring the CSV back as it is now.',
+    vcard4: 'Export the address book from the app as a .vcf file.'
+  };
+
+  function readCheck(list) {
+    if (!list.length) return;
+    var results = list.map(function (f) {
+      try { return M.readFile(f.name, f.bytes, {}); }
+      catch (e) { return { name: f.name, contacts: [], issues: [{ level: 'error', where: '', msg: 'it could not be read (' + e.message + ')' }], failed: true }; }
+    });
+    var bad = results.filter(function (r) { return r.failed; });
+    var after = M.peopleOf(results, (S.files[0] && S.files[0].country) || 'GB');
+    var sent = chosenPeople();
+    S.check = { names: list.map(function (f) { return f.name; }), cmp: after.length ? M.compareBooks(sent, after) : null, bad: bad, who: whoLabel(), afterCount: after.length };
+    showView('check');
+  }
+
+  function whoLabel() {
+    if (S.who === 'all') return 'everyone on the board';
+    if (S.who.indexOf('label:') === 0) return 'everyone labelled ' + S.who.slice(6);
+    var f = fileOf(S.who.slice(5));
+    return 'everyone from ' + (f ? f.name : 'that file');
+  }
+
+  function renderCheck() {
+    var el = $('#view-check'), d = M.DESTINATIONS.filter(function (x) { return x.id === S.dest; })[0];
+    var intro = '<h2>Did everyone arrive?</h2><p class="lede">After importing, take an export from the new place and drop it here. Each of the ' + plural(chosenPeople().length, 'person', 'people') + ' going through (' + esc(whoLabel()) + ') is looked for in it by number, email and name.</p>';
+    var drop = '<div class="drop" id="check-drop"><b>Drop the export from the new place here</b><p class="small">' + esc(CHECK_HOW[d.id]) + '</p><button class="key red" type="button" data-act="pick-check">Choose the export</button></div>';
+    if (!S.check) { el.innerHTML = intro + '<div class="lines-top"><div>' + drop + '</div><div class="side-notes"><p>Phones and email services sometimes drop contacts on import without saying so: ones with no name, ones over a limit, or ones the new place thinks are doubles. This finds them, and can save just the missing ones to import again.</p></div></div>'; return; }
+    var c = S.check.cmp, html = intro;
+    if (!c) {
+      html += '<div class="problem">' + esc(S.check.names.join(', ')) + ': ' + esc(S.check.bad.length ? S.check.bad[0].issues[0].msg : 'no contacts were found in it') + '.</div>' + drop;
+      el.innerHTML = html; return;
+    }
+    var ok = !c.missing.length;
+    html += '<div class="verdict-line"><span class="lamp' + (ok ? '' : ' lit') + '" aria-hidden="true"></span><p><b>' + (ok ? 'Everyone arrived.' : plural(c.missing.length, 'person is', 'people are') + ' missing.') + '</b> ' +
+      esc(S.check.names.join(', ')) + ' holds ' + plural(S.check.afterCount, 'contact') + '; ' + c.matched + ' of the ' + c.before + ' sent were found in it.</p></div>';
+    if (c.missing.length) {
+      html += '<h3>Missing</h3><ul class="checklist">' + c.missing.map(function (m) { return '<li><b>' + esc(m.display) + '</b> <span class="small num">' + esc(m.phones.concat(m.emails).join(', ')) + '</span></li>'; }).join('') + '</ul>' +
+        '<p><button class="key red" type="button" data-act="save-missing">Save just these ' + c.missing.length + ' for ' + esc(d.label) + '</button></p>';
+    }
+    if (c.changed.length) html += '<h3>Arrived without something</h3><ul class="checklist">' + c.changed.map(function (m) { return '<li><b>' + esc(m.display) + '</b>: ' + esc(m.lost.join(', ')) + '</li>'; }).join('') + '</ul>';
+    if (c.extra.length) html += '<h3>There, but not sent from here</h3><p class="small">Already in the new place, or added since. Nothing to do unless they look wrong.</p><ul class="checklist cols">' + c.extra.slice(0, 200).map(function (m) { return '<li>' + esc(m.display) + '</li>'; }).join('') + (c.extra.length > 200 ? '<li>and ' + (c.extra.length - 200) + ' more</li>' : '') + '</ul>';
+    html += '<p style="margin-top:20px"><button class="key ghost" type="button" data-act="pick-check">Check another export</button></p>';
+    el.innerHTML = html;
+  }
+
   function download(name, data, mime) {
     var blob = new Blob([data], { type: mime || 'application/octet-stream' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -3566,7 +3666,9 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (out.files.length === 1) { name = out.files[0].name; data = out.files[0].data; mime = out.files[0].mime; }
     else { name = dest.file.replace(/\.[a-z0-9]+$/, '') + '.zip'; data = M.zipStore(out.files.map(function (f) { return { name: f.name, data: f.data }; }), new Date()); mime = 'application/zip'; }
     download(name, data, mime);
-    S.exported = { name: name, size: data.length, count: out.count, dest: dest.id, label: dest.label, notes: out.notes };
+    var rb = null;
+    try { rb = M.readBack(out.files, people, exportOpts().home); } catch (e) { rb = null; }
+    S.exported = { name: name, size: data.length, count: out.count, dest: dest.id, label: dest.label, notes: out.notes, readBack: rb };
     renderPut();
     var th = $('#through');
     if (th) th.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
@@ -3648,6 +3750,15 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
     if (act === 'tab') showView(t.getAttribute('data-tab'), { scroll: true });
     else if (act === 'pick-files') $('#file-input').click();
+    else if (act === 'pick-check') $('#check-input').click();
+    else if (act === 'save-missing') {
+      var ids = S.check.cmp.missing.map(function (m) { return m.id; });
+      var miss = S.book.people.filter(function (p) { return ids.indexOf(p.id) >= 0; });
+      var o = M.exportPeople(miss, exportOpts()), dd = M.DESTINATIONS.filter(function (x) { return x.id === S.dest; })[0];
+      if (o.files.length === 1) download(o.files[0].name.replace(/(\.[a-z0-9]+)$/, '-missing$1'), o.files[0].data, o.files[0].mime);
+      else download(dd.file.replace(/\.[a-z0-9]+$/, '') + '-missing.zip', M.zipStore(o.files, new Date()), 'application/zip');
+      toast('Saved the ' + plural(miss.length, 'missing contact') + ' for ' + esc(dd.label) + '. Import that file the same way.');
+    }
     else if (act === 'focus-file') { S.focusFile = id; showView('lines', { scroll: true }); }
     else if (act === 'dest') {
       S.dest = t.getAttribute('data-dest'); S.exported = null; store('dest', S.dest);
@@ -3774,6 +3885,11 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   });
 
   $('#file-input').addEventListener('change', function (e) { readPicked(e.target.files); e.target.value = ''; });
+  $('#check-input').addEventListener('change', function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    Promise.all(files.map(function (f) { return f.arrayBuffer().then(function (b) { return { name: f.name, bytes: new Uint8Array(b) }; }); })).then(readCheck);
+    e.target.value = '';
+  });
 
   var depth = 0;
   document.addEventListener('dragenter', function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) { depth++; document.body.classList.add('dropping'); } });
@@ -3783,7 +3899,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (!e.dataTransfer) return;
     e.preventDefault(); depth = 0; document.body.classList.remove('dropping');
     var items = e.dataTransfer.items;
-    if (items && items.length && items[0].webkitGetAsEntry) readEntries(items).then(function (list) { if (list.length) addFiles(list); else readPicked(e.dataTransfer.files); });
+    if (items && items.length && items[0].webkitGetAsEntry) readEntries(items).then(function (list) { if (!list.length) readPicked(e.dataTransfer.files); else if (S.view === 'check') readCheck(list); else addFiles(list); });
     else readPicked(e.dataTransfer.files);
   });
 

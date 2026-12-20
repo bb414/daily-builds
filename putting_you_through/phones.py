@@ -133,7 +133,7 @@ def parse_phone(raw, def_country=None):
         res['status'] = 'empty'
         return res
     s = sub(r'^tel:', '', s, 'i')
-    s = sub(r'^(?:phone|tel|mob|mobile|cell|home|work)\s*[:.]\s*', '', s, 'i')
+    s = sub(r'^(?:phone|tel|mob|mobile|cell|home|work|other|main|fax|pager|car)\b\.?\s*:?\s*(?=[+(0-9])', '', s, 'i')
     sci = exec_(r'^(\d)[.,](\d+)E\+?(\d+)$', sub(r'\s', '', s, 'g'), 'i')
     if sci:
         mant = sci.group(1) + sci.group(2)

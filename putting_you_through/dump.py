@@ -13,6 +13,7 @@ from .book import build
 from .dates import iso_date
 from .jsc import json_text
 from .readers import read_file
+from .book import read_back
 from .writers import DESTINATIONS, changes_csv, export_people, sheet_rows
 
 
@@ -68,6 +69,10 @@ def dump(paths, country='GB'):
             ex = export_people(book['people'], {'dest': d['id']})
             out['exports'][d['id']] = ''.join(_decode(f['data']) for f in ex['files'])
     out['exports']['changes'] = changes_csv(book['people'])
+    out['readBack'] = {}
+    for d in DESTINATIONS:
+        rb = read_back(export_people(book['people'], {'dest': d['id']})['files'], [p for p in book['people'] if not p['omit']], 'GB')
+        out['readBack'][d['id']] = [rb['matched'], [m['display'] for m in rb['missing']], [[c['display'], c['lost']] for c in rb['changed']], len(rb['extra'])]
     return out
 
 

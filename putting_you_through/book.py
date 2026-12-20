@@ -8,7 +8,7 @@ from .jsc import jlen, jslice, match_all, split, sub, trim, u16key
 from .names import (NICK, PARTICLES, PREFIXES, SUFFIXES, display_name, fold, jaro_winkler, kin_word, needs_recase, recase,
                     same_first_name, split_name, tokens)
 from .phones import BY_ID, PHONE_WHY, format_phone, parse_phone, split_phones
-from .readers import add_unique
+from .readers import add_unique, read_file
 
 # --------------------------------------------------------------- tidying
 
@@ -718,7 +718,7 @@ def compare_books(before, after):
                 best = i
                 best_score = score[i]
         if best < 0:
-            missing.append({'display': p['display'], 'phones': [x['value'] for x in p['phones']], 'emails': [x['value'] for x in p['emails']]})
+            missing.append({'id': p['id'], 'display': p['display'], 'phones': [x['value'] for x in p['phones']], 'emails': [x['value'] for x in p['emails']]})
             continue
         used.add(best)
         matched += 1
@@ -738,6 +738,28 @@ def compare_books(before, after):
         if p['org'] and not q['org']:
             lost.append('the company')
         if lost:
-            changed.append({'display': p['display'], 'lost': lost})
+            changed.append({'id': p['id'], 'display': p['display'], 'lost': lost})
     extra = [{'display': q['display']} for i, q in enumerate(after) if i not in used]
     return {'before': len(before), 'after': len(after), 'matched': matched, 'missing': missing, 'changed': changed, 'extra': extra}
+
+
+def people_of(results, home='GB'):
+    """Reads files as they are, one person per card with nothing merged: how an
+    address book that has just been imported somewhere looks."""
+    flat = []
+    people = []
+    for r in results:
+        for x in (r['inner'] if r.get('inner') else [r]):
+            if not x.get('failed'):
+                flat.append(x)
+    for i, r in enumerate(flat):
+        for c in r['contacts']:
+            people.append(copy_card(tidy_contact(c, {'country': home or 'GB'}, 'r%d:%d' % (i + 1, c['src']['at']))))
+    return people
+
+
+def read_back(files, sent, home='GB'):
+    """Reads files this tool has just written and compares them with the people
+    they were meant to hold, so a save is proved rather than assumed."""
+    results = [read_file(f['name'], f['data'], {}) for f in files]
+    return compare_books(sent, people_of(results, home))

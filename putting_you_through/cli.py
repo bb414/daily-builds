@@ -21,7 +21,7 @@ import os
 import sys
 import time
 
-from .book import build, compare_books
+from .book import build, compare_books, read_back
 from .jsc import parse_int, test
 from .phonedb import BackupError, read_backup
 from .phones import COUNTRIES, BY_ID, parse_phone, split_phones
@@ -248,7 +248,7 @@ def _country(value):
     return v
 
 
-def write_export(out, dest_id, default_dir, out_path, force, say, when=None):
+def write_export(out, dest_id, default_dir, out_path, force, say, when=None, sent=None, home='GB'):
     """Writes what export_people returned: one file as it is, several as a zip
     (named and dated as the app's own download). Returns the path written."""
     d = DEST[dest_id]
@@ -269,7 +269,22 @@ def write_export(out, dest_id, default_dir, out_path, force, say, when=None):
     if out['notes']:
         say('  %s this format cannot hold %s left out: %s%s' % (plural(len(out['notes']), 'detail'), 'was' if len(out['notes']) == 1 else 'were',
                                                                  '; '.join(out['notes'][:3]), '...' if len(out['notes']) > 3 else ''))
+    if sent is not None:
+        say_read_back(read_back(out['files'], sent, home), target, say)
     return target
+
+
+def say_read_back(rb, target, say):
+    """Says what reading the saved file back found, as the app does."""
+    name = os.path.basename(target)
+    if not rb['missing'] and not rb['changed']:
+        say('Read back from %s: all %s, every number and email in place.' % (name, plural(rb['matched'], 'person', 'people')))
+        return
+    say('Read back from %s: %d of %d found.' % (name, rb['matched'], rb['before']))
+    for m in rb['missing']:
+        say('  missing: %s' % m['display'])
+    for c in rb['changed']:
+        say('  %s arrived without %s' % (c['display'], ', '.join(c['lost'])))
 
 
 def _book_summary(book, say):
@@ -294,7 +309,7 @@ def cmd_convert(args, say):
     opts = {'dest': args.to, 'include': _include(args), 'phoneStyle': args.phones, 'home': files[0]['country'] or 'GB',
             'extraLabel': (args.label or '').strip(), 'split': args.split}
     out = export_people(book['people'], opts)
-    write_export(out, args.to, os.getcwd(), args.out, args.force, say)
+    write_export(out, args.to, os.getcwd(), args.out, args.force, say, sent=[p for p in book['people'] if not p['omit']], home=opts['home'])
     return 0
 
 
@@ -438,7 +453,8 @@ def cmd_backup(args, say):
     _book_summary(book, say)
     opts = {'dest': args.to, 'include': _include(args), 'phoneStyle': args.phones, 'home': f['country'], 'extraLabel': (args.label or '').strip(),
             'split': args.split}
-    write_export(export_people(book['people'], opts), args.to, os.getcwd(), args.out, args.force, say)
+    write_export(export_people(book['people'], opts), args.to, os.getcwd(), args.out, args.force, say,
+                 sent=[p for p in book['people'] if not p['omit']], home=opts['home'])
     return 0
 
 

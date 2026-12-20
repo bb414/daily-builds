@@ -622,9 +622,10 @@ class TestWholeBook(unittest.TestCase):
         after = [dict(p, bday=None) if p['display'] == 'Ava Young' else p for p in before if p is not gone]
         result = P.compare_books(before, after)
         self.assertEqual((result['before'], result['after']), (len(before), len(before) - 1))
-        self.assertIn({'display': 'Callum Okafor', 'phones': [x['value'] for x in gone['phones']], 'emails': [x['value'] for x in gone['emails']]},
+        self.assertIn({'id': gone['id'], 'display': 'Callum Okafor', 'phones': [x['value'] for x in gone['phones']], 'emails': [x['value'] for x in gone['emails']]},
                       result['missing'])
-        self.assertIn({'display': 'Ava Young', 'lost': ['the birthday']}, result['changed'])
+        ava = next(p for p in before if p['display'] == 'Ava Young')
+        self.assertIn({'id': ava['id'], 'display': 'Ava Young', 'lost': ['the birthday']}, result['changed'])
         self.assertNotIn({'display': 'Ava Young'}, result['extra'])
 
     def test_compare_books_finds_someone_extra(self):
