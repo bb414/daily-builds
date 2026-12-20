@@ -120,7 +120,8 @@ def book_report(files, book, decisions=None, title='Contacts report', when=None)
 
     if d['groups']:
         out.append('<h3>The same person on more than one card (%d)</h3>\n' % len(d['groups']))
-        for g in d['groups']:
+        # The ones that need a person's eye first, then the certain ones.
+        for g in sorted(d['groups'], key=lambda g: 0 if g['kind'] == 'likely' else 1):
             outs = (decisions.get(g['id']) or {}).get('out') or []
             out.append('<div class="person"><span class="tag ' + _e(g['kind']) + '">' + _e(KIND_WORD.get(g['kind'], g['kind'])) + '</span> <b>'
                        + _e(decision(g['id'], g['recommended'])) + '</b><ul>' + ''.join(card_line(cid, outs) for cid in g['cards']) + '</ul>'
