@@ -672,7 +672,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   // ---------------------------------------------------------------- base64
 
   var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  var B64_INDEX = {};
+  var B64_INDEX = Object.create(null);
   (function () { for (var i = 0; i < 64; i++) B64_INDEX[B64.charAt(i)] = i; B64_INDEX['-'] = 62; B64_INDEX._ = 63; })();
 
   function b64Encode(bytes) {
@@ -987,12 +987,12 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     function text(name) { var d = z.read(name); return d ? utf8Decode(d) : null; }
     var wb = text('xl/workbook.xml');
     if (!wb) throw new Error('no workbook inside');
-    var rels = text('xl/_rels/workbook.xml.rels') || '', relMap = {}, m, re = /<Relationship\b[^>]*>/g;
+    var rels = text('xl/_rels/workbook.xml.rels') || '', relMap = Object.create(null), m, re = /<Relationship\b[^>]*>/g;
     while ((m = re.exec(rels))) relMap[attr(m[0], 'Id')] = attr(m[0], 'Target');
     var date1904 = /date1904\s*=\s*"(1|true)"/.test(wb);
     var shared = [], sst = text('xl/sharedStrings.xml');
-    if (sst) { re = /<si\b[^>]*>([\s\S]*?)<\/si>|<si\s*\/>/g; while ((m = re.exec(sst))) shared.push(m[1] ? textRuns(m[1]) : ''); }
-    var styles = text('xl/styles.xml') || '', custom = {}, xfDate = [];
+    if (sst) { re = /<si\b[^>]*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g; while ((m = re.exec(sst))) shared.push(m[1] ? textRuns(m[1]) : ''); }
+    var styles = text('xl/styles.xml') || '', custom = Object.create(null), xfDate = [];
     re = /<numFmt\b[^>]*>/g;
     while ((m = re.exec(styles))) custom[attr(m[0], 'numFmtId')] = attr(m[0], 'formatCode') || '';
     var cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles);
@@ -1012,12 +1012,13 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       sheets.push({ name: attr(m[0], 'name') || 'Sheet', path: path, state: attr(m[0], 'state') || 'visible' });
     }
     sheets.forEach(function (sh) {
-      var xml = text(sh.path) || '', rows = [], rm, rre = /<row\b([^>]*)>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g;
+      var xml = text(sh.path) || '', rows = [], rm, rre = /<row\b([^>]*?)\/>|<row\b([^>]*)>([\s\S]*?)<\/row>/g;
       var data = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(xml);
       xml = data ? data[1] : '';
       while ((rm = rre.exec(xml))) {
-        var rnum = rm[1] ? parseInt(attr(rm[1], 'r') || '0', 10) : 0, row = [], cm, cre = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, next = 0;
-        var body = rm[2] || '';
+        var rattrs = rm[1] !== undefined ? rm[1] : rm[2];
+        var rnum = rattrs ? parseInt(attr(rattrs, 'r') || '0', 10) : 0, row = [], cm, cre = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, next = 0;
+        var body = rm[3] || '';
         while ((cm = cre.exec(body))) {
           var a = cm[1], inner = cm[2] || '', ci = colIndex(attr(a, 'r')), t = attr(a, 't') || 'n', s = parseInt(attr(a, 's') || '0', 10);
           if (ci < 0) ci = next; next = ci + 1;
@@ -1293,7 +1294,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     'zuzana zuzka', 'michal misa', 'michaela misa', 'veronika verca', 'katerina katka kata', 'barbora bara', 'ondrej ondra', 'vaclav vasek',
     'stanislav standa', 'miroslav mira mirek', 'tomas tom tomik', 'lukas luky'
   ];
-  var NICK = {};
+  var NICK = Object.create(null);
   NICK_GROUPS.forEach(function (g, gi) {
     g.split(' ').forEach(function (n) { (NICK[n] = NICK[n] || []).push(gi); });
   });
@@ -1374,6 +1375,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     var parts = s.split(' ');
     while (parts.length > 1 && PREFIXES.indexOf(' ' + parts[0].toLowerCase().replace(/\./g, '') + ' ') >= 0) r.prefix = (r.prefix ? r.prefix + ' ' : '') + parts.shift();
     while (parts.length > 1 && SUFFIXES.indexOf(' ' + parts[parts.length - 1].toLowerCase().replace(/[.,]/g, '') + ' ') >= 0) r.suffix = parts.pop().replace(/,$/, '') + (r.suffix ? ' ' + r.suffix : '');
+    if (r.suffix) parts[parts.length - 1] = parts[parts.length - 1].replace(/,$/, '');
     if (parts.length === 1) { r.given = parts[0]; return r; }
     var at = -1, i;
     for (i = 1; i < parts.length - 1; i++) if (PARTICLES.indexOf(' ' + parts[i].toLowerCase() + ' ') >= 0) { at = i; break; }
@@ -1433,7 +1435,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   function parseDate(raw, omitYear) {
     var s = String(raw || '').trim(), m, y = null, mo, d;
     if (!s || /^0?0[\/.-]0?0[\/.-]0?0+$/.test(s) || /^1\/1\/4501$/.test(s)) return null;
-    s = s.replace(/T.*$/, '');
+    s = s.replace(/T\d{1,2}:?\d{2}.*$/, '');
     if ((m = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(s))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
     else if ((m = /^--(\d{2})-?(\d{2})$/.exec(s))) { mo = +m[1]; d = +m[2]; }
     else if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(s))) { d = +m[1]; mo = +m[2]; y = fullYear(m[3]); if (mo > 12 && d <= 12) { var t = d; d = mo; mo = t; } }
@@ -1507,6 +1509,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       var k = p.slice(0, eq).trim().toUpperCase(), v = p.slice(eq + 1).trim().replace(/^"|"$/g, '');
       if (k === 'TYPE') v.split(',').forEach(function (t) { if (t.trim()) params.types.push(t.trim().toLowerCase()); });
       else if (k === 'PREF') params.types.push('pref');
+      else if (k === 'ENCODING') params[k] = v.toUpperCase();
       else params[k] = v;
     });
     return { group: group.toLowerCase(), name: name.toUpperCase(), params: params, value: line.slice(ci + 1) };
@@ -1578,7 +1581,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       }
       logical.push(entry);
     }
-    var cards = [], issues = [], cur = null, lastProp = null, unreadable = [], versions = {};
+    var cards = [], issues = [], cur = null, lastProp = null, unreadable = [], versions = Object.create(null);
     logical.forEach(function (L) {
       var t = L.text.replace(/^\ufeff/, '');
       if (!t.trim()) return;
@@ -1601,7 +1604,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
 
     var contacts = [], groupsSkipped = 0, empties = 0;
     cards.forEach(function (card, idx) {
-      var c = blankContact(), labels = {}, where = 'card ' + (idx + 1) + ' (line ' + card.line + ')', version = '';
+      var c = blankContact(), labels = Object.create(null), where = 'card ' + (idx + 1) + ' (line ' + card.line + ')', version = '';
       card.props.forEach(function (p) { if (p.name === 'X-ABLABEL' && p.group) labels[p.group] = clean(propText(p)); });
       card.props.forEach(function (p) {
         var v = propText(p), t = p.params.types, lab = p.group ? labels[p.group] || '' : '', parts;
@@ -1694,7 +1697,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       var home = { type: 'home', label: '', pobox: '', ext: '', street: one('mozillahomestreet'), city: one('mozillahomelocalityname'), region: one('mozillahomestate'), postcode: one('mozillahomepostalcode'), country: one('mozillahomecountryname') };
       var work = { type: 'work', label: '', pobox: '', ext: '', street: one('street'), city: one('l'), region: one('st'), postcode: one('postalcode'), country: one('c') };
       [home, work].forEach(function (ad) { if (ad.street + ad.city + ad.postcode) c.addrs.push(ad); });
-      if (one('birthyear') || one('birthmonth')) c.bday = (one('birthyear') || '--') + '-' + one('birthmonth') + '-' + one('birthday');
+      if (one('birthmonth') && one('birthday')) c.bday = (one('birthyear') ? one('birthyear') + '-' : '--') + pad2(parseInt(one('birthmonth'), 10) || 0) + '-' + pad2(parseInt(one('birthday'), 10) || 0);
       addNote(c, one('description'));
       ['mozillaworkurl', 'mozillahomeurl'].forEach(function (k) { if (one(k)) c.urls.push({ value: one(k), type: k === 'mozillaworkurl' ? 'work' : 'home' }); });
       if (!c.fn && !displayName(c.n) && !c.emails.length && !c.phones.length) return;
@@ -1783,7 +1786,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     var h = {}; headers.forEach(function (x) { h[String(x).trim().toLowerCase()] = true; });
     if (h['phone 1 - value'] && (h['first name'] || h['labels'])) return 'google';
     if (h['given name'] && (h['group membership'] || h['phone 1 - value'])) return 'google';
-    if ((h['mobile phone'] || h['business phone'] || h['home phone']) && (h['e-mail address'] || h['first name'])) return 'outlook';
+    if ((h['mobile phone'] || h['business phone'] || h['home phone']) && (h['e-mail address'] || h['e-mail 2 address']) && h['last name']) return 'outlook';
     return 'generic';
   }
 
@@ -1827,7 +1830,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   }
 
   function rowsToGoogle(headers, body, fileName, startRow) {
-    var idx = {}; headers.forEach(function (h, i) { var k = String(h).trim().toLowerCase(); if (!(k in idx)) idx[k] = i; });
+    var idx = Object.create(null); headers.forEach(function (h, i) { var k = String(h).trim().toLowerCase(); if (!(k in idx)) idx[k] = i; });
     function get(r, k) { return k in idx ? String(r[idx[k]] || '').trim() : ''; }
     var contacts = [], issues = [];
     body.forEach(function (r, ri) {
@@ -1875,7 +1878,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     ['home fax', 'fax', ''], ['other fax', 'fax', ''], ["assistant's phone", 'other', 'Assistant'], ['callback', 'other', 'Callback'], ['radio phone', 'other', 'Radio'], ['isdn', 'other', 'ISDN'], ['tty/tdd phone', 'other', 'TTY'], ['telex', 'other', 'Telex']];
 
   function rowsToOutlook(headers, body, fileName, startRow) {
-    var idx = {}; headers.forEach(function (h, i) { var k = String(h).trim().toLowerCase(); if (!(k in idx)) idx[k] = i; });
+    var idx = Object.create(null); headers.forEach(function (h, i) { var k = String(h).trim().toLowerCase(); if (!(k in idx)) idx[k] = i; });
     function get(r, k) { return k in idx ? String(r[idx[k]] || '').trim() : ''; }
     var contacts = [], issues = [];
     body.forEach(function (r, ri) {
@@ -2132,7 +2135,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     c.nick.forEach(function (x) { if (fold(x) !== fold(n.given)) addUnique(card.nick, needsRecase(x) && x.length > 2 ? recase(x) : x); });
     if (!n.family) card.kin = kinWord(card.display);
     // --- phones
-    var seen = {};
+    var seen = Object.create(null);
     c.phones.forEach(function (ph) {
       splitPhones(ph.value).forEach(function (v) {
         var p = parsePhone(v, country);
@@ -2156,7 +2159,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       });
     });
     // --- emails
-    var seenE = {};
+    var seenE = Object.create(null);
     c.emails.forEach(function (e) {
       var vals = (String(e.value).match(/@/g) || []).length > 1 ? String(e.value).split(/[\s;,]+/).filter(function (x) { return x; }) : [e.value];
       vals.forEach(function (v) {
@@ -2183,7 +2186,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       var t = {}; ['type', 'label', 'pobox', 'ext', 'street', 'city', 'region', 'postcode', 'country'].forEach(function (k) { t[k] = String(a[k] || '').trim(); });
       if (t.street + t.city + t.postcode + t.pobox + t.region) card.addrs.push(t);
     });
-    var seenU = {};
+    var seenU = Object.create(null);
     c.urls.forEach(function (u) { var k = u.value.toLowerCase().replace(/\/$/, ''); if (!seenU[k]) { seenU[k] = 1; card.urls.push(u); } });
     c.cats.forEach(function (x) { addUnique(card.cats, x); });
     if (opts.label) addUnique(card.cats, opts.label);
@@ -2270,7 +2273,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   // groups are cards to merge (certain ones and likely ones), apart are pairs
   // that look alike but are recommended to stay separate.
   function findDoubles(cards) {
-    var infos = cards.map(nameInfo), byKey = {}, notes = [];
+    var infos = cards.map(nameInfo), byKey = Object.create(null), notes = [];
     function add(k, i) { (byKey[k] = byKey[k] || []).push(i); }
     cards.forEach(function (c, i) {
       var seen = {};
@@ -2278,7 +2281,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       c.emails.forEach(function (e) { if (e.key) { var k = 'e:' + e.key; if (!seen[k]) { seen[k] = 1; add(k, i); } } });
       if (infos[i].key && infos[i].tokens.length >= 2) add('n:' + infos[i].key, i);
     });
-    var pairSet = {}, pairs = [];
+    var pairSet = Object.create(null), pairs = [];
     Object.keys(byKey).sort().forEach(function (k) {
       var list = byKey[k];
       if (list.length < 2) return;
@@ -2369,7 +2372,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       }
     });
     if (base.kin) p.kin = base.kin;
-    var pk = {}, ek = {}, ak = {}, uk = {}, xk = {}, notes = [];
+    var pk = Object.create(null), ek = Object.create(null), ak = Object.create(null), uk = Object.create(null), xk = Object.create(null), notes = [];
     order.forEach(function (c) {
       c.phones.forEach(function (ph) {
         var k = ph.e164 ? ph.e164 + (ph.ext ? 'x' + ph.ext : '') : 'raw:' + ph.raw.replace(/\s/g, '');
@@ -2423,7 +2426,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   // choices: {personId: {name, org, bday}}; edits: {personId: {omit, emailFix: {old: new}, given, family}}
   function resolve(cards, doubles, decisions, choices, edits) {
     decisions = decisions || {}; choices = choices || {}; edits = edits || {};
-    var index = {}; cards.forEach(function (c, i) { index[c.id] = i; });
+    var index = Object.create(null); cards.forEach(function (c, i) { index[c.id] = i; });
     var parent = cards.map(function (_, i) { return i; });
     function find(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
     function union(a, b) { var ra = find(a), rb = find(b); if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb); }
@@ -2736,7 +2739,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       var cards = list.map(function (p) { var r = vcard(p, opts); r.skipped.forEach(function (s) { notes.push(p.display + ': ' + s + ' left out'); }); return { p: p, text: r.text }; });
       var split = o.split || 'one';
       if (split === 'each') {
-        var used = {};
+        var used = Object.create(null);
         cards.forEach(function (c) { var nm = safeName(c.p.display), k = nm.toLowerCase(), n = 2; while (used[k]) { k = (nm + ' ' + n).toLowerCase(); n++; } used[k] = 1; files.push({ name: (n > 2 ? nm + ' ' + (n - 1) : nm) + '.vcf', mime: 'text/vcard', data: utf8Encode(c.text) }); });
       } else if (typeof split === 'number' && split > 0 && cards.length > split) {
         for (var i = 0; i < cards.length; i += split) files.push({ name: base + '-' + (i / split + 1) + '.vcf', mime: 'text/vcard', data: utf8Encode(cards.slice(i, i + split).map(function (c) { return c.text; }).join('')) });
@@ -2751,6 +2754,56 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       files.push({ name: base + '.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: writeXlsx('Contacts', sheetRows(list, opts)) });
     }
     return { files: files, notes: notes, count: list.length };
+  }
+
+  // ------------------------------------------------------ checking a move
+
+  // Compares the people put through (before) with an export taken from where
+  // they went (after). People are matched by a shared number or email, then
+  // by name. Returns who is missing, who arrived without some detail, and who
+  // is there that was not sent.
+  function compareBooks(before, after) {
+    var byKey = Object.create(null), used = Object.create(null);
+    function keys(p) {
+      var k = [];
+      p.phones.forEach(function (ph) { if (ph.e164) k.push('p:' + ph.e164); });
+      p.emails.forEach(function (e) { if (e.key) k.push('e:' + e.key); });
+      return k;
+    }
+    function nameKeyOf(p) {
+      var i = nameInfo(p);
+      if (i.key && i.tokens.length) return 'n:' + i.key;
+      return p.noName ? '' : 'd:' + fold(p.display);
+    }
+    after.forEach(function (p, i) {
+      keys(p).concat([nameKeyOf(p)]).forEach(function (k) { if (k) (byKey[k] = byKey[k] || []).push(i); });
+    });
+    var missing = [], changed = [], matched = 0, strongKey = Object.create(null);
+    before.concat(after).forEach(function (p) {
+      p.phones.forEach(function (ph) { if (ph.e164 && (ph.numType === 'mobile' || ph.type === 'mobile')) strongKey['p:' + ph.e164] = 1; });
+    });
+    before.forEach(function (p) {
+      var score = Object.create(null), best = -1, bestScore = 1;
+      keys(p).forEach(function (k) { (byKey[k] || []).forEach(function (i) { score[i] = (score[i] || 0) + (k.charAt(0) === 'e' || strongKey[k] ? 2 : 1); }); });
+      var nk = nameKeyOf(p);
+      if (nk) (byKey[nk] || []).forEach(function (i) { score[i] = (score[i] || 0) + 2; });
+      Object.keys(score).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i) {
+        if (used[i]) return;
+        if (score[i] > bestScore) { best = i; bestScore = score[i]; }
+      });
+      if (best < 0) { missing.push({ display: p.display, phones: p.phones.map(function (x) { return x.value; }), emails: p.emails.map(function (x) { return x.value; }) }); return; }
+      used[best] = true; matched++;
+      var q = after[best], lost = [];
+      var have = {}; keys(q).forEach(function (k) { have[k] = 1; });
+      p.phones.forEach(function (ph) { if (ph.e164 && !have['p:' + ph.e164]) lost.push('the number ' + ph.value); });
+      p.emails.forEach(function (e) { if (e.key && !have['e:' + e.key]) lost.push('the email ' + e.value); });
+      if (fold(p.display) !== fold(q.display) && !(q.noName && p.noName)) lost.push('the name (it arrived as ' + q.display + ')');
+      if (p.bday && !q.bday) lost.push('the birthday');
+      if (p.org && !q.org) lost.push('the company');
+      if (lost.length) changed.push({ display: p.display, lost: lost });
+    });
+    var extra = after.filter(function (q, i) { return !used[i]; }).map(function (q) { return { display: q.display }; });
+    return { before: before.length, after: after.length, matched: matched, missing: missing, changed: changed, extra: extra };
   }
 
   // A record of everything changed, merged and flagged, for the person to keep.
@@ -2781,7 +2834,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     parseVCards: parseVCards, parseLdif: parseLdif, parseLines: parseLines, guessHeading: guessHeading, FIELDS: FIELDS, FIELD_LABEL: FIELD_LABEL,
     readFile: readFile, tidyContact: tidyContact, findDoubles: findDoubles, nameRelation: nameRelation, namesAgree: namesAgree, mergeCards: mergeCards, resolve: resolve,
     build: build, vcard: vcard, googleCsv: googleCsv, outlookCsv: outlookCsv, sheetRows: sheetRows, exportPeople: exportPeople,
-    DESTINATIONS: DESTINATIONS, changesCsv: changesCsv, templateCsv: templateCsv, safeName: safeName
+    DESTINATIONS: DESTINATIONS, changesCsv: changesCsv, compareBooks: compareBooks, templateCsv: templateCsv, safeName: safeName
   });
 
   root.PuttingYouThroughModel = M;
