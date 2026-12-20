@@ -56,23 +56,23 @@ a:hover { color: var(--crimson); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 
-/* ------------------------------------------------------------ top strip */
-.strip {
-  background: var(--bakelite); color: var(--label-2); display: flex; align-items: center; gap: 18px;
-  padding: 10px 28px; min-height: 54px; border-bottom: 1px solid #000;
-}
+/* ------------------------------------------------------- maker's plate */
+.maker { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .plate {
-  font: 800 19px/1 var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--label);
-  padding: 7px 12px 6px; border-radius: 3px; white-space: nowrap;
-  background: linear-gradient(180deg, #34382f, #23261f);
-  box-shadow: inset 0 0 0 2px var(--brass), inset 1px 1px 0 3px rgba(255, 240, 200, .12), 2px 3px 6px rgba(0, 0, 0, .5);
+  margin: 0; font: 800 21px/1 var(--cond); letter-spacing: .07em; text-transform: uppercase; color: #2b230f;
+  padding: 8px 16px 7px; border-radius: 3px; white-space: nowrap; position: relative;
+  background: linear-gradient(170deg, #f0dc98 0%, var(--brass-hi) 30%, var(--brass) 70%, #8d6f2c 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 225, .7), inset 0 -1px 0 rgba(60, 45, 10, .5), 2px 3px 5px var(--shadow);
+  text-shadow: 0 1px 0 rgba(255, 245, 210, .55);
 }
-.plate i { font-style: normal; color: var(--brass-hi); }
+.plate::before, .plate::after { content: ''; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff4cc, #7d6327); box-shadow: inset 0 0 0 1px rgba(60, 45, 10, .5); }
+.plate::before { left: 5px; } .plate::after { right: 5px; }
+.tagline { margin: 0; max-width: 46ch; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
 .strip p { margin: 0; font-size: 15px; max-width: 96ch; color: #c3cabb; }
 
 /* ---------------------------------------------------------------- board */
 .board {
-  position: relative; padding: 16px 28px 0; overflow: hidden;
+  position: relative; padding: 16px 28px 30px; overflow: hidden;
   background:
     radial-gradient(ellipse 60% 120% at 20% -20%, rgba(255, 255, 240, .35), transparent 60%),
     linear-gradient(180deg, var(--enamel-hi), var(--enamel) 75%);
@@ -112,7 +112,7 @@ a:hover { color: var(--crimson); }
 .jackbox[aria-pressed="true"] .desig b { color: var(--brass-hi); }
 .privacy { font: 600 13px/1.3 var(--cond); color: var(--ink-2); max-width: 190px; margin: 8px 0 0; }
 
-.middle { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 2px; }
+.middle { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 0; }
 .counters { display: flex; gap: 14px; align-items: flex-end; }
 .counter { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; }
 .drums { display: flex; gap: 2px; padding: 4px; border-radius: 4px; background: var(--bakelite); box-shadow: inset 0 0 0 2px var(--brass), 2px 3px 5px var(--shadow); }
@@ -405,7 +405,8 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
 /* ------------------------------------------------------------ phone size */
 @media (max-width: 980px) {
   .board-grid { grid-template-columns: 1fr; gap: 16px; min-height: 0; }
-  .middle { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 16px 24px; }
+  .middle { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 16px 24px; order: -1; }
+  .maker { flex: 1 1 100%; align-items: flex-start; text-align: left; }
   .lamps { justify-content: flex-start; }
   .outs { justify-content: flex-start; max-width: none; }
   .board { padding-bottom: 18px; }
@@ -414,8 +415,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   .queue { order: 2; }
 }
 @media (max-width: 640px) {
-  .strip { padding: 10px 16px; flex-wrap: wrap; gap: 8px; }
-  .strip p { font-size: 14px; }
+  .plate { font-size: 18px; }
   .board { padding: 16px 16px 16px; }
   .board::before, .board::after { display: none; }
   .jacks { gap: 6px; }
@@ -476,11 +476,6 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
 </style>
 </head>
 <body>
-<header class="strip">
-  <div class="plate">Putting you through</div>
-  <p>Moves your contacts between phones, Outlook, Google and spreadsheets: tidies the numbers, merges the doubles and writes the file the other end will import. Your files never leave this device.</p>
-</header>
-
 <section class="board" id="board" aria-label="The switchboard: your files, the doubles waiting and where they can go">
   <svg class="cords" id="cords" aria-hidden="true"></svg>
   <div class="board-grid">
@@ -489,6 +484,10 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       <div class="jacks" id="in-jacks"></div>
     </div>
     <div class="middle">
+      <header class="maker">
+        <h1 class="plate">Putting you through</h1>
+        <p class="tagline">Moves your contacts between phones, Outlook, Google and spreadsheets, and writes the file the other end will import. Your files never leave this device.</p>
+      </header>
       <div class="counters">
         <button class="counter" type="button" data-act="tab" data-tab="lines" id="c-in"></button>
         <span class="counter-arrow" aria-hidden="true">to</span>
@@ -3270,7 +3269,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       var f = fileOf(j.getAttribute('data-jack'));
       if (!f || f.skip || f.result.failed) return;
       var r = j.getBoundingClientRect(), x = r.left + r.width / 2 - bb.left, y = r.top + r.height / 2 - bb.top;
-      var low = Math.max(y, ty), bottom = H - 22 - i * 7, sag = low + (bottom - low) / 0.75;
+      var low = Math.max(y, ty), bottom = H - 8 - i * 5, sag = low + (bottom - low) / 0.75;
       var d = 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + ' C' + (x + 6).toFixed(1) + ' ' + sag.toFixed(1) + ' ' + (tx - 10).toFixed(1) + ' ' + sag.toFixed(1) + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1);
       var len = Math.round(Math.abs(tx - x) + 2 * (sag - Math.min(y, ty)) + 40);
       paths += '<path class="cord" d="' + d + '" fill="none" stroke="' + f.colour + '" stroke-width="6" stroke-linecap="round" style="--len:' + len + ';--d:' + (i * 0.07).toFixed(2) + 's"/>' +
