@@ -2,6 +2,8 @@
 person written more than once, merging, applying the person's decisions,
 the summary, and comparing two address books after a move."""
 
+import re
+
 from .dates import UNREADABLE, iso_date, parse_date
 from .emails import read_email
 from .jsc import jlen, jslice, match_all, split, sub, trim, u16key
@@ -187,6 +189,22 @@ def initial_of(a, b):
     return len(a) == 1 and b[:1] == a
 
 
+def middles_agree(ma, mb):
+    """Mary Ann and Mary Jane Smith, or Flat 1 and Flat 2: middle words that
+    both cards have must agree (an initial, a nickname or a near spelling will do)."""
+    if not ma or not mb:
+        return True
+    short, long_ = (ma, mb) if len(ma) <= len(mb) else (mb, ma)
+    has_digit = re.compile(r'[0-9]')
+    return all(any(x == y or (not has_digit.search(x + y) and (initial_of(x, y) or initial_of(y, x) or same_first_name(x, y)
+                                                            or jaro_winkler(x, y) >= 0.9)) for y in long_) for x in short)
+
+
+def short_for(a, b):
+    """Han for Hannah, Chris for Christopher: three letters or more that start the longer name."""
+    return len(a) >= 3 and len(b) > len(a) and b.startswith(a)
+
+
 def name_relation(a, b, ia, ib):
     if a['kin'] or b['kin']:
         if a['kin'] and b['kin']:
@@ -204,7 +222,10 @@ def name_relation(a, b, ia, ib):
         return 'partial' if same_first_name(single, other[0]) or jaro_winkler(single, other[0]) >= 0.92 else 'different'
     fa, fb, ga, gb = ta[-1], tb[-1], ta[0], tb[0]
     fam_same = fa == fb or initial_of(fa, fb) or initial_of(fb, fa) or jaro_winkler(fa, fb) >= 0.93
-    giv_same = same_first_name(ga, gb) or jaro_winkler(ga, gb) >= 0.9 or initial_of(ga, gb) or initial_of(gb, ga)
+    giv_same = (same_first_name(ga, gb) or jaro_winkler(ga, gb) >= 0.9 or initial_of(ga, gb) or initial_of(gb, ga)
+                or short_for(ga, gb) or short_for(gb, ga))
+    if not middles_agree(ta[1:-1], tb[1:-1]):
+        return 'different'
     if fam_same and giv_same:
         return 'similar'
     if jaro_winkler(' '.join(ta), ' '.join(tb)) >= 0.95:

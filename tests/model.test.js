@@ -331,3 +331,13 @@ test('before saving: the checks and what they carry', () => {
   const dan = book.people.find((p) => p.display === 'Daniel Ashworth');
   assert.ok(!/7\.7009E/.test(M.vcard(dan, { version: '3.0' }).text), 'a ruined number is not written out');
 });
+
+test('names: short forms and middle words', () => {
+  const card = (display, given, family) => ({ display, name: { given, family }, kin: '', noName: false });
+  const rel = (a, b) => M.nameRelation(a, b, ...[a, b].map((c) => ({ tokens: M.tokens(c.display), key: M.tokens(c.display).slice().sort().join(' ') })));
+  assert.equal(rel(card('Han Ashby'), card('Hannah Ashby')), 'similar', 'Han is short for Hannah');
+  assert.equal(rel(card('Chris Doyle'), card('Christopher Doyle')), 'similar');
+  assert.equal(rel(card('Mary Ann Smith'), card('Mary Jane Smith')), 'different', 'different middle names');
+  assert.equal(rel(card('Mary A Smith'), card('Mary Ann Smith')), 'similar', 'an initial agrees');
+  assert.equal(rel(card('Flat 1 Tenant'), card('Flat 2 Tenant')), 'different');
+});

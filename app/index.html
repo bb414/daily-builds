@@ -2295,6 +2295,17 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
   }
 
   function initialOf(a, b) { return a.length === 1 && b.charAt(0) === a; }
+  // Mary Ann and Mary Jane Smith, or Flat 1 and Flat 2: middle words that
+  // both cards have must agree (an initial, a nickname or a near spelling will do).
+  function middlesAgree(ma, mb) {
+    if (!ma.length || !mb.length) return true;
+    var short = ma.length <= mb.length ? ma : mb, long = short === ma ? mb : ma;
+    return short.every(function (x) {
+      return long.some(function (y) { return x === y || (!/\d/.test(x + y) && (initialOf(x, y) || initialOf(y, x) || sameFirstName(x, y) || jaroWinkler(x, y) >= 0.9)); });
+    });
+  }
+  // Han for Hannah, Chris for Christopher: three letters or more that start the longer name.
+  function shortFor(a, b) { return a.length >= 3 && b.length > a.length && b.indexOf(a) === 0; }
 
   function nameRelation(a, b, ia, ib) {
     if (a.kin || b.kin) return a.kin && b.kin ? (a.kin === b.kin ? 'same' : 'different') : 'relation';
@@ -2307,7 +2318,8 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     }
     var fa = ta[ta.length - 1], fb = tb[tb.length - 1], ga = ta[0], gb = tb[0];
     var famSame = fa === fb || initialOf(fa, fb) || initialOf(fb, fa) || jaroWinkler(fa, fb) >= 0.93;
-    var givSame = sameFirstName(ga, gb) || jaroWinkler(ga, gb) >= 0.9 || initialOf(ga, gb) || initialOf(gb, ga);
+    var givSame = sameFirstName(ga, gb) || jaroWinkler(ga, gb) >= 0.9 || initialOf(ga, gb) || initialOf(gb, ga) || shortFor(ga, gb) || shortFor(gb, ga);
+    if (!middlesAgree(ta.slice(1, -1), tb.slice(1, -1))) return 'different';
     if (famSame && givSame) return 'similar';
     if (jaroWinkler(ta.join(' '), tb.join(' ')) >= 0.95) return 'similar';
     return 'different';
@@ -3815,6 +3827,13 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     showView('check');
   }
 
+  // Where missing people are saved for: the chosen place, or an iPhone file when
+  // the chosen output is a calendar or a mailing list.
+  function contactDest() {
+    var d = M.DESTINATIONS.filter(function (x) { return x.id === S.dest; })[0];
+    return d && M.CONTACT_FORMATS[d.format] ? d : M.DESTINATIONS[0];
+  }
+
   function whoLabel() {
     if (S.who === 'all') return 'everyone on the board';
     if (S.who.indexOf('label:') === 0) return 'everyone labelled ' + S.who.slice(6);
@@ -3837,7 +3856,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       esc(S.check.names.join(', ')) + ' holds ' + plural(S.check.afterCount, 'contact') + '; ' + c.matched + ' of the ' + c.before + ' sent were found in it.</p></div>';
     if (c.missing.length) {
       html += '<h3>Missing</h3><ul class="checklist">' + c.missing.map(function (m) { return '<li><b>' + esc(m.display) + '</b> <span class="small num">' + esc(m.phones.concat(m.emails).join(', ')) + '</span></li>'; }).join('') + '</ul>' +
-        '<p><button class="key red" type="button" data-act="save-missing">Save just these ' + c.missing.length + ' for ' + esc(d.label) + '</button></p>';
+        '<p><button class="key red" type="button" data-act="save-missing">Save just these ' + c.missing.length + ' for ' + esc(contactDest().label) + '</button></p>';
     }
     if (c.changed.length) html += '<h3>Arrived without something</h3><ul class="checklist">' + c.changed.map(function (m) { return '<li><b>' + esc(m.display) + '</b>: ' + esc(m.lost.join(', ')) + '</li>'; }).join('') + '</ul>';
     if (c.extra.length) html += '<h3>There, but not sent from here</h3><p class="small">Already in the new place, or added since. Nothing to do unless they look wrong.</p><ul class="checklist cols">' + c.extra.slice(0, 200).map(function (m) { return '<li>' + esc(m.display) + '</li>'; }).join('') + (c.extra.length > 200 ? '<li>and ' + (c.extra.length - 200) + ' more</li>' : '') + '</ul>';
@@ -3977,7 +3996,8 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     else if (act === 'save-missing') {
       var ids = S.check.cmp.missing.map(function (m) { return m.id; });
       var miss = S.book.people.filter(function (p) { return ids.indexOf(p.id) >= 0; });
-      var o = M.exportPeople(miss, exportOpts()), dd = M.DESTINATIONS.filter(function (x) { return x.id === S.dest; })[0];
+      var dd = contactDest(), eo = exportOpts(); eo.dest = dd.id;
+      var o = M.exportPeople(miss, eo);
       if (o.files.length === 1) download(o.files[0].name.replace(/(\.[a-z0-9]+)$/, '-missing$1'), o.files[0].data, o.files[0].mime);
       else download(dd.file.replace(/\.[a-z0-9]+$/, '') + '-missing.zip', M.zipStore(o.files, new Date()), 'application/zip');
       toast('Saved the ' + plural(miss.length, 'missing contact') + ' for ' + esc(dd.label) + '. Import that file the same way.');
