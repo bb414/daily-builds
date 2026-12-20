@@ -1095,6 +1095,8 @@ def read_file(name, data, settings=None):
     nul = jslice(text, 0, 2000).count('\u0000')
     if nul > 20:
         return fail('this is not a text file this page can read')
+    if test(r'^\s*BEGIN:VCALENDAR', text, 'i') and not test(r'BEGIN:VCARD', text, 'i'):
+        return fail('this is a calendar (.ics), not an address book')
     if test(r'BEGIN:VCARD', text, 'i'):
         v = parse_vcards(text, name)
         res['what'] = v['what']

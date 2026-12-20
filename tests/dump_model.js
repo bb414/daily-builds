@@ -32,12 +32,12 @@ function dump(paths, country) {
     exports: {}
   };
   M.DESTINATIONS.forEach((d) => {
-    const ex = M.exportPeople(book.people, { dest: d.id });
+    const ex = M.exportPeople(book.people, { dest: d.id, stamp: '20261220T120000Z', reminder: 'before' });
     out.exports[d.id] = d.format === 'xlsx' ? M.sheetRows(book.people, { include: null }) : ex.files.map((f) => td.decode(f.data)).join('');
   });
   out.exports.changes = M.changesCsv(book.people);
   out.readBack = {};
-  M.DESTINATIONS.forEach((d) => {
+  M.DESTINATIONS.filter((d) => M.CONTACT_FORMATS[d.format]).forEach((d) => {
     const rb = M.readBack(M.exportPeople(book.people, { dest: d.id }).files, book.people.filter((p) => !p.omit), 'GB');
     out.readBack[d.id] = [rb.matched, rb.missing.map((m) => m.display), rb.changed.map((c) => [c.display, c.lost]), rb.extra.length];
   });

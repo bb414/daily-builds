@@ -2146,6 +2146,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (!text.trim()) return fail('the file holds no text');
     var nul = (text.slice(0, 2000).match(/\u0000/g) || []).length;
     if (nul > 20) return fail('this is not a text file this page can read');
+    if (/^\s*BEGIN:VCALENDAR/i.test(text) && !/BEGIN:VCARD/i.test(text)) return fail('this is a calendar (.ics), not an address book');
     if (/BEGIN:VCARD/i.test(text)) { var v = parseVCards(text, name); res.what = v.what; res.contacts = v.contacts; res.issues = res.issues.concat(v.issues); }
     else if (/^dn:/im.test(text) && /^objectclass:/im.test(text)) { var l = parseLdif(text, name); res.what = l.what; res.contacts = l.contacts; res.issues = res.issues.concat(l.issues); }
     else if (/^\s*<(!doctype html|html)/i.test(text.slice(0, 400))) return fail('this is a saved web page, not an export. Use the app\'s own Export button and bring in that file');
@@ -2790,14 +2791,55 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     { id: 'sheet', label: 'Spreadsheet', format: 'xlsx', file: 'contacts.xlsx' },
     { id: 'oldphone', label: 'Old phone or car', format: 'vcard', version: '2.1', noYear: 'skip', photos: false, file: 'contacts-for-old-phone.vcf' },
     { id: 'csv', label: 'Plain CSV', format: 'csv', file: 'contacts.csv' },
-    { id: 'vcard4', label: 'vCard 4.0', format: 'vcard', version: '4.0', noYear: 'dashes', photos: true, file: 'contacts.vcf' }
+    { id: 'vcard4', label: 'vCard 4.0', format: 'vcard', version: '4.0', noYear: 'dashes', photos: true, file: 'contacts.vcf' },
+    { id: 'mailing', label: 'Mailing list', format: 'mailing', file: 'mailing-list.csv' },
+    { id: 'birthdays', label: 'Birthday calendar', format: 'ics', file: 'birthdays.ics' }
   ];
+  var CONTACT_FORMATS = { vcard: 1, google: 1, outlook: 1, csv: 1, xlsx: 1 };
+
+  // A calendar of everyone's birthdays, once a year, for any calendar app.
+  // o.reminder: '' | 'day' (9am on the day) | 'before' (9am the day before);
+  // o.stamp: the DTSTAMP to write (now, unless given).
+  function icsEsc(s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+  function birthdaysIcs(people, o) {
+    var stamp = o.stamp || new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Putting you through//Birthdays//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Birthdays'];
+    var n = 0;
+    people.forEach(function (p) {
+      if (!p.bday) return;
+      var b = p.bday, y = b.y || 2000, leap = b.m === 2 && b.d === 29;
+      n++;
+      L.push('BEGIN:VEVENT', 'UID:birthday-' + crc32(utf8Encode(p.id + '|' + isoDate(b))).toString(16) + crc32(utf8Encode(p.display)).toString(16) + '@putting-you-through.invalid', 'DTSTAMP:' + stamp,
+        'DTSTART;VALUE=DATE:' + y + pad2(b.m) + pad2(b.d), 'RRULE:FREQ=YEARLY' + (leap ? ';BYMONTH=2;BYMONTHDAY=-1' : ''),
+        fold75('SUMMARY:' + icsEsc(p.display + "'s" + ' birthday')));
+      if (b.y) L.push('DESCRIPTION:Born ' + b.y);
+      L.push('TRANSP:TRANSPARENT');
+      if (o.reminder === 'day' || o.reminder === 'before') L.push('BEGIN:VALARM', 'ACTION:DISPLAY', fold75('DESCRIPTION:' + icsEsc(p.display + "'s" + ' birthday')), 'TRIGGER:' + (o.reminder === 'day' ? 'PT9H' : '-PT15H'), 'END:VALARM');
+      L.push('END:VEVENT');
+    });
+    L.push('END:VCALENDAR');
+    return { text: L.join('\r\n') + '\r\n', count: n };
+  }
+
+  // Names and emails only, the way newsletter and mail-merge tools import them.
+  function mailingCsv(people, o) {
+    var rows = [['Email Address', 'First Name', 'Last Name', 'Name', 'Labels']], n = 0;
+    people.forEach(function (p) {
+      var e = p.emails.filter(function (x) { return x.status !== 'invalid'; })[0];
+      if (!e) return;
+      var cats = p.cats.slice(); if (o.extraLabel) addUnique(cats, o.extraLabel);
+      rows.push([e.value, p.name.given || '', p.name.family || '', p.display, cats.join(', ')]); n++;
+    });
+    return { text: csvText(rows), count: n };
+  }
   var DEST = {}; DESTINATIONS.forEach(function (d) { DEST[d.id] = d; });
 
   function safeName(s) {
     var t = fold(s).replace(/[^a-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim();
     return t ? t.split(' ').map(capWord).join(' ').slice(0, 60) : 'Contact';
   }
+
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
   // Writes the people out for a destination. o: {dest, include, phoneStyle, home,
   // extraLabel, split: 'one'|'each'|number}. Returns {files: [{name, mime, data}], notes}.
@@ -2824,6 +2866,16 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       files.push({ name: base + '.csv', mime: 'text/csv', data: utf8Encode('\ufeff' + csvText(sheetRows(list, opts))) });
     } else if (d.format === 'xlsx') {
       files.push({ name: base + '.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: writeXlsx('Contacts', sheetRows(list, opts)) });
+    } else if (d.format === 'mailing') {
+      var ml = mailingCsv(list, opts);
+      if (ml.count < list.length) notes.push(plural(list.length - ml.count, 'person', 'people') + ' with no email');
+      files.push({ name: base + '.csv', mime: 'text/csv', data: utf8Encode('\ufeff' + ml.text) });
+      return { files: files, notes: notes, count: ml.count };
+    } else if (d.format === 'ics') {
+      var ics = birthdaysIcs(list, { reminder: o.reminder || '', stamp: o.stamp });
+      if (ics.count < list.length) notes.push(plural(list.length - ics.count, 'person', 'people') + ' with no birthday');
+      files.push({ name: base + '.ics', mime: 'text/calendar', data: utf8Encode(ics.text) });
+      return { files: files, notes: notes, count: ics.count };
     }
     return { files: files, notes: notes, count: list.length };
   }
@@ -2924,7 +2976,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     parseVCards: parseVCards, parseLdif: parseLdif, parseLines: parseLines, guessHeading: guessHeading, FIELDS: FIELDS, FIELD_LABEL: FIELD_LABEL,
     readFile: readFile, tidyContact: tidyContact, findDoubles: findDoubles, nameRelation: nameRelation, namesAgree: namesAgree, mergeCards: mergeCards, resolve: resolve,
     build: build, vcard: vcard, googleCsv: googleCsv, outlookCsv: outlookCsv, sheetRows: sheetRows, exportPeople: exportPeople,
-    DESTINATIONS: DESTINATIONS, changesCsv: changesCsv, compareBooks: compareBooks, peopleOf: peopleOf, readBack: readBack, templateCsv: templateCsv, safeName: safeName
+    DESTINATIONS: DESTINATIONS, CONTACT_FORMATS: CONTACT_FORMATS, birthdaysIcs: birthdaysIcs, mailingCsv: mailingCsv, changesCsv: changesCsv, compareBooks: compareBooks, peopleOf: peopleOf, readBack: readBack, templateCsv: templateCsv, safeName: safeName
   });
 
   root.PuttingYouThroughModel = M;
@@ -2947,7 +2999,9 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     sheet: ['Open it in Excel, Numbers, LibreOffice or Google Sheets.', 'Every cell is saved as text, so the 0s and + signs at the start of numbers stay put.'],
     oldphone: ['Copy the file to the phone, or send it over Bluetooth from a computer.', 'Most car kits copy contacts from your phone over Bluetooth, so put them on the phone first. This file is for the few that take a file of their own.', 'Photos are left out and accented letters are written the old way, which these devices read.'],
     csv: ['Opens in any spreadsheet or mail-merge tool.', 'Numbers are written with spaces (+44 7700 900461) so Excel keeps them as text.'],
-    vcard4: ['For apps that ask for vCard 4.0, such as Nextcloud and other CardDAV address books.']
+    vcard4: ['For apps that ask for vCard 4.0, such as Nextcloud and other CardDAV address books.'],
+    mailing: ['In your newsletter or mail-merge tool, import contacts from a CSV file and match Email Address, First Name and Last Name.', 'Only people who gave you their email belong on a mailing list: send to people who agreed to hear from you.'],
+    birthdays: ['Google Calendar: <b>Settings, Import and export</b>, choose the file and the calendar to add it to.', 'iPhone and Mac: open the file and choose the calendar.', 'Outlook: open the file, or import it from the calendar\'s menu.', 'Each birthday repeats every year; 29 February birthdays fall on 28 February in other years.']
   };
   var NOTE = {
     iphone: 'vCard 3.0 with photos, labels and birthdays the way iPhones write them.',
@@ -2957,14 +3011,16 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     sheet: 'An Excel workbook, one row a person, every cell as text.',
     oldphone: 'vCard 2.1, the version older phones and some car kits read. No photos.',
     csv: 'A plain CSV, one row a person, for any spreadsheet or mail merge.',
-    vcard4: 'vCard 4.0, the newest version, for apps that ask for it.'
+    vcard4: 'vCard 4.0, the newest version, for apps that ask for it.',
+    mailing: 'Names and emails only, for a newsletter or mail merge. People with no email are left out.',
+    birthdays: 'Every birthday as a yearly event, for Google, Apple or Outlook calendars.'
   };
 
   var S = {
     files: [], decisions: {}, choices: {}, edits: {}, nextId: 1, sample: false,
     view: 'doubles', callIndex: 0, ev: { q: '', filter: 'all', letter: '', open: '' }, focusFile: '',
     dest: 'iphone', who: 'all', include: { photos: true, notes: true, birthdays: true, addresses: true, work: true, nicknames: true, labels: true, websites: true },
-    phoneStyle: 'international', split: 'one', extraLabel: '', exported: null, book: null, queue: [], fresh: true
+    phoneStyle: 'international', split: 'one', extraLabel: '', reminder: 'before', exported: null, book: null, queue: [], fresh: true
   };
   var cardById = {}, personOfCard = {};
 
@@ -3595,7 +3651,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
 
   function exportOpts() {
     var split = S.split === 'one' || S.split === 'each' ? S.split : parseInt(S.split, 10);
-    return { dest: S.dest, include: S.include, phoneStyle: S.phoneStyle, home: (S.files[0] && S.files[0].country) || 'GB', extraLabel: S.extraLabel.trim(), split: split };
+    return { dest: S.dest, include: S.include, phoneStyle: S.phoneStyle, home: (S.files[0] && S.files[0].country) || 'GB', extraLabel: S.extraLabel.trim(), split: split, reminder: S.reminder };
   }
 
   function previewText(out) {
@@ -3624,16 +3680,18 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     }).join('');
     var inc = S.include;
     function lever(k, label) { return '<label class="lever"><input type="checkbox" data-act="inc" data-k="' + k + '"' + (inc[k] ? ' checked' : '') + '><span class="sw"></span>' + label + '</label>'; }
-    var isV = dest.format === 'vcard';
+    var isV = dest.format === 'vcard', isContacts = !!M.CONTACT_FORMATS[dest.format];
+    var sharing = !inc.notes && !inc.birthdays && !inc.addresses && !inc.photos && !inc.labels && !inc.websites;
+    var everything = Object.keys(inc).every(function (k) { return inc[k]; });
     var size = out.files.reduce(function (n, f) { return n + f.data.length; }, 0);
     var fileWord = out.files.length > 1 ? 'a zip of ' + out.files.length + ' files' : out.files[0] ? out.files[0].name : '';
     var through = '';
     if (S.exported) {
       var ex = S.exported;
-      through = '<div class="through enter" id="through"><h3><span class="lamp lit" aria-hidden="true"></span>You\'re through.</h3><p style="margin:0">Saved <b>' + esc(ex.name) + '</b> (' + bytesLabel(ex.size) + ') with ' + plural(ex.count, 'contact') + ' for ' + esc(ex.label) + '. Now:</p><ol>' +
+      through = '<div class="through enter" id="through"><h3><span class="lamp lit" aria-hidden="true"></span>You\'re through.</h3><p style="margin:0">Saved <b>' + esc(ex.name) + '</b> (' + bytesLabel(ex.size) + ') with ' + (ex.dest === 'birthdays' ? plural(ex.count, 'birthday') : ex.dest === 'mailing' ? plural(ex.count, 'email address', 'email addresses') : plural(ex.count, 'contact') + ' for ' + esc(ex.label)) + '. Now:</p><ol>' +
         (STEPS[ex.dest] || []).map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
         (ex.notes.length ? '<p class="small">' + esc(plural(ex.notes.length, 'detail')) + ' this format cannot hold were left out: ' + esc(ex.notes.slice(0, 3).join('; ')) + (ex.notes.length > 3 ? '\u2026' : '') + '</p>' : '') +
-        readBackHTML(ex) +
+        (M.CONTACT_FORMATS[(M.DESTINATIONS.filter(function (x) { return x.id === ex.dest; })[0] || {}).format] ? readBackHTML(ex) : '') +
         '<p class="small" style="margin-bottom:0">Once they are in, export them from the new place and <button class="linkish" type="button" data-act="tab" data-tab="check">check nobody went missing on the way</button>.</p></div>';
     }
     el.innerHTML = '<h2>Put through</h2><p class="lede">Choose where the contacts are going. The file is written the way that place reads it best.</p>' +
@@ -3641,14 +3699,19 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       '<div class="put"><div>' +
       '<p style="margin:0 0 16px;font-size:17px">' + esc(NOTE[dest.id]) + '</p>' +
       '<div class="who"><h3>Who goes</h3><div class="pick" role="group" aria-label="Who goes">' + whoBtns.map(function (b) { return '<button type="button" data-act="who" data-who="' + esc(b[0]) + '" aria-pressed="' + (S.who === b[0]) + '">' + esc(b[1]) + ' <span class="num">' + b[2] + '</span></button>'; }).join('') + '</div></div>' +
-      '<div class="opts"><details><summary>Small print</summary>' +
+      (isContacts ? '<div class="who"><h3>What goes with them</h3><div class="pick" role="group" aria-label="What goes with them">' +
+        '<button type="button" data-act="preset" data-p="all" aria-pressed="' + everything + '">Everything they hold</button>' +
+        '<button type="button" data-act="preset" data-p="share" aria-pressed="' + sharing + '">Names, numbers and emails only</button></div>' +
+        '<p class="small" style="margin:6px 0 0">Sending the list to someone else, such as a squad or a committee? The second keeps home addresses, birthdays, photos and your notes about people out of it.</p></div>' : '') +
+      (dest.format === 'ics' ? '<div class="who"><h3>Reminder</h3><div class="pick" role="group" aria-label="Reminder">' + [['', 'None'], ['day', '9am on the day'], ['before', '9am the day before']].map(function (r) { return '<button type="button" data-act="reminder" data-r="' + r[0] + '" aria-pressed="' + (S.reminder === r[0]) + '">' + r[1] + '</button>'; }).join('') + '</div></div>' : '') +
+      '<div class="opts"' + (isContacts ? '' : ' hidden') + '><details><summary>Small print</summary>' +
       '<div class="grid">' + lever('photos', 'Photos') + lever('notes', 'Notes') + lever('birthdays', 'Birthdays') + lever('addresses', 'Addresses') + lever('work', 'Work details') + lever('nicknames', 'Nicknames') + lever('labels', 'Labels') + lever('websites', 'Websites') + '</div>' +
       '<div class="row"><label>Numbers written as <select data-act="phone-style"><option value="international"' + (S.phoneStyle === 'international' ? ' selected' : '') + '>+44 7700 900461 (works anywhere)</option><option value="national"' + (S.phoneStyle === 'national' ? ' selected' : '') + '>07700 900461 (home country without +44)</option><option value="e164"' + (S.phoneStyle === 'e164' ? ' selected' : '') + '>+447700900461 (no spaces)</option></select></label></div>' +
       (isV ? '<div class="row"><label>Split into <select data-act="split"><option value="one"' + (S.split === 'one' ? ' selected' : '') + '>one file</option><option value="each"' + (S.split === 'each' ? ' selected' : '') + '>one file a person (a zip)</option><option value="100"' + (S.split === '100' ? ' selected' : '') + '>files of 100</option><option value="500"' + (S.split === '500' ? ' selected' : '') + '>files of 500</option></select></label></div>' : '') +
       '<div class="row"><label>Add a label to all of them <input type="text" data-act="extra-label" value="' + esc(S.extraLabel) + '" placeholder="for example Moved December 2026" size="24"></label></div>' +
       '<p class="small">A label makes this batch easy to find, or to delete in one go, in Google Contacts and Outlook.</p></details></div>' +
-      '<div class="go"><button class="key red" type="button" data-act="export"' + (people.length ? '' : ' disabled') + '>Put ' + plural(people.length, 'contact') + ' through to ' + esc(dest.label) + '</button>' +
-      '<div class="after">Saves ' + esc(fileWord) + ', ' + bytesLabel(size) + (out.notes.length ? '. ' + plural(out.notes.length, 'detail') + ' this format cannot hold will be left out.' : '.') + '</div></div>' + through +
+      '<div class="go"><button class="key red" type="button" data-act="export"' + (out.count ? '' : ' disabled') + '>' + goWords(dest, out.count) + '</button>' +
+      '<div class="after">Saves ' + esc(fileWord) + ', ' + bytesLabel(size) + (isContacts ? (out.notes.length ? '. ' + plural(out.notes.length, 'detail') + ' this format cannot hold will be left out.' : '.') : (out.notes.length ? '; ' + esc(out.notes.join(', ')) + ' are not in it.' : '.')) + '</div></div>' + through +
       '<div class="extras-row"><button class="key small ghost" type="button" data-act="changes">Record of what changed (CSV)</button><button class="key small ghost" type="button" data-act="print">Print a phone list</button><button class="key small ghost" type="button" data-act="save-board">Save the board to finish later</button></div>' +
       '</div><div><div class="preview-head"><span>The start of the file</span><span>' + esc(out.files[0] ? out.files[0].name : '') + '</span></div><pre class="preview" tabindex="0" aria-label="Preview of the file">' + esc(previewText(out)) + '</pre></div></div>';
   }
@@ -3671,7 +3734,9 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     sheet: 'Bring the spreadsheet back as it is now.',
     oldphone: 'Export the contacts from the phone as a .vcf file.',
     csv: 'Bring the CSV back as it is now.',
-    vcard4: 'Export the address book from the app as a .vcf file.'
+    vcard4: 'Export the address book from the app as a .vcf file.',
+    mailing: 'Export the list from the newsletter or mail-merge tool as a CSV file.',
+    birthdays: 'A calendar holds birthdays, not contacts: check the address book you imported the contacts into instead.'
   };
 
   function readCheck(list) {
@@ -3717,6 +3782,12 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     el.innerHTML = html;
   }
 
+  function goWords(dest, n) {
+    if (dest.format === 'ics') return 'Save ' + plural(n, 'birthday') + ' as a calendar';
+    if (dest.format === 'mailing') return 'Save ' + plural(n, 'email address', 'email addresses') + ' as a mailing list';
+    return 'Put ' + plural(n, 'contact') + ' through to ' + esc(dest.label);
+  }
+
   function download(name, data, mime) {
     var blob = new Blob([data], { type: mime || 'application/octet-stream' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -3734,7 +3805,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     else { name = dest.file.replace(/\.[a-z0-9]+$/, '') + '.zip'; data = M.zipStore(out.files.map(function (f) { return { name: f.name, data: f.data }; }), new Date()); mime = 'application/zip'; }
     download(name, data, mime);
     var rb = null;
-    try { rb = M.readBack(out.files, people, exportOpts().home); } catch (e) { rb = null; }
+    if (M.CONTACT_FORMATS[dest.format]) { try { rb = M.readBack(out.files, people, exportOpts().home); } catch (e) { rb = null; } }
     S.exported = { name: name, size: data.length, count: out.count, dest: dest.id, label: dest.label, notes: out.notes, readBack: rb };
     renderPut();
     var th = $('#through');
@@ -3891,6 +3962,12 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
       rebuild(); toast('Split ' + esc(p.display) + ' back into ' + p.cardIds.length + '.', b6);
     }
     else if (act === 'who') { S.who = t.getAttribute('data-who'); S.exported = null; renderPut(); }
+    else if (act === 'preset') {
+      var all = t.getAttribute('data-p') === 'all';
+      Object.keys(S.include).forEach(function (k) { S.include[k] = all || k === 'nicknames' || k === 'work'; });
+      S.exported = null; store('include', S.include); renderPut();
+    }
+    else if (act === 'reminder') { S.reminder = t.getAttribute('data-r'); S.exported = null; renderPut(); }
     else if (act === 'export') doExport();
     else if (act === 'changes') download('what-changed.csv', M.utf8Encode(M.changesCsv(S.book.people)), 'text/csv');
     else if (act === 'print') printList();

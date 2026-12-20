@@ -2,12 +2,14 @@
 spreadsheet rows (as CSV or .xlsx), the record of changes and the blank
 template."""
 
+import datetime
+
 from .dates import iso_date, pad2
 from .jsc import sub, test, trim
 from .names import cap_word, display_name, fold
 from .phones import format_phone
 from .readers import add_unique
-from .textio import csv_text, qp_encode, utf8_encode, write_xlsx
+from .textio import crc32, csv_text, qp_encode, utf8_encode, write_xlsx
 
 
 def esc_v(s):
@@ -390,8 +392,68 @@ DESTINATIONS = [
     {'id': 'oldphone', 'label': 'Old phone or car', 'format': 'vcard', 'version': '2.1', 'noYear': 'skip', 'photos': False, 'file': 'contacts-for-old-phone.vcf'},
     {'id': 'csv', 'label': 'Plain CSV', 'format': 'csv', 'file': 'contacts.csv'},
     {'id': 'vcard4', 'label': 'vCard 4.0', 'format': 'vcard', 'version': '4.0', 'noYear': 'dashes', 'photos': True, 'file': 'contacts.vcf'},
+    {'id': 'mailing', 'label': 'Mailing list', 'format': 'mailing', 'file': 'mailing-list.csv'},
+    {'id': 'birthdays', 'label': 'Birthday calendar', 'format': 'ics', 'file': 'birthdays.ics'},
 ]
 DEST = {d['id']: d for d in DESTINATIONS}
+CONTACT_FORMATS = {'vcard', 'google', 'outlook', 'csv', 'xlsx'}
+
+
+def _plural(n, one, many=None):
+    return '%d %s' % (n, one if n == 1 else (many or one + 's'))
+
+
+def ics_esc(s):
+    return str(s).replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\r\n', '\\n').replace('\n', '\\n')
+
+
+def _possessive(name):
+    return name + "'s birthday"
+
+
+def birthdays_ics(people, o):
+    """A calendar of everyone's birthdays, once a year, for any calendar app.
+    o: {reminder: '' | 'day' (9am on the day) | 'before' (9am the day before),
+    stamp: the DTSTAMP to write (now, unless given)}."""
+    stamp = o.get('stamp') or datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Putting you through//Birthdays//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Birthdays']
+    n = 0
+    for p in people:
+        b = p.get('bday')
+        if not b:
+            continue
+        y = b['y'] or 2000
+        leap = b['m'] == 2 and b['d'] == 29
+        n += 1
+        uid = '%x%x' % (crc32(utf8_encode(p['id'] + '|' + iso_date(b))), crc32(utf8_encode(p['display'])))
+        lines += ['BEGIN:VEVENT', 'UID:birthday-' + uid + '@putting-you-through.invalid', 'DTSTAMP:' + stamp,
+                  'DTSTART;VALUE=DATE:' + str(y) + pad2(b['m']) + pad2(b['d']), 'RRULE:FREQ=YEARLY' + (';BYMONTH=2;BYMONTHDAY=-1' if leap else ''),
+                  fold75('SUMMARY:' + ics_esc(_possessive(p['display'])))]
+        if b['y']:
+            lines.append('DESCRIPTION:Born ' + str(b['y']))
+        lines.append('TRANSP:TRANSPARENT')
+        if o.get('reminder') in ('day', 'before'):
+            lines += ['BEGIN:VALARM', 'ACTION:DISPLAY', fold75('DESCRIPTION:' + ics_esc(_possessive(p['display']))),
+                      'TRIGGER:' + ('PT9H' if o['reminder'] == 'day' else '-PT15H'), 'END:VALARM']
+        lines.append('END:VEVENT')
+    lines.append('END:VCALENDAR')
+    return {'text': '\r\n'.join(lines) + '\r\n', 'count': n}
+
+
+def mailing_csv(people, o):
+    """Names and emails only, the way newsletter and mail-merge tools import them."""
+    rows = [['Email Address', 'First Name', 'Last Name', 'Name', 'Labels']]
+    n = 0
+    for p in people:
+        e = next((x for x in p['emails'] if x['status'] != 'invalid'), None)
+        if not e:
+            continue
+        cats = list(p['cats'])
+        if o.get('extraLabel'):
+            add_unique(cats, o['extraLabel'])
+        rows.append([e['value'], p['name'].get('given') or '', p['name'].get('family') or '', p['display'], ', '.join(cats)])
+        n += 1
+    return {'text': csv_text(rows), 'count': n}
 
 
 def safe_name(s):
@@ -448,6 +510,18 @@ def export_people(people, o):
     elif d['format'] == 'xlsx':
         files.append({'name': base + '.xlsx', 'mime': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                       'data': write_xlsx('Contacts', sheet_rows(lst, opts))})
+    elif d['format'] == 'mailing':
+        ml = mailing_csv(lst, opts)
+        if ml['count'] < len(lst):
+            notes.append(_plural(len(lst) - ml['count'], 'person', 'people') + ' with no email')
+        files.append({'name': base + '.csv', 'mime': 'text/csv', 'data': utf8_encode('\ufeff' + ml['text'])})
+        return {'files': files, 'notes': notes, 'count': ml['count']}
+    elif d['format'] == 'ics':
+        ics = birthdays_ics(lst, {'reminder': o.get('reminder') or '', 'stamp': o.get('stamp')})
+        if ics['count'] < len(lst):
+            notes.append(_plural(len(lst) - ics['count'], 'person', 'people') + ' with no birthday')
+        files.append({'name': base + '.ics', 'mime': 'text/calendar', 'data': utf8_encode(ics['text'])})
+        return {'files': files, 'notes': notes, 'count': ics['count']}
     return {'files': files, 'notes': notes, 'count': len(lst)}
 
 

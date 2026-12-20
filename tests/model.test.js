@@ -193,7 +193,7 @@ test('decisions, choices and edits change the people', () => {
 
 test('every destination reads back with nobody lost', () => {
   const { book } = sampleBook();
-  M.DESTINATIONS.forEach((d) => {
+  M.DESTINATIONS.filter((d) => M.CONTACT_FORMATS[d.format]).forEach((d) => {
     const ex = M.exportPeople(book.people, { dest: d.id });
     assert.equal(ex.files.length, 1, d.id);
     const back = bookOf(ex.files[0].name, ex.files[0].data);
@@ -294,4 +294,25 @@ test('LibreOffice sheets, LinkedIn connections and iCloud groups', () => {
   assert.equal(ic.contacts.length, 2);
   assert.deepEqual(ic.contacts[1].cats, ['Committee 2026', 'Socials'], 'groups become labels and myContacts is dropped');
   assert.match(ic.issues[0].msg, /contact groups became labels/);
+});
+
+test('birthday calendar and mailing list', () => {
+  const { book } = sampleBook();
+  const ics = M.exportPeople(book.people, { dest: 'birthdays', reminder: 'day', stamp: '20261220T120000Z' });
+  const text = td.decode(ics.files[0].data);
+  assert.equal(ics.count, (text.match(/BEGIN:VEVENT/g) || []).length);
+  assert.match(text, /SUMMARY:Robert Hartley's birthday\r\n/);
+  assert.match(text, /DTSTART;VALUE=DATE:19660412\r\nRRULE:FREQ=YEARLY\r\n/);
+  assert.match(text, /TRIGGER:PT9H/);
+  assert.match(M.readFile('birthdays.ics', ics.files[0].data).issues[0].msg, /calendar/);
+  const leap = { id: 'x', display: 'Leap Lass', name: {}, bday: { y: null, m: 2, d: 29 } };
+  const lt = M.birthdaysIcs([leap], { stamp: '20261220T120000Z' }).text;
+  assert.match(lt, /DTSTART;VALUE=DATE:20000229\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1/);
+  assert.match(lt, /SUMMARY:Leap Lass's birthday/);
+  assert.match(M.birthdaysIcs([{ id: 'y', display: 'James', name: {}, bday: { y: 1990, m: 1, d: 2 } }], {}).text, /SUMMARY:James's birthday/);
+  const ml = M.exportPeople(book.people, { dest: 'mailing' });
+  const mt = new TextDecoder('utf-8', { ignoreBOM: true }).decode(ml.files[0].data);
+  assert.ok(mt.startsWith('\ufeffEmail Address,First Name,Last Name,Name,Labels\r\n'));
+  assert.equal(ml.count, book.people.filter((p) => p.emails.some((e) => e.status !== 'invalid')).length);
+  assert.match(ml.notes[0], /with no email/);
 });

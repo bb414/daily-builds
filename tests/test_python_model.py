@@ -591,7 +591,7 @@ class TestWholeBook(unittest.TestCase):
 
     def test_every_destination_round_trips(self):
         want = self.key(self.book['people'])
-        for d in P.DESTINATIONS:
+        for d in [x for x in P.DESTINATIONS if x['format'] in P.CONTACT_FORMATS]:
             with self.subTest(dest=d['id']):
                 ex = P.export_people(self.book['people'], {'dest': d['id']})
                 f = ex['files'][0]

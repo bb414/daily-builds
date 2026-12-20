@@ -20,7 +20,7 @@ from .readers import (FIELD_LABEL, FIELDS, blank_contact, guess_heading, guess_m
 from .textio import (ModelError, b64_decode, b64_encode, crc32, csv_text, decode_single_byte, decode_text, inflate_raw, parse_csv,
                      qp_decode_bytes, qp_encode, read_xlsx, sniff_delimiter, to_bytes, unzip, utf8_decode, utf8_encode, write_xlsx,
                      zip_store)
-from .writers import (DESTINATIONS, changes_csv, export_people, google_csv, outlook_csv, safe_name, sheet_rows, template_csv, vcard)
+from .writers import (CONTACT_FORMATS, DESTINATIONS, birthdays_ics, changes_csv, mailing_csv, export_people, google_csv, outlook_csv, safe_name, sheet_rows, template_csv, vcard)
 
 __all__ = [
     'apply_edits', 'build', 'compare_books', 'copy_card', 'evaluate_pair', 'find_doubles', 'merge_cards', 'name_info', 'name_relation',
@@ -29,6 +29,6 @@ __all__ = [
     'BY_ID', 'COUNTRIES', 'PHONE_WHY', 'format_phone', 'parse_phone', 'split_phones', 'FIELD_LABEL', 'FIELDS', 'blank_contact',
     'guess_heading', 'guess_mapping', 'parse_ldif', 'parse_lines', 'parse_vcards', 'read_file', 'read_table', 'ModelError', 'b64_decode',
     'b64_encode', 'crc32', 'csv_text', 'decode_single_byte', 'decode_text', 'inflate_raw', 'parse_csv', 'qp_decode_bytes', 'qp_encode',
-    'read_xlsx', 'sniff_delimiter', 'to_bytes', 'unzip', 'utf8_decode', 'utf8_encode', 'write_xlsx', 'zip_store', 'DESTINATIONS',
+    'read_xlsx', 'sniff_delimiter', 'to_bytes', 'unzip', 'utf8_decode', 'utf8_encode', 'write_xlsx', 'zip_store', 'CONTACT_FORMATS', 'DESTINATIONS', 'birthdays_ics', 'mailing_csv',
     'changes_csv', 'export_people', 'google_csv', 'outlook_csv', 'safe_name', 'sheet_rows', 'template_csv', 'vcard',
 ]
