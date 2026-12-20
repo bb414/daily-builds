@@ -528,6 +528,11 @@ g_pool = rng.sample(people, 70)
 for p in g_pool:
     g_rows.append(google_row(p, labels=rng.choice(["* myContacts", "* myContacts", "* myContacts ::: Uni",
                                                    "* myContacts ::: Rugby", "* myContacts ::: Work"])))
+# One address typed in a hurry: example.com spelt exmaple.com.
+for r in g_rows[10:]:
+    if r["E-mail 1 - Value"].endswith("@example.com"):
+        r["E-mail 1 - Value"] = r["E-mail 1 - Value"].replace("@example.com", "@exmaple.com")
+        break
 rng.shuffle(g_rows)
 
 # ------------------------------------------------ writing

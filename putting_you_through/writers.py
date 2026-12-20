@@ -94,7 +94,7 @@ def vcard(p, o):
         L.append('X-ABShowAs:COMPANY')
     first_pref = True
     for ph in p['phones']:
-        if not inc.get('work') and ph['type'] == 'work':
+        if (not inc.get('work') and ph['type'] == 'work') or ph.get('status') == 'lost':
             continue
         val = phone_out(ph, o)
         t = ph['type'] or 'other'
@@ -201,6 +201,10 @@ def type_word(t):
     return _TYPE_WORDS.get(t) or 'Other'
 
 
+def _usable(p):
+    return [ph for ph in p['phones'] if ph.get('status') != 'lost']
+
+
 def google_csv(people, o):
     inc = o.get('include') or DEFAULT_INCLUDE
     max_p = 1
@@ -208,7 +212,7 @@ def google_csv(people, o):
     max_a = 0
     max_u = 0
     for p in people:
-        max_p = max(max_p, len(p['phones']))
+        max_p = max(max_p, len(_usable(p)))
         max_e = max(max_e, len(p['emails']))
         if inc.get('addresses'):
             max_a = max(max_a, len(p['addrs']))
@@ -241,8 +245,9 @@ def google_csv(people, o):
         for i in range(max_e):
             e = p['emails'][i] if i < len(p['emails']) else None
             row += [('Work' if e['type'] == 'work' else 'Home' if e['type'] == 'home' else 'Other') if e else '', e['value'] if e else '']
+        phs = _usable(p)
         for i in range(max_p):
-            ph = p['phones'][i] if i < len(p['phones']) else None
+            ph = phs[i] if i < len(phs) else None
             row += [(ph['label'] or ('Work Fax' if ph['type'] == 'fax' else type_word(ph['type']))) if ph else '', phone_out(ph, o) if ph else '']
         for i in range(max_a):
             a = p['addrs'][i] if i < len(p['addrs']) else None
@@ -293,7 +298,7 @@ def outlook_csv(people, o):
             else:
                 extra.append('Email: ' + e['value'])
         for ph in p['phones']:
-            if not inc.get('work') and ph['type'] == 'work':
+            if (not inc.get('work') and ph['type'] == 'work') or ph.get('status') == 'lost':
                 continue
             val = phone_out(ph, o)
             lst = _SLOTS.get(ph['type']) or _SLOTS['other']
@@ -356,7 +361,7 @@ def sheet_rows(people, o):
         first = {}
         others = []
         for ph in p['phones']:
-            if not inc.get('work') and ph['type'] == 'work':
+            if (not inc.get('work') and ph['type'] == 'work') or ph.get('status') == 'lost':
                 continue
             slot = 'Mobile' if ph['type'] == 'mobile' else 'Home phone' if ph['type'] == 'home' else 'Work phone' if ph['type'] == 'work' else ''
             val = phone_out(ph, o)

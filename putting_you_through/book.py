@@ -616,6 +616,14 @@ def apply_edits(p, e):
                 em['status'] = r['status']
                 em['suggestion'] = ''
                 p['problems'] = [q for q in p['problems'] if q.get('value') != em['raw']]
+        seen = set()
+        kept = []
+        for em in p['emails']:
+            k = em['key'] or 'raw:' + em['value'].lower()
+            if k not in seen:
+                seen.add(k)
+                kept.append(em)
+        p['emails'] = kept
 
 
 def summary(files, cards, doubles, people):
@@ -763,3 +771,61 @@ def read_back(files, sent, home='GB'):
     they were meant to hold, so a save is proved rather than assumed."""
     results = [read_file(f['name'], f['data'], {}) for f in files]
     return compare_books(sent, people_of(results, home))
+
+
+# ---------------------------------------------------------- before saving
+
+def _plural(n, one, many=None):
+    return '%d %s' % (n, one if n == 1 else (many or one + 's'))
+
+
+def some_names(lst):
+    n = [p['display'] for p in lst[:3]]
+    return ', '.join(n) + (' and ' + str(len(lst) - 3) + ' more' if len(lst) > 3 else '')
+
+
+def preflight(people, o):
+    """What is worth knowing before a file is saved for a destination, so a
+    mistake is caught here rather than on the new phone. Each item may carry
+    the people (ids) or email fixes a one-click remedy needs."""
+    from .writers import CONTACT_FORMATS, DEST
+    d = DEST.get(o.get('dest')) or DEST['iphone']
+    lst = [p for p in people if not p['omit']]
+    out = []
+    contacts = d['format'] in CONTACT_FORMATS
+    lost = [p for p in lst if any(ph['status'] == 'lost' for ph in p['phones'])]
+    if lost and d['format'] not in ('ics', 'mailing'):
+        many = len(lost) > 1
+        out.append({'id': 'lost', 'level': 'warn', 'ids': [p['id'] for p in lost],
+                    'msg': 'Excel rounded ' + _plural(len(lost), 'number') + ' and the last digits are gone (' + some_names(lost) + '). '
+                    + ('They are' if many else 'It is') + ' left out of the file; add ' + ('them' if many else 'it') + ' by hand afterwards.'})
+    typos = []
+    for p in lst:
+        for e in p['emails']:
+            if e['status'] == 'typo':
+                typos.append({'person': p['id'], 'old': e['value'], 'fix': e['suggestion']})
+    if typos and d['format'] != 'ics':
+        out.append({'id': 'typos', 'level': 'warn', 'fixes': typos,
+                    'msg': _plural(len(typos), 'email looks', 'emails look') + ' mistyped, such as ' + typos[0]['old'] + ' for ' + typos[0]['fix'] + '.'})
+    bad = [p for p in lst if any(e['status'] == 'invalid' for e in p['emails'])]
+    if bad and d['format'] != 'ics':
+        out.append({'id': 'badmail', 'level': 'warn', 'ids': [p['id'] for p in bad],
+                    'msg': _plural(len(bad), 'person has', 'people have') + ' an email that is not whole (' + some_names(bad) + ').'
+                    + (' Those are left off the list.' if d['format'] == 'mailing' else '')})
+    if contacts:
+        bare = [p for p in lst if not any(ph['status'] != 'lost' for ph in p['phones']) and not any(e['status'] != 'invalid' for e in p['emails'])]
+        if bare:
+            out.append({'id': 'bare', 'level': 'info', 'ids': [p['id'] for p in bare],
+                        'msg': _plural(len(bare), 'person has', 'people have') + ' no number or email (' + some_names(bare) + '), so '
+                        + ('they go' if len(bare) > 1 else 'it goes') + ' through as a name only.'})
+        no_name = [p for p in lst if p['noName']]
+        if no_name:
+            out.append({'id': 'noname', 'level': 'info', 'ids': [p['id'] for p in no_name],
+                        'msg': _plural(len(no_name), 'contact has', 'contacts have') + ' a number but no name, so '
+                        + ('they show' if len(no_name) > 1 else 'it shows') + ' as the number on the phone.'})
+        odd = [p for p in lst if any(ph['status'] == 'invalid' for ph in p['phones'])]
+        if odd:
+            out.append({'id': 'invalid', 'level': 'info', 'ids': [p['id'] for p in odd],
+                        'msg': _plural(len(odd), 'number does', 'numbers do') + ' not look right and ' + ('go' if len(odd) > 1 else 'goes')
+                        + ' through as written (' + some_names(odd) + ').'})
+    return out

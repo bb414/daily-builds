@@ -582,12 +582,13 @@ class TestWholeBook(unittest.TestCase):
         cls.book = P.build(files)
 
     def key(self, people):
-        return sorted((p['display'], tuple(sorted(x['e164'] for x in p['phones'])), tuple(sorted(e['value'] for e in p['emails'])),
+        # Numbers Excel ruined are left out of every file on purpose.
+        return sorted((p['display'], tuple(sorted(x['e164'] for x in p['phones'] if x['status'] != 'lost')), tuple(sorted(e['value'] for e in p['emails'])),
                        P.iso_date(p['bday'])) for p in people)
 
     def test_summary(self):
         self.assertEqual(self.book['summary'], {'files': 4, 'cards': 288, 'people': 168, 'merged': 90, 'folded': 120, 'toCheck': 7, 'numbersFixed': 277,
-                                                'numbersRepaired': 63, 'numbersLost': 1, 'nameFixes': 10, 'problems': 4})
+                                                'numbersRepaired': 63, 'numbersLost': 1, 'nameFixes': 10, 'problems': 5})
 
     def test_every_destination_round_trips(self):
         want = self.key(self.book['people'])

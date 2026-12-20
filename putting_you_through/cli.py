@@ -21,7 +21,7 @@ import os
 import sys
 import time
 
-from .book import build, compare_books, read_back
+from .book import build, compare_books, preflight, read_back
 from .jsc import parse_int, test
 from .phonedb import BackupError, read_backup
 from .phones import COUNTRIES, BY_ID, parse_phone, split_phones
@@ -283,6 +283,15 @@ def write_export(out, dest_id, default_dir, out_path, force, say, when=None, sen
     return target
 
 
+def say_preflight(people, dest_id, say):
+    """The app's 'Before you save' checks, as lines of text."""
+    items = preflight(people, {'dest': dest_id})
+    if items:
+        say('Before you import:')
+        for it in items:
+            say('  %s %s' % ('!' if it['level'] == 'warn' else '-', it['msg']))
+
+
 def say_read_back(rb, target, say):
     """Says what reading the saved file back found, as the app does."""
     name = os.path.basename(target)
@@ -317,6 +326,7 @@ def cmd_convert(args, say):
     _book_summary(book, say)
     opts = {'dest': args.to, 'include': _include(args), 'phoneStyle': args.phones, 'home': files[0]['country'] or 'GB', 'reminder': _reminder(args),
             'extraLabel': (args.label or '').strip(), 'split': args.split}
+    say_preflight(book['people'], args.to, say)
     out = export_people(book['people'], opts)
     write_export(out, args.to, os.getcwd(), args.out, args.force, say, sent=[p for p in book['people'] if not p['omit']], home=opts['home'])
     return 0

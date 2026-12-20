@@ -36,6 +36,8 @@ function dump(paths, country) {
     out.exports[d.id] = d.format === 'xlsx' ? M.sheetRows(book.people, { include: null }) : ex.files.map((f) => td.decode(f.data)).join('');
   });
   out.exports.changes = M.changesCsv(book.people);
+  out.preflight = {};
+  M.DESTINATIONS.forEach((d) => { out.preflight[d.id] = M.preflight(book.people, { dest: d.id }); });
   out.readBack = {};
   M.DESTINATIONS.filter((d) => M.CONTACT_FORMATS[d.format]).forEach((d) => {
     const rb = M.readBack(M.exportPeople(book.people, { dest: d.id }).files, book.people.filter((p) => !p.omit), 'GB');

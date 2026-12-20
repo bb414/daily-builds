@@ -316,3 +316,18 @@ test('birthday calendar and mailing list', () => {
   assert.equal(ml.count, book.people.filter((p) => p.emails.some((e) => e.status !== 'invalid')).length);
   assert.match(ml.notes[0], /with no email/);
 });
+
+test('before saving: the checks and what they carry', () => {
+  const { book } = sampleBook();
+  const pf = M.preflight(book.people, { dest: 'iphone' });
+  assert.deepEqual(pf.map((x) => x.id), ['lost', 'typos', 'noname']);
+  assert.equal(pf[1].fixes[0].fix, 'orla.palmer@example.com');
+  const orla = book.people.find((p) => p.display === 'Orla Palmer');
+  const fixed = M.build(sampleBook().files, { edits: { [orla.id]: { emailFix: { 'orla.palmer@exmaple.com': 'orla.palmer@example.com' } } } });
+  assert.deepEqual(M.preflight(fixed.people, { dest: 'iphone' }).map((x) => x.id), ['lost', 'noname']);
+  const o2 = fixed.people.find((p) => p.display === 'Orla Palmer');
+  assert.equal(o2.emails.filter((e) => e.value === 'orla.palmer@example.com').length, 1, 'no doubled email after the fix');
+  assert.deepEqual(M.preflight(book.people, { dest: 'birthdays' }), []);
+  const dan = book.people.find((p) => p.display === 'Daniel Ashworth');
+  assert.ok(!/7\.7009E/.test(M.vcard(dan, { version: '3.0' }).text), 'a ruined number is not written out');
+});

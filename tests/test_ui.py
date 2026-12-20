@@ -108,6 +108,20 @@ class PageTest(unittest.TestCase):
             self.assertEqual(f.read().decode('utf-8').count('BEGIN:VCARD'), 2)
         self.assertEqual(self.errors, [])
 
+    def test_before_you_save_fixes_in_one_click(self):
+        page = self.open()
+        page.click('#tab-put')
+        before = page.inner_text('.before')
+        self.assertIn('7 doubles are still waiting', before)
+        self.assertIn('exmaple.com', before)
+        self.assertIn('Daniel Ashworth', before)
+        page.click('[data-act="fix-all-emails"]')
+        self.assertNotIn('exmaple.com', page.inner_text('.before'))
+        page.click('[data-act="see-check"]')
+        self.assertFalse(page.is_hidden('#view-everyone'))
+        self.assertIn('Daniel Ashworth', page.inner_text('#ev-list'))
+        self.assertEqual(self.errors, [])
+
     def test_own_files_replace_the_sample(self):
         page = self.open()
         page.set_input_files('#file-input', [os.path.join(ROOT, 'samples', 'awkward', 'committee-pasted.txt'),
