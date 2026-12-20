@@ -613,8 +613,11 @@ def make_awkward():
     # Google Takeout puts the contacts inside a zip, inside folders.
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("Takeout/archive_browser.html", "<html><body>Takeout</body></html>")
-        z.writestr("Takeout/Contacts/My Contacts/My Contacts.vcf", "\r\n".join(phone_cards[4:9]) + "\r\n")
+        for name, data in (("Takeout/archive_browser.html", "<html><body>Takeout</body></html>"),
+                           ("Takeout/Contacts/My Contacts/My Contacts.vcf", "\r\n".join(phone_cards[4:9]) + "\r\n")):
+            info = zipfile.ZipInfo(name, date_time=(2026, 9, 1, 19, 30, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
     write(os.path.join(AWK, "takeout.zip"), buf.getvalue())
 
     # A picture saved with a contacts name, as happens with email attachments.
@@ -638,6 +641,67 @@ def make_awkward():
 
     # Empty.
     write(os.path.join(AWK, "empty.csv"), b"")
+
+    # LinkedIn's connections export starts with a note above the headings, and
+    # most people's emails are hidden.
+    linked = ('Notes:\r\n"When exporting your connection data, you may notice that some of the email addresses are missing. '
+              'You will only see email addresses for connections who have allowed their connections to see or download it."\r\n\r\n'
+              'First Name,Last Name,URL,Email Address,Company,Position,Connected On\r\n'
+              'Priya,Sharma,https://www.example.com/in/priya-sharma,,Tidewater Analytics,Graduate Analyst,03 Nov 2026\r\n'
+              'Kemi,Adeyemi,https://www.example.com/in/kemi-adeyemi,kemi.adeyemi@example.org,"Wexley & Hale","Associate, Strategy",12 Oct 2026\r\n'
+              'Tomasz,Nowak,https://www.example.com/in/tomasz-nowak,,Brackenford Council,Policy Officer,28 Sep 2026\r\n')
+    write(os.path.join(AWK, "linkedin-connections.csv"), linked.encode("utf-8"))
+
+    # Contacts copied out of a Mac or iCloud with their groups, which arrive as
+    # extra cards listing their members.
+    icloud = "\r\n".join([
+        "BEGIN:VCARD", "VERSION:3.0", "N:Ward;Callum;;;", "FN:Callum Ward", "UID:3F2A1C00-1111-4A4A-9C9C-000000000001",
+        "TEL;type=CELL:07700 900342", "END:VCARD",
+        "BEGIN:VCARD", "VERSION:3.0", "N:Hunt;Freya;;;", "FN:Freya Hunt", "UID:3F2A1C00-1111-4A4A-9C9C-000000000002",
+        "TEL;type=CELL:07700 900343", "CATEGORIES:myContacts", "END:VCARD",
+        "BEGIN:VCARD", "VERSION:3.0", "N:Committee 2026;;;;", "FN:Committee 2026", "X-ADDRESSBOOKSERVER-KIND:group",
+        "X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:3F2A1C00-1111-4A4A-9C9C-000000000001",
+        "X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:3F2A1C00-1111-4A4A-9C9C-000000000002", "END:VCARD",
+        "BEGIN:VCARD", "VERSION:3.0", "N:Socials;;;;", "FN:Socials", "X-ADDRESSBOOKSERVER-KIND:group",
+        "X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:3f2a1c00-1111-4a4a-9c9c-000000000002", "END:VCARD", ""])
+    write(os.path.join(AWK, "icloud-with-groups.vcf"), icloud.encode("utf-8"))
+
+    # A LibreOffice sheet: repeated cells and rows, a number that lost its 0,
+    # a date cell and spaces kept as text:s.
+    def cell(v, kind="string"):
+        if kind == "float":
+            return '<table:table-cell office:value-type="float" office:value="%s"><text:p>%s</text:p></table:table-cell>' % (v, v)
+        if kind == "date":
+            return '<table:table-cell office:value-type="date" office:date-value="%s"><text:p>%s</text:p></table:table-cell>' % (v, v)
+        if kind == "empty":
+            return '<table:table-cell table:number-columns-repeated="%d"/>' % v
+        return '<table:table-cell office:value-type="string"><text:p>%s</text:p></table:table-cell>' % v
+    rows = [
+        [cell("Society committee 2026/27")],
+        [cell(1, "empty")],
+        [cell("Role"), cell("Name"), cell("Mobile"), cell("Email"), cell("Birthday")],
+        [cell("President"), cell("Kemi Adeyemi"), cell("7700900341", "float"), cell("kemi.adeyemi@example.org"), cell("2004-05-14", "date")],
+        [cell("Treasurer"), cell("Callum<text:s/>Ward"), cell("07700 900342"), cell("callum.ward@example.org"), cell(1, "empty")],
+        [cell("Welfare"), cell("Yusuf Ahmed"), cell("+44<text:s text:c=\"2\"/>7700 900344"), cell(2, "empty")],
+    ]
+    body = "".join("<table:table-row>%s%s</table:table-row>" % ("".join(r), '<table:table-cell table:number-columns-repeated="1019"/>') for r in rows)
+    body += '<table:table-row table:number-rows-repeated="1048570"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>'
+    content = ('<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+               'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">'
+               '<office:body><office:spreadsheet><table:table table:name="Committee">%s</table:table></office:spreadsheet></office:body></office:document-content>' % body)
+    manifest = ('<?xml version="1.0" encoding="UTF-8"?>\n<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
+                '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>'
+                '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        info = zipfile.ZipInfo("mimetype", date_time=(2026, 9, 1, 19, 30, 0))
+        info.compress_type = zipfile.ZIP_STORED
+        z.writestr(info, "application/vnd.oasis.opendocument.spreadsheet")
+        for name, data in (("content.xml", content), ("META-INF/manifest.xml", manifest)):
+            info = zipfile.ZipInfo(name, date_time=(2026, 9, 1, 19, 30, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+    write(os.path.join(AWK, "libreoffice-committee.ods"), buf.getvalue())
 
 
 if __name__ == "__main__":

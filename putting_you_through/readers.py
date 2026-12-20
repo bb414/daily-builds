@@ -209,7 +209,7 @@ def read_photo(p, c, issues, where):
     c['photo'] = {'mime': mime, 'b64': textio.b64_encode(data), 'size': len(data)}
 
 
-SKIP_PROPS = ' VERSION BEGIN END X-ABLABEL X-ABADR PRODID REV UID LABEL SORT-STRING X-ABUID SOURCE NAME MAILER CLASS X-ABSHOWAS X-IMAGETYPE X-IMAGEHASH X-SHAREDPHOTODISPLAYPREF X-ACCOUNT '
+SKIP_PROPS = ' VERSION BEGIN END X-ABLABEL X-ABADR PRODID REV LABEL SORT-STRING X-ABUID SOURCE NAME MAILER CLASS X-ABSHOWAS X-IMAGETYPE X-IMAGEHASH X-SHAREDPHOTODISPLAYPREF X-ACCOUNT '
 
 
 def parse_vcards(text, file_name):
@@ -278,6 +278,7 @@ def parse_vcards(text, file_name):
     contacts = []
     groups_skipped = 0
     empties = 0
+    group_cards = []
     for idx, card in enumerate(cards):
         c = blank_contact()
         labels = {}
@@ -339,7 +340,13 @@ def parse_vcards(text, file_name):
                 add_note(c, clean(v))
             elif name == 'CATEGORIES':
                 for x in split_escaped(v, ','):
-                    add_unique(c['cats'], clean(x))
+                    x = clean(x)
+                    if not test(r'^(mycontacts|starred)$', x, 'i'):
+                        add_unique(c['cats'], x)
+            elif name == 'UID':
+                c['uid'] = sub(r'^urn:uuid:', '', clean(v), 'i').lower()
+            elif name in ('X-ADDRESSBOOKSERVER-MEMBER', 'MEMBER'):
+                c.setdefault('members', []).append(sub(r'^urn:uuid:', '', clean(v), 'i').lower())
             elif name == 'PHOTO':
                 read_photo(p, c, issues, where)
             elif name == 'X-ANDROID-CUSTOM':
@@ -362,6 +369,8 @@ def parse_vcards(text, file_name):
             c['company'] = True
         if c.get('isGroup'):
             groups_skipped += 1
+            if c['fn'] and c.get('members'):
+                group_cards.append(c)
             continue
         if not c['fn'] and not display_name(c['n']) and not c['org'] and not c['phones'] and not c['emails']:
             empties += 1
@@ -370,6 +379,22 @@ def parse_vcards(text, file_name):
         versions[vk] = versions.get(vk, 0) + 1
         c['src'] = {'file': file_name, 'at': len(contacts) + 1, 'where': where}
         contacts.append(c)
+    if group_cards:
+        by_uid = {}
+        used = []
+        for c in contacts:
+            if c.get('uid'):
+                by_uid[c['uid']] = c
+        for g in group_cards:
+            n = 0
+            for u in g['members']:
+                if u in by_uid:
+                    add_unique(by_uid[u]['cats'], g['fn'])
+                    n += 1
+            if n:
+                used.append(g['fn'] + ' (' + str(n) + ')')
+        if used:
+            issues.append(_issue('info', '', 'contact groups became labels: ' + ', '.join(used)))
     if groups_skipped:
         issues.append(_issue('info', '', str(groups_skipped) + ' contact group card' + _plural(groups_skipped, 's were', ' was')
                              + ' left out (they list members, not people)'))
@@ -586,8 +611,23 @@ def _cell(r, ci):
     return r[ci] if ci < len(r) else None
 
 
+def is_linked_in(headers):
+    h = [trim(str(x)).lower() for x in headers]
+    return 'connected on' in h and 'position' in h and 'url' in h
+
+
+def _linked_heading(h, linked):
+    low = trim(str(h)).lower()
+    if linked and low == 'position':
+        return 'title'
+    if linked and low == 'connected on':
+        return 'tonote'
+    return guess_heading(h)
+
+
 def guess_mapping(headers, body):
-    first = [guess_heading(h) for h in headers]
+    linked = is_linked_in(headers)
+    first = [_linked_heading(h, linked) for h in headers]
     mapping = []
     for ci, f in enumerate(first):
         vals = [_cell(r, ci) for r in body[:200]]
@@ -885,7 +925,7 @@ def read_table(rows, file_name, settings, res):
         given = settings.get('mapping')
         mapping = list(given) if given and len(given) == len(headers) else guess_mapping(headers, body)
         out = rows_to_generic(headers, body, mapping, file_name, hr + 1)
-        res['what'] = res['what'] or 'Spreadsheet'
+        res['what'] = 'LinkedIn connections export (CSV)' if is_linked_in(headers) else (res['what'] or 'Spreadsheet')
     samples = []
     for ci in range(len(headers)):
         vals = []
@@ -992,12 +1032,13 @@ def read_file(name, data, settings=None):
             z = textio.unzip(b)
         except Exception as e:  # noqa: BLE001 - the model reports any failure
             return fail('it looks like a zip but could not be opened (' + _message(e) + ')')
-        if z.find('xl/workbook.xml'):
+        is_ods = bool(z.find('mimetype')) and test(r'opendocument\.spreadsheet', textio.utf8_decode(z.read('mimetype') or b''))
+        if z.find('xl/workbook.xml') or is_ods:
             try:
-                sheets = textio.read_xlsx(b)
+                sheets = textio.read_ods(b) if is_ods else textio.read_xlsx(b)
             except Exception as e2:  # noqa: BLE001
-                return fail('this Excel file could not be read (' + _message(e2) + ')')
-            res['what'] = 'Excel workbook'
+                return fail('this ' + ('spreadsheet' if is_ods else 'Excel file') + ' could not be read (' + _message(e2) + ')')
+            res['what'] = 'LibreOffice spreadsheet' if is_ods else 'Excel workbook'
             with_data = [{'i': i, 'n': len([r for r in s['rows'] if trim(''.join(r))])} for i, s in enumerate(sheets)]
             pick = settings.get('sheet')
             if pick is None or not (isinstance(pick, int) and 0 <= pick < len(sheets)):
@@ -1014,8 +1055,6 @@ def read_file(name, data, settings=None):
             if len(sheets) > 1:
                 res['issues'].append(_issue('info', '', 'read the sheet "' + sheets[pick]['name'] + '"; the workbook has ' + str(len(sheets)) + ' sheets'))
             return res
-        if z.find('mimetype') and test(r'opendocument\.spreadsheet', textio.utf8_decode(z.read('mimetype') or b'')):
-            return fail('this is a LibreOffice or OpenOffice spreadsheet (.ods). Save it as .xlsx or CSV and bring that in')
         if z.find('Index/Document.iwa'):
             return fail('this is an Apple Numbers file. In Numbers choose Export To, then CSV, and bring that in')
         if z.find('word/document.xml'):
@@ -1025,7 +1064,7 @@ def read_file(name, data, settings=None):
         for en in z.entries:
             if test(r'\/$', en['name']) or test(r'(^|\/)(__MACOSX|\.)', en['name']):
                 continue
-            if not test(r'\.(vcf|vcard|csv|tsv|txt|xlsx|ldif|ldi)$', en['name'], 'i'):
+            if not test(r'\.(vcf|vcard|csv|tsv|txt|xlsx|ods|ldif|ldi)$', en['name'], 'i'):
                 continue
             try:
                 inner_data = z.read(en)
@@ -1037,7 +1076,7 @@ def read_file(name, data, settings=None):
             r['path'] = en['name']
             res['inner'].append(r)
         if not res['inner']:
-            return fail('there are no contact files inside this zip (looked for .vcf, .csv, .xlsx, .ldif and .txt)')
+            return fail('there are no contact files inside this zip (looked for .vcf, .csv, .xlsx, .ods, .ldif and .txt)')
         return res
     if starts_with(b, [0xd0, 0xcf, 0x11, 0xe0]):
         return fail('this is an old Excel .xls file. Open it in Excel and save it as .xlsx or CSV, then bring that in')

@@ -1058,6 +1058,42 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     return sheets;
   }
 
+  // LibreOffice and OpenOffice spreadsheets (.ods): the cells are in content.xml.
+  function odsText(xml) {
+    var t = xml.replace(/<text:s\b[^>]*?text:c="(\d+)"[^>]*\/>/g, function (m, n) { return new Array(Math.min(parseInt(n, 10), 200) + 1).join(' '); })
+      .replace(/<text:s\b[^>]*\/>/g, ' ').replace(/<text:tab\b[^>]*\/>/g, '\t').replace(/<text:line-break\b[^>]*\/>/g, '\n')
+      .replace(/<\/text:p>\s*<text:p\b[^>]*>/g, '\n').replace(/<[^>]+>/g, '');
+    return xmlDecode(t);
+  }
+
+  function readOds(bytes) {
+    var z = unzip(bytes), data = z.read('content.xml');
+    if (!data) throw new Error('no content inside');
+    var xml = utf8Decode(data), sheets = [], tre = /<table:table\b([^>]*)>([\s\S]*?)<\/table:table>/g, tm;
+    while ((tm = tre.exec(xml))) {
+      var rows = [], rre = /<table:table-row\b([^>]*?)\/>|<table:table-row\b([^>]*)>([\s\S]*?)<\/table:table-row>/g, rm;
+      while ((rm = rre.exec(tm[2]))) {
+        var ra = rm[1] !== undefined ? rm[1] : rm[2], rrep = parseInt(attr(ra, 'table:number-rows-repeated') || '1', 10) || 1;
+        var row = [], cre = /<table:(?:covered-)?table-cell\b([^>]*?)\/>|<table:(?:covered-)?table-cell\b([^>]*)>([\s\S]*?)<\/table:(?:covered-)?table-cell>/g, cm;
+        while ((cm = cre.exec(rm[3] || ''))) {
+          var ca = cm[1] !== undefined ? cm[1] : cm[2], crep = parseInt(attr(ca, 'table:number-columns-repeated') || '1', 10) || 1;
+          var type = attr(ca, 'office:value-type') || '', v = '';
+          if (type === 'date') v = (attr(ca, 'office:date-value') || '').slice(0, 10);
+          else if (type === 'float' || type === 'percentage' || type === 'currency') {
+            var raw = attr(ca, 'office:value') || '', num = parseFloat(raw);
+            v = isFinite(num) && Math.floor(num) === num && Math.abs(num) < 1e15 ? String(num) : raw;
+          } else v = odsText(cm[3] || '');
+          for (var k = 0; k < Math.min(crep, 200); k++) row.push(v);
+        }
+        while (row.length && row[row.length - 1] === '') row.pop();
+        for (var r = 0; r < (row.length ? Math.min(rrep, 10000) : 1); r++) rows.push(row.slice());
+      }
+      while (rows.length && !rows[rows.length - 1].join('')) rows.pop();
+      sheets.push({ name: attr(tm[1], 'table:name') || 'Sheet', rows: rows, state: 'visible' });
+    }
+    return sheets;
+  }
+
   // Writes a one-sheet .xlsx in which every cell is text, so nothing a phone
   // number holds (a leading 0, a plus sign) is changed by Excel.
   function writeXlsx(sheetName, rows) {
@@ -1580,7 +1616,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     c.photo = { mime: mime, b64: b64Encode(data), size: data.length };
   }
 
-  var SKIP_PROPS = ' VERSION BEGIN END X-ABLABEL X-ABADR PRODID REV UID LABEL SORT-STRING X-ABUID SOURCE NAME MAILER CLASS X-ABSHOWAS X-IMAGETYPE X-IMAGEHASH X-SHAREDPHOTODISPLAYPREF X-ACCOUNT ';
+  var SKIP_PROPS = ' VERSION BEGIN END X-ABLABEL X-ABADR PRODID REV LABEL SORT-STRING X-ABUID SOURCE NAME MAILER CLASS X-ABSHOWAS X-IMAGETYPE X-IMAGEHASH X-SHAREDPHOTODISPLAYPREF X-ACCOUNT ';
 
   function parseVCards(text, fileName) {
     var raw = text.replace(/\r\n?/g, '\n').split('\n'), logical = [], i;
@@ -1615,7 +1651,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (cur) { issues.push({ level: 'warn', where: 'line ' + cur.line, msg: 'the file stops part way through its last card; that card was read as far as it goes' }); cards.push(cur); }
     if (unreadable.length) issues.push({ level: 'warn', where: 'line' + (unreadable.length > 1 ? 's ' : ' ') + unreadable.slice(0, 5).join(', ') + (unreadable.length > 5 ? ' and ' + (unreadable.length - 5) + ' more' : ''), msg: (unreadable.length > 1 ? 'these lines are' : 'this line is') + ' not in the vCard form and ' + (unreadable.length > 1 ? 'were' : 'was') + ' skipped' });
 
-    var contacts = [], groupsSkipped = 0, empties = 0;
+    var contacts = [], groupsSkipped = 0, empties = 0, groupCards = [];
     cards.forEach(function (card, idx) {
       var c = blankContact(), labels = Object.create(null), where = 'card ' + (idx + 1) + ' (line ' + card.line + ')', version = '';
       card.props.forEach(function (p) { if (p.name === 'X-ABLABEL' && p.group) labels[p.group] = clean(propText(p)); });
@@ -1645,7 +1681,9 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
             if (/anniversary/i.test(lab)) { c.anniv = clean(v); c.annivOmit = p.params['X-APPLE-OMIT-YEAR'] || ''; }
             break;
           case 'NOTE': addNote(c, clean(v)); break;
-          case 'CATEGORIES': splitEscaped(v, ',').forEach(function (x) { addUnique(c.cats, clean(x)); }); break;
+          case 'CATEGORIES': splitEscaped(v, ',').forEach(function (x) { x = clean(x); if (!/^(mycontacts|starred)$/i.test(x)) addUnique(c.cats, x); }); break;
+          case 'UID': c.uid = clean(v).replace(/^urn:uuid:/i, '').toLowerCase(); break;
+          case 'X-ADDRESSBOOKSERVER-MEMBER': case 'MEMBER': (c.members = c.members || []).push(clean(v).replace(/^urn:uuid:/i, '').toLowerCase()); break;
           case 'PHOTO': readPhoto(p, c, issues, where); break;
           case 'X-ANDROID-CUSTOM':
             parts = splitEscaped(v, ';');
@@ -1661,12 +1699,22 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
         }
       });
       if (/company/i.test(card.props.filter(function (p) { return p.name === 'X-ABSHOWAS'; }).map(function (p) { return p.value; }).join(''))) c.company = true;
-      if (c.isGroup) { groupsSkipped++; return; }
+      if (c.isGroup) { groupsSkipped++; if (c.fn && c.members && c.members.length) groupCards.push(c); return; }
       if (!c.fn && !displayName(c.n) && !c.org && !c.phones.length && !c.emails.length) { empties++; return; }
       versions[version || '?'] = (versions[version || '?'] || 0) + 1;
       c.src = { file: fileName, at: contacts.length + 1, where: where };
       contacts.push(c);
     });
+    if (groupCards.length) {
+      var byUid = Object.create(null), used = [];
+      contacts.forEach(function (c) { if (c.uid) byUid[c.uid] = c; });
+      groupCards.forEach(function (g) {
+        var n = 0;
+        g.members.forEach(function (u) { if (byUid[u]) { addUnique(byUid[u].cats, g.fn); n++; } });
+        if (n) used.push(g.fn + ' (' + n + ')');
+      });
+      if (used.length) issues.push({ level: 'info', where: '', msg: 'contact groups became labels: ' + used.join(', ') });
+    }
     if (groupsSkipped) issues.push({ level: 'info', where: '', msg: groupsSkipped + ' contact group card' + (groupsSkipped > 1 ? 's were' : ' was') + ' left out (they list members, not people)' });
     if (empties) issues.push({ level: 'info', where: '', msg: empties + ' empty card' + (empties > 1 ? 's were' : ' was') + ' left out' });
     var vs = Object.keys(versions).filter(function (k) { return k !== '?'; });
@@ -1803,8 +1851,19 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     return 'generic';
   }
 
+  function isLinkedIn(headers) {
+    var h = headers.map(function (x) { return String(x).trim().toLowerCase(); });
+    return h.indexOf('connected on') >= 0 && h.indexOf('position') >= 0 && h.indexOf('url') >= 0;
+  }
+
   function guessMapping(headers, body) {
-    var map = headers.map(function (h) { return guessHeading(h); });
+    var linked = isLinkedIn(headers);
+    var map = headers.map(function (h) {
+      var low = String(h).trim().toLowerCase();
+      if (linked && low === 'position') return 'title';
+      if (linked && low === 'connected on') return 'tonote';
+      return guessHeading(h);
+    });
     map = map.map(function (f, ci) {
       var vals = body.slice(0, 200).map(function (r) { return r[ci]; });
       if (f === 'title?') {
@@ -1991,7 +2050,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     else {
       map = settings.mapping && settings.mapping.length === headers.length ? settings.mapping.slice() : guessMapping(headers, body);
       out = rowsToGeneric(headers, body, map, fileName, hr + 1);
-      res.what = res.what || 'Spreadsheet';
+      res.what = isLinkedIn(headers) ? 'LinkedIn connections export (CSV)' : res.what || 'Spreadsheet';
     }
     var samples = headers.map(function (_, ci) {
       var vals = [];
@@ -2048,10 +2107,11 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (startsWith(b, [0x50, 0x4b, 0x03, 0x04]) || startsWith(b, [0x50, 0x4b, 0x05, 0x06])) {
       var z;
       try { z = unzip(b); } catch (e) { return fail('it looks like a zip but could not be opened (' + e.message + ')'); }
-      if (z.find('xl/workbook.xml')) {
+      var isOds = z.find('mimetype') && /opendocument\.spreadsheet/.test(utf8Decode(z.read('mimetype') || new Uint8Array(0)));
+      if (z.find('xl/workbook.xml') || isOds) {
         var sheets;
-        try { sheets = readXlsx(b); } catch (e2) { return fail('this Excel file could not be read (' + e2.message + ')'); }
-        res.what = 'Excel workbook';
+        try { sheets = isOds ? readOds(b) : readXlsx(b); } catch (e2) { return fail('this ' + (isOds ? 'spreadsheet' : 'Excel file') + ' could not be read (' + e2.message + ')'); }
+        res.what = isOds ? 'LibreOffice spreadsheet' : 'Excel workbook';
         var withData = sheets.map(function (s, i) { return { i: i, n: s.rows.filter(function (r) { return r.join('').trim(); }).length }; });
         var pick = settings.sheet !== undefined && sheets[settings.sheet] ? settings.sheet : -1;
         if (pick < 0) { var best = withData.filter(function (s) { return sheets[s.i].state === 'visible'; }).sort(function (x, y) { return y.n - x.n; })[0] || withData[0]; pick = best ? best.i : 0; }
@@ -2062,20 +2122,19 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
         if (sheets.length > 1) res.issues.push({ level: 'info', where: '', msg: 'read the sheet "' + sheets[pick].name + '"; the workbook has ' + sheets.length + ' sheets' });
         return res;
       }
-      if (z.find('mimetype') && /opendocument\.spreadsheet/.test(utf8Decode(z.read('mimetype') || new Uint8Array(0)))) return fail('this is a LibreOffice or OpenOffice spreadsheet (.ods). Save it as .xlsx or CSV and bring that in');
       if (z.find('Index/Document.iwa')) return fail('this is an Apple Numbers file. In Numbers choose Export To, then CSV, and bring that in');
       if (z.find('word/document.xml')) return fail('this is a Word document, not an address book. Copy the list out of it and paste it in instead');
       res.what = 'Zip file'; res.inner = [];
       z.entries.forEach(function (en) {
         if (/\/$/.test(en.name) || /(^|\/)(__MACOSX|\.)/.test(en.name)) return;
-        if (!/\.(vcf|vcard|csv|tsv|txt|xlsx|ldif|ldi)$/i.test(en.name)) return;
+        if (!/\.(vcf|vcard|csv|tsv|txt|xlsx|ods|ldif|ldi)$/i.test(en.name)) return;
         var data;
         try { data = z.read(en); } catch (e3) { res.issues.push({ level: 'warn', where: en.name, msg: 'could not be unpacked (' + e3.message + ')' }); return; }
         var r = readFile(en.name.split('/').pop(), data, {});
         r.bytes = data; r.path = en.name;
         res.inner.push(r);
       });
-      if (!res.inner.length) return fail('there are no contact files inside this zip (looked for .vcf, .csv, .xlsx, .ldif and .txt)');
+      if (!res.inner.length) return fail('there are no contact files inside this zip (looked for .vcf, .csv, .xlsx, .ods, .ldif and .txt)');
       return res;
     }
     if (startsWith(b, [0xd0, 0xcf, 0x11, 0xe0])) return fail('this is an old Excel .xls file. Open it in Excel and save it as .xlsx or CSV, then bring that in');
@@ -2972,12 +3031,20 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     }
   }
 
+  // Big files take a moment: say so first and let the page paint before the work starts.
+  function whenPainted(list, fn) {
+    var size = list.reduce(function (n, f) { return n + f.bytes.length; }, 0);
+    if (size < 300000) { fn(list); return; }
+    toast('Reading ' + plural(list.length, 'file') + ' (' + bytesLabel(size) + ')\u2026');
+    requestAnimationFrame(function () { setTimeout(function () { fn(list); }, 30); });
+  }
+
   function readPicked(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return;
     Promise.all(files.map(function (f) {
       return f.arrayBuffer().then(function (buf) { return { name: f.name, bytes: new Uint8Array(buf) }; });
-    })).then(function (list) { if (S.view === 'check') readCheck(list); else addFiles(list); });
+    })).then(function (list) { whenPainted(list, function (l) { if (S.view === 'check') readCheck(l); else addFiles(l); }); });
   }
 
   function readEntries(items) {
@@ -3899,7 +3966,7 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     if (!e.dataTransfer) return;
     e.preventDefault(); depth = 0; document.body.classList.remove('dropping');
     var items = e.dataTransfer.items;
-    if (items && items.length && items[0].webkitGetAsEntry) readEntries(items).then(function (list) { if (!list.length) readPicked(e.dataTransfer.files); else if (S.view === 'check') readCheck(list); else addFiles(list); });
+    if (items && items.length && items[0].webkitGetAsEntry) readEntries(items).then(function (list) { if (!list.length) readPicked(e.dataTransfer.files); else whenPainted(list, function (l) { if (S.view === 'check') readCheck(l); else addFiles(l); }); });
     else readPicked(e.dataTransfer.files);
   });
 

@@ -273,3 +273,25 @@ test('the page has no network requests and keeps the model block intact', () => 
   assert.ok(!/https?:\/\/(?!www\.w3\.org|schemas\.openxmlformats\.org|scripts\.sil\.org)/.test(html.replace(/data:[^)'"]+/g, '')), 'no outside addresses');
   assert.ok(!html.includes('\u2014'), 'no em dashes');
 });
+
+test('LibreOffice sheets, LinkedIn connections and iCloud groups', () => {
+  const ods = M.readFile('libreoffice-committee.ods', sample('awkward/libreoffice-committee.ods'));
+  assert.equal(ods.what, 'LibreOffice spreadsheet');
+  assert.equal(ods.table.headerRow, 2);
+  assert.deepEqual(ods.table.mapping, ['title', 'name', 'mobile', 'email', 'bday']);
+  assert.equal(ods.contacts.length, 3);
+  assert.equal(ods.contacts[1].fn, 'Callum Ward', 'text:s is a space');
+  const kemi = M.tidyContact(ods.contacts[0], { country: 'GB' }, 'x:1');
+  assert.equal(kemi.phones[0].value, '+44 7700 900341');
+  assert.deepEqual(kemi.bday, { y: 2004, m: 5, d: 14 });
+  const li = M.readFile('linkedin-connections.csv', sample('awkward/linkedin-connections.csv'));
+  assert.equal(li.what, 'LinkedIn connections export (CSV)');
+  assert.equal(li.contacts.length, 3);
+  assert.equal(li.contacts[1].title, 'Associate, Strategy');
+  assert.equal(li.contacts[1].org, 'Wexley & Hale');
+  assert.match(li.contacts[0].note, /Connected On: 03 Nov 2026/);
+  const ic = M.readFile('icloud-with-groups.vcf', sample('awkward/icloud-with-groups.vcf'));
+  assert.equal(ic.contacts.length, 2);
+  assert.deepEqual(ic.contacts[1].cats, ['Committee 2026', 'Socials'], 'groups become labels and myContacts is dropped');
+  assert.match(ic.issues[0].msg, /contact groups became labels/);
+});

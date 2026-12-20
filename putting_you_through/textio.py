@@ -631,6 +631,55 @@ def read_xlsx(data):
     return sheets
 
 
+def ods_text(xml):
+    """The text of a LibreOffice cell: paragraphs, spaces, tabs and line breaks."""
+    t = sub(r'<text:s\b[^>]*?text:c="(\d+)"[^>]*\/>', lambda m: ' ' * min(parse_int(m.group(1)) or 0, 200), xml, 'g')
+    t = sub(r'<text:s\b[^>]*\/>', ' ', t, 'g')
+    t = sub(r'<text:tab\b[^>]*\/>', '\t', t, 'g')
+    t = sub(r'<text:line-break\b[^>]*\/>', '\n', t, 'g')
+    t = sub(r'<\/text:p>\s*<text:p\b[^>]*>', '\n', t, 'g')
+    t = sub(r'<[^>]+>', '', t, 'g')
+    return xml_decode(t)
+
+
+def read_ods(data):
+    """Reads every sheet of a LibreOffice or OpenOffice spreadsheet (.ods)."""
+    z = unzip(data)
+    content = z.read('content.xml')
+    if content is None:
+        raise ModelError('no content inside')
+    xml = utf8_decode(content)
+    sheets = []
+    for tm in js_re(r'<table:table\b([^>]*)>([\s\S]*?)<\/table:table>').finditer(xml):
+        rows = []
+        for rm in js_re(r'<table:table-row\b([^>]*?)\/>|<table:table-row\b([^>]*)>([\s\S]*?)<\/table:table-row>').finditer(tm.group(2)):
+            ra = rm.group(1) if rm.group(1) is not None else rm.group(2)
+            rrep = parse_int(attr(ra, 'table:number-rows-repeated') or '1') or 1
+            row = []
+            cell_re = js_re(r'<table:(?:covered-)?table-cell\b([^>]*?)\/>|<table:(?:covered-)?table-cell\b([^>]*)>([\s\S]*?)<\/table:(?:covered-)?table-cell>')
+            for cm in cell_re.finditer(rm.group(3) or ''):
+                ca = cm.group(1) if cm.group(1) is not None else cm.group(2)
+                crep = parse_int(attr(ca, 'table:number-columns-repeated') or '1') or 1
+                kind = attr(ca, 'office:value-type') or ''
+                if kind == 'date':
+                    v = (attr(ca, 'office:date-value') or '')[:10]
+                elif kind in ('float', 'percentage', 'currency'):
+                    raw = attr(ca, 'office:value') or ''
+                    num = parse_float(raw)
+                    v = num_str(num) if is_finite(num) and float(int(num)) == num and abs(num) < 1e15 else raw
+                else:
+                    v = ods_text(cm.group(3) or '')
+                row.extend([v] * min(crep, 200))
+            while row and row[-1] == '':
+                row.pop()
+            for _ in range(min(rrep, 10000) if row else 1):
+                rows.append(list(row))
+        while rows and not ''.join(rows[-1]):
+            rows.pop()
+        sheets.append({'name': attr(tm.group(1), 'table:name') or 'Sheet', 'rows': rows, 'state': 'visible'})
+    return sheets
+
+
 def _key(v):
     """An attribute value as a JavaScript object key (null becomes 'null')."""
     return 'null' if v is None else v
