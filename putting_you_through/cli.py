@@ -28,7 +28,7 @@ from .phones import COUNTRIES, BY_ID, parse_phone, split_phones
 from .readers import FIELD_LABEL, read_file
 from .report import book_report, check_report
 from .textio import b64_decode, utf8_decode, zip_store
-from .writers import DEST, DESTINATIONS, export_people
+from .writers import CONTACT_FORMATS, DEST, DESTINATIONS, export_people
 
 CONTACT_EXTENSIONS = ('vcf', 'vcard', 'csv', 'tsv', 'txt', 'xlsx', 'ldif', 'ldi', 'zip')
 # Read even though they are not address books, so the person is told what to do instead.
@@ -232,6 +232,11 @@ def _include(args):
     return {k: not getattr(args, 'no_' + k) for k in INCLUDE_KEYS}
 
 
+def _reminder(args):
+    r = getattr(args, 'reminder', 'before')
+    return '' if r == 'none' else r
+
+
 def _split(value):
     if value in ('one', 'each'):
         return value
@@ -265,11 +270,15 @@ def write_export(out, dest_id, default_dir, out_path, force, say, when=None, sen
         path = os.path.join(default_dir, name)
     target = write_new(path, data, force, say)
     what = ', a zip of %s' % plural(len(out['files']), 'file') if len(out['files']) > 1 else ''
+    if d['format'] not in CONTACT_FORMATS:
+        held = plural(out['count'], 'birthday') if d['format'] == 'ics' else plural(out['count'], 'email address', 'email addresses')
+        say('Wrote %s: %s (%s)%s.' % (target, held, bytes_label(len(data)), '; ' + ', '.join(out['notes']) + ' are not in it' if out['notes'] else ''))
+        return target
     say('Wrote %s: %s for %s%s (%s).' % (target, plural(out['count'], 'contact'), d['label'], what, bytes_label(len(data))))
     if out['notes']:
         say('  %s this format cannot hold %s left out: %s%s' % (plural(len(out['notes']), 'detail'), 'was' if len(out['notes']) == 1 else 'were',
                                                                  '; '.join(out['notes'][:3]), '...' if len(out['notes']) > 3 else ''))
-    if sent is not None:
+    if sent is not None and d['format'] in CONTACT_FORMATS:
         say_read_back(read_back(out['files'], sent, home), target, say)
     return target
 
@@ -306,7 +315,7 @@ def cmd_convert(args, say):
     if not book['cards']:
         raise CliError('No contacts were found, so nothing was written.')
     _book_summary(book, say)
-    opts = {'dest': args.to, 'include': _include(args), 'phoneStyle': args.phones, 'home': files[0]['country'] or 'GB',
+    opts = {'dest': args.to, 'include': _include(args), 'phoneStyle': args.phones, 'home': files[0]['country'] or 'GB', 'reminder': _reminder(args),
             'extraLabel': (args.label or '').strip(), 'split': args.split}
     out = export_people(book['people'], opts)
     write_export(out, args.to, os.getcwd(), args.out, args.force, say, sent=[p for p in book['people'] if not p['omit']], home=opts['home'])
@@ -451,7 +460,7 @@ def cmd_backup(args, say):
         return 1
     book = book_of([f])
     _book_summary(book, say)
-    opts = {'dest': args.to, 'include': _include(args), 'phoneStyle': args.phones, 'home': f['country'], 'extraLabel': (args.label or '').strip(),
+    opts = {'dest': args.to, 'include': _include(args), 'phoneStyle': args.phones, 'home': f['country'], 'reminder': _reminder(args), 'extraLabel': (args.label or '').strip(),
             'split': args.split}
     write_export(export_people(book['people'], opts), args.to, os.getcwd(), args.out, args.force, say,
                  sent=[p for p in book['people'] if not p['omit']], home=opts['home'])
@@ -574,6 +583,8 @@ def _add_export_options(p, dest_required):
     for k, what in [('photos', 'photos'), ('notes', 'notes'), ('birthdays', 'birthdays and anniversaries'), ('addresses', 'addresses'),
                     ('work', 'work details (company, job title, work numbers and emails)')]:
         p.add_argument('--no-' + k, action='store_true', help='leave out ' + what)
+    p.add_argument('--reminder', choices=['none', 'day', 'before'], default='before',
+                   help='birthdays only: a reminder at 9am on the day, 9am the day before (the default) or none')
     p.add_argument('--force', action='store_true', help='replace a file that is already there (otherwise -2, -3 ... is added to the name)')
 
 
