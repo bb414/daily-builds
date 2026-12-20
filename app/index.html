@@ -2423,9 +2423,16 @@ textarea { width: 100%; min-height: 120px; font: 14px/1.4 var(--mono); }
     t.forEach(function (x) { if (x.length === 1) s -= 3; });
     return s + Math.min(c.display.length, 40) / 100;
   }
+  // The fullest name, with a vote: a name that more of the cards agree on
+  // beats a one-off ("Sam Patel" on two cards beats "Sam Rugby" on one).
   function bestNameIndex(cards) {
-    var best = 0;
-    cards.forEach(function (c, i) { if (nameScore(c) > nameScore(cards[best])) best = i; });
+    var keys = cards.map(function (c) { return nameInfo(c).key; }), best = 0, bestScore = -Infinity;
+    cards.forEach(function (c, i) {
+      var agree = 0;
+      keys.forEach(function (k, j) { if (j !== i && k && k === keys[i]) agree++; });
+      var sc = nameScore(c) + agree * 4;
+      if (sc > bestScore) { best = i; bestScore = sc; }
+    });
     return best;
   }
 

@@ -76,7 +76,7 @@ Putting you through does the job on your own device with no account, no upload, 
 ```
 python3 -m putting_you_through info samples/rugby-squad-2026.xlsx
 python3 -m putting_you_through convert samples/old-android-contacts.vcf samples/outlook-contacts.csv samples/rugby-squad-2026.xlsx samples/google-contacts.csv --to iphone --out my-try.vcf
-python3 -m putting_you_through check samples/google-contacts.csv --after my-try.vcf
+python3 -m putting_you_through check samples/old-android-contacts.vcf samples/outlook-contacts.csv samples/rugby-squad-2026.xlsx samples/google-contacts.csv --after my-try.vcf
 python3 -m putting_you_through report samples --out report.html
 python3 -m putting_you_through convert samples/google-contacts.csv --to birthdays --reminder day --out birthdays.ics
 ```

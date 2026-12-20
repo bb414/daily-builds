@@ -396,10 +396,17 @@ def name_score(c):
 
 
 def best_name_index(cards):
+    """The fullest name, with a vote: a name that more of the cards agree on
+    beats a one-off ("Sam Patel" on two cards beats "Sam Rugby" on one)."""
+    keys = [name_info(c)['key'] for c in cards]
     best = 0
+    best_score = float('-inf')
     for i, c in enumerate(cards):
-        if name_score(c) > name_score(cards[best]):
+        agree = sum(1 for j, k in enumerate(keys) if j != i and k and k == keys[i])
+        sc = name_score(c) + agree * 4
+        if sc > best_score:
             best = i
+            best_score = sc
     return best
 
 
