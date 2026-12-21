@@ -166,7 +166,7 @@ CF.verdictWords = function (st) {
 /* ---- OFX and QIF ------------------------------------------------------- */
 
 function ofxText(s, n) {
-  return xmlEsc(String(s || '').replace(/\s+/g, ' ').trim()).slice(0, n || 255);
+  return xmlEsc(String(s || '').replace(/\s+/g, ' ').trim().slice(0, n || 255));
 }
 
 CF.toOfx = function (rows, account, when) {
@@ -177,8 +177,8 @@ CF.toOfx = function (rows, account, when) {
   const lines = ['OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'SECURITY:NONE', 'ENCODING:USASCII', 'CHARSET:1252', 'COMPRESSION:NONE', 'OLDFILEUID:NONE', 'NEWFILEUID:NONE', '',
     '<OFX>', '<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS><DTSERVER>' + now + '<LANGUAGE>ENG</SONRS></SIGNONMSGSRSV1>'];
   const acctId = ofxText((account.number || account.cardEnding || account.other || account.key || 'ACCOUNT').replace(/\s+/g, ''), 22);
-  lines.push(card ? '<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><CCSTMTRS><CURDEF>GBP<CCACCTFROM><ACCTID>' + acctId + '</CCACCTFROM>'
-    : '<BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><STMTRS><CURDEF>GBP<BANKACCTFROM><BANKID>' + ofxText((account.sortCode || '000000').replace(/-/g, ''), 9) + '<ACCTID>' + acctId + '<ACCTTYPE>' + (account.kind === 'savings' ? 'SAVINGS' : 'CHECKING') + '</BANKACCTFROM>');
+  lines.push(card ? '<CREDITCARDMSGSRSV1><CCSTMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><CCSTMTRS><CURDEF>' + (account.currency || 'GBP') + '<CCACCTFROM><ACCTID>' + acctId + '</CCACCTFROM>'
+    : '<BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS><STMTRS><CURDEF>' + (account.currency || 'GBP') + '<BANKACCTFROM><BANKID>' + ofxText((account.sortCode || '000000').replace(/-/g, ''), 9) + '<ACCTID>' + acctId + '<ACCTTYPE>' + (account.kind === 'savings' ? 'SAVINGS' : 'CHECKING') + '</BANKACCTFROM>');
   lines.push('<BANKTRANLIST><DTSTART>' + d(dates[0]) + '<DTEND>' + d(dates[dates.length - 1]));
   for (const r of rows) {
     const p = payeeOf(r);

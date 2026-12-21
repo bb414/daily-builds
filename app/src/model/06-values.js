@@ -38,9 +38,10 @@ CF.parseAmount = function (text, style) {
 /* Which decimal style a document uses: 'uk' (1,234.56) or 'eu' (1.234,56). */
 CF.decimalStyle = function (texts) {
   let uk = 0, eu = 0;
-  for (const t of texts) {
-    if (/\d\.\d{2}(\b|$)/.test(t) && !/\d,\d{2}(\b|$)/.test(t)) uk++;
-    if (/\d,\d{2}(\s*(CR|DR|D)?)?$/i.test(t) && !/\d\.\d{2}$/.test(t)) eu++;
+  for (const t0 of texts) {
+    const t = String(t0).replace(/\s*(CR|DR|D|OD)$/i, '').replace(/^[(\-\u2212\u00a3$\u20ac]+|[)\-\u2212]+$/g, '');
+    if (/^\d{1,3}(,\d{3})*\.\d{2}$|^\d+\.\d{2}$/.test(t)) uk++;
+    else if (/^\d{1,3}([.\u00a0]\d{3})*,\d{2}$|^\d+,\d{2}$/.test(t)) eu++;
   }
   return eu > uk * 2 && eu > 3 ? 'eu' : 'uk';
 };

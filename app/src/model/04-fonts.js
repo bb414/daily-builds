@@ -74,7 +74,7 @@ const ACCENTS = { acute: 0x301, grave: 0x300, circumflex: 0x302, dieresis: 0x308
 
 CF.glyphToUnicode = function (name) {
   if (!name) return null;
-  if (GLYPHS[name] !== undefined) return String.fromCodePoint(GLYPHS[name]);
+  if (Object.prototype.hasOwnProperty.call(GLYPHS, name)) return String.fromCodePoint(GLYPHS[name]);
   if (name.length === 1 && /[A-Za-z]/.test(name)) return name;
   let m = /^uni([0-9A-Fa-f]{4,})$/.exec(name);
   if (m && m[1].length % 4 === 0) {
@@ -83,7 +83,7 @@ CF.glyphToUnicode = function (name) {
     return s;
   }
   m = /^u([0-9A-Fa-f]{4,6})$/.exec(name);
-  if (m) return String.fromCodePoint(parseInt(m[1], 16));
+  if (m) { const cp = parseInt(m[1], 16); return cp <= 0x10ffff ? String.fromCodePoint(cp) : null; }
   const dot = name.indexOf('.');
   if (dot > 0) return CF.glyphToUnicode(name.slice(0, dot));
   if (name.indexOf('_') > 0) {
@@ -155,7 +155,7 @@ CF.parseCMap = function (data) {
       } else if (op === 'endbfrange') {
         for (let i = 0; i + 2 < toks.length; i += 3) {
           const lo = toks[i], hi = toks[i + 1], d = toks[i + 2];
-          if (!(lo instanceof PStr) || !(hi instanceof PStr)) continue;
+          if (!(lo instanceof PStr) || !(hi instanceof PStr) || lo.bytes.length > 4) continue;
           const len = lo.bytes.length, a = codeOf(lo.bytes), b = Math.min(codeOf(hi.bytes), a + 65535);
           if (d instanceof PStr) {
             const base = d.bytes;
@@ -182,7 +182,7 @@ CF.parseCMap = function (data) {
       } else if (op === 'endcidrange') {
         for (let i = 0; i + 2 < toks.length; i += 3) {
           const lo = toks[i], hi = toks[i + 1], c0 = toks[i + 2];
-          if (!(lo instanceof PStr) || !(hi instanceof PStr) || typeof c0 !== 'number') continue;
+          if (!(lo instanceof PStr) || !(hi instanceof PStr) || typeof c0 !== 'number' || lo.bytes.length > 4) continue;
           const len = lo.bytes.length, a = codeOf(lo.bytes), b = Math.min(codeOf(hi.bytes), a + 65535);
           for (let c = a; c <= b; c++) cid.set(key(len, c), c0 + c - a);
         }
@@ -196,6 +196,81 @@ CF.parseCMap = function (data) {
 };
 
 function cmapKey(len, code) { return len * 4294967296 + code; }
+
+/* ---- letters from inside an embedded TrueType font ------------------- */
+
+/* Some statement systems embed a font but leave out the map saying which
+   letter each glyph is. The font itself still has a character map ('cmap'),
+   so reading it backwards gives glyph number to letter. Returns
+   { uni: Map(gid -> letter), code: Map(code -> gid) } or null. */
+CF.trueTypeMaps = function (data) {
+  if (!data || data.length < 12) return null;
+  const u16 = function (o) { return (data[o] << 8) | data[o + 1]; };
+  const u32 = function (o) { return ((data[o] << 24) >>> 0) + ((data[o + 1] << 16) | (data[o + 2] << 8) | data[o + 3]); };
+  const n = u16(4);
+  let cmapAt = -1;
+  for (let i = 0; i < n && 12 + i * 16 + 16 <= data.length; i++) {
+    const rec = 12 + i * 16;
+    if (CF.latin1(data, rec, rec + 4) === 'cmap') cmapAt = u32(rec + 8);
+  }
+  if (cmapAt < 0 || cmapAt + 4 > data.length) return null;
+  const uni = new Map();
+  const code = new Map();
+  const count = u16(cmapAt + 2);
+  const read = function (off, sink) {
+    if (off + 4 > data.length) return;
+    const format = u16(off);
+    if (format === 4) {
+      const segX2 = u16(off + 6), seg = segX2 / 2;
+      const ends = off + 14, starts = ends + segX2 + 2, deltas = starts + segX2, ranges = deltas + segX2;
+      if (ranges + segX2 > data.length) return;
+      for (let k = 0; k < seg; k++) {
+        const end = u16(ends + k * 2), start = u16(starts + k * 2), delta = u16(deltas + k * 2), ro = u16(ranges + k * 2);
+        if (start > end || end - start > 20000) continue;
+        for (let c = start; c <= end && c !== 0xffff; c++) {
+          let g;
+          if (!ro) g = (c + delta) & 0xffff;
+          else {
+            const at = ranges + k * 2 + ro + 2 * (c - start);
+            if (at + 2 > data.length) continue;
+            g = u16(at);
+            if (g) g = (g + delta) & 0xffff;
+          }
+          if (g) sink(c, g);
+        }
+      }
+    } else if (format === 12) {
+      const groups = u32(off + 12);
+      for (let k = 0; k < groups && off + 16 + k * 12 + 12 <= data.length && k < 5000; k++) {
+        const g0 = off + 16 + k * 12;
+        const a = u32(g0), b = u32(g0 + 4), sg = u32(g0 + 8);
+        for (let c = a; c <= b && c - a < 20000; c++) sink(c, sg + c - a);
+      }
+    } else if (format === 0) {
+      for (let c = 0; c < 256 && off + 6 + c < data.length; c++) if (data[off + 6 + c]) sink(c, data[off + 6 + c]);
+    }
+  };
+  for (let i = 0; i < count; i++) {
+    const rec = cmapAt + 4 + i * 8;
+    if (rec + 8 > data.length) break;
+    const pid = u16(rec), eid = u16(rec + 2), off = cmapAt + u32(rec + 4);
+    if ((pid === 3 && (eid === 1 || eid === 10)) || pid === 0) {
+      read(off, function (c, g) { if (!uni.has(g) && c <= 0x10ffff && c >= 32) uni.set(g, String.fromCodePoint(c)); });
+    } else if (pid === 3 && eid === 0) {
+      read(off, function (c, g) { const k = c >= 0xf000 ? c - 0xf000 : c; if (k < 256 && !code.has(k)) code.set(k, g); });
+    } else if (pid === 1 && eid === 0) {
+      read(off, function (c, g) { if (c < 256 && !code.has(c)) code.set(c, g); });
+    }
+  }
+  return uni.size || code.size ? { uni, code } : null;
+};
+
+function embeddedTrueType(doc, desc) {
+  if (!desc || typeof desc !== 'object') return null;
+  const ff = doc.r(desc.FontFile2) || doc.r(desc.FontFile3);
+  if (!(ff instanceof PStream)) return null;
+  try { return CF.trueTypeMaps(doc.decodeStream(ff).data); } catch (e) { return null; }
+}
 
 /* ---- fonts ------------------------------------------------------------- */
 
@@ -259,9 +334,19 @@ CF.loadFont = function (doc, ref) {
     const ucs = /UCS2|UTF16/i.test(encName);
     const bold = isBold(base, desc);
     let known = !!toUni || ucs;
+    let inside = null;
+    let cidToGid = null;
+    if (!known) {
+      inside = embeddedTrueType(doc, desc);
+      if (inside && inside.uni.size) {
+        known = true;
+        const map = doc.r(cidFont.CIDToGIDMap);
+        if (map instanceof PStream) cidToGid = doc.decodeStream(map).data;
+      } else inside = null;
+    }
     return {
       name: base, bold, kind: 'type0', vertical: /-V$/.test(encName),
-      unicodeKnown: known,
+      unicodeKnown: known, fromFontFile: !!inside,
       decode: function (bytes) {
         const out = [];
         let i = 0;
@@ -285,6 +370,11 @@ CF.loadFont = function (doc, ref) {
           }
           let u = toUni ? toUni.uni.get(cmapKey(len, code)) : undefined;
           if (u === undefined && ucs) u = String.fromCharCode(code);
+          if (u === undefined && inside) {
+            const gid = cidToGid ? (cidv * 2 + 1 < cidToGid.length ? (cidToGid[cidv * 2] << 8) | cidToGid[cidv * 2 + 1] : 0) : cidv;
+            const v = inside.uni.get(gid);
+            if (v !== undefined) u = v;
+          }
           const w = widths.has(cidv) ? widths.get(cidv) : dw;
           out.push({ code, uni: u === undefined ? null : u, w, space: len === 1 && code === 32 });
           i += len;
@@ -307,10 +397,11 @@ CF.loadFont = function (doc, ref) {
   let table = null;
   const diffs = {};
   const enc = doc.r(fd.Encoding);
-  if (enc instanceof PName) table = ENCODINGS[enc.name] || null;
+  const named = function (n) { return Object.prototype.hasOwnProperty.call(ENCODINGS, n) ? ENCODINGS[n] : null; };
+  if (enc instanceof PName) table = named(enc.name);
   else if (enc && typeof enc === 'object') {
     const be = doc.r(enc.BaseEncoding);
-    if (be instanceof PName) table = ENCODINGS[be.name] || null;
+    if (be instanceof PName) table = named(be.name);
     const d = doc.r(enc.Differences);
     if (Array.isArray(d)) {
       let code = 0;
@@ -329,7 +420,12 @@ CF.loadFont = function (doc, ref) {
   const missing = desc ? num(doc.r(desc.MissingWidth), 0) : 0;
   const sk = stdKey(base, bold, italic);
   const std = CF.STD_WIDTHS[sk];
-  const unicodeKnown = !!toUni || !symbolic || Object.keys(diffs).length > 0;
+  let inside = null;
+  if (!toUni && symbolic && subtype === 'TrueType' && !Object.keys(diffs).length) {
+    inside = embeddedTrueType(doc, desc);
+    if (inside && !(inside.code.size && inside.uni.size)) inside = null;
+  }
+  const unicodeKnown = !!toUni || !symbolic || Object.keys(diffs).length > 0 || !!inside;
   const cache = new Map();
   const glyph = function (code) {
     if (cache.has(code)) return cache.get(code);
@@ -339,6 +435,10 @@ CF.loadFont = function (doc, ref) {
       if (v !== undefined) u = v;
     }
     if (u === null && diffs[code] !== undefined) u = CF.glyphToUnicode(diffs[code]);
+    if (u === null && inside) {
+      const gid = inside.code.get(code);
+      if (gid !== undefined && inside.uni.has(gid)) u = inside.uni.get(gid);
+    }
     if (u === null && table[code]) u = String.fromCodePoint(table[code]);
     let w = null;
     if (Array.isArray(widthsArr) && code >= first && code - first < widthsArr.length) {
@@ -358,7 +458,7 @@ CF.loadFont = function (doc, ref) {
     return g;
   };
   return {
-    name: base, bold, kind: isType3 ? 'type3' : 'simple', unicodeKnown,
+    name: base, bold, kind: isType3 ? 'type3' : 'simple', unicodeKnown, fromFontFile: !!inside,
     decode: function (bytes) {
       const out = new Array(bytes.length);
       for (let i = 0; i < bytes.length; i++) out[i] = glyph(bytes[i]);

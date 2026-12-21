@@ -1,0 +1,11 @@
+# What tools/make_samples.py needs to make the sample statements again.
+# The browser app and the Python companion (carried_forward) need none of
+# these: the app runs in any browser and the companion uses only the Python
+# standard library.
+#
+# make_samples.py also needs the qpdf command and the Liberation Sans fonts
+# (SIL Open Font Licence 1.1), which come from the system's package manager,
+# not from pip.
+reportlab
+Pillow
+fonttools

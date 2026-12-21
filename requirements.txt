@@ -1,0 +1,2 @@
+# The Python companion (carried_forward) needs only the Python standard library
+# (Python 3.10 or newer). There is nothing to install.

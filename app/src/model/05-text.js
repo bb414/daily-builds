@@ -73,7 +73,7 @@ CF.pageTransform = pageTransform;
 /* Runs a page and returns its glyphs and pictures. */
 CF.readPage = function (doc, page) {
   const pt = pageTransform(page);
-  const out = { glyphs: [], images: [], width: pt.w, height: pt.h, notes: [], unknownGlyphs: 0, rotatedGlyphs: 0, complete: true, forms: 0 };
+  const out = { glyphs: [], images: [], width: pt.w, height: pt.h, notes: [], unknownGlyphs: 0, fontFileGlyphs: 0, rotatedGlyphs: 0, complete: true, forms: 0 };
   const content = doc.pageContent(page);
   if (!content.complete || content.missing) out.complete = false;
   const fontCache = new Map();
@@ -127,6 +127,7 @@ function runContent(ctx, data, resources, ctm0) {
       Tm = [Tm[0], Tm[1], Tm[2], Tm[3], Tm[4] + tx * Tm[0], Tm[5] + tx * Tm[1]];
       if (ctx.out.glyphs.length > 400000) continue;
       if (g.uni === null) ctx.out.unknownGlyphs++;
+      else if (gs.font.fromFontFile) ctx.out.fontFileGlyphs++;
       if (dir !== 'h') { ctx.out.rotatedGlyphs++; continue; }
       if (size < 0.5) continue;
       ctx.out.glyphs.push({
@@ -304,7 +305,7 @@ CF.readPdf = function (bytes, password) {
     const lines = CF.buildLines(r.glyphs);
     const area = r.width * r.height;
     let cover = 0;
-    for (const im of r.images) cover = Math.max(cover, (Math.min(im.x1, r.width) - Math.max(im.x0, 0)) * (Math.min(im.y1, r.height) - Math.max(im.y0, 0)) / area);
+    for (const im of r.images) cover = Math.max(cover, Math.max(0, Math.min(im.x1, r.width) - Math.max(im.x0, 0)) * Math.max(0, Math.min(im.y1, r.height) - Math.max(im.y0, 0)) / area);
     const visible = r.glyphs.filter(function (g) { return !g.hidden; }).length;
     const hidden = r.glyphs.length - visible;
     let kind = 'text';
@@ -313,7 +314,7 @@ CF.readPdf = function (bytes, password) {
     else if (!r.glyphs.length) kind = r.complete ? 'empty' : 'missing';
     out.pages.push({
       n: i + 1, width: r.width, height: r.height, rotate: p.rotate, lines, kind,
-      complete: r.complete, unknownGlyphs: r.unknownGlyphs, glyphs: r.glyphs.length, rotatedGlyphs: r.rotatedGlyphs
+      complete: r.complete, unknownGlyphs: r.unknownGlyphs, fontFileGlyphs: r.fontFileGlyphs || 0, glyphs: r.glyphs.length, rotatedGlyphs: r.rotatedGlyphs
     });
   });
   for (const n of doc.notes) if (out.notes.indexOf(n) < 0) out.notes.push(n);

@@ -54,7 +54,7 @@ CF.utf8Decode = function (bytes) {
       if ((t & 0xc0) !== 0x80) { ok = false; break; }
       c = (c << 6) | (t & 63);
     }
-    if (!ok) { s += String.fromCharCode(0xfffd); i++; continue; }
+    if (!ok || c > 0x10ffff) { s += String.fromCharCode(0xfffd); i++; continue; }
     s += String.fromCodePoint(c);
     i += n + 1;
   }

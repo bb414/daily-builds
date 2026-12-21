@@ -21,11 +21,9 @@ function modelSource() {
 }
 
 function load() {
-  const src = modelSource() + '\n;module.exports = CF;';
-  const sandbox = { module: { exports: {} }, console, Uint8Array, Uint32Array, Int32Array, Int16Array, Float64Array, DataView, Map, Set, Date, Math, JSON, String, Number, Array, Object, RegExp, Error, parseInt, parseFloat, isNaN, isFinite, TextDecoder, TextEncoder };
-  vm.createContext(sandbox);
-  vm.runInContext(src, sandbox, { filename: 'model.js' });
-  return sandbox.module.exports;
+  // run in this realm, so arrays and objects from the model compare normally
+  const factory = vm.runInThisContext('(function (module) {\n' + modelSource() + '\n;return CF;\n})', { filename: 'model.js' });
+  return factory({ exports: {} });
 }
 
 module.exports = { load, ROOT };

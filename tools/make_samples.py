@@ -480,12 +480,10 @@ def northgate_saver(rnd):
 
 # ---------------------------------- a hand-written PDF with an Identity-H font
 
-def pennyroyal_pages(rnd):
+def pennyroyal_pages(rnd, start=dt.date(2025, 12, 1), end=dt.date(2026, 1, 31), opening=6233):
     rows = []
-    bal = 6233
-    opening = bal
-    d = dt.date(2025, 12, 1)
-    end = dt.date(2026, 1, 31)
+    bal = opening
+    d = start
     while d <= end:
         if d.day in (1,) :
             bal += 42000
@@ -502,15 +500,15 @@ def pennyroyal_pages(rnd):
     p.text(15, 20, "Pennyroyal Credit Union", 16, bold=True)
     p.text(15, 26, "Everyday account statement", 10)
     p.text(195, 20, "Member 004417", 9, align="r")
-    p.text(195, 25, "1 December 2025 to 31 January 2026", 9, align="r")
+    p.text(195, 25, f"{long_date(start)} to {long_date(end)}", 9, align="r")
     y = 40
     for x, h, a in [(15, "Date", "l"), (36, "Details", "l"), (140, "Withdrawals", "r"),
                     (168, "Deposits", "r"), (195, "Balance", "r")]:
         p.text(x, y, h, 9, bold=True, align=a)
     y += 6
-    p.text(15, y, "01 Dec", 9)
+    p.text(15, y, short_date(start), 9)
     p.text(36, y, "Opening balance", 9)
-    p.text(195, y, money(opening), 9, align="r")
+    p.text(195, y, ("-" if opening < 0 else "") + money(opening), 9, align="r")
     y += 5
     for d, desc, w, dep, b in rows:
         p.text(15, y, short_date(d), 9)
@@ -522,10 +520,10 @@ def pennyroyal_pages(rnd):
         p.text(195, y, ("-" if b < 0 else "") + money(b), 9, align="r")
         y += 5
     p.text(15, 285, "Pennyroyal Credit Union is invented for these samples. Page 1 of 1", 7)
-    return [p]
+    return [p], bal
 
 
-def write_identity_h_pdf(pages, path):
+def write_identity_h_pdf(pages, path, to_unicode=True):
     """A PDF with a composite (Type0, Identity-H) font, TJ kerning, the page
     header in a form XObject, objects packed in an object stream and an xref
     stream with a PNG predictor: the insides of many real bank statements."""
@@ -591,7 +589,8 @@ def write_identity_h_pdf(pages, path):
         font_objs[key] = t0
         gids = sorted(set(f["gid"].values()))
         w_arr = " ".join(f"{g} [{f['adv'][g]}]" for g in gids)
-        objs[t0] = f"<< /Type /Font /Subtype /Type0 /BaseFont /{f['name']} /Encoding /Identity-H /DescendantFonts [{cid} 0 R] /ToUnicode {tu} 0 R >>"
+        tu_ref = f" /ToUnicode {tu} 0 R" if to_unicode else ""
+        objs[t0] = f"<< /Type /Font /Subtype /Type0 /BaseFont /{f['name']} /Encoding /Identity-H /DescendantFonts [{cid} 0 R]{tu_ref} >>"
         objs[cid] = f"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{f['name']} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {desc} 0 R /DW 556 /W [{w_arr}] /CIDToGIDMap /Identity >>"
         objs[desc] = f"<< /Type /FontDescriptor /FontName /{f['name']} /Flags 32 /FontBBox [-543 -303 1301 979] /ItalicAngle 0 /Ascent 905 /Descent -212 /CapHeight 716 /StemV 80 /FontFile2 {ff} 0 R >>"
         streams[ff] = ("<< /Length1 %d" % len(f["data"]), f["data"])
@@ -686,6 +685,119 @@ def write_identity_h_pdf(pages, path):
         fh.write(bytes(out))
 
 
+# ------------------------------- amounts on the last line, CR and DR balances
+
+def thistle_pages(rnd):
+    """A building society current account that prints long details over two
+    lines with the date on the first and the figures on the last, Debit and
+    Credit headings, and balances marked CR (in credit) or DR (overdrawn)."""
+    rows = []
+    bal = 21544
+    opening = bal
+    d = dt.date(2026, 10, 1)
+    while d <= dt.date(2026, 10, 31):
+        if d.day == 1:
+            bal += 160000
+            rows.append((d, ["BANK GIRO CREDIT", "WEXCOMBE LEISURE TRUST SALARY OCT"], 0, 160000, bal))
+        if d.day == 2:
+            bal -= 92500
+            rows.append((d, ["STANDING ORDER", "ROOM RENT 14 HARBOUR STEPS"], 92500, 0, bal))
+        if d.day in (6, 13, 20, 27):
+            amt = rnd.randint(2400, 6800)
+            bal -= amt
+            rows.append((d, ["CARD PURCHASE", "WEXCOMBE GROCERS"], amt, 0, bal))
+        if d.day == 18:
+            bal -= 74000
+            rows.append((d, ["TRANSFER TO SAVINGS"], 74000, 0, bal))
+        if d.day == 24:
+            bal -= 38200
+            rows.append((d, ["DIRECT DEBIT", "WEXCOMBE COUNCIL TAX", "REF 88412207"], 38200, 0, bal))
+        d += dt.timedelta(days=1)
+    p = Page()
+    p.text(15, 20, "Thistle Mutual", 16, bold=True)
+    p.text(195, 20, "Current account statement", 11, bold=True, align="r")
+    p.text(195, 26, "Statement date 31/10/2026", 9, align="r")
+    p.text(15, 30, "Account 7730 0451 8862", 9)
+    y = 44
+    for x, hd, a in [(15, "Date", "l"), (38, "Description", "l"), (145, "Debit", "r"), (170, "Credit", "r"), (195, "Balance", "r")]:
+        p.text(x, y, hd, 9, bold=True, align=a)
+    p.line(15, y + 1.8, 195, y + 1.8, 0.3)
+    y += 6.5
+    mark = lambda b: money(b) + (" DR" if b < 0 else " CR")
+    p.text(15, y, "01/10/2026", 9)
+    p.text(38, y, "Opening balance", 9)
+    p.text(195, y, mark(opening), 9, align="r")
+    y += 5
+    for d, desc, out, inn, b in rows:
+        p.text(15, y, f"{d.day:02d}/{d.month:02d}/{d.year}", 9)
+        for k, part in enumerate(desc):
+            p.text(38, y, part, 9)
+            if k < len(desc) - 1:
+                y += 4.4
+        if out:
+            p.text(145, y, money(out), 9, align="r")
+        if inn:
+            p.text(170, y, money(inn), 9, align="r")
+        p.text(195, y, mark(b), 9, align="r")
+        y += 5.6
+    p.text(38, y, "Closing balance", 9, bold=True)
+    p.text(195, y, mark(bal), 9, bold=True, align="r")
+    p.text(15, 285, "Thistle Mutual is invented for these samples.", 7, grey=0.4)
+    return [p]
+
+
+# ------------------------------------------- a Czech statement, 1 234,56 style
+
+def lipova_pages(rnd):
+    """A Czech bank's statement in Czech: dates as 01.09.2026, amounts with a
+    space between thousands and a decimal comma, one signed amount column."""
+    rows = []
+    bal = 1843050
+    opening = bal
+    d = dt.date(2026, 9, 1)
+    while d <= dt.date(2026, 9, 30):
+        if d.day == 5:
+            bal += 2850000
+            rows.append((d, "Mzda září", 2850000, bal))
+        if d.day == 8:
+            bal -= 1450000
+            rows.append((d, "Nájem byt Brno", -1450000, bal))
+        if d.weekday() == 4:
+            amt = rnd.randint(25000, 189000)
+            bal -= amt
+            rows.append((d, "Platba kartou Potraviny U Lípy", -amt, bal))
+        if d.day == 21:
+            bal -= 69900
+            rows.append((d, "Inkaso Telefon Modrá síť", -69900, bal))
+        d += dt.timedelta(days=1)
+    czk = lambda v: ("-" if v < 0 else "") + f"{abs(v) // 100:,}".replace(",", " ") + "," + f"{abs(v) % 100:02d}"
+    total_in = sum(r[2] for r in rows if r[2] > 0)
+    total_out = -sum(r[2] for r in rows if r[2] < 0)
+    p = Page()
+    p.text(15, 20, "Banka Lipová", 16, bold=True)
+    p.text(195, 20, "Výpis z účtu č. 9", 11, bold=True, align="r")
+    p.text(15, 28, "Číslo účtu: 2400417730/7999", 9)
+    p.text(15, 33, "Měna: CZK", 9)
+    p.text(195, 28, "Období: 01.09.2026 - 30.09.2026", 9, align="r")
+    p.rect(15, 38, 180, 22, 0.93)
+    for k, (lab, v) in enumerate([("Počáteční zůstatek", opening), ("Příjmy", total_in), ("Výdaje", total_out), ("Konečný zůstatek", bal)]):
+        p.text(19, 44 + k * 4.6, lab, 9, bold=k == 3)
+        p.text(100, 44 + k * 4.6, czk(v), 9, align="r", bold=k == 3)
+    y = 70
+    for x, hd, a in [(15, "Datum", "l"), (40, "Popis transakce", "l"), (160, "Částka", "r"), (195, "Zůstatek", "r")]:
+        p.text(x, y, hd, 9, bold=True, align=a)
+    p.line(15, y + 1.8, 195, y + 1.8, 0.3)
+    y += 6.5
+    for d, desc, v, b in rows:
+        p.text(15, y, f"{d.day:02d}.{d.month:02d}.{d.year}", 9)
+        p.text(40, y, desc, 9)
+        p.text(160, y, czk(v), 9, align="r")
+        p.text(195, y, czk(b), 9, align="r")
+        y += 5
+    p.text(15, 285, "Banka Lipová je vymyšlená banka pro ukázkové výpisy. Banka Lipova is invented for these samples.", 7, grey=0.4)
+    return [p]
+
+
 # ------------------------------------------------------------------ others
 
 def letter_pages():
@@ -753,8 +865,15 @@ def main():
                     "--", tmp, os.path.join(AWK, "northgate-saver-2026 (password is fudge).pdf")], check=True)
     os.remove(tmp)
 
-    write_identity_h_pdf(pennyroyal_pages(rnd), os.path.join(AWK, "pennyroyal-2025-12-to-2026-01.pdf"))
+    pages, closing = pennyroyal_pages(rnd)
+    write_identity_h_pdf(pages, os.path.join(AWK, "pennyroyal-2025-12-to-2026-01.pdf"))
     render_reportlab(letter_pages(), os.path.join(AWK, "council-letter (not a statement).pdf"), title="Letter")
+    # the same credit union statement from a system that leaves out the map
+    # from its font's glyphs to letters, so the letters must come from the font
+    pages, _ = pennyroyal_pages(random.Random(7), dt.date(2026, 2, 1), dt.date(2026, 3, 31), closing)
+    write_identity_h_pdf(pages, os.path.join(AWK, "pennyroyal-2026-02-to-03 (font without a letter map).pdf"), to_unicode=False)
+    render_reportlab(thistle_pages(rnd), os.path.join(AWK, "thistle-mutual-2026-10.pdf"), title="Statement")
+    render_reportlab(lipova_pages(rnd), os.path.join(AWK, "banka-lipova-2026-09.pdf"), title="Vypis")
 
     # The autumn statements again, zipped the way an online bank's
     # "download all" button gives them.

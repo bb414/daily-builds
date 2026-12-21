@@ -1,0 +1,546 @@
+"""The command line: python3 -m carried_forward COMMAND ...
+
+    convert  turn statements into a spreadsheet, a workbook or a money-app file
+    check    say whether each statement agrees with its own balances and totals
+    ledger   add new rows to a running ledger CSV, skipping ones already there
+    watch    keep a ledger up to date from a folder of downloads
+    split    write one file per tax year, month or calendar year
+    report   write a printable HTML check report
+    dump     print what was read as JSON, in the shape of tests/js/dump.js
+
+Statements may be given as files, folders (searched all the way down for .pdf
+and .zip files) or zips. Exit codes: 0 when all went well, 1 when a statement
+disagrees, is incomplete or could not be read (or nothing could be written),
+2 when the command itself was wrong.
+"""
+
+import argparse
+import datetime
+import os
+import re
+import sys
+
+from . import __version__
+from .book import export_rows, make_book
+from .check import nice_date
+from .dump import dump
+from .export import export_name, safe_name, to_csv, to_ofx, to_qif, to_xlsx, verdict_words
+from .jscompat import clean_text
+from .ledger import LedgerError, Watcher, add_to_ledger
+from .report import build_report
+from .sources import gather, read_sources
+from .values import money, valid_date
+
+FORMATS = ['plain', 'signed', 'xero', 'quickbooks', 'freeagent', 'ynab', 'xlsx', 'ofx', 'qif']
+GOOD = ('agrees', 'fixed')
+KIND_WORDS = {'current': 'current account', 'savings': 'savings account', 'card': 'credit card'}
+
+PASSWORD_HELP = ('password for locked statements (used for every file). As a convenience for the bundled samples '
+                 'only, a file whose name contains "password is X" is tried with X.')
+
+
+class UsageError(Exception):
+    """The command was given something it cannot use."""
+
+
+def say(s=''):
+    print(clean_text(s))
+
+
+# ---- shared steps ----------------------------------------------------------------------
+
+def load(paths, password, raw=False, allow_empty=False):
+    g = gather(paths, raw)
+    if g.missing:
+        raise UsageError('No such file or folder: ' + ', '.join(g.missing))
+    if not g.sources and not allow_empty:
+        raise UsageError('No PDF statements or zips were found in ' + ', '.join(paths) + '.')
+    return g, read_sources(g.sources, password)
+
+
+def describe_account(st):
+    acc = st.get('account') or {}
+    who = (acc.get('issuer') or 'Account') + (' ' + acc['label'] if acc.get('label') else '')
+    kind = KIND_WORDS.get(acc.get('kind'))
+    return who + (' (' + kind + ')' if kind else '')
+
+
+def describe_period(p):
+    if not p:
+        return 'no dates found'
+    if p.get('start') and p.get('end'):
+        return nice_date(p['start']) + ' to ' + nice_date(p['end'])
+    return 'up to ' + nice_date(p.get('end'))
+
+
+def summary_line(st):
+    """One line for a statement: what it is and whether it agrees."""
+    name = st['fileName']
+    if st['problem']:
+        return '%s: not read. %s' % (name, st['message'])
+    return '%s: %s, %s. %s.' % (name, describe_account(st), describe_period(st['period']), verdict_words(st))
+
+
+def report_skipped(g):
+    for where, first in g.skipped:
+        say('%s: skipped, the same file as %s.' % (where, first))
+
+
+def parse_dates(args):
+    date_from, date_to = args.date_from, args.date_to
+    for label, v in (('--from', date_from), ('--to', date_to)):
+        if v is not None:
+            m = re.match(r'^(\d{4})-(\d{2})-(\d{2})$', v)
+            if not m or not valid_date(int(m.group(1)), int(m.group(2)), int(m.group(3))):
+                raise UsageError('%s needs a date written as YYYY-MM-DD, such as 2026-04-06 (got %s).' % (label, v))
+    if args.tax_year is not None:
+        if date_from or date_to:
+            raise UsageError('Give either --tax-year or --from/--to, not both.')
+        y = args.tax_year
+        date_from, date_to = '%d-04-06' % y, '%d-04-05' % (y + 1)
+    if date_from and date_to and date_from > date_to:
+        raise UsageError('--from (%s) is after --to (%s).' % (date_from, date_to))
+    return date_from, date_to
+
+
+def format_for(args, out):
+    if args.format:
+        return args.format
+    ext = os.path.splitext(out or '')[1].lower()
+    return {'.xlsx': 'xlsx', '.ofx': 'ofx', '.qif': 'qif'}.get(ext, 'plain')
+
+
+def write_bytes(path, data):
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    with open(path, 'wb') as fh:
+        fh.write(data)
+
+
+def encode_text(s):
+    return clean_text(s).encode('utf-8')
+
+
+def make_files(book, rows, fmt, keys, date_from, date_to, iso_dates, name_for=None):
+    """The files for one export: [(name, bytes, rows in it)]. name_for(ext,
+    keys) gives a file name; by default the browser app's names are used."""
+    def name(ext, ks):
+        if name_for:
+            return name_for(ext, ks)
+        return export_name(book, ks, date_from, date_to, ext)
+
+    if fmt == 'xlsx':
+        return [(name('xlsx', keys), to_xlsx(rows, book), len(rows))]
+    if fmt in ('ofx', 'qif'):
+        files = []
+        for a in book['accounts']:
+            if keys is not None and a['key'] not in keys:
+                continue
+            mine = [r for r in rows if r['account'] == a['key']]
+            if not mine:
+                continue
+            acct = a['statements'][0]['account']
+            txt = to_ofx(mine, acct, datetime.date.today().isoformat()) if fmt == 'ofx' else to_qif(mine, acct)
+            files.append((name(fmt, [a['key']]), encode_text(txt), len(mine)))
+        return files
+    base = name('csv', keys)
+    if fmt != 'plain' and not name_for:
+        base = base[:-4] + '-' + fmt + '.csv'
+    return [(base, encode_text(to_csv(rows, fmt, iso_dates=iso_dates)), len(rows))]
+
+
+# ---- commands --------------------------------------------------------------------------
+
+def cmd_convert(args):
+    fmt = format_for(args, args.out)
+    date_from, date_to = parse_dates(args)
+    g, sts = load(args.paths, args.password)
+    report_skipped(g)
+    book = make_book(sts)
+    for st in sts:
+        say(summary_line(st))
+    rows = export_rows(book, None, date_from, date_to)
+    if not rows:
+        say('No rows to write%s.' % (' between those dates' if (date_from or date_to) else ''))
+        return 1
+    files = make_files(book, rows, fmt, None, date_from, date_to, args.iso_dates)
+    out = args.out
+    written = []
+    if len(files) > 1 or os.path.isdir(out):
+        if os.path.exists(out) and not os.path.isdir(out):
+            raise UsageError('%s is a file, but these %d files need a folder: give a folder with -o.' % (out, len(files)))
+        os.makedirs(out, exist_ok=True)
+        for name, data, n in files:
+            path = os.path.join(out, clean_text(name))
+            write_bytes(path, data)
+            written.append((path, n))
+    else:
+        write_bytes(out, files[0][1])
+        written.append((out, files[0][2]))
+    n_acc = len({r['account'] for r in rows})
+    n_st = len({r['statement'] for r in rows})
+    for path, n in written:
+        say('Wrote %d row%s to %s.' % (n, '' if n == 1 else 's', path))
+    say('Total: %d row%s from %d statement%s (%d account%s), %s.' % (
+        len(rows), '' if len(rows) == 1 else 's', n_st, '' if n_st == 1 else 's', n_acc, '' if n_acc == 1 else 's',
+        _dates_of(rows)))
+    _warn_rows(rows)
+    if book['problems']:
+        n = len(book['problems'])
+        say('%d file%s could not be read (listed above).' % (n, '' if n == 1 else 's'))
+    return 0
+
+
+def _dates_of(rows):
+    ds = sorted(r['date'] for r in rows if r['date'])
+    if not ds:
+        return 'no dates'
+    return nice_date(ds[0]) + ' to ' + nice_date(ds[-1])
+
+
+def _warn_rows(rows):
+    bad = len([r for r in rows if r['check']['status'] == 'mismatch'])
+    if bad:
+        say('%d row%s disagree%s with the bank\u2019s balance; they are marked in the Check column. Run check to see '
+            'why.' % (bad, '' if bad == 1 else 's', 's' if bad == 1 else ''))
+
+
+def statement_problems(st, card):
+    """The problems with one statement, as sentences."""
+    out = []
+    if st['problem']:
+        return [st['message']]
+    checks = st.get('checks') or {}
+    for m in checks.get('mismatches') or []:
+        out.append('Page %s: %s' % (m['page'], m['text']))
+    for t in checks.get('totals') or []:
+        if not t['ok']:
+            out.append('%s: the statement says %s but the rows add up to %s (a difference of %s).' % (
+                t['label'], _figure(t['printed'], t['key'], card), _figure(t['worked'], t['key'], card),
+                money(abs(t['printed'] - t['worked']))))
+    missing = checks.get('missing')
+    if missing:
+        bits = []
+        if missing.get('in'):
+            bits.append(money(missing['in']) + ' paid in')
+        if missing.get('out'):
+            bits.append(money(missing['out']) + ' paid out')
+        if bits:
+            out.append('Part of the statement is not in this file: about ' + ' and '.join(bits)
+                       + (' are' if len(bits) > 1 else ' is') + ' missing.')
+    if st['verdict'] == 'unchecked':
+        out.append('Nothing to check the rows against: no balances or totals were found on it.')
+    for r in st['rows']:
+        if r['check']['status'] == 'fixed':
+            out.append('Sign corrected on %s, %s %s: %s' % (nice_date(r['date']), r['desc'], money(abs(r['value'])),
+                                                           r['check']['note']))
+    return out
+
+
+def _figure(p, key, card):
+    if key == 'closing':
+        if card:
+            return money(-p) + ' owed' if p <= 0 else money(p) + ' in credit'
+        return money(abs(p)) + (' overdrawn' if p < 0 else '')
+    return money(p)
+
+
+def chain_problems(book):
+    """Breaks and gaps between statements of the same account."""
+    out = []
+    for a in book['accounts']:
+        who = (a['issuer'] or 'Account') + (' ' + a['label'] if a['label'] else '')
+        for link in a['chain']:
+            if link.get('ok') is False:
+                out.append(('break', '%s: %s ends at %s but %s starts at %s (a difference of %s).' % (
+                    who, link['fromName'], money(link['closing']), link['toName'], money(link['opening']),
+                    money(abs(link['diff'])))))
+            if link.get('gap'):
+                out.append(('gap', '%s: no statement for %s to %s, between %s and %s.' % (
+                    who, nice_date(link['gap']['start']), nice_date(link['gap']['end']), link['fromName'],
+                    link['toName'])))
+    return out
+
+
+def cmd_check(args):
+    g, sts = load(args.paths, args.password)
+    if args.json:
+        sys.stdout.buffer.write(dump(sts).encode('utf-8'))
+        sys.stdout.flush()
+        book = make_book(sts)
+    else:
+        report_skipped(g)
+        book = make_book(sts)
+        cards = {st['id']: st['account'].get('kind') == 'card' for st in sts if st.get('account')}
+        for st in sts:
+            say(st['fileName'])
+            if st['problem']:
+                say('  Not read: ' + st['message'])
+            else:
+                say('  %s, %s' % (describe_account(st), describe_period(st['period'])))
+                say('  ' + verdict_words(st))
+                for p in statement_problems(st, cards.get(st['id'])):
+                    say('  - ' + p)
+                for n in st['notes']:
+                    say('  Note: ' + n)
+            say()
+    links = chain_problems(book)
+    if not args.json:
+        for kind, line in links:
+            say(('Gap: ' if kind == 'gap' else 'Does not carry over: ') + line)
+        if links:
+            say()
+    worry = [st for st in sts if st['verdict'] not in GOOD]
+    breaks = [line for kind, line in links if kind == 'break']
+    if not args.json:
+        if not worry and not breaks:
+            say('All %d statement%s agree.' % (len(sts), '' if len(sts) == 1 else 's'))
+        else:
+            bits = []
+            if worry:
+                bits.append('%d of %d statement%s need%s a look' % (len(worry), len(sts), '' if len(sts) == 1 else 's',
+                                                                    's' if len(worry) == 1 else ''))
+            if breaks:
+                bits.append('%d balance%s did not carry over' % (len(breaks), '' if len(breaks) == 1 else 's'))
+            say('Not everything agrees: ' + '; '.join(bits) + '.')
+    return 0 if not worry and not breaks else 1
+
+
+def cmd_ledger(args):
+    g, sts = load(args.paths, args.password)
+    report_skipped(g)
+    for st in sts:
+        say(summary_line(st))
+    try:
+        res = add_to_ledger(sts, args.into, args.iso_dates)
+    except LedgerError as e:
+        raise UsageError(str(e))
+    skipped = res.already + res.overlap
+    why = []
+    if res.already:
+        why.append('%d already there' % res.already)
+    if res.overlap:
+        why.append('%d also on an overlapping statement already in it' % res.overlap)
+    say('%s %s: added %d row%s, skipped %d%s.' % (
+        'Started' if res.created else 'Updated', args.into, res.added, '' if res.added == 1 else 's', skipped,
+        ' (' + ', '.join(why) + ')' if why else ''))
+    return 1 if any(st['problem'] for st in sts) else 0
+
+
+def cmd_watch(args):
+    if not os.path.isdir(args.folder):
+        raise UsageError('%s is not a folder.' % args.folder)
+    if args.every <= 0:
+        raise UsageError('--every needs a number of seconds above 0.')
+    w = Watcher(args.folder, args.into, args.password, args.iso_dates, say)
+    if not args.once:
+        say('Watching %s every %s seconds; new statements go into %s. Press Ctrl+C to stop.' % (
+            args.folder, ('%g' % args.every), args.into))
+    try:
+        code = w.run(args.every, args.once)
+    except LedgerError as e:
+        raise UsageError(str(e))
+    except KeyboardInterrupt:
+        say('Stopped watching.')
+        return 0
+    if args.once and not w.read_any:
+        say('Nothing new in %s.' % args.folder)
+    return code
+
+
+def _period_key(date, by):
+    if by == 'month':
+        return date[:7]
+    if by == 'calendar-year':
+        return date[:4]
+    y = int(date[:4])
+    return str(y if date >= '%d-04-06' % y else y - 1)
+
+
+def _period_bounds(key, by):
+    if by == 'month':
+        y, m = int(key[:4]), int(key[5:7])
+        last = (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
+        return key + '-01', '%s-%02d' % (key, last), key
+    if by == 'calendar-year':
+        return key + '-01-01', key + '-12-31', key
+    y = int(key)
+    return '%d-04-06' % y, '%d-04-05' % (y + 1), 'tax year %d-%s' % (y, str(y + 1)[2:])
+
+
+def cmd_split(args):
+    fmt = args.format or 'plain'
+    g, sts = load(args.paths, args.password)
+    report_skipped(g)
+    book = make_book(sts)
+    for st in sts:
+        say(summary_line(st))
+    every = export_rows(book)
+    keys = sorted({_period_key(r['date'], args.by) for r in every if r['date']})
+    if not keys:
+        say('No dated rows to split.')
+        return 1
+    os.makedirs(args.out, exist_ok=True)
+    total = 0
+    for key in keys:
+        date_from, date_to, label = _period_bounds(key, args.by)
+        rows = export_rows(book, None, date_from, date_to)
+        if not rows:
+            continue
+
+        def name_for(ext, ks, label=label):
+            accs = [a for a in book['accounts'] if ks is None or a['key'] in ks]
+            if len(accs) == 1:
+                who = (accs[0]['issuer'] or 'account') + (' ' + accs[0]['label'].replace('\u2026', '')
+                                                          if accs[0]['label'] else '')
+            else:
+                who = '%d accounts' % len(accs)
+            suffix = '' if ext != 'csv' or fmt == 'plain' else ' ' + fmt
+            return safe_name(who + ' ' + label + suffix) + '.' + ext
+
+        present = sorted({r['account'] for r in rows})
+        for name, data, n in make_files(book, rows, fmt, present, date_from, date_to, args.iso_dates, name_for):
+            path = os.path.join(args.out, clean_text(name))
+            write_bytes(path, data)
+            total += 1
+            say('Wrote %d row%s to %s.' % (n, '' if n == 1 else 's', path))
+    say('Total: %d file%s in %s.' % (total, '' if total == 1 else 's', args.out))
+    _warn_rows(every)
+    return 0
+
+
+def cmd_report(args):
+    g, sts = load(args.paths, args.password)
+    report_skipped(g)
+    book = make_book(sts)
+    page = build_report(book, sources=[s.where for s in g.sources])
+    out = args.out
+    if os.path.isdir(out):
+        out = os.path.join(out, 'statement-check-report.html')
+    write_bytes(out, encode_text(page))
+    for st in sts:
+        say(summary_line(st))
+    say('Wrote the check report for %d statement%s to %s.' % (len(sts), '' if len(sts) == 1 else 's', out))
+    return 0
+
+
+def cmd_dump(args):
+    g, sts = load(args.paths, args.password, raw=True)
+    sys.stdout.buffer.write(dump(sts, args.book).encode('utf-8'))
+    sys.stdout.flush()
+    return 0
+
+
+# ---- the parser -------------------------------------------------------------------------
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog='python3 -m carried_forward',
+        description='Turn PDF bank and credit-card statements into checked spreadsheet rows, on this computer. Every '
+                    'row is checked against the balance the bank printed beside it, and every statement against '
+                    'its own totals.',
+        epilog='Statements may be files, folders (searched all the way down for .pdf and .zip files) or zips. Exit '
+               'codes: 0 all well, 1 a statement disagrees, is incomplete or could not be read, 2 the command was '
+               'wrong.')
+    p.add_argument('--version', action='version', version='%(prog)s ' + __version__)
+    sub = p.add_subparsers(dest='command', metavar='COMMAND')
+
+    def common(sp):
+        sp.add_argument('paths', nargs='+', metavar='PATH', help='statement PDFs, folders or zips')
+        sp.add_argument('--password', default='', help=PASSWORD_HELP)
+
+    c = sub.add_parser('convert', help='turn statements into a spreadsheet, workbook or money-app file',
+                       description='Turn statements into one file: a CSV in one of several layouts, an Excel workbook '
+                                   '(xlsx), or OFX or QIF for money apps. With several accounts, OFX and QIF give one '
+                                   'file per account, so -o must then be a folder.')
+    common(c)
+    c.add_argument('-o', '--out', required=True, metavar='OUT', help='the file to write (or a folder to write into)')
+    c.add_argument('--format', choices=FORMATS, help='plain (the default, or worked out from the -o extension), '
+                   'signed, xero, quickbooks, freeagent, ynab, xlsx, ofx or qif')
+    c.add_argument('--from', dest='date_from', metavar='YYYY-MM-DD', help='leave out rows before this date')
+    c.add_argument('--to', dest='date_to', metavar='YYYY-MM-DD', help='leave out rows after this date')
+    c.add_argument('--tax-year', type=int, metavar='YEAR', help='only the UK tax year starting 6 April YEAR '
+                   '(2026 means 6 Apr 2026 to 5 Apr 2027)')
+    c.add_argument('--iso-dates', action='store_true', help='write dates as 2026-09-30 (plain and signed layouts)')
+    c.set_defaults(func=cmd_convert)
+
+    k = sub.add_parser('check', help='say whether each statement agrees with its own balances',
+                       description='Read each statement and say, in plain words, whether every row agrees with the '
+                                   'balances and totals the bank printed, and whether each statement carries on from '
+                                   'the one before. Exits 0 when everything agrees, 1 when anything disagrees, is '
+                                   'incomplete, has nothing to check against or could not be read.')
+    common(k)
+    k.add_argument('--json', action='store_true', help='print the dump (as the dump command does) instead')
+    k.set_defaults(func=cmd_check)
+
+    l = sub.add_parser('ledger', help='add new rows to a running ledger CSV',
+                       description='Add the rows of these statements to a ledger CSV, creating it if needed. Rows '
+                                   'already in it (by their Row ID) and payments already there from an overlapping '
+                                   'statement are skipped, so running it twice adds nothing the second time.')
+    common(l)
+    l.add_argument('--into', required=True, metavar='LEDGER.csv', help='the ledger file')
+    l.add_argument('--iso-dates', action='store_true', help='write dates as 2026-09-30')
+    l.set_defaults(func=cmd_ledger)
+
+    w = sub.add_parser('watch', help='keep a ledger up to date from a folder',
+                       description='Look in a folder (and the folders inside it) for new or changed statements and add '
+                                   'their rows to a ledger. A file is read once it has stopped changing, so a download '
+                                   'still in progress is left until it finishes. What has been read is remembered in '
+                                   'LEDGER.csv.watch.json, beside the ledger.')
+    w.add_argument('folder', metavar='FOLDER')
+    w.add_argument('--into', required=True, metavar='LEDGER.csv', help='the ledger file')
+    w.add_argument('--every', type=float, default=60.0, metavar='SECONDS', help='how often to look (default 60)')
+    w.add_argument('--once', action='store_true', help='look once, read what is new straight away, and stop '
+                   '(for scheduled jobs and tests)')
+    w.add_argument('--password', default='', help=PASSWORD_HELP)
+    w.add_argument('--iso-dates', action='store_true', help='write dates as 2026-09-30')
+    w.set_defaults(func=cmd_watch)
+
+    s = sub.add_parser('split', help='one file per tax year, month or calendar year',
+                       description='Write one file for each UK tax year (6 April to 5 April), month or calendar year '
+                                   'that the rows fall in.')
+    common(s)
+    s.add_argument('--by', required=True, choices=['tax-year', 'month', 'calendar-year'])
+    s.add_argument('-o', '--out', required=True, metavar='DIR', help='the folder to write into')
+    s.add_argument('--format', choices=FORMATS, help='the layout, as for convert (default plain)')
+    s.add_argument('--iso-dates', action='store_true', help='write dates as 2026-09-30 (plain and signed layouts)')
+    s.set_defaults(func=cmd_split)
+
+    r = sub.add_parser('report', help='a printable HTML check report',
+                       description='Write one HTML page, with nothing loaded from elsewhere, showing for each account '
+                                   'and statement the period, the balances, how each statement joins the next, the '
+                                   'totals checks, the notes and every row with its check mark.')
+    common(r)
+    r.add_argument('-o', '--out', required=True, metavar='report.html', help='the page to write')
+    r.set_defaults(func=cmd_report)
+
+    d = sub.add_parser('dump', help='print what was read as JSON',
+                       description='Print what was read as JSON, in exactly the shape tests/js/dump.js prints for the '
+                                   'browser app, so the two can be compared.')
+    common(d)
+    d.add_argument('--book', action='store_true', help='also put the statements together and add every export')
+    d.set_defaults(func=cmd_dump)
+    return p
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, 'reconfigure'):
+        try:
+            sys.stdout.reconfigure(errors='replace')
+        except (ValueError, OSError):
+            pass
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, 'func', None):
+        parser.print_help()
+        return 2
+    try:
+        return args.func(args)
+    except UsageError as e:
+        sys.stderr.write('%s: %s\n' % (parser.prog, clean_text(str(e))))
+        return 2
+    except KeyboardInterrupt:
+        sys.stderr.write('Stopped.\n')
+        return 130
+    except BrokenPipeError:
+        return 0

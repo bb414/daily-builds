@@ -204,6 +204,7 @@ function unpredict(data, parms) {
   const colors = num(parms.Colors, 1), bpc = num(parms.BitsPerComponent, 8), cols = num(parms.Columns, 1);
   const bpp = Math.max(1, Math.ceil(colors * bpc / 8));
   const rowLen = Math.ceil(colors * bpc * cols / 8);
+  if (!(rowLen > 0)) return data;
   if (pred === 2) {
     const out = data.slice();
     for (let r = 0; r + rowLen <= out.length; r += rowLen) {
@@ -489,7 +490,7 @@ PdfDoc.prototype.rebuild = function () {
       const d = new Parser(new Lexer(b, t + 7)).obj();
       if (d && d.Root) trailer = d;
     } catch (e) { /* keep looking */ }
-    t = text.lastIndexOf('trailer', t - 1);
+    t = t > 0 ? text.lastIndexOf('trailer', t - 1) : -1;
   }
   // object streams found on the walk add the objects packed inside them
   for (const [n, e] of Array.from(this.xref)) {

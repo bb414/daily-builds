@@ -7,15 +7,17 @@
    day, and reads the summary box, the period and the account.
 --------------------------------------------------------------------------- */
 
+/* Headings in English, and in Czech, Slovak and German for accounts held
+   abroad. */
 const ROLE_TESTS = [
-  ['date2', /^(date posted|posted|posting date|posted date|date entered|entry date)$/],
-  ['date', /^((transaction|trans|txn|value|effective|payment) )?date( of transaction)?$/],
-  ['type', /^(type|code|tran type|transaction type|payment type|pay type)$/],
-  ['out', /^(paid out|money out|out|debits?|withdrawals?|payments( out)?|spent|outgoings|amount out|dr|debit amount|withdrawn|outgoing)$/],
-  ['in', /^(paid in|money in|in|credits?|deposits?|receipts?|received|amount in|cr|credit amount|incoming)$/],
-  ['balance', /^(running )?balance( after)?$|^balance (b\/f )?$/],
-  ['amount', /^(amount|value|transaction amount|sum|amount in currency)$/],
-  ['desc', /details|description|particulars|narrative|^transactions?$|payee|merchant|reference|memo|^payment type and details$|^transaction details$|^what$/]
+  ['date2', /^(date posted|posted|posting date|posted date|date entered|entry date|datum zaúčtování|valuta|wertstellung)$/],
+  ['date', /^((transaction|trans|txn|value|effective|payment) )?date( of transaction)?$|^(datum|dátum)( operace| transakce| pohybu| transakcie)?$|^buchungstag$|^buchungsdatum$/],
+  ['type', /^(type|code|tran type|transaction type|payment type|pay type|typ|druh)$/],
+  ['out', /^(paid out|money out|out|debits?|withdrawals?|payments( out)?|spent|outgoings|amount out|dr|debit amount|withdrawn|outgoing|výdaje?|výdavky|debet|soll|ausgang)$/],
+  ['in', /^(paid in|money in|in|credits?|deposits?|receipts?|received|amount in|cr|credit amount|incoming|příjmy?|príjmy?|kredit|haben|eingang)$/],
+  ['balance', /^(running )?balance( after)?$|^balance (b\/f )?$|^(zůstatek|zostatok|saldo|kontostand)$/],
+  ['amount', /^(amount|value|transaction amount|sum|amount in currency|částka|čiastka|suma|betrag|objem)$/],
+  ['desc', /details|description|particulars|narrative|^transactions?$|payee|merchant|reference|memo|^payment type and details$|^transaction details$|^what$|^popis|účel|zpráva|protistrana|^názov|buchungstext|verwendungszweck|beschreibung/]
 ];
 
 function cleanHead(text) {
@@ -93,7 +95,7 @@ CF.findHeader = function (lines) {
 };
 
 const SUFFIX_RE = /^(CR|DR|D|OD|C)\.?$/i;
-const NUMERIC_RE = /^[(\-\u2212\u2013]?[\u00a3$\u20ac]?[(\-\u2212\u2013]?\d[\d,.\s]*\d[)\-\u2212\u2013]?(CR|DR|D|OD|C)?$/i;
+const NUMERIC_RE = /^[(\-\u2212\u2013]?[\u00a3$\u20ac]?[(\-\u2212\u2013]?\d(?:[\d,.\s]*\d)?[)\-\u2212\u2013]?(CR|DR|D|OD|C)?$/i;
 
 /* Joins a number with the bits printed next to it (a pound sign, a CR or D
    mark, a minus sign) into money tokens: { text, x0, x1, words }. */
@@ -104,6 +106,12 @@ function moneyTokens(words, style) {
     if (!NUMERIC_RE.test(w.text) && !/^[\u00a3$\u20ac]$/.test(w.text)) continue;
     let text = w.text, x0 = w.x0, x1 = w.x1;
     const used = [w];
+    // 18 430,50 printed with a space between the thousands
+    if (style === 'eu' && /^[(\-\u2212]?\d{1,3}$/.test(text)) {
+      while (words[i + 1] && /^\d{3}(?:,\d{2})?$/.test(words[i + 1].text) && words[i + 1].x0 - x1 < 0.45 * w.size && !/,\d{2}$/.test(text)) {
+        i++; text += ' ' + words[i].text; x1 = words[i].x1; used.push(words[i]);
+      }
+    }
     if (/^[\u00a3$\u20ac(\-]$/.test(w.text) && words[i + 1] && words[i + 1].x0 - w.x1 < 0.6 * w.size) {
       i++; text += words[i].text; x1 = words[i].x1; used.push(words[i]);
     }
@@ -343,7 +351,7 @@ CF.guessColumns = function (lines, style) {
   for (const ln of lines) {
     const first = ln.words.slice(0, 3).map(function (w) { return w.text; });
     let dateEnd = -1;
-    for (let k = 1; k <= 3; k++) {
+    for (let k = 1; k <= Math.min(3, first.length); k++) {
       if (CF.parseDate(first.slice(0, k).join(' '), order)) dateEnd = k;
     }
     const toks = moneyTokens(ln.words, style);
@@ -378,10 +386,10 @@ CF.guessColumns = function (lines, style) {
 /* ---- the summary box, the account and who issued it ------------------- */
 
 const SUMMARY_LABELS = [
-  ['opening', /^(opening balance|balance brought forward|previous (statement )?balance|start(ing)? balance|balance at start|balance from (your )?previous statement|last statement balance|balance on \S.*|balance as at \S.*)$/],
-  ['closing', /^(closing balance|new balance|end(ing)? balance|balance carried forward|balance at end|statement balance|outstanding balance|current balance|amount (now )?owed)$/],
-  ['in', /^(total )?(paid in|money in|credits|deposits|payments in|payments and credits|payments & credits|payments ?\/ ?credits|receipts|total in|total credits|total deposits|in)$/],
-  ['out', /^(total )?(paid out|money out|debits|withdrawals|payments out|total out|total debits|total withdrawals|new spending|purchases|spending|new transactions|out)$/],
+  ['opening', /^(opening balance|balance brought forward|previous (statement )?balance|start(ing)? balance|balance at start|balance from (your )?previous statement|last statement balance|balance on \S.*|balance as at \S.*|počáteční zůstatek|počiatočný zostatok|anfangssaldo|alter kontostand)$/],
+  ['closing', /^(closing balance|new balance|end(ing)? balance|balance carried forward|balance at end|statement balance|outstanding balance|current balance|amount (now )?owed|konečný zůstatek|konečný zostatok|endsaldo|neuer kontostand)$/],
+  ['in', /^(total )?(paid in|money in|credits|deposits|payments in|payments and credits|payments & credits|payments ?\/ ?credits|receipts|total in|total credits|total deposits|in|příjmy|príjmy|kreditní obraty|haben)$/],
+  ['out', /^(total )?(paid out|money out|debits|withdrawals|payments out|total out|total debits|total withdrawals|new spending|purchases|spending|new transactions|out|výdaje|výdavky|debetní obraty|soll)$/],
   ['interest', /^(interest( charged| on purchases)?|total interest)$/],
   ['fees', /^(fees( and charges)?|charges|fees & charges|total fees)$/],
   ['minimum', /^(minimum (payment|amount)( due)?)$/],
@@ -438,6 +446,15 @@ CF.readSummary = function (doc, period, style) {
   return found;
 };
 
+/* The account's currency: pounds unless the statement says otherwise. */
+CF.findCurrency = function (text) {
+  const t = text.slice(0, 4000);
+  if (/\b(měna|mena|currency|währung)[:\s]*(czk|eur|usd|gbp|chf|pln)\b/i.test(t)) return /\b(czk|eur|usd|gbp|chf|pln)\b/i.exec(t.match(/\b(měna|mena|currency|währung)[:\s]*(czk|eur|usd|gbp|chf|pln)\b/i)[0])[0].toUpperCase();
+  if (/\bKč\b|\bCZK\b/.test(t)) return 'CZK';
+  if (/\u20ac|\bEUR\b/.test(t) && !/\u00a3|\bGBP\b/.test(t)) return 'EUR';
+  return 'GBP';
+};
+
 CF.readAccount = function (doc) {
   const first = doc.pages[0];
   const text = doc.pages.slice(0, 2).map(function (p) { return p.lines.map(function (l) { return l.text; }).join('\n'); }).join('\n');
@@ -450,7 +467,8 @@ CF.readAccount = function (doc) {
   if (m) acc.cardEnding = m[1];
   m = /\b([A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?)\b/.exec(text);
   if (m && /^GB|^IE|^[A-Z]{2}\d{2}/.test(m[1])) acc.iban = m[1].replace(/\s/g, '');
-  m = /(?:roll|member(?:ship)?|customer)\s*(?:number|no\.?)?[:\s]*([A-Z0-9\-]*\d[A-Z0-9\-]*)\b/i.exec(text);
+  m = /(?:roll|member(?:ship)?|customer)\s*(?:number|no\.?)?[:\s]*([A-Z0-9\-]*\d[A-Z0-9\-]*)\b/i.exec(text)
+    || /(?:číslo účtu|číslo účtu\/kód banky|account)[:\s]*(\d{1,6}-?\d{2,10}\/\d{4})/i.exec(text);
   if (m) acc.other = m[1];
   let issuer = '';
   if (first) {

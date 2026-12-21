@@ -64,15 +64,32 @@ CF.readStatement = function (bytes, name, opts) {
     st.missingPages = printedPages - doc.pages.length;
     st.notes.push('The statement says it has ' + printedPages + ' pages but only ' + doc.pages.length + (doc.pages.length === 1 ? ' is' : ' are') + ' in the file.');
   }
+  const fromFont = doc.pages.reduce(function (s, p) { return s + (p.fontFileGlyphs || 0); }, 0);
+  if (fromFont > 20) st.notes.push('The file does not say which letter each shape in its font is (copying text out of it gives nonsense), so the letters were read from the font itself.');
   const unknown = doc.pages.reduce(function (s, p) { return s + p.unknownGlyphs; }, 0);
   if (unknown > 20) st.notes.push(unknown + ' letters could not be decoded because the file does not say which letters its font draws; they show as \ufffd.');
 
+  try {
+    return CF.readOpened(st, doc, opts);
+  } catch (e) {
+    st.problem = 'damaged';
+    st.message = 'Something in this file stopped it being read. It may be damaged, or laid out in a way this cannot follow.';
+    st.verdict = 'problem';
+    st.rows = [];
+    return st;
+  }
+};
+
+/* The rest of reading, once the file is open and its pages are known. */
+CF.readOpened = function (st, doc, opts) {
   const table = CF.readTable(doc, { columns: opts.columns });
   st.style = table.style;
   st.dateOrder = table.order;
   st.layout = table.pages.map(function (p) { return { n: p.n, how: p.how, columns: p.columns, header: p.header, rows: p.rows }; });
   const text = doc.pages.map(function (p) { return p.lines.map(function (l) { return l.text; }).join('\n'); }).join('\n');
   st.account = CF.readAccount(doc);
+  st.currency = CF.findCurrency(text);
+  st.account.currency = st.currency;
   st.period = CF.findPeriod(text, table.order);
   st.summary = CF.readSummary(doc, st.period, table.style);
   const realRows = table.rows.filter(function (r) { return !r.special; });
@@ -244,14 +261,20 @@ CF.reconcile = function (st) {
       const flip = seg.find(function (s) { return 2 * s.value === -diff && !s.edited; });
       if (flip && !st.noFix) {
         flip.value = -flip.value;
-        flip.check = { status: 'fixed', note: flip.value < 0 ? 'Read as money in, but the balance went down by this much, so it is money out.' : 'Read as money out, but the balance went up by this much, so it is money in.' };
         flip.flipped = true;
         diff = 0;
-        fixed++;
+        if (flip.signSure === false) {
+          // the statement never said which way this went; the balance does
+          flip.check = { status: 'ok', against: bal, note: flip.value < 0 ? 'The statement does not mark this as in or out; the balance went down, so it is money out.' : 'The statement does not mark this as in or out; the balance went up, so it is money in.' };
+          ok++;
+        } else {
+          flip.check = { status: 'fixed', note: flip.value < 0 ? 'Read as money in, but the balance went down by this much, so it is money out.' : 'Read as money out, but the balance went up by this much, so it is money in.' };
+          fixed++;
+        }
       }
     }
     if (diff === 0) {
-      for (const s of seg) { if (s.check.status !== 'fixed') s.check = { status: 'ok', against: bal }; ok++; }
+      for (const s of seg) { if (s.check.status !== 'fixed' && !s.flipped) { s.check = { status: 'ok', against: bal }; ok++; } }
     } else {
       for (const s of seg) { s.check = { status: 'mismatch', diff, note: mismatchNote(diff, seg) }; bad++; }
       mismatches.push({ page: r.page, diff, rows: seg.map(function (s) { return s.id; }), text: mismatchNote(diff, seg) });
