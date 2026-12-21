@@ -5,6 +5,7 @@ here for bank downloads, which dump.js does not read) and compares its JSON
 with the companion's, character for character."""
 
 import difflib
+import json
 import os
 import re
 import shutil
@@ -20,7 +21,7 @@ from carried_forward.jscompat import units
 from carried_forward.jsjson import stringify
 
 from .datafiles import write_all
-from .helpers import AWKWARD, MAIN, ODD, ROOT, read
+from .helpers import AWKWARD, MAIN, ODD, ROOT, YEAR, read
 
 NODE = shutil.which('node')
 DOWNLOADS = sorted(os.path.join(AWKWARD, n) for n in os.listdir(AWKWARD)
@@ -134,6 +135,13 @@ class AgreementTest(unittest.TestCase):
             with self.subTest(sample=os.path.basename(f)):
                 self.same(js_dump([f]), py_dump([f]), os.path.basename(f))
 
+    def test_year_long_sample(self):
+        want = json.loads(js_dump([YEAR]))['statements'][0]
+        got = json.loads(py_dump([YEAR]))['statements'][0]
+        for st in (want, got):
+            self.assertEqual((st['verdict'], len(st['rows']), st['problem']), ('agrees', 332, None))
+        self.assertEqual(want, got)
+
     def test_book_of_main_samples(self):
         self.same(js_dump(MAIN, True), py_dump(MAIN, True), 'the book of the main samples')
 
@@ -152,9 +160,15 @@ class AgreementTest(unittest.TestCase):
         files = MAIN + DOWNLOADS
         self.same(js_downloads(files, True), py_downloads(files, True), 'the main samples with the downloads')
 
+    def test_book_of_every_sample(self):
+        # the year-long 2025 statement joins Kestrel & Vale's run with a gap to July 2026
+        files = MAIN + ODD + DOWNLOADS
+        self.same(js_downloads(files, True), py_downloads(files, True), 'every sample together')
+
     def test_samples_were_found(self):
         self.assertEqual(len(MAIN), 4)
-        self.assertEqual(len(ODD), 11)
+        self.assertEqual(len(ODD), 12)
+        self.assertIn(YEAR, ODD)
         self.assertEqual([os.path.basename(f) for f in DOWNLOADS],
                          ['kestrel-vale-export-2026-11-16-to-12-18.csv', 'larkspur-card-recent.ofx'])
 

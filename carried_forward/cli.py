@@ -17,6 +17,11 @@ so older PDFs and a recent download make one continuous run of rows.
 for each bank (and for single files) and the corrections made there, and its
 statements if no others are given.
 
+--jobs N reads the statements in N processes at once (0: one for each
+processor), with the same output as one. Progress (the file being read when
+there are more than three, the page when a file has more than ten, and how
+long reading took) goes to standard error only; --quiet turns it off.
+
 Exit codes: 0 when all went well, 1 when a statement disagrees, is incomplete
 or could not be read (or nothing could be written), 2 when the command itself
 was wrong.
@@ -35,6 +40,7 @@ from .dump import dump
 from .export import export_name, safe_name, to_csv, to_ofx, to_qif, to_xlsx, verdict_words
 from .jscompat import clean_text
 from .ledger import LedgerError, Watcher, add_to_ledger
+from .progress import Progress
 from .report import build_report
 from .sources import Gathered, gather, read_sources, workbooks_in
 from .values import money, valid_date
@@ -71,9 +77,17 @@ def open_work(args):
         raise UsageError(str(e))
 
 
-def load(paths, password, raw=False, work=None, leave_out=()):
+def progress_for(args):
+    """The progress reporter for this command (one per run)."""
+    if getattr(args, 'progress', None) is None:
+        args.progress = Progress(quiet=getattr(args, 'quiet', False))
+    return args.progress
+
+
+def load(paths, password, raw=False, work=None, leave_out=(), args=None):
     """Finds and reads the statements: from the paths given or, with none, from
-    the work file. Returns (what was gathered, the statements in order)."""
+    the work file. Returns (what was gathered, the statements in order). args
+    gives --jobs and --quiet, when the command has them."""
     if not paths and work is not None:
         g = Gathered()
         g.sources = work_sources(work)
@@ -94,7 +108,9 @@ def load(paths, password, raw=False, work=None, leave_out=()):
                                                           else [])) if sheets else ''))
     columns = work.columns if work is not None else None
     layouts = work.layouts if work is not None else None
-    return g, read_sources(g.sources, password, columns, layouts)
+    jobs = getattr(args, 'jobs', 1)
+    progress = progress_for(args) if args is not None else None
+    return g, read_sources(g.sources, password, columns, layouts, jobs, progress)
 
 
 def edits_of(work):
@@ -205,7 +221,7 @@ def cmd_convert(args):
     fmt = format_for(args, args.out)
     date_from, date_to = parse_dates(args)
     work = open_work(args)
-    g, sts = load(args.paths, args.password, work=work)
+    g, sts = load(args.paths, args.password, work=work, args=args)
     report_skipped(g)
     book = make_book(sts, edits_of(work))
     for st in settled(sts, book):
@@ -330,7 +346,7 @@ def chain_problems(book):
 
 def cmd_check(args):
     work = open_work(args)
-    g, sts = load(args.paths, args.password, work=work)
+    g, sts = load(args.paths, args.password, work=work, args=args)
     book = make_book(sts, edits_of(work))
     if args.json:
         sys.stdout.buffer.write(dump(sts).encode('utf-8'))
@@ -380,7 +396,7 @@ def cmd_check(args):
 
 def cmd_ledger(args):
     work = open_work(args)
-    g, sts = load(args.paths, args.password, work=work, leave_out=[args.into])
+    g, sts = load(args.paths, args.password, work=work, leave_out=[args.into], args=args)
     report_skipped(g)
     for st in settled(sts, make_book(sts, edits_of(work))):
         say(summary_line(st))
@@ -444,7 +460,7 @@ def _period_bounds(key, by):
 def cmd_split(args):
     fmt = args.format or 'plain'
     work = open_work(args)
-    g, sts = load(args.paths, args.password, work=work)
+    g, sts = load(args.paths, args.password, work=work, args=args)
     report_skipped(g)
     book = make_book(sts, edits_of(work))
     for st in settled(sts, book):
@@ -485,7 +501,7 @@ def cmd_split(args):
 
 def cmd_report(args):
     work = open_work(args)
-    g, sts = load(args.paths, args.password, work=work)
+    g, sts = load(args.paths, args.password, work=work, args=args)
     report_skipped(g)
     book = make_book(sts, edits_of(work))
     page = build_report(book, sources=[s.where for s in g.sources])
@@ -518,7 +534,7 @@ def cmd_layouts(args):
 
 
 def cmd_dump(args):
-    g, sts = load(args.paths, args.password, raw=True)
+    g, sts = load(args.paths, args.password, raw=True, args=args)
     sys.stdout.buffer.write(dump(sts, args.book).encode('utf-8'))
     sys.stdout.flush()
     return 0
@@ -549,6 +565,10 @@ def build_parser():
             sp.add_argument('paths', nargs='+', metavar='PATH', help='statement PDFs, bank downloads (CSV, TSV, '
                             'OFX, QFX or QIF), folders or zips')
         sp.add_argument('--password', default='', help=PASSWORD_HELP)
+        sp.add_argument('--jobs', type=job_count, default=1, metavar='N', help='read the statements in N processes '
+                        'at once (default 1; 0 means one for each processor); the output is the same')
+        sp.add_argument('--quiet', action='store_true', help='print no progress (which file and page is being read, '
+                        'and how long it took) on standard error')
 
     c = sub.add_parser('convert', help='turn statements into a spreadsheet, workbook or money-app file',
                        description='Turn statements into one file: a CSV in one of several layouts, an Excel workbook '
@@ -635,6 +655,20 @@ def build_parser():
     return p
 
 
+def job_count(s):
+    """--jobs: a whole number, 0 or more."""
+    try:
+        n = int(s)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError('give a whole number of processes, or 0 for one for each processor')
+    return n
+
+
+TIMED = ('convert', 'check')
+
+
 def main(argv=None):
     if hasattr(sys.stdout, 'reconfigure'):
         try:
@@ -647,7 +681,10 @@ def main(argv=None):
         parser.print_help()
         return 2
     try:
-        return args.func(args)
+        code = args.func(args)
+        if args.command in TIMED and getattr(args, 'progress', None) is not None:
+            args.progress.took()
+        return code
     except UsageError as e:
         sys.stderr.write('%s: %s\n' % (parser.prog, clean_text(str(e))))
         return 2

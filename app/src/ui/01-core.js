@@ -161,11 +161,28 @@ function feed(items, opts) {
   const progress = $('feed-progress');
   let done = 0;
   const total = queue.filter(function (q) { return q.pdf; }).length;
+  const started = Date.now();
+  S.reading = { stop: false };
+  const reading = S.reading;
+  const stopBtn = h('button.linkish', { type: 'button', onclick: function () { reading.stop = true; this.textContent = 'Stopping after this file\u2026'; } }, 'Stop');
+  const say = function (text) {
+    clear(progress);
+    progress.append(text);
+    if (total > 1 || Date.now() - started > 600) progress.append(' ', stopBtn);
+  };
   const step = function () {
-    const q = queue.shift();
+    let q = queue.shift();
+    if (q && reading.stop) {
+      const left = 1 + queue.filter(function (x) { return x.pdf; }).length;
+      queue.length = 0;
+      q = null;
+      progress.textContent = 'Stopped. ' + fmt.plural(left, 'file') + ' not read; feed ' + (left === 1 ? 'it' : 'them') + ' in again to carry on.';
+      refresh();
+      return;
+    }
     if (!q) {
-      progress.textContent = total ? 'Read ' + fmt.plural(total, 'statement') + '.' : '';
-      setTimeout(function () { if (progress.textContent.indexOf('Read ') === 0) progress.textContent = ''; }, 4000);
+      progress.textContent = total ? 'Read ' + fmt.plural(total, 'file') + ' in ' + ((Date.now() - started) / 1000).toFixed(1) + ' seconds.' : '';
+      setTimeout(function () { if (progress.textContent.indexOf('Read ') === 0) progress.textContent = ''; }, 5000);
       refresh();
       if (opts.after) opts.after();
       return;
@@ -178,16 +195,93 @@ function feed(items, opts) {
         progress.textContent = q.pdf.name + ' is already in, so it was skipped.';
       } else {
         done++;
-        progress.textContent = 'Reading ' + done + ' of ' + total + ': ' + q.pdf.name;
+        const n = done;
+        say('Reading ' + n + ' of ' + total + ': ' + q.pdf.name);
         const f = { name: q.pdf.name, key, bytes: q.pdf.bytes, password: '', kind: q.kind || 'pdf' };
-        try { readOne(f); } catch (e) { f.st = problemEntry(f.name, f.bytes, 'damaged', 'Something in this file stopped it being read. It may be damaged.').st; }
-        S.files.push(f);
+        readAsync(f, function (p) { say('Reading ' + n + ' of ' + total + ': ' + q.pdf.name + ', page ' + p.page + ' of ' + p.pages); }).then(function () {
+          S.files.push(f);
+          setTimeout(step, 0);
+        });
+        return;
       }
     }
     setTimeout(step, 0);
   };
-  progress.textContent = total ? 'Reading 1 of ' + total + '\u2026' : '';
+  say(total ? 'Reading 1 of ' + total + '\u2026' : '');
   setTimeout(step, 20);
+}
+
+/* ---- reading away from the page --------------------------------------
+   Statements are read in a background worker made from the model in this
+   very page, so a year-long statement or a pile of them never freezes it.
+   Where a worker cannot start (some embedded pages forbid them), reading
+   happens here instead, one file at a time. */
+
+const W = { worker: null, failed: false, jobs: new Map(), next: 1 };
+
+function workerMain() {
+  self.onmessage = function (e) {
+    const m = e.data;
+    let st;
+    try {
+      const opts = { password: m.password, columns: m.columns, onPage: function (n, t) { if (t > 3) self.postMessage({ id: m.id, progress: { page: n, pages: t } }); } };
+      if (m.kind === 'data') st = CF.readData(m.bytes, m.name);
+      else if (m.columns) st = CF.readStatement(m.bytes, m.name, opts);
+      else st = CF.readWithLayouts(m.bytes, m.name, opts, m.layouts);
+    } catch (err) {
+      st = null;
+    }
+    self.postMessage({ id: m.id, st: st });
+  };
+}
+
+function getWorker() {
+  if (W.worker || W.failed) return W.worker;
+  try {
+    const script = Array.prototype.find.call(document.scripts, function (s) { return s.textContent.indexOf('MODEL START') >= 0; });
+    const src = script.textContent + '\n;(' + workerMain.toString() + ')();';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    W.worker = new Worker(url);
+    W.worker.onmessage = function (e) {
+      const job = W.jobs.get(e.data.id);
+      if (!job) return;
+      if (e.data.progress) { job.progress(e.data.progress); return; }
+      W.jobs.delete(e.data.id);
+      job.done(e.data.st);
+    };
+    W.worker.onerror = function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      W.failed = true;
+      W.worker = null;
+      for (const job of W.jobs.values()) job.done(undefined);
+      W.jobs.clear();
+    };
+  } catch (e) {
+    W.failed = true;
+    W.worker = null;
+  }
+  return W.worker;
+}
+
+function readAsync(f, progress) {
+  return new Promise(function (resolve) {
+    const here = function () {
+      try { readOne(f); } catch (e) { f.st = problemEntry(f.name, f.bytes, 'damaged', 'Something in this file stopped it being read. It may be damaged.').st; }
+      resolve(f);
+    };
+    const w = getWorker();
+    if (!w) { setTimeout(here, 0); return; }
+    const id = W.next++;
+    W.jobs.set(id, {
+      progress: progress || function () {},
+      done: function (st) {
+        if (st === undefined) { here(); return; }
+        f.st = st || problemEntry(f.name, f.bytes, 'damaged', 'Something in this file stopped it being read. It may be damaged.').st;
+        resolve(f);
+      }
+    });
+    w.postMessage({ id, bytes: f.bytes, name: f.name, password: f.password || '', columns: S.columns[f.key] || null, layouts: S.layouts, kind: f.kind });
+  });
 }
 
 function openWork(it) {

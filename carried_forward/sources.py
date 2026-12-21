@@ -3,11 +3,15 @@ down for PDFs, zips and bank downloads: CSV, TSV, OFX, QFX and QIF) and zips
 (including zips inside zips, three deep, as the browser app allows). Each
 statement is read with the password given, or, as a convenience for the
 bundled samples, the one in its name ("... (password is fudge).pdf").
+
+Statements can be read in several worker processes at once; the results are
+kept in the order of the files, so the output is the same as from one.
 """
 
 import hashlib
 import os
 import re
+from concurrent.futures import ProcessPoolExecutor
 
 from .book import read_with_layouts
 from .bytesutil import latin1, unzip
@@ -248,29 +252,85 @@ def problem_statement(src):
     return st
 
 
-def read_sources(sources, password='', columns=None, layouts=None):
+def read_one(src, password='', mine=None, layouts=None, on_page=None):
+    """Reads one source into a statement dictionary. mine: the columns set
+    for this file in the browser app; layouts: each bank's remembered columns;
+    on_page(page number, page count) is called before each page is read."""
+    if src.data is None:
+        return problem_statement(src)
+    pw = password_for(src.name, password)
+    try:
+        if src.kind == 'data':
+            st = read_data(src.data, src.name)
+        elif truthy(mine):
+            st = read_statement(src.data, src.name, pw, mine, on_page=on_page)
+        else:
+            st = read_with_layouts(src.data, src.name, pw, layouts, on_page=on_page)
+    except Exception:
+        st = problem_statement(Source(src.name, src.where, data=src.data, code='damaged', top=src.top,
+                                      message='Something in this file stopped it being read. It may be damaged.'))
+    st['where'] = src.where
+    st['top'] = src.top
+    return st
+
+
+def _read_in_worker(job):
+    return read_one(*job)
+
+
+def processes_for(jobs, sources):
+    """How many processes to read with: jobs as asked (0 means one for each
+    processor), but never more than there are files to read."""
+    want = (os.cpu_count() or 1) if not jobs else jobs
+    return max(1, min(want, len([s for s in sources if s.data is not None])))
+
+
+def read_sources(sources, password='', columns=None, layouts=None, jobs=1, progress=None):
     """Reads every source into a statement dictionary, in order. columns
     ({file key: columns}) and layouts ({bank: layout}) come from a work file
     saved by the browser app: columns set for one file are used for it, and
-    otherwise a bank's remembered columns, as the app does."""
+    otherwise a bank's remembered columns, as the app does. jobs: how many
+    processes to read in (0 means one for each processor); if they cannot be
+    started, reading carries on in this one. progress (see progress.py) is
+    told about each file, and each page when reading in this process."""
+    mines = [(columns or {}).get(file_key(s.data)) if s.data is not None else None for s in sources]
+    n = len(sources)
+    workers = processes_for(jobs, sources)
+    if progress is not None:
+        progress.start(n, workers)
+    out = _read_in_processes(sources, password, mines, layouts, workers, progress) if workers > 1 else []
+    if out is None:
+        out = []
+        if progress is not None:
+            progress.processes = 1
+    for i in range(len(out), n):
+        if progress is not None:
+            progress.file(i + 1, n, sources[i].name)
+        out.append(read_one(sources[i], password, mines[i], layouts, progress.page if progress is not None else None))
+    if progress is not None:
+        progress.finish()
+    return out
+
+
+def _read_in_processes(sources, password, mines, layouts, workers, progress):
+    """Reads the sources in worker processes, keeping their order. Returns the
+    statements read, or None if the processes could not be started; if they
+    stop partway, what was read is returned and the rest is left to the
+    caller."""
+    try:
+        pool = ProcessPoolExecutor(max_workers=workers)
+    except (OSError, ValueError, NotImplementedError, ImportError):
+        return None
     out = []
-    for src in sources:
-        if src.data is None:
-            out.append(problem_statement(src))
-            continue
-        pw = password_for(src.name, password)
-        mine = (columns or {}).get(file_key(src.data))
-        try:
-            if src.kind == 'data':
-                st = read_data(src.data, src.name)
-            elif truthy(mine):
-                st = read_statement(src.data, src.name, pw, mine)
-            else:
-                st = read_with_layouts(src.data, src.name, pw, layouts)
-        except Exception:
-            st = problem_statement(Source(src.name, src.where, data=src.data, code='damaged', top=src.top,
-                                          message='Something in this file stopped it being read. It may be damaged.'))
-        st['where'] = src.where
-        st['top'] = src.top
-        out.append(st)
+    try:
+        futures = [pool.submit(_read_in_worker, (src, password, mine, layouts)) for src, mine in zip(sources, mines)]
+        for i, f in enumerate(futures):
+            if progress is not None:
+                progress.file(i + 1, len(sources), sources[i].name)
+            out.append(f.result())
+    except Exception:
+        if not out:
+            out = None
+    finally:
+        pool.shutdown(wait=out is not None and len(out) == len(sources), cancel_futures=True)
     return out

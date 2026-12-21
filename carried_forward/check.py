@@ -28,15 +28,16 @@ def blank_statement(name, key):
 _PAGE_OF = jsre('\\bpage\\s+(\\d+)\\s+of\\s+(\\d+)\\b', 'i')
 
 
-def read_statement(data, name, password='', columns=None, keep_guess=False):
+def read_statement(data, name, password='', columns=None, keep_guess=False, on_page=None):
     """Reads one PDF statement into a dictionary of rows, checks and notes.
     name is the file name as UTF-16 code units; columns, if given, are used
-    instead of the ones found ({'all': cols} or {'page number': cols})."""
+    instead of the ones found ({'all': cols} or {'page number': cols}).
+    on_page(page number, page count) is called before each page is read."""
     key = file_key(data)
     st = blank_statement(name, key)
     st['size'] = len(data)
     try:
-        doc = read_pdf(data, password or '')
+        doc = read_pdf(data, password or '', on_page)
     except PdfError as e:
         st['problem'] = e.code
         st['message'] = e.message
@@ -47,7 +48,7 @@ def read_statement(data, name, password='', columns=None, keep_guess=False):
         st['message'] = 'The file could not be read: it may be damaged.'
         st['verdict'] = 'problem'
         return st
-    return _read_opened_pages(st, doc, columns, keep_guess, data, password)
+    return _read_opened_pages(st, doc, columns, keep_guess, data, password, on_page)
 
 
 def _plural_pages(pages, one, many):
@@ -55,7 +56,7 @@ def _plural_pages(pages, one, many):
         (many if len(pages) > 1 else one)
 
 
-def _read_opened_pages(st, doc, columns, keep_guess, data, password):
+def _read_opened_pages(st, doc, columns, keep_guess, data, password, on_page=None):
     """Notes about the file as a whole, then the rest of reading, where
     anything going wrong becomes a plain problem."""
     st['locked'] = doc['locked']
@@ -109,7 +110,7 @@ def _read_opened_pages(st, doc, columns, keep_guess, data, password):
         st['notes'].append(str(unknown) + ' letters could not be decoded because the file does not say which letters '
                            'its font draws; they show as \ufffd.')
     try:
-        return read_opened(st, doc, columns, keep_guess, data, password)
+        return read_opened(st, doc, columns, keep_guess, data, password, on_page)
     except Exception:
         st['problem'] = 'damaged'
         st['message'] = ('Something in this file stopped it being read. It may be damaged, or laid out in a way this '
@@ -119,7 +120,7 @@ def _read_opened_pages(st, doc, columns, keep_guess, data, password):
         return st
 
 
-def read_opened(st, doc, columns=None, keep_guess=False, data=None, password=''):
+def read_opened(st, doc, columns=None, keep_guess=False, data=None, password='', on_page=None):
     """The rest of reading, once the file is open and its pages are known."""
     pages = doc['pages']
     table = read_table(doc, columns, keep_guess)
@@ -153,7 +154,7 @@ def read_opened(st, doc, columns=None, keep_guess=False, data=None, password='')
         for p in guessed:
             swap[str(p['n'])] = [{'role': _SWAP.get(c['role'], c['role']), 'x0': c['x0'], 'x1': c['x1']}
                                  for c in p['columns']]
-        other = read_statement(data, st['fileName'], password, swap, keep_guess=True)
+        other = read_statement(data, st['fileName'], password, swap, keep_guess=True, on_page=on_page)
         if not other['problem'] and _score(other) < _score(st):
             other['notes'].append('This statement has no headings this tool knows, so its columns were worked out from '
                                   'how the figures line up. Money in is printed to the left of money out here; the '

@@ -19,7 +19,7 @@ CF.readStatement = function (bytes, name, opts) {
   st.size = bytes.length;
   let doc;
   try {
-    doc = CF.readPdf(bytes, opts.password || '');
+    doc = CF.readPdf(bytes, opts.password || '', opts.onPage);
   } catch (e) {
     if (e instanceof CF.PdfError) {
       st.problem = e.code;

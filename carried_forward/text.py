@@ -518,13 +518,17 @@ def build_lines(glyphs):
     return out
 
 
-def read_pdf(data, password=''):
-    """Opens a PDF and reads every page's lines. Returns a document summary."""
+def read_pdf(data, password='', on_page=None):
+    """Opens a PDF and reads every page's lines. Returns a document summary.
+    on_page, if given, is called with (page number, page count) before each
+    page is read."""
     doc = PdfDoc(data, password)
     pages = doc.pages()
     out = {'pages': [], 'notes': list(doc.notes), 'cutShort': doc.cut_short, 'rebuilt': doc.rebuilt,
            'locked': doc.locked, 'version': doc.version}
     for i, p in enumerate(pages):
+        if on_page:
+            on_page(i + 1, len(pages))
         try:
             r = read_page(doc, p)
         except Exception:

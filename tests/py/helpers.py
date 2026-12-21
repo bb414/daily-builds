@@ -17,6 +17,7 @@ AWKWARD = os.path.join(SAMPLES, 'awkward')
 
 MAIN = sorted(glob.glob(os.path.join(SAMPLES, '*.pdf')))
 ODD = sorted(glob.glob(os.path.join(AWKWARD, '*.pdf')))
+YEAR = os.path.join(AWKWARD, 'kestrel-vale-2025 (a whole year, 12 pages).pdf')
 
 
 def sample(name):

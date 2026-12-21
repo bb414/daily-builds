@@ -295,11 +295,12 @@ CF.buildLines = function (glyphs) {
 };
 
 /* Opens a PDF and reads every page's lines. Returns a document summary. */
-CF.readPdf = function (bytes, password) {
+CF.readPdf = function (bytes, password, onPage) {
   const doc = new PdfDoc(bytes, password);
   const pages = doc.pages();
   const out = { pages: [], notes: doc.notes.slice(), cutShort: doc.cutShort, rebuilt: doc.rebuilt, locked: doc.locked || null, version: doc.version };
   pages.forEach(function (p, i) {
+    if (onPage) onPage(i + 1, pages.length);
     let r;
     try { r = CF.readPage(doc, p); } catch (e) { r = { glyphs: [], images: [], width: 595, height: 842, notes: ['could not be read'], unknownGlyphs: 0, rotatedGlyphs: 0, complete: false }; }
     const lines = CF.buildLines(r.glyphs);

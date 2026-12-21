@@ -95,19 +95,19 @@ def issuer_key(st):
     return name or lower(a.get('key') or '')
 
 
-def read_with_layouts(data, name, password='', layouts=None, columns=None):
+def read_with_layouts(data, name, password='', layouts=None, columns=None, on_page=None):
     """Reads a statement, then again with a remembered layout for its bank if
     there is one. layouts: {issuer key: {'issuer', 'columns', 'saved'}}. A
     layout is used as the person set it, unless it would turn a readable
-    statement into one that cannot be read."""
-    st = read_statement(data, name, password, columns)
+    statement into one that cannot be read. on_page is passed to each read."""
+    st = read_statement(data, name, password, columns, on_page=on_page)
     if columns or not layouts or st['problem'] in ('password', 'wrong-password', 'picture'):
         return st
     key = issuer_key(st)
     lay = layouts.get(key) if key and key in layouts else None
     if not isinstance(lay, dict) or not isinstance(lay.get('columns'), list) or not lay['columns']:
         return st
-    again = read_statement(data, name, password, {'all': lay['columns']})
+    again = read_statement(data, name, password, {'all': lay['columns']}, on_page=on_page)
     if again['problem'] and not st['problem']:
         return st
     again['layoutFrom'] = key

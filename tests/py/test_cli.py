@@ -178,13 +178,15 @@ class CliTest(unittest.TestCase):
         out = self.path('years')
         r = run_cli('split', SAMPLES, '--by', 'tax-year', '-o', out)
         self.assertEqual(r.code, 0, r.err)
-        names = sorted(os.listdir(out))
-        self.assertEqual(len(names), 2)
-        self.assertRegex(names[0], r'^\d+-accounts-tax-year-2025-26\.csv$')
-        self.assertRegex(names[1], r'^\d+-accounts-tax-year-2026-27\.csv$')
-        with open(os.path.join(out, names[0]), encoding='utf-8-sig') as fh:
+        names = sorted(os.listdir(out), key=lambda n: n[-11:])
+        # the year-long 2025 statement starts in the tax year 2024-25
+        self.assertEqual(len(names), 3)
+        self.assertRegex(names[0], r'^kestrel-and-vale-09-01-26-5926-tax-year-2024-25\.csv$')
+        self.assertRegex(names[1], r'^\d+-accounts-tax-year-2025-26\.csv$')
+        self.assertRegex(names[2], r'^\d+-accounts-tax-year-2026-27\.csv$')
+        with open(os.path.join(out, names[1]), encoding='utf-8-sig') as fh:
             dates = [l.split(',')[0] for l in fh.read().splitlines()[1:]]
-        self.assertTrue(all(d[6:] + d[3:5] + d[:2] <= '20260405' for d in dates))
+        self.assertTrue(all('20250406' <= d[6:] + d[3:5] + d[:2] <= '20260405' for d in dates))
 
     def test_split_by_month_as_qif(self):
         out = self.path('months')

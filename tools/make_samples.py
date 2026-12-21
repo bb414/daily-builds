@@ -972,6 +972,13 @@ def main():
     with open(os.path.join(AWK, "larkspur-card-recent.ofx"), "w", newline="") as fh:
         fh.write("\r\n".join(ofx) + "\r\n")
 
+    # A whole year in one file, as banks send when asked for "a statement for
+    # the tax year": the same layout running on for page after page.
+    yrnd = random.Random(2025)
+    yrows, yclose = kestrel_vale_transactions(dt.date(2025, 1, 1), dt.date(2025, 12, 31), 52210, yrnd)
+    ypages, _ = kestrel_vale_pages(dt.date(2025, 1, 1), dt.date(2025, 12, 31), 52210, yrows, 41)
+    render_reportlab(ypages, os.path.join(AWK, "kestrel-vale-2025 (a whole year, %d pages).pdf" % len(ypages)), title="Statement 2025")
+
     # The autumn statements again, zipped the way an online bank's
     # "download all" button gives them.
     zpath = os.path.join(AWK, "statements-download.zip")
